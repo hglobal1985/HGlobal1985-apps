@@ -30,25 +30,25 @@ export async function zipEntries(read: Read, size: number): Promise<Entry[] | nu
   }
   return out;
 }
-/** 解開其中一個小檔；沒有、太大或解不開回空字串。檔案自己寫的大小可能是假的，所以邊解邊數。 */
-async function unzipText(read: Read, list: readonly Entry[], name: string): Promise<string> {
-  const e = list.find((x) => x.name === name);
-  if (!e?.packed || e.packed > 1024 * 1024 || e.size > ONE_MAX) return "";
+/** 解開其中一個檔；沒有、太大或解不開回 null。檔案自己寫的大小可能是假的，所以邊解邊數。 */
+export async function unzipOne(read: Read, e: Entry | undefined): Promise<Blob | null> {
+  if (!e?.packed || e.packed > ONE_MAX || e.size > ONE_MAX) return null;
   const h = await read(e.at, 30);
-  if (h.length < 30) return "";
+  if (h.length < 30) return null;
   const body = await read(e.at + 30 + viewOf(h).getUint16(26, true) + viewOf(h).getUint16(28, true), e.packed);
-  if (e.method === 0) return text(body);
-  if (e.method !== 8) return "";
+  if (e.method === 0) return new Blob([body as BlobPart]);
+  if (e.method !== 8) return null;
   const r = (new Response(body as BodyInit).body!.pipeThrough(new DecompressionStream("deflate-raw") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>) as ReadableStream<Uint8Array>).getReader();
   const got: Uint8Array[] = [];
   for (let n = 0; ; ) {
     const { done, value } = await r.read();
     if (done) break;
-    if ((n += value.length) > ONE_MAX) return await r.cancel().catch(() => undefined), "";
+    if ((n += value.length) > ONE_MAX) return await r.cancel().catch(() => undefined), null;
     got.push(value);
   }
-  return new Blob(got as BlobPart[]).text();
+  return new Blob(got as BlobPart[]);
 }
+const unzipText = async (read: Read, list: readonly Entry[], name: string): Promise<string> => (await (await unzipOne(read, list.find((x) => x.name === name)))?.text()) ?? "";
 
 const tagNumber = (xml: string, tag: string): number => Number(new RegExp(`<${tag}>(\\d+)</${tag}>`).exec(xml)?.[1] ?? 0);
 const cm = (n: number): number => Math.round(n * 10) / 10;

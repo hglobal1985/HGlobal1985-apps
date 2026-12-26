@@ -1,7 +1,7 @@
 /** 短影音的伺服器：第一批、下一批、三個分頁、開場短影音、分享網址、行為紀錄、成效。 */
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { type Reel, type ReelFeed, type ReelInsert, SEEN_COOKIE, type StageEvent, seeded, seenMark, twDay } from "../src/shared.ts";
+import { type Reel, type ReelFeed, type ReelInsert, reelPath, SEEN_COOKIE, type StageEvent, seeded, seenMark, twDay } from "../src/shared.ts";
 import { atOf, dayClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
@@ -150,6 +150,20 @@ test("打開別人分享的：密碼對就播那一段；不對、下架、舊�
   assert.equal(reels(await open("/reel/abc123"))[0]!.start, 120);
   assert.equal(reels(await open("/?c=abc123"))[0]!.start, 120);
   assert.equal((await open("/reel/nothere")).lost, "這個短影音連結已經失效");
+});
+
+test("分享出去的網址：打開就是同一支、同一段；開場短影音也有自己的網址", async () => {
+  const w = await world({ env: { ...secret.env, MUX_SIGNING_KEY_ID: "", MUX_SIGNING_PRIVATE_KEY: "" } as never });
+  clip(w, "g1", "series", "s-good");
+  await changed(w);
+  const list = reels(await feed(w, "partner"));
+  assert.ok(list.some((r) => r.kind === "clip") && list.some((r) => r.kind === "lesson"));
+  for (const r of list) {
+    const path = reelPath(r);
+    const f = await feed(w, "partner", `tab=for&open=${encodeURIComponent(`https://learn.test${path}`)}`);
+    const got = reels(f)[0]!;
+    assert.deepEqual([f.lost, got.target, got.start, got.end], [undefined, r.target, r.start, r.end], path);
+  }
 });
 
 test("猜密碼：同一個網路錯二十次停十分鐘（對的也擋），今天那一段照常，別的網路不受影響", async () => {

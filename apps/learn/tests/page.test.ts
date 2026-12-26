@@ -34,12 +34,21 @@ test("預覽卡：課程、教材、系列、還沒上架的、沒有這一頁",
   assert.match(none.html, /noindex/);
   assert.match(none.image!, /share-card\.jpg/);
 });
-test("個人頁：本人沒有打開就不給搜尋引擎收錄；打開了才給", async () => {
-  const more = (index: boolean): Domain[] => [{ name: "t-people", tables: {}, card: async (_c, { at }) => (at?.kind === "person" ? { name: "林示範", index } : null) }];
-  const path = `/${(await start()).cards.find((x) => x.id === "partner")!.code}`;
-  assert.match((await open(await start({ more: more(false) }), path)).html, /noindex/);
-  assert.doesNotMatch((await open(await start({ more: more(true) }), path)).html, /noindex/);
-  assert.match((await open(await start(), path)).html, /noindex/, "那一區還沒回答，也先不給");
+test("個人頁：卡片寫名字和獎銜；本人沒有打開就不給搜尋引擎收錄，打開了才給", async () => {
+  const site = (indexable: boolean) => start({ id: { "card/page": () => ({ indexable }) } });
+  const bot = { headers: { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)" } };
+  const w = await site(true);
+  const path = `/${w.cards.find((x) => x.id === "partner")!.code}`;
+  const seen = await open(w, path, bot);
+  assert.match(seen.title!, /^林示範 白金 \| /);
+  assert.doesNotMatch(seen.html, /noindex/);
+  assert.match((await open(await site(false), path, bot)).html, /noindex/);
+  assert.match((await open(await start({ id: { "card/page": () => { throw new Error("沒有回答"); } } }), path, bot)).html, /noindex/, "會員中心沒有回答，先不給");
+  assert.match((await open(w, "/speaker003", bot)).html, /noindex/, "還不是會員的人，沒有人能替他打開");
+  // 有人物照的，卡片圖就是他
+  const x = await start({ id: {} });
+  x.env.DB.raw.exec("INSERT INTO person_photos (id, person_id, cover_key, updated_at) VALUES ('pp1', 'p1', 'lesson/p1/a.jpg', '2026-12-01')");
+  assert.match((await open(x, path)).image!, /media\/pub\?k=lesson%2Fp1%2Fa\.jpg.*og=1/);
 });
 test("第一個畫面：這一頁要的資料一起給、標題先寫好、App 的程式檔看得到", async () => {
   const w = await start();
@@ -129,8 +138,8 @@ test("停機、出錯：整頁「網站正在升級中」，不寫技術錯誤�
   assert.equal((await broken.as("guest").raw("/find", { method: "POST" })).status, 405);
 });
 test("各區自己的特別網址、只給本機看的頁", async () => {
-  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/cover", need: "open", run: async () => new Response("封面") }] };
+  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/demo", need: "open", run: async () => new Response("封面") }] };
   const w = await start({ more: [site] });
-  assert.equal(await (await w.as("guest").raw("/office/cover")).text(), "封面");
+  assert.equal(await (await w.as("guest").raw("/office/demo")).text(), "封面");
   assert.equal((await open(w, "/dev/kit")).status, 404);
 });

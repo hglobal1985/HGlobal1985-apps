@@ -1,6 +1,7 @@
 /** 分享：跳出手機的分享選單（電腦是複製）。文字照後台「分享文字」的格式，網址是短網址。 */
 import type { CourseCard, LessonRow } from "@shared/content.ts";
-import { DEFAULT_SHARE, lessonLine, lessonText, shareSeries, shareText, type ShareMedia, type ShareTexts } from "@shared/share.ts";
+import { DEFAULT_SHARE, lessonLine, lessonText, reelText, shareSeries, shareText, type ShareMedia, type ShareTexts } from "@shared/share.ts";
+import { type Reel, reelPath } from "@shared/stage.ts";
 import { api } from "@kit/data";
 import { frontStore } from "@kit/session";
 import { fullUrl, shareLink } from "@kit/ui";
@@ -21,4 +22,11 @@ const mediaOf = (l: LessonRow): ShareMedia | null => (l.media ? { kind: l.media 
 export function shareLesson(l: LessonRow, course: { title: string; path: string }): Promise<void> {
   const path = lessonPath(l, course);
   return send("play", l.play, l.title, path, lessonText(texts(), fullUrl(path), lessonLine(course.title, l.title, l.people.filter((p) => p.role === "speaker")), mediaOf(l)));
+}
+/** 短影音：別人打開會看到同一段。sec＝現在看到第幾秒。 */
+export function shareReel(r: Reel, name: string, sec: number): Promise<void> {
+  // 分享卡上的圖是正在看的那一格：現在就請伺服器去抓，LINE 來拿的時候已經好了。
+  if (r.lessonId) void api("POST", "/reels/frame", { id: r.lessonId, at: r.at, sec }).catch(() => undefined);
+  const path = reelPath(r);
+  return send(r.target.kind, r.target.id, name, path, reelText(texts(), fullUrl(path), { seconds: r.end - r.start, name }));
 }

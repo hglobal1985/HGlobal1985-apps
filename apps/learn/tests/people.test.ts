@@ -33,6 +33,9 @@ test("個人頁：人物編號、會員編號、代碼都打得開同一頁；�
   assert.deepEqual([plain.person, plain.joined, plain.total, plain.items], [null, true, 0, []]);
   assert.match(plain.cloud.why!, /還沒有放檔案/);
   assert.equal((await me.get("/people/nobody")).status, 404);
+  // 往下捲：從這一頁最後一筆的下一筆開始
+  const from = (await me.get<PersonPage>(`/people/p1?from=${body.items[0]!.id}`)).body;
+  assert.deepEqual([from.items.map((x) => x.id), from.next], [body.items.slice(1).map((x) => x.id), null]);
   // 訪客看得到的比較少，也不會壞
   const guest = (await w.as("guest").get<PersonPage>("/people/p1")).body;
   assert.ok(guest.total <= body.total);

@@ -60,7 +60,7 @@ export async function oldShot(c: Ctx): Promise<Response> {
 
 /** 「今天」：還有幾筆沒搬過去的要重設。 */
 export const leftTodo: TodoSource = {
-  kind: "after.left", label: "搬家時沒有搬過去的資料", unit: "件", icon: "ph-package-fill", tint: "orange",
+  kind: "after.left", label: "搬家時沒有搬過去的資料", unit: "件", icon: "ph-package-fill", tint: "orange", later: true,
   mine: async (c) => {
     if (!isSuper(c.me)) return { n: 0, items: [] };
     const [n, at] = await Promise.all([
@@ -75,7 +75,7 @@ export const leftTodo: TodoSource = {
 };
 /** 「今天」：上線一週後，問六件大事要不要開始做（計劃裡說好要主動提醒他）。 */
 export const bigTodo: TodoSource = {
-  kind: "after.big", label: "上線後的六件大事", unit: "件", icon: "ph-rocket-launch-fill", tint: "purple",
+  kind: "after.big", label: "上線後的六件大事", unit: "件", icon: "ph-rocket-launch-fill", tint: "purple", later: true,
   mine: async (c) => {
     if (!isSuper(c.me)) return { n: 0, items: [] };
     const at = await movedAt(c);

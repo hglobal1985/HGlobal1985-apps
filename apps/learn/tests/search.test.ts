@@ -68,7 +68,7 @@ test("大家在找什麼：停下來看的那一次才記，不記是誰；找�
   const w = await world();
   await ask(w, "團隊");
   const deep = async (q: string, n: number, who: "partner" | "guest") => (await w.as(who).get<SearchDeep>(`/search/deep?q=${enc(q)}&n=${n}`)).body;
-  assert.deepEqual(await deep("團隊", 3, "partner"), { near: [], more: 0, lines: [] });
+  assert.deepEqual(await deep("團隊", 3, "partner"), { near: [], more: 0, lines: [], pages: [] });
   await deep("團隊", 0, "guest");
   await deep("完全沒有這種東西", 0, "guest");
   await w.drain();

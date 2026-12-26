@@ -31,7 +31,9 @@ export function Stepper({ label, name = label ?? "", value, onChange, min = 0, m
     if (typing && Number.isFinite(Number(typing))) put(Number(typing));
     setTyping(null);
   };
-  const box = { minWidth: sz(72), height: sz(46), alignItems: "center", justifyContent: "center" } as const;
+  const text = say?.(value) ?? `${value}${unit && !/^[%\s]/.test(unit) ? " " : ""}${unit}`;
+  // 字放很大、說法很長時，中間那一格換行，不要把右邊的＋擠出畫面。
+  const box = { minWidth: sz(72), minHeight: sz(46), flexShrink: 1, alignItems: "center", justifyContent: "center" } as const;
   return (
     <View style={{ gap: sp(6) }}>
       {label ? (
@@ -39,12 +41,12 @@ export function Stepper({ label, name = label ?? "", value, onChange, min = 0, m
           {label}
         </Text>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", borderRadius: 14, borderWidth: 1, borderColor: typing === null ? c.border : c.accent, backgroundColor: c.surface }}>
+      <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", borderRadius: 14, borderWidth: 1, borderColor: typing === null ? c.border : c.accent, backgroundColor: c.surface }}>
         <IconButton icon="remove" label={`${name}減少`} disabled={value <= min} onPress={() => put(value - step)} color={c.accentText} />
         {typing === null ? (
-          <Press label={`${name}，現在是 ${say?.(value) ?? `${value}${unit}`}，按了可以直接打數字`} onPress={() => setTyping("")} style={box}>
+          <Press label={`${name}，現在是 ${text}，按了可以直接打數字`} onPress={() => setTyping("")} style={box}>
             <Text variant={soft ? "body" : "headline"} center aria-live="polite" tone={soft ? "muted" : undefined}>
-              {say?.(value) ?? `${value}${unit}`}
+              {text}
             </Text>
           </Press>
         ) : (

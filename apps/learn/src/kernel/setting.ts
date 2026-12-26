@@ -9,7 +9,7 @@ import { bump } from "./versions.ts";
 
 type Row = { value_json: string; ver: number };
 export type Setting<K extends SettingKey> = { value: SettingValue<K>; /** 儲存時要一起送回來：不一樣＝有人先改過了。 */ ver: number };
-const cleaned = <K extends SettingKey>(key: K, v: unknown) => (SETTINGS[key] as unknown as { clean: (v: unknown) => SettingValue<K> }).clean(v);
+export const cleaned = <K extends SettingKey>(key: K, v: unknown) => (SETTINGS[key] as unknown as { clean: (v: unknown) => SettingValue<K> }).clean(v);
 export const isSetting = (k: unknown): k is SettingKey => typeof k === "string" && Object.hasOwn(SETTINGS, k);
 
 /** 設定頁打開時用：直接讀資料庫，一定是最新的。 */

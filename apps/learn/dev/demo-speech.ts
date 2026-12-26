@@ -1,4 +1,5 @@
 /** 示範資料專用（正式站沒有）：幾份做好的逐字稿、正在轉的、沒做成的、詞庫、等審核的改錯字、取聲音的紀錄，加上假的 AI。 */
+import { gramsOf } from "../src/domains/speech/find.ts";
 import { rows, st, type Stmt, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
 import { iso } from "../src/shared.ts";
@@ -110,6 +111,12 @@ export async function seedSpeech(env: Env): Promise<void> {
     st(db, "UPDATE versions SET n = n + 1"),
   );
   await write(db, out);
+  // 正式站由背景工作放進搜尋；本機一打開就要搜得到。
+  const parts = await rows<{ src: string; part: number; j: string }>(db, "SELECT src, part, lines_json AS j FROM transcript_parts");
+  await write(db, parts.flatMap((p, i) => [
+    st(db, "INSERT INTO speech_find (rowid, words) VALUES (?, ?)", i + 1, gramsOf((JSON.parse(p.j) as [number, number, string][]).map((x) => x[2]).join("")).join(" ")),
+    st(db, "UPDATE transcript_parts SET find_id = ? WHERE src = ? AND part = ?", i + 1, p.src, p.part),
+  ]));
 }
 
 /** 假的 AI：聽寫回示範的句子，其他模型回一句說明。真的模型要上線後才試得到。 */

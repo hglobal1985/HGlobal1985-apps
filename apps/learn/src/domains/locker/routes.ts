@@ -1,5 +1,5 @@
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { channelAdmin, exceptions, giveQuota, lockerAdmin, lockerStats, saveChannel, saveLocker } from "./admin.ts";
+import { channelAdmin, exceptions, giveQuota, lockerAdmin, lockerStats, lookChannel, saveChannel, saveLocker } from "./admin.ts";
 import { facts } from "./facts.ts";
 import { channelOf, feed, takeEvents } from "./feed.ts";
 import { addFiles, addLink, editFile, grabAgain, grabbing, publishFile, replaceFile, sendThumb } from "./files.ts";
@@ -51,6 +51,7 @@ export const routes: Routes = [
   put("/admin/locker/quota", "page:locker", giveQuota),
   get("/admin/channel", "page:channel", channelAdmin),
   put("/admin/channel", "page:channel", saveChannel),
+  post("/admin/channel/look", "page:channel", lookChannel),
 ];
 /** 照片、影片、下載的網址：和舊網站一樣，搬家以前拿到的還打得開（HEAD 也要：LINE 抓影片前會先問大小）。 */
 export const compat: Routes = [get("/locker/raw", "open", raw)];

@@ -36,7 +36,7 @@ function mount(boot: StageBoot, hidden = false): ReelStage {
       document.head.append(s);
     }
     const box = document.createElement("template");
-    box.innerHTML = stageHtml({ feed: boot.feed ?? { items: [], cursor: null, tab: "for" }, origin: location.origin, ios: IOS, unread: boot.unread, still: hidden });
+    box.innerHTML = stageHtml({ feed: boot.feed ?? { items: [], cursor: null, tab: "for" }, origin: location.origin, ios: IOS, unread: boot.unread, still: hidden, guest: boot.who === "guest" });
     root = box.content.firstElementChild as HTMLElement;
     root.hidden = hidden;
     document.body.append(root);

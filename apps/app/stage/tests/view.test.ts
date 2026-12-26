@@ -54,6 +54,11 @@ test("整個舞台：第一支連播放器一起畫；YouTube、短片、串流�
   assert.match(one(3, true), /<video [^>]*src="\/api\/v2\/media\/demo\/hls\/h1\.m3u8"/);
   for (const n of [0, 3, 6]) balanced(one(n));
 });
+test("沒有登入的人：舞台上有記號，簡單畫面就不放「清單」", () => {
+  const feed = { items: [demoReel(0)], cursor: null, tab: "for" } as const;
+  assert.match(stageHtml({ feed: { ...feed, items: [...feed.items] }, origin: "https://x", ios: false, guest: true }), /^<div id="stage" class="sg gu"/);
+  assert.match(stageHtml({ feed: { ...feed, items: [...feed.items] }, origin: "https://x", ios: false }), /^<div id="stage" class="sg"/);
+});
 test("沒有內容、第一頁是穿插頁也畫得出來", () => {
   balanced(stageHtml({ feed: { items: [], cursor: null, tab: "center" }, origin: "https://x", ios: false }));
   for (const e of demoFeed("for", 0, undefined, true).items) balanced(pageHtml(e, 3));
