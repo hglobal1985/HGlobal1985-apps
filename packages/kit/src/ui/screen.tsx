@@ -39,6 +39,8 @@ export type ScreenProps = {
   footer?: ReactNode;
   /** 右下角的 ＋ 之類。 */
   fab?: ReactNode;
+  /** 浮在內容上面的一條（勾了很多個時的深色長條）：沒有白底；內容最下面會多留位置，不會被蓋住。 */
+  float?: ReactNode;
   /** 內容多寬：read 適合閱讀（預設）；wide 卡片牆；full 滿版。 */
   width?: "read" | "wide" | "full";
   /** 內容之間的間隔；預設 14。 */
@@ -55,8 +57,8 @@ export type ScreenProps = {
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
-  const { c, sp } = useTheme();
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
+  const { c, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom } = useVisible();
@@ -69,7 +71,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   const inner = { width: "100%", maxWidth: max, alignSelf: "center", gap: sp(8) } as const;
   const asideRight = !!aside && l.aside;
   const body = (
-    <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>
+    <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom) + (float ? sz(76) : 0), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>
       {children}
       {asideRight ? null : aside}
     </View>
@@ -104,7 +106,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
                 {hero}
                 {body}
               </ScrollView>
-              <BackToTop show={far} box={box.ref} lift={!!fab} />
+              <BackToTop show={far} box={box.ref} lift={!!fab || !!float} />
             </ScrollBox.Provider>
           ) : (
             <>
@@ -113,6 +115,11 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
             </>
           )}
           {fab ? <View style={[{ position: "absolute", right: sp(16), bottom: sp(16) }, through]}>{fab}</View> : null}
+          {float ? (
+            <View style={[{ position: "absolute", left: l.gutter, right: l.gutter, bottom: sp(14) + (footer ? 0 : safe.bottom) }, through]}>
+              <View style={[inner, through]}>{float}</View>
+            </View>
+          ) : null}
         </View>
         {asideRight ? (
           <ScrollView style={{ flexGrow: 0, flexBasis: 320 }} contentContainerStyle={{ gap: sp(gap), paddingTop: sp(14), paddingBottom: sp(28), paddingRight: l.gutter }}>

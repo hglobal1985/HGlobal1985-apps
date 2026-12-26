@@ -182,8 +182,8 @@ export const orderTodos: TodoSource = {
         id: `order:${r.id}`, kind: "order", who: r.who.id, title: `${r.who.name} 報名「${r.title}」`, at: r.at, link: "/me/orders?tab=wait",
         lines: [[r.who.center, r.who.rank].filter(Boolean).join("・"), viaLabel(r.via, r.need)].filter(Boolean),
         buttons: [
-          { label: "通過", path: "/orders/review", body: { ids: [r.id], ok: true }, tone: "main" as const },
-          { label: "退回", path: "/orders/review", body: { ids: [r.id], ok: false }, tone: "no" as const, ask: { field: "why", hint: "退回的原因（他會看到）" } },
+          { label: "通過", path: "/orders/review", body: { ids: [r.id], ok: true }, tone: "main" as const, many: true as const },
+          { label: "退回", path: "/orders/review", body: { ids: [r.id], ok: false }, tone: "no" as const, many: true as const, ask: { field: "why", hint: "退回的原因（他會看到）" } },
         ],
       })),
     };

@@ -88,8 +88,10 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
 function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, ask: string | null, d: Look): string {
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
+  const at = page.lessons.find((l) => l.id === now);
+  const speech = !!at?.media && at.gate.open;
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
-  const seg = `<div class="sg0${files ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b${files ? "" : ' class="no0"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b></div>`;
+  const seg = `<div class="sg0${files || speech ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b${files ? "" : ' class="no0 no"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b></div>`;
   const open = openAtFirst(blocks, now, ask);
   let left = ROWS;
   const out: string[] = [];

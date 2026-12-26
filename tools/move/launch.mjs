@@ -84,6 +84,12 @@ const steps = [
     wrangler(["deploy", "-c", id.rosterFile]);
   }],
   ["試搬", "還沒停機，先抄一份最新的資料整個換換看", () => pullAndTurn("try")],
+  ["試開舊網址", "還沒停機，用換好的資料在這台機器上把每一個舊網址打開一次", () =>
+    // 演練可以先往下走（還有資料沒人搬），正式的一個都不能少
+    tool("tools/move/old-links.mjs", from ? resolve(from) : old("try"), fresh("try")).catch((e) => {
+      if (!args.includes("--loose")) throw e;
+      say("有舊網址打不開，這是演練，先往下走");
+    })],
   ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", files)],
   ["停會員中心", "會員中心停機（只會回「正在升級中」，不會把人登出）", async () => {
     state.closedAt = new Date().toISOString();
@@ -108,9 +114,17 @@ const steps = [
   ["開行動大學", "行動大學開放", async () => {
     await deploy("learn");
     state.openAt = new Date().toISOString();
+    // 先替大家打開一次：第一個進來的會員就不用等共用的目錄算好
+    for (const path of ["/", "/home", "/find"]) await answer(learn.url + path);
   }],
   ["補送通知", "停機時收下來的通知再送一次", async () => {
     if (await replay(learn, say)) say("有幾則沒處理好，等一下再跑一次 apps/learn/scripts/replay.mjs");
+  }],
+  ["先備份一次", "新網站的第一份完整備份（背景自己做，約十分鐘）", async () => {
+    const id = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 16).replace("T", "-").replace(":", "");
+    const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+    // 和「現在備份一次」排的是同一件工作；時間寫早一點，每分鐘巡一次的會馬上撿起來
+    await cloudDb(await findDb(prefix + NEW.learn.cloud)).run("INSERT INTO jobs (id, kind, key, lane, payload_json, status, run_at, tries, created_at) VALUES (?, 'ops.backup', ?, 'heavy', ?, 'wait', ?, 0, ?) ON CONFLICT(key) DO NOTHING", [`j-${id}`, `backup:${id}`, JSON.stringify({ id }), at(30), at(0)]);
   }],
   ["看別的 App", "繳作業、點餐打得開", async () => {
     if (book) return;

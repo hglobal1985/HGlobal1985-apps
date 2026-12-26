@@ -48,6 +48,8 @@ export type Card = {
   code: string | null;
   name: string;
   avatar: string | null;
+  /** 大頭照是自己上傳的（登入帳號帶來的 LINE、Google 照片沒有這個）：有上台照片的人，要用哪一張就看它。 */
+  own?: true;
   kind: MemberKind;
   /** 獎銜代碼；沒有獎銜是 null。 */
   rank: string | null;
@@ -84,9 +86,14 @@ export type Viewer = Card & {
   needsSetup: boolean;
   /** 正在等審核的欄位代碼（center、rank）。 */
   waiting: string[];
+  /** 他挑的獎章樣式，只改變他自己看到的；null＝預設的。 */
+  badgeSet: string | null;
   /** 超級管理員正在用這個人的身分看畫面（只能看）；by＝真正登入的人。 */
   viewAs?: { by: string };
 };
+
+/** 是不是寰宇系統的人。名冊裡的正式名字是「寰宇」；以前也有人寫成 H-Global1985。 */
+export const inOurSystem = (c: Pick<Card, "system"> | null | undefined): boolean => !!c?.system && /寰宇|h-?global/i.test(c.system);
 
 type Has = Pick<Card, "roles">;
 export const isSuper = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin");

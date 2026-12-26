@@ -60,7 +60,7 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
     async viewer(id): Promise<ViewerAnswer | null> {
       await gate();
       const card = find(id);
-      return card && card.registered ? { card, needsSetup: false, waiting: [], signedOutBefore: null, signedOut: [], at: at() } : null;
+      return card && card.registered ? { card, needsSetup: false, waiting: [], badgeSet: null, signedOutBefore: null, signedOut: [], at: at() } : null;
     },
     async cards(ids) {
       await gate();

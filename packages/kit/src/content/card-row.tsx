@@ -5,12 +5,12 @@ import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { CardGrid } from "../ui/card-grid";
 
-export function CardRow({ children, width = 232 }: { children: ReactNode; /** 一張多寬。 */ width?: number }) {
+export function CardRow({ children, width = 232, column }: { children: ReactNode; /** 一張多寬。 */ width?: number; /** 放在左右兩欄的左邊那一欄：滑到右邊不可以蓋到隔壁欄。 */ column?: boolean }) {
   const { sp, sz } = useTheme();
   const { desk, gutter } = useLayout();
   if (desk) return <CardGrid min={width}>{children}</CardGrid>;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={{ gap: sp(12), paddingHorizontal: gutter, paddingBottom: 6 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginLeft: -gutter, marginRight: column ? 0 : -gutter }} contentContainerStyle={{ gap: sp(12), paddingLeft: gutter, paddingRight: column ? 0 : gutter, paddingBottom: 6 }}>
       {Children.toArray(children).map((x, i) => (
         <View key={i} style={{ width: sz(width) }}>
           {x}

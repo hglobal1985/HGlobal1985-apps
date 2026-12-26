@@ -51,7 +51,7 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/auth/*", "/"],
 ];
 /** 舊的「學習」頁（現在是「我的」）：上面的分頁各自變成一頁。 */
-const LEARNING: Record<string, string> = { badges: "/me/achievements", lists: "/me/lists", locker: "/me/space", stage: "/me/stage", likes: "/me/likes", learning: "/me/history", finished: "/me/history", card: "/me/pass", invite: "/me/invite", space: "/channel" };
+const LEARNING: Record<string, string> = { badges: "/me/achievements", lists: "/me/lists", locker: "/me/space", stage: "/me/stage", likes: "/me/likes", learning: "/me/history", finished: "/me/history?tab=done", card: "/me/pass", invite: "/me/invite", space: "/me/space" };
 
 type Rule = { re: RegExp; to: string };
 const compile = ([from, to]: Moved): Rule => {

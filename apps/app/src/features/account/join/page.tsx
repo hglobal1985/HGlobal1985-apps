@@ -5,7 +5,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
-import { api, useApi } from "@kit/data";
+import { api } from "@kit/data";
 import { go, leavePage, useUnsaved } from "@kit/layers";
 import { safeBack } from "@kit/session/core.ts";
 import { kv } from "@kit/store";

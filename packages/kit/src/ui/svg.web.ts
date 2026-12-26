@@ -20,3 +20,5 @@ export const LinearGradient = tag<SVGLinearGradientElement>("linearGradient");
 export const RadialGradient = tag<SVGRadialGradientElement>("radialGradient");
 export const Stop = tag<SVGStopElement>("stop");
 export const ClipPath = tag<SVGClipPathElement>("clipPath");
+/** 圖上的字。沒有寫字型的話，瀏覽器會用襯線字，和旁邊的字不像同一家。 */
+export const SvgText = (props: P<SVGTextElement>): ReactElement => createElement("text", { fontFamily: "system-ui, -apple-system, sans-serif", ...props });

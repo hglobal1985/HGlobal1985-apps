@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { shadow, useLayout, useTheme } from "@kit/theme";
-import { EmptyState, ErrorView, Icon, Press, SkeletonRows, Text } from "@kit/ui";
+import { Card, CountPill, EmptyState, ErrorView, Icon, lazyPart, Press, SkeletonRows, Text } from "@kit/ui";
 import type { TodayPage } from "@shared/admin.ts";
 import { agoText, dateLine } from "@shared/time.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -12,7 +12,9 @@ import { TODAY, useAct } from "./act.tsx";
 import { Aside } from "./aside.tsx";
 import { Badge, TaskCard, type CardUse } from "./card.tsx";
 import { Deck } from "./deck.tsx";
-import { leftOf, tasksOf, type Task } from "./model.ts";
+import { leftOf, packsOf, tasksOf, type Pack, type Task } from "./model.ts";
+
+const Together = lazyPart(() => import("./together.tsx"));
 
 /** 清單和明細分兩欄、三欄的寬度（中間這一塊的，不是整個視窗）。 */
 const TWO = 700;
@@ -24,7 +26,8 @@ export default function Today() {
   const { data, fail, loading, reload } = useApi<TodayPage>(TODAY, { poll: 60, fresh: 10 });
   const [later, setLater] = useState<string[]>([]);
   const [at, setAt] = useState<string | null>(null);
-  const { press, sheet } = useAct();
+  const { press, pressAll, sheet } = useAct();
+  const [open, setOpen] = useState<string | null>(null);
   const tasks = data ? tasksOf(data, later) : [];
   const now = tasks.find((t) => t.key === at) ?? tasks[0];
   const left = data ? leftOf(data) : 0;
@@ -41,6 +44,9 @@ export default function Today() {
       setLater((l) => [...l.filter((k) => k !== t.key), t.key]);
     },
   });
+  const packs = data ? packsOf(data, tasks) : [];
+  const pack = packs.find((p) => p.kind === open);
+  const many = packs.length ? <Packs list={packs} onOpen={(p) => (p.link ? go(p.link) : setOpen(p.kind))} /> : null;
   const none = <Done down={data?.down ?? []} />;
   const down = data?.down.length && tasks.length ? <Down list={data.down} /> : null;
   return (
@@ -55,6 +61,7 @@ export default function Today() {
             <View style={{ gap: sp(14) }}>
               <Deck t={now} behind={tasks.length - 1} use={use(now)} width={width} />
               <Hint t={now} left={left} />
+              {many}
             </View>
           ) : (
             none
@@ -65,6 +72,7 @@ export default function Today() {
       ) : (
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: sp(18) }}>
           <View style={{ flex: cols === 3 ? 38 : 42, minWidth: 0, gap: sp(10) }}>
+            {many}
             {tasks.map((t) => (
               <Row key={t.key} t={t} on={t === now} onPress={() => setAt(t.key)} />
             ))}
@@ -96,6 +104,7 @@ export default function Today() {
         </View>
       )}
       {sheet}
+      {pack?.list.length ? <Together list={pack.list} total={pack.n} onAct={pressAll} onClose={() => setOpen(null)} /> : null}
     </AdminScreen>
   );
 }
@@ -112,6 +121,28 @@ function Hint({ t, left }: { t: Task; left: number }) {
         還有 {left} 件
       </Text>
     </View>
+  );
+}
+/** 同一種有很多件的：一次處理完。 */
+function Packs({ list, onOpen }: { list: readonly Pack[]; onOpen: (p: Pack) => void }) {
+  const { c, sz, sp } = useTheme();
+  return (
+    <Card gap={0} style={{ paddingVertical: sp(6) }}>
+      {list.map((p, i) => (
+        <Press key={p.kind} squeeze="row" label={`${p.label} ${p.n} 件，一起處理`} onPress={() => onOpen(p)} style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(56), borderTopWidth: i ? 1 : 0, borderColor: c.border }}>
+          <Badge t={p} size={36} />
+          <Text bold lines={1} style={{ flexShrink: 1 }}>
+            {p.label}
+          </Text>
+          <CountPill count={p.n} tone="muted" />
+          <View style={{ flex: 1 }} />
+          <Text variant="callout" tone="accent" bold>
+            一起處理
+          </Text>
+          <Icon name="ph-caret-right-bold" size={16} color={c.accentText} />
+        </Press>
+      ))}
+    </Card>
   );
 }
 function Row({ t, on, onPress }: { t: Task; on: boolean; onPress: () => void }) {

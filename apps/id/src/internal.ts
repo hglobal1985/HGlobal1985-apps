@@ -50,5 +50,5 @@ async function signedIn(c: In): Promise<Mine> {
   const token = bearer(c.req);
   const x = token ? await whoHas(c, c.app.id, token) : null;
   if (!x || x.answer.card.state !== "ok") return fail(401, "signed_out", "請先登入");
-  return { ...c, me: { ...x.answer.card, sid: x.login.id, unsure: false, needsSetup: x.answer.needsSetup, waiting: x.answer.waiting, login: x.login } };
+  return { ...c, me: { ...x.answer.card, sid: x.login.id, unsure: false, needsSetup: x.answer.needsSetup, waiting: x.answer.waiting, badgeSet: x.answer.badgeSet, login: x.login } };
 }

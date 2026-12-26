@@ -2,7 +2,7 @@
  * 測試和本機用的示範資料：全部是假名。
  * 會員編號和 packages/member-kit/src/fake.ts 的假名冊相同（super、president、partner…），兩邊可以互換著用。
  */
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { norm } from "../../../packages/shared/src/text.ts";
 import { partsWork } from "../src/members/names.ts";
@@ -15,7 +15,7 @@ export const RANKS: [string, string][] = [
   ["Emerald", "翡翠"], ["Founders_Emerald", "創辦人翡翠"], ["Diamond", "鑽石"], ["Founders_Diamond", "創辦人鑽石"], ["Executive_Diamond", "執行專才鑽石"], ["GAR_Executive_Diamond", "全球獎銜執行專才鑽石"],
   ["Double_Diamond", "雙鑽石"], ["Triple_Diamond", "參鑽石"], ["Crown", "皇冠"], ["Crown_Ambassador", "皇冠大使"], ["GAR_Crown_Ambassador", "全球獎銜皇冠大使"], ["Founders_Crown_Ambassador", "創辦人皇冠大使"], ["GAR_Founders_Crown_Ambassador", "全球獎銜創辦人皇冠大使"],
 ];
-export const SYSTEM = unitId("system", "H-Global1985");
+export const SYSTEM = unitId("system", "寰宇");
 export const U1 = unitId("center", "示範一中心");
 export const U2 = unitId("center", "示範二中心");
 export const U3 = unitId("center", "示範三中心");
@@ -66,11 +66,13 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
   for (const [set, h] of [["2019_A60_PHOTO", 600], ["2016", 500]] as const)
     for (const code of ["Platinum", "Emerald", "Diamond"])
       run("INSERT INTO badges (set_id, rank, image_key, version, width, height, art_left, art_top, art_right, art_bottom, plate, updated_at) VALUES (?, ?, ?, 1, 400, ?, 20, 30, 380, 470, 300, ?)", set, code, `badges/${set}/${code}.png`, h + code.length, AT);
-  const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "H-Global1985", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
+  const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "寰宇", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
   for (const [id, kind, name, parent, pos, own] of units) {
     run("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, kind, name, parent, pos, own, AT, AT);
     run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, ?, ?, ?)", norm(name), kind, id, name);
   }
+  // 舊的寫法一樣找得到（和搬過來的名冊一樣）。
+  for (const name of ["H-Global1985", "hglobal"]) run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, 'system', ?, ?)", norm(name), SYSTEM, name);
   for (const a of APPS)
     run(
       "INSERT INTO apps (id, name, url, callback, origins_json, returns_json, hook_url, hook_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -109,4 +111,18 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
   }
   for (const p of people) for (const [kind, target] of Object.entries(p.up ?? {})) run("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, 'linked', ?)", p.id, kind, target, people.find((x) => x.id === target)?.name ?? null, norm(people.find((x) => x.id === target)?.name), AT);
   run("INSERT INTO requests (id, member_id, field, value, state, unit, app, created_at) VALUES ('req1', 'waiting', 'center', ?, 'waiting', ?, 'learn', ?)", U1, U1, AT);
+}
+
+/** 只有本機看畫面時才放：社群平台、常用的詞、兩個社群連結（測試不用，數字才不會被它們影響）。 */
+export function seedExtras(raw: DatabaseSync): void {
+  const run = (q: string, ...v: SQLInputValue[]) => raw.prepare(q).run(...v);
+  const platforms = "amway_share 安麗分享購,amway_ishare 安麗iShare,line LINE,threads 脆 Threads,dcard Dcard,instagram IG,facebook 臉書 Facebook,youtube YouTube,spotify Spotify,wechat 微信 WeChat,telegram 電報 Telegram,whatsapp WhatsApp,douyin 抖音,xiaohongshu 小紅書,x X,discord Discord,googlemaps Google Maps,custom 自定義";
+  platforms.split(",").forEach((x, i) => {
+    const key = x.split(" ")[0]!;
+    run("INSERT OR IGNORE INTO social_platforms (key, name, pos, icon, custom, updated_at) VALUES (?, ?, ?, ?, ?, ?)", key, x.slice(key.length + 1), (i + 1) * 10, key, key === "custom" ? 1 : 0, AT);
+  });
+  const words = { occupation: "教育,醫療,科技,金融,服務業,家庭主婦／主夫,自由業,學生,退休", job_title: "講師,營養師,護理師,老師,工程師,美容師", organization: "示範醫院,示範國小", interests: "閱讀,登山,烹飪,攝影", school: "示範大學,示範科技大學", dept: "護理系,資訊工程系,企業管理系" };
+  for (const [pool, list] of Object.entries(words)) list.split(",").forEach((term, i, all) => run("INSERT OR IGNORE INTO terms (pool, norm, term, uses, pos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", pool, norm(term), term, all.length - i, (i + 1) * 10, AT, AT));
+  const links = [["line", "https://line.me/ti/p/example"], ["youtube", "https://www.youtube.com/@example"]];
+  links.forEach(([platform, url], i) => run("INSERT OR IGNORE INTO social_links (id, member_id, platform, url, pos, created_at) VALUES (?, 'partner', ?, ?, ?, ?)", `link${i}`, platform!, url!, (i + 1) * 10, AT));
 }

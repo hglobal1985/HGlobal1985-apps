@@ -107,6 +107,22 @@ test("刪除帳號：他的東西刪掉，讚的數字跟著少", async () => {
   assert.deepEqual(likes(z), ["l-n1:consumer"]);
   assert.deepEqual(w.one("SELECT likes, comments FROM counts WHERE target_id = 'l-n1'"), { likes: 1, comments: 0 });
 });
+test("登出別的裝置、登出全部、帳號被停用：他開著的聊天馬上斷線，只斷該斷的那一台", async () => {
+  const z = await start();
+  const cut: string[] = [];
+  z.w.env.CHAT_INBOX = { idFromName: (n: string) => n, get: (n: string) => ({ fetch: async (url: string, init: { body: string }) => (url.endsWith("/kick") && cut.push(`${n}:${JSON.parse(init.body).sid ?? "全部"}`), Response.json({ data: { looking: [] } })) }) } as never;
+  const phone = await z.who("partner");
+  const desk = await z.who("partner");
+  const { devices } = await phone("/id/session/list");
+  const other = devices.find((d: { current: boolean }) => !d.current)!;
+  await phone("/id/session/end", { which: other.id });
+  assert.deepEqual(cut, [`partner:${other.id}`]);
+  await assert.rejects(desk("/id/session/list"));
+  await phone("/id/session/end", { which: "all" });
+  await (await z.who("super"))("/id/people/off", { id: "consumer", why: "測試" });
+  assert.ok(cut.includes("partner:全部") && cut.some((x) => x.startsWith("consumer:")), cut.join());
+});
+
 test("審核：審的人收到待辦；按了以後待辦收掉、會員收到結果", async () => {
   const z = await start();
   const me = await as(z.id, "partner");

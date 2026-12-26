@@ -1,5 +1,5 @@
 /** 後台「逐字稿」：現在做到哪、每一支的狀態、先做哪一些、停下來、再試、看內容、請 Claude 重校、刪掉。 */
-import { type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, isSpeechState, neuronsUsd, norm } from "../../shared.ts";
+import { type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -85,21 +85,22 @@ const SIZE = 50;
 /** 一次 50 筆；搜尋課名、標題、上台的人、檔名。 */
 export async function listAll(c: Ctx): Promise<{ items: SpeechRow[]; next: string | null; total: number }> {
   const want = c.q("state") ?? "all";
-  const f: Filter = Object.hasOwn(FILTERS, want) ? (want as Filter) : isSpeechState(want) ? "all" : "all";
-  const [q, course] = [norm(c.q("q") ?? ""), c.q("course") ?? ""];
+  const f: Filter = Object.hasOwn(FILTERS, want) ? (want as Filter) : "all";
+  // by＋id＝只看這個系列、這門課、這個中心的。
+  const [q, group, id] = [norm(c.q("q") ?? ""), c.q("by") ?? "", c.q("id") ?? ""];
   const [cat, all] = await Promise.all([c.catalog(), rows<Light>(c.db, LIGHT)]);
   const by = lessonsBySrc(cat);
   const had = new Map(all.map((r) => [r.src, r]));
   const extra = all.filter((r) => !by.has(r.src)).map((r) => r.src);
-  const files = course ? new Map() as Files : await filesFor(c, extra);
+  const files = id ? (new Map() as Files) : await filesFor(c, extra);
   const hit = (src: string): boolean => {
     const using = by.get(src);
-    if (course && !using?.some((l) => l.course.id === course)) return false;
+    if (id && !using?.some((l) => keysOf(l, group).some((k) => k.id === id))) return false;
     if (!q) return true;
     const text = using ? using.map((l) => `${l.title} ${l.course.title} ${l.people.map((p) => p.person.name).join(" ")}`).join(" ") : `${files.get(src)?.name ?? ""} ${files.get(src)?.owner ?? ""}`;
     return norm(text).includes(q);
   };
-  const list = [...by.keys(), ...(course ? [] : extra)].filter((src) => fits(f, had.get(src)?.state ?? "none") && hit(src));
+  const list = [...by.keys(), ...(id ? [] : extra)].filter((src) => fits(f, had.get(src)?.state ?? "none") && hit(src));
   const rank = (src: string): number => ORDER.indexOf(had.get(src)?.state ?? "none");
   list.sort((a, z) => rank(a) - rank(z) || (had.get(z)?.prio ?? 0) - (had.get(a)?.prio ?? 0) || (had.get(z)?.updated_at ?? "").localeCompare(had.get(a)?.updated_at ?? ""));
   const from = Math.max(0, Number(c.q("after") ?? 0) || 0);
