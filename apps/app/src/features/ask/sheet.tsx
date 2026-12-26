@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, ErrorView, SkeletonRows, Text } from "@kit/ui";
-import { AskBox, leftText } from "./box.tsx";
+import { AskBox, underBox } from "./box.tsx";
 import { type AskAt, askPath, followOf, sendAsk, useDesk } from "./store.ts";
 import { Asked, Hints, startsOf, Talk, type TalkRef, useBoard } from "./talk.tsx";
 
@@ -34,7 +34,7 @@ export default function AskSheet({ at, onClose }: { at: AskAt; onClose: () => vo
             {board.open && text === "" && quiet ? <Hints at={at} list={startsOf(at)} /> : null}
             <AskBox at={at} board={board} look="line" placeholder={quiet ? `想問${at.name}什麼？` : `接著問${at.name}…`} onSend={(q) => void sendAsk(at, q, followOf(board.items, last))} />
             <Text variant="callout" bold tone="warning">
-              {board.open ? leftText(board) : board.why}
+              {underBox(board)}
             </Text>
           </View>
         ) : null

@@ -1,7 +1,7 @@
 /** 問 AI 的輸入框。card＝大框（送出在裡面右下角）、line＝面板最下面那一條。不能問的時候變灰色，寫原因。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { useSession } from "@kit/session";
+import { loginSay, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { askLogin, Button, Spinner, Text } from "@kit/ui";
 import { GrowInput } from "@kit/ui/grow-input.tsx";
@@ -9,7 +9,9 @@ import { ASK_MAX, type AskBoard } from "@shared/asks.ts";
 import { type AskAt, askPath, typeAsk, useDesk } from "./store.ts";
 
 /** 今天還可以問幾題；不限的、暫時不知道的不寫。 */
-export const leftText = (b: AskBoard): string => (b.left.max === null || b.left.unsure || b.left.left === null ? "" : `今天還可以問 ${b.left.left} 題`);
+const leftText = (b: AskBoard): string => (b.left.max === null || b.left.unsure || b.left.left === null ? "" : `今天還可以問 ${b.left.left} 題`);
+/** 輸入框下面那一句：還可以問幾題，或現在為什麼不能問。 */
+export const underBox = (b: AskBoard): string => (b.open ? leftText(b) : loginSay(b.why));
 type BoxProps = { at: AskAt; board: AskBoard; look: "card" | "line"; placeholder: string; onSend: (question: string) => void };
 export function AskBox({ at, board, look, placeholder, onSend }: BoxProps) {
   const { c, sp, big } = useTheme();
