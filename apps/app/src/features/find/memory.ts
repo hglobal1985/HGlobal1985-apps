@@ -1,12 +1,13 @@
-/** 找課頁記得的事：剛剛打的字（離開十五分鐘內回來還在）、哪幾列是展開的。 */
+/** 找課頁記得的事：剛剛打的字（離開一陣子內回來還在）、哪幾列是展開的。 */
 import { createStore, kv } from "@kit/store";
 import type { HeadKey } from "@shared/gate.ts";
 
-export const typed = { q: "", at: 0 };
+/** minutes＝離開多久以內還留著（後台「搜尋」設的，/find 帶回來）。 */
+export const typed = { q: "", at: 0, minutes: 15 };
 export const keepTyped = (q: string): void => void Object.assign(typed, { q, at: Date.now() });
 /** 還在記憶時間內才拿得到；過了就清掉。 */
-export function lastTyped(minutes: number): string {
-  if (typed.q && Date.now() - typed.at > minutes * 60_000) typed.q = "";
+export function lastTyped(): string {
+  if (typed.q && Date.now() - typed.at > typed.minutes * 60_000) typed.q = "";
   return typed.q;
 }
 /** 每次打開 App 的排列順序固定，不同次不一樣：同樣符合的教材輪流有機會排前面。 */

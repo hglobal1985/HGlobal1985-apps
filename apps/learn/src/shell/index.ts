@@ -77,7 +77,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const ua = c.req.headers.get("user-agent") ?? "";
   const [assets, card] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
   const reels = path === "/" || path.startsWith("/reel/");
-  const title = titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
+  const title = (path.startsWith("/album/") ? card.name : null) ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。

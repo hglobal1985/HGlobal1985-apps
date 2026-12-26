@@ -25,9 +25,10 @@ export type StepperProps = {
 export function Stepper({ label, name = label ?? "", value, onChange, min = 0, max = 999, step = 1, unit = "", hint, say, soft }: StepperProps) {
   const { c, fs, sp, sz } = useTheme();
   const [typing, setTyping] = useState<string | null>(null);
-  const put = (n: number) => onChange(Math.min(max, Math.max(min, n)));
+  // 一次加減 0.01 這種：不要跑出 0.6300000000000001。
+  const put = (n: number) => onChange(Math.min(max, Math.max(min, Math.round(n * 1000) / 1000)));
   const done = () => {
-    if (typing) put(Number(typing));
+    if (typing && Number.isFinite(Number(typing))) put(Number(typing));
     setTyping(null);
   };
   const box = { minWidth: sz(72), height: sz(46), alignItems: "center", justifyContent: "center" } as const;
@@ -49,11 +50,11 @@ export function Stepper({ label, name = label ?? "", value, onChange, min = 0, m
         ) : (
           <TextInput
             value={typing}
-            onChangeText={(t) => setTyping(t.replace(/\D/g, "").slice(0, 6))}
+            onChangeText={(t) => setTyping(t.replace(step < 1 ? /[^\d.]/g : /\D/g, "").slice(0, 6))}
             placeholder={String(value)}
             placeholderTextColor={c.textMuted}
             aria-label={name}
-            inputMode="numeric"
+            inputMode={step < 1 ? "decimal" : "numeric"}
             autoFocus
             autoComplete="off"
             onBlur={done}

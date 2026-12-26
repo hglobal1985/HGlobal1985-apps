@@ -8,7 +8,10 @@ export default {
   after: ["catalog"],
   // ui_settings 是舊設定全部放在一起的那張表：裡面每一個設定由各區自己認領（m.setting／skipSettings），這裡只登記表本身。
   takes: ["learn.space_settings", "learn.reel_rec_log", "learn.quotes", "learn.ui_settings"],
-  skips: { "learn.bak_edm_ocr_20261216": "2026-12-16 改海報辨識時的備份，正本已經在新網站" },
+  skips: {
+    "learn.bak_edm_ocr_20261216": "2026-12-16 改海報辨識時的備份，正本已經在新網站",
+    "learn.search_vectors": "「照意思找」的準備檔，新網站開站後二十分鐘內自己重做一份",
+  },
   skipSettings: { "once:lesson-rank-fill-2026-12-11": "以前補過一次上台者獎銜的紀錄" },
   run(m) {
     const { learn } = m.old;

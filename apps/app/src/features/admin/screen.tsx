@@ -65,11 +65,13 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 }
 function Head({ title, sub, count, hint, home, up, right, children }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode; children?: ReactNode }) {
   const { c, sz, sp } = useTheme();
-  const { large, gutter } = useLayout();
+  const { large, gutter, width: wide } = useLayout();
   const safe = useSafeAreaInsets();
   const from = tabNow.use();
   const [help, setHelp] = useState(false);
-  const size = title.length <= 6 ? 29 : title.length <= 8 ? 24 : title.length === 9 ? 21 : 20;
+  // 手機標題列扣掉左右的按鈕還剩多寬：一行放不下就把字縮小一點，最小 19。
+  const rest = wide - 32 - sz(home ? 108 : 58) - sz(58) - (hint ? sz(48) : 0) - (right ? sz(60) : 0) - (count ? sz(40) : 0);
+  const size = large ? 29 : Math.max(19, Math.min(29, Math.floor(rest / title.length)));
   return (
     <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: large ? undefined : c.background, gap: sp(8) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>

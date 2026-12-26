@@ -110,7 +110,7 @@ test("海報：沒有日期的剛傳的在前，課程海報日期照課程；�
   const a = await send(w, "president", "POST", "/centers/u1/photos/edm?on=2027-03-01", png(1));
   const b = await send(w, "president", "POST", "/centers/u1/photos/edm", png(2));
   assert.deepEqual([a.status, a.body.photo.on, b.body.photo.on], [200, "2027-03-01", null]);
-  assert.deepEqual((await page(w, "president")).posters.map((p) => [p.id, p.on]), [[b.body.photo.id, null], [a.body.photo.id, "2027-03-01"], ["c:c-class", "2027-01-10"]]);
+  assert.deepEqual((await page(w, "president")).posters.map((p) => [p.id, p.on]), [[b.body.photo.id, null], [a.body.photo.id, "2027-03-01"], ["c-c-class-edm", "2027-01-10"]]);
   assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-31", text: "春季說明會" })).body.photo.on, null, "沒有這一天就不收");
   assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-30" })).body.photo.on, "2027-04-30");
   assert.equal((await page(w, "president")).posters[0]!.text, "春季說明會");

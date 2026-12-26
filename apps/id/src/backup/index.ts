@@ -10,7 +10,6 @@ import { batch, row, rows, st } from "../lib/db.ts";
 import { safeText } from "../lib/errors.ts";
 import { drill } from "./drill.ts";
 import { makeBackup, shrunk } from "./make.ts";
-import { dropOldWeekly } from "./old.ts";
 import { restoreBackup } from "./restore.ts";
 import { scrub, scrubDue } from "./scrub.ts";
 import { failed, type Left, rest, take, timer } from "./store.ts";
@@ -60,7 +59,6 @@ const STEPS: Record<string, (c: Ctx, r: Work, left: Left) => Promise<boolean>> =
   async backup(c, r, left) {
     if (!(await makeBackup(c, r.id, left))) return false;
     if (r.id.startsWith(BEFORE)) return true;
-    await dropOldWeekly(c);
     const less = await shrunk(c, r.id);
     if (less) await tell(c, "會員資料突然變少了", `${less}。備份都還在，請看一下是不是出了問題。`);
     // 這個月還沒演練、有人刪掉滿三個星期：排在後面，下一分鐘開始

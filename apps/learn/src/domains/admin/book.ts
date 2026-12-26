@@ -1,14 +1,13 @@
 /** 「三種身分看得到什麼」要用的目錄：上架的課、教材、系列卡、品牌卡、標籤。同一份目錄只算一次。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import type { AudienceBook, BookBand, BookLesson } from "../../shared.ts";
+import { type AudienceBook, type BookBand, type BookLesson, isListed } from "../../shared.ts";
 import { courseTags, lessonTags } from "../catalog/access.ts";
 import { coverOf } from "../catalog/cards.ts";
-import type { Catalog, Course } from "../catalog/types.ts";
+import type { Catalog } from "../catalog/types.ts";
 import { usualOf } from "../reels/index.ts";
 
 type Usual = Record<string, number>;
 const books = new WeakMap<Catalog, { usual: Usual; book: AudienceBook }>();
-const listed = (c: Course): boolean => c.status === "published" && c.scope !== "link_login" && c.scope !== "link_guest";
 
 export async function bookOf(c: Ctx): Promise<AudienceBook> {
   const [cat, usual] = await Promise.all([c.catalog(), usualOf(c)]);
@@ -18,7 +17,7 @@ export async function bookOf(c: Ctx): Promise<AudienceBook> {
 }
 /** usual＝短影音平常每 100 支，每一支出現幾次（沒有的＝不會出現在短影音）。 */
 function build(cat: Catalog, usual: Usual): AudienceBook {
-  const list = cat.list.filter(listed);
+  const list = cat.list.filter(isListed);
   const lessons: BookLesson[] = [];
   const count = new Map<string, number>();
   list.forEach((c, i) => {
@@ -31,7 +30,7 @@ function build(cat: Catalog, usual: Usual): AudienceBook {
     }
   });
   const bands: BookBand[] = [
-    ...[...cat.series.values()].map((s): BookBand => ({ key: `series:${s.id}`, title: s.title || s.name, head: s.courses.find((c) => c.head !== "brands")?.head ?? "courses", n: s.courses.filter(listed).length })),
+    ...[...cat.series.values()].map((s): BookBand => ({ key: `series:${s.id}`, title: s.title || s.name, head: s.courses.find((c) => c.head !== "brands")?.head ?? "courses", n: s.courses.filter(isListed).length })),
     ...[...cat.brands.values()].map((b): BookBand => ({ key: `brand:${b.id}`, title: b.name, head: "brands", n: list.filter((c) => c.head === "brands" && c.brands.includes(b)).length })),
   ];
   const nameOf = (key: string): string => {

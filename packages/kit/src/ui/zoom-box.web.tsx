@@ -3,13 +3,16 @@ import { useEffect, useRef } from "react";
 import type { ZoomBoxProps } from "./zoom-box.tsx";
 
 const MAX = 5;
-export function ZoomBox({ children, onSwipe, onDown }: ZoomBoxProps) {
+export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBoxProps) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  const act = useRef({ onSwipe, onDown });
+  const act = useRef({ onSwipe, onDown, onTap });
   useEffect(() => {
-    act.current = { onSwipe, onDown };
-  }, [onSwipe, onDown]);
+    act.current = { onSwipe, onDown, onTap };
+  }, [onSwipe, onDown, onTap]);
+  useEffect(() => {
+    if (enter && !matchMedia("(prefers-reduced-motion: reduce)").matches) inner.current?.animate([{ transform: `translateX(${enter * 22}%)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 190, easing: "cubic-bezier(.2,.9,.3,1)" });
+  }, [enter]);
   useEffect(() => {
     const box = outer.current;
     const pic = inner.current;
@@ -18,6 +21,7 @@ export function ZoomBox({ children, onSwipe, onDown }: ZoomBoxProps) {
     const fingers = new Map<number, { x: number; y: number }>();
     let from = { k: 1, x: 0, y: 0, gap: 0, cx: 0, cy: 0, at: 0 };
     let tapAt = 0;
+    let single = 0;
     const paint = (ease = "") => Object.assign(pic.style, { transition: ease, transform: `translate(${x}px,${y}px) scale(${k})` });
     const hold = () => {
       const [mx, my] = [(box.clientWidth * (k - 1)) / 2, (box.clientHeight * (k - 1)) / 2];
@@ -65,8 +69,11 @@ export function ZoomBox({ children, onSwipe, onDown }: ZoomBoxProps) {
       if (fingers.size) return mark();
       const [dx, dy, ms] = [e.clientX - from.cx, e.clientY - from.cy, performance.now() - from.at];
       if (Math.hypot(dx, dy) < 8 && ms < 300) {
-        if (performance.now() - tapAt < 320) zoomAt(k > 1 ? 1 : 2.5, e.clientX, e.clientY);
-        tapAt = performance.now();
+        clearTimeout(single);
+        const twice = performance.now() - tapAt < 320;
+        if (twice) zoomAt(k > 1 ? 1 : 2.5, e.clientX, e.clientY);
+        else single = window.setTimeout(() => act.current.onTap?.(), 330);
+        tapAt = twice ? 0 : performance.now();
       } else if (k === 1) {
         if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 60) return act.current.onSwipe?.(dx > 0 ? -1 : 1), void ((x = y = 0), paint("transform .2s"));
         if (dy > 110) return act.current.onDown?.();
@@ -88,6 +95,7 @@ export function ZoomBox({ children, onSwipe, onDown }: ZoomBoxProps) {
     box.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", key);
     return () => {
+      clearTimeout(single);
       box.removeEventListener("pointerdown", down);
       box.removeEventListener("pointermove", move);
       box.removeEventListener("pointerup", up);

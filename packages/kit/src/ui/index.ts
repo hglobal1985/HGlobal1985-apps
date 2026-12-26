@@ -71,7 +71,8 @@ export { copyText, fullUrl, pasteText, shareIcon, shareLink, type ShareWhat } fr
 export { cropImage, pickFiles, pickImages, shrinkImage, type CropBox, type Cropped, type Picked, type PickOptions } from "./files";
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveFile } from "./save-file";
-export { saveImage } from "./save-image";
+export { saveImage, saveImages } from "./save-image";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { useSwipe } from "./use-swipe.ts";
+export { usePinch } from "./use-pinch.ts";
 export { Fab } from "./fab.tsx";

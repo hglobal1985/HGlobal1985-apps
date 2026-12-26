@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FakeD1 } from "../../../packages/devkit/src/index.ts";
-import { dropOldWeekly, goneFromOld, OLD_STEPS } from "../src/backup/old.ts";
+import { goneFromOld, OLD_STEPS } from "../src/backup/old.ts";
 import { minutes } from "./backup-help.ts";
 import { NO_OLD } from "./old.ts";
 import { oldMembers } from "./old-members.ts";
@@ -73,12 +73,4 @@ test("排程：滿三個星期自己做；晚一點才綁上舊資料庫，會�
   assert.equal(sent.length, OLD_STEPS.length);
   assert.ok(sent.every((x) => x.includes("partner2")));
   assert.ok(done().old_at);
-});
-
-test("舊的每週備份：滿 35 天就清掉，新的備份不會動到", async () => {
-  const w = await world();
-  const f = w.env.FILES!;
-  for (const k of ["backups/2026-11-01/members.ndjson", "backups/2026-11-19/README.txt", "backups/2026-12-20/members.ndjson", "backup/2026-01-01/x.gz", "avatars/x"]) await f.put(k, "x");
-  assert.equal(await dropOldWeekly(w.ctx()), 2);
-  assert.deepEqual((await f.list({ prefix: "" })).objects.map((o) => o.key).filter((k) => !k.startsWith("badges/")).sort(), ["avatars/x", "backup/2026-01-01/x.gz", "backups/2026-12-20/members.ndjson"]);
 });

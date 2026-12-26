@@ -4,7 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
-import { ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, canPage, norm, twDay, wordsOf } from "../../shared.ts";
+import { ALBUM_FLAT, ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, albumSorts, canPage, norm, twDay, wordsOf } from "../../shared.ts";
 import { ogImage } from "../share/cards.ts";
 import { type Folder, type Shot, findShot, folderOf, foldersOf, groupsOf, myFolders, resolve, shotOf, sorted } from "./book.ts";
 
@@ -20,12 +20,28 @@ export async function albumHome(c: Ctx): Promise<AlbumHome> {
     .map(({ f, s }) => shotOf(f, s));
   return { groups: await groupsOf(c, mine), latest };
 }
-/** GET /albums/at?path=edm/示範中心/照片編號 */
+const PAGE = 60;
+/** GET /albums/at?path=edm/示範中心/照片編號&sort=&after= */
 export async function albumAt(c: Ctx): Promise<AlbumPage> {
   const mine = await myFolders(c);
   const at = resolve(mine, c.q("path") ?? "") ?? notFound("這本相簿");
   const group = (await groupsOf(c, mine)).find((g) => g.key === at.group) ?? notFound("這本相簿");
-  return { group, folders: at.f ? [] : mine.filter((f) => f.group === at.group).map(folderOf), folder: at.f ? folderOf(at.f) : null, items: at.f ? sorted(at.f.shots).map((s) => shotOf(at.f!, s)) : [], open: at.s?.id ?? null };
+  const inside = mine.filter((f) => f.group === at.group);
+  const flat = !at.f && ALBUM_FLAT.has(at.group);
+  const sorts = albumSorts(at.group);
+  const sort = sorts.find((s) => s === c.q("sort")) ?? sorts[0]!;
+  const all = sorted((at.f ? [at.f] : flat ? inside : []).flatMap((f) => f.shots.map((s) => ({ f, s, on: s.on, at: s.at }))), sort);
+  const from = c.qn("after", 0, 0, all.length);
+  // 網址指到某一張：這一段一定要包含它，打開才看得到。
+  const to = from + Math.max(PAGE, from || !at.s ? 0 : all.findIndex((x) => x.s.id === at.s!.id) + 12);
+  return {
+    group,
+    folders: at.f || flat ? [] : inside.map(folderOf).sort((a, b) => b.count - a.count),
+    folder: at.f ? folderOf(at.f) : null,
+    items: all.slice(from, to).map((x) => shotOf(x.f, x.s)),
+    open: at.s?.id ?? null,
+    next: to < all.length ? String(to) : null,
+  };
 }
 
 /** 搜尋的字：「2026年5月」「5/12」也找得到活動日期。 */
@@ -37,13 +53,15 @@ function dayWords(q: string): RegExp | null {
   return new RegExp(`^${m[1] ?? "\\d{4}"}-${two(m[2]!)}${day ? `-${two(day)}` : ""}`);
 }
 const MOST = 200;
-/** GET /albums/search?q=：資料夾名稱、圖上的字、看圖說的場面、活動日期。 */
+/** GET /albums/search?q=&in=edm/示範中心：資料夾名稱、圖上的字、看圖說的場面、活動日期；in＝只找這一類、這一本。 */
 export async function albumSearch(c: Ctx): Promise<AlbumSearch> {
   const q = (c.q("q") ?? "").slice(0, 60);
   const words = wordsOf(q);
   if (!words.length) return { folders: [], items: [], more: false };
   const day = dayWords(q);
-  const mine = await myFolders(c);
+  const all = await myFolders(c);
+  const at = c.q("in") ? resolve(all, c.q("in")!) : null;
+  const mine = at ? all.filter((f) => (at.f ? f === at.f : f.group === at.group)) : all;
   const has = (text: string) => words.every((w) => text.includes(w));
   const hits: { f: Folder; s: Shot; at: number }[] = [];
   for (const f of mine) {

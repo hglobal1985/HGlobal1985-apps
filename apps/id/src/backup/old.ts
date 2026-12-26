@@ -1,13 +1,12 @@
 /**
- * 舊會員中心留下來的兩樣東西：
- * 一、舊資料庫（綁定叫 OLD_ID）整份留著、只能看（杜杜龍 2026-12-25 決定）。只有一種情況會動到它：會員刪除帳號，
- *   他在裡面的資料也一起清掉。時間和舊備份一樣，刪掉滿三個星期才做（那之前誤刪的還救得回來）。
- *   沒有綁舊資料庫的地方（本機、演練）什麼都不做；晚一點才綁上去也沒關係，之前漏的會補做。
- * 二、舊的每週備份（檔案桶 backups/<日期>/）：不會再有新的，滿 35 天就清掉，刪除帳號的人才不會一直留在裡面。
+ * 舊會員中心的資料庫（綁定叫 OLD_ID）整份留著、只能看（杜杜龍 2026-12-25 決定）。只有一種情況會動到它：會員刪除帳號，
+ * 他在裡面的資料也一起清掉。時間和舊備份一樣，刪掉滿三個星期才做（那之前誤刪的還救得回來）。
+ * 沒有綁舊資料庫的地方（本機、演練）什麼都不做；晚一點才綁上去也沒關係，之前漏的會補做。
+ * 舊的每週備份（檔案桶 backups/）不動：說好了不刪舊備份，要不要刪由杜杜龍在上線後決定。
  */
 import type { Ctx } from "../env.ts";
 import { batch, rows, type Stmt, st } from "../lib/db.ts";
-import { files, WAIT_DAYS } from "./store.ts";
+import { WAIT_DAYS } from "./store.ts";
 
 const DAY = 86_400_000;
 /** 一次清幾位。 */
@@ -52,21 +51,5 @@ export async function goneFromOld(c: Ctx): Promise<number> {
     await batch(old, OLD_STEPS.map((sql): Stmt => st(sql, ids)));
     await batch(c.vault, [st("UPDATE deletions SET old_at = ?1 WHERE state = 'done' AND old_at IS NULL AND member_id IN (SELECT value FROM json_each(?2))", c.at, ids)]);
     n += who.length;
-  }
-}
-
-const WEEKLY = "backups/";
-const KEEP_DAYS = 35;
-/** 舊的每週備份滿 35 天就清掉；清完以後，每天只是看一眼「沒有了」。 */
-export async function dropOldWeekly(c: Ctx): Promise<number> {
-  const cut = new Date(c.now.getTime() - KEEP_DAYS * DAY).toISOString().slice(0, 10);
-  let n = 0;
-  for (;;) {
-    const page = await files(c).list({ prefix: WEEKLY, limit: 1000 });
-    // 檔名就是日期，照順序排：過期的一定在最前面
-    const out = page.objects.map((o) => o.key).filter((k) => /^\d{4}-\d{2}-\d{2}\//.test(k.slice(WEEKLY.length)) && k.slice(WEEKLY.length) < cut);
-    if (!out.length) return n;
-    await files(c).delete(out);
-    n += out.length;
   }
 }
