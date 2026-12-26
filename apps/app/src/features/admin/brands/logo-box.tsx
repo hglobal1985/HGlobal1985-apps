@@ -5,6 +5,7 @@ import { picOf } from "../../studio/pics.ts";
 
 export function LogoBox({ doc, w, look }: { doc: BrandDoc; w: number; look?: "light" | "dark" }) {
   if (doc.bg && !look) return <Cover pic={{ src: picOf(doc.bg) }} title={doc.name} w={w} />;
+  // 規矩例外：標誌沒設底色就是白的（和前台一樣），不是畫面的配色。
   const light = doc.bgColor || "#FFFFFF";
   const dark = doc.bgColorDark || light;
   const color = look === "dark" ? dark : light;

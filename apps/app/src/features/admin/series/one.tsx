@@ -1,13 +1,14 @@
 /** 一個系列：名稱、封面、清單長相、主辦單位、網址（按「發布」才生效）；裡面的卡排順序、整個系列一次套用、帶報名名單。 */
 import { useMemo, useState } from "react";
-import { useLocalSearchParams } from "expo-router";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { Button, ErrorView, Field, flashText, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, ErrorView, Field, flashText, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
 import { ArtField } from "../../studio/art.tsx";
 import { useOptions } from "../../studio/parts.tsx";
 import { coursePic } from "../../studio/pics.ts";
+import { useAdminParams } from "../pages";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
 import { useDraft } from "../setting/draft.ts";
@@ -20,7 +21,7 @@ const RosterSheet = lazyPart(() => import("./roster-sheet"));
 type Got = { series: SeriesEdit; undo: UndoInfo | null };
 
 export default function SeriesOne() {
-  const { id = "" } = useLocalSearchParams<{ id: string }>();
+  const { id = "" } = useAdminParams<{ id: string }>();
   const path = `${LIST}/${encodeURIComponent(id)}`;
   const { data, fail, loading, reload } = useApi<SeriesEdit>(path, { fresh: 0 });
   const from = useMemo(() => data && { value: data.doc, ver: data.ver }, [data]);
@@ -45,7 +46,10 @@ export default function SeriesOne() {
       footer={d.dirty ? <SaveBar dirty saving={d.saving} error={d.error} save={d.save} drop={d.drop} why={why} /> : undefined}
     >
       {v && data ? (
-        <Cols left={<Look id={id} v={v} set={set} data={data} />} right={<Inside v={v} set={set} data={data} path={path} />} />
+        <>
+          <SpecialRules rules={seriesSpecials({ host: v.host?.name, guidance: v.guidance })} />
+          <Cols left={<Look id={id} v={v} set={set} data={data} />} right={<Inside v={v} set={set} data={data} path={path} />} />
+        </>
       ) : loading ? (
         <SkeletonRows picture />
       ) : (

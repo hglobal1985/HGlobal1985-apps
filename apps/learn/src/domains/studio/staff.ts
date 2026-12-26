@@ -36,8 +36,9 @@ export async function editorList(c: Ctx): Promise<EditorsPage> {
 export async function findMembers(c: Ctx, unit: string | null): Promise<{ items: Pick[] }> {
   const text = (c.q("q") ?? "").trim();
   if ([...text].length < 2) return { items: [] };
-  const list = await c.roster.people({ text, limit: 40 });
-  return { items: list.filter((x) => !unit || x.center?.id === unit).slice(0, 20).map((x) => ({ id: x.id, name: x.name, avatar: x.avatar, rank: x.rankName ?? "" })) };
+  // 直接在那個中心裡找：先抓全部同名的再挑中心，名字常見的人會被擠掉。
+  const list = unit ? (await c.roster.filter({ units: [unit], text, limit: 20 })).cards : await c.roster.people({ text, limit: 20 });
+  return { items: list.map((x) => ({ id: x.id, name: x.name, avatar: x.avatar, rank: x.rankName ?? "" })) };
 }
 export const editorFind = async (c: Ctx) => findMembers(c, (await scope(c, c.q("unit"))) ?? fail(400, "bad_input", "請先選中心"));
 

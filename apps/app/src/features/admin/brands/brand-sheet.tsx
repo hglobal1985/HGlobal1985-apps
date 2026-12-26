@@ -95,6 +95,7 @@ function Code({ value, onChange, label }: { value: string; onChange: (v: string)
     setOwn(good(next) ? null : next);
     if (good(next)) onChange(next);
   };
+  // 規矩例外：舉例用的字，不是畫面的配色。
   return <Field label={label} value={text} onChange={type} max={7} placeholder="#1B1F1E" error={own && own !== "#" ? "要 # 加六個英數字，例如 #1B1F1E" : undefined} />;
 }
 function Photo({ id, v, set }: Part & { id: string }) {
