@@ -207,9 +207,16 @@ export async function rowsBySrc(b: Base, list: readonly string[]): Promise<Speec
   const had = new Map((await rows<Light>(b.db, `${LIGHT} WHERE src IN (SELECT value FROM json_each(?))`, JSON.stringify(list))).map((r) => [r.src, r]));
   return rowsFor(b, await b.catalog(), list.map((src) => ({ src, r: had.get(src) })));
 }
+const failedRows = (b: Base) => rows<Light>(b.db, `${LIGHT} WHERE state = 'failed' AND updated_at > ? ORDER BY updated_at DESC LIMIT 200`, new Date(b.ms - 7 * 86_400_000).toISOString());
+/** 「今天」的「全部再試一次」：最近一週沒做成的重新排隊；做好的那幾段不用重做。 */
+export async function retryFailed(c: Ctx): Promise<string> {
+  const n = await queueSpeech(c, (await failedRows(c)).map((r) => r.src), { lane: "batch", by: c.me.id });
+  await audit(c, "speech.start", "speech", "", `沒做成的 ${n} 支再試一次`).run();
+  return `${n} 支重新排隊了`;
+}
 /** 主動提醒用：最近一週沒做成的。 */
 export async function failedLately(b: Base): Promise<{ k: string; label: string }[]> {
-  const list = await rows<Light>(b.db, `${LIGHT} WHERE state = 'failed' AND updated_at > ? ORDER BY updated_at DESC LIMIT 200`, new Date(b.ms - 7 * 86_400_000).toISOString());
+  const list = await failedRows(b);
   const all = await rowsFor(b, await b.catalog(), list.map((r) => ({ src: r.src, r })));
   return all.map((x) => ({ k: x.src, label: `${x.title}：${x.note || "沒做成"}` }));
 }

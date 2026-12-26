@@ -24,19 +24,23 @@ export type LazyPart<P> = ComponentType<P> & { /** 先下載好。失敗不管�
 export function lazyPart<P extends object>(load: () => Promise<{ default: ComponentType<P> }>, waiting: ReactNode = null): LazyPart<P> {
   let ready: ComponentType<P> | null = null;
   const get = () => load().then((m) => ((ready = m.default), m));
-  const Part = lazy(() =>
-    get().catch((e: unknown) => {
-      if (reloadOnce()) return new Promise<never>(() => undefined);
-      throw e;
-    }),
-  );
+  const make = (): ComponentType<P> =>
+    lazy(() =>
+      get().catch((e: unknown) => {
+        if (reloadOnce()) return new Promise<never>(() => undefined);
+        // 失敗的那一次會被記住：換一個新的，按「再試一次」才真的重新下載。
+        Part = make();
+        throw e;
+      }),
+    ) as unknown as ComponentType<P>;
+  let Part = make();
   function LazyPart(props: P) {
     // 一開始是哪一種就一直是哪一種：中途換掉，裡面填到一半的東西會不見。
-    const [Ready] = useState(() => ready);
-    if (Ready) return <Ready {...props} />;
+    const [Mine] = useState(() => ({ Ready: ready, Part }));
+    if (Mine.Ready) return <Mine.Ready {...props} />;
     return (
       <Suspense fallback={<Coming>{waiting}</Coming>}>
-        <Part {...props} />
+        <Mine.Part {...props} />
       </Suspense>
     );
   }

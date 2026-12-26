@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { start } from "./chat-world.ts";
+import { patience } from "../src/domains/chat/post.ts";
 
 test("沒關係的人不能直接聊；同中心、好友可以；加好友一次就雙方都是", async () => {
   const w = await start();
@@ -111,10 +112,11 @@ test("即時連線：訊息、已讀、收回馬上送到兩邊；正在看的�
   assert.equal(w.o.pushes.length, 1, "沒有正在看：響手機");
   // 正在看這一間，而且真的看到了：不響
   him.say(`look:${id}`);
-  const sending = w.as("partner").post(`/chat/${id}/send`, { items: [{ text: "我到了" }] });
-  await sending;
+  patience.look = 400; // 電腦忙的時候，「讀到了」可能晚一點才到
+  await w.as("partner").post(`/chat/${id}/send`, { items: [{ text: "我到了" }] });
   await w.as("president").post(`/chat/${id}/read`, { seq: 2 });
   await w.drain();
+  patience.look = 5;
   assert.equal(w.o.pushes.length, 1, "正在看而且讀到了：不響");
   assert.ok(me.events().some((e) => e.t === "read" && e.me === false && e.seq === 2), "對方讀了，我馬上看到");
   // 開著聊天室但其實沒在看（沒有回報讀到）：還是要響

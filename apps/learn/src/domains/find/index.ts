@@ -4,6 +4,7 @@ import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import type { FindPage } from "../../shared.ts";
 import { brandPage } from "./brand.ts";
+import { cardsPage, cardsTiles, saveCards } from "./cards.ts";
 import { headsOf } from "./heads.ts";
 import { findPeople } from "./people.ts";
 import { fillNear } from "./near.ts";
@@ -36,6 +37,9 @@ export const find: Domain = {
     get("/search/photos", "guest", searchPhotos),
     get("/series/:id", "guest", seriesPage),
     get("/brands/:id", "guest", brandPage),
+    get("/admin/cards", "page:cards", cardsPage),
+    put("/admin/cards", "page:cards", saveCards),
+    get("/admin/cards/tiles", "page:cards", cardsTiles),
     get("/admin/search-words", "page:search", wordsPage),
     put("/admin/search-words", "page:search", setWords),
     get("/admin/search-log", "page:search", searchLog),
