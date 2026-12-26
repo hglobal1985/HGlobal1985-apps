@@ -38,6 +38,7 @@ export * from "./stats.ts";
 export * from "./storage.ts";
 export * from "./pictures.ts";
 export * from "./learn-window.ts";
+export * from "./library.ts";
 export * from "./studio.ts";
 export * from "./studio-api.ts";
 export * from "./talk.ts";
