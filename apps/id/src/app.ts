@@ -15,6 +15,7 @@ import { emergencyPage, emergencyPost } from "./emergency.ts";
 import { type Ctx, type Deps, type Env, makeCtx } from "./env.ts";
 import { handoffText } from "./handoff.ts";
 import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
+import { dressed } from "./lib/dress.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
 import { esc, page, redirect } from "./lib/page.ts";
@@ -68,11 +69,14 @@ const FREE: [RegExp, Handler][] = [
   [/^\/icons\/social\/link\/([\w-]{1,64})$/, linkImage],
 ];
 
+/** 緊急頁、救援金鑰頁是管理用的，不跟著佈景換。 */
+const PLAIN = /^\/(?:emergency|keys)$/;
+
 export async function publicFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {
   const c = makeCtx(env, exec, deps);
   const path = new URL(req.url).pathname;
   // 停機時只留版本網址；其他一律 503，絕對不可以是 401（App 會把 401 當成登出）
-  if (isClosed(env) && path !== "/version") return secure(closedOutside(req, env));
+  if (isClosed(env) && path !== "/version") return secure(await dressed(c, closedOutside(req, env)));
   if (path.startsWith("/v1/")) return secure(await v1(c, req));
   if (path.startsWith("/out/") && req.method === "POST") return secure(await outsideFetch(req, env, exec, deps));
   if (path === "/oauth/token" || path === "/oauth/userinfo") return secure(await tokenFetch(c, req, path));
@@ -86,14 +90,15 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
       const hit = m === method ? re.exec(path) : null;
       if (!hit) continue;
       if (!(await allowed(env.RL_AUTH, `gate:${ipOf(req)}`))) throw new Fail(429, "rate_limited", "太多次了，請等一分鐘再試");
-      return secure(await run(c, req, hit.slice(1)));
+      const res = await run(c, req, hit.slice(1));
+      return secure(PLAIN.test(path) ? res : await dressed(c, res));
     }
     const to = method === "GET" ? await movedTo(c, path) : null;
     // 302 不是 301：瀏覽器記住 301 就改不回來了
     if (to) return secure(redirect(to + (to.includes("?") || to.includes("#") ? "" : new URL(req.url).search)));
     throw new Fail(404, "not_found", "找不到這一頁");
   } catch (e) {
-    return secure(errorPage(e));
+    return secure(await dressed(c, errorPage(e)));
   }
 }
 /** 串接說明：公開的純文字，裡面沒有鑰匙。做 App 的人（多半是另一個 AI）每次都來讀最新的。 */

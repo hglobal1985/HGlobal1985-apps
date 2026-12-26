@@ -38,7 +38,7 @@ ${XMAS_HAT_ON}
 [data-skin=xmas] .gd:after{bottom:0;height:60px;background:${pic(XMAS_HILLS)} 0 100%/100% 100% no-repeat}
 svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas] .tr>svg:first-child:not(:last-child),[data-skin=xmas] .tg>svg:first-child:not(:last-child){display:none}
 [data-skin=xmas] .nt{--pc:#F5C842;position:relative;overflow:hidden;background:${XMAS_NIGHT};color:#fff}[data-skin=xmas] .nt>*{position:relative}[data-skin=xmas] .nt .m{color:#fff}
-[data-skin=xmas] .nt:before{content:"";position:absolute;inset:0;background:${strip(LIGHTS)},${pic(XMAS_MOON)} right 10px top 6px/56px 56px no-repeat,${pic(XMAS_STARS)} 0 0/100% 90px no-repeat,${pic(XMAS_HILLS)} 0 100%/100% 40px no-repeat}
+[data-skin=xmas] .nt:before{content:"";position:absolute;inset:0;background:${strip(LIGHTS)},${pic(XMAS_MOON)} 8px 12px/36px 36px no-repeat,${pic(XMAS_STARS)} 0 0/100% 90px no-repeat,${pic(XMAS_HILLS)} 0 100%/100% 40px no-repeat}
 [data-skin=xmas] .pm{background:linear-gradient(#10273F,#1B4059 46%,#3A6E92);color:#fff}
 [data-skin=xmas] .pm u{background:#FFEDB5;box-shadow:0 0 0 calc(18*var(--s)) #FFEDB524}[data-skin=xmas] .pm .cl{display:none}
 [data-skin=xmas] .pm .hl path{fill:#7FA9C4}[data-skin=xmas] .pm .hl path+path{fill:#F4F9FD}

@@ -4,6 +4,7 @@
  *   http://localhost:8820/            訪客
  *   http://localhost:8820/?as=member  會員；?first=y1 指定第一支；?only=y 只留 YouTube
  *   --app 連整個 App 一起（要先 npm run build -w @hg/app）
+ *   http://localhost:8820/?skin=xmas  穿節日佈景看
  *   http://localhost:8820/home        其他頁的外框（/find、/chat、/me、/course/1…）；/demo/down 升級中、/demo/offline 沒網路；用 LINE 的識別字串打開＝引導頁
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { gzipSync } from "node:zlib";
 import { assetResponse, serve } from "../../../../packages/devkit/src/http.ts";
 import { tabOf } from "../../../../packages/shared/src/routes.ts";
 import { offlinePage, upgradingPage } from "../../../learn/src/shell/down.ts";
+import { festOf } from "../../../learn/src/shell/fest.ts";
 import { framePage } from "../../../learn/src/shell/frame-page.ts";
 import { guidePage, wantsGuide } from "../../../learn/src/shell/guide.ts";
 import { hasNext, pageHeaders } from "../../../learn/src/shell/headers.ts";
@@ -80,12 +82,15 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       const ua = req.headers.get("user-agent") ?? "";
       if (p === "/demo/down") return packed(upgradingPage(), assets);
       if (p === "/demo/offline") return packed(offlinePage(), assets);
+      // ?skin=xmas：穿那一款節日佈景看
+      const skin = u.searchParams.get("skin");
+      const fest = skin ? festOf([{ key: `${skin}-demo`, skin, from: 0, to: Date.now() + 86_400_000 }], { skins: assets.skins, app: assets.app ?? {} }, Date.now()) : undefined;
       const viewer = member ? { id: "m-demo", name: "林示範", avatar: null } : null;
       const boot = { sha: "demo", viewer, unknown: false, front: {}, data: {} };
       const who = member ? "member" : "guest";
       const meta = { title: "寰宇行動大學", url: u.origin + p };
-      if (wantsGuide(p, ua, req.headers.get("cookie"))) return packed(guidePage({ meta, assets }), assets, "guide");
-      if (p !== "/") return packed(framePage({ who, boot, assets, ua, tab: tabOf(p), meta: { ...meta, title: u.searchParams.get("title") ?? "如何開一場讀書會" }, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
+      if (wantsGuide(p, ua, req.headers.get("cookie"))) return packed(guidePage({ meta, assets, fest }), assets, "guide");
+      if (p !== "/") return packed(framePage({ who, boot, assets, ua, tab: tabOf(p), meta: { ...meta, title: u.searchParams.get("title") ?? "如何開一場讀書會" }, unread: member ? 3 : 0, fest }), assets, "page", viewer?.id);
       const feed = demoFeed("for", 0, tinyOf, !member);
       const first = u.searchParams.get("first");
       if (first) feed.items.unshift(...feed.items.splice(feed.items.findIndex((e) => e.id === `r-${first}`), 1));
@@ -102,7 +107,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
         });
         feed.cursor = null;
       }
-      return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
+      return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0, fest }), assets, "page", viewer?.id);
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });

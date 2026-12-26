@@ -10,7 +10,7 @@ export function Sky({ lights, santa, hills, moon }: { lights?: boolean; santa?: 
   return (
     <View aria-hidden style={[FILL, { overflow: "hidden", pointerEvents: "none" }, { backgroundImage: XMAS_NIGHT } as object]}>
       <Pic svg={XMAS_STARS} w="100%" h={90} style={{ position: "absolute", top: 0, left: 0 }} />
-      {moon ? <Pic svg={XMAS_MOON} w={56} h={56} style={{ position: "absolute", top: 6, right: 10 }} /> : null}
+      {moon ? <Pic svg={XMAS_MOON} w={36} h={36} style={{ position: "absolute", top: 12, left: 8 }} /> : null}
       {hills ? <Pic svg={XMAS_HILLS} w="100%" h={40} style={{ position: "absolute", bottom: 0, left: 0 }} /> : null}
       {santa ? (
         <View {...act("sleigh")} style={{ position: "absolute", top: 18, left: 0, width: "100%", opacity: 0.9 }}>
