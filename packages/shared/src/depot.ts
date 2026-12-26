@@ -60,6 +60,8 @@ export type DepotTag = {
   /** 有幾個檔案（每個人看到的數字一樣）。 */
   n: number;
 };
+/** 標籤的圖後面可以選的底色（Logo 多半是去背的：淡的放深色 Logo、深的放白色 Logo）。 */
+export const TAG_COLORS = ["#FFFFFF", "#F1EDE3", "#E4F0E6", "#E3EDF9", "#FCE8E4", "#F1E6F6", "#FFF1CC", "#0F5B3E", "#123A63", "#7A2331", "#2B2B2B"] as const;
 /** 短網址：英文小寫開頭，2～30 個小寫英文、數字、減號。 */
 export const TAG_SLUG = /^[a-z][a-z0-9-]{1,29}$/;
 export const tagPath = (t: { no: number; slug?: string | null }): string => `/tag/${t.slug || t.no}`;
@@ -147,12 +149,13 @@ export type DepotAdded = { items: DepotFile[]; had: DepotHad[] };
 export type DepotAdmin = {
   types: { key: Exclude<DepotType, "all">; label: string; n: number; bytes: number; views: number; downloads: number }[];
   tags: (DepotTag & { bytes: number; downloads: number; subs: number })[];
-  total: { n: number; own: number; bytes: number; loose: number; bin: number; /** 還沒有封面圖。 */ bare: number };
+  total: { n: number; own: number; bytes: number; loose: number; bin: number; /** 還沒有封面圖。 */ bare: number; /** 還在等決定的標籤申請。 */ asks: number };
   /** 最近 30 天下載最多的十個。 */
   top: { file: DepotFile; n: number }[];
-  /** 可能重複：檔名一樣，或影片一樣長。只提醒，不會自動刪。 */
-  twins: DepotFile[][];
+  twins: DepotTwins[];
 };
+/** 可能重複的一組：檔名一樣，或影片一樣長。只提醒，不會自動刪；POST /admin/depot/fine { key } ＝不是重複，以後不列。 */
+export type DepotTwins = { key: string; why: "name" | "long"; files: DepotFile[] };
 /** GET /admin/depot/tags：每一個標籤的圖示、短網址、圖片（沒有檔案在用的分類也列，可以先設好）。 */
 export type DepotTagEdit = DepotTag & { slug: string | null; logo: string | null; cover: string | null };
 export type DepotAsk = { id: string; kind: "brand" | "cat"; name: string; by: ChatPeer; file: { id: string; name: string } | null; at: string; state: "wait" | "ok" | "no" };

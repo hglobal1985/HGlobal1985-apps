@@ -2,7 +2,7 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { backTo } from "../locker/files.ts";
-import { editTag, logPage, overview, tagsPage, undoTag } from "./admin.ts";
+import { editTag, logPage, overview, setFine, tagsPage, undoFine, undoTag } from "./admin.ts";
 import { askTag, asksPage, decide, tagTodos, tellAsk, undoAsk } from "./asks.ts";
 import { depotCard } from "./at.ts";
 import { addFiles, addLink, moveTo, newTag, purge, setNote, setTags, undos } from "./edit.ts";
@@ -31,6 +31,7 @@ export const depot: Domain = {
     post("/depot/tags/ask", "page:files", askTag),
     // ── 後台 ──
     get("/admin/depot", "page:files", overview),
+    post("/admin/depot/fine", "page:files", setFine),
     get("/admin/depot/log", "page:files", logPage),
     get("/admin/depot/tags", "page:files", tagsPage),
     put("/admin/depot/tags/:no", "page:files", editTag),
@@ -39,7 +40,7 @@ export const depot: Domain = {
   ],
   card: depotCard,
   todos: [tagTodos],
-  undos: { ...undos, "depot.ask": undoAsk, "depot.tag": undoTag },
+  undos: { ...undos, "depot.ask": undoAsk, "depot.tag": undoTag, "depot.fine": undoFine },
   jobs: {
     "depot.tell": { label: "通知訂閱標籤的人：有新檔案", lane: "fast", maxTries: 3, run: tellOwn },
     "depot.asked": { label: "告訴申請標籤的人結果", lane: "fast", maxTries: 5, run: tellAsk },
