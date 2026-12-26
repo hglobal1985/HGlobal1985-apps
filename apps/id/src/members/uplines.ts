@@ -3,17 +3,22 @@
  * - 從名單選：確定是誰（linked）。
  * - 只打名字：剛好只有一位這樣叫就先當他（text，還要請杜杜龍按「對」）；好幾位同名，請他選；沒有這個人，先留文字，以後有人註冊會自動接上。
  */
+import type { NamePerson } from "../../../../packages/shared/src/id-api.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { marks, rows, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
+import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "../roster/card.ts";
+import { warmUp } from "../roster/handler.ts";
 import { cleanText } from "./check.ts";
 import { FIELDS, NONE, UNKNOWN, type UplineKind, VARIES } from "./fields.ts";
 import { FIND_NAMES } from "./names.ts";
 import type { Person, UplineRow } from "./person.ts";
 
 export const UPLINE_LABEL = Object.fromEntries(FIELDS.flatMap((f) => (f.kind ? [[f.kind, f.label]] : []))) as Record<UplineKind, string>;
+/** 錯誤要說是哪一欄：用畫面上那一欄的鍵。 */
+const KEY = Object.fromEntries(FIELDS.flatMap((f) => (f.kind ? [[f.kind, f.key]] : []))) as Record<UplineKind, string>;
 export type NextUpline = Pick<UplineRow, "target_id" | "text" | "norm" | "state">;
 /** 要排進「認名字」請杜杜龍按的。 */
 type Ask = { norm: string; text: string; suggest: string | null };
@@ -31,13 +36,19 @@ const read = (raw: unknown): { id: string } | { text: unknown } => {
 };
 const STATE: Record<string, NextUpline["state"]> = { [NONE]: "none", [UNKNOWN]: "unknown", [VARIES]: "varies" };
 
+/** 同名的幾位：給畫面列出來請他選。 */
+async function whoAre(c: Ctx, ids: string[]): Promise<NamePerson[]> {
+  const [{ ladder }, list] = await Promise.all([warmUp(c.roster), rows<CardRow>(c.roster, `SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id IN (${marks(ids.length)}) ORDER BY r.level DESC, p.id`, ...ids)]);
+  return list.map((x) => toCard(c.issuer, ladder, x)).map((p) => ({ id: p.id, name: p.name, sub: [p.rankName, p.center?.name, p.registered ? null : "還沒註冊"].filter(Boolean).join(" · "), registered: p.registered }));
+}
+
 /** 每一種上手要存成什麼；null＝清掉。 */
 export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<UplineKind, unknown>>, mode: Mode): Promise<{ next: Partial<Record<UplineKind, NextUpline | null>>; asks: Ask[] }> {
   const list = (Object.entries(want) as [UplineKind, unknown][]).map(([kind, raw]) => {
     const r = read(raw);
     if ("id" in r) return { kind, id: r.id, text: null as string | null };
     const t = cleanText(r.text ?? "", 50);
-    if (!t.ok) return fail(422, "invalid_field", `${UPLINE_LABEL[kind]}：${t.message}`, { field: kind, reason: t.reason });
+    if (!t.ok) return fail(422, "invalid_field", `${UPLINE_LABEL[kind]}：${t.message}`, { field: KEY[kind], reason: t.reason });
     return { kind, id: null, text: t.value as string | null };
   });
   const ids = [...new Set(list.flatMap((q) => (q.id ? [q.id] : [])))];
@@ -51,12 +62,12 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
   const asks: Ask[] = [];
   for (const q of list) {
     if (q.id) {
-      const p = people.find((y) => y.id === q.id && y.state !== "gone") ?? fail(404, "no_member", `${UPLINE_LABEL[q.kind]}：找不到這個人，請重新選一次`, { field: q.kind });
-      if (p.dist === x.p.dist) fail(422, "self", `${UPLINE_LABEL[q.kind]}：不能選自己或配偶`, { field: q.kind });
+      const p = people.find((y) => y.id === q.id && y.state !== "gone") ?? fail(404, "no_member", `${UPLINE_LABEL[q.kind]}：找不到這個人，請重新選一次`, { field: KEY[q.kind] });
+      if (p.dist === x.p.dist) fail(422, "self", `${UPLINE_LABEL[q.kind]}：不能選自己或配偶`, { field: KEY[q.kind] });
       next[q.kind] = { target_id: p.id, text: p.display, norm: norm(p.display), state: "linked" };
     } else if (!q.text) next[q.kind] = null;
     else if (STATE[q.text]) {
-      if (q.text === VARIES && q.kind !== "meeting") fail(422, "invalid_field", `${UPLINE_LABEL[q.kind]}：沒有請選「無」，不知道請選「不知道」`, { field: q.kind });
+      if (q.text === VARIES && q.kind !== "meeting") fail(422, "invalid_field", `${UPLINE_LABEL[q.kind]}：沒有請選「無」，不知道請選「不知道」`, { field: KEY[q.kind] });
       next[q.kind] = { target_id: null, text: null, norm: null, state: STATE[q.text]! };
     } else {
       const n = norm(q.text);
@@ -65,7 +76,8 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
       const dists = [...new Set(who.map((f) => f.dist))];
       if (decided?.state === "yes" && decided.target_id) next[q.kind] = { target_id: decided.target_id, text: q.text, norm: n, state: "linked" };
       else if (dists.length > 1 && mode.same === "ask") {
-        fail(409, "same_name", `有${dists.length}位「${q.text}」，請選是哪一位`, { field: q.kind, text: q.text, choices: [...new Map(who.map((f) => [f.dist, f.id])).values()] });
+        const choices = await whoAre(c, [...new Map(who.map((f) => [f.dist, f.id])).values()]);
+        fail(409, "same_name", `有${dists.length}位「${q.text}」，請選是哪一位`, { field: KEY[q.kind], text: q.text, choices });
       } else {
         const hit = dists.length === 1 ? who[0]! : null;
         next[q.kind] = { target_id: hit?.id ?? null, text: q.text, norm: n, state: "text" };

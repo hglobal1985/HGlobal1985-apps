@@ -205,3 +205,16 @@ test("我的 App、欄位表單、打字提示", async () => {
   assert.deepEqual((await me.ok<{ list: { name: string }[] }>("people/suggest", { text: "示範", kind: "platinum" })).list.map((x) => x.name).slice(0, 2), ["杜示範", "林示範&陳示範"]);
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
+test("上手打的名字有兩位這樣叫：把每一位列出來請他選，寫明是哪一欄；選了編號就存得了", async () => {
+  const w = await world();
+  const me = await as(w, "newbie");
+  w.roster.raw.exec("UPDATE persons SET legal_name = '同名範例' WHERE id IN ('consumer', 'sound')");
+  w.roster.raw.exec("INSERT OR REPLACE INTO person_names (norm, member_id, name, kind) VALUES ('同名範例', 'consumer', '同名範例', 'legal'), ('同名範例', 'sound', '同名範例', 'legal')");
+  const no = await me.no("me/save", { fields: { upline_platinum: { text: "同名範例" } } }, "same_name");
+  const d = (no as { details: { field: string; choices: { id: string; name: string; sub: string }[] } }).details;
+  assert.equal(d.field, "upline_platinum");
+  assert.deepEqual(d.choices.map((x) => [x.id, x.name]).sort(), [["consumer", "同名範例"], ["sound", "同名範例"]]);
+  assert.match(d.choices.find((x) => x.id === "sound")!.sub, /示範一中心/);
+  const r = await me.ok<{ profile: { fields: Record<string, { text: string }> } }>("me/save", { fields: { upline_platinum: { id: "sound" } } });
+  assert.equal(r.profile.fields.upline_platinum!.text, "同名範例");
+});
