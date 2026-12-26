@@ -12,7 +12,7 @@ import { clearKept } from "../data/shelf";
 import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
-import { bootFor, changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
+import { askAgain, bootFor, changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
 import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, onBackHere, oneAtATime, readOldLogin } from "./old";
 
 const GUEST_KEY = "hglobal:learn:guest-id";
@@ -118,7 +118,7 @@ export function startSession(boot: Boot | null, kept = false): void {
   onBackHere(() => void reloadSession(), () => !!sessionStore.get().viewer);
   const [old, as] = [hasOldLogin(), viewAs()];
   if (boot) take(bootFor(boot, as), old, kept);
-  if (boot && (as || (kept && !old))) void reloadSession();
+  if (boot && askAgain(boot, { kept, viewAs: as, oldLogin: old })) void reloadSession();
   if (boot?.viewer) return;
   if (old) return void upgradeOld();
   if (!boot) void reloadSession();

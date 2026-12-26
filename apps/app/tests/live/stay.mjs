@@ -89,6 +89,8 @@ const jobs = [
     const { ctx, p } = await open();
     await p.goto(`${base}/home`, { waitUntil: "commit" });
     await ready(p);
+    // 從舊網站來的人，舊登入一直留在手機裡：也要重新確認是誰。
+    await p.evaluate(() => localStorage.setItem("hglobal.learn.refresh", "old-login-of-this-phone"));
     ok(await until(() => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration("/"))?.active), 15_000), "離線程式沒有登記");
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     await ready(p);

@@ -29,6 +29,11 @@ export function decide(boot: Boot | null, { oldLogin, viewAs }: { oldLogin: bool
 }
 /** 網頁裡帶來的那一份是「真的登入的人」的。這個分頁正在用別人的身分看，重新整理時人和資料都不能拿來畫，只留設定，馬上重新問。 */
 export const bootFor = (boot: Boot, viewAs: string | null): Boot => (viewAs ? { ...boot, viewer: null, unknown: true, data: {} } : boot);
+/**
+ * 打開以後要不要馬上在背後重新問一次我是誰：這一頁是手機裡存的，或正在用別人的身分看。
+ * 從舊網站來的人，舊登入一直都在（不清掉）：頁上已經有人就照樣要問；頁上沒有人的等一下會拿舊登入去換，換好自己會問。
+ */
+export const askAgain = (boot: Boot, { kept, viewAs, oldLogin }: { kept: boolean; viewAs: string | null; oldLogin: boolean }): boolean => (kept || !!viewAs) && (!!boot.viewer || !oldLogin);
 /** 換了一個人嗎（要不要把畫面上的資料全部作廢）。還在認、會員中心忙，都不算換人。 */
 export function changedPerson(old: Session, next: Session): boolean {
   if (old.viewAs !== next.viewAs) return true;
