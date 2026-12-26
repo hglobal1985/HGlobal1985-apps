@@ -85,6 +85,21 @@ test("有原價的課：等審核 → 通知會長和總部 → 通過才通知�
   assert.equal((await mine(w, "partner")).length, 2);
 });
 
+test("費用還沒公布的課先不收報名；已經報過的不受影響", async () => {
+  const w = await world();
+  await join(w, "partner", "c-class");
+  w.env.DB.raw.exec("UPDATE courses SET price_tba = 1 WHERE id = 'c-class'; UPDATE versions SET n = n + 1");
+  // 一般會員先拿舊的課程目錄、背後換新的，所以先打一次
+  w.env.MEMORY!.versionsAt = 0;
+  await w.as("newbie").get("/courses/c-class/join");
+  await w.drain();
+  const no = await post(w, "newbie", "/orders", { course: "c-class" });
+  assert.deepEqual([no.status, no.body.error.code, no.body.error.message], [409, "price_tba", "費用還沒公布，公布後就可以報名"]);
+  const page = (await w.as("newbie").get<JoinPage>("/courses/c-class/join")).body;
+  assert.deepEqual([page.can, page.text], [false, "費用還沒公布，公布後就可以報名"]);
+  assert.equal((await join(w, "partner", "c-class")).body.already, true);
+});
+
 test("馬上復原的審核不會有人收到通知；報名人自己取消，審核的人的待辦也一起不見", async () => {
   const w = await world();
   const id = (await join(w, "partner", "c-class")).body.order.id;

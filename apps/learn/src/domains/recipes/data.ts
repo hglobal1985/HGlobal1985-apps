@@ -5,7 +5,7 @@ import { type Stmt, many, marks, rows, st } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import { type Card, type RecipeCard, type RecipePage, type RecipeState, type RecipesPage, type ShareTexts, isHq, recipeParts, recipePath } from "../../shared.ts";
-import { PHOTOS, type PhotoRow, photoOf, photosOf } from "../albums/photos.ts";
+import { PHOTOS, type PhotoRow, photoOf } from "../albums/photos.ts";
 
 export type RecipeRow = { id: string; no: number | null; title: string; kind_id: string; body: string; state: RecipeState; why: string; told: string; by_id: string; created_at: string; updated_at: string };
 /** 總部可以審核、換上傳者、整理分類。 */
@@ -22,7 +22,7 @@ export function recipeCard(r: RecipeRow, n: Need): RecipeCard {
   return {
     id: r.id, no: r.no, path: pathOf(n.share, r), title: r.title || "還沒取名的食譜", kind: { id: r.kind_id, name: n.kinds.get(r.kind_id) ?? "" }, state: r.state,
     pic: pics[0] ? photoOf(pics[0]).pic : null, photos: pics.length, videos: recipeParts(r.body).filter((p) => "video" in p).length,
-    by: [who?.name, who?.center?.name].filter(Boolean).join("・"), at: r.created_at, mine: r.by_id === n.me,
+    by: who?.name ?? "", center: who?.center?.name ?? "", at: r.created_at, mine: r.by_id === n.me,
   };
 }
 export const byTarget = (list: readonly PhotoRow[]): Map<string, PhotoRow[]> => {
@@ -88,13 +88,20 @@ export async function recipePage(c: Ctx): Promise<RecipePage> {
 /** 上線的食譜（搜尋、清單用）。 */
 export async function recipesOn(b: Base, ids?: readonly string[]): Promise<RecipeCard[]> {
   if (ids && !ids.length) return [];
-  const list = await rows<RecipeRow>(b.db, `SELECT * FROM recipes WHERE state = 'on'${ids ? ` AND id IN (${marks(ids.length)})` : ""} ORDER BY created_at DESC`, ...(ids ?? []));
-  const photos = ids ? await photosOf(b, "recipe", list.map((r) => r.id)) : await rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'recipe' ORDER BY p.target_id, p.pos, p.id`);
-  const n = await need(b, null, await rows(b.db, KINDS), list, photos);
+  // 食譜、照片、分類一趟拿齊。
+  const pick = ids ? ` AND id IN (${marks(ids.length)})` : "";
+  const of = ids ? ` AND p.target_id IN (${marks(ids.length)})` : "";
+  const [list, photos, kinds] = await many<[RecipeRow, PhotoRow, { id: string; name: string }]>(
+    b.db,
+    st(b.db, `SELECT * FROM recipes WHERE state = 'on'${pick} ORDER BY created_at DESC`, ...(ids ?? [])),
+    st(b.db, `${PHOTOS} WHERE p.kind = 'recipe'${of} ORDER BY p.target_id, p.pos, p.id`, ...(ids ?? [])),
+    st(b.db, KINDS),
+  );
+  const n = await need(b, null, kinds, list, photos);
   return list.map((r) => recipeCard(r, n));
 }
 export const recipeTiles: TileSource = {
-  recipe: async (c, refs) => (await recipesOn(c, refs.map((r) => r.id))).map((x) => ({ kind: "recipe", id: x.id, path: x.path, title: x.title, sub: ["食譜", x.by].filter(Boolean).join("・"), pic: x.pic, tint: "", on: null, seconds: 0, gate: null })),
+  recipe: async (c, refs) => (await recipesOn(c, refs.map((r) => r.id))).map((x) => ({ kind: "recipe", id: x.id, path: x.path, title: x.title, sub: ["食譜", x.by, x.center].filter(Boolean).join("・"), pic: x.pic, tint: "", on: null, seconds: 0, gate: null })),
 };
 /** 放在 batch 裡：這道食譜現在的樣子（復原用）。 */
 export const putRecipe = (b: Base, r: RecipeRow): Stmt =>
