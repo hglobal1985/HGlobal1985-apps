@@ -3,10 +3,10 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
-import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
+import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, isListed, pickTasks, SITES, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
 import { type Catalog, type Course, type CourseGate, type Lesson, seriesPath } from "../catalog/index.ts";
 import { targetName } from "../achieve/badges.ts";
-import { HOMEWORK, shown } from "../find/heads.ts";
+import { shown } from "../find/heads.ts";
 
 /** 今天做了什麼（data.ts 一次查齊）。 */
 export type Today = {
@@ -50,7 +50,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
     }
     case "series": {
       const s = cat.series.get(t.target);
-      const list = (s?.courses ?? []).filter((x) => x.status === "published" && g.course(x).see).flatMap((x) => x.learn);
+      const list = (s?.courses ?? []).filter((x) => isListed(x) && g.course(x).see).flatMap((x) => x.learn);
       const p = d && progress(d, list, today);
       return !s || !list.length || p?.old ? null : { name: s.title || s.name, now: p?.now ?? 0, href: seriesPath(s) };
     }
@@ -59,7 +59,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
       const slug = w.person.unit && cat.slugOf.get(`center:${w.person.unit}`);
       return w.person.unit ? { name: "", now: did("schedule"), href: `/${slug ?? `center/${w.person.unit}`}` } : null;
     }
-    case "homework": return { name: "", now: did(`task:${t.id}`), href: HOMEWORK };
+    case "homework": return { name: "", now: did(`task:${t.id}`), href: SITES.homework };
     case "enroll": {
       const today_ = d?.orders ?? [];
       if (t.target) {
@@ -125,7 +125,7 @@ export async function previewTasks(c: Ctx): Promise<TaskPreview> {
   const set = body.set ? cleanTasks(body.set) : saved;
   const first = twDay(c.ms);
   // 用這種身分看得到的來挑，不可以拿總部自己的權限去看。
-  const events = cat.list.filter((x) => x.status === "published" && x.needsEnroll && x.starts && (x.ends ?? x.starts) >= first);
+  const events = cat.list.filter((x) => isListed(x) && x.needsEnroll && x.starts && (x.ends ?? x.starts) >= first);
   const days = Array.from({ length: 7 }, (_, i) => addDays(first, i)).map((day) => {
     const w: Where = { cat, g, today: day, events: events.filter((x) => (x.ends ?? x.starts!) >= day), levels, person };
     const fit = fitting(w, set, null, null);

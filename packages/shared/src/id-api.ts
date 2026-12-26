@@ -7,8 +7,11 @@ import type { MemberKind, RoleCode } from "./member.ts";
 // ───────────── 每一次改資料的回答 ─────────────
 /** batch＝這一次的批號；members＝誰的名片變了；undo＝可以復原（undoBar 直接用）。 */
 export type Saved = { batch: string | null; members: string[]; undo?: { id: string; label: string } };
-/** 會員中心說填得不對時，錯誤的 details：哪一欄（一句話放在那一欄下面）。 */
-export type IdProblem = { field?: string; fields?: Record<string, string>; missing?: string[] };
+/**
+ * 會員中心說不行時，錯誤的 details。field＝哪一欄（一句話放在那一欄下面）；
+ * missing 給 fields（還缺哪幾欄）；same_name 給 choices（請他選是哪一位）；maybe_couple 給 member、name（編號和哪一位一樣）。
+ */
+export type IdProblem = { field?: string; fields?: string[]; choices?: NamePerson[]; member?: string; name?: string };
 
 // ───────────── 欄位 ─────────────
 export type Identity = "business" | "consumer" | "non_amway";

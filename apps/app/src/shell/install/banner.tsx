@@ -22,11 +22,13 @@ export default function InstallPart() {
   const can = useCanInstall();
   const path = usePathname();
   const [teach, setTeach] = useState(false);
+  // 正在填第一次的資料、正拿通行證給人掃：不可以蓋住畫面
+  const busy = /^\/me\/(join|pass)(\/|$)/.test(path);
   // 換短影音不算換頁；第一次打開先讓他看幾秒影片
   const place = /^\/reel(\/|$)/.test(path) ? "/" : path;
   return (
     <>
-      {can && !teach ? <Banner key={place} wait={place === "/" ? 6000 : 700} onTeach={() => setTeach(true)} /> : null}
+      {can && !teach && !busy ? <Banner key={place} wait={place === "/" ? 6000 : 700} onTeach={() => setTeach(true)} /> : null}
       {teach ? (
         <Suspense fallback={null}>
           <Steps onClose={() => setTeach(false)} />

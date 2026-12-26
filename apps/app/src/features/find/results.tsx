@@ -1,5 +1,5 @@
 /** 搜尋結果：打字就跳；停下來再補「意思相近」和「影片裡講過的話」。沒權限的也列，寫原因。 */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { useApi, useMore, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
@@ -11,22 +11,13 @@ import type { Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
 import { Tag } from "./browse.tsx";
 import { SEED } from "./memory.ts";
+import { useSettled } from "./settled.ts";
 
 /** 「全部」那一頁每一組先列幾筆；按「看全部」換到那一種。 */
 const FEW: Partial<Record<FoundKind, number>> = { course: 4, person: 3, series: 3, brand: 3, center: 3, recipe: 3, photo: 8, file: 3 };
 const ORDER: FoundKind[] = ["person", "center", "series", "brand", "course", "lesson", "recipe", "file", "photo"];
 
 const Row = ({ tile, kind = false }: { tile: Tile; kind?: boolean }) => <TileLine tile={tile} kind={kind} action={["course", "lesson", "series", "recipe"].includes(tile.kind) ? <AddButton what={{ kind: tile.kind, id: tile.id }} title={tile.title} /> : undefined} />;
-
-/** 停下來多久才算「看結果」：這時才去問比較慢的那一支。 */
-function useSettled(q: string, ms = 900): string {
-  const [v, setV] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setV(q), ms);
-    return () => clearTimeout(t);
-  }, [q, ms]);
-  return v === q ? v : "";
-}
 
 export function Results({ q, onWord }: { q: string; onWord: (q: string) => void }) {
   const { c, sp } = useTheme();

@@ -1,7 +1,7 @@
 /** 系列頁：這個系列看得到的卡，照系列自己的設定排序和取名。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
-import { type SeriesPage, dayText, twDay } from "../../shared.ts";
+import { type SeriesPage, dayText, isListed, twDay } from "../../shared.ts";
 import { type Course, type Series, coverOf, courseCard, pubUrl, seriesPath } from "../catalog/index.ts";
 import { followOf } from "../social/follow.ts";
 import { worth } from "./heads.ts";
@@ -35,7 +35,7 @@ export async function seriesPage(c: Ctx): Promise<SeriesPage> {
   const key = c.params.id!;
   const s = cat.series.get(key) ?? [...cat.series.values()].find((x) => x.name === key || x.title === key) ?? notFound("這個系列");
   const today = twDay(c.ms);
-  const mine = s.courses.filter((x) => x.status === "published" && g.course(x).see);
+  const mine = s.courses.filter((x) => isListed(x) && g.course(x).see);
   const list = mine.filter((x) => reach.staffs(x) || (!x.seriesHidden && worth(g, x, today)));
   if (!list.length && !reach.all) return notFound("這個系列");
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "series", s.id);

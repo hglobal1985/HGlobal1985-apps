@@ -88,3 +88,11 @@
 - **會員裝置**（`devices.ts`）：判讀照搬舊程式到 `packages/shared/src/device.ts`；同一種一小時記一次、最多 8 種；只有超級管理員看得到。
 - **邀請**（`invite.ts`）：`POST /invite/click`（只記哪一頁、當時的身分；不記是誰）、`GET /invite/mine`、`GET /invite/from/:code`（`/join/` 後面是邀請碼或邀請卡編號）。預覽卡寫「林示範 邀請你加入」。
 - 後台頁的網址（登記 `pages/id.ts` 時照這個）：`/admin/people`、`/admin/people/:id`、`/admin/reviews`（`?tab=legacy`、`?tab=history`）、`/admin/claims`、`/admin/merge?a=&b=`、`/admin/names`、`/admin/couples`（`?tab=pairs`）、`/admin/roles`、`/admin/helpers`、`/admin/units`、`/admin/ranks`、`/admin/fields`、`/admin/apps`、`/admin/changes`。
+
+## 畫面（`apps/app/src/features/account/`）
+
+- **資料層**在 `data.ts`：讀 `/id/me/profile`、`/id/fields/list`（只讀的走 GET，要帶內容放 `?b=`，用 `idGet()`）；改完用 `took()`，畫面一律照伺服器回的那一份、自己的名片重拿、出現復原那一列。錯誤的細節用 `problemOf(e)`（哪一欄、同名的有哪幾位、編號和誰一樣）。
+- **輸入**在 `inputs/`：`FieldInput` 照會員中心說的種類畫每一種欄位；選人用 `PersonInput`（打字就跳人選）、多個標籤用 `TagsInput`。會員、後台、協助窗口用同一套。
+- **第一次填資料** `/me/join`：登入回來發現還沒填的直接帶去（`session/go.ts`），填好回到原本那一頁；按「報名」這種要先有基本資料的事，伺服器回 `needs_setup` 也會帶去（`watch.tsx`）。平常打開不攔，首頁三步那一張卡會提醒。填到一半存在手機七天（`join/draft.ts`）。
+- **每一頁都跑的** `watch.tsx`：認邀請碼 `?r=`、記裝置（換頁和切回來都看，一小時一次）。
+- 填資料、通行證兩頁不出現安裝提示；填資料頁沒有下面的分頁列（`shell/where.ts`）。

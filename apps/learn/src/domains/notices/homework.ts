@@ -2,17 +2,16 @@
 import { bridgePost } from "../../../../../packages/server-shared/src/app-bridge.ts";
 import type { Base } from "../../kernel/base.ts";
 import { net } from "../../kernel/net.ts";
-import type { HomeworkNotices } from "../../shared.ts";
+import { type HomeworkNotices, SITES } from "../../shared.ts";
 
-export const HOMEWORK = "https://homework.hglobal1985.com";
 /** 同一個帳號的兩支程式有內部通道就走內部通道，沒有就走公開網址；兩種都帶共用密鑰。 */
 const ask = <T>(b: Base, path: string, body: object): Promise<T | null> =>
-  bridgePost<T>(b.env.APP_BRIDGE_SECRET, `${HOMEWORK}/api/internal/${path}`, body, (u, i) => (b.env.HOMEWORK ? b.env.HOMEWORK.fetch(u, i) : net.fetch(u, i)));
+  bridgePost<T>(b.env.APP_BRIDGE_SECRET, `${SITES.homework}/api/internal/${path}`, body, (u, i) => (b.env.HOMEWORK ? b.env.HOMEWORK.fetch(u, i) : net.fetch(u, i)));
 
 export async function homeworkNotices(b: Base, member: string): Promise<HomeworkNotices> {
   const r = await ask<{ notices?: { id: string; title: string; body: string; link: string; read: boolean; createdAt: string }[] }>(b, "notices", { member_id: member, action: "list" });
-  if (!Array.isArray(r?.notices)) return { ok: false, origin: HOMEWORK, items: [] };
-  return { ok: true, origin: HOMEWORK, items: r.notices.slice(0, 100).map((n) => ({ id: String(n.id), title: String(n.title).slice(0, 80), body: String(n.body).slice(0, 300), link: String(n.link).startsWith("/") ? String(n.link) : "/", read: !!n.read, at: String(n.createdAt) })) };
+  if (!Array.isArray(r?.notices)) return { ok: false, origin: SITES.homework, items: [] };
+  return { ok: true, origin: SITES.homework, items: r.notices.slice(0, 100).map((n) => ({ id: String(n.id), title: String(n.title).slice(0, 80), body: String(n.body).slice(0, 300), link: String(n.link).startsWith("/") ? String(n.link) : "/", read: !!n.read, at: String(n.createdAt) })) };
 }
 /** 看過了；id 沒給＝全部。 */
 export const readHomework = async (b: Base, member: string, id?: string): Promise<{ ok: boolean }> => ({ ok: !!(await ask<{ ok?: boolean }>(b, "notices", id ? { member_id: member, action: "read", id } : { member_id: member, action: "read_all" }))?.ok });
