@@ -44,8 +44,8 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
     who: x.lead?.people[0] ? whoOf(g, x.lead.people[0]) : null,
     starts: x.starts, ends: x.ends, location: x.location, online: x.online,
     lessons: x.learn.length, minutes: x.minutes,
-    // 手機 App 裡不出現金額（App 商店的規定）；網站照舊顯示原價。
-    price: c.platform === "web" ? x.price : null, priceTba: x.priceTba,
+    // 手機 App 裡不出現金額（App 商店的規定，後台「開關和數字」可以改）；網站照舊顯示原價。
+    price: g.noPrice ? null : x.price, priceTba: x.priceTba,
     needsEnroll: x.needsEnroll, needsReview: needsReview(x), inviteOnly: x.inviteOnly, scope: x.scope,
     rank: x.minRank === "none" ? null : { code: x.minRank, name: g.shape(x).minRankName ?? x.minRank }, presidentOk: x.presidentOk,
     mine: g.enrolled.has(x.id) ? "ok" : g.pending.has(x.id) ? "pending" : null,

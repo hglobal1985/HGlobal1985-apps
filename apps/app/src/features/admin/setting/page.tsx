@@ -11,13 +11,13 @@ import { useDraft } from "./draft.ts";
 import { SaveBar } from "./save-bar.tsx";
 
 const LogSheet = lazyPart(() => import("./log-sheet"));
-type Got<T> = { value: T; ver: number };
+type Got<T> = { value: T; ver: unknown };
 
-export function SettingPage<T extends object>({ code, group = code, note, why, children }: { code: string; group?: string; /** 儲存列上說這次改了什麼。 */ note?: (v: T, live: T) => string; /** 還不能發布的原因。 */ why?: (v: T, live: T) => string | undefined; children: (v: T, set: (patch: Partial<T>) => void, live: T) => ReactNode }) {
-  const path = `/admin/settings/${group}`;
+export function SettingPage<T extends object>({ code, group = code, path: own, note, why, children }: { code: string; group?: string; /** 有自己的讀寫網址（好幾項設定放在同一頁的）。 */ path?: string; /** 儲存列上說這次改了什麼。 */ note?: (v: T, live: T) => string; /** 還不能發布的原因。 */ why?: (v: T, live: T) => string | undefined; children: (v: T, set: (patch: Partial<T>) => void, live: T) => ReactNode }) {
+  const path = own ?? `/admin/settings/${group}`;
   const { data, fail, loading, reload } = useApi<Got<T>>(path, { fresh: 0 });
   const from = useMemo(() => data && { value: data.value, ver: data.ver }, [data]);
-  const d = useDraft<T, number>({ path, from, send: (value, ver) => api("PUT", path, { change: value, ver }) });
+  const d = useDraft<T, unknown>({ path, from, send: (value, ver) => api("PUT", path, { change: value, ver }) });
   const [log, setLog] = useState(false);
   const { value, live } = d;
   return (
