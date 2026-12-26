@@ -81,3 +81,18 @@
 
 ## 搬資料（`tools/move/domains/admin.mjs`）
 - 操作紀錄、全站統計、杜杜龍自己的裝置、影片的關鍵字。每個人「第一次來是哪一天」從好幾張舊表湊出來。
+
+## 課程卡的標記和順序（`/admin/cards`，畫面 `features/admin/cards/`，伺服器 `domains/find/cards.ts`）
+- 標記＝設定 `ribbons`；找課頁「寰宇課程」「安麗官方資源」兩列大卡的順序＝新設定 `tiles`（系列編號或課程編號，沒列到的接在後面），兩項按一次「發布」一起存。搬資料以前只搬了 `series.pos`、但沒有地方用到，現在 `ui_config.seriesOrder` 會搬進 `tiles`。
+- 品牌的順序存在品牌上（`PUT /studio/brands/order`），放開就生效、可以復原。
+
+## 「今天」多的幾種（2026-12-26）
+- 影片失效（`domains/imports/lost.ts`，每天 05:20）：用到的 YouTube、乾淨世界影片問一次；被刪、改私人、不准嵌入的當天列出來。一次忽然多 10 支以上又超過兩成，當成對方出問題、這次不算；沒問到的不算。沒有 YouTube 金鑰時只查乾淨世界。
+- 新綁定的夫妻：會員自己綁的、兩個星期內；「確認沒問題」或「解除綁定」。
+- 只要「知道了」就好的待辦共用 `kernel/seen.ts`＋資料表 `todo_seen`＋`POST /admin/todos/seen`；要新增一種就加進 `SEEN_KINDS`。
+- 主動提醒可以帶一顆「一鍵處理」：`Watch.fix`（`POST /admin/watches/種類/fix`，做完先歸零）。逐字稿沒做成的用這個「全部再試一次」。
+- 繳作業還沒看的通知幾則：右邊那一欄（手機在下面），只讀、讀不到就不出現。
+
+## 舊功能逐頁核對（檢查員）
+- `node --no-warnings tools/check-old.mjs`：舊網站 88 個後台頁、60 種前台網址，一個一個看新網站會轉去哪裡、那一頁做好了沒；`--all` 全部列出來、`--done` 有缺就算沒過。舊頁清單在 `tools/old-pages.mjs`（舊程式拆掉以後就靠它）。
+- 決定拿掉的功能，舊網址轉去哪裡寫在 `packages/shared/src/pages/index.ts` 的 `RETIRED`。
