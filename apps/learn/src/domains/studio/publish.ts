@@ -84,9 +84,13 @@ async function prepare(c: Ctx, d: Desk, x: Change): Promise<Ready | null> {
 }
 
 const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no)/.test(e instanceof Error ? e.message : "");
+/** 一次最多放幾張：一張大約十八句資料庫指令，再多會超過一個請求能做的量。更多張就分幾批、一批一批叫。 */
+export const PUBLISH_MAX = 40;
 /**
  * 存一張或好幾張卡（從一張搬到另一張時，兩張要一起成功）。有人剛好同時發布就重新讀、重新合，最多三次。
  * label＝畫面下方「已發布　復原」那一句。
+ * 不靠編輯畫面，伺服器裡直接叫就可以（一次改很多張、匯入、套用系列都走這裡）：權限、舊版本、通知和單張編輯一樣；
+ * 整批只留一筆復原，每一張各留一版舊版本（note＝那一版寫什麼）。一張接一張叫也可以，但每次都要重讀目錄，能放同一批就放同一批。
  */
 export async function publish(c: Ctx, changes: Change[], label = "已發布", extra: Stmt[] = []): Promise<{ done: Done[]; undo: UndoInfo | null }> {
   if (c.viewing) return fail(403, "view_only", "檢視別人的身分時不能修改");
