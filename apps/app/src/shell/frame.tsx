@@ -31,14 +31,14 @@ export function Frame({ children }: { children: ReactNode }) {
   // 只看「亮哪一顆」：換分頁時 tabNow 也會變，可是亮的那一顆已經對了，不用整個外框再畫一次。
   const now = tabNow.use((from) => litTab(path, from));
   const wanted = full.use((f) => f.length > 0);
-  const { bottom: keyboard } = useVisible();
+  const { typing } = useVisible();
   const mini = dock.use();
   const counts = badges.use();
   const moved = aways.use();
   const alone = isAlone(path) || wanted;
   const side = l.side && !alone;
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
-  const bottom = !l.side && !alone && keyboard < 80;
+  const bottom = !l.side && !alone && !typing;
   useSetFloor(sz(navHeight) + safe.bottom, bottom);
   const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key], away: t.key === now && (path !== t.path || !!moved[t.key]) }));
   const here = useRef(path);

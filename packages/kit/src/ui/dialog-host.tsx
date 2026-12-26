@@ -60,7 +60,7 @@ function Body({ ask, pick }: { ask: Ask; pick: (key: string) => void }) {
             placeholder="ok"
             placeholderTextColor={c.textMuted}
             onSubmitEditing={() => ready && choose(yes.key)}
-            style={{ minHeight: sz(50), borderWidth: 2, borderColor: c.danger, borderRadius: look.field.radius, paddingHorizontal: sp(14), fontSize: fs(18), color: c.text, backgroundColor: c.surface }}
+            style={{ minHeight: sz(50), borderWidth: 2, borderColor: c.danger, borderRadius: look.field.radius, paddingHorizontal: sp(14), fontSize: Math.max(16, fs(18)), color: c.text, backgroundColor: c.surface }}
           />
         </View>
       ) : null}

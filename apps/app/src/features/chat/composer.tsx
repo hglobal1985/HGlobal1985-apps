@@ -17,7 +17,7 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
   const { sz, sp, c } = useTheme();
   const { desk, gutter } = useLayout();
   const safe = useSafeAreaInsets();
-  const { bottom } = useVisible();
+  const { bottom, typing } = useVisible();
   const [text, setText] = useState(() => readKept<string>(`draft:${room}`) ?? "");
   const before = useRef("");
   const box = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -39,7 +39,7 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
     change("");
   };
   return (
-    <View style={{ backgroundColor: colors.bar, paddingHorizontal: Math.max(6, gutter - 10), paddingTop: 6, paddingBottom: 6 + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>
+    <View style={{ backgroundColor: colors.bar, paddingHorizontal: Math.max(6, gutter - 10), paddingTop: 6, paddingBottom: 6 + (bottom || typing ? 0 : safe.bottom), marginBottom: bottom }}>
       {reply ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingBottom: 6 }}>
           <View style={{ flex: 1, minWidth: 0, borderLeftWidth: 3, borderLeftColor: chatMark.ok, paddingLeft: 8 }}>

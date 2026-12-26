@@ -1,8 +1,8 @@
 /** 離線程式用到的箱子，和「現在是誰」。換人登入或登出，有個人內容的箱子整個清掉。 */
-import { H, PERSONAL } from "./names.ts";
+import { H, isApple, PERSONAL } from "./names.ts";
 
-/** 蘋果的瀏覽器：影片的開頭不由離線程式給（它對分段很挑，寧可走網路）。 */
-export const APPLE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+/** 蘋果的瀏覽器：影片的開頭不由離線程式給（它對分段很挑，寧可走網路）。iPhone 上不管哪一家（Edge 自稱 EdgiOS）裡面都是蘋果的。 */
+export const APPLE = isApple(navigator.userAgent);
 type Net = { saveData?: boolean; effectiveType?: string; downlink?: number };
 /** 省流量模式不先抓；網路慢的只先抓封面，不跟正在看的影片搶。 */
 export const net = (): "none" | "small" | "full" => {

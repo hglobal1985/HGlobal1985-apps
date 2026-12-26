@@ -17,3 +17,5 @@ export const H = { who: "x-hg-id", at: "x-hg-at", until: "x-hg-until", used: "x-
 export const DATA = '<script type="application/json" id="hg-data">';
 /** 存進手機的整頁，在 <html> 上做記號：App 才知道裡面的資料是上次的，要在背後重新問。 */
 export const markKept = (html: string): string => html.replace("<html", `<html ${KEPT_MARK}`);
+/** 裡面是蘋果的瀏覽器（Safari、iPhone 上的每一家；電腦版 Edge、Chrome 不是）。 */
+export const isApple = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Android/.test(ua));

@@ -1,6 +1,7 @@
 /** 輸入框：上面名稱、中間框、下面說明或錯誤。`<Field label="名字" value={name} onChange={setName} />` */
-import { useState, type ReactNode } from "react";
-import { TextInput, View, type TextInputProps } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TextInput, type TextInputInstance, View, type TextInputProps } from "react-native";
+import { isWeb } from "../theme/device";
 import { useTheme } from "../theme/theme.tsx";
 import { Icon, type IconName } from "./icon";
 import { Press } from "./press";
@@ -38,6 +39,14 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
   const fill = look.field.kind === "fill";
   const lead = icon ?? (kind === "search" ? "search" : undefined);
   const under = error || hint;
+  const box = useRef<TextInputInstance>(null);
+  // iPhone（iOS 26.1 以前）不會讓輸入框自己跟著內容長高（fieldSizing）：照裡面的字撐開，清空才縮回去。
+  useEffect(() => {
+    const el = multiline && isWeb && !CSS.supports("field-sizing", "content") ? (box.current as unknown as HTMLElement | null) : null;
+    if (!el) return;
+    if (!value) el.style.height = "";
+    else if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight}px`;
+  }, [multiline, value]);
   return (
     <View style={{ gap: sp(6) }}>
       {label ? (
@@ -69,6 +78,7 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
       >
         {lead ? <Icon name={lead} size={22} color={c.textMuted} /> : null}
         <TextInput
+          ref={box}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}

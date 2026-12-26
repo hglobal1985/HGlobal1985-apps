@@ -59,7 +59,7 @@ function Top({ conv, sec, find, onFind, onJump }: Props) {
 function Bottom({ conv, sec, find, onFind, onJump }: Props) {
   const { c, sp } = useTheme();
   const safe = useSafeAreaInsets();
-  const { bottom } = useVisible();
+  const { bottom, typing } = useVisible();
   const [days, setDays] = useState(false);
   const n = find.seqs.length;
   const step = (by: number) => {
@@ -68,7 +68,7 @@ function Bottom({ conv, sec, find, onFind, onJump }: Props) {
     onJump(find.seqs[at]!);
   };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: sp(6), paddingTop: 4, paddingBottom: 4 + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>
+    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: sp(6), paddingTop: 4, paddingBottom: 4 + (bottom || typing ? 0 : safe.bottom), marginBottom: bottom }}>
       <IconButton icon="chevron-up" label="更舊的一筆" size={28} color={c.text} disabled={find.at <= 0} onPress={() => step(-1)} />
       <IconButton icon="chevron-down" label="更新的一筆" size={28} color={c.text} disabled={find.at >= n - 1} onPress={() => step(1)} />
       <Text center style={{ flex: 1 }}>

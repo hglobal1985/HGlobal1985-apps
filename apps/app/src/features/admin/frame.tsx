@@ -46,12 +46,12 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
   const { width } = useWindowDimensions();
   const safe = useSafeAreaInsets();
   const path = usePathname();
-  const { bottom: keyboard } = useVisible();
+  const { typing } = useVisible();
   const open = panel.use();
   useTodayCount();
   const rail = width >= RAIL_MIN;
   const railW = rail ? railWidth(width, fs(100) / 100) + safe.left : 0;
-  const bar = !rail && keyboard < 80;
+  const bar = !rail && !typing;
   const barH = sz(74) + safe.bottom;
   useSetFloor(rail ? safe.bottom : barH, true);
   const shut = () => panel.set(null);
