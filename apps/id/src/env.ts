@@ -1,5 +1,6 @@
 /** 會員中心用到的資料庫、檔案、機密。機密的名字沿用舊的（看不到內容，也不能改名）。 */
 import type { D1Database, ExecutionContext, Mailer, R2Bucket, RateLimit } from "../../../packages/shared/src/cloud.ts";
+import { safeText } from "./lib/safe.ts";
 
 /** 用量保全（Worker hglobal-guard 的 Settings 入口）：會員中心只讀寫它的設定。登入永遠不問保全，不會被暫停。 */
 export type GuardService = {
@@ -75,7 +76,7 @@ export function makeCtx(env: Env, ctx: ExecutionContext, deps: Deps = realDeps):
   const now = deps.now();
   return {
     env, roster: env.ROSTER, vault: env.VAULT, issuer: env.ISSUER.replace(/\/+$/, ""), now, at: now.toISOString(), fetch: deps.fetch, news: new Set(), did: { undo: null },
-    after: (p) => ctx.waitUntil(p.catch((e: unknown) => console.error("背景工作失敗：", (e as Error).message.slice(0, 200)))),
+    after: (p) => ctx.waitUntil(p.catch((e: unknown) => console.error("背景工作失敗：", safeText((e as Error).message)))),
   };
 }
 /** 從現在往後幾秒（負數＝往前），ISO 文字。 */

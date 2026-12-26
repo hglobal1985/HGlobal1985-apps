@@ -68,7 +68,8 @@ export const signedInBefore = (): boolean => /(?:^|;\s*)hg_was=1/.test(document.
  */
 export async function askKnown(): Promise<{ code: string; state: string } | null | undefined> {
   if (!window.location.hostname.endsWith(new URL(SITES.id).hostname.replace(/^\w+/, ""))) return null;
-  const state = crypto.randomUUID();
+  // 不用 randomUUID：比較舊的 iPhone（15.4 以前）沒有
+  const state = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 4000);
   try {

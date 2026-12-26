@@ -282,6 +282,7 @@ test("舊憑證換新的登入：可以重複換、舊的還在；別款 App 的
   assert.equal(rowsOf(w.vault, "SELECT id FROM logins WHERE id = ? AND ended_at IS NULL", U(2)).length, 1);
   assert.equal((await w.call("session/upgrade", { refreshToken: other })).status, 401);
   assert.equal((await w.call("session/upgrade", { refreshToken: `${U(2)}.${randomToken()}` })).status, 401);
+  assert.equal((await w.call("session/upgrade", {})).status, 400, "什麼都沒收到，不可以說成「登入失效」");
   // 換出來的算同一台裝置
   const list = await w.call<{ devices: { id: string; current: boolean; name: string; apps: { id: string }[] }[] }>("session/list", {}, one.data.token);
   const mine = list.data.devices.find((x) => x.current)!;

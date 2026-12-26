@@ -56,12 +56,14 @@ const guest = { viewer: null } as never;
 
 test("瀏覽器把舊網站存的登入清掉了、會員中心還認得他：在背後接回來，不用再登入", async (t) => {
   let state = "";
+  // 比較舊的 iPhone（15.4 以前）沒有這個函式，也要接得回來
+  Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
   const b = await browser(t, { on: { [ID]: (x) => ((state = String(x.state)), { body: { code: "one-time" } }) } });
   b.s.startSession(guest);
   assert.deepEqual(b.state(), ["guest", null], "畫面不用等");
   await b.pass();
   assert.deepEqual([b.state(), b.calls], [["member", "partner"], [ID, "/session/redeem"]]);
-  assert.match(state, /^[\w-]{36}$/);
+  assert.match(state, /^[0-9a-f]{32}$/);
 });
 
 test("沒登入過的訪客：每個瀏覽器只問一次；之後要有「在別款寰宇 App 登入過」的小記號才再問", async (t) => {
