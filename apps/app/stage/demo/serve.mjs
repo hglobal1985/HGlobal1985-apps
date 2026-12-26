@@ -59,6 +59,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       const u = new URL(req.url);
       const p = u.pathname;
       if (p.startsWith("/_expo/") || p.startsWith("/assets/")) return assetResponse(LEARN, p) ?? new Response("沒有這個檔案", { status: 404 });
+      if (p === "/manifest.webmanifest") return json({ name: "示範", start_url: "/", display: "standalone" });
       if (hello && !p.startsWith("/api/")) await wait(hello);
       const member = u.searchParams.get("as") === "member" || /as=member/.test(req.headers.get("cookie") ?? "");
       if (p.startsWith("/api/v2/media/demo/")) {
