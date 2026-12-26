@@ -29,6 +29,8 @@ export default {
     people(m);
     devices(m);
     words(m);
+    // 這兩件每天半夜才做一次。寫成「從來沒做過」，新網站打開後一分鐘內就先做，統計和儲存空間才不會整天是 0。
+    m.put("learn", "crons", ["stats.roll", "ops.storage"].map((name) => ({ name, last_run_at: null })));
   },
   check(m) {
     const { learn } = m.old;
