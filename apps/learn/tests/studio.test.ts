@@ -1,7 +1,7 @@
 /** 編輯工作室：打開、發布、同時改、復原、舊版本、權限、網址、播放編號、搬移、回收桶、系列、品牌、小編與幫手。 */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { type Edits, type LessonDoc, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, studioId } from "../../../packages/shared/src/index.ts";
+import { type Edits, type LessonDoc, type ShortsPage, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, studioId } from "../../../packages/shared/src/index.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
 import { type Change, publish as save } from "../src/domains/studio/publish.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -247,8 +247,17 @@ test("自動短片：十五分鐘以內、沒切段的 YouTube 才算；手動�
   assert.deepEqual(w.all("SELECT is_short FROM lessons WHERE media_id = 'yt:demoVideo04'").map((x) => x.is_short), [1, 1]);
   await publish(s, "c-new", (d) => void ((d.lessons[l]!.short = false), (d.lessons[l]!.start = 5)));
   assert.deepEqual([w.one("SELECT is_short FROM lessons WHERE id = ?", l).is_short, w.one("SELECT is_short FROM lessons WHERE id = 'l-new1'").is_short], [0, 0], "有人切段了，整支的那筆也不算短片");
-  const p = await s.get("/studio/shorts?max=600");
-  assert.ok(p.body.on.length > 0);
+  const p = (await s.get<ShortsPage>("/studio/shorts?max=600")).body;
+  assert.ok(p.on.length > 0);
+  assert.match(p.on[0]!.path, /^\/studio\/[^?]+\?lesson=/);
+  assert.equal(p.max, 15, "只是先看，還沒改");
+  // 整張卡都算短片的：裡面的不用看長度，不列在會改的裡面。
+  const card = (await s.get<ShortsPage>("/studio/shorts")).body.kinds;
+  assert.ok(!card.some((x) => x.id === "c-new"));
+  await publish(s, "c-new", (d) => void (d.course.listType = "shorts"));
+  const q = (await s.get<ShortsPage>("/studio/shorts?max=600")).body;
+  assert.ok(q.kinds.some((x) => x.id === "c-new" && x.type === "shorts"));
+  assert.ok(!q.on.some((x) => x.path.startsWith("/studio/c-new?")));
 });
 
 test("換影片、改封面秒數：排好重新抓固定縮圖；換掉的圖和檔案沒人用才進回收桶", async () => {
@@ -479,6 +488,8 @@ test("小編與短網址：會長只能管自己中心；收回可以復原；�
   assert.equal((await p.get("/studio/editors")).body.items.length, 0);
   await undo(p, gone.body.undo.id);
   assert.equal((await p.get("/studio/editors")).body.items[0].editOthers, true);
+  await w.drain();
+  assert.deepEqual(w.all("SELECT title FROM notices WHERE member_id = 'partner' AND type = 'role'").map((x) => x.title), ["你不再是示範一中心的小編"], "指派、收回說的是同一件事，留最後的樣子");
 
   const s = w.as("super");
   assert.equal((await s.put("/studio/slugs/center/u1", { slug: "admin" })).status, 400);

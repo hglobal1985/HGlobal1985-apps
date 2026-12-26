@@ -11,6 +11,10 @@ const pic = (key: string | null, ver: number, more: Partial<Pic> = {}): Pic | nu
 
 /** 系列、品牌、中心自己的網址：全站要連過去都用這幾支（課程是 course.path）。 */
 export const seriesPath = (s: Pick<Series, "slug" | "name">): string => (s.slug ? `/${s.slug}` : `/series/${encodeURIComponent(s.name)}`);
+/** 品牌的標誌，後面的底色一起帶著（有的標誌是白字，要深色底才看得到）。 */
+export const logoOf = (b: Pick<Brand, "logo" | "ver" | "bgColor" | "bgDark"> | undefined): Pic | null => (b ? pic(b.logo, b.ver, { logo: { color: b.bgColor, dark: b.bgDark } }) : null);
+/** 課程的封面：自己的 → 系列的 → 只有一個品牌時用品牌的標誌。 */
+export const courseCover = (x: Pick<Course, "art" | "series" | "brands">): Pic | null => coverOf(x.art, x.series?.art ?? null) ?? (x.brands.length === 1 ? logoOf(x.brands[0]) : null);
 export const brandPath = (b: Pick<Brand, "id">): string => `/brand/${b.id}`;
 export const centerPath = (cat: Catalog, id: string): string => `/${cat.slugOf.get(`center:${id}`) ?? `center/${id}`}`;
 
@@ -38,7 +42,7 @@ export const needsReview = (x: Pick<Course, "needsEnroll" | "price" | "inviteOnl
 export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): CourseCard {
   return {
     id: x.id, kind: x.kind, head: x.head, status: x.status, path: x.path, title: x.title,
-    pic: coverOf(x.art, x.series?.art ?? null), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
+    pic: courseCover(x), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
     series: x.series && { id: x.series.id, name: x.series.name },
     brands: x.brands.map((b) => ({ id: b.id, name: b.name })), cats: x.cats, hosts: x.hosts,
     who: x.lead?.people[0] ? whoOf(g, x.lead.people[0]) : null,

@@ -41,7 +41,7 @@ export default function SeriesPage({ id }: ShortProps) {
           <>
             <AddButton what={{ kind: "series", id: d.id }} title={d.title} />
             <FollowButton kind="series" id={d.id} follow={d.follow} path={url} />
-            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯系列" href={`/admin/series?id=${d.id}`} /> : null}
+            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯系列" href={`/admin/series/${d.id}`} /> : null}
           </>
         }
       />

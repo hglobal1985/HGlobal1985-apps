@@ -37,7 +37,7 @@ export default function BrandPage({ id }: ShortProps) {
         cover={<Cover pic={d.pic ?? d.logo} logo={!d.pic} title={d.name} tint="blue" w={460} ratio={ratio} eager />}
         logo={
           d.logo && d.pic ? (
-            <View style={{ width: sz(64), height: sz(64), borderRadius: 14, padding: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+            <View style={{ width: sz(64), height: sz(64), borderRadius: 14, padding: 6, backgroundColor: d.logo.logo?.color || c.surface, borderWidth: 1, borderColor: c.border }}>
               <Img {...fromPic(d.logo)} w={64} fill fit="contain" />
             </View>
           ) : null

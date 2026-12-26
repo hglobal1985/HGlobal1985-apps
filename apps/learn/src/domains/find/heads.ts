@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type BigTile, type FindHead, type HeadKey, type Pic, inOrder, isListed, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
-import { type Brand, type Course, type CourseGate, type Series, brandPath, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Brand, type Course, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
 import { recipesOn } from "../recipes/data.ts";
@@ -27,9 +27,8 @@ export function seriesTile(n: Need, s: Series, list: readonly Course[]): BigTile
   const first = [...list].sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? ""))[0]!;
   return { kind: "series", id: s.id, path: seriesPath(s), title: s.title || s.name, pic: coverOf(s.art, null) ?? coverOf(first.art, null), logo: false, tint: first.tint, courses: list.length, ...stuff(list), on: nearest(list, n.today), ...num(n, `series:${s.id}`) };
 }
-export const courseTileBig = (n: Need, x: Course): BigTile => ({ kind: "course", id: x.id, path: x.path, title: x.title, pic: coverOf(x.art, x.series?.art ?? null), logo: false, tint: x.tint, courses: 1, ...stuff([x]), on: x.starts, ...num(n, `course:${x.id}`) });
-const logoOf = (b: Brand): Pic | null => (b.logo ? { src: pubUrl(b.logo, b.ver) } : null);
-export const brandTile = (n: Need, b: Brand, list: readonly Course[]): BigTile => ({ kind: "brand", id: b.id, path: brandPath(b), title: b.name, pic: logoOf(b), logo: true, tint: b.bgColor, courses: list.length, ...stuff(list), on: null, ...num(n, `brand:${b.id}`) });
+export const courseTileBig = (n: Need, x: Course): BigTile => ({ kind: "course", id: x.id, path: x.path, title: x.title, pic: courseCover(x), logo: false, tint: x.tint, courses: 1, ...stuff([x]), on: x.starts, ...num(n, `course:${x.id}`) });
+export const brandTile = (n: Need, b: Brand, list: readonly Course[]): BigTile => ({ kind: "brand", id: b.id, path: brandPath(b), title: b.name, pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : logoOf(b), logo: !b.bg, tint: b.bgColor, courses: list.length, ...stuff(list), on: null, ...num(n, `brand:${b.id}`) });
 
 /** 同一列裡：系列有兩張以上的卡＝一張系列卡；只有一張就直接放那張卡；沒有系列的直接放。 */
 export function bandTiles(n: Need, list: readonly Course[], all: boolean): BigTile[] {
