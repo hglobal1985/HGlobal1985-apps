@@ -61,7 +61,7 @@
 - **往回滑也要先準備**：看他剛剛往哪邊滑，那一邊準備兩支，另一邊留一支（`near.ts` 的 `ORDER`）。
 
 ## 播放核心怎麼保護（杜杜龍 2026-12-27：「以上全部照你的建议。第四道要做。」）
-1. **封存**：`apps/app/stage/smooth/seal.ts` 的 `CORE` 列出決定順不順的檔案，指紋和真機的結果在 `seal.json`。內容不一樣，單元測試就不過，部署也不會過（`stage/tests/seal.test.ts`）。
+1. **封存**：`apps/app/stage/smooth/seal.ts` 的 `CORE` 列出決定順不順的檔案，指紋和真機的結果在 `seal.json`。內容不一樣，單元測試就不過（`stage/tests/seal.test.ts`），部署程式一開始也會停下來；只有預覽版放行，因為真的要改時得先給杜杜龍用真的 iPad 滑。
 2. **考試**：`smooth/smooth.mjs` 照杜杜龍真的滑的節奏（`rhythm.json`）配上真的 iPad 量到的 YouTube 快慢（`fake.js`），三輪共 162 次。及格標準在 `limits.ts`，考試本身也封存，不可以把題目改簡單。整個舞台（`run/`、`view/`）改過都要重考。
 3. **換回來**：`--restore` 從封存那一次的提交拿回播放核心，別的檔案不動；`--restore 1`＝再前一次。
 4. **看真的會員**：`reel_smooth` 每上線一版、每種裝置一列，只有加總（不記是誰、不記哪一支）；後台「短影音成效」的「每次更新以後順不順」看得到，比前一版明顯變慢會在主動提醒出現一次（`apps/learn/src/domains/reels/smooth.ts`）。
