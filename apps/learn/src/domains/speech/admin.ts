@@ -7,7 +7,7 @@ import { row, rows, run } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { pausedBy } from "../../kernel/guard.ts";
 import { enqueue } from "../../kernel/jobs.ts";
-import { WAIT_TEXT, hasRoom, limits, modelFor, monthOver, resumesAt, usageDay } from "../ai/gate.ts";
+import { hasRoom, limits, modelFor, monthOver, resumesAt, usageDay } from "../ai/gate.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import type { Cut } from "./cut.ts";
 import { fixerFor } from "./glossary.ts";
@@ -16,7 +16,7 @@ import { polishAgain, polishSpent, polishStop } from "./polish.ts";
 import { type Wanted, chosen, keysOf, minutesOf } from "./pick.ts";
 import { PART, countHave, lessonsBySrc } from "./src.ts";
 import { type Row, haveOf, linesOf, partsOf, rowOf } from "./store.ts";
-import { dropSpeech, queueSpeech, stopSpeech } from "./work.ts";
+import { batchRest, batchShare, dropSpeech, queueSpeech, stopSpeech } from "./work.ts";
 
 type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "updated_at">;
 const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, updated_at FROM transcripts";
@@ -57,7 +57,7 @@ export async function board(c: Ctx): Promise<SpeechBoard> {
     row<{ mine: number; all: number }>(c.db, "SELECT COALESCE((SELECT neurons FROM ai_job_days WHERE day = ?1 AND job = 'transcribe'), 0) AS mine, COALESCE((SELECT neurons FROM ai_usage WHERE day = ?1), 0) AS \"all\"", usageDay(c)),
     perMinute(c), limits(c), monthOver(c), c.catalog(), polishSpent(c), polishStop(c),
     row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM transcript_parts WHERE polished_at IS NULL AND edited_at IS NULL"),
-    openGrant(c), pausedBy(c), c.settings("speech").then((s) => hasRoom(c, s.share)),
+    openGrant(c), pausedBy(c), c.settings("speech").then((s) => hasRoom(c, batchShare(s, c.ms))),
   ]);
   const counts = Object.fromEntries(Object.keys(SPEECH_STATE).map((k) => [k, 0])) as Record<SpeechState, number>;
   for (const x of counted) counts[x.state] = x.n;
@@ -72,7 +72,7 @@ export async function board(c: Ctx): Promise<SpeechBoard> {
     today: { minutes: Math.round((used?.mine ?? 0) / each), left: Math.max(0, Math.floor((cap - (used?.all ?? 0)) / each)), resetsAt: resumesAt(c) },
     paid: { usd: neuronsUsd(over), cap: (await c.settings("ai")).monthUsd, open: grant },
     polish: { left: rough?.n ?? 0, usd: Math.round(spent / 10_000) / 100, cap: set.polishUsd, why },
-    held: held ? "用量保全正在暫停背景工作，恢復後會自動接著轉" : !set.on ? "整批轉文字的總開關關著（會員自己的檔案照常轉）" : room ? "" : WAIT_TEXT,
+    held: held ? "用量保全正在暫停背景工作，恢復後會自動接著轉" : !set.on ? "整批轉文字的總開關關著（會員自己的檔案照常轉）" : room ? "" : batchRest(set, c.ms),
   };
 }
 

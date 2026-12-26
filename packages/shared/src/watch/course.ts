@@ -10,6 +10,8 @@ export type PageLesson = LessonRow & {
   comments: number;
   /** 沒登入、沒看過＝null。 */
   my: Seen | null;
+  /** 整段都有逐字稿：可以看重點、做小測驗、問 AI。 */
+  said: boolean;
 };
 /** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；seconds＝整塊多長（同一支影片重疊的部分只算一次）；from＝這一塊的內容來自另一門課。 */
 export type PageBlock = { id: string; no: number | null; title: string; seconds: number; from: { title: string; path: string } | null; lessons: string[] };

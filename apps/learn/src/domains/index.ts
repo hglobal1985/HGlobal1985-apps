@@ -4,6 +4,7 @@ import { achieve } from "./achieve/index.ts";
 import { admin } from "./admin/index.ts";
 import { ai } from "./ai/index.ts";
 import { albums } from "./albums/index.ts";
+import { ask } from "./ask/index.ts";
 import { catalog } from "./catalog/index.ts";
 import { centers } from "./centers/index.ts";
 import { chat } from "./chat/index.ts";
@@ -33,4 +34,4 @@ import { stats } from "./stats/index.ts";
 import { studio } from "./studio/index.ts";
 import { words } from "./words/index.ts";
 
-export const domains: readonly Domain[] = [core, catalog, share, session, members, reels, play, social, admin, stats, ops, studio, media, imports, ai, speech, files, previews, people, chat, notices, line, locker, home, find, centers, orders, lists, albums, recipes, achieve, words];
+export const domains: readonly Domain[] = [core, catalog, share, session, members, reels, play, social, admin, stats, ops, studio, media, imports, ai, ask, speech, files, previews, people, chat, notices, line, locker, home, find, centers, orders, lists, albums, recipes, achieve, words];

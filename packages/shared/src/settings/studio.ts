@@ -90,6 +90,8 @@ export type SpeechRules = {
   on: boolean;
   /** 整批最多用掉每天 AI 額度的百分之幾：留一些給問問題、讀海報。 */
   share: number;
+  /** 白天（早上 8 點到晚上 10 點）最多先用到百分之幾：大家白天才會問 AI，晚上再把剩下的用完。 */
+  dayShare: number;
   /** 同時轉幾段。 */
   parallel: number;
   /** 聽寫之前先告訴 AI 常出現的詞（詞庫勾了「先提示」的會排在前面）。 */
@@ -101,8 +103,8 @@ export type SpeechRules = {
   polish: boolean;
   polishUsd: number;
 };
-const SPEECH: SpeechRules = { on: true, share: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
-const speechRules = shape(SPEECH, { share: [10, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
+const SPEECH: SpeechRules = { on: true, share: 90, dayShare: 50, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
+const speechRules = shape(SPEECH, { share: [10, 100], dayShare: [0, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
 
 /** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：每一款都停在免費額度以內。 */
 export type YtAudioRules = {

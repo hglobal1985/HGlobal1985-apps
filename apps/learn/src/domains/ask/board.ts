@@ -1,0 +1,70 @@
+/** 問 AI 的那一塊：能不能問、今天還剩幾次、大家問過什麼。 */
+import { type AiLeft, type AskBoard, type AskCite, type AskRow, uniq } from "../../shared.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { parse, rows } from "../../kernel/db.ts";
+import { hasRoom } from "../ai/gate.ts";
+import { keyOf, leftOf, type User } from "../ai/uses.ts";
+import { lessonPath } from "../social/talk.ts";
+import type { Mark } from "./read.ts";
+import { type Target, targetOf } from "./target.ts";
+
+export type Row = {
+  id: string; kind: string; target_id: string; member_id: string; follows: string | null; question: string; state: AskRow["state"]; answer: string; cites_json: string; uses_json: string; more: string; why: string; at: string; done_at: string | null;
+};
+const PAGE = 20;
+/** 超過這麼久還沒回答完＝中斷了（正式的收尾在 index.ts 的排程）。 */
+export const STUCK_MS = 3 * 60_000;
+export const REST = "今天全站的 AI 免費額度用完了，明天早上 8 點恢復";
+export const CUT = "回答到一半中斷了，沒有扣次數";
+export const userOf = (c: Ctx): User => ({ card: c.viewer, guest: c.guest });
+
+/** 不能問的原因；空白＝可以問。 */
+export function whyNot(t: Target, left: AiLeft, room: boolean): string {
+  if (t.off) return "他沒有開放大家問";
+  if (!t.lessons.length) return t.more ? "可以看他的分享以後，就可以問" : "還沒有逐字稿";
+  if (left.unsure || left.max === null) return room ? "" : REST;
+  if (left.max < 1) return left.use === "askPerson" || left.use === "askCourse" ? "你現在的獎銜還不能問 AI" : "你現在的獎銜還不能用";
+  if ((left.left ?? 0) < 1) return `今天的 ${left.max} 次用完了，明天就會恢復`;
+  return room ? "" : REST;
+}
+/** 一題 → 給畫面的樣子。出處指到的教材已經拿掉、他看不到的，那一個出處不列。 */
+export async function rowsOf(c: Ctx, t: Target, list: readonly Row[]): Promise<AskRow[]> {
+  const key = keyOf(userOf(c));
+  const cards = await c.roster.cards(uniq(list.map((r) => r.member_id).filter((id) => !id.startsWith("guest:"))));
+  return list.map((r): AskRow => {
+    const who = cards.get(r.member_id);
+    const mine = r.member_id === key;
+    const stuck = r.state === "work" && c.ms - Date.parse(r.at) > STUCK_MS;
+    return {
+      id: r.id, question: r.question, at: r.at, who: { id: who?.id ?? null, name: who?.name ?? "訪客", avatar: who?.avatar ?? null }, mine, drop: !!c.viewer && (mine || t.own),
+      follows: r.follows, state: stuck ? "failed" : r.state, why: stuck ? CUT : r.why, answer: r.answer, more: r.more,
+      cites: parse<Mark[]>(r.cites_json, []).flatMap((m): AskCite[] => {
+        const l = t.find(m.lesson);
+        return l ? [{ lesson: l.id, title: l.title, path: lessonPath(l), course: l.course.id, sec: m.sec, start: l.start ?? 0, doc: m.doc, text: m.text }] : [];
+      }),
+    };
+  });
+}
+/** GET /ask/:kind/:id?after= */
+export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
+  const on = t ?? (await targetOf(c));
+  const user = userOf(c);
+  const key = keyOf(user);
+  const after = c.q("after") ?? "";
+  // 本人關掉以後，大家問過的也收起來；打開又會回來。
+  const hide = on.off && !on.own;
+  const [list, [left], room] = await Promise.all([
+    hide
+      ? []
+      : rows<Row>(
+          // 幾乎都只有一個編號：直接用等於，照索引的順序讀到 20 筆就停。
+          c.db, `SELECT * FROM asks WHERE kind = ?1 AND target_id ${on.ids.length === 1 ? "= ?2" : "IN (SELECT value FROM json_each(?2))"} AND (state = 'done' OR member_id = ?3) AND at < ?4 ORDER BY at DESC LIMIT ${PAGE + 1}`,
+          on.kind, on.ids.length === 1 ? on.ids[0] : JSON.stringify(on.ids), key, after || "9",
+        ),
+    leftOf(c, user, [on.use]),
+    hasRoom(c),
+  ]);
+  const why = !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, room);
+  const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.find(id)));
+  return { open: !why, why, face: on.face, reads: on.lessons.length, more: on.more, left: left!, own: on.own, off: on.off, items: await rowsOf(c, on, shown), next: list.length > PAGE ? list[PAGE - 1]!.at : null };
+}

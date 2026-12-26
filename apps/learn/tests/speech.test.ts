@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Speech, SpeechFixRow, SpeechFixed, SpeechLine } from "../src/shared.ts";
-import { dropForFiles, runSpeech } from "../src/domains/speech/work.ts";
+import { batchRest, batchShare, dropForFiles, runSpeech } from "../src/domains/speech/work.ts";
 import { net } from "../src/kernel/net.ts";
 import { mp3, speechWorld } from "./speech-world.ts";
 
@@ -52,6 +52,9 @@ test("今天的額度用完：停在那裡不算失敗，額度恢復從下一�
   const src = await w.sound("l-new1", 240);
   await start(w, "l-new1");
   w.jobs.sent.length = 0;
+  // 白天先用到的和整天一樣多：這一項測試不管現在幾點都一樣。
+  w.env.DB.raw.exec(`INSERT INTO settings (key, value_json, ver, updated_at) VALUES ('speech', '{"dayShare":90}', 1, '')`);
+  await w.renew();
   const day = new Date().toISOString().slice(0, 10);
   // 只剩大約兩段的額度。
   w.env.DB.raw.exec(`INSERT INTO ai_usage (day, neurons) VALUES ('${day}', ${8100 - 100})`);
@@ -68,6 +71,15 @@ test("今天的額度用完：停在那裡不算失敗，額度恢復從下一�
   await runSpeech(w.job(), { lane: "batch" });
   assert.equal(w.heard.length, 4);
   assert.equal((await speech(w, "partner", "l-new1")).state, "done");
+});
+
+test("白天先留一半額度給大家問 AI，晚上 10 點以後再把剩下的用完；早上 8 點重新算", async () => {
+  const set = await (await speechWorld()).job().settings("speech");
+  const at = (time: string): number => batchShare(set, Date.parse(`2026-12-26T${time}:00+08:00`));
+  assert.deepEqual([at("08:00"), at("21:59"), at("22:00"), at("07:59")], [50, 50, 90, 90]);
+  assert.equal(batchShare({ ...set, dayShare: 100 }, Date.parse("2026-12-26T09:00:00+08:00")), 90, "白天不會比整天多");
+  assert.match(batchRest(set, Date.parse("2026-12-26T09:00:00+08:00")), /晚上 10 點/);
+  assert.match(batchRest(set, Date.parse("2026-12-26T23:00:00+08:00")), /明天/);
 });
 
 test("一模一樣的聲音全站只轉一次：另一支影片直接拿原本的文字", async () => {
