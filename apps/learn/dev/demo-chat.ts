@@ -80,4 +80,13 @@ async function demoNotices(b: Job): Promise<void> {
     const at = iso(Date.now() - min * 60_000);
     return st(b.db, "INSERT INTO notices (id, member_id, type, title, body, link, read_at, created_at, n, push_state) VALUES (?, 'partner', ?, ?, ?, ?, ?, ?, ?, 'done')", `demo-n${i}`, type, title, body, link, read ? at : null, at, n ?? 1);
   }));
+  // 兩台裝置（一台很久沒開）、兩筆發送紀錄：給「通知設定」「發送紀錄」看。鑰匙是假的，本機不會真的送。
+  const phone = (id: string, ua: string, ok: string | null, fails: number) =>
+    st(b.db, "INSERT INTO push_devices (endpoint, id, member_id, p256dh, auth, ua, fails, ok_at, created_at) VALUES (?, ?, 'partner', '', '', ?, ?, ?, ?)", `https://push.example/${id}`, id, ua, fails, ok, iso(Date.now() - 40 * 86_400_000));
+  await write(b.db, [
+    phone("demo-phone-1", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari", iso(Date.now() - 3 * 3_600_000), 0),
+    phone("demo-phone-2", "Mozilla/5.0 (Windows NT 10.0) Chrome/130", iso(Date.now() - 30 * 86_400_000), 5),
+    ...[["demo-s1", "新課程上架：示範課程", "/course/013", 28, 0, 90], ["demo-s2", "示範一中心 12 月課表", "/center/示範一中心", 46, 2, 60 * 30]].map(([id, title, link, sent, more, min]) =>
+      st(b.db, "INSERT INTO notice_sends (id, by_id, title, link, sent, more, at) VALUES (?, 'partner', ?, ?, ?, ?, ?)", id!, title!, link!, sent!, more!, iso(Date.now() - Number(min) * 60_000))),
+  ]);
 }

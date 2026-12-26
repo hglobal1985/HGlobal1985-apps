@@ -137,3 +137,5 @@ export function onBack(fn: () => void): () => void {
   document.addEventListener("visibilitychange", on);
   return () => document.removeEventListener("visibilitychange", on);
 }
+/** 這一台是哪一種系統：教他檢查設定時只列用得到的。 */
+export const pushOs = (): "ios" | "android" | "desk" => (isIos() ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "desk");

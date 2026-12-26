@@ -147,7 +147,11 @@ export async function startDev(o: DevOptions) {
         for (const c of r.cookies) h.append("set-cookie", c);
         return new Response(null, { status: 302, headers: h });
       }
-      return (req.method === "GET" && (await fromLive(u))) || app.fetch(req, env, exec);
+      const res = (req.method === "GET" && (await fromLive(u))) || (await app.fetch(req, env, exec));
+      // 本機的會員中心不是 https：獎章的圖要另外放行，不然畫面上看不到。
+      const safe = res.headers.get("content-security-policy");
+      if (safe) res.headers.set("content-security-policy", safe.replace("img-src ", `img-src ${central.url} `));
+      return res;
     },
   });
   const center = await serve({ port: o.port + 1000, fetch: central.public });
