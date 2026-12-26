@@ -1,7 +1,7 @@
 /** 品牌頁：掛這個品牌的課，和底下全部的教材（可以只看影片、PDF…）。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
-import { type BrandPage, ROW_KINDS, type RowKind, rowKind, twDay } from "../../shared.ts";
+import { type BrandPage, ROW_KINDS, type RowKind, isListed, rowKind, twDay } from "../../shared.ts";
 import { type Brand, type Catalog, type CourseGate, type Lesson, brandPath, courseCard, lessonRow, pubUrl } from "../catalog/index.ts";
 import { followOf } from "../social/follow.ts";
 import { shown } from "./heads.ts";
@@ -11,7 +11,7 @@ export const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.
 /** 新的在上面；同一天的照課程裡的順序。 */
 export const newest = (list: readonly Lesson[]): Lesson[] => [...list].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || a.course.no - b.course.no || a.pos - b.pos);
 /** 掛這個品牌的教材：整門課掛的，或那一個區塊掛的。 */
-export const lessonsOfBrand = (cat: Catalog, g: CourseGate, b: Brand): Lesson[] => [...cat.lessons.values()].filter((l) => l.course.status === "published" && (l.course.brands.includes(b) || l.block?.brands.includes(b)) && g.lesson(l).see);
+export const lessonsOfBrand = (cat: Catalog, g: CourseGate, b: Brand): Lesson[] => [...cat.lessons.values()].filter((l) => isListed(l.course) && (l.course.brands.includes(b) || l.block?.brands.includes(b)) && g.lesson(l).see);
 /** 一頁一頁給：after＝上一頁最後一筆的編號。 */
 export function pageOf(list: readonly Lesson[], after: string | null | undefined): { page: Lesson[]; next: string | null } {
   const from = after ? list.findIndex((l) => l.id === after) + 1 : 0;

@@ -27,7 +27,9 @@ const topOf = (p) => p.evaluate(`(${main})()?.scrollTop ?? -1`);
 const pathOf = (p) => new URL(p.url()).pathname;
 const text = (p) => p.evaluate(() => document.getElementById("root")?.innerText ?? "");
 const scrollTo = async (p, y) => {
-  await p.evaluate(`(${main})().scrollTo(0, ${y})`);
+  // 捲動區的 scrollTo 被元件換掉了（吃的是物件），直接改 scrollTop；捲不動就當場停，不要拿 0 跟 0 比。
+  const got = await p.evaluate(`(() => { const e = (${main})(); e.scrollTop = ${y}; return e.scrollTop; })()`);
+  if (y > 0 && got < 1) throw new Error(`捲不動：要捲到 ${y}，停在 ${got}`);
   await wait(450);
 };
 const until = async (f, ms = 8000) => {
