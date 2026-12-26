@@ -10,7 +10,8 @@ export function Press({ children, style, onPress, href, squeeze = "button", soun
     const ev = (e as { nativeEvent?: MouseEvent } | undefined)?.nativeEvent;
     // 按著 Ctrl／⌘ 點連結＝開新分頁，交給瀏覽器。
     if (href && ev && (ev.metaKey || ev.ctrlKey || ev.shiftKey)) return;
-    if (href) ev?.preventDefault();
+    // 按鈕放在可以點的一列裡面：不擋的話，瀏覽器會照外面那個連結跳走。
+    if (href || (ev?.target as Element | null)?.closest?.("a[href]")) ev?.preventDefault();
     feel(sound);
     onPress?.();
     if (href) go(href);

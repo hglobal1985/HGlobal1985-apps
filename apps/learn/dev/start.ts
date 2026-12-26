@@ -21,7 +21,9 @@ import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { seedStats } from "./demo-stats.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
+import { seedPreviews } from "./demo-previews.ts";
 import { demoAi, seedSpeech } from "./demo-speech.ts";
+import { seedTalk } from "./demo-talk.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
 
@@ -72,13 +74,14 @@ export async function startDev(o: DevOptions) {
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page });
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
-  if (!o.data) await seedSpeech(env);
+  if (!o.data) await seedSpeech(env), await seedPreviews(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
   if (!o.data) await demoChat(env, { roster, id }, exec);
   if (!o.data) await seedStats(env, exec, { roster, id });
   if (!o.data) await seedMe(env);
+  if (!o.data) await seedTalk(env);
   const dist = o.dist ?? join(ROOT, "dist");
   env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
 

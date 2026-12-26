@@ -1,14 +1,15 @@
 /** 後台「雲端檔案」「Line雲端頻道」：誰能用、容量、誰用了多少、例外名單、推薦的規則。 */
-import { type LockerAdmin, type LockerExceptions, type LockerStat, type LockerStats, type PersonRow, iso, quotaByRank, twDay } from "../../shared.ts";
+import { type ChannelCard, type LockerAdmin, type LockerExceptions, type LockerStat, type LockerStats, type PersonRow, iso, quotaByRank, twDay } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { loadSetting, saveSetting } from "../../kernel/setting.ts";
+import { cleaned, loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { personRow } from "../admin/people.ts";
 import { everyMember } from "../chat/broadcast-who.ts";
+import { tryTune } from "./feed.ts";
 
 /** GET /admin/locker：設定、有哪些獎銜可以選、現在一共用了多少。 */
 export async function lockerAdmin(c: Ctx): Promise<LockerAdmin> {
@@ -18,15 +19,22 @@ export async function lockerAdmin(c: Ctx): Promise<LockerAdmin> {
   ]);
   return { set: value, ver, ranks: ranks.map(({ code, name, level }) => ({ code, name, level })), used: sum ?? { people: 0, files: 0, bytes: 0 } };
 }
-/** PUT /admin/locker { ver, …要改的 } */
+/** 後台設定頁都送 { change, ver }；直接把要改的寫在外面也收。 */
+async function changeOf(c: Ctx): Promise<{ ver: number | undefined; change: object }> {
+  const { ver, change, ...rest } = await c.body<{ ver?: number; change?: object }>();
+  return { ver, change: change ?? rest };
+}
+/** PUT /admin/locker { change, ver } */
 export async function saveLocker(c: Ctx): Promise<LockerAdmin & { undo: UndoInfo }> {
-  const { ver, ...change } = await c.body<{ ver?: number }>();
+  const { ver, change } = await changeOf(c);
   const { undo } = await saveSetting(c, "locker", change, ver, "雲端檔案設定已儲存");
   return { ...(await lockerAdmin(c)), undo };
 }
 export const channelAdmin = async (c: Ctx) => loadSetting(c, "channel");
+/** POST /admin/channel/look：還沒發布的規則，先看排起來長什麼樣子（用自己的身分）。 */
+export const lookChannel = async (c: Ctx): Promise<{ items: ChannelCard[] }> => ({ items: await tryTune(c, cleaned("channel", await c.body<object>())) });
 export async function saveChannel(c: Ctx) {
-  const { ver, ...change } = await c.body<{ ver?: number }>();
+  const { ver, change } = await changeOf(c);
   return saveSetting(c, "channel", change, ver, "Line雲端頻道的推薦規則已儲存");
 }
 

@@ -23,7 +23,8 @@ export type AvatarProps = {
 export function Avatar({ name, src, size = 44, badge, ring, href, onPress, fixed }: AvatarProps) {
   const { c, sz } = useTheme();
   const px = fixed ? size : sz(size);
-  const first = [...name.trim()][0] ?? "？";
+  // 還沒填本名的寫「（未填本名）」：不要秀出半個括號
+  const first = [...name.trim().replace(/^（.*/, "")][0] ?? "人";
   const face = (
     <View style={{ width: px, height: px }}>
       <View style={{ width: px, height: px, borderRadius: px, borderWidth: ring ? 2 : 0, borderColor: ring, padding: ring ? 2 : 0 }}>

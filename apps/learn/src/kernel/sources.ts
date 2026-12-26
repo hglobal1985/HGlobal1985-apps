@@ -2,7 +2,7 @@
  * 各區登記的「待辦」「主動提醒」「每月報告的段落」（domain.ts 的 todos、watches、report）。App 啟動時收在這裡，
  * 通知那一區和管理中心的「今天」從這裡拿，不用互相引用。
  */
-import type { MemberKind, Todo, WatchItem } from "../shared.ts";
+import type { DocHit, MemberKind, Todo, WatchItem } from "../shared.ts";
 import type { Base } from "./base.ts";
 import type { Ctx } from "./ctx.ts";
 
@@ -16,6 +16,8 @@ export type TodoSource = {
   /** 「今天」那張卡片左上角的圖示（"ph-ticket-fill"、"ph-users-fill"、"ph-tag-fill"…）和顏色（green red blue purple orange teal gray）。 */
   icon?: string;
   tint?: string;
+  /** 沒有人在等、不急的：排在別的後面。 */
+  later?: true;
   /** 這位會員現在要處理的（放最久的在前面）；輪不到他的回 { n: 0, items: [] }。 */
   mine: (c: Ctx) => Promise<{ n: number; items: Todo[]; /** 很多件時，可以一次處理完的那一頁。 */ link?: string }>;
   /** 全部還沒處理的：編號、什麼時候來的、由誰處理。早上的提醒用；最多給 2000 件。 */
@@ -45,10 +47,12 @@ export type ReportParts = {
   quote?: (b: Base) => Promise<string>;
 };
 
-/** 搜尋的加強版（逐字稿）：由管那份資料的區登記；沒有人登記就不列那一塊。 */
+/** 搜尋的加強版（逐字稿、文件裡的字）：由管那份資料的區登記；沒有人登記就不列那一塊。 */
 export type Seek = {
   /** 影片裡講過這句話：哪一筆教材、第幾秒、那句話。最像的在前面。 */
   lines?: (c: Ctx, q: string, n: number) => Promise<{ lesson: string; sec: number; text: string }[]>;
+  /** 教材的檔案裡寫過這句話：哪一筆教材的哪一份檔案、第幾頁、那一段。 */
+  pages?: (c: Ctx, q: string, n: number) => Promise<DocHit[]>;
 };
 
 let todos: readonly TodoSource[] = [];

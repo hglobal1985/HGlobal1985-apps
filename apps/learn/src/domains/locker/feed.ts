@@ -1,5 +1,5 @@
 /** Line雲端頻道（找課的一列）：全站會員分享、這個人看得到的檔案，照他的喜好排成一條往下滑的動態牆。 */
-import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, seeded } from "../../shared.ts";
+import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, type ChannelTune, seeded } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, rows, st, write } from "../../kernel/db.ts";
@@ -57,12 +57,18 @@ export async function feed(c: Ctx): Promise<ChannelPage> {
   }
   return { items: out, next: rest.length ? rest.join("") : null };
 }
-async function draw(c: Ctx, pool: ReadonlyMap<string, Pooled>): Promise<string[]> {
+/** 後台試排：還沒發布的規則，用自己的喜好排起來前幾個是誰。隨機的那幾格固定同一種，改一個數字才看得出差在哪裡。 */
+export async function tryTune(c: Ctx, tune: ChannelTune, n = 12): Promise<ChannelCard[]> {
+  const pool = await poolOf(c);
+  const marks = await draw(c, pool, tune, 1);
+  return cards(c, marks.slice(0, n).flatMap((m) => pool.get(m)?.id ?? []));
+}
+async function draw(c: Ctx, pool: ReadonlyMap<string, Pooled>, tune?: ChannelTune, seed = Math.floor(Math.random() * 2 ** 31)): Promise<string[]> {
   const list = [...pool.values()];
-  const [eyes, mine, s] = await Promise.all([eyesOf(c, list), tastesOf(c), c.settings("channel")]);
+  const [eyes, mine, s] = await Promise.all([eyesOf(c, list), tastesOf(c), tune ?? c.settings("channel")]);
   const seen = new Set(mine.filter((t) => t.sec !== undefined && t.at >= c.ms - s.seenHours * 3_600_000).map((t) => t.id));
   const at = new Map(list.map((x) => [x.id, x]));
-  const rand = seeded(Math.floor(Math.random() * 2 ** 31));
+  const rand = seeded(seed);
   return lineUp(s, list.filter((x) => eyes.can(x)), { interest: interestIn(s, mine, at, c.ms), seen, now: c.ms, rand }).slice(0, ROUND).map((x) => markOf(x.id));
 }
 /** 他喜歡什麼：讚、加進清單、停下來看。訪客沒有，照新的和熱門的排。 */

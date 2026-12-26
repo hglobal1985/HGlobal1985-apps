@@ -40,7 +40,7 @@ export function Ways() {
     put(PATH, { ...data, logins: mine.filter((y) => y !== x) });
     undoBar(`以後不能用 ${x.name} 登入`, { undo: () => put(PATH, data), commit: () => api("POST", "/id/login/remove", { provider: x.provider }).finally(() => refresh(PATH)) });
   };
-  const ink = look.dark ? "#FFFFFF" : "#000000";
+  const ink = look.dark ? "#FFFFFF" : "#000000"; // 規矩例外：蘋果規定它的標誌只能用全黑或全白
   return (
     <FormBlock title="登入方式" hint={more.length ? "多加一種，手機換掉或忘記用哪一種時還進得來。" : undefined}>
       <View>

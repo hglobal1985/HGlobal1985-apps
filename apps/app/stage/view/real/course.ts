@@ -2,6 +2,7 @@
  * 先畫的課程頁：和 App 的課程頁同一份資料、同一個順序（apps/app/src/features/play/course-page.tsx、course/*、player/slot.tsx）。
  * 上面是封面和大按鈕，下面是課名、四顆按鈕、教材；平板橫的和電腦教材在右邊。字的算法和 App 共用（packages/shared/src/watch）。
  */
+import { hasPages } from "../../../../../packages/shared/src/docs.ts";
 import { count } from "../../../../../packages/shared/src/text.ts";
 import { clock } from "../../../../../packages/shared/src/time.ts";
 import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
@@ -89,7 +90,7 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const at = page.lessons.find((l) => l.id === now);
-  const speech = !!at?.media && at.gate.open;
+  const speech = !!at && at.gate.open && (!!at.media || at.files.some((f) => f.kind === "file" && hasPages(f.type)));
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
   const seg = `<div class="sg0${files || speech ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b${files ? "" : ' class="no0 no"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b></div>`;
   const open = openAtFirst(blocks, now, ask);

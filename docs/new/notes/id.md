@@ -96,3 +96,11 @@
 - **第一次填資料** `/me/join`：登入回來發現還沒填的直接帶去（`session/go.ts`），填好回到原本那一頁；按「報名」這種要先有基本資料的事，伺服器回 `needs_setup` 也會帶去（`watch.tsx`）。平常打開不攔，首頁三步那一張卡會提醒。填到一半存在手機七天（`join/draft.ts`）。
 - **每一頁都跑的** `watch.tsx`：認邀請碼 `?r=`、記裝置（換頁和切回來都看，一小時一次）。
 - 填資料、通行證兩頁不出現安裝提示；填資料頁沒有下面的分頁列（`shell/where.ts`）。
+- **基本資料** `/me/settings/profile`（`profile/`）：按哪一列改哪一列；一起改才順手的併成一列（系統＋中心、國家＋縣市＋鄉鎮、學校＋科系），規則在 `rows.ts`。`?open=<欄位鍵|avatar|who|shown|links|couple|member_number>` 直接打開那個面板（通知、通行證頁會用）。公開或隱藏只管個人頁；名單、留言旁邊的獎銜和中心照樣看得到（跟以前一樣）。
+- **大頭照面板只有一份** `avatar-sheet.tsx`：`children` 放在最下面（上台的人物照）。`Card.own`＝自己上傳的，登入帳號帶來的沒有這個記號。
+- **獎章樣式**只有自己看得到：伺服器給的名片一律是預設那一套，畫面的 `RankBadge` 照這支手機記的換（`badges/sets.ts`，換了以後別人看到的不變）。
+- **通行證**：條碼內容＝個人頁網址（`@shared/pass.ts` 的 `passUrl`），夫妻各一張（-1、-2）。系統先配的代碼（數字 0 開頭，`isAutoCode`）網址打得開，但那串數字不顯示給人看，也不拿來當邀請碼。
+- **帳號與登入** `/me/settings/account`（`login/`）：拿掉登入方式、登出某一台、登出每一台都沒辦法幫他還原，所以等五秒、沒按「復原」才真的送出（`undoBar` 的 `commit`）。加一種登入方式＝`login/add` 拿到 `link` 再走平常的登入網址。個人頁平常不給搜尋引擎收錄：那一區的 `card` 要回 `index: true` 才會收（`kernel/at.ts` 的 `PageCard.index`）。
+- **邀請** `/me/invite`、`/join/:code`（`invite/`）：歡迎頁就是大門那一頁上面多一塊「誰邀請你」（`features/gate/door.tsx`、`GateProps.lead`），不用多按一次。平常分享的網址不帶邀請碼，分享面板勾「讓對方與我綁定」才帶（`bind-tick.tsx`，只有事業經營者看得到，每次打開都沒勾）。邀請卡＝先幫朋友填好名字、中心、獎銜，一樣要有人按。
+- **我的 App** `/me/apps`（`apps/`）：沒有設定圖示的用那個網站的 `/apple-touch-icon.png`。
+- 「不是我的團隊」放在陪伴夥伴頁（`features/me/team-page.tsx`，幫手 3 做的），這裡不另外放。

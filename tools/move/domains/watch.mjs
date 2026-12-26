@@ -26,7 +26,7 @@ export default {
   },
   skipSettings: { "ui_config.app.watchReportSec": "多久回報一次進度，改成固定每 60 秒一次（畫面離開、暫停時馬上補送）" },
   run(m) {
-    const { playOf, courseOf, courseIds, seriesId, brandIds } = m.maps;
+    const { playOf, courseOf, courseIds, seriesId } = m.maps;
     const { learn } = m.old;
     const counts = new Map();
     /** 加起來的數字：讚、留言、點閱都在同一張表。 */

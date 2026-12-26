@@ -46,7 +46,7 @@ function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onRatio, onLos
       fetchPriority={eager ? "high" : undefined}
       draggable={false}
       referrerPolicy="no-referrer-when-downgrade"
-      data-img=""
+      data-img={avatar ? "face" : ""}
       onLoad={(e) => {
         // YouTube 沒有這張封面時會給一張 120×90 的灰圖，不算壞掉，所以另外認。
         if (e.currentTarget.naturalWidth <= 120 && /ytimg/.test(small) && w > 120) return onLost();

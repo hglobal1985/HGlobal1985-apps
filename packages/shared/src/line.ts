@@ -141,7 +141,7 @@ export const LINE_REPLY_RULES: { title: string; text: string }[] = [
   { title: "綁定", text: "按官方帳號回覆的連結、登入行動大學就綁好。這個 LINE 已經綁在別的會員身上時，會先問要不要改；創辦人的綁定不能改。" },
 ];
 
-const REPLY_MAX = 1500;
+export const REPLY_MAX = 1500;
 export type LineReplies = Record<LineReplyKey, string>;
 /** 只留改過的：空白、和預設一樣的不存（之後預設改了才會跟著變）。 */
 export function cleanReplies(v: unknown): Partial<LineReplies> {
@@ -189,4 +189,6 @@ export type LineAdmin = {
   inbox: { wait: number; held: number; fail: number };
   replies: Partial<LineReplies>;
   undoDays: number;
+  /** 填在 LINE 後台的收訊網址。 */
+  hook: string;
 };

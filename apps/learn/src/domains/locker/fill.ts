@@ -11,6 +11,7 @@ import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
 import { AiStopped, hasRoom } from "../ai/gate.ts";
 import { putBlob, setThumb } from "../files/blobs.ts";
+import { FRAME_SEC, frameAt } from "../media/frame.ts";
 import { imageSize } from "../media/image.ts";
 import { Shooter } from "../media/shots.ts";
 import { dropFiles } from "../media/store.ts";
@@ -24,9 +25,6 @@ import { stampOf } from "./stamp.ts";
 
 const TRIES = 3;
 const BATCH = 30;
-/** 影片處理服務收得下的大小、長度。 */
-const CLIP_BYTES = 100 * 1024 * 1024;
-const CLIP_SEC = 600;
 /** 一次最多幫幾個連結拍網頁：雲端瀏覽器照時間算錢。 */
 const SHOTS = 3;
 
@@ -73,12 +71,7 @@ async function measure(b: Base, r: Work): Promise<void> {
 /** 影片第一秒的畫面；太大、太長的服務收不下，回 null。 */
 async function frameOf(b: Base, r: Work): Promise<ArrayBuffer | null> {
   if (r.frame !== undefined) return r.frame;
-  if (!b.env.VIDEO || !r.file_key || r.bytes > CLIP_BYTES || r.seconds > CLIP_SEC) return (r.frame = null);
-  const obj = await b.env.MEDIA.get(r.file_key);
-  if (!obj) return (r.frame = null);
-  const res = await b.env.VIDEO.input(obj.body as ReadableStream<Uint8Array>).transform({ width: 1080, fit: "scale-down" }).output({ mode: "frame", time: r.seconds === 1 ? "0s" : "1s", format: "jpg" }).response();
-  if (!res.ok) throw new Error(`影片抓不到畫面（${res.status}）`);
-  return (r.frame = await res.arrayBuffer());
+  return (r.frame = r.file_key && r.seconds <= FRAME_SEC ? await frameAt(b.env, r.file_key, r.seconds === 1 ? 0 : 1) : null);
 }
 async function thumb(b: Base, r: Work): Promise<void> {
   if (!r.hash || r.bucket_thumb) return;

@@ -111,7 +111,7 @@ async function numbers(c: Ctx, targets: readonly Target[], owners: readonly Owne
         likes: Math.max(0, s?.likes ?? 0), comments: s?.comments ?? 0, views: s?.views ?? 0, liked: !!me && ids[0] === me,
         likers: ids.flatMap((id) => {
           const x = cards.get(id);
-          return x ? [{ name: x.name, avatar: x.avatar, ...(id === me ? { me: true } : {}) }] : [];
+          return x ? [{ name: x.name, avatar: sized(x.avatar, 160), ...(id === me ? { me: true } : {}) }] : [];
         }),
       };
     }),

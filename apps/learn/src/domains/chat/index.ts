@@ -5,6 +5,7 @@ import { adminRoutes } from "./admin.ts";
 import { backupRooms } from "./backup.ts";
 import { goLive } from "./broadcast-in.ts";
 import { patrol, pushBroadcast, sweep } from "./broadcast.ts";
+import { undoSecretaries } from "./hq.ts";
 import { gone, merged } from "./merge.ts";
 import { settle } from "./reach.ts";
 import { routes } from "./routes.ts";
@@ -33,6 +34,7 @@ export const chat: Domain = {
     },
     { name: "chat.backup", label: "每週備份聊天內容", every: "weekly@0-03:20", lane: "heavy", run: (j) => enqueue(j, { kind: "chat.backup", key: "chat.backup" }) },
   ],
+  undos: { "chat.secretaries": undoSecretaries },
   merged,
   gone,
 };

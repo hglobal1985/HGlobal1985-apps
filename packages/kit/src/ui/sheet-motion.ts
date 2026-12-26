@@ -15,7 +15,9 @@ export type SheetMotion = {
   /** 滑下去以後又不關了（例如他選「繼續編輯」）。 */
   back: () => void;
 };
-export function useSheetMotion(): SheetMotion {
+/** 開了多少（0～1）、要花幾毫秒到那裡：旁邊的影片跟著面板一起縮放。 */
+export type Follow = (k: number, ms: number) => void;
+export function useSheetMotion(_follow?: Follow): SheetMotion {
   const { height } = useWindowDimensions();
   const y = useRef(new Animated.Value(height)).current;
   const gone = useRef(false);

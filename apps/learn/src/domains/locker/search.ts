@@ -1,8 +1,9 @@
-/** 找檔案：檔名、網址、文字檔的內容、照片上的字、錄音影片裡講過的話、日期。只找自己（或打開的這一櫃），或全站他看得到的。 */
+/** 找檔案：檔名、網址、文字檔的內容、照片上的字、錄音影片裡講過的話、文件每一頁的字、日期。只找自己（或打開的這一櫃），或全站他看得到的。 */
 import type { LockerHit, LockerSearch } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { likeText, rows } from "../../kernel/db.ts";
 import { peersOf } from "../chat/people.ts";
+import { wroteFiles } from "../previews/find.ts";
 import { saidFiles } from "../speech/find.ts";
 import { memberIn } from "./page.ts";
 import { ownRow } from "./quota.ts";
@@ -38,8 +39,12 @@ export async function searchFiles(c: Ctx): Promise<LockerSearch> {
   if (!terms.length) return { scope, files: [], folders: [], more: false };
   const me = c.viewer?.id ?? "";
   const args: string[] = [];
-  // 逐字稿的搜尋暫時不能用，其他的照樣找得到。
-  const said = await Promise.all(terms.map((t) => saidFiles(c, t, c.viewing ? "" : me).catch(() => new Map<string, { text: string }>())));
+  // 逐字稿、文件文字的搜尋暫時不能用，其他的照樣找得到。
+  const quiet = (p: Promise<Map<string, { text: string }>>) => p.catch(() => new Map<string, { text: string }>());
+  const said = await Promise.all(terms.map(async (t) => {
+    const [talk, wrote] = await Promise.all([quiet(saidFiles(c, t, c.viewing ? "" : me)), quiet(wroteFiles(c, t))]);
+    return new Map([...wrote, ...talk]);
+  }));
   const where = terms.map((t, i) => {
     const [text, day] = [`%${likeText(t)}%`, dayLike(t)];
     args.push(text, text, text, text, JSON.stringify([...said[i]!.keys()]), ...(day ? [day, day, day] : []));
