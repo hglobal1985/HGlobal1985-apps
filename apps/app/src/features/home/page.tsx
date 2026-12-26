@@ -1,7 +1,6 @@
 /** 首頁：小樹、接著看、今天三件小事、快要開始的活動、新上架、分色的捷徑。資料一次拿齊，不會一塊一塊跳出來。 */
 import { useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
-import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
