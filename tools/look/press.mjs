@@ -30,7 +30,7 @@ await page.waitForTimeout(1500);
 
 const queue = (args.length ? args : as === "super" ? ["/admin", "/admin/all"] : ["/home", "/chat", "/me", "/find", "/me/settings"]).map((to) => ({ to, by: "" }));
 const seen = new Map();
-let [n, bad] = [0, 0];
+let [n, bad, gone] = [0, 0, 0];
 while (queue.length && n < max) {
   const { to, by } = queue.shift();
   if ((seen.get(kind(to)) ?? 0) >= 2) continue;
@@ -40,7 +40,13 @@ while (queue.length && n < max) {
   let at = "";
   try {
     if (by && here(page) !== by) await page.goto(base + by, READY);
-    if (by) await page.locator(`a[href="${to}"]`).locator("visible=true").first().click({ timeout: 10_000 });
+    const link = page.locator(`a[href="${to}"]`).locator("visible=true").first();
+    // 有些頁每次打開排的都不一樣（頻道、推薦），重新打開後這一個沒出現就跳過，不算有問題。
+    if (by && !(await link.waitFor({ timeout: 6000 }).then(() => true, () => false))) {
+      gone++;
+      continue;
+    }
+    if (by) await link.click({ timeout: 10_000 });
     else await page.goto(base + to, READY);
     await page.waitForTimeout(1300);
     at = here(page);
@@ -61,5 +67,5 @@ while (queue.length && n < max) {
   console.log(`✗ 從 ${decodeURIComponent(by || "入口")} 按 ${decodeURIComponent(to)} → ${decodeURIComponent(at)}：${why.join("；")}`);
 }
 await browser.close();
-console.log(`${as}：按了 ${n} 個連結，${bad ? `${bad} 個有問題（圖在 ${out}）` : "全部沒問題"}`);
+console.log(`${as}：按了 ${n - gone} 個連結（另外 ${gone} 個重新打開後沒出現），${bad ? `${bad} 個有問題（圖在 ${out}）` : "全部沒問題"}`);
 process.exitCode = bad ? 1 : 0;
