@@ -47,8 +47,8 @@ function take(boot: Boot, oldLogin: boolean, kept = false): void {
   seedData(boot.data, kept);
 }
 
-/** 舊版網站的登入還沒換好（正在換、會員中心忙）：伺服器說「沒登入」時先當成還不知道。 */
-let changing = false;
+/** 舊版網站的登入還沒換好（正在換、會員中心忙）：伺服器說「沒登入」時先當成還不知道。tried＝這一頁開始換過了，之後它自己會再換。 */
+let [changing, tried] = [false, false];
 /** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。 */
 export async function reloadSession(): Promise<void> {
   try {
@@ -60,12 +60,12 @@ export async function reloadSession(): Promise<void> {
     else if (state === "unknown" && viewer) sessionStore.set((s) => ({ ...s, state: "unsure" }));
   }
 }
-/** 會員中心剛好沒回答時，舊登入過多久再換一次（毫秒）；都換不到，等下次打開。 */
+/** 會員中心剛好沒回答時，舊登入過多久再換一次（毫秒）。這幾次都換不到才先當訪客畫（不然沒有登入的按鈕，會卡住），背後照樣每分鐘再換。 */
 const AGAIN = [15_000, 30_000, 60_000, 60_000, 60_000];
 /** 把舊版網站的登入換成新的。會員中心忙、斷線：舊的不清掉，先當成還不知道是誰（不可以叫他登入），過一會兒再換。 */
 async function upgradeOld(round = 0): Promise<void> {
   let busy = false;
-  changing = true;
+  if (!round) changing = tried = true;
   await oneAtATime("hglobal.learn.refresh", async () => {
     const old = await readOldLogin();
     if (!old) return;
@@ -77,7 +77,7 @@ async function upgradeOld(round = 0): Promise<void> {
   }).catch(() => undefined);
   changing = busy && round < AGAIN.length;
   await reloadSession();
-  if (changing) setTimeout(() => sessionStore.get().state === "unknown" && void upgradeOld(round + 1).then(findLogin), AGAIN[round]);
+  if (busy) setTimeout(() => !sessionStore.get().viewer && void upgradeOld(round + 1).then(findLogin), AGAIN[round] ?? 60_000);
 }
 /**
  * 伺服器說這裡沒有登入：畫面照訪客畫，背後再找兩個地方，找到就接回來，不用再登入一次。
@@ -86,7 +86,7 @@ async function upgradeOld(round = 0): Promise<void> {
 async function findLogin(): Promise<void> {
   const guest = () => sessionStore.get().state === "guest" && !viewAs();
   const first = !kv.get(CHECKED_KEY);
-  if (guest() && first && !hasOldLogin() && (await readOldLogin())) await upgradeOld();
+  if (guest() && first && !tried && (await readOldLogin())) await upgradeOld();
   if (!guest() || !(first || signedInBefore())) return;
   const got = await askKnown();
   if (got === undefined) return; // 問不到：下次打開再問
