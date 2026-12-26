@@ -93,6 +93,15 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (only) feed.items = feed.items.filter((e) => e.id.startsWith(`r-${only}`));
       // ?late：YouTube 都從中間播，另外帶開頭那一段備用
       if (u.searchParams.has("late")) feed.items = feed.items.map((e) => (e.source?.type === "yt" ? { ...e, start: e.start + 100, end: e.end + 100, quick: { start: e.start, end: e.end, at: `${e.start}-demo` } } : e));
+      // ?exam：順不順的考試（smooth/exam.mjs）：28 支 YouTube，第一支從開頭、其他都從中間播
+      if (u.searchParams.has("exam")) {
+        const one = feed.items.find((e) => e.source?.type === "yt");
+        feed.items = Array.from({ length: 28 }, (_, i) => {
+          const start = i ? 200 + i * 37 : 20;
+          return { ...one, id: `r-exam-${i}`, title: `第 ${i + 1} 支`, target: { kind: "play", id: `exam-${i}` }, source: { type: "yt", id: `exam-${i}` }, start, end: start + 50, at: `${start}-demo`, ...(i ? { quick: { start: 10 + i, end: 60 + i, at: `${10 + i}-demo` } } : {}) };
+        });
+        feed.cursor = null;
+      }
       return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },

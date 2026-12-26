@@ -3,8 +3,9 @@ import { useEffect } from "react";
 import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { amountText, Cover, CourseLine, CourseTile, minutesText, PageHead, useHeadRatio } from "@kit/content";
+import { useSession } from "@kit/session";
 import { portraitColumns, tileColumns, useRoom } from "@kit/theme";
-import { Button, EmptyState, ErrorView, List, Loading, Screen, SegmentTabs, shareIcon, shareLink, TopBarButton } from "@kit/ui";
+import { Button, EmptyState, ErrorView, List, Loading, LoginPrompt, Screen, SegmentTabs, shareIcon, shareLink, TopBarButton } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import type { SeriesPage as Page } from "@shared/walk/find.ts";
 import type { ShortProps } from "@/shell/short.tsx";
@@ -14,6 +15,7 @@ import { useLook } from "./look-pick.ts";
 
 export default function SeriesPage({ id }: ShortProps) {
   const url = `/series/${id}`;
+  const { viewer } = useSession();
   const { data: d, fail, reload } = useApi<Page>(url);
   const ratio = useHeadRatio();
   const [look, setLook] = useLook("series");
@@ -26,7 +28,7 @@ export default function SeriesPage({ id }: ShortProps) {
   if (!d || only)
     return (
       <Screen title={d?.title ?? "系列"} up="/find">
-        {fail ? <ErrorView fail={fail} onRetry={reload} /> : <Loading />}
+        {!fail ? <Loading /> : fail.code === "closed" && !viewer ? <LoginPrompt title="登入以後才看得到這個系列" /> : <ErrorView fail={fail} onRetry={reload} />}
       </Screen>
     );
   // 活動（有日期）放直式海報，一列比較多張；整理好的教材卡放橫的。

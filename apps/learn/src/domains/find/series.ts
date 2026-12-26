@@ -1,6 +1,6 @@
 /** 系列頁：這個系列看得到的卡，照系列自己的設定排序和取名。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { notFound } from "../../kernel/http.ts";
+import { fail, notFound } from "../../kernel/http.ts";
 import { type SeriesPage, dayText, isListed, twDay } from "../../shared.ts";
 import { type Course, type Series, coverOf, courseCard, pubUrl, seriesPath } from "../catalog/index.ts";
 import { followOf } from "../social/follow.ts";
@@ -39,7 +39,7 @@ export async function seriesPage(c: Ctx): Promise<SeriesPage> {
   const s = cat.series.get(key) ?? [...cat.series.values()].find((x) => x.name === key || x.title === key) ?? notFound("這個系列");
   const mine = s.courses.filter((x) => isListed(x) && g.course(x).see);
   const list = shownIn(s, g, reach, twDay(c.ms));
-  if (!list.length && !reach.all) return notFound("這個系列");
+  if (!list.length && !reach.all) return fail(404, "closed", c.viewer ? "這個系列目前沒有可以給你看的課" : "登入以後才看得到這個系列"); // 系列還在：不可以說「已經移除」
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "series", s.id);
   const row = rowNames(s, mine);
   const first = seriesOrder(s, list)[0];

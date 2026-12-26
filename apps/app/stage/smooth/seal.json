@@ -1,0 +1,48 @@
+{
+ "封存": [
+  {
+   "日期": "2026-12-27",
+   "真機": "2026-12-27 杜杜龍用真的 iPad 往下滑 27 次、往回滑 28 次（沒看過的影片）：每一次都在 0.34 秒內就動，沒有突然變靜音、沒有壞掉；剛打開的第一支 2.3 秒",
+   "成績": {
+    "滑幾次": 162,
+    "第一支最久": 2048,
+    "超過半秒": 15,
+    "超過1.2秒": 3,
+    "最久": 3169,
+    "變靜音": 0,
+    "從開頭播": 7,
+    "出錯": 0
+   },
+   "檔案": {
+    "apps/app/stage/run/order.ts": "4a91e66feb1c3681",
+    "apps/app/stage/run/player/curtain.ts": "af0789e649269e24",
+    "apps/app/stage/run/player/near.ts": "d12bc7359d2b3b11",
+    "apps/app/stage/run/player/pool.ts": "f4ac4a69726d4a12",
+    "apps/app/stage/run/player/types.ts": "ddcb541cc50e3fe4",
+    "apps/app/stage/run/player/video.ts": "bdd39c0869bbf822",
+    "apps/app/stage/run/player/watch.ts": "df349ac765a71678",
+    "apps/app/stage/run/player/yt.ts": "315844fcaf0b6458",
+    "apps/app/stage/smooth/exam.mjs": "461a9e9a8b7fdbff",
+    "apps/app/stage/smooth/fake.js": "74671f12dec80dcc",
+    "apps/app/stage/smooth/limits.ts": "54a42190f7146f25",
+    "apps/app/stage/smooth/rhythm.json": "761579b183d44925",
+    "apps/learn/src/domains/reels/pass.ts": "95bdb42de750e659",
+    "packages/shared/src/watch/yt-poke.ts": "352a13dd01069ac2"
+   }
+  }
+ ],
+ "考過": {
+  "日期": "2026-12-27",
+  "樣子": "29f3508edd561d20",
+  "成績": {
+   "滑幾次": 162,
+   "第一支最久": 2048,
+   "超過半秒": 15,
+   "超過1.2秒": 3,
+   "最久": 3169,
+   "變靜音": 0,
+   "從開頭播": 7,
+   "出錯": 0
+  }
+ }
+}

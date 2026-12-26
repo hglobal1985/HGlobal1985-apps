@@ -9,16 +9,18 @@ import type { Cron } from "../../kernel/cron.ts";
 import { clipsOf } from "./clips.ts";
 import { dayClip } from "./pass.ts";
 import { isReel } from "./pool.ts";
+import { saveSmooth, trimSmooth } from "./smooth.ts";
 
 /** 一支在這一包裡的加總。 */
 type One = { reel: string; count: { kind: "play" | "clip"; id: string }; course: string | null; len: number; n: ReelNums; best: number; first: StartNums; next: StartNums };
 
 export async function takeEvents(c: Ctx): Promise<{ ok: true }> {
-  const list = clean((await c.body<{ events?: unknown }>()).events);
+  const body = await c.body<{ events?: unknown; v?: unknown; pad?: unknown }>();
+  const list = clean(body.events);
   // 剛好查不到是誰（會員中心沒回答）就不算，不要記成訪客。（用別人的身分看時，地基會擋下所有的寫入。）
   if (!list.length || c.unknown) return { ok: true };
   const all = await sum(c, list);
-  if (all.length) c.after(save(c, all), "短影音的行為紀錄");
+  if (all.length) c.after(Promise.all([save(c, all), saveSmooth(c, list, body.v, body.pad === true)]), "短影音的行為紀錄");
   return { ok: true };
 }
 function clean(v: unknown): StageEvent[] {
@@ -100,6 +102,7 @@ export const cleanReels: Cron = {
   name: "reels-clean", label: "短影音：清掉半年前看過的紀錄", every: "daily@04:20",
   run: async (j) => {
     const old = new Date(j.ms - 180 * 86_400_000).toISOString();
+    await trimSmooth(j);
     const n = await run(j.events, "DELETE FROM reel_me WHERE (member_id, reel) IN (SELECT member_id, reel FROM reel_me WHERE at < ? LIMIT 5000)", old);
     await run(j.events, "DELETE FROM reel_tries WHERE at < ? AND until < ?", j.ms - 86_400_000, j.ms);
     return { note: n ? `清掉 ${n} 筆` : "沒有要清的" };

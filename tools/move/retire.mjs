@@ -1,5 +1,5 @@
 /**
- * 上線以後、杜杜龍看過新網站，才跑這一支：把舊網站的程式從 main 收起來（原文都在標籤 old-site-final，隨時拿得回來）。
+ * 上線以後、杜杜龍看過新網站，才跑這一支：把舊網站的程式從 main 收起來（原文都在提交 2917ea8f，隨時拿得回來）。
  *   node tools/move/retire.mjs        只改這個資料夾裡的檔案，不提交、不碰雲端。跑完要 npm install、npm run check:all，再提交、開 PR。
  * 做的事：拿掉 apps/launch、apps/mobile 和核對用的工具；舊規則原文搬去 docs/old-rules；CLAUDE.md 換成上線後的版本；每晚總檢查改看新程式。
  * 繳作業、點餐、共用元件還在用的程式、規則（三份）、測試全部留著：檔案搬了位置，就只改「從哪裡拿」。
@@ -46,11 +46,11 @@ edit("docs/rules/shared-ui.md", [
   "`apps/homework-app/tests/push-sw.test.ts`",
 ], [
   /^(# .*)\n/,
-  "$1\n\n> **新網站上線以後**：行動大學改用 `packages/kit`；`packages/ui` 現在由繳作業系統使用（新網站只拿 `lib/open-system-browser.ts` 一支）。`packages/server-shared` 行動大學、會員中心、繳作業、點餐都還在用。\n> 下面提到的 `apps/mobile`、`apps/launch` 在標籤 `old-site-final`；改這兩個資料夾以後，合併前跑 `npm run check:all`。\n",
+  "$1\n\n> **新網站上線以後**：行動大學改用 `packages/kit`；`packages/ui` 現在由繳作業系統使用（新網站只拿 `lib/open-system-browser.ts` 一支）。`packages/server-shared` 行動大學、會員中心、繳作業、點餐都還在用。\n> 下面提到的 `apps/mobile`、`apps/launch` 在提交 `2917ea8f`；改這兩個資料夾以後，合併前跑 `npm run check:all`。\n",
 ]);
 edit("docs/hglobal-color-standard.md", ["`apps/mobile/src/theme/tokens.ts`（行動大學）", "`packages/kit/src/theme/tokens.ts`（行動大學、會員中心）、`packages/ui/src/theme/tokens.ts`（繳作業系統）"]);
 edit("docs/ai-collab-template/README.md", ["參考行動大學 `apps/launch/scripts/safe-deploy.mjs`", "參考 `packages/server-shared/deploy/guard.mjs`"]);
-edit("docs/new/08-功能清單.md", [/^(# .*)\n/, "$1\n\n> **上線了，這份清單已經核對完**，留著查「舊功能搬到哪裡、當初的規則是哪一條」。下面教的核對工具（`check-list`、`check-old`、`check-proof`）和舊網站的程式都收起來了，在標籤 `old-site-final`。\n"]);
+edit("docs/new/08-功能清單.md", [/^(# .*)\n/, "$1\n\n> **上線了，這份清單已經核對完**，留著查「舊功能搬到哪裡、當初的規則是哪一條」。下面教的核對工具（`check-list`、`check-old`、`check-proof`）和舊網站的程式都收起來了，在提交 `2917ea8f`。\n"]);
 
 // ── 二、還有人在用的程式：搬到用它的人旁邊，內容一個字不動 ──
 for (const [from, to] of [

@@ -12,16 +12,18 @@ import { packedFiles } from "./shell/packed.ts";
 
 const app = new App({ domains, deps: realDeps, page });
 const ASSETS = packedFiles(files);
+/** 每一個入口都要帶著包在程式裡的檔：排程也會自己打開網站試一次（少了它，好好的網站會被當成打不開）。 */
+const full = (env: Env): Env => ({ ...env, ASSETS });
 
 export default {
-  fetch: (req: Request, env: Env, exec: ExecutionContext) => app.fetch(req, { ...env, ASSETS }, exec),
-  scheduled: (_e: unknown, env: Env, exec: ExecutionContext) => app.scheduled(env, exec),
-  queue: (batch: QueueBatch<JobMsg>, env: Env, exec: ExecutionContext) => app.queue(batch, env, exec),
+  fetch: (req: Request, env: Env, exec: ExecutionContext) => app.fetch(req, full(env), exec),
+  scheduled: (_e: unknown, env: Env, exec: ExecutionContext) => app.scheduled(full(env), exec),
+  queue: (batch: QueueBatch<JobMsg>, env: Env, exec: ExecutionContext) => app.queue(batch, full(env), exec),
 };
 /** 自己的其他程式（會員中心…）從內部連線叫的入口：多了 need: "internal" 的網址。 */
 export class Internal extends WorkerEntrypoint<Env> {
   override fetch(req: Request): Promise<Response> {
-    return app.fetch(req, { ...this.env, ASSETS }, this.ctx, { internal: true });
+    return app.fetch(req, full(this.env), this.ctx, { internal: true });
   }
 }
 export { ChatInbox, ChatRoom } from "./domains/chat/rooms.ts";

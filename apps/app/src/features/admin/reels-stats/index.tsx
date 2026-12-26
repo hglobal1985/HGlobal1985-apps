@@ -13,6 +13,7 @@ import { AdminScreen } from "../screen.tsx";
 import { askOf, REELS_STATS, spanText, type Who } from "./part.ts";
 import { Ranks } from "./ranks.tsx";
 import { Leave, Mix, Tags, Topics } from "./react.tsx";
+import { Smooth } from "./smooth.tsx";
 import { Start } from "./start.tsx";
 import { Sum, Tip } from "./sum.tsx";
 
@@ -49,6 +50,7 @@ export default function ReelsStats() {
             <Topics p={p} />
             <Leave p={p} />
             <Start p={p} />
+            <Smooth p={p} />
             {p.total.shows ? (
               <Section title="什麼時候在滑" look="plain">
                 <Card style={{ gap: sp(12) }}>

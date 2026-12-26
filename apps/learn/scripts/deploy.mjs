@@ -16,6 +16,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { whyNot } from "../../app/stage/smooth/seal.ts";
 import { die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
 import { FRESH, checkedBook, guardFor, whyFailed } from "./checked.mjs";
 import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
@@ -49,6 +50,12 @@ if (preview || t.rehearsal) {
   head = sh("git rev-parse HEAD");
   account();
 } else head = await guardFor(HERE, `${t.url}/api/v2/version`, has("--launch"));
+
+// 短影音的播放核心和封存的不一樣、舞台改過還沒考過，就不准上線。預覽版可以：真的要改時，要先放給杜杜龍用真的 iPad 滑。
+if (!preview && !closed) {
+  const bad = whyNot();
+  if (bad) die(bad);
+}
 
 const book = checkedBook(HERE, head);
 const built = existsSync(join(HERE, "dist/shell.json")) && existsSync(join(HERE, ".generated/front.js"));

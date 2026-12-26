@@ -79,7 +79,8 @@ function sendPlays(): void {
 /** 行為紀錄：關掉頁面時也要送得出去，所以用 sendBeacon（不能帶檔頭，訪客編號放在內容裡）。 */
 export function sendEvents(events: StageEvent[], closing: boolean): void {
   if (closing) sendPlays();
-  const body = JSON.stringify({ guest: guestId(), events });
+  // v＝這一頁是哪一版（後台看哪一次更新以後變慢）；pad＝自稱 Mac 的新 iPad
+  const body = JSON.stringify({ guest: guestId(), v: window.__HG?.v, pad: /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, events });
   try {
     if (closing && navigator.sendBeacon?.("/api/v3/reels/events", new Blob([body], { type: "application/json" }))) return;
   } catch {

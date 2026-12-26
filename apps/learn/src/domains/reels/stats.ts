@@ -10,6 +10,7 @@ import { lessonTags } from "../catalog/access.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { type Clip, clipsOf } from "./clips.ts";
 import { poolOf, usualOf } from "./pool.ts";
+import { smoothOf } from "./smooth.ts";
 
 
 const daysOf = (v: string | null) => STAT_DAYS.find((d) => String(d) === v) ?? 7;
@@ -58,8 +59,12 @@ function labelOf(cat: Catalog, tag: string): string {
 /** ?days=7|30|90|0（0＝全部時間）、?who=身分（不寫＝全部）、?self=1＝超級管理員自己滑的也算。 */
 const whoOf = (c: Ctx): StatWho | "all" => STAT_WHO.find((w) => w.key === c.q("who"))?.key ?? "all";
 export async function statsPage(c: Ctx): Promise<ReelStatsPage> {
-  const [s, tune] = await Promise.all([load(c, daysOf(c.q("days"))), c.settings("reel_tune")]);
-  return { ...statView(s, whoOf(c), c.q("self") === "1"), since: s.since, tune: tune.lesson };
+  const [s, tune, smooth] = await Promise.all([
+    load(c, daysOf(c.q("days"))),
+    c.settings("reel_tune"),
+    smoothOf(c),
+  ]);
+  return { ...statView(s, whoOf(c), c.q("self") === "1"), since: s.since, tune: tune.lesson, smooth };
 }
 /** 這段時間一次都沒有出現過的影片，一頁 40 支。 */
 export async function neverPage(c: Ctx): Promise<{ items: StatVideo[]; next: string | null }> {

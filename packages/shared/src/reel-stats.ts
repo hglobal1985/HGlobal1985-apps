@@ -57,6 +57,43 @@ export const addStart = (a: StartNums, b: StartNums): StartNums => {
   return a;
 };
 
+/** 順不順（每一版各算各的）：half 半秒內就動、slow 等超過 1.2 秒才動、fails 等不到就滑走。 */
+export const SMOOTH_NUMS = ["n", "secs", "half", "slow", "fails"] as const;
+export type SmoothNums = Record<(typeof SMOOTH_NUMS)[number], number>;
+export const zeroSmooth = (): SmoothNums => ({ n: 0, secs: 0, half: 0, slow: 0, fails: 0 });
+export function addSmooth(a: SmoothNums, b: SmoothNums): SmoothNums {
+  for (const k of SMOOTH_NUMS) a[k] += b[k];
+  return a;
+}
+/** 等了幾秒；null＝沒等到。 */
+export const smoothNums = (sec: number | null): SmoothNums => (sec === null ? { ...zeroSmooth(), fails: 1 } : { n: 1, secs: Math.min(60, Math.max(0, sec)), half: Number(sec <= 0.5), slow: Number(sec > 1.2), fails: 0 });
+export type SmoothRow = SmoothNums & { sha: string; plat: ReelPlat; first: number; since: string };
+/** 一版的成績（往下滑、往回滑的，不算剛打開的第一支）。half、slow＝每 100 次有幾次；bad＝比前一版明顯變慢。 */
+export type SmoothLine = { sha: string; note: string; since: string; n: number; half: number; slow: number; first: number | null; bad: boolean };
+/** 至少滑幾次才拿來比。 */
+const SMOOTH_MIN = 100;
+/** 每一版一行，新的在前；note 找不到就空著。 */
+export function smoothLines(all: readonly SmoothRow[], notes: Readonly<Record<string, string>>, plat: ReelPlat | "all"): SmoothLine[] {
+  const by = new Map<string, { since: string; next: SmoothNums; first: SmoothNums }>();
+  for (const r of all) {
+    if (plat !== "all" && r.plat !== plat) continue;
+    const x = by.get(r.sha) ?? { since: r.since, next: zeroSmooth(), first: zeroSmooth() };
+    if (r.since < x.since) x.since = r.since;
+    addSmooth(r.first ? x.first : x.next, r);
+    by.set(r.sha, x);
+  }
+  const lines = [...by]
+    .sort(([, a], [, b]) => a.since.localeCompare(b.since))
+    .map(([sha, x]): SmoothLine => ({ sha, note: notes[sha] ?? "", since: x.since, n: x.next.n + x.next.fails, half: pct(x.next.half, x.next.n + x.next.fails), slow: pct(x.next.slow + x.next.fails, x.next.n + x.next.fails), first: x.first.n ? Math.round((x.first.secs / x.first.n) * 10) / 10 : null, bad: false }));
+  let was: SmoothLine | null = null;
+  for (const x of lines) {
+    if (x.n < SMOOTH_MIN) continue;
+    x.bad = !!was && x.slow >= was.slow + 4 && x.slow >= was.slow * 1.5;
+    if (!x.bad) was = x; // 變慢的那一版不拿來當標準，下一版要和變慢以前的比
+  }
+  return lines.reverse();
+}
+
 /** 一支影片；clip＝開場短影音；off＝現在已經不會出現（調成不要出現、下架），以前的次數照算。 */
 export type StatVideo = TopicItem & { title: string; course: string; path: string; pic: string | null; clip?: boolean; off?: boolean };
 export type StatRow = { id: string; who: StatWho } & ReelNums;
@@ -107,7 +144,7 @@ export type StatView = {
   never: number;
 };
 /** 後台成效頁：GET /admin/reels-stats。 */
-export type ReelStatsPage = StatView & { /** 從哪一天開始有紀錄。 */ since: string | null; /** 單獨調過的影片 → 幾倍（0＝不要出現、0.5＝少出現）。 */ tune: Record<string, number> };
+export type ReelStatsPage = StatView & { /** 每一版順不順，和版本的說明。 */ smooth: { rows: SmoothRow[]; notes: Record<string, string> }; /** 從哪一天開始有紀錄。 */ since: string | null; /** 單獨調過的影片 → 幾倍（0＝不要出現、0.5＝少出現）。 */ tune: Record<string, number> };
 const pct = (a: number, b: number): number => (b > 0 ? Math.round((a / b) * 100) : 0);
 const TOP = 30;
 /** 現在還會出現的教材影片：比例、建議只看這些。 */
