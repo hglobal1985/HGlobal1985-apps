@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { bindTo } from "../../../packages/devkit/src/index.ts";
 import { RosterDown, rosterCache, rosterClient } from "../../../packages/member-kit/src/index.ts";
 import { U1, U2 } from "../dev/seed.ts";
+import { FIND_NAMES } from "../src/members/names.ts";
 import { forget, rosterFetch } from "../src/roster/handler.ts";
 import { ISSUER, rosterDb } from "./helpers.ts";
 
@@ -200,6 +201,17 @@ test("兩萬人也不會掃整張表", async () => {
   const small = new Set(["units", "ranks", "badge_sets", "badges", "apps"]);
   const bad = [...db.scans].filter(([, t]) => t.some((x) => !small.has(x) && x.length > 1)).map(([sql, t]) => `${t.join("、")}：${sql.slice(0, 200)}`);
   assert.deepEqual(bad, []);
+});
+test("找團隊、用名字找人：先找對的那幾列，不可以先看過全部會員（每個人打開聊天、每小時認名字都會問）", async () => {
+  const { db } = open();
+  const asked: string[] = [];
+  const seen = { prepare: (sql: string) => (asked.push(sql), db.prepare(sql)), batch: db.batch.bind(db) } as unknown as typeof db;
+  await rosterClient(bindTo((req) => rosterFetch(req, { DB: seen, ISSUER })), { app: "learn", cache: rosterCache() }).team("partner");
+  assert.ok(asked.length >= 6);
+  for (const sql of [...asked, FIND_NAMES("?, ?")]) {
+    const plan = db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((x) => (x as { detail: string }).detail);
+    assert.ok(!plan.some((x) => /persons_list \((?!.*\bid=)/.test(x)), `${sql.slice(0, 160)}\n${plan.join("\n")}`);
+  }
 });
 
 test("byCode：個人頁代碼、換過的舊代碼、夫妻共用的編號", async () => {

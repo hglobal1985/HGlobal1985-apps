@@ -57,6 +57,21 @@ test("待辦：每一區各出一段，壞掉的那一段說出來、別段照�
   assert.deepEqual([w.o.mails.length, w.o.mails[0]!.to, w.o.mails[0]!.text.includes("1 位上台申請")], [1, "president@example.com", true]);
   assert.equal(await dailyMail(w.job(), digestAt(Date.now(), 9) + 20 * 60_000), 0, "同一天不寄第二封");
 });
+test("剛搬完家：舊網站留下來的待辦第一天只記著、不通知；開站以後才進來的照常；三天後還沒處理才提醒", async () => {
+  const moved = iso(digestAt(Date.now(), 9) - 5 * H);
+  const list = [{ id: "舊的", at: iso(Date.parse(moved) - 30 * H), to: ["president", "super"] }, { id: "停機前剛進來的", at: iso(Date.parse(moved) - H), to: ["president"] }];
+  const w = await start({ more: [zone({ todos: [{ kind: "ask", label: "上台申請", unit: "位", mine: async () => ({ n: 0, items: [] }), waiting: async () => list }] })] });
+  w.env.DB.raw.prepare("INSERT INTO day_marks (name, day) VALUES ('todo.moved', ?)").run(moved);
+  w.env.DB.raw.exec("INSERT INTO push_devices (endpoint, id, member_id, p256dh, auth, ua, seen_at, created_at) VALUES ('https://push.example/1', 'd1', 'president', 'x', 'y', '', '2026-01-01', '2026-01-01')");
+  const day = (n: number) => digestAt(Date.now() + n * 24 * H, 9) + 60_000;
+  assert.equal(await remindTodos(w.job(), day(0)), 0);
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM notices").n, 0);
+  assert.equal(w.all("SELECT name FROM day_marks WHERE name = 'todo.moved'").length, 0, "記號只用一次");
+  list.push({ id: "開站後的", at: iso(Date.parse(moved) + H), to: ["super"] });
+  assert.equal(await remindTodos(w.job(), day(1)), 1, "只有新的那一件的負責人");
+  assert.deepEqual(w.all("SELECT member_id AS m FROM notices").map((r) => r.m), ["super"]);
+  assert.equal(await remindTodos(w.job(), day(3)), 1, "三天後還沒處理");
+});
 test("主動提醒：同一筆只講一次；額度好了又發生才再講；關掉的只記不發；查不到不可以當成沒有了", async () => {
   let dup: string[] = ["1", "2"];
   let full = true;

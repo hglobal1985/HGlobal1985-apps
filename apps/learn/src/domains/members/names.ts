@@ -4,7 +4,7 @@
  */
 import type { Job } from "../../kernel/jobs.ts";
 import { ask, jsonIn } from "../ai/ask.ts";
-import { AiStopped } from "../ai/gate.ts";
+import { AiStopped, RETRIES, noteFail } from "../ai/gate.ts";
 
 type Open = { norm: string; text: string; options: { id: string; name: string; sub: string }[] };
 /** 一次最多看幾個；最多用掉每日 AI 額度的幾成。 */
@@ -30,15 +30,18 @@ export async function suggestNames(j: Job): Promise<{ note: string } | undefined
     throw e;
   }
   const got = jsonIn(raw);
-  if (!Array.isArray(got)) throw new Error("AI 的回答看不懂");
-  const by = new Map((got as { i?: unknown; pick?: unknown; why?: unknown }[]).map((x) => [Number(x?.i), x]));
-  // 沒有回答到的下次再問；回 0 的也要記，才不會一直重問
+  const by = new Map((Array.isArray(got) ? (got as { i?: unknown; pick?: unknown; why?: unknown }[]) : []).map((x) => [Number(x?.i), x]));
+  // 沒有回答到的下次再問，問滿次數就當作看不出來：每小時都會來，不可以為了同一個名字一直花錢問下去。
+  const quit = new Set<string>();
+  for (const [i, x] of list.entries()) if (!by.has(i + 1) && (await noteFail(j, `name:${x.norm}`, "沒有回答到")) > RETRIES) quit.add(x.norm);
+  // 回 0 的也要記，才不會一直重問
   const say = list.flatMap((x, i) => {
     const a = by.get(i + 1);
-    if (!a) return [];
-    const who = x.options[Number(a.pick) - 1];
+    if (!a && !quit.has(x.norm)) return [];
+    const who = a && x.options[Number(a.pick) - 1];
     return [{ norm: x.norm, id: who?.id ?? null, reason: who ? String(a.why ?? "").slice(0, 60) || "看起來是同一個人" : "看不出來是誰" }];
   });
-  await j.id.call("names/suggest", { list: say });
+  if (say.length) await j.id.call("names/suggest", { list: say });
+  if (!Array.isArray(got)) throw new Error("AI 的回答看不懂");
   return { note: `看了 ${list.length} 個名字，${say.filter((x) => x.id).length} 個有建議` };
 }

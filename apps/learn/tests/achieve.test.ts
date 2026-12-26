@@ -141,3 +141,21 @@ test("指定教材、課的徽章：看得到的寫去哪裡看，看不到的�
   w.env.DB.raw.exec(`INSERT INTO member_badges (member_id, badge_id, at) VALUES ('outsider', '${b}', '2026-12-01T00:00:00.000Z')`);
   assert.deepEqual((await mine("outsider")).filter((x) => x[0] === b), [[b, null]]);
 });
+
+test("開站：以前就做到、舊網站沒發的徽章靜靜補上，不通知；以後新做到的照樣通知", async () => {
+  const w = await world();
+  const old = (await badge(w, { title: "一個", kind: "follows", target: "", goal: 1 })).body.id;
+  await badge(w, { title: "兩個", kind: "follows", target: "", goal: 2 });
+  w.env.DB.raw.exec("INSERT INTO follows (member_id, kind, target_id, at) VALUES ('newbie', 'series', 's-night', '2026-01-01T00:00:00.000Z')");
+  // 搬家時放好的工作（tools/move/domains/badges.mjs）：每分鐘巡一次的會撿起來。
+  w.env.DB.raw.exec("INSERT INTO jobs (id, kind, key, lane, payload_json, status, run_at, tries, created_at) VALUES ('moved-badges', 'achieve.fill', 'achieve.fill', 'fast', '{}', 'wait', '2026-12-26T00:00:00.000Z', 0, '2026-12-26T00:00:00.000Z')");
+  await w.app.scheduled(w.env, w.exec);
+  await w.drain(true);
+  const got = () => w.all<{ b: string }>("SELECT badge_id AS b FROM member_badges WHERE member_id = 'newbie'").map((r) => r.b);
+  const told = () => w.one<{ n: number }>("SELECT COUNT(*) AS n FROM notices WHERE type = 'badge'")!.n;
+  assert.deepEqual([w.one<{ s: string }>("SELECT status AS s FROM jobs WHERE id = 'moved-badges'")!.s, got(), told()], ["done", [old], 0]);
+  await w.as("newbie").post("/follow", { kind: "center", id: "u2" });
+  await w.drain();
+  await due(w, "achieve.check");
+  assert.deepEqual([got().length, told()], [2, 1]);
+});

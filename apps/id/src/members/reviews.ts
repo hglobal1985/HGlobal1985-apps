@@ -43,10 +43,10 @@ async function describe(c: Ctx, b: Book, asks: RequestRow[]): Promise<Review[]> 
     inChunks(names, 80, (part) =>
       rows<{ norm: string; id: string; name: string; rank: string | null; unit: string | null; unit_text: string | null; system: null; system_text: null }>(
         c.roster,
-        `SELECT n.norm, p.id, p.display AS name, COALESCE(p.rank_own, d.rank) AS rank, p.unit, p.unit_text FROM person_names n JOIN persons p ON p.id = n.member_id AND p.registered = 0 AND p.state = 'ok' LEFT JOIN dists d ON d.id = p.dist WHERE n.norm IN (${marks(part.length)}) AND n.kind IN ('name', 'alias', 'old')`,
+        `SELECT n.norm, p.id, p.display AS name, COALESCE(p.rank_own, d.rank) AS rank, p.unit, p.unit_text FROM person_names n CROSS JOIN persons p ON p.id = n.member_id AND p.registered = 0 AND p.state = 'ok' LEFT JOIN dists d ON d.id = p.dist WHERE n.norm IN (${marks(part.length)}) AND n.kind IN ('name', 'alias', 'old')`,
         ...part,
       )),
-    inChunks(numbers, 80, (part) => rows<{ number: string; country: string; id: string; name: string; dist: string }>(c.roster, `SELECT n.number, n.country, p.id, p.display AS name, p.dist FROM dist_numbers n JOIN persons p ON p.dist = n.dist AND p.state = 'ok' WHERE n.number IN (${marks(part.length)})`, ...part)),
+    inChunks(numbers, 80, (part) => rows<{ number: string; country: string; id: string; name: string; dist: string }>(c.roster, `SELECT n.number, n.country, p.id, p.display AS name, p.dist FROM dist_numbers n CROSS JOIN persons p ON p.dist = n.dist AND p.state = 'ok' WHERE n.number IN (${marks(part.length)})`, ...part)),
     inChunks(inviters, 80, (part) => rows<{ id: string; name: string; unit: string | null }>(c.roster, `SELECT id, display AS name, unit FROM persons WHERE id IN (${marks(part.length)})`, ...part)),
   ]);
   return asks.flatMap((a) => {

@@ -28,7 +28,7 @@ export function addToBook(w: Work, v: { name: string }): string {
 /** 這些寫法已經是誰的（自己的不算）。會員的暱稱不算。 */
 async function taken(c: Ctx, names: string[], own: string | null): Promise<Map<string, { id: string; name: string }>> {
   const norms = [...new Set(names.map(norm))].filter(Boolean);
-  const list = await inChunks(norms, 90, (part) => rows<{ norm: string; id: string; display: string }>(c.roster, `SELECT n.norm, p.id, p.display FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks(part.length)}) AND p.state = 'ok' AND p.registered = 0 AND n.kind IN ('name', 'alias')`, ...part));
+  const list = await inChunks(norms, 90, (part) => rows<{ norm: string; id: string; display: string }>(c.roster, `SELECT n.norm, p.id, p.display FROM person_names n CROSS JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks(part.length)}) AND p.state = 'ok' AND p.registered = 0 AND n.kind IN ('name', 'alias')`, ...part));
   return new Map(list.filter((x) => x.id !== own).map((x) => [x.norm, { id: x.id, name: x.display }]));
 }
 const aliasesOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw : splitList(String(raw ?? ""))).map(cleanName).filter(Boolean).slice(0, 20);
@@ -71,7 +71,7 @@ const MAP: [keyof BookRow, string][] = [["legal_name", "legal_name"], ["titles",
 export async function bookImport(c: Ctx, list: BookRow[], who: Who): Promise<{ results: BookResult[] }> {
   const all = list.slice(0, 100).map((r, i) => ({ r, row: i, name: cleanName(r.name) }));
   const found = await inChunks([...new Set(all.map((x) => norm(x.name)))].filter(Boolean), 90, (part) =>
-    rows<{ norm: string; id: string; registered: number }>(c.roster, `SELECT n.norm, p.id, p.registered FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks(part.length)}) AND p.state = 'ok' AND NOT (p.registered = 1 AND n.kind = 'name') AND n.kind <> 'old' AND n.kind <> 'couple'`, ...part));
+    rows<{ norm: string; id: string; registered: number }>(c.roster, `SELECT n.norm, p.id, p.registered FROM person_names n CROSS JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks(part.length)}) AND p.state = 'ok' AND NOT (p.registered = 1 AND n.kind = 'name') AND n.kind <> 'old' AND n.kind <> 'couple'`, ...part));
   const seen = new Set<string>();
   const results: BookResult[] = [];
   for (const { r, row, name } of all) {

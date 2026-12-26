@@ -44,7 +44,7 @@ export const ai: Domain = {
   tables,
   watches,
   undos: { "ai.extra": undoExtra },
-  jobs: { "ai.posters": { label: "海報照新的欄位重新整理", lane: "heavy", maxTries: 3, run: sortPosters } },
+  jobs: { "ai.posters": { label: "海報照新的欄位重新整理", lane: "heavy", maxTries: 3, guard: true, run: sortPosters } },
   crons: [
     { name: "ai.claude", label: "Claude 額度恢復了沒", every: "daily@08:20", run: async (j) => ({ note: await probeClaude(j) }) },
     { name: "ai.pictures", label: "讀海報和照片上的字", every: "10m", lane: "heavy", guard: true, minutes: 8, run: (j) => readImages(j) },
