@@ -38,16 +38,16 @@ export async function noticePage(c: Ctx, group: string | null, after: string | n
  * last 連「有新的待辦」也算，審核的人開著 App 時才跳得出來；n 不含待辦，才會和清單一樣。
  */
 export async function pulse(c: Ctx): Promise<NoticePulse> {
-  if (c.viewing) return { n: 0, chat: 0, last: null };
+  if (c.viewing) return { n: 0, chat: 0, mine: 0, box: 0, last: null };
   const me = c.self.id;
   const [n, chat, last] = await Promise.all([
     noticeUnread(c, me),
     // 聊天資料庫一時忙不過來，不可以連通知的數字都看不到。
-    chatPulse(c).catch(() => ({ n: 0, say: null })),
+    chatPulse(c).catch(() => ({ mine: 0, box: 0, line: 0, say: null })),
     rows<Row>(c.db, "SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 1", me),
   ]);
   const x = last[0];
-  return { n, chat: chat.n, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
+  return { n, chat: chat.mine + chat.box + chat.line, mine: chat.mine, box: chat.box, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
 }
 /** 看過了：ids＝這幾則；沒給＝全部。 */
 export async function readNotices(c: Ctx, ids: unknown): Promise<{ unread: number }> {

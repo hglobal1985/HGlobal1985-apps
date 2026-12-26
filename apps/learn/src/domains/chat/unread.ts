@@ -1,4 +1,7 @@
-/** 還沒讀的聊天有幾則：底部「聊天」的紅點、主畫面圖示上的數字。數字記在清單那一列，不用去數訊息。 */
+/**
+ * 還沒讀的聊天有幾則：底部「聊天」的紅點、主畫面圖示上的數字。數字記在清單那一列，不用去數訊息。
+ * App 開著時大家都會一直問，所以互不相干的一律同時問，不排隊。
+ */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st } from "../../kernel/db.ts";
@@ -9,31 +12,41 @@ import { lineUnread } from "./line-log.ts";
 import { peer1, signIn } from "./people.ts";
 
 const SUM = "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0";
-/** 自己的、總部信箱的（擔任秘書的人才有）、官方 LINE 存好的，全部加起來。 */
-export async function chatUnread(b: Base, member: string): Promise<number> {
-  const box = await isSecretary(b, member);
-  const [mine, line] = await Promise.all([b.chat.batch<{ n: number }>([st(b.chat, SUM, member), ...(box ? [st(b.chat, SUM, HQ_ID)] : [])]), lineUnread(b, member)]);
-  return mine.reduce((a, r) => a + (r.results[0]?.n ?? 0), line);
+const sum = async (b: Base, who: string): Promise<number> => (await st(b.chat, SUM, who).all<{ n: number }>()).results[0]?.n ?? 0;
+/** mine＝自己的、box＝總部信箱的（擔任秘書的人才有）、line＝官方 LINE 存好的。 */
+export async function chatCounts(b: Base, member: string): Promise<{ mine: number; box: number; line: number }> {
+  const [mine, box, line] = await Promise.all([sum(b, member), isSecretary(b, member).then((yes) => (yes ? sum(b, HQ_ID) : 0)), lineUnread(b, member)]);
+  return { mine, box, line };
 }
+/** 全部加起來。 */
+export const chatUnread = async (b: Base, member: string): Promise<number> => Object.values(await chatCounts(b, member)).reduce((a, n) => a + n, 0);
 
 /** 名錄多久更新一次（名字、頭像、最近一次打開）。 */
 const FRESH = 10 * 60_000;
-/** App 開著時的小查詢：順便登記進聊天名錄、把還沒收到的群發放進來。 */
-export async function chatPulse(c: Ctx): Promise<{ n: number; say: NoticePulse["say"] }> {
-  const me = c.self;
-  const mem = `chat:in:${me.id}:${me.ver}`;
-  if (!c.mem.note(mem)) {
-    const had = await row<{ seen_at: string }>(c.chat, "SELECT seen_at FROM chat_people WHERE sub = ?", me.id);
-    if (!had || c.ms - Date.parse(had.seen_at) > FRESH) await signIn(c);
-    c.mem.keep(mem, true, FRESH);
-  }
-  await catchUp(c, me.id);
-  const [n, last] = await Promise.all([
-    chatUnread(c, me.id),
-    rows<{ conv_id: number; peer_sub: string; last_text: string; last_at: string }>(c.chat, "SELECT conv_id, peer_sub, last_text, last_at FROM chat_members WHERE sub = ? AND unread > 0 ORDER BY last_at DESC LIMIT 1", me.id),
-  ]);
-  const x = last[0];
-  if (!x) return { n, say: null };
+/** 登記進聊天名錄。以前登記過的在背後更新就好；第一次的要等它做完，回 true。 */
+async function enroll(c: Ctx): Promise<boolean> {
+  const mem = `chat:in:${c.self.id}:${c.self.ver}`;
+  if (c.mem.note(mem)) return false;
+  const had = await row<{ seen_at: string }>(c.chat, "SELECT seen_at FROM chat_people WHERE sub = ?", c.self.id);
+  if (!had) await signIn(c);
+  else if (c.ms - Date.parse(had.seen_at) > FRESH) c.after(signIn(c), "聊天名錄");
+  c.mem.keep(mem, true, FRESH);
+  return !had;
+}
+/** 最新一則還沒讀的。 */
+async function latest(c: Ctx, me: string): Promise<NoticePulse["say"]> {
+  const [x] = await rows<{ conv_id: number; peer_sub: string; last_text: string; last_at: string }>(c.chat, "SELECT conv_id, peer_sub, last_text, last_at FROM chat_members WHERE sub = ? AND unread > 0 ORDER BY last_at DESC LIMIT 1", me);
+  if (!x) return null;
   const peer = await peer1(c, x.peer_sub);
-  return { n, say: { id: x.conv_id, name: peer.name, avatar: peer.avatar, text: x.last_text, at: x.last_at } };
+  return { id: x.conv_id, name: peer.name, avatar: peer.avatar, text: x.last_text, at: x.last_at };
+}
+/** App 開著時的小查詢：順便登記進聊天名錄、把還沒收到的群發放進來。 */
+export async function chatPulse(c: Ctx): Promise<Awaited<ReturnType<typeof chatCounts>> & { say: NoticePulse["say"] }> {
+  const me = c.self.id;
+  const ask = () => Promise.all([chatCounts(c, me), latest(c, me)]);
+  // 很少有新的群發：一邊數、一邊看有沒有，真的放了新的進來才再數一次。
+  let [[n, say], added, first] = await Promise.all([ask(), catchUp(c, me), enroll(c)]);
+  if (first) added = await catchUp(c, me);
+  if (added) [n, say] = await ask();
+  return { ...n, say };
 }
