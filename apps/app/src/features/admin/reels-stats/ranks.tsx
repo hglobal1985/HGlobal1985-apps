@@ -49,28 +49,33 @@ export function Ranks({ p, path }: { p: ReelStatsPage; path: string }) {
   );
 }
 function Row({ x, nth, rank, w, weigh, line }: { x: StatLine; nth: number; rank: (typeof RANKS)[number]; w: number; weigh: (id: string, w: number) => Promise<void>; line: boolean }) {
-  const { c, sz, sp } = useTheme();
+  const { c, sz, sp, big } = useTheme();
   const { video: v, n } = x;
   const times = n[rank.num];
   const under = rank.pct ? `${numText(times)}／${numText(n.shows)} 次` : rank.key === "like" ? `滑到 ${numText(n.shows)} 次` : `平均看 ${Math.round(n.secs / Math.max(1, n.shows))} 秒`;
+  // 字放很大時，片名自己一行、按鈕可以換行：手機上才不會超出畫面。
+  const names = (
+    <View style={{ ...(big ? { width: "100%" } : { flex: 1, minWidth: 0 }), gap: 2 }}>
+      <Text variant="callout" bold lines={2}>
+        {v.title}
+      </Text>
+      <Text variant="caption" tone="muted" lines={1}>
+        {[v.clip ? "開場短影音" : "", v.course].filter(Boolean).join("・")}
+      </Text>
+    </View>
+  );
+  const buttons = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(10), paddingLeft: big ? 0 : sz(20) + sp(10) } as const;
   return (
     <View style={{ gap: sp(8), paddingVertical: sp(12), borderBottomWidth: line ? 1 : 0, borderColor: c.border }}>
-      <Press squeeze="row" role="link" label={`${v.title}，打開來看`} onPress={() => go(v.path)} style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+      <Press squeeze="row" role="link" label={`${v.title}，打開來看`} onPress={() => go(v.path)} style={{ flexDirection: "row", flexWrap: big ? "wrap" : "nowrap", alignItems: "center", gap: sp(10) }}>
         <Text variant="callout" bold tone="muted" center style={{ minWidth: sz(20) }}>
           {nth}
         </Text>
         <View style={{ width: sz(96) }}>
           <Img src={v.pic} w={sz(96)} ratio={16 / 9} radius={10} />
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text variant="callout" bold lines={2}>
-            {v.title}
-          </Text>
-          <Text variant="caption" tone="muted" lines={1}>
-            {[v.clip ? "開場短影音" : "", v.course].filter(Boolean).join("・")}
-          </Text>
-        </View>
-        <View style={{ alignItems: "flex-end" }}>
+        {big ? null : names}
+        <View style={{ alignItems: "flex-end", marginLeft: "auto" }}>
           <Text variant="title" tone={rank.key === "skip" ? "danger" : undefined}>
             {rank.pct ? `${rateOf(n, rank.num)}%` : numText(times)}
           </Text>
@@ -78,14 +83,15 @@ function Row({ x, nth, rank, w, weigh, line }: { x: StatLine; nth: number; rank:
             {under}
           </Text>
         </View>
+        {big ? names : null}
       </Press>
       {v.clip ? null : w === 1 ? (
-        <View style={{ flexDirection: "row", gap: sp(10), paddingLeft: sz(20) + sp(10) }}>
+        <View style={buttons}>
           <Button size="small" variant="secondary" label="少出現" onPress={() => void weigh(v.id, 0.5)} />
           <Button size="small" variant="danger" label="不要出現" onPress={() => void weigh(v.id, 0)} />
         </View>
       ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingLeft: sz(20) + sp(10) }}>
+        <View style={buttons}>
           <Text variant="callout" bold tone="accent">
             {w === 0 ? "已經不會出現" : w < 1 ? "已經少出現" : "已經多出現"}
           </Text>

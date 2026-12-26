@@ -1,7 +1,7 @@
 /**
  * 不是 /api 的網址：先轉址（舊網址、換過的代碼、多出來的斜線），再由伺服器畫出第一個畫面和分享預覽卡。
  * 這裡只決定順序；畫面長相在 reel-page.ts、frame-page.ts（負責：2 看），網址是什麼、預覽卡在 domains/share。
- * 網頁分兩半送（inTwo）：要先決定的事（轉到別處、找不到、登入 Cookie）都要在送第一個字之前做完。
+ * 網頁分幾段送（inParts）：要先決定的事（轉到別處、找不到、登入 Cookie）都要在送第一個字之前做完。
  */
 import { lessonMoved, metaOf, resolveAt } from "../domains/share/index.ts";
 import { openWithPass } from "../domains/session/keep.ts";
@@ -21,7 +21,8 @@ import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
 import { hasNext, pageHeaders } from "./headers.ts";
-import { reelRest, reelTop } from "./reel-page.ts";
+import { realOf } from "./real.ts";
+import { reelJs, reelRest, reelTop } from "./reel-page.ts";
 import { type BootData, whoOf } from "./types.ts";
 
 export async function page(c: Ctx, app: App): Promise<Response> {
@@ -98,11 +99,12 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     // 和 App 裡的分頁紅點同一個算法：聊天＋通知。
     return { boot, feed, unread: (pulse?.chat ?? 0) + (pulse?.n ?? 0) };
   };
-  const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string => {
+  const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string[] => {
     const both = { who: whoOf(x.boot ?? c), boot: x.boot, assets, meta, ua, unread: x.unread };
-    return reels ? reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) }) : frameRest(both);
+    if (reels) return reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) });
+    return [frameRest({ ...both, ...(at ? { kind: at.kind } : {}), real: realOf({ path, search, at, boot: x.boot, assets, ua, ms: c.ms }, (e) => c.after(logError(c, "先畫真的內容", e, { version: c.env.GIT_SHA ?? "" }), "記錄錯誤")) })];
   };
-  // 網頁的前半已經送出去了，這裡出錯不能再改成「升級中」那一頁：給沒有資料的後半，舞台和 App 會自己再問。
+  // 網頁的開頭已經送出去了，這裡出錯不能再改成「升級中」那一頁：後面給沒有資料的，舞台和 App 會自己再問。
   const late = () =>
     ask().then(rest, (e: unknown) => {
       if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
@@ -110,26 +112,36 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     });
   // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
   const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
-  if (reels) return inTwo(c, reelTop({ meta, assets }), late, { headers });
+  if (reels) return inParts(c, reelTop({ meta, assets }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
   const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
-  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { kind, skeleton: SKELETON[kind] } : {}) });
-  return inTwo(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
+  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
+  return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }
-/** 前半馬上送，後半好了再送。查資料要馬上開始，不可以等瀏覽器來拿。 */
-function inTwo(c: Ctx, top: string, late: () => Promise<string>, init: ResponseInit): Response {
+/** 分享的那一支長什麼樣子早就知道：寫在檔頭，手機還沒收到網頁就開始抓封面。奇怪的網址不寫。 */
+const early = (image: string | null | undefined): Record<string, string> => (image && /^[\w\-./?&=%:~+]+$/.test(image) ? { link: `<${image}>; rel=preload; as=image; fetchpriority=high` } : {});
+/** 第一支等這麼久還沒查好，就先送程式。手機收開頭那一段、回覆一次大約就是這麼久，等它不會讓網路空著。 */
+const FIRST_MS = 120;
+/** 開頭馬上送，其他查好再送。查資料要馬上開始，不可以等瀏覽器來拿。js＝排在第一段後面的程式。 */
+function inParts(c: Ctx, top: string, late: () => Promise<string[]>, init: ResponseInit, js = ""): Response {
   if (c.req.method === "HEAD") return new Response(null, init);
   const text = new TextEncoder();
   const rest = late();
   const body = new ReadableStream<Uint8Array>({
     async start(out) {
-      out.enqueue(text.encode(top));
-      out.enqueue(text.encode(await rest));
+      const send = (s: string) => void (s && out.enqueue(text.encode(s)));
+      send(top);
+      const slow = js && (await Promise.race([rest.then(() => false), new Promise<boolean>((ok) => setTimeout(() => ok(true), FIRST_MS))]));
+      if (slow) send(js);
+      const [first = "", ...more] = await rest;
+      send(first);
+      if (!slow) send(js);
+      send(more.join(""));
       out.close();
     },
   });
   return new Response(body, init);
 }
 const TAB_OF: Record<AtKind, TabKey | null> = { course: "find", series: "find", brand: "find", center: "find", person: "find", locker: "find", list: "find", recipe: "find", pick: "find", none: null };
-const SKELETON: Record<AtKind, Skeleton> = { course: "course", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };
+const SKELETON: Record<AtKind, Skeleton> = { course: "play", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };

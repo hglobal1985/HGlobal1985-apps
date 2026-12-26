@@ -39,5 +39,8 @@ export function fitOf(i: FitInput): Fit {
   return { text: round(base.text * (1 + more * half)), ui: round(base.ui * (1 + more * half * 0.55)), space: round(base.space * (1 + more * half * 0.25)) };
 }
 
+/** 字已經放得很大：一行放不下幾個字，標題要多給兩行。 */
+export const isBig = (fit: Fit, tablet: boolean): boolean => fit.text >= (tablet ? TABLET.text * 1.2 : 1.4);
+
 /** 字級和行高乘上倍數（行高取整數，避免一行一行對不齊）。 */
 export const scaled = (n: number, k: number): number => Math.round(n * k * 2) / 2;

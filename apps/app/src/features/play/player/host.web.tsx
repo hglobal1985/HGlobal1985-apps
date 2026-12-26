@@ -8,6 +8,7 @@ import { useWindowDimensions } from "react-native";
 import { useSession } from "@kit/session";
 import { useFloor } from "@kit/theme";
 import { shadow, video, z } from "@kit/theme/tokens.ts";
+import { useCcSync } from "../captions/sync.ts";
 import { Captions } from "./captions.tsx";
 import { Blur, Controls, poke } from "./controls.tsx";
 import { useLockScreen } from "./lock-screen.web.ts";
@@ -43,6 +44,7 @@ function useSpotBox(el: HTMLElement | null): Box | null {
 }
 
 export default function PlayerHost() {
+  useCcSync();
   const box = useRef<HTMLDivElement>(null);
   const n = playing.use();
   const here = spot.use();

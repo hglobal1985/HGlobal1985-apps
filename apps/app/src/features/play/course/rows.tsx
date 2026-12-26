@@ -4,6 +4,7 @@ import type { LessonFile } from "@shared/content.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
+import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
@@ -14,7 +15,6 @@ import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
 import { askFile, isMedia, openFile } from "./open.ts";
 import { denied } from "./denied.ts";
-import { kindOf, noteOf, speakersOf, typeLabel } from "./steps.ts";
 
 export type RowsProps = {
   page: CoursePage;
@@ -120,13 +120,14 @@ async function saveFile(page: CoursePage, f: LessonFile): Promise<void> {
 
 function RowMenu({ page, l, onTalk, onAdd, onLikers }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers">) {
   const on = useLiked("play", l.play, l.liked, l.id);
+  const { simple } = useTheme();
   const files = l.files.flatMap((f) => fileItems(page, l, f).slice(0, -1).map((x) => ({ ...x, label: l.files.length > 1 || l.media ? `${x.label}：${f.name || typeLabel(f.type)}` : x.label })));
   return (
     <Menu
       label={`${l.title}的選項`}
       items={[
         { label: on ? "收回讚" : "說讚", sub: l.likes ? `${l.likes} 個讚` : undefined, icon: on ? "ph-thumbs-up-fill" : "ph-thumbs-up", onPress: () => void setLike("play", l.play, !on, (yes, n) => paintLike(page.card.id, l.play, yes, n)) },
-        l.likes ? { label: "誰說讚", icon: "people-outline", onPress: () => onLikers(l) } : null,
+        l.likes && !simple ? { label: "誰說讚", icon: "people-outline", onPress: () => onLikers(l) } : null,
         { label: l.comments ? `看 ${l.comments} 則留言` : "留言", icon: "ph-chat-circle", why: l.gate.open ? undefined : l.gate.text, onPress: () => onTalk(l) },
         { label: "加入清單", icon: "ph-list-plus", onPress: () => onAdd(l) },
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },

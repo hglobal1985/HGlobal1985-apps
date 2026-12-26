@@ -18,7 +18,8 @@ import { Press } from "../ui/press";
 import { Text } from "../ui/text.tsx";
 import { Cover } from "./cover.tsx";
 import { count } from "../../../shared/src/text.ts";
-import { amountText, courseLines, lessonLines, lessonTime, lockText, stepText, whenTag } from "./say.ts";
+import { amountText, courseLines, lessonLines, lessonTime, lockText, stepText } from "./say.ts";
+import { useDayTag } from "./tag.ts";
 
 type Common = { href?: string; onPress?: () => void; /** 右邊的按鈕（加到清單、⋯）。 */ action?: ReactNode; progress?: number };
 
@@ -87,17 +88,11 @@ function Line({ href, onPress, action, cover, label, children, highlight }: Omit
   );
 }
 
-/** 已經結束、但是有教材可以看的不標「已結束」：看的人在意的是有沒有東西看，每一張都標只會變成雜訊。 */
-const tagOf = (x: CourseCard, day: string) => {
-  const tag = whenTag(x.starts, x.ends, day);
-  return tag?.over && x.lessons ? null : tag;
-};
 /** ratio 3/4＝直式海報（有海報就用海報）；title＝改用別的名稱（系列頁顯示日期、幾月）。 */
 export function CourseTile({ card, width = 200, ratio = 16 / 9, title, brief, href = card.path, ...rest }: Common & { card: CourseCard; width?: number; ratio?: number; title?: string; /** 只要名稱，不要第二、三行。 */ brief?: boolean }) {
   const { sp } = useTheme();
-  const day = today();
-  const { sub, meta } = courseLines(card, day);
-  const when = tagOf(card, day);
+  const { sub, meta } = courseLines(card, today());
+  const when = useDayTag()(card.starts, card.ends);
   const name = title || card.title;
   return (
     <Frame href={href} label={name} {...rest}>
@@ -110,10 +105,10 @@ export function CourseTile({ card, width = 200, ratio = 16 / 9, title, brief, hr
 }
 export function CourseLine({ card, href = card.path, highlight, ...rest }: Common & { card: CourseCard; highlight?: boolean }) {
   const side = useSide();
-  const day = today();
+  const tag = useDayTag();
   return (
-    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={side} radius={10} when={tagOf(card, day)} lock={lockText(card.gate)} progress={rest.progress} />}>
-      <Words title={card.title} {...courseLines(card, day)} />
+    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={side} radius={10} when={tag(card.starts, card.ends)} lock={lockText(card.gate)} progress={rest.progress} />}>
+      <Words title={card.title} {...courseLines(card, today())} />
     </Line>
   );
 }
@@ -129,15 +124,11 @@ export function LessonLine({ row, href, where, highlight, ...rest }: Common & { 
   );
 }
 
-/** 只標還沒開始的。 */
-const soon = (on: string | null) => {
-  const tag = whenTag(on, on, today());
-  return tag?.over ? null : tag;
-};
 const PLACE: Record<BigTile["kind"], string> = { series: "門課程", course: "", brand: "門課程", center: "門課程" };
 /** 系列、只有一門的課、品牌、中心：一張大封面，左下角寫訂閱和點閱。 */
 export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean }) {
   const { c, sp } = useTheme();
+  const tag = useDayTag()(t.on, t.on);
   // 有好幾門課的只寫幾門、幾個教材：手機上一行放不下總時數。
   const sub = PLACE[t.kind] && t.courses ? [`${t.courses} ${PLACE[t.kind]}`, amountText(t.lessons, 0)].filter(Boolean).join("・") : amountText(t.lessons, t.minutes);
   return (
@@ -149,7 +140,8 @@ export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { til
         w={width}
         eager={eager}
         logo={t.logo}
-        when={soon(t.on)}
+        // 大卡裡有很多門課：最近一場過了不代表整個系列結束，只標還沒開始的。
+        when={tag?.over ? null : tag}
         stats={
           t.follows || t.views ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.6)" }}>
@@ -187,6 +179,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
   const { c, sz } = useTheme();
   const side = useSide();
   const round = t.kind === "person";
+  const tag = useDayTag()(t.on, t.on);
   const lock = lockText(t.gate);
   const label = kind && t.kind !== "lesson" ? TILE_LABEL[t.kind] : "";
   return (
@@ -202,7 +195,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
             </View>
           </View>
         ) : (
-          <Cover pic={t.pic} title={t.title} tint={t.tint} w={side} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" ? soon(t.on) : null} />
+          <Cover pic={t.pic} title={t.title} tint={t.tint} w={side} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" && !tag?.over ? tag : null} />
         )
       }
     >

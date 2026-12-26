@@ -1,12 +1,12 @@
 /**
  * 網頁最開頭的小程式：在瀏覽器畫出第一個畫面之前就要決定好的事。愈小愈好。
  *  ① 版面：橫著的（html.w）、分頁列放左邊（html.s）、深色（html.d）。
- *  ② 字、按鈕、間距放大幾倍（平板、簡單畫面、跟著手機字體），和 App 用同一支計算，接手時不會跳。
+ *  ② 字、按鈕、間距放大幾倍（平板、簡單畫面、跟著手機字體），和 App 用同一支計算，接手時不會跳；簡單畫面另外放 html.e，字很大放 html.b。
  *  ③ 加到主畫面：已登入的人帶上通行證，主畫面 App 第一次打開就是登入的（杜杜龍 2026-12-19）。
  *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
  */
-import { fitOf } from "../../../../packages/kit/src/theme/fit.ts";
+import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
 
 const root = document.documentElement;
 const alone = (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
@@ -59,7 +59,11 @@ const system = (): number => {
   e.remove();
   return px > 1 ? px / 17 : 1;
 };
-const fit = fitOf({ tablet: touch && Math.min(screen.width, screen.height) >= 600, simple: (prefs?.simple ?? elder?.on) === true, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
+const simple = (prefs?.simple ?? elder?.on) === true;
+root.classList.toggle("e", simple);
+const tablet = touch && Math.min(screen.width, screen.height) >= 600;
+const fit = fitOf({ tablet, simple, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
+root.classList.toggle("b", isBig(fit, tablet));
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ⑤

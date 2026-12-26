@@ -67,6 +67,13 @@ export function seenMark(reel: string): string {
 }
 export const readSeen = (cookie: string | null | undefined): string[] => (cookie ?? "").match(/.{3}/g) ?? [];
 
+/** 記在這支手機的短影音設定（沿用舊網站的名字，會員原本的選擇照樣有效）："1"＝開、"0"＝關。App 的設定頁寫、舞台讀。 */
+export const REEL_KEYS = {
+  /** 離開短影音以後繼續播聲音；沒寫＝關（杜杜龍 2026-12-22：預設離開就暫停）。 */
+  back: "hg_reels_bg_audio",
+  /** 有字幕就顯示；沒寫＝開。 */
+  cc: "reels_cc_on",
+} as const;
 export const REEL_TABS = ["subs", "for", "center"] as const;
 export type ReelTab = (typeof REEL_TABS)[number];
 export type ReelFeed = {
@@ -108,9 +115,12 @@ export interface ReelStage {
   /** 舞台的最外層（放在 App 的外面，是 #root 的兄弟）。 */
   readonly el: HTMLElement;
   state(): StageState;
-  /** 顯示並播放／藏起來並停住（影片留在原地，回來馬上接著播）。 */
+  /**
+   * 顯示並播放／藏起來並停住（影片留在原地，回來馬上接著播）。
+   * 他在設定打開「離開以後繼續播聲音」的：hide() 之後聲音還在播（el 不會藏起來）；quiet＝連聲音都停，別的地方要出聲了。
+   */
   show(): void;
-  hide(): void;
+  hide(quiet?: boolean): void;
   /**
    * App 的分頁列畫好了：舞台讓出位置（離畫面上、右、下、左各幾點），自己畫的那一條收起來；null＝佔滿整個畫面。
    * 位置由 App 量好告訴它，換佈景、多一條提示、平板的側邊欄都不用改舞台。

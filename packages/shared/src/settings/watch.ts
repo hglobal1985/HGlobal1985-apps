@@ -1,4 +1,5 @@
 import { setting, shape } from "./def.ts";
+import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
 /** 短影音怎麼排（後台「短影音設定」）。每一格的白話說明在 reel-rules.ts。 */
 export type ReelRules = {
@@ -93,6 +94,7 @@ export const LEARN_LIMITS: Record<keyof LearnRules, [min: number, max: number]> 
 
 /** 「watch」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const watchSettings = {
+  ribbons: setting(RIBBONS, cleanRibbons, true),
   learn: setting(LEARN, shape(LEARN, LEARN_LIMITS)),
   reels: setting(RULES, (v) => {
     const r = rules(v);

@@ -2,7 +2,7 @@
  * 其他頁外框的小程式（伺服器寫在網頁裡）：
  *  ① 把資料交給 App（window.__BOOT__、window.__HG）。
  *  ② 載入 App：樣式先到、程式再跑，畫面不會先亂一下。
- *  ③ App 畫好第一頁就把 #hg-frame 拿掉（src/shell/start.web.ts 的 firstPaint）。
+ *  ③ App 畫好第一頁就把 #hg-frame 拿掉（src/shell/hand-over.web.ts）。
  *  ④ 程式下載不到：說清楚原因、自己再試，不可以一直是灰色骨架。
  */
 import type { Boot } from "../../../../packages/shared/src/boot.ts";
@@ -15,9 +15,25 @@ const shell = $("#hg-frame");
 const { hg, boot } = JSON.parse($("#hg-data")!.textContent!) as { hg: StageBoot; boot: Boot };
 window.__HG = hg;
 window.__BOOT__ = boot;
-// 外框先送出來的時候還不知道聊天有幾則沒看。
-const unread = $(".nv u");
-if (unread && hg.unread) unread.textContent = hg.unread > 99 ? "99+" : String(hg.unread);
+/** 外框先送出來的時候還不知道的：聊天、通知有幾則沒看，後台有沒有開背景音樂。 */
+const say9 = (e: HTMLElement | null, n: number | undefined) => e && n && (e.textContent = n > 99 ? "99+" : String(n));
+say9($(".nv u"), hg.unread);
+say9($(".sb0 u"), (boot?.data["/notices/pulse"] as { n?: number } | undefined)?.n);
+const music = boot?.front.music as { on?: boolean; list?: { on?: boolean }[] } | undefined;
+const speaker = $(".mz");
+if (speaker && music?.on && music.list?.some((x) => x.on)) speaker.hidden = false;
+
+/** 只有這支手機知道的：從哪個分頁走過來的（那一顆亮著）、課程頁上次選的是不是「縮圖」、背景音樂是不是關著。和 App 一樣，換手時才不會跳。 */
+try {
+  const from = shell?.querySelector("[data-up]") ? sessionStorage.getItem("hg_tab") : null;
+  const lit = from ? shell?.querySelector(`.nv [data-t="${from.replace(/\W/g, "")}"]`) : null;
+  if (lit) shell!.querySelectorAll(".nv a").forEach((x) => x.classList.toggle("on", x === lit));
+  // 簡單畫面的課程頁沒有「縮圖」。
+  if (localStorage.getItem("hg:course-look") === "grid" && !document.documentElement.classList.contains("e")) shell?.classList.add("gr");
+  if ((JSON.parse(localStorage.getItem("hg:prefs:v1") ?? "{}") as { music?: boolean }).music === false) speaker?.classList.add("no");
+} catch {
+  /* 讀不到就照伺服器畫的 */
+}
 
 /** 骨架中間的說明；空字串＝收起來。 */
 const say = (words: string) => {

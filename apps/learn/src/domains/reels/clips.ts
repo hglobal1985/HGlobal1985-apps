@@ -22,6 +22,7 @@ const targetsOf = (x: Choice): string[] => [...(x.series ? [`series:${x.series}`
 /**
  * 挑開場的幾支：順著這個人的推薦順序往下找，他會看到的大卡、每張最多一支，所以比例和後面的推薦一樣。
  * 同一張大卡裡隨機挑；最近看過的、上次開場用過的（last）先不要。
+ * 他看得到的大卡不夠挑（訪客、剛開始剪的時候）：同一張再挑沒看過的，前幾支才不會輪到還要等的 YouTube。
  */
 export function pickClips(all: readonly Clip[], order: readonly Choice[], n: number, o: { rand: () => number; seen: ReadonlySet<string>; last: ReadonlySet<string> }): Clip[] {
   const by = new Map<string, Clip[]>();
@@ -42,7 +43,8 @@ export function pickClips(all: readonly Clip[], order: readonly Choice[], n: num
       break;
     }
   }
-  return [...out, ...later].slice(0, n);
+  const more = [...used].flatMap((t) => by.get(t)!.filter((c) => !out.includes(c) && !o.last.has(c.id) && !o.seen.has(clipReel(c.id))));
+  return [...out, ...more, ...later].slice(0, n);
 }
 /** 還沒準備開場短片時：先用放在串流主機的影片頂第一支，也比 YouTube 快。 */
 export const quickFirst = (order: readonly Choice[]): Choice | undefined => order.find((x) => x.l.media?.type === "mux");

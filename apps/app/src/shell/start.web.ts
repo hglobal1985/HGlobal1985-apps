@@ -11,6 +11,7 @@ import { firstData } from "@shared/first/index.ts";
 import { movedPath } from "@shared/routes.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
+import { badges } from "./slots.ts";
 import { renewBy } from "./watch";
 
 /** 伺服器寫在網頁裡的第一批資料；短影音頁由舞台先讀好放在 window，其他頁自己讀。 */
@@ -31,7 +32,8 @@ export function start(): void {
   wirePages({ load: loadPage, first: firstData, moved: movedPath, renew: renewBy });
   const boot = readBoot();
   if (boot) window.__BOOT__ = boot;
+  // 外框上已經有聊天的數字：接手時照樣有，不會先消失再出現。
+  const { unread } = window.__HG ?? {};
+  if (unread) badges.set((b) => ({ ...b, chat: unread }));
   startSession(boot, !!boot && isKept(boot));
 }
-/** 第一個畫面畫好了：把伺服器先畫的那一層拿掉（兩邊長一樣，換手時看不出來）。 */
-export const firstPaint = (): void => document.getElementById("hg-frame")?.remove();

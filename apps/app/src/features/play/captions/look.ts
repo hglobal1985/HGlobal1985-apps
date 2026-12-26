@@ -12,8 +12,11 @@ function read(): CcStyle {
   }
 }
 export const ccStyle = createStore<CcStyle>(read());
-export function setCcStyle(next: CcStyle): void {
+/** 他自己動手改了幾次（從帳號拿回來的不算）。 */
+export const ccTouched = createStore(0);
+export function setCcStyle(next: CcStyle, from: "me" | "account" = "me"): void {
   const v = ccClean(next);
   ccStyle.set(v);
   kv.set(KEY, JSON.stringify(v));
+  if (from === "me") ccTouched.set((n) => n + 1);
 }

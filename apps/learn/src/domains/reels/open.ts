@@ -12,7 +12,7 @@ import type { Course, Lesson } from "../catalog/types.ts";
 import { lessonAt, lessonCard, ogImage } from "../share/cards.ts";
 import { partsOf, resolveAt } from "../share/at.ts";
 import { type Clip, clipsOf } from "./clips.ts";
-import type { Show } from "./items.ts";
+import { clipPoster, posterOf, type Show } from "./items.ts";
 import { atOf, checkAt, clipFrom, dayClip } from "./pass.ts";
 import { isReel } from "./pool.ts";
 
@@ -80,10 +80,10 @@ export const cardOfReel: CardHook = async (c: Ctx, { path, parts, q }: CardPage)
   if (parts[0] !== "reel" && !(path === "/" && (q.has("rp") || q.has("c") || q.has("reel")))) return null;
   const hit = await findShared(c, parts, q);
   if (!hit) return null;
-  if ("clip" in hit) return { name: hit.clip.title, image: hit.clip.cover ? ogImage(hit.clip.cover, 0) : null };
+  if ("clip" in hit) return { name: hit.clip.title, image: hit.clip.cover ? ogImage(hit.clip.cover, 0) : null, first: clipPoster(hit.clip) };
   if (!canShow(hit.l)) return null;
   const card = await lessonCard(c, hit.l, hit.on);
   const len = (await c.settings("reels")).clipSec;
   const at = hit.at ?? (await atOf(c.env, hit.l.id, dayClip(hit.l, len, c.ms).start));
-  return { ...card, image: `/api/v2/reels/frame?id=${encodeURIComponent(hit.l.id)}&at=${encodeURIComponent(at)}` };
+  return { ...card, image: `/api/v2/reels/frame?id=${encodeURIComponent(hit.l.id)}&at=${encodeURIComponent(at)}`, first: posterOf(hit.l) };
 };

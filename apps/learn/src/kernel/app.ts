@@ -119,7 +119,7 @@ export class App {
     if (hit.route.need === "internal") {
       if (!internal) return notFound("這個網址");
     } else if (hit.route.need !== "open") {
-      c.ahead("catalog"); // 剛開的機器：認人的同時就去拿目錄
+      c.ahead("catalog", "faces"); // 剛開的機器：認人的同時就去拿目錄和人物照
       await loadSession(c);
       await allow(c, hit.route.need, !!hit.route.calm);
     }

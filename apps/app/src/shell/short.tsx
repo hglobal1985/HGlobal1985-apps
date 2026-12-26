@@ -5,9 +5,9 @@
 import { usePathname } from "expo-router";
 import { useEffect, type ComponentType } from "react";
 import { View } from "react-native";
-import { useApi } from "@kit/data";
+import { peek, useApi, warm as ahead } from "@kit/data";
 import { go } from "@kit/layers";
-import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Screen } from "@kit/ui";
+import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Screen, type LazyPart } from "@kit/ui";
 import { asksAt, atMoved, atUrl, movedPath } from "@shared/routes.ts";
 import type { At, AtKind } from "@shared/boot.ts";
 import { useSearch } from "./search.ts";
@@ -15,10 +15,9 @@ import { Waiting } from "./waiting.tsx";
 
 /** rest＝再後面那一段（雲端檔案的資料夾、檔案編號）。 */
 export type ShortProps = { id: string; path: string; rest?: string };
-/** 等那一頁的程式下載時，伺服器先畫的外框要留著（Waiting 會說「還沒好」），不然會先空白一下。 */
-const page = (load: () => Promise<{ default: ComponentType<ShortProps> }>) => lazyPart<ShortProps>(load, <Waiting />);
-/** 打包時會讀這一份，讓伺服器先叫瀏覽器抓那一頁的程式（scripts/pages-map.mjs 的 kindsMap）。 */
-const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
+/** 等的時候用外框認得的那一種：伺服器先畫好的內容要等這一頁真的出來才拿掉。 */
+const page = (load: () => Promise<{ default: ComponentType<ShortProps> }>): LazyPart<ShortProps> => lazyPart(load, <Waiting />);
+const PAGES: Partial<Record<AtKind, LazyPart<ShortProps>>> = {
   course: page(() => import("@/features/play/course-page")),
   series: page(() => import("@/features/find/series-page")),
   brand: page(() => import("@/features/find/brand-page")),
@@ -28,6 +27,14 @@ const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
   list: page(() => import("@/features/lists/list-page")),
   recipe: page(() => import("@/features/recipes/recipe-page")),
 };
+/** 手指碰到連結就先問好是什麼，那一頁的程式和內容一起拿：按下去就有畫面，不用問一樣等一樣。 */
+export async function warm(path: string): Promise<unknown> {
+  if (!asksAt(path)) return;
+  await ahead(atUrl(path));
+  const at = peek<At>(atUrl(path));
+  at?.first.forEach((p) => void ahead(p));
+  return at && PAGES[at.kind]?.load();
+}
 const NotFoundButtons = () => (
   <View style={{ gap: 10, alignSelf: "stretch", maxWidth: 320 }}>
     <Button label="回首頁" icon="home" onPress={() => go("/home", "replace")} />

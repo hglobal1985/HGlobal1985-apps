@@ -1,8 +1,8 @@
 /** 課程頁清單上的字：上台者、分塊、要展開哪一塊、小字、日期。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockNote, blocksOf, noteOf, openAtFirst, speakersOf } from "@/features/play/course/steps.ts";
-import { whenLine } from "@/features/play/course/when.ts";
+import { blockNote, blocksOf, noteOf, openAtFirst, speakersOf } from "@shared/watch/steps.ts";
+import { whenLine } from "@shared/watch/when.ts";
 import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
 
 const who = (id: string, name: string, rank = "", title = "", role = "speaker") => ({ id, name, rank, title, role }) as PageLesson["people"][number];

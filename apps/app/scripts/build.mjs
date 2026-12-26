@@ -73,7 +73,7 @@ export async function build({ out = join(HERE, "../learn/dist"), v = sha(), mini
   if (minify && kb > limit) throw new Error(`第一次下載太大：${kb.toFixed(1)} KB，上限 ${limit} KB。用 npm run size -w @hg/app 看是誰變大。`);
   const chunks = files.filter((f) => f.endsWith(".js") && f !== js.at(-1).slice(1)).map((f) => readFileSync(join(tmp, f), "utf8"));
   const pages = pagesMap(readFileSync(join(tmp, js.at(-1)), "utf8"), chunks).map(([re, list]) => [re, list.map(tidy)]);
-  const kinds = Object.fromEntries(Object.entries(kindsMap(chunks)).map(([kind, list]) => [kind, list.map(tidy)]));
+  const kinds = Object.fromEntries(Object.entries(kindsMap(chunks)).map(([k, list]) => [k, list.map(tidy)]));
   const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages, kinds } });
   const all = walk(out);
   const total = all.reduce((n, f) => n + statSync(f).size, 0) / 1024 / 1024;

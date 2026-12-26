@@ -14,6 +14,8 @@ export type Meta = {
   url: string;
   /** 預覽圖的完整網址；沒給就用網站的預覽卡。 */
   image?: string | null;
+  /** 第一眼看到的圖（分享的短影音的封面），寫在檔頭先抓。 */
+  first?: string | null;
   /** false＝不讓搜尋引擎收錄（後台、個人資料）。 */
   index?: boolean;
 };
@@ -31,11 +33,13 @@ export type ShellAssets = {
   guide: string;
   /** 上面那些程式的內容編號（sha256-…）：安全設定只准這幾段執行（headers.ts）。 */
   hashes: string[];
+  /** 先畫的真內容要用的圖示：名稱 → SVG 內容。舊的 shell.json 沒有。 */
+  icons?: Record<string, string>;
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */
   stage: string;
   hls: string;
-  /** App 的程式和樣式；pages＝哪個網址要先下載哪些程式檔（apps/app/scripts/pages-map.mjs 產生，越明確的越前面）；kinds＝短網址是哪一種時，再加哪些。 */
-  app: { js: string[]; css: string[]; pages?: [match: string, files: string[]][]; kinds?: Partial<Record<AtKind, string[]>> };
+  /** App 的程式和樣式；pages＝哪個網址要先下載哪些程式檔（apps/app/scripts/pages-map.mjs 產生，越明確的越前面）。 */
+  app: { js: string[]; css: string[]; pages?: [match: string, files: string[]][]; /** 短網址查到是哪一種頁以後，還要這些。 */ kinds?: Partial<Record<AtKind, string[]>> };
 };
 
 /** 這一頁自己要用的程式檔：跟著網頁一起先叫瀏覽器下載，不用等 App 跑起來才去抓。 */
@@ -45,6 +49,7 @@ export function pageFiles(a: Pick<ShellAssets, "app">, path: string, kind?: AtKi
   const more = kind && re === ANY ? a.app.kinds?.[kind] : undefined;
   return more ? [...new Set([...own, ...more])] : own;
 }
+
 /** app/[...path].tsx 的比對式（apps/app/src/shell/match.ts 產生的）。 */
 const ANY = "^\\/.+\\/?$";
 

@@ -1,10 +1,13 @@
 /** 清單、搜尋結果裡的一列：課程、教材、區塊、系列、品牌、中心、人物。 */
 import type { Ctx } from "../../kernel/ctx.ts";
+import { facesFor, facesOf } from "../../kernel/faces.ts";
+import { ranksOf } from "../../kernel/org.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import type { Tile, TileRef } from "../../shared.ts";
 import { type Course, type CourseGate, type Lesson, brandPath, coverOf, lessonPic, pubUrl, secondsOf, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { centerPath } from "../catalog/index.ts";
+import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
 
 const base = { tint: "", on: null, seconds: 0, gate: null };
 const names = (l: Lesson | null): string => (l?.people ?? []).filter((p) => p.role === "speaker").map((p) => p.person.name).slice(0, 3).join("、");
@@ -63,15 +66,15 @@ export const findTiles: TileSource = {
     return each(refs, (r) => units.find((u) => u.id === r.id), (u) => ({ ...base, kind: "center", id: u.id, path: centerPath(cat, u.id), title: nameOf(book, u), sub: `${coursesOf(cat, u).filter((x) => x.status === "published").length} 門課程`, pic: coverPics(book, u.id)[0] ?? null }));
   },
   person: async (c: Ctx, refs) => {
-    const cat = await c.catalog();
-    const who = refs.map((r) => ({ r, p: cat.people.get(r.id) ?? cat.speakers.get(r.id)?.[0] ?? null }));
-    const cards = await c.roster.cards(who.map((x) => x.p?.member ?? x.r.id));
+    const [cat, ranks, faces] = await Promise.all([c.catalog(), ranksOf(c), facesOf(c)]);
+    const who = refs.map((r) => ({ r, p: allOf(cat, r.id)[0] ?? null }));
+    const cards = await c.roster.cards(who.map((x) => (x.p ? rosterId(x.p) : x.r.id)));
     return who.flatMap(({ r, p }) => {
-      const card = cards.get(p?.member ?? r.id);
-      const photo = p?.photos[0];
+      const card = cards.get(p ? rosterId(p) : r.id);
       if (!p && !card) return [];
-      const name = card?.name || p!.name;
-      return [{ ...base, kind: "person" as const, id: r.id, path: card?.code ? `/${card.code}` : `/person/${p?.id ?? r.id}`, title: name, sub: [card?.rankName, card?.center?.name].filter(Boolean).join("・"), pic: card?.avatar ? { src: card.avatar, ratio: 1 } : photo ? { src: pubUrl(photo.key, photo.ver) } : null }];
+      const says = saysOf(card, p, ranks);
+      const [pic] = facesFor(faces, card ?? null, p?.id);
+      return [{ ...base, kind: "person" as const, id: r.id, path: pathOf(card, p), title: says.name, sub: [says.rankName, card?.center?.name].filter(Boolean).join("・"), pic: pic ? { src: pic, ratio: 1 } : null }];
     });
   },
 };
