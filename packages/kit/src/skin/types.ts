@@ -1,5 +1,5 @@
 /**
- * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/rules/ui-templates.md）。
+ * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/new/05-前台.md「佈景主題」）。
  * 新的一款：照 classic/ 做一個資料夾、把十六樣填滿，再到 registry.ts 加一行。
  */
 import type { ComponentType, ReactNode } from "react";
