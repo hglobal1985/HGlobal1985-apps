@@ -107,7 +107,7 @@ export type Block = {
   lessons: Lesson[];
 };
 export type Speaker = { person: Person; role: "speaker" | "host"; /** 上台當時的獎銜、職稱。 */ rank: string; title: string; face: boolean };
-export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string };
+export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string; /** 什麼時候放進來的。 */ at: string };
 export type Lesson = {
   id: string;
   course: Course;

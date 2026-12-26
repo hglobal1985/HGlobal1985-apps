@@ -2,7 +2,7 @@
  * 「這個人看不看得到這個檔案」：全站只有這一份。
  * 檔案頁、清單、搜尋、動態牆、分享預覽卡、按讚留言都問它，不可以在別的地方另外寫判斷。
  */
-import { type LockerLevel, type LockerRule, type Viewer, cleanRule, isSuper } from "../../shared.ts";
+import { DEPOT, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse } from "../../kernel/db.ts";
@@ -11,7 +11,7 @@ import { ranksOf, teamOf } from "../../kernel/org.ts";
 
 /** 每一種等級要多近的關係才看得到。私密和自訂只有主人；自訂另外看條件。 */
 const NEED: Record<LockerLevel, number> = { public: 0, link: 1, team: 2, platinum: 3, private: 4, custom: 4 };
-/** 看的人和這一櫃的主人：其他人和訪客 0、主人的上線下線 2、寰宇白金以上 3、主人 4。 */
+/** 看的人和這一櫃的主人：其他人和訪客 0、主人的上線下線 2、寰宇白金以上 3、主人 4（課程檔案下載沒有主人：可以整理的人都算）。 */
 export type Tier = 0 | 2 | 3 | 4;
 export type Lock = { owner_id: string; level: string; rule_json: string | null };
 export const ruleOf = (x: Pick<Lock, "rule_json">): LockerRule => cleanRule(parse(x.rule_json, null));
@@ -39,10 +39,11 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   const v = who.viewer;
   // 超級管理員用別人的身分看時，不算是主人本人：私密的一樣看不到。
   const own: Tier = who.viewing ? 3 : 4;
+  const keeper = mayEdit(v, DEPOT);
   const others = list.filter((x) => x.owner_id !== v?.id && x.level !== "public");
   let unsure = !!who.unknown && others.length > 0;
   if (!v || !others.length) {
-    const tier = (owner: string): Tier => (v && owner === v.id ? own : 0);
+    const tier = (owner: string): Tier => (v && owner === v.id ? own : keeper && owner === DEPOT ? 4 : 0);
     return { tier, unsure, can: (x, direct = false) => tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") };
   }
   const high = await seesAll(b, v);
@@ -55,7 +56,7 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   ]);
   const mine = near ?? new Set([...(team?.up ?? []), ...(team?.down ?? []), ...(team?.all ?? [])]);
   const group = new Set(team?.group ?? []);
-  const tier = (owner: string): Tier => (owner === v.id ? own : high ? 3 : mine.has(owner) ? 2 : 0);
+  const tier = (owner: string): Tier => (owner === v.id ? own : keeper && owner === DEPOT ? 4 : high ? 3 : mine.has(owner) ? 2 : 0);
   const allows = (r: LockerRule, owner: string): boolean => {
     if (r.members || r.people?.includes(v.id)) return true;
     if (r.rank && v.rankLevel > 0 && v.rankLevel >= (steps.find((s) => s.code === r.rank)?.level ?? Infinity)) return true;
@@ -70,8 +71,9 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
 export const eyesOf = (c: Ctx, list: readonly Lock[]): Promise<Eyes> => eyesFor(c, c, list);
 
 /** 看不到的時候怎麼說。 */
-export function whyNot(level: string, signedIn: boolean): string {
+export function whyNot(level: string, signedIn: boolean, owner = ""): string {
   const login = signedIn ? "" : "，請先登入";
+  if (owner === DEPOT) return level === "private" ? "這個檔案目前只有管理員看得到" : level === "platinum" ? `這個檔案只開放給寰宇白金以上的夥伴${login}` : signedIn ? "這個檔案只開放給指定的對象" : "登入就可以打開這個檔案";
   if (level === "private") return "這是主人的私密檔案，只有他自己看得到";
   if (level === "custom") return `這個檔案只開放給主人指定的對象${login}`;
   if (level === "platinum") return `這個檔案只開放給寰宇白金以上的夥伴${login}`;
@@ -82,7 +84,7 @@ export async function mustSee(c: Ctx, x: Lock, direct = false): Promise<Eyes> {
   const eyes = await eyesOf(c, [x]);
   if (eyes.can(x, direct)) return eyes;
   if (eyes.unsure) return busy();
-  return fail(c.viewer ? 403 : 401, "locked", whyNot(x.level, !!c.viewer), { level: x.level });
+  return fail(c.viewer ? 403 : 401, "locked", whyNot(x.level, !!c.viewer, x.owner_id), { level: x.level });
 }
-/** 可以整理這一櫃的人：主人自己、超級管理員（只能動他看得到的；會員中心沒回答時不算）。 */
-export const mayEdit = (v: Viewer | null, owner: string): boolean => !!v && (v.id === owner || (isSuper(v) && !v.unsure));
+/** 可以整理這一櫃的人：主人自己、超級管理員（只能動他看得到的；會員中心沒回答時不算）。課程檔案下載＝有那一頁後台的人。 */
+export const mayEdit = (v: Viewer | null, owner: string): boolean => !!v && (v.id === owner || (!v.unsure && (owner === DEPOT ? canPage(v, "files") : isSuper(v))));

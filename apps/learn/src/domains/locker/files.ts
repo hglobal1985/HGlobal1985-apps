@@ -1,22 +1,23 @@
 /** 新增檔案和連結；改一個檔案：名稱、標籤、說明、換內容、縮圖、上架。按了就生效，五秒內可以復原。 */
-import { type FileOrigin, FILE_NAME, type LockerFile, type SqlValue, extOfName, kindOfFile, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
+import { DEPOT, type FileOrigin, FILE_NAME, type LockerFile, type SqlValue, extOfName, kindOfFile, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, st, write } from "../../kernel/db.ts";
-import { fail } from "../../kernel/http.ts";
+import { fail, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { centerPath } from "../catalog/cards.ts";
+import { keepVersion, unkeep, versionOf } from "../depot/versions.ts";
 import { blobOf, isHash, setThumb } from "../files/blobs.ts";
 import { uploadedBy } from "../files/upload.ts";
 import { closeOffers, mayPublish, offerTitle, unitName } from "../line/poster.ts";
 import { type Pub, publishOne, takeBack } from "../line/publish.ts";
 import { realImage } from "../media/image.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
-import { type Undone, fileHere, folderIn, mayAdd, shown } from "./desk.ts";
+import { type Undone, fileHere, folderIn, mayAdd, noted, shown } from "./desk.ts";
 import { chatFolder } from "./folders.ts";
 import { TAGS, originText, regrab } from "./grab.ts";
 import { cleanChoice, levelFor, mustFit, ownerOf } from "./quota.ts";
-import { toFile } from "./rows.ts";
+import { type FileRow, toFile } from "./rows.ts";
 import { type From, type Saved, cleanName, grabLater, isSph, linkOf, sameUrl, saveBlob, saveLink, todoFor } from "./save.ts";
 
 // ───────────── 新增 ─────────────
@@ -29,7 +30,7 @@ type Place = { folder?: unknown; owner?: unknown; level?: unknown; rule?: unknow
 async function place(c: Ctx, b: Place): Promise<From> {
   const owner = await mayAdd(c, b.chat ? undefined : b.owner);
   if (b.chat) return { owner, by: c.me.id, source: "chat", folder: await chatFolder(c, owner.id), level: levelFor(owner, "chat") };
-  return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b)) };
+  return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b, owner.id)) };
 }
 /** POST /locker/files { items: [{ hash, name, seconds? }], folder?, level?, rule?, owner?, chat? }：先傳到檔案庫（/files/upload），再用指紋登記進來。 */
 export async function addFiles(c: Ctx): Promise<Added> {
@@ -78,11 +79,13 @@ export async function editFile(c: Ctx): Promise<{ file: LockerFile } & Undone> {
   if (!r.seconds && !r.file_key && sec > 0 && sec < 86_400) now["seconds"] = sec;
   if (!Object.keys(now).length) return { file: await toFile(c.env, r, true), undo: null };
   const u = only ? null : undoable(c, "locker.edit", "已儲存", { id: r.id, was: { name: r.name, ...old } });
-  await write(c.db, [setAll(c, r.id, now), u?.stmt]);
+  await write(c.db, [setAll(c, r.id, now), u?.stmt, ...(now["name"] ? noted(c, r.owner_id, "name", [r.id], `原本叫「${r.name}」`) : [])]);
   return { file: (await shown(c, [r.id]))[0]!, undo: u?.undo ?? null };
 }
 
 const CONTENT = ["name", "kind", "file_key", "hash", "thumb_key", "same", "url", "embed_url", "mime", "bytes", "bytes_in", "width", "height", "seconds", "taken_on", "todo", "grab", "grab_note", "origin_json", "body"];
+/** 換了內容，跟著舊內容走的就清掉重讀。 */
+const BLANK = { thumb_key: null, embed_url: null, width: 0, height: 0, seconds: 0, taken_on: null, grab: "", grab_note: "", origin_json: null, body: "", tries: 0 };
 /**
  * POST /locker/files/:id/replace { hash, name }｜{ url }：換成新的內容。
  * 編號、分享網址、資料夾、誰看得到、留言、讚都不變；舊的內容進回收桶。逐字稿跟著內容的指紋走，換了就不是同一份。
@@ -92,7 +95,6 @@ export async function replaceFile(c: Ctx): Promise<{ file: LockerFile } & Undone
   const b = await c.body<{ hash?: unknown; name?: unknown; url?: unknown }>();
   const was = (await row<Record<string, SqlValue>>(c.db, `SELECT ${CONTENT.join(", ")} FROM locker_files WHERE id = ?`, r.id))!;
   const same = async () => ({ file: await toFile(c.env, r, true), undo: null });
-  const blank = { thumb_key: null, embed_url: null, width: 0, height: 0, seconds: 0, taken_on: null, grab: "", grab_note: "", origin_json: null, body: "", tries: 0 };
   let now: Record<string, SqlValue>;
   if (isHash(b.hash)) {
     if (b.hash === r.hash) return same();
@@ -100,9 +102,7 @@ export async function replaceFile(c: Ctx): Promise<{ file: LockerFile } & Undone
     await mustFit(c, await ownerOf(c, r.owner_id), Math.max(0, blob.bytes - r.bytes));
     const given = cleanName(b.name);
     const { kind, mime } = kindOfFile(given, blob.type);
-    // 名稱照舊（分享出去的人認得），副檔名跟新的。
-    const [stem, ext] = [r.file_key ? r.name.replace(/\.[a-z0-9]{1,8}$/i, "") : r.name, extOfName(given)];
-    now = { ...blank, kind, mime, name: cleanName(ext ? `${stem}.${ext}` : stem), file_key: blob.key, hash: b.hash, same: b.hash, url: null, bytes: blob.bytes, bytes_in: blob.bytes, todo: todoFor(kind) };
+    now = { ...BLANK, kind, mime, name: newExt(r, given), file_key: blob.key, hash: b.hash, same: b.hash, url: null, bytes: blob.bytes, bytes_in: blob.bytes, todo: todoFor(kind) };
   } else {
     let u = linkOf(b.url) ?? fail(400, "bad_url", "網址格式不正確，請複製完整的網址再試一次");
     const v = videoLink(u.href);
@@ -110,21 +110,40 @@ export async function replaceFile(c: Ctx): Promise<{ file: LockerFile } & Undone
     if (u.href === r.url && !r.file_key) return same();
     const sph = isSph(u) && !!c.env.CATCHER_API_KEY;
     // 新的預覽圖抓到以前（或抓不到時）留著舊的。
-    now = { ...blank, kind: kindOfUrl(u), mime: "", file_key: null, hash: null, same: sameUrl(u), url: u.href, bytes: 0, bytes_in: 0, thumb_key: r.file_key ? null : (was["thumb_key"] ?? null), todo: sph ? "" : "p", grab: sph ? "doing" : "" };
+    now = { ...BLANK, kind: kindOfUrl(u), mime: "", file_key: null, hash: null, same: sameUrl(u), url: u.href, bytes: 0, bytes_in: 0, thumb_key: r.file_key ? null : (was["thumb_key"] ?? null), todo: sph ? "" : "p", grab: sph ? "doing" : "" };
   }
-  const u = undoable(c, "locker.edit", "已更換內容", { id: r.id, was });
-  await write(c.db, [setAll(c, r.id, now), u.stmt]);
-  await dropFiles(c, [was["file_key"], was["thumb_key"]].filter((k): k is string => typeof k === "string" && k !== now["file_key"] && k !== now["thumb_key"]), "replaced", c.me.id);
+  return swap(c, r, was, now, "已更換內容");
+}
+/** 名稱照舊（分享出去的人認得），副檔名跟新的。 */
+function newExt(r: FileRow, given: string): string {
+  const [stem, ext] = [r.file_key ? r.name.replace(/\.[a-z0-9]{1,8}$/i, "") : r.name, extOfName(given)];
+  return cleanName(ext ? `${stem}.${ext}` : stem);
+}
+/** 真的換掉內容。課程檔案下載的舊內容留成「以前的版本」，會員自己的進回收桶。 */
+async function swap(c: Ctx, r: FileRow, was: Record<string, SqlValue>, now: Record<string, SqlValue>, label: string): Promise<{ file: LockerFile } & Undone> {
+  const u = undoable(c, "locker.edit", label, { id: r.id, was });
+  const kept = r.owner_id === DEPOT ? await keepVersion(c, r.id, was) : null;
+  await write(c.db, [setAll(c, r.id, now), u.stmt, ...(kept?.list ?? []), ...noted(c, r.owner_id, "swap", [r.id], label)]);
+  await dropFiles(c, [was["file_key"], was["thumb_key"], ...(kept?.gone ?? [])].filter((k): k is string => typeof k === "string" && k !== now["file_key"] && k !== now["thumb_key"]), "replaced", c.me.id);
   if (now["grab"]) await grabLater(c, r.id);
   else if (now["todo"]) await enqueue(c, { kind: "locker.fill", key: `locker.fill:${r.owner_id}`, payload: { owner: r.owner_id } });
   return { file: (await shown(c, [r.id]))[0]!, undo: u.undo };
+}
+/** POST /depot/files/:id/versions/:v：換回以前的版本；現在這一版也留著。 */
+export async function backTo(c: Ctx): Promise<{ file: LockerFile } & Undone> {
+  const r = await fileHere(c);
+  const x = r.owner_id === DEPOT ? await versionOf(c, r.id, Number(c.params["v"])) : null;
+  if (!x) return notFound("這個版本");
+  const was = (await row<Record<string, SqlValue>>(c.db, `SELECT ${CONTENT.join(", ")} FROM locker_files WHERE id = ?`, r.id))!;
+  const now = { ...BLANK, kind: x.kind, mime: x.mime, name: x.file_key ? newExt(r, x.name) : r.name, file_key: x.file_key, hash: x.hash, same: x.hash ?? (x.url ? sameUrl(new URL(x.url)) : ""), url: x.url, bytes: x.bytes, bytes_in: x.bytes, todo: x.file_key ? todoFor(x.kind) : "p" };
+  return swap(c, r, was, now, "已換回以前的版本");
 }
 /** 復原改名、改標籤、換內容：只還原當時記下來的那幾欄；換掉的內容從回收桶拿回來。 */
 export async function undoEdit(c: Ctx, d: { id: string; was: Record<string, SqlValue> }): Promise<void> {
   const old = Object.fromEntries(Object.entries(d.was).filter(([k]) => k === "tags_json" || CONTENT.includes(k)));
   const [now] = await rows<{ file_key: string | null; thumb_key: string | null }>(c.db, "SELECT file_key, thumb_key FROM locker_files WHERE id = ?", d.id);
   const back = [old["file_key"], old["thumb_key"]].filter((k): k is string => typeof k === "string");
-  await write(c.db, [setAll(c, d.id, old), keepFiles(c, back)]);
+  await write(c.db, [setAll(c, d.id, old), keepFiles(c, back), "file_key" in old && unkeep(c, d.id, old)]);
   if (now && "file_key" in old) await dropFiles(c, [now.file_key, now.thumb_key].filter((k) => k && !back.includes(k)), "replaced", c.me.id);
 }
 

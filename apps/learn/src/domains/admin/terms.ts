@@ -11,6 +11,7 @@ import { bump } from "../../kernel/versions.ts";
 import { cleanTerm, swapName, TERM_LABEL, type TermCourse, type TermKind, type TermRow, type TermsPage } from "../../shared.ts";
 import { coverOf } from "../catalog/cards.ts";
 import type { Course } from "../catalog/types.ts";
+import { moveTag, moveTagBack } from "../depot/tags.ts";
 import { commit, updateAll } from "../studio/bulk.ts";
 import { UNSORTED } from "../studio/rules.ts";
 import { swapTag, topicsWith } from "./topic-tags.ts";
@@ -47,7 +48,7 @@ export async function termCourses(c: Ctx): Promise<{ items: TermCourse[] }> {
 
 type Old = { id: string; v: string };
 /** 原本的樣子整份記著，復原就放回去。 */
-type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; topics?: { from: string; to: string; ids: string[] } };
+type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; topics?: { from: string; to: string; ids: string[] }; /** 檔案下載的標籤跟著改名。 */ tag?: { from: string; to: string } };
 type Template = { cats?: string[]; location?: string };
 const WITH_CATS = ["courses", "blocks", "brands"] as const;
 
@@ -91,16 +92,17 @@ export async function saveTerm(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
   if (from === to) return fail(400, "same", "名字沒有改");
   const [cat, was, ids] = await Promise.all([c.catalog(), wasNow(c, kind, from), kind === "cat" && to ? topicsWith(c, `cat:${from}`) : []]);
   if (![...Object.values(was.cats), was.places, was.templates].some((x) => x.length)) return fail(404, "not_found", `現在沒有課用「${from}」這個${TERM_LABEL[kind]}`);
+  if (kind === "cat" && to) was.tag = { from, to };
   if (ids.length) was.topics = { from: `cat:${from}`, to: `cat:${to}`, ids };
   const n = cat.list.filter((x) => has(kind, x, from)).length;
   const both = !!to && cat.list.some((x) => has(kind, x, to));
   const label = to ? (both ? `「${from}」併到「${to}」` : `「${from}」改成「${to}」`) : `刪掉「${from}」`;
   const back = undoable(c, "admin.term", label, was);
-  await commit(c, [...changed(c, kind, was, from, to), audit(c, to ? (both ? "term.merge" : "term.rename") : "term.remove", "term", from, `${TERM_LABEL[kind]}${label}（${n} 門課）`), back.stmt, bump(c.db, "catalog")]);
+  await commit(c, [...changed(c, kind, was, from, to), ...(was.tag ? moveTag(c, from, was.tag.to) : []), audit(c, to ? (both ? "term.merge" : "term.rename") : "term.remove", "term", from, `${TERM_LABEL[kind]}${label}（${n} 門課）`), back.stmt, bump(c.db, "catalog")]);
   if (was.topics) await swapTag(c, ids, was.topics.from, was.topics.to, `分類${label}，內容種類跟著換`);
   return { undo: back.undo, n };
 }
 export async function undoTerm(c: Ctx, d: Was): Promise<void> {
-  await commit(c, [...put(c, d), audit(c, "term.undo", "term", ""), bump(c.db, "catalog")]);
+  await commit(c, [...put(c, d), ...(d.tag ? moveTagBack(c, d.tag.from, d.tag.to) : []), audit(c, "term.undo", "term", ""), bump(c.db, "catalog")]);
   if (d.topics) await swapTag(c, d.topics.ids, d.topics.to, d.topics.from, "復原內容種類的分類");
 }

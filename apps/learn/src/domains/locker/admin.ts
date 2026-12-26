@@ -14,7 +14,7 @@ import { everyMember } from "../chat/broadcast-who.ts";
 export async function lockerAdmin(c: Ctx): Promise<LockerAdmin> {
   const [{ value, ver }, ranks, sum] = await Promise.all([
     loadSetting(c, "locker"), ranksOf(c),
-    row<{ people: number; files: number; bytes: number }>(c.db, "SELECT COUNT(DISTINCT owner_id) AS people, COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM locker_files WHERE deleted_at IS NULL"),
+    row<{ people: number; files: number; bytes: number }>(c.db, "SELECT COUNT(DISTINCT owner_id) AS people, COUNT(*) AS files, COALESCE(SUM(bytes), 0) AS bytes FROM locker_files WHERE deleted_at IS NULL AND owner_id <> 'depot'"),
   ]);
   return { set: value, ver, ranks: ranks.map(({ code, name, level }) => ({ code, name, level })), used: sum ?? { people: 0, files: 0, bytes: 0 } };
 }
@@ -36,7 +36,7 @@ export async function lockerStats(c: Ctx): Promise<LockerStats> {
     many<[{ id: string; n: number; photos: number; videos: number; links: number; bytes: number; last: string }, { id: string; quota_gb: number | null; quota_note: string }, { id: string }, { wait: number | null; fail: number | null }]>(
       c.db,
       st(c.db, `SELECT owner_id AS id, COUNT(*) AS n, SUM(kind = 'image') AS photos, SUM(kind = 'video') AS videos, SUM(file_key IS NULL) AS links, SUM(bytes) AS bytes, MAX(created_at) AS last
-                FROM locker_files WHERE deleted_at IS NULL GROUP BY owner_id ORDER BY bytes DESC LIMIT 2000`),
+                FROM locker_files WHERE deleted_at IS NULL AND owner_id <> 'depot' GROUP BY owner_id ORDER BY bytes DESC LIMIT 2000`),
       st(c.db, "SELECT member_id AS id, quota_gb, quota_note FROM lockers"),
       st(c.db, "SELECT DISTINCT member_id AS id FROM line_binds"),
       st(c.db, "SELECT SUM(state IN ('wait', 'doing', 'hold')) AS wait, SUM(state = 'fail') AS fail FROM line_inbox WHERE created_at >= ?", iso(c.ms - 7 * 86_400_000)),

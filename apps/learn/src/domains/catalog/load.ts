@@ -17,7 +17,7 @@ const READ: Record<string, string> = {
   lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
-  attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type FROM attachments ORDER BY lesson_id, main DESC, pos",
+  attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at FROM attachments ORDER BY lesson_id, main DESC, pos",
   people: "SELECT id, name, code, member_id, ask_off FROM people",
   names: "SELECT key, person_id FROM person_names",
   photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos ORDER BY person_id, updated_at",
@@ -152,7 +152,7 @@ export function build(raw: Raw): Catalog {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
       }),
-      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: N(a.size), contentType: S(a.content_type) })),
+      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: N(a.size), contentType: S(a.content_type), at: S(a.created_at) })),
       words: wordsOf.get(S(r.play_id)) ?? [],
     };
     lessons.set(id, l);

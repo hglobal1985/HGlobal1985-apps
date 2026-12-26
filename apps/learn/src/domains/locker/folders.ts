@@ -1,12 +1,13 @@
 /** 資料夾：新增、改名、搬、刪。最多六層、同一層不可以同名；「聊天檔案」固定只有自己看得到，不能刪、不能搬。 */
-import { CHAT_FOLDER, FOLDER_DEPTH, FOLDER_NAME, type LockerFolder, isChatFolder } from "../../shared.ts";
+import { CHAT_FOLDER, DEPOT, FOLDER_DEPTH, FOLDER_NAME, type LockerFolder, isChatFolder, isLevel } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { type Undone, folderIn, mayAdd, whose } from "./desk.ts";
+import { type Undone, folderIn, mayAdd, notedFolder, whose } from "./desk.ts";
 import { cleanChoice, levelFor } from "./quota.ts";
+import { ruleOf } from "./see.ts";
 import { type FolderRow, folderSlug, foldersOf, pathTo, toFolder, underOf } from "./rows.ts";
 
 const low = (s: string): string => s.trim().toLowerCase();
@@ -35,11 +36,13 @@ export async function addFolder(c: Ctx): Promise<{ folder: LockerFolder }> {
   const b = await c.body<{ name?: unknown; parent?: unknown; slug?: unknown; owner?: unknown; level?: unknown; rule?: unknown }>();
   const owner = await mayAdd(c, b.owner);
   const [parent, all] = [await folderIn(c, owner.id, b.parent), await foldersOf(c, owner.id)];
-  const to = levelFor({ card: owner.card, own: null }, "upload", cleanChoice(b));
+  // 課程檔案下載：沒選就跟上一層一樣，最外層是全部會員。
+  const up = owner.id === DEPOT && !isLevel(b.level) ? all.find((x) => x.id === parent) : undefined;
+  const to = up ? { level: up.level, ...(up.level === "custom" ? { rule: ruleOf(up) } : {}) } : levelFor({ card: owner.card, own: null }, "upload", cleanChoice(b, owner.id) ?? (owner.id === DEPOT ? { level: "custom", rule: { members: true } } : null));
   const f: FolderRow = { id: newId("lf"), owner_id: owner.id, parent_id: parent, name: nameIn(b.name), slug: slugIn(b.slug), level: to.level, rule_json: to.rule ? JSON.stringify(to.rule) : null, created_at: c.now };
   mustBeShallow(all, parent, 1);
   mustBeAlone(all, f);
-  await write(c.db, [putFolder(c, f, c.me.id)]);
+  await write(c.db, [putFolder(c, f, c.me.id), notedFolder(c, owner.id, "add", f.name)]);
   return { folder: toFolder(f) };
 }
 const putFolder = (b: Base, f: FolderRow, by: string): Stmt =>
@@ -76,7 +79,7 @@ export async function editFolder(c: Ctx): Promise<{ folder: LockerFolder } & Und
   if (now.name === f.name && now.slug === f.slug && now.parent_id === f.parent_id) return { folder: toFolder(f), undo: null };
   mustBeAlone(all, now);
   const u = undoable(c, "locker.folder", now.parent_id === f.parent_id ? "已儲存" : "已搬好", { was: [slim(f)] });
-  await write(c.db, [placed(c, [slim(now)]), u.stmt]);
+  await write(c.db, [placed(c, [slim(now)]), u.stmt, notedFolder(c, f.owner_id, "edit", now.name === f.name ? f.name : `${f.name} → ${now.name}`)]);
   return { folder: toFolder(now), undo: u.undo };
 }
 type Slim = Pick<FolderRow, "id" | "parent_id" | "name" | "slug">;
@@ -102,17 +105,22 @@ export async function dropFolder(c: Ctx): Promise<Undone> {
   }
   const files = (await rows<{ id: string }>(c.db, "SELECT id FROM locker_files WHERE owner_id = ? AND folder_id = ?", f.owner_id, f.id)).map((x) => x.id);
   const by = (await row<{ by_id: string }>(c.db, "SELECT by_id FROM locker_folders WHERE id = ?", f.id))?.by_id ?? "";
-  const u = undoable(c, "locker.folder", `已刪除「${f.name}」`, { folder: f, by, was: subs.map(slim), files });
+  // 課程的檔案也可以放進課程檔案下載的資料夾（記在 depot_files）：一樣往上搬一層。
+  const course = f.owner_id === DEPOT ? (await rows<{ id: string }>(c.db, "SELECT file_id AS id FROM depot_files WHERE folder_id = ?", f.id)).map((x) => x.id) : [];
+  const u = undoable(c, "locker.folder", `已刪除「${f.name}」`, { folder: f, by, was: subs.map(slim), files, course });
   await write(c.db, [
     u.stmt, placed(c, moved),
     st(c.db, "UPDATE locker_files SET folder_id = ? WHERE id IN (SELECT value FROM json_each(?))", f.parent_id, JSON.stringify(files)),
+    course.length > 0 && st(c.db, "UPDATE depot_files SET folder_id = ? WHERE file_id IN (SELECT value FROM json_each(?))", f.parent_id, JSON.stringify(course)),
     st(c.db, "DELETE FROM locker_folders WHERE id = ?", f.id),
+    notedFolder(c, f.owner_id, "remove", f.name),
   ]);
   return { undo: u.undo };
 }
-export async function undoFolder(c: Ctx, d: { folder?: FolderRow; by?: string; was: Slim[]; files?: string[] }): Promise<void> {
+export async function undoFolder(c: Ctx, d: { folder?: FolderRow; by?: string; was: Slim[]; files?: string[]; course?: string[] }): Promise<void> {
   await write(c.db, [
     d.folder && putFolder(c, d.folder, d.by ?? ""), placed(c, d.was),
     d.folder && !!d.files?.length && st(c.db, "UPDATE locker_files SET folder_id = ? WHERE id IN (SELECT value FROM json_each(?))", d.folder.id, JSON.stringify(d.files)),
+    d.folder && !!d.course?.length && st(c.db, "UPDATE depot_files SET folder_id = ? WHERE file_id IN (SELECT value FROM json_each(?))", d.folder.id, JSON.stringify(d.course)),
   ]);
 }
