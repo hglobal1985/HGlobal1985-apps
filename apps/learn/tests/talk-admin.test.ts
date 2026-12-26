@@ -69,3 +69,25 @@ test("Line雲端頻道：還沒發布的排法可以先試排，不會存起來"
   assert.deepEqual((await s.get("/admin/channel")).body.value, CHANNEL_TUNE, "還沒發布");
   assert.equal((await w.as("partner").post("/admin/channel/look", {})).status, 403);
 });
+
+test("課表還沒上傳：到了日子排進「今天」；提醒過先收起來，隔幾天還沒上傳才再出現；這個月不用了可以復原", async () => {
+  const w = await world();
+  const s = w.as("super");
+  const today = async (who = "super") => ((await w.as(who).get("/admin/today")).body.groups as any[]).find((g) => g.kind === "schedule")?.items[0];
+  await s.put("/admin/schedule-remind", { change: { startDay: 1, everyDays: 3 } });
+  const it = await today();
+  assert.match(it.title, /月課表，還有 \d+ 個中心沒上傳/);
+  assert.deepEqual(it.buttons.map((b: any) => b.label), ["提醒會長和音控", "這個月不用了"]);
+  assert.equal(await today("reviewer"), undefined, "不能用這一頁的人看不到");
+  const r = (await s.post(it.buttons[1].path, it.buttons[1].body)).body;
+  assert.equal(await today(), undefined);
+  await s.post(`/undo/${r.undo.id}`);
+  assert.ok(await today(), "復原又出現");
+  assert.ok((await s.post(it.buttons[0].path)).body.centers >= 1);
+  assert.equal(await today(), undefined, "剛提醒過");
+  w.env.DB.raw.exec("UPDATE day_marks SET day = '2026-01-01' WHERE name LIKE 'sched-ask:%'");
+  assert.ok(await today(), "過了幾天還沒上傳，再問一次");
+  await s.put("/admin/schedule-remind", { change: { on: true } });
+  assert.equal(await today(), undefined, "自動提醒開著，不用他管");
+  assert.equal((await s.post("/admin/schedule-remind/skip", { month: "亂寫" })).status, 400);
+});

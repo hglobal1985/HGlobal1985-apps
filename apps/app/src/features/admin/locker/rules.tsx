@@ -7,7 +7,7 @@ import type { LockerSettings } from "@shared/settings/talk.ts";
 import { Cols } from "../setting/cols.tsx";
 
 const FORMAT = [
-  { key: "avif", label: "AVIF", say: "最省空間，畫質 55～65 就很清楚。" },
+  { key: "avif", label: "AVIF", say: "最省空間，畫質 55～65 就很清楚。有些舊手機、舊軟體打不開：常有人要把照片存回手機的話，改用 JPEG。" },
   { key: "webp", label: "WebP", say: "比 AVIF 大一點，畫質建議 75～85。" },
   { key: "jpeg", label: "JPEG", say: "最大，什麼舊電腦都打得開，畫質建議 80～90。" },
 ] as const;
