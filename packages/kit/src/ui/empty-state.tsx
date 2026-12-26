@@ -16,7 +16,7 @@ export function EmptyState({ icon = "hg-seedling", title, body, action, compact 
         {title}
       </Text>
       {body ? (
-        <Text tone="muted" center style={{ maxWidth: 420 }}>
+        <Text tone="muted" center style={[{ maxWidth: 420 }, { textWrap: "balance" } as object]}>
           {body}
         </Text>
       ) : null}

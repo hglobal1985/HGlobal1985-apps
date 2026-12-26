@@ -24,7 +24,7 @@ export type TopBarProps = {
   clear?: boolean;
 };
 export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear }: TopBarProps) {
-  const { c, sz, sp } = useTheme();
+  const { c, sz, sp, big } = useTheme();
   const safe = useSafeAreaInsets();
   const ink = clear ? c.textOnAccent : c.text;
   return (
@@ -38,7 +38,7 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
             {title}
           </Text>
           {subtitle ? (
-            <Text variant="caption" tone="muted" lines={1} style={clear ? { color: ink } : undefined}>
+            <Text variant="caption" tone="muted" lines={big ? 2 : 1} style={clear ? { color: ink } : undefined}>
               {subtitle}
             </Text>
           ) : null}
