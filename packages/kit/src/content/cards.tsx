@@ -192,7 +192,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
         round ? (
           <View style={{ alignItems: "center" }}>
             <View style={{ width: sz(64) }}>
-              {t.pic ? <Cover pic={t.pic} title={t.title.slice(0, 1)} tint={t.tint} w={sz(64)} ratio={1} radius={999} /> : <Avatar name={t.title} size={64} />}
+              {t.pic ? <Cover pic={t.pic} title={t.title.slice(0, 1)} tint={t.tint} w={sz(64)} ratio={1} radius={999} /> : <Avatar name={t.title} src={null} size={64} />}
             </View>
           </View>
         ) : (
