@@ -54,7 +54,7 @@ function tablesOf(db) {
 async function wipe(db, tables) {
   const order = tables.map((t) => t.name).reverse();
   const place = (n) => (order.includes(n) ? order.indexOf(n) : order.length);
-  const have = (await db.raw("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r[0]).filter((n) => !/^(sqlite_|_cf_)/.test(n));
+  const have = (await db.raw("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r[0]).filter((n) => !/^(sqlite_|_cf_)|_find_(data|idx|content|docsize|config)$/.test(n)); // 搜尋表帶出來的那幾張，拿掉搜尋表時會一起不見
   if (have.length) await db.exec(["PRAGMA defer_foreign_keys = on", ...have.sort((a, b) => place(a) - place(b)).map((n) => `DROP TABLE IF EXISTS ${q(n)}`)].join(";\n"));
 }
 async function migrate(db, folder) {

@@ -20,7 +20,8 @@ export const NEW = {
   events: { file: "hg-learn-events.sqlite", cloud: "hg-learn-events", folder: "apps/learn/migrations-events" },
   chat: { file: "hg-chat.sqlite", cloud: "hg-chat", folder: "apps/learn/migrations-chat" },
 };
-export const SKIP_TABLE = /^(sqlite_|_cf_|d1_migrations$)/;
+/** 資料庫自己的表，和搜尋用的特殊表（…_find 和它自己帶出來的那幾張）：搜尋的內容由背景工作從逐字稿重新做，不用搬。 */
+export const SKIP_TABLE = /^(sqlite_|_cf_|d1_migrations$)|_find(_(data|idx|content|docsize|config))?$/;
 
 const tablesOf = (db) =>
   new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name).filter((n) => !SKIP_TABLE.test(n)));
