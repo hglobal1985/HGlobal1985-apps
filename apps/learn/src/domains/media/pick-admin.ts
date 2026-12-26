@@ -1,7 +1,7 @@
 /** AI 挑封面：後台「AI 挑封面」那一頁，和編輯教材時的「AI 挑的五張」。 */
 import {
   type CandView, type CoverAiBoard, type CoverAll, type CoverCand, type CoverPick, type LessonPicks, type PickState,
-  COVER_AI_OFF, aiModel, claudeMicro, isClaude,
+  COVER_AI_OFF, aiModel, claudeMicro, isClaude, sayError,
 } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -31,7 +31,7 @@ async function names(b: Base, cat: Catalog, list: readonly PickRow[]): Promise<C
     const card = l?.course;
     const title = l ? l.title : files.get(r.target.slice(5));
     if (title === undefined) return [];
-    return [{ target: r.target, title, sub: card ? card.title : "雲端檔案", path: card ? (l!.no ? `${card.path}?${l!.no}` : card.path) : null, state: stateOf(r), note: r.note, at: r.at, chosen: r.chosen, manual: !!r.manual, items: candsOf(r).map(view) }];
+    return [{ target: r.target, title, sub: card ? card.title : "雲端檔案", path: card ? (l!.no ? `${card.path}?${l!.no}` : card.path) : null, state: stateOf(r), note: sayError(r.note), at: r.at, chosen: r.chosen, manual: !!r.manual, items: candsOf(r).map(view) }];
   });
 }
 /** GET /admin/cover-ai */
@@ -126,7 +126,7 @@ export const pickRoutes: Routes = [
 export async function lessonPicks(c: Ctx, l: Lesson): Promise<LessonPicks> {
   const [r, set, cat] = await Promise.all([rowOf(c, await c.catalog(), l), c.settings("coverAi"), c.catalog()]);
   const x = await shotOf(c, cat, nameOf(l));
-  return { state: stateOf(r), items: x ? candsOf(r).map(view) : [], note: r?.note ?? "", ...(set.on ? {} : { off: "AI 挑封面目前關著" }) };
+  return { state: stateOf(r), items: x ? candsOf(r).map(view) : [], note: sayError(r?.note ?? ""), ...(set.on ? {} : { off: "AI 挑封面目前關著" }) };
 }
 export async function pickLesson(c: Ctx, l: Lesson): Promise<LessonPicks> {
   const cat = await c.catalog();

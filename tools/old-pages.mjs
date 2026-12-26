@@ -118,7 +118,7 @@ export const OLD_FRONT = [
   ["/chat/add", "加好友", OWN],
   ["/chat/broadcast", "群發訊息", OWN],
   ["/chat/secretary", "秘書的訊息"],
-  ["/chat/to?m=1", "傳訊息給某一位", OWN],
+  ["/chat/to?m=1", "傳訊息給某一位"],
   ["/comments/1", "課程留言板"],
   ["/course/1", "課程頁"],
   ["/f/1", "儲存櫃的一個檔案"],

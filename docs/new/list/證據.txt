@@ -1,0 +1,309 @@
+舊功能逐項核對的證據：每一項真的在做事的程式。寫法和檢查方法看 tools/check-proof.mjs。
+3-001 看:admin/rooms.ts#today 看:admin/room-cards.tsx#RoomCards /admin/today 頁:/admin/all
+3-002 看:srv/kernel/app.ts#page: 看:admin/screen.tsx#code
+3-003 看:admin/find-sheet.tsx#找
+3-004 /admin/often 看:admin/often.tsx#often
+3-005 看:admin/bar.tsx#room
+3-006 看:admin/screen.tsx#help
+3-007 看:admin/setting/page.tsx#SaveBar 看:admin/setting/draft.ts#dirty
+3-008 看:admin/rail.tsx#rooms
+3-009 /admin/content /admin/content/look 看:admin/content/index.tsx#選
+3-010 看:admin/content/index.tsx#useMore 看:admin/speech/rows.tsx#useMore
+3-011 看:admin/system/index.tsx#Cloudflare
+3-012 /admin/log 表:audit 時:ops.sweep 看:admin/log/index.tsx#系統
+3-013 /admin/today /todos /admin/todos/seen 看:admin/today/index.tsx#later
+3-014 /orders/review 待:order
+3-015 id:review/count id:review/list id:review/decide 待:review
+3-016 待:dup id:dups/list id:dups/different
+3-017 /comments/:id/settle 待:talk
+3-018 /admin/depot/asks/:id 待:tag-ask
+3-019 /admin/fixes/:id 待:speechfix
+3-020 /imports/dups/:id 提:dups
+3-021 /recipes/:id/review 待:recipe
+3-022 /admin/speech/start 提:speech 看:admin/speech/now.tsx#failed
+3-023 /admin/schedule-remind 待:schedule 時:notices.course
+3-024 工:imports.lost 時:imports.lost 待:lost /imports/lost/:id/again
+3-025 待:name id:names/list id:names/decide 時:members.names
+3-026 待:couple id:couples/end
+3-027 /admin/watches 時:notices.watch
+3-028 /homework/total /notices/homework /notices/homework/read
+3-029 /admin/audience 看:admin/audience/index.tsx#身分
+3-030 /admin/audience 看:admin/audience/see.tsx#rule.heads
+3-031 看:admin/audience/see.tsx#系列卡、品牌卡
+3-032 看:admin/audience/topic-sheet.tsx#類
+3-033 看:admin/audience/courses-sheet.tsx#課
+3-034 看:admin/audience/see.tsx#看
+3-035 看:admin/audience/see.tsx#isNewBand
+3-036 看:admin/audience/reels.tsx#格 看:admin/audience/try-sheet.tsx#試
+3-037 /admin/settings/:group/log /admin/settings/:group/back
+3-038 /admin/audience/say 看:admin/audience/say.tsx#說
+3-039 /admin/words 工:words.read 時:words.read
+3-040 /admin/words/lessons/:id /admin/words/lessons/:id/read
+3-041 看:srv/domains/find/heads.ts#gate 看:sh/gate.ts#export
+3-042 看:sh/member.ts#outsider
+3-043 看:sh/gate.ts#mine
+3-044 /admin/cards /studio/series/:id/order /studio/brands/order /admin/settings/:group
+3-086 看:admin/music/index.tsx#試聽 /admin/settings/:group
+3-045 /admin/stats 時:stats.roll
+3-046 看:admin/stats/hours.tsx#點
+3-047 /admin/stats/top /track
+3-048 /admin/stats/own /admin/stats/own/off
+3-049 時:ops.mux /admin/stats/top
+3-050 看:admin/stats/from.tsx#來
+3-051 /admin/stats 看:srv/domains/stats/numbers.ts#orders
+3-052 /admin/settings/:group 看:srv/domains/stats/index.ts#stats
+3-053 /admin/reels-stats /admin/reels-stats/tip /admin/reels-stats/weight
+3-054 /admin/storage 時:ops.storage 工:ops.storage
+3-055 /admin/pictures
+3-056 看:srv/domains/stats/window.ts#export
+3-057 /admin/cost 時:ops.cost
+3-058 看:admin/cost/daily.tsx#days
+3-059 待:cost.paused 看:srv/kernel/guard.ts#guard
+3-060 /admin/cost/resume 看:admin/cost/alerts.tsx#恢復
+3-061 /admin/health /speed 提:slow 提:errors
+3-062 /client-errors 看:kit/data/report.ts#client-errors /admin/health/errors/:sig
+3-063 /admin/health/jobs/:kind /admin/health/crons/:name 提:cron-late 提:job-fail
+3-064 用:d/ops/logins.ts#noteLogin 用:d/ops/logins.ts#loginCheck 提:login 時:ops.apps 提:app-down
+3-065 /admin/ai/uses 看:admin/ai-uses/table.tsx#Row
+3-066 /admin/ai/uses/extra /ai/left
+3-067 /admin/ai 提:ai-80 提:ai-full
+3-068 /admin/search/try
+3-069 /admin/search-words
+3-070 /admin/terms /admin/terms/courses
+3-071 /admin/switches 頁:/admin/switches
+3-072 /admin/versions 看:srv/kernel/preview.ts#export
+3-073 /admin/switches 看:admin/switches/index.tsx#開
+3-074 /admin/backups/:id/restore /admin/backups/:id/diff 時:ops.backup 工:ops.restore
+3-075 時:ops.drill 工:ops.drill /admin/backups/drill
+3-076 時:ops.release /admin/versions/:id/back
+3-077 提:files-1tb 看:admin/locker/say.ts#月
+3-078 /admin/after/big 待:after.big
+3-079 /admin/after/old /admin/after/old/:file 看:mv/old-site.mjs#put
+3-080 /admin/after /admin/after/left 待:after.left
+3-081 /admin/switches 看:srv/domains/catalog/access.ts#noPrice
+3-084 /admin/schedules /admin/parking-lists /admin/reg-stats 頁:/admin/schedules 頁:/admin/parking 頁:/admin/reg-stats
+5-001 /chat 用:chat/home-store.ts#useHome 用:chat/row.tsx#ConvRow 頁:/chat
+5-002 用:chat/tabs.tsx#Tabs 用:d/chat/people.ts#relationsOf
+5-003 看:d/chat/list.ts#amgFirst /admin/settings/:group
+5-004 /chat/tag 用:chat/tag-sheet.tsx#TagSheet
+5-005 看:chat/page.tsx#只看未讀 看:chat/page.tsx#最舊
+5-006 /chat/:id/pin 用:d/chat/list.ts#setPin
+5-007 /chat/search 用:chat/search.tsx#Search
+5-008 用:notices/push-ask.tsx#PushAsk
+5-009 看:chat/room.tsx#TopBar
+5-010 用:chat/counts.ts#setCounts /notices/pulse
+5-011 用:d/chat/unread.ts#chatPulse /chat/live
+5-012 /chat/:id/send 用:chat/outbox.ts#sendText 用:chat/outbox.ts#pump
+5-013 用:chat/send-files.ts#sendFiles /files/uploads
+5-014 用:chat/cloud-pick.tsx#CloudPick 用:chat/course-pick.tsx#CoursePick
+5-015 用:chat/media.tsx#PersonCard 看:chat/plus.tsx#名片
+5-016 用:chat/media.tsx#Media 用:chat/media.tsx#FileCard
+5-017 /chat/link 用:d/chat/links.ts#linkCard
+5-018 用:chat/open-url.ts#openUrl
+5-019 用:chat/msg-menu.tsx#MsgMenu
+5-020 /chat/:id/recall 看:d/chat/talk.ts#unsend(
+5-021 /chat/share 工:chat.share 用:chat/forward.tsx#Forward
+5-022 /chat/:id/read 用:chat/bubble.tsx#NewLine 用:chat/bubble.tsx#DayPill
+5-023 /chat/:id/find /chat/:id/date 用:chat/find-bar.tsx#FindBar
+5-024 /chat/:id 用:chat/room-store.ts#olderRoom 用:chat/scroll.tsx#Scroller
+5-025 用:chat/face.tsx#Face
+5-026 用:chat/live.ts#startLive 用:d/notices/push.ts#pushTo
+5-027 /chat/friends /chat/code 用:chat/scan.tsx#Scan 用:chat/add-page.tsx#AddPage
+5-028 看:d/chat/people.ts#founder
+5-029 用:d/chat/people.ts#autoTabs
+5-030 工:chat.join 用:d/chat/merge.ts#merged
+5-031 用:d/chat/helpers.ts#helpers 用:chat/helper-frame.tsx#HelperFrame
+5-032 用:notices/todos.tsx#TodoCards /orders/review
+5-033 用:d/chat/helpers.ts#helpers 看:d/chat/helpers.ts#COMMENT_TYPES 通:comment
+5-034 /chat/line 用:chat/line-page.tsx#LinePage
+5-035 /notices 用:notices/page.tsx#Notices
+5-036 用:d/chat/hq.ts#isSecretary 看:chat/page.tsx#秘書
+5-037 看:d/chat/list.ts#HQ
+5-038 用:d/chat/hq.ts#setSecretaries /admin/settings/:group
+5-039 /chat/broadcast /chat/broadcast/count /chat/broadcast/options 用:chat/broadcast/page.tsx#BroadcastPage
+5-040 /chat/broadcast/test 看:chat/broadcast/page.tsx#預約 工:chat.bc.live
+5-041 工:chat.bc.push
+5-042 /chat/broadcast/:id/edit /chat/broadcast/:id/erase 工:chat.bc.sweep
+5-043 /chat/broadcast/:id/readers 用:chat/broadcast/history.tsx#History
+5-044 /chat/broadcast/access
+5-045 /notices /notices/read 用:d/notices/list.ts#noticePage
+5-046 /notices/pulse 用:chat/counts.ts#setCounts
+5-047 用:chat/banner.tsx#Banner
+5-049 工:studio.tell 通:reminder
+5-050 用:d/notices/subs.ts#announceFollow
+5-051 工:locker.tell 用:d/locker/tell.ts#tell
+5-052 工:studio.tell
+5-053 通:apply 通:role 工:orders.tell
+5-054 用:d/notices/remind.ts#remindCourses 時:notices.course 通:reminder
+5-055 用:d/notices/admin.ts#adminRoutes 表:push_log
+5-056 /admin/notices
+5-057 /admin/watches 時:notices.watch 用:d/notices/owner.ts#runWatches
+5-058 /notices/log 用:notices/log-page.tsx#SentLog
+5-059 /push/devices /push/key /push/renew 用:notices/push-ask.tsx#PushAsk
+5-060 /push/devices /push/devices/:id
+5-061 /push/test 用:d/notices/devices.ts#testPush
+5-062 看:notices/settings.tsx#手機卻沒跳出來
+5-063 看:sh/ring.ts#quietUntil 看:d/notices/push.ts#ringAt 時:notices.push
+5-064 /notices/settings 用:d/notices/prefs.ts#setPrefs
+5-065 時:notices.mail 用:d/notices/mail.ts#noticeMail /mail/unsub
+5-066 時:notices.monthly 用:d/notices/monthly-mail.ts#monthlyMail /admin/notices/monthly
+5-067 用:d/notices/mail-flush.ts#flushMail 提:email
+5-068 用:d/notices/todo.ts#remindTodos 時:notices.morning
+5-069 用:d/notices/remind.ts#remindSchedules /admin/schedule-remind
+5-070 /todos 待:order 待:talk 待:recipe
+5-071 用:notices/todos.tsx#TodoCards
+5-072 /notices/homework /homework/total /internal/notices 用:d/notices/homework.ts#homeworkNotices
+5-074 時:notices.sweep
+5-075 看:d/line/say.ts#"follow" 看:d/line/say.ts#"unfollow" 用:d/line/webhook.ts#webhook
+5-076 看:d/line/say.ts#isCodeText( 用:d/line/actions.ts#press /line/bind
+5-077 /line/auto 用:d/line/bind.ts#autoBind
+5-078 用:line/bind-page.tsx#BindPage /line/bind 頁:/line/bind
+5-079 用:d/line/bind.ts#unbind /admin/line/binds/:member
+5-080 用:d/line/hold.ts#holdOne 工:line.hold 工:line.catchup
+5-081 用:d/line/webhook.ts#webhook 用:d/line/inbox.ts#store 工:line.save
+5-082 用:d/line/summary.ts#batchText 用:d/line/cards.ts#savedCard
+5-083 用:d/line/actions.ts#press 看:d/line/actions.ts#level
+5-084 用:d/line/summary.ts#undoLabel 用:d/line/me.ts#undoDays
+5-085 用:d/line/poster.ts#newOffers 用:d/line/publish.ts#publishOne
+5-086 用:d/line/editor.ts#editorStart 用:d/line/editor.ts#editorPick
+5-087 用:d/line/stats.ts#statsText
+5-088 /admin/line/menu 用:d/line/menu.ts#showBoundMenu 用:d/line/menu.ts#hideBoundMenu
+5-089 /admin/line 用:d/line/admin.ts#saveLine
+5-090 看:d/line/say.ts#sticker
+5-091 /locker/wait/:id 用:locker/wait-page.tsx#WaitView
+5-092 工:line.save /locker/wait/:id
+5-093 時:line.inbox 用:d/line/sweep.ts#sweepInbox
+5-094 用:d/line/admin.ts#lineWatches 提:line
+5-095 看:d/locker/quota.ts#founder
+5-096 看:srv/shell/guide.ts#export 頁:/admin/open-guide
+5-097 用:locker/board.tsx#LockerBoard 用:d/locker/page.ts#myLocker /locker/me
+5-098 用:locker/core.ts#SORTS 用:locker/grid.tsx#useZoom
+5-099 /locker/search 用:d/locker/search.ts#searchFiles 用:locker/search-view.tsx#SearchView
+5-100 用:locker/add-sheet.tsx#useAdd /locker/files /locker/links /locker/folders
+5-101 /locker/folders/:id 用:d/locker/folders.ts#dropFolder 用:locker/folder-menu.tsx#FolderMenu
+5-102 用:locker/file-page.tsx#FileView /speech/file/:id /speech/file/:id/summary /locker/files/:id/facts
+5-103 看:files/viewer/office.web.tsx#docx 看:files/viewer/pdf.web.tsx#pdf 用:files/viewer/zip.ts#zipDir
+5-104 /locker/level 用:d/locker/see.ts#levelIn 用:locker/level-sheet.tsx#LevelSheet
+5-105 /locker/people /locker/options 用:locker/rule-fields.tsx#RuleFields
+5-106 /locker/settings 用:locker/settings-sheet.tsx#SettingsSheet
+5-107 用:locker/select.tsx#SelectBar /locker/move /locker/delete /locker/level
+5-108 用:locker/select.tsx#PasteBar
+5-109 /locker/files/:id/replace 用:locker/replace.tsx#useReplace
+5-110 /locker/bin /locker/restore 時:locker.clean 用:locker/bin-sheet.tsx#BinSheet
+5-111 用:locker/core.ts#sharePath 用:d/locker/spot.ts#fileSpot
+5-112 用:d/locker/codes.ts#heldCode
+5-113 用:d/locker/see.ts#mustSee
+5-114 用:locker/quota.tsx#TierRows
+5-115 /admin/locker 用:d/locker/quota.ts#levelFor
+5-116 提:files-1tb
+5-117 用:locker/terms.tsx#TermsSheet
+5-118 用:d/locker/codes.ts#newCodes
+5-119 用:locker/oa-bar.tsx#OaBar
+5-120 用:d/locker/folders.ts#chatFolder /locker/settings
+5-121 用:locker/file-menu.tsx#useFileMenu
+5-122 /locker/files/:id/publish 用:locker/publish-sheet.tsx#PublishSheet
+5-123 用:d/locker/files.ts#editFile 用:locker/name-sheet.tsx#NameSheet
+5-124 用:d/locker/facts.ts#facts 用:locker/info.tsx#Info
+5-125 工:locker.fill 工:preview.make /locker/files/:id/thumb
+5-126 /locker/of/:member 用:locker/owner-card.tsx#OwnerCard
+5-127 看:locker/owner-card.tsx#訂閱 用:me/fans-sheet.tsx#FansSheet
+5-128 /comments 看:locker/file-page.tsx#Talk
+5-129 /channel/events 用:channel/seen.ts#useSeen
+5-130 /channel 用:d/locker/feed.ts#feed 用:d/locker/rank.ts#lineUp 用:channel/preview.tsx#Preview 頁:/channel
+5-131 /admin/channel 用:d/locker/admin.ts#saveChannel
+5-132 /admin/locker/stats
+5-133 /admin/locker/exceptions
+5-134 /admin/line/binds /admin/line/binds/:member
+5-135 看:admin/share/index.tsx#SettingPage /admin/settings/:group
+5-136 看:sh/locker.ts#title
+5-137 /admin/locker
+2-005 看:st/run/sound.ts#export
+2-010 看:st/run/feeds.ts#export 用:st/run/offline.ts#readySw
+2-015 看:st/run/captions.ts#cueAt
+2-017 /likers 用:social/talk/likers.tsx#LikersSheet
+2-021 /reels/events 看:st/run/track.ts#track
+2-022 用:d/reels/weave.ts#slotsOf 用:d/reels/grids.ts#posterGrid
+2-023 看:sh/settings/watch.ts#請訪客登入 用:d/reels/weave.ts#slotsOf
+2-025 用:reels/settings.tsx#ReelSettings
+2-027 看:admin/audience/reels.tsx#格
+2-028 用:d/reels/clips.ts#clipReel 用:d/reels/pass.ts#dayClip
+2-030 用:d/media/openers.ts#sweepOpeners /admin/openers
+2-034 用:play/course/people.tsx#People 用:people/person-page.tsx#PersonPage
+2-039 用:play/course/finder.tsx#Finder /courses/:id/said
+2-043 /materials/:id/open 用:d/media/dl.ts#download
+2-047 看:play/course/head.tsx#留言
+2-052 /courses/:id/open 用:play/course/about.tsx#Around
+2-053 /courses/:id/hide
+2-060 用:d/play/open.ts#openCourse
+2-062 用:play/player/mini.tsx#Mini 用:play/player/look.ts#dragged
+2-065 用:speech/lines.tsx#SpeechLines
+2-066 看:play/player/lock-screen.web.ts#mediaSession
+2-072 看:play/player/controls.tsx#影片打不開
+2-073 用:d/media/ganjing.ts#gjPage /gj/:file
+2-074 用:d/media/mux.ts#muxShotUrl 用:play/player/controls.tsx#Cover
+2-077 /me/cc-style 用:play/captions/page.tsx#CaptionSettings
+2-078 用:d/play/captions.ts#captions
+2-081 用:ask/cards.tsx#CardsPart 用:ask/quiz.tsx#Quiz 用:d/ask/cards.ts#makeCards
+2-083 用:d/play/watch.ts#saveWatch /watch
+2-088 看:social/talk/row.tsx#Like
+2-091 /comments/:id/report /comments/:id/block
+2-093 用:social/talk/use-talk.ts#useTalk
+4-005 用:studio/clash-sheet.tsx#ClashSheet
+4-010 用:d/studio/view.ts#copyOf
+4-013 用:d/studio/rules.ts#canOf
+4-020 用:d/studio/move.ts#gather
+4-024 用:studio/actions.ts#removeLessons 用:studio/actions.ts#duplicate
+4-027 /admin/speakers/:id 用:d/people/admin.ts#speakerEdit
+4-034 /studio/series/:id/apply /studio/series/:id/roster
+4-043 用:d/studio/bulk.ts#deleteAll 時:media.sweep
+4-048 用:d/media/store.ts#squeeze /admin/pictures
+4-052 用:d/media/store.ts#usedKeys
+4-053 工:media.shrink 用:d/media/shrink.ts#shrinkSome
+4-054 用:d/media/avif.ts#avifToPng
+4-059 時:media.picks 工:media.pick /admin/cover-ai/use
+4-063 用:studio/imports/rule-form.tsx#WhenForm
+4-064 用:d/imports/sync.ts#runSync 提:syncs
+4-072 用:d/media/videos.ts#findVideo
+4-074 用:d/media/ganjing.ts#gjFind
+4-075 用:d/locker/grab.ts#grab 用:d/studio/probe.ts#probe
+4-087 看:srv/domains/depot/index.ts#tags 工:depot.tell
+4-099 用:d/media/dl.ts#openFile 用:d/media/range.ts#sendFile
+4-102 /admin/settings/:group 頁:/admin/speech-settings
+4-107 /admin/speech/sound /admin/yt-audio/test
+4-109 看:sh/ai.ts#transcribe 用:d/ai/uses.ts#takeUse /admin/ai/uses/extra
+4-112 用:speech/fix-sheet.tsx#FixSheet /admin/fixes/:id 工:speech.learn
+4-114 /me/glossary 用:speech/my-glossary.tsx#MyGlossary
+4-116 用:d/speech/youtube.ts#pullYoutube 用:d/speech/audio.ts#whyOf /speech/file/:id/start
+4-117 用:d/ask/cards.ts#makeCards 用:ask/cards-edit.tsx#EditCards
+4-120 用:admin/openers/cut-sheet.tsx#CutSheet /studio/shorts
+4-124 時:imports.lost 工:imports.lost 用:d/imports/lost.ts#checkLost
+4-125 看:d/ai/pictures.ts#readPhoto 用:d/ai/pictures.ts#readImages 時:ai.pictures
+4-133 用:d/people/admin.ts#speakerHints /admin/speakers/:id/skip
+4-139 看:app/shell/faces-core.ts#faceNow 用:people/photos.tsx#PersonPhotos /faces
+6-004 用:d/home/tasks.ts#tasksFor /home 看:home/page.tsx#did
+6-007 用:d/home/data.ts#daysStmt
+6-009 用:d/achieve/rank.ts#groveOf 時:achieve.month 用:home/parts.tsx#Grove
+6-010 用:home/parts.tsx#Steps
+6-011 用:d/home/page.ts#quoteOf
+6-026 用:d/find/words.ts#wordGroups /search/more
+6-035 看:find/page.tsx#useVoice(
+6-039 用:d/find/words.ts#searchLog /admin/search-log
+6-047 用:centers/parking-rows.tsx#ParkingRows /parking-lists
+6-059 用:d/find/tally.ts#tallyOf
+6-062 /courses/:id/helper-invites 看:d/orders/join.ts#invite
+6-068 /courses/:id/roster.csv
+6-075 看:sh/gate.ts#founder 看:d/locker/quota.ts#founder 看:d/chat/people.ts#founder
+6-079 /lists/:id/share /lists/:id/copy
+6-081 看:d/lists/data.ts#badge 用:d/lists/data.ts#quotaOf
+6-088 用:d/albums/view.ts#albumHome
+6-095 看:albums/wall.tsx#zoom
+6-101 用:d/recipes/links.ts#recipeAt
+6-102 /recipes/:id/author 用:recipes/author-sheet.tsx#AuthorSheet
+6-116 用:me/look-sheet.tsx#LookSheet
+6-117 看:app/shell/bars.tsx#viewAs
+6-123 看:d/achieve/facts.ts#lessons 用:d/achieve/badges.ts#badgeTargets
+6-126 用:d/home/team.ts#teamPage /me/team/:id/ask /me/team/:id/flower
+5-048 不做（看過就自動已讀）
+5-073 不做（全站沒有繳費；通知種類留給舊紀錄看）
+5-138 不做（杜杜龍同意拿掉）
+5-139 不做（杜杜龍同意拿掉）

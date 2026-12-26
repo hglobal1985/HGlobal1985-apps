@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APPS, appState, checkApps } from "../src/domains/ops/apps.ts";
+import { loginWatch } from "../src/domains/ops/logins.ts";
 import { brokenBy, RETRY, watchRelease } from "../src/domains/ops/release.ts";
 import { sweepOps } from "../src/domains/ops/sweep.ts";
 import { watches } from "../src/domains/ops/watches.ts";
@@ -44,6 +45,21 @@ test("量到的速度只記次數；亂寫的不收；健康頁只有超級管�
   assert.match(lamp.text, /^按下去，YouTube 影片開始動 \d+\.\d 秒（目標 2 秒）$/, "只寫比目標慢的");
   assert.deepEqual(["open", "page"].map((k) => body.speed.find((s) => s.kind === k)!.state), ["ok", "unknown"]);
   assert.deepEqual(body.mishaps.map((m) => [m.kind, m.n, m.days.length]), [["offline", 0, 14], ["saved", 1, 14]]);
+});
+
+test("登入成不成功：帶回大門算沒成功；按取消、帳號停用不算；沒成功的比成功多就通知", async () => {
+  const w = await world();
+  const back = (q: string) => w.app.fetch(new Request(`https://learn.hglobal1985.com/api/v3/session/callback?state=x&back=/me&${q}`), w.env, w.exec);
+  const lamp = async () => (await w.as("super").get<HealthPage>("/admin/health")).body.checks.find((c) => c.key === "login")!;
+  assert.equal((await lamp()).state, "unknown");
+  for (const why of ["cancelled", "off", "failed", "expired", "failed", "failed"]) await back(`error=${why}`);
+  await w.drain();
+  assert.deepEqual([(await lamp()).state, (await lamp()).text], ["ok", "昨天和今天成功 0 次、沒成功 4 次"]);
+  assert.deepEqual(await loginWatch.run(job(w)), []);
+  await back("error=failed");
+  await w.drain();
+  assert.equal((await lamp()).state, "bad");
+  assert.deepEqual((await loginWatch.run(job(w))).map((x) => x.label), ["成功 0 次，沒成功 5 次"]);
 });
 
 test("錯誤：七天內同一種合成一筆；標示處理過就排到後面，之後又發生會再出現", async () => {

@@ -25,7 +25,7 @@ export function Around({ page }: { page: CoursePage }) {
         <SheetRow key={h.name} icon="business-outline" title={h.name} subtitle="主辦" href={h.path ?? undefined} />
       ))}
       {place ? (
-        <SheetRow icon="location-outline" title={place.address} subtitle="點一下複製地址" onPress={() => void copyText(place.address, "已複製地址")} right={<Button size="small" variant="secondary" label="導航" onPress={() => openOutside(mapOf(place.mapUrl, place.address))} />} />
+        <SheetRow icon="location-outline" title={place.address} subtitle="點一下複製地址" onPress={() => void copyText(place.address, "已複製地址")} action={<Button size="small" variant="secondary" label="導航" onPress={() => openOutside(mapOf(place.mapUrl, place.address))} />} />
       ) : null}
       {page.can.roster ? <SheetRow icon="people-outline" title={card.needsEnroll ? "報名名單" : "訂閱名單"} href={`/course/${card.id}/roster`} /> : null}
       {poster ? <Viewer shots={[{ id: shot, src: card.edm!.src, title: card.title, path: `/album/course/${card.id}/${shot}` }]} onClose={() => setPoster(false)} /> : null}

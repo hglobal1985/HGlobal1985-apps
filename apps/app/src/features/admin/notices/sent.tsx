@@ -1,13 +1,15 @@
 /** 有沒有送到：多少人開了通知、最近七天送到幾次、哪一種手機、信寄出去幾封。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { Card, CardGrid, EmptyState, FormBlock, ListRow, Text } from "@kit/ui";
+import { Card, CardGrid, EmptyState, Fold, FormBlock, ListRow, Text } from "@kit/ui";
 import type { NoticeHealth } from "@shared/talk.ts";
 import { addDays, twDay } from "@shared/time.ts";
+import { CHECK } from "@/features/notices/push-check.ts";
 import { DayBars } from "../parts/day-bars.tsx";
 import { Cols } from "../setting/cols.tsx";
 import { MAIL_KIND, VENDOR } from "./say.ts";
 
+const PHONES = [["ios", "iPhone、iPad"], ["android", "安卓手機"], ["desk", "電腦"]] as const;
 const num = (n: number): string => n.toLocaleString("en-US");
 export default function Sent({ x }: { x: NoticeHealth }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(twDay(), i - 6));
@@ -55,6 +57,19 @@ export default function Sent({ x }: { x: NoticeHealth }) {
                 <EmptyState compact icon="mail-outline" title="這七天沒有寄信" />
               )}
             </FormBlock>
+            <Fold title="有人說手機沒跳通知" sub="送到了卻沒出現，請他檢查這幾項">
+              {PHONES.map(([os, name]) => (
+                <View key={os} style={{ gap: 4 }}>
+                  <Text bold>{name}</Text>
+                  {CHECK[os].map((x, i) => (
+                    <Text key={x} variant="callout">{`${i + 1}. ${x}`}</Text>
+                  ))}
+                </View>
+              ))}
+              <Text variant="caption" tone="muted">
+                他也可以在「我的 › 設定 › 通知設定」按「傳一則測試通知給我」，馬上看到每一台有沒有送到。
+              </Text>
+            </Fold>
           </>
         }
       />

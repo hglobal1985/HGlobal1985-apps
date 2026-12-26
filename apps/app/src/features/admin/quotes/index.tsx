@@ -37,7 +37,7 @@ export default function Quotes() {
             keyOf={(x) => x.id}
             rowHeight={64}
             empty={<EmptyState icon="chatbox-ellipses-outline" title={q ? "找不到這一句" : "還沒有金句"} body={q ? undefined : "加了以後，會隨機出現在首頁和 LINE 分享卡片的第二行。"} />}
-            render={(x) => <ListRow line title={x.text} titleLines={3} onPress={() => setOpen(x)} right={<IconButton icon="trash-outline" label={`刪掉「${x.text}」`} onPress={() => drop(x)} />} />}
+            render={(x) => <ListRow line title={x.text} titleLines={3} onPress={() => setOpen(x)} action={<IconButton icon="trash-outline" label={`刪掉「${x.text}」`} onPress={() => drop(x)} />} />}
           />
         </>
       )}
