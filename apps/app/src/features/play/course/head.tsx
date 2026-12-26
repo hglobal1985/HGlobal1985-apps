@@ -36,7 +36,8 @@ export function Head({ page }: { page: CoursePage }) {
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
             {card.series ? (
-              <Press href={`/series/${card.series.id}`} squeeze="none">
+              // 字只有 20 高，手指不好按：四周多出來的留白也算（用負的外距抵掉，版面不變）。
+              <Press href={`/series/${card.series.id}`} squeeze="none" style={{ paddingVertical: 13, marginVertical: -13, paddingHorizontal: 8, marginHorizontal: -8 }}>
                 <Text variant="callout" tone="accent" bold>
                   {card.series.name}
                 </Text>

@@ -58,7 +58,7 @@ export function cover(o: { pic: Pic | null; title: string; tint?: string; w: num
   const top = o.when && small ? 18 : 0;
   const [day, night] = covers[o.tint ?? ""] ?? covers.sage!;
   const size = fitBlock(o.title, o.w - pad * 2, h - pad * 2 - top, Math.min(44, o.w * 0.125), 10);
-  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="--a:${day[0]};--b:${day[1]};--c:${night[0]};--e:${night[1]};--z:${size};padding:${Math.round(pad + top)}px ${Math.round(pad)}px ${Math.round(pad)}px">${esc(o.title)}</div>`;
+  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="--a:${day[0]};--b:${day[1]};--c:${night[0]};--e:${night[1]};--z:${(size / o.w * 100).toFixed(2)};padding:${top}px 7% 0">${esc(o.title)}</div>`;
   const when = o.when ? `<b class="wh${small ? " sm" : ""}${o.when.over ? " ov" : ""}">${esc(o.when.label)}</b>` : "";
   const lock = o.lock ? `<div class="lk">${ic(d, "lock-closed", small ? 20 : 34)}${p(small ? "t7 c2" : "t5", o.lock, small ? "" : "font-weight:700")}</div>` : "";
   return `<div class="cv"${o.radius ? ` style="border-radius:${o.radius}px"` : ""}>${face}${when}${lock}${o.time ? `<b class="dk" style="bottom:${o.progress ? 10 : 6}px">${esc(o.time)}</b>` : ""}${o.progress ? bar(o.progress, "position:absolute;left:0;right:0;bottom:0;--pc:var(--go);--z:5") : ""}</div>`;

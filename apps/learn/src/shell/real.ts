@@ -4,6 +4,7 @@
  */
 import type { CoursePage } from "../../../../packages/shared/src/watch/course.ts";
 import type { HomePage } from "../../../../packages/shared/src/walk/home.ts";
+import type { JoinPage } from "../../../../packages/shared/src/walk/order.ts";
 import { COURSE_CSS, HOME_CSS, REAL_CSS } from "../../../app/stage/view/real/css.ts";
 import { realCourse } from "../../../app/stage/view/real/course.ts";
 import { realHome } from "../../../app/stage/view/real/home.ts";
@@ -20,7 +21,7 @@ export function realOf({ path, search, at, boot, assets, ua, ms }: Ask, wrong: (
     const home = path === "/home" ? (boot.data["/home"] as HomePage | undefined) : undefined;
     if (home) return styled(HOME_CSS, realHome(home, d));
     const course = at?.kind === "course" ? (boot.data[`/courses/${at.id}`] as CoursePage | undefined) : undefined;
-    return course ? styled(COURSE_CSS, realCourse(course, { ...d, search })) : "";
+    return course ? styled(COURSE_CSS, realCourse(course, { ...d, search, join: boot.data[`/courses/${course.card.id}/join`] as JoinPage | undefined })) : "";
   } catch (e) {
     wrong(e);
     return "";
