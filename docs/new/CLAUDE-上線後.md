@@ -26,7 +26,7 @@
 
 ## 開工、合併、部署
 1. 先看 `docs/pending-decisions.md`（等杜杜龍決定的事、每一個決定的正本）和還開著的 PR；從最新的 `main` 開 `claude/…` 分支，先開草稿 PR。
-2. 寫法照 `docs/new/`（目錄在 `docs/new/README.md`）。一個功能一個資料夾；新表、新工作、新通知都登記在自己的資料夾裡，漏了檢查會擋。
+2. 寫法照 `docs/new/`（目錄在 `docs/new/README.md`）。一個功能一個資料夾；新表、新工作、新通知都登記在自己的資料夾裡，漏了檢查會擋。繳作業、點餐、`packages/ui` 照舊的寫法，規則在 `docs/rules/`（`homework-app.md`、`hglobal-join.md`、`shared-ui.md`）。
 3. 合併前一定跑 `npm run check:new`；有動到繳作業、點餐、`packages/ui` 再加 `npm run check:all`。只改文件的不用跑。
 4. 部署只用（會自己檢查、試新版、壞了自己換回來；不可以手動拼 `wrangler deploy`）：
    - 行動大學 `npm run deploy -w @hg/learn`（先看不換版：加 `-- --preview`）

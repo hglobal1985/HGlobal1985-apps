@@ -51,3 +51,10 @@
 - `packages/server-shared/src/central-ask.ts`（`createCentralFetch`、`isUnknown`、`retryAfterMs`）：什麼算答案、什麼時候重問、429 暫停。伺服器與三款 App 的前台都用它，不可以直接 `fetch` 會員中心。
 - `packages/server-shared/src/request-scope.ts`（`runInRequest`、`background()`、`inBackground()`、`createTurns()`）：每個請求自己的背景工作、同一件事同時只問一次（不共用還沒完成的等待）。
 - `central-service.ts`、`central-verify.ts`、`packages/ui/src/lib/central-client.ts` 都已改用。規則見 member-central.md「會員中心沒有回答＝暫時不知道」。
+
+## 共用規矩（`apps/homework-app/tests/shared-rules.test.ts` 自動檢查，違反就不能合併）
+- 確認視窗的標題有「刪除、清除、永久、還原」：一律用 `confirmDanger()`，打字輸入 ok 才能按確定（杜杜龍 2026-12-04 永久）。
+- 圖示一律寫 `import Ionicons from "@expo/vector-icons/Ionicons"`：從根引入會多下載約 470 KB。
+- 不可以清空整個瀏覽器儲存（`localStorage.clear()` 這一類）：會把登入一起清掉，會員就被登出。
+- 返回＝回到真正的上一頁：同一頁裡的切換用 `replace` 或 `setParams`，不可以推一頁自己上去（杜杜龍 2026-12-17 永久）。
+- 橫的還是直的一律用 `useIsLandscape()`，不可以比寬和高：iPhone 打開鍵盤時畫面會變矮，比了會把整個畫面拆掉重來。
