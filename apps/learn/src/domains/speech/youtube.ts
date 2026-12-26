@@ -249,7 +249,7 @@ export async function keepUploaded(b: Base, video: string, from: string): Promis
 export async function pullYoutube(b: Base, video: string, say: Say): Promise<string> {
   const had = await keptAudio(b, video);
   if (had) return had;
-  if (!(await b.settings("ytAudio")).on) throw new Later(6 * 3600, "「YouTube 取得聲音」現在關著");
+  if (!(await b.settings("ytAudio")).on) throw new Later(6 * 3600, "「YouTube 聲音」現在關著");
   const ways = await waysNow(b);
   const nap = resting(ways);
   if (nap) throw new Later(Math.max(60, (nap.until - Date.now()) / 1000), nap.why);

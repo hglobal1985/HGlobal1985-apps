@@ -11,8 +11,8 @@ import { IconButton } from "./icon-button.tsx";
 import { Press } from "./press";
 import { Text } from "./text.tsx";
 
-export type DateSelectProps = { label: string; value: string | null; onChange: (v: string | null) => void; clearable?: boolean; min?: string; max?: string; placeholder?: string; hint?: string; disabled?: boolean };
-export function DateSelect({ label, value, onChange, clearable, min, max, placeholder = "選日期", hint, disabled }: DateSelectProps) {
+export type DateSelectProps = { label: string; value: string | null; onChange: (v: string | null) => void; clearable?: boolean; min?: string; max?: string; placeholder?: string; hint?: string; disabled?: boolean; /** 還沒選過時，月曆先停在這一天的那個月（生日從四十年前開始找，不用一直往回翻）；給了就不放「今天」。 */ start?: string };
+export function DateSelect({ label, value, onChange, clearable, min, max, placeholder = "選日期", hint, disabled, start }: DateSelectProps) {
   const { c, look, sz, sp } = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -34,18 +34,18 @@ export function DateSelect({ label, value, onChange, clearable, min, max, placeh
       ) : null}
       {open ? (
         <BottomSheet title={label} onClose={() => setOpen(false)}>
-          <Month value={value} onChange={onChange} clearable={clearable} min={min} max={max} />
+          <Month value={value} onChange={onChange} clearable={clearable} min={min} max={max} start={start} />
         </BottomSheet>
       ) : null}
     </View>
   );
 }
-function Month({ value, onChange, clearable, min = "1920-01-01", max = "2100-12-31" }: Pick<DateSelectProps, "value" | "onChange" | "clearable" | "min" | "max">) {
+function Month({ value, onChange, clearable, min = "1920-01-01", max = "2100-12-31", start }: Pick<DateSelectProps, "value" | "onChange" | "clearable" | "min" | "max" | "start">) {
   const { c, sz, sp } = useTheme();
   const close = useSheetDismiss();
   const now = today();
-  const start = parts(value ?? (now > max ? max : now < min ? min : now));
-  const [[y, m], go] = useState<[number, number]>([start[0], start[1]]);
+  const [y0, m0] = parts(value ?? start ?? (now > max ? max : now < min ? min : now));
+  const [[y, m], go] = useState<[number, number]>([y0, m0]);
   const [y1, y2] = [parts(min)[0], parts(max)[0]];
   const years = Array.from({ length: y2 - y1 + 1 }, (_, i) => String(y2 - i));
   const pick = (d: string | null) => close(() => onChange(d));
@@ -86,9 +86,11 @@ function Month({ value, onChange, clearable, min = "1920-01-01", max = "2100-12-
         })}
       </View>
       <View style={{ flexDirection: "row", gap: sp(10) }}>
-        <View style={{ flex: 1 }}>
-          <Button label="今天" variant="secondary" fullWidth disabled={now < min || now > max} onPress={() => pick(now)} />
-        </View>
+        {start ? null : (
+          <View style={{ flex: 1 }}>
+            <Button label="今天" variant="secondary" fullWidth disabled={now < min || now > max} onPress={() => pick(now)} />
+          </View>
+        )}
         {clearable && value ? (
           <View style={{ flex: 1 }}>
             <Button label="清掉日期" variant="cancel" fullWidth onPress={() => pick(null)} />

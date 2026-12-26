@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { type FindPerson, isListed } from "../../shared.ts";
+import { type FindPerson, inOurSystem, isListed } from "../../shared.ts";
 import { type Person, pubUrl } from "../catalog/index.ts";
 
 /** 沒對到會員的人，獎銜和職稱用最近一次上台時寫的。 */
@@ -28,7 +28,7 @@ export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
   const out = new Map<string, FindPerson & { level: number }>();
   for (const { p, n } of list) {
     const card = p.member ? cards.get(p.member) : undefined;
-    const ours = !!card?.system?.includes("寰宇");
+    const ours = inOurSystem(card);
     if (!ours && !reach.all) continue;
     // 同一位會員有兩種寫法（本名、暱稱）時只列一次。
     const key = card?.id ?? p.id;

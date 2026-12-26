@@ -2,7 +2,7 @@
  * 專有名詞：聽錯的寫法 → 正確寫法。只在顯示和搜尋時換字，存著的原文不動：詞庫多一條，以前轉好的全部跟著變，不用重做。
  * 這裡是純計算；存取在 glossary.ts。
  */
-import { SPEECH_WORD, type SpeechTerm, type SpeechWord, type WordKind, uniq, wordKind } from "../../shared.ts";
+import { SPEECH_WORD, type SpeechTerm, type SpeechWord, type WordKind, speechDiff, uniq, wordKind } from "../../shared.ts";
 
 const tidy = (s: unknown, max: number): string => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const long = (s: string): number => [...s].length;
@@ -66,15 +66,11 @@ export function hintOf(words: readonly Pick<SpeechWord, "term" | "hint">[], more
 // ---------- 改錯字時學到的詞 ----------
 /** 只留有改到的那一段（前後一樣的去掉，各留 around 個字當上下文）：省 AI 用量，也不會被沒改的字干擾。完全沒改＝空的。 */
 export function changedPart(before: string, after: string, around = 24, max = 3000): { before: string; after: string } {
-  const [a, b] = [[...before], [...after]];
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  if (head === a.length && head === b.length) return { before: "", after: "" };
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const from = Math.max(0, head - around);
-  const cut = (x: string[]): string => x.slice(from, Math.max(from, x.length - Math.max(0, tail - around))).slice(0, max).join("");
-  return { before: cut(a), after: cut(b) };
+  const [head, was, now, tail] = speechDiff(before, after);
+  if (!was && !now) return { before: "", after: "" };
+  const [h, t] = [[...head].slice(-around).join(""), [...tail].slice(0, around).join("")];
+  const cut = (x: string): string => [...h, ...x, ...t].slice(0, max).join("");
+  return { before: cut(was), after: cut(now) };
 }
 /** 能不能進詞庫：錯字至少兩個字（太短會亂改別的句子）、不能和正確寫法一樣。 */
 export function cleanTerm(v: unknown): SpeechTerm | null {

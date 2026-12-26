@@ -2,8 +2,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProfileView } from "../src/members/view.ts";
-import type { BadgeLooks } from "../../../packages/shared/src/walk/me.ts";
-import { viewerAnswer, warmUp } from "../src/roster/handler.ts";
 import { SYSTEM, U1, U2 } from "../dev/seed.ts";
 import { as, bigScans, noticesOf, rowsOf, world } from "./world.ts";
 
@@ -22,7 +20,7 @@ test("我的資料：每一欄現在的值、給人看的字、夫妻、代碼",
   assert.equal(v.name, "林示範");
   assert.equal(v.kind, "partner");
   assert.deepEqual([v.code, v.codeShown, v.needsSetup, v.missing], ["TW1000007-1", true, false, []]);
-  assert.deepEqual([v.fields.education_center!.text, v.fields.rank!.text, v.fields.education_system!.text], ["示範一中心", "白金", "H-Global1985"]);
+  assert.deepEqual([v.fields.education_center!.text, v.fields.rank!.text, v.fields.education_system!.text], ["示範一中心", "白金", "寰宇"]);
   assert.deepEqual(v.fields.upline_diamond!.value, { id: "super", text: "杜示範" });
   assert.equal(v.couple?.name, "陳示範");
   assert.equal(v.couple?.mode, "shared");
@@ -219,22 +217,4 @@ test("上手打的名字有兩位這樣叫：把每一位列出來請他選，�
   assert.match(d.choices.find((x) => x.id === "sound")!.sub, /示範一中心/);
   const r = await me.ok<{ profile: { fields: Record<string, { text: string }> } }>("me/save", { fields: { upline_platinum: { id: "sound" } } });
   assert.equal(r.profile.fields.upline_platinum!.text, "同名範例");
-});
-
-test("獎章樣式：挑了別套只換自己看到的；名片上一律是預設那一套，也可以換回預設", async () => {
-  const w = await world();
-  const me = await as(w, "partner");
-  const { looks } = await me.ok<BadgeLooks>("me/looks");
-  assert.deepEqual(looks.map((x) => [x.id, x.main]), [["2019_A60_PHOTO", true], ["2016", false]]);
-  assert.match(looks[1]!.badges.Platinum!.url, /\/badges\/2016\/Platinum\.png\?v=1$/);
-  const answer = async () => {
-    const a = (await viewerAnswer(w.roster, "https://id.example.com", (await warmUp(w.roster)).ladder, "partner", new Date().toISOString()))!;
-    return [a.look, /badges\/([^/]+)/.exec(a.card.badge!.url)![1]];
-  };
-  assert.deepEqual(await answer(), [null, "2019_A60_PHOTO"]);
-  assert.equal((await me.ok<Got>("me/badge", { set: "2016" })).profile.badgeSet, "2016");
-  assert.deepEqual(await answer(), ["2016", "2019_A60_PHOTO"], "名片還是預設的，本人另外知道要換哪一套");
-  await me.no("me/badge", { set: "沒有這套" }, "not_found");
-  await me.ok("me/badge", { set: null });
-  assert.deepEqual(await answer(), [null, "2019_A60_PHOTO"]);
 });

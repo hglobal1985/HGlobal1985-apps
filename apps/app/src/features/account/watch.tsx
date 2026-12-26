@@ -1,7 +1,7 @@
 /**
  * 每一頁都在跑的會員小程式（shell/always.tsx 載入），畫面上沒有東西：
  * ①從別人的邀請連結來的，記下是誰，跟伺服器說有人點了 ②要做的事得先有基本資料，帶他去填 ③記一下用哪一種手機（一小時一次）
- * ④有空時先把通行證下載好：會場常常沒有網路，到了門口才打不開就來不及了。
+ * ④有空時先把通行證下載好：會場常常沒有網路，到了門口才打不開就來不及了 ⑤自己挑過獎章樣式的，換成他那一版。
  */
 import { usePathname } from "expo-router";
 import { useEffect } from "react";
@@ -15,6 +15,7 @@ import { kv } from "@kit/store";
 import { warmQr } from "@kit/ui";
 import { DEVICE_EVERY_MS } from "@shared/device.ts";
 import { INVITE_CODE, INVITE_PARAM } from "@shared/invite.ts";
+import { wear } from "./badges/sets.ts";
 import { deviceNow, firstUrl, pageTitle } from "./device";
 import { keepRef } from "./invite/ref.ts";
 
@@ -48,7 +49,7 @@ async function noteDevice(id: string): Promise<void> {
 }
 
 export default function AccountWatch() {
-  const { viewer, viewAs } = useSession();
+  const { state, viewer, viewAs } = useSession();
   const id = viewAs ? undefined : viewer?.id;
   const asked = askedSetup.use();
   const path = usePathname();
@@ -73,6 +74,11 @@ export default function AccountWatch() {
     }, WARM_AFTER);
     return () => clearTimeout(t);
   }, [id]);
+  const badges = viewer?.badgeSet ?? null;
+  useEffect(() => {
+    // 還不知道是誰（剛打開、沒有網路）：先照手機裡記的
+    if (state === "guest" || state === "member") void wear(state === "member" ? badges : null);
+  }, [state, badges]);
   useEffect(() => {
     if (asked) go(`/me/join?back=${encodeURIComponent(herePath())}`);
   }, [asked]);

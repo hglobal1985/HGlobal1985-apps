@@ -1,7 +1,7 @@
 /** 獎銜階梯和獎章圖。一百多筆、很少改，記在記憶體一分鐘。 */
 import type { D1Database, D1PreparedStatement, D1Result } from "../../../../packages/shared/src/cloud.ts";
+import type { BadgeSet } from "../../../../packages/shared/src/id-api.ts";
 import type { Badge, RankStep } from "../../../../packages/shared/src/member.ts";
-import type { BadgeLook } from "../../../../packages/shared/src/walk/me.ts";
 import { shortRank } from "../members/rank-names.ts";
 
 type RankRow = { code: string; name: string; level: number; active: number };
@@ -58,14 +58,9 @@ export function badgeOf(issuer: string, l: Ladder, chosen: string | null | undef
   };
 }
 
+/** 每一套樣式：名字、是不是預設的、每個獎銜的圖。 */
+export const badgeSets = (issuer: string, l: Ladder): BadgeSet[] =>
+  l.sets.map((s) => ({ id: s.id, name: s.name, main: s.id === l.base, badges: Object.fromEntries(l.ranks.filter((r) => r.active).flatMap((r) => { const b = badgeOf(issuer, l, s.id, r.code); return b ? [[r.code, b]] : []; })) }));
+
 export const rankSteps = (issuer: string, l: Ladder): RankStep[] =>
   l.ranks.filter((r) => r.active).map((r) => ({ code: r.code, name: r.name, short: shortRank(r.name), level: r.level, badge: badgeOf(issuer, l, null, r.code) }));
-/** 每一套樣式的每一張圖：會員挑「我看到的獎章」時看，挑了別套的人也靠它把看到的圖換掉。 */
-export const looksOf = (issuer: string, l: Ladder): BadgeLook[] =>
-  l.sets.map((s) => ({
-    id: s.id, name: s.name, main: s.id === l.base,
-    badges: Object.fromEntries(l.ranks.flatMap((r) => {
-      const b = badgeOf(issuer, l, s.id, r.code);
-      return b ? [[r.code, b] as const] : [];
-    })),
-  }));

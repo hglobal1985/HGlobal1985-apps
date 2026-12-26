@@ -36,7 +36,7 @@ export default function Stats() {
       {data ? (
         <View style={{ flexDirection: two ? "row" : "column", gap: sp(20), alignItems: two ? "flex-start" : "stretch", opacity: loading && data.days !== days ? 0.6 : 1 }}>
           <View style={col}>
-            <Now p={data} cols={(two ? width / 2 : width) >= sz(500) ? 5 : 2} />
+            <Now p={data} cols={(two ? width / 2 : width) >= sz(280) ? 2 : 1} />
             {young ? (
               <Text variant="caption" tone="muted">
                 「來過的人」從{dayText(young)}開始有紀錄。

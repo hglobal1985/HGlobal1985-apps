@@ -1,1 +1,1 @@
-export { default } from "@/features/me/badges-page.tsx";
+export { default } from "@/features/account/badges/page";

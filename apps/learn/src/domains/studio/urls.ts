@@ -19,10 +19,10 @@ export function dayParts(starts: string | null, title: string): { y?: string; m?
   return { y, m, d: m && two(md?.[2], 31) };
 }
 /** 這個網址底下已經用掉的名稱（含舊名稱），自己用過的除外：自己的可以拿回來。 */
-const taken = (cat: Catalog, scope: string, id: string): Set<string> => {
+const taken = (cat: Catalog, scope: string, id: string, claimed: ReadonlySet<string> = new Set()): Set<string> => {
   const at = `${scope}/`;
   const used = [...cat.courseSlugs].flatMap(([k, v]) => (k.startsWith(at) && v.course.id !== id ? [k] : []));
-  return new Set([...used, ...[...cat.heldSlugs].filter((k) => k.startsWith(at))].map((k) => k.slice(at.length)));
+  return new Set([...used, ...[...cat.heldSlugs, ...claimed].filter((k) => k.startsWith(at))].map((k) => k.slice(at.length)));
 };
 /** 以前在這裡用過的名稱：換走又換回來時拿回原本的，不給新號碼。 */
 const before = (cat: Catalog, scope: string, id: string): string | undefined => [...cat.courseSlugs].find(([k, v]) => k.startsWith(`${scope}/`) && v.course.id === id)?.[0].slice(scope.length + 1);
@@ -42,7 +42,8 @@ export function autoName(mode: string, used: ReadonlySet<string>, starts: string
 
 export type UrlPlan = { urlName: string | null; matUrl: string | null; stmts: Stmt[]; /** 網址有沒有變（要重讀才知道新網址）。 */ problem: string | null };
 type Had = { course: Course | null; urlName: string | null; matUrl: string | null };
-export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: StudioDoc): UrlPlan {
+/** claimed＝同一批前面幾張卡剛拿走的名稱（目錄裡還看不到）；這一張拿到的也會放進去。 */
+export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: StudioDoc, claimed: Set<string> = new Set()): UrlPlan {
   const stmts: Stmt[] = [];
   const old = had.course;
   const move = (scope: string | null | undefined, from: string | null, to: string | null, next: string | null | undefined) => {
@@ -56,7 +57,8 @@ export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: Studi
   const unit = doc.course.hosts[0]?.unit ?? null;
   const center = unit && cat.slugOf.has(`center:${unit}`) ? unit : null;
   const wasCenter = old?.hosts[0]?.unit ?? null;
-  const urlName = !center ? (unit === wasCenter ? had.urlName : null) : center === wasCenter && had.urlName ? had.urlName : (before(cat, center, id) ?? smallest(taken(cat, center, id)));
+  const urlName = !center ? (unit === wasCenter ? had.urlName : null) : center === wasCenter && had.urlName ? had.urlName : (before(cat, center, id) ?? smallest(taken(cat, center, id, claimed)));
+  if (center && urlName) claimed.add(`${center}/${slugKey(urlName)}`);
   move(wasCenter, had.urlName, urlName, center ?? (unit === wasCenter ? wasCenter : null));
 
   const s = cat.series.get(doc.course.series);
@@ -66,11 +68,12 @@ export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: Studi
   let matUrl: string | null = null;
   let problem: string | null = null;
   if (scope) {
-    const used = taken(cat, scope, id);
+    const used = taken(cat, scope, id, claimed);
     if (own && used.has(slugKey(own))) problem = "這個網址已經被同系列的另一張卡用了，請換一個";
     const auto = (n: string | null) => !!n && /^\d+(-\d+)?$/.test(n);
     const back = scope === wasSeries ? had.matUrl : (before(cat, scope, id) ?? null);
     matUrl = own || (auto(back) ? back : autoName(s!.urlMode, new Set([...used, ...URL_KEPT]), doc.course.starts, doc.course.title));
+    if (matUrl) claimed.add(`${scope}/${slugKey(matUrl)}`);
   }
   move(wasSeries, had.matUrl, matUrl, scope);
   return { urlName, matUrl, stmts, problem };

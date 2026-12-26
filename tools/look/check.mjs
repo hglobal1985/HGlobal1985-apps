@@ -65,7 +65,8 @@ export function check({ phone }) {
   if (phone) {
     const small = press.filter((e) => {
       const r = e.getBoundingClientRect();
-      return (r.width < 30 || r.height < 28) && getComputedStyle(e).display !== "inline";
+      // 圖表的長條：一根一根很細，但整條高度都按得到。
+      return (r.width < 30 || r.height < 28) && !(r.width < 30 && r.height >= 100) && getComputedStyle(e).display !== "inline";
     });
     if (small.length) out.push(`按鈕太小：${some(small.map((e) => `${say(e)}${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`))}`);
   }

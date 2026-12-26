@@ -3,7 +3,7 @@ import type { Domain } from "../../kernel/domain.ts";
 import { type Routes, get, post, put } from "../../kernel/router.ts";
 import type { Tables } from "../../kernel/tables.ts";
 import { decideWord, readNow, undoWords, wordLessons, wordsPage } from "./book.ts";
-import { editLessonWords, lessonWords, rereadLesson, undoPlayWords } from "./one.ts";
+import { editLessonWords, lessonWords, rereadLesson, undoManyWords, undoPlayWords } from "./one.ts";
 import { playWordsJob, wordsCron, wordsJob } from "./read.ts";
 
 const routes: Routes = [
@@ -27,5 +27,5 @@ export const words: Domain = {
     "words.play": { label: "照逐字稿再讀一次關鍵字", lane: "heavy", maxTries: 2, run: playWordsJob },
   },
   crons: [{ name: "words.read", label: "看有沒有還沒讀關鍵字的影片", every: "30m", run: wordsCron }],
-  undos: { words: undoWords, "words.play": undoPlayWords },
+  undos: { words: undoWords, "words.play": undoPlayWords, "words.plays": undoManyWords },
 };

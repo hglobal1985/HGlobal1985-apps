@@ -14,7 +14,7 @@ const SOON = 12;
  * 沒有列在這裡的一律只收 POST：會改資料的、要留「誰看過」紀錄的，不可以讓一個連結就做掉。
  */
 const READS = new Set(
-  `me/profile me/looks me/apps me/links me/cards me/invitees login/open login/list session/list card/page card/invite fields/list terms/suggest people/suggest
+  `me/profile me/apps me/links me/cards me/invitees login/open login/list session/list card/page card/invite fields/list badges/sets terms/suggest people/suggest
   review/list review/count review/history review/legacy people/list people/one people/devices couples/list merge/plan merge/list dups/list claims/list names/list today/count today/overview changes/list
   units/list roles/list ranks/list assist/me assist/list assist/one assist/groups helpers/list terms/list fields/all platforms/list settings/list apps/list apps/check features/list keys/list`.split(/\s+/),
 );

@@ -1,13 +1,17 @@
 /** 看：一位會員的整櫃、我的雲端現在的狀態、一個檔案的頁面、還在存的大檔、「自訂」條件的內容。 */
 import { IdError, RosterDown } from "../../../../../packages/member-kit/src/types.ts";
 import {
-  type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, emptyRule, isSuper, ruleText,
+  type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerOptions, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, bonusRows, emptyRule, isSuper,
+  ruleText,
 } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, row, st } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
+import { reachOf } from "../catalog/access.ts";
+import { bookOf, centersList, nameOf } from "../centers/data.ts";
+import { canEditCenter } from "../centers/page.ts";
 import { peer1, peerOf, peersOf } from "../chat/people.ts";
 import { mine as myLine } from "../line/bind.ts";
 import { type Owner, defaultOf, ownRow, ownerOf } from "./quota.ts";
@@ -164,6 +168,20 @@ export async function rulePage(c: Ctx): Promise<RuleView> {
   const x = (c.q("folder") ? await row<FolderRow>(c.db, "SELECT owner_id, level, rule_json FROM locker_folders WHERE id = ?", c.q("folder")!) : (await filesOf(c, [c.q("file") ?? ""]))[0]) ?? notFound("這個檔案");
   if (!mayEdit(c.viewer, x.owner_id)) return fail(403, "forbidden", "只有主人可以看設定的內容");
   return readRule(c, x.level, ruleOf(x));
+}
+/** GET /locker/options：各獎銜的容量、可以選的獎銜和中心、我管得到的中心。 */
+export async function options(c: Ctx): Promise<LockerOptions> {
+  const [set, steps, units, book, cat] = await Promise.all([c.settings("locker"), ranksOf(c), centersList(c), bookOf(c), c.catalog()]);
+  const reach = reachOf(cat, c.viewer, c.now);
+  const named = units.map((u) => ({ id: u.id, name: nameOf(book, u) }));
+  const high = [...steps].filter((s) => s.level > 0).sort((a, z) => z.level - a.level);
+  return {
+    tiers: high.flatMap((s) => set.tiers.filter((t) => t.rank === s.code).map((t) => ({ name: s.name, gb: t.gb }))),
+    bonus: bonusRows(set.bonus),
+    ranks: high.map((s) => ({ code: s.code, name: s.name })),
+    units: named,
+    desks: named.filter((u) => canEditCenter(reach, u.id)),
+  };
 }
 /** GET /locker/people?q=：「自訂」要指定哪幾位會員。可以用雲端檔案的人才能找。 */
 export async function findPeople(c: Ctx): Promise<{ items: LockerWho[] }> {

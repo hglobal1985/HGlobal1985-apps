@@ -12,8 +12,9 @@ import { internalFetch } from "../src/internal.ts";
 import { runJobs } from "../src/jobs/index.ts";
 import { esc, page, redirect } from "../src/lib/page.ts";
 import { rosterFetch } from "../src/roster/handler.ts";
+import { medalPng } from "./medal.ts";
 import { codeOf, fakeProviders, newApplePem, newSigningKey } from "./providers.ts";
-import { APPS, PEOPLE, renameUnits, seedLogins, seedRoster } from "./seed.ts";
+import { APPS, PEOPLE, renameUnits, seedExtras, seedLogins, seedRoster } from "./seed.ts";
 
 export type LocalOptions = {
   port: number;
@@ -46,10 +47,15 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
   if (o.folder) mkdirSync(o.folder, { recursive: true });
   const moved = o.moved && existsSync(o.moved.roster) && existsSync(o.moved.vault) ? o.moved : null;
   const file = (name: "roster" | "vault") => moved?.[name] ?? (o.folder ? `${o.folder}/${name}.sqlite` : undefined);
+  const files = fakeR2({ folder: moved?.files ?? (o.folder ? `${o.folder}/files` : undefined) });
   const roster = openD1({ folders: [folder("migrations-roster")], file: file("roster") });
   const vault = openD1({ folders: [folder("migrations-vault")], file: file("vault") });
   if (!roster.raw.prepare("SELECT 1 FROM persons LIMIT 1").get()) {
     seedRoster(roster.raw);
+    seedExtras(roster.raw);
+    const inks = { Platinum: [150, 160, 175], Emerald: [40, 150, 95], Diamond: [70, 130, 200] } as const;
+    for (const b of roster.raw.prepare("SELECT rank, image_key, width, height FROM badges").all() as { rank: keyof typeof inks; image_key: string; width: number; height: number }[])
+      await files.put(b.image_key, medalPng(b.width, b.height, inks[b.rank]), { httpMetadata: { contentType: "image/png" } });
     renameUnits(roster.raw, o.units ?? {});
     seedLogins(vault.raw, PEOPLE.filter((p) => p.registered !== false).flatMap((p) => [{ member: p.id, provider: "line" as const }, { member: p.id, provider: "google" as const, email: `${p.id}@example.com` }]));
   }
@@ -57,7 +63,7 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
   roster.raw.prepare("UPDATE apps SET url = ?, callback = ?, origins_json = ? WHERE id = 'learn'").run(learn, `${learn}/api/v3/session/callback`, JSON.stringify([learn]));
   const outside = await fakeProviders({ google: "google-client", line: "line-channel", apple: "apple-service", now: () => new Date() });
   const env: Env = {
-    ROSTER: roster, VAULT: vault, FILES: fakeR2({ folder: moved?.files ?? (o.folder ? `${o.folder}/files` : undefined) }), ISSUER: url, ENVIRONMENT: "local", OIDC_SIGNING_JWK: await newSigningKey("local-1"), WEBHOOK_SIGNING_KEY: "local-webhook-key",
+    ROSTER: roster, VAULT: vault, FILES: files, ISSUER: url, ENVIRONMENT: "local", OIDC_SIGNING_JWK: await newSigningKey("local-1"), WEBHOOK_SIGNING_KEY: "local-webhook-key",
     GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "x", LINE_CHANNEL_ID: "line-channel", LINE_CHANNEL_SECRET: "x", APPLE_SERVICES_ID: "apple-service", APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KID", APPLE_PRIVATE_KEY: await newApplePem(),
   };
   const deps = { now: () => new Date(), fetch: outside.fetch };

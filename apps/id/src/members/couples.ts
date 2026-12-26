@@ -76,11 +76,14 @@ export async function bindWork(w: Work, book: Book, a: Person, b: Person, by: "m
   const dist: DistRow = { id: newUuid(c.now.getTime()), rank: higherRank(book, rankOf(a), rankOf(b)), rank_mode: "shared", first_id: more.first ?? b.p.id, label: null, bound_at: c.at, bound_by: by };
   // 兩個人都還是單身才可以做：同時有人按了別的，這一批就整批不做
   w.must("SELECT 1 FROM persons a, persons b WHERE a.id = ? AND a.dist = ? AND b.id = ? AND b.dist = ?", a.p.id, a.p.dist, b.p.id, b.p.dist);
-  // 這次自己新填的編號也記在自己原本那一筆，解除以後才不會少（和對方重複的那一組是對方的，不記）
+  // 這次自己新填的編號也記在自己原本那一筆，解除以後才不會少（和對方重複的那一組是對方的，不記）；
+  // 只填了對方那一組的，自己原本的編號留著不動，解除以後才回得去
   const others = new Set(b.numbers.map(publicCode));
   const keep = mine.filter((x) => !others.has(publicCode(x)));
-  numbersWork(w, a.p.id, a.own.id, a.ownNumbers, keep);
-  a.ownNumbers = keep;
+  if (keep.length) {
+    numbersWork(w, a.p.id, a.own.id, a.ownNumbers, keep);
+    a.ownNumbers = keep;
+  }
   const { id, ...rest } = dist;
   w.add(a.p.id, "dists", { id }, { ...rest, created_at: c.at, updated_at: c.at });
   numbersWork(w, a.p.id, id, [], numbers);

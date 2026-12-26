@@ -17,7 +17,7 @@ import { check } from "./check.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const SIZES = { phone: "390x844", small: "360x640", pad: "820x1180", wide: "1180x820", desk: "1440x900" };
 /** 示範資料裡有內容的前台頁。 */
-const FRONT = ["/", "/home", "/find", "/find?q=成功", "/find?tab=people", "/chat", "/chat?tab=notices", "/chat/add", "/me", "/me/achievements", "/me/lists", "/me/orders", "/me/settings", "/me/history", "/me/likes", "/me/stage", "/me/space", "/me/team", "/me/apps", "/me/invite", "/me/pass", "/me/join", "/me/settings/profile", "/me/settings/account", "/me/settings/captions", "/me/settings/badges", "/me/settings/reels", "/me/settings/notices", "/rank", "/listen", "/album", "/recipes", "/files", "/channel", "/night/2026", "/course/c-night/join", "/course/c-night/comments", "/course/c-night/roster", "/course/c-locked", "/night", "/901", "/speaker001", "/studio/c-night", "/studio/new", "/gate", "/line/bind", "/no-such-page"];
+const FRONT = ["/", "/home", "/find", "/find?q=成功", "/find?tab=people", "/chat", "/chat?tab=notices", "/chat/add", "/me", "/me/achievements", "/me/lists", "/me/orders", "/me/settings", "/me/history", "/me/likes", "/me/stage", "/me/space", "/me/team", "/me/apps", "/me/invite", "/me/pass", "/me/join", "/me/settings/profile", "/me/settings/account", "/me/settings/captions", "/me/settings/badges", "/me/settings/reels", "/me/settings/notices", "/rank", "/listen", "/album", "/recipes", "/files", "/channel", "/night/2026", "/course/c-night/join", "/course/c-night/comments", "/course/c-night/roster", "/course/c-rank", "/course/c-class", "/course/c-invite", "/901/9", "/night", "/901", "/speaker001", "/studio/c-night", "/studio/new", "/gate", "/line/bind", "/no-such-page"];
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n) && !!args.splice(args.indexOf(n), 1);
@@ -62,6 +62,7 @@ async function look(path, i) {
   for (; spins < 60 && (await busy()); spins++) await wait(150);
   if (spins >= 60) bad.push("等了 9 秒還在轉圈");
   await wait(700);
+  if (path !== "/no-such-page" && (await page.evaluate(() => document.body.innerText.includes("找不到這一頁")).catch(() => false))) bad.push("找不到這一頁");
   const file = join(o.out, `${String(i + 1).padStart(3, "0")}.png`);
   if (o.full) {
     const more = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll("[data-scroll]")].filter((e) => !e.closest("[inert]") && e.clientHeight > 200).map((e) => e.scrollHeight - e.clientHeight)));

@@ -104,8 +104,9 @@ export default {
     m.same("中心的地址", m.count("learn", "center_info"), was("center_info"));
     m.same("中心的活動海報（不含課程的）", m.count("learn", "photos", "kind = 'center' AND use = 'edm'"), was("cover_media", "owner_kind = 'center' AND scope = 'edm' AND course_id IS NULL"));
     m.same("食譜的照片", m.count("learn", "photos", "kind = 'recipe'"), was("cover_media", "owner_key LIKE 'rcp:%'"));
-    m.same("海報上讀到的字", m.count("learn", "image_texts", "text <> ''"), was("cover_media", "ocr_text <> ''", "COUNT(DISTINCT r2_key)"));
-    m.same("海報的活動日期", m.count("learn", "image_texts", "happened_on IS NOT NULL"), was("cover_media", "event_date <> ''", "COUNT(DISTINCT r2_key)"));
+    const ours = "image NOT IN (SELECT file_key FROM locker_files WHERE file_key IS NOT NULL)"; // 雲端檔案的照片也在同一張表，由 locker.mjs 核對
+    m.same("海報上讀到的字", m.count("learn", "image_texts", `text <> '' AND ${ours}`), was("cover_media", "ocr_text <> ''", "COUNT(DISTINCT r2_key)"));
+    m.same("海報的活動日期", m.count("learn", "image_texts", `happened_on IS NOT NULL AND ${ours}`), was("cover_media", "event_date <> ''", "COUNT(DISTINCT r2_key)"));
     m.same("同義詞", m.count("learn", "search_words"), was("search_synonyms"));
   },
 };
