@@ -4,11 +4,11 @@
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { minutesText, TileLine } from "@kit/content";
-import { warmData } from "@kit/layers";
-import { go } from "@kit/layers";
+import { clock } from "@shared/time.ts";
+import { Cover, minutesText } from "@kit/content";
+import { go, warmData } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { BottomSheet, Card, EmptyState, Fold, Icon, IconButton, lazyPart, Press, Screen, SortList, Text } from "@kit/ui";
+import { BottomSheet, Card, EmptyState, Fold, Icon, IconButton, lazyPart, ListRow, Press, Screen, SortList, Text } from "@kit/ui";
 import { needNow } from "@/shell/slots.ts";
 import { useSearch } from "@/shell/search.ts";
 import { NowPlaying } from "./now.tsx";
@@ -28,7 +28,7 @@ export default function ListenPage() {
   const h = items[i];
   const now = h ? (
     <>
-      <NowPlaying h={h} first={i === 0} last={i === items.length - 1} />
+      <NowPlaying h={h} last={i === items.length - 1} />
       <Card style={{ padding: sp(12) }}>
         <Fold title="逐字稿" icon="document-text-outline">
           <SpeechPanel kind="lesson" id={h.tile.id} on={h.course} title={h.tile.title} path={h.tile.path} />
@@ -109,13 +109,19 @@ function Queue({ at }: { at: string }) {
         render={(h) => {
           const on = h.tile.id === at;
           return (
-            <TileLine
-              tile={h.tile}
-              href=""
-              highlight={on}
+            <ListRow
+              dense
+              title={h.tile.title}
+              subtitle={h.tile.seconds ? `${clock(h.tile.seconds)}・${h.tile.sub}` : h.tile.sub}
               note={h.dark ? undefined : "要讓螢幕亮著"}
+              highlight={on}
               onPress={() => hearAt(h)}
-              action={on ? <View style={{ width: 48, alignItems: "center" }}><Icon name="volume-high" size={22} color={c.accentText} /></View> : <IconButton icon="close" label={`拿掉「${h.tile.title}」`} color={c.textMuted} onPress={() => takeOff(h)} />}
+              leading={
+                <View style={{ width: 76 }}>
+                  <Cover pic={h.tile.pic} title={h.tile.title} tint={h.tile.tint} w={76} radius={8} progress={h.pct / 100} />
+                </View>
+              }
+              right={on ? <View style={{ width: 48, alignItems: "center" }}><Icon name="volume-high" size={22} color={c.accentText} /></View> : <IconButton icon="close" label={`拿掉「${h.tile.title}」`} color={c.textMuted} onPress={() => takeOff(h)} />}
             />
           );
         }}

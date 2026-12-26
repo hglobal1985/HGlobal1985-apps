@@ -7,6 +7,7 @@ import { playInfo } from "./info.ts";
 import { listenItems, listenMore } from "./listen.ts";
 import { hideCourse, openCourse, played } from "./open.ts";
 import { coursePage } from "./page.ts";
+import { saidHere } from "./said.ts";
 import { tables } from "./tables.ts";
 import { saveWatch } from "./watch.ts";
 
@@ -17,6 +18,7 @@ export const play: Domain = {
     get("/courses/:id", "guest", coursePage, { calm: true }),
     post("/courses/:id/open", "guest", openCourse, { calm: true }),
     post("/courses/:id/hide", "member", hideCourse, { calm: true }),
+    get("/courses/:id/said", "guest", saidHere, { calm: true }),
     get("/lessons/:id/play", "guest", playInfo, { calm: true }),
     get("/lessons/:id/captions", "guest", captions, { calm: true }),
     post("/lessons/:id/played", "guest", played, { calm: true }),

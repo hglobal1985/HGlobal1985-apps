@@ -9,15 +9,18 @@ import type { CoursePage as Page, PageLesson } from "@shared/watch/course.ts";
 import { blocksOf } from "@shared/watch/steps.ts";
 import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
+import { useSession } from "@kit/session";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
-import { Card, ErrorView, Screen, Section, SheetRow, SkeletonRows } from "@kit/ui";
+import { ErrorView, lazyPart, Screen, Section, SkeletonRows } from "@kit/ui";
 import { AddSheet } from "@/features/lists/add.tsx";
 import { scrollTo } from "@/features/social/talk/scroll-to";
+import { lessonWords } from "@/features/social/share.ts";
 import { LikersSheet } from "@/features/social/talk/likers.tsx";
 import { TalkSheet } from "@/features/social/talk/sheet.tsx";
 import { Talk } from "@/features/social/talk/talk.tsx";
 import type { ShortProps } from "@/shell/short.tsx";
 import { useSearch } from "@/shell/search.ts";
+import { Around, Photos } from "./course/about.tsx";
 import { denied } from "./course/denied.ts";
 import { Acts, Head, talksOf } from "./course/head.tsx";
 import { JoinMask } from "./course/join.tsx";
@@ -40,11 +43,14 @@ export default function CoursePage({ id, path }: ShortProps) {
   );
 }
 
-type Sheet = { kind: "add" | "talk" | "likers"; lesson: PageLesson | null };
+/** 傳給站內聊天的好友。 */
+const Forward = lazyPart(() => import("@/features/chat/forward"));
+type Sheet = { kind: "add" | "talk" | "likers" | "send"; lesson: PageLesson | null };
 function Course({ page, search }: { page: Page; search: string }) {
   const { card } = page;
   const { sp, simple } = useTheme();
   const l = useLayout();
+  const member = useSession().state === "member";
   const box = useRef<ScrollViewInstance>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const ask = useMemo(() => new URLSearchParams(search), [search]);
@@ -82,16 +88,11 @@ function Course({ page, search }: { page: Page; search: string }) {
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
-  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} doc={ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} />;
+  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} doc={ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} onSend={member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined} />;
   const head = (
     <>
       <Head page={page} lesson={now} onAdd={() => setSheet({ kind: "add", lesson: null })} />
       <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} onAdd={() => setSheet({ kind: "add", lesson: null })} />
-      {page.can.roster ? (
-        <Card bare>
-          <SheetRow icon="people-outline" title={card.needsEnroll ? "報名名單" : "訂閱名單"} href={`/course/${card.id}/roster`} />
-        </Card>
-      ) : null}
     </>
   );
   const talk = quiet ? null : (
@@ -105,6 +106,8 @@ function Course({ page, search }: { page: Page; search: string }) {
     <>
       <About text={page.about} />
       <People page={page} />
+      <Around page={page} />
+      <Photos list={page.photos} />
     </>
   );
   /** 分兩邊時右邊教材清單多寬。 */
@@ -153,6 +156,7 @@ function Sheets({ page, sheet: { kind, lesson }, onClose }: { page: Page; sheet:
   const { card } = page;
   if (kind === "add") return <AddSheet what={lesson ? { kind: "lesson", id: lesson.id, on: card.id } : { kind: "course", id: card.id }} title={lesson?.title ?? card.title} onClose={onClose} />;
   if (!lesson) return null;
+  if (kind === "send") return <Forward items={[{ text: lessonWords(lesson, card) }]} onClose={onClose} />;
   if (kind === "likers") return <LikersSheet kind="play" id={lesson.play} onClose={onClose} />;
   const at = { kind: "play" as const, id: lesson.play, lesson: lesson.id };
   return <TalkSheet of={at} to={lesson.gate.open ? at : null} subtitle={lesson.title} when={() => secondNow(lesson.id)} onSeek={seekTo(card.id)} onCount={paintCount(card.id)} onClose={onClose} />;

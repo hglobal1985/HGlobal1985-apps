@@ -113,6 +113,17 @@ export async function eraseFile(b: Base, key: string): Promise<void> {
   await b.env.MEDIA.delete([key, ...small, ...(thumb ? [thumb] : [])]);
 }
 
+/** 檔案真的刪掉之後，記著它的那幾列也拿掉。 */
+export const forgetFiles = (b: Base, keys: readonly string[]): Stmt[] => {
+  const list = JSON.stringify(keys);
+  return keys.length
+    ? [
+        st(b.db, "DELETE FROM images WHERE key IN (SELECT value FROM json_each(?))", list),
+        st(b.db, "DELETE FROM blobs WHERE key IN (SELECT value FROM json_each(?))", list),
+        st(b.db, "DELETE FROM media WHERE id IN (SELECT 'r2:' || value FROM json_each(?))", list),
+      ]
+    : [];
+};
 /** 每天：回收桶滿 30 天的真的刪掉；刪之前再看一次，又有人用的拿出來。 */
 export async function purgeTrash(j: Job): Promise<{ note: string }> {
   let n = 0;
@@ -122,7 +133,7 @@ export async function purgeTrash(j: Job): Promise<{ note: string }> {
     const used = await usedKeys(j, list);
     const gone = list.filter((k) => !used.has(k));
     for (const k of gone) await eraseFile(j, k);
-    await write(j.db, [st(j.db, `DELETE FROM file_trash WHERE key IN (${marks(list.length)})`, ...list), ...(gone.length ? [st(j.db, `DELETE FROM images WHERE key IN (${marks(gone.length)})`, ...gone), st(j.db, `DELETE FROM blobs WHERE key IN (${marks(gone.length)})`, ...gone), st(j.db, `DELETE FROM media WHERE id IN (${marks(gone.length)})`, ...gone.map((k) => `r2:${k}`))] : [])]);
+    await write(j.db, [st(j.db, `DELETE FROM file_trash WHERE key IN (${marks(list.length)})`, ...list), ...forgetFiles(j, gone)]);
     n += gone.length;
   }
   return { note: `刪掉 ${n} 個` };

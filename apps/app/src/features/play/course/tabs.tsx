@@ -1,5 +1,5 @@
 /**
- * 列表／縮圖／附件／逐字稿四種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { type ReactNode, useState } from "react";
@@ -8,10 +8,12 @@ import type { LessonFile } from "@shared/content.ts";
 import { hasPages } from "@shared/docs.ts";
 import { nameWithoutExt } from "@shared/links.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
+import { aiOff, blockNote, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, type Shown } from "@shared/watch/steps.ts";
+import { useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, Fold, lazyPart, type SegmentOption, SegmentTabs, Text } from "@kit/ui";
+import { Finder, SaidHere } from "./finder.tsx";
 import { openFile } from "./open.ts";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 
@@ -19,21 +21,26 @@ import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
 /** 文件每一頁的字，和逐字稿放在同一個分頁。 */
 const DocPages = lazyPart(() => import("@/features/docs/pages"));
-type Look = "list" | "grid" | "files" | "speech";
+/** 重點、小測驗、問 AI。 */
+const LessonAi = lazyPart(() => import("@/features/ask/lesson-ai"));
+type Look = "list" | "grid" | "files" | "speech" | "ai";
 const KEY = "hg:course-look";
 /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
 export type DocAsk = { file: string; page: number } | null;
 type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
 export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const { sp, simple } = useTheme();
-  const [picked, setLook] = useState<Look>(() => (doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list"));
-  const [open, setOpen] = useState(() => openAtFirst(blocks, rows.now, ask));
+  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
+  const [picked, setLook] = useStay<Look>("look", first.look);
+  const [open, setOpen] = useStay("open", first.open);
+  const [find, setFind] = useStay<Picking>("find", NO_PICK);
+  const many = page.lessons.length >= MANY_LESSONS && !simple;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const pick = (k: Look) => {
     setLook(k);
     if (k === "list" || k === "grid") kv.set(KEY, k);
   };
-  const flip = (id: string, on: boolean) => setOpen((s) => (on ? new Set([...s, id]) : new Set([...s].filter((x) => x !== id))));
+  const flip = (id: string, on: boolean) => setOpen((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
   if (!page.lessons.length) return <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" />;
   const at = page.lessons.find((l) => l.id === rows.now);
   const docs = at?.files.filter((f) => f.kind === "file" && hasPages(f.type)) ?? [];
@@ -42,19 +49,35 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
     { key: "grid", label: "縮圖" },
     { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
     { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
+    { key: "ai", label: "AI", off: aiOff(page, at) },
   ];
   const tabs = simple ? all.filter((x) => x.key !== "grid" && !x.off) : all;
   // 換到沒有逐字稿的那一筆時，回到列表。
   const look = tabs.some((x) => x.key === picked && !x.off) ? picked : "list";
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
+  const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
+  const listing = look !== "speech" && look !== "ai";
+  const found = many && listing ? pickRows(show, find) : null;
   return (
     <View style={{ gap: sp(12) }}>
-      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 4} value={look} onChange={pick} /> : null}
+      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 5} value={look} onChange={pick} /> : null}
+      {many && listing ? <Finder page={page} v={find} set={setFind} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
+      ) : look === "ai" ? (
+        at ? <LessonAi key={at.id} page={page} l={at} /> : null
+      ) : found ? (
+        <>
+          {found.length ? (
+            rowsOf(found)
+          ) : (
+            <EmptyState compact icon="search-outline" title="沒有這樣的教材" body="換一個字，或按「恢復」看全部。" />
+          )}
+          {find.q ? <SaidHere page={page} q={find.q} /> : null}
+        </>
       ) : show.map((b) => (
-        <Block key={b.id} b={b} many={blocks.length > 1} open={open.has(b.id)} onOpen={(on) => flip(b.id, on)}>
-          {look === "files" ? <FileList page={page} rows={b.rows} /> : look === "grid" ? <RowGrid page={page} rows={b.rows} {...rows} /> : <RowList page={page} rows={b.rows} {...rows} />}
+        <Block key={b.id} b={b} many={blocks.length > 1} open={open.includes(b.id)} onOpen={(on) => flip(b.id, on)}>
+          {rowsOf(b.rows)}
         </Block>
       ))}
     </View>

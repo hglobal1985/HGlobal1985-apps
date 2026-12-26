@@ -1,5 +1,6 @@
 /** 課程頁、播放、學習進度：前後端共用的格式（伺服器 domains/play，畫面 features/play）。 */
 import type { CourseCard, LessonRow, Pic, Who } from "../content.ts";
+import type { AlbumFolder } from "../walk/album.ts";
 
 /** 我看到哪裡：看過幾成（0～100）、上次停在第幾秒（影片原始的秒數）、看完了沒。 */
 export type Seen = { pct: number; pos: number | null; done: boolean };
@@ -40,6 +41,12 @@ export type CoursePage = {
   done: number;
   /** 我能不能改這門課、發布教材、看名單（要報名的課是報名名單，不用報名的是訂閱名單）。 */
   can: { edit: boolean; materials: boolean; roster: boolean };
+  /** 主辦的中心；path 是 null＝不是會員中心裡的單位（安麗公司…）。 */
+  hosts: { name: string; path: string | null }[];
+  /** 還沒辦完的實體活動在哪裡：點地址複製、可以導航。線上的、沒登入的、辦過的是 null。 */
+  place: { address: string; mapUrl: string } | null;
+  /** 各區塊的活動照片。 */
+  photos: Pick<AlbumFolder, "path" | "title" | "count" | "pics">[];
   /** 分享出去以後搬到別門課的教材：分享編號 → 現在的網址（App 裡點連結不經過伺服器轉址，由畫面換過去）。 */
   moved: Record<string, string>;
 };
@@ -91,6 +98,9 @@ export type PlayInfo = {
 export type WatchSend = { lesson: string; key: string; cells: string; pos: number; long: number; sec: number; on?: string };
 /** fresh＝剛剛看完這一筆；course＝連整門課都看完了。 */
 export type WatchBack = { lesson: string; play: string; cells: string; pct: number; done: boolean; fresh: boolean; course: boolean };
+
+/** 在這門課裡講到這句話（GET /courses/:id/said?q=）：哪一筆、影片原始的第幾秒。 */
+export type SaidLine = { lesson: string; sec: number; text: string };
 
 /** 一句字幕：第幾秒到第幾秒（影片原始秒數）、什麼字。 */
 export type Cue = { s: number; e: number; t: string };

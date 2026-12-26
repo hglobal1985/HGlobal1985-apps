@@ -120,8 +120,8 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
 /** 課程路線上的一堂：左邊環形進度（看完變打勾、鎖住變鎖頭）＋標題＋小字。現在這一堂是淡綠底。 */
 export type MaterialLook = {
   title: string;
-  /** 上台的人，排在標題和小字中間。 */
-  who?: string;
+  /** 上台的人，排在標題和小字中間（一行字；可以是會自己換字的小元件）。 */
+  who?: ReactNode;
   sub?: string;
   /** 看到哪裡 0～1。 */
   progress?: number;

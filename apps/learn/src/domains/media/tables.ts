@@ -3,6 +3,7 @@ import { type Tables, move, stay } from "../../kernel/tables.ts";
 export const tables: Tables = {
   images: { what: "上傳過的圖（同一張只存一份）", members: { by_id: stay() }, backup: { skip: "只是比對用的指紋，沒有也只會多存一份" } },
   file_trash: { what: "圖片和檔案的回收桶（30 天）", members: { by_id: stay() }, backup: true },
+  loose_files: { what: "沒有人在用的檔案（每天半夜重新數）", backup: { skip: "每天會重新數一次" } },
   thumb_use: { what: "每個月新做幾張縮圖", backup: { skip: "只是這個月的計數" } },
   download_tickets: { what: "一次性的下載連結", members: { member_id: stay("delete") }, backup: { skip: "幾分鐘就過期" } },
   downloads: { what: "誰下載了什麼", members: { member_id: move("delete") }, backup: true },

@@ -101,9 +101,9 @@ const Dark = ({ children, style }: { children: ReactNode; style?: object }) => <
 /** 沒有圖可以看的（聲音、壓縮檔…）：大大的圖示。 */
 function Blank({ icon, label }: { icon: IconName; label: string }) {
   return (
-    <View style={{ position: "absolute", inset: 0, alignItems: "center", paddingTop: "14%", gap: 6 }}>
-      <Icon name={icon} size={56} color="rgba(255,255,255,.78)" fixed />
-      <Text style={{ color: "rgba(255,255,255,.78)" }}>{label}</Text>
+    <View style={{ position: "absolute", inset: 0, alignItems: "center", paddingTop: "14%", gap: 6, opacity: 0.8 }}>
+      <Icon name={icon} size={56} color="white" fixed />
+      <Text style={{ color: "white" }}>{label}</Text>
     </View>
   );
 }

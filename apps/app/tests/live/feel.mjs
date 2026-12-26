@@ -136,11 +136,18 @@ const LIST = [
   }],
   ["下拉選單原地展開；選項很多的有搜尋；日期有星期幾", async (ok, open) => {
     const { p } = await kit(open, "forms");
+    await p.getByRole("button", { name: /^城市/ }).scrollIntoViewIfNeeded();
     const at = await topOf(p);
-    await p.getByRole("button", { name: /城市|台中/ }).first().click();
-    ok(await until(() => p.getByText("高雄", { exact: true }).first().isVisible(), 2000), "下拉沒有展開");
-    ok((await sheets(p)) === 0, "下拉不應該是上拉面板");
-    await p.getByText("高雄", { exact: true }).first().click();
+    await p.getByRole("button", { name: /^城市/ }).click();
+    await wait(300);
+    const pick = p.getByRole("option", { name: "高雄" });
+    ok(await until(() => pick.isVisible(), 2000), "下拉沒有展開");
+    // 貼著那一格展開，不是從螢幕底下上來的面板。
+    const box = await boxOf(p.getByRole("button", { name: /^城市/ }));
+    const list = await boxOf(p.getByRole("option", { name: "台北" }));
+    ok(list.y > box.y && list.y - box.y - box.height < 30, "下拉沒有貼著那一格");
+    await pick.click();
+    ok(await until(async () => (await p.getByRole("button", { name: "城市（原地展開），高雄" }).count()) === 1, 2000), "選了沒有換過去");
     ok(near(await topOf(p), at, 40), "展開時頁面跳走了");
     ok(/星期|（[日一二三四五六]）|週[日一二三四五六]/.test(await text(p)), "日期沒有寫星期幾");
   }],
@@ -149,7 +156,7 @@ const LIST = [
     ok(/報名已經截止/.test(await text(p)), "沒有寫原因");
     ok((await btn(p, /不能按的按鈕/).getAttribute("aria-disabled")) === "true" || (await btn(p, /不能按的按鈕/).isDisabled()), "還是按得下去");
   }],
-  ["頁首往下捲縮起來、往上出現；回到最上面的按鈕", async (ok, open) => {
+  ["頁首固定在最上面；往下捲以後有「回到最上面」", async (ok, open) => {
     const { p } = await open();
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     await ready(p, 900);
@@ -158,6 +165,20 @@ const LIST = [
     ok(await until(async () => (await up.count()) > 0 && (await up.first().isVisible()), 2500), "捲下去以後沒有「回到最上面」");
     await up.first().click();
     ok(await until(async () => (await topOf(p)) === 0), "按了沒有回到最上面");
+  }],
+  ["還在滑的時候碰一下是停住，不會點進去；停好了就點得到", async (ok, open) => {
+    const { p } = await open();
+    await p.goto(`${base}/find`, { waitUntil: "commit" });
+    await ready(p, 900);
+    const spot = () => p.evaluate(() => { const a = [...document.querySelectorAll('[data-scroll="main"] a')].find((e) => { const b = e.getBoundingClientRect(); return b.top > 200 && b.bottom < 700 && b.height > 40; }); const b = a?.getBoundingClientRect(); return b && [b.x + b.width / 2, b.y + b.height / 2]; });
+    await drag(p, [195, 600], [195, 300]);
+    const a = await spot();
+    await p.touchscreen.tap(...a);
+    await wait(500);
+    ok(pathOf(p) === "/find", "還在滑就點進去了");
+    await wait(700);
+    await p.touchscreen.tap(...(await spot()));
+    ok(await until(async () => pathOf(p) !== "/find", 3000), "停好了還是點不到");
   }],
   ["放大看圖：左右換、上一頁收起來", async (ok, open) => {
     const { p } = await kit(open, "cards");
