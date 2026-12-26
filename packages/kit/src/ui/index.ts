@@ -64,7 +64,7 @@ export { Spinner } from "./spinner";
 export { LoginPrompt, MemberOnly } from "./login-prompt.tsx";
 export { Lightbox, type LightboxItem, type LightboxProps } from "./lightbox.tsx";
 export { ZoomBox } from "./zoom-box";
-export { QrCode } from "./qr-code.tsx";
+export { QrCode, warmQr } from "./qr-code.tsx";
 export { useKeepAwake } from "./keep-awake";
 export { lazyPage, lazyPart } from "./lazy.tsx";
 export { copyText, fullUrl, pasteText, shareIcon, shareLink, type ShareWhat } from "./share";
