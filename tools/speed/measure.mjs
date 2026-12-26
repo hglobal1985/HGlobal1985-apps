@@ -16,7 +16,9 @@ export const middle = (list) => {
 };
 
 /** 跟別的網站的框（YouTube）放在同一個程序裡，限速才套得到它。 */
-export const launch = () => chromium.launch({ args: ["--disable-features=IsolateOrigins,site-per-process", "--disable-site-isolation-trials", "--autoplay-policy=user-gesture-required"] });
+const SOUND = { 安卓: "document-user-activation-required", iPhone: "user-gesture-required" };
+/** 能不能有聲音照真的手機：安卓碰過這個網站就可以（YouTube 的框也算）；iPhone 每一支都要自己碰過。 */
+export const launch = (who) => chromium.launch({ args: ["--disable-features=IsolateOrigins,site-per-process", "--disable-site-isolation-trials", `--autoplay-policy=${SOUND[who]}`] });
 
 /** 一支新手機（什麼都沒存過）。 */
 export async function phone(browser, name) {
@@ -103,6 +105,25 @@ export async function nextReady(page, ms = 40_000) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(300))
     if (await page.evaluate(async () => (await caches.has("hg-next-1")) && !!(await (await caches.open("hg-next-1")).match("/__next")))) return true;
   return false;
+}
+/** 換到首頁：從手指放開，到首頁的內容（不是灰色骨架）真的畫在畫面上。在頁面裡自己記，不算工具來回的時間。 */
+export async function toHome(page) {
+  await page.evaluate(() => {
+    const root = document.querySelector("#root");
+    const look = () => {
+      if (!window.__up || window.__full || !document.getElementById("stage").hidden || !/今天|排行榜|新上架/.test(root.innerText)) return;
+      window.__full = 1;
+      requestAnimationFrame(() => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => (window.__full = performance.now());
+        c.port2.postMessage(0);
+      });
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+  });
+  await press(page, '#stage .nv a[data-t="home"], #root [role="tab"][aria-label="首頁"]');
+  if (!(await page.until(() => window.__full > 1, null, 8000))) throw new Error("首頁內容沒有出來");
+  return page.evaluate(() => window.__full - window.__up);
 }
 /** 把離線程式關掉：下一次打開要重新叫醒它，和手機隔一陣子再打開一樣。 */
 export async function sleepSw(ctx) {

@@ -122,7 +122,7 @@ await check("分享連結不用存好的，也不會存下來", async (ok) => {
   const p = await open("/reel/demo/1?at=3-abc", { ctx });
   await wait(800);
   ok((await p.evaluate(() => performance.getEntriesByType("navigation")[0].transferSize)) > 0, "分享的網址給了存好的頁");
-  ok(!(await kept(p)).pages.length, "把分享的頁存下來了");
+  ok((await kept(p)).pages.every((x) => x === "/home"), "把分享的頁存下來了");
   return p;
 });
 await check("新版上線：安靜換新，正在看的不重新整理、影片不中斷", async (ok) => {

@@ -36,3 +36,5 @@ export function handOver(): (() => void) | undefined {
   ask();
   return stop;
 }
+/** 伺服器先畫的那一層還蓋著嗎。 */
+export const covered = (): boolean => !!document.getElementById("hg-frame");

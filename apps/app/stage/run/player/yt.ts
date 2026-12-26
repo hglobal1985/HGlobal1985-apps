@@ -74,6 +74,13 @@ export function youtube(box: HTMLElement, out: Report): Player {
     send("mute");
     out.hushed(p);
   };
+  /** 瀏覽器不准有聲音：這一支改靜音。 */
+  const giveUp = () => {
+    if (IOS) blocked++;
+    blessed = false;
+    cuts = 0;
+    hush();
+  };
   const applySound = () => {
     if (!loud || !want || (IOS && !moving)) {
       soundAt = 0;
@@ -127,15 +134,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }
     // 畫面上這支自己停了＝瀏覽器不准有聲音：改靜音接著播，不停在露出 YouTube 圖示的畫面。
     if (s === PAUSED && want) {
-      if (soundAt && now() - soundAt < 3000 && (IOS || !touched())) {
-        if (++cuts >= 2 || !touched()) {
-          if (IOS) blocked++;
-          blessed = false;
-          cuts = 0;
-          hush();
-        }
-      }
+      const refused = soundAt && now() - soundAt < 3000;
+      if (refused && (IOS || !touched()) && (++cuts >= 2 || !touched())) giveUp();
       send("playVideo");
+      // 還是不動（它不會再回報一次）：不要停在那裡等看門狗，馬上改靜音接著播。
+      if (refused && loud) setTimeout(() => last === PAUSED && want && loud && (giveUp(), send("playVideo")), 600);
     }
     if (s === 0) lap();
   };

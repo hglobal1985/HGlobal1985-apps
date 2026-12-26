@@ -8,7 +8,7 @@ import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { SkinPart, useSkin, warmParts, type HomeShelf, type TodayItem } from "@kit/skin";
-import { useTheme } from "@kit/theme";
+import { useLayout, useTheme } from "@kit/theme";
 import { CardRow, CourseTile, minutesText, TileLine } from "@kit/content";
 import { Card, ErrorView, flashText, ListRow, LoginPrompt, Screen, Skeleton, type IconName } from "@kit/ui";
 import { twHour } from "@shared/time.ts";
@@ -16,6 +16,7 @@ import type { HomePage as Page, HomeResume, HomeTask } from "@shared/walk/home.t
 import { useAgain, useAway } from "@/shell/again.ts";
 import { TabRight } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
+import { useTopFirst } from "@/shell/top-first.ts";
 import { NameCard } from "../me/name-card.tsx";
 import { Grove, Heads, Quote, Steps, TreeSheet } from "./parts.tsx";
 import { SayCard } from "./say-card.tsx";
@@ -68,6 +69,7 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
   const { viewer } = useSession();
   // 名片放在這一段的最後：一打開先看到的還是小樹和接著看，伺服器先畫好的那一份也不會跳。
   const card = viewer ? <NameCard who={viewer} /> : null;
+  const all = useTopFirst(useLayout().size === "compact");
   const [first, ...more] = d.resume;
   const shelf = (key: string, title: string, icon: IconName, tint: string, href: string, children: HomeShelf["children"]): HomeShelf => ({ key, title, icon, tint, href, children });
   const cards = (list: Page["soon"]) => (
@@ -103,7 +105,7 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
         now={first ? <SkinPart part="continue" title={first.tile.title} sub={leftText(first)} cover={first.tile.pic?.src ?? null} progress={first.pct / 100} href={first.tile.path} /> : null}
         today={<SkinPart part="today" items={d.tasks.map(itemOf)} />}
         more={
-          simple ? card : (
+          !all ? null : simple ? card : (
             <>
               {d.quote ? <Quote text={d.quote} /> : null}
               {d.grove ? <Grove grove={d.grove} /> : null}
@@ -116,9 +118,9 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
             </>
           )
         }
-        shelves={shelves}
+        shelves={all ? shelves : []}
       />
-      <Heads heads={d.heads} />
+      {all ? <Heads heads={d.heads} /> : null}
     </>
   );
 }
