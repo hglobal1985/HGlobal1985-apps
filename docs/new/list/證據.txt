@@ -419,3 +419,72 @@
 4-070 看:studio/lesson-files.tsx#直接在網站上播 看:studio/intake-list.tsx#直接
 4-037 /studio/slugs /studio/slugs/:kind/:id 用:d/studio/slugs.ts#setSlug 看:d/admin/terms.ts#UPDATE_slugs
 4-040 /blocks/:id/photos /blocks/:id/photos/order /blocks/:id/photos/:pid 用:albums/block-photos.tsx#BlockPhotos
+2-004 /reels/feed 用:srv/domains/reels/weave.ts#slotsOf 用:srv/domains/reels/cursor.ts#writeLine
+2-018 用:st/run/talk.ts#talk /comments
+2-019 用:share/share-button.tsx#ShareSheet /shared 用:srv/domains/reels/open.ts#openShared 看:srv/shell/index.ts#/reel/
+2-032 用:srv/domains/people/who.ts#pathOf
+2-035 用:play/course/tabs.tsx#Tabs 看:play/course/rows.tsx#lesson
+2-038 用:play/course/finder.tsx#Finder
+2-042 用:play/player/store.ts#player 看:play/course/rows.tsx#file
+2-045 用:play/course/denied.ts#denied
+2-050 用:albums/block-photos.tsx#BlockPhotos 用:play/course/about.tsx#Photos
+2-051 /follow /followers 通:course_new
+2-055 用:play/course/denied.ts#denied 頁:/admin/why
+2-057 /lessons/:id/play 時:media.tickets 表:download_tickets
+2-058 /watch 用:play/player/progress.ts#flushWatch
+2-059 用:play/player/progress.ts#Lap 用:play/player/lap.ts#sentTodo
+2-067 用:play/player/wide.web.ts#useWide
+2-070 用:play/player/float.web.ts#float
+2-075 用:play/player/here.web.ts#hidden
+2-076 /lessons/:id/captions 用:srv/domains/speech/cut.ts#whisperCues /me/cc-style
+2-079 頁:/listen /listen 用:play/listen/queue.ts#queue 用:play/player/lock-screen.web.ts#useLockScreen 用:play/player/sleep.ts#sleep
+2-080 用:play/listen/save.web.ts#saveSound /lessons/:id/sound
+2-082 /courses/:id/said 用:play/course/finder.tsx#SaidHere
+2-086 /comments 看:social/talk/row.tsx#onSeek
+2-087 /comments/names 通:comment
+2-089 /comments/:id 用:social/talk/row.tsx#TalkRow
+2-090 /comments/:id/pin
+2-094 用:social/comments-page.tsx#CommentsPage 用:social/talk/row.tsx#useFocusRow
+2-095 /comments/:id/report /comments/:id/settle
+2-097 看:play/course/rows.tsx#傳給聊天的好友 /chat/share
+4-004 /studio/courses/:id/impact
+4-006 /studio/courses/:id/publish /studio/courses/:id/versions 用:srv/domains/studio/publish.ts#undoPublish
+4-011 /studio/courses/:id 用:srv/domains/studio/trash.ts#impactOf /studio/trash/:id/back
+4-014 頁:/admin/editors /studio/editors/:member
+4-017 用:studio/move-sheet.tsx#PickBar 用:studio/move-sheet.tsx#GatherSheet /studio/series/:id/apply
+4-023 用:studio/lesson-form.tsx#LessonForm
+4-028 看:studio/panel.tsx#完整版影片
+4-029 用:studio/time-range.tsx#TimeRange
+4-030 用:studio/frame-picker.tsx#FramePicker 用:studio/cover-sheet.tsx#CoverSheet
+4-031 用:srv/domains/studio/derive.ts#derive
+4-035 /studio/series/:id/order
+4-036 /studio/zone 用:srv/domains/studio/apply.ts#moveZone
+4-038 時:ai.pictures 用:srv/domains/ai/pictures.ts#posterFields
+4-042 用:studio/course-enroll.tsx#Enroll 用:studio/helpers.tsx#Helpers
+4-051 用:studio/covers.tsx#CoverLibrary /admin/covers
+4-055 用:studio/people.tsx#FacePhotos /people/:id/photos
+4-062 時:imports.syncs /imports/syncs /imports/syncs/:id/run /imports/syncs/order
+4-065 /imports/syncs/:id
+4-068 用:srv/domains/imports/read.ts#filesIn
+4-073 時:imports.dups /imports/dups/:id 用:srv/domains/imports/dups.ts#mergePlays
+4-078 /depot/tags/ask /admin/depot/asks/:id 工:depot.asked
+4-080 /files/uploads/:id/:part /depot/files
+4-083 /depot/purge 用:srv/domains/depot/edit.ts#purge
+4-084 /depot/files 用:depot/put-sheet.tsx#PutSheet /depot/move
+4-086 /depot/files /search/deep
+4-088 /depot/files/:id 用:depot/about-sheet.tsx#AboutSheet /admin/depot/log
+4-091 /admin/depot/tags/:no
+4-095 頁:/admin/loose /admin/loose/drop
+4-101 時:speech.tick 時:speech.find /admin/speech/approve
+4-103 表:transcripts 用:srv/domains/speech/after.ts#spread
+4-104 用:srv/domains/speech/cut.ts#whisperCues 用:srv/domains/speech/cut.ts#retimeCues
+4-105 用:srv/domains/speech/polish.ts#runPolish /admin/glossary/try /admin/speech/one/polish
+4-108 用:srv/domains/speech/audio.ts#soundOf
+4-110 用:speech/jump.web.ts#jumpTo 用:speech/lines.tsx#SpeechLines /speech/lesson/:id/text.txt
+4-111 /speech/lesson/:id/text
+4-115 /speech/file/:id/start /speech/file/:id/summary 用:srv/domains/speech/sum.ts#runSum
+4-118 /search/deep
+4-126 頁:/admin/ai /admin/ai/uses 用:srv/domains/ai/gate.ts#runAi 時:ai.claude
+4-129 用:srv/domains/ai/gate.ts#noteFail 用:srv/domains/ai/gate.ts#hasRoom
+4-137 /admin/speakers/:id/merge 用:srv/domains/people/who.ts#rosterId
+4-047 用:albums/shot.ts#shotInfo 用:albums/send.ts#sendShots 看:d/albums/view.ts#info_json
