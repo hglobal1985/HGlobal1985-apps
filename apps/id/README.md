@@ -206,6 +206,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `today/count` | 我 | – | `{ reviews }` 幾件等我審核；總部多給 `since`（等最久的那件）、`claims`、`dups`、`names`、`legacy`、`rolesMissing`、`loose`、`hooksFailed` |
 | `today/waiting` | App | – | `{ list: [{ kind: "review" \| "claim", id, at, to: [會員編號…] }] }`：全部還沒處理的事和該由誰處理，早上提醒用 |
 | `today/undecided` | App | – | `{ dups: [{ k, label }], names: [{ k, label }] }`：還沒決定的每一件，主動提醒看有沒有新的 |
+| `today/errors` | App | – | `{ list: [{ k, label }] }`：錯誤週報。每星期固定那一天整理前七天，一款 App 一行，放三天；沒有錯誤就是空的 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
 | `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
 | `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |
@@ -315,3 +316,6 @@ App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有
 - 鑰匙不對、停用、暫停、超過上限都不可以回 401（App 會當成會員登出了）。
 
 串接說明 `GET /handoff/<代號>`：公開純文字，內容在 `src/handoff.ts`，改了要加版本（`tests/handoff.test.ts` 會擋）。
+
+## 舊的會員網頁網址（`src/pages.ts`）
+網頁拿掉了，網址都轉去行動大學對應的頁（302）：`/`、`/my`、`/my/<編號>` → 我的、會員頁；`/my/edit` → 會員資料；`/notifications` → 聊天的通知；`/apps` → 我的 App；`/admin/*` → 管理中心；`/privacy`、`/privacy/amway` → 隱私權頁（內容只有一份，在 `apps/legal`）；`/delete-account` → 帳號設定（刪除帳號在最下面）。`/v1`、`/oauth`、`/badges`、`/icons`、`/avatar`、`/.well-known`、`/handoff`、登入回呼不轉。

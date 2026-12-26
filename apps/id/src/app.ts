@@ -16,9 +16,10 @@ import { handoffText } from "./handoff.ts";
 import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
-import { esc, page } from "./lib/page.ts";
+import { esc, page, redirect } from "./lib/page.ts";
 import { discovery, jwks } from "./oidc/info.ts";
 import { outsideFetch } from "./outside.ts";
+import { movedTo } from "./pages.ts";
 import { v1 } from "./v1/index.ts";
 import { adoptPage, checkPage, logoutPage } from "./v1/sso.ts";
 
@@ -76,6 +77,9 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
       if (!(await allowed(env.RL_AUTH, `gate:${ipOf(req)}`))) throw new Fail(429, "rate_limited", "太多次了，請等一分鐘再試");
       return secure(await run(c, req, hit.slice(1)));
     }
+    const to = method === "GET" ? await movedTo(c, path) : null;
+    // 302 不是 301：瀏覽器記住 301 就改不回來了
+    if (to) return secure(redirect(to + (to.includes("?") || to.includes("#") ? "" : new URL(req.url).search)));
     throw new Fail(404, "not_found", "找不到這一頁");
   } catch (e) {
     return secure(errorPage(e));

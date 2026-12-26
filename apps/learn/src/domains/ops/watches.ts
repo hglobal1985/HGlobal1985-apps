@@ -4,6 +4,7 @@ import type { Watch } from "../../kernel/sources.ts";
 import { daysAgo, SPEED_KINDS, type SpeedKind, speedAt, speedState, twDay } from "../../shared.ts";
 import { appsDown } from "./apps.ts";
 import { backupLate } from "./backup/page.ts";
+import { askGuard } from "./cost.ts";
 import { errorSpike } from "./errors.ts";
 import { speedBoxes } from "./speed.ts";
 import { cronStates, jobStates } from "./work.ts";
@@ -27,6 +28,14 @@ export const watches: Watch[] = [
     run: async (b) => {
       const { today, usual, spike } = await errorSpike(b);
       return spike ? [{ k: twDay(), label: `今天已經 ${today} 次，平常一天 ${usual} 次` }] : [];
+    },
+  },
+  {
+    // 用量保全壞掉時，花太多錢不會有人知道，也不會自動暫停
+    kind: "guard-silent", group: "error", label: "用量保全停了", desc: "超過一小時沒有檢查 Cloudflare 的用量", link: "/admin/cost", title: () => "用量保全停了，用量異常不會通知你",
+    run: async (b) => {
+      const o = await askGuard(b).catch(() => "down" as const);
+      return o === "down" || (o?.ready && o.ok_at && b.ms - o.ok_at > 3_600_000) ? [{ k: twDay(), label: "超過一小時沒有檢查用量，請找 Claude 處理" }] : [];
     },
   },
   { kind: "slow", group: "error", label: "網站變慢", desc: "昨天一半的人打開網站、換頁或影片開始播，等的時間超過「太慢」的那條線", link: LINK, everyH: 12, title: () => "網站昨天變慢了", run: slowDays },

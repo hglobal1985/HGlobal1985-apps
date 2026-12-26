@@ -4,7 +4,7 @@ import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { lastBackup } from "../backup/index.ts";
 import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
-import { errorList } from "../jobs/errors.ts";
+import { errorList, errorWeek } from "../jobs/errors.ts";
 import { overview, today, waitingAll, undecided } from "../members/today.ts";
 import { undoBatch } from "../members/undo.ts";
 import { featureList, featureSave } from "../features.ts";
@@ -46,6 +46,7 @@ export const OFFICE_ROUTES: Routes = {
   "backup/last": app((c) => lastBackup(c)),
   "today/waiting": app(async (c) => ({ list: await waitingAll(c) })),
   "today/undecided": app((c) => undecided(c)),
+  "today/errors": app(async (c) => ({ list: await errorWeek(c) })),
   "today/overview": me(async (c) => (hqOnly(c), overview(c))),
 
   /** App 每分鐘來拿會員中心發的通知，和自己的放在一起。after＝上次拿到第幾號。 */
