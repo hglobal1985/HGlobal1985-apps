@@ -9,7 +9,7 @@ import { LevelSheet } from "./level-sheet.tsx";
 import { MoveSheet } from "./move-sheet.tsx";
 import { NameSheet } from "./name-sheet.tsx";
 
-type Props = { folder: LockerFolder; folders: readonly LockerFolder[]; who: LockerWho; owner: string; /** 分享出去的網址；預設是「會員編號/LINE/資料夾」。 */ url?: string; picks?: readonly LockerLevel[]; onClose: () => void };
+type Props = { folder: LockerFolder; folders: readonly LockerFolder[]; who?: LockerWho; owner: string; /** 分享出去的網址；預設是「會員編號/LINE/資料夾」。 */ url?: string; picks?: readonly LockerLevel[]; onClose: () => void };
 type What = "menu" | "child" | "level" | "name" | "slug" | "move" | "share";
 export function FolderMenu({ folder: d, folders, who, owner, url, picks, onClose }: Props) {
   const [what, setWhat] = useState<What>("menu");
@@ -18,7 +18,7 @@ export function FolderMenu({ folder: d, folders, who, owner, url, picks, onClose
   if (what === "name") return <NameSheet title="重新命名" label="資料夾名稱" first={d.name} max={FOLDER_NAME} onSave={(name) => editFolder(owner, d, { name })} onClose={onClose} />;
   if (what === "slug") return <NameSheet title="網址名稱" label="網址最後面的名稱" first={d.slug === d.name ? "" : d.slug} blank max={FOLDER_NAME} hint="空白＝直接用資料夾的名稱。改了以後，用舊網址分享出去的連結會打不開。" onSave={(slug) => editFolder(owner, d, { slug })} onClose={onClose} />;
   if (what === "move") return <MoveSheet title={`把「${d.name}」搬到`} folders={folders} at={d.parent} not={under(folders, d.id)} root="最外層" onPick={(parent) => void editFolder(owner, d, { parent })} onClose={onClose} />;
-  if (what === "share") return <ShareSheet title={`${d.name}（寰宇行動大學）`} url={url ?? lockerPath(who, folders, d.id)} onClose={onClose} />;
+  if (what === "share") return <ShareSheet title={`${d.name}（寰宇行動大學）`} url={url ?? (who ? lockerPath(who, folders, d.id) : "/files")} onClose={onClose} />;
   return (
     <BottomSheet title={d.name} subtitle={`${d.n} 個檔案・${levelText(d.level).title}`} onClose={onClose}>
       <Rows folder={d} depth={wayTo(folders, d.id).length} owner={owner} next={setWhat} />

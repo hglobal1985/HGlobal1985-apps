@@ -142,7 +142,7 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean },
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
         ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level } : {}),
-        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}),
+        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),
   );

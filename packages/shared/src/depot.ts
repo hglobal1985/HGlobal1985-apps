@@ -81,6 +81,8 @@ export type DepotFile = {
   pages?: number;
   at: string;
   tags: number[];
+  /** 裡面哪幾個是課程帶來的（到課程裡才能改）：可以整理的人才有。 */
+  auto?: number[];
   folder: string;
   /** 在哪一堂：點了去那裡（課程裡的才有）。 */
   lesson?: { id: string; title: string; course: string; path: string };

@@ -4,6 +4,7 @@
  */
 import { api, errorText, mutate, RequestError, refresh } from "@kit/data";
 import { flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
+import { DEPOT } from "@shared/depot.ts";
 import { type LevelChoice, levelText, type LockerFile, type LockerFilePage, type LockerFolder, type LockerMine, type LockerView } from "@shared/locker.ts";
 import { uploadLater } from "../files/uploads.ts";
 import { frameOf } from "./frame";
@@ -24,7 +25,10 @@ async function act<T extends Done>(owner: string, paint: Paint, run: () => Promi
       mutate<LockerView, T>(ofPath(owner), paint, () => sent),
       ...files.slice(0, 20).map((id) => mutate<LockerFilePage, T>(pagePath(id), (d) => ({ ...d, file: { ...d.file, ...to } }), () => sent)),
     ]);
-    if (done.undo) undoBar(done.undo, () => refresh("/locker/"));
+    // 檔案庫的清單和雲端檔案不是同一份，改完重新拿。
+    const depot = owner === DEPOT ? () => refresh("/depot", "/admin/depot") : undefined;
+    void depot?.();
+    if (done.undo) undoBar(done.undo, () => (void depot?.(), refresh("/locker/")));
     return done;
   } catch (e) {
     flashText(errorText(e), "bad");
