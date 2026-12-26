@@ -50,7 +50,7 @@ export function useTalkParts({ of, to, why, when, onSeek, focus, first, onAll, f
       ) : null}
       <TalkInput
         at={to}
-        placeholder="寫下你的收穫，打 @ 可以提到別人"
+        placeholder={faces ? "寫下你的收穫" : "寫下你的收穫，打 @ 可以提到別人"}
         faces={faces}
         onStart={start.start}
         onSend={async (body, name) => {

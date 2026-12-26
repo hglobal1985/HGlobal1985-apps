@@ -134,7 +134,7 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
               (m.panel as { style?: object }).style,
               {
                 width: "100%",
-                maxWidth: beside?.left ? undefined : sheetMax,
+                maxWidth: beside ? undefined : sheetMax,
                 maxHeight: (tall ? tallest : Math.round(height * 0.9)) + 40,
                 height: tall ? tallest + 40 : undefined,
                 pointerEvents: "auto",
