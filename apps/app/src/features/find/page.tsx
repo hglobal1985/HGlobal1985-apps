@@ -24,7 +24,7 @@ export default function FindPage() {
   const box = useRef<ScrollViewInstance>(null);
   const [q, setQ] = useState(() => {
     if (p.q) keepTyped(p.q);
-    return lastTyped(15);
+    return lastTyped();
   });
   const type = (v: string) => {
     setQ(v);
@@ -72,7 +72,7 @@ function Find({ q, type, box }: { q: string; type: (v: string) => void; box: Ref
     reset.current = type;
   }, [type]);
   useEffect(() => {
-    if (typed.q && !lastTyped(15)) reset.current("");
+    if (typed.q && !lastTyped()) reset.current("");
   }, []);
   return (
     <Screen root title="找課" right={<Bell />} width="wide" scrollRef={box} onRefresh={() => refresh("/find", "/search")} top={<Field kind="search" value={q} onChange={type} placeholder="找課程、老師、中心…" max={60} right={<IconButton icon="mic" label="用說的" onPress={talk} />} />}>
