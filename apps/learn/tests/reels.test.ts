@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { type Reel, type ReelFeed, type ReelInsert, reelPath, SEEN_COOKIE, type StageEvent, seeded, seenMark, twDay } from "../src/shared.ts";
-import { atOf, dayClip } from "../src/domains/reels/pass.ts";
+import { atOf, dayClip, freshClip, quickClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
 import { slotsOf } from "../src/domains/reels/weave.ts";
@@ -244,6 +244,31 @@ test("打開別人分享的：密碼對就播那一段；不對、下架、舊�
   assert.equal((await open("/reel/nothere")).lost, "這個短影音連結已經失效");
 });
 
+test("每次打開，同一支 YouTube 播的都是不一樣的一段；剛打開的第一支從開頭播，其他從中間，另外帶一段開頭的備用", async () => {
+  const w = await world(secret);
+  await more(w, 6);
+  const starts = new Map<string, Set<number>>();
+  for (let i = 0; i < 12; i++) {
+    const all = reels(await feed(w, "guest"));
+    assert.ok(all[0]!.start < 40 && !all[0]!.quick, "第一支馬上就能播");
+    for (const r of all.slice(1).filter((x) => x.lessonId!.startsWith("m"))) {
+      assert.ok(r.start >= 40 && r.end - r.start === 50 && r.end <= 600, "從中間播");
+      assert.ok(r.quick!.start >= 5 && r.quick!.start < 34 && r.quick!.end - r.quick!.start === 50 && r.quick!.at.startsWith(`${r.quick!.start}-`));
+      starts.set(r.lessonId!, (starts.get(r.lessonId!) ?? new Set()).add(r.start));
+    }
+  }
+  assert.ok([...starts.values()].filter((s) => s.size > 1).length > starts.size / 2, "同一支每次不一樣");
+  // 分享出去的就是他正在看的那一段；備用的那一段也分享得出去。
+  const r = reels(await feed(w, "guest")).find((x) => x.quick)!;
+  for (const x of [r, { ...r, ...r.quick! }]) {
+    const f = reels(await feed(w, "guest", `tab=for&open=${encodeURIComponent(`https://learn.test${reelPath(x)}`)}`))[0]!;
+    assert.deepEqual([f.lessonId, f.start, f.quick], [r.lessonId, x.start, undefined]);
+  }
+  const long = { id: "l1", start: null, end: null, minutes: 31, media: { seconds: 1860 } };
+  assert.deepEqual([freshClip(long, 50, 0), freshClip(long, 50, 1).end <= 1860], [{ start: 40, end: 90 }, true]);
+  assert.deepEqual(freshClip({ ...long, start: 600, end: 640 }, 50, 0.5), { start: 600, end: 640 }, "比一段短的整段播");
+  assert.equal(quickClip({ ...long, start: 600 }, 50, 0), null, "從影片中間切出來的教材沒有開頭那一段");
+});
 test("分享出去的網址：打開就是同一支、同一段；開場短影音也有自己的網址", async () => {
   const w = await world({ env: { ...secret.env, MUX_SIGNING_KEY_ID: "", MUX_SIGNING_PRIVATE_KEY: "" } as never });
   clip(w, "g1", "series", "s-good");

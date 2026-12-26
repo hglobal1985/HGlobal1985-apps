@@ -247,6 +247,7 @@ export function video(box: HTMLElement, out: Report): Player {
     stuck: () => false,
     rich: () => false,
     proven: () => p.ready(),
+    coming: () => false,
     bless() {
       blessed = true;
       // iPhone：在碰到的這一刻叫過一次「載入」或「播放」，這個播放器以後就可以有聲音。

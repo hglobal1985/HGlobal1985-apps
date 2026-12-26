@@ -91,6 +91,8 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (first) feed.items.unshift(...feed.items.splice(feed.items.findIndex((e) => e.id === `r-${first}`), 1));
       const only = u.searchParams.get("only"); // ?only=y：只留 YouTube；m＝自己的影片、h＝串流
       if (only) feed.items = feed.items.filter((e) => e.id.startsWith(`r-${only}`));
+      // ?late：YouTube 都從中間播，另外帶開頭那一段備用
+      if (u.searchParams.has("late")) feed.items = feed.items.map((e) => (e.source?.type === "yt" ? { ...e, start: e.start + 100, end: e.end + 100, quick: { start: e.start, end: e.end, at: `${e.start}-demo` } } : e));
       return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },

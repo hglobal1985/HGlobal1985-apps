@@ -11,7 +11,7 @@ import { atOf } from "./pass.ts";
 import { dayOf } from "./pool.ts";
 
 /** 要播的一支：哪一筆教材的哪一段，或一支開場短片。id＝這一則在清單裡的編號。 */
-export type Show = { id: string; l: Lesson; start: number; end: number } | { id: string; clip: Clip };
+export type Show = { id: string; l: Lesson; start: number; end: number; /** 來不及的時候改播的那一段（只有 YouTube 用）。 */ quick?: { start: number; end: number } | null } | { id: string; clip: Clip };
 type Target = Reel["target"];
 type Owner = Pick<Reel["owner"], "kind" | "id" | "name" | "image"> & { href: string };
 
@@ -54,7 +54,8 @@ export async function reelsOf(c: Ctx, g: CourseGate, shows: readonly Show[]): Pr
       const common = { id: x.id, target: targets[i]!, owner, ...n[i]! };
       if (!("l" in x)) return { ...common, ...clipPart(x.clip, o.href) };
       const source = await sourceOf(c, x.l, x.start, x.end);
-      return source && { ...common, ...(await lessonPart(c, g, x.l, x.start, x.end)), source };
+      const quick = x.quick && x.start > 40 ? { quick: { ...x.quick, at: await atOf(c.env, x.l.id, x.quick.start) } } : {};
+      return source && { ...common, ...(await lessonPart(c, g, x.l, x.start, x.end)), ...quick, source };
     }),
   );
   return list.filter((r): r is Reel => !!r);

@@ -12,7 +12,7 @@ import type { Pool } from "./player/pool.ts";
 import type { Track } from "./track.ts";
 
 /** 正在看的這一支等這麼久還不動，後面已經有好的，就先播後面那一支。剛打開的第一支本來就比較久。 */
-const HERE_MS = 700;
+const HERE_MS = 450;
 const OPEN_MS = 1500;
 
 export type Order = {

@@ -80,8 +80,8 @@ export function pickClips(all: readonly Clip[], order: Iterable<Choice>, n: numb
   picks.sort((a, z) => a.had - z.had || a.part - z.part || a.nth - z.nth || a.card - z.card);
   return apartVideos(picks.map((p) => p.c)).slice(0, n);
 }
-/** 還沒準備開場短片時：先用放在串流主機的影片頂第一支，也比 YouTube 快。 */
-export const quickFirst = (order: readonly Choice[]): Choice | undefined => order.find((x) => x.l.media?.type === "mux");
+/** 還沒準備開場短片時，第一支先放馬上播得出來的：放在串流主機的，沒有就用可以從開頭播的 YouTube。沒看過的排在前面，照順序找到的就是。 */
+export const quickFirst = (order: readonly Choice[], early: (x: Choice) => boolean): Choice | undefined => order.find((x) => x.l.media?.type === "mux") ?? order.find(early);
 
 /** 開場已經出現過的系列、品牌：接下來十幾支裡先放別的，不要馬上又是同一個。 */
 export function apart<T extends MixItem>(order: readonly T[], clips: readonly Clip[], within = 16): T[] {

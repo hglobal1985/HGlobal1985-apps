@@ -6,8 +6,10 @@ const JS = /\/_expo\/static\/js\/web\/entry-[0-9a-f]+\.js/;
 
 export async function smoke({ url, name, version, sha, paths = [], roster = true, tries = 1, wait = 4000 }) {
   const base = { "user-agent": "hg-deploy-check", ...(version ? { "Cloudflare-Workers-Version-Overrides": `${name}="${version}"` } : {}) };
-  const get = async (path, headers = {}) => {
+  /** 剛換版的幾十秒，有的機器還是停機的那一版（回 503）：多問幾次，一直都是 503 才算不對。 */
+  const get = async (path, headers = {}, left = 4) => {
     const res = await fetch(new URL(path, url), { headers: { ...base, ...headers }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+    if (res.status === 503 && left && tries > 1) return await new Promise((r) => setTimeout(r, wait / 3)), get(path, headers, left - 1);
     return { status: res.status, type: res.headers.get("content-type") ?? "", to: res.headers.get("location") ?? "", page: res.headers.get("x-hg-page") === "1", text: /image|font|audio|video/.test(res.headers.get("content-type") ?? "") ? "" : await res.text() };
   };
   const bad = [];
@@ -21,7 +23,7 @@ export async function smoke({ url, name, version, sha, paths = [], roster = true
   };
   const json = async (path) => {
     const r = await get(path);
-    if (r.status !== 200) throw new Error(`回 ${r.status}`);
+    if (r.status !== 200) throw new Error(`回 ${r.status} ${r.text.slice(0, 120)}`);
     return JSON.parse(r.text);
   };
   /** 一般頁面：打得開（「網站正在升級中」是 503）、有帶 App 的程式檔。 */

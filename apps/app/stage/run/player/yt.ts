@@ -17,7 +17,7 @@ import { pokeIn, poker } from "../../../../../packages/shared/src/watch/yt-poke.
 import { fitClip } from "../../view/text.ts";
 import { IFRAME_ATTRS, youtubeSrc } from "../../view/reel.ts";
 import { APPLE, IOS, now, recall, remember, touched } from "../env.ts";
-import type { Player, Report } from "./types.ts";
+import { hurry, hurryIn, type Player, type Report } from "./types.ts";
 
 const PLAYING = 1;
 const PAUSED = 2;
@@ -77,6 +77,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let ran = false;
   let len = 0;
   let tries = 0;
+  /** 這個外框還沒播過任何影片。 */
+  let newborn = true;
   /** 資料什麼時候來的。 */
   let cameAt = 0;
   let at = 0;
@@ -114,7 +116,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     f?.remove();
     box.innerHTML = `<iframe src="${youtubeSrc(vid(), start + from, location.origin).replace(/&/g, "&amp;")}" ${IFRAME_ATTRS}></iframe>`;
     f = box.querySelector("iframe");
-    mine = true;
+    mine = newborn = true;
     loadAt = now();
     got = 0;
     blessed = false; // 許可是跟著播放器的，新的要重新要
@@ -145,6 +147,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
   };
   const began = () => {
     moving = true;
+    delete r?.quick; // 他看過這一段了，之後都播這一段
     goAt = at;
     ran = false;
     frozen();
@@ -235,6 +238,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }
     const first = !cued;
     cued = true;
+    delete r?.quick;
     beating = false;
     if (!rolling) halt();
     if (first) out.ready(p);
@@ -247,6 +251,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     const came = s === PLAYING || (s === WAITING && at >= start - 1 && at > 0);
     if (came && loadAt) {
       cameAt = now();
+      newborn = false;
       if (!document.hidden) usual = usual ? usual * 0.7 + (now() - loadAt) * 0.3 : now() - loadAt;
       loadAt = 0;
     }
@@ -303,6 +308,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     if (i.videoData?.video_id) mine = i.videoData.video_id === vid();
     if (!mine) return;
     if (i.videoData?.errorCode) return out.dead(p, `YouTube ${i.videoData.errorCode}`);
+    if (loadAt && Number(i.currentTime) > end + 2) return; // 剛改播開頭那一段，這是原本那一段晚到的回報
     if (i.duration) len = i.duration;
     if (!sized && i.duration) {
       sized = true;
@@ -368,6 +374,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     play() {
       want = true;
+      if (IOS && r && loadAt && now() - loadAt < hurryIn(newborn) && hurry(r)) {
+        [start, end, from, at, base] = [r.start, r.end, 0, r.start, r.start];
+        sized = rolling = idle = beating = false;
+        return heard ? swap() : (fresh(), dig());
+      }
       const lazy = idle;
       rolling = idle = beating = false;
       if (cued && !moving) wakeUp();
@@ -468,6 +479,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     rich: () => got >= at + RICH_SEC,
     proven: () => cued || moving,
+    coming: () => !moving && !loadAt && now() - cameAt < 600,
     ready: () => !!r && (cued || moving || (mine && last === PLAYING)),
     sec: () => Math.max(0, at - start),
     drop() {

@@ -13,7 +13,7 @@ import { ratioOf } from "../../view/reel.ts";
 import { cls, frame } from "../dom.ts";
 import { IOS, now } from "../env.ts";
 import { AHEAD, FAR, ORDER, rank, roomOf, RUSH } from "./near.ts";
-import type { Player, Report } from "./types.ts";
+import { hurry, type Player, type Report } from "./types.ts";
 import { video } from "./video.ts";
 import { youtube } from "./yt.ts";
 
@@ -68,11 +68,11 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   let at = 0;
   /** 他剛剛往哪邊滑：1＝往下一支，-1＝往回。 */
   let dir = 1;
-  /** 上一次換頁是什麼時候；同一個方向連續快滑幾支了。 */
+  /** 上一次換頁、或換過去以後等到它動是什麼時候；同一個方向連續快滑幾支了。 */
   let turned = -1e9;
   let run = 0;
   /** 快滑時多準備一支（播放器夠多、網路夠快才行）。 */
-  const rush = () => quick && run > 1 && now() - turned < RUSH_MS && room() > 3;
+  const rush = () => quick && run > 1 && (now() - turned < RUSH_MS || !cur?.p.ready()) && room() > 3;
   /** 留在旁邊的：先準備好的、剛離開的。 */
   let kept = new Set<Seat>();
   let rolling: Seat | null = null;
@@ -87,6 +87,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       if (!s.p.ready()) return true;
       quick = now() - s.load < QUICK_MS || s.p.rich();
       s.load = 0;
+      if (s === cur) turned = now(); // 等影片的時間不算他停下來看
       return false;
     }).length;
 
@@ -195,7 +196,10 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       kept = new Set(seats.filter((x) => near(x) && (ready || x !== old)));
       if (s) {
         s.i = i;
-        if (s.p.reel?.id !== r!.id) s.load = now();
+        if (s.p.reel?.id !== r!.id) {
+          s.load = now();
+          if (old && !sec) hurry(r!);
+        }
         s.p.load(r!, play, sec);
       }
       tidy();
@@ -237,7 +241,8 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     },
     sooner(i) {
       const r = reelAt(i);
-      if (!r || kindOf(r) !== "yt" || holding(r)?.p.ready()) return 0;
+      const mine = r && holding(r)?.p;
+      if (!r || kindOf(r) !== "yt" || mine?.ready() || mine?.coming()) return 0;
       for (let j = i + 1; j <= at + RUSH.length; j++) {
         const x = reelAt(j);
         if (x && holding(x)?.p.proven()) return j;

@@ -1,5 +1,16 @@
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
 
+/** 來不及了：改播這支影片開頭的那一段（YouTube 從中間開始要等 2 秒多，從開頭 0.9 秒）。已經動過的沒有備用的，不會換。 */
+export function hurry(r: Reel): boolean {
+  if (!r.quick) return false;
+  Object.assign(r, r.quick);
+  delete r.quick;
+  return true;
+}
+
+/** 他滑到了，影片才載了這麼久以內，改播開頭那一段比較快。剛開好的播放器從中間播特別久（4.5 秒），晚一點還是值得換。 */
+export const hurryIn = (newborn: boolean): number => (newborn ? 2500 : 1200);
+
 /** 一個播放器。全部的秒數都是「這一段裡的第幾秒」，從 0 開始。 */
 export type Player = {
   readonly kind: "yt" | "video";
@@ -35,6 +46,8 @@ export type Player = {
   ready(): boolean;
   /** 不只說好了，真的動過：可以排到前面先播。 */
   proven(): boolean;
+  /** 資料剛剛到，馬上就會動。 */
+  coming(): boolean;
   /** 已經先載了好幾秒：網路夠快。 */
   rich(): boolean;
   /** 目前第幾秒。 */

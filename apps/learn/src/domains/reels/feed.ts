@@ -9,13 +9,13 @@ import { many, rows, st } from "../../kernel/db.ts";
 import { cookies } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
 import type { CourseGate } from "../catalog/access.ts";
-import type { Catalog } from "../catalog/types.ts";
+import type { Catalog, Lesson } from "../catalog/types.ts";
 import { apart, clipReel, clipsOf, pickClips, quickFirst, sameVideo } from "./clips.ts";
 import { type Line, readLine, writeLine } from "./cursor.ts";
 import { type Grid, pickGrid, posterGrid } from "./grids.ts";
 import { type Show, reelsOf } from "./items.ts";
 import { openShared } from "./open.ts";
-import { dayClip } from "./pass.ts";
+import { dayClip, freshClip, quickClip } from "./pass.ts";
 import { type Choice, type Pool, poolOf, sharesOf } from "./pool.ts";
 import { slotsOf } from "./weave.ts";
 
@@ -40,7 +40,7 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   const had = new Set(shows.flatMap((x) => ("l" in x ? [x.l.play] : [])));
   while (shows.length < SIZE && now.rest.length) {
     const x = pool.list[now.rest.shift()!];
-    if (x && g.reel(x.l) && !had.has(x.l.play)) shows.push({ id: now.round > 1 ? `${x.id}~${now.round}` : x.id, l: x.l, ...dayClip(x.l, s.clipSec, c.ms) });
+    if (x && g.reel(x.l) && !had.has(x.l.play)) shows.push({ id: now.round > 1 ? `${x.id}~${now.round}` : x.id, l: x.l, ...cut(c, x.l, s.clipSec, !line && !shows.length && !c.q("keep")) });
   }
   const [reels, between] = await Promise.all([reelsOf(c, g, shows), weave(c, g, s, now.given, shows.length)]);
   const items = reels.flatMap((r, i): ReelEntry[] => [r, ...(between[i] ? [between[i]] : [])]);
@@ -49,6 +49,13 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
     items, tab, loops: s.loops, cursor: shows.length || now.rest.length ? writeLine(now) : null,
     ...(shared && "lost" in shared ? { lost: shared.lost } : {}),
   };
+}
+
+/** 這一支播哪一段。first＝剛打開的第一支：YouTube 從開頭播，馬上就動。 */
+function cut(c: Ctx, l: Lesson, len: number, first: boolean): { start: number; end: number; quick?: { start: number; end: number } | null } {
+  if (l.media?.type === "mux") return dayClip(l, len, c.ms);
+  const quick = l.media?.type === "youtube" ? quickClip(l, len, Math.random()) : null;
+  return first && quick ? quick : { ...freshClip(l, len, Math.random()), quick };
 }
 
 // ───────────── 這個人喜歡什麼、看過什麼 ─────────────
@@ -148,7 +155,7 @@ async function opening(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, line: Li
   const rest = all.filter((k) => !shows.some((x) => "clip" in x && (x.clip.id === k.id || sameVideo(x.clip, k))));
   const clips = pickClips(rest, near(), Math.max(0, s.openers - (c.q("keep") ? 1 : 0)), { rand: Math.random, seen: mine.seen, last });
   shows.push(...clips.map((clip) => ({ id: clipReel(clip.id), clip })));
-  const first = !all.length && s.openers && !c.q("keep") ? quickFirst(order) : undefined;
+  const first = !all.length && s.openers && !c.q("keep") ? quickFirst(order, (x) => x.l.media?.type === "youtube" && !!quickClip(x.l, s.clipSec, 0)) : undefined;
   const at = new Map(pool.list.map((x, i) => [x.id, i]));
   line.rest = (first ? [first, ...order.filter((x) => x !== first)] : apart(order, clips)).map((x) => at.get(x.id)!);
 }

@@ -55,7 +55,7 @@ async function close() {
 async function goLive() {
   if (prev) {
     await point(t, [[prev, 100], [id, 0]], `先試新版 ${seven(head)}`);
-    const bad = await smoke({ ...t, version: id, sha: head, tries: 6 });
+    const bad = await smoke({ ...t, version: id, sha: head, tries: 15 });
     if (bad.length) {
       await point(t, [[prev, 100]], "新版沒有通過檢查，沒有上線");
       die(`新版沒有通過檢查，會員用的還是原本那一版：\n  ${bad.join("\n  ")}`);

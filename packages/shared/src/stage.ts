@@ -36,6 +36,8 @@ export type Reel = {
   end: number;
   /** 分享網址的「秒數-密碼」（別人打開會看到同一段）。 */
   at: string;
+  /** YouTube 備用的那一段：影片開頭半分鐘內。從中間開始要等 2 秒多，從開頭只要 0.9 秒，來不及的時候換播這一段。 */
+  quick?: { start: number; end: number; at: string };
   /** 寬 ÷ 高；null＝還不知道。 */
   ratio: number | null;
   poster: string | null;

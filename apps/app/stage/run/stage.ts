@@ -143,7 +143,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       showSound();
       line.at(p.sec(), true);
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
-      setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 350 : 0);
+      setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 220 : 0);
     },
     icon(p) {
       if (p !== pl.now()) return;
@@ -250,7 +250,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i));
     showSound();
-    setTimeout(() => dk.at() === i && prepare(), r ? 350 : 200);
+    setTimeout(() => dk.at() === i && prepare(), r ? 220 : 200);
   }
   function step(d: -1 | 1, ms = 180) {
     const i = dk.at() + d;
