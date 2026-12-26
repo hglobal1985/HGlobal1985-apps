@@ -5,7 +5,7 @@ import { channelOf, feed, takeEvents } from "./feed.ts";
 import { addFiles, addLink, editFile, grabAgain, grabbing, publishFile, replaceFile, sendThumb } from "./files.ts";
 import { addFolder, dropFolder, editFolder } from "./folders.ts";
 import { binPage, changeLevel, deleteFiles, moveFiles, restore, saveMine } from "./many.ts";
-import { filePage, findPeople, lockerPage, myLocker, rulePage, waitPage } from "./page.ts";
+import { filePage, findPeople, lockerPage, myLocker, options, rulePage, waitPage } from "./page.ts";
 import { raw } from "./raw.ts";
 import { searchFiles } from "./search.ts";
 
@@ -19,6 +19,7 @@ export const routes: Routes = [
   get("/locker/wait/:id", "guest", waitPage),
   get("/locker/search", "guest", searchFiles),
   get("/locker/rule", "member", rulePage),
+  get("/locker/options", "member", options),
   get("/locker/people", "member", findPeople),
   get("/locker/bin", "member", binPage),
   // ── 新增、整理 ──
