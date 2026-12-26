@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PairPage } from "../../../packages/shared/src/pairs.ts";
+import type { TodayPage } from "../src/shared.ts";
 import { runWatches } from "../src/domains/notices/owner.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { world } from "./world.ts";
@@ -58,4 +59,21 @@ test("主動提醒：第一次只記下來，之後有新的一對才通知一�
   w.env.DB.raw.exec("INSERT INTO people (id, name, created_at, updated_at) VALUES ('y1', '庚一', 'a', 'a'), ('y2', '辛一', 'a', 'a'); INSERT INTO lesson_people (lesson_id, pos, person_id) VALUES ('l-class1', 1, 'y1'), ('l-class1', 2, 'y2'), ('l-n3', 2, 'y1'), ('l-n3', 3, 'y2'); UPDATE versions SET n = n + 1 WHERE k = 'catalog'");
   await runWatches(job(), { force: true, only: ["couples"] });
   assert.deepEqual(told(), ["有 1 對上台的人可能是夫妻"]);
+});
+
+test("「今天」：會員自己新綁定的夫妻列兩個星期；確認過的不再列；總部綁的、舊的不列", async () => {
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const half = (id: string, name: string) => ({ id, name, display: name, short: null, avatar: null, registered: true, rank: null, center: "向陽中心" });
+  const one = (id: string, at: string, by: string) => ({ id, people: [half(`${id}a`, "甲示範"), half(`${id}b`, "乙示範")], label: null, custom: null, first: null, mode: "shared", rank: "白金", at, by });
+  const list = [one("d1", day(1), "member"), one("d2", day(1), "staff"), one("d3", day(20), "member")];
+  const w = await world({ id: { "couples/list": () => ({ list }) } });
+  const me = w.as("super");
+  const now = async () => (await me.get<TodayPage>("/admin/today")).body.groups.find((g) => g.kind === "couple");
+  const g = (await now())!;
+  assert.equal(g.n, 1);
+  assert.equal(g.items[0]!.title, "甲示範 和 乙示範");
+  const [ok, end] = g.items[0]!.buttons!;
+  assert.deepEqual(end!.body, { id: "d1a" });
+  assert.equal((await me.post(ok!.path, ok!.body)).status, 200);
+  assert.equal(await now(), undefined);
 });

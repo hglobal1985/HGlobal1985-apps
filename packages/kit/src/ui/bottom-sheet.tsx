@@ -85,7 +85,8 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
   );
   useLayer(true, close, { asks: !!beforeClose });
 
-  usePullShut(list, !!beside, { drag: m.drag, end: (dy, v) => (dy > far || v > 0.7 ? close() : m.rest()) });
+  // 要先問「存不存」的面板（表單）只能拉標題：在欄位裡上下滑不可以誤關。
+  usePullShut(list, !!beside || !beforeClose, { drag: m.drag, end: (dy, v) => (dy > far || v > 0.7 ? close() : m.rest()) });
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -148,24 +149,27 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
               },
             ]}
           >
-            <View {...pan.panHandlers} aria-hidden style={[{ height: 28, alignItems: "center", justifyContent: "center" }, { touchAction: "none", cursor: "grab" } as object]}>
-              <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: c.track }} />
-            </View>
-            {title ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), paddingHorizontal: sp(16), paddingBottom: sp(10) }}>
-                <View style={{ flex: 1 }}>
-                  <Text variant="title" role="heading">
-                    {title}
-                  </Text>
-                  {subtitle ? (
-                    <Text variant="callout" tone="muted">
-                      {subtitle}
-                    </Text>
-                  ) : null}
-                </View>
-                {right}
+            {/* 抓那一條、抓標題都拉得動；標題旁邊的按鈕照常按。 */}
+            <View {...pan.panHandlers} style={{ touchAction: "none", cursor: "grab" } as object}>
+              <View aria-hidden style={{ height: 28, alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: c.track }} />
               </View>
-            ) : null}
+              {title ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), paddingHorizontal: sp(16), paddingBottom: sp(10) }}>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="title" role="heading">
+                      {title}
+                    </Text>
+                    {subtitle ? (
+                      <Text variant="callout" tone="muted">
+                        {subtitle}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {right}
+                </View>
+              ) : null}
+            </View>
             {body}
             {footer ? <View style={{ paddingHorizontal: pad, paddingTop: sp(10), paddingBottom: sp(closeLabel ? 0 : 12) }}>{footer}</View> : null}
             {closeLabel ? (

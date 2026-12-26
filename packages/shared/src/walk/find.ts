@@ -2,6 +2,7 @@
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
 import type { Badge } from "../member.ts";
+import { type Ribbons, RIBBONS } from "../settings/ribbons.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -25,6 +26,29 @@ export type BigTile = {
 };
 /** 找課頁的一列標題。tiles 空的＝按了直接打開 href。 */
 export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: BigTile[] };
+/** 課程活動、安麗產品這兩列的大卡照什麼順序：系列編號或課程編號；沒列到的（新增的系列）接在後面。 */
+export type TileOrder = { list: string[] };
+export function cleanTileOrder(v: unknown): TileOrder {
+  const list = (v as Partial<TileOrder> | null)?.list;
+  return { list: [...new Set((Array.isArray(list) ? list : []).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 60))].slice(0, 500) };
+}
+export function inOrder<T extends { id: string }>(tiles: readonly T[], list: readonly string[]): T[] {
+  const at = new Map(list.map((id, i) => [id, i]));
+  return tiles.map((x, i) => [x, at.get(x.id) ?? list.length + i] as const).sort((a, b) => a[1] - b[1]).map(([x]) => x);
+}
+/** 其中一列重新排過：這一列放最前面，另一列和暫時看不到的（下架的系列）照原本的順序留著。 */
+export const reordered = (list: readonly string[], band: readonly string[]): string[] => [...band, ...list.filter((x) => !band.includes(x))];
+/** 後台「課程卡的標記和順序」：兩項設定一起存。 */
+export type CardsDoc = { ribbons: Ribbons; tiles: TileOrder };
+export type CardsVer = Record<keyof CardsDoc, number>;
+export type TileLine = Pick<BigTile, "id" | "title" | "pic" | "logo" | "tint" | "courses">;
+/** GET /admin/cards/tiles：三列現在有哪些大卡。 */
+export type CardsTiles = { /** 這三列現在叫什麼名字。 */ names: Record<"courses" | "amway" | "brands", string>; courses: TileLine[]; amway: TileLine[]; brands: TileLine[] };
+export function badCards(v: CardsDoc): string {
+  const bad = (Object.keys(RIBBONS) as (keyof Ribbons)[]).find((k) => v.ribbons[k].on && !v.ribbons[k].text.trim());
+  if (bad) return `「${RIBBONS[bad].text}」要寫字，不想顯示就關掉`;
+  return v.ribbons.soon.on && !v.ribbons.soon.text.includes("{n}") ? "倒數的文字要有 {n}，會換成還有幾天" : "";
+}
 export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤。 */ tags: string[]; /** 離開以後，剛剛打的字留幾分鐘。 */ minutes: number };
 
 /** 依分類、品牌、獎銜、職稱挑：每一種有哪些選項、各有幾筆。 */

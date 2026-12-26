@@ -3,7 +3,7 @@ import { rows, st, write } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";
 import { type Job, enqueue } from "../../kernel/jobs.ts";
 import { holders } from "../../kernel/org.ts";
-import { failedLately } from "./admin.ts";
+import { failedLately, retryFailed } from "./admin.ts";
 import { spread } from "./after.ts";
 import { fillFind, saidLines, tidyFind } from "./find.ts";
 import { canDecide, moreLearn, runLearn, undoFix, waitingFixes, waitingRows } from "./fixes.ts";
@@ -83,7 +83,7 @@ export const speech: Domain = {
     },
   ],
   watches: [
-    { kind: "speech", group: "error", label: "逐字稿沒做成", desc: "有影片轉文字試了幾次都沒有成功（影片拿不到、讀不出聲音）；可以到那一頁按重試", link: "/admin/speech?state=bad", gapH: 12, everyH: 6, title: (n) => `${n} 支影片的逐字稿沒做成`, run: failedLately },
+    { kind: "speech", group: "error", label: "逐字稿沒做成", desc: "有影片轉文字試了幾次都沒有成功（影片拿不到、讀不出聲音）；可以到那一頁按重試", link: "/admin/speech?state=bad", gapH: 12, everyH: 6, title: (n) => `${n} 支影片的逐字稿沒做成`, run: failedLately, fix: { label: "全部再試一次", run: retryFailed } },
     { kind: "yt-audio", group: "quota", label: "取得 YouTube 聲音停下來了", desc: "三款服務的金鑰失效，或免費次數全部用完，要很久才恢復", link: "/admin/yt-audio", gapH: 24, everyH: 3, title: () => "取得 YouTube 聲音停下來了", run: async (b) => trouble(await waysNow(b)) },
   ],
   seek: { lines: saidLines },

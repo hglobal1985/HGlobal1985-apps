@@ -3,67 +3,7 @@
  *   node apps/app/tests/live/stay.mjs 8802            全部
  *   node apps/app/tests/live/stay.mjs 8802 主畫面 離線   只跑名字裡有這些字的
  */
-import { createRequire } from "node:module";
-
-const { chromium } = createRequire(import.meta.url)("playwright");
-const [port = "8802", ...only] = process.argv.slice(2);
-const base = `http://localhost:${port}`;
-const browser = await chromium.launch();
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-let bad = 0;
-
-/** 一支手機：登入好、有自己的儲存空間。icon＝從主畫面圖示打開的；sw＝要不要離線程式。 */
-async function phone({ as = "partner", icon = false, sw = true } = {}) {
-  const ctx = await browser.newContext({ serviceWorkers: sw ? "allow" : "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "zh-TW" });
-  if (icon) await ctx.addInitScript(() => {
-    Object.defineProperty(navigator, "standalone", { get: () => true });
-  });
-  const p = await ctx.newPage();
-  if (as !== "guest") await p.goto(`${base}/dev/login?as=${as}&back=/dev`);
-  return { ctx, p };
-}
-const main = () => [...document.querySelectorAll('[data-scroll="main"]')].find((e) => e.clientHeight > 0 && !e.closest("[inert]"));
-const topOf = (p) => p.evaluate(`(${main})()?.scrollTop ?? -1`);
-const pathOf = (p) => new URL(p.url()).pathname;
-const text = (p) => p.evaluate(() => document.getElementById("root")?.innerText ?? "");
-const scrollTo = async (p, y) => {
-  // 捲動區的 scrollTo 被元件換掉了（吃的是物件），直接改 scrollTop；捲不動就當場停，不要拿 0 跟 0 比。
-  const got = await p.evaluate(`(() => { const e = (${main})(); e.scrollTop = ${y}; return e.scrollTop; })()`);
-  if (y > 0 && got < 1) throw new Error(`捲不動：要捲到 ${y}，停在 ${got}`);
-  await wait(450);
-};
-const until = async (f, ms = 8000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await f().catch(() => false)) return true;
-  return false;
-};
-/** 頁面畫好、內容夠長可以捲。 */
-const ready = (p, tall = 0) => until(() => p.evaluate(`(() => { const e = (${main})(); return !!e && !document.getElementById("hg-frame") && e.scrollHeight - e.clientHeight >= ${tall}; })()`), 15_000);
-/** 畫面上最靠上面的那一段字（位置對不對，看字最準）。 */
-const lineAt = (p) => p.evaluate(`(() => { const e = (${main})(); const r = e.getBoundingClientRect(); for (const y of [40, 80, 120, 160]) { const t = document.elementFromPoint(r.left + r.width / 4, r.top + y)?.closest('[role="listitem"],[role="button"],a,div')?.innerText?.trim(); if (t) return t.slice(0, 40); } return ""; })()`);
-const near = (a, b, d = 4) => Math.abs(a - b) <= d;
-const hide = (p) => p.evaluate(() => {
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-  document.dispatchEvent(new Event("visibilitychange"));
-});
-
-async function check(name, run) {
-  if (only.length && !only.some((x) => name.includes(x))) return;
-  const fails = [];
-  const errs = [];
-  let ctx;
-  try {
-    const begin = Date.now();
-    await run((ok, why) => ok || fails.push(why), (o) => phone(o).then((x) => ((ctx = x.ctx), x.p.on("pageerror", (e) => errs.push(e.message.slice(0, 200))), x)));
-    if (errs.length) fails.push(`畫面錯誤：${[...new Set(errs)].join("；")}`);
-    console.log(`${fails.length ? "✗" : "✓"} ${name}（${((Date.now() - begin) / 1000).toFixed(1)} 秒）`);
-  } catch (e) {
-    fails.push(String(e).slice(0, 300));
-    console.log(`✗ ${name}`);
-  }
-  for (const f of fails) console.log(`   ${f}`);
-  bad += fails.length ? 1 : 0;
-  await ctx?.close();
-}
+import { done, base, check, hide, lineAt, main, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
 
 await Promise.all([
   check("重新整理：找課停在原本的地方", async (ok, open) => {
@@ -198,6 +138,4 @@ await Promise.all([
     ok(await until(async () => near(await topOf(p), y)), `原本在 ${y}，回來在 ${await topOf(p)}`);
   }),
 ]);
-await browser.close();
-console.log(bad ? `有 ${bad} 項沒過` : "全部通過");
-process.exit(bad ? 1 : 0);
+await done();

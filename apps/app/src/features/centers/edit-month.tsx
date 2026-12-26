@@ -10,7 +10,7 @@ const step = (ym: string, by: number): string => {
   const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1 + by, 1));
   return d.toISOString().slice(0, 7);
 };
-export default function EditMonth({ list, url, start, onDone, onClose }: { id: string; list: MonthPic[]; url: string; start: string; onDone: (ym: string) => void; onClose: () => void }) {
+export default function EditMonth({ list, url, start, name, onDone, onClose }: { id: string; list: MonthPic[]; url: string; start: string; /** 後台幫別的中心上傳時，寫清楚是哪一個。 */ name?: string; onDone: (ym: string) => void; onClose: () => void }) {
   const { sp } = useTheme();
   const now = today().slice(0, 7);
   const [ym, setYm] = useState(start);
@@ -18,8 +18,9 @@ export default function EditMonth({ list, url, start, onDone, onClose }: { id: s
   const had = list.find((x) => x.ym === ym);
   const months = [...new Set([step(now, 2), step(now, 1), now, step(now, -1), step(now, -2), step(now, -3), start])].sort().reverse();
   const after = (undo: UndoInfo) => {
-    void refresh(url);
-    undoBar(undo, () => refresh(url));
+    const fresh = () => refresh(url, "/admin/schedules");
+    void fresh();
+    undoBar(undo, fresh);
   };
   const put = async () => {
     const [p] = await pickImages({ max: 2600 });
@@ -41,7 +42,7 @@ export default function EditMonth({ list, url, start, onDone, onClose }: { id: s
       .then((r) => after(r.undo))
       .catch((e) => flashText(errorText(e), "bad"));
   return (
-    <BottomSheet title="上傳課表" subtitle="選月份，再選課表的照片" onClose={onClose}>
+    <BottomSheet title="上傳課表" subtitle={name ? `${name}：選月份，再選課表的照片` : "選月份，再選課表的照片"} onClose={onClose}>
       <Chips label="哪一個月" value={ym} onChange={setYm} options={months.map((m) => ({ key: m, label: m === now ? "本月" : m.slice(0, 4) === now.slice(0, 4) ? `${Number(m.slice(5))} 月` : monthText(m), icon: list.some((x) => x.ym === m) ? "checkmark-circle" : undefined }))} />
       {had ? (
         <View style={{ alignItems: "center" }}>
