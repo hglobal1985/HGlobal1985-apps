@@ -3,8 +3,10 @@ import { useState } from "react";
 import { View } from "react-native";
 import { errorText } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, flashText, Icon, Menu, pickFiles, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
+import { useViewer } from "@kit/session";
+import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
 import { fileKind, httpsUrl, linksIn } from "@shared/links.ts";
+import { isSuper } from "@shared/member.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import { type FileDoc, LIMITS, studioId } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
@@ -15,6 +17,7 @@ import { Group, Hint } from "./parts.tsx";
 import { fileIcon } from "./pics.ts";
 import { Thumb } from "./thumb.tsx";
 
+const MuxSheet = lazyPart(() => import("./mux-sheet"));
 const TYPE: Record<string, string> = { youtube: "YouTube 影片", mux: "Mux 影片", gj: "乾淨世界影片", audio: "聲音檔", clip: "短片" };
 
 export function LessonFiles({ id }: { id: string }) {
@@ -127,16 +130,21 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
       setBusy(null);
     }
   };
+  const [mux, setMux] = useState(false);
+  const viewer = useViewer();
   const link = linksIn(url)[0];
+  const read = (from: string) => void run("正在讀網址…", () => readLink(from));
   const pick = async () => {
     const [p] = await pickFiles();
     if (p) await run("正在上傳…", () => readFile(p, { onProgress: (r) => setBusy(`正在上傳 ${Math.round(r * 100)}%`) })).finally(p.forget);
   };
   return (
     <View style={{ gap: sp(12) }}>
-      <Field kind="url" value={url} onChange={setUrl} placeholder="貼上 YouTube、乾淨世界或任何網址" autoFocus clearable onEnter={() => link && void run("正在讀網址…", () => readLink(link))} />
-      <Button fullWidth label={busy ?? "用這個網址"} loading={!!busy} disabled={!link} onPress={() => link && void run("正在讀網址…", () => readLink(link))} />
+      <Field kind="url" value={url} onChange={setUrl} placeholder="貼上 YouTube、乾淨世界或任何網址" autoFocus clearable onEnter={() => link && read(link)} />
+      <Button fullWidth label={busy ?? "用這個網址"} loading={!!busy} disabled={!link} onPress={() => link && read(link)} />
       <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="聲音檔、PDF、簡報、圖片…" disabled={!!busy} onPress={() => void pick()} />
+      {viewer && isSuper(viewer) ? <SheetRow icon="ph-film-strip-bold" title="從 Mux 影片庫挑" disabled={!!busy} onPress={() => setMux(true)} /> : null}
+      {mux ? <MuxSheet onPick={read} onClose={() => setMux(false)} /> : null}
       <Hint>標題、日期、分享人已經填好的不會變。換了影片，讚和留言會跟著影片走。</Hint>
     </View>
   );

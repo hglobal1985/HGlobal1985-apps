@@ -19,6 +19,8 @@ export type LoosePage = {
   /** 什麼時候數的；null＝還沒數過。 */
   at: string | null;
 };
+/** 舊照片重新壓縮：還有幾張、多大；on＝正在做；saved＝已經省了多少。 */
+export type ShrinkBoard = { left: number; bytes: number; on: boolean; done: number; saved: number; fail: number };
 /** 一次最多動幾個；全部清掉就分好幾次做，做到 left 是 0。 */
 export const LOOSE_BATCH = 100;
 export type LooseDone = { done: number; /** 還剩幾個。 */ left: number; /** 這次又發現有人在用、所以沒動的。 */ kept: number };

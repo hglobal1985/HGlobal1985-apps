@@ -25,7 +25,7 @@ export async function uploadRules(b: Base): Promise<SharedUploadSettings> {
 }
 
 /** 壓縮成要存的樣子；壓不了、沒有變小就用原本的，不擋上傳。 */
-async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promise<{ data: ArrayBuffer; ext: string }> {
+export async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promise<{ data: ArrayBuffer; ext: string }> {
   const real = realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength)))!;
   const same = { data, ext: extOf(real) };
   if (real === "gif" || !b.env.IMAGES) return same;

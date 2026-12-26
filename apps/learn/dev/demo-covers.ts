@@ -52,5 +52,14 @@ export async function seedCovers(env: Env): Promise<void> {
     await put(key, bytes);
     await run("INSERT INTO file_trash (key, bytes, reason, at, purge_at) VALUES (?, ?, 'replaced', ?, ?)", key, bytes.length * 9, ago(30 - left), new Date(now + left * 86_400_000).toISOString());
   }
+  // AI 挑的封面：一支挑好了、一支沒挑成；還有一支怎麼抓都抓不到畫面。
+  const cands = [];
+  for (const [i, [from, to, why]] of ([[SEA, SAND, "人在正中間，表情自然"], [GREEN, SAND, "字卡很清楚"], [WINE, SEA, "畫面清晰"], [GOLD, GREEN, ""], [SAND, WINE, ""]] as [Rgb, Rgb, string][]).entries())
+    cands.push({ key: await put(`aipick/lesson-l-n1/demo${i}.png`, pic(480, 270, from, to)), sec: 42.5 + i * 130, score: 91 - i * 12.4, ...(why ? { why } : {}) });
+  const pick = (id: string, status: string, list: object[], note: string, days: number) =>
+    run("INSERT INTO cover_picks (target, basis, status, picks_json, tries, note, at) SELECT 'lesson:' || l.id, m.type || ':' || m.ref || ':' || COALESCE(l.start_sec, '') || ':' || COALESCE(l.end_sec, ''), ?, ?, 2, ?, ? FROM lessons l JOIN media m ON m.id = l.media_id WHERE l.id = ?", status, JSON.stringify(list), note, ago(days), id);
+  await pick("l-n1", "done", cands, "看了 10 格，AI 評了 5 格", 0.1);
+  await pick("l-n2", "fail", [], "YouTube 不給看畫面", 2);
+  await run("UPDATE lessons SET still_tries = 5, still_due = NULL WHERE id = 'l-n2'");
   await run("UPDATE versions SET n = n + 1 WHERE k = 'catalog'");
 }

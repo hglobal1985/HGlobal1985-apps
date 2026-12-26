@@ -21,9 +21,12 @@ export async function forAi(b: Base, data: ArrayBuffer, type: string, width: num
 export async function readPoster(b: Base, image: Image, uploaded: Date): Promise<ImageRead> {
   const { text, on } = readPosterReply(await ask(b, { job: "poster", prompt: POSTER_PROMPT, maxTokens: 1200, images: [image] }), uploaded);
   if (!text) return { text, on };
+  return { text, on, ...((await posterFields(b, text).catch(() => null)) ?? {}) };
+}
+/** 海報上的字照後台設定的欄位分好；看不懂它的回答是 null。 */
+export async function posterFields(b: Base, text: string, share = 100): Promise<ReturnType<typeof readFieldsReply>> {
   const { list } = await b.settings("posterFields");
-  const got = await ask(b, { job: "posterFields", system: FIELDS_SYSTEM, prompt: fieldsPrompt(text, list), maxTokens: 1500 }).then((r) => readFieldsReply(r, list), () => null);
-  return { text, on, ...(got ?? {}) };
+  return readFieldsReply(await ask(b, { job: "posterFields", system: FIELDS_SYSTEM, prompt: fieldsPrompt(text, list), maxTokens: 1500, share }), list);
 }
 export const readPhoto = async (b: Base, image: Image): Promise<ImageRead> => readPhotoReply(await ask(b, { job: "photoScene", prompt: PHOTO_PROMPT, maxTokens: 800, images: [image] }));
 

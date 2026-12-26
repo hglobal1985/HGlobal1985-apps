@@ -96,3 +96,10 @@
 ## 舊功能逐頁核對（檢查員）
 - `node --no-warnings tools/check-old.mjs`：舊網站 88 個後台頁、60 種前台網址，一個一個看新網站會轉去哪裡、那一頁做好了沒；`--all` 全部列出來、`--done` 有缺就算沒過。舊頁清單在 `tools/old-pages.mjs`（舊程式拆掉以後就靠它）。
 - 決定拿掉的功能，舊網址轉去哪裡寫在 `packages/shared/src/pages/index.ts` 的 `RETIRED`。
+
+## 每一款 App（`/admin/apps`、`/admin/apps/<代號>`）和會員資料的紀錄（`/admin/changes`）
+- 畫面在 `features/admin/members/{apps,changes}/`，伺服器在 `apps/id/src/{registry,features}.ts`、`members/history.ts`。
+- 換鑰匙、暫停、停用、刪除登記要先確認本人：`apps/sure.ts` 的 `sureAct`，還沒確認就整頁轉去會員中心按指紋，回來再按一次。
+- 繳作業這些 App 回報的錯誤次數（`error_counts`）以前是每週寄信，新網站在那一款 App 的頁面看這七天的（`apps/errors`），不寄信。
+- 共用功能「沒有說過參不參加＝參加」：清單以前顯示成沒參加，已經改成和真的行為一樣。
+- 紀錄裡 App 的動作會寫出是哪一款。操作紀錄頁和這一頁互相連得到。

@@ -6,7 +6,7 @@ import type { R2Bucket } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, run, st, write } from "../../kernel/db.ts";
 import { fail, randomText } from "../../kernel/http.ts";
-import { keepFiles } from "../media/store.ts";
+import { dropFiles, keepFiles } from "../media/store.ts";
 import { makeSoon, wantPreview } from "../previews/queue.ts";
 
 export type Blob = { hash: string; key: string; thumb_key: string | null; bytes: number; type: string };
@@ -65,6 +65,16 @@ export async function setThumb(b: Base, hash: string, data: ArrayBuffer): Promis
   const key = `blob/t/${randomText(20)}.jpg`;
   await b.env.MEDIA.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
   if (!(await run(b.db, "UPDATE blobs SET thumb_key = ? WHERE hash = ? AND thumb_key IS NULL", key, hash))) await b.env.MEDIA.delete(key);
+}
+
+/** 換一張縮圖（AI 挑的那一格）：舊的沒有別的地方在用才收走。 */
+export async function swapThumb(b: Base, hash: string, data: ArrayBuffer): Promise<void> {
+  const old = await blobOf(b, hash);
+  if (!old) return;
+  const key = `blob/t/${randomText(20)}.jpg`;
+  await b.env.MEDIA.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
+  await run(b.db, "UPDATE blobs SET thumb_key = ? WHERE hash = ?", key, hash);
+  if (old.thumb_key) b.after(dropFiles(b, [old.thumb_key]), "收舊縮圖");
 }
 
 const PART = 8 * 1024 * 1024;

@@ -283,6 +283,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `apps/key` | 我（超級管理員） | `{ id, what? }`，`what: "hook"`＝通知的簽章鑰匙 | `{ key, name }` 只有這一次看得到 |
 | `apps/stop` | 我（超級管理員） | `{ key }` 停掉哪一把 | `{ ok: true }` |
 | `apps/check` | 我（超級管理員） | `{ id }` | `{ checks: [{ what, ok, why? }] }` 接好了沒有，`ok: null`＝還看不出來 |
+| `apps/errors` | 我（超級管理員） | `{ id }` | `{ total, list: [{ kind, label, page, version, n, day }] }` 這款 App 這七天回報的錯誤，只有次數 |
 | `features/list` | 我（超級管理員） | – | `{ list }` 共用功能和哪幾款 App 參加 |
 | `features/save` | 我（超級管理員） | `{ key, settings? }` 或 `{ key, app, joined }` | `{ batch }` |
 | `keys/start` | 我（超級管理員） | `{ back, add? }`，`add`＝多登記一把 | `{ url }` |

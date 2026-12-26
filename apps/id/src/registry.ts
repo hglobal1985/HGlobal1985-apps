@@ -17,7 +17,7 @@ export const SCOPES: Record<string, string> = {
 };
 export const PURPOSES: Record<string, string> = { payment_notice: "繳費相關通知（繳費提醒、收據、對帳）", course_notice: "課程相關通知（報名成功、開課、課程異動）", account_security: "帳號安全通知（異常登入、重要資料被修改）" };
 /** 不是「欄位」、但可以給 App 用的資料。 */
-const MORE: [string, string][] = [["display_name", "名字"], ["avatar", "頭像"], ["member_number", "會員編號"], ["public_code", "公開代碼（個人頁網址）"], ["hglobal", "是不是寰宇的人"], ["identity", "身分（事業經營者、會員消費者、非安麗）"], ["passed", "資料審核通過了沒有"]];
+const MORE: [string, string][] = [["display_name", "顯示的名字"], ["avatar", "頭像"], ["member_number", "會員編號"], ["public_code", "公開代碼（個人頁網址）"], ["hglobal", "是不是寰宇的人"], ["identity", "身分（事業經營者、會員消費者、非安麗）"], ["passed", "資料審核通過了沒有"]];
 /** 電話、生日、信箱：永遠不給對外窗口。 */
 const NEVER = new Set(["phone", "birthday", "contact_email"]);
 export const fieldChoices = (f: FieldBook, outside: boolean): { key: string; label: string; group: string }[] => [

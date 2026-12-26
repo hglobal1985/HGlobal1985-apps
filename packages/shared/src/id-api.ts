@@ -171,4 +171,6 @@ export type AppView = {
 };
 /** 接好了沒有：系統自己一項一項看。null＝還沒有人用過，看不出來。 */
 export type AppCheck = { what: string; ok: boolean | null; why?: string };
+/** 這七天回報的錯誤（只有種類、頁面、版本、次數）。 */
+export type AppErrors = { total: number; list: { kind: string; label: string; page: string; version: string; n: number; day: string }[] };
 export type FeatureView = { key: string; label: string; settings: Record<string, unknown>; apps: { app: string; name: string; joined: boolean; status: string | null; note: string | null; checkedAt: string | null }[] };

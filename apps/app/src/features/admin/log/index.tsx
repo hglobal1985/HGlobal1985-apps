@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useMore, withQuery } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Chips, EmptyState, ErrorView, Field, Icon, List, Press, SegmentTabs, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, Chips, EmptyState, ErrorView, Field, Icon, List, ListRow, Press, SegmentTabs, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
 import type { PersonRow } from "@shared/admin.ts";
 import { LOG_GROUPS, type LogGroup, type LogRow } from "@shared/log.ts";
 import { dateLine, twDay, twStamp } from "@shared/time.ts";
@@ -55,6 +55,7 @@ export default function Log() {
           empty={<EmptyState icon="ph-clock-counter-clockwise-bold" title="沒有紀錄" body={q || group || who ? "換個條件試試。" : "有人改了東西，這裡就看得到。"} />}
         />
       )}
+      <ListRow dense icon="ph-users-fill" title="會員資料是誰改的" subtitle="中心、獎銜、職務、夫妻、停用，在「會員資料的紀錄」" href="/admin/changes" />
       {pick ? <WhoSheet onPick={setWho} onClose={() => setPick(false)} /> : null}
     </AdminScreen>
   );
