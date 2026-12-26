@@ -4,6 +4,7 @@
  *   node --no-warnings apps/app/stage/tests/live.mjs 滑 字幕     只跑名字裡有這些字的
  * YouTube 連不到時，那幾項會沒過。
  */
+import { appleChecks } from "./apple.mjs";
 import { check, demo, finish, IPHONE, PIXEL, wait } from "./phone.mjs";
 
 await check("第一支：一打開就在播、是靜音、下一頁也畫好了", async (ok, go) => {
@@ -366,4 +367,5 @@ await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣�
   ok(await p.until(() => document.querySelector(".og-help button")?.textContent === "複製網址", 5000), "沒打開時沒有說怎麼辦");
   return p;
 });
+await appleChecks();
 await finish();

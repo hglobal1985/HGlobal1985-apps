@@ -28,13 +28,21 @@ const DEAD = new Set([2, 5, 100, 101, 150, 153]);
 const MOVE_MS = 500;
 /** 停著等的那一支，叫它播、多久不動就重新載。 */
 const DEAF_MS = 1300;
-/** 影片的資料多久還沒來就重新載。真的 iPad 量 80 支，正常的都在 3 秒內，超過的那一支等再久都不會來。 */
+/**
+ * 影片的資料多久還沒來就重新載：看今天平常要多久（usual），兩倍還沒來就是不會來了。
+ * 真的 iPad 量了兩百多支：平常 0.3～1 秒，第一次看的 1.5～3 秒，超過的等再久都不會來，重新載 0.4 秒就好。
+ * 網路慢的手機平常就要好幾秒，不可以一直重來，所以不寫死。
+ */
 const STUCK_MS = 3300;
+let usual = 0;
+const patience = () => (usual ? Math.min(8000, Math.max(2600, usual * 2)) : STUCK_MS);
+/** 說「在播」、資料也有，秒數卻這麼久沒往前走＝卡死了，催也沒有用，要重新載。 */
+const FROZEN_MS = 1500;
 /** 沿用同一個播放器換影片失敗過幾次就不再沿用（記一天，之後再給它機會）。 */
 const REUSE_KEY = "hg_yt_reuse";
 const reuseBad = () => Number(recall(REUSE_KEY)) > Date.now();
 
-type Info = { currentTime?: number; playerState?: number; duration?: number; videoData?: { video_id?: string; errorCode?: string } };
+type Info = { currentTime?: number; playerState?: number; duration?: number; videoLoadedFraction?: number; videoData?: { video_id?: string; errorCode?: string } };
 
 export function youtube(box: HTMLElement, out: Report): Player {
   let f = box.querySelector("iframe");
@@ -59,6 +67,13 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let playAt = 0;
   let deaf = 0;
   let late = 0;
+  let still = 0;
+  /** 什麼時候開始載的；資料來了就是 0。載到第幾秒了；開始播的時候在第幾秒、真的往前走了沒。 */
+  let loadAt = 0;
+  let got = 0;
+  let goAt = 0;
+  let ran = false;
+  let len = 0;
   let tries = 0;
   /** 這個播放器拿到過影片的資料了沒：還沒有的，點了也拿不到許可。 */
   let fed = false;
@@ -98,6 +113,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
     box.innerHTML = `<iframe src="${youtubeSrc(vid(), start + from, location.origin).replace(/&/g, "&amp;")}" ${IFRAME_ATTRS}></iframe>`;
     f = box.querySelector("iframe");
     mine = true;
+    loadAt = now();
+    got = 0;
     blessed = fed = false; // 許可是跟著播放器的，新的要重新要
     greet();
   };
@@ -126,8 +143,23 @@ export function youtube(box: HTMLElement, out: Report): Player {
   };
   const began = () => {
     moving = true;
+    goAt = at;
+    ran = false;
+    frozen();
     if (speed !== 1) send("setPlaybackRate", speed);
     applySound();
+  };
+  /** 他在看的這一支，秒數沒有往前走（還沒動，或說在播卻卡死了）。 */
+  const stuck = () => IOS && want && !(moving && ran);
+  /** 開始播以後看一眼：資料有了卻不動，就重新載，不等看門狗（它以為在播，要等 9 秒）。 */
+  const frozen = () => {
+    clearTimeout(still);
+    if (!IOS || tries > 2) return;
+    still = window.setTimeout(() => {
+      if (!f || !r || !moving || !stuck()) return;
+      if (document.hidden || got < at + 2) return frozen(); // 沒在看、還在等網路，不算
+      p.rebuild();
+    }, FROZEN_MS);
   };
   /** 停住。它回報「停了」會慢一點，先記下來，才不會把停住的當成還在動。 */
   const halt = () => {
@@ -167,20 +199,23 @@ export function youtube(box: HTMLElement, out: Report): Player {
     cued = beating = mine = false;
     anew();
     poke.in(1500); // 它連「換了一支」都沒回報
+    loadAt = now();
+    got = 0;
     send("mute");
     send("loadVideoById", { videoId: vid(), startSeconds: start + from });
     dig();
   };
   /** 資料一直沒來：先用同一個播放器重新載，再不行就換一個新的。後面排隊等著準備的也才不會被它擋住。 */
-  const dig = () => {
+  const dig = (least = 300) => {
     clearTimeout(late);
     if (!IOS) return;
     late = window.setTimeout(() => {
       if (!f || !r || moving || cued || idle || last === PLAYING || (last === WAITING && at >= start - 1) || tries > 1) return;
-      if (!heard || document.hidden) return dig();
+      if (document.hidden) loadAt = now();
+      if (!heard || document.hidden) return dig(1000);
       if (++tries > 1 || reuseBad()) fresh();
       else swap();
-    }, STUCK_MS);
+    }, Math.max(least, patience() * (tries ? 1.5 : 1) - (now() - loadAt)));
   };
   /** 還沒輪到它：真的動了就停住等著。 */
   const settle = () => {
@@ -196,8 +231,15 @@ export function youtube(box: HTMLElement, out: Report): Player {
   const state = (s: number) => {
     const was = last;
     last = s;
-    fed ||= s === PLAYING || (s === WAITING && at >= start - 1 && at > 0);
-    if (s !== was) poke.in(pokeIn(s === WAITING && at < start - 1 ? -1 : s, moving, cued)); // 還在 0 秒的「等資料」是剛換片，不是卡住
+    const came = s === PLAYING || (s === WAITING && at >= start - 1 && at > 0);
+    fed ||= came;
+    if (came && loadAt) {
+      if (!document.hidden) usual = usual ? usual * 0.7 + (now() - loadAt) * 0.3 : now() - loadAt;
+      loadAt = 0;
+    }
+    // iPhone 還在抓資料的時候不要催：剛好碰到它要開始，會卡死（2026-12-27 真的 iPad，第 30 支卡了 13 秒）。太久沒來由 dig 重新載。
+    if (IOS && s === -1 && loadAt) poke.in(0);
+    else if (s !== was) poke.in(pokeIn(s === WAITING && at < start - 1 ? -1 : s, moving, cued)); // 還在 0 秒的「等資料」是剛換片，不是卡住
     if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
     if (s === PLAYING) {
@@ -248,6 +290,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     if (i.videoData?.video_id) mine = i.videoData.video_id === vid();
     if (!mine) return;
     if (i.videoData?.errorCode) return out.dead(p, `YouTube ${i.videoData.errorCode}`);
+    if (i.duration) len = i.duration;
     if (!sized && i.duration) {
       sized = true;
       const [s, en] = fitClip(start, end, i.duration);
@@ -257,6 +300,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       }
     }
     if (typeof i.currentTime === "number") at = i.currentTime;
+    ran ||= moving && at >= goAt + 0.05;
+    if (i.videoLoadedFraction) got = i.videoLoadedFraction * len;
     if (!want) settle();
     const s = m.event === "onStateChange" ? Number(m.info) : i.playerState;
     if (s !== undefined) state(s);
@@ -296,7 +341,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       base = at;
       clearTimeout(deaf);
       clearTimeout(late);
-      soundAt = cuts = tries = 0;
+      clearTimeout(still);
+      soundAt = cuts = tries = len = 0;
       if (first) {
         mine = true;
         return greet();
@@ -325,6 +371,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     pause() {
       poke.in(0);
+      clearTimeout(still);
       // 停住再播＝從停的地方接著，不是回到起點。還沒載好就被叫停的不算準備好。
       cued ||= moving || last === PLAYING;
       idle = !cued;
@@ -356,7 +403,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     seek(sec) {
       lastSeek = now();
-      at = start + sec;
+      at = goAt = start + sec;
       send("seekTo", at, true);
       if (want) send("playVideo");
     },
@@ -378,7 +425,9 @@ export function youtube(box: HTMLElement, out: Report): Player {
       applySound();
       send("playVideo");
     },
+    stuck,
     nudge(n) {
+      if (IOS && last === -1 && loadAt) return; // 還在抓資料
       if (IOS || n > 1) send("mute");
       send("playVideo");
     },
@@ -402,6 +451,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       clearInterval(hello);
       clearTimeout(deaf);
       clearTimeout(late);
+      clearTimeout(still);
       poke.in(0);
       f?.remove();
       f = null;

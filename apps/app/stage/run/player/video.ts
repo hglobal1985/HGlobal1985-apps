@@ -242,6 +242,7 @@ export function video(box: HTMLElement, out: Report): Player {
       if (el.paused && el.readyState >= 2) go(); // 開聲音時瀏覽器可能把影片停住
     },
     may: () => blessed,
+    stuck: () => false,
     bless() {
       blessed = true;
       // iPhone：在碰到的這一刻叫過一次「載入」或「播放」，這個播放器以後就可以有聲音。

@@ -12,7 +12,7 @@ import type { Reel } from "../../../../../packages/shared/src/stage.ts";
 import { ratioOf } from "../../view/reel.ts";
 import { cls, frame } from "../dom.ts";
 import { IOS, now } from "../env.ts";
-import { AHEAD, FAR, ORDER, rank, roomOf } from "./near.ts";
+import { AHEAD, FAR, ORDER, rank, roomOf, RUSH } from "./near.ts";
 import type { Player, Report } from "./types.ts";
 import { video } from "./video.ts";
 import { youtube } from "./yt.ts";
@@ -45,6 +45,8 @@ const BEAT_MS = 9000;
 const LOOK_MS = 2000;
 /** 一支多久以內載好算「網路夠快」：可以兩支一起載，滑很快也來得及。 */
 const QUICK_MS = 2500;
+/** 同一個方向連續滑，每支看不到這麼久＝快滑。 */
+const RUSH_MS = 2000;
 /** 打開網頁多久以內第一個播放器就有回應，算網路不慢。 */
 const SOON_MS = 2500;
 type Net = { deviceMemory?: number; connection?: { saveData?: boolean } };
@@ -62,6 +64,11 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   let at = 0;
   /** 他剛剛往哪邊滑：1＝往下一支，-1＝往回。 */
   let dir = 1;
+  /** 上一次換頁是什麼時候；同一個方向連續快滑幾支了。 */
+  let turned = -1e9;
+  let run = 0;
+  /** 快滑時多準備一支（播放器夠多、網路夠快才行）。 */
+  const rush = () => quick && run > 1 && now() - turned < RUSH_MS && room() > 3;
   /** 留在旁邊的：先準備好的、剛離開的。 */
   let kept = new Set<Seat>();
   let rolling: Seat | null = null;
@@ -101,7 +108,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   /** 拿到聲音許可的夠用（這一支＋下一支）：沒拿到的就不拿來播，不然滑過去會突然變靜音。 */
   const strict = (k: Player["kind"]) => IOS && loud() && seats.filter((s) => s.p.kind === k && s.p.may()).length > 1;
   const fit = (s: Seat) => s.p.may() || !strict(s.p.kind);
-  const far = (s: Seat) => rank(s.i - at, dir, s.p.kind === "yt");
+  const far = (s: Seat) => rank(s.i - at, dir, s.p.kind === "yt", rush());
   /** 它放的還是那一頁的影片，而且離現在不遠。 */
   const near = (s: Seat) => s !== cur && !!s.p.reel && reelAt(s.i)?.id === s.p.reel.id && far(s) < FAR && fit(s);
   const holding = (r: Reel) => seats.find((s) => s.p.reel?.id === r.id && (s === cur || fit(s))) ?? null;
@@ -113,7 +120,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     if (same.length < room() && !strict(kindOf(r))) return add(kindOf(r));
     const last = same.filter((s) => s !== cur).sort((a, b) => far(b) - far(a))[0] ?? null;
     if (must) return last ?? same[0]!;
-    return last && far(last) > rank(i - at, dir, kindOf(r) === "yt") ? last : null;
+    return last && far(last) > rank(i - at, dir, kindOf(r) === "yt", rush()) ? last : null;
   };
   /** 沒在用的停掉，外框擺好。 */
   const tidy = () => {
@@ -131,7 +138,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   /** 接下來要準備的，照順序。 */
   const wanted = (more: boolean): [number, Reel][] => {
     const list: [number, Reel][] = [];
-    for (const d of more ? [...ORDER] : [1]) {
+    for (const d of more ? (rush() ? RUSH : ORDER) : [1]) {
       const r = reelAt(at + d * dir);
       if (r) list.push([at + d * dir, r]);
     }
@@ -154,6 +161,8 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   // 停太久的會叫不動：正在看的順順地播時，輪流讓旁邊的動一下，一次一支。
   setInterval(() => {
     if (!cur?.p.ready() || rolling || document.hidden) return;
+    // 停下來看了：把剛離開的那一支補回來。
+    if (run > 1 && !rush()) return (run = 0), out.ready(cur.p);
     const s = [...kept].filter((x) => x.p.kind === "yt" && x.p.ready() && now() - x.t > BEAT_MS).sort((a, b) => far(a) - far(b))[0];
     if (!s) return;
     s.t = now();
@@ -166,7 +175,12 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     now: () => cur?.p ?? null,
     show(r, i, play, sec) {
       const old = cur;
-      if (i !== at) dir = i < at ? -1 : 1;
+      if (i !== at) {
+        const way = i < at ? -1 : 1;
+        run = way === dir && now() - turned < RUSH_MS ? run + 1 : 0;
+        dir = way;
+        turned = now();
+      }
       at = i;
       const s = r && (holding(r) ?? seat(r, i, true)!);
       const ready = !s || (s.p.reel?.id === r?.id && s.p.ready());
@@ -185,7 +199,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       return s?.p ?? null;
     },
     ahead(more) {
-      let left = (busy(), early() ? 3 : quick ? 2 : 1) - busy();
+      let left = (busy(), early() || rush() ? 3 : quick ? 2 : 1) - busy();
       if (cur && !cur.p.ready() && !quick && !(early() && soon)) return;
       kept = new Set(seats.filter(near));
       for (const [i, r] of wanted(more && !saving())) {

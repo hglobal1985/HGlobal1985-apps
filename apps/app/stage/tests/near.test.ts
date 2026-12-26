@@ -24,3 +24,9 @@ test("新的 iPhone 留四個；舊的、記憶體小的、省流量的只留兩
   assert.equal(roomOf({ ios: false, modern: false }), 3, "不說記憶體多大的瀏覽器");
   assert.equal(roomOf({ ios: true, modern: true, save: true }), 2);
 });
+test("連續快滑：後面準備三支，剛離開的先不留", () => {
+  const list = [1, 2, 3].map((d) => rank(d, 1, true, true));
+  assert.deepEqual(list, [0, 1, 2]);
+  assert.equal(rank(-1, 1, true, true), FAR);
+  assert.ok(rank(-3, -1, false, true) < FAR, "往回滑也一樣");
+});

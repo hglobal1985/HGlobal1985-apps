@@ -21,6 +21,8 @@ export type Player = {
   bless(): void;
   /** 拿到許可了（只有 iPhone、iPad 要）。沒拿到的只能靜音播。 */
   may(): boolean;
+  /** 他在看，可是沒在動：這時候點一下是叫它播，不是暫停。 */
+  stuck(): boolean;
   /** 停著不動：再叫它播一次（第幾次）。 */
   nudge(n: number): void;
   /** 整個重來，從目前這一秒接著播。 */

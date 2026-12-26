@@ -304,6 +304,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       return pl.now()?.play();
     }
     if (g.paused) resume();
+    else if (pl.now()?.stuck()) pl.now()!.play();
     else pause();
   };
   const fingers = gesture(root, {
