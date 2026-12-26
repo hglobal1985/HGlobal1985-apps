@@ -7,7 +7,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 import { usePrefs } from "../store/prefs.ts";
 import { systemFont, useTablet } from "./device";
-import { fitOf, scaled, TABLET, type Fit } from "./fit.ts";
+import { fitOf, isBig, scaled, type Fit } from "./fit.ts";
 import { adminDark, adminLight, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
 
 /** 一種長相：顏色以外的「形狀」。佈景（skin）和管理中心各給一份。 */
@@ -85,7 +85,7 @@ export function ThemeProvider({ look = SITE_LOOK, mode, children }: { look?: Loo
   const isDark = want === "auto" ? phone === "dark" : want === "dark";
   const value = useMemo(() => {
     const fit = fitOf({ tablet, simple: prefs.simple, size: prefs.size, follow: prefs.follow, system: prefs.follow ? systemFont() : 1 });
-    return make(isDark, look, prefs.simple, fit.text >= (tablet ? TABLET.text * 1.2 : 1.4), fit);
+    return make(isDark, look, prefs.simple, isBig(fit, tablet), fit);
   }, [isDark, look, tablet, prefs.simple, prefs.size, prefs.follow]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

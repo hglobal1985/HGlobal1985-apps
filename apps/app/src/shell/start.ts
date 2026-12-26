@@ -15,4 +15,3 @@ export function start(): void {
   wireApi({ base: SITES.learn });
   startSession(null);
 }
-export const firstPaint = (): void => undefined;

@@ -9,6 +9,7 @@ import {
 } from "../../shared.ts";
 import { type Catalog, type CourseGate, type Lesson, lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
+import { saidBy } from "../people/said.ts";
 import { clipsOf } from "../reels/index.ts";
 import { type OpenRow, type Total, cameStmt, daysStmt, openStmt, totalStmt } from "./data.ts";
 import { resumeOf, spotOf } from "./spot.ts";
@@ -25,7 +26,7 @@ export async function mePage(c: Ctx): Promise<MePage> {
     many<[{ day: string }, OpenRow, Total]>(c.watch, daysStmt(c, me.id), openStmt(c, me.id, learn.startPct), totalStmt(c, me.id)),
     many<[{ day: string }, { n: number }, ...{ n: number }[][]]>(c.db, cameStmt(c, me.id), st(c.db, "SELECT COUNT(*) AS n FROM follows WHERE kind = 'channel' AND target_id = ?", me.id), ...asks.map(([, x]) => x.ask(c))),
   ]);
-  const stage = stageOf(cat, g, me.id).length;
+  const stage = saidBy(g, cat.speakers.get(me.id) ?? []).length;
   const notes = Object.fromEntries([
     ...asks.map(([k, x], i) => [k, x.say({ n: (said as unknown as { n: number }[][])[i]?.[0]?.n ?? 0 })] as const),
     ["stage", stage ? `${stage} 堂` : ""] as const,
@@ -106,13 +107,8 @@ export async function likesPage(c: Ctx): Promise<MeLikes> {
 }
 
 /** 我上台分享過、現在看得到的教材，最近的在前面。 */
-function stageOf(cat: Catalog, g: CourseGate, me: string): Lesson[] {
-  const mine = new Set((cat.speakers.get(me) ?? []).flatMap((p) => p.lessons));
-  const day = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
-  return [...mine].filter((l) => l.course.status === "published" && g.lesson(l, true).see).sort((a, b) => day(b).localeCompare(day(a)));
-}
 /** GET /me/stage */
 export async function stagePage(c: Ctx): Promise<MeStage> {
   const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
-  return { person: cat.speakers.get(c.me.id)?.[0]?.name ?? null, items: stageOf(cat, g, c.me.id).map((l) => lessonRow(g, l, l.course, g.lesson(l, true))) };
+  return { person: cat.speakers.get(c.me.id)?.[0]?.name ?? null, items: saidBy(g, cat.speakers.get(c.me.id) ?? []).map((l) => lessonRow(g, l, l.course, g.lesson(l, true))) };
 }

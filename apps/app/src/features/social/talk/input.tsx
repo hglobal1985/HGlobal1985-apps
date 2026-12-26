@@ -1,6 +1,6 @@
 /** 寫留言的框：送出鈕在左邊；打「@」跳出可以提到的人；訪客可以寫稱呼。寫到一半要離開會先問。 */
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
-import { TextInput, type TextInputInstance, View } from "react-native";
+import { type TextInputInstance, View } from "react-native";
 import { COMMENT_MAX, GUEST_NAME_MAX, type MarkHint } from "@shared/watch/comments.ts";
 import { errorText, useApi, withQuery } from "@kit/data";
 import { askUnsaved, type Unsaved, useUnsaved } from "@kit/layers";
@@ -8,6 +8,7 @@ import { useSession } from "@kit/session";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Avatar, Field, flashText, Icon, IconButton, Press, Spinner, Text } from "@kit/ui";
+import { GrowInput } from "@kit/ui/grow-input.tsx";
 import { LeaveGuard } from "./guard.ts";
 import type { TalkAt } from "./use-talk.ts";
 
@@ -26,7 +27,7 @@ export type TalkInputProps = {
   onCancel?: () => void;
 };
 export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onSend, onCancel }: TalkInputProps) {
-  const { c, fs, sz, sp } = useTheme();
+  const { c, sz, sp } = useTheme();
   const { state } = useSession();
   const [text, setText] = useState(first);
   const [caret, setCaret] = useState(first.length);
@@ -77,27 +78,24 @@ export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onS
         <Press label="送出留言" disabled={!body || busy} onPress={() => void send()} style={{ width: sz(48), height: sz(48), borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: body ? c.accent : c.surfaceMuted }}>
           {busy ? <Spinner color={c.textOnAccent} /> : <Icon name="send" size={22} color={body ? c.textOnAccent : c.textMuted} />}
         </Press>
-        <TextInput
-          ref={box}
-          value={text}
-          onChangeText={(v) => {
-            if (!text) onStart?.();
-            setText(v);
-          }}
-          onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
-          onFocus={() => setOn(true)}
-          onBlur={() => setOn(false)}
-          autoFocus={autoFocus}
-          multiline
-          placeholder={placeholder}
-          placeholderTextColor={c.textMuted}
-          aria-label={placeholder}
-          style={[
-            { flex: 1, minWidth: 0, minHeight: sz(48), maxHeight: sz(150), borderRadius: 14, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface, color: c.text, paddingHorizontal: sp(12), paddingVertical: sp(11), fontSize: Math.max(16, fs(16)), lineHeight: fs(24) },
-            // 網頁：打幾行就長多高；外框自己畫，不要瀏覽器的藍框。
-            { fieldSizing: "content", outlineStyle: "none", resize: "none" } as object,
-          ]}
-        />
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", borderRadius: 14, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface }}>
+          <GrowInput
+            ref={box}
+            value={text}
+            onChangeText={(v) => {
+              if (!text) onStart?.();
+              setText(v);
+            }}
+            onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
+            onFocus={() => setOn(true)}
+            onBlur={() => setOn(false)}
+            autoFocus={autoFocus}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            minHeight={46}
+            pad={sp(12)}
+          />
+        </View>
         {onCancel ? <IconButton icon="close" label="取消" color={c.textMuted} onPress={onCancel} /> : null}
       </View>
       {text.length > COMMENT_MAX * 0.8 ? (

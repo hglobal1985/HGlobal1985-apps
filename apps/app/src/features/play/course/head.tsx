@@ -1,19 +1,24 @@
-/** 課程名稱、一行說明、四顆並排的按鈕（讚、留言、加清單、分享）。 */
+/**
+ * 課程名稱、一行說明、四顆並排的按鈕（讚、留言、加清單、分享）。
+ * 簡單畫面：訂閱、加清單、播放速度收進右上角的「更多」。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
+ */
 import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { count } from "@shared/text.ts";
 import { type CoursePage, type PageLesson, totalText } from "@shared/watch/course.ts";
+import { whenLine } from "@shared/watch/when.ts";
 import { api, errorText, mutate, peek, put } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { flashText, Icon, IconButton, type IconName, Press, shareIcon, Text } from "@kit/ui";
+import { choiceSheet, flashText, Icon, IconButton, type IconName, Menu, Press, shareIcon, Text } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { shareCourse, shareLesson } from "@/features/social/share.ts";
-import { whenLine } from "./when.ts";
+import { player, playing } from "../player/store.ts";
+import { RATES } from "../player/types.ts";
 
-export function Head({ page }: { page: CoursePage }) {
-  const { c, sp } = useTheme();
+export function Head({ page, onAdd }: { page: CoursePage; onAdd: () => void }) {
+  const { c, sp, simple } = useTheme();
   const { card } = page;
   const { state } = useSession();
   const path = `/courses/${card.id}`;
@@ -34,9 +39,10 @@ export function Head({ page }: { page: CoursePage }) {
           <Text role="heading" style={{ fontSize: 23, lineHeight: 31, fontWeight: "800" }}>
             {card.title}
           </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
             {card.series ? (
-              <Press href={`/series/${card.series.id}`} squeeze="none">
+              // 字只有 20 高，手指不好按：四周多出來的留白也算（用負的外距抵掉，版面不變）。
+              <Press href={`/series/${card.series.id}`} squeeze="none" style={{ paddingVertical: 13, marginVertical: -13, paddingHorizontal: 8, marginHorizontal: -8 }}>
                 <Text variant="callout" tone="accent" bold>
                   {card.series.name}
                 </Text>
@@ -44,7 +50,7 @@ export function Head({ page }: { page: CoursePage }) {
             ) : null}
             {facts ? (
               <Text variant="callout" tone="muted">
-                {card.series ? `・${facts}` : facts}
+                {facts}
               </Text>
             ) : null}
           </View>
@@ -57,28 +63,46 @@ export function Head({ page }: { page: CoursePage }) {
             </View>
           ) : null}
         </View>
-        <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />
+        {simple ? <More on={page.follow.on} member={state !== "guest"} onFollow={follow} onAdd={onAdd} /> : <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />}
       </View>
     </View>
+  );
+}
+/** 簡單畫面：平常用不到的收在這裡。 */
+function More({ on, member, onFollow, onAdd }: { on: boolean; member: boolean; onFollow: () => void; onAdd: () => void }) {
+  const rate = playing.use((n) => n.rate);
+  const pick = async () => {
+    const x = await choiceSheet({ title: "播放速度", options: RATES.map((r) => ({ key: String(r), label: r === 1 ? "正常" : `${r} 倍`, selected: r === rate })) });
+    if (x) player.rate(Number(x));
+  };
+  return (
+    <Menu
+      items={[
+        { label: on ? "不要再通知我" : "有新的教材通知我", icon: on ? "notifications" : "notifications-outline", onPress: onFollow },
+        member && { label: "加到清單", icon: "ph-list-plus", onPress: onAdd },
+        { label: "播放速度", sub: rate === 1 ? "正常" : `${rate} 倍`, icon: "speedometer-outline", onPress: () => void pick() },
+      ]}
+    />
   );
 }
 
 /** lesson＝現在這一筆（讚和分享是它的）；started＝他已經按過播放或選過某一筆，分享就分享那一筆。 */
 export function Acts({ page, lesson, started, onTalk, onAdd }: { page: CoursePage; lesson: PageLesson | null; started: boolean; onTalk: () => void; onAdd: () => void }) {
-  const { sp } = useTheme();
+  const { sp, big, simple } = useTheme();
   const { card } = page;
-  const talks = page.comments + sum(page.lessons);
+  const talks = talksOf(page);
   return (
     <View style={{ flexDirection: "row", gap: sp(8) }}>
       {lesson ? <LikeAct course={card.id} lesson={lesson} /> : null}
-      <Act icon="ph-chat-circle" label={talks ? `${count(talks)} 留言` : "留言"} onPress={onTalk} />
-      <Act icon="ph-list-plus" label="加清單" onPress={onAdd} />
+      {/* 字放很大時一格放不下「12 留言」：旁邊有圖示，只寫數字。 */}
+      <Act icon="ph-chat-circle" label={!talks ? "留言" : big ? count(talks) : `${count(talks)} 留言`} say={talks ? `留言，現在 ${talks} 則` : undefined} onPress={onTalk} />
+      {simple ? null : <Act icon="ph-list-plus" label="清單" say="加到清單" onPress={onAdd} />}
       <Act icon={shareIcon()} label="分享" onPress={() => void (lesson && started ? shareLesson(lesson, card) : shareCourse(card))} />
     </View>
   );
 }
-/** 同一支影片在這門課放了兩次，留言是同一份，只算一次。 */
-const sum = (list: readonly PageLesson[]): number => [...new Map(list.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
+/** 整門課的留言（含每一筆教材的）。同一支影片在這門課放了兩次，留言是同一份，只算一次。 */
+export const talksOf = ({ comments, lessons }: CoursePage): number => comments + [...new Map(lessons.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
 
 function LikeAct({ course, lesson }: { course: string; lesson: PageLesson }) {
   const on = useLiked("play", lesson.play, lesson.liked, lesson.id);

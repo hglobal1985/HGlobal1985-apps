@@ -5,6 +5,7 @@
 import { usePathname } from "expo-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RequestError } from "@kit/data";
+import { takeVoice } from "@kit/feel";
 import { useSession } from "@kit/session";
 import { ErrorView, Loading } from "@kit/ui";
 import { useAgain } from "@/shell/again.ts";
@@ -24,6 +25,8 @@ function edges(el: HTMLElement) {
 
 export function Host() {
   const box = useRef<HTMLDivElement>(null);
+  /** 離開以後還在背後出聲時登記的那一張：回來就還掉。 */
+  const voice = useRef<(() => void) | null>(null);
   const here = usePathname() === "/";
   const who = useSession();
   const [stage, setStage] = useState(stageNow);
@@ -47,6 +50,8 @@ export function Host() {
   useLayoutEffect(() => {
     const el = box.current;
     if (!stage || !here || !el) return;
+    voice.current?.();
+    voice.current = null;
     stage.show();
     seen();
     const fit = () => settled && el.offsetWidth && stage.fit(edges(el));
@@ -57,6 +62,8 @@ export function Host() {
       clearTimeout(t);
       eye.disconnect();
       stage.hide();
+      // 他打開了「離開以後聲音繼續播」：別的地方要出聲時，請它連聲音都停。
+      if (!stage.el.hidden) voice.current = takeVoice("reels", () => stage.hide(true));
     };
   }, [stage, here]);
 

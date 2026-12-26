@@ -4,5 +4,6 @@ import type { Firsts } from "./def.ts";
 export const idFirst: Firsts = [
   ["/me/join", () => ["/id/me/profile", "/id/fields/list"]],
   ["/me/settings/profile", () => ["/id/me/profile", "/id/fields/list"]],
+  ["/me/settings/account", () => ["/id/login/list", "/session/list", "/id/me/profile"]],
   ["/me/settings/badges", () => ["/id/me/profile", "/id/badges/sets"]],
 ];
