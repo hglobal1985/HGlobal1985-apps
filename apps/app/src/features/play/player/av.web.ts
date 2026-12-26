@@ -73,8 +73,9 @@ export function av(box: HTMLElement, out: Report): Engine {
     const at = Math.max(0, o!.from - shift);
     const sound = await soundOf(s);
     if (me !== job) return;
-    split = !!sound;
-    main = split || (s.type === "file" && s.sound) ? a : v;
+    a.preload = "auto";
+    split = !!sound && !s.sound;
+    main = sound || s.sound ? a : v;
     v.muted = split;
     v.style.visibility = main === a && !split ? "hidden" : "";
     if (main === a && !split) v.removeAttribute("src");
@@ -102,6 +103,40 @@ export function av(box: HTMLElement, out: Report): Engine {
       },
     );
   };
+  /** 檔頭讀到了：跳到該開始的那一秒，報告有多長。 */
+  const begun = (el: HTMLMediaElement) => {
+    // iPhone 自己播剪好的一段，時間可能從原本的秒數開始：照可以播的範圍算差多少。
+    const first = el.seekable.length ? el.seekable.start(0) : 0;
+    if (shift > 1 && first > 1) shift -= first;
+    const to = Math.max(0, o!.from - shift);
+    if (Math.abs(el.currentTime - to) > 0.3) el.currentTime = to;
+    el.playbackRate = o!.rate;
+    if (Number.isFinite(el.duration)) out.long(el.duration + shift);
+    else out.live();
+  };
+  /** 已經接好的聲音檔（prime）：不用重新下載，跳到那一秒直接播。 */
+  const again = () => {
+    job++;
+    close();
+    split = moved = false;
+    shift = 0;
+    main = a;
+    a.muted = false;
+    v.style.visibility = "hidden";
+    v.removeAttribute("src");
+    if (a.readyState > 0) begun(a);
+    if (want) go();
+  };
+  /** 第一次按的那一刻，兩個元件都先叫它播一下：之後換影片、縮小改播聲音才不會被手機擋。 */
+  const wake = () => {
+    if (blessed) return;
+    blessed = true;
+    for (const m of [v, a]) {
+      if (m.getAttribute("src")) continue;
+      void m.play().catch(() => undefined);
+      m.pause(); // 不停下來的話，下次只是「先準備好」也會自己播起來
+    }
+  };
   const finish = () => {
     want = false;
     main.pause();
@@ -111,16 +146,7 @@ export function av(box: HTMLElement, out: Report): Engine {
 
   for (const el of [v, a] as HTMLMediaElement[]) {
     const on = (name: string, fn: () => void) => el.addEventListener(name, () => el === main && o && fn());
-    on("loadedmetadata", () => {
-      // iPhone 自己播剪好的一段，時間可能從原本的秒數開始：照可以播的範圍算差多少。
-      const first = el.seekable.length ? el.seekable.start(0) : 0;
-      if (shift > 1 && first > 1) shift -= first;
-      const to = Math.max(0, o!.from - shift);
-      if (Math.abs(el.currentTime - to) > 0.3) el.currentTime = to;
-      el.playbackRate = o!.rate;
-      if (Number.isFinite(el.duration)) out.long(el.duration + shift);
-      else out.live();
-    });
+    on("loadedmetadata", () => begun(el));
     on("canplay", () => {
       retry = 0;
       if (want && el.paused) go();
@@ -156,17 +182,15 @@ export function av(box: HTMLElement, out: Report): Engine {
     load(next, play) {
       o = next;
       want = play;
+      const s = next.source;
+      if (s.type === "file" && s.sound && !a.error && a.getAttribute("src") === s.url) return again();
       if (play) this.play();
       void begin();
     },
     play() {
       if (!o) return;
       want = true;
-      if (!blessed) {
-        // 第一次按的那一刻，兩個元件都先叫它播一下：之後換影片、縮小改播聲音才不會被手機擋。
-        blessed = true;
-        for (const m of [v, a]) if (!m.getAttribute("src")) void m.play().catch(() => undefined);
-      }
+      wake();
       main.muted = false;
       const at = main.currentTime + shift;
       if (main.ended || (moved && o.end !== null && at >= o.end - 0.3)) main.currentTime = Math.max(0, o.start - shift);
@@ -190,6 +214,16 @@ export function av(box: HTMLElement, out: Report): Engine {
     },
     mute(on) {
       main.muted = on;
+    },
+    wake,
+    prime(url) {
+      if (a.getAttribute("src") === url) return;
+      o = null;
+      a.preload = "metadata";
+      a.muted = true;
+      a.src = url;
+      // 馬上就真的用到它了（load 放了 o）就不要停。
+      a.play().then(() => o ?? a.pause(), () => undefined);
     },
     stop() {
       want = false;

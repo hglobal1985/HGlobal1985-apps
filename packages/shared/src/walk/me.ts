@@ -8,6 +8,7 @@ import type { Tile } from "./tile.ts";
 export const ME_TILES = {
   lists: { title: "我的最愛", icon: "list-outline", href: "/me/lists" },
   history: { title: "學習紀錄", icon: "play-circle-outline", href: "/me/history" },
+  listen: { title: "聽課模式", icon: "headset-outline", href: "/listen" },
   space: { title: "我的雲端", icon: "cloud-outline", href: "/me/space" },
   badges: { title: "成就", icon: "trophy-outline", href: "/me/achievements" },
   pass: { title: "通行證", icon: "id-card-outline", href: "/me/pass" },

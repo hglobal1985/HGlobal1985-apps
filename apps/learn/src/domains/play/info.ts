@@ -11,6 +11,7 @@ import { clipUrl } from "../media/clip.ts";
 import { gjFind } from "../media/ganjing.ts";
 import { muxPlay } from "../media/mux.ts";
 import { secretOf } from "../reels/pass.ts";
+import { soundFiles } from "../speech/youtube.ts";
 import { hasCues } from "./captions.ts";
 import { openLesson } from "./page.ts";
 
@@ -34,11 +35,11 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
   const start = Math.max(0, l.start ?? 0);
   const end = l.end ?? (l.media?.seconds || null);
   const my: Seen | null = seen && { pct: seen.pct, pos: seen.pos, done: seen.done === 1 };
-  const [source, who, key, cues] = await Promise.all([sourceOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", hasCues(c, l)]);
+  const [source, sound, who, key, cues] = await Promise.all([sourceOf(c, l), soundOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", hasCues(c, l)]);
   const no = x.nos.get(l.id);
   return {
     lesson: l.id, play: l.play, course: x.id, title: l.title, sub: x.title, path: `${x.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
-    source, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
+    source, sound, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
     ratio: l.media!.ratio, pic: lessonPic(l) ?? coverOf(x.art, x.series?.art ?? null), who: who[0] ?? null,
     faces: l.people.flatMap((s) => s.person.photos.map((x) => pubUrl(x.key, x.ver))),
     captions: cues, next: nextOf(g, x, l), key, every: rules.everySec,
@@ -55,6 +56,11 @@ async function sourceOf(c: Ctx, l: Lesson): Promise<PlaySource> {
   const cut = l.start !== null || l.end !== null;
   const url = await muxPlay(c.env, m.ref, { seconds: HOURS, ...(cut ? { from: l.start ?? 0, ...(l.end === null ? {} : { to: l.end }) } : {}) });
   return { type: "hls", url: url ?? fail(503, "busy", "這支影片暫時不能播放，請稍後再試"), zero: cut ? Math.max(0, Math.floor(l.start ?? 0)) : 0 };
+}
+/** YouTube 影片存過聲音檔的：縮小畫面、只聽聲音時改播它（YouTube 自己的一縮小就會停）。 */
+async function soundOf(c: Ctx, l: Lesson): Promise<string | null> {
+  const key = l.media?.type === "youtube" ? (await soundFiles(c)).get(l.media.ref) : undefined;
+  return key ? audioUrl(c.env, key, HOURS) : null;
 }
 /** 乾淨世界的播放網址會過期，播之前重新問；同一支十分鐘內不重複問。問不到就用存著的那個。 */
 async function freshGj(c: Ctx, ref: string): Promise<string | null> {

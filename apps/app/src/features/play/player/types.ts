@@ -11,8 +11,10 @@ export type Track = {
   sub: string;
   /** 這一筆在哪一頁：小視窗按「回去看」去那裡。 */
   href: string;
-  /** 在哪一頁的播放位置出現（課程編號）；人在別頁就縮在角落。 */
+  /** 在哪一頁的播放位置出現（課程編號；聽課模式是 "listen"）；人在別頁就縮在角落。 */
   place: string;
+  /** 聽課模式：只聽聲音，播完接聽課清單的下一筆。 */
+  listen: boolean;
   source: PlaySource;
   start: number;
   /** null＝播到結尾。 */
@@ -45,7 +47,8 @@ export type Report = {
   held(muted: boolean): void;
   bad(b: Bad): void;
 };
-export type Start = Pick<Track, "source" | "start" | "end"> & { from: number; rate: number };
+/** sound＝YouTube 影片我們存的聲音檔：手機一縮小就改播它。 */
+export type Start = Pick<Track, "source" | "start" | "end"> & { from: number; rate: number; sound: string | null };
 /** 兩種：YouTube 的外框、自己的影片和聲音。各自只建一次，換影片時沿用（內建瀏覽器的「可以出聲音」才不會不見）。 */
 export type Engine = {
   load(o: Start, play: boolean): void;
@@ -55,8 +58,12 @@ export type Engine = {
   rate(x: number): void;
   mute(on: boolean): void;
   stop(): void;
+  /** 在手指按下去的那一刻叫：先拿到「可以出聲音」的許可，等一下才接得上。 */
+  wake?(): void;
+  /** 先接好一個聲音檔：只讀檔頭、靜音播一下就停，等一下換過來馬上能播，手機也才准。 */
+  prime?(url: string): void;
 };
 export const isYt = (s: PlaySource): boolean => s.type === "yt";
 /** 只有聲音、沒有畫面。 */
-export const isSound = (s: PlaySource): boolean => s.type === "file" && s.sound;
+export const isSound = (s: PlaySource): boolean => s.type !== "yt" && !!s.sound;
 export const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;

@@ -5,9 +5,10 @@
  */
 import { YT_WAYS, type YtWay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { row, run, st, write } from "../../kernel/db.ts";
+import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { HttpError } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
+import { bump } from "../../kernel/versions.ts";
 import { pour } from "../files/blobs.ts";
 import { CatchError, auth, catchVideo, clock } from "../locker/catcher.ts";
 import { Later, type Say } from "./audio.ts";
@@ -220,6 +221,16 @@ export async function keptAudio(b: Base, video: string): Promise<string | null> 
   const r = await row<{ audio_key: string }>(b.db, "SELECT audio_key FROM yt_audio WHERE video = ?", video);
   return r && (await b.env.MEDIA.head(r.audio_key)) ? r.audio_key : null;
 }
+/** 哪些 YouTube 影片有存聲音檔（影片編號 → 檔案）。聽課模式、縮小時改播聲音都要問，平常在記憶體裡。 */
+export async function soundFiles(b: Base): Promise<ReadonlyMap<string, string>> {
+  const list = await b.snapshot("yt-audio", ["speech"], () => rows<{ video: string; audio_key: string }>(b.db, "SELECT video, audio_key FROM yt_audio"));
+  const had = soundMaps.get(list);
+  if (had) return had;
+  const map = new Map(list.map((r) => [r.video, r.audio_key]));
+  soundMaps.set(list, map);
+  return map;
+}
+const soundMaps = new WeakMap<object, ReadonlyMap<string, string>>();
 /** 後台「測試」：指定用哪一款拿一次，真的會用掉一次。拿到就存起來，以後轉文字直接用。 */
 export async function testWay(b: Base, way: YtWay, video: string): Promise<{ ok: boolean; note: string }> {
   const key = keepKey(video);
@@ -236,7 +247,7 @@ export async function testWay(b: Base, way: YtWay, video: string): Promise<{ ok:
   }
 }
 const keep = (b: Base, video: string, key: string, bytes: number, way: string): Promise<number[]> =>
-  write(b.db, [st(b.db, "INSERT OR REPLACE INTO yt_audio (video, audio_key, bytes, way, created_at) VALUES (?, ?, ?, ?, ?)", video, key, bytes, way, new Date().toISOString())]);
+  write(b.db, [st(b.db, "INSERT OR REPLACE INTO yt_audio (video, audio_key, bytes, way, created_at) VALUES (?, ?, ?, ?, ?)", video, key, bytes, way, new Date().toISOString()), bump(b.db, "speech")]);
 /** 三款都拿不到的影片：總部在手機、電腦上選原始影片，只上傳聲音；從那一份複製過來，永遠留著。 */
 export async function keepUploaded(b: Base, video: string, from: string): Promise<void> {
   const o = await b.env.MEDIA.get(from);

@@ -47,7 +47,7 @@ export type CoursePage = {
 export type PlaySource =
   | { type: "yt"; id: string }
   /** 串流。zero＝這個網址的第 0 秒是影片原始的第幾秒（只開放起訖那一段的，時間會從頭算）。 */
-  | { type: "hls"; url: string; zero: number }
+  | { type: "hls"; url: string; zero: number; /** 只聽聲音，不放畫面（聽課模式）。 */ sound?: boolean }
   /** 整個檔案：影片或聲音。 */
   | { type: "file"; url: string; sound: boolean };
 /** 播一筆教材要的全部（GET /lessons/:id/play）。秒數都是影片原始的秒數。 */
@@ -61,6 +61,8 @@ export type PlayInfo = {
   /** 這一筆的網址（課程網址?3）。 */
   path: string;
   source: PlaySource;
+  /** 同一支影片「只有聲音」的檔（YouTube 存過的才有）：縮小畫面、只聽聲音時改播它。 */
+  sound: string | null;
   start: number;
   /** null＝播到影片結尾。 */
   end: number | null;
