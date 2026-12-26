@@ -8,9 +8,9 @@
 - [x] 3 `line`（官方 LINE）伺服器
 - [x] 3 `locker`（雲端檔案、Line雲端頻道）伺服器：全部網址、背景工作、復原、預覽卡、舊網址、聊天傳檔、後台（測試 `locker*.test.ts`）
 - [x] 4 畫面①聊天＋通知：`features/chat`、`features/notices`（清單、聊天室、找、＋、轉傳、加好友、AI助理、上方提醒、手機通知）；通知設定 `/me/settings/notices`、發送紀錄 `/me/notices/log`
-- [ ] 4 畫面：②雲端檔案 ③群發、LINE 綁定 ④後台「溝通」剩下的
-- [ ] 5 搬資料 `locker.mjs`（含 LINE）；做完跑 `tools/move/old-links.mjs … --only 雲端`（先跑 `tools/move/run.mjs` 轉好）：把工具裡 `kind: "file"` 的檢查改成真的問 `GET /locker/files/:id`，`/f/…` 575 個、`/TW…/LINE/2026-xxxxx` 406 個都要打開同一個檔案；真的沒搬的在工具裡寫清楚原因、不算進去
-- [ ] 6 `5-說.md` 逐項打勾
+- [x] 4 畫面：②雲端檔案四頁＋Line雲端頻道＋課程檔案下載（`features/depot`）③群發（`features/chat/broadcast`）、LINE 綁定（`features/line`）④後台「溝通」由 3 後台做，我補 LINE 引導頁（`features/admin/open-guide`）
+- [x] 5 搬資料 `locker.mjs`（含 LINE）；做完跑 `tools/move/old-links.mjs … --only 雲端`（先跑 `tools/move/run.mjs` 轉好）：把工具裡 `kind: "file"` 的檢查改成真的問 `GET /locker/files/:id`，`/f/…` 575 個、`/TW…/LINE/2026-xxxxx` 406 個都要打開同一個檔案；真的沒搬的在工具裡寫清楚原因、不算進去
+- [x] 6 `5-說.md` 由核對的人勾，我重看過一遍：沒有勾錯的，只有 5-062 後台少了常見原因（已補）
 - 每做完一段：從 `w/lead` 併回來；用 `node --no-warnings tools/look/run.mjs --out <夾> --port 8861 --size phone|pad|desk <網址…>` 跑三種寬度，有 ✗ 的都要看過
 
 ## 帶頭的更正（蓋過交辦說明）
@@ -138,10 +138,12 @@
 - 伺服器 `domains/depot/`（表 `0504_depot.sql`、格式 `packages/shared/src/depot.ts`、測試 `tests/depot.test.ts`）：課程教材的檔案自動列進來；直接放進來的存在雲端檔案那幾張表，主人寫 `depot`，改名、換內容、誰看得到、刪除、資料夾都用 `/locker/…` 帶 `owner:"depot"`。
 - 標籤＝品牌＋課程的分類，永久編號 `/tag/12`；課程自己帶的標籤要到課程裡改；分類全站改名、合併、刪掉（`/admin/terms`）標籤跟著走。
 - 搬資料 `tools/move/domains/library.mjs`：以前的 81 個檔案全部對到教材（`depot_old`），舊網址 `/f/<舊編號>` 會打開那一堂課。訂閱的分類由 `watch.mjs` 搬（`follows` 的 `tag`）。操作紀錄交給 `admin.mjs` 照時間排在一起。
-- 下一步：雲端檔案畫面 → 檔案庫畫面 → 群發、LINE 綁定頁 → 驗收單打勾。
 
-## 2026-12-26 雲端檔案、頻道的畫面（做到這裡先停，等帶頭叫）
-- 程式都寫好第一版：`apps/app/src/features/locker/`（整櫃 board、我的 mine-page、某某的頻道 locker-page、檔案頁 file-page＋stage＋info＋replace、等待頁 wait-page、設定 settings-sheet、回收桶 bin-sheet、綁定步驟 bind-steps、官方 LINE 列 oa-bar）、`apps/app/src/features/channel/`（動態牆 page、card、rows、seen、tell、preview）；路由 `app/me/space.tsx`、`app/f/[id].tsx`、`app/channel.tsx`。
-- 改到的共用檔：`play/player/store.ts`（`openFile` 可以給 `source` 播 YouTube／串流、`sec` 從第幾秒開始、`ratio`）、`social/like.ts`（多了 file）、`kit/src/data/shelf-rules.ts`（沒網路也看得到自己的雲端清單）、`shared/src/{routes,first/talk}.ts`、`learn/src/domains/locker/at.ts`（`/channel/編號`、`/locker/會員編號` 都轉到 `/TW…/LINE`）。
-- **還沒做的檢查**：最後一次修改以後還沒跑型別檢查（之前的 10 個錯都改了）、規矩檢查、打包大小（上限 220 KB）、任何截圖。
-- **下一步**：①型別、規矩檢查 → ②打包、開 8861 看手機／平板／電腦三種寬度，實測上傳、長按多選、剪下貼上、改誰看得到、復原、上一頁 → ③告訴帶頭和幫手 5「逐字稿面板放好了」（清單 4-115、4-116） → ④檔案庫畫面 `/files`、`/tag` → ⑤群發 `/chat/broadcast` → ⑥`/line/bind` → ⑦5-說.md、4-編.md 打勾。
+## 現在（2026-12-26 下午）
+- 全部畫面做完，手機、平板、電腦、簡單畫面都看過；`tools/check-old.mjs` 前台、後台都還缺 0。
+- 檔案庫搜尋也找「文件裡面的字、影片講過的話」（`depot/inside.ts`），打不開的檔案不說裡面有什麼。
+- 「自訂」裡只勾了所有會員的，畫面寫「所有會員」（`levelWord`、`justMembers`，伺服器多給 `all`）。
+- `/chat/to?m=會員編號`、`?sub=編號` 直接開聊天：已經可以聊就進聊天室，還不行就停在加好友。
+- 附件挑選（照片、檔案、雲端、教材、名片）聊天室和群發共用 `features/chat/sink.ts`。
+- 只有上線以後才能試的：真的手機通知、離線收通知、官方 LINE 真的收送、真的寄信。
+- 測試工具的怪事：Playwright 點過畫面以後馬上直接換網址會等七八秒（這台電腦的瀏覽器才有），換頁等待放 40 秒就好；中文檔名的檔案用 `setFiles` 放不進去。

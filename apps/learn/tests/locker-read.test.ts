@@ -6,7 +6,7 @@ import { zipEntries } from "../src/domains/locker/headers.ts";
 import { type Read, mp4Info } from "../src/domains/locker/mp4.ts";
 import { stampIn } from "../src/domains/locker/stamp.ts";
 import { lengthFor } from "../src/domains/locker/codes.ts";
-import { LOCKER_LEVELS, bytesText, gbText, quotaByRank } from "../src/shared.ts";
+import { bonusRows, bytesText, gbText, LOCKER_LEVELS, type LockerOptions, quotaByRank } from "../src/shared.ts";
 import { start } from "./locker-world.ts";
 
 const be32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -80,4 +80,18 @@ test("檔案的資訊：文字檔有幾個字幾行；看不到的人拿不到",
   assert.equal(me.lines, 2);
   assert.ok(me.chars > 5);
   assert.equal((await w.as("consumer").get(`/locker/files/${f.id}/facts`)).status, 403);
+});
+
+test("設定面板的清單：獎銜由高到低各多少容量、年資每年加多少、可以上架到哪幾個中心；連續一樣的年資併成一列", async () => {
+  assert.deepEqual(bonusRows([1, 1, 2, 0, 0]), [{ from: 1, to: 2, gb: 1, sum: 2 }, { from: 3, to: 3, gb: 2, sum: 4 }]);
+  assert.deepEqual(bonusRows([0, 0.5]), [{ from: 1, to: 1, gb: 0, sum: 0 }, { from: 2, to: 2, gb: 0.5, sum: 0.5 }]);
+  assert.deepEqual(bonusRows([]), []);
+  const w = await start();
+  const got = async (who: string) => (await w.as(who).get("/locker/options")).body as LockerOptions;
+  const all = await got("super");
+  const place = (name: string) => all.ranks.findIndex((r) => r.name === name);
+  assert.ok(all.tiers.length > 3 && all.tiers.every((t, i) => !i || place(all.tiers[i - 1]!.name) < place(t.name)), "容量表照獎銜由高到低");
+  assert.equal(all.desks.length, all.units.length, "超級管理員每個中心都能上架");
+  assert.deepEqual((await got("newbie")).desks, []);
+  assert.equal((await w.as("guest").get("/locker/options")).status, 401);
 });

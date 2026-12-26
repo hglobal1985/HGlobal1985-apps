@@ -1,5 +1,5 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
-import { type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, HQ_ID, chatPreview } from "@shared/chat.ts";
+import { type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, HQ_ID, chatPreview, friendCodeOf } from "@shared/chat.ts";
 
 // ── 時間（一律用看的人那裡的時間，人在國外也對） ───────────────────
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -190,6 +190,8 @@ export function keepPages(old: HomeView | null, got: HomeView): HomeView {
 // ── 小規則 ─────────────────────────────────────────────────────
 /** 網址上的 /chat/… 是什麼：數字＝對話編號；其他＝要找誰聊（寰宇總部、會員）。 */
 export const convOf = (id: string): number | null => (/^\d{1,15}$/.test(id) ? Number(id) : null);
+/** 是不是掃條碼加好友的編號（TW…、短碼）。只有數字的一定是對話編號：不可以當成少打 TW 的會員編號，不然從清單點進去會變成加好友。 */
+export const isFriendCode = (id: string): boolean => convOf(id) === null && friendCodeOf(id) !== null;
 export const isHq = (p: Pick<ChatPeer, "id">): boolean => p.id === HQ_ID;
 /** 回覆別人的那一小塊：名字和一行字（和伺服器回來的寫法一樣，傳到的那一刻才不會閃）。 */
 export const quoteOf = (m: ChatMsg, names: { me: string; peer: string }): ChatReply => ({ seq: m.seq, name: m.mine ? names.me : names.peer, text: chatPreview(m) });

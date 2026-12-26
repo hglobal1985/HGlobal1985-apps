@@ -64,7 +64,7 @@ function PickSheet({ book, side, title, onClose, ...p }: Part & { side: "extra" 
   return (
     <BottomSheet title={title} tall onClose={onClose}>
       <Field kind="search" value={q} onChange={setQ} placeholder="打課名、章節或影片的名字" autoFocus />
-      <List items={hit} keyOf={(x) => x.key} rowHeight={64} empty={<EmptyState compact icon="search" title="找不到，換個字試試" />} render={(x) => <ListRow title={x.title} subtitle={x.sub} onPress={() => flip(x.key)} right={has.includes(x.key) ? <IconButton icon="checkmark-circle" label="已選，按了取消" onPress={() => flip(x.key)} /> : <IconButton icon="add-circle-outline" label="加進來" onPress={() => flip(x.key)} />} />} />
+      <List items={hit} keyOf={(x) => x.key} rowHeight={64} empty={<EmptyState compact icon="search" title="找不到，換個字試試" />} render={(x) => <ListRow title={x.title} subtitle={x.sub} onPress={() => flip(x.key)} action={has.includes(x.key) ? <IconButton icon="checkmark-circle" label="已選，按了取消" onPress={() => flip(x.key)} /> : <IconButton icon="add-circle-outline" label="加進來" onPress={() => flip(x.key)} />} />} />
     </BottomSheet>
   );
 }
