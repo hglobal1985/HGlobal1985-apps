@@ -19,10 +19,10 @@ export const shareCourse = (x: CourseCard): Promise<void> => send("course", x.id
 /** 教材的網址：課程網址?3；沒有分享編號的用教材編號。 */
 export const lessonPath = (l: Pick<LessonRow, "id" | "no">, course: { path: string }): string => `${course.path}?${l.no ?? `lesson=${encodeURIComponent(l.id)}`}`;
 const mediaOf = (l: LessonRow): ShareMedia | null => (l.media ? { kind: l.media === "audio" ? "audio" : "video", seconds: l.seconds } : l.files[0] ? { kind: l.files[0].kind === "link" ? "link" : "file" } : null);
-export function shareLesson(l: LessonRow, course: { title: string; path: string }): Promise<void> {
-  const path = lessonPath(l, course);
-  return send("play", l.play, l.title, path, lessonText(texts(), fullUrl(path), lessonLine(course.title, l.title, l.people.filter((p) => p.role === "speaker")), mediaOf(l)));
-}
+type Of = { title: string; path: string };
+/** 分享這一筆的整段文字（最後一行是網址）；傳給聊天的好友也用它。 */
+export const lessonWords = (l: LessonRow, course: Of): string => lessonText(texts(), fullUrl(lessonPath(l, course)), lessonLine(course.title, l.title, l.people.filter((p) => p.role === "speaker")), mediaOf(l));
+export const shareLesson = (l: LessonRow, course: Of): Promise<void> => send("play", l.play, l.title, lessonPath(l, course), lessonWords(l, course));
 /** 短影音：別人打開會看到同一段。sec＝現在看到第幾秒。 */
 export function shareReel(r: Reel, name: string, sec: number): Promise<void> {
   // 分享卡上的圖是正在看的那一格：現在就請伺服器去抓，LINE 來拿的時候已經好了。

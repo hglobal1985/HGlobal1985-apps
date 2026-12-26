@@ -1,5 +1,7 @@
 /** 短影音設定：一支播多久、隔幾支插一頁、不要重複、推薦怎麼算。 */
-import { FormBlock, Fold, ListRow, Stepper, SwitchRow, Text } from "@kit/ui";
+import { View } from "react-native";
+import { useLayout, useTheme } from "@kit/theme";
+import { FormBlock, Fold, ListRow, Stepper, SwitchRow } from "@kit/ui";
 import { REEL_LIMITS, type ReelRules } from "@shared/settings/watch.ts";
 import { SettingPage } from "../setting/page.tsx";
 import { type Group, MAIN, MORE } from "./rules.ts";
@@ -35,8 +37,12 @@ export default function ReelsSettingPage() {
   );
 }
 function Nums({ g, v, set }: { g: Group; v: ReelRules; set: Change }) {
-  return g.rules.map((r) => {
+  const { large } = useLayout();
+  const { sp } = useTheme();
+  const all = g.rules.map((r) => {
     const [min, max] = REEL_LIMITS[r.key];
-    return <Stepper key={r.key} label={r.label} hint={r.hint || undefined} value={v[r.key]} min={min} max={max} step={r.step} unit={r.unit} say={r.say && ((n) => r.say!(n) ?? `${n} ${r.unit}`)} onChange={(n) => set({ [r.key]: n })} />;
+    const one = <Stepper key={r.key} label={r.label} hint={r.hint || undefined} value={v[r.key]} min={min} max={max} step={r.step} unit={r.unit} say={r.say && ((n) => r.say!(n) ?? `${n} ${r.unit}`)} onChange={(n) => set({ [r.key]: n })} />;
+    return large ? <View key={r.key} style={{ width: "50%", paddingRight: sp(16) }}>{one}</View> : one;
   });
+  return large ? <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp(14) }}>{all}</View> : all;
 }

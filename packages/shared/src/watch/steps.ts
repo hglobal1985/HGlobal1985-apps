@@ -1,13 +1,21 @@
 /** 課程頁的清單要顯示的字。App 和伺服器先畫的第一個畫面用同一份，換手時才不會跳字（測試看 apps/app/tests/course-page.test.ts）。 */
 import type { Who } from "../content.ts";
 import { FILE_KINDS, type FileKind } from "../links.ts";
+import { shortRank, titlesOf } from "../rank-short.ts";
+import { count } from "../text.ts";
 import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
-import { longText, seenText } from "./course.ts";
+import { longText, seenText, totalText } from "./course.ts";
 
-const line = (w: Who): string => [w.name, w.rank, w.title].filter(Boolean).join("・");
-/** 一筆教材的上台者：每位「姓名・獎銜・職稱」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。 */
-export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, PagePerson>): string {
+/** 第幾次輪到的職稱。 */
+const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
+/** 要輪播嗎：有人的職稱不只一個。 */
+export const hasTurns = (list: readonly Who[]): boolean => list.some((w) => titlesOf(w.title).length > 1);
+/**
+ * 一筆教材的上台者：每位「姓名・獎銜・職稱」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
+ * 獎銜寫簡稱、職稱照原文；職稱有好幾個時 turn 每秒加一，輪流出現。
+ */
+export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, PagePerson>, turn = 0): string {
   const used = new Set<string>();
   const out: string[] = [];
   for (const w of list) {
@@ -15,11 +23,16 @@ export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, Pag
     used.add(w.id);
     const mate = list.find((x) => x.id !== w.id && x.id === people.get(w.id)?.spouse && x.role === w.role && !used.has(x.id));
     if (mate) used.add(mate.id);
-    const note = !mate ? "" : [w.rank === mate.rank ? w.rank : [w.rank, mate.rank].filter(Boolean).join("／"), w.title === mate.title ? w.title : [w.title, mate.title].filter(Boolean).join("／")].filter(Boolean).join("・");
-    out.push(`${w.role === "host" ? "主持 " : ""}${mate ? [`${w.name}♥${mate.name}`, note].filter(Boolean).join("・") : line(w)}`);
+    const both = mate ? [w, mate] : [w];
+    const ranks = [...new Set(both.map((x) => shortRank(x.rank)).filter(Boolean))].join("／");
+    const title = nth([...new Set(both.flatMap((x) => titlesOf(x.title)))], turn);
+    out.push(`${w.role === "host" ? "主持 " : ""}${[both.map((x) => x.name).join("♥"), ranks, title].filter(Boolean).join("・")}`);
   }
   return out.join("、");
 }
+/** 課程名稱下面那一行：「6 堂・約 32 分鐘・1,234 次觀看・12 人訂閱」。 */
+export const factsOf = ({ card, views, follow }: Pick<CoursePage, "card" | "views" | "follow">): string =>
+  [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes), views ? `${count(views)} 次觀看` : "", follow.n ? `${count(follow.n)} 人訂閱` : ""].filter(Boolean).join("・");
 
 export type Shown = PageBlock & { rows: PageLesson[] };
 /** 照順序分成幾塊；整堂課的完整版影片自己一塊，排在最後。 */
@@ -52,4 +65,29 @@ export function noteOf(l: PageLesson, { pct = null, date = false }: { pct?: numb
   const live = pct !== null && !l.my?.done && pct > (l.my?.pct ?? 0) ? { ...l, my: { pct, pos: null, done: false } } : l;
   const files = l.files.length ? (l.files.length === 1 ? typeLabel(l.files[0]!.type) : `${l.files.length} 個檔案`) : "";
   return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(live) : "", files].filter(Boolean).join("・");
+}
+
+/** 課程頁的教材可以怎麼排。照順序時分區塊，其他排成一整串。 */
+export const SORTS = { set: "照課程的順序", new: "日期新的在前", old: "日期舊的在前", rest: "還沒看完的在前", like: "最多讚的在前" } as const;
+export type SortKey = keyof typeof SORTS;
+export type Picking = { q: string; sort: SortKey; who: string };
+export const NO_PICK: Picking = { q: "", sort: "set", who: "" };
+/** 教材多到要找的時候，才放「找教材」那一列。 */
+export const MANY_LESSONS = 8;
+const plainOf = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+/** 照打的字、只看某一位、排序挑出來；都沒有動就是 null（照平常分區塊）。 */
+export function pickRows(blocks: readonly Shown[], { q, sort, who }: Picking): PageLesson[] | null {
+  const words = q.trim().split(/\s+/).map(plainOf).filter(Boolean);
+  if (!words.length && sort === "set" && !who) return null;
+  const all = blocks.flatMap((b) => b.rows.map((l, i) => ({ l, i, text: plainOf([l.title, b.title, ...l.people.flatMap((w) => [w.name, w.rank, w.title]), ...l.files.map((f) => f.name)].join("\n")) })));
+  const list = all.filter((x) => words.every((w) => x.text.includes(w)) && (!who || x.l.people.some((w) => w.id === who)));
+  const day = (l: PageLesson) => l.on ?? "";
+  const by: Record<SortKey, (a: PageLesson, b: PageLesson) => number> = {
+    set: () => 0,
+    new: (a, b) => day(b).localeCompare(day(a)),
+    old: (a, b) => Number(!day(a)) - Number(!day(b)) || day(a).localeCompare(day(b)),
+    rest: (a, b) => Number(!!a.my?.done) - Number(!!b.my?.done),
+    like: (a, b) => b.likes - a.likes,
+  };
+  return list.map((x) => x.l).sort(by[sort]);
 }

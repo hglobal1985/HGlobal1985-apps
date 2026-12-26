@@ -7,13 +7,13 @@ import { count } from "../../../../../packages/shared/src/text.ts";
 import { clock } from "../../../../../packages/shared/src/time.ts";
 import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
-import { type CoursePage, type PageLesson, totalText } from "../../../../../packages/shared/src/watch/course.ts";
+import type { CoursePage, PageLesson } from "../../../../../packages/shared/src/watch/course.ts";
 import { canAsk, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { blockNote, blocksOf, kindOf, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
+import { blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
 import { whenLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { BUG } from "../icons.ts";
 import { esc } from "../text.ts";
-import { box, type Draw, ic, img, listRow, p, ring } from "./parts.ts";
+import { box, type Draw, ic, img, p, ring } from "./parts.ts";
 
 type Look = Draw & { /** 能不能報名、誰審核（要報名的課才有）。 */ join?: JoinPage; /** 沒登入（不是「還不知道是誰」）。 */ guest: boolean; unknown: boolean; /** 網址問號後面的：?3＝第 3 筆教材。 */ search: string };
 /** 打開時最多先畫幾列教材：畫面放不下那麼多，其他的等 App。 */
@@ -64,7 +64,7 @@ function mask({ card }: CoursePage, d: Look): string {
 }
 function head(page: CoursePage, d: Look): string {
   const { card } = page;
-  const facts = [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes)].filter(Boolean).join("・");
+  const facts = factsOf(page);
   const when = whenLine(card);
   const series = card.series ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="/series/${esc(card.series.id)}">${esc(card.series.name)}</a>` : "";
   return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5 fw">${series}${facts ? `<span class="m">${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>`;
@@ -104,7 +104,9 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
     const note = [blockNote(b), b.from ? `來自「${b.from.title}」` : ""].filter(Boolean).join("・");
     out.push(show === "bare" ? inner : `<div class="fo"><div class="f fh">${ic(d, show ? "chevron-down" : "chevron-forward", 20, "var(--ac)")}<div class="g">${p("t2", b.title || "其他教材")}${p("t6 m", note)}</div></div>${inner}</div>`);
   }
-  return `${seg}<div class="ls">${out.join("")}</div>`;
+  // 教材很多才有的「找教材」那一列，打字的框和按鈕先畫出來佔好位置。
+  const find = page.lessons.length >= MANY_LESSONS ? `<div class="fz no"><div>${ic(d, "search", 22, "var(--mu)")}<span class="t4 m c1 g">找教材、找講過的話</span></div><b class="t4">${ic(d, "swap-vertical-outline", 20)}排序</b></div>` : "";
+  return `${seg}${find}<div class="ls">${out.join("")}</div>`;
 }
 /** 課程介紹、上台的人：教材不多的課、左右分兩欄的時候，一打開就看得到。 */
 function below(page: CoursePage, d: Look): string {
@@ -116,6 +118,5 @@ function below(page: CoursePage, d: Look): string {
 export function realCourse(page: CoursePage, d: Look): string {
   const ask = new URLSearchParams(d.search);
   const now = nowOf(page, ask);
-  const roster = page.can.roster ? `<div class="cd" style="gap:0;padding:0">${listRow(d, { dense: true, icon: "people-outline", title: page.card.needsEnroll ? "報名名單" : "訂閱名單", href: `/course/${page.card.id}/roster` }).replace('class="lr de"', 'class="lr de rs"')}</div>` : "";
-  return `${stage(page, now, d)}<div class="rl" data-real><div class="hz">${head(page, d)}${acts(page, now, d)}${roster}</div><div class="lz">${tabs(page, blocksOf(page), now?.id ?? null, ask.get("b"), d)}</div>${below(page, d)}</div>`;
+  return `${stage(page, now, d)}<div class="rl" data-real><div class="hz">${head(page, d)}${acts(page, now, d)}</div><div class="lz">${tabs(page, blocksOf(page), now?.id ?? null, ask.get("b"), d)}</div>${below(page, d)}</div>`;
 }

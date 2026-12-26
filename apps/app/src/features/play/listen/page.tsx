@@ -112,13 +112,13 @@ function Queue({ at }: { at: string }) {
             <ListRow
               dense
               title={h.tile.title}
-              subtitle={h.tile.sub}
+              subtitle={h.tile.seconds ? `${clock(h.tile.seconds)}・${h.tile.sub}` : h.tile.sub}
               note={h.dark ? undefined : "要讓螢幕亮著"}
               highlight={on}
               onPress={() => hearAt(h)}
               leading={
                 <View style={{ width: 76 }}>
-                  <Cover pic={h.tile.pic} title={h.tile.title} tint={h.tile.tint} w={76} radius={8} time={clock(h.tile.seconds)} progress={h.pct / 100} />
+                  <Cover pic={h.tile.pic} title={h.tile.title} tint={h.tile.tint} w={76} radius={8} progress={h.pct / 100} />
                 </View>
               }
               right={on ? <View style={{ width: 48, alignItems: "center" }}><Icon name="volume-high" size={22} color={c.accentText} /></View> : <IconButton icon="close" label={`拿掉「${h.tile.title}」`} color={c.textMuted} onPress={() => takeOff(h)} />}
