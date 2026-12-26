@@ -283,6 +283,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `apps/key` | 我（超級管理員） | `{ id, what? }`，`what: "hook"`＝通知的簽章鑰匙 | `{ key, name }` 只有這一次看得到 |
 | `apps/stop` | 我（超級管理員） | `{ key }` 停掉哪一把 | `{ ok: true }` |
 | `apps/check` | 我（超級管理員） | `{ id }` | `{ checks: [{ what, ok, why? }] }` 接好了沒有，`ok: null`＝還看不出來 |
+| `apps/errors` | 我（超級管理員） | `{ id }` | `{ total, list: [{ kind, label, page, version, n, day }] }` 這款 App 這七天回報的錯誤，只有次數 |
 | `features/list` | 我（超級管理員） | – | `{ list }` 共用功能和哪幾款 App 參加 |
 | `features/save` | 我（超級管理員） | `{ key, settings? }` 或 `{ key, app, joined }` | `{ batch }` |
 | `keys/start` | 我（超級管理員） | `{ back, add? }`，`add`＝多登記一把 | `{ url }` |
@@ -304,3 +305,13 @@ App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有
 | `soon` | 有新的通知，十秒後才給 | 十二秒後拿 `notices/list` |
 
 名冊事件怎麼跟：照 `seq` 一件一件做，做完一件記一次號碼；重做同一件不可以壞。範例在 `apps/learn/src/domains/members/follow.ts`。
+
+## 對外窗口（別的雲端帳號的 App，`src/outside.ts`）
+公開網址 `POST /out/roster/<函式>`、`POST /out/id/<路徑>`，標頭 `x-hg-key` 帶後台發的鑰匙（`hgo_…`）。進出的格式和內部連線一樣，`packages/member-kit` 的 `outside()` 就是接這裡（`tests/outside.test.ts` 真的接一次）。
+
+- 開放的：登入 `login/open`、`session/redeem`、`session/check`、`session/close`；名冊 `viewer`、`cards`、`units`、`ranks`、`events`、`fields { ids, fields }`。其他一律 404。
+- 只給用過這款 App 的人；名片只有登記過的欄位有值；電話、生日、信箱一律不給。
+- 一天查幾位記在 `service_uses`，超過登記的上限回 429 `day_limit`；登入不受上限影響。
+- 鑰匙不對、停用、暫停、超過上限都不可以回 401（App 會當成會員登出了）。
+
+串接說明 `GET /handoff/<代號>`：公開純文字，內容在 `src/handoff.ts`，改了要加版本（`tests/handoff.test.ts` 會擋）。

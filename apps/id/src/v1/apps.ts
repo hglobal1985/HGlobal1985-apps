@@ -8,18 +8,14 @@ import { featuresOf } from "../features.ts";
 import { HANDOFF, handoffText } from "../handoff.ts";
 import { keepReports, readReports } from "../jobs/errors.ts";
 import { hashSecret, newUuid } from "../lib/crypto.ts";
-import { batch, inChunks, marks, row, rows, st } from "../lib/db.ts";
+import { batch, marks, row, rows, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { allowed, ipOf } from "../lib/http.ts";
 import { epoch, JwtError, signingKeys, signJwt, verifyJwt } from "../lib/jwt.ts";
 import { mailsOf } from "../members/contact.ts";
 import { fieldBook } from "../members/fields.ts";
-import { publicCode } from "../members/number.ts";
-import { loadPeople, type Person } from "../members/person.ts";
-import { type Book, hglobalOf, placeBook, rankName } from "../members/place.ts";
-import { rankEnglish, shortRank } from "../members/rank-names.ts";
 import { type Call, limited, type Mine, text, tooMany } from "./call.ts";
-import { identityOf, isAmway, nickOf, numberOf, plainValue } from "./me.ts";
+import { EXTRA, fieldsOf, usersOf } from "./lookup.ts";
 
 const mustKnow = async (x: Call, id: string | undefined): Promise<App> => (await appOf(x.c, id)) ?? fail(404, "app_not_found", "Unknown app");
 
@@ -85,10 +81,6 @@ function idsOf(x: Call, max: number): string[] {
   if (!Array.isArray(v) || v.some((s) => typeof s !== "string")) return bad("invalid_type");
   return v.length < 1 ? bad("too_small") : v.length > max || v.some((s: string) => s.length > 64) ? bad("too_big") : [...new Set(v as string[])];
 }
-/** 用過這款 App、帳號好好的。 */
-const usersOf = async (c: Ctx, app: string, ids: string[]): Promise<string[]> =>
-  (await inChunks(ids, 90, (part) => rows<{ id: string }>(c.roster, `SELECT p.id FROM app_members m JOIN persons p ON p.id = m.member_id WHERE m.app = ? AND m.member_id IN (${marks(part.length)}) AND p.state = 'ok' AND p.registered = 1`, app, ...part))).map((r) => r.id);
-
 /** POST /apps/:id/contacts/lookup：會員的信箱，要登記過用途。 */
 export async function contactLookup(x: Call, [id]: string[]) {
   const app = await service(x, id);
@@ -102,8 +94,6 @@ export async function contactLookup(x: Call, [id]: string[]) {
   return { contacts: found.map((m) => ({ member_id: m, email: mails[m], email_verified: !own.has(m) })), not_found: ids.filter((m) => !mails[m]) };
 }
 
-const SECRET = ["phone", "birthday", "contact_email"];
-const EXTRA = ["avatar", "member_number", "public_code", "display_name", "hglobal", "identity"];
 /** POST /apps/:id/members/lookup：一次最多一百位，要登記過欄位。 */
 export async function memberLookup(x: Call, [id]: string[]) {
   const app = await service(x, id);
@@ -117,23 +107,6 @@ export async function memberLookup(x: Call, [id]: string[]) {
   if (unknown.length) return fail(422, "invalid_field", "不認得的欄位", { fields: unknown });
   const denied = fields.filter((k) => !app.fields.includes(k));
   if (denied.length) return fail(403, "field_not_allowed", "這些欄位沒有獲得杜杜龍授權", { fields: denied });
-  const secret = fields.filter((k) => SECRET.includes(k));
-  const users = await usersOf(x.c, app.id, ids);
-  const [people, b] = await Promise.all([loadPeople(x.c, users, { secret: secret.length > 0 }), placeBook(x.c)]);
-  // 看了誰的電話、生日、信箱要留紀錄（只記是誰，不記內容）
-  if (secret.length && users.length) x.c.after(batch(x.c.vault, [st("INSERT INTO access_log (member_id, app, what, why, at) SELECT value, ?, ?, ?, ? FROM json_each(?)", app.id, secret.join(","), String(x.body.use), x.c.at, JSON.stringify(users))]));
-  const one = (p: Person) => {
-    const n = numberOf(p);
-    const code = n.own || n.auto ? publicCode(n.list[0]!) : null;
-    const more: Record<string, unknown> = { avatar: p.p.avatar, member_number: code, public_code: code && (p.code?.code ?? code), display_name: nickOf(p), hglobal: hglobalOf(b, p.p), identity: p.p.identity };
-    const get = (k: string): unknown => (Object.hasOwn(more, k) ? more[k] : isAmway(k) && identityOf(p) === "non_amway" ? null : plainValue(f.map.get(k)!, p, b));
-    return { member_id: p.p.id, fields: Object.fromEntries(fields.map((k) => [k, get(k)])), ...(fields.includes("member_number") || fields.includes("public_code") ? { auto: n.auto } : {}), ...(fields.includes("rank") ? rankWords(p, b) : {}) };
-  };
-  return { members: ids.flatMap((m) => (people.has(m) ? [one(people.get(m)!)] : [])), not_found: ids.filter((m) => !people.has(m)) };
-}
-/** 獎銜的三種寫法。獎章圖沒有一款 App 在用，不給。 */
-function rankWords(p: Person, b: Book) {
-  const code = identityOf(p) === "non_amway" ? null : (p.p.rank_own ?? p.dist.rank);
-  const label = rankName(b, code);
-  return { rank_label: label, rank_label_short: label && shortRank(label), rank_label_en: code && rankEnglish(code) };
+  const members = await fieldsOf(x.c, app.id, ids, fields, String(x.body.use));
+  return { members, not_found: ids.filter((m) => !members.some((y) => y.member_id === m)) };
 }

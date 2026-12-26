@@ -7,6 +7,7 @@ import { titleOf } from "../src/titles.ts";
 
 test("舊網址：通知裡存的、分享出去的都換得到新的", () => {
   const cases: [string, string, string | null][] = [
+    ["/admin/assist-members", "", "/me/assist"],
     ["/courses", "", "/find"],
     ["/courses", "?center=%E7%A4%BA%E7%AF%84", null], // 要查是哪個中心
     ["/people", "", "/find?tab=people"],

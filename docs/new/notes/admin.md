@@ -96,3 +96,22 @@
 ## 舊功能逐頁核對（檢查員）
 - `node --no-warnings tools/check-old.mjs`：舊網站 88 個後台頁、60 種前台網址，一個一個看新網站會轉去哪裡、那一頁做好了沒；`--all` 全部列出來、`--done` 有缺就算沒過。舊頁清單在 `tools/old-pages.mjs`（舊程式拆掉以後就靠它）。
 - 決定拿掉的功能，舊網址轉去哪裡寫在 `packages/shared/src/pages/index.ts` 的 `RETIRED`。
+
+## 每一款 App（`/admin/apps`、`/admin/apps/<代號>`）和會員資料的紀錄（`/admin/changes`）
+- 畫面在 `features/admin/members/{apps,changes}/`，伺服器在 `apps/id/src/{registry,features}.ts`、`members/history.ts`。
+- 換鑰匙、暫停、停用、刪除登記要先確認本人：`apps/sure.ts` 的 `sureAct`，還沒確認就整頁轉去會員中心按指紋，回來再按一次。
+- 繳作業這些 App 回報的錯誤次數（`error_counts`）以前是每週寄信，新網站在那一款 App 的頁面看這七天的（`apps/errors`），不寄信。
+- 共用功能「沒有說過參不參加＝參加」：清單以前顯示成沒參加，已經改成和真的行為一樣。
+- 紀錄裡 App 的動作會寫出是哪一款。操作紀錄頁和這一頁互相連得到。
+
+## 用量和花費（`/admin/cost`，`domains/ops/cost.ts`）
+- 用量、價目、暫停都由用量保全（hglobal-guard）負責；這裡每小時把累計記進 `cloud_days`，才畫得出一天一天的圖。讀不到就寫「還不知道」，不會寫 0 元。
+- 快到免費量會講一次：檔案 1 TB、資料庫八成、影片播放 8 萬分鐘、縮圖九成、AI 八成。新增會花錢的東西，要在這裡加一種提醒。
+
+## 換回上一版（`/admin/versions`，`domains/ops/release.ts`）
+- 程式一醒來就自己登記版本；錯誤突然變多會自己換回上一版，並通知一次。沒有設定雲端權杖時只通知。
+- 改了什麼由部署腳本寫（`RELEASE_NOTE`，好幾件用「｜」分開），畫面一件一行。
+
+## 操作紀錄（`/admin/log`）和 AI 中心（`/admin/ai`、`/admin/ai-uses`）
+- 紀錄把人改的和系統自動做的分開，保留 90 天。新增一種 audit 動作，要在 `packages/shared/src/log.ts` 加中文；沒加也看得到，只是比較不好懂。
+- 所有 AI 都走 `domains/ai/gate.ts`；每個功能一天幾次在 `uses.ts`，用完會說明天早上 8 點恢復。

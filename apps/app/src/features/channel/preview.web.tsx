@@ -18,7 +18,7 @@ export function Preview({ card, sound }: { card: ChannelCard; sound: boolean }) 
   }, [sound, yt]);
   if (yt) {
     const ask = new URLSearchParams({ autoplay: "1", mute: "1", controls: "0", playsinline: "1", rel: "0", loop: "1", playlist: yt, enablejsapi: "1", origin: location.origin });
-    return createElement("iframe", { ref: el, src: `https://www.youtube.com/embed/${yt}?${ask}`, title: card.name, allow: "autoplay; encrypted-media", tabIndex: -1, style: FILL });
+    return createElement("iframe", { ref: el, src: `https://www.youtube-nocookie.com/embed/${yt}?${ask}`, title: card.name, allow: "autoplay; encrypted-media", tabIndex: -1, style: FILL });
   }
   return createElement("video", { ref: el, src: apiUrl(card.play!), muted: true, autoPlay: true, loop: true, playsInline: true, preload: "metadata", tabIndex: -1, style: { ...FILL, objectFit: "contain", background: "black" } });
 }

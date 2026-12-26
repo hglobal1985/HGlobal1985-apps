@@ -137,6 +137,7 @@ export type PersonRow = Named & {
 export type PersonOne = {
   profile: ProfileView; /** 登入帳號帶來的名字（超級管理員才有）。 */ nick: string | null; apps: MyApp[]; logins: Omit<MyLogin, "email">[];
   /** 停用中：什麼時候、為什麼。 */ off: { why: string | null; at: string } | null; invitedBy: Named | null;
+  /** 其他寫法（人名簿的人才有）。 */ aliases?: string[];
 };
 /** next 拿去當 after；總數只有第一頁給。 */
 export type PersonPage = { list: PersonRow[]; next: string | null; total: number | null };
@@ -171,4 +172,6 @@ export type AppView = {
 };
 /** 接好了沒有：系統自己一項一項看。null＝還沒有人用過，看不出來。 */
 export type AppCheck = { what: string; ok: boolean | null; why?: string };
+/** 這七天回報的錯誤（只有種類、頁面、版本、次數）。 */
+export type AppErrors = { total: number; list: { kind: string; label: string; page: string; version: string; n: number; day: string }[] };
 export type FeatureView = { key: string; label: string; settings: Record<string, unknown>; apps: { app: string; name: string; joined: boolean; status: string | null; note: string | null; checkedAt: string | null }[] };

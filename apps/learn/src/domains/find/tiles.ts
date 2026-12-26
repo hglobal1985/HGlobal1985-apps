@@ -4,7 +4,7 @@ import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import type { Tile, TileRef } from "../../shared.ts";
-import { type Course, type CourseGate, type Lesson, brandPath, coverOf, lessonPic, pubUrl, secondsOf, seriesPath } from "../catalog/index.ts";
+import { type Course, type CourseGate, type Lesson, brandPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, secondsOf, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { centerPath } from "../catalog/index.ts";
 import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
@@ -16,7 +16,7 @@ const showable = (g: CourseGate, x: Course): boolean => x.status === "published"
 
 export function courseTile(g: CourseGate, x: Course): Tile {
   const host = x.hosts.map((h) => h.name).join("、");
-  return { ...base, kind: "course", id: x.id, path: x.path, title: x.title, sub: [x.series?.title || x.series?.name, names(x.lead), host].filter(Boolean).slice(0, 2).join("・"), pic: coverOf(x.art, x.series?.art ?? null), tint: x.tint, on: x.starts, gate: g.course(x) };
+  return { ...base, kind: "course", id: x.id, path: x.path, title: x.title, sub: [x.series?.title || x.series?.name, names(x.lead), host].filter(Boolean).slice(0, 2).join("・"), pic: courseCover(x), tint: x.tint, on: x.starts, gate: g.course(x) };
 }
 /** on＝顯示在哪一門課的頁面上（連結區塊帶進來的教材，網址用那一頁）。 */
 export function lessonTile(g: CourseGate, l: Lesson, on: Course = l.course): Tile {
@@ -59,7 +59,7 @@ export const findTiles: TileSource = {
   },
   brand: async (c, refs) => {
     const cat = await c.catalog();
-    return each(refs, (r) => cat.brands.get(r.id), (b) => ({ ...base, kind: "brand", id: b.id, path: brandPath(b), title: b.name, sub: b.cats.join("、"), pic: b.bg ?? b.logo ? { src: pubUrl((b.bg ?? b.logo)!, b.ver) } : null }));
+    return each(refs, (r) => cat.brands.get(r.id), (b) => ({ ...base, kind: "brand", id: b.id, path: brandPath(b), title: b.name, sub: b.cats.join("、"), pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : logoOf(b) }));
   },
   center: async (c, refs) => {
     const [cat, book, units] = await Promise.all([c.catalog(), bookOf(c), centersList(c)]);

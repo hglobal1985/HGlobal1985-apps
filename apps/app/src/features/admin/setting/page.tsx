@@ -13,7 +13,7 @@ import { SaveBar } from "./save-bar.tsx";
 const LogSheet = lazyPart(() => import("./log-sheet"));
 type Got<T> = { value: T; ver: unknown };
 
-export function SettingPage<T extends object>({ code, group = code, path: own, note, why, children }: { code: string; group?: string; /** 有自己的讀寫網址（好幾項設定放在同一頁的）。 */ path?: string; /** 儲存列上說這次改了什麼。 */ note?: (v: T, live: T) => string; /** 還不能發布的原因。 */ why?: (v: T, live: T) => string | undefined; children: (v: T, set: (patch: Partial<T>) => void, live: T) => ReactNode }) {
+export function SettingPage<T extends object>({ code, group = code, path: own, note, why, onRefresh, children }: { code: string; group?: string; /** 有自己的讀寫網址（好幾項設定放在同一頁的）。 */ path?: string; /** 儲存列上說這次改了什麼。 */ note?: (v: T, live: T) => string; /** 還不能發布的原因。 */ why?: (v: T, live: T) => string | undefined; /** 頁面上另外有資料的（現況、清單），下拉更新時一起重抓。 */ onRefresh?: () => unknown; children: (v: T, set: (patch: Partial<T>) => void, live: T) => ReactNode }) {
   const path = own ?? `/admin/settings/${group}`;
   const { data, fail, loading, reload } = useApi<Got<T>>(path, { fresh: 0 });
   const from = useMemo(() => data && { value: data.value, ver: data.ver }, [data]);
@@ -23,7 +23,7 @@ export function SettingPage<T extends object>({ code, group = code, path: own, n
   return (
     <AdminScreen
       code={code}
-      onRefresh={reload}
+      onRefresh={() => Promise.all([reload(), onRefresh?.()])}
       right={<IconButton icon="time-outline" label="修改紀錄" onPress={() => (d.dirty ? flashText("先發布或放棄這次的修改", "bad") : setLog(true))} />}
       footer={d.dirty && value && live ? <SaveBar dirty saving={d.saving} error={d.error} save={d.save} drop={d.drop} note={note?.(value, live)} why={why?.(value, live)} /> : undefined}
     >

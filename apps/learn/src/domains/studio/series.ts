@@ -8,6 +8,7 @@ import { unitsList } from "../../kernel/org.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import { coverOf, seriesPath } from "../catalog/cards.ts";
+import { rowNames, seriesOrder } from "../find/series.ts";
 import type { Catalog, Series } from "../catalog/types.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { commit, insertAll, updateAll } from "./bulk.ts";
@@ -36,7 +37,8 @@ export async function seriesList(c: Ctx): Promise<{ items: SeriesRow[] }> {
 export async function seriesOne(c: Ctx, id: string): Promise<SeriesEdit> {
   const { s, r } = await find(c, id);
   const n = new Map((await rows<{ course_id: string; n: number }>(c.db, "SELECT e.course_id, COUNT(*) n FROM enrollments e JOIN courses k ON k.id = e.course_id WHERE k.series_id = ? GROUP BY e.course_id", id)).map((x) => [x.course_id, x.n]));
-  const courses = s.courses.map((x): SeriesCard => ({ id: x.id, title: x.title, path: x.path, status: x.status, starts: x.starts, hidden: x.seriesHidden, enrolled: n.get(x.id) ?? 0 }));
+  const row = rowNames(s, s.courses);
+  const courses = seriesOrder(s, s.courses).map((x): SeriesCard => ({ id: x.id, title: x.title, row: row(x), path: x.path, status: x.status, starts: x.starts, hidden: x.seriesHidden, enrolled: n.get(x.id) ?? 0 }));
   return { id, path: seriesPath(s), head: headOf(s), ver: S(r.updated_at), doc: docOf(s, r), template: fromTemplate(parse<Template>(S(r.template_json), {})), courses };
 }
 

@@ -12,6 +12,8 @@ export type Pic = {
   y?: number;
   /** 極小的預覽圖（data:），大圖還沒來先用它。 */
   tiny?: string;
+  /** 這張圖是標誌：整個放進框裡不裁切，後面是這個底色；dark＝深色模式的底色（空白＝一樣）。 */
+  logo?: { color: string; dark: string };
 };
 export type Who = { id: string; name: string; /** 上台當時的獎銜、職稱。 */ rank: string; title: string; role: "speaker" | "host" };
 

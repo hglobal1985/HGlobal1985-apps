@@ -41,15 +41,15 @@ export async function viewerAnswer(db: D1Database, issuer: string, ladder: Ladde
   const now = "(SELECT COALESCE(merged_into, id) FROM persons WHERE id = ?)";
   const [card, me, waiting, out] = await db.batch<unknown>([
     db.prepare(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id = ${now}`).bind(id),
-    db.prepare(`SELECT registered, setup_at, signed_out_before, badge_set FROM persons WHERE id = ${now}`).bind(id),
+    db.prepare(`SELECT registered, setup_at, signed_out_before, badge_set, EXISTS (SELECT 1 FROM helpers h WHERE h.member_id = persons.id) AS helper FROM persons WHERE id = ${now}`).bind(id),
     db.prepare(`SELECT field FROM requests WHERE member_id = ${now} AND state = 'waiting' ORDER BY field`).bind(id),
     db.prepare(`SELECT sid FROM signed_out WHERE member_id = ${now} AND at > ? ORDER BY at DESC LIMIT 500`).bind(id, since),
   ]);
   const row = card!.results[0] as CardRow | undefined;
-  const p = me!.results[0] as { registered: number; setup_at: string | null; signed_out_before: string | null; badge_set: string | null } | undefined;
+  const p = me!.results[0] as { registered: number; setup_at: string | null; signed_out_before: string | null; badge_set: string | null; helper: number } | undefined;
   if (!row || !p || p.registered !== 1) return null;
   return {
-    card: toCard(issuer, ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field), badgeSet: p.badge_set,
+    card: toCard(issuer, ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field), badgeSet: p.badge_set, ...(p.helper ? { helper: true as const } : {}),
     signedOutBefore: p.signed_out_before, signedOut: (out!.results as { sid: string }[]).map((x) => x.sid), at,
   };
 }

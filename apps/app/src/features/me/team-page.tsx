@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, put, refresh, useApi } from "@kit/data";
-import { go } from "@kit/layers";
+import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useSkin } from "@kit/skin";
 import { useTheme } from "@kit/theme";
@@ -32,7 +32,7 @@ export default function TeamPage() {
   const { sp } = useTheme();
   const { data, fail, reload } = useApi<MeTeam>(viewer ? TEAM : null);
   const [send, setSend] = useState<Mate | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useStay("q", "");
   const asks = data?.leads.filter((x) => x.state === "ask") ?? [];
   const leads = data?.leads.filter((x) => x.state !== "ask") ?? [];
   const mates = data?.mates.filter((x) => !q || norm(x.who.name).includes(norm(q))) ?? [];
