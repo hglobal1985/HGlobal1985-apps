@@ -4,7 +4,7 @@
  * 只用位移和透明度做動畫（不會卡），長相由佈景決定（skin.page）。
  */
 import { createStandardRouterNavigator, StackRouter, TabRouter } from "expo-router";
-import { Activity, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Activity, createContext, use, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { cameByGesture } from "@kit/layers";
 import { currentSkin, type Keyframes } from "@kit/skin";
 import { isWeb } from "@kit/theme";
@@ -16,6 +16,12 @@ type Route = { key: string; name: string };
 type Content = { state: { index: number; routes: Route[] }; descriptors: Record<string, { render: () => ReactNode }> };
 /** 疊太深時，最底下那幾頁先收掉（省記憶體）；退回去時再重畫，資料還在記憶體裡。 */
 const KEEP = 8;
+/**
+ * 裡面自己還有一疊頁的（五個分頁、管理中心）。整塊藏進 Activity，換頁程式會以為它被拿掉、把裡面那一疊從頭來過：
+ * 分頁變回第一格、捲動和打到一半的字都不見。所以這兩塊自己留著，只告訴裡面「被蓋住了」，由裡面藏起正在看的那一頁。
+ */
+const NEST: readonly string[] = ["(tabs)", "admin"];
+const Covered = createContext(false);
 
 const still = (): boolean => isWeb && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function play(el: HTMLElement | null, { from }: Keyframes): void {
@@ -25,7 +31,8 @@ function play(el: HTMLElement | null, { from }: Keyframes): void {
   el.animate([start, { opacity: 1, offset: 0.55 }, { transform: "none", opacity: 1 }], { duration: page.ms, easing: page.ease });
 }
 
-function Layer({ on, show, enter, children }: { on: boolean; /** 自己不是最上面，但是上面那頁還在滑進來，先不要消失。 */ show: boolean; enter: Keyframes | null; children: ReactNode }) {
+type LayerProps = { on: boolean; /** 自己不是最上面，但是上面那頁還在滑進來，先不要消失。 */ show: boolean; enter: Keyframes | null; nest?: boolean; children: ReactNode };
+function Layer({ on, show, enter, nest = false, children }: LayerProps) {
   const box = useRef<HTMLDivElement>(null);
   const how = useRef(enter);
   useLayoutEffect(() => {
@@ -36,7 +43,7 @@ function Layer({ on, show, enter, children }: { on: boolean; /** 自己不是最
   }, [on]);
   return (
     <div ref={box} inert={!on} style={{ position: "absolute", inset: 0, display: show ? "flex" : "none", flexDirection: "column", pointerEvents: on ? undefined : "none" }}>
-      <Activity mode={show ? "visible" : "hidden"}>{children}</Activity>
+      {nest ? <Covered value={!show}>{children}</Covered> : <Activity mode={show ? "visible" : "hidden"}>{children}</Activity>}
     </div>
   );
 }
@@ -53,6 +60,7 @@ function useMove(state: Content["state"]): { from: string | null; dir: 1 | -1 | 
 
 function StackView({ state, descriptors }: Content) {
   const move = useMove(state);
+  const covered = use(Covered);
   // 新的一頁滑進來時，舊的那一頁多留一下，才不會中間露出底色。只在換頁的那一刻決定，時間到就收掉。
   const [under, setUnder] = useState({ move, key: null as string | null });
   if (under.move !== move) setUnder({ move, key: move.dir === 1 ? move.from : null });
@@ -66,10 +74,11 @@ function StackView({ state, descriptors }: Content) {
     <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
       {state.routes.map((r, i) => {
         const on = i === state.index;
-        if (!on && state.index - i > KEEP) return null;
+        const nest = NEST.includes(r.name);
+        if (!on && !nest && state.index - i > KEEP) return null;
         const back: Keyframes = { from: { x: -24, opacity: 0.6 } };
         return (
-          <Layer key={r.key} on={on} show={on || r.key === under.key} enter={!move.dir || move.gesture ? null : move.dir === 1 ? page.push : back}>
+          <Layer key={r.key} on={on} show={!covered && (on || r.key === under.key)} enter={!move.dir || move.gesture ? null : move.dir === 1 ? page.push : back} nest={nest}>
             {descriptors[r.key]!.render()}
           </Layer>
         );
@@ -80,18 +89,21 @@ function StackView({ state, descriptors }: Content) {
 
 function TabsView({ state, descriptors }: Content) {
   const move = useMove(state);
+  const covered = use(Covered);
   const here = state.routes[state.index]!;
   // 沒進去過的分頁不畫；進去過的留著，切回來馬上看得到。
   const [seen, setSeen] = useState<readonly string[]>([here.key]);
   if (!seen.includes(here.key)) setSeen([...seen, here.key]);
-  useEffect(() => tabNow.set((here.name === "index" ? "reels" : here.name) as TabKey), [here.name]);
+  useEffect(() => {
+    if (!covered) tabNow.set((here.name === "index" ? "reels" : here.name) as TabKey);
+  }, [here.name, covered]);
   const { page } = currentSkin();
   return (
     <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
       {state.routes.map((r, i) => {
         const on = i === state.index;
         return on || seen.includes(r.key) ? (
-          <Layer key={r.key} on={on} show={on} enter={!move.dir || move.gesture ? null : page.tab(move.dir)}>
+          <Layer key={r.key} on={on} show={on && !covered} enter={!move.dir || move.gesture ? null : page.tab(move.dir)}>
             {descriptors[r.key]!.render()}
           </Layer>
         ) : null;

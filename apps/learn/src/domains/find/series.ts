@@ -29,14 +29,16 @@ export function rowNames(s: Series, all: readonly Course[]): (x: Course) => stri
     return s.sheetTitle === "year" ? `${y}年` : s.sheetTitle === "month" ? `${y}年${m}月` : dayText(x.starts);
   };
 }
+/** 系列頁會列出哪幾門課：管得到的人連藏起來的也看得到。 */
+export const shownIn = (s: Series, g: Awaited<ReturnType<Ctx["gate"]>>, reach: Awaited<ReturnType<Ctx["reach"]>>, today: string): Course[] =>
+  s.courses.filter((x) => isListed(x) && g.course(x).see && (reach.staffs(x) || (!x.seriesHidden && worth(g, x, today))));
 /** GET /series/:id（編號或名稱都可以）。 */
 export async function seriesPage(c: Ctx): Promise<SeriesPage> {
   const [cat, g, reach] = await Promise.all([c.catalog(), c.gate(), c.reach()]);
   const key = c.params.id!;
   const s = cat.series.get(key) ?? [...cat.series.values()].find((x) => x.name === key || x.title === key) ?? notFound("這個系列");
-  const today = twDay(c.ms);
   const mine = s.courses.filter((x) => isListed(x) && g.course(x).see);
-  const list = mine.filter((x) => reach.staffs(x) || (!x.seriesHidden && worth(g, x, today)));
+  const list = shownIn(s, g, reach, twDay(c.ms));
   if (!list.length && !reach.all) return notFound("這個系列");
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "series", s.id);
   const row = rowNames(s, mine);

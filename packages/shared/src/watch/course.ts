@@ -19,6 +19,8 @@ export type PagePerson = Who & { avatar: string | null; center: string; href: st
 /** 課程頁（GET /courses/:id）。鎖住時（card.gate.open＝false）教材照樣列出來，每一筆自己的 gate 說能不能看。 */
 export type CoursePage = {
   card: CourseCard;
+  /** 前面沒有頁可以退時，返回鈕去哪裡：系列頁。系列只有這一門課就去找課（那種系列頁會自動跳進來，回去等於沒動）。 */
+  up: string;
   about: string;
   blocks: PageBlock[];
   lessons: PageLesson[];

@@ -90,6 +90,13 @@ test("名單入口：改得動這門課的人、審核的人才有；不用報�
   assert.equal(await can("newbie"), true, "指定他審這個中心的報名以後就有");
 });
 
+test("直接打開課程頁按返回：回系列頁；系列只有這一門課就去找課（不然系列頁會自動跳回來）", async () => {
+  const w = await world(secret);
+  const up = async (who: string, id: string) => (await page(w, who, id)).up;
+  assert.deepEqual([await up("partner", "c-new"), await up("partner", "c-night"), await up("guest", "c-good")], ["/series/s-new", "/find", "/find"]);
+  assert.equal(await up("super", "c-night"), "/series/s-night", "改得動系列的人：系列頁不會自動跳，照樣回系列頁");
+});
+
 test("連結區塊帶進來的教材：在這一頁播，下一筆照這一頁的順序；網址用這一頁的編號", async () => {
   const w = await world(secret);
   const p = await page(w, "partner", "c-good");

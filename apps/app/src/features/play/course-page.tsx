@@ -73,7 +73,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     <PlayerSlot
       course={card.id}
       title={now?.title ?? card.title}
-      up={card.series ? `/series/${card.series.id}` : "/find"}
+      up={page.up}
       edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
       pic={now?.pic ?? card.pic}
       ratio={now?.media ? (now.pic?.ratio ?? null) : null}
