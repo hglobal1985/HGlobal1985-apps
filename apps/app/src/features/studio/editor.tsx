@@ -57,7 +57,7 @@ function One({ kept, onBack, onMade, onVersions }: Part) {
   useSetFloor(sz(52) + sp(20) + safe.bottom);
   return (
     <>
-      <Screen title={`編輯：${title || "新的卡片"}`} bar={false} bare gap={sp(4)} scrollRef={box} hero={<Cover onBack={onBack} />} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : <Send onMade={onMade} />}>
+      <Screen title={`編輯：${title || "新的卡片"}`} onRefresh={false} bar={false} bare gap={sp(4)} scrollRef={box} hero={<Cover onBack={onBack} />} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : <Send onMade={onMade} />}>
         {kept ? <KeptBar kept={kept} /> : null}
         <Tools onVersions={onVersions} />
         <Title />
@@ -172,7 +172,7 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
       <View style={{ ...col, flexDirection: "row" }}>
         <View style={col}>
           <BoxWidth.Provider value={left}>
-            <Screen title={`編輯：${title || "新的卡片"}`} bar={false} width="read" bare gap={sp(4)} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : undefined}>
+            <Screen title={`編輯：${title || "新的卡片"}`} onRefresh={false} bar={false} width="read" bare gap={sp(4)} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : undefined}>
               {kept ? <KeptBar kept={kept} /> : null}
               <View style={{ padding: sp(12), paddingBottom: sp(6), flexDirection: beside ? "row" : "column", alignItems: beside ? "center" : "stretch" }}>
                 <View style={{ borderRadius: 20, overflow: "hidden", width: beside ? 360 : undefined }}>

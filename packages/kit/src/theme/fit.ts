@@ -2,7 +2,8 @@
 
 /** 觸控平板（螢幕短邊 600 以上）：字、圖示按鈕、間距各自的倍數。杜杜龍 2026-12-21：iPad 的字要明顯比手機大。 */
 export const TABLET = { text: 1.6, ui: 1.3, space: 1.35 } as const;
-export const SIZE_MIN = 1;
+/** 想一次看多一點的人，字可以縮到 70%（按鈕不跟著縮，才按得到）。 */
+export const SIZE_MIN = 0.7;
 /** 簡單畫面的字最大放到 220%（杜杜龍決定）。 */
 export const SIZE_MAX = 2.2;
 /** 一般畫面最多放大到這裡（再大版面會擠壞；要更大請開簡單畫面）。 */
@@ -32,11 +33,13 @@ const round = (n: number) => Math.round(n * 100) / 100;
 export function fitOf(i: FitInput): Fit {
   const base = i.tablet ? TABLET : { text: 1, ui: 1, space: 1 };
   const system = i.follow && Number.isFinite(i.system) ? i.system : 1;
-  // 自己調的和手機的字體取大的那一個，不互相乘（乘起來會大到離譜）。
-  const more = clamp(Math.max(Number.isFinite(i.size) ? i.size : 1, system), SIZE_MIN, i.simple ? SIZE_MAX : PLAIN_MAX) - 1;
+  // 自己調的和手機的字體取大的那一個，不互相乘（乘起來會大到離譜）；手機沒有放大時照自己調的，才縮得小。
+  const own = Number.isFinite(i.size) ? i.size : 1;
+  const more = clamp(system > 1 ? Math.max(own, system) : own, SIZE_MIN, i.simple ? SIZE_MAX : PLAIN_MAX) - 1;
+  const grow = Math.max(0, more);
   // 按鈕和圖示跟著長大，但長得比字慢，才不會一個畫面只剩兩顆按鈕。平板的字本來就比較大，只再加一半。
   const half = i.tablet ? 0.5 : 1;
-  return { text: round(base.text * (1 + more * half)), ui: round(base.ui * (1 + more * half * 0.55)), space: round(base.space * (1 + more * half * 0.25)) };
+  return { text: round(base.text * (1 + more * half)), ui: round(base.ui * (1 + grow * half * 0.55)), space: round(base.space * (1 + grow * half * 0.25)) };
 }
 
 /** 字已經放得很大：一行放不下幾個字，標題要多給兩行。 */

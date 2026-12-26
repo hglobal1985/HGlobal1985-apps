@@ -51,6 +51,10 @@ test("字體：簡單畫面最大 220%，平板比手機大", () => {
   assert.equal(fitOf({ tablet: false, simple: true, size: 1.4, follow: true, system: 1.3 }).text, 1.4);
   assert.equal(fitOf({ tablet: true, simple: true, size: 2.2, follow: false, system: 1 }).text, 2.56);
   assert.equal(fitOf({ tablet: false, simple: false, size: Number.NaN, follow: true, system: Number.NaN }).text, 1);
+  // 縮小：字變小，按鈕和間距不跟著縮；手機自己有放大時照手機的。
+  const small = fitOf({ tablet: false, simple: false, size: 0.7, follow: true, system: 1 });
+  assert.deepEqual([small.text, small.ui, small.space], [0.7, 1, 1]);
+  assert.equal(fitOf({ tablet: false, simple: false, size: 0.7, follow: true, system: 1.2 }).text, 1.2);
   assert.equal(scaled(16, 1), 16);
 });
 test("版面：手機一欄、平板兩欄、電腦有側欄", () => {
