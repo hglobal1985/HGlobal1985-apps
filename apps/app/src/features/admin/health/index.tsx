@@ -33,8 +33,8 @@ export default function Health() {
           <View ref={spot("apps")}>
             <Apps list={data.apps} />
           </View>
-          <View ref={spot("open")}>
-            <Speeds list={data.speed} />
+          <View ref={spot("speed")}>
+            <Speeds list={data.speed} mishaps={data.mishaps} />
           </View>
         </View>
         <View style={col}>

@@ -73,6 +73,8 @@ const { js, css } = hg.app;
 void Promise.race([Promise.allSettled(css.map((href) => add("link", { rel: "stylesheet", href }))), new Promise((r) => setTimeout(r, 3000))])
   .then(() => Promise.all(js.map((src) => add("script", { src }))))
   .then(() => {
+    // 剛才載不到、自己重來就好了：後台「網站健康」數一次「自動救回來」。
+    if (sessionStorage.getItem(TRIES)) navigator.sendBeacon?.("/api/v3/speed", new Blob(['{"list":[{"k":"saved","ms":1}]}'], { type: "application/json" }));
     sessionStorage.removeItem(TRIES);
     setTimeout(readySw, 5000);
   }, failed);

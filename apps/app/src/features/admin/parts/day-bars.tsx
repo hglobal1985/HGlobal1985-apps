@@ -14,13 +14,6 @@ export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days
   return (
     <View role="group" aria-label={label} style={{ gap: 4 }}>
       <View style={{ height: tall, flexDirection: "row", gap: 2 }}>
-        {goal ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: (goal.v / max) * tall, borderTopWidth: 1, borderStyle: "dashed", borderColor: c.textMuted }}>
-            <Text variant="tiny" tone="muted" style={{ position: "absolute", right: 0, bottom: 1 }}>
-              {goal.say}
-            </Text>
-          </View>
-        ) : null}
         {days.map((d) => {
           const on = d.day === pick;
           return (
@@ -34,6 +27,13 @@ export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days
             </Press>
           );
         })}
+        {goal ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: (goal.v / max) * tall, borderTopWidth: 1, borderStyle: "dashed", borderColor: c.textMuted }}>
+            <Text variant="tiny" tone="muted" style={{ position: "absolute", right: 0, bottom: 2, paddingHorizontal: 4, borderRadius: 4, backgroundColor: c.surface }}>
+              {goal.say}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: sp(2) }}>
         {[0, mid, days.length - 1].map((i) => (

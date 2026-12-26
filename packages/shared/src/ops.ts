@@ -11,11 +11,25 @@ export type Check = { key: string; label: string; state: Light; text: string; /*
  * 會員真的感受到的速度：每量到一次，只把落在哪一格的次數加一，不存是誰。
  * 格子照倍數分（每格多 19%），最快 50 毫秒、最慢約 51 秒；要「一半的人幾秒」時從格子算回來。
  */
-export const SPEED_KINDS = { open: "打開網站到看見畫面", play: "按下去到影片開始動", page: "換一頁" } as const;
+export const SPEED_KINDS = {
+  first: "第一次來，看到短影音", again: "再打開，看到短影音", open: "打開其他頁，看到畫面", page: "按下去，換到新的一頁",
+  play: "按下去，影片開始動", yt: "按下去，YouTube 影片開始動", back: "縮小以後回來，看到畫面",
+} as const;
 export type SpeedKind = keyof typeof SPEED_KINDS;
-/** 幾秒以內算快、超過幾秒算慢。 */
-export const SPEED_GOAL: Record<SpeedKind, readonly [good: number, slow: number]> = { open: [2, 4], play: [1, 2.5], page: [0.5, 1.5] };
-export const isSpeed = (k: unknown): k is SpeedKind => typeof k === "string" && Object.hasOwn(SPEED_KINDS, k);
+/** 打開網站的那三種。 */
+export const OPENING: readonly SpeedKind[] = ["first", "again", "open"];
+/** 目標幾秒以內（docs/new/09-速度.md 那一張表）、超過幾秒算慢。 */
+export const SPEED_GOAL: Record<SpeedKind, readonly [good: number, slow: number]> = { first: [1, 2.5], again: [0.5, 1.5], open: [1.5, 3], page: [0.2, 0.6], play: [1.5, 3], yt: [2, 4], back: [0.5, 1.5] };
+/** 不看快慢、只數發生幾次的。 */
+export const MISHAPS = { offline: "用到一半沒有網路", saved: "畫面卡住，自動救回來" } as const;
+export type MishapKind = keyof typeof MISHAPS;
+export const isSpeed = (k: unknown): k is SpeedKind | MishapKind => typeof k === "string" && (Object.hasOwn(SPEED_KINDS, k) || Object.hasOwn(MISHAPS, k));
+export type MishapLine = { kind: MishapKind; n: number; days: { day: string; n: number }[] };
+/** 每天發生幾次 → 最近 n 天的一條。 */
+export function mishapLine(kind: MishapKind, list: readonly { day: string; n: number }[], today: string, n = 14): MishapLine {
+  const days = Array.from({ length: n }, (_, i) => addDays(today, i - n + 1)).map((day) => ({ day, n: list.filter((x) => x.day === day).reduce((a, x) => a + x.n, 0) }));
+  return { kind, n: days.reduce((a, d) => a + d.n, 0), days };
+}
 export const speedBox = (ms: number): number => Math.min(40, Math.max(0, Math.round(4 * Math.log2(Math.max(ms, 50) / 50))));
 export const boxMs = (b: number): number => Math.round(50 * 2 ** (b / 4));
 /** 格子 → 有 p 這麼多比例的人比幾秒快（p=0.5＝一半的人）；沒有資料回 null。 */
@@ -87,7 +101,7 @@ export type JobState = { kind: string; label: string; wait: number; run: number;
 /** 一款 App 現在好不好。 */
 export type AppState = { app: string; name: string; state: Light; text: string; ver: string; ms: number; /** 什麼時候問的。 */ at: string | null };
 
-export type HealthPage = { at: string; checks: Check[]; speed: SpeedLine[]; errors: SiteError[]; crons: CronState[]; jobs: JobState[]; apps: AppState[] };
+export type HealthPage = { at: string; checks: Check[]; speed: SpeedLine[]; mishaps: MishapLine[]; errors: SiteError[]; crons: CronState[]; jobs: JobState[]; apps: AppState[] };
 
 /** 上線過的版本，新的在前面。 */
 export type Release = {
