@@ -65,4 +65,4 @@ export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: st
 export type TodoGroup = { kind: string; label: string; /** 圖示名稱、顏色（登記待辦時給；不給就用預設的）。 */ icon?: string; tint?: string; n: number; items: Todo[]; /** 很多件要換一頁一起處理的：那一頁的網址（例如 28 張沒有系列的課 → 「全部內容」已經篩好）。 */ link?: string };
 
 /** 主動提醒的一種（後台「今天」和「系統」看得到現在有幾筆、可以關掉）。 */
-export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null };
+export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null; /** 可以一鍵處理的，按鈕上的字（POST /admin/watches/種類/fix）。 */ fix?: string };

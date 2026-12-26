@@ -39,6 +39,7 @@ export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
     }
   for (const [kind, list] of [["offline", [2, 0, 5, 3, 1, 0, 9, 2, 1, 4]], ["saved", [0, 1, 0, 0, 3, 0, 0, 1]]] as const) list.forEach((n, d) => n && speed.push(st(env.EVENTS, "INSERT OR IGNORE INTO speed_days (day, kind, b, n) VALUES (?, ?, 0, ?)", daysAgo(d), kind, n)));
   await write(env.EVENTS, speed);
+  await write(env.DB, [st(env.DB, "UPDATE media SET dead_at = ?, dead_why = 'YouTube 找不到這支影片（可能已刪除或設為私人）' WHERE id = 'yt:demoVideo23'", ago(200))]);
   const err = (sig: string, src: string, message: string, n: number, at: string, back = 0, ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari Line/14.1") =>
     st(env.DB, "INSERT OR IGNORE INTO errors (day, sig, src, message, sample_json, n, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", daysAgo(back), sig, src, message, JSON.stringify({ who: "partner", version: "dev", ua, stack: "at Demo (demo.js:1:1)" }), n, at, at);
   await write(env.DB, [
