@@ -67,6 +67,15 @@ test("拆回：每一筆都回到原本的樣子，合併之後新增的不動",
   assert.ok(after.likes.some((x) => x.target_id === "l-n3" && x.member_id === "new"));
   assert.equal(w.all("SELECT * FROM merge_rows").length, 0);
 });
+test("拆回：合併這幾天改過的內容、看過的通知、審核的結果都照現在的樣子，只把編號換回來；不小心刪掉的別人那一筆會放回來", async () => {
+  const w = await fill();
+  await mergeMember(w.env, w.app.tables, "old", "new", "m1", "2026-12-25T00:00:00.000Z");
+  w.env.DB.raw.exec("UPDATE comments SET body = '改過的' WHERE id = 'cm1'; UPDATE notices SET read_at = '2026-12-26T00:00:00.000Z' WHERE id = 'n1'; UPDATE locker_files SET name = '新的檔名' WHERE id = 'f2'; DELETE FROM locker_files WHERE id = 'f1'");
+  await splitMember(w.env, w.app.tables, "m1", "new");
+  assert.deepEqual(w.all("SELECT member_id, body FROM comments WHERE id = 'cm1'"), [{ member_id: "old", body: "改過的" }]);
+  assert.deepEqual(w.all("SELECT member_id, read_at FROM notices WHERE id = 'n1'"), [{ member_id: "old", read_at: "2026-12-26T00:00:00.000Z" }]);
+  assert.deepEqual(w.all("SELECT id, owner_id, by_id, name FROM locker_files ORDER BY id"), [{ id: "f1", owner_id: "old", by_id: "old", name: "舊帳號的檔案" }, { id: "f2", owner_id: "new", by_id: "old", name: "新的檔名" }]);
+});
 test("刪除帳號：個人的東西刪掉，做過什麼的紀錄只留編號", async () => {
   const w = await fill();
   await removeMember(w.env, w.app.tables, "old");

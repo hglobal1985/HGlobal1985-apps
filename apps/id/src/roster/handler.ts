@@ -241,7 +241,8 @@ export async function warmUp(db: D1Database): Promise<Warm> {
 export const forget = (db: D1Database): void => void warm.delete(db);
 
 export async function rosterFetch(req: Request, env: RosterEnv): Promise<Response> {
-  const fn = FUNCTIONS[new URL(req.url).pathname.slice(1)];
+  const name = new URL(req.url).pathname.slice(1);
+  const fn = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null;
   if (!fn || req.method !== "POST") return no(404, "not_found", "名冊窗口沒有這個功能");
   try {
     const w = await warmUp(env.DB);

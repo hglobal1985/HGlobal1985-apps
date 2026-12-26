@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { oldLogin, rowsOf, U } from "../../id/tests/world.ts";
+import { INTERNAL } from "../../id/src/internal.ts";
+import { as, oldLogin, rowsOf, U } from "../../id/tests/world.ts";
+import { follow } from "../src/domains/members/follow.ts";
+import { READS } from "../src/domains/members/routes.ts";
 import { manifestWith, openWithPass } from "../src/domains/session/keep.ts";
 import { central, ISSUER, LEARN, LINE, loggedIn } from "./central.ts";
 
@@ -202,6 +205,44 @@ test("登出別台、登出每一台", async () => {
   c.newer();
   assert.deepEqual([await one.who(), await two.who()], [null, null]);
   assert.equal(live(c).length, 0);
+});
+
+test("登出過的手機（例如弄丟的那一支），隔再久打開都還是登出的", async () => {
+  const c = await known();
+  const [mine, lost] = [c.web(), c.web()];
+  await mine.login();
+  await lost.login();
+  const other = (await mine.api("/session/list")).body.devices.find((x: any) => !x.current);
+  assert.equal((await mine.api("/session/end", { which: other.id })).status, 200);
+  await follow(c.ctx("/"));
+  // 名冊只記最近九十天哪幾台登出過：過了以後，靠這裡自己的抄本記得
+  c.id.roster.raw.prepare("UPDATE signed_out SET at = '2020-01-01T00:00:00.000Z'").run();
+  c.newer();
+  assert.deepEqual([await lost.who(), await mine.who()], [null, "partner"]);
+});
+
+test("合併帳號以後又拆回：正在用的手機回到自己原本的帳號；中間登出過的還是登出的", async () => {
+  const c = await known();
+  c.id.logins([{ member: "outsider", provider: "line" }]);
+  const [used, idle, out] = [c.web(), c.web(), c.web()];
+  for (const b of [used, idle, out]) await b.login({ sub: "line-outsider", name: "非安麗範例" });
+  const boss = await as(c.id, "super");
+  const { merge } = await boss.ok<{ merge: string }>("merge/do", { kept: "consumer", dropped: "outsider", ok: "ok" });
+  c.newer();
+  assert.equal(await used.who(), "consumer", "行動大學還沒跟上的那一分鐘，已經是合併以後的人");
+  await follow(c.ctx("/"));
+  const token = out.cookie("__Host-hg")!;
+  assert.equal((await out.api("/session/end", {})).status, 200);
+  await boss.ok("merge/undo", { id: merge });
+  await follow(c.ctx("/"));
+  c.newer();
+  assert.deepEqual([await used.who(), await idle.who()], ["outsider", "outsider"]);
+  const again = await out.go("/api/v3/boot?path=/me", { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(((await again.json()) as { viewer: unknown }).viewer, null);
+});
+
+test("前台可以用網址直接讀的那幾個功能，會員中心真的都有，而且不是 App 專用的", () => {
+  for (const path of READS) assert.ok(INTERNAL[path] && INTERNAL[path].who !== "app", path);
 });
 
 test("別的網站不能替他登出、也不能把他換成別的帳號", async () => {

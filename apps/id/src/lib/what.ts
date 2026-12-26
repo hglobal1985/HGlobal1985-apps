@@ -21,4 +21,6 @@ const DONE: Partial<Record<What, string>> = {
   "couple.bind": "已綁定為夫妻", "couple.unbind": "已解除夫妻綁定", "me.uncouple": "已解除夫妻綁定", "unit.merge": "已合併",
 };
 export const doneLabel = (what: What): string => DONE[what] ?? "已存好";
+/** 只有超級管理員能做的：事後按復原也一樣（指派職務要看是不是總部的那兩種，見 members/undo.ts）。 */
+export const BOSS = /^(app\.|feature\.|setting\.|helper\.|name\.|rank\.|badge\.|field\.|unit\.merge$|dup\.|person\.founder$)/;
 export const whatLabel = (what: string): string => (WHAT as Record<string, string>)[what] ?? what;

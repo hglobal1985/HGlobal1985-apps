@@ -83,7 +83,7 @@ export const mergeKey = (from: string, to: string): string => `${from}>${to}`;
 export const mergeMember = (env: Env, tables: Tables, from: string, to: string, key: string, now: string): Promise<void> => join(env, plan(tables, memberCells), from, to, key, now);
 /** 會員中心把 from 這個中心併進 to：這裡存的中心編號全部跟著換。 */
 export const mergeUnit = (env: Env, tables: Tables, from: string, to: string, key: string, now: string): Promise<void> => join(env, plan(tables, unitCells), from, to, key, now);
-/** 合併錯了，拆回去：把留底的每一列放回原樣。合併之後 to 自己新增的不動。 */
+/** 合併錯了，拆回去：編號是主鍵的，留底的那幾列放回原樣；編號只是其中一欄的，只把編號換回來。合併之後 to 自己新增的不動。 */
 export const splitMember = (env: Env, tables: Tables, key: string, to: string): Promise<number> => part(env, plan(tables, memberCells), key, to);
 export const splitUnit = (env: Env, tables: Tables, key: string, to: string): Promise<number> => part(env, plan(tables, unitCells), key, to);
 
@@ -148,7 +148,9 @@ function partCell(db: D1Database, { table, rule }: Job, { col, when }: Cell, all
   if (keyed) list.push(st(db, `DELETE FROM ${table} WHERE ${col} = ?2${and(when)} AND EXISTS (SELECT 1 ${from} AND m.moved = 1${rest.map((c) => ` AND ${pick(c)} = ${table}.${c}`).join("")})`, key, to));
   const old = (moved: number) => `(SELECT ${all.map((c) => `${pick(c.name)} AS ${c.name}`).join(", ")} ${from} AND m.moved = ${moved})`;
   if (keyed && rule.apart) list.push(st(db, `UPDATE ${table} AS t SET ${sets(rule.apart)} FROM ${old(0)} AS f, ${old(2)} AS o WHERE t.${col} = ?2${rest.map((c) => ` AND f.${c} = t.${c} AND o.${c} = t.${c}`).join("")}`, key, to));
-  list.push(st(db, `INSERT OR REPLACE INTO ${table} (${all.map((c) => c.name).join(", ")}) SELECT ${all.map((c) => pick(c.name)).join(", ")} ${from} AND m.moved < 2`, key));
+  // 編號只是其中一欄：把那一欄換回來就好。合併以後改過的（課程內容、審核結果、登出過）照現在的樣子，不可以被留底蓋回去。
+  if (!keyed) list.push(st(db, `UPDATE ${table} AS t SET ${col} = o.${col} FROM ${old(1)} AS o WHERE t.${col} = ?2${rest.map((c) => ` AND t.${c} = o.${c}`).join("")}`, key, to));
+  list.push(st(db, `INSERT OR ${keyed ? "REPLACE" : "IGNORE"} INTO ${table} (${all.map((c) => c.name).join(", ")}) SELECT ${all.map((c) => pick(c.name)).join(", ")} ${from} AND m.moved < 2`, key));
   list.push(st(db, `DELETE FROM merge_rows WHERE merge_key = ?1 AND tbl = '${table}' AND col = '${col}'`, key));
   return list;
 }

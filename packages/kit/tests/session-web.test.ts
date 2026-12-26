@@ -1,0 +1,124 @@
+/** 網頁打開時怎麼認人：舊網站的登入換新、會員中心還認得這個瀏覽器就接回來；會員中心忙的時候不可以叫他登入。 */
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { type TestContext, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// 這裡要測網頁那一份：「./old」拿 old.web.ts（其他測試拿手機那一份）
+registerHooks({
+  resolve(name, context, next) {
+    const web = /^\.\.?\/[^?]*$/.test(name) && !/\.\w+$/.test(name) && context.parentURL?.includes("/packages/kit/src/") ? new URL(`${name}.web.ts`, context.parentURL) : null;
+    return next(web && existsSync(fileURLToPath(web)) ? web.href : name, context);
+  },
+});
+const ID = "https://id.hglobal1985.com/go/ask";
+const REFRESH = "hglobal.learn.refresh";
+type Said = { status?: number; body?: object };
+type Server = Record<string, (body: Record<string, unknown>) => Said | Promise<never>>;
+let n = 0;
+/** 一個瀏覽器：存了什麼、Cookie 有什麼、伺服器怎麼回。who＝現在是誰（換好登入以後會變）。 */
+async function browser(t: TestContext, o: { saved?: Record<string, string>; cookie?: string; host?: string; who?: string; on?: Server }) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-27T00:00:00Z") });
+  const saved = new Map(Object.entries(o.saved ?? {}));
+  const box = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) };
+  const me = { id: o.who ?? null as string | null };
+  const calls: string[] = [];
+  const on: Server = {
+    "/session/upgrade": () => ((me.id = "partner"), { body: {} }),
+    "/session/redeem": () => ((me.id = "partner"), { body: {} }),
+    "/session/end": () => ((me.id = null), { body: {} }),
+    [ID]: () => ({ body: { code: null } }),
+    ...o.on,
+  };
+  Object.assign(globalThis, {
+    window: { localStorage: box, sessionStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, location: { hostname: o.host ?? "learn.hglobal1985.com", pathname: "/", search: "" } },
+    document: { cookie: o.cookie ?? "" },
+    fetch: async (url: string, init: RequestInit) => {
+      const path = url.replace(/^\/api\/v3/, "");
+      if (path === "/boot") return Response.json({ viewer: me.id && { id: me.id, unsure: false } });
+      calls.push(path);
+      const { status = 200, body = {} } = await on[path]!(JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>);
+      return Response.json(body, { status });
+    },
+  });
+  const s = (await import(`../src/session/session.ts?n=${n++}`)) as typeof import("../src/session/session.ts");
+  /** 等手上的事都做完；ms＝時鐘再走多久。 */
+  const pass = async (ms = 0) => {
+    for (let left = ms; left >= 0; left -= 1000) {
+      t.mock.timers.tick(Math.min(1000, Math.max(left, 0)));
+      for (let i = 0; i < 40; i++) await new Promise((ok) => setImmediate(ok));
+    }
+  };
+  return { s, saved, calls, pass, state: () => [s.sessionStore.get().state, s.sessionStore.get().viewer?.id ?? null] };
+}
+const guest = { viewer: null } as never;
+
+test("瀏覽器把舊網站存的登入清掉了、會員中心還認得他：在背後接回來，不用再登入", async (t) => {
+  let state = "";
+  const b = await browser(t, { on: { [ID]: (x) => ((state = String(x.state)), { body: { code: "one-time" } }) } });
+  b.s.startSession(guest);
+  assert.deepEqual(b.state(), ["guest", null], "畫面不用等");
+  await b.pass();
+  assert.deepEqual([b.state(), b.calls], [["member", "partner"], [ID, "/session/redeem"]]);
+  assert.match(state, /^[\w-]{36}$/);
+});
+
+test("沒登入過的訪客：每個瀏覽器只問一次；之後要有「在別款寰宇 App 登入過」的小記號才再問", async (t) => {
+  const b = await browser(t, {});
+  b.s.startSession(guest);
+  await b.pass();
+  assert.deepEqual([b.state(), b.calls], [["guest", null], [ID]]);
+  const saved = Object.fromEntries(b.saved);
+  t.mock.timers.reset();
+  const again = await browser(t, { saved });
+  again.s.startSession(guest);
+  await again.pass();
+  assert.deepEqual(again.calls, []);
+  t.mock.timers.reset();
+  const other = await browser(t, { saved, cookie: "a=1; hg_was=1", on: { [ID]: () => ({ body: { code: "one-time" } }) } });
+  other.s.startSession(guest);
+  await other.pass();
+  assert.deepEqual(other.state(), ["member", "partner"]);
+});
+
+test("這一刻問不到會員中心：照訪客畫，下次打開再問；不是寰宇的網域不問", async (t) => {
+  const b = await browser(t, { on: { [ID]: () => ({ status: 503 }) } });
+  b.s.startSession(guest);
+  await b.pass();
+  assert.deepEqual([b.state(), b.saved.has("hg:old-login-checked")], [["guest", null], false]);
+  t.mock.timers.reset();
+  const dev = await browser(t, { host: "localhost" });
+  dev.s.startSession(guest);
+  await dev.pass();
+  assert.deepEqual(dev.calls, []);
+});
+
+test("舊網站的登入：會員中心忙的時候先當成還不知道是誰（不叫他登入），過一會兒自己換好", async (t) => {
+  let busy = true;
+  const b = await browser(t, { saved: { [REFRESH]: "old.token" }, on: { "/session/upgrade": () => (busy ? { status: 502 } : { status: 401, body: { error: { code: "signed_out", message: "請先登入" } } }) } });
+  b.s.startSession(guest);
+  assert.deepEqual(b.state(), ["unknown", null]);
+  await b.pass();
+  assert.deepEqual([b.state(), b.calls], [["unknown", null], ["/session/upgrade"]]);
+  await b.pass(16_000);
+  assert.deepEqual([b.state(), b.calls.length], [["unknown", null], 2]);
+  // 真的登出過的：不再拿它去換；最後再問一次會員中心認不認得這個瀏覽器
+  busy = false;
+  await b.pass(31_000);
+  assert.deepEqual([b.state(), b.calls.slice(2)], [["guest", null], ["/session/upgrade", ID]]);
+  assert.equal(b.saved.get(REFRESH), "old.token", "舊的照樣留著");
+});
+
+test("按了登出就是登出：下次打開不會拿舊的登入、也不會去問會員中心又登入回來", async (t) => {
+  const b = await browser(t, { who: "partner", saved: { [REFRESH]: "old.token" } });
+  b.s.startSession({ viewer: { id: "partner", unsure: false } } as never);
+  await b.s.signOut();
+  await b.pass();
+  const saved = Object.fromEntries(b.saved);
+  t.mock.timers.reset();
+  const next = await browser(t, { saved });
+  next.s.startSession(guest);
+  await next.pass();
+  assert.deepEqual([next.state(), next.calls], [["guest", null], []]);
+});

@@ -13,7 +13,7 @@ import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
 import { changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
-import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, oneAtATime, readOldLogin } from "./old";
+import { askKnown, fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, oneAtATime, readOldLogin, signedInBefore } from "./old";
 
 const GUEST_KEY = "hglobal:learn:guest-id";
 const VIEW_AS_KEY = "hglobal:learn:view-as";
@@ -47,10 +47,10 @@ function take(boot: Boot, oldLogin: boolean, kept = false): void {
   seedData(boot.data, kept);
 }
 
-/** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。 */
-export async function reloadSession(): Promise<void> {
+/** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。oldLogin＝舊版的登入還沒換好：伺服器說「沒登入」時先當成還不知道。 */
+export async function reloadSession(oldLogin = false): Promise<void> {
   try {
-    take(await api<Boot>("GET", "/boot"), false);
+    take(await api<Boot>("GET", "/boot"), oldLogin);
   } catch (e) {
     const { state, viewer } = sessionStore.get();
     // 伺服器有回答、而且不是忙線：這個瀏覽器確實沒有登入。
@@ -58,23 +58,37 @@ export async function reloadSession(): Promise<void> {
     else if (state === "unknown" && viewer) sessionStore.set((s) => ({ ...s, state: "unsure" }));
   }
 }
-/** 把舊版網站的登入換成新的。換不到就下次再換，舊的不清掉。 */
-async function upgradeOld(): Promise<void> {
+/** 會員中心剛好沒回答時，舊登入過多久再換一次（毫秒）；都換不到，等下次打開。 */
+const AGAIN = [15_000, 30_000, 60_000, 60_000, 60_000];
+/** 把舊版網站的登入換成新的。會員中心忙、斷線：舊的不清掉，先當成還不知道是誰（不可以叫他登入），過一會兒再換。 */
+async function upgradeOld(round = 0): Promise<void> {
+  let busy = false;
   await oneAtATime("hglobal.learn.refresh", async () => {
     const old = await readOldLogin();
     if (!old) return;
     await api("POST", "/session/upgrade", old).catch((e: unknown) => {
-      // 401＝會員中心說這一份真的登出了；其他（忙線、斷線）都是下次再試。
-      if (e instanceof RequestError && e.status === 401) oldLoginDead(old);
+      // 401＝會員中心說這一份真的登出了；403＝帳號停用；其他（忙線、斷線）都是等一下再試。
+      if (!(e instanceof RequestError) || ![401, 403].includes(e.status)) busy = true;
+      else if (e.status === 401) oldLoginDead(old);
     });
   }).catch(() => undefined);
-  await reloadSession();
+  busy &&= round < AGAIN.length;
+  await reloadSession(busy);
+  if (busy) setTimeout(() => sessionStore.get().state === "unknown" && void upgradeOld(round + 1).then(findLogin), AGAIN[round]);
 }
-/** 有些瀏覽器只清掉一半：localStorage 沒了、備份還在。畫面照訪客畫，背後翻一次備份，找到就接回來。 */
-async function upgradeLater(): Promise<void> {
-  if (kv.get(CHECKED_KEY)) return;
-  if (await readOldLogin()) await upgradeOld();
-  else kv.set(CHECKED_KEY, "1");
+/**
+ * 伺服器說這裡沒有登入：畫面照訪客畫，背後再找兩個地方，找到就接回來，不用再登入一次。
+ * ① 舊網站的備份（有些瀏覽器只清掉一半）② 會員中心還認得這個瀏覽器：有「登入過」的小記號才問；舊網站登入過的人沒有這個記號，所以每個瀏覽器先問一次。
+ */
+async function findLogin(): Promise<void> {
+  const guest = () => sessionStore.get().state === "guest" && !viewAs();
+  const first = !kv.get(CHECKED_KEY);
+  if (guest() && first && !hasOldLogin() && (await readOldLogin())) await upgradeOld();
+  if (!guest() || !(first || signedInBefore())) return;
+  const got = await askKnown();
+  if (got === undefined) return; // 問不到：下次打開再問
+  kv.set(CHECKED_KEY, "1");
+  if (got) await api("POST", "/session/redeem", got).then(() => reloadSession()).catch(() => undefined);
 }
 
 let asked = 0;
@@ -117,11 +131,7 @@ export function startSession(boot: Boot | null, kept = false): void {
   });
   const old = hasOldLogin();
   if (boot) take(boot, old, kept);
-  if (boot && kept && !old) void reloadSession();
-  if (boot?.viewer) return;
-  if (old) return void upgradeOld();
-  if (!boot) void reloadSession();
-  if (!kept) void upgradeLater();
+  void (old && !boot?.viewer ? upgradeOld() : !boot || kept ? reloadSession() : Promise.resolve()).then(findLogin);
 }
 
 /** 去登入。回來時停在 back（預設是現在這一頁）。 */
@@ -138,6 +148,9 @@ export function lastProvider(): Provider | null {
 export async function signOut(): Promise<void> {
   await api("POST", "/session/end");
   kv.del(PASS_KEY);
+  // 按了登出就是登出：不再拿舊的登入去換，也不再問會員中心認不認得
+  kv.set(CHECKED_KEY, "1");
+  void readOldLogin().then((old) => old && oldLoginDead(old));
   clearKept();
   become({ state: "guest", viewer: null, viewAs: null });
   await reloadSession();

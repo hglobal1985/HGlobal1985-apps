@@ -2,6 +2,8 @@
  * 舊版網站留在這個瀏覽器裡的登入（網頁版）。**只讀，不改、不清掉**：換不到新的時，下次打開還能再換。
  * 存放位置照舊版：apps/mobile/src/api/central.ts。
  */
+import { SITES } from "../../../shared/src/sites.ts";
+
 const REFRESH = "hglobal.learn.refresh";
 const ACCESS = "hglobal.learn.access";
 const ACCESS_END = "hglobal.learn.access-expiry";
@@ -56,6 +58,28 @@ export function oldLoginDead(old: OldLogin): void {
     if (old.refresh) window.localStorage.setItem(DEAD, tail(old.refresh));
   } catch {
     /* 存不進去就算了：下次再問一次而已 */
+  }
+}
+/** 全部寰宇 App 都讀得到的小記號：這個瀏覽器在其中一款登入過（會員中心放的，不是登入憑證）。 */
+export const signedInBefore = (): boolean => /(?:^|;\s*)hg_was=1/.test(document.cookie);
+/**
+ * 問會員中心「這個瀏覽器登入過嗎」：在別款寰宇 App 登入過；或舊網站存的登入被瀏覽器自己清掉了（iPhone 好幾天沒打開就會清），會員中心那邊的還在。
+ * 回一次性的通行碼；null＝沒登入過；undefined＝這一刻問不到。只有寰宇自己的網域問得到，別的網域瀏覽器不會帶會員中心的 Cookie。
+ */
+export async function askKnown(): Promise<{ code: string; state: string } | null | undefined> {
+  if (!window.location.hostname.endsWith(new URL(SITES.id).hostname.replace(/^\w+/, ""))) return null;
+  const state = crypto.randomUUID();
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    const res = await fetch(`${SITES.id}/go/ask`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ state }), signal: stop.signal });
+    if (!res.ok) return undefined;
+    const { code } = (await res.json()) as { code?: string | null };
+    return code ? { code, state } : null;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 export const lastProviderSaved = (): string | null => read("hglobal.learn.last-provider");

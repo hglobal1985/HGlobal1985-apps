@@ -8,6 +8,7 @@ import { rows } from "../lib/db.ts";
 import { WHAT, whatLabel } from "../lib/what.ts";
 import { type FieldBook, fieldBook, IDENTITY_LABEL } from "./fields.ts";
 import { type Book, placeBook, rankName, unitName } from "./place.ts";
+import { mayUndo } from "./undo.ts";
 import { ROLE_LABEL } from "../../../../packages/shared/src/member.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 export type { Change };
@@ -83,7 +84,7 @@ function appSaid(x: Raw, apps: ReadonlyMap<string, { name: string }>): string {
   return name ? `：${name}${z.stop ? "（停掉一把）" : ""}` : "";
 }
 const STEPS = 12;
-export async function changeList(c: Ctx, q: HistoryQuery): Promise<{ list: Change[]; next: string | null; what: { code: string; label: string }[] }> {
+export async function changeList(c: Ctx, q: HistoryQuery, me: { id: string; boss: boolean }): Promise<{ list: Change[]; next: string | null; what: { code: string; label: string }[] }> {
   const limit = Math.min(100, Math.max(1, Math.trunc(q.limit ?? 50)));
   const [args, where]: [SqlValue[], string[]] = [[], []];
   const add = (sql: string, ...v: SqlValue[]): void => void (where.push(sql), args.push(...v));
@@ -119,7 +120,7 @@ export async function changeList(c: Ctx, q: HistoryQuery): Promise<{ list: Chang
       const members = [...new Set(mine.map((y) => y.member_id).filter((y): y is string => !!y))];
       return {
         batch, what: x.what, label: whatLabel(x.what) + appSaid(x, apps), at: x.at, by: x.by_id ? { id: x.by_id, name: names.get(x.by_id) ?? "（已不在）" } : null, members: members.slice(0, 5).map((m) => ({ id: m, name: names.get(m) ?? "（已不在）" })), people: n.people,
-        app: x.app ? (apps.get(x.app)?.name ?? x.app) : null, steps: steps.slice(0, STEPS), more: Math.max(0, steps.length - STEPS) + Math.max(0, n.n - mine.length), undone: x.undone_at, canUndo: !x.undone_at && canUndo(x.what) && mine.some((y) => y.tbl !== ""),
+        app: x.app ? (apps.get(x.app)?.name ?? x.app) : null, steps: steps.slice(0, STEPS), more: Math.max(0, steps.length - STEPS) + Math.max(0, n.n - mine.length), undone: x.undone_at, canUndo: !x.undone_at && canUndo(x.what) && mine.some((y) => y.tbl !== "") && mayUndo(me, mine),
       };
     }),
   };

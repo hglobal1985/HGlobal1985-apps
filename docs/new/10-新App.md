@@ -11,7 +11,7 @@
 | 按 LINE／Google／Apple 登入 | 整頁轉到 `https://id.hglobal1985.com/go/<line｜google｜apple｜auto>?app=代號&state=…&back=…`，回來用 `session/redeem` 換成登入，放 Cookie（`apps/learn/src/domains/session/`） |
 | 每個請求認出是誰 | `readSession()`：讀自己資料庫裡的登入，名片十秒內不重問；會員中心沒回答＝暫時不知道，**不可以當成登出** |
 | 名字、頭像、獎銜、中心、上下線、誰有哪些職務 | `Roster`（名冊窗口，唯讀）；連不到會丟 `RosterDown`，畫面照常，名字先用上次的 |
-| 改名、合併、刪除、換中心 | 名冊事件 `roster.events(after)` 照號碼一件一件做（`apps/learn/src/domains/members/follow.ts`）；自己的資料表只存會員編號，不存名字 |
+| 改名、合併、刪除、換中心、登出 | 名冊事件 `roster.events(after)` 照號碼一件一件做（`apps/learn/src/domains/members/follow.ts`）；自己的資料表只存會員編號，不存名字。登出（`signout`）要叫 `endCopies()` 把自己的登入抄本標成結束 |
 | 會員資料的畫面 | 直接用 `apps/app/src/features/account/`，送到 `/id/<路徑>`，伺服器轉給會員中心 |
 
 - **同一個 Cloudflare 帳號**：`wrangler.jsonc` 綁 `hglobal-roster`（名冊）和 `hglobal-id` 的 `Internal`（內部連線，不用鑰匙）。
