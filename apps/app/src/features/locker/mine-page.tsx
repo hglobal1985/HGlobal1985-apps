@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, Loading, Press, Icon, Screen, SkeletonRows, Text, TopBarButton, shareIcon } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashText, Loading, Press, Icon, ListRow, Screen, SkeletonRows, Text, TopBarButton, shareIcon } from "@kit/ui";
 import { MemberOnly } from "@kit/ui";
 import type { LockerMine, LockerOptions } from "@shared/locker.ts";
 import { still } from "@/shell/still.ts";
@@ -76,6 +76,7 @@ function Mine() {
           up="/me"
           reload={again}
           right={<TopBarButton icon={shareIcon()} label="分享我的雲端檔案" onPress={() => setShare(true)} />}
+          foot={<ListRow icon="list-outline" title="我的清單" subtitle="收藏的課程、教材、檔案，自己排成一份一份" href="/me/lists" />}
           top={
             <>
               {d.termsOk ? null : <NewTerms minRank={d.minRank} />}

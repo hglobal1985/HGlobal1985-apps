@@ -1,14 +1,15 @@
-/** 人物：所有上台分享的人。上面一個框只找人；可以只看同中心的、我訂閱的。 */
+/** 人物：所有上台分享的人。上面一個框只找人；可以只看可以問 AI 的、我訂閱的、同中心的；可以問 AI 的有「AI」標示。 */
 import { useDeferredValue, useMemo } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { columnsFor, useRoom, useTheme } from "@kit/theme";
-import { Avatar, Card, Chips, EmptyState, ErrorView, Field, Icon, List, Screen, SkeletonRows, Text } from "@kit/ui";
+import { Avatar, Card, Chips, EmptyState, ErrorView, Field, Icon, List, Pill, Screen, SkeletonRows, Text } from "@kit/ui";
 import { wordsOf } from "@shared/text.ts";
 import type { FindPerson } from "@shared/walk/find.ts";
 
-type Only = "all" | "near" | "mine";
+type Only = "all" | "ask" | "near" | "mine";
+const PASS: Record<Only, (p: FindPerson) => boolean> = { all: () => true, ask: (p) => p.ask, near: (p) => p.near, mine: (p) => p.followed };
 export default function PeoplePage() {
   const { data, fail, loading, reload } = useApi<{ items: FindPerson[] }>("/find/people", { fresh: 120 });
   const [q, setQ] = useStay("q", "");
@@ -18,10 +19,12 @@ export default function PeoplePage() {
   const cols = columnsFor(useRoom(), 160, 12, 5);
   const items = useMemo(() => {
     const words = wordsOf(typed.toLowerCase());
-    return (all ?? []).filter((p) => (only === "all" || (only === "near" ? p.near : p.followed)) && words.every((w) => [p.name, p.rank, p.center, ...p.titles].some((t) => t.toLowerCase().includes(w))));
+    return (all ?? []).filter((p) => PASS[only](p) && words.every((w) => [p.name, p.rank, p.center, ...p.titles].some((t) => t.toLowerCase().includes(w))));
   }, [all, typed, only]);
-  const near = all?.filter((p) => p.near).length ?? 0;
-  const mine = all?.filter((p) => p.followed).length ?? 0;
+  const chips = ([["ask", "可以問 AI"], ["mine", "我訂閱的"], ["near", "同中心"]] as const).flatMap(([key, label]) => {
+    const count = all?.filter(PASS[key]).length;
+    return count ? [{ key, label, count }] : [];
+  });
   return (
     <Screen
       title="人物"
@@ -31,7 +34,7 @@ export default function PeoplePage() {
       top={
         <>
           <Field kind="search" value={q} onChange={setQ} placeholder="找名字、職稱、中心、獎銜" max={40} />
-          {near || mine ? <Chips scroll value={only} onChange={setOnly} options={[{ key: "all", label: "全部", count: all?.length }, ...(near ? [{ key: "near" as const, label: "同中心", count: near }] : []), ...(mine ? [{ key: "mine" as const, label: "我訂閱的", count: mine }] : [])]} /> : null}
+          {chips.length ? <Chips scroll value={only} onChange={setOnly} options={[{ key: "all" as Only, label: "全部", count: all?.length }, ...chips]} /> : null}
         </>
       }
     >
@@ -55,6 +58,7 @@ function Who({ p }: { p: FindPerson }) {
       <Text bold center lines={2}>
         {p.name}
       </Text>
+      {p.ask ? <Pill label="AI" tone="accent" icon="sparkles" /> : null}
       {p.rank ? (
         <Text variant="callout" tone="accent" center lines={2}>
           {p.rank}

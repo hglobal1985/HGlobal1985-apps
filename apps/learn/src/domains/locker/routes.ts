@@ -8,6 +8,7 @@ import { binPage, changeLevel, deleteFiles, moveFiles, restore, saveMine } from 
 import { filePage, findPeople, lockerPage, myLocker, options, rulePage, waitPage } from "./page.ts";
 import { raw } from "./raw.ts";
 import { searchFiles } from "./search.ts";
+import { tidyPage } from "./tidy.ts";
 
 export const routes: Routes = [
   // ── 看（公開的、有連結的，沒登入也看得到） ──
@@ -22,6 +23,7 @@ export const routes: Routes = [
   get("/locker/options", "member", options),
   get("/locker/people", "member", findPeople),
   get("/locker/bin", "member", binPage),
+  get("/locker/tidy", "member", tidyPage),
   // ── 新增、整理 ──
   post("/locker/files", "member", addFiles),
   post("/locker/links", "member", addLink),

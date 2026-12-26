@@ -81,6 +81,10 @@ export type Photo = {
   video?: string;
   seconds?: number;
 };
+/** 後台「中心資料」的一列。 */
+export type CenterFacts = { id: string; path: string; name: string; unitName: string; address: string; parking: number; photos: number; pic: Pic | null; slug: string };
+/** 課程一個區塊的活動照片和短片；clip＝短片最長幾秒、最大多少 MB。 */
+export type BlockPhotos = { items: Photo[]; edit: boolean; clip: { sec: number; mb: number } };
 /** 活動海報；course＝它是這一門課的海報（日期照課程的，只能在課程裡換）。 */
 export type Poster = Photo & { course: { id: string; title: string; path: string } | null };
 export type MonthPic = { ym: string; pic: Pic };
@@ -92,6 +96,8 @@ export type CenterPage = CenterCard & {
   tabs: { key: CenterTabKey | "way"; label: string }[];
   /** 封面照片幾秒換一張。 */
   photoSec: number;
+  /** 可以換照片的人：短片最長幾秒、最大多少 MB。 */
+  clip?: { sec: number; mb: number };
   /** 新的月份在前。 */
   schedules: MonthPic[];
   posters: Poster[];

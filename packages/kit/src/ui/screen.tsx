@@ -6,6 +6,7 @@
 import { useState, type ReactNode, type RefObject } from "react";
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { refreshAll } from "../data/query.ts";
 import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { through } from "../theme/through.ts";
@@ -48,7 +49,8 @@ export type ScreenProps = {
   /** 左右不留白（自己排）。 */
   bare?: boolean;
   /** 往下拉重新整理。 */
-  onRefresh?: () => Promise<unknown>;
+  /** 往下拉重新整理。不寫＝這一頁正在看的資料全部重抓；填到一半怕被打斷的頁給 false。 */
+  onRefresh?: (() => Promise<unknown>) | false;
   /** 內容自己會捲就給 false。 */
   scroll?: boolean;
   onScroll?: (y: number) => void;
@@ -57,7 +59,7 @@ export type ScreenProps = {
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
   const { c, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();

@@ -114,7 +114,8 @@ test("課程區塊的照片：可以改這門課的人才能放；短片有長�
   assert.equal((await send("super", `/photos/${photo.id}/video?seconds=90`, png(2), "video/mp4", "PUT")).body.error.code, "too_long");
   const v = await send("super", `/photos/${photo.id}/video?seconds=12`, png(2), "video/mp4", "PUT");
   assert.deepEqual([v.body.photo.seconds, v.body.photo.video.startsWith("/api/v2/media/album?k=album")], [12, true]);
-  assert.equal((await w.as("super").get(`/blocks/${block}/photos`)).body.items.length, 1);
+  const mine = (await w.as("super").get(`/blocks/${block}/photos`)).body;
+  assert.deepEqual([mine.items.length, mine.clip], [1, { sec: 60, mb: 25 }]);
   const onPage = (await w.as("super").get("/courses/c-good")).body.photos;
   assert.deepEqual([onPage.length, onPage[0].count, onPage[0].pics.length, onPage[0].path], [1, 1, 1, `/album/block/${block}`], "課程頁看得到這一塊的照片");
   assert.equal((await w.as("super").get(`/albums/at?path=block/${block}`)).body.folder?.count, 1, "網址寫區塊編號也打得開");

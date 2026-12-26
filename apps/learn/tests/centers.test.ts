@@ -1,7 +1,7 @@
 /** 中心頁：課表、海報、封面、地址停車、訂閱點閱、誰可以改。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CenterPage, addressKey, cleanCenterTabs, parkingFrom, twDay } from "../src/shared.ts";
+import { type CenterFacts, type CenterPage, addressKey, cleanCenterTabs, parkingFrom, twDay } from "../src/shared.ts";
 import { cardOf, worldWithPages } from "./cards.ts";
 import { type World, world } from "./world.ts";
 import { encodePng } from "../src/domains/media/image.ts";
@@ -167,4 +167,18 @@ test("訂閱和點閱都是真的數字；按過再取消也不會重複通知",
   await w.drain();
   const p = await page(w, "newbie");
   assert.deepEqual([p.follow, p.views], [{ on: true, n: 1 }, 3]);
+});
+
+test("後台「中心頁的資料」：名字、地址、照片、短網址，缺什麼看得出來；只有總部打得開", async () => {
+  const w = await worldWithPages();
+  const facts = async () => (await w.as("secretary").get("/admin/centers")).body.items as CenterFacts[];
+  const one = (await facts()).find((x) => x.id === "u1")!;
+  assert.deepEqual([one.unitName !== "", one.path.startsWith("/"), one.parking], [true, true, 0]);
+  await w.as("secretary").put("/centers/u1/info", { address: "某市新路 9 號" });
+  await send(w, "secretary", "POST", "/centers/u1/photos/cover", png(3));
+  const now = (await facts()).find((x) => x.id === "u1")!;
+  assert.deepEqual([now.address, now.photos, !!now.pic], ["某市新路 9 號", one.photos + 1, true]);
+  assert.equal((await w.as("partner").get("/admin/centers")).status, 403);
+  // 可以改的人才拿得到短片的上限。
+  assert.deepEqual([(await page(w, "secretary")).clip, (await later(w, "partner")).clip], [{ sec: 60, mb: 25 }, undefined]);
 });
