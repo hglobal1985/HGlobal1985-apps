@@ -12,6 +12,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 import { readLater } from "../albums/texts.ts";
 import { dropFiles } from "../media/store.ts";
+import { makeSoon } from "../previews/queue.ts";
 import { derive } from "./derive.ts";
 import { type Loaded, loadCourse } from "./load.ts";
 import { mediaFor, proveFiles } from "./proof.ts";
@@ -122,6 +123,8 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
       for (const id of r.out.takes.slice(0, 10)) c.after(() => enqueue(c, { kind: "media.still", key: `still:${id}`, payload: { id } }), "抓縮圖");
       if (!r.change.quiet) c.after(() => tellLater(c, r.id, r.cur, r.added), "排通知");
     }
+    // 檔案傳好的時候還沒有人在用，那一輪不會做；現在放進課程了，馬上叫醒，不用等每十分鐘那一次。
+    if (todo.some((r) => r.out.filed)) c.after(() => makeSoon(c, 3), "排檔案的封面和文字");
     return { done: ready.map(done), undo: back.undo };
   }
 }

@@ -2,6 +2,8 @@
 import { api } from "@kit/data";
 import type { Picked } from "@kit/ui";
 import { kindOfFile, nameWithoutExt } from "@shared/links.ts";
+import type { DepotFile } from "@shared/depot.ts";
+import { SITES } from "@shared/sites.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import { blankLesson, type FileDoc, type LessonDoc, LIMITS, studioId } from "@shared/studio.ts";
 import { sendFile, type Uploaded } from "../files/send.ts";
@@ -19,6 +21,12 @@ export async function readFile(p: Picked, how: SendOptions = {}): Promise<Probe>
 }
 /** 附件：不收影片和聲音（那些要自己當一筆教材）。回說不行的原因。 */
 export const badExtra = (name: string, type: string): string | null => (["audio", "video"].includes(kindOfFile(name, type).kind) ? "影片和聲音請另外新增一筆教材，不能當附件" : null);
+
+/** 檔案庫裡的一個檔案 → 一個連結（課程裡的檔案連到那一堂）。誰打得開照檔案自己的規定。 */
+export const depotDoc = (f: DepotFile, main: boolean): FileDoc => ({
+  id: studioId("f"), main, name: f.name, kind: "link", type: f.kind, key: null, hash: null, url: f.link ?? SITES.learn + (f.lesson?.path ?? `/f/${f.id}`), size: 0, mime: "",
+});
+export const depotProbe = (f: DepotFile): Probe => ({ media: null, file: depotDoc(f, true), list: null, title: nameWithoutExt(f.name), on: null, minutes: 0, people: [], same: [] });
 
 /** 認出來的東西 → 一筆教材。 */
 export const lessonOf = (f: Probe): LessonDoc => blankLesson(studioId("l"), { title: f.title.trim().slice(0, LIMITS.title), media: f.media?.id ?? null, minutes: f.minutes, on: f.on, people: f.people, files: f.file ? [f.file] : [] });

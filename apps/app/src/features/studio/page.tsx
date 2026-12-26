@@ -1,4 +1,4 @@
-/** 編輯工作室：/studio/<課程編號>（?lesson=、?block= 直接打開那一支、那一塊）、/studio/new?series=&brand=&copy=&kind=。 */
+/** 編輯工作室：/studio/<課程編號>（?lesson=、?block= 直接打開那一支、那一塊；?at= 捲到那一堂）、/studio/new?series=&brand=&copy=&kind=。 */
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -12,6 +12,7 @@ import { carry } from "./carry.ts";
 import { Desk, DeskProvider, useChanges } from "./desk.ts";
 import { Editor, type Kept } from "./editor.tsx";
 import { pour } from "./imports/pour.ts";
+import { lookAt } from "./look-at";
 import { publish } from "./publish.ts";
 
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
@@ -22,12 +23,12 @@ export default function StudioPage() {
   const path = fresh ? withQuery("/studio/new", { series: one(p.series), brand: one(p.brand), copy: one(p.copy), kind: one(p.kind) }) : `/studio/courses/${encodeURIComponent(id)}`;
   return (
     <ThemeProvider look={ADMIN_LOOK}>
-      <Door key={path} path={path} fresh={fresh} lesson={one(p.lesson)} block={one(p.block)} />
+      <Door key={path} path={path} fresh={fresh} lesson={one(p.lesson)} block={one(p.block)} at={one(p.at)} />
     </ThemeProvider>
   );
 }
 /** 從別的地方（後台「全部內容」）點進來，要直接打開的那一支或那一塊。 */
-type Start = { lesson?: string; block?: string };
+type Start = { lesson?: string; block?: string; at?: string };
 function Door({ path, fresh, ...start }: { path: string; fresh: boolean } & Start) {
   const { c } = useTheme();
   const { state, viewer } = useSession();
@@ -40,7 +41,7 @@ function Door({ path, fresh, ...start }: { path: string; fresh: boolean } & Star
     </View>
   );
 }
-function Room({ now, fresh, lesson, block }: { now: StudioCourse; fresh: boolean } & Start) {
+function Room({ now, fresh, lesson, block, at }: { now: StudioCourse; fresh: boolean } & Start) {
   const [desk] = useState(() => {
     const d = new Desk(now, fresh);
     if (lesson && now.doc.lessons[lesson]) d.open.set({ on: "lesson", id: lesson });
@@ -57,6 +58,7 @@ function Room({ now, fresh, lesson, block }: { now: StudioCourse; fresh: boolean
     return d;
   });
   useEffect(() => carry.set(null), []);
+  useEffect(() => void (at && lookAt(at)), [at]);
   // 別人（或自己在另一台）發布了新的：接上去，自己還沒發布的修改留著。
   useEffect(() => {
     if (!fresh && now.ver > desk.course.get().ver) desk.take(now);

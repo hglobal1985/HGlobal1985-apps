@@ -28,7 +28,7 @@ export async function pickImages({ many, camera, max = 2000 }: Omit<PickOptions,
     got.map(async (p) => {
       const small = await shrinkImage(p.file, { max });
       p.forget();
-      return wrap(small.file, p.name, small);
+      return { ...wrap(small.file, p.name, small), raw: p.file.slice(0, 512 * 1024) };
     }),
   );
 }

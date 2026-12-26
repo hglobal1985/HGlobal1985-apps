@@ -1,23 +1,25 @@
 /** 這一堂的內容：影片、聲音、檔案或連結是哪一個（可以換）；另外附的檔案和連結（改名、排順序、拿掉）。 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { errorText } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
-import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { canLeave, outside } from "@shared/imports.ts";
 import { fileKind, httpsUrl, linksIn } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
 import type { Probe } from "@shared/studio-api.ts";
-import { type FileDoc, LIMITS, studioId } from "@shared/studio.ts";
+import { type FileDoc, LIMITS, studioId, type LessonDoc } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
 import { sendFile, sizeText } from "../files/send.ts";
 import { useDesk, useDoc } from "./desk.ts";
-import { badExtra, fileDoc, readFile, readLink, swapInto } from "./intake.ts";
+import { badExtra, depotDoc, depotProbe, fileDoc, readFile, readLink, swapInto } from "./intake.ts";
 import { Group, Hint } from "./parts.tsx";
 import { fileIcon } from "./pics.ts";
 import { Thumb } from "./thumb.tsx";
 
 const MuxSheet = lazyPart(() => import("./mux-sheet"));
+const DepotSheet = lazyPart(() => import("./depot-sheet"));
 const TYPE: Record<string, string> = { youtube: "YouTube 影片", mux: "Mux 影片", gj: "乾淨世界影片", audio: "聲音檔", clip: "短片" };
 
 export function LessonFiles({ id }: { id: string }) {
@@ -27,11 +29,32 @@ export function LessonFiles({ id }: { id: string }) {
   const m = desk.media.use((x) => (l?.media ? x[l.media] : undefined));
   const [swap, setSwap] = useState(false);
   const [add, setAdd] = useState(false);
+  /** 剛剛才改成「開原本的網站」的那一堂，原本的樣子。 */
+  const was = useRef<LessonDoc | null>(null);
   if (!l) return null;
   const main = l.files.find((f) => f.main);
   const extras = l.files.filter((f) => !f.main);
   const whyMain = desk.whyLesson(id, "media");
   const why = desk.whyLesson(id, "files");
+  const away = main?.kind === "link" && (main.type === "youtube" || main.type === "ganjing") ? main.url : null;
+  /** 在網站上播 ⇄ 點了開原本的網站。剛剛才關掉的，換回來要跟原本一樣（切好的起訖也在）；以前就關著的重新讀一次。 */
+  const inApp = async (on: boolean) => {
+    if (!on) {
+      was.current = l;
+      return void (m && desk.lesson(id, outside(l, m), ""));
+    }
+    if (was.current?.id === id) {
+      const { media, start, end, minutes, thumbSec } = was.current;
+      return desk.lesson(id, { media, start, end, minutes, thumbSec, files: extras }, "");
+    }
+    try {
+      const x = await readLink(away!);
+      desk.know(x.media);
+      desk.lesson(id, swapInto(l, x), "");
+    } catch (e) {
+      flashText(errorText(e), "bad");
+    }
+  };
   const put = (files: FileDoc[], key = "") => desk.lesson(id, { files: [...(main ? [main] : []), ...files] }, key);
   const move = (i: number, by: number) => {
     const next = [...extras];
@@ -58,6 +81,7 @@ export function LessonFiles({ id }: { id: string }) {
           </View>
         </View>
         {whyMain ? null : <Button size="small" variant="secondary" icon="ph-swap-bold" label={m || main ? "換成別的影片或檔案" : "放進影片或檔案"} onPress={() => setSwap(true)} />}
+        {whyMain || !(away || canLeave(m)) ? null : <SwitchRow label="直接在網站上播" sub="關掉的話，點了會開原本的網站" value={!away} onChange={(v) => void inApp(v)} />}
       </Group>
       <Group title="附件" hint={why ?? (extras.length ? `${extras.length} 個` : "講義、簡報、連結；影片和聲音請另外新增一筆")}>
         {extras.map((f, i) => (
@@ -131,6 +155,7 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
     }
   };
   const [mux, setMux] = useState(false);
+  const [depot, setDepot] = useState(false);
   const viewer = useViewer();
   const link = linksIn(url)[0];
   const read = (from: string) => void run("正在讀網址…", () => readLink(from));
@@ -144,6 +169,8 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
       <Button fullWidth label={busy ?? "用這個網址"} loading={!!busy} disabled={!link} onPress={() => link && read(link)} />
       <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="聲音檔、PDF、簡報、圖片…" disabled={!!busy} onPress={() => void pick()} />
       {viewer && isSuper(viewer) ? <SheetRow icon="ph-film-strip-bold" title="從 Mux 影片庫挑" disabled={!!busy} onPress={() => setMux(true)} /> : null}
+      <SheetRow icon="ph-folder-open-bold" title="從檔案庫挑" disabled={!!busy} onPress={() => setDepot(true)} />
+      {depot ? <DepotSheet onPick={(f) => close(() => onGot(depotProbe(f)))} onClose={() => setDepot(false)} /> : null}
       {mux ? <MuxSheet onPick={read} onClose={() => setMux(false)} /> : null}
       <Hint>標題、日期、分享人已經填好的不會變。換了影片，讚和留言會跟著影片走。</Hint>
     </View>
@@ -161,6 +188,7 @@ function ExtraBody({ left, onGot }: { left: number; onGot: (list: FileDoc[]) => 
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const [text, setText] = useState("");
+  const [depot, setDepot] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (get: () => Promise<FileDoc[]>) => {
     try {
@@ -196,6 +224,8 @@ function ExtraBody({ left, onGot }: { left: number; onGot: (list: FileDoc[]) => 
   return (
     <View style={{ gap: sp(12) }}>
       <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="可以一次選很多個" disabled={!!busy} onPress={() => void pick()} />
+      <SheetRow icon="ph-folder-open-bold" title="從檔案庫挑" disabled={!!busy} onPress={() => setDepot(true)} />
+      {depot ? <DepotSheet onPick={(f) => close(() => onGot([depotDoc(f, false)]))} onClose={() => setDepot(false)} /> : null}
       <Field kind="url" multiline rows={2} value={text} onChange={setText} placeholder="或貼上網址，一次貼很多個也可以" />
       <Button fullWidth label={busy ?? (links.length > 1 ? `加入 ${links.length} 個連結` : "加入連結")} loading={!!busy} disabled={!links.length} onPress={() => void byLink()} />
     </View>

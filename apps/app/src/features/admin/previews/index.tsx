@@ -76,7 +76,7 @@ function Board() {
                 title={x.name}
                 subtitle={`${x.what.map((w) => (w === "cover" ? "封面" : "每一頁的字")).join("、")}：${x.why || "試了兩次都沒有成功"}`}
                 href={x.path || undefined}
-                right={<Button size="small" variant="secondary" label="再試一次" loading={busy === x.hash} onPress={() => void act("again", x.hash)} />}
+                action={<Button size="small" variant="secondary" label="再試一次" loading={busy === x.hash} onPress={() => void act("again", x.hash)} />}
               />
             ))}
           </View>

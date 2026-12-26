@@ -14,6 +14,7 @@ import { useVisible } from "@kit/theme/visible";
 import { fromPic, IconButton, Img } from "@kit/ui";
 import { useTurn } from "@kit/ui/turn.ts";
 import { needNow } from "@/shell/slots.ts";
+import { goEdit } from "../course/edit.ts";
 import { Blur, useClock } from "./controls.tsx";
 import { spot } from "./look.ts";
 import { stageHeight } from "./place.ts";
@@ -63,7 +64,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
         {more?.list.length && !lock ? <Turning {...more} w={Math.min(960, width)} /> : null}
         {lock}
         {ready && !lock ? (
-          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />
+          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} /> : null} />
         ) : (
           <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
             <Round>
@@ -71,7 +72,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
             </Round>
             {edit ? (
               <Round>
-                <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} />
+                <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} />
               </Round>
             ) : null}
           </View>
