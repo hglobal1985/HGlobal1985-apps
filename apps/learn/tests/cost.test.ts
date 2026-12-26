@@ -93,7 +93,7 @@ test("連不到用量保全：頁面照樣打開，說清楚；燈是不知道",
 });
 test("1 TB 只講一次；資料庫快滿會講", async () => {
   const { w } = await start();
-  const [tb, db] = costWatches;
+  const [tb, db] = ["files-1tb", "db-full"].map((k) => costWatches.find((x) => x.kind === k));
   assert.deepEqual(await tb!.run(job(w)), []);
   w.env.DB.raw.prepare("INSERT INTO cloud_days (day, item, used, usd, now) VALUES (?, 'r2Size', 1, 0, 1002)").run(cloudDay(Date.now()));
   assert.deepEqual((await tb!.run(job(w))).map((x) => x.k), ["1tb"]);
