@@ -5,7 +5,7 @@ import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm, wordsOf } from "../../shared.ts";
+import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm, twDay, wordsOf } from "../../shared.ts";
 import type { Catalog } from "../catalog/index.ts";
 import { type BadgeRow, badgeRows } from "./data.ts";
 import { factsOf } from "./facts.ts";
@@ -110,7 +110,7 @@ export async function orderBadges(c: Ctx) {
   return { ok: true };
 }
 
-/** GET /admin/badge-targets?kind=lesson|course|series&q=：指定學習要選哪一個（最多 20 筆）。 */
+/** GET /admin/badge-targets、/admin/tasks/targets?kind=lesson|course|series|event&q=：指定的是哪一個（最多 20 筆）；event＝還可以報名的活動。 */
 export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title: string; sub: string }[] }> {
   const cat = await c.catalog();
   const words = wordsOf(c.q("q"));
@@ -118,6 +118,11 @@ export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title
   const kind = c.q("kind");
   if (kind === "series") return { items: [...cat.series.values()].filter((s) => hit(`${s.name} ${s.title}`)).slice(0, 20).map((s) => ({ id: s.id, title: s.title || s.name, sub: `${s.courses.length} 門課` })) };
   const on = cat.list.filter((x) => x.status === "published");
+  if (kind === "event") {
+    const today = twDay(c.ms);
+    const soon = on.filter((x) => x.needsEnroll && x.starts && (x.ends ?? x.starts) >= today && hit(`${x.title} ${x.series?.name ?? ""}`)).sort((a, b) => a.starts!.localeCompare(b.starts!));
+    return { items: soon.slice(0, 20).map((x) => ({ id: x.id, title: x.title, sub: x.starts!.replaceAll("-", "/") })) };
+  }
   if (kind === "course") return { items: on.filter((x) => hit(`${x.title} ${x.series?.name ?? ""}`)).slice(0, 20).map((x) => ({ id: x.id, title: x.title, sub: `${x.learn.length} 堂` })) };
   const seen = new Set<string>();
   const items = on.flatMap((x) => x.learn.filter((l) => hit(`${l.title} ${x.title}`)).map((l) => ({ id: l.play, title: l.title, sub: x.title }))).filter((x) => !seen.has(x.id) && !!seen.add(x.id));

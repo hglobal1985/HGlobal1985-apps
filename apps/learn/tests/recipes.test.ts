@@ -1,7 +1,7 @@
 /** 食譜：投稿、審核、照片、短網址、分類、換上傳者、復原。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type RecipePage, type RecipesPage, recipeLead, recipeParts } from "../src/shared.ts";
+import { type RecipePage, type RecipesPage, recipeLead, recipeLines, recipeParts } from "../src/shared.ts";
 import { cardOf, worldWithPages } from "./cards.ts";
 import { type World, world } from "./world.ts";
 
@@ -118,4 +118,6 @@ test("分類：總部新增、改名、排序、刪除，刪掉可以復原", as
 test("作法拆成一段一段：獨立一行的影片才變成影片", () => {
   assert.deepEqual(recipeParts("看這裡 https://youtu.be/dQw4w9WgXcQ"), [{ text: "看這裡 https://youtu.be/dQw4w9WgXcQ" }]);
   assert.equal(recipeLead("開頭 https://a.b/c 結尾"), "開頭 結尾");
+  // 「材料：」「做法：」這種短標題行自動變成小標題；後面直接接的字放到下一行
+  assert.deepEqual(recipeLines("作者：林示範\n\n\n材料（2人份）：\n蛋 2 顆\n做法：1. 打勻\n\n").map((x) => (x.head ? `【${x.text}】` : x.text)), ["作者：林示範", "", "【材料（2人份）】", "蛋 2 顆", "【做法】", "1. 打勻"]);
 });

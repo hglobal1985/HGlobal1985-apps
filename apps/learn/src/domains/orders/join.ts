@@ -28,6 +28,8 @@ async function courseOf(c: Ctx, id: unknown): Promise<Course> {
 function blocked(x: Course, g: CourseGate, r: GateResult): { status: number; code: string; text: string } | null {
   if (x.status !== "published") return { status: 409, code: "closed", text: "這門課沒有開放報名" };
   if (!x.needsEnroll || (r.open && !g.enrolled.has(x.id))) return { status: 400, code: "no_need", text: "這門課不用報名，直接就能看" };
+  // 費用還沒公布：先不收報名（已經報過的不受影響）。
+  if (x.priceTba && !g.enrolled.has(x.id) && !g.pending.has(x.id)) return { status: 409, code: "price_tba", text: "費用還沒公布，公布後就可以報名" };
   if (r.open || r.why === "enroll" || r.why === "pending") return null;
   return { status: r.why === "busy" ? 503 : 403, code: r.why ?? "forbidden", text: r.text };
 }
