@@ -6,11 +6,10 @@ import { FILE_KINDS } from "@shared/links.ts";
 import type { LockerFile, LockerMine, LockerSearch, LockerView } from "@shared/locker.ts";
 import { sizeText } from "@shared/text.ts";
 import { useLate } from "./late.ts";
-import { push } from "./outbox.ts";
 import { PickRow, PickSheet } from "./pick-rows.tsx";
-import type { At } from "./send-files.ts";
+import type { Sink } from "./sink.ts";
 
-export default function CloudPick({ at, onClose, onSent }: { at: At; onClose: () => void; onSent: () => void }) {
+export default function CloudPick({ to, onClose, onSent }: { to: Sink; onClose: () => void; onSent: () => void }) {
   const [folder, setFolder] = useState("");
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<LockerFile[]>([]);
@@ -24,15 +23,12 @@ export default function CloudPick({ at, onClose, onSent }: { at: At; onClose: ()
   const files = q ? (found.data?.files ?? []) : ((folder ? inside.data?.files : view?.files) ?? []).filter((f) => f.folder === folder);
   const toggle = (f: LockerFile) => setPicked((l) => (l.some((x) => x.id === f.id) ? l.filter((x) => x.id !== f.id) : [...l, f].slice(-20)));
   const send = () => {
-    for (const f of picked) {
-      const kind = f.kind === "image" || f.kind === "video" ? f.kind : "file";
-      push(at, f.link ? { kind: "text", body: f.link } : { kind, body: f.name, file: { id: f.id, name: f.name, kind, size: f.bytes, ...(f.thumb ? { thumb: f.thumb } : {}), ...(f.width && f.height ? { ratio: f.width / f.height } : {}), ...(f.seconds ? { seconds: f.seconds } : {}) } }, { file: f.id });
-    }
+    to.cloud(picked);
     onSent();
   };
   const fail = q ? found.fail : (mine.fail ?? inside.fail);
   return (
-    <PickSheet title={here ? here.name : "我的雲端"} n={picked.length} onSend={send} onClose={onClose}>
+    <PickSheet title={here ? here.name : "我的雲端"} n={picked.length} word={to.word} onSend={send} onClose={onClose}>
       <Field kind="search" icon="search" placeholder="搜尋我的雲端" value={text} onChange={setText} />
       {here && !q ? <Button variant="ghost" size="small" icon="chevron-back" label="回上一層" onPress={() => setFolder(here.parent)} /> : null}
       {folders.map((f) => (

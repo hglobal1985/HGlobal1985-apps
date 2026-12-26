@@ -25,6 +25,8 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
   const [bin, setBin] = useState(false);
   const unbind = useUnbind();
   const why = info.mine ? undefined : "只有主人可以設定";
+  const stuck = why ?? (info.fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined);
+  const bound = why ?? (!mine ? "讀取中，請再按一次" : mine.line.locked ? "寰宇創辦人的 LINE 綁定永久不可以改" : mine.line.bound ? undefined : "目前沒有綁定 LINE");
   const now = (k: DefaultFor): LevelChoice | undefined => info.defaults?.[k];
   const say = (k: DefaultFor) => (info.fixed ? levelText(info.fixed).title : now(k) ? levelText(now(k)!.level).title : FOR[k].none);
   return (
@@ -44,15 +46,15 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
         </FormBlock>
         <FormBlock title="新檔案預設誰看得到">
           {(Object.keys(FOR) as DefaultFor[]).map((k) => (
-            <SheetRow key={k} icon={FOR[k].icon} title={FOR[k].title} subtitle={info.edit ? say(k) : undefined} chevron disabled={!!why || !!info.fixed} why={why ?? "寰宇創辦人的檔案固定「寰宇白金以上」"} onPress={() => setPick(k)} />
+            <SheetRow key={k} icon={FOR[k].icon} title={FOR[k].title} subtitle={info.edit ? say(k) : undefined} chevron disabled={!!stuck} why={stuck} onPress={() => setPick(k)} />
           ))}
           <Text variant="caption" tone="muted">
             只影響之後的新檔案。
           </Text>
         </FormBlock>
         <FormBlock title="管理">
-          <SheetRow icon="trash-outline" title="回收桶" subtitle="刪掉的檔案留 30 天，可以拿回來" chevron disabled={!info.edit} why="只有主人可以打開" onPress={() => setBin(true)} />
-          <SheetRow icon="link-outline" title="解除 LINE 綁定" disabled={!!why || !mine?.line.bound || mine.line.locked} why={why ?? (mine?.line.locked ? "寰宇創辦人的 LINE 綁定永久不可以改" : "目前沒有綁定 LINE")} onPress={() => void unbind()} />
+          <SheetRow icon="trash-outline" title="回收桶" subtitle="刪掉的檔案留 30 天，可以拿回來" chevron disabled={!info.edit} why={info.edit ? undefined : "只有主人可以打開"} onPress={() => setBin(true)} />
+          <SheetRow icon="link-outline" title="解除 LINE 綁定" disabled={!!bound} why={bound} onPress={() => void unbind()} />
         </FormBlock>
         <FormBlock title="容量和使用規則">
           {o ? (
