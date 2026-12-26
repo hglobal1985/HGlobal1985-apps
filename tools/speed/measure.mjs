@@ -106,12 +106,13 @@ export async function nextReady(page, ms = 40_000) {
     if (await page.evaluate(async () => (await caches.has("hg-next-1")) && !!(await (await caches.open("hg-next-1")).match("/__next")))) return true;
   return false;
 }
-/** 換到首頁：從手指放開，到首頁的內容（不是灰色骨架）真的畫在畫面上。在頁面裡自己記，不算工具來回的時間。 */
+/** 換到首頁：從手指放開，到首頁的內容（不是灰色骨架）真的畫在畫面上。在頁面裡自己記，不算工具來回的時間。
+ *  用 textContent：innerText 會逼手機多排一次版，量的動作自己就吃掉三十幾毫秒。 */
 export async function toHome(page) {
   await page.evaluate(() => {
     const root = document.querySelector("#root");
     const look = () => {
-      if (!window.__up || window.__full || !document.getElementById("stage").hidden || !/今天|排行榜|新上架/.test(root.innerText)) return;
+      if (!window.__up || window.__full || !document.getElementById("stage").hidden || !/今天|排行榜|新上架/.test(root.textContent)) return;
       window.__full = 1;
       requestAnimationFrame(() => {
         const c = new MessageChannel();

@@ -38,14 +38,27 @@ export function Always() {
     // 剛從會員中心回來：登入方式加好了、或沒加成功，說一句。
     const say = sayOf(takeSay());
     if (say) flashText(say.text, say.ok ? "good" : "bad");
-    const t = setTimeout(() => {
+    let gone = false;
+    const rest = () => {
+      if (gone) return;
+      gone = true;
       setReady(true);
       // 其他分頁的程式也先下載好：第一次按過去就不用等。斷線那一條提示要先有，斷了線才下載得到。
       for (const x of TABS) void warmPage(x.path);
       void import("./bar-rows").catch(() => undefined);
+    };
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const t = setTimeout(() => {
+      // 首頁自己先下載：短影音看幾秒就按「首頁」的人最多，和其他幾十個小檔一起排隊會輪到最後。網路很慢也不等太久。
+      late = setTimeout(rest, 2500);
       void import("./later").then((m) => m.later(), () => undefined);
+      void Promise.resolve(warmPage("/home")).then(rest, rest);
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+      clearTimeout(late);
+    };
   }, []);
   return (
     <>

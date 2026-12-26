@@ -454,7 +454,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     },
     hide(quiet = false) {
       if (!shown && !(quiet && behind)) return;
-      aw.sleep(quiet), pl.rest();
+      aw.sleep(quiet);
+      // 等下一頁的畫面出來再停背後的 YouTube：當下就停會佔掉換頁的那一格。
+      setTimeout(() => !shown && pl.rest(), 350);
       shown = false;
       behind = !aw.asleep();
       // 還要繼續播聲音的：墊在 App 後面就好，藏起來有些手機會停。

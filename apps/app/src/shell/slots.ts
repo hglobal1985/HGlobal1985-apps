@@ -15,6 +15,8 @@ export const wantFull = (who: string, on: boolean): void => full.set((l) => (on 
 /** 目前停在哪一個分頁（分頁列上面疊了別的頁時，亮的還是它）。記在這個瀏覽器分頁，重新整理以後還是同一顆亮著。 */
 export const tabNow = createStore<TabKey | null>((tabKv.get("hg_tab") as TabKey) || null);
 tabNow.subscribe(() => tabKv.set("hg_tab", tabNow.get() ?? ""));
+/** 首頁還沒按過、但是程式和資料都到了：先在背後畫好藏著，按過去就是現成的（pages.web.tsx）。 */
+export const ahead = createStore(false);
 /** 人還在分頁自己那一頁，可是已經不是一開始的樣子（換了分類、打了搜尋字、滑到第 2 支）：那一頁用 useAway() 說一聲，分頁列會多一個返回小箭頭。 */
 export const aways = createStore<Partial<Record<TabKey, boolean>>>({});
 /** 平常等手機有空才跑的小程式（always.tsx），這一頁現在就要：課程頁一打開就要播放器。 */

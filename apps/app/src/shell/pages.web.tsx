@@ -10,7 +10,7 @@ import { currentSkin, type Keyframes } from "@kit/skin";
 import { isWeb } from "@kit/theme";
 import type { TabKey } from "@shared/routes.ts";
 import { PageCrash } from "./crash.tsx";
-import { tabNow } from "./slots.ts";
+import { ahead, tabNow } from "./slots.ts";
 
 type Route = { key: string; name: string };
 type Content = { state: { index: number; routes: Route[] }; descriptors: Record<string, { render: () => ReactNode }> };
@@ -94,6 +94,8 @@ function TabsView({ state, descriptors }: Content) {
   // 沒進去過的分頁不畫；進去過的留著，切回來馬上看得到。
   const [seen, setSeen] = useState<readonly string[]>([here.key]);
   if (!seen.includes(here.key)) setSeen([...seen, here.key]);
+  // 只有首頁例外：藏著先畫好（React 會挑手機有空時做，計時和連線要等真的打開才開始）。
+  const early = ahead.use();
   useEffect(() => {
     if (!covered) tabNow.set((here.name === "index" ? "reels" : here.name) as TabKey);
   }, [here.name, covered]);
@@ -102,7 +104,7 @@ function TabsView({ state, descriptors }: Content) {
     <div style={{ position: "relative", flex: 1, overflow: "hidden" }}>
       {state.routes.map((r, i) => {
         const on = i === state.index;
-        return on || seen.includes(r.key) ? (
+        return on || seen.includes(r.key) || (early && r.name === "home") ? (
           <Layer key={r.key} on={on} show={on && !covered} enter={!move.dir || move.gesture ? null : page.tab(move.dir)}>
             {descriptors[r.key]!.render()}
           </Layer>

@@ -33,8 +33,8 @@ export function warmPage(href: string): Promise<unknown> | null {
   return isOutside(href) ? null : pages.load(split(href)[0]);
 }
 /** 那一頁一打開就要的資料也先抓。 */
-export function warmData(href: string): void {
-  if (!isOutside(href)) pages.first(...split(href)).forEach(warm);
+export function warmData(href: string): Promise<unknown> {
+  return Promise.all(isOutside(href) ? [] : pages.first(...split(href)).map(warm));
 }
 
 /** push 往裡走（預設）；replace 換掉目前這一頁；back 退回疊在下面的那一頁，下面沒有它就直接換成它。 */
