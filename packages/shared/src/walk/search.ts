@@ -1,4 +1,5 @@
-/** 搜尋：結果的格式，和後台可以調的每一個門檻（說明文字在 search-words.ts，只有後台那一頁才載入）。 */
+/** 搜尋：結果的格式，和後台可以調的每一個門檻（說明文字在後台那一頁：features/admin/search/words.ts）。 */
+import type { AlbumShot } from "./album.ts";
 import type { Tile } from "./tile.ts";
 
 /** [預設, 最小, 最大]；開關只有預設。名稱沿用舊網站的，搬資料才接得起來。 */
@@ -58,8 +59,22 @@ export type SearchPage = {
 export type FoundLine = { tile: Tile; sec: number; text: string };
 /** GET /search/more?q=&kind=&after=：只看一種，一頁一頁拿。 */
 export type SearchMore = { items: Tile[]; next: string | null; total: number };
-/** GET /search/deep?q=&n=（n＝照字面找到幾筆，記「大家在找什麼」用）：要多等一下的（意思相近、影片裡講過的話）。 */
-export type SearchDeep = { near: Tile[]; lines: FoundLine[] };
+/** GET /search/deep?q=&n=（n＝照字面找到幾筆，記「大家在找什麼」用）：要多等一下的（意思相近、影片裡講過的話）。more＝還有幾筆沒列，加 &all=1 就全部給。 */
+export type SearchDeep = { near: Tile[]; more: number; lines: FoundLine[] };
+/** GET /search/photos?q=：意思相近的海報和照片（相簿裡搜尋「下午茶」，找得到寫「午茶交流會」的海報）。 */
+export type SearchPhotos = { items: AlbumShot[] };
+/** POST /admin/search/try { q, set }：用還沒發布的設定試找一次。 */
+export type SearchTry = {
+  q: string;
+  how: SearchPage["how"];
+  /** 照字面找到幾筆，和排在前面的那幾筆。 */
+  total: number;
+  hits: { kind: FoundKind; title: string }[];
+  /** 照意思找最像的 20 筆；pass＝過得了門檻，會列出來。 */
+  near: { kind: NearKind; title: string; score: number; pass: boolean }[];
+  /** 不能照意思找的原因；可以找時是空的。 */
+  note: string;
+};
 
 /** 把口頭語拿掉：「幫我找銅章會議的影片」→「銅章會議」。 */
 const HEAD = ["哈囉", "嗨", "你好", "您好", "喂", "請問", "請幫我找", "請幫我搜尋", "幫我找", "幫我搜尋", "我要找", "我想找", "我要看", "我想看", "我想聽", "我要聽", "找一下", "搜尋", "有沒有"];

@@ -7,12 +7,15 @@ import { BigCard } from "@kit/content";
 import { CardGrid, CountPill, ErrorView, Icon, Press, Skeleton, Text, type IconName } from "@kit/ui";
 import type { HeadKey } from "@shared/gate.ts";
 import type { FindHead, FindPage } from "@shared/walk/find.ts";
-import { headsNow, openHeads, toggleHead } from "./memory.ts";
+import { headsNow, openHeads, toggleHead, typed } from "./memory.ts";
 import { HEAD_LOOK } from "./looks.ts";
 
 export function Browse({ head, onWord, onPick, onTalk }: { head?: string; onWord: (q: string) => void; onPick: () => void; onTalk: () => void }) {
   const { sp } = useTheme();
   const { data, fail, loading, reload } = useApi<FindPage>("/find");
+  useEffect(() => {
+    if (data) typed.minutes = data.minutes;
+  }, [data]);
   if (loading) return <Wait />;
   if (!data) return <ErrorView fail={fail} onRetry={reload} />;
   return (

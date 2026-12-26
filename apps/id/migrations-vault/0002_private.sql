@@ -83,7 +83,8 @@ CREATE TABLE deletions (
   done_at    TEXT,
   by_id      TEXT,                                     -- 誰按的；null＝系統
   app        TEXT,
-  scrubbed_at TEXT                                     -- 什麼時候也從舊的備份檔裡拿掉了
+  scrubbed_at TEXT,                                    -- 什麼時候也從舊的備份檔裡拿掉了
+  old_at     TEXT                                      -- 什麼時候也從封存的舊會員中心資料庫清掉了
 );
 CREATE INDEX deletions_member ON deletions (member_id);
 CREATE INDEX deletions_due ON deletions (state, due_at);

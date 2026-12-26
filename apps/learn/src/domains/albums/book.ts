@@ -2,7 +2,7 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type Pic, albumSlug } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
 import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
@@ -16,11 +16,9 @@ const ofRow = (r: PhotoRow): Shot => {
   const p = photoOf(r);
   return { id: r.id, pic: p.pic, video: p.video ?? null, seconds: p.seconds ?? 0, on: p.on, at: p.at, note: "", text: p.text, row: r };
 };
-/** 一張封面、一張直式海報。 */
-const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] => [
-  ...plain(`${id}-edm`, art.edm ? { src: pubUrl(art.edm, art.ver) } : null, at, "海報", on),
-  ...(art.cover && art.cover !== art.edm ? plain(`${id}-cover`, { src: pubUrl(art.cover, art.ver) }, at, "封面", on) : []),
-];
+/** 有直式海報就放海報；橫式封面是從同一張裁出來的，兩張都放會一直重複。 */
+const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] =>
+  art.edm ? plain(`${id}-edm`, { src: pubUrl(art.edm, art.ver) }, at, "海報", on) : art.cover ? plain(`${id}-cover`, { src: pubUrl(art.cover, art.ver) }, at, "封面", on) : [];
 const monthName = (ym: string): string => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
 
 /** 課程區塊的照片；改了要 bump("centers")。 */
@@ -76,10 +74,15 @@ export async function myFolders(c: Ctx): Promise<Folder[]> {
 
 export const folderPath = (f: Folder): string => `/album/${f.group}/${encodeURIComponent(f.slug)}`;
 const newest = (list: readonly (string | null)[]): string => list.reduce<string>((a, x) => (x && x > a ? x : a), "");
-/** 新的活動在前，沒有日期的放後面；同一天的照上傳時間。 */
-export const sorted = (list: readonly Shot[]): Shot[] => [...list].sort((a, b) => (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
+/** 預設：新的活動在前，沒有日期的放後面；同一天的照上傳時間。 */
+export function sorted<T extends Pick<Shot, "on" | "at">>(list: readonly T[], by: AlbumSort = "on"): T[] {
+  if (by === "set") return [...list];
+  const [old, day] = [by.endsWith("-old") ? -1 : 1, by.startsWith("on")];
+  const late = (a: T, b: T) => b.at.localeCompare(a.at) * old;
+  return [...list].sort((a, b) => (day ? Number(!a.on) - Number(!b.on) || (b.on ?? "").localeCompare(a.on ?? "") * old : 0) || late(a, b));
+}
 export const shotOf = (f: Folder, s: Shot): AlbumShot => ({ id: s.id, path: `${folderPath(f)}/${s.id}`, pic: s.pic, video: s.video, seconds: s.seconds, title: [f.title, s.note].filter(Boolean).join("・"), on: s.on, at: s.at });
-export const folderOf = (f: Folder): AlbumFolder => ({ path: folderPath(f), title: f.title, sub: f.sub, count: f.shots.length, pics: sorted(f.shots).slice(0, 4).map((s) => s.pic), on: newest(f.shots.map((s) => s.on)) || null, at: newest(f.shots.map((s) => s.at)) });
+export const folderOf = (f: Folder): AlbumFolder => ({ path: folderPath(f), title: f.title, sub: f.sub, count: f.shots.length, pics: sorted(f.shots).slice(0, 4).map((s) => s.pic), on: newest(f.shots.map((s) => s.on)) || null, at: newest(f.shots.map((s) => s.at)), from: f.from });
 export async function groupsOf(c: Ctx, mine: readonly Folder[]): Promise<AlbumGroup[]> {
   return (await c.settings("album")).groups.flatMap((s) => {
     const list = mine.filter((f) => f.group === s.key);

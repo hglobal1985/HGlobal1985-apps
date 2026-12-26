@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { CardRow, CourseTile } from "@kit/content";
-import { Button, Card, EmptyState, fromPic, IconButton, Img, lazyPart, Lightbox, Press, saveImage, Section, Text, today, useSwipe } from "@kit/ui";
+import { Button, Card, EmptyState, fromPic, IconButton, Img, lazyPart, Press, Section, Text, today, useSwipe } from "@kit/ui";
 import { monthText, type CenterPage } from "@shared/walk/center.ts";
 import { did } from "../achieve/did.ts";
+import { PhotoViewer } from "../albums/wall.tsx";
+import { albumPath } from "./posters.tsx";
 import { PlaceCard } from "./place.tsx";
 
 const Years = lazyPart(() => import("./years"));
@@ -89,22 +91,12 @@ export function Schedule({ d, url }: { d: CenterPage; url: string }) {
         </Section>
       ) : null}
       {zoom && shown ? (
-        <Lightbox
-          items={list.map((x) => ({ url: x.pic.src, caption: `${d.name}　${monthText(x.ym)}課表`, w: 760 }))}
+        <PhotoViewer
+          shots={list.map((x) => ({ id: `m-${d.id}-${x.ym}`, src: x.pic.src, title: `${d.name}　${monthText(x.ym)}課表`, w: 760, path: `${albumPath(d, "schedule")}/m-${d.id}-${x.ym}` }))}
           start={at}
+          album={albumPath(d, "schedule")}
           onIndex={(i) => setYm(list[i]!.ym)}
           onClose={() => setZoom(false)}
-          actions={(x) => (
-            <IconButton
-              icon="download-outline"
-              label="存到手機"
-              color={c.textOnAccent}
-              onPress={() => {
-                did("download_image");
-                void saveImage(x.url, x.caption ?? "課表");
-              }}
-            />
-          )}
         />
       ) : null}
       {sheet === "years" ? <Years list={list} now={shown?.ym ?? null} onPick={setYm} onClose={() => setSheet(null)} /> : null}

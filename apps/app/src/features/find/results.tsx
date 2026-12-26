@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useApi, useMore, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { TileLine } from "@kit/content";
-import { CardGrid, Chips, EmptyState, ErrorView, fromPic, Icon, Img, List, LoadingRow, Press, Section, SkeletonRows, Text } from "@kit/ui";
+import { Button, CardGrid, Chips, EmptyState, ErrorView, fromPic, Icon, Img, List, LoadingRow, Press, Section, SkeletonRows, Text } from "@kit/ui";
 import { clock } from "@shared/time.ts";
 import { FOUND, type FoundGroup, type FoundKind, type SearchDeep, type SearchPage } from "@shared/walk/search.ts";
 import type { Tile } from "@shared/walk/tile.ts";
@@ -35,12 +35,15 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
   const exact = data?.how === "exact" ? data.groups.reduce((n, g) => n + g.total, 0) : 0;
   const settled = useSettled(q);
   const deep = useApi<SearchDeep>(settled && data && !busy ? withQuery("/search/deep", { q: settled, n: exact }) : null, { fresh: 900 });
+  const [all, setAll] = useState("");
+  const wide = useApi<SearchDeep>(settled && all === settled ? withQuery("/search/deep", { q: settled, all: 1 }) : null, { fresh: 900 });
   if (loading) return <SkeletonRows count={6} />;
   if (!data) return <ErrorView fail={fail} />;
   const groups = ORDER.flatMap((k) => data.groups.find((g) => g.kind === k) ?? []);
   const kind = groups.some((g) => g.kind === pick) ? pick : "all";
   const had = new Set(data.groups.flatMap((g) => g.items.map((x) => x.path)));
-  const near = deep.data?.near.filter((x) => !had.has(x.path)) ?? [];
+  const near = (wide.data ?? deep.data)?.near.filter((x) => !had.has(x.path)) ?? [];
+  const more = wide.data ? 0 : (deep.data?.more ?? 0);
   const lines = deep.data?.lines ?? [];
   return (
     <View style={{ gap: sp(14), opacity: busy ? 0.6 : 1 }}>
@@ -79,6 +82,7 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
           {near.map((t) => (
             <Row key={t.path} tile={t} kind />
           ))}
+          {more ? <Button fullWidth variant="secondary" loading={wide.loading} label={`再看 ${more} 筆`} onPress={() => setAll(settled)} /> : null}
         </Section>
       ) : null}
       {deep.loading ? <LoadingRow /> : null}

@@ -7,6 +7,7 @@
 import type { CardHook, CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
+import { isListed } from "../../shared.ts";
 import type { Course, Lesson } from "../catalog/types.ts";
 import { lessonAt, lessonCard, ogImage } from "../share/cards.ts";
 import { partsOf, resolveAt } from "../share/at.ts";
@@ -52,7 +53,7 @@ async function byCode(c: Ctx, code: string): Promise<Found> {
 
 const GONE = "這支影片已經刪除或移除";
 const WHY = { bad: "這個短影音連結不正確", wait: "連結打錯太多次，請 10 分鐘後再試" } as const;
-const canShow = (l: Lesson): boolean => isReel(l) && l.course.status === "published" && l.course.scope !== "link_login" && l.course.scope !== "link_guest";
+const canShow = (l: Lesson): boolean => isReel(l) && isListed(l.course);
 /**
  * 分享的那一支（放在第一支）；打不開就回一句給人看的話，後面照樣給平常的推薦。
  * 網址上的密碼對，就播朋友分享的那一段；舊網址沒寫密碼的，播今天那一段。

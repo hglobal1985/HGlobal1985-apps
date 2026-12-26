@@ -5,6 +5,8 @@ export const wordsOf = (q: string | null | undefined): string[] => (q ?? "").nor
 /** 「、」「,」「;」或換行隔開的一串字，拆成清單。 */
 export const splitList = (s: string | null | undefined): string[] => (s ?? "").split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean);
 export const uniq = <T,>(a: Iterable<T>): T[] => [...new Set(a)];
+/** 每 n 個切成一份。 */
+export const chunk = <T,>(a: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
 /** 超過就截斷並加「…」。 */
 export const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** 1234 → 1,234；一萬以上 → 1.2萬。 */
