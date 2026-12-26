@@ -115,6 +115,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       jump: (seq) => void jump(seq),
       pick: (seq) => setPicked((l) => (l?.includes(seq) ? l.filter((x) => x !== seq) : [...(l ?? []), seq])),
       fail: (o) => void outFail(o),
+      share: (m) => setPicked([m.seq]),
       view: (m) => {
         const f = m.file;
         if (!f || f.gone) return;

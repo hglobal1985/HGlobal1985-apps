@@ -1,4 +1,4 @@
-/** App 開著的時候，有新訊息、新通知就從最上面滑下來一小塊：點了過去，往上滑或過五秒自己收掉。同一則只跳一次。 */
+/** App 開著的時候，有新訊息、新通知就從最上面滑下來一小塊：點了過去，往上滑或過六秒自己收掉。同一則只跳一次。 */
 import { useEffect, useRef } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 import { go } from "@kit/layers";
@@ -27,7 +27,7 @@ export function heard(key: string): void {
 }
 /** 收回了、或已經打開那一頁了：還掛在上面的馬上拿掉。 */
 export const silence = (keyOrLink: string): void => now.set((s) => (s && (s.key === keyOrLink || s.link === keyOrLink) ? null : s));
-const SHOW = 5000;
+const SHOW = 6000;
 
 export function Banner() {
   const s = now.use();
