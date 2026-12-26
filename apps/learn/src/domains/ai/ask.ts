@@ -2,7 +2,7 @@
 import { AI_JOBS, type AiJob, tokensOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Ask, base64, callClaude, claudeOn } from "./claude.ts";
-import { AiFailed, AiStopped, runAi } from "./gate.ts";
+import { AiFailed, AiStopped, modelFor, runAi } from "./gate.ts";
 
 type Reply = { response?: unknown; choices?: { message?: { content?: string | null } }[] };
 /** 每一家回答的格式不一樣：都變成文字。 */
@@ -12,6 +12,8 @@ export const replyText = (r: Reply | string | null | undefined): string => {
   return r?.response ? JSON.stringify(r.response) : (r?.choices?.[0]?.message?.content ?? "");
 };
 export type Question = Ask & { job: AiJob; item?: string; share?: number; /** 要固定的 JSON 格式時給。 */ schema?: object };
+/** GLM 預設會先「想」一大段才回答：關掉，不然額度被想的部分用光，答案是空的。 */
+const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } };
 /** 一張圖最多大約用掉幾個 token（寧可多估，做完會改成實際的）。 */
 const IMAGE_TOKENS = 4000;
 
@@ -24,9 +26,11 @@ export async function ask(b: Base, q: Question): Promise<string> {
     }
   }
   const content = q.images?.length ? [{ type: "text", text: q.prompt }, ...q.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.type};base64,${base64(i.bytes)}` } }))] : q.prompt;
+  // 設定讀不到時交給 runAi 停下來（它會說清楚原因），不在這裡丟錯。
+  const model = await modelFor(b, q.job).catch(() => undefined);
   const res = await runAi<Reply>(b, {
-    job: q.job, item: q.item, share: q.share,
-    input: { messages: [...(q.system ? [{ role: "system", content: q.system }] : []), { role: "user", content }], max_tokens: q.maxTokens, temperature: 0, ...(q.schema ? { response_format: { type: "json_schema", json_schema: q.schema } } : {}) },
+    job: q.job, model, item: q.item, share: q.share,
+    input: { messages: [...(q.system ? [{ role: "system", content: q.system }] : []), { role: "user", content }], max_tokens: q.maxTokens, temperature: 0, ...(model?.includes("/glm-") ? NO_THINKING : {}), ...(q.schema ? { response_format: { type: "json_schema", json_schema: q.schema } } : {}) },
     work: { input: tokensOf((q.system ?? "") + q.prompt) + 100 + (q.images?.length ?? 0) * IMAGE_TOKENS, output: q.maxTokens },
   });
   const text = replyText(res).trim();

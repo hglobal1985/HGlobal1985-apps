@@ -7,6 +7,7 @@ import { type CourseGate, courseCard, lessonRow, pubUrl, secondsOf, whosOf } fro
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
+import { isWhole, readySet } from "../speech/store.ts";
 
 /** 從網址打開的一律當成「有連結」（私密連結的課才看得到）；鎖住的照樣給標題、封面和教材名稱，播放時再擋一次。 */
 export async function coursePage(c: Ctx): Promise<CoursePage> {
@@ -19,11 +20,11 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const at = g.course(x, true);
   if (at.why === "draft") return fail(404, "not_found", x.status === "archived" ? "這門課已經下架" : "找不到這門課");
   const all = [...x.items, ...x.full];
-  const [n, people, reach, judge] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all), c.reach(), x.needsEnroll && reviews(c, x.id)]);
+  const [n, people, reach, judge, ready] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all), c.reach(), x.needsEnroll && reviews(c, x.id), readySet(c)]);
   const edit = reach.course(x).edit;
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
-    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null };
+    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null, said: isWhole(ready, l) };
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },

@@ -54,6 +54,27 @@ export async function linesOf(b: Base, src: string, o: { start?: number | null; 
 /** 一筆教材的逐字稿：只有它播的那一段。 */
 export const lessonLines = (b: Base, l: Lesson): Promise<SpeechLine[]> => linesOf(b, srcOf(l), { start: l.start, end: l.end });
 
+/** 一次讀很多筆（問 AI 用）：順序和給的一樣，每一筆只有它播的那一段。 */
+export async function linesOfMany(b: Base, lessons: readonly Lesson[]): Promise<SpeechLine[][]> {
+  const want = lessons.map((l) => [srcOf(l), Math.floor((l.start ?? 0) / PART), l.end === null ? PARTS_MAX : Math.max(0, Math.ceil(l.end / PART) - 1)]);
+  const [list, fix] = await Promise.all([
+    rows<{ i: number; part: number; j: string }>(
+      b.db,
+      `SELECT w.key AS i, p.part, CASE WHEN t.raw_view = 1 THEN COALESCE(p.raw_json, p.lines_json) ELSE p.lines_json END AS j
+       FROM json_each(?) w JOIN transcripts t ON t.src = json_extract(w.value, '$[0]')
+       JOIN transcript_parts p ON p.src = t.src AND p.part BETWEEN json_extract(w.value, '$[1]') AND json_extract(w.value, '$[2]') ORDER BY w.key, p.part`,
+      JSON.stringify(want),
+    ),
+    fixerFor(b),
+  ]);
+  const out: SpeechLine[][] = lessons.map(() => []);
+  for (const r of list) {
+    const l = lessons[r.i]!;
+    out[r.i]!.push(...place(r.part, parse<Cut[]>(r.j, []), fix).filter((x) => x[1] > (l.start ?? 0) && (l.end === null || x[0] < l.end)));
+  }
+  return out;
+}
+
 /** 哪些影片有逐字稿、有哪幾分鐘。做好、刪掉一支就換新（bump speech），平常在記憶體裡，不花資料庫。 */
 export const readySet = async (b: Base): Promise<Map<string, Have>> => {
   const list = await b.snapshot("speech-ready", ["speech"], () => rows<{ src: string; have_json: string }>(b.db, "SELECT src, have_json FROM transcripts WHERE have_json <> '[]'"));

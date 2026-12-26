@@ -14,6 +14,7 @@ export default function SpeechSettings() {
               <FormBlock title="整批轉文字">
                 <SwitchRow label="自動照順序轉" sub="關掉就全部暫停；會員自己的檔案照常轉" value={v.on} onChange={(on) => set({ on })} />
                 <Stepper label="每天的免費 AI 額度，最多用掉" value={v.share} min={10} max={100} step={5} unit="%" hint="剩下的留給問課程、問講師、讀海報上的字。" onChange={(share) => set({ share })} />
+                <Stepper label="白天先用到" value={Math.min(v.dayShare, v.share)} min={0} max={v.share} step={5} unit="%" hint="早上 8 點到晚上 10 點先留一些給大家問 AI，10 點以後再把剩下的用完。" onChange={(dayShare) => set({ dayShare })} />
                 <Stepper label="同時轉幾段" value={v.parallel} min={1} max={6} hint="多幾段比較快，不會多花錢。" onChange={(parallel) => set({ parallel })} />
               </FormBlock>
               <FormBlock title="先告訴 AI 的詞">
