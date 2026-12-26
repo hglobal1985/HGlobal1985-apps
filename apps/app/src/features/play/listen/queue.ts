@@ -8,7 +8,8 @@ import { freshHeard, type Heard, hearLater, hearNow, lastHeard, nextHeard } from
 import { api, errorText, withQuery } from "@kit/data";
 import { createStore, kv } from "@kit/store";
 import { flashText, showFlash, undoBar } from "@kit/ui";
-import { player, playing } from "../player/store.ts";
+import { clock, player, playing } from "../player/store.ts";
+import { dropSound, findSaved, keepSpot, saved, saveSound } from "./save";
 
 /** at＝聽到哪一筆（教材編號）。 */
 export type Queue = { items: Heard[]; at: string | null };
@@ -34,6 +35,11 @@ player.follow({ next: (id) => step(nextHeard(queue.get().items, id)), last: (id)
 playing.subscribe(() => {
   const t = playing.get().track;
   if (t?.listen && t.info && t.info.lesson !== queue.get().at) keep({ at: t.info.lesson });
+});
+
+clock.subscribe(() => {
+  const { track, moved } = playing.get();
+  if (track?.listen && track.info && moved) keepSpot(track.info.lesson, clock.get().time);
 });
 
 const ask = (q: Record<string, string | undefined>) => api<HeardList>("GET", withQuery("/listen", q));
@@ -94,8 +100,26 @@ export function clear(): void {
   keep({ items: old.items.filter((x) => now?.listen && now.info?.lesson === x.tile.id) });
   undoBar("清空聽課清單了", () => keep(old));
 }
+/** 存到手機：一筆一筆來，不搶正在聽的那一筆的網路；有一筆存不了就說原因，其他的繼續。 */
+export async function toPhone(list: readonly Heard[]): Promise<void> {
+  const todo = list.filter((h) => saved.get()[h.tile.id] === undefined);
+  let ok = 0;
+  let why = "";
+  for (const h of todo) {
+    await saveSound(h).then(
+      () => (ok += 1),
+      (e: unknown) => (why = errorText(e)),
+    );
+  }
+  if (ok) showFlash({ title: ok === 1 && todo.length === 1 ? "存到手機了" : `${ok} 筆存到手機了`, body: why || "沒有網路也能聽", icon: "headset-outline" });
+  else if (why) flashText(why, "bad");
+}
+export function offPhone(list: readonly Heard[]): void {
+  void dropSound(list.map((h) => h.tile.id)).then(() => flashText("手機裡的已經刪掉，有網路時還是可以聽"));
+}
 /** 打開這一頁時向伺服器對一次：換成新的名稱和封面，已經不能聽的拿掉。沒有網路就照舊的。 */
 export async function check(): Promise<void> {
+  void findSaved().catch(() => undefined);
   const asked = new Set(queue.get().items.map((x) => x.tile.id));
   if (!asked.size) return;
   const now = await ask({ ids: queue.get().items.map((x) => `${x.tile.id}~${x.course}`).join(",") }).catch(() => null);

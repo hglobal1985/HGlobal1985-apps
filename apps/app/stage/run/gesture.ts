@@ -6,8 +6,8 @@ import { now } from "./env.ts";
 import { Speed } from "./snap.ts";
 
 export type Gesture = {
-  /** 手指碰到了。 */
-  down(): void;
+  /** 手指碰到了。回傳 true＝影片還在換，手指底下的不是剛剛那一支，這一下不算點（才不會讚到別支）。 */
+  down(): boolean;
   /** 開始上下滑（回傳 false＝現在不准滑，例如留言面板開著）。 */
   start(): boolean;
   move(dy: number): void;
@@ -18,6 +18,8 @@ export type Gesture = {
 };
 const SLOP = 8;
 const HOLD_MS = 380;
+/** 滑完、長按完，瀏覽器補送的那一下 click 多久內不算。 */
+const EAT_MS = 350;
 /** 等多久確定不是連點兩下。 */
 const DOUBLE_MS = 230;
 
@@ -46,16 +48,16 @@ export function gesture(el: HTMLElement, g: Gesture): { /** 手指現在在畫�
       g.end(cancel ? 0 : e.clientY - y0, cancel ? 0 : speed.get(e.timeStamp));
     }
     // 滑完、長按完的那一下不算「點」。
-    if (was === "drag" || was === "hold") eat = now() + 350;
+    if (was) eat = was === "down" ? eat : now() + EAT_MS;
   };
   el.addEventListener("pointerdown", (e) => {
-    g.down();
+    const moving = g.down();
     if (id >= 0 || (e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest("[data-own]")) return;
     id = e.pointerId;
     x0 = e.clientX;
     y0 = e.clientY;
     mode = "down";
-    eat = 0;
+    eat = moving ? now() + HOLD_MS + EAT_MS : 0;
     speed = new Speed();
     speed.add(e.timeStamp, y0);
     clearTimeout(holdT);

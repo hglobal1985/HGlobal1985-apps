@@ -47,6 +47,8 @@ export type CoursePage = {
   place: { address: string; mapUrl: string } | null;
   /** 各區塊的活動照片。 */
   photos: Pick<AlbumFolder, "path" | "title" | "count" | "pics">[];
+  /** 封面輪播一張停幾秒（後台「中心照片與相簿」）。 */
+  photoSec: number;
   /** 分享出去以後搬到別門課的教材：分享編號 → 現在的網址（App 裡點連結不經過伺服器轉址，由畫面換過去）。 */
   moved: Record<string, string>;
 };
@@ -85,6 +87,8 @@ export type PlayInfo = {
   captions: boolean;
   /** 播完自動接哪一筆。 */
   next: { id: string; title: string } | null;
+  /** 上一筆（手機鎖定畫面的「上一首」）。 */
+  last: { id: string; title: string } | null;
   /** 回報學習時數要一起帶的（什麼時候拿到播放的，伺服器簽過）；訪客是空的。 */
   key: string;
   /** 幾秒回報一次。 */

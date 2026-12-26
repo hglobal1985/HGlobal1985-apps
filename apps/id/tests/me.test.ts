@@ -1,7 +1,9 @@
 /** 我的資料：看、第一次填、改、名字、公開隱藏、頭像、社群連結、邀請、下載。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { rosterCache, rosterClient } from "../../../packages/member-kit/src/index.ts";
 import type { ProfileView } from "../src/members/view.ts";
+import { rosterFetch } from "../src/roster/handler.ts";
 import { SYSTEM, U1, U2 } from "../dev/seed.ts";
 import { as, bigScans, noticesOf, rowsOf, world } from "./world.ts";
 
@@ -217,4 +219,29 @@ test("上手打的名字有兩位這樣叫：把每一位列出來請他選，�
   assert.match(d.choices.find((x) => x.id === "sound")!.sub, /示範一中心/);
   const r = await me.ok<{ profile: { fields: Record<string, { text: string }> } }>("me/save", { fields: { upline_platinum: { id: "sound" } } });
   assert.equal(r.profile.fields.upline_platinum!.text, "同名範例");
+});
+test("「不是我的團隊」：馬上拿掉、不通知對方；他存別的欄位不會又接回去，也不會因此存不了；五秒內可以復原", async () => {
+  const w = await world();
+  const [up, he] = [await as(w, "partner"), await as(w, "newbie")];
+  const window = { fetch: (url: string, init?: RequestInit) => rosterFetch(new Request(url, init), { DB: w.roster, ISSUER: "https://id.example" }) };
+  const team = async () => (await rosterClient(window, { app: "learn", cache: rosterCache() }).team("partner")).down;
+  const his = async () => (await he.ok<{ profile: { fields: Record<string, { text: string } | undefined> } }>("me/profile")).profile.fields.upline_platinum?.text;
+  assert.ok((await team()).includes("newbie"));
+  const r = await up.ok<{ undo: { id: string } }>("me/not-mine", { member: "newbie" });
+  assert.ok(!(await team()).includes("newbie"), "他的配偶那邊也一起拿掉");
+  assert.deepEqual(noticesOf(w, "newbie"), [], "不跳通知問他");
+  assert.equal(await his(), null, "他自己看到的是還沒填");
+  await he.ok("me/save", { fields: { motto: "慢慢來" } });
+  assert.match((await he.no("me/save", { fields: { upline_platinum: { id: "partner" } } }, "not_my_team")).message, /請選別位/, "再填同一個人，說清楚為什麼不行");
+  await he.no("me/save", { fields: { upline_platinum: { id: "partner2" } } }, "not_my_team");
+  assert.ok(!(await team()).includes("newbie"));
+  await he.ok("me/save", { fields: { upline_platinum: { id: "president" } } });
+  assert.equal(await his(), "會長範例", "換成別人就算");
+  await he.ok("me/save", { fields: { upline_platinum: { id: "partner" } } });
+  assert.ok((await team()).includes("newbie"), "換過別人再改回來，是他想清楚了");
+  const again = await up.ok<{ batch: string }>("me/not-mine", { member: "newbie" });
+  await up.ok("me/undo", { batch: again.batch });
+  assert.ok((await team()).includes("newbie"));
+  assert.ok(r.undo);
+  await up.no("me/not-mine", { member: "consumer" }, "not_found");
 });

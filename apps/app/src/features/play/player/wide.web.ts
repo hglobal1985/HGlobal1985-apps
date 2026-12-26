@@ -39,6 +39,9 @@ const sideways = (): boolean => (screen.orientation ? screen.orientation.type.st
 /** 手機（不是平板）：短的那一邊不到 600。 */
 const phone = (): boolean => matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
 
+/** 現在是手機直拿：轉橫就會自動鋪滿，可以提醒他。 */
+export const canTurn = (): boolean => phone() && !sideways();
+
 /** 手機轉橫自動放大、轉回來還原；返回鍵、系統手勢離開全螢幕。放在播放器最外層。 */
 export function useWide(box: { current: HTMLElement | null }): void {
   const on = wide.use((w) => w !== "no");

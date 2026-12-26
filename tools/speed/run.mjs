@@ -55,6 +55,7 @@ const LIMITS = {
   "短影音：再打開，開始播": [1500, "ms"],
   "短影音：滑到下一支，開始動": [300, "ms"],
   "短影音：滑動時最慢的一格": [50, "ms"],
+  "短影音：滑到先準備好的 YouTube": [2000, "ms"],
   "換頁：短影音到首頁": [200, "ms"],
   "首頁：看得到內容（第一次）": [1500, "ms"],
   "課程頁：看得到內容（第一次）": [1500, "ms"],
@@ -94,6 +95,21 @@ await item("短影音：YouTube", async (ctx) => {
   await a.p.close();
   const b = await watchFirst(ctx, "/reel/night/2026/2");
   return { "短影音：YouTube 第一支的畫面": a.t.poster, "短影音：YouTube 開始播（從來沒看過）": a.t.play, "短影音：YouTube 開始播（看過 YouTube 影片）": b.t.play };
+});
+await item("短影音：從自己的短片滑到 YouTube", async (ctx) => {
+  // 平常的樣子：先看自己的短片（每支看 8 秒），YouTube 在背後準備；滑到它時多久會動。
+  const { p } = await watchFirst(ctx, "/");
+  const isYt = () => window.__stage.state().reel?.source?.type === "yt";
+  for (let n = 0; n < 6; n++) {
+    await wait(8000);
+    const at = await p.evaluate(() => window.__stage.state().index);
+    await flick(p);
+    await p.until((i) => window.__stage.state().index > i, at, 3000);
+    if (!(await p.evaluate(isYt))) continue;
+    if (!(await p.until(() => window.__stage.state().playing, null, 15_000))) throw new Error("滑到 YouTube 沒有播");
+    return { "短影音：滑到先準備好的 YouTube": await p.evaluate(() => performance.now() - window.__up) };
+  }
+  throw new Error("滑了 6 支都沒有 YouTube");
 });
 await item("換頁", async (ctx) => {
   const { p } = await watchFirst(ctx, "/");

@@ -8,10 +8,10 @@ import { centerPath } from "../catalog/index.ts";
 import type { Catalog, Course } from "../catalog/types.ts";
 import { bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
 
-type Around = Pick<CoursePage, "hosts" | "place" | "photos">;
+type Around = Pick<CoursePage, "hosts" | "place" | "photos" | "photoSec">;
 export async function aroundOf(c: Ctx, cat: Catalog, g: CourseGate, x: Course): Promise<Around> {
-  const [place, photos] = await Promise.all([placeOf(c, x), photosOf(c, g, x)]);
-  return { hosts: x.hosts.map((h) => ({ name: h.name, path: h.unit ? centerPath(cat, h.unit) : null })), place, photos };
+  const [place, photos, { photoSec }] = await Promise.all([placeOf(c, x), photosOf(c, g, x), c.settings("album")]);
+  return { hosts: x.hosts.map((h) => ({ name: h.name, path: h.unit ? centerPath(cat, h.unit) : null })), place, photos, photoSec };
 }
 /** 在自己的中心辦的，用中心填好的地址和地圖；借別的場地就用課程寫的地點。 */
 async function placeOf(c: Ctx, x: Course): Promise<Around["place"]> {

@@ -8,8 +8,9 @@
 5. 完成：停機開關 `closed.ts`、每分鐘的排程 `jobs/`、看門寄信、部署腳本 `scripts/{deploy,target,smoke}.mjs`。
 6. 完成：搬資料 `tools/move/domains/id.mjs`（小工具在 `tools/move/lib/id-*.mjs`），打碼資料全部對得上，全部區一起試搬也沒有撞到。
 7. 完成：`tests/keep-login.test.ts`（「已登入的人不可以被登出」）：`tests/old.ts` 把舊會員中心真的跑起來簽發登入 → 真的搬 → 新程式認同一組登入。
-8. 現在：`/v1` 舊接法（繳作業、點餐一行都不改）＋排程其餘工作＋標準登入 OIDC＋對外窗口＋串接說明＋舊網址。
-9. 之後：hg-roster、hg-vault 每日備份（接手自帶頭）→ learn 的 `domains/members`（每分鐘讀名冊事件）→ `localId` 接進 `apps/learn/dev/start.ts` → 畫面 `apps/app/src/features/{account,pass,people-admin}`。
+8. 完成：`/v1` 舊接法（逐欄比過，見 `會員中心舊接法.md`）、名冊和保險箱每日備份與還原、行動大學的 `domains/members`、會員相關的全部畫面、後台「人」全部的頁。
+9. 完成：對外窗口（`outside.ts`，不在 Cloudflare 同一個帳號的 App 用鑰匙叫）、給開發者看的說明 `/handoff/<代號>`、舊網頁網址轉址（`pages.ts`）、每天整理（`jobs/clean.ts`）、錯誤週報放「今天」（`jobs/errors.ts`）、標準登入（`oidc/`）、緊急頁（`emergency.ts`）、學校科系和介紹人的打字建議。
+10. 剩下的事都要在上線那天才做得到：真的 Cloudflare、LINE、Google、Apple 各登入一次（檢查清單在 `apps/id/README.md`）。
 
 ## 帶頭交代過的（做到那一段照做）
 - 搬資料：框架在 `tools/move/`（README、`domains/{people,catalog}.mjs` 是例子）。`name: "id"`，認領 `old-id.sqlite` 62 張表和 learn 裡跟會員中心有關的設定。試跑：`node --no-warnings tools/move/run.mjs /tmp/claude-0/s/220054932546/scratchpad/mask <輸出資料夾> --only id`。創辦人＝舊 `ui_settings.founders`（JSON 會員編號，用 `m.setting("founders")`）寫進 `persons.founder`。這幾個舊設定要認領或寫明不搬：hglobal_systems、hglobal_initial、hg_system_once、hg_system_once_backup、people_migration、people_import_rest、account_merge_skipped。上台的人用 `m.maps.personOf(名字)` 查。
@@ -112,5 +113,12 @@
 - `people/one` 和 `assist/one` 回同一種樣子（`PersonOne`），所以總部、自己中心的審核員、沒有職務的協助窗口看的是同一個畫面，差在哪幾列可以按。
 - 共用：`data.ts`（`act` 做一件事、`idMore` 給 `useMore`）、`find.tsx`（從名冊選人）、`couples/pair-sheet.tsx`、`roles/role-sheet.tsx`、`changes/row.tsx`。
 - 停用、強制登出、拿掉登入方式還原不了，等五秒沒按復原才送；永久刪除要打 ok。
-- **做好的**：審核中心和獎銜、會員清單、一位會員的頁（型別和測試過了；**會員清單和一位會員的頁還沒打包、沒截圖看過**，審核頁修了三個小毛病以後也還沒再看一次）。
-- **下一步**：併 `w/lead`（帶頭已把 86a3f7c6 併過去，撞到的三個檔以他合好的為準：`whose.tsx`＋`avatar-sheet.tsx`、`apps/learn/src/domains/members/routes.ts`、`shell.test.ts` 的 SOON）→ 打包、截圖看這三頁 → 幫人接回帳號 → 重複的人 → 認名字 → 人名簿 → 夫妻 → 職務 → 協助窗口＋`/me/assist` → 欄位 → 人名關聯規則 → 中心和系統 → 獎銜和獎章 → 每一款 App → 會員資料的紀錄。
+- 每一頁手機、iPad 直橫、電腦都截過圖；「會員消費者要先審核」實際開關過。
+
+## 這一段決定的事
+- **「不是我的團隊」**：說過以後，再把同一個人（或他的配偶）填成上手會擋下來（`not_my_team`），不會又接回去。
+- **每天整理**：一種一次最多 2000 筆，做不完明天再做。紀錄留 90 天，合併和改電話的舊值留 30 天。改成非安麗會員、一年沒動過資料的，才清安麗資料。舊的每週備份**不會**自動刪（杜杜龍的授權寫著不刪舊備份）。
+- **標準登入**：只給固定編號、名字、大頭照；轉回網址差一個字就顯示錯誤頁、不轉。外面的網站登出只登出它自己。`/logout` 要先問一次，別人放一個連結不能把會員登出。
+- **長期憑證沒有到期日**（登入永遠有效），換掉的舊憑證一天後清掉；重送舊的只拒絕那一次。
+- **緊急頁**只有三件事（停用、強制登出、總部職務），都可以馬上改回來；登入中的超級管理員就能用，不要求指紋。
+- **介紹人的名字**打兩個字以上才提示，不把別人的名字整排列給剛註冊的人看。

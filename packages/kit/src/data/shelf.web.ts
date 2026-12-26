@@ -4,7 +4,7 @@
  *  ② 沒有網路：看過的課程、中心、課表、講義照樣看得到。
  * 畫面不用管這裡：useApi／useMore 自己會存、自己會拿（query.ts）。講義由檢視畫面叫 keepDoc／keptDoc。
  */
-import { BIGGEST_DOC, DOCS, LONGEST, MOST, MOST_DOCS, OF, SHELF } from "./shelf-rules.ts";
+import { BIGGEST_DOC, DOCS, LONGEST, MOST, MOST_DOCS, OF, SHELF, SOUNDS } from "./shelf-rules.ts";
 
 export type Kept = { data: unknown; /** 同一版程式存的。舊版存的可能少了新畫面要用的欄位，有網路時不可以先拿來畫。 */ same: boolean };
 const at = (path: string): string => `/__kept${path}`;
@@ -54,7 +54,7 @@ export function unkeep(path: string): void {
 /** 登出：全部清掉。 */
 export function clearKept(): void {
   waiting.clear();
-  for (const name of [SHELF, DOCS]) void open(name, () => caches.delete(name));
+  for (const name of [SHELF, DOCS, SOUNDS]) void open(name, () => caches.delete(name));
 }
 const open = async <T>(name: string, run: (box: Cache) => Promise<T>): Promise<T | null> => {
   try {

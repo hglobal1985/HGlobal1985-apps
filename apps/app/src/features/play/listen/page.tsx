@@ -5,15 +5,17 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { clock } from "@shared/time.ts";
+import type { Heard } from "@shared/watch/listen.ts";
 import { Cover, minutesText } from "@kit/content";
 import { go, warmData } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { BottomSheet, Card, EmptyState, Fold, Icon, IconButton, lazyPart, ListRow, Press, Screen, SortList, Text } from "@kit/ui";
+import { BottomSheet, Card, EmptyState, Fold, IconButton, lazyPart, ListRow, Menu, Screen, SortList, Text } from "@kit/ui";
 import { needNow } from "@/shell/slots.ts";
 import { useSearch } from "@/shell/search.ts";
 import { NowPlaying } from "./now.tsx";
 import { Picks } from "./picks.tsx";
-import { check, clear, hearAt, hearFrom, keep, queue, takeOff } from "./queue.ts";
+import { check, clear, hearAt, hearFrom, keep, offPhone, queue, takeOff, toPhone } from "./queue.ts";
+import { CAN_SAVE, saved } from "./save";
 
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
 export const warm = (): void => void (queue.get().items.length || warmData("/listen/more"));
@@ -78,10 +80,14 @@ function useComing(): void {
   }, [q]);
 }
 
+/** 這一筆要多說的一句。 */
+const sayOf = (h: Heard, pct: number | undefined): string | undefined => (pct === 100 ? "存在手機了，沒網路也能聽" : pct !== undefined ? `正在存到手機 ${pct}%` : h.dark ? undefined : "要讓螢幕亮著");
 /** 聽課清單：按了就聽，可以拖著排、可以拿掉。 */
 function Queue({ at }: { at: string }) {
   const { c, sp, simple } = useTheme();
   const { items } = queue.use();
+  const has = saved.use();
+  const [rest, done] = [items.filter((h) => h.dark && has[h.tile.id] === undefined), items.filter((h) => has[h.tile.id] === 100)];
   const long = items.slice(items.findIndex((x) => x.tile.id === at)).reduce((n, x) => n + x.tile.seconds, 0);
   return (
     <Card gap={sp(4)} style={{ padding: sp(12) }}>
@@ -92,13 +98,14 @@ function Queue({ at }: { at: string }) {
             {[`${items.length} 筆`, long ? `還有 ${minutesText(Math.round(long / 60))}` : ""].filter(Boolean).join("・")}
           </Text>
         </View>
-        {items.length > 1 ? (
-          <Press label="清空聽課清單" onPress={clear} style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: sp(8) }}>
-            <Text variant="callout" bold tone="accent">
-              清空
-            </Text>
-          </Press>
-        ) : null}
+        <Menu
+          label="聽課清單的更多動作"
+          items={[
+            CAN_SAVE && { label: "全部存到手機", sub: "沒有網路也能聽，存的時候會用到流量", icon: "download-outline", why: rest.length ? undefined : "都存好了", onPress: () => void toPhone(rest) },
+            CAN_SAVE && { label: "刪掉手機裡存的", sub: "只刪手機裡的檔，清單不會變", icon: "trash-outline", why: done.length ? undefined : "還沒有存過", onPress: () => offPhone(done) },
+            { label: "清空清單", icon: "close", why: items.length > 1 ? undefined : "只剩一筆", onPress: clear },
+          ]}
+        />
       </View>
       <SortList
         items={items}
@@ -113,7 +120,7 @@ function Queue({ at }: { at: string }) {
               dense
               title={h.tile.title}
               subtitle={h.tile.seconds ? `${clock(h.tile.seconds)}・${h.tile.sub}` : h.tile.sub}
-              note={h.dark ? undefined : "要讓螢幕亮著"}
+              note={sayOf(h, has[h.tile.id])}
               highlight={on}
               onPress={() => hearAt(h)}
               leading={
@@ -121,7 +128,17 @@ function Queue({ at }: { at: string }) {
                   <Cover pic={h.tile.pic} title={h.tile.title} tint={h.tile.tint} w={76} radius={8} progress={h.pct / 100} />
                 </View>
               }
-              right={on ? <View style={{ width: 48, alignItems: "center" }}><Icon name="volume-high" size={22} color={c.accentText} /></View> : <IconButton icon="close" label={`拿掉「${h.tile.title}」`} color={c.textMuted} onPress={() => takeOff(h)} />}
+              right={
+                <Menu
+                  label={`「${h.tile.title}」的更多動作`}
+                  color={c.textMuted}
+                  items={[
+                    CAN_SAVE && has[h.tile.id] === undefined && { label: "存到手機", sub: "沒有網路也能聽", icon: "download-outline", why: h.dark ? undefined : "這支影片沒有聲音檔", onPress: () => void toPhone([h]) },
+                    has[h.tile.id] === 100 && { label: "刪掉手機裡存的", sub: "清單裡還在", icon: "trash-outline", onPress: () => offPhone([h]) },
+                    { label: "從清單拿掉", icon: "close", why: on ? "正在聽這一筆" : undefined, onPress: () => takeOff(h) },
+                  ]}
+                />
+              }
             />
           );
         }}
