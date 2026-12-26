@@ -110,7 +110,7 @@ export const parkingLists = async (c: Ctx) => {
 // ───────────── 課表 ─────────────
 export async function putSchedule(c: Ctx): Promise<{ url: string; undo: UndoInfo }> {
   const u = await mustEdit(c);
-  const { url, unit, ym, was } = await publishSchedule(c, c.me.id, u.id, c.params.ym!, await c.req.arrayBuffer());
+  const { url, unit, ym, was } = await publishSchedule(c, c.me.id, u.id, c.params.ym!, await c.bytes(25));
   const back = undoable(c, "centers.schedule", "課表已上架", { unit, ym, was } satisfies OldSchedule);
   await back.stmt.run();
   return { url, undo: back.undo };
@@ -127,7 +127,7 @@ export async function addCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof
   const use = which(c.params.use);
   const book = await bookOf(c);
   if (use === "cover" && (book.covers[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `封面照片最多 ${COVERS_MAX} 張，請先刪掉幾張`);
-  const x = await newPhoto(c, c.me.id, await c.req.arrayBuffer(), { kind: "center", target: u.id, use, info: c.q("info") });
+  const x = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "center", target: u.id, use, info: c.q("info") });
   const back = undoable(c, "centers.photo.add", use === "edm" ? "海報已上架" : "照片已上架", { id: x.id });
   await write(c.db, [...x.stmts, ...(c.q("on") ? fixImage(c, x.key, "poster", { on: c.q("on") }) : []), bump(c.db, "centers"), back.stmt]);
   c.fresh = true;

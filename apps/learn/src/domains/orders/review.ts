@@ -98,23 +98,29 @@ async function decide(c: Ctx, s: Scope, ids: string[], to: "ok" | "back" | "out"
   const text = to === "ok" ? "通過" : to === "back" ? "退回" : "移除資格";
   const key = JSON.stringify(list.map((o) => o.id));
   const events = list.map((o) => event(c, o.id, to, by, why));
-  const back = undoable(c, "orders.review", list.length > 1 ? `已${text} ${list.length} 筆` : `已${text}`, { was: list.map((o) => [o.id, o.state, o.told, o.by_id, o.done_at, o.why]), events: events.map((e) => e.id) } satisfies Decided);
+  const back = undoable(c, "orders.review", list.length > 1 ? `已${text} ${list.length} 筆` : `已${text}`, { was: list.map((o) => [o.id, o.state, o.told, o.by_id, o.done_at, o.why]), events: events.map((e) => e.id), by: by.id, at: c.now } satisfies Decided);
   const job = queued(c, { kind: "orders.tell", key: `orders.tell:${back.undo.id}`, payload: { ids: list.map((o) => o.id) }, delay: TELL_AFTER });
-  await write(c.db, [
-    // 兩個人同時按：只有先按的那一位算數。
-    st(c.db, `UPDATE orders SET state = ?, why = ?, by_id = ?, done_at = ? WHERE id ${IN} AND ${from.replaceAll("o.", "")}`, to, why, c.me.id, c.now, key),
-    ...(to === "ok" ? [st(c.db, `INSERT INTO enrollments (member_id, course_id, state, order_id, at) SELECT member_id, course_id, 'ok', id, ?1 FROM orders WHERE id IN (SELECT value FROM json_each(?2)) AND state = 'ok' AND done_at = ?1 ON CONFLICT(member_id, course_id) DO UPDATE SET state = 'ok', order_id = excluded.order_id, at = excluded.at`, c.now, key)] : [st(c.db, `DELETE FROM enrollments WHERE (member_id, course_id) IN (SELECT member_id, course_id FROM orders WHERE id ${IN}) AND order_id ${IN}`, key, key)]),
+  // 兩個人同時按：只有先按的那一位算數，後面每一句都只動「這一次真的改成功的」。
+  const mine = (cols: string): string => `SELECT ${cols} FROM orders WHERE id ${IN} AND state = ? AND by_id = ? AND done_at = ?`;
+  const won = [key, to, by.id, c.now];
+  const [done = 0] = await write(c.db, [
+    st(c.db, `UPDATE orders SET state = ?, why = ?, by_id = ?, done_at = ? WHERE id ${IN} AND ${from.replaceAll("o.", "")}`, to, why, by.id, c.now, key),
+    to === "ok"
+      ? st(c.db, `INSERT INTO enrollments (member_id, course_id, state, order_id, at) ${mine("member_id, course_id, 'ok', id, done_at")} ON CONFLICT(member_id, course_id) DO UPDATE SET state = 'ok', order_id = excluded.order_id, at = excluded.at`, ...won)
+      : st(c.db, `DELETE FROM enrollments WHERE (member_id, course_id, order_id) IN (${mine("member_id, course_id, id")})`, ...won),
     ...addEvents(c, events),
+    st(c.db, `DELETE FROM order_events WHERE id ${IN} AND order_id NOT IN (${mine("id")})`, JSON.stringify(events.map((e) => e.id)), ...won),
     // 其他審核的人不用再看到「待審核」那一則。
     ...groups(list, WAIT).map((g) => unnotify(c, ...g)),
-    ...list.map((o) => audit(c, `order.${to}`, "order", o.id, why ? `${o.title}：${why}` : o.title)),
     back.stmt,
     job.stmt,
+    ...list.map((o) => audit(c, `order.${to}`, "order", o.id, why ? `${o.title}：${why}` : o.title)),
   ]);
+  if (!done) return fail(409, "done", ids.length > 1 ? "這些報名都處理過了" : "這筆報名已經有人處理過了");
   c.after(job.wake(), "通知報名的人");
-  return { done: list.length, undo: back.undo };
+  return { done, undo: back.undo };
 }
-type Decided = { was: [id: string, state: OrderState, told: string, by: string | null, done: string | null, why: string][]; events: string[] };
+type Decided = { was: [id: string, state: OrderState, told: string, by: string | null, done: string | null, why: string][]; events: string[]; by: string; at: string };
 /** 一句最多放 90 個代號。 */
 const groups = (list: readonly { id: string }[], name: (id: string) => string): [string, ...string[]][] => {
   const all = list.map((o) => name(o.id));
@@ -122,17 +128,21 @@ const groups = (list: readonly { id: string }[], name: (id: string) => string): 
   for (let i = 0; i < all.length; i += 90) out.push(all.slice(i, i + 90) as [string, ...string[]]);
   return out;
 };
+/** 只還原他那一次改的；後來又有人處理、或那個人已經重新報名的不動。 */
 export async function undoReview(c: Ctx, d: Decided): Promise<void> {
-  const list = d.was.map(([id]) => ({ id }));
-  const stmts: Stmt[] = d.was.map(([id, state, told, by, done, why]) => st(c.db, "UPDATE orders SET state = ?, told = ?, by_id = ?, done_at = ?, why = ? WHERE id = ?", state, told, by, done, why, id));
-  const key = JSON.stringify(list.map((o) => o.id));
+  const still = "by_id = ? AND done_at = ? AND NOT EXISTS (SELECT 1 FROM orders n WHERE n.member_id = orders.member_id AND n.course_id = orders.course_id AND n.at > orders.at)";
+  const ids = (await rows<{ id: string }>(c.db, `SELECT id FROM orders WHERE id ${IN} AND ${still}`, JSON.stringify(d.was.map(([id]) => id)), d.by, d.at)).map((x) => x.id);
+  if (!ids.length) return fail(409, "changed", "這筆報名後來又有新的變化，不能復原了");
+  const list = ids.map((id) => ({ id }));
+  const key = JSON.stringify(ids);
+  const old = (n: number): string => `json_extract(j.value, '$[${n}]')`;
   await write(c.db, [
-    ...stmts,
-    st(c.db, `DELETE FROM order_events WHERE id ${IN}`, JSON.stringify(d.events)),
+    st(c.db, `UPDATE orders SET (state, told, by_id, done_at, why) = (SELECT ${[1, 2, 3, 4, 5].map(old).join(", ")} FROM json_each(?) j WHERE ${old(0)} = orders.id) WHERE id ${IN} AND ${still}`, JSON.stringify(d.was), key, d.by, d.at),
+    st(c.db, `DELETE FROM order_events WHERE id ${IN} AND order_id ${IN}`, JSON.stringify(d.events), key),
     st(c.db, `INSERT INTO enrollments (member_id, course_id, state, order_id, at) SELECT member_id, course_id, state, id, at FROM orders WHERE id ${IN} AND state IN ('pending', 'ok') ON CONFLICT(member_id, course_id) DO UPDATE SET state = excluded.state, order_id = excluded.order_id, at = excluded.at`, key),
     // 結果已經通知出去的也收回，免得他看到「通過」又進不去。
     ...groups(list, DONE).map((g) => unnotify(c, ...g)),
-    audit(c, "order.undo", "order", list[0]!.id, `復原 ${list.length} 筆審核`),
+    audit(c, "order.undo", "order", ids[0]!, `復原 ${ids.length} 筆審核`),
   ]);
 }
 

@@ -55,6 +55,21 @@ export async function hmac(secret: string, text: string, how: "hex" | "base64" =
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
   return how === "hex" ? hex(sig) : btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
+/** 讀內文的字。超過 max 個位元組就停：不可以整包讀進記憶體才說太大（一台機器的記憶體大家一起用）。 */
+export async function readText(req: Request, max: number): Promise<string> {
+  const big = (): never => fail(413, "too_big", "送出的內容太大了");
+  if (Number(req.headers.get("content-length") ?? 0) > max) return big();
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const dec = new TextDecoder();
+  let out = "";
+  for (let n = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) return out + dec.decode();
+    if ((n += value.length) > max) return await reader.cancel().catch(() => undefined), big();
+    out += dec.decode(value, { stream: true });
+  }
+}
 /** 比對兩個字串，花的時間和內容無關。 */
 export function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

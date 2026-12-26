@@ -9,7 +9,7 @@ import { iso, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
-import { fail, hmac, sameText } from "../../kernel/http.ts";
+import { fail, hmac, readText, sameText } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { lineInText, logLine } from "../chat/line-log.ts";
@@ -36,7 +36,7 @@ export const pace = { save: 12_000, answer: 18_000, read: 24_000, quiet: 2500 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function webhook(c: Ctx): Promise<{ ok: true }> {
   const secret = c.env.LINE_CHANNEL_SECRET ?? fail(503, "not_configured", "尚未設定 LINE 金鑰");
-  const raw = await c.req.text();
+  const raw = await readText(c.req, 4_000_000);
   if (!sameText(await hmac(secret, raw, "base64"), c.req.headers.get("x-line-signature") ?? "")) return fail(401, "bad_signature", "簽章不正確");
   const by = new Map<string, LineEvent[]>();
   // 只收一對一的：群組裡的訊息不收。

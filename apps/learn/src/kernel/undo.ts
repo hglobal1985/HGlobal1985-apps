@@ -10,6 +10,8 @@ import { iso, isSuper } from "../shared.ts";
 
 export type UndoRun = (c: Ctx, data: never) => Promise<void>;
 export type Undos = Record<string, UndoRun>;
+/** 只有這幾種是別的地方（會員中心）自己留著、也自己檢查能不能復原的；其他的一律要找得到自己剛剛留下的那一筆。 */
+const KEPT_ELSEWHERE: readonly string[] = ["id.batch"];
 /** 回給前台的：{ undo: { id, label } } → 畫面下方出現「已刪除　復原」。 */
 export type UndoInfo = { id: string; label: string };
 
@@ -20,7 +22,7 @@ export function undoable(c: Ctx, kind: string, label: string, data: unknown): { 
 export async function runUndo(c: Ctx, id: string, undos: Undos): Promise<{ ok: true }> {
   const [kind = "", data] = id.split(":");
   if (data) {
-    const how = undos[kind] ?? fail(404, "not_found", "找不到可以復原的動作");
+    const how = (KEPT_ELSEWHERE.includes(kind) ? undos[kind] : undefined) ?? fail(404, "not_found", "找不到可以復原的動作");
     await how(c, data as never);
     return { ok: true };
   }
@@ -32,6 +34,12 @@ export async function runUndo(c: Ctx, id: string, undos: Undos): Promise<{ ok: t
   if (!how) return fail(500, "error", "這個動作不能復原");
   // 先佔住再做，連按兩下也只還原一次。
   if (!(await run(c.db, "UPDATE undo SET used_at = ? WHERE id = ? AND used_at IS NULL", c.now, id))) return { ok: true };
-  await how(c, parse(r.data_json, null) as never);
+  try {
+    await how(c, parse(r.data_json, null) as never);
+  } catch (e) {
+    // 這次沒有還原成功：放開，讓他可以再按一次（不可以下一次回「好了」卻什麼都沒做）。
+    await run(c.db, "UPDATE undo SET used_at = NULL WHERE id = ?", id);
+    throw e;
+  }
   return { ok: true };
 }

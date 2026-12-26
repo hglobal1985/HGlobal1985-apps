@@ -5,7 +5,7 @@ import type { ExecutionContext, Viewer } from "../shared.ts";
 import type { App } from "./app.ts";
 import { Base, type Deps } from "./base.ts";
 import type { Env } from "./env.ts";
-import { fail } from "./http.ts";
+import { fail, readText } from "./http.ts";
 
 export type Platform = "web" | "ios" | "android";
 
@@ -72,19 +72,28 @@ export class Ctx extends Base {
     const n = Number(this.q(name) ?? NaN);
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
   }
-  /** 送來的 JSON（沒有內容＝空物件）。 */
+  /** 送來的 JSON，一定是一包 { … }（沒有內容＝空的一包）；最大 12 MB，大約四百萬個中文字。 */
   body<T = Record<string, unknown>>(): Promise<T> {
     this.cached.body ??= (async () => {
-      const text = await this.req.text();
+      const text = await readText(this.req, 12_000_000);
       if (!text) return {};
-      if (text.length > 4_000_000) return fail(413, "too_big", "送出的內容太大了");
+      let v: unknown;
       try {
-        return JSON.parse(text) as unknown;
+        v = JSON.parse(text);
       } catch {
-        return fail(400, "bad_json", "送出的內容格式不對，請重新整理後再試");
+        // 不是 JSON：和下面一樣，請他重新整理
       }
+      return v && typeof v === "object" && !Array.isArray(v) ? v : fail(400, "bad_json", "送出的內容格式不對，請重新整理後再試");
     })();
     return this.cached.body as Promise<T>;
+  }
+
+  /** 上傳的檔案內容。先看它說自己有多大，太大的不讀進記憶體。 */
+  async bytes(maxMb: number, text = `圖片太大了，請選 ${maxMb} MB 以內的`): Promise<ArrayBuffer> {
+    const max = maxMb * 1024 * 1024;
+    if (Number(this.req.headers.get("content-length") ?? 0) > max) return fail(413, "too_big", text);
+    const data = await this.req.arrayBuffer();
+    return data.byteLength > max ? fail(413, "too_big", text) : data;
   }
 
   /** 可以編哪些課（總部、會長、音控、小編、這一堂的幫手）。 */

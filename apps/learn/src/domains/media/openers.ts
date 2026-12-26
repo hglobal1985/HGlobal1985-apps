@@ -53,10 +53,9 @@ const mine = async (c: Ctx): Promise<Row> => (await row<Row>(c.db, "SELECT * FRO
 /** 上傳剪好的短片，或它的封面圖：內容就是檔案本身。一天內沒有放進大卡的，之後會自己清掉。 */
 async function upload(c: Ctx): Promise<{ key: string }> {
   const target = await mustTarget(c, c.q("kind"), c.q("target"));
-  const data = await c.req.arrayBuffer();
+  const data = await c.bytes(OPENER_BYTES / 1024 / 1024, "剪好的短片太大了，請重新挑一次");
   const b = new Uint8Array(data);
   if (!b.length) return fail(400, "empty", "沒有收到檔案，請再試一次");
-  if (b.length > OPENER_BYTES) return fail(413, "too_big", "剪好的短片太大了，請重新挑一次");
   const pic = realImage(b);
   if (!pic) {
     const ok = checkMp4(b);

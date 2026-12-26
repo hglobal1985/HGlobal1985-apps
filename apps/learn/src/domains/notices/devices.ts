@@ -6,6 +6,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
 import { fail, json } from "../../kernel/http.ts";
+import { publicUrl } from "../../kernel/webpage.ts";
 import { type PushDevice, type PushTest, iso } from "../../shared.ts";
 import { deviceId, deviceName, pushTo } from "./push.ts";
 
@@ -16,7 +17,8 @@ type Sub = { endpoint: string; p256dh: string; auth: string };
 export function cleanSub(v: unknown): Sub {
   const b = (v ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
   const { p256dh, auth } = b.keys ?? {};
-  const ok = typeof b.endpoint === "string" && b.endpoint.startsWith("https://") && b.endpoint.length < 1000 && typeof p256dh === "string" && /^[A-Za-z0-9_-]{80,100}$/.test(p256dh) && typeof auth === "string" && /^[A-Za-z0-9_-]{16,30}$/.test(auth);
+  // 這個網址之後由伺服器去連，所以和別的外部網址一樣，只收公開的網站。
+  const ok = typeof b.endpoint === "string" && b.endpoint.startsWith("https://") && b.endpoint.length < 1000 && !!publicUrl(b.endpoint) && typeof p256dh === "string" && /^[A-Za-z0-9_-]{80,100}$/.test(p256dh) && typeof auth === "string" && /^[A-Za-z0-9_-]{16,30}$/.test(auth);
   return ok ? { endpoint: b.endpoint as string, p256dh: p256dh as string, auth: auth as string } : fail(400, "bad_subscription", "訂閱資料格式不正確");
 }
 /**

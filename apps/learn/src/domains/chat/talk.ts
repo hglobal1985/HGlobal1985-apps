@@ -89,7 +89,7 @@ const URLS = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
 export const urlsIn = (text: string): string[] => [...new Set(text.match(URLS) ?? [])].slice(0, 10);
 /** 畫面送來的內容 → 可以放進房間的樣子：字數、檔案是不是我的、名片是不是真的會員。 */
 export async function draftOf(c: Ctx, items: unknown): Promise<{ msgs: NewMsg[]; files: string[]; urls: string[] }> {
-  const list = (Array.isArray(items) ? items : []) as ChatDraft[];
+  const list = (Array.isArray(items) ? items : []).filter((x) => x && typeof x === "object") as ChatDraft[];
   if (!list.length) return fail(400, "empty", "請輸入訊息");
   if (list.length > CHAT_SHARE_MAX.items) return fail(400, "too_many", `一次最多傳 ${CHAT_SHARE_MAX.items} 則`);
   const pick = (k: "file" | "person") => [...new Set(list.map((x) => x?.[k]).filter((x): x is string => typeof x === "string" && !!x))];

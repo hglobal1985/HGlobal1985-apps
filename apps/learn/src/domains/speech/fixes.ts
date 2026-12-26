@@ -57,6 +57,7 @@ function read(v: Partial<SpeechFix>): SpeechFix {
 export async function fixText(c: Ctx, p: Place): Promise<SpeechFixed> {
   const f = read(await c.body<Partial<SpeechFix>>());
   if (!p.can.edit && !p.can.suggest) return fail(403, "forbidden", p.can.why || "你不能改這份逐字稿");
+  if (p.door !== "open") return fail(403, "shut", "主人還沒有開放這份逐字稿");
   const t = await row<{ raw_view: number }>(c.db, "SELECT raw_view FROM transcripts WHERE src = ?", p.src);
   if (!t) return notFound("這份逐字稿");
   if (t.raw_view) return fail(409, "raw", "現在給大家看的是原始聽稿，要先在後台換回校過的才能改");
@@ -198,15 +199,16 @@ export async function decideFix(c: Ctx): Promise<{ row: SpeechFixRow; undo: Undo
   const back = async (undo: UndoInfo | null): Promise<{ row: SpeechFixRow; undo: UndoInfo | null }> => ({ row: (await toRows(c, [(await oneRow(c, r.id))!]))[0]!, undo });
   if (b.ok !== true) {
     const { stmt, undo } = undoable(c, "speech.fix", "不採用", { src: "", part: 0, was: "", now: "", fix: r.id, wait: true });
-    await write(c.db, [decide("no"), stmt, audit(c, "fix.no", "speech", r.id, `${r.before} → ${r.after}`)]);
-    return back(undo);
+    const [hit] = await write(c.db, [decide("no"), stmt, audit(c, "fix.no", "speech", r.id, `${r.before} → ${r.after}`)]);
+    return hit ? back(undo) : fail(409, "done", "這一筆已經有人處理過了");
   }
   const plan = await planFix(c, r.src, { part: r.part, from: r.from_sec, to: r.to_sec, before: r.before }, after, "");
   if (!plan) return fail(409, "changed", "這一段後來又改過，對不上了。請按「不採用」，或到那一份逐字稿自己改");
   const { stmt, undo } = undoable(c, "speech.fix", "已採用", { src: r.src, part: r.part, was: plan.was, now: plan.now, fix: r.id, wait: true });
   const done = await write(c.db, [setPart(c, r.src, r.part, plan, c.now), decide("yes"), stmt, audit(c, "fix.ok", "speech", r.id, `${r.before} → ${after}`)]);
   if (!done[0]) {
-    await run(c.db, "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL WHERE id = ?", r.id);
+    // 只放開自己剛剛按的這一次：別人同時採用了的，不可以被改回「等審核」。
+    await run(c.db, "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL WHERE id = ? AND decided_by = ? AND decided_at = ?", r.id, c.me.id, c.now);
     return fail(409, "changed", CHANGED);
   }
   // 勾選的詞放進全站詞庫；AI 還沒看完的，看完自己會放（runLearn 看到已經採用）。

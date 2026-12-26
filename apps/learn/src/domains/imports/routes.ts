@@ -1,7 +1,7 @@
 /** 匯入的網址。能改這張卡教材的人，就能管這張卡的匯入；全部的清單和重複的影片在管理中心。 */
-import { type FoundList, type SyncDone, type SyncEdit, type SyncMark, type SyncNew, type SyncRow, SYNC_EVERY, cleanSync } from "../../shared.ts";
+import { type FoundList, type SyncDone, type SyncEdit, type SyncMark, type SyncNew, type SyncRow, SYNC_EVERY, canPage, cleanSync } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, rows, run, st, write } from "../../kernel/db.ts";
+import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
@@ -33,6 +33,9 @@ function clean(b: Partial<SyncEdit>): SyncEdit {
   return { label: String(b.label ?? "").trim().slice(0, 60), block: typeof b.block === "string" ? b.block.slice(0, 40) : "", rule: cleanSync(b.rule), every, weekday: every >= 7 && Number.isInteger(wd) && wd >= 0 && wd <= 6 ? wd : null };
 }
 
+/** 「每個月開一門課」會自己開新的課直接上架，不只是動這張卡，所以只有管理中心可以打開；本來就開著的，改別的設定時照舊。 */
+const mayMonthly = (c: Ctx, now: SyncEdit["rule"], was = false): void => void (now.monthly && !was && !canPage(c.viewer, "imports") && fail(403, "forbidden", "「每個月開一門課」要請總部在管理中心的「匯入」設定"));
+
 /** 讀一份清單給人看（還沒加進去）；course＝要加進哪一張卡，會標出「這張卡加過又刪掉的」。 */
 async function read(c: Ctx): Promise<FoundList> {
   const b = await c.body<{ url?: unknown; course?: unknown }>();
@@ -57,9 +60,10 @@ async function add(c: Ctx): Promise<SyncDone> {
   await mayFill(c, course);
   const src = sourceOf(String(b.url ?? "")) ?? fail(400, "bad_url", NOT);
   const e = clean(b);
+  mayMonthly(c, e.rule);
   if (await row(c.db, "SELECT 1 FROM syncs WHERE course_id = ? AND kind = ? AND ref = ? AND block_id = ? AND rule_json = ?", course, src.kind, src.ref, e.block, JSON.stringify(e.rule))) return fail(409, "had", "這張卡已經設過一樣的匯入");
   const id = newId("sy");
-  const skip = (Array.isArray(b.skip) ? b.skip : []).filter((x): x is string => typeof x === "string").slice(0, 300);
+  const skip = (Array.isArray(b.skip) ? b.skip : []).filter((x): x is string => typeof x === "string" && x.length <= 300).slice(0, 300);
   await write(c.db, [
     st(c.db, "INSERT INTO syncs (id, kind, ref, url, label, course_id, block_id, rule_json, every, weekday, pos, next_at, by_id, created_at, ver) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(pos), 0) + 1, ?, ?, ?, ? FROM syncs", id, src.kind, src.ref, src.url, e.label, course, e.block, JSON.stringify(e.rule), e.every, e.weekday, nextRun(e.every, e.weekday, id), c.me.id, c.now, newId("v")),
     marksStmt(c, course, id, skip.map((ref) => ({ ref, lesson: null, name: "" }))),
@@ -77,6 +81,7 @@ async function edit(c: Ctx): Promise<{ item: SyncRow }> {
   const b = await c.body<Partial<SyncEdit> & { ver?: string }>();
   if (b.ver !== r.ver) return fail(409, "changed", "這一份剛剛有人改過，請重新打開再改");
   const e = clean(b);
+  mayMonthly(c, e.rule, cleanSync(parse(r.rule_json, {})).monthly);
   await write(c.db, [
     st(c.db, "UPDATE syncs SET label = ?, block_id = ?, rule_json = ?, every = ?, weekday = ?, next_at = ?, ver = ? WHERE id = ?", e.label, e.block, JSON.stringify(e.rule), e.every, e.weekday, nextRun(e.every, e.weekday, r.id), newId("v"), r.id),
     audit(c, "import.edit", "course", r.course_id, e.label),

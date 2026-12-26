@@ -30,7 +30,7 @@ export async function addBlockPhoto(c: Ctx): Promise<{ photo: Photo; undo: UndoI
   // 試行的功能：超級管理員在課程的「外觀」打開的卡才能放（杜杜龍 2026-11-24：不可擅自開放其他課程）。
   if (!b.course.blockPhotos) return fail(409, "photos_off", "這張卡還沒有開放放照片，請超級管理員在「外觀」打開「區塊可以放照片」並發布");
   if ((await photosOf(c, "block", [b.id])).length >= MAX) return fail(409, "photos_full", `一段最多放 ${MAX} 張照片`);
-  const p = await newPhoto(c, c.me.id, await c.req.arrayBuffer(), { kind: "block", target: b.id, use: "photo", info: c.q("info") });
+  const p = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "block", target: b.id, use: "photo", info: c.q("info") });
   const back = undoable(c, "albums.photo", "已加照片", { drop: p.id, put: null });
   await write(c.db, [...p.stmts, back.stmt, bump(c.db, "centers")]);
   c.fresh = true;
@@ -74,9 +74,8 @@ export async function addVideo(c: Ctx): Promise<{ photo: Photo }> {
   const ext = TYPES[(c.req.headers.get("content-type") ?? "").split(";")[0]!.trim()] ?? fail(400, "not_video", "這個檔案不是可以播放的影片");
   const seconds = c.qn("seconds", 0, 0, 3600);
   if (seconds > s.videoSec + 1) return fail(400, "too_long", `短片最長 ${s.videoSec} 秒`);
-  const data = await c.req.arrayBuffer();
+  const data = await c.bytes(s.videoMb, `短片最大 ${s.videoMb} MB`);
   if (!data.byteLength) return fail(400, "empty", "沒有收到影片，請再選一次");
-  if (data.byteLength > s.videoMb * 1024 * 1024) return fail(413, "too_big", `短片最大 ${s.videoMb} MB`);
   const key = newKey("album", r.target_id, ext);
   await c.env.MEDIA.put(key, data, { httpMetadata: { contentType: ext === "mov" ? "video/mp4" : `video/${ext}` } });
   await write(c.db, [st(c.db, "UPDATE photos SET video_key = ?, seconds = ? WHERE id = ?", key, Math.round(seconds), r.id), bump(c.db, "centers")]);

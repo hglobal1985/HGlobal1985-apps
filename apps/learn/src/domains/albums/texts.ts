@@ -33,8 +33,8 @@ export const imageReadFailed = (b: Base, image: string, why: string): Promise<nu
   write(b.db, [st(b.db, "UPDATE image_texts SET tries = tries + 1, state = CASE WHEN tries >= 2 THEN 'fail' ELSE 'wait' END, note = ?, at = ? WHERE image = ?", why.slice(0, 200), b.now, image)]);
 
 /** 人自己填的（活動日期、圖上的字）：只改有給的。 */
-export function fixImage(b: Base, image: string, kind: ImageKind, change: { on?: string | null; text?: string }): Stmt[] {
-  const text = change.text?.trim().slice(0, 4000);
+export function fixImage(b: Base, image: string, kind: ImageKind, change: { on?: string | null; text?: unknown }): Stmt[] {
+  const text = typeof change.text === "string" ? change.text.trim().slice(0, 4000) : undefined;
   return [
     readLater(b, image, kind),
     ...(change.on !== undefined ? [st(b.db, "UPDATE image_texts SET happened_on = ? WHERE image = ?", realDay(change.on), image)] : []),

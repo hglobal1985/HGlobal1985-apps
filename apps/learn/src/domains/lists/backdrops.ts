@@ -19,7 +19,7 @@ export const backdropList = async (c: Ctx): Promise<{ items: ListBackdrop[] }> =
 export async function addBackdrop(c: Ctx): Promise<{ id: string; undo: UndoInfo }> {
   const id = newId("g");
   const name = clean(c.q("name")) || "底圖";
-  const pic = await saveImage(c, await c.req.arrayBuffer(), { folder: "listbg", id, kind: "cover", by: c.me.id });
+  const pic = await saveImage(c, await c.bytes(25), { folder: "listbg", id, kind: "cover", by: c.me.id });
   const back = undoable(c, "lists.backdrop", "已新增底圖", { drop: id, put: null });
   await write(c.db, [st(c.db, "INSERT INTO list_backdrops (id, name, pic_key, pos, by_id, at) SELECT ?, ?, ?, COALESCE(MAX(pos), 0) + 1, ?, ? FROM list_backdrops", id, name, pic.key, c.me.id, c.now), audit(c, "backdrop.add", "list", id, name), back.stmt, bump(c.db, "settings")]);
   c.fresh = true;

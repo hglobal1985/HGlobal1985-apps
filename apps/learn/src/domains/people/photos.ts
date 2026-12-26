@@ -50,7 +50,7 @@ export async function photoSave(c: Ctx): Promise<{ photo: PersonPhoto; undo: Und
   const b = await c.body<Partial<PhotoSave>>();
   const person = who[0] ?? notFound("這一位");
   const keys = [b.cover, b.whole].filter((k): k is string => typeof k === "string" && !!k);
-  if (!b.cover || keys.some((k) => !isPublic(k))) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
+  if (!b.cover || [b.cover, b.whole ?? ""].some((k) => typeof k !== "string") || keys.some((k) => !isPublic(k))) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
   const [had, heads] = await Promise.all([listOf(c, who), Promise.all(keys.map((k) => c.env.MEDIA.head(k)))]);
   if (heads.some((h) => !h)) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
   const old = b.id ? (had.find((r) => r.id === b.id) ?? notFound("這張照片")) : null;
