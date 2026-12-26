@@ -2,7 +2,7 @@
  * 測試和本機用的示範資料：全部是假名。
  * 會員編號和 packages/member-kit/src/fake.ts 的假名冊相同（super、president、partner…），兩邊可以互換著用。
  */
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { norm } from "../../../packages/shared/src/text.ts";
 import { partsWork } from "../src/members/names.ts";
@@ -109,4 +109,18 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
   }
   for (const p of people) for (const [kind, target] of Object.entries(p.up ?? {})) run("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, 'linked', ?)", p.id, kind, target, people.find((x) => x.id === target)?.name ?? null, norm(people.find((x) => x.id === target)?.name), AT);
   run("INSERT INTO requests (id, member_id, field, value, state, unit, app, created_at) VALUES ('req1', 'waiting', 'center', ?, 'waiting', ?, 'learn', ?)", U1, U1, AT);
+}
+
+/** 只有本機看畫面時才放：社群平台、常用的詞、兩個社群連結（測試不用，數字才不會被它們影響）。 */
+export function seedExtras(raw: DatabaseSync): void {
+  const run = (q: string, ...v: SQLInputValue[]) => raw.prepare(q).run(...v);
+  const platforms = "amway_share 安麗分享購,amway_ishare 安麗iShare,line LINE,threads 脆 Threads,dcard Dcard,instagram IG,facebook 臉書 Facebook,youtube YouTube,spotify Spotify,wechat 微信 WeChat,telegram 電報 Telegram,whatsapp WhatsApp,douyin 抖音,xiaohongshu 小紅書,x X,discord Discord,googlemaps Google Maps,custom 自定義";
+  platforms.split(",").forEach((x, i) => {
+    const key = x.split(" ")[0]!;
+    run("INSERT OR IGNORE INTO social_platforms (key, name, pos, icon, custom, updated_at) VALUES (?, ?, ?, ?, ?, ?)", key, x.slice(key.length + 1), (i + 1) * 10, key, key === "custom" ? 1 : 0, AT);
+  });
+  const words = { occupation: "教育,醫療,科技,金融,服務業,家庭主婦／主夫,自由業,學生,退休", job_title: "講師,營養師,護理師,老師,工程師,美容師", organization: "示範醫院,示範國小", interests: "閱讀,登山,烹飪,攝影", school: "示範大學,示範科技大學", dept: "護理系,資訊工程系,企業管理系" };
+  for (const [pool, list] of Object.entries(words)) list.split(",").forEach((term, i, all) => run("INSERT OR IGNORE INTO terms (pool, norm, term, uses, pos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", pool, norm(term), term, all.length - i, (i + 1) * 10, AT, AT));
+  const links = [["line", "https://line.me/ti/p/example"], ["youtube", "https://www.youtube.com/@example"]];
+  links.forEach(([platform, url], i) => run("INSERT OR IGNORE INTO social_links (id, member_id, platform, url, pos, created_at) VALUES (?, 'partner', ?, ?, ?, ?)", `link${i}`, platform!, url!, (i + 1) * 10, AT));
 }

@@ -53,7 +53,9 @@ export async function startDev(o: DevOptions) {
     port: o.port + 1000, learn: `http://localhost:${o.port}`, units: { [SYSTEM]: "sys1", [U1]: "u1", [U2]: "u2", [U3]: "u3" },
     ...(o.data ? { moved: { roster: file("hg-roster.sqlite")!, vault: file("hg-vault.sqlite")!, files: file("r2-id")! }, ...(o.live ? { images: LIVE.replace("learn.", "id.") } : {}) } : {}),
   });
-  const roster = rosterClient(central.roster, { app: "learn" });
+  /** 和正式站一樣，一個請求一份：名冊套件會記住這個請求裡問過的人，一直用同一份就看不到剛改好的名片。 */
+  const newRoster = () => rosterClient(central.roster, { app: "learn" });
+  const roster = newRoster();
   const id = idClient(central.id, { app: "learn" });
 
   const exec = fakeCtx();
@@ -66,7 +68,7 @@ export async function startDev(o: DevOptions) {
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
     ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
-  const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
+  const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: newRoster(), id }), page });
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);

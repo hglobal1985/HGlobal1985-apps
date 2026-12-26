@@ -70,14 +70,14 @@ async function viewAs(c: Ctx, as: string): Promise<void> {
   if (how === "member") {
     const a = await c.roster.viewer(id);
     if (!a) return fail(404, "not_found", "找不到這位會員");
-    c.viewer = { ...a.card, sid: real.sid, unsure: false, needsSetup: false, waiting: a.waiting, viewAs: { by: real.id } };
+    c.viewer = { ...a.card, sid: real.sid, unsure: false, needsSetup: false, waiting: a.waiting, badgeSet: a.badgeSet, viewAs: { by: real.id } };
   } else if (how === "kind") {
     c.viewer = id === "guest" ? null : sample(real, KINDS.includes(id as MemberKind) ? (id as MemberKind) : "outsider");
   }
 }
 const sample = (real: Viewer, kind: MemberKind): Viewer => ({
   id: `view-${kind}`, code: null, name: KIND_LABEL[kind], avatar: null, kind, rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 0,
-  sid: real.sid, unsure: false, needsSetup: false, waiting: [], viewAs: { by: real.id },
+  sid: real.sid, unsure: false, needsSetup: false, waiting: [], badgeSet: null, viewAs: { by: real.id },
 });
 /** 登出、換帳號時，把記憶體裡的也清掉。 */
 export const forgetSession = (c: Ctx, token: string): void => void c.mem.notes.delete(`me:${token}`);

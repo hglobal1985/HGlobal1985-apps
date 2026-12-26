@@ -84,6 +84,8 @@ export type Viewer = Card & {
   needsSetup: boolean;
   /** 正在等審核的欄位代碼（center、rank）。 */
   waiting: string[];
+  /** 他挑的獎章樣式，只改變他自己看到的；null＝預設的。 */
+  badgeSet: string | null;
   /** 超級管理員正在用這個人的身分看畫面（只能看）；by＝真正登入的人。 */
   viewAs?: { by: string };
 };

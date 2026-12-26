@@ -5,7 +5,7 @@
 import { api, put, refresh, RequestError, useApi } from "@kit/data";
 import { reloadSession } from "@kit/session";
 import { flashText, undoBar } from "@kit/ui";
-import type { FormField, FormView, IdProblem, Identity, ProfileView, Saved } from "@shared/id-api.ts";
+import type { FormView, IdProblem, ProfileView, Saved } from "@shared/id-api.ts";
 
 export const PROFILE = "/id/me/profile";
 export const FORM = "/id/fields/list";
@@ -34,7 +34,3 @@ export const saveMine = async (path: string, body: object, say = "存好了"): P
 /** 會員中心說不行時的細節（哪一欄、同名的有哪幾位…）。 */
 export const problemOf = (e: unknown): { code: string; text: string } & IdProblem =>
   e instanceof RequestError ? { code: e.code, text: e.message, ...((e.more.details as IdProblem | undefined) ?? {}) } : { code: "", text: "" };
-
-/** 這種身分要填的欄位，照順序。 */
-export const fieldsFor = (form: FormView, identity: Identity | null): FormField[] => form.fields.filter((f) => !f.who || (identity !== null && f.who.includes(identity)));
-export const requiredFor = (form: FormView, identity: Identity | null): string[] => form.identities.find((x) => x.value === identity)?.required ?? [];
