@@ -97,7 +97,7 @@ for (let s = 0; s * per < rows.length; s++) {
   await sheet.waitForTimeout(150);
   await sheet.screenshot({ path: join(o.out, `總圖-${s + 1}.png`), fullPage: true });
 }
-writeFileSync(join(o.out, "結果.json"), JSON.stringify(rows.map(({ file: _, ...r }) => r), null, 1));
+writeFileSync(join(o.out, "結果.json"), JSON.stringify(rows.map((r) => ({ ...r, file: undefined })), null, 1));
 const wrong = rows.filter((r) => r.bad.length).length;
 console.log(`\n${rows.length} 頁（${o.size}），${wrong ? `${wrong} 頁有要看的地方` : "都沒有毛病"}；總圖在 ${o.out}`);
 await browser.close();
