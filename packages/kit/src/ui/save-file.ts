@@ -18,3 +18,17 @@ export async function saveFile(path: string, name: string): Promise<boolean> {
     return false;
   }
 }
+/** 畫面上自己做好的內容（匯出的網頁、畫好的圖），name 要帶副檔名。 */
+export async function saveMade(what: Blob | string, name: string, _type?: string): Promise<boolean> {
+  try {
+    const to = new File(Paths.cache, safeName(name));
+    if (to.exists) to.delete();
+    to.create();
+    to.write(typeof what === "string" ? what : new Uint8Array(await what.arrayBuffer()));
+    await shareAsync(to.uri);
+    return true;
+  } catch (e) {
+    flashText(errorText(e), "bad");
+    return false;
+  }
+}

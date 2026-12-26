@@ -1,5 +1,6 @@
 /** 聊天：前後端共用的格式、數字和小規則（通知在 talk.ts、雲端檔案在 space.ts）。 */
 import type { Card } from "./member.ts";
+import { passCodeOf, PERSON_CODE } from "./pass.ts";
 import { clip } from "./text.ts";
 
 /** 寰宇總部：不是某個人，是一個角色。會員寫給它，每一位秘書都看得到、都能回；換人擔任，對話都還在。 */
@@ -166,14 +167,12 @@ export function chatPreview(m: { kind: string; body: string; name?: string }): s
   return clip(m.body.replace(/\s+/g, " ").trim(), 60);
 }
 
-/** 會員編號（TW1234567；夫妻共用時後面有 -1、-2）。 */
-const MEMBER_CODE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
 /** 沒有會員編號的人用的短碼（條碼內容）。 */
 const SHORT_CODE = /^[A-Z2-9]{10}$/;
 export type FriendCode = { code: string } | { short: string };
 /**
  * 從掃到的條碼、貼上的網址或手打的編號，認出要加誰。新網址 /chat/TW…，
- * 舊的 /chat/add?TW…、/chat/add?c=短碼 永遠有效；認不出來回 null。
+ * 舊的 /chat/add?TW…、/chat/add?c=短碼 永遠有效；通行證的條碼也認得。認不出來回 null。
  */
 export function friendCodeOf(input: string): FriendCode | null {
   let s = input.trim();
@@ -185,9 +184,11 @@ export function friendCodeOf(input: string): FriendCode | null {
     /* 照原樣 */
   }
   s = s.replace(/^c=/i, "").replace(/[&?/].*$/, "").replace(/=$/, "").trim();
-  if (MEMBER_CODE.test(s)) return { code: s.toUpperCase() };
+  if (PERSON_CODE.test(s)) return { code: s.toUpperCase() };
   if (SHORT_CODE.test(s.toUpperCase())) return { short: s.toUpperCase() };
-  return null;
+  // 掃的是通行證（個人頁的網址）：同一張條碼也可以拿來加好友
+  const pass = passCodeOf(input);
+  return pass ? { code: pass } : null;
 }
 /** 自己的加好友網址：有會員編號就用編號，沒有才用短碼。 */
 export const friendUrl = (site: string, me: { code: string | null; short: string }): string => (me.code ? `${site}/chat/${me.code}` : `${site}/chat/add?c=${me.short}`);
