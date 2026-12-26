@@ -2,6 +2,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { apiUrl } from "@kit/data";
 import { useTheme } from "@kit/theme";
+import { wakeFrame } from "@shared/watch/yt-poke.ts";
 import type { PeekHandle, PeekProps } from "./peek-types.ts";
 
 export type { PeekHandle, PeekProps };
@@ -44,6 +45,7 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
   }, []);
+  useEffect(() => (still && box.current ? wakeFrame(box.current) : undefined), [still]);
   // 播放器載好才開始聽；它自己的程式可能晚一點才好，隔一下再說一次。
   const listen = () => [0, 600, 1800].forEach((ms) => setTimeout(() => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "studio", channel: "widget" }), HOST), ms));
   const q = new URLSearchParams({ enablejsapi: "1", playsinline: "1", rel: "0", start: String(Math.floor(at)), origin: location.origin, ...(still ? { controls: "0", mute: "1", autoplay: "1", disablekb: "1" } : {}) });

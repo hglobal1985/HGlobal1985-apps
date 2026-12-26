@@ -2,6 +2,7 @@
 import { createElement, useEffect, useRef } from "react";
 import { apiUrl } from "@kit/data";
 import type { ChannelCard } from "@shared/locker.ts";
+import { wakeFrame } from "@shared/watch/yt-poke.ts";
 
 const FILL = { position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none" } as const;
 export function Preview({ card, sound }: { card: ChannelCard; sound: boolean }) {
@@ -16,6 +17,7 @@ export function Preview({ card, sound }: { card: ChannelCard; sound: boolean }) 
       void x.play().catch(() => undefined);
     }
   }, [sound, yt]);
+  useEffect(() => (yt && el.current ? wakeFrame(el.current) : undefined), [yt]);
   if (yt) {
     const ask = new URLSearchParams({ autoplay: "1", mute: "1", controls: "0", playsinline: "1", rel: "0", loop: "1", playlist: yt, enablejsapi: "1", origin: location.origin });
     return createElement("iframe", { ref: el, src: `https://www.youtube-nocookie.com/embed/${yt}?${ask}`, title: card.name, allow: "autoplay; encrypted-media", tabIndex: -1, style: FILL });

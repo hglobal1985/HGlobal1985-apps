@@ -6,11 +6,13 @@
  * - 播放器不可以藏起來（藏了就不自動播），沒開始前由封面蓋住。
  * - 不可以先建好再搬進別的位置：搬動後有一半機會不播。所以外框固定不動，只改它排在哪一頁。
  * - iPhone 沿用同一個播放器換影片（換新的就會失去「可以出聲音」的許可）；其他手機每支開新的比較穩。
+ * - iPhone 叫它播，它常常答應了卻不動：停一下、馬上再播就會動（packages/shared/src/watch/yt-poke.ts）。
  */
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
+import { pokeIn, poker } from "../../../../../packages/shared/src/watch/yt-poke.ts";
 import { fitClip } from "../../view/text.ts";
 import { IFRAME_ATTRS, youtubeSrc } from "../../view/reel.ts";
-import { IOS, now, recall, remember, touched } from "../env.ts";
+import { APPLE, IOS, now, recall, remember, touched } from "../env.ts";
 import type { Player, Report } from "./types.ts";
 
 const PLAYING = 1;
@@ -52,6 +54,13 @@ export function youtube(box: HTMLElement, out: Report): Player {
 
   const send = (func: string, ...args: unknown[]) => f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
   const vid = () => (r?.source.type === "yt" ? r.source.id : "");
+  /** 還不動就幫它按「停、播」。停在起點等著的（已經準備好的下一支）不用動。 */
+  const poke = poker(APPLE, () => !f || last === PLAYING || (!want && cued), send);
+  /** 換了一支、重新開始。 */
+  const anew = () => {
+    last = -9;
+    poke.fresh();
+  };
   /** 一直打招呼到它回應：伺服器先寫好的播放器，可能在小程式開始跑之前就載好了，等不到「載入完成」。 */
   const greet = () => {
     clearInterval(hello);
@@ -62,6 +71,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }, 100);
   };
   const fresh = () => {
+    anew();
     f?.remove();
     box.innerHTML = `<iframe src="${youtubeSrc(vid(), start + from, location.origin).replace(/&/g, "&amp;")}" ${IFRAME_ATTRS}></iframe>`;
     f = box.querySelector("iframe");
@@ -113,6 +123,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
   const state = (s: number) => {
     const was = last;
     last = s;
+    if (s !== was) poke.in(pokeIn(s, moving));
     if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
     if (s === PLAYING) {
@@ -134,9 +145,12 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }
     // 畫面上這支自己停了＝瀏覽器不准有聲音：改靜音接著播，不停在露出 YouTube 圖示的畫面。
     if (s === PAUSED && want) {
-      const refused = soundAt && now() - soundAt < 3000;
-      if (refused && (IOS || !touched()) && (++cuts >= 2 || !touched())) giveUp();
-      send("playVideo");
+      const own = poke.mine(); // 是我們催它的那一下，不是瀏覽器不准
+      const refused = soundAt && (own || now() - soundAt < 3000);
+      if (!own) {
+        if (refused && (IOS || !touched()) && (++cuts >= 2 || !touched())) giveUp();
+        send("playVideo");
+      }
       // 還是不動（它不會再回報一次）：不要停在那裡等看門狗，馬上改靜音接著播。
       if (refused && loud) setTimeout(() => last === PAUSED && want && loud && (giveUp(), send("playVideo")), 600);
     }
@@ -181,6 +195,9 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }
   });
 
+  // 「點一下播放」那一下直接按在 YouTube 身上，我們收不到；焦點跑進它裡面就知道他按了，還不動就再幫一把。
+  addEventListener("blur", () => setTimeout(() => document.activeElement === f && want && !moving && (poke.fresh(), poke.in(300))));
+
   const p: Player = {
     kind: "yt",
     box,
@@ -203,6 +220,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       }
       if (f && IOS && heard && !reuseBad()) {
         mine = false;
+        anew();
+        poke.in(1500); // 它連「換了一支」都沒回報
         send("mute");
         send("loadVideoById", { videoId: vid(), startSeconds: start + sec });
       } else fresh();
@@ -211,8 +230,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
       want = true;
       applySound();
       send("playVideo");
+      poke.fresh();
+      if (last !== PLAYING) poke.in(350);
     },
     pause() {
+      poke.in(0);
       want = false;
       moving = false;
       cued = true; // 停住再播＝從停的地方接著，不是回到起點
@@ -255,6 +277,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     sec: () => Math.max(0, at - start),
     drop() {
       clearInterval(hello);
+      poke.in(0);
       f?.remove();
       f = null;
       p.reel = r = null;

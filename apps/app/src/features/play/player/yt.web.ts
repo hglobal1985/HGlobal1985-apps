@@ -3,7 +3,9 @@
  * - 外框只建一次、不搬動（搬了就會重新載入）；換影片用 loadVideoById。
  * - 影片上的點擊一律不給它，它自己的標題和按鈕由播放器蓋住。
  * - 要在使用者按下去的那一刻送出播放（中間不可以有等待），iPhone 才會有聲音。不准的話先靜音播，再請他點一下。
+ * - iPhone 叫它播，它常常答應了卻不動：停一下、馬上再播就會動（poke）。
  */
+import { appleWeb, pokeIn, poker } from "@shared/watch/yt-poke.ts";
 import type { Engine, Report, Start } from "./types.ts";
 
 const [ENDED, PLAYING, PAUSED, WAITING] = [0, 1, 2, 3];
@@ -34,6 +36,7 @@ export function youtube(box: HTMLElement, out: Report): Engine {
 
   const id = () => (o?.source.type === "yt" ? o.source.id : "");
   const send = (func: string, ...args: unknown[]) => f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
+  const poke = poker(appleWeb(navigator.userAgent, navigator.maxTouchPoints), () => !f || !want || state === PLAYING, send);
   /** YouTube 的框載好以後才聽得到：還沒回答就每 0.1 秒再打一次招呼。 */
   const greet = () => {
     clearTimeout(hello);
@@ -64,6 +67,8 @@ export function youtube(box: HTMLElement, out: Report): Engine {
     send(muted ? "mute" : "unMute");
     if (!muted) send("setVolume", 100);
     send("playVideo");
+    poke.fresh();
+    if (state !== PLAYING) poke.in(500);
     clearTimeout(stuck);
     stuck = window.setTimeout(() => {
       if (!want || state === PLAYING || state === WAITING) return;
@@ -82,6 +87,7 @@ export function youtube(box: HTMLElement, out: Report): Engine {
   const turn = (s: number) => {
     if (s === state) return; // 只看變化：按下播放以後，還會收到幾次「暫停中」的舊回報
     state = s;
+    if (want) poke.in(pokeIn(s, moved));
     if (s === PLAYING) {
       if (!want) return send("pauseVideo");
       if (!moved) {
@@ -91,7 +97,7 @@ export function youtube(box: HTMLElement, out: Report): Engine {
       }
       out.phase("playing");
     } else if (s === WAITING && want) out.phase("waiting");
-    else if (s === PAUSED && moved) {
+    else if (s === PAUSED && moved && !poke.mine()) {
       want = false;
       out.phase("paused");
     } else if (s === ENDED && moved) finish();
