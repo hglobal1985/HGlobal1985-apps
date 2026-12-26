@@ -78,7 +78,7 @@ const { av } = await import("@/features/play/player/av.web.ts");
 function stage() {
   made.length = 0;
   const said: string[] = [];
-  const out: Report = { phase: (p) => said.push(p), time: (s) => said.push(`第 ${Math.round(s)} 秒`), long() {}, buffered() {}, shape() {}, live() {}, held: (m) => said.push(m ? "先靜音" : "要再點一下"), bad: () => said.push("壞了") };
+  const out: Report = { phase: (p) => said.push(p), time: (s) => said.push(`第 ${Math.round(s)} 秒`), long() {}, buffered() {}, shape() {}, live() {}, slow() {}, held: (m) => said.push(m ? "先靜音" : "要再點一下"), bad: () => said.push("壞了") };
   const e = av({ append() {} } as unknown as HTMLElement, out);
   return { e, said, v: made[0]!, a: made[1]! };
 }

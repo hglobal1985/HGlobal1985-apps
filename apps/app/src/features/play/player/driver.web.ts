@@ -70,7 +70,10 @@ export function makeDriver(out: Report): Driver {
   const put = (k: Kind, s: Start, play: boolean) => {
     const old = now;
     const e = face(k);
-    if (old && old !== k) made[old]?.e[instead ? "pause" : "stop"]();
+    if (old && old !== k) {
+      made[old]?.e[instead ? "pause" : "stop"]();
+      out.slow(false); // 舊的那一個說的話已經不聽了
+    }
     if (k === "yt") framed = o;
     e.load(s, play);
   };
@@ -124,6 +127,7 @@ export function makeDriver(out: Report): Driver {
       cur()?.rate(x);
     },
     mute: (on) => cur()?.mute(on),
+    raw: (on) => cur()?.raw?.(on),
     wake: () => get("av").wake?.(),
     stop() {
       for (const m of Object.values(made)) m.e.stop();

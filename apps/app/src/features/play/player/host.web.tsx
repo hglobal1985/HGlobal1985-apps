@@ -70,6 +70,10 @@ export default function PlayerHost() {
   useLockScreen();
   useAgain(reels);
   useCleanUp(view, mine, reels);
+  // 小視窗、小圓球放不下 YouTube 原本的畫面：縮小就收回去。
+  useEffect(() => {
+    if (view !== "page" && view !== "full" && n.raw) player.raw(false);
+  }, [view, n.raw]);
   const mount = useRef<HTMLDivElement>(null);
   useEffect(() => player.mount(mount.current), []);
 
@@ -81,8 +85,8 @@ export default function PlayerHost() {
   const isBall = view === "small" && kind === "ball";
   const top = isMini ? MINI_BAR : 0;
   const ratio = n.ratio ?? 16 / 9;
-  // 圓球裡的影片填滿圓圈，其他地方整支看得到。
-  const pic = isBall ? { w: Math.round(at.h * Math.max(ratio, 1)), h: Math.round(at.h * Math.max(1, 1 / ratio)) } : fitBox(at.w, at.h - top, ratio);
+  // 圓球裡的影片填滿圓圈，其他地方整支看得到。這一塊一定要剛好是影片的大小：YouTube 的標題、標誌就是靠它裁掉的（tube.ts）。
+  const pic = n.raw ? { w: at.w, h: at.h - top } : isBall ? { w: Math.round(at.h * Math.max(ratio, 1)), h: Math.round(at.h * Math.max(1, 1 / ratio)) } : fitBox(at.w, at.h - top, ratio);
   const style: CSSProperties = {
     position: "fixed", left: at.x, top: at.y, width: at.w, height: at.h, overflow: "hidden", background: video.black, transformOrigin: "50% 50%",
     zIndex: view === "full" ? z.layer : z.mini, visibility: view === "none" ? "hidden" : "visible", pointerEvents: view === "none" ? "none" : "auto",
@@ -91,11 +95,11 @@ export default function PlayerHost() {
   return (
     <div ref={box} style={style} data-player={view} {...(view === "small" ? drag.on : {})} onPointerMove={view === "small" ? drag.on.onPointerMove : (e) => e.pointerType === "mouse" && poke()}>
       {view === "page" || view === "full" ? <Blur src={n.track?.pic?.src ?? null} /> : null}
-      <div ref={mount} style={{ position: "absolute", width: pic.w, height: pic.h, left: Math.round((at.w - pic.w) / 2), top: top + Math.round((at.h - top - pic.h) / 2) }} />
+      <div ref={mount} style={{ position: "absolute", width: pic.w, height: pic.h, overflow: "hidden", left: Math.round((at.w - pic.w) / 2), top: top + Math.round((at.h - top - pic.h) / 2) }} />
       {view === "small" ? <Mini kind={kind} still={() => moving() || drag.moved()} /> : null}
       {view === "page" || view === "full" ? (
         <>
-          <Captions w={at.w} h={at.h} gap={view === "full" ? Math.max(0, (at.h - pic.h) / 2 - 90) : 0} lift={showing} />
+          {n.raw ? null : <Captions w={at.w} h={at.h} gap={view === "full" ? Math.max(0, (at.h - pic.h) / 2 - 90) : 0} lift={showing && !n.muted} />}
           <Controls />
         </>
       ) : null}

@@ -1,7 +1,8 @@
-/** 播放器外框（樣品 classic-course）：中間黃色進度圈的大按鈕，下面一條黃色進度，頭是一隻往前爬的小瓢蟲。 */
+/** 播放器外框（樣品 classic-course）：中間實心黑色的大按鈕、邊上一圈黃色進度，下面一條黃色進度，頭是一隻往前爬的小瓢蟲。 */
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { through } from "../../theme/through.ts";
+import { video } from "../../theme/tokens.ts";
 import { Icon } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button.tsx";
 import { Ladybug } from "../../ui/ladybug";
@@ -9,14 +10,14 @@ import { Press } from "../../ui/press";
 import { ProgressRing } from "../../ui/progress.tsx";
 import { Slider } from "../../ui/slider";
 import { Text } from "../../ui/text.tsx";
-import type { PlayerFrameProps } from "../types.ts";
+import { PLAY_SIZE, type PlayerFrameProps } from "../types.ts";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 /** 上面、下面暗一點，白色的字和按鈕才看得清楚；中間不蓋住畫面。 */
 const SHADE = { backgroundImage: "linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,0) 32%, rgba(0,0,0,0) 52%, rgba(0,0,0,.72))" } as object;
 const GLOW = { textShadow: "0px 1px 3px rgba(0,0,0,.6)" } as object;
 
-export default function Player({ children, progress, buffered, time, total, playing, waiting, idle, onToggle, onSeek, onSkip, lead, controls, showControls }: PlayerFrameProps) {
+export default function Player({ children, progress, buffered, time, total, playing, waiting, idle, onToggle, onSeek, onSkip, lead, controls, showControls, hold, center }: PlayerFrameProps) {
   const { c } = useTheme();
   const white = c.textOnAccent;
   return (
@@ -43,21 +44,25 @@ export default function Player({ children, progress, buffered, time, total, play
         </View>
       ) : null}
       <View style={[FILL, { alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 22 }, through]}>
-        {waiting ? (
+        {center ? (
+          center
+        ) : waiting ? (
           <View style={{ pointerEvents: "none" }}>
             <Ladybug size={56} />
           </View>
-        ) : showControls ? (
+        ) : showControls || hold ? (
           <>
-            {onSkip && !idle ? <IconButton icon="ph-arrow-counter-clockwise" label="倒退 10 秒" color={white} size={30} onPress={() => onSkip(-10)} /> : null}
+            {onSkip && !idle && showControls ? <IconButton icon="ph-arrow-counter-clockwise" label="倒退 10 秒" color={white} size={30} onPress={() => onSkip(-10)} /> : null}
             <Press label={playing ? "暫停" : "播放"} onPress={onToggle} sound={false}>
-              <ProgressRing value={progress} size={70} color={c.gold}>
-                <View style={{ width: "86%", height: "86%", borderRadius: 99, backgroundColor: white, alignItems: "center", justifyContent: "center", paddingLeft: playing ? 0 : 5 }}>
-                  <Icon name={playing ? "pause" : "play"} size={32} color={c.accent} />
-                </View>
-              </ProgressRing>
+              <View style={{ borderRadius: 99, backgroundColor: video.black }}>
+                <ProgressRing value={progress < 0.01 ? 0 : progress} size={PLAY_SIZE} stroke={4} color={c.gold} track="transparent">
+                  <View style={{ paddingLeft: playing ? 0 : 5 }}>
+                    <Icon name={playing ? "pause" : "play"} size={34} color={white} />
+                  </View>
+                </ProgressRing>
+              </View>
             </Press>
-            {onSkip && !idle ? <IconButton icon="ph-arrow-clockwise" label="快轉 10 秒" color={white} size={30} onPress={() => onSkip(10)} /> : null}
+            {onSkip && !idle && showControls ? <IconButton icon="ph-arrow-clockwise" label="快轉 10 秒" color={white} size={30} onPress={() => onSkip(10)} /> : null}
           </>
         ) : null}
       </View>
