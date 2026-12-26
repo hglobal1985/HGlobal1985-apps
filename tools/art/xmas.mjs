@@ -1,3 +1,4 @@
+/* global document */
 /**
  * 產生「雪夜耶誕」要用圖檔的那幾樣：桌面圖示、分享預覽圖、LINE 官方帳號的選單底圖。
  *   node --no-warnings tools/art/xmas.mjs          存到 apps/app/public/skins/xmas/

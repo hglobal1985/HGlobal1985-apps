@@ -2,17 +2,17 @@
  * 登入的那幾頁跟著節日佈景換樣子（杜杜龍 2026-12-27）。現在是哪一款問行動大學（公開的 /api/v3/skins/now），問到的記五分鐘。
  * 登入永遠最重要：問不到、太慢、看不懂，一律用平常的樣子；只有真的要畫網頁時才問，轉來轉去的那幾步完全不等。
  */
-import { isSkin } from "../../../../packages/shared/src/festival.ts";
+import { isSkin, type SkinId } from "../../../../packages/shared/src/festival.ts";
 import { SITES } from "../../../../packages/shared/src/sites.ts";
 import { XMAS_DOOR } from "../../../../packages/shared/src/skins/xmas-door.ts";
 import type { Ctx } from "../env.ts";
 
-/** 每一款節日佈景的登入頁；沒有寫的就是平常的樣子。 */
-const DOORS: Partial<Record<string, { html: string; css: string }>> = { xmas: XMAS_DOOR };
+/** 每一款佈景的登入頁：多一款就要多寫一個，不然型別檢查不會過。 */
+const DOORS: Record<SkinId, { html: string; css: string } | null> = { classic: null, xmas: XMAS_DOOR };
 const KEEP = 5 * 60_000;
 /** 最多等多久；第一次問才會等。 */
 const PATIENCE = 500;
-type Known = { skin: string; to: number; at: number };
+type Known = { skin: SkinId; to: number; at: number };
 let known: Known | null = null;
 let asking: Promise<void> | null = null;
 export const forgetSkin = (): void => void (known = asking = null);
@@ -29,7 +29,7 @@ function ask(c: Ctx): Promise<void> {
     .finally(() => void (asking = null));
   return asking;
 }
-async function skinNow(c: Ctx): Promise<string> {
+async function skinNow(c: Ctx): Promise<SkinId> {
   const now = c.now.getTime();
   if (!known) await ask(c);
   else if (now - known.at > KEEP) c.after(ask(c));
