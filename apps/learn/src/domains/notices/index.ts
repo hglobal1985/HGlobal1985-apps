@@ -12,6 +12,7 @@ import { runWatches, watches } from "./owner.ts";
 import { flushPushes } from "./push.ts";
 import { remindCourses, scheduleTick } from "./remind.ts";
 import { compat, routes } from "./routes.ts";
+import { scheduleTodo, undoSkip } from "./sched-todo.ts";
 import { tables } from "./tables.ts";
 import { remindTodos } from "./todo.ts";
 
@@ -51,4 +52,6 @@ export const notices: Domain = {
   crons,
   tables,
   watches,
+  todos: [scheduleTodo],
+  undos: { "schedule.skip": undoSkip },
 };

@@ -90,6 +90,10 @@ export const VIDEO_KINDS: readonly string[] = ["youtube", "ganjing", "vimeo", "v
 
 /** 檔案「⋯」選單有哪些、照什麼順序（後台可以改順序）。 */
 export const LOCKER_MENU = ["open", "page", "transcript", "share", "list", "download", "level", "rename", "move", "delete", "edm", "schedule"] as const;
+/** 每一項的名字（檔案的「⋯」選單和後台的順序頁都用這一份）。 */
+export const LOCKER_MENU_TEXT: Record<(typeof LOCKER_MENU)[number], string> = {
+  open: "開啟", page: "檔案頁", transcript: "AI 逐字稿", share: "分享", list: "加進清單", download: "下載", level: "誰看得到", rename: "重新命名", move: "搬到資料夾", delete: "刪除", edm: "放到中心海報", schedule: "上架成課表",
+};
 /** 只留認得的、不重複；漏掉的補在最後面：之後多了新的一項，以前存過的設定不會少一個。 */
 export function cleanMenu(v: unknown): string[] {
   const all: readonly string[] = LOCKER_MENU;

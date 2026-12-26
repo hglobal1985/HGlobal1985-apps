@@ -11,6 +11,7 @@ import { monthlyPreview, monthlyState } from "./monthly.ts";
 import { runWatches, setWatch, watchList } from "./owner.ts";
 import { vendorOf } from "./push.ts";
 import { remindMonth, remindSchedules, schedulesMissing } from "./remind.ts";
+import { askLater, skipMonth } from "./sched-todo.ts";
 
 /** 每一種通知現在怎麼響、寄不寄信（後台沒改過＝預設）。 */
 export function ruleRows(r: Pick<NoticeRules, "push" | "mail">): NoticeRuleRow[] {
@@ -99,5 +100,11 @@ export const adminRoutes: Routes = [
     return { value: s.value, ver: s.ver, undo: s.undo };
   }),
   /** 現在就提醒一次還沒上傳的中心。 */
-  post("/admin/schedule-remind", "page:schedule-remind", async (c) => remindSchedules(c, scheduleMonth(c, (await c.settings("schedule_remind")).target))),
+  post("/admin/schedule-remind", "page:schedule-remind", async (c) => {
+    const ym = scheduleMonth(c, (await c.settings("schedule_remind")).target);
+    const out = await remindSchedules(c, ym);
+    await askLater(c, ym);
+    return out;
+  }),
+  post("/admin/schedule-remind/skip", "page:schedule-remind", skipMonth),
 ];

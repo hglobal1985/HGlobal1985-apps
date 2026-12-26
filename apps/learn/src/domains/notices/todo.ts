@@ -19,8 +19,9 @@ const AGAIN_DAYS = 3;
 /** 我要處理的事；某一區壞掉只少那一段（down 寫出是哪幾段），不可以整頁失敗，也不可以說成「都處理完了」。 */
 export async function myTodos(c: Ctx): Promise<{ n: number; groups: TodoGroup[]; down: string[] }> {
   const down: string[] = [];
+  const all = todoSources();
   const groups = await Promise.all(
-    todoSources().map(async (s): Promise<TodoGroup> => {
+    [...all.filter((s) => !s.later), ...all.filter((s) => s.later)].map(async (s): Promise<TodoGroup> => {
       try {
         return { kind: s.kind, label: s.label, icon: s.icon, tint: s.tint, ...(await s.mine(c)) };
       } catch (e) {

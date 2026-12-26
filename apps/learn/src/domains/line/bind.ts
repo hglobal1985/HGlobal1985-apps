@@ -9,6 +9,7 @@ import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { audit } from "../../kernel/audit.ts";
+import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { addFriendUrl, profileOf } from "./api.ts";
 import { forgetLineIds, lineIdsOf } from "./binds.ts";
 import { hideBoundMenu, showBoundMenu } from "./menu.ts";
@@ -78,19 +79,25 @@ async function join(b: Base, member: string, line: string, was: string | null): 
   return true;
 }
 
-/** 解除這位會員全部的 LINE；已經存的檔案不受影響，之後也不會自動綁回去。回解除了幾個。 */
-export async function unbind(c: Ctx, member: string): Promise<number> {
+/** 解除這位會員全部的 LINE；已經存的檔案不受影響，之後也不會自動綁回去。回解除了幾個，按錯了可以復原。 */
+export async function unbind(c: Ctx, member: string): Promise<{ count: number; undo?: UndoInfo }> {
   if (await lockedTo(c, member)) return fail(403, "bind_locked", "寰宇創辦人的 LINE 綁定永久不可改，不能解除。");
   const lines = (await rows<{ id: string }>(c.db, "SELECT line_id AS id FROM line_binds WHERE member_id = ?", member)).map((x) => x.id);
-  if (!lines.length) return 0;
+  if (!lines.length) return { count: 0 };
+  const back = undoable(c, "line.unbind", "已解除綁定", { member, lines });
   await write(c.db, [
+    back.stmt,
     st(c.db, "INSERT OR REPLACE INTO line_left (member_id, line_id, by_id, at) SELECT member_id, line_id, ?2, ?3 FROM line_binds WHERE member_id = ?1", member, c.me.id, c.now),
     st(c.db, "DELETE FROM line_binds WHERE member_id = ?", member),
     audit(c, "line.unbind", "member", member, `${lines.length} 個`),
   ]);
   forgetLineIds(c, member);
   c.after(Promise.all(lines.map((l) => hideBoundMenu(c, l))), "LINE 選單");
-  return lines.length;
+  return { count: lines.length, undo: back.undo };
+}
+/** 復原：綁回去；這段時間已經改綁給別人的不動。 */
+export async function undoUnbind(c: Ctx, d: { member: string; lines: string[] }): Promise<void> {
+  for (const line of d.lines) await join(c, d.member, line, null);
 }
 
 /** 我的 LINE：綁了沒、加好友的網址、解除過的還是不是好友（重新綁定時從第二步開始）。 */

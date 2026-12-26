@@ -29,7 +29,7 @@ test("今天：要決定的事、壞掉的那一種只少那一段、主動提�
   await w.as("super").post("/admin/watches");
   const r = await w.as("super").get("/admin/today");
   assert.equal(r.status, 200);
-  assert.deepEqual([r.body.n, r.body.groups[0].items[0].title, r.body.down], [2, "林示範 想報名《新人第一課》", ["留言檢舉"]]);
+  assert.deepEqual([r.body.n, r.body.groups[0].items[0].title, r.body.down], [3, "林示範 想報名《新人第一課》", ["留言檢舉"]], "第三件是還沒上傳的課表，不急的排後面");
   assert.deepEqual(r.body.alerts.map((x: any) => [x.kind, x.note]), [["disk", "已用 82%"]]);
   assert.deepEqual(r.body.doing.map((x: any) => [x.label, x.done, x.total, x.note]), [["影片轉文字", 3, 4, "做到第 3 分鐘"]], "發通知這種幾秒就好的不列");
   assert.deepEqual([r.body.site.openSec, typeof r.body.site.errors], [null, "number"]);

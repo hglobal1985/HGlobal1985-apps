@@ -21,7 +21,7 @@ export function Start({ p }: { p: ReelStatsPage }) {
     <Section title="影片幾秒開始播" look="plain">
       <Card style={{ gap: sp(12) }}>
         {p.starts.length > 1 ? <Chips options={p.starts.map((x) => ({ key: x.plat, label: PLAT_LABEL[x.plat] }))} value={s.plat} onChange={setPlat} /> : <Text bold>{PLAT_LABEL[s.plat]}</Text>}
-        <CardGrid cols={3} gap={12}>
+        <CardGrid min={96} max={3} gap={12}>
           {[["滑到下一支", mean(s.next)], ["剛打開第一支", mean(s.first)], ["等不到就滑走", `${numText(n.fails + s.first.fails)} 次`]].map(([label, v]) => (
             <View key={label}>
               <Text variant="caption" tone="muted" lines={1}>
