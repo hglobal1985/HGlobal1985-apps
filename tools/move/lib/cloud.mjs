@@ -38,6 +38,8 @@ export function cloudDb(uuid) {
     uuid,
     /** 查：回 { columns, rows }（rows 是一格一格的陣列）。 */
     raw: async (sql, params = []) => (await post("raw", { sql, params }))[0].results,
+    /** 一次查好幾句：每一句各回 { columns, rows }。 */
+    many: async (sqls) => (await post("raw", { sql: sqls.join(";\n") })).map((x) => x.results),
     /** 一次送好幾句（同一個交易）。 */
     exec: (sql, o) => post("query", { sql }, o),
     run: (sql, params, o) => post("query", { sql, params }, o),
