@@ -3,7 +3,7 @@
  * 從記憶體裡的目錄做出來，目錄沒變就用上次做好的；讀它不花資料庫。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
-import type { FoundKind, RecipeCard, Unit } from "../../shared.ts";
+import { type FoundKind, type RecipeCard, type Unit, isListed } from "../../shared.ts";
 import { type Folder, type Shot, foldersOf } from "../albums/book.ts";
 import type { Attach, Brand, Catalog, Course, Lesson, Person, Series } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
@@ -50,7 +50,7 @@ function fromCatalog(cat: Catalog, rank: Rank): Doc[] {
   const out: Doc[] = [];
   const cats = (b: { cats: string[]; brands: Brand[] }) => [...b.cats, ...b.brands.map((x) => x.name)];
   for (const x of cat.list) {
-    if (x.status !== "published") continue;
+    if (!isListed(x)) continue;
     const where = [x.series?.title, x.series?.name, ...x.hosts.map((h) => h.name), x.guidanceUnit, ...cats(x), x.location, ...dayForms(x.starts), ...dayForms(x.ends)];
     const lead = x.lead?.people.map((p) => p.person.name) ?? [];
     out.push(doc({ kind: "course", x }, x.id, [x.title, x.series?.title || x.series?.name, ...lead], [...where, x.about.slice(0, 200), x.art.edm ? "EDM 海報" : ""], x.starts ?? x.createdAt.slice(0, 10), x.kind === "list"));

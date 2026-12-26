@@ -2,13 +2,14 @@
  * 照片牆：點了放大、長按開始複選、兩指打開或捏起來換一列幾張（選單裡也可以）。
  *   const wall = useWall({ shots, ratio, album: "here", more });
  *   <Screen footer={wall.footer}>{wall.view}</Screen>
+ * also＝接在下面、另外有標題的一批（搜尋的「意思相近的」）；放大時左右滑、複選，兩批算在一起。
  */
 import { useCallback, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { useLayer } from "@kit/layers";
 import { kv } from "@kit/store";
-import { Button, lazyPart, List, type MenuItem, saveImages, Text, usePinch } from "@kit/ui";
+import { Button, lazyPart, List, type MenuItem, saveImages, Section, Text, usePinch } from "@kit/ui";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { Thumb } from "./parts.tsx";
@@ -20,6 +21,7 @@ export const albumOf = (x: AlbumShot): string => x.path.split("/").slice(0, 4).j
 /** w＝縮圖用多寬顯示：放大時先墊著那一張。 */
 export const viewShot = (x: AlbumShot, w: number): ViewShot => ({ id: x.id, src: x.pic.src, title: [x.title, x.on?.replaceAll("-", "/")].filter(Boolean).join("　"), video: x.video, w, path: x.path });
 const KEY = "album:size";
+const NONE: readonly AlbumShot[] = [];
 type WallProps = {
   shots: readonly AlbumShot[];
   ratio: number;
@@ -29,8 +31,9 @@ type WallProps = {
   open?: string | null;
   more?: (() => void) | null;
   empty?: ReactNode;
+  also?: { title: string; shots: readonly AlbumShot[] };
 };
-export function useWall({ shots, ratio, album, open, more, empty }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, ratio, album, open, more, empty, also }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
   const base = Math.max(3, Math.floor(room / sp(ratio < 1 ? 122 : 116)));
@@ -47,6 +50,8 @@ export function useWall({ shots, ratio, album, open, more, empty }: WallProps): 
     [base],
   );
   const pinch = usePinch(resize);
+  const next = also?.shots ?? NONE;
+  const shots = next.length ? [...first, ...next] : first;
   // undefined＝還沒動過：網址有指到某一張就先放大那一張。
   const [zoom, setZoom] = useState<string | null>();
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
@@ -60,6 +65,18 @@ export function useWall({ shots, ratio, album, open, more, empty }: WallProps): 
   const at = shots.findIndex((x) => x.id === (zoom === undefined ? open : zoom));
   const chosen = picked ? shots.filter((x) => picked.has(x.id)) : [];
   const w = Math.round(room / cols);
+  const wall = (items: readonly AlbumShot[], last: boolean) => (
+    <List
+      items={items}
+      keyOf={(x) => x.id}
+      columns={cols}
+      gap={4}
+      rowHeight={w / ratio}
+      more={last ? more : undefined}
+      empty={last ? empty : undefined}
+      render={(x) => <Thumb x={x} w={w} ratio={ratio} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : setZoom(x.id))} onLongPress={() => toggle(x.id)} />}
+    />
+  );
   const tools: MenuItem[] = [
     { label: "照片大一點", icon: "add-circle-outline", why: cols <= 1 ? "已經最大了" : undefined, onPress: () => resize(1) },
     { label: "照片小一點", icon: "remove-circle-outline", why: cols >= base + 3 ? "已經最小了" : undefined, onPress: () => resize(-1) },
@@ -68,17 +85,13 @@ export function useWall({ shots, ratio, album, open, more, empty }: WallProps): 
   return {
     tools,
     view: (
-      <View {...pinch}>
-        <List
-          items={shots}
-          keyOf={(x) => x.id}
-          columns={cols}
-          gap={4}
-          rowHeight={w / ratio}
-          more={more}
-          empty={empty}
-          render={(x) => <Thumb x={x} w={w} ratio={ratio} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : setZoom(x.id))} onLongPress={() => toggle(x.id)} />}
-        />
+      <View {...pinch} style={{ gap: sp(14) }}>
+        {first.length || !next.length ? wall(first, !next.length) : null}
+        {also && next.length ? (
+          <Section title={also.title} icon="ph-sparkle-fill" look="plain" gap={6}>
+            {wall(next, true)}
+          </Section>
+        ) : null}
         {at >= 0 ? (
           <PhotoViewer
             shots={shots.map((x) => viewShot(x, w))}

@@ -3,7 +3,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
-import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
+import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, isListed, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
 import { type Catalog, type Course, type CourseGate, type Lesson, seriesPath } from "../catalog/index.ts";
 import { targetName } from "../achieve/badges.ts";
 import { HOMEWORK, shown } from "../find/heads.ts";
@@ -50,7 +50,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
     }
     case "series": {
       const s = cat.series.get(t.target);
-      const list = (s?.courses ?? []).filter((x) => x.status === "published" && g.course(x).see).flatMap((x) => x.learn);
+      const list = (s?.courses ?? []).filter((x) => isListed(x) && g.course(x).see).flatMap((x) => x.learn);
       const p = d && progress(d, list, today);
       return !s || !list.length || p?.old ? null : { name: s.title || s.name, now: p?.now ?? 0, href: seriesPath(s) };
     }
@@ -125,7 +125,7 @@ export async function previewTasks(c: Ctx): Promise<TaskPreview> {
   const set = body.set ? cleanTasks(body.set) : saved;
   const first = twDay(c.ms);
   // 用這種身分看得到的來挑，不可以拿總部自己的權限去看。
-  const events = cat.list.filter((x) => x.status === "published" && x.needsEnroll && x.starts && (x.ends ?? x.starts) >= first);
+  const events = cat.list.filter((x) => isListed(x) && x.needsEnroll && x.starts && (x.ends ?? x.starts) >= first);
   const days = Array.from({ length: 7 }, (_, i) => addDays(first, i)).map((day) => {
     const w: Where = { cat, g, today: day, events: events.filter((x) => (x.ends ?? x.starts!) >= day), levels, person };
     const fit = fitting(w, set, null, null);

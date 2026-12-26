@@ -2,7 +2,7 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug, isListed } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
 import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
@@ -41,12 +41,12 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     add({ ...base, group: "cover", shots: (book.covers[u.id] ?? []).map(ofRow) });
   }
   for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), course: s.courses.find((x) => x.status === "published") ?? null });
-  for (const x of cat.list) if (x.status === "published") add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, x.createdAt, x.starts) });
+  for (const x of cat.list) if (isListed(x)) add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, x.createdAt, x.starts) });
   const byBlock = new Map<string, PhotoRow[]>();
   for (const p of blocks) byBlock.set(p.target_id, [...(byBlock.get(p.target_id) ?? []), p]);
   for (const [id, photos] of byBlock) {
     const k = cat.blocks.get(id);
-    if (k?.course.status === "published") add({ group: "block", key: id, title: k.title, also: [id], sub: k.course.title, from: { title: k.course.title, path: `${k.course.path}?block=${id}` }, course: k.course, block: k, shots: photos.map(ofRow) });
+    if (k && isListed(k.course)) add({ group: "block", key: id, title: k.title, also: [id], sub: k.course.title, from: { title: k.course.title, path: `${k.course.path}?block=${id}` }, course: k.course, block: k, shots: photos.map(ofRow) });
   }
   for (const p of cat.people.values()) add({ group: "person", key: p.id, title: p.name, also: [p.id], from: { title: p.name, path: p.code ? `/${p.code}` : `/person/${p.id}` }, shots: p.photos.flatMap((x) => plain(`p-${x.id}`, { src: pubUrl(x.key, x.ver) }, "")) });
   // 同一類裡網址名稱一樣的，後面的加 -2、-3（順序固定，每次算出來都一樣）。
