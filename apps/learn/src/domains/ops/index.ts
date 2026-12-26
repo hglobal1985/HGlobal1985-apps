@@ -12,6 +12,7 @@ import { calm, scrubJob, startScrub } from "./backup/scrub.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
 import { healthPage } from "./health.ts";
+import { loginCheck, loginWatch } from "./logins.ts";
 import { enterPreview, leavePreview } from "./preview.ts";
 import { backTo, undoRelease, versionsPage, watchRelease } from "./release.ts";
 import { postSpeed } from "./speed.ts";
@@ -23,6 +24,7 @@ import { fixJobs, runNow, undoJobs } from "./work.ts";
 
 /** 健康看板上，由各個檔案自己算的燈。 */
 const LAMPS = [
+  { key: "login", label: "登入", ask: loginCheck },
   { key: "cost", label: "雲端花費", ask: costCheck },
   { key: "backup", label: "每天備份", ask: backupCheck },
   { key: "backup-id", label: "會員資料每天備份", ask: membersCheck },
@@ -79,5 +81,5 @@ export const ops: Domain = {
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
   todos: [pausedTodo, leftTodo, bigTodo],
   gone,
-  watches: [...watches, ...costWatches],
+  watches: [...watches, loginWatch, ...costWatches],
 };

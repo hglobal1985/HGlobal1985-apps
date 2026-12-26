@@ -34,7 +34,7 @@ function check([old, title, say = ""]) {
   if (/小程式/.test(say)) return { old, title, to: old, ok: true, say };
   const to = movedPath(path, search) ?? movedAdmin(path, search) ?? old;
   if (to === old && asksAt(path, search)) return { old, title, to: "查資料", ok: true, say };
-  const bad = lack(to, say === OWN);
+  const bad = lack(to, say === OWN && to === old);
   const name = PAGES.find((p) => p.path === to.split("?")[0])?.title ?? "";
   return { old, title, to, ok: !bad, say: bad ? (say === GONE ? `${GONE}，要有地方轉過去` : bad) : name };
 }
