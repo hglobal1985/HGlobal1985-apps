@@ -1,13 +1,14 @@
 /**
- * 一段影片的逐字稿，一句一筆：開始秒、結束秒、文字。關鍵字只用已經做好的逐字稿，不會主動叫人重做。
- * 逐字稿那一區（幫手 5）做好後，把 lines.of 換成真的，並在每一支做完時排一件工作：
- *   enqueue(b, { kind: "words.play", key: `words:${播放編號}`, payload: { play: 播放編號 } })
+ * 一段影片的逐字稿，一句一筆：開始秒、結束秒、文字（影片原始的秒數）。關鍵字只用已經做好的逐字稿，不會主動叫人重做；
+ * 每一支轉好時，逐字稿那一區會替每個播放編號排一件 words.play（domains/speech/after.ts），關鍵字就再讀一次。
  */
 import type { Base } from "../../kernel/base.ts";
 import type { Lesson } from "../catalog/types.ts";
+import { lessonLines } from "../speech/store.ts";
 
 export type Line = readonly [from: number, to: number, text: string];
-export const lines = { of: async (_b: Base, _l: Lesson): Promise<Line[]> => [] };
+/** 測試會換掉它。 */
+export const lines = { of: async (b: Base, l: Lesson): Promise<Line[]> => (await lessonLines(b, l)).map(([from, to, text]) => [from, to, text]) };
 
 const BLOCKS = 8;
 /** 太長的只取幾段：開頭、中間、結尾都有，總字數不超過 max。 */

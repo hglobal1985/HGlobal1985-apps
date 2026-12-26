@@ -4,6 +4,7 @@ import type { Base } from "../../kernel/base.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
 import type { Watch } from "../../kernel/sources.ts";
 import { dropFiles } from "../media/store.ts";
+import { dropForFiles } from "../speech/work.ts";
 import { forget } from "../social/forget.ts";
 
 export const BIN_DAYS = 30;
@@ -16,6 +17,7 @@ export async function erase(b: Base, list: readonly { id: string; file_key: stri
   if (!list.length) return;
   const ids = list.map((x) => x.id);
   await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids)]);
+  await dropForFiles(b, ids);
   // 同一份內容還有別人、別的地方在用的不會動；沒人用的再進一次檔案的回收桶。
   await dropFiles(b, list.flatMap((x) => [x.file_key, x.thumb_key]), "deleted", by);
 }
