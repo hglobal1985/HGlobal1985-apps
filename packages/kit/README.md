@@ -99,6 +99,7 @@ export default function CenterPage() {
 | 元件 | 說明 |
 |---|---|
 | `Field` | `label value onChange kind multiline rows max hint error right`；`kind="search"` 是搜尋框 |
+| `GrowInput`（`@kit/ui/grow-input.tsx`） | `value onChangeText size rows minHeight color`；會自己長高的輸入框（聊天、留言），iPhone 也有效 |
 | `Select` | 選一個（選項多、有說明），超過 12 個有搜尋框 |
 | `Dropdown` | 選一個（選項短、12 個以內），原地展開；`compact` 小一號 |
 | `Check` `Switch` `SwitchRow` | 勾選；開關（按了馬上生效） |
