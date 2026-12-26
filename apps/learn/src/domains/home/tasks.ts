@@ -54,7 +54,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
       const p = d && progress(d, list, today);
       return !s || !list.length || p?.old ? null : { name: s.title || s.name, now: p?.now ?? 0, href: seriesPath(s) };
     }
-    case "reels": return { name: "", now: d?.reels ?? 0, href: "/reels" };
+    case "reels": return { name: "", now: d?.reels ?? 0, href: "/" };
     case "schedule": {
       const slug = w.person.unit && cat.slugOf.get(`center:${w.person.unit}`);
       return w.person.unit ? { name: "", now: did("schedule"), href: `/${slug ?? `center/${w.person.unit}`}` } : null;

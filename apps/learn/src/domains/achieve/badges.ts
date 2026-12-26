@@ -6,7 +6,7 @@ import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm, twDay, wordsOf } from "../../shared.ts";
-import type { Catalog } from "../catalog/index.ts";
+import { type Catalog, type CourseGate, seriesPath } from "../catalog/index.ts";
 import { type BadgeRow, badgeRows } from "./data.ts";
 import { factsOf } from "./facts.ts";
 import { checkBadges, track } from "./uses.ts";
@@ -22,13 +22,34 @@ export function targetName(cat: Catalog, b: Pick<BadgeRow, "kind" | "target">): 
 }
 const base = (cat: Catalog, b: BadgeRow) => ({ id: b.id, title: b.title, about: b.about || badgeLine(b, targetName(cat, b)), icon: b.icon, kind: b.kind, goal: b.goal, unit: b.unit || (badgeKind(b.kind)?.unit ?? ""), target: b.target, level: b.level });
 
+/** 指定的教材、課、系列在哪一頁；他看不到的是 null（那一枚就不列出來）。沒有指定東西的是空字串。 */
+function placeOf(cat: Catalog, g: CourseGate, b: BadgeRow): string | null {
+  const what = badgeKind(b.kind)?.target;
+  if (what === "lesson") {
+    const l = cat.plays.get(b.target)?.find((x) => g.lesson(x).open);
+    const no = l?.course.nos.get(l.id);
+    return l ? (no ? `${l.course.path}?${no}` : l.course.path) : null;
+  }
+  if (what === "course") {
+    const x = cat.courses.get(b.target);
+    return x && g.course(x).see ? x.path : null;
+  }
+  if (what === "series") {
+    const s = cat.series.get(b.target);
+    return s?.courses.some((x) => g.course(x).see) ? seriesPath(s) : null;
+  }
+  return "";
+}
 /** GET /badges：還沒拿到的寫目前做到多少；以前拿到、現在停發的也留著。 */
 export async function myBadges(c: Ctx): Promise<MyBadges> {
-  const [cat, book, had, now] = await Promise.all([c.catalog(), badgeRows(c), rows<{ badge_id: string; at: string }>(c.db, "SELECT badge_id, at FROM member_badges WHERE member_id = ?", c.me.id), factsOf(c, c.me.id)]);
+  const [cat, g, book, had, now] = await Promise.all([c.catalog(), c.gate(), badgeRows(c), rows<{ badge_id: string; at: string }>(c.db, "SELECT badge_id, at FROM member_badges WHERE member_id = ?", c.me.id), factsOf(c, c.me.id)]);
   const at = new Map(had.map((r) => [r.badge_id, r.at]));
-  const items = book
-    .filter((b) => (b.active || at.has(b.id)) && badgeKind(b.kind))
-    .map((b): MyBadge => ({ ...base(cat, b), group: badgeKind(b.kind)!.group, now: at.has(b.id) ? b.goal : Math.min(b.goal, now(b)), at: at.get(b.id) ?? null }));
+  const items = book.flatMap((b): MyBadge[] => {
+    const group = badgeKind(b.kind)?.group;
+    const path = placeOf(cat, g, b);
+    if (!group || !(at.has(b.id) || (b.active && path !== null))) return [];
+    return [{ ...base(cat, b), group, now: at.has(b.id) ? b.goal : Math.min(b.goal, now(b)), at: at.get(b.id) ?? null, path: path || null }];
+  });
   // 條件已經到了、只是還沒發的，馬上補發。
   if (!c.viewing && items.some((x) => !x.at && x.now >= x.goal)) c.after(checkBadges(c, c.me.id), "補發徽章");
   track(c, "achievements_view");
@@ -103,13 +124,6 @@ export const undos = {
       st(c.db, "INSERT OR IGNORE INTO member_badges (member_id, badge_id, at) SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]') FROM json_each(?)", d.row.id, JSON.stringify(d.got)),
     ]),
 };
-/** PUT /admin/badges { ids }：排順序。 */
-export async function orderBadges(c: Ctx) {
-  const ids = (await c.body<{ ids?: unknown }>()).ids;
-  await save(c, [st(c.db, "UPDATE badges SET pos = (SELECT key FROM json_each(?1) WHERE value = badges.id) WHERE id IN (SELECT value FROM json_each(?1))", JSON.stringify((Array.isArray(ids) ? ids : []).slice(0, 1000)))]);
-  return { ok: true };
-}
-
 /** GET /admin/badge-targets、/admin/tasks/targets?kind=lesson|course|series|event&q=：指定的是哪一個（最多 20 筆）；event＝還可以報名的活動。 */
 export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title: string; sub: string }[] }> {
   const cat = await c.catalog();

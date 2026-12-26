@@ -47,7 +47,7 @@ test("前台只能回報認得的功能；看課表、任務網址記在今天",
   assert.equal((await w.as("guest").post("/did", { what: "share" })).status, 401);
 });
 
-test("後台：新增、修改、停用、刪除、排序都能復原；會長進不來", async () => {
+test("後台：新增、修改、停用、刪除都能復原；會長進不來", async () => {
   const w = await world();
   assert.equal((await w.as("president").get("/admin/badges")).status, 403);
   assert.equal((await badge(w, { kind: "lesson", target: "沒有這一支" })).status, 400);
@@ -62,13 +62,11 @@ test("後台：新增、修改、停用、刪除、排序都能復原；會長�
   assert.equal((await w.as("partner").get<MyBadges>("/badges")).body.items.length, 1);
   await w.as("super").post(`/undo/${u.body.undo.id}`, {});
   assert.deepEqual((await list()).items[0]!.title, "第一次訂閱");
-  await w.as("super").put("/admin/badges", { ids: [two, id] });
-  assert.deepEqual((await list()).items.map((x) => x.id), [two, id]);
   w.env.DB.raw.exec(`INSERT INTO member_badges (member_id, badge_id, at) VALUES ('partner', '${id}', '2026-12-01T00:00:00.000Z')`);
   const del = await w.as("super").del<{ undo: { id: string } }>(`/admin/badges/${id}`);
   assert.deepEqual((await list()).items.map((x) => x.id), [two]);
   await w.as("super").post(`/undo/${del.body.undo.id}`, {});
-  assert.deepEqual((await list()).items.map((x) => [x.id, x.got]), [[two, 0], [id, 1]]);
+  assert.deepEqual((await list()).items.map((x) => [x.id, x.got]), [[id, 1], [two, 0]]);
 });
 
 test("抽選影片：只抽官方資源和品牌館，重複按不重抽；看完那支就拿到", async () => {
@@ -129,4 +127,17 @@ test("名次、連續天數、小樹階段的算法", () => {
   assert.equal(streakOf(new Set(["2026-12-25"]), "2026-12-25"), 1);
   assert.equal(streakOf(new Set(["2026-12-20"]), "2026-12-25"), 0);
   assert.deepEqual([0, 600, 720, 3600, 72000, 999999].map((s) => treeStage(s)), [0, 0, 1, 2, 5, 5]);
+});
+
+test("指定教材、課的徽章：看得到的寫去哪裡看，看不到的不列；已經拿到的照樣留著", async () => {
+  const w = await world();
+  const a = (await badge(w, { kind: "course", target: "c-good", title: "學完精選" })).body.id;
+  const b = (await badge(w, { kind: "course", target: "c-brand", title: "學完品牌" })).body.id;
+  const mine = async (who: string) => (await w.as(who).get<MyBadges>("/badges")).body.items.map((x) => [x.id, x.path]);
+  assert.deepEqual((await mine("super")).map((x) => x[0]), [a, b]);
+  assert.ok((await mine("super")).every((x) => String(x[1]).startsWith("/")));
+  const hidden = (await mine("outsider")).map((x) => x[0]);
+  assert.ok(!hidden.includes(b));
+  w.env.DB.raw.exec(`INSERT INTO member_badges (member_id, badge_id, at) VALUES ('outsider', '${b}', '2026-12-01T00:00:00.000Z')`);
+  assert.deepEqual((await mine("outsider")).filter((x) => x[0] === b), [[b, null]]);
 });
