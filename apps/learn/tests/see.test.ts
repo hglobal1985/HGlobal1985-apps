@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { Memory } from "../src/kernel/memory.ts";
 import { SHELL } from "./cards.ts";
 import { type Shot, WHO, leaks, mayUse } from "./see-kit.ts";
-import { PAGES, RAW, SHOTS } from "./see-shots.ts";
-import { type SeeWorld, seeWorld } from "./see-world.ts";
+import { ACTS, type Act, PAGES, RAW, SHOTS } from "./see-shots.ts";
+import { KINDS, type SeeWorld, seeWorld } from "./see-world.ts";
 
 const w = await seeWorld({ files: { "/shell.json": SHELL } });
 const GETS = (w.app.v3.routes as { method: string; path: string; need: string }[]).filter((r) => r.method === "GET");
@@ -100,4 +100,34 @@ test("檔案的出口：猜到位置也一樣，沒有簽名、沒有票就拿�
       const r = await w.as(who).raw(at);
       assert.ok(r.status >= 400, `${who} ${at} → ${r.status}`);
     }
+});
+
+// 會改到世界裡的東西，一定要放在最後。
+test("會把內容回給他的動作（打開附件、問 AI、貼網址、放進清單…）：一樣要過這一關；做完以後別人也看不到不該看的", async () => {
+  const bad: string[] = [];
+  const ok = new Set<string>();
+  const type = (a: Act) => a.s.url.replace(new RegExp(`-(${KINDS.join("|")})`), "");
+  for (const who of ["super", "president", "editor", "partner", "newbie", "consumer", "guest"])
+    for (const a of ACTS) {
+      // 一天的次數、留言太快都不是這裡要看的。
+      w.run("DELETE FROM ai_uses");
+      w.run("DELETE FROM comments WHERE body LIKE '%謝謝'");
+      const mine = (x: string) => x.replaceAll("{who}", who);
+      const at = mine(a.s.url);
+      const r = await w.as(who)[a.put ? "put" : "post"](at, JSON.parse(mine(JSON.stringify(a.body))));
+      const text = JSON.stringify(r.body);
+      const found = leaks(who, a.s, a.typed ? text.replace(/zz[a-z]+Se\w*/g, "") : text);
+      if (found.length) bad.push(`${who} ${at} ${JSON.stringify(a.body)}：出現 ${found.join("、")}`);
+      if (r.status >= 500) bad.push(`${who} ${at}：壞掉了 ${r.status} ${text.slice(0, 160)}`);
+      if (r.status < 400) ok.add(type(a));
+    }
+  // 權限大的人問過、留過言、放進清單以後，後面的人再讀一次。
+  const after = ["/ask/:kind/:id", "/cards/:id", "/comments", "/lists", "/lists/:id", "/people/:id", "/members/:id/picks", "/me", "/home", "/boot"];
+  for await (const h of shoot(w, ["partner", "consumer", "guest"], (_, path) => after.includes(path))) {
+    const found = leaks(h.who, h.s, h.body);
+    if (found.length) bad.push(`之後 ${h.who} ${decodeURIComponent(h.at)}：出現 ${found.join("、")}`);
+  }
+  assert.deepEqual(bad, []);
+  // 別人的私密檔案（lk1、lkv）本來就誰都不行。
+  assert.deepEqual([...new Set(ACTS.map(type))].filter((x) => !ok.has(x) && !/locker|lk1|lkv/.test(x)), [], "這些動作沒有一次成功：等於沒有檢查到");
 });

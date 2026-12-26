@@ -7,6 +7,7 @@ import type { Base } from "../../kernel/base.ts";
 import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
 import { publicUrl } from "../../kernel/webpage.ts";
+import type { CourseGate } from "../catalog/access.ts";
 import { gjFind, gjPlaylist } from "../media/ganjing.ts";
 import { type Found, saveMedia, youtubeFind } from "../media/videos.ts";
 import { guessPeople } from "../studio/probe.ts";
@@ -125,8 +126,8 @@ async function pageFiles(url: string): Promise<{ name: string; files: { name: st
 }
 
 // ───────────── 合成同一種格式 ─────────────
-/** course＝要加進哪一張卡（用來標出「這張卡已經有」「加過又刪掉的」「別張卡也有」）。讀到的影片會順便記下來，發布時才認得。 */
-export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), doc: StudioDoc | null = null): Promise<FoundList> {
+/** course＝要加進哪一張卡（用來標出「這張卡已經有」「加過又刪掉的」「別張卡也有」）；g＝誰在看，「別張卡也有」只說他看得到的。讀到的影片會順便記下來，發布時才認得。 */
+export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), doc: StudioDoc | null = null, g: CourseGate | null = null): Promise<FoundList> {
   const cat = await b.catalog();
   const here = doc ? refsIn(doc) : new Map<string, string>();
   const flags = (ref: string) => {
@@ -151,7 +152,7 @@ export async function readSource(b: Base, src: Source, course = "", known: Reado
   if (got.found.length) await saveMedia(b, ...got.found).run();
   const people = await guessPeople(b, cat, got.found.map((f) => f.title));
   const at = new Map<string, string>();
-  for (const l of cat.lessons.values()) if (l.media && l.course.id !== course && !at.has(l.media.id)) at.set(l.media.id, l.course.title);
+  for (const l of cat.lessons.values()) if (l.media && l.course.id !== course && !at.has(l.media.id) && (!g || g.course(l.course).see)) at.set(l.media.id, l.course.title);
   const items = got.found.map(({ on, ...media }, i): FoundItem => ({ ref: media.id, title: media.title, on, media, file: null, people: people[i]!, same: at.get(media.id) ?? "", ...flags(media.id) }));
   return { ...src, name: got.name, items, note: got.lost ? `有 ${got.lost} 支讀不到（已刪除、設成私人，或還在處理）` : "" };
 }

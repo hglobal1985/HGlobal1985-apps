@@ -23,6 +23,12 @@ test("誰訂閱了：會員的頻道大家看得到；課程只有可以改那�
   assert.equal(await ask("president", "center", "u1"), 403);
 });
 
+test("誰說讚：留言的讚，要看得到那則留言的人才看得到", async () => {
+  w.run("INSERT INTO likes (kind, target_id, member_id, at) VALUES ('comment', 'cm-m-team-v', 'partner', ?1), ('comment', 'cc-x', 'partner', ?1)", AT);
+  const names = async (who: string, id: string) => (await w.as(who).get(`/likers?kind=comment&id=${id}`)).body.items.length;
+  assert.deepEqual([await names("newbie", "cm-m-team-v"), await names("consumer", "cm-m-team-v"), await names("guest", "cm-m-team-v"), await names("super", "cc-x")], [1, 0, 0, 0]);
+});
+
 test("還沒上架的卡不能訂閱（訂閱成功的通知會寫出名稱）；可以改它的人照舊", async () => {
   w.run("DELETE FROM notices");
   w.run("DELETE FROM follows WHERE target_id = 'x-draft'");
@@ -64,6 +70,14 @@ test("中心有幾門課、幾支影片：看不到的不算進去", async () =>
   const sub = async (who: string) => (await w.as(who).get(`/search/more?q=${encodeURIComponent("示範三")}&kind=center`)).body.items.map((x: { sub: string }) => x.sub).join();
   assert.equal(await sub("super"), "5 門課程");
   assert.equal(await sub("partner"), "3 門課程", "只有經營者看得到的、鎖獎銜的、要報名的");
+});
+
+test("照意思找：每一筆都很像的時候，也只列出他看得到的", async () => {
+  const near = async (who: string) => (await w.as(who).get(`/search/deep?q=${encodeURIComponent("記號外題")}&all=1`)).body.near.filter((x: { kind: string; title: string }) => x.kind === "course" && x.title.startsWith("記號外題")).map((x: { title: string }) => x.title.slice(4)).sort();
+  assert.deepEqual(await near("super"), ["hid", "pay", "rank", "team"], "總部");
+  assert.deepEqual(await near("partner"), ["pay", "rank", "team"]);
+  assert.deepEqual(await near("consumer"), ["pay", "rank"]);
+  assert.deepEqual(await near("guest"), ["pay", "rank"]);
 });
 
 test("私密連結的課：拿到連結的會員看得到區塊裡的照片，沒登入的不行；沒有開放的都不行", async () => {

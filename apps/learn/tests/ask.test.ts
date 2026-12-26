@@ -190,6 +190,28 @@ test("重點卡：做一次大家都看得到，按的人算一次；犯規的�
   assert.deepEqual([redo.state, redo.points.length, redo.why], ["done", 2, "這次沒有做成功，沒有扣次數，請再試一次"]);
 });
 
+test("同一段影片放在兩門課：別門課自己的講義，不會從問答、重點卡露出來", async () => {
+  const w = await speechWorld({ words: (i) => (/只回 JSON/.test(i.messages[0].content) ? CARDS(i) : answer(i)) });
+  await talk(w, "l-n1", 31);
+  // l-n1 只給事業經營者看、另外附了講義；l-g1 是大家都看得到的同一支影片。
+  w.env.DB.raw.exec(`
+    UPDATE lessons SET play_id = 'l-n1', media_id = 'yt:demoVideo01' WHERE id = 'l-g1';
+    INSERT INTO attachments (id, lesson_id, main, pos, name, kind, type, file_key, size, by_id, created_at) VALUES ('f-only', 'l-n1', 0, 0, '講義.pdf', 'file', 'pdf', 'file/demo/only.pdf', 1, 'super', '2026-12-01');
+    INSERT INTO blobs (hash, key, bytes, type, by_id, created_at) VALUES ('h-only', 'file/demo/only.pdf', 1, 'application/pdf', 'super', '2026-12-01');
+    INSERT INTO previews (hash, ext, cover, text, pages, at) VALUES ('h-only', 'pdf', 1, 1, 1, '2026-12-01');
+    INSERT INTO preview_pages (hash, page, text, find_id) VALUES ('h-only', 1, '講義裡才有的內容：列名單的三個步驟', 0);`);
+  await w.renew();
+  assert.equal((await w.as("partner").post<Asked>("/ask/lesson/l-n1", { question: "這一支在講什麼？" })).body.row.state, "done");
+  assert.match(w.texts.at(-1).messages[1].content, /講義裡才有的內容/, "問這一支的時候，附的講義也讀");
+  const seen = async (who: string, id: string) => (await w.as(who).get<AskBoard>(`/ask/lesson/${id}`)).body.items.length;
+  assert.deepEqual([await seen("partner2", "l-n1"), await seen("partner2", "l-g1"), await seen("consumer", "l-g1")], [1, 0, 0]);
+  assert.equal((await w.as("partner").post<LessonCards>("/cards/l-n1", {})).body.state, "done");
+  assert.doesNotMatch(w.texts.at(-1).messages[1].content, /講義裡才有的內容/, "重點卡是兩邊共用的，只讀兩邊都有的");
+  // 沒有講義的那一筆問的，兩邊都看得到。
+  await w.as("partner2").post<Asked>("/ask/lesson/l-g1", { question: "新人第一步該做什麼？" });
+  assert.deepEqual([await seen("consumer", "l-g1"), await seen("partner", "l-n1")], [1, 2]);
+});
+
 test("做到一半中斷：十分鐘內收尾，次數還給他", async () => {
   const w = await speechWorld({ words: answer });
   await talk(w, "l-n1", 31);

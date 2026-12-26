@@ -8,6 +8,7 @@ import type { Card } from "../../../packages/member-kit/src/index.ts";
 import { courseRows } from "../dev/seed.ts";
 import { sha256 } from "../src/kernel/http.ts";
 import { Job } from "../src/kernel/jobs.ts";
+import { fillNear } from "../src/domains/find/near.ts";
 import { makeBackup } from "../src/domains/ops/backup/make.ts";
 import { fillPages } from "../src/domains/previews/find.ts";
 import { fillFind } from "../src/domains/speech/find.ts";
@@ -60,11 +61,26 @@ export function cards(): Card[] {
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const KEYS = { MEDIA_URL_SECRET: "test-media-secret", MUX_SIGNING_KEY_ID: "see", MUX_SIGNING_PRIVATE_KEY: Buffer.from(privateKey).toString("base64") };
+/**
+ * 假的 AI。照意思找：每一句都當成一樣像，所以每一筆都會被找出來，剩下的只靠「誰看得到」擋。
+ * 問問題：把讀到的全部原樣唸回來，給它看了不該看的就會出現在回答裡。
+ */
+const AI = {
+  run: async (_: string, input: { text?: string[]; messages?: { content: string }[] }) =>
+    input.messages ? { response: input.messages.at(-1)!.content, usage: { prompt_tokens: 1, completion_tokens: 1 } } : { data: (input.text ?? []).map(() => [1, 1, 1]) },
+};
+/** 假的 YouTube：一份播放清單，裡面是每一種看不到的課都用到的那一支影片。 */
+const YT = {
+  playlistItems: () => ({ items: KINDS.map((k) => ({ contentDetails: { videoId: ytOf(k) } })) }),
+  playlists: () => ({ items: [{ snippet: { title: "範例播放清單" } }] }),
+  videos: (ids: string) => ({ items: ids.split(",").map((id) => ({ id, snippet: { title: "範例影片", publishedAt: AT }, contentDetails: { duration: "PT15M" }, status: { embeddable: true }, player: { embedWidth: "1280", embedHeight: "720" } })) }),
+};
 /** 會員中心會回答的：只有自己的裝置清單、個人頁、邀請碼。 */
 const ID = { "session/list": () => ({ list: [] }), "card/page": () => ({ name: "主人範例" }), "card/invite": () => ({ ok: true, name: "林示範" }) };
 
 export async function seeWorld(more: WorldOptions = {}) {
-  const w = await chat({ id: ID, ...more, roster: { cards: cards(), uplines: { newbie: "partner", partner: "president", partner2: "partner", [HOLDER]: "reviewer" } }, env: { ...KEYS, ...more.env } });
+  const w = await chat({ id: ID, ...more, roster: { cards: cards(), uplines: { newbie: "partner", partner: "president", partner2: "partner", [HOLDER]: "reviewer" } }, env: { ...KEYS, AI, YOUTUBE_API_KEY: "test", ...more.env } as never });
+  w.o.on((c) => (c.url.hostname === "www.googleapis.com" ? Response.json(YT[c.url.pathname.split("/").at(-1) as keyof typeof YT](c.url.searchParams.get("id") ?? "")) : null));
   w.o.on((c) => (c.url.hostname === "files.example.com" ? new Response('<title>公開文件</title><a href="/a.pdf">年度報告.pdf</a>', { headers: { "content-type": "text/html" } }) : null));
   const db = w.env.DB;
   const run = (sql: string, ...v: unknown[]) => void db.raw.prepare(sql).run(...(v as never[]));
@@ -95,7 +111,7 @@ export async function seeWorld(more: WorldOptions = {}) {
     put("previews", { hash: `hash-${k}`, ext: "pdf", cover: 1, text: 1, pages: 1, at: AT });
     put("preview_pages", { hash: `hash-${k}`, page: 1, text: inn("文件", k), find_id: 0 });
     for (const src of [`yt:${ytOf(k)}`, `mux:${s}`]) {
-      put("transcripts", { src, state: "done", lane: "batch", parts: 1, have_json: "[[0,0]]", summary: inn("摘要", k), sum_at: AT, created_at: AT, updated_at: AT, done_at: AT });
+      put("transcripts", { src, state: "done", lane: "batch", parts: 15, have_json: "[[0,14]]", summary: inn("摘要", k), sum_at: AT, created_at: AT, updated_at: AT, done_at: AT });
       put("transcript_parts", { src, part: 0, lines_json: JSON.stringify([[1, 4, inn("字幕", k)], [40, 44, inn("後面", k)]]), find_id: 0 });
     }
     for (const id of ["v", "s"]) {
@@ -175,6 +191,7 @@ export async function seeWorld(more: WorldOptions = {}) {
   const job = new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 12);
   await fillFind(job);
   await fillPages(job);
+  await fillNear(job);
   // 備份以後才不見的：比對的時候會一筆一筆寫出來。
   const GONE: [table: string, row: Record<string, unknown>][] = [
     ["locker_files", { id: "zz-1", owner_id: HOLDER, folder_id: "", kind: "file", name: PRIVATE.file, level: "private", code: "2026-zz1", by_id: HOLDER, source: "upload", created_at: AT, updated_at: AT }],

@@ -4,7 +4,7 @@
  * mark 的意思看 see-kit.ts 的 Shot；{room}＝測試世界裡主人和別人的那一間聊天室。
  */
 import { type Shot, each, mark, plain, whole } from "./see-kit.ts";
-import { BACKUP, HOLDER, HOLDER_CODE, INVITE, LOOSE, out, secret, ytOf } from "./see-world.ts";
+import { BACKUP, HOLDER, HOLDER_CODE, INVITE, KINDS, type Kind, LOOSE, out, secret, ytOf } from "./see-world.ts";
 
 const q = encodeURIComponent;
 const HIS = `r2:locker/${HOLDER}/lkv.pdf`;
@@ -67,7 +67,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/imports/picker": bare, "/imports/courses/:id": each((k) => [`/imports/courses/x-${k}`], true), "/imports/syncs": bare, "/imports/syncs/:id/found": whole("/imports/syncs/sy-1/found"), "/imports/dups": bare,
   // ── AI、逐字稿、文件 ──
   "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare,
-  "/ask/:kind/:id": [...whole("/ask/person/p1"), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))],
+  "/ask/:kind/:id": [...whole("/ask/person/p1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))],
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
   "/speech/lesson/:id": each((k) => [`/speech/lesson/m-${k}-v`, `/speech/lesson/m-${k}-s`], true), "/speech/lesson/:id/text.txt": each((k) => [`/speech/lesson/m-${k}-v/text.txt`], true),
   "/speech/file/:id": whole("/speech/file/lkv", "/speech/file/lka"), "/speech/file/:id/text.txt": whole("/speech/file/lkv/text.txt"), "/me/glossary": bare,
@@ -108,6 +108,22 @@ export const SHOTS: Record<string, Shot[]> = {
   "/admin/words": bare, "/admin/words/lessons": bare, "/admin/words/lessons/:id": each((k) => [`/admin/words/lessons/m-${k}-v`], true),
 };
 SHOTS["/photos/:id"] = each((k) => [`/photos/ph-${k}`, `/photos/c-x-${k}-edm`], true);
+
+/** 不是「讀」的網址，但會把內容回給他的動作（打開附件、問 AI、貼網址、放進清單…）：一樣要過「誰看得到」。{who}＝他自己的編號；typed＝影片編號是他自己貼的，不算漏。 */
+export type Act = { s: Shot; body: Record<string, unknown>; put?: true; typed?: true };
+const act = (list: Shot[], body: Record<string, unknown>, put?: true): Act[] => list.map((s) => ({ s, body, ...(put ? { put } : {}) }));
+const by = (f: (k: Kind) => [url: string, body: Record<string, unknown>], put?: true): Act[] => KINDS.flatMap((k) => act([{ url: f(k)[0], k }], f(k)[1], put));
+const QUESTION = "重點是什麼？";
+export const ACTS: Act[] = [
+  ...by((k) => [`/materials/f-m-${k}-f/open`, {}]), ...by((k) => [`/materials/f-m-${k}-f/open`, { play: true }]), ...by((k) => [`/depot/files/f-m-${k}-f/open`, {}]), ...act(whole("/depot/files/lk1/open", "/depot/files/f-lk1/open"), {}),
+  ...by((k) => [`/ask/lesson/m-${k}-v`, { question: QUESTION }]), ...by((k) => [`/ask/course/x-${k}`, { question: QUESTION }]), ...act(mark({ mix: true }, whole("/ask/course/x-mix")), { question: QUESTION }),
+  ...KINDS.flatMap((k) => act([{ url: `/ask/person/q-${k}`, k, person: true }], { question: QUESTION })), ...by((k) => [`/cards/m-${k}-v`, {}]),
+  ...by((k) => ["/comments", { kind: "play", id: `m-${k}-v`, body: "@記 謝謝" }]), ...by((k) => ["/comments", { kind: "course", id: `x-${k}`, body: "謝謝" }]), ...by((k) => ["/like", { kind: "play", id: `m-${k}-v` }]), ...by((k) => ["/follow", { kind: "course", id: `x-${k}` }]),
+  ...by((k) => ["/lists/li-{who}/items", { kind: "course", id: `x-${k}`, put: false }], true), ...by((k) => ["/lists/li-{who}/items", { kind: "course", id: `x-${k}`, put: true }], true), ...act(mark({ mine: true }, whole("/lists/li-partner/copy")), {}), ...act(whole("/members/picks"), { lists: ["li-{who}"], courses: KINDS.map((k) => `x-${k}`) }),
+  ...by((k) => [`/studio/lessons/m-${k}-v/picks`, {}]), ...[...by((k) => ["/studio/probe", { url: `https://youtu.be/${ytOf(k)}` }]), ...act(whole("/imports/read"), { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01" })].map((x): Act => ({ ...x, typed: true })), ...act(mark({ mix: true }, whole("/imports/read")), { url: "https://files.example.com/", course: "x-mix" }),
+  ...by((k) => [`/courses/x-${k}/open`, {}]), ...by((k) => [`/lessons/m-${k}-v/played`, {}]), ...by((k) => ["/orders", { course: `x-${k}` }]),
+  ...act(whole("/locker/files/lk1/grab", "/locker/files/lk1/publish", "/speech/file/lkv/start"), {}), ...act(whole("/locker/restore", "/locker/delete"), { ids: ["lk1"] }), ...act(whole("/locker/move"), { ids: ["lk1"], folder: "" }), ...act(whole("/locker/level"), { ids: ["lk1"], level: "public" }),
+];
 
 /** 整頁打開（分享出去的預覽卡、伺服器先畫好的第一屏）。 */
 export const PAGES: Shot[] = [

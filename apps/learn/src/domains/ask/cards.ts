@@ -19,7 +19,7 @@ import { readySet } from "../speech/store.ts";
 import { CUT, REST, STUCK_MS, userOf } from "./board.ts";
 import { type Passage, evidence, fit, placeOf } from "./read.ts";
 import { readAll } from "./run.ts";
-import { canRead } from "./target.ts";
+import { canRead, papersOfAll } from "./target.ts";
 import { READ_CHARS, guarded } from "./write.ts";
 
 type Row = { play_id: string; state: "work" | "done" | "failed"; points_json: string; quiz_json: string; why: string; ver: number; by_id: string; at: string; edit_id: string | null; edit_at: string | null };
@@ -67,7 +67,7 @@ async function at(c: Ctx): Promise<At> {
   const l = cat.lessons.get(c.params["id"]!) ?? notFound("這一筆教材");
   const gate = g.lesson(l, true);
   if (!gate.open) return fail(403, "locked", gate.text || "可以看這一筆的人才看得到重點");
-  return { l, edit: reach.materials(l.course), can: await canRead(c, ready, l) };
+  return { l, edit: reach.materials(l.course), can: await canRead(c, ready, l, papersOfAll(cat, l)) };
 }
 async function view(c: Ctx, a: At, r: Row | null): Promise<LessonCards> {
   const [[left], room, cards] = await Promise.all([leftOf(c, userOf(c), ["cards"]), hasRoom(c), c.roster.cards([r?.by_id, r?.edit_id].filter((x): x is string => !!x))]);
@@ -121,7 +121,8 @@ export async function makeCards(c: Ctx): Promise<LessonCards & { undo?: { id: st
 async function build(b: Base, l: Lesson, back: () => Promise<unknown>, had: Row | null): Promise<void> {
   let why = "";
   try {
-    const reading = await readAll(b, [l], { papers: true });
+    const cat = await b.catalog();
+    const reading = await readAll(b, [l], { papers: (x) => papersOfAll(cat, x) });
     if (!reading.passages.length) throw new Error("逐字稿讀不到內容");
     const text = evidence(reading, fit(reading.passages, l.title, READ_CHARS));
     const raw = await ask(b, { job: "cards", system: GUIDE, prompt: `影片「${l.title}」：\n\n${text}\n\n（內容到這裡結束）請照格式回 JSON。`, maxTokens: 2200 });
