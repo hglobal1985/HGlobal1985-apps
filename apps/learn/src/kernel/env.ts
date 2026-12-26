@@ -15,10 +15,6 @@ export interface Env {
   CHAT_ROOM?: DoNamespace;
   CHAT_INBOX?: DoNamespace;
   MEDIA: R2Bucket;
-  /** 舊網站的資料庫和檔案桶：整份留著只能看；只有會員刪除帳號時才會動（domains/ops/old-db.ts）。 */
-  OLD_DB?: D1Database;
-  OLD_CHAT?: D1Database;
-  OLD_MEDIA?: R2Bucket;
   /** 兩款 App 共用的設定（上傳壓縮），也拿來存 snapshot。 */
   SHARED: KVNamespace;
   /** 比較重的背景工作（一次兩件）／通知推播（一次十件）。 */
