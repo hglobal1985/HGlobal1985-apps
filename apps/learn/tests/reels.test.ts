@@ -6,6 +6,7 @@ import { atOf, dayClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
 import { slotsOf } from "../src/domains/reels/weave.ts";
+import { apartVideos, type Clip, pickClips, sameVideo } from "../src/domains/reels/clips.ts";
 import { readLine, writeLine } from "../src/domains/reels/cursor.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { courseRows } from "../dev/seed.ts";
@@ -38,10 +39,10 @@ async function slide(w: World, who: string, n: number, q = "tab=for") {
 const clip = (w: World, id: string, kind: string, target: string, more = "") =>
   w.env.DB.raw.exec(`INSERT INTO clips (id, kind, target_id, pos, title, file_key, cover_key, seconds, width, height, hidden, created_at, updated_at) VALUES ('${id}', '${kind}', '${target}', 1, '開場 ${id}', 'clip/${id}.mp4', 'clip/${id}.webp', 50, 720, 1280, ${more || 0}, '', '')`);
 /** 多放幾門課進去（一門兩支影片），看得出來有沒有排散。 */
-async function more(w: World, n: number) {
+async function more(w: World, n: number, seriesOf = (i: number): string => (i % 2 ? "s-good" : "s-new")) {
   for (let i = 0; i < n; i++) {
     const lessons = [1, 2].map((k) => ({ id: `m${i}-${k}`, title: `多的影片 ${i}-${k}`, media: `yt:more${i}v${k}`, seconds: 600 }));
-    await w.env.DB.batch(courseRows(w.env.DB, { id: `m${i}`, no: 100 + i, title: `多的課 ${i}`, kind: "list", series: i % 2 ? "s-good" : "s-new", url: `m${i}`, lessons }));
+    await w.env.DB.batch(courseRows(w.env.DB, { id: `m${i}`, no: 100 + i, title: `多的課 ${i}`, kind: "list", series: seriesOf(i), url: `m${i}`, lessons }));
   }
   await changed(w);
 }
@@ -108,7 +109,7 @@ test("訪客看過的記在他的手機：下次打開先給沒看過的", async
   assert.equal(seenMark("abc~2"), seenMark("abc"), "第二輪的也算同一支");
 });
 
-test("開場短影音：排在最前面、每張大卡最多一支、不和上次一樣、收起來的不放；還沒有短片時先用串流的影片", async () => {
+test("開場短影音：排在最前面、先不同的大卡、沒看過的先、都看過了從最久以前看的再播；看不到的、收起來的不放", async () => {
   const w = await world({ env: { MUX_SIGNING_KEY_ID: "", MUX_SIGNING_PRIVATE_KEY: "" } as never });
   assert.equal(reels(await feed(w, "guest"))[0]!.kind, "lesson");
   for (const n of [1, 2, 3]) clip(w, `s${n}`, "series", "s-short");
@@ -116,14 +117,105 @@ test("開場短影音：排在最前面、每張大卡最多一支、不和上�
   clip(w, "g2", "series", "s-good", "1");
   clip(w, "n1", "series", "s-night");
   await changed(w);
+  const ids = async (cookie: string, q = "tab=for") => reels(await feed(w, "guest", q, { cookie })).map((r) => (r.kind === "clip" ? r.target.id : "影片"));
   for (let i = 0; i < 12; i++) {
-    const list = reels(await feed(w, "guest", "tab=for", { cookie: "hg_clip=s1.s2" }));
-    const clips = list.filter((r) => r.kind === "clip");
-    assert.deepEqual([list[0]!.kind, list[1]!.kind, list[2]!.kind], ["clip", "clip", "lesson"], "只有兩張大卡看得到，每張一支");
-    assert.deepEqual(clips.map((r) => r.target.id).sort(), ["g1", "s3"], "沒看過的先");
+    const f = reels(await feed(w, "guest"));
+    const clips = f.slice(0, 4);
+    assert.deepEqual(clips.map((r) => r.target.id).sort(), ["g1", "s1", "s2", "s3"], "只有兩張大卡看得到，有幾支放幾支");
+    assert.equal(clips.slice(0, 2).some((r) => r.target.id === "g1"), true, "前兩支是不同的大卡");
     assert.ok(clips.every((r) => r.source.type === "mp4" && r.poster && r.end === 50));
+    assert.equal(f[4]!.kind, "lesson", "後面照舊接推薦");
+    // 手機記得最近看過的（最近的在前面）：沒看過的先，看過的排後面、越久以前看的越前面。
+    const next = await ids("hg_clip=s2.s1");
+    assert.deepEqual([next.slice(0, 2).sort(), next.slice(2, 5)], [["g1", "s3"], ["s1", "s2", "影片"]]);
+    assert.deepEqual((await ids("hg_clip=s3.g1.s2.s1")).slice(0, 5), ["s1", "s2", "g1", "s3", "影片"], "都看過了：從最久以前看的開始");
   }
-  assert.equal(reels(await feed(w, "guest", "tab=for&keep=1")).filter((r) => r.kind === "clip").length, 2, "留著正在看的那一支時少放一支");
+  assert.deepEqual((await ids("hg_clip=s3.g1.s2.s1", "tab=for&keep=1")).filter((x) => x !== "影片").length, 4);
+  const open = reels(await feed(w, "guest", `tab=for&open=${encodeURIComponent("https://learn.test/reel/s2")}`)).filter((r) => r.kind === "clip").map((r) => r.target.id);
+  assert.deepEqual([open[0], [...open].sort()], ["s2", ["g1", "s1", "s2", "s3"]], "別人分享的那一支在最前面，後面不會再出現一次");
+});
+
+test("開場短影音：預設先播 10 支，後台可以改成 0～10；看過一輪還有新的就先放新的；很少輪到的大卡也找得到", async () => {
+  const w = await world();
+  // 看得到的影片有四百多支、分在兩百個系列，一輪只排一百多支：公益只有一支影片，常常排不到。
+  for (let i = 0; i < 200; i++) w.env.DB.raw.exec(`INSERT INTO series (id, name, created_at, updated_at) VALUES ('sx${i}', '多的系列 ${i}', '', '')`);
+  await more(w, 200, (i) => `sx${i}`);
+  for (let n = 1; n <= 6; n++) clip(w, `s${n}`, "series", "s-short");
+  for (let n = 1; n <= 7; n++) clip(w, `g${n}`, "series", "s-good");
+  await changed(w);
+  const first = async (cookie = "") => {
+    const list = reels(await feed(w, "guest", "tab=for", cookie ? { cookie } : {}));
+    const n = list.findIndex((r) => r.kind !== "clip");
+    return list.slice(0, n < 0 ? list.length : n).map((r) => r.target.id);
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = await first();
+    assert.deepEqual([a.length, new Set(a).size, new Set(a.slice(0, 2).map((x) => x[0])).size], [10, 10, 2], a.join());
+    assert.equal(a.filter((x) => x[0] === "s").length >= 4 && a.filter((x) => x[0] === "g").length >= 4, true, "兩張大卡輪流");
+    const b = await first(`hg_clip=${[...a].reverse().join(".")}`);
+    const left = [..."123456"].map((n) => `s${n}`).concat([..."1234567"].map((n) => `g${n}`)).filter((x) => !a.includes(x));
+    assert.deepEqual([b.slice(0, 3).sort(), b.slice(3)], [left.sort(), a.slice(0, 7)], "沒看過的三支先，再從最久以前看的開始");
+  }
+  for (const n of [0, 3, 10]) {
+    assert.equal((await w.as("super").put("/admin/settings/reels-settings", { change: { openers: n } })).status, 200);
+    await changed(w);
+    assert.equal((await first()).length, n);
+  }
+  await w.as("super").put("/admin/settings/reels-settings", { change: { openers: 30 } });
+  await changed(w);
+  assert.equal((await first()).length, 10, "最多 10 支");
+});
+
+test("同一支影片的兩段：不連著播；怎麼排都會連著就先只放一段", () => {
+  /** a1、a2 是 a 這支影片的兩段；沒有寫從哪支影片來的都不一樣。 */
+  const of = (list: string) => list.split(" ").filter(Boolean).map((id): Clip => ({ id, kind: "series", target: "s", title: "", file: "", cover: null, seconds: 50, w: 0, h: 0, from: /\d/.test(id) ? id[0]! : "" }));
+  const run = (list: string) => apartVideos(of(list)).map((x) => x.id).join(" ");
+  assert.equal(run("a1 b1 a2 b2"), "a1 b1 a2 b2", "本來就沒有連著：不動");
+  assert.equal(run("a1 a2 b1 c1"), "a1 b1 a2 c1");
+  assert.equal(run("b1 c1 a1 a2"), "a2 b1 c1 a1", "後面沒有別支了：放到前面的空位");
+  assert.equal(run("a1 a2"), "a1", "只有這一支影片：另一段下次再出");
+  assert.equal(run("x y"), "x y", "不知道從哪支影片來的，當成不同支");
+  assert.equal(run(""), "");
+  const [a, b] = of("a1 a2") as [Clip, Clip];
+  assert.deepEqual([sameVideo(a, b), sameVideo(a, { ...b, target: "t" })], [true, false], "別張大卡剛好同檔名的不算");
+});
+
+test("挑開場短影音：只剩一支影片沒看過時，第二支換別支，不會少放", () => {
+  const of = (id: string): Clip => ({ id, kind: "series", target: "s", title: "", file: "", cover: null, seconds: 50, w: 0, h: 0, from: id[0]! });
+  const order = [{ series: "s", brands: [], l: {} }] as unknown as Parameters<typeof pickClips>[1];
+  for (let i = 0; i < 20; i++) {
+    const got = pickClips(["a1", "a2", "b1", "b2"].map(of), order, 2, { rand: Math.random, seen: new Set(["clip:b1"]), last: ["b2"] });
+    assert.deepEqual([got[0]!.from, got[1]!.from], ["a", "b"]);
+  }
+});
+
+test("開場短影音：一支影片放了兩段，同一次盡量只出現一段；不夠 10 支才放第二段，而且不連著", async () => {
+  const w = await world();
+  /** 一支影片放兩段：v1a、v1b。 */
+  const video = (n: number, card: string) => ["a", "b"].forEach((p, i) => {
+    clip(w, `v${n}${p}`, "series", card);
+    w.env.DB.raw.exec(`UPDATE clips SET source = '影片 ${n}.mp4（從 ${i + 1}:12 開始）' WHERE id = 'v${n}${p}'`);
+  });
+  const first = async (q = "tab=for") => reels(await feed(w, "guest", q)).filter((r) => r.kind === "clip").map((r) => r.target.id);
+  const near = (list: string[]) => list.some((x, i) => i > 0 && x.slice(0, -1) === list[i - 1]!.slice(0, -1));
+  video(1, "s-short");
+  await changed(w);
+  assert.equal((await first()).length, 1, "只有一支影片：兩段會連著，先放一段");
+  for (const n of [2, 3]) video(n, "s-short");
+  for (const n of [4, 5]) video(n, "s-good");
+  await changed(w);
+  for (let i = 0; i < 20; i++) {
+    const list = await first();
+    assert.deepEqual([list.length, near(list), new Set(list.slice(0, 5).map((x) => x.slice(0, 2))).size], [10, false, 5], `先五支不同的影片：${list.join()}`);
+  }
+  for (const n of [6, 7, 8, 9, 10, 11]) video(n, n % 2 ? "s-short" : "s-good");
+  await changed(w);
+  for (let i = 0; i < 20; i++) {
+    const list = await first();
+    assert.equal(new Set(list.map((x) => x.slice(0, -1))).size, 10, `十支都是不同的影片：${list.join()}`);
+  }
+  const open = await first(`tab=for&open=${encodeURIComponent("https://learn.test/reel/v3a")}`);
+  assert.deepEqual([open[0], open.includes("v3b"), open.length], ["v3a", false, 11], "別人分享的那一支，另一段留到下次");
 });
 
 test("打開別人分享的：密碼對就播那一段；不對、下架、舊代碼都說清楚；每一種舊網址都認得", async () => {

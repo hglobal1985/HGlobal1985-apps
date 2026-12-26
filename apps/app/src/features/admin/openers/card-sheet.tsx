@@ -1,4 +1,4 @@
-/** 一張大卡的短片：最多 5 格。點短片試播；「⋯」可以改名稱、換掉、收起、換順序、刪除。 */
+/** 一張大卡的短片：最多 10 格。點短片試播；「⋯」可以改名稱、換掉、收起、換順序、刪除。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh } from "@kit/data";
@@ -39,8 +39,8 @@ export function CardSheet({ card, onPick, onClose }: { card: OpenerCard; /** 選
       <BottomSheet title={card.name} subtitle={kindText(card)} tall onClose={onClose} footer={<Button fullWidth icon="ph-plus-bold" label={room ? "從手機或電腦選影片" : `${OPENER_MAX} 支都放好了`} disabled={!room} onPress={() => onPick()} />}>
         <View style={{ gap: sp(14), paddingBottom: sp(8) }}>
           <View style={{ backgroundColor: c.accentSoft, borderRadius: 14, padding: sp(14) }}>
-            <Text tone="accent">會員每次打開，隨機看到其中一支。</Text>
-            <Text tone="accent">已經剪好的短片，也可以直接放。</Text>
+            <Text tone="accent">會員一打開，先播這些短片，每次不一樣。</Text>
+            <Text tone="accent">選好影片，就自動隨機截兩段 50 秒放進來；60 秒以內的整支放。</Text>
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", margin: -sp(5) }}>
             {cells.map((x, i) => (
@@ -74,13 +74,17 @@ export function CardSheet({ card, onPick, onClose }: { card: OpenerCard; /** 選
           <ListRow title={`${card.name} ${card.kind === "brand" ? "品牌頁" : "系列頁"}`} subtitle="按「看這個系列」會打開" href={card.path} />
         </View>
       </BottomSheet>
-      {play ? (
-        <BottomSheet title={play.title} subtitle={[`${Math.round(play.seconds)} 秒`, `${dayText(play.at)}放的`, play.source].filter(Boolean).join("・")} onClose={() => setPlay(null)}>
-          <ClipVideo auto src={play.src} from={0} to={play.seconds} label={play.title} ratio={play.ratio ?? undefined} tall={560} />
-        </BottomSheet>
-      ) : null}
+      {play ? <PlaySheet x={play} onClose={() => setPlay(null)} /> : null}
       {name ? <NameSheet x={name} onClose={() => setName(null)} /> : null}
     </>
+  );
+}
+/** 試播一支。 */
+export function PlaySheet({ x, onClose }: { x: OpenerClip; onClose: () => void }) {
+  return (
+    <BottomSheet title={x.title} subtitle={[`${Math.round(x.seconds)} 秒`, `${dayText(x.at)}放的`, x.source].filter(Boolean).join("・")} onClose={onClose}>
+      <ClipVideo auto src={x.src} from={0} to={x.seconds} label={x.title} ratio={x.ratio ?? undefined} tall={560} />
+    </BottomSheet>
   );
 }
 function NameSheet({ x, onClose }: { x: OpenerClip; onClose: () => void }) {

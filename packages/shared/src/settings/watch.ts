@@ -42,7 +42,7 @@ export type ReelRules = {
   seenHours: number;
 };
 const RULES: ReelRules = {
-  clipSec: 50, loops: 1, openers: 3,
+  clipSec: 50, loops: 1, openers: 10,
   edmEvery: 8, picksEvery: 16, promoEvery: 10, edmBack: 1, edmAhead: 99, edmUndated: true,
   mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, maxInARow: 2,
   zoneRotate: true, randomPct: 60, seriesBalance: 100,
@@ -51,7 +51,7 @@ const RULES: ReelRules = {
 };
 /** 每一格最小、最大可以填多少（後台畫面也讀這一份）。 */
 export const REEL_LIMITS: { [K in keyof ReelRules as ReelRules[K] extends number ? K : never]: [min: number, max: number] } = {
-  clipSec: [10, 600], loops: [0, 10], openers: [0, 3],
+  clipSec: [10, 600], loops: [0, 10], openers: [0, 10],
   edmEvery: [0, 100], picksEvery: [0, 100], promoEvery: [0, 100], edmBack: [0, 24], edmAhead: [0, 99],
   mixWindow: [2, 50], maxSameCourse: [1, 10], maxSameSeries: [1, 10], maxInARow: [1, 20],
   randomPct: [0, 100], seriesBalance: [0, 100],
