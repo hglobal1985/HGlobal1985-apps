@@ -1,7 +1,7 @@
 /** 首頁：小樹、三件小事自己判斷、果實、三步上手；找課的標題列、系列頁、品牌頁、依類別挑。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type BrandPage, type FindPage, type FindPerson, type HomePage, type SeriesPage, TASKS, type Task, type TaskOptions, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
+import { type BrandPage, type CardsDoc, type CardsTiles, type CardsVer, type FindPage, type FindPerson, type HomePage, type SeriesPage, TASKS, type Task, type TaskOptions, type TaskPreview, cleanTasks, iso, pickTasks, reordered, taskDue, taskLine, twDay } from "../src/shared.ts";
 import { strip } from "../src/domains/find/series.ts";
 import { type World, world } from "./world.ts";
 
@@ -124,6 +124,29 @@ test("找課：標題列照設定的順序和名稱；系列兩張以上才是�
   const g = (await w.as("super").get<FindPage>("/find")).body;
   assert.deepEqual(g.heads.slice(0, 2).map((x) => x.title), ["廚房", "寰宇課程"]);
   assert.equal((await w.as("consumer").get<FindPage>("/find")).body.heads.some((x) => x.key === "centers"), false);
+});
+
+test("課程卡的標記和順序：排過的在前面、新的接在後面；倒數一定要有天數；存了馬上生效、可以復原", async () => {
+  const w = await world();
+  const me = w.as("super");
+  const ids = async () => (await me.get<FindPage>("/find")).body.heads.find((x) => x.key === "courses")!.tiles.map((x) => x.id);
+  const had = await ids();
+  assert.ok(had.length > 1);
+  const last = had.at(-1)!;
+  const page = (await me.get<{ value: CardsDoc; ver: CardsVer }>("/admin/cards")).body;
+  assert.equal((await me.put("/admin/cards", { change: { ribbons: { soon: { on: true, text: "快開始了" } } } })).status, 400);
+  const r = await me.put<{ value: CardsDoc; undo: { id: string } }>("/admin/cards", { change: { tiles: { list: reordered(page.value.tiles.list, [last]) }, ribbons: { now: { on: true, text: "進行中" } } }, ver: page.ver });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await ids(), [last, ...had.slice(0, -1)]);
+  assert.equal(r.body.value.ribbons.done.text, "已聽完", "沒改到的標記不動");
+  const t = (await me.get<CardsTiles>("/admin/cards/tiles")).body;
+  assert.equal(t.courses[0]!.id, last);
+  assert.ok(t.brands.length > 0 && t.names.courses);
+  assert.equal((await me.put("/admin/cards", { change: { tiles: { list: [] } }, ver: page.ver })).status, 409);
+  await me.post(`/undo/${r.body.undo.id}`);
+  assert.deepEqual(await ids(), had);
+  assert.equal((await w.as("secretary").get("/admin/cards")).status, 403);
+  assert.deepEqual(reordered(["a", "x", "b"], ["b", "a"]), ["b", "a", "x"], "暫時看不到的留著");
 });
 
 test("系列頁、品牌頁、依類別挑", async () => {

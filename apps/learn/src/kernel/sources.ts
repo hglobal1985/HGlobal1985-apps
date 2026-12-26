@@ -31,6 +31,8 @@ export type Watch = Pick<WatchItem, "kind" | "group" | "label" | "desc" | "link"
   everyH?: number;
   /** 通知的標題；n＝新的有幾筆。 */
   title: (n: number) => string;
+  /** 一鍵處理（例如全部再試一次）：做完這一種就先歸零，下次檢查再重新算。回一句話。 */
+  fix?: { label: string; run: (c: Ctx) => Promise<string> };
   /** 目前還在的每一筆：k＝認得出同一筆的代號、label＝給人看的（可以空白）。查不到就丟錯誤，不可以回空的。 */
   run: (b: Base) => Promise<{ k: string; label: string }[]>;
 };

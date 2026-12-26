@@ -16,7 +16,8 @@
   "workers_dev": false,
   "preview_urls": false,
   // 資料庫在新加坡：讓程式在資料庫旁邊跑，一次請求只過一次海。
-  "placement": { "mode": "smart" },
+  // 資料庫都在新加坡：程式也固定在旁邊跑（"smart" 要累積一陣子流量才會搬過去，剛上線那段會慢）。
+  "placement": { "region": "aws:ap-southeast-1" },
   "d1_databases": [
     // ROSTER 的編號要和 wrangler.roster.jsonc 那一份相同。
     { "binding": "ROSTER", "database_name": "hg-roster", "database_id": "b15288eb-7c32-401b-b678-497a05f96503", "migrations_dir": "migrations-roster" },

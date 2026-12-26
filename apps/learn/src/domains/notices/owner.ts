@@ -7,7 +7,9 @@
  * - 「等你決定」的第一次檢查只記下現有的、不通知：搬家、新上線那天不要一次倒一大堆。數字在「今天」看得到。
  */
 import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
+import { notFound } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
 import { notified } from "../../kernel/notify.ts";
 import { holders } from "../../kernel/org.ts";
@@ -83,8 +85,16 @@ export async function watchList(b: Base): Promise<WatchItem[]> {
   const state = await stateOf(b);
   return watchSources().map((w) => {
     const s = state.get(w.kind);
-    return { kind: w.kind, group: w.group, label: w.label, desc: w.desc, link: w.link, n: s?.n ?? 0, note: s?.note ?? "", off: s?.off === 1, checkedAt: s?.checked_at ?? null };
+    return { kind: w.kind, group: w.group, label: w.label, desc: w.desc, link: w.link, n: s?.n ?? 0, note: s?.note ?? "", off: s?.off === 1, checkedAt: s?.checked_at ?? null, ...(w.fix ? { fix: w.fix.label } : {}) };
   });
+}
+/** POST /admin/watches/:kind/fix：一鍵處理，做完先歸零。 */
+export async function fixWatch(c: Ctx, kind: string): Promise<{ note: string }> {
+  const w = watchSources().find((x) => x.kind === kind);
+  if (!w?.fix) return notFound("這一種提醒");
+  const note = await w.fix.run(c);
+  await run(c.db, "UPDATE owner_watch SET n = 0, note = '' WHERE kind = ?", kind);
+  return { note };
 }
 export const setWatch = (b: Base, kind: string, off: boolean) => st(b.db, "INSERT INTO owner_watch (kind, off) VALUES (?1, ?2) ON CONFLICT(kind) DO UPDATE SET off = excluded.off", kind, +off);
 /** 24 小時內累計 least 次以上的失敗（recordIncident 記的）。 */

@@ -5,6 +5,7 @@ import { HttpError } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { iso } from "../../shared.ts";
 import { type Merge, mergePlays, openPairs, scanDups, undoDup } from "./dups.ts";
+import { checkLost, lostTodos } from "./lost.ts";
 import { routes, undoRemove } from "./routes.ts";
 import { BAD, type Raw, nextRun, runSync } from "./sync.ts";
 import { asSystem } from "./system.ts";
@@ -34,6 +35,7 @@ export const imports: Domain = {
       },
     },
     "imports.dups": { label: "找重複的影片", lane: "heavy", maxTries: 2, minutes: 5, run: async (j) => { const n = await scanDups(j); return { note: `新的 ${n.fresh} 對、等決定 ${n.open} 對` }; } },
+    "imports.lost": { label: "看看影片還在不在", lane: "heavy", maxTries: 2, minutes: 5, run: async (j) => ({ note: await checkLost(j) }) },
     "imports.merge": { label: "合併重複影片的讚和留言", lane: "heavy", maxTries: 5, run: (j, p) => mergePlays(j, p as Merge) },
   },
   crons: [
@@ -47,6 +49,7 @@ export const imports: Domain = {
         return { note: `${due.length} 份` };
       },
     },
+    { name: "imports.lost", label: "看看影片還在不在（被刪、改成私人）", every: "daily@05:20", run: async (j) => void (await enqueue(j, { kind: "imports.lost", key: "lost", payload: {} })) },
     {
       name: "imports.dups", label: "找重複的影片", every: "daily@04:20",
       run: async (j) => {
@@ -57,6 +60,7 @@ export const imports: Domain = {
       },
     },
   ],
+  todos: [lostTodos],
   undos: { "imports.gone": undoRemove, "imports.dup": undoDup },
   watches: [
     {
