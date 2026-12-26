@@ -7,6 +7,7 @@ import { useTheme } from "@kit/theme";
 import { runNow, SKIN_LIST, type SkinId, skinName } from "@shared/festival.ts";
 import { FESTIVAL_MAX, FESTIVAL_TITLE, type Festival, type FestivalSettings, type How, type When } from "@shared/festival-set.ts";
 import { nextSpan, runsOf } from "@shared/festival-when.ts";
+import { twDay } from "@shared/time.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 import { HOWS, repeatText, spanText, startWhen } from "./say.ts";
@@ -70,7 +71,7 @@ function One({ x, open, onOpen, set, remove }: { x: Festival; open: boolean; onO
         </View>
       </Fold>
       <Text variant="callout" tone={x.on ? "accent" : "muted"}>
-        {!x.on ? "沒有開啟，不會換" : next ? `${next.from <= Date.now() ? "正在用" : "下一次"}：${spanText(next)}` : "日子已經過了，不會再換"}
+        {!x.on ? "沒有開啟，不會換" : next ? `${next[0] <= twDay() ? "正在用" : "下一次"}：${spanText(next)}` : "日子已經過了，不會再換"}
       </Text>
     </FormBlock>
   );

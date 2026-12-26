@@ -16,14 +16,14 @@ import { Tree } from "../tree.tsx";
 export default function Home(p: HomeProps) {
   return <HomeView {...p} />;
 }
-/** 別款佈景可以加的裝飾：scene 小樹卡的背景（字改成白色）、end 最下面。 */
-export type HomeDeco = { scene?: ReactNode; end?: ReactNode };
-export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, end }: HomeProps & HomeDeco) {
+/** 別款佈景可以加的裝飾：scene 小樹卡的背景、ink 背景上的字什麼顏色、end 最下面。 */
+export type HomeDeco = { scene?: ReactNode; ink?: string; end?: ReactNode };
+export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, ink, end }: HomeProps & HomeDeco) {
   const { sp } = useTheme();
   const { split } = useLayout();
   const first = (
     <>
-      {tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} scene={scene} /> : null}
+      {tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} scene={scene} ink={ink} /> : null}
       {now}
     </>
   );
@@ -58,12 +58,12 @@ export function HomeView({ tree, onWater, onTree, now, today, more, shelves, ext
     </View>
   );
 }
-function TreeCard({ tree, onWater, onTree, scene }: { tree: TreeState; onWater: () => void; onTree?: () => void; scene?: ReactNode }) {
+function TreeCard({ tree, onWater, onTree, scene, ink: over }: { tree: TreeState; onWater: () => void; onTree?: () => void } & Pick<HomeDeco, "scene" | "ink">) {
   const { c, sp, sz } = useTheme();
   const { say } = useSkin();
   const left = Math.max(0, tree.goal - tree.minutes);
   const ink = tree.watered ? c.accentText : c.textOnAccent;
-  const light = scene ? { color: "#FFFFFF" } : null;
+  const light = over ? { color: over } : null;
   return (
     <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12), overflow: scene ? "hidden" : undefined }}>
       {scene}

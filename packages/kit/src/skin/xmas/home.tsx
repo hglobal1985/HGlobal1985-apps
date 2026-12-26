@@ -5,5 +5,5 @@ import { Sky } from "./sky.tsx";
 import { Town } from "./town.tsx";
 
 export default function Home(p: HomeProps) {
-  return <HomeView {...p} scene={<Sky lights santa hills moon />} end={<Town />} />;
+  return <HomeView {...p} scene={<Sky lights santa hills moon />} ink="#FFFFFF" end={<Town />} />;
 }
