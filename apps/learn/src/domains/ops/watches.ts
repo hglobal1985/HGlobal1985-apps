@@ -1,24 +1,24 @@
 /** 主動提醒：網站有狀況就通知超級管理員一次（規則在 domains/notices/owner.ts）。 */
 import type { Base } from "../../kernel/base.ts";
 import type { Watch } from "../../kernel/sources.ts";
-import { SPEED_KINDS, speedAt, speedState, twDay, daysAgo } from "../../shared.ts";
+import { daysAgo, SPEED_KINDS, type SpeedKind, speedAt, speedState, twDay } from "../../shared.ts";
 import { appsDown } from "./apps.ts";
 import { backupLate } from "./backup/page.ts";
 import { errorSpike } from "./errors.ts";
-import { speedBoxes } from "./state.ts";
+import { speedBoxes } from "./speed.ts";
 import { cronStates, jobStates } from "./work.ts";
 
 const LINK = "/admin/health";
 /** 昨天全天的速度：至少 50 次才算數，避免三更半夜一兩個人很慢就通知。 */
 async function slowDays(b: Base): Promise<{ k: string; label: string }[]> {
   const day = daysAgo(1);
-  const out: { k: string; label: string }[] = [];
-  for (const kind of ["open", "play"] as const) {
-    const mine = (await speedBoxes(b, kind, day)).filter((x) => x.day === day);
+  const kinds = Object.keys(SPEED_KINDS) as SpeedKind[];
+  const list = (await speedBoxes(b, kinds, day)).filter((x) => x.day === day);
+  return kinds.flatMap((kind) => {
+    const mine = list.filter((x) => x.kind === kind);
     const half = speedAt(mine, 0.5);
-    if (mine.reduce((a, x) => a + x.n, 0) >= 50 && speedState(kind, half) === "bad") out.push({ k: `${kind}:${day}`, label: `${SPEED_KINDS[kind]}，一半的人要等 ${half} 秒` });
-  }
-  return out;
+    return mine.reduce((a, x) => a + x.n, 0) >= 50 && speedState(kind, half) === "bad" ? [{ k: `${kind}:${day}`, label: `${SPEED_KINDS[kind]}：一半的人要等 ${half} 秒` }] : [];
+  });
 }
 export const watches: Watch[] = [
   { kind: "app-down", group: "error", label: "有 App 沒有回答", desc: "行動大學、繳作業、點餐、會員中心、名冊，連續兩次（10 分鐘）沒有回答", link: LINK, title: (n) => `有 ${n} 款沒有回答`, run: appsDown },
@@ -29,7 +29,7 @@ export const watches: Watch[] = [
       return spike ? [{ k: twDay(), label: `今天已經 ${today} 次，平常一天 ${usual} 次` }] : [];
     },
   },
-  { kind: "slow", group: "error", label: "網站變慢", desc: "昨天一半的人打開網站要等 4 秒以上，或影片要等 2.5 秒以上才動", link: LINK, everyH: 12, title: () => "網站昨天變慢了", run: slowDays },
+  { kind: "slow", group: "error", label: "網站變慢", desc: "昨天一半的人打開網站、換頁或影片開始播，等的時間超過「太慢」的那條線", link: LINK, everyH: 12, title: () => "網站昨天變慢了", run: slowDays },
   {
     kind: "cron-late", group: "error", label: "自動做的事沒有做", desc: "每天、每小時該自動做的，過了時間還沒做完，或做失敗了", link: LINK, title: (n) => `有 ${n} 件自動做的事沒做成`,
     run: async (b) => (await cronStates(b)).filter((c) => c.state === "bad").map((c) => ({ k: c.name, label: c.label })),
