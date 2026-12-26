@@ -8,7 +8,7 @@ import type { Ctx } from "../env.ts";
 import { newUuid } from "./crypto.ts";
 import { batch, both, event, eventsFor, row, rows, type Stmt, st } from "./db.ts";
 import { fail } from "./errors.ts";
-import type { What } from "./what.ts";
+import { doneLabel, type What } from "./what.ts";
 
 export type Row = Record<string, SqlValue>;
 /** 通知的內容。group＝同一件事的代號：App 那邊還沒看的那一則會被換成新的，不會一直疊。 */
@@ -135,6 +135,7 @@ export class Work {
    */
   tell(member: string, type: string, n: Tell, sameThing: string | null = null): void {
     if (member === this.who.by) return;
+    this.c.news.add("soon");
     this.last.push(
       st("INSERT OR IGNORE INTO notices (member_id, type, payload_json, same, batch, at) VALUES (?, ?, ?, ?, ?, ?)", member, type, JSON.stringify(n), sameThing, this.batch, this.c.at),
       event(this.c, "notice", member),
@@ -142,6 +143,7 @@ export class Work {
   }
   /** 這件事處理好了：App 把大家手上還沒看的那一則（同一個 group）標成看過，不用再看。 */
   settled(group: string): void {
+    this.c.news.add("soon");
     this.last.push(st("INSERT INTO notices (member_id, type, payload_json, batch, at) VALUES ('', 'done', ?, ?, ?)", JSON.stringify({ group }), this.batch, this.c.at));
   }
   /** 合併帳號要自己安排兩個資料庫怎麼寫，把目前排好的拿走。 */
@@ -180,6 +182,8 @@ export class Work {
       if (/malformed JSON/i.test((e as Error).message)) return fail(409, "changed", "剛剛有人改過這筆資料，請重新打開再試一次");
       throw e;
     }
+    // 紀錄留在保險箱的（電話、生日）也用同一個批號退；本人十分鐘內按得到
+    if (who.by && canUndo(this.what)) c.did.undo = { id: `id.batch:${this.batch}`, label: doneLabel(this.what) };
     return { batch: this.batch, members: this.members };
   }
 }

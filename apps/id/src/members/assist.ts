@@ -2,6 +2,7 @@
  * 協助窗口：幫自己負責的會員改資料，直接生效、不用審核，會員會收到通知。
  * 誰負責誰只有超級管理員可以指定（中心、上手鑽石、上手白金、會後會小組、個別會員）；審核員自動負責自己的中心，總部可以幫全部的人。
  */
+import type { HelpScope as ScopeKind, HelpGroup as Group, MyScope } from "../../../../packages/shared/src/id-api.ts";
 import { isHq } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
@@ -12,9 +13,9 @@ import type { Mine } from "../route.ts";
 import { type Cond, listPeople, type ListPage, filters } from "./people-list.ts";
 import { mustPerson, type Person } from "./person.ts";
 import { type Book, placeBook, unitAt } from "./place.ts";
+export type { Group, MyScope };
 
 export type GroupKind = "platinum" | "diamond" | "meeting";
-export type ScopeKind = "center" | GroupKind | "member";
 export const SCOPE_LABEL: Record<ScopeKind, string> = { center: "中心", diamond: "上手鑽石", platinum: "上手白金", meeting: "會後會小組", member: "個別會員" };
 const isGroup = (v: unknown): v is GroupKind => v === "platinum" || v === "diamond" || v === "meeting";
 /** target：中心＝中心編號；會員＝會員編號；三種群組＝「p:上手的編號」或「t:整理過的名字」。 */
@@ -26,7 +27,6 @@ const mergesOf = (c: Ctx, scope: string): Promise<MergeRow[]> => rows<MergeRow>(
 const finalKey = (merges: MergeRow[], key: string): string => merges.find((m) => m.norm === key)?.to_norm ?? key;
 
 type GroupRow = { target: string | null; dist: string | null; label: string | null; norm: string | null; text: string | null; n: number };
-export type Group = { key: string; label: string; members: number; /** 併進來的其他寫法。 */ writings: { key: string; text: string; members: number }[] };
 /** 把同一欄實際填的分組：連到同一位（夫妻算同一組）的一組；還只有文字的，同樣寫法一組。 */
 export async function groupsOf(c: Ctx, kind: GroupKind): Promise<Group[]> {
   const [list, merges] = await Promise.all([
@@ -75,8 +75,6 @@ export async function groupSplit(c: Ctx, kind: unknown, key: string, who: Who): 
   return { ...(await w.save()), groups: await groupsOf(c, kind) };
 }
 
-/** 我負責哪些範圍。 */
-export type MyScope = { all: boolean; scopes: { scope: ScopeKind; target: string; label: string; auto?: true }[] };
 export async function myScope(c: Mine): Promise<MyScope> {
   if (isHq(c.me)) return { all: true, scopes: [] };
   const [mine, b] = await Promise.all([rows<Helper>(c.roster, "SELECT member_id, scope, target, label, at, by_id FROM helpers WHERE member_id = ?", c.me.id), placeBook(c)]);

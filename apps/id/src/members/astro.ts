@@ -1,4 +1,6 @@
 /** 從生日算出來的：星座、生命靈數九宮格。不另外存；生日隱藏，這些就跟著隱藏。 */
+import type { Rings, LifeChart } from "../../../../packages/shared/src/id-api.ts";
+export type { LifeChart };
 
 const SIGNS: [number, number, string][] = [
   // [月份, 上一個星座在這個月的最後一天, 那天以後的星座]
@@ -38,32 +40,7 @@ const toDigit = (n: number): number => {
   return v;
 };
 
-export type Rings = {
-  /** 黑圈：這個數字在出生年月日裡出現幾次。 */
-  black: number;
-  /** 黃圈：生日數（日加到剩一位）。 */
-  birthday: boolean;
-  /** 紫圈：星座數。 */
-  zodiac: boolean;
-  /** 綠圈：在天賦數裡出現幾次。 */
-  talent: number;
-  /** 紅色三角形：加總命數。 */
-  life: boolean;
-};
 
-export type LifeChart = {
-  zodiac_name: string;
-  zodiac_number: number;
-  birthday_number: number;
-  talent_numbers: number[];
-  life_number: number;
-  /** 0～9 每個數字上的圈（0 排在最下面一列 9 的右邊）。 */
-  rings: Record<number, Rings>;
-  /** 主線：九宮格裡三個數字都有標到的直線、橫線、斜線；最下面 3-6-9 遇到 0 也有標就連到 0。 */
-  lines: number[][];
-  /** 副線：中間那圈兩個都有標到的短斜線（畫虛線）。 */
-  sub_lines: [number, number][];
-};
 
 const GRID_LINES: readonly [number, number, number][] = [
   [1, 2, 3], [4, 5, 6], [7, 8, 9], [1, 4, 7], [2, 5, 8], [3, 6, 9], [1, 5, 9], [3, 5, 7],

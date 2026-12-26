@@ -10,7 +10,7 @@ export const sharersOf = (m, l) =>
 export default {
   name: "people",
   takes: ["learn.sharer_people", "learn.sharer_links", "learn.sharer_photos", "learn.sharer_codes", "learn.sharer_key_moves"],
-  skips: { "learn.sharer_defaults": "空的，從來沒用過", "learn.couple_rejects": "以前「這兩個名字不是夫妻」的記號；新的夫妻由本人登記，不再用名字猜", "learn.couple_singles": "以前「這個名字不是夫妻」的記號，同上" },
+  skips: { "learn.sharer_defaults": "空的，從來沒用過" },
   run(m) {
     const { learn, id } = m.old;
     // ── 每一種寫法 ──

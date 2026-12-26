@@ -11,13 +11,13 @@ import { updateNow } from "./watch";
 
 const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:consumer": "會員消費者", "kind:outsider": "非安麗會員", "kind:guest": "訪客" };
 
-export default function BarRows({ viewAs, name, online, newer, pre }: { viewAs: string | null; name: string | null; online: boolean; newer: boolean; pre: PreviewInfo | null }) {
+export default function BarRows({ viewAs, name, offline, newer, pre }: { viewAs: string | null; name: string | null; offline: boolean; newer: boolean; pre: PreviewInfo | null }) {
   const { c } = useTheme();
   const safe = useSafeAreaInsets();
   const rows = [
     pre ? <Row key="pre" icon="flask-outline" color={c.warning} text={["預覽版", pre.note, ...pre.changes].filter(Boolean).join("・")} button="離開" onPress={() => goAway("/preview/off")} /> : null,
     viewAs ? <Row key="as" icon="eye-outline" color={c.warning} text={`現在看到的是「${KIND[viewAs] ?? name ?? "別人"}」的畫面，只能看`} button="結束檢視" onPress={() => setViewAs(null)} /> : null,
-    online ? null : <Row key="off" icon="cloud-offline-outline" color={c.textMuted} text="現在沒有網路，看到的是剛剛存下來的內容" />,
+    offline ? <Row key="off" icon="cloud-offline-outline" color={c.textMuted} text="現在沒有網路，看到的是上次存下來的內容" /> : null,
     newer ? <Row key="new" icon="sparkles" color={c.accent} text="網站有新版了" button="馬上更新" onPress={updateNow} onClose={() => later.set(true)} /> : null,
   ].filter(Boolean);
   return <View style={{ paddingTop: safe.top, backgroundColor: c.bar, zIndex: 3 }}>{rows}</View>;

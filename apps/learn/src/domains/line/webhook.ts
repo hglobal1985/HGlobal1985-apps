@@ -169,9 +169,9 @@ async function report(b: Base, { origin, line, me }: Talk & { me: Me }, token: s
   const kinds = files.map((f) => f.kind);
   const undo = undoStmt(b, { line, member: me.id, kind: "save", label: filesLabel(kinds), data: { files: ids } });
   await undo.stmt.run();
-  const [found, days, titles, own] = await Promise.all([
+  const [found, days, own] = await Promise.all([
     kinds.includes("image") ? offersFor(b, { line, member: me.id, files: ids, until: from + pace.read }).catch(() => null) : null,
-    undoDays(b), b.settings("locker").then((s) => s.titles), files.length === 1 ? fileUrls(b, origin, me, ids) : [],
+    undoDays(b), files.length === 1 ? fileUrls(b, origin, me, ids) : [],
   ]);
   // 寰宇創辦人的一律「寰宇白金以上」，只說不問。看存成什麼，不看這一刻查不查得到他是誰。
   const level = files[0]!.level as "public";
@@ -180,7 +180,7 @@ async function report(b: Base, { origin, line, me }: Talk & { me: Me }, token: s
   return send([
     say(own[0] ? `按此開啟檔案 👉 ${own[0]}` : `按此開啟我的雲端檔案 👉 ${me.space}`),
     savedCard({
-      undo: undo.id, kinds, days, titles, greet: praiseLine(me.hello), lines: [doneLine(list), ...others], offers: found?.offers ?? [], center: found?.desk.name ?? "",
+      undo: undo.id, kinds, days, greet: praiseLine(me.hello), lines: [doneLine(list), ...others], offers: found?.offers ?? [], center: found?.desk.name ?? "",
       who: fixed ? { fixed: "platinum", badge: badge && /^https:/.test(badge) ? badge : null } : level === "public" ? {} : { now: level },
     }),
   ]);

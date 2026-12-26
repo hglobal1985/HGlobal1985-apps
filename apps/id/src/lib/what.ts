@@ -15,4 +15,10 @@ export const WHAT = {
   "member.new": "新會員註冊", "login.link": "加一種登入方式", "login.unlink": "拿掉一種登入方式", "key.add": "登記後台用的通行金鑰", "key.drop": "拿掉後台用的通行金鑰", "move": "從舊會員中心搬過來",
 } as const;
 export type What = keyof typeof WHAT;
+/** 做完時畫面下方那一句（後面接「復原」）；沒列的都是「已存好」。 */
+const DONE: Partial<Record<What, string>> = {
+  "review.approve": "已通過", "review.reject": "已退回", "dup.different": "已記下，不會再問", "name.link": "已記下", "name.merge": "已合併成同一種寫法", "name.split": "已拆開",
+  "couple.bind": "已綁定為夫妻", "couple.unbind": "已解除夫妻綁定", "me.uncouple": "已解除夫妻綁定", "unit.merge": "已合併",
+};
+export const doneLabel = (what: What): string => DONE[what] ?? "已存好";
 export const whatLabel = (what: string): string => (WHAT as Record<string, string>)[what] ?? what;

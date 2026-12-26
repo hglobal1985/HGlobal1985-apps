@@ -70,6 +70,7 @@ export { lazyPage, lazyPart } from "./lazy.tsx";
 export { copyText, fullUrl, shareIcon, shareLink, type ShareWhat } from "./share";
 export { cropImage, pickFiles, pickImages, shrinkImage, type CropBox, type Cropped, type Picked, type PickOptions } from "./files";
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
+export { saveFile } from "./save-file";
 export { saveImage } from "./save-image";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { useSwipe } from "./use-swipe.ts";

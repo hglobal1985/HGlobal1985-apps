@@ -13,11 +13,11 @@ export function List<T>({ items, render, keyOf, rowHeight = 72, gap = 0, header,
   }, [items, group, columns]);
   const rows = (g: T[]) => Math.ceil(g.length / columns);
   return (
-    <div role="list" style={{ display: "flex", flexDirection: "column", gap }}>
+    <div role="list" data-list="" style={{ display: "flex", flexDirection: "column", gap }}>
       {header}
       {items.length ? null : empty}
       {groups.map((g, i) => (
-        <Group key={keyOf(g[0]!, i)} guess={rows(g) * rowHeight + (rows(g) - 1) * gap} start={i < 2} gap={gap} columns={columns} items={g} from={i * group * columns} render={render as Row} keyOf={keyOf as KeyOf} />
+        <Group key={keyOf(g[0]!, i)} nth={i} guess={rows(g) * rowHeight + (rows(g) - 1) * gap} start={i < 2} gap={gap} columns={columns} items={g} from={i * group * columns} render={render as Row} keyOf={keyOf as KeyOf} />
       ))}
       {footer}
       {more ? <End more={more} /> : null}
@@ -27,7 +27,7 @@ export function List<T>({ items, render, keyOf, rowHeight = 72, gap = 0, header,
 type Row = (item: unknown, index: number) => ReactNode;
 type KeyOf = (item: unknown, index: number) => string | number;
 
-const Group = memo(function Group({ items, from, render, keyOf, guess, start, gap, columns }: { items: unknown[]; from: number; render: Row; keyOf: KeyOf; guess: number; start: boolean; gap: number; columns: number }) {
+const Group = memo(function Group({ items, nth, from, render, keyOf, guess, start, gap, columns }: { items: unknown[]; nth: number; from: number; render: Row; keyOf: KeyOf; guess: number; start: boolean; gap: number; columns: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(start);
   const height = useRef(guess);
@@ -49,7 +49,7 @@ const Group = memo(function Group({ items, from, render, keyOf, guess, start, ga
     return () => io.disconnect();
   }, []);
   return (
-    <div ref={box} style={near ? { display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap } : { height: height.current }}>
+    <div ref={box} data-g={nth} style={near ? { display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap } : { height: height.current }}>
       {near
         ? items.map((item, i) => (
             <div role="listitem" key={keyOf(item, from + i)} style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>

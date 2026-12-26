@@ -97,6 +97,9 @@ test("舊網址：只有數字的會員編號、舊的臨時編號都打得開�
   const digits = now.path!.slice(3);
   assert.deepEqual([(await at(`/${digits}`)).id, (await at(`/${digits}`)).to], [id, now.path]);
   assert.equal((await at("/TW9999999/nothing")).kind, "none");
+  // 自己改了網址名稱：傳出去的舊網址還是到得了
+  const next = (await put(w, "partner", `/lists/${id}`, { slug: "for-new" })).body.list.path;
+  assert.deepEqual([(await at(now.path!)).id, (await at(now.path!)).to], [id, next]);
 });
 
 test("複製別人的清單；封面：底色、底圖、內容的圖；短影音拿得到三樣以上的清單", async () => {

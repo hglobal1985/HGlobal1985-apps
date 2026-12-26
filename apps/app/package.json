@@ -35,6 +35,7 @@
     "heic2any": "^0.0.4",
     "hls.js": "^1.6.15",
     "jsqr": "^1.4.0",
+    "mediabunny": "1.66.8",
     "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",

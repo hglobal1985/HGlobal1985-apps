@@ -49,11 +49,12 @@ export class HistoryGuard {
   private cancelLeave: (() => void) | null = null;
   private cancelWatch: (() => void) | null = null;
 
-  constructor(stack: LayerStack, nav: Nav) {
+  /** first＝這一頁是新打開的時候，算第幾筆（同一個分頁裡整頁換過來的，前面還有我們的頁）。 */
+  constructor(stack: LayerStack, nav: Nav, first = 0) {
     this.stack = stack;
     this.nav = nav;
     const s = obj(nav.state());
-    if (typeof s[POS] !== "number") nav.replace({ ...s, [POS]: 0 });
+    if (typeof s[POS] !== "number") nav.replace({ ...s, [POS]: first });
     else if (s[MARK]) {
       // 重新載入時剛好停在我們多放的那一筆：面板已經不在了，退掉它（換頁程式這段時間的動作先排隊）。
       this.guard = s[POS] as number;

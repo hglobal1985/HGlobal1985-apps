@@ -2,7 +2,7 @@
 import { RosterDown } from "../../../../../packages/member-kit/src/types.ts";
 import { type Card, type Viewer, monthText } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { inserts, row, rows, write } from "../../kernel/db.ts";
+import { type Stmt, inserts, row, rows, st, write } from "../../kernel/db.ts";
 import { randomText } from "../../kernel/http.ts";
 import { readPoster, forAi } from "../ai/pictures.ts";
 import { saveImageRead } from "../albums/texts.ts";
@@ -102,6 +102,8 @@ export async function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
     clearTimeout(timer);
   }
 }
+/** 已經在 App 裡上架了：LINE 卡片上那一顆按鈕不用再上架一次。 */
+export const closeOffers = (b: Base, file: string, kind: Kind): Stmt => st(b.db, "UPDATE line_offers SET state = 'done' WHERE file_id = ? AND kind = ? AND state = 'offer'", file, kind);
 /** 這張照片以前被認成哪一張課表、EDM。 */
 export async function knownAs(b: Base, file: string): Promise<string | null> {
   const o = await row<Offer>(b.db, "SELECT * FROM line_offers WHERE file_id = ? ORDER BY state = 'done' DESC, created_at DESC LIMIT 1", file);

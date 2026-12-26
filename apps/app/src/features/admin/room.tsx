@@ -1,15 +1,15 @@
-/** 一個房間裡有哪些頁。哪一區想讓房間一打開就是自己的畫面，就在 app/admin/ 放同名的路由檔（例 content.tsx），會優先用它。 */
-import { useLocalSearchParams } from "expo-router";
+/** 一個房間裡有哪些頁。哪一區想讓房間一打開就是自己的畫面，就在 pages/admin/ 放同名的檔（例 content.tsx），會優先用它。 */
 import { useViewer } from "@kit/session";
 import { EmptyState, type IconName } from "@kit/ui";
 import { ROOMS } from "@shared/pages/index.ts";
 import { ROOM_LOOK } from "./looks.ts";
 import { RoomCards } from "./room-cards.tsx";
 import { pagesIn } from "./rooms.ts";
+import { useAdminParams } from "./pages";
 import { AdminScreen } from "./screen.tsx";
 
 export default function RoomPage() {
-  const { room } = useLocalSearchParams<{ room: string }>();
+  const { room } = useAdminParams<{ room: string }>();
   const viewer = useViewer();
   const r = ROOMS.find((x) => x.key === room);
   if (!r)

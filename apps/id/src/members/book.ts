@@ -1,4 +1,5 @@
 /** 人名簿：還沒註冊的人（上台的人、上手）。和會員同一張表，註冊以後把兩筆合起來（members/merge.ts）。 */
+import type { BookResult } from "../../../../packages/shared/src/id-api.ts";
 import { norm, splitList } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, type Who, Work } from "../lib/changes.ts";
@@ -9,6 +10,7 @@ import { cleanName } from "./create.ts";
 import { namesWork } from "./names.ts";
 import { mustPerson } from "./person.ts";
 import { savePerson } from "./save.ts";
+export type { BookResult };
 
 type Done = { batch: string | null; members: string[] };
 
@@ -64,7 +66,6 @@ function aliasWork(w: Work, id: string, now: { norm: string; name: string }[], w
 
 /** 試算表一列。空白＝不改。 */
 export type BookRow = { name: string; aliases?: string; legal_name?: string; titles?: string; rank?: string; system?: string; center?: string; platinum?: string; diamond?: string; meeting?: string; since?: string; non_amway?: string };
-export type BookResult = { row: number; name: string; result: "added" | "changed" | "same" | "skipped" | "failed"; why?: string };
 const MAP: [keyof BookRow, string][] = [["legal_name", "legal_name"], ["titles", "job_title"], ["rank", "rank"], ["system", "education_system"], ["center", "education_center"], ["platinum", "upline_platinum"], ["diamond", "upline_diamond"], ["meeting", "after_meeting_group"], ["since", "join_date"]];
 /** 匯入（一次最多 100 列，畫面分批送）：已經在的只改有填的，已經是會員的跳過，同名重複只處理第一筆。 */
 export async function bookImport(c: Ctx, list: BookRow[], who: Who): Promise<{ results: BookResult[] }> {

@@ -2,6 +2,7 @@
  * App 的登入（內部連線 session/*）。正本在這裡，App 只有抄本；App 不認得一個登入串時也來問這裡。
  * 登入沒有到期：查不到、忙不過來都不可以說成「已經登出」，只有真的結束了才說。
  */
+import type { Device } from "../../../../packages/shared/src/id-api.ts";
 import type { CheckAnswer } from "../../../../packages/member-kit/src/session.ts";
 import type { NewSession, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { appsOf } from "../apps.ts";
@@ -87,7 +88,6 @@ export async function check(c: Ctx, app: string, token: string): Promise<CheckAn
   return { ok: true, sid: x.login.id, answer: x.answer, createdAt: x.login.created_at };
 }
 
-export type Device = { id: string; name: string; platform: string; apps: { id: string; name: string }[]; how: string | null; firstAt: string; lastAt: string; current: boolean };
 /** session/list：登入與裝置。同一支手機的好幾款 App 合成一筆。 */
 export async function devices(c: Ctx, me: Login): Promise<Device[]> {
   const [live, apps] = await Promise.all([rows<Login>(c.vault, "SELECT * FROM logins WHERE member_id = ? AND ended_at IS NULL ORDER BY seen_at DESC LIMIT 500", me.member_id), appsOf(c)]);

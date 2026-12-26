@@ -9,6 +9,7 @@ import type { App } from "../kernel/app.ts";
 import type { Ctx } from "../kernel/ctx.ts";
 import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
+import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
 import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, hello, movedPath, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
@@ -106,7 +107,8 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
       if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
       return rest({ boot: null, feed: null, unread: 0 });
     });
-  const headers = pageHeaders(assets);
+  // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
+  const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
   if (reels) return inTwo(c, reelTop({ meta, assets }), late, { headers });
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。

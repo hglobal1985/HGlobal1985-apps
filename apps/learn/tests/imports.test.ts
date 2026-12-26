@@ -199,6 +199,34 @@ test("合併定案後：讚、留言、看到哪裡接到留下的那一支", as
   assert.deepEqual(w.env.WATCH.raw.prepare("SELECT play_id, lesson_id, pct FROM watch WHERE member_id = 'm-1'").all().map((r: object) => ({ ...r })), [{ play_id: pk, lesson_id: k.id, pct: 40 }]);
 });
 
+test("同一門課裡的兩支合併：以前分享的舊號碼，打得開留下的那一支", async () => {
+  const w = await world({ env });
+  const s = w.as("super");
+  videos = [{ id: vid(1), title: "年終大會完整版", on: "2026-01-05" }, { id: vid(2), title: "年終大會完整版", on: "2026-01-09" }];
+  await add(w);
+  stills.set(vid(1), "x".repeat(1000));
+  stills.set(vid(2), `${"x".repeat(1000)}y`);
+  await s.post("/imports/dups/scan", {});
+  const pair = ((await s.get("/imports/dups")).body as DupView).open[0]!;
+  assert.deepEqual([pair.a.course.id, pair.b.course.id], ["c-new", "c-new"]);
+  const no = (id: string) => Number(w.one<{ no: number }>("SELECT no FROM share_nos WHERE kind = 'l' AND course_id = 'c-new' AND target_id = ?", id).no);
+  const [stay, old] = [no(pair.b.id), no(pair.a.id)];
+  await s.post(`/imports/dups/${encodeURIComponent(pair.id)}`, { keep: "b" });
+  w.env.DB.raw.exec("UPDATE jobs SET run_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'imports.merge'");
+  await w.drain(true);
+  assert.deepEqual(w.all("SELECT no, target_id FROM share_nos WHERE no IN (?, ?) AND kind = 'l' AND course_id = 'c-new' ORDER BY no", stay, old).map((r) => r.target_id), [pair.b.id, pair.b.id]);
+  // 一般會員先看到舊的、背後換新的：等它換好。
+  w.env.MEMORY!.versionsAt = 0;
+  await w.as("guest").get("/courses/c-good");
+  await w.drain();
+  // 同一筆教材有兩個號碼：網址用小的那個，另一個轉過去，都看得到留下的那一支。
+  const page = (await w.as("consumer").get("/courses/c-new")).body as { card: { path: string }; lessons: { id: string; no: number }[]; moved: Record<string, string> };
+  const now = page.lessons.find((l) => l.id === pair.b.id)!.no;
+  assert.equal(now, Math.min(stay, old));
+  assert.equal(page.lessons.some((l) => l.id === pair.a.id), false);
+  assert.deepEqual(page.moved, { [Math.max(stay, old)]: `${page.card.path}?${now}` });
+});
+
 test("小函式：下一次的時間、網頁裡的檔案、中心、標題和畫面是不是同一支", () => {
   const now = Date.parse("2026-12-25T04:00:00Z"); // 星期五
   assert.equal(nextRun(0, null, "a", now), null);

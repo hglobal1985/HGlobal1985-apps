@@ -25,7 +25,7 @@ WHERE x.status = 'ok' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.mem
 
 /**
  * GET /comments?course=編號（整門課：每一筆教材的，加上整門課的）
- * GET /comments?kind=play|clip|course&id=編號&lesson=教材編號（只看這一個地方的）
+ * GET /comments?kind=play|clip|course|file&id=編號&lesson=教材編號（只看這一個地方的）
  * 另外可以帶 sort=top（最多讚）、size=幾則、after=下一頁、focus=一定要出現的那一則（通知點進來的）。
  */
 export async function listComments(c: Ctx): Promise<CommentPage> {
@@ -71,6 +71,7 @@ export async function knownAt(c: Ctx, at: Spot): Promise<Known[]> {
     c.gate(),
     rows<{ m: string }>(c.db, "SELECT member_id AS m, MAX(created_at) AS at FROM comments WHERE kind = ? AND target_id = ? AND status = 'ok' GROUP BY member_id ORDER BY at DESC LIMIT 100", at.kind, at.id),
   ]);
+  if (at.owner && !ids.some((r) => r.m === at.owner)) ids.unshift({ m: at.owner }); // 雲端檔案的主人
   const members = [...new Set([...speakers.map((p) => p.person.member ?? ""), ...ids.map((r) => r.m)])].filter((m) => m && !isGuest(m));
   const [who, cards] = await Promise.all([whosOf(c, g, speakers), members.length ? c.roster.cards(members).catch(() => null) : null]);
   const out = new Map<string, Known>();
@@ -93,10 +94,10 @@ export async function names(c: Ctx): Promise<{ items: MarkHint[] }> {
   return { items: (await knownAt(c, at)).filter((x) => x.m !== me).map(({ name, note, avatar }) => ({ name, note, avatar })) };
 }
 
-/** GET /likers?kind=play|clip|comment&id=：誰說讚（自己排第一，其他新的在前面）；訪客只有人數。 */
+/** GET /likers?kind=play|clip|file|comment&id=：誰說讚（自己排第一，其他新的在前面）；訪客只有人數。 */
 export async function likers(c: Ctx): Promise<Likers> {
   const [kind, id] = [c.q("kind"), c.q("id")];
-  if (!kind || !id || !["play", "clip", "comment"].includes(kind)) return fail(400, "bad", "少了編號");
+  if (!kind || !id || !["play", "clip", "file", "comment"].includes(kind)) return fail(400, "bad", "少了編號");
   if (kind !== "comment" && !(await spotOf(c, kind, id)).open) return { items: [], n: 0, guests: 0 };
   const [list, [sum]] = await many<[{ m: string }, { likes: number; guests: number }]>(
     c.db,

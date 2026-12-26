@@ -26,9 +26,11 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/my-lists", "/me/lists"],
   ["/my-list/:id", "/me/lists/:id"],
   ["/orders", "/me/orders"],
-  ["/orders/:id", "/me/orders/:id"],
-  ["/admin/orders", "/admin"],
-  ["/admin/orders/:id", "/me/orders/:id"],
+  // 一筆報名的明細頁、審核詳細頁都已經永久移除：舊通知、LINE、Email 裡的連結回到清單。
+  ["/orders/:id", "/me/orders"],
+  ["/me/orders/:id", "/me/orders"],
+  ["/admin/orders", "/me/orders?tab=wait"],
+  ["/admin/orders/:id", "/me/orders?tab=wait"],
   ["/invite", "/me/invite"],
   ["/space", "/channel"],
   ["/locker-join", "/me/space"],
@@ -91,7 +93,7 @@ function needsSearch(path: string, search: string): boolean {
  * 網站自己的頁面（看網址第一段）。其他的都要問伺服器「這是什麼」：
  * /013、/013/5、/TW…、/icook/001、/course/88、/series/名稱，和要查資料的舊網址（/comments/…、/learn/…、/locker/…）。
  */
-const FIXED = /^\/(home|find|chat|me|admin|album|rank|listen|files|tag|channel|recipes|f|r|reel|studio|join|review-invite|line|gate|login|privacy|terms|support|dev|assets|office|_expo|_hg)(\/|$)|^\/course\/[^/]+\/(comments|join)$/i;
+const FIXED = /^\/(home|find|chat|me|admin|album|rank|listen|files|tag|channel|recipes|f|r|reel|studio|join|review-invite|line|gate|login|privacy|terms|support|dev|assets|office|_expo|_hg)(\/|$)|^\/course\/[^/]+\/(comments|join|roster)$/i;
 /** 舊相簿裡的「Line儲存櫃」：現在是那個人的雲端檔案，要查是誰。 */
 const OLD_LOCKER = /^\/album\/(line|line儲存櫃)(\/|$)/i;
 export function asksAt(path: string, search = ""): boolean {

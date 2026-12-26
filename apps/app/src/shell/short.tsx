@@ -4,6 +4,7 @@
  */
 import { usePathname } from "expo-router";
 import { useEffect, type ComponentType } from "react";
+import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { Avatar, Button, EmptyState, ErrorView, lazyPage, ListRow, Loading, Screen } from "@kit/ui";
@@ -23,6 +24,12 @@ const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
   list: lazyPage<ShortProps>(() => import("@/features/lists/list-page")),
   recipe: lazyPage<ShortProps>(() => import("@/features/recipes/recipe-page")),
 };
+const NotFoundButtons = () => (
+  <View style={{ gap: 10, alignSelf: "stretch", maxWidth: 320 }}>
+    <Button label="回首頁" icon="home" onPress={() => go("/home", "replace")} />
+    <Button label="看全部課程" icon="search" variant="secondary" onPress={() => go("/find", "replace")} />
+  </View>
+);
 export default function ShortPage() {
   const path = usePathname();
   const search = useSearch();
@@ -50,7 +57,7 @@ export default function ShortPage() {
   if (!data && !fail && asksAt(path, search)) return <Loading />;
   return (
     <Screen title="找不到這一頁">
-      <EmptyState title="找不到這一頁" body="網址可能打錯了，或是這一頁已經拿掉。" action={<Button label="看全部課程" icon="search" onPress={() => go("/find", "replace")} />} />
+      <EmptyState title="找不到這一頁" body="網址可能打錯了，或是這一頁已經拿掉。" action={<NotFoundButtons />} />
     </Screen>
   );
 }

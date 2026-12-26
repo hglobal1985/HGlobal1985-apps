@@ -6,6 +6,7 @@
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "types": ["node"],
     "paths": {
       "@/*": ["./src/*"],
@@ -14,6 +15,6 @@
       "@member/*": ["../../packages/member-kit/src/*"]
     }
   },
-  "include": ["app", "src", "tests", "types.d.ts", "expo-env.d.ts", ".expo/types/**/*.ts", "../../packages/kit/types"],
+  "include": ["app", "pages", "src", "tests", "types.d.ts", "expo-env.d.ts", ".expo/types/**/*.ts", "../../packages/kit/types"],
   "exclude": ["stage", "scripts", "public"]
 }

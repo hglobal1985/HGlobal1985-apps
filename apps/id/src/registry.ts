@@ -1,4 +1,5 @@
 /** 後台「App 登記」：新增、改、暫停、停用、刪除，換鑰匙，自動檢查。一款 App 的名稱、圖示、網址只登記在這裡。 */
+import type { AppView, AppCheck } from "../../../packages/shared/src/id-api.ts";
 import { type App, type AppRow, appsOf, forgetApps } from "./apps.ts";
 import type { Ctx } from "./env.ts";
 import { type Row, type Who, Work } from "./lib/changes.ts";
@@ -7,6 +8,7 @@ import { batch, both, note, row, rows, type Stmt, st } from "./lib/db.ts";
 import { fail } from "./lib/errors.ts";
 import { appSecret } from "./hooks.ts";
 import { type FieldBook, fieldBook } from "./members/fields.ts";
+export type { AppView, AppCheck };
 
 /** 舊接法的權限範圍（新接法只看「可以查哪些欄位」）。 */
 export const SCOPES: Record<string, string> = {
@@ -24,11 +26,6 @@ export const fieldChoices = (f: FieldBook, outside: boolean): { key: string; lab
 ];
 
 type KeyRow = { id: string; app: string; kind: "service" | "outside"; created_at: string; last_at: string | null };
-export type AppView = {
-  id: string; name: string; state: AppRow["state"]; why: string | null; kind: AppRow["kind"]; url: string | null; icon: string | null; callback: string | null; origins: string[]; returns: string[]; fields: string[]; scopes: string[] | null; purposes: string[]; google: string[];
-  minVersion: string; ios: string | null; android: string | null; hook: { url: string | null; on: boolean; waiting: number; failed: number; lastAt: string | null }; peopleUrl: string | null; dayLimit: number; today: number; members: number; lastAt: string | null;
-  keys: { id: string; kind: string; at: string; lastAt: string | null }[]; leaves: string[];
-};
 export async function appList(c: Ctx): Promise<{ apps: AppView[]; choices: ReturnType<typeof fieldChoices>; scopes: typeof SCOPES; purposes: typeof PURPOSES }> {
   const [apps, used, hooks, keys, today, clients, f] = await Promise.all([
     rows<AppRow>(c.roster, "SELECT * FROM apps ORDER BY pos, id"),
@@ -201,7 +198,6 @@ export async function appKeyStop(c: Ctx, key: string, who: Who): Promise<{ ok: t
   return { ok: true };
 }
 
-export type AppCheck = { what: string; ok: boolean | null; why?: string };
 /** 接好了沒有：系統自己一項一項看。null＝還沒有人用過，看不出來。 */
 export async function appCheck(c: Ctx, id: string): Promise<{ checks: AppCheck[] }> {
   forgetApps(c.roster);

@@ -90,7 +90,7 @@ CREATE TABLE merge_rows (
   merge_key TEXT NOT NULL,              -- 這次合併的編號
   tbl TEXT NOT NULL,
   col TEXT NOT NULL,
-  moved INTEGER NOT NULL,               -- 1＝搬過去了；0＝對方本來就有同一筆，這一筆收起來了
+  moved INTEGER NOT NULL,               -- 1＝搬過去了；0＝對方本來就有同一筆，這一筆收起來了；2＝合成一筆以前，對方原本的樣子
   row_json TEXT NOT NULL,
   at TEXT NOT NULL
 );
