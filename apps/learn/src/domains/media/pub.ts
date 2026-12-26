@@ -13,7 +13,7 @@ const YEAR = "public, max-age=31536000, immutable";
 const SITE_CARD = "/share-card.jpg?v=1";
 export const noFile = (): Response => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 const send = (body: BodyInit | null, type: string, cache = YEAR, note = ""): Response =>
-  new Response(body, { headers: { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff", "access-control-allow-origin": "*", ...(note ? { "x-thumb": note } : {}) } });
+  new Response(body, { headers: { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff", "content-security-policy": "sandbox", "access-control-allow-origin": "*", ...(note ? { "x-thumb": note } : {}) } });
 
 export async function pub(c: Ctx): Promise<Response> {
   const q = c.url.searchParams;

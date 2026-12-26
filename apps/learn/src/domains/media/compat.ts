@@ -16,7 +16,8 @@ async function gjPoster(c: Ctx): Promise<Response> {
   const res = m && m.poster ? await net.fetch(m.poster, { signal: AbortSignal.timeout(8000) }).catch(() => null) : null;
   if (!res?.ok) return noFile();
   const type = res.headers.get("content-type") ?? "image/jpeg";
-  const headers = { "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" };
+  if (!/^image\//i.test(type)) return void (await res.body?.cancel().catch(() => undefined)), noFile();
+  const headers = { "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" };
   if (c.q("og") !== "1" || type === "image/jpeg") return new Response(res.body, { headers: { ...headers, "content-type": type } });
   const jpeg = await makeJpeg(c.env, await res.arrayBuffer()).catch(() => null);
   return jpeg ? new Response(jpeg, { headers: { ...headers, "content-type": "image/jpeg" } }) : noFile();

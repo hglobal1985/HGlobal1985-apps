@@ -101,12 +101,14 @@ const STYLE = `html,body{margin:0;background:#fff}
 .hg-pptx{padding:0!important}.hg-pptx>div{box-shadow:none!important;margin:0!important}
 .paper{box-sizing:border-box;width:794px;height:1123px;overflow:hidden;padding:72px 64px;font:20px/1.8 "Noto Sans TC",sans-serif;color:#222;white-space:pre-wrap;overflow-wrap:anywhere}`;
 
-export const coverPage = (_c: Ctx): Response =>
+/** 這一頁在我們的網址上畫別人的文件：只准跑上面這一段程式，文件裡面藏的一律不准。 */
+const only = async (): Promise<string> => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SCRIPT)))))}'`;
+export const coverPage = async (_c: Ctx): Promise<Response> =>
   new Response(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>封面</title><style>${STYLE}</style></head><body><div id="root"></div><script>${SCRIPT}</script></body></html>`, {
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
-      "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data: https://fonts.gstatic.com; worker-src 'self' blob:; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'",
+      "content-security-policy": `default-src 'self'; script-src 'self' ${await only()}; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data: https://fonts.gstatic.com; worker-src 'self' blob:; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'`,
     },
   });

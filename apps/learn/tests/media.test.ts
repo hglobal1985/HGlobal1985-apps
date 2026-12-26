@@ -110,6 +110,23 @@ test("下載：看得到才拿得到；連結只能用一次，同一個網路�
   await w.drain();
   assert.equal(w.all("SELECT * FROM downloads").length, 1, "在畫面裡看不算下載");
 });
+test("別人放上來的檔案在我們的網址打開：網頁檔一律變成下載，圖片裡的程式不會跑；PDF、影片照常看", async () => {
+  const w = await start();
+  const file = w.one("SELECT a.id, a.file_key FROM attachments a JOIN lessons l ON l.id = a.lesson_id WHERE a.kind = 'file' AND l.course_id = 'c-night' LIMIT 1");
+  await put(w, file.file_key, "text/html", new TextEncoder().encode("<b>0123456789</b>"));
+  const { body } = await w.as("partner").post(`/materials/${file.id}/open`, { play: true });
+  const look = async (type: string) => {
+    w.env.DB.raw.prepare("UPDATE download_tickets SET type = ?").run(type);
+    const { headers } = await w.as("guest").raw(body.url);
+    return { type: headers.get("content-type"), how: headers.get("content-disposition")?.split(";")[0], safe: headers.get("content-security-policy") };
+  };
+  for (const type of ["text/html", "text/html; charset=utf-8", "application/xhtml+xml", "text/xml", "text/javascript"]) assert.deepEqual(await look(type), { type: "application/octet-stream", how: "attachment", safe: "sandbox" }, type);
+  assert.deepEqual(await look("image/svg+xml"), { type: "image/svg+xml", how: "inline", safe: "sandbox" });
+  assert.deepEqual(await look("video/mp4"), { type: "video/mp4", how: "inline", safe: "sandbox" });
+  assert.deepEqual(await look("application/pdf"), { type: "application/pdf", how: "inline", safe: null }, "瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開");
+  await put(w, "cover/c-night/a.svg", "image/svg+xml");
+  assert.equal((await w.as("guest").raw(pub("cover/c-night/a.svg"))).headers.get("content-security-policy"), "sandbox");
+});
 test("下載：鎖住的課、每天次數上限", async () => {
   const w = await start();
   w.env.DB.raw.exec("INSERT INTO attachments (id, lesson_id, name, kind, type, file_key, created_at) SELECT 'f-lock', id, '講義.pdf', 'file', 'pdf', 'materials/lock.pdf', '' FROM lessons WHERE course_id = 'c-class' LIMIT 1; UPDATE versions SET n = n + 1");

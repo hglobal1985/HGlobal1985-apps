@@ -1,5 +1,6 @@
 /** 檔案的封面和文字：同一份只做一次、兩種方法輪流、服務停了不算失敗、每一頁和插圖的字搜尋得到、看不到檔案的人看不到字。 */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import type { DocBoard, DocText, SearchDeep } from "../src/shared.ts";
 import { camera } from "../src/domains/previews/cover.ts";
@@ -182,4 +183,8 @@ test("畫封面的那一頁：公開、不給搜尋引擎、只收本站的檔�
   const html = await r.text();
   assert.deepEqual([r.status, r.headers.get("cache-control"), r.headers.get("x-robots-tag")], [200, "no-store", "noindex"]);
   assert.ok(html.includes('u.startsWith("/api/v2/locker/raw?")') && html.includes("/office/office-6.min.mjs"));
+  // 在我們的網址上畫別人的檔案：只准跑這一頁自己的那一段程式。
+  const run = r.headers.get("content-security-policy")!.split("; ").find((x) => x.startsWith("script-src "))!;
+  const mine = createHash("sha256").update(/<script>([\s\S]*?)<\/script>/.exec(html)![1]!).digest("base64");
+  assert.equal(run, `script-src 'self' 'sha256-${mine}'`);
 });
