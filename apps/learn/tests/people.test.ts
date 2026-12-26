@@ -231,7 +231,7 @@ test("認成會員：人名簿上的那一筆在會員中心也合起來，馬�
 });
 
 test("「今天」：名字和會員一模一樣的合成一張卡；認過、按過「不是他」就不見。檢視別人身分時不列", async () => {
-  const w = await world({ id: { "names/match": (b: { names: string[] }) => ({ list: b.names.includes("外部講師範例") ? [{ name: "外部講師範例", id: "newbie", registered: true, coupled: false }] : [] }), "dups/list": () => ({ list: [] }) } });
+  const w = await world({ id: { "names/match": (b) => ({ list: (b as { names: string[] }).names.includes("外部講師範例") ? [{ name: "外部講師範例", id: "newbie", registered: true, coupled: false }] : [] }), "dups/list": () => ({ list: [] }) } });
   const todo = async () => (await w.as("super").get<{ groups: { kind: string; n: number; items: { title: string; link: string }[] }[] }>("/todos")).body.groups?.find((g) => g.kind === "speaker");
   const card = await todo();
   assert.deepEqual([card?.n, card?.items[0]?.link], [1, "/admin/speakers"]);
