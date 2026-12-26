@@ -89,6 +89,7 @@ async function lesson(c: Ctx, id: string): Promise<Target> {
 async function course(c: Ctx, id: string): Promise<Target> {
   const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
   const x: Course = cat.courses.get(id) ?? notFound("這門課");
+  if (g.course(x, true).why === "draft") return notFound("這門課"); // 還沒上架、已經封存的，連有幾支都不說
   const whole = onePerPlay([...x.items, ...x.full].filter((l) => isWhole(ready, l)));
   const open = whole.filter((l) => g.lesson(l, true).open);
   let room = MINUTES * 60;

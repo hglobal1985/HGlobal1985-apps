@@ -29,6 +29,12 @@ test("誰說讚：留言的讚，要看得到那則留言的人才看得到", as
   assert.deepEqual([await names("newbie", "cm-m-team-v"), await names("consumer", "cm-m-team-v"), await names("guest", "cm-m-team-v"), await names("super", "cc-x")], [1, 0, 0, 0]);
 });
 
+test("問整堂課：還沒上架、封存的當作沒有這門課；鎖住的說還有幾支", async () => {
+  const ask = async (who: string, k: string) => w.as(who).get(`/ask/course/x-${k}`);
+  for (const k of ["draft", "gone"]) assert.deepEqual([(await ask("partner", k)).status, (await ask("guest", k)).status, (await ask("super", k)).status], [404, 404, 200], k);
+  assert.deepEqual([(await ask("partner", "rank")).body.reads, (await ask("partner", "rank")).body.more], [0, 2]);
+});
+
 test("還沒上架的卡不能訂閱（訂閱成功的通知會寫出名稱）；可以改它的人照舊", async () => {
   w.run("DELETE FROM notices");
   w.run("DELETE FROM follows WHERE target_id = 'x-draft'");
