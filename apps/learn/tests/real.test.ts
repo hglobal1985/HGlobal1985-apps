@@ -30,6 +30,15 @@ function sound(html: string) {
   assert.doesNotMatch(words(html), /undefined|NaN|null|\[object/);
   assert.doesNotMatch(html, /NaN|undefined/);
 }
+/** 舊版網站的登入正要換成新的人（<html class="o">）看到的：class 有 gs 的整塊不見。 */
+function changing(html: string): string {
+  const [, tag] = /<(\w+) class="[^"]*\bgs"/.exec(html) ?? [];
+  if (!tag) return html;
+  const at = html.search(/<\w+ class="[^"]*\bgs"/);
+  let deep = 0;
+  for (const m of html.slice(at).matchAll(new RegExp(`<(/?)${tag}\\b[^>]*>`, "g"))) if (!(deep += m[1] ? -1 : 1)) return changing(html.slice(0, at) + html.slice(at + m.index + m[0].length));
+  return assert.fail(`標籤沒有收尾：${html.slice(at, at + 80)}`);
+}
 const D = { icons: {}, ios: false, today: "2026-12-26", guest: false, unknown: false, search: "" };
 
 test("首頁：訪客看到登入卡和活動，會員看到自己的小樹；標籤都有收尾", async () => {
@@ -37,6 +46,8 @@ test("首頁：訪客看到登入卡和活動，會員看到自己的小樹；�
   const guest = real(await open(w, "/home"));
   sound(guest);
   assert.match(words(guest), /登入後，這裡有你的小樹/);
+  // 搬家後第一次打開：伺服器還不知道他是誰，舊版網站的登入正要換成新的，不可以叫他登入
+  assert.doesNotMatch(words(changing(guest)), /登入/);
   const mine = real(await open(w, "/home", "partner"));
   sound(mine);
   assert.match(words(mine), /今天看了 \d+ 分鐘/);
@@ -61,6 +72,8 @@ test("還不能看的課：訪客請他登入；會員中心忙的時候不可�
   sound(guest);
   assert.match(words(guest), /登入後免費報名/);
   assert.ok(!guest.includes('class="pl"'), "鎖住時沒有播放鈕");
+  assert.doesNotMatch(words(changing(guest)), /登入/);
+  assert.match(await open(w, "/901/9"), /\.o \.gs\{display:none!important\}/);
   // 帶著登入憑證，會員中心卻沒回答他是誰。
   const lost = await world({ files: { "/shell.json": SHELL }, id: { "session/check": () => { throw new Error("會員中心沒回答"); } } });
   const busy = real(await (await lost.as("guest").raw("/901/9", { headers: { cookie: `${cookieName(lost.env)}=partner.${"y".repeat(30)}` } })).text());

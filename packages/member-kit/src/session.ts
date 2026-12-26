@@ -6,7 +6,7 @@
  * 「問不到」（名冊或會員中心沒回答）一律當成還登入著，只標成 unsure。
  */
 import type { D1Database, D1PreparedStatement } from "../../shared/src/cloud.ts";
-import type { IdClient, Roster, Viewer, ViewerAnswer } from "./types.ts";
+import type { IdClient, Roster, RosterEvent, Viewer, ViewerAnswer } from "./types.ts";
 import { IdError } from "./types.ts";
 
 export type SessionRow = { id: string; token_hash: string; member_id: string; card_json: string; card_at: string; created_at: string; seen_on: string; revoked_at: string | null };
@@ -70,6 +70,14 @@ export async function saveSession(d: SessionDeps, token: string, sid: string, a:
 export async function endSession(d: SessionDeps, token: string): Promise<void> {
   await d.db.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ?").bind(d.now, await hashToken(token)).run();
 }
+/**
+ * 名冊的登出事件（signout）：抄本也標成結束。名冊只記最近九十天哪幾台登出過，不標的話，遺失的手機隔很久再打開又會變成登入中。
+ * other＝哪一筆登入；沒有＝那個時間以前的全部。
+ */
+export async function endCopies(db: D1Database, e: Pick<RosterEvent, "member" | "other" | "at">): Promise<void> {
+  const mine = e.other ? db.prepare("UPDATE sessions SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL").bind(e.at, e.other) : db.prepare("UPDATE sessions SET revoked_at = ?1 WHERE member_id = ?2 AND created_at < ?1 AND revoked_at IS NULL").bind(e.at, e.member);
+  await mine.run();
+}
 
 /**
  * 認出這個請求是誰。extra＝同一趟資料庫一起查的東西（省一次來回）。
@@ -101,7 +109,8 @@ export async function readSession(d: SessionDeps, token: string | null, extra: D
   const today = day(d.now);
   const old = cardIn(row);
   const changed = old?.card.id !== sure.card.id || old.card.ver !== sure.card.ver || old.needsSetup !== sure.needsSetup || day(row.card_at) !== today;
-  if (changed) d.after(d.db.prepare("UPDATE sessions SET member_id = ?, card_json = ?, card_at = ?, seen_on = ? WHERE id = ?").bind(sure.card.id, packCard(sure), d.now, today, row.id).run());
+  // 會員編號不在這裡改：併過去的帳號，名冊會自己指到留下來的那一個。App 搬資料（合併事件）時才改，拆回時才知道要還給誰。
+  if (changed) d.after(d.db.prepare("UPDATE sessions SET card_json = ?, card_at = ?, seen_on = ? WHERE id = ?").bind(packCard(sure), d.now, today, row.id).run());
   return { state: "member", viewer: viewerOf(row.id, sure), cookie: row.seen_on !== today ? "extend" : null, extra: more };
 }
 
@@ -116,7 +125,8 @@ async function check(d: SessionDeps, token: string): Promise<CheckAnswer | "down
   try {
     return await d.id.call<CheckAnswer>("session/check", {}, token);
   } catch (e) {
-    return e instanceof IdError && (e.status === 401 || e.status === 404 || e.status === 410) ? { ok: false } : "down";
+    // 只有明確拒絕（401）才算登出。404 只會是「會員中心還沒有這個功能」（例如兩邊的版本差了一版），不可以把人登出
+    return e instanceof IdError && e.status === 401 ? { ok: false } : "down";
   }
 }
 /** App 不認得這個登入（剛在別款 App 登入、抄本不見了）：會員中心認得就補一份抄本。 */

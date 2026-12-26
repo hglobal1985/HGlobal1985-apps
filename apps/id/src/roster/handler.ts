@@ -6,6 +6,7 @@
 import type { D1Database, D1PreparedStatement, SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { KINDS, ROLE_CODES, type Card, type RoleCode, type Unit } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
+import { safeText } from "../lib/safe.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
 import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
@@ -242,7 +243,8 @@ export async function warmUp(db: D1Database): Promise<Warm> {
 export const forget = (db: D1Database): void => void warm.delete(db);
 
 export async function rosterFetch(req: Request, env: RosterEnv): Promise<Response> {
-  const fn = FUNCTIONS[new URL(req.url).pathname.slice(1)];
+  const name = new URL(req.url).pathname.slice(1);
+  const fn = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null;
   if (!fn || req.method !== "POST") return no(404, "not_found", "名冊窗口沒有這個功能");
   try {
     const w = await warmUp(env.DB);
@@ -253,7 +255,7 @@ export async function rosterFetch(req: Request, env: RosterEnv): Promise<Respons
     return Response.json(await fn({ db: env.DB, issuer: env.ISSUER, at: new Date().toISOString(), ladder: w.ladder }, body));
   } catch (e) {
     // 只記發生什麼事，不記是誰
-    console.error("名冊窗口出錯：", (e as Error).message.slice(0, 300));
+    console.error("名冊窗口出錯：", safeText((e as Error).message));
     return no(503, "roster_down", "名冊暫時沒有回答");
   }
 }

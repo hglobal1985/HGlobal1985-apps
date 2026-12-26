@@ -5,6 +5,8 @@ export type OldLogin = { refresh?: string; access?: string };
 export const hasOldLogin = (): boolean => false;
 export const readOldLogin = async (): Promise<OldLogin | null> => null;
 export const oldLoginDead = (_old: OldLogin): void => undefined;
+export const signedInBefore = (): boolean => false;
+export const askKnown = async (): Promise<{ code: string; state: string } | null | undefined> => null;
 export const fromHomeIcon = (): boolean => false;
 export const appleFirst = (): boolean => Platform.OS === "ios";
 export const takeSay = (): string | null => null;

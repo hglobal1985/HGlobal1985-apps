@@ -87,7 +87,8 @@ test("超級管理員用別人的身分看：只能看不能改；其他人沒�
   assert.equal((await w.as("super").get("/t/member", { "x-view-as": "rank:Nothing" })).status, 404);
   assert.equal((await w.as("president").get("/t/member", as)).body.who, "president");
 });
-test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下來（不留信箱、電話）", async () => {
+test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下來（不留信箱、電話）", async (t) => {
+  const said = t.mock.method(console, "error", () => undefined);
   const w = await world({ more: [probe] });
   const no = await w.as("guest").get("/t/no");
   assert.deepEqual([no.status, no.body.error], [409, { code: "taken", message: "已經有人用了", by: "x" }]);
@@ -97,6 +98,10 @@ test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下�
   await w.drain();
   const e = w.one("SELECT src, message, n FROM errors");
   assert.equal(e.message, "壞掉了 （信箱） （電話）");
+  // 印在雲端紀錄裡的那一份也一樣
+  const printed = said.mock.calls.map((x) => x.arguments.join(" ")).join("\n");
+  assert.match(printed, /壞掉了 （信箱） （電話）/);
+  assert.doesNotMatch(printed, /@\w|09\d{8}/);
 });
 test("舊版畫面叫舊網址：說網站升級中；沒有這個網址是 404、方法不對是 405", async () => {
   const w = await world({ more: [probe] });

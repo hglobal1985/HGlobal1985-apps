@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { oldLogin, rowsOf, U } from "../../id/tests/world.ts";
+import { INTERNAL } from "../../id/src/internal.ts";
+import { as, oldLogin, rowsOf, U } from "../../id/tests/world.ts";
+import { follow } from "../src/domains/members/follow.ts";
+import { READS } from "../src/domains/members/routes.ts";
 import { manifestWith, openWithPass } from "../src/domains/session/keep.ts";
 import { central, ISSUER, LEARN, LINE, loggedIn } from "./central.ts";
 
@@ -152,6 +155,29 @@ test("換新以後按登出：舊憑證一起失效，下次打開不會又自�
   assert.deepEqual([again.status, again.body.error.code], [401, "signed_out"]);
 });
 
+test("瀏覽器把行動大學的登入清掉了：會員中心還認得這個瀏覽器，前台在背後問一次就接回來；按過登出的不會", async () => {
+  const c = await known();
+  const b = c.web();
+  await b.login();
+  // 前台問會員中心（packages/kit/src/session/old.web.ts 的 askKnown），再拿通行碼換成登入
+  const ask = async () => {
+    const state = crypto.randomUUID();
+    const res = await b.go(`${ISSUER}/go/ask`, { method: "POST", headers: { origin: LEARN, "content-type": "application/json" }, body: JSON.stringify({ state }) });
+    assert.deepEqual([res.status, res.headers.get("access-control-allow-origin"), res.headers.get("access-control-allow-credentials")], [200, LEARN, "true"]);
+    return { state, code: ((await res.json()) as { code: string | null }).code };
+  };
+  for (const name of ["__Host-hg", "hg_in"]) b.jar.delete(name);
+  assert.equal(await b.who(), null);
+  const got = await ask();
+  assert.equal((await b.api("/session/redeem", got)).status, 200);
+  assert.equal(await b.who(), "partner");
+  b.jar.delete("__Host-hg");
+  assert.equal((await b.api("/session/redeem", got)).status, 400, "同一個通行碼不能用兩次");
+  assert.equal((await b.api("/session/redeem", await ask())).status, 200);
+  await b.api("/session/end", {});
+  assert.equal((await ask()).code, null);
+});
+
 test("會員中心剛好沒回答時按登出：這裡馬上登出，之後自動補送，正本也結束", async () => {
   const c = await known();
   const b = c.web();
@@ -202,6 +228,44 @@ test("登出別台、登出每一台", async () => {
   c.newer();
   assert.deepEqual([await one.who(), await two.who()], [null, null]);
   assert.equal(live(c).length, 0);
+});
+
+test("登出過的手機（例如弄丟的那一支），隔再久打開都還是登出的", async () => {
+  const c = await known();
+  const [mine, lost] = [c.web(), c.web()];
+  await mine.login();
+  await lost.login();
+  const other = (await mine.api("/session/list")).body.devices.find((x: any) => !x.current);
+  assert.equal((await mine.api("/session/end", { which: other.id })).status, 200);
+  await follow(c.ctx("/"));
+  // 名冊只記最近九十天哪幾台登出過：過了以後，靠這裡自己的抄本記得
+  c.id.roster.raw.prepare("UPDATE signed_out SET at = '2020-01-01T00:00:00.000Z'").run();
+  c.newer();
+  assert.deepEqual([await lost.who(), await mine.who()], [null, "partner"]);
+});
+
+test("合併帳號以後又拆回：正在用的手機回到自己原本的帳號；中間登出過的還是登出的", async () => {
+  const c = await known();
+  c.id.logins([{ member: "outsider", provider: "line" }]);
+  const [used, idle, out] = [c.web(), c.web(), c.web()];
+  for (const b of [used, idle, out]) await b.login({ sub: "line-outsider", name: "非安麗範例" });
+  const boss = await as(c.id, "super");
+  const { merge } = await boss.ok<{ merge: string }>("merge/do", { kept: "consumer", dropped: "outsider", ok: "ok" });
+  c.newer();
+  assert.equal(await used.who(), "consumer", "行動大學還沒跟上的那一分鐘，已經是合併以後的人");
+  await follow(c.ctx("/"));
+  const token = out.cookie("__Host-hg")!;
+  assert.equal((await out.api("/session/end", {})).status, 200);
+  await boss.ok("merge/undo", { id: merge });
+  await follow(c.ctx("/"));
+  c.newer();
+  assert.deepEqual([await used.who(), await idle.who()], ["outsider", "outsider"]);
+  const again = await out.go("/api/v3/boot?path=/me", { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(((await again.json()) as { viewer: unknown }).viewer, null);
+});
+
+test("前台可以用網址直接讀的那幾個功能，會員中心真的都有，而且不是 App 專用的", () => {
+  for (const path of READS) assert.ok(INTERNAL[path] && INTERNAL[path].who !== "app", path);
 });
 
 test("別的網站不能替他登出、也不能把他換成別的帳號", async () => {

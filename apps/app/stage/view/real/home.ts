@@ -29,8 +29,9 @@ function resume(r: HomeResume, d: Draw): string {
 const STEP_ICON: Record<HomeStep["key"], string> = { profile: "ph-identification-card-fill", video: "ph-play-circle-fill", friend: "ph-user-plus-fill" };
 const steps = (list: HomeStep[], d: Draw): string =>
   `<div class="cd" style="gap:calc(4px*var(--sp,1))"><div class="f">${p("t2 g", "三步上手")}${p("t5 m", `${list.filter((s) => s.done).length} / ${list.length}`)}</div>${list.map((s, i) => listRow(d, { dense: true, icon: s.done ? "checkmark-circle" : STEP_ICON[s.key], color: s.done ? "var(--ok)" : undefined, title: s.title, href: s.done ? "" : s.href, line: i < list.length - 1 })).join("")}</div>`;
+// class 有 gs 的：舊版網站的登入正要換成新的人（html.o）看不到，不可以叫他登入。
 const login = (d: Draw): string =>
-  `<div class="cd"><div class="em0"><span>${ic(d, "hg-seedling", 28)}</span>${p("t2", "登入後，這裡有你的小樹")}${p("t4 m", "看課就會長大，也會記得你看到哪裡、今天可以做哪三件小事。", "max-width:420px")}<a class="bn t2" href="/gate?back=%2Fhome">登入</a></div></div>`;
+  `<div class="cd gs"><div class="em0"><span>${ic(d, "hg-seedling", 28)}</span>${p("t2", "登入後，這裡有你的小樹")}${p("t4 m", "看課就會長大，也會記得你看到哪裡、今天可以做哪三件小事。", "max-width:420px")}<a class="bn t2" href="/gate?back=%2Fhome">登入</a></div></div>`;
 const tasks = (d: Draw, list: HomePage["tasks"]): string =>
   !list.length ? "" : `<div class="cd pc o1">${list.map((t, i) => listRow(d, { icon: t.done ? "checkmark-circle" : t.icon, color: t.done ? "var(--ok)" : undefined, title: t.title, sub: t.done ? "做到了" : t.n > 1 ? `還差 ${Math.max(1, t.n - t.now)} ${t.unit}` : "", href: t.href, line: i < list.length - 1 })).join("")}</div>`;
 function grove(g: HomeGrove): string {

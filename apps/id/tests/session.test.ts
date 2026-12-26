@@ -5,6 +5,8 @@ import { idClient } from "../../../packages/member-kit/src/id-client.ts";
 import { deviceOf } from "../../../packages/member-kit/src/device.ts";
 import type { NewSession } from "../../../packages/member-kit/src/types.ts";
 import { internalFetch } from "../src/internal.ts";
+import { rosterFetch } from "../src/roster/handler.ts";
+import { ISSUER } from "./helpers.ts";
 import { appLogin, oldLogin, partner, rowsOf, U, world } from "./world.ts";
 
 test("用舊憑證換好新登入以後按登出：舊憑證一起失效，下次打開不會又被它登入回來", async () => {
@@ -44,6 +46,11 @@ test("從前台網頁轉過來的：App 自己才能叫的功能一律當作沒�
   for (const path of ["session/close", "session/redeem", "session/upgrade", "session/check"]) assert.equal((await web(path, { sids: [s.sid] })).status, 404, path);
   assert.equal((await web("session/list")).status, 200);
   assert.equal((await web("login/open")).status, 200);
+  // 名單上沒有的字，剛好是程式本來就有的名字也一樣：是「沒有這個功能」，不是「會員中心忙」
+  for (const path of ["constructor", "toString", "__proto__", "nothing"]) {
+    assert.equal((await w.call(path, {}, s.token)).status, 404, path);
+    assert.equal((await rosterFetch(new Request(`https://roster/${path}`, { method: "POST", headers: { "x-hg-app": "learn" }, body: "{}" }), { DB: w.roster, ISSUER })).status, 404, `名冊 ${path}`);
+  }
 });
 
 test("裝置的名字認得出是哪一台", () => {

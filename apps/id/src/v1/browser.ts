@@ -8,6 +8,7 @@ import { renew } from "../auth/browser.ts";
 import { cookieFor, endGroups, findOld, liveById, makeLogin } from "../auth/logins.ts";
 import { batch, st } from "../lib/db.ts";
 import { cookieOf, deviceName, dropCookie, sameFamily, wasCookie } from "../lib/http.ts";
+import { safeText } from "../lib/safe.ts";
 import type { Call } from "./call.ts";
 
 /** 這次是不是從這款 App 登記過的網頁來的（同一家網域，才讀寫得到 Cookie）。 */
@@ -45,7 +46,7 @@ export async function rememberBrowser(x: Call, app: App, me: { id: string; membe
     await batch(c.vault, [fresh.stmt, st("UPDATE logins SET shared = ? WHERE id = ?", fresh.id, me.id)]);
     x.cookies.push(...renew(c, fresh.token));
   } catch (e) {
-    console.error("沒有記住這個瀏覽器（登入照常）：", (e as Error).message.slice(0, 160));
+    console.error("沒有記住這個瀏覽器（登入照常）：", safeText((e as Error).message));
   }
 }
 /** 他自己按登出：這個瀏覽器的記號也拿掉，之後不會又被默默登入回來；同一個瀏覽器的其他 App 一起登出。 */

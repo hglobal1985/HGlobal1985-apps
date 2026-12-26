@@ -4,12 +4,14 @@ import { test } from "node:test";
 import { fakeCtx } from "../../../packages/devkit/src/index.ts";
 import type { D1Database } from "../../../packages/shared/src/cloud.ts";
 import { publicFetch } from "../src/app.ts";
+import { forgetApps } from "../src/apps.ts";
 import { INTERNAL, internalFetch } from "../src/internal.ts";
 import { runJob, runJobs, taiwanClock } from "../src/jobs/index.ts";
 import { watchSite } from "../src/jobs/watch.ts";
+import { forget, rosterFetch } from "../src/roster/handler.ts";
 import { smoke } from "../scripts/smoke.mjs";
 import { ISSUER } from "./helpers.ts";
-import { as, rowsOf, world } from "./world.ts";
+import { as, oldLogin, rowsOf, U, world } from "./world.ts";
 
 const LEARN = "https://learn.hglobal1985.com";
 /** 停機時資料庫正在搬：碰一下就算錯。 */
@@ -72,6 +74,43 @@ test("停機：內部連線每一條都 503；排程不跑", async () => {
   await runJobs({ ...env, ENVIRONMENT: "production" }, fakeCtx(), { ...w.deps, fetch: () => assert.fail("停機時不可以連到外面") });
   // 沒有停機（部署時明確帶 0）就照常
   assert.equal((await publicFetch(new Request(`${ISSUER}/login`), { ...w.env, CLOSED: "0" }, fakeCtx(), w.deps)).status, 200);
+});
+
+test("資料庫不通（保險箱、名冊、兩個都不通）：認人的每一條都說忙線，絕對不說沒登入；紀錄裡沒有憑證和個資", async (t) => {
+  const w = await world();
+  const me = await as(w, "partner");
+  const shared = await oldLogin(w, U(1), "shared", "partner");
+  w.vault.raw.exec("UPDATE logins SET hash2 = hash WHERE kind = 'shared'"); // App 拿的和瀏覽器 Cookie 用同一把，測試比較短
+  const phone = await oldLogin(w, U(2), "app", "partner", { app: "homework", shared: U(1) });
+  const send = (path: string, body: object, more: Record<string, string> = {}) => w.open(path, { method: "POST", headers: { "content-type": "application/json", ...more }, body: JSON.stringify(body) });
+  const { access_token } = (await (await send("/v1/auth/refresh", { app_id: "homework", refresh_token: phone })).json()) as { access_token: string };
+  const bearer = { authorization: `Bearer ${access_token}` };
+  const asks: Record<string, () => Promise<{ status: number }>> = {
+    ...Object.fromEntries(["session/check", "session/list", "me/profile"].map((path) => [path, () => w.call(path, {}, me.token)])),
+    "session/upgrade": () => w.call("session/upgrade", { refreshToken: phone }, undefined, "homework"),
+    "/v1/auth/refresh": () => send("/v1/auth/refresh", { app_id: "homework", refresh_token: phone }),
+    "/v1/auth/sso/exchange": () => send("/v1/auth/sso/exchange", { app_id: "homework", sso_token: shared }),
+    "/v1/me/profile": () => w.open("/v1/me/profile", { headers: bearer }),
+    "/go/ask": () => send("/go/ask", { state: "app-state-1" }, { origin: LEARN, cookie: `__Host-hgid_sso=${shared}` }),
+  };
+  const roster = (fn: string, body: object) => rosterFetch(new Request(`https://roster/${fn}`, { method: "POST", headers: { "x-hg-app": "learn" }, body: JSON.stringify(body) }), { DB: w.roster, ISSUER });
+  const [said, secrets] = [[] as string[], [me.token, shared, phone, access_token, "partner@example.com", "0912345678", "林示範"]];
+  t.mock.method(console, "error", (...x: unknown[]) => void said.push(x.map(String).join(" ")));
+  const broken = () => { throw new Error(`D1_ERROR: ${secrets.slice(0, -1).join(" ")} 讀不懂 "林示範"`); };
+  for (const [name, dbs] of [["保險箱", [w.vault]], ["名冊", [w.roster]], ["兩個都", [w.vault, w.roster]]] as const) {
+    const real = dbs.map((d) => ({ prepare: d.prepare, batch: d.batch }));
+    dbs.forEach((d) => Object.assign(d, { prepare: broken, batch: broken }));
+    for (const warm of [true, false]) {
+      if (!warm) (forgetApps(w.roster), forget(w.roster));
+      for (const [path, ask] of Object.entries(asks)) assert.equal((await ask()).status, 503, `${name}不通：${path}`);
+      if (name !== "保險箱") for (const fn of ["viewer", "cards", "events"]) assert.equal((await roster(fn, { id: "partner", ids: ["partner"], after: 0 })).status, 503, `${name}不通：名冊 ${fn}`);
+    }
+    dbs.forEach((d, i) => Object.assign(d, real[i]));
+    for (const [path, ask] of Object.entries(asks)) assert.equal((await ask()).status, 200, `好了以後照常：${path}`);
+  }
+  await w.exec.drain();
+  assert.ok(said.length > 0);
+  for (const x of secrets) assert.ok(!said.join("\n").includes(x), `紀錄裡有 ${x.slice(0, 12)}…`);
 });
 
 test("看門：連續三次不通才寄一封，不會一直寄；好了再寄一封；信寄不出去下次再寄", async () => {

@@ -35,7 +35,10 @@ async function tokens(c: Ctx, x: Pick<Login, "id" | "member_id" | "auth_at">, ap
 export async function openLogin(x: Call, app: App, member: string, v: { how: string; shared?: string | null; authAt?: string; isNew?: boolean }) {
   const { c } = x;
   if (!c.env.OIDC_SIGNING_JWK) return fail(503, "server_error", "Sign-in is not configured");
-  if ((await row<{ state: string }>(c.roster, "SELECT state FROM persons WHERE id = ?", member))?.state !== "ok") return fail(403, "account_disabled", "This account cannot sign in");
+  const p = await row<{ state: string }>(c.roster, "SELECT state FROM persons WHERE id = ?", member);
+  // 剛註冊、名冊還沒寫好（一分鐘內會補上）：請他再按一次，不可以說成停用
+  if (!p) return fail(503, "server_error", "Temporarily unavailable, please try again", { retry_after: 2 });
+  if (p.state !== "ok") return fail(403, "account_disabled", "This account cannot sign in");
   const device = deviceName(maybe(x, "device_label", 200), x.req.headers.get("user-agent"));
   const login = await makeLogin(c, { member, kind: "app", app: app.id, shared: v.shared, scope: appScopes(app).join(" "), device, platform: x.req.headers.get("origin") ? "web" : null, how: v.how, authAt: v.authAt });
   await batch(c.vault, [login.stmt]);

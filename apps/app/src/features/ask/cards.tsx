@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, put, useApi } from "@kit/data";
+import { loginSay } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Menu, Press, SkeletonRows, Spinner, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { LessonCards } from "@shared/asks.ts";
@@ -87,7 +88,7 @@ function Invite({ d, onMake }: { d: LessonCards; onMake: () => void }) {
         icon="ph-sparkle"
         title={d.state === "failed" ? "這次沒有做成功" : "還沒有整理重點"}
         body={d.state === "failed" ? d.why : "AI 讀完以後，整理成幾個重點和三題小測驗，大約半分鐘。做好以後大家都看得到。"}
-        action={<Button icon="ph-sparkle-bold" label={d.state === "failed" ? "再試一次" : "請 AI 整理"} sub={d.can.make ? left : undefined} disabled={!d.can.make} why={d.can.why || undefined} onPress={onMake} />}
+        action={<Button icon="ph-sparkle-bold" label={d.state === "failed" ? "再試一次" : "請 AI 整理"} sub={d.can.make ? left : undefined} disabled={!d.can.make} why={d.can.why ? loginSay(d.can.why) : undefined} onPress={onMake} />}
       />
     </Card>
   );

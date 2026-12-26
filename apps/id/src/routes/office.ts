@@ -1,6 +1,7 @@
 /** apps/*、features/*、keys/*、changes/*、today/*、notices/*：App 登記、共用功能、確認本人、變更紀錄、數字、通知。 */
 import { keysDrop, keysList, keysStart, confirmed } from "../auth/keys.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
+import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { lastBackup } from "../backup/index.ts";
 import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
@@ -38,9 +39,9 @@ export const OFFICE_ROUTES: Routes = {
     hqOnly(c);
     const q: HistoryQuery = { limit: Number(c.body.limit) || 50 };
     for (const k of ["by", "text", "member", "what", "app", "before"] as const) if (typeof c.body[k] === "string" && c.body[k]) q[k] = str(c.body[k], 100);
-    return changeList(c, q);
+    return changeList(c, q, { id: c.me.id, boss: isSuper(c.me) });
   }),
-  "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), false))),
+  "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), { boss: isSuper(c.me), confirm: () => confirmed(c) }))),
   "today/count": me((c) => today(c)),
   /** 行動大學的「備份與還原」頁、健康看板。 */
   "backup/last": app((c) => lastBackup(c)),

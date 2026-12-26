@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { codeOf } from "../dev/providers.ts";
 import { sha256Hex } from "../src/lib/crypto.ts";
 import { HOMEWORK_KEY, NO_OLD, type Phone, SITE } from "./old.ts";
 import { oldMembers, type OldMembers } from "./old-members.ts";
@@ -104,6 +105,48 @@ async function round(o: OldMembers, s: Side): Promise<Record<string, Shot>> {
   await go("瀏覽器先問（自己家）", "/v1/auth/refresh", pre(SITE.homework));
   await go("瀏覽器先問（查資料）", "/v1/me/profile", pre(SITE.homework));
   await go("瀏覽器先問（別人家）", "/v1/auth/refresh", pre("https://evil.example"));
+  // ---------- 從頭登入一次：照兩款 App 的網頁帶的字，按登入、回來換憑證、讓會員中心記住這個瀏覽器、最後全部登出 ----------
+  await go("驗憑證的公開鑰匙", "/oauth/jwks");
+  const sent = async (name: string, res: Response): Promise<URLSearchParams> => {
+    const to = new URL((/id="back"[^>]*href="([^"]+)"/.exec(await res.text())?.[1] ?? res.headers.get("location") ?? "https://nowhere").replaceAll("&amp;", "&"));
+    const q = new URLSearchParams(to.hash.slice(1));
+    out[`${name}：轉回去帶的字`] = { 網址: to.origin + to.pathname, ...Object.fromEntries([...q].map(([k, v]) => [k, steady(v)])) };
+    return q;
+  };
+  for (const app of ["homework", "hglobal-join"] as const) {
+    const b = s.on(o.phone(app));
+    const at = (name: string) => `從頭登入（${app}）${name}`;
+    const start = async (): Promise<[string, string]> => {
+      const { nonce } = await b.ok<{ nonce: string }>("POST", "/v1/auth/nonce", { app_id: app }, null);
+      return [nonce, `app_id=${app}&nonce=${await sha256Hex(nonce)}&return=${encodeURIComponent(`${SITE[app]}/auth/done`)}&state=0123456789abcdef0123456789abcdef`];
+    };
+    const say = async (name: string, path: string, body: unknown, token: string | null = null): Promise<any> => {
+      const res = await b.ask("POST", path, body, token);
+      out[at(name)] = await shot(res.clone());
+      return JSON.parse((await res.text()) || "{}");
+    };
+    await sent(at("沒登入過先問一次"), await web(at("沒登入過先問一次"), b, `/auth/sso/check?${(await start())[1]}`));
+    const [nonce, q] = await start();
+    const away = new URL((await web(at("按 Google"), b, `/auth/google/start?${q}`)).headers.get("location") ?? "https://nowhere");
+    // 帶去 Google 的字：一次性的 state、nonce 每次不同，順序也不重要
+    out[at("按 Google")] = { 去: away.origin + away.pathname, ...Object.fromEntries([...away.searchParams].filter(([k]) => !["state", "nonce"].includes(k))) };
+    const back = `/login/google/callback?${new URLSearchParams({ state: away.searchParams.get("state") ?? "", code: codeOf({ sub: "google-ho", name: "小何暱稱", email: "ho@example.com", nonce: away.searchParams.get("nonce") ?? "" }) })}`;
+    const id_token = (await sent(at("Google 回來"), await web(at("Google 回來"), b, back))).get("id_token");
+    await web(at("回來的網址再開一次"), b, back);
+    const got = await say("換憑證", "/v1/auth/google", { app_id: app, id_token, nonce, device_label: "網頁版" });
+    await say("同一個登入結果再換一次", "/v1/auth/google", { app_id: app, id_token, nonce, device_label: "網頁版" });
+    const { sso_token } = await say("記住這支手機", "/v1/auth/sso/start", {}, got.access_token);
+    const { code } = await say("給瀏覽器的代碼", "/v1/auth/sso/web-code", { sso_token });
+    await sent(at("記住這個瀏覽器"), await web(at("記住這個瀏覽器"), b, `/auth/sso/adopt?c=${code}&app_id=${app}&return=${encodeURIComponent(`${SITE[app]}/auth/done`)}`));
+    await sent(at("登入過再問一次"), await web(at("登入過再問一次"), b, `/auth/sso/check?${(await start())[1]}`));
+    const no = await start();
+    const off = new URL((await b.browser.go(`/auth/google/start?${no[1]}`)).headers.get("location") ?? "https://nowhere");
+    await sent(at("在 Google 按取消"), await web(at("在 Google 按取消"), b, `/login/google/callback?${new URLSearchParams({ state: off.searchParams.get("state") ?? "", error: "access_denied" })}`));
+    await say("登出這款 App", "/v1/auth/logout", {}, got.access_token);
+    await sent(at("全部登出"), await web(at("全部登出"), b, `/auth/sso/logout?app_id=${app}&return=${encodeURIComponent(`${SITE[app]}/`)}`));
+    await sent(at("登出以後再問一次"), await web(at("登出以後再問一次"), b, `/auth/sso/check?${(await start())[1]}`));
+    await web(at("按登入，回去的網址沒登記"), b, `/auth/google/start?${q.replace(encodeURIComponent(SITE[app]), encodeURIComponent("https://evil.example"))}`);
+  }
   // ---------- 同一支手機共用登入 ----------
   const p = s.on(ho.homework);
   await p.refresh();
@@ -152,7 +195,10 @@ const DIFFERENT: [RegExp, RegExp, string][] = [
   [/查會員/, /^members\[\d\]\.(rank_badge|badge_set|award_synced_with)/, "獎章圖、和誰共用獎銜：沒有 App 在讀"],
   [/查會員（沒帶憑證）/, /^www-authenticate/, "401 都寫明是憑證的問題"],
   [/查信箱（沒登記的用途）/, /^(status|error)/, "沒登記的用途一律 403（以前不認得的用途是 422）"],
-  [/共用登入/, /^cookie hg_was/, "多一個「這個瀏覽器登入過」的小記號，新的行動大學用；不是憑證"],
+  [/共用登入|從頭登入/, /^cookie hg_was/, "多一個「這個瀏覽器登入過」的小記號，新的行動大學用；不是憑證"],
+  [/從頭登入.*登出/, /^cookie __Host-hgid_sso："; Max-Age=0;/, "清掉記號時，屬性寫得比較完整"],
+  [/從頭登入.*(回來|取消)$/, /^page/, "自動轉回 App 的那一頁，標題不同"],
+  [/回來的網址再開一次/, /^(status|page)/, "登入回來的網址只能用一次：第二次直接說過期了、給一顆按鈕回那款 App（以前會再問 Google 一次，再帶著失敗回去）"],
   [/網址沒登記/, /^page/, "那一頁的標題不同"],
   [/刪除帳號/, /^cookie __Host-hgid_(session|sso)/, "刪除帳號時，瀏覽器共用登入的記號也一起清掉"],
 ];

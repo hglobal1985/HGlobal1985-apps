@@ -72,7 +72,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 |---|---|
 | `ret=` | 手機 App：登記過的回傳網址（`hglobal-learn://auth/callback`）。沒寫就用登記的 `callback` |
 | `stay=1` | 從 iPhone 主畫面圖示出發：LINE 不要跳到 LINE App，跳出去就回不來了 |
-| `link=` | 加一種登入方式（`login/add` 給的網址已經帶好） |
+| `link=` | 加一種登入方式（`login/add` 給的網址已經帶好）。這個瀏覽器登入的不是那個帳號時，會先問一句「要加到○○的帳號嗎」 |
 | `to=/…` | 會員中心自己的頁（緊急頁、用寰宇帳號登入別的網站），不用 `app` |
 
 - 走完轉回 `<callback>?…&state=<原本的>&back=<原本的>`，帶下面其中一個：
@@ -92,7 +92,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 
 - App 產生的 `state` 放在自己的 Cookie，**至少留 1 小時**（第一次來的人會先看到「你以前來過嗎」，可能想很久）。
 - 回來時 `state` 對不上（LINE 常把人帶到另一個瀏覽器）：不要顯示錯誤，產生新的 `state` 再轉去 `/go/auto` 一次（自己加一個記號，只重來一次，才不會繞圈）。
-- **「在別款 App 登入過」**：讀得到 Cookie `hg_was=1`（網域 `.hglobal1985.com`）才去問一次，沒有就不用問。網頁可以直接 `POST https://id.hglobal1985.com/go/ask`（`credentials: "include"`、JSON `{ state }`）→ `{ code }` 或 `{ code: null }`，不用整頁跳轉；2 秒沒回就算了，留在原頁。
+- **「在別款 App 登入過」**：讀得到 Cookie `hg_was=1`（網域 `.hglobal1985.com`）才去問一次，沒有就不用問。網頁可以直接 `POST https://id.hglobal1985.com/go/ask`（`credentials: "include"`、JSON `{ state }`）→ `{ code }` 或 `{ code: null }`，不用整頁跳轉；幾秒沒回就算了，留在原頁。行動大學每個瀏覽器還會多問一次（舊網站登入過的人沒有這個記號）。
 - 在 LINE、Facebook 裡面按 Google，大門自己會顯示「用手機的瀏覽器打開」。
 - 登出：App 清掉自己的 Cookie 和 `hg_was`，再叫 `session/end { which: "this" }`。
 
@@ -209,7 +209,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `today/errors` | App | – | `{ list: [{ k, label }] }`：錯誤週報。每星期固定那一天整理前七天，一款 App 一行，放三天；沒有錯誤就是空的 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
 | `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
-| `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |
+| `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆。原本只有超級管理員能做的，復原也只有超級管理員可以（清單的 `canUndo` 已經算好）；開關 App 的復原一樣要先確認是本人 |
 
 ## 後台「組織、職務、獎銜」
 

@@ -13,12 +13,12 @@ import { esc, page, redirect, withQuery } from "../lib/page.ts";
 import { cleanName } from "../members/create.ts";
 import { browserLogin, browserMark, sameBrowser } from "./browser.ts";
 import { peekCode, putCode, takeCode } from "./codes.ts";
-import { againUrl, brokenPage, finish, firstTime, providerButton, type Target, toApp } from "./door.ts";
-import { emailNorm, ownerOf, sameEmail, touch } from "./identity.ts";
+import { againUrl, brokenPage, finish, firstTime, leave, providerButton, type Target, toApp } from "./door.ts";
+import { emailNorm, link, ownerOf, sameEmail, touch } from "./identity.ts";
 import { type Identity, isProvider, openProviders, type Provider, PROVIDER_NAME } from "./providers.ts";
 
 const MINUTES = 60;
-type Newcomer = { who: Identity; t: Target; mark: string; /** 信箱一樣的那位會員平常用哪一種登入（只是提示）。 */ hint: Provider | null };
+type Newcomer = { who: Identity; t: Target; mark: string; /** 信箱一樣的那位會員平常用哪一種登入（只是提示）。 */ hint: Provider | null; /** 要按的是「加到這個帳號」，不是登入。 */ link?: boolean };
 
 /** 記下這個新的登入，請他回答。 */
 export async function askNewcomer(c: Ctx, req: Request, who: Identity, t: Target): Promise<Response> {
@@ -27,11 +27,15 @@ export async function askNewcomer(c: Ctx, req: Request, who: Identity, t: Target
   const k = await putCode(c, { kind: "newcomer", seconds: 30 * MINUTES, data: { who, t, mark: b.mark, hint } satisfies Newcomer });
   return redirect(withQuery("/go/new", { k }), [b.cookie], 303);
 }
-/** 登入的結果跑到另一個瀏覽器來了（LINE 常常這樣）：先給他看是哪個帳號，按了才算。 */
-export async function askConfirm(c: Ctx, req: Request, who: Identity, member: string, t: Target): Promise<Response> {
+/** 登入的結果跑到另一個瀏覽器來了（LINE 常常這樣），或要把登入方式加到不是這個瀏覽器在用的帳號（link）：先給他看是哪個帳號，按了才算。 */
+export async function askConfirm(c: Ctx, req: Request, who: Identity, member: string, t: Target, link = false): Promise<Response> {
   const b = await browserMark(c, req);
-  const k = await putCode(c, { kind: "confirm", seconds: 10 * MINUTES, member, data: { who, t, mark: b.mark, hint: null } satisfies Newcomer });
+  const k = await putCode(c, { kind: "confirm", seconds: 10 * MINUTES, member, data: { who, t, mark: b.mark, hint: null, ...(link ? { link } : {}) } satisfies Newcomer });
   return redirect(withQuery("/go/confirm", { k }), [b.cookie], 303);
+}
+/** 把這個登入方式接到他的帳號，帶結果回 App。已經接好的再按一次也算好了。 */
+export async function linkTo(c: Ctx, member: string, who: Identity, t: Target): Promise<Response> {
+  return leave(t, (await link(c, member, who, "self", member)) === "in_use" ? { error: "in_use" } : { linked: who.provider });
 }
 
 const face = (who: Identity): string => {
@@ -95,12 +99,20 @@ export async function confirmPage(c: Ctx, req: Request): Promise<Response> {
   const k = new URL(req.url).searchParams.get("k") ?? "";
   const n = await peekCode<Newcomer>(c, "confirm", k);
   if (!n || !(await sameBrowser(c, req, n.data.mark))) return expired();
+  if (n.data.link) return linkPage(c, n.member ?? "", n.data, k);
   return page({ title: "確認登入", body: `${face(n.data.who)}<h1>要用這個帳號登入嗎？</h1><p>剛才的登入換到這個瀏覽器來了，按一下就完成。</p>${form("/go/confirm", k, "是我，登入")}<a class="link" href="${esc(againUrl(n.data.who.provider, n.data.t))}">不是我，換一個帳號</a>` });
+}
+/** 要加到誰的帳號：寫出他的名字，不是自己的帳號就不要按。 */
+async function linkPage(c: Ctx, member: string, n: Newcomer, k: string): Promise<Response> {
+  const app = PROVIDER_NAME[n.who.provider];
+  const name = (await row<{ display: string }>(c.roster, "SELECT display FROM persons WHERE id = ?", member))?.display ?? "這位會員";
+  return page({ title: `加上 ${app} 登入`, body: `${face(n.who)}<h1>要加到「${esc(name)}」的帳號嗎？</h1><p>加好以後，用這個 ${app} 登入，就會進到「${esc(name)}」的帳號。</p>${form("/go/confirm", k, "是我的帳號，加上")}<a class="btn plain" href="${esc(n.t.way === "app" ? toApp(n.t, { error: "cancelled" }) : "/")}">不是我的帳號，不要加</a>` });
 }
 export async function postConfirm(c: Ctx, req: Request): Promise<Response> {
   const { k } = await posted(c, req);
   const look = await peekCode<Newcomer>(c, "confirm", k, true);
   if (!look?.member || !(await sameBrowser(c, req, look.data.mark))) return expired();
+  if (look.data.link) return linkTo(c, look.member, look.data.who, look.data.t);
   const n = await takeCode<Newcomer>(c, "confirm", k);
   if (!n?.member) {
     const cur = await browserLogin(c, req);

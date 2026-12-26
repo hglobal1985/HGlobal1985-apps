@@ -1,6 +1,7 @@
 /** 檔案的兩種樣子：圖片格、一列一列。點了直接打開；「⋯」是其他可以做的事。 */
 import { memo } from "react";
 import { View } from "react-native";
+import { whyShut } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { fromPic, Icon, IconButton, Img, Press, Text } from "@kit/ui";
 import type { DepotFile } from "@shared/depot.ts";
@@ -25,7 +26,7 @@ type Props = {
 function tap({ f, picked, onPick, hold }: Props) {
   if (picked !== undefined) return { role: "checkbox" as const, "aria-checked": picked, label: `選：${f.name}`, onPress: () => onPick(f) };
   const href = goOf(f);
-  return { label: `${fileKind(f.kind).label}：${f.name}${f.lock ? `（${f.lock.text}）` : ""}`, ...(href ? { href } : { onPress: () => openFile(f) }), onLongPress: hold ? () => onPick(f) : undefined, delayLongPress: 350 };
+  return { label: `${fileKind(f.kind).label}：${f.name}${f.lock ? `（${whyShut(f.lock)}）` : ""}`, ...(href ? { href } : { onPress: () => openFile(f) }), onLongPress: hold ? () => onPick(f) : undefined, delayLongPress: 350 };
 }
 const DARK = "rgba(0,0,0,.62)";
 
@@ -104,7 +105,7 @@ export const FileLine = memo(function FileLine(p: Props) {
             {f.lesson ? `《${f.lesson.course}》${f.lesson.title === f.lesson.course ? "" : f.lesson.title}` : "直接放進來的"}
           </Text>
           <Text variant="tiny" tone={f.lock ? "warning" : "muted"} lines={f.inText ? 2 : 1}>
-            {f.lock ? f.lock.text : f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
+            {f.lock ? whyShut(f.lock) : f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
           </Text>
         </View>
       </Press>
