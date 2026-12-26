@@ -1,0 +1,39 @@
+/** 課程頁旁邊的東西：主辦的中心、在哪裡上課、各區塊的活動照片。 */
+import { type CoursePage, twDay } from "../../shared.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { blockRows } from "../albums/book.ts";
+import { photoOf } from "../albums/photos.ts";
+import type { CourseGate } from "../catalog/index.ts";
+import { centerPath } from "../catalog/index.ts";
+import type { Catalog, Course } from "../catalog/types.ts";
+import { bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
+
+type Around = Pick<CoursePage, "hosts" | "place" | "photos">;
+export async function aroundOf(c: Ctx, cat: Catalog, g: CourseGate, x: Course): Promise<Around> {
+  const [place, photos] = await Promise.all([placeOf(c, x), photosOf(c, g, x)]);
+  return { hosts: x.hosts.map((h) => ({ name: h.name, path: h.unit ? centerPath(cat, h.unit) : null })), place, photos };
+}
+/** 在自己的中心辦的，用中心填好的地址和地圖；借別的場地就用課程寫的地點。 */
+async function placeOf(c: Ctx, x: Course): Promise<Around["place"]> {
+  const last = x.ends ?? x.starts;
+  if (!c.viewer || x.online || !last || twDay(Date.parse(last)) < twDay(c.ms)) return null;
+  const [book, units] = await Promise.all([bookOf(c), centersList(c)]);
+  for (const h of x.hosts) {
+    const u = units.find((y) => y.id === h.unit);
+    if (!u) continue;
+    const info = infoOf(book, u.id);
+    if (info.address && (!x.location || [u.name, nameOf(book, u), h.name, info.address].some((s) => s && (s.includes(x.location) || x.location.includes(s))))) return { address: info.address, mapUrl: info.mapUrl };
+  }
+  return x.location ? { address: x.location, mapUrl: "" } : null;
+}
+async function photosOf(c: Ctx, g: CourseGate, x: Course): Promise<Around["photos"]> {
+  if (!x.blocks.length) return [];
+  const [rows, set] = await Promise.all([blockRows(c), c.settings("album")]);
+  if (set.groups.some((s) => s.key === "block" && s.hidden)) return [];
+  return x.blocks.flatMap((b) => {
+    const mine = rows.filter((r) => r.target_id === b.id);
+    if (!mine.length || !g.block(b).open) return [];
+    // 相簿認得用區塊編號寫的網址。
+    return [{ path: `/album/block/${b.id}`, title: b.title || x.title, count: mine.length, pics: mine.slice(0, 4).map((r) => photoOf(r).pic) }];
+  });
+}

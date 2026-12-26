@@ -1,7 +1,7 @@
 /** 課程頁清單上的字：上台者、分塊、要展開哪一塊、小字、日期。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockNote, blocksOf, noteOf, openAtFirst, speakersOf } from "@shared/watch/steps.ts";
+import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, openAtFirst, pickRows, speakersOf } from "@shared/watch/steps.ts";
 import { whenLine } from "@shared/watch/when.ts";
 import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
 
@@ -36,4 +36,24 @@ test("時間地點寫成一行", () => {
   assert.equal(whenLine({ starts: null, ends: null, location: "", online: false }), "");
   assert.equal(whenLine({ starts: "2026-10-12", ends: "2026-10-13", location: "中正中心", online: false }), "2026年10月12日～2026年10月13日・中正中心");
   assert.equal(whenLine({ starts: "2026-10-12T11:00:00Z", ends: "2026-10-12T13:00:00Z", location: "", online: true }), "2026年10月12日 19:00～21:00・線上");
+});
+
+test("獎銜寫簡稱、職稱照原文；職稱有好幾個時輪流", () => {
+  const list = [who("a", "林示範", "全球獎銜創辦人執行專才鑽石", "示範系統創辦人、會長")];
+  assert.equal(hasTurns(list), true);
+  assert.equal(speakersOf(list, new Map()), "林示範・GAR F.EDC・示範系統創辦人");
+  assert.equal(speakersOf(list, new Map(), 1), "林示範・GAR F.EDC・會長");
+  assert.equal(speakersOf(list, new Map(), 2), "林示範・GAR F.EDC・示範系統創辦人");
+});
+test("找教材：打字、只看某一位、排序；都沒動就照平常分區塊", () => {
+  const rows = [lesson("新人第一步", { on: "2026-01-02", likes: 1, people: [who("a", "林示範")], my: { pct: 100, pos: null, done: true } }), lesson("夢想", { on: "2026-03-02", likes: 9, people: [who("b", "王範例")] }), lesson("團隊", { on: null, likes: 3 })];
+  const blocks = [{ id: "x", no: 1, title: "上集", seconds: 0, from: null, lessons: [], rows }];
+  const ids = (p: Partial<typeof NO_PICK>) => pickRows(blocks, { ...NO_PICK, ...p })?.map((l) => l.id);
+  assert.equal(ids({}), undefined);
+  assert.deepEqual(ids({ q: "王 夢" }), ["夢想"], "兩個字都要有");
+  assert.deepEqual(ids({ who: "a" }), ["新人第一步"]);
+  assert.deepEqual(ids({ sort: "new" }), ["夢想", "新人第一步", "團隊"]);
+  assert.deepEqual(ids({ sort: "old" }), ["新人第一步", "夢想", "團隊"], "沒有日期的排最後");
+  assert.deepEqual(ids({ sort: "rest" }), ["夢想", "團隊", "新人第一步"]);
+  assert.deepEqual(ids({ sort: "like", q: "上集" }), ["夢想", "團隊", "新人第一步"], "區塊名稱也找得到");
 });

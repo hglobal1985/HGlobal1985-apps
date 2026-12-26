@@ -1,7 +1,7 @@
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
-/** 短影音怎麼排（後台「短影音設定」）。每一格的白話說明在 reel-rules.ts。 */
+/** 短影音怎麼排（後台「短影音設定」）。每一格的白話說明在 apps/app/src/features/admin/reels-settings/rules.ts。 */
 export type ReelRules = {
   /** 一支播幾秒、播幾輪就自己換下一支（0＝一直重播，要自己滑）。 */
   clipSec: number;

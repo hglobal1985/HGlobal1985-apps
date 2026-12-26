@@ -5,7 +5,8 @@
 import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { count } from "@shared/text.ts";
-import { type CoursePage, type PageLesson, totalText } from "@shared/watch/course.ts";
+import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
+import { factsOf } from "@shared/watch/steps.ts";
 import { whenLine } from "@shared/watch/when.ts";
 import { api, errorText, mutate, peek, put } from "@kit/data";
 import { go } from "@kit/layers";
@@ -32,7 +33,7 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
       (e) => flashText(errorText(e), "bad"),
     );
   };
-  const facts = [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes)].filter(Boolean).join("・");
+  const facts = factsOf(page);
   const when = whenLine(card);
   return (
     <View style={{ gap: sp(6) }}>

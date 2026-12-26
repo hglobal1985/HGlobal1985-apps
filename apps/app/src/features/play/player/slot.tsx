@@ -44,6 +44,8 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
   const box = useRef<HostInstance>(null);
   // 正在這一格播的影片比例，要等播放器真的讀到才知道。
   const now = playing.use((n) => (n.on && n.track?.place === course ? n.ratio : null));
+  // 播放器已經蓋在上面：底下這一層按不到，報讀也不要再唸一次。
+  const under = playing.use((n) => n.on && n.track?.place === course);
   useLayoutEffect(() => {
     const mine = { el: box.current, course, up, edit };
     spot.set(mine);
@@ -57,7 +59,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
         <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear />
         {lock}
         {ready && !lock ? (
-          <Ready {...ready} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />
+          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />
         ) : (
           <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
             <Round>
@@ -79,12 +81,14 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
 const Round = ({ children }: { children: ReactNode }) => <View style={{ borderRadius: 99, backgroundColor: "rgba(0,0,0,.35)" }}>{children}</View>;
 
 /** 還沒按播放：大按鈕、上次看到哪裡。播放器準備好以後，時間換成真的。 */
-function Ready({ lesson, seconds, pct, title, onPlay, lead, controls }: NonNullable<SlotProps["ready"]> & { title: string; onPlay: () => void; lead: ReactNode; controls: ReactNode }) {
+function Ready({ lesson, seconds, pct, title, onPlay, lead, controls, under }: NonNullable<SlotProps["ready"]> & { under: boolean; title: string; onPlay: () => void; lead: ReactNode; controls: ReactNode }) {
   const mine = playing.use((n) => n.track?.key === `lesson:${lesson}`);
   const x = useClock();
   const total = mine && x.total ? x.total : seconds;
   const now = mine && x.total ? x.now : (seconds * Math.min(99, pct)) / 100;
   return (
-    <SkinPart part="player" title={title} progress={total ? now / total : 0} buffered={0} time={now >= 1 ? clockText(now) : ""} total={total ? clockText(total) : ""} playing={false} waiting={false} idle showControls onToggle={onPlay} onSeek={onPlay} lead={lead} controls={controls} />
+    <View aria-hidden={under} style={[{ position: "absolute", inset: 0 }, through]}>
+      <SkinPart part="player" title={title} progress={total ? now / total : 0} buffered={0} time={now >= 1 ? clockText(now) : ""} total={total ? clockText(total) : ""} playing={false} waiting={false} idle showControls onToggle={onPlay} onSeek={onPlay} lead={lead} controls={controls} />
+    </View>
   );
 }

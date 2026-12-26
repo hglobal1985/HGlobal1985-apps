@@ -61,13 +61,20 @@ function spot(r: Found, q: string, fix: Fixer): Spot[] {
   const at = spotIn(parse<Cut[]>(r.j, []).map(([a, z, t]): Cut => [a, z, fix(t)]), q);
   return at ? [{ src: r.src, part: r.part, sec: Math.floor(r.part * PART + at.at), text: at.text }] : [];
 }
-/** 哪些影片的哪一秒講過；最像的在前面。 */
-export async function spotsOf(b: Base, q: string, max: number): Promise<Spot[]> {
+/** 哪些影片的哪一秒講過；最像的在前面。srcs＝只在這幾支裡面找，照影片的順序。 */
+export async function spotsOf(b: Base, q: string, max: number, srcs?: readonly string[]): Promise<Spot[]> {
   const match = matchOf(q, await siteWords(b));
   if (!match) return [];
   const [fix, list] = await Promise.all([
     fixerFor(b),
-    rows<Found>(b.db, "SELECT p.src, p.part, p.lines_json AS j FROM (SELECT rowid AS id FROM speech_find WHERE speech_find MATCH ?1 ORDER BY rank LIMIT ?2) s JOIN transcript_parts p ON p.find_id = s.id", match, max),
+    srcs
+      ? rows<Found>(
+          b.db,
+          `SELECT p.src, p.part, p.lines_json AS j FROM (SELECT rowid AS id FROM speech_find WHERE speech_find MATCH ?1 ORDER BY rowid DESC LIMIT 3000) s
+           JOIN transcript_parts p ON p.find_id = s.id AND p.src IN (SELECT value FROM json_each(?2)) ORDER BY p.src, p.part LIMIT ?3`,
+          match, JSON.stringify(srcs), max,
+        )
+      : rows<Found>(b.db, "SELECT p.src, p.part, p.lines_json AS j FROM (SELECT rowid AS id FROM speech_find WHERE speech_find MATCH ?1 ORDER BY rank LIMIT ?2) s JOIN transcript_parts p ON p.find_id = s.id", match, max),
   ]);
   return list.flatMap((r) => spot(r, q, fix));
 }

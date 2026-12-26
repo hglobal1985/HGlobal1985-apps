@@ -22,7 +22,7 @@ const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] =>
 const monthName = (ym: string): string => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
 
 /** 課程區塊的照片；改了要 bump("centers")。 */
-const blockRows = (b: Base): Promise<PhotoRow[]> => b.snapshot("block-photos", ["centers"], () => rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'block' ORDER BY p.target_id, p.pos, p.id`));
+export const blockRows = (b: Base): Promise<PhotoRow[]> => b.snapshot("block-photos", ["centers"], () => rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'block' ORDER BY p.target_id, p.pos, p.id`));
 
 type Kept = { cat: Catalog; book: CenterBook; blocks: PhotoRow[]; list: Folder[] };
 /** 全部的資料夾（還沒照身分過濾）；目錄、中心、照片都沒變就用上次算好的。 */
