@@ -23,7 +23,7 @@ export default function TasksPage() {
   );
 }
 function Body({ v, set }: { v: TaskSetting; set: (patch: Partial<TaskSetting>) => void }) {
-  const { data } = useApi<TaskOptions>("/admin/tasks/options", { fresh: 60_000 });
+  const { data } = useApi<TaskOptions>("/admin/tasks/options", { fresh: 60 });
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Task | null>(null);
   const o = useMemo(() => ({ ...(data ?? NONE), names: { ...data?.names, ...picked } }), [data, picked]);

@@ -1,6 +1,5 @@
 /** 審核頁要的清單：等我按的、按過的、從來沒人按過的；旁邊標「名冊有沒有這個人、編號對不對得上、誰邀請、上手是誰」，只幫忙看，不會自己按。 */
 import type { Review, Decided } from "../../../../packages/shared/src/id-api.ts";
-import type { Card } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { type Who, Work } from "../lib/changes.ts";
@@ -14,7 +13,6 @@ import { uplineText } from "./uplines.ts";
 import { numberText } from "./view.ts";
 export type { Review };
 
-type Small = { id: string; name: string };
 const LIMIT = 200;
 
 /** 等我按的（總部看全部，審核員、會長只看自己中心的）。自己的申請不會列出來。 */

@@ -23,9 +23,11 @@ export default function Badges() {
   const [by, setBy] = useStay<Pick3>("badges.by", { group: "all", level: "all", reach: "all" });
   const [open, setOpen] = useState<AdminBadge | "add" | null>(null);
   const [busy, setBusy] = useState(false);
-  const items = data?.items ?? [];
-  const hit = items.filter((b) => (by.level === "all" || String(b.level) === by.level) && (by.reach === "all" || reachOf(b.got, data!.people) === by.reach));
-  const groups = useMemo(() => BADGE_GROUPS.map((g) => ({ ...g, all: items.filter((b) => badgeKind(b.kind)?.group === g.key).length, list: byLevel(hit.filter((b) => badgeKind(b.kind)?.group === g.key)) })), [items, hit]);
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const groups = useMemo(() => {
+    const hit = items.filter((b) => (by.level === "all" || String(b.level) === by.level) && (by.reach === "all" || reachOf(b.got, data!.people) === by.reach));
+    return BADGE_GROUPS.map((g) => ({ ...g, all: items.filter((b) => badgeKind(b.kind)?.group === g.key).length, list: byLevel(hit.filter((b) => badgeKind(b.kind)?.group === g.key)) }));
+  }, [items, data, by.level, by.reach]);
   const shown = groups.filter((g) => g.list.length && (by.group === "all" || by.group === g.key));
   const draw = async () => {
     setBusy(true);

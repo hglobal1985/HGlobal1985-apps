@@ -4,7 +4,7 @@
  * 同一個網址全站只抓一次、先顯示舊的再換新的、換人自動清空（TanStack Query 負責）。
  * 改完只讓相關的重抓：refresh("/centers")；先改畫面再送出：mutate(路徑, 改法, 送出)。
  */
-import { keepPreviousData, QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { createElement, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { createStore } from "../store/store.ts";
 import { api, isSure, mine, showingOld } from "./client.ts";
@@ -13,6 +13,7 @@ import { underPath } from "./path.ts";
 import { PendingBook, type Change } from "./pending.ts";
 import { clearKept, keep, kept, unkeep } from "./shelf";
 import { paintFirst, worthKeeping } from "./shelf-rules.ts";
+import { useList, useOne } from "./watched.ts";
 
 const book = new PendingBook();
 /** 換人（登入、登出、換身分看畫面）就加一：舊的人的資料全部作廢，途中的回應也不會寫進來。 */
@@ -119,7 +120,7 @@ export type UseApiOptions = {
 /** path 給 null＝先不要抓。 */
 export function useApi<T>(path: string | null, opt: UseApiOptions = {}): ApiState<T> {
   const who = person.use();
-  const q = useQuery<T, Error>({
+  const [q, eye] = useOne<T>(client, {
     queryKey: [who, "one", path],
     queryFn: ({ signal }) => load<T>(path!, signal),
     enabled: path !== null,
@@ -133,7 +134,17 @@ export function useApi<T>(path: string | null, opt: UseApiOptions = {}): ApiStat
   const fail = q.error ? (q.error instanceof RequestError ? q.error : new RequestError(errorText(q.error))) : null;
   // 先畫了上次存的，伺服器卻說沒有了、不能看了：不可以繼續顯示。
   const data = refused(fail) && isOld(q.data) ? undefined : ((q.data as T | undefined) ?? undefined);
-  return { data, error: fail && data === undefined ? fail.message : null, fail, loading: path !== null && data === undefined && !fail, busy: q.isFetching && data !== undefined, reload };
+  return {
+    data,
+    error: fail && data === undefined ? fail.message : null,
+    fail,
+    loading: path !== null && data === undefined && !fail,
+    get busy() {
+      eye.busy = true; // 有人在看它，才跟著它重畫
+      return q.isFetching && data !== undefined;
+    },
+    reload,
+  };
 }
 
 /** 一頁一頁往下載的清單。伺服器回 `{ items, next }`；next 是下一頁的記號，沒有了就是 null。 */
@@ -141,7 +152,7 @@ export type Page<T> = { items: T[]; next?: string | null };
 /** 第一頁還帶了別的東西（例如還有幾筆要審）：`useMore<列, 整頁>(…)`，用 first 拿。 */
 export function useMore<T, P extends Page<T> = Page<T>>(path: string | null, opt: { fresh?: number } = {}): Omit<ApiState<T[]>, "data"> & { items: T[]; more: (() => void) | null; loadingMore: boolean; first: P | undefined } {
   const who = person.use();
-  const q = useInfiniteQuery({
+  const [q, eye] = useList<P>(client, {
     queryKey: [who, "more", path],
     queryFn: ({ pageParam, signal }) =>
       pageParam
@@ -168,7 +179,10 @@ export function useMore<T, P extends Page<T> = Page<T>>(path: string | null, opt
     error: fail && !data ? fail.message : null,
     fail,
     loading: path !== null && !data && !fail,
-    busy: q.isFetching && !!data,
+    get busy() {
+      eye.busy = true;
+      return q.isFetching && !!data;
+    },
     reload,
   };
 }

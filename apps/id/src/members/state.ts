@@ -9,7 +9,7 @@ import { fail } from "../lib/errors.ts";
 import { TABLES } from "../tables.ts";
 import { unbindWork } from "./couples.ts";
 import { hookWork } from "./hooks.ts";
-import { loadPerson, mustPerson, type Person } from "./person.ts";
+import { mustPerson, type Person } from "./person.ts";
 
 /** 系統至少要有一位超級管理員，不然沒有人進得了後台。 */
 export async function keepOneSuper(c: Ctx, member: string): Promise<void> {
