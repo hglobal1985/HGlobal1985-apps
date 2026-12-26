@@ -10,6 +10,7 @@ import { restoreJob } from "./backup/restore.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
 import { healthPage } from "./health.ts";
+import { goneFromOld } from "./old-db.ts";
 import { enterPreview, leavePreview } from "./preview.ts";
 import { backTo, undoRelease, versionsPage, watchRelease } from "./release.ts";
 import { postSpeed } from "./speed.ts";
@@ -74,5 +75,6 @@ export const ops: Domain = {
   ],
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
   todos: [pausedTodo, leftTodo, bigTodo],
+  gone: goneFromOld,
   watches: [...watches, ...costWatches],
 };
