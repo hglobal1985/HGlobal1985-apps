@@ -106,6 +106,8 @@ export type StudioCourse = {
   can: StudioCan;
   /** 被系列固定住的欄位 → 為什麼。 */
   locked: Record<string, string>;
+  /** 這張卡和別張不一樣的地方（畫面第一行的橘色橫幅）。 */
+  special: string[];
   /** 已經報名的人數（改費用、日期前要讓編輯的人知道）。 */
   enrolled: number;
   made: { by: string; at: string } | null;

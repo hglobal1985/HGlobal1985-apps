@@ -8,7 +8,7 @@ import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { KINDS, NOTICE_TYPES, type MemberKind, type NoticeAdmin, type NoticeHealth, type NoticeRuleRow, type NoticeRules, type ScheduleRemindAdmin, iso, mailOf, noticeDef } from "../../shared.ts";
 import { mailLog, mailsOf, sendMail } from "./mail.ts";
 import { monthlyPreview, monthlyState } from "./monthly.ts";
-import { runWatches, setWatch, watchList } from "./owner.ts";
+import { fixWatch, runWatches, setWatch, watchList } from "./owner.ts";
 import { vendorOf } from "./push.ts";
 import { remindMonth, remindSchedules, schedulesMissing } from "./remind.ts";
 import { askLater, skipMonth } from "./sched-todo.ts";
@@ -81,6 +81,7 @@ export const adminRoutes: Routes = [
   }),
   get("/admin/notices/monthly", "page:notices", preview),
   post("/admin/notices/monthly", "page:notices", mailMe),
+  post("/admin/watches/:kind/fix", "page:watches", async (c) => fixWatch(c, c.params.kind!)),
   get("/admin/watches", "page:watches", async (c) => ({ items: await watchList(c) })),
   put("/admin/watches", "page:watches", async (c) => {
     const b = await c.body<{ kind?: string; off?: boolean }>();

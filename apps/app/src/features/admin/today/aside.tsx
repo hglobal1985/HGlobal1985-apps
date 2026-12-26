@@ -1,10 +1,13 @@
 /** 右邊那一欄（手機在下面）：網站狀態、正在幫你做的事。 */
 import { View } from "react-native";
+import { useApi } from "@kit/data";
+import { openOutside } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Card, Icon, ProgressBar, Text, type IconName } from "@kit/ui";
+import { Card, CountPill, Icon, ProgressBar, Text, type IconName } from "@kit/ui";
 import type { Doing, SiteState } from "@shared/admin.ts";
 import { canPage, pageOf } from "@shared/pages/index.ts";
+import type { HomeworkNotices } from "@shared/talk.ts";
 import { Badge } from "./card.tsx";
 
 export function Aside({ site, doing, row }: { site: SiteState | null; doing: Doing[]; /** 三張小卡排成一排（手機、平板）。 */ row?: boolean }) {
@@ -22,6 +25,7 @@ export function Aside({ site, doing, row }: { site: SiteState | null; doing: Doi
     <View style={{ gap: sp(22) }}>
       {row ? work : small}
       {row ? small : work}
+      <Homework />
     </View>
   );
 }
@@ -55,6 +59,25 @@ function Tile({ code, icon, big, small, bad, row }: { code: string; icon: IconNa
           {small}
         </Text>
       </View>
+    </Card>
+  );
+}
+/** 寰宇繳作業系統還有幾則沒看：只是看數字，讀不到、沒有新的就不出現。 */
+function Homework() {
+  const { c, sp } = useTheme();
+  const { data } = useApi<HomeworkNotices>("/notices/homework", { fresh: 60 });
+  const n = data?.ok ? data.items.filter((x) => !x.read).length : 0;
+  if (!data || !n) return null;
+  return (
+    <Card onPress={() => openOutside(data.origin)} label={`寰宇繳作業系統有 ${n} 則還沒看`} style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
+      <Icon name="ph-pencil-line" size={26} color={c.accentText} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text bold>寰宇繳作業系統</Text>
+        <Text variant="caption" tone="muted" lines={2}>
+          {data.items.find((x) => !x.read)!.title}
+        </Text>
+      </View>
+      <CountPill count={n} tone="danger" />
     </Card>
   );
 }

@@ -6,10 +6,11 @@
  *   … --as partner                   用哪個身分（預設前台用 partner、後台用 super；guest＝沒登入）
  *   … --set front|admin|all          看哪一批（預設 all）　--full 整頁長圖　--simple 簡單畫面　--font 1.5 字放大　--dark 深色
  *   … /home /course/c-night          只看這幾頁
+ *   … --base https://… --who 檔.json  看雲端的站（演練站、上線後）；檔案＝{ 身分: { token } }，放在程式庫外面
  * 找得到的毛病：打不開、程式出錯、一直轉圈、東西超出畫面、字被切掉、按鈕太小或沒有名字、被底部分頁擋住、出現奇怪的字。
  */
 import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAGES } from "../../packages/shared/src/pages/index.ts";
 import { check } from "./check.mjs";
@@ -22,23 +23,28 @@ const FRONT = ["/", "/home", "/find", "/find?q=成功", "/find?tab=people", "/ch
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n) && !!args.splice(args.indexOf(n), 1);
 const opt = (n, d) => (args.includes(n) ? args.splice(args.indexOf(n), 2)[1] : d);
-const o = { port: opt("--port", "8802"), out: opt("--out", ""), size: opt("--size", "phone"), as: opt("--as", ""), set: opt("--set", "all"), font: Number(opt("--font", "0")), full: flag("--full"), simple: flag("--simple"), dark: flag("--dark") };
+const o = { base: opt("--base", ""), who: opt("--who", ""), port: opt("--port", "8802"), out: opt("--out", ""), size: opt("--size", "phone"), as: opt("--as", ""), set: opt("--set", "all"), font: Number(opt("--font", "0")), full: flag("--full"), simple: flag("--simple"), dark: flag("--dark") };
 if (!o.out) throw new Error("要寫 --out 資料夾（放截圖，不要放在程式庫裡）");
 mkdirSync(o.out, { recursive: true });
 const [width, height] = (SIZES[o.size] ?? o.size).split("x").map(Number);
 const phone = width < 700;
 const list = args.length ? args : [...(o.set === "admin" ? [] : FRONT), ...(o.set === "front" ? [] : PAGES.map((p) => p.path))];
-const base = `http://localhost:${o.port}`;
+const base = o.base || `http://localhost:${o.port}`;
+const tokens = o.who ? JSON.parse(readFileSync(o.who, "utf8")) : {};
 
-const browser = await chromium.launch();
+const proxy = o.base && process.env.HTTPS_PROXY;
+const browser = await chromium.launch(proxy ? { proxy: { server: proxy } } : {});
 const ctx = {};
 /** 每個身分一個瀏覽器環境：登入一次，後面都用它。 */
 async function roomOf(as) {
   return (ctx[as] ??= (async () => {
-    const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 1000, hasTouch: width < 1200, locale: "zh-TW", serviceWorkers: "block", colorScheme: o.dark ? "dark" : "light" });
+    const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 1000, hasTouch: width < 1200, locale: "zh-TW", serviceWorkers: "block", ignoreHTTPSErrors: !!proxy, colorScheme: o.dark ? "dark" : "light" });
     const prefs = { ...(o.simple ? { simple: true } : {}), ...(o.font ? { size: o.font, follow: false } : {}), ...(o.dark ? { mode: "dark" } : {}) };
     if (Object.keys(prefs).length) await c.addInitScript((p) => localStorage.setItem("hg:prefs:v1", p), JSON.stringify(prefs));
-    if (as !== "guest") {
+    if (o.base && tokens[as]) {
+      const at = { url: base, secure: true };
+      await c.addCookies([{ name: "__Host-hg", value: tokens[as].token, httpOnly: true, ...at }, { name: "hg_in", value: "1", ...at }]);
+    } else if (as !== "guest") {
       const p = await c.newPage();
       await p.goto(`${base}/dev/login?as=${as}&back=/dev`);
       await p.close();
@@ -90,7 +96,6 @@ for (const r of rows) {
 const per = phone ? (o.full ? 6 : 10) : 6;
 const cols = phone ? (o.full ? 6 : 5) : o.size === "pad" ? 3 : 2;
 const sheet = await (await browser.newContext({ viewport: { width: phone ? 1500 : 1640, height: 900 }, deviceScaleFactor: 1 })).newPage();
-const { readFileSync } = await import("node:fs");
 for (let s = 0; s * per < rows.length; s++) {
   const part = rows.slice(s * per, s * per + per);
   const cells = part.map((r) => `<figure><figcaption>${r.path}${r.bad.length ? ` ✗${new Set(r.bad).size}` : ""}</figcaption><img src="data:image/png;base64,${readFileSync(r.file).toString("base64")}"></figure>`).join("");

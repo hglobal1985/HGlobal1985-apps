@@ -28,7 +28,6 @@ test("真的路由檔：五個分頁、大門、設定、管理中心都找得�
 });
 /** 選單登記好、畫面還在做的頁：做一頁刪一行，上線前要全部刪完（tools/check-list.mjs --done 會看）。 */
 const SOON = [
-  "/admin/schedules", "/admin/parking", "/admin/review-rules", "/admin/reg-stats", "/admin/albums", "/admin/list-backdrops", "/admin/list-limits", "/admin/center-tabs",
   "/admin/claims", "/admin/merge", "/admin/names", "/admin/book", "/admin/couples", "/admin/roles", "/admin/helpers", "/admin/fields", "/admin/name-rules", "/admin/units", "/admin/ranks", "/admin/apps", "/admin/changes",
 ];
 test("後台選單上的每一頁，在 pages/admin/ 都有檔", () => {

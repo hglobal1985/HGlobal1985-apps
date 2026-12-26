@@ -1,5 +1,6 @@
 /** 課程頁的清單要顯示的字。App 和伺服器先畫的第一個畫面用同一份，換手時才不會跳字（測試看 apps/app/tests/course-page.test.ts）。 */
 import type { Who } from "../content.ts";
+import { hasPages } from "../docs.ts";
 import { FILE_KINDS, type FileKind } from "../links.ts";
 import { shortRank, titlesOf } from "../rank-short.ts";
 import { count } from "../text.ts";
@@ -90,4 +91,11 @@ export function pickRows(blocks: readonly Shown[], { q, sort, who }: Picking): P
     like: (a, b) => b.likes - a.likes,
   };
   return list.map((x) => x.l).sort(by[sort]);
+}
+/** 這一筆可以整理重點、出小測驗、問 AI：有整段逐字稿，或附了可以讀字的文件。 */
+export const canCards = (l: Pick<PageLesson, "said" | "files">): boolean => l.said || l.files.some((f) => f.kind === "file" && hasPages(f.type));
+/** 課程頁「AI」分頁暫時不能按的原因；undefined＝可以按。App 和伺服器先畫的版本共用。 */
+export function aiOff(page: CoursePage, at: PageLesson | undefined): string | undefined {
+  if (at && !at.gate.open) return "可以看這一筆的人，才能用 AI";
+  return (at && canCards(at)) || page.lessons.some((l) => l.said) ? undefined : "還沒有逐字稿，AI 沒有內容可以讀";
 }

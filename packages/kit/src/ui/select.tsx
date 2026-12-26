@@ -28,29 +28,33 @@ export function Select<T extends string>({ label, value, options, onChange, plac
   const [open, setOpen] = useState(false);
   const now = options.find((o) => o.key === value);
   const under = error || hint;
+  const clear = !!onClear && !!now && !disabled;
   return (
     <View style={{ gap: sp(6), minWidth: 0 }}>
       <Text variant="callout" bold>
         {label}
       </Text>
-      <Press
-        label={`${label}，${now?.label ?? placeholder}`}
-        aria-expanded={open}
-        squeeze="row"
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-        style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sz(50), paddingHorizontal: sp(14), borderRadius: look.field.radius, borderWidth: error ? 2 : 1, borderColor: error ? c.danger : c.border, backgroundColor: look.field.kind === "fill" ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1 }}
-      >
-        <Text lines={1} tone={now ? "default" : "muted"} style={{ flex: 1 }}>
-          {now?.label ?? placeholder}
-        </Text>
-        {onClear && now && !disabled ? (
-          <Press label={`清掉${label}`} onPress={onClear} style={{ padding: 6 }}>
+      <View>
+        <Press
+          label={`${label}，${now?.label ?? placeholder}`}
+          aria-expanded={open}
+          squeeze="row"
+          disabled={disabled}
+          onPress={() => setOpen(true)}
+          style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sz(50), paddingHorizontal: sp(14), borderRadius: look.field.radius, borderWidth: error ? 2 : 1, borderColor: error ? c.danger : c.border, backgroundColor: look.field.kind === "fill" ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1 }}
+        >
+          <Text lines={1} tone={now ? "default" : "muted"} style={{ flex: 1, paddingRight: clear ? sz(36) : 0 }}>
+            {now?.label ?? placeholder}
+          </Text>
+          <Icon name="chevron-down" size={20} color={c.textMuted} />
+        </Press>
+        {clear ? (
+          // 放在選單那顆按鈕的外面：按鈕裡不可以再包按鈕。
+          <Press label={`清掉${label}`} onPress={onClear} style={{ position: "absolute", top: 0, bottom: 0, right: sp(14) + 24, width: sz(44), alignItems: "center", justifyContent: "center" }}>
             <Icon name="close-circle" size={20} color={c.textMuted} />
           </Press>
         ) : null}
-        <Icon name="chevron-down" size={20} color={c.textMuted} />
-      </Press>
+      </View>
       {under ? (
         <Text variant="caption" tone={error ? "danger" : "muted"}>
           {under}

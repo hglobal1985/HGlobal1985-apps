@@ -6,7 +6,7 @@ import { Press, Text } from "@kit/ui";
 /** v＝高度，null＝那天沒有資料；say＝那一天的一句話（也念給看不到的人聽）；old＝拿來比的前一段時間，畫成灰的。 */
 export type DayBar = { day: string; v: number | null; say: string; old?: boolean };
 const short = (day: string): string => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
-export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days: readonly DayBar[]; pick: string; onPick: (day: string) => void; height?: number; /** 一條虛線：超過這裡就是太多、太慢。 */ goal?: { v: number; say: string }; label: string }) {
+export function DayBars({ days, pick, onPick, height = 76, goal, foot, label }: { days: readonly DayBar[]; pick: string; onPick: (day: string) => void; height?: number; /** 一條虛線：超過這裡就是太多、太慢。 */ goal?: { v: number; say: string }; /** 下面三個字怎麼寫（一根是一個月的時候）；不給就是「12/3」和「今天」。 */ foot?: (day: string) => string; label: string }) {
   const { c, sz, sp } = useTheme();
   const tall = sz(height);
   const max = Math.max(...days.map((d) => d.v ?? 0), goal?.v ?? 0, 0.0001) * 1.06;
@@ -38,7 +38,7 @@ export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days
       <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: sp(2) }}>
         {[0, mid, days.length - 1].map((i) => (
           <Text key={i} variant="tiny" tone="muted">
-            {i === days.length - 1 ? "今天" : short(days[i]!.day)}
+            {foot ? foot(days[i]!.day) : i === days.length - 1 ? "今天" : short(days[i]!.day)}
           </Text>
         ))}
       </View>

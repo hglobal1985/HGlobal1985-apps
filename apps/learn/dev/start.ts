@@ -17,6 +17,8 @@ import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
 import { seedMe } from "./demo-me.ts";
+import { seedAsk } from "./demo-ask.ts";
+import { seedCovers } from "./demo-covers.ts";
 import { seedDepot } from "./demo-depot.ts";
 import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { seedStats } from "./demo-stats.ts";
@@ -75,7 +77,7 @@ export async function startDev(o: DevOptions) {
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page });
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
-  if (!o.data) await seedSpeech(env), await seedPreviews(env);
+  if (!o.data) await seedSpeech(env), await seedPreviews(env), await seedAsk(env), await seedCovers(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);

@@ -1,5 +1,5 @@
 /** 誰可以改什麼、系列固定住什麼、合好之後還要順便整理的。畫面上看到的權限（StudioCan）和存檔時的檢查都從這裡來。 */
-import { type CourseFields, type Edits, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type StudioDoc, type Unit, type Viewer, checkDoc, isSuper, readPath } from "../../shared.ts";
+import { type CourseFields, type Edits, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type StudioDoc, type Unit, type Viewer, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
@@ -43,6 +43,15 @@ export function locksOf(cat: Catalog, series: string): { why: Record<string, str
     why.guidance = `系列「${s.name}」固定的指導單位，要改請到系列設定`;
   }
   return { why, must };
+}
+
+/** 這張卡和別張不一樣的地方。 */
+export function specialsOf(d: Desk, doc: StudioDoc): string[] {
+  const s = d.cat.series.get(doc.course.series);
+  return courseSpecials(doc.course, {
+    series: s && { name: s.name, host: s.host?.name, guidance: s.guidanceUnit },
+    amway: Object.values(doc.lessons).filter((l) => l.files.some((f) => f.type === "amway_learn")).length,
+  });
 }
 
 /** 自己中心的人（會長、音控、小編）新增的卡一定是自己中心主辦。 */

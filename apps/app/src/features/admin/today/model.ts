@@ -37,7 +37,7 @@ export function tasksOf(d: TodayPage, later: readonly string[] = []): Task[] {
   list.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   const look = { decide: "ph-hand-pointing-fill", quota: "ph-gauge-fill", error: "ph-warning-fill" } as const;
   const tint = { decide: "blue", quota: "gray", error: "red" } as const;
-  for (const w of d.alerts) list.push({ key: `watch:${w.kind}`, kind: "watch", label: "提醒你", icon: look[w.group], tint: tint[w.group], title: w.label, lines: [w.note || `${w.n} 筆`], at: null, link: w.link, pic: null, main: null, no: null, more: [] });
+  for (const w of d.alerts) list.push({ key: `watch:${w.kind}`, kind: "watch", label: "提醒你", icon: look[w.group], tint: tint[w.group], title: w.label, lines: [w.note || `${w.n} 筆`], at: null, link: w.link, pic: null, main: w.fix ? { label: w.fix, path: `/admin/watches/${w.kind}/fix` } : null, no: null, more: [] });
   const wait = (t: Task) => later.lastIndexOf(t.key);
   return list.map((t, i) => ({ t, i })).sort((a, b) => wait(a.t) - wait(b.t) || a.i - b.i).map((x) => x.t);
 }
@@ -83,7 +83,7 @@ export function splitLine(line: string): { k: string; v: string } {
 /** 按下去以後，先把那一件從畫面拿掉。 */
 export function without(d: TodayPage, key: string): TodayPage {
   const groups = d.groups.map((g) => (g.items.some((t) => t.id === key) ? { ...g, n: Math.max(0, g.n - 1), items: g.items.filter((t) => t.id !== key) } : g)).filter((g) => g.n);
-  return { ...d, groups, n: groups.reduce((a, g) => a + g.n, 0) };
+  return { ...d, alerts: d.alerts.filter((w) => `watch:${w.kind}` !== key), groups, n: groups.reduce((a, g) => a + g.n, 0) };
 }
 /** 手指放開時算哪一邊：滑得夠遠，或是甩得夠快。 */
 export function sideOf(dx: number, vx: number, width: number): "right" | "left" | null {
