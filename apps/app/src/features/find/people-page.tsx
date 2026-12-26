@@ -1,7 +1,8 @@
 /** 人物：所有上台分享的人。上面一個框只找人；可以只看同中心的、我訂閱的。 */
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { columnsFor, useRoom, useTheme } from "@kit/theme";
 import { Avatar, Card, Chips, EmptyState, ErrorView, Field, Icon, List, Screen, SkeletonRows, Text } from "@kit/ui";
 import { wordsOf } from "@shared/text.ts";
@@ -10,8 +11,8 @@ import type { FindPerson } from "@shared/walk/find.ts";
 type Only = "all" | "near" | "mine";
 export default function PeoplePage() {
   const { data, fail, loading, reload } = useApi<{ items: FindPerson[] }>("/find/people", { fresh: 120 });
-  const [q, setQ] = useState("");
-  const [only, setOnly] = useState<Only>("all");
+  const [q, setQ] = useStay("q", "");
+  const [only, setOnly] = useStay<Only>("only", "all");
   const typed = useDeferredValue(q);
   const all = data?.items;
   const cols = columnsFor(useRoom(), 160, 12, 5);
