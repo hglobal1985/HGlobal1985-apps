@@ -4,15 +4,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@kit/data";
+import { OFFICE_VER } from "@shared/docs.ts";
 import { paper } from "./paper.ts";
 import { Bar, Note } from "./parts.tsx";
 import { type Progress, type SlimDoc, slimOffice } from "./slim.web.ts";
 
-/** 小框裡那支程式的版本（檔名帶版本號，換新的不會影響還開著的人）。 */
-const VER = 6;
 const page = (): string => {
   const o = location.origin;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:${paper.desk};overflow:auto;-webkit-overflow-scrolling:touch}.docx-wrapper{background:${paper.desk}!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${VER}.min.mjs"></script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:${paper.desk};overflow:auto;-webkit-overflow-scrolling:touch}.docx-wrapper{background:${paper.desk}!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${OFFICE_VER}.min.mjs"></script></body></html>`;
 };
 type Say = { hgOffice?: number; type?: string; zoom?: number; zmin?: number; page?: number; pages?: number };
 const MAX = 4;

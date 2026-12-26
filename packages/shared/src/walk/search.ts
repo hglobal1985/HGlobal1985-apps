@@ -57,10 +57,12 @@ export type SearchPage = {
 };
 /** 影片裡講到這句話：從那一秒開始播。 */
 export type FoundLine = { tile: Tile; sec: number; text: string };
+/** 檔案裡寫到這句話：第幾頁；file＝附件的編號，name＝檔名。 */
+export type FoundText = { tile: Tile; file: string; name: string; page: number; text: string };
 /** GET /search/more?q=&kind=&after=：只看一種，一頁一頁拿。 */
 export type SearchMore = { items: Tile[]; next: string | null; total: number };
-/** GET /search/deep?q=&n=（n＝照字面找到幾筆，記「大家在找什麼」用）：要多等一下的（意思相近、影片裡講過的話）。more＝還有幾筆沒列，加 &all=1 就全部給。 */
-export type SearchDeep = { near: Tile[]; more: number; lines: FoundLine[] };
+/** GET /search/deep?q=&n=（n＝照字面找到幾筆，記「大家在找什麼」用）：要多等一下的（意思相近、影片裡講過的話、檔案裡寫到的）。more＝還有幾筆沒列，加 &all=1 就全部給。 */
+export type SearchDeep = { near: Tile[]; more: number; lines: FoundLine[]; pages: FoundText[] };
 /** GET /search/photos?q=：意思相近的海報和照片（相簿裡搜尋「下午茶」，找得到寫「午茶交流會」的海報）。 */
 export type SearchPhotos = { items: AlbumShot[] };
 /** POST /admin/search/try { q, set }：用還沒發布的設定試找一次。 */

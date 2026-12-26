@@ -154,10 +154,10 @@ async function nearTiles(c: Ctx, cat: Catalog, g: CourseGate, set: SearchSetting
 const quiet = <T,>(p: Promise<T[]> | undefined): Promise<T[]> => (p ?? Promise.resolve([])).catch(() => []);
 const asked = (c: Ctx): string => dropFillers(clip((c.q("q") ?? "").trim(), 60));
 
-/** GET /search/deep?q=&n=&all=：意思相近的、影片裡講過的話。停下來看結果才會問，順便記下大家在找什麼。 */
+/** GET /search/deep?q=&n=&all=：意思相近的、影片裡講過的話、檔案裡寫到的。停下來看結果才會問，順便記下大家在找什麼。 */
 export async function searchDeep(c: Ctx): Promise<SearchDeep> {
   const q = asked(c);
-  if (!q) return { near: [], more: 0, lines: [] };
+  if (!q) return { near: [], more: 0, lines: [], pages: [] };
   const all = c.q("all") === "1";
   if (!c.viewing && !all) {
     // 只記詞和找到幾筆，不記是誰。
@@ -165,13 +165,23 @@ export async function searchDeep(c: Ctx): Promise<SearchDeep> {
     track(c, "search");
   }
   const { cat, g, set } = await ready(c);
-  const seeks = all ? [] : c.app.domains.flatMap((d) => d.seek?.lines ?? []);
-  const [see, close, lines] = await Promise.all([seeing(c, g, set), quiet(nearest(c, q, set)), Promise.all(seeks.map((find) => quiet(find(c, q, 20)))).then((x) => x.flat())]);
+  const seeks = all ? [] : c.app.domains.flatMap((d) => d.seek ?? []);
+  const [see, close, lines, pages] = await Promise.all([
+    seeing(c, g, set),
+    quiet(nearest(c, q, set)),
+    Promise.all(seeks.map((x) => quiet(x.lines?.(c, q, 20)))).then((x) => x.flat()),
+    Promise.all(seeks.map((x) => quiet(x.pages?.(c, q, 10)))).then((x) => x.flat()),
+  ]);
   return {
     ...(await nearTiles(c, cat, g, set, see, close, all)),
     lines: lines.flatMap((x) => {
       const l = cat.lessons.get(x.lesson);
       return l && g.course(l.course).see && g.lesson(l).open ? [{ tile: lessonTile(g, l), sec: x.sec, text: clip(x.text, 80) }] : [];
+    }),
+    pages: pages.flatMap((x) => {
+      const l = cat.lessons.get(x.lesson);
+      const f = l?.files.find((y) => y.id === x.file);
+      return l && f && g.course(l.course).see && g.lesson(l).open ? [{ tile: lessonTile(g, l), file: f.id, name: f.name, page: x.page, text: clip(x.text, 80) }] : [];
     }),
   };
 }

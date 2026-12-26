@@ -1,20 +1,29 @@
 /** 列表／縮圖／附件三種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。 */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import type { CoursePage } from "@shared/watch/course.ts";
+import type { LessonFile } from "@shared/content.ts";
+import { hasPages } from "@shared/docs.ts";
+import { nameWithoutExt } from "@shared/links.ts";
+import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Button, EmptyState, Fold, lazyPart, SegmentTabs, Text } from "@kit/ui";
+import { Button, Chips, EmptyState, Fold, lazyPart, SegmentTabs, Text } from "@kit/ui";
+import { openFile } from "./open.ts";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 import { blockNote, openAtFirst, type Shown } from "./steps.ts";
 
 /** 逐字稿：影片留在上面（電腦在左邊），邊看邊讀、點一句跳過去。 */
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
+/** 文件每一頁的字，和逐字稿放在同一個分頁。 */
+const DocPages = lazyPart(() => import("@/features/docs/pages"));
 type Look = "list" | "grid" | "files" | "speech";
 const KEY = "hg:course-look";
-export function Tabs({ page, blocks, ask, ...rows }: { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null } & Omit<RowsProps, "page" | "rows">) {
+/** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
+export type DocAsk = { file: string; page: number } | null;
+type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
+export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const { sp } = useTheme();
-  const [look, setLook] = useState<Look>(() => (kv.get(KEY) === "grid" ? "grid" : "list"));
+  const [look, setLook] = useState<Look>(() => (doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list"));
   const [open, setOpen] = useState(() => openAtFirst(blocks, rows.now, ask));
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const pick = (k: Look) => {
@@ -24,6 +33,7 @@ export function Tabs({ page, blocks, ask, ...rows }: { page: CoursePage; blocks:
   const flip = (id: string, on: boolean) => setOpen((s) => (on ? new Set([...s, id]) : new Set([...s].filter((x) => x !== id))));
   if (!page.lessons.length) return <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" />;
   const at = page.lessons.find((l) => l.id === rows.now);
+  const docs = at?.files.filter((f) => f.kind === "file" && hasPages(f.type)) ?? [];
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
   return (
     <View style={{ gap: sp(12) }}>
@@ -32,19 +42,37 @@ export function Tabs({ page, blocks, ask, ...rows }: { page: CoursePage; blocks:
           { key: "list", label: "列表" },
           { key: "grid", label: "縮圖" },
           { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
-          { key: "speech", label: "逐字稿", off: !at?.media ? "這一筆沒有影片或聲音" : at.gate.open ? undefined : "可以看這支影片的人，才看得到逐字稿" },
+          { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
         ]}
         perRow={4}
         value={look}
         onChange={pick}
       />
       {look === "speech" ? (
-        at ? <SpeechPanel key={at.id} kind="lesson" id={at.id} on={page.card.id} title={at.title} path={at.no === null ? page.card.path : `${page.card.path}?${at.no}`} /> : null
+        at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
       ) : show.map((b) => (
         <Block key={b.id} b={b} many={blocks.length > 1} open={open.has(b.id)} onOpen={(on) => flip(b.id, on)}>
           {look === "files" ? <FileList page={page} rows={b.rows} /> : look === "grid" ? <RowGrid page={page} rows={b.rows} {...rows} /> : <RowList page={page} rows={b.rows} {...rows} />}
         </Block>
       ))}
+    </View>
+  );
+}
+/** 影片講的話、文件每一頁的字；這一筆兩種都有，上面就多一排可以選。 */
+function Words({ page, l, docs, doc }: { page: CoursePage; l: PageLesson; docs: readonly LessonFile[]; doc: DocAsk }) {
+  const { sp } = useTheme();
+  const options = [...(l.media ? [{ key: "", label: "影片" }] : []), ...docs.map((f) => ({ key: f.id, label: nameWithoutExt(f.name) }))];
+  const [pick, setPick] = useState(() => (docs.some((f) => f.id === doc?.file) ? doc!.file : (options[0]?.key ?? "")));
+  const path = l.no === null ? page.card.path : `${page.card.path}?${l.no}`;
+  const f = docs.find((x) => x.id === pick);
+  return (
+    <View style={{ gap: sp(12) }}>
+      {options.length > 1 ? <Chips scroll options={options} value={pick} onChange={setPick} /> : null}
+      {f ? (
+        <DocPages key={f.id} at={`/docs/lesson/${l.id}/${encodeURIComponent(f.id)}`} title={f.name} path={path} first={f.id === doc?.file ? doc.page : 1} onOpen={() => void openFile(page, l, f)} />
+      ) : l.media ? (
+        <SpeechPanel kind="lesson" id={l.id} on={page.card.id} title={l.title} path={path} />
+      ) : null}
     </View>
   );
 }

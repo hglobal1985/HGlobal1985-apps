@@ -1,5 +1,6 @@
 /**
- * YouTube 影片某一秒的畫面。手機的瀏覽器截不到 YouTube，所以由 Cloudflare 的伺服器端瀏覽器打開觀看頁、
+ * 雲端瀏覽器拍的照片：YouTube 某一秒的畫面、網頁的預覽圖、文件的第一頁。
+ * YouTube：手機的瀏覽器截不到，所以由 Cloudflare 的伺服器端瀏覽器打開觀看頁、
  * 跳到那一秒、把畫面畫下來（只有影片本身，沒有標題和按鈕）。一次約 5～10 秒，每月有免費時數，所以每支都有次數上限。
  */
 import puppeteer from "@cloudflare/puppeteer";
@@ -10,6 +11,8 @@ export type Shot = { sec: number; bytes: Uint8Array<ArrayBuffer> };
 /** at＝要哪一秒；spread＝在 lo～hi 之間平均抓 n 格（hi 空白＝到影片結尾），頭尾各跳過 edge %。 */
 export type Plan = { at: number } | { lo: number; hi: number | null; n: number; edge: number };
 export type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
+/** 雲端瀏覽器現在不能用。 */
+export class NoBrowser extends Error {}
 /** 一次抓很多支時共用一個瀏覽器；用完一定要 close()。 */
 export class Shooter {
   private browser: Browser | null = null;
@@ -51,10 +54,41 @@ export class Shooter {
       await page.close().catch(() => undefined);
     }
   }
+  /** 檔案的第一頁（JPEG）和總頁數（不知道是 0）。url＝站內 /office/cover 那一頁（previews/page.ts）；wide＝簡報是橫的。 */
+  async firstPage(url: string, wide: boolean): Promise<{ pic: ArrayBuffer; pages: number }> {
+    if (!this.env.BROWSER) throw new NoBrowser("伺服器沒有開啟畫封面的功能");
+    // 瀏覽器開不起來（免費時數用完、同時開太多）：不是這份檔案的問題。
+    const browser = (this.browser ??= await puppeteer.launch(this.env.BROWSER as never).catch((e: unknown): never => {
+      throw new NoBrowser(e instanceof Error ? e.message : String(e));
+    }));
+    const page = await browser.newPage();
+    try {
+      // 簡報照原本的大小；Word、PDF 是直的，窄一點、放大 1.5 倍比較清楚。
+      await page.setViewport(wide ? { width: 1400, height: 900 } : { width: 860, height: 1200, deviceScaleFactor: 1.5 });
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+      const out = (await page.evaluate(firstReady)) as { state: string; pages?: number; message?: string };
+      const el = out.state === "done" ? await page.$("#first") : null;
+      if (!el) throw new Error(out.message || "畫不出第一頁");
+      const pic = (await el.screenshot({ type: "jpeg", quality: 90 })) as unknown as Uint8Array;
+      return { pic: pic.slice().buffer as ArrayBuffer, pages: out.pages ?? 0 };
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  }
   async close(): Promise<void> {
     await this.browser?.close().catch(() => undefined);
     this.browser = null;
   }
+}
+
+/** 在「檔案封面」那一頁裡面跑的（不可以用外面的變數）：最多等 45 秒。 */
+async function firstReady(): Promise<{ state: string; pages?: number; message?: string }> {
+  const w = window as unknown as { __first?: { state: string; pages?: number; message?: string } };
+  for (let i = 0; i < 450; i++) {
+    if (w.__first?.state === "done" || w.__first?.state === "error") return w.__first;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { state: "error", message: "畫太久（超過 45 秒）" };
 }
 
 /** 在 YouTube 那一頁裡面跑的（不可以用外面的變數）。n＝0：只要 lo 那一秒；直式影片放中間、兩邊用同一格模糊填滿。 */

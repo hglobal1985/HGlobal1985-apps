@@ -36,6 +36,7 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
   const near = (wide.data ?? deep.data)?.near.filter((x) => !had.has(x.path)) ?? [];
   const more = wide.data ? 0 : (deep.data?.more ?? 0);
   const lines = deep.data?.lines ?? [];
+  const pages = deep.data?.pages ?? [];
   return (
     <View style={{ gap: sp(14), opacity: busy ? 0.6 : 1 }}>
       {data.terms.length ? (
@@ -54,7 +55,7 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
           </Text>
         </View>
       ) : null}
-      {data.how === "none" && !near.length && !lines.length ? <EmptyState icon="search" title={`找不到「${data.q}」`} body="換一個短一點的詞，或用說的試試看。說錯字、打錯字都沒關係。" /> : null}
+      {data.how === "none" && !near.length && !lines.length && !pages.length ? <EmptyState icon="search" title={`找不到「${data.q}」`} body="換一個短一點的詞，或用說的試試看。說錯字、打錯字都沒關係。" /> : null}
       {data.person && kind === "all" ? (
         <Section title="找到這位分享者" icon="person" look="plain" gap={2}>
           <TileLine tile={data.person} kind={false} />
@@ -65,6 +66,13 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
         <Section title="影片裡講過這句話" icon="ph-chat-circle-text-fill" gap={2}>
           {lines.map((x) => (
             <TileLine key={`${x.tile.id}:${x.sec}`} tile={{ ...x.tile, seconds: 0 }} href={`${x.tile.path}${x.tile.path.includes("?") ? "&" : "?"}t=${Math.floor(x.sec)}`} note={`${clock(x.sec)}　${x.text}`} />
+          ))}
+        </Section>
+      ) : null}
+      {kind === "all" && pages.length ? (
+        <Section title="檔案裡寫到這句話" icon="ph-file-text-fill" gap={2}>
+          {pages.map((x) => (
+            <TileLine key={`${x.file}:${x.page}`} tile={{ ...x.tile, seconds: 0 }} href={`${x.tile.path}${x.tile.path.includes("?") ? "&" : "?"}d=${encodeURIComponent(x.file)}&p=${x.page}`} note={`《${x.name}》第 ${x.page} 頁　${x.text}`} />
           ))}
         </Section>
       ) : null}
