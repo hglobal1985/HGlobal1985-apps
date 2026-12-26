@@ -4,7 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import {
-  type HistoryItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
+  type HistoryItem, type LikedItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
   isSuper, kindOf, meWho, streakOf, tileKey, twDay,
 } from "../../shared.ts";
 import { type Catalog, type CourseGate, type Lesson, lessonRow, pubUrl } from "../catalog/index.ts";
@@ -84,7 +84,7 @@ export async function historyPage(c: Ctx): Promise<MeHistory> {
 
 /** GET /me/likes：按過讚的影片、照片、檔案、短影音，最近按的在前面。 */
 export async function likesPage(c: Ctx): Promise<MeLikes> {
-  type Like = { kind: "play" | "clip" | "photo" | "file"; id: string; at: string };
+  type Like = LikedItem["like"] & { at: string };
   const [cat, g, clips, list] = await Promise.all([
     c.catalog(), c.gate(), clipsOf(c),
     rows<Like>(c.db, "SELECT kind, target_id AS id, at FROM likes WHERE member_id = ? AND kind IN ('play', 'clip', 'photo', 'file') ORDER BY at DESC, target_id DESC LIMIT 2000", c.me.id),
@@ -99,7 +99,10 @@ export async function likesPage(c: Ctx): Promise<MeLikes> {
     const clip = clips.find((v) => v.id === x.id);
     return clip ? { kind: "lesson", id: clip.id, path: `/reel/${clip.id}`, title: clip.title, sub: "開場短影音", pic: clip.cover ? { src: pubUrl(clip.cover, 0) } : null, tint: "", on: null, seconds: clip.seconds, gate: null } : null;
   };
-  return { items: items.flatMap((x) => tileOf(x) ?? []), next };
+  return { items: items.flatMap((x) => {
+    const tile = tileOf(x);
+    return tile ? [{ tile, like: { kind: x.kind, id: x.id } }] : [];
+  }), next };
 }
 
 /** 我上台分享過、現在看得到的教材，最近的在前面。 */

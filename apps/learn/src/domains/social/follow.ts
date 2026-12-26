@@ -79,7 +79,7 @@ async function followers(c: Ctx): Promise<Followers> {
     n: all[0]?.n ?? 0,
     items: some.flatMap(({ m }) => {
       const x = cards.get(m);
-      return x && x.state !== "gone" ? [{ id: x.id, name: x.name, avatar: x.avatar, rankName: x.rankName, badge: x.badge, center: x.center?.name ?? "", path: x.code ? `/${x.code}` : "" }] : [];
+      return x && x.state !== "gone" ? [{ id: x.id, code: x.code, name: x.name, avatar: x.avatar, rankName: x.rankName, badge: x.badge, center: x.center }] : [];
     }),
   };
 }

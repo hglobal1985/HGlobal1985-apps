@@ -4,6 +4,7 @@ import { type MemberKind, KINDS, KIND_LABEL, type Viewer, isSuper } from "../sha
 import type { Ctx } from "./ctx.ts";
 import type { Env } from "./env.ts";
 import { cookies, fail, setCookie } from "./http.ts";
+import { ranksOf } from "./org.ts";
 
 /** 瀏覽器最多肯留 400 天；每天用到就重新算。 */
 const YEAR = 400 * 86_400;
@@ -73,6 +74,10 @@ async function viewAs(c: Ctx, as: string): Promise<void> {
     c.viewer = { ...a.card, sid: real.sid, unsure: false, needsSetup: false, waiting: a.waiting, viewAs: { by: real.id } };
   } else if (how === "kind") {
     c.viewer = id === "guest" ? null : sample(real, KINDS.includes(id as MemberKind) ? (id as MemberKind) : "outsider");
+  } else if (how === "rank") {
+    const r = (await ranksOf(c)).find((x) => x.code === id);
+    if (!r) return fail(404, "not_found", "找不到這個獎銜");
+    c.viewer = { ...sample(real, "partner"), id: `view-${r.code}`, name: `${r.name}夥伴`, rank: r.code, rankName: r.name, rankLevel: r.level, badge: r.badge };
   }
 }
 const sample = (real: Viewer, kind: MemberKind): Viewer => ({

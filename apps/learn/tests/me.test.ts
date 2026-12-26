@@ -56,9 +56,6 @@ test("學習紀錄：學習中和已看完；只打開沒看的、下架的不�
   assert.deepEqual((await at("?tab=done")).items.map((x) => x.tile.id), ["l-g1"]);
   assert.deepEqual((await me(w, "partner")).resume.map((x) => x.tile.id), ["l-n2", "l-n1", "l-k1"]);
   await w.as("partner").post("/courses/c-night/hide", {});
-  // 沒打開過的課沒有紀錄可以藏，先記一筆再拿掉。
-  w.env.WATCH.raw.exec("INSERT OR REPLACE INTO course_state (member_id, course_id, opened_at, hidden) VALUES ('partner', 'c-night', '2026-12-05', 0)");
-  await w.as("partner").post("/courses/c-night/hide", {});
   h = await at();
   assert.deepEqual([h.items.map((x) => x.tile.id), h.open], [["l-k1"], 1]);
   assert.deepEqual((await me(w, "partner")).resume.map((x) => x.tile.id), ["l-k1"]);
@@ -83,7 +80,8 @@ test("按讚的內容：影片、照片、短影音都列，下架的不列；�
   w.env.DB.raw.exec(`DELETE FROM likes; INSERT INTO clips (id, kind, target_id, title, file_key, seconds, width, height, created_at, updated_at) VALUES ('clip1', 'series', 's-night', '精彩一刻', 'a.mp4', 50, 1080, 1920, '${day(1)}', '${day(1)}');
     INSERT INTO likes (kind, target_id, member_id, at) VALUES ('play', 'l-n1', 'partner', '${day(3)}'), ('play', 'l-o1', 'partner', '${day(4)}'), ('clip', 'clip1', 'partner', '${day(5)}'), ('comment', 'c1', 'partner', '${day(6)}'); UPDATE versions SET n = n + 1`);
   const l = (await w.as("partner").get<MeLikes>("/me/likes")).body;
-  assert.deepEqual(l.items.map((x) => [x.id, x.path]), [["clip1", "/reel/clip1"], ["l-n1", l.items[1]!.path]]);
+  assert.deepEqual(l.items.map((x) => [x.tile.id, x.like.kind]), [["clip1", "clip"], ["l-n1", "play"]]);
+  assert.equal(l.items[0]!.tile.path, "/reel/clip1");
   const s = (await w.as("partner").get<MeStage>("/me/stage")).body;
   assert.equal(s.person, "林示範");
   assert.ok(s.items.length >= 5);

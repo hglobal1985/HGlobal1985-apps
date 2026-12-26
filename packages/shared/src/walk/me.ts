@@ -1,6 +1,6 @@
 /** 「我的」：功能格照身分怎麼排、學習紀錄、按讚的內容、上台紀錄、獎章樣式。 */
 import type { LessonRow } from "../content.ts";
-import { type Badge, KIND_LABEL, type MemberKind } from "../member.ts";
+import { type Badge, type Card, KIND_LABEL, type MemberKind } from "../member.ts";
 import type { HomeResume } from "./home.ts";
 import type { Tile } from "./tile.ts";
 
@@ -68,13 +68,14 @@ export type MePage = {
 export type HistoryItem = HomeResume & { course: string };
 /** GET /me/history?tab=open|done&after=：open＝學習中、done＝已看完，各有幾支。 */
 export type MeHistory = { items: HistoryItem[]; next: string | null; open: number; done: number };
+/** 按過讚的一列；like＝收回讚時要送的（POST /like）。 */
+export type LikedItem = { tile: Tile; like: { kind: "play" | "clip" | "photo" | "file"; id: string } };
 /** GET /me/likes?after= */
-export type MeLikes = { items: Tile[]; next: string | null };
+export type MeLikes = { items: LikedItem[]; next: string | null };
 /** GET /me/stage：我上台分享過的教材；person＝還沒對到上台的人是 null。 */
 export type MeStage = { person: string | null; items: LessonRow[] };
 /** GET /followers?kind=channel&id=：訂閱的人，最新的在前面，最多 100 位。 */
-export type Follower = { id: string; name: string; avatar: string | null; rankName: string | null; badge: Badge | null; center: string; path: string };
-export type Followers = { n: number; items: Follower[] };
+export type Followers = { n: number; items: Pick<Card, "id" | "code" | "name" | "avatar" | "rankName" | "badge" | "center">[] };
 
 /** 獎章圖有好幾套：會員挑一套，之後他看到的每一個人都是那一套（只有他自己看得到）。GET /me/looks */
 export type BadgeLook = { id: string; name: string; /** 沒有挑的人用的那一套。 */ main: boolean; /** 獎銜代碼 → 那一張圖。 */ badges: Record<string, Badge> };

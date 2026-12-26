@@ -33,7 +33,7 @@ export default function SkinDemo() {
             { key: "3", no: 3, title: "還不能看", progress: 0, done: false, locked: "看完上一堂就會打開" },
           ]}
         />
-        <SkinPart part="profile" name="林示範" avatar={null} rankName="紅寶石" badge={null} center="中正中心" system="寰宇" titles={["會長"]} stats={[{ label: "看了", value: "128 堂", strong: true }, { label: "連續", value: "12 天" }, { label: "上台", value: "3 次" }]} />
+        <SkinPart part="profile" name="林示範" avatar={null} rankName="紅寶石" badge={null} place="寰宇中正" titles={["會長", "大學講師"]} years={7} stats={[{ label: "學了", value: "86 小時" }, { label: "看完", value: "24 堂" }, { label: "連續", value: "12 天", strong: true }]} roles={["會長"]} />
         <SkinPart part="pass" name="林示範" avatar={null} rankName="紅寶石" badge={null} center="中正中心" system="寰宇" kindLabel="事業經營者" code="https://learn.hglobal1985.com/" no="TW1000001" since="2015-06-01" stats={[{ label: "年資", value: "10 年" }]} secondsLeft={42} />
       </Section>
       <Section title="聲音、震動、慶祝" icon="musical-notes" tint="orange">
