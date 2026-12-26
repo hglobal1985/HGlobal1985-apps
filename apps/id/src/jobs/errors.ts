@@ -1,9 +1,10 @@
 /**
  * 每一款 App 的錯誤統計：只收「種類、頁面、版本、幾次」，不收任何文字，留 35 天。
- * 每週整理成一封信寄給超級管理員（weekly）；一個錯都沒有就不寄。
+ * 在行動大學後台「每一款 App」的那一頁看這七天的（errorList）。
  */
+import type { AppErrors } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
-import { batch, row, type Stmt, st } from "../lib/db.ts";
+import { batch, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 
 export const ERROR_KINDS: Record<string, string> = { crash: "程式當機", render: "畫面顯示錯誤", network: "網路連線錯誤", api: "伺服器回應錯誤", auth: "登入錯誤", other: "其他" };
@@ -45,4 +46,12 @@ export async function keepReports(c: Ctx, app: string, list: ErrorReport[]): Pro
       ? st("INSERT INTO error_counts (app, day, kind, page, version, n) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, kind, page, version) DO UPDATE SET n = n + excluded.n", app, day, x.kind, x.page, x.version, x.n)
       : st("UPDATE error_counts SET n = n + ? WHERE app = ? AND day = ? AND kind = ? AND page = ? AND version = ?", x.n, app, day, x.kind, x.page, x.version);
   return (await batch(c.vault, list.map(one))).filter((r) => (r.meta?.changes ?? 1) > 0).length;
+}
+
+/** 後台「每一款 App」：這七天回報了哪些錯，次數多的在前面。 */
+export async function errorList(c: Ctx, app: string): Promise<AppErrors> {
+  const got = await rows<{ kind: string; page: string; version: string; n: number; day: string }>(
+    c.vault, "SELECT kind, page, version, SUM(n) AS n, MAX(day) AS day FROM error_counts WHERE app = ? AND day >= ? GROUP BY kind, page, version ORDER BY n DESC LIMIT 100", app, errorDay(c, 6),
+  );
+  return { total: got.reduce((n, x) => n + x.n, 0), list: got.map((x) => ({ ...x, label: ERROR_KINDS[x.kind] ?? "其他" })) };
 }
