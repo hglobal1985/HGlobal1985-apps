@@ -10,6 +10,7 @@ import type { Job } from "../../kernel/jobs.ts";
 import { holders } from "../../kernel/org.ts";
 import { reportParts } from "../../kernel/sources.ts";
 import { type MemberKind, type MonthlyState, type NoticeRules, iso, SITES, twDay, twHour } from "../../shared.ts";
+import { gatesOf } from "../catalog/access.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { type Mail, mailLog, mailOpen, mailsOf, sendMail } from "./mail.ts";
@@ -46,15 +47,15 @@ const nextAt = (now: number, m: NoticeRules["monthly"]): number => {
   return cur > now ? cur : monthlyMoment(Date.parse(`${shiftMonth(thisMonth(now), 1)}-02T00:00:00Z`), m).at;
 };
 
-/** 大家共用的那一份：本站成長、熱門、每個人來了幾天。一個月只算一次，存在 KV，寄送期間重複用。 */
-type Shared = { site: Site; hot: Record<MemberKind, string[]>; days: Record<string, number>; effort: number[]; people: number; quote: string };
+/** 大家共用的那一份：本站成長、熱門、每個人來了幾天。一個月只算一次，存在 KV，寄送期間重複用。fresh＝這個月上架的課（新的在前面），寄的時候每個人只列他看得到的。 */
+type Shared = { site: Omit<Site, "newCourses" | "newCourseN">; fresh: string[]; hot: Record<MemberKind, string[]>; days: Record<string, number>; effort: number[]; people: number; quote: string };
 const effortOf = (days: number, lessons: number) => days * 10 + lessons * 3;
 async function sharedOf(b: Base, month: string): Promise<Shared> {
   const key = `monthly:${month}`;
   // 這個月還沒過完（範本）：數字還會變，不可以記起來，不然下個月寄出去的會是半個月的數字。
   const over = month < thisMonth(Date.now());
   const kept = !over ? null : await b.env.SHARED.get<Shared>(key, "json").catch(() => null);
-  if (kept) return kept;
+  if (kept?.fresh) return kept;
   const { from, to, firstDay, nextDay } = monthRange(month);
   const cat = await b.catalog();
   const parts = reportParts();
@@ -76,9 +77,8 @@ async function sharedOf(b: Base, month: string): Promise<Shared> {
   const out: Shared = {
     site: {
       members: people, lessons: open.reduce((a, x) => a + x.learn.length, 0), newLessons: added?.n ?? null, hours: Math.round(open.reduce((a, x) => a + x.minutes, 0) / 60), views: plays?.n ?? 0,
-      newCourses: fresh1.sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1)).slice(0, 3).map((x) => ({ title: x.title.replace(/\n/g, ""), link: x.path })), newCourseN: fresh1.length,
     },
-    hot, days, people, quote,
+    fresh: fresh1.sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1)).map((x) => x.id), hot, days, people, quote,
     effort: Object.entries(days).map(([m, n]) => effortOf(n, done.get(m) ?? 0)).sort((a, z) => a - z),
   };
   if (over) await b.env.SHARED.put(key, JSON.stringify(out), { expirationTtl: 10 * 86_400 });
@@ -99,10 +99,11 @@ export async function monthlyReports(b: Base, month: string, members: string[], 
   const { from, to, firstDay, nextDay } = monthRange(month);
   const list = JSON.stringify(members);
   const parts = reportParts();
-  const [all, cat, cards, time, watch, last, reels, badges] = await Promise.all([
+  const [all, cat, cards, gates, time, watch, last, reels, badges] = await Promise.all([
     sharedOf(b, month),
     b.catalog(),
     b.roster.cards(members),
+    gatesOf(b, members, kind),
     rows<{ m: string; s: number }>(b.watch, `SELECT member_id AS m, SUM(seconds) AS s FROM watch_days WHERE member_id IN ${IN} AND day >= ?2 AND day < ?3 GROUP BY member_id`, list, firstDay, nextDay),
     rows<{ m: string; lesson: string; pct: number; at: string; done: string | null }>(b.watch, `SELECT member_id AS m, lesson_id AS lesson, pct, last_at AS at, done_at AS done FROM watch WHERE member_id IN ${IN} ORDER BY last_at DESC LIMIT 20000`, list),
     rows<{ m: string; stats: string }>(b.db, `SELECT member_id AS m, stats_json AS stats FROM monthly_reports WHERE member_id IN ${IN} AND month = ?2`, list, shiftMonth(month, -1)),
@@ -114,7 +115,8 @@ export async function monthlyReports(b: Base, month: string, members: string[], 
   const out = new Map<string, Report>();
   for (const m of members) {
     const card = cards.get(m);
-    if (!card) continue;
+    const g = gates.get(m);
+    if (!card || !g) continue;
     const mineAll = watch.filter((x) => x.m === m);
     const inMonth = mineAll.filter((x) => x.at >= from && x.at < to);
     const got = badges?.get(m) ?? [];
@@ -122,7 +124,7 @@ export async function monthlyReports(b: Base, month: string, members: string[], 
     const eff = effortOf(mine.days, mine.done);
     const less = all.people - all.effort.length + all.effort.filter((x) => x < eff).length;
     const beats = eff > 0 && all.people >= 10 ? Math.floor((less / all.people) * 100) : 0;
-    const half = mineAll.map((x) => ({ x, l: cat.lessons.get(x.lesson) })).find(({ x, l }) => l?.media && l.course.status === "published" && x.pct >= 5 && x.pct < 90);
+    const half = mineAll.map((x) => ({ x, l: cat.lessons.get(x.lesson) })).find(({ x, l }) => l?.media && l.course.status === "published" && x.pct >= 5 && x.pct < 90 && g.lesson(l, true).open);
     const picks = (reels?.get(m)?.picks ?? []).flatMap((p) => {
       const l = cat.lessons.get(p.lesson);
       return l ? [{ l, why: p.why }] : [];
@@ -135,12 +137,13 @@ export async function monthlyReports(b: Base, month: string, members: string[], 
       taken.add(l.course.id);
       return [cardOf(l)];
     });
+    const news = g.visible(all.fresh.flatMap((id) => cat.courses.get(id) ?? []));
     const prev = before.get(m);
     out.set(m, {
       month, name: card.name, mine, last: typeof prev?.lessons === "number" ? { days: 0, lessons: 0, minutes: 0, done: 0, reels: 0, badges: 0, ...prev } : null,
       beats: beats >= 50 ? Math.min(99, beats) : 0, badgeNames: got.slice(0, 3),
       resume: half ? { title: half.l!.title.replace(/\n/g, ""), from: cardOf(half.l!).from, percent: half.x.pct, link: linkOf(half.l!) } : null,
-      site: all.site, picks: picks.map((p) => cardOf(p.l, p.why)), hot: hot.slice(0, SHOW), quote: all.quote,
+      site: { ...all.site, newCourses: news.slice(0, 3).map((x) => ({ title: x.title.replace(/\n/g, ""), link: x.path })), newCourseN: news.length }, picks: picks.map((p) => cardOf(p.l, p.why)), hot: hot.slice(0, SHOW), quote: all.quote,
     });
   }
   return out;

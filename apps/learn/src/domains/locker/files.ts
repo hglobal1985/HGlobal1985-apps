@@ -19,6 +19,7 @@ import { TAGS, originText, regrab } from "./grab.ts";
 import { cleanChoice, levelFor, mustFit, ownerOf } from "./quota.ts";
 import { type FileRow, toFile } from "./rows.ts";
 import { type From, type Saved, cleanName, grabLater, isSph, linkOf, sameUrl, saveBlob, saveLink, todoFor } from "./save.ts";
+import { dropWhy } from "./see.ts";
 
 // ───────────── 新增 ─────────────
 type Added = { items: LockerFile[]; /** 以前就存過一樣的，沒有再存一次。 */ had: { id: string; name: string }[] };
@@ -125,7 +126,7 @@ async function swap(c: Ctx, r: FileRow, was: Record<string, SqlValue>, now: Reco
   const u = undoable(c, "locker.edit", label, { id: r.id, was });
   const kept = r.owner_id === DEPOT ? await keepVersion(c, r.id, was) : null;
   await write(c.db, [setAll(c, r.id, now), u.stmt, ...(kept?.list ?? []), ...noted(c, r.owner_id, "swap", [r.id], label)]);
-  await dropFiles(c, [was["file_key"], was["thumb_key"], ...(kept?.gone ?? [])].filter((k): k is string => typeof k === "string" && k !== now["file_key"] && k !== now["thumb_key"]), "replaced", c.me.id);
+  await dropFiles(c, [was["file_key"], was["thumb_key"], ...(kept?.gone ?? [])].filter((k): k is string => typeof k === "string" && k !== now["file_key"] && k !== now["thumb_key"]), dropWhy(r.owner_id), c.me.id);
   if (now["grab"]) await grabLater(c, r.id);
   else if (now["todo"]) await enqueue(c, { kind: "locker.fill", key: `locker.fill:${r.owner_id}`, payload: { owner: r.owner_id } });
   return { file: (await shown(c, [r.id]))[0]!, undo: u.undo };
@@ -142,10 +143,10 @@ export async function backTo(c: Ctx): Promise<{ file: LockerFile } & Undone> {
 /** 復原改名、改標籤、換內容：只還原當時記下來的那幾欄；換掉的內容從回收桶拿回來。 */
 export async function undoEdit(c: Ctx, d: { id: string; was: Record<string, SqlValue> }): Promise<void> {
   const old = Object.fromEntries(Object.entries(d.was).filter(([k]) => k === "tags_json" || CONTENT.includes(k)));
-  const [now] = await rows<{ file_key: string | null; thumb_key: string | null }>(c.db, "SELECT file_key, thumb_key FROM locker_files WHERE id = ?", d.id);
+  const [now] = await rows<{ owner_id: string; file_key: string | null; thumb_key: string | null }>(c.db, "SELECT owner_id, file_key, thumb_key FROM locker_files WHERE id = ?", d.id);
   const back = [old["file_key"], old["thumb_key"]].filter((k): k is string => typeof k === "string");
   await write(c.db, [setAll(c, d.id, old), keepFiles(c, back), "file_key" in old && unkeep(c, d.id, old)]);
-  if (now && "file_key" in old) await dropFiles(c, [now.file_key, now.thumb_key].filter((k) => k && !back.includes(k)), "replaced", c.me.id);
+  if (now && "file_key" in old) await dropFiles(c, [now.file_key, now.thumb_key].filter((k) => k && !back.includes(k)), dropWhy(now.owner_id), c.me.id);
 }
 
 /** GET /locker/files/:id/grab：視頻號下載好了沒。檔案頁定時問的是這一支，只讀一列。 */

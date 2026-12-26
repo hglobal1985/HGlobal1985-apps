@@ -54,7 +54,7 @@ function fromCatalog(cat: Catalog, rank: Rank): Doc[] {
   const cats = (b: { cats: string[]; brands: Brand[] }) => [...b.cats, ...b.brands.map((x) => x.name)];
   for (const x of cat.list) {
     if (!isListed(x)) continue;
-    const where = [x.series?.title, x.series?.name, ...x.hosts.map((h) => h.name), x.guidanceUnit, ...cats(x), x.location, ...dayForms(x.starts), ...dayForms(x.ends)];
+    const where = [x.series?.title, x.series?.name, ...x.hosts.map((h) => h.name), x.guidanceUnit, ...cats(x), x.place, ...dayForms(x.starts), ...dayForms(x.ends)];
     const lead = x.lead?.people.map((p) => p.person.name) ?? [];
     out.push(doc({ kind: "course", x }, x.id, [x.title, x.series?.title || x.series?.name, ...lead], [...where, x.about.slice(0, 200), x.art.edm ? "EDM 海報" : ""], x.starts ?? x.createdAt.slice(0, 10), x.kind === "list"));
     for (const l of x.lessons) {

@@ -7,7 +7,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { isHash } from "../files/blobs.ts";
 import { uploadedBy } from "../files/upload.ts";
-import { erase } from "../locker/clean.ts";
+import { type Gone, erase } from "../locker/clean.ts";
 import { type Undone, folderIn, idsIn, noted } from "../locker/desk.ts";
 import { unbinFiles } from "../locker/edit.ts";
 import { cleanChoice, ownerOf } from "../locker/quota.ts";
@@ -185,7 +185,7 @@ export async function setNote(c: Ctx): Promise<Undone> {
 /** POST /depot/purge { files }：回收桶裡的現在就永久刪掉（救不回來，畫面要請他打 ok）。 */
 export async function purge(c: Ctx): Promise<{ n: number }> {
   const ids = idsIn((await c.body<{ files?: unknown }>()).files, 500);
-  const list = await rows<{ id: string; name: string; file_key: string | null; thumb_key: string | null }>(c.db, `SELECT id, name, file_key, thumb_key FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL AND id IN ${LIST}`, DEPOT, JSON.stringify(ids));
+  const list = await rows<Gone & { name: string }>(c.db, `SELECT id, owner_id, name, file_key, thumb_key FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL AND id IN ${LIST}`, DEPOT, JSON.stringify(ids));
   if (!list.length) return notFound("回收桶裡的這個檔案");
   await write(c.db, logged(c, "purge", list));
   await erase(c, list, c.me.id);

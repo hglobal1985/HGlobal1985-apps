@@ -28,13 +28,14 @@ function itemOf(x: Course, l: Lesson | null = null): WhyItem {
   return { course: x.id, lesson: l.id, title: l.title, sub: x.title, path: no ? `${x.path}?${no}` : x.path, pic: lessonPic(l) ?? picOf(x) };
 }
 
+/** 沒上架的課只有可以編它的人找得到。 */
+const findable = (reach: Awaited<ReturnType<Ctx["reach"]>>, x: Course): boolean => x.status === "published" || reach.staffs(x);
 /** 找課、找影片：打名字，或直接貼會員傳來的網址。 */
 export async function whyItems(c: Ctx): Promise<{ items: WhyItem[] }> {
   const text = (c.q("q") ?? "").trim().slice(0, 600);
   if (!text) return { items: [] };
   const [cat, reach] = await Promise.all([c.catalog(), c.reach()]);
-  // 沒上架的課只有可以編它的人找得到
-  const mine = (x: Course) => x.status === "published" || reach.staffs(x);
+  const mine = (x: Course) => findable(reach, x);
   const url = /https?:\/\/[^\s]+/.exec(text)?.[0] ?? (text.startsWith("/") ? c.url.origin + text : "");
   if (url) {
     const u = URL.canParse(url) ? new URL(url) : null;
@@ -55,8 +56,9 @@ export async function whyItems(c: Ctx): Promise<{ items: WhyItem[] }> {
 }
 
 export async function whyPage(c: Ctx): Promise<WhyPage> {
-  const [cat, topics, audience] = await Promise.all([c.catalog(), c.settings("topics"), c.settings("audience")]);
-  const x = cat.courses.get(c.q("course") ?? "") ?? fail(404, "not_found", "找不到這一堂課，可能已經刪掉了");
+  const [cat, topics, audience, reach] = await Promise.all([c.catalog(), c.settings("topics"), c.settings("audience"), c.reach()]);
+  const x = cat.courses.get(c.q("course") ?? "");
+  if (!x || !findable(reach, x)) return fail(404, "not_found", "找不到這一堂課，可能已經刪掉了");
   const l = c.q("lesson") ? (x.items.find((y) => y.id === c.q("lesson")) ?? x.full.find((y) => y.id === c.q("lesson")) ?? fail(404, "not_found", "找不到這一支影片，可能已經刪掉或搬走了")) : null;
   const id = c.q("who") ?? "";
   let v: Viewer | null = null;
@@ -83,6 +85,6 @@ export async function whyPage(c: Ctx): Promise<WhyPage> {
     open: r.open,
     text: r.text,
     rows: explainGate(v, g.shape(own), l ? g.lessonShape(l) : null, g.facts(own), audience, names, l ? null : g.insideOf(own)),
-    edit: (await c.reach()).course(own).edit ? own.id : null,
+    edit: reach.course(own).edit ? own.id : null,
   };
 }

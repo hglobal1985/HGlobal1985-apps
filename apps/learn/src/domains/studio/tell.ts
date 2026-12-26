@@ -2,13 +2,14 @@
  * 有新內容時通知：發布十分鐘後才發（剛發布常常馬上又改，併成一則），同一張卡六小時內不再發。
  * 新的卡 → 訂閱這個中心、這個系列的人；新教材 → 報名過的、訂閱這張卡或這個系列的人；日期地點改了 → 報名過的人。
  * 有新檔案 → 訂閱那個品牌、分類的人（課程檔案下載的標籤）。
- * 每個人只會收到一則；看不到的（私密連結）不通知；改的人自己不通知。
+ * 每個人只會收到一則；看不到的（私密連結、沒有開放給他的身分）不通知；改的人自己不通知。
  */
 import { iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, rows, run, write } from "../../kernel/db.ts";
 import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { notified } from "../../kernel/notify.ts";
+import { gatesOf } from "../catalog/access.ts";
 import type { Course } from "../catalog/types.ts";
 import { newInCourse } from "../depot/tell.ts";
 import type { Loaded } from "./load.ts";
@@ -23,7 +24,7 @@ export async function tellLater(b: Base & { me: { id: string } }, id: string, be
   if (!c || c.status !== "published" || c.scope === "link_login" || c.scope === "link_guest") return;
   const was = before?.doc.course;
   const born = !was || was.status !== "published";
-  const moved = !!was && !born && c.kind === "course" && [was.starts !== c.starts, was.ends !== c.ends, was.location !== c.location].some(Boolean);
+  const moved = !!was && !born && c.kind === "course" && [was.starts !== c.starts, was.ends !== c.ends, !c.noLocation && was.location !== c.location].some(Boolean);
   const files = c.lessons.some((l) => l.files.some((f) => f.kind === "file" && f.key && f.at >= b.now)) ? b.now : "";
   if (!born && !added && !moved && !files) return;
   // 還在等的那一則併進來，不要把「有新教材」蓋成「日期改了」。
@@ -49,7 +50,9 @@ export async function tell(j: Job, news: News): Promise<JobOut> {
   ]);
   const seen = new Set([news.by]);
   const pick = (list: string[]) => list.filter((m) => !seen.has(m) && seen.add(m));
-  const by = (kind: string) => follow.filter((f) => f.kind === kind).map((f) => f.member_id);
+  // 訂閱的人自己看不到這張卡（身分、範圍），就不說有新的；報名過的人照樣說。
+  const gates = await gatesOf(j, [...new Set(follow.map((f) => f.member_id))]);
+  const by = (kind: string) => follow.filter((f) => f.kind === kind && gates.get(f.member_id)?.course(c).see).map((f) => f.member_id);
   const what = clean(c.title);
   const list = [];
   if (news.born) {
@@ -70,4 +73,4 @@ export async function tell(j: Job, news: News): Promise<JobOut> {
   if (course) await run(j.db, "UPDATE courses SET told_at = ? WHERE id = ?", iso(Date.now()), c.id);
   return { note: `通知 ${did} 位` };
 }
-const whenWhere = (c: Course): string => [c.starts ? (c.ends ? `${c.starts} 到 ${c.ends}` : c.starts) : "", c.online ? "線上" : c.location].filter(Boolean).join("・");
+const whenWhere = (c: Course): string => [c.starts ? (c.ends ? `${c.starts} 到 ${c.ends}` : c.starts) : "", c.online ? "線上" : c.place].filter(Boolean).join("・");

@@ -21,7 +21,7 @@ async function editable(c: Ctx): Promise<Block> {
 export async function blockPhotos(c: Ctx): Promise<BlockPhotos> {
   const [b, g, reach, s] = await Promise.all([blockOf(c), c.gate(), c.reach(), c.settings("album")]);
   const edit = reach.course(b.course).edit;
-  if (!edit && !g.block(b).open) return fail(403, "locked", g.block(b).text || "這一段還不能看");
+  if (!edit && !g.block(b, true).open) return fail(403, "locked", g.block(b, true).text || "這一段還不能看");
   return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit, clip: { sec: s.videoSec, mb: s.videoMb } };
 }
 /** POST /blocks/:id/photos?info=：內容就是照片本身。 */

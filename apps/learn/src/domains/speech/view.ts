@@ -12,7 +12,7 @@ import { WAIT_TEXT, hasRoom } from "../ai/gate.ts";
 import { leftOf } from "../ai/uses.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { type FileRow, filesOf } from "../locker/rows.ts";
-import { mayEdit, mustSee } from "../locker/see.ts";
+import { isShut, mayEdit, mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
 import { fixerFor } from "./glossary.ts";
 import { type Have, PART, hasPart, lessonsBySrc, srcOf, srcOfFile } from "./src.ts";
@@ -56,11 +56,13 @@ export async function filePlace(c: Ctx, id = c.params["id"]!): Promise<Place & {
   const mine = mayEdit(c.viewer, f.owner_id) && !c.viewing;
   const [on, cat] = await Promise.all([row<{ shown: number }>(c.db, "SELECT shown FROM transcript_files WHERE file_id = ? AND src = ?", f.id, src), c.catalog()]);
   // 課程也在用同一支影片：改了大家都會看到，主人不是總部的人就要送審。
-  const own = mine && (isSuper(c.viewer!) || !lessonsBySrc(cat).has(src));
+  const shared = lessonsBySrc(cat).has(src);
+  const own = mine && (isSuper(c.viewer!) || !shared);
   return {
     file: f, src, kind: "file", id: f.id, start: null, end: null, seconds: f.seconds, owner: f.owner_id, hidden: on?.shown === 0,
     door: on ? (on.shown || mine ? "open" : "shut") : mine ? "off" : "shut",
-    can: { edit: own && !!src, suggest: !!c.viewer && !own && !c.viewing && !!src, run: mine && !!src, why: src ? "" : f.kind === "ganjing" ? NO_GJ : NO_SOUND },
+    // 只給指定的人看的檔案，審的人看不到裡面的字，所以不收「幫忙改」，由主人自己改。
+    can: { edit: own && !!src, suggest: !!c.viewer && !own && !c.viewing && !!src && (shared || !isShut(f)), run: mine && !!src, why: src ? "" : f.kind === "ganjing" ? NO_GJ : NO_SOUND },
   };
 }
 /** 這一段一共幾分鐘、有字的幾分鐘。 */

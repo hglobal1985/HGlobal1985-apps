@@ -5,7 +5,7 @@
 import { ASK_BACK, ASK_MAX, type Asked, isSuper, uniq } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, rows, run, st, write } from "../../kernel/db.ts";
+import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
@@ -15,7 +15,7 @@ import { bump } from "../../kernel/versions.ts";
 import { ask } from "../ai/ask.ts";
 import { AiStopped, hasRoom } from "../ai/gate.ts";
 import { giveBack, keyOf, leftOf, takeUse } from "../ai/uses.ts";
-import type { Lesson } from "../catalog/index.ts";
+import type { Attach, Lesson } from "../catalog/index.ts";
 import { docsOf } from "../previews/view.ts";
 import { linesOfMany } from "../speech/store.ts";
 import { commit } from "../studio/bulk.ts";
@@ -33,9 +33,9 @@ function noteOf(l: Lesson, me: string): string {
   const who = me ? (others.length ? `和${others.join("、")}一起分享` : `${me}分享`) : names.length > 1 ? `${names.join("、")}一起分享` : names[0] ? `${names[0]}分享` : "";
   return [l.on ?? l.course.starts ?? "", who].filter(Boolean).join("，");
 }
-/** 把可以讀的每一筆都讀出來、編好號碼。只問一支影片時，連附的簡報也一起讀。 */
-export async function readAll(b: Base, lessons: readonly Lesson[], o: { papers?: boolean; me?: string } = {}): Promise<Reading> {
-  const [said, docs] = await Promise.all([linesOfMany(b, lessons), o.papers ? Promise.all(lessons.map((l) => docsOf(b, papers(l)))) : []]);
+/** 把可以讀的每一筆都讀出來、編好號碼。只問一支影片時，連附的簡報也一起讀（papers＝讀哪幾份）。 */
+export async function readAll(b: Base, lessons: readonly Lesson[], o: { papers?: (l: Lesson) => Attach[]; me?: string } = {}): Promise<Reading> {
+  const [said, docs] = await Promise.all([linesOfMany(b, lessons), o.papers ? Promise.all(lessons.map((l) => docsOf(b, o.papers!(l)))) : []]);
   const passages: Reading["passages"] = [];
   lessons.forEach((l, i) => {
     passages.push(...linesToPassages(l.id, said[i]!, passages.length + 1));
@@ -44,9 +44,11 @@ export async function readAll(b: Base, lessons: readonly Lesson[], o: { papers?:
   return { talks: lessons.map((l) => ({ id: l.id, title: l.title, note: noteOf(l, o.me ?? "") })), passages };
 }
 
+/** 前面聊過的那一題，和它用到的教材。 */
+type Past = Turn & { uses: string[] };
 /** 讀、問、核對。純粹回一份結果，不碰資料庫裡的那一題。 */
-async function answerOf(b: Base, t: Target, question: string, before: readonly Turn[]): Promise<Pick<Row, "answer" | "cites_json" | "uses_json" | "more">> {
-  const reading = await readAll(b, t.lessons, { papers: t.kind === "lesson", me: t.kind === "person" ? t.name : "" });
+async function answerOf(b: Base, t: Target, question: string, before: readonly Past[]): Promise<Pick<Row, "answer" | "cites_json" | "uses_json" | "more">> {
+  const reading = await readAll(b, t.lessons, { papers: t.kind === "lesson" ? papers : undefined, me: t.kind === "person" ? t.name : "" });
   if (!reading.passages.length) throw new Error("逐字稿讀不到內容");
   const some = fit(reading.passages, [question, ...before.map((x) => x.question)].join("\n"), READ_CHARS);
   const raw = await ask(b, { job: "ask", system: guide(t.kind, t.name), prompt: askPrompt(t.name, evidence(reading, some), before, question), maxTokens: ANSWER_TOKENS });
@@ -56,8 +58,9 @@ async function answerOf(b: Base, t: Target, question: string, before: readonly T
   const answer = got.text.trim();
   if (answer.length < 5) throw new Error("AI 回答是空的");
   const cites = got.cites.length || got.none ? got.cites : guess(answer, reading.passages);
-  // 沒有標出處的，要這次讀的每一筆都看得到的人才看得到這一題。
-  return { answer, cites_json: JSON.stringify(cites), uses_json: JSON.stringify(cites.length ? uniq(cites.map((x) => x.lesson)) : t.lessons.map((l) => l.id)), more };
+  // 誰看得到這一題：標到的每一筆都看得到的人（接著問的，前面那幾題用到的也算）；一個都沒標的，要這次讀的每一筆都看得到。
+  const uses = uniq([...(got.uses.length ? got.uses : t.lessons.map((l) => l.id)), ...before.flatMap((x) => x.uses)]);
+  return { answer, cites_json: JSON.stringify(cites), uses_json: JSON.stringify(uses), more };
 }
 
 /** POST /ask/:kind/:id {question, follows?, again?}：again＝重問沒成功的那一題。 */
@@ -97,7 +100,7 @@ export async function askNow(c: Ctx): Promise<Asked> {
   const [[left], [shown]] = await Promise.all([leftOf(c, user, [t.use]), rowsOf(c, t, [done])]);
   return { row: shown!, left: left! };
 }
-async function finish(b: Base, t: Target, r: Row, before: readonly Turn[], back: () => Promise<unknown>): Promise<Row> {
+async function finish(b: Base, t: Target, r: Row, before: readonly Past[], back: () => Promise<unknown>): Promise<Row> {
   let out: Row;
   try {
     out = { ...r, state: "done", ...(await answerOf(b, t, r.question, before)), done_at: new Date().toISOString() };
@@ -111,13 +114,13 @@ async function finish(b: Base, t: Target, r: Row, before: readonly Turn[], back:
   return out;
 }
 /** 前面聊過的幾題（只能接著自己的問）。 */
-async function turns(c: Ctx, t: Target, key: string, from: string): Promise<Turn[]> {
-  const out: Turn[] = [];
+async function turns(c: Ctx, t: Target, key: string, from: string): Promise<Past[]> {
+  const out: Past[] = [];
   let id: string | null = from;
   while (id && out.length < ASK_BACK) {
     const r: Row | null = await row<Row>(c.db, "SELECT * FROM asks WHERE id = ? AND member_id = ? AND kind = ? AND state = 'done'", id, key, t.kind);
     if (!r || !t.ids.includes(r.target_id)) break;
-    out.unshift({ question: r.question, answer: r.answer });
+    out.unshift({ question: r.question, answer: r.answer, uses: parse<string[]>(r.uses_json, []) });
     id = r.follows;
   }
   return out;

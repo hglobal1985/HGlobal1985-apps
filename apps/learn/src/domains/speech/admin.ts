@@ -9,6 +9,7 @@ import { pausedBy } from "../../kernel/guard.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { hasRoom, limits, modelFor, monthOver, resumesAt, usageDay } from "../ai/gate.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
+import { type Lock, SHUT_NAME, isShut } from "../locker/see.ts";
 import type { Cut } from "./cut.ts";
 import { fixerFor } from "./glossary.ts";
 import { openGrant } from "./paid.ts";
@@ -20,6 +21,7 @@ import { batchRest, batchShare, dropSpeech, queueSpeech, stopSpeech } from "./wo
 
 type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "updated_at">;
 const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, updated_at FROM transcripts";
+/** id 是空白＝會員的私密檔案：不寫檔名、不給連過去。 */
 type Files = Map<string, { id: string; name: string; owner: string }>;
 
 function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | undefined, files: Files): SpeechRow {
@@ -30,16 +32,18 @@ function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | un
   const total = minutesOf(using, r);
   return {
     src, title: l?.title || f?.name || src, where: l ? `${l.course.title}${(using?.length ?? 0) > 1 ? `，另外 ${using!.length - 1} 個地方` : ""}` : (f?.owner ?? "已經沒有在用"),
-    path: l ? `${l.course.path}${no ? `?${no}` : ""}` : f ? `/f/${f.id}` : "",
+    path: l ? `${l.course.path}${no ? `?${no}` : ""}` : f?.id ? `/f/${f.id}` : "",
     state: r?.state ?? "none", ready: Math.min(ready, total), total, note: r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
   };
 }
 /** 只有雲端檔案在用的那幾支：檔名和主人是誰。 */
 async function filesFor(b: Base, list: readonly string[]): Promise<Files> {
   if (!list.length) return new Map();
-  const got = await rows<{ src: string; id: string; name: string; owner_id: string }>(b.db, "SELECT t.src, f.id, f.name, f.owner_id FROM transcript_files t JOIN locker_files f ON f.id = t.file_id WHERE t.src IN (SELECT value FROM json_each(?))", JSON.stringify(list));
+  const got = await rows<Lock & { src: string; id: string; name: string }>(b.db, "SELECT t.src, f.id, f.name, f.owner_id, f.level, f.rule_json FROM transcript_files t JOIN locker_files f ON f.id = t.file_id WHERE t.src IN (SELECT value FROM json_each(?))", JSON.stringify(list));
+  // 同一支影片只要有一個不是私密的，就照那一個寫（排在後面，蓋過前面的）。
+  got.sort((a, z) => Number(isShut(z)) - Number(isShut(a)));
   const cards = await b.roster.cards([...new Set(got.map((x) => x.owner_id))]).catch(() => new Map<string, { name: string }>());
-  return new Map(got.map((x) => [x.src, { id: x.id, name: x.name, owner: x.owner_id === DEPOT ? DEPOT_NAME : `${cards.get(x.owner_id)?.name ?? "會員"}的雲端檔案` }]));
+  return new Map(got.map((x) => [x.src, { ...(isShut(x) ? { id: "", name: SHUT_NAME } : { id: x.id, name: x.name }), owner: x.owner_id === DEPOT ? DEPOT_NAME : `${cards.get(x.owner_id)?.name ?? "會員"}的雲端檔案` }]));
 }
 async function rowsFor(b: Base, cat: Catalog, list: readonly { src: string; r: Light | undefined }[]): Promise<SpeechRow[]> {
   const by = lessonsBySrc(cat);
@@ -170,7 +174,9 @@ export async function detail(c: Ctx): Promise<SpeechDetail> {
   const old = new Map(raw.map((p) => [p.part, p.lines]));
   const changes = now.flatMap((p) => diffLines(p.part, old.get(p.part) ?? [], p.lines, by.get(p.part)?.edited_at ? "person" : "ai")).map((x) => ({ ...x, after: fix(x.after) }));
   const real = times.filter((x) => x.polished_at && x.polished_at !== "-").length;
-  return { row: head!, lines, raw: r.raw_view === 1, polish: { done: real, total: times.length, usd: Math.round(r.polish_micro / 1000) / 1000 }, changes: changes.slice(0, 400) };
+  // 只有會員的私密檔案在用：看得到做到哪裡，看不到裡面的字。
+  const shut = head!.title === SHUT_NAME && !head!.path;
+  return { row: head!, lines: shut ? [] : lines, raw: r.raw_view === 1, polish: { done: real, total: times.length, usd: Math.round(r.polish_micro / 1000) / 1000 }, changes: shut ? [] : changes.slice(0, 400) };
 }
 /** 同一個時間的句子前後不一樣＝改過；整句不見了＝刪掉。 */
 function diffLines(part: number, was: readonly Cut[], now: readonly Cut[], who: "ai" | "person"): SpeechDetail["changes"] {

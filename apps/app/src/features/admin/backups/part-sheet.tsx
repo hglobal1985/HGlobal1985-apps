@@ -60,7 +60,7 @@ function Result({ sum, ready, what }: { sum: DiffSum; ready: boolean; what: (t: 
         {sum.examples.map((x) => (
           <View key={`${x.t}${x.k}`} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingVertical: sp(6), borderBottomWidth: 1, borderBottomColor: c.border }}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text lines={1}>{x.title || x.k}</Text>
+              <Text lines={1}>{x.title}</Text>
               <Text variant="caption" tone="muted" lines={1}>
                 {what(x.t)}
               </Text>

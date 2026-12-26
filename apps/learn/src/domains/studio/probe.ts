@@ -4,6 +4,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
+import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { type Found, findVideo, muxFind, saveMedia } from "../media/videos.ts";
 import { pageInfo } from "../../kernel/webpage.ts";
@@ -30,14 +31,15 @@ export async function guessPeople(c: Base, cat: Catalog, titles: readonly string
   return found.map((who) => who.flatMap((id): PersonDoc[] => (list.has(id) ? [{ ...list.get(id)!, role: "speaker", face: false }] : [])));
 }
 const guessOne = async (c: Ctx, title: string): Promise<PersonDoc[]> => (await guessPeople(c, await c.catalog(), [title]))[0]!;
-const sameIn = (cat: Catalog, id: string): Probe["same"] => {
+/** 還有哪幾張卡用了同一支影片：只說貼的人自己看得到的。 */
+const sameIn = (cat: Catalog, g: CourseGate, id: string): Probe["same"] => {
   const seen = new Set<string>();
-  return [...cat.lessons.values()].flatMap((l) => (l.media?.id === id && !seen.has(l.course.id) && seen.add(l.course.id) ? [{ title: l.course.title, path: l.course.path }] : [])).slice(0, 5);
+  return [...cat.lessons.values()].flatMap((l) => (l.media?.id === id && !seen.has(l.course.id) && g.course(l.course).see && seen.add(l.course.id) ? [{ title: l.course.title, path: l.course.path }] : [])).slice(0, 5);
 };
 async function video(c: Ctx, f: Found): Promise<Probe> {
-  const [cat] = await Promise.all([c.catalog(), saveMedia(c, f).run()]);
+  const [cat, g] = await Promise.all([c.catalog(), c.gate(), saveMedia(c, f).run()]);
   const { on, ...media } = f;
-  return { ...NONE, media, title: f.title, on, minutes: minutesOf({ media: f.id, start: null, end: null, minutes: 0 }, f.seconds), people: (await guessPeople(c, cat, [f.title]))[0]!, same: sameIn(cat, f.id) };
+  return { ...NONE, media, title: f.title, on, minutes: minutesOf({ media: f.id, start: null, end: null, minutes: 0 }, f.seconds), people: (await guessPeople(c, cat, [f.title]))[0]!, same: sameIn(cat, g, f.id) };
 }
 
 export async function probe(c: Ctx): Promise<Probe> {

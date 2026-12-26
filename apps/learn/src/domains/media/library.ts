@@ -68,6 +68,8 @@ async function covers(c: Ctx): Promise<CoverPage> {
 type Loose = { key: string; kind: LooseKind; bytes: number; at: string };
 const looseRows = (b: Base, list: readonly Loose[]): Stmt[] => inserts(b.db, "loose_files", ["key", "kind", "bytes", "at"], list.map((x) => [x.key, x.kind, x.bytes, x.at]), "OR IGNORE");
 const without = (b: Base, table: "loose_files" | "file_trash", keys: readonly string[]): Stmt => st(b.db, `DELETE FROM ${table} WHERE key IN (SELECT value FROM json_each(?))`, JSON.stringify(keys));
+/** 會員雲端檔案裡收走的不算：那是他自己的，後台看不到也不能動。 */
+const TRASH = "file_trash WHERE reason <> 'own'";
 export const looseKind = (key: string): LooseKind => (typeOfFile(key) === "photo" ? "pic" : "file");
 
 /** 半夜數完檔案交過來的名單：只寫有變的那幾個。最多記五千個，清掉一些隔天就會看到後面的。 */
@@ -92,10 +94,10 @@ async function loose(c: Ctx): Promise<LoosePage> {
   const from = c.qn("after", 0, 0, 1_000_000);
   const [list, sums, trash, days] = await Promise.all([
     tab === "trash"
-      ? rows<Line>(c.db, "SELECT key, bytes, at, purge_at until FROM file_trash ORDER BY purge_at DESC LIMIT ? OFFSET ?", PAGE + 1, from)
+      ? rows<Line>(c.db, `SELECT key, bytes, at, purge_at until FROM ${TRASH} ORDER BY purge_at DESC LIMIT ? OFFSET ?`, PAGE + 1, from)
       : rows<Line>(c.db, "SELECT key, bytes, at FROM loose_files WHERE kind = ? ORDER BY at DESC LIMIT ? OFFSET ?", tab, PAGE + 1, from),
     rows<{ kind: LooseKind } & LooseSum>(c.db, "SELECT kind, COUNT(*) n, SUM(bytes) bytes FROM loose_files GROUP BY kind"),
-    row<LooseSum>(c.db, "SELECT COUNT(*) n, COALESCE(SUM(bytes), 0) bytes FROM file_trash"),
+    row<LooseSum>(c.db, `SELECT COUNT(*) n, COALESCE(SUM(bytes), 0) bytes FROM ${TRASH}`),
     row<{ at: string }>(c.events, "SELECT at FROM file_days ORDER BY day DESC LIMIT 1"),
   ]);
   const sum = (k: LooseKind): LooseSum => {
@@ -107,12 +109,12 @@ async function loose(c: Ctx): Promise<LoosePage> {
 /** 要動哪些：給一串鑰匙，或整個分頁（一次先拿一批）。 */
 async function chosen(c: Ctx, tab: Tab): Promise<Loose[]> {
   const b = await c.body<{ keys?: unknown }>();
-  const cols = tab === "trash" ? "key, 'pic' kind, bytes, at FROM file_trash" : "key, kind, bytes, at FROM loose_files";
-  if (Array.isArray(b.keys)) return rows<Loose>(c.db, `SELECT ${cols} WHERE key IN (SELECT value FROM json_each(?))`, JSON.stringify(b.keys.slice(0, LOOSE_BATCH).map(String)));
-  return tab === "trash" ? rows<Loose>(c.db, `SELECT ${cols} ORDER BY purge_at LIMIT ?`, LOOSE_BATCH) : rows<Loose>(c.db, `SELECT ${cols} WHERE kind = ? ORDER BY at LIMIT ?`, tab, LOOSE_BATCH);
+  const cols = tab === "trash" ? `key, 'pic' kind, bytes, at FROM ${TRASH}` : "key, kind, bytes, at FROM loose_files WHERE 1";
+  if (Array.isArray(b.keys)) return rows<Loose>(c.db, `SELECT ${cols} AND key IN (SELECT value FROM json_each(?))`, JSON.stringify(b.keys.slice(0, LOOSE_BATCH).map(String)));
+  return tab === "trash" ? rows<Loose>(c.db, `SELECT ${cols} ORDER BY purge_at LIMIT ?`, LOOSE_BATCH) : rows<Loose>(c.db, `SELECT ${cols} AND kind = ? ORDER BY at LIMIT ?`, tab, LOOSE_BATCH);
 }
 const leftOf = async (c: Ctx, tab: Tab): Promise<number> =>
-  (await (tab === "trash" ? row<{ n: number }>(c.db, "SELECT COUNT(*) n FROM file_trash") : row<{ n: number }>(c.db, "SELECT COUNT(*) n FROM loose_files WHERE kind = ?", tab)))?.n ?? 0;
+  (await (tab === "trash" ? row<{ n: number }>(c.db, `SELECT COUNT(*) n FROM ${TRASH}`) : row<{ n: number }>(c.db, "SELECT COUNT(*) n FROM loose_files WHERE kind = ?", tab)))?.n ?? 0;
 
 /** POST /admin/loose/drop?tab=pic|file {keys?}：放進回收桶，30 天內救得回來。 */
 async function drop(c: Ctx): Promise<LooseDone & { undo?: UndoInfo }> {
@@ -157,7 +159,7 @@ async function erase(c: Ctx): Promise<LooseDone> {
 /** GET /admin/loose/open?key=：打開來確認是什麼（不是照片的才需要）。 */
 async function open(c: Ctx) {
   const key = c.q("key") ?? "";
-  const x = await row<{ bytes: number }>(c.db, "SELECT bytes FROM loose_files WHERE key = ?1 UNION ALL SELECT bytes FROM file_trash WHERE key = ?1 LIMIT 1", key);
+  const x = await row<{ bytes: number }>(c.db, `SELECT bytes FROM loose_files WHERE key = ?1 UNION ALL SELECT bytes FROM ${TRASH} AND key = ?1 LIMIT 1`, key);
   if (!x) return notFound("這個檔案");
   const head = await c.env.MEDIA.head(key);
   if (!head) return notFound("這個檔案");

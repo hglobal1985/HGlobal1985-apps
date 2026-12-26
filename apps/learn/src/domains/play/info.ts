@@ -32,7 +32,7 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
   const l = openLesson(cat, g, found.id);
   // 在哪一門課的頁面播（連結區塊帶進來的教材，下一筆要照那一頁的順序接）。
   const asked = cat.courses.get(c.q("on") ?? "");
-  const x = asked && (asked.items.includes(l) || asked.full.includes(l)) ? asked : l.course;
+  const x = asked && (asked.items.includes(l) || asked.full.includes(l)) && g.course(asked, true).why !== "draft" ? asked : l.course;
   const start = Math.max(0, l.start ?? 0);
   const end = l.end ?? (l.media?.seconds || null);
   const my: Seen | null = seen && { pct: seen.pct, pos: seen.pos, done: seen.done === 1 };

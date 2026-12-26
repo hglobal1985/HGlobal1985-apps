@@ -55,6 +55,8 @@ export type Course = {
   ends: string | null;
   location: string;
   noLocation: boolean;
+  /** 給人看的地點：線上課（上課的連結報名後才給）、設定成不顯示地點的，是空白。 */
+  place: string;
   online: boolean;
   guidanceUnit: string;
   chapterCovers: boolean;

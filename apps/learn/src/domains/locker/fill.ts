@@ -20,6 +20,7 @@ import { findVideo, saveMedia } from "../media/videos.ts";
 import { playInfo, reader } from "./facts.ts";
 import { PRESS_MAX, pressPhoto, smallPic } from "./press.ts";
 import { type Todo, linkTitle, sameUrl } from "./save.ts";
+import { dropWhy } from "./see.ts";
 import { stampOf } from "./stamp.ts";
 
 const TRIES = 3;
@@ -59,7 +60,7 @@ async function press(b: Base, r: Work): Promise<void> {
   const p = await pressPhoto(b, data, r.mime);
   const blob = await putBlob(b, p.data, p.type, r.by_id, p.ext);
   if (p.thumb) await setThumb(b, blob.hash, p.thumb);
-  if ((await set(b, r, { file_key: blob.key, hash: blob.hash, mime: p.type, bytes: blob.bytes, width: p.width, height: p.height, taken_on: p.takenOn ?? r.taken_on })) && blob.key !== old) await dropFiles(b, [old], "replaced", r.by_id);
+  if ((await set(b, r, { file_key: blob.key, hash: blob.hash, mime: p.type, bytes: blob.bytes, width: p.width, height: p.height, taken_on: p.takenOn ?? r.taken_on })) && blob.key !== old) await dropFiles(b, [old], dropWhy(r.owner_id), r.by_id);
 }
 /** 影片、聲音的長度、畫面大小、拍攝日期。 */
 async function measure(b: Base, r: Work): Promise<void> {
@@ -98,7 +99,7 @@ export async function picFrom(b: Base, url: string | null | undefined): Promise<
 async function linkPic(b: Base, r: Work, data: ArrayBuffer): Promise<void> {
   const [key, old] = [`locker/${r.owner_id.replace(/[^\w-]/g, "_")}/${r.id}-${randomText(6)}.t.jpg`, r.thumb_key];
   await b.env.MEDIA.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
-  if (await set(b, r, { thumb_key: key })) await dropFiles(b, [old], "replaced", r.by_id);
+  if (await set(b, r, { thumb_key: key })) await dropFiles(b, [old], dropWhy(r.owner_id), r.by_id);
   else await b.env.MEDIA.delete(key);
 }
 /** 連結的標題、預覽圖、影片長度。主人自己取過名字的不改。 */

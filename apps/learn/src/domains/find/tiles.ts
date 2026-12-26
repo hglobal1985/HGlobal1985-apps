@@ -62,8 +62,8 @@ export const findTiles: TileSource = {
     return each(refs, (r) => cat.brands.get(r.id), (b) => ({ ...base, kind: "brand", id: b.id, path: brandPath(b), title: b.name, sub: b.cats.join("、"), pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : logoOf(b) }));
   },
   center: async (c, refs) => {
-    const [cat, book, units] = await Promise.all([c.catalog(), bookOf(c), centersList(c)]);
-    return each(refs, (r) => units.find((u) => u.id === r.id), (u) => ({ ...base, kind: "center", id: u.id, path: centerPath(cat, u.id), title: nameOf(book, u), sub: `${coursesOf(cat, u).filter((x) => x.status === "published").length} 門課程`, pic: coverPics(book, u.id)[0] ?? null }));
+    const [cat, g, book, units] = await Promise.all([c.catalog(), c.gate(), bookOf(c), centersList(c)]);
+    return each(refs, (r) => units.find((u) => u.id === r.id), (u) => ({ ...base, kind: "center", id: u.id, path: centerPath(cat, u.id), title: nameOf(book, u), sub: `${coursesOf(cat, u).filter((x) => showable(g, x)).length} 門課程`, pic: coverPics(book, u.id)[0] ?? null }));
   },
   person: async (c: Ctx, refs) => {
     const [cat, ranks, faces] = await Promise.all([c.catalog(), ranksOf(c), facesOf(c)]);

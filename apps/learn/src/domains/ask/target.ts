@@ -7,7 +7,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import type { Attach, Course, CourseGate, Lesson, Person } from "../catalog/index.ts";
+import type { Attach, Catalog, Course, CourseGate, Lesson, Person } from "../catalog/index.ts";
 import { secondsOf } from "../catalog/index.ts";
 import { allOf, nameFor, rosterId } from "../people/who.ts";
 import { extFor, readsAs } from "../previews/kinds.ts";
@@ -48,12 +48,14 @@ export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
 export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && !!readsAs(extFor(f.name, f.contentType)));
+/** 重點卡跟著影片走，同一段影片放在好幾門課共用一張：每一筆都有附的文件才能讀，別門課自己的講義不可以從這裡露出來。 */
+export const papersOfAll = (cat: Catalog, l: Lesson): Attach[] => papers(l).filter((f) => (cat.plays.get(l.play) ?? []).every((x) => x.files.some((y) => y.key === f.key)));
 /** 只有文件、沒有影片逐字稿的：字真的讀好了才算可以問。 */
-async function hasPages(b: Base, l: Lesson): Promise<boolean> {
-  const keys = papers(l).map((f) => f.key);
+async function hasPages(b: Base, files: readonly Attach[]): Promise<boolean> {
+  const keys = files.map((f) => f.key);
   return keys.length > 0 && !!(await row(b.db, "SELECT 1 FROM blobs b JOIN preview_pages p ON p.hash = b.hash WHERE b.key IN (SELECT value FROM json_each(?)) LIMIT 1", JSON.stringify(keys)));
 }
-export const canRead = async (b: Base, ready: Map<string, Have>, l: Lesson): Promise<boolean> => isWhole(ready, l) || (await hasPages(b, l));
+export const canRead = async (b: Base, ready: Map<string, Have>, l: Lesson, files = papers(l)): Promise<boolean> => isWhole(ready, l) || (await hasPages(b, files));
 
 async function person(c: Ctx, id: string): Promise<Target> {
   const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
@@ -80,12 +82,14 @@ async function lesson(c: Ctx, id: string): Promise<Target> {
   const l = cat.lessons.get(id) ?? notFound("這一筆教材");
   const at = g.lesson(l, true);
   if (!at.open) return fail(403, "locked", at.text || "可以看這一筆的人才能問");
-  // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。
-  return { kind: "lesson", id: l.play, ids: [l.play], name: l.title, use: "askCourse", face: null, lessons: (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, find: () => l };
+  // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。那一筆另外附的文件這裡沒有的話不行：回答可能用到裡面的字。
+  const had = new Set(papers(l).map((f) => f.key));
+  return { kind: "lesson", id: l.play, ids: [l.play], name: l.title, use: "askCourse", face: null, lessons: (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, find: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? l : null) };
 }
 async function course(c: Ctx, id: string): Promise<Target> {
   const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
   const x: Course = cat.courses.get(id) ?? notFound("這門課");
+  if (g.course(x, true).why === "draft") return notFound("這門課"); // 還沒上架、已經封存的，連有幾支都不說
   const whole = onePerPlay([...x.items, ...x.full].filter((l) => isWhole(ready, l)));
   const open = whole.filter((l) => g.lesson(l, true).open);
   let room = MINUTES * 60;

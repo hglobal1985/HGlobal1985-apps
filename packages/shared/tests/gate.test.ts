@@ -66,6 +66,8 @@ test("會員中心沒回答：不可以說他沒有權限", () => {
   const r = gate(who({ kind: "outsider", unsure: true }), course(), null, none, aud());
   assert.equal(r.why, "busy");
   assert.equal(r.text, UPGRADING_MSG);
+  // 還沒上架、已經下架的不一樣：照平常當作沒有這一堂，不可以因為查不到身分就露出標題。
+  for (const status of ["draft", "archived"] as const) assert.equal(gate(who({ unsure: true }), course({ status }), null, none, aud()).why, "draft", status);
 });
 test("只開了裡面一個區塊時，課程本身也要出現", () => {
   const a = aud({ consumer: { ...openRule(), extra: ["block:b1"] } });

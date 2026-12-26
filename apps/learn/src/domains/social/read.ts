@@ -1,7 +1,7 @@
 /** 看留言、可以 @ 的名字、誰說讚。 */
 import type { CommentPage, CommentRow, Likers, MarkHint } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { many, rows, st } from "../../kernel/db.ts";
+import { many, row, rows, st } from "../../kernel/db.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { whosOf } from "../catalog/index.ts";
@@ -98,7 +98,9 @@ export async function names(c: Ctx): Promise<{ items: MarkHint[] }> {
 export async function likers(c: Ctx): Promise<Likers> {
   const [kind, id] = [c.q("kind"), c.q("id")];
   if (!kind || !id || !["play", "clip", "file", "comment"].includes(kind)) return fail(400, "bad", "少了編號");
-  if (kind !== "comment" && !(await spotOf(c, kind, id)).open) return { items: [], n: 0, guests: 0 };
+  // 留言的讚：照那則留言留在哪裡決定。
+  const at = kind === "comment" ? await row<{ kind: string; id: string }>(c.db, "SELECT kind, target_id AS id FROM comments WHERE id = ? AND status = 'ok'", id) : { kind, id };
+  if (!at || !(await spotOf(c, at.kind, at.id)).open) return { items: [], n: 0, guests: 0 };
   const [list, [sum]] = await many<[{ m: string }, { likes: number; guests: number }]>(
     c.db,
     st(c.db, "SELECT member_id AS m FROM likes WHERE kind = ? AND target_id = ? ORDER BY member_id = ? DESC, at DESC LIMIT 200", kind, id, c.viewer?.id ?? ""),

@@ -156,7 +156,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 
 | 路徑 | 誰 | 送 | 回 |
 |---|---|---|---|
-| `card/page` | 大家 | `{ id }` | `{ fields, country, numbers, couple, life, indexable, links }`：只有他公開的欄位；名字、頭像、獎銜、中心從名冊窗口拿 |
+| `card/page` | 大家 | `{ id }` | `{ fields, country, couple, life, indexable, links }`：只有他公開的欄位，沒有會員編號；名字、頭像、獎銜、中心從名冊窗口拿 |
 | `card/invite` | 大家 | `{ code? }` 或 `{ card? }` | `{ by: { name, avatar, code }, name, ended }` 邀請頁上寫的 |
 | `fields/list` | 大家 | – | 欄位有哪些、分組、順序、說明、選項（`formView`） |
 | `terms/suggest` | 我 | `{ pool, text }` | `{ list }` 詞庫提示 |

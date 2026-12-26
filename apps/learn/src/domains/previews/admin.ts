@@ -3,6 +3,7 @@ import type { DocBad, DocBoard, DocCount } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
+import { SHUT_NAME, shutSql } from "../locker/see.ts";
 import { TEXT_EXTS } from "./kinds.ts";
 import { makeSoon } from "./queue.ts";
 
@@ -14,11 +15,11 @@ export async function board(c: Ctx): Promise<DocBoard> {
   const [counts, pics, bad, cat] = await Promise.all([
     rows<{ ext: string; cover: number; text: number; n: number }>(c.db, "SELECT ext, cover, text, COUNT(*) AS n FROM previews WHERE ext <> '' GROUP BY ext, cover, text"),
     rows<{ state: "queued" | "done" | "failed"; n: number }>(c.db, "SELECT state, COUNT(*) AS n FROM pic_texts GROUP BY state"),
-    rows<{ hash: string; cover: number; text: number; cover_why: string; text_why: string; lesson: string | null; name: string | null; file: string | null; fname: string | null }>(
+    rows<{ hash: string; cover: number; text: number; cover_why: string; text_why: string; lesson: string | null; name: string | null; file: string | null; fname: string | null; shut: number | null }>(
       c.db,
-      `SELECT p.hash, p.cover, p.text, p.cover_why, p.text_why, a.lesson_id AS lesson, a.name, f.id AS file, f.name AS fname
+      `SELECT p.hash, p.cover, p.text, p.cover_why, p.text_why, a.lesson_id AS lesson, a.name, f.id AS file, f.name AS fname, ${shutSql("f")} AS shut
        FROM (SELECT * FROM previews WHERE cover = -2 UNION SELECT * FROM previews WHERE text = -2) p
-       LEFT JOIN attachments a ON a.id = (SELECT id FROM attachments WHERE hash = p.hash LIMIT 1) LEFT JOIN locker_files f ON f.id = (SELECT id FROM locker_files WHERE hash = p.hash AND deleted_at IS NULL LIMIT 1)
+       LEFT JOIN attachments a ON a.id = (SELECT id FROM attachments WHERE hash = p.hash LIMIT 1) LEFT JOIN locker_files f ON f.id = (SELECT x.id FROM locker_files x WHERE x.hash = p.hash AND x.deleted_at IS NULL ORDER BY ${shutSql("x")} LIMIT 1)
        WHERE a.id IS NOT NULL OR f.id IS NOT NULL ORDER BY p.at DESC LIMIT ${MANY}`,
     ),
     c.catalog(),
@@ -33,7 +34,7 @@ export async function board(c: Ctx): Promise<DocBoard> {
     const l = r.lesson ? cat.lessons.get(r.lesson) : undefined;
     const [cover, text] = [r.cover === -2, r.text === -2];
     return {
-      hash: r.hash, name: r.name ?? r.fname ?? "檔案", path: l ? `${l.course.path}?${l.course.nos.get(l.id) ?? ""}` : r.file ? `/f/${r.file}` : "",
+      hash: r.hash, name: r.name ?? (r.shut ? SHUT_NAME : r.fname) ?? "檔案", path: l ? `${l.course.path}?${l.course.nos.get(l.id) ?? ""}` : r.file && !r.shut ? `/f/${r.file}` : "",
       what: [...(cover ? ["cover" as const] : []), ...(text ? ["text" as const] : [])],
       why: [...new Set([cover ? r.cover_why : "", text ? r.text_why : ""].filter(Boolean))].join("；"),
     };

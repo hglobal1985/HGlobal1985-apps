@@ -12,6 +12,7 @@ import { enqueue } from "../../kernel/jobs.ts";
 import { type Routes, del, get, post } from "../../kernel/router.ts";
 import { pubUrl } from "../catalog/cards.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
+import { SHUT_NAME, shutSql } from "../locker/see.ts";
 import { type PickRow, basisOf, candsOf, lookerOf, nameOf, pickedToday, putWait, rowOf, seenRows, shotOf, sortOut, putCand, ytRest } from "./pick.ts";
 
 const PAGE = 30;
@@ -25,13 +26,16 @@ function costOf(model: string, look: number): number {
 }
 async function names(b: Base, cat: Catalog, list: readonly PickRow[]): Promise<CoverPick[]> {
   const hashes = list.filter((r) => r.target.startsWith("blob:")).map((r) => r.target.slice(5));
-  const files = new Map((hashes.length ? await rows<{ hash: string; name: string }>(b.db, "SELECT hash, name FROM locker_files WHERE hash IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL", JSON.stringify(hashes)) : []).map((f) => [f.hash, f.name]));
+  // 同一份內容只要有一個不是私密的，就照那一個寫（排在後面，蓋過前面的）。
+  const found = hashes.length ? await rows<{ hash: string; name: string; shut: number }>(b.db, `SELECT f.hash, f.name, ${shutSql("f")} AS shut FROM locker_files f WHERE f.hash IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL ORDER BY shut DESC`, JSON.stringify(hashes)) : [];
+  const files = new Map(found.map((f) => [f.hash, f]));
   return list.flatMap((r): CoverPick[] => {
     const l = r.target.startsWith("lesson:") ? cat.lessons.get(r.target.slice(7)) : null;
     const card = l?.course;
-    const title = l ? l.title : files.get(r.target.slice(5));
+    const f = files.get(r.target.slice(5));
+    const title = l ? l.title : f?.shut ? SHUT_NAME : f?.name;
     if (title === undefined) return [];
-    return [{ target: r.target, title, sub: card ? card.title : "雲端檔案", path: card ? (l!.no ? `${card.path}?${l!.no}` : card.path) : null, state: stateOf(r), note: sayError(r.note), at: r.at, chosen: r.chosen, manual: !!r.manual, items: candsOf(r).map(view) }];
+    return [{ target: r.target, title, sub: card ? card.title : "雲端檔案", path: card ? (l!.no ? `${card.path}?${l!.no}` : card.path) : null, state: stateOf(r), note: sayError(r.note), at: r.at, chosen: r.chosen, manual: !!r.manual, items: !l && f?.shut ? [] : candsOf(r).map(view) }];
   });
 }
 /** GET /admin/cover-ai */

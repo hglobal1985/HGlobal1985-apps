@@ -105,7 +105,7 @@ export async function matePage(c: Ctx): Promise<MateView> {
   for (const w of seen) {
     // 用我的身分看：我自己看不到的課不會因為他看過就列出來。
     const at = spotOf(cat, g, w.play_id, w.course_id);
-    if (at?.l.media) items.push({ tile: at.tile, pos: w.pos_sec ?? 0, pct: w.pct, course: at.on.id });
+    if (at?.l.media && at.tile.gate?.see) items.push({ tile: at.tile, pos: w.pos_sec ?? 0, pct: w.pct, course: at.on.id });
     if (items.length >= 15) break;
   }
   const got = new Map(days.map((d) => [d.day, d.seconds]));

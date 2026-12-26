@@ -8,6 +8,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { parse } from "../../kernel/db.ts";
 import { busy, fail } from "../../kernel/http.ts";
 import { ranksOf, teamOf } from "../../kernel/org.ts";
+import type { DropWhy } from "../media/store.ts";
 
 /** 每一種等級要多近的關係才看得到。私密和自訂只有主人；自訂另外看條件。 */
 const NEED: Record<LockerLevel, number> = { public: 0, link: 1, team: 2, platinum: 3, private: 4, custom: 4 };
@@ -73,6 +74,18 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   };
 }
 export const eyesOf = (c: Ctx, list: readonly Lock[]): Promise<Eyes> => eyesFor(c, c, list);
+
+/**
+ * 後台的清單（逐字稿、文件封面、AI 挑封面、備份比對、提醒）提到會員的檔案時用：私密、自訂的連超級管理員也看不到，
+ * 不寫檔名、不給內容。開放給所有會員的不算；會員中心不用回答，背景工作也能用。
+ */
+export const SHUT_NAME = "會員的私密檔案";
+export const isShut = (x: Lock): boolean => x.owner_id !== DEPOT && (x.level === "private" || (x.level === "custom" && !ruleOf(x).members));
+/** 同一件事寫成 SQL；t＝那一句裡 locker_files 的名字。 */
+export const shutSql = (t: string): string => `(${t}.owner_id <> '${DEPOT}' AND (${t}.level = 'private' OR (${t}.level = 'custom' AND instr(COALESCE(${t}.rule_json, ''), '"members":true') = 0)))`;
+
+/** 換掉、刪掉的內容進檔案的回收桶時怎麼記：會員自己的，後台看不到也打不開。 */
+export const dropWhy = (owner: string): DropWhy => (owner === DEPOT ? "replaced" : "own");
 
 /** 看不到的時候怎麼說。 */
 export function whyNot(level: string, signedIn: boolean, owner = ""): string {
