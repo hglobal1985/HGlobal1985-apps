@@ -67,7 +67,7 @@ export function makeDriver(out: Report): Driver {
     return e;
   };
   /** 換過去。先換 now 再叫舊的停：它停下來的回報才不會被當成使用者按了暫停。 */
-  const use = (k: Kind, s: Start, play: boolean) => {
+  const put = (k: Kind, s: Start, play: boolean) => {
     const old = now;
     const e = face(k);
     if (old && old !== k) made[old]?.e[instead ? "pause" : "stop"]();
@@ -79,7 +79,7 @@ export function makeDriver(out: Report): Driver {
   const hide = (): boolean => {
     if (!o?.sound || now !== "yt" || asked || !(going || Date.now() - stopped < JUST_MS)) return false;
     instead = true;
-    use("av", file(o), true);
+    put("av", file(o), true);
     return true;
   };
   const nudge = () => {
@@ -92,7 +92,7 @@ export function makeDriver(out: Report): Driver {
     instead = false;
     const was = going;
     // 縮小的時候接到下一支了：YouTube 的框裡還是上一支。
-    if (framed?.source !== o.source) return use("yt", { ...o, from: at }, was);
+    if (framed?.source !== o.source) return put("yt", { ...o, from: at }, was);
     const e = face("yt");
     made.av?.e.pause();
     e.rate(o.rate);
@@ -107,7 +107,7 @@ export function makeDriver(out: Report): Driver {
       going = asked = false;
       stopped = 0;
       instead = play && PHONE && document.hidden && isYt(next.source) && !!next.sound;
-      use(instead || !isYt(next.source) ? "av" : "yt", instead ? file(next) : next, play);
+      put(instead || !isYt(next.source) ? "av" : "yt", instead ? file(next) : next, play);
     },
     play() {
       asked = false;

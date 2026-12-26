@@ -20,7 +20,8 @@ const EXTRA: Record<string, (p: ProfileView, form: FormView, other: boolean) => 
 };
 type Props = { group: string; title: string; profile: ProfileView; form: FormView; onOpen: (key: string) => void; /** 這幾欄能不能改；不能改的只能看。沒給＝都能改。 */ can?: (keys: readonly string[]) => boolean };
 export function Block({ group, title, profile, form, onOpen, can }: Props) {
-  const extra = EXTRA[group]?.(profile, form, !!useWhose().name) ?? [];
+  const whose = useWhose();
+  const extra = EXTRA[group]?.(profile, form, !!whose.name) ?? [];
   const list = rowsOf(form, profile, group);
   const life = group === "birthday" ? profile.life : null;
   if (!extra.length && !list.length) return null;
