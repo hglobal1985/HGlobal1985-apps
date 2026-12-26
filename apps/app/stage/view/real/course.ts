@@ -94,7 +94,7 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
   const ai = !aiOff(page, at);
   // 簡單畫面四個都有的時候排兩列（App 一列最多三個）。
-  const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件${files ? `<u>${count(files)}</u>` : ""}</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
+  const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
   const open = openAtFirst(blocks, now, ask);
   let left = ROWS;
   const out: string[] = [];

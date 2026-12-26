@@ -5,6 +5,8 @@
 export const SHELF = "hg-data-1";
 /** 看過的講義原檔。 */
 export const DOCS = "hg-docs-1";
+/** 聽課模式存到手機的聲音檔（自己按了才存；apps/app/src/features/play/listen/save.web.ts）。 */
+export const SOUNDS = "hg-sound-1";
 /** 記在每一份上的事：是誰看到的、哪一版程式存的。 */
 export const OF = { who: "x-hg-id", ver: "x-hg-v" } as const;
 /** 最多幾份、一份最多幾個字；講義最多幾份、一份最多多大。滿了從最久沒看的開始丟。 */

@@ -1,7 +1,7 @@
 /** 課程頁清單上的字：上台者、分塊、要展開哪一塊、小字、日期。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, openAtFirst, pickRows, speakersOf } from "@shared/watch/steps.ts";
+import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, speakersOf } from "@shared/watch/steps.ts";
 import { whenLine } from "@shared/watch/when.ts";
 import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
 
@@ -56,4 +56,10 @@ test("找教材：打字、只看某一位、排序；都沒動就照平常分�
   assert.deepEqual(ids({ sort: "old" }), ["新人第一步", "夢想", "團隊"], "沒有日期的排最後");
   assert.deepEqual(ids({ sort: "rest" }), ["夢想", "團隊", "新人第一步"]);
   assert.deepEqual(ids({ sort: "like", q: "上集" }), ["夢想", "團隊", "新人第一步"], "區塊名稱也找得到");
+});
+test("只看某一種：這門課有的才列出來，全部都是同一種的不列", () => {
+  const rows = [lesson("甲", { marks: { ...lesson("甲").marks, topic: true } }), lesson("乙", { marks: { ...lesson("乙").marks, short: true } })];
+  assert.deepEqual(onlyIn(rows), ["topic", "short"]);
+  assert.deepEqual(onlyIn(rows.slice(0, 1)), []);
+  assert.deepEqual(pickRows([{ id: "x", no: 1, title: "", seconds: 0, from: null, lessons: [], rows }], { ...NO_PICK, only: "short" })?.map((l) => l.id), ["乙"]);
 });

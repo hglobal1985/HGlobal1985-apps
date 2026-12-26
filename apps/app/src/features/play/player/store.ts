@@ -13,6 +13,7 @@ import { takeVoice } from "@kit/feel";
 import { createStore, kv } from "@kit/store";
 import { showFlash } from "@kit/ui";
 import { speed } from "@/shell/speed";
+import { dropSound, savedPlay } from "../listen/save";
 import { makeDriver } from "./driver";
 import { hidden } from "./here";
 import { Lap } from "./progress.ts";
@@ -91,7 +92,7 @@ const driver = makeDriver({
     if (bad.why === "net" && t?.info && !at.again) {
       at.again = true;
       const time = clock.get().time;
-      return void ask(t.info.lesson, t.info.course).then((i) => start(fromInfo(i, time || t.from, t.listen), playing.get().on), () => set({ bad, phase: "bad" }));
+      return void ask(t.info.lesson, t.info.course, t.listen).then((i) => start(fromInfo(i, time || t.from, t.listen), playing.get().on), () => set({ bad, phase: "bad" }));
     }
     set({ bad, phase: "bad" });
   },
@@ -124,13 +125,25 @@ function ahead(time: number): void {
   if (!end || end - time > AHEAD_SEC) return;
   const n = nextOf();
   if (!n || at.ahead?.id === n.id) return;
-  const info = ask(n.id, n.on);
+  const info = ask(n.id, n.on, playing.get().track?.listen);
   at.ahead = { id: n.id, info };
   info.catch(() => (at.ahead = null));
 }
 
 const infoPath = (id: string, on?: string) => withQuery(`/lessons/${encodeURIComponent(id)}/play`, { on });
-const ask = (id: string, on?: string): Promise<PlayInfo> => api<PlayInfo>("GET", infoPath(id, on));
+async function ask(id: string, on?: string, listen = false): Promise<PlayInfo> {
+  // 只聽聲音、又存在手機裡的：聲音用手機裡的，不花流量；沒網路也照樣聽。
+  const kept = listen ? await savedPlay(id).catch(() => null) : null;
+  try {
+    const i = await api<PlayInfo>("GET", infoPath(id, on));
+    return kept ? { ...i, sound: kept.sound } : i;
+  } catch (e) {
+    const no = e instanceof RequestError && e.status >= 400 && e.status < 500;
+    if (kept && no) void dropSound([id]); // 下架了、不能聽了
+    if (kept && !no) return kept;
+    throw e;
+  }
+}
 /** 只聽聲音時播哪一條：YouTube 換成我們存的聲音檔（沒有就照樣播影片，它不可以藏起來播）；自己主機的都交給聲音元件，不放畫面。 */
 const soundOnly = ({ source, sound }: PlayInfo): PlayInfo["source"] => (sound ? { type: "file", url: sound, sound: true } : source.type === "yt" ? source : { ...source, sound: true });
 export const fromInfo = (i: PlayInfo, sec: number | null = i.from, listen = false): Track => ({
@@ -186,19 +199,19 @@ export type Left = { id: string; on: string; sec: number; listen: boolean };
 export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
-  async ready(id: string, on?: string): Promise<void> {
+  async ready(id: string, on?: string, sec?: number): Promise<void> {
     const now = playing.get();
     if (now.on || at.back || now.track?.key === `lesson:${id}`) return;
     at.want = id;
     const i = await ask(id, on).catch(() => null);
-    if (i && at.want === id && !playing.get().on) start(fromInfo(i), false);
+    if (i && at.want === id && !playing.get().on) start(fromInfo(i, sec), false);
   },
   /** 手機把網頁收掉又打開、重新整理：放回同一支、同一秒，停著等他按（again.ts）。 */
   async back({ id, on, sec, listen }: Left): Promise<void> {
     if (playing.get().on) return;
     at.want = id;
     at.back = true;
-    const i = await ask(id, on).catch(() => null);
+    const i = await ask(id, on, listen).catch(() => null);
     at.back = false;
     if (!i || at.want !== id || playing.get().on) return;
     start(fromInfo(i, sec, listen), false);
@@ -231,7 +244,7 @@ export const player = {
     at.ahead = null;
     try {
       // 已經有資料的不要再等：要在按下去的這一刻送出播放，手機才准有聲音。
-      const i = had && now.phase !== "bad" ? had : await (soon ?? ask(id, on));
+      const i = had && now.phase !== "bad" ? had : await (soon ?? ask(id, on, listen));
       if (at.want !== id) return;
       const t = fromInfo(i, sec ?? i.from, listen);
       start(t, true);
@@ -301,8 +314,9 @@ export const player = {
   /** 上一筆；已經聽了一會兒就先回到這一筆的開頭。 */
   last(): void {
     const t = playing.get().track;
-    const n = t?.info && t.listen && clock.get().time - t.start < 5 ? at.line?.last(t.info.lesson) : null;
-    if (n) void player.openLesson(n.id, { on: n.on, listen: true }).catch(() => undefined);
+    const early = clock.get().time - (t?.start ?? 0) < 5;
+    const n = !t?.info || !early ? null : t.listen ? at.line?.last(t.info.lesson) : t.info.last && { ...t.info.last, on: t.info.course };
+    if (n) void player.openLesson(n.id, { on: n.on, listen: t!.listen }).catch(() => undefined);
     else if (t) player.seek(t.start);
   },
   /** 聽課清單交給播放器。 */
