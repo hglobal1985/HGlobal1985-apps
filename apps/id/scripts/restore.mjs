@@ -13,24 +13,22 @@
  */
 import { randomUUID } from "node:crypto";
 import { account, cf } from "../../learn/scripts/cloud.mjs";
+import { readFlags } from "../../learn/scripts/flags.mjs";
 import { target } from "./target.mjs";
 
-const args = process.argv.slice(2);
-const after = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const values = new Set(["--part", "--since", "--rehearsal"].flatMap((k) => (after(k) ? [after(k)] : [])));
-const id = args.find((x) => !x.startsWith("--") && !values.has(x));
-const [mode, part, since] = [args.includes("--all") ? "all" : "missing", after("--part") ?? "all", after("--since")];
+const { rest: [id], has, get } = readFlags(process.argv.slice(2), { on: ["--all", "--ok", "--save"], text: ["--part", "--since"], file: ["--rehearsal"] });
+const [mode, part, since] = [has("--all") ? "all" : "missing", get("--part") ?? "all", get("--since")];
 const PARTS = { all: "全部", people: "會員", org: "中心與獎銜", settings: "後台設定" };
 const stop = (why) => (console.error(why), process.exit(1));
 if (!PARTS[part]) stop(`--part 只能是 ${Object.keys(PARTS).join("、")}`);
 if (since && Number.isNaN(Date.parse(since))) stop("--since 要寫成 2026-12-25T10:00:00Z 這種樣子");
 
-const t = await target(after("--rehearsal"));
+const t = await target(get("--rehearsal"));
 const vault = t.dbs.find((d) => d.binding === "VAULT").database_id;
 const ask = async (sql, ...params) => (await cf(`/accounts/${account()}/d1/database/${vault}/query`, { method: "POST", body: { sql, params } })).result[0].results;
 const when = (at) => (at ? new Date(Date.parse(at) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ") : "還沒做完");
 
-if (args.includes("--save")) {
+if (has("--save")) {
   const name = `before-${new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 16).replace(/[T:]/g, "-")}`;
   await ask("INSERT INTO backups (id, at) VALUES (?, ?)", name, new Date().toISOString());
   for (;;) {
@@ -52,7 +50,7 @@ if (!id) {
 }
 console.log(`用 ${id} 這一份，還原「${PARTS[part]}」：${mode === "all" ? "改過的也換回那一天的樣子" : "只補不見的"}${since ? `；資料已經倒回到 ${since}` : ""}`);
 console.log("做以前會先把現在的樣子存一份（before-…）；那之後的合併、刪除、停用、登出都照樣算數。");
-if (!args.includes("--ok")) stop("還沒有開始。確定要做，請在後面加 --ok");
+if (!has("--ok")) stop("還沒有開始。確定要做，請在後面加 --ok");
 const job = randomUUID().slice(0, 8);
 await ask("INSERT INTO restores (id, kind, backup_id, at, note, state_json) VALUES (?, 'real', ?, ?, '排隊中', ?)", job, id, new Date().toISOString(), JSON.stringify({ mode, part, ...(since ? { since: new Date(since).toISOString() } : {}) }));
 for (let last = ""; ; await new Promise((r) => setTimeout(r, 10_000))) {

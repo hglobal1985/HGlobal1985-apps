@@ -5,7 +5,7 @@
  */
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeNew, openOld } from "./lib/dbs.mjs";
+import { makeNew, openOld, stampVersions } from "./lib/dbs.mjs";
 import { makeMove, reportText } from "./lib/frame.mjs";
 import { saveLeft } from "./lib/left.mjs";
 
@@ -34,6 +34,7 @@ for (const n of only ?? all.map((d) => d.name)) add(n);
 const move = makeMove({ old, out, now, log: console.log });
 const report = await move.run(all.filter((d) => need.has(d.name)));
 saveLeft(out.learn, report);
+stampVersions(out.learn, now);
 for (const d of Object.values(out)) d.close();
 writeFileSync(join(to, "report.json"), JSON.stringify(report, null, 1));
 writeFileSync(join(to, "報告.md"), reportText(report));

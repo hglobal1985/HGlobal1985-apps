@@ -10,17 +10,16 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { readFlags } from "../../apps/learn/scripts/flags.mjs";
 import { cloudDb, createDb, findDb, pages, pool, q } from "./lib/cloud.mjs";
 import { NEW, ROOT, SKIP_TABLE } from "./lib/dbs.mjs";
 
-const args = process.argv.slice(2);
-const flag = (name) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? "") : "");
-const dir = args[0];
-const prefix = flag("--prefix");
-const only = flag("--only").split(",").filter(Boolean);
-const checkOnly = args.includes("--check");
-const redo = args.includes("--redo");
-if (!dir || dir.startsWith("--")) throw new Error("用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]");
+const flags = readFlags(process.argv.slice(2), { on: ["--check", "--redo"], text: ["--prefix", "--only"] });
+const [dir] = flags.rest;
+const prefix = flags.get("--prefix") ?? "";
+const only = (flags.get("--only") ?? "").split(",").filter(Boolean);
+const [checkOnly, redo] = [flags.has("--check"), flags.has("--redo")];
+if (!dir) throw new Error("用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]");
 if (prefix && !/^rehearsal-/.test(prefix)) throw new Error("--prefix 一定要 rehearsal- 開頭");
 
 const STATEMENT = 90_000; // D1 一句最多 100 KB

@@ -41,3 +41,22 @@ async function rehearsal(book) {
   return { name: main.name, file, edgeName: edge.name, edgeFile, url: `https://${main.name}.${sub}.workers.dev`, bucket: ids.bucket, kv: ids.kv, dbs: main.d1_databases, rehearsal: true };
 }
 export const target = async (book) => (book ? rehearsal(book) : real());
+
+/**
+ * 停機以前先試一次用的兩個設定檔，和正式的只差一點點：
+ *   learn  會員中心（idName）先不指定入口：線上還是舊的會員中心，新的入口要等它換版才有。
+ *   edge   只接 /_hg/* 這一種網址：舊網站沒有在用，先放上去不影響任何人。
+ */
+export function tryFiles(idName) {
+  const up = (p) => join(HERE, p);
+  const c = config();
+  const e = config(up("edge/wrangler.jsonc"));
+  const out = { learn: up(".generated/try.json"), edge: up(".generated/try-edge.json") };
+  mkdirSync(up(".generated"), { recursive: true });
+  writeFileSync(out.learn, JSON.stringify({
+    ...c, main: up(c.main), alias: { "hg:front": up(".generated/front.js") }, d1_databases: c.d1_databases.map((d) => ({ ...d, migrations_dir: up(d.migrations_dir) })),
+    services: c.services.map((s) => (s.service === idName ? { binding: s.binding, service: s.service } : s)),
+  }, null, 1));
+  writeFileSync(out.edge, JSON.stringify({ ...e, main: up("edge/index.ts"), routes: e.routes.filter((r) => r.pattern.includes("/_hg/")) }, null, 1));
+  return out;
+}

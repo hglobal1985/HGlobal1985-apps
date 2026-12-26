@@ -36,6 +36,8 @@ export function cloudDb(uuid) {
   const post = (path, body, o) => api(`${base}/${uuid}/${path}`, { method: "POST", body: JSON.stringify(body) }, o);
   return {
     uuid,
+    /** 資料庫現在的時間點記號（時光回溯用的）：兩次一樣＝中間沒有人寫過。 */
+    bookmark: async () => (await api(`${base}/${uuid}/time_travel/bookmark`, {}, { tries: 2 }))?.bookmark ?? null,
     /** 查：回 { columns, rows }（rows 是一格一格的陣列）。 */
     raw: async (sql, params = []) => (await post("raw", { sql, params }))[0].results,
     /** 一次查好幾句：每一句各回 { columns, rows }。 */
