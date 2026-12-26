@@ -12,16 +12,18 @@ export const personNote = (p: PersonLike): string => [p.rankName, p.center?.name
 export const personHref = (p: PersonLike): string | undefined => (p.id ? `/people/${p.code ?? p.id}` : undefined);
 
 /** 只有字：`王示範 紅寶石・中正中心`，放不下時後面那段先縮。 */
-export function PersonName({ person, variant = "body", stacked }: { person: PersonLike; variant?: "body" | "headline" | "callout"; /** 兩行：名字在上、獎銜中心在下。 */ stacked?: boolean }) {
-  const { sp } = useTheme();
+export function PersonName({ person, variant = "body", stacked: two }: { person: PersonLike; variant?: "body" | "headline" | "callout"; /** 兩行：名字在上、獎銜中心在下。 */ stacked?: boolean }) {
+  const { sp, big } = useTheme();
   const note = personNote(person);
+  // 字放得很大時一行擠不下：一律上下兩段，而且可以換行。
+  const stacked = two || big;
   return (
     <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "baseline", gap: stacked ? 0 : sp(6), minWidth: 0, flexShrink: 1 }}>
-      <Text variant={variant} bold lines={1} style={{ flexShrink: stacked ? 1 : 0, maxWidth: "100%" }}>
+      <Text variant={variant} bold lines={big ? 2 : 1} style={{ flexShrink: stacked ? 1 : 0, maxWidth: "100%" }}>
         {person.name}
       </Text>
       {note ? (
-        <Text variant="caption" tone="muted" lines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+        <Text variant="caption" tone="muted" lines={big ? 3 : 1} style={{ flexShrink: 1, minWidth: 0 }}>
           {note}
         </Text>
       ) : null}
