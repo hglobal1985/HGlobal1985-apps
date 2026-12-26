@@ -5,6 +5,7 @@ export const adminPages: AdminPage[] = [
   { code: "today", room: "today", title: "今天要處理", path: "/admin", roles: CENTER_STAFF, words: "待辦 審核 報名 決定 通過 退回", hint: "要你決定的都排在這裡：左右滑，或按下面兩顆按鈕。處理完就沒有了。" },
   { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按發布才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
   { code: "words", room: "people", title: "影片的關鍵字", path: "/admin/words", roles: SUPER, words: "標籤 主題 AI 讀 詞庫 字典 留用 不要 併成 同義 短影音 重新抓", hint: "AI 從影片讀出在講什麼，短影音照這個多推、少推。不看也會用；意思一樣的可以併在一起，不對的按「不要」。" },
+  { code: "terms", room: "content", title: "分類、系列、場地", path: "/admin/terms", icon: "ph-tag-fill", roles: SUPER, old: ["/admin/keywords"], words: "關鍵字管理 分類 系列 場地 地點 改名 合併 併在一起 刪掉 標籤", hint: "全站一起改名字：每一門課上的都會跟著換；也看得到哪些課在用。" },
   { code: "share", room: "talk", title: "分享文字", path: "/admin/share", roles: SUPER, words: "分享預設值 LINE 預覽 複製 課程網址 食譜網址 開頭", hint: "會員按「分享」時帶出去的那幾行字，改了馬上生效。", old: ["/admin/share-defaults"] },
   { code: "quotes", room: "talk", title: "學習金句", path: "/admin/quotes", roles: HQ, words: "金句 一句話 首頁輪播 預覽卡", hint: "出現在首頁，和 LINE 分享卡片的第二行。", old: ["/admin/quotes"] },
   { code: "stats", room: "data", title: "全站統計", path: "/admin/stats", icon: "ph-chart-line-up-fill", roles: HQ, words: "總覽 人數 今天幾個人 流量 使用 裝置 iPhone 安卓 時段 幾點 來源 LINE 國家 觀看 按讚 訂閱 留言 報名 排行 最多人看 時數 我的裝置", hint: "來了多少人、幾點最多、用什麼看、大家最常打開哪些課。你自己的操作不算在內。", old: ["/admin/overview", "/admin/usage", "/admin/stats"] },
