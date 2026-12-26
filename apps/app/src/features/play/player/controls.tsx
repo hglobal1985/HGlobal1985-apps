@@ -1,6 +1,7 @@
 /**
  * 影片上面看得到的（課程頁上、鋪滿畫面時都用它）：封面、讀取中、控制列、播完接下一堂、播不出來的說明。
- * 影片本身在最下面一層，手指點不到，所以 YouTube 自己的按鈕不會被按到。
+ * 影片本身在最下面一層，手指點不到，所以 YouTube 自己的按鈕不會被按到；它的標題、標誌都裁在畫面外（tube.ts）。
+ * 它只有兩樣東西會露在正中間：剛開始播那 4 秒的暫停鈕、讀取中的白圈圈，各由我們黑色的按鈕、小瓢蟲蓋住。
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -8,14 +9,18 @@ import { clock as clockText } from "@shared/time.ts";
 import { openOutside, pressBack } from "@kit/layers";
 import { SkinPart } from "@kit/skin";
 import { createStore } from "@kit/store";
-import { useTheme } from "@kit/theme";
+import { through, useTheme } from "@kit/theme";
+import { video } from "@kit/theme/tokens.ts";
 import { Button, Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { Ladybug } from "@kit/ui/ladybug";
 import { goEdit } from "../course/edit.ts";
 import { canHear, listenTo } from "../listen/start.ts";
 import { cc, setCc } from "./captions.tsx";
 import { canFloat, float } from "./float";
 import { bars, spot, wide } from "./look.ts";
+import { Mask } from "./mask.tsx";
 import { clock, player, playing } from "./store.ts";
+import { MARK_MS } from "./tube.ts";
 import { isSound, isYt, RATES, type Track } from "./types.ts";
 import { goWide, leaveWide } from "./wide";
 
@@ -45,14 +50,17 @@ export function Controls() {
   const { now, total, ratio, buffered } = useClock();
   const { track } = n;
   const going = n.phase === "playing";
+  const yt = !!track && isYt(track.source);
   useEffect(() => {
     if (!showing || !going) return;
-    const t = setTimeout(() => bars.set(false), HIDE_MS);
+    const t = setTimeout(() => bars.set(false), yt ? MARK_MS : HIDE_MS); // 和正中間那一顆一起收
     return () => clearTimeout(t);
-  }, [showing, going, n2]);
+  }, [showing, going, yt, n2]);
   if (!track) return null;
+  if (n.raw) return <Raw />;
   const sound = isSound(track.source);
-  const cover = !n.moved || n.phase === "ended" || sound;
+  const cover = !n.moved || n.phase === "ended" || sound || (yt && n.phase === "bad");
+  const busy = n.phase === "waiting" || n.phase === "loading";
   const stopped = n.phase === "bad" || n.phase === "ended";
   /** 瀏覽器只准先靜音播：整個畫面都是「點一下開聲音」，其他按鈕先不出來搶。 */
   const hush = n.muted && going;
@@ -65,7 +73,6 @@ export function Controls() {
     <View style={FILL}>
       {cover ? <Cover track={track} /> : null}
       <Press sound={false} squeeze="none" label={hush ? "開聲音" : showing ? "收起控制鈕" : "顯示控制鈕"} onPress={press} style={FILL} />
-      {isYt(track.source) && n.moved ? <Veil show={n.phase !== "ended"} still={!going} /> : null}
       <SkinPart
         part="player"
         title={track.title}
@@ -74,9 +81,11 @@ export function Controls() {
         time={n.live ? "直播中" : clockText(now)}
         total={n.live || !total ? "" : clockText(total)}
         playing={going}
-        waiting={n.phase === "waiting" || n.phase === "loading"}
+        waiting={busy}
         idle={false}
         showControls={(showing || !going || sound) && !stopped && !hush}
+        hold={n.mark && going && !hush}
+        center={n.slow ? <Slow /> : busy && yt && n.moved ? <Mask busy /> : undefined}
         onToggle={() => (poke(), player.toggle())}
         onSeek={(r) => (poke(), player.seek(track.start + r * total))}
         onSkip={(by) => (poke(), player.skip(by))}
@@ -84,7 +93,7 @@ export function Controls() {
         controls={<Tools track={track} full={full} rate={n.rate} />}
       />
       {n.phase === "bad" ? <Broken track={track} /> : n.soon ? <Next title={n.soon.title} left={n.soon.left} /> : n.phase === "ended" ? <Again /> : null}
-      {hush ? <Quiet /> : null}
+      {hush ? <Quiet yt={yt} /> : null}
     </View>
   );
 }
@@ -149,15 +158,34 @@ export function Cover({ track }: { track: Track }) {
 export function Blur({ src }: { src: string | null }) {
   return src ? <Img src={src} fill w={160} fallback="none" clear style={{ opacity: 0.6, transform: [{ scale: 1.2 }], filter: "blur(24px)" } as object} /> : null;
 }
-/** YouTube 剛開始播、暫停時，最上面會出現它自己的標題：霧掉那一條。 */
-function Veil({ show, still }: { show: boolean; still: boolean }) {
-  const [fresh, setFresh] = useState(true);
-  useEffect(() => {
-    if (still) return setFresh(true);
-    const t = setTimeout(() => setFresh(false), 2800);
-    return () => clearTimeout(t);
-  }, [still]);
-  return show && fresh ? <View {...({ dataSet: { in: "fade" } } as object)} style={[{ position: "absolute", top: 0, left: 0, right: 0, height: 60, pointerEvents: "none" }, { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", maskImage: "linear-gradient(black 70%, transparent)", WebkitMaskImage: "linear-gradient(black 70%, transparent)" } as object]} /> : null;
+/**
+ * 等了很久還沒動。YouTube 播廣告時不會告訴我們，畫面又被封面和按鈕蓋著，「略過」按不到：請他打開原本的畫面。
+ * 也可能只是網路慢、或 YouTube 要他先按同意，所以說「可能」；影片一動這一顆就不見。
+ */
+export function Slow({ open = () => player.raw(true) }: { open?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Press label="可能在播廣告，看 YouTube 原本的畫面" onPress={open} style={{ maxWidth: "92%", minHeight: 60, borderRadius: 30, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, paddingRight: 20, paddingVertical: 8, backgroundColor: video.black }}>
+      <Ladybug size={34} />
+      <Text bold lines={2} style={{ color: c.textOnAccent, flexShrink: 1 }}>
+        可能在播廣告，點這裡看原本的畫面
+      </Text>
+    </Press>
+  );
+}
+/** 正露著 YouTube 原本的畫面：我們的東西全部讓開，只留一顆回來的按鈕。影片一動會自己回來。 */
+export function Raw({ back = () => player.raw(false) }: { back?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={[FILL, through]}>
+      <Press label="回到原來的播放器" onPress={back} style={{ position: "absolute", top: 8, right: 8, minHeight: 44, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, backgroundColor: video.black }}>
+        <Icon name="close" size={20} color={c.textOnAccent} />
+        <Text variant="callout" bold style={{ color: c.textOnAccent }}>
+          收回
+        </Text>
+      </Press>
+    </View>
+  );
 }
 
 const Middle = ({ children }: { children: React.ReactNode }) => <View {...({ dataSet: { in: "fade" } } as object)} style={[FILL, { alignItems: "center", justifyContent: "center", gap: 10, padding: 16, backgroundColor: "rgba(0,0,0,.62)" }]}>{children}</View>;
@@ -199,12 +227,12 @@ function Broken({ track }: { track: Track }) {
     </Middle>
   );
 }
-/** 告訴大家點哪裡都可以開聲音（真的按的是整個畫面，看上面的 press）。 */
-function Quiet() {
+/** 告訴大家點哪裡都可以開聲音（真的按的是整個畫面，看上面的 press）。YouTube 的要高一點，才蓋得住它自己的暫停鈕。 */
+export function Quiet({ yt }: { yt: boolean }) {
   const { c } = useTheme();
   return (
     <View style={[FILL, { alignItems: "center", justifyContent: "center", pointerEvents: "none" }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: c.gold }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: yt ? 60 : 48, paddingHorizontal: 20, borderRadius: 30, backgroundColor: c.gold }}>
         <Icon name="volume-mute" size={24} color={c.goldText} />
         <Text bold style={{ color: c.goldText }}>
           點一下開聲音

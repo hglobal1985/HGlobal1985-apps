@@ -8,9 +8,10 @@ import { Icon, type IconName, Img, Press, ProgressRing } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { Cover, useClock } from "./controls.tsx";
 import { setSmall } from "./look.ts";
+import { Mask, SMALL_MASK } from "./mask.tsx";
 import { BALL, MINI_BAR, type Small } from "./place.ts";
 import { player, playing } from "./store.ts";
-import { isSound, type Track } from "./types.ts";
+import { isSound, isYt, type Track } from "./types.ts";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 /** 三顆按鈕的顏色照 Mac 的視窗（杜杜龍 2026-11-24 指定）。 */
@@ -50,7 +51,13 @@ export function Mini({ kind, still }: { kind: Small; still: () => boolean }) {
       </View>
       <Press label={paused ? "播放（按住可以拖）" : "暫停（按住可以拖）"} squeeze="none" sound={false} onPress={press(player.toggle)} style={{ flex: 1 }}>
         {isSound(track.source) || !n.moved ? <Cover track={track} /> : null}
-        {paused || busy ? <Middle size={40} busy={busy} /> : null}
+        {isYt(track.source) && n.moved && (busy || (n.mark && !paused)) ? (
+          <View style={[FILL, { alignItems: "center", justifyContent: "center" }]}>
+            <Mask size={SMALL_MASK} busy={busy} />
+          </View>
+        ) : paused || busy ? (
+          <Middle size={40} busy={busy} />
+        ) : null}
       </Press>
     </View>
   );

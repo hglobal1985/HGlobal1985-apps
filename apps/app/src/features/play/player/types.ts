@@ -45,6 +45,8 @@ export type Report = {
   live(): void;
   /** 瀏覽器不准自己開始有聲音的播放：muted＝先靜音播了；不然就是要使用者再點一下。 */
   held(muted: boolean): void;
+  /** 叫它播了，一直沒動（多半是 YouTube 在播廣告）；false＝動了、不用等了，原本的畫面也收回去了。 */
+  slow(on: boolean): void;
   bad(b: Bad): void;
 };
 /** sound＝YouTube 影片我們存的聲音檔：手機一縮小就改播它。 */
@@ -62,6 +64,10 @@ export type Engine = {
   wake?(): void;
   /** 先接好一個聲音檔：只讀檔頭、靜音播一下就停，等一下換過來馬上能播，手機也才准。 */
   prime?(url: string): void;
+  /** 只有 YouTube：露出它原本的畫面，按得到廣告的「略過」。影片一動就自己收回去。 */
+  raw?(on: boolean): void;
+  /** 只有 YouTube：不用了，整個拿掉（食譜裡的小播放器；全站那一個一直留著）。 */
+  drop?(): void;
 };
 export const isYt = (s: PlaySource): boolean => s.type === "yt";
 /** 只有聲音、沒有畫面。 */
