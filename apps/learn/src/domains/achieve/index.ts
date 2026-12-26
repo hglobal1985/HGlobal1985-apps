@@ -1,4 +1,5 @@
 /** 學習成就、徽章、排行榜、中心一起種的樹（負責：6 走）。 */
+import { st } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";
 import { rows } from "../../kernel/db.ts";
 import { del, get, post, put } from "../../kernel/router.ts";
@@ -23,6 +24,7 @@ export const achieve: Domain = {
     del("/admin/badges/:id", "page:badges", removeBadge),
   ],
   undos,
+  notes: { badges: { ask: (c) => st(c.db, "SELECT COUNT(*) AS n FROM member_badges m JOIN badges b ON b.id = m.badge_id WHERE m.member_id = ?", c.me.id), say: ({ n }) => (n ? `${n} 枚` : "") } },
   jobs: { "achieve.check": { label: "看有沒有新的徽章", lane: "fast", maxTries: 3, run: check } },
   crons: [
     { name: "achieve.sweep", label: "補發今天漏掉的徽章", every: "daily@21:10", run: sweep },

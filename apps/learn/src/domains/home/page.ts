@@ -1,27 +1,17 @@
 /** 首頁：一次給齊，打開不會一塊一塊跳出來。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, st, write } from "../../kernel/db.ts";
-import { type HomePage, type HomeResume, type HomeStep, type HomeTree, dayDiff, twDay } from "../../shared.ts";
+import { type HomePage, type HomeStep, type HomeTree, dayDiff, twDay } from "../../shared.ts";
 import { didStmt } from "../achieve/uses.ts";
 import { groveOf } from "../achieve/rank.ts";
 import { type Catalog, type CourseGate, courseCard } from "../catalog/index.ts";
 import { headsOf, shown } from "../find/heads.ts";
-import { lessonTile } from "../find/tiles.ts";
 import { type Mine, mineOf } from "./data.ts";
+import { resumeOf } from "./spot.ts";
 import { tasksFor } from "./tasks.ts";
 
 /** 每天換一句，全站同一句。 */
 export const quoteOf = (list: readonly { text: string }[], day: string): string => (list.length ? list[dayDiff("2026-01-01", day) % list.length]!.text : "");
-/** 沒看完、現在還打得開的那幾支。 */
-function resumeOf(cat: Catalog, g: CourseGate, open: Mine["open"]): HomeResume[] {
-  const out: HomeResume[] = [];
-  for (const w of open) {
-    const l = cat.plays.get(w.play)?.find((x) => x.course.id === w.course) ?? cat.plays.get(w.play)?.[0];
-    if (l && l.media && g.lesson(l).open) out.push({ tile: lessonTile(g, l), pos: w.pos, pct: w.pct });
-    if (out.length >= 10) break;
-  }
-  return out;
-}
 /** 新會員三步：填好資料、看第一支影片、加好友。加入滿一個月或全部做完就不再出現。 */
 async function stepsOf(c: Ctx, cat: Catalog, g: CourseGate, mine: Mine): Promise<HomeStep[]> {
   const v = c.viewer!;

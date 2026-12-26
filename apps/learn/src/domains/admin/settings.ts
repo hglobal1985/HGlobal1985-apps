@@ -15,6 +15,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   "center-tabs": { page: "center-tabs", keys: ["center_tabs"], label: "已改中心頁分頁" },
   albums: { page: "albums", keys: ["album"], label: "已改相簿設定" },
   "list-limits": { page: "list-limits", keys: ["lists"], label: "已改清單份數" },
+  "me-tiles": { page: "me-tiles", keys: ["me_tiles"], label: "已改「我的」的格子" },
   heads: { page: "heads", keys: ["heads"], label: "已改找課的標題列" },
   tasks: { page: "tasks", keys: ["tasks"], label: "已改三件小事" },
   search: { page: "search", keys: ["search"], label: "已改搜尋設定" },

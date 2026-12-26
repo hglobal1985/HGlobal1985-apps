@@ -36,6 +36,7 @@ export async function played(c: Ctx): Promise<{ ok: true }> {
 }
 /** 從「學習中」拿掉；之後又看了這門課會再出現。 */
 export async function hideCourse(c: Ctx): Promise<{ ok: true }> {
-  await run(c.watch, "UPDATE course_state SET hidden = 1 WHERE member_id = ? AND course_id = ?", c.me.id, c.params["id"]!);
+  const { on } = await c.body<{ on?: boolean }>();
+  await run(c.watch, "UPDATE course_state SET hidden = ? WHERE member_id = ? AND course_id = ?", on === false ? 0 : 1, c.me.id, c.params["id"]!);
   return { ok: true };
 }

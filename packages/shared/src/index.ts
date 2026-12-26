@@ -54,6 +54,7 @@ export * from "./walk/center.ts";
 export * from "./walk/find.ts";
 export * from "./walk/home.ts";
 export * from "./walk/list.ts";
+export * from "./walk/me.ts";
 export * from "./walk/order.ts";
 export * from "./walk/rank.ts";
 export * from "./walk/recipe.ts";
