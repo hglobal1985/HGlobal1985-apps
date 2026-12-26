@@ -2,7 +2,7 @@
 import type { CoupleView, EditValue, FieldView, FormView, PageView, ProfileView } from "../../../../packages/shared/src/id-api.ts";
 import { type LifeChart, lifeChartOf, zodiacSign } from "./astro.ts";
 import { countryName, countryOptions, numberCountries } from "./countries.ts";
-import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, REFERRALS, UNKNOWN } from "./fields.ts";
+import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, REFERRAL_DETAIL, REFERRALS, UNKNOWN } from "./fields.ts";
 import type { NumberEntry } from "./number.ts";
 import { type Person, titlesOf } from "./person.ts";
 import { type Book, centerOf, pickName, rankName, systemOf, unitAt } from "./place.ts";
@@ -96,6 +96,6 @@ export function formView(b: Book, f: FieldBook, occupations: string[]): FormView
     })),
     /** 系統、中心、獎銜的選單。別的系統沒有寰宇的中心，中心自動算「無」。 */
     systems: systems.map((u) => ({ id: u.id, name: u.name, ours: u.hglobal === 1 })), centers: units("center").map((u) => ({ id: u.id, name: u.name })),
-    ranks: [...b.ranks.values()].filter((r) => r.active).map((r) => ({ code: r.code, name: r.name, short: shortRank(r.name), level: r.level })), answers: { none: NONE, unknown: UNKNOWN }, referrals: REFERRALS, countries: countryOptions(), numberCountries: numberCountries(),
+    ranks: [...b.ranks.values()].filter((r) => r.active).map((r) => ({ code: r.code, name: r.name, short: shortRank(r.name), level: r.level })), answers: { none: NONE, unknown: UNKNOWN }, referrals: REFERRALS.map((o) => ({ ...o, detail: REFERRAL_DETAIL[o.value] ?? null })), countries: countryOptions(), numberCountries: numberCountries(),
   };
 }

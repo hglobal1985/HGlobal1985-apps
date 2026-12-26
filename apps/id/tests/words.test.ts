@@ -159,3 +159,20 @@ test("設定：會員消費者要不要先審核；特殊關聯詞打一個、�
   assert.ok(JSON.stringify(found).includes("創辦範例"), JSON.stringify(found).slice(0, 300));
   await boss.no("settings/save", { key: "別的", value: 1 }, "not_found");
 });
+
+test("學校、科系、是誰介紹：用過的寫法下次會提示；介紹人的名字要打兩個字才提示", async () => {
+  const w = await world();
+  const me = await as(w, "partner");
+  await me.ok("me/save", { fields: { university: "示範大學", university_dept: "資訊系", app_referral: "friend", app_referral_detail: "王範例" } });
+  const other = await as(w, "newbie");
+  const hint = async (pool: string, text = "") => (await other.ok<{ list: string[] }>("terms/suggest", { pool, text })).list;
+  assert.ok((await hint("school")).includes("示範大學"));
+  assert.deepEqual(await hint("school", "範大"), ["示範大學"]);
+  assert.ok((await hint("dept", "資訊")).includes("資訊系"));
+  assert.deepEqual([await hint("app_referral_friend"), await hint("app_referral_friend", "王")], [[], []], "不把別人的名字整排列出來");
+  assert.deepEqual(await hint("app_referral_friend", "王範"), ["王範例"]);
+  // 換成別的來源，剛剛寫的是誰就清掉
+  await me.ok("me/save", { fields: { app_referral: "hglobal_site" } });
+  const { profile } = await me.ok<{ profile: { fields: Record<string, { value?: unknown }> } }>("me/profile", {});
+  assert.equal(profile.fields.app_referral_detail?.value ?? null, null);
+});

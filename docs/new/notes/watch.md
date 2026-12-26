@@ -12,10 +12,10 @@
 - [x] 課程頁 `apps/app/src/features/play/course-page.tsx`、全站唯一的播放器 `features/play/player/`（課程頁那一格、小圓球、小視窗、全螢幕、鎖定畫面）。
 - [x] `social`：讚、留言、分享的伺服器和畫面（`features/social/`）。
 - [x] 在 App 裡看檔案 `features/files/view.ts` 的 `viewFile()`：PDF、簡報、Word、Excel、圖片、文字，全站共用。
-- [ ] 短影音第一頁瘦身（壓縮後 60 KB 內、伺服器 300 毫秒內）。
-- [ ] 搬資料 `tools/move/domains/watch.mjs`。
-- [ ] 短影音的兩個後台頁、字幕設定頁、聽課模式、離線、影片裡找一句話。
-- [ ] 量速度整頁（`tools/speed/run.mjs` 目前量舞台示範站）、填 `09-速度.md`。
+- [x] 短影音第一頁瘦身（壓縮後 60 KB 內、伺服器 300 毫秒內）。
+- [x] 搬資料 `tools/move/domains/{watch,reels}.mjs`：打碼資料整套試搬，對不上 0、沒有沒人認領的表和設定。
+- [x] 短影音設定頁、字幕設定頁、聽課模式（可以存到手機離線聽）、看過的檔案離線看、影片裡找一句話。
+- [x] 量速度整頁（`tools/speed/run.mjs` 目前量舞台示範站）、填 `09-速度.md`。
 
 ## 決定過什麼
 - 一支播完自己換下一支（`ReelFeed.loops` 沒寫＝1；0＝一直重播），照杜杜龍 2026-12-22 第 26 項，和交辦寫的「無限重播」不同。
@@ -32,6 +32,10 @@
 - 瀏覽器只准先靜音播時，整個畫面都是「點一下開聲音」，其他按鈕先不出來。
 - 網頁版 `pointerEvents: "box-none"` 直接寫在 style 裡沒有作用，一律用 `@kit/theme` 的 `through`。
 - 看 Word、簡報的程式跑在隔離的小框裡，拿不到登入資料；`/office/` 的檔頭要有 `access-control-allow-origin: *`（`apps/learn/src/shell/stored.ts`）。
+- 短影音從哪一秒開始：照杜杜龍的永久規則「每天在中間換一段」，沒有用 AI 挑的秒數（`aiSec` 只給封面用）；用了每天都會是同一段。
+- 影片還在換（滑動、自動換下一支）時按下去不算點，才不會讚到別支（`stage/run/gesture.ts`）。
+- 短影音按「看完整版」：網址帶 `at=影片原始的秒數`，剛按過來的（`shell/go-on.ts`）才自動接著播；別人分享的網址不會自己出聲。
+- 存到手機的聲音放在 `hg-sound-1` 這一箱，登出、換人就清掉；伺服器說不能聽了也會刪。我們主機的影片要有附帶的聲音檔才存得了。
 
 ## 動到的共用檔案
 `packages/shared/src/stage.ts`、`packages/devkit/src/http.ts`、`apps/learn/src/shell/index.ts`（接 `hasNext`）、`apps/app/src/shell/always.tsx`（其他分頁的程式先下載、`reels` 一行）、`apps/app/src/shell/bars.tsx`（斷線時下載不到不會壞）、`apps/app/src/shell/slots.ts`（`needNow`）、`short.tsx`、`search.ts`、`apps/app/package.json`、`.gitignore`；共用元件 `through`、`progress.tsx`（從最上面開始畫）、`course-card.tsx`（`who`、`going`）、`bottom-sheet`、`lightbox`、`screen`、佈景的 `route`、`player`。

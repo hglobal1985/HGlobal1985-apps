@@ -60,7 +60,7 @@ function One({ t, g, onPress }: { t: Todo; g: TodoGroup; onPress: (b: NonNullabl
             {agoText(t.at)}
           </Text>
         </View>
-        <Press label={t.title} href={t.link} disabled={!t.link} squeeze="row" style={{ gap: 4 }}>
+        <Press label={t.title} href={t.link} disabled={!t.link} squeeze="row" style={{ gap: 4, minHeight: 44, justifyContent: "center" }}>
           {t.pic ? <Img src={t.pic.src} w={420} ratio={16 / 9} radius={12} alt="" /> : null}
           <Text variant="headline">{t.title}</Text>
           {t.lines?.map((x) => (

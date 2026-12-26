@@ -1,8 +1,8 @@
-/** 教材很多的課：打字找（標題、上台的人、檔名、講過的話）、換排序、只看某一位。 */
+/** 教材很多的課：打字找（標題、上台的人、檔名、講過的話）、換排序、只看某一種、某一位。 */
 import { View } from "react-native";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson, SaidLine } from "@shared/watch/course.ts";
-import { NO_PICK, type Picking, type SortKey, SORTS } from "@shared/watch/steps.ts";
+import { NO_PICK, ONLY, onlyIn, type OnlyKey, type Picking, type SortKey, SORTS } from "@shared/watch/steps.ts";
 import { errorText, useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, choiceSheet, Field, flashText, Icon, ListRow, Text } from "@kit/ui";
@@ -12,19 +12,22 @@ import { player } from "../player/store.ts";
 export function Finder({ page, v, set }: { page: CoursePage; v: Picking; set: (v: Picking) => void }) {
   const { c, sp } = useTheme();
   const who = page.people.find((p) => p.id === v.who);
-  const changed = v.sort !== "set" || !!who;
+  const changed = v.sort !== "set" || !!who || !!v.only;
   const pick = async () => {
     const x = await choiceSheet({
-      title: "排序、只看誰",
+      title: "排序、只看哪些",
       options: [
         ...(Object.keys(SORTS) as SortKey[]).map((k) => ({ key: `s:${k}`, label: SORTS[k], selected: v.sort === k })),
+        ...onlyIn(page.lessons).map((k) => ({ key: `o:${k}`, label: `只看${ONLY[k]}`, selected: v.only === k })),
         ...(page.people.length > 1 ? page.people.map((p) => ({ key: `w:${p.id}`, label: `只看${p.name}`, selected: v.who === p.id })) : []),
       ],
     });
     if (!x) return;
     const id = x.slice(2);
-    // 再按一次同一位＝全部的人。
-    set(x.startsWith("s:") ? { ...v, sort: id as SortKey } : { ...v, who: v.who === id ? "" : id });
+    // 再按一次同一種、同一位＝不挑了。
+    if (x.startsWith("s:")) set({ ...v, sort: id as SortKey });
+    else if (x.startsWith("o:")) set({ ...v, only: v.only === id ? "" : (id as OnlyKey) });
+    else set({ ...v, who: v.who === id ? "" : id });
   };
   return (
     <View style={{ gap: sp(6) }}>
@@ -38,7 +41,7 @@ export function Finder({ page, v, set }: { page: CoursePage; v: Picking; set: (v
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
           <Icon name="funnel-outline" size={16} color={c.textMuted} />
           <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-            {[v.sort === "set" ? "" : SORTS[v.sort], who ? `只看${who.name}` : ""].filter(Boolean).join("・")}
+            {[v.sort === "set" ? "" : SORTS[v.sort], v.only ? `只看${ONLY[v.only]}` : "", who ? `只看${who.name}` : ""].filter(Boolean).join("・")}
           </Text>
           <Button size="small" variant="ghost" label="恢復" onPress={() => set({ ...NO_PICK, q: v.q })} />
         </View>

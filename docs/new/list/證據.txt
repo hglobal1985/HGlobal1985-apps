@@ -142,7 +142,7 @@
 5-059 /push/devices /push/key /push/renew 用:notices/push-ask.tsx#PushAsk
 5-060 /push/devices /push/devices/:id
 5-061 /push/test 用:d/notices/devices.ts#testPush
-5-062 看:notices/settings.tsx#手機卻沒跳出來
+5-062 看:notices/push-check.ts#手機卻沒跳出來 看:admin/notices/sent.tsx#沒跳通知
 5-063 看:sh/ring.ts#quietUntil 看:d/notices/push.ts#ringAt 時:notices.push
 5-064 /notices/settings 用:d/notices/prefs.ts#setPrefs
 5-065 時:notices.mail 用:d/notices/mail.ts#noticeMail /mail/unsub

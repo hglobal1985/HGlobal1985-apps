@@ -15,7 +15,7 @@ import { api, errorText, refresh, useApi } from "@kit/data";
 import { go, useLayer } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, flashText, Icon, Pill, PillRow, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Pill, PillRow, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 
 export function JoinMask({ page: { card } }: { page: CoursePage }) {
   const { c, sp, sz } = useTheme();
@@ -140,10 +140,12 @@ function Code({ text, onText, busy, error, onClose, onSend }: { text: string; on
     </>
   );
 }
+const PushRow = lazyPart(() => import("./push-row.tsx"));
 /** 按「報名審核中」：只寫原價和由誰審核（杜杜龍 2026-12-14）。 */
 function Waiting({ card, desk, onClose, onCode }: { card: CourseCard; desk: readonly string[] | undefined; onClose: () => void; onCode?: () => void }) {
   return (
     <BottomSheet title="報名審核中" subtitle="審核通過會馬上通知你" onClose={onClose}>
+      <PushRow />
       {card.price === null ? null : <SheetRow icon="pricetag-outline" title={priceText(card.price)} subtitle="課程原價" />}
       <SheetRow icon="shield-checkmark-outline" title={desk?.join("、") || "寰宇總部"} subtitle="審核窗口人員" />
       {onCode ? <GotCode onCode={onCode} /> : null}

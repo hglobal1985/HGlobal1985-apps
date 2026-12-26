@@ -3,7 +3,7 @@ import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { captions } from "./captions.ts";
 import { myCcStyle, saveCcStyle } from "./cc-style.ts";
-import { playInfo } from "./info.ts";
+import { playInfo, soundFile } from "./info.ts";
 import { listenItems, listenMore } from "./listen.ts";
 import { hideCourse, openCourse, played } from "./open.ts";
 import { coursePage } from "./page.ts";
@@ -20,6 +20,7 @@ export const play: Domain = {
     post("/courses/:id/hide", "member", hideCourse, { calm: true }),
     get("/courses/:id/said", "guest", saidHere, { calm: true }),
     get("/lessons/:id/play", "guest", playInfo, { calm: true }),
+    get("/lessons/:id/sound", "guest", soundFile),
     get("/lessons/:id/captions", "guest", captions, { calm: true }),
     post("/lessons/:id/played", "guest", played, { calm: true }),
     post("/watch", "member", saveWatch, { calm: true }),

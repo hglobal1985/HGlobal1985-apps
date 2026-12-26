@@ -7,6 +7,7 @@ import { type SpeechLine, speechFind, speechMark, speechNow, speechParagraphs, s
 import { clock } from "@/features/play/player/store";
 import { jumpTo } from "./jump";
 import { stamp } from "./part.ts";
+import { textSize } from "./size.ts";
 
 type Say = (sec: number) => void;
 export type LinesProps = {
@@ -44,12 +45,13 @@ function Follow({ paras }: { paras: readonly SpeechLine[][] }) {
   }, [now]);
   return null;
 }
-const READ = { fontSize: 17, lineHeight: 31 } as const;
 const Para = memo(function Para({ p, n, start, live, onSay }: { p: SpeechLine[]; n: number; start: number; live: boolean; onSay: Say }) {
   const { c } = useTheme();
   const last = p[p.length - 1]!;
   const now = clock.use((t) => (live && t.time >= p[0]![0] && t.time <= last[1] + 2 ? speechNow(p, t.time) : -1));
   const [hit, setHit] = useState(-1);
+  const px = textSize.use();
+  const read = { fontSize: px, lineHeight: Math.round(px * 1.4) + 7 };
   useEffect(() => {
     if (hit < 0) return;
     const t = setTimeout(() => setHit(-1), 450);
@@ -62,8 +64,8 @@ const Para = memo(function Para({ p, n, start, live, onSay }: { p: SpeechLine[];
   };
   return (
     <View id={`${BOX}-${n}`}>
-      <Text style={READ}>
-        <Text bold tone="accent" style={{ ...READ, fontSize: 14 }} onPress={() => say(0)}>
+      <Text style={read}>
+        <Text bold tone="accent" style={{ ...read, fontSize: 14 }} onPress={() => say(0)}>
           {`${stamp(p[0]![0], start)}　`}
         </Text>
         {p.map((x, i) => (
@@ -71,7 +73,7 @@ const Para = memo(function Para({ p, n, start, live, onSay }: { p: SpeechLine[];
             key={i}
             bold={i === now || i === hit}
             onPress={() => say(i)}
-            style={{ ...READ, borderRadius: 4, ...(i === hit ? { backgroundColor: c.accent, color: c.textOnAccent } : i === now ? { backgroundColor: c.accentSoft } : null) }}
+            style={{ ...read, borderRadius: 4, ...(i === hit ? { backgroundColor: c.accent, color: c.textOnAccent } : i === now ? { backgroundColor: c.accentSoft } : null) }}
           >
             {x[2]}
           </Text>

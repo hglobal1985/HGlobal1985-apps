@@ -18,6 +18,7 @@ import { lessonWords } from "@/features/social/share.ts";
 import { LikersSheet } from "@/features/social/talk/likers.tsx";
 import { TalkSheet } from "@/features/social/talk/sheet.tsx";
 import { Talk } from "@/features/social/talk/talk.tsx";
+import { goOn } from "@/shell/go-on.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { useSearch } from "@/shell/search.ts";
 import { Around, Photos } from "./course/about.tsx";
@@ -61,15 +62,24 @@ function Course({ page, search }: { page: Page; search: string }) {
   const now = by.get(live ?? picked ?? asked ?? page.now ?? "") ?? page.lessons[0] ?? null;
   const blocks = useMemo(() => blocksOf(page), [page]);
   useOpened(card.id);
-  useReady(now, card.id);
+  const from = useFrom(ask, asked);
+  useReady(now, card.id, asked, from);
 
   const play = (x: PageLesson) => {
     if (!x.gate.open) return denied(page, x.gate);
     if (x.id === live) return player.toggle(); // 正在播的那一列再按一次：暫停、繼續
     setPicked(x.id);
     if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
-    player.openLesson(x.id, { on: card.id }).catch((e: unknown) => denied(page, e));
+    const sec = x.id === asked && from.current !== null ? { sec: from.current, say: "從剛才那裡接著看" } : {};
+    from.current = null;
+    player.openLesson(x.id, { on: card.id, ...sec }).catch((e: unknown) => denied(page, e));
   };
+  const looked = useRef(false);
+  useEffect(() => {
+    if (looked.current) return; // 只在剛打開的時候看一次
+    looked.current = true;
+    if (now && now.id === asked && now.gate.open && now.media && from.current !== null && goOn.take()) play(now);
+  });
   const allTalk = () => go(`/course/${card.id}/comments`);
   /** 簡單畫面：還沒有人留言就不放空的那一塊，按「留言」直接到留言頁。 */
   const quiet = simple && !talksOf(page);
@@ -85,6 +95,7 @@ function Course({ page, search }: { page: Page; search: string }) {
       ratio={now?.media ? (now.pic?.ratio ?? null) : null}
       ready={can && { lesson: can.id, seconds: can.seconds, pct: can.my?.done ? 0 : (can.my?.pct ?? 0) }}
       onPlay={() => can && play(can)}
+      more={page.lessons.some((x) => x.media) ? undefined : { list: page.photos.flatMap((x) => x.pics).slice(0, 8), sec: page.photoSec }}
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
@@ -172,6 +183,11 @@ function useAsked(page: Page, ask: URLSearchParams): string | null {
   }, [to]);
   return page.lessons.find((x) => (no !== null && x.no === no) || x.id === id)?.id ?? null;
 }
+/** 網址後面的 at＝從影片的第幾秒開始（短影音的「看完整版」帶過來的，影片原始的秒數）；用過一次就照平常接著上次的地方。 */
+function useFrom(ask: URLSearchParams, asked: string | null): { current: number | null } {
+  const at = Number.parseInt(ask.get("at") ?? "", 10);
+  return useRef(asked && at >= 0 ? at : null);
+}
 /** 打開過這門課：記點閱、「學習中」的順序。 */
 function useOpened(id: string): void {
   useEffect(() => {
@@ -180,12 +196,12 @@ function useOpened(id: string): void {
   }, [id]);
 }
 /** 先把現在這一筆準備好，按下去馬上能播（省流量模式不做）。 */
-function useReady(l: PageLesson | null, course: string): void {
+function useReady(l: PageLesson | null, course: string, asked: string | null, from: { current: number | null }): void {
   const id = l?.media && l.gate.open ? l.id : null;
   useEffect(() => {
     const net = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection;
     if (!id || net?.saveData) return;
-    const t = setTimeout(() => void player.ready(id, course), 1200);
+    const t = setTimeout(() => void player.ready(id, course, (id === asked && from.current) || undefined), 1200);
     return () => clearTimeout(t);
-  }, [id, course]);
+  }, [id, course, asked, from]);
 }

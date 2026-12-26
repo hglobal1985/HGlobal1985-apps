@@ -71,17 +71,23 @@ export function noteOf(l: PageLesson, { pct = null, date = false }: { pct?: numb
 /** 課程頁的教材可以怎麼排。照順序時分區塊，其他排成一整串。 */
 export const SORTS = { set: "照課程的順序", new: "日期新的在前", old: "日期舊的在前", rest: "還沒看完的在前", like: "最多讚的在前" } as const;
 export type SortKey = keyof typeof SORTS;
-export type Picking = { q: string; sort: SortKey; who: string };
-export const NO_PICK: Picking = { q: "", sort: "set", who: "" };
+/** 只看哪一種（以前課程頁上的那排眼睛）。 */
+export const ONLY = { lead: "主講", topic: "主題", summary: "總結", short: "短片", file: "有檔案的" } as const;
+export type OnlyKey = keyof typeof ONLY;
+const isOnly = (l: PageLesson, k: OnlyKey): boolean => (k === "file" ? l.files.length > 0 : l.marks[k]);
+/** 這門課真的有的那幾種；全部都是同一種的不用挑。 */
+export const onlyIn = (list: readonly PageLesson[]): OnlyKey[] => (Object.keys(ONLY) as OnlyKey[]).filter((k) => list.some((l) => isOnly(l, k)) && !list.every((l) => isOnly(l, k)));
+export type Picking = { q: string; sort: SortKey; who: string; only: OnlyKey | "" };
+export const NO_PICK: Picking = { q: "", sort: "set", who: "", only: "" };
 /** 教材多到要找的時候，才放「找教材」那一列。 */
 export const MANY_LESSONS = 8;
 const plainOf = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-/** 照打的字、只看某一位、排序挑出來；都沒有動就是 null（照平常分區塊）。 */
-export function pickRows(blocks: readonly Shown[], { q, sort, who }: Picking): PageLesson[] | null {
+/** 照打的字、只看某一位、只看某一種、排序挑出來；都沒有動就是 null（照平常分區塊）。 */
+export function pickRows(blocks: readonly Shown[], { q, sort, who, only }: Picking): PageLesson[] | null {
   const words = q.trim().split(/\s+/).map(plainOf).filter(Boolean);
-  if (!words.length && sort === "set" && !who) return null;
+  if (!words.length && sort === "set" && !who && !only) return null;
   const all = blocks.flatMap((b) => b.rows.map((l, i) => ({ l, i, text: plainOf([l.title, b.title, ...l.people.flatMap((w) => [w.name, w.rank, w.title]), ...l.files.map((f) => f.name)].join("\n")) })));
-  const list = all.filter((x) => words.every((w) => x.text.includes(w)) && (!who || x.l.people.some((w) => w.id === who)));
+  const list = all.filter((x) => words.every((w) => x.text.includes(w)) && (!who || x.l.people.some((w) => w.id === who)) && (!only || isOnly(x.l, only)));
   const day = (l: PageLesson) => l.on ?? "";
   const by: Record<SortKey, (a: PageLesson, b: PageLesson) => number> = {
     set: () => 0,

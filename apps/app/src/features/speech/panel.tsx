@@ -8,10 +8,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, confirmAsk, copyText, EmptyState, ErrorView, Field, lazyPart, Menu, ProgressBar, saveFile, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, confirmAsk, copyText, EmptyState, ErrorView, Field, lazyPart, Menu, Press, ProgressBar, saveFile, shareLink, SkeletonRows, Text } from "@kit/ui";
 import { type Speech, type SpeechLine, SPEECH_STATE, speechParagraphs, speechText } from "@shared/speech.ts";
 import { player, playing } from "@/features/play/player/store";
 import { SpeechHits, SpeechLines } from "./lines.tsx";
+import { resize, SIZES, textSize } from "./size.ts";
 import { act, isBusy, type SpeechOf, speechPath } from "./part.ts";
 
 const FixSheet = lazyPart(() => import("./fix-sheet"));
@@ -121,6 +122,7 @@ function Reader({ at, s, live, say, title, path }: { at: SpeechOf; s: Speech; li
             <Text variant="callout" tone="muted" style={{ flex: 1 }}>
               {fixing ? "點有錯字的那一段" : s.hidden ? "只有你看得到。點一句，從那裡開始播" : "點一句，從那裡開始播"}
             </Text>
+            {fixing ? null : <Sizes />}
             {live && !fixing ? <Button size="small" variant={follow ? "primary" : "secondary"} label={follow ? "跟著捲動中" : "跟著捲動"} onPress={() => setFollow(!follow)} /> : null}
             {may ? <Button size="small" variant={fixing ? "primary" : "secondary"} icon={fixing ? "checkmark" : "ph-pencil-line"} label={fixing ? "改好了" : s.can.edit ? "改字" : "幫忙改錯字"} onPress={() => setFixing(!fixing)} /> : null}
           </View>
@@ -128,6 +130,25 @@ function Reader({ at, s, live, say, title, path }: { at: SpeechOf; s: Speech; li
         </>
       )}
       {open ? <FixSheet at={at} s={s} p={open} onSay={say} onClose={() => setOpen(null)} /> : null}
+    </View>
+  );
+}
+/** 字小一點、大一點。 */
+function Sizes() {
+  const { sz } = useTheme();
+  const px = textSize.use();
+  return (
+    <View style={{ flexDirection: "row" }}>
+      {([-1, 1] as const).map((step) => {
+        const end = px === (step < 0 ? SIZES[0] : SIZES.at(-1));
+        return (
+          <Press key={step} label={step < 0 ? "字小一點" : "字大一點"} disabled={end} onPress={() => resize(step)} style={{ width: sz(44), minHeight: sz(44), alignItems: "center", justifyContent: "center", opacity: end ? 0.35 : 1 }}>
+            <Text bold tone="accent" style={{ fontSize: step < 0 ? 15 : 20 }}>
+              {step < 0 ? "A−" : "A＋"}
+            </Text>
+          </Press>
+        );
+      })}
     </View>
   );
 }
