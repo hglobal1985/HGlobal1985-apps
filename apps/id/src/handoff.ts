@@ -5,10 +5,10 @@
 import type { App } from "./apps.ts";
 import { SCOPES } from "./registry.ts";
 
-export const HANDOFF = { version: "2026-12-27.1", updated: "2026-12-27（台灣時間）" };
+export const HANDOFF = { version: "2026-12-27.2", updated: "2026-12-27（台灣時間）" };
 
 const list = (v: readonly string[]): string => v.join("、") || "（沒有）";
-/** 每一種接法都要守的規則：沒有照做，會員會莫名其妙被登出。 */
+/** 查得到會員資料的接法都要守的規則：沒有照做，會員會莫名其妙被登出。（只用寰宇帳號登入的寫在 LOGIN） */
 const RULES = [
   "## 一定要守的規則",
   "1. 只有會員中心明白說「登出了」（401）才算登出。5xx、429、逾時、斷線都是「暫時不知道」：照上一次的樣子繼續顯示，不可以請人重新登入，也不可以當成沒有權限。",
@@ -38,13 +38,21 @@ const LOGIN = (id: string, issuer: string): string[] => [
   "## 怎麼接（只用寰宇帳號登入）",
   "標準的 OpenID Connect：授權碼＋PKCE（S256）。",
   `- 設定網址：${issuer}/.well-known/openid-configuration`,
-  `- client_id：${id}；client_secret 由杜杜龍在後台產生（網頁或手機程式不要放，用 none 就好）`,
-  "- scope：`openid profile`。只會拿到固定編號（sub）、名字（name）、大頭照（picture）。",
-  "- 授權碼一分鐘內要換、只能換一次；轉回的網址要和登記的一字不差；`state` 一定要帶。沒有伺服器的網頁也可以直接叫 `/oauth/token`、`/oauth/userinfo`。",
-  "- 長期憑證（refresh_token）每次用都會換一把新的，要存新的那一把；會員在寰宇登出、停用或刪除帳號，這裡也一起失效。",
-  "- 登出用 `/oauth/logout`（帶 `id_token_hint`、`post_logout_redirect_uri`）：只登出你的網站，寰宇的 App 照舊登入著。",
+  `- client_id：${id}；不一定要有 client_secret：杜杜龍沒有在後台產生過，就用 none（靠 PKCE），產生過才要帶（網頁或手機程式不要放）`,
+  "- scope：`openid profile`。只會拿到固定編號（sub）、名字（name）、大頭照（picture）；中心、獎銜、電話、信箱都不會給。",
+  "- `state`、`nonce`、`code_verifier` 每次登入都要新的，只能用一次，綁在按下登入的那個瀏覽器；`state` 一定要帶。",
+  "- 授權碼一分鐘內要換、只能換一次；轉回的網址要和登記的一字不差。沒有伺服器的網頁也可以直接叫 `/oauth/token`、`/oauth/userinfo`。",
+  `- id_token 要用公鑰（${issuer}/oauth/jwks，RS256）驗章，也要核對 iss＝${issuer}、aud＝${id}、nonce、期限；認人只看 sub。`,
+  "- 登入成功就用你自己的登入狀態，之後會員每次打開都不用再問會員中心，也可以不存長期憑證。要存的話：refresh_token 每次用都會換一把新的，要存新的那一把；會員在寰宇登出、停用或刪除帳號，這把就失效。",
+  "- 登出用 `/oauth/logout`（帶 `id_token_hint`、`post_logout_redirect_uri`）：只登出你的網站，寰宇的 App 照舊登入著。只清你自己的登入狀態也可以。",
   "- 還沒填本名的會員不會有 `name`，請顯示「寰宇會員」，不要拿別的名字代替。",
-  "- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照給這個網站」。不可以用名字或信箱自動合併帳號。",
+  "- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照給這個網站」。按了就去登入，不要多一個確認步驟。",
+  "",
+  "## 一定要守的規則",
+  "1. 會員中心連不上、回 429 或 5xx，是「暫時不能用寰宇帳號登入」：請人等一下再試，或用你原本的登入方式。已經登入的人不可以因此被登出。",
+  "2. 不可以用名字、信箱自動合併帳號。原本就有你那邊帳號的人，要先用原本的方式登入，再自己按「連結寰宇帳號」。",
+  "3. 一個寰宇編號只能連到一個帳號；已經連到別人的，要拒絕並說清楚，不可以改連過去。",
+  "4. 可以存的只有編號、名字、大頭照三樣。授權碼、憑證、鑰匙不可以寫進紀錄、網頁或對話。",
 ];
 const OLD = (id: string, issuer: string, scopes: string[] | null): string[] => [
   "## 舊接法（/v1）照舊可用",
@@ -52,7 +60,8 @@ const OLD = (id: string, issuer: string, scopes: string[] | null): string[] => [
   `權限範圍：${list((scopes ?? Object.keys(SCOPES)).map((s) => `${s}（${SCOPES[s] ?? s}）`))}`,
 ];
 
-export function handoffText(app: App, issuer: string): string {
+/** returns：「只用寰宇帳號登入」的網站登記的轉回網址（另外放在 oauth_clients）。 */
+export function handoffText(app: App, issuer: string, returns: readonly string[] = []): string {
   const old = app.kind !== "login" && (app.scopes_json !== null || !!app.hook_url);
   return [
     `【${app.name} 的串接說明｜版本 ${HANDOFF.version}｜${HANDOFF.updated}】`,
@@ -63,13 +72,13 @@ export function handoffText(app: App, issuer: string): string {
     `- 網址：${app.url ?? "（還沒填）"}`,
     ...(app.callback ? [`- 登入後轉回：${app.callback}`] : []),
     ...(app.returns.length ? [`- 手機 App 轉回：${list(app.returns)}`] : []),
-    `- 可以查的欄位：${list(app.fields)}`,
+    ...(app.kind === "login" ? [`- 登入後轉回：${returns.join("、") || "（還沒填，要先請杜杜龍登記）"}`] : [`- 可以查的欄位：${list(app.fields)}`]),
     ...(app.hook_url ? [`- 通知送到：${app.hook_url}`] : []),
     "",
     ...(app.kind === "inside" ? INSIDE(app.id) : app.kind === "outside" ? OUTSIDE(app.id, issuer) : LOGIN(app.id, issuer)),
     "",
     ...(old ? [...OLD(app.id, issuer, app.scopes_json ? (JSON.parse(app.scopes_json) as string[]) : null), ""] : []),
-    ...RULES,
+    ...(app.kind === "login" ? [] : RULES),
     "",
   ].join("\n");
 }
