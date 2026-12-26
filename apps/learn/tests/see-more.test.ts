@@ -1,7 +1,9 @@
 /** 誰看得到：一條一條的規則（全部網址一起掃的在 see.test.ts）。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { lineWatches } from "../src/domains/line/admin.ts";
 import { erase } from "../src/domains/locker/clean.ts";
+import { monthlyReports } from "../src/domains/notices/monthly.ts";
 import { tell } from "../src/domains/studio/tell.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { HOLDER, LOOSE, seeWorld } from "./see-world.ts";
@@ -21,6 +23,17 @@ test("誰訂閱了：會員的頻道大家看得到；課程只有可以改那�
   assert.equal(await ask("president", "center", "u1"), 403);
 });
 
+test("還沒上架的卡不能訂閱（訂閱成功的通知會寫出名稱）；可以改它的人照舊", async () => {
+  w.run("DELETE FROM notices");
+  w.run("DELETE FROM follows WHERE target_id = 'x-draft'");
+  assert.equal((await w.as("partner").post("/follow", { kind: "course", id: "x-draft" })).status, 404);
+  assert.equal((await w.as("super").post("/follow", { kind: "course", id: "x-draft" })).status, 200);
+  assert.equal((await w.as("partner").post("/follow", { kind: "course", id: "x-rank", on: false })).status, 200, "取消訂閱不用問看不看得到");
+  await w.drain(true);
+  assert.ok(!JSON.stringify(w.all("SELECT member_id, title, body FROM notices WHERE member_id = 'partner'")).includes("draft"));
+  w.run("INSERT OR IGNORE INTO follows (member_id, kind, target_id, at) VALUES ('partner', 'course', 'x-rank', ?)", AT);
+});
+
 test("有新內容：只通知自己看得到那張卡的訂閱者", async () => {
   // 四種身分都訂閱了每一張卡。
   const told = async (id: string) => {
@@ -31,6 +44,20 @@ test("有新內容：只通知自己看得到那張卡的訂閱者", async () =>
   assert.deepEqual(await told("x-team"), ["newbie", "partner"], "只開放給事業經營者");
   assert.deepEqual(await told("x-hid"), [], "每一種身分都排除了");
   assert.deepEqual(await told("x-rank"), ["consumer", "newbie", "outsider", "partner"], "鎖獎銜的清單上看得到，照樣說");
+});
+
+test("每月學習報告：最新上架、看到一半的，只列他自己看得到、打得開的", async () => {
+  w.run("UPDATE courses SET created_at = '2026-11-15T02:00:00.000Z' WHERE title LIKE '記號外題%'");
+  w.env.WATCH.raw.exec("INSERT OR REPLACE INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES ('consumer', 'pl-zz', 'm-team-v', 'x-team', '', 40, 100, 360, NULL, '2026-11-20T00:00:00.000Z', '2027-01-01T00:00:00.000Z')");
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  const all = await monthlyReports(job(), "2026-11", ["partner", "consumer", "super"]);
+  const news = (who: string) => all.get(who)!.site.newCourses.map((x) => x.title.replace("記號外題", "")).sort();
+  assert.deepEqual([news("partner"), all.get("partner")!.site.newCourseN], [["pay", "rank", "team"], 3]);
+  assert.deepEqual([news("consumer"), all.get("consumer")!.site.newCourseN], [["pay", "rank"], 2]);
+  assert.ok(!JSON.stringify(all.get("consumer")).includes("team"), "以前看過、現在看不到的，也不說「接著看」");
+  const asConsumer = (await monthlyReports(job(), "2026-11", ["super"], "consumer")).get("super")!;
+  assert.deepEqual(asConsumer.site.newCourses.map((x) => x.title).sort(), ["記號外題pay", "記號外題rank"], "後台預覽照選的身分");
 });
 
 test("中心有幾門課、幾支影片：看不到的不算進去", async () => {
@@ -70,6 +97,14 @@ test("只給指定的人看的錄音：不收「幫忙改錯字」（審的人�
   w.run("UPDATE locker_files SET level = 'public', rule_json = NULL WHERE id = 'lkv'");
   assert.equal((await w.as("partner").get("/speech/file/lkv")).body.can.suggest, true, "公開的照舊");
   assert.equal(await fixes(), 2);
+});
+
+test("LINE 收檔失敗的提醒：寫種類、代號和原因，不寫會員的檔名", async () => {
+  const now = new Date().toISOString();
+  w.run("INSERT INTO line_inbox (message_id, line_id, kind, name, text, state, note, sent_at, created_at, updated_at) VALUES ('msg-987654', 'Uxx', 'file', '會員自己的檔名.pdf', '', 'fail', 'E05|讀不到', ?1, ?1, ?1)", now);
+  const label = (await lineWatches[0]!.run(job())).map((x) => x.label).join();
+  assert.match(label, /檔案 LK-E05-987654：讀不到/);
+  assert.ok(!label.includes("會員自己"));
 });
 
 test("報名過的付費課：身分改成看不到了，照樣打得開，也照樣收得到新教材通知", async () => {

@@ -33,6 +33,20 @@ async function* shoot(x: SeeWorld, who: readonly string[], only = (_: Shot, _pat
       }
 }
 
+/** 整頁打開一輪，回哪裡不對。 */
+async function pages(x: SeeWorld, who: readonly string[]): Promise<string[]> {
+  const bad: string[] = [];
+  for (const name of who)
+    for (const s of PAGES) {
+      const r = await x.as(name).raw(s.url);
+      const found = leaks(name, s, `${await r.text()}\n${r.headers.get("location") ?? ""}`);
+      if (found.length) bad.push(`${name} ${s.url}：出現 ${found.join("、")}`);
+      if (r.status >= 500) bad.push(`${name} ${s.url}：${r.status}`);
+      if (/public|s-maxage/.test(r.headers.get("cache-control") ?? "")) bad.push(`${name} ${s.url}：放進大家共用的快取`);
+    }
+  return bad;
+}
+
 test("每一個讀的網址都寫好了怎麼打", () => {
   const paths = GETS.map((g) => g.path);
   assert.deepEqual(paths.filter((p) => !SHOTS[p]?.length), [], "新增了讀的網址：請在 tests/see-shots.ts 補一行");
@@ -57,29 +71,27 @@ test("每一種身分 × 每一個讀的網址：看不到的沒有漏、別人�
 });
 
 test("會員中心沒有回答：看到的不會變多，也不會把人登出", async () => {
-  const x = await seeWorld();
+  const x = await seeWorld({ files: { "/shell.json": SHELL } });
+  const who = ["president", "partner", "consumer", "guest"];
+  // 平常有人在用（登入的抄本、名單都存過一份），換到一台剛開機的機器，會員中心剛好斷線。
+  for (const name of who) for (const at of ["/boot?path=/", "/home", "/me"]) await x.as(name).get(at);
   Object.assign(x.env, { MEMORY: new Memory() });
   x.down();
   const bad: string[] = [];
-  for await (const h of shoot(x, ["president", "partner", "consumer", "guest"], (s, path) => !!s.k || !path.startsWith("/admin"))) {
+  const seen = Object.fromEntries(who.map((name) => [name, 0]));
+  for await (const h of shoot(x, who, (s, path) => !!s.k || !path.startsWith("/admin"))) {
     const found = leaks(h.who, h.s, h.body);
     if (found.length) bad.push(`${h.who} ${decodeURIComponent(h.at)}：出現 ${found.join("、")}`);
     if (h.who !== "guest" && h.status === 401) bad.push(`${h.who} ${h.at}：被當成沒有登入`);
+    if (h.status === 200) seen[h.who]!++;
   }
+  bad.push(...(await pages(x, who)));
   assert.deepEqual(bad, []);
+  assert.ok(Object.values(seen).every((n) => n > 150), `大部分的頁要照樣打得開，不然等於沒有檢查到：${JSON.stringify(seen)}`);
 });
 
 test("整頁打開、分享出去的預覽卡：看不到的只有標題和封面，草稿、私密檔案什麼都沒有", async () => {
-  const bad: string[] = [];
-  for (const who of ["partner", "newbie", "consumer", "guest"])
-    for (const s of PAGES) {
-      const r = await w.as(who).raw(s.url);
-      const found = leaks(who, s, `${await r.text()}\n${r.headers.get("location") ?? ""}`);
-      if (found.length) bad.push(`${who} ${s.url}：出現 ${found.join("、")}`);
-      if (r.status >= 500) bad.push(`${who} ${s.url}：${r.status}`);
-      if (/public|s-maxage/.test(r.headers.get("cache-control") ?? "")) bad.push(`${who} ${s.url}：放進大家共用的快取`);
-    }
-  assert.deepEqual(bad, []);
+  assert.deepEqual(await pages(w, ["partner", "newbie", "consumer", "guest"]), []);
 });
 
 test("檔案的出口：猜到位置也一樣，沒有簽名、沒有票就拿不到", async () => {

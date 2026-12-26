@@ -39,7 +39,11 @@ async function exists(c: Ctx, kind: string, id: string): Promise<boolean> {
   if (kind === "center") return !!(await unitById(c, id))?.active;
   if (kind === "series") return cat.series.has(id);
   if (kind === "brand") return cat.brands.has(id);
-  if (kind === "course") return cat.courses.has(id);
+  if (kind === "course") {
+    // 還沒上架的當作沒有這一張卡，和打開它的網址一樣。
+    const x = cat.courses.get(id);
+    return !!x && (await c.gate()).course(x, true).why !== "draft";
+  }
   if (kind === "tag") return !!(await allTags(c)).at(Number(id));
   if (kind === "channel") return !!(await c.roster.card(id));
   if (kind === "file") return !!(await fileSpot(c, id))?.open;

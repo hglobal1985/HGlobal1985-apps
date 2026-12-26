@@ -51,17 +51,18 @@ export async function bindList(c: Ctx): Promise<{ items: LineBindRow[]; next: st
   return { items: list.flatMap((x) => { const card = cards.get(x.id); return card ? [{ person: personRow(card), lines: x.lines, at: x.at, files: x.files, locked: card.founder }] : []; }), next: last && last.at + last.id };
 }
 
-/** 主動提醒：LINE 收檔失敗、下方選單沒有更新成功。 */
+const WHAT: Record<string, string> = { image: "照片", video: "影片", audio: "音檔" };
+/** 主動提醒：LINE 收檔失敗、下方選單沒有更新成功。會員傳來的只有他自己看得到：不寫檔名，寫他收到的那個代號。 */
 export const lineWatches: Watch[] = [
   {
     kind: "line", group: "error", label: "LINE 收檔失敗", desc: "傳到官方 LINE 的檔案存不進來，或 LINE 下方選單更新失敗", link: "/admin/line", gapH: 12,
     title: (n) => `LINE 有 ${n} 件異常`,
     run: async (b) => {
       const [bad, menu] = await Promise.all([
-        rows<{ id: string; name: string; note: string }>(b.db, "SELECT message_id AS id, name, note FROM line_inbox WHERE created_at >= ? AND state = 'fail' AND (note LIKE 'E05|%' OR note LIKE 'E09|%') LIMIT 60", iso(b.ms - 72 * 3600_000)),
+        rows<{ id: string; kind: string; note: string }>(b.db, "SELECT message_id AS id, kind, note FROM line_inbox WHERE created_at >= ? AND state = 'fail' AND (note LIKE 'E05|%' OR note LIKE 'E09|%') LIMIT 60", iso(b.ms - 72 * 3600_000)),
         menuRow(b),
       ]);
-      return [...bad.map((x) => ({ k: x.id, label: `${x.name || "檔案"}：${split(x.note).why}`.slice(0, 80) })), ...(menu.error ? [{ k: `menu:${menu.at}`, label: `選單：${menu.error}`.slice(0, 80) }] : [])];
+      return [...bad.map((x) => ({ k: x.id, label: `${WHAT[x.kind] ?? "檔案"} LK-${split(x.note).code}-${x.id.slice(-6)}：${split(x.note).why}`.slice(0, 80) })), ...(menu.error ? [{ k: `menu:${menu.at}`, label: `選單：${menu.error}`.slice(0, 80) }] : [])];
     },
   },
 ];

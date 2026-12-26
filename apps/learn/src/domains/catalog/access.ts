@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -192,8 +192,8 @@ export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<Cour
     unknown: v === c.viewer && c.unknown,
   });
 }
-/** 一次替很多人看（發通知以前用）。查不到名片的人不在裡面：當作看不到，不發給他。 */
-export async function gatesOf(b: Base, members: readonly string[]): Promise<Map<string, CourseGate>> {
+/** 一次替很多人看（發通知、寄報告以前用）。查不到名片的人不在裡面：當作看不到，不發給他。as＝假裝是這種身分的一般會員（後台預覽）。 */
+export async function gatesOf(b: Base, members: readonly string[], as?: MemberKind): Promise<Map<string, CourseGate>> {
   const [cat, cards, audience, topics, ranks, joined] = await Promise.all([
     b.catalog(), b.roster.cards(members), b.settings("audience"), b.settings("topics"), ranksOf(b),
     rows<{ m: string; c: string }>(b.db, "SELECT e.member_id AS m, e.course_id AS c FROM json_each(?) j CROSS JOIN enrollments e ON e.member_id = j.value WHERE e.state = 'ok'", JSON.stringify(members)),
@@ -205,7 +205,7 @@ export async function gatesOf(b: Base, members: readonly string[]): Promise<Map<
   for (const m of members) {
     const card = cards.get(m);
     if (!card) continue;
-    const viewer = viewerOf("tell", { card, needsSetup: false, waiting: [], badgeSet: null });
+    const viewer = viewerOf("tell", { card: as ? { ...card, kind: as, roles: [] } : card, needsSetup: false, waiting: [], badgeSet: null });
     out.set(m, new CourseGate({ viewer, reach: reachOf(cat, viewer, b.now), cat, audience, topics, ranks, enrolled: enrolled.get(m) ?? none, pending: none, started: none }));
   }
   return out;
