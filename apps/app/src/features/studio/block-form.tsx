@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, lazyPart, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
 import { FULL, groupsOf, LIMITS } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
@@ -14,7 +14,6 @@ import { Many } from "./many.tsx";
 import { Group, Hint, useOptions } from "./parts.tsx";
 import { picOf } from "./pics.ts";
 
-const BlockPhotos = lazyPart(() => import("./block-photos.tsx"));
 export function BlockForm({ id }: { id: string }) {
   const desk = useDesk();
   const { sp } = useTheme();
@@ -36,9 +35,6 @@ export function BlockForm({ id }: { id: string }) {
       <Many title="品牌" picked={b.brands.map((k) => ({ key: k, label: options?.brands.find((x) => x.id === k)?.name ?? "…" }))} options={(options?.brands ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(l) => desk.block(id, { brands: l.map((o) => o.key) })} />
       <Group title="區塊的海報和封面">
         <ArtField id={desk.id} place="cover" art={{ edm: b.poster, cover: b.cover, rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
-      </Group>
-      <Group title="活動照片">
-        <BlockPhotos id={id} />
       </Group>
       <Group title="內容來自別張卡" hint={bad}>
         {b.link ? (
