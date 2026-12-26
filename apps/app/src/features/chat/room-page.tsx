@@ -5,9 +5,8 @@ import { View } from "react-native";
 import { api, type RequestError, useApi, withQuery } from "@kit/data";
 import { useSession } from "@kit/session";
 import { ErrorView, lazyPage, Loading, LoginPrompt, Screen, EmptyState } from "@kit/ui";
-import { friendCodeOf } from "@shared/chat.ts";
 import { useAway } from "@/shell/again.ts";
-import { convOf } from "./core.ts";
+import { convOf, isFriendCode } from "./core.ts";
 import { Room } from "./room.tsx";
 
 const AddPage = lazyPage(() => import("./add-page"));
@@ -17,7 +16,7 @@ export default function RoomPage() {
   const { state, viewAs } = useSession();
   useAway("chat", true);
   if (state === "unknown") return <Frame wait />;
-  if (friendCodeOf(q.id)) return q.go && state === "member" && !viewAs ? <Straight key={q.id} code={q.id} /> : <AddPage code={q.id} />;
+  if (isFriendCode(q.id)) return q.go && state === "member" && !viewAs ? <Straight key={q.id} code={q.id} /> : <AddPage code={q.id} />;
   if (viewAs)
     return (
       <Frame>
