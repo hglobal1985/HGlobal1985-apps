@@ -9,6 +9,7 @@ import { useVoice } from "@kit/voice";
 import { PICK_KINDS, type PickKind } from "@shared/walk/find.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { Bell } from "@/shell/tab-right.tsx";
+import { still } from "@/shell/still.ts";
 import { Browse, headOf } from "./browse.tsx";
 import { keepTyped, lastTyped, typed } from "./memory.ts";
 import { Results } from "./results.tsx";
@@ -18,7 +19,7 @@ const PickSheet = lazyPart(() => import("./pick-sheet"));
 const PickPage = lazyPart(() => import("./pick-page"));
 const PeoplePage = lazyPart(() => import("./people-page"));
 
-export default function FindPage() {
+export default still(function FindPage() {
   const p = useLocalSearchParams<{ tab?: string; by?: string; value?: string; q?: string }>();
   const over = p.tab === "people" ? <PeoplePage /> : p.by && p.by in PICK_KINDS && p.value ? <PickPage kind={p.by as PickKind} value={p.value} /> : null;
   const box = useRef<ScrollViewInstance>(null);
@@ -42,7 +43,7 @@ export default function FindPage() {
       {over}
     </>
   );
-}
+});
 /** 打字停一下才找，一個字一個字打不會一直閃。 */
 function useSlow(q: string): string {
   const [v, setV] = useState(q);
