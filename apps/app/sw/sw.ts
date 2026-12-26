@@ -34,7 +34,7 @@ self.addEventListener("activate", (e) => {
 });
 
 /** 登入、登出、換帳號、進出預覽版會經過的網址：存的整頁都不能再用。 */
-const RESET = /^\/(api\/v3\/session\/(start|callback|upgrade|end)|auth\/|preview(\/|$))/;
+const RESET = /^\/(api\/v3\/session\/(start|callback|upgrade|redeem|end)|auth\/|preview(\/|$))/;
 /** 短影音首頁；主畫面圖示的網址後面永遠帶著第一次的通行證。 */
 const isFront = (u: URL): boolean => u.pathname === "/" && (!u.search || /^\?t=[\w-]{43}$/.test(u.search));
 
