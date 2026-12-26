@@ -15,8 +15,8 @@ import { isSound, RATES, type Track } from "../player/types.ts";
 import { hearAt } from "./queue.ts";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
-export function NowPlaying({ h, first, last }: { h: Heard; first: boolean; last: boolean }) {
-  const { c, sp, sz, simple } = useTheme();
+export function NowPlaying({ h, last }: { h: Heard; last: boolean }) {
+  const { c, sp, sz, simple, big } = useTheme();
   const n = playing.use();
   const mine = !!n.track?.listen && n.track.info?.lesson === h.tile.id;
   const track = mine ? n.track : null;
@@ -37,15 +37,22 @@ export function NowPlaying({ h, first, last }: { h: Heard; first: boolean; last:
         </Text>
       </View>
       <Line h={h} on={mine} />
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", maxWidth: 420, width: "100%", alignSelf: "center" }}>
-        <IconButton icon="play-skip-back" label="上一筆" size={28} color={c.text} disabled={!mine || (first && n.phase === "loading")} onPress={player.last} />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: big ? "space-evenly" : "space-between", maxWidth: 420, width: "100%", alignSelf: "center" }}>
+        {big ? null : <IconButton icon="play-skip-back" label="上一筆" size={28} color={c.text} disabled={!mine} onPress={player.last} />}
         <IconButton icon="ph-arrow-counter-clockwise" label="倒退 10 秒" size={32} color={c.text} disabled={!mine} onPress={() => player.skip(-10)} />
         <Press label={hush ? "開聲音" : going ? "暫停" : "播放"} sound={false} onPress={press} style={{ width: sz(76), height: sz(76), borderRadius: 99, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", paddingLeft: going || busy ? 0 : 5 }}>
           {busy ? <Ladybug size={46} /> : <Icon name={hush ? "volume-mute" : going ? "pause" : "play"} size={38} color={c.textOnAccent} />}
         </Press>
         <IconButton icon="ph-arrow-clockwise" label="快轉 10 秒" size={32} color={c.text} disabled={!mine} onPress={() => player.skip(10)} />
-        <IconButton icon="play-skip-forward" label="下一筆" size={28} color={c.text} disabled={!mine || last} onPress={player.next} />
+        {big ? null : <IconButton icon="play-skip-forward" label="下一筆" size={28} color={c.text} disabled={!mine || last} onPress={player.next} />}
       </View>
+      {/* 字放很大時一排放不下五顆：這兩顆另外一排，寫字比較好認。 */}
+      {big ? (
+        <View style={{ flexDirection: "row", gap: sp(8) }}>
+          <Tool icon="play-skip-back" label="上一筆" onPress={player.last} />
+          <Tool icon="play-skip-forward" label="下一筆" onPress={player.next} />
+        </View>
+      ) : null}
       {hush ? <Note icon="volume-mute-outline">手機先關掉了聲音，按上面的大按鈕打開</Note> : null}
       {mine && n.phase === "bad" ? (
         <View style={{ alignItems: "center", gap: sp(8) }}>

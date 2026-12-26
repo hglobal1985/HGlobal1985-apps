@@ -22,6 +22,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   search: { page: "search", keys: ["search"], label: "已改搜尋設定" },
   switches: { page: "switches", keys: ["flags", "learn", "downloads"] },
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
+  "reels-settings": { page: "reels-settings", keys: ["reels"], label: "已改短影音設定" },
   speech: { page: "speech.set", keys: ["speech"], label: "已改逐字稿設定" },
   "yt-audio": { page: "yt-audio", keys: ["ytAudio"], label: "已改取得聲音的設定" },
   chat: { page: "chat", keys: ["chat"], own: true },

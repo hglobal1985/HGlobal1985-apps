@@ -40,7 +40,7 @@ export async function featureList(c: Ctx): Promise<{ list: FeatureView[] }> {
     appsOf(c),
   ]);
   const keys = [...new Set([...Object.keys(FEATURES), ...all.map((x) => x.key)])];
-  return { list: keys.map((key) => ({ key, label: FEATURES[key] ?? key, settings: JSON.parse(all.find((x) => x.key === key)?.settings_json ?? "{}") as Record<string, SqlValue>, apps: [...apps.values()].filter((a) => a.kind !== "login").map((a) => { const j = joined.find((x) => x.key === key && x.app === a.id); return { app: a.id, name: a.name, joined: j ? j.joined === 1 : false, status: j?.status ?? null, note: j?.note ?? null, checkedAt: j?.checked_at ?? null }; }) })) };
+  return { list: keys.map((key) => ({ key, label: FEATURES[key] ?? key, settings: JSON.parse(all.find((x) => x.key === key)?.settings_json ?? "{}") as Record<string, SqlValue>, apps: [...apps.values()].filter((a) => a.kind !== "login").map((a) => { const j = joined.find((x) => x.key === key && x.app === a.id); return { app: a.id, name: a.name, joined: j ? j.joined === 1 : true, status: j?.status ?? null, note: j?.note ?? null, checkedAt: j?.checked_at ?? null }; }) })) };
 }
 export async function featureSave(c: Ctx, v: { key: unknown; settings?: unknown; app?: unknown; joined?: unknown }, who: Who): Promise<{ batch: string | null }> {
   const key = String(v.key ?? "");

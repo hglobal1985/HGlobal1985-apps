@@ -4,6 +4,7 @@ import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { lastBackup } from "../backup/index.ts";
 import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
+import { errorList } from "../jobs/errors.ts";
 import { overview, today, waitingAll, undecided } from "../members/today.ts";
 import { undoBatch } from "../members/undo.ts";
 import { featureList, featureSave } from "../features.ts";
@@ -24,6 +25,7 @@ export const OFFICE_ROUTES: Routes = {
   "apps/key": me(async (c) => (superOnly(c), confirmed(c), appKey(c, str(c.body.id), c.body.what, self(c)))),
   "apps/stop": me(async (c) => (superOnly(c), confirmed(c), appKeyStop(c, str(c.body.key), self(c)))),
   "apps/check": me(async (c) => (superOnly(c), appCheck(c, str(c.body.id)))),
+  "apps/errors": me(async (c) => (superOnly(c), errorList(c, str(c.body.id)))),
   "features/list": me(async (c) => (superOnly(c), featureList(c))),
   "features/save": me(async (c) => (superOnly(c), featureSave(c, { key: c.body.key, settings: c.body.settings, app: c.body.app, joined: c.body.joined }, self(c)))),
 

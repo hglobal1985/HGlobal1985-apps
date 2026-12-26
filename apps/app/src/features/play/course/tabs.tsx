@@ -8,10 +8,12 @@ import type { LessonFile } from "@shared/content.ts";
 import { hasPages } from "@shared/docs.ts";
 import { nameWithoutExt } from "@shared/links.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { aiOff, blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
+import { aiOff, blockNote, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, type Shown } from "@shared/watch/steps.ts";
+import { useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, Fold, lazyPart, type SegmentOption, SegmentTabs, Text } from "@kit/ui";
+import { Finder, SaidHere } from "./finder.tsx";
 import { openFile } from "./open.ts";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 
@@ -28,14 +30,17 @@ export type DocAsk = { file: string; page: number } | null;
 type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
 export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const { sp, simple } = useTheme();
-  const [picked, setLook] = useState<Look>(() => (doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list"));
-  const [open, setOpen] = useState(() => openAtFirst(blocks, rows.now, ask));
+  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
+  const [picked, setLook] = useStay<Look>("look", first.look);
+  const [open, setOpen] = useStay("open", first.open);
+  const [find, setFind] = useStay<Picking>("find", NO_PICK);
+  const many = page.lessons.length >= MANY_LESSONS && !simple;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const pick = (k: Look) => {
     setLook(k);
     if (k === "list" || k === "grid") kv.set(KEY, k);
   };
-  const flip = (id: string, on: boolean) => setOpen((s) => (on ? new Set([...s, id]) : new Set([...s].filter((x) => x !== id))));
+  const flip = (id: string, on: boolean) => setOpen((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
   if (!page.lessons.length) return <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" />;
   const at = page.lessons.find((l) => l.id === rows.now);
   const docs = at?.files.filter((f) => f.kind === "file" && hasPages(f.type)) ?? [];
@@ -50,16 +55,29 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   // 換到沒有逐字稿的那一筆時，回到列表。
   const look = tabs.some((x) => x.key === picked && !x.off) ? picked : "list";
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
+  const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
+  const listing = look !== "speech" && look !== "ai";
+  const found = many && listing ? pickRows(show, find) : null;
   return (
     <View style={{ gap: sp(12) }}>
       {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 5} value={look} onChange={pick} /> : null}
+      {many && listing ? <Finder page={page} v={find} set={setFind} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
       ) : look === "ai" ? (
         at ? <LessonAi key={at.id} page={page} l={at} /> : null
+      ) : found ? (
+        <>
+          {found.length ? (
+            rowsOf(found)
+          ) : (
+            <EmptyState compact icon="search-outline" title="沒有這樣的教材" body="換一個字，或按「恢復」看全部。" />
+          )}
+          {find.q ? <SaidHere page={page} q={find.q} /> : null}
+        </>
       ) : show.map((b) => (
-        <Block key={b.id} b={b} many={blocks.length > 1} open={open.has(b.id)} onOpen={(on) => flip(b.id, on)}>
-          {look === "files" ? <FileList page={page} rows={b.rows} /> : look === "grid" ? <RowGrid page={page} rows={b.rows} {...rows} /> : <RowList page={page} rows={b.rows} {...rows} />}
+        <Block key={b.id} b={b} many={blocks.length > 1} open={open.includes(b.id)} onOpen={(on) => flip(b.id, on)}>
+          {rowsOf(b.rows)}
         </Block>
       ))}
     </View>

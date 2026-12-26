@@ -1,7 +1,7 @@
 /** 看檔案的畫面：全站只有一個。上面一條有名字、下載、關閉；按返回也是關閉。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { apiUrl, errorText } from "@kit/data";
+import { apiUrl, errorText, keepDoc, keptDoc, mine, RequestError } from "@kit/data";
 import { useLayer } from "@kit/layers";
 import { ThemeProvider, useDeviceInsets, useTheme } from "@kit/theme";
 import { Button, flashText, IconButton, Img, Overlay, Text, ZoomBox } from "@kit/ui";
@@ -62,9 +62,19 @@ function Inside({ file }: { file: ViewFile }) {
   const can = !!look.how;
   useEffect(() => {
     let on = true;
-    if (can) file.ask().then((x) => on && setAt({ file, url: apiUrl(x.url) }), (e: unknown) => on && setAt({ file, error: errorText(e) }));
+    let own = "";
+    if (can)
+      urlOf(file).then(
+        (url) => {
+          if (url.startsWith("blob:")) own = url;
+          if (on) setAt({ file, url });
+          else URL.revokeObjectURL(own);
+        },
+        (e: unknown) => on && setAt({ file, error: errorText(e) }),
+      );
     return () => {
       on = false;
+      if (own) URL.revokeObjectURL(own);
     };
   }, [file, can]);
   if (!look.how) return <Note text={look.why} />;
@@ -83,6 +93,22 @@ function Inside({ file }: { file: ViewFile }) {
     );
   return <OfficeView url={at.url} kind={look.how} />;
 }
+/** 看過的在背後存一份；連不上網路時拿存過的那一份（不能看了、下架了不算連不上）。 */
+async function urlOf(f: ViewFile): Promise<string> {
+  const who = mine() ?? "";
+  try {
+    const url = apiUrl((await f.ask()).url);
+    if (f.id) setTimeout(() => void keepDoc(f.id!, who, url, f.size), KEEP_MS);
+    return url;
+  } catch (e) {
+    const old = f.id && !(e instanceof RequestError && e.status >= 400 && e.status < 500) ? await keptDoc(f.id, who) : null;
+    if (!old) throw e;
+    flashText("現在連不上網路，這是手機裡存的那一份");
+    return old;
+  }
+}
+/** 先讓畫面把檔案讀完，再存一份，不和它搶網路。 */
+const KEEP_MS = 4000;
 /** 文字檔最多先讀這麼多，再長的請下載。 */
 const TEXT_MAX = 400_000;
 function TextView({ url }: { url: string }) {

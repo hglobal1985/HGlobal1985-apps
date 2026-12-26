@@ -121,7 +121,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       cls(root, "thru", false);
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
       const took = tr.started();
-      if (took && !asked) played(took, reelAt(i)?.src.type === "yt");
+      if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
         began = true;
         more();
