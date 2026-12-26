@@ -11,13 +11,15 @@ import { Text } from "./text.tsx";
 
 export type SegmentOption<T extends string> = { key: T; label: string; icon?: IconName; count?: number; /** 暫時不能用的原因：灰色，按了會說明。 */ off?: string };
 export function SegmentTabs<T extends string>({ options, value, onChange, perRow = 3 }: { options: readonly SegmentOption<T>[]; value: T; onChange: (key: T) => void; perRow?: number }) {
-  const { c, sz, fs } = useTheme();
+  const { c, sz, fs, big } = useTheme();
   const [width, setWidth] = useState<number | null>(null);
   const rows: SegmentOption<T>[][] = [];
   // 4 個排 2＋2，5 個排 3＋2：不會剩一個孤伶伶的。
   const each = options.length <= perRow ? options.length : Math.min(perRow, Math.ceil(options.length / Math.ceil(options.length / perRow)));
   for (let i = 0; i < options.length; i += each) rows.push(options.slice(i, i + each));
-  const size = (o: SegmentOption<T>) => fitLine(o.label, width && (width - 3 - 3 * each) / each - 13 - (o.icon ? sz(18) + 6 : 0) - (o.count ? sz(26) : 0), fs(16), fs(16) * 0.6);
+  // 字放得很大時：小圖示收起來，字再多縮一點，寧可小一點也不要一個字母掉到下一行。
+  const pic = (o: SegmentOption<T>) => (big ? undefined : o.icon);
+  const size = (o: SegmentOption<T>) => fitLine(o.label, width && (width - 3 - 3 * each) / each - 13 - (pic(o) ? sz(18) + 6 : 0) - (o.count ? sz(26) : 0), fs(16), fs(16) * (big ? 0.45 : 0.6));
   return (
     <View role="tablist" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ padding: 3, gap: 3, borderRadius: 12, backgroundColor: c.surfaceMuted, alignSelf: "stretch" }}>
       {rows.map((row, i) => (
@@ -34,7 +36,7 @@ export function SegmentTabs<T extends string>({ options, value, onChange, perRow
                 onPress={() => (o.off ? flashText(o.off, "plain") : onChange(o.key))}
                 style={{ flex: 1, minHeight: sz(44), borderRadius: 9, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 6, backgroundColor: on ? c.accent : undefined, opacity: o.off ? 0.45 : 1 }}
               >
-                {o.icon ? <Icon name={o.icon} size={18} color={ink} /> : null}
+                {pic(o) ? <Icon name={pic(o)!} size={18} color={ink} /> : null}
                 <Text bold fixed lines={2} center style={{ color: ink, flexShrink: 1, fontSize: size(o) }}>
                   {o.label}
                 </Text>

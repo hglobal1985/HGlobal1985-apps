@@ -50,7 +50,7 @@ export { List, type ListProps } from "./list";
 export { SortList, type SortListProps } from "./sort-list.tsx";
 export { CardGrid } from "./card-grid";
 export { fromPic, Img, type ImgProps } from "./img";
-export { ImgFallback } from "./img-fallback.tsx";
+export { ImgFallback } from "./img-fallback";
 export { Avatar, type AvatarProps } from "./avatar.tsx";
 export { RankBadge, wearBadges, type BadgeStyle } from "./rank-badge.tsx";
 export { ShinyBadge } from "./shiny-badge";

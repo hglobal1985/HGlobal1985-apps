@@ -1,7 +1,8 @@
 /** 報名：費用、早鳥、繳費說明，和「這一堂的幫手」。 */
 import { View } from "react-native";
+import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { DateSelect, Field, SegmentTabs, SwitchRow } from "@kit/ui";
+import { DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
 import { LIMITS } from "@shared/studio.ts";
 import { useField } from "./course-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
@@ -49,7 +50,12 @@ export function Enroll() {
         </>
       ) : null}
       {how === "free" ? <Hint>免費課程報名當下就通過，不用審核。</Hint> : how === "tba" ? <Hint>網站上會寫「費用還沒公布」，先不開放報名。</Hint> : <Hint>報名後由審核的人確認繳費，通過才能看。</Hint>}
-      {can.course && !desk.fresh ? <Helpers id={desk.id} /> : null}
+      {can.course && !desk.fresh ? (
+        <>
+          <SheetRow icon="ph-users-three-fill" title="名單" subtitle="報名或訂閱的人、匯出試算表" onPress={() => go(`/course/${desk.id}/roster`)} />
+          <Helpers id={desk.id} />
+        </>
+      ) : null}
     </>
   );
 }
