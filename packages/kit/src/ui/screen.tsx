@@ -63,7 +63,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   const { c, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
-  const { bottom } = useVisible();
+  const { bottom, typing } = useVisible();
   const box = useScrollBox(scrollRef);
   usePageTitle(pageTitle);
   const [way, setWay] = useState<ReturnType<typeof wayOf>>(null);
@@ -131,7 +131,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
         ) : null}
       </View>
       {footer ? (
-        <View style={{ backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: l.gutter, paddingTop: sp(10), paddingBottom: sp(10) + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>
+        <View style={{ backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: l.gutter, paddingTop: sp(10), paddingBottom: sp(10) + (bottom || typing ? 0 : safe.bottom), marginBottom: bottom }}>
           <View style={inner}>{footer}</View>
         </View>
       ) : null}

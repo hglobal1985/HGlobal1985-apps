@@ -54,13 +54,13 @@ export const useSheetDismiss = (): ((then?: () => void) => void) => useContext(D
 export function BottomSheet({ onClose, title, subtitle, right, children, footer, closeLabel = "關閉", tall, scroll = true, onExpand, beforeClose, bare, beside }: BottomSheetProps) {
   const { c, look, sp } = useTheme();
   const { sheetMax, large } = useLayout();
-  const { height, bottom } = useVisible();
+  const { height, bottom, typing } = useVisible();
   const safe = useDeviceInsets();
   const m = useSheetMotion(beside?.move);
   const list = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
   /** 打字時鍵盤已經蓋掉一半：把影片那一塊也用上。 */
-  const tallest = beside ? height - (bottom ? 0 : beside.top) : Math.round(height * 0.94);
+  const tallest = beside ? height - (typing ? 0 : beside.top) : Math.round(height * 0.94);
   /** 拉多遠放手就收起來。 */
   const far = beside ? tallest / 3 : 70;
 
@@ -145,7 +145,7 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
                 boxShadow: shadow.sheet,
                 // 彈上來會衝過頭一點點：下面多留 40 藏在螢幕外，才不會露出縫。
                 marginBottom: -40,
-                paddingBottom: 40 + (bottom ? 0 : safe.bottom),
+                paddingBottom: 40 + (bottom || typing ? 0 : safe.bottom),
               },
             ]}
           >

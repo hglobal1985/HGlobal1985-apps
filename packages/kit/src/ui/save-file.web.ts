@@ -2,19 +2,20 @@
 import { apiBlob } from "../data/client.ts";
 import { errorText } from "../data/errors.ts";
 import { flashText } from "./flash.ts";
+import { shareNow } from "./share.web.ts";
 
 export const safeName = (name: string, none = "檔案"): string => name.replace(/[\\/:*?"<>|\n]+/g, " ").trim().slice(0, 80) || none;
+/** iPhone、iPad（iPad 會自稱是 Mac 電腦）。 */
+const isApple = (): boolean => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 /** 真的交出去；他自己按取消就回 false。 */
 export async function handOver(files: File | File[]): Promise<boolean> {
   const list = [files].flat();
-  if (matchMedia("(hover: none)").matches && navigator.canShare?.({ files: list })) {
-    try {
-      await navigator.share({ files: list });
-      return true;
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return false; // 他自己取消的
-    }
+  if ((isApple() || matchMedia("(hover: none)").matches) && navigator.canShare?.({ files: list })) {
+    const ok = await shareNow({ files: list }, { title: list.length > 1 ? `${list.length} 個檔案準備好了` : "檔案準備好了", message: list[0]?.name, label: list.length > 1 ? "儲存" : "儲存檔案" });
+    if (ok !== null) return ok;
   }
+  // iPhone 主畫面的 App 直接開下載，整個 App 會變成系統的預覽畫面、回不來。
+  if (isApple() && (navigator as { standalone?: boolean }).standalone) return flashText("這裡存不了，請用 Safari 打開網站再下載", "bad"), false;
   for (const file of list) {
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
     a.click();

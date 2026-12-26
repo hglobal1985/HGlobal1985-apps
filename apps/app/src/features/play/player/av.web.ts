@@ -33,6 +33,8 @@ export function av(box: HTMLElement, out: Report): Engine {
   /** 影片原始秒數＝播放器的秒數＋shift。 */
   let shift = 0;
   let job = 0;
+  /** 主播放器裡已經換成第幾次的了。還沒換好以前，上一支的動靜（播到幾秒、又開始播了）都不算這一支的。 */
+  let set = 0;
   let retry = 0;
   let tubes: HlsLike[] = [];
   let blessed = false;
@@ -42,10 +44,14 @@ export function av(box: HTMLElement, out: Report): Engine {
     tubes = [];
   };
   const open = async (el: HTMLMediaElement, src: string, stream: boolean, at: number, me: number) => {
-    if (!stream || (NATIVE && el.canPlayType("application/vnd.apple.mpegurl"))) return void (el.src = src);
+    const put = () => {
+      if (el === main) set = me;
+      el.src = src;
+    };
+    if (!stream || (NATIVE && el.canPlayType("application/vnd.apple.mpegurl"))) return put();
     const Hls = await loadHls();
     if (me !== job) return;
-    if (!Hls?.isSupported()) return void (el.src = src);
+    if (!Hls?.isSupported()) return put();
     const h = new Hls({ ...HLS_OPTIONS, startPosition: at });
     h.on("hlsError", (_e, d) => {
       if (!d.fatal || me !== job) return;
@@ -54,6 +60,7 @@ export function av(box: HTMLElement, out: Report): Engine {
       if (d.type === "mediaError") h.recoverMediaError();
       else h.startLoad();
     });
+    if (el === main) set = me;
     h.loadSource(src);
     h.attachMedia(el);
     tubes.push(h);
@@ -77,6 +84,7 @@ export function av(box: HTMLElement, out: Report): Engine {
     split = !!sound && !s.sound;
     main = sound || s.sound ? a : v;
     v.muted = split;
+    a.muted = false; // 先接好的聲音檔（prime）是靜音的
     v.style.visibility = main === a && !split ? "hidden" : "";
     if (main === a && !split) v.removeAttribute("src");
     if (main === v) a.removeAttribute("src");
@@ -116,7 +124,7 @@ export function av(box: HTMLElement, out: Report): Engine {
   };
   /** 已經接好的聲音檔（prime）：不用重新下載，跳到那一秒直接播。 */
   const again = () => {
-    job++;
+    set = ++job;
     close();
     split = moved = false;
     shift = 0;
@@ -127,12 +135,12 @@ export function av(box: HTMLElement, out: Report): Engine {
     if (a.readyState > 0) begun(a);
     if (want) go();
   };
-  /** 第一次按的那一刻，兩個元件都先叫它播一下：之後換影片、縮小改播聲音才不會被手機擋。 */
+  /** 第一次按的那一刻，兩個元件都先叫它播一下：之後換影片、縮小改播聲音才不會被手機擋。不是手指按的（自動接下一筆）不算，下次再試。 */
   const wake = () => {
-    if (blessed) return;
+    if (blessed || navigator.userActivation?.isActive === false) return;
     blessed = true;
     for (const m of [v, a]) {
-      if (m.getAttribute("src")) continue;
+      if (!m.paused) continue;
       void m.play().catch(() => undefined);
       m.pause(); // 不停下來的話，下次只是「先準備好」也會自己播起來
     }
@@ -145,21 +153,25 @@ export function av(box: HTMLElement, out: Report): Engine {
   };
 
   for (const el of [v, a] as HTMLMediaElement[]) {
-    const on = (name: string, fn: () => void) => el.addEventListener(name, () => el === main && o && fn());
-    on("loadedmetadata", () => begun(el));
+    const on = (name: string, fn: () => void) => el.addEventListener(name, () => el === main && o && set === job && fn());
+    on("loadedmetadata", () => {
+      begun(el);
+      if (want && el.paused) go(); // iPhone 沒叫它播就只讀檔頭，等不到下面的 canplay
+    });
     on("canplay", () => {
       retry = 0;
       if (want && el.paused) go();
       else if (!want && !moved) out.phase("ready");
     });
     on("playing", () => {
+      if (el.paused) return; // 只是叫它播一下就停（wake）
       moved = true;
       out.phase("playing");
       if (split) void v.play().catch(() => undefined);
     });
     on("waiting", () => want && out.phase("waiting"));
     on("pause", () => {
-      if (!moved || el.ended || !want) return;
+      if (!moved || el.ended || !want || !el.paused) return;
       want = false; // 手機自己停的（來電、別的 App 播放）
       out.phase("paused");
     });
@@ -184,17 +196,19 @@ export function av(box: HTMLElement, out: Report): Engine {
       want = play;
       const s = next.source;
       if (s.type === "file" && s.sound && !a.error && a.getAttribute("src") === s.url) return again();
-      if (play) this.play();
+      // 只拿許可，不叫它播：網址還在問的時候，裡面裝的還是上一支。
+      if (play) wake();
       void begin();
     },
     play() {
       if (!o) return;
       want = true;
       wake();
+      if (set !== job) return; // 還在換，換好就會自己開始
       main.muted = false;
       const at = main.currentTime + shift;
       if (main.ended || (moved && o.end !== null && at >= o.end - 0.3)) main.currentTime = Math.max(0, o.start - shift);
-      if (main.getAttribute("src") || tubes.length) go();
+      go();
     },
     pause() {
       want = false;

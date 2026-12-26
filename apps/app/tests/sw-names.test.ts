@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tidyNames } from "../scripts/build.mjs";
-import { HASHED, markKept } from "../sw/names.ts";
+import { HASHED, isApple, markKept } from "../sw/names.ts";
 
 test("每一種打包出來的檔名都認得", () => {
   const h = (c: string) => c.repeat(32);
@@ -14,4 +14,10 @@ test("每一種打包出來的檔名都認得", () => {
 });
 test("存起來的整頁做得上記號，而且只做一次", () => {
   assert.equal(markKept('<!doctype html><html lang="zh-Hant"><head></head></html>'), '<!doctype html><html data-kept lang="zh-Hant"><head></head></html>');
+});
+test("iPhone 上不管用哪一家的瀏覽器，都照蘋果的規矩走", () => {
+  const kit = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  const phone = `Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) ${kit}`;
+  for (const ua of [`${phone} Version/18.1 Mobile/15E148 Safari/604.1`, `${phone} Version/17.0 EdgiOS/129.0 Mobile/15E148 Safari/604.1`, `${phone} CriOS/129.0 Mobile/15E148 Safari/604.1`, `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${kit} Version/18.1 Safari/605.1.15`]) assert.equal(isApple(ua), true, ua);
+  for (const ua of ["Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36", "Mozilla/5.0 (Windows NT 10.0; rv:130.0) Gecko/20100101 Firefox/130.0"]) assert.equal(isApple(ua), false, ua);
 });
