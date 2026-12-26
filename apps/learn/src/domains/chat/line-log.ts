@@ -43,17 +43,21 @@ export async function lineTalk(c: Ctx): Promise<{ bound: boolean; items: { id: n
   if (list[0]) c.after(run(c.chat, "INSERT INTO chat_line_read (sub, last_id) VALUES (?1, ?2) ON CONFLICT(sub) DO UPDATE SET last_id = excluded.last_id WHERE excluded.last_id > last_id", me, list[0].id), "LINE 已讀");
   return { bound: true, items: list.reverse().map((r) => ({ id: r.id, text: [...new Set(r.body.match(URLS) ?? [])].join("\n"), at: r.at })).filter((r) => r.text), next: null };
 }
+const READ = "(SELECT last_id FROM chat_line_read WHERE sub = ?1)";
 /** 還沒看過的有幾則。從來沒打開過的人從最近七天開始算（記下從哪一則起），才不會一次跳出一大堆舊的。 */
 export async function lineUnread(b: Base, me: string): Promise<number> {
   const ids = await lineIdsOf(b, me);
   if (!ids.length) return 0;
   const list = JSON.stringify(ids);
-  let from = (await row<{ last_id: number }>(b.chat, "SELECT last_id FROM chat_line_read WHERE sub = ?", me))?.last_id;
-  if (from === undefined) {
-    from = (await row<{ id: number | null }>(b.chat, `SELECT MAX(id) AS id FROM chat_line_log WHERE line_user_id IN ${LIST} AND at <= ?`, list, iso(b.ms - 7 * 86_400_000)))?.id ?? 0;
+  const count = () =>
+    row<{ since: number | null; n: number }>(b.chat, `SELECT ${READ} AS since, (SELECT COUNT(*) FROM (SELECT 1 FROM chat_line_log WHERE line_user_id IN (SELECT value FROM json_each(?2)) AND id > COALESCE(${READ}, 9e15) AND ${SHOWN} LIMIT 99)) AS n`, me, list);
+  let r = await count();
+  if (r && r.since === null) {
+    const from = (await row<{ id: number | null }>(b.chat, `SELECT MAX(id) AS id FROM chat_line_log WHERE line_user_id IN ${LIST} AND at <= ?`, list, iso(b.ms - 7 * 86_400_000)))?.id ?? 0;
     await run(b.chat, "INSERT OR IGNORE INTO chat_line_read (sub, last_id) VALUES (?, ?)", me, from);
+    r = await count();
   }
-  return (await row<{ n: number }>(b.chat, `SELECT COUNT(*) AS n FROM (SELECT 1 FROM chat_line_log WHERE line_user_id IN ${LIST} AND id > ? AND ${SHOWN} LIMIT 99)`, list, from))?.n ?? 0;
+  return r?.n ?? 0;
 }
 /** 聊天首頁那一列。 */
 export async function lineHelper(b: Base, me: string): Promise<ChatHelper> {
