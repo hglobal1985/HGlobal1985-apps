@@ -25,8 +25,11 @@
 - `apps/learn/src/shell/files.ts`：本機每次讀最新的 `shell.json`，重新打包不用重開伺服器。
 - `eslint.config.mjs`：新資料夾的 `useEffect` 依賴要寫齊。
 
-## 2026-12-26 暫停時做到哪（省額度，等帶頭的叫再繼續）
-- 第一次下載 219 → 200.5 KB（web-lite 替身、one-copy 外掛、slim 換句子）；已提交。
-- 分頁和管理中心被別的頁蓋住時不再重來（`apps/app/src/shell/pages.web.tsx` 的 NEST／Covered）；切分頁先退回分頁那一筆再換（`toBase`）；系列只有一門課時，課程頁返回去找課（`CoursePage.up`）。
-- 還沒跑：併入 w/lead 後的整套檢查、管理中心被蓋住再退回、tap.mjs。
-- 下一步：併入 w/lead → 整套檢查 → 後台八頁，從課表 `schedules` 開始 → `docs/new/list/6-走.md` 打勾。
+## 後台做到哪（2026-12-26）
+- 後台八頁：課表、停車場清單、誰審核報名、報名統計、中心照片與相簿、清單封面底圖、清單份數、中心頁分頁。
+- 編輯區五頁（`features/admin/{series,brands,slugs,shorts,editors}`，舊網址六個都轉得過去）：系列（含一次套用、帶名單、換專區、刪除）、品牌和附件圖示、短網址、短片規則、小編。伺服器是幫手 4 的 `domains/studio`。
+- 後台子頁拿網址裡的編號用 `useAdminParams`（`features/admin/pages.tsx`），不可以用 `useLocalSearchParams`：外層是同一個檔，拿不到。
+- 後台的新增鈕放頁面最上面，不要用 `Fab`（會被底部的＋蓋住）。
+- 品牌標誌的底色跟著圖一起給（`Pic.logo`），`Cover` 自己照淺色、深色換；標誌是白字的（XS）才看得到。
+- **不要做「新增相簿」**：杜杜龍 2026-12-20 決定相簿只能看（`cards-zones#128`），取代 2026-12-09 那一條。
+- 還沒做：上面第 5 點缺的元件；深色模式裡 satinique、g&h 的標誌偏暗（是現在設的底色，到「品牌和圖示」換一個深色底就好）。
