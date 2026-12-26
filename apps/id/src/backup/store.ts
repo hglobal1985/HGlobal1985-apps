@@ -49,6 +49,8 @@ export async function dropFolder(c: Ctx, id: string): Promise<void> {
   }
 }
 
+/** 刪掉幾天以後，才從舊備份和封存的舊資料庫拿掉他：這三個星期誤刪的還救得回來。 */
+export const WAIT_DAYS = 21;
 export const rememberGone = async (c: Ctx, members: readonly string[], at = c.at): Promise<void> => void (await Promise.all(members.map((m) => files(c).put(GONE + m, at))));
 /** 刪除名單上的每一個人。since＝只要這個時間以後刪的。 */
 export async function goneList(c: Ctx): Promise<string[]> {
