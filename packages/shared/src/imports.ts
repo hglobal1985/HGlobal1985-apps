@@ -3,7 +3,7 @@
  * 名稱怎麼取、放在哪個區塊、排在哪裡都在這裡算：畫面上的預覽、按「加入」、每週自動加新的，用同一份。
  */
 import { type BlockDoc, blankBlock, blankLesson, type FileDoc, FULL, groupsOf, type LessonDoc, LIMITS, type MediaInfo, minutesOf, type PersonDoc, type StudioDoc, studioId } from "./studio.ts";
-import { httpsUrl, videoLink } from "./links.ts";
+import { httpsUrl, videoLink, watchUrl } from "./links.ts";
 
 /** list＝影片播放清單；drive＝Google 雲端資料夾；page＝一個網頁上的檔案。 */
 export type SyncKind = "list" | "drive" | "page";
@@ -134,14 +134,20 @@ export function syncNames(rule: SyncRule, items: readonly Pick<FoundItem, "title
 export const wanted = <T extends { title: string }>(items: readonly T[], only: readonly string[]): T[] => (only.length ? items.filter((x) => only.some((w) => x.title.includes(w))) : [...items]);
 
 // ───────────── 變成教材、放進卡裡 ─────────────
+/** 這種影片可以選「直接在網站上播」或「點了開原本的網站」。 */
+export const canLeave = (m: Pick<MediaInfo, "type"> | null | undefined): boolean => m?.type === "youtube" || m?.type === "gj";
+/** 不在網站上播：影片換成一個連結，點了開原本的網站。 */
+export const outside = (l: LessonDoc, m: Pick<MediaInfo, "type" | "ref">): LessonDoc => ({
+  ...l, media: null, start: null, end: null, thumbSec: null,
+  files: [{ id: studioId("f"), main: true, name: l.title, kind: "link", type: m.type === "gj" ? "ganjing" : "youtube", key: null, hash: null, url: watchUrl(m.type, m.ref), size: 0, mime: "" }, ...l.files.filter((f) => !f.main)],
+});
 /** 影片：在網站上播，或（不在網站上播時）變成一個連結。 */
 export function lessonFrom(x: FoundItem, title: string, rule: Pick<SyncRule, "inApp">): LessonDoc {
   const base = blankLesson(studioId("l"), { title, on: x.on, people: x.people, files: x.file ? [{ ...x.file, id: studioId("f") }] : [] });
   if (!x.media) return base;
   const min = minutesOf({ media: x.media.id, start: null, end: null, minutes: 0 }, x.media.seconds);
   if (rule.inApp && !x.media.dead) return { ...base, media: x.media.id, minutes: min };
-  const gj = x.media.type === "gj";
-  return { ...base, minutes: min, files: [{ id: studioId("f"), main: true, name: title, kind: "link", type: gj ? "ganjing" : "youtube", key: null, hash: null, url: gj ? `https://www.ganjingworld.com/video/${x.media.ref}` : `https://www.youtube.com/watch?v=${x.media.ref}`, size: 0, mime: "" }] };
+  return { ...outside(base, x.media), minutes: min };
 }
 const YEAR = /^(\d{4})\s*年$/;
 const MONTH = /^(\d{4})\s*年\s*(\d{1,2})\s*月$/;

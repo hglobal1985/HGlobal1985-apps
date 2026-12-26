@@ -102,7 +102,7 @@ function Done({ list }: { list: MergeRow[] }) {
       {list.map((m) => (
         <ListRow
           key={m.id} title={`${m.dropped.name} 併進 ${m.kept.name}`} subtitle={[whenText(m.at), m.by, m.undoneAt ? "已經拆回" : ""].filter(Boolean).join("・")} href={`/admin/people/${m.kept.id}`} line
-          right={m.canUndo ? <Button size="small" variant="ghost" label="拆回" loading={busy === m.id} onPress={() => void split(m)} /> : undefined}
+          action={m.canUndo ? <Button size="small" variant="ghost" label="拆回" loading={busy === m.id} onPress={() => void split(m)} /> : undefined}
         />
       ))}
     </View>

@@ -1,10 +1,10 @@
 /**
  * 緊急頁 /emergency：後台平常在行動大學裡，行動大學整個壞掉時，超級管理員還是要能停用帳號、強制登出、補救職務。
- * 只有這三件事，都是馬上可以改回來的。整頁不用網頁程式；要先用指紋或臉部確認是本人（和後台改鑰匙同一套）。
+ * 只有這三件事，都是馬上可以改回來的，每一件都寫進變更紀錄。整頁不用網頁程式。
+ * 不要求指紋或臉部：平常的後台做這三件事也不用（杜杜龍 2026-12-25），而且沒登記過的人緊急時反而進不來。
  */
 import { ROLE_LABEL, type RoleCode } from "../../../packages/shared/src/member.ts";
 import { browserLogin } from "./auth/browser.ts";
-import { putCode } from "./auth/codes.ts";
 import type { Login } from "./auth/logins.ts";
 import type { Ctx } from "./env.ts";
 import { row } from "./lib/db.ts";
@@ -16,19 +16,15 @@ import { roleSet } from "./members/roles.ts";
 import { signOutAll, turnOff, turnOn } from "./members/state.ts";
 
 const HERE = "/emergency";
-const MINUTES = 10;
 /** 這裡只補救進得了後台的這兩種；審核員、會長等行動大學好了再設定。 */
 const ROLES: readonly RoleCode[] = ["super_admin", "secretary"];
 
-/** 是超級管理員、十分鐘內確認過本人才往下；不是的話回要給他看的那一頁。 */
+/** 登入中而且是超級管理員才往下；不是的話回要給他看的那一頁。 */
 async function boss(c: Ctx, req: Request, back: string): Promise<Login | Response> {
   const x = await browserLogin(c, req);
   if (!x) return redirect(withQuery("/login", { return_to: back }));
   const ok = await row(c.roster, "SELECT 1 AS ok FROM roles r JOIN persons p ON p.id = r.member_id WHERE r.member_id = ? AND r.role = 'super_admin' AND p.state = 'ok'", x.member_id);
-  if (!ok) return page({ title: "緊急頁", status: 403, body: "<h1>只有超級管理員可以用這一頁</h1>" });
-  if (x.stepup_at && c.now.getTime() - Date.parse(x.stepup_at) < MINUTES * 60_000) return x;
-  const k = await putCode(c, { kind: "challenge", seconds: 300, member: x.member_id, app: null, data: { keys: true, login: x.id, to: `${c.issuer}${back}`, add: false } });
-  return redirect(`/keys?k=${encodeURIComponent(k)}`);
+  return ok ? x : page({ title: "緊急頁", status: 403, body: "<h1>只有超級管理員可以用這一頁</h1>" });
 }
 
 /** GET /emergency[?q=名字或編號][&done=做了什麼] */

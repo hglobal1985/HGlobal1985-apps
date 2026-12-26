@@ -1,8 +1,9 @@
 /** 打開教材的檔案：連結直接去、影片和聲音交給全站唯一的播放器、圖片和文件在 App 裡面看。 */
 import type { LessonFile } from "@shared/content.ts";
+import { SITES } from "@shared/sites.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { api } from "@kit/data";
-import { openOutside } from "@kit/layers";
+import { go, openOutside } from "@kit/layers";
 import { flashText } from "@kit/ui";
 import { type FileUrl, viewFile } from "@/features/files/view.ts";
 import { player } from "../player/store.ts";
@@ -15,7 +16,7 @@ export const isMedia = (f: Pick<LessonFile, "type">): boolean => f.type === "aud
 export async function openFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise<void> {
   if (!l.gate.open) return denied(page, l.gate);
   try {
-    if (f.kind === "link") return f.url ? openOutside(f.url) : flashText("這個連結沒有網址", "bad");
+    if (f.kind === "link") return !f.url ? flashText("這個連結沒有網址", "bad") : f.url.startsWith(`${SITES.learn}/`) ? go(f.url.slice(SITES.learn.length)) : openOutside(f.url);
     if (!isMedia(f)) return viewFile({ id: f.id, name: f.name, type: f.type, size: f.size, ask: () => askFile(f.id, true), save: () => askFile(f.id, false) });
     const got = await askFile(f.id, true);
     player.openFile({ key: `file:${f.id}`, title: f.name, sub: l.title, href: page.card.path, place: page.card.id, url: got.url, sound: f.type === "audio", pic: l.pic });

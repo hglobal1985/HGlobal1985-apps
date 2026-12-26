@@ -3,7 +3,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Env } from "../../kernel/env.ts";
 import { extOf, imageSize, realImage } from "../media/image.ts";
 import { readable } from "../media/thumbs.ts";
-import { exifDate } from "./exif.ts";
+import { exifDate } from "../../shared.ts";
 
 /** 更大的不放進記憶體壓，原樣存。 */
 export const PRESS_MAX = 40 * 1024 * 1024;

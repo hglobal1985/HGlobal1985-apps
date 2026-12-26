@@ -1,5 +1,6 @@
 /** 課程頁的教材三種看法：列表、縮圖、附件。按了影音就播，只有檔案的就打開檔案。 */
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
+import { View } from "react-native";
 import type { LessonFile } from "@shared/content.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
@@ -35,6 +36,9 @@ export type RowsProps = {
 const lockOf = (page: CoursePage, l: PageLesson): string | boolean | null => (l.gate.open ? null : page.card.gate.open ? l.gate.text : true);
 const useNames = (page: CoursePage) => useMemo(() => new Map(page.people.map((p) => [p.id, p])), [page.people]);
 
+/** 這一列是哪一堂（seen.web.ts 用來量現在看到哪裡）。 */
+const Mark = ({ id, children }: { id: string; children: ReactNode }) => <View {...({ dataSet: { lesson: id } } as object)}>{children}</View>;
+
 export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const names = useNames(page);
   const live = walked.use();
@@ -44,7 +48,7 @@ export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
     return {
       key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l),
       progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
-      onPress: () => onPick(l), action: <RowMenu page={page} l={l} {...more} />,
+      onPress: () => onPick(l), action: <Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>,
     };
   });
   return <SkinPart part="route" steps={steps} />;
@@ -72,7 +76,7 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
           tag={l.id === now ? { label: "現在這一堂", tone: "gold" } : undefined}
           locked={l.gate.open ? null : l.gate.text}
           onPress={() => onPick(l)}
-          action={<RowMenu page={page} l={l} {...more} />}
+          action={<Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>}
         />
       )}
     />

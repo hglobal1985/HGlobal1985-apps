@@ -76,4 +76,7 @@ test("正在用的封面：分五種、可以打字找", async () => {
   assert.equal(night.path, "/night/2026");
   const none = (await w.as("super").get(`/api/v3/admin/covers?kind=list&q=${encodeURIComponent("找不到的字")}`)).body as CoverPage;
   assert.deepEqual([none.items.length, none.counts.list], [0, 0]);
+  // 沒有指定哪一種：給第一種有東西的，打開才不會是空的。
+  const first = (await w.as("super").get("/api/v3/admin/covers")).body as CoverPage;
+  assert.ok(first.items.length && first.counts[first.kind] >= first.items.length, JSON.stringify(first.counts));
 });

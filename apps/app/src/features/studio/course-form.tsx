@@ -35,10 +35,10 @@ export function useField(k: keyof CourseFields): { why?: string; error?: string 
   return { why: desk.whyCourse(k), error };
 }
 
-export function CourseForm({ tab }: { tab: string }) {
+export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則已經寫在旁邊那一欄了。 */ bare?: boolean }) {
   const { sp } = useTheme();
   const special = useDesk().course.use((x) => x.special);
-  return <View style={{ gap: sp(20) }}><SpecialRules rules={special} />{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
+  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
 }
 
 function Base() {
@@ -121,19 +121,12 @@ function Look() {
   const x = useDoc((d) => d.course);
   const series = useOptions()?.series.find((s) => s.id === x.series)?.pic ?? null;
   const { why } = useField("cover");
-  const flags: [keyof CourseFields & ("chapterCovers" | "showDates" | "blockPhotos"), string, string][] = [
-    ["chapterCovers", "教材顯示封面", "關掉的話，教材列只有字"],
-    ["showDates", "教材顯示日期", "每一筆寫是哪一天的"],
-    ["blockPhotos", "區塊顯示照片", "每個區塊最上面放那個區塊的照片"],
-  ];
   return (
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
       <Chips label="清單類型" options={[{ key: "mixed", label: "一般" }, { key: "shorts", label: "都是短片" }, { key: "theme", label: "每一筆都是主題" }]} value={x.listType} onChange={(v) => (why ? undefined : desk.field("listType", v))} />
       <View>
-        {flags.map(([k, label, sub]) => (
-          <Check key={k} label={label} sub={sub} value={x[k]} onChange={(v) => desk.field(k, v)} disabled={!!why} />
-        ))}
+        <Check label="教材顯示日期" sub="每一筆寫是哪一天的" value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!why} />
       </View>
     </>
   );

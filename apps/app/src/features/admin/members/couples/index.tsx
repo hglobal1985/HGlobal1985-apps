@@ -76,7 +76,8 @@ function Row({ x, quick, onOpen }: { x: Couple; quick: boolean; onOpen: () => vo
           ))}
         </View>
       }
-      right={quick ? <Button size="small" variant="ghost" label="解除" loading={busy} onPress={() => void end()} /> : x.custom ? <Pill tone="muted" label="自己取的" /> : undefined}
+      right={!quick && x.custom ? <Pill tone="muted" label="自己取的" /> : undefined}
+      action={quick ? <Button size="small" variant="ghost" label="解除" loading={busy} onPress={() => void end()} /> : undefined}
     />
   );
 }
