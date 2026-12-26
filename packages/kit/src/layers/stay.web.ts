@@ -184,6 +184,8 @@ export function installStay(back: boolean): void {
 }
 /** 換頁程式放了新的一筆（platform.web.ts 通知）。 */
 export function pushed(): void {
+  // 剛退回分頁、接著換到別的分頁：上一頁還在放回原位，不可以把新的這一頁也捲下去。
+  stop?.();
   note();
   book.pushed(pos() + (state()[MARK] ? 1 : 0));
   // 等新的一頁畫出來再看是哪一塊：現在就量，會逼瀏覽器多排一次版，換頁會變慢。

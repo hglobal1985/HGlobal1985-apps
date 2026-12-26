@@ -40,7 +40,12 @@ export function Head({ page, onAdd }: { page: CoursePage; onAdd: () => void }) {
             {card.title}
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
-            {card.series ? (
+            {card.series && page.up === "/find" ? (
+              // 系列只有這一門課：系列頁會自動跳回這裡，按了等於沒動，就只寫名字。
+              <Text variant="callout" tone="muted">
+                {card.series.name}
+              </Text>
+            ) : card.series ? (
               // 字只有 20 高，手指不好按：四周多出來的留白也算（用負的外距抵掉，版面不變）。
               <Press href={`/series/${card.series.id}`} squeeze="none" style={{ paddingVertical: 13, marginVertical: -13, paddingHorizontal: 8, marginHorizontal: -8 }}>
                 <Text variant="callout" tone="accent" bold>

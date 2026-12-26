@@ -1,11 +1,12 @@
 /** 課程頁：介紹、教材、上台的人、我看到哪裡、讚和留言的數字，一次全部給（GET /courses/:id）。 */
-import type { CoursePage, PageBlock, PageLesson, PagePerson, Seen } from "../../shared.ts";
+import { type CoursePage, type PageBlock, type PageLesson, type PagePerson, type Seen, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { busy, fail, notFound } from "../../kernel/http.ts";
 import { type CourseGate, courseCard, lessonRow, secondsOf, whosOf } from "../catalog/index.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
+import { shownIn } from "../find/series.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
 import { isWhole, readySet } from "../speech/store.ts";
@@ -29,6 +30,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
+    up: x.series && (reach.all || shownIn(x.series, g, reach, twDay(c.ms)).length > 1) ? `/series/${x.series.id}` : "/find",
     about: x.about,
     blocks: blocksOf(x),
     lessons,

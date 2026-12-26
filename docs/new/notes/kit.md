@@ -24,3 +24,9 @@
 - `apps/app/stage/view/{frame,stage,css,icons}.ts`、`stage/tests/view.test.ts`、`stage/run/head.ts`：標誌改用 `/mark.webp`、字體規則同一支。
 - `apps/learn/src/shell/files.ts`：本機每次讀最新的 `shell.json`，重新打包不用重開伺服器。
 - `eslint.config.mjs`：新資料夾的 `useEffect` 依賴要寫齊。
+
+## 2026-12-26 暫停時做到哪（省額度，等帶頭的叫再繼續）
+- 第一次下載 219 → 200.5 KB（web-lite 替身、one-copy 外掛、slim 換句子）；已提交。
+- 分頁和管理中心被別的頁蓋住時不再重來（`apps/app/src/shell/pages.web.tsx` 的 NEST／Covered）；切分頁先退回分頁那一筆再換（`toBase`）；系列只有一門課時，課程頁返回去找課（`CoursePage.up`）。
+- 還沒跑：併入 w/lead 後的整套檢查、管理中心被蓋住再退回、tap.mjs。
+- 下一步：併入 w/lead → 整套檢查 → 後台八頁，從課表 `schedules` 開始 → `docs/new/list/6-走.md` 打勾。
