@@ -1,7 +1,7 @@
 /** 檔案在資料庫的樣子，和給畫面看的樣子。清單、檔案頁、搜尋、聊天都用這一份欄位。 */
-import { type FileKind, type LockerFile, type LockerFolder, type LockerLevel, type SqlValue, isChatFolder, twDay, videoLink } from "../../shared.ts";
+import { cleanRule, type FileKind, justMembers, type LockerFile, type LockerFolder, type LockerLevel, type SqlValue, isChatFolder, twDay, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { rows } from "../../kernel/db.ts";
+import { parse, rows } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { youtubeThumb } from "../../kernel/webpage.ts";
 import { rawUrl } from "./raw.ts";
@@ -27,6 +27,8 @@ export function refOf(r: Pick<FileRow, "kind" | "url">): string | undefined {
   return v?.type === "youtube" || v?.type === "gj" ? v.ref : undefined;
 }
 /** 縮圖寫的日期：活動日期 > 拍攝日期 > 存進來那天。 */
+/** 「自訂」裡只有所有會員：畫面直接寫「所有會員」。 */
+export const allOf = (r: { level: LockerLevel; rule_json: string | null }): { all?: true } => (r.level === "custom" && justMembers(cleanRule(parse(r.rule_json, null))) ? { all: true } : {});
 export const dayOf = (r: Pick<FileRow, "happened_on" | "taken_on" | "created_at">): string => r.happened_on ?? r.taken_on ?? twDay(Date.parse(r.created_at));
 export async function thumbOf(env: Env, r: Pick<FileRow, "thumb" | "kind" | "url" | "file_key">): Promise<string | null> {
   if (r.thumb) return rawUrl(env, r.thumb);
@@ -39,7 +41,7 @@ export async function toFile(env: Env, r: FileRow, edit = false): Promise<Locker
   const ref = refOf(r);
   return {
     id: r.id, kind: r.kind, name: r.name, folder: r.folder_id, owner: r.owner_id, code: r.code, thumb: await thumbOf(env, r), bytes: r.bytes, width: r.width, height: r.height, seconds: r.seconds,
-    level: r.level, source: r.source, at: r.created_at, day: dayOf(r),
+    level: r.level, ...allOf(r), source: r.source, at: r.created_at, day: dayOf(r),
     // 視頻號下載成影片以後，原本的網址只在「資訊」裡看得到：它已經是影片，不是連結了。
     ...(r.url && !r.file_key ? { link: ref && !edit ? null : r.url } : {}), ...(ref ? { ref } : {}), ...(r.embed_url ? { embed: true as const } : {}), ...(r.pending ? { pending: true as const } : {}), ...(r.grab ? { grab: r.grab } : {}),
   };
@@ -49,7 +51,7 @@ export type FolderRow = { id: string; owner_id: string; parent_id: string; name:
 export const foldersOf = (b: Base, owner: string): Promise<FolderRow[]> => rows<FolderRow>(b.db, "SELECT id, owner_id, parent_id, name, slug, level, rule_json, created_at FROM locker_folders WHERE owner_id = ? ORDER BY name", owner);
 /** 網址上的名字：自訂的，或直接用資料夾的名字。 */
 export const folderSlug = (f: Pick<FolderRow, "slug" | "name">): string => f.slug || f.name.trim().replace(/[\s/\\?#%&]+/g, "-");
-export const toFolder = (f: FolderRow, n = 0): LockerFolder => ({ id: f.id, parent: f.parent_id, name: f.name, slug: folderSlug(f), level: f.level, n });
+export const toFolder = (f: FolderRow, n = 0): LockerFolder => ({ id: f.id, parent: f.parent_id, name: f.name, slug: folderSlug(f), level: f.level, ...allOf(f), n });
 /** 從最外層一路走到這個資料夾；編號不存在（或繞成一圈）時走到哪裡算哪裡。 */
 export function pathTo(list: readonly FolderRow[], id: string): FolderRow[] {
   const byId = new Map(list.map((f) => [f.id, f]));

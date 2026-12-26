@@ -9,18 +9,19 @@ import { useApi, withQuery } from "@kit/data";
 import { askUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Icon, type IconName, Press, Text, useSheetDismiss } from "@kit/ui";
-import { type LevelChoice, LEVEL_PICKS, type LockerLevel, type LockerRule, levelText, type RuleView } from "@shared/locker.ts";
+import { type LevelChoice, justMembers, LEVEL_PICKS, levelWord, type LockerLevel, type LockerRule, levelText, type RuleView } from "@shared/locker.ts";
 import { levelIcon } from "./parts.tsx";
 import { RuleFields } from "./rule-fields.tsx";
 
-type Now = { level: LockerLevel | null };
+type Now = { level: LockerLevel | null; rule?: LockerRule };
+export type LevelPick = LockerLevel | "all";
 type Props = {
   title: string;
   sub?: string;
   now: Now;
   from?: { file?: string; folder?: string; new?: "line" | "upload" };
-  /** 檔案庫沒有「有連結的人」「我的團隊」。 */
-  picks?: readonly LockerLevel[];
+  /** 檔案庫沒有「有連結的人」「我的團隊」，多一格「所有會員」。 */
+  picks?: readonly LevelPick[];
   /** 上傳的預設才有：「每次都問我」。 */
   ask?: { on: boolean; onPick: () => void };
   onPick: (to: LevelChoice) => void;
@@ -31,10 +32,13 @@ const SAME: readonly Card[] = [
   { key: "center", icon: "business", emoji: "🏢", title: "相同中心", to: { level: "custom", rule: { sameCenter: true } } },
   { key: "group", icon: "people-circle", emoji: "🤝", title: "相同會後會小組", to: { level: "custom", rule: { sameGroup: true } } },
 ];
+const EVERYONE = levelWord({ level: "custom", all: true });
+const ALL: Card = { key: "all", icon: EVERYONE.icon as IconName, emoji: EVERYONE.emoji, title: EVERYONE.title, to: { level: "custom", rule: { members: true } } };
 /** 只勾了「相同中心」或「相同會後會小組」的，亮那一格就好。 */
 function keyOf(level: LockerLevel | null, rule: LockerRule | undefined): string {
   if (level !== "custom" || !rule) return level ?? "";
   const only = Object.entries(rule).filter(([, v]) => (Array.isArray(v) ? v.length : v));
+  if (justMembers(rule)) return "all";
   if (only.length === 1 && only[0]![0] === "sameCenter") return "center";
   if (only.length === 1 && only[0]![0] === "sameGroup") return "group";
   return "custom";
@@ -56,13 +60,13 @@ function Inside({ now, from, picks = LEVEL_PICKS, ask, onPick, onDraft, onSaved 
   const close = useSheetDismiss();
   const custom = now.level === "custom";
   const { data } = useApi<RuleView>(custom && from ? withQuery("/locker/rule", from) : null);
-  const key = ask?.on ? "ask" : custom && from && !data ? "" : keyOf(now.level, data?.rule);
+  const key = ask?.on ? "ask" : custom && from && !data ? "" : keyOf(now.level, data?.rule ?? now.rule);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (key === "custom") setOpen(true);
   }, [key]);
   const level = (k: LockerLevel): Card => ({ key: k, icon: levelIcon(k), emoji: levelText(k).emoji, title: levelText(k).title, to: { level: k } });
-  const cards: Card[] = [...picks.map(level), ...SAME, level("custom"), ...(now.level === "platinum" ? [level("platinum")] : []), ...(ask ? [{ key: "ask", icon: "chatbubble-ellipses" as IconName, emoji: "💬", title: "每次都問我", to: null }] : [])];
+  const cards: Card[] = [...picks.map((k) => (k === "all" ? ALL : level(k))), ...SAME, level("custom"), ...(now.level === "platinum" ? [level("platinum")] : []), ...(ask ? [{ key: "ask", icon: "chatbubble-ellipses" as IconName, emoji: "💬", title: "每次都問我", to: null }] : [])];
   const pick = (x: Card) => {
     if (x.key === "custom") return setOpen(true);
     onSaved();

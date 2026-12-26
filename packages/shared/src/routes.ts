@@ -4,6 +4,8 @@
  * ② 要查資料才知道是哪一頁的（中心、課程、會員、清單、食譜、檔案）→ 伺服器的 GET /at 回答（domains/share）。
  * 新增一頁：網址的第一段一定要在 FIXED 裡（不然會被當成短網址）、在 slug.ts 的保留字裡，標題寫進 titles.ts。
  */
+import { PERSON_CODE } from "./pass.ts";
+
 export const TABS = [
   { key: "home", path: "/home", label: "首頁" },
   { key: "find", path: "/find", label: "找課" },
@@ -81,6 +83,12 @@ export function movedPath(path: string, search = ""): string | null {
     const tab = q.get("tab") ?? "";
     q.delete("tab");
     return join(LEARNING[tab] ?? "/me", q.toString());
+  }
+  // 直接和某一位聊（舊的手機通知、名片）：編號在 ? 後面。會員編號的網址平常是加好友，帶 go＝可以聊就直接進去。
+  if (/^\/chat\/to\/?$/i.test(path)) {
+    const q = new URLSearchParams(search);
+    const who = q.get("sub") || q.get("m");
+    return who ? `/chat/${encodeURIComponent(who)}${PERSON_CODE.test(who) ? "?go=1" : ""}` : "/chat";
   }
   return byTable(path, search);
 }

@@ -10,7 +10,7 @@ import type { CourseGate } from "../catalog/access.ts";
 import { coverOf, lessonPic, secondsOf } from "../catalog/cards.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
 import { rawUrl } from "../locker/raw.ts";
-import { FILES, type FileRow, type FolderRow, thumbOf } from "../locker/rows.ts";
+import { allOf, FILES, type FileRow, type FolderRow, thumbOf } from "../locker/rows.ts";
 import { type Eyes, eyesOf, mayEdit, ruleOf } from "../locker/see.ts";
 import { lessonPath } from "../social/talk.ts";
 import { TAGS, type TagBook, type TagRow, tagBook } from "./tags.ts";
@@ -141,7 +141,7 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean },
       return {
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
-        ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level } : {}),
+        ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
         views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),

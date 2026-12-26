@@ -5,7 +5,7 @@
 import { api, errorText, mutate, RequestError, refresh } from "@kit/data";
 import { flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT } from "@shared/depot.ts";
-import { type LevelChoice, levelText, type LockerFile, type LockerFilePage, type LockerFolder, type LockerMine, type LockerView } from "@shared/locker.ts";
+import { justMembers, type LevelChoice, levelWord, type LockerFile, type LockerFilePage, type LockerFolder, type LockerMine, type LockerView } from "@shared/locker.ts";
 import { uploadLater } from "../files/uploads.ts";
 import { frameOf } from "./frame";
 import { change, dropDir, putIn, recount, takeOut, under } from "./core.ts";
@@ -16,6 +16,7 @@ export const pagePath = (file: string): string => `/locker/files/${file}`;
 
 type Paint = (v: LockerView) => LockerView;
 type Done = { undo?: UndoInfo | null };
+const shown = (to: LevelChoice) => ({ level: to.level, all: justMembers(to.rule) || undefined }) as const;
 /** files＝這幾個檔案的頁面也要改成 to。 */
 async function act<T extends Done>(owner: string, paint: Paint, run: () => Promise<T>, files: readonly string[] = [], to: Partial<LockerFile> = {}): Promise<T | null> {
   const sent = run();
@@ -45,12 +46,12 @@ async function batches(files: readonly LockerFile[], one: (part: LockerFile[]) =
 }
 
 export const setLevel = (owner: string, files: readonly LockerFile[], to: LevelChoice): Promise<void> =>
-  batches(files, (part) => act(owner, (v) => change(v, setOf(part), { level: to.level, pending: undefined }), () => api<Done>("POST", "/locker/level", { files: ids(part), ...to, owner }), ids(part), { level: to.level, pending: undefined }));
+  batches(files, (part) => act(owner, (v) => change(v, setOf(part), { ...shown(to), pending: undefined }), () => api<Done>("POST", "/locker/level", { files: ids(part), ...to, owner }), ids(part), { level: to.level, pending: undefined }));
 /** 資料夾：裡面每一層的資料夾和檔案一起改。 */
 export function setFolderLevel(owner: string, folder: LockerFolder, to: LevelChoice): Promise<unknown> {
   const paint: Paint = (v) => {
     const dirs = under(v.folders, folder.id);
-    return { ...v, folders: v.folders.map((d) => (dirs.has(d.id) ? { ...d, level: to.level } : d)), files: v.files.map((f) => (dirs.has(f.folder) ? { ...f, level: to.level } : f)) };
+    return { ...v, folders: v.folders.map((d) => (dirs.has(d.id) ? { ...d, ...shown(to) } : d)), files: v.files.map((f) => (dirs.has(f.folder) ? { ...f, ...shown(to) } : f)) };
   };
   return act(owner, paint, () => api<Done>("POST", "/locker/level", { folders: [folder.id], ...to, owner }));
 }
@@ -93,7 +94,7 @@ export async function addFiles(owner: string, picked: readonly Picked[], folder:
         ok += done.items.length;
         await putFiles(owner, done.items);
         for (const f of done.items) {
-          level = levelText(f.level).title;
+          level = levelWord(f).title;
           // 影片的縮圖：手機裡就有原檔，當場擷取一格最快，不用等伺服器。
           if (f.kind === "video" && !f.thumb) void sendFrame(owner, f, p.file);
         }

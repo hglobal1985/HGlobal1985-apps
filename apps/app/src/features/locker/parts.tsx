@@ -3,7 +3,7 @@ import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
-import { type LockerFile, type LockerFolder, type LockerLevel, levelText } from "@shared/locker.ts";
+import { type LockerFile, type LockerFolder, type LockerLevel, levelText, levelWord } from "@shared/locker.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
 import { AddButton } from "../lists/add.tsx";
@@ -167,7 +167,7 @@ export function FolderRow({ folder: d, href, onPress, onMenu, right }: { folder:
             {d.name}
           </Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {`${d.n} 個・${levelText(d.level).short}`}
+            {`${d.n} 個・${levelWord(d).short}`}
           </Text>
         </View>
       </Press>

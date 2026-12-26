@@ -10,7 +10,7 @@ import { through, useLayout, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
 import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
-import { levelText, type LockerFilePage } from "@shared/locker.ts";
+import { levelWord, type LockerFilePage } from "@shared/locker.ts";
 import { clock } from "@shared/time.ts";
 import { needNow } from "@/shell/slots.ts";
 import { Blur } from "../play/player/controls.tsx";
@@ -79,11 +79,11 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel }: Prop
             <IconButton icon="chevron-back" label="返回" color="white" onPress={() => pressBack(up)} />
           </Dark>
           {d.edit ? (
-            <Press label={`誰看得到：${levelText(f.level).title}，按了可以改`} onPress={onLevel} hitSlop={6}>
+            <Press label={`誰看得到：${levelWord(f).title}，按了可以改`} onPress={onLevel} hitSlop={6}>
               <Dark style={{ flexDirection: "row", gap: 5, height: 34, paddingHorizontal: 12 }}>
                 <Icon name={levelIcon(f.level)} size={16} color="white" fixed />
                 <Text fixed bold style={{ color: "white", fontSize: 14, lineHeight: 20 }}>
-                  {f.pending ? "還沒選誰看得到" : levelText(f.level).title}
+                  {f.pending ? "還沒選誰看得到" : levelWord(f).title}
                 </Text>
                 <Icon name="chevron-down" size={14} color="white" fixed />
               </Dark>

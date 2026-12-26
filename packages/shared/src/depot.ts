@@ -92,6 +92,7 @@ export type DepotFile = {
   lock?: { why: GateWhy | "level"; text: string };
   /** 直接放進來的：誰看得到。 */
   level?: LockerLevel;
+  all?: true;
   /** 看過、下載過幾次。 */
   views: number;
   downloads: number;

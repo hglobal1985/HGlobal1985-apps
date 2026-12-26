@@ -3,15 +3,16 @@ import { useMemo, useState } from "react";
 import { useViewer } from "@kit/session";
 import { Button, EditSheet, Field, flashText, Fold, FormBlock, pasteText, type Picked, Select, SheetRow, Text } from "@kit/ui";
 import { httpsUrl } from "@shared/links.ts";
-import { type LevelChoice, levelText, type LockerFolder } from "@shared/locker.ts";
+import { type LevelChoice, levelWord, justMembers, type LockerFolder } from "@shared/locker.ts";
 import { treeOf } from "../locker/core.ts";
 import { LevelSheet } from "../locker/level-sheet.tsx";
 import { addFiles, addLink } from "./acts.ts";
 import { hintsOf } from "./core.ts";
 import { TagPicker, useTags } from "./tag-picker.tsx";
 
-/** 檔案庫沒有「有連結的人」和「我的團隊」。 */
-export const DEPOT_LEVELS = ["public", "private"] as const;
+/** 檔案庫沒有「有連結的人」和「我的團隊」；平常是所有會員。 */
+export const DEPOT_LEVELS = ["all", "public", "private"] as const;
+const nameOf = (to: LevelChoice): string => levelWord({ level: to.level, ...(justMembers(to.rule) ? { all: true as const } : {}) }).title;
 type Props = { /** 沒給就是加一個連結。 */ files?: readonly Picked[]; folder: string; folders: readonly LockerFolder[]; /** 從標籤頁放的：先貼上那一個。 */ tag?: number; onClose: () => void };
 export function PutSheet({ files, folder: here, folders, tag, onClose }: Props) {
   const fixed = !!useViewer()?.founder;
@@ -29,7 +30,7 @@ export function PutSheet({ files, folder: here, folders, tag, onClose }: Props) 
   const link = !files;
   const why = link && !httpsUrl(url.trim()) ? (url.trim() ? "網址格式不正確，請複製完整的網址" : "先貼上網址") : undefined;
   const inside = folders.find((d) => d.id === folder);
-  const says = fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : to ? levelText(to.level).title : inside ? `和資料夾一樣：${levelText(inside.level).title}` : "全部會員";
+  const says = fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : to ? nameOf(to) : inside ? `和資料夾一樣：${levelWord(inside).title}` : "所有會員";
   const save = async () => {
     const at = { folder, to, tags, note: note.trim() };
     if (link) return addLink(url.trim(), name.trim(), at);
@@ -65,7 +66,7 @@ export function PutSheet({ files, folder: here, folders, tag, onClose }: Props) 
       <Fold title="備註" sub="只有管理員看得到">
         <Field value={note} onChange={setNote} multiline rows={3} max={500} placeholder="例如：客戶版，不要外傳" />
       </Fold>
-      {asking ? <LevelSheet title="誰看得到" now={{ level: to?.level ?? null }} picks={DEPOT_LEVELS} onPick={setTo} onClose={() => setAsking(false)} /> : null}
+      {asking ? <LevelSheet title="誰看得到" now={to ?? (inside ? { level: null } : { level: "custom", rule: { members: true } })} picks={DEPOT_LEVELS} onPick={setTo} onClose={() => setAsking(false)} /> : null}
     </EditSheet>
   );
 }
