@@ -10,7 +10,7 @@
  * YouTube 是真的連到 YouTube 播；其他影片是自己畫的示範片（每秒 600 Kb）。
  */
 import { writeFileSync } from "node:fs";
-import { flick, launch, middle, nextReady, phone, PHONES, press, sleepSw, tab, wait } from "./measure.mjs";
+import { flick, launch, middle, nextReady, phone, PHONES, sleepSw, tab, toHome, wait } from "./measure.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -57,6 +57,7 @@ const LIMITS = {
   "短影音：滑動時最慢的一格": [50, "ms"],
   "短影音：滑到先準備好的 YouTube": [2000, "ms"],
   "換頁：短影音到首頁": [200, "ms"],
+  "換頁：看 12 秒才到首頁": [200, "ms"],
   "首頁：看得到內容（第一次）": [1500, "ms"],
   "課程頁：看得到內容（第一次）": [1500, "ms"],
 };
@@ -111,14 +112,14 @@ await item("短影音：從自己的短片滑到 YouTube", async (ctx) => {
   }
   throw new Error("滑了 6 支都沒有 YouTube");
 });
-await item("換頁", async (ctx) => {
-  const { p } = await watchFirst(ctx, "/");
-  if (!(await p.until(() => document.querySelector("#root")?.childElementCount > 0, null, 15_000))) throw new Error("App 沒有載入");
-  await wait(3000);
-  await press(p, '#stage .nv a[data-t="home"], #root [role="tab"][aria-label="首頁"]');
-  await p.until(() => document.getElementById("stage").hidden, null, 5000);
-  return { "換頁：短影音到首頁": await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(performance.now() - window.__up))))) };
-});
+// 剛打開就換，和看了一陣子才換（背後的 YouTube、下一支都在準備）是兩種情形，都要量。
+for (const [name, ms] of [["短影音到首頁", 3000], ["看 12 秒才到首頁", 12_000]])
+  await item(`換頁：${name}`, async (ctx) => {
+    const { p } = await watchFirst(ctx, "/");
+    if (!(await p.until(() => document.querySelector("#root")?.childElementCount > 0, null, 15_000))) throw new Error("App 沒有載入");
+    await wait(ms);
+    return { [`換頁：${name}`]: await toHome(p) };
+  });
 for (const [name, path] of [["首頁", "/home"], ["課程頁", "/night/2026"]])
   await item(`${name}：第一次打開`, async (ctx) => {
     const p = await tab(ctx);

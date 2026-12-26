@@ -450,11 +450,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       cls(root, "bk", false);
       snd.renew();
       if (!opened) return open();
-      aw.wake();
+      aw.wake(), setTimeout(prepare, 600);
     },
     hide(quiet = false) {
       if (!shown && !(quiet && behind)) return;
-      aw.sleep(quiet);
+      aw.sleep(quiet), pl.rest();
       shown = false;
       behind = !aw.asleep();
       // 還要繼續播聲音的：墊在 App 後面就好，藏起來有些手機會停。
