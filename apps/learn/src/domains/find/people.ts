@@ -1,6 +1,6 @@
 /** 人物：在看得到的課裡上過台、寰宇的人（非寰宇的只有超級管理員看得到）。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { rows, st } from "../../kernel/db.ts";
+import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import type { FindPerson } from "../../shared.ts";
 import { type Person, pubUrl } from "../catalog/index.ts";

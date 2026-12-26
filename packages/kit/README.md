@@ -42,6 +42,8 @@ export default function CenterPage() {
 | `upload(路徑, 檔案, { onProgress, signal })` | 上傳，看得到進度、可以取消 |
 | `withQuery("/find", { q, page })` | 組網址參數，空的自動略過 |
 
+- 看過的（課程、系列、中心、清單、課表…）會自己存在手機裡：再打開先畫上次的、背後換新的；沒網路時照樣看得到。哪些可以存寫在 `src/data/shelf-rules.ts`，新的網址要能離線看就加在那裡。
+- 講義、圖片這種檔案要自己存：看過一次叫 `keepDoc(檔案編號, 會員編號, 網址, 大小)`；打開時抓不到再拿 `keptDoc(檔案編號, 會員編號)`（給一個可以直接打開的網址，沒存過是 null）。會員編號用 `mine()`。
 - `loading` 只有「完全沒有東西可以看」才是 true；有舊資料時照常顯示舊的，`busy` 是 true。
 - `error`／`fail`：有舊資料時 `error` 是 null，不要把畫面換成錯誤頁。
 - 會員中心忙（`identity_busy`）會自動等一下再送，畫面不用處理。
@@ -63,10 +65,13 @@ export default function CenterPage() {
 | `useUnsaved(dirty, { save, discard })` | 填到一半的整頁：離開時自動問「發布／放棄／繼續編輯」 |
 | `attempt(() => router.push("/x"))` | 會離開這一頁的按鈕：填到一半會先問 |
 | `leavePage("/me")` | 存好了要回上一頁；從外面直接打開、沒有上一頁時去 `/me` |
+| `const [tab, setTab] = useStay("tab", "about")` | 要記得的狀態（哪個分頁、展開沒、篩選什麼）：重新整理、主畫面 App 重開、按上一頁回來都還在。捲到哪裡是自動記的，不用寫 |
+| `keepStay("player", () => ({ id, sec }))`、`takeStay("player")` | 離開那一刻才算得出來的（播到第幾秒）；回來時拿一次。拿到以後**不可以自動開始播** |
 
 ## 主題 `@kit/theme`
 
 `const { c, fs, sz, sp } = useTheme()`：`c.accent` 顏色、`fs(17)` 字級、`sz(24)` 圖示和高度、`sp(12)` 間距；放大倍數（平板、簡單畫面、跟著手機字體）都算好了。**不寫色碼、不自己乘倍數、不寫 zIndex 數字（用 `z`）。**
+蓋在畫面上、只有裡面的按鈕要按得到的外層，樣式加 `through`（寫 `pointerEvents: "box-none"` 在網頁上沒有用）。
 `useLayout()`：`{ width, large, split, side, aside, cardCols, gutter, readMax, wideMax }`。`large`＝平板以上、`split`＝可以分兩欄。不要寫死欄數。
 
 ## 元件 `@kit/ui`
@@ -86,7 +91,7 @@ export default function CenterPage() {
 | `Text` | `variant`：display 28、title 20、headline 17 粗、body 16、callout 14、caption 13、tiny 12 粗；`tone`：muted accent danger warning success onAccent；`lines` 最多幾行 |
 | `Button` | `label sub icon variant loading fullWidth why`。variant：primary（一頁最多一個）secondary ghost danger cancel dangerSolid register alertOutline。`why`＝灰色不能按的原因 |
 | `IconButton` | 只有圖示；`label` 一定要給；`badge` 紅色數字 |
-| `Press` | 自己排版的可按區塊。`href` 會換頁、手指一碰就先下載那一頁；`squeeze="row"` 整列用 |
+| `Press` | 自己排版的可按區塊，一定要給 `label`（念給看不見的人聽、測試也靠它找）。`href` 會換頁、手指一碰就先下載那一頁；`squeeze="row"` 整列用 |
 | `Icon` | `name` 是 Ionicons 名稱，`ph-` 開頭是 Phosphor（`ph-star`、`ph-star-fill`、`ph-star-bold`），`hg-` 是自己畫的。打錯名稱型別檢查會說 |
 | `Pill` `OutlinePill`＋`PillRow` `CountPill` | 狀態小標籤；並排膠囊（一定同一列）；數量（`tone="danger"` 未讀紅字） |
 
@@ -134,7 +139,9 @@ export default function CenterPage() {
 | `EmptyState` | 什麼都沒有：一句話＋下一步 |
 | `LoginPrompt` `MemberOnly` | 登入後才能用 |
 | `lazyPart(() => import("./x"))` | 大面板、少用的東西用到才下載（檔案要 `export default`） |
-| `shareLink` `copyText` `shareIcon()` | 分享、複製 |
+| `shareLink` `copyText` `shareIcon()` | 分享、複製（課程、中心、清單用 `@/features/share/share-button` 的 `ShareButton`，會照後台的分享文字） |
+| `saveFile(網址, 檔名)` | 存檔案到手機（報名名單、照片、講義） |
+| `SortList` | 拖著排順序的清單；每列也有上移、下移 |
 
 ## 佈景 `@kit/skin`
 
@@ -142,6 +149,7 @@ export default function CenterPage() {
 
 ## 聲音、震動 `@kit/feel`
 
+全站同一時間只有一個東西在出聲：自己放聲音的（影片、聽課、錄音）要先 `const done = takeVoice("名字", 被別人搶走時怎麼停)`，停了叫 `done()`；背景音樂會自己讓開。
 按鈕自己會出聲，不用寫。按讚 `feel("like")`、完成 `feel("done")`、不行 `feel("error")`。放葉子慶祝：`useSkin().cheer("lesson")`。
 
 ## 規矩

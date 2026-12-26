@@ -30,6 +30,7 @@ test("真的路由檔：五個分頁、大門、設定、管理中心都找得�
 const SOON = [
   "/admin/schedules", "/admin/parking", "/admin/review-rules", "/admin/reg-stats", "/admin/albums", "/admin/list-backdrops", "/admin/list-limits", "/admin/center-tabs",
   "/admin/heads", "/admin/tasks", "/admin/badges", "/admin/rank", "/admin/search", "/admin/chat", "/admin/notices", "/admin/line", "/admin/watches", "/admin/schedule-remind",
+  "/admin/locker", "/admin/channel",
 ];
 test("後台選單上的每一頁，在 pages/admin/ 都有檔", () => {
   const find = matcher(admin);

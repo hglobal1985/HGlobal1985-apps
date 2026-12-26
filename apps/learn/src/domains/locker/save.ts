@@ -9,7 +9,7 @@ import { fail, randomText, sha256 } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { readLater } from "../albums/texts.ts";
 import { type Blob, putBlob, setThumb } from "../files/blobs.ts";
-import { codeStmt, giveCode, newCodes } from "./codes.ts";
+import { giveCode, newCodes } from "./codes.ts";
 import { pressPhoto } from "./press.ts";
 import { type Owner, mustFit } from "./quota.ts";
 
