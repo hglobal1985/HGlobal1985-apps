@@ -31,7 +31,7 @@ test("正式上線從頭到尾：正式站第一次才跑到的先試過，停�
   const r = await w.launch(dir, "--now");
   assert.equal(r.code, 0, r.out);
   assert.equal(state(w.cloud), "開開");
-  const order = ["guard", "部署 hglobal-roster", "上傳 learn（停機，試傳）", "部署 learn-edge（1 條路由）", /^run\.mjs \S*try/, /^old-links/, /^files\/copy/, "hglobal-id → 停機", "learn → 停機", "部署 learn-edge（14 條路由）", /^pull.*--still$/, /^run\.mjs \S*final/, /^push\.mjs/, /^pull.*--same$/, "hglobal-id → 新網站", "learn → 新網站", "learn 排程 * * * * *", "部署 learn-legal"].map(at);
+  const order = ["guard", "部署 hglobal-roster", "上傳 learn（停機，試傳）", "部署 learn-edge（1 條路由）", /^run\.mjs \S*try/, /^old-links/, /^files\/copy/, "hglobal-id → 停機", "learn → 停機", "部署 learn-edge（15 條路由）", /^pull.*--still$/, /^run\.mjs \S*final/, /^push\.mjs/, /^pull.*--same$/, "hglobal-id → 新網站", "learn → 新網站", "learn 排程 * * * * *", "部署 learn-legal"].map(at);
   assert.ok(order.every((n) => n >= 0), `少做了：${order}`);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.equal(times(/^push/), 1);
@@ -192,7 +192,7 @@ test("停機中換回舊網站：程式、排程、路由都回到停機前那�
   const again = w.cloud.updateOld();
   w.cloud.tool.set("push.mjs", () => ({ code: 1 }));
   assert.equal((await w.launch(dir, "--now")).code, 1);
-  assert.equal(w.cloud.routes.length, 14);
+  assert.equal(w.cloud.routes.length, 15);
   const r = await w.launch(dir, "--undo");
   assert.equal(r.code, 0, r.out);
   assert.equal(state(w.cloud), "舊舊");

@@ -6,9 +6,11 @@
  *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
  *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
+ *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
+import { type Run, skinFor } from "../../../../packages/shared/src/festival.ts";
 import { patch } from "./patch.ts";
 
 patch();
@@ -42,7 +44,7 @@ if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) {
 }
 
 // ① 不可以直接拿寬比高：鍵盤打開時 iPhone 的高度會變矮，直拿會被當成橫拿。
-type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean };
+type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; away?: unknown };
 const prefs = read<Prefs>("hg:prefs:v1");
 const night = matchMedia("(prefers-color-scheme: dark)");
 const turn = () => {
@@ -57,6 +59,17 @@ const turn = () => {
 turn();
 for (const k of ["resize", "orientationchange"]) addEventListener(k, turn);
 night.addEventListener?.("change", turn);
+
+// ⑧ 時間用手機的：存在手機裡的舊頁，過了節也會自己換回來。也存一份給「沒有網路」那一頁用（apps/learn/src/shell/down.ts）。
+try {
+  const fest = root.dataset.fest;
+  if (fest) localStorage.setItem("hg:fest", fest);
+  else localStorage.removeItem("hg:fest");
+  const skin = skinFor(JSON.parse(root.dataset.fest ?? "[]") as Run[], Array.isArray(prefs?.away) ? (prefs.away as string[]) : [], Date.now());
+  if (skin !== "classic") root.dataset.skin = skin;
+} catch {
+  /* 看不懂就照平常的 */
+}
 
 // ② 舊網站的「至尊模式」沿用成「簡單畫面」。
 const elder = prefs ? null : read<{ on?: boolean; size?: number; followSystem?: boolean }>("elder-mode:v1");

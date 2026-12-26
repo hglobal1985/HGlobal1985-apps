@@ -35,7 +35,7 @@ export const tasksIn = (g: TodoGroup): Task[] =>
 export function tasksOf(d: TodayPage, later: readonly string[] = []): Task[] {
   const list: Task[] = d.groups.flatMap(tasksIn);
   list.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  const look = { decide: "ph-hand-pointing-fill", quota: "ph-gauge-fill", error: "ph-warning-fill" } as const;
+  const look = { decide: "ph-hand-tap-fill", quota: "ph-gauge-fill", error: "ph-warning-fill" } as const;
   const tint = { decide: "blue", quota: "gray", error: "red" } as const;
   for (const w of d.alerts) list.push({ key: `watch:${w.kind}`, kind: "watch", label: "提醒你", icon: look[w.group], tint: tint[w.group], title: w.label, lines: [w.note || `${w.n} 筆`], at: null, link: w.link, pic: null, main: w.fix ? { label: w.fix, path: `/admin/watches/${w.kind}/fix` } : null, no: null, more: [] });
   const wait = (t: Task) => later.lastIndexOf(t.key);

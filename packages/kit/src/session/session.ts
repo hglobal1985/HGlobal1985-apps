@@ -4,6 +4,7 @@
  *   const viewer = useViewer();                 // 沒登入、還在認都是 null；要分清楚就用 state
  * 登入憑證在伺服器給的 Cookie 裡，網頁程式讀不到也不用管。
  */
+import type { Run } from "../../../shared/src/festival.ts";
 import type { SettingKey, SettingValue } from "../../../shared/src/settings/index.ts";
 import { api, wireApi } from "../data/client.ts";
 import { RequestError } from "../data/errors.ts";
@@ -23,6 +24,8 @@ const CHECKED_KEY = "hg:old-login-checked";
 export const sessionStore = createStore<Session>({ state: "unknown", viewer: null, viewAs: null });
 /** 前台一打開就要用到的設定（伺服器跟著開機資料一起給）。 */
 export const frontStore = createStore<NonNullable<Boot["front"]>>({});
+/** 接下來幾個月的節日佈景（skin/fest.ts 照著換）。 */
+export const festivalStore = createStore<readonly Run[]>([]);
 /** 伺服器現在是哪一版（git 編號）；和這一頁的不一樣就是有新版了。 */
 export const serverVersion = createStore("");
 
@@ -42,6 +45,7 @@ function become(next: Session): void {
 }
 function take(boot: Boot, oldLogin: boolean, kept = false): void {
   if (boot.front) frontStore.set(boot.front);
+  if (boot.festivals && JSON.stringify(boot.festivals) !== JSON.stringify(festivalStore.get())) festivalStore.set(boot.festivals);
   if (boot.sha && !kept) serverVersion.set(boot.sha);
   become(decide(boot, { oldLogin, viewAs: viewAs() }));
   seedData(boot.data, kept);

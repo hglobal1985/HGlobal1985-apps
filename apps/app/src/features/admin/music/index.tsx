@@ -1,12 +1,13 @@
-/** 背景音樂：開關、大小聲、哪幾首、順序。試聽當場就播，按「發布」會員才會聽到。 */
+/** 背景音樂：開關、大小聲、每一款佈景各放哪幾首、順序。試聽當場就播，按「發布」會員才會聽到。 */
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { errorText, upload } from "@kit/data";
 import { canMusic } from "@kit/feel";
 import { music } from "@kit/feel/music";
 import { useTheme } from "@kit/theme";
-import { Button, Field, flashText, FormBlock, Icon, IconButton, pickFiles, Slider, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
-import { MUSIC_MAX, MUSIC_MB, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
+import { Button, Field, flashText, FormBlock, Icon, IconButton, pickFiles, Slider, SegmentTabs, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
+import { skinName } from "@shared/festival.ts";
+import { MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 
@@ -14,7 +15,7 @@ type P = { v: MusicSettings; set: (patch: Partial<MusicSettings>) => void };
 
 export default function MusicPage() {
   return (
-    <SettingPage<MusicSettings> code="music" why={(v) => (v.list.some((x) => !x.title.trim()) ? "每一首都要有名字" : undefined)}>
+    <SettingPage<MusicSettings> code="music" why={(v) => ([v.list, ...Object.values(v.more)].flat().some((x) => !x.title.trim()) ? "每一首都要有名字" : undefined)}>
       {(v, set) => <Cols left={<List v={v} set={set} />} right={<How v={v} set={set} />} />}
     </SettingPage>
   );
@@ -40,11 +41,16 @@ function useTry(volume: number) {
   };
   return { now, toggle };
 }
-function List({ v, set }: P) {
+/** 平常放的一份、節日佈景各自一份，用上面的分頁切換。 */
+const LISTS = ["", ...MUSIC_SKINS].map((key) => ({ key, label: key ? skinName(key) : "平常" }));
+function List({ v, set: put }: P) {
+  const [skin, setSkin] = useState("");
+  const list = skin ? (v.more[skin] ?? []) : v.list;
+  const set = (next: MusicItem[]) => put(skin ? { more: { ...v.more, [skin]: next } } : { list: next });
   const { c, sp, sz } = useTheme();
   const { now, toggle } = useTry(v.volume);
   const [sending, setSending] = useState<number | null>(null);
-  const change = (id: string, patch: Partial<MusicItem>) => set({ list: v.list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const change = (id: string, patch: Partial<MusicItem>) => set(list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const add = async () => {
     const [f] = await pickFiles({ accept: "audio/*,.mp3,.m4a" });
     if (!f) return;
@@ -54,7 +60,7 @@ function List({ v, set }: P) {
     try {
       const { key } = await upload<{ key: string }>("/admin/music/files", f.file, { onProgress: setSending });
       const title = [...f.name.replace(/\.\w+$/, "").trim()].slice(0, MUSIC_TITLE).join("") || "新的音樂";
-      set({ list: [{ id: key, key, title, on: true }, ...v.list] });
+      set([{ id: key, key, title, on: true }, ...list]);
     } catch (e) {
       flashText(errorText(e), "bad");
     } finally {
@@ -62,12 +68,13 @@ function List({ v, set }: P) {
     }
   };
   return (
-    <FormBlock title="輪流播這幾首" hint="照這個順序一首接一首。按住左邊的點可以拖著換順序。" right={<Text variant="caption" tone="muted">{`${v.list.filter((x) => x.on).length} 首`}</Text>}>
+    <FormBlock title="輪流播這幾首" hint="照這個順序一首接一首。按住左邊的點可以拖著換順序。" right={<Text variant="caption" tone="muted">{`${list.filter((x) => x.on).length} 首`}</Text>}>
+      {LISTS.length > 1 ? <SegmentTabs options={LISTS} value={skin} onChange={setSkin} /> : null}
       <SortList
-        items={v.list}
+        items={list}
         keyOf={(x) => x.id}
         label={(x) => x.title}
-        onChange={(list) => set({ list })}
+        onChange={set}
         render={(x) => (
           <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6), minHeight: sz(60), paddingVertical: sp(6) }}>
             {now?.id === x.id && !now.ready ? (
@@ -80,14 +87,14 @@ function List({ v, set }: P) {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Field value={x.title} max={MUSIC_TITLE} onChange={(title) => change(x.id, { title })} />
             </View>
-            {x.key ? <IconButton icon="trash-outline" label={`拿掉「${x.title}」`} onPress={() => set({ list: v.list.filter((y) => y.id !== x.id) })} /> : null}
+            {x.key ? <IconButton icon="trash-outline" label={`拿掉「${x.title}」`} onPress={() => set(list.filter((y) => y.id !== x.id))} /> : null}
             <Switch label={`播「${x.title}」`} value={x.on} onChange={(on) => change(x.id, { on })} />
           </View>
         )}
       />
-      <Button fullWidth variant="secondary" icon="add" loading={sending !== null} disabled={v.list.length >= MUSIC_MAX} label={sending !== null ? `上傳中 ${Math.round(sending * 100)}%` : "加一首自己的音樂"} onPress={() => void add()} />
+      <Button fullWidth variant="secondary" icon="add" loading={sending !== null} disabled={sending !== null || list.length >= MUSIC_MAX} label={sending !== null ? `上傳中 ${Math.round(sending * 100)}%` : "加一首自己的音樂"} onPress={() => void add()} />
       <Text variant="caption" tone="muted">
-        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本的三首是網站自己合成的，沒有版權問題，也不佔空間。`}
+        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本就有的是網站自己合成的，沒有版權問題，也不佔空間。${skin ? `換成「${skinName(skin)}」的時候放這一份。` : ""}`}
       </Text>
     </FormBlock>
   );

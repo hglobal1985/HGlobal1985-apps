@@ -9,6 +9,7 @@ import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
 import type { StageBoot } from "../../../app/stage/run/boot.ts";
 import { FRAME_END, frameHtml, TAB_SKELETON, TAB_TITLE, type Skeleton } from "../../../app/stage/view/frame.ts";
 import { esc } from "../../../app/stage/view/text.ts";
+import { type Fest, NO_FEST } from "./fest.ts";
 import { bootBlock, headHtml } from "./head.ts";
 import { pageFiles, type BootData, type Meta, type ShellAssets, type Who } from "./types.ts";
 
@@ -33,6 +34,7 @@ export type FramePage = {
   real?: string;
   /** 短網址查到是哪一種頁。 */
   kind?: AtKind;
+  fest?: Fest;
 };
 
 /** 網址 → 骨架的樣子（猜錯也沒關係，只是先墊著的灰色塊）。 */
@@ -53,11 +55,11 @@ export function frameRest({ assets: a, boot, who, unread, real = "", kind, meta 
   return `${real}${FRAME_END}${early("script", pageFiles(a, pathOf(meta.url), kind))}${bootBlock(boot, hg)}<script>${a.frameJs}</script></body></html>`;
 }
 export function frameTop(o: Omit<FramePage, "boot" | "who" | "ua">): string {
-  const { assets: a, tab } = o;
+  const { assets: a, tab, fest = NO_FEST } = o;
   const path = pathOf(o.meta.url);
   const first = !!tab && TABS.some((t) => t.key === tab && t.path === path);
-  const hints = early("style", a.app.css) + early("script", a.app.js);
+  const hints = early("style", a.app.css) + early("script", [...a.app.js, ...fest.files]);
   const frame = frameHtml({ tab, title: o.title ?? (first ? TAB_TITLE[tab!] : o.meta.title), sub: o.sub, back: o.back ?? !first, skeleton: o.skeleton ?? skeletonOf(path, tab), unread: o.unread });
-  return `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta: o.meta, assets: a, css: a.frameCss, hints })}<body><div id="root"></div>${frame}`;
+  return `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta: o.meta, skin: fest.skin, assets: a, css: a.frameCss + fest.css, hints })}<body><div id="root"></div>${frame}`;
 }
 export const framePage = (o: FramePage): string => frameTop(o) + frameRest(o);

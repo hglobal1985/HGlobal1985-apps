@@ -1,4 +1,4 @@
-/** 小樹長什麼樣子：App（packages/kit 的 skin/classic/tree.tsx）和伺服器先畫的首頁用同一份，換手時才看不出來。 */
+/** 小樹長什麼樣子：App（packages/kit 的 skin/tree.tsx）和伺服器先畫的首頁用同一份，換手時才看不出來。 */
 export const TREE_BOX = "46 26 100 122";
 /** 土堆：兩個橢圓。 */
 export const TREE_SOIL = [{ cx: 96, cy: 132, rx: 34, ry: 9, fill: "#8A5A2B" }, { cx: 96, cy: 129, rx: 27, ry: 6, fill: "#A9713B" }] as const;

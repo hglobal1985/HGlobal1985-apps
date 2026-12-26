@@ -19,6 +19,7 @@ export const spanOf = (l: Layout, w: number): [number, number] => [Math.floor(-l
 
 export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const k = makePlants(dark);
+  const hills = (dark && g.dusk) || (g.hills.map(k.H) as Garden["hills"]);
   const rnd = seeded(g.seed);
   const [x0, x1] = spanOf(l, w);
   const wide = x1 - x0;
@@ -75,7 +76,7 @@ export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
 
   // 門裡：暖光與翻開的書；小樹苗另外一層，門開了才長出來（和 App 圖示同一株）。
   const inside = `<path d="${archPath(HW)}" fill="url(#in)"/><g clip-path="url(#cp)">${[-60, -40, -20, 0, 20, 40, 60].map((a) => `<path d="M180 270L168 90H192Z" fill="#fff" opacity=".42" transform="rotate(${a} 180 270)"/>`).join("")}<g transform="translate(180 306) scale(.72)"><path d="M0 2C-24-18-54-22-78-14V-2C-52-10-24-4 0 14C24-4 52-10 78-2V-14C54-22 24-18 0 2Z" fill="#D9A62B"/><path d="M0-2C-24-22-54-26-76-20V-8C-52-14-24-10 0 8C24-10 52-14 76-8V-20C54-26 24-22 0-2Z" fill="#FFFDF4"/></g></g>`;
-  const sprout = `<defs><linearGradient id="lf">${stop(0, "#D9E84A")}${stop(1, "#3F9A4E")}</linearGradient></defs><g transform="translate(180 306) scale(.72)"><path d="M0-6C0-40-2-62 0-92" stroke="#3F9A4E" stroke-width="7" stroke-linecap="round" fill="none"/><g transform="translate(0 -80)"><path d="${LEAF}" fill="url(#lf)"/><g transform="scale(-1.12 1.12)"><path d="${LEAF}" fill="#5DB34E"/><path d="M-4-2C-22-10-38-20-54-30" stroke="#E9F7C8" stroke-width="2" fill="none" opacity=".7"/></g></g></g>`;
+  const sprout = g.sprout ?? `<defs><linearGradient id="lf">${stop(0, "#D9E84A")}${stop(1, "#3F9A4E")}</linearGradient></defs><g transform="translate(180 306) scale(.72)"><path d="M0-6C0-40-2-62 0-92" stroke="#3F9A4E" stroke-width="7" stroke-linecap="round" fill="none"/><g transform="translate(0 -80)"><path d="${LEAF}" fill="url(#lf)"/><g transform="scale(-1.12 1.12)"><path d="${LEAF}" fill="#5DB34E"/><path d="M-4-2C-22-10-38-20-54-30" stroke="#E9F7C8" stroke-width="2" fill="none" opacity=".7"/></g></g></g>`;
   const portal = `<defs><radialGradient id="in" cx=".5" cy=".6" r=".7">${stop(0, "#FFFBE6")}${stop(0.6, "#FFE7A0")}${stop(1, dark ? "#F2B544" : "#FFD36B")}</radialGradient><linearGradient id="pa" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="318" y2="${GROUND}">${stop(0, path)}${stop(0.5, path)}${stop(1, path, 0)}</linearGradient><clipPath id="cp"><path d="${archPath(HW)}"/></clipPath></defs>`;
   const frame = `<path d="${archPath(HW + 15)}" fill="${k.W(g.frame)}"/><path d="${archPath(HW + 10)}" fill="none" stroke="${k.W(mix(g.frame, "#ffffff", 0.25))}" stroke-width="2"/>`;
   const front = g.front(k, planter("front", 3, x0, x1)); // 直接回傳的（石板）畫在小路上
@@ -86,11 +87,11 @@ export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const cloud = `<g transform="translate(38 28)" fill="${dark ? "#2C5560" : "#fff"}" opacity="${dark ? 0.55 : 0.94}"><ellipse rx="37" ry="12"/><circle cx="-14" cy="-9" r="13"/><circle cx="10" cy="-12" r="16"/></g>`;
 
   const layers: Layer[] = [
-    { key: "back", box: [x0, top, wide, GROUND - top], svg: `${dark ? stars(density, 5) + moon : sun}${hill(236, 30, k.H(g.hills[0]))}${far}${hill(272, -20, k.H(g.hills[1]))}${mid}${hill(306, 10, k.H(g.hills[2]))}${behind}` },
+    { key: "back", box: [x0, top, wide, GROUND - top], svg: `${dark ? stars(density, 5) + moon : sun}${hill(236, 30, hills[0])}${far}${hill(272, -20, hills[1])}${mid}${hill(306, 10, hills[2])}${behind}` },
     ...(dark ? [{ key: "stars", box: [x0, top, wide, 215 - top] as Layer["box"], svg: stars(Math.round(density / 3), 9) }] : []),
     { key: "cloud", box: [0, 0, 76, 41], svg: cloud },
     { key: "rear", box: [x0, 172, wide, 170], svg: flush("back0") + flush("backf") },
-    { key: "portal", box: [X - 112, 80, 224, GROUND - 80], svg: portal + frame + inside + road + `<path d="M${pts.map((p) => `${n1(p[0])} ${n1(p[1])}`).join("L")}" fill="none" stroke="${k.g4}" stroke-width="3"/>${leaves}` },
+    { key: "portal", box: [X - 112, 80, 224, GROUND - 80], svg: portal + frame + inside + road + `<path d="M${pts.map((p) => `${n1(p[0])} ${n1(p[1])}`).join("L")}" fill="none" stroke="${k.g4}" stroke-width="3"/>${leaves}${g.cap ?? ""}` },
     { key: "bloom", box: [X - 90, 80, 180, 246], svg: bloom },
     { key: "sprout", box: [X - 56, 212, 112, 94], svg: sprout },
     { key: "glow", box: [X - 150, 82, 300, GROUND - 82], svg: glow },
@@ -103,5 +104,5 @@ export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const half = w / l.strip.scale / 2 + 10;
   g.strip(k, planter("strip", 2, 195 - half, 195 + half));
   const strip = ["f", "0", "1"].map((n) => ({ key: `strip${n}`, box: [195 - half, 22, half * 2, 70] as Layer["box"], svg: flush(`strip${n}`) }));
-  return { layers, strip, ground: k.H(g.hills[2]), sky: dark ? g.night : g.sky, petals: g.petals.map(k.F) };
+  return { layers, strip, ground: hills[2], sky: dark ? g.night : g.sky, petals: g.petals.map(k.F) };
 }

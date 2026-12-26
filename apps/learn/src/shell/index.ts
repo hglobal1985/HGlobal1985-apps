@@ -11,12 +11,13 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, movedPath, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, movedPath, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
 import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
+import { festAttr, festNow, festOf } from "./fest.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
@@ -27,18 +28,22 @@ import { type BootData, whoOf } from "./types.ts";
 
 export async function page(c: Ctx, app: App): Promise<Response> {
   if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
-  if (c.env.CLOSED === "1") return down();
+  if (c.env.CLOSED === "1") return down(c);
   // 手機已經有存好的短影音頁：瀏覽器順便來問的這一次，回空的就好。
   if (hasNext(c.url.pathname, c.req.headers)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   try {
     return await open(c, app);
   } catch (e) {
     if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
-    return down();
+    return down(c);
   }
 }
 /** 停機、出錯：整頁「網站正在升級中」，會自己再試；這時候放好的登入 Cookie 照樣帶回去（finish 會加）。 */
-const down = (): Response => new Response(upgradingPage(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "180" } });
+async function down(c: Ctx): Promise<Response> {
+  // 過節時是那一款的樣子；資料庫正忙就不等了，手機自己記得上次看到的日期。
+  const runs = await Promise.race([festNow(c), new Promise<Run[]>((ok) => setTimeout(() => ok([]), 250))]);
+  return new Response(upgradingPage(festAttr(runs, c.ms)), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "180" } });
+}
 /** 轉到自己網站裡的網址：開頭一定只有一條斜線，不可以被帶去別的網站。 */
 const to = (path: string, status: 302 | 308 = 302): Response => redirect(path.replace(/^[/\\]+/, "/"), status, { "cache-control": "no-store" });
 
@@ -76,13 +81,14 @@ const NONE: At = { kind: "none", id: "", to: null, first: [] };
 
 async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
   const ua = c.req.headers.get("user-agent") ?? "";
-  const [assets, card] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
+  const [assets, card, runs] = await Promise.all([shellAssets(c), metaOf(c, path, search, at), festNow(c)]);
+  const fest = festOf(runs, assets, c.ms);
   const reels = path === "/" || path.startsWith("/reel/");
   const title = (path.startsWith("/album/") ? card.name : null) ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
-  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return new Response(guidePage({ meta, assets }), { headers: pageHeaders(assets, "guide") });
+  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return new Response(guidePage({ meta, assets, fest }), { headers: pageHeaders(assets, "guide") });
 
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
   const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
@@ -114,11 +120,11 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
       });
   // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
   const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
-  if (reels) return inParts(c, reelTop({ meta, assets }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
+  if (reels) return inParts(c, reelTop({ meta, assets, fest }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
   const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
-  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
+  const top = frameTop({ meta, assets, fest, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
   return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }
 /** 分享的那一支長什麼樣子早就知道：寫在檔頭，手機還沒收到網頁就開始抓封面。奇怪的網址不寫。 */

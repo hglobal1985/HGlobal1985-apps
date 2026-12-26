@@ -19,6 +19,7 @@
     { "pattern": "learn.hglobal1985.com/apple-touch-icon*", "zone_name": "hglobal1985.com" },
     { "pattern": "learn.hglobal1985.com/share-card.jpg*", "zone_name": "hglobal1985.com" },
     { "pattern": "learn.hglobal1985.com/mark.webp*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/skins/*", "zone_name": "hglobal1985.com" },
     // 公開的圖片（課程封面、海報…）、相簿短片、開場短影音、乾淨世界的封面。
     { "pattern": "learn.hglobal1985.com/api/v2/media/pub*", "zone_name": "hglobal1985.com" },
     { "pattern": "learn.hglobal1985.com/api/v2/media/album*", "zone_name": "hglobal1985.com" },

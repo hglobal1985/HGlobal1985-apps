@@ -25,7 +25,7 @@ export const NAV_CSS = `
 .nv svg{display:block;width:calc(26px*var(--ui,1));height:calc(26px*var(--ui,1));position:relative}
 .nv span{position:relative}
 .nv u{position:absolute;z-index:1;left:56%;top:4px;min-width:calc(18px*var(--ui,1));height:calc(18px*var(--ui,1));border-radius:18px;background:var(--no);color:#fff;font-size:calc(11px*var(--tx,1));line-height:calc(18px*var(--ui,1));text-align:center;text-decoration:none;padding:0 5px;box-sizing:border-box}
-.nv u:empty,.nv p{display:none}
+.nv u:empty,.nv p,.nv i{display:none}
 .nv .on{color:var(--yt)}
 .nv .on:before{content:"";position:absolute;inset:5px 8px;border-radius:14px;background:var(--y);animation:pil .45s cubic-bezier(.3,1.7,.5,1)}
 @keyframes pil{from{transform:scale(.6);opacity:.3}}

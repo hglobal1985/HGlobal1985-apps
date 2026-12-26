@@ -1,12 +1,13 @@
 /** 照譜把一首背景音樂合成出來（在瀏覽器自己的聲音執行緒算，不會卡畫面）。 */
 import type { SongId } from "../../../shared/src/music.ts";
-import { notesOf, type Note } from "./songs.ts";
+import type { Note } from "./score.ts";
+import { notesOf } from "./songs.ts";
 
 const TAIL = 2.5;
 type Net = { ctx: OfflineAudioContext; dry: AudioNode; wet: AudioNode; noise: AudioBuffer };
 type Tone = { type: OscillatorType; ratio: number; gain: number; /** 幾秒聽不見。 */ fade: number };
 /** 一種樂器＝幾個疊在一起的音，各自多快消失。 */
-const VOICES: Record<Exclude<Note["by"], "shaker" | "wood" | "whistle">, { tones: Tone[]; attack: number; gain: number; wet: number }> = {
+const VOICES: Record<Exclude<Note["by"], "shaker" | "wood" | "jingle" | "whistle">, { tones: Tone[]; attack: number; gain: number; wet: number }> = {
   mallet: { tones: [{ type: "sine", ratio: 1, gain: 1, fade: 0.9 }, { type: "sine", ratio: 3.98, gain: 0.22, fade: 0.16 }, { type: "sine", ratio: 9.2, gain: 0.05, fade: 0.05 }], attack: 0.003, gain: 0.3, wet: 0.35 },
   bell: { tones: [{ type: "sine", ratio: 1, gain: 1, fade: 1.5 }, { type: "sine", ratio: 2.76, gain: 0.2, fade: 0.6 }, { type: "sine", ratio: 5.4, gain: 0.06, fade: 0.2 }], attack: 0.003, gain: 0.2, wet: 0.5 },
   keys: { tones: [{ type: "sine", ratio: 1, gain: 1, fade: 1.3 }, { type: "triangle", ratio: 2, gain: 0.12, fade: 0.5 }, { type: "sine", ratio: 1.003, gain: 0.6, fade: 1.1 }], attack: 0.012, gain: 0.1, wet: 0.3 },
@@ -76,6 +77,8 @@ function room(ctx: OfflineAudioContext): Net {
 function play(net: Net, n: Note): void {
   if (n.by === "shaker") return hit(net, n, 5200, 0.045, 0.07);
   if (n.by === "wood") return hit(net, n, 1500, 0.05, 0.1, 6);
+  // 雪橇鈴：兩個很高、很窄的沙沙聲疊在一起，尾巴長一點。
+  if (n.by === "jingle") return (hit(net, n, 7600, 0.09, 0.05, 5), hit(net, n, 9800, 0.06, 0.04, 5));
   if (n.by === "whistle") return whistle(net, n);
   const v = VOICES[n.by];
   for (const t of v.tones) {

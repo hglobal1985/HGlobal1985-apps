@@ -3,7 +3,7 @@ import { inAppNow } from "../../../../packages/server-shared/src/in-app-ua.ts";
 import { openInSystemBrowser } from "../../../../packages/ui/src/lib/open-system-browser.ts";
 import { artOf, type Layer } from "./art.ts";
 import { DOOR, DOOR_TOP } from "./door.ts";
-import { GARDENS, pickGarden } from "./gardens.ts";
+import { type Garden, GARDENS, pickGarden } from "./gardens.ts";
 import { layoutOf } from "./layout.ts";
 import { mix, seeded } from "./plants.ts";
 import { CSS, WALK_MS } from "./style.ts";
@@ -16,7 +16,9 @@ import { ENTER, TITLE } from "./words.ts";
  * ② 後台「LINE 引導頁」：mountGuide(外框, { garden, look, demo: true })，回傳「收掉」的函式。
  * 順暢的做法：每一層花園先畫成點陣圖，全部畫好才開始播；之後只移動、縮放、淡入。量到手機跑不動時自動收掉飄落的花瓣、蝴蝶與搖動。
  */
-export type GuideOptions = { /** 指定花園（不給就每次隨機）。 */ garden?: string; /** 強制淺色或深色（不給就跟著手機）。 */ look?: "light" | "dark"; /** 後台看用：按了只播動畫、不真的打開。 */ demo?: boolean };
+export type GuideOptions = { /** 指定花園（不給就每次隨機）。 */ garden?: string; /** 強制淺色或深色（不給就跟著手機）。 */ look?: "light" | "dark"; /** 後台看用：按了只播動畫、不真的打開。 */ demo?: boolean; /** 某一款佈景的：不抽花園，用這一座。 */ skin?: GuideSkin };
+/** 佈景可以換的：花園、多幾條樣式、飄下來的東西（自己的樣子、幾片）、飛來飛去的（平常是蝴蝶和螢火蟲）。w、h＝整個畫面多大，u＝放大幾倍。 */
+export type GuideSkin = { garden: Garden; css: string; petal?: { path: (i: number) => string; n: number }; life?: (dark: boolean, at: { w: number; u: number; sky: string }) => string };
 
 const STUCK_MS = 2600; // 過這麼久還停在這一頁＝沒有成功打開
 const TRY_KEY = "hg:open-guide:try";
@@ -105,8 +107,8 @@ const sway = (delay: number, beat: number) => (i: string) => `<div class="og-gro
 Object.assign(MOTION, { front0: sway(0.4, 0), front1: sway(0.8, 1.7), front2: sway(1.2, 3.3), strip0: sway(0.3, 2.4), strip1: sway(0.7, 0.8) });
 
 export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => void {
-  const key = opts.garden ?? drawGarden(); // 只抽一次
-  const garden = GARDENS.find((g) => g.key === key) ?? GARDENS[0]!;
+  const key = opts.skin ? "" : opts.garden ?? drawGarden(); // 只抽一次
+  const garden = opts.skin?.garden ?? GARDENS.find((g) => g.key === key) ?? GARDENS[0]!;
   const info = inAppNow();
   const calm = matches("(prefers-reduced-motion: reduce)");
   const night = typeof matchMedia === "undefined" ? null : matchMedia("(prefers-color-scheme: dark)");
@@ -118,7 +120,7 @@ export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => vo
   let round = 0;
 
   const style = document.createElement("style");
-  style.textContent = CSS;
+  style.textContent = CSS + (opts.skin?.css ?? "");
   const box = document.createElement("div");
   root.append(style, box);
   const $ = (q: string) => box.querySelector<HTMLElement>(q);
@@ -153,18 +155,18 @@ export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => vo
     }
     const rnd = seeded(garden.seed + 7);
     const petal = (i: number) =>
-      `<div class="og-pt" style="left:${px((0.08 + rnd() * 0.95) * w)};top:${Y(l.skyY - 20)};animation-delay:-${(i * 1.9).toFixed(1)}s;animation-duration:${(9 + rnd() * 4).toFixed(1)}s"><svg width="${px(12 * l.u)}" height="${px(10 * l.u)}" viewBox="0-6 12 12"><path d="M0 0C5-7 12-4 10 3C8 8 2 8 0 0Z" fill="${art.petals[i % art.petals.length]}"/></svg></div>`;
+      `<div class="og-pt" style="left:${px((0.08 + rnd() * 0.95) * w)};top:${Y(l.skyY - 20)};animation-delay:-${(i * 1.9).toFixed(1)}s;animation-duration:${(9 + rnd() * 4).toFixed(1)}s"><svg width="${px(12 * l.u)}" height="${px(10 * l.u)}" viewBox="0-6 12 12"><path d="${opts.skin?.petal?.path(i) ?? "M0 0C5-7 12-4 10 3C8 8 2 8 0 0Z"}" fill="${art.petals[i % art.petals.length]}"/></svg></div>`;
     const firefly = () =>
       `<div class="og-ff" style="left:${px(rnd() * w)};top:${Y(160 + rnd() * 210)};width:${px(3.4 * l.u)};height:${px(3.4 * l.u)};animation-delay:-${(rnd() * 6).toFixed(1)}s;animation-duration:${(4 + rnd() * 3).toFixed(1)}s"></div>`;
     const butterfly = (i: number, c: string) =>
       `<div class="og-bf og-b${i}" style="left:${X(168)};top:${Y(210)}"><div class="og-fl"><svg width="${px(28 * l.u)}" height="${px(26 * l.u)}" viewBox="-15-14 30 27"><path d="M0 0C-4-12-15-13-14-4C-13 2-5 3 0 0C-7 3-10 10-5 11C-1 11 0 5 0 0Z" fill="${c}"/><path d="M0 0C4-12 15-13 14-4C13 2 5 3 0 0C7 3 10 10 5 11C1 11 0 5 0 0Z" fill="${mix(c, "#ffffff", 0.2)}"/><path d="M0-6V8" stroke="#3D3A33" stroke-width="1.8" stroke-linecap="round"/></svg></div></div>`;
-    const life = dark ? Array.from({ length: 9 }, firefly).join("") : butterfly(0, "#F2A03D") + butterfly(1, "#7FA8E0");
+    const life = opts.skin?.life ? opts.skin.life(dark, { w, u: l.u, sky: Y(l.skyY - 14) }) : dark ? Array.from({ length: 9 }, firefly).join("") : butterfly(0, "#F2A03D") + butterfly(1, "#7FA8E0");
 
     const t = replay ? 0 : startedAt ? (performance.now() - startedAt) / 1000 : 0;
     const next = document.createElement("div");
     next.className = `og${dark ? " og-dk" : ""}${calm ? " og-calm" : ""}`;
     next.style.cssText = `--t:${t.toFixed(2)}s;background:linear-gradient(${art.sky[0]} 0,${art.sky[1]} ${Y(240)},${art.ground} ${Y(330)})`;
-    next.innerHTML = `<div class="og-stage" style="transform-origin:${X(DOOR.x)} ${Y(258)}">${scene.join("")}${Array.from({ length: 5 }, (_, i) => petal(i)).join("")}${life}</div>
+    next.innerHTML = `<div class="og-stage" style="transform-origin:${X(DOOR.x)} ${Y(258)}">${scene.join("")}${Array.from({ length: opts.skin?.petal?.n ?? 5 }, (_, i) => petal(i)).join("")}${life}</div>
 <div class="og-bt" role="heading" aria-level="1" aria-label="${TITLE}" style="left:${px(l.title.x)};top:${px(l.title.y)};transform:scale(${l.title.scale.toFixed(3)})">${titleHtml(dark)}</div>
 <button type="button" class="og-go" style="left:${px(l.button.x)};top:${px(l.button.y)};width:${px(l.button.w)};height:${px(l.button.h)};font-size:${l.button.font}px" aria-label="${ENTER}，用${info?.browser ?? "手機的瀏覽器"}打開寰宇行動大學">${ENTER}<svg class="og-hd" viewBox="0 0 24 25" aria-hidden="true"><path fill="#000" opacity=".25" transform="translate(.5 1)" d="${HAND}"/><path fill="#fff" stroke="#0C603C" stroke-width=".7" d="${HAND}"/></svg></button>
 <div class="og-st" style="height:${px(l.strip.h)}">${art.strip.map((s) => `<div class="og-l" style="left:${px((s.box[0] - 195) * l.strip.scale + w / 2)};top:0;width:${px(s.box[2] * l.strip.scale)};height:${px(l.strip.h)}">${wrap(s.key)}</div>`).join("")}</div><div class="og-wash"></div>`;

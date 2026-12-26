@@ -28,6 +28,12 @@ export function Ladybug({ size = 44, still }: { size?: number; still?: boolean }
         <circle cx="29.6" cy="17.5" r="1.5" fill="#fff" />
         <circle cx="34.4" cy="17.5" r="1.5" fill="#fff" />
         <path d="M29 14 q-3 -5 -7 -5 M35 14 q3 -5 7 -5" fill="none" stroke="#1D2A22" strokeWidth="1.6" strokeLinecap="round" />
+        {/* 聖誕帽：平常不出現，換上「雪夜耶誕」才看得到（skin/xmas/dress.web.ts）。 */}
+        <g data-hat="" display="none" transform="translate(21 -3) scale(.76)">
+          <path d="M4 17C6 7 14 1 23 5c4 2 4 6 3 9-2-3-4-4-6-4 2 3 3 5 3 8z" fill="#D43B45" />
+          <rect x="2" y="15.5" width="23" height="6.5" rx="3.2" fill="#fff" />
+          <circle cx="26" cy="14.5" r="3.4" fill="#fff" />
+        </g>
         <g className="el l">
           <path d="M32 23 C20 23 15 32 16 43 C17 53 25 57 32 57Z" fill="#D6342A" />
           <circle cx="23" cy="33" r="2.4" fill="#1D2A22" /><circle cx="26" cy="45" r="2.8" fill="#1D2A22" /><circle cx="20" cy="43" r="1.8" fill="#1D2A22" />

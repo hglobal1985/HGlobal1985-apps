@@ -1,3 +1,4 @@
+import { cleanFestivals, DEFAULT_FESTIVALS } from "../festival-set.ts";
 import { DEFAULT_AUDIENCE, cleanAudience } from "../gate.ts";
 import { DEFAULT_MUSIC, cleanMusic } from "../music.ts";
 import { DEFAULT_SHARE, cleanShare } from "../share.ts";
@@ -22,4 +23,6 @@ export const leadSettings = {
   quotes: setting({ list: [] as Quote[] }, cleanQuotes),
   /** 背景音樂：開關、大小聲、哪幾首、順序。 */
   music: setting(DEFAULT_MUSIC, cleanMusic, true),
+  /** 節日佈景：哪一款、什麼時候。前台拿到的是算好的日期（Boot 的 festivals），不是這一份。 */
+  festivals: setting(DEFAULT_FESTIVALS, cleanFestivals),
 };

@@ -4,13 +4,13 @@
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { logError } from "../../kernel/log.ts";
+import { skinFile } from "../../shared.ts";
+import { skinAt } from "../core/festivals.ts";
 import { FACE, MAX_BYTES, WIDTHS, makeJpeg, makeThumb, readTwice, rulesOf, takeThumb, thumbKey } from "./thumbs.ts";
 import { fromEdge, toEdge } from "./edge.ts";
 import { isPublic } from "./keys.ts";
 
 const YEAR = "public, max-age=31536000, immutable";
-/** 分享預覽轉不出來時用的網站圖。 */
-const SITE_CARD = "/share-card.jpg?v=1";
 export const noFile = (): Response => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 const send = (body: BodyInit | null, type: string, cache = YEAR, note = ""): Response =>
   new Response(body, { headers: { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff", "content-security-policy": "sandbox", "access-control-allow-origin": "*", ...(note ? { "x-thumb": note } : {}) } });
@@ -47,7 +47,7 @@ export async function pub(c: Ctx): Promise<Response> {
       if (!can) throw new Error("這種圖片不能轉");
       return keep(send(await makeJpeg(c.env, await obj.arrayBuffer()), "image/jpeg"));
     } catch {
-      return new Response(null, { status: 302, headers: { location: `${c.url.origin}${SITE_CARD}`, "cache-control": "public, max-age=600" } });
+      return new Response(null, { status: 302, headers: { location: `${c.url.origin}${skinFile(await skinAt(c), "share-card.jpg")}`, "cache-control": "public, max-age=600" } });
     }
   }
   if (small && rules && can) {

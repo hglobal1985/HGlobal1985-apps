@@ -74,7 +74,7 @@ function By({ info, fail }: { info: InviteInfo | undefined; fail: boolean }) {
 /** 本來就是會員的人點到邀請連結：不用再註冊。 */
 function Already({ info }: { info: InviteInfo | undefined }) {
   return (
-    <Screen title="邀請你加入" up="/home">
+    <Screen title="邀請你加入" up="/home" crown>
       <Card gap={14}>
         <Text variant="title" center>
           你已經是會員了

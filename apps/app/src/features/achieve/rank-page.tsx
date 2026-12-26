@@ -9,7 +9,7 @@ import { hoursText, RANK_SPANS, type RankBoard, type RankPage as Page, type Rank
 type Board = "mine" | "all" | "total" | "avg";
 export default function RankPage() {
   return (
-    <Screen title="排行榜" up="/home">
+    <Screen title="排行榜" up="/home" crown>
       <MemberOnly title="登入後就能看排行榜" body="看看這個星期誰最用功。" icon="trophy">
         <Boards />
       </MemberOnly>

@@ -8,7 +8,7 @@ export const TASK_DOS = {
   lesson: { label: "看完指定的教材", target: "lesson", hint: "看完那一支就算做到", icon: "ph-graduation-cap-fill" },
   course: { label: "看完指定的課程", unit: "堂", n: 1, target: "course", hint: "今天看完裡面幾堂；全部看完過的人不會再看到", icon: "ph-books-fill" },
   series: { label: "看指定的系列", unit: "堂", n: 1, target: "series", hint: "今天看完這個系列裡的幾堂", icon: "ph-stack-fill" },
-  reels: { label: "看短影音", unit: "支", n: 3, hint: "每支看超過 3 秒才算", icon: "ph-film-reel-fill" },
+  reels: { label: "看短影音", unit: "支", n: 3, hint: "每支看超過 3 秒才算", icon: "ph-film-strip-fill" },
   schedule: { label: "看中心課表", hint: "打開自己中心的課表就算", icon: "ph-calendar-dots-fill" },
   homework: { label: "交作業", hint: "從這裡打開繳作業系統就算", icon: "ph-clipboard-text-fill" },
   enroll: { label: "報名活動", unit: "場", n: 1, target: "event", hint: "不指定活動＝報名任何一場都算", icon: "ph-ticket-fill" },

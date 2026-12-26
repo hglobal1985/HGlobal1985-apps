@@ -93,7 +93,7 @@ export const video = {
 /** 字幕可以選的顏色。會員手機裡存的就是這幾個字，不可以改寫法。 */
 export const captionColors = { white: "#ffffff", yellow: "#ffe14d", sky: "#7ee0ff", mint: "#8cf09a", pink: "#ffb3d1", black: "#111111" } as const;
 
-/** 聊天室：和 LINE 一樣的藍底綠泡泡，大家看慣的樣子，不跟著佈景變（杜杜龍 2026-12-18）。 */
+/** 聊天室：和 LINE 一樣的藍底綠泡泡，大家看慣的樣子。過節時跟著佈景換（杜杜龍 2026-12-27），要換的顏色寫在那一款的 look.trim.chat；自己的泡泡一直是綠的。 */
 export const chatLight = {
   back: "#8CABD9",
   mine: "#8DE055",
@@ -108,7 +108,8 @@ export const chatLight = {
   link: "#1155CC",
   pill: "rgba(0,0,0,0.2)",
 } as const;
-export const chatDark: Record<keyof typeof chatLight, string> = {
+export type ChatPaint = Record<keyof typeof chatLight, string>;
+export const chatDark: ChatPaint = {
   back: "#161618",
   mine: "#9BE38F",
   mineText: "#111111",

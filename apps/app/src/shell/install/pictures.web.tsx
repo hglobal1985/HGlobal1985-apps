@@ -75,7 +75,9 @@ ${ic(22, 92, "#ff3b30", "音樂")}${ic(102, 92, "#5856d6", "設定")}<image href
 
 export default function Picture({ kind, name }: { kind: PicKind; name: string }) {
   const host = typeof location !== "undefined" ? location.host : "";
-  const [h, body] = art(kind, host, name, "/apple-touch-icon.png");
+  // 過節時桌面圖示是那一款的，教學的圖也要一樣。
+  const icon = typeof document !== "undefined" ? document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href") : null;
+  const [h, body] = art(kind, host, name, icon ?? "/apple-touch-icon.png");
   return (
     <div style={{ borderRadius: 12, overflow: "hidden", lineHeight: 0, background: "#f2f2f7", width: "100%", maxWidth: 420, alignSelf: "center", margin: "0 auto" }}>
       <svg viewBox={`0 0 ${W} ${h}`} width="100%" role="img" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<g ${FONT}>${body}</g>` }} />

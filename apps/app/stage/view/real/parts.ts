@@ -19,6 +19,8 @@ export type Draw = {
   today: string;
   /** 卡片上的標記：後台決定寫什麼、要不要出現。 */
   tags?: Ribbons;
+  /** 正在過節：全站換成哪一款佈景。 */
+  skin?: string;
 };
 const BOX = (name: string) => (name.startsWith("ph-") ? 256 : name.startsWith("hg-") ? 24 : 512);
 /** 圖示：size 會跟著平板、簡單畫面放大；color 不給就跟旁邊的字一樣。 */

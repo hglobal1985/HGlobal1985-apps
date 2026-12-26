@@ -5,7 +5,9 @@ import { AppState } from "react-native";
 import { useVoice } from "@kit/feel";
 import { music } from "@kit/feel/music";
 import { useFront } from "@kit/session";
+import { useSkin } from "@kit/skin";
 import { usePrefs } from "@kit/store";
+import { musicFor } from "@shared/music.ts";
 import { isQuiet } from "./music-where.ts";
 
 export default function Music() {
@@ -18,7 +20,9 @@ export default function Music() {
     const s = AppState.addEventListener("change", (x) => setSeen(x === "active"));
     return () => s.remove();
   }, []);
-  const list = useMemo(() => set?.list.filter((x) => x.on) ?? [], [set]);
+  // 每一款佈景放自己的歌：換佈景，歌也跟著換。
+  const { id: skin } = useSkin();
+  const list = useMemo(() => (set ? musicFor(set, skin) : []), [set, skin]);
   const play = !!set?.on && want && !voice && seen && !isQuiet(path) && list.length > 0;
   const volume = set?.volume ?? 0;
   useEffect(() => {

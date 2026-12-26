@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { cleanFestivals, DEFAULT_FESTIVALS, type Festival, type When } from "../src/festival-set.ts";
+import { nextSpan, nthDay, runsOf, spanOf } from "../src/festival-when.ts";
+import { nextTurn, runNow, SKIN_LIST, skinFor } from "../src/festival.ts";
+import { LUNAR_YEARS, lunarDay } from "../src/lunar.ts";
+
+const tw = (t: string) => Date.parse(`${t}+08:00`);
+const one = (id: string, when: When, skin: Festival["skin"] = "xmas"): Festival => ({ id, title: id, skin, on: true, when });
+
+test("農曆：春節、元宵、端午、中秋、除夕都對", () => {
+  const cny = { 2025: "2025-01-29", 2026: "2026-02-17", 2027: "2027-02-06", 2028: "2028-01-26", 2029: "2029-02-13", 2030: "2030-02-03", 2031: "2031-01-23", 2032: "2032-02-11", 2033: "2033-01-31", 2034: "2034-02-19", 2035: "2035-02-08" };
+  for (const [y, day] of Object.entries(cny)) assert.equal(lunarDay(Number(y), 1, 1), day);
+  assert.equal(lunarDay(2027, 5, 5), "2027-06-09");
+  assert.equal(lunarDay(2027, 8, 15), "2027-09-15");
+  assert.equal(lunarDay(2025, 8, 15), "2025-10-06", "閏六月以後的");
+  assert.equal(lunarDay(2033, 12, 30), "2034-02-18", "除夕：閏十一月那年");
+  for (let y = LUNAR_YEARS[0]; y < LUNAR_YEARS[1]; y++) {
+    const eve = lunarDay(y, 12, 30)!;
+    assert.equal(Date.parse(lunarDay(y + 1, 1, 1)!) - Date.parse(eve), 86_400_000, `${y} 的除夕隔天就是大年初一`);
+  }
+  assert.equal(lunarDay(LUNAR_YEARS[1] + 1, 1, 1), null, "表以外的不亂猜");
+});
+test("第幾個星期幾：母親節（五月第二個星期日）、最後一個星期四", () => {
+  assert.equal(nthDay(2026, 5, 2, 0), "2026-05-10");
+  assert.equal(nthDay(2027, 5, 2, 0), "2027-05-09");
+  assert.equal(nthDay(2026, 11, 5, 4), "2026-11-26");
+  assert.equal(nthDay(2026, 7, 5, 5), "2026-07-31");
+});
+test("預設：每年十二月一整個月是雪夜耶誕，台灣時間半夜換", () => {
+  const [run, ...more] = runsOf(DEFAULT_FESTIVALS.list, tw("2026-12-27T05:00:00"));
+  assert.deepEqual([run!.skin, run!.from, run!.to, more.length], ["xmas", tw("2026-12-01T00:00:00"), tw("2027-01-01T00:00:00"), 0]);
+  assert.equal(skinFor([run!], [], tw("2026-12-31T23:59:59")), "xmas");
+  assert.equal(skinFor([run!], [], tw("2027-01-01T00:00:00")), "classic");
+  assert.equal(skinFor([run!], [run!.key], tw("2026-12-27T05:00:00")), "classic", "自己切回去的");
+  const later = runsOf(DEFAULT_FESTIVALS.list, tw("2027-11-20T00:00:00"));
+  assert.equal(later.length, 1);
+  assert.notEqual(later[0]!.key, run!.key, "明年是新的一檔，切回去的也會再換");
+  assert.equal(nextTurn(later, tw("2027-11-20T00:00:00")), tw("2027-12-01T00:00:00"));
+  assert.deepEqual(runsOf(DEFAULT_FESTIVALS.list, tw("2027-06-01T00:00:00")), []);
+});
+test("跨年、農曆前後幾天、只有一次、2 月 29 日", () => {
+  assert.deepEqual(spanOf({ how: "solar", from: "12-20", to: "01-05" }, 2026), ["2026-12-20", "2027-01-05"]);
+  assert.equal(runsOf([one("a", { how: "solar", from: "12-20", to: "01-05" })], tw("2027-01-03T00:00:00")).length, 1, "過了年還在同一檔");
+  assert.deepEqual(spanOf({ how: "lunar", month: 1, day: 1, before: 7, after: 15 }, 2027), ["2027-01-30", "2027-02-21"]);
+  assert.deepEqual(spanOf({ how: "solar", from: "02-29", to: "02-29" }, 2027), ["2027-02-28", "2027-02-28"]);
+  assert.equal(spanOf({ how: "once", from: "2027-01-01", to: "2027-01-03" }, 2028), null);
+  assert.deepEqual(nextSpan({ how: "once", from: "2025-01-01", to: "2025-01-03" }, tw("2026-01-01T00:00:00")), null);
+  assert.deepEqual(nextSpan({ how: "solar", from: "12-01", to: "12-31" }, tw("2026-12-31T23:00:00")), ["2026-12-01", "2026-12-31"]);
+  assert.deepEqual(nextSpan({ how: "solar", from: "12-01", to: "12-31" }, tw("2027-01-01T00:00:00")), ["2027-12-01", "2027-12-31"]);
+});
+test("重疊時後開始的優先，結束後回到還沒結束的那一檔", () => {
+  const list = [one("year", { how: "solar", from: "12-01", to: "01-31" }), one("day", { how: "solar", from: "12-24", to: "12-25" }, "classic")];
+  const runs = runsOf(list, tw("2026-12-10T00:00:00"));
+  assert.equal(runNow(runs, tw("2026-12-20T00:00:00"))!.title, "year");
+  assert.equal(runNow(runs, tw("2026-12-24T00:00:00"))!.title, "day");
+  assert.equal(runNow(runs, tw("2026-12-26T00:00:00"))!.title, "year");
+  assert.equal(runsOf([{ ...list[0]!, on: false }], tw("2026-12-10T00:00:00")).length, 0, "關掉的不算");
+});
+test("期間裡換了款：變成新的一檔，全部再換一次；只改結束的那天不算", () => {
+  const at = tw("2026-12-10T00:00:00");
+  const key = (f: Festival) => runsOf([f], at)[0]!.key;
+  const a = one("a", { how: "solar", from: "12-01", to: "12-31" });
+  assert.notEqual(key(a), key({ ...a, skin: "classic" }));
+  assert.equal(key(a), key({ ...a, when: { how: "solar", from: "12-01", to: "12-28" } }));
+});
+test("設定整理：沒設定過給預設；清空就是真的沒有；壞的日期、不認識的佈景丟掉", () => {
+  assert.deepEqual(cleanFestivals(null), DEFAULT_FESTIVALS);
+  assert.deepEqual(cleanFestivals({ list: [] }), { list: [] });
+  const v = cleanFestivals({ list: [{ id: "a", title: "  春節 ", skin: "xmas", when: { how: "lunar", month: 13, day: 0, before: 99, after: 3 } }, { id: "a", skin: "xmas", when: { how: "solar" } }, { id: "b", skin: "nope", when: { how: "solar" } }, { id: "c", skin: "xmas", when: { how: "once", from: "2027-02-30", to: "2027-03-01" } }, { id: "d", skin: "xmas", when: { how: "once", from: "2027-03-05", to: "2027-03-01" } }] });
+  assert.deepEqual(v.list.map((x) => [x.id, x.title, x.when]), [["a", "春節", { how: "lunar", month: 12, day: 1, before: 40, after: 3 }], ["d", "雪夜耶誕", { how: "once", from: "2027-03-01", to: "2027-03-05" }]]);
+  assert.deepEqual(cleanFestivals(v), v);
+  assert.equal(new Set(SKIN_LIST.map((x) => x.id)).size, SKIN_LIST.length);
+});

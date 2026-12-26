@@ -3,13 +3,24 @@
  *   const { c, fs, sz } = useTheme();   // c.accent、fs(17)＝放大後的字級、sz(24)＝放大後的圖示或高度
  * 放大倍數（平板、簡單畫面、跟著手機字體）都已經算在裡面，畫面不用自己乘。
  */
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 import { usePrefs } from "../store/prefs.ts";
 import { systemFont, useTablet } from "./device";
 import { fitOf, isBig, scaled, type Fit } from "./fit.ts";
-import { adminDark, adminLight, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
+import { adminDark, adminLight, type ChatPaint, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
 
+/** 佈景的小裝飾：只加圖，不佔位置、按不到，內容和按鈕照原本的地方放。用的時候一律包在 ui/trim.tsx 的 `<Trim>` 裡，畫壞了就不畫。 */
+export type Trims = {
+  /** 提示畫面（還沒有東西、請先登入、升級中）的圓圈上面加的；size＝圓圈多大。 */
+  spot: ComponentType<{ size: number }>;
+  /** 沒有封面的文字封面：在底色上面、課名下面。 */
+  cover: ComponentType;
+  /** 成就、排行榜、邀請頁最上面的背景。 */
+  crown: ComponentType;
+  /** 聊天室的顏色和背景。 */
+  chat: { light: ChatPaint; dark: ChatPaint; back: ComponentType };
+};
 /** 一種長相：顏色以外的「形狀」。佈景（skin）和管理中心各給一份。 */
 export type Look = {
   key: string;
@@ -23,6 +34,8 @@ export type Look = {
   field: { radius: number; kind: "box" | "fill" };
   /** 上拉面板的圓角。 */
   sheet: number;
+  /** 平常沒有；過節的佈景才有。 */
+  trim?: Trims;
 };
 export const SITE_LOOK: Look = {
   key: "site",

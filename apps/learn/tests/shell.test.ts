@@ -127,7 +127,7 @@ test("停機頁自己再試：還在停機、問不到就繼續等，不會一�
   let answer = () => Response.json({ sha: "a", closed: true });
   let loads = 0;
   let tick = (): void => undefined;
-  const run = new Function("document", "navigator", "location", "addEventListener", "setInterval", "fetch", scripts(upgradingPage())[0]!);
+  const run = new Function("document", "navigator", "location", "addEventListener", "setInterval", "fetch", scripts(upgradingPage()).at(-1)!);
   run({ hidden: false, querySelector: () => ({}), addEventListener() {} }, { onLine: true }, { reload: () => loads++ }, () => undefined, (f: () => void) => (tick = f), async () => answer());
   const after = async () => (tick(), await new Promise((ok) => setTimeout(ok, 5)), loads);
   assert.equal(await after(), 0, "還在停機");

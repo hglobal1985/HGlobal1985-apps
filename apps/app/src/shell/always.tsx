@@ -13,6 +13,7 @@ import { early } from "./slots.ts";
 
 const PARTS: Record<string, ComponentType> = {
   account: lazy(() => import("@/features/account/watch")),
+  air: lazy(() => import("./air")),
   badge: lazy(() => import("./icon-badge")),
   chat: lazy(() => import("@/features/chat/part")),
   exit: lazy(() => import("./exit-hint")),

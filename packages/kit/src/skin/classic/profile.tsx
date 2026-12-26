@@ -1,5 +1,5 @@
 /** 個人頁上面那一塊：頭像＋年資泡泡、名字＋獎銜、「寰宇新竹・大學講師」、會閃光的獎章；下面一列學習數字。 */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useReducedMotion } from "../../theme/reduced.ts";
 import { useTheme } from "../../theme/theme.tsx";
@@ -16,7 +16,11 @@ const FACE = 72;
 /** 名字和旁邊的獎銜最大、最小用多大的字；放不下先縮小，還是放不下才換行，不出現「…」。 */
 const NAME = [25, 18] as const;
 
-export default function Profile({ name, avatar, rankName, badge, place, titles, years, stats, roles, camera, onAvatar, onName, actions }: ProfileProps) {
+export default function Profile(p: ProfileProps) {
+  return <ProfileView {...p} />;
+}
+/** 別款佈景的裝飾：top 最上面一條、face 掛在頭像左上角的東西（按不到，不擋頭像）。 */
+export function ProfileView({ top, face, name, avatar, rankName, badge, place, titles, years, stats, roles, camera, onAvatar, onName, actions }: ProfileProps & { top?: ReactNode; face?: ReactNode }) {
   const { c, sp, sz, fs, big } = useTheme();
   const [room, setRoom] = useState<number | null>(null);
   const dot = sz(26);
@@ -50,9 +54,11 @@ export default function Profile({ name, avatar, rankName, badge, place, titles, 
   );
   return (
     <View style={{ gap: sp(12) }}>
+      {top}
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14) }}>
         <View>
           <Avatar name={name} src={avatar} size={FACE} onPress={onAvatar} />
+          {face}
           {years !== null ? (
             <View aria-label={`加入滿 ${years} 年`} role="img" style={{ position: "absolute", right: -4, bottom: -4, minWidth: dot, height: dot, borderRadius: dot, borderWidth: 2, borderColor: c.background, paddingHorizontal: 4, backgroundColor: c.gold, alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
               <Text variant="caption" bold style={{ color: c.goldText }}>

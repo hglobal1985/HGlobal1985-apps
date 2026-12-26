@@ -11,6 +11,7 @@ import { reportParts } from "../../kernel/sources.ts";
 import { type MemberKind, type NoticeRules, type WeeklyState, addDays, iso, SITES, twDay, twHour, weekStart } from "../../shared.ts";
 import { gatesOf } from "../catalog/access.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
+import { skinAt } from "../core/festivals.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { type Mail, mailLog, mailOpen, mailsOf, sendMail } from "./mail.ts";
 import { type Card, type Mine, type Report, type Site, weeklyMail } from "./weekly-mail.ts";
@@ -180,12 +181,12 @@ export async function weeklyTick(j: Job, now = Date.now()): Promise<number> {
   await write(j.db, got.map((r) => (off.has(r.m) || (mails && !mails.has(r.m)) ? mark(r.m, "skip") : !mails && r.tries >= MAX_TRY ? mark(r.m, "fail") : null)));
   const ready = mails ? want.filter((r) => mails.has(r.m)).map((r) => r.m) : [];
   if (!ready.length) return 0;
-  const [reports, tokens] = await Promise.all([weeklyReports(j, week, ready), mailTokens(j, ready)]);
+  const [reports, tokens, skin] = await Promise.all([weeklyReports(j, week, ready), mailTokens(j, ready), skinAt(j)]);
   let sent = 0;
   for (const [i, m] of ready.entries()) {
     const rep = reports.get(m);
     if (!rep) continue;
-    const r = await sendMail(j, mails!.get(m)!, weeklyMail(rep, tokens.get(m)!));
+    const r = await sendMail(j, mails!.get(m)!, weeklyMail(rep, tokens.get(m)!, skin));
     await mailLog(j, m, "weekly", r).run();
     if (r === "retry" || r === "full") {
       // 寄信服務忙、今天的量用完：這一批剩下的一小時後再來，不算他們的次數。
@@ -211,5 +212,5 @@ export async function weeklyState(b: Base, now = Date.now()): Promise<WeeklyStat
 /** 用自己最近七天的資料做一份看看；kind＝假裝是哪一種身分。 */
 export async function weeklyPreview(b: Base, member: string, o: { week?: string; kind?: MemberKind } = {}): Promise<Mail | null> {
   const r = (await weeklyReports(b, o.week ?? addDays(twDay(Date.now()), -7), [member], o.kind)).get(member);
-  return r ? weeklyMail(r, "") : null;
+  return r ? weeklyMail(r, "", await skinAt(b)) : null;
 }

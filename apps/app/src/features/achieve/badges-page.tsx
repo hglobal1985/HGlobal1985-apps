@@ -11,7 +11,7 @@ import { byLevel, closest, daySay } from "./badges.ts";
 
 export default function BadgesPage() {
   return (
-    <Screen title="成就" up="/me">
+    <Screen title="成就" up="/me" crown>
       <MemberOnly title="登入後就有學習成就" body="看影片、報名、分享，做到了就會拿到徽章。" icon="ribbon">
         <Body />
       </MemberOnly>

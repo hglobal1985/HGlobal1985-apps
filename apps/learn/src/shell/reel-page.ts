@@ -12,6 +12,7 @@ import type { StageBoot } from "../../../app/stage/run/boot.ts";
 import { isReel } from "../../../app/stage/view/insert.ts";
 import { stageHtml } from "../../../app/stage/view/stage.ts";
 import { esc, url } from "../../../app/stage/view/text.ts";
+import { type Fest, NO_FEST } from "./fest.ts";
 import { bootBlock, headHtml } from "./head.ts";
 import { pageFiles, type BootData, type Meta, type ShellAssets, type Who } from "./types.ts";
 
@@ -28,6 +29,7 @@ export type ReelPage = {
   lost?: string;
   /** 聊天的未讀數。 */
   unread?: number;
+  fest?: Fest;
 };
 export const isApple = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
 
@@ -44,8 +46,8 @@ function hints(feed: ReelFeed | null): string {
   return host ? `${img}<link rel="preconnect" href="${esc(host)}" crossorigin>` : img;
 }
 
-export const reelTop = ({ meta, assets: a }: Pick<ReelPage, "meta" | "assets">): string =>
-  `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta, assets: a, css: a.css, dark: true, end: YOUTUBE })}<body>`;
+export const reelTop = ({ meta, assets: a, fest = NO_FEST }: Pick<ReelPage, "meta" | "assets" | "fest">): string =>
+  `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta, skin: fest.skin, assets: a, css: a.css + fest.css, dark: true, end: YOUTUBE })}<body>`;
 /** 舞台的程式。寫成 module：瀏覽器等整頁都到了才執行，所以排在第一支的前面、後面都可以，但一定要在資料前面。 */
 export const reelJs = (a: Pick<ShellAssets, "js">): string => `<script type="module">${a.js}</script>`;
 /** 查好才有的兩段：第一支、資料。boot 是 null＝資料查不到：舞台和 App 會自己再問。 */

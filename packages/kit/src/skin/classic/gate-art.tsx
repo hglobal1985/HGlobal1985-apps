@@ -2,7 +2,7 @@
  * 大門的畫：磚牆、石拱、兩扇綠門、葉子徽章、兩盞燈（樣品 2026-12-25 定稿）。全部是向量圖，放多大都清楚。
  * open＝按了登入：兩扇門往兩邊打開。換頁不等它，網路多快就多快走。
  */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop, Svg } from "../../ui/svg";
@@ -41,8 +41,9 @@ const STONES = Array.from({ length: 24 }, (_, i) => {
 });
 const moves = (style: object) => ({ style }) as object;
 
-export function GateArt({ width, height, open }: { width: number; height: number; open: boolean }) {
-  const { dark } = useTheme();
+export function GateArt({ width, height, open, night, over }: { width: number; height: number; open: boolean; /** 固定晚上的樣子（別款佈景用）。 */ night?: boolean; /** 別款佈景加在最上面的裝飾（向量圖，畫布同一張）。 */ over?: ReactNode }) {
+  const theme = useTheme();
+  const dark = night ?? theme.dark;
   const k = dark ? NIGHT : DAY;
   // 畫布高度固定、寬度跟著螢幕：平板和電腦只是兩邊多砌幾塊磚，門不會變形，也不會大到看不出是門。
   const w = Math.max(390, (844 * width) / Math.max(1, height));
@@ -125,6 +126,7 @@ export function GateArt({ width, height, open }: { width: number; height: number
             <Path d="M-12 22h24l-4 7h-16z" fill="#0C603C" />
           </G>
         ))}
+        {over}
       </Svg>
     </View>
   );

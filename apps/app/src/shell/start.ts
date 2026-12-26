@@ -2,6 +2,7 @@
 import { wireApi } from "@kit/data/client.ts";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
+import { startSkin } from "@kit/skin";
 import { firstData } from "@shared/first/index.ts";
 import { movedPath, TABS } from "@shared/routes.ts";
 import { SITES } from "@shared/sites.ts";
@@ -14,4 +15,5 @@ export function start(): void {
   wirePages({ load: loadPage, first: firstData, moved: movedPath });
   wireApi({ base: SITES.learn });
   startSession(null);
+  startSkin();
 }

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { type FakeD1, type FakeDo, type FakeSocket, bindTo, fakeCtx, fakeDo, fakeKV, fakeQueue, fakeR2, openD1 } from "../../../packages/devkit/src/index.ts";
 import { FAKE_CARDS, type FakeOptions, fakeId, fakeRoster } from "../../../packages/member-kit/src/fake.ts";
 import type { Card } from "../../../packages/member-kit/src/index.ts";
+import type { Festival } from "../../../packages/shared/src/festival-set.ts";
 import { saveSession } from "../../../packages/member-kit/src/session.ts";
 import { seedDemo } from "../dev/seed.ts";
 import { ChatInbox, ChatRoom } from "../src/domains/chat/rooms.ts";
@@ -46,6 +47,8 @@ export type WorldOptions = {
   empty?: boolean;
   /** 打包好的前台檔案（網址 → 內容），例如 "/shell.json"；沒給的都回 404。 */
   files?: Record<string, unknown>;
+  /** 節日佈景的檔期（後台的設定）；沒寫就是沒有過節，測試才不會十二月跑和一月跑不一樣。 */
+  fest?: Festival[];
   /** 不用假的名冊和會員中心，接這一組（tests/central.ts 接的是真的會員中心程式）。 */
   deps?: () => Deps;
 };
@@ -53,6 +56,7 @@ export type WorldOptions = {
 export async function world(o: WorldOptions = {}) {
   const db = openD1({ folders: [FOLDERS.db] });
   if (!o.empty) await seedDemo(db);
+  db.raw.prepare("INSERT INTO settings (key, value_json, updated_at) VALUES ('festivals', ?, '')").run(JSON.stringify({ list: o.fest ?? [] }));
   const flags = { down: false };
   const cards: Card[] = o.roster?.cards ?? FAKE_CARDS.map((c) => structuredClone(c));
   const roster = fakeRoster({ ...o.roster, cards, down: () => flags.down || !!o.roster?.down?.() });
