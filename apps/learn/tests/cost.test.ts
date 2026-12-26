@@ -99,6 +99,16 @@ test("1 TB 只講一次；資料庫快滿會講", async () => {
   assert.deepEqual((await tb!.run(job(w))).map((x) => x.k), ["1tb"]);
   assert.deepEqual(await db!.run(job(w)), []);
 });
+test("縮圖用到九成講一次；換了月份重新算", async () => {
+  const { w } = await start();
+  const thumbs = costWatches.find((x) => x.kind === "thumbs")!;
+  const put = (month: string, n: number) => w.env.DB.raw.prepare("INSERT INTO thumb_use (month, kind, n) VALUES (?, 'cover', ?)").run(month, n);
+  put("2026-01", 5000);
+  assert.deepEqual(await thumbs.run(job(w)), []);
+  const month = job(w).now.slice(0, 7);
+  put(month, 4500);
+  assert.deepEqual((await thumbs.run(job(w))).map((x) => x.k), [month]);
+});
 test("影片播放分鐘：一頁一頁加起來，Mux 不通就丟錯誤", async () => {
   const w = await world({ env: { MUX_TOKEN_ID: "a", MUX_TOKEN_SECRET: "b" } });
   const j = job(w);
