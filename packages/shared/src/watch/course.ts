@@ -85,6 +85,8 @@ export type PlayInfo = {
   captions: boolean;
   /** 播完自動接哪一筆。 */
   next: { id: string; title: string } | null;
+  /** 上一筆（手機鎖定畫面的「上一首」）。 */
+  last: { id: string; title: string } | null;
   /** 回報學習時數要一起帶的（什麼時候拿到播放的，伺服器簽過）；訪客是空的。 */
   key: string;
   /** 幾秒回報一次。 */

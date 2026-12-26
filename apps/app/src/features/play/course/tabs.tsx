@@ -47,7 +47,7 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const all: SegmentOption<Look>[] = [
     { key: "list", label: "列表" },
     { key: "grid", label: "縮圖" },
-    { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
+    { key: "files", label: "附件", off: files ? undefined : "這門課沒有附件" },
     { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
     { key: "ai", label: "AI", off: aiOff(page, at) },
   ];

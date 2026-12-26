@@ -310,7 +310,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else pause();
   };
   const fingers = gesture(root, {
-    down: () => undefined,
+    down: () => dk.moving(),
     start() {
       if (tk.on()) return false;
       if (calm) more();

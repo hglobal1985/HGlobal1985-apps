@@ -2,6 +2,7 @@
 import { go, layers } from "@kit/layers";
 import { titleOf } from "../../../stage/view/text.ts";
 import { shareReel } from "@/features/social/share.ts";
+import { goOn } from "@/shell/go-on.ts";
 import { toTab } from "@/shell/to-tab.ts";
 import { TABS } from "@shared/routes.ts";
 import type { StageAction } from "@shared/stage.ts";
@@ -11,7 +12,9 @@ import type { Panel } from "./panels.tsx";
 export function act(a: StageAction, sec: () => number, open: (p: Panel) => void): void {
   if (a.type === "open") {
     const tab = TABS.find((t) => t.path === a.href);
-    return tab ? toTab(tab.key, "/") : go(a.href);
+    if (tab) return toTab(tab.key, "/");
+    if (a.href.includes("at=")) goOn.mark();
+    return go(a.href);
   }
   if (a.type === "login") return go("/gate?back=/");
   if (a.type === "tab") return;
