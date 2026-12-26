@@ -304,6 +304,7 @@ CREATE TABLE people (
   rank TEXT NOT NULL DEFAULT '',        -- 新增教材時預設帶出來的獎銜、職稱
   title TEXT NOT NULL DEFAULT '',
   ask_off INTEGER NOT NULL DEFAULT 0,   -- 本人關掉「問 AI 講師」
+  skip_json TEXT NOT NULL DEFAULT '[]', -- 後台按過「不是他」的會員編號：不再建議
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

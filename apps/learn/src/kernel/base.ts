@@ -7,6 +7,7 @@ import { catalogOf } from "../domains/catalog/load.ts";
 import { type ExecutionContext, SETTINGS, type SettingKey, type SettingValue, iso } from "../shared.ts";
 import { type Stmt, many, rows, st } from "./db.ts";
 import type { Env } from "./env.ts";
+import { facesOf, withFaces } from "./faces.ts";
 import { logError } from "./log.ts";
 import { type Memory, memoryOf } from "./memory.ts";
 import { type VersionKey, type VersionRow, versionsStmt } from "./versions.ts";
@@ -38,7 +39,7 @@ export abstract class Base {
     this.env = env;
     this.exec = exec;
     this.mem = memoryOf(env);
-    this.roster = deps.roster;
+    this.roster = withFaces(deps.roster, () => facesOf(this));
     this.id = deps.id;
     this.ms = Date.now();
     this.now = iso(this.ms);
