@@ -38,7 +38,7 @@ export function BlockForm({ id }: { id: string }) {
       <Group title="區塊的海報和封面">
         <ArtField id={desk.id} place="cover" art={{ edm: b.poster, cover: b.cover, rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
       </Group>
-      <SheetRow icon="ph-images-bold" title="活動照片和短片" subtitle={b.link ? undefined : "放了就會出現在課程頁，不用等發布"} chevron disabled={!!b.link} why={b.link ? "這個區塊的內容來自別張卡，照片請放在那一張" : undefined} onPress={() => setPhotos(true)} />
+      <SheetRow icon="ph-images-bold" title="活動照片和短片" subtitle={b.link ? undefined : "放了就會出現在課程頁，不用等發布"} chevron disabled={!!b.link} why={b.link ? "內容來自別張卡，照片放在那一張" : undefined} onPress={() => setPhotos(true)} />
       <Group title="內容來自別張卡" hint={bad}>
         {b.link ? (
           <>

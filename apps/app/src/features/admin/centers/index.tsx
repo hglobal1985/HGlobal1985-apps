@@ -68,7 +68,6 @@ function Lack({ list }: { list: readonly string[] }) {
 
 /** 一個中心：要改哪一樣就按哪一樣。 */
 function One({ x, onClose }: { x: CenterFacts; onClose: () => void }) {
-  const { sp } = useTheme();
   const { viewer } = useSession();
   const url = `/centers/${x.id}`;
   const { data: d } = useApi<CenterPage>(url);
@@ -83,9 +82,7 @@ function One({ x, onClose }: { x: CenterFacts; onClose: () => void }) {
     <BottomSheet title={x.name} subtitle={x.name === x.unitName ? undefined : `會員中心登記的名字：${x.unitName}`} onClose={onClose}>
       <SheetRow icon="ph-map-pin" title="名字、地址、停車" subtitle={x.address || "還沒有地址"} chevron disabled={!!wait} why={wait} onPress={() => setEdit("place")} />
       <SheetRow icon="ph-images-bold" title="加照片或短片" subtitle={x.photos ? `現在有 ${x.photos} 張，第一張是封面` : "還沒有照片"} disabled={!!wait} why={wait} onPress={() => void addPhotos(url, "cover", d?.clip).then(() => refresh(FACTS))} />
-      <View style={{ paddingVertical: sp(4) }}>
-        <SendingBar to={photosUrl(url, "cover")} />
-      </View>
+      <SendingBar to={photosUrl(url, "cover")} />
       <SheetRow icon="ph-link-bold" title="短網址" subtitle={x.slug ? `/${x.slug}` : "還沒有短網址"} chevron disabled={!boss} why={boss ? undefined : "只有超級管理員可以改"} onPress={() => setEdit("slug")} />
       <SheetRow icon="ph-arrow-square-out-bold" title="打開中心頁" subtitle="照片的順序、海報、課表在那裡改" chevron href={x.path} />
       {edit === "place" && d ? <EditPlace d={d} url={url} onClose={again} /> : null}
