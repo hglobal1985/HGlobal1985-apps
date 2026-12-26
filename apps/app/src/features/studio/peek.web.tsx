@@ -1,6 +1,7 @@
 /** 編輯用的小播放器（網頁版）：看影片的某一格、播來對時間。YouTube 用它自己的播放器；Mux 看某一秒的畫面；聲音檔用瀏覽器的。 */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { apiUrl } from "@kit/data";
+import { useQuiet } from "@kit/feel";
 import { useTheme } from "@kit/theme";
 import { wakeFrame } from "@shared/watch/yt-poke.ts";
 import type { PeekHandle, PeekProps } from "./peek-types.ts";
@@ -16,6 +17,8 @@ const HOST = "https://www.youtube.com";
 
 function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
   const box = useRef<HTMLIFrameElement>(null);
+  const [loud, setLoud] = useState(false);
+  useQuiet(loud && !still);
   const live = useRef({ onTime, onLong, still, want: at, held: false });
   Object.assign(live.current, { onTime, onLong, still });
   const send = (func: string, ...args: unknown[]) => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), HOST);
@@ -34,6 +37,8 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
       const d = JSON.parse(e.data) as { info?: { currentTime?: number; duration?: number; playerState?: number } | null };
       const s = live.current;
       if (d.info?.duration) s.onLong?.(Math.round(d.info.duration));
+      // 1＝在播、3＝在等網路。
+      if (d.info?.playerState !== undefined) setLoud(d.info.playerState === 1 || d.info.playerState === 3);
       // 只看一格：一開始播就停住、跳到要看的那一秒（YouTube 要播過才肯換畫面）。
       if (s.still && d.info?.playerState === 1) {
         send("pauseVideo");
@@ -61,6 +66,8 @@ function Shot({ media, at, handle, onTime }: Inner) {
 }
 function Sound({ media, at, onTime, onLong, handle }: Inner) {
   const box = useRef<HTMLAudioElement>(null);
+  const [loud, setLoud] = useState(false);
+  useQuiet(loud);
   useImperativeHandle(handle, () => ({
     seek: (sec) => void (box.current && (box.current.currentTime = sec)),
     play: () => void box.current?.play().catch(() => undefined),
@@ -78,6 +85,8 @@ function Sound({ media, at, onTime, onLong, handle }: Inner) {
         if (Number.isFinite(a.duration)) onLong?.(Math.round(a.duration));
       }}
       onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)}
+      onPlay={() => setLoud(true)}
+      onPause={() => setLoud(false)}
       style={{ width: "100%", height: 48 }}
     />
   );

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { errorText } from "@kit/data";
+import { useQuiet } from "@kit/feel";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, ErrorLine, flashText, Icon, type Picked, Text, useSheetDismiss } from "@kit/ui";
 import { clock } from "@shared/time.ts";
@@ -24,6 +25,7 @@ function Tape({ onDone }: { onDone: (p: Picked) => void }) {
   const [now, setNow] = useState({ sec: 0, level: 0 });
   const [bad, setBad] = useState<string | null>(null);
   const [on, setOn] = useState(false);
+  useQuiet(!bad);
   /** 錄滿了要做的事。 */
   const end = useRef<() => unknown>(() => undefined);
   useEffect(() => {

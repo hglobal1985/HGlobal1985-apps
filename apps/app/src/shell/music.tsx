@@ -2,7 +2,7 @@
 import { usePathname } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
-import { useVoice } from "@kit/feel";
+import { useHushed, useVoice } from "@kit/feel";
 import { music } from "@kit/feel/music";
 import { useFront } from "@kit/session";
 import { useSkin } from "@kit/skin";
@@ -14,6 +14,7 @@ export default function Music() {
   const set = useFront("music");
   const { music: want } = usePrefs();
   const voice = useVoice();
+  const hushed = useHushed();
   const path = usePathname();
   const [seen, setSeen] = useState(AppState.currentState !== "background");
   useEffect(() => {
@@ -23,7 +24,7 @@ export default function Music() {
   // 每一款佈景放自己的歌：換佈景，歌也跟著換。
   const { id: skin } = useSkin();
   const list = useMemo(() => (set ? musicFor(set, skin) : []), [set, skin]);
-  const play = !!set?.on && want && !voice && seen && !isQuiet(path) && list.length > 0;
+  const play = !!set?.on && want && !voice && !hushed && seen && !isQuiet(path) && list.length > 0;
   const volume = set?.volume ?? 0;
   useEffect(() => {
     if (!play) return music.pause();

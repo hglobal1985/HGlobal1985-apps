@@ -141,6 +141,8 @@ export const music: MusicPlayer = {
     void go();
   },
   pause() {
+    // 本來就停著：不要動，正在試聽的那一首還要用喇叭（keepAwake 只有一個開關）。
+    if (!want && !now) return;
     want = false;
     hush();
   },

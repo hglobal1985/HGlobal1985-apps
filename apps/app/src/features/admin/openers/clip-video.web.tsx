@@ -1,5 +1,6 @@
 /** 只播一小段的小播放器（網頁版）：點一下播，再點一下停；換了開始的地方就跳過去給你看那一格。 */
 import { useEffect, useRef, useState } from "react";
+import { useQuiet } from "@kit/feel";
 import { useTheme } from "@kit/theme";
 import { Icon } from "@kit/ui";
 import type { ClipVideoProps } from "./clip-video-types.ts";
@@ -8,6 +9,7 @@ export function ClipVideo({ src, from, to, auto, label, ratio = 16 / 9, tall = 4
   const { c } = useTheme();
   const box = useRef<HTMLVideoElement>(null);
   const [on, setOn] = useState(false);
+  useQuiet(on);
   useEffect(() => {
     const v = box.current;
     if (!v) return;
