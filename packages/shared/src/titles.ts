@@ -12,6 +12,8 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/chat/add", "加好友"],
   ["/chat/line", "AI助理(LINE)"],
   ["/chat/broadcast", "群發"],
+  ["/chat/line", "AI助理(LINE)"],
+  ["/chat/:id", "聊天"],
   ["/me", "我的"],
   ["/me/pass", "通行證"],
   ["/me/pass/scan", "掃描通行證"],

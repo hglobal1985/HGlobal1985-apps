@@ -12,7 +12,8 @@ import { AiFailed, AiStopped } from "./gate.ts";
 
 type AiRules = SettingValue<"ai">;
 export type Image = { bytes: Uint8Array; type: string };
-export type Ask = { system?: string; prompt: string; maxTokens: number; images?: Image[] };
+/** spent＝這一次花了多少（百萬分之一美元），有自己上限的工作（校稿）拿去記。 */
+export type Ask = { system?: string; prompt: string; maxTokens: number; images?: Image[]; spent?: (micro: number) => void };
 const IMAGES = /^image\/(jpeg|png|gif|webp)$/;
 export const base64 = (bytes: Uint8Array): string => {
   let s = "";
@@ -58,6 +59,7 @@ export async function callClaude(b: Base, o: Ask): Promise<string> {
     throw new AiStopped(`${why}，已經自動改用 Cloudflare`, "mode");
   }
   const micro = claudeMicro(CLAUDE_MODEL, out.input, out.output);
+  o.spent?.(micro);
   if (micro) await run(b.db, "INSERT INTO ai_spend (month, micro_usd) VALUES (?1, ?2) ON CONFLICT(month) DO UPDATE SET micro_usd = micro_usd + ?2", spendMonth(b), micro);
   if (out.refused || !out.text.trim()) throw new AiFailed("AI 這次沒有回答，請再試一次");
   return out.text;
