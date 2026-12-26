@@ -96,6 +96,9 @@
 ## 舊功能逐頁核對（檢查員）
 - `node --no-warnings tools/check-old.mjs`：舊網站 88 個後台頁、60 種前台網址，一個一個看新網站會轉去哪裡、那一頁做好了沒；`--all` 全部列出來、`--done` 有缺就算沒過。舊頁清單在 `tools/old-pages.mjs`（舊程式拆掉以後就靠它）。
 - 決定拿掉的功能，舊網址轉去哪裡寫在 `packages/shared/src/pages/index.ts` 的 `RETIRED`。
+- `node --no-warnings tools/check-proof.mjs`：清單打勾的項目，證據寫在 `docs/new/list/證據.txt`（網址、排程、背景工作、資料表、真的被用到的函式），一項一項對真的程式；`--miss 5` 列出那一區還沒寫證據的。只證明「有這個功能」，看不出「只做一半」，所以還要真的按。
+- `node --no-warnings tools/look/press.mjs --out <資料夾>`：從幾個入口把每個連結真的按下去。直接打開網址是好的、從清單點進去卻跑錯頁（聊天室編號被當成會員編號）就是這樣抓到的。
+- 長按、滑動這類動作一定要用「手指」測（瀏覽器的觸控事件），滑鼠是好的不代表手指也好：長按選單放手就自己關掉，只有手指會發生。
 
 ## 每一款 App（`/admin/apps`、`/admin/apps/<代號>`）和會員資料的紀錄（`/admin/changes`）
 - 畫面在 `features/admin/members/{apps,changes}/`，伺服器在 `apps/id/src/{registry,features}.ts`、`members/history.ts`。

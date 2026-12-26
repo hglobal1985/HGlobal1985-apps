@@ -311,3 +311,6 @@
 3-083 頁:/admin/book 頁:/admin/speakers /admin/speakers/:id/member 頁:/admin/couples 頁:/admin/merge 頁:/admin/helpers 頁:/me/assist /admin/line/binds /admin/locker/stats 頁:/admin/roles 頁:/admin/editors 頁:/admin/review-rules /admin/review-rules 頁:/admin/list-limits /admin/locker/quota 看:admin/locker/space.tsx#bonusRows 頁:/admin/name-rules
 3-085 頁:/admin/chat /admin/chat/secretaries /admin/chat/amg 頁:/admin/line /admin/line/menu 看:admin/line/replies.tsx#undoDays 頁:/admin/open-guide 頁:/admin/share 頁:/admin/quotes 頁:/admin/notices /admin/notices
 4-046 /files/uploads /files/uploads/:id/:part 用:files/send.ts#sendFile 看:studio/intake.ts#audio /admin/speech/start
+4-002 用:play/course/edit.ts#goEdit 用:studio/look-at.web.ts#lookAt
+4-021 用:studio/depot-sheet.tsx#DepotSheet /files/uploads /studio/probe 用:files/google-drive.web.ts#pickDrive
+4-070 看:studio/lesson-files.tsx#直接在網站上播 看:studio/intake-list.tsx#直接
