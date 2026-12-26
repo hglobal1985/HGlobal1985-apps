@@ -1,7 +1,7 @@
 /** 短影音的伺服器：第一批、下一批、三個分頁、開場短影音、分享網址、行為紀錄、成效。 */
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { type Reel, type ReelFeed, type ReelInsert, reelPath, SEEN_COOKIE, type StageEvent, seeded, seenMark, twDay } from "../src/shared.ts";
+import { type Reel, type ReelFeed, type ReelInsert, reelPath, SEEN_COOKIE, type StageEvent, seeded, seenMark, smoothLines, twDay } from "../src/shared.ts";
 import { atOf, dayClip, freshClip, quickClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
@@ -339,6 +339,28 @@ test("行為紀錄：會員記自己的喜好、訪客只加總數；播滿三�
   await w.as("super").post("/reels/events", { events: [{ reel: "l-n1", target: { kind: "play", id: "" }, kind: "show", sec: 9, at: 0 }] }, { "x-view-as": "partner" });
   await w.drain();
   assert.equal(all("SELECT SUM(shows) AS n FROM reel_days WHERE reel = 'l-n1'")[0]!.n, 2);
+});
+
+test("每一版順不順：只收現在這一版送來的，不記是誰；新的 iPad 認得出來；後台看得到哪一版變慢", async () => {
+  const w = await world();
+  const post = (body: object, ua = "iPhone") => w.as("partner").post("/reels/events", body, { "user-agent": ua });
+  const start = (ms: number, first = false) => ({ reel: "l-n1", target: { kind: "play", id: "x" }, kind: "start", sec: 0, ms, at: 0, ...(first ? { first } : {}) });
+  await post({ v: "test", events: [start(300), start(900), start(1500), start(2000, true), { ...start(0), kind: "fail" }] });
+  await post({ v: "test", pad: true, events: [start(400)] }, "Macintosh");
+  await post({ v: "舊的版本", events: [start(5000)] });
+  await post({ events: [start(5000)] });
+  await w.drain();
+  const results = w.env.EVENTS.raw.prepare("SELECT * FROM reel_smooth ORDER BY plat, first").all().map((r: any) => ({ ...r }));
+  assert.deepEqual(results.map((r) => [r.sha, r.plat, r.first, r.n, r.half, r.slow, r.fails]), [["test", "ipad", 0, 1, 1, 0, 0], ["test", "iphone", 0, 3, 1, 1, 1], ["test", "iphone", 1, 1, 0, 1, 0]]);
+  assert.ok(!Object.keys(results[0]).some((k) => /member|guest|reel$/.test(k)), "不記是誰、也不記哪一支");
+  const page = (await w.as("super").get("/admin/reels-stats")).body;
+  assert.equal(page.smooth.rows.length, 3);
+});
+test("哪一版變慢：滑超過一百次才比；變慢的那一版不拿來當標準", () => {
+  const row = (sha: string, since: string, n: number, slow: number) => ({ sha, since, plat: "iphone" as const, first: 0, n, secs: n, half: n - slow, slow, fails: 0 });
+  const list = smoothLines([row("a", "1", 200, 4), row("b", "2", 50, 50), row("c", "3", 200, 20), row("d", "4", 200, 18), row("e", "5", 200, 6)], { a: "上線" }, "all");
+  assert.deepEqual(list.map((x) => [x.sha, x.slow, x.bad]), [["e", 3, false], ["d", 9, true], ["c", 10, true], ["b", 100, false], ["a", 2, false]]);
+  assert.equal(list.at(-1)!.note, "上線");
 });
 
 test("成效：人數、滑走、看完、幾秒開始播都對得上；調成不要出現就真的不出現；別人看不到", async () => {
