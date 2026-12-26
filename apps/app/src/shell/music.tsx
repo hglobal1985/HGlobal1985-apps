@@ -22,8 +22,10 @@ export default function Music() {
   const play = !!set?.on && want && !voice && seen && !isQuiet(path) && list.length > 0;
   const volume = set?.volume ?? 0;
   useEffect(() => {
-    if (play) music.play(list, volume);
-    else music.pause();
+    if (!play) return music.pause();
+    // 剛換頁的那一秒讓畫面先出來：合成一首要算一陣子，會卡住換頁。
+    const wait = setTimeout(() => music.play(list, volume), 1200);
+    return () => clearTimeout(wait);
   }, [play, list, volume]);
   useEffect(() => () => music.pause(), []);
   return null;
