@@ -85,11 +85,15 @@ export default {
     const files = new Map(m.now_all("learn", "SELECT id, owner_id, kind, file_key, url FROM locker_files").map((f) => [f.id, f]));
     const byItem = Map.groupBy(learn.rows("locker_transcript_parts"), (r) => r.item_id);
     const on = new Map();
+    let lost = 0;
     for (const r of learn.all("SELECT * FROM locker_transcripts ORDER BY created_at")) {
       const f = files.get(r.item_id);
       const src = f ? srcOfFile(f) : "";
       if (!src) {
-        m.skip("雲端檔案的逐字稿", r.item_id, "", f ? "這個檔案不是影片或聲音" : "檔案已經不在了");
+        // 檔案庫自己的檔案不在會員的雲端檔案裡；沒有字的也不用留。
+        if (byItem.has(r.item_id)) m.problem(`雲端檔案 ${r.item_id} 的逐字稿找不到檔案`);
+        else m.skip("雲端檔案的逐字稿", r.item_id, "", "上次就沒有轉成功，裡面沒有字");
+        lost++;
         continue;
       }
       on.set(r.item_id, { file_id: r.item_id, src, owner_id: f.owner_id, shown: r.enabled ? 1 : 0, created_at: m.iso(r.created_at) ?? m.now });
@@ -109,6 +113,7 @@ export default {
     m.put("learn", "transcripts", [...rows.values()]);
     m.put("learn", "transcript_parts", parts);
     m.put("learn", "transcript_files", [...on.values()]);
+    m.same("雲端檔案的逐字稿", on.size + lost, learn.count("locker_transcripts"));
     const waits = [...rows.values()].filter((r) => r.state === "queued").length;
     if (waits) m.note(`${waits} 支影片還在排隊等轉文字：照原本的順序，用每天的免費額度慢慢轉，不用重新登記`);
 
@@ -120,8 +125,7 @@ export default {
     }));
     // 這個月校稿花了多少（校稿有自己的每月上限，不能歸零）。
     for (const r of learn.all("SELECT substr(day, 1, 7) AS month, SUM(review_micro) AS n FROM media_tr_usage GROUP BY 1 HAVING n > 0")) {
-      m.put("learn", "ai_spend", { month: r.month, micro_usd: 0 }, "ignore");
-      m.now_all("learn", "UPDATE ai_spend SET polish_micro = ?, micro_usd = MAX(micro_usd, ?) WHERE month = ?", r.n, r.n, r.month);
+      m.now_all("learn", "INSERT INTO ai_spend (month, micro_usd, polish_micro) VALUES (?1, ?2, ?2) ON CONFLICT(month) DO UPDATE SET polish_micro = ?2, micro_usd = MAX(micro_usd, ?2)", r.month, r.n);
     }
 
     // ── 詞庫：同一個詞兩筆的合在一起 ──
@@ -170,7 +174,6 @@ export default {
   check(m) {
     const { learn } = m.old;
     m.same("做好的逐字稿（課程）", m.count("learn", "transcripts", "lane = 'batch' AND state = 'done'"), learn.all("SELECT COUNT(*) n FROM media_tr WHERE status = 'done'")[0].n);
-    m.same("雲端檔案的逐字稿", m.count("learn", "transcript_files"), learn.count("locker_transcripts"));
     m.same("改錯字的紀錄", m.count("learn", "transcript_fixes"), learn.count("tr_edits"));
     m.same("YouTube 聲音檔", m.count("learn", "yt_audio"), learn.count("yt_audio_files"));
     // 每一分鐘的字都還在：新的和舊的一個字一個字比（標點、空白不算）。
@@ -179,7 +182,8 @@ export default {
     for (const p of learn.rows("media_tr_parts")) {
       const got = now.get(`${srcFrom(p.src)}#${p.part}`);
       const said = got && plain(m.json(got.j, []).map((x) => x[2]).join(""));
-      const was = m.json(p.segs, []);
+      // 舊的有 12 分鐘時間倒著排（校稿時對錯了）：新的照講話的先後排，核對也照時間比。
+      const was = m.json(p.segs, []).sort((a, b) => a[0] - b[0]);
       if (said !== plain(was.length ? was.map((x) => x[2]).join("") : p.text)) bad++;
       else if (p.raw_text && !plain(p.raw_text) !== !plain(m.json(got.r ?? got.j, []).map((x) => x[2]).join(""))) bad++;
     }
