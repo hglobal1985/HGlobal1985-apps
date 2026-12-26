@@ -3,7 +3,9 @@
  * 在行動大學後台「每一款 App」的那一頁看這七天的（errorList）。
  */
 import type { AppErrors } from "../../../../packages/shared/src/id-api.ts";
+import { appsOf } from "../apps.ts";
 import type { Ctx } from "../env.ts";
+import { featuresOf } from "../features.ts";
 import { batch, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 
@@ -54,4 +56,25 @@ export async function errorList(c: Ctx, app: string): Promise<AppErrors> {
     c.vault, "SELECT kind, page, version, SUM(n) AS n, MAX(day) AS day FROM error_counts WHERE app = ? AND day >= ? GROUP BY kind, page, version ORDER BY n DESC LIMIT 100", app, errorDay(c, 6),
   );
   return { total: got.reduce((n, x) => n + x.n, 0), list: got.map((x) => ({ ...x, label: ERROR_KINDS[x.kind] ?? "其他" })) };
+}
+
+/** 整理好以後放幾天：三天沒理它就收起來，下星期再說。 */
+const SHOWN_DAYS = 3;
+/**
+ * 錯誤週報：每星期固定那一天，把前七天每一款 App 回報的錯誤整理成一行一款，放在後台「今天」。不寄信。
+ * 沒有錯誤就沒有那一行；關掉的、不參加的 App 不算。k 帶著日期，所以同一個星期只會提醒一次。
+ */
+export async function errorWeek(c: Ctx): Promise<{ k: string; label: string }[]> {
+  const { error_digest: f } = await featuresOf(c);
+  if (!f.on) return [];
+  const ago = (new Date(`${errorDay(c)}T00:00:00Z`).getUTCDay() - f.weekday + 7) % 7;
+  if (ago >= SHOWN_DAYS) return [];
+  const [got, apps] = await Promise.all([
+    rows<{ app: string; kind: string; n: number }>(c.vault, "SELECT app, kind, SUM(n) AS n FROM error_counts WHERE day >= ? AND day < ? GROUP BY app, kind ORDER BY n DESC", errorDay(c, ago + 7), errorDay(c, ago)),
+    appsOf(c),
+  ]);
+  return [...new Set(got.map((x) => x.app))].filter((id) => f.joined(id) && apps.has(id)).map((id) => {
+    const mine = got.filter((x) => x.app === id);
+    return { k: `${id}:${errorDay(c, ago)}`, label: `${apps.get(id)!.name} ${mine.reduce((n, x) => n + x.n, 0)} 次，最多的是「${ERROR_KINDS[mine[0]!.kind] ?? "其他"}」` };
+  });
 }

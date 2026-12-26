@@ -7,7 +7,7 @@ import { HANDOFF, handoffText } from "../src/handoff.ts";
 import { as, world } from "./world.ts";
 
 /** 現在這一版的內容。說明改了：先把 handoff.ts 的版本加上去，再把這裡換成新的兩個值。 */
-const NOW = { version: "2026-12-27.1", print: "e6296fa9e555e5d2" };
+const NOW = { version: "2026-12-27.1", print: "6424f71917bef2f4" };
 const app = (kind: App["kind"]): App => ({
   id: "demo", name: "示範 App", state: "on", why: null, kind, url: "https://demo.example", icon: null, pos: 1, callback: "https://demo.example/back", origins_json: "[]", returns_json: "[]", fields_json: "[]",
   scopes_json: kind === "inside" ? '["profile.read"]' : null, purposes_json: "[]", google_json: "[]", config_json: "{}", min_version: "", ios: null, android: null, hook_url: null, hook_on: 0, hook_ver: 1, people_url: null, day_limit: 100,

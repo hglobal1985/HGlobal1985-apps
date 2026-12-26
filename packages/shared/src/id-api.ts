@@ -41,7 +41,7 @@ export type FormView = {
   /** ours＝寰宇：要選中心。別的系統沒有寰宇的中心，中心自動算「無」。 */
   systems: { id: string; name: string; ours: boolean }[]; centers: { id: string; name: string }[]; ranks: { code: string; name: string; short: string; level: number }[];
   /** 特別的答案：不是名字，也不是真的中心。 */
-  answers: { none: string; unknown: string }; referrals: Option[]; countries: { value: string; label: string }[]; numberCountries: { value: string; label: string }[];
+  answers: { none: string; unknown: string }; referrals: (Option & { /** 選了這個，再問一句（是誰、哪一個群組）；pool＝打字建議用的詞庫。 */ detail?: { label: string; pool: string } | null })[]; countries: { value: string; label: string }[]; numberCountries: { value: string; label: string }[];
 };
 
 // ───────────── 一個人的資料 ─────────────

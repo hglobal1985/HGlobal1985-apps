@@ -3,7 +3,7 @@ import { Field, Select } from "@kit/ui";
 import type { EditValue, FormField, FormView, NamePerson, UplineKind } from "@shared/id-api.ts";
 import { BirthdayInput, CenterInput, CountryInput, RankInput, ReferralInput, SystemInput, YearInput } from "./choose.tsx";
 import { PersonInput } from "./person.tsx";
-import { TagsInput } from "./tags.tsx";
+import { TagsInput, WordInput } from "./tags.tsx";
 import { asPerson, asText, hasValue, type PersonValue, type Values } from "./values.ts";
 
 /** 上手那幾欄 → 找人時要找哪一種。 */
@@ -31,7 +31,25 @@ export function FieldInput({ f, form, values, onChange, error, same, note }: Fie
   if (f.type === "country") return <CountryInput {...x} form={form} value={asText(v) || null} onChange={set} />;
   if (f.key === "join_date") return <YearInput {...x} value={asText(v) || null} onChange={set} />;
   if (f.type === "date") return <BirthdayInput {...x} value={asText(v) || null} onChange={set} />;
-  if (f.key === "app_referral") return <ReferralInput {...x} form={form} value={asText(v) || null} onChange={set} />;
+  if (f.key === "app_referral")
+    return (
+      <ReferralInput
+        {...x}
+        form={form}
+        value={asText(v) || null}
+        onChange={(k) => {
+          set(k);
+          // 換了來源，剛剛寫的「是誰、哪一個群組」就不對了
+          onChange("app_referral_detail", null);
+        }}
+      />
+    );
+  if (f.key === "app_referral_detail") {
+    // 選了「朋友介紹」「Line群組」才接著問
+    const ask = form.referrals.find((o) => o.value === asText(values.app_referral))?.detail;
+    return ask ? <WordInput {...x} label={note ? `${ask.label}（${note}）` : ask.label} value={asText(v)} onChange={set} pool={ask.pool} max={f.max} /> : null;
+  }
+  if (f.pool && f.type === "text") return <WordInput {...x} value={asText(v)} onChange={set} pool={f.pool} max={f.max} />;
   if (f.options) return <Select {...x} value={asText(v) || null} options={f.options.map((o) => ({ key: o.value, label: o.label }))} onChange={set} onClear={() => set(null)} />;
   const kind = f.type === "email" ? "email" : f.type === "phone" ? "tel" : f.type === "url" ? "url" : "text";
   return <Field {...x} kind={kind} value={asText(v)} onChange={set} multiline={f.type === "textarea"} rows={5} max={f.max ?? undefined} clearable={f.type !== "textarea"} />;

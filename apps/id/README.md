@@ -129,7 +129,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 |---|---|---|---|
 | `me/profile` | 我 | – | `{ profile }`：名字、頭像、身分、`waiting`（等審核的）、`missing`（還沒填的必填）、編號、配偶、每一欄的值和公開或隱藏、九宮格與星座 |
 | `me/setup` | 我 | `{ identity, fields, numbers?, numberUnknown?, couple?, notice? }`：第一次填資料，`notice`＝看過的個資說明版本 | `Saved`；422 `missing`（`details.fields` 缺哪幾欄） |
-| `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、422 `invalid_field`（`details.field`） |
+| `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、409 `not_my_team`（這位上手說過「不是我的團隊」，請他換人）、422 `invalid_field`（`details.field`） |
 | `me/shown` | 我 | `{ shown: { 欄位: true \| false } }` | `Saved` |
 | `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: true` 再送一次，不是就帶 `couple: false`（會記進後台「重複的會員編號」）；409 `number_taken`；429 `number_edit_limit`（一天三次） |
 | `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
@@ -206,6 +206,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `today/count` | 我 | – | `{ reviews }` 幾件等我審核；總部多給 `since`（等最久的那件）、`claims`、`dups`、`names`、`legacy`、`rolesMissing`、`loose`、`hooksFailed` |
 | `today/waiting` | App | – | `{ list: [{ kind: "review" \| "claim", id, at, to: [會員編號…] }] }`：全部還沒處理的事和該由誰處理，早上提醒用 |
 | `today/undecided` | App | – | `{ dups: [{ k, label }], names: [{ k, label }] }`：還沒決定的每一件，主動提醒看有沒有新的 |
+| `today/errors` | App | – | `{ list: [{ k, label }] }`：錯誤週報。每星期固定那一天整理前七天，一款 App 一行，放三天；沒有錯誤就是空的 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
 | `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
 | `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |
@@ -315,3 +316,27 @@ App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有
 - 鑰匙不對、停用、暫停、超過上限都不可以回 401（App 會當成會員登出了）。
 
 串接說明 `GET /handoff/<代號>`：公開純文字，內容在 `src/handoff.ts`，改了要加版本（`tests/handoff.test.ts` 會擋）。
+
+## 舊的會員網頁網址（`src/pages.ts`）
+網頁拿掉了，網址都轉去行動大學對應的頁（302）：`/`、`/my`、`/my/<編號>` → 我的、會員頁；`/my/edit` → 會員資料；`/notifications` → 聊天的通知；`/apps` → 我的 App；`/admin/*` → 管理中心；`/privacy`、`/privacy/amway` → 隱私權頁（內容只有一份，在 `apps/legal`）；`/delete-account` → 帳號設定（刪除帳號在最下面）。`/v1`、`/oauth`、`/badges`、`/icons`、`/avatar`、`/.well-known`、`/handoff`、登入回呼不轉。
+
+## 標準登入（用寰宇帳號登入別的網站，`src/oidc/`）
+OpenID Connect：`GET /oauth/authorize` → `POST /oauth/token` → `GET|POST /oauth/userinfo`，登出 `GET /oauth/logout`；說明在 `/.well-known/openid-configuration`，公鑰 `/oauth/jwks`。網站在後台「每一款 App」登記（種類「只用寰宇帳號登入」）。
+
+- 只給固定編號、名字、大頭照；範圍只有 `openid`、`profile`。
+- 一定要 PKCE（S256）；轉回網址要一字不差，不對就顯示錯誤頁、不轉；代碼一分鐘、只能用一次，用過的再來就把那次換出來的全部作廢。
+- 有發過密碼（client_secret）的網站一定要帶對；沒發過的靠 PKCE。
+- 外面的網站登出只登出它自己的。`/logout`、`/oauth/logout` 沒說是哪個網站時先問一次（別人放一個連結不能把會員登出）。
+- 測試 `tests/oidc.test.ts`（含每一種騙法）。
+
+## 緊急頁（`src/emergency.ts`，`/emergency`）
+行動大學整個打不開時，超級管理員用這一頁停用或恢復帳號、強制登出、設定或拿掉總部職務。要登入、是超級管理員、十分鐘內用指紋或臉部確認過本人。網站打不開的通知信裡有這個網址。
+
+## 上線那天要一件一件看的（本機測不到）
+1. 用原本登入著的手機打開行動大學、繳作業、點餐：都不用再登入一次。
+2. 找一支沒登入過的手機（或無痕視窗），LINE、Google、Apple 各登入一次，三款 App 都試。
+3. LINE 裡面打開連結登入；加到主畫面的圖示打開還是登入著。
+4. 通行金鑰（指紋、臉部）：在後台改一把 App 的鑰匙，會要求確認。
+5. `https://id.hglobal1985.com/v1/health`（好不好）、`/.well-known/openid-configuration`、`/oauth/jwks` 打得開，鑰匙和上線前同一把。
+6. 舊網址 `/my`、`/privacy`、`/admin` 會轉到行動大學；`/emergency` 只有超級管理員進得去。
+7. 隔天看後台「系統狀態」：每日備份、每天整理都有跑過。
