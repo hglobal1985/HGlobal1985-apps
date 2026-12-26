@@ -123,6 +123,19 @@ test("停機頁和沒網路頁：說人話、有按鈕、會自己再試", () =>
     assert.ok(!/(src|href)="/.test(h), "整頁都在網頁裡，不靠任何檔案");
   }
 });
+test("停機頁自己再試：還在停機、問不到就繼續等，不會一直重新載入；開放了才換", async () => {
+  let answer = () => Response.json({ sha: "a", closed: true });
+  let loads = 0;
+  let tick = (): void => undefined;
+  const run = new Function("document", "navigator", "location", "addEventListener", "setInterval", "fetch", scripts(upgradingPage())[0]!);
+  run({ hidden: false, querySelector: () => ({}), addEventListener() {} }, { onLine: true }, { reload: () => loads++ }, () => undefined, (f: () => void) => (tick = f), async () => answer());
+  const after = async () => (tick(), await new Promise((ok) => setTimeout(ok, 5)), loads);
+  assert.equal(await after(), 0, "還在停機");
+  answer = () => new Response("", { status: 503 });
+  assert.equal(await after(), 0, "問不到");
+  answer = () => Response.json({ sha: "b", closed: false });
+  assert.equal(await after(), 1, "開放了");
+});
 test("登入狀態：有憑證但還不知道是誰，不可以當成訪客", () => {
   assert.deepEqual([whoOf(boot()), whoOf(boot({ unknown: true })), whoOf(boot({ viewer: { id: "a" } as Boot["viewer"] }))], ["guest", "unknown", "member"]);
 });
