@@ -1,5 +1,5 @@
 /** 後台「LINE」：設定好了沒、下方選單、收件匣的狀況、自動回覆的文字、可以收回幾天。 */
-import { type LineAdmin, type LineBindRow, iso } from "../../shared.ts";
+import { type LineAdmin, type LineBindRow, iso, SITES } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
@@ -20,6 +20,7 @@ export async function linePage(c: Ctx): Promise<LineAdmin> {
   return {
     ready: { id: !!c.env.LINE_BOT_ID, secret: !!c.env.LINE_CHANNEL_SECRET, token: !!c.env.LINE_CHANNEL_ACCESS_TOKEN },
     menu: menuState(menu), bound: sum?.bound ?? 0, inbox: { wait: sum?.wait ?? 0, held: sum?.held ?? 0, fail: sum?.fail ?? 0 }, replies: set.replies, undoDays: set.undoDays,
+    hook: `${SITES.learn}/api/v2/line/webhook`,
   };
 }
 /** 回覆文字整份送來（只存和預設不一樣的）。 */
@@ -34,14 +35,16 @@ export async function redo(c: Ctx): Promise<LineAdmin> {
   return linePage(c);
 }
 
-/** 誰綁好了（新的在前）：一次 100 位。 */
+/** 誰綁好了（新的在前）：一次 100 位。?q=找名字或編號。 */
 export async function bindList(c: Ctx): Promise<{ items: LineBindRow[]; next: string | null }> {
   const after = c.q("after") ?? "";
+  const q = c.q("q")?.trim().slice(0, 40);
+  const only = q ? JSON.stringify((await c.roster.people({ text: q, limit: 100 })).map((x) => x.id)) : null;
   const list = await rows<{ id: string; lines: number; at: string; files: number }>(
     c.db,
     `SELECT b.member_id AS id, COUNT(*) AS lines, MAX(b.created_at) AS at, (SELECT COUNT(*) FROM locker_files f WHERE f.owner_id = b.member_id AND f.source = 'line' AND f.deleted_at IS NULL) AS files
-     FROM line_binds b GROUP BY b.member_id HAVING ?1 = '' OR MAX(b.created_at) || b.member_id < ?1 ORDER BY at DESC, id DESC LIMIT 100`,
-    after,
+     FROM line_binds b ${only ? "WHERE b.member_id IN (SELECT value FROM json_each(?2))" : ""} GROUP BY b.member_id HAVING ?1 = '' OR MAX(b.created_at) || b.member_id < ?1 ORDER BY at DESC, id DESC LIMIT 100`,
+    after, ...(only ? [only] : []),
   );
   const cards = await c.roster.cards(list.map((x) => x.id));
   const last = list.length === 100 ? list.at(-1)! : null;

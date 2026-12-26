@@ -27,6 +27,7 @@ export * from "./pages/index.ts";
 export * from "./pages/seek.ts";
 export * from "./reel-mix.ts";
 export * from "./reel-stats.ts";
+export * from "./ring.ts";
 export * from "./routes.ts";
 export * from "./settings/index.ts";
 export { settingName } from "./settings/names.ts";

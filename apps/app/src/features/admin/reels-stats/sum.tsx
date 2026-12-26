@@ -24,7 +24,7 @@ export function Sum({ p, days, who }: { p: ReelStatsPage; days: StatDays; who: W
       <Text variant="title">
         {love && leave && love.key !== leave.key ? `${whoText(who)}最愛看「${love.name}」，最常滑走「${leave.name}」。` : love ? `${whoText(who)}最愛看「${love.name}」。` : n.shows ? "滑的次數還不夠多，再過幾天就看得出大家愛看什麼。" : `${spanText(days)}還沒有人滑短影音。`}
       </Text>
-      <CardGrid cols={3} gap={12}>
+      <CardGrid min={96} max={3} gap={12}>
         {nums.map(([label, v]) => (
           <View key={label}>
             <Text variant="caption" tone="muted" lines={1}>

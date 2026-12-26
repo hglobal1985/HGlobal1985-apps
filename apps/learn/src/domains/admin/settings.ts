@@ -23,6 +23,12 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
   speech: { page: "speech.set", keys: ["speech"], label: "已改逐字稿設定" },
   "yt-audio": { page: "yt-audio", keys: ["ytAudio"], label: "已改取得聲音的設定" },
+  chat: { page: "chat", keys: ["chat"], label: "已改會後會中心" },
+  notices: { page: "notices", keys: ["notices"], label: "已改通知設定" },
+  line: { page: "line", keys: ["line"], label: "已改官方 LINE" },
+  locker: { page: "locker", keys: ["locker"], label: "已改雲端檔案" },
+  channel: { page: "channel", keys: ["channel"], label: "已改頻道的排法" },
+  "schedule-remind": { page: "schedule-remind", keys: ["schedule_remind"], label: "已改課表提醒" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
 export const settingPath = (key: string): string => pageOf(Object.values(GROUPS).find((g) => (g.keys as string[]).includes(key))?.page ?? "")?.path ?? "";
