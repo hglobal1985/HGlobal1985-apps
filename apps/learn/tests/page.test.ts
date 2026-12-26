@@ -137,6 +137,13 @@ test("停機、出錯：整頁「網站正在升級中」，不寫技術錯誤�
   assert.equal((await open(broken, "/find")).status, 503);
   assert.equal((await broken.as("guest").raw("/find", { method: "POST" })).status, 405);
 });
+test("網頁的後半畫不出來（資料長得和想的不一樣）：照樣把整頁送完，讓畫面自己再問；不可以只送半張", async () => {
+  const w = await start();
+  const inside = w.app.inside.bind(w.app);
+  w.app.inside = async (c, path) => (path.startsWith("/reels/feed") ? { items: [{ id: "r-1" }], cursor: null, tab: "for" } : inside(c, path));
+  const x = await open(w, "/");
+  assert.deepEqual([x.status, x.html.endsWith("</html>"), x.boot?.boot], [200, true, null]);
+});
 test("離線程式：手機每次都會問有沒有新的；它有錯時，伺服器可以換成「關掉」的那一支", async () => {
   const ask = async (env: WorldOptions["env"]) => {
     const r = await (await start({ files: { "/shell.json": SHELL, "/sw.js": "平常的", "/sw-off.js": "關掉的" }, env })).as("guest").raw("/sw.js");

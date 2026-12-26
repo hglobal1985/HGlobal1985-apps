@@ -104,12 +104,14 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     if (reels) return reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) });
     return [frameRest({ ...both, ...(at ? { kind: at.kind } : {}), real: realOf({ path, search, at, boot: x.boot, assets, ua, ms: c.ms }, (e) => c.after(logError(c, "先畫真的內容", e, { version: c.env.GIT_SHA ?? "" }), "記錄錯誤")) })];
   };
-  // 網頁的開頭已經送出去了，這裡出錯不能再改成「升級中」那一頁：後面給沒有資料的，舞台和 App 會自己再問。
+  // 網頁的開頭已經送出去了，這裡出錯（查不到、畫不出來）不能再改成「升級中」那一頁：後面給沒有資料的，舞台和 App 會自己再問。
   const late = () =>
-    ask().then(rest, (e: unknown) => {
-      if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
-      return rest({ boot: null, feed: null, unread: 0 });
-    });
+    ask()
+      .then(rest)
+      .catch((e: unknown) => {
+        if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
+        return rest({ boot: null, feed: null, unread: 0 });
+      });
   // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
   const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
   if (reels) return inParts(c, reelTop({ meta, assets }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
