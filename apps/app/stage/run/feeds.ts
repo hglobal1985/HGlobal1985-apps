@@ -15,6 +15,8 @@ export type Feeds = {
   loops(): number;
   /** 看到第 i 支了：剩不多就抓下一批。 */
   near(i: number): void;
+  /** 分享的那一支打不開：整頁寫清楚。播放器都準備好以後才能叫。 */
+  lost(): void;
   put(feed: ReelFeed, keep: boolean): void;
   add(feed: ReelFeed): void;
   /** 這一支壞了：拿掉。 */
@@ -122,8 +124,6 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       .finally(() => me === turn && (loading = false));
   };
   addEventListener("online", () => !items.length && void first(tab));
-  if (held) got(held);
-
   return {
     get items() {
       return items;
@@ -132,6 +132,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     cursor: () => cursor,
     loops: () => loops,
     near,
+    lost: () => held && got(held),
     put,
     add,
     cut(id) {
