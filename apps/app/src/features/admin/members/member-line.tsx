@@ -1,0 +1,22 @@
+/** 一位會員排成一列：大頭照、名字、下面一行小字。前面可以勾選。 */
+import { type ReactNode } from "react";
+import { View } from "react-native";
+import { useTheme } from "@kit/theme";
+import { Avatar, CheckBox, ListRow, Press } from "@kit/ui";
+
+export type Line = { id: string; name: string; avatar: string | null };
+export function MemberLine({ m, sub, note, right, on, onPick, onPress, line = true }: { m: Line; sub?: string; note?: string; right?: ReactNode; /** 給了 onPick 才有勾選。 */ on?: boolean; onPick?: () => void; onPress?: () => void; line?: boolean }) {
+  const { sz, sp } = useTheme();
+  const row = <ListRow title={m.name} subtitle={sub} note={note} right={right} leading={<Avatar name={m.name} src={m.avatar} size={44} />} {...(onPress ? { onPress } : { href: `/admin/people/${m.id}` })} line={line && !onPick} />;
+  if (!onPick) return row;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
+      <Press label={`勾選 ${m.name}`} role="checkbox" aria-checked={!!on} onPress={onPick} style={{ width: sz(48), height: sz(56), alignItems: "center", justifyContent: "center" }}>
+        <CheckBox on={!!on} />
+      </Press>
+      <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+    </View>
+  );
+}
+/** 系統配的代碼不寫出來，只寫自己的會員編號。 */
+export const numberSay = (numbers: readonly string[]): string => numbers.join("、");

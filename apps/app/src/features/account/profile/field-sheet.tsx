@@ -3,14 +3,16 @@ import { useState } from "react";
 import { api } from "@kit/data";
 import { Button, EditSheet, SwitchRow, Text } from "@kit/ui";
 import type { EditValue, FormView, NamePerson, ProfileView } from "@shared/id-api.ts";
-import { problemOf, saveMine } from "../data.ts";
+import { problemOf } from "../data.ts";
 import { FieldInput } from "../inputs/field.tsx";
 import { asText } from "../inputs/values.ts";
+import { useWhose } from "../whose.tsx";
 import { changedOf, valuesOf } from "./rows.ts";
 
 const REVIEWED = new Set(["education_center", "rank"]);
 type Props = { keys: string[]; title: string; profile: ProfileView; form: FormView; onClose: () => void };
 export function FieldSheet({ keys, title, profile, form, onClose }: Props) {
+  const whose = useWhose();
   const fields = keys.flatMap((k) => form.fields.find((f) => f.key === k) ?? []);
   const hideable = fields.filter((f) => f.canHide).map((f) => f.key);
   const [was] = useState(() => valuesOf(profile, keys));
@@ -26,10 +28,9 @@ export function FieldSheet({ keys, title, profile, form, onClose }: Props) {
   };
   const save = async () => {
     try {
-      const p = await saveMine("me/save", {
+      await whose.save({
         ...(Object.keys(changed).length ? { fields: changed } : {}), ...(shown === wasShown ? {} : { shown: Object.fromEntries(hideable.map((k) => [k, shown])) }),
       });
-      return !!p;
     } catch (e) {
       const { field, choices } = problemOf(e);
       if (field) setBad({ field, same: choices });
@@ -41,13 +42,17 @@ export function FieldSheet({ keys, title, profile, form, onClose }: Props) {
       {fields.map((f) => (
         <FieldInput key={f.key} f={f} form={form} values={values} onChange={set} same={bad?.field === f.key ? bad.same : undefined} />
       ))}
-      {keys.includes("motto") ? <Motto now={asText(values.motto)} onPick={(m) => set("motto", m)} /> : null}
-      {profile.identity === "business" && keys.some((k) => REVIEWED.has(k)) ? (
+      {keys.includes("motto") && !whose.name ? <Motto now={asText(values.motto)} onPick={(m) => set("motto", m)} /> : null}
+      {whose.name ? (
+        <Text variant="callout" tone="muted">
+          改了馬上生效，不用審核；他會收到一則通知。
+        </Text>
+      ) : profile.identity === "business" && keys.some((k) => REVIEWED.has(k)) ? (
         <Text variant="callout" tone="muted">
           換新的中心、獎銜要有人按過才會生效；還沒按之前，照原本的。
         </Text>
       ) : null}
-      {hideable.length ? <SwitchRow icon={shown ? "eye-outline" : "eye-off-outline"} label="公開在我的個人頁" sub={shown ? "大家都看得到" : "只有自己和管理的人看得到"} value={shown} onChange={setShown} /> : null}
+      {hideable.length ? <SwitchRow icon={shown ? "eye-outline" : "eye-off-outline"} label={whose.name ? "公開在他的個人頁" : "公開在我的個人頁"} sub={shown ? "大家都看得到" : whose.name ? "只有他和管理的人看得到" : "只有自己和管理的人看得到"} value={shown} onChange={setShown} /> : null}
     </EditSheet>
   );
 }

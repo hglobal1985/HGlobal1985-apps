@@ -6,6 +6,7 @@ import { Button, EditSheet, Field, Icon, IconButton, Press, Text, useSheetDismis
 import { norm } from "@shared/text.ts";
 import { newColor, newTopicId } from "@shared/topic-say.ts";
 import { TOPIC_COLORS, TOPIC_TAG_KINDS, tagKind, tagName, type Topic, type TopicDoc } from "@shared/topics.ts";
+import { ColorDots } from "../parts/color-dots.tsx";
 import type { Part } from "./part.ts";
 
 const KIND_WORD = Object.fromEntries(TOPIC_TAG_KINDS.map((k) => [k.key, k.label]));
@@ -27,7 +28,7 @@ export default function TopicSheet({ book, doc, edit, topic, onClose }: Part & {
   return (
     <EditSheet title={topic ? `修改「${topic.name}」` : "新增一種內容"} tall dirty={dirty} saveLabel="好" why={!t.name.trim() ? "先寫名字" : !t.tags.length ? "至少選一個標籤" : undefined} onSave={save} onClose={onClose}>
       <Field label="名字" value={t.name} max={20} onChange={(name) => setT({ ...t, name })} placeholder="例如：公益" />
-      <Colors value={t.color} onChange={(color) => setT({ ...t, color })} />
+      <ColorDots list={TOPIC_COLORS} value={t.color} onChange={(color) => setT({ ...t, color })} />
       <Tags book={book} value={t.tags} onChange={(tags) => setT({ ...t, tags })} />
       <View style={{ gap: sp(6) }}>
         <Text bold>排在第幾個</Text>
@@ -54,22 +55,6 @@ const without = (d: TopicDoc, id: string): TopicDoc => ({
 function Remove({ onRemove, name }: { onRemove: () => void; name: string }) {
   const close = useSheetDismiss();
   return <Button variant="danger" icon="trash-outline" label={`刪掉「${name}」這一種`} onPress={() => close(onRemove)} />;
-}
-function Colors({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  const { c, sp, sz } = useTheme();
-  const list = TOPIC_COLORS.includes(value) ? TOPIC_COLORS : [value, ...TOPIC_COLORS];
-  return (
-    <View style={{ gap: sp(6) }}>
-      <Text bold>顏色</Text>
-      <View role="radiogroup" aria-label="顏色" style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-        {list.map((x, i) => (
-          <Press key={x} role="radio" aria-checked={x === value} label={`第 ${i + 1} 種顏色`} onPress={() => onChange(x)} style={{ width: sz(44), height: sz(44), borderRadius: 14, backgroundColor: x, alignItems: "center", justifyContent: "center", borderWidth: x === value ? 3 : 0, borderColor: c.text }}>
-            {x === value ? <Icon name="checkmark" size={22} color={c.textOnAccent} /> : null}
-          </Press>
-        ))}
-      </View>
-    </View>
-  );
 }
 /** 選好的排在上面；下面打字找品牌、分類、系列、關鍵字。 */
 function Tags({ book, value, onChange }: { book: Part["book"]; value: string[]; onChange: (tags: string[]) => void }) {

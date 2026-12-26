@@ -20,7 +20,7 @@ config.resolver.resolveRequest = (context, name, platform) => {
   const hit = go(context, name, platform);
   // 查「是誰把這個檔帶進來的」：HG_WHO=檔名的一部分 npm run size -w @hg/app
   if (WHO && hit.type === "sourceFile" && WHO.test(hit.filePath)) console.log("帶進來的是", name, "←", context.originModulePath);
-  const file = hit.type === "sourceFile" && fileLite(hit.filePath);
+  const file = hit.type === "sourceFile" && fileLite(hit.filePath, context.originModulePath);
   return file ? { type: "sourceFile", filePath: file } : hit;
 };
 // 中文照原樣放在程式檔裡，不要換成 \uXXXX（一個字從 3 個位元組變 6 個）。

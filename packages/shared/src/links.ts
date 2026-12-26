@@ -56,6 +56,8 @@ const EXT: Record<string, [FileKind, string]> = {
   m4a: ["audio", "audio/mp4"], mp3: ["audio", "audio/mpeg"], wav: ["audio", "audio/wav"], aac: ["audio", "audio/aac"], ogg: ["audio", "audio/ogg"], oga: ["audio", "audio/ogg"], opus: ["audio", "audio/ogg"], flac: ["audio", "audio/flac"], weba: ["audio", "audio/webm"], amr: ["audio", "audio/amr"], aif: ["audio", "audio/aiff"], aiff: ["audio", "audio/aiff"], caf: ["audio", "audio/x-caf"],
   mp4: ["video", "video/mp4"], m4v: ["video", "video/mp4"], mov: ["video", "video/quicktime"], webm: ["video", "video/webm"], mkv: ["video", "video/x-matroska"], avi: ["video", "video/x-msvideo"], wmv: ["video", "video/x-ms-wmv"], mpg: ["video", "video/mpeg"], mpeg: ["video", "video/mpeg"], "3gp": ["video", "video/3gpp"],
 };
+/** 每一種檔案有哪些副檔名（後台「課程檔案下載」的說明）。 */
+export const extsOf = (kinds: readonly FileKind[]): string[] => Object.entries(EXT).flatMap(([ext, [kind]]) => (kinds.includes(kind) ? [ext] : []));
 export const extOfName = (name: string): string => /\.([a-z0-9]{1,8})$/i.exec(name.trim())?.[1]?.toLowerCase() ?? "";
 export const nameWithoutExt = (name: string): string => name.trim().replace(/\.[a-z0-9]{1,8}$/i, "");
 /** 看檔名判斷；認不得的看瀏覽器給的種類，再不行就是一般檔案。 */

@@ -54,7 +54,7 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
   };
 }
 
-/** 教材自己的圖：自己上傳的封面 > 抓好的那一格 > YouTube 的縮圖 > 聲音檔用分享人的照片；都沒有＝null（畫面用課程封面）。 */
+/** 教材自己的圖：自己上傳的封面 > 抓好的那一格 > YouTube 的縮圖 > 聲音檔用分享人最近的人物照；都沒有＝null（畫面用課程封面）。 */
 export function lessonPic(l: Lesson): Pic | null {
   const ratio = l.media?.ratio ?? undefined;
   if (l.cover) return { src: pubUrl(l.cover, l.ver), ratio };
@@ -62,7 +62,8 @@ export function lessonPic(l: Lesson): Pic | null {
   if (l.media?.type === "youtube") return { src: `https://i.ytimg.com/vi/${l.media.ref}/hqdefault.jpg`, ratio };
   if (l.media?.poster) return { src: l.media.poster, ratio };
   if (l.media?.type !== "audio") return null;
-  const photo = l.people.find((p) => p.person.photos.length)?.person.photos[0];
+  // 最近放的那一張（目錄裡照時間排，最新的在最後）。
+  const photo = l.people.find((p) => p.person.photos.length)?.person.photos.at(-1);
   return photo ? { src: pubUrl(photo.key, photo.ver) } : null;
 }
 /** 這一段播幾秒：有起訖就用起訖，沒有就用整支。 */

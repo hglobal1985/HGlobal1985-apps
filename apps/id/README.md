@@ -169,7 +169,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `review/list` | 我 | – | `{ list: Review[] }`：總部看全部，審核員和會長只看自己中心的；`hints`＝名冊有沒有這個人、編號對不對得上、誰邀請、上手是誰 |
 | `review/count` | 我 | – | `{ waiting }` |
 | `review/decide` | 我 | `{ ids, ok, why? }` 一次可以好幾件 | `{ batch, members, done, skipped }`：`skipped`＝剛好被別人按過的 |
-| `review/history` | 我 | `{ before?, member? }` | `{ list }` 誰在什麼時候按的；看更早的，拿最後一筆的 `asked` 當 `before` |
+| `review/history` | 我 | `{ before?, member? }` | `{ list, next }` 誰在什麼時候按的；看更早的，拿 `next` 當 `before` |
 | `review/legacy` | 我 | `{ after }` | `{ list, next, total }`：搬家前從來沒有人按過的（只有總部） |
 | `review/legacy/decide` | 我 | `{ members, ok }` | `{ batch, members }` |
 
@@ -234,7 +234,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 |---|---|---|---|
 | `assist/me` | 我 | – | `{ all, scopes, fields, groups }`；不是窗口回 403；`fields`＝可以代改哪幾欄 |
 | `assist/list` | 我 | `{ after?, limit?, text?, units?, kinds?, minLevel?, maxLevel?, lack? }` | 和 `people/list` 一樣，只有我負責的 |
-| `assist/one` | 我 | `{ id }` | `{ id, name, avatar, identity, setup, spouse, fields, waiting }` |
+| `assist/one` | 我 | `{ id }` | 和 `people/one` 一樣，`profile.fields` 只有可以代改的那幾欄；沒有編號、登入方式 |
 | `assist/save` | 我 | `{ id, fields, identity? }` 直接生效，會員收到通知 | 同 `assist/one`，多 `batch` |
 | `assist/groups` | 我（超級管理員） | `{ kind }`：`platinum` `diamond` `meeting` | `{ groups: [{ key, label, members, writings }] }` |
 | `assist/merge` | 我（超級管理員） | `{ kind, from, to }` 兩組算同一組 | `{ groups, batch }` |

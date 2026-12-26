@@ -104,3 +104,13 @@
 - **邀請** `/me/invite`、`/join/:code`（`invite/`）：歡迎頁就是大門那一頁上面多一塊「誰邀請你」（`features/gate/door.tsx`、`GateProps.lead`），不用多按一次。平常分享的網址不帶邀請碼，分享面板勾「讓對方與我綁定」才帶（`bind-tick.tsx`，只有事業經營者看得到，每次打開都沒勾）。邀請卡＝先幫朋友填好名字、中心、獎銜，一樣要有人按。
 - **我的 App** `/me/apps`（`apps/`）：沒有設定圖示的用那個網站的 `/apple-touch-icon.png`。
 - 「不是我的團隊」放在陪伴夥伴頁（`features/me/team-page.tsx`，幫手 3 做的），這裡不另外放。
+- **推薦給大家**（主推清單、主推課程）：表和伺服器在行動大學的 members 區（`picks.ts`），改的面板 `profile/picks-sheet.tsx`，個人頁上的 `features/people/picks.tsx`。
+
+## 後台「人」（`apps/app/src/features/admin/members/`，一頁一個資料夾）
+
+- **填資料的面板自己和後台共用**：`features/account/whose.tsx` 決定存到誰身上，沒有特別包就是自己；欄位區塊 `profile/blocks.tsx`、按了開哪個面板 `profile/sheets.tsx`。
+- `people/one` 和 `assist/one` 回同一種樣子（`PersonOne`），所以總部、自己中心的審核員、沒有職務的協助窗口看的是同一個畫面，差在哪幾列可以按。
+- 共用：`data.ts`（`act` 做一件事、`idMore` 給 `useMore`）、`find.tsx`（從名冊選人）、`couples/pair-sheet.tsx`、`roles/role-sheet.tsx`、`changes/row.tsx`。
+- 停用、強制登出、拿掉登入方式還原不了，等五秒沒按復原才送；永久刪除要打 ok。
+- **做好的**：審核中心和獎銜、會員清單、一位會員的頁（型別和測試過了；**會員清單和一位會員的頁還沒打包、沒截圖看過**，審核頁修了三個小毛病以後也還沒再看一次）。
+- **下一步**：併 `w/lead`（帶頭已把 86a3f7c6 併過去，撞到的三個檔以他合好的為準：`whose.tsx`＋`avatar-sheet.tsx`、`apps/learn/src/domains/members/routes.ts`、`shell.test.ts` 的 SOON）→ 打包、截圖看這三頁 → 幫人接回帳號 → 重複的人 → 認名字 → 人名簿 → 夫妻 → 職務 → 協助窗口＋`/me/assist` → 欄位 → 人名關聯規則 → 中心和系統 → 獎銜和獎章 → 每一款 App → 會員資料的紀錄。

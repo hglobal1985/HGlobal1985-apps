@@ -139,3 +139,9 @@
 - 標籤＝品牌＋課程的分類，永久編號 `/tag/12`；課程自己帶的標籤要到課程裡改；分類全站改名、合併、刪掉（`/admin/terms`）標籤跟著走。
 - 搬資料 `tools/move/domains/library.mjs`：以前的 81 個檔案全部對到教材（`depot_old`），舊網址 `/f/<舊編號>` 會打開那一堂課。訂閱的分類由 `watch.mjs` 搬（`follows` 的 `tag`）。操作紀錄交給 `admin.mjs` 照時間排在一起。
 - 下一步：雲端檔案畫面 → 檔案庫畫面 → 群發、LINE 綁定頁 → 驗收單打勾。
+
+## 2026-12-26 雲端檔案、頻道的畫面（做到這裡先停，等帶頭叫）
+- 程式都寫好第一版：`apps/app/src/features/locker/`（整櫃 board、我的 mine-page、某某的頻道 locker-page、檔案頁 file-page＋stage＋info＋replace、等待頁 wait-page、設定 settings-sheet、回收桶 bin-sheet、綁定步驟 bind-steps、官方 LINE 列 oa-bar）、`apps/app/src/features/channel/`（動態牆 page、card、rows、seen、tell、preview）；路由 `app/me/space.tsx`、`app/f/[id].tsx`、`app/channel.tsx`。
+- 改到的共用檔：`play/player/store.ts`（`openFile` 可以給 `source` 播 YouTube／串流、`sec` 從第幾秒開始、`ratio`）、`social/like.ts`（多了 file）、`kit/src/data/shelf-rules.ts`（沒網路也看得到自己的雲端清單）、`shared/src/{routes,first/talk}.ts`、`learn/src/domains/locker/at.ts`（`/channel/編號`、`/locker/會員編號` 都轉到 `/TW…/LINE`）。
+- **還沒做的檢查**：最後一次修改以後還沒跑型別檢查（之前的 10 個錯都改了）、規矩檢查、打包大小（上限 220 KB）、任何截圖。
+- **下一步**：①型別、規矩檢查 → ②打包、開 8861 看手機／平板／電腦三種寬度，實測上傳、長按多選、剪下貼上、改誰看得到、復原、上一頁 → ③告訴帶頭和幫手 5「逐字稿面板放好了」（清單 4-115、4-116） → ④檔案庫畫面 `/files`、`/tag` → ⑤群發 `/chat/broadcast` → ⑥`/line/bind` → ⑦5-說.md、4-編.md 打勾。

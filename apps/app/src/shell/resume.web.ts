@@ -8,7 +8,7 @@
  */
 import { api } from "@kit/data";
 import { tabKv } from "@kit/store";
-import { speed } from "@/features/ops/speed";
+import { speed } from "@/shell/speed";
 
 const KEY = "hg-resume-stall";
 function nudge(): void {

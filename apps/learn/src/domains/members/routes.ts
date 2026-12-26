@@ -28,6 +28,17 @@ const bodyIn = (b: string): object => {
   }
 };
 
+/**
+ * 一頁一頁往下拿的清單（?more=1）：會員中心回 { list, next }，前台的 useMore 要 { items, next }、下一頁用 ?after= 來拿。
+ * 有的清單用 after、有的用 before（看更早的），兩個都給，它只認自己的那一個。
+ */
+async function paged(c: Ctx, path: string): Promise<object> {
+  const after = c.q("after");
+  const said = await c.id.call<{ list?: unknown[]; next?: string | null }>(path, { ...bodyIn(c.q("b") ?? ""), ...(after ? { after, before: after } : {}) }, c.token);
+  const { list = [], next = null, ...rest } = await facesIn(c, path, said);
+  return { ...rest, items: list, next };
+}
+
 /** 畫面下方的「復原」：要還原什麼會員中心自己留著（十分鐘內、只能復原自己做的）。 */
 export async function undoBatch(c: Ctx, batch: string): Promise<void> {
   await c.id.call("me/undo", { batch }, c.token);
@@ -42,7 +53,7 @@ export const routes: Routes = [
   get("/id/*", "guest", async (c: Ctx) => {
     const path = c.params.rest ?? "";
     if (!READS.has(path)) return fail(404, "not_found", "沒有這個功能");
-    return facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
+    return c.q("more") ? paged(c, path) : facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
   }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
     const res = await c.id.forward(c.params.rest ?? "", c.req, c.token);

@@ -13,8 +13,8 @@ export const LONGEST = 400_000;
 export const MOST_DOCS = 30;
 export const BIGGEST_DOC = 20 * 1024 * 1024;
 
-/** 只存「看的」：首頁、找課、課程、中心、系列、品牌、人物、清單、食譜、相簿、徽章。聊天、會員資料、報名、後台、編輯都不存。 */
-const KEPT = /^\/(home|find(\/people|\/picks)?|at|badges|lists(\/[^/?]+)?|recipes(\/[^/?]+)?|courses\/[^/?]+|lessons\/[^/?]+\/(play|captions)|series\/[^/?]+|brands\/[^/?]+|centers(\/[^/?]+(\/lessons)?)?|albums(\/at)?|photos\/[^/?]+|blocks\/[^/?]+\/photos)(\?|$)/;
+/** 只存「看的」：首頁、找課、課程、中心、系列、品牌、人物、清單、食譜、相簿、徽章、雲端檔案的清單。聊天、會員資料、報名、後台、編輯都不存。 */
+const KEPT = /^\/(home|find(\/people|\/picks)?|at|badges|locker\/(me|of\/[^/?]+)|lists(\/[^/?]+)?|recipes(\/[^/?]+)?|courses\/[^/?]+|lessons\/[^/?]+\/(play|captions)|series\/[^/?]+|brands\/[^/?]+|centers(\/[^/?]+(\/lessons)?)?|albums(\/at)?|photos\/[^/?]+|blocks\/[^/?]+\/photos)(\?|$)/;
 /** 打字搜尋的結果不存。 */
 export const worthKeeping = (path: string): boolean => KEPT.test(path) && !/[?&]q=/.test(path);
 /** 可以先畫舊的再換新的。播放網址有期限，先拿舊的會播到一半斷掉：只有真的沒網路時才用。 */

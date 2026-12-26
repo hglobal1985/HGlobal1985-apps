@@ -53,6 +53,13 @@
 - 「今天」的待辦來源加 `later: true`＝沒有人在等、不急的，排在別的後面。
 - 本機示範資料：`apps/learn/dev/demo-talk.ts`（通知紀錄、學習報告、LINE 綁定、雲端檔案誰用了多少）。
 
+## 課程檔案下載（`/admin/files`，畫面 `apps/app/src/features/admin/files/`，伺服器 `domains/depot/admin.ts`）
+- 四個分頁：總覽、標籤、重複、紀錄；`?tab=tags` 直接打開分頁，`?tag=12` 直接打開那個標籤。整理檔案（上傳、貼標籤、搬資料夾）在前台 `/files` 做，「還沒有標籤」連到 `/files?tag=none`。
+- 「不是重複」記在 `depot_fine`；又多一個一樣的檔案就是新的一組，會再列出來。
+- 可以放哪些檔案的說明從 `packages/shared/src/links.ts` 的副檔名表產生，不另外寫一份。
+- 品牌的圖跟著品牌走：等有「品牌」後台頁（代碼 `brands`）登記好，標籤面板會自動出現「去改這個品牌」。
+- 做到這裡（2026-12-26 暫停）：三種寬度檢查過沒有毛病；**還沒看**：超大字 2.2 倍、深色模式、真的上傳標籤圖片。4-088、4-090 等前台 `/files` 做好再打勾。
+
 ## 網站健康（`/admin/health`，`apps/learn/src/domains/ops/`）
 - **會員感受到的速度**：前台 `features/ops/speed.web.ts`（短影音在 `stage/run/api.ts`）量到就送 `/api/v3/speed`，只加一格次數。七種速度和目標在 `packages/shared/src/ops.ts`（和 `docs/new/09-速度.md` 同一份）；斷線、畫面卡住自動救回來只數次數。要多量一種：在 `SPEED_KINDS`、`SPEED_GOAL` 各加一行，前台在那一刻呼叫 `speed("代碼", 毫秒)`。
 - 錯誤七天內同一種合成一筆，標示處理過就排到後面，又發生會再出現。自動做的事、背景工作失敗了可以按一下重做。

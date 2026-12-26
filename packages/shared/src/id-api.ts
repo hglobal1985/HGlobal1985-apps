@@ -133,6 +133,11 @@ export type PersonRow = Named & {
   center: string | null; unit: string | null; system: string | null; rank: string | null; rankCode: string | null; rankLevel: number; titles: string[]; since: string | null;
   platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles: { role: RoleCode; unit: string | null }[]; joined: string; seen: string | null; setup: boolean; founder: boolean; /** 其他寫法：要求了才有。 */ aliases?: string[];
 };
+/** 後台一個人的頁：電話、生日、信箱不在這裡，按了「看聯絡資料」才另外拿。 */
+export type PersonOne = {
+  profile: ProfileView; /** 登入帳號帶來的名字（超級管理員才有）。 */ nick: string | null; apps: MyApp[]; logins: Omit<MyLogin, "email">[];
+  /** 停用中：什麼時候、為什麼。 */ off: { why: string | null; at: string } | null; invitedBy: Named | null;
+};
 /** next 拿去當 after；總數只有第一頁給。 */
 export type PersonPage = { list: PersonRow[]; next: string | null; total: number | null };
 export type CoupleHalf = Named & { display: string; short: string | null; avatar: string | null; registered: boolean; rank: string | null; center: string | null };

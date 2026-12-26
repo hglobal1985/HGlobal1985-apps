@@ -7,5 +7,6 @@ export const tables: Tables = {
   depot_file_tags: { what: "課程檔案下載：另外貼上去的標籤", backup: true },
   depot_versions: { what: "課程檔案下載：換過內容的檔案，以前的版本", members: { by_id: move("blank") }, files: ["file_key"], backup: true },
   depot_asks: { what: "申請新標籤", members: { member_id: move("delete"), by_id: stay() }, backup: true },
+  depot_fine: { what: "課程檔案下載：看過、不是重複的那幾組檔案", members: { by_id: stay() }, backup: true },
   depot_old: { what: "以前檔案庫的編號，現在是哪一筆教材的檔案", backup: true },
 };

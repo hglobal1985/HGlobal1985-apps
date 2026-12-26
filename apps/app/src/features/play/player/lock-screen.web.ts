@@ -27,7 +27,8 @@ export function useLockScreen(): void {
     on("seekbackward", (d) => player.skip(-(d.seekOffset ?? 10)));
     on("seekforward", (d) => player.skip(d.seekOffset ?? 10));
     on("seekto", (d) => d.seekTime !== undefined && player.seek(track.start + d.seekTime));
-    on("nexttrack", track.info?.next ? player.next : null);
+    on("nexttrack", track.listen || track.info?.next ? player.next : null);
+    on("previoustrack", track.listen ? player.last : null);
   }, [track]);
   useEffect(() => {
     const ms = navigator.mediaSession as MediaSession | undefined;

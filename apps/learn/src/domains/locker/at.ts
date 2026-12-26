@@ -61,7 +61,7 @@ export const lockerAt: AtHook = async (c, parts, owners) => {
     return to ? { ...NOWHERE, kind: "locker", to } : null;
   }
   // 很早以前的網址：/locker/會員、/finder（現在的 /album）/Line儲存櫃/名字/資料夾。
-  if (a.toLowerCase() === "locker" && b) return moved(c, b, more);
+  if (a.toLowerCase() === "locker" && b) return MEMBER_CODE.test(b) ? { ...NOWHERE, kind: "locker", to: `/${[b, WORD, ...more].map(encodeURIComponent).join("/")}` } : moved(c, b, more);
   if (a.toLowerCase() === "album" && b && OLD_ROOT.test(b)) {
     const name = more[0];
     if (!name) return { ...NOWHERE, kind: "locker", to: "/channel" };

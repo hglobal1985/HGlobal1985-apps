@@ -25,6 +25,9 @@ input, textarea, select { font-family: inherit; }
 @keyframes hg-spin { to { transform: rotate(360deg) } }
 [data-spin] { animation: hg-spin 8s linear infinite; }
 [data-spin="off"] { animation-play-state: paused; }
+@keyframes hg-breathe { 50% { transform: scale(1.045) } }
+[data-breathe] { animation: hg-breathe 5s ease-in-out infinite; }
+[data-breathe="off"] { animation-play-state: paused; }
 @keyframes hg-shine { from { background-position: 200% 0 } to { background-position: -200% 0 } }
 [data-in="fade"] { animation: hg-fade .2s ease-out both; }
 [data-in="pop"] { animation: hg-pop .28s cubic-bezier(.3, 1.5, .5, 1) both; }

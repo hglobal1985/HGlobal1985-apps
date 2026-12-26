@@ -6,7 +6,7 @@ import { currentSkin } from "@kit/skin";
 import { createStore, kv } from "@kit/store";
 import { flashText } from "@kit/ui";
 
-export type LikeKind = "play" | "clip" | "comment" | "photo";
+export type LikeKind = "play" | "clip" | "comment" | "photo" | "file";
 const KEY = "hg:guest-likes";
 const read = (): string[] => {
   try {

@@ -6,19 +6,15 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Avatar, Card, ErrorView, FormBlock, Icon, type IconName, ListRow, MemberOnly, personHref, Pill, Press, Screen, SkeletonRows, Text } from "@kit/ui";
+import { Avatar, Card, ErrorView, Icon, ListRow, MemberOnly, personHref, Press, Screen, SkeletonRows, Text } from "@kit/ui";
 import type { FormView, ProfileView } from "@shared/id-api.ts";
-import AvatarSheet from "../avatar-sheet.tsx";
 import { useForm, useProfile } from "../data.ts";
-import { LifeChartView } from "../life-chart.tsx";
-import { CoupleSheet } from "./couple-sheet.tsx";
-import { FieldSheet } from "./field-sheet.tsx";
+import { Block } from "./blocks.tsx";
 import { LinksSheet } from "./links-sheet.tsx";
-import { NumbersSheet } from "./numbers-sheet.tsx";
-import { lackOf, type Row, rowsOf, waitingSay } from "./rows.ts";
 import { PicksSheet } from "./picks-sheet.tsx";
+import { lackOf, waitingSay } from "./rows.ts";
+import { Sheet } from "./sheets.tsx";
 import { ShownSheet } from "./shown-sheet.tsx";
-import { WhoSheet } from "./who-sheet.tsx";
 
 export default function ProfilePage() {
   return (
@@ -39,13 +35,14 @@ function Load() {
   );
 }
 
-/** 不是欄位的那幾塊；其他的字就是欄位的鍵。 */
-const PARTS = { who: WhoSheet, shown: ShownSheet, links: LinksSheet, picks: PicksSheet } as const;
+/** 只有自己的頁才有的面板；其他的見 sheets.tsx。 */
+const PARTS = { shown: ShownSheet, links: LinksSheet, picks: PicksSheet } as const;
 function Profile({ profile, form }: { profile: ProfileView; form: FormView }) {
   const asked = useLocalSearchParams<{ open?: string }>().open;
   const [open, setOpen] = useState<string | null>(asked ?? null);
   const close = () => setOpen(null);
   const lack = lackOf(form, profile);
+  const Part = PARTS[open as keyof typeof PARTS];
   return (
     <>
       <Me profile={profile} form={form} onAvatar={() => setOpen("avatar")} />
@@ -67,27 +64,10 @@ function Profile({ profile, form }: { profile: ProfileView; form: FormView }) {
       {form.blocks.map((b) => (
         <Block key={b.key} group={b.key} title={b.label} profile={profile} form={form} onOpen={setOpen} />
       ))}
-      <Sheet open={open} profile={profile} form={form} onOpen={setOpen} onClose={close} />
+      {Part ? <Part profile={profile} form={form} onClose={close} /> : <Sheet open={open} profile={profile} form={form} onOpen={setOpen} onClose={close} />}
     </>
   );
 }
-function Sheet({ open, profile, form, onOpen, onClose }: { open: string | null; profile: ProfileView; form: FormView; onOpen: (key: string) => void; onClose: () => void }) {
-  if (!open) return null;
-  const Part = PARTS[open as keyof typeof PARTS];
-  if (Part) return <Part profile={profile} form={form} onClose={onClose} />;
-  if (open === "avatar") return <AvatarSheet who={{ name: profile.name, avatar: profile.avatar, ...(profile.avatarFrom === "upload" ? { own: true } : {}) }} onClose={onClose} />;
-  if (open === "couple") return <CoupleSheet profile={profile} onClose={onClose} onNumbers={() => onOpen("member_number")} />;
-  if (open === "member_number") return profile.identity === "non_amway" ? null : <NumbersSheet profile={profile} form={form} onClose={onClose} />;
-  const block = form.blocks.find((b) => rowsOf(form, profile, b.key).some((r) => r.keys.includes(open)));
-  const row = block && rowsOf(form, profile, block.key).find((r) => r.keys.includes(open));
-  // 網址帶的欄位已經停用，或他這種身分沒有：當成沒帶
-  if (!row) return null;
-  // 標題和第一欄的名稱一樣時（只改一欄）就寫它是哪一區的，不要同一句寫兩次
-  const same = form.fields.find((f) => f.key === row.key)?.label === row.label;
-  const title = same ? block.label.replace(/（.*）$/, "") : row.label;
-  return <FieldSheet key={open} keys={row.keys} title={title} profile={profile} form={form} onClose={onClose} />;
-}
-
 /** 最上面：大頭照、名字、身分，中心和獎銜現在是什麼。 */
 function Me({ profile, form, onAvatar }: { profile: ProfileView; form: FormView; onAvatar: () => void }) {
   const { c, sz, sp } = useTheme();
@@ -122,55 +102,5 @@ function Me({ profile, form, onAvatar }: { profile: ProfileView; form: FormView;
         </View>
       ) : null}
     </Card>
-  );
-}
-
-const EXTRA: Record<string, (p: ProfileView, form: FormView) => { key: string; label: string; text: string | null; need?: boolean }[]> = {
-  amway: (p, form) => [
-    { key: "who", label: "我是", text: form.identities.find((x) => x.value === p.identity)?.label ?? null, need: !p.identity },
-    ...(p.identity === "non_amway"
-      ? []
-      : [
-          { key: "member_number", label: "會員編號", text: p.numbers.map((n) => (n.country === "TW" ? n.number : `${n.country}${n.number}`)).join("、") || (p.numberUnknown ? "還不知道，先用系統給的" : null) },
-          { key: "couple", label: "夫妻", text: p.couple ? `${p.couple.name}（${p.couple.mode === "shared" ? "獎銜一起用" : "獎銜各自用"}）` : null },
-        ]),
-  ],
-};
-function Block({ group, title, profile, form, onOpen }: { group: string; title: string; profile: ProfileView; form: FormView; onOpen: (key: string) => void }) {
-  const extra = EXTRA[group]?.(profile, form) ?? [];
-  const list = rowsOf(form, profile, group);
-  const life = group === "birthday" ? profile.life : null;
-  if (!extra.length && !list.length) return null;
-  const all = [...extra.map((x) => ({ waiting: null, shown: null, need: false, ...x })), ...list];
-  return (
-    <FormBlock title={title}>
-      <View>
-        {all.map((r, i) => (
-          <OneRow key={r.key} row={r} line={i < all.length - 1} onPress={() => onOpen(r.key)} />
-        ))}
-      </View>
-      {life?.chart ? <LifeChartView chart={life.chart} legend /> : null}
-    </FormBlock>
-  );
-}
-const EYE: Record<"some" | "none", { icon: IconName; say: string }> = { some: { icon: "eye-outline", say: "一部分公開" }, none: { icon: "eye-off-outline", say: "只有自己看得到" } };
-/** 一列：上面小字是欄位名，下面是填的內容。沒公開的右邊有一個閉眼。 */
-function OneRow({ row, line, onPress }: { row: Pick<Row, "label" | "text" | "waiting" | "need" | "shown">; line: boolean; onPress: () => void }) {
-  const { c, sz, sp } = useTheme();
-  const eye = row.text && row.shown && row.shown !== "all" ? EYE[row.shown] : null;
-  return (
-    <Press squeeze="row" onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: sz(60), paddingVertical: sp(8), borderBottomWidth: line ? 1 : 0, borderBottomColor: c.border }}>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text variant="callout" tone="muted">
-          {row.label}
-        </Text>
-        <Text bold={!!row.text} tone={row.text ? "accent" : row.need ? "danger" : "muted"} lines={3}>
-          {row.text ?? (row.need ? "還沒填，要填" : "還沒填")}
-        </Text>
-        {row.waiting ? <Pill tone="warning" icon="time-outline" label={`想改成「${row.waiting}」，等人確認`} /> : null}
-      </View>
-      {eye ? <Icon name={eye.icon} label={eye.say} size={20} color={c.textMuted} /> : null}
-      <Icon name="chevron-forward" size={20} color={c.textMuted} />
-    </Press>
   );
 }

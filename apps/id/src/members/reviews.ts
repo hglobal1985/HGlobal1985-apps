@@ -14,6 +14,8 @@ import { numberText } from "./view.ts";
 export type { Review };
 
 const LIMIT = 200;
+/** 審核紀錄一頁幾筆。 */
+export const HISTORY = 100;
 
 /** 等我按的（總部看全部，審核員、會長只看自己中心的）。自己的申請不會列出來。 */
 export async function waitingFor(c: Ctx, me: Decider): Promise<Review[]> {
@@ -91,7 +93,7 @@ export async function history(c: Ctx, me: Decider, q: { before?: string; member?
   const list = await rows<{ id: string; member_id: string; name: string; field: "center" | "rank" | "consumer"; value: string | null; text: string | null; state: string; by_name: string | null; created_at: string; decided_at: string | null; why: string | null }>(
     c.roster,
     `SELECT r.id, r.member_id, p.display AS name, r.field, r.value, r.text, r.state, z.display AS by_name, r.created_at, r.decided_at, r.why
-     FROM requests r JOIN persons p ON p.id = r.member_id LEFT JOIN persons z ON z.id = r.decided_by WHERE r.state IN ('approved', 'rejected') ${cond} ORDER BY r.created_at DESC LIMIT 100`,
+     FROM requests r JOIN persons p ON p.id = r.member_id LEFT JOIN persons z ON z.id = r.decided_by WHERE r.state IN ('approved', 'rejected') ${cond} ORDER BY r.created_at DESC LIMIT ${HISTORY}`,
     ...(s.all ? [] : s.units), ...(q.member ? [q.member] : []), ...(q.before ? [q.before] : []),
   );
   return list.map((r) => ({

@@ -9,10 +9,12 @@ export type Driver = {
   rate(x: number): void;
   mute(on: boolean): void;
   stop(): void;
+  /** 在手指按下去的那一刻叫，等一下才准出聲音。 */
+  wake(): void;
   /** 影片放進哪一個框（只在網頁用）。 */
   mount(el: unknown): void;
 };
 export function makeDriver(out: Report): Driver {
   const no = () => out.bad({ why: "net", text: "這個版本還不能播放，請用網頁打開" });
-  return { load: no, play: no, pause: () => undefined, seek: () => undefined, rate: () => undefined, mute: () => undefined, stop: () => undefined, mount: () => undefined };
+  return { load: no, play: no, pause: () => undefined, seek: () => undefined, rate: () => undefined, mute: () => undefined, wake: () => undefined, stop: () => undefined, mount: () => undefined };
 }

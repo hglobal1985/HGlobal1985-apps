@@ -1,8 +1,8 @@
 /** 後台「檔案」：總覽和統計、操作紀錄、每個標籤的圖示、短網址和圖片。 */
-import { DEPOT, DEPOT_TYPES, type DepotAdmin, type DepotFile, type DepotLog, type DepotTagEdit, iso } from "../../shared.ts";
+import { DEPOT, DEPOT_TYPES, type DepotAdmin, type DepotFile, type DepotLog, type DepotTagEdit, type DepotTwins, iso } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { many, rows, st, write } from "../../kernel/db.ts";
+import { many, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { pubUrl } from "../catalog/cards.ts";
@@ -14,26 +14,43 @@ import { type LogRaw, countTags, sayLog, toTag } from "./page.ts";
 import { TAGS, type Tag, type TagRow, allTags, slugOk } from "./tags.ts";
 
 const TOP = 10;
-/** 可能重複：檔名一樣，或同一種影片一樣長（30 秒以上）。只提醒，要不要刪由人決定。 */
-function twinsOf(items: readonly Item[]): Item[][] {
-  const by = new Map<string, Item[]>();
-  const put = (k: string, x: Item) => void by.set(k, [...(by.get(k) ?? []), x]);
+type Twins = Omit<DepotTwins, "files"> & { list: Item[] };
+/** 可能重複：檔名一樣，或同一種影片一樣長（30 秒以上）。只提醒，要不要刪由人決定；fine＝看過、按了「不是重複」的。 */
+function twinsOf(items: readonly Item[], fine: Iterable<string>): Twins[] {
+  const by = new Map<string, Pick<Twins, "why" | "list">>();
+  const put = (why: Twins["why"], k: string, x: Item) => void by.set(`${why}:${k}`, { why, list: [...(by.get(`${why}:${k}`)?.list ?? []), x] });
   for (const x of items) {
-    put(`n:${x.name.normalize("NFKC").trim().toLowerCase()}`, x);
-    if (x.seconds > 30) put(`s:${x.type}:${x.seconds}`, x);
+    put("name", x.name.normalize("NFKC").trim().toLowerCase(), x);
+    if (x.seconds > 30) put("long", `${x.type}:${x.seconds}`, x);
   }
-  const seen = new Set<string>();
-  return [...by.values()].filter((g) => g.length > 1 && !seen.has(g.map((x) => x.id).join()) && seen.add(g.map((x) => x.id).join())).slice(0, 30).map((g) => g.slice(0, 6));
+  const seen = new Set(fine);
+  return [...by.values()].flatMap(({ why, list }) => {
+    const key = list.map((x) => x.id).sort().join("+");
+    return list.length < 2 || seen.has(key) ? [] : seen.add(key) && [{ key, why, list }];
+  });
 }
+const FINE = "SELECT key FROM depot_fine";
+/** POST /admin/depot/fine { key }：這一組不是重複，以後不列。 */
+export async function setFine(c: Ctx): Promise<Undone> {
+  const { key } = await c.body<{ key?: unknown }>();
+  const [s, fine] = await Promise.all([shelfOf(c), rows<{ key: string }>(c.db, FINE)]);
+  const t = twinsOf(s.items, fine.map((x) => x.key)).find((x) => x.key === key) ?? notFound("這一組檔案");
+  const u = undoable(c, "depot.fine", "以後不再列出這一組", { key: t.key });
+  await write(c.db, [st(c.db, "INSERT OR IGNORE INTO depot_fine (key, by_id, at) VALUES (?, ?, ?)", t.key, c.me.id, c.now), audit(c, "depot.fine", "file", t.list[0]!.id, [...new Set(t.list.map((x) => x.name))].join("、")), u.stmt]);
+  return { undo: u.undo };
+}
+export const undoFine = async (c: Ctx, d: { key: string }): Promise<void> => void (await run(c.db, "DELETE FROM depot_fine WHERE key = ?", d.key));
 /** GET /admin/depot */
 export async function overview(c: Ctx): Promise<DepotAdmin> {
   const s = await shelfOf(c);
   const { items } = s;
   const look = await looksOf(c, s);
   const keys = items.flatMap((x) => (x.key ? [x.key] : []));
-  const [bin, top, subs, thumbs] = await many<[{ n: number }, { file_id: string; n: number }, { kind: string; target_id: string; n: number }, { key: string }]>(
+  const [bin, asks, fine, top, subs, thumbs] = await many<[{ n: number }, { n: number }, { key: string }, { file_id: string; n: number }, { kind: string; target_id: string; n: number }, { key: string }]>(
     c.db,
     st(c.db, "SELECT COUNT(*) AS n FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL", DEPOT),
+    st(c.db, "SELECT COUNT(*) AS n FROM depot_asks WHERE state = 'wait'"),
+    st(c.db, FINE),
     st(c.db, "SELECT file_id, COUNT(*) AS n FROM downloads WHERE at > ? GROUP BY file_id ORDER BY n DESC LIMIT 200", iso(c.ms - 30 * 86_400_000)),
     st(c.db, "SELECT kind, target_id, COUNT(*) AS n FROM follows WHERE kind IN ('brand', 'tag') GROUP BY kind, target_id"),
     st(c.db, "SELECT b.key FROM json_each(?) j CROSS JOIN blobs b ON b.key = j.value WHERE b.thumb_key IS NOT NULL", JSON.stringify(keys)),
@@ -49,8 +66,8 @@ export async function overview(c: Ctx): Promise<DepotAdmin> {
     if (x) down.set(x, (down.get(x) ?? 0) + r.n);
   }
   const best = [...down].sort((a, z) => z[1] - a[1]).slice(0, TOP);
-  const twins = twinsOf(items);
-  const shown = new Map((await toFiles(c, s, look, [...new Set([...best.map(([x]) => x), ...twins.flat()])])).map((f) => [s.byId.get(f.id)!, f]));
+  const twins = twinsOf(items, fine.map((x) => x.key)).slice(0, 30).map((t) => ({ ...t, list: t.list.slice(0, 6) }));
+  const shown = new Map((await toFiles(c, s, look, [...new Set([...best.map(([x]) => x), ...twins.flatMap((t) => t.list)])])).map((f) => [s.byId.get(f.id)!, f]));
   const file = (x: Item): DepotFile => shown.get(x)!;
   return {
     types: DEPOT_TYPES.flatMap((t) => {
@@ -62,8 +79,8 @@ export async function overview(c: Ctx): Promise<DepotAdmin> {
       const list = items.filter((x) => x.tags.has(t.no));
       return { ...toTag(t, list.length), bytes: sum(list, (x) => x.size), downloads: sum(list, (x) => x.downloads), subs: fans.get(t.kind === "brand" ? `brand:${t.ref}` : `tag:${t.no}`) ?? 0 };
     }),
-    total: { n: items.length, own: items.filter((x) => x.own).length, bytes: sum(items, (x) => x.size), loose: items.filter((x) => !x.tags.size).length, bin: bin[0]?.n ?? 0, bare: items.filter((x) => x.key && !x.own?.thumb && !has.has(x.key)).length },
-    top: best.map(([x, k]) => ({ file: file(x), n: k })), twins: twins.map((g) => g.map(file)),
+    total: { n: items.length, own: items.filter((x) => x.own).length, bytes: sum(items, (x) => x.size), loose: items.filter((x) => !x.tags.size).length, bin: bin[0]?.n ?? 0, bare: items.filter((x) => x.key && !x.own?.thumb && !has.has(x.key)).length, asks: asks[0]?.n ?? 0 },
+    top: best.map(([x, k]) => ({ file: file(x), n: k })), twins: twins.map(({ key, why, list }) => ({ key, why, files: list.map(file) })),
   };
 }
 /** GET /admin/depot/log?after=：一次動很多個的併成一列。 */
