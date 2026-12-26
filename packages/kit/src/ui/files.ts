@@ -10,3 +10,5 @@ export type Cropped = { file: Blob; width: number; height: number };
 export const cropImage = async (_uri: string, _box: CropBox | null, _opt: { ratio?: number; max?: number; quality?: number } = {}): Promise<Cropped> => Promise.reject(new Error("這個版本還不能剪圖，請用網頁版"));
 /** 把圖片縮小再上傳；max＝最長邊幾點。 */
 export const shrinkImage = async (file: Blob, _opt: { max?: number; quality?: number } = {}): Promise<{ file: Blob; width: number; height: number }> => ({ file, width: 0, height: 0 });
+/** 讀出一張圖每一點的顏色和透明度（量獎章用）；打不開回 null。 */
+export const readPixels = async (_file: Blob): Promise<{ width: number; height: number; data: Uint8ClampedArray } | null> => null;

@@ -2,7 +2,7 @@
 import type { ExecutionContext } from "../../../packages/shared/src/cloud.ts";
 import { UPGRADING_HINT, UPGRADING_TITLE } from "../../../packages/shared/src/errors.ts";
 import { SITES } from "../../../packages/shared/src/sites.ts";
-import { appOfOrigin } from "./apps.ts";
+import { appOf, appOfOrigin } from "./apps.ts";
 import { peekCode, putCode, takeCode } from "./auth/codes.ts";
 import type { Flow, Returned } from "./auth/door.ts";
 import { askPass, callback, go, loginPage } from "./auth/gate.ts";
@@ -12,11 +12,13 @@ import type { Provider } from "./auth/providers.ts";
 import { startRelay } from "./auth/relay.ts";
 import { closedOutside, isClosed } from "./closed.ts";
 import { type Ctx, type Deps, type Env, makeCtx } from "./env.ts";
+import { handoffText } from "./handoff.ts";
 import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
 import { esc, page } from "./lib/page.ts";
 import { discovery, jwks } from "./oidc/info.ts";
+import { outsideFetch } from "./outside.ts";
 import { v1 } from "./v1/index.ts";
 import { adoptPage, checkPage, logoutPage } from "./v1/sso.ts";
 
@@ -48,6 +50,7 @@ const FREE: [RegExp, Handler][] = [
   [/^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null, closed: isClosed(c.env) }, { headers: { "cache-control": "no-store" } })],
   [/^\/oauth\/jwks$/, jwks],
   [/^\/\.well-known\/openid-configuration$/, discovery],
+  [/^\/handoff\/([a-z0-9-]{1,32})$/, handoff],
   [/^\/avatar\/([\w-]{1,64})$/, avatarImage],
   [/^\/badges\/(?:(\w{1,40})\/)?(\w{1,40})\.png$/, badgeImage],
   [/^\/icons\/social\/platform\/([\w%-]{1,60})$/, platformImage],
@@ -60,6 +63,7 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
   // 停機時只留版本網址；其他一律 503，絕對不可以是 401（App 會把 401 當成登出）
   if (isClosed(env) && path !== "/version") return secure(closedOutside(req, env));
   if (path.startsWith("/v1/")) return secure(await v1(c, req));
+  if (path.startsWith("/out/") && req.method === "POST") return secure(await outsideFetch(req, env, exec, deps));
   try {
     const method = req.method === "HEAD" ? "GET" : req.method;
     for (const [re, run] of method === "GET" ? FREE : []) {
@@ -76,6 +80,12 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
   } catch (e) {
     return secure(errorPage(e));
   }
+}
+/** 串接說明：公開的純文字，裡面沒有鑰匙。做 App 的人（多半是另一個 AI）每次都來讀最新的。 */
+async function handoff(c: Ctx, _req: Request, m: string[]): Promise<Response> {
+  const app = await appOf(c, m[0]);
+  const text = app ? handoffText(app, c.issuer) : "這款 App 還沒有在會員中心登記。";
+  return new Response(text, { status: app ? 200 : 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" } });
 }
 /** 每一個回應都帶的安全標頭。 */
 function secure(res: Response): Response {
