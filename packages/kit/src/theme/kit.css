@@ -4,6 +4,8 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-text-size
 #root { display: flex; }
 #hg-layers { position: static; }
 a { color: inherit; text-decoration: none; }
+/* 整頁不可以兩指放大（杜杜龍永久規定）；看圖、一列幾張有自己的兩指手勢。 */
+html { touch-action: pan-x pan-y; }
 button, a, [role="button"], [role="link"], [role="tab"] { touch-action: manipulation; }
 input, textarea, select { font-family: inherit; }
 /* 按下去縮一下：只縮手指碰到的那一個，外面那層不跟著縮。 */

@@ -1,17 +1,19 @@
 /** 中心頁：封面照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。 */
 import { useEffect, useMemo, useState } from "react";
 import { api, useApi } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { PageHead, TextCover, useHeadRatio } from "@kit/content";
 import { ErrorView, Fab, fromPic, Img, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { FollowButton } from "../find/follow.tsx";
+import { PhotoViewer } from "../albums/wall.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { ShareButton } from "../share/share-button.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
-import { CenterAlbum, Posters } from "./posters.tsx";
+import { albumPath, CenterAlbum, Posters } from "./posters.tsx";
 import { Schedule } from "./schedule.tsx";
 import { addPhotos } from "./upload.ts";
 
@@ -21,7 +23,7 @@ const DICE = Math.random();
 export default function CenterPage({ id }: ShortProps) {
   const url = `/centers/${id}`;
   const { data: d, fail, reload } = useApi<Page>(url);
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useStay<string | null>("tab", null);
   useEffect(() => void api("POST", "/view", { kind: "center", id }).catch(() => undefined), [id]);
   if (!d)
     return (
@@ -73,7 +75,11 @@ function Covers({ d }: { d: Page }) {
           </Press>
         )}
       />
-      {zoom !== null ? <Lightbox items={d.covers.map((p) => ({ url: p.src, w: 800 }))} start={zoom} onClose={() => setZoom(null)} /> : null}
+      {zoom === null ? null : d.photos.length === d.covers.length ? (
+        <PhotoViewer shots={d.photos.map((x) => ({ id: x.id, src: x.pic.src, title: d.name, video: x.video, w: 800, path: `${albumPath(d, "cover")}/${x.id}` }))} start={zoom} album={albumPath(d, "cover")} onClose={() => setZoom(null)} />
+      ) : (
+        <Lightbox items={d.covers.map((p) => ({ url: p.src, w: 800 }))} start={zoom} onClose={() => setZoom(null)} />
+      )}
     </>
   );
 }

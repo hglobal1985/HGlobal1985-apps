@@ -5,6 +5,8 @@ import type { Boot } from "../../../../packages/shared/src/boot.ts";
 export type Meta = {
   /** 分享預覽卡的標題。 */
   title: string;
+  /** 只有這一頁自己的名字（不含站名）；相簿的每一層用它當工具列的標題。 */
+  name?: string;
   /** 瀏覽器分頁上的標題（tabTitle）；沒給就用預覽卡的。 */
   tab?: string;
   description?: string;
