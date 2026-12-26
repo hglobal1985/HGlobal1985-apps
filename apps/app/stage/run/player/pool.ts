@@ -20,8 +20,8 @@ export type Pool = {
   prepare(r: Reel | null, i: number): void;
   /** 再後面的這一支 YouTube 也先叫醒；已經有 YouTube 在用就不用了。 */
   warm(r: Reel, i: number): void;
-  /** 他要離開短影音了：背後還沒準備好的 YouTube 停掉，不跟下一頁搶；回來再準備。 */
-  rest(): void;
+  /** 他離開短影音了：背後還沒準備好的 YouTube 停掉，不跟下一頁搶；回來再準備。等下一頁的畫面出來再停，當下就停會佔掉換頁的那一格。 */
+  rest(gone: () => boolean): void;
   /** 影片比例知道了、頁面重新編號了：外框重新擺。 */
   place(): void;
   each(f: (p: Player) => void): void;
@@ -127,10 +127,13 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
       woken.p.sound(false);
       woken.p.load(r, false);
     },
-    rest() {
-      const busy = (s: Seat | null) => !!s && s.p.kind === "yt" && !s.p.ready();
-      if (busy(next)) next!.p.drop(), (next = null);
-      if (busy(woken)) woken!.p.drop(), (woken = null);
+    rest(gone) {
+      setTimeout(() => {
+        const busy = (s: Seat | null) => !!s && s.p.kind === "yt" && !s.p.ready();
+        if (!gone()) return;
+        if (busy(next)) next!.p.drop(), (next = null);
+        if (busy(woken)) woken!.p.drop(), (woken = null);
+      }, 350);
     },
     place: () => seats.forEach(put),
     each: (f) => seats.forEach((s) => f(s.p)),
