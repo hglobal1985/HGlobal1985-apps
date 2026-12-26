@@ -58,6 +58,17 @@ test("旗標：不認得的、少寫內容的、檔案不在的都停下來", ()
   for (const bad of [["--rehersal"], ["--to"], ["--to", "--undo"], ["--book", "/沒有"], ["--book"]]) assert.throws(() => readFlags(["dir", ...bad], kinds), /什麼都還沒有做/);
 });
 
+test("說明裡寫的每一個旗標，程式都認得：緊急時才會用的，不可以那時候才發現打不了", () => {
+  for (const f of ["apps/learn/scripts/deploy.mjs", "apps/id/scripts/deploy.mjs", "apps/id/scripts/restore.mjs", "tools/move/launch.mjs", "tools/move/pull.mjs", "tools/move/push.mjs"]) {
+    const code = readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8");
+    const known = /= readFlags\((.+)\);/.exec(code)![1]!;
+    const told = new Set(code.slice(0, code.indexOf("*/")).match(/--[a-z][a-z-]*/g));
+    told.delete("--no-warnings"); // node 自己的
+    assert.ok(told.size > 1, f);
+    assert.deepEqual([...told].filter((x) => !known.includes(`"${x}"`)), [], f);
+  }
+});
+
 test("文件教的指令（部署、緊急換回上一版、還原）都會經過代理：不然金鑰是假的，第一次用就失敗", () => {
   for (const [app, names] of [["learn", ["deploy"]], ["id", ["deploy", "restore"]], ["guard", ["deploy"]]] as const) {
     const { scripts } = JSON.parse(readFileSync(new URL(`../../${app}/package.json`, import.meta.url), "utf8")) as { scripts: Record<string, string> };

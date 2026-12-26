@@ -5,8 +5,8 @@
  *   npm run deploy -w @hg/learn -- --back                         馬上換回上一版
  *   npm run deploy -w @hg/learn -- --closed                       停機（整站「網站正在升級中」）；再部署一次就開放
  *   npm run deploy -w @hg/learn -- --ready                        只先檢查、打包、放好程式檔，不換版（停機搬家前先做，停機時就不用等）
- * --launch 只有搬家的程式（tools/move/launch.mjs）會加：停機以後不再問 GitHub（checked.mjs 的 guardFor）。
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
+ * --launch 只有搬家的程式（tools/move/launch.mjs）會加：停機以後不再問 GitHub（checked.mjs 的 guardFor）。
  *
  * 順序：檢查 → 打包 → 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
  * 踩過的坑：①套件資料夾不可以是捷徑（打包會成功但整站空白）②預覽版存在時不要在 Cloudflare 後台改金鑰（會拿最後上傳的那一版上線）
@@ -25,7 +25,7 @@ import { SHUT, goBack, migrate, point, readPreview, running, savePreview, setPre
 import { shutOk, smoke } from "./smoke.mjs";
 import { target } from "./target.mjs";
 
-const flags = readFlags(process.argv.slice(2), { on: ["--preview", "--back", "--closed", "--ready", "--launch", "--force"], text: ["--note"], file: ["--rehearsal"] });
+const flags = readFlags(process.argv.slice(2), { on: ["--preview", "--back", "--closed", "--ready", "--launch", "--no-sw", "--force"], text: ["--note"], file: ["--rehearsal"] });
 const has = flags.has;
 const after = flags.get;
 const ROOT = join(HERE, "../..");
