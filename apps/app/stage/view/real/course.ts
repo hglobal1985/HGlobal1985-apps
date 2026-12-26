@@ -59,8 +59,9 @@ function mask({ card }: CoursePage, d: Look): string {
   const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join ? code : "";
   const desk = join && why !== "pending" && card.needsReview && d.join && !d.guest && !off ? say(`審核窗口：${d.join.desk.join("、") || "寰宇總部"}`) : "";
   const note = join && !d.guest && off && d.join?.text && why === "enroll" && !card.priceTba ? say(d.join.text) : "";
-  const two = !d.unknown && (join || why === "login") ? `${desk}<div class="bs">${main}${second}</div>${note}` : "";
-  return `<div class="jm"><div class="jt">${ic(d, "lock-closed", 24)}${p("t2 c2", maskTitle(card))}</div>${terms.length ? `<div class="pr">${terms.map((t, i) => `<b class="t7 c1${i ? "" : " go2"}">${esc(t)}</b>`).join("")}</div>` : ""}${two}</div>`;
+  const two = !d.unknown && (join || why === "login") ? `${desk}<div class="bs${d.guest ? " gs" : ""}">${main}${second}</div>${note}` : "";
+  const ask = d.guest && why === "login" ? " gs" : ""; // 有 gs 的：舊版網站的登入正要換成新的人（html.o）看不到
+  return `<div class="jm"><div class="jt${ask}">${ic(d, "lock-closed", 24)}${p("t2 c2", maskTitle(card))}</div>${terms.length ? `<div class="pr">${terms.map((t, i) => `<b class="t7 c1${i ? "" : " go2"}">${esc(t)}</b>`).join("")}</div>` : ""}${two}</div>`;
 }
 function head(page: CoursePage, d: Look): string {
   const { card } = page;
@@ -82,7 +83,7 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
     const done = !!l.my?.done;
     const icon = ic(d, shut ? "lock-closed" : done ? "checkmark" : ICON[kindOf(l)], 22, shut ? "var(--mu)" : done ? "var(--ok)" : "var(--ac)");
     const small = shut && page.card.gate.open ? l.gate.text : noteOf(l, { date: page.dates });
-    return box(`rw${l.id === now ? " on" : ""}`, `${ring(done ? 1 : (l.my?.pct ?? 0) / 100, 52, 5, done ? "var(--ok)" : "var(--bt)", icon)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${p(`t6 c1${shut ? " m" : ""}`, speakersOf(l.people, names))}${p("t6 m c2", small)}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
+    return box(`rw${l.id === now ? " on" : ""}`, `${ring(done ? 1 : (l.my?.pct ?? 0) / 100, 52, 5, done ? "var(--ok)" : "var(--bt)", icon)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${p(`t6 c1${shut ? " m" : ""}`, speakersOf(l.people, names))}${p(`t6 m c2${shut && d.guest ? " gs" : ""}`, small)}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
   };
   return `<div class="cd" style="gap:0;padding:calc(6px*var(--sp,1))">${list.map(one).join("")}</div>`;
 }

@@ -1,7 +1,7 @@
 /** 一個檔案的「⋯」：去那一堂、分享、下載、加進清單；可以整理的人多標籤、資料夾、備註、紀錄…。不能用的灰色、按了說原因。 */
 import { type ReactNode, useCallback, useState } from "react";
 import { View } from "react-native";
-import { useViewer } from "@kit/session";
+import { loginSay, useViewer, whyShut } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, EditSheet, Field, type IconName, Section, shareIcon, SheetRow, useSheetDismiss } from "@kit/ui";
 import type { DepotFile } from "@shared/depot.ts";
@@ -72,11 +72,11 @@ function Rows({ f, edit, show }: { f: DepotFile; edit: boolean; show: (w: What) 
   return (
     <View style={{ gap: sp(14) }}>
       <View>
-        <SheetRow icon="open-outline" title="打開" subtitle={f.lock?.text} onPress={later(() => openFile(f))} />
+        <SheetRow icon="open-outline" title="打開" subtitle={f.lock ? whyShut(f.lock) : undefined} onPress={later(() => openFile(f))} />
         {f.lesson ? <SheetRow icon="school-outline" title="去這一堂" subtitle={`《${f.lesson.course}》${f.lesson.title}`} href={f.lesson.path} /> : null}
         <SheetRow icon={shareIcon()} title="分享" onPress={() => show("share")} />
         <SheetRow icon="download-outline" title="下載" disabled={f.link !== undefined} why={f.link !== undefined ? "這是連結，打開就看得到" : undefined} onPress={() => (shut(f) ? undefined : close(() => void saveFile(f)))} />
-        <SheetRow icon="add-circle-outline" title="加進我的清單" disabled={!member} why={member ? undefined : "登入後就能加進清單"} onPress={() => show("list")} />
+        <SheetRow icon="add-circle-outline" title="加進我的清單" disabled={!member} why={member ? undefined : loginSay("登入後就能加進清單")} onPress={() => show("list")} />
       </View>
       {edit ? (
         <Section title="整理" look="plain">

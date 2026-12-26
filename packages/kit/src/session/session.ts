@@ -47,14 +47,16 @@ function take(boot: Boot, oldLogin: boolean, kept = false): void {
   seedData(boot.data, kept);
 }
 
-/** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。oldLogin＝舊版的登入還沒換好：伺服器說「沒登入」時先當成還不知道。 */
-export async function reloadSession(oldLogin = false): Promise<void> {
+/** 舊版網站的登入還沒換好（正在換、會員中心忙）：伺服器說「沒登入」時先當成還不知道。 */
+let changing = false;
+/** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。 */
+export async function reloadSession(): Promise<void> {
   try {
-    take(await api<Boot>("GET", "/boot"), oldLogin);
+    take(await api<Boot>("GET", "/boot"), changing);
   } catch (e) {
     const { state, viewer } = sessionStore.get();
     // 伺服器有回答、而且不是忙線：這個瀏覽器確實沒有登入。
-    if (e instanceof RequestError && e.status === 401) become(decide({ viewer: null }, { oldLogin: false, viewAs: viewAs() }));
+    if (e instanceof RequestError && e.status === 401) become(decide({ viewer: null }, { oldLogin: changing, viewAs: viewAs() }));
     else if (state === "unknown" && viewer) sessionStore.set((s) => ({ ...s, state: "unsure" }));
   }
 }
@@ -63,6 +65,7 @@ const AGAIN = [15_000, 30_000, 60_000, 60_000, 60_000];
 /** 把舊版網站的登入換成新的。會員中心忙、斷線：舊的不清掉，先當成還不知道是誰（不可以叫他登入），過一會兒再換。 */
 async function upgradeOld(round = 0): Promise<void> {
   let busy = false;
+  changing = true;
   await oneAtATime("hglobal.learn.refresh", async () => {
     const old = await readOldLogin();
     if (!old) return;
@@ -72,9 +75,9 @@ async function upgradeOld(round = 0): Promise<void> {
       else if (e.status === 401) oldLoginDead(old);
     });
   }).catch(() => undefined);
-  busy &&= round < AGAIN.length;
-  await reloadSession(busy);
-  if (busy) setTimeout(() => sessionStore.get().state === "unknown" && void upgradeOld(round + 1).then(findLogin), AGAIN[round]);
+  changing = busy && round < AGAIN.length;
+  await reloadSession();
+  if (changing) setTimeout(() => sessionStore.get().state === "unknown" && void upgradeOld(round + 1).then(findLogin), AGAIN[round]);
 }
 /**
  * 伺服器說這裡沒有登入：畫面照訪客畫，背後再找兩個地方，找到就接回來，不用再登入一次。
@@ -124,9 +127,12 @@ export function startSession(boot: Boot | null, kept = false): void {
       setTimeout(() => void reloadSession().then(() => client.invalidateQueries()), 2500);
     },
     needLogin: () => {
-      if (sessionStore.get().state === "guest" || Date.now() - asked < 5000) return;
-      asked = Date.now();
-      void reloadSession();
+      const { state } = sessionStore.get();
+      if (state !== "guest" && Date.now() - asked >= 5000) {
+        asked = Date.now();
+        void reloadSession();
+      }
+      return state === "unknown" ? "正在認你是誰，等一下再試" : null;
     },
   });
   const old = hasOldLogin();
@@ -148,12 +154,12 @@ export function lastProvider(): Provider | null {
 export async function signOut(): Promise<void> {
   await api("POST", "/session/end");
   kv.del(PASS_KEY);
-  // 按了登出就是登出：不再拿舊的登入去換，也不再問會員中心認不認得
+  // 按了登出就是登出：也不再去問會員中心認不認得
   kv.set(CHECKED_KEY, "1");
-  void readOldLogin().then((old) => old && oldLoginDead(old));
   clearKept();
   become({ state: "guest", viewer: null, viewAs: null });
-  await reloadSession();
+  // 舊版網站的登入還留在這個瀏覽器：記下「不要再用」，不然下次打開又自己登入回來。
+  await Promise.all([reloadSession(), readOldLogin().then((old) => old && oldLoginDead(old))]);
 }
 /** 用別人的身分看畫面（超級管理員；只能看）：`member:會員編號`、`kind:guest`…。null＝結束檢視。只有這個分頁有效，關掉就結束。 */
 export function setViewAs(who: string | null): void {

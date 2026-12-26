@@ -32,10 +32,10 @@ type Wires = {
   who: (id: string) => void;
   /** 現在看到的內容算誰的：會員編號；`-`＝訪客；null＝還不知道，或正在用別人的身分看（不可以存）。 */
   mine: () => string | null;
-  /** 伺服器說「要先登入」：請登入模組重新確認是誰（不可以自己當成登出）。 */
-  needLogin: () => void;
+  /** 伺服器說「要先登入」：請登入模組重新確認是誰（不可以自己當成登出）。回一句話＝還不知道是誰，用這一句，不可以叫他登入。 */
+  needLogin: () => string | null;
 };
-const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, who: () => undefined, mine: () => null, needLogin: () => undefined };
+const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, who: () => undefined, mine: () => null, needLogin: () => null };
 export const wireApi = (part: Partial<Wires>): void => void Object.assign(wires, part);
 export const apiUrl = (path: string): string => {
   const p = fullPath(path);
@@ -102,7 +102,8 @@ async function open(method: Method, path: string, body: unknown, opt: ApiOptions
       await wait(Math.min(5000, Math.max(1200, (Number.isFinite(after) ? after : 2) * 1000)), opt.signal);
       continue;
     }
-    if (res.status === 401) wires.needLogin();
+    const asking = res.status === 401 ? wires.needLogin() : null;
+    if (asking) throw new RequestError(asking, 401, err.code);
     // 只有「按了要做什麼」才帶走；打開頁面讀資料的不帶，不然一直繞圈
     if (err.code === "needs_setup" && method !== "GET") askedSetup.set((n) => n + 1);
     throw err;

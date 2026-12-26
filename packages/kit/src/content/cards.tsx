@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { CourseCard, LessonRow } from "../../../shared/src/content.ts";
 import type { GateResult } from "../../../shared/src/gate.ts";
+import { useSession } from "../session/session.ts";
 import type { BigTile } from "../../../shared/src/walk/find.ts";
 import { TILE_LABEL, type Tile } from "../../../shared/src/walk/tile.ts";
 import { clock } from "../../../shared/src/time.ts";
@@ -49,10 +50,11 @@ function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: stri
     </>
   );
 }
-/** 還差一步就能看的：小鎖頭加一句短的。 */
+/** 還差一步就能看的：小鎖頭加一句短的。還不知道是誰的時候不叫他登入。 */
 function Step({ gate }: { gate: GateResult | null }) {
   const { c } = useTheme();
-  const text = stepText(gate);
+  const { state } = useSession();
+  const text = state === "unknown" && gate?.why === "login" ? null : stepText(gate);
   return text ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
       <Icon name="lock-closed" size={13} color={c.textMuted} />

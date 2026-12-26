@@ -15,14 +15,15 @@ registerHooks({
 const ID = "https://id.hglobal1985.com/go/ask";
 const REFRESH = "hglobal.learn.refresh";
 type Said = { status?: number; body?: object };
-type Server = Record<string, (body: Record<string, unknown>) => Said | Promise<never>>;
+type Me = { id: string | null };
+type Server = Record<string, (body: Record<string, unknown>, me: Me) => Said | Promise<never>>;
 let n = 0;
 /** 一個瀏覽器：存了什麼、Cookie 有什麼、伺服器怎麼回。who＝現在是誰（換好登入以後會變）。 */
 async function browser(t: TestContext, o: { saved?: Record<string, string>; cookie?: string; host?: string; who?: string; on?: Server }) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-27T00:00:00Z") });
   const saved = new Map(Object.entries(o.saved ?? {}));
   const box = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) };
-  const me = { id: o.who ?? null as string | null };
+  const me: Me = { id: o.who ?? null };
   const calls: string[] = [];
   const on: Server = {
     "/session/upgrade": () => ((me.id = "partner"), { body: {} }),
@@ -32,13 +33,13 @@ async function browser(t: TestContext, o: { saved?: Record<string, string>; cook
     ...o.on,
   };
   Object.assign(globalThis, {
-    window: { localStorage: box, sessionStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, location: { hostname: o.host ?? "learn.hglobal1985.com", pathname: "/", search: "" } },
-    document: { cookie: o.cookie ?? "" },
+    window: { localStorage: box, sessionStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, location: { hostname: o.host ?? "learn.hglobal1985.com", pathname: "/", search: "" }, addEventListener: () => undefined },
+    document: { cookie: o.cookie ?? "", addEventListener: () => undefined },
     fetch: async (url: string, init: RequestInit) => {
       const path = url.replace(/^\/api\/v3/, "");
       if (path === "/boot") return Response.json({ viewer: me.id && { id: me.id, unsure: false } });
       calls.push(path);
-      const { status = 200, body = {} } = await on[path]!(JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>);
+      const { status = 200, body = {} } = await on[path]!(JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>, me);
       return Response.json(body, { status });
     },
   });
@@ -110,6 +111,31 @@ test("舊網站的登入：會員中心忙的時候先當成還不知道是誰�
   await b.pass(31_000);
   assert.deepEqual([b.state(), b.calls.slice(2)], [["guest", null], ["/session/upgrade", ID]]);
   assert.equal(b.saved.get(REFRESH), "old.token", "舊的照樣留著");
+});
+
+test("「登入後…」的字：還不知道是誰的時候寫正在認你是誰；真的是訪客才叫他登入", async () => {
+  const { sessionStore } = await import("../src/session/session.ts");
+  const { loginSay, whyShut } = await import("../src/session/say.ts");
+  const login = { why: "login", text: "請先登入" };
+  sessionStore.set({ state: "unknown", viewer: null, viewAs: null });
+  assert.deepEqual([loginSay("登入後就能複製"), whyShut(login), whyShut({ why: "rank", text: "白金以上可以看" })], ["正在認你是誰", "正在認你是誰", "白金以上可以看"]);
+  sessionStore.set({ state: "guest", viewer: null, viewAs: null });
+  assert.deepEqual([loginSay("登入後就能複製"), whyShut(login)], ["登入後就能複製", "請先登入"]);
+});
+
+test("還在等會員中心的時候，某一支網址回「要登入」：照樣是還不知道是誰，過一會兒自己換好", async (t) => {
+  let busy = true;
+  const b = await browser(t, { saved: { [REFRESH]: "old.token" }, on: { "/notices/log": () => ({ status: 401, body: { error: { code: "login_required", message: "請先登入" } } }), "/session/upgrade": (_, me) => (busy ? { status: 503 } : ((me.id = "partner"), {})) } });
+  b.s.startSession(guest);
+  await b.pass(6000);
+  const { api } = await import("../src/data/client.ts");
+  await assert.rejects(api("GET", "/notices/log"), { status: 401, message: "正在認你是誰，等一下再試" });
+  await b.pass();
+  assert.deepEqual(b.state(), ["unknown", null]);
+  busy = false;
+  await b.pass(11_000);
+  assert.deepEqual([b.state(), b.calls], [["member", "partner"], ["/session/upgrade", "/notices/log", "/session/upgrade"]]);
+  await assert.rejects(api("GET", "/notices/log"), { message: "請先登入" });
 });
 
 test("按了登出就是登出：下次打開不會拿舊的登入、也不會去問會員中心又登入回來", async (t) => {
