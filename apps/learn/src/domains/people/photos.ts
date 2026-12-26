@@ -19,12 +19,13 @@ type Row = { id: string; person_id: string; orig_key: string | null; crop_json: 
 const COLS = ["id", "person_id", "orig_key", "crop_json", "cover_key", "art_ver", "by_id", "updated_at"] as const;
 
 export const mayPhoto = (who: readonly Person[], me: string | undefined, editor: boolean): boolean => !!me && (editor || who.some((p) => p.member === me));
-/** 哪一位的照片；me＝自己（沒有上過台回空的）。 */
+/** 哪一位的照片；me＝自己；也可以給會員編號。沒有上過台回空的。 */
 async function whose(c: Ctx): Promise<Person[]> {
   const key = c.params["id"]!;
   const [cat, reach] = await Promise.all([c.catalog(), c.reach()]);
   const who = allOf(cat, key === "me" ? c.me.id : key);
-  if (key !== "me" && !who.length) return notFound("這一位");
+  // 後台幫會員換大頭照時，他不一定上過台：沒有就是沒有，不用說找不到。
+  if (key !== "me" && !who.length && !reach.any) return notFound("這一位");
   if (who.length && !mayPhoto(who, c.me.id, reach.any)) return fail(403, "forbidden", "只有本人和能編課程的人可以改這些照片");
   return who;
 }

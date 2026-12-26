@@ -4,23 +4,22 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, upload, useApi } from "@kit/data";
+import { errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Avatar, BottomSheet, CropSheet, flashText, lazyPart, Lightbox, pickImages, type Picked, SheetRow, shrinkImage, useSheetDismiss } from "@kit/ui";
-import type { ProfileView, Saved } from "@shared/id-api.ts";
 import type { Card } from "@shared/member.ts";
 import type { PersonPhotos as Photos } from "@shared/people.ts";
-import { took } from "./data.ts";
+import { useWhose } from "./whose.tsx";
 
 const PersonPhotos = lazyPart(() => import("../people/photos"));
 type Who = Pick<Card, "name" | "avatar" | "own">;
-type Done = Saved & { profile: ProfileView };
-const PATH = "/id/me/avatar";
 /** 會員中心存的就是這麼大。 */
 const SIDE = 512;
 
 export default function AvatarSheet({ who: mine, onClose }: { who: Who; onClose: () => void }) {
-  const { data: said } = useApi<Photos>("/people/me/photos");
+  const whose = useWhose();
+  const person = whose.id ?? "me";
+  const { data: said } = useApi<Photos>(`/people/${person}/photos`);
   const first = said?.items[0]?.url;
   /** 現在別人看到的那一張。 */
   const who: Who = first && !mine.own ? { ...mine, avatar: first } : mine;
@@ -33,7 +32,7 @@ export default function AvatarSheet({ who: mine, onClose }: { who: Who; onClose:
   const send = async (file: Blob) => {
     flashText("正在換…", "plain");
     try {
-      await took(await upload<Done>(PATH, (await shrinkImage(file, { max: SIDE })).file), "換好了");
+      await whose.avatar((await shrinkImage(file, { max: SIDE })).file, "換好了");
     } catch (e) {
       flashText(errorText(e), "bad");
     }
@@ -42,21 +41,22 @@ export default function AvatarSheet({ who: mine, onClose }: { who: Who; onClose:
   return (
     <BottomSheet title="大頭照" subtitle="大家都看得到；報到時工作人員會看照片認人" onClose={onClose}>
       <Choices who={who} said={!!first} onPicked={setJob} onBig={() => setBig(true)} />
-      {said?.person ? <PersonPhotos person="me" /> : null}
+      {said?.person ? <PersonPhotos person={person} /> : null}
       {big && who.avatar ? <Lightbox items={[{ url: who.avatar, caption: who.name }]} onClose={() => setBig(false)} /> : null}
     </BottomSheet>
   );
 }
 function Choices({ who, said, onPicked, onBig }: { who: Who; /** 上台的人物照正在當頭像。 */ said: boolean; onPicked: (p: Picked) => void; onBig: () => void }) {
   const { sp } = useTheme();
+  const whose = useWhose();
   const close = useSheetDismiss();
   const pick = async (camera?: "front") => {
     const [p] = await pickImages({ camera, max: 2400 });
     if (p) onPicked(p);
   };
   const use = (what: "login" | "none", say: string) =>
-    close(() => void api<Done>("POST", PATH, { use: what }).then((r) => took(r, say)).catch((e) => flashText(errorText(e), "bad")));
-  const over = said && !who.own ? "你有人物照，頭像會先用下面的人物照" : undefined;
+    close(() => void whose.avatar(what, say).catch((e: unknown) => flashText(errorText(e), "bad")));
+  const over = said && !who.own ? `${whose.name ?? "你"}有人物照，頭像會先用下面的人物照` : undefined;
   const now = over ?? (who.avatar && !who.own ? "現在用的就是這一張" : undefined);
   return (
     <View style={{ gap: sp(2) }}>

@@ -125,8 +125,8 @@ test("協助窗口：只看得到自己負責的；代改直接生效；編號�
   const list = async (h: typeof helper) => (await h.ok<ListPage>("assist/list")).list.map((x) => x.id).sort();
   assert.deepEqual(await list(helper), ["consumer", "newbie", "reviewer"]);
   assert.deepEqual((await helper.no("assist/save", { id: "newbie", fields: { rank: "Platinum" } }, "missing")).details, { fields: ["upline_diamond"] }, "總部以外的窗口要把必填的填齊");
-  const got = await helper.ok<{ fields: Record<string, { text: string }>; batch: string }>("assist/save", { id: "newbie", fields: { rank: "Platinum", job_title: ["講師"], upline_diamond: "不知道" } });
-  assert.deepEqual([got.fields.rank!.text, got.fields.job_title!.text], ["白金", "講師"]);
+  const got = await helper.ok<{ profile: { fields: Record<string, { text: string }>; numbers: unknown[] }; batch: string }>("assist/save", { id: "newbie", fields: { rank: "Platinum", job_title: ["講師"], upline_diamond: "不知道" } });
+  assert.deepEqual([got.profile.fields.rank!.text, got.profile.fields.job_title!.text, got.profile.fields.motto, got.profile.numbers], ["白金", "講師", undefined, []]);
   assert.deepEqual(noticesOf(w, "newbie"), [["me.changed", "林示範幫你更新了資料"]]);
   await helper.no("assist/save", { id: "newbie", fields: { phone: "0912" } }, "not_editable");
   await helper.no("assist/save", { id: "sound", fields: { rank: "Ruby" } }, "forbidden");
