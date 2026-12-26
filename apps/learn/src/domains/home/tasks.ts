@@ -2,9 +2,10 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
-import { ranksOf } from "../../kernel/org.ts";
-import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
+import { ranksOf, unitsList } from "../../kernel/org.ts";
+import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
 import { type Catalog, type Course, type CourseGate, type Lesson, seriesPath } from "../catalog/index.ts";
+import { targetName } from "../achieve/badges.ts";
 import { HOMEWORK, shown } from "../find/heads.ts";
 
 /** 今天做了什麼（data.ts 一次查齊）。 */
@@ -53,7 +54,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
       const p = d && progress(d, list, today);
       return !s || !list.length || p?.old ? null : { name: s.title || s.name, now: p?.now ?? 0, href: seriesPath(s) };
     }
-    case "reels": return { name: "", now: d?.reels ?? 0, href: "/reels" };
+    case "reels": return { name: "", now: d?.reels ?? 0, href: "/" };
     case "schedule": {
       const slug = w.person.unit && cat.slugOf.get(`center:${w.person.unit}`);
       return w.person.unit ? { name: "", now: did("schedule"), href: `/${slug ?? `center/${w.person.unit}`}` } : null;
@@ -98,6 +99,17 @@ export async function tasksFor(c: Ctx, set: TaskSetting, d: Today, resume: strin
     const n = it.unit ? t.n : 1;
     return { id: t.id, do: t.do, icon: it.icon, title: taskLine(t, x.name), now: Math.min(n, x.now), n, unit: it.unit ?? "", done: x.now >= n, href: x.href };
   });
+}
+
+/** GET /admin/tasks/options：選「給誰看」用的獎銜、中心；清單裡指定的那幾樣叫什麼名字。 */
+export async function taskOptions(c: Ctx): Promise<TaskOptions> {
+  const [cat, ranks, units, set] = await Promise.all([c.catalog(), ranksOf(c), unitsList(c), c.settings("tasks")]);
+  const names: Record<string, string> = {};
+  for (const t of set.list) {
+    if (!t.target || t.do === "link") continue;
+    names[t.target] = targetName(cat, { kind: t.do === "lesson" ? "lesson" : t.do === "series" ? "series_done" : "course", target: t.target });
+  }
+  return { ranks: ranks.filter((r) => r.level > 0).map(({ code, name, level }) => ({ code, name, level })), units: units.filter((u) => u.active && (u.kind === "center" || u.kind === "hq")).map(({ id, name }) => ({ id, name })), names };
 }
 
 /** POST /admin/tasks/preview { person, set? }：這種會員接下來七天會看到哪幾件（set＝還沒存的清單也可以先看）。 */

@@ -3,6 +3,7 @@
  * 用 job_runs 記「這一格做過了沒」：同一格只做一次，失敗最多再試兩次，不會一直重來。
  */
 import type { ExecutionContext } from "../../../../packages/shared/src/cloud.ts";
+import { backupStep } from "../backup/index.ts";
 import { isClosed } from "../closed.ts";
 import { type Ctx, type Deps, type Env, makeCtx, later } from "../env.ts";
 import { sendHooks } from "../hooks.ts";
@@ -22,10 +23,11 @@ export type Job = { name: string; /** 這一刻屬於哪一格；null＝還沒�
 export const daily = (hour: number, only: (t: Clock) => boolean = () => true) => (t: Clock): string | null => (t.hour === hour && t.minute < 10 && only(t) ? t.date : null);
 
 /** 每分鐘（或每幾分鐘）看一眼的。 */
-const LIGHT: { name: string; every: number; run: (c: Ctx) => Promise<unknown> }[] = [
+const LIGHT: { name: string; every: number; run: (c: Ctx, t: Clock) => Promise<unknown> }[] = [
   { name: "outbox", every: 1, run: (c) => drainOutbox(c) },
   { name: "hooks", every: 1, run: (c) => sendHooks(c) },
   { name: "avatars", every: 1, run: (c) => keepLoginAvatars(c) },
+  { name: "backup", every: 1, run: (c, t) => backupStep(c, t) },
   { name: "watch", every: 5, run: (c) => (c.env.ENVIRONMENT === "production" ? watchSite(c) : Promise.resolve()) },
 ];
 /** 看時間做的。 */
@@ -59,12 +61,12 @@ export async function runJob(c: Ctx, job: Job, slot: string): Promise<"skipped" 
 }
 
 export async function runJobs(env: Env, exec: ExecutionContext, deps?: Deps): Promise<void> {
-  // 停機時資料庫正在搬，什麼都不做
-  if (isClosed(env)) return;
   const c = makeCtx(env, exec, deps);
   const t = taiwanClock(c.now);
-  const light = LIGHT.filter((x) => t.minute % x.every === 0).map((x) => x.run(c).catch((e: unknown) => console.error(JSON.stringify({ event: "job_failed", job: x.name, message: safeText((e as Error)?.message) }))));
-  await Promise.all(light);
+  // 停機時資料庫正在搬，什麼都不做；只有「從備份還原」要在停機的時候做得了
+  const oops = (job: string) => (e: unknown) => console.error(JSON.stringify({ event: "job_failed", job, message: safeText((e as Error)?.message) }));
+  if (isClosed(env)) return backupStep(c, t, undefined, "restore").catch(oops("backup"));
+  await Promise.all(LIGHT.filter((x) => t.minute % x.every === 0).map((x) => x.run(c, t).catch(oops(x.name))));
   // 重的一件一件做，不要同時搶資料庫
   for (const job of JOBS) {
     const slot = job.slot(t);

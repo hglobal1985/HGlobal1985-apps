@@ -109,3 +109,5 @@ export function taskLine(t: Pick<Task, "do" | "n" | "text">, name = ""): string 
 }
 /** 後台預覽：這一種會員接下來七天會看到哪幾件。 */
 export type TaskPreview = { days: { day: string; items: { id: string; line: string }[] }[] };
+/** GET /admin/tasks/options：選「給誰看」用的獎銜（由低到高）、中心；names＝清單裡指定的課、教材、系列叫什麼。 */
+export type TaskOptions = { ranks: { code: string; name: string; level: number }[]; units: { id: string; name: string }[]; names: Record<string, string> };

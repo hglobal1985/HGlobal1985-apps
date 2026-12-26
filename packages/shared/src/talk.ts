@@ -12,6 +12,9 @@ export type NoticePulse = {
   n: number;
   /** 還沒讀的聊天訊息有幾則（自己的、總部信箱、官方 LINE）。 */
   chat: number;
+  /** 其中自己的、總部信箱的（擔任秘書才有）各幾則：即時送來新的數字時，前台直接換掉那一格，不用重問。 */
+  mine: number;
+  box: number;
   last: { id: string; type: string; title: string; body: string; link: string; at: string } | null;
   /** 最新一則還沒讀的聊天：即時連線斷掉時，靠這個跳出上方的提醒。 */
   say?: { id: number; name: string; avatar: string | null; text: string; at: string } | null;

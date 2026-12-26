@@ -40,27 +40,6 @@ export type BadgeKind = keyof typeof BADGE_KINDS;
 export const badgeKind = (k: string): Kind | null => (BADGE_KINDS as Record<string, Kind>)[k] ?? null;
 export const BADGE_UNITS = ["堂", "門", "天", "分鐘", "次", "個", "份", "人", "種", "支"] as const;
 
-/** 後台「徽章任務」：先選動詞，再選對象、時段。 */
-export type BadgeVerb = { verb: string; objects: { name: string; kind?: BadgeKind; times?: Partial<Record<BadgeTime, BadgeKind>>; feature?: Feature }[] };
-export type BadgeTime = "any" | "early" | "night" | "weekend" | "day";
-export const BADGE_TIMES: Record<BadgeTime, string> = { any: "不限時段", early: "早晨（4～8 點）", night: "夜間（22～4 點）", weekend: "週末", day: "同一天內" };
-export const BADGE_VERBS: BadgeVerb[] = [
-  { verb: "完成", objects: [{ name: "教材", times: { any: "lessons", early: "early", night: "night", weekend: "weekend", day: "day_lessons" } }] },
-  { verb: "學完", objects: [{ name: "課程", kind: "courses" }] },
-  { verb: "指定學習", objects: [{ name: "教材", kind: "lesson" }, { name: "課程", kind: "course" }, { name: "系列", kind: "series_done" }] },
-  { verb: "累計學習", objects: [{ name: "時間", kind: "minutes" }, { name: "天數", kind: "days" }] },
-  { verb: "連續學習", objects: [{ name: "天數", kind: "streak" }] },
-  { verb: "報名", objects: [{ name: "課程", kind: "joined" }] },
-  { verb: "學過", objects: [{ name: "不同分類", kind: "cats" }] },
-  { verb: "留言", objects: [{ name: "課程留言板", kind: "comments" }] },
-  { verb: "訂閱", objects: [{ name: "中心", kind: "centers" }, { name: "系列", kind: "series" }, { name: "中心和系列", kind: "follows" }] },
-  { verb: "使用", objects: [{ name: "某個功能", kind: "feature" }] },
-  { verb: "分享", objects: [{ name: "給朋友", kind: "feature", feature: "share" }, { name: "我的最愛", kind: "feature", feature: "list_share" }] },
-  { verb: "建立", objects: [{ name: "清單", kind: "lists" }] },
-  { verb: "被看過", objects: [{ name: "我的最愛", kind: "list_people" }] },
-  { verb: "下載", objects: [{ name: "檔案", kind: "files" }] },
-];
-
 /** 用到就記一次的功能（代碼不可以改：會員已經拿到的徽章認得它）。 */
 export const FEATURES = {
   share: { label: "分享給朋友", about: "在課程、影片、海報按分享" },
@@ -94,7 +73,7 @@ export const APP_FEATURES: readonly Feature[] = ["share", "copy_link", "download
 
 /** 徽章圖案：@amway＝安麗標誌；其他是一個符號（畫面統一放在小樹苗獎章裡）。 */
 export type BadgeRule = { id: string; title: string; about: string; icon: string; kind: BadgeKind; goal: number; unit: string; target: string; level: 1 | 2 | 3 };
-export type MyBadge = BadgeRule & { group: BadgeGroup; /** 目前做到多少。 */ now: number; at: string | null };
+export type MyBadge = BadgeRule & { group: BadgeGroup; /** 目前做到多少。 */ now: number; at: string | null; /** 指定教材、課、系列的：去哪裡看。 */ path: string | null };
 export type MyBadges = { got: number; latest: MyBadge[]; items: MyBadge[] };
 export type AdminBadge = BadgeRule & { active: boolean; got: number; /** 指定的東西叫什麼名字。 */ targetName: string };
 /** 「連續學習 3 天」：沒有寫說明時用這一句。 */
@@ -104,5 +83,5 @@ export function badgeLine(b: Pick<BadgeRule, "kind" | "goal" | "unit">, target =
   if (b.kind === "feature") return `使用「${target}」${b.goal > 1 ? ` ${b.goal} 次` : ""}`;
   if (k.one) return `${k.label.replace("指定的", "")}「${target}」`;
   if (b.kind === "series_done") return `學完「${target}」裡的 ${b.goal} ${b.unit || k.unit}課`;
-  return k.label.replace(/幾(天|個|門|種|次|份|人|分鐘)/, ` ${b.goal} ${b.unit || k.unit}`).replace(/\s+/g, " ").trim();
+  return k.label.replace(/幾(個人|天|個|門|種|次|份|分鐘)/, ` ${b.goal} ${b.unit || k.unit}`).trim();
 }

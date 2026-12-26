@@ -10,7 +10,7 @@ export const WHAT = {
   "couple.bind": "後台綁定夫妻", "couple.unbind": "後台解除夫妻", "couple.set": "改夫妻的設定", "name.link": "認名字", "name.merge": "合併不同寫法", "name.split": "拆開不同寫法",
   "role.set": "指派職務", "helper.set": "設定協助窗口", "unit.save": "改組織", "unit.merge": "合併單位", "rank.save": "改獎銜", "badge.save": "換獎章圖", "field.save": "改欄位", "term.save": "改詞庫", "platform.save": "改社群平台",
   "app.save": "改 App 登記", "app.state": "暫停或停用 App", "app.key": "App 的鑰匙", "app.drop": "刪除 App 登記", "feature.save": "改共用功能", "setting.save": "改會員中心設定",
-  "undo": "復原",
+  "undo": "復原", "restore": "從備份還原",
   // 登入
   "member.new": "新會員註冊", "login.link": "加一種登入方式", "login.unlink": "拿掉一種登入方式", "key.add": "登記後台用的通行金鑰", "key.drop": "拿掉後台用的通行金鑰", "move": "從舊會員中心搬過來",
 } as const;

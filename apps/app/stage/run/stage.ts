@@ -412,7 +412,8 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     const spot = boot.spot;
     if (spot) dk.reset(spot.i);
     if (fd.items.length) enter(spot?.i ?? 0, 0, spot?.sec);
-    else if (!boot.feed?.lost) fd.reload();
+    else if (boot.feed?.lost) fd.lost();
+    else fd.reload();
   };
   if (shown) open();
   else {

@@ -67,6 +67,14 @@
 - `packages/member-kit/src/types.ts`：`Roster` 加 `people`；事件加 `notice`、`split`。`fake.ts` 補 `people`。
 - `packages/devkit/src/d1.ts`：抓「掃整張表」的規則修正兩個誤報（表名被截掉最後一個字、WITH 自己取的名字）。
 
+## 每天的備份（做完了，`apps/id/src/backup/`）
+
+- 怎麼用寫在 `apps/id/README.md`「備份與還原」。排程在 `backup/index.ts`：每分鐘看一眼，一次只做一件（還原 → 今天的備份 → 每月演練 → 從舊備份拿掉刪除的人）。
+- **不可以照備份整個換回去的表**寫在 `backup/restore.ts` 的 `CAREFUL`：登出過的手機不可以又變成登入；停用、合併、刪除、事件這些紀錄現在的才對。還原以後由 `replay.ts` 把那之後的合併、拆回、刪除、停用、強制登出再做一次，不再通知任何人（`Who.again`）。
+- **刪除帳號的人**：當下就在檔案桶 `backup/gone/` 放一個只有編號的小檔；滿 21 天後 `scrub.ts` 打開每一份舊備份拿掉他。登記表（`tables.ts` 的 `gone`）改了，`scrub.ts` 會自動跟著變；它另外處理的幾張（名字的「夫妻合寫」、直銷權、變更紀錄、合併留底）要和 `members/state.ts` 的 `goneWork` 一起看。
+- 資料庫是空的時候不備份，也不會蓋掉當天那一份（檔案還在就認回來）。人突然少三成會寄信。
+- 行動大學自己的備份（`apps/learn/src/domains/ops/backup/`）還沒有「從舊備份拿掉刪除的人」，保留最久 6 個月。
+
 ## 行動大學的 members 區（伺服器做完了）
 
 - **跟上會員中心**：`follow.ts`（每分鐘一次；轉送的回應帶 `x-hg-news` 就馬上做）、`units.ts`（中心合併）、`news.ts`（會員中心的通知放進同一份通知）。
