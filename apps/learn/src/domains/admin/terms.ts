@@ -92,7 +92,7 @@ export async function saveTerm(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
   if (from === to) return fail(400, "same", "名字沒有改");
   const [cat, was, ids] = await Promise.all([c.catalog(), wasNow(c, kind, from), kind === "cat" && to ? topicsWith(c, `cat:${from}`) : []]);
   if (![...Object.values(was.cats), was.places, was.templates].some((x) => x.length)) return fail(404, "not_found", `現在沒有課用「${from}」這個${TERM_LABEL[kind]}`);
-  if (kind === "cat" && to) was.tag = { from, to };
+  if (kind === "cat") was.tag = { from, to: to ?? "" };
   if (ids.length) was.topics = { from: `cat:${from}`, to: `cat:${to}`, ids };
   const n = cat.list.filter((x) => has(kind, x, from)).length;
   const both = !!to && cat.list.some((x) => has(kind, x, to));

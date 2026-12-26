@@ -54,6 +54,10 @@ export class TagBook {
     }
     return this.shown.get(no);
   }
+  /** 這個標籤和併進它的那些：拿掉標籤時，貼著舊編號的也要一起拿掉。 */
+  all(no: number): number[] {
+    return [...this.byNo.keys()].filter((x) => this.at(x)?.no === no);
+  }
   of(kind: "brand" | "cat", ref: string): Tag | undefined {
     return this.byRef.get(`${kind}:${ref}`);
   }
@@ -77,22 +81,27 @@ export class TagBook {
 }
 const add = (out: Set<number>, t: Tag | undefined): void => void (t && out.add(t.no));
 
-/** got＝剛讀出來的 depot_tags；有新的品牌、分類還沒有編號就補上，再讀一次。 */
+/** same_no 寫這個＝全站刪掉了這個分類；編號留著，不給別的標籤用。 */
+const GONE = -1;
+/** got＝剛讀出來的 depot_tags；有新的品牌、分類還沒有編號就補上（以前刪掉、併掉過的名字又有課程在用，就再打開），再讀一次。 */
 export async function tagBook(b: Base, cat: Catalog, got: readonly TagRow[]): Promise<TagBook> {
-  const has = new Set(got.map((r) => `${r.kind}:${r.ref}`));
+  const has = new Set(got.filter((r) => r.same_no === null).map((r) => `${r.kind}:${r.ref}`));
   const want = [...[...cat.brands.keys()].map((x): [string, string] => ["brand", x]), ...[...catsOf(cat)].sort((a, z) => a.localeCompare(z, "zh-Hant")).map((x): [string, string] => ["cat", x])].filter(([k, x]) => !has.has(`${k}:${x}`));
   if (!want.length) return new TagBook(cat, got);
-  await write(b.db, [st(b.db, "INSERT OR IGNORE INTO depot_tags (kind, ref, created_at) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ? FROM json_each(?)", b.now, JSON.stringify(want))]);
+  await write(b.db, [
+    st(b.db, "UPDATE depot_tags SET same_no = NULL WHERE same_no IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(?) j WHERE json_extract(j.value, '$[0]') = depot_tags.kind AND json_extract(j.value, '$[1]') = depot_tags.ref)", JSON.stringify(want)),
+    st(b.db, "INSERT OR IGNORE INTO depot_tags (kind, ref, created_at) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ? FROM json_each(?)", b.now, JSON.stringify(want)),
+  ]);
   return new TagBook(cat, await rows<TagRow>(b.db, TAGS));
 }
 export const allTags = async (b: Base): Promise<TagBook> => tagBook(b, await b.catalog(), await rows<TagRow>(b.db, TAGS));
 
-/** 分類全站改名、合在一起（後台「分類與場地」）：標籤的編號、圖示、短網址跟著走；併掉的那個編號以後打開的是新的。 */
-export const moveTag = (b: Base, from: string, to: string): Stmt[] => [
+/** 分類全站改名、合在一起、刪掉（to 空白）（後台「分類與場地」）：標籤的編號、圖示、短網址跟著走；併掉的那個編號以後打開的是新的。 */
+export const moveTag = (b: Base, from: string, to: string): Stmt[] => !to ? [st(b.db, "UPDATE depot_tags SET same_no = ? WHERE kind = 'cat' AND ref = ? AND same_no IS NULL", GONE, from)] : [
   st(b.db, "UPDATE depot_tags SET ref = ?2 WHERE kind = 'cat' AND ref = ?1 AND NOT EXISTS (SELECT 1 FROM depot_tags WHERE kind = 'cat' AND ref = ?2)", from, to),
   st(b.db, "UPDATE depot_tags SET same_no = (SELECT no FROM depot_tags WHERE kind = 'cat' AND ref = ?2) WHERE kind = 'cat' AND ref = ?1", from, to),
 ];
-/** 復原改名：併掉的分開；只是改名的改回來。 */
+/** 復原：併掉、刪掉的分開；只是改名的改回來。 */
 export const moveTagBack = (b: Base, from: string, to: string): Stmt[] => [
   st(b.db, "UPDATE depot_tags SET same_no = NULL WHERE kind = 'cat' AND ref = ?", from),
   st(b.db, "UPDATE depot_tags SET ref = ?1 WHERE kind = 'cat' AND ref = ?2 AND NOT EXISTS (SELECT 1 FROM depot_tags WHERE kind = 'cat' AND ref = ?1)", from, to),

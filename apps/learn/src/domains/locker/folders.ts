@@ -1,5 +1,5 @@
 /** 資料夾：新增、改名、搬、刪。最多六層、同一層不可以同名；「聊天檔案」固定只有自己看得到，不能刪、不能搬。 */
-import { CHAT_FOLDER, DEPOT, FOLDER_DEPTH, FOLDER_NAME, type LockerFolder, isChatFolder, isLevel } from "../../shared.ts";
+import { CHAT_FOLDER, DEPOT, FOLDER_DEPTH, FOLDER_NAME, type LockerFolder, isChatFolder } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
@@ -7,7 +7,7 @@ import { fail, newId, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { type Undone, folderIn, mayAdd, notedFolder, whose } from "./desk.ts";
 import { cleanChoice, levelFor } from "./quota.ts";
-import { ruleOf } from "./see.ts";
+import { levelIn } from "./see.ts";
 import { type FolderRow, folderSlug, foldersOf, pathTo, toFolder, underOf } from "./rows.ts";
 
 const low = (s: string): string => s.trim().toLowerCase();
@@ -36,9 +36,7 @@ export async function addFolder(c: Ctx): Promise<{ folder: LockerFolder }> {
   const b = await c.body<{ name?: unknown; parent?: unknown; slug?: unknown; owner?: unknown; level?: unknown; rule?: unknown }>();
   const owner = await mayAdd(c, b.owner);
   const [parent, all] = [await folderIn(c, owner.id, b.parent), await foldersOf(c, owner.id)];
-  // 課程檔案下載：沒選就跟上一層一樣，最外層是全部會員。
-  const up = owner.id === DEPOT && !isLevel(b.level) ? all.find((x) => x.id === parent) : undefined;
-  const to = up ? { level: up.level, ...(up.level === "custom" ? { rule: ruleOf(up) } : {}) } : levelFor({ card: owner.card, own: null }, "upload", cleanChoice(b, owner.id) ?? (owner.id === DEPOT ? { level: "custom", rule: { members: true } } : null));
+  const to = owner.id === DEPOT ? (cleanChoice(b, DEPOT) ?? levelIn(all.find((x) => x.id === parent))) : levelFor({ card: owner.card, own: null }, "upload", cleanChoice(b));
   const f: FolderRow = { id: newId("lf"), owner_id: owner.id, parent_id: parent, name: nameIn(b.name), slug: slugIn(b.slug), level: to.level, rule_json: to.rule ? JSON.stringify(to.rule) : null, created_at: c.now };
   mustBeShallow(all, parent, 1);
   mustBeAlone(all, f);

@@ -2,7 +2,7 @@
  * 「這個人看不看得到這個檔案」：全站只有這一份。
  * 檔案頁、清單、搜尋、動態牆、分享預覽卡、按讚留言都問它，不可以在別的地方另外寫判斷。
  */
-import { DEPOT, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
+import { DEPOT, type LevelChoice, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse } from "../../kernel/db.ts";
@@ -15,6 +15,10 @@ const NEED: Record<LockerLevel, number> = { public: 0, link: 1, team: 2, platinu
 export type Tier = 0 | 2 | 3 | 4;
 export type Lock = { owner_id: string; level: string; rule_json: string | null };
 export const ruleOf = (x: Pick<Lock, "rule_json">): LockerRule => cleanRule(parse(x.rule_json, null));
+
+/** 課程檔案下載放東西時沒選誰看得到：跟著那個資料夾，最外層是全部會員。 */
+export const levelIn = (folder?: Pick<Lock, "level" | "rule_json">): LevelChoice =>
+  folder ? { level: folder.level as LockerLevel, ...(folder.level === "custom" ? { rule: ruleOf(folder) } : {}) } : { level: "custom", rule: { members: true } };
 
 export type Eyes = {
   tier: (owner: string) => Tier;

@@ -2,7 +2,7 @@
  * 檔案庫裡有哪些檔案：課程裡的（直接從記憶體的目錄列）加上直接放進來的（locker_files，主人寫 depot）。
  * 同一份內容放在好幾堂課只列一個。誰看得到：課程的問課程那一套（gate），直接放進來的問雲端檔案那一套（see.ts）。
  */
-import { DEPOT, type DepotFile, type DepotType, type FileKind, depotType, isListed, kindOfFile } from "../../shared.ts";
+import { DEPOT, type DepotFile, type DepotType, type FileKind, GATE_TEXT, depotType, isListed, kindOfFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -110,16 +110,18 @@ export type Look = { lock?: DepotFile["lock"]; use?: Use };
 export type Looks = (x: Item) => Look | null;
 export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g: CourseGate; edit: boolean }> {
   const [g, eyes] = await Promise.all([c.gate(), eyesOf(c, [...s.items.flatMap((x) => x.own ?? []), ...s.folders])]);
+  const ask: DepotFile["lock"] = c.unknown ? { why: "busy", text: GATE_TEXT.busy } : { why: "login", text: "登入就可以打開這個檔案" };
   const look = (x: Item): Look | null => {
     if (x.own) {
       if (eyes.can(x.own)) return {};
       // 給全部會員看的，訪客也看得到有這個檔案，登入就能打開。
-      return !c.viewer && x.own.level === "custom" && ruleOf(x.own).members ? { lock: { why: "login", text: "登入就可以打開這個檔案" } } : null;
+      return !c.viewer && x.own.level === "custom" && ruleOf(x.own).members ? { lock: ask } : null;
     }
     let shut: Look | null = null;
     for (const use of x.uses) {
       const gate = g.lesson(use.l);
-      if (gate.open) return { use };
+      // 教材的檔案都要登入才打得開（下載要記名）。
+      if (gate.open) return c.viewer ? { use } : { use, lock: ask };
       if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
     return shut;

@@ -20,7 +20,7 @@ CREATE TABLE depot_tags (              -- 標籤＝品牌或課程的分類；�
   bg_key TEXT,
   bg_color TEXT NOT NULL DEFAULT '',
   art_ver INTEGER NOT NULL DEFAULT 0,
-  same_no INTEGER,                     -- 分類被合併時：現在是哪一個
+  same_no INTEGER,                     -- 分類被合併時：現在是哪一個；-1＝全站刪掉了
   old_id TEXT,                         -- 舊網站的分類編號：以前的連結 /files?brand=c… 還認得
   created_at TEXT NOT NULL
 );
@@ -65,3 +65,5 @@ CREATE TABLE depot_old (               -- 以前分享出去的 /f/<檔案庫編
   id TEXT PRIMARY KEY,
   file_id TEXT NOT NULL
 ) WITHOUT ROWID;
+
+CREATE INDEX downloads_at ON downloads(at); -- 後台：最近三十天下載最多的檔案

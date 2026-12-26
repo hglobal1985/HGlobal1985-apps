@@ -30,7 +30,8 @@ type Place = { folder?: unknown; owner?: unknown; level?: unknown; rule?: unknow
 async function place(c: Ctx, b: Place): Promise<From> {
   const owner = await mayAdd(c, b.chat ? undefined : b.owner);
   if (b.chat) return { owner, by: c.me.id, source: "chat", folder: await chatFolder(c, owner.id), level: levelFor(owner, "chat") };
-  return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b, owner.id)) };
+  if (owner.id === DEPOT) return fail(400, "use_depot", "這裡的檔案請從「課程檔案下載」新增");
+  return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b)) };
 }
 /** POST /locker/files { items: [{ hash, name, seconds? }], folder?, level?, rule?, owner?, chat? }：先傳到檔案庫（/files/upload），再用指紋登記進來。 */
 export async function addFiles(c: Ctx): Promise<Added> {

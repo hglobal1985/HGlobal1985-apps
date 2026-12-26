@@ -9,6 +9,7 @@ import { peer1, peersOf } from "../chat/people.ts";
 import { type Doc, bookDoc } from "../find/docs.ts";
 import { search } from "../find/match.ts";
 import { wordGroups } from "../find/words.ts";
+import { rawUrl } from "../locker/raw.ts";
 import { pathTo, toFolder } from "../locker/rows.ts";
 import { type OpenedFile, openFile } from "../media/dl.ts";
 import { followOf } from "../social/follow.ts";
@@ -134,14 +135,14 @@ async function ownerOf(c: Ctx, x: Item): Promise<ChatPeer | null> {
   const id = x.own?.by_id ?? (await rows<{ by_id: string }>(c.db, "SELECT by_id FROM attachments WHERE id = ?", x.id))[0]?.by_id;
   return id ? peer1(c, id) : null;
 }
-type Raw = { id: number; at: string; by_id: string; action: string; kind: string; target_id: string; detail: string };
+export type LogRaw = { id: number; at: string; by_id: string; action: string; kind: string; target_id: string; detail: string };
 /** 操作紀錄 → 看得懂的一行。 */
-export async function sayLog(c: Ctx, list: readonly Raw[]): Promise<DepotLog[]> {
+export async function sayLog(c: Ctx, list: readonly LogRaw[]): Promise<DepotLog[]> {
   const who = await peersOf(c, list.map((r) => r.by_id));
   return list.map((r) => ({ id: r.id, at: r.at, by: r.by_id ? who.get(r.by_id)!.name : "系統", say: logSay(r.action, r.kind), detail: r.detail, file: r.target_id, name: "" }));
 }
 const logOf = async (c: Ctx, ids: readonly string[]): Promise<DepotLog[]> =>
-  sayLog(c, await rows<Raw>(c.db, "SELECT a.id, a.at, a.by_id, a.action, a.kind, a.target_id, a.detail FROM json_each(?) j CROSS JOIN audit a ON a.kind = 'file' AND a.target_id = j.value ORDER BY a.id DESC LIMIT 50", JSON.stringify(ids)));
+  sayLog(c, await rows<LogRaw>(c.db, "SELECT a.id, a.at, a.by_id, a.action, a.kind, a.target_id, a.detail FROM json_each(?) j CROSS JOIN audit a ON a.kind = 'file' AND a.target_id = j.value ORDER BY a.id DESC LIMIT 50", JSON.stringify(ids)));
 
 /** POST /depot/files/:id/open { play? }：play＝在畫面裡看；不寫＝下載（算一次下載）。直接放進來的連結給原本的網址。 */
 export async function open(c: Ctx): Promise<OpenedFile> {
@@ -151,6 +152,11 @@ export async function open(c: Ctx): Promise<OpenedFile> {
   const play = (await c.body<{ play?: boolean }>()).play === true;
   if (x.own) {
     if (!x.own.file_key) return { url: x.own.url!, name: x.name, type: "", size: 0 };
+    // 公開的檔案訪客也打得開：沒有會員可以記名，直接給有期限的網址。
+    if (!c.viewer) {
+      c.after(countUp(c.db, x.id, play ? "views" : "downloads"), "看過次數");
+      return { url: (await rawUrl(c.env, x.own.file_key, { name: x.name, download: !play }))!, name: x.name, type: x.own.mime, size: x.size };
+    }
     // 下載的次數由下載那一支記（media/dl.ts）；在畫面裡看的這裡記。
     const got = await openFile(c, { id: x.id, key: x.own.file_key, name: x.name, size: x.size, type: x.own.mime }, play);
     if (play) c.after(countUp(c.db, x.id, "views"), "看過次數");

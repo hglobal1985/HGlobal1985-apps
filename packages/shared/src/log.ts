@@ -24,6 +24,8 @@ const SAY: Record<string, string> = {
   "backdrop.add": "新增清單底圖", "backdrop.remove": "刪掉清單底圖",
   "photo.add": "上傳照片", "photo.fix": "修照片", "photo.remove": "刪掉照片",
   "center.schedule": "上傳課表", "center.schedule.remove": "刪掉課表", "center.info": "改中心的資料", "parking.save": "改停車場", "parking.remove": "刪掉停車場",
+  "depot.add": "放檔案進檔案庫", "depot.tags": "改檔案的標籤", "depot.move": "把檔案搬到別的資料夾", "depot.note": "寫檔案的備註", "depot.name": "改檔案的名稱", "depot.swap": "更換檔案的內容", "depot.level": "改檔案給誰看", "depot.bin": "把檔案丟進回收桶", "depot.restore": "救回檔案", "depot.purge": "永久刪除檔案",
+  "depot.folder.add": "新增檔案庫的資料夾", "depot.folder.edit": "改檔案庫的資料夾", "depot.folder.remove": "刪掉檔案庫的資料夾", "depot.tag.new": "新增檔案的分類標籤", "depot.tag.edit": "改標籤的圖示、短網址", "depot.ask": "申請新標籤", "depot.ask.ok": "通過新標籤", "depot.ask.no": "不新增申請的標籤",
   "line.bind": "綁定 LINE", "line.unbind": "解除 LINE 綁定", "line.menu": "重新做 LINE 下方選單", "locker.quota": "個別指定雲端檔案的容量",
   "chat.secretaries": "改總部秘書", setting: "改設定", pictures: "改圖片畫質", "setting.undo": "復原設定", shorts: "改短片的長度",
   "word.on": "留用關鍵字", "word.off": "不要的關鍵字", "word.into": "把關鍵字併成同一個", "word.split": "把併過的關鍵字拆開", "word.all": "還沒看過的關鍵字全部留用", "word.undo": "復原關鍵字", "word.play": "改影片的關鍵字", "word.read": "請 AI 重新讀關鍵字",

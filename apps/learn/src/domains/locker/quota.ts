@@ -14,7 +14,7 @@ export type Owner = { id: string; card: Card; can: boolean; /** 要到哪一級�
 export const ownRow = (b: Base, member: string): Promise<Own | null> => row<Own>(b.db, "SELECT code_ok, terms, def_line_json, def_upload_json, scope, quota_gb FROM lockers WHERE member_id = ?", member);
 /** 課程檔案下載：沒有主人，也沒有容量上限。 */
 const DEPOT_CARD: Card = {
-  id: DEPOT, code: null, name: DEPOT_NAME, avatar: null, kind: "guest", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 0,
+  id: DEPOT, code: null, name: DEPOT_NAME, avatar: null, kind: "outsider", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 0,
 };
 const DEPOT_OWNER: Owner = { id: DEPOT, card: DEPOT_CARD, can: true, minRank: "", quota: { from: "given", gb: 0 }, own: null };
 /** 會員中心沒回答、或這次查不到他：丟出 RosterDown。不可以當成「不能用」，也不可以先用「公開」存（他可能是創辦人）。 */
