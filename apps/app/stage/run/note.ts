@@ -23,7 +23,7 @@ export function note(root: HTMLElement): Note {
   let what = "";
   const draw = () => {
     const next = quick || (ORDER.map((k) => kept.get(k)).find(Boolean) ?? "");
-    if (next !== now) html(line, (now = next) && `<span role="status">${next}</span>`);
+    if (next !== now) html(line, (now = next) && `<span aria-live="polite">${next}</span>`);
   };
   return {
     stay(key, words, sign) {

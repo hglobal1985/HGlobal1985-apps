@@ -28,9 +28,9 @@ const day = (l: Person["lessons"][number]): string => l.on ?? l.course.starts ??
 export async function speakerList(c: Ctx): Promise<SpeakerList> {
   const cat = await c.catalog();
   const list = [...cat.people.values()];
-  const [[names, skips], cards, faces] = await Promise.all([
-    many<[Named, { id: string; skip_json: string }]>(c.db, st(c.db, "SELECT key, person_id, name FROM person_names"), st(c.db, "SELECT id, skip_json FROM people WHERE skip_json <> '[]'")),
-    c.roster.cards(list.map(rosterId)), facesOf(c),
+  const [[names, skips], cards, faces, ranks] = await Promise.all([
+    many<[Named, { id: string; skip_json: string }]>(c.db, st(c.db, "SELECT key, person_id, name FROM person_names"), st(c.db, SKIPS)),
+    c.roster.cards(list.map(rosterId)), facesOf(c), ranksOf(c),
   ]);
   const others = new Map<string, string[]>();
   for (const n of names) if (n.key !== norm(cat.people.get(n.person_id)?.name ?? "")) others.set(n.person_id, [...(others.get(n.person_id) ?? []), n.name]);
@@ -44,10 +44,22 @@ export async function speakerList(c: Ctx): Promise<SpeakerList> {
       last: live.reduce((a, l) => (day(l) > a ? day(l) : a), "") || null, rank: p.rank, title: p.title, askOff: p.askOff,
     };
   });
-  const skip = new Map(skips.map((x) => [x.id, new Set(JSON.parse(x.skip_json) as string[])]));
-  const hints = await hintsOf(c, list, cards, skip).catch((e: unknown) => (console.error("認人的建議列不出來：", (e as Error).message), null));
-  return { items: items.sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant")), hints: hints ?? [], ...(hints ? {} : { unsure: true as const }) };
+  const hints = await hintsOf(c, list, cards, skipsOf(skips)).catch((e: unknown) => (console.error("認人的建議列不出來：", (e as Error).message), null));
+  return {
+    items: items.sort((a, b) => b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant")), hints: hints ?? [],
+    ranks: ranks.map((r) => ({ code: r.code, name: r.name })), ...(hints ? {} : { unsure: true as const }),
+  };
 }
+/** 「今天」的那一張卡用：現在有幾位可以認。 */
+export async function speakerHints(c: Ctx): Promise<{ name: string }[]> {
+  const cat = await c.catalog();
+  const list = [...cat.people.values()].filter((p) => !p.member);
+  if (!list.length) return [];
+  const [cards, skips] = await Promise.all([c.roster.cards(list.map(rosterId)), rows<{ id: string; skip_json: string }>(c.db, SKIPS)]);
+  return (await hintsOf(c, list, cards, skipsOf(skips))).map((h) => ({ name: cat.people.get(h.id)!.name }));
+}
+const SKIPS = "SELECT id, skip_json FROM people WHERE skip_json <> '[]'";
+const skipsOf = (list: { id: string; skip_json: string }[]) => new Map(list.map((x) => [x.id, new Set(JSON.parse(x.skip_json) as string[])]));
 /** 還沒認過、名字剛好和一位會員一模一樣的，再加上會員中心自己找到的「像同一個人」。按過「不是他」的不再列。 */
 async function hintsOf(c: Ctx, list: readonly Person[], cards: ReadonlyMap<string, Card>, skip: ReadonlyMap<string, ReadonlySet<string>>): Promise<SpeakerHint[]> {
   const free = new Map(list.filter((p) => !p.member || cards.get(p.member)?.registered === false).map((p) => [rosterId(p), p]));

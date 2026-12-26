@@ -56,7 +56,7 @@ export function reelRest(o: Omit<ReelPage, "boot"> & { boot: BootData | null }):
   const me = boot?.viewer ? { id: boot.viewer.id, name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
   const hg: StageBoot = { v: a.v, feed: given, who: o.who, me, hls: a.hls, app: { js: a.app.js, css: a.app.css, page: pageFiles(a, "/") }, ...(o.unread ? { unread: o.unread } : {}) };
   const origin = /^https?:\/\/[^/]+/.exec(o.meta.url)?.[0] ?? "";
-  return [`${hints(feed)}${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}`, `<div id="root"></div>${bootBlock(boot, hg)}</body></html>`];
+  return [`${hints(feed)}${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread, guest: o.who === "guest" })}`, `<div id="root"></div>${bootBlock(boot, hg)}</body></html>`];
 }
 export function reelPage(o: ReelPage): string {
   const [first, data] = reelRest(o);

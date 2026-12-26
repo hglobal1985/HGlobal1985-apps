@@ -130,6 +130,8 @@ export const studioSettings = {
     const r = ytAudioRules(v);
     return { ...r, only: r.only in YT_WAYS ? r.only : "", user: r.user.trim().slice(0, 60) };
   }),
+  /** 文件的封面和文字（後台「文件封面和文字」）：要不要請 AI 讀插圖上的字。 */
+  docs: setting({ pics: true }, shape({ pics: true }, {})),
   thumbs: setting(THUMBS, (v) => {
     const t = thumbs(v);
     return ["webp", "jpeg", "avif"].includes(t.format) ? t : { ...t, format: THUMBS.format };

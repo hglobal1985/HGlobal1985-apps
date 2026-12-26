@@ -13,7 +13,7 @@ function host(): HTMLElement {
 }
 const CAN_FOCUS = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select,[tabindex]:not([tabindex="-1"])';
 
-export function Overlay({ children, label, level = "layer", through }: OverlayProps) {
+export function Overlay({ children, label, level = "layer", through, beside }: OverlayProps) {
   const [root] = useState(host);
   const box = useRef<HTMLDivElement>(null);
   // 打開時把鍵盤焦點移進來、關掉時還回去；輸入框不還（手機會把鍵盤又叫出來）。
@@ -29,7 +29,7 @@ export function Overlay({ children, label, level = "layer", through }: OverlayPr
     <div
       ref={box}
       role={through ? undefined : "dialog"}
-      aria-modal={through ? undefined : true}
+      aria-modal={through || beside ? undefined : true}
       aria-label={label}
       tabIndex={through ? undefined : -1}
       onKeyDown={(e) => {
@@ -40,7 +40,7 @@ export function Overlay({ children, label, level = "layer", through }: OverlayPr
         if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) (e.preventDefault(), last.focus());
         else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
       }}
-      style={{ position: "fixed", inset: 0, zIndex: z[level], display: "flex", flexDirection: "column", outline: "none", pointerEvents: through ? "none" : "auto" }}
+      style={{ position: "fixed", inset: 0, zIndex: z[level], display: "flex", flexDirection: "column", outline: "none", pointerEvents: through || beside ? "none" : "auto" }}
     >
       {children}
     </div>,

@@ -4,13 +4,16 @@ import { run } from "../../kernel/db.ts";
 import { del, get, post, put } from "../../kernel/router.ts";
 import { speakerEdit, speakerLink, speakerList, speakerMerge, speakerSkip, undoEdit, undoLink, undoMerge } from "./admin.ts";
 import { faceGroups } from "./faces.ts";
-import { personPage } from "./page.ts";
+import { personCard, personPage } from "./page.ts";
 import { photoDrop, photoList, photoSave, undoPhoto } from "./photos.ts";
 import { tables } from "./tables.ts";
+import { speakerTodo } from "./todo.ts";
 
 export const people: Domain = {
   name: "people",
   tables,
+  card: personCard,
+  todos: [speakerTodo],
   routes: [
     get("/faces", "guest", faceGroups),
     get("/people/:id", "guest", personPage),

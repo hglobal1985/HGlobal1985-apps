@@ -82,7 +82,7 @@ function Course({ page, search }: { page: Page; search: string }) {
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
-  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} />;
+  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} doc={ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} />;
   const head = (
     <>
       <Head page={page} onAdd={() => setSheet({ kind: "add", lesson: null })} />

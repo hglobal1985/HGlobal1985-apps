@@ -2,7 +2,7 @@
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
-import { ImgFallback } from "./img-fallback.tsx";
+import { ImgFallback } from "./img-fallback";
 import type { ImgProps } from "./img-types.ts";
 import { sized, widthFor, ytThumb } from "./media-url.ts";
 
@@ -46,10 +46,10 @@ function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onRatio, onLos
       fetchPriority={eager ? "high" : undefined}
       draggable={false}
       referrerPolicy="no-referrer-when-downgrade"
-      data-img=""
+      data-img={avatar ? "face" : ""}
       onLoad={(e) => {
         // YouTube 沒有這張封面時會給一張 120×90 的灰圖，不算壞掉，所以另外認。
-        if (e.currentTarget.naturalWidth <= 120 && /ytimg/.test(small) && w > 120) return onLost();
+        if (e.currentTarget.naturalWidth <= 120 && /ytimg.*\/[mh]qdefault/.test(small)) return onLost();
         onRatio?.(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight);
         setReady(true);
       }}

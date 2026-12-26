@@ -29,6 +29,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   locker: { page: "locker", keys: ["locker"], own: true },
   channel: { page: "channel", keys: ["channel"], own: true },
   "schedule-remind": { page: "schedule-remind", keys: ["schedule_remind"], own: true },
+  previews: { page: "previews", keys: ["docs"], label: "已改讀插圖的設定" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
 export const settingPath = (key: string): string => pageOf(Object.values(GROUPS).find((g) => (g.keys as string[]).includes(key))?.page ?? "")?.path ?? "";

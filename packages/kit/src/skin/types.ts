@@ -24,6 +24,8 @@ export type GateProps = {
   onSkip: () => void;
   /** 登入沒成功時的一句話。 */
   note?: string | null;
+  /** 放在登入按鈕上面的（是誰邀請你來的）。 */
+  lead?: ReactNode;
 };
 /** 2 通行證：我的行動條碼和身分。 */
 export type PassProps = {

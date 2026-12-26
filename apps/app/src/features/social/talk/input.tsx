@@ -25,8 +25,11 @@ export type TalkInputProps = {
   onSend: (body: string, name: string) => Promise<unknown>;
   /** 給了就有「取消」。 */
   onCancel?: () => void;
+  /** 上面放一排常用的表情，按一下放到游標那裡。 */
+  faces?: boolean;
 };
-export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onSend, onCancel }: TalkInputProps) {
+const FACES = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
+export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onSend, onCancel, faces }: TalkInputProps) {
   const { c, sz, sp } = useTheme();
   const { state } = useSession();
   const [text, setText] = useState(first);
@@ -69,9 +72,25 @@ export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onS
     setCaret(from + n.length + 1);
     box.current?.focus();
   };
+  const face = (x: string) => {
+    if (!text) onStart?.();
+    setText(text.slice(0, caret) + x + text.slice(caret));
+    setCaret(caret + x.length);
+  };
   return (
     <View style={{ gap: sp(6) }}>
       {guard ? null : <AskLeave dirty={dirty && !busy} how={how} />}
+      {faces ? (
+        <View style={{ flexDirection: "row" }}>
+          {FACES.map((x) => (
+            <Press key={x} label={`放入 ${x}`} onPress={() => face(x)} style={{ flex: 1, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text fixed style={{ fontSize: 24, lineHeight: 30 }}>
+                {x}
+              </Text>
+            </Press>
+          ))}
+        </View>
+      ) : null}
       {typing !== undefined ? <Hints at={at} typing={typing} onPick={put} /> : null}
       {state === "guest" && (on || dirty) ? <Field value={name} onChange={setName} placeholder={`你的稱呼（可以不寫，最多 ${GUEST_NAME_MAX} 個字）`} max={GUEST_NAME_MAX} icon="person-circle" /> : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: sp(6) }}>

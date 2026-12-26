@@ -22,7 +22,7 @@ function avatar(r: Reel): string {
 export function likersHtml(r: Reel): string {
   const t = likedBy(r);
   if (!t) return "";
-  const heads = r.likers.slice(0, 3).map((p) => (url(p.avatar) ? `<i><img src="${esc(url(p.avatar))}" alt="" loading="lazy" decoding="async"></i>` : `<i>${esc([...p.name][0] ?? "")}</i>`));
+  const heads = r.likers.slice(0, 3).map((p) => (url(p.avatar) ? `<i><img data-img="face" src="${esc(url(p.avatar))}" alt="" loading="lazy" decoding="async"></i>` : `<i>${esc([...p.name][0] ?? "")}</i>`));
   return `${heads.join("")}<span>${esc(t)}</span>`;
 }
 const fullText = (r: Reel) => (r.kind === "clip" ? "看這個系列" : "看完整版");
