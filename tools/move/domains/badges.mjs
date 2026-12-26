@@ -11,7 +11,6 @@ export default {
   name: "badges",
   after: ["people", "catalog", "settings"],
   takes: ["learn.achievements", "learn.member_achievements", "learn.feature_uses", "learn.member_prefs"],
-  skipSettings: Object.fromEntries(["meQuickAll", "meQuickAmway", "meQuickNewcomer", "meQuickNon"].map((k) => [`ui_config.app.${k}`, "「我的」的四格現在固定照身分顯示，不用再另外排"])),
   run(m) {
     const { learn } = m.old;
     const closed = [];

@@ -57,7 +57,7 @@ async function look(path, i) {
   const res = await page.goto(base + path, { waitUntil: "commit" }).catch((e) => ({ status: () => 0, why: e.message }));
   if (res?.why) bad.push(`打不開：${res.why.slice(0, 120)}`);
   // 等到不再轉圈（最多 9 秒），再多等一下讓圖片和字出來。
-  const busy = () => page.evaluate(() => !document.querySelector("#root > *") || [...document.querySelectorAll('[role="status"]')].some((e) => e.offsetParent && !e.closest("[inert]"))).catch(() => true);
+  const busy = () => page.evaluate(() => !document.querySelector("#root > *") || !!document.querySelector("#hg-frame") || [...document.querySelectorAll('[role="status"]')].some((e) => e.offsetParent && !e.closest("[inert]"))).catch(() => true);
   let spins = 0;
   for (; spins < 60 && (await busy()); spins++) await wait(150);
   if (spins >= 60) bad.push("等了 9 秒還在轉圈");

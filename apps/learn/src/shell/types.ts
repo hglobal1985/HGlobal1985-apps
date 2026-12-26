@@ -1,5 +1,5 @@
 /** 伺服器先畫的頁面要用到的資料格式。畫頁面的函式全部是純函式：給資料、回一段網頁碼，不碰資料庫。 */
-import type { Boot } from "../../../../packages/shared/src/boot.ts";
+import type { AtKind, Boot } from "../../../../packages/shared/src/boot.ts";
 
 /** 分享到 LINE、Facebook 時的預覽卡，也是瀏覽器分頁上的標題。 */
 export type Meta = {
@@ -34,14 +34,19 @@ export type ShellAssets = {
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */
   stage: string;
   hls: string;
-  /** App 的程式和樣式；pages＝哪個網址要先下載哪些程式檔（apps/app/scripts/pages-map.mjs 產生，越明確的越前面）。 */
-  app: { js: string[]; css: string[]; pages?: [match: string, files: string[]][] };
+  /** App 的程式和樣式；pages＝哪個網址要先下載哪些程式檔（apps/app/scripts/pages-map.mjs 產生，越明確的越前面）；kinds＝短網址是哪一種時，再加哪些。 */
+  app: { js: string[]; css: string[]; pages?: [match: string, files: string[]][]; kinds?: Partial<Record<AtKind, string[]>> };
 };
 
 /** 這一頁自己要用的程式檔：跟著網頁一起先叫瀏覽器下載，不用等 App 跑起來才去抓。 */
-export function pageFiles(a: Pick<ShellAssets, "app">, path: string): string[] {
-  return a.app.pages?.find(([re]) => new RegExp(re).test(path))?.[1] ?? [];
+export function pageFiles(a: Pick<ShellAssets, "app">, path: string, kind?: AtKind): string[] {
+  const [re, own] = a.app.pages?.find(([x]) => new RegExp(x).test(path)) ?? ["", []];
+  // 沒有自己的路由檔、什麼網址都收的那一個（短網址）：真正要畫的是裡面那一種頁。
+  const more = kind && re === ANY ? a.app.kinds?.[kind] : undefined;
+  return more ? [...new Set([...own, ...more])] : own;
 }
+/** app/[...path].tsx 的比對式（apps/app/src/shell/match.ts 產生的）。 */
+const ANY = "^\\/.+\\/?$";
 
 /** 一開機就給 App 的資料（window.__BOOT__）；格式的正本在 packages/shared/src/boot.ts。 */
 export type BootData = Boot;

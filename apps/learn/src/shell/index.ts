@@ -114,7 +114,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
   const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
-  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
+  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { kind, skeleton: SKELETON[kind] } : {}) });
   return inTwo(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }
 /** 前半馬上送，後半好了再送。查資料要馬上開始，不可以等瀏覽器來拿。 */

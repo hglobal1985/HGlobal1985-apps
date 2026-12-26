@@ -60,6 +60,8 @@ export function check({ phone }) {
   const press = all.filter((e) => e.matches('button,a[href],[role="button"],[role="tab"],[role="switch"],[role="checkbox"],[role="radio"],[role="menuitem"]') && !e.closest('[aria-hidden="true"]'));
   const nameless = press.filter((e) => !(e.getAttribute("aria-label") || e.innerText.trim() || e.querySelector("img[alt]:not([alt=''])")));
   if (nameless.length) out.push(`按鈕沒有名字：${nameless.length} 個`);
+  const nested = press.filter((e) => e.parentElement?.closest('button,a[href],[role="button"],[role="switch"]'));
+  if (nested.length) out.push(`按鈕裡面包著按鈕：${some(nested.map(say))}`);
   if (phone) {
     const small = press.filter((e) => {
       const r = e.getBoundingClientRect();

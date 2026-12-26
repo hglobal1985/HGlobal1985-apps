@@ -7,22 +7,26 @@ import { useEffect, type ComponentType } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { Avatar, Button, EmptyState, ErrorView, lazyPage, ListRow, Loading, Screen } from "@kit/ui";
+import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Screen } from "@kit/ui";
 import { asksAt, atMoved, atUrl, movedPath } from "@shared/routes.ts";
 import type { At, AtKind } from "@shared/boot.ts";
 import { useSearch } from "./search.ts";
+import { Waiting } from "./waiting.tsx";
 
 /** rest＝再後面那一段（雲端檔案的資料夾、檔案編號）。 */
 export type ShortProps = { id: string; path: string; rest?: string };
+/** 等那一頁的程式下載時，伺服器先畫的外框要留著（Waiting 會說「還沒好」），不然會先空白一下。 */
+const page = (load: () => Promise<{ default: ComponentType<ShortProps> }>) => lazyPart<ShortProps>(load, <Waiting />);
+/** 打包時會讀這一份，讓伺服器先叫瀏覽器抓那一頁的程式（scripts/pages-map.mjs 的 kindsMap）。 */
 const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
-  course: lazyPage<ShortProps>(() => import("@/features/play/course-page")),
-  series: lazyPage<ShortProps>(() => import("@/features/find/series-page")),
-  brand: lazyPage<ShortProps>(() => import("@/features/find/brand-page")),
-  center: lazyPage<ShortProps>(() => import("@/features/centers/center-page")),
-  person: lazyPage<ShortProps>(() => import("@/features/people/person-page")),
-  locker: lazyPage<ShortProps>(() => import("@/features/locker/locker-page")),
-  list: lazyPage<ShortProps>(() => import("@/features/lists/list-page")),
-  recipe: lazyPage<ShortProps>(() => import("@/features/recipes/recipe-page")),
+  course: page(() => import("@/features/play/course-page")),
+  series: page(() => import("@/features/find/series-page")),
+  brand: page(() => import("@/features/find/brand-page")),
+  center: page(() => import("@/features/centers/center-page")),
+  person: page(() => import("@/features/people/person-page")),
+  locker: page(() => import("@/features/locker/locker-page")),
+  list: page(() => import("@/features/lists/list-page")),
+  recipe: page(() => import("@/features/recipes/recipe-page")),
 };
 const NotFoundButtons = () => (
   <View style={{ gap: 10, alignSelf: "stretch", maxWidth: 320 }}>
@@ -39,7 +43,7 @@ export default function ShortPage() {
   useEffect(() => {
     if (to) go(to, "replace");
   }, [to]);
-  if (to) return <Loading />;
+  if (to) return <Waiting />;
   const Page = data && PAGES[data.kind];
   if (Page) return <Page id={data.id} path={path} rest={data.rest} />;
   if (data?.kind === "pick")
@@ -54,7 +58,7 @@ export default function ShortPage() {
         <ErrorView fail={fail} onRetry={() => void reload()} />
       </Screen>
     );
-  if (!data && !fail && asksAt(path, search)) return <Loading />;
+  if (!data && !fail && asksAt(path, search)) return <Waiting />;
   return (
     <Screen title="找不到這一頁">
       <EmptyState title="找不到這一頁" body="網址可能打錯了，或是這一頁已經拿掉。" action={<NotFoundButtons />} />
