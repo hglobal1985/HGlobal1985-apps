@@ -1,4 +1,5 @@
 /** 獎銜階梯和獎章圖（好幾套樣式）。圖放在 R2 的 badges/<樣式>/ 底下，換圖版本就加一，舊快取才不會一直出現。 */
+import type { RankView } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, type Who, Work } from "../lib/changes.ts";
@@ -10,11 +11,11 @@ import { badgeUrl } from "../roster/ladder.ts";
 import { cleanText, must } from "./check.ts";
 import { rankEnglish, shortRank } from "./rank-names.ts";
 import type { RankRow } from "./place.ts";
+export type { RankView };
 
 const MAX = 4 * 1024 * 1024;
 const SIDE = 4000;
 type BadgeRow = { set_id: string; rank: string; image_key: string; image_of: string | null; version: number; width: number; height: number; art_left: number; art_top: number; art_right: number; art_bottom: number; plate: number; full_left: number; full_top: number; full_right: number; full_bottom: number };
-export type RankView = { code: string; name: string; english: string | null; short: string; level: number; active: boolean; members: number; badges: Record<string, { url: string; own: boolean; of: string | null; width: number; height: number; art: number[]; full: number[]; plate: number } | null> };
 
 export async function rankList(c: Ctx): Promise<{ ranks: RankView[]; sets: { id: string; name: string; main: boolean; display: number }[] }> {
   const [ranks, sets, badges, shared, own] = await Promise.all([

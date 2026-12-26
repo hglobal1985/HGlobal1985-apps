@@ -6,6 +6,7 @@ import { busy, fail, hmac, newId, notFound } from "../../kernel/http.ts";
 import { notified, unnotify } from "../../kernel/notify.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { checkBadges } from "../achieve/uses.ts";
+import { fileOwners } from "../locker/spot.ts";
 import { knownAt } from "./read.ts";
 import { COLS, type Mark, type Raw, type Spot, guestName, isGuest, lessonOf, recount, rowsOf, rules, short, speakersOf, spotOf, talkLink, talkerOf } from "./talk.ts";
 
@@ -72,7 +73,7 @@ function marksIn(body: string, known: readonly Mark[]): Mark[] {
   return [...new Set(findMarks(body, [...by.keys()]).map((m) => m.name))].map((name) => ({ name, ...(by.get(name)!.m ? { m: by.get(name)!.m } : {}), ...(by.get(name)!.p ? { p: by.get(name)!.p } : {}) }));
 }
 
-/** 一個人只通知一次：被回覆 > 被 @ > 是分享者。自己、訪客不通知；分享者同一筆教材一天併成一則。 */
+/** 一個人只通知一次：被回覆 > 被 @ > 是分享者（檔案的主人）。自己、訪客不通知；分享者同一筆教材一天併成一則。 */
 function tellAll(c: Ctx, at: Spot, r: Raw, repliedTo: string | null, before: readonly string[]): { list: Stmt[]; wake: () => Promise<void> } {
   const used = new Set([r.member_id, ...before]);
   const pick = (ids: readonly (string | null | undefined)[]): string[] => {
@@ -81,12 +82,13 @@ function tellAll(c: Ctx, at: Spot, r: Raw, repliedTo: string | null, before: rea
     return out;
   };
   const who = isGuest(r.member_id) ? guestName(r.guest_name) : c.me.name;
-  const say = (to: string[], title: string, group: string) => (to.length ? [notified(c, { type: "comment", to, title, body: short(r.body), link: talkLink(at, r.id), group })] : []);
+  const say = (to: string[], title: string, group: string, type: "comment" | "locker_comment" = "comment") => (to.length ? [notified(c, { type, to, title, body: short(r.body), link: talkLink(at, r.id), group })] : []);
   const all = [
     ...say(pick([repliedTo]), `${who} 回覆了你的留言`, `comment:${r.id}`),
     ...say(pick(parse<Mark[]>(r.mentions_json, []).map((m) => m.m)), `${who} 在留言中提到你`, `comment:${r.id}`),
     // 改內容的時候只通知新標記的人。
     ...(r.edited_at ? [] : say(pick(speakersOf(at.lesson)), `${who} 在你分享的教材留言`, `talk:${at.id}`)),
+    ...(r.edited_at || !at.owner ? [] : say(pick([at.owner]), `${who} 在你的「${at.title}」留言`, `talk:file:${at.id}`, "locker_comment")),
   ];
   return { list: all.flatMap((x) => x.list), wake: async () => void (await Promise.all(all.map((x) => x.wake()))) };
 }
@@ -96,7 +98,8 @@ async function mineOr(c: Ctx, id: string): Promise<{ r: Raw; mine: boolean; boss
   const r = (await row<Raw>(c.db, SAME, id)) ?? notFound("這則留言");
   const cat = await c.catalog();
   const l = lessonOf(cat, r);
-  return { r, mine: r.member_id === me, boss: rules(c, await c.reach(), l?.course ?? cat.courses.get(r.course_id ?? "") ?? null, l) };
+  const owner = r.kind === "file" ? (await fileOwners(c, [r.target_id])).get(r.target_id) : undefined;
+  return { r, mine: r.member_id === me, boss: rules(c, await c.reach(), l?.course ?? cat.courses.get(r.course_id ?? "") ?? null, l, owner) };
 }
 /** PUT /comments/:id { body }：只能改自己的。 */
 export async function editComment(c: Ctx): Promise<{ row: CommentRow }> {
@@ -155,7 +158,7 @@ export async function blockWriter(c: Ctx): Promise<{ on: boolean }> {
 /** POST /shared { kind, id }：分享出去的次數。 */
 export async function shared(c: Ctx): Promise<{ ok: true }> {
   const { kind, id } = await c.body<{ kind?: string; id?: string }>();
-  if (!kind || !["play", "clip", "course", "series", "brand", "center", "list"].includes(kind) || typeof id !== "string" || !/^[\w-]{1,80}$/.test(id)) return fail(400, "bad", "少了編號");
+  if (!kind || !["play", "clip", "course", "series", "brand", "center", "list", "file", "channel"].includes(kind) || typeof id !== "string" || !/^[\w-]{1,80}$/.test(id)) return fail(400, "bad", "少了編號");
   c.after(run(c.db, "INSERT INTO counts (kind, target_id, shares) VALUES (?, ?, 1) ON CONFLICT(kind, target_id) DO UPDATE SET shares = shares + 1", kind, id), "分享加一");
   return { ok: true };
 }

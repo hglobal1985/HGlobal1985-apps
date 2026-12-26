@@ -3,6 +3,7 @@
  * 用開源的 pdf.js，放在自己網站的 /pdfjs/，檔案不經過任何第三方。
  */
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { paper } from "./paper.ts";
 import { Bar, Note } from "./parts.tsx";
 
 type Shape = { width: number; height: number };
@@ -73,7 +74,7 @@ export function PdfView({ url }: { url: string }) {
   };
   return (
     <>
-      <div ref={box} onScroll={() => setAt(pageAt(box.current!))} style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", touchAction: "pan-x pan-y", background: "#2a2d2c" }}>
+      <div ref={box} onScroll={() => setAt(pageAt(box.current!))} style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", touchAction: "pan-x pan-y", background: paper.wall }}>
         {error ? <Note text={error} /> : !doc || !width ? <Note text="正在打開文件…" /> : null}
         {doc && width ? (
           <div data-pages style={{ display: "flex", flexWrap: "wrap", gap: GAP, padding: GAP, width: cols === 1 ? w + GAP * 2 : undefined, minWidth: "100%", boxSizing: "border-box", justifyContent: "center", transformOrigin: "0 0" }}>

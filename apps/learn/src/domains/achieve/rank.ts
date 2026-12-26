@@ -24,7 +24,7 @@ export async function peopleBook(b: Base): Promise<Map<string, Card>> {
 }
 type Sum = { id: string; unit: string; seconds: number };
 /** 這段期間每個人學習幾秒；unit＝學習當天的中心（累計的照現在的中心）。 */
-async function sums(b: Base, span: RankSpan, from: string): Promise<Sum[]> {
+export async function sums(b: Base, span: RankSpan, from: string): Promise<Sum[]> {
   const key = `rank:${span}:${from}`;
   const had = b.mem.note<Sum[]>(key);
   if (had) return had;
@@ -36,7 +36,7 @@ async function sums(b: Base, span: RankSpan, from: string): Promise<Sum[]> {
   return list;
 }
 export const spanFrom = (span: RankSpan, today: string): string => (span === "week" ? weekStart(today) : span === "month" ? `${today.slice(0, 7)}-01` : "");
-const addUp = (list: readonly { key: string; seconds: number }[]): { id: string; seconds: number }[] => {
+export const addUp = (list: readonly { key: string; seconds: number }[]): { id: string; seconds: number }[] => {
   const by = new Map<string, number>();
   for (const x of list) if (x.key) by.set(x.key, (by.get(x.key) ?? 0) + x.seconds);
   return [...by].map(([id, seconds]) => ({ id, seconds }));

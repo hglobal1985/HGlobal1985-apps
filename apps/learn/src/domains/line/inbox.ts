@@ -12,7 +12,7 @@ import { logError } from "../../kernel/log.ts";
 import { adopt, pour, setThumb, tempKey } from "../files/blobs.ts";
 import { giveCode, heldCode } from "../locker/codes.ts";
 import { levelFor, mustFit, ownerOf } from "../locker/quota.ts";
-import { type From, type Saved, alsoBy, saveBlob, saveLink, savePhoto, saveText } from "../locker/save.ts";
+import { type From, type Saved, alsoBy, isSph, saveBlob, saveLink, savePhoto, saveText } from "../locker/save.ts";
 import { contentOf, sizeIn, typeIn } from "./api.ts";
 import { coded } from "./errors.ts";
 import { BIG, HOLD_DAYS, MAX_TRIES, dropHeld, heldFile } from "./hold.ts";
@@ -128,9 +128,11 @@ async function sameText(b: Base, x: Saved): Promise<string> {
 async function noteFor(b: Base, x: Item, fresh: Saved[], had: Saved[]): Promise<string> {
   const what = x.kind === "image" ? "照片" : x.kind === "video" ? "影片" : x.kind === "text" ? (urlsIn(x.text).length ? "連結" : "文字") : "檔案";
   const names = await alsoBy(b, fresh.map((s) => s.id));
+  const sph = !!b.env.CATCHER_API_KEY && x.kind === "text" && urlsIn(x.text).some((u) => isSph(new URL(u)));
   return [
     had.length ? `提醒：另外 ${had.length} 個連結以前存過，沒有重複存。` : "",
     names.length ? `提醒：${names.join("、")}也存過一樣的${what}。` : "",
+    sph ? "提醒：視頻號影片正在下載成 MP4，幾分鐘後會在雲端檔案自動換成影片。" : "",
   ].filter(Boolean).join("\n");
 }
 

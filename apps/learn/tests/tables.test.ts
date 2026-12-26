@@ -23,7 +23,7 @@ test("資料庫裡的每一張表都有人登記，登記的也真的存在", ()
   for (const [t, r] of Object.entries(app.tables)) assert.ok(columns[r.db ?? "db"].has(t), `登記了「${t}」，但建表檔裡沒有`);
 });
 test("登記的欄位真的存在", () => {
-  for (const [t, r] of Object.entries(app.tables)) for (const c of [...Object.keys(r.members ?? {}), ...(r.files ?? [])]) assert.ok(columns[r.db ?? "db"].get(t)!.includes(c), `「${t}」沒有「${c}」這一欄`);
+  for (const [t, r] of Object.entries(app.tables)) for (const c of [...[r.members, r.units, r.both, r.apart].flatMap((x) => Object.keys(x ?? {})), ...(r.files ?? [])]) assert.ok(columns[r.db ?? "db"].get(t)!.includes(c), `「${t}」沒有「${c}」這一欄`);
 });
 /** 看起來是會員編號的欄位名稱；看起來像、其實不是的寫在 NOT_PEOPLE。 */
 const PERSON = /(^|_)(member_id|by_id|by|sub|owner_id|user_id|sender_id|asker_id|creator_id|author_id|uploader_id|reviewer_id|reviewed_by|hidden_by|pinned_by|edited_by|created_by|updated_by|assigned_by|removed_by|deleted_by|from_id|to_id|peer_id|friend_id|upline_id|spouse_id|who)$/;
@@ -41,4 +41,8 @@ const NOT_FILES: Record<string, string> = { "notices.group_key": "同一件事�
 test("檔案鑰匙的欄位（_key 結尾）都有登記", () => {
   const miss = Object.entries(columns).flatMap(([, tables]) => [...tables].flatMap(([t, cols]) => cols.filter((c) => /_key$/.test(c) && !app.tables[t]?.files?.includes(c) && !NOT_FILES[`${t}.${c}`]).map((c) => `${t}.${c}`)));
   assert.deepEqual(miss, [], "這些欄位像是 R2 檔案鑰匙，請在 files 登記；真的不是，就寫進這支測試的 NOT_FILES");
+});
+test("中心編號的欄位（unit_id 結尾）都有登記：會員中心把兩個中心合在一起時，這裡要跟著換", () => {
+  const miss = Object.entries(columns).flatMap(([, tables]) => [...tables].flatMap(([t, cols]) => cols.filter((c) => /(^|_)unit_id$/.test(c) && !(c in (app.tables[t]?.units ?? {}))).map((c) => `${t}.${c}`)));
+  assert.deepEqual(miss, [], "這些欄位像是中心編號，請在 units 登記");
 });

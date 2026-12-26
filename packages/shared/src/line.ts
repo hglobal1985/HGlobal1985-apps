@@ -172,6 +172,8 @@ export type LineMine = {
   add: string | null;
   /** 以前綁過、現在還是好友：不用再加一次，直接從「取連結」開始。 */
   friend: boolean;
+  /** 綁好了，可是把官方帳號刪掉或封鎖了：LINE 傳不進來，要提醒他加回來。 */
+  lost: boolean;
   /** 寰宇創辦人的綁定永久不可改。 */
   locked: boolean;
 };

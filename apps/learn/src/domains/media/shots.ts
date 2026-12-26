@@ -34,6 +34,22 @@ export class Shooter {
       await room.close().catch(() => undefined);
     }
   }
+  /** 公開網頁打開後的第一個畫面（JPEG）：連結沒有自己的預覽圖時用。不登入。 */
+  async page(url: string): Promise<ArrayBuffer> {
+    if (!this.env.BROWSER) throw new Error("伺服器沒有開啟網頁擷取功能");
+    this.browser ??= await puppeteer.launch(this.env.BROWSER as never);
+    const page = await this.browser.newPage();
+    try {
+      await page.setViewport({ width: 1200, height: 675 });
+      // 有些網站一直有東西在載入，等不到安靜下來：時間到了就拍現在的樣子。
+      await page.goto(url, { waitUntil: "networkidle2", timeout: 25_000 }).catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 1500));
+      const pic = (await page.screenshot({ type: "jpeg", quality: 80 })) as unknown as Uint8Array;
+      return pic.slice().buffer as ArrayBuffer;
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  }
   async close(): Promise<void> {
     await this.browser?.close().catch(() => undefined);
     this.browser = null;

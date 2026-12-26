@@ -5,6 +5,7 @@
  * 讀資料請用 useApi（query.ts），不要自己在 useEffect 裡抓。
  */
 import { IDENTITY_BUSY } from "../../../shared/src/errors.ts";
+import { createStore } from "../store/store.ts";
 import { cancelledError, errorFrom, networkError, RequestError } from "./errors.ts";
 import { fullPath } from "./path.ts";
 
@@ -29,16 +30,24 @@ type Wires = {
   unsure: (path: string) => void;
   /** 伺服器這一次認到的是誰：會員編號；`-` 沒有登入；`?` 這一刻不知道。 */
   who: (id: string) => void;
+  /** 現在看到的內容算誰的：會員編號；`-`＝訪客；null＝還不知道，或正在用別人的身分看（不可以存）。 */
+  mine: () => string | null;
   /** 伺服器說「要先登入」：請登入模組重新確認是誰（不可以自己當成登出）。 */
   needLogin: () => void;
 };
-const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, who: () => undefined, needLogin: () => undefined };
+const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, who: () => undefined, mine: () => null, needLogin: () => undefined };
 export const wireApi = (part: Partial<Wires>): void => void Object.assign(wires, part);
 export const apiUrl = (path: string): string => {
   const p = fullPath(path);
   return p.startsWith("/") ? wires.base + p : p;
 };
 export const apiHeaders = (): Record<string, string> => wires.headers();
+export const mine = (): string | null => wires.mine();
+/** 剛剛連不上，畫面上是手機裡存的那一份（最上面的提示條看這裡）；下一次連得上就收掉。 */
+export const showingOld = createStore(false);
+/** 會員中心沒有回答時給的答案（照最後一次的名片）：畫面照用，但是不存進手機裡蓋掉上次完整的那一份。 */
+const shaky = new Set<string>();
+export const isSure = (path: string): boolean => !shaky.has(path);
 export const checkAllowed = (method: Method): void => wires.allow(method);
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -73,8 +82,14 @@ async function open(method: Method, path: string, body: unknown, opt: ApiOptions
     const res = await send(method, path, body, opt);
     const who = res.headers.get("x-hg-who");
     if (who) wires.who(who);
+    showingOld.set(false);
     if (res.ok) {
-      if (method === "GET" && res.headers.has("x-identity-unsure")) wires.unsure(path);
+      if (method !== "GET") return res;
+      if (!res.headers.has("x-identity-unsure")) shaky.delete(path);
+      else {
+        shaky.add(path);
+        wires.unsure(path);
+      }
       return res;
     }
     const err = errorFrom(res.status, await res.json().catch(() => null));

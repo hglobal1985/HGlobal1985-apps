@@ -1,6 +1,8 @@
 /** 名字的每一種寫法、搜尋用的拆字、上手自動接上。改名字、換代碼、綁夫妻以後，都從這裡重做一次。 */
 import { norm } from "../../../../packages/shared/src/text.ts";
-import { type Stmt, st } from "../lib/db.ts";
+import type { NameMatch } from "../../../../packages/shared/src/id-api.ts";
+import type { Ctx } from "../env.ts";
+import { inChunks, marks, rows, type Stmt, st } from "../lib/db.ts";
 
 /** 「林示範」→ 林示範、示範、範：打後面幾個字也找得到人。 */
 export function suffixes(text: string): string[] {
@@ -63,6 +65,19 @@ export const linkUplines = (member: string): Stmt =>
        AND NOT EXISTS (SELECT 1 FROM name_links l WHERE l.norm = uplines.norm AND l.state = 'no' AND l.suggest_id = ?)`,
     member, member, member, member, member,
   );
+/** 一批名字各是誰（App 用）。寫法一樣而且只有一位才給編號；不只一位的只說有沒有人已經綁夫妻。找不到的不列。 */
+export async function namesMatch(c: Ctx, names: string[]): Promise<{ list: NameMatch[] }> {
+  const asked = new Map(names.map((n) => [norm(n), n]).filter(([k]) => k) as [string, string][]);
+  const found = await inChunks([...asked.keys()], 90, (part) => rows<{ norm: string; id: string; dist: string; registered: number }>(c.roster, FIND_NAMES(marks(part.length)), ...part));
+  const bound = new Set((await inChunks([...new Set(found.map((x) => x.dist))], 90, (part) => rows<{ id: string }>(c.roster, `SELECT id FROM dists WHERE id IN (${marks(part.length)}) AND bound_at IS NOT NULL`, ...part))).map((x) => x.id));
+  return {
+    list: [...asked].flatMap(([k, name]): NameMatch[] => {
+      const mine = found.filter((x) => x.norm === k);
+      const [one, ...more] = mine;
+      return one ? [{ name, id: more.length ? null : one.id, registered: one.registered === 1, coupled: mine.some((x) => bound.has(x.dist)) }] : [];
+    }),
+  };
+}
 /** 用名字找人：大家看得到的每一種寫法都算。回每個寫法對到的人（夫妻兩位都會在）。 */
 export const FIND_NAMES = (marks: string): string =>
   `SELECT n.norm, p.id, p.dist, p.display, p.registered FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks}) AND p.state = 'ok' AND ${VISIBLE} GROUP BY n.norm, p.id ORDER BY p.registered DESC, p.id`;

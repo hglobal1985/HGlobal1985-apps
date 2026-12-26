@@ -2,7 +2,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { useSession } from "@kit/session";
 import { createStore } from "@kit/store";
-import { preview, useNewVersion, useOnline } from "./watch";
+import { preview, useNewVersion, useOffline } from "./watch";
 
 /** 剛好就是斷線才下載不到：這次先不顯示，不可以讓整個 App 壞掉（平常在 always.tsx 就先下載好了）。 */
 const BarRows = lazy(() => import("./bar-rows").catch(() => ({ default: (() => null) as unknown as typeof import("./bar-rows").default })));
@@ -12,14 +12,14 @@ export const later = createStore(false);
 /** null＝現在沒有提示條。有的話，下面的頁面不用再讓開手機最上面的狀態列（提示條已經讓了）。 */
 export function useBars(): ReactNode {
   const { viewAs, viewer } = useSession();
-  const online = useOnline();
+  const offline = useOffline();
   const newer = useNewVersion();
   const skip = later.use();
   const pre = preview();
-  if (!viewAs && online && (!newer || skip) && !pre) return null;
+  if (!viewAs && !offline && (!newer || skip) && !pre) return null;
   return (
     <Suspense fallback={null}>
-      <BarRows viewAs={viewAs} name={viewer?.name ?? null} online={online} newer={newer && !skip} pre={pre} />
+      <BarRows viewAs={viewAs} name={viewer?.name ?? null} offline={offline} newer={newer && !skip} pre={pre} />
     </Suspense>
   );
 }

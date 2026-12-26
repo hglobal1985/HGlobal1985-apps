@@ -15,10 +15,12 @@ type Pages = {
   first: (path: string, search: string) => readonly string[];
   /** 舊網址換成新的（通知裡存的、別人貼的）；不用換回 null（packages/shared/src/routes.ts）。 */
   moved: (path: string, search: string) => string | null;
+  /** 網站有新版時，趁換頁整頁重新打開；回 true＝交給它了。 */
+  renew: (href: string) => boolean;
 };
 /** 由 App 外框接上（apps/app/src/shell/routes.ts）。 */
-const pages: Pages = { load: () => null, first: () => [], moved: () => null };
-export const wirePages = (p: Pages): void => void Object.assign(pages, p);
+const pages: Pages = { load: () => null, first: () => [], moved: () => null, renew: () => false };
+export const wirePages = (p: Partial<Pages>): void => void Object.assign(pages, p);
 
 const split = (href: string): [path: string, search: string] => {
   const [path = "/", search = ""] = href.split("#")[0]!.split("?");
@@ -45,6 +47,7 @@ export function go(to: string, how: GoHow = "push"): void {
   if (href === last.href && Date.now() - last.at < 600) return;
   Object.assign(last, { href, at: Date.now() });
   attempt(() => {
+    if (how === "push" && pages.renew(href)) return;
     const act = () => (how === "push" ? router.push(href as never) : how === "back" ? router.dismissTo(href as never) : router.replace(href as never));
     const loading = warmPage(href);
     warmData(href);

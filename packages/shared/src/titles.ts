@@ -53,7 +53,7 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/course/:id/roster", "名單"],
   ["/studio/new", "新增課程"],
   ["/studio/:id", "編輯課程"],
-  ["/join/:code", "加入課程"],
+  ["/join/:code", "邀請你加入"],
   ["/review-invite/:token", "報名審核邀請"],
   ["/line/bind", "綁定 LINE"],
   ["/gate", "登入"],

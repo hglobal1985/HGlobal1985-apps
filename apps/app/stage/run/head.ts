@@ -24,7 +24,7 @@ if (/^\?t=[\w-]{43}$/.test(location.search)) history.replaceState(null, "", loca
 const last = alone && location.pathname === "/" && !location.search ? read<{ href?: string }>("hg-resume-app")?.href : null;
 const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
 if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) {
-  history.pushState(null, "", last);
+  history.pushState({ hgPos: 1 }, "", last);
   location.reload();
 }
 

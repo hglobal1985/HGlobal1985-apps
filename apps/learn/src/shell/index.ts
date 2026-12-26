@@ -1,6 +1,7 @@
 /**
  * 不是 /api 的網址：先轉址（舊網址、換過的代碼、多出來的斜線），再由伺服器畫出第一個畫面和分享預覽卡。
  * 這裡只決定順序；畫面長相在 reel-page.ts、frame-page.ts（負責：2 看），網址是什麼、預覽卡在 domains/share。
+ * 網頁分兩半送（inTwo）：要先決定的事（轉到別處、找不到、登入 Cookie）都要在送第一個字之前做完。
  */
 import { lessonMoved, metaOf, resolveAt } from "../domains/share/index.ts";
 import { openWithPass } from "../domains/session/keep.ts";
@@ -8,6 +9,7 @@ import type { App } from "../kernel/app.ts";
 import type { Ctx } from "../kernel/ctx.ts";
 import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
+import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
 import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, hello, movedPath, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
@@ -16,11 +18,11 @@ import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
 import { fileAt, shellAssets } from "./files.ts";
-import { framePage } from "./frame-page.ts";
+import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
 import { hasNext, pageHeaders } from "./headers.ts";
-import { reelPage } from "./reel-page.ts";
-import { whoOf } from "./types.ts";
+import { reelRest, reelTop } from "./reel-page.ts";
+import { type BootData, whoOf } from "./types.ts";
 
 export async function page(c: Ctx, app: App): Promise<Response> {
   if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
@@ -78,33 +80,55 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const title = titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
-  const send = (html: string, kind: "page" | "guide" = "page", status = 200): Response => new Response(html, { status, headers: pageHeaders(assets, kind) });
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
-  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return send(guidePage({ meta, assets }), "guide");
+  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return new Response(guidePage({ meta, assets }), { headers: pageHeaders(assets, "guide") });
 
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
   const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
-  const [boot, feed, pulse] = await Promise.all([
-    app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
-    reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,
-    c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number } | null>) : null,
-  ]);
-  if (pulse) boot.data["/notices/pulse"] = pulse;
-  const both = { who: whoOf(boot), boot, assets, meta, ua, ...(pulse?.chat ? { unread: pulse.chat } : {}) };
-  if (reels) return send(reelPage({ ...both, feed, ...(feed?.lost ? { lost: feed.lost } : {}) }));
+  const ask = async () => {
+    const asked = c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number } | null>) : null;
+    const [boot, feed] = await Promise.all([
+      app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
+      reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,
+    ]);
+    // 聊天的紅色數字不值得讓整頁等：晚一點點就算了，App 會自己再問。
+    const pulse = asked && (await Promise.race([asked, new Promise<null>((ok) => setTimeout(() => ok(null), 50))]));
+    if (asked) c.after(asked, "聊天數字");
+    if (pulse) boot.data["/notices/pulse"] = pulse;
+    return { boot, feed, unread: pulse?.chat ?? 0 };
+  };
+  const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string => {
+    const both = { who: whoOf(x.boot ?? c), boot: x.boot, assets, meta, ua, unread: x.unread };
+    return reels ? reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) }) : frameRest(both);
+  };
+  // 網頁的前半已經送出去了，這裡出錯不能再改成「升級中」那一頁：給沒有資料的後半，舞台和 App 會自己再問。
+  const late = () =>
+    ask().then(rest, (e: unknown) => {
+      if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
+      return rest({ boot: null, feed: null, unread: 0 });
+    });
+  // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
+  const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
+  if (reels) return inTwo(c, reelTop({ meta, assets }), late, { headers });
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
-  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), boot.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title };
-  return send(
-    framePage({
-      ...both,
-      tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null),
-      ...hi,
-      ...(kind ? { skeleton: SKELETON[kind] } : {}),
-    }),
-    "page",
-    kind === "none" ? 404 : 200,
-  );
+  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title };
+  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
+  return inTwo(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
+}
+/** 前半馬上送，後半好了再送。查資料要馬上開始，不可以等瀏覽器來拿。 */
+function inTwo(c: Ctx, top: string, late: () => Promise<string>, init: ResponseInit): Response {
+  if (c.req.method === "HEAD") return new Response(null, init);
+  const text = new TextEncoder();
+  const rest = late();
+  const body = new ReadableStream<Uint8Array>({
+    async start(out) {
+      out.enqueue(text.encode(top));
+      out.enqueue(text.encode(await rest));
+      out.close();
+    },
+  });
+  return new Response(body, init);
 }
 const TAB_OF: Record<AtKind, TabKey | null> = { course: "find", series: "find", brand: "find", center: "find", person: "find", locker: "find", list: "find", recipe: "find", pick: "find", none: null };
 const SKELETON: Record<AtKind, Skeleton> = { course: "course", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };

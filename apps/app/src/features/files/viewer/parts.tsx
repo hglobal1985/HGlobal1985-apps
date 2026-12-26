@@ -2,6 +2,7 @@
 import { View } from "react-native";
 import { useDeviceInsets, useTheme } from "@kit/theme";
 import { ProgressBar, Slider, Text } from "@kit/ui";
+import { paper } from "./paper.ts";
 
 export function Note({ text, progress }: { text: string; progress?: number }) {
   const { c, sp } = useTheme();
@@ -22,7 +23,7 @@ export function Bar({ text, value, onChange, percent }: { text: string; /** 0～
   const { c, sp } = useTheme();
   const safe = useDeviceInsets();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(14), paddingTop: 6, paddingBottom: safe.bottom + 6, backgroundColor: "#141716" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(14), paddingTop: 6, paddingBottom: safe.bottom + 6, backgroundColor: paper.strip }}>
       <Text variant="callout" bold style={{ color: c.textOnAccent, flexShrink: 1 }}>
         {text}
       </Text>

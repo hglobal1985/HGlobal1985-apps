@@ -57,14 +57,14 @@ const canShow = (l: Lesson): boolean => isReel(l) && l.course.status === "publis
  * 分享的那一支（放在第一支）；打不開就回一句給人看的話，後面照樣給平常的推薦。
  * 網址上的密碼對，就播朋友分享的那一段；舊網址沒寫密碼的，播今天那一段。
  */
-export async function openShared(c: Ctx, href: string, len: number): Promise<{ show: Show } | { lost: string }> {
+export async function openShared(c: Ctx, href: string): Promise<{ show: Show } | { lost: string }> {
   let url: URL;
   try {
     url = new URL(href, c.url.origin);
   } catch {
     return { lost: WHY.bad };
   }
-  const hit = await findShared(c, partsOf(url.pathname), url.searchParams);
+  const [hit, { clipSec: len }] = await Promise.all([findShared(c, partsOf(url.pathname), url.searchParams), c.settings("reels")]);
   if (!hit) return { lost: /^\/reel\/[^/]+$/.test(url.pathname) || url.searchParams.has("c") ? "這個短影音連結已經失效" : GONE };
   if ("clip" in hit) return { show: { id: `clip:${hit.clip.id}`, clip: hit.clip } };
   if (!canShow(hit.l)) return { lost: GONE };

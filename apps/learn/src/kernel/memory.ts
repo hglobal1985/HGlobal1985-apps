@@ -12,6 +12,8 @@ export class Memory {
   /** 上次讀版本號的時間。 */
   versionsAt = 0;
   readonly slots = new Map<string, Slot>();
+  /** 先去拿過的快照（Base.ahead）：沒用到的不要每個請求都再拿一次。 */
+  readonly asked = new Set<string>();
   /** 正在背後重算的名字（避免同一份同時算好幾次）。 */
   readonly building = new Set<string>();
   /** 短時間的小抄（名片、登入狀態…）：太多就把最舊的丟掉。 */

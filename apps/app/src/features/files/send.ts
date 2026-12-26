@@ -26,7 +26,7 @@ export async function sendFile(f: Pick<Picked, "file" | "name" | "type" | "size"
   return again(() => api<Uploaded>("POST", `/files/uploads/${s.id}/done`, undefined, { signal }), signal);
 }
 /** 網路斷了、伺服器忙：等一下再試；檔案本身有問題（太大、不是圖片）就不用再試。 */
-async function again<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+export async function again<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await run();

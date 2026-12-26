@@ -35,13 +35,11 @@ export function av(box: HTMLElement, out: Report): Engine {
   let job = 0;
   let retry = 0;
   let tubes: HlsLike[] = [];
-  let sync = 0;
   let blessed = false;
 
   const close = () => {
     tubes.forEach((h) => h.destroy());
     tubes = [];
-    clearInterval(sync);
   };
   const open = async (el: HTMLMediaElement, src: string, stream: boolean, at: number, me: number) => {
     if (!stream || (NATIVE && el.canPlayType("application/vnd.apple.mpegurl"))) return void (el.src = src);
@@ -82,10 +80,7 @@ export function av(box: HTMLElement, out: Report): Engine {
     if (main === a && !split) v.removeAttribute("src");
     if (main === v) a.removeAttribute("src");
     void open(main, sound ?? s.url, s.type === "hls", at, me);
-    if (split) {
-      void open(v, s.url, true, at, me);
-      sync = window.setInterval(together, 500);
-    }
+    if (split) void open(v, s.url, true, at, me);
   };
   /** 畫面跟著聲音走；看不到畫面的時候不用管它。 */
   const together = () => {
@@ -153,6 +148,8 @@ export function av(box: HTMLElement, out: Report): Engine {
   }
   v.addEventListener("resize", () => v.videoWidth && out.shape(v.videoWidth / v.videoHeight));
   v.addEventListener("loadedmetadata", () => v.videoWidth && out.shape(v.videoWidth / v.videoHeight));
+  // 聲音每走一小段（一秒大約四次）、停下、換速度，畫面都對一次。
+  for (const e of ["timeupdate", "play", "pause", "ratechange"]) a.addEventListener(e, together);
   document.addEventListener("visibilitychange", () => !document.hidden && together());
 
   return {

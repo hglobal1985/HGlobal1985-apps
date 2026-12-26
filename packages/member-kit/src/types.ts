@@ -69,6 +69,7 @@ export interface Roster {
   /** 找人（含還沒註冊、只在人名簿裡的）：給編號或名字的一部分，最多 100 位。 */
   people(f: { ids?: string[]; text?: string; limit?: number }): Promise<Card[]>;
   units(): Promise<Unit[]>;
+  /** 已經併進別的單位的舊編號，會給併進去的那一個。 */
   unit(id: string): Promise<Unit | null>;
   ranks(): Promise<RankStep[]>;
   team(id: string): Promise<Team>;

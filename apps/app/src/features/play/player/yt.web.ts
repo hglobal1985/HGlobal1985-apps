@@ -34,10 +34,16 @@ export function youtube(box: HTMLElement, out: Report): Engine {
 
   const id = () => (o?.source.type === "yt" ? o.source.id : "");
   const send = (func: string, ...args: unknown[]) => f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
+  /** YouTube 的框載好以後才聽得到：還沒回答就每 0.1 秒再打一次招呼。 */
   const greet = () => {
-    clearInterval(hello);
+    clearTimeout(hello);
     heard = false;
-    hello = window.setInterval(() => (heard ? clearInterval(hello) : f?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*")), 100);
+    const again = () => {
+      if (heard) return;
+      f?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+      hello = window.setTimeout(again, 100);
+    };
+    hello = window.setTimeout(again, 100);
   };
   const build = () => {
     f?.remove();

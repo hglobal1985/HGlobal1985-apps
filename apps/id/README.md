@@ -95,7 +95,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 
 ## 會員自己的資料
 
-會改東西的都回 `Saved`＝`{ batch, members, profile }`：`batch` 拿去 `me/undo` 可以復原（十分鐘內），`members`＝這次有誰的名片變了，`profile`＝改完的整份資料（`src/members/view.ts` 的 `ProfileView`）。
+會改東西的都回 `Saved`＝`{ batch, members, profile, undo? }`：`batch` 拿去 `me/undo` 可以復原（十分鐘內），`members`＝這次有誰的名片變了，`profile`＝改完的整份資料，`undo`＝`{ id, label }` 畫面直接交給「復原」那一列（`undoBar(r.undo)`）。全部回答的型別在 `packages/shared/src/id-api.ts`，兩邊共用同一份。
 
 | 路徑 | 誰 | 送 | 回 |
 |---|---|---|---|
@@ -119,6 +119,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `me/cards` | 我 | – | `{ cards }` 我發的邀請卡 |
 | `me/cards/make` | 我 | `{ name, identity, center, rank, note, uses, days }` 先幫他填好的 | `{ card, cards }` |
 | `me/cards/end` | 我 | `{ id }` | `{ cards }` |
+| `me/invitees` | 我 | – | `{ list: [{ id, name, avatar, at, done }], total, done }`：用我的邀請註冊的人，每一位的 `done`＝第一次的資料什麼時候填好，最外面的 `done`＝幾位填好了 |
 | `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
 | `me/delete` | 我 | `{ ok: "ok" }` 刪除自己的帳號，馬上生效 | `{ members }`；409 `last_super_admin` |
 
@@ -162,7 +163,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `people/delete` | 我（總部） | `{ id, ok: "ok" }` 永久刪除 | `{ members }` |
 | `people/unlink` | 我（超級管理員） | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
 | `couples/list` | 我（總部） | `{ recent?, text? }`：`recent`＝最近 30 天 | `{ list: Couple[] }` |
-| `couples/bind` | 我（總部） | `{ a, b, first?, mode?, label? }` | `{ batch, members }` |
+| `couples/bind` | 我（總部） | `{ a, b, first?, mode?, label? }`，`a`、`b`＝編號，名冊上還沒有的人給 `{ name }`（順便加進人名簿） | `{ batch, members }`；409 `same_name`＝不只一位這樣叫 |
 | `couples/end` | 我（總部） | `{ id }` 其中一位 | `{ batch, members }` |
 | `couples/set` | 我（總部） | `{ id, mode?, first?, label? }` | `{ batch, members }` |
 | `merge/plan` | 我（超級管理員） | `{ a, b, keep? }` | `{ kept, dropped, blocked, fields: [{ key, label, kept, dropped, pick, locked? }], notes }`：先看清楚，還沒合併 |
@@ -174,6 +175,8 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `claims/list` | 我（超級管理員） | – | `{ list }` 「請人幫我接回來」：`guess`＝名字一樣的會員，`opened`＝他已經開了新帳號（改用合併） |
 | `claims/decide` | 我（超級管理員） | `{ id, member }`，`member: null`＝不接 | `{ ok: true }` |
 | `today/count` | 我 | – | `{ reviews }` 幾件等我審核；總部多給 `since`（等最久的那件）、`claims`、`dups`、`names`、`legacy`、`rolesMissing`、`loose`、`hooksFailed` |
+| `today/waiting` | App | – | `{ list: [{ kind: "review" \| "claim", id, at, to: [會員編號…] }] }`：全部還沒處理的事和該由誰處理，早上提醒用 |
+| `today/undecided` | App | – | `{ dups: [{ k, label }], names: [{ k, label }] }`：還沒決定的每一件，主動提醒看有沒有新的 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
 | `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
 | `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |
@@ -219,6 +222,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `book/drop` | 我（超級管理員） | `{ id, ok: "ok" }` | `{ members }` |
 | `names/list` | 我（超級管理員） | – | `{ list: [{ norm, text, n, kinds, by, suggest, reason, options }], total }` 「這是哪一位」 |
 | `names/decide` | 我（超級管理員） | `{ list: [{ norm, to }] }`，`to`：會員編號、`null` 照原來的字、`"new"` 新增到人名簿 | `{ batch, members, done }` |
+| `names/match` | App | `{ names }` 一次最多 500 個 | `{ list: [{ name, id, registered, coupled }] }`：`id`＝寫法一樣而且只有一位才有；找不到的不列 |
 | `names/open` | App | `{ limit? }` | `{ list }` 給 AI 寫建議用 |
 | `names/suggest` | App | `{ list: [{ norm, id, reason }] }` | `{ ok: true }` |
 | `terms/list` | 我（總部） | `{ pool }` | `{ pools, list: [{ term, uses }] }` |
@@ -261,3 +265,12 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | 路徑 | 誰 | 送什麼 | 回什麼 |
 |---|---|---|---|
 | `notices/list` | App | `{ after, limit? }`，`after`＝上次拿到第幾號 | `{ list: [{ seq, member, type, title, body?, link?, group?, at }], next }`。晚十秒才給（剛按了復原的不會出去）；`type: "done"` 沒有對象，意思是同一個 `group` 的都處理好了 |
+
+App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有值就不用等下一分鐘：
+
+| 值 | 意思 | App 做什麼 |
+|---|---|---|
+| `now` | 名冊多了合併、拆回、刪除、中心合併 | 馬上讀 `roster.events`，把自己存的編號換過去 |
+| `soon` | 有新的通知，十秒後才給 | 十二秒後拿 `notices/list` |
+
+名冊事件怎麼跟：照 `seq` 一件一件做，做完一件記一次號碼；重做同一件不可以壞。範例在 `apps/learn/src/domains/members/follow.ts`。

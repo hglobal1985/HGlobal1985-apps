@@ -1,4 +1,5 @@
 /** 「請人幫我接回來」：換了登入方式、沒辦法自己確認的人，由杜杜龍看過再接到原本的帳號。 */
+import type { Claim } from "../../../../packages/shared/src/id-api.ts";
 import type { link as linkFn } from "../auth/identity.ts";
 import { ownerOf } from "../auth/identity.ts";
 import { type Provider, PROVIDER_NAME } from "../auth/providers.ts";
@@ -10,7 +11,6 @@ import { norm } from "../../../../packages/shared/src/text.ts";
 import { FIND_NAMES } from "./names.ts";
 
 type ClaimRow = { id: string; provider: Provider; subject: string; email: string | null; name: string; note: string | null; state: string; at: string };
-export type Claim = { id: string; provider: string; name: string; note: string | null; email: string | null; at: string; /** 名字一樣的人。 */ guess: { id: string; name: string }[]; /** 等不及先開了新帳號：要用「合併」把兩個合起來。 */ opened: { id: string; name: string } | null };
 
 export async function claimList(c: Ctx): Promise<Claim[]> {
   const list = await rows<ClaimRow>(c.vault, "SELECT id, provider, subject, email, name, note, state, at FROM claims WHERE state = 'waiting' ORDER BY at LIMIT 100");

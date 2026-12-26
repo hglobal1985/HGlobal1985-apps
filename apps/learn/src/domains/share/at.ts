@@ -109,5 +109,7 @@ async function unitBy(c: Ctx, cat: Catalog, key: string): Promise<Unit | null> {
   const name = loose(key);
   const no = /\d+$/.exec(name)?.[0];
   const slug = cat.slugs.get(slugKey(no ?? key));
-  return list.find((u) => u.id === key) ?? list.find((u) => loose(u.name) === name) ?? list.find((u) => !!no && loose(u.name) === name.slice(0, -no.length)) ?? (slug?.kind === "center" ? (list.find((u) => u.id === slug.id) ?? null) : null);
+  // 併掉的中心，舊編號要帶到併進去的那一個
+  const byId = (id: string) => list.find((u) => u.id === id || u.was?.includes(id));
+  return byId(key) ?? list.find((u) => loose(u.name) === name) ?? list.find((u) => !!no && loose(u.name) === name.slice(0, -no.length)) ?? (slug?.kind === "center" ? byId(slug.id) : null) ?? null;
 }

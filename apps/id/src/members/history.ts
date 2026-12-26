@@ -1,4 +1,5 @@
 /** 後台「變更紀錄」：每一次改變用中文列出來（誰、改了誰、哪一欄從什麼變成什麼），可以用名字找、可以整批復原。 */
+import type { ChangeStep as Step, Change } from "../../../../packages/shared/src/id-api.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import { appsOf } from "../apps.ts";
 import type { Ctx } from "../env.ts";
@@ -9,6 +10,7 @@ import { type FieldBook, fieldBook, IDENTITY_LABEL } from "./fields.ts";
 import { type Book, placeBook, rankName, unitName } from "./place.ts";
 import { ROLE_LABEL } from "../../../../packages/shared/src/member.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
+export type { Change };
 
 /** 資料庫的欄位叫什麼。沒寫在這裡的是內部用的，不列出來。 */
 const COLUMN: Record<string, string> = {
@@ -29,8 +31,6 @@ const PERSON = new Set(["uplines.target_id", "dists.first_id", "name_links.targe
 const UPLINE: Record<string, string> = { referrer: "推薦人", platinum: "上手白金", diamond: "上手鑽石", crown: "上手皇冠大使", meeting: "會後會小組" };
 
 type Raw = { id: number; batch: string; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; by_id: string | null; app: string | null; at: string; undone_at: string | null };
-export type Step = { field: string; from: string | null; to: string | null };
-export type Change = { batch: string; what: string; label: string; at: string; by: { id: string; name: string } | null; members: { id: string; name: string }[]; people: number; app: string | null; steps: Step[]; /** 沒列出來的還有幾項。 */ more: number; undone: string | null; canUndo: boolean };
 export type HistoryQuery = { /** people＝人做的（預設）、system＝系統自己做的、all＝都看。 */ by?: string; text?: string; member?: string; what?: string; app?: string; before?: string; limit?: number };
 
 /** 給一個人看的字：編號換成名字、代號換成中文。 */

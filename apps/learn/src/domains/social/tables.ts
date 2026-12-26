@@ -7,5 +7,5 @@ export const tables: Tables = {
   comments: { what: "留言（每種內容共用）", members: { member_id: move("delete"), hidden_by: stay(), pinned_by: stay() }, backup: true },
   comment_reports: { what: "檢舉留言", members: { member_id: move("delete") }, backup: true },
   comment_blocks: { what: "封鎖誰的留言", members: { member_id: move("delete"), blocked_id: move("delete") }, backup: true },
-  follows: { what: "訂閱", members: { member_id: move("delete") }, backup: true },
+  follows: { what: "訂閱", members: { member_id: move("delete"), target_id: move("delete", "kind = 'channel'") }, units: { target_id: "kind = 'center'" }, backup: true },
 };

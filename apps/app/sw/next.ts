@@ -3,8 +3,8 @@
  * 每次用掉一頁，就在畫面閒下來時換一頁新的，所以每次打開看到的都不一樣。
  */
 import type { Reel, ReelFeed } from "../../../packages/shared/src/stage.ts";
-import { DATA, FILES, H, NEXT, PAGE_KEY } from "./names.ts";
-import { APPLE, clean, forget, isDirty, isPage, net, now, settled, tell } from "./store.ts";
+import { DATA, FILES, H, markKept, NEXT, PAGE_KEY } from "./names.ts";
+import { APPLE, clean, forget, isDirty, isPage, net, now, settled, swapped, tell } from "./store.ts";
 
 /** 影片網址沒有說期限的，最多放七天。 */
 const WEEK = 7 * 86400_000;
@@ -20,13 +20,6 @@ export async function take(anyway = false): Promise<Response | null> {
   if (!(await swapped(r))) return r;
   await forget();
   return null;
-}
-/** 瀏覽器有給看的話，再核對一次登入的小記號：存的是會員的頁，現在卻沒有登入（或反過來）就不可以用。 */
-async function swapped(r: Response): Promise<boolean> {
-  const jar = (self as unknown as { cookieStore?: { get(name: string): Promise<{ value: string } | null> } }).cookieStore;
-  if (!jar) return false;
-  const inside = await jar.get("hg_in").then((x) => x?.value === "1", () => null);
-  return inside !== null && inside !== (r.headers.get(H.who) !== "-");
 }
 /** 用過了：記下來，閒下來時換一頁新的。 */
 export async function used(r: Response | null | undefined): Promise<void> {
@@ -62,7 +55,7 @@ async function fill(force: boolean): Promise<void> {
     else html = html.replaceAll(one.poster!.replace(/&/g, "&amp;"), pic);
   }
   if (mine !== now()) return; // 抓的時候有人登入或登出：這一頁是上一個人的
-  await c.put(PAGE_KEY, new Response(html + DATA + data, { headers: clean(r, { [H.who]: hg.me?.id ?? "-", [H.until]: String(hg.feed.until ?? Date.now() + WEEK) }) }));
+  await c.put(PAGE_KEY, new Response(markKept(html) + DATA + data, { headers: clean(r, { [H.who]: hg.me?.id ?? "-", [H.until]: String(hg.feed.until ?? Date.now() + WEEK) }) }));
   settled();
   await tell(true);
   // 頁面好了，再慢慢存程式檔和影片的開頭。

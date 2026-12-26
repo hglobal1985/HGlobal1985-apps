@@ -104,8 +104,8 @@ function Strip({ src, poster, long, from, to, now, off, onChange }: { src: strin
             <Img src={p} w={60} fill fallback="none" />
           </View>
         ))}
-        <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: pc(from), backgroundColor: c.dim }} />
-        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, left: pc(to), backgroundColor: c.dim }} />
+        <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: pc(from), backgroundColor: c.dim, opacity: 0.6 }} />
+        <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, left: pc(to), backgroundColor: c.dim, opacity: 0.6 }} />
         {now === null ? null : <View style={{ position: "absolute", top: 0, bottom: 0, left: pc(now), width: 3, marginLeft: -1, backgroundColor: c.onInk }} />}
       </View>
       <View style={{ pointerEvents: "none", position: "absolute", top: 0, bottom: 0, left: pc(from), right: `${100 - Math.min(100, (to / long) * 100)}%`, borderTopWidth: 3, borderBottomWidth: 3, borderColor: c.gold }} />

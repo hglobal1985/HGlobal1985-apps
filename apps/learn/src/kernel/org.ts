@@ -36,7 +36,11 @@ async function kept<T extends unknown[]>(b: Base, name: string, ask: () => Promi
 export const ranksOf = (b: Base): Promise<RankStep[]> => kept(b, "ranks", () => b.roster.ranks());
 /** 全部單位（總部、系統、中心）；停用的也在，用之前看 active。 */
 export const unitsList = (b: Base): Promise<Unit[]> => kept(b, "units", () => b.roster.units());
-export const unitById = async (b: Base, id: string | null | undefined): Promise<Unit | null> => (id ? ((await unitsList(b)).find((u) => u.id === id) ?? null) : null);
+/** 已經併進別的中心的舊編號，會給併進去的那一個（以前分享的中心網址照樣打得開）。 */
+export async function unitById(b: Base, id: string | null | undefined): Promise<Unit | null> {
+  const list = id ? await unitsList(b) : [];
+  return list.find((u) => u.id === id) ?? list.find((u) => u.was?.includes(id!)) ?? null;
+}
 /** 要存中心編號之前一定先確認：中心只能是會員中心有的。 */
 export async function mustUnit(b: Base, id: string): Promise<Unit> {
   const u = await unitById(b, id);

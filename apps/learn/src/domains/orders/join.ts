@@ -9,7 +9,7 @@ import { fail, notFound, randomText } from "../../kernel/http.ts";
 import { queued } from "../../kernel/jobs.ts";
 import { unnotify } from "../../kernel/notify.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { type GateResult, type JoinPage, type JoinResult, type MyOrder, type MyOrders, iso, twDay } from "../../shared.ts";
+import { type GateResult, type JoinPage, type JoinResult, type MyOrders, iso, twDay } from "../../shared.ts";
 import { checkBadges } from "../achieve/uses.ts";
 import { type Course, type CourseGate, courseCard, needsReview } from "../catalog/index.ts";
 import { followStmt } from "../social/follow.ts";

@@ -3,17 +3,15 @@
  * 前台、後台、舊接法 /v1 都讀這一份。鍵名沿用舊會員中心的，繳作業和點餐才不用改。
  */
 import type { D1Database } from "../../../../packages/shared/src/cloud.ts";
+import { type FieldGroup as Group, type FieldType, type Identity, IDENTITY_LABEL, type Option, type UplineKind } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { rows } from "../lib/db.ts";
 
-export type Identity = "business" | "consumer" | "non_amway";
-export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "非安麗會員" };
-export type UplineKind = "referrer" | "platinum" | "diamond" | "crown" | "meeting";
-export type Group = "basic" | "education" | "contact" | "birthday" | "amway" | "custom";
-export type FieldType = "text" | "textarea" | "tags" | "select" | "country" | "email" | "phone" | "date" | "url" | "system" | "center" | "rank" | "person";
+export { IDENTITY_LABEL };
+export type { FieldType, Group, Identity, Option, UplineKind };
+
 /** person＝persons 的一欄；value＝field_values；private＝保險箱；upline＝uplines；own＝有自己的規則（系統、中心、獎銜）。 */
 export type Where = "person" | "value" | "private" | "upline" | "own";
-export type Option = { value: string; label: string };
 export type Field = {
   key: string; group: Group; label: string; type: FieldType; where: Where;
   col?: string; kind?: UplineKind; help?: string; max?: number; items?: number; options?: Option[]; pool?: string;

@@ -5,6 +5,7 @@
  * - 職務不會因為合併而多出來：dropped 的職務拿掉。
  * - 每一筆動過的都留底（保險箱 merge_rows，30 天）；七天內可以拆回，之後又改過的欄位不動。
  */
+import type { MergeField, MergePerson as Small, MergePlan, MergeRow } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Ctx } from "../env.ts";
 import { backAll, cardsChanged, type Logged, type Row, type Who, Work } from "../lib/changes.ts";
@@ -22,12 +23,9 @@ import { loadPeople, mustPerson, type Person } from "./person.ts";
 import { type Book, placeBook } from "./place.ts";
 import { refresh } from "./undo.ts";
 import { numberText, valueOf } from "./view.ts";
+export type { MergePlan };
 
 const DAYS = 7;
-export type Side = "kept" | "dropped";
-export type MergeField = { key: string; label: string; kept: string | null; dropped: string | null; pick: Side; /** 不能選另一邊的原因。 */ locked?: string };
-type Small = { id: string; name: string; avatar: string | null; registered: boolean; code: string | null; since: string; logins: string[]; roles: number; couple: string | null };
-export type MergePlan = { kept: Small; dropped: Small; blocked: string | null; fields: MergeField[]; notes: string[] };
 
 /** 不能這樣合併的原因；null＝可以。 */
 function whyNot(me: string | null, kept: Person, dropped: Person): string | null {
@@ -109,7 +107,7 @@ export async function merge(c: Ctx, keptId: string, droppedId: string, picks: Re
   for (const [work, data, db] of [[w, roster, "roster"], [v, vault, "vault"]] as const) moveTables(work, data, db, { kept, dropped, take, fieldOf });
   await personWork(c, w, v, kept, dropped, take, vault.get("logins.member_id.dropped") ?? []);
   w.settled(`review:${droppedId}`);
-  w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/account" });
+  w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/settings/account" });
   const id = newUuid(c.now.getTime());
   const [r, s] = [w.parts, v.parts];
   await both(
@@ -240,7 +238,6 @@ async function keepSignedOut(c: Ctx, w: Work, kept: Person, dropped: Person, mov
 }
 const pairDone = (c: Ctx, a: string, b: string, who: Who): Promise<unknown> => c.roster.prepare("DELETE FROM dup_pairs WHERE a IN (?, ?) AND b IN (?, ?)").bind(a, b, a, b).run().catch(() => who);
 
-export type MergeRow = { id: string; kept: { id: string; name: string }; dropped: { id: string; name: string }; at: string; by: string | null; undoneAt: string | null; canUndo: boolean };
 /** 最近合併過的（30 天）。 */
 export async function mergeList(c: Ctx): Promise<MergeRow[]> {
   const list = await rows<{ id: string; kept: string; dropped: string; at: string; by_id: string | null; undone_at: string | null; copy: number }>(c.vault, "SELECT id, kept, dropped, at, by_id, undone_at, EXISTS (SELECT 1 FROM merge_rows r WHERE r.merge = merges.id) AS copy FROM merges WHERE at > ? ORDER BY at DESC LIMIT 100", ago(c, 30));
@@ -258,13 +255,14 @@ export async function split(c: Ctx, id: string, who: Who): Promise<{ members: st
   const logs = await rows<{ db: "roster" | "vault"; tbl: string; row_json: string; old_json: string | null; new_json: string | null }>(c.vault, "SELECT db, tbl, key_json AS row_json, old_json, new_json FROM merge_rows WHERE merge = ? ORDER BY pos DESC", id);
   if (!logs.length) return fail(409, "no_copy", "這一次是搬家前合併的，沒有留底，不能拆回");
   const of = (db: string) => backAll(logs.filter((x) => x.db === db));
+  c.news.add("soon");
   await both(
     c, "split",
     [...of("vault"), st("UPDATE merges SET undone_at = ?, undone_by = ? WHERE id = ?", c.at, who.by, id)],
     [
       ...of("roster"),
       event(c, "split", m.dropped, m.kept), note(c, "split", m.kept, who.by, who.app, { merge: id, dropped: m.dropped }),
-      ...[m.kept, m.dropped].map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/account" }), c.at)), event(c, "notice", m.kept),
+      ...[m.kept, m.dropped].map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/settings/account" }), c.at)), event(c, "notice", m.kept),
     ],
   );
   await refresh(c, [m.kept, m.dropped], who.app, true);

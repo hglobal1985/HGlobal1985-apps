@@ -3,6 +3,7 @@
  * - 綁定馬上生效、不用對方同意，對方會收到一則通知；任何一方可以解除。
  * - 每個人自己原本那一筆（編號＝會員編號）一直留著：綁定期間自己通過的獎銜、自己加的編號也寫一份回去，解除後才不會少。
  */
+import { BLANK_NAME } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
@@ -15,7 +16,7 @@ import { type DistRow, type Mate, type Person, rankOf } from "./person.ts";
 import { type Book, higherRank } from "./place.ts";
 
 /** 還沒填本名的人，資料庫算出來的顯示名字（建表檔 persons.display）。 */
-export const BLANK = "（未填本名）";
+export const BLANK = BLANK_NAME;
 type Side = { id: string; display: string; short: string | null };
 type Label = Pick<DistRow, "label" | "first_id">;
 const shortOf = (x: Side): string => x.short || (x.display === BLANK ? "" : x.display);
@@ -61,7 +62,7 @@ const labelWork = (dist: Label, a: Side, b: Side): Stmt[] => {
 };
 /** 寫在一起的名字換了，兩個人的搜尋拆字都要重做。 */
 const relabelWork = (dist: Label, a: Side, b: Side): Stmt[] => [...labelWork(dist, a, b), ...partsWork(a.id), ...partsWork(b.id)];
-const BIND_LINK = "/me/account?open=couple";
+const BIND_LINK = "/me/settings/profile?open=couple";
 
 /** 兩個人綁成夫妻。a＝動手的人（或後台選的第一位）；mine＝a 這次填的編號（重複的那一組排第一）。 */
 export async function bindWork(w: Work, book: Book, a: Person, b: Person, by: "member" | "staff", more: { mine?: NumberEntry[]; first?: string } = {}): Promise<void> {
@@ -114,8 +115,8 @@ export async function unbindWork(w: Work, a: Person, b: Person): Promise<void> {
   w.drop(a.p.id, "dists", { id }, { ...rest, created_at: rest.bound_at ?? c.at, updated_at: c.at });
   w.derive(...coupleWork(a.p.id, null), ...coupleWork(b.p.id, null), ...(await codesWork(c, [codeInput(a.numbers, [a]), codeInput(b.numbers, [b])])));
   const body = "獎銜和會員編號回到你自己原本的。";
-  w.tell(b.p.id, "couple.unbound", { title: `你和${a.p.display}的夫妻綁定解除了`, body, link: "/me/account" });
-  w.tell(a.p.id, "couple.unbound", { title: `你和${b.p.display}的夫妻綁定解除了`, body, link: "/me/account" });
+  w.tell(b.p.id, "couple.unbound", { title: `你和${a.p.display}的夫妻綁定解除了`, body, link: "/me/settings/profile" });
+  w.tell(a.p.id, "couple.unbound", { title: `你和${b.p.display}的夫妻綁定解除了`, body, link: "/me/settings/profile" });
 }
 
 export type CoupleSet = { mode?: unknown; first?: unknown; label?: unknown };

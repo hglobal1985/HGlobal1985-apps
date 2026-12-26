@@ -1,9 +1,7 @@
 /** 短網址、舊網址是什麼（GET /at）。預覽卡看 page.test.ts。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Domain } from "../src/kernel/domain.ts";
-import { pickOwner } from "../src/kernel/at.ts";
-import { NOWHERE, atUrl } from "../src/shared.ts";
+import { atUrl } from "../src/shared.ts";
 import { world, type World } from "./world.ts";
 
 const at = async (w: World, path: string, search = "") => (await w.as("guest").get(atUrl(path, search))).body as { kind: string; id: string; to: string | null; first: string[]; title?: string; pick?: { href: string; name: string }[]; rest?: string };
@@ -47,8 +45,8 @@ test("舊網址要查資料的：中心用名稱、人物、教材、留言", as
   assert.equal(await to("/comments/c-night"), "/course/c-night/comments");
 });
 test("會員編號：換過的帶到新的、夫妻共用的請他選、後面的東西問那一區", async () => {
-  const locker: Domain = { name: "x", tables: {}, at: async (c, parts, owners) => (parts[1] === "LINE" ? (owners.length > 1 ? pickOwner(c, owners, parts.slice(1)) : { ...NOWHERE, kind: "locker", id: owners[0]!, rest: parts.slice(2).join("/") }) : null) };
-  const w = await world({ more: [locker] });
+  const w = await world();
+  w.env.DB.raw.prepare("INSERT INTO locker_folders (id, owner_id, parent_id, name, level, by_id, created_at) VALUES ('d1', 'partner', '', '照片', 'public', 'partner', '2026-01-01T00:00:00.000Z')").run();
   w.card("partner", { code: "TW1000007-1" });
   w.card("partner2", { code: "TW1000007-2" });
   const real = w.roster.byCode;
@@ -57,7 +55,7 @@ test("會員編號：換過的帶到新的、夫妻共用的請他選、後面�
   assert.deepEqual((await at(w, "/TW1000007")).pick?.map((x) => [x.name, x.href]), [["林示範", "/TW1000007-1"], ["陳示範", "/TW1000007-2"]]);
   assert.deepEqual((await at(w, "/TW1000007/LINE/照片")).pick?.map((x) => x.href), ["/TW1000007-1/LINE/%E7%85%A7%E7%89%87", "/TW1000007-2/LINE/%E7%85%A7%E7%89%87"]);
   const one = await at(w, "/TW1000007-1/LINE/照片");
-  assert.deepEqual([one.kind, one.id, one.rest], ["locker", "partner", "照片"]);
+  assert.deepEqual([one.kind, one.id, one.rest], ["locker", "partner", "d/d1"]);
 });
 test("還沒上架的課：不把名稱說出去", async () => {
   const w = await world();
