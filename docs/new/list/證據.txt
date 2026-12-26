@@ -307,3 +307,7 @@
 5-073 不做（全站沒有繳費；通知種類留給舊紀錄看）
 5-138 不做（杜杜龍同意拿掉）
 5-139 不做（杜杜龍同意拿掉）
+3-082 頁:/admin/series 頁:/admin/shorts 頁:/admin/files /admin/depot/tags 看:admin/files/pics.tsx#圖 頁:/admin/loose /admin/loose/drop 頁:/admin/slugs /studio/slugs 頁:/admin/brands 頁:/admin/list-backdrops /admin/list-backdrops 頁:/admin/words /admin/words 頁:/admin/imports /imports/syncs 頁:/admin/speech /admin/speech/start /admin/speech/sound 頁:/admin/speech-settings 頁:/admin/glossary /admin/glossary 頁:/admin/yt-audio /admin/yt-audio 頁:/admin/cover-ai /admin/cover-ai/run
+3-083 頁:/admin/book 頁:/admin/speakers /admin/speakers/:id/member 頁:/admin/couples 頁:/admin/merge 頁:/admin/helpers 頁:/me/assist /admin/line/binds /admin/locker/stats 頁:/admin/roles 頁:/admin/editors 頁:/admin/review-rules /admin/review-rules 頁:/admin/list-limits /admin/locker/quota 看:admin/locker/space.tsx#bonusRows 頁:/admin/name-rules
+3-085 頁:/admin/chat /admin/chat/secretaries /admin/chat/amg 頁:/admin/line /admin/line/menu 看:admin/line/replies.tsx#undoDays 頁:/admin/open-guide 頁:/admin/share 頁:/admin/quotes 頁:/admin/notices /admin/notices
+4-046 /files/uploads /files/uploads/:id/:part 用:files/send.ts#sendFile 看:studio/intake.ts#audio /admin/speech/start
