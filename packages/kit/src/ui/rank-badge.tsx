@@ -2,12 +2,13 @@
  * 獎銜的獎章圖。width 是「基準寬」，獎章本身大約是它的七成。
  * 伺服器一律給預設的那一套；自己挑過樣式的人，他看到的每一個人都換成他挑的（只有他自己看得到）。
  */
-import { Image, View } from "react-native";
+import { View } from "react-native";
 import type { Badge } from "../../../shared/src/member.ts";
 import { apiUrl } from "../data/client.ts";
 import { kv } from "../store/kv";
 import { createStore } from "../store/store.ts";
 import { badgeBox } from "./badge-box.ts";
+import { BadgePic } from "./badge-pic";
 
 const KEY = "hg:badges";
 /** 獎銜代碼 → 圖。 */
@@ -39,7 +40,7 @@ export function RankBadge({ badge, width = 48, label, asIs }: RankBadgeProps) {
   const b = badgeBox(pic, width);
   return (
     <View style={{ width: b.w, height: b.h, overflow: "hidden" }} aria-label={label} role={label ? "img" : undefined}>
-      <Image source={{ uri: apiUrl(pic.url) }} style={{ position: "absolute", left: b.img.x, top: b.img.y, width: b.img.w, height: b.img.h }} />
+      <BadgePic url={apiUrl(pic.url)} at={b.img} />
     </View>
   );
 }

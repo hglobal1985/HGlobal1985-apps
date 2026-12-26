@@ -41,7 +41,9 @@ function numbers(seg) {
   }
   return v;
 }
-const file = js.filter((f) => f.startsWith(want)).sort((a, b) => statSync(join(dir, b)).size - statSync(join(dir, a)).size)[0];
+// 錄影那一包的檔名也是 index- 開頭：沒指定時，以網頁真的先載入的那一包為準。
+const first = /\/(index-[0-9a-f]+\.js)/.exec(readFileSync(join(out, "index.html"), "utf8"))?.[1];
+const file = want === "index-" && first ? first : js.filter((f) => f.startsWith(want)).sort((a, b) => statSync(join(dir, b)).size - statSync(join(dir, a)).size)[0];
 if (!file) throw new Error(`沒有 ${want} 開頭的檔`);
 const lines = readFileSync(join(dir, file), "utf8").split("\n");
 const map = JSON.parse(readFileSync(join(dir, `${file}.map`), "utf8"));

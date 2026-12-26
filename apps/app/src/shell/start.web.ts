@@ -8,7 +8,7 @@ import { startSession } from "@kit/session";
 import type { Boot } from "@shared/boot.ts";
 import { KEPT_MARK } from "@kit/data/shelf-rules.ts";
 import { firstData } from "@shared/first/index.ts";
-import { movedPath } from "@shared/routes.ts";
+import { movedPath, TABS } from "@shared/routes.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
 import { badges } from "./slots.ts";
@@ -28,7 +28,7 @@ function readBoot(): Boot | null {
 const isKept = (boot: Boot): boolean => document.documentElement.hasAttribute(KEPT_MARK) || Date.now() - boot.at > 60_000;
 export function start(): void {
   installCrashReport();
-  installBack();
+  installBack((path) => TABS.some((t) => t.path === path));
   wirePages({ load: loadPage, first: firstData, moved: movedPath, renew: renewBy });
   const boot = readBoot();
   if (boot) window.__BOOT__ = boot;
