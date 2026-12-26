@@ -1,7 +1,7 @@
 /** 聊天清單上的一列：頭像、名字、最後一則、時間、還沒讀幾則。長按可以釘選、分類。 */
 import { memo } from "react";
 import { View } from "react-native";
-import { useLayout, useTheme } from "@kit/theme";
+import { useTheme } from "@kit/theme";
 import { CountPill, Press, Text } from "@kit/ui";
 import type { ChatRow } from "@shared/chat.ts";
 import { isHq, listTime, peerTitle } from "./core.ts";
@@ -34,23 +34,22 @@ export function RowFrame({ face, name, tag, text, at, unread, href, onPress, onL
               </Text>
             </View>
           ) : null}
+          <Text variant="caption" tone="muted" style={{ marginLeft: "auto", flexShrink: 0 }}>
+            {at}
+          </Text>
         </View>
-        <Text variant="callout" tone="muted" lines={1}>
-          {text}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end", gap: 4, minWidth: sp(40) }}>
-        <Text variant="caption" tone="muted">
-          {at}
-        </Text>
-        <View style={{ minHeight: 22, justifyContent: "center" }}>{unread ? <CountPill tone="danger" count={unread} /> : null}</View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 22 }}>
+          <Text variant="callout" tone="muted" lines={1} style={{ flex: 1 }}>
+            {text}
+          </Text>
+          {unread ? <CountPill tone="danger" count={unread} /> : null}
+        </View>
       </View>
     </Press>
   );
 }
 export const ConvRow = memo(function ConvRow({ row, sec, onLong, last }: { row: ChatRow; sec?: boolean; onLong?: (r: ChatRow) => void; last?: boolean }) {
   const { peer } = row;
-  const { desk } = useLayout();
   const hq = isHq(peer);
   const text = row.text || (hq ? "有任何問題，都可以在這裡問秘書" : (peer.rankName ?? "點一下開始聊天"));
   return (
@@ -63,7 +62,7 @@ export const ConvRow = memo(function ConvRow({ row, sec, onLong, last }: { row: 
       unread={row.unread}
       href={`/chat/${row.id ?? peer.id}${sec ? "?as=sec" : ""}`}
       onLong={onLong && !hq ? () => onLong(row) : undefined}
-      last={last || desk ? last : false}
+      last={last}
     />
   );
 });
