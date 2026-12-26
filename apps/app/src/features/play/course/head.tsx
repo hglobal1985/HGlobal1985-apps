@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { count } from "@shared/text.ts";
 import { type CoursePage, type PageLesson, totalText } from "@shared/watch/course.ts";
+import { whenLine } from "@shared/watch/when.ts";
 import { api, errorText, mutate, peek, put } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
@@ -10,7 +11,6 @@ import { useTheme } from "@kit/theme";
 import { flashText, Icon, IconButton, type IconName, Press, shareIcon, Text } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { shareCourse, shareLesson } from "@/features/social/share.ts";
-import { whenLine } from "./when.ts";
 
 export function Head({ page }: { page: CoursePage }) {
   const { c, sp } = useTheme();

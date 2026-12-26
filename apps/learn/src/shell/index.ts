@@ -21,6 +21,7 @@ import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
 import { hasNext, pageHeaders } from "./headers.ts";
+import { realOf } from "./real.ts";
 import { reelRest, reelTop } from "./reel-page.ts";
 import { type BootData, whoOf } from "./types.ts";
 
@@ -99,7 +100,8 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   };
   const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string => {
     const both = { who: whoOf(x.boot ?? c), boot: x.boot, assets, meta, ua, unread: x.unread };
-    return reels ? reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) }) : frameRest(both);
+    if (reels) return reelRest({ ...both, feed: x.feed, ...(x.feed?.lost ? { lost: x.feed.lost } : {}) });
+    return frameRest({ ...both, real: realOf({ path, search, at, boot: x.boot, assets, ua, ms: c.ms }, (e) => c.after(logError(c, "先畫真的內容", e, { version: c.env.GIT_SHA ?? "" }), "記錄錯誤")) });
   };
   // 網頁的前半已經送出去了，這裡出錯不能再改成「升級中」那一頁：給沒有資料的後半，舞台和 App 會自己再問。
   const late = () =>
@@ -131,4 +133,4 @@ function inTwo(c: Ctx, top: string, late: () => Promise<string>, init: ResponseI
   return new Response(body, init);
 }
 const TAB_OF: Record<AtKind, TabKey | null> = { course: "find", series: "find", brand: "find", center: "find", person: "find", locker: "find", list: "find", recipe: "find", pick: "find", none: null };
-const SKELETON: Record<AtKind, Skeleton> = { course: "course", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };
+const SKELETON: Record<AtKind, Skeleton> = { course: "play", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };

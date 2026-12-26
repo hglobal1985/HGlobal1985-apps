@@ -1,6 +1,6 @@
 /** 課程的時間和地點寫成一行：「10/12（日）19:00～21:00・中正中心」。 */
-import type { CourseCard } from "@shared/content.ts";
-import { dayText, realDay, twDay, twStamp } from "@shared/time.ts";
+import type { CourseCard } from "../content.ts";
+import { dayText, realDay, twDay, twStamp } from "../time.ts";
 
 /** 「2026-10-12」或「2026-10-12T11:00:00Z」→ 台灣的日期和幾點（只有日期就沒有幾點）。 */
 function parts(v: string): { day: string; hour: string } {

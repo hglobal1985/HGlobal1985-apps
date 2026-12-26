@@ -19,6 +19,16 @@ window.__BOOT__ = boot;
 const unread = $(".nv u");
 if (unread && hg.unread) unread.textContent = hg.unread > 99 ? "99+" : String(hg.unread);
 
+/** 只有這支手機知道的兩件事：從哪個分頁走過來的（那一顆亮著）、課程頁上次選的是不是「縮圖」。和 App 一樣，換手時才不會跳。 */
+try {
+  const from = shell?.querySelector("[data-up]") ? sessionStorage.getItem("hg_tab") : null;
+  const lit = from ? shell?.querySelector(`.nv [data-t="${from.replace(/\W/g, "")}"]`) : null;
+  if (lit) shell!.querySelectorAll(".nv a").forEach((x) => x.classList.toggle("on", x === lit));
+  if (localStorage.getItem("hg:course-look") === "grid") shell?.classList.add("gr");
+} catch {
+  /* 讀不到就照伺服器畫的 */
+}
+
 /** 骨架中間的說明；空字串＝收起來。 */
 const say = (words: string) => {
   const p = shell?.querySelector(".sw");

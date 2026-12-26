@@ -5,12 +5,14 @@ import type { Reel, ReelEntry } from "../../../../packages/shared/src/stage.ts";
 import { TABS } from "../../../../packages/shared/src/routes.ts";
 import { demoFeed, demoReel } from "../demo/data.ts";
 import { CSS } from "../view/all-css.ts";
-import { FRAME_CSS, frameHtml, TAB_SKELETON } from "../view/frame.ts";
+import { FRAME_CSS, FRAME_END, type Frame, frameHtml, TAB_SKELETON } from "../view/frame.ts";
 import { icon } from "../view/icons.ts";
 import { ratioOf, reelHtml, youtubeSrc } from "../view/reel.ts";
 import { navHtml, pageHtml, stageHtml } from "../view/stage.ts";
 
 const count = (s: string, what: string) => s.split(what).length - 1;
+/** 伺服器先送到內容開頭，查好資料再補後面。 */
+const whole = (f: Frame) => frameHtml(f) + FRAME_END;
 /** 每個開頭的標籤都有收尾（簡單版：只看會成對的）。 */
 function balanced(html: string) {
   const open: string[] = [];
@@ -31,7 +33,7 @@ test("標題、名字、說明裡放程式碼：一律變成普通文字", () =>
   const evil = `"><script>alert(1)</script><img src=x onerror=alert(1)>`;
   const r: Reel = { ...demoReel(1), title: evil, desc: evil, courseTitle: evil, who: evil, id: evil, poster: `javascript:alert(1)`, href: "javascript:alert(1)", owner: { ...demoReel(1).owner, name: evil, image: "javascript:1" }, likers: [{ name: evil, avatar: null }], likes: 1 };
   const grid: ReelEntry = { insert: true, kind: "grid", id: evil, title: evil, cards: [{ key: "a", title: evil, sub: evil, image: "javascript:1", href: "javascript:1" }] };
-  for (const h of [reelHtml(r, 0), pageHtml(grid, 0), frameHtml({ tab: "find", title: evil, sub: evil, skeleton: "list" }), stageHtml({ feed: { items: [r], cursor: null, tab: "for" }, origin: "https://x", ios: true })]) {
+  for (const h of [reelHtml(r, 0), pageHtml(grid, 0), whole({ tab: "find", title: evil, sub: evil, skeleton: "list" }), stageHtml({ feed: { items: [r], cursor: null, tab: "for" }, origin: "https://x", ios: true })]) {
     assert.ok(!/<script|<img src=x|javascript:/i.test(h), h.slice(0, 200));
     balanced(h);
   }
@@ -64,10 +66,12 @@ test("五個分頁：名稱、網址照正本；未讀超過 99 寫 99+；只有
   balanced(h);
 });
 test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡面的頁放返回", () => {
-  for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "course", "list"] as const) balanced(frameHtml({ tab: "find", title: "找課", skeleton }));
+  for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "play", "course", "list"] as const) balanced(whole({ tab: "find", title: "找課", skeleton }));
   assert.ok(frameHtml({ tab: "find", title: "找課", skeleton: "cards" }).includes('class="lg"'));
   const inside = frameHtml({ tab: "find", title: "課程", back: true, skeleton: "course" });
   assert.ok(inside.includes("data-up") && inside.includes('href="/find"') && !inside.includes('class="lg"'));
+  const play = frameHtml({ tab: "find", title: "課程", back: true, skeleton: "play" });
+  assert.ok(play.includes('class="pv"') && play.includes("data-up") && !play.includes("<header>"), "課程頁沒有工具列，最上面是影片那一格");
 });
 test("樣式裡用到的動畫都有寫、圖示都存在", () => {
   for (const css of [CSS, FRAME_CSS]) {

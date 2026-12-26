@@ -31,6 +31,8 @@ export type ShellAssets = {
   guide: string;
   /** 上面那些程式的內容編號（sha256-…）：安全設定只准這幾段執行（headers.ts）。 */
   hashes: string[];
+  /** 先畫的真內容要用的圖示：名稱 → SVG 內容。舊的 shell.json 沒有。 */
+  icons?: Record<string, string>;
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */
   stage: string;
   hls: string;

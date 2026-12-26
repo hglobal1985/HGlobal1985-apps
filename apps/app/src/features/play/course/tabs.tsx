@@ -2,11 +2,11 @@
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { CoursePage } from "@shared/watch/course.ts";
+import { blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, EmptyState, Fold, SegmentTabs, Text } from "@kit/ui";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
-import { blockNote, openAtFirst, type Shown } from "./steps.ts";
 
 type Look = "list" | "grid" | "files";
 const KEY = "hg:course-look";

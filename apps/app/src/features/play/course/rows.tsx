@@ -4,6 +4,7 @@ import type { LessonFile } from "@shared/content.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
+import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
@@ -14,7 +15,6 @@ import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
 import { askFile, isMedia, openFile } from "./open.ts";
 import { denied } from "./denied.ts";
-import { kindOf, noteOf, speakersOf, typeLabel } from "./steps.ts";
 
 export type RowsProps = {
   page: CoursePage;

@@ -83,11 +83,11 @@ test("其他頁：這一頁的程式檔先叫瀏覽器下載；分頁第一頁�
   for (const f of ["/_expo/a.js", "/_expo/find.js", "/_expo/shared.js"]) assert.ok(find.includes(`<link rel="preload" as="script" href="${f}">`), f);
   assert.ok(!find.includes("/_expo/course.js") && find.includes('class="lg"') && find.includes("<h1>找課</h1>"));
   const c = frame("/course/1");
-  assert.ok(c.includes("/_expo/course.js") && c.includes("data-up") && c.includes("<h1>如何開一場讀書會</h1>"));
+  assert.ok(c.includes("/_expo/course.js") && c.includes("data-up") && c.includes('class="pv"') && c.includes("<title>如何開一場讀書會</title>"));
   assert.ok(gzipSync(find).length < 20 * 1024);
 });
 test("骨架：照網址猜", () => {
-  assert.deepEqual(["/find", "/course/1", "/reel/a/b", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "course", "course", "cards", "cards", "none", "list"]);
+  assert.deepEqual(["/find", "/course/1", "/course/1/comments", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "play", "list", "cards", "cards", "none", "list"]);
 });
 test("內建瀏覽器：LINE、Facebook、Instagram 先看引導頁；登入回來、機器人、一般瀏覽器不看", () => {
   const line = `${IPHONE} Safari Line/14.1.0`;

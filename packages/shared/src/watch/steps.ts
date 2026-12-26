@@ -1,9 +1,9 @@
-/** 課程頁的清單要顯示的字（純計算，測試看 tests/course-page.test.ts）。 */
-import type { Who } from "@shared/content.ts";
-import type { CoursePage, PageBlock, PageLesson, PagePerson } from "@shared/watch/course.ts";
-import { longText, seenText } from "@shared/watch/course.ts";
-import { FILE_KINDS, type FileKind } from "@shared/links.ts";
-import { dayText } from "@shared/time.ts";
+/** 課程頁的清單要顯示的字。App 和伺服器先畫的第一個畫面用同一份，換手時才不會跳字（測試看 apps/app/tests/course-page.test.ts）。 */
+import type { Who } from "../content.ts";
+import { FILE_KINDS, type FileKind } from "../links.ts";
+import { dayText } from "../time.ts";
+import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
+import { longText, seenText } from "./course.ts";
 
 const line = (w: Who): string => [w.name, w.rank, w.title].filter(Boolean).join("・");
 /** 一筆教材的上台者：每位「姓名・獎銜・職稱」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。 */
