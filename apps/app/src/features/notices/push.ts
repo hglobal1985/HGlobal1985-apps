@@ -19,3 +19,5 @@ export const detachPush = (): Promise<void> => Promise.resolve();
 export const thisDevice = (): Promise<string | null> => Promise.resolve(null);
 /** 每次回到畫面就叫一次；回傳停止。 */
 export const onBack = (_fn: () => void): (() => void) => () => undefined;
+/** 這一台是哪一種系統：教他檢查設定時只列用得到的。 */
+export const pushOs = (): "ios" | "android" | "desk" => "android";
