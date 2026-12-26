@@ -29,6 +29,7 @@ export * from "./settings/index.ts";
 export { settingName } from "./settings/names.ts";
 export * from "./share.ts";
 export * from "./slug.ts";
+export * from "./speech.ts";
 export * from "./stage.ts";
 export * from "./stats.ts";
 export * from "./storage.ts";
