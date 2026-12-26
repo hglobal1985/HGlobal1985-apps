@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Field, flashText, Icon, IconButton, type IconName, Img, pickFiles, pickImages, Press, Text } from "@kit/ui";
+import { useViewer } from "@kit/session";
+import { Field, flashText, Icon, IconButton, type IconName, Img, lazyPart, pickFiles, pickImages, Press, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
+import { isSuper } from "@shared/member.ts";
 import { clock, dayText } from "@shared/time.ts";
 import { ListRow } from "./imports/list-row.tsx";
 import { canDrive, pickDrive, warmDrive } from "../files/google-drive";
@@ -15,11 +17,15 @@ import { canRecord } from "./record";
 import { Recorder } from "./recorder.tsx";
 import { Thumb } from "./thumb.tsx";
 
+const MuxSheet = lazyPart(() => import("./mux-sheet"));
+
 /** here＝這張卡現在有的影片和檔案（還沒發布的也算）；不知道要加進哪一張卡時不給。 */
 export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; autoFocus?: boolean; here?: ReadonlyMap<string, string> | null }) {
   const { c, sp } = useTheme();
   const [text, setText] = useState("");
   const [rec, setRec] = useState(false);
+  const [mux, setMux] = useState(false);
+  const viewer = useViewer();
   const items = box.items.use();
   const drive = useApi<{ picker: PickerKeys | null }>(canDrive() ? "/imports/picker" : null, { fresh: 3600 }).data?.picker ?? null;
   useEffect(() => {
@@ -36,6 +42,7 @@ export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; au
           <Way icon="ph-image-bold" label="照片" onPress={async () => box.files(await pickImages({ many: true, max: 2560 }))} />
           {drive ? <Way icon="ph-google-logo-bold" label="雲端硬碟" onPress={() => void pickDrive(drive).then((l) => box.cloud(l), (e) => flashText(errorText(e), "bad"))} /> : null}
           {canRecord() ? <Way icon="ph-microphone-fill" label="錄音" onPress={() => setRec(true)} /> : null}
+          {viewer && isSuper(viewer) ? <Way icon="ph-film-strip-fill" label="Mux" onPress={() => setMux(true)} /> : null}
         </View>
       </View>
       {items.length ? (
@@ -46,6 +53,7 @@ export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; au
       ) : (
         <Hint>YouTube、乾淨世界、Google 雲端、一般網頁都可以；貼播放清單就一次加整份，之後有新的也會自動加。影片會自動帶出標題、長度、封面、日期和分享人；檔案用檔名當標題。加進去之後都還可以改。</Hint>
       )}
+      {mux ? <MuxSheet onPick={(ref) => box.paste(ref)} onClose={() => setMux(false)} /> : null}
       {rec ? <Recorder onDone={(p) => box.files([p])} onClose={() => setRec(false)} /> : null}
     </View>
   );
