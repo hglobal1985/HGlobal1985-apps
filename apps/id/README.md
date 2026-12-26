@@ -328,3 +328,6 @@ OpenID Connect：`GET /oauth/authorize` → `POST /oauth/token` → `GET|POST /o
 - 有發過密碼（client_secret）的網站一定要帶對；沒發過的靠 PKCE。
 - 外面的網站登出只登出它自己的。`/logout`、`/oauth/logout` 沒說是哪個網站時先問一次（別人放一個連結不能把會員登出）。
 - 測試 `tests/oidc.test.ts`（含每一種騙法）。
+
+## 緊急頁（`src/emergency.ts`，`/emergency`）
+行動大學整個打不開時，超級管理員用這一頁停用或恢復帳號、強制登出、設定或拿掉總部職務。要登入、是超級管理員、十分鐘內用指紋或臉部確認過本人。網站打不開的通知信裡有這個網址。

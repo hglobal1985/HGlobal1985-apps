@@ -11,6 +11,7 @@ import { keysPage, keysPost } from "./auth/keys.ts";
 import type { Provider } from "./auth/providers.ts";
 import { startRelay } from "./auth/relay.ts";
 import { closedOutside, isClosed } from "./closed.ts";
+import { emergencyPage, emergencyPost } from "./emergency.ts";
 import { type Ctx, type Deps, type Env, makeCtx } from "./env.ts";
 import { handoffText } from "./handoff.ts";
 import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
@@ -48,6 +49,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/oauth\/authorize$/, (c, req) => authorize(c, req)],
   ["GET", /^\/(?:oauth\/)?logout$/, (c, req) => oauthLogout(c, req)],
   ["POST", /^\/oauth\/logout$/, (c, req) => postLogout(c, req)],
+  ["GET", /^\/emergency$/, (c, req) => emergencyPage(c, req)],
+  ["POST", /^\/emergency$/, (c, req) => emergencyPost(c, req)],
   ["GET", /^\/keys$/, (c, req) => keysPage(c, req)],
   ["POST", /^\/keys$/, (c, req) => keysPost(c, req)],
 ];

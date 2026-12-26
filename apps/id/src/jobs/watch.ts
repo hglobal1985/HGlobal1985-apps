@@ -35,7 +35,7 @@ export async function watchSite(c: Ctx, site = SITE): Promise<{ state: "up" | "d
   const since = wrong ? (had?.since ?? c.at) : null;
   let state = had?.state ?? "up";
   if (wrong && state === "up" && fails >= TIMES) {
-    const sent = await mailBosses(c, `${site.name}打不開`, `${site.name}從 ${taiwanTime(since)} 開始打不開（${wrong}）。\n會員現在可能看不到網站，請找 Claude 處理。恢復以後會再寄一封告訴您。`);
+    const sent = await mailBosses(c, `${site.name}打不開`, `${site.name}從 ${taiwanTime(since)} 開始打不開（${wrong}）。\n會員現在可能看不到網站，請找 Claude 處理。恢復以後會再寄一封告訴您。\n這段時間急著停用帳號、強制登出或補救職務，可以用 ${c.issuer}/emergency`);
     if (sent || !c.env.EMAIL) state = "down";
   } else if (!wrong && state === "down") {
     const sent = await mailBosses(c, `${site.name}好了`, `${site.name}已經恢復正常。這次從 ${taiwanTime(had?.since ?? had?.at ?? c.at)} 開始打不開。`);
