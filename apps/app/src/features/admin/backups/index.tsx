@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, ErrorView, flashText, Fold, Icon, ListRow, Pill, Section, SkeletonRows, Spinner, Text } from "@kit/ui";
-import { type BackupRow, type BackupsPage, KEEP, type MembersBackup, type RestoreRow } from "@shared/backup.ts";
+import { type BackupRow, type BackupsPage, KEEP, type MembersBackup, type RestoreRow, SCRUB_DAYS } from "@shared/backup.ts";
 import type { Light } from "@shared/ops.ts";
 import { sizeText } from "@shared/text.ts";
 import { agoText, whenText } from "@shared/time.ts";
@@ -91,6 +91,9 @@ function Now({ p, reload }: { p: BackupsPage; reload: () => void }) {
       )}
       <Text variant="caption" tone="muted">
         每天凌晨自動備份。留最近 {KEEP.days} 天、{KEEP.weeks} 個星期、{KEEP.months} 個月，過期的自己清掉。
+      </Text>
+      <Text variant="caption" tone="muted">
+        有人刪除帳號，滿 {SCRUB_DAYS} 天後舊備份裡也會自動拿掉他。{p.scrub ? `上一次：${agoText(p.scrub.at)}，${p.scrub.note}。` : ""}
       </Text>
     </Card>
   );

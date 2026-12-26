@@ -8,10 +8,11 @@ import type { RosterEvent } from "../../../../../packages/member-kit/src/types.t
 import type { Base } from "../../kernel/base.ts";
 import { row, run } from "../../kernel/db.ts";
 import { allDomains } from "../../kernel/domain.ts";
-import { allTables, mergeKey, mergeMember, removeMember, splitMember } from "../../kernel/tables.ts";
+import { allTables, mergeKey, splitMember } from "../../kernel/tables.ts";
 import { bump } from "../../kernel/versions.ts";
 import { iso } from "../../shared.ts";
 import { kick } from "../chat/reach.ts";
+import { eraseMember, joinMember } from "./apply.ts";
 import { followNews } from "./news.ts";
 import { followUnits } from "./units.ts";
 
@@ -64,16 +65,12 @@ async function one(b: Base, { kind, member: who, other }: RosterEvent): Promise<
   if (!who) return false;
   // 網頁每次都會重新確認是誰，聊天那一條線是一直開著的：不斷掉的話，被登出的手機還收得到訊息
   if (kind === "signout" || kind === "off") return await kick(b, who, other ?? undefined), true;
-  if (kind === "merged" && other) {
-    await mergeMember(b.env, allTables(), who, other, mergeKey(who, other), iso(Date.now()));
-    for (const d of allDomains()) await d.merged?.(b, who, other);
-  } else if (kind === "split" && other) {
+  if (kind === "merged" && other) await joinMember(b, who, other);
+  else if (kind === "split" && other) {
     await splitMember(b.env, allTables(), mergeKey(who, other), other);
     for (const d of allDomains()) await d.split?.(b, who, other);
-  } else if (kind === "deleted") {
-    for (const d of allDomains()) await d.gone?.(b, who);
-    await removeMember(b.env, allTables(), who);
-  } else return false;
+  } else if (kind === "deleted") await eraseMember(b, who);
+  else return false;
   await bump(b.db, "catalog", "people", "centers", "reels").run();
   return true;
 }

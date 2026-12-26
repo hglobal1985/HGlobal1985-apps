@@ -59,13 +59,15 @@ export async function makeBackup(j: Job, p: { id: string; only?: string[] }): Pr
     await save(false);
     if (j.left() < 60_000 && name !== names.at(-1)) return { again: 1, note: `備份到第 ${got.size} 種，一共 ${names.length} 種` };
   }
-  // 資料庫整個不見的時候，光靠這一份也看得懂檔案裡是什麼。
-  await j.env.MEDIA.put(`${folder(p.id)}manifest.json`, JSON.stringify({ v: 1, id: p.id, sha: j.env.GIT_SHA ?? "", tables: [...got.values()] }), { httpMetadata: { contentType: "application/json" } });
+  await writeManifest(j, p.id, [...got.values()]);
   await save(true);
   const n = await cleanBackups(j);
   const total = [...got.values()].reduce((a, t) => a + rowsIn(t), 0);
   return { note: `${got.size} 種、${total.toLocaleString("en-US")} 筆${n ? `；清掉過期的 ${n} 份` : ""}` };
 }
+/** 資料庫整個不見的時候，光靠這一份也看得懂檔案裡是什麼。 */
+export const writeManifest = (j: Job, id: string, tables: readonly BackupTable[]): Promise<unknown> =>
+  j.env.MEDIA.put(`${folder(id)}manifest.json`, JSON.stringify({ v: 1, id, sha: j.env.GIT_SHA ?? "", tables }), { httpMetadata: { contentType: "application/json" } });
 /** 過期的刪掉。沒有做完、放了兩天的也刪。 */
 async function cleanBackups(j: Job): Promise<number> {
   const list = await rows<{ id: string; at: string; done_at: string | null }>(j.db, "SELECT id, at, done_at FROM backups");
