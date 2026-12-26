@@ -93,7 +93,7 @@ export const tagTodos: TodoSource = {
     return {
       n: list.length,
       items: list.map((r) => ({
-        id: `tag-ask:${r.id}`, kind: "tag-ask", title: `新的${KIND[r.kind]}「${r.name}」`, at: r.created_at, link: "/files",
+        id: `tag-ask:${r.id}`, kind: "tag-ask", title: `新的${KIND[r.kind]}「${r.name}」`, at: r.created_at, link: "/admin/files?tab=tags",
         lines: [who.get(r.member_id)?.name ?? "", s.byId.has(r.file_id) ? `要貼在「${s.byId.get(r.file_id)!.name}」` : ""].filter(Boolean),
         buttons: [
           { label: "新增", path: `/admin/depot/asks/${r.id}`, body: { ok: true }, tone: "main" as const },

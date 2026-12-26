@@ -1,7 +1,7 @@
 /** 課程檔案下載（檔案庫）：課程裡的檔案自動列進來、直接放進來的、標籤、資料夾、版本、誰看得到、通知、後台。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DepotAdded, DepotFiles } from "../src/shared.ts";
+import type { DepotAdded, DepotAdmin, DepotFiles } from "../src/shared.ts";
 import { pic, start } from "./locker-world.ts";
 
 async function depot() {
@@ -226,4 +226,23 @@ test("標籤的樣子：短網址、圖示；分享卡寫標籤名稱和幾個�
   assert.deepEqual([old.status, old.body.error.code, old.body.error.to ?? old.body.error.more?.to], [404, "moved", nov.lesson!.path]);
   const at = await w.as("partner").get("/at?path=/f/oldfile001");
   assert.equal(at.body.to, nov.lesson!.path);
+});
+
+test("可能重複：檔名一樣的列成一組；按「不是重複」以後不再列，復原又回來；又多一個一樣的就是新的一組", async () => {
+  const w = await depot();
+  const twins = async () => (await w.as("super").get<DepotAdmin>("/admin/depot")).body.twins;
+  assert.deepEqual(await twins(), []);
+  await w.drop("super", "招募海報.png", {}, "第一張");
+  await w.drop("super", "招募海報.PNG", {}, "第二張");
+  const [t] = await twins();
+  assert.deepEqual([t!.why, t!.files.length], ["name", 2]);
+  assert.equal((await w.as("super").post("/admin/depot/fine", { key: "沒有這一組" })).status, 404);
+  assert.equal((await w.as("partner").post("/admin/depot/fine", { key: t!.key })).status, 403);
+  const r = await w.as("super").post("/admin/depot/fine", { key: t!.key });
+  assert.deepEqual(await twins(), []);
+  await w.undoing("super", r);
+  assert.equal((await twins()).length, 1);
+  await w.as("super").post("/admin/depot/fine", { key: t!.key });
+  await w.drop("super", "招募海報.png", {}, "第三張");
+  assert.deepEqual((await twins()).map((x) => x.files.length), [3]);
 });
