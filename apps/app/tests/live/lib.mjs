@@ -29,10 +29,22 @@ const older = () => {
   cut(window, "structuredClone", "BroadcastChannel", "requestIdleCallback", "scheduler", "navigation", "CloseWatcher", "MediaSource", "CompressionStream", "DecompressionStream", "OffscreenCanvas", "PushManager", "Notification", "Iterator");
 };
 
-/** 一支手機：登入好、有自己的儲存空間。icon＝從主畫面圖示打開的；sw＝要不要離線程式；old＝假裝是舊 iPhone（整套都要就在前面加 OLD=1）。 */
-export async function phone({ as = "partner", icon = false, sw = true, old = !!process.env.OLD, ...more } = {}) {
+/** 假裝封鎖了所有 Cookie（瀏覽器的隱私設定）：手機裡什麼都不能記，一碰就出錯。只能當訪客，每一頁還是要看得到。 */
+const shut = () => {
+  const no = () => {
+    throw new DOMException("封鎖了", "SecurityError");
+  };
+  for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { configurable: true, get: no });
+  for (const k of ["open", "match", "has", "delete", "keys"]) CacheStorage.prototype[k] = async () => no();
+  IDBFactory.prototype.open = no;
+  Object.defineProperty(Document.prototype, "cookie", { configurable: true, get: () => "", set() {} });
+};
+
+/** 一支手機：登入好、有自己的儲存空間。icon＝從主畫面圖示打開的；sw＝要不要離線程式；old＝假裝是舊 iPhone（整套都要就在前面加 OLD=1）；shut 見上面。 */
+export async function phone({ as = "partner", icon = false, sw = true, old = !!process.env.OLD, shut: no = false, ...more } = {}) {
   const ctx = await browser.newContext({ serviceWorkers: sw ? "allow" : "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "zh-TW", ...more });
   if (old) await ctx.addInitScript(older);
+  if (no) await ctx.addInitScript(shut);
   if (icon) await ctx.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { get: () => true });
     const old = window.matchMedia.bind(window);

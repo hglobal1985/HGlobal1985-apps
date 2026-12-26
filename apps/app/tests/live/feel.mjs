@@ -17,6 +17,18 @@ const sheet = (p) => p.locator('[aria-modal="true"]').last();
 const sheets = (p) => p.locator('[aria-modal="true"]').count();
 const tab = (p, name) => p.locator(`a:visible, [role="link"]:visible, [role="tab"]:visible, button:visible`).filter({ hasText: name }).last();
 const boxOf = (l) => l.boundingBox();
+/** 一頁一頁打開：畫得出來、沒有哪一塊壞掉、還換得了分頁。 */
+async function walk(ok, p, paths) {
+  for (const path of paths) {
+    await p.goto(base + path, { waitUntil: "commit" });
+    ok(await ready(p), `${path} 沒有畫出來`);
+    ok(!/這裡暫時打不開|暫時出了點問題/.test(await text(p)), `${path} 有一塊壞了`);
+  }
+  await p.goto(`${base}/me`, { waitUntil: "commit" });
+  await ready(p);
+  await tab(p, "找課").click();
+  ok(await until(async () => pathOf(p) === "/find"), "換不了分頁");
+}
 /** 手指從 a 拖到 b。 */
 async function drag(p, a, b, steps = 8, hold = 0) {
   const c = await p.context().newCDPSession(p);
@@ -47,13 +59,13 @@ const LIST = [
   }],
   ["舊 iPhone（沒有這幾年的新功能）：每一種頁都畫得出來，不會整片空白", async (ok, open) => {
     const { p } = await open({ old: true });
-    for (const path of ["/find", "/home", "/chat", "/me", "/night/2026?1", "/course/c-night/comments", "/files"]) {
-      await p.goto(base + path, { waitUntil: "commit" });
-      ok(await ready(p), `${path} 沒有畫出來`);
-      ok(!/這裡暫時打不開/.test(await text(p)), `${path} 有一塊壞了`);
-    }
-    await tab(p, "找課").click();
-    ok(await until(async () => pathOf(p) === "/find"), "換不了分頁");
+    await walk(ok, p, ["/find", "/home", "/chat", "/me", "/night/2026?1", "/course/c-night/comments", "/files"]);
+  }],
+  ["封鎖 Cookie 的手機（什麼都不能記）：每一種頁都畫得出來", async (ok, open) => {
+    const { p } = await open({ as: "guest", shut: true });
+    await walk(ok, p, ["/find", "/home", "/chat", "/me", "/night/2026?1", "/listen", "/files"]);
+    await p.goto(`${base}/gate`, { waitUntil: "commit" });
+    ok(await until(async () => /LINE/.test(await text(p))), "登入頁沒有畫出來");
   }],
   ["上一頁：從外面連結直接進到一門課，按返回到上一層", async (ok, open) => {
     const { p } = await open();
@@ -80,8 +92,8 @@ const LIST = [
     await stay("留言裡的網址");
   }],
   ["上一頁：從主畫面打開，最後一頁先提示再按一次", async (ok, open) => {
-    // 電腦版的瀏覽器用 Esc 代替手機的返回鍵。
-    const { p } = await open({ icon: true, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
+    // 電腦版的瀏覽器用 Esc 代替手機的返回鍵。這是安卓才有的，整套假裝舊 iPhone（OLD=1）時這一項照樣用安卓。
+    const { p } = await open({ icon: true, old: false, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
     await p.goto(`${base}/home`, { waitUntil: "commit" });
     ok(await ready(p), "首頁沒有畫出來");
     await wait(3500);
