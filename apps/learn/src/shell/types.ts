@@ -44,8 +44,14 @@ export type ShellAssets = {
 
 /** 這一頁自己要用的程式檔：跟著網頁一起先叫瀏覽器下載，不用等 App 跑起來才去抓。 */
 export function pageFiles(a: Pick<ShellAssets, "app">, path: string, kind?: AtKind): string[] {
-  return [...new Set([...(a.app.pages?.find(([re]) => new RegExp(re).test(path))?.[1] ?? []), ...((kind && a.app.kinds?.[kind]) ?? [])])];
+  const [re, own] = a.app.pages?.find(([x]) => new RegExp(x).test(path)) ?? ["", []];
+  // 沒有自己的路由檔、什麼網址都收的那一個（短網址）：真正要畫的是裡面那一種頁。
+  const more = kind && re === ANY ? a.app.kinds?.[kind] : undefined;
+  return more ? [...new Set([...own, ...more])] : own;
 }
+
+/** app/[...path].tsx 的比對式（apps/app/src/shell/match.ts 產生的）。 */
+const ANY = "^\\/.+\\/?$";
 
 /** 一開機就給 App 的資料（window.__BOOT__）；格式的正本在 packages/shared/src/boot.ts。 */
 export type BootData = Boot;

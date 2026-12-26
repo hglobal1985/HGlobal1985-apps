@@ -1,6 +1,6 @@
 /** 「我的」：功能格照身分怎麼排、學習紀錄、按讚的內容、上台紀錄、獎章樣式。 */
 import type { LessonRow } from "../content.ts";
-import { type Badge, type Card, KIND_LABEL, type MemberKind } from "../member.ts";
+import { type Card, KIND_LABEL, type MemberKind } from "../member.ts";
 import type { HomeResume } from "./home.ts";
 import type { Tile } from "./tile.ts";
 
@@ -76,7 +76,3 @@ export type MeLikes = { items: LikedItem[]; next: string | null };
 export type MeStage = { person: string | null; items: LessonRow[] };
 /** GET /followers?kind=channel&id=：訂閱的人，最新的在前面，最多 100 位。 */
 export type Followers = { n: number; items: Pick<Card, "id" | "code" | "name" | "avatar" | "rankName" | "badge" | "center">[] };
-
-/** 獎章圖有好幾套：會員挑一套，之後他看到的每一個人都是那一套（只有他自己看得到）。GET /me/looks */
-export type BadgeLook = { id: string; name: string; /** 沒有挑的人用的那一套。 */ main: boolean; /** 獎銜代碼 → 那一張圖。 */ badges: Record<string, Badge> };
-export type BadgeLooks = { looks: BadgeLook[] };
