@@ -1,0 +1,41 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // 會員中心 https://id.hglobal1985.com：登入的大門、會員資料、審核、給各款 App 的內部連線。
+  // 名字、網域、檔案桶沿用舊的；帳號編號不寫在這裡（公開程式庫），由部署環境的 CLOUDFLARE_ACCOUNT_ID 決定。
+  // 機密只放在 Cloudflare 後台，名字沿用舊的：GOOGLE_CLIENT_SECRET、LINE_CHANNEL_ID、LINE_CHANNEL_SECRET、
+  // APPLE_SERVICES_ID、APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_PRIVATE_KEY、OIDC_SIGNING_JWK、OIDC_SIGNING_JWK_PREVIOUS、WEBHOOK_SIGNING_KEY。
+  "name": "hglobal-id",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "minify": true,
+  // 後台手動設定的變數（GOOGLE_CLIENT_ID）部署時不要清掉。
+  "keep_vars": true,
+  "vars": { "ENVIRONMENT": "production", "ISSUER": "https://id.hglobal1985.com", "EMAIL_FROM": "noreply@learn.hglobal1985.com" },
+  // 只有這一個網址；workers.dev 和預覽網址關掉，才不會多一個沒人看著的門。
+  "routes": [{ "pattern": "id.hglobal1985.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // 資料庫在新加坡：讓程式在資料庫旁邊跑，一次請求只過一次海。
+  // 資料庫都在新加坡：程式也固定在旁邊跑（"smart" 要累積一陣子流量才會搬過去，剛上線那段會慢）。
+  "placement": { "region": "aws:ap-southeast-1" },
+  "d1_databases": [
+    // ROSTER 的編號要和 wrangler.roster.jsonc 那一份相同。
+    { "binding": "ROSTER", "database_name": "hg-roster", "database_id": "b15288eb-7c32-401b-b678-497a05f96503", "migrations_dir": "migrations-roster" },
+    { "binding": "VAULT", "database_name": "hg-vault", "database_id": "4a6ed248-77e1-422a-bb94-e3f8b257c6b9", "migrations_dir": "migrations-vault" }
+  ],
+  // 頭像、社群圖示、獎章圖、備份。
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "hglobal-id-files" }],
+  // 網站壞掉、備份失敗時寄信給超級管理員。
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@learn.hglobal1985.com"] }],
+  // 用量保全的設定；登入永遠不問保全，不會被暫停。
+  "services": [{ "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Settings" }],
+  // 一分鐘內最多幾次。登入照連線位址算：整個會場的 Wi-Fi 是同一個位址，所以要寬。
+  "ratelimits": [
+    { "name": "RL_READ", "namespace_id": "2001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_WRITE", "namespace_id": "2002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_AUTH", "namespace_id": "2003", "simple": { "limit": 1200, "period": 60 } }
+  ],
+  // 每分鐘：接著做沒寫完的、送通知給舊接法的 App；比較重的事程式自己看時間（五分鐘、每天、每週、每月）。
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}

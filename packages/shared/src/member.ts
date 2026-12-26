@@ -1,0 +1,117 @@
+/**
+ * 會員名片的格式：名冊窗口給、每款 App 都照這份用（docs/new/04-會員.md）。
+ * 電話、生日、信箱不在這裡；那些只有會員中心拿得到，App 用完就丟。
+ */
+
+/** 三種身分。訪客、還沒通過中心審核的、其他團隊的事業經營者，都算「非安麗會員」這一組。 */
+export const KINDS = ["partner", "consumer", "outsider"] as const;
+export type MemberKind = (typeof KINDS)[number];
+export const KIND_LABEL: Record<MemberKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "非安麗會員" };
+
+/** 職務（八種，照會員中心原本的，2026-12-25 決定不變）。 */
+export const ROLE_CODES = ["super_admin", "secretary", "reviewer", "president", "course", "sound", "ticket", "activity"] as const;
+export type RoleCode = (typeof ROLE_CODES)[number];
+export const ROLE_LABEL: Record<RoleCode, string> = {
+  super_admin: "超級管理員",
+  secretary: "總部秘書",
+  reviewer: "審核員",
+  president: "會長",
+  course: "課務",
+  sound: "音控",
+  ticket: "票務",
+  activity: "活動",
+};
+/** unit＝負責的中心編號；總部的職務（超級管理員、總部秘書）是 null。 */
+export type Role = { role: RoleCode; unit: string | null };
+
+export type UnitKind = "hq" | "system" | "center" | "group";
+/** 組織裡的一個單位。id 永遠不變，名字可以改。 */
+export type Unit = {
+  id: string; kind: UnitKind; name: string; parent: string | null; pos: number; active: boolean;
+  /** 併進來的舊單位編號：以前分享的網址、舊資料裡寫的是它們；沒有併過就沒有這一欄。 */
+  was?: string[];
+};
+
+/** 獎章圖：畫面只顯示 top～bottom、left～right 這一塊；ref＝同一套獎章裡最高那張的高度（縮放基準）；plate＝獎章本身沿斜邊量的寬度、display＝它要顯示多寬（以基準寬 48 換算）。 */
+export type Badge = { url: string; width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; full?: { left: number; top: number; right: number; bottom: number }; ref: number };
+/** 獎銜階梯的一階。level 越大越高，0＝沒有獎銜。 */
+export type RankStep = { code: string; name: string; short: string; level: number; badge: Badge | null };
+
+/** 會員還沒填本名時顯示的（全站只用本名，不顯示 LINE、Google 的暱稱）。 */
+export const BLANK_NAME = "（未填本名）";
+
+/** 任何人看得到的名片。 */
+export type Card = {
+  /** 會員編號（系統內部的固定編號；不是安麗的會員編號）。 */
+  id: string;
+  /** 個人頁網址用的代碼（例 TW1234567）；沒有就是 null。 */
+  code: string | null;
+  name: string;
+  avatar: string | null;
+  /** 大頭照是自己上傳的（登入帳號帶來的 LINE、Google 照片沒有這個）：有上台照片的人，要用哪一張就看它。 */
+  own?: true;
+  kind: MemberKind;
+  /** 獎銜代碼；沒有獎銜是 null。 */
+  rank: string | null;
+  rankName: string | null;
+  rankLevel: number;
+  badge: Badge | null;
+  /** 已經通過審核的中心。 */
+  center: { id: string; name: string } | null;
+  system: string | null;
+  /** 職稱（顯示用，不是權限）。 */
+  titles: string[];
+  roles: Role[];
+  /** 寰宇創辦人。 */
+  founder: boolean;
+  /** 配偶的會員編號。 */
+  spouse: string | null;
+  /** 加入日期 YYYY-MM-DD（算年資）。 */
+  since: string | null;
+  /** false＝人名簿裡還沒註冊的人（上過台、但還沒有自己的帳號）。 */
+  registered: boolean;
+  /** off＝停用；gone＝已刪除或已併入別的帳號。 */
+  state: "ok" | "off" | "gone";
+  /** 名片有任何改變就加一。 */
+  ver: number;
+};
+
+/** 正在使用的這個人。 */
+export type Viewer = Card & {
+  /** 登入編號。 */
+  sid: string;
+  /** 會員中心這一刻沒有回答，用的是最後一次的名片：可以照常看，但不能改資料、不能管理；也不可以說他沒有權限。 */
+  unsure: boolean;
+  /** 還沒填第一次的資料（名字、身分）。 */
+  needsSetup: boolean;
+  /** 正在等審核的欄位代碼（center、rank）。 */
+  waiting: string[];
+  /** 他挑的獎章樣式，只改變他自己看到的；null＝預設的。 */
+  badgeSet: string | null;
+  /** 有人請他幫忙看幾位會員的資料（協助窗口）：設定裡多一列「我負責的會員」。 */
+  helper?: true;
+  /** 超級管理員正在用這個人的身分看畫面（只能看）；by＝真正登入的人。 */
+  viewAs?: { by: string };
+};
+
+/** 是不是寰宇系統的人。名冊裡的正式名字是「寰宇」；以前也有人寫成 H-Global1985。 */
+export const inOurSystem = (c: Pick<Card, "system"> | null | undefined): boolean => !!c?.system && /寰宇|h-?global/i.test(c.system);
+
+type Has = Pick<Card, "roles">;
+export const isSuper = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin");
+/** 總部（超級管理員、總部秘書）：每個中心都管得到。 */
+export const isHq = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin" || r.role === "secretary");
+/** 有沒有這個職務；給了 unit 就要剛好是那個中心的（總部的人一律算有）。 */
+export function hasRole(v: Has | null | undefined, roles: RoleCode | readonly RoleCode[], unit?: string | null): boolean {
+  if (!v) return false;
+  if (isHq(v)) return true;
+  const want = typeof roles === "string" ? [roles] : roles;
+  return v.roles.some((r) => want.includes(r.role) && (unit === undefined || (unit !== null && r.unit === unit)));
+}
+/** 這個人負責的中心編號（總部的人是 null＝全部）。 */
+export function unitsOf(v: Has | null | undefined, roles: readonly RoleCode[] = ["president", "reviewer", "course", "sound", "ticket", "activity"]): string[] | null {
+  if (isHq(v)) return null;
+  return [...new Set((v?.roles ?? []).filter((r) => roles.includes(r.role) && r.unit).map((r) => r.unit!))];
+}
+/** 身分：訪客（null）一律算非安麗會員。 */
+export const kindOf = (v: Pick<Card, "kind"> | null | undefined): MemberKind => v?.kind ?? "outsider";

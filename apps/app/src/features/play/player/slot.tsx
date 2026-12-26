@@ -1,0 +1,113 @@
+/**
+ * 頁面最上面留給播放器的那一格（課程頁）。還沒按播放時是封面和大按鈕，不用等播放器下載；
+ * 按了以後，待在 App 最外層的播放器會剛好蓋在這一格上面（host.web.tsx）。
+ */
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type HostInstance, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Pic } from "@shared/content.ts";
+import { clock as clockText } from "@shared/time.ts";
+import { pressBack } from "@kit/layers";
+import { SkinPart } from "@kit/skin";
+import { through, useLayout, useTheme } from "@kit/theme";
+import { useVisible } from "@kit/theme/visible";
+import { fromPic, IconButton, Img } from "@kit/ui";
+import { useTurn } from "@kit/ui/turn.ts";
+import { needNow } from "@/shell/slots.ts";
+import { goEdit } from "../course/edit.ts";
+import { Blur, useClock } from "./controls.tsx";
+import { spot } from "./look.ts";
+import { stageHeight } from "./place.ts";
+import { playing } from "./store.ts";
+
+export type SlotProps = {
+  /** 哪一門課的頁面。 */
+  course: string;
+  title: string;
+  up: string;
+  edit: string | null;
+  pic: Pic | null;
+  /** 影片的比例；直的影片這一格會比較高。 */
+  ratio: number | null;
+  /** 按大按鈕要播的那一筆：編號、多長、看到第幾成。沒有可以播的是 null（只放封面）。 */
+  ready: { lesson: string; seconds: number; pct: number } | null;
+  onPlay: () => void;
+  /** 沒有影片的課：封面和這幾張活動照片輪流出現。 */
+  more?: { list: readonly Pic[]; sec: number };
+  /** 不能看：蓋上半透明的鎖、原因和按鈕。 */
+  lock?: ReactNode;
+  /** 封面上面另外放的東西（看海報）。 */
+  children?: ReactNode;
+};
+
+export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay, more, lock, children }: SlotProps) {
+  const { c } = useTheme();
+  const safe = useSafeAreaInsets();
+  const { width } = useLayout();
+  const { height: see } = useVisible();
+  const box = useRef<HostInstance>(null);
+  // 正在這一格播的影片比例，要等播放器真的讀到才知道。
+  const now = playing.use((n) => (n.on && n.track?.place === course ? n.ratio : null));
+  // 播放器已經蓋在上面：底下這一層按不到，報讀也不要再唸一次。
+  const under = playing.use((n) => n.on && n.track?.place === course);
+  useLayoutEffect(() => {
+    const mine = { el: box.current, course, up, edit };
+    spot.set(mine);
+    needNow("player");
+    return () => spot.set((s) => (s === mine ? null : s));
+  }, [course, up, edit]);
+  return (
+    <View style={{ backgroundColor: "black", paddingTop: safe.top }}>
+      <View ref={box} collapsable={false} style={{ [lock ? "minHeight" : "height"]: stageHeight(width, see, now ?? ratio), overflow: "hidden", backgroundColor: "black" }}>
+        <Blur src={pic?.src ?? null} />
+        <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear />
+        {more?.list.length && !lock ? <Turning {...more} w={Math.min(960, width)} /> : null}
+        {lock}
+        {ready && !lock ? (
+          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} /> : null} />
+        ) : (
+          <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
+            <Round>
+              <IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />
+            </Round>
+            {edit ? (
+              <Round>
+                <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} />
+              </Round>
+            ) : null}
+          </View>
+        )}
+        {children}
+      </View>
+    </View>
+  );
+}
+/** 每 sec 秒慢慢換一張；第一輪先看到的是底下的封面。前後兩張才畫，照片多也不重。 */
+function Turning({ list, sec, w }: { list: readonly Pic[]; sec: number; w: number }) {
+  const now = useTurn(true);
+  const [first] = useState(now); // 全站同一個時鐘，從打開這一頁的那一刻算起
+  const n = Math.floor((now - first) / sec) % (list.length + 1);
+  return list.map((p, i) =>
+    i + 1 === n || i + 1 === n + 1 || i + 1 === n - 1 || (n === 0 && i === list.length - 1) ? (
+      <View key={p.src} style={[{ position: "absolute", inset: 0, backgroundColor: "black", opacity: i + 1 === n ? 1 : 0, transitionProperty: "opacity", transitionDuration: "600ms" } as object, through]}>
+        <Blur src={p.src} />
+        <Img {...fromPic(p)} fill fit="contain" w={w} clear />
+      </View>
+    ) : null,
+  );
+}
+/** 封面是淺色時，白色的箭頭也要看得到。 */
+const Round = ({ children }: { children: ReactNode }) => <View style={{ borderRadius: 99, backgroundColor: "rgba(0,0,0,.35)" }}>{children}</View>;
+
+/** 還沒按播放：大按鈕、上次看到哪裡。播放器準備好以後，時間換成真的。 */
+function Ready({ lesson, seconds, pct, title, onPlay, lead, controls, under }: NonNullable<SlotProps["ready"]> & { under: boolean; title: string; onPlay: () => void; lead: ReactNode; controls: ReactNode }) {
+  const mine = playing.use((n) => n.track?.key === `lesson:${lesson}`);
+  const x = useClock();
+  const total = mine && x.total ? x.total : seconds;
+  const now = mine && x.total ? x.now : (seconds * Math.min(99, pct)) / 100;
+  return (
+    <View aria-hidden={under} style={[{ position: "absolute", inset: 0 }, through]}>
+      <SkinPart part="player" title={title} progress={total ? now / total : 0} buffered={0} time={now >= 1 ? clockText(now) : ""} total={total ? clockText(total) : ""} playing={false} waiting={false} idle showControls onToggle={onPlay} onSeek={onPlay} lead={lead} controls={controls} />
+    </View>
+  );
+}

@@ -1,0 +1,154 @@
+/**
+ * 檔案庫裡有哪些檔案：課程裡的（直接從記憶體的目錄列）加上直接放進來的（locker_files，主人寫 depot）。
+ * 同一份內容放在好幾堂課只列一個。誰看得到：課程的問課程那一套（gate），直接放進來的問雲端檔案那一套（see.ts）。
+ */
+import { DEPOT, type DepotFile, type DepotType, type FileKind, GATE_TEXT, depotType, isListed, kindOfFile } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { many, rows, st } from "../../kernel/db.ts";
+import type { CourseGate } from "../catalog/access.ts";
+import { coverOf, lessonPic, secondsOf } from "../catalog/cards.ts";
+import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
+import { rawUrl } from "../locker/raw.ts";
+import { allOf, FILES, type FileRow, type FolderRow, thumbOf } from "../locker/rows.ts";
+import { type Eyes, eyesOf, mayEdit, ruleOf } from "../locker/see.ts";
+import { lessonPath } from "../social/talk.ts";
+import { TAGS, type TagBook, type TagRow, tagBook } from "./tags.ts";
+
+export type Use = { l: Lesson; f: Attach };
+export type Item = {
+  id: string;
+  /** 記標籤、資料夾、次數用的編號：同一份內容放在好幾堂課時有好幾個。 */
+  ids: string[];
+  name: string;
+  kind: FileKind;
+  type: Exclude<DepotType, "all">;
+  size: number;
+  seconds: number;
+  at: string;
+  key: string | null;
+  uses: Use[];
+  own: FileRow | null;
+  /** 自己貼的加上課程帶來的；auto＝課程帶來的（要到課程裡改）。 */
+  tags: Set<number>;
+  auto: Set<number>;
+  folder: string;
+  note: string;
+  views: number;
+  downloads: number;
+};
+type Group = Pick<Item, "id" | "ids" | "name" | "kind" | "type" | "size" | "seconds" | "at" | "key" | "uses">;
+
+/** 舊資料有些只寫「檔案」：看副檔名就知道是什麼。 */
+export const kindIn = (f: Pick<Attach, "name" | "type" | "contentType">): FileKind => (f.type === "file" || !f.type ? kindOfFile(f.name, f.contentType).kind : (f.type as FileKind));
+const groups = new WeakMap<Catalog, Group[]>();
+/** 課程裡的檔案（聲音檔不列：那是課程的錄音，在課程裡聽）。同一份目錄只整理一次。 */
+export function courseFiles(cat: Catalog): Group[] {
+  const had = groups.get(cat);
+  if (had) return had;
+  const by = new Map<string, Group>();
+  for (const x of cat.list) {
+    if (!isListed(x)) continue;
+    for (const l of x.lessons)
+      for (const f of l.files) {
+        if (f.kind !== "file" || !f.key) continue;
+        const g = by.get(f.key);
+        if (g) {
+          if (!g.ids.includes(f.id)) g.ids.push(f.id), g.uses.push({ l, f });
+          if (f.at > g.at) g.at = f.at;
+          continue;
+        }
+        const kind = kindIn(f);
+        if (kind === "audio") continue;
+        by.set(f.key, { id: f.id, ids: [f.id], name: f.name, kind, type: depotType(kind), size: f.size, seconds: f.main && kind === "video" ? secondsOf(l) : 0, at: f.at, key: f.key, uses: [{ l, f }] });
+      }
+  }
+  const out = [...by.values()];
+  groups.set(cat, out);
+  return out;
+}
+
+type Kept = { file_id: string; folder_id: string; note: string; views: number; downloads: number };
+export type Shelf = { items: Item[]; byId: Map<string, Item>; tags: TagBook; folders: FolderRow[]; cat: Catalog };
+/** 全部的檔案（還沒有看誰看得到）。每次都現讀：總共幾百列，讀一趟就好，改了馬上看得到。 */
+export async function shelfOf(b: Base): Promise<Shelf> {
+  const cat = await b.catalog();
+  const [own, seen, folders, kept, put, tagRows] = await many<[FileRow, { id: string; views: number }, FolderRow, Kept, { file_id: string; tag_no: number }, TagRow]>(
+    b.db,
+    st(b.db, `${FILES} WHERE f.owner_id = ? AND f.deleted_at IS NULL ORDER BY f.created_at DESC LIMIT 5000`, DEPOT),
+    st(b.db, "SELECT f.id, n.views FROM locker_files f CROSS JOIN counts n ON n.kind = 'file' AND n.target_id = f.id WHERE f.owner_id = ?", DEPOT),
+    st(b.db, "SELECT id, owner_id, parent_id, name, slug, level, rule_json, created_at FROM locker_folders WHERE owner_id = ? ORDER BY name", DEPOT),
+    st(b.db, "SELECT file_id, folder_id, note, views, downloads FROM depot_files"),
+    st(b.db, "SELECT file_id, tag_no FROM depot_file_tags"),
+    st(b.db, TAGS),
+  );
+  const tags = await tagBook(b, cat, tagRows);
+  const at = new Map(kept.map((k) => [k.file_id, k]));
+  const stuck = new Map<string, number[]>();
+  for (const x of put) stuck.set(x.file_id, [...(stuck.get(x.file_id) ?? []), x.tag_no]);
+  const views = new Map(seen.map((x) => [x.id, x.views]));
+  const real = new Set(folders.map((f) => f.id));
+  const full = (g: Group, row: FileRow | null): Item => {
+    const mine = g.ids.flatMap((id) => at.get(id) ?? []);
+    const auto = new Set(g.uses.flatMap((u) => tags.auto(u.l)));
+    const own = g.ids.flatMap((id) => stuck.get(id) ?? []).flatMap((no) => tags.at(no)?.no ?? []);
+    const folder = row ? row.folder_id : (mine.find((k) => k.folder_id)?.folder_id ?? "");
+    return {
+      ...g, own: row, auto, tags: new Set([...auto, ...own]), folder: real.has(folder) ? folder : "", note: mine.find((k) => k.note)?.note ?? "",
+      views: mine.reduce((n, k) => n + k.views, 0) + (row ? (views.get(row.id) ?? 0) : 0), downloads: mine.reduce((n, k) => n + k.downloads, 0),
+    };
+  };
+  const items = [
+    ...courseFiles(cat).map((g) => full(g, null)),
+    ...own.map((r) => full({ id: r.id, ids: [r.id], name: r.name, kind: r.kind, type: depotType(r.kind), size: r.bytes, seconds: r.seconds, at: r.created_at, key: r.file_key, uses: [] }, r)),
+  ];
+  return { items, byId: new Map(items.flatMap((x) => x.ids.map((id) => [id, x] as const))), tags, folders, cat };
+}
+
+/** 這個人看不看得到：null＝不列出來；lock＝列出來但是打不開（寫原因）。use＝帶他去哪一堂。 */
+export type Look = { lock?: DepotFile["lock"]; use?: Use };
+export type Looks = (x: Item) => Look | null;
+export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g: CourseGate; edit: boolean }> {
+  const [g, eyes] = await Promise.all([c.gate(), eyesOf(c, [...s.items.flatMap((x) => x.own ?? []), ...s.folders])]);
+  const ask: DepotFile["lock"] = c.unknown ? { why: "busy", text: GATE_TEXT.busy } : { why: "login", text: "登入就可以打開這個檔案" };
+  const look = (x: Item): Look | null => {
+    if (x.own) {
+      if (eyes.can(x.own)) return {};
+      // 給全部會員看的，訪客也看得到有這個檔案，登入就能打開。
+      return !c.viewer && x.own.level === "custom" && ruleOf(x.own).members ? { lock: ask } : null;
+    }
+    let shut: Look | null = null;
+    for (const use of x.uses) {
+      const gate = g.lesson(use.l);
+      // 教材的檔案都要登入才打得開（下載要記名）。
+      if (gate.open) return c.viewer ? { use } : { use, lock: ask };
+      if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
+    }
+    return shut;
+  };
+  return Object.assign(look, { eyes, g, edit: mayEdit(c.viewer, DEPOT) });
+}
+
+/** 給畫面的樣子。打不開的不給檔案自己的縮圖（第一頁也是內容），用課程的封面。 */
+export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
+  // 課程檔案的第一頁縮圖，和文件一共幾頁。
+  const keys = list.flatMap((x) => (x.key ? [x.key] : []));
+  type Look = { key: string; thumb_key: string | null; pages: number | null };
+  const facts = new Map(
+    keys.length ? (await rows<Look>(c.db, "SELECT b.key, b.thumb_key, p.pages FROM blobs b LEFT JOIN previews p ON p.hash = b.hash WHERE b.key IN (SELECT value FROM json_each(?))", JSON.stringify(keys))).map((r) => [r.key, r]) : [],
+  );
+  return Promise.all(
+    list.map(async (x): Promise<DepotFile> => {
+      const { lock, use } = look(x) ?? { lock: { why: "level" as const, text: "你目前看不到這個檔案" }, use: x.uses[0] };
+      const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, facts.get(x.key!)?.thumb_key ?? null);
+      const cover = use ? (lessonPic(use.l) ?? coverOf(use.l.course.art, use.l.course.series?.art ?? null)) : null;
+      const pages = x.kind === "image" || x.kind === "video" ? 0 : (facts.get(x.key ?? "")?.pages ?? 0);
+      return {
+        id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
+        ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
+        ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
+        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
+      };
+    }),
+  );
+}

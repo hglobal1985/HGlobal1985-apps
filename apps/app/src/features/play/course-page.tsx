@@ -1,0 +1,207 @@
+/**
+ * 課程頁：打開 → 播 → 記時數 → 留言 → 報名，會員每天走最多的一頁。
+ * 手機：影片固定在最上面，內容從下面捲過；平板橫的和電腦：左邊影片和留言、右邊教材清單，各自捲。
+ */
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
+import { shareNoOf } from "@shared/share.ts";
+import type { CoursePage as Page, PageLesson } from "@shared/watch/course.ts";
+import { blocksOf } from "@shared/watch/steps.ts";
+import { api, refresh, useApi } from "@kit/data";
+import { go } from "@kit/layers";
+import { useSession } from "@kit/session";
+import { BoxWidth, useLayout, useTheme } from "@kit/theme";
+import { ErrorView, lazyPart, Screen, Section, SkeletonRows } from "@kit/ui";
+import { AddSheet } from "@/features/lists/add.tsx";
+import { scrollTo } from "@/features/social/talk/scroll-to";
+import { lessonWords } from "@/features/social/share.ts";
+import { LikersSheet } from "@/features/social/talk/likers.tsx";
+import { TalkSheet } from "@/features/social/talk/sheet.tsx";
+import { Talk } from "@/features/social/talk/talk.tsx";
+import { goOn } from "@/shell/go-on.ts";
+import type { ShortProps } from "@/shell/short.tsx";
+import { useSearch } from "@/shell/search.ts";
+import { Around, Photos } from "./course/about.tsx";
+import { denied } from "./course/denied.ts";
+import { Acts, Head, talksOf } from "./course/head.tsx";
+import { JoinMask } from "./course/join.tsx";
+import { openFile } from "./course/open.ts";
+import { About, People } from "./course/people.tsx";
+import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
+import { Tabs } from "./course/tabs.tsx";
+import { player, playing } from "./player/store.ts";
+import { PlayerSlot } from "./player/slot.tsx";
+
+export default function CoursePage({ id, path }: ShortProps) {
+  const { data, fail, reload } = useApi<Page>(`/courses/${id}`);
+  const search = useSearch();
+  if (data) return <Course key={id} page={data} search={search} />;
+  return (
+    <Screen title="課程" up="/find">
+      {fail ? <ErrorView fail={fail} onRetry={() => void reload()} /> : <SkeletonRows count={5} />}
+      <View aria-hidden id={path} />
+    </Screen>
+  );
+}
+
+/** 傳給站內聊天的好友。 */
+const Forward = lazyPart(() => import("@/features/chat/forward"));
+type Sheet = { kind: "add" | "talk" | "likers" | "send"; lesson: PageLesson | null };
+function Course({ page, search }: { page: Page; search: string }) {
+  const { card } = page;
+  const { sp, simple } = useTheme();
+  const l = useLayout();
+  const member = useSession().state === "member";
+  const box = useRef<ScrollViewInstance>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const ask = useMemo(() => new URLSearchParams(search), [search]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const asked = useAsked(page, ask);
+  const live = playing.use((n) => (n.on && n.track?.place === card.id ? (n.track.info?.lesson ?? null) : null));
+  const by = useMemo(() => new Map(page.lessons.map((x) => [x.id, x])), [page.lessons]);
+  const now = by.get(live ?? picked ?? asked ?? page.now ?? "") ?? page.lessons[0] ?? null;
+  const blocks = useMemo(() => blocksOf(page), [page]);
+  useOpened(card.id);
+  const from = useFrom(ask, asked);
+  useReady(now, card.id, asked, from);
+
+  const play = (x: PageLesson) => {
+    if (!x.gate.open) return denied(page, x.gate);
+    if (x.id === live) return player.toggle(); // 正在播的那一列再按一次：暫停、繼續
+    setPicked(x.id);
+    if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
+    const sec = x.id === asked && from.current !== null ? { sec: from.current, say: "從剛才那裡接著看" } : {};
+    from.current = null;
+    player.openLesson(x.id, { on: card.id, ...sec }).catch((e: unknown) => denied(page, e));
+  };
+  const looked = useRef(false);
+  useEffect(() => {
+    if (looked.current) return; // 只在剛打開的時候看一次
+    looked.current = true;
+    if (now && now.id === asked && now.gate.open && now.media && from.current !== null && goOn.take()) play(now);
+  });
+  const allTalk = () => go(`/course/${card.id}/comments`);
+  /** 簡單畫面：還沒有人留言就不放空的那一塊，按「留言」直接到留言頁。 */
+  const quiet = simple && !talksOf(page);
+  const toTalk = () => (quiet ? allTalk() : scrollTo(`talk-of-${card.id}`, "top"));
+  const can = now?.gate.open && now.media ? now : null;
+  const slot = (
+    <PlayerSlot
+      course={card.id}
+      title={now?.title ?? card.title}
+      up={page.up}
+      edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
+      pic={now?.pic ?? card.pic}
+      ratio={now?.media ? (now.pic?.ratio ?? null) : null}
+      ready={can && { lesson: can.id, seconds: can.seconds, pct: can.my?.done ? 0 : (can.my?.pct ?? 0) }}
+      onPlay={() => can && play(can)}
+      more={page.lessons.some((x) => x.media) ? undefined : { list: page.photos.flatMap((x) => x.pics).slice(0, 8), sec: page.photoSec }}
+      lock={card.gate.open ? null : <JoinMask page={page} />}
+    />
+  );
+  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} doc={ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} onSend={member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined} />;
+  const head = (
+    <>
+      <Head page={page} lesson={now} onAdd={() => setSheet({ kind: "add", lesson: null })} />
+      <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} onAdd={() => setSheet({ kind: "add", lesson: null })} />
+    </>
+  );
+  const talk = quiet ? null : (
+    <View id={`talk-of-${card.id}`} style={{ gap: sp(10) }}>
+      <Section title="留言" icon="ph-chat-circle" look="plain">
+        <Talk of={{ course: card.id }} to={card.gate.open ? spotFor(card, now) : null} why={talkShut(card)} when={() => (now ? secondNow(now.id) : null)} onSeek={seekTo(card.id)} first={simple ? 2 : 5} onAll={allTalk} onCount={paintCount(card.id)} />
+      </Section>
+    </View>
+  );
+  const more = (
+    <>
+      <About text={page.about} />
+      <People page={page} />
+      <Around page={page} />
+      <Photos list={page.photos} />
+    </>
+  );
+  /** 分兩邊時右邊教材清單多寬。 */
+  const side = l.width >= 1240 ? 440 : 380;
+  const sheets = sheet ? <Sheets page={page} sheet={sheet} onClose={() => setSheet(null)} /> : null;
+  if (l.split)
+    return (
+      <Screen title={card.title} bar={false} scroll={false} bare width="full">
+        <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
+          <Pane>
+            {slot}
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: l.gutter, gap: sp(16), paddingBottom: sp(40) }}>
+              {head}
+              {more}
+              {talk}
+            </ScrollView>
+          </Pane>
+          <ScrollView style={{ width: side, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ padding: sp(12), gap: sp(12), paddingBottom: sp(40) }}>
+            <BoxWidth.Provider value={side}>{list}</BoxWidth.Provider>
+          </ScrollView>
+        </View>
+        {sheets}
+      </Screen>
+    );
+  return (
+    <Screen title={card.title} bar={slot} scrollRef={box} onRefresh={() => refresh(`/courses/${card.id}`, "/comments")}>
+      {head}
+      {list}
+      {more}
+      {talk}
+      {sheets}
+    </Screen>
+  );
+}
+/** 左邊那一塊：告訴裡面的元件自己只有這麼寬。 */
+function Pane({ children }: { children: ReactNode }) {
+  const [w, setW] = useState(0);
+  return (
+    <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {w ? <BoxWidth.Provider value={w}>{children}</BoxWidth.Provider> : null}
+    </View>
+  );
+}
+
+function Sheets({ page, sheet: { kind, lesson }, onClose }: { page: Page; sheet: Sheet; onClose: () => void }) {
+  const { card } = page;
+  if (kind === "add") return <AddSheet what={lesson ? { kind: "lesson", id: lesson.id, on: card.id } : { kind: "course", id: card.id }} title={lesson?.title ?? card.title} onClose={onClose} />;
+  if (!lesson) return null;
+  if (kind === "send") return <Forward items={[{ text: lessonWords(lesson, card) }]} onClose={onClose} />;
+  if (kind === "likers") return <LikersSheet kind="play" id={lesson.play} onClose={onClose} />;
+  const at = { kind: "play" as const, id: lesson.play, lesson: lesson.id };
+  return <TalkSheet of={at} to={lesson.gate.open ? at : null} subtitle={lesson.title} when={() => secondNow(lesson.id)} onSeek={seekTo(card.id)} onCount={paintCount(card.id)} onClose={onClose} />;
+}
+
+/** 網址指定的那一筆（?3、?lesson=編號）；已經搬到別門課的直接換過去。 */
+function useAsked(page: Page, ask: URLSearchParams): string | null {
+  const no = shareNoOf(ask);
+  const id = ask.get("lesson");
+  const to = no === null ? undefined : page.moved[no];
+  useEffect(() => {
+    if (to) go(to, "replace");
+  }, [to]);
+  return page.lessons.find((x) => (no !== null && x.no === no) || x.id === id)?.id ?? null;
+}
+/** 網址後面的 at＝從影片的第幾秒開始（短影音的「看完整版」帶過來的，影片原始的秒數）；用過一次就照平常接著上次的地方。 */
+function useFrom(ask: URLSearchParams, asked: string | null): { current: number | null } {
+  const at = Number.parseInt(ask.get("at") ?? "", 10);
+  return useRef(asked && at >= 0 ? at : null);
+}
+/** 打開過這門課：記點閱、「學習中」的順序。 */
+function useOpened(id: string): void {
+  useEffect(() => {
+    const t = setTimeout(() => void api("POST", `/courses/${id}/open`).catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+  }, [id]);
+}
+/** 先把現在這一筆準備好，按下去馬上能播（省流量模式不做）。 */
+function useReady(l: PageLesson | null, course: string, asked: string | null, from: { current: number | null }): void {
+  const id = l?.media && l.gate.open ? l.id : null;
+  useEffect(() => {
+    const net = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection;
+    if (!id || net?.saveData) return;
+    const t = setTimeout(() => void player.ready(id, course, (id === asked && from.current) || undefined), 1200);
+    return () => clearTimeout(t);
+  }, [id, course, asked, from]);
+}

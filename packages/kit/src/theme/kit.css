@@ -1,0 +1,45 @@
+/* 全站共用的樣式：只放 React Native 的寫法做不到的（按下的回應、進出場動畫、捲動）。apps/app/app/_layout.tsx 載入一次。 */
+html, body, #root { height: 100%; }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+#root { display: flex; }
+#hg-layers { position: static; }
+a { color: inherit; text-decoration: none; }
+/* 整頁不可以兩指放大（杜杜龍永久規定）；看圖、一列幾張有自己的兩指手勢。 */
+html { touch-action: pan-x pan-y; }
+button, a, [role="button"], [role="link"], [role="tab"] { touch-action: manipulation; }
+input, textarea, select { font-family: inherit; }
+/* 按下去縮一下：只縮手指碰到的那一個，外面那層不跟著縮。 */
+[data-press] { transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); -webkit-touch-callout: none; }
+[data-press]:active:not(:has([data-press]:active)) { transform: scale(.955); transition-duration: .06s; }
+[data-press="row"]:active:not(:has([data-press]:active)) { transform: scale(.985); }
+:focus-visible { outline: 3px solid #F5C842; outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+/* 捲動區：電腦上細一點的捲軸，內容多寡改變時不會左右跳。 */
+[data-scroll] { overflow-anchor: none; overscroll-behavior: contain; }
+[data-scroll="main"] { scrollbar-gutter: stable; }
+@media (hover: hover) and (pointer: fine) { [data-scroll] { scrollbar-width: thin; } }
+@media (hover: none) { [data-scroll] { scrollbar-width: none; } [data-scroll]::-webkit-scrollbar { display: none; } }
+@keyframes hg-fade { from { opacity: 0 } }
+@keyframes hg-pop { from { opacity: 0; transform: translateY(8px) scale(.94) } }
+@keyframes hg-rise { from { opacity: 0; transform: translateY(14px) } }
+@keyframes hg-spin { to { transform: rotate(360deg) } }
+[data-spin] { animation: hg-spin 8s linear infinite; }
+[data-spin="off"] { animation-play-state: paused; }
+@keyframes hg-breathe { 50% { transform: scale(1.045) } }
+[data-breathe] { animation: hg-breathe 5s ease-in-out infinite; }
+[data-breathe="off"] { animation-play-state: paused; }
+@keyframes hg-shine { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+[data-in="fade"] { animation: hg-fade .2s ease-out both; }
+[data-in="pop"] { animation: hg-pop .28s cubic-bezier(.3, 1.5, .5, 1) both; }
+[data-in="rise"] { animation: hg-rise .32s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes hg-pill { 0% { transform: scale(.55, .7) } 60% { transform: scale(1.06, 1.04) } }
+[data-in="pill"] { animation: hg-pill .45s cubic-bezier(.3, 1.7, .5, 1) both; }
+[data-img] { transition: opacity .2s ease-out; }
+/* 照片、影片不讓人長按另存；可以下載的另外有下載鈕。 */
+img, video { -webkit-touch-callout: none; -webkit-user-drag: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+/* 上拉面板：從下面彈上來；拖曳、收起由 ui/sheet-motion.web.ts 接手。 */
+@keyframes hg-sheet { from { transform: translateY(100%) } }
+[data-in="sheet"] { animation: hg-sheet .42s cubic-bezier(.2, 1.1, .3, 1) both; will-change: transform; }
+@keyframes hg-glow { 50% { opacity: .5 } }
+[data-skeleton] { animation: hg-glow 1.3s ease-in-out infinite; }

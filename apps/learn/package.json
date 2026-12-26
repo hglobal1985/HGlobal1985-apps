@@ -1,0 +1,19 @@
+{
+  "name": "@hg/learn",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts' 'src/**/*.test.ts'",
+    "dev": "node --no-warnings dev/serve.mjs",
+    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@cloudflare/puppeteer": "^2.0.1",
+    "@jsquash/avif": "^2.1.1",
+    "opencc-js": "^1.4.2",
+    "pinyin-pro": "^3.29.5"
+  }
+}

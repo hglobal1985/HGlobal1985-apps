@@ -36,7 +36,7 @@ briefing() {
   git rev-parse --git-dir >/dev/null 2>&1 || return 0
   timeout 40 git fetch origin --prune --quiet 2>/dev/null
   echo "【開工簡報】"
-  for app in "行動大學|https://learn.hglobal1985.com/api/v2/version" "繳作業系統|https://homework.hglobal1985.com/api/version" "點餐系統|https://hglobal-join.hglobal1985-static.workers.dev/api/version"; do
+  for app in "行動大學|https://learn.hglobal1985.com/api/v2/version" "會員中心|https://id.hglobal1985.com/version" "繳作業系統|https://homework.hglobal1985.com/api/version" "點餐系統|https://hglobal-join.hglobal1985-static.workers.dev/api/version"; do
     name=${app%%|*}; url=${app#*|}
     sha=$(curl -s -m 5 "$url" 2>/dev/null | grep -o '"sha":"[0-9a-f]*"' | cut -d'"' -f4)
     if [ -n "$sha" ]; then
@@ -79,7 +79,7 @@ briefing() {
   else
     echo "- 最近 3 天沒有別的對話還沒合併的工作。"
   fi
-  echo "- 守則：開工第一步先開「草稿 PR」寫明要做什麼（GitHub 的 PR 清單＝大家共用的工作看板）；做完合併進 main。部署方式見 CLAUDE.md「部署」。"
+  echo "- 守則：開工第一步先開「草稿 PR」寫明要做什麼（GitHub 的 PR 清單＝大家共用的工作看板）；做完合併進 main。部署方式見 CLAUDE.md。"
 }
 trap 'briefing; install_deps' EXIT
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
@@ -95,7 +95,7 @@ head=$(git rev-parse HEAD)
 short=$(git rev-parse --short origin/main)
 
 if [ "$head" = "$origin" ]; then
-  echo "【自動同步】已是最新的 main（$short）。請遵守 CLAUDE.md「多個 AI 同時開發的協作守則」。"
+  echo "【自動同步】已是最新的 main（$short）。開工、合併、部署照 CLAUDE.md 做。"
   exit 0
 fi
 
@@ -112,5 +112,5 @@ if [ -z "$dirty" ] && [ "$ahead" = "0" ]; then
 fi
 
 echo "【自動同步】分支 $branch 比最新的 main（$short）落後 $behind 個提交、自己有 $ahead 個還沒合併的提交$( [ -n "$dirty" ] && echo "、而且有未提交的修改")。"
-echo "為了不弄丟東西，這次沒有自動更新。開工前請先處理：把 origin/main 合併進目前分支（衝突時兩邊的內容都要保留），或先把目前的成果合併進 main。部署前一定要用 npm run deploy -w @learn/launch。"
+echo "為了不弄丟東西，這次沒有自動更新。開工前請先處理：把 origin/main 合併進目前分支（衝突時兩邊的內容都要保留），或先把目前的成果合併進 main。部署只能用 CLAUDE.md 寫的指令。"
 exit 0

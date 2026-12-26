@@ -1,0 +1,10 @@
+{
+  "name": "@hg/kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --import ./scripts/plain.mjs --test 'tests/**/*.test.ts'"
+  }
+}

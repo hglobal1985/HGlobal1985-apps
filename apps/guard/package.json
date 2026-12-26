@@ -1,0 +1,11 @@
+{
+  "name": "@hg/guard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts'",
+    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs"
+  }
+}

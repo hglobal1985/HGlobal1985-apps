@@ -1,0 +1,213 @@
+/**
+ * 誰看得到（docs/new/06-誰看得到.md）：全站唯一的判斷，伺服器和前台都用這一支。
+ * 不要在別的地方自己判斷「能不能看」。
+ */
+import { UPGRADING_MSG } from "./errors.ts";
+import { KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
+
+/** 找課最上面的十列。 */
+export const HEADS = ["mine", "courses", "centers", "amway", "brands", "albums", "recipes", "files", "cloud", "homework"] as const;
+export type HeadKey = (typeof HEADS)[number];
+export const HEAD_LABEL: Record<HeadKey, string> = {
+  mine: "我的上台",
+  courses: "寰宇課程",
+  centers: "寰宇教育中心",
+  amway: "安麗官方資源",
+  brands: "安麗品牌館",
+  albums: "相簿",
+  recipes: "皇后鍋食譜",
+  files: "課程檔案下載",
+  cloud: "Line雲端頻道",
+  homework: "繳作業",
+};
+/** 課程只會放在這三列（中心主辦的課看它自己的系列；「寰宇教育中心」那一列只管首頁出不出現中心卡）。 */
+export type CourseHead = "courses" | "amway" | "brands";
+
+/** 一種身分看得到什麼。 */
+export type AudienceRule = {
+  heads: Record<HeadKey, boolean>;
+  /** `series:編號`、`brand:編號` → 看不看得到。沒寫過＝新的，只有事業經營者看得到。 */
+  bands: Record<string, boolean>;
+  /** 內容種類（topics.ts 的分色：公益、品牌產品、培訓事業…）→ false＝看不到。沒寫過＝看得到。 */
+  topics: Record<string, boolean>;
+  /** 額外可看：`course:編號`、`block:編號`、`lesson:編號`。 */
+  extra: string[];
+  /** 排除（最優先）。 */
+  deny: string[];
+};
+export type Audience = Record<MemberKind, AudienceRule>;
+
+const all = <K extends string>(keys: readonly K[], v: boolean): Record<K, boolean> => Object.fromEntries(keys.map((k) => [k, v])) as Record<K, boolean>;
+export const openRule = (): AudienceRule => ({ heads: all(HEADS, true), bands: {}, topics: {}, extra: [], deny: [] });
+/** 還沒設定過時用的：事業經營者全部；其他兩種看不到只給夥伴用的那幾列，系列與品牌一律先關著。 */
+export const DEFAULT_AUDIENCE: Audience = {
+  partner: openRule(),
+  consumer: { ...openRule(), heads: { ...all(HEADS, true), mine: false, centers: false, homework: false } },
+  outsider: { ...openRule(), heads: { ...all(HEADS, true), mine: false, centers: false, homework: false, cloud: false } },
+};
+
+/** 整理後台送來的設定：缺的補預設、認不得的丟掉。 */
+export function cleanAudience(v: unknown): Audience {
+  const src = (v && typeof v === "object" ? v : {}) as Record<string, Partial<AudienceRule> | undefined>;
+  const strs = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === "string" && /^(course|block|lesson):.{1,80}$/.test(s)))].slice(0, 2000) : []);
+  const flags = (x: unknown, ok: RegExp): Record<string, boolean> => Object.fromEntries(Object.entries((x ?? {}) as Record<string, unknown>).filter((e): e is [string, boolean] => ok.test(e[0]) && typeof e[1] === "boolean").slice(0, 2000));
+  return Object.fromEntries(
+    KINDS.map((k) => {
+      const d = DEFAULT_AUDIENCE[k];
+      const s = src[k] ?? {};
+      const heads = Object.fromEntries(HEADS.map((h) => [h, typeof s.heads?.[h] === "boolean" ? s.heads[h] : d.heads[h]])) as Record<HeadKey, boolean>;
+      return [k, { heads, bands: flags(s.bands, /^(series|brand):.{1,80}$/), topics: flags(s.topics, /^[\w-]{1,24}$/), extra: strs(s.extra), deny: strs(s.deny) } satisfies AudienceRule];
+    }),
+  ) as Audience;
+}
+
+/** 這一堂自己的設定：誰可以看。link_＝私密連結，不出現在清單，有連結的人才打得開。 */
+export const VIEW_SCOPES = ["all", "members", "hglobal", "center", "link_login", "link_guest"] as const;
+export type ViewScope = (typeof VIEW_SCOPES)[number];
+export const VIEW_SCOPE_LABEL: Record<ViewScope, string> = { all: "所有人含訪客", members: "所有會員", hglobal: "寰宇夥伴", center: "中心會員", link_login: "私密連結（需登入）", link_guest: "私密連結（訪客可）" };
+
+/** 判斷一堂課要用到的資料（目錄裡的課程就有這些欄位）。 */
+export type GateCourse = {
+  id: string;
+  /** draft＝還沒上架；archived＝下架封存（報過名、學過的人照常看）。 */
+  status: "draft" | "published" | "archived";
+  head: CourseHead;
+  series: string | null;
+  brands: readonly string[];
+  /** 屬於哪幾種內容（topics.ts 的 topicsOf）。 */
+  topics: readonly string[];
+  scope: ViewScope;
+  /** 最低獎銜的高度；0＝不限（指定邀請制一律 0，不看獎銜）。 */
+  minLevel: number;
+  minRankName: string | null;
+  presidentOk: boolean;
+  /** 要報名通過才打得開（有日期、有原價、指定邀請）；純教材不用。 */
+  needsEnroll: boolean;
+  /** 有原價或費用待定：報名是審核換來的，之後改嚴也照樣保留。 */
+  paid: boolean;
+};
+/** 教材自己的部分（沒有就只看課程）。 */
+export type GateLesson = { id: string; blockId: string | null; brands: readonly string[]; topics: readonly string[] };
+/** 這個人和這一堂的關係。 */
+export type GateFacts = {
+  /** 可以編這一堂的人（總部以外：中心的會長、音控、小編）、這一堂的幫手。 */
+  staff?: boolean;
+  /** 自己上台分享的。 */
+  mine?: boolean;
+  /** 報名通過了。 */
+  enrolled?: boolean;
+  /** 報名審核中。 */
+  pending?: boolean;
+  /** 學過（播放過）。 */
+  started?: boolean;
+  /** 是從連結直接打開的（私密連結要看這個）。 */
+  byLink?: boolean;
+};
+export type GateWhy = "draft" | "audience" | "login" | "partner" | "center" | "link" | "rank" | "enroll" | "pending" | "busy";
+export type GateResult = {
+  /** 會不會出現在清單、搜尋、短影音。 */
+  see: boolean;
+  /** 能不能播放、下載、放大看。 */
+  open: boolean;
+  why: GateWhy | null;
+  /** 鎖住時給會員看的一句話。 */
+  text: string;
+};
+
+const OPEN: GateResult = { see: true, open: true, why: null, text: "" };
+export const GATE_TEXT: Record<GateWhy, string> = {
+  draft: "這份內容還沒有上架",
+  audience: "這份內容目前沒有開放給你的身分",
+  login: "請先登入",
+  partner: "本內容只限寰宇夥伴瀏覽",
+  center: "本內容只限中心會員瀏覽",
+  link: "要有私密連結才能打開",
+  rank: "你的獎銜還不能觀看",
+  enroll: "報名後才能觀看，請按下方報名按鈕",
+  pending: "報名審核中，通過後就能觀看",
+  busy: UPGRADING_MSG,
+};
+const lock = (why: GateWhy, see: boolean, text = GATE_TEXT[why]): GateResult => ({ see, open: false, why, text });
+
+/** 這種身分看不看得到這一堂（後台「三種身分看得到什麼」）。短影音只看這一關（試看不看獎銜和報名）。 */
+export function audienceAllows(kind: MemberKind, c: GateCourse, l: GateLesson | null, a: Audience): boolean {
+  const r = a[kind];
+  const keys = [`course:${c.id}`, ...(l?.blockId ? [`block:${l.blockId}`] : []), ...(l ? [`lesson:${l.id}`] : [])];
+  if (keys.some((k) => r.deny.includes(k))) return false;
+  if (keys.some((k) => r.extra.includes(k))) return true;
+  if (!r.heads[c.head]) return false;
+  if ([...c.topics, ...(l?.topics ?? [])].some((t) => r.topics[t] === false)) return false;
+  const bands = bandsOf(c, l);
+  return !bands.length || bands.some((b) => r.bands[b] ?? kind === "partner");
+}
+/** 這一堂算在哪幾張卡（系列卡、品牌卡）底下：有一張開著就看得到。 */
+export function bandsOf(c: GateCourse, l: GateLesson | null): string[] {
+  const brands = (l?.brands.length ? l.brands : c.brands).map((b) => `brand:${b}`);
+  return c.head === "brands" && brands.length ? brands : c.series ? [`series:${c.series}`] : brands;
+}
+/** 只開了某個區塊或某一支教材時（額外可看），課程本身也要出現，不然沒有地方可以點。 */
+export function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
+  return !!inside && a[kind].extra.some((k) => inside.has(k)) && !a[kind].deny.includes(`course:${c.id}`);
+}
+/** 可不可以出現在短影音：上架的、不是私密連結、這種身分看得到。 */
+export const reelAllows = (kind: MemberKind, c: GateCourse, l: GateLesson, a: Audience): boolean => c.status === "published" && !isLink(c.scope) && audienceAllows(kind, c, l, a);
+
+type Who = Pick<Viewer, "kind" | "rankLevel" | "center" | "roles" | "unsure" | "founder">;
+
+/**
+ * 看不看得到、打不打得開。
+ * inside＝這門課裡面所有區塊與教材的代碼（`block:…`、`lesson:…`）；判斷整門課時給，判斷單一教材時不用。
+ */
+export function gate(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null = null): GateResult {
+  // 自己上台分享的、寰宇創辦人：一律直接看，不用報名。
+  if (f.mine || v?.founder) return OPEN;
+  const r = check(v, c, l, f, a, inside);
+  // 會員中心沒回答：不知道不等於沒有權限，原因一律說網站忙；還沒上架的照樣當作沒有這一堂。
+  return !r.open && v?.unsure && !["draft", "login", "enroll", "pending"].includes(r.why!) ? { ...r, why: "busy", text: GATE_TEXT.busy } : r;
+}
+
+function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null): GateResult {
+  const manages = !!f.staff || (!!v && isHq(v));
+  const known = !!f.enrolled || !!f.pending || !!f.started;
+  const listed = c.status === "published" && !isLink(c.scope);
+  if (!manages) {
+    if (c.status === "draft" || (c.status === "archived" && !known)) return lock("draft", false);
+    // 付費課的報名是審核換來的：身分、瀏覽範圍、獎銜之後怎麼改都照樣保留。
+    if (!(c.paid && f.enrolled)) {
+      const kind = kindOf(v);
+      if (!audienceAllows(kind, c, l, a) && !(l === null && extraInside(kind, c, a, inside))) return lock(v ? "audience" : "login", false);
+      const scoped = c.paid && known ? null : scopeCheck(v, c.scope, f);
+      if (scoped) return scoped;
+      if (c.minLevel > 0 && (v?.rankLevel ?? 0) < c.minLevel && !presidentPass(v, c)) {
+        const need = c.minRankName ? `${c.minRankName}以上${c.presidentOk ? "（會長也可以）" : ""}才能觀看` : GATE_TEXT.rank;
+        return v ? lock("rank", listed, need) : lock("login", listed, `登入後${need}`);
+      }
+    }
+  }
+  // 課程類一定要先報名，管理的人也一樣（杜杜龍 2026-11-22）；純教材不用。
+  if (c.needsEnroll && !f.enrolled) return lock(f.pending ? "pending" : "enroll", manages || listed);
+  return manages || listed ? OPEN : { ...OPEN, see: false };
+}
+const isLink = (s: ViewScope): boolean => s === "link_login" || s === "link_guest";
+/** 上架了，而且不是「只給網址」的：清單、搜尋、短影音只放這些。 */
+export const isListed = (c: { status: string; scope: ViewScope }): boolean => c.status === "published" && !isLink(c.scope);
+/** 這一堂勾了「會長也可以」，而他是會長。 */
+export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): boolean => c.presidentOk && !!v?.roles.some((r) => r.role === "president");
+
+/** 不在範圍內的人：清單和搜尋都看不到；從連結打開會看到標題、封面和原因。 */
+function scopeCheck(v: Who | null, scope: ViewScope, f: GateFacts): GateResult | null {
+  switch (scope) {
+    case "all":
+      return null;
+    case "members":
+      return v ? null : lock("login", false);
+    case "hglobal":
+      return !v ? lock("login", false) : v.kind === "partner" ? null : lock("partner", false);
+    case "center":
+      return !v ? lock("login", false) : v.center ? null : lock("center", false);
+    case "link_login":
+      return !f.byLink && !f.enrolled ? lock("link", false) : v ? null : lock("login", false);
+    case "link_guest":
+      return !f.byLink && !f.enrolled ? lock("link", false) : null;
+  }
+}

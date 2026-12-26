@@ -1,0 +1,193 @@
+/** 中心頁：課表、海報、封面、地址停車、訂閱點閱、誰可以改。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type CenterFacts, type CenterPage, addressKey, cleanCenterTabs, parkingFrom, twDay } from "../src/shared.ts";
+import { cardOf, worldWithPages } from "./cards.ts";
+import { type World, world } from "./world.ts";
+import { encodePng } from "../src/domains/media/image.ts";
+
+/** 一張小圖；n 不一樣，內容就不一樣。 */
+const png = (n: number) => encodePng({ data: new Uint8ClampedArray(40 * 30 * 4).fill(n * 20), width: 40, height: 30 }) as unknown as BodyInit;
+const send = async (w: World, who: string, method: string, path: string, body: BodyInit | null = null) => {
+  const res = await w.as(who).raw(`/api/v3${path}`, { method, body });
+  return { status: res.status, body: (await res.json()) as any };
+};
+const month = (n: number): string => {
+  const [y, m] = twDay().split("-").map(Number) as [number, number];
+  const k = y * 12 + m - 1 + n;
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`;
+};
+const page = async (w: World, who: string, id = "u1") => (await w.as(who).get<CenterPage>(`/centers/${id}`)).body;
+/** 一般會員可以先看到舊的、背後再更新：等更新好再看。 */
+const later = async (w: World, who: string, id = "u1") => {
+  w.env.MEMORY!.versionsAt = 0;
+  await page(w, who, id);
+  await w.drain();
+  return page(w, who, id);
+};
+
+test("中心頁：分頁照設定、總部只有交通方式和照片；地址停車登入才看得到", async () => {
+  const w = await worldWithPages();
+  w.env.DB.raw.exec("INSERT INTO center_info (unit_id, address, parking_json, updated_at) VALUES ('u1', '示範市一路 1 號', '[{\"name\":\"示範停車場\",\"url\":\"https://maps.example/1\",\"min\":3}]', '')");
+  const a = await page(w, "partner");
+  assert.deepEqual([a.name, a.path, a.tabs.map((t) => t.label)], ["示範一中心", "/901", ["課表", "EDM", "重播", "相簿"]], "沒有附件就不放附件那一頁");
+  assert.deepEqual(a.place, { address: "示範市一路 1 號", mapUrl: "", parking: [{ name: "示範停車場", url: "https://maps.example/1", min: 3 }], listId: null });
+  assert.equal((await page(w, "guest")).place, null);
+  assert.deepEqual(a.soon.map((x) => x.id), ["c-class", "c-invite"], "快到的在前");
+  assert.deepEqual((await page(w, "partner", "hq")).tabs.map((t) => t.key), ["way", "edm", "album"]);
+  assert.equal((await w.as("partner").get("/centers/u9")).status, 404);
+  assert.deepEqual((await w.as("guest").get("/centers")).body.centers.map((x: any) => x.id), ["hq", "u1", "u2", "u3"]);
+  const tabs = cleanCenterTabs({ list: [{ key: "edm", label: "海報" }, { key: "schedule", hidden: true }, { key: "x" }] }).list;
+  assert.deepEqual(tabs.map((t) => `${t.key}:${t.label}:${t.hidden}`), ["edm:海報:false", "schedule:課表:true", "replay:重播:false", "files:附件:false", "album:相簿:false"]);
+  const card = await cardOf(w, "/901");
+  assert.deepEqual([card.title, card.about], ["示範一中心 | 寰宇行動大學 🎓", "📍 示範市一路 1 號"]);
+});
+
+test("重播、附件：這個中心主辦的教材，新的在前；看不到的不列", async () => {
+  const w = await world();
+  const list = (await w.as("partner").get("/centers/u1/lessons")).body;
+  assert.deepEqual(list.items.map((x: any) => x.id), ["l-inv1", "l-class1"]);
+  assert.equal(list.next, null);
+  assert.deepEqual((await w.as("partner").get("/centers/u1/lessons?kind=files")).body.items, []);
+  w.env.DB.raw.exec("INSERT INTO attachments (id, lesson_id, name, kind, type, url, by_id, created_at) VALUES ('f9', 'l-class1', '講義', 'link', 'url', 'https://example.com/a', 'super', ''); UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  assert.ok((await page(w, "super")).tabs.some((t) => t.key === "files"));
+  assert.deepEqual((await w.as("super").get("/centers/u1/lessons?kind=files")).body.items.map((x: any) => x.id), ["l-class1"]);
+});
+
+test("課表：會長、音控、總部可以上傳；新月份等一分鐘通知訂閱的人，換圖不通知；可以復原", async () => {
+  const w = await world();
+  const now = month(0);
+  await w.as("newbie").post("/follow", { kind: "center", id: "u1" });
+  await w.as("sound").post("/follow", { kind: "center", id: "u1" });
+  await w.drain(true);
+  w.env.DB.raw.exec("DELETE FROM notices; DELETE FROM jobs");
+  assert.equal((await send(w, "partner", "PUT", `/centers/u1/schedules/${now}`, png(1))).status, 403);
+  assert.equal((await send(w, "sound", "PUT", `/centers/u2/schedules/${now}`, png(1))).status, 403, "別的中心不行");
+  assert.equal((await send(w, "sound", "PUT", "/centers/u1/schedules/2026-13", png(1))).status, 400);
+  const up = await send(w, "sound", "PUT", `/centers/u1/schedules/${now}`, png(1));
+  assert.equal(up.status, 200);
+  assert.deepEqual((await page(w, "sound")).schedules.map((x) => x.ym), [now]);
+  const job = w.one("SELECT key, kind, run_at FROM jobs WHERE kind = 'centers.announce'");
+  assert.ok(Date.parse(job.run_at) - Date.now() > 50_000, "等一分鐘");
+  const runNow = async () => {
+    w.env.DB.raw.exec("UPDATE jobs SET run_at = '2026-01-01T00:00:00.000Z'");
+    w.push.sent.push({ job: job.key });
+    await w.drain(true);
+  };
+  await runNow();
+  const got = w.all("SELECT member_id AS m, title, link FROM notices WHERE type = 'broadcast'");
+  assert.deepEqual(got.map((x) => [x.m, x.link]), [["newbie", "/901"]], "上傳的人自己不收");
+  assert.match(got[0]!.title, /^示範一中心 \d+ 年 \d+ 月課表上架$/);
+  // 換圖：不再通知；復原＝回到第一張
+  const again = await send(w, "president", "PUT", `/centers/u1/schedules/${now}`, png(2));
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM jobs WHERE kind = 'centers.announce' AND status = 'wait'").n, 0);
+  const key1 = w.one("SELECT pic_key FROM center_schedules").pic_key;
+  await w.drain();
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM file_trash").n, 1, "舊的那一張進回收桶");
+  assert.equal((await w.as("president").post(`/undo/${again.body.undo.id}`)).status, 200);
+  await w.drain();
+  assert.notEqual(w.one("SELECT pic_key FROM center_schedules").pic_key, key1);
+  assert.deepEqual(w.all("SELECT key FROM file_trash").map((r) => r.key), [key1], "拿掉的換成第二張");
+  // 刪除：通知一起收回；復原又回來
+  const gone = (await w.as("sound").del(`/centers/u1/schedules/${now}`)).body;
+  assert.deepEqual([(await page(w, "sound")).schedules.length, w.one("SELECT COUNT(*) AS n FROM notices WHERE type = 'broadcast'").n], [0, 0]);
+  await w.as("sound").post(`/undo/${gone.undo.id}`);
+  assert.equal((await page(w, "sound")).schedules.length, 1);
+  // 補以前的課表不通知
+  await send(w, "sound", "PUT", "/centers/u1/schedules/2020-05", png(3));
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM jobs WHERE kind = 'centers.announce' AND status = 'wait'").n, 0);
+  const board = (await w.as("secretary").get(`/admin/schedules?month=${now}`)).body;
+  assert.deepEqual(board.centers.map((x: any) => [x.id, Object.keys(x.months)]), [["u1", [now]], ["u2", []], ["u3", []]]);
+  assert.equal(board.centers[0].months[now].by, "音控範例");
+  assert.equal((await w.as("president").get("/admin/schedules")).status, 403);
+});
+
+test("海報：沒有日期的剛傳的在前，課程海報日期照課程；可以改日期、刪除、復原", async () => {
+  const w = await world();
+  w.env.DB.raw.exec("UPDATE courses SET edm_key = 'edm/c/x.jpg' WHERE id = 'c-class'; UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  const a = await send(w, "president", "POST", "/centers/u1/photos/edm?on=2027-03-01", png(1));
+  const b = await send(w, "president", "POST", "/centers/u1/photos/edm", png(2));
+  assert.deepEqual([a.status, a.body.photo.on, b.body.photo.on], [200, "2027-03-01", null]);
+  assert.deepEqual((await page(w, "president")).posters.map((p) => [p.id, p.on]), [[b.body.photo.id, null], [a.body.photo.id, "2027-03-01"], ["c-c-class-edm", "2027-01-10"]]);
+  assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-31", text: "春季說明會" })).body.photo.on, null, "沒有這一天就不收");
+  assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-30" })).body.photo.on, "2027-04-30");
+  assert.equal((await page(w, "president")).posters[0]!.text, "春季說明會");
+  assert.equal((await w.as("sound").put(`/centers/u2/photos/${b.body.photo.id}`, { on: null })).status, 403);
+  const gone = (await w.as("president").del(`/centers/u1/photos/${b.body.photo.id}`)).body;
+  assert.equal((await page(w, "president")).posters.length, 2);
+  await w.as("president").post(`/undo/${gone.undo.id}`);
+  assert.equal((await page(w, "president")).posters.length, 3);
+  // 封面照片：可以排順序，第一張是預覽圖
+  const c1 = (await send(w, "president", "POST", "/centers/u1/photos/cover", png(3))).body.photo;
+  const c2 = (await send(w, "president", "POST", "/centers/u1/photos/cover", png(4))).body.photo;
+  await w.as("president").put("/centers/u1/photos/order", { ids: [c2.id, c1.id] });
+  assert.deepEqual((await later(w, "guest")).covers.map((x) => x.src), [c2.pic.src, c1.pic.src]);
+  // 封面放了短片：刪掉時短片檔也一起進回收桶，復原就一起拿回來
+  const clip = await w.as("president").raw(`/api/v3/photos/${c2.id}/video?seconds=5`, { method: "PUT", headers: { "content-type": "video/mp4" }, body: png(5) as BodyInit });
+  assert.equal(clip.status, 200);
+  const bin = () => (w.env.DB.raw.prepare("SELECT key FROM file_trash WHERE reason = 'deleted'").all() as { key: string }[]).filter((x) => x.key.endsWith(".mp4")).length;
+  const drop = (await w.as("president").del(`/centers/u1/photos/${c2.id}`)).body;
+  await w.drain();
+  assert.equal(bin(), 1);
+  await w.as("president").post(`/undo/${drop.undo.id}`);
+  assert.deepEqual([bin(), (await later(w, "guest")).covers[0]!.src], [0, c2.pic.src]);
+  assert.equal((await w.as("president").put("/centers/u1/info", { shownName: "一中心" })).status, 403, "名字只有總部能改");
+  await w.as("secretary").put("/centers/u1/info", { shownName: "一中心" });
+  const p = await later(w, "guest");
+  assert.deepEqual([p.name, p.unitName], ["一中心", "示範一中心"]);
+});
+
+test("停車：同一個地址的中心一起改；用清單的跟著清單變，步行分鐘自己填", async () => {
+  const w = await world();
+  assert.equal(addressKey("臺北市 一路１號（3樓）"), addressKey("台北市一路1號"));
+  assert.deepEqual(parkingFrom([{ name: "甲", url: "https://a", min: null }, { name: "新乙", url: "https://b", min: null }], [{ name: "甲", url: "", min: 2 }, { name: "乙", url: "https://b", min: 5 }]).map((x) => x.min), [2, 5]);
+  const as = w.as("secretary");
+  await as.put("/centers/u1/info", { address: "台北市一路1號3樓" });
+  await as.put("/centers/u2/info", { address: "臺北市一路 1 號 3 樓" });
+  const r = (await as.put("/centers/u1/info", { parking: [{ name: "甲停車場", url: "https://maps.example/a", min: 4 }, { name: "壞網址", url: "javascript:1", min: 99 }] })).body;
+  assert.deepEqual([r.also, r.info.parking[1]], [["示範二中心"], { name: "壞網址", url: "", min: null }]);
+  assert.equal((await later(w, "partner", "u2")).place!.parking.length, 2);
+  await as.put("/centers/u3/info", { address: "台北市一路1號 3樓" });
+  assert.equal((await later(w, "partner", "u3")).place!.parking.length, 2, "同地址的直接沿用");
+  const list = (await as.post("/admin/parking-lists", { name: "一路附近", spots: [{ name: "甲停車場", url: "https://maps.example/a" }] })).body;
+  await as.put("/centers/u1/info", { listId: list.id });
+  assert.deepEqual((await later(w, "partner")).place!.parking, [{ name: "甲停車場", url: "https://maps.example/a", min: 4 }]);
+  const edit = (await as.put(`/admin/parking-lists/${list.id}`, { spots: [{ name: "甲停車場（新）", url: "https://maps.example/a" }, { name: "乙停車場", url: "" }] })).body;
+  assert.deepEqual((await later(w, "partner")).place!.parking.map((x) => [x.name, x.min]), [["甲停車場（新）", 4], ["乙停車場", null]]);
+  await as.post(`/undo/${edit.undo.id}`);
+  assert.deepEqual((await later(w, "partner")).place!.parking.map((x) => x.name), ["甲停車場"]);
+  assert.deepEqual((await w.as("president").get("/parking-lists")).body.lists.map((l: any) => [l.name, l.used.length]), [["一路附近", 3]]);
+  await as.del(`/admin/parking-lists/${list.id}`);
+  assert.deepEqual([(await later(w, "partner")).place!.listId, (await later(w, "partner")).place!.parking.length], [null, 1], "清單刪掉，中心留著自己的");
+  assert.equal((await w.as("president").post("/admin/parking-lists", { name: "x" })).status, 403);
+});
+
+test("訂閱和點閱都是真的數字；按過再取消也不會重複通知", async () => {
+  const w = await world();
+  assert.deepEqual((await w.as("partner").post("/follow", { kind: "center", id: "u1" })).body, { on: true, n: 1 });
+  assert.deepEqual((await w.as("newbie").post("/follow", { kind: "center", id: "u1" })).body, { on: true, n: 2 });
+  assert.deepEqual((await w.as("partner").post("/follow", { kind: "center", id: "u1", on: false })).body, { on: false, n: 1 });
+  assert.equal((await w.as("guest").post("/follow", { kind: "center", id: "u1" })).status, 401);
+  assert.equal((await w.as("partner").post("/follow", { kind: "center", id: "u9" })).status, 404);
+  assert.equal((await w.as("partner").post("/follow", { kind: "x", id: "u1" })).status, 400);
+  for (let i = 0; i < 3; i++) await w.as("guest").post("/view", { kind: "center", id: "u1" });
+  await w.drain();
+  const p = await page(w, "newbie");
+  assert.deepEqual([p.follow, p.views], [{ on: true, n: 1 }, 3]);
+});
+
+test("後台「中心頁的資料」：名字、地址、照片、短網址，缺什麼看得出來；只有總部打得開", async () => {
+  const w = await worldWithPages();
+  const facts = async () => (await w.as("secretary").get("/admin/centers")).body.items as CenterFacts[];
+  const one = (await facts()).find((x) => x.id === "u1")!;
+  assert.deepEqual([one.unitName !== "", one.path.startsWith("/"), one.parking], [true, true, 0]);
+  await w.as("secretary").put("/centers/u1/info", { address: "某市新路 9 號" });
+  await send(w, "secretary", "POST", "/centers/u1/photos/cover", png(3));
+  const now = (await facts()).find((x) => x.id === "u1")!;
+  assert.deepEqual([now.address, now.photos, !!now.pic], ["某市新路 9 號", one.photos + 1, true]);
+  assert.equal((await w.as("partner").get("/admin/centers")).status, 403);
+  // 可以改的人才拿得到短片的上限。
+  assert.deepEqual([(await page(w, "secretary")).clip, (await later(w, "partner")).clip], [{ sec: 60, mb: 25 }, undefined]);
+});

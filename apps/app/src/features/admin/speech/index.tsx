@@ -1,0 +1,63 @@
+/** 逐字稿：現在做到哪、額度還剩多少、每一支的狀態；先做哪一些、停下來、再試都按了就生效。 */
+import { useState } from "react";
+import { View } from "react-native";
+import { useApi } from "@kit/data";
+import { useTheme } from "@kit/theme";
+import { ErrorView, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
+import type { SpeechBoard, SpeechGroup, SpeechRow } from "@shared/speech.ts";
+import { AdminScreen } from "../screen.tsx";
+import { Cols } from "../setting/cols.tsx";
+import { Groups } from "./groups.tsx";
+import { Now, Running, Used } from "./now.tsx";
+import { again, BASE, type What } from "./part.ts";
+import { type Only, Rows } from "./rows.tsx";
+
+const OneSheet = lazyPart(() => import("./one-sheet"));
+const GroupSheet = lazyPart(() => import("./group-sheet"));
+const PaySheet = lazyPart(() => import("./pay-sheet"));
+const TABS = [
+  { key: "one", label: "每一支" },
+  { key: "series", label: "系列" },
+  { key: "course", label: "課程" },
+  { key: "center", label: "中心" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+export type By = Exclude<Tab, "one">;
+
+export default function SpeechPage() {
+  const { sp } = useTheme();
+  const { data: b, fail, loading, reload } = useApi<SpeechBoard>(BASE, { fresh: 0, poll: 15 });
+  const [tab, setTab] = useState<Tab>("one");
+  const [only, setOnly] = useState<Only | null>(null);
+  const [one, setOne] = useState<SpeechRow | null>(null);
+  const [group, setGroup] = useState<{ g: SpeechGroup; by: By } | null>(null);
+  const [pay, setPay] = useState<What | null>(null);
+  return (
+    <AdminScreen code="speech" onRefresh={again}>
+      {loading ? (
+        <SkeletonRows />
+      ) : !b ? (
+        <ErrorView fail={fail!} onRetry={reload} />
+      ) : (
+        <Cols
+          left={
+            <>
+              <Now b={b} onPay={() => setPay({ all: true })} />
+              <Used b={b} />
+              {b.running.length ? <Running list={b.running} onOpen={setOne} /> : null}
+            </>
+          }
+          right={
+            <View style={{ gap: sp(12) }}>
+              <SegmentTabs options={TABS.map((t) => ({ ...t }))} value={tab} onChange={(t) => (setTab(t), setOnly(null))} perRow={4} />
+              {tab === "one" ? <Rows b={b} only={only} onAll={() => setOnly(null)} onOpen={setOne} /> : <Groups key={tab} by={tab} onOpen={(g) => setGroup({ g, by: tab })} />}
+            </View>
+          }
+        />
+      )}
+      {one ? <OneSheet row={one} onPay={setPay} onClose={() => setOne(null)} /> : null}
+      {group ? <GroupSheet {...group} onPay={setPay} onEach={() => (setTab("one"), setOnly({ by: group.by, id: group.g.id, title: group.g.title }))} onClose={() => setGroup(null)} /> : null}
+      {pay ? <PaySheet what={pay} b={b} onClose={() => setPay(null)} /> : null}
+    </AdminScreen>
+  );
+}

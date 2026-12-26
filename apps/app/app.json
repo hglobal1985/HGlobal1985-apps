@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "寰宇大學",
+    "slug": "learn",
+    "scheme": "learn",
+    "version": "3.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "plugins": [
+      "expo-router",
+      "expo-document-picker",
+      "expo-secure-store",
+      "expo-web-browser",
+      ["expo-video", { "supportsBackgroundPlayback": true, "supportsPictureInPicture": true }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "backgroundColor": "#F8F6F0", "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#000000" } }]
+    ],
+    "experiments": { "chunking": { "mode": "granular" } },
+    "web": { "bundler": "metro", "output": "single", "name": "寰宇行動大學", "lang": "zh-Hant" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hglobal1985.learn",
+      "buildNumber": "1",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false },
+      "entitlements": { "keychain-access-groups": ["$(AppIdentifierPrefix)com.hglobal1985.shared"] }
+    },
+    "android": { "package": "com.hglobal1985.learn", "versionCode": 1, "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#00481A" } },
+    "extra": { "appleTeamId": "4W7QRTXN5Y" }
+  }
+}

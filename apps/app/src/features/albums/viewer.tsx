@@ -1,0 +1,99 @@
+/**
+ * 放大看照片（全站共用）：左右換張、縮圖檢視、照片資訊、存到手機、分享、喜歡。短片直接播。
+ * 工具列的順序照杜杜龍 2026-12-09 定案：左上角關閉，右邊縮圖檢視、資訊、下載、分享。
+ */
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { api, errorText, mutate, useApi } from "@kit/data";
+import { go } from "@kit/layers";
+import { useSession } from "@kit/session";
+import { useTheme } from "@kit/theme";
+import { askLogin, BottomSheet, flashText, IconButton, lazyPart, Lightbox, Menu, type MenuItem, saveImage, shareIcon, Text } from "@kit/ui";
+import { count } from "@shared/text.ts";
+import type { ShotInfo } from "@shared/walk/album.ts";
+import { did } from "../achieve/did.ts";
+import { player } from "../play/player/store.ts";
+import { AddSheet } from "../lists/add.tsx";
+import { ShareSheet } from "../share/share-button.tsx";
+
+const Info = lazyPart(() => import("./info"));
+
+export type ViewShot = { id: string; src: string; title: string; video?: string | null; /** 剛剛用多寬顯示它（先墊著，不會黑一下）。 */ w?: number; /** 這一張自己的網址（相簿裡的位置）；有給才能分享。 */ path?: string };
+export type PhotoViewerProps = {
+  shots: readonly ViewShot[];
+  start?: number;
+  onClose: () => void;
+  onIndex?: (i: number) => void;
+  /** 有權限的人多出來的「⋯」（改日期、刪除）。 */
+  more?: (shot: ViewShot) => (MenuItem | null | false)[];
+  /** 「縮圖檢視」打開哪一本相簿；"here"＝後面那一頁就是這一本，關掉就好。沒給就在原地排成一格一格。 */
+  album?: string;
+};
+export default function PhotoViewer({ shots, start, onClose, onIndex, more, album }: PhotoViewerProps) {
+  const [at, setAt] = useState(start ?? 0);
+  const video = !!shots[at]?.video;
+  // 全站同時只有一個在播：看短片時，正在播的課先停。
+  useEffect(() => {
+    if (video) player.pause();
+  }, [video]);
+  return (
+    <Lightbox
+      items={shots.map((s) => ({ url: s.src, caption: s.title, video: s.video, w: s.w }))}
+      start={start}
+      onClose={onClose}
+      onIndex={(i) => {
+        setAt(i);
+        onIndex?.(i);
+      }}
+      onGrid={album === "here" ? onClose : album ? () => go(album) : undefined}
+      actions={(_, i) => (shots[i] ? <Tools key={shots[i].id} shot={shots[i]} more={more?.(shots[i]) ?? []} /> : null)}
+      foot={(_, i) => (shots[i] ? <Like key={shots[i].id} id={shots[i].id} /> : null)}
+    />
+  );
+}
+function Tools({ shot, more }: { shot: ViewShot; more: (MenuItem | null | false)[] }) {
+  const { c } = useTheme();
+  const { data } = useApi<ShotInfo>(`/photos/${shot.id}`);
+  const [open, setOpen] = useState<"info" | "share" | "list" | null>(null);
+  useEffect(() => void api("POST", "/view", { kind: "photo", id: shot.id }).catch(() => undefined), [shot.id]);
+  return (
+    <View style={{ flexDirection: "row" }}>
+      <IconButton icon="information-circle-outline" label="照片資訊" color={c.textOnAccent} onPress={() => setOpen("info")} />
+      <IconButton
+        icon="download-outline"
+        label="存到手機"
+        color={c.textOnAccent}
+        onPress={() => {
+          did("download_image");
+          void saveImage(shot.video ?? shot.src, shot.title);
+        }}
+      />
+      {shot.path ? <IconButton icon={shareIcon()} label="分享" color={c.textOnAccent} onPress={() => setOpen("share")} /> : null}
+      <Menu items={[{ label: "加入清單", icon: "add-circle-outline", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
+      {open === "info" ? (
+        <BottomSheet title="照片資訊" onClose={() => setOpen(null)}>
+          <Info data={data} />
+        </BottomSheet>
+      ) : null}
+      {open === "list" ? <AddSheet what={{ kind: "photo", id: shot.id }} title={shot.title} onClose={() => setOpen(null)} /> : null}
+      {open === "share" && shot.path ? <ShareSheet title={shot.title} url={shot.path} onClose={() => setOpen(null)} /> : null}
+    </View>
+  );
+}
+function Like({ id }: { id: string }) {
+  const { c } = useTheme();
+  const { viewer } = useSession();
+  const url = `/photos/${id}`;
+  const { data } = useApi<ShotInfo>(url);
+  const like = () => {
+    if (!viewer) return void askLogin("登入後就能按喜歡");
+    const on = !data?.liked;
+    void mutate<ShotInfo, unknown>(url, (d) => ({ ...d, liked: on, likes: Math.max(0, d.likes + (on ? 1 : -1)) }), () => api("POST", "/like", { kind: "photo", id, on })).catch((e) => flashText(errorText(e), "bad"));
+  };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      {data?.likes ? <Text style={{ color: c.textOnAccent }}>{count(data.likes)}</Text> : null}
+      <IconButton icon={data?.liked ? "heart" : "heart-outline"} label={data?.liked ? "取消喜歡" : "喜歡"} color={data?.liked ? c.danger : c.textOnAccent} onPress={like} />
+    </View>
+  );
+}

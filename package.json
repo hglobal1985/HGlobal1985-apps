@@ -10,7 +10,15 @@
     "apps/homework-api",
     "apps/homework-app",
     "apps/hglobal-join",
-    "packages/ui"
+    "packages/ui",
+    "apps/learn",
+    "apps/app",
+    "apps/id",
+    "apps/guard",
+    "packages/shared",
+    "packages/kit",
+    "packages/member-kit",
+    "packages/devkit"
   ],
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -21,6 +29,8 @@
   },
   "scripts": {
     "lint": "eslint apps",
-    "check:all": "node scripts/check-all.mjs"
+    "check:all": "node scripts/check-all.mjs",
+    "check:new": "node scripts/check-new.mjs",
+    "dev:learn": "node --no-warnings apps/learn/dev/serve.mjs"
   }
 }

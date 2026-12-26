@@ -1,0 +1,13 @@
+{
+  "name": "@hg/id",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts' 'src/**/*.test.ts'",
+    "dev": "node --no-warnings dev/serve.mjs",
+    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs",
+    "restore": "NODE_USE_ENV_PROXY=1 node --no-warnings scripts/restore.mjs"
+  }
+}

@@ -1,0 +1,28 @@
+/** 整個舞台：上方分頁、第一支（連播放器）、時間軸、底部五個分頁。伺服器直接把它寫進網頁。 */
+import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
+import type { ReelEntry, ReelFeed, ReelTab } from "../../../../packages/shared/src/stage.ts";
+import { BUG, icon } from "./icons.ts";
+import { entryHtml, isReel } from "./insert.ts";
+import { playerHtml, reelHtml } from "./reel.ts";
+import { cssUrl, esc } from "./text.ts";
+
+/** 底部五個分頁。unread＝聊天的未讀數（99 以上寫 99+）；inside＝在分頁裡面的某一頁，亮著的那一顆多一個返回小箭頭。 */
+export function navHtml(on: TabKey | null, unread = 0, inside = false): string {
+  const n = unread > 99 ? "99+" : unread > 0 ? String(unread) : "";
+  return `<nav class="nv${inside ? " in" : ""}" aria-label="主選單"><p><img src="/mark.webp?v=1" alt="">寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span></a>`).join("")}</div></nav>`;
+}
+
+export const REEL_TABS: readonly (readonly [ReelTab, string])[] = [["subs", "訂閱"], ["for", "推薦"], ["center", "中心"]];
+const topHtml = (tab: ReelTab) => `<div class="tp">${REEL_TABS.map(([k, t]) => `<button type="button" data-a="tab" data-t="${k}"${k === tab ? ' class="on" aria-current="true"' : ""}>${t}</button>`).join("")}<div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
+
+/** 一頁（影片或穿插頁）。 */
+export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));
+
+/** origin＝本站網址（YouTube 要核對）；ios＝這台是不是蘋果手機平板（串流可以直接寫網址）。 */
+export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?: number; /** 先不要放播放器（App 在別的分頁先準備好、藏著的）。 */ still?: boolean; /** 沒有登入：簡單畫面就不放「清單」。 */ guest?: boolean };
+export function stageHtml(v: StageView): string {
+  const { lost } = v.feed;
+  const one = lost ? undefined : v.feed.items[0];
+  const back = isReel(one) ? one.tiny ?? one.poster : null;
+  return `<div id="stage" class="sg${v.guest ? " gu" : ""}" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) && !v.still ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div>${lost ? `<div class="em"><b>${esc(lost)}</b></div>` : ""}</div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
+}

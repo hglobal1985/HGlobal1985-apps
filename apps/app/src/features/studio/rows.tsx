@@ -1,0 +1,187 @@
+/** 一列一列的教材：可以拖、點了打開設定；每個區塊最下面都有「＋」。每一列只看自己那一筆，200 多筆也不會卡。 */
+import { memo, useRef } from "react";
+import { View, type HostInstance } from "react-native";
+import { useTheme, shadow } from "@kit/theme";
+import { Icon, Menu, Press, Text, type IconName } from "@kit/ui";
+import { FULL, groupsOf } from "@shared/studio.ts";
+import { dayText } from "@shared/time.ts";
+import { blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
+import { useDesk, useDoc } from "./desk.ts";
+import { useDrag } from "./drag";
+import { dropAt, hasAdd, type Slot } from "./order.ts";
+import { Thumb } from "./thumb.tsx";
+
+const readSlot = (s: string | null): Slot | null => (s ? { kind: s[0] === "l" ? "lesson" : s[0] === "b" ? "block" : "add", id: s.slice(2) } : null);
+/** 離畫面很遠的列先不畫（瀏覽器自己處理），高度先當作 80。 */
+const FAR = { contentVisibility: "auto", containIntrinsicSize: "auto 80px" } as object;
+
+export function Rows() {
+  const desk = useDesk();
+  const { c, sp } = useTheme();
+  const box = useRef<HostInstance>(null);
+  const order = useDoc((d) => d.order);
+  const blocks = useDoc((d) => d.blocks);
+  const all = desk.course.use((x) => x.can.materials);
+  useDrag(box, {
+    lifted: `${shadow.lift}, 0px 0px 0px 2.5px ${c.gold}`,
+    can: (slot) => all && slot.startsWith("l:"),
+    fits: (slot, before) => dropAt(desk.doc, slot.slice(2), readSlot(before)) !== null,
+    drop: (slot, before) => desk.sort(dropAt(desk.doc, slot.slice(2), readSlot(before))),
+    step: (slot, by) => stepLesson(desk, slot.slice(2), by),
+  });
+  const groups = groupsOf(order);
+  let no = 0;
+  return (
+    <View ref={box} style={{ paddingHorizontal: sp(8) }}>
+      {groups.flatMap((g) => [
+        g.block ? <BlockHead key={`b:${g.block}`} id={g.block} n={g.lessons.length} /> : null,
+        ...g.lessons.map((id) => <LessonRow key={id} id={id} no={g.block === FULL ? 0 : ++no} drag={all && g.block !== FULL} />),
+        all && hasAdd(blocks, g.block, g.lessons.length, groups.length) ? <AddRow key={`a:${g.block}`} block={g.block} /> : null,
+      ])}
+    </View>
+  );
+}
+
+const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: number; drag: boolean }) {
+  const desk = useDesk();
+  const { c, sz, sp } = useTheme();
+  const l = useDoc((d) => d.lessons[id]);
+  const day = useDoc((d) => d.course.starts);
+  const media = desk.media.use((m) => (l?.media ? m[l.media] : undefined));
+  const now = desk.open.use((o) => o?.on === "lesson" && o.id === id);
+  const bad = desk.problems.use((list) => list.some((p) => p.path.startsWith(`l:${id}.`)));
+  const picked = desk.picked.use((p) => (p ? p.has(id) : null));
+  if (!l) return null;
+  const files = l.files.filter((f) => !f.main).length;
+  const tap = () => {
+    if (picked === null) return desk.open.set({ on: "lesson", id });
+    desk.picked.set((p) => {
+      const next = new Set(p);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+  const ring = bad ? c.danger : now || picked ? c.accent : null;
+  return (
+    <View {...({ dataSet: { slot: `l:${id}` } } as object)} style={[{ padding: 4 }, FAR]}>
+      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.surface, borderRadius: 18, boxShadow: ring ? `0px 0px 0px 2.5px ${ring}` : shadow.card }}>
+        {picked !== null ? (
+          <Press label={picked ? "取消選取" : "選取"} role="checkbox" aria-checked={picked} onPress={tap} style={{ width: sz(44), alignSelf: "stretch", alignItems: "center", justifyContent: "center" }}>
+            <Icon name={picked ? "ph-check-circle-fill" : "ph-circle"} size={26} color={picked ? c.accent : c.textMuted} />
+          </Press>
+        ) : drag ? (
+          <View {...({ dataSet: { grip: "" }, tabIndex: 0 } as object)} role="button" aria-label={`移動「${l.title || "沒有標題"}」，可以拖，也可以按上下鍵`} style={[{ width: sz(38), alignSelf: "stretch", alignItems: "center", justifyContent: "center" }, { touchAction: "none", cursor: "grab", userSelect: "none" } as object]}>
+            <Icon name="ph-dots-six-vertical-bold" size={22} color={c.textMuted} />
+          </View>
+        ) : (
+          <View style={{ width: sp(10) }} />
+        )}
+        <Press squeeze="row" onPress={tap} label={`${no ? `第 ${no} 堂，` : ""}${l.title || "沒有標題"}`} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(11), paddingVertical: sp(9), paddingRight: sp(10) }}>
+          <Thumb lesson={l} media={media} />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <Text bold lines={2} tone={l.title || l.isSummary ? "default" : "danger"} style={{ lineHeight: 21 }}>
+              {l.title || (l.isSummary ? "總結" : "還沒有標題")}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: sp(10), rowGap: 1 }}>
+              {l.people.length ? <Bit icon="ph-user-fill" text={l.people.length > 2 ? `${l.people[0]!.name} 等 ${l.people.length} 位` : l.people.map((p) => p.name).join("、")} /> : null}
+              {files ? <Bit icon="ph-paperclip-bold" text={String(files)} /> : null}
+              {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={dayText(l.on)} /> : null}
+              {(l.short ?? l.sys?.short) ? <Bit icon="ph-lightning-fill" text="短片" /> : null}
+              {l.fullMark ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
+            </View>
+          </View>
+          {picked === null && !drag ? <Icon name="ph-caret-right-bold" size={16} color={c.textMuted} /> : null}
+        </Press>
+        {picked === null && drag ? (
+          <Menu
+            label={`「${l.title || "沒有標題"}」的更多動作`}
+            items={[
+              { label: "往上移", icon: "ph-arrow-up-bold", onPress: () => stepLesson(desk, id, -1) },
+              { label: "往下移", icon: "ph-arrow-down-bold", onPress: () => stepLesson(desk, id, 1) },
+              { label: "移到別的地方", sub: "別的區塊、別張卡", icon: "ph-arrow-square-out-bold", onPress: () => desk.moving.set([id]) },
+              { label: "複製一份", icon: "ph-copy-bold", onPress: () => duplicate(desk, id) },
+              { label: "選取好幾筆", icon: "ph-check-square-bold", onPress: () => desk.picked.set(new Set([id])) },
+              { label: "刪除", icon: "ph-trash-bold", danger: true, onPress: () => removeLessons(desk, [id]) },
+            ]}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+});
+function Bit({ icon, text }: { icon: IconName; text: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, flexShrink: 1 }}>
+      <Icon name={icon} size={14} color={c.textMuted} />
+      <Text variant="caption" tone="muted" lines={1} style={{ flexShrink: 1 }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+const BlockHead = memo(function BlockHead({ id, n }: { id: string; n: number }) {
+  const desk = useDesk();
+  const { c, sp } = useTheme();
+  const b = useDoc((d) => d.blocks[id]);
+  const from = desk.course.use((x) => (b?.link ? x.linked[b.link] : undefined));
+  const all = desk.course.use((x) => x.can.materials);
+  const now = desk.open.use((o) => o?.on === "block" && o.id === id);
+  const full = id === FULL;
+  const name = full ? "整堂課的完整版影片" : b?.title.trim() || "沒有名稱的區塊";
+  return (
+    <View {...({ dataSet: { slot: `b:${id}` } } as object)} style={{ paddingTop: sp(14), paddingBottom: sp(2) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: sp(10) }}>
+        <Press squeeze="row" disabled={full || !all} onPress={() => desk.open.set({ on: "block", id })} label={`區塊「${name}」的設定`} style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" }}>
+          <Text variant="headline" lines={2} tone={now ? "accent" : full || b?.title.trim() ? "default" : "muted"}>
+            {name}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {b?.link ? "內容來自別張卡" : `${n} 筆`}
+          </Text>
+        </Press>
+        {full || !all ? null : (
+          <Menu
+            label={`區塊「${name}」的更多動作`}
+            items={[
+              { label: "區塊設定", sub: "名稱、分類、品牌、封面", icon: "ph-pencil-simple-bold", onPress: () => desk.open.set({ on: "block", id }) },
+              !b?.link && { label: "移動教材到這裡", icon: "ph-swap-bold", onPress: () => desk.gather.set(id) },
+              { label: "整個區塊往上移", icon: "ph-arrow-up-bold", onPress: () => stepBlock(desk, id, -1) },
+              { label: "整個區塊往下移", icon: "ph-arrow-down-bold", onPress: () => stepBlock(desk, id, 1) },
+              { label: "調整區塊順序", icon: "ph-sort-ascending-bold", onPress: () => desk.ordering.set(true) },
+              { label: "照日期排，新的在上面", icon: "ph-calendar-dots-fill", onPress: () => orderByDate(desk, "new") },
+              { label: "照日期排，舊的在上面", icon: "ph-calendar-dots-fill", onPress: () => orderByDate(desk, "old") },
+              { label: "刪除區塊", icon: "ph-trash-bold", danger: true, onPress: () => (n ? desk.dropping.set(id) : removeBlock(desk, id, null)) },
+            ]}
+          />
+        )}
+      </View>
+      {b?.link ? (
+        <Press squeeze="row" href={from ? `/studio/${from.course.id}` : undefined} disabled={!from} style={{ margin: 4, padding: sp(12), borderRadius: 18, backgroundColor: c.accentSoft, flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+          <Icon name="ph-link-bold" size={22} color={c.accentText} />
+          <Text variant="callout" style={{ flex: 1 }}>
+            {from ? `${from.lessons.length} 筆，來自《${from.course.title}》的「${from.title || "沒有名稱的區塊"}」。要改內容請到那一張卡。` : "發布之後才會帶出內容"}
+          </Text>
+          {from ? <Icon name="ph-caret-right-bold" size={16} color={c.accentText} /> : null}
+        </Press>
+      ) : null}
+    </View>
+  );
+});
+
+function AddRow({ block }: { block: string }) {
+  const desk = useDesk();
+  const { c, sz, sp } = useTheme();
+  const name = useDoc((d) => (block ? blockName(d, block) : ""));
+  return (
+    <View {...({ dataSet: { slot: `a:${block}` } } as object)} style={{ padding: 4, paddingBottom: sp(6) }}>
+      <Press squeeze="row" label={name ? `新增教材到「${name}」` : "新增教材"} onPress={() => desk.adding.set({ block })} style={{ minHeight: sz(58), borderRadius: 18, borderWidth: 2, borderStyle: "dashed", borderColor: c.accent, backgroundColor: c.accentSoft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(8), paddingHorizontal: sp(12) }}>
+        <Icon name="ph-plus-bold" size={20} color={c.accentText} />
+        <Text bold tone="accent">
+          貼上網址、選檔案或錄音
+        </Text>
+      </Press>
+    </View>
+  );
+}

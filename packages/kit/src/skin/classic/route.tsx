@@ -1,0 +1,15 @@
+/** 課程路線：一堂一列，環形進度，現在這一堂是淡綠底。超過 30 堂只畫看得到的。 */
+import { useTheme } from "../../theme/theme.tsx";
+import { Card } from "../../ui/card.tsx";
+import { MaterialRow } from "../../ui/course-card.tsx";
+import { List } from "../../ui/list";
+import type { RouteProps } from "../types.ts";
+
+export default function Route({ steps }: RouteProps) {
+  const { sz, sp } = useTheme();
+  return (
+    <Card gap={0} style={{ padding: sp(6) }}>
+      <List items={steps} keyOf={(s) => s.key} rowHeight={sz(68)} render={(s) => <MaterialRow title={s.title} who={s.who} sub={s.sub} progress={s.progress} done={s.done} now={s.now} going={s.going} locked={s.locked} kind={s.kind} onPress={s.onPress} href={s.href} action={s.action} no={s.no} />} />
+    </Card>
+  );
+}
