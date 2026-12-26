@@ -66,7 +66,7 @@ export function saw(r: Reel): void {
   keep(SEEN_COOKIE, [mark, ...readSeen(cookie(SEEN_COOKIE)).filter((x) => x !== mark)].slice(0, SEEN_MAX).join(""));
 }
 
-/** 影片真的開始動花了幾毫秒：進「網站健康」的速度（和 App 的 features/ops/speed.web.ts 同一個打法，只加次數、不記是誰）。 */
+/** 影片真的開始動花了幾毫秒：進「網站健康」的速度（和 App 的 shell/speed.web.ts 同一個打法，只加次數、不記是誰）。 */
 const plays: { k: "play" | "yt"; ms: number }[] = [];
 export function played(ms: number, yt: boolean): void {
   if (ms > 0 && ms < 120_000) plays.push({ k: yt ? "yt" : "play", ms: Math.round(ms) });

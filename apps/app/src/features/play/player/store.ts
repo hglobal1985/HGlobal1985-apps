@@ -12,7 +12,7 @@ import { api, RequestError, withQuery } from "@kit/data";
 import { takeVoice } from "@kit/feel";
 import { createStore, kv } from "@kit/store";
 import { showFlash } from "@kit/ui";
-import { speed } from "@/features/ops/speed";
+import { speed } from "@/shell/speed";
 import { makeDriver } from "./driver";
 import { hidden } from "./here";
 import { Lap } from "./progress.ts";
