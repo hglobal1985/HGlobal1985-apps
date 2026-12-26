@@ -56,7 +56,7 @@ export type NoticeHealth = {
 export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; monthly: MonthlyState };
 /** 後台「課表上傳提醒」。 */
 export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] };
-export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
+export type MonthlyState = { /** 杜杜龍哪時候按「可以寄」；還沒＝null，不會寄給任何會員。 */ okAt: string | null; /** 範本寄給他了沒有。 */ sample: boolean; /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
 export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string }; /** 很多件可以合成一次送：每一件的 body.ids 接在一起（一起處理時少跑很多趟）。 */ many?: true };

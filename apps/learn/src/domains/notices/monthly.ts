@@ -2,16 +2,18 @@
  * 每月學習報告：每月幾號幾點（後台設）起寄上個月的，每分鐘 20 封，一個人一個月只會有一封（monthly_reports 的主鍵）。
  * 內容全部由數字組成，不用 AI、沒有費用。推薦、熱門用短影音那一套（kernel/sources.ts 的 report），這裡不可以另寫一套推薦。
  * 不想收：信最下面按一下，或在設定關掉；關掉全部 Email 的人也不會收到。
+ * 第一次寄給會員以前（杜杜龍 2026-12-26）：先寄一封範本給超級管理員，他在後台按「可以寄」才開始寄；按過一次，以後每個月自動寄、不再問。
  */
 import type { Base } from "../../kernel/base.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
+import { holders } from "../../kernel/org.ts";
 import { reportParts } from "../../kernel/sources.ts";
-import { type MemberKind, type MonthlyState, type NoticeRules, iso, SITES, twHour } from "../../shared.ts";
+import { type MemberKind, type MonthlyState, type NoticeRules, iso, SITES, twDay, twHour } from "../../shared.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { type Mail, mailLog, mailOpen, mailsOf, sendMail } from "./mail.ts";
-import { type Card, type Mine, type Report, type Site, monthlyMail } from "./monthly-mail.ts";
+import { type Card, type Mine, type Report, type Site, monthlyMail, sampleNote } from "./monthly-mail.ts";
 import { mailOff, mailTokens } from "./prefs.ts";
 
 const H = 3600_000;
@@ -47,9 +49,11 @@ const nextAt = (now: number, m: NoticeRules["monthly"]): number => {
 /** 大家共用的那一份：本站成長、熱門、每個人來了幾天。一個月只算一次，存在 KV，寄送期間重複用。 */
 type Shared = { site: Site; hot: Record<MemberKind, string[]>; days: Record<string, number>; effort: number[]; people: number; quote: string };
 const effortOf = (days: number, lessons: number) => days * 10 + lessons * 3;
-async function sharedOf(b: Base, month: string, fresh = false): Promise<Shared> {
+async function sharedOf(b: Base, month: string): Promise<Shared> {
   const key = `monthly:${month}`;
-  const kept = fresh ? null : await b.env.SHARED.get<Shared>(key, "json").catch(() => null);
+  // 這個月還沒過完（範本）：數字還會變，不可以記起來，不然下個月寄出去的會是半個月的數字。
+  const over = month < thisMonth(Date.now());
+  const kept = !over ? null : await b.env.SHARED.get<Shared>(key, "json").catch(() => null);
   if (kept) return kept;
   const { from, to, firstDay, nextDay } = monthRange(month);
   const cat = await b.catalog();
@@ -77,7 +81,7 @@ async function sharedOf(b: Base, month: string, fresh = false): Promise<Shared> 
     hot, days, people, quote,
     effort: Object.entries(days).map(([m, n]) => effortOf(n, done.get(m) ?? 0)).sort((a, z) => a - z),
   };
-  await b.env.SHARED.put(key, JSON.stringify(out), { expirationTtl: 10 * 86_400 });
+  if (over) await b.env.SHARED.put(key, JSON.stringify(out), { expirationTtl: 10 * 86_400 });
   return out;
 }
 
@@ -135,17 +139,37 @@ export async function monthlyReports(b: Base, month: string, members: string[], 
     out.set(m, {
       month, name: card.name, mine, last: typeof prev?.lessons === "number" ? { days: 0, lessons: 0, minutes: 0, done: 0, reels: 0, badges: 0, ...prev } : null,
       beats: beats >= 50 ? Math.min(99, beats) : 0, badgeNames: got.slice(0, 3),
-      resume: half ? { title: half.l!.title.replace(/\n/g, ""), percent: half.x.pct, link: linkOf(half.l!) } : null,
+      resume: half ? { title: half.l!.title.replace(/\n/g, ""), from: cardOf(half.l!).from, percent: half.x.pct, link: linkOf(half.l!) } : null,
       site: all.site, picks: picks.map((p) => cardOf(p.l, p.why)), hot: hot.slice(0, SHOW), quote: all.quote,
     });
   }
   return out;
 }
 
+/** 寄範本給杜杜龍：一天試一次，寄到了就不再寄。快到月底時用這個月到今天為止的數字，才看得到內容。 */
+async function sendSample(j: Job, now: number): Promise<void> {
+  const seen = await row(j.db, "SELECT 1 AS x FROM day_marks WHERE name = 'monthly.sample' OR (name = 'monthly.try' AND day = ?) LIMIT 1", twDay(now));
+  if (seen || !(await mailOpen(j)) || !(await run(j.db, "INSERT OR IGNORE INTO day_marks (name, day) VALUES ('monthly.try', ?)", twDay(now)))) return;
+  const to = await holders(j, ["super_admin"]);
+  const month = shiftMonth(thisMonth(now + 7 * 24 * H), -1);
+  const [mails, reports] = await Promise.all([mailsOf(j, to), monthlyReports(j, month, to)]);
+  for (const m of to) {
+    const [mail, r] = [mails?.get(m), reports.get(m)];
+    if (!mail || !r) continue;
+    const res = await sendMail(j, mail, sampleNote(monthlyMail(r, "")));
+    await mailLog(j, m, "monthly", res).run();
+    if (res === "ok") await run(j.db, "INSERT OR IGNORE INTO day_marks (name, day) VALUES ('monthly.sample', ?)", twDay(now));
+  }
+}
+
 /** 到了時間就把名單排好，接著每分鐘寄一小批。回這次寄了幾封。 */
 export async function monthlyTick(j: Job, now = Date.now()): Promise<number> {
   const { monthly: cfg } = await j.settings("notices");
   const { at, month } = monthlyMoment(now, cfg);
+  if (cfg.on && !(await j.settings("monthly_ok")).at) {
+    if (twHour(now) >= 9 && twHour(now) < 21) await sendSample(j, now);
+    return 0;
+  }
   if (!cfg.on || now < at || now > at + WINDOW || twHour(now) < 9 || twHour(now) >= 21) return 0;
   const listed = `monthly:${month}`;
   if (!(await row(j.db, "SELECT 1 AS x FROM day_marks WHERE name = ?", listed))) {
@@ -195,12 +219,14 @@ export async function monthlyTick(j: Job, now = Date.now()): Promise<number> {
 /** 後台：最近一次寄得怎麼樣、下一次什麼時候。 */
 export async function monthlyState(b: Base, now = Date.now()): Promise<MonthlyState> {
   const { monthly: cfg } = await b.settings("notices");
-  const [list, off] = await Promise.all([
+  const [list, off, ok, sample] = await Promise.all([
     rows<{ month: string; state: string; n: number; back: number }>(b.db, "SELECT month, state, COUNT(*) AS n, COALESCE(SUM(back_at IS NOT NULL), 0) AS back FROM monthly_reports WHERE month = (SELECT MAX(month) FROM monthly_reports) GROUP BY month, state"),
     row<{ n: number }>(b.db, "SELECT COUNT(*) AS n FROM mail_prefs WHERE monthly = 0"),
+    b.settings("monthly_ok"),
+    row(b.db, "SELECT 1 AS x FROM day_marks WHERE name = 'monthly.sample' LIMIT 1"),
   ]);
   const n = (k: string) => list.find((r) => r.state === k)?.n ?? 0;
-  return { month: list[0]?.month ?? null, sent: n("sent"), wait: n("wait"), skip: n("skip"), fail: n("fail"), back: list.reduce((a, r) => a + r.back, 0), nextAt: cfg.on ? iso(nextAt(now, cfg)) : null, off: off?.n ?? 0 };
+  return { okAt: ok.at, sample: !!sample, month: list[0]?.month ?? null, sent: n("sent"), wait: n("wait"), skip: n("skip"), fail: n("fail"), back: list.reduce((a, r) => a + r.back, 0), nextAt: cfg.on ? iso(nextAt(now, cfg)) : null, off: off?.n ?? 0 };
 }
 /** 用自己的資料做一份看看；kind＝假裝是哪一種身分。 */
 export async function monthlyPreview(b: Base, member: string, o: { month?: string; kind?: MemberKind } = {}): Promise<Mail | null> {

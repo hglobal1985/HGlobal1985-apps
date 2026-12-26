@@ -194,6 +194,18 @@ test("每月學習報告：一人一月一封；數字來自學習紀錄；關�
   assert.deepEqual([r.picks.length, r.hot.map((x) => x.title)], [1, ["從一個決定開始", "認識寰宇"]], "熱門一門課最多一支");
   await w.as("partner").put("/notices/settings", { monthly: false });
   await w.as("consumer").put("/notices/settings", { mail: false });
+  // 杜杜龍還沒說可以：只寄範本給他一次，會員一封都沒有
+  const early = Date.parse("2026-11-28T10:00:00+08:00");
+  assert.equal(await monthlyTick(w.job(), Date.parse("2026-11-28T08:59:00+08:00")), 0);
+  assert.equal(w.o.mails.length, 0, "晚上和清晨不寄範本");
+  for (const t of [early, early + 60_000, early + 26 * 3600_000, now]) assert.equal(await monthlyTick(w.job(), t), 0);
+  assert.deepEqual(w.o.mails.map((m) => [m.to, m.subject.startsWith("【範本，請你看過】")]), [["super@example.com", true]]);
+  assert.ok(w.o.mails[0]!.html.includes("還沒寄給會員") && !w.o.mails[0]!.html.includes("/mail/go?t="));
+  assert.equal(w.all("SELECT 1 FROM monthly_reports").length, 0);
+  assert.deepEqual([(await w.as("super").get("/admin/notices")).body.monthly].map((x) => [x.okAt, x.sample]), [[null, true]]);
+  assert.equal((await w.as("secretary").post("/admin/notices/monthly/ok", {})).status, 403, "只有超級管理員能按");
+  assert.equal((await w.as("super").post("/admin/notices/monthly/ok", {})).status, 200);
+  w.o.mails.length = 0;
   assert.equal(await monthlyTick(w.job(), Date.parse("2026-12-01T09:59:00+08:00")), 0, "還沒到時間");
   const sent = await monthlyTick(w.job(), now);
   const to = w.o.mails.map((m) => m.to);

@@ -80,7 +80,8 @@ export default {
     m.putSetting("notices", {
       push: modes(app("pushModes", {}), PUSH), mail: modes(app("mailModes", {}), MAIL),
       quietFrom: app("quietFrom", 20), quietTo: app("quietTo", 8), nightFrom: app("nightFrom", 22), digestHour: app("digestHour", 9), todo: !!app("taskDigest", 1),
-      monthly: { on: month?.on ?? true, day: month?.day ?? 1, hour: month?.hour ?? 10 },
+      // 舊網站的「要不要寄」2026-12-26 先關掉了（杜杜龍要先看過格式）；新網站由 monthly_ok 擋著，所以這裡一律打開。
+      monthly: { on: true, day: month?.day ?? 1, hour: month?.hour ?? 10 },
     });
     m.putSetting("schedule_remind", m.setting("schedule_remind", {}));
   },

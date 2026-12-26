@@ -81,6 +81,8 @@ export const adminRoutes: Routes = [
   }),
   get("/admin/notices/monthly", "page:notices", preview),
   post("/admin/notices/monthly", "page:notices", mailMe),
+  // 看過範本、可以寄給會員了：只有超級管理員能按，按過一次以後每個月自動寄。
+  post("/admin/notices/monthly/ok", "super", async (c) => ({ undo: (await saveSetting(c, "monthly_ok", { at: c.now }, undefined, "每月學習報告可以寄了")).undo })),
   post("/admin/watches/:kind/fix", "page:watches", async (c) => fixWatch(c, c.params.kind!)),
   get("/admin/watches", "page:watches", async (c) => ({ items: await watchList(c) })),
   put("/admin/watches", "page:watches", async (c) => {

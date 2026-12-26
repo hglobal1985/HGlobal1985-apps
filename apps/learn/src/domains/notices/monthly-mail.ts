@@ -14,12 +14,21 @@ export type Report = {
   /** 比幾 % 的學員更認真；不到一半就不說（0）。 */
   beats: number;
   badgeNames: string[];
-  resume: { title: string; percent: number; link: string } | null;
+  resume: { title: string; /** 哪一門課：教材名稱常常只有日期，不寫看不出是什麼。 */ from: string; percent: number; link: string } | null;
   site: Site;
   picks: Card[];
   hot: Card[];
   quote: string;
 };
+/** 給杜杜龍看的範本：和會員收到的一模一樣，最上面多一塊說明。 */
+export function sampleNote(m: Mail): Mail {
+  const say = "這是每月學習報告的範本，會員收到的就是下面這個樣子（數字換成他自己的）。覺得可以，就到後台按「可以，開始寄給會員」；按之前不會寄給任何會員。要改的地方直接跟 Claude 說。";
+  const box = mailBox(`<div style="font-size:16px;line-height:1.7;margin:0 0 14px"><b>先給你看，還沒寄給會員。</b><br>${esc(say)}</div>${mailButton("到後台看、按可以寄", siteUrl("/admin/notices"))}`);
+  // 放在標誌那一行下面、第一張卡片上面。
+  const at = m.html.indexOf(BOX);
+  return { ...m, subject: `【範本，請你看過】${m.subject}`, text: `${say}\n${siteUrl("/admin/notices")}\n\n${m.text}`, html: at < 0 ? box + m.html : m.html.slice(0, at) + box + m.html.slice(at) };
+}
+const BOX = mailBox("|").split("|")[0]!;
 const num = (n: number) => n.toLocaleString("en-US");
 
 /** token 空白＝後台預覽：連結不記「從信裡回來」。 */
@@ -64,7 +73,7 @@ export function monthlyMail(r: Report, token: string): Mail {
     `${mailBox(
       `<div style="font-size:23px;line-height:1.4;font-weight:800">${esc(head)}</div>${tileHtml}<div style="font-size:16px;line-height:1.7;color:#3b463f;margin:12px 0 0">${esc(cheer)}</div>${badges ? `<div style="font-size:15px;line-height:1.7;color:#55605a">${esc(badges)}</div>` : ""}${
         r.resume
-          ? `<div style="border-top:1px solid #eeebe0;margin:16px 0 0;padding:14px 0 0"><div style="font-size:14px;color:#7a7f78">看到一半的（${r.resume.percent}%）</div><div style="font-size:17px;line-height:1.5;font-weight:700;margin:2px 0 12px">${esc(r.resume.title)}</div>${mailButton("接著看", go(r.resume.link))}</div>`
+          ? `<div style="border-top:1px solid #eeebe0;margin:16px 0 0;padding:14px 0 0"><div style="font-size:14px;color:#7a7f78">看到一半的（${r.resume.percent}%）</div><div style="font-size:17px;line-height:1.5;font-weight:700;margin:2px 0">${esc(r.resume.title)}</div><div style="font-size:14px;line-height:1.4;color:#7a7f78;margin:0 0 12px">${esc(r.resume.from)}</div>${mailButton("接著看", go(r.resume.link))}</div>`
           : `<div style="margin:16px 0 0">${mailButton("打開行動大學", go("/"))}</div>`
       }`,
     )}
@@ -84,7 +93,7 @@ ${r.quote ? `<div style="font-size:16px;line-height:1.8;color:#55605a;text-align
     tiles.map((t) => `${t.n} ${t.label}${t.sub ? `（${t.sub}）` : ""}`).join("、"),
     cheer,
     badges,
-    r.resume ? `看到一半的：${r.resume.title}\n接著看：${go(r.resume.link)}` : "",
+    r.resume ? `看到一半的：${r.resume.title}（${r.resume.from}）\n接著看：${go(r.resume.link)}` : "",
     listOf("為你推薦", r.picks, () => "・"),
     listOf(`${M}熱門`, r.hot, (i) => `${i + 1}. `),
     `【行動大學 ${M}成長】\n${grow.map((g) => `・${g}`).join("\n")}`,
