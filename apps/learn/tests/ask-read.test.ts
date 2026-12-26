@@ -48,6 +48,10 @@ test("出處：號碼對得上那一句才算，不存在、對不上的不算�
   assert.deepEqual(readMarks(`把認識的人都寫下來，至少寫一百個 [${PASSAGES[0]!.n}]`, PASSAGES).cites.map((c) => c.sec).filter((s) => s !== null && s < 20), []);
   const both = readMarks(`先列名單，把認識的人都寫下來［${no.n}］`, PASSAGES);
   assert.equal(both.cites.length, 1, "全形括號也認得");
+  // 標了很多段：畫面只列前四個，「誰看得到這一題」照全部算。
+  const ways = ["列名單", "打電話", "約見面", "說故事", "送樣品", "常問候"];
+  const many = readMarks(ways.map((x, i) => `先從${x}開始做起 [${i + 1}]`).join("。"), ways.flatMap((x, i) => linesToPassages(`m${i}`, [line(0, `我都是先從${x}開始做起的`)], i + 1)));
+  assert.deepEqual([many.cites.length, many.uses], [4, ["m0", "m1", "m2", "m3", "m4", "m5"]]);
   const none = readMarks("這件事我沒有特別講過 [0]。", PASSAGES);
   assert.deepEqual([none.none, none.cites.length, none.text], [true, 0, "這件事我沒有特別講過。"]);
   assert.equal(guess("新人第一步就是列名單，把認識的人寫下來", PASSAGES)[0]!.lesson, "l1");

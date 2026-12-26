@@ -5,7 +5,7 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, run } from "../../kernel/db.ts";
-import { HttpError, fail, newId } from "../../kernel/http.ts";
+import { HttpError, fail, newId, sha256 } from "../../kernel/http.ts";
 import { type Job, enqueue } from "../../kernel/jobs.ts";
 import { CHAT_SHARE_MAX, HQ_ID } from "../../shared.ts";
 import { keepInFolder } from "./files.ts";
@@ -24,7 +24,7 @@ async function one(b: Base, v: Voice, p: Plan, to: string): Promise<boolean> {
   const me = v.hq ? { id: HQ_ID, center: null } : v.me;
   try {
     const conv = await openConv(b, me, to);
-    await post(b, v, conv, to, p.msgs.map((m, i) => ({ ...m, cid: `${p.id}-${i}` })), { push: `分享了 ${p.msgs.length} 則訊息給你`, wait: true });
+    await post(b, v, conv, to, p.msgs.map((m, i) => ({ ...m, cid: m.cid ?? `${p.id}-${i}` })), { push: `分享了 ${p.msgs.length} 則訊息給你`, wait: true });
     return true;
   } catch (e) {
     if (e instanceof HttpError && e.status < 500) return false;
@@ -43,8 +43,11 @@ async function run5(b: Base, v: Voice, p: Plan, more: (left: string[]) => Promis
   return n;
 }
 
-type Body = { to?: unknown; from?: { id?: unknown; seqs?: unknown }; items?: unknown; note?: unknown; as?: unknown };
-/** to＝給哪幾位；from＝聊天裡選好的幾則，items＝別的頁面帶來的（文字、自己的檔案、名片）；note＝另外打的一句話，接在最後。 */
+type Body = { to?: unknown; from?: { id?: unknown; seqs?: unknown }; items?: unknown; note?: unknown; as?: unknown; tag?: unknown };
+/**
+ * to＝給哪幾位；from＝聊天裡選好的幾則，items＝別的頁面帶來的（文字、自己的檔案、名片）；note＝另外打的一句話，接在最後。
+ * tag＝前台替這一次分享取的編號：斷線後再按一次，每一位的聊天室都認得是同一次，不會收到兩份。
+ */
 export async function share(c: Ctx): Promise<{ sent: number; later: boolean }> {
   const b = await c.body<Body>();
   const v = await voiceOf(c, b.as ?? null);
@@ -66,6 +69,10 @@ export async function share(c: Ctx): Promise<{ sent: number; later: boolean }> {
   const urls = [...new Set(msgs.filter((m) => m.kind === "text").flatMap((m) => urlsIn(m.body)))];
   if (urls.length) c.after(keepInFolder(c, v.me.id, [], urls), "聊天檔案");
   const id = newId("sh");
+  if (typeof b.tag === "string" && b.tag) {
+    const once = (await sha256(`${v.id}|${b.tag}|${JSON.stringify(msgs)}`)).slice(0, 24);
+    msgs.forEach((m, i) => (m.cid = `${once}-${i}`));
+  }
   if (to.length * msgs.length <= NOW) return { sent: await run5(c, v, { id, msgs, to }, async () => true), later: false };
   // 人多：沒有關係的先挑掉，才說得出會送給幾位。
   const ok: string[] = [];

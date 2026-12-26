@@ -1,7 +1,7 @@
 -- 全站統計（負責：3 後台）。
 
 -- 「誰打開過哪些頁」多記兩件事：那天最後用的裝置、是不是杜杜龍自己（統計平常不算）。
--- page＝open 是「這天有來」，留 400 天（和去年比、每月學習報告用）；其他頁留 90 天。
+-- page＝open 是「這天有來」，留 400 天（和去年比、每週學習報告用）；其他頁留 90 天。
 ALTER TABLE views ADD COLUMN device TEXT NOT NULL DEFAULT '';
 ALTER TABLE views ADD COLUMN self INTEGER NOT NULL DEFAULT 0;
 

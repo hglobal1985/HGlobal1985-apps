@@ -48,9 +48,9 @@ async function tilesFor(c: Ctx, g: CourseGate, list: readonly Doc[]): Promise<Ti
     return t ? [t] : [];
   });
 }
-/** 剛好是一位分享者的全名：只列他的，主講的那幾堂排最前面。 */
-function byPerson(cat: Catalog, whole: string, docs: readonly Doc[]): { who: Person; hits: Hit[] } | null {
-  const who = [...cat.people.values()].find((p) => p.lessons.length > 0 && norm(p.name) === whole);
+/** 剛好是一位分享者的全名：只列他的，主講的那幾堂排最前面。一堂都看不到的人，不說有這個人。 */
+function byPerson(cat: Catalog, whole: string, docs: readonly Doc[], see: (p: Person) => boolean): { who: Person; hits: Hit[] } | null {
+  const who = [...cat.people.values()].find((p) => p.lessons.length > 0 && norm(p.name) === whole && see(p));
   if (!who) return null;
   const hits = docs.flatMap((d): Hit[] => {
     if (d.kind !== "lesson" || !d.x.people.some((p) => p.person === who)) return [];
@@ -96,7 +96,7 @@ async function find(c: Ctx, only?: FoundKind) {
   const see = await seeing(c, g, set);
   const docs = (await docsOf(c, (code) => g.rankName(code), only ? [only] : undefined)).filter(see);
   const whole = words.join("");
-  const who = byPerson(cat, whole, docs);
+  const who = byPerson(cat, whole, docs, (p) => see({ kind: "person", x: p } as Doc));
   const found = search(docs, words, groups, set, c.qn("seed", 0, 0, 0xffffffff));
   const hits = who ? [...who.hits, ...found.hits.filter((h) => h.d.kind !== "lesson" && h.score >= 3)] : found.hits;
   return { q, words, whole, g, see, docs, groups, who, how: found.how, hits: hits.map((h) => h.d) };

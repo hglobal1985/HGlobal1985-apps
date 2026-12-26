@@ -7,6 +7,7 @@ import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
 import { go } from "@kit/layers";
+import { whyShut } from "@kit/session";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
@@ -33,7 +34,7 @@ export type RowsProps = {
   onSend?: (l: PageLesson) => void;
 };
 /** 整門課都鎖著時原因已經寫在最上面，每一列只畫鎖頭；只鎖這一筆的才寫原因。 */
-const lockOf = (page: CoursePage, l: PageLesson): string | boolean | null => (l.gate.open ? null : page.card.gate.open ? l.gate.text : true);
+const lockOf = (page: CoursePage, l: PageLesson): string | boolean | null => (l.gate.open ? null : page.card.gate.open ? whyShut(l.gate) : true);
 const useNames = (page: CoursePage) => useMemo(() => new Map(page.people.map((p) => [p.id, p])), [page.people]);
 
 /** 這一列是哪一堂（seen.web.ts 用來量現在看到哪裡）。 */
@@ -74,7 +75,7 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
           time={l.seconds ? clock(l.seconds) : undefined}
           progress={(l.my?.pct ?? 0) / 100}
           tag={l.id === now ? { label: "現在這一堂", tone: "gold" } : undefined}
-          locked={l.gate.open ? null : l.gate.text}
+          locked={l.gate.open ? null : whyShut(l.gate)}
           onPress={() => onPick(l)}
           action={<Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>}
         />
@@ -110,7 +111,7 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
   );
 }
 function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
-  const why = l.gate.open ? undefined : l.gate.text;
+  const why = l.gate.open ? undefined : whyShut(l.gate);
   return [
     { label: f.kind === "link" ? "打開連結" : isMedia(f) ? "播放" : "打開來看", icon: fileIcon(f), why, onPress: () => void openFile(page, l, f) },
     ...(f.kind === "file" ? [{ label: "下載", sub: sizeText(f.size), icon: "download-outline" as const, why, onPress: () => void saveFile(page, f) }] : []),
@@ -141,9 +142,9 @@ function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend }: { page: CoursePag
       items={[
         { label: on ? "收回讚" : "說讚", sub: l.likes ? `${l.likes} 個讚` : undefined, icon: on ? "ph-thumbs-up-fill" : "ph-thumbs-up", onPress: () => void setLike("play", l.play, !on, (yes, n) => paintLike(page.card.id, l.play, yes, n)) },
         l.likes && !simple ? { label: "誰說讚", icon: "people-outline", onPress: () => onLikers(l) } : null,
-        { label: l.comments ? `看 ${l.comments} 則留言` : "留言", icon: "ph-chat-circle", why: l.gate.open ? undefined : l.gate.text, onPress: () => onTalk(l) },
+        { label: l.comments ? `看 ${l.comments} 則留言` : "留言", icon: "ph-chat-circle", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => onTalk(l) },
         { label: "加入清單", icon: "ph-list-plus", onPress: () => onAdd(l) },
-        l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : l.gate.text, onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
+        l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
         onSend && !simple ? { label: "傳給聊天的好友", icon: "ph-chat-circle-dots", onPress: () => onSend(l) } : null,
         ...known,

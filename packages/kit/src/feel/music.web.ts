@@ -79,8 +79,8 @@ let touched = false;
 const TOUCH = ["pointerup", "touchend", "keydown"];
 const onTouch = () => {
   touched = true;
-  TOUCH.forEach((k) => removeEventListener(k, onTouch, true));
-  audio();
+  // iPhone 上捲動完放開手指不算「按了」，聲音還是開不了：真的開了才不再聽。
+  if (audio()?.state === "running") TOUCH.forEach((k) => removeEventListener(k, onTouch, true));
   void go();
 };
 let listening = false;

@@ -33,7 +33,7 @@ const kindOf = (sender: string): BcSender => (sender === HQ_ID ? "hq" : "me");
 /** 內容：文字一則（p＝0）＋附件一個一則。 */
 async function contentOf(c: Ctx, d: Partial<BcDraft>): Promise<{ msgs: BcMsg[]; files: string[]; urls: string[] }> {
   const body = String(d.body ?? "").replace(/\r/g, "").trim();
-  const parts = (Array.isArray(d.parts) ? d.parts : []) as BcPart[];
+  const parts = (Array.isArray(d.parts) ? d.parts : []).filter((x) => x && typeof x === "object") as BcPart[];
   if (!body && !parts.length) return fail(400, "empty", "請輸入要群發的訊息");
   if (body.length > CHAT_TEXT_MAX) return fail(400, "too_long", `訊息太長了（最多 ${CHAT_TEXT_MAX} 字）`);
   if (parts.length > BC_MAX.parts) return fail(400, "too_many", `附件最多 ${BC_MAX.parts} 個`);
@@ -60,6 +60,9 @@ export async function create(c: Ctx): Promise<{ item: BcRow }> {
   const to = everyone ? [] : await audience(c, filter, c.self.id, kindOf(sender));
   const total = everyone ? (await everyMember(c)).filter((x) => x.id !== c.self.id).length : to.length;
   if (!total) return fail(400, "no_one", "沒有符合條件的會員，請換一組條件");
+  // 手機斷線、以為沒送出去又按一次：兩分鐘內一模一樣的，就是剛剛那一次，不可以讓大家收到兩則。
+  const twin = await row<{ id: number }>(c.chat, "SELECT id FROM chat_broadcasts WHERE by_sub = ? AND sender = ? AND created_at > ? AND state IN ('sched', 'live') AND parts_json = ? AND filter_json = ? AND CASE WHEN ? THEN send_at = ? ELSE send_at <= created_at END ORDER BY id DESC LIMIT 1", c.self.id, sender, iso(c.ms - 120_000), JSON.stringify(msgs), JSON.stringify(filter), send > c.now ? 1 : 0, send);
+  if (twin) return { item: await rowOf(c, twin.id) };
   const list = Array.from({ length: Math.ceil(to.length / 500) }, (_, i) => st(c.chat, "INSERT OR IGNORE INTO chat_bc_to (bc, sub) SELECT (SELECT MAX(id) FROM chat_broadcasts), value FROM json_each(?)", JSON.stringify(to.slice(i * 500, i * 500 + 500))));
   const [made] = await c.chat.batch<{ id: number }>([
     st(c.chat, "INSERT INTO chat_broadcasts (by_sub, sender, parts_json, filter_json, everyone, state, total, created_at, send_at) VALUES (?, ?, ?, ?, ?, 'sched', ?, ?, ?) RETURNING id", c.self.id, sender, JSON.stringify(msgs), JSON.stringify(filter), everyone ? 1 : 0, total, c.now, send),

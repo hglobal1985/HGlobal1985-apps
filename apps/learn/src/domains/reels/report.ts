@@ -1,4 +1,4 @@
-/** 每月學習報告裡由短影音算的兩段：替他挑幾支、這個月的熱門（格式在 kernel/sources.ts）。 */
+/** 每週學習報告裡由短影音算的兩段：替他挑幾支、這一週的熱門（格式在 kernel/sources.ts）。 */
 import { KINDS, type MemberKind, type StatWho, type Taste, interestOf, rankOf, seeded, spread, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows } from "../../kernel/db.ts";
@@ -62,7 +62,7 @@ async function picks(b: Base, o: { members: string[]; from: string; to: string; 
   return out;
 }
 
-/** 這個月大家看得久、看完、按看完整版、按讚的；同一種身分的人算兩倍。這種身分看不到的不列，超級管理員自己滑的不算。 */
+/** 這一週大家看得久、看完、按看完整版、按讚的；同一種身分的人算兩倍。這種身分看不到的不列，超級管理員自己滑的不算。 */
 async function hot(b: Base, o: { from: string; to: string; n: number }): Promise<Record<MemberKind, string[]>> {
   const [first, next] = [twDay(Date.parse(o.from)), twDay(Date.parse(o.to))];
   const [pool, list] = await Promise.all([

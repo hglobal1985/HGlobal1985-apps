@@ -204,6 +204,37 @@ test("變更紀錄：中文、哪一欄從什麼變成什麼、用名字找、�
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
 
+test("復原：只有超級管理員能做的，總部祕書不能替他復原；復原以後至少還有一位超級管理員；開關 App 要再確認本人", async () => {
+  const w = await world();
+  const [boss, sec] = [await as(w, "super"), await as(w, "secretary")];
+  type Did = { batch: string };
+  const supers = () => rowsOf<{ member_id: string }>(w.roster, "SELECT member_id FROM roles WHERE role = 'super_admin' ORDER BY member_id").map((x) => x.member_id);
+  const give = await boss.ok<Did>("roles/set", { member: "secretary", role: "super_admin", on: true });
+  const off = await boss.ok<Did>("roles/set", { member: "secretary", role: "super_admin", on: false });
+  const rank = await boss.ok<Did>("ranks/save", { code: "Platinum", name: "白金章" });
+  for (const x of [give, off, rank]) await sec.no("changes/undo", { batch: x.batch }, "forbidden");
+  assert.deepEqual(supers(), ["super"]);
+  // 祕書的清單上，這幾筆沒有「復原」；自己能做的照樣可以
+  const mine = await sec.ok<Did>("people/save", { id: "newbie", fields: { motto: "努力" } });
+  const can = async (who: typeof boss) => new Map((await who.ok<{ list: Change[] }>("changes/list")).list.map((x) => [x.batch, x.canUndo]));
+  const [seen, all] = [await can(sec), await can(boss)];
+  assert.deepEqual([give, off, rank, mine].map((x) => [seen.get(x.batch), all.get(x.batch)]), [[false, true], [false, true], [false, true], [true, true]]);
+  await sec.ok("changes/undo", { batch: mine.batch });
+  await boss.ok("changes/undo", { batch: rank.batch });
+  // 甲指派乙、乙拿掉甲：甲再復原原本的指派，會變成一位都沒有，不可以
+  const next = await boss.ok<Did>("roles/set", { member: "partner", role: "super_admin", on: true });
+  await (await as(w, "partner")).ok("roles/set", { member: "super", role: "super_admin", on: false });
+  await boss.no("me/undo", { batch: next.batch }, "last_super_admin");
+  await (await as(w, "partner")).no("changes/undo", { batch: next.batch }, "last_super_admin");
+  assert.deepEqual(supers(), ["partner"]);
+  // 開關 App：平常要先確認本人，過一陣子再按復原也一樣
+  const now = await as(w, "partner");
+  await confirm(w, now, new Phone());
+  const shut = await now.ok<Did>("apps/state", { id: "homework", state: "paused", why: "試試看" });
+  w.clock.tick(11 * 60);
+  await now.no("changes/undo", { batch: shut.batch }, "confirm_first");
+});
+
 test("今天的數字和會員總覽；App 來拿通知：剛發的晚十秒才給，不會漏", async () => {
   const w = await world();
   const boss = await as(w, "super");

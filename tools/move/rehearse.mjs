@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HERE, account, cf, config, wrangler } from "../../apps/learn/scripts/cloud.mjs";
+import { HERE, account, cf, config, ownDbs, wrangler } from "../../apps/learn/scripts/cloud.mjs";
 import { target } from "../../apps/learn/scripts/target.mjs";
 import { newSigningKey } from "../../apps/id/dev/providers.ts";
 import { createDb, findDb } from "./lib/cloud.mjs";
@@ -50,7 +50,7 @@ const c = config(join(idDir, "wrangler.jsonc"));
 const files = {
   "rehearsal-roster.json": { ...r, name: "rehearsal-roster", main: join(idDir, r.main), d1_databases: r.d1_databases.map(swap), vars: { ISSUER: issuer } },
   "rehearsal-id.json": {
-    ...c, name: "rehearsal-id", main: join(idDir, c.main), workers_dev: true, routes: undefined, d1_databases: c.d1_databases.map(swap), r2_buckets: [{ binding: "FILES", bucket_name: "rehearsal-files" }],
+    ...c, name: "rehearsal-id", main: join(idDir, c.main), workers_dev: true, routes: undefined, d1_databases: ownDbs(c).map(swap), r2_buckets: [{ binding: "FILES", bucket_name: "rehearsal-files" }],
     send_email: undefined, services: undefined, triggers: { crons: [] }, vars: { ...c.vars, ISSUER: issuer, ENVIRONMENT: "rehearsal" }, ratelimits: c.ratelimits.map((x) => ({ ...x, namespace_id: `9${x.namespace_id}` })),
   },
 };

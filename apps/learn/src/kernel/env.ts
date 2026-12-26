@@ -42,6 +42,8 @@ export interface Env {
   EMAIL?: Mailer;
   /** 每位會員每分鐘的寫入上限。 */
   RL_WRITE?: RateLimit;
+  /** 沒登入的人寫入（按讚、看了什麼）：照網路位址算。 */
+  RL_GUEST?: RateLimit;
 
   /** 會員中心的公開網址（登入要整頁轉過去）；不寫＝正式站 https://id.hglobal1985.com，只有本機會換。 */
   ID_URL?: string;

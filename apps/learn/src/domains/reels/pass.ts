@@ -7,9 +7,9 @@
  */
 import { seeded, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, run, st } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { hmac } from "../../kernel/http.ts";
+import { missed, triedOut } from "../../kernel/tries.ts";
 import type { Lesson } from "../catalog/types.ts";
 
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"; // 沒有容易看錯的 i、l、o、0、1
@@ -43,7 +43,7 @@ export async function atOf(env: Env, lesson: string, start: number): Promise<str
   return p ? `${start}-${p}` : String(start);
 }
 export function readAt(at: string | null | undefined): { start: number; pass: string | null } | null {
-  const m = /^(\d{1,6})(?:-([a-z0-9]{0,12}))?$/i.exec((at ?? "").trim());
+  const m = /^(\d{1,6})(?:-([a-z0-9]{0,12}))?$/i.exec(typeof at === "string" ? at.trim() : "");
   return m ? { start: Number(m[1]), pass: m[2]?.toLowerCase() || null } : null;
 }
 
@@ -67,29 +67,14 @@ export function dayClip(l: Span, len: number, ms: number): { start: number; end:
 
 /** none＝沒寫密碼，或分享之後教材的起訖改過、那一秒已經不在裡面；bad＝密碼不對；wait＝猜錯太多次，暫停中。 */
 export type AtAnswer = { ok: true; start: number } | { ok: false; why: "none" | "bad" | "wait" };
-const MAX = 20;
-const WINDOW = 600_000;
 export async function checkAt(c: Ctx, l: Span, at: string | null, len: number): Promise<AtAnswer> {
   const p = readAt(at);
   if (!p) return { ok: false, why: "none" };
   if (p.start === dayClip(l, len, c.ms).start) return { ok: true, start: p.start };
   if (!p.pass) return { ok: false, why: "none" };
-  const net = (await hmac(secretOf(c.env) || "net", c.ip)).slice(0, 20);
-  if (((await row<{ until: number }>(c.events, "SELECT until FROM reel_tries WHERE net = ?", net))?.until ?? 0) > c.ms) return { ok: false, why: "wait" };
+  if (await triedOut(c)) return { ok: false, why: "wait" };
   const want = await passOf(c.env, l.id, p.start);
-  if (!want || p.pass !== want) return { ok: false, why: (await missed(c, net)) ? "wait" : "bad" };
+  if (!want || p.pass !== want) return { ok: false, why: (await missed(c)) ? "wait" : "bad" };
   const { lo, hi } = spanOf(l);
   return p.start < lo || (hi !== null && p.start >= hi) ? { ok: false, why: "none" } : { ok: true, start: p.start };
-}
-/** 記一次猜錯；回傳有沒有因此暫停。 */
-async function missed(c: Ctx, net: string): Promise<boolean> {
-  const r = await st(
-    c.events,
-    `INSERT INTO reel_tries (net, n, at) VALUES (?1, 1, ?2)
-     ON CONFLICT(net) DO UPDATE SET n = CASE WHEN at < ?3 THEN 1 ELSE n + 1 END, at = CASE WHEN at < ?3 THEN ?2 ELSE at END RETURNING n`,
-    net, c.ms, c.ms - WINDOW,
-  ).first<{ n: number }>();
-  if ((r?.n ?? 0) < MAX) return false;
-  await run(c.events, "UPDATE reel_tries SET n = 0, at = 0, until = ? WHERE net = ?", c.ms + WINDOW, net);
-  return true;
 }

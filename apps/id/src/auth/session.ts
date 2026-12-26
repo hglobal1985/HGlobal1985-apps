@@ -56,6 +56,8 @@ export async function redeem(c: Ctx, app: string, b: DeviceInfo & { code?: unkno
  * 新舊兩筆算同一台裝置（groupOf）：他在新版按登出，舊憑證要一起失效，不然下次打開又被舊憑證登入回來。
  */
 export async function upgrade(c: Ctx, app: string, b: DeviceInfo & { refreshToken?: unknown; accessToken?: unknown; ssoToken?: unknown }): Promise<NewSession> {
+  // 什麼都沒帶＝這次的要求壞了，不是「這個登入已經失效」：說 401 的話，瀏覽器會把舊的登入丟掉不再換
+  if (![b.refreshToken, b.accessToken, b.ssoToken].some((x) => typeof x === "string" && x)) return fail(400, "no_login", "沒有收到舊的登入，請再試一次");
   const old = (await findOld(c, b.refreshToken, "app")) ?? (await findOld(c, b.ssoToken, "shared")) ?? (await byAccessToken(c, app, b.accessToken));
   if (!old || (old.kind === "app" && old.app !== app)) return fail(401, "signed_out", "這個登入已經失效，請再登入一次");
   const { device, platform } = infoOf(b);

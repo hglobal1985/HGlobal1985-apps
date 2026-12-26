@@ -18,6 +18,6 @@ export async function saveError(b: Pick<Base, "db" | "now">, e: ErrorRow): Promi
 /** 記錄錯誤：自己絕對不會再丟出錯誤。 */
 export async function logError(b: Pick<Base, "db" | "now">, src: string, e: unknown, sample?: Record<string, unknown>): Promise<void> {
   const err = e instanceof Error ? e : new Error(String(e));
-  console.error(`${src}：`, err);
+  console.error(`${src}：`, clean(err.stack ?? err.message));
   await saveError(b, { src, message: err.message, sample: { ...sample, stack: (err.stack ?? "").split("\n").slice(1, 5).map((x) => x.trim()).join(" ") } }).catch(() => undefined);
 }

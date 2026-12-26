@@ -15,9 +15,8 @@ export function soundType(b: Uint8Array): keyof typeof TYPE | null {
   return b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 ? "mp3" : null;
 }
 export async function uploadMusic(c: Ctx): Promise<{ key: string }> {
-  const data = await c.req.arrayBuffer();
+  const data = await c.bytes(MUSIC_MB, `檔案太大了，請選 ${MUSIC_MB} MB 以內的`);
   if (!data.byteLength) return fail(400, "empty", "沒有收到檔案，請再選一次");
-  if (data.byteLength > MUSIC_MB * 1024 * 1024) return fail(413, "too_big", `檔案太大了，請選 ${MUSIC_MB} MB 以內的`);
   const type = soundType(new Uint8Array(data, 0, Math.min(16, data.byteLength)));
   if (!type) return fail(400, "not_sound", "這個檔案不是可以播的音樂，請選 MP3 或 M4A");
   const key = `clip/music/${Date.now().toString(36)}${randomText(8)}.${type}`;

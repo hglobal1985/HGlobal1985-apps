@@ -5,9 +5,10 @@ import { api, errorText, useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, EmptyState, flashText, FormBlock, ListRow, SegmentTabs, SkeletonRows, Stepper, SwitchRow, Text } from "@kit/ui";
 import type { ScheduleRemind, ScheduleRemindAdmin } from "@shared/talk.ts";
+import { shiftMonth } from "@shared/time.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
-import { hourSay, remindSay, shiftMonth } from "./say.ts";
+import { hourSay, remindSay } from "./say.ts";
 
 const AT = "/admin/schedule-remind";
 export default function ScheduleRemindPage() {

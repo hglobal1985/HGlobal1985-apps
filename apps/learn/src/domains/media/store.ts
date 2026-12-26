@@ -91,10 +91,12 @@ export const keepFiles = (b: Base, keys: (string | null | undefined)[]): Stmt | 
   const list = keys.filter((k): k is string => !!k);
   return list.length ? st(b.db, "DELETE FROM file_trash WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(list)) : null;
 };
+/** 為什麼收走。own＝會員雲端檔案裡的：後台的回收桶不列、不能打開、不能救（誰看得到由主人決定），時間到自己刪。 */
+export type DropWhy = "replaced" | "deleted" | "unused" | "own";
 /**
  * 換掉或刪掉圖、檔案之後叫它（放在回應後面做：c.after(dropFiles(…))）：還有別的地方在用就不動，沒人用的進回收桶，30 天後才真的刪。
  */
-export async function dropFiles(b: Base, keys: (string | null | undefined)[], reason: "replaced" | "deleted" | "unused" = "replaced", by = ""): Promise<number> {
+export async function dropFiles(b: Base, keys: (string | null | undefined)[], reason: DropWhy = "replaced", by = ""): Promise<number> {
   const list = [...new Set(keys)].filter((k): k is string => !!k && canDrop(k));
   if (!list.length) return 0;
   const used = await usedKeys(b, list);

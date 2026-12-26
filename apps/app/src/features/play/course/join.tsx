@@ -23,12 +23,14 @@ export function JoinMask({ page: { card } }: { page: CoursePage }) {
   const { why } = card.gate;
   const terms = maskTerms(card);
   const login = () => go(`/gate?back=${encodeURIComponent(card.path)}`);
+  // 伺服器照訪客算的「請先登入」：還不知道是誰（舊版網站的登入正在換新的）的時候不可以拿來畫。
+  const who = why === "login" && state === "unknown";
   return (
     <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: sp(8), paddingHorizontal: sp(14), paddingTop: 6, paddingBottom: sp(12), backgroundColor: "rgba(0,0,0,.62)" }}>
       <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: sz(48) }}>
         <Icon name="lock-closed" size={24} color={c.textOnAccent} />
         <Text variant="headline" lines={2} style={{ color: c.textOnAccent, flexShrink: 1 }}>
-          {maskTitle(card)}
+          {who ? "正在認你是誰" : maskTitle(card)}
         </Text>
       </View>
       {terms.length ? (
@@ -38,7 +40,7 @@ export function JoinMask({ page: { card } }: { page: CoursePage }) {
           ))}
         </PillRow>
       ) : null}
-      {card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : null}
+      {who ? null : card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : null}
     </View>
   );
 }

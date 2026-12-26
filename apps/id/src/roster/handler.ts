@@ -6,6 +6,7 @@
 import type { D1Database, D1PreparedStatement, SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { KINDS, ROLE_CODES, type Card, type RoleCode, type Unit } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
+import { safeText } from "../lib/safe.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
 import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
@@ -121,6 +122,7 @@ const ranks: Fn = async (c) => ({ ranks: rankSteps(c.issuer, c.ladder), at: c.at
 /** 上手和帶人的關係。夫妻算同一組：帶的是先生或太太都一樣。推薦人不算團隊；自己還沒通過審核時，填的上手也還不算。 */
 const TEAM_KINDS = "('platinum', 'diamond', 'crown', 'meeting')";
 const LIVE = "u.state IN ('linked', 'text')";
+// 下面用 CROSS JOIN＝照寫的順序查：先找「填他的人」再看那個人。讓資料庫自己排，它會先把全部會員看過一遍，會員多十倍就多讀一百倍。
 const team: Fn = async (c, b): Promise<Team> => {
   const id = String(b.id ?? "");
   const [me, up, down, all, meeting, group] = await c.db.batch<unknown>([
@@ -134,12 +136,12 @@ const team: Fn = async (c, b): Promise<Team> => {
          WHERE up.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) GROUP BY up.id ORDER BY step, level, up.id`,
       )
       .bind(id, id),
-    c.db.prepare(`SELECT DISTINCT u.member_id AS id FROM persons a JOIN persons s ON s.dist = a.dist JOIN uplines u ON u.target_id = s.id JOIN persons m ON m.id = u.member_id WHERE a.id = ? AND u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok' AND m.dist <> a.dist ORDER BY u.member_id`).bind(id),
+    c.db.prepare(`SELECT DISTINCT u.member_id AS id FROM persons a CROSS JOIN persons s ON s.dist = a.dist CROSS JOIN uplines u ON u.target_id = s.id CROSS JOIN persons m ON m.id = u.member_id WHERE a.id = ? AND u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok' AND m.dist <> a.dist ORDER BY u.member_id`).bind(id),
     c.db
       .prepare(
         `WITH RECURSIVE t(id) AS (
            SELECT p.id FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ?
-           UNION SELECT u.member_id FROM t JOIN uplines u ON u.target_id = t.id JOIN persons m ON m.id = u.member_id WHERE u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok')
+           UNION SELECT u.member_id FROM t CROSS JOIN uplines u ON u.target_id = t.id CROSS JOIN persons m ON m.id = u.member_id WHERE u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok')
          SELECT t.id AS id FROM t WHERE t.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) ORDER BY t.id`,
       )
       .bind(id, id),
@@ -160,11 +162,11 @@ const GROUP = `WITH head(id, boss) AS (
     SELECT s.id, 1 FROM persons a JOIN uplines u ON u.member_id = a.id AND u.kind = 'meeting' AND ${LIVE} JOIN persons t ON t.id = u.target_id JOIN persons s ON s.dist = t.dist WHERE a.id = ? AND a.passed = 1
     UNION SELECT s.id, 0 FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?),
   found(id) AS (
-    SELECT id FROM head WHERE boss = 1 OR EXISTS (SELECT 1 FROM head h JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE} WHERE h.boss = 0)
-    UNION SELECT u.member_id FROM head h JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE}
+    SELECT id FROM head WHERE boss = 1 OR EXISTS (SELECT 1 FROM head h CROSS JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE} WHERE h.boss = 0)
+    UNION SELECT u.member_id FROM head h CROSS JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE}
     UNION SELECT u.member_id FROM persons a JOIN uplines m ON m.member_id = a.id AND m.kind = 'meeting' AND m.state = 'text' AND m.target_id IS NULL
-      JOIN uplines u ON u.norm = m.norm AND u.state = 'text' AND u.kind = 'meeting' AND u.target_id IS NULL WHERE a.id = ? AND a.passed = 1)
-  SELECT p.id FROM found f JOIN persons p ON p.id = f.id WHERE p.state = 'ok' AND p.registered = 1 AND p.passed = 1 AND p.id <> ? ORDER BY p.id`;
+      CROSS JOIN uplines u ON u.norm = m.norm AND u.state = 'text' AND u.kind = 'meeting' AND u.target_id IS NULL WHERE a.id = ? AND a.passed = 1)
+  SELECT p.id FROM found f CROSS JOIN persons p ON p.id = f.id WHERE p.state = 'ok' AND p.registered = 1 AND p.passed = 1 AND p.id <> ? ORDER BY p.id`;
 
 /** 一次查很多人的上手白金、上手鑽石（名單匯出用），回的是名字。只能給後台和審核的人看：哪些人能看由 App 把關，查了不留紀錄。 */
 const LINES = 200;
@@ -241,7 +243,8 @@ export async function warmUp(db: D1Database): Promise<Warm> {
 export const forget = (db: D1Database): void => void warm.delete(db);
 
 export async function rosterFetch(req: Request, env: RosterEnv): Promise<Response> {
-  const fn = FUNCTIONS[new URL(req.url).pathname.slice(1)];
+  const name = new URL(req.url).pathname.slice(1);
+  const fn = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null;
   if (!fn || req.method !== "POST") return no(404, "not_found", "名冊窗口沒有這個功能");
   try {
     const w = await warmUp(env.DB);
@@ -252,7 +255,7 @@ export async function rosterFetch(req: Request, env: RosterEnv): Promise<Respons
     return Response.json(await fn({ db: env.DB, issuer: env.ISSUER, at: new Date().toISOString(), ladder: w.ladder }, body));
   } catch (e) {
     // 只記發生什麼事，不記是誰
-    console.error("名冊窗口出錯：", (e as Error).message.slice(0, 300));
+    console.error("名冊窗口出錯：", safeText((e as Error).message));
     return no(503, "roster_down", "名冊暫時沒有回答");
   }
 }

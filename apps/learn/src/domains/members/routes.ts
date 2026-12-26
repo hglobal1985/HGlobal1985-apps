@@ -14,7 +14,7 @@ const SOON = 12;
  * 只讀、不會改到東西的：畫面用 GET 拿（useApi 才能先畫上次的、背後再換新的）。要送的內容放網址的 ?b=（JSON）。
  * 沒有列在這裡的一律只收 POST：會改資料的、要留「誰看過」紀錄的，不可以讓一個連結就做掉。
  */
-const READS = new Set(
+export const READS = new Set(
   `me/profile me/apps me/links me/cards me/invitees login/open login/list session/list card/page card/invite fields/list badges/sets terms/suggest people/suggest
   review/list review/count review/history review/legacy people/list people/one people/devices couples/list merge/plan merge/list dups/list claims/list names/list today/count today/overview changes/list
   units/list roles/list ranks/list assist/me assist/list assist/one assist/groups helpers/list terms/list fields/all platforms/list settings/list apps/list apps/check apps/errors features/list keys/list`.split(/\s+/),
@@ -56,7 +56,9 @@ export const routes: Routes = [
     return c.q("more") ? paged(c, path) : facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
   }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
-    const res = await c.id.forward(c.params.rest ?? "", c.req, c.token);
+    // 會員中心收的最大是獎章圖（4 MB）；再大的不讀進來
+    const body = await c.bytes(12, "送出的內容太大了，請分幾次送");
+    const res = await c.id.forward(c.params.rest ?? "", new Request(c.req.url, { method: "POST", headers: c.req.headers, body }), c.token);
     // 改的可能就是他自己的名片：不要再用 10 秒內的那一份
     if (c.token) forgetSession(c, c.token);
     // 剛剛那一下合併、刪除了誰，或有通知要送：不用等下一分鐘

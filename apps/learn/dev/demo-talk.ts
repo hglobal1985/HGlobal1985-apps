@@ -1,7 +1,7 @@
-/** 示範資料專用（正式站沒有）：後台「溝通」要看的東西——手機通知和寄信的紀錄、每月學習報告、LINE 綁定、雲端檔案誰用了多少。 */
+/** 示範資料專用（正式站沒有）：後台「溝通」要看的東西——手機通知和寄信的紀錄、每週學習報告、LINE 綁定、雲端檔案誰用了多少。 */
 import { rows, st, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
-import { iso, twDay } from "../src/shared.ts";
+import { addDays, iso, twDay, weekStart } from "../src/shared.ts";
 
 const HOUR = 3_600_000;
 const ago = (hours: number) => iso(Date.now() - hours * HOUR);
@@ -18,13 +18,13 @@ async function notices(env: Env): Promise<void> {
       const bad = (i + day) % 13 === 5;
       log.push(st(env.EVENTS, "INSERT INTO push_log (at, member_id, kind, device, vendor, result, status, ms) VALUES (?, ?, 'notice', ?, ?, ?, ?, 180)", ago(day * 24 + 2 + i / 4), d.m, d.id, d.vendor, bad ? "fail" : "ok", bad ? 500 : 201));
     }
-  log.push(...(["notice", "digest", "monthly"] as const).map((kind, i) => st(env.EVENTS, "INSERT INTO mail_log (at, member_id, kind, result, n) VALUES (?, 'partner', ?, 'ok', ?)", ago(20 + i), kind, [6, 14, 9][i]!)));
-  log.push(st(env.EVENTS, "INSERT INTO mail_log (at, member_id, kind, result, n) VALUES (?, 'newbie', 'monthly', 'fail', 1)", ago(30)));
+  log.push(...(["notice", "digest", "weekly"] as const).map((kind, i) => st(env.EVENTS, "INSERT INTO mail_log (at, member_id, kind, result, n) VALUES (?, 'partner', ?, 'ok', ?)", ago(20 + i), kind, [6, 14, 9][i]!)));
+  log.push(st(env.EVENTS, "INSERT INTO mail_log (at, member_id, kind, result, n) VALUES (?, 'newbie', 'weekly', 'fail', 1)", ago(30)));
   await write(env.EVENTS, log);
-  const months = [1, 2, 3].map((n) => twDay(Date.now() - n * 30 * 24 * HOUR).slice(0, 7));
-  await write(env.DB, months.flatMap((month, k) => WHO.map((m, i) => {
+  const weeks = [1, 2, 3].map((n) => addDays(weekStart(twDay()), -7 * n));
+  await write(env.DB, weeks.flatMap((week, k) => WHO.map((m, i) => {
     const state = i === 8 ? "skip" : i === 9 && k ? "fail" : "sent";
-    return st(env.DB, "INSERT OR IGNORE INTO monthly_reports (month, member_id, state, next_at, sent_at, back_at) VALUES (?, ?, ?, ?, ?, ?)", month, m, state, ago(700 * (k + 1)), state === "sent" ? ago(700 * (k + 1)) : null, state === "sent" && i % 3 ? ago(700 * (k + 1) - 5) : null);
+    return st(env.DB, "INSERT OR IGNORE INTO weekly_reports (week, member_id, state, next_at, sent_at, back_at) VALUES (?, ?, ?, ?, ?, ?)", week, m, state, ago(160 * (k + 1)), state === "sent" ? ago(160 * (k + 1)) : null, state === "sent" && i % 3 ? ago(700 * (k + 1) - 5) : null);
   })));
 }
 

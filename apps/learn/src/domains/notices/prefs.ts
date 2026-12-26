@@ -19,28 +19,28 @@ export async function mailTokens(b: Base, members: string[]): Promise<Map<string
   ]);
   return new Map(got!.results.map((r) => [r.m, r.t]));
 }
-/** 關掉的人：important＝重要通知（關了就什麼信都不寄）、monthly＝每月學習報告。 */
-export async function mailOff(b: Base, members: string[], monthly = false): Promise<Set<string>> {
+/** 關掉的人：important＝重要通知（關了就什麼信都不寄）、weekly＝每週學習報告。 */
+export async function mailOff(b: Base, members: string[], weekly = false): Promise<Set<string>> {
   if (!members.length) return new Set();
-  return new Set((await rows<{ m: string }>(b.db, `SELECT member_id AS m FROM mail_prefs WHERE member_id IN ${IN} AND (important = 0${monthly ? " OR monthly = 0" : ""})`, JSON.stringify(members))).map((r) => r.m));
+  return new Set((await rows<{ m: string }>(b.db, `SELECT member_id AS m FROM mail_prefs WHERE member_id IN ${IN} AND (important = 0${weekly ? " OR weekly = 0" : ""})`, JSON.stringify(members))).map((r) => r.m));
 }
-export const setPrefs = (b: Base, member: string, v: { important?: boolean; monthly?: boolean }): Stmt =>
+export const setPrefs = (b: Base, member: string, v: { important?: boolean; weekly?: boolean }): Stmt =>
   st(
     b.db,
-    `INSERT INTO mail_prefs (member_id, important, monthly, token, updated_at) VALUES (?1, COALESCE(?2, 1), COALESCE(?3, 1), ?4, ?5)
-     ON CONFLICT(member_id) DO UPDATE SET important = COALESCE(?2, important), monthly = COALESCE(?3, monthly), updated_at = excluded.updated_at`,
-    member, v.important === undefined ? null : +v.important, v.monthly === undefined ? null : +v.monthly, newToken(), b.now,
+    `INSERT INTO mail_prefs (member_id, important, weekly, token, updated_at) VALUES (?1, COALESCE(?2, 1), COALESCE(?3, 1), ?4, ?5)
+     ON CONFLICT(member_id) DO UPDATE SET important = COALESCE(?2, important), weekly = COALESCE(?3, weekly), updated_at = excluded.updated_at`,
+    member, v.important === undefined ? null : +v.important, v.weekly === undefined ? null : +v.weekly, newToken(), b.now,
   );
 
 /** 信裡的「按這裡取消」：打開只顯示按鈕，按了才取消（信箱服務會自動先點一次連結檢查安全，不可以一打開就退訂）。 */
 export async function unsubPage(b: Base, token: string, press: "off" | "on" | null): Promise<Response> {
-  const known = TOKEN.test(token) ? await st(b.db, "SELECT monthly FROM mail_prefs WHERE token = ?", token).first<{ monthly: number }>() : null;
+  const known = TOKEN.test(token) ? await st(b.db, "SELECT weekly FROM mail_prefs WHERE token = ?", token).first<{ weekly: number }>() : null;
   if (!known) return page("這個連結已經失效", "請登入行動大學，到「我的 → 設定」關閉。", "");
-  if (press) await run(b.db, "UPDATE mail_prefs SET monthly = ?, updated_at = ? WHERE token = ?", press === "on" ? 1 : 0, b.now, token);
-  const on = press ? press === "on" : known.monthly === 1;
+  if (press) await run(b.db, "UPDATE mail_prefs SET weekly = ?, updated_at = ? WHERE token = ?", press === "on" ? 1 : 0, b.now, token);
+  const on = press ? press === "on" : known.weekly === 1;
   const act = `/api/v2/mail/unsub?t=${token}`;
-  if (on) return page(press ? "已經恢復" : "取消每月學習報告", press ? "下個月會繼續寄給你。" : "按下面的按鈕，以後就不會再寄每月學習報告給你。", form(act, "取消每月學習報告"));
-  return page("已經取消", "以後不會再寄每月學習報告給你。想再收到，按一下就恢復。", form(`${act}&on=1`, "恢復每月學習報告"));
+  if (on) return page(press ? "已經恢復" : "取消每週學習報告", press ? "下週會繼續寄給你。" : "按下面的按鈕，以後就不會再寄每週學習報告給你。", form(act, "取消每週學習報告"));
+  return page("已經取消", "以後不會再寄每週學習報告給你。想再收到，按一下就恢復。", form(`${act}&on=1`, "恢復每週學習報告"));
 }
 const form = (action: string, label: string) => `<form method="post" action="${action}"><button>${label}</button></form>`;
 const page = (title: string, text: string, more: string): Response =>
@@ -50,7 +50,7 @@ const page = (title: string, text: string, more: string): Response =>
   );
 
 /** 從信裡點回來：記下第一次的時間；只能轉到本站自己的網址。 */
-export async function mailGo(b: Base, token: string, month: string, to: string): Promise<Response> {
-  if (TOKEN.test(token) && /^\d{4}-\d{2}$/.test(month)) b.after(run(b.db, "UPDATE monthly_reports SET back_at = COALESCE(back_at, ?) WHERE month = ? AND member_id = (SELECT member_id FROM mail_prefs WHERE token = ?)", b.now, month, token), "信裡點回來");
+export async function mailGo(b: Base, token: string, week: string, to: string): Promise<Response> {
+  if (TOKEN.test(token) && /^\d{4}-\d{2}-\d{2}$/.test(week)) b.after(run(b.db, "UPDATE weekly_reports SET back_at = COALESCE(back_at, ?) WHERE week = ? AND member_id = (SELECT member_id FROM mail_prefs WHERE token = ?)", b.now, week, token), "信裡點回來");
   return redirect(/^\/(?![/\\])[^\s\\]*$/.test(to) ? to : "/");
 }

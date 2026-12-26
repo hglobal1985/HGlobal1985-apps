@@ -1,5 +1,5 @@
 /** 問 AI 的那一塊：能不能問、今天還剩幾次、大家問過什麼。 */
-import { type AiLeft, type AskBoard, type AskCite, type AskRow, uniq } from "../../shared.ts";
+import { type AiLeft, type AskBoard, type AskCite, type AskRow, type Card, uniq } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, rows } from "../../kernel/db.ts";
 import { hasRoom } from "../ai/gate.ts";
@@ -30,13 +30,14 @@ export function whyNot(t: Target, left: AiLeft, room: boolean): string {
 /** 一題 → 給畫面的樣子。出處指到的教材已經拿掉、他看不到的，那一個出處不列。 */
 export async function rowsOf(c: Ctx, t: Target, list: readonly Row[]): Promise<AskRow[]> {
   const key = keyOf(userOf(c));
-  const cards = await c.roster.cards(uniq(list.map((r) => r.member_id).filter((id) => !id.startsWith("guest:"))));
+  // 名字查不到就先不寫名字：AI 已經回答了，不可以因為這個讓前台再問一次（又多用一次次數）。
+  const cards = await c.roster.cards(uniq(list.map((r) => r.member_id).filter((id) => !id.startsWith("guest:")))).catch(() => new Map<string, Card>());
   return list.map((r): AskRow => {
     const who = cards.get(r.member_id);
     const mine = r.member_id === key;
     const stuck = r.state === "work" && c.ms - Date.parse(r.at) > STUCK_MS;
     return {
-      id: r.id, question: r.question, at: r.at, who: { id: who?.id ?? null, name: who?.name ?? "訪客", avatar: who?.avatar ?? null }, mine, drop: !!c.viewer && (mine || t.own),
+      id: r.id, question: r.question, at: r.at, who: { id: who?.id ?? null, name: who?.name ?? (r.member_id.startsWith("guest:") ? "訪客" : "寰宇會員"), avatar: who?.avatar ?? null }, mine, drop: !!c.viewer && (mine || t.own),
       follows: r.follows, state: stuck ? "failed" : r.state, why: stuck ? CUT : r.why, answer: r.answer, more: r.more,
       cites: parse<Mark[]>(r.cites_json, []).flatMap((m): AskCite[] => {
         const l = t.find(m.lesson);

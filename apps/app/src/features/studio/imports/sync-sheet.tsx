@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { api, useApi } from "@kit/data";
+import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { EditSheet, Field, flashText, Select, Skeleton } from "@kit/ui";
 import { type FoundList, SYNC_KINDS, type SyncDone, type SyncEdit, type SyncRow } from "@shared/imports.ts";
+import { canPage } from "@shared/pages/index.ts";
 import type { CardPick } from "@shared/studio-api.ts";
 import { Hint, Tabs } from "../parts.tsx";
 import { Preview } from "./preview.tsx";
@@ -12,6 +14,7 @@ import { RuleForm, WhenForm } from "./rule-form.tsx";
 
 export function SyncSheet({ x, onClose, onDone }: { x: SyncRow; onClose: () => void; onDone: () => void }) {
   const { sp } = useTheme();
+  const boss = canPage(useViewer(), "imports");
   const from: SyncEdit = { label: x.label, block: x.block?.id ?? "", rule: x.rule, every: x.every, weekday: x.weekday };
   const [v, setV] = useState(from);
   const [tab, setTab] = useState("base");
@@ -39,7 +42,7 @@ export function SyncSheet({ x, onClose, onDone }: { x: SyncRow; onClose: () => v
             <BlockPick course={x.course?.id ?? ""} value={v.block} onChange={(block) => set({ block })} />
           </>
         ) : null}
-        {tab === "rule" ? <RuleForm kind={x.kind} rule={v.rule} items={found?.items} monthly onChange={(rule) => set({ rule })} /> : null}
+        {tab === "rule" ? <RuleForm kind={x.kind} rule={v.rule} items={found?.items} monthly={boss} onChange={(rule) => set({ rule })} /> : null}
         {tab === "when" ? <WhenForm every={v.every} weekday={v.weekday} onChange={(every, weekday) => set({ every, weekday })} /> : null}
         {tab === "pick" ? (
           found ? (

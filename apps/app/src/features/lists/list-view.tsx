@@ -9,7 +9,7 @@ import { go } from "@kit/layers";
 import { TileLine } from "@kit/content";
 import { useLayout, useRoom, useTheme } from "@kit/theme";
 import { BottomSheet, Button, EmptyState, ErrorView, flashText, lazyPart, List, ListRow, Screen, shareIcon, SkeletonRows, Text, TopBarButton, undoBar, type UndoInfo } from "@kit/ui";
-import { useSession } from "@kit/session";
+import { loginSay, useSession } from "@kit/session";
 import type { ListHead, ListItem, ListPage } from "@shared/walk/list.ts";
 import { NameCard } from "@/features/me/name-card.tsx";
 import { ShareButton } from "@/features/share/share-button.tsx";
@@ -131,7 +131,7 @@ function Copy({ url }: { url: string }) {
   };
   return (
     <View style={{ alignItems: "center" }}>
-      <Button variant="ghost" icon="copy-outline" label="複製到我的最愛" loading={busy} disabled={!viewer} why={viewer ? undefined : "登入後就能複製"} onPress={() => void copy()} />
+      <Button variant="ghost" icon="copy-outline" label="複製到我的最愛" loading={busy} disabled={!viewer} why={viewer ? undefined : loginSay("登入後就能複製")} onPress={() => void copy()} />
     </View>
   );
 }

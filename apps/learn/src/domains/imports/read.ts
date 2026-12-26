@@ -6,7 +6,8 @@ import { type FileDoc, type FoundItem, type FoundList, type StudioDoc, type Sync
 import type { Base } from "../../kernel/base.ts";
 import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
-import { publicUrl } from "../../kernel/webpage.ts";
+import { openPublic, publicUrl, readSome } from "../../kernel/webpage.ts";
+import type { CourseGate } from "../catalog/access.ts";
 import { gjFind, gjPlaylist } from "../media/ganjing.ts";
 import { type Found, saveMedia, youtubeFind } from "../media/videos.ts";
 import { guessPeople } from "../studio/probe.ts";
@@ -116,17 +117,18 @@ export function filesIn(html: string, base: string): { name: string; url: string
 async function pageFiles(url: string): Promise<{ name: string; files: { name: string; url: string }[] }> {
   // 有些官方網站的 https 設定不完整，連不上時改用 http 讀一次。
   for (const at of [url, url.replace(/^https:/, "http:")]) {
-    const res = await net.fetch(at, { headers: { "user-agent": "Mozilla/5.0 (compatible; HglobalLearnBot/1.0)", accept: "text/html,*/*", "accept-language": "zh-TW,zh;q=0.9" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const res = await openPublic(at, { headers: { "user-agent": "Mozilla/5.0 (compatible; HglobalLearnBot/1.0)", accept: "text/html,*/*", "accept-language": "zh-TW,zh;q=0.9" }, signal: AbortSignal.timeout(15_000) }, true).catch(() => null);
     if (!res?.ok) continue;
-    const html = (await res.text()).slice(0, 2_000_000);
+    const html = await readSome(res, 2_000_000).catch(() => "");
+    if (!html) continue;
     return { name: plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").slice(0, 80), files: filesIn(html, url) };
   }
   return fail(502, "source_down", "這個網頁現在連不上，請稍後再試");
 }
 
 // ───────────── 合成同一種格式 ─────────────
-/** course＝要加進哪一張卡（用來標出「這張卡已經有」「加過又刪掉的」「別張卡也有」）。讀到的影片會順便記下來，發布時才認得。 */
-export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), doc: StudioDoc | null = null): Promise<FoundList> {
+/** course＝要加進哪一張卡（用來標出「這張卡已經有」「加過又刪掉的」「別張卡也有」）；g＝誰在看，「別張卡也有」只說他看得到的。讀到的影片會順便記下來，發布時才認得。 */
+export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), doc: StudioDoc | null = null, g: CourseGate | null = null): Promise<FoundList> {
   const cat = await b.catalog();
   const here = doc ? refsIn(doc) : new Map<string, string>();
   const flags = (ref: string) => {
@@ -151,7 +153,7 @@ export async function readSource(b: Base, src: Source, course = "", known: Reado
   if (got.found.length) await saveMedia(b, ...got.found).run();
   const people = await guessPeople(b, cat, got.found.map((f) => f.title));
   const at = new Map<string, string>();
-  for (const l of cat.lessons.values()) if (l.media && l.course.id !== course && !at.has(l.media.id)) at.set(l.media.id, l.course.title);
+  for (const l of cat.lessons.values()) if (l.media && l.course.id !== course && !at.has(l.media.id) && (!g || g.course(l.course).see)) at.set(l.media.id, l.course.title);
   const items = got.found.map(({ on, ...media }, i): FoundItem => ({ ref: media.id, title: media.title, on, media, file: null, people: people[i]!, same: at.get(media.id) ?? "", ...flags(media.id) }));
   return { ...src, name: got.name, items, note: got.lost ? `有 ${got.lost} 支讀不到（已刪除、設成私人，或還在處理）` : "" };
 }

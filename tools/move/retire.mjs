@@ -52,6 +52,8 @@ git("rm", "-r", "-q", "apps/launch", "apps/mobile");
 edit("apps/id/tests/keep-login.test.ts", (s) => s.replace(/\ntest\("新畫面讀舊登入的位置[\s\S]*?\n\}\);\n/, "\n"));
 // 核對舊功能的工具用完了；搬家的工具（tools/move）先留著：會員中心的測試靠它把舊資料換成新的
 git("rm", "-r", "-q", "tools/list", "tools/check-list.mjs", "tools/check-old.mjs", "tools/check-proof.mjs", "tools/old-pages.mjs", "tools/move/old-site.mjs");
+// 上線那一天的測試也用完了；平常部署會用到的在 deploy.test.ts，留著
+git("rm", "-q", "apps/learn/tests/launch.test.ts", "apps/learn/tests/launch-pull.test.ts");
 edit("apps/learn/tests/after.test.ts", (s) => s.replace(/\ntest\("舊截圖的清單：[\s\S]*?\n\}\);\n/, "\n"));
 
 edit("package.json", (s) => s.replace('    "apps/launch",\n', "").replace('    "apps/mobile",\n', ""));

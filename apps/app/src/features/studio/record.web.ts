@@ -17,6 +17,7 @@ export const startRecord: StartRecord = async () => {
   const look = ear.createAnalyser();
   look.fftSize = 256;
   ear.createMediaStreamSource(mic).connect(look);
+  void ear.resume().catch(() => undefined); // iPhone 等過「允許麥克風」以後，它一開始是停著的，音量條不會動
   const wave = new Uint8Array(look.fftSize);
   const off = () => {
     for (const t of mic.getTracks()) t.stop();
@@ -35,7 +36,7 @@ export const startRecord: StartRecord = async () => {
     },
     stop: () =>
       new Promise((ok) => {
-        rec.onstop = () => {
+        const end = () => {
           off();
           const mime = (rec.mimeType || type || "audio/webm").split(";")[0]!;
           const file = new Blob(parts, { type: mime });
@@ -43,7 +44,10 @@ export const startRecord: StartRecord = async () => {
           const uri = URL.createObjectURL(file);
           ok({ file, type: mime, size: file.size, name: `錄音 ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}.${mime.includes("mp4") ? "m4a" : "weba"}`, uri, forget: () => URL.revokeObjectURL(uri) });
         };
-        rec.stop();
+        rec.onstop = end;
+        // 來電、被別的 App 搶走麥克風時，它自己已經停了：錄到的照樣交出去。
+        if (rec.state === "inactive") end();
+        else rec.stop();
       }),
   };
 };

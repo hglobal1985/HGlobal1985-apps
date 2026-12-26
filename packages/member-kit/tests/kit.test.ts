@@ -1,7 +1,8 @@
-/** 名冊用戶端：合併重複的問、記 60 秒、最多等 0.8 秒、壞掉時怎麼辦；單位編號每次都一樣。 */
+/** 名冊用戶端：合併重複的問、記 60 秒、最多等 0.8 秒、壞掉時怎麼辦；登入：只有明確說「登出了」才算；單位編號每次都一樣。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Binding, type Card, RosterDown, rosterCache, rosterClient, unitId } from "../src/index.ts";
+import { openD1 } from "../../devkit/src/index.ts";
+import { type Binding, type Card, idClient, readSession, RosterDown, rosterCache, rosterClient, SESSION_SQL, type SessionDeps, saveSession, unitId, type ViewerAnswer } from "../src/index.ts";
 
 const card = (id: string): Card => ({ id, code: null, name: `假名${id}`, avatar: null, kind: "partner", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 1 });
 function window_() {
@@ -77,6 +78,24 @@ test("同一個請求裡問兩次我是誰，只問一次", async () => {
   const r = rosterClient(w.binding, { app: "learn", cache: rosterCache() });
   await Promise.all([r.viewer("1"), r.viewer("1")]);
   assert.equal(w.calls.length, 1);
+});
+test("會員中心只有明確說「登出了」（401）才算登出；忙、停機、沒有這個功能、回看不懂的東西，都不可以把人登出", async () => {
+  const db = openD1();
+  db.raw.exec(SESSION_SQL);
+  const answer: ViewerAnswer = { card: card("1"), needsSetup: false, waiting: [], badgeSet: null, signedOut: [], signedOutBefore: null, at: "2026-12-26T00:00:00.000Z" };
+  const said = { status: 200, body: "{}" };
+  const id = idClient({ fetch: async () => new Response(said.body, { status: said.status }) }, { app: "learn" });
+  // 名冊說「沒有這個人」：要再問會員中心才算數
+  const d: SessionDeps = { db, id, roster: { viewer: async () => null }, now: "2026-12-26T00:00:00.000Z", after: () => undefined };
+  const [here, elsewhere] = ["1.".padEnd(45, "a"), "1.".padEnd(45, "b")];
+  await saveSession(d, here, "s1", answer, "測試機", "web");
+  for (const [status, body] of [[503, "{}"], [500, "壞掉了"], [404, '{"error":{"code":"not_found"}}'], [410, ""], [403, "{}"], [429, "{}"], [302, ""]] as const) {
+    Object.assign(said, { status, body });
+    const [known, unknown] = [await readSession(d, here), await readSession(d, elsewhere)];
+    assert.deepEqual([known.state, known.viewer?.unsure, known.cookie, unknown.state, unknown.cookie], ["member", true, null, "unknown", null], `回 ${status}`);
+  }
+  Object.assign(said, { status: 401, body: '{"error":{"code":"signed_out"}}' });
+  assert.deepEqual([(await readSession(d, elsewhere)).cookie, (await readSession(d, here)).cookie], ["clear", "clear"]);
 });
 test("單位編號：同一個名字每次都一樣，空白和全形不影響；不同種類不會撞在一起", () => {
   assert.equal(unitId("hq", "寰宇總部"), "hq");

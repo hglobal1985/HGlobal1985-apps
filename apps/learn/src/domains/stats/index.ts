@@ -12,7 +12,7 @@ import { topPage } from "./top.ts";
 import { track } from "./track.ts";
 import { learnBoard, learnPeople } from "./window.ts";
 
-/** 打開過哪些頁留 90 天；「那天有來」留 400 天（和前一段時間比、每月學習報告用）。 */
+/** 打開過哪些頁留 90 天；「那天有來」留 400 天（和前一段時間比、每週學習報告用）。 */
 async function sweep(j: Job): Promise<{ note: string }> {
   const n = await write(j.events, [
     // 只看剛過期的那一個月：更舊的已經清過了，只剩「有來」。

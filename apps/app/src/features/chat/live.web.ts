@@ -115,8 +115,8 @@ function wake(): void {
   if (!of) return;
   tellLook();
   if (!front()) return;
-  if (ws && Date.now() - heard > PING + 10_000) {
-    // 睡了一陣子：先問一聲，三秒沒回就重接。
+  if (ws && Date.now() - heard > 5000) {
+    // iPhone 切出去十幾秒連線就斷了，卻不一定會說（看起來還是通的）：回來先問一聲，三秒沒回就重接。
     const old = ws;
     const at = heard;
     send("ping");

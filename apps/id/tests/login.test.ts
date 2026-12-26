@@ -248,6 +248,28 @@ test("加一種登入方式：同一個瀏覽器出發又回來才接；別人�
   assert.equal((await w.call("login/remove", { provider: "google" }, s.token)).status, 409);
 });
 
+test("加一種登入方式：這個瀏覽器登入的不是那個帳號（網址是別人傳來的），先看清楚是誰的帳號，按了才接", async () => {
+  const w = await world();
+  partner(w);
+  const s = await appLogin(w, w.browser());
+  const add = async () => Object.fromEntries(new URL((await w.call<{ url: string }>("login/add", { provider: "google" }, s.token)).data.url).searchParams) as Record<string, string>;
+  const mine = () => rowsOf(w.vault, "SELECT member_id FROM identities WHERE provider = 'google'");
+  const friend = w.browser();
+  const who = { sub: "google-friend", name: "朋友" };
+  const ask = locationOf(await friend.back("google", await friend.start("google", await add()), who));
+  assert.equal(ask.pathname, "/go/confirm");
+  assert.deepEqual(mine(), [], "還沒按之前不可以接上");
+  const html = await (await friend.go(ask.pathname + ask.search)).text();
+  assert.match(html, /要加到「林示範」的帳號嗎/);
+  assert.equal(new URL(/class="btn plain" href="([^"]+)"/.exec(html)![1]!.replaceAll("&amp;", "&")).searchParams.get("error"), "cancelled", "不是自己的帳號：按了就回去，什麼都沒加");
+  assert.equal((await w.browser().post("/go/confirm", { k: ask.searchParams.get("k")! })).status, 400, "別的瀏覽器拿到這個網址也沒用");
+  assert.deepEqual(mine(), []);
+  // 真的是自己的帳號（例如 Cookie 被清掉過）：按一下就好，按兩下也沒關係
+  for (let i = 0; i < 2; i++) assert.equal(locationOf(await friend.post("/go/confirm", { k: ask.searchParams.get("k")! })).searchParams.get("linked"), "google");
+  assert.deepEqual(mine(), [{ member_id: "partner" }]);
+  assert.equal(friend.jar.has("__Host-hgid_sso"), false, "加登入方式不等於在這個瀏覽器登入");
+});
+
 test("舊憑證換新的登入：可以重複換、舊的還在；別款 App 的憑證不能拿來換", async () => {
   const w = await world();
   await oldLogin(w, U(1), "shared", "partner");
@@ -260,6 +282,7 @@ test("舊憑證換新的登入：可以重複換、舊的還在；別款 App 的
   assert.equal(rowsOf(w.vault, "SELECT id FROM logins WHERE id = ? AND ended_at IS NULL", U(2)).length, 1);
   assert.equal((await w.call("session/upgrade", { refreshToken: other })).status, 401);
   assert.equal((await w.call("session/upgrade", { refreshToken: `${U(2)}.${randomToken()}` })).status, 401);
+  assert.equal((await w.call("session/upgrade", {})).status, 400, "什麼都沒收到，不可以說成「登入失效」");
   // 換出來的算同一台裝置
   const list = await w.call<{ devices: { id: string; current: boolean; name: string; apps: { id: string }[] }[] }>("session/list", {}, one.data.token);
   const mine = list.data.devices.find((x) => x.current)!;
@@ -355,6 +378,11 @@ test("名冊寫到一半壞掉：說正在處理，排程接著做完，重做�
   assert.match(await res.text(), /帳號正在準備，請過一分鐘再登入一次/);
   w.roster.batch = real;
   assert.equal(rowsOf(w.roster, "SELECT * FROM persons WHERE name = '斷線範例'").length, 0);
+  // 這一分鐘裡用舊接法登入：是「等一下」，不是「停用」
+  const [{ member_id }] = rowsOf<{ member_id: string }>(w.vault, "SELECT member_id FROM identities WHERE subject = 'U-broken'") as [{ member_id: string }];
+  const sso_token = await oldLogin(w, U(8), "shared", member_id);
+  const early = await w.open("/v1/auth/sso/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ app_id: "homework", sso_token }) });
+  assert.deepEqual([early.status, early.headers.get("retry-after")], [503, "2"]);
   w.clock.tick(30);
   assert.deepEqual(await drainOutbox(w.ctx()), { done: 1, stuck: 0 });
   assert.deepEqual(await drainOutbox(w.ctx()), { done: 0, stuck: 0 });

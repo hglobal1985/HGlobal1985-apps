@@ -15,18 +15,18 @@ import { myTodos } from "./todo.ts";
 
 async function prefs(c: Ctx): Promise<NoticePrefs> {
   const me = c.self.id;
-  const [r, p, devices] = await Promise.all([c.settings("notices"), row<{ important: number; monthly: number }>(c.db, "SELECT important, monthly FROM mail_prefs WHERE member_id = ?", me), myDevices(c, me)]);
+  const [r, p, devices] = await Promise.all([c.settings("notices"), row<{ important: number; weekly: number }>(c.db, "SELECT important, weekly FROM mail_prefs WHERE member_id = ?", me), myDevices(c, me)]);
   // 只列他自己收得到的：有職務的人才會收到待辦、課表提醒這類給管理的人的通知；給擁有者的主動提醒不列。
   const staff = !!c.me!.roles?.length || !!c.me!.founder;
   const all = Object.entries(NOTICE_TYPES as Record<string, NoticeTypeDef>).filter(([k, d]) => !d.old && k !== "watch" && (staff || !d.staff));
   const names = (is: (type: string) => boolean) => [...new Set(all.filter(([k]) => is(k)).map(([, d]) => d.label))];
   const mails = new Set([...mailTypes(r, "now"), ...mailTypes(r, "daily")]);
   const kinds = { ring: names((t) => pushMode(r, t) === "ring"), quiet: names((t) => pushMode(r, t) === "quiet"), none: names((t) => pushMode(r, t) === "none"), mail: names((t) => mails.has(t)) };
-  return { mail: p?.important !== 0, monthly: p?.monthly !== 0, kinds, quietFrom: r.quietFrom, quietTo: r.quietTo, nightFrom: r.nightFrom, devices };
+  return { mail: p?.important !== 0, weekly: p?.weekly !== 0, kinds, quietFrom: r.quietFrom, quietTo: r.quietTo, nightFrom: r.nightFrom, devices };
 }
 async function savePrefs(c: Ctx): Promise<NoticePrefs> {
-  const b = await c.body<{ mail?: unknown; monthly?: unknown }>();
-  await setPrefs(c, c.self.id, { ...(typeof b.mail === "boolean" ? { important: b.mail } : {}), ...(typeof b.monthly === "boolean" ? { monthly: b.monthly } : {}) }).run();
+  const b = await c.body<{ mail?: unknown; weekly?: unknown }>();
+  await setPrefs(c, c.self.id, { ...(typeof b.mail === "boolean" ? { important: b.mail } : {}), ...(typeof b.weekly === "boolean" ? { weekly: b.weekly } : {}) }).run();
   return prefs(c);
 }
 const key = (c: Ctx) => ({ key: pushKey(c.env) });
@@ -67,6 +67,6 @@ export const compat: Routes = [
   post("/push/renew", "open", renewDevice),
   get("/mail/unsub", "open", (c) => unsubPage(c, c.q("t") ?? "", null)),
   post("/mail/unsub", "open", (c) => unsubPage(c, c.q("t") ?? "", c.q("on") === "1" ? "on" : "off")),
-  get("/mail/go", "open", (c) => mailGo(c, c.q("t") ?? "", c.q("m") ?? "", c.q("to") ?? "/")),
+  get("/mail/go", "open", (c) => mailGo(c, c.q("t") ?? "", c.q("w") ?? "", c.q("to") ?? "/")),
   post("/internal/notices", "open", bridgeNotices),
 ];

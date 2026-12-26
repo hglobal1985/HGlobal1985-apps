@@ -64,3 +64,32 @@ export async function smoke({ url, name, version, sha, paths = [], roster = true
   }
   return [...bad];
 }
+
+/**
+ * 停機的那一版是不是真的全部換上了：連續三輪、每一輪好幾個網址都是這一版、而且都關著才算。回「哪裡不對」，空白＝關好了。
+ * 換版要幾秒才會傳到每個機房；還沒全部換好就往下抄舊資料，會抄到一半還有會員在寫。
+ */
+export async function shutOk({ url, sha, tries = 25, wait = 2000, fetch: go = fetch }) {
+  const ask = async (path, want) => {
+    const res = await go(new URL(path, url).href, { headers: { "user-agent": "hg-deploy-check", accept: "text/html,application/json" }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+    const text = await res.text();
+    return want(res.status, text);
+  };
+  const version = (status, text) => {
+    const v = status === 200 ? JSON.parse(text) : null;
+    return v?.sha === sha && v.closed ? "" : `還有地方不是停機的那一版（${v ? `${String(v.sha).slice(0, 7)}${v.closed ? "" : "，開著"}` : `回 ${status}`}）`;
+  };
+  const shut = (path) => (status) => (status === 503 ? "" : `${path} 回 ${status}，應該是 503`);
+  let why = "";
+  for (let i = 0, good = 0; i < tries && good < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, wait));
+    const all = await Promise.all([
+      ...[1, 2, 3].map((n) => ask(`/api/v2/version?look=${i}-${n}`, version)),
+      ...["/", "/api/v2/courses", "/api/v3/reels/feed?tab=for"].map((p) => ask(p, shut(p))),
+    ].map((p) => p.catch((e) => `連不上：${e?.message ?? e}`)));
+    const bad = all.find(Boolean) ?? "";
+    good = bad ? 0 : good + 1;
+    why = good >= 3 ? "" : bad || "還沒有連續三次都關著";
+  }
+  return why;
+}

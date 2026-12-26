@@ -16,7 +16,7 @@ import { browserLogin, keepBrowser, sameBrowser } from "./browser.ts";
 import { peekCode, takeCode } from "./codes.ts";
 import { againUrl, brokenPage, count, type DoorFlow, finish, type Flow, leave, passCode, providerButton, resume, type Returned, send, STATE, type Target, targetOf, toApp } from "./door.ts";
 import { link, ownerOf, touch, whyBlocked } from "./identity.ts";
-import { askConfirm, askNewcomer } from "./newcomer.ts";
+import { askConfirm, askNewcomer, linkTo } from "./newcomer.ts";
 import { type Identity, isProvider, openProviders, type Provider, PROVIDER_NAME, SignInError, whoIs } from "./providers.ts";
 import { relayBack } from "./relay.ts";
 
@@ -75,7 +75,7 @@ export async function callback(c: Ctx, req: Request, p: Provider, q: Returned): 
   }
   count(c, `${p}.ok`);
   const mine = await sameBrowser(c, req, flow.mark);
-  if (flow.link) return linked(c, flow, who, mine);
+  if (flow.link) return linked(c, req, flow, who, mine);
   const member = await ownerOf(c, who);
   if (flow.claim && mine) return claimed(c, req, flow, who, member);
   if (!member) return askNewcomer(c, req, who, t);
@@ -84,11 +84,12 @@ export async function callback(c: Ctx, req: Request, p: Provider, q: Returned): 
   return finish(c, req, member, t, p);
 }
 
-/** 加一種登入方式：一定要是同一個瀏覽器出發又回來的，不然別人可以騙你把 LINE 接到他的帳號。 */
-async function linked(c: Ctx, flow: DoorFlow, who: Identity, mine: boolean): Promise<Response> {
+/** 加一種登入方式：一定要是同一個瀏覽器出發又回來的；這個瀏覽器登入的不是那個帳號（網址是別人傳來的），先給他看清楚再按。 */
+async function linked(c: Ctx, req: Request, flow: DoorFlow, who: Identity, mine: boolean): Promise<Response> {
   if (!mine) return leave(flow.t, { error: "other_browser" });
-  const r = await link(c, flow.link!, who, "self", flow.link!);
-  return leave(flow.t, r === "in_use" ? { error: "in_use" } : { linked: who.provider });
+  const cur = await browserLogin(c, req);
+  if (cur?.member_id !== flow.link && !(await ownerOf(c, who))) return askConfirm(c, req, who, flow.link!, flow.t, true);
+  return linkTo(c, flow.link!, who, flow.t);
 }
 /** 他說「我來過」，並用以前的方式確認了一次：把新的登入方式接到原本的帳號。 */
 async function claimed(c: Ctx, req: Request, flow: DoorFlow, who: Identity, member: string | null): Promise<Response> {
@@ -109,7 +110,9 @@ async function usedPage(c: Ctx, req: Request, p: Provider, state: string): Promi
     if (cur && cur.auth_at >= f.at) return resume(c, req, cur, f.data.t);
     return brokenPage("這一次登入已經過期了，再按一次就好。", againUrl(p, f.data.t), `用 ${PROVIDER_NAME[p]} 再登入一次`);
   }
-  return brokenPage("這一次登入已經過期了，請回到 App 再按一次登入。", (await appOf(c, "learn"))?.url ?? "/", "回到寰宇行動大學");
+  // 繳作業、點餐的登入：回到那一款，不要帶去別的地方
+  const app = await appOf(c, f && "relay" in f.data ? f.data.relay.app : "learn");
+  return brokenPage("這一次登入已經過期了，請回到 App 再按一次登入。", app?.url ?? "/", `回到${app?.name ?? "首頁"}`);
 }
 /** 在別的 App 自己的視窗裡，Google 不給登入：LINE 可以直接換到手機的瀏覽器，其他的教他怎麼按。 */
 function insidePage(c: Ctx, req: Request, name: string, t: Target): Response {

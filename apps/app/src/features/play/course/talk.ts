@@ -3,6 +3,7 @@ import type { CourseCard } from "@shared/content.ts";
 import type { CommentRow } from "@shared/watch/comments.ts";
 import type { PageLesson } from "@shared/watch/course.ts";
 import { errorText } from "@kit/data";
+import { loginSay } from "@kit/session";
 import { flashText } from "@kit/ui";
 import type { TalkAt } from "@/features/social/talk/use-talk.ts";
 import { clock, player, playing } from "../player/store.ts";
@@ -25,7 +26,7 @@ export const paintCount = (course: string) => (n: number, at: TalkAt): void =>
 /** 還不能看的課，留言也看不到：寫怎樣才看得到。 */
 export function talkShut({ gate }: CourseCard): string | undefined {
   if (gate.open) return undefined;
-  if (gate.why === "login") return "登入後就看得到大家的留言，也可以留言";
+  if (gate.why === "login") return loginSay("登入後就看得到大家的留言，也可以留言");
   return gate.why === "enroll" || gate.why === "pending" ? "報名開通後就看得到大家的留言，也可以留言" : gate.text;
 }
 export const spotFor = (course: { id: string }, l: PageLesson | null): TalkAt & { title?: string } => (l && l.gate.open ? { kind: "play", id: l.play, lesson: l.id, title: l.title } : { kind: "course", id: course.id });

@@ -3,7 +3,7 @@
 對話被壓縮後先看這份。資料夾 `/home/user/wt/talk`，分支 `w/talk`，本機埠 8860–8869，資料表編號 0500–0599。
 
 ## 順序與進度
-- [x] 1 `notices`：通知清單、推播、Email、待辦提醒、每月報告、主動提醒、compat；搬資料 `notices.mjs`（測試 `notices.test.ts`、`notices-time.test.ts`；畫面、後台頁在 4、5）
+- [x] 1 `notices`：通知清單、推播、Email、待辦提醒、每週報告、主動提醒、compat；搬資料 `notices.mjs`（測試 `notices.test.ts`、`notices-time.test.ts`；畫面、後台頁在 4、5）
 - [x] 2 `chat`：聊天室（Durable Object）、清單、好友、群發、每週備份、假的 Durable Object；搬資料 `chat.mjs`
 - [x] 3 `line`（官方 LINE）伺服器
 - [x] 3 `locker`（雲端檔案、Line雲端頻道）伺服器：全部網址、背景工作、復原、預覽卡、舊網址、聊天傳檔、後台（測試 `locker*.test.ts`）
@@ -28,12 +28,12 @@
 - `kernel/sources.ts`＋`Domain.todos`／`Domain.watches`：各區登記「要人處理的事」和「主動提醒」；聊天的 AI助理、後台「今天」、早上的提醒共用。
 - `kernel/net.ts`：對外連線的唯一出口 `net.fetch`（推播、LINE…），測試和本機換成假的。
 - `packages/shared/src/talk.ts`、`notice-types/def.ts`（多了 `follow` 分類、`none` 固定不響、`daily` 每天一封、`hidden`、`old`）。
-- `kernel/sources.ts` 的 `ReportParts`＋`Domain.report`：每月報告的推薦、熱門（2 看）、徽章、金句（6 走）各自登記，沒人登記那一段就不出現。
+- `kernel/sources.ts` 的 `ReportParts`＋`Domain.report`：每週報告的推薦、熱門（2 看）、徽章、金句（6 走）各自登記，沒人登記那一段就不出現。
 - `kernel/org.ts`：`rolesList`、`holders(b, 職務, 中心?)`、`hqMembers`：發通知找人用，名冊沒回答就用上一次的名單（權限判斷不可以用這一份）。
 - `kernel/ctx.ts`：`c.self`＝只有本人才能看的東西（聊天、通知、私人檔案）用這個；超級管理員用別人的身分看時會擋下。
 - `apps/learn/dev/outside.ts`：假的推播、寄信、LINE（測試和本機共用；本機看 `/dev/out`）。
 ### 通知
-- 網址：`/notices`（`group`、`after`）、`/notices/read`、`/notices/pulse`（未讀通知＋未讀聊天）、`/notices/settings`、`/notices/log`、`/notices/homework`、`/todos`、`/push/*`、`/homework/total`；後台 `/admin/notices`、`/admin/notices/monthly`、`/admin/watches`、`/admin/schedule-remind`。
+- 網址：`/notices`（`group`、`after`）、`/notices/read`、`/notices/pulse`（未讀通知＋未讀聊天）、`/notices/settings`、`/notices/log`、`/notices/homework`、`/todos`、`/push/*`、`/homework/total`；後台 `/admin/notices`、`/admin/notices/weekly`、`/admin/watches`、`/admin/schedule-remind`。
 - 訂閱按下去叫 `announceFollow(c, 種類, 編號)`（`domains/notices/subs.ts`）；發課程更新、廣播的叫 `logSent`（`list.ts`）留發送紀錄。
 - 課表「誰還沒傳」由 6 走的 `domains/centers/schedules.ts` `uploadedSchedules` 給；現在回 null＝不知道，不提醒。
 - 會員中心要提供 `mail/find {members}`→`{emails}`；沒有之前信都不會寄出去（留著等）。

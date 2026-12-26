@@ -162,8 +162,8 @@ export function gate(v: Who | null, c: GateCourse, l: GateLesson | null, f: Gate
   // 自己上台分享的、寰宇創辦人：一律直接看，不用報名。
   if (f.mine || v?.founder) return OPEN;
   const r = check(v, c, l, f, a, inside);
-  // 會員中心沒回答：不知道不等於沒有權限，原因一律說網站忙。
-  return !r.open && v?.unsure && !["login", "enroll", "pending"].includes(r.why!) ? { ...r, why: "busy", text: GATE_TEXT.busy } : r;
+  // 會員中心沒回答：不知道不等於沒有權限，原因一律說網站忙；還沒上架的照樣當作沒有這一堂。
+  return !r.open && v?.unsure && !["draft", "login", "enroll", "pending"].includes(r.why!) ? { ...r, why: "busy", text: GATE_TEXT.busy } : r;
 }
 
 function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null): GateResult {

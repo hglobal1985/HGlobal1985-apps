@@ -115,11 +115,12 @@ function near(passages: readonly Passage[], scores: readonly number[], best: num
   return scores[at]! >= best * 0.25 ? at : -1;
 }
 
-/** 把號碼拿掉、換成出處。[0]＝沒有講過這件事。 */
-export function readMarks(raw: string, passages: readonly Passage[]): { text: string; cites: Mark[]; /** 說了沒有講過。 */ none: boolean } {
+/** 把號碼拿掉、換成出處。[0]＝沒有講過這件事。uses＝標到的每一筆教材：畫面只列前幾個出處，「誰看得到這一題」要照全部算。 */
+export function readMarks(raw: string, passages: readonly Passage[]): { text: string; cites: Mark[]; uses: string[]; /** 說了沒有講過。 */ none: boolean } {
   const byN = new Map(passages.map((p, i) => [p.n, i]));
   const score = scorer(passages.map(textOf));
   const picked: { p: Passage; sentence: string }[] = [];
+  const uses = new Set<string>();
   let none = false;
   for (const m of raw.matchAll(MARK)) {
     const sentence = raw.slice(0, m.index).replace(MARK, "").split(/[。！？!?\n]/).filter((x) => x.trim()).at(-1) ?? "";
@@ -128,11 +129,13 @@ export function readMarks(raw: string, passages: readonly Passage[]): { text: st
     for (const said of m[1]!.match(/\d+/g)!) {
       const n = Number(said);
       if (!n) none = true;
-      const p = passages[near(passages, scores, best, byN.get(n) ?? -1)];
+      const at = byN.get(n) ?? -1;
+      if (at >= 0) uses.add(passages[at]!.lesson);
+      const p = passages[near(passages, scores, best, at)];
       if (p && !picked.some((x) => close(x.p, p))) picked.push({ p, sentence });
     }
   }
-  return { text: raw.replace(MARK, ""), none, cites: picked.slice(0, CITED).map((x) => quote(x.p, x.sentence)) };
+  return { text: raw.replace(MARK, ""), none, uses: [...uses], cites: picked.slice(0, CITED).map((x) => quote(x.p, x.sentence)) };
 }
 const shared = (a: Set<string>, p: Passage): number => [...terms(textOf(p))].filter((t) => a.has(t)).length;
 /** 模型忘了標號碼時的備案：比對回答和每一段共同的詞，很像才算（只有「今天」這種常用詞一樣的不算）。 */

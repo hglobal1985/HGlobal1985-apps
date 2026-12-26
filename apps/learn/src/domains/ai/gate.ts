@@ -94,11 +94,14 @@ async function reserve(b: Base, o: AiRun, est: number, lim: Limits): Promise<Hol
     if (used + est <= top) got = await free();
   }
   if (got) {
-    if (got.neurons >= lim.daily * 0.8 && !got.warn_at) await mark(b, day, "warn_at");
+    // 背景工作自己有「最多用到幾成」（share），照計劃用過八成不是要提醒的事，不然整批轉文字每天晚上都會通知一次。
+    const line = lim.daily * 0.8;
+    if (got.neurons >= line && got.neurons - est < line && (o.share ?? 100) >= 100) await mark(b, day, "warn_at");
     return { day, est, grant: null };
   }
   // 連一件小工作都放不下＝今天用完了；只是這件特別大、放不下的不算。
-  if (used + Math.min(est, 300) > top) await mark(b, day, "full_at");
+  // 只是用到它自己那幾成（share）的也不算：別的功能還有額度可以用。
+  if (used + Math.min(est, 300) > lim.daily) await mark(b, day, "full_at");
   const paid = o.paidItem ? await reserveGrant(b, o.paidItem, est) : null;
   if (!paid) throw new AiStopped(WAIT_TEXT, "quota");
   await run(b.db, "UPDATE ai_usage SET paid = paid + ? WHERE day = ?", est, day);
@@ -216,8 +219,11 @@ export async function hasRoom(b: Base, share = 100): Promise<boolean> {
   const t = await today(b);
   if (!t.readable) return false;
   if (t.used + 47 <= Math.floor((t.cap * share) / 100)) return true;
-  const day = usageDay(b);
-  await run(b.db, "INSERT OR IGNORE INTO ai_usage (day) VALUES (?)", day);
-  await mark(b, day, "full_at");
+  // 只有全站的額度真的用完才記「今天用完了」（會通知杜杜龍）；只是用到自己那幾成的不算。
+  if (t.used + 47 > t.cap) {
+    const day = usageDay(b);
+    await run(b.db, "INSERT OR IGNORE INTO ai_usage (day) VALUES (?)", day);
+    await mark(b, day, "full_at");
+  }
   return false;
 }

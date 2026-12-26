@@ -6,7 +6,7 @@ import { holders } from "../../kernel/org.ts";
 import { failedLately, retryFailed } from "./admin.ts";
 import { spread } from "./after.ts";
 import { fillFind, saidLines, tidyFind } from "./find.ts";
-import { canDecide, moreLearn, runLearn, undoFix, waitingFixes, waitingRows } from "./fixes.ts";
+import { canDecide, moreLearn, runLearn, undoFix, waitingFixes, waitingList, waitingRows } from "./fixes.ts";
 import { undoWord } from "./glossary.ts";
 import { polishStop, roughLeft, runPolish } from "./polish.ts";
 import { routes } from "./routes.ts";
@@ -52,8 +52,8 @@ export const speech: Domain = {
     "speech.run": { label: "聲音轉文字", lane: "heavy", maxTries: 3, run: runSpeech },
     "speech.polish": { label: "請 Claude 校稿", lane: "heavy", maxTries: 2, run: runPolish },
     "speech.find": { label: "把講過的話放進搜尋", lane: "heavy", maxTries: 3, minutes: 5, run: fillFind },
-    "speech.sum": { label: "替雲端檔案寫重點", lane: "heavy", maxTries: 1, minutes: 5, run: runSum },
-    "speech.learn": { label: "從改過的錯字學新的詞", lane: "heavy", maxTries: 1, minutes: 5, run: runLearn },
+    "speech.sum": { label: "替雲端檔案寫重點", lane: "heavy", maxTries: 1, minutes: 5, guard: true, run: runSum },
+    "speech.learn": { label: "從改過的錯字學新的詞", lane: "heavy", maxTries: 1, minutes: 5, guard: true, run: runLearn },
     "speech.yttest": { label: "測試取得 YouTube 聲音", lane: "heavy", maxTries: 1, run: runTest },
   },
   crons: [
@@ -75,7 +75,7 @@ export const speech: Domain = {
         return { n, items: items.map((x) => ({ id: `speechfix:${x.id}`, kind: "speechfix", title: x.title, lines: [`原本：${x.before.slice(0, 60)}`, `改成：${x.after.slice(0, 60) || "（拿掉）"}`], at: x.at, link: "/admin/fixes" })) };
       },
       waiting: async (b) => {
-        const list = await rows<{ id: string; at: string }>(b.db, "SELECT id, created_at AS at FROM transcript_fixes WHERE state = 'wait' ORDER BY created_at LIMIT 2000");
+        const list = await waitingList(b, 2000);
         if (!list.length) return [];
         const to = await holders(b, ["super_admin"]);
         return list.map((x) => ({ ...x, to }));

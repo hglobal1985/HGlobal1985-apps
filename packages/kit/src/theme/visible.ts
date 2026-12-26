@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Keyboard, useWindowDimensions } from "react-native";
 
-export type Visible = { height: number; bottom: number };
+export type Visible = { height: number; bottom: number; typing: boolean };
 export function useVisible(): Visible {
   const { height } = useWindowDimensions();
   const [bottom, setBottom] = useState(0);
@@ -11,5 +11,5 @@ export function useVisible(): Visible {
     const b = Keyboard.addListener("keyboardDidHide", () => setBottom(0));
     return () => (a.remove(), b.remove());
   }, []);
-  return { height: height - bottom, bottom };
+  return { height: height - bottom, bottom, typing: bottom > 0 };
 }

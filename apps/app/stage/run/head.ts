@@ -5,7 +5,8 @@
  *  ③ 加到主畫面：已登入的人帶上通行證，主畫面 App 第一次打開就是登入的（杜杜龍 2026-12-19）。
  *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
- *  ⑥ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
+ *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
+ *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
 import { patch } from "./patch.ts";
@@ -21,6 +22,14 @@ const read = <T>(key: string): T | null => {
     return null;
   }
 };
+
+// ⑥ 會員中心說過已經登出的那一份不算（packages/kit/src/session/old.web.ts）。
+try {
+  const old = localStorage.getItem("hglobal.learn.refresh");
+  root.classList.toggle("o", !!old && localStorage.getItem("hg:old-login-dead") !== old.slice(-12));
+} catch {
+  /* 讀不到就當沒有 */
+}
 
 // 主畫面圖示的網址後面永遠帶著第一次的通行證（/?t=…）：已經用過了，網址換乾淨，複製給別人才不會帶出去。
 if (/^\?t=[\w-]{43}$/.test(location.search)) history.replaceState(null, "", location.pathname);

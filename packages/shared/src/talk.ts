@@ -27,7 +27,7 @@ export type PushTest = { devices: number; ok: number; results: { id: string; nam
 /** 會員自己的通知設定。kinds＝他收得到的通知各是怎麼提醒（設定頁列給他看；怎麼響由後台統一決定）。 */
 export type NoticePrefs = {
   mail: boolean;
-  monthly: boolean;
+  weekly: boolean;
   kinds: { ring: string[]; quiet: string[]; none: string[]; mail: string[] };
   quietFrom: number;
   quietTo: number;
@@ -53,10 +53,10 @@ export type NoticeHealth = {
   mails: { kind: string; ok: number; fail: number }[];
 };
 /** 後台「通知設定」一次拿齊的內容。 */
-export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; monthly: MonthlyState };
+export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; weekly: WeeklyState };
 /** 後台「課表上傳提醒」。 */
 export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] };
-export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
+export type WeeklyState = { /** 最近一次寄的是從哪一天起的七天；還沒寄過＝null。 */ week: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
 export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string }; /** 很多件可以合成一次送：每一件的 body.ids 接在一起（一起處理時少跑很多趟）。 */ many?: true };

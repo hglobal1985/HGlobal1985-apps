@@ -13,18 +13,18 @@ export async function aroundOf(c: Ctx, cat: Catalog, g: CourseGate, x: Course): 
   const [place, photos, { photoSec }] = await Promise.all([placeOf(c, x), photosOf(c, g, x), c.settings("album")]);
   return { hosts: x.hosts.map((h) => ({ name: h.name, path: h.unit ? centerPath(cat, h.unit) : null })), place, photos, photoSec };
 }
-/** 在自己的中心辦的，用中心填好的地址和地圖；借別的場地就用課程寫的地點。 */
+/** 在自己的中心辦的，用中心填好的地址和地圖；借別的場地就用課程寫的地點。設定成不顯示地點的就都不寫。 */
 async function placeOf(c: Ctx, x: Course): Promise<Around["place"]> {
   const last = x.ends ?? x.starts;
-  if (!c.viewer || x.online || !last || twDay(Date.parse(last)) < twDay(c.ms)) return null;
+  if (!c.viewer || x.online || x.noLocation || !last || twDay(Date.parse(last)) < twDay(c.ms)) return null;
   const [book, units] = await Promise.all([bookOf(c), centersList(c)]);
   for (const h of x.hosts) {
     const u = units.find((y) => y.id === h.unit);
     if (!u) continue;
     const info = infoOf(book, u.id);
-    if (info.address && (!x.location || [u.name, nameOf(book, u), h.name, info.address].some((s) => s && (s.includes(x.location) || x.location.includes(s))))) return { address: info.address, mapUrl: info.mapUrl };
+    if (info.address && (!x.place || [u.name, nameOf(book, u), h.name, info.address].some((s) => s && (s.includes(x.place) || x.place.includes(s))))) return { address: info.address, mapUrl: info.mapUrl };
   }
-  return x.location ? { address: x.location, mapUrl: "" } : null;
+  return x.place ? { address: x.place, mapUrl: "" } : null;
 }
 async function photosOf(c: Ctx, g: CourseGate, x: Course): Promise<Around["photos"]> {
   if (!x.blocks.length) return [];

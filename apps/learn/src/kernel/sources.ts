@@ -37,7 +37,7 @@ export type Watch = Pick<WatchItem, "kind" | "group" | "label" | "desc" | "link"
   run: (b: Base) => Promise<{ k: string; label: string }[]>;
 };
 
-/** 每月學習報告裡由別區算的段落；還沒有人登記＝那一段不出現，信照寄。from、to＝那個月的起訖（ISO）。 */
+/** 每週學習報告裡由別區算的段落；還沒有人登記＝那一段不出現，信照寄。from、to＝那一週的起訖（ISO）。 */
 export type ReportParts = {
   /** 短影音那一套推薦：這個月看了幾支短影音、替他挑 n 支（看過的不挑、一門課最多一支）。 */
   reels?: (b: Base, o: { members: string[]; from: string; to: string; n: number }) => Promise<Map<string, { seen: number; picks: { lesson: string; why: string }[] }>>;

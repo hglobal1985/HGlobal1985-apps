@@ -1,4 +1,4 @@
-/** 後台：通知怎麼響、要不要寄信、送達狀況、每月學習報告、課表上傳提醒。 */
+/** 後台：通知怎麼響、要不要寄信、送達狀況、每週學習報告、課表上傳提醒。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
@@ -7,11 +7,11 @@ import { get, post, put } from "../../kernel/router.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { KINDS, NOTICE_TYPES, type MemberKind, type NoticeAdmin, type NoticeHealth, type NoticeRuleRow, type NoticeRules, type ScheduleRemindAdmin, iso, mailOf, noticeDef } from "../../shared.ts";
 import { mailLog, mailsOf, sendMail } from "./mail.ts";
-import { monthlyPreview, monthlyState } from "./monthly.ts";
 import { fixWatch, runWatches, setWatch, watchList } from "./owner.ts";
 import { vendorOf } from "./push.ts";
 import { remindMonth, remindSchedules, schedulesMissing } from "./remind.ts";
 import { askLater, skipMonth } from "./sched-todo.ts";
+import { weeklyPreview, weeklyState } from "./weekly.ts";
 
 /** 每一種通知現在怎麼響、寄不寄信（後台沒改過＝預設）。 */
 export function ruleRows(r: Pick<NoticeRules, "push" | "mail">): NoticeRuleRow[] {
@@ -40,8 +40,8 @@ async function health(c: Ctx): Promise<NoticeHealth> {
   return { people: sum?.m ?? 0, devices: sum?.n ?? 0, days, vendors: vendors.sort((a, b) => b.devices - a.devices), mails };
 }
 async function page(c: Ctx): Promise<NoticeAdmin> {
-  const [s, h, monthly] = await Promise.all([loadSetting(c, "notices"), health(c), monthlyState(c)]);
-  return { rules: s.value, ver: s.ver, rows: ruleRows(s.value), health: h, monthly };
+  const [s, h, weekly] = await Promise.all([loadSetting(c, "notices"), health(c), weeklyState(c)]);
+  return { rules: s.value, ver: s.ver, rows: ruleRows(s.value), health: h, weekly };
 }
 
 const monthOf = (c: Ctx): string | undefined => {
@@ -49,18 +49,22 @@ const monthOf = (c: Ctx): string | undefined => {
   return m && /^20\d\d-(0[1-9]|1[0-2])$/.test(m) ? m : undefined;
 };
 const kindOf = (c: Ctx): MemberKind | undefined => KINDS.find((k) => k === c.q("kind"));
+const weekOf = (c: Ctx): string | undefined => {
+  const w = c.q("week");
+  return w && /^20\d\d-\d\d-\d\d$/.test(w) && !Number.isNaN(Date.parse(w)) ? w : undefined;
+};
 /** 用自己的資料做一封給自己看；kind＝看看別種身分的推薦有什麼不同。 */
 async function preview(c: Ctx) {
-  const m = (await monthlyPreview(c, c.self.id, { month: monthOf(c), kind: kindOf(c) })) ?? fail(503, "busy", "現在讀不到你的資料，請稍後再試");
+  const m = (await weeklyPreview(c, c.self.id, { week: weekOf(c), kind: kindOf(c) })) ?? fail(503, "busy", "現在讀不到你的資料，請稍後再試");
   return { subject: m.subject, html: m.html };
 }
 async function mailMe(c: Ctx): Promise<{ ok: true }> {
   const me = c.self.id;
-  const [m, to] = await Promise.all([monthlyPreview(c, me, { month: monthOf(c), kind: kindOf(c) }), mailsOf(c, [me])]);
+  const [m, to] = await Promise.all([weeklyPreview(c, me, { week: weekOf(c), kind: kindOf(c) }), mailsOf(c, [me])]);
   if (!m || !to) return fail(503, "busy", "現在讀不到你的資料，請稍後再試");
   const address = to.get(me) ?? fail(400, "no_email", "你還沒有填聯絡信箱，請先到「會員資料」填好");
   const r = await sendMail(c, address, m);
-  c.after(mailLog(c, me, "monthly", r).run(), "寄信紀錄");
+  c.after(mailLog(c, me, "weekly", r).run(), "寄信紀錄");
   return r === "ok" ? { ok: true } : fail(502, "mail_failed", r === "full" ? "今天能寄的信已經用完，請明天再試" : "信沒有寄出去，請稍後再試");
 }
 
@@ -79,8 +83,8 @@ export const adminRoutes: Routes = [
     const s = await saveSetting(c, "notices", b.change, b.ver, "已改通知設定");
     return { rules: s.value, ver: s.ver, rows: ruleRows(s.value), undo: s.undo };
   }),
-  get("/admin/notices/monthly", "page:notices", preview),
-  post("/admin/notices/monthly", "page:notices", mailMe),
+  get("/admin/notices/weekly", "page:notices", preview),
+  post("/admin/notices/weekly", "page:notices", mailMe),
   post("/admin/watches/:kind/fix", "page:watches", async (c) => fixWatch(c, c.params.kind!)),
   get("/admin/watches", "page:watches", async (c) => ({ items: await watchList(c) })),
   put("/admin/watches", "page:watches", async (c) => {

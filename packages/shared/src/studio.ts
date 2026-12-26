@@ -444,11 +444,11 @@ export function tidyMarks(d: StudioDoc, prefer: (path: string) => boolean = () =
 
 // ───────────── 新的東西 ─────────────
 /** 新編號在瀏覽器裡就取好：還沒發布也能排序、搬移，發布之後不用換。 */
-export function studioId(kind: "b" | "l" | "f"): string {
+export function studioId(kind: "b" | "l" | "f" | "c"): string {
   const s = "abcdefghjkmnpqrstuvwxyz23456789";
   return `${kind}${[...crypto.getRandomValues(new Uint8Array(13))].map((n) => s[n % s.length]).join("")}`;
 }
-export const isStudioId = (kind: "b" | "l" | "f", id: string): boolean => new RegExp(`^${kind}[a-z2-9]{13}$`).test(id);
+export const isStudioId = (kind: "b" | "l" | "f" | "c", id: string): boolean => new RegExp(`^${kind}[a-z2-9]{13}$`).test(id);
 export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDoc => ({
   id, title: "", media: null, start: null, end: null, minutes: 0, on: null, fullMark: false, isLead: false, isTopic: false, isSummary: false, short: null, openNew: null, cover: null, thumbSec: null, people: [], files: [], ...more,
 });

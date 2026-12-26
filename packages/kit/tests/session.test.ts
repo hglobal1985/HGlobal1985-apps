@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Viewer } from "../../shared/src/member.ts";
-import { askAgain, bootFor, changedPerson, decide, isGuestId, safeBack, startUrl, type Session, orderWays, PROVIDERS, sayOf, WHY } from "../src/session/core.ts";
+import { bootFor, changedPerson, decide, firstStep, isGuestId, safeBack, startUrl, type Session, orderWays, PROVIDERS, sayOf, WHY } from "../src/session/core.ts";
 
 const me = (id: string, unsure = false) => ({ id, name: "林示範", unsure }) as Viewer;
 const no = { oldLogin: false, viewAs: null };
@@ -33,14 +33,16 @@ test("用別人的身分看的時候重新整理：網頁裡管理者自己的�
 });
 test("手機裡存的頁：先照著畫，背後一定重新問一次我是誰；從舊網站來的人（舊登入還在）也一樣", () => {
   const kept = { kept: true, viewAs: null, oldLogin: false };
-  assert.ok(askAgain({ viewer: me("a") }, kept));
-  assert.ok(askAgain({ viewer: me("a") }, { ...kept, oldLogin: true }));
-  assert.ok(askAgain({ viewer: null }, kept));
-  // 頁上沒有人、舊登入還在：等一下拿它去換，換好自己會問，不用問兩次。
-  assert.ok(!askAgain({ viewer: null }, { ...kept, oldLogin: true }));
+  assert.equal(firstStep({ viewer: me("a") }, kept), "ask");
+  assert.equal(firstStep({ viewer: me("a") }, { ...kept, oldLogin: true }), "ask");
+  assert.equal(firstStep({ viewer: null }, kept), "ask");
+  assert.equal(firstStep(null, { ...kept, kept: false }), "ask");
+  // 頁上沒有人、舊登入還在：拿它去換，換好自己會問，不用問兩次。
+  assert.equal(firstStep({ viewer: null }, { ...kept, oldLogin: true }), "upgrade");
+  assert.equal(firstStep(null, { ...kept, oldLogin: true }), "upgrade");
   // 剛剛才跟伺服器拿的頁不用再問；用別人的身分看的一定要問。
-  assert.ok(!askAgain({ viewer: me("a") }, { ...kept, kept: false }));
-  assert.ok(askAgain({ viewer: me("a") }, { kept: false, viewAs: "member:b", oldLogin: true }));
+  assert.equal(firstStep({ viewer: me("a") }, { ...kept, kept: false, oldLogin: true }), "rest");
+  assert.equal(firstStep({ viewer: me("a") }, { kept: false, viewAs: "member:b", oldLogin: true }), "ask");
 });
 test("會員中心忙不算換人（畫面上的資料要留著）；真的換人才清", () => {
   const s = (state: Session["state"], id?: string, viewAs: string | null = null): Session => ({ state, viewer: id ? me(id) : null, viewAs });

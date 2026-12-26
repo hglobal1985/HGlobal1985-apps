@@ -24,13 +24,14 @@ function wrap(file: Blob, name: string, size?: { width: number; height: number }
 /** 選照片：自動轉正、縮小（最長邊預設 2000 點），iPhone 的 HEIC 也會變成大家都看得到的格式。 */
 export async function pickImages({ many, camera, max = 2000 }: Omit<PickOptions, "accept"> & { max?: number } = {}): Promise<Picked[]> {
   const got = await pickFiles({ many, camera, accept: "image/*" });
-  return Promise.all(
-    got.map(async (p) => {
-      const small = await shrinkImage(p.file, { max });
-      p.forget();
-      return { ...wrap(small.file, p.name, small), raw: p.file.slice(0, 512 * 1024) };
-    }),
-  );
+  const out: Picked[] = [];
+  // 一張一張縮：一張照片攤開來要五十 MB 上下，幾十張一起攤開，iPhone 會把整頁關掉重來。
+  for (const p of got) {
+    const small = await shrinkImage(p.file, { max });
+    p.forget();
+    out.push({ ...wrap(small.file, p.name, small), raw: p.file.slice(0, 512 * 1024) });
+  }
+  return out;
 }
 /** 讀成可以畫的圖；讀不出來、手機太舊沒有這個功能（iOS 14）＝null。 */
 const bitmap = async (file: Blob, how?: ImageBitmapOptions): Promise<ImageBitmap | null> => (typeof createImageBitmap === "function" ? createImageBitmap(file, how).catch(() => null) : null);
@@ -63,9 +64,21 @@ export async function cropImage(uri: string, box: CropBox | null, { ratio = 16 /
   if (box) g.drawImage(bmp, W * box.x, H * box.y, W * box.w, (W * box.w) / ratio, 0, 0, width, height);
   else {
     const fill = Math.max(width / W, height / H) * 1.15;
-    g.filter = `blur(${Math.round(width / 40)}px) brightness(0.8)`;
-    g.drawImage(bmp, (width - W * fill) / 2, (height - H * fill) / 2, W * fill, H * fill);
-    g.filter = "none";
+    const canBlur: boolean = "filter" in g;
+    if (canBlur) {
+      g.filter = `blur(${Math.round(width / 40)}px) brightness(0.8)`;
+      g.drawImage(bmp, (width - W * fill) / 2, (height - H * fill) / 2, W * fill, H * fill);
+      g.filter = "none";
+    } else {
+      // Safari 的畫布沒有模糊：先縮成很小一張再放大，看起來一樣是模糊的；最後蓋一層淡淡的黑。
+      const tiny = Object.assign(document.createElement("canvas"), { width: 32, height: Math.max(1, Math.round((32 * H) / W)) });
+      const t = tiny.getContext("2d")!;
+      t.imageSmoothingQuality = "high";
+      t.drawImage(bmp, 0, 0, tiny.width, tiny.height);
+      g.drawImage(tiny, (width - W * fill) / 2, (height - H * fill) / 2, W * fill, H * fill);
+      g.fillStyle = "rgba(0,0,0,.2)";
+      g.fillRect(0, 0, width, height);
+    }
     const fit = Math.min(width / W, height / H);
     g.drawImage(bmp, (width - W * fit) / 2, (height - H * fit) / 2, W * fit, H * fit);
   }

@@ -23,8 +23,8 @@ const tables: Tables = {
 export const words: Domain = {
   name: "words", routes, tables,
   jobs: {
-    "words.read": { label: "讀影片的關鍵字", lane: "heavy", maxTries: 2, run: wordsJob },
-    "words.play": { label: "照逐字稿再讀一次關鍵字", lane: "heavy", maxTries: 2, run: playWordsJob },
+    "words.read": { label: "讀影片的關鍵字", lane: "heavy", maxTries: 2, guard: true, run: wordsJob },
+    "words.play": { label: "照逐字稿再讀一次關鍵字", lane: "heavy", maxTries: 2, guard: true, run: playWordsJob },
   },
   crons: [{ name: "words.read", label: "看有沒有還沒讀關鍵字的影片", every: "30m", run: wordsCron }],
   undos: { words: undoWords, "words.play": undoPlayWords, "words.plays": undoManyWords },

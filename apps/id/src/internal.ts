@@ -28,7 +28,8 @@ export async function internalFetch(req: Request, env: Env, exec: ExecutionConte
   const c = makeCtx(env, exec, deps);
   try {
     const url = new URL(req.url);
-    const route = INTERNAL[url.pathname.slice(1)];
+    const path = url.pathname.slice(1);
+    const route = Object.hasOwn(INTERNAL, path) ? INTERNAL[path] : null;
     // App 自己才能叫的，從前台網頁轉過來一律當作沒有這個功能
     if (!route || (route.who === "app" && req.headers.get("x-hg-via"))) return fail(404, "not_found", "會員中心沒有這個功能");
     const from = await appOf(c, req.headers.get("x-hg-app"));

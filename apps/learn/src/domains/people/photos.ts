@@ -10,7 +10,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { forgetSession } from "../../kernel/session.ts";
 import { bump } from "../../kernel/versions.ts";
 import { PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos, type PhotoCrop, type PhotoSave } from "../../shared.ts";
-import { type Person, pubUrl } from "../catalog/index.ts";
+import { type Person, type Reach, pubUrl } from "../catalog/index.ts";
 import { isPublic } from "../media/keys.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { allOf } from "./who.ts";
@@ -18,7 +18,9 @@ import { allOf } from "./who.ts";
 type Row = { id: string; person_id: string; orig_key: string | null; crop_json: string | null; cover_key: string; art_ver: number; by_id: string; updated_at: string };
 const COLS = ["id", "person_id", "orig_key", "crop_json", "cover_key", "art_ver", "by_id", "updated_at"] as const;
 
-export const mayPhoto = (who: readonly Person[], me: string | undefined, editor: boolean): boolean => !!me && (editor || who.some((p) => p.member === me));
+/** 本人、能編課程的人（總部、會長、音控、小編）；幫手只有那一堂的教材是他的事，所以只能改那一堂的分享人。 */
+export const mayPhoto = (who: readonly Person[], me: string | undefined, r: Reach): boolean =>
+  !!me && (r.all || !!r.unit || !!r.editor || who.some((p) => p.member === me || p.lessons.some((l) => r.materials(l.course))));
 /** 哪一位的照片；me＝自己；也可以給會員編號。沒有上過台回空的。 */
 async function whose(c: Ctx): Promise<Person[]> {
   const key = c.params["id"]!;
@@ -26,7 +28,7 @@ async function whose(c: Ctx): Promise<Person[]> {
   const who = allOf(cat, key === "me" ? c.me.id : key);
   // 後台幫會員換大頭照時，他不一定上過台：沒有就是沒有，不用說找不到。
   if (key !== "me" && !who.length && !reach.any) return notFound("這一位");
-  if (who.length && !mayPhoto(who, c.me.id, reach.any)) return fail(403, "forbidden", "只有本人和能編課程的人可以改這些照片");
+  if (who.length && !mayPhoto(who, c.me.id, reach)) return fail(403, "forbidden", "只有本人和能編課程的人可以改這些照片");
   return who;
 }
 const show = (r: Row): PersonPhoto => ({
@@ -50,7 +52,7 @@ export async function photoSave(c: Ctx): Promise<{ photo: PersonPhoto; undo: Und
   const b = await c.body<Partial<PhotoSave>>();
   const person = who[0] ?? notFound("這一位");
   const keys = [b.cover, b.whole].filter((k): k is string => typeof k === "string" && !!k);
-  if (!b.cover || keys.some((k) => !isPublic(k))) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
+  if (!b.cover || [b.cover, b.whole ?? ""].some((k) => typeof k !== "string") || keys.some((k) => !isPublic(k))) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
   const [had, heads] = await Promise.all([listOf(c, who), Promise.all(keys.map((k) => c.env.MEDIA.head(k)))]);
   if (heads.some((h) => !h)) return fail(400, "bad_photo", "照片沒有傳好，請再選一次");
   const old = b.id ? (had.find((r) => r.id === b.id) ?? notFound("這張照片")) : null;

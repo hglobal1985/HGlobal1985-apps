@@ -55,6 +55,8 @@ window.__mountStage = mount;
 const data = document.getElementById("hg-data")?.textContent;
 if (data && !window.__HG) {
   const { hg, boot } = JSON.parse(data) as { hg: StageBoot; boot: unknown };
+  // 舊版網站的登入正要換成新的（html.o，見 head.ts）：是「還不知道是誰」，不是訪客。
+  if (hg.who === "guest" && document.documentElement.classList.contains("o")) hg.who = "unknown";
   window.__HG = hg;
   (window as { __BOOT__?: unknown }).__BOOT__ = boot;
 }

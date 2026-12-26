@@ -2,6 +2,7 @@
 import type { D1Database, D1PreparedStatement, D1Result, SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid } from "./crypto.ts";
+import { safeText } from "./safe.ts";
 import type { What } from "./what.ts";
 
 /** 一句 SQL 和它的值：可以先存進待辦，之後再做。 */
@@ -39,7 +40,7 @@ export async function both(c: Ctx, what: string, vault: Stmt[], roster: Stmt[]):
     // 多半只是一時忙：馬上再試一次，還是不行才交給排程
     await applyWork(c, id, roster).catch(() => applyWork(c, id, roster));
   } catch (e) {
-    console.error(`名冊還沒寫進去，排程會接著做（${what}）：`, (e as Error).message.slice(0, 200));
+    console.error(`名冊還沒寫進去，排程會接著做（${what}）：`, safeText((e as Error).message));
     throw new Unfinished(what);
   }
   c.after(batch(c.vault, [st("DELETE FROM outbox WHERE id = ?", id)]));

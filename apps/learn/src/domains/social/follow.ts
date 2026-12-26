@@ -39,7 +39,11 @@ async function exists(c: Ctx, kind: string, id: string): Promise<boolean> {
   if (kind === "center") return !!(await unitById(c, id))?.active;
   if (kind === "series") return cat.series.has(id);
   if (kind === "brand") return cat.brands.has(id);
-  if (kind === "course") return cat.courses.has(id);
+  if (kind === "course") {
+    // 還沒上架的當作沒有這一張卡，和打開它的網址一樣。
+    const x = cat.courses.get(id);
+    return !!x && (await c.gate()).course(x, true).why !== "draft";
+  }
   if (kind === "tag") return !!(await allTags(c)).at(Number(id));
   if (kind === "channel") return !!(await c.roster.card(id));
   if (kind === "file") return !!(await fileSpot(c, id))?.open;
@@ -66,11 +70,19 @@ async function view(c: Ctx): Promise<{ ok: true }> {
   if (kind === "center" || kind === "series") track(c, `${kind}_page`);
   return { ok: true };
 }
+/** 名單誰看得到：會員的頻道大家都可以；課程是可以改那張卡的人；其他的（中心、系列、品牌、標籤）是總部。人數本來就公開。 */
+async function mayList(c: Ctx, kind: FollowKind, id: string): Promise<boolean> {
+  if (kind === "channel") return true;
+  const [cat, reach] = await Promise.all([c.catalog(), c.reach()]);
+  const x = kind === "course" ? cat.courses.get(id) : undefined;
+  return x ? reach.course(x).edit : reach.all;
+}
 /** 訂閱的人：最新的在前面，最多 100 位（人數照實寫全部的）。 */
 async function followers(c: Ctx): Promise<Followers> {
   const kind = c.q("kind") as FollowKind;
   const id = c.q("id") ?? "";
   if (!FOLLOWS.includes(kind) || !id) return fail(400, "bad_follow", "少了編號");
+  if (!(await mayList(c, kind, id))) return fail(403, "forbidden", "只有管理的人看得到誰訂閱了");
   const [all, some] = await many<[{ n: number }, { m: string }]>(
     c.db,
     st(c.db, "SELECT COUNT(*) AS n FROM follows WHERE kind = ? AND target_id = ?", kind, id),

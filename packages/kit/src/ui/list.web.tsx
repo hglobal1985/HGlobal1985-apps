@@ -3,6 +3,12 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import type { ListProps } from "./list-types.ts";
 
 const NEAR = "900px 0px";
+/** 往上找到真正在捲的那一層；拿它當「看得到的範圍」，提前量才算得準。 */
+function scroller(el: HTMLElement): HTMLElement | null {
+  let root = el.parentElement;
+  while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+  return root;
+}
 
 export function List<T>({ items, render, keyOf, rowHeight = 72, gap = 0, header, footer, empty, more, group = 10, columns = 1 }: ListProps<T>) {
   const groups = useMemo(() => {
@@ -34,16 +40,13 @@ const Group = memo(function Group({ items, nth, from, render, keyOf, guess, star
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    // 往上找到真正在捲的那一層；拿它當「看得到的範圍」，提前量才算得準。
-    let root = el.parentElement;
-    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e) return;
         if (!e.isIntersecting && el.offsetHeight > 0) height.current = el.offsetHeight;
         setNear(e.isIntersecting);
       },
-      { root, rootMargin: NEAR },
+      { root: scroller(el), rootMargin: NEAR },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -71,7 +74,7 @@ function End({ more }: { more: () => void }) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => e?.isIntersecting && run.current(), { rootMargin: "1200px 0px" });
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && run.current(), { root: scroller(el), rootMargin: "1200px 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, [more]);

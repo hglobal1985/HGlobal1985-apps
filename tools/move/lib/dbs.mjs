@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { VERSION_KEYS } from "../../../apps/learn/src/kernel/versions.ts";
 import { openD1 } from "../../../packages/devkit/src/d1.ts";
 
 export const ROOT = new URL("../../../", import.meta.url).pathname;
@@ -52,3 +53,11 @@ export function makeNew(dir) {
   );
 }
 export const newTables = tablesOf;
+/**
+ * 內容的版本號從這次搬家的時間（秒）開始數。首頁、目錄的快照照「程式版本＋版本號」認新舊，存三十天：
+ * 換回舊網站以後用同一版程式再上線時，號碼如果又從頭數，就會拿到上一次搬的那一份舊目錄。
+ */
+export function stampVersions(db, now) {
+  const one = db.prepare("INSERT INTO versions (k, n) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET n = excluded.n");
+  for (const k of VERSION_KEYS) one.run(k, Math.floor(Date.parse(now) / 1000));
+}

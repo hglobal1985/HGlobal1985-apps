@@ -10,17 +10,16 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { cloudDb, createDb, findDb, pages, pool, q } from "./lib/cloud.mjs";
+import { readFlags } from "../../apps/learn/scripts/flags.mjs";
+import { cloudDb, counts, createDb, findDb, pool, q, readAll } from "./lib/cloud.mjs";
 import { NEW, ROOT, SKIP_TABLE } from "./lib/dbs.mjs";
 
-const args = process.argv.slice(2);
-const flag = (name) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? "") : "");
-const dir = args[0];
-const prefix = flag("--prefix");
-const only = flag("--only").split(",").filter(Boolean);
-const checkOnly = args.includes("--check");
-const redo = args.includes("--redo");
-if (!dir || dir.startsWith("--")) throw new Error("用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]");
+const flags = readFlags(process.argv.slice(2), { on: ["--check", "--redo"], text: ["--prefix", "--only"] });
+const [dir] = flags.rest;
+const prefix = flags.get("--prefix") ?? "";
+const only = (flags.get("--only") ?? "").split(",").filter(Boolean);
+const [checkOnly, redo] = [flags.has("--check"), flags.has("--redo")];
+if (!dir) throw new Error("用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]");
 if (prefix && !/^rehearsal-/.test(prefix)) throw new Error("--prefix 一定要 rehearsal- 開頭");
 
 const STATEMENT = 90_000; // D1 一句最多 100 KB
@@ -97,7 +96,8 @@ async function fill(db, local, tables) {
   }
   await send();
 }
-async function compare(db, local, t) {
+/** 本機這張表的每一筆先記下指紋；雲端抄回來的一筆一筆劃掉，最後沒劃到的就是少的。 */
+function checker(local, t) {
   const want = new Map();
   let n = 0;
   for (const r of local.prepare(`SELECT ${t.cols.map((c) => q(c.name)).join(", ")} FROM ${q(t.name)}`).iterate()) {
@@ -106,16 +106,18 @@ async function compare(db, local, t) {
     n++;
   }
   let got = 0, extra = 0;
-  for await (const rows of pages(db, t)) for (const row of rows) {
-    got++;
-    const p = print(row);
-    const k = want.get(p) ?? 0;
-    if (!k) extra++;
-    else if (k === 1) want.delete(p);
-    else want.set(p, k - 1);
-  }
-  const lost = [...want.values()].reduce((a, b) => a + b, 0);
-  return { table: t.name, local: n, cloud: got, lost, extra };
+  return {
+    n,
+    seen(row) {
+      got++;
+      const p = print(row);
+      const k = want.get(p) ?? 0;
+      if (!k) extra++;
+      else if (k === 1) want.delete(p);
+      else want.set(p, k - 1);
+    },
+    sum: () => ({ table: t.name, local: n, cloud: got, lost: [...want.values()].reduce((a, b) => a + b, 0), extra }),
+  };
 }
 
 let bad = 0;
@@ -134,16 +136,14 @@ await pool(names, 3, async ([k, d]) => {
   if (!checkOnly) {
     if (redo) await wipe(db, tables);
     await migrate(db, d.folder);
-    // 全部是空的才寫；建表檔自己放的那幾筆（版本號）除外
-    for (const part of chunks(tables, 5)) {
-      const r = await db.raw(part.map((t) => `SELECT '${t.name}', COUNT(*) FROM ${q(t.name)}`).join(" UNION ALL "));
-      const full = r.rows.filter((x) => x[1] > 0);
-      if (full.length) throw new Error(`${name} 已經有資料了（${full.map((x) => `${x[0]} ${x[1]} 筆`).join("、")}），不會蓋掉`);
-    }
+    // 全部是空的才寫
+    const full = [...(await counts(db, tables.map((t) => t.name)))].filter(([, n]) => n > 0);
+    if (full.length) throw new Error(`${name} 已經有資料了（${full.map(([t, n]) => `${t} ${n} 筆`).join("、")}），不會蓋掉`);
     await fill(db, local, tables);
   }
-  const out = [];
-  await pool(tables, 6, async (t) => void out.push(await compare(db, local, t)));
+  const check = new Map(tables.map((t) => [t.name, checker(local, t)]));
+  await readAll(db, tables.map((t) => ({ ...t, n: check.get(t.name).n })), 6, (t, rows) => rows.forEach(check.get(t.name).seen));
+  const out = [...check.values()].map((c) => c.sum());
   const wrong = out.filter((x) => x.lost || x.extra || x.local !== x.cloud);
   bad += wrong.length;
   const rows = out.reduce((a, x) => a + x.cloud, 0);
@@ -151,9 +151,3 @@ await pool(names, 3, async ([k, d]) => {
   for (const x of wrong) console.log(`   ${x.table}：本機 ${x.local}、雲端 ${x.cloud}、少 ${x.lost}、多 ${x.extra}`);
 });
 process.exitCode = bad ? 1 : 0;
-
-function chunks(list, n) {
-  const out = [];
-  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
-  return out;
-}

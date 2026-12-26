@@ -67,7 +67,7 @@ export function profileView(x: Person, b: Book, f: FieldBook): ProfileView {
   };
 }
 
-/** 大家看得到的個人頁：只有公開的、有填的、這種身分用得到的。獎銜、中心、名字在名片（Card）裡。 */
+/** 大家看得到的個人頁：只有公開的、有填的、這種身分用得到的。獎銜、中心、名字在名片（Card）裡；會員編號不給。 */
 export function pageView(x: Person, b: Book, f: FieldBook): PageView {
   const list = f.list.flatMap((d) => {
     if (!d.active || !fits(d, x.p.identity) || !isShown(d, x) || d.key === "legal_name" || d.key === "country") return [];
@@ -78,7 +78,7 @@ export function pageView(x: Person, b: Book, f: FieldBook): PageView {
   });
   const birthday = f.map.get("birthday");
   return {
-    fields: list, country: countryName(x.p.country), numbers: x.p.identity === "non_amway" ? [] : x.numbers.map(numberText), couple: x.mate ? { id: x.mate.id, name: x.mate.display, registered: x.mate.registered === 1 } : null,
+    fields: list, country: countryName(x.p.country), couple: x.mate ? { id: x.mate.id, name: x.mate.display, registered: x.mate.registered === 1 } : null,
     life: birthday && isShown(birthday, x) ? lifeOf(x.secret.get("birthday")) : null, indexable: x.p.indexable === 1,
   };
 }

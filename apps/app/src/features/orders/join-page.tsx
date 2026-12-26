@@ -19,7 +19,7 @@ import { TONE, TOUCHED } from "./say.ts";
 
 export default function JoinPage() {
   const { id, code: given } = useLocalSearchParams<{ id: string; code?: string }>();
-  const { viewer } = useSession();
+  const { state, viewer } = useSession();
   const { sp } = useTheme();
   const { width } = useLayout();
   const ratio = useHeadRatio();
@@ -55,7 +55,7 @@ export default function JoinPage() {
   };
   const mine = d.order && (d.order.state === "pending" || d.order.state === "ok") ? d.order : null;
   // 沒有繳費這件事：一律「免費報名」，有原價的只寫原價（杜杜龍 2026-12-13）。
-  const label = !viewer ? "登入後報名" : canCode && text ? "用邀請碼報名" : d.can ? "免費報名" : x.priceTba ? "尚未開放報名" : "目前不能報名";
+  const label = state === "unknown" ? "正在認你是誰" : !viewer ? "登入後報名" : canCode && text ? "用邀請碼報名" : d.can ? "免費報名" : x.priceTba ? "尚未開放報名" : "目前不能報名";
   const sub = [x.price ? priceText(x.price) : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
@@ -79,8 +79,8 @@ export default function JoinPage() {
       {canCode ? <Field label={mine ? "拿到邀請碼了？輸入就馬上開通" : "邀請碼（沒有可以不填）"} value={code} onChange={setCode} placeholder="邀請你的人給的那一組" max={40} clearable /> : null}
       {!mine || (canCode && text) ? (
         <View style={{ gap: sp(8) }}>
-          <Button variant="register" fullWidth label={label} sub={sub || undefined} loading={busy} why={viewer && !d.can && !canCode ? d.text : undefined} onPress={() => void send()} />
-          {viewer && !d.can ? null : (
+          <Button variant="register" fullWidth label={label} sub={sub || undefined} loading={busy} disabled={state === "unknown"} why={viewer && !d.can && !canCode ? d.text : undefined} onPress={() => void send()} />
+          {state === "unknown" || (viewer && !d.can) ? null : (
             <Text variant="callout" tone="muted" center>
               {canCode && text ? "邀請碼對了，當下就開通" : d.text}
             </Text>

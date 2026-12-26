@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Card, Text } from "@kit/ui";
 import type { AskBoard } from "@shared/asks.ts";
-import { AskBox, leftText } from "./box.tsx";
+import { AskBox, underBox } from "./box.tsx";
 import { type AskAt, askPath, useDesk } from "./store.ts";
 import { Hints, startsOf } from "./talk.tsx";
 
@@ -35,8 +35,7 @@ type CardProps = {
 export function AskCard({ at, board, title, sub, placeholder, right, top, end, onSend }: CardProps) {
   const { sp } = useTheme();
   const { text, going } = useDesk(askPath(at));
-  const left = leftText(board);
-  const note = board.open ? left : board.why;
+  const note = underBox(board);
   return (
     <GoldFrame>
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>

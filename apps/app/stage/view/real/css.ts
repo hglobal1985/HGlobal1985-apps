@@ -10,7 +10,7 @@ export const WIDE = "(min-width:1132px),(min-width:900px) and (max-height:519px)
 
 /** 兩頁都會用到的。放在內容前面，有真內容時灰色骨架就收起來。 */
 export const REAL_CSS = `
-.sk,.sh main:after{display:none!important}
+.sk,.sh main:after,.o .gs{display:none!important}
 .sh{--ok:#1B7A43;--as:#E7F1EA;--go:#F5C842;--gt:#1F1A00;--tk:#E2DFD2;--sm:#F0EEE3;--bt:#0C603C;--rd:#B3261E}
 .d .sh{--ok:#4FA774;--as:#1D3226;--go:#F2C063;--tk:#343B38;--sm:#252A29;--bt:#2F8A5B;--rd:#A8322C}
 .rl{--gu:${S(16)};position:relative;z-index:1;display:flex;flex-direction:column;gap:${S(14)};width:100%;max-width:calc(720px + 2*var(--gu));margin:0 auto;padding:${S(14)} var(--gu);overflow-wrap:break-word;animation:none}

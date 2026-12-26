@@ -93,13 +93,14 @@ test("公開或隱藏：個人頁只看得到公開的；只給自己看的欄�
   const w = await world();
   const me = await as(w, "partner");
   await me.ok("me/save", { fields: { motto: "每天進步一點", phone: "0912345678", birthday: "1990-05-20" } });
-  type Page = { fields: { key: string; text: string }[]; life: unknown; numbers: string[]; couple: { name: string } };
+  type Page = { fields: { key: string; text: string }[]; life: unknown; couple: { name: string } };
   const page = async () => (await w.call<Page>("card/page", { id: "partner" })).data;
   const first = await page();
   assert.ok(first.fields.some((x) => x.key === "motto"));
   assert.ok(!first.fields.some((x) => x.key === "phone" || x.key === "birthday"));
   assert.equal(first.life, null);
   assert.equal(first.couple.name, "陳示範");
+  assert.ok(!("numbers" in first), "會員編號永遠不給別人看");
   await me.ok("me/shown", { shown: { motto: false, birthday: true } });
   const then = await page();
   assert.ok(!then.fields.some((x) => x.key === "motto"));

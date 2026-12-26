@@ -59,7 +59,7 @@ export const ME_ROUTES: Routes = {
   }),
   /** 復原自己剛剛做的那一次（五秒內可以按；改別人的資料、審核也一樣）。 */
   "me/undo": me(async (c) => {
-    const r = await undoBatch(c, String(c.body.batch ?? ""), self(c), true);
+    const r = await undoBatch(c, String(c.body.batch ?? ""), self(c), null);
     return { back: r.back, kept: r.kept, members: r.members, profile: await myProfile(c) };
   }),
   /** 把填我當上手、但不是我團隊的人拿掉。 */

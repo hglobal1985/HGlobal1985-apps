@@ -19,10 +19,13 @@ export function loadPdf(): Promise<PdfLib> {
     if (win.__hgPdf) return ok(win.__hgPdf);
     window.addEventListener("hg-pdf-ready", () => ok(win.__hgPdf!), { once: true });
     const s = Object.assign(document.createElement("script"), { type: "module", src: "/pdfjs/loader.mjs" });
-    s.onerror = () => {
+    const bad = () => {
       lib = null;
       no(new Error("看文件的程式下載不下來，請檢查網路再試一次"));
     };
+    s.onerror = bad;
+    // iOS 16.0～16.3 下載得到、卻讀不懂新的寫法：不會說「失敗」，不檢查的話會一直停在「正在打開」。
+    s.onload = () => void (win.__hgPdf || bad());
     document.head.append(s);
   }));
 }
@@ -96,6 +99,13 @@ function pageAt(el: HTMLElement): number {
   return i < 0 ? list.length || 1 : i + 1;
 }
 
+/** 丟掉一張畫布。先縮成 0：iPhone 的畫布總共只給幾百 MB，只拿掉的話要等很久才還回來，後面的頁會畫不出來變白。 */
+function drop(cv: HTMLCanvasElement | null): void {
+  if (!cv) return;
+  cv.width = cv.height = 0;
+  cv.remove();
+}
+
 /** 一頁：靠近畫面才畫，離遠了就清掉（手機記憶體有限）。 */
 function Page({ doc, n, w, shape, label, onPick }: { doc: PdfDoc; n: number; w: number; shape: number; label: boolean; onPick: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -105,12 +115,17 @@ function Page({ doc, n, w, shape, label, onPick }: { doc: PdfDoc; n: number; w: 
     const el = box.current!;
     const io = new IntersectionObserver(([e]) => setNear(!!e?.isIntersecting), { root: el.closest("[data-pages]")?.parentElement, rootMargin: "900px 200px" });
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      drop(el.querySelector("canvas"));
+    };
   }, []);
   useEffect(() => {
     const el = box.current!;
-    if (!near) return el.querySelector("canvas")?.remove();
+    if (!near) return drop(el.querySelector("canvas"));
     let [on, task] = [true, null as { cancel: () => void } | null];
+    // 先畫在看不到的畫布，畫好才換上去：重畫時不會先閃白。
+    const cv = document.createElement("canvas");
     void (async () => {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });
@@ -118,17 +133,17 @@ function Page({ doc, n, w, shape, label, onPick }: { doc: PdfDoc; n: number; w: 
       // 畫得比螢幕細，但最寬 4096 點、總共 1200 萬點（超過手機會畫不出來變白）。
       const dpr = Math.min(3, devicePixelRatio || 1, 4096 / w, Math.sqrt(12e6 / (w * w * long)));
       const v = page.getViewport({ scale: k * dpr });
-      // 先畫在看不到的畫布，畫好才換上去：重畫時不會先閃白。
-      const cv = Object.assign(document.createElement("canvas"), { width: Math.round(v.width), height: Math.round(v.height) });
+      if (!on) return;
+      Object.assign(cv, { width: Math.round(v.width), height: Math.round(v.height) });
       cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
       const t = page.render({ canvasContext: cv.getContext("2d"), viewport: v });
       task = t;
       await t.promise;
-      if (!on) return;
+      if (!on) return drop(cv);
       setMine(long);
-      el.querySelector("canvas")?.remove();
+      drop(el.querySelector("canvas"));
       el.prepend(cv);
-    })().catch(() => undefined); // 捲走了就取消，不是錯誤
+    })().catch(() => drop(cv)); // 捲走了就取消，不是錯誤
     return () => {
       on = false;
       task?.cancel();

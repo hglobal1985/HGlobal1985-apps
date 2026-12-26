@@ -65,7 +65,7 @@ async function open(c: Ctx, app: App): Promise<Response> {
   let at: At | null = null;
   if (asksAt(path, search)) {
     // 會員中心剛好沒有回答：先畫外框，App 會自己再問；不可以說成沒有這一頁。
-    at = await resolveAt(c, path, search).catch((e: unknown) => (centralError(e) || (e instanceof HttpError && e.status === 503) ? null : Promise.reject(e)));
+    at = await resolveAt(c, path, search).catch((e: unknown) => (centralError(e) || (e instanceof HttpError && (e.status === 503 || e.status === 429)) ? null : Promise.reject(e)));
     if (at?.to) return to(atMoved(at.to, path, search), MEMBER_CODE.test(path.split("/")[1]!) ? 308 : 302);
     const away = at?.kind === "course" && search ? lessonMoved(await c.catalog(), at.id, search) : null;
     if (away) return to(away);

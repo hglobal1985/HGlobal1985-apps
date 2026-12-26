@@ -7,6 +7,7 @@
  *   npm run deploy -w @hg/learn -- --ready                        只先檢查、打包、放好程式檔，不換版（停機搬家前先做，停機時就不用等）
  * 加 --no-sw ＝手機上的離線程式先關掉（它有錯、畫面打不開時用；推播照常）；修好以後照常部署一次就恢復。
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
+ * --launch 只有搬家的程式（tools/move/launch.mjs）會加：停機以後不再問 GitHub（checked.mjs 的 guardFor）。
  *
  * 順序：檢查 → 打包 → 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
  * 踩過的坑：①套件資料夾不可以是捷徑（打包會成功但整站空白）②預覽版存在時不要在 Cloudflare 後台改金鑰（會拿最後上傳的那一版上線）
@@ -15,30 +16,28 @@
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
-import { checkedBook, whyFailed } from "./checked.mjs";
+import { die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { FRESH, checkedBook, guardFor, whyFailed } from "./checked.mjs";
 import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
+import { readFlags } from "./flags.mjs";
 import { keep, toKeep } from "./keep.mjs";
 import { pack } from "./pack.mjs";
-import { migrate, pastVersions, point, readPreview, running, savePreview, setPreviewRule, upload } from "./release.mjs";
-import { smoke } from "./smoke.mjs";
+import { SHUT, goBack, migrate, point, readPreview, running, savePreview, setPreviewRule, upload } from "./release.mjs";
+import { shutOk, smoke } from "./smoke.mjs";
 import { target } from "./target.mjs";
 
-const args = process.argv.slice(2);
-const has = (f) => args.includes(f);
-const after = (f) => (has(f) ? args[args.indexOf(f) + 1] : undefined);
+const flags = readFlags(process.argv.slice(2), { on: ["--preview", "--back", "--closed", "--ready", "--launch", "--no-sw", "--force"], text: ["--note"], file: ["--rehearsal"] });
+const has = flags.has;
+const after = flags.get;
 const ROOT = join(HERE, "../..");
-process.chdir(HERE);
 const t = await target(after("--rehearsal"));
+process.chdir(HERE);
 const seven = (s) => String(s ?? "").slice(0, 7);
 const began = Date.now();
 const step = (text) => console.log(`［${Math.round((Date.now() - began) / 1000)} 秒］${text}`);
 
 if (has("--back")) {
-  const [now, before] = await pastVersions(t);
-  if (!before) die("找不到上一版。");
-  await point(t, [[before, 100]], "換回上一版");
-  console.log(`已換回上一版（原本是 ${seven(now)}，現在是 ${seven(before)}）`);
+  await goBack(t, "");
   process.exit(0);
 }
 
@@ -49,17 +48,18 @@ if (preview || t.rehearsal) {
   if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，才對得上是哪一份程式。");
   head = sh("git rev-parse HEAD");
   account();
-} else head = await deployGuard({ versionUrl: `${t.url}/api/v2/version` });
+} else head = await guardFor(HERE, `${t.url}/api/v2/version`, has("--launch"));
 
 const book = checkedBook(HERE, head);
 const built = existsSync(join(HERE, "dist/shell.json")) && existsSync(join(HERE, ".generated/front.js"));
-if (built && book.has("check")) step(`部署 ${seven(head)}：剛剛檢查、打包過了`);
+const within = has("--ready") ? FRESH : undefined;
+if (built && book.has("check", within)) step(`部署 ${seven(head)}：剛剛檢查、打包過了`);
 else {
   step(`部署 ${seven(head)}：先檢查、打包`);
   await check();
   book.mark("check");
 }
-if (built && !preview && book.has(t.bucket)) step("程式檔剛剛放好了");
+if (built && !preview && book.has(t.bucket, within)) step("程式檔剛剛放好了");
 else {
   step("放好程式檔");
   await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
@@ -69,8 +69,11 @@ if (has("--ready")) {
   step("準備好了，還沒有換版");
   process.exit(0);
 }
-step("資料庫");
-await migrate(t);
+// 搬家途中停機的那一次不動資料庫：資料正在搬。沒做過的改動，開放的那一次部署會做。
+if (!closed || !has("--launch")) {
+  step("資料庫");
+  await migrate(t);
+}
 
 const vars = { GIT_SHA: head, CLOSED: closed ? "1" : "0", SW_OFF: has("--no-sw") ? "1" : "0", PREVIEW: preview ? "1" : "0", PREVIEW_BRANCH: "-", PREVIEW_NOTE: "-", PREVIEW_CHANGES: "-", RELEASE_NOTE: "-" };
 await (preview ? showPreview() : goLive());
@@ -80,12 +83,15 @@ async function goLive() {
   const known = live?.sha && ok(`git cat-file -e ${live.sha}^{commit}`);
   vars.RELEASE_NOTE = after("--note") ?? (changes(known ? `${live.sha}..HEAD --first-parent` : "-n 1") || "小修正");
   const prev = (await running(t))[0]?.version_id;
-  const pre = prev ? await keepPreview() : null;
+  const pre = prev && !closed ? await keepPreview() : null;
   step("上傳新版（還沒有人用得到）");
   const id = upload(t, vars, `${closed ? "停機" : "正式版"} ${seven(head)}`, seven(head));
   const all = [[id, 100], ...(pre ? [[pre.id, 0]] : [])];
   if (closed) {
-    await point(t, [[id, 100]], "停機：網站正在升級中");
+    await point(t, [[id, 100]], SHUT);
+    step("等每個地方都關好");
+    const why = await shutOk({ url: t.url, sha: head });
+    if (why) die(`停機的那一版已經換上去，但是還沒有全部關好：${why}\n  再跑一次就會重新確認。還沒關好以前，不可以開始抄舊資料。`);
     console.log("已停機，整站顯示「網站正在升級中」。");
     return;
   }

@@ -28,7 +28,7 @@ function Body() {
   const { sp } = useTheme();
   const { data, error, reload } = useApi<NoticePrefs>(PATH);
   if (!data) return error ? <ErrorView message={error} onRetry={() => void reload()} /> : <SkeletonRows count={6} />;
-  const save = (x: Partial<Pick<NoticePrefs, "mail" | "monthly">>) => void mutate<NoticePrefs>(PATH, (p) => ({ ...p, ...x }), () => api("PUT", PATH, x)).catch((e) => flashText(errorText(e), "bad"));
+  const save = (x: Partial<Pick<NoticePrefs, "mail" | "weekly">>) => void mutate<NoticePrefs>(PATH, (p) => ({ ...p, ...x }), () => api("PUT", PATH, x)).catch((e) => flashText(errorText(e), "bad"));
   const { kinds: k, quietFrom, quietTo } = data;
   const when = [
     { title: "馬上響", note: "聊天訊息隨時都會響。", list: k.ring },
@@ -46,7 +46,7 @@ function Body() {
       <FormBlock title="Email">
         <View>
           <SwitchRow label="重要通知" sub="只有報名結果、申請結果、明天開課這類重要的才寄" value={data.mail} onChange={(mail) => save({ mail })} />
-          <SwitchRow label="每月學習報告" sub="每個月初一封：你的學習進度、本站成長、為你推薦" value={data.mail && data.monthly} onChange={(monthly) => save({ monthly })} why={data.mail ? undefined : "上面的「重要通知」關掉時不會寄"} />
+          <SwitchRow label="每週學習報告" sub="每週一封：你的學習進度、本站成長、為你推薦" value={data.mail && data.weekly} onChange={(weekly) => save({ weekly })} why={data.mail ? undefined : "上面的「重要通知」關掉時不會寄"} />
           <ListRow title="聯絡信箱" subtitle="信要寄到哪裡，在基本資料裡改" icon="mail-outline" href="/me/settings/profile" />
         </View>
       </FormBlock>

@@ -6,7 +6,7 @@ export const tables: Tables = {
   notices: { what: "通知", members: { member_id: move("delete") }, backup: true },
   push_devices: { what: "開了手機通知的裝置", members: { member_id: move("delete") }, backup: true },
   mail_prefs: { what: "要不要收信、信裡退訂連結的亂數", members: { member_id: move("delete") }, backup: true },
-  monthly_reports: { what: "每月學習報告寄了沒有", members: { member_id: move("delete") }, backup: true },
+  weekly_reports: { what: "每週學習報告寄了沒有", members: { member_id: move("delete") }, backup: true },
   todo_reminds: { what: "早上的待辦提醒：上次提醒了哪些", members: { member_id: move("delete") }, backup: { skip: "三天內不重複用的，丟了頂多多提醒一次" } },
   notice_sends: { what: "發送紀錄：誰通知了多少人", members: { by_id: stay() }, backup: true },
   owner_watch: { what: "主動提醒：每一種現在有幾筆、要不要通知", backup: true },
