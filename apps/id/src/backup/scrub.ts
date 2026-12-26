@@ -7,16 +7,15 @@ import type { Cell } from "../../../../packages/shared/src/backup-io.ts";
 import type { Ctx } from "../env.ts";
 import { batch, rows, st } from "../lib/db.ts";
 import { type DbName, TABLES } from "../tables.ts";
-import { type Left, readFile, readManifest, sizeOf, STOP, writeFile, writeManifest } from "./store.ts";
+import { goneFromOld, oldDue } from "./old.ts";
+import { type Left, readFile, readManifest, sizeOf, STOP, WAIT_DAYS, writeFile, writeManifest } from "./store.ts";
 
 const DAY = 86_400_000;
-/** 刪掉幾天以後才去清舊備份。 */
-export const WAIT_DAYS = 21;
 
-/** 有沒有人刪掉滿三個星期、還沒從舊備份裡拿掉。 */
+/** 有沒有人刪掉滿三個星期、還沒從舊備份（和封存的舊資料庫）裡拿掉。 */
 export async function scrubDue(c: Ctx): Promise<boolean> {
   const cut = new Date(c.now.getTime() - WAIT_DAYS * DAY).toISOString();
-  return (await rows(c.vault, "SELECT 1 FROM deletions WHERE state = 'done' AND scrubbed_at IS NULL AND due_at <= ? LIMIT 1", cut)).length > 0;
+  return (await rows(c.vault, "SELECT 1 FROM deletions WHERE state = 'done' AND scrubbed_at IS NULL AND due_at <= ? LIMIT 1", cut)).length > 0 || oldDue(c);
 }
 
 /** 要拿掉的人、他們的空殼現在長什麼樣子、和他們有關的合併、他們在這一份備份裡叫什麼名字。 */
@@ -26,8 +25,10 @@ type State = { list?: string[]; at: number; table: number; file: number; n: numb
 /** 回一共拿掉幾筆；null＝時間到了，下一輪接著做。 */
 export async function scrub(c: Ctx, r: { id: string; at: string; state_json: string }, left: Left): Promise<number | null> {
   const s: State = { at: 0, table: 0, file: 0, n: 0, ...(JSON.parse(r.state_json) as Partial<State>) };
+  await goneFromOld(c);
   // 開始那一刻以前刪掉的，一次一起拿掉；之後才做的備份裡本來就沒有他們
   const gone = (await rows<{ m: string }>(c.vault, "SELECT DISTINCT member_id AS m FROM deletions WHERE state = 'done' AND scrubbed_at IS NULL AND due_at <= ?", r.at)).map((x) => x.m);
+  if (!gone.length) return s.n;
   s.list ??= (await rows<{ id: string }>(c.vault, "SELECT id FROM backups WHERE done_at IS NOT NULL AND at <= ? ORDER BY at", r.at)).map((x) => x.id);
   const ids = JSON.stringify(gone);
   const [shells, merges] = await Promise.all([
