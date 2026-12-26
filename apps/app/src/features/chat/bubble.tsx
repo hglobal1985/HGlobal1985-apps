@@ -3,7 +3,7 @@ import { memo, useRef } from "react";
 import { Platform, Pressable, View, type HostInstance } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { chatMark } from "@kit/theme/tokens.ts";
-import { Icon, Press, Spinner, Text, type Anchor } from "@kit/ui";
+import { Icon, Press, shareIcon, Spinner, Text, type Anchor } from "@kit/ui";
 import type { ChatMsg, ChatPeer } from "@shared/chat.ts";
 import { clockText, pieces, recalledText, urlsOf, type Out } from "./core.ts";
 import { Face } from "./face.tsx";
@@ -18,6 +18,8 @@ export type Acts = {
   view: (m: ChatMsg) => void;
   pick: (seq: number) => void;
   fail: (o: Out) => void;
+  /** 泡泡旁邊的分享圓鈕：進入勾選，這一則先勾好。 */
+  share: (m: ChatMsg) => void;
 };
 export type BubbleProps = {
   m: ChatMsg;
@@ -41,7 +43,7 @@ export type BubbleProps = {
 const noSelect = (desk: boolean): object => (desk ? {} : { userSelect: "none", WebkitTouchCallout: "none" });
 
 export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, colors, acts, q, now, pick, flash }: BubbleProps) {
-  const { c, fs } = useTheme();
+  const { c, sz } = useTheme();
   const { desk } = useLayout();
   const box = useRef<HostInstance>(null);
   const { mine } = m;
@@ -51,11 +53,11 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
   const soft = mine ? "rgba(0,0,0,0.55)" : colors.hint;
   const bare = !m.recalled && (m.kind === "image" || m.kind === "video") && !!m.file && !m.file.gone;
   const link = m.kind === "text" && !m.recalled ? urlsOf(m.body)[0] : undefined;
-  const size = fs(18);
+  const size = 18;
   const body = m.recalled ? (
-    <Text style={{ color: colors.side, fontSize: fs(15) }}>{recalledText(mine, peer.name)}</Text>
+    <Text style={{ color: colors.side, fontSize: 15 }}>{recalledText(mine, peer.name)}</Text>
   ) : m.file?.gone ? (
-    <Text style={{ color: soft, fontSize: fs(15) }}>{`${mine ? "你" : peer.name}已經把這個檔案刪除（${m.file.name || m.body}）`}</Text>
+    <Text style={{ color: soft, fontSize: 15 }}>{`${mine ? "你" : peer.name}已經把這個檔案刪除（${m.file.name || m.body}）`}</Text>
   ) : m.kind === "text" ? (
     <Text style={{ color: ink, fontSize: size, lineHeight: size + 6 }}>
       {pieces(m.body, q).map((p, i) => (
@@ -83,7 +85,7 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
       {...({ dataSet: { k }, onContextMenu: (e: { preventDefault: () => void }) => (e.preventDefault(), picking || menu()) } as object)}
       style={[{ flexDirection: mine ? "row-reverse" : "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: first ? 12 : 3 }, flash ? { backgroundColor: "rgba(0,0,0,0.12)" } : null, noSelect(desk) as object]}
     >
-      {mine ? null : <View style={{ width: 38, alignSelf: "flex-start" }}>{first ? <Face fixed peer={peer} size={36} href={peer.id.startsWith("@") ? undefined : `/people/${peer.id}`} /> : null}</View>}
+      {mine ? null : <View style={{ width: sz(38), alignSelf: "flex-start" }}>{first ? <Face peer={peer} size={36} href={peer.id.startsWith("@") ? undefined : `/people/${peer.id}`} /> : null}</View>}
       <View style={{ maxWidth: "72%", alignItems: mine ? "flex-end" : "flex-start", ...(desk ? { maxWidth: 560 } : {}) }}>
         <Pressable
           ref={box}
@@ -96,7 +98,7 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
               <Text variant="caption" bold lines={1} style={{ color: ink }}>
                 {m.reply.name}
               </Text>
-              <Text lines={2} style={{ color: soft, fontSize: fs(15), lineHeight: fs(20) }}>
+              <Text lines={2} style={{ color: soft, fontSize: 15, lineHeight: 20 }}>
                 {m.reply.seq ? m.reply.text : "原本那一則已經不在了"}
               </Text>
             </Press>
@@ -117,7 +119,14 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
       ) : out ? (
         <Spinner size={14} color={colors.side} />
       ) : (
-        <View style={{ alignItems: mine ? "flex-end" : "flex-start", paddingBottom: 1 }}>
+        <View style={{ alignSelf: "stretch", justifyContent: "flex-end", alignItems: mine ? "flex-end" : "flex-start", paddingBottom: 1 }}>
+          {pick === "off" && !m.recalled && !m.file?.gone && (m.kind !== "text" || link) ? (
+            <View style={{ flex: 1, justifyContent: "center", paddingVertical: 4 }}>
+              <Press label="分享" onPress={() => acts.share(m)} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.pill }}>
+                <Icon fixed name={shareIcon()} size={18} color={c.textOnAccent} />
+              </Press>
+            </View>
+          ) : null}
           {m.by ? <Side color={colors.side}>{m.by}</Side> : null}
           {mine && read && !m.recalled ? <Side color={colors.side}>已讀</Side> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
@@ -137,24 +146,23 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
   );
 });
 function Side({ children, color }: { children: string; color: string }) {
-  const { fs } = useTheme();
-  return <Text style={{ color, fontSize: fs(11), lineHeight: fs(15) }}>{children}</Text>;
+  return <Text style={{ color, fontSize: 11, lineHeight: 15 }}>{children}</Text>;
 }
 /** 日期膠囊。 */
 export const DayPill = memo(function DayPill({ text, colors }: { text: string; colors: ChatColors }) {
-  const { c, fs } = useTheme();
+  const { c } = useTheme();
   return (
     <View style={{ alignSelf: "center", marginTop: 14, marginBottom: 2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, backgroundColor: colors.pill }}>
-      <Text style={{ color: c.textOnAccent, fontSize: fs(13), lineHeight: fs(18) }}>{text}</Text>
+      <Text style={{ color: c.textOnAccent, fontSize: 13, lineHeight: 18 }}>{text}</Text>
     </View>
   );
 });
 /** 「以下為尚未閱讀的訊息」。 */
 export function NewLine({ colors }: { colors: ChatColors }) {
-  const { c, fs } = useTheme();
+  const { c } = useTheme();
   return (
     <View {...({ dataSet: { k: "new" } } as object)} style={{ marginTop: 14, marginBottom: 4, paddingVertical: 4, alignItems: "center", backgroundColor: colors.pill }}>
-      <Text style={{ color: c.textOnAccent, fontSize: fs(13), lineHeight: fs(18) }}>以下為尚未閱讀的訊息</Text>
+      <Text style={{ color: c.textOnAccent, fontSize: 13, lineHeight: 18 }}>以下為尚未閱讀的訊息</Text>
     </View>
   );
 }

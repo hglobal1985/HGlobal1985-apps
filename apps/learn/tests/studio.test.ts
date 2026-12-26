@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { type Edits, type LessonDoc, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, studioId } from "../../../packages/shared/src/index.ts";
+import { asSystem } from "../src/domains/imports/system.ts";
+import { type Change, publish as save } from "../src/domains/studio/publish.ts";
+import { Job } from "../src/kernel/jobs.ts";
 import { net } from "../src/kernel/net.ts";
 import { type Client, world } from "./world.ts";
 
@@ -527,4 +530,27 @@ test("先聽先看：能編這張卡、或自己上台那一筆的人才拿得�
   assert.equal((await w.as("guest").get(at)).status, 401);
   assert.equal((await w.as("super").get("/studio/peek?media=yt:demoVideo01")).status, 404);
   assert.equal((await w.as("newbie").get("/studio/peek?media=mux:abcdefghijklmnopqrstuvwx")).status, 403);
+});
+
+test("伺服器直接叫 publish()：一張接一張可以；一批很多張只留一筆復原，每張各有一版", async () => {
+  const w = await world();
+  const c = asSystem(new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5));
+  const tag = (id: string, name: string): Change => ({ id, note: `一次加上「${name}」`, quiet: true, make: (cur) => ({ doc: { ...cur!.doc, course: { ...cur!.doc.course, cats: [...cur!.doc.course.cats, name] } } }) });
+  const cats = async (id: string) => (await w.as("super").get<StudioCourse>(`/studio/courses/${id}`)).body.doc.course.cats;
+
+  // 一張接一張：第二次看得到第一次剛改好的。
+  for (const name of ["甲", "乙"]) assert.equal((await save(c, [tag("c-new", name)])).done[0]!.changed, true);
+  assert.deepEqual((await cats("c-new")).slice(-2), ["甲", "乙"]);
+
+  // 一批：沒有變的那一張不寫；復原一次就全部回去。
+  const ids = ["c-night", "c-new", "c-good"];
+  const { done, undo: back } = await save(c, [...ids.map((id) => tag(id, "丙")), { id: "c-free", make: (cur) => ({ doc: cur!.doc }) }], "一次改了 3 張");
+  assert.deepEqual(done.map((x) => x.changed), [true, true, true, false]);
+  assert.equal(back!.label, "一次改了 3 張");
+  for (const id of ids) {
+    assert.equal((await cats(id)).at(-1), "丙");
+    const v = await w.as("super").get<{ items: { note: string }[] }>(`/studio/courses/${id}/versions`);
+    assert.equal(v.body.items[0]!.note, "一次加上「丙」");
+  }
+  assert.equal(w.one<{ n: number }>("SELECT COUNT(*) AS n FROM undo WHERE label = '一次改了 3 張'").n, 1);
 });
