@@ -101,11 +101,12 @@ export default {
     };
     const live = new Set(courses.map((c) => c.id));
     for (const c of courses) {
-      path(hosts.get(c.id)[0]?.unit_id, c.url_name, c.id, false);
+      path(c.host_unit ? hosts.get(c.id)[0]?.unit_id : "hq", c.url_name, c.id, false);
       path(seriesId.get(c.series), c.mat_url, c.id, false);
     }
     for (const a of learn.rows("course_url_aliases")) {
-      const scope = m.unit(a.scope) ?? seriesId.get(a.scope) ?? null;
+      // 第一段空白＝沒有寫主辦單位的課，網址是 /hq/名稱（寰宇總部）
+      const scope = a.scope ? (m.unit(a.scope) ?? seriesId.get(a.scope) ?? null) : "hq";
       if (live.has(a.course_id) && scope) path(scope, a.url_name, a.course_id, true);
       else if (live.has(a.course_id)) m.note(`課程的舊網址「${a.scope}/${a.url_name}」找不到第一段，不搬（打不開的舊網址本來就打不開）`);
     }

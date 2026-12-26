@@ -1,7 +1,7 @@
 /** 首頁：小樹、三件小事自己判斷、果實、三步上手；找課的標題列、系列頁、品牌頁、依類別挑。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type BrandPage, type FindPage, type FindPerson, type HomePage, type SeriesPage, TASKS, type Task, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
+import { type BrandPage, type FindPage, type FindPerson, type HomePage, type SeriesPage, TASKS, type Task, type TaskOptions, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
 import { strip } from "../src/domains/find/series.ts";
 import { type World, world } from "./world.ts";
 
@@ -58,6 +58,33 @@ test("任務給誰看：獎銜、中心、身分；看完的課不再出現；�
   assert.equal(p.body.days.length, 7);
   assert.equal(p.body.days[0]!.items[0]!.line, "看公告");
   assert.equal((await w.as("partner").post("/admin/tasks/preview", {})).status, 403);
+});
+
+test("任務的選項和指定對象：獎銜、中心、名字；活動只列還沒過的、近的在前面；總部才能用", async () => {
+  const w = await world();
+  const boss = w.as("super");
+  type Hit = { items: { id: string; title: string; sub: string }[] };
+  const ask = async (kind: string, q = "") => (await boss.get<Hit>(`/admin/tasks/targets?kind=${kind}&q=${encodeURIComponent(q)}`)).body.items;
+  const day = (n: number) => twDay(Date.now() + n * 86_400_000);
+  w.env.DB.raw.exec(`UPDATE courses SET starts_on = '${day(9)}', ends_on = '${day(10)}' WHERE id = 'c-class'; UPDATE courses SET starts_on = '${day(2)}', ends_on = NULL WHERE id = 'c-free'; UPDATE courses SET starts_on = '${day(-3)}', ends_on = '${day(-1)}' WHERE id = 'c-invite'`);
+  w.env.MEMORY!.versionsAt = 0;
+  await setTasks(w, [{ do: "course", target: "c-good" }, { do: "series", target: "s-night" }, { do: "enroll", target: "c-class" }, { do: "link", target: "https://example.com/a", text: "看公告" }]);
+  const o = (await boss.get<TaskOptions>("/admin/tasks/options")).body;
+  assert.ok(o.ranks.length > 3 && o.ranks.every((r) => r.level > 0 && r.name));
+  assert.deepEqual([...new Set(o.units.map((u) => u.id))].sort(), o.units.map((u) => u.id).sort());
+  assert.ok(o.units.some((u) => u.id === "u1") && !o.units.some((u) => u.id.startsWith("sys")), "系統不是中心，不可以選");
+  assert.deepEqual(Object.keys(o.names).sort(), ["c-class", "c-good", "s-night"]);
+  assert.ok(Object.values(o.names).every(Boolean));
+
+  const events = await ask("event");
+  assert.deepEqual(events.filter((x) => ["c-class", "c-free", "c-invite"].includes(x.id)).map((x) => [x.id, x.sub]), [["c-free", day(2).replaceAll("-", "/")], ["c-class", day(9).replaceAll("-", "/")]]);
+  assert.deepEqual((await ask("event", "說明會")).map((x) => x.id), ["c-free"]);
+  assert.deepEqual((await ask("series", "成功")).map((x) => x.id), ["s-night"]);
+  assert.ok((await ask("course", "幹部培訓")).some((x) => x.id === "c-invite"));
+  const lessons = await ask("lesson", "行前說明");
+  assert.deepEqual(lessons.map((x) => x.title), ["行前說明"]);
+  assert.ok((await ask("course")).every((x) => !["c-old", "c-draft", "c-link"].includes(x.id)), "下架的、沒上架的、只有連結才看得到的不可以選");
+  for (const path of ["/admin/tasks/options", "/admin/tasks/targets?kind=event"]) assert.equal((await w.as("partner").get(path)).status, 403, path);
 });
 
 test("接著看：沒看完的最近幾支，打不開的不放", async () => {

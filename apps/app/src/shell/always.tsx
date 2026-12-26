@@ -25,6 +25,7 @@ const PARTS: Record<string, ComponentType> = {
 };
 /** 真的要用時才下載的（needNow 叫它）。 */
 const ASKED: Record<string, ComponentType> = {
+  uploads: lazy(() => import("@/features/files/upload-bar")),
   viewer: lazy(() => import("@/features/files/viewer")),
 };
 

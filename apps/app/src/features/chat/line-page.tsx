@@ -11,7 +11,7 @@ import { openUrl } from "./open-url.ts";
 
 type LineTalk = { bound: boolean; items: { id: number; text: string; at: string }[] };
 export default function LinePage() {
-  const { fs, c } = useTheme();
+  const { c } = useTheme();
   const { state, viewAs } = useSession();
   useAway("chat", true);
   const on = !viewAs && state !== "guest" && state !== "unknown";
@@ -28,13 +28,13 @@ export default function LinePage() {
             at: m.at,
             label: m.text,
             node: m.text.split("\n").map((u) => (
-              <Text key={u} role="link" onPress={() => openUrl(u)} style={{ fontSize: fs(17), lineHeight: fs(17) + 7, color: c.accentText, textDecorationLine: "underline" }}>
+              <Text key={u} role="link" onPress={() => openUrl(u)} style={{ fontSize: 17, lineHeight: 24, color: c.accentText, textDecorationLine: "underline" }}>
                 {u}
               </Text>
             )),
           }))
         : null,
-    [data, fs, c],
+    [data, c],
   );
   if (state === "guest" || viewAs)
     return (

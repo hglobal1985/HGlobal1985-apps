@@ -35,3 +35,5 @@ export async function saveFile(path: string, name: string): Promise<boolean> {
     return false;
   }
 }
+/** 畫面上自己做好的內容（匯出的網頁、畫好的圖），name 要帶副檔名。 */
+export const saveMade = (what: Blob | string, name: string, type = "text/html"): Promise<boolean> => handOver(new File([what], safeName(name), { type: typeof what === "string" ? type : what.type }));

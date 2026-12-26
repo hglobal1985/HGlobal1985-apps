@@ -209,7 +209,12 @@ function codes(m, all, dists) {
   const list = dists.map((d) => ({ ...d, live: d.people.filter((x) => x.registered).sort((a, b) => (a.id < b.id ? -1 : 1)) })).filter((d) => d.live.length)
     .sort((a, b) => (a.live[0].numbersAt < b.live[0].numbersAt ? -1 : 1));
   for (const d of list) {
-    const first = d.live.every((x) => x.row.identity === "non_amway") ? null : (d.numbers[0] ?? null);
+    let first = d.live.every((x) => x.row.identity === "non_amway") ? null : (d.numbers[0] ?? null);
+    // 打錯的編號（不到三個數字）做不出打得開的網址：先用系統配的，舊代碼留著紀錄
+    if (first && !/^[A-Z]{2}\d{3,20}$/.test(publicCode(first))) {
+      if (!rows.has(publicCode(first))) add(publicCode(first), d.live[0].id, "old", 0);
+      first = null;
+    }
     if (first && d.live.length > 1 && !rows.has(publicCode(first))) add(publicCode(first), d.live[0].id, "number", 0);
     const plan = planCodes({ first, members: d.live.map((x) => x.id), country: "TW" }, [...rows.values()]);
     for (const x of d.live) {
@@ -218,6 +223,12 @@ function codes(m, all, dists) {
       else add(x.auto ?? spareCode(m, x.id, rows), x.id, "auto", 1);
       if (!code && first) m.note(`「${x.visible ?? x.id}」的會員編號別人先用了，個人頁網址先用系統配的（後台「重複的人」會列出來）`);
     }
+  }
+  // 不是夫妻、但是填了同一個編號的：舊網址照會員編號的先後加 -1、-2 分兩位，分享出去的要認得是哪一位
+  const same = Map.groupBy(list.flatMap((d) => (d.numbers[0] ? d.live.map((x) => ({ code: publicCode(d.numbers[0]), id: x.id, dist: d.id ?? d })) : [])), (x) => x.code);
+  for (const [code, who] of same) {
+    if (who.length < 2 || new Set(who.map((x) => x.dist)).size < 2) continue;
+    who.sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((x, i) => rows.has(`${code}-${i + 1}`) || add(`${code}-${i + 1}`, x.id, "old", 0));
   }
   // 以前換掉的、併掉的帳號的：分享出去的網址永遠打得開
   for (const r of m.old.id.rows("public_code_history")) {

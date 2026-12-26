@@ -27,8 +27,9 @@ import { reels } from "./reels/index.ts";
 import { session } from "./session/index.ts";
 import { share } from "./share/index.ts";
 import { social } from "./social/index.ts";
+import { speech } from "./speech/index.ts";
 import { stats } from "./stats/index.ts";
 import { studio } from "./studio/index.ts";
 import { words } from "./words/index.ts";
 
-export const domains: readonly Domain[] = [core, catalog, share, session, members, reels, play, social, admin, stats, ops, studio, media, imports, ai, files, people, chat, notices, line, locker, home, find, centers, orders, lists, albums, recipes, achieve, words];
+export const domains: readonly Domain[] = [core, catalog, share, session, members, reels, play, social, admin, stats, ops, studio, media, imports, ai, speech, files, people, chat, notices, line, locker, home, find, centers, orders, lists, albums, recipes, achieve, words];

@@ -6,6 +6,7 @@ import type { RequestError } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
 import { ErrorView, Loading, Press, Text, TopBar } from "@kit/ui";
+import { usePageTitle } from "@kit/ui/page-title";
 import { HELPER_NAME, type ChatHelper } from "@shared/chat.ts";
 import { DayPill } from "./bubble.tsx";
 import { clockText, dayText } from "./core.ts";
@@ -16,10 +17,11 @@ import { Scroller } from "./scroll";
 /** 一則：新的在最下面。node＝泡泡裡面的東西；href＝點了去哪裡。 */
 export type Said = { key: string; at: string; node: ReactNode; href?: string; onPress?: () => void; label: string };
 export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tail, right }: { kind: ChatHelper["key"]; rows: Said[] | null; note: string; empty: string; fail?: RequestError | null; onRetry?: () => void; onTop?: () => void; /** 接在最下面的（要處理的事）。 */ tail?: ReactNode; right?: ReactNode }) {
-  const { c, sp } = useTheme();
+  const { c, sp, sz } = useTheme();
   const colors = useChatColors();
   const safe = useSafeAreaInsets();
   const [, setAway] = useState(false);
+  usePageTitle(HELPER_NAME[kind]);
   let day = "";
   const none = rows && !rows.length && !tail;
   return (
@@ -52,7 +54,7 @@ export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tai
                 </View>
               ) : null,
               <View key={r.key} {...({ dataSet: { k: r.key } } as object)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: fresh || !i ? 10 : 6 }}>
-                <View style={{ width: 38, alignSelf: "flex-start" }}>{fresh || !i ? <Helper kind={kind} size={36} /> : null}</View>
+                <View style={{ width: sz(38), alignSelf: "flex-start" }}>{fresh || !i ? <Helper kind={kind} size={36} /> : null}</View>
                 <Press label={r.label} href={r.href} onPress={r.onPress} disabled={!r.href && !r.onPress} squeeze="row" style={{ maxWidth: 520, flexShrink: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 3, backgroundColor: colors.theirs }}>
                   {r.node}
                 </Press>

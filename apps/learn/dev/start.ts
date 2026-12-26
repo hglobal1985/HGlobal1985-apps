@@ -135,6 +135,14 @@ export async function startDev(o: DevOptions) {
     return new Response(readFileSync(f), { headers: { "content-type": readFileSync(`${f}.type`, "utf8"), "cache-control": "public, max-age=31536000" } });
   };
 
+  /** 正式站的圖片都是 https；本機的會員中心是 http，安全設定要多放行它，頭像和獎章才看得到。 */
+  const local = (r: Response): Response => {
+    const rule = r.headers.get("content-security-policy");
+    if (!rule) return r;
+    const headers = new Headers(r.headers);
+    headers.set("content-security-policy", rule.replace("img-src ", `img-src ${central.url} `));
+    return new Response(r.body, { status: r.status, headers });
+  };
   const s = await serve({
     port: o.port,
     assets: { dir: dist, match: (p) => /\.[a-z0-9]{2,12}$/i.test(p) && !p.startsWith("/api/") && !/^\/(index\.html|shell\.json|manifest\.webmanifest)$/.test(p) },
@@ -150,7 +158,7 @@ export async function startDev(o: DevOptions) {
         for (const c of r.cookies) h.append("set-cookie", c);
         return new Response(null, { status: 302, headers: h });
       }
-      return (req.method === "GET" && (await fromLive(u))) || app.fetch(req, env, exec);
+      return (req.method === "GET" && (await fromLive(u))) || local(await app.fetch(req, env, exec));
     },
   });
   const center = await serve({ port: o.port + 1000, fetch: central.public });
