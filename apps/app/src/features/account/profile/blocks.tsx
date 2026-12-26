@@ -18,9 +18,9 @@ const EXTRA: Record<string, (p: ProfileView, form: FormView, other: boolean) => 
         ]),
   ],
 };
-type Props = { group: string; title: string; profile: ProfileView; form: FormView; onOpen: (key: string) => void; /** 這幾欄能不能改；不能改的只能看。沒給＝都能改。 */ can?: (keys: readonly string[]) => boolean };
-export function Block({ group, title, profile, form, onOpen, can }: Props) {
-  const extra = EXTRA[group]?.(profile, form, !!useWhose().name) ?? [];
+type Props = { group: string; title: string; profile: ProfileView; form: FormView; onOpen: (key: string) => void; /** 這幾欄能不能改；不能改的只能看。沒給＝都能改。 */ can?: (keys: readonly string[]) => boolean; /** 這幾列不放。 */ skip?: readonly string[] };
+export function Block({ group, title, profile, form, onOpen, can, skip = [] }: Props) {
+  const extra = (EXTRA[group]?.(profile, form, !!useWhose().name) ?? []).filter((x) => !skip.includes(x.key));
   const list = rowsOf(form, profile, group);
   const life = group === "birthday" ? profile.life : null;
   if (!extra.length && !list.length) return null;

@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PersonRow, ProfileView, Review } from "@shared/id-api.ts";
+import { type BookLine, decode, lineOfRow, readBook, toCsv } from "../src/features/admin/members/book/csv.ts";
 import { pairOfCouple, pairOfProfile, together } from "../src/features/admin/members/couples/pair.ts";
 import { backSay, whoSay } from "../src/features/admin/members/changes/say.ts";
 import { bodyOf, countOf, lineOf, marksOf, NONE, sorted } from "../src/features/admin/members/people/filters.ts";
+import { suggested, usedBy } from "../src/features/admin/members/names/say.ts";
 import { byMember, hintsOf } from "../src/features/admin/members/reviews/asks.ts";
 
 const NO = { book: null, sameNumber: [], invitedBy: null, platinum: null, diamond: null, spouse: null };
@@ -61,4 +63,21 @@ test("紀錄：改到很多人時只寫前兩位；退回時後來又改過的�
   assert.equal(backSay({ back: 3, kept: 0 }), "退回了");
   assert.match(backSay({ back: 3, kept: 2 }), /2 項後來又改過/);
   assert.match(backSay({ back: 0, kept: 0 }), /沒有東西要退回/);
+});
+test("人名簿試算表：匯出的檔直接匯入回來一模一樣（逗號、引號、換行）", () => {
+  const lines: BookLine[] = [{ name: '王"範例', aliases: "王老師、Wang", titles: "講師, 主任", center: "示範一中心" }, { name: "林示範", since: "2015", non_amway: "是" }];
+  assert.deepEqual(readBook(toCsv(lines)), { lines, unknown: [] });
+  assert.ok(toCsv(lines).startsWith("\uFEFF名字,其他寫法,真實姓名"));
+  assert.equal(lineOfRow(person({ aliases: ["甲", "乙"], titles: ["講師"], identity: "non_amway" })).aliases, "甲、乙");
+});
+test("人名簿試算表：欄名順序不拘、舊檔的欄名也認得、從 Excel 貼上用 Tab；認不得的欄告訴他", () => {
+  assert.deepEqual(readBook("獎銜\t名字\t電話\t加入日期\r\n鑽石\t王範例\t09\t2015\r\n\t\t\t\n"), { lines: [{ rank: "鑽石", name: "王範例", since: "2015" }], unknown: ["電話"] });
+  assert.equal(readBook("獎銜,中心\n鑽石,一中心"), null, "沒有名字這一欄");
+  assert.equal(decode(new Uint8Array([0xa6, 0x57, 0xa6, 0x72]).buffer), "名字", "Excel 存成 Big5 的也讀得出來");
+});
+test("認名字：全部照建議只送有建議的；誰這樣填", () => {
+  const x = { norm: "a", text: "王範例", n: 1, kinds: ["上手白金"], by: ["甲"], suggest: null, reason: null, options: [] };
+  assert.deepEqual(suggested([x, { ...x, norm: "b", suggest: { id: "m", name: "王範例", sub: "", registered: true } }]), [{ norm: "b", to: "m" }]);
+  assert.equal(usedBy(x), "上手白金・甲這樣填");
+  assert.equal(usedBy({ ...x, n: 9, by: ["甲", "乙", "丙"], kinds: ["上手白金", "上手鑽石"] }), "上手白金、上手鑽石・甲、乙等 9 位這樣填");
 });

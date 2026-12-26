@@ -66,7 +66,7 @@ export default function SettingsPage() {
         </View>
       </FormBlock>
       {SETTING_LINKS.map((g) => {
-        const items = g.items.filter((x) => !x.member || viewer);
+        const items = g.items.filter((x) => (!x.member || viewer) && (!x.helper || viewer?.helper));
         return items.length ? (
           <FormBlock key={g.title} title={g.title}>
             <View>
