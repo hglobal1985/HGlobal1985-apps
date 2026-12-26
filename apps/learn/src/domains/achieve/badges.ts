@@ -5,7 +5,7 @@ import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm, twDay, wordsOf } from "../../shared.ts";
+import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, isListed, norm, twDay, wordsOf } from "../../shared.ts";
 import { type Catalog, type CourseGate, seriesPath } from "../catalog/index.ts";
 import { type BadgeRow, badgeRows } from "./data.ts";
 import { factsOf } from "./facts.ts";
@@ -131,7 +131,7 @@ export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title
   const hit = (t: string) => words.every((w) => norm(t).includes(w));
   const kind = c.q("kind");
   if (kind === "series") return { items: [...cat.series.values()].filter((s) => hit(`${s.name} ${s.title}`)).slice(0, 20).map((s) => ({ id: s.id, title: s.title || s.name, sub: `${s.courses.length} 門課` })) };
-  const on = cat.list.filter((x) => x.status === "published");
+  const on = cat.list.filter(isListed);
   if (kind === "event") {
     const today = twDay(c.ms);
     const soon = on.filter((x) => x.needsEnroll && x.starts && (x.ends ?? x.starts) >= today && hit(`${x.title} ${x.series?.name ?? ""}`)).sort((a, b) => a.starts!.localeCompare(b.starts!));
@@ -151,7 +151,7 @@ export async function drawBadges(c: Ctx): Promise<{ added: number; undo: UndoInf
   const used = new Set(book.filter((b) => b.kind === "lesson").map((b) => b.target));
   const made: { id: string; stmt: Stmt }[] = [];
   for (const x of cat.list) {
-    if (x.status !== "published" || x.kind !== "list" || (x.head !== "amway" && x.head !== "brands")) continue;
+    if (!isListed(x) || x.kind !== "list" || (x.head !== "amway" && x.head !== "brands")) continue;
     const parts = [...x.blocks.map((b) => b.lessons.filter((l) => l.course === x)), x.lessons.filter((l) => !l.block)];
     for (const part of parts) {
       const videos = part.filter((l) => l.media?.type === "youtube");

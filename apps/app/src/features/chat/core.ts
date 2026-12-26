@@ -165,7 +165,8 @@ export function putHome(h: HomeView, e: ChatEvent, o: { sec: boolean; live: bool
   const fresh = e.t === "msg" && e.m.at >= was.at;
   if (h.top && old === h.top.hq) return { h: { ...h, unread, top: { ...h.top, hq: row } }, sure: true };
   if (h.pins.some(is)) return { h: { ...h, unread, pins: h.pins.map(swap) }, sure: true };
-  if (fresh && o.live) return { h: { ...h, unread, items: [row, ...h.items.filter((r) => !is(r))] }, sure: true };
+  // 清單上本來沒有這個人：先放上去，分類和鈴鐺還要再問伺服器。
+  if (fresh && o.live) return { h: { ...h, unread, items: [row, ...h.items.filter((r) => !is(r))] }, sure: !!old };
   return { h: { ...h, unread, items: h.items.map(swap) }, sure: !fresh };
 }
 const total = (h: HomeView, u: number | undefined): HomeView => (u === undefined || u === h.unread.all ? h : { ...h, unread: { ...h.unread, all: u } });
@@ -190,8 +191,8 @@ export function keepPages(old: HomeView | null, got: HomeView): HomeView {
 /** 網址上的 /chat/… 是什麼：數字＝對話編號；其他＝要找誰聊（寰宇總部、會員）。 */
 export const convOf = (id: string): number | null => (/^\d{1,15}$/.test(id) ? Number(id) : null);
 export const isHq = (p: Pick<ChatPeer, "id">): boolean => p.id === HQ_ID;
-/** 回覆別人的那一小塊：名字和一行字。 */
-export const quoteOf = (m: ChatMsg, peerName: string): ChatReply => ({ seq: m.seq, name: m.mine ? "你" : peerName, text: chatPreview(m) });
+/** 回覆別人的那一小塊：名字和一行字（和伺服器回來的寫法一樣，傳到的那一刻才不會閃）。 */
+export const quoteOf = (m: ChatMsg, names: { me: string; peer: string }): ChatReply => ({ seq: m.seq, name: m.mine ? names.me : names.peer, text: chatPreview(m) });
 /** 照片、影片在泡泡裡多大：橫的寬 220，直的照比例；高度 110～300。 */
 export function mediaBox(ratio: number | undefined, max = 220): { w: number; h: number } {
   const r = ratio && ratio > 0 ? ratio : 4 / 3;

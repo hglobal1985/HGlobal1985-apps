@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import type { FindPerson } from "../../shared.ts";
+import { type FindPerson, isListed } from "../../shared.ts";
 import { type Person, pubUrl } from "../catalog/index.ts";
 
 /** 沒對到會員的人，獎銜和職稱用最近一次上台時寫的。 */
@@ -19,7 +19,7 @@ export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
     me ? rows<{ t: string }>(c.db, "SELECT target_id AS t FROM follows WHERE member_id = ? AND kind = 'channel'", me.id) : [],
   ]);
   const list = [...cat.people.values()].flatMap((p) => {
-    const n = new Set(p.lessons.filter((l) => l.course.status === "published" && g.lesson(l).see).map((l) => l.id)).size;
+    const n = new Set(p.lessons.filter((l) => isListed(l.course) && g.lesson(l).see).map((l) => l.id)).size;
     return n ? [{ p, n }] : [];
   });
   const cards = await c.roster.cards(list.map((x) => x.p.member));

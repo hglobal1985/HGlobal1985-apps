@@ -211,7 +211,7 @@ test("上手打的名字有兩位這樣叫：把每一位列出來請他選，�
   w.roster.raw.exec("UPDATE persons SET legal_name = '同名範例' WHERE id IN ('consumer', 'sound')");
   w.roster.raw.exec("INSERT OR REPLACE INTO person_names (norm, member_id, name, kind) VALUES ('同名範例', 'consumer', '同名範例', 'legal'), ('同名範例', 'sound', '同名範例', 'legal')");
   const no = await me.no("me/save", { fields: { upline_platinum: { text: "同名範例" } } }, "same_name");
-  const d = (no as { details: { field: string; choices: { id: string; name: string; sub: string }[] } }).details;
+  const d = no.details as { field: string; choices: { id: string; name: string; sub: string }[] };
   assert.equal(d.field, "upline_platinum");
   assert.deepEqual(d.choices.map((x) => [x.id, x.name]).sort(), [["consumer", "同名範例"], ["sound", "同名範例"]]);
   assert.match(d.choices.find((x) => x.id === "sound")!.sub, /示範一中心/);

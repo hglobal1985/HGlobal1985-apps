@@ -1,5 +1,5 @@
 /** 中心頁、中心清單、中心主辦的教材（重播和附件）。 */
-import { type CenterCard, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, twDay } from "../../shared.ts";
+import { type CenterCard, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, isListed, twDay } from "../../shared.ts";
 import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
@@ -35,7 +35,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     schedules: (book.months[u.id] ?? []).map(monthPic),
     posters: postersOf(book, cat, g, u),
     soon: g
-      .visible(coursesOf(cat, u).filter((x) => x.kind === "course" && x.status === "published" && (x.ends ?? x.starts ?? "9") >= today))
+      .visible(coursesOf(cat, u).filter((x) => x.kind === "course" && isListed(x) && (x.ends ?? x.starts ?? "9") >= today))
       .sort((a, b) => (a.starts ?? "9").localeCompare(b.starts ?? "9") || a.no - b.no)
       .slice(0, 20)
       .map((x) => courseCard(c, g, x)),

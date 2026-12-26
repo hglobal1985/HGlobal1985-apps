@@ -1,6 +1,6 @@
 /** 找課頁的標題列，和每一列展開後的大卡。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, type HeadKey, type Pic, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, type HeadKey, type Pic, isListed, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type CourseGate, type Series, brandPath, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
@@ -12,7 +12,7 @@ const DIRECT: Partial<Record<HeadKey, string>> = { mine: "/me/stage", albums: "/
 
 /** 有東西可以看，或是還沒開始的活動，才放出來；空的卡只有能編的人看得到。 */
 export const worth = (g: CourseGate, x: Course, today: string): boolean => x.items.length + x.full.length > 0 || (x.ends ?? x.starts ?? "") >= today || g.reach.staffs(x);
-export const shown = (g: CourseGate, list: readonly Course[], today: string): Course[] => list.filter((x) => x.status === "published" && g.course(x).see && worth(g, x, today));
+export const shown = (g: CourseGate, list: readonly Course[], today: string): Course[] => list.filter((x) => isListed(x) && g.course(x).see && worth(g, x, today));
 /** 最近的一場：還沒到的挑最早的，都過了挑最晚的。 */
 export function nearest(list: readonly Course[], today: string): string | null {
   const days = list.flatMap((x) => (x.starts ? [x.starts] : [])).sort();
