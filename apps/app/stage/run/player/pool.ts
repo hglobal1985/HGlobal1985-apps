@@ -1,12 +1,17 @@
 /**
- * 管播放器：正在看的、下一支先準備好的，加上再後面第一支 YouTube（它的播放程式很大，第一次要好幾秒，要提早叫醒）。
- * YouTube 和影片各留最多兩個外框重複使用：iPhone 上「可以出聲音」的許可是跟著同一個播放器的，換新的就沒了。
- * 播放器的外框直接放在整疊頁面底下，只改它排在第幾頁，不搬動（YouTube 一搬就會重新載入）。
+ * 管播放器：正在看的、後面兩支先準備好的、剛離開的那一支。每一種最多留幾個外框看手機（near.ts），重複使用。
+ *
+ * - 為什麼要準備兩支：連續快滑的時候，下一支常常還沒載好（2026-12-27 在真的 iPad 上量：準備好的 0.2～0.4 秒，沒準備好的 1～2 秒）。
+ * - 一次只載一支：正在看的動了才載下一支，下一支好了才載再下一支，不互相搶網路。
+ * - 後面兩支都不是 YouTube 時，再往後找第一支先叫醒：它的播放程式很大，第一次要好幾秒。
+ * - iPhone 的 YouTube 只停住、不拆：「可以出聲音」的許可是跟著同一個播放器的，拆了就沒了。
+ * - 外框直接放在整疊頁面底下，只改它排在第幾頁，不搬動（YouTube 一搬就會重新載入）。
  */
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
 import { ratioOf } from "../../view/reel.ts";
 import { cls, frame } from "../dom.ts";
 import { IOS } from "../env.ts";
+import { AHEAD, FAR, rank, roomOf } from "./near.ts";
 import type { Player, Report } from "./types.ts";
 import { video } from "./video.ts";
 import { youtube } from "./yt.ts";
@@ -14,12 +19,12 @@ import { youtube } from "./yt.ts";
 export type Pool = {
   /** 正在看的。 */
   now(): Player | null;
-  /** 換成這一支，馬上播。i＝第幾頁。 */
+  /** 換成這一支，馬上播。i＝第幾頁；r＝null 是沒有影片的頁。 */
   show(r: Reel | null, i: number, play: boolean, sec?: number): Player | null;
-  /** 先把這一支準備好、停在起點。 */
-  prepare(r: Reel | null, i: number): void;
-  /** 再後面的這一支 YouTube 也先叫醒；已經有 YouTube 在用就不用了。 */
-  warm(r: Reel, i: number): void;
+  /** 把後面還沒載的載一支，停在起點等著；它好了會再叫一次。more＝不只下一支。 */
+  ahead(more: boolean): void;
+  /** 手指往那邊拖了（1＝下一支、-1＝上一支、0＝沒有要換）：那一支先在後面靜音動起來，滑過去就已經在播。 */
+  roll(d: number): void;
   /** 他離開短影音了：背後還沒準備好的 YouTube 停掉，不跟下一頁搶；回來再準備。等下一頁的畫面出來再停，當下就停會佔掉換頁的那一格。 */
   rest(gone: () => boolean): void;
   /** 放在背後太久才回來：系統可能已經把播放器收掉，叫它也不會回應。不留了，用到再開新的。all＝正在看的那一個也是。 */
@@ -30,15 +35,20 @@ export type Pool = {
 };
 const kindOf = (r: Reel): Player["kind"] => (r.source.type === "yt" ? "yt" : "video");
 const FAR_AWAY = -9;
+type Net = { deviceMemory?: number; connection?: { saveData?: boolean } };
+/** 他可能看到一半才打開省流量，每次都問。 */
+const saving = () => (navigator as Net).connection?.saveData;
+const room = () => roomOf({ ios: IOS, modern: "ManagedMediaSource" in window, gb: (navigator as Net).deviceMemory, save: saving() });
 
-export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report): Pool {
+export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i: number) => Reel | null, out: Report): Pool {
   type Seat = { p: Player; i: number };
   const seats: Seat[] = [];
   let cur: Seat | null = null;
-  let next: Seat | null = null;
-  /** 提早叫醒的那個 YouTube。 */
-  let woken: Seat | null = null;
-  const used = (s: Seat) => s === cur || s === next || s === woken;
+  /** 現在在第幾頁（那一頁不一定有影片）。 */
+  let at = 0;
+  /** 留在旁邊的：後面先準備好的、剛離開的。 */
+  let kept = new Set<Seat>();
+  let rolling: Seat | null = null;
 
   const make = (kind: Player["kind"], box: HTMLElement): Seat => {
     const s: Seat = { p: kind === "yt" ? youtube(box, out) : video(box, out), i: 0 };
@@ -47,16 +57,19 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
   };
   const put = (s: Seat) => {
     const r = s.p.reel;
-    if (r) frame(s.p.box, used(s) ? slot(s.i) : FAR_AWAY, ratioOf(r));
+    if (r) frame(s.p.box, s === cur || kept.has(s) ? slot(s.i) : FAR_AWAY, ratioOf(r));
     else s.p.box.style.setProperty("--i", String(FAR_AWAY));
     cls(s.p.box, "cu", s === cur);
   };
-  /** 找一個給這一支用：已經準備好的 ＞ 閒著的同一種 ＞ 新的 ＞ 不是正在看的那一個。 */
-  const seat = (r: Reel, busy: Seat | null): Seat => {
-    const same = seats.filter((s) => s.p.kind === kindOf(r) && s !== busy);
-    const hit = same.find((s) => s.p.reel?.id === r.id) ?? same.find((s) => !used(s)) ?? null;
-    if (hit) return hit;
-    if (same.length + (busy && busy.p.kind === kindOf(r) ? 1 : 0) < 2) {
+  /** 它放的還是那一頁的影片，而且離現在不遠。 */
+  const near = (s: Seat) => s !== cur && !!s.p.reel && reelAt(s.i)?.id === s.p.reel.id && rank(s.i - at, s.p.kind === "yt") < FAR;
+  const holding = (r: Reel) => seats.find((s) => s.p.reel?.id === r.id) ?? null;
+  /** 找一個給第 i 頁用：閒著的 ＞ 新的 ＞ 比它不重要的（離得最遠的先讓）。都沒有就是 null。 */
+  const seat = (r: Reel, i: number, must: boolean): Seat | null => {
+    const same = seats.filter((s) => s.p.kind === kindOf(r));
+    const idle = same.find((s) => s !== cur && !kept.has(s));
+    if (idle) return idle;
+    if (same.length < room()) {
       const box = document.createElement("div");
       box.className = "pl fx";
       box.dataset.k = kindOf(r);
@@ -64,16 +77,37 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
       deck.append(box);
       return make(kindOf(r), box);
     }
-    return same.find((s) => s !== cur && s !== woken) ?? same.find((s) => s !== cur) ?? same[0]!;
+    const far = (s: Seat) => rank(s.i - at, s.p.kind === "yt");
+    const last = same.filter((s) => s !== cur).sort((a, b) => far(b) - far(a))[0] ?? null;
+    if (must) return last ?? same[0]!;
+    return last && far(last) > rank(i - at, kindOf(r) === "yt") ? last : null;
   };
-  /** 沒在用的停掉。iPhone 的 YouTube 只停住、不拆：拆了聲音的許可就沒了。 */
+  /** 沒在用的停掉，外框擺好。 */
   const tidy = () => {
     for (const s of seats) {
-      if (used(s) || !s.p.reel) continue;
+      if (s === cur || kept.has(s) || !s.p.reel) continue;
       if (IOS && s.p.kind === "yt") s.p.pause();
       else s.p.drop();
     }
     seats.forEach(put);
+  };
+  /** 接下來要準備的，照順序。 */
+  const wanted = (more: boolean): [number, Reel][] => {
+    const list: [number, Reel][] = [];
+    for (let i = at + 1; i <= at + (more ? AHEAD : 1); i++) {
+      const r = reelAt(i);
+      if (r) list.push([i, r]);
+    }
+    if (!more || cur?.p.kind === "yt" || list.some(([, r]) => kindOf(r) === "yt")) return list;
+    for (let i = at + AHEAD + 1; i < at + 7; i++) {
+      const r = reelAt(i);
+      if (r && kindOf(r) === "yt") return [...list, [i, r]];
+    }
+    return list;
+  };
+  const stopRoll = () => {
+    rolling?.p.roll(false);
+    rolling = null;
   };
   // 伺服器先畫好的那一個：接手，不重新載入。
   deck.querySelectorAll<HTMLElement>(".pl").forEach((box) => make(box.dataset.k === "yt" ? "yt" : "video", box));
@@ -82,63 +116,60 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
     now: () => cur?.p ?? null,
     show(r, i, play, sec) {
       const old = cur;
-      if (!r) {
-        old?.p.pause();
-        cur = null;
-        // 四格、訪客頁上面也先留著下一支。
-        tidy();
-        return null;
-      }
-      const s = seat(r, null);
+      at = i;
+      const s = r && (holding(r) ?? seat(r, i, true)!);
+      const ready = !s || (s.p.reel?.id === r?.id && s.p.ready());
       if (old && old !== s) old.p.pause();
+      if (rolling === s) rolling = null;
+      else stopRoll();
       cur = s;
-      if (next === s) next = null;
-      if (woken === s) woken = null;
-      // 剛離開的那一支留著當「旁邊那一支」，滑回來馬上接著看；等下一支要用時才讓出來。
-      // 這一支還沒準備好就不留：停住的影片還是會一直下載，會跟它搶網路。
-      if (old && old !== s && !next && s.p.reel?.id === r.id && s.p.ready()) next = old;
-      s.i = i;
-      s.p.load(r, play, sec);
-      tidy();
-      return s.p;
-    },
-    prepare(r, i) {
-      if (!r || cur?.p.reel?.id === r.id) return;
-      if (next?.p.reel?.id === r.id) {
-        next.i = i;
-        return put(next);
+      // 剛離開的那一支也留著，滑回來馬上接著看。這一支還沒準備好就不留：停住的影片還是會一直下載，會跟它搶網路。
+      kept = new Set(seats.filter((x) => near(x) && (ready || x !== old)));
+      if (s) {
+        s.i = i;
+        s.p.load(r!, play, sec);
       }
-      next = null;
-      const s = seat(r, cur);
-      next = s;
-      if (woken === s) woken = null;
-      s.i = i;
-      put(s); // 先擺好位置再載入
-      s.p.sound(false);
-      s.p.load(r, false);
+      tidy();
+      return s?.p ?? null;
+    },
+    ahead(more) {
+      if (cur && !cur.p.ready()) return;
+      kept = new Set(seats.filter(near));
+      for (const [i, r] of wanted(more && !saving())) {
+        if (cur?.p.reel?.id === r.id) continue;
+        const has = holding(r);
+        const s = has ?? seat(r, i, false);
+        if (!s) break;
+        kept.add(s);
+        s.i = i;
+        if (has) {
+          if (has.p.ready()) continue;
+          has.p.load(r, false);
+          break;
+        }
+        put(s); // 先擺好位置再載入
+        s.p.sound(false);
+        s.p.load(r, false);
+        break;
+      }
       tidy();
     },
-    warm(r, i) {
-      if (kindOf(r) !== "yt" || cur?.p.kind === "yt" || next?.p.kind === "yt") return;
-      const had = woken?.p.reel?.id === r.id;
-      if (!had) woken = null;
-      woken ??= seat(r, null);
-      woken.i = i;
-      put(woken);
-      if (had) return;
-      woken.p.sound(false);
-      woken.p.load(r, false);
+    roll(d) {
+      const s = (d && seats.find((x) => kept.has(x) && x.i === at + d)) || null;
+      if (s === rolling) return;
+      stopRoll();
+      rolling = s;
+      s?.p.roll(true);
     },
     rest(gone) {
       setTimeout(() => {
-        const busy = (s: Seat | null) => !!s && s.p.kind === "yt" && !s.p.ready();
         if (!gone()) return;
-        if (busy(next)) next!.p.drop(), (next = null);
-        if (busy(woken)) woken!.p.drop(), (woken = null);
+        for (const s of kept) if (s.p.kind === "yt" && !s.p.ready()) s.p.drop(), kept.delete(s);
       }, 350);
     },
     forget(all) {
-      next = woken = null;
+      kept.clear();
+      rolling = null;
       for (const s of seats) if (all || s !== cur) s.p.drop();
       if (all) cur = null;
       seats.forEach(put);

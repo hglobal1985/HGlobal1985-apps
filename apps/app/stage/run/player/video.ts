@@ -45,6 +45,8 @@ export function video(box: HTMLElement, out: Report): Player {
   let loud = false;
   let moving = false;
   let readied = false;
+  /** 還沒輪到它，先在後面靜音動起來。 */
+  let rolling = false;
   let hls: HlsLike | null = null;
   let job = 0;
   let retry = 0;
@@ -148,7 +150,7 @@ export function video(box: HTMLElement, out: Report): Player {
   });
   el.addEventListener("waiting", () => want && out.wait(p, true));
   el.addEventListener("playing", () => {
-    if (!want) return el.pause();
+    if (!want) return rolling ? undefined : el.pause();
     out.heard(p);
     out.wait(p, false);
   });
@@ -190,7 +192,7 @@ export function video(box: HTMLElement, out: Report): Player {
       if (same) return play ? p.play() : p.pause();
       out.bare(p);
       from = sec;
-      moving = readied = false;
+      moving = readied = rolling = false;
       retry = last = 0;
       const s = next.source;
       if (s.type === "yt") return;
@@ -207,13 +209,20 @@ export function video(box: HTMLElement, out: Report): Player {
     },
     play() {
       want = true;
+      rolling = false;
       if (el.readyState < 3) out.wait(p, true);
       go();
     },
     pause() {
-      want = false;
-      moving = false;
+      want = moving = rolling = false;
       el.pause();
+    },
+    roll(on) {
+      if (want || rolling === on) return;
+      rolling = on;
+      if (!on) return el.pause();
+      el.muted = true;
+      el.play().catch(() => undefined);
     },
     seek(sec) {
       el.currentTime = Math.min(end - 0.3, start + sec);
@@ -236,7 +245,7 @@ export function video(box: HTMLElement, out: Report): Player {
       el.muted = true;
       const at = el.currentTime;
       void el.play().then(() => {
-        if (want) return;
+        if (want || rolling) return;
         el.pause();
         el.currentTime = at;
       }, () => undefined);
@@ -262,7 +271,7 @@ export function video(box: HTMLElement, out: Report): Player {
       job++;
       close();
       p.reel = r = null;
-      want = moving = false;
+      want = moving = rolling = false;
       el.pause();
       el.removeAttribute("src");
       el.load();

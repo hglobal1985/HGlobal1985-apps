@@ -12,6 +12,8 @@ import { autoplayDenied, type Dog, look, newDog, progress } from "./player/watch
  * 沒有參數可以關掉，所以用我們自己的圓鈕蓋住（杜杜龍 2026-12-22）；上面畫的就是「點下去會發生的事」。
  */
 const ICON_MS = 3900;
+/** 換過去多久還沒動才出現瓢蟲：一下子就好的只看到封面，不要閃一隻出來。 */
+const BUG_MS = 1000;
 
 export type Guard = {
   /** 使用者自己按了暫停。 */
@@ -72,7 +74,7 @@ export function guard(nt: Note, h: GuardHost): Guard {
       if (g.fetching) return nt.middle("bug");
       if (!h.reel()) return nt.middle("");
       if (g.asking || g.paused) return nt.middle("play");
-      if (slow && t - since > 700) return nt.middle("bug");
+      if (slow && t - since > BUG_MS) return nt.middle("bug");
       nt.middle(t < coverTo && !h.talking() ? (h.hushed() ? "mute" : "pause") : "", true);
     },
   };

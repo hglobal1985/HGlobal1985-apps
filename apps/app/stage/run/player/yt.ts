@@ -7,6 +7,7 @@
  * - 不可以先建好再搬進別的位置：搬動後有一半機會不播。所以外框固定不動，只改它排在哪一頁。
  * - iPhone 沿用同一個播放器換影片（換新的就會失去「可以出聲音」的許可）；其他手機每支開新的比較穩。
  * - iPhone 叫它播，它常常答應了卻不動：停一下、馬上再播就會動（packages/shared/src/watch/yt-poke.ts）。
+ * - 預先載好的不要倒回起點：只多播了不到 0.1 秒，倒回去卻要重新載，滑到它時白等 0.5～1.7 秒（2026-12-27 在真的 iPad 上量的）。
  */
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
 import { pokeIn, poker } from "../../../../../packages/shared/src/watch/yt-poke.ts";
@@ -41,6 +42,10 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let mine = false;
   let moving = false;
   let cued = false;
+  /** 還沒輪到它，先在後面靜音動起來。 */
+  let rolling = false;
+  /** 還沒載好就被叫停了：再輪到它時要重新叫它載。 */
+  let idle = false;
   let at = 0;
   let from = 0;
   let sized = false;
@@ -52,10 +57,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let hello = 0;
   let last = -9;
 
-  const send = (func: string, ...args: unknown[]) => f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
+  /** 它還沒回應以前，叫什麼都沒用（它自己會出錯）：有回應的那一刻會照現在的情形一次說清楚。 */
+  const send = (func: string, ...args: unknown[]) => heard && f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
   const vid = () => (r?.source.type === "yt" ? r.source.id : "");
   /** 還不動就幫它按「停、播」。停在起點等著的（已經準備好的下一支）不用動。 */
-  const poke = poker(APPLE, () => !f || last === PLAYING || (!want && cued), send);
+  const poke = poker(APPLE, () => !f || last === PLAYING || (!want && cued && !rolling), send);
   /** 換了一支、重新開始。 */
   const anew = () => {
     last = -9;
@@ -102,6 +108,16 @@ export function youtube(box: HTMLElement, out: Report): Player {
       send("setVolume", 100);
     }
   };
+  const began = () => {
+    moving = true;
+    if (speed !== 1) send("setPlaybackRate", speed);
+    applySound();
+  };
+  /** 停住。它回報「停了」會慢一點，先記下來，才不會把停住的當成還在動。 */
+  const halt = () => {
+    send("pauseVideo");
+    if (last === PLAYING) last = PAUSED;
+  };
   const restart = () => {
     if (now() - lastSeek < 700) return;
     lastSeek = now();
@@ -113,7 +129,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     if (!want || !out.lap(p)) return restart();
     // 換走了：等它滑出畫面，再悄悄回到起點，下次滑回來從頭看。
     setTimeout(() => {
-      if (want) return;
+      if (want || rolling) return;
       at = start;
       send("seekTo", start, true);
       send("pauseVideo");
@@ -123,22 +139,20 @@ export function youtube(box: HTMLElement, out: Report): Player {
   const state = (s: number) => {
     const was = last;
     last = s;
-    if (s !== was) poke.in(pokeIn(s, moving));
+    if (s !== was) poke.in(pokeIn(s, moving, cued));
     if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
     if (s === PLAYING) {
       if (!want) {
-        send("pauseVideo");
+        if (!rolling) halt();
         if (cued) return;
-        // 預先載好：已經有畫面了，停在起點等著，滑到它馬上播。
+        // 預先載好：已經有畫面了，停在這裡等著，滑到它馬上播。
         cued = true;
-        send("seekTo", start + from, true);
+        if (at > start + from + 1) send("seekTo", start + from, true);
         return out.ready(p);
       }
       if (!moving) {
-        moving = true;
-        if (speed !== 1) send("setPlaybackRate", speed);
-        applySound();
+        began();
         out.go(p);
       }
       if (soundAt && now() - soundAt > 3000) (cuts = 0), blessed || (blocked = 0);
@@ -207,13 +221,19 @@ export function youtube(box: HTMLElement, out: Report): Player {
       const first = !r && next.source.type === "yt" && !!f?.src.includes(`/embed/${encodeURIComponent(next.source.id)}?`); // 伺服器先寫好的那一個，接手就好
       p.reel = r = next;
       want = play;
-      // 還在準備的不要叫它停：它要先動一下才算準備好，那時候自己會停住。
-      if (same) return play ? p.play() : want ? p.pause() : undefined;
+      if (same) {
+        if (play) return p.play();
+        // 還在準備的不要動它：它要先動一下才算準備好，那時候自己會停住。
+        if (!idle) return;
+        idle = false;
+        send("playVideo");
+        return poke.in(700);
+      }
       out.bare(p);
       [start, end] = [next.start, next.end];
       from = sec;
       at = start + sec;
-      cued = moving = sized = false;
+      cued = moving = sized = rolling = idle = false;
       soundAt = cuts = 0;
       if (first) {
         mine = true;
@@ -229,6 +249,12 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     play() {
       want = true;
+      rolling = idle = false;
+      if (last === PLAYING && !moving) {
+        // 手指在滑的時候就已經在後面動了：馬上接手。晚一步再說「動了」，等換頁的事都做完。
+        began();
+        return void setTimeout(() => want && moving && (out.icon(p), out.go(p)));
+      }
       applySound();
       send("playVideo");
       poke.fresh();
@@ -236,10 +262,21 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     pause() {
       poke.in(0);
-      want = false;
-      moving = false;
-      cued = true; // 停住再播＝從停的地方接著，不是回到起點
-      send("pauseVideo");
+      // 停住再播＝從停的地方接著，不是回到起點。還沒載好就被叫停的不算準備好。
+      cued ||= moving || last === PLAYING;
+      idle = !cued;
+      want = moving = rolling = false;
+      halt();
+    },
+    roll(on) {
+      if (want || rolling === on) return;
+      rolling = on;
+      if (!cued) return; // 還在載：載好了自己會動
+      if (!on) return poke.in(0), halt();
+      send("mute");
+      send("playVideo");
+      poke.fresh();
+      poke.in(pokeIn(PAUSED, false, true));
     },
     seek(sec) {
       lastSeek = now();
@@ -270,7 +307,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       if (IOS && !mine) remember(REUSE_KEY, String(Date.now() + 86400_000));
       from = Math.max(0, at - start);
       if (from >= end - start - 1) from = 0;
-      moving = cued = false;
+      moving = cued = rolling = false;
       soundAt = 0;
       out.bare(p);
       fresh();
@@ -284,7 +321,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       f?.remove();
       f = null;
       p.reel = r = null;
-      want = heard = moving = cued = false;
+      want = heard = moving = cued = rolling = false;
     },
   };
   return p;

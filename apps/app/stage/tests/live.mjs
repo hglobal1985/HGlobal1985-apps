@@ -329,9 +329,29 @@ for (const [who, ua] of [["安卓", PIXEL], ["iPhone 的識別字串", IPHONE]])
       await wait(230);
       ok(await p.playing(6000), `第 ${i + 1} 支沒動`);
     }
-    ok(await p.evaluate(() => document.querySelectorAll("iframe").length <= 2), "播放器超過兩個");
+    ok(await p.evaluate(() => document.querySelectorAll("iframe").length <= 4), "播放器超過四個");
     return p;
   });
+await check("YouTube 後面兩支先準備好：滑過去 0.4 秒內就在播，滑回來也是", async (ok, go) => {
+  const p = await go("/?only=y", { ua: PIXEL });
+  if (!(await p.playing(12_000))) return ok(false, "第一支沒動（這台連不到 YouTube 的話是正常的）"), p;
+  await p.evaluate(() => {
+    window.__ok = new Set();
+    addEventListener("message", (e) => {
+      const s = /"playerState":1[,}]/.test(String(e.data)) || /"onStateChange","info":1[,}]/.test(String(e.data));
+      if (s) window.__ok.add(e.source);
+    });
+  });
+  ok(await p.until(() => window.__ok.size >= 2, 12_000), "後面兩支沒有準備好");
+  await wait(600);
+  for (const [from, to] of [[600, 200], [600, 200], [250, 650]]) {
+    await p.swipe({ from, to });
+    ok(await p.playing(700), `滑到第 ${(await p.st()).i + 1} 支沒有馬上播`);
+    await wait(300);
+  }
+  ok((await p.st()).i === 1, "滑兩支再滑回來，不在第 2 支");
+  return p;
+});
 
 const LINE = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.19.1/IAB";
 await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣帶出去；沒打開才出現複製網址", async (ok, go) => {

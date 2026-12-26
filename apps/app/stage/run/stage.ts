@@ -67,7 +67,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     changed: (from) => {
       if (from) dk.redo(from);
       dk.fill();
-      if (from && from <= dk.at() + 1) prepare();
+      if (from && from <= dk.at() + 2) prepare();
     },
     fresh: (keep) => fresh(keep),
     note: (words) => nt.stay("feed", words),
@@ -143,7 +143,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       g.cover(true);
       g.center();
     },
-    ready: () => wake(),
+    ready: () => prepare(),
     tick(p, sec) {
       if (p !== pl.now()) return;
       g.moved();
@@ -187,7 +187,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       place();
     },
   };
-  const pl = pool($(".dk", root)!, dk.slot, out);
+  const pl = pool($(".dk", root)!, dk.slot, reelAt, out);
   const line = bar(root, (sec) => {
     pl.now()?.seek(sec);
     if (g.paused) resume();
@@ -216,17 +216,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     if (r) paint($<HTMLImageElement>(".ps img", dk.page(i) ?? undefined), r.tiny);
     fd.near(i);
   };
+  /** 把後面的先準備好；準備好一支會再叫一次，接著準備再下一支。只在背後放聲音時，只準備下一支。 */
   const prepare = () => {
-    const i = dk.at() + 1;
-    if (live() && !tk.on()) pl.prepare(reelAt(i), i);
-  };
-  /** 下一支也準備好了：把後面第一支 YouTube 先叫醒，輪到它才會馬上播。下一支就是 YouTube 時不叫第二個，免得搶網路。省流量時不要。 */
-  const wake = () => {
-    if (!shown || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    for (let i = dk.at() + 1; i < dk.at() + 7; i++) {
-      const r = reelAt(i);
-      if (r?.source.type === "yt") return i > dk.at() + 1 ? pl.warm(r, i) : undefined;
-    }
+    if (live() && !tk.on()) pl.ahead(shown);
   };
   /** 換到第 i 頁（已經決定了）：先讓它開始播，再處理其他的。 */
   function enter(i: number, ms: number, sec = 0) {
@@ -320,12 +312,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       const i = dk.at();
       const wall = (dy > 0 && !fd.items[i - 1]) || (dy < 0 && !fd.items[i + 1]);
       dk.drag(wall ? rubber(dy, dk.h()) : dy);
+      pl.roll(wall ? 0 : -Math.sign(dy)); // 還沒放手，那一支就先在後面動起來
     },
     end(dy, v) {
       const i = dk.at();
       const s = stepOf({ dy, v, h: dk.h() });
       if (s && fd.items[i + s]) enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
-      else dk.settle(i, settleMs(dy, 0));
+      else pl.roll(0), dk.settle(i, settleMs(dy, 0));
     },
     tap,
     double(x, y) {

@@ -9,15 +9,21 @@
 /** 蘋果的瀏覽器核心：iPhone、iPad 上的每一種瀏覽器（平板會說自己是 Mac，用有沒有觸控分辨），加上 Mac 的 Safari。 */
 export const appleWeb = (ua: string, touch: number): boolean => /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (touch > 1 || (/Version\/[\d.]+.*Safari/.test(ua) && !/Chrom/.test(ua))));
 
-/** 催過以後多久再看一次：先密後疏（網路慢的時候，資料可能過好幾秒才到）；同一支最多催幾次，前後大約 10 秒。 */
-export const againIn = (times: number): number => (times < 6 ? 350 : 900);
-export const POKES = 14;
+/**
+ * 催過以後多久再看一次；同一支最多催幾次，前後大約 11 秒。
+ * 要越等越久：催一次，它要 0.2～0.3 秒才會動（真的 iPad 量的），慢一點的手機更久。固定每 0.35 秒催一次的話，快要動了又被停掉，就永遠不會動。
+ */
+export const againIn = (times: number): number => Math.min(1200, 250 + times * 150);
+export const POKES = 12;
 
-/** 這個狀態等幾毫秒還沒動就催；0＝不用催。狀態是 YouTube 的代碼：-1 還沒開始、0 播完、1 在播、2 停著、3 等資料、5 放好了。 */
-export function pokeIn(state: number, moved: boolean): number {
+/**
+ * 這個狀態等幾毫秒還沒動就催；0＝不用催。狀態是 YouTube 的代碼：-1 還沒開始、0 播完、1 在播、2 停著、3 等資料、5 放好了。
+ * loaded＝以前就載好、停在那裡等著的：叫它播，它自己 0.26 秒就會動，太早催反而要重來。
+ */
+export function pokeIn(state: number, moved: boolean, loaded = false): number {
   if (state === 1 || state === 0) return 0;
-  if (state === 3) return moved ? 2500 : 120; // 播到一半等資料多半是網路慢，不要急
-  return state === 2 ? 400 : 700;
+  if (state === 3) return moved ? 2500 : loaded ? 450 : 120; // 播到一半等資料多半是網路慢，不要急
+  return state === 2 ? (loaded ? 450 : 400) : 700;
 }
 
 export type Poker = {

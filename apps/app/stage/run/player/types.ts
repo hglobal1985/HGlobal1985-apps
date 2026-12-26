@@ -9,6 +9,8 @@ export type Player = {
   load(r: Reel, play: boolean, sec?: number): void;
   play(): void;
   pause(): void;
+  /** 還沒輪到它，先在後面靜音動起來（手指開始往它那邊滑）；false＝沒有要換，再停住。 */
+  roll(on: boolean): void;
   seek(sec: number): void;
   rate(x: number): void;
   /** 要不要有聲音。 */
