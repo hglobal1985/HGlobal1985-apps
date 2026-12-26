@@ -133,3 +133,9 @@
 - old-links.mjs 用真資料跑，只剩 /f/… 575 個、/TW…/LINE/2026-… 406 個等 locker.mjs。
 - 雲端畫面已寫：`apps/app/src/features/locker/{core.ts, acts.ts, frame(.web).ts}`＋`apps/app/tests/locker-core.test.ts`；伺服器多一支 `GET /locker/options`（各獎銜容量、可選的獎銜和中心、我管得到的中心）。
 - 規則以 line-locker#78 為準：點檔案直接進檔案頁（不再跳選單）；「⋯」選單放在檔案頁和清單列；縮圖不寫日期、長度在右下。
+
+## 2026-12-26 檔案庫（課程檔案下載）的伺服器和搬資料
+- 伺服器 `domains/depot/`（表 `0504_depot.sql`、格式 `packages/shared/src/depot.ts`、測試 `tests/depot.test.ts`）：課程教材的檔案自動列進來；直接放進來的存在雲端檔案那幾張表，主人寫 `depot`，改名、換內容、誰看得到、刪除、資料夾都用 `/locker/…` 帶 `owner:"depot"`。
+- 標籤＝品牌＋課程的分類，永久編號 `/tag/12`；課程自己帶的標籤要到課程裡改；分類全站改名、合併、刪掉（`/admin/terms`）標籤跟著走。
+- 搬資料 `tools/move/domains/library.mjs`：以前的 81 個檔案全部對到教材（`depot_old`），舊網址 `/f/<舊編號>` 會打開那一堂課。訂閱的分類由 `watch.mjs` 搬（`follows` 的 `tag`）。操作紀錄交給 `admin.mjs` 照時間排在一起。
+- 下一步：雲端檔案畫面 → 檔案庫畫面 → 群發、LINE 綁定頁 → 驗收單打勾。

@@ -4,6 +4,7 @@ import { type BigTile, type FindHead, type HeadKey, type Pic, isListed, isSuper,
 import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type CourseGate, type Series, brandPath, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
+import { filesTotal } from "../depot/count.ts";
 import { recipesOn } from "../recipes/data.ts";
 import { UNSORTED } from "../studio/rules.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
@@ -92,7 +93,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
       }
       case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), href: DIRECT.albums!, tiles: [] };
       case "recipes": return { count: (await recipesOn(c)).length, href: DIRECT.recipes!, tiles: [] };
-      case "files": return { count: new Set(list.flatMap((x) => x.lessons.flatMap((l) => l.files.filter((f) => f.kind === "file").map((f) => f.id)))).size, href: DIRECT.files!, tiles: [] };
+      case "files": return { count: await filesTotal(c), href: DIRECT.files!, tiles: [] };
       case "cloud":
       case "homework": return { count: null, href: DIRECT[key]!, tiles: [] };
     }

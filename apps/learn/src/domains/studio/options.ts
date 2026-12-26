@@ -4,6 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { coverOf, pubUrl } from "../catalog/cards.ts";
 import type { Catalog } from "../catalog/types.ts";
+import { allTags } from "../depot/tags.ts";
 import { rosterId } from "../people/who.ts";
 import { deskOf } from "./rules.ts";
 
@@ -14,12 +15,12 @@ const common = (list: readonly string[], max: number): string[] => {
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).slice(0, max).map(([x]) => x);
 };
 export async function options(c: Ctx): Promise<StudioOptions> {
-  const { cat, reach, units, ranks } = await deskOf(c);
+  const [{ cat, reach, units, ranks }, tags] = await Promise.all([deskOf(c), allTags(c)]);
   if (!reach.any && !cat.speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
   return {
     series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, pic: coverOf(s.art) })),
     brands: [...cat.brands.values()].map((b) => ({ id: b.id, name: b.name, cats: b.cats })),
-    cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats)], 200),
+    cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats), ...tags.list.flatMap((t) => (t.kind === "cat" ? t.name : []))], 200),
     locations: common(cat.list.map((x) => x.location), 100),
     units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
     ranks: ranks.map((r) => ({ code: r.code, name: r.name })),

@@ -23,7 +23,7 @@ const num = (v: unknown, lo: number, hi: number, digits = 0): number => {
 const sec = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(Number(v).toFixed(3)));
 const oneOf = <T extends string>(v: unknown, ok: readonly T[], def: T): T => (ok.includes(v as T) ? (v as T) : def);
 /** 圖片鑰匙只收公開圖的格式（edm/…、cover/…）；是不是真的有這張圖，讀圖時自然知道。 */
-const image = (v: unknown): string | null => (typeof v === "string" && /^[a-z]{3,10}\/[\w./-]{4,180}$/.test(v) && !v.includes("..") ? v : null);
+export const image = (v: unknown): string | null => (typeof v === "string" && /^[a-z]{3,10}\/[\w./-]{4,180}$/.test(v) && !v.includes("..") ? v : null);
 /** 分類：可以用頓號、逗號、換行分開打；「一般」不算分類。 */
 export const cleanCats = (v: unknown): string[] => uniq((Array.isArray(v) ? v : [v]).flatMap((x) => (typeof x === "string" ? splitList(x) : [])).filter((x) => x !== "一般"));
 const ids = (v: unknown): string[] => uniq(list(v).map((x) => code(x)).filter(Boolean));

@@ -1,7 +1,7 @@
 /** 看：一位會員的整櫃、我的雲端現在的狀態、一個檔案的頁面、還在存的大檔、「自訂」條件的內容。 */
 import { IdError, RosterDown } from "../../../../../packages/member-kit/src/types.ts";
 import {
-  type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerOptions, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, bonusRows, emptyRule, isSuper,
+  DEPOT, type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerOptions, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, bonusRows, emptyRule, isSuper,
   ruleText,
 } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -13,6 +13,7 @@ import { reachOf } from "../catalog/access.ts";
 import { bookOf, centersList, nameOf } from "../centers/data.ts";
 import { canEditCenter } from "../centers/page.ts";
 import { peer1, peerOf, peersOf } from "../chat/people.ts";
+import { movedFile } from "../depot/at.ts";
 import { mine as myLine } from "../line/bind.ts";
 import { type Owner, defaultOf, ownRow, ownerOf } from "./quota.ts";
 import { rawUrl } from "./raw.ts";
@@ -106,7 +107,11 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
     st(c.db, "SELECT f.origin_json, f.tags_json, t.text FROM locker_files f LEFT JOIN image_texts t ON t.image = f.file_key WHERE f.id = ?", id),
     st(c.db, "SELECT id, owner_id, parent_id, name, slug, level, rule_json, created_at FROM locker_folders WHERE id = (SELECT folder_id FROM locker_files WHERE id = ?)", id),
   );
-  if (!r) return notFound("這個檔案");
+  if (!r) {
+    // 以前檔案庫的檔案現在都在課程裡：帶他去那一筆教材。
+    const to = await movedFile(c, id);
+    return to ? fail(404, "moved", "這個檔案現在放在課程裡", { to }) : notFound("這個檔案");
+  }
   await mustSee(c, r, true);
   const edit = mayEdit(c.viewer, r.owner_id);
   const own = !!me && (r.owner_id === me || r.by_id === me);
@@ -117,8 +122,8 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
   const link = r.file_key ? null : linkOf(r.url);
   return {
     file, who, folder: folder && eyes?.can(folder) ? folder.name : "", edit, mine: r.owner_id === me, url, play, mime: r.mime,
-    // 照片、影片、聲音只有上傳的人可以下載；文件看得到就能下載。
-    download: own || !MEDIA.includes(r.kind) ? down : null,
+    // 照片、影片、聲音只有上傳的人可以下載；文件、課程檔案下載的檔案看得到就能下載。
+    download: own || !MEDIA.includes(r.kind) || r.owner_id === DEPOT ? down : null,
     ...(r.embed_url ? { embed: r.embed_url } : {}), ...(edit && r.grab_note ? { grabNote: r.grab_note } : {}), ...(edit && link && isSph(link) && r.grab !== "doing" && c.env.CATCHER_API_KEY ? { regrab: true as const } : {}),
     views: n?.views ?? 0, likes: (n?.likes ?? 0) + (n?.guest_likes ?? 0), liked: !!liked, comments: n?.comments ?? 0,
     ...(more?.text ? { text: more.text } : {}), ...(origin?.caption ? { caption: origin.caption } : {}), tags: parse<string[]>(more?.tags_json, []), hash: r.hash,

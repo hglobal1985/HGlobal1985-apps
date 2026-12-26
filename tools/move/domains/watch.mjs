@@ -72,7 +72,7 @@ export default {
     const sum = (sql, db = "learn") => m.now_all(db, sql)[0].n ?? 0;
     m.same("教材、課程、系列、中心的點閱", sum("SELECT SUM(views) n FROM counts WHERE kind IN ('play', 'course', 'series', 'center')") + m.maps.viewsLost, learn.one("SELECT SUM(total) n FROM page_views").n);
     m.same("讚的數字和名單", sum("SELECT SUM(likes) n FROM counts WHERE kind IN ('play', 'comment')"), sum("SELECT COUNT(*) n FROM likes WHERE kind IN ('play', 'comment')"));
-    m.same("看得到的留言和留言數", sum("SELECT SUM(comments) n FROM counts WHERE kind IN ('play', 'course')"), sum("SELECT COUNT(*) n FROM comments WHERE status = 'ok'"));
+    m.same("看得到的留言和留言數", sum("SELECT SUM(comments) n FROM counts WHERE kind IN ('play', 'course', 'file')"), sum("SELECT COUNT(*) n FROM comments WHERE status = 'ok'"));
     m.same("學習總時數和每天加起來", sum("SELECT SUM(seconds) n FROM learn_totals", "watch"), sum("SELECT SUM(seconds) n FROM watch_days", "watch"));
     m.same("看完幾支和每天加起來", sum("SELECT SUM(lessons) n FROM learn_totals", "watch"), sum("SELECT COUNT(*) n FROM watch WHERE done_at IS NOT NULL", "watch"));
     // 每一筆進度都要說得出去了哪裡：搬了、併進同一支影片，或列在沒有搬的清單。
@@ -149,7 +149,12 @@ function follows(m) {
     if (!list.has(key) || list.get(key).at > row.at) list.set(key, row);
   };
   for (const r of learn.rows("channel_subs")) add(r.member_sub, "channel", m.member(r.owner_sub), r.created_at, "會員的頻道", "頻道的主人已經不是會員");
-  for (const r of learn.rows("brand_subs")) add(r.member_sub, "brand", m.maps.brandIds.has(r.brand_id) ? r.brand_id : null, r.created_at, r.brand_id, "品牌已經不在了");
+  // 檔案的分類標籤也可以訂閱：以前和品牌放在同一張表，現在用標籤的編號。
+  const tagNo = new Map(learn.all("SELECT l.id, l.no FROM file_tag_links l JOIN file_cats c ON c.id = l.id").map((r) => [r.id, String(r.no)]));
+  for (const r of learn.rows("brand_subs")) {
+    const tag = tagNo.get(r.brand_id);
+    add(r.member_sub, tag ? "tag" : "brand", tag ?? (m.maps.brandIds.has(r.brand_id) ? r.brand_id : null), r.created_at, r.brand_id, "品牌已經不在了");
+  }
   for (const r of learn.rows("center_subscriptions")) {
     const [, kind, id] = /^(series|course):(.+)$/.exec(r.center_key) ?? [null, "center", r.center_key];
     const target = kind === "series" ? m.maps.seriesId(id) : kind === "course" ? (m.maps.courseIds.has(id) ? id : null) : m.unit(id);

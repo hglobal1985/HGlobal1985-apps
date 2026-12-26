@@ -2,7 +2,7 @@
 import { type LevelChoice, isChatFolder } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows, st, write } from "../../kernel/db.ts";
-import { tellLater } from "./save.ts";
+import { loud, tellLater } from "./save.ts";
 
 const LIST = "IN (SELECT value FROM json_each(?))";
 /** 這些檔案一起改成同一個權限（只動這位主人的、還在的）；回改了幾個。 */
@@ -11,7 +11,7 @@ export async function setLevel(b: Base, owner: string, ids: readonly string[], t
   if (!list.length) return 0;
   await write(b.db, [st(b.db, `UPDATE locker_files SET level = ?, rule_json = ?, pending = 0, updated_at = ? WHERE id ${LIST}`, to.level, to.rule ? JSON.stringify(to.rule) : null, b.now, JSON.stringify(list.map((x) => x.id)))]);
   // 本來私密、現在公開了：訂閱的人還沒聽說過的就通知。
-  if (["public", "team", "platinum"].includes(to.level) && list.some((x) => !x.told && !isChatFolder(x.folder_id))) await tellLater(b, owner);
+  if (loud(owner, to.level) && list.some((x) => !x.told && !isChatFolder(x.folder_id))) await tellLater(b, owner);
   return list.length;
 }
 /** 收進回收桶：30 天內可以拿回來，之後才真的刪（clean.ts）。回真的收了哪幾個。 */

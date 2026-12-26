@@ -96,6 +96,13 @@ for (const x of cloud) {
 }
 for (const x of all(old, "SELECT owner_sub AS owner, code, item_id AS id FROM locker_share_alias")) if (mine.has(x.owner)) add("雲端檔案編號", `/${mine.get(x.owner)}/${x.code}`, { kind: "file", id: x.id });
 for (const x of all(old, "SELECT DISTINCT owner_sub AS owner FROM lockers")) if (mine.has(x.owner)) add("個人雲端", `/${mine.get(x.owner)}/LINE`);
+/** 課程檔案下載：以前每個檔案都有自己的一頁，現在打開用到它的那一堂課；標籤的編號、短網址、最早的 /files?brand=。 */
+const used = Map.groupBy(all(old, "SELECT item_id AS id, course_id AS course FROM file_uses"), (x) => x.id);
+for (const [id, uses] of used) add("檔案庫的檔案", `/f/${id}`, { kind: "moved", of: uses.map((x) => x.course) });
+for (const x of all(old, "SELECT l.id, l.no, l.slug, COALESCE(b.name, c.name) AS name FROM file_tag_links l LEFT JOIN brand_logos b ON b.id = l.id LEFT JOIN file_cats c ON c.id = l.id WHERE COALESCE(b.name, c.name) IS NOT NULL")) {
+  const want = { kind: "tag", name: x.name };
+  for (const path of [`/tag/${x.no}`, `/files?brand=${x.id}`, ...(x.slug ? [`/tag/${x.slug}`, `/tag/${x.slug}/${x.no}`] : [])]) add("檔案的標籤", path, want);
+}
 for (const x of all(old, "SELECT DISTINCT link FROM notifications WHERE link LIKE '/%'")) add("通知裡的連結", x.link);
 
 const s = await startSite({ port, data: to, lag: null });
@@ -115,6 +122,20 @@ async function fileAt(u) {
   if (res?.status === 200) return { id: (await res.json()).file.id };
   return res?.status === 403 && shut.has(id) ? { id } : { why: id ? `檔案打不開（${res.status}）` : "沒有打開檔案" };
 }
+/** 檔案庫的舊編號：伺服器會說「搬到哪一堂課」，畫面就直接打開那一堂。 */
+async function movedAt(u) {
+  const res = await ask(`/api/v3/locker/files/${u.pathname.split("/").at(-1)}`, "application/json");
+  const to = (await res.json()).error?.to;
+  if (!to) return `檔案打不開（${res.status}）`;
+  const [path, search] = to.split("?");
+  return (await (await ask(`/api/v3/at?path=${enc(decodeURIComponent(path))}&search=${enc(search ? `?${search}` : "")}`, "application/json")).json()).id;
+}
+/** 標籤頁：網址上寫的編號、短網址，打開的是不是同一個標籤。 */
+async function tagAt(u) {
+  const key = /^\/tag\/(.+)$/.exec(u.pathname)?.[1] ?? u.searchParams.get("brand") ?? "";
+  const res = await ask(`/api/v3/depot/files?tag=${enc(decodeURIComponent(key))}`, "application/json");
+  return res.status === 200 ? (await res.json()).tag?.name : `打不開（${res.status}）`;
+}
 async function check(x) {
   let path = x.path;
   let res;
@@ -128,6 +149,12 @@ async function check(x) {
   if (!why && x.want?.kind === "file") {
     const got = await fileAt(new URL(path, base));
     why = got.why ?? (got.id === x.want.id ? "" : `應該打開 ${x.want.id}，打開的是 ${got.id}`);
+  } else if (!why && x.want?.kind === "moved") {
+    const id = await movedAt(new URL(path, base));
+    why = x.want.of.includes(id) ? "" : `應該打開 ${x.want.of}，打開的是 ${id}`;
+  } else if (!why && x.want?.kind === "tag") {
+    const name = await tagAt(new URL(path, base));
+    why = name === x.want.name ? "" : `應該打開「${x.want.name}」，打開的是「${name}」`;
   } else if (!why && x.want) {
     const u = new URL(path, base);
     const at = await (await ask(`/api/v3/at?path=${enc(decodeURIComponent(u.pathname))}&search=${enc(u.search)}`, "application/json")).json();
