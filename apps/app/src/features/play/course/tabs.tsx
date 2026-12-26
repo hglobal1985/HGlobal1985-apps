@@ -1,5 +1,5 @@
 /**
- * 列表／縮圖／附件／逐字稿四種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { type ReactNode, useState } from "react";
@@ -8,7 +8,7 @@ import type { LessonFile } from "@shared/content.ts";
 import { hasPages } from "@shared/docs.ts";
 import { nameWithoutExt } from "@shared/links.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
+import { aiOff, blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, Fold, lazyPart, type SegmentOption, SegmentTabs, Text } from "@kit/ui";
@@ -19,7 +19,9 @@ import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
 /** 文件每一頁的字，和逐字稿放在同一個分頁。 */
 const DocPages = lazyPart(() => import("@/features/docs/pages"));
-type Look = "list" | "grid" | "files" | "speech";
+/** 重點、小測驗、問 AI。 */
+const LessonAi = lazyPart(() => import("@/features/ask/lesson-ai"));
+type Look = "list" | "grid" | "files" | "speech" | "ai";
 const KEY = "hg:course-look";
 /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
 export type DocAsk = { file: string; page: number } | null;
@@ -42,6 +44,7 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
     { key: "grid", label: "縮圖" },
     { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
     { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
+    { key: "ai", label: "AI", off: aiOff(page, at) },
   ];
   const tabs = simple ? all.filter((x) => x.key !== "grid" && !x.off) : all;
   // 換到沒有逐字稿的那一筆時，回到列表。
@@ -49,9 +52,11 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
   return (
     <View style={{ gap: sp(12) }}>
-      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 4} value={look} onChange={pick} /> : null}
+      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 5} value={look} onChange={pick} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
+      ) : look === "ai" ? (
+        at ? <LessonAi key={at.id} page={page} l={at} /> : null
       ) : show.map((b) => (
         <Block key={b.id} b={b} many={blocks.length > 1} open={open.has(b.id)} onOpen={(on) => flip(b.id, on)}>
           {look === "files" ? <FileList page={page} rows={b.rows} /> : look === "grid" ? <RowGrid page={page} rows={b.rows} {...rows} /> : <RowList page={page} rows={b.rows} {...rows} />}
