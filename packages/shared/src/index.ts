@@ -8,6 +8,7 @@ export * from "./chat.ts";
 export * from "./content.ts";
 export * from "./asks.ts";
 export * from "./depot.ts";
+export * from "./cover-ai.ts";
 export * from "./covers.ts";
 export * from "./docs.ts";
 export * from "./errors.ts";

@@ -36,6 +36,7 @@ const SAY: Record<string, string> = {
   "import.add": "新增匯入來源", "import.edit": "改匯入來源", "import.remove": "拿掉匯入來源",
   "person.photo": "換人物的照片", "person.photo.remove": "拿掉人物的照片", "person.link": "把人物連到會員", "person.unlink": "把人物和會員分開", "person.merge": "把兩個人物合併", "person.rename": "改人物的名字", "person.edit": "改人物的資料",
   "order.name": "看了報名的真實姓名",
+  "lesson.ai": "請 AI 挑影片封面", "lesson.still": "再抓一次影片封面",
   "file.drop": "把沒人用的檔案丟進回收桶", "file.erase": "永久刪除檔案",
   "ai.extra": "單獨給 AI 次數", "job.again": "重試背景工作", "job.drop": "背景工作不做了", "cron.now": "現在就做一次", "release.back": "換版本", "backup.restore": "把備份放回去",
   "cost.resume": "恢復背景工作", "cost.key": "換用量金鑰", "cost.day": "改帳單日", "stats.own": "改我的裝置",

@@ -2,9 +2,10 @@
 import { isHq, isSuper } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
-import { fail, redirect } from "../../kernel/http.ts";
+import { fail, notFound, redirect } from "../../kernel/http.ts";
 import { audioUrl } from "../media/audio.ts";
 import { muxShotUrl } from "../media/mux.ts";
+import type { Lesson } from "../catalog/types.ts";
 import { audioKey } from "./proof.ts";
 import { deskOf } from "./rules.ts";
 
@@ -15,6 +16,13 @@ async function mayPeek(c: Ctx, media: string): Promise<boolean> {
   for (const l of d.cat.lessons.values()) if (l.media?.id === media && (d.reach.materials(l.course) || l.people.some((p) => p.person.member === d.me.id))) return true;
   const key = audioKey(media);
   return !!key && !!(await row(c.db, "SELECT 1 ok FROM uploads u JOIN blobs b ON b.hash = u.hash WHERE u.member_id = ? AND b.key = ? LIMIT 1", d.me.id, key));
+}
+/** 可以改這一筆封面的人，才看得到、叫得動 AI 挑的那幾張。 */
+export async function pickable(c: Ctx): Promise<Lesson> {
+  const d = await deskOf(c);
+  const l = d.cat.lessons.get(c.params["id"] ?? "") ?? notFound("這一筆教材");
+  if (!d.reach.materials(l.course) && !l.people.some((p) => p.person.member === d.me.id)) return fail(403, "forbidden", "你沒有編輯這張卡的權限");
+  return l;
 }
 export async function peek(c: Ctx): Promise<Response> {
   const media = c.q("media") ?? "";

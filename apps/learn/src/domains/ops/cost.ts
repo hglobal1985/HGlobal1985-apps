@@ -196,6 +196,14 @@ export const pausedTodo: TodoSource = {
 };
 export const costWatches: Watch[] = [
   {
+    kind: "mux-80", group: "quota", label: "影片播放快到免費量", desc: "Mux 的影片這個月播到 8 萬分鐘（每月免費 10 萬分鐘）時講一次；只通知，不會擋會員看影片", link: LINK, everyH: 12, title: () => "Mux 影片播放快到這個月的免費量",
+    run: async (b) => {
+      const month = cloudDay(b.ms).slice(0, 7);
+      const r = await row<{ used: number }>(b.db, "SELECT used FROM cloud_days WHERE day >= ? AND item = 'mux' ORDER BY day DESC LIMIT 1", `${month}-01`);
+      return r && r.used >= MUX_FREE * 0.8 ? [{ k: month, label: `這個月播了 ${Math.round(r.used).toLocaleString("en-US")} 分鐘，免費 ${MUX_FREE.toLocaleString("en-US")} 分鐘` }] : [];
+    },
+  },
+  {
     kind: "files-1tb", group: "quota", label: "檔案用到 1 TB", desc: "全站的檔案一共用到 1 TB（一直放著每月約 590 元）時講一次，只通知、不擋", link: LINK, everyH: 12, title: () => "全站檔案用到 1 TB 了",
     run: async (b) => {
       const r = await row<{ now: number }>(b.db, "SELECT now FROM cloud_days WHERE day >= ? AND item = 'r2Size' ORDER BY day DESC LIMIT 1", cloudDay(b.ms - 3 * DAY));

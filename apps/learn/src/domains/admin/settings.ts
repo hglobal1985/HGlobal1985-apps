@@ -30,6 +30,8 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   locker: { page: "locker", keys: ["locker"], own: true },
   channel: { page: "channel", keys: ["channel"], own: true },
   "schedule-remind": { page: "schedule-remind", keys: ["schedule_remind"], own: true },
+  "cover-ai": { page: "cover-ai", keys: ["coverAi"], label: "已改 AI 挑封面的設定" },
+  covers: { page: "cover-rules", keys: ["thumbs"], label: "已改縮圖設定" },
   previews: { page: "previews", keys: ["docs"], label: "已改讀插圖的設定" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
