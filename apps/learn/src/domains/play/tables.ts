@@ -13,6 +13,7 @@ const days = "(SELECT COUNT(*) FROM watch_days d WHERE d.member_id = t.member_id
 /** 拆回來時，連續天數回到合併以前的；合併以後又學過的就不動。 */
 const streaks = Object.fromEntries(["streak", "best_streak", "last_day"].map((k) => [k, `CASE WHEN t.last_day = MAX(o.last_day, f.last_day) THEN o.${k} ELSE t.${k} END`]));
 export const tables: Tables = {
+  cc_styles: { what: "每個人的字幕樣式", members: { member_id: move("delete") }, backup: true },
   watch: { what: "每支影片看到哪裡、看過哪幾格", db: "watch", members: { member_id: move("delete") }, both: watched, backup: true },
   watch_days: { what: "每天學習幾秒", db: "watch", members: { member_id: move("delete") }, units: { unit_id: "" }, both: add, apart: less, backup: true },
   learn_totals: {

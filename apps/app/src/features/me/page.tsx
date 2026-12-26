@@ -23,7 +23,7 @@ import { MeRight } from "@/shell/tab-right.tsx";
 import { PersonCard } from "./person-card.tsx";
 import { BigTiles, Row, TileRows } from "./tiles.tsx";
 
-const AvatarSheet = lazyPart(() => import("./avatar-sheet"));
+const AvatarSheet = lazyPart(() => import("@/features/account/avatar-sheet"));
 const FansSheet = lazyPart(() => import("./fans-sheet"));
 const LookSheet = lazyPart(() => import("./look-sheet"));
 
@@ -32,7 +32,7 @@ export default still(function MePage() {
   const { simple, sp } = useTheme();
   const { split } = useLayout();
   const { data, fail, reload } = useApi<Page>("/me");
-  const pulse = useApi<{ mine: number }>(viewer ? "/notices/pulse" : null);
+  const todo = useApi<{ n: number }>(viewer && canAdmin(viewer) ? "/todos" : null, { fresh: 60 });
   const box = useRef<ScrollViewInstance>(null);
   const [far, setFar] = useState(false);
   useAway("me", far);
@@ -43,7 +43,7 @@ export default still(function MePage() {
   const keys = data?.tiles ?? [];
   const front = simple ? keys.filter((k) => ME_SIMPLE.includes(k)) : keys.slice(0, ME_BIG);
   const look = { off: data?.off ?? {}, notes: data?.notes ?? {}, guest };
-  const waiting = pulse.data?.mine ?? 0;
+  const waiting = todo.data?.n ?? 0;
   const rows = (
     <View style={{ gap: sp(12) }}>
       {viewer && canAdmin(viewer) ? (

@@ -1,16 +1,19 @@
-/** 列表／縮圖／附件三種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。 */
+/**
+ * 列表／縮圖／附件／逐字稿四種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
+ */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { LessonFile } from "@shared/content.ts";
 import { hasPages } from "@shared/docs.ts";
 import { nameWithoutExt } from "@shared/links.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
+import { blockNote, openAtFirst, type Shown } from "@shared/watch/steps.ts";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, EmptyState, Fold, lazyPart, SegmentTabs, Text } from "@kit/ui";
+import { Button, Chips, EmptyState, Fold, lazyPart, type SegmentOption, SegmentTabs, Text } from "@kit/ui";
 import { openFile } from "./open.ts";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
-import { blockNote, openAtFirst, type Shown } from "./steps.ts";
 
 /** 逐字稿：影片留在上面（電腦在左邊），邊看邊讀、點一句跳過去。 */
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
@@ -22,8 +25,8 @@ const KEY = "hg:course-look";
 export type DocAsk = { file: string; page: number } | null;
 type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
 export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
-  const { sp } = useTheme();
-  const [look, setLook] = useState<Look>(() => (doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list"));
+  const { sp, simple } = useTheme();
+  const [picked, setLook] = useState<Look>(() => (doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list"));
   const [open, setOpen] = useState(() => openAtFirst(blocks, rows.now, ask));
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const pick = (k: Look) => {
@@ -34,20 +37,19 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   if (!page.lessons.length) return <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" />;
   const at = page.lessons.find((l) => l.id === rows.now);
   const docs = at?.files.filter((f) => f.kind === "file" && hasPages(f.type)) ?? [];
+  const all: SegmentOption<Look>[] = [
+    { key: "list", label: "列表" },
+    { key: "grid", label: "縮圖" },
+    { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
+    { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
+  ];
+  const tabs = simple ? all.filter((x) => x.key !== "grid" && !x.off) : all;
+  // 換到沒有逐字稿的那一筆時，回到列表。
+  const look = tabs.some((x) => x.key === picked && !x.off) ? picked : "list";
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
   return (
     <View style={{ gap: sp(12) }}>
-      <SegmentTabs<Look>
-        options={[
-          { key: "list", label: "列表" },
-          { key: "grid", label: "縮圖" },
-          { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
-          { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
-        ]}
-        perRow={4}
-        value={look}
-        onChange={pick}
-      />
+      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 4} value={look} onChange={pick} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
       ) : show.map((b) => (

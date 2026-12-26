@@ -21,8 +21,9 @@ import { whoOf } from "../src/shell/types.ts";
 const EVIL = `</script><script>alert(1)</script>"><img src=x onerror=alert(1)>`;
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
-const pages: [string, string[]][] = [["^\\/find\\/?$", ["/_expo/find.js", "/_expo/shared.js"]], ["^\\/course\\/[^/]+\\/?$", ["/_expo/course.js"]], ["^\\/\\/?$", ["/_expo/reels.js"]]];
-const assets = (await buildStage({ out: mkdtempSync(join(tmpdir(), "stage-")), v: "abc", app: { js: ["/_expo/a.js"], css: ["/_expo/a.css"], pages } }));
+const pages: [string, string[]][] = [["^\\/find\\/?$", ["/_expo/find.js", "/_expo/shared.js"]], ["^\\/course\\/[^/]+\\/?$", ["/_expo/course.js"]], ["^\\/.+\\/?$", ["/_expo/short.js"]], ["^\\/\\/?$", ["/_expo/reels.js"]]];
+const kinds = { center: ["/_expo/center.js", "/_expo/shared.js"] };
+const assets = (await buildStage({ out: mkdtempSync(join(tmpdir(), "stage-")), v: "abc", app: { js: ["/_expo/a.js"], css: ["/_expo/a.css"], pages, kinds } }));
 const boot = (over: Partial<Boot> = {}): Boot => ({ sha: "abc", viewer: null, unknown: false, front: {}, data: {}, ...over }) as Boot;
 const reel = (o: Partial<ReelPage> = {}): string => reelPage({ feed: demoFeed("for", 0, undefined, true), who: "guest", boot: boot(), assets, meta: { title: "寰宇行動大學", url: "https://learn.example/" }, ua: ANDROID, ...o });
 const frame = (path: string, o: Partial<FramePage> = {}): string => framePage({ who: "guest", boot: boot(), assets, meta: { title: "如何開一場讀書會", url: `https://learn.example${path}` }, ua: ANDROID, tab: "find", ...o });
@@ -72,6 +73,11 @@ test("短影音頁：先抓封面、先連影片那一頭；App 的大檔案晚�
   assert.match(reel({ feed: yt }), /preconnect" href="https:\/\/www\.youtube-nocookie\.com"/);
   assert.ok(reel({ feed: null }).includes('id="stage"'), "讀不到第一批也要有畫面");
 });
+test("短影音頁的順序：第一支在程式前面（封面早點開始抓），程式在資料前面（資料很大，不可以等它）", () => {
+  const h = reel();
+  const [first, js, data] = [h.indexOf('id="stage"'), h.indexOf('<script type="module">'), h.indexOf('id="hg-data"')];
+  assert.ok(first > 0 && first < js && js < data, [first, js, data].join("、"));
+});
 test("蘋果手機：串流的網址直接寫好；其他手機等播放程式", () => {
   const h1 = demoFeed("for", 0, undefined, true);
   h1.items.unshift(...h1.items.splice(h1.items.findIndex((e) => e.id === "r-h1"), 1));
@@ -83,11 +89,17 @@ test("其他頁：這一頁的程式檔先叫瀏覽器下載；分頁第一頁�
   for (const f of ["/_expo/a.js", "/_expo/find.js", "/_expo/shared.js"]) assert.ok(find.includes(`<link rel="preload" as="script" href="${f}">`), f);
   assert.ok(!find.includes("/_expo/course.js") && find.includes('class="lg"') && find.includes("<h1>找課</h1>"));
   const c = frame("/course/1");
-  assert.ok(c.includes("/_expo/course.js") && c.includes("data-up") && c.includes("<h1>如何開一場讀書會</h1>"));
+  assert.ok(c.includes("/_expo/course.js") && c.includes("data-up") && c.includes('class="pv"') && c.includes("<title>如何開一場讀書會</title>"));
   assert.ok(gzipSync(find).length < 20 * 1024);
 });
+test("短網址：伺服器已經知道是中心，中心頁的程式也先抓；有自己網址的頁不多抓", () => {
+  const files = (html: string) => [...html.matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(files(frame("/013", { kind: "center" })), ["/_expo/a.js", "/_expo/short.js", "/_expo/center.js", "/_expo/shared.js"]);
+  assert.deepEqual(files(frame("/013")), ["/_expo/a.js", "/_expo/short.js"]);
+  assert.deepEqual(files(frame("/course/1", { kind: "center" })), ["/_expo/a.js", "/_expo/course.js"]);
+});
 test("骨架：照網址猜", () => {
-  assert.deepEqual(["/find", "/course/1", "/reel/a/b", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "course", "course", "cards", "cards", "none", "list"]);
+  assert.deepEqual(["/find", "/course/1", "/course/1/comments", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "play", "list", "cards", "cards", "none", "list"]);
 });
 test("內建瀏覽器：LINE、Facebook、Instagram 先看引導頁；登入回來、機器人、一般瀏覽器不看", () => {
   const line = `${IPHONE} Safari Line/14.1.0`;

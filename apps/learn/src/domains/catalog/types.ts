@@ -116,6 +116,8 @@ export type Lesson = {
   no: number | null;
   pos: number;
   title: string;
+  /** 什麼時候加進來的；從舊網站搬來的沒有記，是空白。 */
+  made: string;
   /** 播放編號：同一段影片放在好幾門課裡共用一個。 */
   play: string;
   media: Media | null;
@@ -142,7 +144,8 @@ export type Lesson = {
   words: string[];
 };
 export type Media = { id: string; type: "youtube" | "mux" | "gj" | "audio" | "clip"; ref: string; seconds: number; ratio: number | null; hls: string | null; poster: string | null; dead: boolean };
-export type Person = { id: string; name: string; code: string | null; member: string | null; askOff: boolean; photos: { id: string; key: string; ver: number }[]; lessons: Lesson[] };
+/** rank、title＝新增教材時預設帶出來的獎銜（代碼）、職稱。 */
+export type Person = { id: string; name: string; code: string | null; member: string | null; rank: string; title: string; askOff: boolean; photos: { id: string; key: string; ver: number }[]; lessons: Lesson[] };
 export type Editor = { unit: string; member: string; create: boolean; editOthers: boolean; deleteOthers: boolean };
 export type Helper = { course: string; member: string; review: boolean; edit: boolean };
 

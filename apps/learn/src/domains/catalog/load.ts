@@ -14,11 +14,11 @@ const READ: Record<string, string> = {
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
   blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
   blockBrands: "SELECT block_id, brand_id FROM block_brands ORDER BY block_id, pos",
-  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver FROM lessons ORDER BY course_id, pos",
+  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
   attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type FROM attachments ORDER BY lesson_id, main DESC, pos",
-  people: "SELECT id, name, code, member_id, ask_off FROM people",
+  people: "SELECT id, name, code, member_id, rank, title, ask_off FROM people",
   names: "SELECT key, person_id FROM person_names",
   photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos ORDER BY person_id, updated_at",
   speakers: "SELECT lesson_id, person_id, role, rank, title, face FROM lesson_people ORDER BY lesson_id, pos",
@@ -131,7 +131,7 @@ export function build(raw: Raw): Catalog {
   }
   for (const r of raw.blocks!) if (r.link_block_id && blocks.has(S(r.id))) blocks.get(S(r.id))!.link = blocks.get(S(r.link_block_id)) ?? null;
 
-  const people = new Map<string, Person>(raw.people!.map((r) => [S(r.id), { id: S(r.id), name: S(r.name), code: orNull(r.code), member: orNull(r.member_id), askOff: yes(r.ask_off), photos: [], lessons: [] }]));
+  const people = new Map<string, Person>(raw.people!.map((r) => [S(r.id), { id: S(r.id), name: S(r.name), code: orNull(r.code), member: orNull(r.member_id), rank: S(r.rank), title: S(r.title), askOff: yes(r.ask_off), photos: [], lessons: [] }]));
   for (const r of raw.photos!) people.get(S(r.person_id))?.photos.push({ id: S(r.id), key: S(r.cover_key), ver: N(r.art_ver) });
   const media = new Map<string, Media>(raw.media!.map((r) => [S(r.id), { id: S(r.id), type: S(r.type) as Media["type"], ref: S(r.ref), seconds: N(r.seconds), ratio: numOrNull(r.ratio), hls: orNull(r.hls), poster: orNull(r.poster), dead: !!r.dead_at }]));
   const speakersOf = group("speakers", "lesson_id");
@@ -146,7 +146,7 @@ export function build(raw: Raw): Catalog {
     const id = S(r.id);
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
-      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
+      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
       isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));

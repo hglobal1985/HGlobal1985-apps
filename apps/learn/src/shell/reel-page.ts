@@ -4,8 +4,8 @@
  * 為什麼快：網頁本身就有樣式、第一支的畫面、播放器和舞台程式，不等任何檔案；封面和影片在網頁還沒收完時就開始下載；
  * App 的大檔案等第一支真的播了才在背後載入（舞台的 run/boot.ts）。目標與成績見 docs/new/09-速度.md。
  *
- * 分兩半送：前半（樣式、程式，大約 33 KB）每個人都一樣，一收到請求就送；後半（第一支和資料）查好再送。
- * 手機下載前半的時候，伺服器正好在查資料，兩件事疊在一起。
+ * 分四段送：開頭（樣式，每個人都一樣）一收到請求就送；接著是第一支、舞台的程式、資料。
+ * 第一支排在程式前面，封面和影片才能早點開始抓（早 0.2 秒）；資料查太久時程式先送（index.ts 的 inParts）。
  */
 import type { ReelFeed } from "../../../../packages/shared/src/stage.ts";
 import type { StageBoot } from "../../../app/stage/run/boot.ts";
@@ -31,28 +31,34 @@ export type ReelPage = {
 };
 export const isApple = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
 
+/** 幾乎每個人前三支裡都有 YouTube：還不知道第一支是誰，就先跟放封面、放影片的兩台連好線。 */
+const YOUTUBE = '<link rel="preconnect" href="https://i.ytimg.com"><link rel="preconnect" href="https://www.youtube-nocookie.com">';
 /** 第一支要最先抓的：封面最優先；影片那一頭先連線。 */
 function hints(feed: ReelFeed | null): string {
   const r = feed?.items[0];
   if (feed?.lost || !isReel(r)) return "";
   const poster = url(r.poster);
   const img = poster ? `<link rel="preload" as="image" fetchpriority="high" href="${esc(poster)}">` : "";
-  if (r.source.type === "yt") return `${img}<link rel="preconnect" href="https://www.youtube-nocookie.com"><link rel="preconnect" href="https://www.google.com" crossorigin>`;
+  if (r.source.type === "yt") return `${img}<link rel="preconnect" href="https://www.google.com" crossorigin>`;
   const host = /^https?:\/\/[^/]+/.exec(r.source.url)?.[0];
   return host ? `${img}<link rel="preconnect" href="${esc(host)}" crossorigin>` : img;
 }
 
-/** 前半。程式寫成 module：瀏覽器等整頁都到了才執行，所以可以放在資料前面。 */
 export const reelTop = ({ meta, assets: a }: Pick<ReelPage, "meta" | "assets">): string =>
-  `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta, assets: a, css: a.css, dark: true, end: `<script type="module">${a.js}</script>` })}<body>`;
-/** 後半。boot 是 null＝資料查不到：舞台和 App 會自己再問。 */
-export function reelRest(o: Omit<ReelPage, "boot"> & { boot: BootData | null }): string {
+  `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta, assets: a, css: a.css, dark: true, end: YOUTUBE })}<body>`;
+/** 舞台的程式。寫成 module：瀏覽器等整頁都到了才執行，所以排在第一支的前面、後面都可以，但一定要在資料前面。 */
+export const reelJs = (a: Pick<ShellAssets, "js">): string => `<script type="module">${a.js}</script>`;
+/** 查好才有的兩段：第一支、資料。boot 是 null＝資料查不到：舞台和 App 會自己再問。 */
+export function reelRest(o: Omit<ReelPage, "boot"> & { boot: BootData | null }): [first: string, data: string] {
   const { assets: a, boot } = o;
   const given = o.feed && o.lost ? { ...o.feed, lost: o.lost } : o.feed;
   const feed: ReelFeed = given ?? { items: [], cursor: null, tab: "for" };
   const me = boot?.viewer ? { id: boot.viewer.id, name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
   const hg: StageBoot = { v: a.v, feed: given, who: o.who, me, hls: a.hls, app: { js: a.app.js, css: a.app.css, page: pageFiles(a, "/") }, ...(o.unread ? { unread: o.unread } : {}) };
   const origin = /^https?:\/\/[^/]+/.exec(o.meta.url)?.[0] ?? "";
-  return `${hints(feed)}${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}<div id="root"></div>${bootBlock(boot, hg)}</body></html>`;
+  return [`${hints(feed)}${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}`, `<div id="root"></div>${bootBlock(boot, hg)}</body></html>`];
 }
-export const reelPage = (o: ReelPage): string => reelTop(o) + reelRest(o);
+export function reelPage(o: ReelPage): string {
+  const [first, data] = reelRest(o);
+  return reelTop(o) + first + reelJs(o.assets) + data;
+}

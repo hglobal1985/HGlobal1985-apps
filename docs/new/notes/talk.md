@@ -117,3 +117,19 @@
 - 播放器、留言板由「2 看」做（`features/play/player`、`features/social/talk`），檔案頁直接用。
 - 在 App 裡看檔案（圖片、PDF、簡報、Word、Excel、文字）用 `viewFile()`（`apps/app/src/features/files/view.ts`），不要另做。
 - 外層不擋手指一律用 `@kit/theme` 的 `through`，不要寫 `pointerEvents: "box-none"`（網頁上沒有作用）。
+
+## 課程檔案下載（檔案庫）整塊歸我：清單 4-076～4-088（帶頭 2026-12-26）
+4-089（文件第一頁封面、抽文字）留給「4 編」，他把結果寫進共用的表，我直接用。`domains/files` 的 `blobs.ts`、`upload.ts` 是他寫好的底層，照用。
+順序：先 `/me/space`、`/TW…/LINE`、`/f/:id`、`/channel`，再做 `/files`、`/tag/…`。
+- 舊檔案庫 81 個檔（簡報 57、影片 21、文件 3）全部是課程教材裡用到的；資料夾、版本、申請、上傳中都是 0 筆。直接從目錄列出教材裡 `kind:"file"`（不含音檔），權限完全跟著課程（`c.gate().lesson(l).open`），不另做一套。
+- 要另外存的：檔案標籤（`file_brands` 99 列，其中 70 列是「未分類」、真的標籤 29 列）、標籤的永久編號／短網址／圖示（`file_tag_links` 50）、分類圖片（`file_cats` 36）、下載統計（`file_stat_days` 41、`file_log` 16）、訂閱品牌 `brand_subs`、`tag_requests`。文件內文（`file_text` 63、`doc_pages` 888、`doc_imgs` 1743）由 4 編搬。
+- 舊網址 `/f/<檔案庫編號>` 要轉到用它的那一筆教材（留「舊編號→檔案」對照）；雲端檔案頁也用 `/f/<編號>`，兩邊要分得出來。`locker_items` 裡 `owner_sub='fm-library'` 的 81 筆是檔案庫的留言和讚，也由我搬。
+- `/files?brand=` 舊連結要能開（`notices/subs.ts`、`find/heads.ts` 都連到 `/files`）；`/tag/編號`、`/tag/短名` 的預覽卡用 Domain 的 `card`（現在 share 已有 `/tag` 的卡；舊規則「名稱 圖示 夥伴頻道共享」「共 N 個檔案」）；樣品圖 `design/out/adm-library.png`、`adm-dlib.png`。
+- 資料夾、版本、申請新標籤雖然現在是 0 筆，功能要留（清單上每一項都要能用），畫面做簡單：常用的放前面，少用的收進「更多」。
+
+## 2026-12-26 帶頭調整分工（最新，以這裡為準）
+- 後台「溝通」七頁（聊天、通知、官方 LINE、雲端檔案、Line雲端頻道、主動提醒、課表上傳提醒）改由「3 後台」做，我不用做；他用我現有的 /admin/… 網址，缺的會問我。
+- 我的順序：**搬資料 locker.mjs（最優先，演練在等）** → 雲端檔案畫面（/me/space、/TW…/LINE、/f/:id、/channel）→ 檔案庫（4-076～4-088，加上後台 4-090～4-098 需要的伺服器）→ 群發、/line/bind → 打勾。
+- old-links.mjs 用真資料跑，只剩 /f/… 575 個、/TW…/LINE/2026-… 406 個等 locker.mjs。
+- 雲端畫面已寫：`apps/app/src/features/locker/{core.ts, acts.ts, frame(.web).ts}`＋`apps/app/tests/locker-core.test.ts`；伺服器多一支 `GET /locker/options`（各獎銜容量、可選的獎銜和中心、我管得到的中心）。
+- 規則以 line-locker#78 為準：點檔案直接進檔案頁（不再跳選單）；「⋯」選單放在檔案頁和清單列；縮圖不寫日期、長度在右下。

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TodayPage } from "../../../packages/shared/src/admin.ts";
-import { leftOf, sideOf, splitLine, tasksOf, without } from "../src/features/admin/today/model.ts";
+import { alike, callsOf, leftOf, packsOf, sideOf, splitLine, tasksOf, without } from "../src/features/admin/today/model.ts";
 
 const page: TodayPage = {
   n: 13,
@@ -41,4 +41,20 @@ test("滑得夠遠或甩得夠快才算", () => {
   assert.equal(sideOf(150, 0, 350), "right");
   assert.equal(sideOf(-60, -0.9, 350), "left");
   assert.equal(sideOf(60, 0.1, 350), null);
+});
+test("同一種很多件：可以一起按；要先填一句話的、主要那一顆不一樣的不算", () => {
+  const b = (id: string, more: object = {}) => ({ label: "通過", path: "/orders/review", body: { ids: [id], ok: true }, tone: "main" as const, many: true as const, ...more });
+  const item = (id: string, more: object = {}) => ({ id: `order:${id}`, kind: "order", title: id, at: "2026-12-25T01:00:00.000Z", buttons: [b(id, more)] });
+  const of = (...items: ReturnType<typeof item>[]) => tasksOf({ ...page, groups: [{ kind: "order", label: "報名待審核", n: items.length, items }], alerts: [] });
+  const two = of(item("a"), item("b"), item("c", { label: "接回林示範" }));
+  assert.deepEqual(alike(two, two[0]).map((t) => t.key), ["order:a", "order:b"]);
+  assert.deepEqual(alike(two, two[2]), [], "只有自己一件");
+  const asks = of(item("a", { ask: { field: "why", hint: "" } }), item("b", { ask: { field: "why", hint: "" } }));
+  assert.deepEqual(alike(asks, asks[0]), []);
+  assert.deepEqual(packsOf({ ...page, groups: [{ kind: "order", label: "報名待審核", n: 9, items: [item("a"), item("b")] }], alerts: [] }, of(item("a"), item("b"))).map((p) => [p.kind, p.n, p.list.length, p.link]), [["order", 9, 2, null]]);
+  const lost = { ...page, groups: [{ kind: "unsorted", label: "還沒歸到系列的課", n: 28, link: "/admin/content?series=x", items: [{ id: "unsorted:1", kind: "unsorted", title: "一", at: "" }] }], alerts: [] };
+  assert.deepEqual(packsOf(lost, tasksOf(lost)).map((p) => p.link), ["/admin/content?series=x"], "沒有按鈕的，換到可以一起改的那一頁");
+  // 說好可以合起來的合成一次送，其他的一件送一次。
+  assert.deepEqual(callsOf([{ key: "1", b: b("a") }, { key: "2", b: b("b") }], { why: "好" }), [{ method: "POST", path: "/orders/review", body: { ids: ["a", "b"], ok: true, why: "好" }, keys: ["1", "2"] }]);
+  assert.equal(callsOf([{ key: "1", b: { label: "上線", path: "/recipes/1/review" } }, { key: "2", b: { label: "上線", path: "/recipes/2/review" } }]).length, 2);
 });

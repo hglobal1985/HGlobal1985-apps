@@ -17,7 +17,7 @@ export const SETTING_LINKS: { title: string; items: SettingLink[] }[] = [
     items: [
       { title: "通知", sub: "哪些要響、哪些要寄信", icon: "notifications-outline", href: "/me/settings/notices", member: true },
       { title: "基本資料", sub: "名字、中心、獎銜、安麗資料", icon: "person-circle-outline", href: "/me/settings/profile", member: true },
-      { title: "登入方式和裝置", sub: "多加一種登入、看哪些裝置登入中", icon: "phone-portrait-outline", href: "/me/settings/account", member: true },
+      { title: "帳號與登入", sub: "登入方式、登入中的裝置、下載資料、刪除帳號", icon: "phone-portrait-outline", href: "/me/settings/account", member: true },
     ],
   },
 ];

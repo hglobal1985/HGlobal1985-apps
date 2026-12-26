@@ -187,7 +187,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       const first = !r && next.source.type === "yt" && !!f?.src.includes(`/embed/${encodeURIComponent(next.source.id)}?`); // 伺服器先寫好的那一個，接手就好
       p.reel = r = next;
       want = play;
-      if (same) return play ? p.play() : p.pause();
+      // 還在準備的不要叫它停：它要先動一下才算準備好，那時候自己會停住。
+      if (same) return play ? p.play() : want ? p.pause() : undefined;
       [start, end] = [next.start, next.end];
       from = sec;
       at = start + sec;
@@ -247,6 +248,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       soundAt = 0;
       fresh();
     },
+    ready: () => !!r && (cued || moving),
     sec: () => Math.max(0, at - start),
     drop() {
       clearInterval(hello);

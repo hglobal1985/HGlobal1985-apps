@@ -34,6 +34,13 @@ test("預覽卡：課程、教材、系列、還沒上架的、沒有這一頁",
   assert.match(none.html, /noindex/);
   assert.match(none.image!, /share-card\.jpg/);
 });
+test("個人頁：本人沒有打開就不給搜尋引擎收錄；打開了才給", async () => {
+  const more = (index: boolean): Domain[] => [{ name: "t-people", tables: {}, card: async (_c, { at }) => (at?.kind === "person" ? { name: "林示範", index } : null) }];
+  const path = `/${(await start()).cards.find((x) => x.id === "partner")!.code}`;
+  assert.match((await open(await start({ more: more(false) }), path)).html, /noindex/);
+  assert.doesNotMatch((await open(await start({ more: more(true) }), path)).html, /noindex/);
+  assert.match((await open(await start(), path)).html, /noindex/, "那一區還沒回答，也先不給");
+});
 test("第一個畫面：這一頁要的資料一起給、標題先寫好、App 的程式檔看得到", async () => {
   const w = await start();
   const x = await open(w, "/night/2026", { who: "partner" });
@@ -47,6 +54,12 @@ test("第一個畫面：這一頁要的資料一起給、標題先寫好、App �
   const home = await open(w, "/");
   assert.match(home.html, /\/_expo\/static\/js\/web\/entry-[a-f0-9]+\.js/);
   assert.equal(home.boot!.hg.who, "guest");
+});
+test("分享的短影音：封面寫在檔頭，還沒收到網頁就開始抓；打開首頁的不知道第一支是誰，不寫", async () => {
+  const w = await start();
+  const link = (await open(w, "/reel/night/2026/1", { who: "partner" })).headers.get("link");
+  assert.match(link ?? "", /^<[^<>"]+>; rel=preload; as=image; fetchpriority=high$/);
+  assert.equal((await open(w, "/")).headers.get("link"), null);
 });
 test("轉址：多出來的斜線、舊網址、換過的會員編號；不可以被帶去別的網站", async () => {
   const w = await start();
@@ -116,8 +129,8 @@ test("停機、出錯：整頁「網站正在升級中」，不寫技術錯誤�
   assert.equal((await broken.as("guest").raw("/find", { method: "POST" })).status, 405);
 });
 test("各區自己的特別網址、只給本機看的頁", async () => {
-  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/cover", need: "open", run: async () => new Response("封面") }] };
+  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/demo", need: "open", run: async () => new Response("封面") }] };
   const w = await start({ more: [site] });
-  assert.equal(await (await w.as("guest").raw("/office/cover")).text(), "封面");
+  assert.equal(await (await w.as("guest").raw("/office/demo")).text(), "封面");
   assert.equal((await open(w, "/dev/kit")).status, 404);
 });

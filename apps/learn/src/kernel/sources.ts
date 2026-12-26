@@ -17,7 +17,7 @@ export type TodoSource = {
   icon?: string;
   tint?: string;
   /** 這位會員現在要處理的（放最久的在前面）；輪不到他的回 { n: 0, items: [] }。 */
-  mine: (c: Ctx) => Promise<{ n: number; items: Todo[] }>;
+  mine: (c: Ctx) => Promise<{ n: number; items: Todo[]; /** 很多件時，可以一次處理完的那一頁。 */ link?: string }>;
   /** 全部還沒處理的：編號、什麼時候來的、由誰處理。早上的提醒用；最多給 2000 件。 */
   waiting: (b: Base) => Promise<{ id: string; at: string; to: readonly string[] }[]>;
 };

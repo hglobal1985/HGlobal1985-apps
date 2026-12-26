@@ -79,6 +79,35 @@ export async function undoPlayWords(c: Ctx, d: { play: string } & Had): Promise<
     bump(c.db, "catalog"),
   ]);
 }
+/** 一次幫很多支影片加上、拿掉關鍵字（後台「內容」勾很多個）；和一支一支改一樣，改過的 AI 不再動。 */
+export async function editManyWords(c: Ctx, plays: readonly string[], add: readonly string[], drop: readonly string[]): Promise<UndoInfo> {
+  const [list, on, off] = [plays, add, drop].map((x) => JSON.stringify(x));
+  const [had, states] = await many<[Row & { play_id: string }, State & { play_id: string }]>(
+    c.db,
+    st(c.db, "SELECT play_id, word, src, pos, quote, sec FROM play_words WHERE play_id IN (SELECT value FROM json_each(?))", list),
+    st(c.db, "SELECT play_id, basis, locked, tries FROM play_word_state WHERE play_id IN (SELECT value FROM json_each(?))", list),
+  );
+  const say = [add.length ? `加上「${add.join("、")}」` : "", drop.length ? `拿掉「${drop.join("、")}」` : ""].filter(Boolean).join("，");
+  const back = undoable(c, "words.plays", say, { plays, rows: had, states });
+  await write(c.db, [
+    st(c.db, "INSERT INTO play_words (play_id, word, src, pos, at) SELECT p.value, w.value, 'me', 0, ?3 FROM json_each(?1) p, json_each(?2) w WHERE true ON CONFLICT(play_id, word) DO UPDATE SET src = 'me'", list, on, c.now),
+    st(c.db, "INSERT INTO words (word, state, at) SELECT value, 'on', ?2 FROM json_each(?1) WHERE true ON CONFLICT(word) DO UPDATE SET state = 'on'", on, c.now),
+    st(c.db, "DELETE FROM play_words WHERE play_id IN (SELECT value FROM json_each(?1)) AND word IN (SELECT value FROM json_each(?2) UNION SELECT word FROM words WHERE into_word IN (SELECT value FROM json_each(?2)))", list, off),
+    st(c.db, "INSERT INTO play_word_state (play_id, locked, at) SELECT value, 1, ?2 FROM json_each(?1) WHERE true ON CONFLICT(play_id) DO UPDATE SET locked = 1", list, c.now),
+    back.stmt, audit(c, "word.play", "lesson", "", `${plays.length} 支影片：${say}`), bump(c.db, "catalog"),
+  ]);
+  return back.undo;
+}
+export async function undoManyWords(c: Ctx, d: { plays: string[]; rows: (Row & { play_id: string })[]; states: (State & { play_id: string })[] }): Promise<void> {
+  const list = JSON.stringify(d.plays);
+  await write(c.db, [
+    st(c.db, "DELETE FROM play_words WHERE play_id IN (SELECT value FROM json_each(?))", list),
+    st(c.db, "INSERT INTO play_words (play_id, word, src, pos, quote, sec, at) SELECT value ->> '$.play_id', value ->> '$.word', value ->> '$.src', value ->> '$.pos', value ->> '$.quote', value ->> '$.sec', ? FROM json_each(?)", c.now, JSON.stringify(d.rows)),
+    st(c.db, "DELETE FROM play_word_state WHERE play_id IN (SELECT value FROM json_each(?))", list),
+    st(c.db, "INSERT INTO play_word_state (play_id, basis, locked, tries, at) SELECT value ->> '$.play_id', value ->> '$.basis', value ->> '$.locked', value ->> '$.tries', ? FROM json_each(?)", c.now, JSON.stringify(d.states)),
+    bump(c.db, "catalog"),
+  ]);
+}
 /** 重新讀一次：解開鎖、現在就問 AI（有逐字稿看逐字稿，沒有就看標題）。人加的詞留著。 */
 export async function rereadLesson(c: Ctx): Promise<LessonWords & { undo: UndoInfo }> {
   const l = await lessonAt(c);

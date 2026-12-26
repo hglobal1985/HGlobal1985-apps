@@ -63,7 +63,8 @@ export const studio: Domain = {
       tint: "orange",
       mine: async (c) => {
         const list = isSuper(c.me) ? await unsorted(c) : [];
-        return { n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: ["還沒有系列，找課看不到，請選一個系列"], at: x.createdAt, link: `/studio/${x.id}`, pic: coverOf(x.art, null) })) };
+        const all = `/admin/content?kind=course&state=published&series=${unsortedOf(await c.catalog())?.id ?? ""}`;
+        return { link: all, n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: ["還沒有系列，找課看不到，請選一個系列"], at: x.createdAt, link: `/studio/${x.id}`, pic: coverOf(x.art, null) })) };
       },
       waiting: async (b) => {
         const list = await unsorted(b);

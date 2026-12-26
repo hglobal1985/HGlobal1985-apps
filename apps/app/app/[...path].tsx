@@ -1,1 +1,1 @@
-export { default } from "@/shell/short";
+export { default, warm } from "@/shell/short";

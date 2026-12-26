@@ -100,9 +100,9 @@ function Lead({ full, title }: { full: boolean; title: string }) {
     </View>
   );
 }
-/** 右上角：編輯、字幕、倍速、全螢幕。倍速按了在旁邊排開，不另外跳出視窗（全螢幕時才看得到）。 */
+/** 右上角：編輯、字幕、倍速、全螢幕。倍速按了在旁邊排開，不另外跳出視窗（全螢幕時才看得到）；簡單畫面的倍速在課程頁的「更多」裡。 */
 function Tools({ track, full, rate }: { track: Track; full: boolean; rate: number }) {
-  const { c } = useTheme();
+  const { c, simple } = useTheme();
   const here = spot.use();
   const on = cc.use((x) => x.on);
   const [picking, setPicking] = useState(false);
@@ -121,9 +121,11 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
     <>
       {here?.edit && !full ? <IconButton icon="create-outline" label="編輯這門課" color={white} href={here.edit} /> : null}
       {track.info?.captions ? <IconButton icon={on ? "ph-closed-captioning-fill" : "ph-closed-captioning"} label={on ? "關掉字幕" : "打開字幕"} color={on ? c.gold : white} onPress={() => (setCc(!on), poke())} /> : null}
-      <Press label={`倍速，現在 ${rate} 倍`} onPress={() => (setPicking(true), poke())} style={{ minWidth: 44, height: 48, alignItems: "center", justifyContent: "center" }}>
-        <Text variant="callout" bold fixed style={{ color: white }}>{`${rate}x`}</Text>
-      </Press>
+      {simple ? null : (
+        <Press label={`倍速，現在 ${rate} 倍`} onPress={() => (setPicking(true), poke())} style={{ minWidth: 44, height: 48, alignItems: "center", justifyContent: "center" }}>
+          <Text variant="callout" bold fixed style={{ color: white }}>{`${rate}x`}</Text>
+        </Press>
+      )}
       {isSound(track.source) ? null : <IconButton icon={full ? "contract" : "expand"} label={full ? "離開全螢幕" : "全螢幕"} color={white} onPress={() => (full ? leaveWide() : goWide("mine"))} />}
     </>
   );

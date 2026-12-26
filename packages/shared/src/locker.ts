@@ -269,6 +269,31 @@ export function quotaByRank(tiers: readonly LockerTier[], bonus: readonly number
   const more = hit.gb > 0 ? mb(bonus.slice(0, level).reduce((n, x) => n + (x || 0), 0)) : 0;
   return { from: "rank", gb: hit.gb > 0 ? mb(hit.gb + more) : 0, base: hit.gb, level, bonus: more, rank: hit.rank };
 }
+/** 設定面板、「自訂」條件、「上架到中心」要用的清單，一次給完。 */
+export type LockerOptions = {
+  /** 各獎銜的容量（0＝不限）。 */
+  tiers: { name: string; gb: number }[];
+  /** 年資獎勵：第幾年到第幾年，每年各多送幾 GB，到那一年一共多幾 GB。 */
+  bonus: LockerBonus[];
+  ranks: { code: string; name: string }[];
+  units: { id: string; name: string }[];
+  /** 我可以把課表、EDM 上架到哪幾個中心。 */
+  desks: { id: string; name: string }[];
+};
+export type LockerBonus = { from: number; to: number; gb: number; sum: number };
+/** 連續幾年送的一樣就併成一列；後面都沒有送的不列。 */
+export function bonusRows(bonus: readonly number[]): LockerBonus[] {
+  const out: LockerBonus[] = [];
+  let sum = 0;
+  bonus.forEach((gb, i) => {
+    sum = mb(sum + (gb || 0));
+    const last = out.at(-1);
+    if (last && last.gb === gb) Object.assign(last, { to: i + 1, sum });
+    else out.push({ from: i + 1, to: i + 1, gb, sum });
+  });
+  while (out.length && !out.at(-1)!.gb) out.pop();
+  return out;
+}
 /** 1.5 GB、300 MB、2 TB；0＝不限。 */
 export function gbText(gb: number): string {
   if (gb <= 0) return "不限";

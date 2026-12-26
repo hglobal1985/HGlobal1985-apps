@@ -1,5 +1,6 @@
 /** 字幕：伺服器給 { cues: [從第幾秒, 到第幾秒, 字][] }，秒數從這一段的開頭算。預設打開，開關記在這支手機。 */
-import type { Reel } from "../../../../packages/shared/src/stage.ts";
+import { REEL_KEYS, type Reel } from "../../../../packages/shared/src/stage.ts";
+import { CC_DEFAULT, ccClean, ccCss } from "../../src/features/play/captions/style.ts";
 import { $, cls, text } from "./dom.ts";
 import { recall, remember } from "./env.ts";
 
@@ -16,13 +17,28 @@ export function cueAt(cues: Cue[], sec: number): string {
   }
   return "";
 }
-const KEY = "reels_cc_on"; // 沿用舊網站的名字，會員原本關掉的照樣關著
+const on0 = (): boolean => recall(REEL_KEYS.cc) !== "0";
+/** 短影音的字幕多大（和 view/css.ts 的 .cp 一樣）；他自己調過大小的，照比例跟著變。 */
+const PX = 21;
+/** 他在「設定 › 字幕」調過的樣子；沒調過就用短影音自己的。 */
+function mine(line: HTMLElement | null): void {
+  const raw = recall("hglobal:learn:cc-style");
+  if (!raw || !line) return;
+  try {
+    const s = ccClean(JSON.parse(raw));
+    const px = Math.round((PX * s.size) / CC_DEFAULT.size);
+    const css = { ...ccCss(s, px), fontSize: `calc(${px}px*var(--fs))`, lineHeight: "1.3" };
+    for (const [k, v] of Object.entries(css)) if (v !== undefined) (line.style as unknown as Record<string, string>)[k] = typeof v === "number" ? `${v}px` : v;
+  } catch {
+    /* 存壞了：照原本的樣子 */
+  }
+}
 
 export type Cc = { to(r: Reel | null, page: HTMLElement | null): void; at(sec: number): void; toggle(): boolean };
 export function captions(root: HTMLElement): Cc {
   const btn = $(".cc", root);
   const got = new Map<string, Cue[]>();
-  let on = recall(KEY) !== "0";
+  let on = on0();
   let cues: Cue[] = [];
   let line: HTMLElement | null = null;
   let r: Reel | null = null;
@@ -48,14 +64,16 @@ export function captions(root: HTMLElement): Cc {
   return {
     to(next, page) {
       r = next;
-      line = page && $(".cp", page);
+      on = on0(); // 在設定頁改過的，換下一支就照新的
+      line = page && $(".cp span", page);
+      mine(line);
       load();
       paint();
     },
     at: (sec) => on && line && text(line, cueAt(cues, sec)),
     toggle() {
       on = !on;
-      remember(KEY, on ? "1" : "0");
+      remember(REEL_KEYS.cc, on ? "1" : "0");
       load();
       paint();
       return on;

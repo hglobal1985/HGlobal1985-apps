@@ -6,10 +6,10 @@ import { entryHtml, isReel } from "./insert.ts";
 import { playerHtml, reelHtml } from "./reel.ts";
 import { cssUrl, esc } from "./text.ts";
 
-/** 底部五個分頁。unread＝聊天的未讀數（99 以上寫 99+）。 */
-export function navHtml(on: TabKey | null, unread = 0): string {
+/** 底部五個分頁。unread＝聊天的未讀數（99 以上寫 99+）；inside＝在分頁裡面的某一頁，亮著的那一顆多一個返回小箭頭。 */
+export function navHtml(on: TabKey | null, unread = 0, inside = false): string {
   const n = unread > 99 ? "99+" : unread > 0 ? String(unread) : "";
-  return `<nav class="nv" aria-label="主選單"><p><img src="/mark.webp?v=1" alt="">寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span></a>`).join("")}</div></nav>`;
+  return `<nav class="nv${inside ? " in" : ""}" aria-label="主選單"><p><img src="/mark.webp?v=1" alt="">寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span></a>`).join("")}</div></nav>`;
 }
 
 export const REEL_TABS: readonly (readonly [ReelTab, string])[] = [["subs", "訂閱"], ["for", "推薦"], ["center", "中心"]];

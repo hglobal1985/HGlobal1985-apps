@@ -6,7 +6,7 @@
  * 「問不到」（名冊或會員中心沒回答）一律當成還登入著，只標成 unsure。
  */
 import type { D1Database, D1PreparedStatement } from "../../shared/src/cloud.ts";
-import type { Card, IdClient, Roster, Viewer, ViewerAnswer } from "./types.ts";
+import type { IdClient, Roster, Viewer, ViewerAnswer } from "./types.ts";
 import { IdError } from "./types.ts";
 
 export type SessionRow = { id: string; token_hash: string; member_id: string; card_json: string; card_at: string; created_at: string; seen_on: string; revoked_at: string | null };
@@ -47,7 +47,7 @@ const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toSt
 export const hashToken = async (token: string): Promise<string> => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
 const day = (iso: string): string => iso.slice(0, 10);
 
-export const viewerOf = (sid: string, a: Pick<ViewerAnswer, "card" | "needsSetup" | "waiting">, unsure = false): Viewer => ({ ...a.card, sid, unsure, needsSetup: a.needsSetup, waiting: a.waiting });
+export const viewerOf = (sid: string, a: Pick<ViewerAnswer, "card" | "needsSetup" | "waiting" | "badgeSet">, unsure = false): Viewer => ({ ...a.card, sid, unsure, needsSetup: a.needsSetup, waiting: a.waiting, badgeSet: a.badgeSet });
 
 /** 名冊說這個登入已經失效了嗎（四種情況都在這裡）。 */
 export function ended(row: Pick<SessionRow, "id" | "created_at">, a: ViewerAnswer): boolean {
@@ -60,7 +60,7 @@ const insert = (d: SessionDeps, hash: string, sid: string, a: ViewerAnswer, crea
   d.db
     .prepare("INSERT INTO sessions (id, token_hash, member_id, device, platform, card_json, card_at, created_at, seen_on, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET token_hash = excluded.token_hash, member_id = excluded.member_id, card_json = excluded.card_json, card_at = excluded.card_at, revoked_at = NULL")
     .bind(sid, hash, a.card.id, device, platform, packCard(a), d.now, createdAt, day(d.now));
-const packCard = (a: ViewerAnswer): string => JSON.stringify({ card: a.card, needsSetup: a.needsSetup, waiting: a.waiting });
+const packCard = (a: ViewerAnswer): string => JSON.stringify({ card: a.card, needsSetup: a.needsSetup, waiting: a.waiting, badgeSet: a.badgeSet });
 
 /** 剛登入成功：存一份抄本。 */
 export async function saveSession(d: SessionDeps, token: string, sid: string, a: ViewerAnswer, device: string, platform: string): Promise<void> {
@@ -127,9 +127,10 @@ async function adopt(d: SessionDeps, token: string, hash: string): Promise<Omit<
   await insert(d, hash, r.sid, r.answer, r.createdAt).run();
   return { state: "member", viewer: viewerOf(r.sid, r.answer), cookie: "extend" };
 }
-const cardIn = (row: SessionRow): { card: Card; needsSetup: boolean; waiting: string[] } | null => {
+type Packed = Pick<ViewerAnswer, "card" | "needsSetup" | "waiting" | "badgeSet">;
+const cardIn = (row: SessionRow): Packed | null => {
   try {
-    return JSON.parse(row.card_json) as { card: Card; needsSetup: boolean; waiting: string[] };
+    return JSON.parse(row.card_json) as Packed;
   } catch {
     return null;
   }
