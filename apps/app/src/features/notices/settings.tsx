@@ -10,15 +10,10 @@ import type { NoticePrefs, PushDevice, PushTest } from "@shared/talk.ts";
 import { agoText } from "@shared/time.ts";
 import { InstallCard } from "@/shell/install/card.tsx";
 import { PUSH_SAY, pushOs, thisDevice } from "./push";
+import { CHECK } from "./push-check.ts";
 import { usePush } from "./use-push.ts";
 
 const PATH = "/notices/settings";
-/** 伺服器說送到了、手機卻沒跳出來時要檢查的地方（只列這一台用得到的）。 */
-const CHECK: Record<ReturnType<typeof pushOs>, string[]> = {
-  ios: ["「設定 › 通知 › 行動大學」要打開「允許通知」和「橫幅」", "同一頁的「即時通知摘要」要關掉，不然會集中到固定時間才一起出現", "「勿擾」「專注模式」要關掉", "要從主畫面的圖示打開，不是從 Safari"],
-  android: ["手機的「設定 › 應用程式 › Chrome（或行動大學）› 通知」要打開", "同一頁的「電池」要選「不受限制」，不然螢幕關著時會很晚才跳出來", "Chrome 右上角 ⋮ › 設定 › 通知：這個網站要「允許」", "「勿擾模式」要關掉"],
-  desk: ["電腦的「系統設定 › 通知 › Chrome」要允許，樣式選「橫幅」或「提示」", "Chrome 網址列左邊的圖示 › 通知：要「允許」", "「勿擾」「專注模式」要關掉", "Chrome 要開著（縮小沒關係），整個關掉就收不到"],
-};
 
 export default function NoticeSettings() {
   const { state } = useSession();
