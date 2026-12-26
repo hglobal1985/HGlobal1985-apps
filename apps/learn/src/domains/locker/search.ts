@@ -54,7 +54,7 @@ export async function searchFiles(c: Ctx): Promise<LockerSearch> {
   });
   const found = await rows<FileRow & { body: string; words: string | null }>(
     c.db,
-    `${FILES.replace(/\n FROM /, ", f.body, t.text AS words\n FROM ")} WHERE ${scope === "mine" ? "f.owner_id = ?" : "(f.pending = 0 OR f.owner_id = ?)"} AND f.deleted_at IS NULL AND ${where.join(" AND ")} ORDER BY f.created_at DESC LIMIT ${MANY * 3}`,
+    `${FILES.replace(/\n FROM /, ", f.body, t.text AS words\n FROM ")} WHERE ${scope === "mine" ? "f.owner_id = ?" : "f.owner_id <> 'depot' AND (f.pending = 0 OR f.owner_id = ?)"} AND f.deleted_at IS NULL AND ${where.join(" AND ")} ORDER BY f.created_at DESC LIMIT ${MANY * 3}`,
     scope === "mine" ? owner : me, ...args,
   );
   const eyes = await eyesOf(c, found);

@@ -1,9 +1,10 @@
 /** 雲端檔案的網址是誰的、哪一個檔案；分享出去的預覽卡長什麼樣子。新的、以前分享出去的都認得。 */
-import { type At, MEMBER_CODE, NOWHERE } from "../../shared.ts";
+import { type At, DEPOT, DEPOT_NAME, MEMBER_CODE, NOWHERE } from "../../shared.ts";
 import { type AtHook, type CardHook, pickOwner } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
 import { peer1 } from "../chat/people.ts";
+import { movedFile } from "../depot/at.ts";
 import { ogImage } from "../share/cards.ts";
 import { fileByCode, isCode } from "./codes.ts";
 import { type FileRow, type FolderRow, filesOf, folderSlug, foldersOf, refOf, thumbOf } from "./rows.ts";
@@ -53,7 +54,11 @@ export const lockerAt: AtHook = async (c, parts, owners) => {
   if (a.toLowerCase() === "f" && b) {
     const msg = /^L(\d{5,30})$/.exec(b)?.[1];
     const r = await row<{ id: string; owner_id: string }>(c.db, msg ? "SELECT id, owner_id FROM locker_files WHERE src_ref = ? AND deleted_at IS NULL LIMIT 1" : "SELECT id, owner_id FROM locker_files WHERE id = ? AND deleted_at IS NULL", msg ?? b);
-    return r ? single(r.owner_id, r.id) : msg ? owned("", `w/${msg}`, [`/locker/wait/${msg}`]) : null;
+    if (r) return single(r.owner_id, r.id);
+    if (msg) return owned("", `w/${msg}`, [`/locker/wait/${msg}`]);
+    // 以前檔案庫的檔案：現在在課程裡。
+    const to = await movedFile(c, b);
+    return to ? { ...NOWHERE, kind: "locker", to } : null;
   }
   // 很早以前的網址：/locker/會員、/finder（現在的 /album）/Line儲存櫃/名字/資料夾。
   if (a.toLowerCase() === "locker" && b) return moved(c, b, more);
@@ -76,7 +81,7 @@ export const lockerCard: CardHook = async (c, page) => {
   if (!at || at.kind !== "locker" || !at.id) return null;
   const who = (await peer1(c, at.id)).name;
   const file = at.rest?.startsWith("f/") ? (await filesOf(c, [at.rest.slice(2)]))[0] : undefined;
-  if (file && openCard(file)) return { title: file.name.replace(/\.txt$/i, ""), description: `${who}的頻道 | 寰宇行動大學 🎓`, image: await cardPic(c, file) };
+  if (file && openCard(file)) return { title: file.name.replace(/\.txt$/i, ""), description: `${at.id === DEPOT ? DEPOT_NAME : `${who}的頻道`} | 寰宇行動大學 🎓`, image: await cardPic(c, file) };
   // 整櫃、或不能說是什麼檔案：只寫是誰的頻道，圖用他上台的照片（不用大頭照：可能是 Google 帳號原本的）。
   const photos = ((await c.catalog()).speakers.get(at.id) ?? []).flatMap((p) => p.photos);
   const pic = photos[Math.floor(Math.random() * photos.length)];

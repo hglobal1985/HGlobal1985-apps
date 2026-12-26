@@ -1,8 +1,9 @@
 /** 整理雲端檔案以前先問的：動的是誰的、能不能放東西進去、資料夾在不在。 */
-import type { LockerFile } from "../../shared.ts";
+import { DEPOT, type LockerFile } from "../../shared.ts";
+import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, rows } from "../../kernel/db.ts";
+import { type Stmt, row, rows, st } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 import { type Owner, ownerOf } from "./quota.ts";
@@ -42,6 +43,15 @@ export async function mayTouch(c: Ctx, owner: string, ids: readonly string[]): P
   const eyes = await eyesOf(c, list);
   return list.filter((x) => eyes.can(x)).map((x) => x.id);
 }
+/** 課程檔案下載是大家一起管的：誰改了什麼都留紀錄（會員自己的雲端檔案不用）。一次動很多個時，前 20 個各記一筆，其餘併成一筆。 */
+export const noted = (c: Ctx, owner: string, action: string, ids: readonly string[], more = ""): Stmt[] =>
+  owner !== DEPOT || !ids.length
+    ? []
+    : [
+        st(c.db, "INSERT INTO audit (at, by_id, action, kind, target_id, detail) SELECT ?1, ?2, ?3, 'file', f.id, f.name || ?4 FROM json_each(?5) j CROSS JOIN locker_files f ON f.id = j.value", c.now, c.me.id, `depot.${action}`, more && `：${more}`, JSON.stringify(ids.slice(0, 20))),
+        ...(ids.length > 20 ? [audit(c, `depot.${action}`, "file", "", `另外還有 ${ids.length - 20} 個檔案`)] : []),
+      ];
+export const notedFolder = (c: Ctx, owner: string, action: string, name: string): Stmt | null => (owner === DEPOT ? audit(c, `depot.folder.${action}`, "file", "", name) : null);
 /** 改完以後給畫面看的樣子，照給的順序。 */
 export async function shown(c: Ctx, ids: readonly string[]): Promise<LockerFile[]> {
   const list = new Map((await filesOf(c, ids)).map((r) => [r.id, r]));

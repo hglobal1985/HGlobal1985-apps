@@ -28,7 +28,7 @@ async function poolOf(b: Base): Promise<Map<string, Pooled>> {
     b.db,
     `SELECT f.id, f.owner_id, f.kind, f.tags_json, f.level, f.rule_json, f.created_at, COALESCE(n.likes + n.guest_likes + n.views, 0) AS pop
      FROM locker_files f INDEXED BY locker_files_new LEFT JOIN counts n ON n.kind = 'file' AND n.target_id = f.id
-     WHERE f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' ORDER BY f.created_at DESC LIMIT ${POOL}`,
+     WHERE f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' AND f.owner_id <> 'depot' ORDER BY f.created_at DESC LIMIT ${POOL}`,
   );
   const out = new Map(list.map((r) => [markOf(r.id), { id: r.id, owner: r.owner_id, owner_id: r.owner_id, level: r.level, rule_json: r.rule_json, kind: groupOf(r.kind), tags: parse<string[]>(r.tags_json, []), at: Date.parse(r.created_at), pop: r.pop }]));
   b.mem.keep("channel:pool", out, KEEP);

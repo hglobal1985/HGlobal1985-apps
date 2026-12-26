@@ -31,6 +31,8 @@ const from = flag("--from");
 if ((from || args.includes("--loose")) && !book) throw new Error("--from 和 --loose 只有演練可以用");
 const extra = book ? ["--rehearsal", resolve(book)] : [];
 const [learn, id] = await Promise.all([target(book), idTarget(book)]);
+/** 隱私權政策和客服說明是另外一支小程式（learn-legal），內容跟著新網站換；演練時不碰。 */
+const legal = book ? null : { name: "learn-legal", file: join(ROOT, "apps/legal/wrangler.jsonc") };
 /** 演練的資料庫名稱前面多出來的字；正式的是空的。 */
 const prefix = learn.dbs.find((d) => d.binding === "DB").database_name.replace(/hg-learn$/, "");
 
@@ -75,6 +77,7 @@ const answer = async (url) => (await fetch(url, { signal: AbortSignal.timeout(20
 const steps = [
   ["準備", "記下現在是哪一版（要換回去時用）、確定新的資料庫是空的；檢查、打包、放程式檔都先做完，停機時就不用等", async () => {
     state.before ??= Object.fromEntries(await Promise.all([learn, id].map(async (t) => [t.name, { version: (await running(t))[0]?.version_id, crons: await schedules(t) }])));
+    if (legal) state.before[legal.name] ??= { version: (await running(legal))[0]?.version_id };
     save();
     if (!state.pushed) await mustBeEmpty();
     await deploy("id", "--ready");
@@ -114,6 +117,7 @@ const steps = [
   ["開行動大學", "行動大學開放", async () => {
     await deploy("learn");
     state.openAt = new Date().toISOString();
+    if (legal) wrangler(["deploy", "-c", legal.file]);
     // 先替大家打開一次：第一個進來的會員就不用等共用的目錄算好
     for (const path of ["/", "/home", "/find"]) await answer(learn.url + path);
   }],
@@ -135,11 +139,11 @@ const steps = [
 if (args.includes("--undo")) {
   if (!state.before) throw new Error("還沒開始，沒有東西要換回去");
   // 會員中心先回來，行動大學開了才問得到人
-  for (const t of [id, learn]) {
+  for (const t of [id, learn, ...(legal ? [legal] : [])]) {
     const b = state.before[t.name];
     if (!b?.version) continue;
     await point(t, [[b.version, 100]], "換回舊網站");
-    await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`, { method: "PUT", body: b.crons });
+    if (b.crons) await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`, { method: "PUT", body: b.crons });
     say(`${t.name} 換回停機前那一版`);
   }
   if (state.openAt) {

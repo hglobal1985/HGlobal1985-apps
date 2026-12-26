@@ -8,6 +8,7 @@ import { fail, newId, randomText } from "../../kernel/http.ts";
 import { iso, isHq } from "../../shared.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
 import { checkBadges } from "../achieve/uses.ts";
+import { countUp } from "../depot/count.ts";
 import { sendFile } from "./range.ts";
 
 export type Openable = { id: string; key: string; name: string; size: number; type: string; course?: string };
@@ -54,6 +55,7 @@ export async function download(c: Ctx): Promise<Response> {
   }
   const res = await sendFile(c, t.r2, { "content-disposition": `${play ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(t.name)}`, "cache-control": play ? "private, max-age=10800" : "no-store" }, t.type);
   if (!res) return sorry("檔案已經不存在。", 404);
+  if (first && res.ok) c.after(countUp(c.db, t.file_id, "downloads"), "下載次數");
   if (first && res.ok) c.after(run(c.db, "INSERT INTO downloads (id, file_id, course_id, member_id, name, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)", newId("dl"), t.file_id, t.course_id, t.member_id, t.name, t.size, c.now).then(() => (t.member_id ? checkBadges(c, t.member_id) : undefined)), "記下載");
   return res;
 }
@@ -77,5 +79,6 @@ export async function openAttachment(c: Ctx): Promise<OpenedFile> {
   const gate = (await c.gate()).lesson(lesson, true);
   if (!gate.open) return fail(403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
   const { play } = await c.body<{ play?: boolean }>();
+  if (play === true) c.after(countUp(c.db, file.id, "views"), "看過次數");
   return openFile(c, { id: file.id, key: file.key!, name: file.name, size: file.size, type: file.contentType, course: lesson.course.id }, play === true);
 }
