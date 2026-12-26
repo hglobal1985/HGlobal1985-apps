@@ -3,6 +3,8 @@ import { type At, DEPOT, DEPOT_NAME, MEMBER_CODE, NOWHERE } from "../../shared.t
 import { type AtHook, type CardHook, pickOwner } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
+import { fail } from "../../kernel/http.ts";
+import { missed, triedOut } from "../../kernel/tries.ts";
 import { peer1 } from "../chat/people.ts";
 import { movedFile } from "../depot/at.ts";
 import { ogImage } from "../share/cards.ts";
@@ -45,7 +47,10 @@ export const lockerAt: AtHook = async (c, parts, owners) => {
     if (isRoot(b)) return owners.length > 1 ? pickOwner(c, owners, parts.slice(1)) : whole(c, owners[0]!, more);
     if (more.length || !isCode(b.toLowerCase())) return null;
     // 夫妻共用編號：看這個分享編號是誰的檔案；兩位剛好都有這一號才請他選。
-    const hits = (await Promise.all(owners.map(async (id) => ({ id, hit: await fileByCode(c, id, b) })))).filter((x) => x.hit);
+    const [found, stop] = await Promise.all([Promise.all(owners.map(async (id) => ({ id, hit: await fileByCode(c, id, b) }))), triedOut(c, "f")]);
+    const hits = found.filter((x) => x.hit);
+    // 編號只有幾個字：一直亂猜的先停一下，不然「有連結的人」才能看的檔案會被一個一個試出來。
+    if (stop || (!hits.length && (await missed(c, "f")))) return fail(429, "too_many", "打不開的檔案網址試太多次了，請 10 分鐘後再試");
     if (hits.length > 1) return pickOwner(c, hits.map((x) => x.id), parts.slice(1));
     const x = hits[0];
     if (!x) return null;

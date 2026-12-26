@@ -38,6 +38,26 @@ test("分享網址：整櫃、資料夾、單一檔案、舊的流水號、很�
   assert.equal((await at(w, `/${tw}/2026-222`)).kind === "locker", false, "沒有發過的編號不是檔案");
 });
 
+test("分享編號猜太多次就停十分鐘：猜對的也不給；別的網路、站內別的頁照常", async () => {
+  const w = await start();
+  const tw = code(w, "partner");
+  const f = await w.add("partner", "只給有連結的.pdf", { level: "link" });
+  const go = (path: string, ip = "9.9.9.9") => w.as("guest").get(`/at?path=${encodeURIComponent(path)}`, { "cf-connecting-ip": ip });
+  assert.equal((await go(`/${tw}/${f.code}`)).body.rest, `f/${f.id}`);
+  const bad = Array.from({ length: 21 }, (_, i) => `2025-22${"23456789fhkmrtwxy"[i % 17]}${"23"[Math.floor(i / 17)]}`);
+  const seen = [];
+  for (const x of bad) seen.push((await go(`/${tw}/${x}`)).status);
+  assert.deepEqual([seen.slice(0, 19).includes(429), seen[19], seen[20]], [false, 429, 429]);
+  assert.equal((await go(`/${tw}/${f.code}`)).status, 429, "暫停的時候，猜對的也不給");
+  assert.equal((await go(`/${tw}/${f.code}`, "8.8.8.8")).body.rest, `f/${f.id}`);
+  assert.equal((await go("/chat")).status, 200);
+  const page = await w.as("guest").raw(`/${tw}/${f.code}`, { headers: { "cf-connecting-ip": "9.9.9.9", accept: "text/html" } });
+  const html = await page.text();
+  assert.deepEqual([page.status, html.includes("只給有連結的"), html.includes("升級中")], [200, false, false], "整頁照樣打開，由畫面說明原因");
+  w.env.EVENTS.raw.exec("UPDATE reel_tries SET until = 1");
+  assert.equal((await go(`/${tw}/${f.code}`)).status, 200);
+});
+
 test("預覽卡：公開和有連結的寫檔名、放縮圖；私密、團隊的不露檔名也不露圖", async () => {
   const w = await start();
   const tw = code(w, "partner");

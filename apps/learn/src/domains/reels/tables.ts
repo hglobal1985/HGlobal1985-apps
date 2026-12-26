@@ -8,5 +8,5 @@ export const tables: Tables = {
   reel_days: { what: "短影音成效：每天每支的次數", db: "events", backup: true },
   reel_hours: { what: "短影音成效：幾點最多人看", db: "events", backup: true },
   reel_starts: { what: "短影音成效：幾秒開始播", db: "events", backup: true },
-  reel_tries: { what: "分享密碼猜錯幾次", db: "events", backup: { skip: "十分鐘就過期" } },
+  reel_tries: { what: "分享密碼、檔案的分享編號猜錯幾次", db: "events", backup: { skip: "十分鐘就過期" } },
 };
