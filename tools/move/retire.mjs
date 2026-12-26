@@ -38,7 +38,7 @@ edit("apps/homework-api/src/index.ts", (s) => s.replace("../../launch/src/site.t
 edit("apps/homework-api/scripts/embed-static.mjs", (s) => s.replace("../../launch/scripts/subset-icons.mjs", "../../../packages/server-shared/deploy/subset-icons.mjs"));
 edit("apps/homework-app/src/lib/app-assets.ts", (s) => s.replace("../../../mobile/assets/logo.png", "../../assets/hg-logo.png"));
 edit("apps/homework-api/tests/site.test.ts", (s) => s.replaceAll("../src/site.ts", "../../../packages/server-shared/src/site.ts"));
-edit("apps/homework-api/tests/subset-icons.test.ts", (s) => s.replaceAll("../scripts/subset-icons.mjs", "../../../packages/server-shared/deploy/subset-icons.mjs"));
+edit("apps/homework-api/tests/subset-icons.test.ts", (s) => s.replaceAll("../scripts/subset-icons.mjs", "../../../packages/server-shared/deploy/subset-icons.mjs").replaceAll("../../mobile/", "../../homework-app/"));
 
 git("rm", "-r", "-q", "apps/launch", "apps/mobile");
 // 要讀舊畫面原始碼來對照的那一條測試，舊的收起來就對不了
