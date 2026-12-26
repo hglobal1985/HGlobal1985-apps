@@ -1,3 +1,4 @@
+import { findPeople } from "../admin/people.ts";
 import { type Routes, get, post, put } from "../../kernel/router.ts";
 import { cancel, join, joinPage, myOrders } from "./join.ts";
 import { review, reviewCsv, reviewPage, takeOut } from "./review.ts";
@@ -21,6 +22,7 @@ export const routes: Routes = [
   post("/courses/:id/helper-invites", "ready", makeInvite),
   get("/helper-invites/:token", "ready", invitePage),
   post("/helper-invites/:token/accept", "ready", acceptInvite),
+  get("/admin/review-rules/people", "page:review-rules", findPeople),
   get("/admin/review-rules", "page:review-rules", ruleList),
   put("/admin/review-rules", "page:review-rules", saveRule),
   get("/admin/reg-stats", "page:reg-stats", regStats),

@@ -1,7 +1,7 @@
 /** 匯入：播放清單、雲端資料夾、網頁檔案，自動檢查，重複的影片。 */
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
-import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, type SyncRow } from "../src/shared.ts";
+import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, type SyncRow, type TodayPage } from "../src/shared.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
 import { filesIn, fileTitle } from "../src/domains/imports/read.ts";
 import { centerIn, nextRun, runSync } from "../src/domains/imports/sync.ts";
@@ -240,4 +240,43 @@ test("小函式：下一次的時間、網頁裡的檔案、中心、標題和�
   assert.equal(centerIn("銅章會議", [...units]), null);
   assert.deepEqual([sameTitle("年終大會！完整版上集", "年終大會完整版上集（高畫質）"), sameTitle("對焦", "對焦會"), sameGjTitle("01-餐館服務員小王的故事", "營之有道 01 餐館服務員小王的故事", true), sameGjTitle("故事", "故事", false)], [true, false, true, false]);
   assert.deepEqual([sameStills("100:a,200:b,300:c", "100:x,201:y,299:z", true), sameStills("100:a,200:b,300:c", "100:x,201:y,299:z", false), sameStills(null, null, true)], [true, false, false]);
+});
+
+test("影片失效：當天列在「今天」、按略過不再列、又看得到自己消失；一次太多支或沒問到不算", async () => {
+  const w = await world({ env: { YOUTUBE_API_KEY: "yt" } });
+  const me = w.as("super");
+  const lost = async () => (await me.get<TodayPage>("/admin/today")).body.groups.find((g) => g.kind === "lost");
+  const used = () => w.all<{ id: string; ref: string }>("SELECT DISTINCT m.id, m.ref FROM media m JOIN lessons l ON l.media_id = m.id WHERE m.type = 'youtube'");
+  const list = await used();
+  assert.ok(list.length > 1);
+  list.forEach((m, i) => (m.ref = vid(i + 1)));
+  for (const m of list) w.env.DB.raw.prepare("UPDATE media SET ref = ? WHERE id = ?").run(m.ref, m.id);
+  videos = list.map((m) => ({ id: m.ref, title: "片", on: "2026-01-01" }));
+  w.env.DB.raw.exec("UPDATE media SET dead_at = NULL, dead_why = ''; UPDATE versions SET n = n + 1");
+  await cron(w, "imports.lost");
+  assert.equal(await lost(), undefined);
+  // 有一支被刪掉
+  const [gone] = videos.splice(0, 1);
+  await cron(w, "imports.lost");
+  const g = (await lost())!;
+  assert.equal(g.n, 1);
+  assert.match(g.items[0]!.lines!.join(), /找不到這支影片/);
+  assert.match(g.items[0]!.link!, /^\/studio\/.+\?lesson=/);
+  const again = g.items[0]!.buttons!.find((b) => b.path.endsWith("/again"))!;
+  assert.equal((await me.post(again.path)).status, 409);
+  const r = await me.post<{ undo: { id: string } }>("/admin/todos/seen", { ids: [g.items[0]!.id] });
+  assert.equal(await lost(), undefined);
+  await me.post(`/undo/${r.body.undo.id}`);
+  assert.equal((await lost())!.n, 1);
+  // 沒問到（對方壞了）不會改；又看得到就消失
+  down = 500;
+  await cron(w, "imports.lost");
+  assert.equal((await lost())!.n, 1);
+  assert.equal((await me.post(again.path)).status, 502);
+  down = 0;
+  videos.push(gone!);
+  assert.equal((await me.post(again.path)).status, 200);
+  assert.equal(await lost(), undefined);
+  assert.equal((await w.as("partner").post("/admin/todos/seen", { ids: ["lost:x@1"] })).status, 403);
+  assert.equal((await me.post("/admin/todos/seen", { ids: ["order:1"] })).status, 400, "不是這一種的不能略過");
 });

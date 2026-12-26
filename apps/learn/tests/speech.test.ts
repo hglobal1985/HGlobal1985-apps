@@ -1,7 +1,8 @@
 /** 逐字稿：一分鐘一段地轉、額度用完隔天接著做、同一段聲音只轉一次、字幕、改錯字與審核、詞庫、搜尋、校稿、雲端檔案。 */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { Speech, SpeechFixRow, SpeechFixed, SpeechLine } from "../src/shared.ts";
+import type { Speech, SpeechFixRow, SpeechFixed, SpeechLine, TodayPage } from "../src/shared.ts";
+import { runWatches } from "../src/domains/notices/owner.ts";
 import { batchRest, batchShare, dropForFiles, runSpeech } from "../src/domains/speech/work.ts";
 import { net } from "../src/kernel/net.ts";
 import { mp3, speechWorld } from "./speech-world.ts";
@@ -112,7 +113,13 @@ test("聽寫一直失敗：試滿就標成沒做成並寫原因；按重試會�
   assert.match(r.note, /AI 壞掉了/);
   assert.ok(w.heard.length <= 6, `不會一直空打：${w.heard.length}`);
   bad = false;
-  await start(w, "l-new1");
+  // 「今天」的提醒上面有「全部再試一次」：按了就重新排隊，那一張先收起來
+  await runWatches(w.job(), { force: true, only: ["speech"] });
+  const alert = async () => (await w.as("super").get<TodayPage>("/admin/today")).body.alerts.find((x) => x.kind === "speech");
+  assert.equal((await alert())!.fix, "全部再試一次");
+  assert.equal((await w.as("super").post("/admin/watches/speech/fix")).status, 200);
+  assert.equal(await alert(), undefined);
+  assert.equal((await w.as("super").post("/admin/watches/email/fix")).status, 404, "沒有一鍵處理的不行");
   await w.settle();
   assert.equal((await speech(w, "super", "l-new1")).state, "done");
 });
@@ -200,6 +207,12 @@ test("影片裡講過這句話：找得到哪一筆、第幾秒；改過的字�
   assert.match(hit, /l-new1/);
   assert.match(hit, /團隊合作才走得遠/);
   assert.doesNotMatch(JSON.stringify(await find("partner", "合作團隊")), /走得遠/, "字都有、但不是這樣講的不算");
+
+  // 課程頁裡找：只找這一門課、只給他打得開的。
+  const here = async (who: string, id: string, q: string) => (await w.as(who).get<{ lines: { lesson: string; sec: number; text: string }[] }>(`/courses/${id}/said?q=${encodeURIComponent(q)}`)).body.lines;
+  const lines = await here("partner", "c-new", "團隊合作");
+  assert.deepEqual([lines.length > 1, new Set(lines.map((x) => x.lesson)).size, lines[0]!.sec, /團隊合作才走得遠/.test(lines[0]!.text)], [true, 1, 6, true]);
+  assert.deepEqual(await here("partner", "c-night", "團隊合作"), []);
 
   // 詞庫加了正確寫法：用對的字也找得到以前聽錯的那一句，索引不用重做。
   await w.as("super").post("/admin/glossary", { term: "孢子粉", kind: "product", wrongs: "包子份" });

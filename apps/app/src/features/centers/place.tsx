@@ -5,9 +5,9 @@ import { openOutside } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, copyText, EmptyState, Icon, lazyPart, LoginPrompt, Press, Text } from "@kit/ui";
 import type { CenterPage } from "@shared/walk/center.ts";
+import { mapOf } from "./map.ts";
 
 const EditPlace = lazyPart(() => import("./edit-place"));
-const mapOf = (url: string, address: string): string => url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.replace(/[（(][^）)]*[）)]/g, ""))}`;
 
 export function PlaceCard({ d, url, inside }: { d: CenterPage; url: string; /** 放在課表卡裡面。 */ inside?: boolean }) {
   const { c, sz, sp } = useTheme();

@@ -7,9 +7,11 @@ import { CropSheet, flashText, Icon, Img, Loading, pickImages, Press, Text, type
 import type { LessonDoc, MediaInfo } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
 import { sendImage } from "./art.tsx";
+import { CoverFrom } from "./cover-from.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { FramePicker } from "./frame-picker.tsx";
 import { Group } from "./parts.tsx";
+import { FacePhotos } from "./people.tsx";
 import { lessonIcon, lessonPic, picOf } from "./pics.ts";
 
 /** YouTube 自己就有四分之一、一半、四分之三的三張畫面：不用等，馬上看得到。 */
@@ -67,6 +69,8 @@ export function LessonCover({ id }: { id: string }) {
           發布之後，系統大約一分鐘內會把這一格換上去。
         </Text>
       ) : null}
+      <CoverFrom look="button" start={m?.type === "audio" ? "person" : "lesson"} why={why} disabled={busy} onPick={(x) => setUri(x.whole ?? x.pic)} />
+      {m?.type === "audio" ? l.people.map((p) => <FacePhotos key={p.id || p.member || p.name} p={p} />) : null}
       {frame && m ? <FramePicker media={m} at={l.thumbSec ?? from + Math.min(20, Math.floor(long / 2))} from={from} to={l.end ?? m.seconds} onPick={(sec) => put({ cover: null, thumbSec: sec })} onClose={() => setFrame(false)} /> : null}
       {uri ? <CropSheet title="框出封面" uri={uri} onDone={({ file }) => void save(file)} onClose={() => setUri(null)} /> : null}
     </Group>

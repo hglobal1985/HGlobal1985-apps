@@ -3,13 +3,15 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Field, Icon, IconButton, Press, Select, SheetRow, SheetScroll, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, Field, Fold, Icon, IconButton, lazyPart, Press, Select, SheetRow, SheetScroll, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { PersonPick } from "@shared/studio-api.ts";
 import { LIMITS, type PersonDoc } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { Group, Hint, useOptions } from "./parts.tsx";
 
+/** 一個人的照片（全站同一份，管理的畫面在 features/people）。 */
+const PersonPhotos = lazyPart(() => import("../people/photos"));
 const MAX_SHOW = 40;
 const docOf = ({ pic: _p, center: _c, count: _n, linked: _l, ...p }: PersonPick): PersonDoc => p;
 const keyOf = (p: Pick<PersonDoc, "id" | "name" | "member">): string => p.id || p.member || p.name;
@@ -98,6 +100,15 @@ function Finder({ had, onPick }: { had: readonly PersonDoc[]; onPick: (p: Person
   );
 }
 
+/** 他的照片：頭像、聲音教材的封面都用這幾張，換了全站一起換。第一次上台、還沒發布的人，發布後才能放。 */
+export function FacePhotos({ p }: { p: PersonDoc }) {
+  return (
+    <Fold nest title={`${p.name}的照片`} sub="頭像、聲音檔的封面會用到，可以放很多張">
+      {p.id ? <PersonPhotos person={p.id} /> : <Hint>先發布這門課，之後就可以在這裡放他的照片</Hint>}
+    </Fold>
+  );
+}
+
 /** 每一位的細節：獎銜、職稱、是不是主持人、用他的照片當封面。 */
 export function PeopleForm({ id }: { id: string }) {
   const desk = useDesk();
@@ -131,6 +142,7 @@ export function PeopleForm({ id }: { id: string }) {
             <Field label="上台時的職稱" value={p.title} onChange={(title) => put(i, { title })} max={LIMITS.personTitle} placeholder="例如：U40 創業學院院長" disabled={!!why} />
             <SwitchRow label="這位是主持人" value={p.role === "host"} onChange={(v) => put(i, { role: v ? "host" : "speaker" })} disabled={!!why} />
             <SwitchRow label="用他的照片當封面" sub="沒有影片畫面的時候（例如聲音檔）用得到" value={p.face} onChange={(face) => put(i, { face })} disabled={!!why} />
+            <FacePhotos p={p} />
           </View>
         );
       })}

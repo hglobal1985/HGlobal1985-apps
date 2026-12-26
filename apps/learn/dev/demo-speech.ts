@@ -1,5 +1,6 @@
 /** 示範資料專用（正式站沒有）：幾份做好的逐字稿、正在轉的、沒做成的、詞庫、等審核的改錯字、取聲音的紀錄，加上假的 AI。 */
 import { gramsOf } from "../src/domains/speech/find.ts";
+import { demoSay } from "./demo-ask.ts";
 import { rows, st, type Stmt, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
 import { iso } from "../src/shared.ts";
@@ -121,9 +122,9 @@ export async function seedSpeech(env: Env): Promise<void> {
 
 /** 假的 AI：聽寫回示範的句子，其他模型回一句說明。真的模型要上線後才試得到。 */
 export const demoAi = {
-  run: async (model: string, input: { audio?: string; messages?: unknown }): Promise<unknown> => {
+  run: async (model: string, input: { audio?: string; messages?: { content: unknown }[] }): Promise<unknown> => {
     await new Promise((ok) => setTimeout(ok, 400));
-    if (!model.includes("whisper")) return { response: "[]", usage: { prompt_tokens: 100, completion_tokens: 10 } };
+    if (!model.includes("whisper")) return { response: (await demoSay(input)) ?? "[]", usage: { prompt_tokens: 100, completion_tokens: 10 } };
     const n = (input.audio?.length ?? 0) % TALK.length;
     return { segments: minute(n).map(([start, end, text]) => ({ start, end, text })), transcription_info: { duration: 60 } };
   },

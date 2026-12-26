@@ -17,7 +17,7 @@ export function isoSeconds(d: string | undefined): number {
   return m ? Number(m[1] ?? 0) * 86_400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) : 0;
 }
 type YtItem = { id: string; snippet?: { publishedAt?: string; title?: string; liveBroadcastContent?: string }; contentDetails?: { duration?: string }; status?: { embeddable?: boolean; privacyStatus?: string }; player?: { embedWidth?: string; embedHeight?: string } };
-const YT_GONE = "YouTube 找不到這支影片（可能已刪除或設為私人）";
+export const YT_GONE = "YouTube 找不到這支影片（可能已刪除或設為私人）";
 const yt = (id: string, more: Partial<Found>): Found => ({ id: `yt:${id}`, type: "youtube", ref: id, seconds: 0, ratio: null, title: "", poster: null, hls: null, dead: null, on: null, ...more });
 
 /** YouTube 官方資料（一次 50 支只花 1 點額度）。null＝確定沒有這支；沒有在結果裡＝這次沒問到。 */

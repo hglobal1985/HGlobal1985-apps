@@ -4,6 +4,7 @@ import { run } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { iso } from "../../shared.ts";
 import { compat } from "./compat.ts";
+import { routes as library, undos as libraryUndos } from "./library.ts";
 import { routes as openers, sweepOpeners, undos } from "./openers.ts";
 import { routes } from "./routes.ts";
 import { dueStills, oneStill } from "./stills.ts";
@@ -12,10 +13,10 @@ import { tables } from "./tables.ts";
 
 export const media: Domain = {
   name: "media",
-  routes: [...routes, ...openers],
+  routes: [...routes, ...openers, ...library],
   compat,
   tables,
-  undos,
+  undos: { ...undos, ...libraryUndos },
   jobs: {
     "media.still": { label: "抓影片的封面畫面", lane: "heavy", maxTries: 1, minutes: 3, run: oneStill },
   },

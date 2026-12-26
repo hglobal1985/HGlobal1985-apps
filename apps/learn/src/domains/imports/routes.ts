@@ -10,6 +10,7 @@ import { loadCourse } from "../studio/load.ts";
 import { publish, undoPublish } from "../studio/publish.ts";
 import { canOf, deskOf } from "../studio/rules.ts";
 import { decideDup, dupView, scanDups } from "./dups.ts";
+import { lookAgain } from "./lost.ts";
 import { readSource, sourceOf } from "./read.ts";
 import { type Raw, knownOf, marksStmt, nextRun, rawOf, rowsOf, runSync } from "./sync.ts";
 
@@ -146,6 +147,7 @@ export const routes: Routes = [
   get("/imports/syncs/:id/found", "member", found),
   post("/imports/syncs/:id/run", "member", check),
   del("/imports/syncs/:id", "member", remove),
+  post("/imports/lost/:id/again", "super", lookAgain),
   get("/imports/dups", "page:dups", dupView),
   post("/imports/dups/scan", "page:dups", scan),
   post("/imports/dups/:id", "page:dups", async (c) => decideDup(c, c.params.id!, String((await c.body<{ keep?: unknown }>()).keep ?? ""))),

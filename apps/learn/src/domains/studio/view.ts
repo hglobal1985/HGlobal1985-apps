@@ -5,7 +5,7 @@ import { parse, row } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import type { Block } from "../catalog/types.ts";
 import { type Loaded, loadCourse } from "./load.ts";
-import { type Desk, canOf, canOpen, deskOf, locksOf, settle, unsortedOf } from "./rules.ts";
+import { type Desk, canOf, canOpen, deskOf, locksOf, settle, specialsOf, unsortedOf } from "./rules.ts";
 import { type Template, fromTemplate } from "./template.ts";
 
 const linkedOf = (d: Desk, doc: StudioDoc): StudioCourse["linked"] => {
@@ -25,7 +25,7 @@ export async function viewOf(c: Ctx, d: Desk, cur: Loaded): Promise<StudioCourse
   const name = (id: string) => (id === "system" ? "自動加入" : (people.get(id)?.name ?? ""));
   return {
     id: cur.id, no: cur.no, ver: cur.ver, path: d.cat.courses.get(cur.id)?.path ?? `/course/${cur.no}`, doc: cur.doc, media: cur.media, linked: linkedOf(d, cur.doc), usedBy: usedBy(d, cur.doc),
-    can: canOf(d, cur.id), locked: locksOf(d.cat, cur.doc.course.series).why, enrolled: count?.n ?? 0,
+    can: canOf(d, cur.id), locked: locksOf(d.cat, cur.doc.course.series).why, special: specialsOf(d, cur.doc), enrolled: count?.n ?? 0,
     made: { by: name(cur.by), at: cur.createdAt }, edited: cur.editedAt ? { by: name(cur.editedBy), at: cur.editedAt } : null,
   };
 }
@@ -60,7 +60,7 @@ export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; 
   }
   if (!can.owner) doc.course = { ...doc.course, series: unsortedOf(d.cat)?.id ?? "", head: "courses", url: "" };
   doc = settle(d, null, doc);
-  return { id: "", no: 0, ver: 0, path: "", doc, media, linked: linkedOf(d, doc), usedBy: {}, can, locked: locksOf(d.cat, doc.course.series).why, enrolled: 0, made: null, edited: null };
+  return { id: "", no: 0, ver: 0, path: "", doc, media, linked: linkedOf(d, doc), usedBy: {}, can, locked: locksOf(d.cat, doc.course.series).why, special: specialsOf(d, doc), enrolled: 0, made: null, edited: null };
 }
 /** 複製：基本資料和教材的架構照舊；日期、早鳥、EDM、封面、附件、聲音檔不帶（那些是上一梯次的）。 */
 export function copyOf(doc: StudioDoc): StudioDoc {

@@ -17,6 +17,7 @@ export { Field, type FieldProps } from "./field.tsx";
 export { Check, CheckBox } from "./check.tsx";
 export { Switch, SwitchRow } from "./switch.tsx";
 export { Chips, type ChipOption, type ChipsProps } from "./chips.tsx";
+export { SpecialRules } from "./special-rules.tsx";
 export { SegmentTabs, type SegmentOption } from "./segment-tabs.tsx";
 export { Dropdown, type DropdownOption } from "./dropdown.tsx";
 export { Select, type SelectOption, type SelectProps } from "./select.tsx";

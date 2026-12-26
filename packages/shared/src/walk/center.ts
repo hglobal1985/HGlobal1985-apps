@@ -23,6 +23,20 @@ export const PARKING_MAX = 10;
 const text = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 /** 地圖、停車場的網址只收 https。 */
 export const mapUrl = (v: unknown): string => (typeof v === "string" && /^https:\/\/\S+$/i.test(v.trim()) ? v.trim().slice(0, 300) : "");
+/** 地圖網址裡寫的地名（…/maps/place/某某停車場/…）；沒有是空的。 */
+export function placeInUrl(url: string): string {
+  const raw = /\/maps\/place\/([^/@?]+)/.exec(url)?.[1] ?? "";
+  try {
+    return text(decodeURIComponent(raw.replaceAll("+", " ")), 60);
+  } catch {
+    return "";
+  }
+}
+/** 地圖網頁的標題 → 地名：拿掉「- Google 地圖」；只剩「Google Maps」的不算。 */
+export function placeInTitle(title: string): string {
+  const name = title.replace(/\s*[-–—·・|]\s*Google\s*(地圖|Maps?).*$/i, "").trim();
+  return /^google\s*(地圖|maps?)?$/i.test(name) ? "" : text(name.split(" · ")[0], 60);
+}
 export function cleanParking(v: unknown): Parking[] {
   return (Array.isArray(v) ? v : [])
     .map((x: Partial<Parking> | null) => {
@@ -41,13 +55,13 @@ export const addressKey = (s: string): string => norm(s.replace(/[（(][^）)]*[
 export const CENTER_TABS = ["schedule", "edm", "replay", "files", "album"] as const;
 export type CenterTabKey = (typeof CENTER_TABS)[number];
 export type CenterTab = { key: CenterTabKey; label: string; hidden: boolean };
-const TAB_LABEL: Record<CenterTabKey, string> = { schedule: "課表", edm: "EDM", replay: "重播", files: "附件", album: "相簿" };
+export const CENTER_TAB_LABEL: Record<CenterTabKey, string> = { schedule: "課表", edm: "EDM", replay: "重播", files: "附件", album: "相簿" };
 /** 中心頁的分頁：全部中心共用同一份順序和名字；少的補在後面，全部藏起來時至少留第一個。 */
 export function cleanCenterTabs(v: unknown): { list: CenterTab[] } {
   const src = (v as { list?: unknown } | null)?.list;
   const had = new Map<CenterTabKey, CenterTab>();
-  for (const x of (Array.isArray(src) ? src : []) as Partial<CenterTab>[]) if (x?.key && CENTER_TABS.includes(x.key) && !had.has(x.key)) had.set(x.key, { key: x.key, label: text(x.label, 8) || TAB_LABEL[x.key], hidden: x.hidden === true });
-  for (const key of CENTER_TABS) if (!had.has(key)) had.set(key, { key, label: TAB_LABEL[key], hidden: false });
+  for (const x of (Array.isArray(src) ? src : []) as Partial<CenterTab>[]) if (x?.key && CENTER_TABS.includes(x.key) && !had.has(x.key)) had.set(x.key, { key: x.key, label: text(x.label, 8) || CENTER_TAB_LABEL[x.key], hidden: x.hidden === true });
+  for (const key of CENTER_TABS) if (!had.has(key)) had.set(key, { key, label: CENTER_TAB_LABEL[key], hidden: false });
   const list = [...had.values()];
   if (list.every((x) => x.hidden)) list[0]!.hidden = false;
   return { list };

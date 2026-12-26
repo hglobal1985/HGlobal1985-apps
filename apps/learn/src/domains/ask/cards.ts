@@ -87,7 +87,7 @@ export async function cardsOf(c: Ctx): Promise<LessonCards> {
   return view(c, a, await rowAt(c, a.l.play));
 }
 /** POST /cards/:教材 {again?}：還沒做過的誰都可以按；做好的只有編課的人可以重做，舊的等新的做好才換掉。 */
-export async function makeCards(c: Ctx): Promise<LessonCards> {
+export async function makeCards(c: Ctx): Promise<LessonCards & { undo?: { id: string; label: string } }> {
   const a = await at(c);
   const { again } = await c.body<{ again?: unknown }>();
   if (!a.can) return fail(409, "no_text", "還沒有逐字稿，AI 沒有內容可以整理");
@@ -110,7 +110,13 @@ export async function makeCards(c: Ctx): Promise<LessonCards> {
   const work = build(c, a.l, back, had);
   c.after(work, "做重點卡");
   await work;
-  return view(c, a, await rowAt(c, a.l.play));
+  const now = await rowAt(c, a.l.play);
+  const seen = await view(c, a, now);
+  // 重做以後覺得還是原本的好：五秒內可以換回去。
+  if (had?.state !== "done" || !now || now.ver === had.ver) return seen;
+  const undo = undoable(c, "cards.back", "重點卡重做好了", { play: had.play_id, ver: now.ver, points: had.points_json, quiz: had.quiz_json, id: had.edit_id, at: had.edit_at });
+  await write(c.db, [undo.stmt]);
+  return { ...seen, undo: undo.undo };
 }
 async function build(b: Base, l: Lesson, back: () => Promise<unknown>, had: Row | null): Promise<void> {
   let why = "";

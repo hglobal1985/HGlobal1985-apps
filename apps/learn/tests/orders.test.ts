@@ -206,6 +206,9 @@ test("誰審核報名：指定中心、指定上手的團隊；可以拿掉、�
   assert.equal((await put({ kind: "center", target: "u99", member: "newbie", on: true })).status, 400);
   const set = await put({ kind: "center", target: "u1", member: "newbie", on: true });
   assert.equal(set.status, 200);
+  // 秘書也要找得到人來指定；沒有這一頁的人不行。
+  assert.ok((await w.as("secretary").get<{ items: { id: string }[] }>("/admin/review-rules/people?q=" + encodeURIComponent("新人"))).body.items.some((x) => x.id === "newbie"));
+  assert.equal((await w.as("president").get("/admin/review-rules/people?q=a")).status, 403);
   const rules = (await w.as("super").get("/admin/review-rules")).body.items;
   assert.deepEqual(rules.map((r: any) => [r.kind, r.target.name, r.people.map((p: any) => p.id)]), [["center", "示範一中心", ["newbie"]]]);
   const id = (await join(w, "partner", "c-class")).body.order.id;

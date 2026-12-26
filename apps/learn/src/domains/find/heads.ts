@@ -1,6 +1,6 @@
 /** 找課頁的標題列，和每一列展開後的大卡。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, type HeadKey, type Pic, isListed, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, type HeadKey, type Pic, inOrder, isListed, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type CourseGate, type Series, brandPath, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
@@ -60,6 +60,7 @@ export async function needOf(c: Ctx): Promise<Need> {
 /** 看得到的標題列，照設定的順序；brief＝首頁的捷徑只要數字，不用大卡。 */
 export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
   const [cat, n, set, audience] = await Promise.all([c.catalog(), needOf(c), c.settings("heads"), c.settings("audience")]);
+  const { list: order } = await c.settings("tiles");
   const { g, today } = n;
   const rule = audience[kindOf(c.viewer)];
   const all = isSuper(c.viewer);
@@ -70,7 +71,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
       case "courses":
       case "amway": {
         const mine = list.filter((x) => x.head === key);
-        return mine.length ? { count: count(mine), href: null, tiles: brief ? [] : bandTiles(n, mine, all) } : null;
+        return mine.length ? { count: count(mine), href: null, tiles: brief ? [] : inOrder(bandTiles(n, mine, all), order) } : null;
       }
       case "brands": {
         const mine = list.filter((x) => x.head === "brands");

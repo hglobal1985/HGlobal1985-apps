@@ -3,7 +3,7 @@
  * 規則正本：docs/rules/reels-home.md；資料格式與約定：packages/shared/src/stage.ts。
  */
 import { OFFLINE_MSG } from "../../../../packages/shared/src/errors.ts";
-import type { Reel, ReelFeed, ReelStage, StageAction, StageEvent } from "../../../../packages/shared/src/stage.ts";
+import type { Reel, ReelStage, StageAction, StageEvent } from "../../../../packages/shared/src/stage.ts";
 import { isReel } from "../view/insert.ts";
 import { ratioOf } from "../view/reel.ts";
 import { pageHtml } from "../view/stage.ts";
@@ -121,7 +121,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       cls(root, "thru", false);
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
       const took = tr.started();
-      if (took && !asked) played(took, reelAt(i)?.src.type === "yt");
+      if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
         began = true;
         more();

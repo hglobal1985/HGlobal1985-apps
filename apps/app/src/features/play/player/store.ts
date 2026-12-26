@@ -48,7 +48,7 @@ const set = (change: Partial<Now>) => playing.set((x) => ({ ...x, ...change }));
 type Step = { id: string; title: string; on: string };
 /** 聽課清單（listen/queue.ts）：播放器不用知道清單怎麼存，只問它上一筆、下一筆是誰。 */
 export type Line = { next(id: string): Step | null; last(id: string): Step | null };
-/** 畫面不用知道的：正在拿哪一筆的資料、按下去的時間、這一筆的學習時數、重拿過網址沒有、倒數、開始動了要說的話、還掉「我在出聲」、聽課清單、先問好的下一筆。 */
+/** 畫面不用知道的：正在拿哪一筆的資料、按下去的時間、這一筆的學習時數、重拿過網址沒有、倒數、開始動了要說的話、還掉「我在出聲」、聽課清單、正在放回上次那一支、先問好的下一筆。 */
 const at = {
   want: "",
   pressed: 0,
@@ -58,6 +58,7 @@ const at = {
   note: null as { title: string; body: string } | null,
   quiet: null as (() => void) | null,
   line: null as Line | null,
+  back: false,
   ahead: null as { id: string; info: Promise<PlayInfo> } | null,
 };
 
@@ -179,16 +180,29 @@ function count(): void {
   at.timer = setTimeout(count, 1000);
 }
 
+/** 離開時播到哪裡。 */
+export type Left = { id: string; on: string; sec: number; listen: boolean };
 /** place＝在哪一頁的播放位置出現（課程編號、file:檔案編號）；沒有就縮在角落播。sec＝從第幾秒開始。自己的檔案給 url，YouTube 和串流給 source。 */
 export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
   async ready(id: string, on?: string): Promise<void> {
     const now = playing.get();
-    if (now.on || now.track?.key === `lesson:${id}`) return;
+    if (now.on || at.back || now.track?.key === `lesson:${id}`) return;
     at.want = id;
     const i = await ask(id, on).catch(() => null);
     if (i && at.want === id && !playing.get().on) start(fromInfo(i), false);
+  },
+  /** 手機把網頁收掉又打開、重新整理：放回同一支、同一秒，停著等他按（again.ts）。 */
+  async back({ id, on, sec, listen }: Left): Promise<void> {
+    if (playing.get().on) return;
+    at.want = id;
+    at.back = true;
+    const i = await ask(id, on).catch(() => null);
+    at.back = false;
+    if (!i || at.want !== id || playing.get().on) return;
+    start(fromInfo(i, sec, listen), false);
+    set({ on: true });
   },
   /** 播教材。sec＝從影片的第幾秒開始（留言的時間點、影片裡找到的一句），say＝跳過去時說一句；不給就接著上次的地方。 */
   async openLesson(id: string, { on, sec: from, say, listen = false }: { on?: string; sec?: number; say?: string; listen?: boolean } = {}): Promise<void> {
