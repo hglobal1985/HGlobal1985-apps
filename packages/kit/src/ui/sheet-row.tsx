@@ -16,6 +16,8 @@ export type SheetRowProps = {
   leading?: ReactNode;
   count?: number | string | null;
   right?: ReactNode;
+  /** 這一列右邊另外一顆按鈕（導航、刪掉…）：放在整列的按鈕外面，才不會按鈕包按鈕。 */
+  action?: ReactNode;
   onPress?: () => void;
   href?: string;
   /** 目前選的這一個：淡綠底＋打勾。 */
@@ -29,7 +31,7 @@ export type SheetRowProps = {
   /** 標題最多幾行；預設 2。 */
   lines?: number;
 };
-export function SheetRow({ title, subtitle, icon, iconColor, leading, count, right, onPress, href, selected, disabled, why, chevron = !!href, danger, lines = 2 }: SheetRowProps) {
+export function SheetRow({ title, subtitle, icon, iconColor, leading, count, right, onPress, href, selected, disabled, why, chevron = !!href, danger, lines = 2, action }: SheetRowProps) {
   const { c, sz, sp } = useTheme();
   const off = !!disabled || !!why;
   const ink = danger ? c.danger : c.text;
@@ -56,9 +58,16 @@ export function SheetRow({ title, subtitle, icon, iconColor, leading, count, rig
   );
   const style = { flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(56), paddingVertical: sp(8), paddingHorizontal: sp(8), borderRadius: 12, opacity: off ? 0.5 : 1, backgroundColor: selected ? c.accentSoft : undefined } as const;
   if (!onPress && !href) return <View style={style}>{inner}</View>;
-  return (
-    <Press squeeze="row" onPress={onPress} href={href} disabled={off} aria-selected={selected} style={style}>
+  const row = (
+    <Press squeeze="row" onPress={onPress} href={href} disabled={off} aria-selected={selected} style={[style, action ? { flex: 1, minWidth: 0 } : null]}>
       {inner}
     </Press>
+  );
+  if (!action) return row;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
+      {row}
+      {action}
+    </View>
   );
 }
