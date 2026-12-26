@@ -13,6 +13,17 @@ const S = StyleSheet.create({ on: { cursor: "pointer", touchAction: "manipulatio
 const LONG_MS = 500;
 const MOVED = 10;
 
+/** 清單還在滑，手指碰一下是要它停，不是要點那一列：剛捲過這麼久以內碰的不算。 */
+const CALM_MS = 350;
+const slid = { at: -1e4, by: -1e4, box: null as Node | null };
+if (typeof window !== "undefined") {
+  const how = { capture: true, passive: true } as const;
+  window.addEventListener("touchmove", () => (slid.by = performance.now()), how);
+  // 只算手指滑出來的：程式自己捲的、輸入框裡的字太長自己捲的都不算。
+  window.addEventListener("scroll", (e) => performance.now() - slid.by < 3000 && !/^(INPUT|TEXTAREA)$/.test((e.target as Element).tagName) && Object.assign(slid, { at: performance.now(), box: e.target }), how);
+}
+const sliding = (e: PointerEvent): boolean => e.pointerType === "touch" && performance.now() - slid.at < CALM_MS && !!slid.box?.contains(e.currentTarget as Node);
+
 /** 縮一下由樣式表做（theme/kit.css 的 [data-press]）：手指一碰到就縮，不用等程式。 */
 export function Press({ children, style, onPress, href, squeeze = "button", sound = "tap", label, role = href ? "link" : "button", disabled, onPressIn, onPressOut, onLongPress, delayLongPress, tabIndex, ...rest }: PressProps) {
   const hold = useRef({ timer: 0 as unknown as ReturnType<typeof setTimeout>, x: 0, y: 0, done: false });
@@ -37,8 +48,8 @@ export function Press({ children, style, onPress, href, squeeze = "button", soun
     },
     onPointerDown(e: PointerEvent) {
       stop();
-      hold.current.done = false;
-      if (disabled || e.button) return;
+      hold.current.done = sliding(e);
+      if (disabled || e.button || hold.current.done) return;
       if (href) void warmPage(href);
       onPressIn?.(e as never);
       if (!onLongPress) return;

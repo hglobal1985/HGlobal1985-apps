@@ -8,6 +8,8 @@ import { ASK_EVERY, isNewer } from "./watch.web.ts";
 export function later(): void {
   watchVersion();
   watchResume();
+  // 手指長按照片、影片不跳「儲存圖片」；電腦按右鍵照常。
+  document.addEventListener("contextmenu", (e) => (e as PointerEvent).pointerType !== "mouse" && /^(IMG|VIDEO)$/.test((e.target as Element).tagName) && e.preventDefault());
   // 最常點進去的那幾種頁也先下載好：點下去馬上有，沒網路時看過的也打得開。
   setTimeout(() => void warmShort(), 4000);
 }
