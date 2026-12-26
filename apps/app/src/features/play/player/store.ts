@@ -18,6 +18,7 @@ import { makeDriver } from "./driver";
 import { hidden } from "./here";
 import { Lap } from "./progress.ts";
 import { isLate, sleep } from "./sleep.ts";
+import { MARK_MS } from "./tube.ts";
 import { type Bad, isYt, type Phase, type Track } from "./types.ts";
 
 export type Now = {
@@ -30,6 +31,11 @@ export type Now = {
   ratio: number | null;
   live: boolean;
   muted: boolean;
+  /** YouTube 自己的暫停鈕現在在正中間：我們黑色的那一顆要蓋著，不可以收。 */
+  mark: boolean;
+  /** 叫它播了，一直沒動（多半在播廣告）；raw＝正露著 YouTube 原本的畫面。 */
+  slow: boolean;
+  raw: boolean;
   rate: number;
   bad: Bad | null;
   /** 播完了，幾秒後自動接下一筆；null＝沒有要接。 */
@@ -39,7 +45,7 @@ export type Now = {
 };
 const RATE_KEY = "hglobal:learn:rate";
 const oldRate = Number(kv.get(RATE_KEY));
-const EMPTY: Now = { track: null, phase: "loading", on: false, moved: false, ratio: null, live: false, muted: false, rate: oldRate >= 0.5 && oldRate <= 2 ? oldRate : 1, bad: null, soon: null, fail: null };
+const EMPTY: Now = { track: null, phase: "loading", on: false, moved: false, ratio: null, live: false, muted: false, mark: false, slow: false, raw: false, rate: oldRate >= 0.5 && oldRate <= 2 ? oldRate : 1, bad: null, soon: null, fail: null };
 export const playing = createStore<Now>(EMPTY);
 /** 現在第幾秒、到第幾秒結束、已經下載到第幾秒（影片原始的秒數）。 */
 export const clock = createStore({ time: 0, end: 0, buffered: 0 });
@@ -49,13 +55,14 @@ const set = (change: Partial<Now>) => playing.set((x) => ({ ...x, ...change }));
 type Step = { id: string; title: string; on: string };
 /** 聽課清單（listen/queue.ts）：播放器不用知道清單怎麼存，只問它上一筆、下一筆是誰。 */
 export type Line = { next(id: string): Step | null; last(id: string): Step | null };
-/** 畫面不用知道的：正在拿哪一筆的資料、按下去的時間、這一筆的學習時數、重拿過網址沒有、倒數、開始動了要說的話、還掉「我在出聲」、聽課清單、正在放回上次那一支、先問好的下一筆。 */
+/** 畫面不用知道的：正在拿哪一筆的資料、按下去的時間、這一筆的學習時數、重拿過網址沒有、倒數、YouTube 的暫停鈕、開始動了要說的話、還掉「我在出聲」、聽課清單、正在放回上次那一支、先問好的下一筆。 */
 const at = {
   want: "",
   pressed: 0,
   lap: null as Lap | null,
   again: false,
   timer: undefined as ReturnType<typeof setTimeout> | undefined,
+  mark: undefined as ReturnType<typeof setTimeout> | undefined,
   note: null as { title: string; body: string } | null,
   quiet: null as (() => void) | null,
   line: null as Line | null,
@@ -86,6 +93,7 @@ const driver = makeDriver({
   shape: (ratio) => set({ ratio }),
   live: () => set({ live: true }),
   held: (muted) => set({ muted, phase: muted ? playing.get().phase : "paused" }),
+  slow: (slow) => set(slow ? { slow } : { slow, raw: false }),
   bad(bad) {
     // 簽過的網址過期、網路斷一下：重新拿一次資料，從剛才的地方接著播。
     const t = playing.get().track;
@@ -97,6 +105,14 @@ const driver = makeDriver({
     set({ bad, phase: "bad" });
   },
 });
+/** YouTube 開始播、跳到別的地方：它自己的暫停鈕會出來一下（tube.ts 的 MARK_MS）。 */
+function mark(): void {
+  const { track } = playing.get();
+  if (!track || !isYt(track.source)) return;
+  clearTimeout(at.mark);
+  set({ mark: true });
+  at.mark = setTimeout(() => set({ mark: false }), MARK_MS);
+}
 function started(): void {
   const t = playing.get().track;
   if (at.pressed) speed(t && isYt(t.source) ? "yt" : "play", Date.now() - at.pressed);
@@ -104,6 +120,7 @@ function started(): void {
   at.quiet = takeVoice("player", player.pause);
   if (at.note) showFlash({ ...at.note, icon: "time-outline", tone: "plain" });
   at.note = null;
+  mark();
   set({ phase: "playing", on: true, moved: true, bad: null, soon: null });
 }
 /** 播完、收起來：背景音樂可以回來了。只是暫停不算。 */
@@ -164,9 +181,12 @@ function start(t: Track, play: boolean): void {
   at.lap = t.info ? new Lap(t.info, from, t.end === null ? 0 : t.end - t.start) : null;
   at.note = null;
   clock.set({ time: from, end: t.end ?? 0, buffered: 0 });
-  set({ track: t, phase: play ? "waiting" : "loading", on: play, moved: false, ratio: t.ratio, live: false, muted: false, bad: null, soon: null, fail: null });
+  set({ track: t, phase: play ? "waiting" : "loading", on: play, moved: false, ratio: t.ratio, live: false, muted: false, mark: false, slow: false, raw: false, bad: null, soon: null, fail: null });
   driver.load({ source: t.source, start: t.start, end: t.end, from, rate, sound: t.info?.sound ?? null }, play);
 }
+
+/** 播完了再看一次：還沒真的動以前封面不要拿掉，YouTube 這時候停在滿滿的「更多影片」。 */
+const fresh = (): Partial<Now> => (playing.get().phase === "ended" ? { moved: false } : {});
 
 const SOON = 5;
 /** 播完：記錄存好，還有下一筆就倒數；看不到畫面時（鎖定、別的 App）、聽課模式直接接。 */
@@ -233,7 +253,7 @@ export const player = {
     if (now.track && mine && !swap && now.track.listen === listen && now.phase !== "bad") {
       if (sec !== undefined) player.seek(sec);
       at.note = sec === undefined && now.on ? null : note(now.track);
-      set({ on: true, soon: null, phase: now.phase === "playing" ? "playing" : "waiting" });
+      set({ on: true, soon: null, phase: now.phase === "playing" ? "playing" : "waiting", ...fresh() });
       return driver.play(); // 要在按下去的這一刻送出，手機才准有聲音
     }
     driver.pause();
@@ -262,7 +282,7 @@ export const player = {
     at.pressed = Date.now();
     if (now.track?.key === f.key && now.phase !== "bad") {
       if (f.sec !== undefined) player.seek(f.sec);
-      set({ on: true, soon: null });
+      set({ on: true, soon: null, ...fresh() });
       return driver.play();
     }
     const source: PlaySource = "source" in f ? f.source : { type: "file", url: f.url, sound: f.sound };
@@ -274,7 +294,7 @@ export const player = {
     if (isLate()) sleep.set(null);
     at.pressed = now.on ? 0 : Date.now();
     if (!now.on) at.note = resumed(now.track);
-    set({ on: true, soon: null, muted: false });
+    set({ on: true, soon: null, muted: false, ...fresh() });
     if (now.phase === "bad") return start({ ...now.track, from: clock.get().time }, true);
     if (now.phase !== "playing") set({ phase: "waiting" });
     driver.play();
@@ -293,7 +313,9 @@ export const player = {
     clock.set((x) => ({ ...x, time: to }));
     at.lap?.jump(to);
     driver.seek(to);
-    if (playing.get().phase === "ended") player.play();
+    const p = playing.get().phase;
+    if (p === "playing") mark();
+    if (p === "ended") player.play();
   },
   skip: (by: number): void => player.seek(clock.get().time + by),
   rate(x: number): void {
@@ -304,6 +326,11 @@ export const player = {
   mute(on: boolean): void {
     set({ muted: on });
     driver.mute(on);
+  },
+  /** 露出 YouTube 原本的畫面，按得到廣告的「略過」；影片一動就自己收回去。 */
+  raw(on: boolean): void {
+    set({ raw: on });
+    driver.raw(on);
   },
   /** 接下一筆。 */
   next(): void {
