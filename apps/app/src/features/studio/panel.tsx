@@ -60,7 +60,7 @@ export function PanelAside() {
         {right}
         {open.on === "course" ? null : <IconButton icon="ph-x-bold" size={20} label="回到整張卡的設定" onPress={() => desk.open.set(null)} />}
       </View>
-      <Body open={open} />
+      <Body open={open} aside />
     </View>
   );
 }
@@ -86,7 +86,7 @@ function useHead(open: Open): { title: string; right: ReactNode } {
     ),
   };
 }
-function Body({ open }: { open: Now }) {
+function Body({ open, aside }: { open: Now; /** 固定在旁邊的那一格。 */ aside?: boolean }) {
   if (open.on === "lesson") return <LessonBody open={open} />;
   if (open.on === "block")
     return (
@@ -94,7 +94,7 @@ function Body({ open }: { open: Now }) {
         <BlockForm key={open.id} id={open.id} />
       </Page>
     );
-  return <CourseBody open={open} />;
+  return <CourseBody open={open} aside={aside} />;
 }
 function LessonBody({ open }: { open: Now & { on: "lesson" } }) {
   const tabs = useLessonTabs(open.id);
@@ -105,12 +105,12 @@ function LessonBody({ open }: { open: Now & { on: "lesson" } }) {
     </Page>
   );
 }
-function CourseBody({ open }: { open: Now & { on: "course" } }) {
+function CourseBody({ open, aside }: { open: Now & { on: "course" }; aside?: boolean }) {
   const tabs = useCourseTabs();
   const { tab, set } = useTab(open, tabs);
   return (
     <Page tabs={tabs} tab={tab} onTab={set} at={tab}>
-      <CourseForm tab={tab} />
+      <CourseForm tab={tab} bare={aside} />
     </Page>
   );
 }

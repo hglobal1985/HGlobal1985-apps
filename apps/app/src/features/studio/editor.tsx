@@ -167,8 +167,9 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
       <View style={{ paddingTop: safe.top, backgroundColor: c.surface, boxShadow: shadow.bar, zIndex: 1 }}>
         <View style={{ minHeight: sz(66), flexDirection: "row", alignItems: "center", gap: sp(6), paddingHorizontal: sp(10) }}>
           <IconButton icon="ph-x-bold" label="離開編輯" onPress={onBack} />
+          {/* 窄的時候放不下課名，下面本來就看得到。 */}
           <Text variant="headline" lines={1} style={{ flex: 1, minWidth: 0 }}>
-            {title || "新的卡片"}
+            {width < 1000 ? "" : title || "新的卡片"}
           </Text>
           <Status inline />
           <Steps />

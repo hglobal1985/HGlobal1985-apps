@@ -1,5 +1,5 @@
 /** 這一堂的內容：影片、聲音、檔案或連結是哪一個（可以換）；另外附的檔案和連結（改名、排順序、拿掉）。 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { errorText } from "@kit/data";
 import { useTheme } from "@kit/theme";
@@ -9,7 +9,7 @@ import { canLeave, outside } from "@shared/imports.ts";
 import { fileKind, httpsUrl, linksIn } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
 import type { Probe } from "@shared/studio-api.ts";
-import { type FileDoc, LIMITS, studioId } from "@shared/studio.ts";
+import { type FileDoc, LIMITS, studioId, type LessonDoc } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
 import { sendFile, sizeText } from "../files/send.ts";
 import { useDesk, useDoc } from "./desk.ts";
@@ -29,15 +29,24 @@ export function LessonFiles({ id }: { id: string }) {
   const m = desk.media.use((x) => (l?.media ? x[l.media] : undefined));
   const [swap, setSwap] = useState(false);
   const [add, setAdd] = useState(false);
+  /** 剛剛才改成「開原本的網站」的那一堂，原本的樣子。 */
+  const was = useRef<LessonDoc | null>(null);
   if (!l) return null;
   const main = l.files.find((f) => f.main);
   const extras = l.files.filter((f) => !f.main);
   const whyMain = desk.whyLesson(id, "media");
   const why = desk.whyLesson(id, "files");
   const away = main?.kind === "link" && (main.type === "youtube" || main.type === "ganjing") ? main.url : null;
-  /** 在網站上播 ⇄ 點了開原本的網站。換回來要重新讀一次影片的資料。 */
+  /** 在網站上播 ⇄ 點了開原本的網站。剛剛才關掉的，換回來要跟原本一樣（切好的起訖也在）；以前就關著的重新讀一次。 */
   const inApp = async (on: boolean) => {
-    if (!on) return void (m && desk.lesson(id, outside(l, m), ""));
+    if (!on) {
+      was.current = l;
+      return void (m && desk.lesson(id, outside(l, m), ""));
+    }
+    if (was.current?.id === id) {
+      const { media, start, end, minutes, thumbSec } = was.current;
+      return desk.lesson(id, { media, start, end, minutes, thumbSec, files: extras }, "");
+    }
     try {
       const x = await readLink(away!);
       desk.know(x.media);

@@ -35,10 +35,10 @@ export function useField(k: keyof CourseFields): { why?: string; error?: string 
   return { why: desk.whyCourse(k), error };
 }
 
-export function CourseForm({ tab }: { tab: string }) {
+export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則已經寫在旁邊那一欄了。 */ bare?: boolean }) {
   const { sp } = useTheme();
   const special = useDesk().course.use((x) => x.special);
-  return <View style={{ gap: sp(20) }}><SpecialRules rules={special} />{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
+  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
 }
 
 function Base() {
