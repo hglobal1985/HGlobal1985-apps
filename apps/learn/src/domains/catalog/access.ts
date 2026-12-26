@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { many, st } from "../../kernel/db.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { ranksOf } from "../../kernel/org.ts";
@@ -84,6 +84,8 @@ export class CourseGate {
   readonly enrolled: ReadonlySet<string>;
   readonly pending: ReadonlySet<string>;
   readonly started: ReadonlySet<string>;
+  /** 這個人現在不要看到金額（手機 App）。 */
+  readonly noPrice: boolean;
   private readonly mineC = new Set<string>();
   private readonly shapes: Shapes;
   private readonly ranks: Map<string, RankStep>;
@@ -91,12 +93,13 @@ export class CourseGate {
   private readonly topics: TopicDoc;
   private readonly memo = new Map<string, GateResult>();
 
-  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string> }) {
+  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; noPrice?: boolean }) {
     this.viewer = o.viewer;
     this.reach = o.reach;
     this.enrolled = o.enrolled;
     this.pending = o.pending;
     this.started = o.started;
+    this.noPrice = !!o.noPrice;
     this.audience = o.audience;
     this.topics = o.topics;
     this.shapes = shapesOf(o.cat, o.topics, o.ranks);
@@ -161,11 +164,12 @@ export class CourseGate {
 
 /** v 不給＝正在用的這個人；給了就是替別人看（後台「為什麼看不到」）。 */
 export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<CourseGate> {
-  const [cat, audience, topics, ranks, reach, mine, seen] = await Promise.all([
+  const [cat, audience, topics, ranks, flags, reach, mine, seen] = await Promise.all([
     c.catalog(),
     c.settings("audience"),
     c.settings("topics"),
     ranksOf(c),
+    c.settings("flags"),
     v === c.viewer ? c.reach() : c.catalog().then((x) => reachOf(x, v, c.now)),
     v ? many<[{ course_id: string; state: string }]>(c.db, st(c.db, "SELECT course_id, state FROM enrollments WHERE member_id = ?", v.id)).then((r) => r[0]) : [],
     v ? many<[{ course_id: string }]>(c.watch, st(c.watch, "SELECT course_id FROM course_state WHERE member_id = ? AND started_at IS NOT NULL", v.id)).then((r) => r[0]) : [],
@@ -175,5 +179,6 @@ export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<Cour
     enrolled: new Set(mine.filter((r) => r.state === "ok").map((r) => r.course_id)),
     pending: new Set(mine.filter((r) => r.state === "pending").map((r) => r.course_id)),
     started: new Set(seen.map((r) => r.course_id)),
+    noPrice: c.platform !== "web" && flagOn(flags, "noPrice", v),
   });
 }

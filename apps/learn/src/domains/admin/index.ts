@@ -8,6 +8,7 @@ import { findPeople } from "./people.ts";
 import { picturesPage, savePictures, undoPictures } from "./pictures.ts";
 import { understandSay } from "./say.ts";
 import { settingRoutes } from "./settings.ts";
+import { saveSwitches, switchesPage } from "./switches.ts";
 import { tables } from "./tables.ts";
 import { saveTerm, termCourses, termsPage, undoTerm } from "./terms.ts";
 import { today } from "./today.ts";
@@ -23,6 +24,8 @@ const routes: Routes = [
   get("/admin/often", "page:today", oftenPages),
   get("/admin/pictures", "page:pictures", picturesPage),
   put("/admin/pictures", "page:pictures", savePictures),
+  get("/admin/switches", "page:switches", switchesPage),
+  put("/admin/switches", "page:switches", saveSwitches),
   get("/admin/terms", "page:terms", termsPage),
   get("/admin/terms/courses", "page:terms", termCourses),
   post("/admin/terms", "page:terms", saveTerm),
