@@ -7,7 +7,7 @@ import { HANDOFF, handoffText } from "../src/handoff.ts";
 import { as, world } from "./world.ts";
 
 /** 現在這一版的內容。說明改了：先把 handoff.ts 的版本加上去，再把這裡換成新的兩個值。 */
-const NOW = { version: "2026-12-27.2", print: "a5d03eb8ccf2c2c4" };
+const NOW = { version: "2026-12-27.3", print: "c0cdc63661b76514" };
 const app = (kind: App["kind"]): App => ({
   id: "demo", name: "示範 App", state: "on", why: null, kind, url: "https://demo.example", icon: null, pos: 1, callback: "https://demo.example/back", origins_json: "[]", returns_json: "[]", fields_json: "[]",
   scopes_json: kind === "inside" ? '["profile.read"]' : null, purposes_json: "[]", google_json: "[]", config_json: "{}", min_version: "", ios: null, android: null, hook_url: null, hook_on: 0, hook_ver: 1, people_url: null, day_limit: 100,
@@ -17,6 +17,18 @@ test("內容改了，版本要跟著加", () => {
   const all = (["inside", "outside", "login"] as const).map((k) => handoffText(app(k), "https://id.example").replaceAll(HANDOFF.version, "").replaceAll(HANDOFF.updated, "")).join("\n");
   const print = createHash("sha256").update(all).digest("hex").slice(0, 16);
   assert.deepEqual({ version: HANDOFF.version, print }, NOW, "串接說明的內容變了：handoff.ts 的 version 加一版，再把這個測試的 NOW 改成新的");
+});
+test("認人、連結、合併帳號的九條：每一種接法都寫，而且一模一樣", () => {
+  const part = (k: App["kind"]) => /## 認人、連結、合併帳號[\s\S]*?參考實作：.*/.exec(handoffText(app(k), "https://id.example"))?.[0];
+  const nine = part("login")!;
+  assert.deepEqual([...nine.matchAll(/^(\d)\. /gm)].map((m) => m[1]), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  assert.match(nine, /這是你的另一個帳號，要合併成一個嗎？/);
+  assert.match(nine, /10 分鐘內有效、只能用一次/);
+  assert.deepEqual([part("inside"), part("outside")], [nine, nine]);
+  // 會員中心自己合併：收得到通知的寫怎麼收，收不到的寫清楚收不到。
+  assert.match(handoffText(app("outside"), "https://id.example"), /`merged` 的 `member` 是被併掉的編號/);
+  assert.match(handoffText(app("login"), "https://id.example"), /目前收不到通知/);
+  for (const k of ["inside", "outside", "login"] as const) assert.doesNotMatch(handoffText(app(k), "https://id.example"), /不可以改連過去/, "舊的那一條和第 4 條衝突，要拿掉");
 });
 test("公開網址：純文字、每一種接法寫的不一樣、沒有鑰匙", async () => {
   const w = await world();
