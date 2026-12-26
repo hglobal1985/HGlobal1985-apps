@@ -1,7 +1,6 @@
 /** 中心頁右下角的＋：上傳活動海報或中心的照片，一次可以選很多張。 */
-import { errorText, refresh, upload, withQuery } from "@kit/data";
+import { errorText, refresh, upload } from "@kit/data";
 import { flashText, pickImages, undoBar, type UndoInfo } from "@kit/ui";
-import { shotInfo } from "../albums/shot.ts";
 
 export async function addPhotos(url: string, use: "edm" | "cover"): Promise<void> {
   const list = await pickImages({ many: true, max: 2400 });
@@ -11,7 +10,7 @@ export async function addPhotos(url: string, use: "edm" | "cover"): Promise<void
   for (const p of list) {
     if (list.length > 1) flashText(`上傳中 ${done + 1}/${list.length}`, "plain");
     try {
-      last = (await upload<{ undo: UndoInfo }>(withQuery(`${url}/photos/${use}`, { info: await shotInfo(p) }), p.file)).undo;
+      last = (await upload<{ undo: UndoInfo }>(`${url}/photos/${use}`, p.file)).undo;
       done++;
     } catch (e) {
       flashText(errorText(e), "bad");
