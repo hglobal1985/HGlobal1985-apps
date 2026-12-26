@@ -54,7 +54,7 @@ export function youtube(box: HTMLElement, out: Report): Engine {
     f.tabIndex = -1;
     f.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none";
     const q = { enablejsapi: "1", origin: location.origin, playsinline: "1", controls: "0", rel: "0", fs: "0", disablekb: "1", iv_load_policy: "3", cc_load_policy: "0", start: String(Math.floor(o!.from)) };
-    f.src = `https://www.youtube.com/embed/${encodeURIComponent(id())}?${new URLSearchParams(q)}`;
+    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id())}?${new URLSearchParams(q)}`;
     mine = true;
     box.append(f);
     greet();
