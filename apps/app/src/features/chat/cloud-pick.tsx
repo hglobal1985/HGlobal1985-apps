@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useApi, withQuery } from "@kit/data";
 import { Button, EmptyState, ErrorView, Field, List, SkeletonRows } from "@kit/ui";
+import { fileIcon } from "../studio/pics.ts";
 import { FILE_KINDS } from "@shared/links.ts";
 import type { LockerFile, LockerMine, LockerSearch, LockerView } from "@shared/locker.ts";
 import { sizeText } from "@shared/text.ts";
@@ -44,7 +45,7 @@ export default function CloudPick({ to, onClose, onSent }: { to: Sink; onClose: 
           keyOf={(f) => f.id}
           rowHeight={64}
           empty={folders.length ? null : <EmptyState compact icon="cloud-outline" title={q ? `找不到「${q}」` : "這裡還沒有檔案"} />}
-          render={(f) => <PickRow title={f.name} sub={[FILE_KINDS[f.kind]?.label, sizeText(f.bytes)].filter(Boolean).join("・")} pic={f.thumb} icon="document-text" on={picked.some((x) => x.id === f.id)} onPress={() => toggle(f)} />}
+          render={(f) => <PickRow title={f.name} sub={[FILE_KINDS[f.kind]?.label, sizeText(f.bytes)].filter(Boolean).join("・")} pic={f.thumb} icon={fileIcon(f.kind)[0]} on={picked.some((x) => x.id === f.id)} onPress={() => toggle(f)} />}
         />
       )}
     </PickSheet>

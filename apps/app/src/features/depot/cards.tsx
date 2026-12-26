@@ -65,8 +65,8 @@ export const FileCard = memo(function FileCard(p: Props) {
           <Text bold variant="callout" lines={2}>
             {f.name}
           </Text>
-          <Text variant="tiny" tone="muted" lines={1}>
-            {f.inText ? "檔案裡面的字符合" : factsOf(f)}
+          <Text variant="tiny" tone="muted" lines={f.inText ? 2 : 1}>
+            {f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
           </Text>
         </View>
       </Press>
@@ -103,8 +103,8 @@ export const FileLine = memo(function FileLine(p: Props) {
           <Text variant="caption" tone="muted" lines={1}>
             {f.lesson ? `《${f.lesson.course}》${f.lesson.title === f.lesson.course ? "" : f.lesson.title}` : "直接放進來的"}
           </Text>
-          <Text variant="tiny" tone={f.lock ? "warning" : "muted"} lines={1}>
-            {f.lock ? f.lock.text : f.inText ? "檔案裡面的字符合" : factsOf(f)}
+          <Text variant="tiny" tone={f.lock ? "warning" : "muted"} lines={f.inText ? 2 : 1}>
+            {f.lock ? f.lock.text : f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
           </Text>
         </View>
       </Press>

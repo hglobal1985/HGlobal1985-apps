@@ -54,6 +54,20 @@ export async function wroteFiles(b: Base, q: string): Promise<Map<string, { page
   for (const r of cut(list, q)) if (!out.has(r.file)) out.set(r.file, { page: r.page, text: r.text });
   return out;
 }
+/** 哪些檔案（R2 的鑰匙）裡寫過 → 最前面的那一段。課程檔案下載用；打不打得開由叫的人再過濾。 */
+export async function wroteKeys(b: Base, q: string): Promise<Map<string, string>> {
+  const match = matchOf(q, []);
+  if (!match) return new Map();
+  const list = await rows<Raw>(
+    b.db,
+    `SELECT '' AS file, b.key, p.hash, p.page, ${TEXT} AS text FROM (SELECT rowid AS id FROM preview_find WHERE preview_find MATCH ?1 ORDER BY rowid DESC LIMIT 2000) s
+     JOIN preview_pages p ON p.find_id = s.id JOIN blobs b ON b.hash = p.hash ORDER BY p.page LIMIT 400`,
+    match,
+  );
+  const out = new Map<string, string>();
+  for (const r of cut(list, q)) if (!out.has(r.key)) out.set(r.key, r.text);
+  return out;
+}
 /** 搜尋的「檔案裡寫到」：換成這個人打得開的教材附件，一份檔案最多兩頁。 */
 export async function wroteLines(c: Ctx, q: string, n: number): Promise<DocHit[]> {
   const match = matchOf(q, []);

@@ -131,15 +131,20 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
 
 /** 給畫面的樣子。打不開的不給檔案自己的縮圖（第一頁也是內容），用課程的封面。 */
 export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
-  const keys = list.flatMap((x) => (x.own || !x.key ? [] : [x.key]));
-  const thumbs = keys.length ? new Map((await rows<{ key: string; thumb_key: string }>(c.db, "SELECT key, thumb_key FROM blobs WHERE key IN (SELECT value FROM json_each(?)) AND thumb_key IS NOT NULL", JSON.stringify(keys))).map((r) => [r.key, r.thumb_key])) : new Map<string, string>();
+  // 課程檔案的第一頁縮圖，和文件一共幾頁。
+  const keys = list.flatMap((x) => (x.key ? [x.key] : []));
+  type Look = { key: string; thumb_key: string | null; pages: number | null };
+  const facts = new Map(
+    keys.length ? (await rows<Look>(c.db, "SELECT b.key, b.thumb_key, p.pages FROM blobs b LEFT JOIN previews p ON p.hash = b.hash WHERE b.key IN (SELECT value FROM json_each(?))", JSON.stringify(keys))).map((r) => [r.key, r]) : [],
+  );
   return Promise.all(
     list.map(async (x): Promise<DepotFile> => {
       const { lock, use } = look(x) ?? { lock: { why: "level" as const, text: "你目前看不到這個檔案" }, use: x.uses[0] };
-      const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, thumbs.get(x.key!) ?? null);
+      const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, facts.get(x.key!)?.thumb_key ?? null);
       const cover = use ? (lessonPic(use.l) ?? coverOf(use.l.course.art, use.l.course.series?.art ?? null)) : null;
+      const pages = x.kind === "image" || x.kind === "video" ? 0 : (facts.get(x.key ?? "")?.pages ?? 0);
       return {
-        id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
+        id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
         ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
         views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
