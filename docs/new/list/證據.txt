@@ -280,28 +280,131 @@
 4-125 看:d/ai/pictures.ts#readPhoto 用:d/ai/pictures.ts#readImages 時:ai.pictures
 4-133 用:d/people/admin.ts#speakerHints /admin/speakers/:id/skip
 4-139 看:app/shell/faces-core.ts#faceNow 用:people/photos.tsx#PersonPhotos /faces
+6-001 /home 用:d/home/page.ts#homePage 看:home/page.tsx#Grove
+6-002 用:me/name-card.tsx#NameCard 看:home/page.tsx#<NameCard
+6-003 用:d/home/spot.ts#resumeOf
 6-004 用:d/home/tasks.ts#tasksFor /home 看:home/page.tsx#did
+6-005 /admin/tasks/options 看:admin/tasks/index.tsx#SortList 用:d/home/tasks.ts#taskOptions
+6-006 /admin/tasks/preview 用:d/home/tasks.ts#previewTasks
 6-007 用:d/home/data.ts#daysStmt
+6-008 /rank 用:d/achieve/rank.ts#rankPage 看:achieve/rank-page.tsx#avg
 6-009 用:d/achieve/rank.ts#groveOf 時:achieve.month 用:home/parts.tsx#Grove
 6-010 用:home/parts.tsx#Steps
 6-011 用:d/home/page.ts#quoteOf
+6-012 /find 用:find/browse.tsx#Browse
+6-013 用:d/find/heads.ts#headsOf 用:find/memory.ts#toggleHead
+6-014 看:d/find/heads.ts#courseTileBig 看:kit/content/cards.tsx#t.follows 用:d/find/tally.ts#tallyOf
+6-015 看:d/find/heads.ts#seriesTile( /series/:id
+6-016 用:d/find/series.ts#seriesOrder 看:find/series-page.tsx#setLook
+6-017 /view 看:find/series-page.tsx#d.views 用:find/follow.tsx#FollowButton
+6-018 /brands/:id 看:find/brand-page.tsx#ROW_KINDS
+6-019 /find/picks /find/pick
+6-020 看:d/find/pick.ts#slugOf 看:d/share/at.ts#pickHref(
+6-021 用:d/centers/data.ts#centerCard 看:d/find/heads.ts#centersList(c)
+6-022 /find/people 看:find/people-page.tsx#ask
+6-023 看:d/find/heads.ts#recipesOn(c) /recipes
+6-024 看:find/browse.tsx#CountPill 用:kit/content/say.ts#whenTag
+6-025 /admin/cards 看:admin/heads/index.tsx#SortList 看:admin/cards/orders.tsx#SortList
 6-026 用:d/find/words.ts#wordGroups /search/more
+6-027 看:d/find/heads.ts#(x.ends_??_x.starts 用:kit/content/say.ts#whenTag
+6-028 用:d/find/heads.ts#shown
+6-029 看:find/browse.tsx#CardGrid 用:kit/theme/layout-core.ts#tileColumns
+6-030 用:kit/data/query.ts#refreshAll 看:kit/ui/screen.tsx#onRefresh_=_refreshAll
+6-031 /search /search/more /search/deep
+6-032 用:find/settled.ts#useSettled 看:find/results.tsx#data.terms
+6-033 用:d/find/sound.ts#soundsOf
+6-034 時:find.near 用:d/find/near.ts#nearest /search/photos
 6-035 看:find/page.tsx#useVoice(
+6-036 看:find/results.tsx#沒有完全符合 看:find/results.tsx#換一個短一點的詞
+6-037 /search/deep /courses/:id/said 看:find/results.tsx#t=${Math.floor(x.sec)}
+6-038 /ask/:kind/:id
 6-039 用:d/find/words.ts#searchLog /admin/search-log
+6-040 用:find/memory.ts#keepTyped 用:find/memory.ts#lastTyped
+6-041 用:kit/content/say.ts#lockText 看:kit/content/cards.tsx#lockText(t.gate)
+6-042 /centers/:id 用:centers/schedule.tsx#Schedule 用:centers/posters.tsx#Posters 用:centers/lessons.tsx#CenterLessonsTab 用:centers/posters.tsx#CenterAlbum
+6-043 時:albums.texts 用:d/centers/data.ts#postersOf /albums/search
+6-044 /centers/:id/lessons
+6-045 /follow /view 用:d/find/tally.ts#tallyOf
+6-046 用:centers/place.tsx#PlaceCard 看:centers/place.tsx#已複製地址 看:d/centers/page.ts#交通方式
 6-047 用:centers/parking-rows.tsx#ParkingRows /parking-lists
+6-048 看:centers/schedule.tsx#useSwipe 看:centers/schedule.tsx#PhotoViewer 用:centers/years.tsx#Years
+6-049 /centers/:id/lessons 看:centers/center-page.tsx#"replay"
+6-050 用:d/centers/data.ts#coursesOf /centers/:id/lessons
+6-051 看:kit/layers/stay.web.ts#box.scrollTop_=_to
+6-052 看:centers/center-page.tsx#ShareButton
+6-053 /centers/:id/info /centers/:id/photos/:use /centers/:id/schedules/:ym
+6-054 頁:/admin/center-tabs 看:d/centers/page.ts#center_tabs
+6-055 待:schedule 通:schedule_remind 時:notices.course
+6-056 /admin/schedules /admin/schedule-remind
+6-057 /admin/parking-lists /admin/parking-lists/:id
+6-058 /admin/centers /studio/slugs/:kind/:id
 6-059 用:d/find/tally.ts#tallyOf
+6-060 /courses/:id/join 用:d/orders/join.ts#join
+6-061 用:d/orders/tell.ts#tell 通:order
 6-062 /courses/:id/helper-invites 看:d/orders/join.ts#invite
+6-063 /orders 看:orders/mine.tsx#退回
+6-064 /orders/:id/cancel 用:orders/mine.tsx#cancelOrder
+6-065 通:order 通:reminder 時:notices.course
+6-066 /orders/review 看:orders/review.tsx#picked
+6-067 /courses/:id/roster 用:orders/roster-page.tsx#RosterPage
 6-068 /courses/:id/roster.csv
+6-069 /admin/reg-stats 用:d/orders/stats.ts#regStats
+6-070 用:d/orders/desk.ts#rulesOf /admin/review-rules
+6-071 用:d/orders/rules.ts#acceptInvite 用:d/catalog/access.ts#isOver
+6-072 用:d/orders/desk.ts#rulesOf 表:order_events
+6-073 用:d/orders/review.ts#reviewPage 用:d/orders/data.ts#addEvents
+6-074 看:d/orders/join.ts#已經報過的不受影響
 6-075 看:sh/gate.ts#founder 看:d/locker/quota.ts#founder 看:d/chat/people.ts#founder
+6-076 用:lists/add.tsx#AddButton /lists/:id/items 看:albums/viewer.tsx#加入清單 看:centers/center-page.tsx#kind:_"center" 看:recipes/recipe-page.tsx#kind:_"recipe" 看:locker/parts.tsx#kind:_"file"
+6-077 /lists/order /lists/:id/items/order /lists/:id/stats 用:lists/stats-sheet.tsx#StatsSheet
+6-078 用:lists/cover-sheet.tsx#CoverSheet 用:d/lists/data.ts#drawCover
 6-079 /lists/:id/share /lists/:id/copy
+6-080 看:lists/list-view.tsx#分享前先填會員編號
 6-081 看:d/lists/data.ts#badge 用:d/lists/data.ts#quotaOf
+6-082 用:d/lists/view.ts#listPage 看:lists/list-view.tsx#NameCard
+6-083 /admin/list-backdrops 用:d/lists/backdrops.ts#addBackdrop
+6-084 /albums/at 用:d/albums/book.ts#resolve
+6-085 用:d/albums/book.ts#sorted 用:d/albums/view.ts#albumAt
+6-086 看:albums/viewer.tsx#存到手機 看:albums/wall.tsx#chosen 看:kit/ui/lightbox.tsx#上一張
+6-087 用:d/albums/view.ts#shotInfo 看:d/albums/view.ts#拍攝地點 看:albums/info.tsx#複製圖上的字
 6-088 用:d/albums/view.ts#albumHome
+6-089 /albums/search 用:d/albums/texts.ts#saveImageRead
+6-090 用:albums/send.ts#sendShots 用:albums/sending.tsx#SendingBar /blocks/:id/photos
+6-091 /centers/:id/photos/:pid /blocks/:id/photos/order
+6-092 /blocks/:id/photos/:pid 看:d/centers/edit.ts#dropImages 時:media.trash
+6-093 /like /view 看:albums/viewer.tsx#likes
+6-094 看:albums/viewer.tsx#shots[at]?.video /photos/:id/video
 6-095 看:albums/wall.tsx#zoom
+6-096 /photos/:id /admin/centers
+6-097 /recipes 看:recipes/recipes-page.tsx#SEED
+6-098 /recipes/:id /recipes/:id/photos 用:recipes/body.tsx#RecipeBody
+6-099 /recipes/:id/review 通:recipe 待:recipe
+6-100 用:d/recipes/edit.ts#removeRecipe 用:d/recipes/kinds.ts#setKinds
 6-101 用:d/recipes/links.ts#recipeAt
 6-102 /recipes/:id/author 用:recipes/author-sheet.tsx#AuthorSheet
+6-103 用:d/recipes/links.ts#recipeOg
+6-104 /me 用:me/person-card.tsx#PersonCard 用:me/tiles.tsx#TileRows
+6-105 /me/history 用:d/home/me.ts#historyPage
+6-106 /me/likes
+6-107 /locker/tidy 用:locker/tidy-sheet.tsx#TidySheet 看:locker/mine-page.tsx#我的清單
+6-108 看:d/home/me.ts#me_tiles 頁:/admin/me-tiles
+6-109 /me/stage
+6-110 /notices/settings 用:notices/settings.tsx#NoticeSettings
+6-111 用:me/settings.tsx#SettingsPage 看:me/settings.tsx#字的大小
+6-112 看:me/settings.tsx#簡單畫面 用:kit/theme/fit.ts#SIMPLE_START
+6-113 用:kit/theme/fit.ts#fitOf 看:me/settings.tsx#文字加粗
+6-114 看:me/settings.tsx#深色
+6-115 用:kit/theme/layout-core.ts#layoutOf
 6-116 用:me/look-sheet.tsx#LookSheet
 6-117 看:app/shell/bars.tsx#viewAs
+6-118 /badges 用:achieve/badges-page.tsx#BadgesPage
+6-119 用:achieve/badge-mark.tsx#BadgeMark
+6-120 時:notices.monthly 用:d/notices/monthly-mail.ts#monthlyMail
+6-121 用:d/achieve/uses.ts#checkBadges 時:achieve.sweep 通:badge
+6-122 /admin/badges /admin/tasks/targets 看:admin/badges/verbs.ts#label
 6-123 看:d/achieve/facts.ts#lessons 用:d/achieve/badges.ts#badgeTargets
+6-124 頁:/admin/rank 看:d/achieve/rank.ts#settings("rank")
+6-125 用:kit/ui/rank-badge.tsx#RankBadge /people/:id 用:kit/skin/classic/profile.tsx#Profile
 6-126 用:d/home/team.ts#teamPage /me/team/:id/ask /me/team/:id/flower
 5-048 不做（看過就自動已讀）
 5-073 不做（全站沒有繳費；通知種類留給舊紀錄看）
