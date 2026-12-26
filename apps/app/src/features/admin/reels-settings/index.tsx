@@ -1,0 +1,42 @@
+/** 短影音設定：一支播多久、隔幾支插一頁、不要重複、推薦怎麼算。 */
+import { FormBlock, Fold, ListRow, Stepper, SwitchRow, Text } from "@kit/ui";
+import { REEL_LIMITS, type ReelRules } from "@shared/settings/watch.ts";
+import { SettingPage } from "../setting/page.tsx";
+import { type Group, MAIN, MORE } from "./rules.ts";
+
+type Change = (patch: Partial<ReelRules>) => void;
+export default function ReelsSettingPage() {
+  return (
+    <SettingPage<ReelRules> code="reels-settings">
+      {(v, set) => (
+        <>
+          {MAIN.map((g) => (
+            <FormBlock key={g.key} title={g.title} hint={g.sub || undefined}>
+              <Nums g={g} v={v} set={set} />
+              {g.key === "edm" ? <SwitchRow label="沒有寫日期的海報也可以出現" value={v.edmUndated} onChange={(edmUndated) => set({ edmUndated })} /> : null}
+              {g.key === "mix" ? <SwitchRow label="四大專區輪流出現" sub={v.zoneRotate ? "寰宇課程、教育中心、安麗官方、品牌館輪流播" : "不輪流，只照推薦的順序"} value={v.zoneRotate} onChange={(zoneRotate) => set({ zoneRotate })} /> : null}
+            </FormBlock>
+          ))}
+          <FormBlock title="推薦怎麼算" hint="平常不用動">
+            {MORE.map((g) => (
+              <Fold key={g.key} title={g.title} sub={g.sub}>
+                <Nums g={g} v={v} set={set} />
+              </Fold>
+            ))}
+          </FormBlock>
+          <FormBlock title="相關的設定">
+            <ListRow icon="ph-film-strip-fill" title="開場短影音" subtitle="每張大卡放 5 支代表短片" href="/admin/openers" />
+            <ListRow icon="people-outline" title="哪種身分多看什麼、少看什麼" subtitle="專區、系列、課程的播放頻率" href="/admin/audience" />
+            <ListRow icon="ph-film-slate-fill" title="短影音成效" subtitle="改完看看大家是不是比較不會滑走" href="/admin/reels-stats" />
+          </FormBlock>
+        </>
+      )}
+    </SettingPage>
+  );
+}
+function Nums({ g, v, set }: { g: Group; v: ReelRules; set: Change }) {
+  return g.rules.map((r) => {
+    const [min, max] = REEL_LIMITS[r.key];
+    return <Stepper key={r.key} label={r.label} hint={r.hint || undefined} value={v[r.key]} min={min} max={max} step={r.step} unit={r.unit} say={r.say && ((n) => r.say!(n) ?? `${n} ${r.unit}`)} onChange={(n) => set({ [r.key]: n })} />;
+  });
+}

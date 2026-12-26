@@ -9,6 +9,7 @@ import { useSession } from "@kit/session";
 import { useFloor } from "@kit/theme";
 import { shadow, video, z } from "@kit/theme/tokens.ts";
 import { useCcSync } from "../captions/sync.ts";
+import { useAgain } from "./again.ts";
 import { Captions } from "./captions.tsx";
 import { Blur, Controls, poke } from "./controls.tsx";
 import { useLockScreen } from "./lock-screen.web.ts";
@@ -65,6 +66,7 @@ export default function PlayerHost() {
 
   useWide(box);
   useLockScreen();
+  useAgain(reels);
   useCleanUp(view, mine, reels);
   const mount = useRef<HTMLDivElement>(null);
   useEffect(() => player.mount(mount.current), []);
