@@ -60,5 +60,6 @@
   // 程式知道自己是哪一版：上線紀錄、新版壞了自己換回上一版（domains/ops/release.ts）。
   "version_metadata": { "binding": "VERSION" },
   // 程式自動放到離資料庫最近的機房跑；圖片和程式檔由最前面那一層（edge/）在離會員最近的機房送。
-  "placement": { "mode": "smart" }
+  // 資料庫都在新加坡：程式也固定在旁邊跑（"smart" 要累積一陣子流量才會搬過去，剛上線那段會慢）。
+  "placement": { "region": "aws:ap-southeast-1" }
 }
