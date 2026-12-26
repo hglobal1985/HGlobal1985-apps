@@ -2,13 +2,15 @@
  * 右上角的分享：傳給朋友、複製網址、當面給他掃行動條碼。每一種可以分享的頁都用它。
  * 傳出去的文字照後台「分享文字」的格式；中心、食譜有自己的格式，用 say 給。
  */
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { frontStore } from "@kit/session";
+import { frontStore, useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, copyText, fullUrl, QrCode, shareIcon, shareLink, Text, TopBarButton } from "@kit/ui";
+import { inviteCodeOf, withInvite } from "@shared/invite.ts";
 import { DEFAULT_SHARE, shareText, type ShareTexts } from "@shared/share.ts";
 import { did } from "../achieve/did.ts";
+import { BindTick } from "../account/invite/bind-tick.tsx";
 
 export type ShareWhat = {
   title: string;
@@ -27,12 +29,27 @@ export function ShareButton(what: ShareWhat) {
     </>
   );
 }
-export function ShareSheet({ title, url, say, onShare, onClose }: ShareWhat & { onClose: () => void }) {
+/** children 放在最下面（邀請卡：誰用過、停用）。 */
+export function ShareSheet({ onClose, children, ...what }: ShareWhat & { onClose: () => void; children?: ReactNode }) {
+  const [bind, setBind] = useState(false);
+  const code = inviteCodeOf(useViewer());
+  // 邀請連結本來就會綁定，不用再勾
+  const own = /\/join\//.test(what.url);
+  return (
+    <BottomSheet title="分享" subtitle={what.title} onClose={onClose}>
+      <ShareBody {...what} url={own || !bind ? what.url : withInvite(fullUrl(what.url), code)} />
+      {own ? null : <BindTick value={bind} onChange={setBind} />}
+      {children}
+    </BottomSheet>
+  );
+}
+/** 行動條碼和兩顆按鈕；「邀請夥伴」那一頁直接放在畫面上。 */
+export function ShareBody({ title, url, say, onShare }: ShareWhat) {
   const { sp } = useTheme();
   const full = fullUrl(url);
   const words = () => (say ?? ((t: ShareTexts, u: string) => shareText(t, u, [title])))(frontStore.get().share ?? DEFAULT_SHARE, full);
   return (
-    <BottomSheet title="分享" subtitle={title} onClose={onClose}>
+    <>
       <View style={{ alignItems: "center", gap: sp(10), paddingVertical: sp(6) }}>
         <QrCode text={full} size={216} label={`${title}的行動條碼`} />
         <Text tone="muted" center>
@@ -42,6 +59,7 @@ export function ShareSheet({ title, url, say, onShare, onClose }: ShareWhat & { 
       <Button
         icon={shareIcon()}
         label="傳給朋友"
+        fullWidth
         onPress={() => {
           did("share");
           onShare?.();
@@ -53,12 +71,13 @@ export function ShareSheet({ title, url, say, onShare, onClose }: ShareWhat & { 
         variant="secondary"
         icon="link"
         label="複製網址"
+        fullWidth
         onPress={() => {
           did("copy_link");
           onShare?.();
           void copyText(full, "已複製網址");
         }}
       />
-    </BottomSheet>
+    </>
   );
 }
