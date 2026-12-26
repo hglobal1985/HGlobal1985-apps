@@ -8,7 +8,7 @@ import type { JoinPage } from "../../../../packages/shared/src/walk/order.ts";
 import { COURSE_CSS, HOME_CSS, REAL_CSS } from "../../../app/stage/view/real/css.ts";
 import { realCourse } from "../../../app/stage/view/real/course.ts";
 import { realHome } from "../../../app/stage/view/real/home.ts";
-import { type At, twDay } from "../shared.ts";
+import { type At, runNow, twDay } from "../shared.ts";
 import { type BootData, type ShellAssets, whoOf } from "./types.ts";
 
 type Ask = { path: string; search: string; at: At | null; boot: BootData | null; assets: Pick<ShellAssets, "icons">; ua: string; ms: number };
@@ -17,7 +17,7 @@ export function realOf({ path, search, at, boot, assets, ua, ms }: Ask, wrong: (
   const who = whoOf(boot);
   const styled = (css: string, html: string) => `<style>${(REAL_CSS + css).replace(/\n/g, "")}</style>${html}`;
   try {
-    const d = { icons: assets.icons ?? {}, ios: /iPhone|iPad|iPod|Macintosh/.test(ua), today: twDay(ms), tags: boot.front.ribbons, guest: who === "guest", unknown: who === "unknown" };
+    const d = { icons: assets.icons ?? {}, ios: /iPhone|iPad|iPod|Macintosh/.test(ua), today: twDay(ms), tags: boot.front.ribbons, guest: who === "guest", unknown: who === "unknown", skin: runNow(boot.festivals ?? [], ms)?.skin };
     const home = path === "/home" ? (boot.data["/home"] as HomePage | undefined) : undefined;
     if (home) return styled(HOME_CSS, realHome(home, d));
     const course = at?.kind === "course" ? (boot.data[`/courses/${at.id}`] as CoursePage | undefined) : undefined;

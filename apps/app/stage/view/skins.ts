@@ -1,0 +1,50 @@
+/**
+ * 別款佈景在「伺服器先畫的那一層」長什麼樣子：短影音舞台、其他頁的外框、先畫的首頁、訪客推薦加入會員頁（佈景第⑰樣）。
+ * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（run/head.ts）。
+ * App 裡的長相在 packages/kit/src/skin/<哪一款>，兩邊要一樣，換手時才不會跳。
+ */
+import { LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
+import { XMAS_HAT_ON } from "../../../../packages/shared/src/skins/xmas-moves.ts";
+import { HAT, SLEIGH } from "../../../../packages/shared/src/skins/xmas-pics.ts";
+import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "../../../../packages/shared/src/skins/xmas-sky.ts";
+import { treeXmasSvg } from "./tree-xmas.ts";
+
+const pic = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/ (?:style|class|data-x)="[^"]*"/g, ""))}")`;
+const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
+/** 一塊 180×180 的雪，上下左右接得起來：整片往下移一塊的高度，看起來就是一直在下雪。 */
+const snowy = (n: number, seed: number, r: number): string => {
+  const at = (i: number, k: number) => Math.abs(Math.sin((i + 1) * k + seed) * 43758.5) % 1;
+  return pic(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">${Array.from({ length: n }, (_, i) => `<circle cx="${Math.round(8 + at(i, 12.9) * 164)}" cy="${Math.round(8 + at(i, 78.2) * 164)}" r="${(r + at(i, 39.4) * r).toFixed(1)}" fill="#fff"/>`).join("")}</svg>`);
+};
+
+/** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
+export type StageSkin = { css: string; files: Record<string, string> };
+const xmas: StageSkin = {
+  files: { XTREE: treeXmasSvg(), SLEIGH },
+  css: `
+[data-skin=xmas] .nv{--g:${L.navBar}}.d[data-skin=xmas] .nv{--g:${D.navBar}}
+[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW)},var(--g)}.d[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW_DARK)},var(--g)}
+[data-skin=xmas]:not(.s) .nv u{background:#fff;color:#A31D28}
+[data-skin=xmas]:not(.s) .nv i{display:block;position:absolute;top:-4px;left:1px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
+.s[data-skin=xmas] .nv{--ln:${L.border};background:${strip(LIGHTS, "0 env(safe-area-inset-top,0px)")},var(--b)}.s.d[data-skin=xmas] .nv{--b:${D.bar};--ln:${D.border}}
+${XMAS_HAT_ON}
+[data-skin=xmas] .sh{--bg:${L.background};--ln:${L.border};--tk:${L.track};--sm:${L.surfaceMuted};--kb:${L.surfaceMuted}}.d[data-skin=xmas] .sh{--bg:${D.background};--sf:${D.surface};--ln:${D.border};--tk:${D.track};--sm:${D.surfaceMuted};--kb:${D.surfaceMuted}}
+[data-skin=xmas] .cd,[data-skin=xmas] .kc,[data-skin=xmas] .cr>a{border-radius:20px}
+svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas] .tr>svg:first-child:not(:last-child),[data-skin=xmas] .tg>svg:first-child:not(:last-child){display:none}
+[data-skin=xmas] .nt{--pc:#F5C842;position:relative;overflow:hidden;background:${XMAS_NIGHT};color:#fff}[data-skin=xmas] .nt>*{position:relative}[data-skin=xmas] .nt .m{color:#fff}
+[data-skin=xmas] .nt:before{content:"";position:absolute;inset:0;background:${strip(LIGHTS)},${pic(XMAS_MOON)} right 10px top 6px/56px 56px no-repeat,${pic(XMAS_STARS)} 0 0/100% 90px no-repeat,${pic(XMAS_HILLS)} 0 100%/100% 40px no-repeat}
+[data-skin=xmas] .pm{background:linear-gradient(#10273F,#1B4059 46%,#3A6E92);color:#fff}
+[data-skin=xmas] .pm u{background:#FFEDB5;box-shadow:0 0 0 calc(18*var(--s)) #FFEDB524}[data-skin=xmas] .pm .cl{display:none}
+[data-skin=xmas] .pm .hl path{fill:#7FA9C4}[data-skin=xmas] .pm .hl path+path{fill:#F4F9FD}
+[data-skin=xmas] .tr2{background-image:url(__XTREE__)}
+[data-skin=xmas] .tr2 b{box-shadow:inset calc(-5*var(--s)) calc(-6*var(--s)) calc(12*var(--s)) #0003}
+[data-skin=xmas] .go2 button{background:#C8303B}[data-skin=xmas] .go2 small{color:#1B4059}
+[data-skin=xmas] .sg.lt .tp{color:#fff}[data-skin=xmas] .sg.lt .tp .on:after{background:#fff}
+[data-skin=xmas] .pm:before,[data-skin=xmas] .pm:after{content:"";position:absolute;z-index:1;pointer-events:none;left:0;right:0;top:-180px;bottom:0;background:${snowy(9, 3, 1.6)}}
+[data-skin=xmas] .pm:after{background-image:${snowy(6, 8, 2.6)};background-position:70px 30px}
+[data-skin=xmas] .pm h2:before{content:"";position:absolute;left:0;top:-62px;width:128px;height:38px;background:url(__SLEIGH__) 0 0/100% 100% no-repeat;transform:translateX(-140px)}
+@media(prefers-reduced-motion:no-preference){[data-skin=xmas] .pm.cu:before{animation:xfl 9s linear infinite}[data-skin=xmas] .pm.cu:after{animation:xfl 5.5s linear infinite}@keyframes xfl{to{transform:translateY(180px)}}
+[data-skin=xmas] .pm.cu h2:before{animation:xsl 11s linear 1.2s infinite}@keyframes xsl{0%{transform:translate(-140px,26px) rotate(-6deg)}30%{transform:translate(38vw,0) rotate(-1deg)}60%,100%{transform:translate(110vw,20px) rotate(5deg)}}}
+`,
+};
+export const STAGE_SKINS: Record<string, StageSkin> = { xmas };

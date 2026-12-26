@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { buildStage } from "../stage/build.mjs";
 import { fold } from "./fold.mjs";
-import { kindsMap, pagesMap } from "./pages-map.mjs";
+import { kindsMap, pagesMap, skinsMap } from "./pages-map.mjs";
+import { STAGE_SKINS } from "../stage/view/skins.ts";
 import { HELPERS, slim, SLIM_KEY } from "./slim.mjs";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -87,7 +88,8 @@ export async function build({ out = join(HERE, "../learn/dist"), v = sha(), mini
   const chunks = [...code.files].filter(([f]) => f !== entry).map(([, text]) => text);
   const pages = pagesMap(code.files.get(entry), chunks).map(([re, list]) => [re, list.map(tidy)]);
   const kinds = Object.fromEntries(Object.entries(kindsMap(chunks)).map(([k, list]) => [k, list.map(tidy)]));
-  const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages, kinds } });
+  const skins = Object.fromEntries(Object.entries(skinsMap(code.files.get(entry), chunks, Object.keys(STAGE_SKINS))).map(([k, list]) => [k, list.map(tidy)]));
+  const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages, kinds, skins } });
   const all = walk(out);
   const total = all.reduce((n, f) => n + statSync(f).size, 0) / 1024 / 1024;
   return { v, js: js.map(tidy), css: css.map(tidy), pages, stage, firstKb: kb, files: all.length, totalMb: total };

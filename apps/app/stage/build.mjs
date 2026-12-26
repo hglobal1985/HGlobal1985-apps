@@ -21,6 +21,7 @@ import { DOWN_SCRIPT, offlinePage } from "../../learn/src/shell/down.ts";
 import { CSS } from "./view/all-css.ts";
 import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
+import { STAGE_SKINS } from "./view/skins.ts";
 import { treeSvg } from "./view/tree.ts";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
@@ -49,13 +50,19 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const squeeze = async (s) => (await transform(s, { loader: "css", minify: true, target: ["safari14", "chrome90"] })).code.trim();
   const [css, frameCss] = await Promise.all([squeeze(CSS.replace("__TREE__", tree)), squeeze(NAV_CSS + FRAME_CSS)]);
   const [js, alone, head, frameJs, guide] = await Promise.all([pack("run/main.ts", { __STAGE_CSS__: '""' }, { minify }), pack("run/main.ts", { __STAGE_CSS__: JSON.stringify(css) }, { minify }), pack("run/head.ts"), pack("run/frame.ts"), pack("guide/boot.ts")]);
+  // 別款佈景：過節的那幾天，伺服器才會把這些放進網頁（apps/learn/src/shell/fest.ts）。
+  const skins = {};
+  for (const [id, x] of Object.entries(STAGE_SKINS)) {
+    const text = Object.entries(x.files).reduce((t, [name, svg]) => t.replaceAll(`__${name}__`, save(`${id}-${name.toLowerCase()}`, svg, "svg")), x.css);
+    skins[id] = { css: await squeeze(text), guide: await pack(`guide/boot-${id}.ts`) };
+  }
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
   writeFileSync(join(out, "sw-off.js"), await pack("../sw/off.ts", {}, { minify }));
-  const hashes = [head, js, frameJs, guide, TELEGRAM_BOOT, DOWN_SCRIPT].map(csp);
+  const hashes = [head, js, frameJs, guide, ...Object.values(skins).map((x) => x.guide), TELEGRAM_BOOT, DOWN_SCRIPT].map(csp);
   // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
   const icons = iconMap(usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]));
-  const shell = { v, css, js, frameCss, frameJs, head, guide, hashes, icons, stage: save("stage", alone), hls, app };
+  const shell = { v, css, js, frameCss, frameJs, head, guide, skins, hashes, icons, stage: save("stage", alone), hls, app };
   writeFileSync(join(out, "shell.json"), JSON.stringify(shell));
   return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "離線程式": kb(readFileSync(join(out, "sw.js"))), "串流播放程式": kb(readFileSync(join(out, hls))) } };
 }

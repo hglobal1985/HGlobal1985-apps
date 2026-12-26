@@ -30,6 +30,14 @@ function partsIn(texts, mark) {
 }
 /** 短網址（/013/5、/TW1234567…）要伺服器查過才知道是哪一種頁：每一種各要哪些檔（src/shell/short.tsx）。 */
 export const kindsMap = (chunks) => partsIn(chunks, /\blocker:\w+\(\(\)=>r\(d\[/);
+/** 別款佈景要先抓的檔：那一款自己的，加上首頁先看到的三塊。沒有就是空的。 */
+export function skinsMap(entry, chunks, ids) {
+  return Object.fromEntries(ids.map((id) => {
+    const own = partsIn([entry], new RegExp(`\\b${id}:\\w+\\(\\(\\)=>r\\(d\\[`))[id] ?? [];
+    const parts = partsIn(chunks, new RegExp(`\\bid:"${id}",name:[^}]{1,120}slogan:`));
+    return [id, [...new Set([...own, ...(parts.home ?? []), ...(parts.today ?? []), ...(parts.continue ?? [])])]];
+  }));
+}
 /** 回傳 [網址的比對式, 檔案網址[]][]，越明確的越前面。entry＝第一包；chunks＝其他每一包（後台的頁登記在其中一包，見 features/admin/pages.tsx）。 */
 export function pagesMap(entry, chunks) {
   const main = filesIn(entry, "./(tabs)/home.tsx");

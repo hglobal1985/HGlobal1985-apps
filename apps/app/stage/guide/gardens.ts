@@ -22,18 +22,21 @@ export type Garden = {
   back: (k: Plants, put: Put) => string;
   front: (k: Plants, put: Put) => string;
   strip: (k: Plants, put: Put) => string;
+  /** 拱門上緣再加一層（耶誕：積雪）。 */ cap?: string;
+  /** 門開了以後長出來的；沒給就是小樹苗。 */ sprout?: string;
 };
 
 /**
  * 三種主題的架構完全一樣，但**各自獨立、元素不混合**（杜杜龍 2026-12-23）：綠櫻桃園只有綠櫻桃、紫錐花園只有紫錐花、白杭菊花海只有白杭菊
  * （共用的只有青草、大門、天空）。位置都在 make()，各主題只給自己的植物。
  */
-type Theme = Omit<Garden, "name" | "far" | "mid" | "back" | "front" | "strip"> & {
+export type Theme = Omit<Garden, "name" | "far" | "mid" | "back" | "front" | "strip"> & {
   /** 遠方山坡。 */ far: (k: Plants, i: number) => string;
   /** 門兩側最大的主角。 */ big: (k: Plants, i: number) => string;
   /** 山坡上一排排的小花（沒有就是整片草地）。 */ field?: (k: Plants, r: number) => string;
   /** 門後的一排（i＝第幾棵）。 */ tall: (k: Plants, i: number) => string;
-  /** 門兩邊的盆栽或籃子。 */ side: (k: Plants) => string;
+  /** 門兩邊的盆栽或籃子（i＝0 左、1 右）。 */ side: (k: Plants, i: number) => string;
+  /** 點綴的草；沒給就是青草。 */ grass?: (k: Plants) => string;
   /** 前排、點綴、畫面最下面一整排。 */ main: (k: Plants, i: number) => string;
   small: (k: Plants, i: number) => string;
   low: (k: Plants, i: number) => string;
@@ -43,9 +46,9 @@ const zoom = (s: number, body: string) => `<g transform="scale(${s})">${body}</g
 /** 畫面最下面那一排的位置：手機看得到中間 0～390，左右多種一些給平板、電腦（超出畫面的不會畫）。 */
 const STRIP = Array.from({ length: 58 }, (_, i) => -450 + i * 23);
 
-const make = (t: Theme): Garden => ({
+export const make = (t: Theme, name = GARDEN_NAMES.find((n) => n.key === t.key)?.label ?? ""): Garden => ({
   ...t,
-  name: GARDEN_NAMES.find((n) => n.key === t.key)!.label,
+  name,
   far: (k, put) => row([-420, -330, -250, -170, -20, 84, 276, 380, 520, 610, 700], (x, i) => put(x, 250, 1, t.far(k, i), false)),
   mid: (k, put, [from, to]) => {
     const rows = t.field
@@ -56,14 +59,14 @@ const make = (t: Theme): Garden => ({
   },
   back: (k, put) => row([-425, -380, -335, -290, -250, -205, -160, -115, -70, -30, 10, 48, 82, 280, 314, 352, 392, 436, 480, 525, 570, 615, 660, 705, 750], (x, i) => put(x, 326, 0.98 + (i % 3) * 0.12, t.tall(k, i))),
   front: (k, put) => {
-    put(93, 348, 1, t.side(k), false);
-    put(267, 348, 1, t.side(k), false);
+    put(93, 348, 1, t.side(k, 0), false);
+    put(267, 348, 1, t.side(k, 1), false);
     row([-415, -370, -325, -280, -235, -190, -145, -100, -60, -26, 6, 32, 58, 302, 330, 356, 386, 420, 460, 505, 550, 595, 640, 685], (x, i) => put(x, 354 + (i % 3) * 6, 1, t.main(k, i)));
-    row([-350, -260, -170, -80, -8, 20, 46, 72, 290, 316, 344, 372, 440, 530, 620], (x, i) => put(x, 380 + (i % 2) * 5, 1, i % 3 === 1 ? k.grass() : t.small(k, i)));
+    row([-350, -260, -170, -80, -8, 20, 46, 72, 290, 316, 344, 372, 440, 530, 620], (x, i) => put(x, 380 + (i % 2) * 5, 1, i % 3 === 1 ? (t.grass?.(k) ?? k.grass()) : t.small(k, i)));
     return "";
   },
   strip: (k, put) => {
-    row(STRIP, (x, i) => (i % 2 ? put(x, 104, 1.1, k.grass(), i % 4 === 1) : ""));
+    row(STRIP, (x, i) => (i % 2 ? put(x, 104, 1.1, t.grass?.(k) ?? k.grass(), i % 4 === 1) : ""));
     row(STRIP, (x, i) => put(x + 6, 102 + (i % 2) * 4, 1, t.low(k, i)));
     return "";
   },
