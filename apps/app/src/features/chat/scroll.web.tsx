@@ -88,7 +88,7 @@ export function Scroller({ ref, children, turn, start, onTop, onAway, label }: S
       ro.disconnect();
       for (const k of ["touchmove", "wheel"]) el.removeEventListener(k, mark);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在打開、回到這一頁時接一次；裡面讀的都是最新的
+    // eslint-disable-next-line hooks/exhaustive-deps -- 只在打開、回到這一頁時接一次；裡面讀的都是最新的
   }, []);
   useImperativeHandle(ref, () => ({
     toEnd: (smooth) => {

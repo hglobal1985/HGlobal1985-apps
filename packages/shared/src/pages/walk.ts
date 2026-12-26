@@ -11,6 +11,7 @@ export const walkPages: AdminPage[] = [
   { code: "list-limits", room: "look", title: "清單份數", path: "/admin/list-limits", roles: SUPER, words: "我的最愛 清單 數量 上限 解鎖 徽章", hint: "每人可以建立幾份清單，拿到哪些徽章可以多幾份", icon: "ph-list-plus", old: ["/admin/list-unlocks"] },
   { code: "center-tabs", room: "look", title: "中心頁分頁", path: "/admin/center-tabs", roles: SUPER, words: "中心 分頁 課表 EDM 重播 附件 相簿 順序 名稱", hint: "中心頁上面幾個分頁的名字、順序、要不要顯示", icon: "ph-rows" },
   { code: "heads", room: "look", title: "找課的標題列", path: "/admin/heads", roles: SUPER, words: "找課 標題 順序 名稱 色帶 分區 首頁", hint: "找課頁和首頁捷徑有哪幾列、叫什麼、照什麼順序", icon: "ph-list" },
+  { code: "me-tiles", room: "look", title: "「我的」的格子", path: "/admin/me-tiles", roles: SUPER, words: "我的 功能 格子 快捷 按鈕 順序 身分 訪客", hint: "每一種身分在「我的」最上面看到哪四格、其他照什麼順序", icon: "ph-squares-four" },
   { code: "tasks", room: "look", title: "三件小事", path: "/admin/tasks", roles: HQ, words: "任務 每天 小事 目標 分鐘 預覽 澆水", hint: "每位會員每天看到哪幾件事、給誰看、什麼時候出現", icon: "ph-check-circle" },
   { code: "badges", room: "look", title: "學習成就與徽章", path: "/admin/badges", roles: HQ, words: "徽章 成就 任務 條件 解鎖 抽選 影片", hint: "做到什麼可以拿到哪一枚徽章", icon: "ph-medal", old: ["/admin/achievements"] },
   { code: "rank", room: "look", title: "排行榜", path: "/admin/rank", roles: SUPER, words: "排行 名次 學習時數 中心 平均", hint: "要不要開、列前幾名、幾人以上的中心才排平均", icon: "ph-trophy" },

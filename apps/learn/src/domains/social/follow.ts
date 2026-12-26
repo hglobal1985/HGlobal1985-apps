@@ -7,7 +7,8 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, many, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
-import { type Routes, post } from "../../kernel/router.ts";
+import { type Routes, get, post } from "../../kernel/router.ts";
+import type { Followers } from "../../shared.ts";
 import { track } from "../achieve/uses.ts";
 import { fileSpot } from "../locker/spot.ts";
 import { type FollowKind, announceFollow } from "../notices/subs.ts";
@@ -63,4 +64,23 @@ async function view(c: Ctx): Promise<{ ok: true }> {
   if (kind === "center" || kind === "series") track(c, `${kind}_page`);
   return { ok: true };
 }
-export const followRoutes: Routes = [post("/follow", "member", follow, { calm: true }), post("/view", "guest", view, { calm: true })];
+/** 訂閱的人：最新的在前面，最多 100 位（人數照實寫全部的）。 */
+async function followers(c: Ctx): Promise<Followers> {
+  const kind = c.q("kind") as FollowKind;
+  const id = c.q("id") ?? "";
+  if (!FOLLOWS.includes(kind) || !id) return fail(400, "bad_follow", "少了編號");
+  const [all, some] = await many<[{ n: number }, { m: string }]>(
+    c.db,
+    st(c.db, "SELECT COUNT(*) AS n FROM follows WHERE kind = ? AND target_id = ?", kind, id),
+    st(c.db, "SELECT member_id AS m FROM follows WHERE kind = ? AND target_id = ? ORDER BY at DESC LIMIT 100", kind, id),
+  );
+  const cards = await c.roster.cards(some.map((x) => x.m));
+  return {
+    n: all[0]?.n ?? 0,
+    items: some.flatMap(({ m }) => {
+      const x = cards.get(m);
+      return x && x.state !== "gone" ? [{ id: x.id, code: x.code, name: x.name, avatar: x.avatar, rankName: x.rankName, badge: x.badge, center: x.center }] : [];
+    }),
+  };
+}
+export const followRoutes: Routes = [get("/followers", "guest", followers), post("/follow", "member", follow, { calm: true }), post("/view", "guest", view, { calm: true })];

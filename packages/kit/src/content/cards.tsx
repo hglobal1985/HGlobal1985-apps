@@ -22,19 +22,25 @@ import { amountText, courseLines, lessonLines, lessonTime, lockText, stepText, w
 
 type Common = { href?: string; onPress?: () => void; /** 右邊的按鈕（加到清單、⋯）。 */ action?: ReactNode; progress?: number };
 
+/** 橫的一列左邊封面多寬。字放得很大時封面不跟著放大：位置留給字，才不會一行只剩一個字。 */
+const useSide = (): number => {
+  const { sz, big } = useTheme();
+  return big ? 108 : sz(118);
+};
 function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: string; meta?: string; lines?: number; dim?: boolean }) {
+  const { big } = useTheme();
   return (
     <>
-      <Text bold lines={lines} tone={dim ? "muted" : "default"}>
+      <Text bold lines={big ? 6 : lines} tone={dim ? "muted" : "default"}>
         {title}
       </Text>
       {sub ? (
-        <Text variant="callout" tone="muted" lines={1}>
+        <Text variant="callout" tone="muted" lines={big ? 3 : 1}>
           {sub}
         </Text>
       ) : null}
       {meta ? (
-        <Text variant="caption" tone="muted" lines={1}>
+        <Text variant="caption" tone="muted" lines={big ? 3 : 1}>
           {meta}
         </Text>
       ) : null}
@@ -68,11 +74,12 @@ function Frame({ href, onPress, label, children, action }: Omit<Common, "progres
 }
 /** 橫的一列：左邊封面、中間兩三行字、右邊按鈕。 */
 function Line({ href, onPress, action, cover, label, children, highlight }: Omit<Common, "progress"> & { cover: ReactNode; label?: string; children: ReactNode; highlight?: boolean }) {
-  const { c, sz, sp } = useTheme();
+  const { c, sp } = useTheme();
+  const side = useSide();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} label={label} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(7) }}>
-        <View style={{ width: sz(118) }}>{cover}</View>
+        <View style={{ width: side }}>{cover}</View>
         <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
       </Press>
       {action}
@@ -102,20 +109,20 @@ export function CourseTile({ card, width = 200, ratio = 16 / 9, title, brief, hr
   );
 }
 export function CourseLine({ card, href = card.path, highlight, ...rest }: Common & { card: CourseCard; highlight?: boolean }) {
-  const { sz } = useTheme();
+  const side = useSide();
   const day = today();
   return (
-    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={sz(118)} radius={10} when={tagOf(card, day)} lock={lockText(card.gate)} progress={rest.progress} />}>
+    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={side} radius={10} when={tagOf(card, day)} lock={lockText(card.gate)} progress={rest.progress} />}>
       <Words title={card.title} {...courseLines(card, day)} />
     </Line>
   );
 }
 export function LessonLine({ row, href, where, highlight, ...rest }: Common & { row: LessonRow; /** false＝已經在那門課裡，不用再寫課名。 */ where?: boolean; highlight?: boolean }) {
-  const { sz } = useTheme();
+  const side = useSide();
   const { sub, meta } = lessonLines(row, where);
   const lock = lockText(row.gate);
   return (
-    <Line href={href ?? (rest.onPress ? undefined : row.no ? `${row.course.path}?${row.no}` : row.course.path)} highlight={highlight} {...rest} cover={<Cover pic={row.pic} title={row.title} w={sz(118)} radius={10} time={lessonTime(row)} lock={lock} progress={rest.progress} />}>
+    <Line href={href ?? (rest.onPress ? undefined : row.no ? `${row.course.path}?${row.no}` : row.course.path)} highlight={highlight} {...rest} cover={<Cover pic={row.pic} title={row.title} w={side} radius={10} time={lessonTime(row)} lock={lock} progress={rest.progress} />}>
       <Words title={row.title} sub={sub} meta={meta} />
       <Step gate={row.gate} />
     </Line>
@@ -178,6 +185,7 @@ const KIND_ICON: Partial<Record<Tile["kind"], IconName>> = { person: "person", f
 /** 清單、搜尋結果、最近看過：什麼內容都是這一種長相。 */
 export function TileLine({ tile: t, href = t.path, highlight, kind = true, note, ...rest }: Common & { tile: Tile; highlight?: boolean; /** 要不要標「課程、中心…」。 */ kind?: boolean; /** 多一行小字（清單主人寫的備註）。 */ note?: string }) {
   const { c, sz } = useTheme();
+  const side = useSide();
   const round = t.kind === "person";
   const lock = lockText(t.gate);
   const label = kind && t.kind !== "lesson" ? TILE_LABEL[t.kind] : "";
@@ -194,7 +202,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
             </View>
           </View>
         ) : (
-          <Cover pic={t.pic} title={t.title} tint={t.tint} w={sz(118)} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" ? soon(t.on) : null} />
+          <Cover pic={t.pic} title={t.title} tint={t.tint} w={side} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" ? soon(t.on) : null} />
         )
       }
     >

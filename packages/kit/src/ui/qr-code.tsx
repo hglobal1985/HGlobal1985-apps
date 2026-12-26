@@ -8,6 +8,8 @@ import { lazyPart } from "./lazy.tsx";
 import type { QrProps } from "./qr-draw.tsx";
 
 const Draw = lazyPart(() => import("./qr-draw.tsx"));
+/** 先把畫條碼的程式下載好：到了會場沒有網路，通行證照樣畫得出來。 */
+export const warmQr = Draw.load;
 export function QrCode(p: QrProps) {
   useKeepAwake();
   const size = p.size ?? 220;

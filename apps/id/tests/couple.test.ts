@@ -75,9 +75,10 @@ test("會員編號一天最多自己改 3 次；格式不對說清楚；非安�
   for (const n of ["2000001", "2000002", "2000003"]) await me.ok("me/numbers", { numbers: [n] });
   await me.no("me/numbers", { numbers: ["2000004"] }, "number_edit_limit");
   w.clock.tick(86_401);
-  await me.ok("me/numbers", { numbers: ["2000004", { country: "HK", number: "55" }] });
+  await me.ok("me/numbers", { numbers: ["2000004", { country: "HK", number: "55555" }] });
   assert.deepEqual(codes(w, "newbie"), ["TW1000009:old:0", "TW2000001:old:0", "TW2000002:old:0", "TW2000003:old:0", "TW2000004:number:1"]);
   assert.match((await me.no("me/numbers", { numbers: ["012"] }, "invalid_field")).message, /0 開頭/);
+  assert.match((await me.no("me/numbers", { numbers: ["8"] }, "invalid_field")).message, /至少有三個數字/);
   await (await as(w, "outsider")).no("me/numbers", { numbers: ["123"] }, "not_editable");
 });
 
