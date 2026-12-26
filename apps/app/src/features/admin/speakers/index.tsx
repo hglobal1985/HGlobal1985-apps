@@ -23,7 +23,7 @@ export default function Speakers() {
   const items = data?.items ?? [];
   const one = items.find((x) => x.id === open);
   return (
-    <AdminScreen code="speakers" count={data?.items.length} width="read" onRefresh={reload}>
+    <AdminScreen code="speakers" count={data?.hints.length || undefined} sub={items.length ? `一共 ${items.length} 位` : undefined} width="read" onRefresh={reload}>
       {!data ? (
         fail ? (
           <ErrorView fail={fail} onRetry={reload} />
