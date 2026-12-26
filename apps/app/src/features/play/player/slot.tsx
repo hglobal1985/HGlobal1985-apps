@@ -32,7 +32,7 @@ export type SlotProps = {
   ready: { lesson: string; seconds: number; pct: number } | null;
   onPlay: () => void;
   /** 沒有影片的課：封面和這幾張活動照片輪流出現。 */
-  more?: readonly Pic[];
+  more?: { list: readonly Pic[]; sec: number };
   /** 不能看：蓋上半透明的鎖、原因和按鈕。 */
   lock?: ReactNode;
   /** 封面上面另外放的東西（看海報）。 */
@@ -60,7 +60,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
       <View ref={box} collapsable={false} style={{ [lock ? "minHeight" : "height"]: stageHeight(width, see, now ?? ratio), overflow: "hidden", backgroundColor: "black" }}>
         <Blur src={pic?.src ?? null} />
         <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear />
-        {more?.length && !lock ? <Turning list={more} w={Math.min(960, width)} /> : null}
+        {more?.list.length && !lock ? <Turning {...more} w={Math.min(960, width)} /> : null}
         {lock}
         {ready && !lock ? (
           <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />
@@ -81,11 +81,11 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
     </View>
   );
 }
-/** 一張 4 秒，慢慢換過去；第一輪先看到的是底下的封面。前後兩張才畫，照片多也不重。 */
-function Turning({ list, w }: { list: readonly Pic[]; w: number }) {
+/** 每 sec 秒慢慢換一張；第一輪先看到的是底下的封面。前後兩張才畫，照片多也不重。 */
+function Turning({ list, sec, w }: { list: readonly Pic[]; sec: number; w: number }) {
   const now = useTurn(true);
   const [first] = useState(now); // 全站同一個時鐘，從打開這一頁的那一刻算起
-  const n = Math.floor((now - first) / 4) % (list.length + 1);
+  const n = Math.floor((now - first) / sec) % (list.length + 1);
   return list.map((p, i) =>
     i + 1 === n || i + 1 === n + 1 || i + 1 === n - 1 || (n === 0 && i === list.length - 1) ? (
       <View key={p.src} style={[{ position: "absolute", inset: 0, backgroundColor: "black", opacity: i + 1 === n ? 1 : 0, transitionProperty: "opacity", transitionDuration: "600ms" } as object, through]}>

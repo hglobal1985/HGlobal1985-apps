@@ -15,7 +15,7 @@ import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
 import { albumPath, CenterAlbum, Posters } from "./posters.tsx";
 import { Schedule } from "./schedule.tsx";
-import { addPhotos } from "./upload.ts";
+import { addPhotos, addShots } from "./upload.ts";
 
 /** 同一次打開 App，同一個中心都從同一張照片開始；不同次打開不一樣。 */
 const DICE = Math.random();
@@ -32,7 +32,7 @@ export default function CenterPage({ id }: ShortProps) {
       </Screen>
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
-  const fab = !d.edit ? undefined : now === "edm" ? <Fab label="海報" say="上傳活動海報" onPress={() => void addPhotos(url, "edm")} /> : now === "album" ? <Fab label="照片" say="上傳中心的照片" onPress={() => void addPhotos(url, "cover")} /> : undefined;
+  const fab = !d.edit ? undefined : now === "edm" ? <Fab label="海報" say="上傳活動海報" onPress={() => void addPhotos(url, "edm")} /> : now === "album" ? <Fab label="照片" say="上傳中心的照片" onPress={() => void addShots(url)} /> : undefined;
   return (
     <Screen title={d.name} up="/find?head=centers" width="wide" onRefresh={reload} right={<ShareButton title={d.name} url={d.path} />} fab={fab}>
       <PageHead

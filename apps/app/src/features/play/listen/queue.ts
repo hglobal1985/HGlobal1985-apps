@@ -5,7 +5,7 @@
  */
 import type { HeardList } from "@shared/watch/listen.ts";
 import { freshHeard, type Heard, hearLater, hearNow, lastHeard, nextHeard } from "@shared/watch/listen.ts";
-import { api, errorText, RequestError, withQuery } from "@kit/data";
+import { api, errorText, withQuery } from "@kit/data";
 import { createStore, kv } from "@kit/store";
 import { flashText, showFlash, undoBar } from "@kit/ui";
 import { clock, player, playing } from "../player/store.ts";
@@ -108,7 +108,7 @@ export async function toPhone(list: readonly Heard[]): Promise<void> {
   for (const h of todo) {
     await saveSound(h).then(
       () => (ok += 1),
-      (e: unknown) => (why = e instanceof RequestError || !(e instanceof Error) ? errorText(e) : e.message),
+      (e: unknown) => (why = errorText(e)),
     );
   }
   if (ok) showFlash({ title: ok === 1 && todo.length === 1 ? "存到手機了" : `${ok} 筆存到手機了`, body: why || "沒有網路也能聽", icon: "headset-outline" });

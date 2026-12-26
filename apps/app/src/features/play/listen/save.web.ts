@@ -4,7 +4,7 @@
  */
 import type { PlayInfo } from "@shared/watch/course.ts";
 import type { Heard } from "@shared/watch/listen.ts";
-import { api, apiUrl, mine } from "@kit/data";
+import { api, mine, RequestError } from "@kit/data";
 import { OF, SOUNDS } from "@kit/data/shelf-rules.ts";
 import { createStore, kv } from "@kit/store";
 
@@ -38,9 +38,8 @@ export async function saveSound(h: Heard): Promise<void> {
   mark(id, 0);
   try {
     const [info, { url }] = await Promise.all([api<PlayInfo>("GET", `/lessons/${id}/play?on=${encodeURIComponent(h.course)}`), api<{ url: string }>("GET", `/lessons/${id}/sound`)]);
-    const full = url.startsWith("/") ? new URL(url, apiUrl("/")).href : url;
-    const res = await fetch(full, { credentials: url.startsWith("/") ? "include" : "omit" });
-    if (res.status !== 200 || !res.body) throw new Error("聲音檔下載不了，請再試一次");
+    const res = await fetch(url, { credentials: url.startsWith("/") ? "include" : "omit" });
+    if (res.status !== 200 || !res.body) throw new RequestError("聲音檔下載不了，請再試一次", 0);
     const total = Number(res.headers.get("content-length")) || 0;
     let had = 0;
     const count = new TransformStream<Uint8Array, Uint8Array>({
@@ -60,7 +59,7 @@ export async function saveSound(h: Heard): Promise<void> {
   } catch (e) {
     mark(id, null);
     void dropSound([id]);
-    throw (e as { name?: string }).name === "QuotaExceededError" ? new Error("手機的空間不夠了，刪掉一些再存") : e;
+    throw (e as { name?: string }).name === "QuotaExceededError" ? new RequestError("手機的空間不夠了，刪掉一些再存", 0) : e;
   }
 }
 export async function dropSound(ids: readonly string[]): Promise<void> {

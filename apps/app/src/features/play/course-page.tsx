@@ -95,7 +95,7 @@ function Course({ page, search }: { page: Page; search: string }) {
       ratio={now?.media ? (now.pic?.ratio ?? null) : null}
       ready={can && { lesson: can.id, seconds: can.seconds, pct: can.my?.done ? 0 : (can.my?.pct ?? 0) }}
       onPlay={() => can && play(can)}
-      more={page.lessons.some((x) => x.media) ? undefined : page.photos.flatMap((x) => x.pics).slice(0, 8)}
+      more={page.lessons.some((x) => x.media) ? undefined : { list: page.photos.flatMap((x) => x.pics).slice(0, 8), sec: page.photoSec }}
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
