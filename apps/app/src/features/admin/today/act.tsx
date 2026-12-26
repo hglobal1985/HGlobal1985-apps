@@ -8,28 +8,30 @@ import { without, type Task } from "./model.ts";
 
 export const TODAY = "/admin/today";
 const again = () => refresh(TODAY, "/todos");
+type What = Pick<Task, "key" | "title">;
 
-async function send(t: Task, b: TodoButton, extra?: Record<string, string>): Promise<void> {
-  const r = await mutate<TodayPage, { undo?: UndoInfo } | undefined>(TODAY, (d) => without(d, t.key), () => api(b.method ?? "POST", b.path, { ...b.body, ...extra }));
+async function send(from: string, t: What, b: TodoButton, extra?: Record<string, string>): Promise<void> {
+  const r = await mutate<TodayPage, { undo?: UndoInfo } | undefined>(from, (d) => without(d, t.key), () => api(b.method ?? "POST", b.path, { ...b.body, ...extra }));
   if (r?.undo) undoBar(r.undo, again);
   else flashText(`已${b.label}`);
   void refresh("/todos");
 }
-export function useAct(): { press: (t: Task, b: TodoButton) => void; sheet: ReactNode } {
-  const [ask, setAsk] = useState<{ t: Task; b: TodoButton } | null>(null);
-  const press = (t: Task, b: TodoButton) => (b.ask ? setAsk({ t, b }) : void send(t, b).catch((e) => flashText(errorText(e), "bad")));
-  return { press, sheet: ask ? <Ask {...ask} onClose={() => setAsk(null)} /> : null };
+/** from＝畫面上這一疊是哪一支查詢來的：管理中心的「今天」，或通知頁的「要你處理的事」（/todos）。 */
+export function useAct(from = TODAY): { press: (t: What, b: TodoButton) => void; sheet: ReactNode } {
+  const [ask, setAsk] = useState<{ t: What; b: TodoButton } | null>(null);
+  const press = (t: What, b: TodoButton) => (b.ask ? setAsk({ t, b }) : void send(from, t, b).catch((e) => flashText(errorText(e), "bad")));
+  return { press, sheet: ask ? <Ask from={from} {...ask} onClose={() => setAsk(null)} /> : null };
 }
-function Ask({ t, b, onClose }: { t: Task; b: TodoButton; onClose: () => void }) {
+function Ask({ from, t, b, onClose }: { from: string; t: What; b: TodoButton; onClose: () => void }) {
   const [words, setWords] = useState("");
   return (
-    <BottomSheet title={b.label} subtitle={t.title} onClose={onClose} footer={<Send t={t} b={b} words={words} />}>
+    <BottomSheet title={b.label} subtitle={t.title} onClose={onClose} footer={<Send from={from} t={t} b={b} words={words} />}>
       <Field label={b.ask!.hint} value={words} onChange={setWords} multiline rows={3} max={200} autoFocus />
     </BottomSheet>
   );
 }
-function Send({ t, b, words }: { t: Task; b: TodoButton; words: string }) {
+function Send({ from, t, b, words }: { from: string; t: What; b: TodoButton; words: string }) {
   const close = useSheetDismiss();
-  const go = () => close(() => void send(t, b, { [b.ask!.field]: words.trim() }).catch((e) => flashText(errorText(e), "bad")));
+  const go = () => close(() => void send(from, t, b, { [b.ask!.field]: words.trim() }).catch((e) => flashText(errorText(e), "bad")));
   return <Button fullWidth label={b.label} onPress={go} />;
 }

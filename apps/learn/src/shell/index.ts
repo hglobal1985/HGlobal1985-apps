@@ -86,7 +86,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
   const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
   const ask = async () => {
-    const asked = c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number } | null>) : null;
+    const asked = c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number; n?: number } | null>) : null;
     const [boot, feed] = await Promise.all([
       app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
       reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,
@@ -95,7 +95,8 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     const pulse = asked && (await Promise.race([asked, new Promise<null>((ok) => setTimeout(() => ok(null), 50))]));
     if (asked) c.after(asked, "聊天數字");
     if (pulse) boot.data["/notices/pulse"] = pulse;
-    return { boot, feed, unread: pulse?.chat ?? 0 };
+    // 和 App 裡的分頁紅點同一個算法：聊天＋通知。
+    return { boot, feed, unread: (pulse?.chat ?? 0) + (pulse?.n ?? 0) };
   };
   const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string => {
     const both = { who: whoOf(x.boot ?? c), boot: x.boot, assets, meta, ua, unread: x.unread };
