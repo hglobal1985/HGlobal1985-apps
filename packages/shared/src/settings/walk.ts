@@ -1,6 +1,7 @@
 import { type AlbumGroupSet, cleanAlbumGroups } from "../walk/album.ts";
 import { cleanCenterTabs } from "../walk/center.ts";
 import { cleanHeads } from "../walk/find.ts";
+import { cleanMeTiles } from "../walk/me.ts";
 import { RANK_SETTING } from "../walk/rank.ts";
 import { cleanSearch } from "../walk/search.ts";
 import { cleanTasks } from "../walk/task.ts";
@@ -33,6 +34,8 @@ export const walkSettings = {
   search: setting(cleanSearch(null), cleanSearch),
   /** 排行榜：要不要開、列前幾名、平均榜最少幾人。 */
   rank: setting(RANK_SETTING, shape(RANK_SETTING, { top: [3, 100], minPeople: [1, 100] })),
+  /** 「我的」每一種身分的格子照什麼順序。 */
+  me_tiles: setting(cleanMeTiles(null), cleanMeTiles),
   /** 三件小事、每天的學習目標。 */
   tasks: setting(cleanTasks(null), cleanTasks),
 };

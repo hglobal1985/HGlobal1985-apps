@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, errorText } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { chatMark, shadow } from "@kit/theme/tokens.ts";
+import { shadow } from "@kit/theme/tokens.ts";
 import { choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Lightbox, Loading, Press, Text, TopBar, TopBarButton, usePageTitle, type Anchor } from "@kit/ui";
 import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
@@ -115,6 +115,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       jump: (seq) => void jump(seq),
       pick: (seq) => setPicked((l) => (l?.includes(seq) ? l.filter((x) => x !== seq) : [...(l ?? []), seq])),
       fail: (o) => void outFail(o),
+      share: (m) => setPicked([m.seq]),
       view: (m) => {
         const f = m.file;
         if (!f || f.gone) return;

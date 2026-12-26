@@ -1,11 +1,12 @@
 /** 聊天室最下面的輸入列：＋、輸入框（最高長到六行）、用說的、送出。打到一半的字會記著，下次進來還在。 */
 import { useEffect, useRef, useState, type Ref } from "react";
-import { TextInput, View, type TextInputKeyPressEvent } from "react-native";
+import { View, type TextInput, type TextInputKeyPressEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLayout, useTheme } from "@kit/theme";
 import { chatMark } from "@kit/theme/tokens.ts";
 import { useVisible } from "@kit/theme/visible";
 import { Icon, IconButton, Press, Text } from "@kit/ui";
+import { GrowInput } from "@kit/ui/grow-input.tsx";
 import { useVoice } from "@kit/voice";
 import { CHAT_TEXT_MAX, type ChatReply } from "@shared/chat.ts";
 import { keepSoon, readKept } from "./keep.ts";
@@ -13,7 +14,7 @@ import type { ChatColors } from "./look.ts";
 
 export type ComposerHandle = { focus: () => void };
 export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus, plusOn }: { ref?: Ref<ComposerHandle>; room: string; colors: ChatColors; reply: ChatReply | null; onDropReply: () => void; onSend: (text: string) => void; onPlus: () => void; plusOn: boolean }) {
-  const { fs, sz, sp, c } = useTheme();
+  const { sz, sp, c } = useTheme();
   const { desk, gutter } = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom } = useVisible();
@@ -37,8 +38,6 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
     onSend(text.trimEnd());
     change("");
   };
-  const size = fs(17);
-  const line = Math.round(size * 1.35);
   return (
     <View style={{ backgroundColor: colors.bar, paddingHorizontal: Math.max(6, gutter - 10), paddingTop: 6, paddingBottom: 6 + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>
       {reply ? (
@@ -55,14 +54,13 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
         <IconButton icon={plusOn ? "close-circle" : "add-circle"} label={plusOn ? "收起" : "傳照片、影片、檔案"} size={30} color={plusOn ? colors.hint : c.accent} onPress={onPlus} />
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", borderRadius: 22, backgroundColor: colors.field, marginVertical: 2 }}>
-          <TextInput
+          <GrowInput
             ref={box}
             aria-label="輸入訊息"
             placeholder={voice.on ? "正在聽…" : "輸入訊息"}
             placeholderTextColor={colors.hint}
             value={text}
             onChangeText={change}
-            multiline
             maxLength={CHAT_TEXT_MAX}
             enterKeyHint={desk ? "send" : "enter"}
             onKeyPress={(e: TextInputKeyPressEvent) => {
@@ -72,7 +70,8 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
               e.preventDefault();
               send();
             }}
-            style={[{ flex: 1, minWidth: 0, minHeight: sz(44), maxHeight: line * 6 + 20, paddingHorizontal: 14, paddingVertical: Math.max(6, (sz(44) - line) / 2), color: colors.text, fontSize: size, lineHeight: line }, { fieldSizing: "content", outlineStyle: "none", resize: "none", overflowY: "auto" } as object]}
+            size={17}
+            color={colors.text}
           />
           <IconButton
             icon={voice.on ? "stop-circle" : "mic-outline"}

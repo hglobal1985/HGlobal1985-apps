@@ -90,7 +90,7 @@ async function add(c: Ctx): Promise<{ id: string; undo: UndoInfo }> {
     width: Math.round(num(b.width, 8000)), height: Math.round(num(b.height, 8000)), bytes, hidden: 0, source: cut(String(b.source ?? ""), 200), by_id: c.me.id, created_at: c.now, updated_at: c.now,
   };
   const { stmt, undo } = undoable(c, "opener", old ? `已換掉「${old.title}」` : `已放進「${target.name}」`, { back: old ? [old] : [], drop: [id] });
-  await write(c.db, [...save(c, [next]), old && st(c.db, "DELETE FROM clips WHERE id = ?", old.id), stmt, audit(c, old ? "換掉" : "新增", "opener", id, `${target.name}：${title}`), bump(c.db, "reels")]);
+  await write(c.db, [...save(c, [next]), old && st(c.db, "DELETE FROM clips WHERE id = ?", old.id), stmt, audit(c, old ? "opener.swap" : "opener.add", "opener", id, `${target.name}：${title}`), bump(c.db, "reels")]);
   if (old) c.after(() => dropFiles(c, [old.file_key, old.cover_key], "replaced", c.me.id), "收走換掉的短片");
   return { id, undo };
 }
@@ -98,7 +98,7 @@ async function edit(c: Ctx): Promise<{ ok: true }> {
   const [r, b] = [await mine(c), await c.body<{ title?: unknown; hidden?: unknown }>()];
   const title = b.title === undefined ? r.title : named(b.title) || fail(400, "check", "請輸入名稱");
   const hidden = typeof b.hidden === "boolean" ? Number(b.hidden) : r.hidden;
-  await write(c.db, [st(c.db, "UPDATE clips SET title = ?, hidden = ?, updated_at = ? WHERE id = ?", title, hidden, c.now, r.id), hidden !== r.hidden && audit(c, hidden ? "收起" : "放回來", "opener", r.id, title), bump(c.db, "reels")]);
+  await write(c.db, [st(c.db, "UPDATE clips SET title = ?, hidden = ?, updated_at = ? WHERE id = ?", title, hidden, c.now, r.id), hidden !== r.hidden && audit(c, hidden ? "opener.hide" : "opener.show", "opener", r.id, title), bump(c.db, "reels")]);
   return { ok: true };
 }
 async function order(c: Ctx): Promise<{ ok: true }> {
@@ -111,7 +111,7 @@ async function order(c: Ctx): Promise<{ ok: true }> {
 async function remove(c: Ctx): Promise<{ undo: UndoInfo }> {
   const r = await mine(c);
   const { stmt, undo } = undoable(c, "opener", `已刪除「${r.title}」`, { back: [r], drop: [] });
-  await write(c.db, [st(c.db, "DELETE FROM clips WHERE id = ?", r.id), stmt, audit(c, "刪除", "opener", r.id, r.title), bump(c.db, "reels")]);
+  await write(c.db, [st(c.db, "DELETE FROM clips WHERE id = ?", r.id), stmt, audit(c, "opener.remove", "opener", r.id, r.title), bump(c.db, "reels")]);
   c.after(() => dropFiles(c, [r.file_key, r.cover_key], "deleted", c.me.id), "收走刪掉的短片");
   return { undo };
 }

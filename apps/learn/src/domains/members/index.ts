@@ -5,6 +5,7 @@ import { follow } from "./follow.ts";
 import { inviteCard, inviteRoutes } from "./invite.ts";
 import { suggestNames } from "./names.ts";
 import { pairRoutes } from "./pairs.ts";
+import { passRoutes } from "./pass.ts";
 import { routes, undoBatch } from "./routes.ts";
 import { tables } from "./tables.ts";
 import { memberTodos } from "./todos.ts";
@@ -17,7 +18,7 @@ const again = async (j: Parameters<typeof follow>[0]) => {
 export const members: Domain = {
   name: "members",
   tables,
-  routes: [...routes, ...deviceRoutes, ...inviteRoutes, ...pairRoutes],
+  routes: [...routes, ...deviceRoutes, ...inviteRoutes, ...pairRoutes, ...passRoutes],
   card: inviteCard,
   undos: { "id.batch": undoBatch },
   todos: memberTodos,

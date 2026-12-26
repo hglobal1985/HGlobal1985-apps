@@ -7,9 +7,11 @@
 - [x] 2 `chat`：聊天室（Durable Object）、清單、好友、群發、每週備份、假的 Durable Object；搬資料 `chat.mjs`
 - [x] 3 `line`（官方 LINE）伺服器
 - [x] 3 `locker`（雲端檔案、Line雲端頻道）伺服器：全部網址、背景工作、復原、預覽卡、舊網址、聊天傳檔、後台（測試 `locker*.test.ts`）
-- [x] 4 畫面①聊天＋通知：`features/chat`、`features/notices`（清單、聊天室、找、＋、轉傳、加好友、AI助理、上方提醒、手機通知）；通知設定、發送紀錄頁還沒
+- [x] 4 畫面①聊天＋通知：`features/chat`、`features/notices`（清單、聊天室、找、＋、轉傳、加好友、AI助理、上方提醒、手機通知）；通知設定 `/me/settings/notices`、發送紀錄 `/me/notices/log`
 - [ ] 4 畫面：②雲端檔案 ③群發、LINE 綁定 ④後台「溝通」剩下的
-- [ ] 5 搬資料 `locker.mjs`（含 LINE）；`5-說.md` 打勾
+- [ ] 5 搬資料 `locker.mjs`（含 LINE）；做完跑 `tools/move/old-links.mjs … --only 雲端`（先跑 `tools/move/run.mjs` 轉好）：把工具裡 `kind: "file"` 的檢查改成真的問 `GET /locker/files/:id`，`/f/…` 575 個、`/TW…/LINE/2026-xxxxx` 406 個都要打開同一個檔案；真的沒搬的在工具裡寫清楚原因、不算進去
+- [ ] 6 `5-說.md` 逐項打勾
+- 每做完一段：從 `w/lead` 併回來；用 `node --no-warnings tools/look/run.mjs --out <夾> --port 8861 --size phone|pad|desk <網址…>` 跑三種寬度，有 ✗ 的都要看過
 
 ## 帶頭的更正（蓋過交辦說明）
 - 沒有「群組聊天」，只有一對一；「群組」指群發。聊天室的資料格式要留以後加群組的空間。
@@ -101,6 +103,8 @@
 - 聊天室保留底部分頁列（杜杜龍 2026-12-18），鍵盤打開才收起；`shell/where.ts` 的 `ALONE` 不可以再放 `/chat/`。
 - 泡泡顏色在 `packages/kit/src/theme/tokens.ts` 的 `chatLight／chatDark／chatMark`，不跟佈景變。
 - 別頁要分享到聊天：`features/chat/forward.tsx` 給 `items`（`ChatDraft[]`，不用 cid）。
+- 背後上傳全站一套：`features/files/uploads.ts` 的 `uploadLater(檔案, 傳好以後做什麼, 進度)`，狀態列 `upload-bar.tsx` 每一頁都看得到；雲端檔案也用它。
+- 會自己長高的輸入框用 `@kit/ui/grow-input.tsx`（iPhone 不支援 `field-sizing`）。`Text` 的 `fontSize` 會自動放大，不可以自己再乘 `fs()`。
 - 手機通知的登記在 `features/notices/push.web.ts`；登出時把這一台的登記作廢（`push-watch.tsx`），下次登入自動接回。
 
 ## 做畫面時要接的（帶頭給的現成零件，不要另寫）

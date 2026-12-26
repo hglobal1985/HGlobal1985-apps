@@ -1,23 +1,7 @@
 /**
- * 請 Claude 校稿的純計算：簡體字轉繁體（程式做，不花錢）、讀它的回答、判斷哪些不能收。
+ * 請 Claude 校稿的純計算：怎麼交代、讀它的回答、判斷哪些不能收。
  * 它看不到聲音，只看得到文字：一句一句編號給它，只收「有改的句子」，每一句的時間完全不動。存取在 polish.ts。
  */
-/** 繁體文章裡本來就會出現的字（后、里、台…）：不可以拿來判斷「這一句是簡體」。 */
-const SHARED = new Set([..."后里台只面干斗谷几云松丑范郁征系占折制布帘表别准叶舍采余旋咸向佣御并了于才吁回困夸家局岩当志愈戚扎抵挨挽携朱札杆杰欲气沈涂淀游漓炮烟熏猪琅皂社筑签累胡致苏药蒙虫蜡街豆适酸鉴雕霉韵香体灶群床峰仙它启绣恒栗栖棱污灾啓峯裏麪羣着托伙周卷合同尸尽"]);
-let conv: { t: (s: string) => string; one: (c: string) => string } | null = null;
-async function converter() {
-  if (conv) return conv;
-  const cc = (await import("opencc-js/cn2t")) as unknown as { Converter: (o: { from: string; to: string }) => (s: string) => string };
-  const f = cc.Converter({ from: "cn", to: "tw" });
-  const cache = new Map<string, string>();
-  conv = { t: f, one: (ch) => cache.get(ch) ?? (cache.set(ch, f(ch)), cache.get(ch)!) };
-  return conv;
-}
-/** 這一句有簡體字才轉（本來就是繁體的句子一個字都不動，避免轉壞）。 */
-export async function toTraditional(): Promise<(s: string) => string> {
-  const { t, one } = await converter();
-  return (s) => ([...s].some((ch) => ch > "\u3400" && !SHARED.has(ch) && one(ch) !== ch) ? t(s) : s);
-}
 
 export const POLISH_SYSTEM = `你是台灣直銷教育課程的逐字稿校對員。<lines> 裡是語音辨識出來的逐字稿，一行一句，格式是「編號|文字」，前後句是連續的講話。請依前後文找出聽錯的地方並改正。
 

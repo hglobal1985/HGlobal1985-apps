@@ -24,8 +24,16 @@ export type NoticePulse = {
 export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };
 /** 測試通知的結果：每一支裝置各自有沒有送達、沒送達的原因。 */
 export type PushTest = { devices: number; ok: number; results: { id: string; name: string; ok: boolean; reason: string }[] };
-/** 會員自己的通知設定。types＝會寄信的是哪幾種（設定頁列給他看）。 */
-export type NoticePrefs = { mail: boolean; monthly: boolean; types: string[]; quietFrom: number; quietTo: number; nightFrom: number; devices: PushDevice[] };
+/** 會員自己的通知設定。kinds＝他收得到的通知各是怎麼提醒（設定頁列給他看；怎麼響由後台統一決定）。 */
+export type NoticePrefs = {
+  mail: boolean;
+  monthly: boolean;
+  kinds: { ring: string[]; quiet: string[]; none: string[]; mail: string[] };
+  quietFrom: number;
+  quietTo: number;
+  nightFrom: number;
+  devices: PushDevice[];
+};
 
 /** 寰宇繳作業系統的通知（即時去問，不存副本）；ok=false＝現在讀不到。 */
 export type HomeworkNotices = { ok: boolean; origin: string; items: { id: string; title: string; body: string; link: string; read: boolean; at: string }[] };

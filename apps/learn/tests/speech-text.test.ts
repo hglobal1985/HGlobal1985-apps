@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Cut, dropWhisperHallucinations, retimeCues, splitSentences, whisperCues, whisperGuardOpts } from "../src/domains/speech/cut.ts";
-import { parseFixes, toTraditional } from "../src/domains/speech/polish-text.ts";
+import { parseFixes } from "../src/domains/speech/polish-text.ts";
+import { traditional } from "../src/kernel/trad.ts";
 import { changedPart, hintOf, makeFixer, parseWordLines, splitWrongs, termsFrom } from "../src/domains/speech/words.ts";
 import { cueText, speechParagraphs, speechText, type SpeechLine } from "../src/shared.ts";
 
@@ -82,7 +83,7 @@ test("改錯字只看有改到的地方；AI 說的詞要對得上才收", () =>
 });
 
 test("簡體的句子轉繁體，本來就是繁體的一個字都不動", async () => {
-  const f = await toTraditional();
+  const f = await traditional();
   assert.equal(f("因为在上上次维德老师曾经提醒过"), "因為在上上次維德老師曾經提醒過");
   for (const s of ["皇后鎮三公里外的台中，只有幾個人", "昨天在一連串的會議當中,我們不只在台北總部", "他只想吃乾麵，不吃泡麵", "范老師的影片，大家了解一下"]) assert.equal(f(s), s);
 });
