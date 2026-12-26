@@ -3,11 +3,12 @@
  *   const now = useSending(url);            // 傳到第幾個
  *   void sendShots({ to: url, clip, drop, fresh });
  */
-import { api, errorText, upload } from "@kit/data";
+import { api, errorText, upload, withQuery } from "@kit/data";
 import { warnUnload } from "@kit/layers";
 import { createStore } from "@kit/store";
 import { flashText, pickFiles, type Picked, shrinkImage, undoBar, type UndoInfo } from "@kit/ui";
 import { type ClipMax, clipOf } from "./clip";
+import { shotInfo } from "./shot";
 
 export type Sending = { /** 正在傳第幾個（從 1 開始）。 */ at: number; all: number; /** 這一個做到哪裡（0～1）。 */ part: number; clip: boolean };
 type Way = {
@@ -29,7 +30,7 @@ const say = (to: string, s: Sending | null) =>
   });
 
 async function one(p: Picked, w: Way, tick: (part: number, clip: boolean) => void): Promise<Got> {
-  if (!p.type.startsWith("video/")) return upload<Got>(w.to, (await shrinkImage(p.file, { max: 2400 })).file, { onProgress: (r) => tick(r, false) });
+  if (!p.type.startsWith("video/")) return upload<Got>(withQuery(w.to, { info: await shotInfo(p) }), (await shrinkImage(p.file, { max: 2400 })).file, { onProgress: (r) => tick(r, false) });
   if (!w.clip) throw new Error("這裡只能放照片");
   // 壓影片佔大半，剩下的是上傳。
   const c = await clipOf(p.file, w.clip, (r) => tick(r * 0.8, true));
