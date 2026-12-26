@@ -62,7 +62,7 @@ if (args.includes("--miss")) {
 } else {
   let bad = 0;
   for (const [k, v] of proof) {
-    if (v[0] === "不做") continue;
+    if (v[0]?.startsWith("不做")) continue;
     const lost = v.filter((t) => !good(t));
     if (lost.length || !v.some(acts)) {
       bad++;
