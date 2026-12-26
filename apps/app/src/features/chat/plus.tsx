@@ -1,13 +1,12 @@
-/** 聊天室左下角「＋」：照片、影片、檔案；我的雲端、我的上台、課程教材、好友名片。不能用的變灰，說清楚為什麼。 */
+/** 聊天室左下角「＋」（群發的附件也用這一份）：照片、影片、檔案；我的雲端、我的上台、課程教材、好友名片。不能用的變灰，說清楚為什麼。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, flashText, Icon, lazyPart, pickFiles, pickImages, Press, Text, useSheetDismiss, type IconName } from "@kit/ui";
 import type { LockerMine } from "@shared/locker.ts";
-import { push } from "./outbox.ts";
 import { Picker } from "./picker.tsx";
-import { sendFiles, type At } from "./send-files.ts";
+import type { Sink } from "./sink.ts";
 
 const CloudPick = lazyPart(() => import("./cloud-pick"));
 const CoursePick = lazyPart(() => import("./course-pick"));
@@ -27,8 +26,7 @@ const ROWS: { key: Key; icon: IconName; label: string; cloud?: true }[][] = [
     { key: "person", icon: "person-circle-outline", label: "好友名片" },
   ],
 ];
-export default function Plus({ conv, sec, onClose, onSent }: At & { onClose: () => void; onSent: () => void }) {
-  const at: At = { conv, sec };
+export default function Plus({ to, onClose, onSent }: { to: Sink; onClose: () => void; onSent: () => void }) {
   const [open, setOpen] = useState<Key | null>(null);
   const done = () => {
     onClose();
@@ -40,26 +38,26 @@ export default function Plus({ conv, sec, onClose, onSent }: At & { onClose: () 
     return (
       <Picker
         title="傳誰的名片"
-        button="傳送"
+        button={to.word}
         most={20}
         onClose={onClose}
         onDone={async (people) => {
-          for (const p of people) push(at, { kind: "contact", body: p.name, person: p }, { person: p.id });
+          to.people(people);
           done();
           return true;
         }}
       />
     );
-  if (open === "cloud") return <CloudPick at={at} onClose={onClose} onSent={done} />;
-  if (open === "stage" || open === "course") return <CoursePick mine={open === "stage"} at={at} onClose={onClose} onSent={done} />;
+  if (open === "cloud") return <CloudPick to={to} onClose={onClose} onSent={done} />;
+  if (open === "stage" || open === "course") return <CoursePick mine={open === "stage"} to={to} onClose={onClose} onSent={done} />;
   return (
     <BottomSheet onClose={onClose}>
       <Grid
         why={why}
         onPick={async (k) => {
-          if (k === "photo") return sendFiles(at, "image", await pickImages({ many: true }));
-          if (k === "video") return sendFiles(at, "video", await pickFiles({ many: true, accept: "video/*" }));
-          if (k === "file") return sendFiles(at, "file", await pickFiles({ many: true, accept: DOCS }));
+          if (k === "photo") return to.files("image", await pickImages({ many: true }));
+          if (k === "video") return to.files("video", await pickFiles({ many: true, accept: "video/*" }));
+          if (k === "file") return to.files("file", await pickFiles({ many: true, accept: DOCS }));
           setOpen(k);
         }}
         onSent={onSent}
