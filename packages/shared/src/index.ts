@@ -23,6 +23,7 @@ export * from "./log.ts";
 export * from "./openers.ts";
 export * from "./ops.ts";
 export * from "./pages/index.ts";
+export * from "./pages/seek.ts";
 export * from "./reel-mix.ts";
 export * from "./reel-stats.ts";
 export * from "./routes.ts";
