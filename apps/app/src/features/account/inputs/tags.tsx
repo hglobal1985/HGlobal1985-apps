@@ -1,4 +1,4 @@
-/** 可以填好幾個的欄位（職稱、公司、興趣）：打一個按「加入」，下面列出大家常填的，點一下就加。 */
+/** 有詞庫的欄位：下面列出大家常填的，點一下就用。可以填好幾個的（職稱、公司、興趣）打一個按「加入」。 */
 import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useApi } from "@kit/data";
@@ -65,16 +65,38 @@ export function TagsInput({ label, value, onChange, pool, items, max, hint, erro
           ))}
         </View>
       ) : null}
-      {more.length ? (
-        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: sp(8), paddingRight: sp(12) }}>
-          {more.map((t) => (
-            <Press key={t} label={`加入${t}`} onPress={() => pick(t)} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: sz(42), paddingHorizontal: sp(12), borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
-              <Icon name="add" size={18} color={c.accentText} />
-              <Text variant="callout">{t}</Text>
-            </Press>
-          ))}
-        </ScrollView>
-      ) : null}
+      <Words list={more} say="加入" onPick={pick} />
+    </View>
+  );
+}
+
+/** 一排建議，左右滑，點一下就用。 */
+function Words({ list, say, icon = true, onPick }: { list: string[]; say: string; icon?: boolean; onPick: (t: string) => void }) {
+  const { c, sz, sp } = useTheme();
+  if (!list.length) return null;
+  return (
+    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: sp(8), paddingRight: sp(12) }}>
+      {list.map((t) => (
+        <Press key={t} label={`${say}${t}`} onPress={() => onPick(t)} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: sz(42), paddingHorizontal: sp(12), borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+          {icon ? <Icon name="add" size={18} color={c.accentText} /> : null}
+          <Text variant="callout">{t}</Text>
+        </Press>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** 只填一個、但有別人用過的寫法可以點的欄位（學校、科系、是誰介紹、哪一個群組）：寫法一致，才找得到同一所學校的人。 */
+export type WordInputProps = { label: string; value: string; onChange: (v: string) => void; pool: string; max: number | null; hint?: string; error?: string | null };
+export function WordInput({ label, value, onChange, pool, max, hint, error }: WordInputProps) {
+  const { sp } = useTheme();
+  const word = useLater(value.trim());
+  const { data } = useApi<{ list: string[] }>(idGet("terms/suggest", { pool, text: word }), { fresh: 300, keep: true });
+  const list = (data?.list ?? []).filter((t) => t !== value.trim()).slice(0, 12);
+  return (
+    <View style={{ gap: sp(8) }}>
+      <Field label={label} value={value} onChange={onChange} hint={hint} error={error} max={max ?? undefined} clearable placeholder={list.length ? "打字，或點下面的" : undefined} />
+      <Words list={list} say="用" icon={false} onPick={onChange} />
     </View>
   );
 }

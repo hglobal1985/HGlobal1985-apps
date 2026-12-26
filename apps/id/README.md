@@ -331,3 +331,12 @@ OpenID Connect：`GET /oauth/authorize` → `POST /oauth/token` → `GET|POST /o
 
 ## 緊急頁（`src/emergency.ts`，`/emergency`）
 行動大學整個打不開時，超級管理員用這一頁停用或恢復帳號、強制登出、設定或拿掉總部職務。要登入、是超級管理員、十分鐘內用指紋或臉部確認過本人。網站打不開的通知信裡有這個網址。
+
+## 上線那天要一件一件看的（本機測不到）
+1. 用原本登入著的手機打開行動大學、繳作業、點餐：都不用再登入一次。
+2. 找一支沒登入過的手機（或無痕視窗），LINE、Google、Apple 各登入一次，三款 App 都試。
+3. LINE 裡面打開連結登入；加到主畫面的圖示打開還是登入著。
+4. 通行金鑰（指紋、臉部）：在後台改一把 App 的鑰匙，會要求確認。
+5. `https://id.hglobal1985.com/v1/health`（好不好）、`/.well-known/openid-configuration`、`/oauth/jwks` 打得開，鑰匙和上線前同一把。
+6. 舊網址 `/my`、`/privacy`、`/admin` 會轉到行動大學；`/emergency` 只有超級管理員進得去。
+7. 隔天看後台「系統狀態」：每日備份、每天整理都有跑過。
