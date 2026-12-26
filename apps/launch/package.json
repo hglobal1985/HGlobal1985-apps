@@ -8,8 +8,8 @@
     "test": "node --no-warnings --test tests/*.test.ts",
     "dev": "npm run embed && wrangler dev",
     "embed": "node scripts/embed-static.mjs",
-    "deploy": "node scripts/safe-deploy.mjs",
-    "preview": "node scripts/preview-deploy.mjs"
+    "deploy": "echo 舊網站已經換成新網站，這個指令停用了。新網站用 npm run deploy -w @hg/learn && exit 1",
+    "preview": "echo 舊網站已經換成新網站，這個指令停用了。新網站用 npm run deploy -w @hg/learn -- --preview && exit 1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
