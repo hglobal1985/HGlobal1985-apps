@@ -75,7 +75,9 @@ export async function resolveAt(c: Ctx, path: string, search = ""): Promise<At> 
     }
     case "series": {
       const x = cat.series.get(b) ?? [...cat.series.values()].find((s) => loose(s.name) === loose(b) || loose(s.title) === loose(b));
-      return x ? series(x) : NOWHERE;
+      // 以前有一個系列的名字就是中心（後來改成中心了）：帶到那個中心
+      const u = x ? null : await unitBy(c, cat, b);
+      return x ? series(x) : u ? center(u) : NOWHERE;
     }
     case "brand": {
       const x = cat.brands.get(b) ?? [...cat.brands.values()].find((r) => loose(r.name) === loose(b));

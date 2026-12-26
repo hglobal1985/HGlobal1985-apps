@@ -35,6 +35,9 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
   list_backdrops: { sql: "SELECT name, pic_key FROM list_backdrops", to: (r, put) => put(r.pic_key, { role: "pic", owner: "hq", name: r.name! }) },
   clips: { sql: "SELECT title, file_key, cover_key FROM clips", to: (r, put) => [r.file_key, r.cover_key].forEach((k) => put(k, { role: "clip", owner: "hq", name: r.title || "開場短影音" })) },
   reel_frames: { sql: "SELECT image_key FROM reel_frames WHERE image_key IS NOT NULL", to: (r, put) => put(r.image_key, { role: "small", owner: "auto" }) },
+  // 逐字稿用的聲音：看位置就知道（下面的 byPlace）。
+  transcripts: { sql: "SELECT audio_key FROM transcripts WHERE audio_key IS NOT NULL", to: () => undefined },
+  yt_audio: { sql: "SELECT audio_key FROM yt_audio", to: () => undefined },
   // 檔案自己的縮圖，跟著檔案算：檔案沒有人在用，它也是。
   blobs: { sql: "SELECT key, thumb_key FROM blobs WHERE thumb_key IS NOT NULL", to: () => undefined },
 };
@@ -53,7 +56,7 @@ async function usesOf(b: Base): Promise<Map<string, Use>> {
 function byPlace(key: string): Use | null {
   if (key.startsWith("thumbs/")) return { role: "small", owner: "auto" };
   if (key.startsWith("backup/") || key.startsWith("old-site/")) return { role: "backup", owner: "auto" };
-  if (key.startsWith("yt-audio/")) return { role: "voice", owner: "auto" };
+  if (key.startsWith("yt-audio/") || key.startsWith("tr-audio/")) return { role: "voice", owner: "auto" };
   if (key.startsWith("clip/music/")) return { role: "clip", owner: "hq", name: "背景音樂" };
   return null;
 }

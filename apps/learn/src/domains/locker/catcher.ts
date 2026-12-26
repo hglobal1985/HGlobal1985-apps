@@ -33,10 +33,10 @@ async function call(env: Env, path: string, body?: unknown): Promise<{ status: n
     throw new CatchError("down", "下載服務連不上，等一下再試");
   }
 }
-/** 請它做一支影片，等到做好；回下載網址（下載時要帶 auth）。 */
-export async function catchVideo(env: Env, url: string): Promise<string> {
+/** 請它做一支影片（audio＝只要聲音），等到做好；回下載網址（下載時要帶 auth）。 */
+export async function catchVideo(env: Env, url: string, kind: "video" | "audio" = "video"): Promise<string> {
   const start = Date.now();
-  const { status, data } = await call(env, "/api/jobs", { url, kind: "video" });
+  const { status, data } = await call(env, "/api/jobs", { url, kind });
   const said = (d: Reply): string => String(d.error || d.message || "").slice(0, 100);
   const blocked = (d: Reply): void => {
     if (d.code === "BLOCKED") throw new CatchError("blocked", "影片網站暫時擋住了下載");

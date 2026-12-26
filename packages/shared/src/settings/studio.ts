@@ -1,5 +1,6 @@
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, type AiJob, aiModel, isAiJob, isClaude } from "../ai-models.ts";
+import { YT_WAYS, type YtWay } from "../speech.ts";
 import { setting, shape } from "./def.ts";
 
 /** 縮圖的格式與每月上限。寬度固定在伺服器程式裡（domains/media/thumbs.ts），不開放設定。 */
@@ -83,8 +84,52 @@ const POSTER_FIELDS: PosterField[] = [
   { name: "主辦單位", hint: "主辦、協辦單位與聯絡方式" },
 ];
 
+/** 逐字稿和字幕（後台「逐字稿設定」）。 */
+export type SpeechRules = {
+  /** 整批轉文字的總開關；會員自己的檔案不受影響。 */
+  on: boolean;
+  /** 整批最多用掉每天 AI 額度的百分之幾：留一些給問問題、讀海報。 */
+  share: number;
+  /** 同時轉幾段。 */
+  parallel: number;
+  /** 聽寫之前先告訴 AI 常出現的詞（詞庫勾了「先提示」的會排在前面）。 */
+  words: string;
+  /** 影片上的字幕：要不要有、一句最多幾個字。 */
+  cc: boolean;
+  ccChars: number;
+  /** 請 Claude 自動校稿；一個月最多幾美元。 */
+  polish: boolean;
+  polishUsd: number;
+};
+const SPEECH: SpeechRules = { on: true, share: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
+const speechRules = shape(SPEECH, { share: [10, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
+
+/** 自動取得 YouTube 的聲音（後台「YouTube 取得聲音」）：每一款都停在免費額度以內。 */
+export type YtAudioRules = {
+  on: boolean;
+  /** 只用哪一款；空白＝一款不行就換下一款。 */
+  only: YtWay | "";
+  /** 一天、一個月最多幾次（YouTube MP3 是照影片長度算的點數）；0＝不限。 */
+  catcherDay: number;
+  mp36Month: number;
+  gapiDay: number;
+  gapiMonth: number;
+  /** YouTube MP3 的 RapidAPI 使用者名稱：下載時要報上名字才放行；空白＝從下載網址讀。 */
+  user: string;
+};
+const YT_AUDIO: YtAudioRules = { on: true, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
+const ytAudioRules = shape(YT_AUDIO, { catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
+
 /** 「studio」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const studioSettings = {
+  speech: setting<SpeechRules>(SPEECH, (v) => {
+    const r = speechRules(v);
+    return { ...r, words: r.words.trim().slice(0, 300) };
+  }),
+  ytAudio: setting<YtAudioRules>(YT_AUDIO, (v) => {
+    const r = ytAudioRules(v);
+    return { ...r, only: r.only in YT_WAYS ? r.only : "", user: r.user.trim().slice(0, 60) };
+  }),
   thumbs: setting(THUMBS, (v) => {
     const t = thumbs(v);
     return ["webp", "jpeg", "avif"].includes(t.format) ? t : { ...t, format: THUMBS.format };

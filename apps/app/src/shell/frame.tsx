@@ -51,9 +51,10 @@ export function Frame({ children }: { children: ReactNode }) {
     warmData(t.href);
   }, []);
   const pick = useCallback((t: NavTab) => toTab(t.key as TabKey, here.current), []);
+  // 伺服器先畫的那一層要等頁面真的畫出來才拿掉。要讀「現在」的數字：第一次畫的時候，頁面自己的登記比這裡早一步，畫面上拿到的還是舊的 0。
   const busy = loadingPages.use();
   useEffect(() => {
-    if (!busy) firstPaint();
+    if (!loadingPages.get()) firstPaint();
   }, [busy]);
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.background }}>

@@ -34,14 +34,14 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
   const start = Math.max(0, l.start ?? 0);
   const end = l.end ?? (l.media?.seconds || null);
   const my: Seen | null = seen && { pct: seen.pct, pos: seen.pos, done: seen.done === 1 };
-  const [source, who, key] = await Promise.all([sourceOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : ""]);
+  const [source, who, key, cues] = await Promise.all([sourceOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", hasCues(c, l)]);
   const no = x.nos.get(l.id);
   return {
     lesson: l.id, play: l.play, course: x.id, title: l.title, sub: x.title, path: `${x.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
     source, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
     ratio: l.media!.ratio, pic: lessonPic(l) ?? coverOf(x.art, x.series?.art ?? null), who: who[0] ?? null,
     faces: l.people.flatMap((s) => s.person.photos.map((x) => pubUrl(x.key, x.ver))),
-    captions: hasCues(l), next: nextOf(g, x, l), key, every: rules.everySec,
+    captions: cues, next: nextOf(g, x, l), key, every: rules.everySec,
   };
 }
 
