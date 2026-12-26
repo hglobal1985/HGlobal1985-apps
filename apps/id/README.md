@@ -304,3 +304,13 @@ App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有
 | `soon` | 有新的通知，十秒後才給 | 十二秒後拿 `notices/list` |
 
 名冊事件怎麼跟：照 `seq` 一件一件做，做完一件記一次號碼；重做同一件不可以壞。範例在 `apps/learn/src/domains/members/follow.ts`。
+
+## 對外窗口（別的雲端帳號的 App，`src/outside.ts`）
+公開網址 `POST /out/roster/<函式>`、`POST /out/id/<路徑>`，標頭 `x-hg-key` 帶後台發的鑰匙（`hgo_…`）。進出的格式和內部連線一樣，`packages/member-kit` 的 `outside()` 就是接這裡（`tests/outside.test.ts` 真的接一次）。
+
+- 開放的：登入 `login/open`、`session/redeem`、`session/check`、`session/close`；名冊 `viewer`、`cards`、`units`、`ranks`、`events`、`fields { ids, fields }`。其他一律 404。
+- 只給用過這款 App 的人；名片只有登記過的欄位有值；電話、生日、信箱一律不給。
+- 一天查幾位記在 `service_uses`，超過登記的上限回 429 `day_limit`；登入不受上限影響。
+- 鑰匙不對、停用、暫停、超過上限都不可以回 401（App 會當成會員登出了）。
+
+串接說明 `GET /handoff/<代號>`：公開純文字，內容在 `src/handoff.ts`，改了要加版本（`tests/handoff.test.ts` 會擋）。

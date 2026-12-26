@@ -66,3 +66,14 @@ export function rankOfFile<R extends { code: string; name: string; english: stri
   const key = bare(file.replace(/\.[a-z0-9]+$/i, ""));
   return ranks.find((r) => [r.code, r.name, r.english ?? ""].some((x) => bare(x) === key)) ?? null;
 }
+
+type Step = { code: string; level: number };
+/** 現在在誰的上面一階。 */
+export const under = (r: Step | null, all: readonly Step[]): string => (r ? (all.filter((x) => x.code !== r.code && x.level < r.level).at(-1)?.code ?? "") : (all.at(-1)?.code ?? ""));
+/** 夾在這一個和它上面那一個的中間；中間沒有空位就緊接著（高低一樣時照代碼排）。 */
+export function between(code: string, others: readonly Step[]): number {
+  const i = others.findIndex((x) => x.code === code);
+  const low = i < 0 ? 0 : others[i]!.level;
+  const high = others[i + 1]?.level;
+  return high === undefined ? low + 10 : Math.max(low, Math.floor((low + high) / 2));
+}

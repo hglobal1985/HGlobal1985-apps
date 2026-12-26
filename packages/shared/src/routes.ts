@@ -30,6 +30,8 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/orders/:id", "/me/orders"],
   ["/me/orders/:id", "/me/orders"],
   ["/admin/orders", "/me/orders?tab=wait"],
+  // 「我負責的會員」不一定有職務，所以放在前台「我的」下面。
+  ["/admin/assist-members", "/me/assist"],
   ["/admin/orders/:id", "/me/orders?tab=wait"],
   ["/invite", "/me/invite"],
   ["/space", "/channel"],

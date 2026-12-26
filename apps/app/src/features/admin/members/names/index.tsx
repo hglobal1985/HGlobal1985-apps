@@ -87,10 +87,10 @@ function Ask({ x, onPick, onFind }: { x: NameAsk; onPick: (to: string | null, sa
       ))}
       {x.suggest && x.reason ? <Pill tone="success" icon="ph-lightbulb-fill" label={`建議：${x.reason}`} /> : null}
       <Two>
-        <Button fullWidth size="small" variant="ghost" label="找別人" onPress={onFind} />
-        <Button fullWidth size="small" variant="ghost" label="加進人名簿" onPress={() => onPick("new", "加進人名簿了")} />
-        <Button fullWidth size="small" variant="ghost" label="照原來的字" onPress={() => onPick(null, "照原來的字，不再問")} />
+        <Button fullWidth size="small" variant="secondary" icon="search" label="找別人" onPress={onFind} />
+        <Button fullWidth size="small" variant="secondary" icon="add" label="加進人名簿" onPress={() => onPick("new", "加進人名簿了")} />
       </Two>
+      <Button size="small" variant="ghost" label="都不是，照原來的字" onPress={() => onPick(null, "照原來的字，不再問")} />
     </Card>
   );
 }

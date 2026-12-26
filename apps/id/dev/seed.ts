@@ -126,3 +126,18 @@ export function seedExtras(raw: DatabaseSync): void {
   const links = [["line", "https://line.me/ti/p/example"], ["youtube", "https://www.youtube.com/@example"]];
   links.forEach(([platform, url], i) => run("INSERT OR IGNORE INTO social_links (id, member_id, platform, url, pos, created_at) VALUES (?, 'partner', ?, ?, ?, ?)", `link${i}`, platform!, url!, (i + 1) * 10, AT));
 }
+
+/** 只有本機看畫面時才放：後台「人」每一頁都要有東西可以按——接回帳號、像同一個人的兩個帳號、認不出來的名字、清單上沒有的中心。 */
+export function seedWork(roster: DatabaseSync, vault: DatabaseSync): void {
+  const run = (db: DatabaseSync, q: string, ...v: SQLInputValue[]) => db.prepare(q).run(...v);
+  run(vault, "INSERT OR IGNORE INTO claims (id, provider, subject, email, name, note, state, at) VALUES ('claim1', 'google', 'google-lost', 'lost@example.com', '朋友範例', '示範一中心，以前用 LINE 登入', 'waiting', ?)", AT);
+  run(vault, "INSERT OR IGNORE INTO claims (id, provider, subject, name, note, state, at) VALUES ('claim2', 'line', 'line-lost', '不認識範例', NULL, 'waiting', ?)", AT);
+  const pair = (a: string, b: string, why: string) => run(roster, "INSERT OR IGNORE INTO dup_pairs (a, b, why, state, at) VALUES (?, ?, ?, 'waiting', ?)", ...(a < b ? [a, b] : [b, a]) as [string, string], why, AT);
+  pair("newbie", "sound", "name");
+  pair("consumer", "outsider", "contact");
+  const up = (member: string, kind: string, text: string) => run(roster, "INSERT OR REPLACE INTO uplines (member_id, kind, text, norm, state, updated_at) VALUES (?, ?, ?, ?, 'text', ?)", member, kind, text, norm(text), AT);
+  up("newbie", "platinum", "會長範例老師");
+  up("sound", "platinum", "會長範例老師");
+  up("consumer", "diamond", "沒聽過的人");
+  run(roster, "UPDATE persons SET unit = NULL, unit_text = '示範壹中心' WHERE id = 'consumer'");
+}

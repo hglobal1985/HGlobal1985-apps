@@ -1,7 +1,7 @@
 /** 設定頁裡「按了去別頁」的入口。新增一頁：在這裡加一列，再放路由檔 app/me/settings/<名字>.tsx。 */
 import type { IconName } from "@kit/ui";
 
-export type SettingLink = { title: string; sub: string; icon: IconName; href: string; /** 登入的人才有。 */ member?: boolean; /** 協助窗口才有。 */ helper?: boolean };
+export type SettingLink = { title: string; sub: string; icon: IconName; href: string; /** 登入的人才有。 */ member?: boolean; /** 協助窗口、審核員才有（審核員自動負責自己的中心）。 */ helper?: boolean };
 export const SETTING_LINKS: { title: string; items: SettingLink[] }[] = [
   {
     title: "看影片",

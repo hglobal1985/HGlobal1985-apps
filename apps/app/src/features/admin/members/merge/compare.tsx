@@ -3,6 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
+import { PROVIDERS } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
 import { Avatar, Button, Card, CheckBox, confirmDanger, ErrorView, flashText, FormBlock, Press, SkeletonRows, Text } from "@kit/ui";
 import { type Identity, IDENTITY_LABEL, type MergeField, type MergePerson, type MergePlan, type MergeSide } from "@shared/id-api.ts";
@@ -76,7 +77,7 @@ export function Compare({ a, b }: { a: string; b: string }) {
 }
 function Who({ p, title, main }: { p: MergePerson; title: string; main?: boolean }) {
   const { sp } = useTheme();
-  const say = [p.registered ? `${dayText(twDay(Date.parse(p.since)))}加入` : "人名簿的人，還沒註冊", p.logins.length ? `用 ${p.logins.join("、")} 登入` : "", p.roles ? `${p.roles} 個職務` : "", p.couple ? `配偶 ${p.couple}` : ""].filter(Boolean);
+  const say = [p.registered ? `${dayText(twDay(Date.parse(p.since)))}加入` : "人名簿的人，還沒註冊", p.logins.length ? `用 ${[...new Set(p.logins)].map((x) => PROVIDERS.find((v) => v.id === x)?.label ?? x).join("、")} 登入` : "", p.roles ? `${p.roles} 個職務` : "", p.couple ? `配偶 ${p.couple}` : ""].filter(Boolean);
   return (
     <Card style={{ flex: 1 }} gap={8} href={`/admin/people/${p.id}`} label={p.name}>
       <Text variant="callout" bold tone={main ? "accent" : "muted"}>

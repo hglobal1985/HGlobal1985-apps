@@ -8,6 +8,7 @@ import type { RankView, Saved } from "@shared/id-api.ts";
 import { act, freshId } from "../data.ts";
 import { Two } from "../two.tsx";
 import { BadgeBox, badgeOf, type SetView } from "./index.tsx";
+import { between, under } from "./measure.ts";
 import { putBadge } from "./put.ts";
 
 export function RankSheet({ r, set, all, onClose }: { r: RankView | null; set: SetView | undefined; all: readonly RankView[]; onClose: () => void }) {
@@ -30,15 +31,6 @@ export function RankSheet({ r, set, all, onClose }: { r: RankView | null; set: S
       {r && set ? <Pic r={r} set={set} all={others} /> : null}
     </EditSheet>
   );
-}
-/** 現在在誰的上面一階。 */
-export const under = (r: Pick<RankView, "code" | "level"> | null, all: readonly RankView[]): string => (r ? (all.filter((x) => x.code !== r.code && x.level < r.level).at(-1)?.code ?? "") : (all.at(-1)?.code ?? ""));
-/** 夾在這一個和它上面那一個的中間；中間沒有空位就緊接著（高低一樣時照代碼排）。 */
-export function between(code: string, others: readonly Pick<RankView, "code" | "level">[]): number {
-  const i = others.findIndex((x) => x.code === code);
-  const low = i < 0 ? 0 : others[i]!.level;
-  const high = others[i + 1]?.level;
-  return high === undefined ? low + 10 : Math.max(low, Math.floor((low + high) / 2));
 }
 function Pic({ r, set, all }: { r: RankView; set: SetView; all: readonly RankView[] }) {
   const { sp } = useTheme();
