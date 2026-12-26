@@ -108,11 +108,17 @@ await check("登出以後：會員的內容全部不見，也打不開看過的�
   ok((await nav(p)).who === "guest", "登出以後還看得到會員的");
   return p;
 });
-await check("別的地方登出了（小記號不見）：存的會員頁不可以用", async (ok) => {
+await check("別的地方登出了（小記號不見）：存的會員頁不可以用，沒有網路的時候也一樣", async (ok) => {
   const ctx = await device({ as: "member" });
-  await (await first(ctx, "member")).close();
+  const p = await first(ctx, "member");
+  await p.goto(`${demo.url}/me`);
+  await until(async () => (await kept(p)).pages.includes("/me"));
   await ctx.clearCookies();
-  const p = await open("/", { ctx });
+  await ctx.setOffline(true);
+  await p.goto(`${demo.url}/me`).catch(() => undefined);
+  ok(await p.evaluate(() => !document.querySelector("#hg-frame") && /沒有網路/.test(document.body.innerText)), "沒有網路時看得到上一個會員存的頁");
+  await ctx.setOffline(false);
+  await p.goto(`${demo.url}/`);
   ok((await nav(p)).who === "guest", "沒有登入卻看到會員的頁");
   return p;
 });

@@ -45,11 +45,15 @@ export async function page(e: FetchEvent): Promise<Response> {
     return (await saved(path)) ?? (await saved(HOME)) ?? new Response(__OFFLINE__, { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
   }
 }
-const saved = async (path: string): Promise<Response | null> => (path === "/" ? take(true) : ((await (await caches.open(PAGES)).match(path)) ?? null));
+/** 存過的那一頁。登入的小記號對不上（那時候是會員、現在沒有登入）就當作沒有：網路慢、沒有網路時也一樣。 */
+async function saved(path: string): Promise<Response | null> {
+  if (path === "/") return take(true);
+  const r = await (await caches.open(PAGES)).match(path);
+  return r && !(await swapped(r)) ? r : null;
+}
 async function recent(path: string): Promise<Response | null> {
-  if (path === "/") return null;
-  const r = await saved(path).catch(() => null);
-  return r && Date.now() - Number(r.headers.get(H.at)) < GOOD_MS && !(await swapped(r)) ? r : null;
+  const r = path === "/" ? null : await saved(path).catch(() => null);
+  return r && Date.now() - Number(r.headers.get(H.at)) < GOOD_MS ? r : null;
 }
 async function save(path: string, r: Response, mine: number): Promise<void> {
   const who = r.headers.get("x-hg-who");
