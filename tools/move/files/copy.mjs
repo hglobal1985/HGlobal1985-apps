@@ -4,6 +4,7 @@
  * 第一次抄全部；之後再跑只抄「新增的、內容變過的」。--check＝只比對、不抄。--keep＝做完不刪掉臨時小程式。
  * 記錄檔記著每個檔抄過來時的內容編號，用來判斷舊的後來有沒有再改過。
  * 不抄：每週備份（留在舊桶）、舊網站沒有編號的字型和元件（新網站部署時自己放）。
+ * 演練站要有真的圖片和影片時：--rehearsal＝從新檔案桶抄到演練用的 rehearsal-files。
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { account, cf, each, wrangler } from "../../../apps/learn/scripts/cloud.m
 const NAME = "rehearsal-copy";
 const SKIP = /^(?:backups|static-web)/;
 const [book, ...flags] = process.argv.slice(2);
+const [from, to] = flags.includes("--rehearsal") ? ["hg-learn-files", "rehearsal-files"] : ["learn", "hg-learn-files"];
 if (!book) throw new Error("用法：node tools/move/files/copy.mjs <記錄檔.json> [--check] [--keep]");
 const done = existsSync(book) ? JSON.parse(readFileSync(book, "utf8")) : {};
 const token = randomBytes(32).toString("hex");
@@ -22,7 +24,7 @@ const token = randomBytes(32).toString("hex");
 const dir = mkdtempSync(join(tmpdir(), "copy-"));
 writeFileSync(join(dir, "wrangler.json"), JSON.stringify({
   name: NAME, main: fileURLToPath(new URL("worker.js", import.meta.url)), compatibility_date: "2026-11-01", workers_dev: true, preview_urls: false,
-  r2_buckets: [{ binding: "OLD", bucket_name: "learn" }, { binding: "NEW", bucket_name: "hg-learn-files" }], vars: { TOKEN: token },
+  r2_buckets: [{ binding: "OLD", bucket_name: from }, { binding: "NEW", bucket_name: to }], vars: { TOKEN: token },
 }));
 wrangler(["deploy", "-c", join(dir, "wrangler.json")]);
 const host = `https://${NAME}.${(await cf(`/accounts/${account()}/workers/subdomain`)).result.subdomain}.workers.dev`;

@@ -16,7 +16,7 @@ import { speed } from "@/features/ops/speed";
 import { makeDriver } from "./driver";
 import { hidden } from "./here";
 import { Lap } from "./progress.ts";
-import type { Bad, Phase, Track } from "./types.ts";
+import { type Bad, isYt, type Phase, type Track } from "./types.ts";
 
 export type Now = {
   track: Track | null;
@@ -87,7 +87,8 @@ const driver = makeDriver({
   },
 });
 function started(): void {
-  if (at.pressed) speed("play", Date.now() - at.pressed);
+  const t = playing.get().track;
+  if (at.pressed) speed(t && isYt(t.source) ? "yt" : "play", Date.now() - at.pressed);
   at.pressed = 0;
   at.quiet = takeVoice("player", player.pause);
   if (at.note) showFlash({ ...at.note, icon: "time-outline", tone: "plain" });

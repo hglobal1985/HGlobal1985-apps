@@ -3,6 +3,7 @@ import { iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
 import type { Watch } from "../../kernel/sources.ts";
+import { forgetFiles } from "../depot/versions.ts";
 import { dropFiles } from "../media/store.ts";
 import { dropForFiles } from "../speech/work.ts";
 import { forget } from "../social/forget.ts";
@@ -16,10 +17,11 @@ const PER = 300;
 export async function erase(b: Base, list: readonly { id: string; file_key: string | null; thumb_key: string | null }[], by: string): Promise<void> {
   if (!list.length) return;
   const ids = list.map((x) => x.id);
-  await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids)]);
+  const depot = await forgetFiles(b, ids);
+  await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids), ...depot.list]);
   await dropForFiles(b, ids);
   // 同一份內容還有別人、別的地方在用的不會動；沒人用的再進一次檔案的回收桶。
-  await dropFiles(b, list.flatMap((x) => [x.file_key, x.thumb_key]), "deleted", by);
+  await dropFiles(b, [...list.flatMap((x) => [x.file_key, x.thumb_key]), ...depot.keys], "deleted", by);
 }
 export async function clean(b: Base & { left?: () => number }): Promise<{ note: string }> {
   const old = iso(b.ms - BIN_DAYS * DAY);

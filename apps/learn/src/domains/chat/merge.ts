@@ -1,5 +1,5 @@
 /**
- * 兩個帳號合併（或刪除）時，聊天要跟著做的事。先在資料庫一次改好（清單馬上就對），
+ * 兩個帳號合併時，聊天要跟著做的事（刪除帳號照 tables.ts 登記的拿掉就好）。先在資料庫一次改好（清單馬上就對），
  * 聊天室裡面再一間一間改：還沒改到的記在 chat_joins，有人打開那一間時會先改好，每十分鐘也會接著做。
  */
 import type { Base } from "../../kernel/base.ts";
@@ -37,8 +37,4 @@ export async function merged(b: Base, from: string, to: string): Promise<void> {
   ]);
   await enqueue(b, { kind: "chat.join", key: "chat.join" });
   b.after(Promise.all([...new Set([to, ...list.map((x) => x.p)])].map((who) => tell(b, who))), "聊天清單");
-}
-/** 刪除帳號：他自己的清單拿掉；別人和他的對話還在（那也是別人的紀錄）。 */
-export async function gone(b: Base, id: string): Promise<void> {
-  await write(b.chat, [st(b.chat, "DELETE FROM chat_members WHERE sub = ?", id)]);
 }

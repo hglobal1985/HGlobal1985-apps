@@ -1,18 +1,17 @@
 /** 網站現在的樣子：速度、錯誤、花費（「今天」的小卡和健康看板共用）。 */
 import type { Base } from "../../kernel/base.ts";
-import { row, rows } from "../../kernel/db.ts";
-import { type SiteState, type SpeedKind, speedAt, twDay } from "../../shared.ts";
+import { row } from "../../kernel/db.ts";
+import { OPENING, type SiteState, speedAt, twDay } from "../../shared.ts";
 import { costToday } from "./cost.ts";
+import { speedBoxes } from "./speed.ts";
 
 const DAY = 86_400_000;
-/** 某一種速度這幾天的格子。 */
-export const speedBoxes = (b: Base, kind: SpeedKind, from: string) => rows<{ day: string; b: number; n: number }>(b.events, "SELECT day, b, n FROM speed_days WHERE kind = ? AND day >= ?", kind, from);
 
 export async function siteState(b: Base): Promise<SiteState> {
   const now = Date.now();
   const day = twDay(now);
   const [speed, cost, bad] = await Promise.all([
-    speedBoxes(b, "open", twDay(now - 2 * DAY)),
+    speedBoxes(b, OPENING, twDay(now - 2 * DAY)),
     costToday(b).catch(() => null),
     row<{ n: number }>(b.db, "SELECT COALESCE(SUM(n), 0) AS n FROM errors WHERE day = ?", day),
   ]);

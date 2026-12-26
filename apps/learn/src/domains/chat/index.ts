@@ -6,7 +6,7 @@ import { backupRooms } from "./backup.ts";
 import { goLive } from "./broadcast-in.ts";
 import { patrol, pushBroadcast, sweep } from "./broadcast.ts";
 import { undoSecretaries } from "./hq.ts";
-import { gone, merged } from "./merge.ts";
+import { merged } from "./merge.ts";
 import { settle } from "./reach.ts";
 import { routes } from "./routes.ts";
 import { shareJob } from "./share.ts";
@@ -36,5 +36,4 @@ export const chat: Domain = {
   ],
   undos: { "chat.secretaries": undoSecretaries },
   merged,
-  gone,
 };

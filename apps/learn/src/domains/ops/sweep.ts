@@ -1,7 +1,7 @@
 /** 每天清掉過期的紀錄（後台改過什麼、量到的速度、操作紀錄）。 */
 import { rows, st, write } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
-import { daysAgo, iso, SPEED_KINDS } from "../../shared.ts";
+import { daysAgo, iso, MISHAPS, SPEED_KINDS } from "../../shared.ts";
 
 /** 每一項設定留最近幾次修改。 */
 const KEEP_EDITS = 200;
@@ -18,7 +18,7 @@ export async function sweepOps(j: Job): Promise<{ note: string }> {
       st(j.db, "DELETE FROM error_marks WHERE at < ?", old),
       st(j.db, "DELETE FROM cloud_days WHERE day < ?", daysAgo(400)),
     ])),
-    ...(await write(j.events, Object.keys(SPEED_KINDS).map((k) => st(j.events, "DELETE FROM speed_days WHERE kind = ? AND day < ?", k, day)))),
+    ...(await write(j.events, Object.keys({ ...SPEED_KINDS, ...MISHAPS }).map((k) => st(j.events, "DELETE FROM speed_days WHERE kind = ? AND day < ?", k, day)))),
   ];
   return { note: `清掉 ${n.reduce((a, b) => a + b, 0)} 筆` };
 }

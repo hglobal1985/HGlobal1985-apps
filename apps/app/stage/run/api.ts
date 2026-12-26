@@ -67,13 +67,13 @@ export function saw(r: Reel): void {
 }
 
 /** 影片真的開始動花了幾毫秒：進「網站健康」的速度（和 App 的 features/ops/speed.web.ts 同一個打法，只加次數、不記是誰）。 */
-const plays: number[] = [];
-export function played(ms: number): void {
-  if (ms > 0 && ms < 120_000) plays.push(Math.round(ms));
+const plays: { k: "play" | "yt"; ms: number }[] = [];
+export function played(ms: number, yt: boolean): void {
+  if (ms > 0 && ms < 120_000) plays.push({ k: yt ? "yt" : "play", ms: Math.round(ms) });
   if (plays.length >= 10) sendPlays();
 }
 function sendPlays(): void {
-  if (plays.length) navigator.sendBeacon?.("/api/v3/speed", new Blob([JSON.stringify({ list: plays.splice(0).map((ms) => ({ k: "play", ms })) })], { type: "application/json" }));
+  if (plays.length) navigator.sendBeacon?.("/api/v3/speed", new Blob([JSON.stringify({ list: plays.splice(0) })], { type: "application/json" }));
 }
 
 /** 行為紀錄：關掉頁面時也要送得出去，所以用 sendBeacon（不能帶檔頭，訪客編號放在內容裡）。 */

@@ -10,7 +10,7 @@ export function Checks({ list, jump }: { list: Check[]; jump: (key: string) => v
   return (
     <Card gap={0}>
       {list.map((x, i) => (
-        <ListRow key={x.key} dense line={i < list.length - 1} leading={<Lamp state={x.state} />} title={x.label} subtitle={x.text} onPress={() => (x.link ? go(x.link) : jump(x.key === "play" ? "open" : x.key))} right={<Icon name={x.link ? "chevron-forward" : "chevron-down"} size={18} color={c.textMuted} />} />
+        <ListRow key={x.key} dense line={i < list.length - 1} leading={<Lamp state={x.state} />} title={x.label} subtitle={x.text} onPress={() => (x.link ? go(x.link) : jump(x.key))} right={<Icon name={x.link ? "chevron-forward" : "chevron-down"} size={18} color={c.textMuted} />} />
       ))}
     </Card>
   );

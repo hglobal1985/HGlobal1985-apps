@@ -1,5 +1,5 @@
 /** 後台「逐字稿」：現在做到哪、每一支的狀態、先做哪一些、停下來、再試、看內容、請 Claude 重校、刪掉。 */
-import { type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -39,7 +39,7 @@ async function filesFor(b: Base, list: readonly string[]): Promise<Files> {
   if (!list.length) return new Map();
   const got = await rows<{ src: string; id: string; name: string; owner_id: string }>(b.db, "SELECT t.src, f.id, f.name, f.owner_id FROM transcript_files t JOIN locker_files f ON f.id = t.file_id WHERE t.src IN (SELECT value FROM json_each(?))", JSON.stringify(list));
   const cards = await b.roster.cards([...new Set(got.map((x) => x.owner_id))]).catch(() => new Map<string, { name: string }>());
-  return new Map(got.map((x) => [x.src, { id: x.id, name: x.name, owner: `${cards.get(x.owner_id)?.name ?? "會員"}的雲端檔案` }]));
+  return new Map(got.map((x) => [x.src, { id: x.id, name: x.name, owner: x.owner_id === DEPOT ? DEPOT_NAME : `${cards.get(x.owner_id)?.name ?? "會員"}的雲端檔案` }]));
 }
 async function rowsFor(b: Base, cat: Catalog, list: readonly { src: string; r: Light | undefined }[]): Promise<SpeechRow[]> {
   const by = lessonsBySrc(cat);

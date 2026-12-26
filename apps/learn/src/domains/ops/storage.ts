@@ -1,5 +1,5 @@
 /** 儲存空間：每天半夜把整個檔案桶數一次、分好類存起來；後台那一頁只讀存好的那一份，打開很快。 */
-import { type BigFile, type FileRole, type FileType, type RoleSize, type StoragePage, twDay, TYPE_LABEL, typeOfFile } from "../../shared.ts";
+import { type BigFile, DEPOT, type FileRole, type FileType, type RoleSize, type StoragePage, twDay, TYPE_LABEL, typeOfFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, row, rows, st, write } from "../../kernel/db.ts";
@@ -20,7 +20,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
     sql: "SELECT a.file_key, a.name, l.course_id FROM attachments a JOIN lessons l ON l.id = a.lesson_id WHERE a.file_key IS NOT NULL",
     to: (r, put, hosts) => put(r.file_key, { role: typeOfFile(r.file_key ?? "") === "sound" ? "sound" : "material", owner: hosts.get(r.course_id!) ?? "hq", name: r.name!, course: r.course_id! }),
   },
-  locker_files: { sql: "SELECT file_key, thumb_key, owner_id FROM locker_files WHERE file_key IS NOT NULL OR thumb_key IS NOT NULL", to: (r, put) => [r.file_key, r.thumb_key].forEach((k) => put(k, { role: "cloud", owner: "member", member: r.owner_id! })) },
+  locker_files: { sql: "SELECT file_key, thumb_key, owner_id FROM locker_files WHERE file_key IS NOT NULL OR thumb_key IS NOT NULL", to: (r, put) => [r.file_key, r.thumb_key].forEach((k) => put(k, r.owner_id === DEPOT ? { role: "material", owner: "hq", name: "課程檔案下載" } : { role: "cloud", owner: "member", member: r.owner_id! })) },
   courses: { sql: "SELECT id, title, edm_key, cover_key FROM courses WHERE edm_key IS NOT NULL OR cover_key IS NOT NULL", to: (r, put, hosts) => [r.edm_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.id!) ?? "hq", name: r.title!, course: r.id! })) },
   lessons: { sql: "SELECT course_id, title, cover_key, still_key FROM lessons WHERE cover_key IS NOT NULL OR still_key IS NOT NULL", to: (r, put, hosts) => [r.cover_key, r.still_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.course_id!) ?? "hq", name: r.title!, course: r.course_id! })) },
   blocks: { sql: "SELECT course_id, title, cover_key, poster_key FROM blocks WHERE cover_key IS NOT NULL OR poster_key IS NOT NULL", to: (r, put, hosts) => [r.cover_key, r.poster_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.course_id!) ?? "hq", name: r.title!, course: r.course_id! })) },
@@ -39,6 +39,8 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
   transcripts: { sql: "SELECT audio_key FROM transcripts WHERE audio_key IS NOT NULL", to: () => undefined },
   yt_audio: { sql: "SELECT audio_key FROM yt_audio", to: () => undefined },
   // 檔案自己的縮圖，跟著檔案算：檔案沒有人在用，它也是。
+  depot_versions: { sql: "SELECT name, file_key FROM depot_versions WHERE file_key IS NOT NULL", to: (r, put) => put(r.file_key, { role: "material", owner: "hq", name: `${r.name}（以前的版本）` }) },
+  depot_tags: { sql: "SELECT ref, logo_key, bg_key FROM depot_tags WHERE logo_key IS NOT NULL OR bg_key IS NOT NULL", to: (r, put) => [r.logo_key, r.bg_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.ref! })) },
   blobs: { sql: "SELECT key, thumb_key FROM blobs WHERE thumb_key IS NOT NULL", to: () => undefined },
 };
 /** 每一個檔案現在是誰在用。 */

@@ -35,7 +35,8 @@ export default function PersonPhotos({ person }: { person: string }) {
       const body: PhotoSave = { ...(j.id ? { id: j.id } : {}), cover: cover.key, ...(whole ? { whole: whole.key } : {}), crop };
       const { undo } = await api<{ undo: UndoInfo }>("PUT", path, body);
       await again();
-      undoBar(undo, again);
+      // 好幾張接著剪時不出現「復原」：會蓋住下一張要拉的地方；放錯的，每一張下面都有移除。
+      if (all === 1) undoBar(undo, again);
     } catch (e) {
       flashText(errorText(e), "bad");
     } finally {

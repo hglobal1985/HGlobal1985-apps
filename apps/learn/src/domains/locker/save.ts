@@ -2,7 +2,7 @@
  * 把東西存進某一位的雲端檔案：LINE、App、聊天、視頻號都走這裡（全站只有這裡會新增 locker_files）。
  * 誰看得到由呼叫的人用 quota.ts 的 levelFor 決定好；一樣的東西以前存過，就回原本那一個、不再存一次。
  */
-import { FILE_NAME, type FileKind, type LevelChoice, type SqlValue, clip, extOfName, fileKind, isChatFolder, kindOfFile, kindOfUrl, videoLink } from "../../shared.ts";
+import { DEPOT, FILE_NAME, type FileKind, type LevelChoice, type SqlValue, clip, extOfName, fileKind, isChatFolder, kindOfFile, kindOfUrl, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, row, rows, st } from "../../kernel/db.ts";
 import { fail, randomText, sha256 } from "../../kernel/http.ts";
@@ -65,7 +65,7 @@ async function add(b: Base, f: From, x: New, more: (Stmt | null)[] = []): Promis
       if (!made!.meta.changes) return (await byRef(b, f.owner.id, f.ref ?? "")) ?? fail(500, "error", "檔案沒有存成功，請再試一次");
       if (x.todo) await enqueue(b, { kind: "locker.fill", key: `locker.fill:${f.owner.id}`, payload: { owner: f.owner.id } });
       if (x.grab) await grabLater(b, id);
-      if (["public", "team", "platinum"].includes(f.level.level) && !isChatFolder(f.folder ?? "")) await tellLater(b, f.owner.id);
+      if (loud(f.owner.id, f.level.level) && !isChatFolder(f.folder ?? "")) await tellLater(b, f.owner.id);
       return { id, code, kind: x.kind, name: cleanName(x.name) };
     } catch (e) {
       // 兩個檔案同時抽到同一個編號：換一個再試。
@@ -77,8 +77,10 @@ async function add(b: Base, f: From, x: New, more: (Stmt | null)[] = []): Promis
 export const grabLater = (b: Base, id: string): Promise<void> => enqueue(b, { kind: "locker.grab", key: `locker.grab:${id}`, payload: { id } });
 /** 還沒下載好以前的名字。 */
 export const SPH_NAME = "視頻號影片";
-/** 有新的檔案：十分鐘後才通知訂閱的人（這段時間主人還可能改成私密、收回）。 */
-export const tellLater = (b: Base, owner: string): Promise<void> => enqueue(b, { kind: "locker.tell", key: `locker.tell:${owner}`, payload: { owner }, delay: 600 });
+/** 有新的檔案：十分鐘後才通知訂閱的人（這段時間主人還可能改成私密、收回）。課程檔案下載的通知訂閱標籤的人（depot/tell.ts）。 */
+export const tellLater = (b: Base, owner: string): Promise<void> => enqueue(b, owner === DEPOT ? { kind: "depot.tell", key: "depot.tell", payload: {}, delay: 600 } : { kind: "locker.tell", key: `locker.tell:${owner}`, payload: { owner }, delay: 600 });
+/** 這種權限的新檔案要通知訂閱的人；私密、有連結、自訂的不說（課程檔案下載除了私密都說，發的時候再挑看得到的人）。 */
+export const loud = (owner: string, level: string): boolean => (owner === DEPOT ? level !== "private" : ["public", "team", "platinum"].includes(level));
 
 const SAVED = "SELECT id, code, kind, name FROM locker_files WHERE owner_id = ?";
 export const byRef = (b: Base, owner: string, ref: string): Promise<Saved | null> => row<Saved>(b.db, `${SAVED} AND src_ref = ?`, owner, ref);

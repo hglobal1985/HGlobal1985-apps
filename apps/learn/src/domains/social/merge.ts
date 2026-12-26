@@ -17,3 +17,13 @@ export async function merged(b: Base, _from: string, to: string): Promise<void> 
 }
 export const split = async (b: Base, from: string): Promise<void> => void (await again(b, from).run());
 export const gone = async (b: Base, id: string): Promise<void> => void (await again(b, id, id).run());
+
+/** 還原備份以後：讚和留言的數字全部重新數一次（點閱、分享、訪客的讚照放回來的）。只改不對的那幾筆。 */
+export async function recount(b: Base): Promise<void> {
+  const n = (from: string, but = "") => `(SELECT COUNT(*) FROM ${from} x WHERE x.kind = c.kind AND x.target_id = c.target_id${but})`;
+  await write(b.db, [
+    st(b.db, "INSERT OR IGNORE INTO counts (kind, target_id) SELECT kind, target_id FROM likes UNION SELECT kind, target_id FROM comments"),
+    st(b.db, `UPDATE counts SET likes = n.l, comments = n.m FROM (SELECT c.kind, c.target_id, ${n("likes")} AS l, ${n("comments", " AND x.status = 'ok'")} AS m FROM counts c) AS n
+      WHERE counts.kind = n.kind AND counts.target_id = n.target_id AND (counts.likes <> n.l OR counts.comments <> n.m)`),
+  ]);
+}

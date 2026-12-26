@@ -4,10 +4,11 @@
  *  1. 回來的那一刻先輕輕碰一下整頁（透明度 0.999 → 1），逼瀏覽器重畫一次。
  *  2. 兩秒內畫面都沒有更新＝卡住了：再碰一次；再一秒半還是不動就自動重新載入。
  *     停在哪一頁、捲到哪、播到第幾秒都存好了（@kit/layers 的 stay），所以會回到原處；一分鐘最多一次。
- *  3. 超過一秒半才有畫面、或卡住，都送一則回報（只有時間和頁面，不記是誰）。
+ *  3. 每次回來多久有畫面都記一次速度（後台「網站健康」）；超過一秒半、或卡住，另外送一則回報（只有時間和頁面，不記是誰）。
  */
 import { api } from "@kit/data";
 import { tabKv } from "@kit/store";
+import { speed } from "@/features/ops/speed";
 
 const KEY = "hg-resume-stall";
 function nudge(): void {
@@ -25,6 +26,7 @@ function back(): void {
     requestAnimationFrame(() => {
       drawn = true;
       const ms = Date.now() - begin;
+      speed("back", ms);
       if (ms > 1500) tell("resume_slow", ms);
     }),
   );
@@ -37,6 +39,7 @@ function back(): void {
       tell("resume_stall", Date.now() - begin);
       if (Date.now() - Number(tabKv.get(KEY) ?? 0) < 60_000) return;
       tabKv.set(KEY, String(Date.now()));
+      speed("saved", 1);
       window.location.reload();
     }, 1500);
   }, 2000);
