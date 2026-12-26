@@ -1,8 +1,9 @@
 /** 編輯畫面的選單：系列、品牌、分類、中心、獎銜、上台的人。一次拿齊，打字時在畫面上直接篩。 */
 import { type CardPick, type PersonPick, type StudioOptions, norm } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
+import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
-import { coverOf, pubUrl } from "../catalog/cards.ts";
+import { coverOf } from "../catalog/cards.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { allTags } from "../depot/tags.ts";
 import { rosterId } from "../people/who.ts";
@@ -31,12 +32,11 @@ export async function options(c: Ctx): Promise<StudioOptions> {
 /** 上台分享過的人：獎銜、職稱帶最近的（會員照名冊，不是會員照上次填的）。 */
 async function speakersOf(c: Ctx, cat: Catalog): Promise<PersonPick[]> {
   const list = [...cat.people.values()].filter((p) => p.lessons.length || p.member);
-  const cards = await c.roster.cards(list.map(rosterId)).catch(() => new Map());
+  const [faces, cards] = await Promise.all([facesOf(c), c.roster.cards(list.map(rosterId)).catch(() => new Map())]);
   return list
     .map((p): PersonPick => {
       const card = cards.get(rosterId(p));
-      const photo = p.photos[0];
-      return { id: p.id, name: p.name, role: "speaker", rank: card?.rank ?? p.rank, title: p.title, face: false, pic: card?.avatar ?? (photo ? pubUrl(photo.key, photo.ver) : null), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
+      return { id: p.id, name: p.name, role: "speaker", rank: card?.rank ?? p.rank, title: p.title, face: false, pic: faceOf(faces, card, p.id), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
     })
     .sort((a, b) => b.count - a.count);
 }

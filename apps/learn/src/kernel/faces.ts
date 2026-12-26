@@ -51,6 +51,9 @@ export function facesFor(f: Faces, card: Pick<Card, "id" | "avatar" | "own"> | n
   return card?.avatar && (card.own || !mine.length) ? [card.avatar, ...mine.filter((u) => u !== card.avatar)] : mine;
 }
 
+/** 平常顯示的那一張；沒有照片＝null（畫面用名字的第一個字）。card＝名冊的名片（沒加入會員的人沒有）、person＝上台的人的編號。 */
+export const faceOf = (f: Faces, card: Pick<Card, "id" | "avatar" | "own"> | null | undefined, person?: string): string | null => facesFor(f, card ?? null, person)[0] ?? null;
+
 /** 名冊窗口：拿到的每一張名片都換成他的人物照。 */
 export function withFaces(roster: Roster, faces: () => Promise<Faces>): Roster {
   const put = (c: Card, f: Faces): Card => {

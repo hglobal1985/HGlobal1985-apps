@@ -2,8 +2,9 @@
 import type { CoursePage, PageBlock, PageLesson, PagePerson, Seen } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
+import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { busy, fail, notFound } from "../../kernel/http.ts";
-import { type CourseGate, courseCard, lessonRow, pubUrl, secondsOf, whosOf } from "../catalog/index.ts";
+import { type CourseGate, courseCard, lessonRow, secondsOf, whosOf } from "../catalog/index.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
@@ -119,12 +120,12 @@ async function seenOf(c: Ctx, me: string, plays: string): Promise<Map<string, Se
   return new Map(r.map((x) => [x.id, { my: { pct: x.pct, pos: x.pos, done: x.done === 1 }, at: x.at }]));
 }
 
-/** 上台的人：獎銜寫當時的，沒記的補現在的；照片用人物照，沒有就用會員的頭像。會員中心沒回答時照樣出來，只是少了頭像和中心。 */
+/** 上台的人：獎銜寫當時的，沒記的補現在的；照片全站同一種挑法（kernel/faces.ts）。會員中心沒回答時照樣出來，只是少了頭像和中心。 */
 async function peopleOf(c: Ctx, g: CourseGate, all: readonly Lesson[]) {
   const every = all.flatMap((l) => l.people);
   const persons = new Map(every.map((p) => [p.person.id, p.person]));
   const members = [...persons.values()].flatMap((p) => (p.member ? [p.member] : []));
-  const [who, cards] = await Promise.all([whosOf(c, g, every), members.length ? c.roster.cards(members).catch(() => null) : null]);
+  const [who, faces, cards] = await Promise.all([whosOf(c, g, every), facesOf(c), members.length ? c.roster.cards(members).catch(() => null) : null]);
   const byMember = new Map([...persons.values()].flatMap((p) => (p.member ? [[p.member, p.id] as const] : [])));
   let i = 0;
   const rows = all.map((l) => l.people.map(() => who[i++]!));
@@ -132,7 +133,7 @@ async function peopleOf(c: Ctx, g: CourseGate, all: readonly Lesson[]) {
     const card = p.member ? cards?.get(p.member) : undefined;
     const first = who[every.findIndex((s) => s.person === p)]!;
     return {
-      ...first, avatar: p.photos[0] ? pubUrl(p.photos[0].key, p.photos[0].ver) : (card?.avatar ?? null), center: card?.center?.name ?? "",
+      ...first, avatar: faceOf(faces, card, p.id), center: card?.center?.name ?? "",
       href: card?.code ? `/${card.code}` : p.code ? `/${p.code}` : `/person/${p.id}`, spouse: (card?.spouse && byMember.get(card.spouse)) || null,
     };
   });

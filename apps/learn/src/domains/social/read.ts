@@ -2,8 +2,9 @@
 import type { CommentPage, CommentRow, Likers, MarkHint } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
+import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import { pubUrl, whosOf } from "../catalog/index.ts";
+import { whosOf } from "../catalog/index.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { COLS, type Mark, type Raw, type Spot, isGuest, readable, rowsOf, spotOf, talkerOf } from "./talk.ts";
 
@@ -73,12 +74,11 @@ export async function knownAt(c: Ctx, at: Spot): Promise<Known[]> {
   ]);
   if (at.owner && !ids.some((r) => r.m === at.owner)) ids.unshift({ m: at.owner }); // 雲端檔案的主人
   const members = [...new Set([...speakers.map((p) => p.person.member ?? ""), ...ids.map((r) => r.m)])].filter((m) => m && !isGuest(m));
-  const [who, cards] = await Promise.all([whosOf(c, g, speakers), members.length ? c.roster.cards(members).catch(() => null) : null]);
+  const [who, faces, cards] = await Promise.all([whosOf(c, g, speakers), facesOf(c), members.length ? c.roster.cards(members).catch(() => null) : null]);
   const out = new Map<string, Known>();
   speakers.forEach((p, i) => {
-    const photo = p.person.photos[0];
     const m = p.person.member;
-    out.set(p.person.name, { name: p.person.name, note: ["分享者", who[i]!.rank].filter(Boolean).join("・"), avatar: photo ? pubUrl(photo.key, photo.ver) : ((m && cards?.get(m)?.avatar) ?? null), ...(m ? { m } : {}), p: p.person.id });
+    out.set(p.person.name, { name: p.person.name, note: ["分享者", who[i]!.rank].filter(Boolean).join("・"), avatar: faceOf(faces, m ? cards?.get(m) : null, p.person.id), ...(m ? { m } : {}), p: p.person.id });
   });
   for (const { m } of ids) {
     const x = cards?.get(m);

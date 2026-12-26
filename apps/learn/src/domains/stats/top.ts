@@ -1,11 +1,12 @@
 /** 後台「全站統計」的排行：這段時間（或到現在一共）最多人打開的課、最多人看的影片、按讚和訂閱最多的、哪些功能最常用。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
+import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
 import { unitsList } from "../../kernel/org.ts";
 import { titleOf } from "../../../../../packages/shared/src/titles.ts";
 import { addDays, centerTitle, DEVICES, TOPS, type TopItem, type TopKind, type TopPage, twDay } from "../../shared.ts";
-import { brandPath, centerPath, coverOf, lessonPic, pubUrl, seriesPath } from "../catalog/index.ts";
+import { brandPath, centerPath, coverOf, lessonPic, seriesPath } from "../catalog/index.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { periodOf } from "./page.ts";
 
@@ -71,7 +72,7 @@ async function namesOf(c: Ctx, list: readonly Raw[]): Promise<(x: Raw) => Show |
   const has = (k: string) => list.some((x) => x.kind === k);
   const cat = await c.catalog();
   const people = list.filter((x) => x.kind === "channel" || (x.kind === "person" && !cat.people.has(x.id))).map((x) => x.id);
-  const [units, cards] = await Promise.all([has("center") ? unitsList(c) : [], people.length ? c.roster.cards(people).catch(() => null) : null]);
+  const [units, faces, cards] = await Promise.all([has("center") ? unitsList(c) : [], facesOf(c), people.length ? c.roster.cards(people).catch(() => null) : null]);
   return (x) => {
     switch (x.kind) {
       case "course": {
@@ -97,9 +98,8 @@ async function namesOf(c: Ctx, list: readonly Raw[]): Promise<(x: Raw) => Show |
       case "channel": {
         const p = cat.people.get(x.id);
         const card = cards?.get(x.id);
-        const face = p?.photos[0];
         if (!p && !card) return null;
-        return { title: p?.name ?? card!.name, sub: x.kind === "channel" ? "夥伴頻道" : [card?.rankName, card?.center?.name].filter(Boolean).join("・"), path: card?.code ? `${x.kind === "channel" ? "/channel" : ""}/${card.code}` : `/person/${x.id}`, pic: face ? pubUrl(face.key, face.ver) : (card?.avatar ?? null) };
+        return { title: p?.name ?? card!.name, sub: x.kind === "channel" ? "夥伴頻道" : [card?.rankName, card?.center?.name].filter(Boolean).join("・"), path: card?.code ? `${x.kind === "channel" ? "/channel" : ""}/${card.code}` : `/person/${x.id}`, pic: faceOf(faces, card, x.id) };
       }
       case "page":
         return { title: pageTitle(x.id), sub: "", path: null, pic: null };
