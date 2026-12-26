@@ -88,7 +88,8 @@ await check("沒有網路：短影音用存好的、看過的頁用存好的、�
 await check("登入以後：訪客的整個清掉，換成自己的", async (ok) => {
   const ctx = await device();
   const p = await first(ctx, "guest");
-  // 不用整頁跳轉的登入（從會員中心接回來、舊登入換新的）也算換人。
+  // 不用整頁跳轉的登入（從會員中心接回來、舊登入換新的）也算換人。第一次打開的那一頁還沒有歸離線程式管，先換一頁。
+  await p.goto(`${demo.url}/find`);
   for (const way of ["redeem", "upgrade"]) {
     await p.evaluate((x) => fetch(`/api/v3/session/${x}`, { method: "POST" }).catch(() => null), way);
     ok(await until(async () => (await kept(p)).who === null, 3000), `用 ${way} 登入以後還留著訪客的`);
