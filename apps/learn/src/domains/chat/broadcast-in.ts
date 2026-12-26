@@ -72,24 +72,26 @@ export async function eraseIn(b: Base, sender: string, conv: number, member: str
 
 /** 一次最多補幾次群發。 */
 const BACK = 50;
-/** 這位會員還沒拿到的群發現在放進他的對話。列清單、看未讀數、打開對話之前都先叫這一支。 */
-export async function catchUp(b: Base, member: string): Promise<void> {
-  if (isChatRole(member)) return;
-  let h = await head(b);
+/** 這位會員還沒拿到的群發現在放進他的對話；回有沒有放進（或改掉）東西。列清單、看未讀數、打開對話時都叫這一支。 */
+export async function catchUp(b: Base, member: string): Promise<boolean> {
+  if (isChatRole(member)) return false;
+  const [at, wait] = [`chat:bc:${member}`, `chat:bcwait:${member}`];
+  const mineRev = async () => (await row<{ bc_rev: number }>(b.chat, "SELECT bc_rev FROM chat_people WHERE sub = ?", member)) ?? null;
+  // 最新號碼和他拿到第幾號一起問，剛開的機器才不用排隊問兩趟。
+  let [h, me] = await Promise.all([head(b), b.mem.note(at) === undefined ? mineRev() : undefined]);
   if (h.due && h.due <= iso()) {
     for (const x of await rows<{ id: number }>(b.chat, "SELECT id FROM chat_broadcasts WHERE state = 'sched' AND send_at <= ? ORDER BY send_at LIMIT 5", iso())) await goLive(b, x.id);
     newHead(b);
     h = await head(b);
   }
-  const [at, wait] = [`chat:bc:${member}`, `chat:bcwait:${member}`];
-  if ((b.mem.note<number>(at) ?? -1) >= h.rev || b.mem.note(wait)) return;
-  const me = await row<{ bc_rev: number }>(b.chat, "SELECT bc_rev FROM chat_people WHERE sub = ?", member);
-  if (!me) return; // 還沒登記進聊天名錄（登入後第一次問紅點就會登記）
+  if ((b.mem.note<number>(at) ?? -1) >= h.rev || b.mem.note(wait)) return false;
+  if (me === undefined) me = await mineRev();
+  if (!me) return false; // 還沒登記進聊天名錄（登入後第一次問紅點就會登記）
   let done = me.bc_rev;
+  let changed = false;
   if (done < h.rev) {
     const list = (await rows<BcData>(b.chat, `SELECT ${BC} FROM chat_broadcasts WHERE rev > ? AND state IN ('live', 'erased') ORDER BY rev DESC LIMIT ${BACK}`, done)).reverse();
     const mine = new Set((await rows<{ bc: number }>(b.chat, "SELECT bc FROM chat_bc_to WHERE sub = ? AND bc IN (SELECT value FROM json_each(?))", member, JSON.stringify(list.filter((x) => !x.everyone).map((x) => x.id)))).map((r) => r.bc));
-    let changed = false;
     let stuck = 0;
     for (const x of list) {
       if (x.by_sub === member || x.sender === member) continue; // 發的人自己不收
@@ -107,6 +109,7 @@ export async function catchUp(b: Base, member: string): Promise<void> {
     if (changed) await tell(b, member);
   }
   b.mem.keep(at, done, 600_000);
+  return changed;
 }
 async function one(b: Base, x: BcData, member: string, mine: boolean): Promise<boolean> {
   const conv = async () => (await row<{ id: number }>(b.chat, "SELECT conv_id AS id FROM chat_members WHERE sub = ? AND peer_sub = ?", member, x.sender))?.id;

@@ -12,6 +12,7 @@ import { useLayout, useTheme } from "@kit/theme";
 import { Button, Card, ErrorView, Field, flashText, Icon, type IconName, Pill, Screen, SkeletonRows, Text, today, undoBar } from "@kit/ui";
 import { useSession } from "@kit/session";
 import type { CourseCard } from "@shared/content.ts";
+import { priceText } from "@shared/text.ts";
 import { type JoinPage as Page, type JoinResult, ORDER_LABEL } from "@shared/walk/order.ts";
 import { cancelOrder } from "./mine.tsx";
 import { TONE, TOUCHED } from "./say.ts";
@@ -54,7 +55,7 @@ export default function JoinPage() {
   const mine = d.order && (d.order.state === "pending" || d.order.state === "ok") ? d.order : null;
   // 沒有繳費這件事：一律「免費報名」，有原價的只寫原價（杜杜龍 2026-12-13）。
   const label = !viewer ? "登入後報名" : canCode && text ? "用邀請碼報名" : d.can ? "免費報名" : x.priceTba ? "尚未開放報名" : "目前不能報名";
-  const sub = [x.price ? `原價 ${x.price.toLocaleString("en-US")} 元` : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
+  const sub = [x.price ? priceText(x.price) : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
       <PageHead title={x.title} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={whenTag(x.starts, x.ends, today())} eager />} />
@@ -100,7 +101,7 @@ function Facts({ x, review }: { x: CourseCard; review: boolean }) {
     ["calendar-outline", dayRange(x.starts, x.ends, today())],
     ["location-outline", x.online ? "線上" : [...new Set([x.location, ...x.hosts.map((h) => h.name)].filter(Boolean))].join("・")],
     ["person-outline", x.who ? [x.who.name, x.who.rank].filter(Boolean).join(" ") : ""],
-    ["pricetag-outline", x.priceTba ? "費用還沒公布" : x.price ? `原價 ${x.price.toLocaleString("en-US")} 元` : "免費"],
+    ["pricetag-outline", x.priceTba ? "費用還沒公布" : priceText(x.price)],
     ["people-outline", x.inviteOnly ? "指定邀請" : x.rank ? `${x.rank.name}以上${x.presidentOk ? "，會長也可以" : ""}` : "所有會員都可以"],
     ["shield-checkmark-outline", review ? "送出後要等人審核" : ""],
   ];

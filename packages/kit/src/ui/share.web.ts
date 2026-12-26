@@ -37,5 +37,7 @@ export async function copyText(text: string, said = "已複製"): Promise<boolea
   flashText(said);
   return true;
 }
+/** 剛剛在別的地方複製的文字；瀏覽器不給看是 null（請他自己長按貼上）。 */
+export const pasteText = async (): Promise<string | null> => navigator.clipboard?.readText?.().catch(() => null) ?? null;
 const APPLE = /Mac|iPad|iPhone|iPod/.test(navigator.userAgent);
 export const shareIcon = (): IconName => (APPLE ? "share-outline" : "share-social-outline");

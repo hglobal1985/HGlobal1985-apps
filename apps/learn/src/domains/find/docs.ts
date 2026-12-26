@@ -85,7 +85,7 @@ export async function docsOf(c: Ctx, rank: Rank, kinds?: readonly FoundKind[]): 
 async function recipeDocs(c: Ctx): Promise<Doc[]> {
   const had = c.mem.note<Doc[]>("find.recipes");
   if (had) return had;
-  const list = (await recipesOn(c)).map((x) => doc({ kind: "recipe", x }, x.id, [x.title, x.kind.name], ["皇后鍋食譜", x.by], x.at.slice(0, 10)));
+  const list = (await recipesOn(c)).map((x) => doc({ kind: "recipe", x }, x.id, [x.title, x.kind.name], ["皇后鍋食譜", x.by, x.center], x.at.slice(0, 10)));
   c.mem.keep("find.recipes", list, 120_000);
   return list;
 }
