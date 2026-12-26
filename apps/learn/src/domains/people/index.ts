@@ -7,11 +7,13 @@ import { faceGroups } from "./faces.ts";
 import { personCard, personPage } from "./page.ts";
 import { photoDrop, photoList, photoSave, undoPhoto } from "./photos.ts";
 import { tables } from "./tables.ts";
+import { speakerTodo } from "./todo.ts";
 
 export const people: Domain = {
   name: "people",
   tables,
   card: personCard,
+  todos: [speakerTodo],
   routes: [
     get("/faces", "guest", faceGroups),
     get("/people/:id", "guest", personPage),

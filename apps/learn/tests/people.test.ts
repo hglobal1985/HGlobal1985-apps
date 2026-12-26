@@ -229,3 +229,21 @@ test("認成會員：人名簿上的那一筆在會員中心也合起來，馬�
   await follow(z.ctx("/"));
   assert.equal(link(), null);
 });
+
+test("「今天」：名字和會員一模一樣的合成一張卡；認過、按過「不是他」就不見。檢視別人身分時不列", async () => {
+  const w = await world({ id: { "names/match": (b: { names: string[] }) => ({ list: b.names.includes("外部講師範例") ? [{ name: "外部講師範例", id: "newbie", registered: true, coupled: false }] : [] }), "dups/list": () => ({ list: [] }) } });
+  const todo = async () => (await w.as("super").get<{ groups: { kind: string; n: number; items: { title: string; link: string }[] }[] }>("/todos")).body.groups?.find((g) => g.kind === "speaker");
+  const card = await todo();
+  assert.deepEqual([card?.n, card?.items[0]?.link], [1, "/admin/speakers"]);
+  assert.match(card!.items[0]!.title, /有 1 位/);
+  assert.equal((await w.as("super").post("/admin/speakers/p3/skip", { member: "newbie" })).status, 200);
+  assert.equal(await todo(), undefined);
+});
+test("會員中心直接回的名單：上過台的人換成人物照；自己的資料頁照會員中心存的", async () => {
+  const w = await world({ id: { "people/list": () => ({ items: [{ id: "partner", avatar: "https://id.test/login.jpg" }, { id: "newbie", avatar: null }] }), "me/profile": () => ({ id: "partner", avatar: "https://id.test/login.jpg" }) } });
+  w.env.DB.raw.exec(`INSERT INTO person_photos (id, person_id, cover_key, updated_at) VALUES ('pp1', 'p1', 'lesson/p1/a.jpg', '${AT}')`);
+  const { items } = (await w.as("super").get<{ items: { id: string; avatar: string | null }[] }>("/id/people/list")).body;
+  assert.match(items[0]!.avatar!, /lesson%2Fp1%2Fa\.jpg/);
+  assert.equal(items[1]!.avatar, null);
+  assert.equal((await w.as("partner").get<{ avatar: string }>("/id/me/profile")).body.avatar, "https://id.test/login.jpg");
+});
