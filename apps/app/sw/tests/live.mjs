@@ -143,4 +143,68 @@ await check("新版上線：安靜換新，正在看的不重新整理、影片�
   ok((await kept(p)).who !== null, "存好的不見了");
   return p;
 });
+await check("別的地方登出了，只剩看過的頁：App 說現在是訪客，那幾頁也要清掉", async (ok) => {
+  const ctx = await device({ as: "member" });
+  const p = await first(ctx, "member");
+  await p.goto(`${demo.url}/me`);
+  await until(async () => (await kept(p)).pages.includes("/me"));
+  await ctx.clearCookies();
+  await p.evaluate(async () => { await caches.delete("hg-next-1"); (await navigator.serviceWorker.getRegistration("/")).active.postMessage({ hg: "who", id: null }); });
+  ok(await until(async () => !(await kept(p)).pages.includes("/me"), 5000), "還留著會員看過的頁");
+  return p;
+});
+await check("存好的那一頁壞掉：自己按重新整理馬上好；一直重開也不會一直卡在壞的那一頁", async (ok) => {
+  for (const reload of [true, false]) {
+    const ctx = await device();
+    const p = await first(ctx);
+    await p.evaluate(async () => {
+      const box = await caches.open("hg-next-1");
+      const h = new Headers((await box.match("/__next")).headers);
+      await box.put("/__next", new Response("<!doctype html><title>壞掉了</title>", { headers: h }));
+    });
+    const good = () => p.evaluate(() => !!document.querySelector("#stage"));
+    await p.goto(`${demo.url}/`);
+    ok(!(await good()), "壞掉的那一頁沒有放進去");
+    if (reload) await p.reload();
+    else for (let i = 0; i < 3; i++) await wait(300), await p.goto(`${demo.url}/`);
+    ok(await good(), reload ? "重新整理還是壞的" : "重開三次還是壞的");
+    if (!reload) return p;
+    await ctx.close();
+  }
+});
+await check("離線程式有錯，伺服器換成「關掉」的那一支：網頁直接跟伺服器拿，存的清掉，推播還在", async (ok) => {
+  const ctx = await device();
+  const p = await first(ctx);
+  const old = readFileSync(SW, "utf8");
+  try {
+    writeFileSync(SW, readFileSync(SW.replace(/sw\.js$/, "sw-off.js"), "utf8"));
+    await p.goto(`${demo.url}/find`);
+    ok(await until(async () => { const k = await kept(p); return !k.next.length && !k.pages.length; }), "存的沒有清掉");
+    await p.goto(`${demo.url}/`);
+    ok((await nav(p)).net > 0, "還在用存好的");
+    ok(await p.evaluate(async () => /push/.test(await (await fetch((await navigator.serviceWorker.getRegistration("/")).active.scriptURL)).text())), "推播不見了");
+  } finally {
+    writeFileSync(SW, old);
+  }
+  return p;
+});
+/** 舊網站的離線程式：不管網頁、不管影片，但是一裝好就把開著的頁都接過去。 */
+const OLD = 'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));';
+await check("從舊網站換過來的那一刻：開著的頁影片播得下去", async (ok) => {
+  const ctx = await device();
+  const now = readFileSync(SW, "utf8");
+  const p = await open("/demo/events", { ctx });
+  try {
+    writeFileSync(SW, OLD);
+    await p.evaluate(() => navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }));
+    ok(await p.until(() => navigator.serviceWorker.controller), "舊的沒有接手");
+    await p.evaluate(() => new Promise((done) => { const v = Object.assign(document.createElement("video"), { muted: true, preload: "metadata", src: "/api/v2/media/demo/m1.mp4", onloadedmetadata: done }); document.body.append(v); }));
+  } finally {
+    writeFileSync(SW, now);
+  }
+  await p.evaluate(() => new Promise((done) => { navigator.serviceWorker.addEventListener("controllerchange", done, { once: true }); void navigator.serviceWorker.getRegistration("/").then((r) => r.update()); }));
+  const got = await p.evaluate(() => new Promise((done) => { const v = document.querySelector("video"); Object.assign(v, { onseeked: () => done("好"), onerror: () => done(v.error.message), currentTime: v.duration - 2 }); setTimeout(() => done("沒有反應"), 8000); }));
+  ok(got === "好", `影片壞掉了：${got}`);
+  return p;
+});
 await finish();

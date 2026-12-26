@@ -62,6 +62,8 @@ export interface Env {
   VERSION?: { id: string; tag: string; timestamp: string };
   /** "1"＝停機搬家中：全部顯示「網站正在升級中」。 */
   CLOSED?: string;
+  /** "1"＝手機上的離線程式先關掉（部署加 --no-sw）。 */
+  SW_OFF?: string;
 
   EMAIL_FROM?: string;
   CF_ZONE_ID?: string;

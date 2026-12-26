@@ -137,6 +137,14 @@ test("停機、出錯：整頁「網站正在升級中」，不寫技術錯誤�
   assert.equal((await open(broken, "/find")).status, 503);
   assert.equal((await broken.as("guest").raw("/find", { method: "POST" })).status, 405);
 });
+test("離線程式：手機每次都會問有沒有新的；它有錯時，伺服器可以換成「關掉」的那一支", async () => {
+  const ask = async (env: WorldOptions["env"]) => {
+    const r = await (await start({ files: { "/shell.json": SHELL, "/sw.js": "平常的", "/sw-off.js": "關掉的" }, env })).as("guest").raw("/sw.js");
+    return [r.headers.get("cache-control"), r.headers.get("content-type"), JSON.parse(await r.text())];
+  };
+  assert.deepEqual(await ask({}), ["no-cache", "text/javascript; charset=utf-8", "平常的"]);
+  assert.deepEqual(await ask({ SW_OFF: "1" }), ["no-cache", "text/javascript; charset=utf-8", "關掉的"]);
+});
 test("各區自己的特別網址、只給本機看的頁", async () => {
   const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/demo", need: "open", run: async () => new Response("封面") }] };
   const w = await start({ more: [site] });

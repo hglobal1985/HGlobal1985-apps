@@ -11,7 +11,7 @@ export const PERSONAL = [NEXT, PAGES, SHELF, DOCS, SOUNDS];
 export const HASHED = /^\/(_hg|_expo|assets)\/.*[0-9a-f]{10,}\.\w+$/;
 /** 下一次要用的那一頁存在這個名字底下。 */
 export const PAGE_KEY = "/__next";
-/** 存的時候記在回應檔頭上的事：是誰的、什麼時候存的、用到什麼時候、已經用過了、影片總共多大。 */
+/** 存的時候記在回應檔頭上的事：是誰的、什麼時候存的、用到什麼時候、已經用過幾次、影片總共多大。 */
 export const H = { who: "x-hg-id", at: "x-hg-at", until: "x-hg-until", used: "x-hg-used", total: "x-hg-total" } as const;
 /** 網頁裡從這裡開始是資料（前面是畫面）。 */
 export const DATA = '<script type="application/json" id="hg-data">';

@@ -5,7 +5,7 @@
  *  ・沒開過、也沒有網路：用存好的首頁把 App 打開，看過的內容 App 會從手機裡拿（packages/kit/src/data/shelf.web.ts）。
  */
 import { take } from "./next.ts";
-import { H, markKept, PAGES } from "./names.ts";
+import { H, markKept, NEXT, PAGES } from "./names.ts";
 import { clean, isPage, net, now, swapped } from "./store.ts";
 
 /** 打包時填入：沒網路又沒存過時的整頁（apps/learn/src/shell/down.ts）。 */
@@ -18,6 +18,8 @@ const SLOW_MS = 6000;
 const GOOD_MS = 3 * 86400_000;
 const HOME = "/home";
 
+/** 人自己按了重新整理。 */
+export const RELOAD = /^(reload|no-cache|no-store)$/;
 /** 主畫面 App 重開時會先開首頁、馬上再換到上次那一頁（stage/run/head.ts）：那一下重新載入不是人按的。 */
 let given = 0;
 export const homeGiven = (): void => void (given = Date.now());
@@ -33,7 +35,7 @@ export async function page(e: FetchEvent): Promise<Response> {
   })();
   e.waitUntil(live.catch(() => undefined));
   // 自己按重新整理的人要看最新的；網址後面還帶東西的（指定哪一個教材…）要讓伺服器決定。
-  const again = /^(reload|no-cache|no-store)$/.test(e.request.cache) && Date.now() - given > 5000;
+  const again = RELOAD.test(e.request.cache) && Date.now() - given > 5000;
   const had = again || search ? null : await recent(path);
   if (had) return had;
   const late = new Promise<Response | null>((ok) => setTimeout(() => void saved(path).then(ok), SLOW_MS));
@@ -62,6 +64,17 @@ async function save(path: string, r: Response, mine: number): Promise<void> {
   await c.put(path, new Response(body, { headers: clean(r, { [H.who]: who, [H.at]: String(Date.now()) }) }));
   const all = (await c.keys()).filter((k) => new URL(k.url).pathname !== HOME);
   for (const k of all.slice(0, Math.max(0, all.length - MOST))) await c.delete(k);
+}
+/** 存著的整頁裡有沒有別人的（在別的地方登出了、換了帳號，這裡都不會經過登入登出的網址）。 */
+export async function others(me: string): Promise<boolean> {
+  for (const name of [NEXT, PAGES]) {
+    const box = await caches.open(name);
+    for (const k of await box.keys()) {
+      const who = (await box.match(k))?.headers.get(H.who);
+      if (who && who !== me) return true;
+    }
+  }
+  return false;
 }
 /** 沒網路時任何一頁都靠首頁這一份把 App 打開：閒下來先存好，一天換一次。 */
 export async function shell(): Promise<void> {

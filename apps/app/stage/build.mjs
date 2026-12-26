@@ -5,7 +5,7 @@
  *
  * 產生：
  *   out/_hg/*.js        網址帶內容編號、可以存一年的檔案（單獨的舞台、串流播放程式）
- *   out/sw.js           離線程式
+ *   out/sw.js           離線程式（out/sw-off.js＝關掉它的版本）
  *   out/shell.json      伺服器先畫的頁面要內嵌的東西（格式見 apps/learn/src/shell/types.ts 的 ShellAssets）
  */
 import { createHash } from "node:crypto";
@@ -51,6 +51,7 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const [js, alone, head, frameJs, guide] = await Promise.all([pack("run/main.ts", { __STAGE_CSS__: '""' }, { minify }), pack("run/main.ts", { __STAGE_CSS__: JSON.stringify(css) }, { minify }), pack("run/head.ts"), pack("run/frame.ts"), pack("guide/boot.ts")]);
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
+  writeFileSync(join(out, "sw-off.js"), await pack("../sw/off.ts", {}, { minify }));
   const hashes = [head, js, frameJs, guide, TELEGRAM_BOOT, DOWN_SCRIPT].map(csp);
   // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
   const icons = iconMap(usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]));

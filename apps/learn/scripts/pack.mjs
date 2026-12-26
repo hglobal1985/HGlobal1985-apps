@@ -1,5 +1,5 @@
 /**
- * 打包好的前台裡，一定要和程式同一版的三個檔（shell.json、sw.js、加到主畫面的設定檔）→ .generated/front.js，包進伺服器程式。
+ * 打包好的前台裡，一定要和程式同一版的幾個檔（shell.json、sw.js、sw-off.js、加到主畫面的設定檔）→ .generated/front.js，包進伺服器程式。
  * 其他的（程式檔、字型、圖示）由 keep.mjs 放進檔案桶。用法：node scripts/pack.mjs（部署腳本會自己叫）。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
-const FILES = ["shell.json", "sw.js", "manifest.webmanifest"];
+const FILES = ["shell.json", "sw.js", "sw-off.js", "manifest.webmanifest"];
 
 export function pack(dist = join(HERE, "dist"), out = join(HERE, ".generated/front.js")) {
   const lost = FILES.filter((f) => !existsSync(join(dist, f)));

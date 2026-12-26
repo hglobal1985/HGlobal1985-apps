@@ -5,6 +5,7 @@
  *   npm run deploy -w @hg/learn -- --back                         馬上換回上一版
  *   npm run deploy -w @hg/learn -- --closed                       停機（整站「網站正在升級中」）；再部署一次就開放
  *   npm run deploy -w @hg/learn -- --ready                        只先檢查、打包、放好程式檔，不換版（停機搬家前先做，停機時就不用等）
+ * 加 --no-sw ＝手機上的離線程式先關掉（它有錯、畫面打不開時用；推播照常）；修好以後照常部署一次就恢復。
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
  *
  * 順序：檢查 → 打包 → 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
@@ -71,7 +72,7 @@ if (has("--ready")) {
 step("資料庫");
 await migrate(t);
 
-const vars = { GIT_SHA: head, CLOSED: closed ? "1" : "0", PREVIEW: preview ? "1" : "0", PREVIEW_BRANCH: "-", PREVIEW_NOTE: "-", PREVIEW_CHANGES: "-", RELEASE_NOTE: "-" };
+const vars = { GIT_SHA: head, CLOSED: closed ? "1" : "0", SW_OFF: has("--no-sw") ? "1" : "0", PREVIEW: preview ? "1" : "0", PREVIEW_BRANCH: "-", PREVIEW_NOTE: "-", PREVIEW_CHANGES: "-", RELEASE_NOTE: "-" };
 await (preview ? showPreview() : goLive());
 
 async function goLive() {

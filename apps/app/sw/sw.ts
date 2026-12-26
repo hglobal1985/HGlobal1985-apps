@@ -3,8 +3,8 @@
  * 規矩：新版上線安靜換新，不打斷正在看的人；登入憑證不存；換人登入或登出，個人的內容整個清掉。
  */
 import { FILES, H, HASHED, NEXT, PAGE_KEY, PERSONAL } from "./names.ts";
-import { file, files, refill, take, used, video } from "./next.ts";
-import { homeGiven, page, shell } from "./pages.ts";
+import { file, files, refill, take, tookOver, used, video } from "./next.ts";
+import { homeGiven, others, page, RELOAD, shell } from "./pages.ts";
 import "./push.ts";
 import { APPLE, forget } from "./store.ts";
 
@@ -19,6 +19,7 @@ self.addEventListener("install", (e) => {
     { condition: { requestDestination: "image" }, source: "network" },
   ]);
   if (go) e.waitUntil(go.catch(() => undefined));
+  e.waitUntil(tookOver());
   void self.skipWaiting();
 });
 self.addEventListener("activate", (e) => {
@@ -45,12 +46,14 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   if (req.mode === "navigate") return e.respondWith(isFront(u) ? front(e, !!u.search) : page(e));
   if (HASHED.test(u.pathname)) return e.respondWith(file(req));
-  if (req.destination === "video" && !APPLE) return e.respondWith(video(req));
+  if (req.destination === "video" && !APPLE) return e.respondWith(video(req, e.clientId));
 });
 async function front(e: FetchEvent, icon: boolean): Promise<Response> {
   const had = await take().catch(() => null);
+  // 用過了還沒換新的，人自己按了重新整理：那一頁可能有問題，跟伺服器要。
+  const again = had?.headers.get(H.used) && RELOAD.test(e.request.cache);
   // 從圖示第一次打開、存的還是訪客的頁：讓伺服器用通行證登入。
-  if (!had || (icon && had.headers.get(H.who) === "-")) return page(e);
+  if (!had || again || (icon && had.headers.get(H.who) === "-")) return page(e);
   e.waitUntil(Promise.all([Promise.resolve(e.preloadResponse).catch(() => undefined), used(had.clone())]));
   homeGiven();
   return had;
@@ -72,11 +75,5 @@ self.addEventListener("message", (e) => {
         .then(used)
         .then(() => refill()),
     );
-  else if (m.hg === "who")
-    e.waitUntil(
-      (async () => {
-        const had = await (await caches.open(NEXT)).match(PAGE_KEY);
-        if (had && had.headers.get(H.who) !== (m.id ?? "-")) await forget().then(() => refill());
-      })(),
-    );
+  else if (m.hg === "who") e.waitUntil(others(m.id ?? "-").then((yes) => (yes ? forget().then(() => refill()) : undefined)));
 });

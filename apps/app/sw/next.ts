@@ -6,26 +6,29 @@ import type { Reel, ReelFeed } from "../../../packages/shared/src/stage.ts";
 import { DATA, FILES, H, markKept, NEXT, PAGE_KEY } from "./names.ts";
 import { APPLE, clean, forget, isDirty, isPage, net, now, settled, swapped, tell } from "./store.ts";
 
+declare const self: ServiceWorkerGlobalScope;
 /** 影片網址沒有說期限的，最多放七天。 */
 const WEEK = 7 * 86400_000;
 /** 前三支短片各先存多少：第一支約五秒，後面兩支夠它馬上開始。 */
 const HEADS = [1_000_000, 400_000, 400_000];
 
+/** 平常影片一播就會換新的一頁；同一頁打開這麼多次都沒有換，可能是它壞掉了，改跟伺服器要。 */
+const TRIES = 3;
 /** 存好的那一頁；沒有、過期、換人了都回 null。anyway＝沒有網路，過期的也比沒有好。 */
 export async function take(anyway = false): Promise<Response | null> {
   if (isDirty()) return null;
   const c = await caches.open(NEXT);
   const r = await c.match(PAGE_KEY);
-  if (!r || (!anyway && Number(r.headers.get(H.until)) < Date.now())) return null;
+  if (!r || (!anyway && (Number(r.headers.get(H.until)) < Date.now() || Number(r.headers.get(H.used)) >= TRIES))) return null;
   if (!(await swapped(r))) return r;
   await forget();
   return null;
 }
-/** 用過了：記下來，閒下來時換一頁新的。 */
+/** 用過了：記下來第幾次，閒下來時換一頁新的。 */
 export async function used(r: Response | null | undefined): Promise<void> {
-  if (!r || r.headers.get(H.used)) return;
+  if (!r) return;
   const h = new Headers(r.headers);
-  h.set(H.used, "1");
+  h.set(H.used, String(Number(h.get(H.used)) + 1));
   await (await caches.open(NEXT)).put(PAGE_KEY, new Response(r.body, { headers: h }));
 }
 
@@ -90,10 +93,23 @@ async function head(c: Cache, src: string, bytes: number): Promise<void> {
   await c.put(src, new Response(await r.arrayBuffer(), { headers: { "content-type": r.headers.get("content-type") ?? "video/mp4", [H.total]: total } }));
 }
 /**
- * 影片要資料：開頭有存的馬上給，其餘照常走網路。
+ * 手機裡本來是舊網站的離線程式（還沒有我們的箱子）：它管著的頁等一下會直接歸我們，但是正在播的影片前半段是直接跟伺服器拿的。
+ * 裝的時候就把開著的是哪幾頁記下來（寫在箱子裡，這支程式睡著再醒來才還記得），影片照樣讓它們自己拿。
+ */
+const EARLY = "/__early";
+export async function tookOver(): Promise<void> {
+  if (await caches.has(FILES)) return;
+  const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  await (await caches.open(FILES)).put(EARLY, new Response(JSON.stringify(open.map((c) => c.id))));
+}
+let early: Promise<string[]> | null = null;
+const readEarly = async (): Promise<string[]> => ((await (await caches.match(EARLY, { cacheName: FILES }))?.json()) as string[] | undefined) ?? [];
+/**
+ * 影片要資料：開頭有存的馬上給，其餘照常走網路。page＝哪一頁要的。
  * 走網路的也要重新包一次：瀏覽器規定同一支影片的每一段都要來自同一個地方，一段是我們給的、一段是伺服器給的，影片會直接壞掉。
  */
-export async function video(req: Request): Promise<Response> {
+export async function video(req: Request, page: string): Promise<Response> {
+  if ((await (early ??= readEarly().catch(() => []))).includes(page)) return fetch(req);
   const live = async () => {
     const r = await fetch(req);
     return new Response(r.body, { status: r.status, headers: r.headers });

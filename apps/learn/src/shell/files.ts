@@ -31,9 +31,9 @@ export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
     // 檔名有內容編號，找不到就是太舊了：App 會自己重新載入最新版。
     return (await storedFile(c.env.MEDIA, path, c.req.method === "HEAD")) ?? plainText("沒有這個檔案", 404, { "cache-control": "no-store" });
   }
-  // 離線程式：手機每次都會來問有沒有新的。
+  // 離線程式：手機每次都會來問有沒有新的。萬一它有錯，部署時加 --no-sw 就給「關掉」的那一支。
   if (path === "/sw.js") {
-    const res = await own(c, path);
+    const res = await own(c, c.env.SW_OFF === "1" ? "/sw-off.js" : path);
     return res ? new Response(res.body, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } }) : plainText("沒有這個檔案", 404, { "cache-control": "no-store" });
   }
   if (path === "/manifest.webmanifest") {
