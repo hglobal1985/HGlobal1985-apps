@@ -1,10 +1,11 @@
 /** 編輯食譜的照片：第一張就是封面。加了、刪了、換順序都馬上生效。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, peek, put, upload } from "@kit/data";
+import { api, errorText, mutate, peek, put, upload, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { CardGrid, flashText, fromPic, Icon, Img, LoadingRow, Menu, pickImages, Pill, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { RECIPE_PHOTOS_MAX, type RecipePage, type RecipePhoto } from "@shared/walk/recipe.ts";
+import { shotInfo } from "../albums/shot.ts";
 import { freshRecipes } from "./say.ts";
 
 export default function Photos({ url, pics }: { url: string; pics: readonly RecipePhoto[] }) {
@@ -16,7 +17,7 @@ export default function Photos({ url, pics }: { url: string; pics: readonly Reci
     for (const [i, p] of list.entries()) {
       setBusy(list.length > 1 ? `上傳中 ${i + 1}/${list.length}` : "上傳中");
       try {
-        const { photo } = await upload<{ photo: RecipePhoto }>(`${url}/photos`, p.file);
+        const { photo } = await upload<{ photo: RecipePhoto }>(withQuery(`${url}/photos`, { info: await shotInfo(p) }), p.file);
         const now = peek<RecipePage>(url);
         if (now) put(url, { ...now, pics: [...now.pics, photo] });
       } catch (e) {

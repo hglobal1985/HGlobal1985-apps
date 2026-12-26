@@ -1,8 +1,11 @@
 /**
- * 從照片原本的檔案讀拍攝日期（EXIF），回 YYYY-MM-DD；讀不到回 null。壓縮以後就沒有了，所以要在壓縮前讀。
+ * 從照片原本的檔案讀什麼時候拍的、用什麼拍的（EXIF）；讀不到回 null。壓縮以後就沒有了，所以要在壓縮前讀。
  * 只找前 512 KB 裡的「Exif」那一段（JPEG、HEIC、AVIF 都是同一種寫法）；寫的是拍照當地的時間，直接拿年月日，不換時區。
  */
-export function exifDate(buf: ArrayBuffer): string | null {
+export type Shot = { /** 哪一天，YYYY-MM-DD。 */ on: string; /** 給人看的：2026/12/20 10:33。 */ taken: string; make: string; model: string };
+/** 只要日期。 */
+export const exifDate = (buf: ArrayBuffer): string | null => exifOf(buf)?.on ?? null;
+export function exifOf(buf: ArrayBuffer): Shot | null {
   try {
     const b = new Uint8Array(buf, 0, Math.min(buf.byteLength, 512 * 1024));
     const at = findExif(b);
@@ -29,16 +32,17 @@ export function exifDate(buf: ArrayBuffer): string | null {
       return out;
     };
     const ascii = (pos: number | undefined) => (pos === undefined || pos < 0 ? "" : String.fromCharCode(...b.subarray(pos, Math.min(b.length, pos + 19))));
+    const word = (pos: number | undefined) => ascii(pos).split("\0")[0]!.replace(/[^\x20-\x7e]/g, "").trim();
     const ifd0 = ifd(u32(t + 4));
     const sub = ifd0.get(0x8769);
     const exif = sub !== undefined && sub > 0 ? ifd(sub) : new Map<number, number>();
     for (const s of [ascii(exif.get(0x9003)), ascii(exif.get(0x9004)), ascii(ifd0.get(0x0132))]) {
-      const m = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(s);
+      const m = /^(\d{4})[:-](\d{2})[:-](\d{2})(?: (\d{2}:\d{2}))?/.exec(s);
       if (!m) continue;
       const y = Number(m[1]);
       const mo = Number(m[2]);
       const d = Number(m[3]);
-      if (y >= 1990 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${m[1]}-${m[2]}-${m[3]}`;
+      if (y >= 1990 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { on: `${m[1]}-${m[2]}-${m[3]}`, taken: `${m[1]}/${m[2]}/${m[3]}${m[4] ? ` ${m[4]}` : ""}`, make: word(ifd0.get(0x010f)), model: word(ifd0.get(0x0110)) };
     }
     return null;
   } catch {

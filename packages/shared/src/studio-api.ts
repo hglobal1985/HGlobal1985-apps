@@ -72,7 +72,7 @@ export const APPLY_GROUPS = [
   { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
   { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },
-  { key: "more", label: "其他", fields: ["hosts", "guidance", "chapterCovers", "blockPhotos", "showDates"] },
+  { key: "more", label: "其他", fields: ["hosts", "guidance", "showDates"] },
   { key: "status", label: "上架", fields: ["status"] },
 ] as const;
 /** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */

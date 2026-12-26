@@ -13,6 +13,7 @@ export * from "./cover-ai.ts";
 export * from "./covers.ts";
 export * from "./docs.ts";
 export * from "./errors.ts";
+export * from "./exif.ts";
 export * from "./first/index.ts";
 export * from "./flags.ts";
 export * from "./gate.ts";

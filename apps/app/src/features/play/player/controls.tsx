@@ -10,6 +10,7 @@ import { SkinPart } from "@kit/skin";
 import { createStore } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { goEdit } from "../course/edit.ts";
 import { canHear, listenTo } from "../listen/start.ts";
 import { cc, setCc } from "./captions.tsx";
 import { canFloat, float } from "./float";
@@ -121,7 +122,7 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
     );
   return (
     <>
-      {here?.edit && !full ? <IconButton icon="create-outline" label="編輯這門課" color={white} href={here.edit} /> : null}
+      {here?.edit && !full ? <IconButton icon="create-outline" label="編輯這門課" color={white} onPress={() => goEdit(here.edit!)} /> : null}
       {track.info && !track.listen && !simple && canHear(track.info) ? <IconButton icon="headset-outline" label="只聽聲音，關掉螢幕也繼續" color={white} onPress={() => (leaveWide(), listenTo(track.info!.course, track.info!.lesson))} /> : null}
       {track.info?.captions ? <IconButton icon={on ? "ph-closed-captioning-fill" : "ph-closed-captioning"} label={on ? "關掉字幕" : "打開字幕"} color={on ? c.gold : white} onPress={() => (setCc(!on), poke())} /> : null}
       {simple ? null : (

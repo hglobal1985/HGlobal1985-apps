@@ -1,7 +1,7 @@
 /** 讀檔頭：拍攝日期、影片長度大小、照片上印的日期、壓縮檔裡有什麼。讀不到、壞掉的都不可以當掉。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exifDate } from "../src/domains/locker/exif.ts";
+import { exifDate, exifOf } from "../../../packages/shared/src/index.ts";
 import { zipEntries } from "../src/domains/locker/headers.ts";
 import { type Read, mp4Info } from "../src/domains/locker/mp4.ts";
 import { stampIn } from "../src/domains/locker/stamp.ts";
@@ -24,6 +24,7 @@ test("照片的拍攝日期：從 EXIF 讀；沒有、壞掉回 null", () => {
   const tiff = [...chars("II"), 42, 0, 8, 0, 0, 0, 1, 0, 0x32, 1, 2, 0, text.length, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, ...chars(text)];
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 0, ...chars("Exif"), 0, 0, ...tiff]);
   assert.equal(exifDate(jpg.buffer), "2026-11-14");
+  assert.equal(exifOf(jpg.buffer)?.taken, "2026/11/14 15:02");
   assert.equal(exifDate(new Uint8Array(20).buffer), null);
   assert.equal(exifDate(jpg.slice(0, 24).buffer), null);
 });

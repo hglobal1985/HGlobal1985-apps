@@ -3,7 +3,7 @@
  * locker_files.todo 一個字一樣（save.ts 的 Todo）；做好就拿掉，最多試三次，補不到就算了，檔案照樣能看。
  */
 import { publicUrl, pageInfo } from "../../kernel/webpage.ts";
-import { type SqlValue, httpsUrl, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
+import { type SqlValue, exifDate, httpsUrl, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, rows, run, write } from "../../kernel/db.ts";
 import { HttpError, randomText } from "../../kernel/http.ts";
@@ -17,7 +17,6 @@ import { Shooter } from "../media/shots.ts";
 import { dropFiles } from "../media/store.ts";
 import { MAX_BYTES, readTwice } from "../media/thumbs.ts";
 import { findVideo, saveMedia } from "../media/videos.ts";
-import { exifDate } from "./exif.ts";
 import { playInfo, reader } from "./facts.ts";
 import { PRESS_MAX, pressPhoto, smallPic } from "./press.ts";
 import { type Todo, linkTitle, sameUrl } from "./save.ts";

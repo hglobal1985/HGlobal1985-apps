@@ -1,7 +1,7 @@
 /** 編輯工作室：打開、發布、同時改、復原、舊版本、權限、網址、播放編號、搬移、回收桶、系列、品牌、小編與幫手。 */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { type Edits, type LessonDoc, type ShortsPage, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, studioId } from "../../../packages/shared/src/index.ts";
+import { type Edits, type LessonDoc, type ShortsPage, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, outside, studioId } from "../../../packages/shared/src/index.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
 import { type Change, publish as save } from "../src/domains/studio/publish.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -288,6 +288,21 @@ test("檔案：只收自己剛傳的、原本就有的、自己能編的別張�
   // 總部可以沿用別張卡的檔案
   const reuse = await publish(w.as("super"), "c-class", (d) => void d.lessons["l-class1"]!.files.push({ ...file, id: studioId("f"), key: "file/demo/a.pdf", hash: null }));
   assert.equal(reuse.status, 200, JSON.stringify(reuse.body));
+});
+
+test("連結：從檔案庫挑的留著檔案種類；別的網站照網址判斷；影片可以改成點了開原網站", async () => {
+  const w = await world();
+  const link = (url: string, type: string) => ({ id: studioId("f"), main: false, name: "示範", kind: "link" as const, type, key: null, hash: null, url, size: 0, mime: "" });
+  const [mine, other] = [link("https://learn.hglobal1985.com/f/abc", "ppt"), link("https://example.com/a", "ppt")];
+  const ok = await publish(w.as("super"), "c-night", (d) => {
+    d.lessons["l-n1"]!.files.push(mine, other);
+    d.lessons["l-n2"] = outside(d.lessons["l-n2"]!, { type: "youtube", ref: "demoVideo02" });
+  });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual([mine, other].map((f) => w.one("SELECT type FROM attachments WHERE id = ?", f.id).type), ["ppt", "web"]);
+  assert.equal(w.one("SELECT media_id FROM lessons WHERE id = 'l-n2'").media_id, null);
+  const a = w.one("SELECT main, type, url FROM attachments WHERE lesson_id = 'l-n2' AND main = 1");
+  assert.deepEqual([a.type, a.url], ["youtube", "https://www.youtube.com/watch?v=demoVideo02"]);
 });
 
 test("搬到別張卡：兩張一起存，讚和分享編號都在；可以復原", async () => {

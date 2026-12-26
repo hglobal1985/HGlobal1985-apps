@@ -18,17 +18,18 @@ type Props = {
   /** 多一格「沒人在用」：挑圖的時候才要。 */
   loose?: boolean;
 };
-export function CoverLibrary({ start = "list", onPic, onName, loose }: Props) {
+export function CoverLibrary({ start, onPic, onName, loose }: Props) {
   const { sp } = useTheme();
-  const [tab, setTab] = useState<CoverTab>(start);
+  const [picked, setTab] = useState<CoverTab | null>(start ?? null);
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 300);
     return () => clearTimeout(t);
   }, [text]);
-  const kind = tab === "loose" ? "list" : tab;
-  const used = useMore<CoverItem, CoverPage>(tab === "loose" ? null : withQuery("/admin/covers", { kind, q: q || undefined }));
+  // 還沒有選的時候不指定，伺服器會給第一種有東西的。
+  const used = useMore<CoverItem, CoverPage>(picked === "loose" ? null : withQuery("/admin/covers", { kind: picked ?? undefined, q: q || undefined }));
+  const tab = picked ?? used.first?.kind ?? "list";
   const free = useMore<LooseItem, LoosePage>(loose && tab === "loose" ? "/admin/loose?tab=pic" : null);
   const box = tab === "loose" ? free : used;
   const counts = used.first?.counts;

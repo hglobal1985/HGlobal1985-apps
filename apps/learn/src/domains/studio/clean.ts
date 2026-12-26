@@ -3,7 +3,7 @@
  * 只整理這次改到的，資料庫裡原本的舊資料不順便動（不然會變成「他改了沒改過的東西」）。
  */
 import {
-  type BlockDoc, type CourseFields, type Edits, type FileDoc, type HostDoc, type LessonDoc, LIMITS, type PersonDoc, type RectDoc, SUMMARY_TITLE, blankBlock, blankCourse, blankLesson, clip, httpsUrl, isStudioId, kindOfFile, kindOfUrl, readPath, splitList, uniq,
+  type BlockDoc, type CourseFields, type Edits, type FileDoc, type HostDoc, type LessonDoc, LIMITS, type PersonDoc, type RectDoc, SITES, SUMMARY_TITLE, blankBlock, blankCourse, blankLesson, clip, httpsUrl, isFileKind, isStudioId, kindOfFile, kindOfUrl, readPath, splitList, uniq,
 } from "../../shared.ts";
 import { fail } from "../../kernel/http.ts";
 
@@ -70,7 +70,7 @@ function file(v: unknown): FileDoc {
   const main = f.main !== false;
   if (f.kind === "link") {
     const u = httpsUrl(f.url) ?? fail(400, "bad_url", "連結要是 https:// 開頭的網址");
-    return { id, main, name: line(f.name, 200), kind: "link", type: kindOfUrl(u), key: null, hash: null, url: u.toString(), size: 0, mime: "" };
+    return { id, main, name: line(f.name, 200), kind: "link", type: u.origin === SITES.learn && isFileKind(f.type) ? f.type : kindOfUrl(u), key: null, hash: null, url: u.toString(), size: 0, mime: "" };
   }
   const name = line(f.name, 200);
   const { kind, mime } = kindOfFile(name, line(f.mime, 100));

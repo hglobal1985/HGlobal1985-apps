@@ -31,6 +31,7 @@ export const FILE_KINDS = {
   file: { label: "檔案", title: "檔案" },
 } satisfies Record<string, Kind>;
 export type FileKind = keyof typeof FILE_KINDS;
+export const isFileKind = (k: unknown): k is FileKind => typeof k === "string" && Object.hasOwn(FILE_KINDS, k);
 export const fileKind = (k: string): Kind => (FILE_KINDS as Record<string, Kind>)[k] ?? FILE_KINDS.file;
 
 // ───────────── 檔案 ─────────────
