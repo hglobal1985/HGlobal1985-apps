@@ -22,7 +22,7 @@ export function recipeCard(r: RecipeRow, n: Need): RecipeCard {
   return {
     id: r.id, no: r.no, path: pathOf(n.share, r), title: r.title || "還沒取名的食譜", kind: { id: r.kind_id, name: n.kinds.get(r.kind_id) ?? "" }, state: r.state,
     pic: pics[0] ? photoOf(pics[0]).pic : null, photos: pics.length, videos: recipeParts(r.body).filter((p) => "video" in p).length,
-    by: [who?.name, who?.center?.name].filter(Boolean).join("・"), at: r.created_at, mine: r.by_id === n.me,
+    by: who?.name ?? "", center: who?.center?.name ?? "", at: r.created_at, mine: r.by_id === n.me,
   };
 }
 export const byTarget = (list: readonly PhotoRow[]): Map<string, PhotoRow[]> => {
@@ -94,7 +94,7 @@ export async function recipesOn(b: Base, ids?: readonly string[]): Promise<Recip
   return list.map((r) => recipeCard(r, n));
 }
 export const recipeTiles: TileSource = {
-  recipe: async (c, refs) => (await recipesOn(c, refs.map((r) => r.id))).map((x) => ({ kind: "recipe", id: x.id, path: x.path, title: x.title, sub: ["食譜", x.by].filter(Boolean).join("・"), pic: x.pic, tint: "", on: null, seconds: 0, gate: null })),
+  recipe: async (c, refs) => (await recipesOn(c, refs.map((r) => r.id))).map((x) => ({ kind: "recipe", id: x.id, path: x.path, title: x.title, sub: ["食譜", x.by, x.center].filter(Boolean).join("・"), pic: x.pic, tint: "", on: null, seconds: 0, gate: null })),
 };
 /** 放在 batch 裡：這道食譜現在的樣子（復原用）。 */
 export const putRecipe = (b: Base, r: RecipeRow): Stmt =>

@@ -45,6 +45,7 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/recipes", "皇后鍋食譜"],
   ["/recipes/new", "新增食譜"],
   ["/recipes/:id", "皇后鍋食譜"],
+  ["/recipes/:id/edit", "編輯食譜"],
   ["/channel", "夥伴頻道"],
   ["/channel/:code", "夥伴頻道"],
   ["/course/:id/comments", "全部留言"],
