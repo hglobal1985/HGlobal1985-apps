@@ -104,5 +104,5 @@ export type EditorRow = { member: string; name: string; avatar: string | null; r
 /** GET /studio/editors：units＝這個人可以管的中心（總部是全部）。 */
 export type EditorsPage = { items: EditorRow[]; units: { id: string; name: string }[] };
 export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
-/** 短網址：網址第一段（系列、中心）。old＝以前的名稱，永遠轉到現在的。 */
-export type SlugRow = { kind: "series" | "center"; id: string; name: string; slug: string; old: string[] };
+/** 短網址：網址第一段（系列、中心、分類）。分類沒有編號，id 就是它的名字。old＝以前的名稱，永遠轉到現在的。 */
+export type SlugRow = { kind: "series" | "center" | "cat"; id: string; name: string; slug: string; old: string[] };

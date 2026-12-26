@@ -35,7 +35,7 @@ export default function BlockPhotos({ id, title, onClose }: { id: string; title:
         <View style={{ gap: sp(14) }}>
           <Button fullWidth icon="add" label="加照片或短片" disabled={busy} why={busy ? "上一批還在傳" : undefined} onPress={() => void sendShots({ to: url, clip: d.clip, drop: (p) => `${url}/${p}`, fresh })} />
           <SendingBar to={url} />
-          <Text tone="muted">{`一次可以選很多個。短片最長 ${d.clip.sec} 秒。加了就會出現在課程頁的「活動照片」。`}</Text>
+          <Text tone="muted">{`一次可以選很多個。影片太長會自動取前 ${d.clip.sec} 秒。加了就會出現在課程頁的「活動照片」。`}</Text>
           {d.items.length ? (
             <SortList
               items={d.items}

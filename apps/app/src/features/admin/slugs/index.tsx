@@ -1,4 +1,4 @@
-/** 短網址：中心、系列在網址第一段的名稱。改了以後，以前分享出去的照樣打得開。每一張卡自己的網址在編輯工作室改。 */
+/** 短網址：中心、分類、系列在網址第一段的名稱。改了以後，以前分享出去的照樣打得開。每一張卡自己的網址在編輯工作室改。 */
 import { useState } from "react";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
@@ -8,7 +8,7 @@ import { norm } from "@shared/text.ts";
 import { AdminScreen } from "../screen.tsx";
 
 const SLUGS = "/studio/slugs";
-type Tab = "center" | "series" | "card";
+type Tab = "center" | "cat" | "series" | "card";
 export default function SlugsPage() {
   const { data, fail, reload } = useApi<{ items: SlugRow[] }>(SLUGS, { fresh: 0 });
   const [tab, setTab] = useStay<Tab>("tab", "center");
@@ -21,7 +21,7 @@ export default function SlugsPage() {
     .sort((a, b) => Number(!!a.slug) - Number(!!b.slug));
   return (
     <AdminScreen code="slugs" width="read" onRefresh={reload}>
-      <SegmentTabs options={[{ key: "center", label: "中心", count: of("center").length }, { key: "series", label: "系列", count: of("series").length }, { key: "card", label: "每一張卡" }]} value={tab} onChange={setTab} />
+      <SegmentTabs options={[{ key: "center", label: "中心", count: of("center").length }, { key: "cat", label: "分類", count: of("cat").length }, { key: "series", label: "系列", count: of("series").length }, { key: "card", label: "每一張卡" }]} value={tab} onChange={setTab} />
       <Field kind="search" value={q} onChange={setQ} placeholder={tab === "card" ? "課程名稱或網址" : "名稱或短網址"} />
       {tab === "card" ? (
         <Cards q={q} />
@@ -66,7 +66,7 @@ export function SlugSheet({ x, onClose }: { x: SlugRow; onClose: () => void }) {
   };
   const next = slug.trim();
   return (
-    <EditSheet title={x.name} subtitle={x.kind === "center" ? "中心頁的短網址" : "系列頁的短網址"} dirty={next !== x.slug} why={next ? undefined : "短網址不可以空白"} onSave={save} onClose={onClose}>
+    <EditSheet title={x.name} subtitle={x.kind === "center" ? "中心頁的短網址" : x.kind === "cat" ? "這個分類的短網址" : "系列頁的短網址"} dirty={next !== x.slug} why={next ? undefined : "短網址不可以空白"} onSave={save} onClose={onClose}>
       <Field label="短網址" value={slug} onChange={setSlug} max={30} autoFocus={!x.slug} placeholder="例如 U40" hint={`會變成 ${fullUrl(`/${next || "U40"}`).replace(/^https?:\/\//, "")}`} />
       {x.old.length ? <Text tone="muted">以前叫 {x.old.map((o) => `/${o}`).join("、")}，分享出去的還是打得開。</Text> : null}
       {x.slug ? (

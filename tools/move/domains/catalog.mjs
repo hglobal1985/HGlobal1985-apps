@@ -85,12 +85,13 @@ export default {
     for (const l of links) {
       const unit = m.unit(l.value);
       // 名字其實是中心的系列網址（/us → 洛杉磯中心）：轉到那個中心
-      if (l.kind === "center" || unit) slug(l.slug, "center", unit, l.kind !== "center", l.created_at);
+      if (l.kind === "category") slug(l.slug, "cat", l.value, false, l.created_at);
+      else if (l.kind === "center" || unit) slug(l.slug, "center", unit, l.kind !== "center", l.created_at);
       else slug(l.slug, "series", seriesId.get(l.value), false, l.created_at);
     }
     for (const l of learn.rows("short_link_aliases")) {
-      const target = l.kind === "center" ? m.unit(l.value) : (seriesId.get(l.value) ?? null);
-      if (target) slug(l.slug, l.kind, target, true, l.created_at);
+      const target = l.kind === "category" ? l.value : l.kind === "center" ? m.unit(l.value) : (seriesId.get(l.value) ?? null);
+      if (target) slug(l.slug, l.kind === "category" ? "cat" : l.kind, target, true, l.created_at);
       else m.skip("舊的短網址", l.slug, l.slug, `它指到的「${l.value}」已經不在了`);
     }
     m.put("learn", "slugs", [...at.values()]);
