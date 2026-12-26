@@ -1,6 +1,6 @@
 /**
  * 課程名稱、一行說明、四顆並排的按鈕（讚、留言、加清單、分享）。
- * 簡單畫面：訂閱、加清單、播放速度收進右上角的「更多」。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
+ * 簡單畫面：只聽聲音、訂閱、加清單、播放速度收進右上角的「更多」。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
@@ -14,10 +14,12 @@ import { useTheme } from "@kit/theme";
 import { choiceSheet, flashText, Icon, IconButton, type IconName, Menu, Press, shareIcon, Text } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { shareCourse, shareLesson } from "@/features/social/share.ts";
+import { listenTo } from "../listen/start.ts";
 import { player, playing } from "../player/store.ts";
 import { RATES } from "../player/types.ts";
 
-export function Head({ page, onAdd }: { page: CoursePage; onAdd: () => void }) {
+/** lesson＝現在這一筆（「只聽聲音」從它開始）。 */
+export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLesson | null; onAdd: () => void }) {
   const { c, sp, simple } = useTheme();
   const { card } = page;
   const { state } = useSession();
@@ -63,13 +65,13 @@ export function Head({ page, onAdd }: { page: CoursePage; onAdd: () => void }) {
             </View>
           ) : null}
         </View>
-        {simple ? <More on={page.follow.on} member={state !== "guest"} onFollow={follow} onAdd={onAdd} /> : <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />}
+        {simple ? <More on={page.follow.on} member={state !== "guest"} onFollow={follow} onAdd={onAdd} onHear={lesson?.media && lesson.gate.open ? () => listenTo(card.id, lesson.id) : null} /> : <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />}
       </View>
     </View>
   );
 }
 /** 簡單畫面：平常用不到的收在這裡。 */
-function More({ on, member, onFollow, onAdd }: { on: boolean; member: boolean; onFollow: () => void; onAdd: () => void }) {
+function More({ on, member, onFollow, onAdd, onHear }: { on: boolean; member: boolean; onFollow: () => void; onAdd: () => void; onHear: (() => void) | null }) {
   const rate = playing.use((n) => n.rate);
   const pick = async () => {
     const x = await choiceSheet({ title: "播放速度", options: RATES.map((r) => ({ key: String(r), label: r === 1 ? "正常" : `${r} 倍`, selected: r === rate })) });
@@ -78,6 +80,7 @@ function More({ on, member, onFollow, onAdd }: { on: boolean; member: boolean; o
   return (
     <Menu
       items={[
+        onHear && { label: "只聽聲音", sub: "可以關掉螢幕", icon: "headset-outline", onPress: onHear },
         { label: on ? "不要再通知我" : "有新的教材通知我", icon: on ? "notifications" : "notifications-outline", onPress: onFollow },
         member && { label: "加到清單", icon: "ph-list-plus", onPress: onAdd },
         { label: "播放速度", sub: rate === 1 ? "正常" : `${rate} 倍`, icon: "speedometer-outline", onPress: () => void pick() },

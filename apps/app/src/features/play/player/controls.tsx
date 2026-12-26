@@ -10,6 +10,7 @@ import { SkinPart } from "@kit/skin";
 import { createStore } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { canHear, listenTo } from "../listen/start.ts";
 import { cc, setCc } from "./captions.tsx";
 import { bars, spot, wide } from "./look.ts";
 import { clock, player, playing } from "./store.ts";
@@ -100,7 +101,7 @@ function Lead({ full, title }: { full: boolean; title: string }) {
     </View>
   );
 }
-/** 右上角：編輯、字幕、倍速、全螢幕。倍速按了在旁邊排開，不另外跳出視窗（全螢幕時才看得到）；簡單畫面的倍速在課程頁的「更多」裡。 */
+/** 右上角：編輯、只聽聲音、字幕、倍速、全螢幕。倍速按了在旁邊排開，不另外跳出視窗（全螢幕時才看得到）；簡單畫面的倍速、只聽聲音在課程頁的「更多」裡。 */
 function Tools({ track, full, rate }: { track: Track; full: boolean; rate: number }) {
   const { c, simple } = useTheme();
   const here = spot.use();
@@ -120,6 +121,7 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
   return (
     <>
       {here?.edit && !full ? <IconButton icon="create-outline" label="編輯這門課" color={white} href={here.edit} /> : null}
+      {track.info && !track.listen && !simple && canHear(track.info) ? <IconButton icon="headset-outline" label="只聽聲音，關掉螢幕也繼續" color={white} onPress={() => (leaveWide(), listenTo(track.info!.course, track.info!.lesson))} /> : null}
       {track.info?.captions ? <IconButton icon={on ? "ph-closed-captioning-fill" : "ph-closed-captioning"} label={on ? "關掉字幕" : "打開字幕"} color={on ? c.gold : white} onPress={() => (setCc(!on), poke())} /> : null}
       {simple ? null : (
         <Press label={`倍速，現在 ${rate} 倍`} onPress={() => (setPicking(true), poke())} style={{ minWidth: 44, height: 48, alignItems: "center", justifyContent: "center" }}>

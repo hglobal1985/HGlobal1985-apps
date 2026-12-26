@@ -16,6 +16,7 @@ import { bars, dragged, setDragged, small, spot, wide } from "./look.ts";
 import { Mini } from "./mini.tsx";
 import { type Box, fitBox, MINI_BAR, smallBox } from "./place.ts";
 import { player, playing } from "./store.ts";
+import { isSound } from "./types.ts";
 import { useWide } from "./wide.web.ts";
 
 type View = "none" | "page" | "small" | "full";
@@ -52,12 +53,15 @@ export default function PlayerHost() {
   const kind = small.use();
   const own = dragged.use();
   const showing = bars.use();
-  const reels = usePathname() === "/";
+  const path = usePathname();
+  const reels = path === "/";
+  /** 在聽課模式那一頁：控制鈕都在頁面上，只有聲音的不用再縮在角落。 */
+  const heard = path === "/listen" && !!n.track?.listen && isSound(n.track.source);
   const floor = useFloor();
   const win = useWindowDimensions();
   const mine = !!here && here.course === n.track?.place;
   const place = useSpotBox(mine ? (here.el as HTMLElement) : null);
-  const view: View = !n.track || !n.on ? "none" : how !== "no" ? "full" : mine ? "page" : reels ? "none" : "small";
+  const view: View = !n.track || !n.on ? "none" : how !== "no" ? "full" : mine ? "page" : reels || heard ? "none" : "small";
 
   useWide(box);
   useLockScreen();

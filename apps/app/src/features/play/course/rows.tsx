@@ -10,6 +10,7 @@ import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { shareLesson } from "@/features/social/share.ts";
+import { addLesson } from "../listen/queue.ts";
 import { walked } from "../player/progress.ts";
 import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
@@ -130,6 +131,7 @@ function RowMenu({ page, l, onTalk, onAdd, onLikers }: { page: CoursePage; l: Pa
         l.likes && !simple ? { label: "誰說讚", icon: "people-outline", onPress: () => onLikers(l) } : null,
         { label: l.comments ? `看 ${l.comments} 則留言` : "留言", icon: "ph-chat-circle", why: l.gate.open ? undefined : l.gate.text, onPress: () => onTalk(l) },
         { label: "加入清單", icon: "ph-list-plus", onPress: () => onAdd(l) },
+        l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : l.gate.text, onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
         ...files,
       ]}

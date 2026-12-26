@@ -1,5 +1,5 @@
 /** 經典校園：現在行動大學的長相（同樣的綠、米白底、白卡片、黃色選中鈕），版面整理過、會動。也是所有佈景的退路。 */
-import { hello } from "../../../../shared/src/time.ts";
+import { hello } from "../../../../shared/src/hello.ts";
 import { SITE_LOOK } from "../../theme/theme.tsx";
 import { lazyPart } from "../../ui/lazy.tsx";
 import type { Skin } from "../types.ts";

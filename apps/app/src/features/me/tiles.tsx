@@ -10,7 +10,8 @@ type Look = Pick<MePage, "off" | "notes"> & { keys: readonly MeTileKey[]; guest:
 function pressOf(key: MeTileKey, off: MePage["off"], guest: boolean): { href: string } | { onPress: () => void } {
   const { title, href } = ME_TILES[key];
   const why = off[key];
-  if (guest) return { onPress: () => askLogin(`登入後就能用「${title}」`, "看過的課、收藏的清單、徽章，換手機都還在。") };
+  // 聽課模式不用登入也能用。
+  if (guest && key !== "listen") return { onPress: () => askLogin(`登入後就能用「${title}」`, "看過的課、收藏的清單、徽章，換手機都還在。") };
   return why ? { onPress: () => flashText(why) } : { href };
 }
 export function BigTiles({ keys, off, notes, guest }: Look) {

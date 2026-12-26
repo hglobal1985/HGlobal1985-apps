@@ -83,6 +83,7 @@ export function ListView({ id, up }: { id: string; up: string }) {
               {words}
             </>
           )}
+          {items.some((x) => x.tile && (x.kind === "lesson" || x.kind === "course")) ? <Button variant="secondary" icon="headset-outline" label="整份用聽的" href={`/listen?list=${d.list.id}`} /> : null}
           <List
             items={items}
             keyOf={(x) => x.id}
