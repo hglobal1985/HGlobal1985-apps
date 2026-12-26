@@ -80,6 +80,11 @@ test("超級管理員用別人的身分看：只能看不能改；其他人沒�
   assert.equal((await w.as("super").get("/t/super", as)).status, 403);
   assert.equal((await w.as("super").post("/t/member", {}, as)).body.error.code, "view_only");
   assert.equal((await w.as("super").get("/t/guest", { "x-view-as": "kind:guest" })).body.who, null);
+  // 用某個獎銜看：不是真的那一位，但一般會員的頁面都要打得開（「我的」、陪伴夥伴…）。
+  const ruby = { "x-view-as": "rank:Ruby" };
+  assert.equal((await w.as("super").get("/t/member", ruby)).body.who, "view-Ruby");
+  for (const path of ["/me", "/me/history", "/me/likes", "/me/stage", "/me/team", "/orders", "/home"]) assert.equal((await w.as("super").get(path, ruby)).status, 200, path);
+  assert.equal((await w.as("super").get("/t/member", { "x-view-as": "rank:Nothing" })).status, 404);
   assert.equal((await w.as("president").get("/t/member", as)).body.who, "president");
 });
 test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下來（不留信箱、電話）", async () => {

@@ -54,7 +54,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
     <View style={{ backgroundColor: "black", paddingTop: safe.top }}>
       <View ref={box} collapsable={false} style={{ [lock ? "minHeight" : "height"]: stageHeight(width, see, now ?? ratio), overflow: "hidden", backgroundColor: "black" }}>
         <Blur src={pic?.src ?? null} />
-        <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={960} eager clear />
+        <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear />
         {lock}
         {ready && !lock ? (
           <Ready {...ready} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />

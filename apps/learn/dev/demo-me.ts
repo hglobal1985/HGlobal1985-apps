@@ -24,5 +24,8 @@ export async function seedMe(env: Env): Promise<void> {
   await write(env.DB, [
     ...["l-n1", "l-g1", "l-s1", "l-new1"].map((id, i) => st(env.DB, "INSERT OR IGNORE INTO likes (kind, target_id, member_id, at) VALUES ('play', ?, 'partner', ?)", id, ago(i * 20))),
     ...["newbie", "super", "president", "sound"].map((id, i) => st(env.DB, "INSERT OR IGNORE INTO follows (member_id, kind, target_id, at) VALUES (?, 'channel', 'partner', ?)", id, ago(i * 30))),
+    // 陪伴夥伴：小夥伴同意讓上手看、上手的上手正在問他，也送過花。
+    st(env.DB, "INSERT OR IGNORE INTO companions (member_id, mate_id, state, at) VALUES ('newbie', 'partner', 'ok', ?1), ('partner', 'president', 'ask', ?1)", ago(3)),
+    st(env.DB, "INSERT OR IGNORE INTO flowers (to_id, from_id, n, day) VALUES ('partner', 'president', 3, ?1), ('newbie', 'partner', 2, ?1)", addDays(today, -2)),
   ]);
 }

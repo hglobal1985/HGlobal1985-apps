@@ -15,7 +15,7 @@ const EditMonth = lazyPart(() => import("./edit-month"));
 
 export function Schedule({ d, url }: { d: CenterPage; url: string }) {
   const { sp } = useTheme();
-  const two = useRoom("wide") >= 860;
+  const wide = useRoom("wide") >= 860;
   const list = d.schedules; // 新的月份在前
   const now = today().slice(0, 7);
   // 本月；本月還沒有就用不晚於本月、最新的一張。
@@ -28,6 +28,8 @@ export function Schedule({ d, url }: { d: CenterPage; url: string }) {
   const picked = list.findIndex((x) => x.ym === ym);
   const at = picked >= 0 ? picked : first;
   const shown = list[at];
+  // 右邊有東西放才分左右兩欄：還沒有課表、還沒填地址時分兩欄，左邊那塊看起來會歪掉。
+  const two = wide && !!shown && (list.length > 1 || !!d.place?.address || !!d.place?.parking.length);
   const move = (by: number) => {
     const next = list[at + by];
     if (next) setYm(next.ym);

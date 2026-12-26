@@ -34,7 +34,7 @@ export const WORD_ROUTES: Routes = {
   /** 認名字：系統一個都不自動連，全部等杜杜龍按。 */
   "names/list": me(async (c) => (superOnly(c), nameList(c))),
   "names/decide": me(async (c) => (superOnly(c), nameDecide(c, objects<{ norm?: unknown; to?: unknown }>(c.body.list, 200).map((x) => ({ norm: str(x.norm), to: typeof x.to === "string" && x.to ? x.to : null })), self(c)))),
-  "names/match": app((c) => namesMatch(c, list(c.body.names, 500))),
+  "names/match": app((c) => namesMatch(c, list(c.body.names, 500), c.body.members === true)),
   "names/open": app((c) => namesForAi(c, Number(c.body.limit) || 20)),
   "names/suggest": app((c) => nameSuggest(c, objects<{ norm?: unknown; id?: unknown; reason?: unknown }>(c.body.list, 100).map((x) => ({ norm: str(x.norm), id: str(x.id) || null, reason: str(x.reason, 200) })))),
 

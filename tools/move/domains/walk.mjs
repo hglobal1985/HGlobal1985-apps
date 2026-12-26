@@ -1,6 +1,9 @@
 /** 中心、課表、照片、停車場，和這一區的設定（負責：6 走）。圖片檔案都留在原本的儲存空間，鑰匙不變。 */
 const TAB = { schedule: "schedule", album: "edm", list: "replay", files: "files", photos: "album" };
 const HEAD = { success: "mine", hglobal: "courses", centers: "centers", files: "files", space: "cloud", amway_material: "amway", amway_brand: "brands", recipe: "recipes", album: "albums", homework: "homework" };
+/** 「我的」最前面那幾格（舊代號 → 新的格子；兩種學習現在是同一頁的兩個分頁）。「我的名片」現在在個人頁上，不是一格；沒排到的照原本順序接在後面。 */
+const TILE = { learning: "history", finished: "history", badges: "badges", lists: "lists", locker: "space", space: "space", invite: "invite", likes: "likes", stage: "stage" };
+const QUICK = { partner: "meQuickAmway", consumer: "meQuickNewcomer", outsider: "meQuickNon", guest: "meQuickAll" };
 const NEAR = { course: "Course", lesson: "Lesson", section: "Section", series: "Series", center: "Center", intro: "Intro", edm: "Edm", photo: "Photo" };
 const RIGHTS = "誰可以上傳照片：現在照職務（會長、音控、小編、總部），不用另外一個一個設定";
 const FOLDERS = "相簿裡自己建的分類、資料夾：現在相簿照中心、課程自動分好，不用自己整理";
@@ -101,8 +104,9 @@ export default {
     m.same("中心的地址", m.count("learn", "center_info"), was("center_info"));
     m.same("中心的活動海報（不含課程的）", m.count("learn", "photos", "kind = 'center' AND use = 'edm'"), was("cover_media", "owner_kind = 'center' AND scope = 'edm' AND course_id IS NULL"));
     m.same("食譜的照片", m.count("learn", "photos", "kind = 'recipe'"), was("cover_media", "owner_key LIKE 'rcp:%'"));
-    m.same("海報上讀到的字", m.count("learn", "image_texts", "text <> ''"), was("cover_media", "ocr_text <> ''", "COUNT(DISTINCT r2_key)"));
-    m.same("海報的活動日期", m.count("learn", "image_texts", "happened_on IS NOT NULL"), was("cover_media", "event_date <> ''", "COUNT(DISTINCT r2_key)"));
+    const ours = "image NOT IN (SELECT file_key FROM locker_files WHERE file_key IS NOT NULL)"; // 雲端檔案的照片也在同一張表，由 locker.mjs 核對
+    m.same("海報上讀到的字", m.count("learn", "image_texts", `text <> '' AND ${ours}`), was("cover_media", "ocr_text <> ''", "COUNT(DISTINCT r2_key)"));
+    m.same("海報的活動日期", m.count("learn", "image_texts", `happened_on IS NOT NULL AND ${ours}`), was("cover_media", "event_date <> ''", "COUNT(DISTINCT r2_key)"));
     m.same("同義詞", m.count("learn", "search_words"), was("search_synonyms"));
   },
 };
@@ -115,6 +119,7 @@ function settings(m) {
   if (tabs.length) m.putSetting("center_tabs", { list: tabs.filter((t) => TAB[t.key]).map((t) => ({ key: TAB[t.key], label: t.label, hidden: !!t.hidden })) });
   const heads = m.setting("ui_config.bandOrder", []).map((k) => HEAD[k]).filter(Boolean);
   if (heads.length) m.putSetting("heads", { list: heads.map((key) => ({ key })) });
+  m.putSetting("me_tiles", Object.fromEntries(Object.entries(QUICK).map(([who, k]) => [who, [...new Set(app(k, []).map((x) => TILE[x]).filter(Boolean))]]).filter(([, list]) => list.length)));
   // 搜尋：同名的照搬；「意思相近」每一種來源的開關、加分、順序收在 near 裡。
   const s = m.setting("search_settings", {});
   const near = Object.fromEntries(Object.entries(NEAR).map(([k, n]) => [k, { on: s[`semSrc${n}`] !== false, boost: s[`semBoost${n}`], prio: s[`semPrio${n}`] }]));

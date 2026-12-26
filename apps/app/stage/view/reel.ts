@@ -38,7 +38,7 @@ export function posterHtml(r: Reel, first: boolean): string {
 export function reelHtml(r: Reel, i: number, first = false): string {
   const line = r.desc.replace(/\s+/g, " ").trim() || r.who.trim();
   const likers = likersHtml(r);
-  return `<section class="pg fx${isTall(r) ? " v" : ""}" data-i="${i}" data-id="${esc(r.id)}" ${frameAttr(r, i)} aria-label="${esc(titleOf(r))}">${posterHtml(r, first)}<div class="vl"></div><div class="cp" aria-hidden="true"></div>
+  return `<section class="pg fx${isTall(r) ? " v" : ""}" data-i="${i}" data-id="${esc(r.id)}" ${frameAttr(r, i)} aria-label="${esc(titleOf(r))}">${posterHtml(r, first)}<div class="vl"></div><div class="cp" aria-hidden="true"><span></span></div>
 <div class="sd">${side("like", "like", kText(r.likes), likeAria(r), r.liked)}${side("comments", "talk", kText(r.comments), `留言（${r.comments}）`)}${side("save", "save", "清單", "加到我的清單")}${side("share", "share", "分享", "分享")}</div>
 <div class="tx"><div class="ow"><button type="button" data-a="owner" aria-label="${esc(r.owner.name)}">${avatar(r)}</button><div class="nm"><b>${esc(r.owner.name)}</b><small>${countLine(r)}</small></div><button type="button" class="sb${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}">${r.owner.subscribed ? "已訂閱" : "訂閱"}</button></div>
 <button type="button" class="ti" data-a="desc" aria-label="${esc(`看說明：${r.title}`)}"><b>${esc(titleOf(r))}</b>${line ? `<br><span>${esc(line)}</span>` : ""}</button>

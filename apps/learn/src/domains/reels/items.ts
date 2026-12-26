@@ -17,6 +17,9 @@ type Owner = Pick<Reel["owner"], "kind" | "id" | "name" | "image"> & { href: str
 
 /** 自己主機的圖一定要寫寬度，才會拿到壓好的小檔（和 packages/kit/src/ui/media-url.ts 同一組寬度）。 */
 const sized = (src: string | null | undefined, w: 160 | 960): string | null => (src?.startsWith("/api/v2/media/pub?") ? `${src}&w=${w}&r=3` : (src ?? null));
+/** 影片的封面：這一堂自己的畫面，沒有就用課程的。 */
+export const posterOf = (l: Lesson): string | null => sized((lessonPic(l) ?? coverOf(l.course.art, l.course.series?.art ?? null))?.src, 960);
+export const clipPoster = (x: Clip): string | null => (x.cover ? pubUrl(x.cover) : null);
 const firstPic = (c: Course): string | undefined => c.lessons.map(lessonPic).find((p) => p)?.src;
 const logoOf = (b: Brand | undefined): string | undefined => (b?.logo ? pubUrl(b.logo, b.ver) : undefined);
 
@@ -61,17 +64,16 @@ function clipPart(x: Clip, href: string): Part & Pick<Reel, "source"> {
   const end = Math.max(1, Math.round(x.seconds));
   return {
     kind: "clip", lessonId: null, courseId: null, title: x.title, courseTitle: "", who: "", desc: "", date: "", href, source: { type: "mp4", url: clipUrl(x.file) },
-    start: 0, end, at: "0", ratio: x.w && x.h ? Math.round((x.w / x.h) * 1000) / 1000 : null, poster: x.cover ? pubUrl(x.cover) : null, captions: null,
+    start: 0, end, at: "0", ratio: x.w && x.h ? Math.round((x.w / x.h) * 1000) / 1000 : null, poster: clipPoster(x), captions: null,
   };
 }
 async function lessonPart(c: Ctx, g: CourseGate, l: Lesson, start: number, end: number): Promise<Part> {
   const no = l.course.nos.get(l.id);
-  const pic = lessonPic(l) ?? coverOf(l.course.art, l.course.series?.art ?? null);
   return {
     kind: "lesson", lessonId: l.id, courseId: l.course.id, title: l.title, courseTitle: l.course.title,
     who: l.people.map((p) => [p.person.name, whoOf(g, p).rank].filter(Boolean).join(" ")).join("、"),
     desc: l.course.about.slice(0, 300), date: dayOf(l), href: `${l.course.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
-    start, end, at: await atOf(c.env, l.id, start), ratio: l.media?.ratio ?? null, poster: sized(pic?.src, 960), captions: null,
+    start, end, at: await atOf(c.env, l.id, start), ratio: l.media?.ratio ?? null, poster: posterOf(l), captions: null,
   };
 }
 /** 從哪裡播。串流的網址只開放這一段、可以用七天（離線程式會先存起來等下次打開）。 */

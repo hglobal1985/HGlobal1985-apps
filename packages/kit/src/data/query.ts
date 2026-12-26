@@ -204,7 +204,7 @@ export function put<T>(path: string, data: T): void {
   client.setQueryData(keyOf(path), book.apply(path, data));
 }
 /** 先抓好（手指碰到、滑鼠移上去時）。 */
-export const warm = (path: string): void => void client.prefetchQuery({ queryKey: keyOf(path), queryFn: ({ signal }) => load(path, signal) });
+export const warm = (path: string): Promise<void> => client.prefetchQuery({ queryKey: keyOf(path), queryFn: ({ signal }) => load(path, signal) });
 
 /**
  * 先改畫面、再送出；失敗只退回這一次的改動，錯誤照樣丟出來讓畫面決定要不要說。

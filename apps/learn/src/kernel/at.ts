@@ -16,6 +16,8 @@ export type PageCard = {
   description?: string;
   /** 網址（/api/v2/media/pub?… 或 https://…）。一定要是 JPG 或 PNG：LINE 讀不懂 WebP。 */
   image?: string | null;
+  /** 這一頁打開第一眼看到的圖：寫在檔頭，手機一連上就開始抓，不用等網頁。 */
+  first?: string | null;
   /** 個人頁平常不給搜尋引擎收錄；本人在「帳號與登入」打開了（名冊的 indexable）才給 true。別種頁不用寫。 */
   index?: boolean;
 };

@@ -42,16 +42,25 @@ export function PersonRow({ person, size = 48, sub, right, onPress, link = true 
           </Text>
         ) : null}
       </View>
-      {right}
     </>
   );
   const style = { flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(64), paddingVertical: sp(6) } as const;
   const href = link && !onPress ? personHref(person) : undefined;
-  return href || onPress ? (
-    <Press squeeze="row" href={href} onPress={onPress} style={style}>
-      {inner}
-    </Press>
+  const row =
+    href || onPress ? (
+      <Press squeeze="row" href={href} onPress={onPress} style={[style, right ? { flex: 1, minWidth: 0 } : null]}>
+        {inner}
+      </Press>
+    ) : (
+      <View style={[style, right ? { flex: 1, minWidth: 0 } : null]}>{inner}</View>
+    );
+  // 右邊常常放按鈕：要在這一列的外面，按鈕裡不可以再包按鈕（念給看不見的人聽會亂掉，按了也會兩個一起動）。
+  return right ? (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
+      {row}
+      {right}
+    </View>
   ) : (
-    <View style={style}>{inner}</View>
+    row
   );
 }

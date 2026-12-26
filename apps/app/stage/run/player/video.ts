@@ -49,8 +49,25 @@ export function video(box: HTMLElement, out: Report): Player {
   let job = 0;
   let retry = 0;
 
+  /** 真的動起來了：把封面拿掉、開始算時間。 */
+  const started = () => {
+    if (moving || !want) return;
+    moving = true;
+    out.go(p);
+  };
+  /** 連續兩格的時間不一樣＝在動了。timeupdate 每 0.25 秒才來一次，等它的話封面會多蓋住一下子。 */
+  let looking = false;
+  const eye = (last = -1) => {
+    if (moving || !want || !el.requestVideoFrameCallback) return void (looking = false);
+    looking = true;
+    el.requestVideoFrameCallback((_at, f) => {
+      if (last >= 0 && f.mediaTime !== last && !el.paused) started();
+      eye(f.mediaTime);
+    });
+  };
   const go = () => {
     if (!want) return;
+    if (!looking) eye();
     el.muted = !loud;
     el.volume = 1;
     el.play().catch((e: unknown) => {
@@ -142,10 +159,7 @@ export function video(box: HTMLElement, out: Report): Player {
     if (t >= end - 0.12 && !el.loop) return lap();
     // 瀏覽器自己重播的：時間變小就是又播完一輪。
     if (el.loop && moving && t < last - 2) out.lap(p);
-    if (!moving && t !== last && !el.paused) {
-      moving = true;
-      out.go(p);
-    }
+    if (t !== last && !el.paused) started();
     last = t;
     if (moving) out.tick(p, Math.max(0, t - start));
   });
@@ -239,6 +253,7 @@ export function video(box: HTMLElement, out: Report): Player {
       open(src, r.source.type === "hls");
       go();
     },
+    ready: () => !!r && el.readyState >= 3,
     sec: () => Math.max(0, el.currentTime - start),
     drop() {
       job++;
