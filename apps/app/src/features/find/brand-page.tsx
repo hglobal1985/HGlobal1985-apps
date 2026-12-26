@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, useMore, withQuery } from "@kit/data";
 import { amountText, CardRow, Cover, CourseTile, LessonLine, PageHead, useHeadRatio } from "@kit/content";
+import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, ErrorView, fromPic, Img, List, Loading, LoadingRow, Screen, Section, shareIcon, shareLink, TopBarButton } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
@@ -14,7 +15,7 @@ import { FollowButton } from "./follow.tsx";
 
 export default function BrandPage({ id }: ShortProps) {
   const { c, sz } = useTheme();
-  const [kind, setKind] = useState<RowKind | "all">("all");
+  const [kind, setKind] = useStay<RowKind | "all">("kind", "all");
   const [head, setHead] = useState<Page | null>(null);
   const url = withQuery(`/brands/${id}`, { kind: kind === "all" ? null : kind });
   const { items, first, fail, loading, more, loadingMore, reload } = useMore<LessonRow>(url);
@@ -47,7 +48,7 @@ export default function BrandPage({ id }: ShortProps) {
           <>
             <AddButton what={{ kind: "brand", id: d.id }} title={d.name} />
             <FollowButton kind="brand" id={d.id} follow={d.follow} path={url} />
-            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯品牌" href="/admin/brands" /> : null}
+            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯品牌" href={`/admin/brands?id=${d.id}`} /> : null}
           </>
         }
       />
