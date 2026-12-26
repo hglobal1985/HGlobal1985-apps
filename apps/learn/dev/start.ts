@@ -23,6 +23,7 @@ import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
 import { seedPreviews } from "./demo-previews.ts";
 import { demoAi, seedSpeech } from "./demo-speech.ts";
+import { seedTalk } from "./demo-talk.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
 
@@ -80,6 +81,7 @@ export async function startDev(o: DevOptions) {
   if (!o.data) await demoChat(env, { roster, id }, exec);
   if (!o.data) await seedStats(env, exec, { roster, id });
   if (!o.data) await seedMe(env);
+  if (!o.data) await seedTalk(env);
   const dist = o.dist ?? join(ROOT, "dist");
   env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
 

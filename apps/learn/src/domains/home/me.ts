@@ -7,7 +7,7 @@ import {
   type HistoryItem, type LikedItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
   isSuper, kindOf, meWho, streakOf, tileKey, twDay,
 } from "../../shared.ts";
-import { type Catalog, type CourseGate, type Lesson, lessonRow, pubUrl } from "../catalog/index.ts";
+import { lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
 import { saidBy } from "../people/said.ts";
 import { clipsOf } from "../reels/index.ts";

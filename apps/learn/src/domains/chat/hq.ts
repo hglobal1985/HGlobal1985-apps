@@ -23,6 +23,11 @@ export async function secretaries(b: Base, fresh = false): Promise<string[]> {
 export async function setSecretaries(b: Base, list: string[]): Promise<void> {
   if (!list.length) return fail(400, "need_one", "至少要有一位秘書");
   if (list.length > HQ_MAX) return fail(400, "too_many", `秘書最多 ${HQ_MAX} 位`);
+  await store(b, list);
+}
+/** 復原：放回原本那幾位；原本沒有指定過（空的），就回到「有總部秘書職務的人」。 */
+export const undoSecretaries = (c: Ctx, d: { list: string[] }): Promise<void> => store(c, d.list);
+async function store(b: Base, list: string[]): Promise<void> {
   const now = JSON.stringify(list);
   await write(b.chat, [
     st(b.chat, "DELETE FROM chat_secretaries WHERE sub NOT IN (SELECT value FROM json_each(?))", now),

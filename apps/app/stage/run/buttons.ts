@@ -18,6 +18,8 @@ export type Buttons = {
   /** 留言面板打開、影片縮成小卡時：小卡旁邊那顆讚。 */
   mini(): void;
   badge(n: number): void;
+  /** 按了「看完整版」：記一筆，回要去的網址（從同一秒接著看）。 */
+  full(): string;
 };
 export type ButtonHost = {
   act(a: StageAction): void;
@@ -121,6 +123,11 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     h.act(a);
   };
 
+  const full = (r: Reel): string => {
+    const at = Math.floor(h.opening(r));
+    return r.kind === "lesson" ? `${r.href}${r.href.includes("?") ? "&" : "?"}at=${at}` : r.href;
+  };
+
   root.addEventListener("click", (e) => {
     const el = (e.target as Element).closest<HTMLElement>("[data-a]");
     if (!el || e.defaultPrevented) return;
@@ -143,8 +150,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     if (a === "sub") return follow(r);
     if (a === "owner") return h.act({ type: "open", href: HOME[r.owner.kind] + encodeURIComponent(r.owner.id), reel: r });
     if (a === "full") {
-      const at = Math.floor(h.opening(r));
-      const to = r.kind === "lesson" ? `${r.href}${r.href.includes("?") ? "&" : "?"}at=${at}` : r.href;
+      const to = full(r);
       el.setAttribute("href", to); // 讓瀏覽器自己換頁時也帶著秒數
       return link(e, el, { type: "open", href: to, reel: r });
     }
@@ -156,6 +162,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
   return {
     like,
     change,
+    full: () => (h.reel() ? full(h.reel()!) : "/"),
     sound(muted) {
       root.querySelectorAll<HTMLElement>(".vo").forEach((b) => {
         if (b.dataset.m === String(muted)) return;

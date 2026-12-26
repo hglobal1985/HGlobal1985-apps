@@ -7,10 +7,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RequestError } from "@kit/data";
 import { takeVoice } from "@kit/feel";
 import { useSession } from "@kit/session";
-import { ErrorView, Loading } from "@kit/ui";
+import { ErrorView, lazyPart, Loading } from "@kit/ui";
 import { useAgain } from "@/shell/again.ts";
 import { act } from "./act.ts";
 import { drawnFirst, meOf, openStage, seen, stageNow, whoOf } from "./open-stage.web.ts";
+import type { Panel } from "./panels.tsx";
+
+const Panels = lazyPart(() => import("./panels.tsx"));
+/** 第一支開始播以後才下載面板的程式：不跟影片搶，按下去時已經好了。 */
+const PANELS_MS = 2500;
 
 /** App 的分頁列第一次畫好時，黃色膠囊會彈一下：等它停了再把舞台自己畫的那一條收起來，換手才看不出來。 */
 const SETTLE_MS = 700;
@@ -31,6 +36,7 @@ export function Host() {
   const who = useSession();
   const [stage, setStage] = useState(stageNow);
   const [bad, setBad] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
 
   useEffect(() => {
     if (stage || !here || bad) return;
@@ -42,7 +48,12 @@ export function Host() {
     return () => void (on = false);
   }, [stage, here, bad]);
 
-  useEffect(() => stage?.attach({ action: act, events: () => undefined }), [stage]);
+  useEffect(() => stage?.attach({ action: (a) => act(a, () => stage.state().sec, setPanel), events: () => undefined }), [stage]);
+  useEffect(() => {
+    if (!stage || !here) return;
+    const t = setTimeout(() => void Panels.load().catch(() => undefined), PANELS_MS);
+    return () => clearTimeout(t);
+  }, [stage, here]);
   useEffect(() => stage?.identity(whoOf(who), meOf(who)), [stage, who]);
   useAgain("reels", () => stage?.refresh());
 
@@ -69,6 +80,7 @@ export function Host() {
 
   return (
     <div ref={box} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+      {stage && panel ? <Panels stage={stage} what={panel} onClose={() => setPanel(null)} /> : null}
       {stage ? null : bad ? <ErrorView fail={new RequestError("短影音下載不到", 0)} onRetry={() => setBad(false)} /> : <Loading />}
     </div>
   );

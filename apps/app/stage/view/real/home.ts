@@ -8,7 +8,6 @@ import { TREE_BOX, TREE_SOIL, TREE_TRUNK, treeGrow, treeParts } from "../../../.
 import type { CourseCard } from "../../../../../packages/shared/src/content.ts";
 import { courseLines, lockText, minutesText, whenTag } from "../../../../../packages/kit/src/content/say.ts";
 import type { Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
-import { esc } from "../text.ts";
 import { bar, box, cover, type Draw, ic, listRow, p, ring, tint } from "./parts.ts";
 
 const tree = (cls: string, stage: number): string =>
