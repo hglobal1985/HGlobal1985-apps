@@ -2,12 +2,16 @@
 import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
-import { Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
 import { type LockerFile, type LockerFolder, type LockerLevel, levelText } from "@shared/locker.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
 import { AddButton } from "../lists/add.tsx";
+import { fileIcon } from "../studio/pics.ts";
 import { filePath, isTile, lineOf, type SortBy, tabOf } from "./core.ts";
+
+/** 誰看得到的圖示（名字寫在共用格式裡，伺服器的 LINE 卡片也用同一份）。 */
+export const levelIcon = (l: LockerLevel): IconName => levelText(l).icon as IconName;
 
 const cap = (min: number, v: number, max: number): number => Math.round(Math.max(min, Math.min(max, v)));
 
@@ -15,7 +19,7 @@ const cap = (min: number, v: number, max: number): number => Math.round(Math.max
 export function LevelMark({ level, size }: { level: LockerLevel; size: number }) {
   return (
     <View aria-label={levelText(level).title} style={{ width: size, height: size, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }}>
-      <Icon name={levelText(level).icon} size={size * 0.64} color="white" fixed />
+      <Icon name={levelIcon(level)} size={size * 0.64} color="white" fixed />
     </View>
   );
 }
@@ -82,12 +86,12 @@ export const Tile = memo(function Tile({ file: f, w, whole, picked, onPick, hold
 
 /** 一列左邊的小圖：有預覽圖就放圖，沒有就放種類的圖示。 */
 export function Pic({ file: f, size = 44 }: { file: Pick<LockerFile, "kind" | "thumb" | "name">; size?: number }) {
-  const { c } = useTheme();
-  const k = fileKind(f.kind);
+  const { c, tint } = useTheme();
+  const [icon, color] = fileIcon(f.kind);
   if (f.thumb) return <Img src={f.thumb} w={size} ratio={1} radius={10} alt="" />;
   return (
-    <View style={{ width: size, height: size, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
-      <Icon name={k.icon} size={size * 0.55} color={c.accentText} fixed />
+    <View style={{ width: size, height: size, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}>
+      <Icon name={icon} size={size * 0.6} color={tint(color)} fixed />
     </View>
   );
 }
@@ -125,7 +129,7 @@ export const FileRow = memo(function FileRow({ file: f, by, picked, onPick, hold
             {f.name}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Icon name={levelText(f.level).icon} size={12} color={c.textMuted} />
+            <Icon name={levelIcon(f.level)} size={12} color={c.textMuted} />
             <Text variant="caption" tone="muted" lines={note ? 2 : 1} style={{ flex: 1 }}>
               {note || lineOf(f, by)}
             </Text>

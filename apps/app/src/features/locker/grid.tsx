@@ -1,6 +1,6 @@
 /** 照片和影片的縮圖格：五種大小（一張一張看 → 最小，一年一年分），兩指打開或捏起來換，記在這台裝置。 */
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { type HostInstance, View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { kv } from "@kit/store";
 import { List, Text, usePinch } from "@kit/ui";
@@ -28,7 +28,7 @@ export function useZoom(): { zoom: number; setZoom: (n: number) => void } {
 type Props = { files: readonly LockerFile[]; by: SortBy; room: number; zoom: number; onZoom: (n: number) => void; picked: ReadonlySet<string> | null; onPick: (f: LockerFile) => void; hold: boolean };
 export const TileGrid = memo(function TileGrid({ files, by, room, zoom, onZoom, picked, onPick, hold }: Props) {
   const { sp } = useTheme();
-  const box = useRef<View>(null);
+  const box = useRef<HostInstance>(null);
   const mark = useRef<Mark | null>(null);
   const { cols, group } = zoomOf(zoom, room);
   const w = Math.floor((room - GAP * (cols - 1)) / cols);

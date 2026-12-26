@@ -1,6 +1,6 @@
 /** 從 LINE 傳來、還在存的那一則（LINE 回覆裡的連結）：每 15 秒看一次，存好了自己換成檔案頁，不另外通知。 */
 import { useApi } from "@kit/data";
-import { Button, EmptyState, ErrorView, Ladybug, Screen, Text } from "@kit/ui";
+import { Button, EmptyState, ErrorView, Loading, Screen, Text } from "@kit/ui";
 import type { LockerWait } from "@shared/locker.ts";
 import { FileView } from "./file-page.tsx";
 
@@ -13,10 +13,10 @@ export default function WaitView({ id }: { id: string }) {
   return (
     <Screen title="雲端檔案">
       {!data ? (
-        fail ? <ErrorView fail={fail} onRetry={() => void reload()} /> : <Ladybug />
+        fail ? <ErrorView fail={fail} onRetry={() => void reload()} /> : <Loading />
       ) : data.state === "saving" ? (
         <>
-          <Ladybug />
+          <Loading />
           <Text center variant="headline" bold>
             正在存進你的雲端檔案
           </Text>

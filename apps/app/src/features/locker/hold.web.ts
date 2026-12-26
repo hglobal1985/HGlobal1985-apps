@@ -1,9 +1,9 @@
 /** 換一列幾張（兩指打開、捏起來，電腦是 Ctrl＋滾輪）以後，剛才在看的那一張留在原本的位置，不會跳走。 */
 import { type RefObject, useEffect, useRef } from "react";
-import type { View } from "react-native";
+import type { HostInstance } from "react-native";
 
 export type Mark = { id: string; top: number };
-type Box = RefObject<View | null>;
+type Box = RefObject<HostInstance | null>;
 const el = (box: Box) => box.current as unknown as HTMLElement | null;
 function scroller(node: HTMLElement): HTMLElement | null {
   let at = node.parentElement;

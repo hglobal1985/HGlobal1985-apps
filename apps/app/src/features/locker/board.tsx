@@ -42,7 +42,7 @@ type Props = {
   reload: () => Promise<unknown> | void;
 };
 export function LockerBoard({ view, folder, title, up, own, top, foot, right, reload }: Props) {
-  const { c, sp } = useTheme();
+  const { sp } = useTheme();
   const { locker: info, folders } = view;
   const { who, edit } = info;
   const room = useRoom("wide");
@@ -120,7 +120,7 @@ export function LockerBoard({ view, folder, title, up, own, top, foot, right, re
       {menu.node}
       {add.node}
       {dir ? <FolderMenu folder={dir} folders={folders} who={who} owner={who.id} onClose={() => setDir(null)} /> : null}
-      {settings ? <SettingsSheet info={info} zoom={zoom} onZoom={setZoom} color={c.accent} onClose={() => setSettings(false)} /> : null}
+      {settings ? <SettingsSheet info={info} zoom={zoom} onZoom={setZoom} onClose={() => setSettings(false)} /> : null}
     </Screen>
   );
 }

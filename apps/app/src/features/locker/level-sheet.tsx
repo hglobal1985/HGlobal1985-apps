@@ -10,6 +10,7 @@ import { askUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Icon, type IconName, Press, Text, useSheetDismiss } from "@kit/ui";
 import { type LevelChoice, LEVEL_PICKS, type LockerLevel, type LockerRule, levelText, type RuleView } from "@shared/locker.ts";
+import { levelIcon } from "./parts.tsx";
 import { RuleFields } from "./rule-fields.tsx";
 
 type Now = { level: LockerLevel | null };
@@ -60,7 +61,7 @@ function Inside({ now, from, picks = LEVEL_PICKS, ask, onPick, onDraft, onSaved 
   useEffect(() => {
     if (key === "custom") setOpen(true);
   }, [key]);
-  const level = (k: LockerLevel): Card => ({ key: k, icon: levelText(k).icon as IconName, emoji: levelText(k).emoji, title: levelText(k).title, to: { level: k } });
+  const level = (k: LockerLevel): Card => ({ key: k, icon: levelIcon(k), emoji: levelText(k).emoji, title: levelText(k).title, to: { level: k } });
   const cards: Card[] = [...picks.map(level), ...SAME, level("custom"), ...(now.level === "platinum" ? [level("platinum")] : []), ...(ask ? [{ key: "ask", icon: "chatbubble-ellipses" as IconName, emoji: "💬", title: "每次都問我", to: null }] : [])];
   const pick = (x: Card) => {
     if (x.key === "custom") return setOpen(true);

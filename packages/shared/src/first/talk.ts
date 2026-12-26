@@ -5,4 +5,7 @@ export const talkFirst: Firsts = [
   ["/chat", (_p, q) => (q.get("tab") === "notices" ? (q.get("helper") ? [] : ["/notices", "/todos"]) : q.get("as") ? [] : ["/chat"])],
   ["/me/settings/notices", () => ["/notices/settings"]],
   ["/me/notices/log", () => ["/notices/log"]],
+  ["/me/space", () => ["/locker/me"]],
+  ["/f/:id", (p) => [`/locker/files/${p.id}`]],
+  ["/channel", () => ["/channel"]],
 ];

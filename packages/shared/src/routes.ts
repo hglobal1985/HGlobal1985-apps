@@ -33,6 +33,8 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/admin/orders/:id", "/me/orders?tab=wait"],
   ["/invite", "/me/invite"],
   ["/space", "/channel"],
+  // 某一位的頻道就是他的雲端檔案：/locker/編號 會再換成 /TW1234567/LINE。
+  ["/channel/:id", "/locker/:id"],
   ["/locker-join", "/me/space"],
   ["/line-bind", "/line/bind"],
   ["/recipe/:id", "/recipes/:id"],

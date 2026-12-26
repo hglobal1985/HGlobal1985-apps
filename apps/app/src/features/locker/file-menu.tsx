@@ -5,13 +5,14 @@
  */
 import { type ReactNode, useCallback, useState } from "react";
 import { View } from "react-native";
-import { useApi } from "@kit/data";
+import { errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, flashText, Icon, type IconName, Press, saveFile, shareIcon, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, flashText, Icon, type IconName, Press, shareIcon, Text, useSheetDismiss } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { cleanMenu, FILE_NAME, LOCKER_MENU_TEXT, levelText, type LockerFile, type LockerFilePage, type LockerFolder, type LockerLevel, type LockerOptions, type LockerView, type LockerWho } from "@shared/locker.ts";
+import { saveUrl } from "../files/save";
 import { AddSheet } from "../lists/add.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 import { addFolder, moveTo, ofPath, pagePath, remove, rename, setLevel } from "./acts.ts";
@@ -27,7 +28,7 @@ const ICON: Record<Key, IconName> = {
   edm: "image-outline", schedule: "calendar-outline",
 };
 export type Host = {
-  who: LockerWho;
+  who: Pick<LockerWho, "id" | "name" | "code">;
   edit: boolean;
   menu?: readonly string[];
   /** 寰宇創辦人的檔案，誰看得到是固定的。 */
@@ -111,7 +112,7 @@ function Items({ file: f, host, show }: { file: LockerFile; host: Host; show: (f
   const run = (k: Key) => {
     const no = why(k);
     if (no) return flashText(no);
-    if (k === "download") return void saveFile(data!.download!, f.name);
+    if (k === "download") return void saveUrl({ url: data!.download!, name: f.name, type: data!.mime, size: f.bytes }).catch((e) => flashText(errorText(e), "bad"));
     close(() => {
       if (k === "open") return host.onOpen ? host.onOpen() : go(`${filePath(f.id)}?go=1`);
       if (k === "page") return go(filePath(f.id));
