@@ -224,6 +224,7 @@ export function video(box: HTMLElement, out: Report): Player {
       el.muted = true;
       el.play().catch(() => undefined);
     },
+    beat() {}, // 自己主機的影片放再久都叫得動
     seek(sec) {
       el.currentTime = Math.min(end - 0.3, start + sec);
       go();

@@ -1,13 +1,15 @@
 /** 播放器留幾個、哪幾支要留（純計算，測得到）。 */
 
-/** 後面先準備幾支。 */
+/** 往他正在滑的那一邊，先準備幾支。 */
 export const AHEAD = 2;
+/** 準備的順序（1＝正在滑的那一邊的下一支，-1＝另一邊）。 */
+export const ORDER = [1, 2, -1] as const;
 /** 這個數字以上＝不用留。 */
 export const FAR = 9;
-/** 離現在 d 頁的那一支有多要緊：越小越要留。下一支 ＞ 再下一支 ＞ 剛離開的 ＞ 提早叫醒的 YouTube。 */
-export function rank(d: number, yt: boolean): number {
-  if (d >= 1 && d <= AHEAD) return d - 1;
-  if (d === -1) return AHEAD;
+/** 離現在 d 頁的那一支有多要緊：越小越要留。dir＝他正往哪邊滑（1、-1）。提早叫醒的 YouTube 只在後面。 */
+export function rank(d: number, dir: number, yt: boolean): number {
+  const k = (ORDER as readonly number[]).indexOf(d * dir);
+  if (k >= 0) return k;
   return yt && d > AHEAD && d < 7 ? d : FAR;
 }
 

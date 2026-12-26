@@ -11,6 +11,8 @@ export type Player = {
   pause(): void;
   /** 還沒輪到它，先在後面靜音動起來（手指開始往它那邊滑）；false＝沒有要換，再停住。 */
   roll(on: boolean): void;
+  /** 停在那裡等很久了：靜音動一下再停住，確定它還活著；不動的趁還沒輪到它，在後面重新載。 */
+  beat(): void;
   seek(sec: number): void;
   rate(x: number): void;
   /** 要不要有聲音。 */

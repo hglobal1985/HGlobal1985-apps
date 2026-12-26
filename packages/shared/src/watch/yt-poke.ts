@@ -23,6 +23,7 @@ export const POKES = 12;
 export function pokeIn(state: number, moved: boolean, loaded = false): number {
   if (state === 1 || state === 0) return 0;
   if (state === 3) return moved ? 2500 : loaded ? 450 : 120; // 播到一半等資料多半是網路慢，不要急
+  if (state === -1) return 2500; // 還在抓影片的資料，通常 0.3～2.5 秒；催了不會比較快
   return state === 2 ? (loaded ? 450 : 400) : 700;
 }
 

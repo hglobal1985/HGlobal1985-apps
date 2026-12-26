@@ -4,12 +4,16 @@ import { test } from "node:test";
 import { AHEAD, FAR, rank, roomOf } from "../run/player/near.ts";
 
 test("要緊的順序：下一支、再下一支、剛離開的、提早叫醒的 YouTube，其他不留", () => {
-  const list = [1, 2, -1, 3, 6].map((d) => rank(d, true));
+  const list = [1, 2, -1, 3, 6].map((d) => rank(d, 1, true));
   assert.deepEqual([...list].sort((a, b) => a - b), list);
   assert.ok(list.every((x) => x < FAR));
-  for (const d of [-2, 0, 7, 20]) assert.equal(rank(d, true), FAR, String(d));
-  assert.equal(rank(3, false), FAR, "自己主機的影片開得快，不用提早叫醒");
+  for (const d of [-2, 0, 7, 20]) assert.equal(rank(d, 1, true), FAR, String(d));
+  assert.equal(rank(3, 1, false), FAR, "自己主機的影片開得快，不用提早叫醒");
   assert.equal(AHEAD, 2);
+});
+test("往回滑：前面兩支要緊，後面只留一支", () => {
+  assert.ok(rank(-1, -1, true) < rank(-2, -1, true) && rank(-2, -1, true) < rank(1, -1, true));
+  assert.equal(rank(2, -1, false), FAR);
 });
 test("新的 iPhone 留四個；舊的、記憶體小的、省流量的只留兩個", () => {
   assert.equal(roomOf({ ios: true, modern: true }), 4);

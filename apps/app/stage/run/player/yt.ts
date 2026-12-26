@@ -5,8 +5,11 @@
  * - 一律先靜音播，真的動了才開聲音；iPhone 開聲音後馬上被停住＝不准，改靜音繼續播。
  * - 播放器不可以藏起來（藏了就不自動播）：沒開始前由封面蓋住，自己幾乎透明（css.ts 的 .pl.on）。
  * - 不可以先建好再搬進別的位置：搬動後有一半機會不播。所以外框固定不動，只改它排在哪一頁。
+ * - iPhone 每一個播放器都要在「手指碰到的那一刻」叫過一次「開聲音」，以後才准自己開（只叫「播」不算）。沒叫過就開，它會停住而且再也不動。
  * - iPhone 沿用同一個播放器換影片（換新的就會失去「可以出聲音」的許可）；其他手機每支開新的比較穩。
  * - iPhone 叫它播，它常常答應了卻不動：停一下、馬上再播就會動（packages/shared/src/watch/yt-poke.ts）。
+ * - 說「在播」不一定真的動了：預先載的要看到秒數往前走才停住，太早停的，輪到它時會叫不動。
+ * - 停著等超過十幾秒，再叫它有時候也不動（真的 iPad，等 4 秒看門狗才重來）：等的時候每隔幾秒動一下（beat），輪到它 1.3 秒還不動就重新載。
  * - 預先載好的不要倒回起點：只多播了不到 0.1 秒，倒回去卻要重新載，滑到它時白等 0.5～1.7 秒（2026-12-27 在真的 iPad 上量的）。
  */
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
@@ -21,11 +24,13 @@ const PAUSED = 2;
 const WAITING = 3;
 /** 這幾種代碼＝影片被拿掉、不准放在別的網站、網址錯：再試也沒用。 */
 const DEAD = new Set([2, 5, 100, 101, 150, 153]);
+/** 預先載的說「在播」以後，最多等多久看秒數有沒有往前走。 */
+const MOVE_MS = 500;
+/** 停著等的那一支，叫它播、多久不動就重新載。 */
+const DEAF_MS = 1300;
 /** 沿用同一個播放器換影片失敗過幾次就不再沿用（記一天，之後再給它機會）。 */
 const REUSE_KEY = "hg_yt_reuse";
 const reuseBad = () => Number(recall(REUSE_KEY)) > Date.now();
-/** 連續幾支開聲音都被停住，就不再自己試，等使用者碰一下。 */
-let blocked = 0;
 
 type Info = { currentTime?: number; playerState?: number; duration?: number; videoData?: { video_id?: string; errorCode?: string } };
 
@@ -46,6 +51,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let rolling = false;
   /** 還沒載好就被叫停了：再輪到它時要重新叫它載。 */
   let idle = false;
+  /** 正在「動一下就停」；叫它動的時候在第幾秒；什麼時候說在播的。 */
+  let beating = false;
+  let base = 0;
+  let playAt = 0;
+  let deaf = 0;
   let at = 0;
   let from = 0;
   let sized = false;
@@ -61,7 +71,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
   const send = (func: string, ...args: unknown[]) => heard && f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
   const vid = () => (r?.source.type === "yt" ? r.source.id : "");
   /** 還不動就幫它按「停、播」。停在起點等著的（已經準備好的下一支）不用動。 */
-  const poke = poker(APPLE, () => !f || last === PLAYING || (!want && cued && !rolling), send);
+  const poke = poker(APPLE, () => !f || last === PLAYING || (!want && cued && !rolling && !beating), send);
   /** 換了一支、重新開始。 */
   const anew = () => {
     last = -9;
@@ -82,6 +92,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     box.innerHTML = `<iframe src="${youtubeSrc(vid(), start + from, location.origin).replace(/&/g, "&amp;")}" ${IFRAME_ATTRS}></iframe>`;
     f = box.querySelector("iframe");
     mine = true;
+    blessed = false; // 許可是跟著播放器的，新的要重新要
     greet();
   };
   const hush = () => {
@@ -92,7 +103,6 @@ export function youtube(box: HTMLElement, out: Report): Player {
   };
   /** 瀏覽器不准有聲音：這一支改靜音。 */
   const giveUp = () => {
-    if (IOS) blocked++;
     blessed = false;
     cuts = 0;
     hush();
@@ -101,7 +111,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     if (!loud || !want || (IOS && !moving)) {
       soundAt = 0;
       send("mute");
-    } else if (IOS && blocked >= 2 && !blessed) hush();
+    } else if (IOS && !blessed) hush(); // 還沒拿到許可就開，它會停住：先靜音播，他下一次碰到螢幕就有聲音
     else {
       if (!soundAt) soundAt = now();
       send("unMute");
@@ -136,37 +146,61 @@ export function youtube(box: HTMLElement, out: Report): Player {
     }, 450);
   };
 
+  /** 停著等的那一支叫不動：同一個播放器重新載一次（聲音的許可還在），從現在這一秒開始。 */
+  const wakeUp = () => {
+    clearTimeout(deaf);
+    if (!IOS || reuseBad()) return;
+    deaf = window.setTimeout(() => {
+      if (!f || !r || moving || last === PLAYING || !(want || rolling || beating)) return;
+      cued = beating = mine = false;
+      from = Math.max(0, at - start);
+      anew();
+      poke.in(1500);
+      send("loadVideoById", { videoId: vid(), startSeconds: at });
+    }, DEAF_MS);
+  };
+  /** 還沒輪到它：真的動了就停住等著。 */
+  const settle = () => {
+    if (want || last !== PLAYING || (cued && !beating && !rolling)) return;
+    if (at <= base + 0.02 && now() - playAt < MOVE_MS) return;
+    const first = !cued;
+    cued = true;
+    beating = false;
+    if (!rolling) halt();
+    if (!first) return;
+    if (at > start + from + 1) send("seekTo", start + from, true);
+    out.ready(p);
+  };
+
   const state = (s: number) => {
     const was = last;
     last = s;
-    if (s !== was) poke.in(pokeIn(s, moving, cued));
+    if (s !== was) poke.in(pokeIn(s === WAITING && at < start - 1 ? -1 : s, moving, cued)); // 還在 0 秒的「等資料」是剛換片，不是卡住
     if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
     if (s === PLAYING) {
+      if (was !== PLAYING) playAt = now();
       if (!want) {
-        if (!rolling) halt();
-        if (cued) return;
-        // 預先載好：已經有畫面了，停在這裡等著，滑到它馬上播。
-        cued = true;
-        if (at > start + from + 1) send("seekTo", start + from, true);
-        return out.ready(p);
+        if (cued && !beating && !rolling) return halt(); // 叫它停了，它晚了一步
+        settle();
+        return void setTimeout(settle, MOVE_MS + 20);
       }
       if (!moving) {
         began();
         out.go(p);
       }
-      if (soundAt && now() - soundAt > 3000) (cuts = 0), blessed || (blocked = 0);
+      if (soundAt && now() - soundAt > 3000) cuts = 0;
     }
     // 畫面上這支自己停了＝瀏覽器不准有聲音：改靜音接著播，不停在露出 YouTube 圖示的畫面。
     if (s === PAUSED && want) {
       const own = poke.mine(); // 是我們催它的那一下，不是瀏覽器不准
       const refused = soundAt && (own || now() - soundAt < 3000);
       if (!own) {
-        if (refused && (IOS || !touched()) && (++cuts >= 2 || !touched())) giveUp();
+        if (refused && (IOS || !touched()) && (++cuts >= 2 || !touched() || (IOS && !blessed))) giveUp();
         send("playVideo");
       }
-      // 還是不動（它不會再回報一次）：不要停在那裡等看門狗，馬上改靜音接著播。
-      if (refused && loud) setTimeout(() => last === PAUSED && want && loud && (giveUp(), send("playVideo")), 600);
+      // 還是不動（它不會再回報一次，或只說「在等資料」）：不要停在那裡等看門狗，馬上改靜音接著播。
+      if (refused && loud) setTimeout(() => last !== PLAYING && want && loud && (giveUp(), send("playVideo")), 600);
     }
     if (s === 0) lap();
   };
@@ -200,6 +234,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       }
     }
     if (typeof i.currentTime === "number") at = i.currentTime;
+    if (!want) settle();
     const s = m.event === "onStateChange" ? Number(m.info) : i.playerState;
     if (s !== undefined) state(s);
     // 開始前它會先回報 0 秒再跳到起點，那不是影片在動。
@@ -233,7 +268,9 @@ export function youtube(box: HTMLElement, out: Report): Player {
       [start, end] = [next.start, next.end];
       from = sec;
       at = start + sec;
-      cued = moving = sized = rolling = idle = false;
+      cued = moving = sized = rolling = idle = beating = false;
+      base = at;
+      clearTimeout(deaf);
       soundAt = cuts = 0;
       if (first) {
         mine = true;
@@ -249,7 +286,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
     },
     play() {
       want = true;
-      rolling = idle = false;
+      rolling = idle = beating = false;
+      if (cued && !moving) wakeUp();
       if (last === PLAYING && !moving) {
         // 手指在滑的時候就已經在後面動了：馬上接手。晚一步再說「動了」，等換頁的事都做完。
         began();
@@ -265,14 +303,27 @@ export function youtube(box: HTMLElement, out: Report): Player {
       // 停住再播＝從停的地方接著，不是回到起點。還沒載好就被叫停的不算準備好。
       cued ||= moving || last === PLAYING;
       idle = !cued;
-      want = moving = rolling = false;
+      want = moving = rolling = beating = false;
       halt();
+    },
+    beat() {
+      if (want || rolling || beating || !cued) return;
+      beating = true;
+      base = at;
+      send("mute");
+      send("playVideo");
+      poke.fresh();
+      poke.in(pokeIn(PAUSED, false, true));
+      wakeUp();
     },
     roll(on) {
       if (want || rolling === on) return;
       rolling = on;
       if (!cued) return; // 還在載：載好了自己會動
+      beating = false;
+      base = at;
       if (!on) return poke.in(0), halt();
+      wakeUp();
       send("mute");
       send("playVideo");
       poke.fresh();
@@ -293,8 +344,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
       applySound();
     },
     bless() {
+      if (!heard) return; // 它還沒回應，聽不到：下一次碰到再要
       blessed = true;
-      if (!want) return send("unMute"), send("mute");
+      send("unMute");
+      send("mute");
+      if (!want) return;
       applySound();
       send("playVideo");
     },
@@ -307,7 +361,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       if (IOS && !mine) remember(REUSE_KEY, String(Date.now() + 86400_000));
       from = Math.max(0, at - start);
       if (from >= end - start - 1) from = 0;
-      moving = cued = rolling = false;
+      moving = cued = rolling = beating = false;
+      base = start + from;
       soundAt = 0;
       out.bare(p);
       fresh();
@@ -317,11 +372,12 @@ export function youtube(box: HTMLElement, out: Report): Player {
     drop() {
       out.bare(p);
       clearInterval(hello);
+      clearTimeout(deaf);
       poke.in(0);
       f?.remove();
       f = null;
       p.reel = r = null;
-      want = heard = moving = cued = rolling = false;
+      want = heard = moving = cued = rolling = beating = false;
     },
   };
   return p;
