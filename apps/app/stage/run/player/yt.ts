@@ -28,6 +28,8 @@ const DEAD = new Set([2, 5, 100, 101, 150, 153]);
 const MOVE_MS = 500;
 /** 停著等的那一支，叫它播、多久不動就重新載。 */
 const DEAF_MS = 1300;
+/** 影片的資料多久還沒來就重新載。真的 iPad 量 80 支，正常的都在 3 秒內，超過的那一支等再久都不會來。 */
+const STUCK_MS = 3300;
 /** 沿用同一個播放器換影片失敗過幾次就不再沿用（記一天，之後再給它機會）。 */
 const REUSE_KEY = "hg_yt_reuse";
 const reuseBad = () => Number(recall(REUSE_KEY)) > Date.now();
@@ -56,6 +58,10 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let base = 0;
   let playAt = 0;
   let deaf = 0;
+  let late = 0;
+  let tries = 0;
+  /** 這個播放器拿到過影片的資料了沒：還沒有的，點了也拿不到許可。 */
+  let fed = false;
   let at = 0;
   let from = 0;
   let sized = false;
@@ -92,7 +98,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     box.innerHTML = `<iframe src="${youtubeSrc(vid(), start + from, location.origin).replace(/&/g, "&amp;")}" ${IFRAME_ATTRS}></iframe>`;
     f = box.querySelector("iframe");
     mine = true;
-    blessed = false; // 許可是跟著播放器的，新的要重新要
+    blessed = fed = false; // 許可是跟著播放器的，新的要重新要
     greet();
   };
   const hush = () => {
@@ -152,29 +158,45 @@ export function youtube(box: HTMLElement, out: Report): Player {
     if (!IOS || reuseBad()) return;
     deaf = window.setTimeout(() => {
       if (!f || !r || moving || last === PLAYING || !(want || rolling || beating)) return;
-      cued = beating = mine = false;
       from = Math.max(0, at - start);
-      anew();
-      poke.in(1500);
-      send("loadVideoById", { videoId: vid(), startSeconds: at });
+      swap();
     }, DEAF_MS);
+  };
+  /** 同一個播放器換一支（或重新載同一支）。 */
+  const swap = () => {
+    cued = beating = mine = false;
+    anew();
+    poke.in(1500); // 它連「換了一支」都沒回報
+    send("mute");
+    send("loadVideoById", { videoId: vid(), startSeconds: start + from });
+    dig();
+  };
+  /** 資料一直沒來：先用同一個播放器重新載，再不行就換一個新的。後面排隊等著準備的也才不會被它擋住。 */
+  const dig = () => {
+    clearTimeout(late);
+    if (!IOS) return;
+    late = window.setTimeout(() => {
+      if (!f || !r || moving || cued || idle || last === PLAYING || (last === WAITING && at >= start - 1) || tries > 1) return;
+      if (!heard || document.hidden) return dig();
+      if (++tries > 1 || reuseBad()) fresh();
+      else swap();
+    }, STUCK_MS);
   };
   /** 還沒輪到它：真的動了就停住等著。 */
   const settle = () => {
     if (want || last !== PLAYING || (cued && !beating && !rolling)) return;
-    if (at <= base + 0.02 && now() - playAt < MOVE_MS) return;
+    if (at < base + 0.1 && now() - playAt < MOVE_MS) return;
     const first = !cued;
     cued = true;
     beating = false;
     if (!rolling) halt();
-    if (!first) return;
-    if (at > start + from + 1) send("seekTo", start + from, true);
-    out.ready(p);
+    if (first && at > start + from + 1) send("seekTo", start + from, true);
   };
 
   const state = (s: number) => {
     const was = last;
     last = s;
+    fed ||= s === PLAYING || (s === WAITING && at >= start - 1 && at > 0);
     if (s !== was) poke.in(pokeIn(s === WAITING && at < start - 1 ? -1 : s, moving, cued)); // 還在 0 秒的「等資料」是剛換片，不是卡住
     if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
@@ -183,7 +205,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       if (!want) {
         if (cued && !beating && !rolling) return halt(); // 叫它停了，它晚了一步
         settle();
-        return void setTimeout(settle, MOVE_MS + 20);
+        setTimeout(settle, MOVE_MS + 20);
+        return out.ready(p); // 可以載下一支了，不用等它停好
       }
       if (!moving) {
         began();
@@ -262,6 +285,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
         if (!idle) return;
         idle = false;
         send("playVideo");
+        dig();
         return poke.in(700);
       }
       out.bare(p);
@@ -271,23 +295,22 @@ export function youtube(box: HTMLElement, out: Report): Player {
       cued = moving = sized = rolling = idle = beating = false;
       base = at;
       clearTimeout(deaf);
-      soundAt = cuts = 0;
+      clearTimeout(late);
+      soundAt = cuts = tries = 0;
       if (first) {
         mine = true;
         return greet();
       }
-      if (f && IOS && heard && !reuseBad()) {
-        mine = false;
-        anew();
-        poke.in(1500); // 它連「換了一支」都沒回報
-        send("mute");
-        send("loadVideoById", { videoId: vid(), startSeconds: start + sec });
-      } else fresh();
+      if (f && IOS && heard && !reuseBad()) return swap();
+      fresh();
+      dig();
     },
     play() {
       want = true;
+      const lazy = idle;
       rolling = idle = beating = false;
       if (cued && !moving) wakeUp();
+      if (lazy) dig();
       if (last === PLAYING && !moving) {
         // 手指在滑的時候就已經在後面動了：馬上接手。晚一步再說「動了」，等換頁的事都做完。
         began();
@@ -295,8 +318,10 @@ export function youtube(box: HTMLElement, out: Report): Player {
       }
       applySound();
       send("playVideo");
+      // 載到一半的照它原本排好的時間催，不要因為輪到它就重新來過：催就是「停一下再播」，會把快要動的打斷。
+      if (last === PLAYING || (!cued && !moving && !lazy)) return;
       poke.fresh();
-      if (last !== PLAYING) poke.in(350);
+      poke.in(cued ? 600 : 350);
     },
     pause() {
       poke.in(0);
@@ -343,9 +368,10 @@ export function youtube(box: HTMLElement, out: Report): Player {
       loud = on;
       applySound();
     },
+    may: () => !IOS || blessed,
     bless() {
-      if (!heard) return; // 它還沒回應，聽不到：下一次碰到再要
-      blessed = true;
+      if (!heard) return; // 它還沒回應，聽不到：下一次點再要
+      blessed ||= fed;
       send("unMute");
       send("mute");
       if (!want) return;
@@ -365,14 +391,17 @@ export function youtube(box: HTMLElement, out: Report): Player {
       base = start + from;
       soundAt = 0;
       out.bare(p);
+      // 拿到聲音許可的先留著重新載，換新的會變成靜音；載過還是不行才換。
+      if (IOS && blessed && heard && !tries++ && !reuseBad()) return swap();
       fresh();
     },
-    ready: () => !!r && (cued || moving),
+    ready: () => !!r && (cued || moving || (mine && last === PLAYING)),
     sec: () => Math.max(0, at - start),
     drop() {
       out.bare(p);
       clearInterval(hello);
       clearTimeout(deaf);
+      clearTimeout(late);
       poke.in(0);
       f?.remove();
       f = null;

@@ -6,6 +6,7 @@
  * - 只有瀏覽器明說「不准」（NotAllowedError）才改靜音；被下一個動作打斷的失敗不算，不然會一直沒聲音（2026-12-22）。
  * - 已經靜音還不准＝iPhone 低耗電模式，馬上請使用者點一下，不空等。
  */
+import { IOS } from "../env.ts";
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
 import { fitClip } from "../../view/text.ts";
 import { VIDEO_ATTRS } from "../../view/reel.ts";
@@ -50,6 +51,7 @@ export function video(box: HTMLElement, out: Report): Player {
   let hls: HlsLike | null = null;
   let job = 0;
   let retry = 0;
+  let blessed = !IOS;
 
   /** 真的動起來了：把封面拿掉、開始算時間。 */
   const started = () => {
@@ -239,7 +241,9 @@ export function video(box: HTMLElement, out: Report): Player {
       el.volume = 1;
       if (el.paused && el.readyState >= 2) go(); // 開聲音時瀏覽器可能把影片停住
     },
+    may: () => blessed,
     bless() {
+      blessed = true;
       // iPhone：在碰到的這一刻叫過一次「載入」或「播放」，這個播放器以後就可以有聲音。
       if (want) return go();
       if (!el.currentSrc) return el.load();

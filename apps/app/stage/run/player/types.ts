@@ -17,8 +17,10 @@ export type Player = {
   rate(x: number): void;
   /** 要不要有聲音。 */
   sound(on: boolean): void;
-  /** 使用者剛碰過螢幕：趁這一刻向瀏覽器要「可以出聲音」的許可。 */
+  /** 使用者剛剛點了一下：趁這一刻向瀏覽器要「可以出聲音」的許可。 */
   bless(): void;
+  /** 拿到許可了（只有 iPhone、iPad 要）。沒拿到的只能靜音播。 */
+  may(): boolean;
   /** 停著不動：再叫它播一次（第幾次）。 */
   nudge(n: number): void;
   /** 整個重來，從目前這一秒接著播。 */

@@ -24,6 +24,10 @@ export type Pool = {
   show(r: Reel | null, i: number, play: boolean, sec?: number): Player | null;
   /** 把旁邊還沒載的載一支，停著等；它好了會再叫一次。more＝不只下一支。 */
   ahead(more: boolean): void;
+  /** 第一支的播放器有回應了。 */
+  first(): void;
+  /** iPhone：旁邊的播放器都有影片了，這時候點一下，每一個都拿得到聲音許可。 */
+  primed(): boolean;
   /** 手指往那邊拖了（1＝下一支、-1＝上一支、0＝沒有要換）：那一支先在後面靜音動起來，滑過去就已經在播。 */
   roll(d: number): void;
   /** 他離開短影音了：背後還沒準備好的 YouTube 停掉，不跟下一頁搶；回來再準備。等下一頁的畫面出來再停，當下就停會佔掉換頁的那一格。 */
@@ -39,14 +43,19 @@ const FAR_AWAY = -9;
 /** 停著等的 YouTube，每一支隔多久動一下；多久看一次輪到誰。 */
 const BEAT_MS = 9000;
 const LOOK_MS = 2000;
+/** 一支多久以內載好算「網路夠快」：可以兩支一起載，滑很快也來得及。 */
+const QUICK_MS = 2500;
+/** 打開網頁多久以內第一個播放器就有回應，算網路不慢。 */
+const SOON_MS = 2500;
 type Net = { deviceMemory?: number; connection?: { saveData?: boolean } };
 /** 他可能看到一半才打開省流量，每次都問。 */
 const saving = () => (navigator as Net).connection?.saveData;
 const room = () => roomOf({ ios: IOS, modern: "ManagedMediaSource" in window, gb: (navigator as Net).deviceMemory, save: saving() });
 
-export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i: number) => Reel | null, out: Report): Pool {
-  /** t＝上一次動是什麼時候。 */
-  type Seat = { p: Player; i: number; t: number };
+/** loud＝他要聲音，而且點過了。 */
+export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i: number) => Reel | null, out: Report, loud: () => boolean): Pool {
+  /** t＝上一次動是什麼時候；load＝什麼時候開始載的，載好了就是 0。 */
+  type Seat = { p: Player; i: number; t: number; load: number };
   const seats: Seat[] = [];
   let cur: Seat | null = null;
   /** 現在在第幾頁（那一頁不一定有影片）。 */
@@ -56,11 +65,32 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   /** 留在旁邊的：先準備好的、剛離開的。 */
   let kept = new Set<Seat>();
   let rolling: Seat | null = null;
+  /** 網路夠快：最近載好的那一支很快就好了。 */
+  let quick = false;
+  /** 第一支的播放器很快就回應了：網路不慢，它在等影片資料的時候就先開別的。 */
+  let soon = false;
+  /** 還在載的有幾支；順便看剛載好的花了多久。 */
+  const busy = () =>
+    seats.filter((s) => {
+      if (!s.load || !s.p.reel || (s !== cur && !kept.has(s))) return false;
+      if (!s.p.ready()) return true;
+      quick = now() - s.load < QUICK_MS;
+      s.load = 0;
+      return false;
+    }).length;
 
   const make = (kind: Player["kind"], box: HTMLElement): Seat => {
-    const s: Seat = { p: kind === "yt" ? youtube(box, out) : video(box, out), i: 0, t: now() };
+    const s: Seat = { p: kind === "yt" ? youtube(box, out) : video(box, out), i: 0, t: now(), load: 0 };
     seats.push(s);
     return s;
+  };
+  const add = (kind: Player["kind"]): Seat => {
+    const box = document.createElement("div");
+    box.className = "pl fx";
+    box.dataset.k = kind;
+    box.style.setProperty("--i", String(FAR_AWAY));
+    deck.append(box);
+    return make(kind, box);
   };
   const put = (s: Seat) => {
     const r = s.p.reel;
@@ -68,23 +98,19 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     else s.p.box.style.setProperty("--i", String(FAR_AWAY));
     cls(s.p.box, "cu", s === cur);
   };
+  /** 拿到聲音許可的夠用（這一支＋下一支）：沒拿到的就不拿來播，不然滑過去會突然變靜音。 */
+  const strict = (k: Player["kind"]) => IOS && loud() && seats.filter((s) => s.p.kind === k && s.p.may()).length > 1;
+  const fit = (s: Seat) => s.p.may() || !strict(s.p.kind);
   const far = (s: Seat) => rank(s.i - at, dir, s.p.kind === "yt");
   /** 它放的還是那一頁的影片，而且離現在不遠。 */
-  const near = (s: Seat) => s !== cur && !!s.p.reel && reelAt(s.i)?.id === s.p.reel.id && far(s) < FAR;
-  const holding = (r: Reel) => seats.find((s) => s.p.reel?.id === r.id) ?? null;
+  const near = (s: Seat) => s !== cur && !!s.p.reel && reelAt(s.i)?.id === s.p.reel.id && far(s) < FAR && fit(s);
+  const holding = (r: Reel) => seats.find((s) => s.p.reel?.id === r.id && (s === cur || fit(s))) ?? null;
   /** 找一個給第 i 頁用：閒著的 ＞ 新的 ＞ 比它不重要的（離得最遠的先讓）。都沒有就是 null。 */
   const seat = (r: Reel, i: number, must: boolean): Seat | null => {
-    const same = seats.filter((s) => s.p.kind === kindOf(r));
+    const same = seats.filter((s) => s.p.kind === kindOf(r) && fit(s));
     const idle = same.find((s) => s !== cur && !kept.has(s));
     if (idle) return idle;
-    if (same.length < room()) {
-      const box = document.createElement("div");
-      box.className = "pl fx";
-      box.dataset.k = kindOf(r);
-      box.style.setProperty("--i", String(FAR_AWAY));
-      deck.append(box);
-      return make(kindOf(r), box);
-    }
+    if (same.length < room() && !strict(kindOf(r))) return add(kindOf(r));
     const last = same.filter((s) => s !== cur).sort((a, b) => far(b) - far(a))[0] ?? null;
     if (must) return last ?? same[0]!;
     return last && far(last) > rank(i - at, dir, kindOf(r) === "yt") ? last : null;
@@ -93,17 +119,26 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   const tidy = () => {
     for (const s of seats) {
       if (s === cur || kept.has(s) || !s.p.reel) continue;
+      // 還沒拿到聲音許可的讓它載完：有影片在裡面，下次他點的時候才拿得到。
+      if (IOS && s.p.kind === "yt" && !s.p.may() && !s.p.ready()) continue;
       if (IOS && s.p.kind === "yt") s.p.pause();
       else s.p.drop();
     }
     seats.forEach(put);
   };
+  /** iPhone 上他還沒點過，YouTube 播放器也還沒開滿。 */
+  const early = () => IOS && cur?.p.kind === "yt" && !strict("yt") && seats.filter((s) => s.p.kind === "yt").length < room();
   /** 接下來要準備的，照順序。 */
   const wanted = (more: boolean): [number, Reel][] => {
     const list: [number, Reel][] = [];
     for (const d of more ? [...ORDER] : [1]) {
       const r = reelAt(at + d * dir);
       if (r) list.push([at + d * dir, r]);
+    }
+    // iPhone：許可只有「點一下」才拿得到，所以在他點以前先把播放器都開好。
+    if (more && early()) for (let i = at + AHEAD + 1; i < at + 7 && list.length < room(); i++) {
+      const r = reelAt(i);
+      if (r && kindOf(r) === "yt") list.push([i, r]);
     }
     if (!more || cur?.p.kind === "yt" || list.some(([, r]) => kindOf(r) === "yt")) return list;
     for (let i = at + AHEAD + 1; i < at + 7; i++) {
@@ -143,34 +178,51 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       kept = new Set(seats.filter((x) => near(x) && (ready || x !== old)));
       if (s) {
         s.i = i;
+        if (s.p.reel?.id !== r!.id) s.load = now();
         s.p.load(r!, play, sec);
       }
       tidy();
       return s?.p ?? null;
     },
     ahead(more) {
-      if (cur && !cur.p.ready()) return;
+      let left = (busy(), early() ? 3 : quick ? 2 : 1) - busy();
+      if (cur && !cur.p.ready() && !quick && !(early() && soon)) return;
       kept = new Set(seats.filter(near));
       for (const [i, r] of wanted(more && !saving())) {
         if (cur?.p.reel?.id === r.id) continue;
         const has = holding(r);
-        const s = has ?? seat(r, i, false);
+        const s = has ?? (left > 0 ? seat(r, i, false) : null);
         if (!s) break;
         kept.add(s);
         s.i = i;
         if (has) {
-          if (has.p.ready()) continue;
-          has.p.load(r, false);
-          break;
+          if (!has.p.ready()) has.p.load(r, false);
+          continue;
         }
         put(s); // 先擺好位置再載入
-        s.t = now();
+        s.t = s.load = now();
         s.p.sound(false);
         s.p.load(r, false);
-        break;
+        left--;
+      }
+      // 他點得太早，播放器還沒開滿：補一個放著，下次他點的時候一起拿許可。
+      if (more && left > 0 && strict("yt") && seats.filter((s) => s.p.kind === "yt").length < room()) {
+        const i = at + AHEAD + 1;
+        const r = reelAt(i);
+        if (r && kindOf(r) === "yt") {
+          const s = add("yt");
+          s.i = i;
+          s.p.sound(false);
+          s.p.load(r, false);
+        }
       }
       tidy();
     },
+    first() {
+      soon = performance.now() < SOON_MS;
+      if (soon && early()) setTimeout(() => out.ready(cur!.p), 300);
+    },
+    primed: () => !IOS || cur?.p.kind !== "yt" || seats.filter((s) => s.p.kind === "yt" && s.p.ready()).length >= Math.min(3, room()),
     roll(d) {
       const s = (d && seats.find((x) => kept.has(x) && x.i === at + d)) || null;
       if (s === rolling) return;
@@ -181,7 +233,12 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     rest(gone) {
       setTimeout(() => {
         if (!gone()) return;
-        for (const s of kept) if (s.p.kind === "yt" && !s.p.ready()) s.p.drop(), kept.delete(s);
+        for (const s of kept) {
+          if (s.p.kind !== "yt" || s.p.ready()) continue;
+          if (IOS) s.p.pause(); // 丟掉的話聲音許可也沒了
+          else s.p.drop();
+          kept.delete(s);
+        }
       }, 350);
     },
     forget(all) {

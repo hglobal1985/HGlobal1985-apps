@@ -48,6 +48,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const live = () => shown || behind;
   let skips = 0;
   let began = false;
+  let hinted = false;
   /** 這一支播完幾輪了。 */
   let laps = 0;
   let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
@@ -106,7 +107,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   });
 
   const out: Report = {
-    heard: (p) => p === pl.now() && (g.dog.heard = true),
+    heard(p) {
+      if (p !== pl.now() || g.dog.heard) return;
+      g.dog.heard = true;
+      if (!began) pl.first();
+    },
     bare: (p) => ct.shut(p),
     wait(p, on) {
       if (p !== pl.now()) return;
@@ -127,6 +132,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
         began = true;
+        setTimeout(() => ((hinted = true), showSound()), 1500); // 等旁邊的播放器都好了再請他點，最多等 1.5 秒
         more();
         performance.mark("hg:play");
         app.start();
@@ -136,14 +142,14 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       showSound();
       line.at(p.sec(), true);
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
-      setTimeout(() => dk.at() === i && prepare(), 350);
+      setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 350 : 0);
     },
     icon(p) {
       if (p !== pl.now()) return;
       g.cover(true);
       g.center();
     },
-    ready: () => prepare(),
+    ready: () => (prepare(), showSound()),
     tick(p, sec) {
       if (p !== pl.now()) return;
       g.moved();
@@ -187,7 +193,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       place();
     },
   };
-  const pl = pool($(".dk", root)!, dk.slot, reelAt, out);
+  const pl = pool($(".dk", root)!, dk.slot, reelAt, out, () => snd.sure());
   const line = bar(root, (sec) => {
     pl.now()?.seek(sec);
     if (g.paused) resume();
@@ -202,7 +208,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const left = (r: Reel, sec: number) => text($(".fu i", dk.page(dk.at()) ?? undefined), `${Math.max(0, Math.ceil(lengthOf(r) - sec))} 秒`);
   const showSound = () => {
     bt.sound(snd.muted());
-    nt.stay("sound", snd.muted() && snd.want() && began && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
+    nt.stay("sound", snd.muted() && snd.want() && began && (hinted ||= pl.primed()) && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
   };
   const more = () => {
     calm = false;
@@ -236,13 +242,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     const p = pl.show(r, i, live(), sec);
     place();
     g.center();
-    p?.sound(!snd.muted());
+    snd.on(p);
     tr.to(r);
     if (r) saw(r);
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i));
     showSound();
-    if (!r) setTimeout(() => dk.at() === i && prepare(), 200);
+    setTimeout(() => dk.at() === i && prepare(), r ? 350 : 200);
   }
   function step(d: -1 | 1, ms = 180) {
     const i = dk.at() + d;
@@ -394,7 +400,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!r || g.paused) return;
       g.again(true);
       const p = pl.show(r, dk.at(), true);
-      p?.sound(!snd.muted());
+      snd.on(p);
       if (gone > ASLEEP_MS) p?.rebuild();
     },
   });

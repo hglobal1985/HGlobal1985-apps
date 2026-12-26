@@ -11,20 +11,21 @@ export const appleWeb = (ua: string, touch: number): boolean => /iPhone|iPad|iPo
 
 /**
  * 催過以後多久再看一次；同一支最多催幾次，前後大約 11 秒。
- * 要越等越久：催一次，它要 0.2～0.3 秒才會動（真的 iPad 量的），慢一點的手機更久。固定每 0.35 秒催一次的話，快要動了又被停掉，就永遠不會動。
+ * 不可以太快再催：真的 iPad 量了 104 支，催一次以後 0.15～0.5 秒會動；0.4 秒就再催的話，快要動的又被停掉重來，
+ * 要多等 0.3～1 秒（催三、四次的那 7 支都是這樣來的）。
  */
-export const againIn = (times: number): number => Math.min(1200, 250 + times * 150);
-export const POKES = 12;
+export const againIn = (times: number): number => Math.min(1500, 750 + times * 150);
+export const POKES = 8;
 
 /**
  * 這個狀態等幾毫秒還沒動就催；0＝不用催。狀態是 YouTube 的代碼：-1 還沒開始、0 播完、1 在播、2 停著、3 等資料、5 放好了。
- * loaded＝以前就載好、停在那裡等著的：叫它播，它自己 0.26 秒就會動，太早催反而要重來。
+ * loaded＝以前就載好、停在那裡等著的：叫它播，它自己 0.2～0.35 秒就會動，太早催反而要重來。
  */
 export function pokeIn(state: number, moved: boolean, loaded = false): number {
   if (state === 1 || state === 0) return 0;
-  if (state === 3) return moved ? 2500 : loaded ? 450 : 120; // 播到一半等資料多半是網路慢，不要急
+  if (state === 3) return moved ? 2500 : loaded ? 600 : 120; // 播到一半等資料多半是網路慢，不要急
   if (state === -1) return 2500; // 還在抓影片的資料，通常 0.3～2.5 秒；催了不會比較快
-  return state === 2 ? (loaded ? 450 : 400) : 700;
+  return state === 2 ? (loaded ? 600 : 400) : 700;
 }
 
 export type Poker = {

@@ -24,9 +24,9 @@ test("資料來了還沒動：很快就催；播到一半等資料：不急；�
 test("載好了停在那裡的：讓它自己動，不要太早催（催了反而重來）", () => {
   assert.ok(pokeIn(3, false, true) >= 400 && pokeIn(2, false, true) >= 400);
 });
-test("越催越慢：慢的手機要 0.5 秒才會動，也等得到它動", () => {
+test("催過以後至少等 0.8 秒：慢的要 0.5 秒才會動，不可以又把它停掉", () => {
   for (let i = 2; i <= POKES; i++) assert.ok(againIn(i) >= againIn(i - 1));
-  assert.ok(againIn(3) >= 600);
+  assert.ok(againIn(1) >= 800);
 });
 test("全部催完大約 10 秒：網路慢的也等得到", () => {
   let all = 0;
@@ -45,9 +45,9 @@ function play(t: { mock: { timers: { enable(o: { apis: ["setTimeout"] }): void; 
   return sent;
 }
 test("催＝先停、馬上再播；動了就不再催", (t) => {
-  const got = play(t, true, 600, 5000);
+  const got = play(t, true, 1100, 5000);
   assert.deepEqual(got.map((x) => x[1]), ["pauseVideo", "playVideo", "pauseVideo", "playVideo"]);
-  assert.ok(got[0]![0] <= 130 && got[2]![0] >= 500 && got[2]![0] <= 540, JSON.stringify(got));
+  assert.ok(got[0]![0] <= 130 && got[2]![0] >= 1000 && got[2]![0] <= 1050, JSON.stringify(got));
 });
 test("一直不動：到了次數就停，不會沒完沒了", (t) => {
   assert.equal(play(t, true, Infinity, 60_000).length, POKES * 2);
