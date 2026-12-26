@@ -26,7 +26,7 @@ export const APPS: readonly Way[] = [
     },
   },
   { app: "homework", name: "繳作業", ask: (b) => version(b.env.HOMEWORK ? b.env.HOMEWORK.fetch(`${SITES.homework}/api/version`, { signal: AbortSignal.timeout(WAIT) }) : out(`${SITES.homework}/api/version`)) },
-  { app: "join", name: "點餐", ask: () => version(out("https://hglobal-join.hglobal1985-static.workers.dev/api/version")) },
+  { app: "join", name: "點餐", ask: () => version(out(`${SITES.join}/api/version`)) },
   { app: "id", name: "會員中心", ask: () => version(out(`${SITES.id}/version`)) },
   { app: "edge", name: "圖片與程式檔", when: (env) => !!env.CF_API_TOKEN && !!env.CF_ACCOUNT_ID, ask: edgeErrors },
   // 名冊是每一頁都要問的：另外量它多快。

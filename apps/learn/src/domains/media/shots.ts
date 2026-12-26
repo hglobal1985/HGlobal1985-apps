@@ -81,8 +81,8 @@ export class Shooter {
   }
 }
 
-/** 在「檔案封面」那一頁裡面跑的（不可以用外面的變數）：最多等 45 秒。 */
-async function firstReady(): Promise<{ state: string; pages?: number; message?: string }> {
+/** 在「檔案封面」那一頁裡面跑的（規矩和下面那一支一樣）：最多等 45 秒。 */
+export async function firstReady(): Promise<{ state: string; pages?: number; message?: string }> {
   const w = window as unknown as { __first?: { state: string; pages?: number; message?: string } };
   for (let i = 0; i < 450; i++) {
     if (w.__first?.state === "done" || w.__first?.state === "error") return w.__first;
@@ -91,16 +91,15 @@ async function firstReady(): Promise<{ state: string; pages?: number; message?: 
   return { state: "error", message: "畫太久（超過 45 秒）" };
 }
 
-/** 在 YouTube 那一頁裡面跑的（不可以用外面的變數）。n＝0：只要 lo 那一秒；直式影片放中間、兩邊用同一格模糊填滿。 */
-async function inPage(o: { lo: number; hi: number; n: number; edge: number }): Promise<string | { sec: number; data: string }[]> {
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** 在 YouTube 那一頁裡面跑的：不可以用外面的變數，裡面也不可以幫函式取名字（打包時會多叫一個外面的小工具，瀏覽器裡沒有）。n＝0：只要 lo 那一秒；直式影片放中間、兩邊用同一格模糊填滿。 */
+export async function inPage(o: { lo: number; hi: number; n: number; edge: number }): Promise<string | { sec: number; data: string }[]> {
   let v: HTMLVideoElement | null = null;
-  for (let i = 0; i < 150 && !(v = document.querySelector("video")); i++) await wait(100);
+  for (let i = 0; i < 150 && !(v = document.querySelector("video")); i++) await new Promise((r) => setTimeout(r, 100));
   if (!v) return "找不到播放器（影片可能下架，或不允許在別的網站播放）";
   const video = v;
   video.muted = true;
   if (video.paused) void video.play().catch(() => undefined);
-  for (let i = 0; i < 200 && video.readyState < 2; i++) await wait(100);
+  for (let i = 0; i < 200 && video.readyState < 2; i++) await new Promise((r) => setTimeout(r, 100));
   if (video.readyState < 2) return "影片載入太久";
   video.pause();
   const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
@@ -122,8 +121,8 @@ async function inPage(o: { lo: number; hi: number; n: number; edge: number }): P
       });
       if (!ok && o.n) continue; // 直播回放偶爾跳不過去：略過這一格
     }
-    for (let i = 0; i < 80 && video.readyState < 2; i++) await wait(100);
-    await wait(200);
+    for (let i = 0; i < 80 && video.readyState < 2; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 200));
     const [w, h] = [video.videoWidth, video.videoHeight];
     if (!w) continue;
     const c = document.createElement("canvas");
