@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { type HomePage, type PlayInfo, type RankPage, firstCells, twDay, twWeekday, weekStart } from "../src/shared.ts";
 import { closeMonth } from "../src/domains/achieve/rank.ts";
-import { monthlyMoment } from "../src/domains/notices/monthly.ts";
+import { weeklyMoment } from "../src/domains/notices/weekly.ts";
 import { ticketOf } from "../src/domains/play/info.ts";
 import { type Every, slotOf } from "../src/kernel/cron.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -53,13 +53,13 @@ test("看到半夜：時數分在兩天、連續天數接得上；這個星期�
   assert.deepEqual([next.from, next.people.all.total], ["2027-01-04", 0], "星期一零點歸零");
 });
 
-test("排程和日期：每天、每週、每月的時間點跨年不會跳掉或做兩次；十二月的學習報告一月一號寄", () => {
+test("排程和日期：每天、每週、每月的時間點跨年不會跳掉或做兩次；跨年那一週的學習報告一月四號寄", () => {
   assert.deepEqual([twDay(at("2026-12-31T23:59:59")), twDay(at("2027-01-01T00:00:00")), twWeekday(at("2027-01-01T00:00:00"))], ["2026-12-31", "2027-01-01", 5]);
   assert.deepEqual(["2026-12-31", "2027-01-01", "2027-01-03", "2027-01-04"].map(weekStart), ["2026-12-28", "2026-12-28", "2026-12-28", "2027-01-04"]);
   const slot = (every: Every, now: string) => new Date(slotOf(every, at(now)) + 8 * 3600_000).toISOString().slice(0, 16);
   assert.deepEqual([slot("daily@00:20", "2027-01-01T00:19:00"), slot("daily@00:20", "2027-01-01T00:20:00")], ["2026-12-31T00:20", "2027-01-01T00:20"]);
   assert.deepEqual([slot("weekly@0-03:20", "2027-01-01T12:00:00"), slot("weekly@0-03:20", "2027-01-03T03:20:00")], ["2026-12-27T03:20", "2027-01-03T03:20"]);
   assert.deepEqual([slot("monthly@1-05:10", "2027-01-01T05:09:00"), slot("monthly@1-05:10", "2027-01-01T05:10:00")], ["2026-12-01T05:10", "2027-01-01T05:10"]);
-  const m = monthlyMoment(at("2027-01-01T10:00:00"), { on: true, day: 1, hour: 10 });
-  assert.deepEqual([new Date(m.at).toISOString(), m.month], ["2027-01-01T02:00:00.000Z", "2026-12"]);
+  const m = weeklyMoment(at("2027-01-04T10:00:00"), { on: true, day: 1, hour: 10 });
+  assert.deepEqual([new Date(m.at).toISOString(), m.week], ["2027-01-04T02:00:00.000Z", "2026-12-28"]);
 });

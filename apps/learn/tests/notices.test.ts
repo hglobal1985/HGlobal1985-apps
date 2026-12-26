@@ -183,20 +183,20 @@ test("寄信：十分鐘內看過就不寄、一小時最多一封、關掉的�
 });
 test("退訂連結：打開只看到按鈕，按了才退訂；從信裡點回來只能到本站", async () => {
   const w = await start();
-  await w.as("partner").put("/notices/settings", { monthly: true });
+  await w.as("partner").put("/notices/settings", { weekly: true });
   const token = w.one("SELECT token FROM mail_prefs WHERE member_id = 'partner'").token as string;
   const g = w.as("guest");
   const see = await g.raw(`/api/v2/mail/unsub?t=${token}`);
-  assert.ok((await see.text()).includes("<button>取消每月學習報告</button>"));
-  assert.equal((await w.as("partner").get("/notices/settings")).body.monthly, true, "信箱服務自動先點一次連結，不可以就退訂");
+  assert.ok((await see.text()).includes("<button>取消每週學習報告</button>"));
+  assert.equal((await w.as("partner").get("/notices/settings")).body.weekly, true, "信箱服務自動先點一次連結，不可以就退訂");
   // 信箱軟體的一鍵退訂：直接 POST，沒有來源標頭
   const off = await w.app.fetch(new Request(`https://learn.test/api/v2/mail/unsub?t=${token}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click" }), w.env, w.exec);
   assert.ok((await off.text()).includes("已經取消"));
-  assert.equal((await w.as("partner").get("/notices/settings")).body.monthly, false);
+  assert.equal((await w.as("partner").get("/notices/settings")).body.weekly, false);
   await g.raw(`/api/v2/mail/unsub?t=${token}&on=1`, { method: "POST" });
-  assert.equal((await w.as("partner").get("/notices/settings")).body.monthly, true);
+  assert.equal((await w.as("partner").get("/notices/settings")).body.weekly, true);
   assert.ok((await (await g.raw("/api/v2/mail/unsub?t=abc")).text()).includes("已經失效"));
-  const go = async (to: string) => (await g.raw(`/api/v2/mail/go?t=${token}&m=2026-11&to=${encodeURIComponent(to)}`)).headers.get("location");
+  const go = async (to: string) => (await g.raw(`/api/v2/mail/go?t=${token}&w=2026-11-09&to=${encodeURIComponent(to)}`)).headers.get("location");
   assert.deepEqual([await go("/013/1"), await go("https://evil.example"), await go("//evil.example"), await go("/\\evil")], ["/013/1", "/", "/", "/"]);
 });
 test("訂閱通知雙方：第一次才通知；訂自己的、訂自己負責的不說「有新的訂閱者」", async () => {

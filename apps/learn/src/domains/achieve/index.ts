@@ -33,7 +33,7 @@ export const achieve: Domain = {
     { name: "achieve.sweep", label: "補發今天漏掉的徽章", every: "daily@21:10", run: sweep },
     { name: "achieve.month", label: "結算上個月各中心的樹", every: "daily@00:40", run: closeMonth },
   ],
-  /** 每月學習報告：這段期間拿到的徽章。 */
+  /** 每週學習報告：這段期間拿到的徽章。 */
   report: {
     badges: async (b, { members, from, to }) => {
       const [got, book] = await Promise.all([

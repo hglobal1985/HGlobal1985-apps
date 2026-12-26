@@ -17,6 +17,11 @@ export function weekStart(day: string): string {
   const w = new Date(`${day}T00:00:00Z`).getUTCDay();
   return addDays(day, w === 0 ? -6 : 1 - w);
 }
+/** 月份 YYYY-MM 加減幾個月。 */
+export function shiftMonth(ym: string, by: number): string {
+  const n = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + by;
+  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+}
 /** 秒數 → 1:02:03 或 12:05。 */
 export function clock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));

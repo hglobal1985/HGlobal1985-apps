@@ -8,7 +8,7 @@ import { iso, SITES, twDay } from "../../shared.ts";
 import { recordIncident } from "./incident.ts";
 
 export type Mail = { subject: string; text: string; html: string; headers?: Record<string, string> };
-export type MailKind = "notice" | "digest" | "monthly";
+export type MailKind = "notice" | "digest" | "weekly";
 export const MAIL_FOOTER = "寰宇行動大學。不想收到 Email：登入後到「我的 → 設定」關閉。";
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const siteUrl = (l: string): string => `${SITES.learn}${l.startsWith("/") ? l : `/${l}`}`;

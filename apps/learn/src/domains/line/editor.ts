@@ -1,8 +1,7 @@
 /** 小編專區（下方選單第三格）：選「活動 EDM」或「哪個月的課表」，接著 30 分鐘內傳的照片直接上架到他管的中心。 */
-import { iso, twDay } from "../../shared.ts";
+import { iso, shiftMonth, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, rows, run } from "../../kernel/db.ts";
-import { shiftMonth } from "../notices/monthly.ts";
 import { type LineMessage, say } from "./api.ts";
 import { askCard } from "./cards.ts";
 import { type Me, meOf, textFor } from "./me.ts";

@@ -1,5 +1,5 @@
 /**
- * POST /track：前台回報「打開網站」「打開了哪幾頁」（apps/app/src/features/stats）。全站統計、每月學習報告、常用的後台頁都讀這裡記的。
+ * POST /track：前台回報「打開網站」「打開了哪幾頁」（apps/app/src/features/stats）。全站統計、每週學習報告、常用的後台頁都讀這裡記的。
  * 存的是次數和會員編號（訪客是手機裡的代號），不存網路位址。
  */
 import type { Ctx } from "../../kernel/ctx.ts";

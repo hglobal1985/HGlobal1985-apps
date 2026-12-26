@@ -1,6 +1,7 @@
 /** 通知、開了手機通知的裝置、收信設定、主動提醒講過哪些、發送紀錄。 */
 import { createHash } from "node:crypto";
 import { noticeDef } from "../../../packages/shared/src/notice-types/index.ts";
+import { addDays, twDay, weekStart } from "../../../packages/shared/src/time.ts";
 
 const sha16 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 /** 主動提醒的種類換了名字：換成新的，講過的才不會搬完家又講一次。 */
@@ -10,6 +11,12 @@ const GONE = "2026-12-13 已經取消線上繳費，不再有繳費提醒";
 /** 舊的寄信、響鈴方式 → 新的說法（舊的更早一版只有開和關）。 */
 const PUSH = { now: "ring", day: "quiet", off: "none" };
 const MAIL = { now: "now", digest: "daily", off: "off" };
+
+/** 每週學習報告：搬家後 24 小時內碰到的那一次先不寄（當作已經排過），從下一個星期一早上 10 點開始。 */
+const weeklyLater = (now) => {
+  const week = addDays(weekStart(twDay(Date.parse(now) + 14 * 3600_000)), -7);
+  return { name: `weekly:${week}`, day: week };
+};
 
 export default {
   name: "notices",
@@ -56,10 +63,10 @@ export default {
     })));
 
     // 收信設定：信裡的退訂連結用同一組亂數，已經寄出去的信才按得動。
-    const prefs = new Map(learn.rows("mail_prefs").map((r) => [m.member(r.member_sub), { monthly: r.monthly ?? 1, token: r.token, important: 1, updated_at: m.iso(r.updated_at) ?? m.now }]));
+    const prefs = new Map(learn.rows("mail_prefs").map((r) => [m.member(r.member_sub), { weekly: r.monthly ?? 1, token: r.token, important: 1, updated_at: m.iso(r.updated_at) ?? m.now }]));
     for (const r of learn.all("SELECT member_sub FROM member_contacts WHERE notify_email = 0")) {
       const id = m.member(r.member_sub);
-      if (id) prefs.set(id, { monthly: 1, token: sha16(`mail:${id}`).repeat(2), updated_at: m.now, ...prefs.get(id), important: 0 });
+      if (id) prefs.set(id, { weekly: 1, token: sha16(`mail:${id}`).repeat(2), updated_at: m.now, ...prefs.get(id), important: 0 });
     }
     prefs.delete(null);
     m.put("learn", "mail_prefs", [...prefs].map(([member_id, p]) => ({ member_id, ...p })));
@@ -70,18 +77,17 @@ export default {
     m.put("learn", "owner_watch", [...watch].map(([kind, l]) => ({ kind, n: l.reduce((n, r) => n + (r.n ?? 0), 0), note: l.map((r) => r.note).filter(Boolean).join("、"), off: +l.every((r) => r.off), checked_at: null, notified_at: l.map((r) => m.iso(r.notified_at)).sort().at(-1) ?? null })));
     m.put("learn", "todo_reminds", learn.rows("task_remind").filter((r) => m.member(r.member_sub)).map((r) => ({ member_id: m.member(r.member_sub), items_json: r.items ?? "[]", at: m.iso(r.at) ?? m.now })));
     // todo.moved：這個時間以前就有的待辦，開站第一天只記下來、不通知（domains/notices/todo.ts）。
-    m.put("learn", "day_marks", [...learn.rows("course_reminders").map((r) => ({ name: `course:${r.course_id}`, day: r.day })), { name: "todo.moved", day: m.now }]);
+    m.put("learn", "day_marks", [...learn.rows("course_reminders").map((r) => ({ name: `course:${r.course_id}`, day: r.day })), { name: "todo.moved", day: m.now }, weeklyLater(m.now)]);
     m.put("learn", "notice_sends", learn.rows("notice_log").filter((r) => m.member(r.actor_sub)).map((r) => ({ id: r.id, by_id: m.member(r.actor_sub), title: r.title ?? "", link: linkOf(r.link), sent: r.sent ?? 0, more: r.merged ?? 0, at: m.iso(r.created_at) ?? m.now })));
 
     // ── 設定 ──
     const app = (k, def) => m.setting(`ui_config.app.${k}`, def);
     const modes = (v, map) => Object.fromEntries(Object.entries(v ?? {}).filter(([k, x]) => noticeDef(k) && map[x]).map(([k, x]) => [k, map[x]]));
-    const month = app("monthlyReport", null);
     m.putSetting("notices", {
       push: modes(app("pushModes", {}), PUSH), mail: modes(app("mailModes", {}), MAIL),
       quietFrom: app("quietFrom", 20), quietTo: app("quietTo", 8), nightFrom: app("nightFrom", 22), digestHour: app("digestHour", 9), todo: !!app("taskDigest", 1),
-      // 舊網站的「要不要寄」2026-12-26 先關掉了（杜杜龍要先看過格式）；新網站由 monthly_ok 擋著，所以這裡一律打開。
-      monthly: { on: true, day: month?.day ?? 1, hour: month?.hour ?? 10 },
+      // 杜杜龍 2026-12-26 看過格式說 ok、改成每週一次：星期一早上 10 點。舊網站的「每月」那天先關掉了，不照它。
+      weekly: { on: true, day: 1, hour: 10 },
     });
     m.putSetting("schedule_remind", m.setting("schedule_remind", {}));
   },

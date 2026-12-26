@@ -146,7 +146,7 @@
 5-063 看:sh/ring.ts#quietUntil 看:d/notices/push.ts#ringAt 時:notices.push
 5-064 /notices/settings 用:d/notices/prefs.ts#setPrefs
 5-065 時:notices.mail 用:d/notices/mail.ts#noticeMail /mail/unsub
-5-066 時:notices.monthly 用:d/notices/monthly-mail.ts#monthlyMail /admin/notices/monthly
+5-066 時:notices.weekly 用:d/notices/weekly-mail.ts#weeklyMail /admin/notices/weekly
 5-067 用:d/notices/mail-flush.ts#flushMail 提:email
 5-068 用:d/notices/todo.ts#remindTodos 時:notices.morning
 5-069 用:d/notices/remind.ts#remindSchedules /admin/schedule-remind
@@ -399,7 +399,7 @@
 6-117 看:app/shell/bars.tsx#viewAs
 6-118 /badges 用:achieve/badges-page.tsx#BadgesPage
 6-119 用:achieve/badge-mark.tsx#BadgeMark
-6-120 時:notices.monthly 用:d/notices/monthly-mail.ts#monthlyMail
+6-120 時:notices.weekly 用:d/notices/weekly-mail.ts#weeklyMail
 6-121 用:d/achieve/uses.ts#checkBadges 時:achieve.sweep 通:badge
 6-122 /admin/badges /admin/tasks/targets 看:admin/badges/verbs.ts#label
 6-123 看:d/achieve/facts.ts#lessons 用:d/achieve/badges.ts#badgeTargets

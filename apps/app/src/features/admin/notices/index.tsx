@@ -1,4 +1,4 @@
-/** 後台「溝通 › 通知設定」：每一種通知怎麼提醒、什麼時候不打擾、有沒有送到、每月學習報告。改了要按發布才生效。 */
+/** 後台「溝通 › 通知設定」：每一種通知怎麼提醒、什麼時候不打擾、有沒有送到、每週學習報告。改了要按發布才生效。 */
 import { useMemo, useState } from "react";
 import { api, useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
@@ -41,7 +41,7 @@ export default function NoticeAdminPage() {
       {data && v ? (
         <>
           <SegmentTabs options={TABS} value={tab} onChange={setTab} perRow={wide ? 4 : 2} />
-          {tab === "kinds" ? <Kinds rows={data.rows} v={v} set={set} /> : tab === "hours" ? <Hours v={v} set={set} /> : tab === "sent" ? <Sent x={data.health} /> : <Report v={v.monthly} set={(m) => set({ monthly: { ...v.monthly, ...m } })} x={data.monthly} />}
+          {tab === "kinds" ? <Kinds rows={data.rows} v={v} set={set} /> : tab === "hours" ? <Hours v={v} set={set} /> : tab === "sent" ? <Sent x={data.health} /> : <Report v={v.weekly} set={(m) => set({ weekly: { ...v.weekly, ...m } })} x={data.weekly} />}
         </>
       ) : loading ? (
         <SkeletonRows />

@@ -81,7 +81,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/chat/broadcast": bare, "/chat/broadcast/access": bare, "/chat/broadcast/options": bare, "/chat/broadcast/:id/readers": whole("/chat/broadcast/1/readers"),
   "/chat/:id": whole("/chat/{room}", "/chat/{room}?open"), "/chat/:id/find": whole(`/chat/{room}/find?q=${q("記號私聊")}`), "/chat/:id/date": whole("/chat/{room}/date?from=2026-01-01"), "/admin/chat": bare,
   "/notices": plain("", "?group=all"), "/notices/pulse": bare, "/notices/settings": bare, "/notices/log": bare, "/notices/homework": bare, "/todos": bare, "/push/key": bare, "/push/devices": bare, "/homework/total": bare,
-  "/admin/notices": bare, "/admin/notices/monthly": bare, "/admin/watches": bare, "/admin/schedule-remind": bare, "/line/bind": plain("?c=none"), "/line/mine": bare, "/admin/line": bare, "/admin/line/binds": bare,
+  "/admin/notices": bare, "/admin/notices/weekly": bare, "/admin/watches": bare, "/admin/schedule-remind": bare, "/line/bind": plain("?c=none"), "/line/mine": bare, "/admin/line": bare, "/admin/line/binds": bare,
   // ── 雲端檔案、檔案下載 ──
   "/locker/me": bare, "/locker/of/:member": whole(`/locker/of/${HOLDER}`, `/locker/of/${HOLDER}?folder=fo-private`), "/locker/files/:id": whole("/locker/files/lk1", "/locker/files/lk2", "/locker/files/lkv"),
   "/locker/files/:id/facts": whole("/locker/files/lk1/facts"), "/locker/files/:id/grab": whole("/locker/files/lk1/grab"), "/locker/wait/:id": whole("/locker/wait/lk1"),

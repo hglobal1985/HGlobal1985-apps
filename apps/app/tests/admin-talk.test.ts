@@ -7,7 +7,8 @@ import { MIX, moves, PRESETS, presetOf } from "@/features/admin/channel/say.ts";
 import { lostMarks, REPLY_GROUPS, replyDef, withReply, wrongMarks } from "@/features/admin/line/say.ts";
 import { fullCost, joinGb, sorted, splitGb, tierRows, withBonus, withTier } from "@/features/admin/locker/say.ts";
 import { hourCells, ruleOf, withRule } from "@/features/admin/notices/say.ts";
-import { hourSay, remindSay, shiftMonth } from "@/features/admin/schedule-remind/say.ts";
+import { hourSay, remindSay } from "@/features/admin/schedule-remind/say.ts";
+import { shiftMonth } from "@shared/time.ts";
 
 test("通知：改回預設就不存；固定不響的改不了；時間表和伺服器同一套", () => {
   const book = { push: {}, mail: {} };

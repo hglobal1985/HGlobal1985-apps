@@ -37,7 +37,7 @@ export type Domain = {
   tiles?: TileSource;
   /** 「我的」那幾格右邊的小字（「4 份」）：問一句（主資料庫，只回一列）、怎麼寫；全部的區一趟問完。寫成空字串就不出現。 */
   notes?: Partial<Record<MeTileKey, { ask: (c: Ctx) => Stmt; say: (row: { n: number }) => string }>>;
-  /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
+  /** 每週學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
   report?: ReportParts;
   /** 搜尋的加強版：影片裡講過的話。 */
   seek?: Seek;

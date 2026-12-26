@@ -114,12 +114,12 @@ export const watches: Watch[] = [
     },
   },
   {
-    kind: "monthly-report", group: "error", label: "每月學習報告沒寄完", desc: "寄了超過一天還沒寄完，或兩成以上寄失敗", link: "/admin/notices", title: () => "每月學習報告沒有寄完",
+    kind: "weekly-report", group: "error", label: "每週學習報告沒寄完", desc: "寄了超過一天還沒寄完，或兩成以上寄失敗", link: "/admin/notices", title: () => "每週學習報告沒有寄完",
     run: async (b) => {
-      const [r] = await rows<{ m: string | null; n: number; wait: number; bad: number; first: string | null }>(b.db, "SELECT month AS m, COUNT(*) AS n, COALESCE(SUM(state = 'wait'), 0) AS wait, COALESCE(SUM(state = 'fail'), 0) AS bad, MIN(sent_at) AS first FROM monthly_reports WHERE month = (SELECT MAX(month) FROM monthly_reports)");
+      const [r] = await rows<{ m: string | null; n: number; wait: number; bad: number; first: string | null }>(b.db, "SELECT week AS m, COUNT(*) AS n, COALESCE(SUM(state = 'wait'), 0) AS wait, COALESCE(SUM(state = 'fail'), 0) AS bad, MIN(sent_at) AS first FROM weekly_reports WHERE week = (SELECT MAX(week) FROM weekly_reports)");
       if (!r?.m || !r.first) return [];
-      const late = r.wait > 0 && r.first < iso(Date.now() - 24 * H) && r.first > iso(Date.now() - 6 * 24 * H);
-      return late || (r.n >= 10 && r.bad / r.n > 0.2) ? [{ k: r.m, label: `${Number(r.m.slice(5))} 月的報告：${late ? `還有 ${r.wait} 封沒寄` : `${r.bad} 封寄不出去`}` }] : [];
+      const late = r.wait > 0 && r.first < iso(Date.now() - 24 * H) && r.first > iso(Date.now() - 4 * 24 * H);
+      return late || (r.n >= 10 && r.bad / r.n > 0.2) ? [{ k: r.m, label: `${Number(r.m.slice(5, 7))} 月 ${Number(r.m.slice(8))} 日那一週的報告：${late ? `還有 ${r.wait} 封沒寄` : `${r.bad} 封寄不出去`}` }] : [];
     },
   },
 ];

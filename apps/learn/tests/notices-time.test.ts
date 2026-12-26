@@ -1,17 +1,17 @@
-/** 到時間才發的：早上的待辦、每天一封、明天開課、課表、主動提醒、每月學習報告；還有別的 App 的通知。 */
+/** 到時間才發的：早上的待辦、每天一封、明天開課、課表、主動提醒、每週學習報告；還有別的 App 的通知。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeOutside } from "../dev/outside.ts";
 import { dailyMail, digestAt } from "../src/domains/notices/mail-flush.ts";
-import { monthRange, monthlyMoment, monthlyReports, monthlyTick, shiftMonth } from "../src/domains/notices/monthly.ts";
 import { incidents, runWatches } from "../src/domains/notices/owner.ts";
 import { recordIncident } from "../src/domains/notices/incident.ts";
 import { remindCourses, remindMonth, remindSchedules, scheduleTick } from "../src/domains/notices/remind.ts";
 import { remindTodos } from "../src/domains/notices/todo.ts";
+import { weeklyMoment, weeklyReports, weeklyTick, weekRange } from "../src/domains/notices/weekly.ts";
 import type { Domain } from "../src/kernel/domain.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import type { Watch } from "../src/kernel/sources.ts";
-import { addDays, iso, twDay } from "../src/shared.ts";
+import { addDays, iso, shiftMonth, twDay } from "../src/shared.ts";
 import { type WorldOptions, world } from "./world.ts";
 
 const H = 3600_000;
@@ -179,52 +179,49 @@ test("明天開課：前一天晚上通知已經報名的人，一門課只提�
   w.env.DB.raw.prepare("INSERT INTO center_schedules (unit_id, ym, pic_key, at) VALUES ('u1', '2026-12', 'schedule/u1/a.jpg', '2026-12-01')").run();
   assert.deepEqual(await remindSchedules(w.job(), "2026-12"), { centers: 0, people: 0 });
 });
-test("每月學習報告：一人一月一封；數字來自學習紀錄；關掉的不寄；寄信忙就晚點再寄、不算次數", async () => {
+test("每週學習報告：一人一週一封；數字來自學習紀錄；關掉的不寄；寄信忙就晚點再寄、不算次數", async () => {
   const w = await start({ more: [zone({ report: { quote: async () => "慢慢來，比較快。", hot: async () => ({ partner: ["l-n1", "l-n2", "l-new1"], consumer: ["l-new1"], outsider: [] }), reels: async (_b, { members }) => new Map(members.map((m) => [m, { seen: 4, picks: [{ lesson: "l-s1", why: "你最近常看這個系列" }] }])) } })] });
   assert.deepEqual([shiftMonth("2026-01", -1), shiftMonth("2026-12", 1)], ["2025-12", "2027-01"]);
-  assert.deepEqual(monthRange("2026-11"), { from: "2026-10-31T16:00:00.000Z", to: "2026-11-30T16:00:00.000Z", firstDay: "2026-11-01", nextDay: "2026-12-01" });
-  const now = Date.parse("2026-12-01T10:05:00+08:00");
-  assert.deepEqual(monthlyMoment(now, { on: true, day: 1, hour: 10 }), { at: Date.parse("2026-12-01T10:00:00+08:00"), month: "2026-11" });
+  assert.deepEqual(weekRange("2026-11-09"), { from: "2026-11-08T16:00:00.000Z", to: "2026-11-15T16:00:00.000Z", firstDay: "2026-11-09", nextDay: "2026-11-16" });
+  // 星期一早上 10 點，寄到星期日為止的七天
+  const now = Date.parse("2026-11-16T10:05:00+08:00");
+  const at = (t: string, day = 1) => weeklyMoment(Date.parse(`${t}+08:00`), { on: true, day, hour: 10 });
+  assert.deepEqual(at("2026-11-16T10:05:00"), { at: Date.parse("2026-11-16T10:00:00+08:00"), week: "2026-11-09" });
+  assert.deepEqual([at("2026-11-16T09:59:00").week, at("2026-11-22T23:59:00").week, at("2026-11-23T10:00:00").week], ["2026-11-02", "2026-11-09", "2026-11-16"]);
+  assert.deepEqual([at("2026-11-22T10:00:00", 7).week, at("2026-11-24T10:00:00", 7).week, at("2026-11-18T10:00:00", 3).week], ["2026-11-15", "2026-11-15", "2026-11-11"], "星期幾寄，都是寄到前一天");
   const watch = w.env.WATCH.raw;
-  watch.prepare("INSERT INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES ('partner', 'pl-1', 'l-n3', 'c-night', '', 40, 100, 360, NULL, '2026-11-08T02:00:00.000Z', '2026-11-08T02:10:00.000Z')").run();
-  for (const d of ["2026-11-08", "2026-11-09", "2026-12-01"]) watch.prepare("INSERT INTO watch_days (day, member_id, unit_id, seconds, lessons) VALUES (?, 'partner', 'u1', 600, 1)").run(d);
-  const r = (await monthlyReports(w.job(), "2026-11", ["partner"])).get("partner")!;
+  watch.prepare("INSERT INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES ('partner', 'pl-1', 'l-n3', 'c-night', '', 40, 100, 360, NULL, '2026-11-10T02:00:00.000Z', '2026-11-10T02:10:00.000Z')").run();
+  for (const d of ["2026-11-08", "2026-11-09", "2026-11-10", "2026-11-16"]) watch.prepare("INSERT INTO watch_days (day, member_id, unit_id, seconds, lessons) VALUES (?, 'partner', 'u1', 600, 1)").run(d);
+  const r = (await weeklyReports(w.job(), "2026-11-09", ["partner"])).get("partner")!;
   assert.deepEqual([r.mine.days, r.mine.lessons, r.mine.minutes, r.mine.reels], [2, 1, 20, 4]);
   assert.deepEqual([r.resume?.percent, r.resume?.title], [40, "堅持的理由"]);
   assert.deepEqual([r.picks.length, r.hot.map((x) => x.title)], [1, ["從一個決定開始", "認識寰宇"]], "熱門一門課最多一支");
-  await w.as("partner").put("/notices/settings", { monthly: false });
+  await w.as("partner").put("/notices/settings", { weekly: false });
   await w.as("consumer").put("/notices/settings", { mail: false });
-  // 杜杜龍還沒說可以：只寄範本給他一次，會員一封都沒有
-  const early = Date.parse("2026-11-28T10:00:00+08:00");
-  assert.equal(await monthlyTick(w.job(), Date.parse("2026-11-28T08:59:00+08:00")), 0);
-  assert.equal(w.o.mails.length, 0, "晚上和清晨不寄範本");
-  for (const t of [early, early + 60_000, early + 26 * 3600_000, now]) assert.equal(await monthlyTick(w.job(), t), 0);
-  assert.deepEqual(w.o.mails.map((m) => [m.to, m.subject.startsWith("【範本，請你看過】")]), [["super@example.com", true]]);
-  assert.ok(w.o.mails[0]!.html.includes("還沒寄給會員") && !w.o.mails[0]!.html.includes("/mail/go?t="));
-  assert.equal(w.all("SELECT 1 FROM monthly_reports").length, 0);
-  assert.deepEqual([(await w.as("super").get("/admin/notices")).body.monthly].map((x) => [x.okAt, x.sample]), [[null, true]]);
-  assert.deepEqual(w.all("SELECT day FROM day_marks WHERE name = 'monthly.sample'").map((x) => x.day), ["9999-12-31"], "清舊紀錄時不會清掉，範本不會再寄第二次");
-  assert.equal((await w.as("secretary").post("/admin/notices/monthly/ok", {})).status, 403, "只有超級管理員能按");
-  assert.equal((await w.as("super").post("/admin/notices/monthly/ok", {})).status, 200);
-  w.o.mails.length = 0;
-  assert.equal(await monthlyTick(w.job(), Date.parse("2026-12-01T09:59:00+08:00")), 0, "還沒到時間");
-  const sent = await monthlyTick(w.job(), now);
+  assert.equal(await weeklyTick(w.job(), Date.parse("2026-11-16T08:59:00+08:00")), 0, "還沒到時間，上上週的也過了三天、不補");
+  const sent = await weeklyTick(w.job(), now);
   const to = w.o.mails.map((m) => m.to);
   assert.ok(sent > 0 && to.length === sent && !to.includes("partner@example.com") && !to.includes("consumer@example.com"));
   const mail = w.o.mails[0]!;
   assert.match(mail.headers!["List-Unsubscribe"]!, /^<https:\/\/learn\.hglobal1985\.com\/api\/v2\/mail\/unsub\?t=[a-f0-9]{32}>$/);
-  assert.ok(mail.html.includes("慢慢來，比較快。") && mail.html.includes("/api/v2/mail/go?t="));
-  assert.equal(await monthlyTick(w.job(), now + 60_000), 0, "同一個月不寄第二封");
-  // 下個月：寄信服務忙，這一批一小時後再來、不算次數
-  const jan = Date.parse("2027-01-01T10:05:00+08:00");
+  assert.ok(mail.html.includes("11 月 9 日～11 月 15 日") && mail.html.includes("慢慢來，比較快。") && mail.html.includes("/api/v2/mail/go?t="));
+  assert.equal(await weeklyTick(w.job(), now + 60_000), 0, "同一週不寄第二封");
+  // 後台把星期一改成星期三：這一週寄過了，等下一個星期三
+  w.set("notices", { weekly: { on: true, day: 3, hour: 10 } });
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  assert.equal(await weeklyTick(w.job(), Date.parse("2026-11-18T10:05:00+08:00")), 0);
+  assert.equal(w.o.mails.length, sent);
+  // 下一次：寄信服務忙，這一批一小時後再來、不算次數
+  const next = Date.parse("2026-11-25T10:05:00+08:00");
   w.o.mailError = "E_INTERNAL";
-  assert.equal(await monthlyTick(w.job(), jan), 0);
-  assert.deepEqual(w.all("SELECT DISTINCT state, tries FROM monthly_reports WHERE month = '2026-12' AND state = 'wait' AND next_at > ?", iso(jan + 30 * 60_000)).map((x) => x.tries).sort(), [0]);
+  assert.equal(await weeklyTick(w.job(), next), 0);
+  assert.deepEqual(w.all("SELECT DISTINCT state, tries FROM weekly_reports WHERE week = '2026-11-18' AND state = 'wait' AND next_at > ?", iso(next + 30 * 60_000)).map((x) => x.tries).sort(), [0]);
   w.o.mailError = null;
-  assert.equal(await monthlyTick(w.job(), jan + 61 * 60_000), sent);
-  const state = (await w.as("super").get("/admin/notices")).body.monthly;
-  assert.deepEqual([state.month, state.sent, state.off], ["2026-12", sent, 1]);
-  assert.ok((await w.as("super").get("/admin/notices/monthly?month=2026-11&kind=consumer")).body.html.includes("月的學習報告"));
+  assert.equal(await weeklyTick(w.job(), next + 61 * 60_000), sent);
+  const state = (await w.as("super").get("/admin/notices")).body.weekly;
+  assert.deepEqual([state.week, state.sent, state.off], ["2026-11-18", sent, 1]);
+  assert.ok((await w.as("super").get("/admin/notices/weekly?week=2026-11-09&kind=consumer")).body.html.includes("上週的學習報告"));
 });
 test("後台通知設定：每一種的響法和寄信可以改、可以復原；別人改過要先重新整理；沒有權限的人看不到", async () => {
   const w = await start();

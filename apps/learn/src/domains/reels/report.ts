@@ -1,4 +1,4 @@
-/** 每月學習報告裡由短影音算的兩段：替他挑幾支、這個月的熱門（格式在 kernel/sources.ts）。 */
+/** 每週學習報告裡由短影音算的兩段：替他挑幾支、這個月的熱門（格式在 kernel/sources.ts）。 */
 import { KINDS, type MemberKind, type StatWho, type Taste, interestOf, rankOf, seeded, spread, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows } from "../../kernel/db.ts";

@@ -28,26 +28,26 @@ CREATE UNIQUE INDEX push_devices_id ON push_devices(id);
 CREATE TABLE mail_prefs (
   member_id TEXT PRIMARY KEY,
   important INTEGER NOT NULL DEFAULT 1,
-  monthly INTEGER NOT NULL DEFAULT 1,
+  weekly INTEGER NOT NULL DEFAULT 1,
   token TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX mail_prefs_token ON mail_prefs(token);
 
--- 每月學習報告：一個人一個月只有一列，只會寄一封。
-CREATE TABLE monthly_reports (
-  month TEXT NOT NULL,                  -- 報告的是哪個月 YYYY-MM
+-- 每週學習報告：一個人一週只有一列，只會寄一封。
+CREATE TABLE weekly_reports (
+  week TEXT NOT NULL,                   -- 報告的是從哪一天起的七天 YYYY-MM-DD
   member_id TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'wait',   -- wait 等著寄／sent 寄了／skip 沒信箱或關掉了／fail 寄不到
   tries INTEGER NOT NULL DEFAULT 0,
   next_at TEXT NOT NULL,
   sent_at TEXT,
   back_at TEXT,                         -- 第一次從信裡點回來
-  stats_json TEXT NOT NULL DEFAULT '{}', -- 這個月的數字，下個月拿來比
-  PRIMARY KEY (month, member_id)
+  stats_json TEXT NOT NULL DEFAULT '{}', -- 這一週的數字，下一週拿來比
+  PRIMARY KEY (week, member_id)
 ) WITHOUT ROWID;
-CREATE INDEX monthly_reports_wait ON monthly_reports(next_at) WHERE state = 'wait';
-CREATE INDEX monthly_reports_member ON monthly_reports(member_id);
+CREATE INDEX weekly_reports_wait ON weekly_reports(next_at) WHERE state = 'wait';
+CREATE INDEX weekly_reports_member ON weekly_reports(member_id);
 
 -- 早上的待辦提醒：同一批三天內不再提醒。
 CREATE TABLE todo_reminds (

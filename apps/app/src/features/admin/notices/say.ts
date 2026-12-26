@@ -39,4 +39,4 @@ export function hourCells(v: Pick<NoticeRules, "quietFrom" | "quietTo" | "nightF
   });
 }
 export const VENDOR: Record<string, string> = { apple: "iPhone、iPad、Mac（Apple）", google: "Android、Chrome（Google）", mozilla: "Firefox", windows: "Windows（Edge）", other: "其他" };
-export const MAIL_KIND: Record<string, string> = { notice: "重要的通知（一則一封）", digest: "每天早上合成一封的", monthly: "每月學習報告" };
+export const MAIL_KIND: Record<string, string> = { notice: "重要的通知（一則一封）", digest: "每天早上合成一封的", weekly: "每週學習報告" };

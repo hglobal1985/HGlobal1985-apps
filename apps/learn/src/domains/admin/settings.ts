@@ -30,7 +30,6 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   line: { page: "line", keys: ["line"], own: true },
   locker: { page: "locker", keys: ["locker"], own: true },
   channel: { page: "channel", keys: ["channel"], own: true },
-  "monthly-ok": { page: "notices", keys: ["monthly_ok"], own: true },
   "schedule-remind": { page: "schedule-remind", keys: ["schedule_remind"], own: true },
   "cover-ai": { page: "cover-ai", keys: ["coverAi"], label: "已改 AI 挑封面的設定" },
   posters: { page: "posters", keys: ["posterFields"], label: "已改海報要抓的欄位" },

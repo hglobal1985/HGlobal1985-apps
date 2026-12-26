@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineWatches } from "../src/domains/line/admin.ts";
 import { erase } from "../src/domains/locker/clean.ts";
-import { monthlyReports } from "../src/domains/notices/monthly.ts";
+import { weeklyReports } from "../src/domains/notices/weekly.ts";
 import { tell } from "../src/domains/studio/tell.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { HOLDER, LOOSE, seeWorld } from "./see-world.ts";
@@ -58,17 +58,17 @@ test("有新內容：只通知自己看得到那張卡的訂閱者", async () =>
   assert.deepEqual(await told("x-rank"), ["consumer", "newbie", "outsider", "partner"], "鎖獎銜的清單上看得到，照樣說");
 });
 
-test("每月學習報告：最新上架、看到一半的，只列他自己看得到、打得開的", async () => {
+test("每週學習報告：最新上架、看到一半的，只列他自己看得到、打得開的", async () => {
   w.run("UPDATE courses SET created_at = '2026-11-15T02:00:00.000Z' WHERE title LIKE '記號外題%'");
   w.env.WATCH.raw.exec("INSERT OR REPLACE INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES ('consumer', 'pl-zz', 'm-team-v', 'x-team', '', 40, 100, 360, NULL, '2026-11-20T00:00:00.000Z', '2027-01-01T00:00:00.000Z')");
   w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
   w.env.MEMORY!.versionsAt = 0;
-  const all = await monthlyReports(job(), "2026-11", ["partner", "consumer", "super"]);
+  const all = await weeklyReports(job(), "2026-11-14", ["partner", "consumer", "super"]);
   const news = (who: string) => all.get(who)!.site.newCourses.map((x) => x.title.replace("記號外題", "")).sort();
   assert.deepEqual([news("partner"), all.get("partner")!.site.newCourseN], [["pay", "rank", "team"], 3]);
   assert.deepEqual([news("consumer"), all.get("consumer")!.site.newCourseN], [["pay", "rank"], 2]);
   assert.ok(!JSON.stringify(all.get("consumer")).includes("team"), "以前看過、現在看不到的，也不說「接著看」");
-  const asConsumer = (await monthlyReports(job(), "2026-11", ["super"], "consumer")).get("super")!;
+  const asConsumer = (await weeklyReports(job(), "2026-11-14", ["super"], "consumer")).get("super")!;
   assert.deepEqual(asConsumer.site.newCourses.map((x) => x.title).sort(), ["記號外題pay", "記號外題rank"], "後台預覽照選的身分");
 });
 
