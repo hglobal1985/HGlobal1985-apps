@@ -19,6 +19,11 @@ export default function ApplySheet({ data, path, onClose }: Props) {
   const { data: card } = useApi<StudioCourse>(src ? `/studio/courses/${src}` : null, { fresh: 30 });
   const fields = card && Object.fromEntries(keys.map((k) => [k, card.doc.course[k as keyof CourseFields]]));
   const send = (ids: string[], dry: boolean) => api<ApplyPlan>("POST", `${path}/apply`, { fields, courses: ids, dry });
+  /** 先看會改哪些：卡很多就分幾次問，全部都列出來。 */
+  const look = async (ids: string[]): Promise<ApplyPlan> => {
+    const first = await send(ids.slice(0, MAX), true);
+    return ids.length > MAX ? { ...first, courses: [...first.courses, ...(await look(ids.slice(MAX))).courses] } : first;
+  };
   return (
     <BottomSheet tall title={plan ? "會改這些卡" : "照一張卡的設定套用"} subtitle={plan ? "不想改的，把勾拿掉" : data.doc.shown || data.doc.name} closeLabel={false} onClose={onClose}>
       {plan ? (
@@ -31,7 +36,7 @@ export default function ApplySheet({ data, path, onClose }: Props) {
           card={card?.doc.course}
           keys={keys}
           onKeys={setKeys}
-          next={async () => setPlan(await send(data.courses.filter((x) => x.id !== src).slice(0, MAX).map((x) => x.id), true))}
+          next={async () => setPlan(await look(data.courses.filter((x) => x.id !== src).map((x) => x.id)))}
         />
       )}
     </BottomSheet>
@@ -80,7 +85,7 @@ function Plan({ plan, back, send, path }: { plan: ApplyPlan; back: () => void; s
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const will = plan.courses.filter((x) => x.change.length);
-  const [ids, setIds] = useState(will.map((x) => x.id));
+  const [ids, setIds] = useState(will.slice(0, MAX).map((x) => x.id));
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -97,6 +102,7 @@ function Plan({ plan, back, send, path }: { plan: ApplyPlan; back: () => void; s
   return (
     <>
       {will.length ? null : <Text>其他的卡本來就是這樣，沒有要改的。按「套用」會記起來，之後新增的卡會自動帶好。</Text>}
+      {will.length > MAX ? <Text>要改的有 {will.length} 張，一次最多 {MAX} 張：先套用這些，再做一次就輪到後面的。</Text> : null}
       {plan.courses.map((x) => {
         const say = [x.change.length ? `會改：${x.change.map((k) => COURSE_LABEL[k as keyof CourseFields] ?? k).join("、")}` : "不用改", x.skip].filter(Boolean).join("；");
         return x.change.length ? (
@@ -112,7 +118,7 @@ function Plan({ plan, back, send, path }: { plan: ApplyPlan; back: () => void; s
           <Button fullWidth variant="cancel" label="回上一步" disabled={busy} onPress={back} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button fullWidth label={ids.length ? `套用到 ${ids.length} 張` : "套用"} loading={busy} disabled={!!will.length && !ids.length} onPress={() => void run()} />
+          <Button fullWidth label={ids.length ? `套用到 ${ids.length} 張` : "套用"} loading={busy} disabled={(!!will.length && !ids.length) || ids.length > MAX} onPress={() => void run()} />
         </View>
       </View>
     </>
