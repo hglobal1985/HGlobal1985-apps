@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Image, PixelRatio, View } from "react-native";
 import { apiUrl } from "../data/client.ts";
 import { useTheme } from "../theme/theme.tsx";
-import { ImgFallback } from "./img-fallback.tsx";
+import { ImgFallback } from "./img-fallback";
 import type { ImgProps } from "./img-types.ts";
 import { sized, widthFor, ytThumb } from "./media-url.ts";
 

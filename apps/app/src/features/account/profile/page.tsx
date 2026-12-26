@@ -16,6 +16,7 @@ import { FieldSheet } from "./field-sheet.tsx";
 import { LinksSheet } from "./links-sheet.tsx";
 import { NumbersSheet } from "./numbers-sheet.tsx";
 import { lackOf, type Row, rowsOf, waitingSay } from "./rows.ts";
+import { PicksSheet } from "./picks-sheet.tsx";
 import { ShownSheet } from "./shown-sheet.tsx";
 import { WhoSheet } from "./who-sheet.tsx";
 
@@ -39,7 +40,7 @@ function Load() {
 }
 
 /** 不是欄位的那幾塊；其他的字就是欄位的鍵。 */
-const PARTS = { who: WhoSheet, shown: ShownSheet, links: LinksSheet } as const;
+const PARTS = { who: WhoSheet, shown: ShownSheet, links: LinksSheet, picks: PicksSheet } as const;
 function Profile({ profile, form }: { profile: ProfileView; form: FormView }) {
   const asked = useLocalSearchParams<{ open?: string }>().open;
   const [open, setOpen] = useState<string | null>(asked ?? null);
@@ -60,7 +61,8 @@ function Profile({ profile, form }: { profile: ProfileView; form: FormView }) {
       ) : null}
       <Card gap={2}>
         <ListRow icon="eye-outline" title="公開哪些資料" subtitle="選你的個人頁上要給人看什麼" onPress={() => setOpen("shown")} line />
-        <ListRow icon="share-social-outline" title="社群連結" subtitle="LINE、臉書、IG…放在你的個人頁" onPress={() => setOpen("links")} />
+        <ListRow icon="share-social-outline" title="社群連結" subtitle="LINE、臉書、IG…放在你的個人頁" onPress={() => setOpen("links")} line />
+        <ListRow icon="star-outline" title="推薦給大家" subtitle="挑幾份清單、幾門課放在你的個人頁" onPress={() => setOpen("picks")} />
       </Card>
       {form.blocks.map((b) => (
         <Block key={b.key} group={b.key} title={b.label} profile={profile} form={form} onOpen={setOpen} />
