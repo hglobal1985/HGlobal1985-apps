@@ -3,9 +3,8 @@ import { useState } from "react";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { BottomSheet, Chips, EmptyState, ErrorView, SegmentTabs, SheetScroll, SkeletonRows, useSheetDismiss } from "@kit/ui";
-import { PICK_KINDS, type PickGroup, type PickKind } from "@shared/walk/find.ts";
+import { pickHref, PICK_KINDS, type PickGroup, type PickKind } from "@shared/walk/find.ts";
 
-export const pickHref = (kind: PickKind, value: string): string => `/find?by=${kind}&value=${encodeURIComponent(value)}`;
 export default function PickSheet({ onClose }: { onClose: () => void }) {
   return (
     <BottomSheet title="依類別找" tall onClose={onClose}>

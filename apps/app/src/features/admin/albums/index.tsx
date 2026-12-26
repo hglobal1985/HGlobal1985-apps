@@ -21,7 +21,7 @@ export default function AlbumsPage() {
               <FormBlock title="中心頁最上面的照片">
                 <Stepper label="一張停幾秒" value={v.photoSec} min={1} max={10} unit="秒" onChange={(photoSec) => set({ photoSec })} />
               </FormBlock>
-              <FormBlock title="短片" hint="上傳中心照片時可以放短片，超過就請他剪短一點。">
+              <FormBlock title="短片" hint="中心和課程的活動照片都可以放短片，太長會自動取前面那一段。">
                 <Stepper label="最長幾秒" value={v.videoSec} min={5} max={60} step={5} unit="秒" onChange={(videoSec) => set({ videoSec })} />
                 <Stepper label="一支最大多少 MB" value={v.videoMb} min={2} max={60} unit="MB" onChange={(videoMb) => set({ videoMb })} />
               </FormBlock>

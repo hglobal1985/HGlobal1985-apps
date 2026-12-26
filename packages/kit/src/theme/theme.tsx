@@ -49,6 +49,8 @@ export type Theme = {
   simple: boolean;
   /** 字放得很大（比這種裝置平常的大四成以上）：一列可以多幾行，不要出現「…」。 */
   big: boolean;
+  /** 會員開了「文字加粗」。 */
+  heavy: boolean;
   fit: Fit;
   /** 字級（放大後）。 */
   fs: (n: number) => number;
@@ -60,13 +62,14 @@ export type Theme = {
   tint: (name: Tint) => string;
 };
 
-function make(isDark: boolean, look: Look, simple: boolean, big: boolean, fit: Fit): Theme {
+function make(isDark: boolean, look: Look, simple: boolean, big: boolean, heavy: boolean, fit: Fit): Theme {
   return {
     dark: isDark,
     c: isDark ? { ...dark, ...look.dark } : { ...light, ...look.light },
     look,
     simple,
     big,
+    heavy,
     fit,
     fs: (n) => scaled(n, fit.text),
     sz: (n) => scaled(n, fit.ui),
@@ -74,7 +77,7 @@ function make(isDark: boolean, look: Look, simple: boolean, big: boolean, fit: F
     tint: (name) => tints[name][isDark ? 1 : 0],
   };
 }
-const Ctx = createContext<Theme>(make(false, SITE_LOOK, false, false, { text: 1, ui: 1, space: 1 }));
+const Ctx = createContext<Theme>(make(false, SITE_LOOK, false, false, false, { text: 1, ui: 1, space: 1 }));
 
 /** 最外層放一個；裡面某一區要換長相時再包一層 `<ThemeProvider look={ADMIN_LOOK}>`。 */
 export function ThemeProvider({ look = SITE_LOOK, mode, children }: { look?: Look; /** 固定淺色或深色（影片頁固定深色）；不給就照會員的設定。 */ mode?: "light" | "dark"; children: ReactNode }) {
@@ -85,8 +88,8 @@ export function ThemeProvider({ look = SITE_LOOK, mode, children }: { look?: Loo
   const isDark = want === "auto" ? phone === "dark" : want === "dark";
   const value = useMemo(() => {
     const fit = fitOf({ tablet, simple: prefs.simple, size: prefs.size, follow: prefs.follow, system: prefs.follow ? systemFont() : 1 });
-    return make(isDark, look, prefs.simple, isBig(fit, tablet), fit);
-  }, [isDark, look, tablet, prefs.simple, prefs.size, prefs.follow]);
+    return make(isDark, look, prefs.simple, isBig(fit, tablet), prefs.bold, fit);
+  }, [isDark, look, tablet, prefs.simple, prefs.size, prefs.follow, prefs.bold]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useTheme = (): Theme => useContext(Ctx);

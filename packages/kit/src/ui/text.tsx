@@ -22,19 +22,20 @@ export type TextProps = Omit<RNTextProps, "style"> & {
 };
 
 export function Text({ variant = "body", tone = "default", bold, lines, center, fixed, style, numberOfLines, ...rest }: TextProps) {
-  const { c, fs, big } = useTheme();
+  const { c, fs, big, heavy } = useTheme();
   const max = lines ?? numberOfLines;
   const base = type[variant];
   const own = StyleSheet.flatten(style) as TextStyle | undefined;
   const size = own?.fontSize ?? base.fontSize;
   // 只改了字級、沒改行高：行高照比例跟著變，字才不會擠在一起。
   const line = own?.lineHeight ?? (own?.fontSize ? Math.round((base.lineHeight / base.fontSize) * own.fontSize) : base.lineHeight);
+  const weight = bold ? "700" : base.fontWeight;
   const k = fixed ? (n: number) => n : fs;
   return (
     <RNText
       {...rest}
       numberOfLines={big && max && max > 1 ? max + 2 : max}
-      style={[{ color: c[TONE[tone]], fontWeight: bold ? "700" : base.fontWeight, textAlign: center ? "center" : undefined }, own, { fontSize: k(size), lineHeight: k(line) }]}
+      style={[{ color: c[TONE[tone]], fontWeight: !heavy ? weight : Number(weight) >= 600 ? "900" : "700", textAlign: center ? "center" : undefined }, own, { fontSize: k(size), lineHeight: k(line) }]}
     />
   );
 }

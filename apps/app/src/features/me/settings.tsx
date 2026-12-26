@@ -6,7 +6,7 @@ import { canBuzz } from "@kit/feel";
 import { useSession, signOut } from "@kit/session";
 import { setPrefs, usePrefs } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_STEP } from "@kit/theme/fit.ts";
+import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_MIN, SIZE_STEP } from "@kit/theme/fit.ts";
 import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/music-button.tsx";
 import { hasRole } from "@shared/member.ts";
@@ -39,10 +39,11 @@ export default function SettingsPage() {
         </Card>
       ) : null}
       <FormBlock title="字和畫面">
-        <Stepper label="字的大小" value={Math.round(p.size * 100)} unit="%" min={100} max={(p.simple ? SIZE_MAX : PLAIN_MAX) * 100} step={SIZE_STEP * 100} onChange={(v) => setPrefs({ size: v / 100 })} hint={p.simple ? undefined : "想要更大，請打開下面的「簡單畫面」。"} />
+        <Stepper label="字的大小" value={Math.round(p.size * 100)} unit="%" min={SIZE_MIN * 100} max={(p.simple ? SIZE_MAX : PLAIN_MAX) * 100} step={SIZE_STEP * 100} onChange={(v) => setPrefs({ size: v / 100 })} hint={p.simple ? undefined : "想要更大，請打開下面的「簡單畫面」。"} />
         <View>
           <SwitchRow label="簡單畫面" sub="字更大、首頁多一顆大麥克風，不常用的先收起來" value={p.simple} onChange={(simple) => setPrefs({ simple, size: simple ? Math.max(p.size, SIMPLE_START) : 1 })} />
           <SwitchRow label="跟著手機的字體" sub="手機把字調大，這裡也會一起變大" value={p.follow} onChange={(follow) => setPrefs({ follow })} />
+          <SwitchRow label="文字加粗" sub="看不清楚時，每一個字都變粗" value={p.bold} onChange={(bold) => setPrefs({ bold })} />
         </View>
         <View style={{ gap: sp(6) }}>
           <Text variant="callout" bold>

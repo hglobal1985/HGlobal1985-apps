@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { PICK_KINDS, type PickGroup, type PickKind, type PickPage, twDay } from "../../shared.ts";
+import { PICK_KINDS, pickHref, type PickGroup, type PickKind, type PickPage, twDay } from "../../shared.ts";
 import { type Course, type CourseGate, type Lesson, courseCard, lessonRow } from "../catalog/index.ts";
 import { newest, pageOf } from "./brand.ts";
 import { shown } from "./heads.ts";
@@ -43,5 +43,6 @@ export async function pick(c: Ctx): Promise<PickPage> {
   const { page, next } = pageOf(rows, c.q("after"));
   const label = kind === "brand" ? (cat.brands.get(value)?.name ?? "") : kind === "rank" ? g.rankName(value) : value;
   const courses = c.q("after") ? [] : list.filter((x) => ofCourse(kind, x, value)).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? "")).slice(0, 60).map((x) => courseCard(c, g, x));
-  return { kind, value, label, courses, items: page.map((l) => lessonRow(g, l)), total: rows.length, next };
+  const slug = cat.slugOf.get(`${kind}:${value}`);
+  return { kind, value, label, path: slug ? `/${slug}` : pickHref(kind, value), courses, items: page.map((l) => lessonRow(g, l)), total: rows.length, next };
 }

@@ -341,7 +341,7 @@ CREATE INDEX lesson_people_person ON lesson_people(person_id);
 -- 網址：第一段（/013、/u40、/speaker001）和第二段（中心或系列底下的課程）。moved=1＝舊名稱，打開會轉到現在的。
 CREATE TABLE slugs (
   slug TEXT PRIMARY KEY COLLATE NOCASE,
-  kind TEXT NOT NULL,                   -- center／series／person
+  kind TEXT NOT NULL,                   -- center／series／person／cat（分類，target_id 放名字）
   target_id TEXT NOT NULL,
   moved INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL

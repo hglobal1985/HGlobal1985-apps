@@ -66,3 +66,35 @@ test("場地改名、刪掉；沒有人用的、沒改名字的說得清楚；�
   assert.equal((await me.post("/admin/terms", { kind: "x", from: "a", to: "b" })).status, 400);
   assert.equal((await w.as("secretary").post("/admin/terms", { kind: "place", from: "舊會館", to: "a" })).status, 403);
 });
+
+test("分類的短網址：設定、打開、改名和合併跟著走、復原", async () => {
+  const { w, me } = await start();
+  type Rows = { items: { kind: string; id: string; slug: string; old: string[] }[] };
+  const cats = async () => Object.fromEntries((await me.get<Rows>("/studio/slugs")).body.items.filter((x) => x.kind === "cat").map((x) => [x.id, [x.slug, ...x.old]]));
+  const set = (name: string, slug: string) => me.put(`/studio/slugs/cat/${encodeURIComponent(name)}`, { slug });
+  const at = async (slug: string) => (await w.as("guest").get<{ to: string | null }>(`/at?path=${encodeURIComponent(`/${slug}`)}`)).body.to;
+  const page = (name: string) => `/find?by=cat&value=${encodeURIComponent(name)}`;
+  assert.equal((await set("沒有這一類", "none1")).status, 404);
+  assert.equal((await set("測試甲", "cat-a")).status, 200);
+  assert.equal((await set("測試甲", "cat-a2")).status, 200);
+  assert.equal((await set("測試乙", "cat-a")).status, 409, "別人以前用過的不能拿");
+  assert.deepEqual((await cats())["測試甲"], ["cat-a2", "cat-a"]);
+  assert.equal(await at("cat-a2"), page("測試甲"));
+  assert.equal(await at("CAT-A"), page("測試甲"), "以前的名稱、大小寫都打得開");
+  assert.equal((await w.as("super").get<{ path: string }>(`/find/pick?kind=cat&value=${encodeURIComponent("測試甲")}`)).body.path, "/cat-a2");
+  assert.equal((await w.as("partner").put(`/studio/slugs/cat/${encodeURIComponent("測試甲")}`, { slug: "x-cat" })).status, 403);
+
+  const r = await me.post<{ undo: { id: string } }>("/admin/terms", { kind: "cat", from: "測試甲", to: "測試丙" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // 別人的第一次可能還拿到舊的目錄（背後同時換新的），所以本人先看一次。
+  assert.deepEqual((await cats())["測試丙"], ["cat-a2", "cat-a"]);
+  assert.equal(await at("cat-a2"), page("測試丙"), "改名：網址不變，打開是新的名字");
+  await me.post(`/undo/${r.body.undo.id}`);
+  assert.deepEqual((await cats())["測試甲"], ["cat-a2", "cat-a"]);
+
+  assert.equal((await set("測試乙", "cat-b")).status, 200);
+  const m = await me.post<{ undo: { id: string } }>("/admin/terms", { kind: "cat", from: "測試甲", to: "測試乙" });
+  assert.deepEqual([(await cats())["測試乙"]![0], await at("cat-a2")], ["cat-b", page("測試乙")], "合在一起：留對方的短網址，這邊的也打得開");
+  await me.post(`/undo/${m.body.undo.id}`);
+  assert.deepEqual([(await cats())["測試甲"], (await cats())["測試乙"]], [["cat-a2", "cat-a"], ["cat-b"]]);
+});

@@ -4,7 +4,7 @@
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { audit } from "../../kernel/audit.ts";
-import { many, parse, st } from "../../kernel/db.ts";
+import { many, parse, rows, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
@@ -47,7 +47,7 @@ export async function termCourses(c: Ctx): Promise<{ items: TermCourse[] }> {
 
 type Old = { id: string; v: string };
 /** 原本的樣子整份記著，復原就放回去。 */
-type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; topics?: { from: string; to: string; ids: string[] }; /** 檔案下載的標籤跟著改名。 */ tag?: { from: string; to: string } };
+type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; topics?: { from: string; to: string; ids: string[] }; /** 分類的短網址跟著換過去，分享出去的照樣打得開。 */ slugs?: { slug: string; moved: number }[]; /** 檔案下載的標籤跟著改名。 */ tag?: { from: string; to: string } };
 type Template = { cats?: string[]; location?: string };
 const WITH_CATS = ["courses", "blocks", "brands"] as const;
 
@@ -92,16 +92,20 @@ export async function saveTerm(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
   const [cat, was, ids] = await Promise.all([c.catalog(), wasNow(c, kind, from), kind === "cat" && to ? topicsWith(c, `cat:${from}`) : []]);
   if (![...Object.values(was.cats), was.places, was.templates].some((x) => x.length)) return fail(404, "not_found", `現在沒有課用「${from}」這個${TERM_LABEL[kind]}`);
   if (kind === "cat") was.tag = { from, to: to ?? "" };
+  // 併過去的那一個自己有短網址：這邊的變成舊的，一樣會轉過去。拿掉的分類不動，打開會說這一類還沒有教材。
+  if (kind === "cat" && to) was.slugs = await rows<{ slug: string; moved: number }>(c.db, "SELECT slug, moved FROM slugs WHERE kind = 'cat' AND target_id = ?", from);
+  const slugs = was.slugs?.length ? [st(c.db, "UPDATE slugs SET target_id = ?2, moved = max(moved, EXISTS (SELECT 1 FROM slugs WHERE kind = 'cat' AND target_id = ?2 AND moved = 0)) WHERE kind = 'cat' AND target_id = ?1", from, to)] : [];
   if (ids.length) was.topics = { from: `cat:${from}`, to: `cat:${to}`, ids };
   const n = cat.list.filter((x) => has(kind, x, from)).length;
   const both = !!to && cat.list.some((x) => has(kind, x, to));
   const label = to ? (both ? `「${from}」併到「${to}」` : `「${from}」改成「${to}」`) : `刪掉「${from}」`;
   const back = undoable(c, "admin.term", label, was);
-  await commit(c, [...changed(c, kind, was, from, to), ...(was.tag ? moveTag(c, from, was.tag.to) : []), audit(c, to ? (both ? "term.merge" : "term.rename") : "term.remove", "term", from, `${TERM_LABEL[kind]}${label}（${n} 門課）`), back.stmt, bump(c.db, "catalog")]);
+  await commit(c, [...changed(c, kind, was, from, to), ...slugs, ...(was.tag ? moveTag(c, from, was.tag.to) : []), audit(c, to ? (both ? "term.merge" : "term.rename") : "term.remove", "term", from, `${TERM_LABEL[kind]}${label}（${n} 門課）`), back.stmt, bump(c.db, "catalog")]);
   if (was.topics) await swapTag(c, ids, was.topics.from, was.topics.to, `分類${label}，內容種類跟著換`);
   return { undo: back.undo, n };
 }
 export async function undoTerm(c: Ctx, d: Was): Promise<void> {
-  await commit(c, [...put(c, d), ...(d.tag ? moveTagBack(c, d.tag.from, d.tag.to) : []), audit(c, "term.undo", "term", ""), bump(c.db, "catalog")]);
+  const slugs = d.slugs?.length && d.tag ? d.slugs.map((r) => st(c.db, "UPDATE slugs SET target_id = ?, moved = ? WHERE slug = ? AND kind = 'cat'", d.tag!.from, r.moved, r.slug)) : [];
+  await commit(c, [...put(c, d), ...slugs, ...(d.tag ? moveTagBack(c, d.tag.from, d.tag.to) : []), audit(c, "term.undo", "term", ""), bump(c.db, "catalog")]);
   if (d.topics) await swapTag(c, d.topics.ids, d.topics.to, d.topics.from, "復原內容種類的分類");
 }
