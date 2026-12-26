@@ -6,7 +6,7 @@ import { board, detail, groups, listAll, pickView, remove, repolish, start, stop
 import { decideFix, fixText, listFixes, lookAgain } from "./fixes.ts";
 import { dropWord, myWords, pasteWords, saveWord, siteWords, tryWords } from "./glossary.ts";
 import { approve, cancel, quote } from "./paid.ts";
-import { filePlace, fileSpeech, lessonPlace, lessonSpeech, saveSummary, showFile, startFile, startLesson } from "./view.ts";
+import { filePlace, fileSpeech, lessonPlace, lessonSpeech, saveSummary, showFile, speechDoc, startFile, startLesson } from "./view.ts";
 import { giveSound, ytBoard, ytTest } from "./yt-admin.ts";
 
 const words = async (list: Promise<SpeechWord[]>, max: number): Promise<{ items: SpeechWord[]; max: number }> => ({ items: await list, max });
@@ -14,9 +14,11 @@ const mine = (c: Ctx): string => c.me.id;
 
 export const routes: Routes = [
   get("/speech/lesson/:id", "guest", lessonSpeech),
+  get("/speech/lesson/:id/text.txt", "guest", async (c) => speechDoc(c, await lessonPlace(c))),
   put("/speech/lesson/:id/text", "member", async (c) => fixText(c, await lessonPlace(c))),
   post("/speech/lesson/:id/start", "super", startLesson),
   get("/speech/file/:id", "guest", fileSpeech),
+  get("/speech/file/:id/text.txt", "guest", async (c) => speechDoc(c, await filePlace(c))),
   put("/speech/file/:id/text", "member", async (c) => fixText(c, await filePlace(c))),
   post("/speech/file/:id/start", "member", startFile),
   put("/speech/file/:id", "member", showFile),

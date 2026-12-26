@@ -13,6 +13,8 @@ export const isSpeechState = (v: unknown): v is SpeechState => typeof v === "str
 export type Speech = {
   /** 空白＝這一筆不能做逐字稿（沒有聲音、乾淨世界）。 */
   src: string;
+  /** 這一筆從影片的第幾秒開始（切成一段的教材）：畫面上的時間要扣掉它，才和播放器一樣。 */
+  start: number;
   state: SpeechState;
   /** 轉好幾分鐘、一共幾分鐘（還沒量過長度是 0）。 */
   ready: number;
@@ -69,6 +71,46 @@ export function speechParagraphs(lines: readonly SpeechLine[]): SpeechLine[][] {
 export const speechText = (lines: readonly SpeechLine[]): string => lines.reduce((s, x) => s + (/[A-Za-z0-9,.!?]$/.test(s) && /^[A-Za-z0-9]/.test(x[2]) ? " " : "") + x[2], "");
 /** 字幕上的一句：句尾的逗號、句號不顯示。 */
 export const cueText = (t: string): string => t.replace(/[，,、；;：:。]+$/, "").trim();
+/** 標點、空白拿掉（英文單字之間留一格），全部小寫：找一句話時，兩邊都先這樣整理再比。 */
+export function speechPlain(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, (m, at: number, all: string) => (/[a-z0-9]/.test(all[at - 1] ?? "") && /[a-z0-9]/.test(all[at + m.length] ?? "") ? " " : ""));
+}
+/** 這一份裡哪幾句講過；要找的話可能跨兩句，跨句的算在開始的那一句。 */
+export function speechFind(lines: readonly SpeechLine[], q: string): number[] {
+  const want = speechPlain(q);
+  if (!want) return [];
+  let all = "";
+  const starts = lines.map((x) => {
+    const at = all.length;
+    all += speechPlain(x[2]);
+    return at;
+  });
+  const out: number[] = [];
+  let i = 0;
+  for (let at = all.indexOf(want); at >= 0; at = all.indexOf(want, at + 1)) {
+    while (i + 1 < starts.length && starts[i + 1]! <= at) i++;
+    if (out[out.length - 1] !== i) out.push(i);
+  }
+  return out;
+}
+/** 把找到的字圈起來：前面、找到的、後面。中間隔著標點也算；沒有整段在這一句裡（跨句）就圈得到的部分，圈不到回 null。 */
+export function speechMark(text: string, q: string): [before: string, hit: string, after: string] | null {
+  const chars = [...speechPlain(q).replace(/ /g, "")].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!chars.length) return null;
+  const m = new RegExp(chars.join("[^\\p{L}\\p{N}]*"), "iu").exec(text);
+  return m ? [text.slice(0, m.index), m[0], text.slice(m.index + m[0].length)] : null;
+}
+/** 現在這一秒講到第幾句；兩句中間的空檔算上一句（最多多留兩秒），還沒開始、已經講完很久是 -1。 */
+export function speechNow(lines: readonly SpeechLine[], sec: number): number {
+  let [lo, hi] = [0, lines.length - 1];
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid]![0] <= sec) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  const x = lines[hi];
+  return x && sec <= x[1] + 2 ? hi : -1;
+}
 /** 下載用的文字檔：一段一行，前面是時間。 */
 export const speechFile = (lines: readonly SpeechLine[], stamp: (sec: number) => string): string => speechParagraphs(lines).map((p) => `${stamp(p[0]![0])}　${speechText(p)}`).join("\n\n");
 

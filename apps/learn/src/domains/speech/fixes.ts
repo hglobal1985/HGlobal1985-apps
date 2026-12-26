@@ -16,7 +16,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { ask, jsonIn } from "../ai/ask.ts";
 import { AiFailed, AiStopped, clearTries } from "../ai/gate.ts";
 import { type Cut, retimeCues } from "./cut.ts";
-import { fixerFor, learnTerms } from "./glossary.ts";
+import { fixerFor, learnTerms, unlearnTerms } from "./glossary.ts";
 import { PART } from "./src.ts";
 import { linesOf } from "./store.ts";
 import type { Place } from "./view.ts";
@@ -92,8 +92,11 @@ type Back = { src: string; part: number; was: string; now: string; fix: string; 
 /** 復原：把那一分鐘放回去；中間又有人改過就不硬改。 */
 export async function undoFix(c: Ctx, d: Back): Promise<void> {
   if (!(await run(c.db, "UPDATE transcript_parts SET lines_json = ?, find_id = 0 WHERE src = ? AND part = ? AND lines_json = ?", d.was, d.src, d.part, d.now))) return fail(409, "changed", "這中間又有人改過這一段，不能直接復原");
+  // 那一次放進詞庫的詞也拿出來，不然別的影片會留著。
+  const r = await oneRow(c, d.fix);
+  if (r) await unlearnTerms(c, r.kind === "owner" ? r.by_id : "", parse<SpeechTerm[]>(r.added_json, []));
   // 審核通過的放回「等審核」；自己改的當作沒改過，AI 不用再從裡面學詞。
-  await run(c.db, d.wait ? "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL WHERE id = ?" : "DELETE FROM transcript_fixes WHERE id = ?", d.fix);
+  await run(c.db, d.wait ? "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL, added_json = '[]' WHERE id = ?" : "DELETE FROM transcript_fixes WHERE id = ?", d.fix);
   await enqueue(c, { kind: "speech.find", key: "speech.find" });
 }
 
