@@ -63,7 +63,7 @@
 3-061 /admin/health /speed 提:slow 提:errors
 3-062 /client-errors 看:kit/data/report.ts#client-errors /admin/health/errors/:sig
 3-063 /admin/health/jobs/:kind /admin/health/crons/:name 提:cron-late 提:job-fail
-3-064 時:ops.apps 提:app-down 看:srv/domains/ops/apps.ts#會員中心
+3-064 用:d/ops/logins.ts#noteLogin 用:d/ops/logins.ts#loginCheck 提:login 時:ops.apps 提:app-down
 3-065 /admin/ai/uses 看:admin/ai-uses/table.tsx#Row
 3-066 /admin/ai/uses/extra /ai/left
 3-067 /admin/ai 提:ai-80 提:ai-full
@@ -143,7 +143,7 @@
 5-060 /push/devices /push/devices/:id
 5-061 /push/test 用:d/notices/devices.ts#testPush
 5-062 看:notices/settings.tsx#手機卻沒跳出來
-5-063 看:sh/ring.ts#quietUntil 看:d/notices/push.ts#quietUntil 時:notices.push
+5-063 看:sh/ring.ts#quietUntil 看:d/notices/push.ts#ringAt 時:notices.push
 5-064 /notices/settings 用:d/notices/prefs.ts#setPrefs
 5-065 時:notices.mail 用:d/notices/mail.ts#noticeMail /mail/unsub
 5-066 時:notices.monthly 用:d/notices/monthly-mail.ts#monthlyMail /admin/notices/monthly
@@ -217,3 +217,89 @@
 5-135 看:admin/share/index.tsx#SettingPage /admin/settings/:group
 5-136 看:sh/locker.ts#title
 5-137 /admin/locker
+2-005 看:st/run/sound.ts#export
+2-010 看:st/run/feeds.ts#export 用:st/run/offline.ts#readySw
+2-015 看:st/run/captions.ts#cueAt
+2-017 /likers 用:social/talk/likers.tsx#LikersSheet
+2-021 /reels/events 看:st/run/track.ts#track
+2-022 用:d/reels/weave.ts#slotsOf 用:d/reels/grids.ts#posterGrid
+2-023 看:sh/settings/watch.ts#請訪客登入 用:d/reels/weave.ts#slotsOf
+2-025 用:reels/settings.tsx#ReelSettings
+2-027 看:admin/audience/reels.tsx#格
+2-028 用:d/reels/clips.ts#clipReel 用:d/reels/pass.ts#dayClip
+2-030 用:d/media/openers.ts#sweepOpeners /admin/openers
+2-034 用:play/course/people.tsx#People 用:people/person-page.tsx#PersonPage
+2-039 用:play/course/finder.tsx#Finder /courses/:id/said
+2-043 /materials/:id/open 用:d/media/dl.ts#download
+2-047 看:play/course/head.tsx#留言
+2-052 /courses/:id/open 用:play/course/about.tsx#Around
+2-053 /courses/:id/hide
+2-060 用:d/play/open.ts#openCourse
+2-062 用:play/player/mini.tsx#Mini 用:play/player/look.ts#dragged
+2-065 用:speech/lines.tsx#SpeechLines
+2-066 看:play/player/lock-screen.web.ts#mediaSession
+2-072 看:play/player/controls.tsx#影片打不開
+2-073 用:d/media/ganjing.ts#gjPage /gj/:file
+2-074 用:d/media/mux.ts#muxShotUrl 用:play/player/controls.tsx#Cover
+2-077 /me/cc-style 用:play/captions/page.tsx#CaptionSettings
+2-078 用:d/play/captions.ts#captions
+2-081 用:ask/cards.tsx#CardsPart 用:ask/quiz.tsx#Quiz 用:d/ask/cards.ts#makeCards
+2-083 用:d/play/watch.ts#saveWatch /watch
+2-088 看:social/talk/row.tsx#Like
+2-091 /comments/:id/report /comments/:id/block
+2-093 用:social/talk/use-talk.ts#useTalk
+4-005 用:studio/clash-sheet.tsx#ClashSheet
+4-010 用:d/studio/view.ts#copyOf
+4-013 用:d/studio/rules.ts#canOf
+4-020 用:d/studio/move.ts#gather
+4-024 用:studio/actions.ts#removeLessons 用:studio/actions.ts#duplicate
+4-027 /admin/speakers/:id 用:d/people/admin.ts#speakerEdit
+4-034 /studio/series/:id/apply /studio/series/:id/roster
+4-043 用:d/studio/bulk.ts#deleteAll 時:media.sweep
+4-048 用:d/media/store.ts#squeeze /admin/pictures
+4-052 用:d/media/store.ts#usedKeys
+4-053 工:media.shrink 用:d/media/shrink.ts#shrinkSome
+4-054 用:d/media/avif.ts#avifToPng
+4-059 時:media.picks 工:media.pick /admin/cover-ai/use
+4-063 用:studio/imports/rule-form.tsx#WhenForm
+4-064 用:d/imports/sync.ts#runSync 提:syncs
+4-072 用:d/media/videos.ts#findVideo
+4-074 用:d/media/ganjing.ts#gjFind
+4-075 用:d/locker/grab.ts#grab 用:d/studio/probe.ts#probe
+4-087 看:srv/domains/depot/index.ts#tags 工:depot.tell
+4-099 用:d/media/dl.ts#openFile 用:d/media/range.ts#sendFile
+4-102 /admin/settings/:group 頁:/admin/speech-settings
+4-107 /admin/speech/sound /admin/yt-audio/test
+4-109 看:sh/ai.ts#transcribe 用:d/ai/uses.ts#takeUse /admin/ai/uses/extra
+4-112 用:speech/fix-sheet.tsx#FixSheet /admin/fixes/:id 工:speech.learn
+4-114 /me/glossary 用:speech/my-glossary.tsx#MyGlossary
+4-116 用:d/speech/youtube.ts#pullYoutube 用:d/speech/audio.ts#whyOf /speech/file/:id/start
+4-117 用:d/ask/cards.ts#makeCards 用:ask/cards-edit.tsx#EditCards
+4-120 用:admin/openers/cut-sheet.tsx#CutSheet /studio/shorts
+4-124 時:imports.lost 工:imports.lost 用:d/imports/lost.ts#checkLost
+4-125 看:d/ai/pictures.ts#readPhoto 用:d/ai/pictures.ts#readImages 時:ai.pictures
+4-133 用:d/people/admin.ts#speakerHints /admin/speakers/:id/skip
+4-139 看:app/shell/faces-core.ts#faceNow 用:people/photos.tsx#PersonPhotos /faces
+6-004 用:d/home/tasks.ts#tasksFor /home 看:home/page.tsx#did
+6-007 用:d/home/data.ts#daysStmt
+6-009 用:d/achieve/rank.ts#groveOf 時:achieve.month 用:home/parts.tsx#Grove
+6-010 用:home/parts.tsx#Steps
+6-011 用:d/home/page.ts#quoteOf
+6-026 用:d/find/words.ts#wordGroups /search/more
+6-035 看:find/page.tsx#useVoice(
+6-039 用:d/find/words.ts#searchLog /admin/search-log
+6-047 用:centers/parking-rows.tsx#ParkingRows /parking-lists
+6-059 用:d/find/tally.ts#tallyOf
+6-062 /courses/:id/helper-invites 看:d/orders/join.ts#invite
+6-068 /courses/:id/roster.csv
+6-075 看:sh/gate.ts#founder 看:d/locker/quota.ts#founder 看:d/chat/people.ts#founder
+6-079 /lists/:id/share /lists/:id/copy
+6-081 看:d/lists/data.ts#badge 用:d/lists/data.ts#quotaOf
+6-088 用:d/albums/view.ts#albumHome
+6-095 看:albums/wall.tsx#zoom
+6-101 用:d/recipes/links.ts#recipeAt
+6-102 /recipes/:id/author 用:recipes/author-sheet.tsx#AuthorSheet
+6-116 用:me/look-sheet.tsx#LookSheet
+6-117 看:app/shell/bars.tsx#viewAs
+6-123 看:d/achieve/facts.ts#lessons 用:d/achieve/badges.ts#badgeTargets
+6-126 用:d/home/team.ts#teamPage /me/team/:id/ask /me/team/:id/flower

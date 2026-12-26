@@ -10,6 +10,7 @@ import type { Env } from "../../kernel/env.ts";
 import { cookies, randomToken, redirect, setCookie } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
 import { SITES } from "../../shared.ts";
+import { noteLogin } from "../ops/logins.ts";
 import { deviceInfo, enter, putCookies, whoNow } from "./keep.ts";
 
 /** 這一趟的記號，接在隨機字後面：h 從主畫面圖示出發、l 要加一種登入方式、r 已經自動重來過一次（只重來一次，才不會繞圈）。 */
@@ -58,9 +59,12 @@ function say(c: Ctx, what: string, back: string): Response {
 export async function callback(c: Ctx): Promise<Response> {
   const back = safeBack(c.q("back"));
   try {
-    return await arrive(c, back);
+    const res = await arrive(c, back);
+    if (/^\/gate\?why=(failed|expired|busy)&/.test(res.headers.get("location") ?? "")) noteLogin(c, false);
+    return res;
   } catch (e) {
     c.after(logError(c, "登入回來", e), "記錄錯誤");
+    noteLogin(c, false);
     return gate("busy", back);
   }
 }
@@ -90,6 +94,7 @@ async function redeemCode(c: Ctx, code: string, state: string, back: string, tri
   for (let i = 0; ; i++) {
     try {
       const me = await enter(c, await c.id.call<NewSession>("session/redeem", { code, state, ...info }), info.device);
+      noteLogin(c, true);
       return redirect(me.needsSetup ? toSetup(back) : back, 303);
     } catch (e) {
       if (!(e instanceof IdError)) throw e;

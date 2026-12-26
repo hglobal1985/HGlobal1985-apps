@@ -24,6 +24,9 @@ test("按 LINE 登入：走完整段回到原本那一頁，之後都認得人�
   assert.deepEqual([b.cookie("hg_in"), b.cookie("hg_was"), b.cookie("__Host-hg_go")], ["1", "1", undefined]);
   const list = await b.api("/session/list");
   assert.deepEqual(list.body.devices.map((x: any) => [x.name, x.current]), [["iPhone Safari", true]]);
+  // 健康看板要知道登入成不成功：只加次數，不記是誰
+  await c.w.drain();
+  assert.deepEqual(rowsOf(c.w.env.EVENTS, "SELECT kind, n FROM speed_days").map((r) => ({ ...r })), [{ kind: "login", n: 1 }]);
   // 登入串只存雜湊
   assert.equal(c.w.all("SELECT * FROM sessions WHERE token_hash LIKE '%partner%'").length, 0);
 });
