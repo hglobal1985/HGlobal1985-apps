@@ -1,11 +1,13 @@
 /** 畫面好了、手機有空時才需要的事（網頁版）：不放第一包。 */
 import { api } from "@kit/data";
 import { serverVersion } from "@kit/session";
+import { watchBadgeLook } from "./badge-look.ts";
 import { watchResume } from "./resume";
 import { warmShort } from "./warm";
 import { ASK_EVERY, isNewer } from "./watch.web.ts";
 
 export function later(): void {
+  watchBadgeLook();
   watchVersion();
   watchResume();
   // 最常點進去的那幾種頁也先下載好：點下去馬上有，沒網路時看過的也打得開。

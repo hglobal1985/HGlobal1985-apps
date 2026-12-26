@@ -9,7 +9,7 @@ import { norm } from "../../../../packages/shared/src/text.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
 import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
-import { type Ladder, ladderQueries, rankSteps, readLadder } from "./ladder.ts";
+import { type Ladder, ladderQueries, rankSteps, readLadder, setOf } from "./ladder.ts";
 
 export type RosterEnv = { DB: D1Database; ISSUER: string };
 const MAX_IDS = 100;
@@ -50,6 +50,7 @@ export async function viewerAnswer(db: D1Database, issuer: string, ladder: Ladde
   if (!row || !p || p.registered !== 1) return null;
   return {
     card: toCard(issuer, ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field),
+    look: row.badge_set && setOf(ladder, row.badge_set) !== ladder.base ? row.badge_set : null,
     signedOutBefore: p.signed_out_before, signedOut: (out!.results as { sid: string }[]).map((x) => x.sid), at,
   };
 }

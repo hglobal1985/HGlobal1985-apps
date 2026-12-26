@@ -32,11 +32,12 @@ export const uplineName = (t: string, together = true): string =>
 /** 「無」「不知道」是會員填的答案，不是系統的名字。 */
 const NOT_A_SYSTEM = new Set(["無", "不知道"]);
 
+/** 獎章一律給預設那一套：會員自己挑的樣式只換他自己看到的（畫面上換，見 looksOf）。 */
 export function toCard(issuer: string, l: Ladder, x: CardRow): Card {
   const rank = x.rank === "none" ? null : x.rank;
   return {
     id: x.id, code: x.code, name: x.name, avatar: x.avatar, kind: x.kind,
-    rank, rankName: rank ? x.rank_name : null, rankLevel: rank ? (x.rank_level ?? 0) : 0, badge: badgeOf(issuer, l, x.badge_set, rank),
+    rank, rankName: rank ? x.rank_name : null, rankLevel: rank ? (x.rank_level ?? 0) : 0, badge: badgeOf(issuer, l, null, rank),
     center: x.unit && x.unit_name ? { id: x.unit, name: x.unit_name } : null,
     system: x.system_name ?? (x.system_text && !NOT_A_SYSTEM.has(x.system_text) ? x.system_text : null),
     titles: JSON.parse(x.titles_json) as string[], roles: JSON.parse(x.roles_json) as Role[], founder: x.founder === 1, spouse: x.spouse, since: x.since,

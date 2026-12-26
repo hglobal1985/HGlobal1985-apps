@@ -134,6 +134,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: 那個人的編號` 再送一次；409 `number_taken`；429 `number_edit_limit`（一天三次） |
 | `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
 | `me/avatar` | 我 | 圖片本體（jpeg、png、webp，2 MB 以內），或 `{ use: "login" \| "none" }` | `Saved` |
+| `me/looks` | 我 | – | `{ looks }`：每一套獎章樣式、每個獎銜的圖 |
 | `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設 | `Saved` |
 | `me/undo` | 我 | `{ batch }` | `{ back, kept, members, profile }`：`kept`＝之後又改過、所以沒退的 |
 | `me/not-mine` | 我 | `{ member }`：他填我當上手，但不是我的團隊 | `{ batch, members }` |

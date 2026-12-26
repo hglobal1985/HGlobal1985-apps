@@ -84,6 +84,8 @@ export type Viewer = Card & {
   needsSetup: boolean;
   /** 正在等審核的欄位代碼（center、rank）。 */
   waiting: string[];
+  /** 他挑的獎章樣式（沒有＝預設那一套）。只換他自己看到的圖，名片上一律是預設的。 */
+  look?: string | null;
   /** 超級管理員正在用這個人的身分看畫面（只能看）；by＝真正登入的人。 */
   viewAs?: { by: string };
 };

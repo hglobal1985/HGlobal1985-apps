@@ -52,6 +52,7 @@ export { CardGrid } from "./card-grid";
 export { fromPic, Img, type ImgProps } from "./img";
 export { ImgFallback } from "./img-fallback.tsx";
 export { Avatar, type AvatarProps } from "./avatar.tsx";
+export { setBadgeLook, badgeLook } from "./badge-look.ts";
 export { RankBadge } from "./rank-badge.tsx";
 export { ShinyBadge } from "./shiny-badge";
 export { personHref, PersonName, personNote, PersonRow, type PersonLike } from "./person-name.tsx";

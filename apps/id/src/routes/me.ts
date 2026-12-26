@@ -18,6 +18,8 @@ import { erase } from "../members/state.ts";
 import { undoBatch } from "../members/undo.ts";
 import { refuse } from "../members/uplines.ts";
 import { profileView } from "../members/view.ts";
+import { warmUp } from "../roster/handler.ts";
+import { looksOf } from "../roster/ladder.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { obj, self, sure } from "../who.ts";
 
@@ -73,6 +75,8 @@ export const ME_ROUTES: Routes = {
     const x = await mustPerson(c, c.me.id);
     return saved(c, type.startsWith("image/") ? await avatarSave(c, x, new Uint8Array(await c.req.arrayBuffer()), self(c), "me.avatar") : await avatarBack(c, x, c.body.use === "login" ? "login" : "none", self(c), "me.avatar"));
   }),
+  /** 獎章的每一套樣式（會員挑一套，之後他看到的每個人都是那一套）。 */
+  "me/looks": me(async (c) => ({ looks: looksOf(c.issuer, (await warmUp(c.roster)).ladder) })),
   "me/badge": me(async (c) => {
     const set = typeof c.body.set === "string" ? c.body.set : null;
     if (set && !(await c.roster.prepare("SELECT 1 FROM badge_sets WHERE id = ?").bind(set).first())) return fail(404, "not_found", "沒有這一種獎章");

@@ -12,6 +12,8 @@ export type ViewerAnswer = {
   card: Card;
   needsSetup: boolean;
   waiting: string[];
+  /** 本人挑的獎章樣式；沒挑或挑的就是預設那一套＝null。 */
+  look?: string | null;
   /** 這個時間以前建立的登入一律無效（強制登出、停用）；沒有就是 null。 */
   signedOutBefore: string | null;
   /** 被單獨登出的登入編號（最近 90 天）。 */

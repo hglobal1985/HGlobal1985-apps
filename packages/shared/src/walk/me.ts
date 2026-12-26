@@ -77,6 +77,6 @@ export type MeStage = { person: string | null; items: LessonRow[] };
 /** GET /followers?kind=channel&id=：訂閱的人，最新的在前面，最多 100 位。 */
 export type Followers = { n: number; items: Pick<Card, "id" | "code" | "name" | "avatar" | "rankName" | "badge" | "center">[] };
 
-/** 獎章圖有好幾套：會員挑一套，之後他看到的每一個人都是那一套（只有他自己看得到）。GET /me/looks */
+/** 獎章圖有好幾套：會員挑一套，之後他看到的每一個人都是那一套（只有他自己看得到）。GET /id/me/looks */
 export type BadgeLook = { id: string; name: string; /** 沒有挑的人用的那一套。 */ main: boolean; /** 獎銜代碼 → 那一張圖。 */ badges: Record<string, Badge> };
 export type BadgeLooks = { looks: BadgeLook[] };
