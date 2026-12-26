@@ -14,7 +14,7 @@ export { Pill, type PillTone } from "./pill.tsx";
 export { OutlinePill, PillRow, type OutlinePillProps } from "./pill-row.tsx";
 export { CountPill } from "./count-pill.tsx";
 export { Field, type FieldProps } from "./field.tsx";
-export { Check } from "./check.tsx";
+export { Check, CheckBox } from "./check.tsx";
 export { Switch, SwitchRow } from "./switch.tsx";
 export { Chips, type ChipOption, type ChipsProps } from "./chips.tsx";
 export { SegmentTabs, type SegmentOption } from "./segment-tabs.tsx";

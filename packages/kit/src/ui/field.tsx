@@ -91,7 +91,12 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
             setOn(false);
             onBlur?.();
           }}
-          style={[{ flex: 1, minWidth: 0, minHeight: sz(46), paddingVertical: multiline ? sp(11) : 0, fontSize: Math.max(16, fs(16)), lineHeight: multiline ? fs(24) : undefined, color: c.text, textAlignVertical: multiline ? "top" : "center" }, { outlineStyle: "none", resize: "none" } as object]}
+          style={[
+            { flex: 1, minWidth: 0, minHeight: sz(46), paddingVertical: multiline ? sp(11) : 0, fontSize: Math.max(16, fs(16)), lineHeight: multiline ? fs(24) : undefined, color: c.text, textAlignVertical: multiline ? "top" : "center" },
+            { outlineStyle: "none", resize: "none" } as object,
+            // 多行的：跟著內容長高（最少 rows 行、最多 14 行），不用在小框裡面捲。
+            multiline && ({ fieldSizing: "content", minHeight: fs(24) * rows + sp(22), maxHeight: fs(24) * 14 + sp(22) } as object),
+          ]}
         />
         {clearable && value && !disabled ? (
           <Press label="清空" onPress={() => onChange("")} style={{ padding: 6, marginRight: -6 }}>

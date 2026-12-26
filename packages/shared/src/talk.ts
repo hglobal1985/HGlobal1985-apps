@@ -59,10 +59,10 @@ export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: s
 export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
-export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string } };
+export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string }; /** 很多件可以合成一次送：每一件的 body.ids 接在一起（一起處理時少跑很多趟）。 */ many?: true };
 /** 一件要人處理的事。聊天的「AI助理」和管理中心的「今天」用同一份。 */
 export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string; /** 看圖就能決定的（課程封面、重複的影片…）。 */ pic?: Pic | null };
-export type TodoGroup = { kind: string; label: string; /** 圖示名稱、顏色（登記待辦時給；不給就用預設的）。 */ icon?: string; tint?: string; n: number; items: Todo[] };
+export type TodoGroup = { kind: string; label: string; /** 圖示名稱、顏色（登記待辦時給；不給就用預設的）。 */ icon?: string; tint?: string; n: number; items: Todo[]; /** 很多件要換一頁一起處理的：那一頁的網址（例如 28 張沒有系列的課 → 「全部內容」已經篩好）。 */ link?: string };
 
 /** 主動提醒的一種（後台「今天」和「系統」看得到現在有幾筆、可以關掉）。 */
 export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null };

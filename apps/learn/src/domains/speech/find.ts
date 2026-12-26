@@ -3,7 +3,7 @@
  * 中文每兩個字一組、英文整個字；索引只記哪一分鐘有哪些字，找到以後再打開那一分鐘確認是哪一句。
  * 存的是還沒套詞庫的原文，所以查的時候把正確寫法換回常聽錯的寫法一起找：詞庫改了，索引不用重做。
  */
-import type { SpeechLine, SpeechWord } from "../../shared.ts";
+import { type SpeechWord, speechPlain as plain } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st, write } from "../../kernel/db.ts";
@@ -13,10 +13,6 @@ import { fixerFor, myWords, siteWords } from "./glossary.ts";
 import { PART, lessonsBySrc } from "./src.ts";
 import type { Fixer } from "./words.ts";
 
-/** 標點、空白拿掉（英文單字之間留一格），全部小寫：索引、查詢、找位置用同一套。 */
-export function plain(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, (m, at: number, all: string) => (/[a-z0-9]/.test(all[at - 1] ?? "") && /[a-z0-9]/.test(all[at + m.length] ?? "") ? " " : ""));
-}
 /** 索引用的字。 */
 export function gramsOf(text: string): string[] {
   const out = new Set<string>();
@@ -107,9 +103,6 @@ export async function saidLines(c: Ctx, q: string, n: number): Promise<{ lesson:
   }
   return out;
 }
-/** 這一段逐字稿裡找一句話（影片頁、課程頁的搜尋框，字已經在手上）。 */
-export const linesWith = (lines: readonly SpeechLine[], q: string): SpeechLine[] => (plain(q) ? lines.filter((x) => plain(x[2]).includes(plain(q))) : []);
-
 // ---------- 索引 ----------
 const MANY = 200;
 /** 把還沒放進去的放進索引（工作 speech.find）。 */

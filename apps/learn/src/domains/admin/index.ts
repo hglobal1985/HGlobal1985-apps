@@ -2,6 +2,8 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { type Routes, get, post, put } from "../../kernel/router.ts";
 import { audiencePage, saveAudience } from "./audience.ts";
+import { changeContent } from "./content/change.ts";
+import { contentIds, contentPage, lookContent } from "./content/list.ts";
 import { logPage } from "./log.ts";
 import { oftenPages } from "./often.ts";
 import { findPeople } from "./people.ts";
@@ -19,6 +21,10 @@ const routes: Routes = [
   get("/admin/audience", "page:audience", audiencePage),
   put("/admin/audience", "page:audience", saveAudience),
   post("/admin/audience/say", "page:audience", understandSay),
+  get("/admin/content", "page:library", contentPage),
+  get("/admin/content/ids", "page:library", contentIds),
+  post("/admin/content/look", "page:library", lookContent),
+  post("/admin/content", "page:library", changeContent),
   get("/admin/log", "page:log", logPage),
   get("/admin/people", "super", findPeople),
   get("/admin/often", "page:today", oftenPages),

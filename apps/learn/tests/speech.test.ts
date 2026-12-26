@@ -136,6 +136,7 @@ test("改錯字：總部改了馬上生效、時間不動，可以復原；找�
   assert.equal((await w.as("super").put("/speech/lesson/l-new1/text", fixOf(first, "亂蓋"))).status, 409);
   assert.equal((await w.as("super").post(`/undo/${r.body.undo!.id}`)).status, 200);
   assert.match(w.one("SELECT lines_json FROM transcript_parts WHERE part = 0").lines_json, /包子份/);
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM glossary").n, 0, "那一次自動加的詞也拿出來");
 });
 
 test("會員幫忙改：送出去等審核；採用後馬上換掉、進詞庫、通知他；不採用就不動", async () => {
@@ -158,8 +159,18 @@ test("會員幫忙改：送出去等審核；採用後馬上換掉、進詞庫�
   const today = await w.as("super").get("/admin/today");
   assert.match(JSON.stringify(today.body), /speechfix/);
 
-  assert.equal((await w.as("super").post(`/admin/fixes/${good.id}`, { ok: true })).status, 200);
-  assert.equal((await w.as("super").post(`/admin/fixes/${bad.id}`, { ok: false })).status, 200);
+  const ok = () => w.as("super").post(`/admin/fixes/${good.id}`, { ok: true });
+  const first = await ok();
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  // 按錯了：復原以後回到「等審核」，詞庫也收回來。
+  assert.equal((await w.as("super").post(`/undo/${first.body.undo.id}`)).status, 200);
+  assert.deepEqual([w.one("SELECT COUNT(*) AS n FROM glossary").n, w.one("SELECT state FROM transcript_fixes WHERE id = ?", good.id).state], [0, "wait"]);
+  assert.equal((await ok()).status, 200);
+  const no = () => w.as("super").post(`/admin/fixes/${bad.id}`, { ok: false });
+  const refused = await no();
+  assert.equal((await w.as("super").post(`/undo/${refused.body.undo.id}`)).status, 200, "不採用也可以復原");
+  assert.equal(w.one("SELECT state FROM transcript_fixes WHERE id = ?", bad.id).state, "wait");
+  assert.equal((await no()).status, 200);
   assert.equal((await w.as("super").post(`/admin/fixes/${bad.id}`, { ok: true })).status, 409, "處理過的不能再按");
   await w.settle();
   const now = await speech(w, "newbie", "l-new1");

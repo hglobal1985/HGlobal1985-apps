@@ -2,7 +2,7 @@
  * 逐字稿給人看：教材的一份、雲端檔案的一份，長得一樣（packages/shared/src/speech.ts 的 Speech）。
  * 教材：打得開的人都看得到，只有超級管理員能開始轉。雲端檔案：主人決定要不要做、要不要給看得到檔案的人看。
  */
-import { type Cue, type Speech, type SpeechState, SUMMARY_MAX, cueText, isSuper } from "../../shared.ts";
+import { type Cue, type Speech, type SpeechState, SUMMARY_MAX, clock, cueText, isSuper, speechFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
@@ -81,7 +81,8 @@ export function stateIn(p: Pick<Place, "start" | "end" | "seconds">, r: Row | nu
 }
 
 export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
-  const empty: Speech = { src: p.src, state: "none", ready: 0, total: 0, note: p.can.why, lines: [], summary: "", hidden: p.hidden, can: p.can, minutes: null };
+  const start = p.start ?? 0;
+  const empty: Speech = { src: p.src, start, state: "none", ready: 0, total: 0, note: p.can.why, lines: [], summary: "", hidden: p.hidden, can: p.can, minutes: null };
   if (!p.src) return empty;
   const [r, left] = await Promise.all([rowOf(c, p.src), p.kind === "file" && p.can.run && c.viewer ? leftOf(c, { card: c.viewer }, ["transcribe"]) : null]);
   // 主人今天的分鐘；超級管理員替別人做，不算自己的。
@@ -94,11 +95,17 @@ export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
   const now = stateIn(p, r);
   const lines = now.ready ? await linesOf(c, p.src, { start: p.start, end: p.end, fix: await fixerFor(c, p.owner) }) : [];
   const waiting = r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, r.lane === "batch" ? (await c.settings("speech")).share : 100)) : false;
-  return { src: p.src, ...now, note: now.state === "done" ? "" : r?.stage || r?.note || (waiting ? WAIT_TEXT : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
+  return { src: p.src, start, ...now, note: now.state === "done" ? "" : r?.stage || r?.note || (waiting ? WAIT_TEXT : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
 }
 export const lessonSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await lessonPlace(c));
 export const fileSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await filePlace(c));
 
+/** 下載整份文字檔（前面有時間）；看得到的人才下載得到。開頭的記號讓 Windows 的記事本不會變亂碼。 */
+export async function speechDoc(c: Ctx, p: Place): Promise<Response> {
+  const { lines, start } = await speechAt(c, p);
+  if (!lines.length) return notFound("這份逐字稿");
+  return new Response(`\ufeff${speechFile(lines, (sec) => clock(Math.max(0, sec - start)))}\n`, { headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": "attachment; filename=\"transcript.txt\"", "cache-control": "private, no-store" } });
+}
 /** 開始轉、再試一次、（again）從頭重做一次。 */
 export async function startLesson(c: Ctx): Promise<Speech> {
   const p = await lessonPlace(c);
