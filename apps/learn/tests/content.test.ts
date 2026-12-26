@@ -40,6 +40,8 @@ test("清單：種類、誰能看、狀態、搜尋、照條件全選；中心�
   assert.equal(by["l:l-n1"]!.edit, "/studio/c-night?lesson=l-n1");
   assert.deepEqual(await ids(me, "?who=rank"), ["c:c-rank", "l:l-rank1"]);
   assert.deepEqual(await ids(me, "?state=draft"), ["c:c-draft"]);
+  assert.ok((await ids(me, "?kind=course")).includes("c:c-class"), "活動也是課程");
+  assert.ok((await ids(me, "?kind=event")).every((x) => x.startsWith("c:")) && !(await ids(me, "?kind=event")).includes("c:c-night"));
   assert.deepEqual(await ids(me, `?kind=video&q=${encodeURIComponent("成功之夜 力量")}`), ["l:l-n2"], "課名和教材名都找得到");
   assert.equal((await ids(me, "")).length, all.length);
   assert.deepEqual((await list(me, "?sort=name")).map((x) => x.title), all.map((x) => x.title).sort((a, b) => a.localeCompare(b, "zh-Hant")));

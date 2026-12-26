@@ -1,4 +1,4 @@
-/** 編輯工作室：/studio/<課程編號>、/studio/new?series=&brand=&copy=&kind=。 */
+/** 編輯工作室：/studio/<課程編號>（?lesson=、?block= 直接打開那一支、那一塊）、/studio/new?series=&brand=&copy=&kind=。 */
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -22,25 +22,29 @@ export default function StudioPage() {
   const path = fresh ? withQuery("/studio/new", { series: one(p.series), brand: one(p.brand), copy: one(p.copy), kind: one(p.kind) }) : `/studio/courses/${encodeURIComponent(id)}`;
   return (
     <ThemeProvider look={ADMIN_LOOK}>
-      <Door key={path} path={path} fresh={fresh} />
+      <Door key={path} path={path} fresh={fresh} lesson={one(p.lesson)} block={one(p.block)} />
     </ThemeProvider>
   );
 }
-function Door({ path, fresh }: { path: string; fresh: boolean }) {
+/** 從別的地方（後台「全部內容」）點進來，要直接打開的那一支或那一塊。 */
+type Start = { lesson?: string; block?: string };
+function Door({ path, fresh, ...start }: { path: string; fresh: boolean } & Start) {
   const { c } = useTheme();
   const { state, viewer } = useSession();
   const { data, fail, reload } = useApi<StudioCourse>(viewer ? path : null, { fresh: 0 });
   // 新的一張卡每次重抓都是另一個編號：只用第一次拿到的。
-  if (data) return <Room now={data} fresh={fresh} />;
+  if (data) return <Room now={data} fresh={fresh} {...start} />;
   return (
     <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.background }}>
       {!viewer && state !== "unknown" ? <LoginPrompt title="登入後才能編輯" /> : fail ? <ErrorView fail={fail} onRetry={reload} /> : <Loading />}
     </View>
   );
 }
-function Room({ now, fresh }: { now: StudioCourse; fresh: boolean }) {
+function Room({ now, fresh, lesson, block }: { now: StudioCourse; fresh: boolean } & Start) {
   const [desk] = useState(() => {
     const d = new Desk(now, fresh);
+    if (lesson && now.doc.lessons[lesson]) d.open.set({ on: "lesson", id: lesson });
+    else if (block && now.doc.blocks[block]) d.open.set({ on: "block", id: block });
     const had = fresh ? carry.get() : null;
     if (had) {
       d.know(...had.media);

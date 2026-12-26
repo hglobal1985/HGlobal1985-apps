@@ -51,6 +51,7 @@ export default function WhoSheet({ ids, onDo, onClose }: SheetProps) {
                     {KIND_LABEL[k]}
                   </Text>
                   <SegmentTabs
+                    perRow={4}
                     options={SHOWS}
                     value={kinds[k] ?? SAME}
                     onChange={(v) => {

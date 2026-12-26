@@ -94,9 +94,11 @@ export async function rowMaker(c: Ctx): Promise<(x: Item) => Omit<LibRow, "n">> 
   return (x) => {
     const { course: k, lesson: l, album: a } = x;
     const kind = kindAt(x, today);
+    const at = l || a ? `《${k.title}》` : k.series && k.series.name !== UNSORTED ? k.series.title : (k.hosts.length ? k.hosts : k.brands).map((h) => h.name).join("、") || HEAD_LABEL[k.head];
     return {
       id: x.id, kind, title: x.title, sub: subOf(x, kind), state: k.status, who: whoText(k, (code) => ranks.get(code) ?? code),
-      at: l || a ? `《${k.title}》` : k.series && k.series.name !== UNSORTED ? k.series.title : (k.hosts.length ? k.hosts : k.brands).map((h) => h.name).join("、") || HEAD_LABEL[k.head],
+      // 系列只有一門課、名稱一樣的，不用寫兩次。
+      at: at === x.title ? "" : at,
       pic: l ? lessonPic(l) : a ? sorted(a.shots)[0]!.pic : coverOf(k.art, k.series?.art),
       path: l ? lessonPath(l) : a ? folderPath(a) : k.path,
       edit: `/studio/${k.id}${l ? `?lesson=${l.id}` : a ? `?block=${a.key}` : ""}`,

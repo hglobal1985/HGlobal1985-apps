@@ -2,7 +2,7 @@
 import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { fromPic, Icon, Img, Pill, type PillTone, Press, Text } from "@kit/ui";
+import { CheckBox, fromPic, Img, Pill, type PillTone, Press, Text } from "@kit/ui";
 import { LIB_KIND, LIB_STATE, type LibRow, type LibState } from "@shared/library.ts";
 
 const TONE: Record<LibState, PillTone> = { published: "success", draft: "muted", archived: "warning" };
@@ -21,7 +21,7 @@ export function Line({ x, on, picking, flip, first, last }: LineProps) {
       }}
     >
       <Press role="checkbox" aria-checked={on} label={`${on ? "不選" : "選"}${x.title}`} onPress={flip} style={{ width: sz(large ? 54 : 46), alignSelf: "stretch", alignItems: "center", justifyContent: "center" }}>
-        <Icon name={on ? "ph-check-square-fill" : "ph-square"} size={28} color={on ? c.accent : c.textMuted} />
+        <CheckBox on={on} />
       </Press>
       <Press squeeze="row" label={picking ? `${on ? "不選" : "選"}${x.title}` : `編輯${x.title}`} onPress={() => (picking ? flip() : go(x.edit))} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(10) }}>
         <View style={{ width: sz(large ? 104 : 88), aspectRatio: 16 / 9, borderRadius: 12, overflow: "hidden", backgroundColor: c.surfaceMuted }}>

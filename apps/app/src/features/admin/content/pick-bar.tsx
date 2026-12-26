@@ -15,6 +15,7 @@ const ACTS: { key: ActKey; label: string; icon: IconName }[] = [
 export function PickBar({ n, work, onAct, onSee, onClear }: { n: number; work: Work | null; onAct: (k: ActKey) => void; onSee: () => void; onClear: () => void }) {
   const { c, sz, sp } = useTheme();
   const white = { color: c.onInk };
+  const many = `${n.toLocaleString("en-US")} 個`;
   return (
     <View {...({ dataSet: { in: "up" } } as object)} style={{ alignSelf: "center", width: "100%", maxWidth: 560, minHeight: sz(68), flexDirection: "row", alignItems: "center", backgroundColor: c.ink, borderRadius: 22, paddingLeft: sp(4), paddingRight: sp(6), boxShadow: shadow.float }}>
       {work ? (
@@ -27,9 +28,9 @@ export function PickBar({ n, work, onAct, onSee, onClear }: { n: number; work: W
       ) : (
         <>
           <IconButton icon="ph-x-bold" size={18} color={c.onInk} label="不選了" onPress={onClear} />
-          <Press label={`選了 ${n} 個，看勾了哪些`} onPress={onSee} style={{ flex: 1, minWidth: 0, minHeight: sz(56), justifyContent: "center" }}>
+          <Press label={`選了 ${many}，看勾了哪些`} onPress={onSee} style={{ flex: 1, minWidth: 0, minHeight: sz(56), justifyContent: "center" }}>
             <Text bold lines={1} style={white}>
-              選了 {n.toLocaleString("en-US")} 個
+              {n > 99 ? many : `選了 ${many}`}
             </Text>
           </Press>
           {ACTS.map((a) => (

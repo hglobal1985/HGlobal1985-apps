@@ -11,6 +11,8 @@ export type SheetProps = { ids: readonly string[]; onDo: (steps: LibDo[], say: s
 export function useLook(ids: readonly string[]): LibLook | null {
   const [look, setLook] = useState<LibLook | null>(null);
   useEffect(() => {
+    // 改好以後會清掉勾選，這時面板還在往下滑：不要再問一次空的。
+    if (!ids.length) return;
     let alive = true;
     api<LibLook>("POST", `${CONTENT}/look`, { ids })
       .then((x) => alive && setLook(x))

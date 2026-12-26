@@ -1,12 +1,12 @@
 /** 「全部內容」：全站的課程、影片、檔案、相簿在同一個清單；勾很多個，一次移到別處、改誰能看、改標籤、上下架（計劃書第 43 頁）。 */
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, useMore, withQuery } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, Chips, choiceSheet, EmptyState, ErrorView, Field, flashText, Icon, IconButton, type IconName, lazyPart, List, Press, SkeletonRows, Text } from "@kit/ui";
+import { Card, Chips, choiceSheet, EmptyState, ErrorView, Field, flashText, Icon, IconButton, type IconName, lazyPart, List, Press, SkeletonRows, Text } from "@kit/ui";
 import { LIB_KINDS, LIB_SORT, type LibDo, type LibDone, type LibKind, type LibPage, type LibRow, type LibSort } from "@shared/library.ts";
 import { AdminScreen } from "../screen.tsx";
-import { panel } from "../slots.ts";
 import type { Filter } from "./filter-sheet.tsx";
 import { Line } from "./line.tsx";
 import { type ActKey, PickBar, PickedSheet } from "./pick-bar.tsx";
@@ -15,11 +15,22 @@ import { change, CONTENT, type Work } from "./run.ts";
 const FilterSheet = lazyPart(() => import("./filter-sheet.tsx"));
 const ACT = { move: lazyPart(() => import("./move-sheet.tsx")), who: lazyPart(() => import("./who-sheet.tsx")), tags: lazyPart(() => import("./tag-sheet.tsx")), state: lazyPart(() => import("./state-sheet.tsx")) };
 
+/** 從別的地方帶條件進來：/admin/content?kind=course&series=…（「今天」的「還沒歸到系列的課」）。 */
+const FILTERS = ["state", "who", "cat", "brand", "series", "unit"] as const;
+function useStart() {
+  const p = useLocalSearchParams() as Partial<Record<string, string>>;
+  const filter = Object.fromEntries(FILTERS.flatMap((k) => (p[k] ? [[k, p[k]]] : []))) as Filter;
+  return { kind: (LIB_KINDS.some((x) => x.key === p.kind) ? p.kind : "") as LibKind | "", filter, sign: JSON.stringify([p.kind, filter]) };
+}
 export default function Content() {
+  const start = useStart();
+  return <Room key={start.sign} {...start} />;
+}
+function Room({ kind: kind0, filter: filter0 }: { kind: LibKind | ""; filter: Filter }) {
   const { sp } = useTheme();
   const { large } = useLayout();
-  const [kind, setKind] = useState<LibKind | "">("");
-  const [filter, setFilter] = useState<Filter>({});
+  const [kind, setKind] = useState<LibKind | "">(kind0);
+  const [filter, setFilter] = useState<Filter>(filter0);
   const [sort, setSort] = useState<LibSort>("at");
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -67,8 +78,7 @@ export default function Content() {
       code="library"
       home
       onRefresh={reload}
-      right={large ? <Button icon="ph-plus-bold" label="新增內容" onPress={() => panel.set("add")} /> : null}
-      footer={on.size || work ? <PickBar n={on.size} work={work} onAct={setOpen} onSee={() => setOpen("picked")} onClear={() => setOn(new Set())} /> : null}
+      float={on.size || work ? <PickBar n={on.size} work={work} onAct={setOpen} onSee={() => setOpen("picked")} onClear={() => setOn(new Set())} /> : null}
     >
       <Field kind="search" value={text} onChange={setText} placeholder="找課名、影片、分享人、品牌" clearable />
       <Chips scroll options={[{ key: "", label: "全部" }, ...LIB_KINDS]} value={kind} onChange={setKind} />
@@ -77,7 +87,7 @@ export default function Content() {
         <Text variant="callout" tone="muted" lines={1} style={{ flex: 1 }}>
           {first ? `${total.toLocaleString("en-US")} 個` : ""}
         </Text>
-        {total ? <Tool icon={on.size ? "ph-check-square-fill" : "ph-square"} label="全選" onPress={() => void all()} /> : null}
+        {total ? <Tool icon="ph-list-checks-bold" label="全選" onPress={() => void all()} /> : null}
         <Tool icon="ph-funnel-simple-bold" label={filters ? `篩選 ${filters}` : "篩選"} on={!!filters} onPress={() => setOpen("filter")} />
         <Tool icon="ph-sort-ascending-bold" label={LIB_SORT.find((s) => s.key === sort)!.label} onPress={() => void reorder()} />
       </View>

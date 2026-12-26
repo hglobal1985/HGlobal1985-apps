@@ -11,14 +11,16 @@ type Metric = (typeof METRICS)[number];
 /** cols＝數字格一排幾個（十格，2 或 5 才不會剩一格）。 */
 export function Now({ p, cols }: { p: StatsPage; cols: 2 | 5 }) {
   const [key, setKey] = useState<MetricKey>("people");
-  const { sp } = useTheme();
+  const { sp, big } = useTheme();
+  // 字放很大時一格寬一點，單位才放得下。
+  const n = big ? (cols === 5 ? 2 : 1) : cols;
   const metric = METRICS.find((m) => m.key === key)!;
   return (
     <View style={{ gap: sp(10) }}>
       <Chart key={`${key}:${p.days}`} p={p} m={metric} />
-      <CardGrid cols={cols} gap={8}>
+      <CardGrid cols={n} gap={8}>
         {METRICS.map((m) => (
-          <Tile key={m.key} p={p} m={m} on={m.key === key} onPress={() => setKey(m.key)} narrow={cols === 5} />
+          <Tile key={m.key} p={p} m={m} on={m.key === key} onPress={() => setKey(m.key)} narrow={n === 5} />
         ))}
       </CardGrid>
     </View>

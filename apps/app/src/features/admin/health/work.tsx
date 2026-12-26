@@ -100,7 +100,7 @@ function JobCard({ j }: { j: JobState }) {
               原因：{j.note}
             </Text>
           ) : null}
-          <View style={{ flexDirection: "row", gap: sp(10) }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(10) }}>
             <Button size="small" variant="secondary" loading={busy === "drop"} label="不用做了" onPress={() => void fix("drop")} />
             <Button size="small" icon="refresh" loading={busy === "again"} label="全部再試一次" onPress={() => void fix("again")} />
           </View>
