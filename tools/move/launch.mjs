@@ -207,8 +207,9 @@ const steps = [
 /** 換回舊網站：每一件都可以重做，做到一半停住就再跑一次同一個指令。先讓會員用得到，再抄資料、補送。 */
 async function undo() {
   if (!state.before) throw new Error("還沒開始，沒有東西要換回去");
+  // 沒有停機過（只做了準備）、或上次已經換回去只剩抄資料：網站本來就是舊的，不可以再換到「準備」時記的那一版。
   // 會員中心先回來，行動大學開了才問得到人
-  for (const t of [id, learn, ...(legal ? [legal] : [])]) {
+  for (const t of state.closedAt ? [id, learn, ...(legal ? [legal] : [])] : []) {
     const b = state.before[t.name];
     if (!b?.version) continue;
     await point(t, [[b.version, 100]], "換回舊網站");

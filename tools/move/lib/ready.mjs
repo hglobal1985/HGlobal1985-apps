@@ -13,7 +13,8 @@ import { tryFiles } from "../../../apps/learn/scripts/target.mjs";
 import { ROOT } from "./dbs.mjs";
 
 const NOTE = "上線前先試傳，沒有給任何人用";
-const get = (url) => fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" }).catch(() => null);
+/** 和上線後的自動檢查（smoke.mjs）用同一個名字去打：這個名字會不會被網域的防護擋下來，停機以前就要知道。 */
+const get = (url) => fetch(url, { headers: { "user-agent": "hg-deploy-check" }, signal: AbortSignal.timeout(20_000), redirect: "manual" }).catch(() => null);
 export const answer = async (url) => (await get(url))?.status ?? 0;
 /** 繳作業、點餐：上線的最後一步也會看它們打不打得開。 */
 export const OTHERS = ["https://homework.hglobal1985.com/", "https://join.hglobal1985.com/"];

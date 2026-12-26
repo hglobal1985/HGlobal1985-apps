@@ -85,7 +85,8 @@ test("旗標打錯、後面少寫內容：什麼都還沒做就停；演練的�
 
 test("停機以前就擋下來：新版傳不上去、少了機密、這台機器打不開正式網站、最前面那一層接不到", async () => {
   const bad: [RegExp, (c: Cloud) => void][] = [
-    [/打不開 .*login/, (c) => (c.before = (a) => (a.url.href === `${ID}/login` ? { status: 403 } : undefined))],
+    // 自動檢查用的名字被網域的防護擋下來
+    [/打不開 .*login/, (c) => (c.before = (a) => (a.url.href === `${ID}/login` && a.headers["user-agent"] === "hg-deploy-check" ? { status: 403 } : undefined))],
     [/少了 1 個舊網站在用的設定：MUX_TOKEN/, (c) => (c.drop = "MUX_TOKEN")],
     [/apps\/|Command failed/, (c) => (c.refuse = "versions upload")],
     [/接不到網域/, (c) => (c.before = (a) => (a.url.href.startsWith(`${LEARN}/_hg/`) ? { headers: { "content-type": "text/html" }, body: "舊網站" } : undefined))],
@@ -204,6 +205,17 @@ test("停機中換回舊網站：程式、排程、路由都回到停機前那�
   const next = await w.launch(dir, "--now");
   assert.equal(next.code, 0, next.out);
   assert.equal(state(w.cloud), "開開");
+});
+
+test("還沒停機就要換回去：舊網站本來就開著，不可以倒退到「準備」時記的那一版；準備時放的那條路由收掉", async () => {
+  const dir = w.fresh();
+  assert.equal((await w.launch(dir, "--to", "準備")).code, 0);
+  assert.equal(w.cloud.routes.length, 1);
+  const now = w.cloud.updateOld();
+  const r = await w.launch(dir, "--undo");
+  assert.equal(r.code, 0, r.out);
+  assert.equal(w.cloud.live("learn").id, now);
+  assert.deepEqual([state(w.cloud), w.cloud.routes.length], ["舊舊", 0]);
 });
 
 test("開放以後：不可以重抄（會拿掉會員剛寫的）；換回舊網站會先留一份，外面送來的通知改送給舊網站", async () => {
