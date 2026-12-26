@@ -4,11 +4,18 @@ import { get, post } from "../../kernel/router.ts";
 import { twDay } from "../../shared.ts";
 import { homePage, quoteOf, water } from "./page.ts";
 import { tables } from "./tables.ts";
-import { previewTasks } from "./tasks.ts";
+import { badgeTargets } from "../achieve/badges.ts";
+import { previewTasks, taskOptions } from "./tasks.ts";
 
 export const home: Domain = {
   name: "home",
   tables,
-  routes: [get("/home", "guest", homePage), post("/home/water", "member", water, { calm: true }), post("/admin/tasks/preview", "page:tasks", previewTasks)],
+  routes: [
+    get("/home", "guest", homePage),
+    post("/home/water", "member", water, { calm: true }),
+    get("/admin/tasks/options", "page:tasks", taskOptions),
+    get("/admin/tasks/targets", "page:tasks", badgeTargets),
+    post("/admin/tasks/preview", "page:tasks", previewTasks),
+  ],
   report: { quote: async (b) => quoteOf((await b.settings("quotes")).list, twDay(b.ms)) },
 };
