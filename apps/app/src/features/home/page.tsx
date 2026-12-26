@@ -16,6 +16,7 @@ import type { HomePage as Page, HomeResume, HomeTask } from "@shared/walk/home.t
 import { useAgain, useAway } from "@/shell/again.ts";
 import { TabRight } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
+import { NameCard } from "../me/name-card.tsx";
 import { Grove, Heads, Quote, Steps, TreeSheet } from "./parts.tsx";
 import { SayCard } from "./say-card.tsx";
 
@@ -64,6 +65,9 @@ export default still(function HomePage() {
 });
 function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater: () => void; onTree: () => void }) {
   const { sp, simple } = useTheme();
+  const { viewer } = useSession();
+  // 名片放在這一段的最後：一打開先看到的還是小樹和接著看，伺服器先畫好的那一份也不會跳。
+  const card = viewer ? <NameCard who={viewer} /> : null;
   const [first, ...more] = d.resume;
   const shelf = (key: string, title: string, icon: IconName, tint: string, href: string, children: HomeShelf["children"]): HomeShelf => ({ key, title, icon, tint, href, children });
   const cards = (list: Page["soon"]) => (
@@ -99,7 +103,7 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
         now={first ? <SkinPart part="continue" title={first.tile.title} sub={leftText(first)} cover={first.tile.pic?.src ?? null} progress={first.pct / 100} href={first.tile.path} /> : null}
         today={<SkinPart part="today" items={d.tasks.map(itemOf)} />}
         more={
-          simple ? null : (
+          simple ? card : (
             <>
               {d.quote ? <Quote text={d.quote} /> : null}
               {d.grove ? <Grove grove={d.grove} /> : null}
@@ -108,6 +112,7 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
                   <ListRow icon="ph-trophy-fill" title="排行榜" subtitle="看看這個星期誰最用功" href="/rank" />
                 </Card>
               ) : null}
+              {card}
             </>
           )
         }

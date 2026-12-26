@@ -13,6 +13,7 @@ import { count } from "@shared/text.ts";
 import type { ShotInfo } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { player } from "../play/player/store.ts";
+import { AddSheet } from "../lists/add.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 
 const Info = lazyPart(() => import("./info"));
@@ -53,7 +54,7 @@ export default function PhotoViewer({ shots, start, onClose, onIndex, more, albu
 function Tools({ shot, more }: { shot: ViewShot; more: (MenuItem | null | false)[] }) {
   const { c } = useTheme();
   const { data } = useApi<ShotInfo>(`/photos/${shot.id}`);
-  const [open, setOpen] = useState<"info" | "share" | null>(null);
+  const [open, setOpen] = useState<"info" | "share" | "list" | null>(null);
   useEffect(() => void api("POST", "/view", { kind: "photo", id: shot.id }).catch(() => undefined), [shot.id]);
   return (
     <View style={{ flexDirection: "row" }}>
@@ -68,12 +69,13 @@ function Tools({ shot, more }: { shot: ViewShot; more: (MenuItem | null | false)
         }}
       />
       {shot.path ? <IconButton icon={shareIcon()} label="分享" color={c.textOnAccent} onPress={() => setOpen("share")} /> : null}
-      <Menu items={more} color={c.textOnAccent} />
+      <Menu items={[{ label: "加入清單", icon: "add-circle-outline", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
       {open === "info" ? (
         <BottomSheet title="照片資訊" onClose={() => setOpen(null)}>
           <Info data={data} />
         </BottomSheet>
       ) : null}
+      {open === "list" ? <AddSheet what={{ kind: "photo", id: shot.id }} title={shot.title} onClose={() => setOpen(null)} /> : null}
       {open === "share" && shot.path ? <ShareSheet title={shot.title} url={shot.path} onClose={() => setOpen(null)} /> : null}
     </View>
   );

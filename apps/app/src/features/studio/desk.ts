@@ -152,7 +152,7 @@ export class Desk {
     const { can, locked } = this.course.get();
     if (locked[k]) return locked[k];
     if (!can.course) return "這張卡的資料由總部或主辦中心編輯";
-    return OWNER_FIELDS.has(k) && !can.owner ? "只有杜杜龍可以改" : undefined;
+    return OWNER_FIELDS.has(k) && !can.owner ? "只有超級管理員可以改" : undefined;
   }
   whyLesson(id: string, k?: keyof LessonDoc): string | undefined {
     const { can } = this.course.get();

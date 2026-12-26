@@ -3,16 +3,15 @@ import { useMore, withQuery } from "@kit/data";
 import { CardRow, CourseTile, LessonLine } from "@kit/content";
 import { EmptyState, ErrorView, List, LoadingRow, Screen, Section, shareIcon, shareLink, SkeletonRows, TopBarButton } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
-import { PICK_KINDS, type PickKind, type PickPage as Page } from "@shared/walk/find.ts";
+import { pickHref, PICK_KINDS, type PickKind, type PickPage as Page } from "@shared/walk/find.ts";
 import { AddButton } from "../lists/add.tsx";
-import { pickHref } from "./pick-sheet.tsx";
 
 export default function PickPage({ kind, value }: { kind: PickKind; value: string }) {
   const { items, first, fail, loading, more, loadingMore, reload } = useMore<LessonRow>(withQuery("/find/pick", { kind, value }));
   const page = first as Page | undefined;
   const name = page?.label || (kind === "cat" || kind === "title" ? value : PICK_KINDS[kind]);
   return (
-    <Screen title={name} subtitle={`依${PICK_KINDS[kind]}找`} up="/find" width="wide" onRefresh={reload} right={<TopBarButton icon={shareIcon()} label="分享" onPress={() => shareLink({ title: name, url: pickHref(kind, value) })} />}>
+    <Screen title={name} subtitle={`依${PICK_KINDS[kind]}找`} up="/find" width="wide" onRefresh={reload} right={<TopBarButton icon={shareIcon()} label="分享" onPress={() => shareLink({ title: name, url: page?.path ?? pickHref(kind, value) })} />}>
       {loading ? (
         <SkeletonRows count={8} />
       ) : !page ? (

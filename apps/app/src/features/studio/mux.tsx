@@ -6,6 +6,7 @@ import { useTheme } from "@kit/theme";
 import { EmptyState, ErrorView, Field, Icon, Img, List, Press, SkeletonRows, Text } from "@kit/ui";
 import type { MuxItem, MuxPage } from "@shared/cover-ai.ts";
 import { clock, dayText } from "@shared/time.ts";
+import { Center } from "./cover-tile.tsx";
 
 export function MuxList({ onPick, right }: { onPick: (x: MuxItem) => void; right?: (x: MuxItem) => ReactNode }) {
   const { sp } = useTheme();
@@ -39,7 +40,7 @@ function Row({ x, onPick, right }: { x: MuxItem; onPick: (x: MuxItem) => void; r
     <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border }}>
       <Press squeeze="row" disabled={!!x.why} label={`${x.title}，${x.why ?? sub}`} onPress={() => onPick(x)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>
         <View style={{ width: 112, opacity: x.why ? 0.5 : 1 }}>
-          <Img src={x.pic} w={130} ratio={16 / 9} radius={10} fallback={<Icon name="ph-film-strip-fill" size={24} color={c.textMuted} />} />
+          <Img src={x.pic} w={130} ratio={16 / 9} radius={10} fallback={<Center><Icon name="ph-film-strip-fill" size={24} color={c.textMuted} /></Center>} />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text variant="callout" bold lines={2} tone={x.why ? "muted" : "default"}>

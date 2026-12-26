@@ -54,9 +54,11 @@ export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤�
 /** 依分類、品牌、獎銜、職稱挑：每一種有哪些選項、各有幾筆。 */
 export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", title: "職稱" } as const;
 export type PickKind = keyof typeof PICK_KINDS;
+export const pickHref = (kind: PickKind, value: string): string => `/find?by=${kind}&value=${encodeURIComponent(value)}`;
 export type PickGroup = { kind: PickKind; items: { value: string; label: string; n: number }[] };
 /** GET /find/pick?cat=…：那一種的課和教材，新的在上面。 */
-export type PickPage = { kind: PickKind; value: string; label: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
+/** path＝分享出去的網址：分類有短網址就用短的。 */
+export type PickPage = { kind: PickKind; value: string; label: string; path: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
 
 /** 內容照種類分：品牌頁、課程頁的標籤。 */
 export const ROW_KINDS = { video: "影片", audio: "聲音", pdf: "PDF", image: "圖片", file: "檔案", link: "連結" } as const;

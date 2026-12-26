@@ -192,8 +192,8 @@ export async function refresh(...prefixes: string[]): Promise<void> {
   const who = person.get();
   await client.invalidateQueries({ predicate: ({ queryKey: k }) => k[0] === who && typeof k[2] === "string" && prefixes.some((p) => underPath(k[2] as string, p)) });
 }
-/** 正在看的全部重抓（網路回來了）。 */
-export const refreshAll = (): void => void client.refetchQueries({ type: "active" });
+/** 正在看的全部重抓（網路回來了、往下拉）。 */
+export const refreshAll = (): Promise<void> => client.refetchQueries({ type: "active" });
 /** 直接看記憶體裡有沒有（點清單進內頁時，先用清單上的那一份把標題畫出來）。 */
 export const peek = <T>(path: string): T | undefined => client.getQueryData<T>(keyOf(path));
 /** 把已經拿到的資料放進去（伺服器在別的回應裡順便給的）。 */

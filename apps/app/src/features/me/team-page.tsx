@@ -103,6 +103,7 @@ function Flower({ who, sent }: { who: Lead["who"]; sent: boolean }) {
   return <IconButton icon={sent || busy ? "flower" : "flower-outline"} color={sent || busy ? c.danger : c.accentText} size={28} label={sent ? `今天送過花給${who.name}了` : `送花給${who.name}`} disabled={busy} onPress={sent ? () => flashText("今天送過了，明天再送") : () => void give()} />;
 }
 function MateRow({ mate: { who, state, learn, flower }, onSend }: { mate: Mate; onSend: () => void }) {
+  const { big } = useTheme();
   const [busy, setBusy] = useState(false);
   const ask = async () => {
     setBusy(true);
@@ -135,7 +136,7 @@ function MateRow({ mate: { who, state, learn, flower }, onSend }: { mate: Mate; 
       onPress={state === "ok" ? () => go(`${TEAM}/${who.id}`) : undefined}
       right={
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          {state === "ok" ? <Flower who={who} sent={flower} /> : state === "ask" ? <Pill label="等他同意" /> : <Button size="small" variant="secondary" label="陪他一起學" loading={busy} onPress={() => void ask()} />}
+          {state === "ok" ? <Flower who={who} sent={flower} /> : state === "ask" ? <Pill label="等他同意" /> : <Button size="small" variant="secondary" label={big ? "一起學" : "陪他一起學"} loading={busy} onPress={() => void ask()} />}
           <Menu
             label={`${who.name}：更多`}
             items={[

@@ -41,7 +41,7 @@ export function useOffline(): boolean {
   useApi(old && net ? "/version" : null, { poll: 20, fresh: 0 });
   const before = useRef(old);
   useEffect(() => {
-    if (before.current && !old) refreshAll();
+    if (before.current && !old) void refreshAll();
     before.current = old;
   }, [old]);
   return old || !net;

@@ -46,7 +46,7 @@ export type SaveIn = {
   by: string;
   note: string;
 };
-export type SaveOut = { list: Stmt[]; edits: Edits; ver: number; lines: string[]; /** 不再用到的檔案（存好以後交給 dropFiles）。 */ gone: string[]; /** 要馬上抓縮圖的教材。 */ takes: string[] };
+export type SaveOut = { list: Stmt[]; edits: Edits; ver: number; lines: string[]; /** 不再用到的檔案（存好以後交給 dropFiles）。 */ gone: string[]; /** 有新放進來的檔案：可以開始做封面和文字了。 */ filed: boolean; /** 要馬上抓縮圖的教材。 */ takes: string[] };
 /** edits 是空的＝沒有任何改變，不用存。before＝要先做的（新增的人）。 */
 export function saveStmts(b: Base, cat: Catalog, x: SaveIn, before: (Stmt | null)[] = []): SaveOut {
   const { db } = b;
@@ -122,7 +122,7 @@ export function saveStmts(b: Base, cat: Catalog, x: SaveIn, before: (Stmt | null
   const had = new Set(cur ? keysOf(cur.doc) : []);
   list.push(keepFiles(b, keys.filter((k) => !had.has(k)))); // 復原、恢復舊版本：已經丟進回收桶的拿回來
   list.push(auditBy(b, x.by, cur ? "course.update" : "course.create", "course", id, cur ? lines.join("；") : c.title), bump(db, "catalog"));
-  return { list: list.filter((s): s is Stmt => !!s), edits, ver, lines, gone: [...had].filter((k) => !kept.has(k)), takes };
+  return { list: list.filter((s): s is Stmt => !!s), edits, ver, lines, gone: [...had].filter((k) => !kept.has(k)), filed: files.some((f) => f.hash), takes };
 }
 
 /** 新的檔案編號在瀏覽器就取好（重送不會變成兩份）；撞到別張卡的才換新的。 */

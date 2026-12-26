@@ -22,7 +22,8 @@ export function TextCover({ title, tint, w, h, top = 0 }: { title: string; tint?
   const size = fitBlock(title, box.w - pad * 2, box.h - pad * 2 - top, Math.min(44, box.w * 0.125), 10);
   return (
     <View onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: pad, paddingTop: pad + top, backgroundColor: bg }}>
-      <Text fixed bold center style={{ color: ink, fontSize: size, lineHeight: size * 1.25 }}>
+      {/* 課名長到最小的字也放不下（例如整篇貼文當標題）：放得下幾行就幾行，不可以被外框切掉半個字。 */}
+      <Text fixed bold center lines={Math.max(1, Math.floor((box.h - top - 4) / (size * 1.25)))} style={{ color: ink, fontSize: size, lineHeight: size * 1.25 }}>
         {title}
       </Text>
     </View>

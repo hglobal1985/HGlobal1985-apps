@@ -72,7 +72,7 @@ export const APPLY_GROUPS = [
   { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
   { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },
-  { key: "more", label: "其他", fields: ["hosts", "guidance", "chapterCovers", "blockPhotos", "showDates"] },
+  { key: "more", label: "其他", fields: ["hosts", "guidance", "showDates"] },
   { key: "status", label: "上架", fields: ["status"] },
 ] as const;
 /** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */
@@ -104,5 +104,5 @@ export type EditorRow = { member: string; name: string; avatar: string | null; r
 /** GET /studio/editors：units＝這個人可以管的中心（總部是全部）。 */
 export type EditorsPage = { items: EditorRow[]; units: { id: string; name: string }[] };
 export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
-/** 短網址：網址第一段（系列、中心）。old＝以前的名稱，永遠轉到現在的。 */
-export type SlugRow = { kind: "series" | "center"; id: string; name: string; slug: string; old: string[] };
+/** 短網址：網址第一段（系列、中心、分類）。分類沒有編號，id 就是它的名字。old＝以前的名稱，永遠轉到現在的。 */
+export type SlugRow = { kind: "series" | "center" | "cat"; id: string; name: string; slug: string; old: string[] };

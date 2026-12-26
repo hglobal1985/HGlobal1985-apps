@@ -10,6 +10,7 @@ import { BinSheet } from "./bin-sheet.tsx";
 import { LevelSheet } from "./level-sheet.tsx";
 import { Forever, QuotaFolds, QuotaRing } from "./quota.tsx";
 import { TermsList } from "./terms.tsx";
+import { TidySheet } from "./tidy-sheet.tsx";
 import { useUnbind } from "./unbind.ts";
 
 const SIZES = ["一張", "大", "一般", "小", "最小"];
@@ -23,6 +24,7 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
   const { data: mine } = useApi<LockerMine>(info.mine ? MINE : null, { fresh: 60 });
   const [pick, setPick] = useState<DefaultFor | null>(null);
   const [bin, setBin] = useState(false);
+  const [tidy, setTidy] = useState(false);
   const unbind = useUnbind();
   const why = info.mine ? undefined : "只有主人可以設定";
   const stuck = why ?? (info.fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined);
@@ -53,6 +55,7 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
           </Text>
         </FormBlock>
         <FormBlock title="管理">
+          <SheetRow icon="pie-chart-outline" title="整理空間" subtitle="每一類佔多少、重複的、很久沒打開的" chevron disabled={!info.edit} why={info.edit ? undefined : "只有主人可以整理"} onPress={() => setTidy(true)} />
           <SheetRow icon="trash-outline" title="回收桶" subtitle="刪掉的檔案留 30 天，可以拿回來" chevron disabled={!info.edit} why={info.edit ? undefined : "只有主人可以打開"} onPress={() => setBin(true)} />
           <SheetRow icon="link-outline" title="解除 LINE 綁定" disabled={!!bound} why={bound} onPress={() => void unbind()} />
         </FormBlock>
@@ -68,6 +71,7 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
         </FormBlock>
       </View>
       {pick ? <LevelSheet title={`${FOR[pick].title}，預設誰看得到`} now={{ level: now(pick)?.level ?? (pick === "line" ? "public" : null) }} from={{ new: pick }} ask={pick === "upload" ? { on: !now("upload"), onPick: () => void setDefault("upload", null) } : undefined} onPick={(to) => void setDefault(pick, to)} onClose={() => setPick(null)} /> : null}
+      {tidy ? <TidySheet owner={info.who.id} onClose={() => setTidy(false)} /> : null}
       {bin ? <BinSheet owner={info.who.id} onClose={() => setBin(false)} /> : null}
     </BottomSheet>
   );

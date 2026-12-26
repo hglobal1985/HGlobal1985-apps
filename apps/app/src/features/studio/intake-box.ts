@@ -8,13 +8,14 @@
 import { api, errorText } from "@kit/data";
 import { createStore } from "@kit/store";
 import { flashText, type Picked } from "@kit/ui";
-import { type FoundList, listLink } from "@shared/imports.ts";
+import type { DepotFile } from "@shared/depot.ts";
+import { canLeave, type FoundList, listLink, outside } from "@shared/imports.ts";
 import { linksIn } from "@shared/links.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import type { LessonDoc } from "@shared/studio.ts";
 import type { CloudFile } from "../files/google-drive-types.ts";
 import { type ListPlan, type Load, planOf } from "./imports/pour.ts";
-import { lessonOf, readFile, readLink } from "./intake.ts";
+import { depotProbe, lessonOf, readFile, readLink } from "./intake.ts";
 
 type Got = { probe: Probe; lesson: LessonDoc };
 export type Item = {
@@ -31,6 +32,8 @@ export const MAX_ITEMS = 300;
 
 export class IntakeBox {
   readonly items = createStore<readonly Item[]>([]);
+  /** 單支的 YouTube、乾淨世界影片要不要直接在網站上播（整份清單有自己的設定）。 */
+  readonly inApp = createStore(true);
   private jobs = new Map<string, Run>();
   private stops = new Map<string, AbortController>();
   private done = new Map<string, () => void>();
@@ -82,6 +85,10 @@ export class IntakeBox {
   }
   files(list: readonly Picked[]): void {
     for (const p of list) this.push(p.name, (signal, onProgress) => one(readFile(p, { signal, onProgress })), { pic: /^image\//.test(p.type) ? p.uri : undefined }, p.forget);
+  }
+  /** 從檔案庫挑的：只放一個連結，檔案還是那一份，換了新的這裡也跟著換。 */
+  depot(f: DepotFile): void {
+    this.push(f.name, () => one(Promise.resolve(depotProbe(f))), { pic: f.pic?.src });
   }
   /** 從自己的 Google 雲端硬碟挑的：先從 Google 拿下來，再傳到我們這邊。 */
   cloud(list: readonly CloudFile[]): void {
@@ -151,6 +158,7 @@ export class IntakeBox {
     const list = this.items.get().filter((x) => x.on);
     const got = list.flatMap((x) => (x.got ? [x.got] : []));
     const lists = list.flatMap((x) => (x.plan ? [x.plan] : []));
-    return { lessons: got.map((x) => x.lesson), media: [...got.map((x) => x.probe.media), ...lists.flatMap((p) => p.found.items.map((i) => i.media))].filter((m) => !!m), lists };
+    const inApp = this.inApp.get();
+    return { lessons: got.map((x) => (!inApp && canLeave(x.probe.media) ? outside(x.lesson, x.probe.media!) : x.lesson)), media: [...got.map((x) => x.probe.media), ...lists.flatMap((p) => p.found.items.map((i) => i.media))].filter((m) => !!m), lists };
   }
 }

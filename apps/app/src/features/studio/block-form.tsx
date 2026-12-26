@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, lazyPart, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
 import { FULL, groupsOf, LIMITS } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
@@ -14,19 +14,23 @@ import { Many } from "./many.tsx";
 import { Group, Hint, useOptions } from "./parts.tsx";
 import { picOf } from "./pics.ts";
 
+const BlockPhotos = lazyPart(() => import("../albums/block-photos"));
 export function BlockForm({ id }: { id: string }) {
   const desk = useDesk();
   const { sp } = useTheme();
   const b = useDoc((d) => d.blocks[id]);
   const order = useDoc((d) => d.order);
   const theme = useDoc((d) => d.course.series);
+  const can = useDoc((d) => d.course.blockPhotos);
   const options = useOptions();
   const { linked, usedBy } = desk.course.use();
   const bad = desk.problems.use((l) => l.find((p) => p.path === `b:${id}.link`)?.text);
   const [pick, setPick] = useState(false);
+  const [photos, setPhotos] = useState(false);
   if (!b) return null;
   const n = groupsOf(order).find((g) => g.block === id)?.lessons.length ?? 0;
   const from = b.link ? linked[b.link] : undefined;
+  const noPhotos = b.link ? "內容來自別張卡，照片請到那張卡放" : can ? undefined : "這張卡沒有開放（超級管理員在「外觀」打開「區塊可以放照片」）";
   return (
     <View style={{ gap: sp(20) }}>
       <Field label="區塊名稱" value={b.title} onChange={(title) => desk.block(id, { title })} max={LIMITS.title} placeholder="例如：第一天、產品示範（可以空白）" autoFocus={!b.title && !n} />
@@ -36,6 +40,7 @@ export function BlockForm({ id }: { id: string }) {
       <Group title="區塊的海報和封面">
         <ArtField id={desk.id} place="cover" art={{ edm: b.poster, cover: b.cover, rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
       </Group>
+      <SheetRow icon="ph-images-bold" title="活動照片和短片" subtitle={noPhotos ? undefined : "放了就會出現在課程頁，不用等發布"} chevron disabled={!!noPhotos} why={noPhotos} onPress={() => setPhotos(true)} />
       <Group title="內容來自別張卡" hint={bad}>
         {b.link ? (
           <>
@@ -53,6 +58,7 @@ export function BlockForm({ id }: { id: string }) {
         <SheetRow icon="ph-arrow-down-bold" title="整個區塊往下移" onPress={() => stepBlock(desk, id, 1)} />
         <SheetRow icon="ph-trash-bold" title="刪除區塊" danger onPress={() => (n ? desk.dropping.set(id) : removeBlock(desk, id, null))} />
       </View>
+      {photos ? <BlockPhotos id={id} title={b.title} onClose={() => setPhotos(false)} /> : null}
       {pick ? (
         <BottomSheet title="連到哪一個區塊" tall scroll={false} onClose={() => setPick(false)}>
           <CardBlocks path="/studio/cards?for=link" skip={desk.id} linkable onPick={(_, block) => desk.block(id, { link: block })} />

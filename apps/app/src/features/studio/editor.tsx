@@ -7,7 +7,7 @@ import { View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go } from "@kit/layers";
 import { BoxWidth, shadow, useLayout, useSetFloor, useTheme } from "@kit/theme";
-import { Button, Icon, IconButton, lazyPart, Press, Screen, Text } from "@kit/ui";
+import { Button, Icon, IconButton, lazyPart, Press, Screen, SpecialRules, Text } from "@kit/ui";
 import type { StudioCourse } from "@shared/studio.ts";
 import { agoText } from "@shared/time.ts";
 import { act, removeLessons } from "./actions.ts";
@@ -57,15 +57,22 @@ function One({ kept, onBack, onMade, onVersions }: Part) {
   useSetFloor(sz(52) + sp(20) + safe.bottom);
   return (
     <>
-      <Screen title={`編輯：${title || "新的卡片"}`} bar={false} bare gap={sp(4)} scrollRef={box} hero={<Cover onBack={onBack} />} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : <Send onMade={onMade} />}>
+      <Screen title={`編輯：${title || "新的卡片"}`} onRefresh={false} bar={false} bare gap={sp(4)} scrollRef={box} hero={<Cover onBack={onBack} />} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : <Send onMade={onMade} />}>
         {kept ? <KeptBar kept={kept} /> : null}
         <Tools onVersions={onVersions} />
+        <Special />
         <Title />
         <Content />
       </Screen>
       <PanelSheet />
     </>
   );
+}
+/** 這張卡跟別的不一樣的地方；沒有就不佔位子。 */
+function Special() {
+  const { sp } = useTheme();
+  const rules = useDesk().course.use((x) => x.special);
+  return rules.length ? <View style={{ paddingHorizontal: sp(12), paddingTop: sp(6), paddingBottom: sp(4) }}><SpecialRules rules={rules} /></View> : null;
 }
 /** 「3 項修改・還沒發布」、復原、重做、更多。 */
 function Tools({ onVersions }: { onVersions: () => void }) {
@@ -160,8 +167,9 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
       <View style={{ paddingTop: safe.top, backgroundColor: c.surface, boxShadow: shadow.bar, zIndex: 1 }}>
         <View style={{ minHeight: sz(66), flexDirection: "row", alignItems: "center", gap: sp(6), paddingHorizontal: sp(10) }}>
           <IconButton icon="ph-x-bold" label="離開編輯" onPress={onBack} />
+          {/* 窄的時候放不下課名，下面本來就看得到。 */}
           <Text variant="headline" lines={1} style={{ flex: 1, minWidth: 0 }}>
-            {title || "新的卡片"}
+            {width < 1000 ? "" : title || "新的卡片"}
           </Text>
           <Status inline />
           <Steps />
@@ -172,8 +180,9 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
       <View style={{ ...col, flexDirection: "row" }}>
         <View style={col}>
           <BoxWidth.Provider value={left}>
-            <Screen title={`編輯：${title || "新的卡片"}`} bar={false} width="read" bare gap={sp(4)} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : undefined}>
+            <Screen title={`編輯：${title || "新的卡片"}`} onRefresh={false} bar={false} width="read" bare gap={sp(4)} footer={picking ? <PickBar onDrop={(ids) => removeLessons(desk, ids)} /> : undefined}>
               {kept ? <KeptBar kept={kept} /> : null}
+              <Special />
               <View style={{ padding: sp(12), paddingBottom: sp(6), flexDirection: beside ? "row" : "column", alignItems: beside ? "center" : "stretch" }}>
                 <View style={{ borderRadius: 20, overflow: "hidden", width: beside ? 360 : undefined }}>
                   <Cover />

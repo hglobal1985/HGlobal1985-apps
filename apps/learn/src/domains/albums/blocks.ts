@@ -4,7 +4,7 @@ import { st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import type { Photo } from "../../shared.ts";
+import type { BlockPhotos, Photo } from "../../shared.ts";
 import type { Block } from "../catalog/index.ts";
 import { canEditCenter } from "../centers/page.ts";
 import { newKey } from "../media/keys.ts";
@@ -18,15 +18,17 @@ async function editable(c: Ctx): Promise<Block> {
   return reach.course(b.course).edit ? b : fail(403, "forbidden", "只有可以改這門課的人能放照片");
 }
 /** GET /blocks/:id/photos */
-export async function blockPhotos(c: Ctx): Promise<{ items: Photo[]; edit: boolean }> {
-  const [b, g, reach] = await Promise.all([blockOf(c), c.gate(), c.reach()]);
+export async function blockPhotos(c: Ctx): Promise<BlockPhotos> {
+  const [b, g, reach, s] = await Promise.all([blockOf(c), c.gate(), c.reach(), c.settings("album")]);
   const edit = reach.course(b.course).edit;
   if (!edit && !g.block(b).open) return fail(403, "locked", g.block(b).text || "這一段還不能看");
-  return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit };
+  return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit, clip: { sec: s.videoSec, mb: s.videoMb } };
 }
 /** POST /blocks/:id/photos?info=：內容就是照片本身。 */
 export async function addBlockPhoto(c: Ctx): Promise<{ photo: Photo; undo: UndoInfo }> {
   const b = await editable(c);
+  // 試行的功能：超級管理員在課程的「外觀」打開的卡才能放（杜杜龍 2026-11-24：不可擅自開放其他課程）。
+  if (!b.course.blockPhotos) return fail(409, "photos_off", "這張卡還沒有開放放照片，請超級管理員在「外觀」打開「區塊可以放照片」並發布");
   if ((await photosOf(c, "block", [b.id])).length >= MAX) return fail(409, "photos_full", `一段最多放 ${MAX} 張照片`);
   const p = await newPhoto(c, c.me.id, await c.req.arrayBuffer(), { kind: "block", target: b.id, use: "photo", info: c.q("info") });
   const back = undoable(c, "albums.photo", "已加照片", { drop: p.id, put: null });

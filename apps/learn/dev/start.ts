@@ -76,6 +76,9 @@ export async function startDev(o: DevOptions) {
   } as unknown as Env;
   // 名冊客戶端跟正式站一樣，一個請求開一份：一直用同一份，改了名字、換了大頭照會看不到。
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page });
+  // 有開本機的轉檔服務（apps/convert/server.py）就用真的：CONVERT_URL=http://127.0.0.1:8858
+  const convert = process.env.CONVERT_URL;
+  if (convert) env.CONVERT = { fetch: (url: string, init?: RequestInit) => fetch(String(url).replace("https://convert", convert), { ...init, duplex: "half" } as RequestInit) } as never;
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
   if (!o.data) await seedSpeech(env), await seedPreviews(env), await seedAsk(env), await seedCovers(env);

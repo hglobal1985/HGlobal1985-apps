@@ -5,7 +5,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { pickOwner } from "../../kernel/at.ts";
 import { unitById, unitsList } from "../../kernel/org.ts";
-import { type At, MEMBER_CODE, NOWHERE, type Unit, plain } from "../../shared.ts";
+import { type At, MEMBER_CODE, NOWHERE, type Unit, pickHref, plain } from "../../shared.ts";
 import { brandPath, centerPath, courseAt, seriesPath, slugKey } from "../catalog/index.ts";
 import type { Catalog, Course, Series } from "../catalog/types.ts";
 import { allOf } from "../people/who.ts";
@@ -105,6 +105,7 @@ export async function resolveAt(c: Ctx, path: string, search = ""): Promise<At> 
   if (s?.kind === "series" && cat.series.has(s.id)) return series(cat.series.get(s.id)!);
   if (s?.kind === "center") return center((await unitById(c, s.id)) ?? { id: s.id, name: "" });
   if (s?.kind === "person") return person(s.id);
+  if (s?.kind === "cat") return { ...NOWHERE, to: pickHref("cat", s.id) };
   return ask([]);
 }
 
