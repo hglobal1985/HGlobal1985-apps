@@ -14,7 +14,7 @@ const SEEN = [
 
 export default {
   name: "admin",
-  after: ["people", "catalog", "settings", "walk", "lists", "orders", "studio"],
+  after: ["people", "catalog", "settings", "walk", "lists", "orders", "studio", "library"],
   takes: ["learn.audit_log", "learn.usage_stats", "learn.daily_active", "learn.kw_words", "learn.lesson_keywords", "learn.lesson_kw_state"],
   skips: {
     "learn.usage_owner_nets": "只記了用過哪些網路，沒有記是哪一台裝置；現在要裝置和網路都一樣才算自己人，登入一次就會自己記住",
@@ -33,7 +33,7 @@ export default {
   check(m) {
     const { learn } = m.old;
     const { log: l, visits: v, words: w } = m.maps.admin;
-    m.same("操作紀錄（搬了＋併成一筆＋沒搬）", m.count("learn", "audit") + l.same + l.left, learn.count("audit_log"));
+    m.same("操作紀錄（搬了＋併成一筆＋沒搬）", m.count("learn", "audit") - m.maps.fileLog.length + l.same + l.left, learn.count("audit_log"));
     m.same("操作紀錄沒有中文說明的", l.odd, 0);
     m.same("打開網站的次數", m.now_all("events", "SELECT COALESCE(SUM(n), 0) n FROM visits")[0].n, v);
     m.same("來過的會員都有第一天", m.now_all("events", "SELECT COUNT(*) n FROM views WHERE page = 'open' AND who NOT LIKE 'g:%' AND who NOT IN (SELECT member_id FROM first_days)")[0].n, 0);
@@ -70,7 +70,8 @@ function log(m) {
     else keep.push({ at: m.iso(r.created_at) ?? m.now, by_id: who, ...got });
   }
   const list = squash(keep);
-  m.put("learn", "audit", list);
+  // 檔案庫自己的操作紀錄（library.mjs 整理好的）照時間排進來。
+  m.put("learn", "audit", [...list, ...m.maps.fileLog].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)));
   const gone = [...left].sort((a, b) => b[1] - a[1]);
   const n = gone.reduce((a, [, k]) => a + k, 0);
   m.maps.admin = { log: { same: keep.length - list.length, left: n, odd: left.get("看不懂的舊動作") ?? 0 } };
