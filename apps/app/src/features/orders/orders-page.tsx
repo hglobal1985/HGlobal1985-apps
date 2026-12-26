@@ -27,6 +27,10 @@ export default function OrdersPage() {
   const n = data?.review ?? null;
   // 有要審的就先開「要審的」：進來多半是為了這個。
   const now: Tab = n === null ? "mine" : (tab ?? (n > 0 && !data?.items.length ? "wait" : "mine"));
+  // 自動開到「要審核」以後就停在那裡：審完最後一筆不可以自己跳走（還要看得到「已通過、復原」）。
+  useEffect(() => {
+    if (now === "wait") setTab("wait");
+  }, [now, setTab]);
   const change = (t: Tab) => {
     setTab(t);
     setIds([]);

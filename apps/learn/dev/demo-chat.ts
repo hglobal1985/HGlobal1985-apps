@@ -68,12 +68,12 @@ export async function demoChat(env: Env, deps: Deps, exec: ExecutionContext): Pr
 /** 幾則通知：新的、看過的、留言的、併了好幾次的。 */
 async function demoNotices(b: Job): Promise<void> {
   const list: [min: number, type: string, title: string, body: string, link: string, read?: boolean, n?: number][] = [
-    [6, "comment", "陳示範回覆了你的留言", "示範：我也覺得第三段最實用", "/course/013"],
-    [48, "order", "報名成功：示範課程", "課程已經開通，現在就可以開始看。", "/course/013"],
+    [6, "comment", "陳示範回覆了你的留言", "示範：我也覺得第三段最實用", "/night/2026"],
+    [48, "order", "報名成功：示範課程", "課程已經開通，現在就可以開始看。", "/night/2026"],
     [60 * 7, "badge", "示範：第一堂課", "完成第一個教材", "/me", false, 3],
-    [60 * 26, "course_update", "示範課程有新的影片", "新增「開場前的準備」", "/course/013", true, 2],
+    [60 * 26, "course_update", "示範課程有新的影片", "新增「開場前的準備」", "/night/2026", true, 2],
     [60 * 27, "sub_new", "新人範例訂閱了你的頻道", "", "/people/newbie", true],
-    [60 * 50, "comment", "會長範例在留言提到你", "示範：@林示範 這一段可以分享給大家", "/course/013", true],
+    [60 * 50, "comment", "會長範例在留言提到你", "示範：@林示範 這一段可以分享給大家", "/night/2026", true],
     [60 * 24 * 9, "apply", "獎銜申請通過", "你的獎銜已更新為「白金」", "/me", true],
   ];
   await write(b.db, list.map(([min, type, title, body, link, read, n], i) => {
@@ -86,7 +86,7 @@ async function demoNotices(b: Job): Promise<void> {
   await write(b.db, [
     phone("demo-phone-1", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari", iso(Date.now() - 3 * 3_600_000), 0),
     phone("demo-phone-2", "Mozilla/5.0 (Windows NT 10.0) Chrome/130", iso(Date.now() - 30 * 86_400_000), 5),
-    ...[["demo-s1", "新課程上架：示範課程", "/course/013", 28, 0, 90], ["demo-s2", "示範一中心 12 月課表", "/center/示範一中心", 46, 2, 60 * 30]].map(([id, title, link, sent, more, min]) =>
+    ...[["demo-s1", "新課程上架：示範課程", "/night/2026", 28, 0, 90], ["demo-s2", "示範一中心 12 月課表", "/center/示範一中心", 46, 2, 60 * 30]].map(([id, title, link, sent, more, min]) =>
       st(b.db, "INSERT INTO notice_sends (id, by_id, title, link, sent, more, at) VALUES (?, 'partner', ?, ?, ?, ?, ?)", id!, title!, link!, sent!, more!, iso(Date.now() - Number(min) * 60_000))),
   ]);
 }
