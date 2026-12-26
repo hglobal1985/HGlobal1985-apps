@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useDeferredValue, useState } from "react";
 import { View } from "react-native";
 import { useMore, withQuery } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, ErrorView, Field, List, Menu, PersonRow, Pill, saveFile, Screen, SkeletonRows, Text, TopBarButton } from "@kit/ui";
 import { agoText } from "@shared/time.ts";
@@ -14,8 +15,8 @@ type State = "all" | "ok" | "pending" | "invite";
 export default function RosterPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { sp } = useTheme();
-  const [q, setQ] = useState("");
-  const [state, setState] = useState<State>("all");
+  const [q, setQ] = useStay("q", "");
+  const [state, setState] = useStay<State>("state", "all");
   const [out, setOut] = useState<RosterRow | null>(null);
   const find = useDeferredValue(q.trim());
   const { items, first, more, loadingMore, loading, fail, reload } = useMore<RosterRow, Page>(withQuery(`/courses/${id}/roster`, { state: state === "all" ? undefined : state, q: find || undefined }), { fresh: 10 });

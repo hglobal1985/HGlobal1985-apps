@@ -50,6 +50,8 @@ async function cloud(env: Env): Promise<void> {
     st(env.DB, "INSERT OR IGNORE INTO lockers (member_id, quota_gb, quota_note, created_at) VALUES ('president', 50, '負責拍活動的影片', ?)", ago(2000)),
     st(env.DB, "INSERT OR IGNORE INTO lockers (member_id, quota_gb, quota_note, created_at) VALUES ('super', 0, '', ?)", ago(2000)),
     ...["super", "founder", "partner2", "president", "newbie"].map((m, i) => st(env.DB, "INSERT OR IGNORE INTO line_binds (line_id, member_id, created_at) VALUES (?, ?, ?)", `U${String(i).repeat(6)}${"0123456789abcdef".repeat(2).slice(0, 26)}`, m, ago(300 * (i + 1)))),
+    // 綁定頁：/line/bind?c=demonewline（還沒綁）、demootherline（綁在別人）、demolockline（綁在寰宇創辦人）
+    ...([["demonewline", "'Udemonew'"], ["demootherline", "'Udemo1'"], ["demolockline", "(SELECT line_id FROM line_binds WHERE member_id = 'founder' LIMIT 1)"]] as const).map(([code, line]) => st(env.DB, `INSERT OR IGNORE INTO line_codes (code, line_id, name, created_at) VALUES (?, ${line}, '小林', ?)`, code, ago(1))),
     ...["fail", "hold", "done", "done", "wait"].map((state, i) => st(env.DB, "INSERT OR IGNORE INTO line_inbox (message_id, line_id, kind, name, state, note, sent_at, created_at, updated_at) VALUES (?, 'Udemo1', 'file', '示範檔案', ?, ?, ?, ?, ?)", `demo-in-${i}`, state, state === "fail" ? "檔案太大" : "", ago(i + 1), ago(i + 1), ago(i + 1))),
   ]);
 }

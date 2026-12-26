@@ -29,13 +29,18 @@ export default {
     const cards = m.setting("ui_config.seriesOrder", []);
 
     const courses = learn.rows("courses");
+    // ── 短片：幾分鐘以內算短片（沒改過就用預設的 15）──
+    const shortMax = Number(m.setting("short_rule", {}).maxMinutes);
+    if (shortMax && shortMax !== 15) m.putSetting("shorts", { maxMinutes: shortMax });
     // ── 品牌（順序照找課頁上品牌卡的順序：以前記的是那張卡的清單編號）──
     const brands = learn.rows("brand_logos");
     const brandIds = new Set(brands.map((b) => b.id));
+    // 品牌的分類以前存成一串 ["品牌:雅姿Artistry"]：拆開、拿掉前面的「品牌:」，和品牌名字一樣的就不用留（只拿來搜尋）。
+    const brandCats = (b) => m.json(b.categories, []).map((x) => String(x).replace(/^品牌[:：]\s*/, "").trim()).filter((x) => x && !m.norm(b.name).includes(m.norm(x)));
     const cardOf = new Map(courses.filter((c) => c.zone === "amway_brand" && c.brand_id).map((c) => [c.brand_id, `c:${c.id}`]));
     m.put("learn", "brands", brands.map((b) => {
       const at = order(cards, cardOf.get(b.id));
-      return { id: b.id, name: b.name, pos: at >= 0 ? at : 1000 + (b.sort_order ?? 0), cats_json: m.splitList(b.categories), logo_key: b.logo_key || null, bg_key: b.bg_key || null, bg_color: b.bg_color || "#FFFFFF", bg_color_dark: b.bg_color_dark || null, art_ver: b.art_version ?? 0, created_at: m.iso(b.created_at) ?? m.now };
+      return { id: b.id, name: b.name, pos: at >= 0 ? at : 1000 + (b.sort_order ?? 0), cats_json: brandCats(b), logo_key: b.logo_key || null, bg_key: b.bg_key || null, bg_color: b.bg_color || "#FFFFFF", bg_color_dark: b.bg_color_dark || null, art_ver: b.art_version ?? 0, created_at: m.iso(b.created_at) ?? m.now };
     }));
     const brandList = (r) => [...new Set([r.brand_id, ...m.splitList(r.brand_ids?.replace(/[[\]"]/g, ""))].filter((x) => brandIds.has(x)))];
 

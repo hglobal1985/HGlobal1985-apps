@@ -8,10 +8,11 @@ import { uploadLater } from "../files/uploads.ts";
 import { MINE, ofPath, pagePath } from "./acts.ts";
 
 type Done = { file: LockerFile; undo?: UndoInfo | null };
-const fresh = (f: LockerFile) => refresh(pagePath(f.id), MINE, ofPath(f.owner), `/speech/file/${f.id}`, `/docs/file/${f.id}`);
-const said = (f: LockerFile, { undo }: Done) => (void fresh(f), undo ? undoBar(undo, () => fresh(f)) : flashText("換好了", "good"));
+type Which = Pick<LockerFile, "id" | "owner" | "link">;
+const fresh = (f: Which) => refresh("/depot", pagePath(f.id), MINE, ofPath(f.owner), `/speech/file/${f.id}`, `/docs/file/${f.id}`);
+const said = (f: Which, { undo }: Done) => (void fresh(f), undo ? undoBar(undo, () => fresh(f)) : flashText("換好了", "good"));
 
-export function useReplace(f: LockerFile): { label: string; start: () => void; node: ReactNode } {
+export function useReplace(f: Which): { label: string; start: () => void; node: ReactNode } {
   const [open, setOpen] = useState(false);
   const link = f.link !== undefined;
   /** 選檔案的畫面要在按下去的當下打開。 */
@@ -28,7 +29,7 @@ export function useReplace(f: LockerFile): { label: string; start: () => void; n
   };
   return { label: link ? "更換連結" : "更換檔案", start: link ? () => setOpen(true) : () => void pick(), node: open ? <LinkSheet file={f} onClose={() => setOpen(false)} /> : null };
 }
-function LinkSheet({ file: f, onClose }: { file: LockerFile; onClose: () => void }) {
+function LinkSheet({ file: f, onClose }: { file: Which; onClose: () => void }) {
   const [url, setUrl] = useState(f.link ?? "");
   const ok = !!httpsUrl(url.trim());
   const paste = async () => {

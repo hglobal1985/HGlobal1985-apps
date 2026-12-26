@@ -105,7 +105,7 @@ export function LockerBoard({ view, folder, title, up, own, top, foot, right, re
   return (
     <Screen title={title} up={up} width="wide" gap={12} right={right} top={head} onRefresh={again} footer={picked ? <SelectBar info={info} folders={folders} files={chosen} onDone={() => setPicked(null)} /> : cutting ? <PasteBar owner={who.id} folder={folder} /> : undefined}>
       {find?.text.trim() ? (
-        <SearchView text={find.text} scope={find.scope} owner={who.id} by={sort.by} info={info} hrefOf={own ? hrefOf : undefined} />
+        <SearchView text={find.text} scope={find.scope} owner={who.id} by={sort.by} tab={tab} info={info} hrefOf={own ? hrefOf : undefined} />
       ) : (
         <>
           {folder ? <Way way={way} hrefOf={hrefOf} root={own ? "我的雲端檔案" : who.name} /> : top}

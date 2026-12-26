@@ -88,6 +88,8 @@ export type Viewer = Card & {
   waiting: string[];
   /** 他挑的獎章樣式，只改變他自己看到的；null＝預設的。 */
   badgeSet: string | null;
+  /** 有人請他幫忙看幾位會員的資料（協助窗口）：設定裡多一列「我負責的會員」。 */
+  helper?: true;
   /** 超級管理員正在用這個人的身分看畫面（只能看）；by＝真正登入的人。 */
   viewAs?: { by: string };
 };

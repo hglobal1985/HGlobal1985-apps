@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { SYSTEM, U1, U2, U3 } from "../dev/seed.ts";
 import { internalFetch } from "../src/internal.ts";
+import { viewerAnswer, warmUp } from "../src/roster/handler.ts";
 import type { Group, MyScope } from "../src/members/assist.ts";
 import type { RankView } from "../src/members/badges.ts";
 import type { ListPage } from "../src/members/people-list.ts";
@@ -122,6 +123,7 @@ test("協助窗口：只看得到自己負責的；代改直接生效；編號�
   await boss.ok("helpers/set", { member: "partner", scopes: [{ scope: "center", target: U2 }, { scope: "member", target: "consumer", label: "消費者範例" }] });
   const mine = await helper.ok<MyScope & { fields: string[] }>("assist/me");
   assert.deepEqual([mine.all, mine.scopes.map((s) => s.label)], [false, ["示範二中心", "消費者範例"]]);
+  assert.equal((await viewerAnswer(w.roster, "https://id.example", (await warmUp(w.roster)).ladder, "partner", w.clock.now.toISOString()))!.helper, true, "他的設定裡要多一列「我負責的會員」");
   const list = async (h: typeof helper) => (await h.ok<ListPage>("assist/list")).list.map((x) => x.id).sort();
   assert.deepEqual(await list(helper), ["consumer", "newbie", "reviewer"]);
   assert.deepEqual((await helper.no("assist/save", { id: "newbie", fields: { rank: "Platinum" } }, "missing")).details, { fields: ["upline_diamond"] }, "總部以外的窗口要把必填的填齊");

@@ -5,7 +5,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { loadSetting, saveSetting } from "../../kernel/setting.ts";
+import { saveSetting } from "../../kernel/setting.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import { applySeries, joinRoster, moveZone } from "./apply.ts";
@@ -19,7 +19,7 @@ import { peek, pickable } from "./peek.ts";
 import { probe } from "./probe.ts";
 import { fromEdits, publish } from "./publish.ts";
 import { addSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
-import { previewShorts, shortsStmt } from "./shorts.ts";
+import { shortsPage, shortsStmt } from "./shorts.ts";
 import { saveSlug, slugList } from "./slugs.ts";
 import { editorFind, editorList, helperFind, helperList, removeEditor, removeHelper, saveEditor, saveHelper } from "./staff.ts";
 import { eraseCourse, impactOf, putBack, removeCourse, trashList } from "./trash.ts";
@@ -103,14 +103,7 @@ export const routes: Routes = [
   del("/studio/brands/:id", "super", (c) => removeBrand(c, id(c))),
   get("/studio/slugs", "super", slugList),
   put("/studio/slugs/:kind/:id", "super", async (c) => saveSlug(c, c.params.kind!, id(c), (await body(c)).slug)),
-  get("/studio/shorts", "super", async (c) => {
-    const saved = await loadSetting(c, "shorts");
-    const max = Number(c.q("max")) || saved.value.maxMinutes;
-    const cat = await c.catalog();
-    const name = (list: string[]) => list.flatMap((x) => (cat.lessons.has(x) ? [{ id: x, title: cat.lessons.get(x)!.title, course: cat.lessons.get(x)!.course.title, path: cat.lessons.get(x)!.course.path }] : []));
-    const p = await previewShorts(c.db, max);
-    return { max: saved.value.maxMinutes, ver: saved.ver, on: name(p.on), off: name(p.off), manual: name(p.manual) };
-  }),
+  get("/studio/shorts", "super", shortsPage),
   put("/studio/shorts", "super", async (c): Promise<{ undo: UndoInfo; changed: number }> => {
     const b = await c.body<{ max?: unknown; ver?: number; manual?: unknown }>();
     const max = Number(b.max);

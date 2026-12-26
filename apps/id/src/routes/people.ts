@@ -4,7 +4,7 @@ import { link, myLogins, unlink } from "../auth/identity.ts";
 import type { Provider } from "../auth/providers.ts";
 import { type Row, Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
-import { batch, row, st } from "../lib/db.ts";
+import { batch, row, rows, st } from "../lib/db.ts";
 import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
 import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { appsUsed } from "../members/apps.ts";
@@ -46,12 +46,13 @@ async function one(c: Mine, member: string): Promise<PersonOne> {
   if (!inScope(s, x.p.unit) && !inScope(s, x.waiting.center?.unit ?? null)) return fail(403, "forbidden", "這位會員不在你負責的中心");
   const profile = profileView(x, b, f);
   for (const k of PRIVATE) delete profile.fields[k];
-  const [apps, logins, off, by] = await Promise.all([
+  const [apps, logins, off, by, aliases] = await Promise.all([
     appsUsed(c, member), myLogins(c, member),
     row<{ why: string | null; at: string }>(c.vault, "SELECT why, at FROM suspensions WHERE member_id = ? AND ended_at IS NULL ORDER BY at DESC LIMIT 1", member),
     x.p.invited_by ? row<{ id: string; name: string }>(c.roster, "SELECT id, display AS name FROM persons WHERE id = ?", x.p.invited_by) : null,
+    x.p.registered ? [] : rows<{ name: string }>(c.roster, "SELECT name FROM person_names WHERE member_id = ? AND kind = 'alias' ORDER BY name", member),
   ]);
-  return { profile, nick: isSuper(c.me) && x.p.registered ? x.p.name : null, apps: apps.filter((a) => a.usedAt), logins: logins.map((l) => ({ provider: l.provider, name: l.name, linkedAt: l.linkedAt, lastAt: l.lastAt })), off, invitedBy: by };
+  return { profile, nick: isSuper(c.me) && x.p.registered ? x.p.name : null, apps: apps.filter((a) => a.usedAt), logins: logins.map((l) => ({ provider: l.provider, name: l.name, linkedAt: l.linkedAt, lastAt: l.lastAt })), off, invitedBy: by, aliases: aliases.map((a) => a.name) };
 }
 const saved = async (c: Mine, r: { batch: string | null; members: string[] }, member: string) => ({ batch: r.batch, members: r.members, ...(await one(c, member)) });
 

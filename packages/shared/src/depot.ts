@@ -81,6 +81,8 @@ export type DepotFile = {
   pages?: number;
   at: string;
   tags: number[];
+  /** 裡面哪幾個是課程帶來的（到課程裡才能改）：可以整理的人才有。 */
+  auto?: number[];
   folder: string;
   /** 在哪一堂：點了去那裡（課程裡的才有）。 */
   lesson?: { id: string; title: string; course: string; path: string };
@@ -90,6 +92,7 @@ export type DepotFile = {
   lock?: { why: GateWhy | "level"; text: string };
   /** 直接放進來的：誰看得到。 */
   level?: LockerLevel;
+  all?: true;
   /** 看過、下載過幾次。 */
   views: number;
   downloads: number;

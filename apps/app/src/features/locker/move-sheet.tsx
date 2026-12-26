@@ -1,7 +1,7 @@
 /** 搬到哪個資料夾：全部資料夾照樣子排好，按了就搬；也可以直接開一個新的。 */
 import { useState } from "react";
 import { BottomSheet, SheetRow, useSheetDismiss } from "@kit/ui";
-import { FOLDER_NAME, levelText, type LockerFolder } from "@shared/locker.ts";
+import { FOLDER_NAME, levelWord, type LockerFolder } from "@shared/locker.ts";
 import { isChatFolder, treeOf } from "./core.ts";
 import { NameSheet } from "./name-sheet.tsx";
 
@@ -34,7 +34,7 @@ function Inside({ folders, at, not, root = "最外層（不放資料夾）", onP
       <SheetRow icon="home-outline" title={root} selected={at === ""} onPress={() => pick("")} />
       {treeOf(folders).map(({ folder: d, deep }) => {
         const why = not?.has(d.id) ? "不能搬進自己裡面" : isChatFolder(d.id) ? "「聊天檔案」只放聊天傳過的檔案" : undefined;
-        return <SheetRow key={d.id} icon="folder-outline" title={`${"　".repeat(deep)}${d.name}`} subtitle={`${d.n} 個・${levelText(d.level).short}`} selected={at === d.id} disabled={!!why} why={why} onPress={() => pick(d.id)} />;
+        return <SheetRow key={d.id} icon="folder-outline" title={`${"　".repeat(deep)}${d.name}`} subtitle={`${d.n} 個・${levelWord(d).short}`} selected={at === d.id} disabled={!!why} why={why} onPress={() => pick(d.id)} />;
       })}
       {onNew ? <SheetRow icon="add-circle-outline" title="新增資料夾" onPress={() => setNaming(true)} /> : null}
       {naming ? (

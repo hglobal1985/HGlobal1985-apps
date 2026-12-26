@@ -5,7 +5,7 @@ import { api, errorText, refresh, useApi } from "@kit/data";
 import { openOutside } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, copyText, EditSheet, Field, flashText, Icon, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
-import { levelText, type LockerFacts, type LockerFilePage } from "@shared/locker.ts";
+import { levelWord, type LockerFacts, type LockerFilePage } from "@shared/locker.ts";
 import { pagePath } from "./acts.ts";
 import { lockerPath } from "./core.ts";
 import { factRows, placeText } from "./facts.ts";
@@ -34,7 +34,7 @@ export default function Info({ d, onLevel, onMove }: Props) {
   return (
     <View style={{ gap: sp(14) }}>
       <View>
-        {edit ? <Row label="誰看得到" value={levelText(f.level).title} onPress={onLevel} /> : null}
+        {edit ? <Row label="誰看得到" value={levelWord(f).title} onPress={onLevel} /> : null}
         <Row label="位置" value={placeText(d)} onPress={edit ? onMove : undefined} />
         {edit || d.tags.length ? <Row label="標籤" value={d.tags.join("、") || "還沒有標籤"} onPress={edit ? () => setTags(true) : undefined} /> : null}
         {factRows(d, data).map(([label, value]) => (

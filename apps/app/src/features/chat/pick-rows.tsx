@@ -4,10 +4,10 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Icon, Img, Press, Text, type IconName } from "@kit/ui";
 
-export function PickSheet({ title, n, onSend, onClose, children }: { title: string; n: number; onSend: () => void; onClose: () => void; children: ReactNode }) {
+export function PickSheet({ title, n, word, onSend, onClose, children }: { title: string; n: number; word: string; onSend: () => void; onClose: () => void; children: ReactNode }) {
   const { sp } = useTheme();
   return (
-    <BottomSheet tall title={title} onClose={onClose} closeLabel={false} footer={<Button fullWidth label={n ? `傳送（${n}）` : "傳送"} disabled={!n} onPress={onSend} />}>
+    <BottomSheet tall title={title} onClose={onClose} closeLabel={false} footer={<Button fullWidth label={n ? `${word}（${n}）` : word} disabled={!n} onPress={onSend} />}>
       <View style={{ gap: sp(10) }}>{children}</View>
     </BottomSheet>
   );

@@ -97,6 +97,15 @@ export function kindOfUrl(u: { hostname: string; pathname: string }): FileKind {
   const path = u.pathname.toLowerCase();
   return RULES.find((r) => (!r.hosts || r.hosts.some((d) => under(host, d))) && (!r.exact || r.exact.includes(host)) && (!r.path || path.startsWith(r.path)) && (!r.end || path.endsWith(r.end)))?.kind ?? "web";
 }
+/** 這一種是怎麼認出來的，一行一條（後台「附件圖示」的說明）：直接讀上面的規則，加了新的就自動多一條。 */
+export function howKind(kind: FileKind): string[] {
+  const out = RULES.filter((r) => r.kind === kind).map((r) =>
+    [r.hosts && `網址是 ${r.hosts.join("、")}`, r.exact && `網址是 ${r.exact.join("、")}`, r.path && `後面接 ${r.path}`, r.end && `網址最後是 ${r.end}`].filter(Boolean).join("，"),
+  );
+  if (kind === "web") out.push("其他的網址");
+  const exts = extsOf([kind]);
+  return exts.length ? [...out, `檔案 ${exts.map((x) => `.${x}`).join("、")}`] : out;
+}
 /** 只收 https 的公開網址（沒寫 https:// 的自動補）；不合格回 null。 */
 export function httpsUrl(input: unknown): URL | null {
   const s = typeof input === "string" ? input.trim() : "";

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashText, Icon, PersonRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { agoText, whenText } from "@shared/time.ts";
@@ -24,7 +25,7 @@ export async function pass(ids: string[]): Promise<void> {
 }
 export function Review({ done, picked }: { done: boolean; picked: Picked }) {
   const { sp } = useTheme();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useStay("q", "");
   const [back, setBack] = useState<ReviewRow | null>(null);
   const { items, first, more, loadingMore, loading, fail, reload } = useMore<ReviewRow, ReviewPage>(withQuery("/orders/review", { state: done ? "done" : "pending", q: q.trim() || undefined }), { fresh: 5 });
   return (

@@ -7,7 +7,7 @@ import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect
 type Raw = Record<string, Record<string, string | number | null>[]>;
 /** 讀哪些表、哪些欄位（只讀目錄要用的；課程說明的長文字也在裡面，全部加起來不到 1 MB）。 */
 const READ: Record<string, string> = {
-  brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, art_ver FROM brands ORDER BY pos, id",
+  brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, bg_color_dark, art_ver FROM brands ORDER BY pos, id",
   series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver FROM series ORDER BY pos, name",
   courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at DESC, id",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
@@ -58,7 +58,7 @@ export function build(raw: Raw): Catalog {
     slugs.set(slugKey(S(r.slug)), { kind: S(r.kind), id: S(r.target_id), moved: yes(r.moved) });
     if (!yes(r.moved)) slugOf.set(`${S(r.kind)}:${S(r.target_id)}`, S(r.slug));
   }
-  const brands = new Map<string, Brand>(raw.brands!.map((r) => [S(r.id), { id: S(r.id), name: S(r.name), pos: N(r.pos), cats: parse<string[]>(r.cats_json, []), logo: orNull(r.logo_key), bg: orNull(r.bg_key), bgColor: S(r.bg_color), ver: N(r.art_ver), slug: slugOf.get(`brand:${S(r.id)}`) ?? null }]));
+  const brands = new Map<string, Brand>(raw.brands!.map((r) => [S(r.id), { id: S(r.id), name: S(r.name), pos: N(r.pos), cats: parse<string[]>(r.cats_json, []), logo: orNull(r.logo_key), bg: orNull(r.bg_key), bgColor: S(r.bg_color), bgDark: S(r.bg_color_dark), ver: N(r.art_ver), slug: slugOf.get(`brand:${S(r.id)}`) ?? null }]));
   const series = new Map<string, Series>(
     raw.series!.map((r) => [
       S(r.id),

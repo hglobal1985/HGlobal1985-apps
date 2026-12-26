@@ -49,7 +49,7 @@ export function SelectBar({ info, folders, files, onDone }: { info: LockerInfo; 
     </View>
   );
 }
-function Act({ icon, label, run, why, danger }: { icon: IconName; label: string; run: () => void; why?: string; danger?: boolean }) {
+export function Act({ icon, label, run, why, danger }: { icon: IconName; label: string; run: () => void; why?: string; danger?: boolean }) {
   const { c } = useTheme();
   const color = why ? c.textMuted : danger ? c.danger : c.accentText;
   return (

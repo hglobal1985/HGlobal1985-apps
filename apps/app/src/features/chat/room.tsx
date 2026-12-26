@@ -20,6 +20,7 @@ import { isPic } from "./media.tsx";
 import type { MenuPick } from "./msg-menu.tsx";
 import { openUrl } from "./open-url.ts";
 import { dropOut, retry, sendText } from "./outbox.ts";
+import { chatSink } from "./sink.ts";
 import { blanked, olderRoom, putMsgs, reach, syncRoom } from "./room-store.ts";
 import { Scroller } from "./scroll";
 import type { ScrollerHandle } from "./scroll-types.ts";
@@ -48,6 +49,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
   const [find, setFind] = useState<FindState | null>(firstFind ? { ...NO_FIND, q: firstFind, want: Number(at) || undefined } : null);
   const [flash, setFlash] = useState(0);
   const [plus, setPlus] = useState(false);
+  const sink = useMemo(() => chatSink({ conv, sec }), [conv, sec]);
   const [picked, setPicked] = useState<number[] | null>(null);
   const [send, setSend] = useState<number[] | null>(null);
   const [big, setBig] = useState<number | null>(null);
@@ -224,7 +226,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       ) : info ? (
         <>
           <Composer ref={input} room={room.key} colors={colors} reply={reply} onDropReply={() => setReply(null)} onSend={text} plusOn={plus} onPlus={() => setPlus((x) => !x)} />
-          {plus ? <Plus conv={conv} sec={sec} onClose={() => setPlus(false)} onSent={() => box.current?.toEnd()} /> : null}
+          {plus ? <Plus to={sink} onClose={() => setPlus(false)} onSent={() => box.current?.toEnd()} /> : null}
         </>
       ) : null}
       {menu ? <MsgMenu at={menu.at} picks={menu.picks} onClose={() => setMenu(null)} /> : null}
