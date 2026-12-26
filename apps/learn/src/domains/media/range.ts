@@ -11,20 +11,12 @@ export function readRange(h: string | null, size: number): { from: number; to: n
   const to = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
   return from >= size || to < from ? "bad" : { from, to };
 }
-/** 可以直接在畫面上打開的：照片、聲音、影片、PDF、純文字。 */
-const SHOW = /^(?:(?:image|audio|video)\/[\w.-]+|application\/pdf|text\/(?:plain|csv))(?:;|$)/i;
-/** 瀏覽器會當成網頁或程式打開的種類。 */
-const RUNS = /^text\/|[+/]xml(?:;|$)|html|script/i;
-/** 其他種類一律當成下載：上傳的人可以放任何檔案，不可以在我們的網域當成網頁打開。 */
-function safely(headers: Record<string, string>): Record<string, string> {
-  const type = headers["content-type"]!;
-  if (SHOW.test(type)) return headers;
-  return {
-    ...headers,
-    "content-type": RUNS.test(type) ? "application/octet-stream" : type,
-    "content-disposition": (headers["content-disposition"] ?? "attachment").replace(/^inline/, "attachment"),
-    "content-security-policy": "default-src 'none'; sandbox",
-  };
+/** 網頁、程式這一類：在我們的網址打開會當成我們自己的頁面來跑，所以一律變成下載。 */
+const PAGE = /^(?:text\/(?:html|xml|javascript|ecmascript)|application\/(?:xhtml\+xml|xml|javascript|ecmascript))\b/i;
+/** 其他種類照常打開，但是裡面的程式不准跑（SVG 圖片可以藏程式）。瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開，它本來就碰不到我們的網站，不用加。 */
+export function typed(type: string, how = ""): Record<string, string> {
+  if (PAGE.test(type)) return { "content-type": "application/octet-stream", "content-security-policy": "sandbox", "content-disposition": how.replace(/^inline/, "attachment") || "attachment" };
+  return { "content-type": type, ...(/^application\/pdf(?:\s*;[^,]*)?$/i.test(type) ? {} : { "content-security-policy": "sandbox" }), ...(how ? { "content-disposition": how } : {}) };
 }
 /** 找不到檔案回 null。type 不給＝用存檔時記的。 */
 export async function sendFile(c: Ctx, key: string, headers: Record<string, string>, type?: string): Promise<Response | null> {
@@ -32,7 +24,8 @@ export async function sendFile(c: Ctx, key: string, headers: Record<string, stri
   const head = await env.MEDIA.head(key);
   if (!head) return null;
   const size = head.size;
-  const base = safely({ "content-type": type || head.httpMetadata?.contentType || "application/octet-stream", "accept-ranges": "bytes", "x-content-type-options": "nosniff", etag: `"${head.etag}"`, ...headers });
+  const { "content-disposition": how, ...more } = headers;
+  const base = { ...typed(type || head.httpMetadata?.contentType || "application/octet-stream", how), "accept-ranges": "bytes", "x-content-type-options": "nosniff", etag: `"${head.etag}"`, ...more };
   const r = readRange(c.req.headers.get("range"), size);
   if (r === "bad") return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
   if (c.req.method === "HEAD") return new Response(null, { headers: { ...base, "content-length": String(size) } });

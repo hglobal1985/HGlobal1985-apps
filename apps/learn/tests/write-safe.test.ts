@@ -91,7 +91,7 @@ test("邀請碼：同時送很多個也一樣只有五次；停十分鐘；對�
   assert.deepEqual(w.all("SELECT * FROM code_tries"), []);
 });
 
-test("別人傳上來的網頁檔、向量圖：只能下載，不會在我們的網域打開；PDF 和照片照樣直接看", async () => {
+test("別人傳上來的網頁檔只能下載；向量圖裡面的程式不會跑；PDF 和照片照樣直接看", async () => {
   const w = await world({ env: { MEDIA_URL_SECRET: "示範" } });
   const p = w.as("president");
   const open = async (name: string, mime: string): Promise<Response> => {
@@ -102,15 +102,17 @@ test("別人傳上來的網頁檔、向量圖：只能下載，不會在我們�
     assert.equal(t.status, 200, JSON.stringify(t.body));
     return p.raw(t.body.url);
   };
-  for (const [name, mime] of [["說明.html", "text/html"], ["圖.svg", "image/svg+xml"], ["資料.xml", "application/xml"], ["頁面.xhtml", "application/xhtml+xml"]] as const) {
+  for (const [name, mime] of [["說明.html", "text/html"], ["資料.xml", "application/xml"], ["頁面.xhtml", "application/xhtml+xml"]] as const) {
     const r = await open(name, mime);
     assert.match(r.headers.get("content-disposition") ?? "", /^attachment/, name);
     assert.doesNotMatch(r.headers.get("content-type") ?? "", /html|xml/, name);
     assert.match(r.headers.get("content-security-policy") ?? "", /sandbox/, name);
   }
+  assert.match((await open("圖.svg", "image/svg+xml")).headers.get("content-security-policy") ?? "", /sandbox/);
   for (const [name, mime] of [["講義.pdf", "application/pdf"], ["照片.png", "image/png"]] as const) {
     const r = await open(name, mime);
-    assert.deepEqual([r.headers.get("content-type"), (r.headers.get("content-disposition") ?? "").split(";")[0], r.headers.get("content-security-policy")], [mime, "inline", null], name);
+    assert.deepEqual([r.headers.get("content-type"), (r.headers.get("content-disposition") ?? "").split(";")[0]], [mime, "inline"], name);
+    if (mime === "application/pdf") assert.equal(r.headers.get("content-security-policy"), null, "瀏覽器的 PDF 閱讀器遇到這個會打不開");
   }
 });
 
