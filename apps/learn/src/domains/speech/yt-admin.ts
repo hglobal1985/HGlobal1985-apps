@@ -1,4 +1,4 @@
-/** 後台「YouTube 取得聲音」：三款服務現在能不能用、最近試的結果、存了多少聲音檔、測試一支。 */
+/** 後台「YouTube 聲音」：三款服務現在能不能用、最近試的結果、存了多少聲音檔、測試一支。 */
 import { type SpeechRow, YT_WAYS, type YtBoard, type YtWay, videoLink } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run } from "../../kernel/db.ts";

@@ -48,5 +48,5 @@ export function demoMedia(o: Outside): Record<string, string> {
     if (url.hostname.endsWith("canva.com") || url.hostname === "docs.google.com") return page("示範簡報");
     return null;
   });
-  return { YOUTUBE_API_KEY: "demo", GOOGLE_DRIVE_API_KEY: "demo", GOOGLE_CLIENT_ID: "demo", GOOGLE_PICKER_API_KEY: "demo", GOOGLE_PROJECT_NUMBER: "1" };
+  return { YOUTUBE_API_KEY: "demo", GOOGLE_DRIVE_API_KEY: "demo", GOOGLE_CLIENT_ID: "demo", GOOGLE_PICKER_API_KEY: "demo", GOOGLE_PROJECT_NUMBER: "1", CATCHER_API_KEY: "demo", RAPIDAPI_KEY: "demo" };
 }

@@ -16,7 +16,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { ask, jsonIn } from "../ai/ask.ts";
 import { AiFailed, AiStopped, clearTries } from "../ai/gate.ts";
 import { type Cut, retimeCues } from "./cut.ts";
-import { fixerFor, learnTerms } from "./glossary.ts";
+import { fixerFor, learnTerms, unlearnTerms } from "./glossary.ts";
 import { PART } from "./src.ts";
 import { linesOf } from "./store.ts";
 import type { Place } from "./view.ts";
@@ -91,9 +91,13 @@ export async function fixText(c: Ctx, p: Place): Promise<SpeechFixed> {
 type Back = { src: string; part: number; was: string; now: string; fix: string; wait?: boolean };
 /** 復原：把那一分鐘放回去；中間又有人改過就不硬改。 */
 export async function undoFix(c: Ctx, d: Back): Promise<void> {
-  if (!(await run(c.db, "UPDATE transcript_parts SET lines_json = ?, find_id = 0 WHERE src = ? AND part = ? AND lines_json = ?", d.was, d.src, d.part, d.now))) return fail(409, "changed", "這中間又有人改過這一段，不能直接復原");
+  // 沒有 src＝按了「不採用」，字沒有動過，只要放回「等審核」。
+  if (d.src && !(await run(c.db, "UPDATE transcript_parts SET lines_json = ?, find_id = 0 WHERE src = ? AND part = ? AND lines_json = ?", d.was, d.src, d.part, d.now))) return fail(409, "changed", "這中間又有人改過這一段，不能直接復原");
+  // 那一次放進詞庫的詞也拿出來，不然別的影片會留著。
+  const r = await oneRow(c, d.fix);
+  if (r) await unlearnTerms(c, r.kind === "owner" ? r.by_id : "", parse<SpeechTerm[]>(r.added_json, []));
   // 審核通過的放回「等審核」；自己改的當作沒改過，AI 不用再從裡面學詞。
-  await run(c.db, d.wait ? "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL WHERE id = ?" : "DELETE FROM transcript_fixes WHERE id = ?", d.fix);
+  await run(c.db, d.wait ? "UPDATE transcript_fixes SET state = 'wait', decided_at = NULL, decided_by = NULL, added_json = '[]' WHERE id = ?" : "DELETE FROM transcript_fixes WHERE id = ?", d.fix);
   await enqueue(c, { kind: "speech.find", key: "speech.find" });
 }
 
@@ -193,8 +197,9 @@ export async function decideFix(c: Ctx): Promise<{ row: SpeechFixRow; undo: Undo
   const after = b.ok === true && typeof b.after === "string" ? b.after.replace(/\s+/g, " ").trim().slice(0, SPEECH_FIX_MAX) : r.after;
   const back = async (undo: UndoInfo | null): Promise<{ row: SpeechFixRow; undo: UndoInfo | null }> => ({ row: (await toRows(c, [(await oneRow(c, r.id))!]))[0]!, undo });
   if (b.ok !== true) {
-    await write(c.db, [decide("no"), audit(c, "fix.no", "speech", r.id, `${r.before} → ${r.after}`)]);
-    return back(null);
+    const { stmt, undo } = undoable(c, "speech.fix", "不採用", { src: "", part: 0, was: "", now: "", fix: r.id, wait: true });
+    await write(c.db, [decide("no"), stmt, audit(c, "fix.no", "speech", r.id, `${r.before} → ${r.after}`)]);
+    return back(undo);
   }
   const plan = await planFix(c, r.src, { part: r.part, from: r.from_sec, to: r.to_sec, before: r.before }, after, "");
   if (!plan) return fail(409, "changed", "這一段後來又改過，對不上了。請按「不採用」，或到那一份逐字稿自己改");

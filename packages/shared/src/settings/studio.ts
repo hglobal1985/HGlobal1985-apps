@@ -104,7 +104,7 @@ export type SpeechRules = {
 const SPEECH: SpeechRules = { on: true, share: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
 const speechRules = shape(SPEECH, { share: [10, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
 
-/** 自動取得 YouTube 的聲音（後台「YouTube 取得聲音」）：每一款都停在免費額度以內。 */
+/** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：每一款都停在免費額度以內。 */
 export type YtAudioRules = {
   on: boolean;
   /** 只用哪一款；空白＝一款不行就換下一款。 */
