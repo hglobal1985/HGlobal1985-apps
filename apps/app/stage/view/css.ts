@@ -6,7 +6,7 @@
  * 舊手機（iOS 15）沒有容器單位，由小程式把 --cw、--ch 換成點數（run/main.ts 的 units）。
  *
  * <html> 上的記號由開頭小程式（run/head.ts）決定，在畫出第一個畫面之前就有：
- *   w 橫著的版面（左影片、右文字）、s 分頁列放左邊、d 深色；--tx 字放大幾倍、--ui 按鈕圖示幾倍、--sp 間距幾倍。
+ *   w 橫著的版面（左影片、右文字）、s 分頁列放左邊、d 深色、e 簡單畫面；--tx 字放大幾倍、--ui 按鈕圖示幾倍、--sp 間距幾倍。
  */
 export const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 
@@ -150,9 +150,10 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .em b{font-size:calc(20px*var(--fs));font-weight:800}
 .em p{margin:0;font-size:calc(15px*var(--fs));opacity:.86}
 .em button,.em a{height:48px;padding:0 26px;border-radius:12px;background:#F5C842;color:#1F1A00;font-size:calc(16px*var(--fs));font-weight:700;display:inline-flex;align-items:center;margin-top:6px}
-.sg.thru .ps,.sg.thru .pg,.sg.thru .vl{pointer-events:none}.sg.thru .pl.cu iframe{pointer-events:auto}.sg.thru .pg button,.sg.thru .pg a{pointer-events:auto}
+.sg.thru:not(.tk) .ps,.sg.thru:not(.tk) .pg,.sg.thru:not(.tk) .vl{pointer-events:none}.sg.thru:not(.tk) .pl.cu iframe,.sg.thru:not(.tk) .pg button,.sg.thru:not(.tk) .pg a{pointer-events:auto}
 @media(max-height:700px){.sd{gap:1px}.sd i{height:42px;padding:7px}.tx{gap:6px}.ti{-webkit-line-clamp:2}}
 @media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
+.e .ti br,.e .ti span,.e .lk,.e .gu [data-a=save]{display:none!important}
 .s .sg{--sw:232px;--lf:232px;--nav:0px}.sg.up{--sw:0px;--nav:0px}
 @media(prefers-reduced-motion:reduce){.dk.go{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
 `;

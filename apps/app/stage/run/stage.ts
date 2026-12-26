@@ -17,6 +17,7 @@ import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
 import { $, cls, frame, text } from "./dom.ts";
 import { feeds } from "./feeds.ts";
+import { fitTo } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard } from "./guard.ts";
 import { note } from "./note.ts";
@@ -154,7 +155,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     lap(p) {
       tr.lap();
       const n = fd.loops();
-      if (p !== pl.now() || !n || ++laps < n || tk.on() || line.dragging() || g.holding || fingers.touching() || !fd.items[dk.at() + 1]) return false;
+      if (p !== pl.now() || !n || ++laps < n || tk.held() || line.dragging() || g.holding || fingers.touching() || !fd.items[dk.at() + 1]) return false;
       step(1, 240);
       return true;
     },
@@ -297,6 +298,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   }
   /** 使用者點一下：該開聲音的開聲音，該播的播，不然就是暫停／繼續。 */
   const tap = () => {
+    if (tk.on()) return act({ type: "shut" });
     if (snd.fresh()) return;
     if (g.asking) {
       nt.stay("ask", "");
@@ -439,7 +441,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const stage: ReelStage = {
     version: boot.v,
     el: root,
-    state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: shown && !g.paused && !g.asking && g.dog.moved, reel: reelAt(dk.at()) }),
+    state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: shown && !g.paused && !g.asking && g.dog.moved, reel: reelAt(dk.at()), sec: (reelAt(dk.at())?.start ?? 0) + (pl.now()?.sec() ?? 0) }),
     show() {
       if (shown) return;
       shown = true;
@@ -468,15 +470,10 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       return () => void (host === on && (host = null));
     },
     fit(box) {
-      cls(root, "up", !!box);
-      root.style.inset = box ? [box.top, box.right, box.bottom, box.left].map((n) => `${n}px`).join(" ") : "";
-      if (box?.top) root.style.setProperty("--st", "0px");
-      else root.style.removeProperty("--st");
+      fitTo(root, box);
       place();
     },
-    load(feed: ReelFeed, opts) {
-      fd.put(feed, !!opts?.keep);
-    },
+    load: (feed, opts) => fd.put(feed, !!opts?.keep),
     append: (feed) => fd.add(feed),
     patch: (target, c) => bt.change(target, c),
     go(id) {
@@ -492,7 +489,10 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (was === (boot.who = who) && id === boot.me?.id) return;
       if (was !== "unknown" || who === "member") void fd.renew();
     },
-    talk: (k) => tk.set(k),
+    talk: tk.set,
+    hold: tk.hold,
+    room: tk.room,
+    full: () => bt.full(),
     badge: (n) => bt.badge(n),
     refresh: () => fd.reload(),
   };

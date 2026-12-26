@@ -48,6 +48,12 @@ export type Reel = {
   views: number;
   likers: { name: string; avatar: string | null; me?: boolean }[];
 };
+/** 分享這一段的網址：/reel/<課程網址>/<分享編號>?at=秒-密碼（沒有編號的寫教材編號）；開場短影音是 /reel/<它的編號>。 */
+export function reelPath(r: Pick<Reel, "kind" | "target" | "href" | "at">): string {
+  if (r.kind === "clip") return `/reel/${encodeURIComponent(r.target.id)}`;
+  const [path, q = ""] = r.href.split("?");
+  return /^\d+$/.test(q) ? `/reel${path}/${q}?at=${r.at}` : `/reel${path}?${q}&at=${r.at}`;
+}
 /** 穿插在中間的一頁。 */
 export type ReelInsert =
   | { kind: "grid"; id: string; title: string; cards: { key: string; title: string; sub: string; image: string | null; image2?: string | null; href: string; zoom?: boolean }[] }
@@ -93,7 +99,9 @@ export type StageAction =
   | { type: "comments" | "share" | "save" | "likers" | "desc"; reel: Reel }
   | { type: "open"; href: string; reel?: Reel }
   | { type: "login" }
-  | { type: "tab"; tab: ReelTab };
+  | { type: "tab"; tab: ReelTab }
+  /** 留言開著時點了上面的影片：把面板收起來。 */
+  | { type: "shut" };
 
 /**
  * 行為紀錄（推薦和「短影音成效」都讀它）：
@@ -107,7 +115,8 @@ export type StageEvent = { reel: string; target: { kind: string; id: string }; k
 /** 自己：按讚後「誰說讚」馬上看得到自己。 */
 export type ReelMe = { id: string; name: string; avatar: string | null };
 
-export type StageState = { tab: ReelTab; index: number; muted: boolean; playing: boolean; reel: Reel | null };
+/** sec＝播到整支影片的第幾秒（影片原始的秒數）。 */
+export type StageState = { tab: ReelTab; index: number; muted: boolean; playing: boolean; reel: Reel | null; sec: number };
 
 /** App 拿到的舞台（`window.__stage`）。 */
 export interface ReelStage {
@@ -139,8 +148,14 @@ export interface ReelStage {
   mute(on: boolean): void;
   /** 登入狀態變了。變成會員時，正在看的留著、後面悄悄換成自己的推薦。 */
   identity(who: "unknown" | "guest" | "member", me?: ReelMe | null): void;
-  /** 留言面板開了多少（0～1，跟著手指變）：影片縮成上方的小卡，不能換支；0＝恢復。 */
-  talk(k: number): void;
+  /** 留言面板開了多少（0～1）：影片縮成上方的小卡，不能換支；0＝恢復。ms＝用這麼久滑過去，不寫＝馬上到（跟著手指）。 */
+  talk(k: number, ms?: number): void;
+  /** 開著別的面板（清單、誰說讚）：播完先不要換下一支。 */
+  hold(on: boolean): void;
+  /** 留言面板可以用的地方：top 以下、left 以右（直的拿在小卡下面，橫的拿、電腦是右邊那一欄）。 */
+  room(): { top: number; left: number };
+  /** 按了「看完整版」：記一筆，回要去的網址（從同一秒接著看）。 */
+  full(): string;
   /** 聊天分頁的紅點數字。 */
   badge(n: number): void;
   /** 回到第一支、重新推薦（在短影音頁再按一次「短影音」）。 */
