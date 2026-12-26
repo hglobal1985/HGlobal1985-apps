@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { type BrandPage, ROW_KINDS, type RowKind, isListed, rowKind, twDay } from "../../shared.ts";
-import { type Brand, type Catalog, type CourseGate, type Lesson, brandPath, courseCard, lessonRow, pubUrl } from "../catalog/index.ts";
+import { type Brand, type Catalog, type CourseGate, type Lesson, brandPath, courseCard, lessonRow, logoOf, pubUrl } from "../catalog/index.ts";
 import { followOf } from "../social/follow.ts";
 import { shown } from "./heads.ts";
 
@@ -32,7 +32,7 @@ export async function brandPage(c: Ctx): Promise<BrandPage> {
   const { page, next } = pageOf(all.filter((x) => !kind || x.kind === kind).map((x) => x.l), c.q("after"));
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "brand", b.id);
   return {
-    id: b.id, name: b.name, path: brandPath(b), logo: b.logo ? { src: pubUrl(b.logo, b.ver) } : null, pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : null, color: b.bgColor,
+    id: b.id, name: b.name, path: brandPath(b), logo: logoOf(b), pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : null, color: b.bgColor,
     follow, views, courses: courses.map((x) => courseCard(c, g, x)), items: page.map((l) => lessonRow(g, l)), next, kinds, edit: reach.all,
   };
 }

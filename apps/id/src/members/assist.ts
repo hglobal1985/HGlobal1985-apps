@@ -161,6 +161,8 @@ export async function helperSet(c: Ctx, id: unknown, raw: unknown, who: Who): Pr
     want.set(`${scope} ${isGroup(scope) && target.startsWith("t:") ? `t:${norm(target.slice(2))}` : target}`, { scope, target, label });
   }
   const w = new Work(c, "helper.set", who);
+  // 他的設定裡會多（或少）一列「我負責的會員」
+  w.touch(x.p.id);
   const had = new Set(now.map((h) => `${h.scope} ${h.target}`));
   for (const h of now) if (!want.has(`${h.scope} ${h.target}`)) w.drop(x.p.id, "helpers", { member_id: x.p.id, scope: h.scope, target: h.target }, { label: h.label, at: h.at, by_id: h.by_id });
   for (const [key, s] of want) if (!had.has(key)) w.add(x.p.id, "helpers", { member_id: x.p.id, scope: s.scope, target: s.target }, { label: s.label, at: c.at, by_id: who.by } as Row);

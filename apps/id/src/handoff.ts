@@ -5,7 +5,7 @@
 import type { App } from "./apps.ts";
 import { SCOPES } from "./registry.ts";
 
-export const HANDOFF = { version: "2026-12-25.2", updated: "2026-12-25（台灣時間）" };
+export const HANDOFF = { version: "2026-12-27.1", updated: "2026-12-27（台灣時間）" };
 
 const list = (v: readonly string[]): string => v.join("、") || "（沒有）";
 /** 每一種接法都要守的規則：沒有照做，會員會莫名其妙被登出。 */
@@ -20,16 +20,19 @@ const RULES = [
 const INSIDE = (id: string): string[] => [
   "## 怎麼接（同一個雲端帳號：內部連線）",
   "1. 伺服器加兩個內部連線（service binding）：`ID` 接 `hglobal-id` 的 `Internal`，`ROSTER` 接 `hglobal-roster` 的 `Roster`。資料不會經過公開網路，也不用鑰匙。",
-  `2. 用 \`packages/member-kit\`：\`idClient(env.ID, "${id}")\` 管登入和本人的資料，\`rosterOf(env.ROSTER, "${id}")\` 查名片、團隊、職務、名單。`,
+  `2. 用 \`packages/member-kit\`：\`idClient(env.ID, { app: "${id}" })\` 管登入和本人的資料，\`rosterClient(env.ROSTER, { app: "${id}" })\` 查名片、團隊、職務、名單。`,
   "3. 登入：把人帶到會員中心的 `/go/line`、`/go/google`、`/go/apple`，轉回你登記的網址時帶著一次性代碼，用 `session/redeem` 換成登入。",
   "4. 每分鐘讀一次名冊的事件（登出、停用、合併、刪除、名片變了、通知），照著更新自己的登入抄本。",
 ];
 const OUTSIDE = (id: string, issuer: string): string[] => [
   "## 怎麼接（別的雲端帳號：對外窗口）",
   "1. 請杜杜龍在後台「App 登記」發一把鑰匙，放進伺服器的機密變數 `HGLOBAL_KEY`。",
-  `2. 用 \`packages/member-kit\`：\`outside({ url: "${issuer}", key: env.HGLOBAL_KEY })\` 做出來的連線，用法和內部連線一樣：\`idClient(…, "${id}")\`、\`rosterOf(…, "${id}")\`。`,
-  "3. 只查得到登記過的欄位；一天查的人數有上限，超過會回 429。",
-  `4. 不用這個套件也可以：每個請求帶標頭 \`x-hg-key\`，\`POST ${issuer}/out/roster/<函式>\`、\`POST ${issuer}/out/id/<路徑>\`，內容是 JSON。`,
+  `2. 用 \`packages/member-kit\`：\`const hg = outside({ url: "${issuer}", key: env.HGLOBAL_KEY })\`，再 \`idClient(hg, { app: "${id}" })\`、\`rosterClient(hg, { app: "${id}", wait: 4000 })\`，用法和內部連線一樣。`,
+  "3. 開放的功能：登入用 `session/redeem`、`session/check`、`session/close`；名冊用 `viewer`、`cards`、`units`、`ranks`、`events`。名片上沒有的欄位用 `fields`（內容 `{ ids, fields }`）。其他的（找人、名單、團隊、職務）不開放，會回 404。",
+  "4. 只查得到用過這款 App 的人；名片只有登記過的欄位有值，沒登記的那幾格是空的，不代表他沒有。電話、生日、信箱一律不給。",
+  "5. 一次最多 100 位；一天查的人數有上限，超過回 429（`day_limit`），台灣時間早上 8 點重新算。名片記著一分鐘再問，不要每次打開頁面都問。",
+  "6. 鑰匙不對、App 停用、超過上限都不是 401，會員不可以因此被登出。",
+  `7. 不用這個套件也可以：每個請求帶標頭 \`x-hg-key\`（登入那幾支再帶 \`authorization: Bearer 登入串\`），\`POST ${issuer}/out/roster/<函式>\`、\`POST ${issuer}/out/id/<路徑>\`，內容是 JSON。`,
 ];
 const LOGIN = (id: string, issuer: string): string[] => [
   "## 怎麼接（只用寰宇帳號登入）",

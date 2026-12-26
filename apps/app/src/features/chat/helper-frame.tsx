@@ -16,7 +16,7 @@ import { Scroller } from "./scroll";
 
 /** 一則：新的在最下面。node＝泡泡裡面的東西；href＝點了去哪裡。 */
 export type Said = { key: string; at: string; node: ReactNode; href?: string; onPress?: () => void; label: string };
-export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tail, right }: { kind: ChatHelper["key"]; rows: Said[] | null; note: string; empty: string; fail?: RequestError | null; onRetry?: () => void; onTop?: () => void; /** 接在最下面的（要處理的事）。 */ tail?: ReactNode; right?: ReactNode }) {
+export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tail, right, top }: { /** 標題列下面固定的一塊（官方 LINE 的提醒）。 */ top?: ReactNode; kind: ChatHelper["key"]; rows: Said[] | null; note: string; empty: string; fail?: RequestError | null; onRetry?: () => void; onTop?: () => void; /** 接在最下面的（要處理的事）。 */ tail?: ReactNode; right?: ReactNode }) {
   const { c, sp, sz } = useTheme();
   const colors = useChatColors();
   const safe = useSafeAreaInsets();
@@ -27,6 +27,7 @@ export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tai
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
       <TopBar title={HELPER_NAME[kind]} up="/chat" leading={<Helper kind={kind} size={36} />} right={right} />
+      {top}
       {!rows || none ? (
         <View style={{ flex: 1, justifyContent: "center", padding: sp(24) }}>
           {none ? (

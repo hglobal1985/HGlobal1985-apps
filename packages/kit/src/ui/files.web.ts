@@ -72,3 +72,12 @@ export async function cropImage(uri: string, box: CropBox | null, { ratio = 16 /
   if (!file) throw new Error("這張圖剪不出來，請換一張試試");
   return { file, width, height };
 }
+export async function readPixels(file: Blob): Promise<{ width: number; height: number; data: Uint8ClampedArray } | null> {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return null;
+  const { width, height } = bmp;
+  const g = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  return { width, height, data: g.getImageData(0, 0, width, height).data };
+}

@@ -8,7 +8,7 @@ import { many, parse, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { cleanTerm, swapName, TERM_LABEL, type TermCourse, type TermKind, type TermRow, type TermsPage } from "../../shared.ts";
+import { cleanTerm, LIB_STATE, swapName, TERM_LABEL, type TermCourse, type TermKind, type TermRow, type TermsPage } from "../../shared.ts";
 import { coverOf } from "../catalog/cards.ts";
 import type { Course } from "../catalog/types.ts";
 import { moveTag, moveTagBack } from "../depot/tags.ts";
@@ -42,8 +42,7 @@ export async function termCourses(c: Ctx): Promise<{ items: TermCourse[] }> {
   const cat = await c.catalog();
   const name = c.q("name") ?? "";
   const list = c.q("kind") === "series" ? (cat.series.get(name)?.courses ?? []) : cat.list.filter((x) => has(kindOf(c.q("kind")), x, name));
-  const state = { draft: "草稿", archived: "已下架", published: "" };
-  return { items: list.slice(0, 500).map((x) => ({ id: x.id, title: x.title, path: x.path, pic: coverOf(x.art, x.series?.art), sub: [state[x.status], x.series?.title, x.starts].filter(Boolean).join("・") })) };
+  return { items: list.slice(0, 500).map((x) => ({ id: x.id, title: x.title, path: x.path, pic: coverOf(x.art, x.series?.art), sub: [x.status === "published" ? "" : LIB_STATE[x.status], x.series?.title, x.starts].filter(Boolean).join("・") })) };
 }
 
 type Old = { id: string; v: string };

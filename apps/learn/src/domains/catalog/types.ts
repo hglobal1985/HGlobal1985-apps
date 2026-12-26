@@ -4,7 +4,7 @@ import type { CourseHead, ViewScope } from "../../shared.ts";
 export type Art = { edm: string | null; cover: string | null; rect: Rect | null; viewY: number; ver: number };
 export type Rect = { x: number; y: number; w: number };
 
-export type Brand = { id: string; name: string; pos: number; cats: string[]; logo: string | null; bg: string | null; bgColor: string; ver: number; slug: string | null };
+export type Brand = { id: string; name: string; pos: number; cats: string[]; logo: string | null; bg: string | null; bgColor: string; /** 深色模式的底色；空白＝照 bgColor。 */ bgDark: string; ver: number; slug: string | null };
 export type Series = {
   id: string;
   name: string;

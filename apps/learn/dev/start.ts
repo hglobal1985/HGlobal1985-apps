@@ -57,6 +57,7 @@ export async function startDev(o: DevOptions) {
   // 會員中心：真的程式（登入、名冊、審核、夫妻、通行證都是真的在跑），開在埠號加一千的地方；LINE、Google、Apple 的登入頁是假的。
   // 資料夾裡有搬好的名冊就用它，沒有就用示範會員（只放記憶體，重開就還原）。
   const central = await localId({
+    busy: true,
     port: o.port + 1000, learn: `http://localhost:${o.port}`, units: { [SYSTEM]: "sys1", [U1]: "u1", [U2]: "u2", [U3]: "u3" },
     ...(o.data ? { moved: { roster: file("hg-roster.sqlite")!, vault: file("hg-vault.sqlite")!, files: file("r2-id")! }, ...(o.live ? { images: LIVE.replace("learn.", "id.") } : {}) } : {}),
   });

@@ -7,5 +7,7 @@ export const talkFirst: Firsts = [
   ["/me/notices/log", () => ["/notices/log"]],
   ["/me/space", () => ["/locker/me"]],
   ["/f/:id", (p) => [`/locker/files/${p.id}`]],
+  ["/chat/broadcast", () => ["/chat/broadcast/access"]],
   ["/channel", () => ["/channel"]],
+  ["/files", (_p, q) => (q.get("tag") || q.get("brand") ? [] : ["/depot"])],
 ];

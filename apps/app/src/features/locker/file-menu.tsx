@@ -11,13 +11,13 @@ import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, flashText, Icon, type IconName, Press, shareIcon, Text, useSheetDismiss } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
-import { cleanMenu, FILE_NAME, LOCKER_MENU_TEXT, levelText, type LockerFile, type LockerFilePage, type LockerFolder, type LockerLevel, type LockerOptions, type LockerView, type LockerWho } from "@shared/locker.ts";
+import { cleanMenu, FILE_NAME, LOCKER_MENU_TEXT, levelWord, type LockerFile, type LockerFilePage, type LockerFolder, type LockerLevel, type LockerOptions, type LockerView, type LockerWho } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
 import { AddSheet } from "../lists/add.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 import { addFolder, moveTo, ofPath, pagePath, remove, rename, setLevel } from "./acts.ts";
 import { filePath, menuWhy, sharePath } from "./core.ts";
-import { LevelSheet } from "./level-sheet.tsx";
+import { type LevelPick, LevelSheet } from "./level-sheet.tsx";
 import { MoveSheet } from "./move-sheet.tsx";
 import { NameSheet } from "./name-sheet.tsx";
 import { PublishSheet } from "./publish-sheet.tsx";
@@ -34,7 +34,7 @@ export type Host = {
   /** 寰宇創辦人的檔案，誰看得到是固定的。 */
   fixed?: boolean;
   folders?: readonly LockerFolder[];
-  picks?: readonly LockerLevel[];
+  picks?: readonly LevelPick[];
   /** 就在檔案頁上：「開啟」直接在這一頁做，不用換頁。 */
   onOpen?: () => void;
   /** 刪掉以後（檔案頁要退回去）。 */
@@ -81,7 +81,7 @@ export function ShareFile({ file: f, code, edit, owner, onClose }: { file: Locke
     <ShareSheet title={`${f.name}（寰宇行動大學）`} url={sharePath(f, code)} onClose={onClose}>
       {shut && edit ? (
         <View style={{ gap: 8 }}>
-          <Text center tone="muted">{`現在是「${levelText(level).title}」，${level === "private" ? "別人打不開這個連結" : "只有你指定的人打得開"}。`}</Text>
+          <Text center tone="muted">{`現在是「${levelWord(f).title}」，${level === "private" ? "別人打不開這個連結" : "只有你指定的人打得開"}。`}</Text>
           <Button variant="secondary" icon="link-outline" label="改成有連結的人都看得到" onPress={() => (setNow("link"), void setLevel(owner, [f], { level: "link" }))} />
         </View>
       ) : null}
@@ -91,7 +91,7 @@ export function ShareFile({ file: f, code, edit, owner, onClose }: { file: Locke
 
 function Menu({ file, host, show, onClose }: { file: LockerFile; host: Host; show: (file: LockerFile, what: What) => void; onClose: () => void }) {
   return (
-    <BottomSheet title={file.name} subtitle={`${fileKind(file.kind).label}・${levelText(file.level).title}`} closeLabel={false} onClose={onClose}>
+    <BottomSheet title={file.name} subtitle={`${fileKind(file.kind).label}・${levelWord(file).title}`} closeLabel={false} onClose={onClose}>
       <Items file={file} host={host} show={show} />
     </BottomSheet>
   );
