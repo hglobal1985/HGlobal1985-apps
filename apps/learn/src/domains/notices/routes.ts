@@ -2,7 +2,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { type NoticePrefs, noticeDef } from "../../shared.ts";
+import { NOTICE_TYPES, type NoticePrefs, type NoticeTypeDef } from "../../shared.ts";
 import { bridgeNotices } from "./bridge.ts";
 import { dropDevice, myDevices, renewDevice, saveDevice, testPush } from "./devices.ts";
 import { homeworkNotices, homeworkTotal, readHomework } from "./homework.ts";
@@ -10,14 +10,19 @@ import { noticePage, pulse, readNotices, sentLog } from "./list.ts";
 import { mailTypes } from "./mail-flush.ts";
 import { mailGo, setPrefs, unsubPage } from "./prefs.ts";
 import { pushKey } from "./push.ts";
+import { pushMode } from "./ring.ts";
 import { myTodos } from "./todo.ts";
 
 async function prefs(c: Ctx): Promise<NoticePrefs> {
   const me = c.self.id;
   const [r, p, devices] = await Promise.all([c.settings("notices"), row<{ important: number; monthly: number }>(c.db, "SELECT important, monthly FROM mail_prefs WHERE member_id = ?", me), myDevices(c, me)]);
-  // 給會員看的只列會員自己收得到的種類，後台人員的不列。
-  const types = mailTypes(r, "now").filter((t) => !noticeDef(t)!.staff).map((t) => noticeDef(t)!.label);
-  return { mail: p?.important !== 0, monthly: p?.monthly !== 0, types, quietFrom: r.quietFrom, quietTo: r.quietTo, nightFrom: r.nightFrom, devices };
+  // 只列他自己收得到的：有職務的人才會收到待辦、課表提醒這類給管理的人的通知；給擁有者的主動提醒不列。
+  const staff = !!c.me!.roles?.length || !!c.me!.founder;
+  const all = Object.entries(NOTICE_TYPES as Record<string, NoticeTypeDef>).filter(([k, d]) => !d.old && k !== "watch" && (staff || !d.staff));
+  const names = (is: (type: string) => boolean) => [...new Set(all.filter(([k]) => is(k)).map(([, d]) => d.label))];
+  const mails = new Set([...mailTypes(r, "now"), ...mailTypes(r, "daily")]);
+  const kinds = { ring: names((t) => pushMode(r, t) === "ring"), quiet: names((t) => pushMode(r, t) === "quiet"), none: names((t) => pushMode(r, t) === "none"), mail: names((t) => mails.has(t)) };
+  return { mail: p?.important !== 0, monthly: p?.monthly !== 0, kinds, quietFrom: r.quietFrom, quietTo: r.quietTo, nightFrom: r.nightFrom, devices };
 }
 async function savePrefs(c: Ctx): Promise<NoticePrefs> {
   const b = await c.body<{ mail?: unknown; monthly?: unknown }>();
