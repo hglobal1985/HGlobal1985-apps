@@ -43,6 +43,11 @@ export function usedIcons(dirs) {
   for (const d of dirs) if (fs.existsSync(d)) for (const f of walk(d)) for (const m of fs.readFileSync(f, "utf8").matchAll(/["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)*)["'`]/g)) if (Object.hasOwn(map, m[1])) used.add(m[1]);
   return [...used].sort();
 }
+/** 這幾個圖示的 SVG 內容（伺服器先畫的第一個畫面要用的）。 */
+export const iconMap = (names) => {
+  const map = all();
+  return Object.fromEntries(names.map((n) => [n, map[n]]));
+};
 /** 「其他圖示」那一包的內容。names 不給＝全部（開發時用，加新圖示不用重跑任何東西）。 */
 export function packSource(names) {
   const map = all();

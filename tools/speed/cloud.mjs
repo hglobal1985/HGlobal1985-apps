@@ -80,7 +80,13 @@ async function addClips(s) {
   const db = s.env.DB.raw;
   const targets = db.prepare("SELECT id FROM series ORDER BY pos, id LIMIT ?").all(CLIPS.length);
   const add = db.prepare("INSERT INTO clips (id, kind, target_id, title, file_key, cover_key, seconds, width, height, created_at, updated_at) VALUES (?, 'series', ?, ?, ?, ?, 50, 540, 960, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')");
-  targets.forEach((t, i) => add.run(`sp${i}`, t.id, `示範短片 ${i + 1}`, `clip/demo/${CLIPS[i]}.mp4`, `cover/demo/${CLIPS[i]}.webp`));
+  // 每張大卡放好幾支（上線時是 5 支）：訪客只看得到一張大卡，前三支也都是自己的短片。
+  targets.forEach((t, i) =>
+    CLIPS.forEach((_, j) => {
+      const file = CLIPS[(i + j) % CLIPS.length];
+      add.run(`sp${i}${j}`, t.id, `示範短片 ${i + 1}-${j + 1}`, `clip/demo/${file}.mp4`, `cover/demo/${file}.webp`);
+    }),
+  );
   db.exec("UPDATE media SET dead_at = '2026-12-01T00:00:00.000Z' WHERE type = 'youtube'");
   // 量分享網址用的「成功之夜 2026」排最前面，一定分得到真的影片。
   const first = db.prepare("SELECT m.id FROM media m LEFT JOIN lessons l ON l.media_id = m.id WHERE m.type = 'youtube' GROUP BY m.id ORDER BY MAX(l.course_id = 'c-night') DESC, m.id LIMIT ?").all(YT.length);

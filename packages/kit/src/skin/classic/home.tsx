@@ -75,7 +75,7 @@ function TreeCard({ tree, onWater, onTree }: { tree: TreeState; onWater: () => v
             </Text>
           </Press>
           <Press onPress={onTree} disabled={!onTree} label={`連續 ${tree.streak} 天`} style={{ alignItems: "center", justifyContent: "center", minWidth: sz(58), paddingHorizontal: sp(8), borderRadius: 12, backgroundColor: c.gold }}>
-            <Text bold style={{ color: c.goldText, fontSize: sz(20), lineHeight: sz(23) }}>
+            <Text bold style={{ color: c.goldText, fontSize: 20, lineHeight: 23 }}>
               {tree.streak}
             </Text>
             <Text variant="tiny" style={{ color: c.goldText }}>

@@ -1,16 +1,17 @@
 /** 卡片上寫什麼字：日期、倒數、幾支、多久、為什麼還不能看。純計算，測試看 tests/content.test.ts。 */
 import type { CourseCard, LessonRow, Who } from "../../../shared/src/content.ts";
 import type { GateResult } from "../../../shared/src/gate.ts";
+import { RIBBONS, type Ribbons } from "../../../shared/src/settings/ribbons.ts";
 import { clock, dayDiff } from "../../../shared/src/time.ts";
 
-/** 右上角的日期標：還沒到＝倒數，過了＝已結束；沒有日期、正在進行中的不標。 */
-export function whenTag(starts: string | null, ends: string | null, today: string): { label: string; over: boolean } | null {
+/** 右上角的日期標：還沒到＝倒數，正在進行，過了＝已結束；哪幾種要標、寫什麼字由後台決定（tags）。 */
+export function whenTag(starts: string | null, ends: string | null, today: string, tags: Ribbons = RIBBONS): { label: string; over: boolean } | null {
   if (!starts && !ends) return null;
   const n = starts ? dayDiff(today, starts) : -1;
-  if (n > 1) return { label: `倒數 ${n} 天`, over: false };
-  if (n === 1) return { label: "明天", over: false };
-  if (n === 0) return { label: "今天", over: false };
-  return (ends ?? starts)! < today ? { label: "已結束", over: true } : { label: "進行中", over: false };
+  const over = n < 0 && (ends ?? starts)! < today;
+  const tag = n >= 0 ? tags.soon : over ? tags.over : tags.now;
+  if (!tag.on) return null;
+  return { label: n === 0 ? "今天" : n === 1 ? "明天" : tag.text.replace("{n}", String(n)), over };
 }
 const md = (d: string): string => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const WEEK = "日一二三四五六";

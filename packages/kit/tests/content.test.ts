@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cleanRibbons } from "../../shared/src/settings/ribbons.ts";
 import { amountText, dayRange, minutesText, whenTag, whoText } from "../src/content/say.ts";
 import { fitBlock } from "../src/ui/fit-line.ts";
 
@@ -8,8 +9,14 @@ test("日期標：倒數、明天、今天、進行中、已結束；沒有日�
   assert.equal(whenTag("2027-01-10", null, t)?.label, "倒數 16 天");
   assert.equal(whenTag("2026-12-26", "2026-12-28", t)?.label, "明天");
   assert.equal(whenTag("2026-12-25", null, t)?.label, "今天");
-  assert.deepEqual(whenTag("2026-12-20", "2026-12-25", t), { label: "進行中", over: false });
-  assert.deepEqual(whenTag("2026-12-20", null, t), { label: "已結束", over: true });
+  // 「進行中」「已結束」平常不標，後台打開才標；字也可以改。
+  assert.equal(whenTag("2026-12-20", "2026-12-25", t), null);
+  assert.equal(whenTag("2026-12-20", null, t), null);
+  const all = cleanRibbons({ now: { on: true }, over: { on: true, text: "結束了" }, soon: { on: true, text: "還有 {n} 天" } });
+  assert.deepEqual(whenTag("2026-12-20", "2026-12-25", t, all), { label: "進行中", over: false });
+  assert.deepEqual(whenTag("2026-12-20", null, t, all), { label: "結束了", over: true });
+  assert.equal(whenTag("2027-01-10", null, t, all)?.label, "還有 16 天");
+  assert.equal(whenTag("2027-01-10", null, t, cleanRibbons({ soon: { on: false } })), null);
   assert.equal(whenTag(null, null, t), null);
 });
 test("日期範圍、長度、幾個教材、分享人", () => {

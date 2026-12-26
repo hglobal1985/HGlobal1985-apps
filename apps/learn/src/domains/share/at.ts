@@ -30,7 +30,11 @@ export async function resolveAt(c: Ctx, path: string, search = ""): Promise<At> 
   /** 這一頁自己的網址和現在打開的不一樣：請瀏覽器換過去。 */
   const at = (kind: At["kind"], id: string, own: string, first: string, title?: string): At => ({ kind, id, to: plain(own).toLowerCase() === plain(path).toLowerCase() ? null : own, first: [first], ...(title ? { title } : {}) });
   // 還沒上架、封存的課不把名稱說出去；打不打得開由課程頁自己判斷。
-  const course = (x: Course, own = x.path): At => at("course", x.id, own, `/courses/${x.id}`, x.status === "published" ? x.title : undefined);
+  // 要報名的課多帶一份「能不能報名、誰審核」：封面上的按鈕一次就畫對，不會先畫一種再跳成另一種。
+  const course = (x: Course, own = x.path): At => {
+    const page = `/courses/${x.id}`;
+    return { ...at("course", x.id, own, page, x.status === "published" ? x.title : undefined), first: x.needsEnroll && x.status === "published" ? [page, `${page}/join`] : [page] };
+  };
   const series = (x: Series): At => at("series", x.id, seriesPath(x), `/series/${x.id}`, x.title);
   const center = (u: Pick<Unit, "id" | "name">): At => at("center", u.id, centerPath(cat, u.id), `/centers/${u.id}`, u.name);
   /** 人物頁：上過台的人用人物編號，其他會員用會員編號；網址本身就是代碼，不用換。 */

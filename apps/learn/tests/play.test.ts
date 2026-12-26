@@ -210,3 +210,14 @@ test("點閱、觀看加一：訪客也算；課程的系列和中心一起加",
   assert.ok(one(w.env.WATCH, "SELECT opened_at FROM course_state WHERE member_id = 'partner' AND course_id = 'c-class'").opened_at);
   assert.equal(n("play", (await page(w, "super", "c-class")).lessons[0]!.play), 1);
 });
+
+test("字幕樣式：跟著帳號走；只收認得的格子；沒登入的只記在手機", async () => {
+  const w = await world(secret);
+  const p = w.as("partner");
+  assert.deepEqual(await p.get("/me/cc-style").then((r) => r.body), { style: null });
+  await p.put("/me/cc-style", { style: { size: 42, color: "#ffffff", bold: false, more: "x", font: "h".repeat(40) } });
+  assert.deepEqual(await p.get("/me/cc-style").then((r) => r.body), { style: { size: 42, color: "#ffffff", bold: false } });
+  assert.deepEqual(await w.as("partner2").get("/me/cc-style").then((r) => r.body), { style: null });
+  assert.equal((await p.put("/me/cc-style", {})).status, 400);
+  assert.equal((await w.as("guest").get("/me/cc-style")).status, 401);
+});

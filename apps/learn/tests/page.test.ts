@@ -48,6 +48,12 @@ test("第一個畫面：這一頁要的資料一起給、標題先寫好、App �
   assert.match(home.html, /\/_expo\/static\/js\/web\/entry-[a-f0-9]+\.js/);
   assert.equal(home.boot!.hg.who, "guest");
 });
+test("分享的短影音：封面寫在檔頭，還沒收到網頁就開始抓；打開首頁的不知道第一支是誰，不寫", async () => {
+  const w = await start();
+  const link = (await open(w, "/reel/night/2026/1", { who: "partner" })).headers.get("link");
+  assert.match(link ?? "", /^<[^<>"]+>; rel=preload; as=image; fetchpriority=high$/);
+  assert.equal((await open(w, "/")).headers.get("link"), null);
+});
 test("轉址：多出來的斜線、舊網址、換過的會員編號；不可以被帶去別的網站", async () => {
   const w = await start();
   const real = w.roster.byCode;
