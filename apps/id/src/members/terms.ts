@@ -37,6 +37,8 @@ export const usedTerms = (c: Ctx, list: Use[]): Stmt[] =>
 /** 打字時的建議：打的字出現在詞裡就算；沒打字就給最常用的（行業類別照排好的順序）。 */
 export async function suggestTerms(c: Ctx, pool: Pool, text: string, limit = 20): Promise<string[]> {
   const q = termNorm(text).slice(0, 50);
+  // 這一份是人名：打了兩個字以上才提示，不把別人的名字整排列給剛註冊的人看
+  if (pool === "app_referral_friend" && q.length < 2) return [];
   const order = ORDERED_POOLS.includes(pool) ? "pos, uses DESC, term" : "uses DESC, term";
   const n = Math.min(500, Math.max(1, limit));
   const list = await rows<{ term: string }>(c.roster, `SELECT term FROM terms WHERE pool = ?${q ? " AND instr(norm, ?) > 0" : ""} ORDER BY ${order} LIMIT ?`, pool, ...(q ? [q] : []), n);

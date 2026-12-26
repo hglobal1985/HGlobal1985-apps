@@ -2,13 +2,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HQ_PEER, type ChatMsg, type ChatPeer, type ChatRow } from "@shared/chat.ts";
-import { blankRow, clockText, countWord, dayText, keepPages, linesOf, listTime, mediaBox, merge, peerTitle, pieces, putHome, urlsOf, verGap, type HomeView, type Out } from "@/features/chat/core.ts";
+import { blankRow, clockText, convOf, countWord, dayText, isFriendCode, keepPages, linesOf, listTime, mediaBox, merge, peerTitle, pieces, putHome, urlsOf, verGap, type HomeView, type Out } from "@/features/chat/core.ts";
 
 const peer = (id: string, name: string, center: string | null = "示範一中心"): ChatPeer => ({ id, name, avatar: null, code: null, rankName: null, badge: null, center: center ? { id: "u1", name: center } : null, registered: true }) as ChatPeer;
 const at = (min: number): string => new Date(Date.UTC(2026, 11, 26, 4, min)).toISOString();
 const msg = (seq: number, mine: boolean, body = `第${seq}則`, x: Partial<ChatMsg> = {}): ChatMsg => ({ seq, mine, kind: "text", body, at: at(seq), ...x });
 const row = (id: number | null, who: string, x: Partial<ChatRow> = {}): ChatRow => ({ ...blankRow(peer(who, who)), id, text: "舊的", at: at(0), ...x });
 const home = (x: Partial<HomeView> = {}): HomeView => ({ v: "a:3", items: [row(1, "甲", { unread: 1, auto: ["center"] }), row(2, "乙")], next: null, pins: [], unread: { all: 1, center: 1 }, top: null, ...x });
+
+test("網址上只有數字＝聊天室編號，不可以當成少打 TW 的會員編號；TW 編號、短碼才是加好友", () => {
+  for (const id of ["1", "128", "1000003"]) assert.deepEqual([convOf(id), isFriendCode(id)], [Number(id), false], id);
+  for (const id of ["TW1000003", "tw1000003-1", "ABCDEFGH23"]) assert.deepEqual([convOf(id), isFriendCode(id)], [null, true], id);
+  assert.deepEqual([convOf("hq"), isFriendCode("hq")], [null, false]);
+});
 
 test("時間照看的人那裡的時鐘寫；今天寫幾點、昨天、再久寫日期", () => {
   const now = new Date(2026, 11, 26, 20, 0);

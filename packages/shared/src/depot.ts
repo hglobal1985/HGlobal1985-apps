@@ -98,7 +98,7 @@ export type DepotFile = {
   downloads: number;
   /** 備註：可以整理的人才看得到。 */
   note?: string;
-  /** 搜尋時：這個檔案是「裡面的字」符合。 */
+  /** 搜尋時：檔名沒有寫到，但是裡面有（文件的字、影片講的話）；這是那一小段。 */
   inText?: string;
 };
 

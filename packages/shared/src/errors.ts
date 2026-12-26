@@ -18,3 +18,17 @@ export function networkFailMessage(): string {
   const nav = (globalThis as { navigator?: { onLine?: boolean } }).navigator;
   return nav && nav.onLine === false ? OFFLINE_MSG : UPGRADING_MSG;
 }
+
+/** 別家服務回的英文錯誤，換成看得懂的中文（畫面上不可以出現一整句英文）；認不得的寫「對方回覆錯誤」。 */
+const SAID: readonly (readonly [RegExp, string])[] = [
+  [/Protocol error \([\w.]+\): Target closed|Connection closed\.?|Target closed/gi, "瀏覽器開到一半被關掉了"],
+  [/(?:\d{3}：)?Not available for live videos?/gi, "直播影片沒有聲音檔"],
+  [/(?:(\d{3})：)?error code: ?(\d{3})/gi, "對方伺服器忙碌，代號 $2"],
+  [/Maximum call stack size exceeded/gi, "資料太長，處理到一半停下來"],
+  [/\s*(?:text|application)\/[\w+.-]+(?:; ?charset=[\w-]+)?/gi, ""],
+  [/(?:network )?(?:connection lost|timed? ?out)|The operation was aborted[\w ]*/gi, "等太久沒有回應"],
+];
+export function sayError(text: string): string {
+  const known = SAID.reduce((t, [re, zh]) => t.replace(re, zh), text);
+  return known.replace(/[A-Za-z][A-Za-z'’-]*(?:[ ,.:;()]+[A-Za-z][A-Za-z'’-]*){3,}[.)]?/g, "對方回覆錯誤").replace(/[ \t]+([）)])/g, "$1").trim();
+}

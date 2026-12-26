@@ -40,6 +40,10 @@ const LOGIN = (id: string, issuer: string): string[] => [
   `- 設定網址：${issuer}/.well-known/openid-configuration`,
   `- client_id：${id}；client_secret 由杜杜龍在後台產生（網頁或手機程式不要放，用 none 就好）`,
   "- scope：`openid profile`。只會拿到固定編號（sub）、名字（name）、大頭照（picture）。",
+  "- 授權碼一分鐘內要換、只能換一次；轉回的網址要和登記的一字不差；`state` 一定要帶。沒有伺服器的網頁也可以直接叫 `/oauth/token`、`/oauth/userinfo`。",
+  "- 長期憑證（refresh_token）每次用都會換一把新的，要存新的那一把；會員在寰宇登出、停用或刪除帳號，這裡也一起失效。",
+  "- 登出用 `/oauth/logout`（帶 `id_token_hint`、`post_logout_redirect_uri`）：只登出你的網站，寰宇的 App 照舊登入著。",
+  "- 還沒填本名的會員不會有 `name`，請顯示「寰宇會員」，不要拿別的名字代替。",
   "- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照給這個網站」。不可以用名字或信箱自動合併帳號。",
 ];
 const OLD = (id: string, issuer: string, scopes: string[] | null): string[] => [

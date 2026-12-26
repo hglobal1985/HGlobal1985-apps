@@ -1,5 +1,5 @@
 /** 後台「逐字稿」：現在做到哪、每一支的狀態、先做哪一些、停下來、再試、看內容、請 Claude 重校、刪掉。 */
-import { DEPOT, DEPOT_NAME, type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm, sayError } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -31,7 +31,7 @@ function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | un
   return {
     src, title: l?.title || f?.name || src, where: l ? `${l.course.title}${(using?.length ?? 0) > 1 ? `，另外 ${using!.length - 1} 個地方` : ""}` : (f?.owner ?? "已經沒有在用"),
     path: l ? `${l.course.path}${no ? `?${no}` : ""}` : f ? `/f/${f.id}` : "",
-    state: r?.state ?? "none", ready: Math.min(ready, total), total, note: r?.stage || r?.note || "", minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
+    state: r?.state ?? "none", ready: Math.min(ready, total), total, note: r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
   };
 }
 /** 只有雲端檔案在用的那幾支：檔名和主人是誰。 */
@@ -218,5 +218,5 @@ export async function retryFailed(c: Ctx): Promise<string> {
 export async function failedLately(b: Base): Promise<{ k: string; label: string }[]> {
   const list = await failedRows(b);
   const all = await rowsFor(b, await b.catalog(), list.map((r) => ({ src: r.src, r })));
-  return all.map((x) => ({ k: x.src, label: `${x.title}：${x.note || "沒做成"}` }));
+  return all.map((x) => ({ k: x.src, label: `${x.title}：${sayError(x.note) || "沒做成"}` }));
 }
