@@ -90,9 +90,9 @@ await item("短影音：再打開一次", async (ctx) => {
   return { "短影音：再打開，有畫面": t.poster, "短影音：再打開，開始播": t.play };
 });
 await item("短影音：YouTube", async (ctx) => {
-  const a = await watchFirst(ctx, "/reel/speed/1");
+  const a = await watchFirst(ctx, "/reel/night/2026/1");
   await a.p.close();
-  const b = await watchFirst(ctx, "/reel/speed/2");
+  const b = await watchFirst(ctx, "/reel/night/2026/2");
   return { "短影音：YouTube 第一支的畫面": a.t.poster, "短影音：YouTube 開始播（從來沒看過）": a.t.play, "短影音：YouTube 開始播（看過 YouTube 影片）": b.t.play };
 });
 await item("換頁", async (ctx) => {
