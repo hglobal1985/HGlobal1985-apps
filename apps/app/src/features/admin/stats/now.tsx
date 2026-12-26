@@ -8,19 +8,17 @@ import { DayBars } from "../parts/day-bars.tsx";
 import { spanText } from "./part.ts";
 
 type Metric = (typeof METRICS)[number];
-/** cols＝數字格一排幾個（十格，2 或 5 才不會剩一格）。 */
-export function Now({ p, cols }: { p: StatsPage; cols: 2 | 5 }) {
+/** cols＝數字格一排幾個（十格，兩個一排才不會剩一格；字放很大時一個一排）。 */
+export function Now({ p, cols }: { p: StatsPage; cols: 1 | 2 }) {
   const [key, setKey] = useState<MetricKey>("people");
-  const { sp, big } = useTheme();
-  // 字放很大時一格寬一點，單位才放得下。
-  const n = big ? (cols === 5 ? 2 : 1) : cols;
+  const { sp } = useTheme();
   const metric = METRICS.find((m) => m.key === key)!;
   return (
     <View style={{ gap: sp(10) }}>
       <Chart key={`${key}:${p.days}`} p={p} m={metric} />
-      <CardGrid cols={n} gap={8}>
+      <CardGrid cols={cols} gap={8}>
         {METRICS.map((m) => (
-          <Tile key={m.key} p={p} m={m} on={m.key === key} onPress={() => setKey(m.key)} narrow={n === 5} />
+          <Tile key={m.key} p={p} m={m} on={m.key === key} onPress={() => setKey(m.key)} />
         ))}
       </CardGrid>
     </View>
@@ -80,7 +78,7 @@ function Chart({ p, m }: { p: StatsPage; m: Metric }) {
     </Card>
   );
 }
-function Tile({ p, m, on, onPress, narrow }: { p: StatsPage; m: Metric; on: boolean; onPress: () => void; narrow: boolean }) {
+function Tile({ p, m, on, onPress }: { p: StatsPage; m: Metric; on: boolean; onPress: () => void }) {
   const { c, sp } = useTheme();
   const line = p.lines.find((l) => l.key === m.key);
   const n = line?.n ?? 0;
@@ -95,7 +93,7 @@ function Tile({ p, m, on, onPress, narrow }: { p: StatsPage; m: Metric; on: bool
       <Text variant="caption" tone="muted" lines={1}>
         {m.label}
       </Text>
-      <View style={narrow ? null : { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", columnGap: sp(6) }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: sp(6) }}>
         <Text variant="headline" lines={1}>
           {numText(n)}
           <Text variant="caption" tone="muted">

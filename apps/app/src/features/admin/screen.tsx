@@ -64,14 +64,38 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
   );
 }
 function Head({ title, sub, count, hint, home, up, right, children }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode; children?: ReactNode }) {
-  const { c, sz, sp } = useTheme();
+  const { c, fs, sz, sp } = useTheme();
   const { large, gutter, width: wide } = useLayout();
   const safe = useSafeAreaInsets();
   const from = tabNow.use();
   const [help, setHelp] = useState(false);
-  // 手機標題列扣掉左右的按鈕還剩多寬：一行放不下就把字縮小一點，最小 19。
-  const rest = wide - 32 - sz(home ? 108 : 58) - sz(58) - (hint ? sz(48) : 0) - (right ? sz(60) : 0) - (count ? sz(40) : 0);
-  const size = large ? 29 : Math.max(19, Math.min(29, Math.floor(rest / title.length)));
+  // 手機：一行放不下就把字縮小一點；縮到 19 還放不下（標題太長、字放很大），標題自己排一行，放在按鈕下面。
+  const fit = (room: number) => Math.min(29, Math.floor(room / title.length / (fs(100) / 100)));
+  const rest = wide - 32 - (hint ? sz(48) : 0) - (count ? sz(40) : 0);
+  const beside = fit(rest - sz(home ? 108 : 58) - sz(58) - (right ? sz(60) : 0));
+  const under = !large && beside < 19;
+  const size = large ? 29 : Math.max(19, under ? fit(rest) : beside);
+  const words = (
+    <View style={under ? null : { flex: 1, minWidth: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+        <Text role="heading" aria-level={1} bold style={{ fontSize: size, lineHeight: Math.round(size * 1.28), flexShrink: 1 }}>
+          {title}
+        </Text>
+        {count ? <CountPill count={count} tone="danger" /> : null}
+        {hint ? (
+          // 按得到的範圍照樣是 48，只是不把標題列撐高。
+          <View style={{ marginVertical: -8, marginLeft: -sp(8) }}>
+            <IconButton icon="help-circle-outline" label="這一頁是做什麼的" color={c.textMuted} onPress={() => setHelp(!help)} />
+          </View>
+        ) : null}
+      </View>
+      {sub ? (
+        <Text variant="callout" tone="muted" lines={2}>
+          {sub}
+        </Text>
+      ) : null}
+    </View>
+  );
   return (
     <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: large ? undefined : c.background, gap: sp(8) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>
@@ -85,28 +109,11 @@ function Head({ title, sub, count, hint, home, up, right, children }: { title: s
             </Text>
           </Press>
         )}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
-            <Text role="heading" aria-level={1} bold style={{ fontSize: size, lineHeight: Math.round(size * 1.28), flexShrink: 1 }}>
-              {title}
-            </Text>
-            {count ? <CountPill count={count} tone="danger" /> : null}
-            {hint ? (
-              // 按得到的範圍照樣是 48，只是不把標題列撐高。
-              <View style={{ marginVertical: -8, marginLeft: -sp(8) }}>
-                <IconButton icon="help-circle-outline" label="這一頁是做什麼的" color={c.textMuted} onPress={() => setHelp(!help)} />
-              </View>
-            ) : null}
-          </View>
-          {sub ? (
-            <Text variant="callout" tone="muted" lines={2}>
-              {sub}
-            </Text>
-          ) : null}
-        </View>
+        {under ? <View style={{ flex: 1 }} /> : words}
         {right}
         {large ? null : <Round icon="ph-magnifying-glass-bold" label="找東西" onPress={() => panel.set("find")} />}
       </View>
+      {under ? words : null}
       {help && hint ? (
         <Text variant="callout" {...({ dataSet: { in: "pop" } } as object)} style={{ backgroundColor: c.accentSoft, padding: sp(12), borderRadius: 14 }}>
           {hint}
