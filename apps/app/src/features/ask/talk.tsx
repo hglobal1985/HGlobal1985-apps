@@ -39,7 +39,7 @@ export function Hints({ at, list, onPick }: { at: AskAt; list: readonly string[]
 /** 正在回答的自己那一題，十五秒看一次有沒有好（斷線、從別頁回來時用）。 */
 export function useBoard(at: AskAt) {
   const path = askPath(at);
-  const got = useApi<AskBoard>(path);
+  const got = useApi<AskBoard>(path, { fresh: 30 });
   const busy = got.data?.items.some((x) => x.mine && x.state === "work") ?? false;
   useApi<AskBoard>(busy ? path : null, { poll: 15 });
   return got;
@@ -68,7 +68,7 @@ export function Talk({ at, board, order, here, ref }: TalkProps) {
       </View>,
     );
   const end = turns.at(-1);
-  const next = !going && end?.state === "done" && end.more ? (
+  const next = board.open && !going && end?.state === "done" && end.more ? (
     <View key="next" style={{ gap: sp(8) }}>
       <Text variant="callout" tone="muted">
         也可以接著問

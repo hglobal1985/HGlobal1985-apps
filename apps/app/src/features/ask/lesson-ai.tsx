@@ -22,7 +22,6 @@ export default function LessonAi({ page, l }: { page: CoursePage; l: PageLesson 
   return (
     <View style={{ gap: sp(12) }}>
       <Chips<Part>
-        label="AI 可以幫你做什麼"
         options={[
           { key: "points", label: "重點", icon: "ph-list-numbers", off },
           { key: "quiz", label: "小測驗", icon: "ph-exam", off },
