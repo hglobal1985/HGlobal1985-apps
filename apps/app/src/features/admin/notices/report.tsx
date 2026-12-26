@@ -66,7 +66,7 @@ function State({ x }: { x: MonthlyState }) {
     : [["還沒有寄過", ""]];
   const next = x.nextAt ? `${Number(twStamp(x.nextAt).slice(5, 7))} 月 ${Number(twStamp(x.nextAt).slice(8, 10))} 日${hourSay(twHour(Date.parse(x.nextAt)))}` : "";
   return (
-    <FormBlock title="寄得怎麼樣" hint={[!next ? "現在關著，不會寄。" : x.okAt ? `下一次：${next}。` : `按了「可以」以後，下一次是${next}。`, x.off ? `有 ${x.off} 位自己關掉了這封信。` : ""].join("")}>
+    <FormBlock title="寄得怎麼樣" hint={[!next ? "現在關著，不會寄。" : x.okAt ? `下一次：${next}。` : Date.parse(x.nextAt!) <= Date.now() ? "按了「可以」就會開始寄上個月的。" : `按了「可以」以後，下一次是${next}。`, x.off ? `有 ${x.off} 位自己關掉了這封信。` : ""].join("")}>
       <View>
         {lines.map(([a, b]) => (a && (b || lines.length === 1) ? <Line key={a} a={a} b={b ?? ""} /> : null))}
       </View>

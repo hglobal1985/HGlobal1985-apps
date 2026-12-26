@@ -158,7 +158,8 @@ async function sendSample(j: Job, now: number): Promise<void> {
     if (!mail || !r) continue;
     const res = await sendMail(j, mail, sampleNote(monthlyMail(r, "")));
     await mailLog(j, m, "monthly", res).run();
-    if (res === "ok") await run(j.db, "INSERT OR IGNORE INTO day_marks (name, day) VALUES ('monthly.sample', ?)", twDay(now));
+    // 日期寫很遠：這張表 40 天前的會清掉，清掉就會再寄一次範本。
+    if (res === "ok") await run(j.db, "INSERT OR IGNORE INTO day_marks (name, day) VALUES ('monthly.sample', '9999-12-31')");
   }
 }
 
@@ -226,7 +227,10 @@ export async function monthlyState(b: Base, now = Date.now()): Promise<MonthlySt
     row(b.db, "SELECT 1 AS x FROM day_marks WHERE name = 'monthly.sample' LIMIT 1"),
   ]);
   const n = (k: string) => list.find((r) => r.state === k)?.n ?? 0;
-  return { okAt: ok.at, sample: !!sample, month: list[0]?.month ?? null, sent: n("sent"), wait: n("wait"), skip: n("skip"), fail: n("fail"), back: list.reduce((a, r) => a + r.back, 0), nextAt: cfg.on ? iso(nextAt(now, cfg)) : null, off: off?.n ?? 0 };
+  // 還沒按「可以」、又正好在月初寄送的那幾天：按了會馬上寄，不是等下個月。
+  const { at } = monthlyMoment(now, cfg);
+  const soon = !ok.at && now >= at && now <= at + WINDOW;
+  return { okAt: ok.at, sample: !!sample, month: list[0]?.month ?? null, sent: n("sent"), wait: n("wait"), skip: n("skip"), fail: n("fail"), back: list.reduce((a, r) => a + r.back, 0), nextAt: cfg.on ? iso(soon ? now : nextAt(now, cfg)) : null, off: off?.n ?? 0 };
 }
 /** 用自己的資料做一份看看；kind＝假裝是哪一種身分。 */
 export async function monthlyPreview(b: Base, member: string, o: { month?: string; kind?: MemberKind } = {}): Promise<Mail | null> {

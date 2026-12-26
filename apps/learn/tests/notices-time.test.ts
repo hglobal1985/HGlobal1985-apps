@@ -203,6 +203,7 @@ test("每月學習報告：一人一月一封；數字來自學習紀錄；關�
   assert.ok(w.o.mails[0]!.html.includes("還沒寄給會員") && !w.o.mails[0]!.html.includes("/mail/go?t="));
   assert.equal(w.all("SELECT 1 FROM monthly_reports").length, 0);
   assert.deepEqual([(await w.as("super").get("/admin/notices")).body.monthly].map((x) => [x.okAt, x.sample]), [[null, true]]);
+  assert.deepEqual(w.all("SELECT day FROM day_marks WHERE name = 'monthly.sample'").map((x) => x.day), ["9999-12-31"], "清舊紀錄時不會清掉，範本不會再寄第二次");
   assert.equal((await w.as("secretary").post("/admin/notices/monthly/ok", {})).status, 403, "只有超級管理員能按");
   assert.equal((await w.as("super").post("/admin/notices/monthly/ok", {})).status, 200);
   w.o.mails.length = 0;
