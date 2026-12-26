@@ -23,7 +23,7 @@ export const CLICK_LABEL: Record<ClickKind, string> = { partner: "事業經營�
 
 /** 只留本站的路徑（最長 200 字）；邀請碼、時間、版本這些參數拿掉，同一個連結才會算在一起。 */
 export function cleanInvitePath(raw: unknown): string {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "";
+  if (typeof raw !== "string" || !/^\/(?!\/)[^\\\u0000-\u001f]*$/.test(raw)) return "";
   const [path = "", query = ""] = raw.split("#")[0]!.split("?");
   const keep = query.split("&").filter((p) => p && !/^[rtvm]=/.test(p));
   return `${path}${keep.length ? `?${keep.join("&")}` : ""}`.slice(0, 200);

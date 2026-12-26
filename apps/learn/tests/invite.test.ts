@@ -46,7 +46,7 @@ test("邀請頁：寫明是誰邀請的；邀請卡的編號也打得開；分�
 });
 test("邀請連結的路徑：只留本站的，邀請碼、時間、版本這些參數拿掉", () => {
   assert.equal(cleanInvitePath("https://evil.test/x"), "");
-  assert.equal(cleanInvitePath("//evil.test/x"), "");
+  for (const bad of ["//evil.test/x", "/\\evil.test/x", "/\t/evil.test/x"]) assert.equal(cleanInvitePath(bad), "", bad);
   assert.equal(cleanInvitePath("/013/5?r=TW1&v=2&focus=c1#x"), "/013/5?focus=c1");
 });
 test("會員裝置：看得懂的型號；同一種一小時記一次、最多 8 種；只有超級管理員看得到，用別人的身分看時不記", async () => {
