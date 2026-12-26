@@ -70,7 +70,7 @@ function One({ x, open, onOpen, set, remove }: { x: Festival; open: boolean; onO
         </View>
       </Fold>
       <Text variant="callout" tone={x.on ? "accent" : "muted"}>
-        {!x.on ? "沒有開啟，不會換" : next ? `下一次：${spanText(next)}` : "日子已經過了，不會再換"}
+        {!x.on ? "沒有開啟，不會換" : next ? `${next.from <= Date.now() ? "正在用" : "下一次"}：${spanText(next)}` : "日子已經過了，不會再換"}
       </Text>
     </FormBlock>
   );
