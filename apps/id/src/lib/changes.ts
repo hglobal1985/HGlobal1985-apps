@@ -13,8 +13,8 @@ import { doneLabel, type What } from "./what.ts";
 export type Row = Record<string, SqlValue>;
 /** 通知的內容。group＝同一件事的代號：App 那邊還沒看的那一則會被換成新的，不會一直疊。 */
 export type Tell = { title: string; body?: string; link?: string; group?: string };
-/** 誰做的（null＝系統）、從哪一款 App。 */
-export type Who = { by: string | null; app: string | null };
+/** 誰做的（null＝系統）、從哪一款 App。again＝以前做過、還原備份以後照樣再做一次：不再通知，也不看期限。 */
+export type Who = { by: string | null; app: string | null; again?: true };
 export type Logged = { m: string | null; t: string; k: string; o: string | null; n: string | null };
 
 const keys = (r: Row): string[] => Object.keys(r);
@@ -134,7 +134,7 @@ export class Work {
    * 晚十秒才讓 App 拿走：五秒內按了復原，通知就不會出去。
    */
   tell(member: string, type: string, n: Tell, sameThing: string | null = null): void {
-    if (member === this.who.by) return;
+    if (member === this.who.by || this.who.again) return;
     this.c.news.add("soon");
     this.last.push(
       st("INSERT OR IGNORE INTO notices (member_id, type, payload_json, same, batch, at) VALUES (?, ?, ?, ?, ?, ?)", member, type, JSON.stringify(n), sameThing, this.batch, this.c.at),

@@ -12,12 +12,19 @@ export function cleanAlbumGroups(v: unknown): AlbumGroupSet[] {
   for (const key of Object.keys(ALBUM_GROUPS) as AlbumGroupKey[]) if (!had.has(key)) had.set(key, { key, title: ALBUM_GROUPS[key], hidden: false });
   return [...had.values()];
 }
+/** 這兩類一個資料夾只有一張：直接把照片排出來，不用多點一次。 */
+export const ALBUM_FLAT: ReadonlySet<AlbumGroupKey> = new Set(["series", "course"]);
+/** 怎麼排：set＝管理的人排好的順序、on＝活動日期、at＝上傳時間；-old＝舊的在前面。 */
+export const ALBUM_SORTS = { set: "照排好的順序", on: "活動日期，新的在前面", "on-old": "活動日期，舊的在前面", at: "上傳時間，新的在前面", "at-old": "上傳時間，舊的在前面" } as const;
+export type AlbumSort = keyof typeof ALBUM_SORTS;
+/** 每一類可以選的排法，第一個是一開始的樣子。 */
+export const albumSorts = (key: AlbumGroupKey): AlbumSort[] => (key === "edm" ? ["on", "on-old", "at", "at-old"] : key === "schedule" ? ["on", "on-old"] : key === "course" ? ["on", "at", "at-old"] : key === "block" || key === "cover" ? ["set", "at", "at-old"] : ["at", "at-old"]);
 /** 資料夾的網址名稱：中文、英文、數字、連字號；空白和會讓網址壞掉的符號換成連字號。和舊網站同一套，舊連結才打得開。 */
 export const albumSlug = (name: string): string =>
   name.normalize("NFKC").trim().replace(/[\s/\\?#%&=+:;,.'"`<>|*[\]{}()！？、，。：；「」『』（）]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");
 
 export type AlbumGroup = { key: AlbumGroupKey; title: string; path: string; folders: number; photos: number; pics: Pic[] };
-export type AlbumFolder = { path: string; title: string; sub: string; count: number; pics: Pic[]; /** 最近一次活動、最近一次上傳。 */ on: string | null; at: string };
+export type AlbumFolder = { path: string; title: string; sub: string; count: number; pics: Pic[]; /** 最近一次活動、最近一次上傳。 */ on: string | null; at: string; /** 這些照片原本在哪一頁（中心、課程、系列）。 */ from: { title: string; path: string } | null };
 export type AlbumShot = {
   id: string;
   path: string;
@@ -32,8 +39,8 @@ export type AlbumShot = {
 };
 /** GET /albums：latest＝最新上架的 24 張。 */
 export type AlbumHome = { groups: AlbumGroup[]; latest: AlbumShot[] };
-/** GET /albums/at?path=edm/示範中心：open＝網址指到的那一張。 */
-export type AlbumPage = { group: AlbumGroup; folders: AlbumFolder[]; folder: AlbumFolder | null; items: AlbumShot[]; open: string | null };
+/** GET /albums/at?path=edm/示範中心&sort=&after=：open＝網址指到的那一張；next＝還有下一段。 */
+export type AlbumPage = { group: AlbumGroup; folders: AlbumFolder[]; folder: AlbumFolder | null; items: AlbumShot[]; open: string | null; next: string | null };
 export type AlbumSearch = { folders: AlbumFolder[]; items: AlbumShot[]; more: boolean };
 /** 照片資訊：第一段是「用在哪裡」，按了可以過去。 */
 export type ShotInfo = {

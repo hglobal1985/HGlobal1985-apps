@@ -1,11 +1,13 @@
-/** 首頁：小樹、接著看、今天三件小事、快要開始的活動、新上架、分色的捷徑。資料一次拿齊，不會一塊一塊跳出來。 */
+/**
+ * 首頁：小樹、接著看、今天三件小事、快要開始的活動、新上架、分色的捷徑。資料一次拿齊，不會一塊一塊跳出來。
+ * 開了「簡單畫面」：最上面多一顆大麥克風，金句、一起種樹、排行榜、還沒看完的、新上架收起來。
+ */
 import { useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
-import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
-import { SkinPart, useSkin, type HomeShelf, type TodayItem } from "@kit/skin";
+import { SkinPart, useSkin, warmParts, type HomeShelf, type TodayItem } from "@kit/skin";
 import { useTheme } from "@kit/theme";
 import { CardRow, CourseTile, minutesText, TileLine } from "@kit/content";
 import { Card, ErrorView, flashText, ListRow, LoginPrompt, Screen, Skeleton, type IconName } from "@kit/ui";
@@ -13,9 +15,13 @@ import { twHour } from "@shared/time.ts";
 import type { HomePage as Page, HomeResume, HomeTask } from "@shared/walk/home.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { TabRight } from "@/shell/tab-right.tsx";
+import { still } from "@/shell/still.ts";
 import { Grove, Heads, Quote, Steps, TreeSheet } from "./parts.tsx";
+import { SayCard } from "./say-card.tsx";
 
 const PATH = "/home";
+/** 還沒打開首頁，手指碰到分頁就先準備好這幾塊。 */
+export const warm = () => warmParts("home", "today", "continue");
 /** 打開這件小事：有些「從這裡打開就算」，要先告訴伺服器。 */
 function openTask(t: HomeTask): void {
   if (t.do === "link" || t.do === "homework") void api("POST", "/did", { what: `task:${t.id}` }).catch(() => undefined);
@@ -34,7 +40,7 @@ function leftText(r: HomeResume): string {
   return [r.tile.sub, r.tile.seconds && left > 0 ? `還剩 ${minutesText(left)}` : ""].filter(Boolean).join("・");
 }
 
-export default function HomePage() {
+export default still(function HomePage() {
   const { state, viewer } = useSession();
   const { say, cheer } = useSkin();
   const { data, fail, loading, reload } = useApi<Page>(PATH);
@@ -55,9 +61,9 @@ export default function HomePage() {
       {tree && data?.tree ? <TreeSheet tree={data.tree} today={data.today} onClose={() => setTree(false)} /> : null}
     </Screen>
   );
-}
+});
 function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater: () => void; onTree: () => void }) {
-  const { sp } = useTheme();
+  const { sp, simple } = useTheme();
   const [first, ...more] = d.resume;
   const shelf = (key: string, title: string, icon: IconName, tint: string, href: string, children: HomeShelf["children"]): HomeShelf => ({ key, title, icon, tint, href, children });
   const cards = (list: Page["soon"]) => (
@@ -68,12 +74,13 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
     </CardRow>
   );
   const shelves = [
-    ...(more.length ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "green", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
+    ...(more.length && !simple ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "green", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
     ...(d.soon.length ? [shelf("soon", "快要開始的活動", "ph-calendar-dots-fill", "red", "/find?head=courses", cards(d.soon))] : []),
-    ...(d.fresh.length ? [shelf("fresh", "新上架", "ph-sparkle-fill", "green", "/find?head=courses", cards(d.fresh))] : []),
+    ...(d.fresh.length && !simple ? [shelf("fresh", "新上架", "ph-sparkle-fill", "green", "/find?head=courses", cards(d.fresh))] : []),
   ];
   return (
     <>
+      {simple ? <SayCard /> : null}
       <SkinPart
         part="home"
         name={null}
@@ -92,15 +99,17 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
         now={first ? <SkinPart part="continue" title={first.tile.title} sub={leftText(first)} cover={first.tile.pic?.src ?? null} progress={first.pct / 100} href={first.tile.path} /> : null}
         today={<SkinPart part="today" items={d.tasks.map(itemOf)} />}
         more={
-          <>
-            {d.quote ? <Quote text={d.quote} /> : null}
-            {d.grove ? <Grove grove={d.grove} /> : null}
-            {d.rank ? (
-              <Card gap={0} style={{ paddingVertical: sp(4) }}>
-                <ListRow icon="ph-trophy-fill" title="排行榜" subtitle="看看這個星期誰最用功" href="/rank" />
-              </Card>
-            ) : null}
-          </>
+          simple ? null : (
+            <>
+              {d.quote ? <Quote text={d.quote} /> : null}
+              {d.grove ? <Grove grove={d.grove} /> : null}
+              {d.rank ? (
+                <Card gap={0} style={{ paddingVertical: sp(4) }}>
+                  <ListRow icon="ph-trophy-fill" title="排行榜" subtitle="看看這個星期誰最用功" href="/rank" />
+                </Card>
+              ) : null}
+            </>
+          )
         }
         shelves={shelves}
       />

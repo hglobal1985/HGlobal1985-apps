@@ -7,6 +7,9 @@ import type { TodoGroup, WatchItem } from "./talk.ts";
 /** 後台找人：挑一位、搜尋、紀錄上的名字都用這一種。 */
 export type PersonRow = { id: string; code: string | null; name: string; avatar: string | null; kind: MemberKind; /** 獎銜代碼、名稱。 */ rank: string; rankName: string; center: string; since: string | null; /** 還沒註冊、只在人名簿裡的是 false。 */ registered: boolean };
 
+/** 常用的後台頁（代碼），最常用的在前面；跟著帳號走，換手機也一樣。 */
+export type OftenPages = { codes: string[] };
+
 /** 為什麼看不到：找會員、找課（影片）、結果。 */
 export type WhyPeople = { items: PersonRow[]; /** 有找到、但不是你負責的中心時的說明。 */ note: string };
 export type WhyItem = { course: string; lesson: string | null; title: string; sub: string; path: string; pic: Pic | null };

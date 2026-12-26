@@ -3,6 +3,7 @@
  * 以前用 Google 的人第一次改按 LINE，不問就會變成一個空的新帳號，課程紀錄都不見。
  * 認不認得只看他自己再用以前的方式確認一次；信箱一樣只拿來提示，不會自動接。
  */
+import { SITES } from "../../../../packages/shared/src/sites.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid } from "../lib/crypto.ts";
 import { batch, both, event, row, rows, st } from "../lib/db.ts";
@@ -38,7 +39,7 @@ const face = (who: Identity): string => {
   return `<div class="who">${who.picture ? `<img src="${esc(who.picture)}" alt="" referrerpolicy="no-referrer">` : `<span aria-hidden="true">${esc([...(name || PROVIDER_NAME[who.provider])][0])}</span>`}${esc(name || `你的 ${PROVIDER_NAME[who.provider]} 帳號`)}</div>`;
 };
 const form = (action: string, k: string, label: string, plain = false, more = ""): string => `<form method="post" action="${action}"><input type="hidden" name="k" value="${esc(k)}">${more}<button class="btn${plain ? " plain" : ""}">${esc(label)}</button></form>`;
-const expired = (): Response => brokenPage("等太久了，這一頁已經過期。請回到 App 再按一次登入。", "https://learn.hglobal1985.com", "回到寰宇行動大學");
+const expired = (): Response => brokenPage("等太久了，這一頁已經過期。請回到 App 再按一次登入。", SITES.learn, "回到寰宇行動大學");
 
 /** 這一頁是這個瀏覽器自己的，才給看、才給按。 */
 async function mine(c: Ctx, req: Request, k: string | null): Promise<Newcomer | null> {

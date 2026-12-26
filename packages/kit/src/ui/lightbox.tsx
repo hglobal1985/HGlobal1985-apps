@@ -1,19 +1,37 @@
-/** 放大看圖：滿版黑底，左右換張、按返回或 × 關掉。`{open ? <Lightbox items={photos} start={2} onClose={close} /> : null}` */
-import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+/**
+ * 放大看圖：滿版黑底，左右換張、點兩下放大、點一下把按鈕藏起來（再點一下回來）、按返回或 × 關掉。
+ *   {open ? <Lightbox items={photos} start={2} onClose={close} /> : null}
+ * 右上角固定有「縮圖檢視」；其他按鈕（資訊、下載、分享）由 actions 給。長相是杜杜龍 2026-12-09 定案的。
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
 import { useLayer } from "../layers/use-layer.ts";
 import { useDeviceInsets } from "../theme/safe-area";
 import { ThemeProvider, useTheme } from "../theme/theme.tsx";
 import { through } from "../theme/through.ts";
+import { CardGrid } from "./card-grid";
 import { Clip } from "./clip";
+import { Icon } from "./icon";
 import { IconButton } from "./icon-button.tsx";
 import { Img } from "./img";
 import { Overlay } from "./overlay";
+import { Press } from "./press";
 import { Text } from "./text.tsx";
 import { ZoomBox } from "./zoom-box";
 
 export type LightboxItem = { url: string; caption?: string; /** 短片的播放網址（url 是它的封面）。 */ video?: string | null; /** 剛剛畫面上用多寬顯示它：大圖還沒到以前，先放已經下載好的那一張。 */ w?: number };
-export type LightboxProps = { items: readonly LightboxItem[]; start?: number; onClose: () => void; /** 右上角的按鈕（下載、分享、設為封面）；拿到目前這一張。 */ actions?: (item: LightboxItem, index: number) => ReactNode; onIndex?: (i: number) => void };
+export type LightboxProps = {
+  items: readonly LightboxItem[];
+  start?: number;
+  onClose: () => void;
+  onIndex?: (i: number) => void;
+  /** 右上角的按鈕（資訊、下載、分享）；拿到目前這一張。 */
+  actions?: (item: LightboxItem, index: number) => ReactNode;
+  /** 最下面說明文字的右邊（喜歡）。 */
+  foot?: (item: LightboxItem, index: number) => ReactNode;
+  /** 按「縮圖檢視」要做什麼（例如打開相簿的同一本）；沒給就在原地排成一格一格。 */
+  onGrid?: () => void;
+};
 export function Lightbox(props: LightboxProps) {
   useLayer(true, props.onClose);
   return (
@@ -24,53 +42,95 @@ export function Lightbox(props: LightboxProps) {
     </Overlay>
   );
 }
-function Viewer({ items, start = 0, onClose, actions, onIndex }: LightboxProps) {
+/** 兩邊的箭頭墊一塊半透明黑底，白色的圖上才看得到。 */
+const SIDE = { borderRadius: 99, backgroundColor: "rgba(0,0,0,0.4)" } as const;
+const cover = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
+function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: LightboxProps) {
   const { c } = useTheme();
   const safe = useDeviceInsets();
-  const [i, setI] = useState(Math.min(start, items.length - 1));
+  const [{ i, by }, setAt] = useState({ i: Math.min(start, items.length - 1), by: 0 });
+  const [bars, setBars] = useState(true);
+  const [grid, setGrid] = useState(false);
+  const [stop, setStop] = useState(false);
+  // 停在這一張一下下，再先抓好前後兩張：往旁邊滑馬上就有。
+  const [calm, setCalm] = useState(-1);
+  useEffect(() => {
+    const t = setTimeout(() => setCalm(i), 350);
+    return () => clearTimeout(t);
+  }, [i]);
   const item = items[i];
-  const go = (by: number) => {
-    const n = Math.min(items.length - 1, Math.max(0, i + by));
-    setI(n);
+  const turn = (to: number, from = 0) => {
+    const n = Math.min(items.length - 1, Math.max(0, to));
+    setGrid(false);
+    setStop(false);
+    if (n === i) return;
+    setAt({ i: n, by: from });
     onIndex?.(n);
   };
+  const go = (step: number) => turn(i + step, step);
   if (!item) return null;
+  const show = { opacity: bars ? 1 : 0, transition: "opacity .18s" } as object;
+  const hit = bars ? through : ({ pointerEvents: "none" } as const);
   return (
     <View style={{ flex: 1, backgroundColor: "black", paddingTop: safe.top, paddingBottom: safe.bottom }}>
-      <ZoomBox key={i} onSwipe={go} onDown={onClose}>
-        {item.video ? (
-          <Clip src={item.video} poster={item.url} label={item.caption} />
-        ) : (
-          <>
-            {item.w ? <Img src={item.url} w={item.w} fill fit="contain" eager clear fallback="none" /> : null}
-            <Img src={item.url} w={1600} fill fit="contain" eager clear alt={item.caption} fallback="none" />
-          </>
-        )}
-      </ZoomBox>
-      <View style={[{ position: "absolute", top: safe.top, left: 0, right: 0, flexDirection: "row", alignItems: "center", padding: 4 }, through]}>
-        <IconButton icon="close" label="關閉" color={c.textOnAccent} size={28} onPress={onClose} />
-        <Text center bold style={{ flex: 1, color: c.textOnAccent }}>
-          {items.length > 1 ? `${i + 1}/${items.length}` : ""}
-        </Text>
-        {actions ? actions(item, i) : <View style={{ width: 48 }} />}
+      {grid ? (
+        <ScrollView contentContainerStyle={{ paddingTop: 60, paddingBottom: 24, paddingHorizontal: 4 }}>
+          <CardGrid min={112} gap={4}>
+            {items.map((x, n) => (
+              <Press key={`${x.url}-${n}`} squeeze="row" label={`第 ${n + 1} 張${x.caption ? `：${x.caption}` : ""}`} onPress={() => turn(n)} style={{ borderRadius: 6, overflow: "hidden", borderWidth: 2, borderColor: n === i ? c.gold : "transparent" }}>
+                <Img src={x.url} w={x.w ?? 130} ratio={1} />
+              </Press>
+            ))}
+          </CardGrid>
+        </ScrollView>
+      ) : (
+        <ZoomBox key={i} enter={by} onSwipe={go} onDown={onClose} onTap={() => (item.video ? setStop(!stop) : setBars(!bars))}>
+          {item.video ? (
+            <>
+              <Clip src={item.video} poster={item.url} label={item.caption} stop={stop} />
+              {stop ? (
+                <View style={[cover, { alignItems: "center", justifyContent: "center", pointerEvents: "none" }]}>
+                  <View style={{ width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }}>
+                    <Icon name="play" size={40} color="white" />
+                  </View>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {item.w ? <Img src={item.url} w={item.w} fill fit="contain" eager clear fallback="none" /> : null}
+              <Img src={item.url} w={1600} fill fit="contain" eager clear alt={item.caption} fallback="none" />
+            </>
+          )}
+        </ZoomBox>
+      )}
+      <View aria-hidden style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }}>
+        {calm === i && !grid ? [items[i + 1], items[i - 1]].map((x, n) => (x && !x.video ? <Img key={n} src={x.url} w={1600} fill eager clear fallback="none" /> : null)) : null}
       </View>
-      {item.caption ? (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: safe.bottom, padding: 16, backgroundColor: "rgba(0,0,0,0.5)", pointerEvents: "none" }}>
-          <Text center style={{ color: c.textOnAccent }}>
-            {item.caption}
-          </Text>
+      <View aria-hidden={!bars} style={[{ position: "absolute", top: safe.top, left: 0, right: 0, flexDirection: "row", alignItems: "center", padding: 4, backgroundColor: "rgba(0,0,0,0.45)" }, show, hit]}>
+        <IconButton icon="close" label="關閉" color={c.textOnAccent} size={28} onPress={onClose} />
+        <Text center bold lines={1} style={{ flex: 1, color: c.textOnAccent }}>
+          {grid ? `${items.length} 張` : items.length > 1 ? `${i + 1}/${items.length}` : ""}
+        </Text>
+        <IconButton icon="grid-outline" label="縮圖檢視" color={grid ? c.gold : c.textOnAccent} onPress={onGrid ?? (() => setGrid(!grid))} />
+        {grid ? null : actions?.(item, i)}
+      </View>
+      {!grid && (item.caption || foot) ? (
+        <View style={[{ position: "absolute", left: 0, right: 0, bottom: 0, paddingLeft: 16, paddingRight: 8, paddingTop: 6, paddingBottom: safe.bottom + 6, minHeight: 60, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(0,0,0,0.5)" }, show, hit]}>
+          <Text style={{ flex: 1, color: c.textOnAccent, pointerEvents: "none" } as object}>{item.caption}</Text>
+          {foot?.(item, i)}
         </View>
       ) : null}
-      {items.length > 1 ? (
+      {!grid && items.length > 1 ? (
         <>
           {i > 0 ? (
-            <View style={{ position: "absolute", left: 4, top: "45%" }}>
-              <IconButton icon="chevron-back" label="上一張" color={c.textOnAccent} size={32} onPress={() => go(-1)} />
+            <View style={[{ position: "absolute", left: 4, top: "45%" }, SIDE, show, hit]}>
+              <IconButton icon="chevron-back" label="上一張" color={c.textOnAccent} size={28} onPress={() => go(-1)} />
             </View>
           ) : null}
           {i < items.length - 1 ? (
-            <View style={{ position: "absolute", right: 4, top: "45%" }}>
-              <IconButton icon="chevron-forward" label="下一張" color={c.textOnAccent} size={32} onPress={() => go(1)} />
+            <View style={[{ position: "absolute", right: 4, top: "45%" }, SIDE, show, hit]}>
+              <IconButton icon="chevron-forward" label="下一張" color={c.textOnAccent} size={28} onPress={() => go(1)} />
             </View>
           ) : null}
         </>

@@ -29,7 +29,7 @@ test("真的路由檔：五個分頁、大門、設定、管理中心都找得�
 /** 選單登記好、畫面還在做的頁：做一頁刪一行，上線前要全部刪完（tools/check-list.mjs --done 會看）。 */
 const SOON = [
   "/admin/schedules", "/admin/parking", "/admin/review-rules", "/admin/reg-stats", "/admin/albums", "/admin/list-backdrops", "/admin/list-limits", "/admin/center-tabs",
-  "/admin/heads", "/admin/tasks", "/admin/badges", "/admin/rank", "/admin/search", "/admin/chat", "/admin/notices", "/admin/line", "/admin/watches", "/admin/schedule-remind",
+  "/admin/chat", "/admin/notices", "/admin/line", "/admin/watches", "/admin/schedule-remind",
   "/admin/locker", "/admin/channel",
 ];
 test("後台選單上的每一頁，在 pages/admin/ 都有檔", () => {
@@ -45,8 +45,8 @@ test("網址裡的名字拿得出來", () => {
   assert.deepEqual(namesIn("./[...path].tsx", "/a/b"), {});
 });
 test("哪幾頁自己佔滿畫面", () => {
-  assert.deepEqual(["/gate", "/admin/all", "/studio/3", "/chat/12", "/line/bind"].map(isAlone), [true, true, true, true, true]);
-  assert.deepEqual(["/", "/chat", "/me/settings", "/013", "/administrator"].map(isAlone), [false, false, false, false, false]);
+  assert.deepEqual(["/gate", "/admin/all", "/studio/3", "/line/bind"].map(isAlone), [true, true, true, true]);
+  assert.deepEqual(["/", "/chat", "/chat/12", "/me/settings", "/013", "/administrator"].map(isAlone), [false, false, false, false, false, false]);
 });
 test("分頁列亮的是「從哪個分頁進來的」", () => {
   assert.equal(litTab("/me/orders", "home"), "me");

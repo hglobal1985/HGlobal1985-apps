@@ -111,10 +111,10 @@ export async function home(c: Ctx): Promise<ChatHomeAnswer> {
   const tab = (c.q("tab") ?? "all") as ChatTab;
   const sort = (c.q("sort") ?? "new") as ChatSort;
   if (!CHAT_TABS.includes(tab) || !SORTS.includes(sort)) return fail(400, "bad_tab", "沒有這個分類");
-  // 還沒放進來的群發先放好，再看旗子：不然會以為沒有新的。
-  if (!who.hq) await catchUp(c, who.id);
   const after = c.q("after");
-  const v = await flag(c, who.id);
+  const [now, added] = await Promise.all([flag(c, who.id), who.hq ? false : catchUp(c, who.id)]);
+  // 剛把還沒收到的群發放進來：旗子再看一次，不然會以為沒有新的。
+  const v = added ? await flag(c, who.id) : now;
   if (v && !after && v === c.q("v")) return { same: true, v };
   return who.hq ? box(c, v, sort, after) : mine(c, c.self, v, tab, sort, after);
 }

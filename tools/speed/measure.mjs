@@ -67,7 +67,16 @@ export async function tab(ctx, { slow = SLOW } = {}) {
 }
 /** 手指點一下（真的觸控事件）；回傳放開的那一刻（網頁的時間）。 */
 export async function press(page, selector) {
-  const b = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, selector);
+  // 舞台和 App 各有一排分頁，同時只看得到一排：要按的是真的看得到的那一個。
+  const b = await page.evaluate((s) => {
+    for (const e of document.querySelectorAll(s)) {
+      const r = e.getBoundingClientRect();
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      if (r.width && e.contains(document.elementFromPoint(x, y))) return { x, y };
+    }
+    return null;
+  }, selector);
+  if (!b) throw new Error(`畫面上找不到要按的東西：${selector}`);
   await page.cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [b] });
   await wait(40);
   await page.evaluate(() => addEventListener("pointerup", () => (window.__up = performance.now()), { once: true, capture: true }));

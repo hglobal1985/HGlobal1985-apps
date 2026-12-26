@@ -1,5 +1,5 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking } from "../../shared.ts";
+import { type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
@@ -59,8 +59,8 @@ export const coverPics = (book: CenterBook, unit: string): Pic[] => (book.covers
 export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): Poster[] {
   const own: Poster[] = (book.posters[u.id] ?? []).map((r) => ({ ...photoOf(r), course: null }));
   const theirs: Poster[] = g
-    .visible(coursesOf(cat, u).filter((x) => x.art.edm && x.status === "published"))
-    .map((x) => ({ id: `c:${x.id}`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path } }));
+    .visible(coursesOf(cat, u).filter((x) => x.art.edm && isListed(x)))
+    .map((x) => ({ id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path } }));
   const rank = (p: Poster) => (p.on ? 2 : p.course ? 1 : 0);
   return [...own, ...theirs].sort((a, b) => rank(a) - rank(b) || (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
 }
@@ -69,6 +69,6 @@ export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit
 export const centersList = async (b: Base): Promise<Unit[]> => (await unitsList(b)).filter((u) => u.active && (u.kind === "center" || u.kind === "hq")).sort((a, b) => a.pos - b.pos);
 export function centerCard(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): CenterCard {
   const list = g.visible(coursesOf(cat, u));
-  const posters = (book.posters[u.id]?.length ?? 0) + list.filter((x) => x.art.edm && x.status === "published").length;
+  const posters = (book.posters[u.id]?.length ?? 0) + list.filter((x) => x.art.edm && isListed(x)).length;
   return { id: u.id, name: nameOf(book, u), path: centerPath(cat, u.id), covers: coverPics(book, u.id), n: { schedules: book.months[u.id]?.length ?? 0, posters, lessons: list.reduce((n, x) => n + x.learn.length, 0) }, hq: u.kind === "hq" };
 }

@@ -4,7 +4,7 @@ import { row, rows, st, write } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { net } from "../../kernel/net.ts";
 import { askSelf } from "../../kernel/self.ts";
-import { agoText, type AppState, firstData, iso } from "../../shared.ts";
+import { agoText, type AppState, firstData, iso, SITES } from "../../shared.ts";
 
 type Said = { ver: string; note?: string };
 type Way = { app: string; name: string; /** 沒有設定權杖就看不到的，不列出來。 */ when?: (env: Env) => boolean; ask: (b: Base) => Promise<Said> };
@@ -25,9 +25,9 @@ export const APPS: readonly Way[] = [
       return { ver: (b.env.GIT_SHA ?? "").slice(0, 7) };
     },
   },
-  { app: "homework", name: "繳作業", ask: (b) => version(b.env.HOMEWORK ? b.env.HOMEWORK.fetch("https://homework.hglobal1985.com/api/version", { signal: AbortSignal.timeout(WAIT) }) : out("https://homework.hglobal1985.com/api/version")) },
+  { app: "homework", name: "繳作業", ask: (b) => version(b.env.HOMEWORK ? b.env.HOMEWORK.fetch(`${SITES.homework}/api/version`, { signal: AbortSignal.timeout(WAIT) }) : out(`${SITES.homework}/api/version`)) },
   { app: "join", name: "點餐", ask: () => version(out("https://hglobal-join.hglobal1985-static.workers.dev/api/version")) },
-  { app: "id", name: "會員中心", ask: () => version(out("https://id.hglobal1985.com/version")) },
+  { app: "id", name: "會員中心", ask: () => version(out(`${SITES.id}/version`)) },
   { app: "edge", name: "圖片與程式檔", when: (env) => !!env.CF_API_TOKEN && !!env.CF_ACCOUNT_ID, ask: edgeErrors },
   // 名冊是每一頁都要問的：另外量它多快。
   { app: "roster", name: "名冊", ask: (b) => b.roster.events(Number.MAX_SAFE_INTEGER, 1).then(() => ({ ver: "" })) },

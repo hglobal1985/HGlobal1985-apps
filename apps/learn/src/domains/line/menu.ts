@@ -2,12 +2,11 @@
  * 聊天室下方的選單，兩張：還沒綁定的「綁定｜我的雲端檔案｜小編專區」設給所有人；綁好的逐一掛上「容量統計｜…」那一張。
  * 都是設定、不是傳訊息，不用錢。改了內容或底圖就換 VERSION，下一輪排程自己重做、舊的沒人掛了才刪。
  */
-import { type LineAdmin, iso } from "../../shared.ts";
+import { type LineAdmin, iso, SITES } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, row, rows, run } from "../../kernel/db.ts";
 import type { JobOut } from "../../kernel/jobs.ts";
 import { storedFile } from "../../shell/stored.ts";
-import { SITE } from "../notices/push.ts";
 import { lineCall, lineReady } from "./api.ts";
 
 export const VERSION = "2026-12-16c";
@@ -26,12 +25,12 @@ const design = (first: "綁定" | "容量統計") => ({
   size: { width: 2500, height: 843 }, selected: true, name: `雲端檔案選單（${first}）${VERSION}`, chatBarText: "選單",
   areas: [
     area(0, 833, { type: "message", label: first, text: first }),
-    area(833, 834, { type: "uri", label: "我的雲端檔案", uri: `${SITE}/me/space?openExternalBrowser=1` }),
+    area(833, 834, { type: "uri", label: "我的雲端檔案", uri: `${SITES.learn}/me/space?openExternalBrowser=1` }),
     area(1667, 833, { type: "message", label: "小編專區", text: "小編專區" }),
   ],
 });
 async function picture(b: Base, path: string): Promise<ArrayBuffer> {
-  const res = (await storedFile(b.env.MEDIA, path)) ?? (await b.env.ASSETS?.fetch(SITE + path));
+  const res = (await storedFile(b.env.MEDIA, path)) ?? (await b.env.ASSETS?.fetch(SITES.learn + path));
   if (!res?.ok) throw new Error("找不到選單的底圖");
   return res.arrayBuffer();
 }

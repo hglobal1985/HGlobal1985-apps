@@ -22,17 +22,18 @@ function fill(w: World) {
     INSERT INTO image_texts (image, kind, state, text, fields_json, happened_on, scene, at) VALUES ('edm/u1/a.jpg', 'poster', 'done', '母親節 烘焙體驗', '[["日期","5/12"]]', '2026-05-12', '', '');
     INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at) VALUES ('u1', '2026-12', 'schedule/u1/a.jpg', 1, '', '2026-11-25T00:00:00.000Z');
     UPDATE courses SET edm_key = 'edm/c-good/a.jpg' WHERE id = 'c-good';
-    UPDATE courses SET edm_key = 'edm/c-draft/a.jpg' WHERE id = 'c-draft';`);
+    UPDATE courses SET edm_key = 'edm/c-draft/a.jpg' WHERE id = 'c-draft';
+    UPDATE courses SET edm_key = 'edm/c-link/a.jpg' WHERE id = 'c-link';`);
   refresh(w);
 }
 
-test("首頁：每一類幾本、最新上架；沒上架的課不出現", async () => {
+test("首頁：每一類幾本、最新上架；沒上架的、只給網址的課不出現", async () => {
   const w = await world();
   fill(w);
   const h = await home(w, "partner");
   assert.deepEqual(h.groups.map((g) => [g.key, g.folders, g.photos]), [["edm", 1, 2], ["schedule", 1, 1], ["cover", 1, 1], ["course", 1, 1]]);
   assert.deepEqual(h.latest.map((x) => x.id), ["c-c-good-edm", "m-u1-2026-12", "ph2", "ph1", "ph3"]);
-  assert.equal(h.latest.some((x) => x.id.startsWith("c-c-draft")), false);
+  for (const who of ["partner", "super"]) assert.equal((await home(w, who)).latest.some((x) => /^c-c-(draft|link)/.test(x.id)), false, who);
   // 後台改名、藏起來
   await w.as("super").put("/admin/settings/albums", { change: { groups: cleanAlbumGroups([{ key: "cover", title: "封面", hidden: false }, { key: "edm", hidden: true }]) } });
   assert.deepEqual((await home(w, "super")).groups.map((g) => g.title), ["封面", "中心課表", "課程封面照片"]);
@@ -52,14 +53,33 @@ test("每一層都有網址：類別、資料夾、照片；舊名字、只剩�
   assert.deepEqual([albumSlug("示範中心 288"), albumSlug(" A/B？ ")], ["示範中心-288", "A-B"]);
 });
 
+test("排法：活動日期、上傳時間、排好的順序；照片多的一段一段給；一本只有一兩張的直接排出來", async () => {
+  const w = await world();
+  fill(w);
+  const list = async (path: string, more = "") => (await w.as("guest").get<AlbumPage>(`/albums/at?path=${enc(path)}${more}`)).body;
+  const ids = async (path: string, more = "") => (await list(path, more)).items.map((x) => x.id);
+  assert.deepEqual([await ids("edm/u1", "&sort=on-old"), await ids("edm/u1", "&sort=at"), await ids("edm/u1", "&sort=at-old"), await ids("edm/u1", "&sort=亂寫")], [["ph1", "ph2"], ["ph2", "ph1"], ["ph1", "ph2"], ["ph1", "ph2"]], "沒有日期的永遠放最後");
+  const flat = await list("course");
+  assert.deepEqual([flat.folders, flat.items.map((x) => x.id), flat.next], [[], ["c-c-good-edm"], null]);
+  w.env.DB.raw.exec(`INSERT INTO photos (id, kind, target_id, use, pos, file_key, width, height, bytes, info_json, by_id, created_at) VALUES ${Array.from({ length: 80 }, (_, i) => `('q${i}', 'center', 'u2', 'cover', ${i + 2}, 'center/u2/q${i}.jpg', 10, 10, 1, '{}', '', '2026-05-${String((i % 28) + 1).padStart(2, "0")}T00:00:00.000Z')`).join(",")}`);
+  refresh(w);
+  await w.as("super").get("/albums/at?path=cover/u2");
+  const a = await w.as("super").get<AlbumPage>("/albums/at?path=cover/u2");
+  assert.deepEqual([a.body.items.length, a.body.items[0]!.id, a.body.items[59]!.id, a.body.next], [60, "ph3", "q58", "60"]);
+  const b = (await w.as("super").get<AlbumPage>("/albums/at?path=cover/u2&after=60")).body;
+  assert.deepEqual([b.items.length, b.items[0]!.id, b.next], [21, "q59", null]);
+  assert.ok((await w.as("super").get<AlbumPage>("/albums/at?path=cover/u2/q70")).body.items.some((x) => x.id === "q70"), "網址指到的那一張一定在裡面");
+});
+
 test("搜尋：圖上的字、活動日期、資料夾名稱", async () => {
   const w = await world();
   fill(w);
-  const find = async (q: string) => (await w.as("guest").get<AlbumSearch>(`/albums/search?q=${enc(q)}`)).body;
+  const find = async (q: string) => (await w.as("guest").get<AlbumSearch>(`/albums/search?q=${q.split("&").map((x, i) => (i ? x.replace(/=(.*)/, (_, v: string) => `=${enc(v)}`) : enc(x))).join("&")}`)).body;
   assert.deepEqual((await find("烘焙")).items.map((x) => x.id), ["ph1"]);
   assert.deepEqual((await find("5月12日")).items.map((x) => x.id), ["ph1"]);
   assert.deepEqual((await find("2026年12月")).items.map((x) => x.id), ["m-u1-2026-12"]);
   assert.equal((await find("示範一中心")).folders.length, 2);
+  assert.deepEqual([(await find("示範一中心&in=edm")).folders.length, (await find("示範一中心&in=edm/u1")).items.length, (await find("示範一中心&in=schedule")).items.map((x) => x.id)], [1, 2, ["m-u1-2026-12"]]);
   assert.deepEqual([(await find("")).items, (await find("沒有這個字")).items], [[], []]);
 });
 

@@ -4,15 +4,14 @@
  */
 import type { Base } from "../../kernel/base.ts";
 import { inChunks, run, st } from "../../kernel/db.ts";
-import { iso, twDay } from "../../shared.ts";
+import { iso, SITES, twDay } from "../../shared.ts";
 import { recordIncident } from "./incident.ts";
-import { SITE } from "./push.ts";
 
 export type Mail = { subject: string; text: string; html: string; headers?: Record<string, string> };
 export type MailKind = "notice" | "digest" | "monthly";
 export const MAIL_FOOTER = "寰宇行動大學。不想收到 Email：登入後到「我的 → 設定」關閉。";
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-export const siteUrl = (l: string): string => `${SITE}${l.startsWith("/") ? l : `/${l}`}`;
+export const siteUrl = (l: string): string => `${SITES.learn}${l.startsWith("/") ? l : `/${l}`}`;
 
 /** 今天可以寄信嗎：沒有設定寄信服務、今天的量用完了就不寄（明天再來，不要一直重試）。 */
 export async function mailOpen(b: Base): Promise<boolean> {
@@ -60,7 +59,7 @@ export function mailFrame(inner: string, footer: string): string {
   return `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#f8f6ef;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:#1b2a22">
 <div style="max-width:600px;margin:0 auto;padding:20px 14px 28px">
-<div style="font-size:16px;font-weight:800;color:#0c603c;padding:2px 4px 14px"><img src="${SITE}/icon-192.png?v=2" width="28" height="28" alt="" style="vertical-align:middle;border-radius:7px;margin-right:8px">寰宇行動大學</div>
+<div style="font-size:16px;font-weight:800;color:#0c603c;padding:2px 4px 14px"><img src="${SITES.learn}/icon-192.png?v=2" width="28" height="28" alt="" style="vertical-align:middle;border-radius:7px;margin-right:8px">寰宇行動大學</div>
 ${inner}
 <div style="font-size:13px;line-height:1.7;color:#7a7f78;padding:10px 4px 0">${footer}</div>
 </div></body></html>`;

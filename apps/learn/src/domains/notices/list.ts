@@ -20,12 +20,12 @@ const itemOf = (r: Row): NoticeItem => {
   const d = noticeDef(r.type) ?? NOTICE_TYPES.system;
   return { id: r.id, type: r.type, group: d.group, icon: d.icon, title: mergedTitle(r), body: r.body, link: r.link, read: !!r.read_at, n: r.n, at: r.created_at };
 };
-/** 一次 30 則，新的在前面；group＝只看這一類。 */
+/** 一次 30 則，新的在前面；group＝只看這一類；others＝留言以外的全部（聊天首頁的「報名與審核」）。 */
 export async function noticePage(c: Ctx, group: string | null, after: string | null): Promise<NoticePage> {
   const me = c.self.id;
-  if (group && !(group in NOTICE_GROUP_LABEL)) return fail(400, "bad_group", "沒有這一類通知");
+  if (group && group !== "others" && !(group in NOTICE_GROUP_LABEL)) return fail(400, "bad_group", "沒有這一類通知");
   const [at = "9", id = ""] = (after ?? "").split("|");
-  const types = group ? Object.keys(NOTICE_TYPES).filter((k) => noticeDef(k)!.group === group && !HIDDEN.includes(k)) : HIDDEN;
+  const types = group ? Object.keys(NOTICE_TYPES).filter((k) => !HIDDEN.includes(k) && (group === "others" ? noticeDef(k)!.group !== "comment" : noticeDef(k)!.group === group)) : HIDDEN;
   const [list, unread] = await Promise.all([
     rows<Row>(c.db, `SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND (created_at, id) < (?, ?) AND type ${group ? "" : "NOT "}IN ${LIST} ORDER BY created_at DESC, id DESC LIMIT ?`, me, at || "9", id, JSON.stringify(types), PAGE + 1),
     noticeUnread(c, me),
@@ -38,16 +38,16 @@ export async function noticePage(c: Ctx, group: string | null, after: string | n
  * last 連「有新的待辦」也算，審核的人開著 App 時才跳得出來；n 不含待辦，才會和清單一樣。
  */
 export async function pulse(c: Ctx): Promise<NoticePulse> {
-  if (c.viewing) return { n: 0, chat: 0, last: null };
+  if (c.viewing) return { n: 0, chat: 0, mine: 0, box: 0, last: null };
   const me = c.self.id;
   const [n, chat, last] = await Promise.all([
     noticeUnread(c, me),
     // 聊天資料庫一時忙不過來，不可以連通知的數字都看不到。
-    chatPulse(c).catch(() => ({ n: 0, say: null })),
+    chatPulse(c).catch(() => ({ mine: 0, box: 0, line: 0, say: null })),
     rows<Row>(c.db, "SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 1", me),
   ]);
   const x = last[0];
-  return { n, chat: chat.n, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
+  return { n, chat: chat.mine + chat.box + chat.line, mine: chat.mine, box: chat.box, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
 }
 /** 看過了：ids＝這幾則；沒給＝全部。 */
 export async function readNotices(c: Ctx, ids: unknown): Promise<{ unread: number }> {

@@ -25,7 +25,7 @@ export type BigTile = {
 };
 /** 找課頁的一列標題。tiles 空的＝按了直接打開 href。 */
 export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: BigTile[] };
-export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤。 */ tags: string[] };
+export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤。 */ tags: string[]; /** 離開以後，剛剛打的字留幾分鐘。 */ minutes: number };
 
 /** 依分類、品牌、獎銜、職稱挑：每一種有哪些選項、各有幾筆。 */
 export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", title: "職稱" } as const;

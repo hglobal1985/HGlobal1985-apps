@@ -4,6 +4,7 @@ import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
 import { firstData } from "@shared/first/index.ts";
 import { movedPath } from "@shared/routes.ts";
+import { SITES } from "@shared/sites.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
 
@@ -11,7 +12,7 @@ export function start(): void {
   installCrashReport();
   installBack();
   wirePages({ load: loadPage, first: firstData, moved: movedPath });
-  wireApi({ base: "https://learn.hglobal1985.com" });
+  wireApi({ base: SITES.learn });
   startSession(null);
 }
 export const firstPaint = (): void => undefined;

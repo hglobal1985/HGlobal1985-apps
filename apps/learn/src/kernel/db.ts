@@ -1,5 +1,5 @@
 /** 資料庫小工具。一個請求最多 3 趟來回：能放一起的就放同一個 batch（docs/new/02-伺服器.md）。 */
-import type { D1Database, D1PreparedStatement, SqlValue } from "../shared.ts";
+import { type D1Database, type D1PreparedStatement, type SqlValue, chunk } from "../shared.ts";
 
 export type Stmt = D1PreparedStatement;
 export const st = (db: D1Database, sql: string, ...v: SqlValue[]): Stmt => (v.length ? db.prepare(sql).bind(...v) : db.prepare(sql));
@@ -22,9 +22,7 @@ export async function write(db: D1Database, list: (Stmt | null | undefined | fal
 export const marks = (n: number): string => Array(n).fill("?").join(",");
 /** 很多編號分批查（D1 一句最多 100 個參數）。 */
 export async function inChunks<T, R>(list: readonly T[], size: number, fn: (part: T[]) => Promise<R[]>): Promise<R[]> {
-  const parts: T[][] = [];
-  for (let i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size));
-  return (await Promise.all(parts.map(fn))).flat();
+  return (await Promise.all(chunk(list, size).map(fn))).flat();
 }
 /** 很多筆新增：依欄位數自動分成每句不超過 100 個參數。how＝撞到重複時怎麼辦。 */
 export function inserts(db: D1Database, table: string, cols: string[], data: SqlValue[][], how: "" | "OR IGNORE" | "OR REPLACE" = ""): Stmt[] {

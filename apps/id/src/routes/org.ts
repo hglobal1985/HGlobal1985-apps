@@ -6,7 +6,7 @@ import { badgeBorrow, badgeDrop, badgePut, badgeSetSave, rankList, rankSave } fr
 import { fieldBook } from "../members/fields.ts";
 import type { Person } from "../members/person.ts";
 import { mustPerson } from "../members/person.ts";
-import { type Book, placeBook } from "../members/place.ts";
+import type { Book } from "../members/place.ts";
 import { roleList, roleSet } from "../members/roles.ts";
 import { savePerson } from "../members/save.ts";
 import { unitAdopt, unitList, unitMerge, unitOrder, unitSave } from "../members/units.ts";

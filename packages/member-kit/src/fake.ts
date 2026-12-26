@@ -123,6 +123,7 @@ export function fakeId(handlers: Record<string, (body: unknown, token: string | 
   // 排程和「今天」會來問的：平常就是沒有新的通知、沒有要決定的事
   const none = () => ({ list: [], total: 0 });
   const all: typeof handlers = {
+    "backup/last": () => ({ last: null, bad: "", drill: null }),
     "notices/list": (b) => ({ list: [], next: (b as { after?: number } | undefined)?.after ?? 0 }), "names/match": none, "names/open": none,
     "today/undecided": () => ({ dups: [], names: [] }), "today/waiting": none, "today/count": () => ({ reviews: 0 }), "review/list": none, "claims/list": none, "dups/list": none, "names/list": none, ...handlers,
   };

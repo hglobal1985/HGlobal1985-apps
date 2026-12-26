@@ -9,6 +9,7 @@ import { useVoice } from "@kit/voice";
 import { PICK_KINDS, type PickKind } from "@shared/walk/find.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { Bell } from "@/shell/tab-right.tsx";
+import { still } from "@/shell/still.ts";
 import { Browse, headOf } from "./browse.tsx";
 import { keepTyped, lastTyped, typed } from "./memory.ts";
 import { Results } from "./results.tsx";
@@ -18,13 +19,13 @@ const PickSheet = lazyPart(() => import("./pick-sheet"));
 const PickPage = lazyPart(() => import("./pick-page"));
 const PeoplePage = lazyPart(() => import("./people-page"));
 
-export default function FindPage() {
+export default still(function FindPage() {
   const p = useLocalSearchParams<{ tab?: string; by?: string; value?: string; q?: string }>();
   const over = p.tab === "people" ? <PeoplePage /> : p.by && p.by in PICK_KINDS && p.value ? <PickPage kind={p.by as PickKind} value={p.value} /> : null;
   const box = useRef<ScrollViewInstance>(null);
   const [q, setQ] = useState(() => {
     if (p.q) keepTyped(p.q);
-    return lastTyped(15);
+    return lastTyped();
   });
   const type = (v: string) => {
     setQ(v);
@@ -42,7 +43,7 @@ export default function FindPage() {
       {over}
     </>
   );
-}
+});
 /** 打字停一下才找，一個字一個字打不會一直閃。 */
 function useSlow(q: string): string {
   const [v, setV] = useState(q);
@@ -72,7 +73,7 @@ function Find({ q, type, box }: { q: string; type: (v: string) => void; box: Ref
     reset.current = type;
   }, [type]);
   useEffect(() => {
-    if (typed.q && !lastTyped(15)) reset.current("");
+    if (typed.q && !lastTyped()) reset.current("");
   }, []);
   return (
     <Screen root title="找課" right={<Bell />} width="wide" scrollRef={box} onRefresh={() => refresh("/find", "/search")} top={<Field kind="search" value={q} onChange={type} placeholder="找課程、老師、中心…" max={60} right={<IconButton icon="mic" label="用說的" onPress={talk} />} />}>

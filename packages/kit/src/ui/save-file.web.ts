@@ -5,19 +5,24 @@ import { flashText } from "./flash.ts";
 
 export const safeName = (name: string, none = "檔案"): string => name.replace(/[\\/:*?"<>|\n]+/g, " ").trim().slice(0, 80) || none;
 /** 真的交出去；他自己按取消就回 false。 */
-export async function handOver(file: File): Promise<boolean> {
-  if (matchMedia("(hover: none)").matches && navigator.canShare?.({ files: [file] })) {
+export async function handOver(files: File | File[]): Promise<boolean> {
+  const list = [files].flat();
+  if (matchMedia("(hover: none)").matches && navigator.canShare?.({ files: list })) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files: list });
       return true;
     } catch (e) {
       if ((e as Error).name === "AbortError") return false; // 他自己取消的
     }
   }
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
-  flashText("已下載");
+  for (const file of list) {
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+    // 一次按太多個下載，瀏覽器會漏掉後面的。
+    if (list.length > 1) await new Promise((ok) => setTimeout(ok, 250));
+  }
+  flashText(list.length > 1 ? `已下載 ${list.length} 個檔案` : "已下載");
   return true;
 }
 /** name 要帶副檔名，例：`saveFile("/orders/review.csv", "報名審核.csv")`。 */

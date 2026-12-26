@@ -1,6 +1,7 @@
 /** apps/*、features/*、keys/*、changes/*、today/*、notices/*：App 登記、共用功能、確認本人、變更紀錄、數字、通知。 */
 import { keysDrop, keysList, keysStart, confirmed } from "../auth/keys.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
+import { lastBackup } from "../backup/index.ts";
 import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
 import { overview, today, waitingAll, undecided } from "../members/today.ts";
@@ -39,6 +40,8 @@ export const OFFICE_ROUTES: Routes = {
   }),
   "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), false))),
   "today/count": me((c) => today(c)),
+  /** 行動大學的「備份與還原」頁、健康看板。 */
+  "backup/last": app((c) => lastBackup(c)),
   "today/waiting": app(async (c) => ({ list: await waitingAll(c) })),
   "today/undecided": app((c) => undecided(c)),
   "today/overview": me(async (c) => (hqOnly(c), overview(c))),

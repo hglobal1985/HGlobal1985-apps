@@ -185,9 +185,14 @@ export function installStay(back: boolean): void {
 /** 換頁程式放了新的一筆（platform.web.ts 通知）。 */
 export function pushed(): void {
   note();
-  const box = mainBox();
-  if (box) seen.add(box);
   book.pushed(pos() + (state()[MARK] ? 1 : 0));
+  // 等新的一頁畫出來再看是哪一塊：現在就量，會逼瀏覽器多排一次版，換頁會變慢。
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      const box = mainBox();
+      if (box) seen.add(box);
+    }),
+  );
 }
 
 /** 跟 useState 一樣，但是手機把網頁收掉再打開、重新整理、退回來時還在。name 在那一頁裡不要重複。 */

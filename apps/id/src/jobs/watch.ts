@@ -2,12 +2,13 @@
  * 幫行動大學看門：每五分鐘打一次它的版本網址，連續三次不通（或還在停機）就寄信給超級管理員一次，恢復了再寄一次。
  * 放在會員中心，是因為行動大學整個停掉時，沒辦法自己通知自己。別的檢查（變慢、背景工作卡住）是行動大學後台「網站健康」在看。
  */
+import { SITES } from "../../../../packages/shared/src/sites.ts";
 import type { Ctx } from "../env.ts";
 import { bind, row, st } from "../lib/db.ts";
 import { taiwanTime } from "../lib/when.ts";
 import { mailBosses } from "./mail.ts";
 
-const SITE = { name: "寰宇行動大學", url: "https://learn.hglobal1985.com/api/v2/version" };
+const SITE = { name: "寰宇行動大學", url: `${SITES.learn}/api/v2/version` };
 /** 連續幾次才算真的不通：一次兩次可能只是網路抖一下。 */
 const TIMES = 3;
 const WAIT_MS = 10_000;

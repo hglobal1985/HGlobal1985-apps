@@ -2,7 +2,7 @@
  * 短影音會挑的影片，和它們平常多常出現：全部從記憶體裡的目錄算，不花資料庫。
  * 這裡不管誰看得到（每個人不一樣，挑的時候再用 gate 濾）。
  */
-import { type MemberKind, type MixItem, type ReelTune, type ReelZone, type TopicDoc, type TopicItem, type Viewer, blockedBy, hasRules, naturalOf, planOf, topicOf, tuneOf } from "../../shared.ts";
+import { type MemberKind, type MixItem, type ReelTune, type ReelZone, type TopicDoc, type TopicItem, type Viewer, blockedBy, hasRules, isListed, naturalOf, planOf, topicOf, tuneOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { CourseGate, lessonTags, reachOf } from "../catalog/access.ts";
@@ -27,7 +27,6 @@ export type Pool = {
 export const zoneOf = (c: Course): ReelZone => (c.head !== "courses" ? c.head : c.hosts.some((h) => h.unit && h.unit !== "hq") ? "centers" : "courses");
 /** 可以短播的影片：有畫面、還在、不是整堂的完整版（太長）。 */
 export const isReel = (l: Lesson): boolean => !!l.media && !l.media.dead && !l.isFull && (l.media.type === "youtube" || l.media.type === "mux" || (l.media.type === "gj" && !!l.media.hls));
-const isOpen = (c: Course): boolean => c.status === "published" && c.scope !== "link_login" && c.scope !== "link_guest";
 /** 日期：教材自己的＞課程的＞上架那天。 */
 export const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
 
@@ -43,7 +42,7 @@ export async function poolOf(b: Base): Promise<Pool> {
 function build(cat: Catalog, tune: ReelTune): Pool {
   const list: Choice[] = [];
   for (const c of cat.list) {
-    if (!isOpen(c)) continue;
+    if (!isListed(c)) continue;
     const zone = zoneOf(c);
     const mine = tuneOf(tune, "zone", zone) > 0 ? tuneOf(tune, "series", c.series?.id ?? "") * tuneOf(tune, "course", c.id) : 0;
     if (mine <= 0) continue;

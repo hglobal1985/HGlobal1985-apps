@@ -15,8 +15,8 @@ export const picked = async (b: Base): Promise<string[]> => (await rows<{ sub: s
 export async function secretaries(b: Base, fresh = false): Promise<string[]> {
   const had = fresh ? undefined : b.mem.note<string[]>(MEM);
   if (had) return had;
-  const set = await picked(b);
-  const list = (set.length ? set : await holders(b, ["secretary"]).catch(() => [])).slice(0, HQ_MAX);
+  const [set, held] = await Promise.all([picked(b), holders(b, ["secretary"]).catch(() => [])]);
+  const list = (set.length ? set : held).slice(0, HQ_MAX);
   b.mem.keep(MEM, list, 30_000);
   return list;
 }

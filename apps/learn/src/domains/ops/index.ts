@@ -5,7 +5,7 @@ import { afterMove, answerBig, bigTodo, leftTodo, markLeft, oldShot, oldSite, un
 import { checkApps } from "./apps.ts";
 import { drillJob, startDrill } from "./backup/drill.ts";
 import { makeBackup, startBackup } from "./backup/make.ts";
-import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
+import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, membersCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
 import { restoreJob } from "./backup/restore.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
@@ -24,6 +24,7 @@ import { fixJobs, runNow, undoJobs } from "./work.ts";
 const LAMPS = [
   { key: "cost", label: "雲端花費", ask: costCheck },
   { key: "backup", label: "每天備份", ask: backupCheck },
+  { key: "backup-id", label: "會員資料每天備份", ask: membersCheck },
   { key: "drill", label: "每月還原演練", ask: drillCheck },
 ];
 export const ops: Domain = {

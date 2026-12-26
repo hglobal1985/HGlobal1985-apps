@@ -93,6 +93,38 @@ export const video = {
 /** 字幕可以選的顏色。會員手機裡存的就是這幾個字，不可以改寫法。 */
 export const captionColors = { white: "#ffffff", yellow: "#ffe14d", sky: "#7ee0ff", mint: "#8cf09a", pink: "#ffb3d1", black: "#111111" } as const;
 
+/** 聊天室：和 LINE 一樣的藍底綠泡泡，大家看慣的樣子，不跟著佈景變（杜杜龍 2026-12-18）。 */
+export const chatLight = {
+  back: "#8CABD9",
+  mine: "#8DE055",
+  mineText: "#111111",
+  theirs: "#FFFFFF",
+  theirsText: "#111111",
+  side: "#3F4E6B",
+  bar: "#FFFFFF",
+  field: "#F1F3F5",
+  text: "#111111",
+  hint: "#7A828A",
+  link: "#1155CC",
+  pill: "rgba(0,0,0,0.2)",
+} as const;
+export const chatDark: Record<keyof typeof chatLight, string> = {
+  back: "#161618",
+  mine: "#9BE38F",
+  mineText: "#111111",
+  theirs: "#2B2B2E",
+  theirsText: "#FFFFFF",
+  side: "#8E8E93",
+  bar: "#1C1C1E",
+  field: "#2C2C2E",
+  text: "#FFFFFF",
+  hint: "#8E8E93",
+  link: "#7DB4FF",
+  pill: "rgba(255,255,255,0.14)",
+};
+/** 聊天裡固定的幾個顏色：送出鈕、長按選單、釘選記號、搜尋到的字、傳不出去的驚嘆號。 */
+export const chatMark = { send: "#3478F6", menu: "#2B2B2B", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
+
 /** 管理中心固定一套安靜好讀的樣子，不跟著佈景變（樣品 admin.css）。 */
 export const adminLight: Partial<Colors> = {
   background: "#F2F4F0",
