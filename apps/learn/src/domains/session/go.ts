@@ -9,6 +9,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import type { Env } from "../../kernel/env.ts";
 import { cookies, randomToken, redirect, setCookie } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
+import { SITES } from "../../shared.ts";
 import { deviceInfo, enter, putCookies, whoNow } from "./keep.ts";
 
 /** 這一趟的記號，接在隨機字後面：h 從主畫面圖示出發、l 要加一種登入方式、r 已經自動重來過一次（只重來一次，才不會繞圈）。 */
@@ -43,7 +44,7 @@ function leave(c: Ctx, via: string, back: string, trip: Trip, had: string[], mor
   const state = newState(trip);
   remember(c, [...had, state]);
   // stay：iPhone 主畫面圖示裡不可以跳去 LINE App，跳出去就回不來了
-  return redirect(`${c.env.ID_URL ?? "https://id.hglobal1985.com"}/go/${via}?${new URLSearchParams({ app: "learn", state, back, ...(trip.home ? { stay: "1" } : {}), ...more })}`);
+  return redirect(`${c.env.ID_URL ?? SITES.id}/go/${via}?${new URLSearchParams({ app: "learn", state, back, ...(trip.home ? { stay: "1" } : {}), ...more })}`);
 }
 
 /** 回到大門，說明為什麼沒有登入成功（字由大門那一頁寫）。 */
@@ -81,13 +82,15 @@ async function arrive(c: Ctx, back: string): Promise<Response> {
   if (trip.link || error === "in_use" || error === "other_browser") return say(c, `link.${["in_use", "other_browser", "expired"].includes(error) ? error : "failed"}`, back);
   return gate(error === "expired" || error === "off" ? error : "failed", back);
 }
+/** 第一次來的人：登入完先填名字和身分，填好再回到原本那一頁（那一頁按返回也可以先逛逛）。綁 LINE 的那一頁要當場做完，不插隊。 */
+const toSetup = (back: string): string => (/^\/(me\/join|line\/bind)(?=[/?#]|$)/.test(back) ? back : /^\/(join\/|$)/.test(back) ? "/me/join" : `/me/join?${new URLSearchParams({ back })}`);
 /** 通行碼換成登入。回 null＝這張不能用（用過、過期）。會員中心剛好沒回答：等一下再試一次，還是沒有就請他再按。 */
 async function redeemCode(c: Ctx, code: string, state: string, back: string, trip: Trip): Promise<Response | null> {
   const info = deviceInfo(c, trip.home);
   for (let i = 0; ; i++) {
     try {
-      await enter(c, await c.id.call<NewSession>("session/redeem", { code, state, ...info }), info.device);
-      return redirect(back, 303);
+      const me = await enter(c, await c.id.call<NewSession>("session/redeem", { code, state, ...info }), info.device);
+      return redirect(me.needsSetup ? toSetup(back) : back, 303);
     } catch (e) {
       if (!(e instanceof IdError)) throw e;
       if (e.status < 500) return e.code === "account_off" ? gate("off", back) : null;

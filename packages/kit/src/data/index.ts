@@ -1,4 +1,4 @@
-export { api, apiBlob, apiHeaders, apiUrl, mine, showingOld, type ApiOptions, type Method } from "./client.ts";
+export { api, apiBlob, apiHeaders, apiUrl, askedSetup, mine, showingOld, type ApiOptions, type Method } from "./client.ts";
 export { errorText, RequestError } from "./errors.ts";
 export { withQuery } from "./path.ts";
 export { reportCrash } from "./report.ts";

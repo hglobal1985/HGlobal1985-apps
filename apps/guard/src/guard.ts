@@ -1,5 +1,6 @@
 /** 每 5 分鐘的檢查，以及後台「雲端花費」頁、各 App 用到的功能。 */
 import type { D1Database } from "../../../packages/shared/src/cloud.ts";
+import { SITES } from "../../../packages/shared/src/sites.ts";
 import { APPS, appById } from "./apps.ts";
 import { judge, money, remember, TRIES, TWD, where, type Due, type Sent } from "./judge.ts";
 import { ITEMS, PLAN_USD } from "./prices.ts";
@@ -24,7 +25,7 @@ const SETTLE = 15 * 60_000;
 export const DEFAULT_DAY = 12;
 /** App 這麼久沒來問「能不能繼續」，就當作還沒接上自動暫停。 */
 const CONNECTED = 26 * HOUR;
-export const LINK = "https://learn.hglobal1985.com/admin/cost";
+export const LINK = `${SITES.learn}/admin/cost`;
 const FROM = { email: "noreply@learn.hglobal1985.com", name: "用量保全" };
 
 interface Settings {

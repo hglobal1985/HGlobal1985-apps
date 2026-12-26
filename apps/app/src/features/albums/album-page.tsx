@@ -12,6 +12,8 @@ import { useRoom, useTheme } from "@kit/theme";
 import { Button, CardGrid, Chips, EmptyState, ErrorView, Field, List, LoadingRow, Menu, type MenuItem, Press, Screen, Section, SkeletonRows, Text } from "@kit/ui";
 import { albumUrl } from "@shared/first/walk.ts";
 import { ALBUM_SORTS, type AlbumFolder, type AlbumHome, type AlbumPage as Page, type AlbumSearch, type AlbumShot, type AlbumSort, albumSorts } from "@shared/walk/album.ts";
+import type { SearchPhotos } from "@shared/walk/search.ts";
+import { useSettled } from "../find/settled.ts";
 import { ShareButton } from "../share/share-button.tsx";
 import { Shelf, Thumb } from "./parts.tsx";
 import { albumOf, PhotoViewer, useWall, viewShot } from "./wall.tsx";
@@ -139,11 +141,15 @@ function Folders({ list }: { list: readonly AlbumFolder[] }) {
   const cols = Math.max(2, Math.floor(useRoom("wide") / sp(178)));
   return <List items={list} keyOf={(f) => f.path} columns={cols} gap={sp(12)} rowHeight={230} render={(f) => <Shelf title={f.title} sub={f.sub} count={f.count} pics={f.pics} path={f.path} />} />;
 }
-/** 搜尋結果：先列相簿，再列照片。within＝只在這一類、這一本裡找。 */
+/** 搜尋結果：先列相簿，再列照片；停下來看的時候補「意思相近的」（搜「下午茶」找得到寫「午茶交流會」的海報）。within＝只在這一類、這一本裡找。 */
 function useFind(q: string, within?: string): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
-  const { data: d, fail, loading, reload } = useApi<AlbumSearch>(q ? withQuery("/albums/search", { q, in: within }) : null, { fresh: 120, keep: true });
-  const wall = useWall({ shots: d?.items ?? [], ratio: 1 });
+  const { data: d, fail, loading, busy, reload } = useApi<AlbumSearch>(q ? withQuery("/albums/search", { q, in: within }) : null, { fresh: 120, keep: true });
+  const settled = useSettled(q);
+  const close = useApi<SearchPhotos>(settled && d && !busy ? withQuery("/search/photos", { q: settled }) : null, { fresh: 900 });
+  const had = new Set(d?.items.map((x) => x.id));
+  const near = close.data?.items.filter((x) => !had.has(x.id) && (!within || plain(x.path).startsWith(`/album/${within}/`))) ?? [];
+  const wall = useWall({ shots: d?.items ?? [], ratio: 1, also: { title: "意思相近的", shots: near } });
   return {
     footer: wall.footer,
     tools: wall.tools,
@@ -151,8 +157,8 @@ function useFind(q: string, within?: string): { view: ReactNode; footer: ReactNo
       <SkeletonRows count={4} picture />
     ) : fail && !d ? (
       <ErrorView fail={fail} onRetry={reload} />
-    ) : d && !d.folders.length && !d.items.length ? (
-      <EmptyState compact icon="search-outline" title={`找不到「${q}」`} body="換一個詞試試：活動名稱、日期（12/12）、圖上看得到的字。" />
+    ) : d && !d.folders.length && !d.items.length && !near.length ? (
+      close.loading ? <LoadingRow /> : <EmptyState compact icon="search-outline" title={`找不到「${q}」`} body="換一個詞試試：活動名稱、日期（12/12）、圖上看得到的字。" />
     ) : d ? (
       <View style={{ gap: sp(14) }}>
         {!within && d.folders.length ? (
@@ -164,6 +170,7 @@ function useFind(q: string, within?: string): { view: ReactNode; footer: ReactNo
         ) : null}
         {d.items.length ? <Text tone="muted">{d.more ? `先列出 ${d.items.length} 張，多打幾個字找得更準` : `${d.items.length} 張照片`}</Text> : null}
         {wall.view}
+        {close.loading ? <LoadingRow /> : null}
       </View>
     ) : null,
   };

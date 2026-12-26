@@ -50,6 +50,9 @@ const shaky = new Set<string>();
 export const isSure = (path: string): boolean => !shaky.has(path);
 export const checkAllowed = (method: Method): void => wires.allow(method);
 
+/** 伺服器說「要先填好基本資料」的次數：會員那一區看到就帶他去填（features/account/watch.tsx）。 */
+export const askedSetup = createStore(0);
+
 const wait = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((ok, no) => {
     const t = setTimeout(ok, ms);
@@ -100,6 +103,8 @@ async function open(method: Method, path: string, body: unknown, opt: ApiOptions
       continue;
     }
     if (res.status === 401) wires.needLogin();
+    // 只有「按了要做什麼」才帶走；打開頁面讀資料的不帶，不然一直繞圈
+    if (err.code === "needs_setup" && method !== "GET") askedSetup.set((n) => n + 1);
     throw err;
   }
 }

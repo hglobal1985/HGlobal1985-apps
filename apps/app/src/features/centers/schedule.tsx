@@ -14,7 +14,7 @@ const Years = lazyPart(() => import("./years"));
 const EditMonth = lazyPart(() => import("./edit-month"));
 
 export function Schedule({ d, url }: { d: CenterPage; url: string }) {
-  const { c, sp } = useTheme();
+  const { sp } = useTheme();
   const two = useRoom("wide") >= 860;
   const list = d.schedules; // 新的月份在前
   const now = today().slice(0, 7);
