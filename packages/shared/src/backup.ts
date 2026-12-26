@@ -93,4 +93,4 @@ export type BackupPart = { key: BackupGroup; label: string; icon: string; rows: 
 /** GET /admin/backups/:id */
 export type BackupDetail = { backup: BackupRow; parts: BackupPart[] };
 /** 和現在比對：一次比一份檔案，next＝下一次從第幾份接著比（null＝比完了）。 */
-export type BackupDiff = { next: number | null; files: number; /** 比過幾筆。 */ n: number; missing: number; changed: number; examples: { t: string; k: string; title: string; missing: boolean }[] };
+export type BackupDiff = { next: number | null; files: number; /** 比過幾筆。 */ n: number; missing: number; changed: number; examples: { t: string; /** 只是排列用的號碼：主鍵可能是 LINE 編號、憑證，不給。 */ k: string; title: string; missing: boolean }[] };

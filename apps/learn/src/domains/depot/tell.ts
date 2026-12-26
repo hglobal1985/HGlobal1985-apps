@@ -3,14 +3,12 @@
  * 只通知看得到的人；放檔案的人自己不通知；一個人同一批只收一則；同一個標籤一天併成一則。
  */
 import { DEPOT, twDay } from "../../shared.ts";
-import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, st, write } from "../../kernel/db.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { notified } from "../../kernel/notify.ts";
-import { ranksOf } from "../../kernel/org.ts";
-import { CourseGate, reachOf } from "../catalog/access.ts";
-import { eyesFor } from "../locker/see.ts";
+import { gatesOf } from "../catalog/access.ts";
+import { type Eyes, eyesFor } from "../locker/see.ts";
 import { type Item, type Shelf, shelfOf } from "./items.ts";
 
 type Say = { list: Stmt[]; wake: () => Promise<void> };
@@ -25,7 +23,7 @@ export async function newFiles(b: Base, s: Shelf, list: readonly { x: Item; by: 
   );
   const members = [...new Set(subs.map((x) => x.member_id))].filter((m) => !skip.has(m));
   if (!members.length) return [];
-  const sees = await seeing(b, s, list.map((x) => x.x), members);
+  const sees = await seeing(b, list.map((x) => x.x), members);
   const out: Say[] = [];
   for (const t of tags) {
     const mine = list.filter(({ x }) => x.tags.has(t.no));
@@ -46,26 +44,14 @@ export async function newFiles(b: Base, s: Shelf, list: readonly { x: Item; by: 
   return out;
 }
 /** 這幾位各自看不看得到。課程的問課程規則，直接放進來的問雲端檔案那一套；查不到名片的當作看不到。 */
-async function seeing(b: Base, s: Shelf, files: readonly Item[], members: readonly string[]): Promise<(member: string, x: Item) => boolean> {
-  const [cards, audience, topics, ranks, joined] = await Promise.all([
-    b.roster.cards(members), b.settings("audience"), b.settings("topics"), ranksOf(b),
-    rows<{ member_id: string; course_id: string }>(b.db, "SELECT e.member_id, e.course_id FROM json_each(?) j CROSS JOIN enrollments e ON e.member_id = j.value WHERE e.state = 'ok'", JSON.stringify(members)),
-  ]);
+async function seeing(b: Base, files: readonly Item[], members: readonly string[]): Promise<(member: string, x: Item) => boolean> {
   const own = files.flatMap((x) => x.own ?? []);
-  const who = new Map<string, { gate: CourseGate; can: (x: Item) => boolean }>();
-  for (const m of members) {
-    const card = cards.get(m);
-    if (!card) continue;
-    const viewer = viewerOf("tell", { card, needsSetup: false, waiting: [], badgeSet: null });
-    const eyes = await eyesFor(b, { viewer }, own);
-    who.set(m, {
-      gate: new CourseGate({ viewer, reach: reachOf(s.cat, viewer, b.now), cat: s.cat, audience, topics, ranks, enrolled: new Set(joined.filter((x) => x.member_id === m).map((x) => x.course_id)), pending: new Set(), started: new Set() }),
-      can: (x) => !!x.own && eyes.can(x.own),
-    });
-  }
+  const gates = await gatesOf(b, members);
+  const eyes = new Map<string, Eyes>();
+  for (const [m, g] of gates) eyes.set(m, await eyesFor(b, { viewer: g.viewer }, own));
   return (m, x) => {
-    const w = who.get(m);
-    return !!w && (x.own ? w.can(x) : x.uses.some((u) => w.gate.lesson(u.l).open));
+    const g = gates.get(m);
+    return !!g && (x.own ? !!eyes.get(m)?.can(x.own) : x.uses.some((u) => g.lesson(u.l).open));
   };
 }
 

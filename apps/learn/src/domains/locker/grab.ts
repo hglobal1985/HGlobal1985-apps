@@ -15,6 +15,7 @@ import { CatchError, auth, catchInfo, catchVideo } from "./catcher.ts";
 import { picFrom } from "./fill.ts";
 import { ownerOf, usedBytes } from "./quota.ts";
 import { SPH_NAME, cleanName, grabLater, isSph, linkOf } from "./save.ts";
+import { dropWhy } from "./see.ts";
 
 const TRIES = 3;
 export const TAGS = 20;
@@ -80,7 +81,7 @@ export async function grab(j: Job, p: { id: string }): Promise<JobOut> {
     const blob = await adopt(j, key, type, r.by_id);
     if (!blob) return again("影片沒有存好", 60);
     if (!blob.thumb_key) await picFrom(j, info.pic).then((pic) => pic && setThumb(j, blob.hash, pic)).catch(() => undefined);
-    return (await turn(j, r, blob, type, info)) ? { note: "換成影片了" } : (await dropFiles(j, [blob.key], "unused", r.by_id), { note: "下載的時候連結被刪掉或換掉了" });
+    return (await turn(j, r, blob, type, info)) ? { note: "換成影片了" } : (await dropFiles(j, [blob.key], dropWhy(r.owner_id), r.by_id), { note: "下載的時候連結被刪掉或換掉了" });
   } catch (e) {
     if (e instanceof CatchError) return e.why === "full" ? again(e.message, 60, true) : e.why === "blocked" ? again(e.message, 600) : e.why === "down" ? again(e.message, 60) : giveUp(e.message);
     if (e instanceof HttpError && e.status < 500) return giveUp(e.code === "too_big" ? "影片超過單檔上限，或雲端檔案空間已滿" : e.message);
@@ -103,7 +104,7 @@ async function turn(j: Job, r: Row, blob: { key: string; hash: string; bytes: nu
     origin ? originText(origin) : "", j.now, r.id, r.url,
   );
   if (!done) return false;
-  await dropFiles(j, [r.thumb_key], "replaced", r.by_id);
+  await dropFiles(j, [r.thumb_key], dropWhy(r.owner_id), r.by_id);
   await enqueue(j, { kind: "locker.fill", key: `locker.fill:${r.owner_id}`, payload: { owner: r.owner_id } });
   return true;
 }

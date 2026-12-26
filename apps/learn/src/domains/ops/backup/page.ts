@@ -7,6 +7,7 @@ import { many, parse, row, st, write } from "../../../kernel/db.ts";
 import { fail, newId, notFound } from "../../../kernel/http.ts";
 import { queued } from "../../../kernel/jobs.ts";
 import { allTables, dbOf } from "../../../kernel/tables.ts";
+import { isShut } from "../../locker/see.ts";
 import { startDrill } from "./drill.ts";
 import { goneNow, without } from "./gone.ts";
 import { startBackup } from "./make.ts";
@@ -65,15 +66,20 @@ export async function backupDetail(c: Ctx): Promise<BackupDetail> {
 /** 選了哪幾張：整類，或其中幾張；不能放回去的先拿掉。 */
 const chosen = (tables: BackupTable[], part: string, only: readonly string[]): BackupTable[] => tables.filter((t) => partOf(t.t) === part && (!only.length || only.includes(t.t)) && !NO_RESTORE[t.t]);
 const TITLE = ["title", "name", "display_name", "label", "body", "text", "address"];
-/** 每一筆寫成看得懂的：有名稱就寫名稱，沒有的寫「哪一位・哪一門課・哪一段教材」。 */
+/** 這幾張裡的文字是會員自己的（檔名、訊息、通知、文件裡的字），管理的人也不看：只寫是誰的、哪一種資料。 */
+const OWN = new Set(["undo", "uploads", "download_tickets", "downloads", "line_codes", "line_inbox", "line_undos", "chat_line_log", "notices", "previews", "preview_pages", "pic_texts"]);
+/** 每一筆寫成看得懂的：有名稱就寫名稱，沒有的寫「哪一位・哪一門課・哪一段教材」。會員私密的檔案、資料夾不寫名稱。 */
 async function sayRows(c: Ctx, table: string, cols: readonly string[], list: readonly Cell[][]): Promise<string[]> {
   if (table === "settings") return list.map((r) => settingName(String(r[0])));
   const of = (r: readonly Cell[], col: string): string => String(r[cols.indexOf(col)] ?? "");
-  const [cat, cards] = await Promise.all([c.catalog(), c.roster.cards(list.map((r) => of(r, "member_id")))]);
+  const whose = (r: readonly Cell[]): string => of(r, "member_id") || of(r, "owner_id");
+  const locker = table === "locker_files" || table === "locker_folders";
+  const quiet = (r: readonly Cell[]): boolean => OWN.has(table) || (locker && isShut({ owner_id: of(r, "owner_id"), level: of(r, "level"), rule_json: of(r, "rule_json") }));
+  const [cat, cards] = await Promise.all([c.catalog(), c.roster.cards(list.map(whose))]);
   return list.map((r) => {
-    const name = TITLE.map((k) => of(r, k)).find(Boolean);
-    const all = [cards.get(of(r, "member_id"))?.name, name ?? cat.courses.get(of(r, "course_id"))?.title, cat.lessons.get(of(r, "lesson_id"))?.title];
-    return clip([...new Set(all.filter(Boolean))].join("・"), 60);
+    const name = quiet(r) ? "" : TITLE.map((k) => of(r, k)).find(Boolean);
+    const all = [cards.get(whose(r))?.name, name ?? cat.courses.get(of(r, "course_id"))?.title, cat.lessons.get(of(r, "lesson_id"))?.title];
+    return clip([...new Set(all.filter(Boolean))].join("・") || (allTables()[table]?.what ?? table), 60);
   });
 }
 
@@ -92,7 +98,7 @@ export async function backupDiff(c: Ctx): Promise<BackupDiff> {
   const d = await compareRows(db, now.t.t, shape, cols, rows);
   const ex = [...d.missing.slice(0, 20), ...d.changed.slice(0, 20)].map((i) => rows[i]!);
   const say = await sayRows(c, now.t.t, cols, ex);
-  return { next: at + 1 < files.length ? at + 1 : null, files: files.length, n: rows.length, missing: d.missing.length, changed: d.changed.length, examples: ex.map((r, i) => ({ t: now.t.t, k: now.t.pk.map((k) => r[cols.indexOf(k)]).join("・"), title: say[i]!, missing: i < Math.min(20, d.missing.length) })) };
+  return { next: at + 1 < files.length ? at + 1 : null, files: files.length, n: rows.length, missing: d.missing.length, changed: d.changed.length, examples: ex.map((_, i) => ({ t: now.t.t, k: `${at}.${i}`, title: say[i]!, missing: i < Math.min(20, d.missing.length) })) };
 }
 export async function startRestore(c: Ctx): Promise<{ id: string }> {
   const { raw, tables } = await oneOf(c);

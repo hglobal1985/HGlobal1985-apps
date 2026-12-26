@@ -3,13 +3,13 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug, isListed } from "../../shared.ts";
-import { type Art, type Block, type Catalog, type Course, type CourseGate, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
 import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
 
 /** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
 export type Shot = Omit<AlbumShot, "path" | "title"> & { note: string; text: string; row: PhotoRow | null };
-export type Folder = { group: AlbumGroupKey; key: string; slug: string; /** 舊網址可能用過的名字。 */ also: string[]; title: string; sub: string; from: { title: string; path: string } | null; course: Course | null; block: Block | null; shots: Shot[] };
+export type Folder = { group: AlbumGroupKey; key: string; slug: string; /** 舊網址可能用過的名字。 */ also: string[]; title: string; sub: string; from: { title: string; path: string } | null; course: Course | null; block: Block | null; /** 系列、人物：裡面至少有一門課、一堂分享是他看得到的才列出來。 */ sees?: (g: CourseGate) => boolean; shots: Shot[] };
 
 const plain = (id: string, pic: Pic | null, at: string, note = "", on: string | null = null): Shot[] => (pic ? [{ id, pic, video: null, seconds: 0, on, at, note, text: "", row: null }] : []);
 const ofRow = (r: PhotoRow): Shot => {
@@ -40,7 +40,7 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
     add({ ...base, group: "cover", shots: (book.covers[u.id] ?? []).map(ofRow) });
   }
-  for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), course: s.courses.find((x) => x.status === "published") ?? null });
+  for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), sees: (g) => s.courses.some((x) => isListed(x) && g.course(x).see) });
   for (const x of cat.list) if (isListed(x)) add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, x.createdAt, x.starts) });
   const byBlock = new Map<string, PhotoRow[]>();
   for (const p of blocks) byBlock.set(p.target_id, [...(byBlock.get(p.target_id) ?? []), p]);
@@ -48,7 +48,9 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     const k = cat.blocks.get(id);
     if (k && isListed(k.course)) add({ group: "block", key: id, title: k.title, also: [id], sub: k.course.title, from: { title: k.course.title, path: `${k.course.path}?block=${id}` }, course: k.course, block: k, shots: photos.map(ofRow) });
   }
-  for (const p of cat.people.values()) add({ group: "person", key: p.id, title: p.name, also: [p.id], from: { title: p.name, path: p.code ? `/${p.code}` : `/person/${p.id}` }, shots: p.photos.flatMap((x) => plain(`p-${x.id}`, { src: pubUrl(x.key, x.ver) }, "")) });
+  // 還沒分享過的人，照片不會說出任何一堂課。
+  const heard = (p: Person) => (g: CourseGate) => !p.lessons.length || p.lessons.some((l) => isListed(l.course) && g.course(l.course).see && g.lesson(l).see);
+  for (const p of cat.people.values()) add({ group: "person", sees: heard(p), key: p.id, title: p.name, also: [p.id], from: { title: p.name, path: p.code ? `/${p.code}` : `/person/${p.id}` }, shots: p.photos.flatMap((x) => plain(`p-${x.id}`, { src: pubUrl(x.key, x.ver) }, "")) });
   // 同一類裡網址名稱一樣的，後面的加 -2、-3（順序固定，每次算出來都一樣）。
   const used = new Set<string>();
   for (const f of [...list].sort((a, b) => a.key.localeCompare(b.key))) {
@@ -64,7 +66,7 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
 /** 這個人看得到的：課程、系列照課程的規定；課程相簿要打得開那一門課。 */
 export function canSee(g: CourseGate, f: Folder): boolean {
   if (f.block) return g.block(f.block).open;
-  return !f.course || g.course(f.course).see;
+  return f.sees ? f.sees(g) : !f.course || g.course(f.course).see;
 }
 export async function myFolders(c: Ctx): Promise<Folder[]> {
   const [list, g, set] = await Promise.all([foldersOf(c), c.gate(), c.settings("album")]);

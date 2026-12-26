@@ -2,7 +2,7 @@
 import type { Base } from "../../kernel/base.ts";
 import { parse, rows, st, write } from "../../kernel/db.ts";
 import { fixCodes } from "./codes.ts";
-import { erase } from "./clean.ts";
+import { type Gone, erase } from "./clean.ts";
 import { type LockerRule, cleanRule, isChatFolder } from "../../shared.ts";
 import { ownerOf } from "./quota.ts";
 import { orDown } from "./page.ts";
@@ -50,7 +50,7 @@ export async function merged(b: Base, from: string, to: string): Promise<void> {
 /** 刪除帳號：他的檔案全部真的刪掉（沒有別人在用的內容會進檔案的回收桶）。 */
 export async function gone(b: Base, id: string): Promise<void> {
   for (;;) {
-    const list = await rows<{ id: string; file_key: string | null; thumb_key: string | null }>(b.db, "SELECT id, file_key, thumb_key FROM locker_files WHERE owner_id = ? LIMIT 300", id);
+    const list = await rows<Gone>(b.db, "SELECT id, owner_id, file_key, thumb_key FROM locker_files WHERE owner_id = ? LIMIT 300", id);
     await erase(b, list, id);
     if (list.length < 300) break;
   }

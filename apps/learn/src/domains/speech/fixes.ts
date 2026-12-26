@@ -15,6 +15,7 @@ import { notify } from "../../kernel/notify.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { ask, jsonIn } from "../ai/ask.ts";
 import { AiFailed, AiStopped, clearTries } from "../ai/gate.ts";
+import { type Lock, SHUT_NAME, isShut, shutSql } from "../locker/see.ts";
 import { type Cut, retimeCues } from "./cut.ts";
 import { fixerFor, learnTerms, unlearnTerms } from "./glossary.ts";
 import { PART } from "./src.ts";
@@ -150,21 +151,25 @@ export async function moreLearn(b: Base): Promise<number> {
 
 // ---------- 後台：改錯字審核 ----------
 const SIZE = 30;
+/** 會員私密檔案裡的字，審的人也看不到：那幾筆不列、不算數量（刪掉的檔案也是）。課程也在用同一支影片的照樣列。 */
+const LISTED = `(at_kind <> 'file' OR EXISTS (SELECT 1 FROM locker_files f WHERE f.id = at_id AND NOT ${shutSql("f")}) OR EXISTS (SELECT 1 FROM lessons l WHERE l.media_id = transcript_fixes.src))`;
+/** 等審核的，放最久的在前面。 */
+export const waitingList = (b: Base, n: number): Promise<{ id: string; at: string }[]> => rows(b.db, `SELECT id, created_at AS at FROM transcript_fixes WHERE state = 'wait' AND ${LISTED} ORDER BY created_at LIMIT ?`, n);
 /** 每一筆在哪裡：教材用現在的標題和網址，檔案用檔名。 */
 async function toRows(c: Ctx, list: readonly Row[]): Promise<SpeechFixRow[]> {
   const files = list.filter((r) => r.at_kind === "file").map((r) => r.at_id);
   const [cat, names, cards] = await Promise.all([
     c.catalog(),
-    files.length ? rows<{ id: string; name: string }>(c.db, "SELECT id, name FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(files)) : [],
+    files.length ? rows<Lock & { id: string; name: string }>(c.db, "SELECT id, name, owner_id, level, rule_json FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(files)) : [],
     c.roster.cards([...new Set(list.map((r) => r.by_id))]).catch(() => new Map<string, { name: string }>()),
   ]);
-  const byId = new Map(names.map((f) => [f.id, f.name]));
+  const byId = new Map(names.map((f) => [f.id, isShut(f) ? { name: SHUT_NAME, path: "" } : { name: f.name, path: `/f/${f.id}` }]));
   return list.map((r) => {
     const l = r.at_kind === "lesson" ? cat.lessons.get(r.at_id) : undefined;
     const no = l && l.course.nos.get(l.id);
     return {
-      id: r.id, title: l ? `${l.course.title}：${l.title}` : (byId.get(r.at_id) ?? "已經刪掉的內容"),
-      path: l ? `${l.course.path}${no ? `?${no}` : ""}` : byId.has(r.at_id) ? `/f/${r.at_id}` : "",
+      id: r.id, title: l ? `${l.course.title}：${l.title}` : (byId.get(r.at_id)?.name ?? "已經刪掉的內容"),
+      path: l ? `${l.course.path}${no ? `?${no}` : ""}` : (byId.get(r.at_id)?.path ?? ""),
       kind: r.kind, state: r.state, ai: r.ai, before: r.before, after: r.after, who: cards.get(r.by_id)?.name ?? "", sec: Math.floor(r.from_sec),
       terms: parse<SpeechTerm[]>(r.terms_json, []), added: parse<SpeechTerm[]>(r.added_json, []), at: r.created_at,
     };
@@ -176,15 +181,15 @@ export async function listFixes(c: Ctx): Promise<{ items: SpeechFixRow[]; next: 
   const after = c.q("after") ?? "";
   const [list, n] = await Promise.all([
     wait
-      ? rows<Row>(c.db, "SELECT * FROM transcript_fixes WHERE state = 'wait' AND created_at > ? ORDER BY created_at LIMIT ?", after, SIZE)
-      : rows<Row>(c.db, "SELECT * FROM transcript_fixes WHERE created_at < ? ORDER BY created_at DESC LIMIT ?", after || "9999", SIZE),
+      ? rows<Row>(c.db, `SELECT * FROM transcript_fixes WHERE state = 'wait' AND created_at > ? AND ${LISTED} ORDER BY created_at LIMIT ?`, after, SIZE)
+      : rows<Row>(c.db, `SELECT * FROM transcript_fixes WHERE created_at < ? AND ${LISTED} ORDER BY created_at DESC LIMIT ?`, after || "9999", SIZE),
     waitingFixes(c),
   ]);
   return { items: await toRows(c, list), next: list.length === SIZE ? list[list.length - 1]!.created_at : null, waiting: n };
 }
-export const waitingFixes = async (b: Base): Promise<number> => (await row<{ n: number }>(b.db, "SELECT COUNT(*) AS n FROM transcript_fixes WHERE state = 'wait'"))?.n ?? 0;
+export const waitingFixes = async (b: Base): Promise<number> => (await row<{ n: number }>(b.db, `SELECT COUNT(*) AS n FROM transcript_fixes WHERE state = 'wait' AND ${LISTED}`))?.n ?? 0;
 /** 待辦清單用：最久的在前面。 */
-export const waitingRows = async (c: Ctx, n: number): Promise<SpeechFixRow[]> => toRows(c, await rows<Row>(c.db, "SELECT * FROM transcript_fixes WHERE state = 'wait' ORDER BY created_at LIMIT ?", n));
+export const waitingRows = async (c: Ctx, n: number): Promise<SpeechFixRow[]> => toRows(c, await rows<Row>(c.db, `SELECT * FROM transcript_fixes WHERE state = 'wait' AND ${LISTED} ORDER BY created_at LIMIT ?`, n));
 
 type Decide = { ok?: unknown; after?: unknown; terms?: unknown };
 /** 採用（可以先改一改文字、挑要放進詞庫的詞）或不採用。 */

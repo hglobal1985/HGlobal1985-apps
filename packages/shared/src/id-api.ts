@@ -70,7 +70,7 @@ export type ProfileView = {
 /** 大家看得到的個人頁：只有公開的、有填的。獎銜、中心、名字在名片（Card）裡。 */
 export type PageView = {
   fields: { key: string; group: FieldGroup; label: string; type: FieldType; text: string; value?: EditValue }[];
-  country: string | null; numbers: string[]; couple: { id: string; name: string; registered: boolean } | null; life: Life | null; indexable: boolean;
+  country: string | null; couple: { id: string; name: string; registered: boolean } | null; life: Life | null; indexable: boolean;
 };
 export type LinkView = { id: string; platform: string; name: string; label: string | null; url: string; icon: string; custom: boolean };
 /** 打字時的建議。 */

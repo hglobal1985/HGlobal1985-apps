@@ -46,7 +46,7 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
     series: x.series && { id: x.series.id, name: x.series.name },
     brands: x.brands.map((b) => ({ id: b.id, name: b.name })), cats: x.cats, hosts: x.hosts,
     who: x.lead?.people[0] ? whoOf(g, x.lead.people[0]) : null,
-    starts: x.starts, ends: x.ends, location: x.location, online: x.online,
+    starts: x.starts, ends: x.ends, location: x.place, online: x.online,
     lessons: x.learn.length, minutes: x.minutes,
     // 手機 App 裡不出現金額（App 商店的規定，後台「開關和數字」可以改）；網站照舊顯示原價。
     price: g.noPrice ? null : x.price, priceTba: x.priceTba,

@@ -1,0 +1,91 @@
+/**
+ * 護欄：誰看得到。
+ * 世界裡每一種看不到的課、每一種私人資料都寫了記號字（see-world.ts）；每一個讀的網址用每一種身分各打一次（see-shots.ts），
+ * 不該出現的記號字出現了，就是有地方沒有經過「誰看得到」那一關。新增讀的網址要在 see-shots.ts 補一行，不然第一條會提醒。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Memory } from "../src/kernel/memory.ts";
+import { SHELL } from "./cards.ts";
+import { type Shot, WHO, leaks, mayUse } from "./see-kit.ts";
+import { PAGES, RAW, SHOTS } from "./see-shots.ts";
+import { type SeeWorld, seeWorld } from "./see-world.ts";
+
+const w = await seeWorld({ files: { "/shell.json": SHELL } });
+const GETS = (w.app.v3.routes as { method: string; path: string; need: string }[]).filter((r) => r.method === "GET");
+/** 打不到「成功」的，各有原因。 */
+const NEVER_OK: Record<string, string> = {
+  "/learning/boards/:board": "只有自己的另一款 App 從內部連得到",
+  "/chat/live": "即時連線，一般的請求一律不收",
+};
+/** 給大家的東西，本來就放在共用快取。 */
+const SHARED = new Set(["/media/clip"]);
+
+type Hit = { who: string; at: string; path: string; need: string; s: Shot; status: number; body: string; cache: string };
+async function* shoot(x: SeeWorld, who: readonly string[], only = (_: Shot, _path: string) => true): AsyncGenerator<Hit> {
+  for (const name of who)
+    for (const g of GETS)
+      for (const s of (SHOTS[g.path] ?? []).filter((y) => only(y, g.path))) {
+        const at = (s.all ? s.url : g.path + s.url).replace("{room}", String(x.room));
+        const r = await x.as(name).get(at);
+        const text = typeof r.body === "string" ? r.body : JSON.stringify(r.body);
+        yield { who: name, at, path: g.path, need: g.need, s, status: r.status, body: `${text}\n${r.headers.get("location") ?? ""}`, cache: r.headers.get("cache-control") ?? "" };
+      }
+}
+
+test("每一個讀的網址都寫好了怎麼打", () => {
+  const paths = GETS.map((g) => g.path);
+  assert.deepEqual(paths.filter((p) => !SHOTS[p]?.length), [], "新增了讀的網址：請在 tests/see-shots.ts 補一行");
+  assert.deepEqual(Object.keys(SHOTS).filter((p) => !paths.includes(p)), [], "這些網址已經沒有了");
+});
+
+test("每一種身分 × 每一個讀的網址：看不到的沒有漏、別人的私人資料沒有漏、該擋的有擋", async () => {
+  const bad: string[] = [];
+  const ok = new Set<string>();
+  for await (const h of shoot(w, Object.keys(WHO))) {
+    const say = (what: string) => void bad.push(`${h.who} ${decodeURIComponent(h.at)}：${what}`);
+    const good = h.status < 400;
+    if (good) ok.add(h.path);
+    if (h.status >= 500) say(`壞掉了 ${h.status} ${h.body.slice(0, 160)}`);
+    if (!mayUse(h.who, h.need) && ![401, 403].includes(h.status) && h.need !== "internal") say(`不是他可以用的，卻回 ${h.status}`);
+    if (good && /public|s-maxage/.test(h.cache) && !SHARED.has(h.path)) say(`放進大家共用的快取（${h.cache}）`);
+    const found = leaks(h.who, h.s, h.body);
+    if (found.length) say(`出現 ${found.join("、")}`);
+  }
+  assert.deepEqual(bad, []);
+  assert.deepEqual(GETS.map((g) => g.path).filter((p) => !ok.has(p) && !NEVER_OK[p]), [], "這些網址沒有一次成功：等於沒有檢查到，請補資料或改打法");
+});
+
+test("會員中心沒有回答：看到的不會變多，也不會把人登出", async () => {
+  const x = await seeWorld();
+  Object.assign(x.env, { MEMORY: new Memory() });
+  x.down();
+  const bad: string[] = [];
+  for await (const h of shoot(x, ["president", "partner", "consumer", "guest"], (s, path) => !!s.k || !path.startsWith("/admin"))) {
+    const found = leaks(h.who, h.s, h.body);
+    if (found.length) bad.push(`${h.who} ${decodeURIComponent(h.at)}：出現 ${found.join("、")}`);
+    if (h.who !== "guest" && h.status === 401) bad.push(`${h.who} ${h.at}：被當成沒有登入`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("整頁打開、分享出去的預覽卡：看不到的只有標題和封面，草稿、私密檔案什麼都沒有", async () => {
+  const bad: string[] = [];
+  for (const who of ["partner", "newbie", "consumer", "guest"])
+    for (const s of PAGES) {
+      const r = await w.as(who).raw(s.url);
+      const found = leaks(who, s, `${await r.text()}\n${r.headers.get("location") ?? ""}`);
+      if (found.length) bad.push(`${who} ${s.url}：出現 ${found.join("、")}`);
+      if (r.status >= 500) bad.push(`${who} ${s.url}：${r.status}`);
+      if (/public|s-maxage/.test(r.headers.get("cache-control") ?? "")) bad.push(`${who} ${s.url}：放進大家共用的快取`);
+    }
+  assert.deepEqual(bad, []);
+});
+
+test("檔案的出口：猜到位置也一樣，沒有簽名、沒有票就拿不到", async () => {
+  for (const who of ["super", "partner", "guest"])
+    for (const at of RAW) {
+      const r = await w.as(who).raw(at);
+      assert.ok(r.status >= 400, `${who} ${at} → ${r.status}`);
+    }
+});

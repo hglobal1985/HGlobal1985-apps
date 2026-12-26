@@ -22,7 +22,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
     series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, pic: coverOf(s.art) })),
     brands: [...cat.brands.values()].map((b) => ({ id: b.id, name: b.name, cats: b.cats })),
     cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats), ...tags.list.flatMap((t) => (t.kind === "cat" ? t.name : []))], 200),
-    locations: common(cat.list.map((x) => x.location), 100),
+    locations: common(cat.list.map((x) => x.place), 100),
     units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
     ranks: ranks.map((r) => ({ code: r.code, name: r.name })),
     people: await speakersOf(c, cat),
@@ -50,8 +50,9 @@ export async function findPeople(c: Ctx): Promise<{ items: PersonPick[] }> {
 }
 /** 挑別張卡：把區塊連過來（for=link），或把教材搬過去。 */
 export async function cardPicks(c: Ctx): Promise<{ items: CardPick[] }> {
-  const { cat, reach } = await deskOf(c);
+  const [{ cat, reach }, g] = await Promise.all([deskOf(c), c.gate()]);
   const link = c.q("for") === "link";
-  const list = cat.list.filter((x) => x.status !== "archived" && (link ? reach.any && x.status === "published" : reach.materials(x)));
+  // 連結只能連上架的；別人的卡要自己看得到才列（只給別的中心看的、私密連結的，不把名稱說出去）。
+  const list = cat.list.filter((x) => x.status !== "archived" && (link ? reach.any && x.status === "published" && (reach.materials(x) || g.course(x).see) : reach.materials(x)));
   return { items: list.map((x): CardPick => ({ id: x.id, title: x.title, path: x.path, series: x.series?.title ?? "", starts: x.starts, blocks: x.blocks.map((b) => ({ id: b.id, title: b.title, count: b.lessons.length, linked: !!b.link })) })) };
 }
