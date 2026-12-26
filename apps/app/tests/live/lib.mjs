@@ -7,10 +7,32 @@ export const base = `http://localhost:${port}`;
 export const browser = await chromium.launch();
 export const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let bad = 0;
+/** 假裝是舊 iPhone（iOS 15.0）：之後才有的功能、所有 iPhone 都沒有的，全部拿掉。每一頁都還要能用（stage/run/patch.ts）。 */
+const older = () => {
+  const cut = (o, ...names) => names.forEach((k) => o && delete o[k]);
+  const bytes = Object.getPrototypeOf(Uint8Array.prototype);
+  for (const o of [Array.prototype, bytes]) cut(o, "at", "findLast", "findLastIndex", "toSorted", "toReversed", "toSpliced", "with");
+  cut(String.prototype, "at", "isWellFormed", "toWellFormed");
+  cut(Object, "hasOwn", "groupBy");
+  cut(Map, "groupBy");
+  cut(Array, "fromAsync");
+  cut(Promise, "withResolvers", "try");
+  cut(URL, "canParse", "parse");
+  cut(AbortSignal, "timeout", "any");
+  cut(Set.prototype, "union", "intersection", "difference", "isSubsetOf", "isSupersetOf", "isDisjointFrom");
+  cut(Crypto.prototype, "randomUUID");
+  cut(HTMLElement.prototype, "inert", "showPopover");
+  cut(Element.prototype, "requestFullscreen", "checkVisibility");
+  cut(Navigator.prototype, "connection", "locks", "vibrate", "wakeLock", "userActivation");
+  cut(Screen.prototype, "orientation");
+  cut(ReadableStream.prototype, Symbol.asyncIterator);
+  cut(window, "structuredClone", "BroadcastChannel", "requestIdleCallback", "scheduler", "navigation", "CloseWatcher", "MediaSource", "CompressionStream", "DecompressionStream", "OffscreenCanvas", "PushManager", "Notification", "Iterator");
+};
 
-/** 一支手機：登入好、有自己的儲存空間。icon＝從主畫面圖示打開的；sw＝要不要離線程式。 */
-export async function phone({ as = "partner", icon = false, sw = true, ...more } = {}) {
+/** 一支手機：登入好、有自己的儲存空間。icon＝從主畫面圖示打開的；sw＝要不要離線程式；old＝假裝是舊 iPhone（整套都要就在前面加 OLD=1）。 */
+export async function phone({ as = "partner", icon = false, sw = true, old = !!process.env.OLD, ...more } = {}) {
   const ctx = await browser.newContext({ serviceWorkers: sw ? "allow" : "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "zh-TW", ...more });
+  if (old) await ctx.addInitScript(older);
   if (icon) await ctx.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { get: () => true });
     const old = window.matchMedia.bind(window);

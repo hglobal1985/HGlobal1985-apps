@@ -45,6 +45,16 @@ const LIST = [
     await tab(p, "找課").click();
     ok(await until(async () => (await topOf(p)) === 0), "再點一次沒有回到最上面");
   }],
+  ["舊 iPhone（沒有這幾年的新功能）：每一種頁都畫得出來，不會整片空白", async (ok, open) => {
+    const { p } = await open({ old: true });
+    for (const path of ["/find", "/home", "/chat", "/me", "/night/2026?1", "/course/c-night/comments", "/files"]) {
+      await p.goto(base + path, { waitUntil: "commit" });
+      ok(await ready(p), `${path} 沒有畫出來`);
+      ok(!/這裡暫時打不開/.test(await text(p)), `${path} 有一塊壞了`);
+    }
+    await tab(p, "找課").click();
+    ok(await until(async () => pathOf(p) === "/find"), "換不了分頁");
+  }],
   ["上一頁：從外面連結直接進到一門課，按返回到上一層", async (ok, open) => {
     const { p } = await open();
     await p.goto(`${base}/901/9`, { waitUntil: "commit" });

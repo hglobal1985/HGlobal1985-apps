@@ -5,8 +5,12 @@
  *  ③ 加到主畫面：已登入的人帶上通行證，主畫面 App 第一次打開就是登入的（杜杜龍 2026-12-19）。
  *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
+ *  ⑥ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
+import { patch } from "./patch.ts";
+
+patch();
 
 const root = document.documentElement;
 const alone = (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;

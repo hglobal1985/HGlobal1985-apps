@@ -7,6 +7,7 @@ import { demoReel } from "../demo/data.ts";
 import { GUEST_KEY, VIEW_AS_KEY } from "../run/api.ts";
 import { cueAt, type Cue } from "../run/captions.ts";
 import { near, STALE_MS, usable, type Spot } from "../run/memory.ts";
+import { patch } from "../run/patch.ts";
 import { newWheelGate, rubber, settleMs, Speed, stepOf, wheelStep } from "../run/snap.ts";
 import { countLine, cssUrl, esc, fitClip, kText, lengthOf, likedBy, titleOf, url } from "../view/text.ts";
 
@@ -19,6 +20,21 @@ test("放開手指：甩就換、慢慢拖超過四分之一也換、一次最�
   assert.equal(stepOf({ dy: -150, v: -0.05, h: H }), 0, "拖一點點又停住");
   assert.equal(stepOf({ dy: -300, v: 0.6, h: H }), 0, "往上拖到一半又往回甩＝不換");
   assert.equal(stepOf({ dy: -4, v: -2, h: H }), 0, "手抖");
+});
+test("舊手機少的功能：補上的和原本的算法一樣；手機本來就有的不動", () => {
+  type Any = Record<string, (...a: unknown[]) => unknown>;
+  const [list, words, objects] = [{}, {}, {}] as [Any, Any, Any];
+  patch(list, words, objects);
+  const all = [3, 8, 5, 8];
+  for (const n of [0, 2, -1, -4, 4, -5]) assert.equal(list.at!.call(all, n), all.at(n), `第 ${n} 個`);
+  assert.equal(words.at!.call("課程", -1), "程");
+  const eight = (x: unknown) => x === 8;
+  assert.deepEqual([list.findLast!.call(all, eight), list.findLastIndex!.call(all, eight)], [8, 3]);
+  assert.deepEqual([list.findLast!.call(all, () => false), list.findLastIndex!.call(all, () => false)], [undefined, -1]);
+  assert.deepEqual([objects.hasOwn!({ a: 1 }, "a"), objects.hasOwn!({ a: 1 }, "toString")], [true, false]);
+  const [at, own] = [Array.prototype.at, Object.hasOwn];
+  patch();
+  assert.ok(at === Array.prototype.at && own === Object.hasOwn);
 });
 test("到定位的時間一定在 0.12～0.2 秒", () => {
   for (const v of [0, 0.01, 0.3, 2, 20]) for (const left of [0, 50, 400, 900]) {

@@ -32,10 +32,12 @@ export async function pickImages({ many, camera, max = 2000 }: Omit<PickOptions,
     }),
   );
 }
+/** 讀成可以畫的圖；讀不出來、手機太舊沒有這個功能（iOS 14）＝null。 */
+const bitmap = async (file: Blob, how?: ImageBitmapOptions): Promise<ImageBitmap | null> => (typeof createImageBitmap === "function" ? createImageBitmap(file, how).catch(() => null) : null);
 export async function shrinkImage(file: Blob, { max = 2000, quality = 0.86 }: { max?: number; quality?: number } = {}): Promise<{ file: Blob; width: number; height: number }> {
   // 會動的圖、向量圖縮了就壞掉，原樣上傳。
   const whole = file.type === "image/gif" || file.type === "image/svg+xml";
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  const bmp = await bitmap(file, { imageOrientation: "from-image" });
   if (!bmp) return { file, width: 0, height: 0 };
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const [width, height] = [Math.round(bmp.width * k), Math.round(bmp.height * k)];
@@ -73,7 +75,7 @@ export async function cropImage(uri: string, box: CropBox | null, { ratio = 16 /
   return { file, width, height };
 }
 export async function readPixels(file: Blob): Promise<{ width: number; height: number; data: Uint8ClampedArray } | null> {
-  const bmp = await createImageBitmap(file).catch(() => null);
+  const bmp = await bitmap(file);
   if (!bmp) return null;
   const { width, height } = bmp;
   const g = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d", { willReadFrequently: true })!;

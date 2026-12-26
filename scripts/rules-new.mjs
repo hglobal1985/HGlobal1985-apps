@@ -31,6 +31,13 @@ const LINES = [
   { say: "只有網頁才有的東西要放在 *.web.ts(x)，旁邊給手機版同名的檔", only: FRONT, skip: /\.web\.tsx?$|theme\/kit\.css$/, bad: /(^|[^.\w"'`/-])(window|document|localStorage|sessionStorage|navigator|location|matchMedia|IntersectionObserver)\b\.?\w*\s*[.([]/ },
   { say: "疊放順序用 theme 的 z.…，不要寫數字", only: FRONT, skip: /theme\/(tokens\.ts|kit\.css)$/, bad: /zIndex:\s*\d{2,}/ },
   { say: "資料庫、檔案庫只有伺服器碰得到，前台用 api()", only: FRONT, bad: /from\s+["'].*apps\/(learn|id)\// },
+  {
+    say: "舊 iPhone 沒有這個功能，那一頁會整片空白：換一種寫法，或補進 apps/app/stage/run/patch.ts",
+    only: /^(apps\/app\/(app|src|sw|stage\/(run|view|guide))|packages\/kit\/src)\//,
+    skip: /features\/(admin|dev)\//,
+    bad: /\bstructuredClone\(|\.to(Sorted|Reversed|Spliced|WellFormed)\(|\.groupBy\(|\bwithResolvers\b|\bfromAsync\(|\bURL\.(canParse|parse)\(|\bAbortSignal\.(any|timeout)\(|\bBroadcastChannel\b|\(\?<[=!]/,
+    noTest: true,
+  },
   { say: "圖示不要用整套圖示字型，用 <Icon name>", only: FRONT, bad: /@expo\/vector-icons|phosphor-react/ },
   { say: "四個網域從 packages/shared/src/sites.ts 拿，不要自己打", only: NEW, skip: /shared\/src\/sites\.ts$|tools\/|scripts\//, bad: /["'`]https:\/\/(learn|id|homework|join)\.hglobal1985\.com/, noTest: true },
   { say: "不可以把舊網站的程式拉進來，要用的抄過來整理", only: NEW, skip: /tools\/|scripts\//, bad: /from\s+["'][^"']*(apps\/(launch|mobile)|packages\/ui)\// },
