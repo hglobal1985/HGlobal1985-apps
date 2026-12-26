@@ -55,10 +55,12 @@ const tell = () => {
   now = measure();
   waiting.forEach((fn) => fn());
 };
+/** 裡面是蘋果的手機、平板（每一家瀏覽器都一樣）。安卓的 Chrome 不會照著捲回去，試了只會讓畫面跳一下。 */
+const isApple = () => CSS.supports("-webkit-touch-callout", "none");
 let timer = 0;
 const level = () => {
-  const vv = window.visualViewport!;
-  if (vv.offsetTop < 1 || scaleOf() > 1.05) return;
+  const vv = window.visualViewport;
+  if (!vv || vv.offsetTop < 1 || scaleOf() > 1.05 || !isApple()) return;
   const el = now?.typing ? typingIn() : null;
   if (el && el === leave) return;
   flat = true;

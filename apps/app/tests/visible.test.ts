@@ -18,6 +18,7 @@ let field: { up: number; follow: boolean } | null = null;
 let pulled = 0;
 /** iPhone 收到「捲回最上面」以後，過一下才真的回到原位、再通知一次。 */
 let obeys = true;
+let apple = true;
 const input = {
   tagName: "TEXTAREA",
   parentElement: null,
@@ -38,6 +39,7 @@ const win = Object.assign(new EventTarget(), {
 });
 Object.assign(globalThis, {
   window: win,
+  CSS: { supports: () => apple },
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 1),
   document: Object.defineProperty(new EventTarget(), "activeElement", { get: () => (field ? input : null) }),
 });
@@ -53,7 +55,7 @@ const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 beforeEach(async () => {
   field = null;
-  obeys = true;
+  obeys = apple = true;
   win.innerHeight = FULL;
   vv.scale = 1;
   vv.offsetTop = 0;
@@ -113,4 +115,13 @@ test("用兩指放大不是打開鍵盤；整頁一起縮小（App 裡的瀏覽�
   win.innerHeight = FULL - KEYBOARD;
   keyboard(true);
   assert.deepEqual(seen(), { height: FULL - KEYBOARD, bottom: 0, typing: true });
+});
+test("安卓不會照著捲回去：不拉，照它的位置排", async () => {
+  apple = false;
+  field = { up: 8, follow: true };
+  keyboard(true);
+  push(100);
+  await wait(140);
+  assert.equal(pulled, 0);
+  assert.deepEqual(seen(), { height: FULL - KEYBOARD, bottom: KEYBOARD - 100, typing: true });
 });
