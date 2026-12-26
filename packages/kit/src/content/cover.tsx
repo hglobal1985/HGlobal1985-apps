@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import type { Pic } from "../../../shared/src/content.ts";
-import { RIBBONS } from "../../../shared/src/settings/ribbons.ts";
+import { type Ribbon, RIBBONS } from "../../../shared/src/settings/ribbons.ts";
 import { useFront } from "../session/session.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { covers } from "../theme/tokens.ts";
@@ -61,12 +61,15 @@ export type CoverProps = {
   lock?: string | null;
   /** 看到哪裡 0～1；1＝看完了，左上角標「已聽完」。 */
   progress?: number;
+  /** 「已聽完」的標記；後台試看時才給，平常照設定。 */
+  doneMark?: Ribbon;
   children?: ReactNode;
 };
-export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, children }: CoverProps) {
+export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
   const { c } = useTheme();
   const small = w < 190;
-  const mark = useFront("ribbons")?.done ?? RIBBONS.done;
+  const front = useFront("ribbons")?.done ?? RIBBONS.done;
+  const mark = doneMark ?? front;
   const done = progress >= 0.98;
   return (
     <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>

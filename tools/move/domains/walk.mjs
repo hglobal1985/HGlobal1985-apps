@@ -115,6 +115,9 @@ function settings(m) {
   // 相簿的分類順序：海報、食譜、封面 → 新的分類（食譜現在有自己的頁）。
   const order = m.setting("ui_config.albumOrder", []).flatMap((k) => (k === "edm" ? ["edm", "schedule"] : k === "cover" ? ["cover", "series", "course", "block", "person"] : []));
   m.putSetting("album", { photoSec: app("coverSec", 2), videoSec: app("videoMaxSec", 60), videoMb: app("videoMaxMb", 25), ...(order.length ? { groups: order.map((key) => ({ key })) } : {}) });
+  // 系列卡的順序：以前記「s:系列名稱」「c:清單編號」，品牌卡的順序另外存在品牌上。
+  const tiles = m.setting("ui_config.seriesOrder", []).map((k) => (k.startsWith("s:") ? m.maps.seriesId(k.slice(2)) : k.startsWith("c:") ? k.slice(2) : null)).filter(Boolean);
+  if (tiles.length) m.putSetting("tiles", { list: tiles });
   const tabs = m.setting("ui_config.centerTabs", []);
   if (tabs.length) m.putSetting("center_tabs", { list: tabs.filter((t) => TAB[t.key]).map((t) => ({ key: TAB[t.key], label: t.label, hidden: !!t.hidden })) });
   const heads = m.setting("ui_config.bandOrder", []).map((k) => HEAD[k]).filter(Boolean);
