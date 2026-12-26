@@ -4,13 +4,14 @@ import { get, post, put } from "../../kernel/router.ts";
 import { afterMove, answerBig, bigTodo, leftTodo, markLeft, oldShot, oldSite, undoLeft } from "./after.ts";
 import { checkApps } from "./apps.ts";
 import { drillJob, startDrill } from "./backup/drill.ts";
+import { gone } from "./backup/gone.ts";
 import { makeBackup, startBackup } from "./backup/make.ts";
 import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, membersCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
 import { restoreJob } from "./backup/restore.ts";
+import { calm, scrubJob, startScrub } from "./backup/scrub.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
 import { healthPage } from "./health.ts";
-import { goneFromOld } from "./old-db.ts";
 import { enterPreview, leavePreview } from "./preview.ts";
 import { backTo, undoRelease, versionsPage, watchRelease } from "./release.ts";
 import { postSpeed } from "./speed.ts";
@@ -58,14 +59,16 @@ export const ops: Domain = {
   ],
   site: [get("/preview", "open", enterPreview), get("/preview/off", "open", leavePreview)],
   jobs: {
-    "ops.backup": { label: "備份全部資料", lane: "heavy", maxTries: 4, run: makeBackup },
-    "ops.restore": { label: "把備份放回去", lane: "heavy", maxTries: 4, run: restoreJob },
+    "ops.backup": { label: "備份全部資料", lane: "heavy", maxTries: 4, run: calm(makeBackup) },
+    "ops.restore": { label: "把備份放回去", lane: "heavy", maxTries: 4, run: calm(restoreJob) },
     "ops.storage": { label: "數一次檔案空間", lane: "heavy", maxTries: 3, run: countFiles },
-    "ops.drill": { label: "演練還原", lane: "heavy", maxTries: 3, run: drillJob },
+    "ops.drill": { label: "演練還原", lane: "heavy", maxTries: 3, run: calm(drillJob) },
+    "ops.scrub": { label: "把刪除帳號的人從舊備份拿掉", lane: "heavy", maxTries: 4, run: scrubJob },
   },
   crons: [
     { name: "ops.backup", label: "每天備份全部資料", every: "daily@03:12", run: (j) => startBackup(j, todayId()).then(() => ({ note: "開始備份" })) },
     { name: "ops.drill", label: "每月拿備份真的還原一次", every: "monthly@1-05:10", run: (j) => startDrill(j, drillId(j.ms)).then((id) => ({ note: id ? `拿 ${id} 的備份演練` : "還沒有備份" })) },
+    { name: "ops.scrub", label: "刪除帳號滿 21 天，舊備份裡也拿掉", every: "daily@05:36", run: (j) => startScrub(j).then((note) => ({ note })) },
     { name: "ops.apps", label: "看每一款 App 好不好", every: "5m", run: checkApps },
     { name: "ops.release", label: "新版上線後盯著看", every: "1m", run: watchRelease },
     { name: "ops.cost", label: "記下雲端用了多少", every: "1h", run: noteCost },
@@ -75,6 +78,6 @@ export const ops: Domain = {
   ],
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
   todos: [pausedTodo, leftTodo, bigTodo],
-  gone: goneFromOld,
+  gone,
   watches: [...watches, ...costWatches],
 };

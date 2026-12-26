@@ -30,10 +30,13 @@ export async function readPage(db: D1Database, table: string, s: Pick<Shape, "co
 const zip = (data: BodyInit, how: CompressionStream | DecompressionStream): Response => new Response(new Response(data).body!.pipeThrough(how as unknown as ReadableWritablePair<Uint8Array, Uint8Array>));
 /** 幾筆資料 → 一份壓縮檔。 */
 export const pack = (table: string, cols: readonly string[], rows: readonly Cell[][]): Promise<ArrayBuffer> => zip([JSON.stringify({ t: table, cols }), ...rows.map((r) => JSON.stringify(r))].join("\n"), new CompressionStream("gzip")).arrayBuffer();
-export async function unpack(file: ArrayBuffer): Promise<{ t: string; cols: string[]; rows: Cell[][] }> {
-  const [head, ...lines] = (await zip(file, new DecompressionStream("gzip")).text()).split("\n");
+/** 解開來的文字：第一行是欄位，之後一行一筆。只是要找裡面有沒有某個字，不用再一筆一筆拆。 */
+export const textOf = (file: ArrayBuffer): Promise<string> => zip(file, new DecompressionStream("gzip")).text();
+export function rowsOf(text: string): { t: string; cols: string[]; rows: Cell[][] } {
+  const [head, ...lines] = text.split("\n");
   return { ...(JSON.parse(head!) as { t: string; cols: string[] }), rows: lines.filter(Boolean).map((l) => JSON.parse(l) as Cell[]) };
 }
+export const unpack = async (file: ArrayBuffer): Promise<ReturnType<typeof rowsOf>> => rowsOf(await textOf(file));
 
 /** 一個參數最多放多少字（中文一個字三個位元組，2 MB 要留餘裕）。 */
 const PARAM = 500_000;

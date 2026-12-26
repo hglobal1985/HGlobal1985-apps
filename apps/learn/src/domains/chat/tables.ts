@@ -13,7 +13,8 @@ export const tables: Tables = {
   chat_tags: own("自己把人加進的分類", { sub: goes, other_sub: goes }),
   chat_secretaries: own("可以代表寰宇總部回訊息的人", { sub: goes }),
   chat_convs: own("兩個人的對話", { a_sub: same, b_sub: same }),
-  chat_members: own("每個人的聊天清單", { sub: same, peer_sub: same }),
+  // 刪除帳號：他自己的清單拿掉；別人和他的對話還在（那也是別人的紀錄）。合併由 merge.ts 處理。
+  chat_members: own("每個人的聊天清單", { sub: stay("delete"), peer_sub: same }),
   chat_joins: own("合併帳號後，聊天室裡面還沒跟著改的", { from_sub: same, to_sub: same }),
   chat_backups: { what: "每一間聊天室備份到哪裡", db: "chat", backup: true },
   chat_broadcasts: own("群發", { by_sub: move("stay"), sender: move("stay") }),
