@@ -1,26 +1,8 @@
-/** 中心頁右下角的＋：上傳活動海報或中心的照片，一次可以選很多張。 */
-import { errorText, refresh, upload } from "@kit/data";
-import { flashText, pickImages, undoBar, type UndoInfo } from "@kit/ui";
+/** 中心頁右下角的＋：上傳活動海報，或中心的照片和短片；一次可以選很多個，換到別頁也會繼續傳。 */
+import { refresh } from "@kit/data";
+import type { CenterPage } from "@shared/walk/center.ts";
+import { sendShots } from "../albums/send.ts";
 
-export async function addPhotos(url: string, use: "edm" | "cover"): Promise<void> {
-  const list = await pickImages({ many: true, max: 2400 });
-  if (!list.length) return;
-  let done = 0;
-  let last: UndoInfo | null = null;
-  for (const p of list) {
-    if (list.length > 1) flashText(`上傳中 ${done + 1}/${list.length}`, "plain");
-    try {
-      last = (await upload<{ undo: UndoInfo }>(`${url}/photos/${use}`, p.file)).undo;
-      done++;
-    } catch (e) {
-      flashText(errorText(e), "bad");
-      break;
-    } finally {
-      p.forget();
-    }
-  }
-  if (!done) return;
-  void refresh(url);
-  if (done === 1 && last) undoBar(last, () => refresh(url));
-  else flashText(`已上傳 ${done} 張`);
-}
+export const photosUrl = (url: string, use: "edm" | "cover"): string => `${url}/photos/${use}`;
+export const addPhotos = (url: string, use: "edm" | "cover", clip?: CenterPage["clip"]): Promise<void> =>
+  sendShots({ to: photosUrl(url, use), clip: use === "cover" ? clip : undefined, drop: (id) => `${url}/photos/${id}`, fresh: () => refresh(url, "/albums") });

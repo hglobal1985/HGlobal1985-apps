@@ -1,16 +1,16 @@
 /** 中心頁、中心清單、中心主辦的教材（重播和附件）。 */
-import { type CenterCard, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, isListed, twDay } from "../../shared.ts";
+import { type CenterCard, type CenterFacts, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, isListed, twDay } from "../../shared.ts";
 import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
 import { photoOf } from "../albums/photos.ts";
 import type { Reach } from "../catalog/access.ts";
-import { courseCard, lessonRow } from "../catalog/index.ts";
+import { centerPath, courseCard, lessonRow } from "../catalog/index.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
-import { bookOf, centerCard, centersList, coursesOf, infoOf, monthPic, nameOf, postersOf } from "./data.ts";
+import { bookOf, centerCard, centersList, coursesOf, coverPics, infoOf, monthPic, nameOf, postersOf } from "./data.ts";
 
 /** 可以換課表、海報、封面、地址：總部全部；會長、音控管自己中心；小編要有「改別人的」。 */
 export const canEditCenter = (r: Reach, unit: string): boolean => r.all || r.unit === unit || (r.editor?.unit === unit && r.editor.editOthers);
@@ -23,6 +23,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const u = await centerUnit(c);
   const [book, cat, g, tabs, album, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
   const card = centerCard(book, cat, g, u);
+  const edit = canEditCenter(reach, u.id);
   const info = infoOf(book, u.id);
   const today = twDay(c.ms);
   const files = g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
@@ -41,13 +42,27 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
       .map((x) => courseCard(c, g, x)),
     place: c.viewer ? { address: info.address, mapUrl: info.mapUrl, parking: info.parking, listId: info.listId } : null,
     ...state,
-    edit: canEditCenter(reach, u.id),
+    edit,
+    ...(edit ? { clip: { sec: album.videoSec, mb: album.videoMb } } : {}),
   };
 }
 
 export async function centersPage(c: Ctx): Promise<{ centers: CenterCard[] }> {
   const [book, cat, g, list] = await Promise.all([bookOf(c), c.catalog(), c.gate(), centersList(c)]);
   return { centers: list.map((u) => centerCard(book, cat, g, u)) };
+}
+
+/** 後台「中心資料」：每個中心顯示的名字、地址、停車、照片、短網址，一眼看出還缺什麼。 */
+export async function centerFacts(c: Ctx): Promise<{ items: CenterFacts[] }> {
+  const [book, cat, list] = await Promise.all([bookOf(c), c.catalog(), centersList(c)]);
+  return {
+    items: list.map((u) => {
+      const info = infoOf(book, u.id);
+      const pics = coverPics(book, u.id);
+      const path = centerPath(cat, u.id);
+      return { id: u.id, path, name: nameOf(book, u), unitName: u.name, address: info.address, parking: info.parking.length, photos: pics.length, pic: pics[0] ?? null, slug: path.startsWith("/center/") ? "" : path.slice(1) };
+    }),
+  };
 }
 
 const PAGE = 40;

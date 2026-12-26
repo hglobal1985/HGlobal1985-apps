@@ -51,7 +51,7 @@ export default function SlugsPage() {
     </AdminScreen>
   );
 }
-function SlugSheet({ x, onClose }: { x: SlugRow; onClose: () => void }) {
+export function SlugSheet({ x, onClose }: { x: SlugRow; onClose: () => void }) {
   const [slug, setSlug] = useState(x.slug);
   const save = async () => {
     try {

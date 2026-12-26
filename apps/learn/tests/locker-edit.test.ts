@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { clock } from "../src/domains/locker/catcher.ts";
 import { sphTitle } from "../src/domains/locker/grab.ts";
 import { sameUrl } from "../src/domains/locker/save.ts";
-import type { LockerFile } from "../src/shared.ts";
+import type { LockerFile, LockerTidy } from "../src/shared.ts";
 import { pic, start } from "./locker-world.ts";
 
 type W = Awaited<ReturnType<typeof start>>;
@@ -203,4 +203,25 @@ test("視頻號的檔名：獨立一行的《》優先，沒有就用第一句",
   assert.equal(sphTitle("第一句話。第二句。 #標籤"), "第一句話");
   assert.equal(sphTitle("#只有標籤"), "");
   assert.ok([...sphTitle("長".repeat(200))].length <= 60);
+});
+
+test("整理空間：每一類佔多少、一模一樣的、90 天沒有人打開的；別人不能看", async () => {
+  const w = await start();
+  const me = w.as("partner");
+  const a = await w.add("partner", "講義.pdf");
+  const b = await w.add("partner", "講義 (2).pdf");
+  const p = await w.add("partner", "照片.jpg");
+  const raw = w.env.DB.raw;
+  raw.prepare("UPDATE locker_files SET hash = 'same', bytes = 500 WHERE id IN (?, ?)").run(a.id, b.id);
+  raw.prepare("UPDATE locker_files SET hash = 'other', bytes = 100, created_at = '2025-01-01T00:00:00.000Z' WHERE id = ?").run(p.id);
+  let t = (await me.get("/locker/tidy")).body as LockerTidy;
+  assert.deepEqual(t.tabs.map((x) => [x.key, x.n, x.bytes]), [["photo", 1, 100], ["video", 0, 0], ["audio", 0, 0], ["doc", 2, 1000], ["link", 0, 0]]);
+  assert.deepEqual([t.twins.map((g) => g.map((f) => f.id)), t.twinBytes], [[[a.id, b.id]], 500]);
+  assert.deepEqual([t.quiet.n, t.quiet.items.map((f) => f.id)], [1, [p.id]]);
+  // 有人打開過就不列；刪掉重複的，進回收桶。
+  raw.prepare("INSERT INTO counts (kind, target_id, views) VALUES ('file', ?, 1) ON CONFLICT(kind, target_id) DO UPDATE SET views = 1").run(p.id);
+  await me.post("/locker/delete", { files: [b.id] });
+  t = (await me.get("/locker/tidy")).body;
+  assert.deepEqual([t.twins, t.twinBytes, t.quiet.n, t.bin], [[], 0, 0, { n: 1, bytes: 500 }]);
+  assert.equal((await w.as("consumer").get("/locker/tidy?owner=partner")).status, 403);
 });

@@ -1,10 +1,11 @@
 /** 雲端檔案的純計算：分類、排序、分組、資料夾、網址。不碰畫面、不問伺服器（測試看 tests/locker-core.test.ts）。 */
-import { type LockerFile, type LockerFolder, type LockerView, type LockerWho, bytesText, isChatFolder, VIDEO_KINDS } from "@shared/locker.ts";
+import { type FileTab, type LockerFile, type LockerFolder, type LockerView, type LockerWho, bytesText, fileTab, isChatFolder } from "@shared/locker.ts";
 import { fileKind } from "@shared/links.ts";
 import { addDays, clock, twDay } from "@shared/time.ts";
 
 // ───────────── 分類 ─────────────
-export type Tab = "all" | "photo" | "video" | "audio" | "link" | "doc";
+export const tabOf = fileTab;
+export type Tab = "all" | FileTab;
 export const TABS: readonly { key: Tab; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "photo", label: "照片" },
@@ -14,12 +15,6 @@ export const TABS: readonly { key: Tab; label: string }[] = [
   { key: "doc", label: "檔案" },
 ];
 type Sorted = Pick<LockerFile, "kind" | "embed" | "link">;
-export function tabOf(f: Sorted): Exclude<Tab, "all"> {
-  if (f.kind === "image") return "photo";
-  if (f.embed || VIDEO_KINDS.includes(f.kind)) return "video";
-  if (f.kind === "audio") return "audio";
-  return f.link === undefined ? "doc" : "link";
-}
 /** 有畫面可以看的排成縮圖格，其他的排成一列一列。 */
 export const isTile = (f: Sorted): boolean => ["photo", "video"].includes(tabOf(f));
 /** 全站的播放器放得出來、AI 聽得到聲音的。 */

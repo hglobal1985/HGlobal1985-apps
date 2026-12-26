@@ -1,0 +1,78 @@
+/**
+ * 傳照片和短片：一次選很多個，一個一個壓小、上傳；面板關掉、換到別頁都會繼續傳。
+ *   const now = useSending(url);            // 傳到第幾個
+ *   void sendShots({ to: url, clip, drop, fresh });
+ */
+import { api, errorText, upload } from "@kit/data";
+import { warnUnload } from "@kit/layers";
+import { createStore } from "@kit/store";
+import { flashText, pickFiles, type Picked, shrinkImage, undoBar, type UndoInfo } from "@kit/ui";
+import { type ClipMax, clipOf } from "./clip";
+
+export type Sending = { /** 正在傳第幾個（從 1 開始）。 */ at: number; all: number; /** 這一個做到哪裡（0～1）。 */ part: number; clip: boolean };
+type Way = {
+  /** POST 照片的網址。 */
+  to: string;
+  /** 可以放短片：最長幾秒、最大多少；不給就只收照片。 */
+  clip?: ClipMax;
+  /** 短片傳到一半失敗：把那張封面拿掉的網址。 */
+  drop: (id: string) => string;
+  fresh: () => unknown;
+};
+type Got = { photo: { id: string }; undo: UndoInfo };
+const now = createStore<Readonly<Record<string, Sending>>>({});
+export const useSending = (to: string): Sending | undefined => now.use((v) => v[to]);
+const say = (to: string, s: Sending | null) =>
+  now.set((old) => {
+    const { [to]: _, ...rest } = old;
+    return s ? { ...rest, [to]: s } : rest;
+  });
+
+async function one(p: Picked, w: Way, tick: (part: number, clip: boolean) => void): Promise<Got> {
+  if (!p.type.startsWith("video/")) return upload<Got>(w.to, (await shrinkImage(p.file, { max: 2400 })).file, { onProgress: (r) => tick(r, false) });
+  if (!w.clip) throw new Error("這裡只能放照片");
+  // 壓影片和播一遍一樣久，佔大半；剩下的是上傳。
+  const c = await clipOf(p.file, w.clip, (r) => tick(r * 0.8, true));
+  const got = await upload<Got>(w.to, c.still);
+  try {
+    await upload(`/photos/${got.photo.id}/video?seconds=${c.seconds}`, c.file, { method: "PUT", headers: { "content-type": c.file.type }, onProgress: (r) => tick(0.8 + r * 0.2, true) });
+  } catch (e) {
+    await api("DELETE", w.drop(got.photo.id)).catch(() => undefined);
+    throw e;
+  }
+  return got;
+}
+export async function sendShots(w: Way): Promise<void> {
+  if (now.get()[w.to]) return flashText("上一批還在傳，傳完再加");
+  const list = await pickFiles({ many: true, accept: w.clip ? "image/*,video/*" : "image/*" });
+  if (!list.length) return;
+  let ok = 0;
+  let last: UndoInfo | null = null;
+  const bad: string[] = [];
+  warnUnload(true);
+  for (const [i, p] of list.entries()) {
+    // 進度每走百分之二才重畫一次。
+    let was = -1;
+    const tick = (part: number, clip: boolean) => {
+      const step = Math.floor(part * 50);
+      if (step === was) return;
+      was = step;
+      say(w.to, { at: i + 1, all: list.length, part, clip });
+    };
+    tick(0, p.type.startsWith("video/"));
+    try {
+      last = (await one(p, w, tick)).undo;
+      ok++;
+      await w.fresh();
+    } catch (e) {
+      bad.push(errorText(e));
+    } finally {
+      p.forget();
+    }
+  }
+  say(w.to, null);
+  warnUnload(false);
+  if (bad.length) flashText(`${ok ? `已上傳 ${ok} 個，` : ""}有 ${bad.length} 個沒有傳上去：${bad[0]}`, "bad");
+  else if (ok === 1 && last) undoBar(last, w.fresh);
+  else flashText(`已上傳 ${ok} 個`, "good");
+}

@@ -121,8 +121,10 @@ export function stepBack(): void {
 export const cameByGesture = (): boolean => /iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent) && Date.now() - pop.at < 400;
 
 const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-/** 填到一半時，關分頁、重新整理前由瀏覽器先問一次。 */
+let asking = 0;
+/** 填到一半、還在上傳時，關分頁、重新整理前由瀏覽器先問一次。開幾次就要關幾次：表單存好了，不會把別人還在傳的提醒也關掉。 */
 export function warnUnload(on: boolean): void {
-  if (on) window.addEventListener("beforeunload", ask);
+  asking = Math.max(0, asking + (on ? 1 : -1));
+  if (asking) window.addEventListener("beforeunload", ask);
   else window.removeEventListener("beforeunload", ask);
 }

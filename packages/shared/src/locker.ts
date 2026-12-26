@@ -92,6 +92,26 @@ export const FOLDER_DEPTH = 6;
 export const CHAT_FOLDER = "chat-";
 export const isChatFolder = (id: string): boolean => id.startsWith(CHAT_FOLDER);
 export const VIDEO_KINDS: readonly string[] = ["youtube", "ganjing", "vimeo", "video"];
+/** 檔案分五類：照片、影片、音檔、連結、其他檔案。 */
+export type FileTab = "photo" | "video" | "audio" | "link" | "doc";
+export function fileTab(f: Pick<LockerFile, "kind" | "embed" | "link">): FileTab {
+  if (f.kind === "image") return "photo";
+  if (f.embed || VIDEO_KINDS.includes(f.kind)) return "video";
+  if (f.kind === "audio") return "audio";
+  return f.link === undefined ? "doc" : "link";
+}
+/** 放超過這麼多天、從來沒有人打開過的，列進「整理空間」。 */
+export const QUIET_DAYS = 90;
+/** 整理空間：每一類佔多少、哪幾個內容一模一樣、哪些一直沒有人打開。 */
+export type LockerTidy = {
+  tabs: { key: FileTab; n: number; bytes: number }[];
+  /** 一模一樣的一組一組，大的在前面；同一組裡最早存的排第一個。 */
+  twins: LockerFile[][];
+  /** 每一組只留一個可以省多少。 */
+  twinBytes: number;
+  quiet: { n: number; bytes: number; items: LockerFile[] };
+  bin: { n: number; bytes: number };
+};
 
 /** 檔案「⋯」選單有哪些、照什麼順序（後台可以改順序）。 */
 export const LOCKER_MENU = ["open", "page", "transcript", "share", "list", "download", "level", "rename", "move", "delete", "edm", "schedule"] as const;

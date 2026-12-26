@@ -4,7 +4,7 @@ import { st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import type { Photo } from "../../shared.ts";
+import type { BlockPhotos, Photo } from "../../shared.ts";
 import type { Block } from "../catalog/index.ts";
 import { canEditCenter } from "../centers/page.ts";
 import { newKey } from "../media/keys.ts";
@@ -18,11 +18,11 @@ async function editable(c: Ctx): Promise<Block> {
   return reach.course(b.course).edit ? b : fail(403, "forbidden", "只有可以改這門課的人能放照片");
 }
 /** GET /blocks/:id/photos */
-export async function blockPhotos(c: Ctx): Promise<{ items: Photo[]; edit: boolean }> {
-  const [b, g, reach] = await Promise.all([blockOf(c), c.gate(), c.reach()]);
+export async function blockPhotos(c: Ctx): Promise<BlockPhotos> {
+  const [b, g, reach, s] = await Promise.all([blockOf(c), c.gate(), c.reach(), c.settings("album")]);
   const edit = reach.course(b.course).edit;
   if (!edit && !g.block(b).open) return fail(403, "locked", g.block(b).text || "這一段還不能看");
-  return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit };
+  return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit, clip: { sec: s.videoSec, mb: s.videoMb } };
 }
 /** POST /blocks/:id/photos?info=：內容就是照片本身。 */
 export async function addBlockPhoto(c: Ctx): Promise<{ photo: Photo; undo: UndoInfo }> {

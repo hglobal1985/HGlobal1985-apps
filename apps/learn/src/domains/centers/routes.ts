@@ -1,6 +1,6 @@
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
 import { addCenterPhoto, delSchedule, fixCenterPhoto, orderCenterPhotos, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList } from "./edit.ts";
-import { centerLessons, centerPage, centersPage } from "./page.ts";
+import { centerFacts, centerLessons, centerPage, centersPage } from "./page.ts";
 import { scheduleBoard } from "./schedules.ts";
 
 export const routes: Routes = [
@@ -21,5 +21,6 @@ export const routes: Routes = [
   post("/admin/parking-lists", "page:parking", saveParkingList),
   put("/admin/parking-lists/:id", "page:parking", saveParkingList),
   del("/admin/parking-lists/:id", "page:parking", removeParkingList),
+  get("/admin/centers", "page:centers", centerFacts),
   get("/admin/schedules", "page:schedules", scheduleBoard),
 ];
