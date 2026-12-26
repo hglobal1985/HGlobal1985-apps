@@ -30,7 +30,7 @@ async function stepsOf(c: Ctx, cat: Catalog, g: CourseGate, mine: Mine): Promise
   const friends = await rows<{ n: number }>(c.chat, "SELECT COUNT(*) AS n FROM (SELECT 1 FROM chat_friends WHERE sub = ? LIMIT 1)", v.id).catch(() => null);
   const first = shown(g, cat.list, today).find((x) => x.lead?.media && g.lesson(x.lead).open) ?? null;
   const steps: HomeStep[] = [
-    { key: "profile", title: "填好名字和身分", href: "/me/settings/profile", done: !v.needsSetup },
+    { key: "profile", title: "填好名字和身分", href: v.needsSetup ? "/me/join" : "/me/settings/profile", done: !v.needsSetup },
     { key: "video", title: "看第一支影片", href: first?.path ?? "/find", done: mine.total.seconds > 0 },
     { key: "friend", title: "加一位好友", href: "/chat/add", done: friends === null || (friends[0]?.n ?? 0) > 0 },
   ];

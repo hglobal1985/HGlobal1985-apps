@@ -1,4 +1,6 @@
 import type { Firsts } from "./def.ts";
 
 /** 「1 會員中心」負責的頁面：打開要先拿哪些資料。例：["/home", () => ["/home"]]。 */
-export const idFirst: Firsts = [];
+export const idFirst: Firsts = [
+  ["/me/join", () => ["/id/me/profile", "/id/fields/list"]],
+];

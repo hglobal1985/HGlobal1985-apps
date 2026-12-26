@@ -34,10 +34,21 @@ test("第一次來的人：先問以前來過嗎，按「第一次來」開好�
   const stop = await b.follow("/api/v3/session/start?via=line&back=/me", { sub: "line-new", name: "新朋友" });
   assert.equal(stop.url.origin, ISSUER, "停在會員中心問他");
   const end = await b.press(stop.res, { choice: "new" });
-  assert.equal(end.url.pathname, "/me");
+  // 還沒填基本資料的先去填，填好再回到原本那一頁
+  assert.equal(end.url.pathname + end.url.search, "/me/join?back=%2Fme");
   const boot = await b.api("/boot?path=/me");
   // LINE 上的名字是暱稱，不拿來當本名（行動大學不顯示暱稱）：等他自己填。
   assert.deepEqual([boot.body.viewer.name, boot.body.viewer.needsSetup], ["（未填本名）", true]);
+});
+
+test("還沒填基本資料的人登入：從邀請頁來的填好就去首頁，綁 LINE 的先把那一件做完", async () => {
+  const c = await central();
+  for (const [i, [from, to]] of ([["/join/TW1000001", "/me/join"], ["/", "/me/join"], ["/line/bind?t=abc", "/line/bind?t=abc"], ["/me/join?back=%2Ffind", "/me/join?back=%2Ffind"]] as const).entries()) {
+    const b = c.web();
+    const stop = await b.follow(`/api/v3/session/start?via=line&back=${encodeURIComponent(from)}`, { sub: `line-new-${i}`, name: "新朋友" });
+    const { url } = await b.press(stop.res, { choice: "new" });
+    assert.equal(url.pathname + url.search, to);
+  }
 });
 
 test("別人把他自己的登入網址丟給你：不會變成登入他的帳號", async () => {
