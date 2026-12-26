@@ -17,7 +17,10 @@ import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
 import { esc, page, redirect } from "./lib/page.ts";
+import { authorize } from "./oidc/authorize.ts";
 import { discovery, jwks } from "./oidc/info.ts";
+import { oauthLogout, postLogout } from "./oidc/logout.ts";
+import { tokenFetch } from "./oidc/token.ts";
 import { outsideFetch } from "./outside.ts";
 import { movedTo } from "./pages.ts";
 import { v1 } from "./v1/index.ts";
@@ -42,6 +45,9 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/auth\/sso\/check$/, checkPage],
   ["GET", /^\/auth\/sso\/adopt$/, adoptPage],
   ["GET", /^\/auth\/sso\/logout$/, logoutPage],
+  ["GET", /^\/oauth\/authorize$/, (c, req) => authorize(c, req)],
+  ["GET", /^\/(?:oauth\/)?logout$/, (c, req) => oauthLogout(c, req)],
+  ["POST", /^\/oauth\/logout$/, (c, req) => postLogout(c, req)],
   ["GET", /^\/keys$/, (c, req) => keysPage(c, req)],
   ["POST", /^\/keys$/, (c, req) => keysPost(c, req)],
 ];
@@ -65,6 +71,7 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
   if (isClosed(env) && path !== "/version") return secure(closedOutside(req, env));
   if (path.startsWith("/v1/")) return secure(await v1(c, req));
   if (path.startsWith("/out/") && req.method === "POST") return secure(await outsideFetch(req, env, exec, deps));
+  if (path === "/oauth/token" || path === "/oauth/userinfo") return secure(await tokenFetch(c, req, path));
   try {
     const method = req.method === "HEAD" ? "GET" : req.method;
     for (const [re, run] of method === "GET" ? FREE : []) {

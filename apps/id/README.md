@@ -319,3 +319,12 @@ App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有
 
 ## 舊的會員網頁網址（`src/pages.ts`）
 網頁拿掉了，網址都轉去行動大學對應的頁（302）：`/`、`/my`、`/my/<編號>` → 我的、會員頁；`/my/edit` → 會員資料；`/notifications` → 聊天的通知；`/apps` → 我的 App；`/admin/*` → 管理中心；`/privacy`、`/privacy/amway` → 隱私權頁（內容只有一份，在 `apps/legal`）；`/delete-account` → 帳號設定（刪除帳號在最下面）。`/v1`、`/oauth`、`/badges`、`/icons`、`/avatar`、`/.well-known`、`/handoff`、登入回呼不轉。
+
+## 標準登入（用寰宇帳號登入別的網站，`src/oidc/`）
+OpenID Connect：`GET /oauth/authorize` → `POST /oauth/token` → `GET|POST /oauth/userinfo`，登出 `GET /oauth/logout`；說明在 `/.well-known/openid-configuration`，公鑰 `/oauth/jwks`。網站在後台「每一款 App」登記（種類「只用寰宇帳號登入」）。
+
+- 只給固定編號、名字、大頭照；範圍只有 `openid`、`profile`。
+- 一定要 PKCE（S256）；轉回網址要一字不差，不對就顯示錯誤頁、不轉；代碼一分鐘、只能用一次，用過的再來就把那次換出來的全部作廢。
+- 有發過密碼（client_secret）的網站一定要帶對；沒發過的靠 PKCE。
+- 外面的網站登出只登出它自己的。`/logout`、`/oauth/logout` 沒說是哪個網站時先問一次（別人放一個連結不能把會員登出）。
+- 測試 `tests/oidc.test.ts`（含每一種騙法）。

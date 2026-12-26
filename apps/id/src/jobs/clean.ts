@@ -17,7 +17,7 @@ type Rule = readonly [db: "vault" | "roster", tbl: string, key: string, where: s
 const RULES: readonly Rule[] = [
   ["vault", "codes", "hash", "expires_at < ?", 1],
   ["vault", "oauth_codes", "hash", "expires_at < ?", 1],
-  ["vault", "oauth_tokens", "hash", "expires_at < ?", 30],
+  ["vault", "oauth_tokens", "hash", "expires_at < ?", 1],
   ["vault", "logins", "id", "ended_at < ?", 30],
   ["vault", "private_changes", "id", "at < ?", KEEP.secret],
   ["vault", "access_log", "id", "at < ?", KEEP.log],
