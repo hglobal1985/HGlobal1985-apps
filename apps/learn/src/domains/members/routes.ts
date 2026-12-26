@@ -1,12 +1,31 @@
 /** 前台直接叫會員中心（/api/v3/id/<路徑>）：原樣轉過去，由會員中心自己核對是誰、有沒有權限。 */
 import type { Ctx } from "../../kernel/ctx.ts";
+import { fail } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
-import { post, type Routes } from "../../kernel/router.ts";
+import { get, post, type Routes } from "../../kernel/router.ts";
 import { forgetSession } from "../../kernel/session.ts";
 import { follow } from "./follow.ts";
 
 /** 通知要等幾秒才拿得到：會員中心留十秒給人按「復原」。 */
 const SOON = 12;
+
+/**
+ * 只讀、不會改到東西的：畫面用 GET 拿（useApi 才能先畫上次的、背後再換新的）。要送的內容放網址的 ?b=（JSON）。
+ * 沒有列在這裡的一律只收 POST：會改資料的、要留「誰看過」紀錄的，不可以讓一個連結就做掉。
+ */
+const READS = new Set(
+  `me/profile me/apps me/links me/cards me/invitees login/open login/list session/list card/page card/invite fields/list terms/suggest people/suggest
+  review/list review/count review/history review/legacy people/list people/one people/devices couples/list merge/plan merge/list dups/list claims/list names/list today/count today/overview changes/list
+  units/list roles/list ranks/list assist/me assist/list assist/one assist/groups helpers/list terms/list fields/all platforms/list settings/list apps/list apps/check features/list keys/list`.split(/\s+/),
+);
+const bodyIn = (b: string): object => {
+  try {
+    const x: unknown = b ? JSON.parse(b) : {};
+    return x && typeof x === "object" && !Array.isArray(x) ? x : {};
+  } catch {
+    return {};
+  }
+};
 
 /** 畫面下方的「復原」：要還原什麼會員中心自己留著（十分鐘內、只能復原自己做的）。 */
 export async function undoBatch(c: Ctx, batch: string): Promise<void> {
@@ -19,6 +38,10 @@ export async function undoBatch(c: Ctx, batch: string): Promise<void> {
  * calm：這裡不需要先知道是誰（會員中心自己會認），名冊剛好沒回答時也不用叫他等。
  */
 export const routes: Routes = [
+  get("/id/*", "guest", (c: Ctx) => {
+    const path = c.params.rest ?? "";
+    return READS.has(path) ? c.id.call(path, bodyIn(c.q("b") ?? ""), c.token) : fail(404, "not_found", "沒有這個功能");
+  }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
     const res = await c.id.forward(c.params.rest ?? "", c.req, c.token);
     // 改的可能就是他自己的名片：不要再用 10 秒內的那一份

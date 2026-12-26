@@ -45,8 +45,8 @@ test("網址裡的名字拿得出來", () => {
   assert.deepEqual(namesIn("./[...path].tsx", "/a/b"), {});
 });
 test("哪幾頁自己佔滿畫面", () => {
-  assert.deepEqual(["/gate", "/admin/all", "/studio/3", "/chat/12", "/line/bind"].map(isAlone), [true, true, true, true, true]);
-  assert.deepEqual(["/", "/chat", "/me/settings", "/013", "/administrator"].map(isAlone), [false, false, false, false, false]);
+  assert.deepEqual(["/gate", "/admin/all", "/studio/3", "/line/bind"].map(isAlone), [true, true, true, true]);
+  assert.deepEqual(["/", "/chat", "/chat/12", "/me/settings", "/013", "/administrator"].map(isAlone), [false, false, false, false, false, false]);
 });
 test("分頁列亮的是「從哪個分頁進來的」", () => {
   assert.equal(litTab("/me/orders", "home"), "me");

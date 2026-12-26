@@ -7,6 +7,7 @@ import { rows } from "../lib/db.ts";
 import { esc } from "../lib/page.ts";
 import { taiwanDate, taiwanTime } from "../lib/when.ts";
 import { ROLE_LABEL } from "../../../../packages/shared/src/member.ts";
+import { SITES } from "../../../../packages/shared/src/sites.ts";
 import { appsUsed } from "./apps.ts";
 import { fieldBook, fits, IDENTITY_LABEL } from "./fields.ts";
 import { mustPerson } from "./person.ts";
@@ -26,7 +27,7 @@ export async function exportHtml(c: Ctx, id: string, login?: Login): Promise<{ n
     login ? devices(c, login) : [],
   ]);
   const v = profileView(x, b, f);
-  const url = v.code ? `https://learn.hglobal1985.com/${v.code}` : null;
+  const url = v.code ? `${SITES.learn}/${v.code}` : null;
   const list: Section[] = [
     {
       title: "基本",

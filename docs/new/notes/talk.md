@@ -7,7 +7,8 @@
 - [x] 2 `chat`：聊天室（Durable Object）、清單、好友、群發、每週備份、假的 Durable Object；搬資料 `chat.mjs`
 - [x] 3 `line`（官方 LINE）伺服器
 - [x] 3 `locker`（雲端檔案、Line雲端頻道）伺服器：全部網址、背景工作、復原、預覽卡、舊網址、聊天傳檔、後台（測試 `locker*.test.ts`）
-- [ ] 4 畫面：①聊天＋通知 ②雲端檔案 ③群發、LINE 綁定 ④後台「溝通」剩下的
+- [x] 4 畫面①聊天＋通知：`features/chat`、`features/notices`（清單、聊天室、找、＋、轉傳、加好友、AI助理、上方提醒、手機通知）；通知設定、發送紀錄頁還沒
+- [ ] 4 畫面：②雲端檔案 ③群發、LINE 綁定 ④後台「溝通」剩下的
 - [ ] 5 搬資料 `locker.mjs`（含 LINE）；`5-說.md` 打勾
 
 ## 帶頭的更正（蓋過交辦說明）
@@ -93,6 +94,14 @@
 - 預覽卡只有公開、有連結的才寫檔名和放圖。
 - 動態牆的順序放在 `?after=` 記號裡（每個檔案五個字），往下滑不會重排。
 - 刪除＝回收桶 30 天；分享編號永遠不會再發給別的檔案。
+
+## 聊天、通知的畫面（`apps/app/src/features/{chat,notices}`）
+- 資料放在 React 外面：`home-store.ts`（清單）、`room-store.ts`（每一間）、`outbox.ts`（還在路上的）、`keep.ts`（手機先存，鍵 `hg:chat…`，登出清掉）；即時連線 `live.web.ts`；每一頁都在跑的是 `part.tsx`（登記在 `shell/always.tsx`）。
+- 分頁紅點＝通知＋聊天（`/notices/pulse` 的 `n＋chat`），和推播帶的 `unread`、伺服器先畫的外框同一個算法；數字只從 `counts.ts` 改。
+- 聊天室保留底部分頁列（杜杜龍 2026-12-18），鍵盤打開才收起；`shell/where.ts` 的 `ALONE` 不可以再放 `/chat/`。
+- 泡泡顏色在 `packages/kit/src/theme/tokens.ts` 的 `chatLight／chatDark／chatMark`，不跟佈景變。
+- 別頁要分享到聊天：`features/chat/forward.tsx` 給 `items`（`ChatDraft[]`，不用 cid）。
+- 手機通知的登記在 `features/notices/push.web.ts`；登出時把這一台的登記作廢（`push-watch.tsx`），下次登入自動接回。
 
 ## 做畫面時要接的（帶頭給的現成零件，不要另寫）
 

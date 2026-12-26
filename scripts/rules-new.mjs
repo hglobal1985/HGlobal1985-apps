@@ -32,6 +32,7 @@ const LINES = [
   { say: "疊放順序用 theme 的 z.…，不要寫數字", only: FRONT, skip: /theme\/(tokens\.ts|kit\.css)$/, bad: /zIndex:\s*\d{2,}/ },
   { say: "資料庫、檔案庫只有伺服器碰得到，前台用 api()", only: FRONT, bad: /from\s+["'].*apps\/(learn|id)\// },
   { say: "圖示不要用整套圖示字型，用 <Icon name>", only: FRONT, bad: /@expo\/vector-icons|phosphor-react/ },
+  { say: "四個網域從 packages/shared/src/sites.ts 拿，不要自己打", only: NEW, skip: /shared\/src\/sites\.ts$|tools\/|scripts\//, bad: /["'`]https:\/\/(learn|id|homework|join)\.hglobal1985\.com/, noTest: true },
   { say: "不可以把舊網站的程式拉進來，要用的抄過來整理", only: NEW, skip: /tools\/|scripts\//, bad: /from\s+["'][^"']*(apps\/(launch|mobile)|packages\/ui)\// },
 ];
 

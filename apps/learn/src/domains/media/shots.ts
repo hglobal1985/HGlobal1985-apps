@@ -4,6 +4,7 @@
  */
 import puppeteer from "@cloudflare/puppeteer";
 import type { Env } from "../../kernel/env.ts";
+import { SITES } from "../../shared.ts";
 
 export type Shot = { sec: number; bytes: Uint8Array<ArrayBuffer> };
 /** at＝要哪一秒；spread＝在 lo～hi 之間平均抓 n 格（hi 空白＝到影片結尾），頭尾各跳過 edge %。 */
@@ -24,7 +25,7 @@ export class Shooter {
     try {
       const page = await room.newPage();
       await page.setViewport({ width: 1280, height: 720 });
-      await page.setExtraHTTPHeaders({ Referer: "https://learn.hglobal1985.com/" }); // 沒寫來源網站，YouTube 會顯示錯誤 153
+      await page.setExtraHTTPHeaders({ Referer: `${SITES.learn}/` }); // 沒寫來源網站，YouTube 會顯示錯誤 153
       const from = Math.max(0, Math.floor("at" in plan ? plan.at : plan.lo));
       await page.goto(`https://www.youtube.com/watch?v=${encodeURIComponent(video)}&t=${from}s`, { waitUntil: "domcontentloaded", timeout: 20_000 });
       const out = (await page.evaluate(inPage, "at" in plan ? { lo: plan.at, hi: 0, n: 0, edge: 0 } : { ...plan, hi: plan.hi ?? 0 })) as string | { sec: number; data: string }[];

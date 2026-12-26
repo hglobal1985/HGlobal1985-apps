@@ -1,6 +1,6 @@
 /** 找課頁的標題列，和每一列展開後的大卡。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, type HeadKey, type Pic, isListed, isSuper, kindOf, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, type HeadKey, type Pic, isListed, isSuper, kindOf, SITES, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type CourseGate, type Series, brandPath, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
@@ -8,9 +8,7 @@ import { recipesOn } from "../recipes/data.ts";
 import { UNSORTED } from "../studio/rules.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
 
-/** 繳作業是另一個 App。 */
-export const HOMEWORK = "https://homework.hglobal1985.com";
-const DIRECT: Partial<Record<HeadKey, string>> = { mine: "/me/stage", albums: "/album", recipes: "/recipes", files: "/files", cloud: "/channel", homework: HOMEWORK };
+const DIRECT: Partial<Record<HeadKey, string>> = { mine: "/me/stage", albums: "/album", recipes: "/recipes", files: "/files", cloud: "/channel", homework: SITES.homework };
 
 /** 有東西可以看，或是還沒開始的活動，才放出來；空的卡只有能編的人看得到。 */
 export const worth = (g: CourseGate, x: Course, today: string): boolean => x.items.length + x.full.length > 0 || (x.ends ?? x.starts ?? "") >= today || g.reach.staffs(x);

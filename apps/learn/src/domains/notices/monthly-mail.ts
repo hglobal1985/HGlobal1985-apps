@@ -1,6 +1,6 @@
 /** 每月學習報告這封信的長相（純文字＋HTML）。內容怎麼算在 monthly.ts。 */
 import { type Mail, esc, mailBox, mailButton, mailFrame, siteUrl } from "./mail.ts";
-import { SITE } from "./push.ts";
+import { SITES } from "../../shared.ts";
 
 /** 個人這個月：來了幾天、看了幾支教材、幾分鐘、看完幾堂、幾支短影音、幾枚徽章。 */
 export type Mine = { days: number; lessons: number; minutes: number; done: number; reels: number; badges: number };
@@ -25,8 +25,8 @@ const num = (n: number) => n.toLocaleString("en-US");
 /** token 空白＝後台預覽：連結不記「從信裡回來」。 */
 export function monthlyMail(r: Report, token: string): Mail {
   const M = `${Number(r.month.slice(5))} 月`;
-  const go = (to: string) => (token ? `${SITE}/api/v2/mail/go?t=${token}&m=${r.month}&to=${encodeURIComponent(to)}` : siteUrl(to));
-  const unsub = token ? `${SITE}/api/v2/mail/unsub?t=${token}` : `${SITE}/me/settings`;
+  const go = (to: string) => (token ? `${SITES.learn}/api/v2/mail/go?t=${token}&m=${r.month}&to=${encodeURIComponent(to)}` : siteUrl(to));
+  const unsub = token ? `${SITES.learn}/api/v2/mail/unsub?t=${token}` : `${SITES.learn}/me/settings`;
   const x = r.mine;
   const active = x.lessons > 0 || x.reels > 0 || x.days >= 3;
   const hi = r.name ? `${r.name}，` : "";
