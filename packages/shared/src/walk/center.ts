@@ -5,6 +5,18 @@ import { norm } from "../text.ts";
 /** 會員中心的中心名字後面常帶一組數字代碼（「示範中心 288」），畫面上不顯示它。 */
 export const centerTitle = (name: string): string => name.replace(/\s*\d+\s*$/, "").trim() || name;
 
+/** 「新竹中心」→「新竹」；太短的（「中心」）照原樣。 */
+export const centerShort = (name: string): string => {
+  const full = centerTitle(name);
+  const cut = full.replace(/(教育)?中心$/, "").trim();
+  return cut.length >= 2 ? cut : full;
+};
+/** 名片那一行：「寰宇新竹」。系統和中心連著寫；中心的名字裡已經有系統的，不重複。 */
+export function placeText(x: { system: string | null; center: { name: string } | null }): string {
+  const center = x.center ? centerShort(x.center.name) : "";
+  return `${x.system && !center.startsWith(x.system) ? x.system : ""}${center}`;
+}
+
 /** 一個停車場；min＝走到中心幾分鐘。只有名字、沒有網址的是提醒（「大樓沒有停車位」）。 */
 export type Parking = { name: string; url: string; min: number | null };
 export const PARKING_MAX = 10;

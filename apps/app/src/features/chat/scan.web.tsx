@@ -5,7 +5,7 @@ import { useTheme } from "@kit/theme";
 import { EmptyState, Text } from "@kit/ui";
 
 type Detector = { detect: (src: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-const NO_CAMERA = "也可以用手機的相機直接掃對方的行動條碼，或在上面輸入他的會員編號。";
+const NO_CAMERA = "也可以用手機的相機直接掃對方的行動條碼，或在下面輸入他的會員編號。";
 export default function Scan({ onCode }: { onCode: (text: string) => void }) {
   const { c, sp } = useTheme();
   const video = useRef<HTMLVideoElement | null>(null);

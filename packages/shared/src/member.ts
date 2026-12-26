@@ -88,6 +88,9 @@ export type Viewer = Card & {
   viewAs?: { by: string };
 };
 
+/** 是不是寰宇系統的人。名冊裡的正式名字是「寰宇」；以前也有人寫成 H-Global1985。 */
+export const inOurSystem = (c: Pick<Card, "system"> | null | undefined): boolean => !!c?.system && /寰宇|h-?global/i.test(c.system);
+
 type Has = Pick<Card, "roles">;
 export const isSuper = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin");
 /** 總部（超級管理員、總部秘書）：每個中心都管得到。 */

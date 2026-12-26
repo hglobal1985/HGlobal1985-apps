@@ -32,7 +32,7 @@ export const autoCodeWork = (c: Ctx, member: string, country: string): Stmt =>
     member, c.at, JSON.stringify(candidates(country)), member,
   );
 
-/** 整理會員填的編號（只寫數字就當台灣的）：只收數字、不可 0 開頭、最多 20 碼；重複的只留一組，最多 50 組。 */
+/** 整理會員填的編號（只寫數字就當台灣的）：只收數字、不可 0 開頭、3～20 碼（太短的做不出打得開的個人頁網址）；重複的只留一組，最多 50 組。 */
 export function cleanNumbers(raw: unknown): NumberEntry[] {
   const no = (message: string, reason = "format"): never => fail(422, "invalid_field", message, { field: "member_number", reason });
   if (!Array.isArray(raw)) return no("會員編號的格式不正確", "type");
@@ -44,6 +44,7 @@ export function cleanNumbers(raw: unknown): NumberEntry[] {
     if (!CALLING_CODES[country]) return no("請選會員編號的國家");
     if (!/^\d{1,20}$/.test(number)) return no("會員編號只能輸入數字");
     if (number.startsWith("0")) return no("會員編號不可以 0 開頭");
+    if (number.length < 3) return no("會員編號至少有三個數字，請看一下是不是少打了");
     const e = { country, number };
     out.set(publicCode(e), e);
   }

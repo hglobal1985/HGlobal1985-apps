@@ -20,7 +20,7 @@ test("我的資料：每一欄現在的值、給人看的字、夫妻、代碼",
   assert.equal(v.name, "林示範");
   assert.equal(v.kind, "partner");
   assert.deepEqual([v.code, v.codeShown, v.needsSetup, v.missing], ["TW1000007-1", true, false, []]);
-  assert.deepEqual([v.fields.education_center!.text, v.fields.rank!.text, v.fields.education_system!.text], ["示範一中心", "白金", "H-Global1985"]);
+  assert.deepEqual([v.fields.education_center!.text, v.fields.rank!.text, v.fields.education_system!.text], ["示範一中心", "白金", "寰宇"]);
   assert.deepEqual(v.fields.upline_diamond!.value, { id: "super", text: "杜示範" });
   assert.equal(v.couple?.name, "陳示範");
   assert.equal(v.couple?.mode, "shared");

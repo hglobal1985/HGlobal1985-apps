@@ -78,3 +78,14 @@ test("畫面用 GET 拿會員中心的資料：只收列在清單上的；內容
   assert.deepEqual(asked, [{ text: "林", limit: 5 }, {}]);
   for (const path of ["me/save", "me/delete", "me/undo", "people/private", "keys/start"]) assert.equal((await me.get(`/id/${path}`)).status, 404, path);
 });
+test("掃通行證：給名片對照片用，沒有電話生日；夫妻共用的編號兩位都給；別的網站的條碼、查不到、沒登入都說清楚", async () => {
+  const w = await world();
+  const see = (code: string, who = "consumer") => w.as(who).get<{ list: { id: string; name: string }[]; error?: { code: string } }>(`/members/scan?code=${encodeURIComponent(code)}`);
+  const code = w.cards.find((c) => c.id === "partner")!.code!;
+  const one = (await see(`https://learn.hglobal1985.com/${code}`)).body;
+  assert.deepEqual(one.list.map((x) => x.id), ["partner"]);
+  assert.ok(!/phone|birthday|email/.test(JSON.stringify(one)));
+  assert.equal((await see("https://bad.example/TW1234567")).status, 400);
+  assert.equal((await see("TW9999999999")).status, 404);
+  assert.equal((await see(code, "guest")).status, 401);
+});
