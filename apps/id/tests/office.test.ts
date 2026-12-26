@@ -128,6 +128,8 @@ test("接上新 App：只填名字和網址；網址不像樣的不收；停用�
   await boss.no("apps/state", { id: "newapp", state: "off" }, "confirm_first");
   await confirm(w, boss, phone);
   await boss.ok("apps/state", { id: "newapp", state: "off", why: "先不用" });
+  await boss.ok("apps/key", { id: "newapp" });
+  assert.deepEqual((await boss.ok<{ list: Change[] }>("changes/list", { limit: 2 })).list.map((x) => x.label), ["App 的鑰匙：新的 App", "暫停或停用 App：新的 App"], "紀錄寫得出是哪一款");
   assert.equal((await w.call("fields/list", {}, undefined, "newapp")).data.error !== undefined, true);
   await boss.no("apps/state", { id: "learn", state: "off" }, "needed");
   w.roster.raw.prepare("INSERT INTO app_members (member_id, app, first_at, last_at) VALUES ('partner', 'homework', '2026-12-01', '2026-12-01')").run();
@@ -226,9 +228,9 @@ test("共用功能：設定一份，每款 App 自己決定要不要參加", asy
   const w = await world();
   const boss = await as(w, "super");
   await boss.ok("features/save", { key: "upload", settings: { max: 10 } });
-  await boss.ok("features/save", { key: "upload", app: "homework", joined: true });
+  await boss.ok("features/save", { key: "upload", app: "homework", joined: false });
   const x = (await boss.ok<{ list: FeatureView[] }>("features/list")).list.find((f) => f.key === "upload")!;
-  assert.deepEqual([x.label, x.settings, x.apps.find((a) => a.app === "homework")!.joined, x.apps.find((a) => a.app === "learn")!.joined], ["上傳設定", { max: 10 }, true, false]);
+  assert.deepEqual([x.label, x.settings, x.apps.find((a) => a.app === "homework")!.joined, x.apps.find((a) => a.app === "learn")!.joined], ["上傳設定", { max: 10 }, false, true], "沒說過的算參加");
   await boss.no("features/save", { key: "沒有" }, "not_found");
 });
 

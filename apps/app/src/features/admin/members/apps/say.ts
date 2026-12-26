@@ -18,7 +18,7 @@ export const KIND: Record<AppView["kind"], { label: string; say: string }> = {
 };
 /** 清單上那一行：怎麼接的、幾位會員用過、最近一次。 */
 export const lineOf = (a: AppView, now?: number): string =>
-  [a.kind === "inside" ? "" : KIND[a.kind].label, a.members ? `${a.members} 位會員用過` : "還沒有會員用過", a.lastAt ? `最近 ${agoText(a.lastAt, now)}` : ""].filter(Boolean).join("・");
+  [a.kind === "inside" ? "" : KIND[a.kind].label, a.members ? `${a.members} 位會員用過` : "還沒有會員用過", a.lastAt ? `${agoText(a.lastAt, now)}有人用` : ""].filter(Boolean).join("・");
 
 /** 代號：小寫英文開頭，2～32 個字。空字串＝可以用。 */
 export const badId = (id: string, had: readonly string[]): string =>
