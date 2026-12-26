@@ -146,7 +146,7 @@ test("改名字、換中心：以前寫的留言、個人頁馬上一起換，�
   const seen = async () => {
     const [said] = (await other("/comments?kind=course&id=c-night")).items.filter((x: { body: string }) => x.body === "很有收穫");
     const { who: page } = await other("/people/partner");
-    return [said.who, page].map((x) => `${x.name}・${x.center}`);
+    return [said.who, page].map((x) => `${x.name}・${x.center.name ?? x.center}`);
   };
   assert.deepEqual(await seen(), ["林示範・示範一中心", "林示範・示範一中心"]);
   await (await as(z.id, "partner")).ok("me/save", { fields: { legal_name: "林新名" } });
