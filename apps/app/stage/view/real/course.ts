@@ -9,7 +9,7 @@ import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
 import { type CoursePage, type PageLesson, totalText } from "../../../../../packages/shared/src/watch/course.ts";
 import { canAsk, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { blockNote, blocksOf, kindOf, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
+import { aiOff, blockNote, blocksOf, kindOf, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
 import { whenLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { BUG } from "../icons.ts";
 import { esc } from "../text.ts";
@@ -92,7 +92,9 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   const at = page.lessons.find((l) => l.id === now);
   const speech = !!at && at.gate.open && (!!at.media || at.files.some((f) => f.kind === "file" && hasPages(f.type)));
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
-  const seg = `<div class="sg0${files || speech ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b${files ? "" : ' class="no0 no"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b></div>`;
+  const ai = !aiOff(page, at);
+  // 簡單畫面四個都有的時候排兩列（App 一列最多三個）。
+  const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件${files ? `<u>${count(files)}</u>` : ""}</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
   const open = openAtFirst(blocks, now, ask);
   let left = ROWS;
   const out: string[] = [];

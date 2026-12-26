@@ -9,6 +9,7 @@ export * from "./chat.ts";
 export * from "./content.ts";
 export * from "./asks.ts";
 export * from "./depot.ts";
+export * from "./covers.ts";
 export * from "./docs.ts";
 export * from "./errors.ts";
 export * from "./first/index.ts";

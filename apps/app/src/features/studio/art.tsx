@@ -3,9 +3,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { errorText, upload } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { CropSheet, type CropBox, flashText, fromPic, Img, Lightbox, Loading, pickImages, Press, SheetRow } from "@kit/ui";
+import { choiceSheet, CropSheet, type CropBox, flashText, fromPic, Img, Lightbox, Loading, pickImages, Press, SheetRow } from "@kit/ui";
 import type { Pic } from "@shared/content.ts";
+import type { CoverItem } from "@shared/covers.ts";
 import type { RectDoc } from "@shared/studio.ts";
+import { CoverFrom } from "./cover-from.tsx";
 import { TextCover } from "./head.tsx";
 import { Hint } from "./parts.tsx";
 import { picOf } from "./pics.ts";
@@ -27,6 +29,17 @@ export function ArtField({ id, place, art, now, why, none = now ? "沒有自己�
   const pick = async (poster: boolean) => {
     const [p] = await pickImages({ max: 2400 });
     if (p) setJob({ uri: p.uri, start: null, ...(poster ? { poster: p.file } : {}) });
+  };
+  /** 挑到的那一張本來有海報：問要不要連海報一起拿。 */
+  const take = async (x: CoverItem) => {
+    const way = x.whole ? await choiceSheet({ title: x.title, options: [{ key: "both", label: "海報和封面都用" }, { key: "cover", label: "只當封面" }] }) : "cover";
+    if (!way) return;
+    if (way === "cover") return setJob({ uri: x.pic, start: null });
+    try {
+      setJob({ uri: x.whole!, start: null, poster: await (await fetch(x.whole!)).blob() });
+    } catch {
+      flashText("這張圖打不開，請換一張", "bad");
+    }
   };
   const save = async (j: Job, file: Blob, box: CropBox | null) => {
     setBusy(true);
@@ -63,6 +76,7 @@ export function ArtField({ id, place, art, now, why, none = now ? "沒有自己�
         <SheetRow icon="ph-upload-simple-bold" title={art.edm ? "換一張海報" : "傳海報（EDM）"} subtitle="整張放在課程頁，再框出一塊當封面" why={why} disabled={busy} onPress={() => void pick(true)} />
         {art.edm ? <SheetRow icon="ph-crop-bold" title="重新框封面" subtitle="海報不變，換一塊當封面" why={why} disabled={busy} onPress={() => setJob({ uri: picOf(art.edm!), start: art.rect, again: true })} /> : null}
         <SheetRow icon="ph-image-bold" title={art.cover ? "只換封面" : "只傳封面"} subtitle="選一張橫的照片" why={why} disabled={busy} onPress={() => void pick(false)} />
+        <CoverFrom look="row" start={place === "series" ? "series" : "list"} why={why} disabled={busy} onPick={(x) => void take(x)} />
         {art.edm || art.cover ? <SheetRow icon="ph-trash-bold" title={art.edm ? "拿掉海報和封面" : "拿掉封面"} danger why={why} disabled={busy} onPress={() => onChange({ edm: null, cover: null, rect: null, viewY: 0 })} /> : null}
       </View>
       {!art.edm && !art.cover ? <Hint>{none}</Hint> : null}

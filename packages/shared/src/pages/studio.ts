@@ -4,6 +4,8 @@ import { type AdminPage, SUPER } from "./def.ts";
 export const studioPages: AdminPage[] = [
   { code: "imports", room: "content", title: "匯入", path: "/admin/imports", roles: SUPER, words: "YouTube 乾淨世界 播放清單 雲端硬碟 資料夾 網頁檔案 同步 自動 每週", hint: "播放清單、雲端資料夾、網頁上的檔案，自動加進指定的課程。原本的教材不會動；刪掉的不會再加回來。", icon: "ph-download-simple", old: ["/admin/youtube-syncs", "/admin/drive-syncs", "/admin/page-syncs"] },
   { code: "dups", room: "today", title: "重複的影片", path: "/admin/dups", roles: SUPER, words: "重複 影片 合併 YouTube 乾淨世界 兩支一樣", hint: "同一支影片放在兩張卡，或同一個檔案傳了兩次。照樣都有上架，由你決定留哪一邊。", icon: "ph-copy", old: ["/admin/video-dups"] },
+  { code: "covers", room: "content", title: "封面庫", path: "/admin/covers", roles: SUPER, words: "封面 海報 EDM 人物照 圖片 全部封面", hint: "全站正在用的封面。編輯課程的時候，「從現有的圖挑」也是看這一份。", icon: "ph-images", old: ["/admin/cover-library"] },
+  { code: "loose", room: "system", title: "沒有人在用的檔案", path: "/admin/loose", roles: SUPER, words: "沒人在用 沒有人用 多的 照片 檔案 清掉 空間 回收桶 永久刪除", hint: "不在任何課程、相簿或雲端檔案裡的照片和檔案。丟進回收桶後 30 天內都救得回來。", icon: "ph-files" },
   { code: "openers", room: "look", title: "開場短影音", path: "/admin/openers", roles: SUPER, words: "開場 短影音 代表 短片 50 秒 系列 品牌 打開 剪 影片", hint: "找課的每一張大卡放 5 支代表短片，會員一打開就播其中一支。影片在你的手機或電腦上剪好 50 秒才上傳，原本的影片不會上傳。", icon: "ph-film-strip-fill" },
   { code: "speech", room: "content", title: "逐字稿", path: "/admin/speech", roles: SUPER, words: "逐字稿 字幕 轉文字 聲音 影片 批次 排隊 優先 重試 校稿 需付費", hint: "全站的影片和聲音檔排隊轉成文字；看每一支做到哪裡、先做哪一些。", icon: "ph-closed-captioning", old: ["/admin/media-tr"] },
   { code: "glossary", room: "content", title: "詞庫", path: "/admin/glossary", roles: SUPER, words: "詞庫 專有名詞 人名 產品 錯字 聽錯 正確寫法 關鍵字", hint: "人名、產品名、課程名常常聽錯。這裡寫好正確寫法，全站的逐字稿、字幕、搜尋馬上一起換。", icon: "ph-book-open-text" },
