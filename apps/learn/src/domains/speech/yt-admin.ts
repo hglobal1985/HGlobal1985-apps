@@ -1,5 +1,5 @@
 /** 後台「YouTube 聲音」：三款服務現在能不能用、最近試的結果、存了多少聲音檔、測試一支。 */
-import { type SpeechRow, YT_WAYS, type YtBoard, type YtWay, videoLink } from "../../shared.ts";
+import { type SpeechRow, YT_WAYS, type YtBoard, type YtWay, sayError, videoLink } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
@@ -20,7 +20,7 @@ export async function ytBoard(c: Ctx): Promise<YtBoard> {
   const by = lessonsBySrc(cat);
   return {
     ways,
-    tries: tries.map((r) => ({ id: String(r.id), video: r.video, title: by.get(`yt:${r.video}`)?.[0]?.title ?? "", way: r.way, ok: r.ok === 1, note: r.note, seconds: Math.round(r.ms / 1000), bytes: r.bytes, at: r.at })),
+    tries: tries.map((r) => ({ id: String(r.id), video: r.video, title: by.get(`yt:${r.video}`)?.[0]?.title ?? "", way: r.way, ok: r.ok === 1, note: sayError(r.note), seconds: Math.round(r.ms / 1000), bytes: r.bytes, at: r.at })),
     kept: { n: kept?.n ?? 0, bytes: kept?.bytes ?? 0 },
   };
 }

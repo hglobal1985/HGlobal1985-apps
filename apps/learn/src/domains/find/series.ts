@@ -11,10 +11,10 @@ export function strip(name: string, words: string): string {
   const out = words.split(/[、,，]/).map((x) => x.trim()).filter(Boolean).reduce((t, w) => t.split(w).join(""), name).replace(/\s+/g, " ").trim();
   return out || name;
 }
-/** 同一個系列的順序：照日期（新的在上或舊的在上，沒日期的最後），或自己排的。 */
+/** 同一個系列的順序：照日期（新的在上或舊的在上，沒日期的最後），或自己排的；同一天、都沒日期的照原本建立的先後（和舊網站一樣）。 */
 export function seriesOrder(s: Series, list: readonly Course[]): Course[] {
   const day = (x: Course) => x.starts ?? "";
-  const byDay = (up: boolean) => (a: Course, b: Course) => Number(!day(a)) - Number(!day(b)) || (up ? day(a).localeCompare(day(b)) : day(b).localeCompare(day(a))) || (up ? a.no - b.no : b.no - a.no);
+  const byDay = (up: boolean) => (a: Course, b: Course) => Number(!day(a)) - Number(!day(b)) || (up ? day(a).localeCompare(day(b)) : day(b).localeCompare(day(a)));
   if (s.sheetOrder !== "manual") return [...list].sort(byDay(s.sheetOrder === "asc"));
   return [...list].sort((a, b) => Number(a.pos <= 0) - Number(b.pos <= 0) || a.pos - b.pos || byDay(false)(a, b));
 }

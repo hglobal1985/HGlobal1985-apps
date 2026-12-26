@@ -15,6 +15,8 @@ export type ListRowProps = {
   iconColor?: string;
   leading?: ReactNode;
   right?: ReactNode;
+  /** 這一列右邊另外一顆按鈕（刪掉、導航…）：放在整列的按鈕外面，才不會按鈕包按鈕。 */
+  action?: ReactNode;
   onPress?: () => void;
   href?: string;
   /** 沒讀過：左邊一個點、字加粗。 */
@@ -26,7 +28,7 @@ export type ListRowProps = {
   /** 每一列下面一條線。 */
   line?: boolean;
 };
-export function ListRow({ title, subtitle, note, icon, iconColor, leading, right, onPress, href, unread, highlight, dense, titleLines = 2, line }: ListRowProps) {
+export function ListRow({ title, subtitle, note, icon, iconColor, leading, right, onPress, href, unread, highlight, dense, titleLines = 2, line, action }: ListRowProps) {
   const { c, sz, sp } = useTheme();
   const style = { flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(dense ? 52 : 64), paddingVertical: sp(dense ? 6 : 9), paddingHorizontal: sp(4), borderRadius: highlight ? 12 : 0, backgroundColor: highlight ? c.warningSoft : undefined, borderBottomWidth: line ? 1 : 0, borderBottomColor: c.border } as const;
   const inner = (
@@ -57,6 +59,15 @@ export function ListRow({ title, subtitle, note, icon, iconColor, leading, right
       {right ? <View style={{ flexShrink: 0 }}>{right}</View> : href || onPress ? <Icon name="chevron-forward" size={20} color={c.textMuted} /> : null}
     </>
   );
+  if (action)
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <ListRow {...{ title, subtitle, note, icon, iconColor, leading, right: right ?? <View />, onPress, href, unread, highlight, dense, titleLines, line }} />
+        </View>
+        {action}
+      </View>
+    );
   return href || onPress ? (
     <Press squeeze="row" href={href} onPress={onPress} style={style}>
       {inner}

@@ -9,7 +9,7 @@ type Raw = Record<string, Record<string, string | number | null>[]>;
 const READ: Record<string, string> = {
   brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, bg_color_dark, art_ver FROM brands ORDER BY pos, id",
   series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver FROM series ORDER BY pos, name",
-  courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at DESC, id",
+  courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at, rowid",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
   blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",

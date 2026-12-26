@@ -20,7 +20,7 @@ export function PublishSheet({ kind, file, onClose }: { kind: "poster" | "schedu
     if (done.undo) undoBar({ ...done.undo, label: done.text || done.undo.label }, () => refresh("/centers"));
   };
   return (
-    <EditSheet title={kind === "poster" ? "放到中心海報" : "上架成課表"} subtitle={file.name} always dirty={!!unit} saveLabel="上架" why={at ? undefined : "先選一個中心"} onSave={save} onClose={onClose}>
+    <EditSheet title={kind === "poster" ? "上架成海報" : "上架成課表"} subtitle={file.name} always dirty={!!unit} saveLabel="上架" why={at ? undefined : "先選一個中心"} onSave={save} onClose={onClose}>
       {data ? null : <SkeletonRows count={2} />}
       <Img src={file.thumb} w={160} ratio={file.width && file.height ? file.width / file.height : 1} radius={12} style={{ width: 160, alignSelf: "center" }} />
       <Select label="中心" value={at} options={desks.map((d) => ({ key: d.id, label: d.name }))} onChange={setUnit} />

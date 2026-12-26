@@ -15,6 +15,7 @@ import { type OpenedFile, openFile } from "../media/dl.ts";
 import { followOf } from "../social/follow.ts";
 import { lessonPath } from "../social/talk.ts";
 import { countUp } from "./count.ts";
+import { insideOf } from "./inside.ts";
 import { type Item, type Looks, type Shelf, looksOf, shelfOf, toFiles } from "./items.ts";
 import type { Tag, TagBook } from "./tags.ts";
 import { versionsOf } from "./versions.ts";
@@ -92,7 +93,15 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   // 打開資料夾只看這一層的；在資料夾裡搜尋時，底下每一層都找。
   if (folder) list = list.filter((x) => (q ? pathTo(s.folders, x.folder).some((f) => f.id === folder.id) : x.folder === folder.id));
   const found = q ? await find(c, s, list, q) : null;
-  if (found) list = found.items;
+  const inText = new Map<Item, string>();
+  if (found) {
+    const inside = await insideOf(c, q);
+    const had = new Set(found.items);
+    for (const x of list) if (!had.has(x) && !look(x)?.lock) { const text = inside(x); if (text) inText.set(x, text); }
+    // 檔名只是「接近」的，排在裡面真的寫到的後面。
+    list = found.how === "exact" ? [...found.items, ...inText.keys()] : [...inText.keys(), ...found.items];
+    if (inText.size) found.how = "exact";
+  }
   const types: DepotFiles["types"] = { all: list.length };
   for (const x of list) types[x.type] = (types[x.type] ?? 0) + 1;
   if (type !== "all") list = list.filter((x) => x.type === type);
@@ -100,7 +109,8 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   const sort = isSort(c.q("sort")) ? (c.q("sort") as DepotSort) : found ? null : "new";
   if (sort) list = [...list].sort(ORDER[sort]);
   const from = c.qn("after", 0, 0, 1e6);
-  const items = await toFiles(c, s, look, list.slice(from, from + PAGE));
+  const part = list.slice(from, from + PAGE);
+  const items = (await toFiles(c, s, look, part)).map((f, i) => (inText.has(part[i]!) ? { ...f, inText: inText.get(part[i]!)! } : f));
   const sub = tag && (tag.kind === "brand" ? { kind: "brand" as const, id: tag.ref } : { kind: "tag" as const, id: String(tag.no) });
   return {
     items, next: from + PAGE < list.length ? String(from + PAGE) : null, total: list.length, types,
