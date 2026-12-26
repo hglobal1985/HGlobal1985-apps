@@ -22,17 +22,18 @@ function fill(w: World) {
     INSERT INTO image_texts (image, kind, state, text, fields_json, happened_on, scene, at) VALUES ('edm/u1/a.jpg', 'poster', 'done', '母親節 烘焙體驗', '[["日期","5/12"]]', '2026-05-12', '', '');
     INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at) VALUES ('u1', '2026-12', 'schedule/u1/a.jpg', 1, '', '2026-11-25T00:00:00.000Z');
     UPDATE courses SET edm_key = 'edm/c-good/a.jpg' WHERE id = 'c-good';
-    UPDATE courses SET edm_key = 'edm/c-draft/a.jpg' WHERE id = 'c-draft';`);
+    UPDATE courses SET edm_key = 'edm/c-draft/a.jpg' WHERE id = 'c-draft';
+    UPDATE courses SET edm_key = 'edm/c-link/a.jpg' WHERE id = 'c-link';`);
   refresh(w);
 }
 
-test("首頁：每一類幾本、最新上架；沒上架的課不出現", async () => {
+test("首頁：每一類幾本、最新上架；沒上架的、只給網址的課不出現", async () => {
   const w = await world();
   fill(w);
   const h = await home(w, "partner");
   assert.deepEqual(h.groups.map((g) => [g.key, g.folders, g.photos]), [["edm", 1, 2], ["schedule", 1, 1], ["cover", 1, 1], ["course", 1, 1]]);
   assert.deepEqual(h.latest.map((x) => x.id), ["c-c-good-edm", "m-u1-2026-12", "ph2", "ph1", "ph3"]);
-  assert.equal(h.latest.some((x) => x.id.startsWith("c-c-draft")), false);
+  for (const who of ["partner", "super"]) assert.equal((await home(w, who)).latest.some((x) => /^c-c-(draft|link)/.test(x.id)), false, who);
   // 後台改名、藏起來
   await w.as("super").put("/admin/settings/albums", { change: { groups: cleanAlbumGroups([{ key: "cover", title: "封面", hidden: false }, { key: "edm", hidden: true }]) } });
   assert.deepEqual((await home(w, "super")).groups.map((g) => g.title), ["封面", "中心課表", "課程封面照片"]);

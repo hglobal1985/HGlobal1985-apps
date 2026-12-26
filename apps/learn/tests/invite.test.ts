@@ -68,3 +68,13 @@ test("會員裝置：看得懂的型號；同一種一小時記一次、最多 8
   assert.equal((await me.get("/members/partner/devices")).status, 403);
   assert.deepEqual((await me.post("/members/device", { ua: 5 })).body, { ok: true });
 });
+test("畫面用 GET 拿會員中心的資料：只收列在清單上的；內容放在 ?b=；會改資料的一律只收 POST", async () => {
+  const asked: unknown[] = [];
+  const w = await world({ id: { "me/profile": () => ({ profile: { id: "partner" } }), "people/suggest": (b) => (asked.push(b), { list: [] }), "me/save": () => assert.fail("不可以用 GET 改資料") } });
+  const me = w.as("partner");
+  assert.deepEqual((await me.get("/id/me/profile")).body, { profile: { id: "partner" } });
+  await me.get(`/id/people/suggest?b=${encodeURIComponent(JSON.stringify({ text: "林", limit: 5 }))}`);
+  await me.get("/id/people/suggest?b=[壞掉的");
+  assert.deepEqual(asked, [{ text: "林", limit: 5 }, {}]);
+  for (const path of ["me/save", "me/delete", "me/undo", "people/private", "keys/start"]) assert.equal((await me.get(`/id/${path}`)).status, 404, path);
+});

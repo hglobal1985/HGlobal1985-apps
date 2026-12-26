@@ -62,5 +62,22 @@ export async function demoChat(env: Env, deps: Deps, exec: ExecutionContext): Pr
     st(b.chat, "INSERT INTO chat_broadcasts (by_sub, sender, parts_json, everyone, state, rev, total, created_at, send_at, live_at) VALUES ('secretary', ?, ?, 1, 'live', 1, 10, ?3, ?3, ?3)", HQ_ID, JSON.stringify([{ kind: "text", body: "示範廣播：下個月的課表已經放上來了，點「找課」就看得到。", p: 0 }]), ago(60 * 3)),
     ...["示範：存好了，點這裡打開 https://learn.hglobal1985.com/channel", "示範：這部影片存好了 https://learn.hglobal1985.com/me/space"].map((x, i) => st(b.chat, "INSERT INTO chat_line_log (line_user_id, dir, body, at) VALUES ('Udemo1', 'out', ?, ?)", x, ago(200 - i * 30))),
   ]);
+  await demoNotices(b);
   await write(b.db, [st(b.db, "INSERT OR IGNORE INTO line_binds (line_id, member_id, created_at) VALUES ('Udemo1', 'partner', ?)", ago(9999))]);
+}
+/** 幾則通知：新的、看過的、留言的、併了好幾次的。 */
+async function demoNotices(b: Job): Promise<void> {
+  const list: [min: number, type: string, title: string, body: string, link: string, read?: boolean, n?: number][] = [
+    [6, "comment", "陳示範回覆了你的留言", "示範：我也覺得第三段最實用", "/course/013"],
+    [48, "order", "報名成功：示範課程", "課程已經開通，現在就可以開始看。", "/course/013"],
+    [60 * 7, "badge", "示範：第一堂課", "完成第一個教材", "/me", false, 3],
+    [60 * 26, "course_update", "示範課程有新的影片", "新增「開場前的準備」", "/course/013", true, 2],
+    [60 * 27, "sub_new", "新人範例訂閱了你的頻道", "", "/people/newbie", true],
+    [60 * 50, "comment", "會長範例在留言提到你", "示範：@林示範 這一段可以分享給大家", "/course/013", true],
+    [60 * 24 * 9, "apply", "獎銜申請通過", "你的獎銜已更新為「白金」", "/me", true],
+  ];
+  await write(b.db, list.map(([min, type, title, body, link, read, n], i) => {
+    const at = iso(Date.now() - min * 60_000);
+    return st(b.db, "INSERT INTO notices (id, member_id, type, title, body, link, read_at, created_at, n, push_state) VALUES (?, 'partner', ?, ?, ?, ?, ?, ?, ?, 'done')", `demo-n${i}`, type, title, body, link, read ? at : null, at, n ?? 1);
+  }));
 }

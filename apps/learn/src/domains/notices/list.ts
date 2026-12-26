@@ -20,12 +20,12 @@ const itemOf = (r: Row): NoticeItem => {
   const d = noticeDef(r.type) ?? NOTICE_TYPES.system;
   return { id: r.id, type: r.type, group: d.group, icon: d.icon, title: mergedTitle(r), body: r.body, link: r.link, read: !!r.read_at, n: r.n, at: r.created_at };
 };
-/** 一次 30 則，新的在前面；group＝只看這一類。 */
+/** 一次 30 則，新的在前面；group＝只看這一類；others＝留言以外的全部（聊天首頁的「報名與審核」）。 */
 export async function noticePage(c: Ctx, group: string | null, after: string | null): Promise<NoticePage> {
   const me = c.self.id;
-  if (group && !(group in NOTICE_GROUP_LABEL)) return fail(400, "bad_group", "沒有這一類通知");
+  if (group && group !== "others" && !(group in NOTICE_GROUP_LABEL)) return fail(400, "bad_group", "沒有這一類通知");
   const [at = "9", id = ""] = (after ?? "").split("|");
-  const types = group ? Object.keys(NOTICE_TYPES).filter((k) => noticeDef(k)!.group === group && !HIDDEN.includes(k)) : HIDDEN;
+  const types = group ? Object.keys(NOTICE_TYPES).filter((k) => !HIDDEN.includes(k) && (group === "others" ? noticeDef(k)!.group !== "comment" : noticeDef(k)!.group === group)) : HIDDEN;
   const [list, unread] = await Promise.all([
     rows<Row>(c.db, `SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND (created_at, id) < (?, ?) AND type ${group ? "" : "NOT "}IN ${LIST} ORDER BY created_at DESC, id DESC LIMIT ?`, me, at || "9", id, JSON.stringify(types), PAGE + 1),
     noticeUnread(c, me),
