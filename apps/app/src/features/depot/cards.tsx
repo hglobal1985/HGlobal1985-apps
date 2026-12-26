@@ -81,7 +81,7 @@ export const FileCard = memo(function FileCard(p: Props) {
       ) : null}
       {picked === undefined ? (
         <View style={{ position: "absolute", right: 0, top: high + (f.lesson ? 30 : 0) }}>
-          <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={40} />
+          <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={20} />
         </View>
       ) : null}
     </View>
@@ -108,7 +108,7 @@ export const FileLine = memo(function FileLine(p: Props) {
           </Text>
         </View>
       </Press>
-      {picked === undefined ? <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={44} /> : null}
+      {picked === undefined ? <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={22} /> : null}
     </View>
   );
 });

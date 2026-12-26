@@ -61,7 +61,7 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel }: Prop
             <Blur src={f.thumb} />
             {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(wide))} eager clear alt={f.name} fallback="none" /> : <Blank icon={fileIcon(f.kind)[0]} label={fileKind(f.kind).label} />}
             <Press squeeze="none" label={main.label} onPress={onOpen} style={{ position: "absolute", inset: 0 }} aria-hidden tabIndex={-1} />
-            <View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 }, through]}>
+            <View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", alignContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 }, through]}>
               <Pill icon={main.icon} label={main.label} off={!!main.why} onPress={onOpen} main />
               {save ? <Pill icon="download-outline" label="下載" off={!!save.why} onPress={save.onPress} /> : null}
             </View>
