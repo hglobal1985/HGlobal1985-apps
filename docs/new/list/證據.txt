@@ -487,3 +487,4 @@
 4-126 頁:/admin/ai /admin/ai/uses 用:srv/domains/ai/gate.ts#runAi 時:ai.claude
 4-129 用:srv/domains/ai/gate.ts#noteFail 用:srv/domains/ai/gate.ts#hasRoom
 4-137 /admin/speakers/:id/merge 用:srv/domains/people/who.ts#rosterId
+4-047 用:albums/shot.ts#shotInfo 用:albums/send.ts#sendShots 看:d/albums/view.ts#info_json
