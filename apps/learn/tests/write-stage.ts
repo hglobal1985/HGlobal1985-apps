@@ -36,6 +36,9 @@ export async function stage() {
     id: { "line/find": () => ({ ids: { other: [U(3)] } }) },
   });
   const media = w.env.MEDIA as ReturnType<typeof fakeR2>;
+  // 傳到一半的檔案放不回去：取消只從資料庫拿掉，下一次同一個編號才傳得下去。
+  const half = media.resumeMultipartUpload.bind(media);
+  media.resumeMultipartUpload = (k, id) => ({ ...half(k, id), abort: async () => undefined });
   const shared = w.env.SHARED as ReturnType<typeof fakeKV>;
   w.o.on((c) => {
     if (c.url.pathname.endsWith("/playlistItems")) return Response.json({ items: [{ contentDetails: { videoId: "clip0000001" } }] });
@@ -154,7 +157,7 @@ export async function stage() {
     folder: key("locker_folders WHERE owner_id = 'partner' AND name = '我的資料夾'"), full, upload: key(`uploads WHERE done_at IS NULL AND id <> '${full}'`), spare, sph: key("locker_files WHERE url LIKE '%/sph/%'"), ticket: await ticketOf(w.env, "partner", "l-n1", Date.now() - 100_000), word: key("glossary WHERE owner_id = 'partner'"), phone: key("push_devices"),
     mine, face, room, invite, photo, shot, farShot, device: device.endpoint, phone2: await w.o.device(2),
   };
-  return Object.assign(w, { id, once: onceIn(w.env.MEDIA as ReturnType<typeof fakeR2>, shared, w, await copyOf(media)) });
+  return Object.assign(w, { id, center: w.id, once: onceIn(w.env.MEDIA as ReturnType<typeof fakeR2>, shared, w, await copyOf(media)) });
 }
 export type Stage = Awaited<ReturnType<typeof stage>>;
 type Copy = Map<string, { bytes: ArrayBuffer; type?: string }>;

@@ -52,7 +52,8 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /lessons/:id/played": { to: "/lessons/l-n1/played", can: "all" },
   "POST /reels/events": { to: "/reels/events", body: { events: [{ reel: "l-s1", kind: "show", sec: 3 }] }, can: "all" },
   "POST /reels/frame": { to: "/reels/frame", body: { id: "l-s1", at: "0" }, can: "all" },
-  "POST /comments": { to: "/comments", body: { kind: "play", id: "l-n1", lesson: "l-n1", body: "謝謝" }, can: MEMBERS, also: { notices: "all" } }, // 分享人收到的那一則會接著加
+  // 分享人、被回覆的人收到的那一則會接著加
+  "POST /comments": [undefined, x.talk].map((parent) => ({ to: "/comments", body: { kind: "play", id: "l-n1", lesson: "l-n1", body: "謝謝", sec: 3, parent }, can: MEMBERS, also: { notices: "all" } })),
   "PUT /comments/:id": { to: `/comments/${x.comment}`, body: { body: "改掉" }, can: "owner" },
   "DELETE /comments/:id": [{ to: `/comments/${x.comment}`, can: `owner ${EDITORS}` }, { to: `/comments/${x.talk}`, can: `owner ${HQ}` }],
   "POST /comments/:id/pin": [{ to: `/comments/${x.comment}/pin`, body: { on: true }, can: EDITORS }, { to: `/comments/${x.talk}/pin`, body: { on: true }, can: `owner ${HQ}` }],

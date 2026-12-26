@@ -72,7 +72,11 @@ export async function fixText(c: Ctx, p: Place): Promise<SpeechFixed> {
   const lines = (): Promise<SpeechFixed["lines"]> => fixerFor(c, p.owner).then((fix) => linesOf(c, p.src, { start: p.start, end: p.end, fix }));
   const learn = (): Promise<void> => enqueue(c, { kind: "speech.learn", key: `speech.learn:${id}`, payload: { id } });
   if (kind === "member") {
-    const n = await row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM transcript_fixes WHERE by_id = ? AND state = 'wait'", c.me.id);
+    const n = await row<{ n: number; same: number | null }>(
+      c.db, "SELECT COUNT(*) AS n, SUM(src = ? AND part = ? AND from_sec = ? AND after = ?) AS same FROM transcript_fixes WHERE by_id = ? AND state = 'wait'", p.src, f.part, f.from, f.after, c.me.id,
+    );
+    // 斷線後再送一次同一句：剛才那一筆已經在等審核了。
+    if (n?.same) return { how: "sent", lines: await lines(), undo: null };
     if ((n?.n ?? 0) >= SPEECH_WAIT_MAX) return fail(429, "many", `你有 ${SPEECH_WAIT_MAX} 筆還在等審核，審完再繼續幫忙，謝謝你`);
     await write(c.db, [note]);
     await learn();

@@ -73,12 +73,12 @@ async function clean(c: Ctx, old: BadgeRow | null): Promise<Omit<BadgeRow, "id" 
   const kind = badgeKind(String(b.kind)) ?? fail(400, "bad_kind", "請選這枚徽章要做什麼");
   const cat = await c.catalog();
   const target = kind.target ? String(b.target ?? "") : "";
-  const known = kind.target === "feature" ? target in FEATURES : kind.target === "lesson" ? cat.plays.has(target) : kind.target === "course" ? cat.courses.has(target) : kind.target === "series" ? cat.series.has(target) : true;
+  const known = kind.target === "feature" ? Object.hasOwn(FEATURES, target) : kind.target === "lesson" ? cat.plays.has(target) : kind.target === "course" ? cat.courses.has(target) : kind.target === "series" ? cat.series.has(target) : true;
   if (!known && target !== old?.target) return fail(400, "no_target", kind.target === "feature" ? "請選哪一個功能" : "請選指定的內容");
   const goal = kind.one ? 1 : Math.min(100_000, Math.max(1, Math.round(Number(b.goal) || 1)));
   const unit = (BADGE_UNITS as readonly string[]).includes(String(b.unit)) ? String(b.unit) : "";
   const about = clip(String(b.about ?? "").trim(), 100);
-  const row = { kind: b.kind as BadgeKind, goal, unit: unit === kind.unit ? "" : unit, target, about, icon: String(b.icon ?? "").trim().slice(0, 40), level: ([1, 2, 3] as const).find((x) => x === Number(b.level)) ?? 1, active: Number(Boolean(b.active ?? 1)) };
+  const row = { kind: String(b.kind) as BadgeKind, goal, unit: unit === kind.unit ? "" : unit, target, about, icon: String(b.icon ?? "").trim().slice(0, 40), level: ([1, 2, 3] as const).find((x) => x === Number(b.level)) ?? 1, active: Number(Boolean(b.active ?? 1)) };
   return { ...row, title: clip(String(b.title ?? "").trim(), 30) || clip(badgeLine({ ...row, unit: row.unit }, targetName(cat, row)), 30) };
 }
 const put = (c: Ctx, id: string, r: Omit<BadgeRow, "id" | "pos" | "created_at">): Stmt => st(c.db, "UPDATE badges SET title = ?, about = ?, icon = ?, kind = ?, goal = ?, unit = ?, target = ?, level = ?, active = ? WHERE id = ?", r.title, r.about, r.icon, r.kind, r.goal, r.unit, r.target, r.level, r.active, id);

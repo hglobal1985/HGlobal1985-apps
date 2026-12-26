@@ -5,7 +5,7 @@ import type { ExecutionContext, Viewer } from "../shared.ts";
 import type { App } from "./app.ts";
 import { Base, type Deps } from "./base.ts";
 import type { Env } from "./env.ts";
-import { fail, readText } from "./http.ts";
+import { fail, readBytes, readText } from "./http.ts";
 
 export type Platform = "web" | "ios" | "android";
 
@@ -88,12 +88,9 @@ export class Ctx extends Base {
     return this.cached.body as Promise<T>;
   }
 
-  /** 上傳的檔案內容。先看它說自己有多大，太大的不讀進記憶體。 */
-  async bytes(maxMb: number, text = `圖片太大了，請選 ${maxMb} MB 以內的`): Promise<ArrayBuffer> {
-    const max = maxMb * 1024 * 1024;
-    if (Number(this.req.headers.get("content-length") ?? 0) > max) return fail(413, "too_big", text);
-    const data = await this.req.arrayBuffer();
-    return data.byteLength > max ? fail(413, "too_big", text) : data;
+  /** 上傳的檔案內容；太大的不讀進記憶體。 */
+  bytes(maxMb: number, text = `圖片太大了，請選 ${maxMb} MB 以內的`): Promise<ArrayBuffer> {
+    return readBytes(this.req, maxMb * 1024 * 1024, text);
   }
 
   /** 可以編哪些課（總部、會長、音控、小編、這一堂的幫手）。 */

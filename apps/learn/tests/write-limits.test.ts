@@ -37,6 +37,12 @@ test("送來的內容太大、不是一包資料：當場說清楚，不會整�
   const endless = new ReadableStream<Uint8Array>({ pull: (s) => void (given++, s.enqueue(new Uint8Array(1_000_000).fill(32))) });
   assert.equal((await send({ body: endless, duplex: "half" } as RequestInit)).status, 413);
   assert.ok(given < 20, `讀了 ${given} MB 才停`);
+  // 上傳的圖、轉給會員中心的也一樣：訪客也送得到，不可以被一個人塞滿
+  for (const [who, to] of [["guest", "/id/login/start"], ["super", "/images/cover"]] as const) {
+    given = 0;
+    const body = new ReadableStream<Uint8Array>({ pull: (s) => void (given++, s.enqueue(new Uint8Array(1_000_000).fill(32))) });
+    assert.deepEqual([(await w.as(who).raw(`/api/v3${to}`, { method: "POST", body, duplex: "half" } as RequestInit)).status, given < 40], [413, true], to);
+  }
   for (const body of ["null", "[]", "[null]", "5", '"x"', "{壞掉"]) assert.equal((await send({ body })).status, 400, body);
   assert.equal((await w.as("super").raw("/api/v3/images/cover", { method: "POST", body: "x", headers: { "content-length": "99000000" } })).status, 413);
 });

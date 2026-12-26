@@ -24,8 +24,11 @@ import { trash } from "./trash.ts";
 import { planUrls } from "./urls.ts";
 
 export type Change = {
-  /** 空白＝新增一張卡。 */
+  /** 空白＝新增一張卡；tag＝新的那一張要用的編號（前台開新卡時就取好）。 */
   id: string | null;
+  tag?: string;
+  /** 這張新卡上一次其實存好了（madeBefore）：照新的一張重新算一遍，再和已經存的比，算出來會和第一次一樣。 */
+  again?: boolean;
   /** 從現在的樣子算出新的樣子；撞到別人改的回 clashes。 */
   make: (cur: Loaded | null) => { doc: StudioDoc; clashes?: Omit<Clash, "by" | "at">[]; /** 這次剛勾的（主題、總結只能一個，留它）。 */ prefer?: (path: string) => boolean };
   note?: string;
@@ -55,10 +58,10 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   if (x.id && (!cur || cur.trashed)) return notFound("這張卡");
   const can = canOf(d, x.id);
   if (!canOpen(can)) return fail(403, "forbidden", x.id ? "你沒有編輯這張卡的權限" : "你沒有新增課程的權限");
-  const id = cur?.id ?? newId("c");
+  const id = cur?.id ?? x.tag ?? newId("c");
   const { doc, clashes, prefer } = x.make(cur);
   if (clashes?.length && cur) return clashError(c, cur, clashes);
-  const base = cur?.doc ?? null;
+  const base = x.again ? null : (cur?.doc ?? null);
   let next: StudioDoc = { ...doc, order: tidyOrder(doc) };
   // 順便整理的（主辦正式名稱、主題只留一個…）只在他本來就能改的範圍裡做，不然幫手存一筆教材會被說「不能改課程資料」。
   if (can.course) next = settle(d, base, next);
@@ -81,10 +84,13 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
   // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區。
   if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
-  return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !base?.lessons[k]).length };
+  return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
 }
 
 const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no)/.test(e instanceof Error ? e.message : "");
+/** 同一張新卡同時送了兩次：先到的已經存好了。 */
+const isMade = (e: unknown): boolean => /UNIQUE constraint failed: (courses|lessons)\.id/.test(e instanceof Error ? e.message : "");
+const made = (): never => fail(409, "made", "這張卡剛才已經發布好了，要再改請到「找課」打開那一張");
 /** 一次最多放幾張：一張大約十八句資料庫指令，再多會超過一個請求能做的量。更多張就分幾批、一批一批叫。 */
 export const PUBLISH_MAX = 40;
 /**
@@ -112,6 +118,7 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
     try {
       res = await c.db.batch<VersionRow>([...todo.flatMap((r) => r.out.list), ...extra, back.stmt, versionsStmt(c.db)]);
     } catch (e) {
+      if (isMade(e)) return made();
       if (round >= 2 || !isTaken(e)) throw e;
       continue;
     }
@@ -131,6 +138,19 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
 
 /** 前台按「發布」：edits 已經整理過；keep＝撞到時選「用我的」的那幾項。 */
 export const fromEdits = (edits: Edits, keep: ReadonlySet<string>): Change["make"] => (cur) => ({ ...merge(cur?.doc ?? blankDoc(), edits, keep), prefer: (path) => !!edits[path]?.[1] });
+
+/**
+ * 新的一張卡，上一次其實已經存好、只是回應斷線：回那一張的編號，接著用畫面上的內容存，不會變成兩張。
+ * 認得出來是靠前台取好的編號，或是裡面教材的編號（重新整理過網頁的）。後來又有人改過的不蓋掉，請他去改那一張。
+ */
+export async function madeBefore(c: Ctx, tag: string, edits: Edits): Promise<string | null> {
+  const lessons = Object.keys(edits).flatMap((p) => /^l:([\w-]+)$/.exec(p)?.[1] ?? []);
+  const had = await row<{ id: string; ver: number }>(
+    c.db, "SELECT c.id, c.ver FROM courses c JOIN course_edits e ON e.course_id = c.id AND e.ver = 1 AND e.by_id = ?1 WHERE c.id = ?2 OR c.id IN (SELECT course_id FROM lessons WHERE id IN (SELECT value FROM json_each(?3))) LIMIT 1",
+    c.me.id, tag, JSON.stringify(lessons),
+  );
+  return !had ? null : had.ver === 1 ? had.id : made();
+}
 
 type Log = { ver: number; edits_json: string; at: string };
 /** 按「復原」：把那一次的修改倒過來合進現在的樣子；中間又有人改到同一項，就不能直接復原。 */

@@ -39,9 +39,8 @@ export async function uploadOne(c: Ctx): Promise<Uploaded> {
   const size = Number(c.req.headers.get("content-length") ?? 0) || 0;
   if (size > ONE_SHOT) return fail(413, "too_big", "檔案太大，請分段上傳");
   await mustRoom(c, size);
-  const data = await c.req.arrayBuffer();
+  const data = await c.bytes(ONE_SHOT / MB, "檔案太大，請分段上傳");
   if (!data.byteLength) return fail(400, "empty", "沒有收到檔案，請再選一次");
-  if (data.byteLength > ONE_SHOT) return fail(413, "too_big", "檔案太大，請分段上傳");
   const { mime } = kindOfFile(name, c.req.headers.get("content-type") ?? "");
   const blob = await putBlob(c, data, mime, c.me.id, extOfName(name));
   await st(c.db, "INSERT INTO uploads (id, member_id, name, type, bytes, key, hash, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", newId("up"), c.me.id, name, mime, blob.bytes, blob.key, blob.hash, c.now, c.now).run();

@@ -173,8 +173,9 @@ export async function publishFile(c: Ctx): Promise<{ undo: UndoInfo; path: strin
   if (r.kind !== "image") return fail(400, "not_image", "只有照片可以上架");
   if (kind === "schedule" && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return fail(400, "bad_month", "請選是哪個月的課表");
   if (!unit || !(await mayPublish(c, c.me, unit))) return fail(403, "forbidden", "你沒有這個中心的管理權限");
-  const pub = await publishOne(c, c.me.id, { kind, unit_id: unit, month, file_id: r.id });
+  // 中心名稱先查好再上架：上架以後才查不到，前台會以為沒有成功、再上架一次。
   const [name, cat] = await Promise.all([unitName(c, unit), c.catalog()]);
+  const pub = await publishOne(c, c.me.id, { kind, unit_id: unit, month, file_id: r.id });
   const text = `${offerTitle({ kind, month, happened_on: r.happened_on }, name)}已上架`;
   const u = undoable(c, "locker.publish", text, pub);
   await write(c.db, [u.stmt, closeOffers(c, r.id, kind)]);

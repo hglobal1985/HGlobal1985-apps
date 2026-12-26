@@ -17,7 +17,7 @@ const PLACES: Record<string, { folder: Folder; kind: PicKind }> = {
   person: { folder: "lesson", kind: "photo" },
 };
 async function upload(c: Ctx): Promise<SavedImage> {
-  const p = PLACES[c.params.place!] ?? fail(404, "not_found", "找不到這個網址");
+  const p = Object.hasOwn(PLACES, c.params.place!) ? PLACES[c.params.place!]! : fail(404, "not_found", "找不到這個網址");
   // 能編課程的人，加上自己上台分享過的人（換自己那一堂的封面、自己的人物照）。
   if (!(await c.reach()).any && !(await c.catalog()).speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有上傳圖片的權限");
   return saveImage(c, await c.bytes(25), { ...p, id: c.q("for") ?? c.me.id, by: c.me.id });

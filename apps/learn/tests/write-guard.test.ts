@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { IdError, RosterDown } from "../../../packages/member-kit/src/index.ts";
 import { canPage } from "../src/shared.ts";
 import { pic } from "./line-world.ts";
 import { type Door, doors, sample } from "./write-doors.ts";
@@ -60,14 +61,15 @@ test("每一個寫入的網址都登記了誰可以；不用登入就能送的�
   assert.deepEqual(ways.filter((w) => w.need === "open" || w.need === "guest").map((w) => w.key).sort(), NO_LOGIN);
 });
 
-test("沒登入、身分不夠、別的網站送來的、用別人的身分看的：一律進不去，也不會動到任何東西", async () => {
+test("沒登入、已經停用、身分不夠、別的網站送來的、用別人的身分看的：一律進不去，也不會動到任何東西", async () => {
   const bad: string[] = [];
+  const boss = s.cards.find((x) => x.id === PEOPLE.boss)!;
   const reach = new Set<Who>(["helper", "editor", "chief", "hq", "boss"]);
   for (const w of ways) {
     const page = w.need.startsWith("page:") ? w.need.slice(5) : null;
     const knock = async (who: Who, want: number, code: string, say: string, headers?: Record<string, string>) => {
       const r = await s.once(() => hit(who, w.method, w.url, {}, headers));
-      const did = touched(r.changes, r.lostFiles);
+      const did = touched(r.changes.filter((x) => boss.state === "ok" || x.table !== "sessions"), r.lostFiles); // 停用的人：只有他的登入會跟著結束
       if (r.out.status !== want || r.out.code !== code || did) bad.push(`${w.key}｜${who} ${say}：要回 ${want} ${code}，回了 ${r.out.status} ${r.out.code}${did && `，動到 ${did}`}`);
     };
     if (w.need === "internal") {
@@ -77,6 +79,9 @@ test("沒登入、身分不夠、別的網站送來的、用別人的身分看�
     if (!NO_COOKIE.includes(w.key)) await knock("boss", 403, "bad_origin", "別的網站送來", { origin: "https://example.org" });
     if (w.need === "open" || w.need === "guest") continue;
     await knock("guest", 401, "login_required", "沒登入");
+    boss.state = "off";
+    await knock("boss", 401, "login_required", "已經停用");
+    boss.state = "ok";
     await knock("boss", 403, "view_only", "用別人的身分看", { "x-view-as": "member:partner" });
     const may = (who: Who): boolean => (w.need === "super" ? who === "boss" : w.need === "editor" ? reach.has(who) : !page || onPage(who, page));
     for (const who of MEMBERS) if (!may(who)) await knock(who, 403, "forbidden", "身分不夠");
@@ -138,7 +143,9 @@ test("一次送很多筆：輪不到他的那幾筆，不會跟著一起改", as
 
 /** 亂送的內容：不是一包資料、格式不對、該是文字的地方放別的。 */
 const ODD = ["null", "[]", "7", '"字"', "{", "", '{"ids":[null,{},7],"items":[null,7,"x"],"list":[null,[]],"files":[null],"events":[null,7],"edits":{"c.title":null,"x":7},"change":7,"filter":7,"id":{},"name":{},"body":[],"url":7,"to":{}}'];
-const WRONG = [null, 7, "", [], {}, [null], "長".repeat(20_000)];
+const WRONG = [null, 7, "", [], {}, [null], ["constructor"], "constructor", "長".repeat(20_000)];
+/** 網址裡的編號換成這些：程式語言自己的名字、解不開的符號。 */
+const NAMES = ["constructor", "__proto__", "%E0%A4%A"];
 test("亂送的內容只會被退回，不會當掉", async () => {
   const bad: string[] = [];
   for (const w of ways) {
@@ -156,6 +163,42 @@ test("亂送的內容只會被退回，不會當掉", async () => {
       });
     }
   }
+  for (const w of ways) {
+    // 會員中心的路徑由會員中心自己擋
+    if (w.need === "internal" || w.key === "POST /id/*") continue;
+    const [parts, real] = [w.key.split(" ").at(-1)!.split("/"), (rowsOf(w.key)[0]?.to ?? w.url.replace(/^\/api\/v\d/, "")).split("?")[0]!.split("/")];
+    for (const i of parts.keys()) for (const v of /^[:*]/.test(parts[i]!) ? NAMES : []) {
+      const url = (w.key.startsWith("v2 ") ? "/api/v2" : "/api/v3") + real.map((p, n) => (n === i ? v : p)).join("/");
+      const { out } = await s.once(() => hit("boss", w.method, url, rowsOf(w.key)[0]));
+      if (out.status >= 500 && !/busy$/.test(out.code)) bad.push(`${w.key}｜網址是 ${url}：回了 ${out.status} ${out.text.slice(0, 160)}`);
+    }
+  }
   none(bad);
   assert.equal(s.one("SELECT COUNT(*) AS n FROM lists WHERE member_id = 'partner'").n, 1, `${NOW} 的場景要原封不動`);
+});
+
+test("會員中心沒有回答：照最後一次知道的身分做，或請他等一下；不說成沒有權限，也不會做了一半叫他重來", async () => {
+  const total = (): number => [s.env.DB, s.env.CHAT, s.env.WATCH].reduce((n, d) => n + (d.raw.prepare("SELECT total_changes() AS n").get() as { n: number }).n, 0);
+  /** 資料庫動過幾次以後開始不回答；-1＝從頭到尾都不回答。 */
+  let from = Infinity;
+  for (const [o, down] of [[s.roster, new RosterDown("測試：剛好沒有回答")], [s.center, new IdError(503, "identity_busy", "測試：剛好沒有回答")]] as const)
+    for (const [k, f] of Object.entries(o as unknown as Record<string, unknown>)) if (typeof f === "function") Object.assign(o, { [k]: (...a: unknown[]) => (total() > from ? Promise.reject(down) : f.apply(o, a)) });
+  const bad: string[] = [];
+  for (const w of ways) for (const d of rowsOf(w.key)) {
+    const can = allowed(d);
+    const send = (who: Who, start: () => number) => s.once(() => ((from = start()), hit(who, w.method, urlOf(w, d), d).finally(() => (from = Infinity))));
+    const say = (who: Who, what: string, r: { out: Sent; changes: Change[]; lostFiles: string[] }) => bad.push(`${w.key}（${d.to}）｜${who} ${what}：回了 ${r.out.status} ${r.out.text.slice(0, 120)}，動到 ${touched(r.changes, r.lostFiles)}`);
+    for (const who of [...can].slice(-1)) {
+      const all = await send(who, () => -1);
+      if (all.out.status >= 500 ? touched(all.changes.filter((x) => x.table !== "errors"), all.lostFiles) : all.out.status >= 400 && all.out.status !== d.says) say(who, "可以做，會員中心一直沒回答", all);
+      // 前台收到「忙碌」會自己再送兩次（packages/kit/src/data/client.ts）：已經寫進去的這樣回，就會做三次、AI 也用三次
+      const late = await send(who, total);
+      if (late.out.status >= 500) say(who, "寫進去以後會員中心才沒回答", late);
+    }
+    for (const who of MEMBERS.filter((x) => !can.has(x)).slice(0, 1)) {
+      const r = await send(who, () => -1);
+      if (r.changes.length || r.lostFiles.length) say(who, "不可以做，會員中心一直沒回答", r);
+    }
+  }
+  none(bad);
 });
