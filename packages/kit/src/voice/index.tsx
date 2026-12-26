@@ -3,7 +3,7 @@
  * 按一下開始聽、變成紅色；再按一下＝說完了。聽到的字會一直回報。自己畫畫面的用 useVoice。
  */
 import { useEffect, useRef, useState } from "react";
-import { feel } from "../feel/index.ts";
+import { feel, useQuiet } from "../feel/index.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { flashText } from "../ui/flash.ts";
 import { Icon } from "../ui/icon";
@@ -19,6 +19,7 @@ export type VoiceOptions = Pick<ListenOptions, "silence" | "quick"> & {
 };
 export function useVoice(o: VoiceOptions): { on: boolean; toggle: () => void; cancel: () => void } {
   const [on, setOn] = useState(false);
+  useQuiet(on);
   const run = useRef<Listening | null>(null);
   const now = useRef(o);
   useEffect(() => {

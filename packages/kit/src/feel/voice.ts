@@ -3,7 +3,9 @@
  *   const done = takeVoice("course", () => player.pause());  開始播。別的正在播的會先被請停。
  *   done();                                                  播完了，或離開那一頁。
  * 只是暫停不用叫 done：播放器還開著，背景音樂不要搶著回來。背景音樂自己不登記，它看 useVoice() 讓開。
+ * 正在收音（用說的、錄音）、編輯畫面裡的小播放器：用 useQuiet(正在收音或在播)，只請背景音樂讓開，不動別的播放器。
  */
+import { useEffect } from "react";
 import { createStore } from "../store/store.ts";
 
 type Holder = { who: string; stop: () => void };
@@ -22,3 +24,14 @@ export function takeVoice(who: string, stop: () => void): () => void {
 /** 現在是誰在出聲；沒有人就是 null。 */
 export const useVoice = (): string | null => now.use((x) => x?.who ?? null);
 export const voiceNow = (): string | null => now.get()?.who ?? null;
+
+const quiet = createStore(0);
+export function useQuiet(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    quiet.set((n) => n + 1);
+    return () => quiet.set((n) => n - 1);
+  }, [on]);
+}
+/** 現在有沒有人請背景音樂安靜。 */
+export const useHushed = (): boolean => quiet.use((n) => n > 0);

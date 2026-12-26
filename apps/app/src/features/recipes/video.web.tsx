@@ -1,5 +1,6 @@
 /** 食譜裡的影片（網頁版）：點縮圖就在原地播。全站同時只有一個在播，所以按了這支、課程的影片會停，反過來也是。 */
 import { useEffect, useState } from "react";
+import { useQuiet } from "@kit/feel";
 import { player, playing } from "@/features/play/player/store.ts";
 import { Tube } from "./tube";
 import type { VideoProps } from "./video.tsx";
@@ -9,6 +10,7 @@ import { ytPic, VideoCover } from "./video-cover.tsx";
 const now = { stop: null as (() => void) | null };
 export function RecipeVideo({ type, id, title }: VideoProps) {
   const [on, setOn] = useState(false);
+  useQuiet(on);
   const other = playing.use((n) => n.phase === "playing");
   if (on && other) setOn(false);
   useEffect(() => {

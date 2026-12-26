@@ -1,9 +1,11 @@
 /** 相簿裡的短片（網頁版）：打開就播、播完從頭；點一下停（stop），再點一下繼續。瀏覽器不給有聲音的自動播放時先靜音播。 */
 import { useEffect, useRef } from "react";
+import { useQuiet } from "../feel/voice.ts";
 
 export function Clip({ src, poster, label, stop = false }: { src: string; poster?: string; label?: string; stop?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const line = useRef<HTMLDivElement>(null);
+  useQuiet(!stop);
   useEffect(() => {
     const v = video.current;
     if (!v) return;

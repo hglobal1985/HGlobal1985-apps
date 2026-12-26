@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { errorText, upload } from "@kit/data";
-import { canMusic } from "@kit/feel";
+import { canMusic, useQuiet } from "@kit/feel";
 import { music } from "@kit/feel/music";
 import { useTheme } from "@kit/theme";
 import { Button, Field, flashText, FormBlock, Icon, IconButton, pickFiles, Slider, SegmentTabs, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
@@ -20,9 +20,10 @@ export default function MusicPage() {
     </SettingPage>
   );
 }
-/** 試聽：同一時間只播一首；離開這一頁就停。 */
+/** 試聽：同一時間只播一首；離開這一頁就停。試聽的時候背景音樂先停，聽完自己回來。 */
 function useTry(volume: number) {
   const [now, setNow] = useState<{ id: string; ready: boolean } | null>(null);
+  useQuiet(!!now);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   const toggle = (x: MusicItem) => {
@@ -123,7 +124,7 @@ function How({ v, set }: P) {
       <View style={{ gap: sp(4) }}>
         <Text bold>什麼時候會播</Text>
         <Text variant="callout" tone="muted">
-          首頁、找課、課程、我的這些頁，會員第一次碰到畫面以後才輕輕進來。短影音、聊天室、管理中心、編輯課程不播；影片或聲音檔一開始播就自動停，播完再接回來；把網站收到背景也會停。
+          每一頁都會一直播，聊天和管理中心也是；會員第一次碰到畫面以後才輕輕進來。只有短影音、聽課模式不播。播影片、播聲音檔、用說的、錄音的時候自動停，結束再接回來；把網站收到背景也會停。
         </Text>
       </View>
     </FormBlock>
