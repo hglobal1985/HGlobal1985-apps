@@ -121,12 +121,14 @@ function Look() {
   const x = useDoc((d) => d.course);
   const series = useOptions()?.series.find((s) => s.id === x.series)?.pic ?? null;
   const { why } = useField("cover");
+  const { why: noPhotos } = useField("blockPhotos");
   return (
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
       <Chips label="清單類型" options={[{ key: "mixed", label: "一般" }, { key: "shorts", label: "都是短片" }, { key: "theme", label: "每一筆都是主題" }]} value={x.listType} onChange={(v) => (why ? undefined : desk.field("listType", v))} />
       <View>
         <Check label="教材顯示日期" sub="每一筆寫是哪一天的" value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!why} />
+        <Check label="區塊可以放照片" sub={noPhotos ?? "打開並發布以後，每個區塊都能放活動照片和短片"} value={x.blockPhotos} onChange={(v) => desk.field("blockPhotos", v)} disabled={!!noPhotos} />
       </View>
     </>
   );

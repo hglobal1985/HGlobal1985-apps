@@ -27,6 +27,8 @@ export async function blockPhotos(c: Ctx): Promise<BlockPhotos> {
 /** POST /blocks/:id/photos?info=：內容就是照片本身。 */
 export async function addBlockPhoto(c: Ctx): Promise<{ photo: Photo; undo: UndoInfo }> {
   const b = await editable(c);
+  // 試行的功能：超級管理員在課程的「外觀」打開的卡才能放（杜杜龍 2026-11-24：不可擅自開放其他課程）。
+  if (!b.course.blockPhotos) return fail(409, "photos_off", "這張卡還沒有開放放照片，請超級管理員在「外觀」打開「區塊可以放照片」並發布");
   if ((await photosOf(c, "block", [b.id])).length >= MAX) return fail(409, "photos_full", `一段最多放 ${MAX} 張照片`);
   const p = await newPhoto(c, c.me.id, await c.req.arrayBuffer(), { kind: "block", target: b.id, use: "photo", info: c.q("info") });
   const back = undoable(c, "albums.photo", "已加照片", { drop: p.id, put: null });

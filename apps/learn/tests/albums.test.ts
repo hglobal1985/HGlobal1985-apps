@@ -110,6 +110,8 @@ test("課程區塊的照片：可以改這門課的人才能放；短片有長�
     return { status: r.status, body: (await r.json()) as any };
   };
   assert.equal((await send("partner", `/blocks/${block}/photos`, png(1))).status, 403);
+  assert.equal((await send("super", `/blocks/${block}/photos`, png(1))).body.error?.code ?? "", "photos_off", "沒有打開「區塊可以放照片」的卡不能放");
+  w.env.DB.raw.exec("UPDATE courses SET block_photos = 1 WHERE id = 'c-good'; UPDATE versions SET n = n + 1 WHERE k = 'catalog'");
   const { photo } = (await send("super", `/blocks/${block}/photos`, png(1))).body;
   assert.equal((await send("super", `/photos/${photo.id}/video?seconds=90`, png(2), "video/mp4", "PUT")).body.error.code, "too_long");
   const v = await send("super", `/photos/${photo.id}/video?seconds=12`, png(2), "video/mp4", "PUT");

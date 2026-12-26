@@ -34,7 +34,7 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
         {leading ? <View style={{ marginRight: sp(8) }}>{leading}</View> : null}
         <View style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
           {/* 標題放不下就縮小、再換行，不用「…」（杜杜龍的規定）。 */}
-          <Text role="heading" aria-level={1} bold style={{ color: ink, fontSize: title.length > 16 ? 16 : title.length > 11 ? 18 : 19, lineHeight: title.length > 16 ? 21 : 25 }}>
+          <Text role="heading" aria-level={1} bold lines={title.length < 4 ? 1 : undefined} fixed={big && title.length < 4} style={{ color: ink, fontSize: big && title.length < 4 ? 22 : title.length > 16 ? 16 : title.length > 11 ? 18 : 19, lineHeight: title.length > 16 ? 21 : 25 }}>
             {title}
           </Text>
           {subtitle ? (
