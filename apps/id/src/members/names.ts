@@ -65,14 +65,14 @@ export const linkUplines = (member: string): Stmt =>
        AND NOT EXISTS (SELECT 1 FROM name_links l WHERE l.norm = uplines.norm AND l.state = 'no' AND l.suggest_id = ?)`,
     member, member, member, member, member,
   );
-/** 一批名字各是誰（App 用）。寫法一樣而且只有一位才給編號；不只一位的只說有沒有人已經綁夫妻。找不到的不列。 */
-export async function namesMatch(c: Ctx, names: string[]): Promise<{ list: NameMatch[] }> {
+/** 一批名字各是誰（App 用）。寫法一樣而且只有一位才給編號；不只一位的只說有沒有人已經綁夫妻。找不到的不列。members＝只看已經註冊的會員。 */
+export async function namesMatch(c: Ctx, names: string[], members = false): Promise<{ list: NameMatch[] }> {
   const asked = new Map(names.map((n) => [norm(n), n]).filter(([k]) => k) as [string, string][]);
   const found = await inChunks([...asked.keys()], 90, (part) => rows<{ norm: string; id: string; dist: string; registered: number }>(c.roster, FIND_NAMES(marks(part.length)), ...part));
   const bound = new Set((await inChunks([...new Set(found.map((x) => x.dist))], 90, (part) => rows<{ id: string }>(c.roster, `SELECT id FROM dists WHERE id IN (${marks(part.length)}) AND bound_at IS NOT NULL`, ...part))).map((x) => x.id));
   return {
     list: [...asked].flatMap(([k, name]): NameMatch[] => {
-      const mine = found.filter((x) => x.norm === k);
+      const mine = found.filter((x) => x.norm === k && (!members || x.registered === 1));
       const [one, ...more] = mine;
       return one ? [{ name, id: more.length ? null : one.id, registered: one.registered === 1, coupled: mine.some((x) => bound.has(x.dist)) }] : [];
     }),

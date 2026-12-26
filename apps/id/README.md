@@ -251,7 +251,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `book/drop` | 我（超級管理員） | `{ id, ok: "ok" }` | `{ members }` |
 | `names/list` | 我（超級管理員） | – | `{ list: [{ norm, text, n, kinds, by, suggest, reason, options }], total }` 「這是哪一位」 |
 | `names/decide` | 我（超級管理員） | `{ list: [{ norm, to }] }`，`to`：會員編號、`null` 照原來的字、`"new"` 新增到人名簿 | `{ batch, members, done }` |
-| `names/match` | App | `{ names }` 一次最多 500 個 | `{ list: [{ name, id, registered, coupled }] }`：`id`＝寫法一樣而且只有一位才有；找不到的不列 |
+| `names/match` | App | `{ names, members? }` 一次最多 500 個；`members: true`＝只比對已經註冊的會員 | `{ list: [{ name, id, registered, coupled }] }`：`id`＝寫法一樣而且只有一位才有；找不到的不列 |
 | `names/open` | App | `{ limit? }` | `{ list }` 給 AI 寫建議用 |
 | `names/suggest` | App | `{ list: [{ norm, id, reason }] }` | `{ ok: true }` |
 | `terms/list` | 我（總部） | `{ pool }` | `{ pools, list: [{ term, uses }] }` |

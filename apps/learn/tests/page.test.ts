@@ -34,6 +34,13 @@ test("預覽卡：課程、教材、系列、還沒上架的、沒有這一頁",
   assert.match(none.html, /noindex/);
   assert.match(none.image!, /share-card\.jpg/);
 });
+test("個人頁：本人沒有打開就不給搜尋引擎收錄；打開了才給", async () => {
+  const more = (index: boolean): Domain[] => [{ name: "t-people", tables: {}, card: async (_c, { at }) => (at?.kind === "person" ? { name: "林示範", index } : null) }];
+  const path = `/${(await start()).cards.find((x) => x.id === "partner")!.code}`;
+  assert.match((await open(await start({ more: more(false) }), path)).html, /noindex/);
+  assert.doesNotMatch((await open(await start({ more: more(true) }), path)).html, /noindex/);
+  assert.match((await open(await start(), path)).html, /noindex/, "那一區還沒回答，也先不給");
+});
 test("第一個畫面：這一頁要的資料一起給、標題先寫好、App 的程式檔看得到", async () => {
   const w = await start();
   const x = await open(w, "/night/2026", { who: "partner" });

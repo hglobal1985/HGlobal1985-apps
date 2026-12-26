@@ -8,6 +8,7 @@ import { unitById, unitsList } from "../../kernel/org.ts";
 import { type At, MEMBER_CODE, NOWHERE, type Unit, plain } from "../../shared.ts";
 import { brandPath, centerPath, courseAt, seriesPath, slugKey } from "../catalog/index.ts";
 import type { Catalog, Course, Series } from "../catalog/types.ts";
+import { allOf } from "../people/who.ts";
 
 const decode = (x: string): string => {
   try {
@@ -38,7 +39,7 @@ export async function resolveAt(c: Ctx, path: string, search = ""): Promise<At> 
   const center = (u: Pick<Unit, "id" | "name">): At => at("center", u.id, centerPath(cat, u.id), `/centers/${u.id}`, u.name);
   /** 人物頁：上過台的人用人物編號，其他會員用會員編號；網址本身就是代碼，不用換。 */
   const person = (id: string, own = path): At => {
-    const p = cat.people.get(id) ?? cat.speakers.get(id)?.[0];
+    const p = allOf(cat, id)[0];
     return at("person", p?.id ?? id, own, `/people/${p?.id ?? id}`, p?.name);
   };
   const ask = async (owners: string[]): Promise<At> => {

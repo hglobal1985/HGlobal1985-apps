@@ -234,6 +234,7 @@ test("綁夫妻可以直接給名字：名冊上有的就是他，沒有的加�
   const ask = async (...names: string[]) => (await w.call<{ list: NameMatch[] }>("names/match", { names })).data.list;
   const guest = one<{ display: string }>(w, "SELECT display FROM persons WHERE id = 'p-guest1'").display;
   assert.deepEqual(await ask("林示範", guest, "查無此人"), [{ name: "林示範", id: "partner", registered: true, coupled: true }, { name: guest, id: "p-guest1", registered: false, coupled: false }]);
+  assert.deepEqual((await w.call<{ list: NameMatch[] }>("names/match", { names: ["林示範", guest], members: true })).data.list.map((x) => x.id), ["partner"], "只看已經註冊的");
   const made = await boss.ok<{ undo: { label: string } }>("couples/bind", { a: { name: guest }, b: { name: "新配偶" } });
   assert.equal(made.undo.label, "已綁定為夫妻");
   const [x, y] = await ask(guest, "新配偶");

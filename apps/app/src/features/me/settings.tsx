@@ -9,6 +9,7 @@ import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_STEP } from "@kit/theme/fit.ts";
 import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/music-button.tsx";
+import { isAutoCode } from "@shared/pass.ts";
 import { InstallCard } from "@/shell/install/card.tsx";
 import { SETTING_LINKS } from "./settings-menu.ts";
 
@@ -89,9 +90,9 @@ export default function SettingsPage() {
           </Press>
         ))}
       </View>
-      {viewer ? (
+      {viewer?.code && !isAutoCode(viewer.code) ? (
         <Text variant="caption" tone="muted" center selectable>
-          會員編號 {viewer.code ?? viewer.id}
+          會員編號 {viewer.code}
         </Text>
       ) : null}
     </Screen>
