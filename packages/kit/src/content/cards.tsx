@@ -12,6 +12,7 @@ import { TILE_LABEL, type Tile } from "../../../shared/src/walk/tile.ts";
 import { clock } from "../../../shared/src/time.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { shadow } from "../theme/tokens.ts";
+import { Avatar } from "../ui/avatar.tsx";
 import { today } from "../ui/date-core.ts";
 import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
@@ -191,7 +192,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
         round ? (
           <View style={{ alignItems: "center" }}>
             <View style={{ width: sz(64) }}>
-              <Cover pic={t.pic} title={t.title.slice(0, 2)} tint={t.tint} w={sz(64)} ratio={1} radius={999} />
+              {t.pic ? <Cover pic={t.pic} title={t.title.slice(0, 1)} tint={t.tint} w={sz(64)} ratio={1} radius={999} /> : <Avatar name={t.title} size={64} />}
             </View>
           </View>
         ) : (
