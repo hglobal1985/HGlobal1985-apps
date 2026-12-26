@@ -5,21 +5,28 @@
  */
 import { runsAt } from "../domains/core/festivals.ts";
 import type { Ctx } from "../kernel/ctx.ts";
-import { type Run, runNow } from "../shared.ts";
+import { type Run, runNow, type SkinId } from "../shared.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import type { ShellAssets } from "./types.ts";
 
-/** attr＝寫在 <html> 上的；css＝那一款的顏色；files＝那一款的程式檔（正在過節才先叫瀏覽器抓）；guide＝內建瀏覽器那一頁換成這一段程式。 */
-export type Fest = { attr: string; css: string; files: string[]; guide: string };
-export const NO_FEST: Fest = { attr: "", css: "", files: [], guide: "" };
+/** skin＝現在是哪一款（桌面圖示、預覽圖照它）；attr＝寫在 <html> 上的；css＝那一款的顏色；files＝那一款的程式檔（正在過節才先叫瀏覽器抓）；guide＝內建瀏覽器那一頁換成這一段程式。 */
+export type Fest = { skin: SkinId; attr: string; css: string; files: string[]; guide: string };
+export const NO_FEST: Fest = { skin: "classic", attr: "", css: "", files: [], guide: "" };
 const SOON = 14 * 86_400_000;
 
+const soon = (runs: readonly Run[], now: number): Run[] => runs.filter((r) => r.from < now + SOON);
+export function festAttr(runs: readonly Run[], now: number): string {
+  const near = soon(runs, now);
+  return near.length ? ` data-fest="${esc(JSON.stringify(near.map(({ key, skin, from, to }) => ({ key, skin, from, to }))))}"` : "";
+}
+
 export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app">, now: number): Fest {
-  const near = runs.filter((r) => r.from < now + SOON && a.skins?.[r.skin]);
+  const near = soon(runs, now).filter((r) => a.skins?.[r.skin]);
   if (!near.length) return NO_FEST;
-  const skin = runNow(near, now)?.skin ?? "";
+  const skin = runNow(near, now)?.skin ?? "classic";
   return {
-    attr: ` data-fest="${esc(JSON.stringify(near.map(({ key, skin, from, to }) => ({ key, skin, from, to }))))}"`,
+    skin,
+    attr: festAttr(near, now),
     css: [...new Set(near.map((r) => r.skin))].map((x) => a.skins![x]!.css).join(""),
     files: a.app.skins?.[skin] ?? [],
     guide: a.skins?.[skin]?.guide ?? "",

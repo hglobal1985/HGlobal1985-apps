@@ -19,7 +19,7 @@ export default function InvitePage() {
 function Page() {
   const stats = useApi<InviteStats>("/invite/mine");
   return (
-    <Screen title="邀請夥伴" up="/me" onRefresh={stats.reload}>
+    <Screen title="邀請夥伴" up="/me" crown onRefresh={stats.reload}>
       <MyLink />
       <Cards />
       <Results data={stats.data} fail={stats.fail} reload={stats.reload} />

@@ -11,13 +11,14 @@ import { Air } from "./layer.tsx";
 import { XmasNav } from "./nav.tsx";
 import { SOUND, TUNE } from "./sounds.ts";
 import { XmasTree } from "./tree.tsx";
+import { TRIMS } from "./trims.tsx";
 
 const xmas: Skin = {
   id: "xmas",
   name: "雪夜耶誕",
   kind: "holiday",
   slogan: "下雪的耶誕夜：會飛的雪橇、一閃一閃的燈，按鈕會奏耶誕鈴聲。",
-  look: { ...SITE_LOOK, key: "xmas", light: XMAS_LIGHT, dark: XMAS_DARK, card: { ...SITE_LOOK.card, radius: 20 } },
+  look: { ...SITE_LOOK, key: "xmas", light: XMAS_LIGHT, dark: XMAS_DARK, card: { ...SITE_LOOK.card, radius: 20 }, trim: TRIMS },
   parts: {
     nav: XmasNav,
     gate: lazyPart(() => import("./gate")),

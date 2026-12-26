@@ -4,13 +4,20 @@ import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
 import { Icon, type IconName } from "./icon";
 import { Text } from "./text.tsx";
+import { Trim } from "./trim.tsx";
 
 export function EmptyState({ icon = "hg-seedling", title, body, action, compact }: { icon?: IconName; title: string; body?: string; action?: ReactNode; compact?: boolean }) {
-  const { c, sp, sz } = useTheme();
+  const { c, look, sp, sz } = useTheme();
+  const size = sz(compact ? 52 : 76);
   return (
     <View style={{ alignItems: "center", gap: sp(10), paddingVertical: sp(compact ? 18 : 40), paddingHorizontal: sp(20) }}>
-      <View style={{ width: sz(compact ? 52 : 76), height: sz(compact ? 52 : 76), borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
+      <View style={{ width: size, height: size, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
         <Icon name={icon} size={compact ? 28 : 40} color={c.accentText} />
+        {look.trim ? (
+          <Trim>
+            <look.trim.spot size={size} />
+          </Trim>
+        ) : null}
       </View>
       <Text variant="headline" center>
         {title}

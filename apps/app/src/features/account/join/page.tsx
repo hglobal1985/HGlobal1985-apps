@@ -43,7 +43,7 @@ function Load() {
   if (profile && form.data && came && !done) return <Fillin profile={profile} form={form.data} came={came} back={back} />;
   const bad = fail ?? form.fail;
   return (
-    <Screen title="填寫基本資料" up="/home">
+    <Screen title="填寫基本資料" up="/home" crown>
       {bad && !done ? <ErrorView fail={bad} onRetry={() => Promise.all([reload(), form.reload()])} /> : <SkeletonRows count={5} />}
     </Screen>
   );
@@ -114,6 +114,7 @@ function Fillin({ profile, form, came, back }: { profile: ProfileView; form: For
     <Screen
       title="填寫基本資料"
       up="/home"
+      crown
       gap={20}
       scrollRef={box}
       footer={<Button fullWidth label="完成" sub={left.length ? `還有 ${left.length} 格` : undefined} loading={busy} onPress={() => void send()} />}

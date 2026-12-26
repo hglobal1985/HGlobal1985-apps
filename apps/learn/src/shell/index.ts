@@ -11,13 +11,13 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, movedPath, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, movedPath, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
 import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
-import { festNow, festOf } from "./fest.ts";
+import { festAttr, festNow, festOf } from "./fest.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
@@ -28,18 +28,22 @@ import { type BootData, whoOf } from "./types.ts";
 
 export async function page(c: Ctx, app: App): Promise<Response> {
   if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
-  if (c.env.CLOSED === "1") return down();
+  if (c.env.CLOSED === "1") return down(c);
   // 手機已經有存好的短影音頁：瀏覽器順便來問的這一次，回空的就好。
   if (hasNext(c.url.pathname, c.req.headers)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   try {
     return await open(c, app);
   } catch (e) {
     if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
-    return down();
+    return down(c);
   }
 }
 /** 停機、出錯：整頁「網站正在升級中」，會自己再試；這時候放好的登入 Cookie 照樣帶回去（finish 會加）。 */
-const down = (): Response => new Response(upgradingPage(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "180" } });
+async function down(c: Ctx): Promise<Response> {
+  // 過節時是那一款的樣子；資料庫正忙就不等了，手機自己記得上次看到的日期。
+  const runs = await Promise.race([festNow(c), new Promise<Run[]>((ok) => setTimeout(() => ok([]), 250))]);
+  return new Response(upgradingPage(festAttr(runs, c.ms)), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "180" } });
+}
 /** 轉到自己網站裡的網址：開頭一定只有一條斜線，不可以被帶去別的網站。 */
 const to = (path: string, status: 302 | 308 = 302): Response => redirect(path.replace(/^[/\\]+/, "/"), status, { "cache-control": "no-store" });
 

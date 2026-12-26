@@ -65,7 +65,7 @@ export function Town() {
       </View>
       <View {...act("blink")} style={[{ position: "absolute", top: 0, left: 0, right: 0, height: LIGHTS_H, pointerEvents: "none" }, lightStrip()]} />
       <View style={{ position: "absolute", top: LIGHTS_H + 4, left: sp(14), pointerEvents: "none" }}>
-        <Text bold tone="accent">
+        <Text bold style={{ color: dark ? "#F5C842" : "#A31D28" }}>
           {say.gateTitle}
         </Text>
       </View>

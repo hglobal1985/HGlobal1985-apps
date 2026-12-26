@@ -11,6 +11,7 @@ import { HELPER_NAME, type ChatHelper } from "@shared/chat.ts";
 import { DayPill } from "./bubble.tsx";
 import { clockText, dayText } from "./core.ts";
 import { Helper } from "./face.tsx";
+import { Backdrop } from "./backdrop.tsx";
 import { useChatColors } from "./look.ts";
 import { Scroller } from "./scroll";
 
@@ -26,6 +27,7 @@ export function HelperFrame({ kind, rows, note, empty, fail, onRetry, onTop, tai
   const none = rows && !rows.length && !tail;
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
+      <Backdrop />
       <TopBar title={HELPER_NAME[kind]} up="/chat" leading={<Helper kind={kind} size={36} />} right={right} />
       {top}
       {!rows || none ? (

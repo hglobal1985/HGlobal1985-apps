@@ -22,7 +22,7 @@ export function spanOf(w: When, year: number): readonly [string, string] | null 
   // 跨年的（12/20～1/5）：從這一年開始，到下一年。
   if (w.how === "solar") return [dayOf(year, w.from), dayOf(w.to < w.from ? year + 1 : year, w.to)];
   const day = w.how === "lunar" ? lunarDay(year, w.month, w.day) : nthDay(year, w.month, w.nth, w.week);
-  return day && [addDays(day, -w.before), addDays(day, w.after)];
+  return day ? [addDays(day, -w.before), addDays(day, w.after)] : null;
 }
 /** 還沒結束的、days 天以內會開始的每一檔，照開始的時間排。 */
 export function runsOf(list: readonly Festival[], now: number, days = 120): Run[] {

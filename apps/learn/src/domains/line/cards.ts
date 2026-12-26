@@ -2,14 +2,13 @@
  * LINE 裡的按鈕卡片（Flex Message）。文字最精簡、只寫重點和結果、正面表述，不放小字備註。
  * 按下按鈕，聊天室出現的字和按鈕上的一樣。
  */
-import { LEVEL_PICKS, type LockerLevel, levelText } from "../../shared.ts";
+import { LEVEL_PICKS, type LockerLevel, levelText, PLAIN } from "../../shared.ts";
 import type { LineMessage } from "./api.ts";
 import { type Offer, offerTitle } from "./poster.ts";
 import { undoLabel } from "./summary.ts";
 
-const GREEN = "#0C603C";
-const INK = "#123B2A";
-const LINE = "#CFE0D6";
+/** 過節時送出去之前才換顏色（dress.ts），這裡一律照平常的寫。 */
+const { main: GREEN, ink: INK, line: LINE } = PLAIN.classic;
 type Part = Record<string, unknown>;
 export type Button = { label: string; data: string; main?: boolean };
 

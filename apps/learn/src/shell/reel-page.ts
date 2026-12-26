@@ -47,7 +47,7 @@ function hints(feed: ReelFeed | null): string {
 }
 
 export const reelTop = ({ meta, assets: a, fest = NO_FEST }: Pick<ReelPage, "meta" | "assets" | "fest">): string =>
-  `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta, assets: a, css: a.css + fest.css, dark: true, end: YOUTUBE })}<body>`;
+  `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta, skin: fest.skin, assets: a, css: a.css + fest.css, dark: true, end: YOUTUBE })}<body>`;
 /** 舞台的程式。寫成 module：瀏覽器等整頁都到了才執行，所以排在第一支的前面、後面都可以，但一定要在資料前面。 */
 export const reelJs = (a: Pick<ShellAssets, "js">): string => `<script type="module">${a.js}</script>`;
 /** 查好才有的兩段：第一支、資料。boot 是 null＝資料查不到：舞台和 App 會自己再問。 */

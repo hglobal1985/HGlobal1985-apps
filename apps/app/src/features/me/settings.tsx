@@ -5,10 +5,12 @@ import { errorText } from "@kit/data";
 import { canBuzz } from "@kit/feel";
 import { useSession, signOut } from "@kit/session";
 import { setPrefs, usePrefs } from "@kit/store";
+import { festNow, likeFest } from "@kit/skin";
 import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_MIN, SIZE_STEP } from "@kit/theme/fit.ts";
 import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/music-button.tsx";
+import { skinName } from "@shared/festival.ts";
 import { hasRole } from "@shared/member.ts";
 import { isAutoCode } from "@shared/pass.ts";
 import { InstallCard } from "@/shell/install/card.tsx";
@@ -59,6 +61,7 @@ export default function SettingsPage() {
             onChange={(mode) => setPrefs({ mode })}
           />
         </View>
+        <SkinPick />
       </FormBlock>
       <FormBlock title="聲音和震動">
         <View>
@@ -98,5 +101,32 @@ export default function SettingsPage() {
         </Text>
       ) : null}
     </Screen>
+  );
+}
+/** 佈景：節日的那幾天會自動換上，想換回平常的在這裡按。沒有過節時只有一款，放著給人知道有這個地方。 */
+function SkinPick() {
+  const { sp } = useTheme();
+  const { away } = usePrefs();
+  const run = festNow.use();
+  const on = !!run && !away.includes(run.key);
+  return (
+    <View style={{ gap: sp(6) }}>
+      <Text variant="callout" bold>
+        佈景
+      </Text>
+      {run ? (
+        <SegmentTabs
+          options={[
+            { key: "fest", label: skinName(run.skin), icon: "gift" },
+            { key: "own", label: skinName("classic"), icon: "leaf-outline" },
+          ]}
+          value={on ? "fest" : "own"}
+          onChange={(x) => likeFest(run, x === "fest")}
+        />
+      ) : null}
+      <Text variant="caption" tone="muted">
+        {run ? `${run.title}期間自動換上，過完會自己換回來。` : `現在是「${skinName("classic")}」，過節的時候會自動換新的。`}
+      </Text>
+    </View>
   );
 }

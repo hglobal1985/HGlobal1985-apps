@@ -19,6 +19,7 @@ export const spanOf = (l: Layout, w: number): [number, number] => [Math.floor(-l
 
 export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const k = makePlants(dark);
+  const hills = (dark && g.dusk) || (g.hills.map(k.H) as Garden["hills"]);
   const rnd = seeded(g.seed);
   const [x0, x1] = spanOf(l, w);
   const wide = x1 - x0;
@@ -86,7 +87,7 @@ export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const cloud = `<g transform="translate(38 28)" fill="${dark ? "#2C5560" : "#fff"}" opacity="${dark ? 0.55 : 0.94}"><ellipse rx="37" ry="12"/><circle cx="-14" cy="-9" r="13"/><circle cx="10" cy="-12" r="16"/></g>`;
 
   const layers: Layer[] = [
-    { key: "back", box: [x0, top, wide, GROUND - top], svg: `${dark ? stars(density, 5) + moon : sun}${hill(236, 30, k.H(g.hills[0]))}${far}${hill(272, -20, k.H(g.hills[1]))}${mid}${hill(306, 10, k.H(g.hills[2]))}${behind}` },
+    { key: "back", box: [x0, top, wide, GROUND - top], svg: `${dark ? stars(density, 5) + moon : sun}${hill(236, 30, hills[0])}${far}${hill(272, -20, hills[1])}${mid}${hill(306, 10, hills[2])}${behind}` },
     ...(dark ? [{ key: "stars", box: [x0, top, wide, 215 - top] as Layer["box"], svg: stars(Math.round(density / 3), 9) }] : []),
     { key: "cloud", box: [0, 0, 76, 41], svg: cloud },
     { key: "rear", box: [x0, 172, wide, 170], svg: flush("back0") + flush("backf") },
@@ -103,5 +104,5 @@ export function artOf(g: Garden, dark: boolean, l: Layout, w: number): Art {
   const half = w / l.strip.scale / 2 + 10;
   g.strip(k, planter("strip", 2, 195 - half, 195 + half));
   const strip = ["f", "0", "1"].map((n) => ({ key: `strip${n}`, box: [195 - half, 22, half * 2, 70] as Layer["box"], svg: flush(`strip${n}`) }));
-  return { layers, strip, ground: k.H(g.hills[2]), sky: dark ? g.night : g.sky, petals: g.petals.map(k.F) };
+  return { layers, strip, ground: hills[2], sky: dark ? g.night : g.sky, petals: g.petals.map(k.F) };
 }

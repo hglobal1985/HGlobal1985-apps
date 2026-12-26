@@ -33,7 +33,11 @@ export const kindsMap = (chunks) => partsIn(chunks, /\blocker:\w+\(\(\)=>r\(d\[/
 /** 別款佈景要先抓的檔：那一款自己的，加上首頁先看到的三塊。沒有就是空的。 */
 export function skinsMap(entry, chunks, ids) {
   return Object.fromEntries(ids.map((id) => {
-    const own = partsIn([entry], new RegExp(`\\b${id}:\\w+\\(\\(\\)=>r\\(d\\[`))[id] ?? [];
+    // 佈景名單（packages/kit/src/skin/registry.ts）：只有一款時，壓縮過的寫法會多包一層。
+    const mark = new RegExp(`\\b${id}:[^,;]{0,12}\\(\\)=>r\\(d\\[\\d+\\]\\)\\(d\\[(\\d+)\\],d\\.paths\\)`);
+    const at = entry.search(mark);
+    if (at < 0) throw new Error(CHANGED);
+    const own = segment(entry, at).files(Number(mark.exec(entry)[1]));
     const parts = partsIn(chunks, new RegExp(`\\bid:"${id}",name:[^}]{1,120}slogan:`));
     return [id, [...new Set([...own, ...(parts.home ?? []), ...(parts.today ?? []), ...(parts.continue ?? [])])]];
   }));

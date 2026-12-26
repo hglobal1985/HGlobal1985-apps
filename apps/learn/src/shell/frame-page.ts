@@ -60,6 +60,6 @@ export function frameTop(o: Omit<FramePage, "boot" | "who" | "ua">): string {
   const first = !!tab && TABS.some((t) => t.key === tab && t.path === path);
   const hints = early("style", a.app.css) + early("script", [...a.app.js, ...fest.files]);
   const frame = frameHtml({ tab, title: o.title ?? (first ? TAB_TITLE[tab!] : o.meta.title), sub: o.sub, back: o.back ?? !first, skeleton: o.skeleton ?? skeletonOf(path, tab), unread: o.unread });
-  return `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta: o.meta, assets: a, css: a.frameCss + fest.css, hints })}<body><div id="root"></div>${frame}`;
+  return `<!DOCTYPE html><html lang="zh-Hant"${fest.attr}>${headHtml({ meta: o.meta, skin: fest.skin, assets: a, css: a.frameCss + fest.css, hints })}<body><div id="root"></div>${frame}`;
 }
 export const framePage = (o: FramePage): string => frameTop(o) + frameRest(o);

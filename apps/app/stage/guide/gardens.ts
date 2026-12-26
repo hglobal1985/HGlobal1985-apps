@@ -11,6 +11,7 @@ export type Garden = {
   /** 天空漸層（白天／夜晚），上到下。 */ sky: [string, string];
   night: [string, string];
   /** 三層山丘，遠到近；最近那一層也是畫面下半部的草地。 */ hills: [string, string, string];
+  /** 晚上的三層山丘；沒給就把白天的壓暗。 */ dusk?: [string, string, string];
   frame: string;
   door: string;
   path: string;

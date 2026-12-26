@@ -9,6 +9,7 @@ import { choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashText,
 import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
 import { viewFile } from "@/features/files/view.ts";
+import { Backdrop } from "./backdrop.tsx";
 import { Bubble, DayPill, NewLine, type Acts } from "./bubble.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { countWord, isHq, peerTitle, quoteOf, type Out } from "./core.ts";
@@ -168,6 +169,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
 
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
+      <Backdrop />
       {find ? (
         <FindBar conv={conv} sec={sec} find={find} onFind={setFind} onJump={(seq) => void jump(seq, false)} part="top" />
       ) : (

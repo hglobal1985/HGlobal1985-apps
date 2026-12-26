@@ -6,6 +6,8 @@ import type { Base } from "../../kernel/base.ts";
 import type { Env } from "../../kernel/env.ts";
 import { net } from "../../kernel/net.ts";
 import { lineOutText, logLine } from "../chat/line-log.ts";
+import { skinAt } from "../core/festivals.ts";
+import { dress } from "./dress.ts";
 
 const API = "https://api.line.me/v2/bot";
 const DATA = "https://api-data.line.me/v2/bot";
@@ -32,8 +34,8 @@ export type To = { line: string; token?: string };
  * 卡片被退回時改成只回第一則文字（被退回的不會用掉這次機會）。
  */
 export async function reply(b: Base, to: To, list: LineMessage[]): Promise<void> {
-  const messages = list.slice(0, 5);
-  if (!messages.length) return;
+  if (!list.length) return;
+  const messages = dress(list.slice(0, 5), await skinAt(b));
   const send = async (m: LineMessage[]): Promise<{ ok: boolean; status: number; why: string }> => {
     if (!to.token || !b.env.LINE_CHANNEL_ACCESS_TOKEN) return { ok: true, status: 0, why: "" };
     const res = await lineCall(b.env, "/message/reply", { method: "POST", json: { replyToken: to.token, messages: m }, ms: 5000 }).catch(() => null);

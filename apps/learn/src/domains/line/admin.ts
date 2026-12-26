@@ -6,12 +6,13 @@ import { row, rows } from "../../kernel/db.ts";
 import type { Watch } from "../../kernel/sources.ts";
 import { saveSetting } from "../../kernel/setting.ts";
 import { personRow } from "../admin/people.ts";
+import { skinAt } from "../core/festivals.ts";
 import { split } from "./errors.ts";
 import { menuRow, menuState, redoMenu } from "./menu.ts";
 
 export async function linePage(c: Ctx): Promise<LineAdmin> {
-  const [set, menu, sum] = await Promise.all([
-    c.settings("line"), menuRow(c),
+  const [set, menu, skin, sum] = await Promise.all([
+    c.settings("line"), menuRow(c), skinAt(c),
     row<{ bound: number; wait: number; held: number; fail: number }>(
       c.db,
       `SELECT (SELECT COUNT(*) FROM line_binds) AS bound, SUM(state IN ('wait', 'doing')) AS wait, SUM(state = 'hold') AS held, SUM(state = 'fail') AS fail FROM line_inbox WHERE created_at >= ?`, iso(c.ms - 7 * 86_400_000),
@@ -19,7 +20,7 @@ export async function linePage(c: Ctx): Promise<LineAdmin> {
   ]);
   return {
     ready: { id: !!c.env.LINE_BOT_ID, secret: !!c.env.LINE_CHANNEL_SECRET, token: !!c.env.LINE_CHANNEL_ACCESS_TOKEN },
-    menu: menuState(menu), bound: sum?.bound ?? 0, inbox: { wait: sum?.wait ?? 0, held: sum?.held ?? 0, fail: sum?.fail ?? 0 }, replies: set.replies, undoDays: set.undoDays,
+    menu: menuState(menu, skin), bound: sum?.bound ?? 0, inbox: { wait: sum?.wait ?? 0, held: sum?.held ?? 0, fail: sum?.fail ?? 0 }, replies: set.replies, undoDays: set.undoDays,
     hook: `${SITES.learn}/api/v2/line/webhook`,
   };
 }

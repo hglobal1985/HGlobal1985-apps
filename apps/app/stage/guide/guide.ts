@@ -18,7 +18,7 @@ import { ENTER, TITLE } from "./words.ts";
  */
 export type GuideOptions = { /** 指定花園（不給就每次隨機）。 */ garden?: string; /** 強制淺色或深色（不給就跟著手機）。 */ look?: "light" | "dark"; /** 後台看用：按了只播動畫、不真的打開。 */ demo?: boolean; /** 某一款佈景的：不抽花園，用這一座。 */ skin?: GuideSkin };
 /** 佈景可以換的：花園、多幾條樣式、飄下來的東西（自己的樣子、幾片）、飛來飛去的（平常是蝴蝶和螢火蟲）。w、h＝整個畫面多大，u＝放大幾倍。 */
-export type GuideSkin = { garden: Garden; css: string; petal?: { path: string; n: number }; life?: (dark: boolean, at: { w: number; u: number; sky: string }) => string };
+export type GuideSkin = { garden: Garden; css: string; petal?: { path: (i: number) => string; n: number }; life?: (dark: boolean, at: { w: number; u: number; sky: string }) => string };
 
 const STUCK_MS = 2600; // 過這麼久還停在這一頁＝沒有成功打開
 const TRY_KEY = "hg:open-guide:try";
@@ -155,7 +155,7 @@ export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => vo
     }
     const rnd = seeded(garden.seed + 7);
     const petal = (i: number) =>
-      `<div class="og-pt" style="left:${px((0.08 + rnd() * 0.95) * w)};top:${Y(l.skyY - 20)};animation-delay:-${(i * 1.9).toFixed(1)}s;animation-duration:${(9 + rnd() * 4).toFixed(1)}s"><svg width="${px(12 * l.u)}" height="${px(10 * l.u)}" viewBox="0-6 12 12"><path d="${opts.skin?.petal?.path ?? "M0 0C5-7 12-4 10 3C8 8 2 8 0 0Z"}" fill="${art.petals[i % art.petals.length]}"/></svg></div>`;
+      `<div class="og-pt" style="left:${px((0.08 + rnd() * 0.95) * w)};top:${Y(l.skyY - 20)};animation-delay:-${(i * 1.9).toFixed(1)}s;animation-duration:${(9 + rnd() * 4).toFixed(1)}s"><svg width="${px(12 * l.u)}" height="${px(10 * l.u)}" viewBox="0-6 12 12"><path d="${opts.skin?.petal?.path(i) ?? "M0 0C5-7 12-4 10 3C8 8 2 8 0 0Z"}" fill="${art.petals[i % art.petals.length]}"/></svg></div>`;
     const firefly = () =>
       `<div class="og-ff" style="left:${px(rnd() * w)};top:${Y(160 + rnd() * 210)};width:${px(3.4 * l.u)};height:${px(3.4 * l.u)};animation-delay:-${(rnd() * 6).toFixed(1)}s;animation-duration:${(4 + rnd() * 3).toFixed(1)}s"></div>`;
     const butterfly = (i: number, c: string) =>

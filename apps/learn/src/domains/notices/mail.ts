@@ -4,7 +4,7 @@
  */
 import type { Base } from "../../kernel/base.ts";
 import { inChunks, run, st } from "../../kernel/db.ts";
-import { iso, SITES, twDay } from "../../shared.ts";
+import { iso, PLAIN, type PlainLook, SITES, skinFile, type SkinId, twDay } from "../../shared.ts";
 import { recordIncident } from "./incident.ts";
 
 export type Mail = { subject: string; text: string; html: string; headers?: Record<string, string> };
@@ -52,15 +52,19 @@ export async function mailsOf(b: Base, members: string[]): Promise<Map<string, s
 }
 
 // ───────── 版型：米色底、寬 600、手機滿版，全站的信都用這一份 ─────────
-export const mailButton = (label: string, href: string): string =>
-  `<a href="${esc(href)}" style="display:inline-block;background:#0c603c;color:#ffffff;text-decoration:none;font-weight:700;font-size:17px;line-height:1.3;padding:13px 24px;border-radius:12px">${esc(label)}</a>`;
+/** 平常的樣子；過節時每週學習報告換成那一款的（杜杜龍 2026-12-27）。 */
+const PLAIN_MAIL = PLAIN.classic;
+export const mailButton = (label: string, href: string, look: PlainLook = PLAIN_MAIL): string =>
+  `<a href="${esc(href)}" style="display:inline-block;background:${look.main};color:#ffffff;text-decoration:none;font-weight:700;font-size:17px;line-height:1.3;padding:13px 24px;border-radius:12px">${esc(label)}</a>`;
 export const mailBox = (inner: string): string => `<div style="background:#ffffff;border:1px solid #e3e0d5;border-radius:14px;padding:18px;margin:0 0 14px">${inner}</div>`;
-export function mailFrame(inner: string, footer: string): string {
+export function mailFrame(inner: string, footer: string, skin: SkinId = "classic"): string {
+  const look = PLAIN[skin];
+  const top = look.top ? `<img src="${SITES.learn}/skins/${skin}/${look.top}?v=1" width="572" alt="" style="display:block;width:100%;height:auto;border-radius:14px;margin:0 0 14px">\n` : "";
   return `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#f8f6ef;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:#1b2a22">
+<body style="margin:0;background:${look.back};font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:#1b2a22">
 <div style="max-width:600px;margin:0 auto;padding:20px 14px 28px">
-<div style="font-size:16px;font-weight:800;color:#0c603c;padding:2px 4px 14px"><img src="${SITES.learn}/icon-192.png?v=2" width="28" height="28" alt="" style="vertical-align:middle;border-radius:7px;margin-right:8px">寰宇行動大學</div>
-${inner}
+<div style="font-size:16px;font-weight:800;color:${look.main};padding:2px 4px 14px"><img src="${SITES.learn}${skinFile(skin, "icon-192.png")}" width="28" height="28" alt="" style="vertical-align:middle;border-radius:7px;margin-right:8px">寰宇行動大學</div>
+${top}${inner}
 <div style="font-size:13px;line-height:1.7;color:#7a7f78;padding:10px 4px 0">${footer}</div>
 </div></body></html>`;
 }

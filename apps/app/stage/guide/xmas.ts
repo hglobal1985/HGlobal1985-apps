@@ -65,6 +65,13 @@ const cap = (() => {
 /** 門裡的耶誕樹（最大的那一棵）。 */
 const tree = `<g transform="translate(180 306) scale(.92) translate(-96 -133)">${xmasTree(5).map((x) => `<path d="${x.d}" fill="${x.fill ?? "none"}"${x.line ? ` stroke="${x.line}"` : ""}/>`).join("")}</g>`;
 
+/** 一片六角雪花（填滿的一條路徑，中心在 6,0）。 */
+const FLAKE = Array.from({ length: 6 }, (_, i) => {
+  const a = (i * Math.PI) / 3;
+  const at = (r: number, side: number) => `${(6 + Math.sin(a) * r + Math.cos(a) * side).toFixed(2)} ${(-Math.cos(a) * r + Math.sin(a) * side).toFixed(2)}`;
+  return `M${at(0, -0.45)}L${at(6, -0.45)} ${at(6, 0.45)} ${at(0, 0.45)}ZM${at(3, 0)}L${at(4.9, 1.9)} ${at(5.5, 1.3)} ${at(3.9, 0)} ${at(5.5, -1.3)} ${at(4.9, -1.9)}Z`;
+}).join("");
+
 const garden = make(
   {
     key: "xmas",
@@ -72,11 +79,12 @@ const garden = make(
     sky: ["#B4D3EA", "#EAF3FA"],
     night: ["#0B1B30", "#21486A"],
     hills: ["#D5E4EF", "#E4EEF6", "#F6FAFD"],
+    dusk: ["#24415F", "#305478", "#3E6890"],
     frame: "#8C2A33",
     door: "#1F6B45",
     path: "#EAD9B8",
     vine: { step: 2, draw: (_, i) => `<circle r="8" fill="${bulb(i >> 1)}" opacity=".3"/><circle r="4.4" fill="${bulb(i >> 1)}"/><circle cx="-1.4" cy="-1.4" r="1.2" fill="#fff" opacity=".8"/>` },
-    petals: ["#FFFFFF", "#8FBBDB", "#C9E0F0", "#FFFFFF", "#7FB0D4"],
+    petals: ["#FFFFFF", "#9CC4E0", "#D8E9F5", "#FFFFFF", "#8AB8DA"],
     cap,
     sprout: tree,
     grass: drift,
@@ -92,7 +100,7 @@ const garden = make(
 );
 export const XMAS_GUIDE: GuideSkin = {
   garden,
-  petal: { path: "M6-6a6 6 0 1 0 .01 0z", n: 22 },
+  petal: { path: (i) => (i % 3 ? FLAKE : "M6-3a3 3 0 1 0 .01 0z"), n: 24 },
   life: (_, { w, u, sky }) => `<div class="og-san" style="top:${sky};width:${w}px"><div style="width:${n1(150 * Math.min(u, 1.5))}px;height:${n1(44 * Math.min(u, 1.5))}px">${SLEIGH}</div></div>`,
   css: `${XMAS_MOVES}
 .og-go{background:#C8303B;box-shadow:0 6px 16px rgba(200,48,59,.35)}.og-go:before{border-color:#E5484F}.og-dk .og-go{background:#D43B45;color:#fff;box-shadow:0 5px 20px rgba(229,72,79,.4)}.og-dk .og-go:before{border-color:#F5C842}

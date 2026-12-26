@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cellAt, pagesIn, roomAt, roomPath, roomsOf } from "@/features/admin/rooms.ts";
@@ -36,7 +36,13 @@ test("後台頁登記：代碼不重複、網址都在 /admin 底下、每一頁
   }
 });
 
+const root = fileURLToPath(new URL("../../../", import.meta.url).href);
+const names = readFileSync(`${root}packages/kit/src/ui/icons/names.ts`, "utf8");
+test("程式裡寫到的 ph- 圖示都真的有這張圖（寫錯名字，畫面上會是空白）", () => {
+  for (const dir of ["packages/shared/src", "packages/kit/src", "apps/app/src", "apps/learn/src"])
+    for (const f of readdirSync(root + dir, { recursive: true, encoding: "utf8" }).filter((x) => /\.tsx?$/.test(x) && !x.includes("ui/icons/")))
+      for (const [, name] of readFileSync(`${root}${dir}/${f}`, "utf8").matchAll(/"(ph-[a-z0-9-]+)"/g)) assert.ok(names.includes(`"${name}"`), `${dir}/${f}：沒有 ${name}`);
+});
 test("每一頁登記的圖示都真的有這張圖", () => {
-  const names = readFileSync(fileURLToPath(new URL("../../../packages/kit/src/ui/icons/names.ts", import.meta.url).href), "utf8");
   for (const p of PAGES) if (p.icon) assert.ok(names.includes(`"${p.icon}"`), `${p.code}：沒有 ${p.icon}`);
 });

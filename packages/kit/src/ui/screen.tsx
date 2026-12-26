@@ -18,6 +18,7 @@ import { usePageTitle } from "./page-title";
 import { ScrollBox, useScrollBox } from "./scroll-box.ts";
 import { PullRefresh } from "./pull-refresh";
 import { TopBar, type TopBarProps } from "./top-bar.tsx";
+import { Trim } from "./trim.tsx";
 
 export type ScreenProps = {
   title: string;
@@ -42,6 +43,8 @@ export type ScreenProps = {
   fab?: ReactNode;
   /** 浮在內容上面的一條（勾了很多個時的深色長條）：沒有白底；內容最下面會多留位置，不會被蓋住。 */
   float?: ReactNode;
+  /** 過節時最上面加一塊佈景的背景（成就、排行榜、邀請頁）；平常沒有。不佔位置。 */
+  crown?: boolean;
   /** 內容多寬：read 適合閱讀（預設）；wide 卡片牆；full 滿版。 */
   width?: "read" | "wide" | "full";
   /** 內容之間的間隔；預設 14。 */
@@ -59,8 +62,8 @@ export type ScreenProps = {
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
-  const { c, sz, sp } = useTheme();
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, crown, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
+  const { c, look, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom, typing } = useVisible();
@@ -105,6 +108,11 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
                   onScroll?.(y);
                 }}
               >
+                {crown && look.trim ? (
+                  <Trim>
+                    <look.trim.crown />
+                  </Trim>
+                ) : null}
                 {onRefresh ? <PullRefresh onRefresh={onRefresh} box={box.ref} /> : null}
                 {hero}
                 {body}

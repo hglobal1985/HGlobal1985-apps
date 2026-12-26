@@ -60,8 +60,11 @@ turn();
 for (const k of ["resize", "orientationchange"]) addEventListener(k, turn);
 night.addEventListener?.("change", turn);
 
-// ⑧ 時間用手機的：存在手機裡的舊頁，過了節也會自己換回來。
+// ⑧ 時間用手機的：存在手機裡的舊頁，過了節也會自己換回來。也存一份給「沒有網路」那一頁用（apps/learn/src/shell/down.ts）。
 try {
+  const fest = root.dataset.fest;
+  if (fest) localStorage.setItem("hg:fest", fest);
+  else localStorage.removeItem("hg:fest");
   const skin = skinFor(JSON.parse(root.dataset.fest ?? "[]") as Run[], Array.isArray(prefs?.away) ? (prefs.away as string[]) : [], Date.now());
   if (skin !== "classic") root.dataset.skin = skin;
 } catch {

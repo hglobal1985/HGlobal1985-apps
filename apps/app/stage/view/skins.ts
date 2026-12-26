@@ -6,15 +6,15 @@
 import { LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
 import { XMAS_HAT_ON } from "../../../../packages/shared/src/skins/xmas-moves.ts";
 import { HAT, SLEIGH } from "../../../../packages/shared/src/skins/xmas-pics.ts";
+import { coverArt, picUrl as pic, snowy } from "../../../../packages/shared/src/skins/xmas-trims.ts";
 import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "../../../../packages/shared/src/skins/xmas-sky.ts";
 import { treeXmasSvg } from "./tree-xmas.ts";
 
-const pic = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/ (?:style|class|data-x)="[^"]*"/g, ""))}")`;
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
-/** 一塊 180×180 的雪，上下左右接得起來：整片往下移一塊的高度，看起來就是一直在下雪。 */
-const snowy = (n: number, seed: number, r: number): string => {
-  const at = (i: number, k: number) => Math.abs(Math.sin((i + 1) * k + seed) * 43758.5) % 1;
-  return pic(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">${Array.from({ length: n }, (_, i) => `<circle cx="${Math.round(8 + at(i, 12.9) * 164)}" cy="${Math.round(8 + at(i, 78.2) * 164)}" r="${(r + at(i, 39.4) * r).toFixed(1)}" fill="#fff"/>`).join("")}</svg>`);
+const art = (dark: boolean): string => {
+  const a = coverArt(dark);
+  const [src, size, at, how] = [a.backgroundImage.split(/,(?=url)/), a.backgroundSize.split(","), a.backgroundPosition.split(","), a.backgroundRepeat.split(",")];
+  return src.map((x, i) => `${x} ${at[i]}/${size[i]} ${how[i]}`).join(",");
 };
 
 /** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
@@ -30,6 +30,12 @@ const xmas: StageSkin = {
 ${XMAS_HAT_ON}
 [data-skin=xmas] .sh{--bg:${L.background};--ln:${L.border};--tk:${L.track};--sm:${L.surfaceMuted};--kb:${L.surfaceMuted}}.d[data-skin=xmas] .sh{--bg:${D.background};--sf:${D.surface};--ln:${D.border};--tk:${D.track};--sm:${D.surfaceMuted};--kb:${D.surfaceMuted}}
 [data-skin=xmas] .cd,[data-skin=xmas] .kc,[data-skin=xmas] .cr>a{border-radius:20px}
+[data-skin=xmas] .tc:before{content:"";position:absolute;inset:0;z-index:-1;background:${art(false)}}.d[data-skin=xmas] .tc:before{background:${art(true)}}[data-skin=xmas] .tc{z-index:0}
+[data-skin=xmas] .gd{background:linear-gradient(#0B1B30,#1B4059 60%,#3A6E92)}[data-skin=xmas] .gd>div{position:relative;z-index:1}[data-skin=xmas] .gd a{border-radius:18px;background:#17324A;box-shadow:0 0 0 2px #ffffff2b}
+[data-skin=xmas] .gd a>div{position:relative}[data-skin=xmas] .gd a>div:after{content:"";position:absolute;left:0;right:0;top:0;height:9px;background:${strip(SNOW)}}
+[data-skin=xmas] .gd a:nth-child(4n+1){box-shadow:0 0 0 2px #C8303B}[data-skin=xmas] .gd a:nth-child(4n+2){box-shadow:0 0 0 2px #2F8A5B}[data-skin=xmas] .gd a:nth-child(4n+3){box-shadow:0 0 0 2px #F5C842}[data-skin=xmas] .gd a:nth-child(4n){box-shadow:0 0 0 2px #4A90C2}
+[data-skin=xmas] .gd:before,[data-skin=xmas] .gd:after{content:"";position:absolute;pointer-events:none;left:0;right:0}[data-skin=xmas] .gd:before{top:-180px;bottom:0;background:${snowy(9, 3, 1.6)}}
+[data-skin=xmas] .gd:after{bottom:0;height:60px;background:${pic(XMAS_HILLS)} 0 100%/100% 100% no-repeat}
 svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas] .tr>svg:first-child:not(:last-child),[data-skin=xmas] .tg>svg:first-child:not(:last-child){display:none}
 [data-skin=xmas] .nt{--pc:#F5C842;position:relative;overflow:hidden;background:${XMAS_NIGHT};color:#fff}[data-skin=xmas] .nt>*{position:relative}[data-skin=xmas] .nt .m{color:#fff}
 [data-skin=xmas] .nt:before{content:"";position:absolute;inset:0;background:${strip(LIGHTS)},${pic(XMAS_MOON)} right 10px top 6px/56px 56px no-repeat,${pic(XMAS_STARS)} 0 0/100% 90px no-repeat,${pic(XMAS_HILLS)} 0 100%/100% 40px no-repeat}
@@ -43,7 +49,7 @@ svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas]
 [data-skin=xmas] .pm:before,[data-skin=xmas] .pm:after{content:"";position:absolute;z-index:1;pointer-events:none;left:0;right:0;top:-180px;bottom:0;background:${snowy(9, 3, 1.6)}}
 [data-skin=xmas] .pm:after{background-image:${snowy(6, 8, 2.6)};background-position:70px 30px}
 [data-skin=xmas] .pm h2:before{content:"";position:absolute;left:0;top:-62px;width:128px;height:38px;background:url(__SLEIGH__) 0 0/100% 100% no-repeat;transform:translateX(-140px)}
-@media(prefers-reduced-motion:no-preference){[data-skin=xmas] .pm.cu:before{animation:xfl 9s linear infinite}[data-skin=xmas] .pm.cu:after{animation:xfl 5.5s linear infinite}@keyframes xfl{to{transform:translateY(180px)}}
+@media(prefers-reduced-motion:no-preference){[data-skin=xmas] .pm.cu:before,[data-skin=xmas] .gd.cu:before{animation:xfl 9s linear infinite}[data-skin=xmas] .pm.cu:after{animation:xfl 5.5s linear infinite}@keyframes xfl{to{transform:translateY(180px)}}
 [data-skin=xmas] .pm.cu h2:before{animation:xsl 11s linear 1.2s infinite}@keyframes xsl{0%{transform:translate(-140px,26px) rotate(-6deg)}30%{transform:translate(38vw,0) rotate(-1deg)}60%,100%{transform:translate(110vw,20px) rotate(5deg)}}}
 `,
 };

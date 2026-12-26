@@ -41,3 +41,9 @@ export const TOWN = (dark: boolean): string => {
 export const HOLLY = wrap(40, 26, '<path d="M19 13C15 5 8 9 5 3 4 9-1 11 1 15c4 0 5 5 10 4 4 0 7-2 8-6z" fill="#27794F"/><path d="M21 13c4-8 11-4 14-10 1 6 6 8 4 12-4 0-5 5-10 4-4 0-7-2-8-6z" fill="#2F8A5B"/><path d="M18 13L4 11M22 13l14-2" stroke="#1F5C3B" stroke-width="1"/><circle cx="17" cy="16" r="4" fill="#C8303B"/><circle cx="24" cy="16" r="4" fill="#D43B45"/><circle cx="20.500" cy="10.500" r="4" fill="#E5484F"/><circle cx="19.300" cy="9.300" r="1.100" fill="#fff" opacity=".8"/>');
 /** 大蝴蝶結。 */
 export const BOW = wrap(60, 44, '<path d="M28 20L14 42l7-3 3 5 8-20zM32 20l14 22-7-3-3 5-8-20z" fill="#A31D28"/><path d="M30 17C20-2 2 0 3 14c1 14 18 12 27 3z" fill="#D43B45"/><path d="M30 17C40-2 58 0 57 14c-1 14-18 12-27 3z" fill="#D43B45"/><path d="M27 16C20 6 10 7 9 13M33 16c7-10 17-9 18-3" stroke="#8E1620" stroke-width="1.400" fill="none"/><circle cx="30" cy="17" r="6" fill="#E5484F"/>');
+/** 遠遠的雪丘和樹林：墊在聊天室的字後面，顏色很淡。 */
+export const XMAS_WOODS = (dark: boolean): string => {
+  const [far, near] = dark ? ["#1B3346", "#234056"] : ["#C9DDEB", "#EAF3F9"];
+  const trees = [-250, -196, -120, -58, 6, 60, 118, 178, 240, 306, 352, 420, 486, 560, 622].map((x, i) => pine(x, 74 + (i % 3) * 7, 0.62 + (i % 4) * 0.15)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-270 0 930 130" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" style="display:block"><path d="M-270 80Q-150 34-20 66T200 58T430 52T660 70V130H-270z" fill="${far}"/><g opacity="${dark ? 0.55 : 0.4}">${trees}</g><path d="M-270 104Q-110 72 60 94T360 86T660 98V130H-270z" fill="${near}"/></svg>`;
+};
