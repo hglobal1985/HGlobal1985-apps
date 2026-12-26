@@ -24,6 +24,7 @@ export const without = (doc: StudioDoc, ids: ReadonlySet<string>): StudioDoc => 
  * 連同目的地那一張，一次最多 PUBLISH_MAX 張卡。能不能動來源的卡由呼叫的人先確認。
  */
 export async function gather(c: Ctx, from: readonly { course: string; title: string; ids: readonly string[] }[], to: { course: string; block: string }, copy: boolean): Promise<{ moved: number; undo: UndoInfo | null }> {
+  if (!to.course) return fail(400, "bad_input", "請先選要放到哪一張卡");
   const block = to.block === FULL ? "" : to.block;
   // 每一張卡拿出來的教材：存的時候撞到別人會重新讀一次、再算一次，所以照卡片記。
   const took = new Map<string, LessonDoc[]>();

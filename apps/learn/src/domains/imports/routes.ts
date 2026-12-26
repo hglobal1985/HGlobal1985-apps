@@ -33,8 +33,8 @@ function clean(b: Partial<SyncEdit>): SyncEdit {
   return { label: String(b.label ?? "").trim().slice(0, 60), block: typeof b.block === "string" ? b.block.slice(0, 40) : "", rule: cleanSync(b.rule), every, weekday: every >= 7 && Number.isInteger(wd) && wd >= 0 && wd <= 6 ? wd : null };
 }
 
-/** 「每個月開一門課」會自己開新的課直接上架，不只是動這張卡，所以只有管理中心可以打開；本來就開著的，改別的設定時照舊。 */
-const mayMonthly = (c: Ctx, now: SyncEdit["rule"], was = false): void => void (now.monthly && !was && !canPage(c.viewer, "imports") && fail(403, "forbidden", "「每個月開一門課」要請總部在管理中心的「匯入」設定"));
+/** 「每個月開一門課」會自己開新的課直接上架，不只是動這張卡，所以只有超級管理員可以打開；本來就開著的，改別的設定時照舊。 */
+const mayMonthly = (c: Ctx, now: SyncEdit["rule"], was = false): void => void (now.monthly && !was && !canPage(c.viewer, "imports") && fail(403, "forbidden", "「每個月開一門課」只有超級管理員可以打開"));
 
 /** 讀一份清單給人看（還沒加進去）；course＝要加進哪一張卡，會標出「這張卡加過又刪掉的」。 */
 async function read(c: Ctx): Promise<FoundList> {

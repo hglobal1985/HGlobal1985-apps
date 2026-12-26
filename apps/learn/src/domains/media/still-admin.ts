@@ -3,6 +3,7 @@ import type { CoverRulesBoard } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, st, write } from "../../kernel/db.ts";
+import { fail } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type Routes, get, post } from "../../kernel/router.ts";
 import { MAX_TRIES } from "./stills.ts";
@@ -38,7 +39,8 @@ async function board(c: Ctx): Promise<CoverRulesBoard> {
 }
 /** 抓不到的再試一次；不給 id＝全部。一輪最多抓 20 張，其他的接著排。 */
 async function again(c: Ctx): Promise<{ n: number }> {
-  const id = (await c.body<{ id?: string }>()).id;
+  const { id } = await c.body<{ id?: string }>();
+  if (id !== undefined && typeof id !== "string") return fail(400, "bad_input", "請重新整理後再按一次");
   const [n] = await write(c.db, [
     st(c.db, `UPDATE lessons SET still_due = ?, still_tries = 0 WHERE ${STUCK}${id ? " AND id = ?" : ""}`, c.now, MAX_TRIES, ...(id ? [id] : [])),
     audit(c, "lesson.still", "lesson", id ?? "", id ? "再抓一次封面畫面" : "抓不到畫面的全部再試一次"),

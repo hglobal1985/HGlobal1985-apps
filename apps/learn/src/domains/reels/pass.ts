@@ -43,7 +43,7 @@ export async function atOf(env: Env, lesson: string, start: number): Promise<str
   return p ? `${start}-${p}` : String(start);
 }
 export function readAt(at: string | null | undefined): { start: number; pass: string | null } | null {
-  const m = /^(\d{1,6})(?:-([a-z0-9]{0,12}))?$/i.exec((at ?? "").trim());
+  const m = /^(\d{1,6})(?:-([a-z0-9]{0,12}))?$/i.exec(typeof at === "string" ? at.trim() : "");
   return m ? { start: Number(m[1]), pass: m[2]?.toLowerCase() || null } : null;
 }
 
