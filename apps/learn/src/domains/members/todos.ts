@@ -33,8 +33,8 @@ export function reviewCards(list: readonly Review[]): Todo[] {
         h.platinum && `上手白金：${h.platinum}`, h.diamond && `上手鑽石：${h.diamond}`, h.spouse && `配偶：${h.spouse}`,
       ]),
       buttons: [
-        { label: "通過", path: "/id/review/decide", body: { ids, ok: true }, tone: "main" as const },
-        { label: "退回", path: "/id/review/decide", body: { ids, ok: false }, tone: "no" as const, ask: { field: "why", hint: "退回的原因（他會看到）" } },
+        { label: "通過", path: "/id/review/decide", body: { ids, ok: true }, tone: "main" as const, many: true as const },
+        { label: "退回", path: "/id/review/decide", body: { ids, ok: false }, tone: "no" as const, many: true as const, ask: { field: "why", hint: "退回的原因（他會看到）" } },
       ],
     };
   });

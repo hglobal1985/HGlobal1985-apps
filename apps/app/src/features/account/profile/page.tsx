@@ -8,9 +8,9 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Avatar, Card, ErrorView, FormBlock, Icon, type IconName, ListRow, MemberOnly, personHref, Pill, Press, Screen, SkeletonRows, Text } from "@kit/ui";
 import type { FormView, ProfileView } from "@shared/id-api.ts";
+import AvatarSheet from "../avatar-sheet.tsx";
 import { useForm, useProfile } from "../data.ts";
 import { LifeChartView } from "../life-chart.tsx";
-import { AvatarSheet } from "./avatar-sheet.tsx";
 import { CoupleSheet } from "./couple-sheet.tsx";
 import { FieldSheet } from "./field-sheet.tsx";
 import { LinksSheet } from "./links-sheet.tsx";
@@ -39,7 +39,7 @@ function Load() {
 }
 
 /** 不是欄位的那幾塊；其他的字就是欄位的鍵。 */
-const PARTS = { avatar: AvatarSheet, who: WhoSheet, shown: ShownSheet, links: LinksSheet } as const;
+const PARTS = { who: WhoSheet, shown: ShownSheet, links: LinksSheet } as const;
 function Profile({ profile, form }: { profile: ProfileView; form: FormView }) {
   const asked = useLocalSearchParams<{ open?: string }>().open;
   const [open, setOpen] = useState<string | null>(asked ?? null);
@@ -73,6 +73,7 @@ function Sheet({ open, profile, form, onOpen, onClose }: { open: string | null; 
   if (!open) return null;
   const Part = PARTS[open as keyof typeof PARTS];
   if (Part) return <Part profile={profile} form={form} onClose={onClose} />;
+  if (open === "avatar") return <AvatarSheet who={{ name: profile.name, avatar: profile.avatar, ...(profile.avatarFrom === "upload" ? { own: true } : {}) }} onClose={onClose} />;
   if (open === "couple") return <CoupleSheet profile={profile} onClose={onClose} onNumbers={() => onOpen("member_number")} />;
   if (open === "member_number") return profile.identity === "non_amway" ? null : <NumbersSheet profile={profile} form={form} onClose={onClose} />;
   const block = form.blocks.find((b) => rowsOf(form, profile, b.key).some((r) => r.keys.includes(open)));

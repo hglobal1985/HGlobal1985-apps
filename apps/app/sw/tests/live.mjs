@@ -69,7 +69,7 @@ await check("準備好之前又打開一次：同一頁還是可以用", async (
   }
   return open("/find", { ctx });
 });
-await check("沒有網路：短影音用存好的、看過的頁用存好的、沒看過的說清楚", async (ok) => {
+await check("沒有網路：短影音用存好的、看過的頁用存好的、沒看過的也把 App 打開", async (ok) => {
   const ctx = await device();
   const p = await first(ctx);
   await p.goto(`${demo.url}/find`);
@@ -80,7 +80,8 @@ await check("沒有網路：短影音用存好的、看過的頁用存好的、�
   await p.goto(`${demo.url}/find`);
   ok(await p.until(() => document.querySelector("#hg-frame")), "看過的頁打不開");
   await p.goto(`${demo.url}/course/9`);
-  ok(/沒有網路|網路/.test(await p.evaluate(() => document.body.innerText)), "沒看過的頁沒有說清楚");
+  // 沒看過的：用存好的首頁把 App 打開，由 App 說「沒有網路」（真的 App 在 tests/live/stay.mjs 測）；連首頁都沒存過才是這裡的整頁說明。
+  ok(await p.until(() => document.querySelector("#hg-frame, #root") || /沒有網路/.test(document.body.innerText)), "沒看過的頁打不開");
   await ctx.setOffline(false);
   return p;
 });

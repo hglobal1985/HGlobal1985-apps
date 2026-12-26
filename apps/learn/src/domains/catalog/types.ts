@@ -116,6 +116,8 @@ export type Lesson = {
   no: number | null;
   pos: number;
   title: string;
+  /** 什麼時候加進來的；從舊網站搬來的沒有記，是空白。 */
+  made: string;
   /** 播放編號：同一段影片放在好幾門課裡共用一個。 */
   play: string;
   media: Media | null;

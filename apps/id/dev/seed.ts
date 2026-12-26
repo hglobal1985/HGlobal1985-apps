@@ -15,7 +15,7 @@ export const RANKS: [string, string][] = [
   ["Emerald", "翡翠"], ["Founders_Emerald", "創辦人翡翠"], ["Diamond", "鑽石"], ["Founders_Diamond", "創辦人鑽石"], ["Executive_Diamond", "執行專才鑽石"], ["GAR_Executive_Diamond", "全球獎銜執行專才鑽石"],
   ["Double_Diamond", "雙鑽石"], ["Triple_Diamond", "參鑽石"], ["Crown", "皇冠"], ["Crown_Ambassador", "皇冠大使"], ["GAR_Crown_Ambassador", "全球獎銜皇冠大使"], ["Founders_Crown_Ambassador", "創辦人皇冠大使"], ["GAR_Founders_Crown_Ambassador", "全球獎銜創辦人皇冠大使"],
 ];
-export const SYSTEM = unitId("system", "H-Global1985");
+export const SYSTEM = unitId("system", "寰宇");
 export const U1 = unitId("center", "示範一中心");
 export const U2 = unitId("center", "示範二中心");
 export const U3 = unitId("center", "示範三中心");
@@ -66,11 +66,13 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
   for (const [set, h] of [["2019_A60_PHOTO", 600], ["2016", 500]] as const)
     for (const code of ["Platinum", "Emerald", "Diamond"])
       run("INSERT INTO badges (set_id, rank, image_key, version, width, height, art_left, art_top, art_right, art_bottom, plate, updated_at) VALUES (?, ?, ?, 1, 400, ?, 20, 30, 380, 470, 300, ?)", set, code, `badges/${set}/${code}.png`, h + code.length, AT);
-  const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "H-Global1985", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
+  const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "寰宇", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
   for (const [id, kind, name, parent, pos, own] of units) {
     run("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, kind, name, parent, pos, own, AT, AT);
     run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, ?, ?, ?)", norm(name), kind, id, name);
   }
+  // 舊的寫法一樣找得到（和搬過來的名冊一樣）。
+  for (const name of ["H-Global1985", "hglobal"]) run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, 'system', ?, ?)", norm(name), SYSTEM, name);
   for (const a of APPS)
     run(
       "INSERT INTO apps (id, name, url, callback, origins_json, returns_json, hook_url, hook_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -99,6 +99,8 @@ export async function tryWords(c: Ctx): Promise<{ after: string; hits: number }>
   return { after, hits: after === text ? 0 : hits };
 }
 
+/** 自動加的詞的備註；復原時認得出來。 */
+const AUTO = "改錯字時自動加的";
 /**
  * 改錯字時找到的詞放進詞庫：正確寫法已經有就只多一個錯字，不動它原本的分類和備註。
  * 錯字剛好是別人的正確寫法就不收，免得把對的改成錯的。回真的加進去的。
@@ -115,7 +117,7 @@ export async function learnTerms(b: Base, owner: string, terms: readonly SpeechT
     const wrongs = parse<string[]>(old?.wrongs_json ?? null, []);
     if (wrongs.some((x) => x.toLowerCase() === t.wrong.toLowerCase()) || wrongs.length >= SPEECH_WORD.wrongs || (!old && byTerm.size >= (owner ? SPEECH_WORD.mine : SPEECH_WORD.all))) continue;
     byTerm.set(t.right, {
-      ...(old ?? { id: newId("w"), owner_id: owner, term: t.right, kind: t.kind, hint: 0, note: "改錯字時自動加的", by_id: by, created_at: b.now }),
+      ...(old ?? { id: newId("w"), owner_id: owner, term: t.right, kind: t.kind, hint: 0, note: AUTO, by_id: by, created_at: b.now }),
       wrongs_json: JSON.stringify([...wrongs, t.wrong]), updated_at: b.now,
     } as Row);
     added.push(t);
@@ -123,4 +125,15 @@ export async function learnTerms(b: Base, owner: string, terms: readonly SpeechT
   const touched = [...new Set(added.map((t) => t.right))].map((t) => byTerm.get(t)!);
   if (touched.length) await write(b.db, [...touched.map((r) => put(b, r)), changed(b, owner)]);
   return added;
+}
+/** 復原改錯字：那一次自動放進去的錯字拿出來；整條都是那一次加的就整條拿掉。 */
+export async function unlearnTerms(b: Base, owner: string, terms: readonly SpeechTerm[]): Promise<void> {
+  if (!terms.length) return;
+  const byTerm = new Map((await all(b, owner)).map((r) => [r.term, { ...r }]));
+  for (const t of terms) {
+    const r = byTerm.get(t.right);
+    if (r) r.wrongs_json = JSON.stringify(parse<string[]>(r.wrongs_json, []).filter((x) => x !== t.wrong));
+  }
+  const touched = uniq(terms.map((t) => t.right)).flatMap((x) => byTerm.get(x) ?? []);
+  await write(b.db, [...touched.map((r) => (r.wrongs_json === "[]" && r.note === AUTO ? st(b.db, "DELETE FROM glossary WHERE id = ?", r.id) : put(b, r))), changed(b, owner)]);
 }

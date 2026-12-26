@@ -5,6 +5,9 @@ import type { Crons } from "./cron.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Routes } from "./router.ts";
 import type { ReportParts, Seek, TodoSource, Watch } from "./sources.ts";
+import type { MeTileKey } from "../shared.ts";
+import type { Ctx } from "./ctx.ts";
+import type { Stmt } from "./db.ts";
 import type { Tables } from "./tables.ts";
 import type { Undos } from "./undo.ts";
 import type { TileSource } from "./tiles.ts";
@@ -32,6 +35,8 @@ export type Domain = {
   watches?: Watch[];
   /** 清單、搜尋結果裡的一列：這一區的東西長什麼樣子（kernel/tiles.ts）。看不到、刪掉的不要放進結果。 */
   tiles?: TileSource;
+  /** 「我的」那幾格右邊的小字（「4 份」）：問一句（主資料庫，只回一列）、怎麼寫；全部的區一趟問完。寫成空字串就不出現。 */
+  notes?: Partial<Record<MeTileKey, { ask: (c: Ctx) => Stmt; say: (row: { n: number }) => string }>>;
   /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
   report?: ReportParts;
   /** 搜尋的加強版：影片裡講過的話。 */

@@ -27,7 +27,7 @@ test("viewer：名片、等審核的欄位、還沒填第一次的資料", async
   assert.equal(v.card.rankName, "白金");
   assert.equal(v.card.spouse, "partner2");
   assert.equal(v.card.code, "TW1000007-1", "夫妻共用編號：每個人各有自己的");
-  assert.equal(v.card.system, "H-Global1985");
+  assert.equal(v.card.system, "寰宇");
   assert.deepEqual(v.card.center, { id: U1, name: "示範一中心" });
   assert.equal(v.needsSetup, false);
   assert.match(v.card.badge!.url, /^https:\/\/id\.hglobal1985\.com\/badges\/2019_A60_PHOTO\/Platinum\.png\?v=1$/);

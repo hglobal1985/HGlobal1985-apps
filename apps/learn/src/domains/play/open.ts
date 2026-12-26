@@ -34,8 +34,9 @@ export async function played(c: Ctx): Promise<{ ok: true }> {
   c.after(Promise.all([plusOne(c, [["play", l.play]]), seen(c, "lesson", l.id)]), "觀看加一");
   return { ok: true };
 }
-/** 從「學習中」拿掉；之後又看了這門課會再出現。 */
+/** 從「學習中」拿掉；之後又看了這門課會再出現。on＝false 是復原。 */
 export async function hideCourse(c: Ctx): Promise<{ ok: true }> {
-  await run(c.watch, "UPDATE course_state SET hidden = 1 WHERE member_id = ? AND course_id = ?", c.me.id, c.params["id"]!);
+  const { on } = await c.body<{ on?: boolean }>();
+  await run(c.watch, "INSERT INTO course_state (member_id, course_id, hidden) VALUES (?, ?, ?) ON CONFLICT(member_id, course_id) DO UPDATE SET hidden = excluded.hidden", c.me.id, c.params["id"]!, on === false ? 0 : 1);
   return { ok: true };
 }

@@ -13,13 +13,14 @@ import { AUDIENCE, type Part } from "./part.ts";
 const LogSheet = lazyPart(() => import("../setting/log-sheet"));
 
 export function KindCards({ kind, counts, onPick }: { kind: MemberKind; counts: Record<MemberKind, KindCount>; onPick: (k: MemberKind) => void }) {
-  const { c, sp, sz } = useTheme();
+  const { c, sp, sz, big } = useTheme();
   return (
-    <View role="radiogroup" aria-label="哪一種身分" style={{ flexDirection: "row", gap: sp(8) }}>
+    // 字放很大時一張一排，「堂課」才放得下。
+    <View role="radiogroup" aria-label="哪一種身分" style={{ flexDirection: big ? "column" : "row", gap: sp(8) }}>
       {KINDS.map((k) => {
         const on = k === kind;
         return (
-          <Press key={k} role="radio" aria-checked={on} onPress={() => onPick(k)} style={{ flex: 1, minWidth: 0, minHeight: sz(96), justifyContent: "center", gap: 2, paddingHorizontal: sp(12), paddingVertical: sp(10), borderRadius: 20, borderWidth: 2.5, borderColor: on ? c.accent : "transparent", backgroundColor: on ? c.accentSoft : c.surface }}>
+          <Press key={k} role="radio" aria-checked={on} onPress={() => onPick(k)} style={{ flex: big ? undefined : 1, minWidth: 0, minHeight: sz(96), justifyContent: "center", gap: 2, paddingHorizontal: sp(12), paddingVertical: sp(10), borderRadius: 20, borderWidth: 2.5, borderColor: on ? c.accent : "transparent", backgroundColor: on ? c.accentSoft : c.surface }}>
             <Text variant="callout" bold lines={1} style={{ color: on ? c.accentText : c.text }}>
               {KIND_LABEL[k]}
             </Text>
