@@ -14,7 +14,7 @@ export default function Info({ data: d }: { data?: ShotInfo }) {
   const seen = [d.views ? `${count(d.views)} 次點閱` : "", d.likes ? `${count(d.likes)} 人喜歡` : ""].filter(Boolean).join("・");
   return (
     <View style={{ gap: sp(10) }}>
-      {from ? <ListRow icon="images-outline" title={from.title} subtitle="到這裡看更多" onPress={() => close(() => go(from.path))} /> : null}
+      {from ? <ListRow icon="images-outline" title={from.title} subtitle="這張照片用在這裡，按了過去看" onPress={() => close(() => go(from.path))} /> : null}
       <View>
         {[...d.lines, ...(seen ? ([["看過的人", seen]] as [string, string][]) : []), ...d.fields].map(([name, value], i) => (
           <View key={`${name}-${i}`} style={{ flexDirection: "row", gap: sp(12), paddingVertical: sp(9), borderBottomWidth: 1, borderColor: c.border }}>

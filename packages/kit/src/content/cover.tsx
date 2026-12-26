@@ -98,12 +98,12 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
     </Img>
   );
 }
-/** 疊在封面上的小黑底字。 */
-export function Dark({ children }: { children: string }) {
+/** 疊在封面上的小黑底字；size＝縮圖很小時自己給字多大。 */
+export function Dark({ children, size }: { children: string; size?: number }) {
   const { c } = useTheme();
   return (
-    <View style={{ borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, backgroundColor: "rgba(0,0,0,0.66)" }}>
-      <Text variant="tiny" fixed lines={1} style={{ color: c.textOnAccent }}>
+    <View style={{ borderRadius: 6, paddingHorizontal: size ? 3 : 6, paddingVertical: 1, backgroundColor: "rgba(0,0,0,0.66)" }}>
+      <Text variant="tiny" fixed lines={1} style={{ color: c.textOnAccent, ...(size ? { fontSize: size, lineHeight: size * 1.35 } : {}) }}>
         {children}
       </Text>
     </View>
