@@ -19,7 +19,7 @@ const BIG: Record<Provider, { bg: string; ink: string; line?: string }> = {
   google: { bg: "#FFFFFF", ink: "#1F1F1F", line: "#747775" },
   apple: { bg: "#000000", ink: "#FFFFFF" },
 };
-export default function Gate({ last, ways, going, onPick, onSkip, note }: GateProps) {
+export default function Gate({ last, ways, going, onPick, onSkip, note, lead }: GateProps) {
   const { c, dark, sz, sp, fs } = useTheme();
   const { say } = useSkin();
   const { width, height } = useWindowDimensions();
@@ -45,6 +45,7 @@ export default function Gate({ last, ways, going, onPick, onSkip, note }: GatePr
       </View>
       <View style={[{ position: "absolute", zIndex: 1, backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: shadow.float }, flat ? { right: 16, width: 380, top: 16, bottom: 16, borderRadius: 28 } : card ? { alignSelf: "center", left: "50%", marginLeft: -sz(230), width: sz(460), maxWidth: "100%", bottom: safe.bottom + 32, borderRadius: 28 } : { left: 0, right: 0, bottom: 0, maxHeight: height - safe.top - 24 }]}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: sp(20), paddingBottom: sp(12) + (card ? 0 : safe.bottom) }} keyboardShouldPersistTaps="handled">
+          {lead ? <View style={{ paddingBottom: sp(16) }}>{lead}</View> : null}
           {note ? (
             <Text tone="danger" bold center role="alert" style={{ paddingBottom: sp(14) }}>
               {note}
