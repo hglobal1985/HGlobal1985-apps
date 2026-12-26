@@ -9,6 +9,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import type { Env } from "../../kernel/env.ts";
 import { cookies, randomToken, redirect, setCookie } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
+import { SITES } from "../../shared.ts";
 import { deviceInfo, enter, putCookies, whoNow } from "./keep.ts";
 
 /** 這一趟的記號，接在隨機字後面：h 從主畫面圖示出發、l 要加一種登入方式、r 已經自動重來過一次（只重來一次，才不會繞圈）。 */
@@ -43,7 +44,7 @@ function leave(c: Ctx, via: string, back: string, trip: Trip, had: string[], mor
   const state = newState(trip);
   remember(c, [...had, state]);
   // stay：iPhone 主畫面圖示裡不可以跳去 LINE App，跳出去就回不來了
-  return redirect(`${c.env.ID_URL ?? "https://id.hglobal1985.com"}/go/${via}?${new URLSearchParams({ app: "learn", state, back, ...(trip.home ? { stay: "1" } : {}), ...more })}`);
+  return redirect(`${c.env.ID_URL ?? SITES.id}/go/${via}?${new URLSearchParams({ app: "learn", state, back, ...(trip.home ? { stay: "1" } : {}), ...more })}`);
 }
 
 /** 回到大門，說明為什麼沒有登入成功（字由大門那一頁寫）。 */

@@ -1,6 +1,7 @@
 /** 會員中心的公開網址（id.hglobal1985.com）：大門、舊接法、舊網址轉址。App 之間的內部連線在 internal.ts。 */
 import type { ExecutionContext } from "../../../packages/shared/src/cloud.ts";
 import { UPGRADING_HINT, UPGRADING_TITLE } from "../../../packages/shared/src/errors.ts";
+import { SITES } from "../../../packages/shared/src/sites.ts";
 import { appOfOrigin } from "./apps.ts";
 import { peekCode, putCode, takeCode } from "./auth/codes.ts";
 import type { Flow, Returned } from "./auth/door.ts";
@@ -89,7 +90,7 @@ function secure(res: Response): Response {
 function errorPage(e: unknown): Response {
   const x = failBody(e);
   const busy = x.status >= 500;
-  return page({ title: busy ? UPGRADING_TITLE : "請再試一次", status: x.status, body: busy ? `<h1>${UPGRADING_TITLE}</h1><p>${UPGRADING_HINT}</p>` : `<h1>${esc(x.message)}</h1><a class="btn" href="https://learn.hglobal1985.com">回到寰宇行動大學</a>`, headers: x.status === 503 ? { "retry-after": "5" } : {} });
+  return page({ title: busy ? UPGRADING_TITLE : "請再試一次", status: x.status, body: busy ? `<h1>${UPGRADING_TITLE}</h1><p>${UPGRADING_HINT}</p>` : `<h1>${esc(x.message)}</h1><a class="btn" href="${SITES.learn}">回到寰宇行動大學</a>`, headers: x.status === 503 ? { "retry-after": "5" } : {} });
 }
 
 /** 三家轉回來。 */

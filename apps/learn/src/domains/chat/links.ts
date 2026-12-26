@@ -5,7 +5,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { pageInfo, publicUrl } from "../../kernel/webpage.ts";
-import type { ChatLink } from "../../shared.ts";
+import { type ChatLink, SITES } from "../../shared.ts";
 import { metaOf, resolveAt } from "../share/index.ts";
 
 const DAY = 86_400_000;
@@ -15,7 +15,7 @@ const card = (u: URL, title: string, image: string | null): ChatLink | null => (
 export async function linkCard(c: Ctx): Promise<{ card: ChatLink | null }> {
   const u = publicUrl(c.q("u"));
   if (!u || u.toString().length > 600) return { card: null };
-  if (u.hostname === c.url.hostname || u.hostname === "learn.hglobal1985.com") {
+  if (u.hostname === c.url.hostname || u.origin === SITES.learn) {
     const m = await metaOf(c, u.pathname, u.search, await resolveAt(c, u.pathname, u.search)).catch(() => null);
     return { card: m && card(u, m.title, m.image ? new URL(m.image, c.url.origin).toString() : null) };
   }

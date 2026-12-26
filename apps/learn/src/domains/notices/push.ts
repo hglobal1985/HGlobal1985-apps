@@ -15,12 +15,10 @@ import type { Env } from "../../kernel/env.ts";
 import { sha256 } from "../../kernel/http.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
-import { iso } from "../../shared.ts";
+import { iso, SITES } from "../../shared.ts";
 import { chatUnread } from "../chat/unread.ts";
 import { pushMode, ringAt } from "./ring.ts";
 
-/** 推播服務要知道是哪個網站送的；通知裡的連結也用它。 */
-export const SITE = "https://learn.hglobal1985.com";
 export const NOTICE_HOME = "/chat?tab=notices";
 /** 給手機登記用的公鑰；沒設定鑰匙是 null（畫面顯示「還沒開放」）。 */
 export const pushKey = (env: Env): string | null => vapidPublicKey(env.VAPID_PRIVATE_JWK);
@@ -76,7 +74,7 @@ export async function pushTo(b: Base, member: string, msg: PushMessage, o: { kin
   const unread = o.light || msg.unread !== undefined ? msg.unread : await unreadOf(b, member);
   const full = { now: true, kind: o.kind === "bc" ? "chat" : o.kind, ...msg, ...(unread === undefined ? {} : { unread }) } as PushMessage;
   const at = iso();
-  const got = await Promise.all(devices.map(async (d) => ({ d, x: await deliverPush(b.env.VAPID_PRIVATE_JWK, SITE, d, full, (u, i) => net.fetch(String(u), i)) })));
+  const got = await Promise.all(devices.map(async (d) => ({ d, x: await deliverPush(b.env.VAPID_PRIVATE_JWK, SITES.learn, d, full, (u, i) => net.fetch(String(u), i)) })));
   const save: Stmt[] = [];
   const log: Stmt[] = [];
   for (const { d, x } of got) {

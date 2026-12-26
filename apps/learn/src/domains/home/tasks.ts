@@ -3,10 +3,10 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
-import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
+import { type HomeTask, KINDS, ROLE_CODES, type Task, type TaskOptions, type TaskPerson, type TaskPreview, type TaskSetting, addDays, cleanTasks, isHq, pickTasks, SITES, taskDo, taskDue, taskFor, taskLine, twDay } from "../../shared.ts";
 import { type Catalog, type Course, type CourseGate, type Lesson, seriesPath } from "../catalog/index.ts";
 import { targetName } from "../achieve/badges.ts";
-import { HOMEWORK, shown } from "../find/heads.ts";
+import { shown } from "../find/heads.ts";
 
 /** 今天做了什麼（data.ts 一次查齊）。 */
 export type Today = {
@@ -59,7 +59,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
       const slug = w.person.unit && cat.slugOf.get(`center:${w.person.unit}`);
       return w.person.unit ? { name: "", now: did("schedule"), href: `/${slug ?? `center/${w.person.unit}`}` } : null;
     }
-    case "homework": return { name: "", now: did(`task:${t.id}`), href: HOMEWORK };
+    case "homework": return { name: "", now: did(`task:${t.id}`), href: SITES.homework };
     case "enroll": {
       const today_ = d?.orders ?? [];
       if (t.target) {
