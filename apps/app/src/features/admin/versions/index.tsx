@@ -95,7 +95,11 @@ function Now({ r, last, can, reload }: { r: Release; last: Release | undefined; 
         </View>
         <Pill label="使用中" tone="success" />
       </View>
-      {r.note ? <Text variant="callout">{r.note}</Text> : null}
+      {notesOf(r).map((x, i, all) => (
+        <Text key={i} variant="callout">
+          {all.length > 1 ? `・${x}` : x}
+        </Text>
+      ))}
       {last ? <Button fullWidth variant="secondary" icon="ph-arrow-counter-clockwise-bold" loading={busy} disabled={!can} label={`換回上一版（${agoText(last.at)}的）`} onPress={() => void swap(last.id)} /> : null}
       <Text variant="caption" tone="muted">
         換版本大約十秒，全部的人重新整理就會換過去；會員不用重新登入，課程和資料都不會不見。
@@ -103,6 +107,8 @@ function Now({ r, last, can, reload }: { r: Release; last: Release | undefined; 
     </Card>
   );
 }
+/** 這一版改了什麼：部署時用「｜」分開寫的，一件一行。 */
+const notesOf = (r: Release): string[] => r.note.split("｜").map((x) => x.trim()).filter(Boolean);
 function Notice({ r }: { r: Release }) {
   const { c, sp } = useTheme();
   return (
@@ -119,7 +125,7 @@ function Old({ r, can, reload }: { r: Release; can: boolean; reload: () => void 
     <Card style={big ? { gap: sp(8) } : { flexDirection: "row", alignItems: "center", gap: sp(12) }}>
       <View style={{ flex: big ? undefined : 1, minWidth: 0, gap: 2 }}>
         <Text bold lines={2}>
-          {r.note || whenText(r.at)}
+          {notesOf(r).join("、") || whenText(r.at)}
         </Text>
         <Text variant="caption" tone="muted">
           {whenText(r.at)}・{r.sha}

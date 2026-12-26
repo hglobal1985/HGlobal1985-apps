@@ -1,5 +1,6 @@
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, type AiJob, aiModel, isAiJob, isClaude } from "../ai-models.ts";
+import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
 import { YT_WAYS, type YtWay } from "../speech.ts";
 import { setting, shape } from "./def.ts";
 
@@ -122,6 +123,9 @@ export type YtAudioRules = {
 const YT_AUDIO: YtAudioRules = { on: true, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
 const ytAudioRules = shape(YT_AUDIO, { catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
 
+/** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
+const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });
+
 /** 「studio」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const studioSettings = {
   speech: setting<SpeechRules>(SPEECH, (v) => {
@@ -137,6 +141,12 @@ export const studioSettings = {
   thumbs: setting(THUMBS, (v) => {
     const t = thumbs(v);
     return ["webp", "jpeg", "avif"].includes(t.format) ? t : { ...t, format: THUMBS.format };
+  }),
+  coverAi: setting<CoverAiRules>(COVER_AI, (v) => {
+    const r = coverAi(v);
+    const w = r.weights as Partial<CoverAiRules["weights"]>;
+    const weights = Object.fromEntries(COVER_MARK_KEYS.map((k) => [k, Number.isFinite(w[k]) ? Math.min(50, Math.max(0, Math.round(w[k]!))) : COVER_AI.weights[k]])) as CoverAiRules["weights"];
+    return { ...r, weights, extra: r.extra.slice(0, 300) };
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
   downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),

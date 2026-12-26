@@ -5,8 +5,8 @@
  */
 import { done, base, check, hide, lineAt, main, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
 
-await Promise.all([
-  check("重新整理：找課停在原本的地方", async (ok, open) => {
+const jobs = [
+  () => check("重新整理：找課停在原本的地方", async (ok, open) => {
     const { p } = await open();
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await ready(p, 600), "找課沒有畫出來");
@@ -20,7 +20,7 @@ await Promise.all([
     await p.touchscreen.tap(200, 400).catch(() => undefined);
     ok(near(await topOf(p), y), "停一下以後又跑掉了");
   }),
-  check("進課程、重新整理、按上一頁：找課回到原本的地方", async (ok, open) => {
+  () => check("進課程、重新整理、按上一頁：找課回到原本的地方", async (ok, open) => {
     const { p } = await open();
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await ready(p, 600), "找課沒有畫出來");
@@ -40,7 +40,7 @@ await Promise.all([
     ok(await until(async () => pathOf(p) === "/find"), "上一頁沒有回到找課");
     ok(await until(async () => near(await topOf(p), at)), `找課原本在 ${at}，回來在 ${await topOf(p)}`);
   }),
-  check("主畫面 App 整個重開：回到上次那一頁、同一個位置，再按上一頁回短影音", async (ok, open) => {
+  () => check("主畫面 App 整個重開：回到上次那一頁、同一個位置，再按上一頁回短影音", async (ok, open) => {
     const { ctx, p } = await open({ icon: true });
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await ready(p, 600), "找課沒有畫出來");
@@ -56,7 +56,7 @@ await Promise.all([
     await q.goBack();
     ok(await until(() => q.evaluate(() => location.pathname === "/" && !!document.querySelector("#stage")?.childElementCount)), "按上一頁沒有回到短影音");
   }),
-  check("離線：看過的頁打得開、點得進去；沒看過的說清楚；連上了自己換新", async (ok, open) => {
+  () => check("離線：看過的頁打得開、點得進去；沒看過的說清楚；連上了自己換新", async (ok, open) => {
     const { ctx, p } = await open();
     await p.goto(`${base}/home`, { waitUntil: "commit" });
     ok(await ready(p), "首頁沒有畫出來");
@@ -85,7 +85,7 @@ await Promise.all([
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await until(async () => !/沒有網路/.test(await p.evaluate(() => document.body.innerText)), 6000), "連上了，提示還在");
   }),
-  check("再打開看過的頁：不等網路，先看到上次的，再自己換新", async (ok, open) => {
+  () => check("再打開看過的頁：不等網路，先看到上次的，再自己換新", async (ok, open) => {
     const { ctx, p } = await open();
     await p.goto(`${base}/home`, { waitUntil: "commit" });
     await ready(p);
@@ -103,7 +103,7 @@ await Promise.all([
     ok(await until(async () => asked.some((x) => /\/api\/v3\/find$/.test(x))), "沒有在背後換新的");
     ok(await until(async () => asked.some((x) => /\/api\/v3\/boot$/.test(x))), "沒有重新確認是誰");
   }),
-  check("有新版：這一頁照用、不自己重新整理；下一次換頁才換，返回鈕還退得回原本的地方", async (ok, open) => {
+  () => check("有新版：這一頁照用、不自己重新整理；下一次換頁才換，返回鈕還退得回原本的地方", async (ok, open) => {
     const { ctx, p } = await open({ sw: false });
     const sha = (x) => x.repeat(40);
     // 這一頁是舊版畫的（手機裡存的那一份），伺服器已經是新版。
@@ -137,5 +137,8 @@ await Promise.all([
     ok(await ready(p, 300), "上一頁沒有畫出來");
     ok(await until(async () => near(await topOf(p), y)), `原本在 ${y}，回來在 ${await topOf(p)}`);
   }),
-]);
+];
+// 兩項兩項做：全部一起跑，電腦忙的時候會等過頭，看起來像壞掉。
+const next = async () => { for (let f; (f = jobs.shift()); ) await f(); };
+await Promise.all([next(), next()]);
 await done();

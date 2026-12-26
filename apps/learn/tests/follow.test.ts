@@ -139,6 +139,21 @@ test("審核：審的人收到待辦；按了以後待辦收掉、會員收到�
   const [n] = z.told("partner");
   assert.deepEqual([n.type, n.title, n.link], ["apply", "資料審核通過了", "/me/settings/profile"]);
 });
+test("改名字、換中心：以前寫的留言、個人頁馬上一起換，不用一處一處改", async () => {
+  const z = await start();
+  await (await z.who("partner"))("/comments", { kind: "course", id: "c-night", body: "很有收穫" });
+  const other = await z.who("super");
+  const seen = async () => {
+    const [said] = (await other("/comments?kind=course&id=c-night")).items.filter((x: { body: string }) => x.body === "很有收穫");
+    const { who: page } = await other("/people/partner");
+    return [said.who, page].map((x) => `${x.name}・${x.center.name ?? x.center}`);
+  };
+  assert.deepEqual(await seen(), ["林示範・示範一中心", "林示範・示範一中心"]);
+  await (await as(z.id, "partner")).ok("me/save", { fields: { legal_name: "林新名" } });
+  z.id.roster.raw.exec("UPDATE persons SET unit = 'u2' WHERE id = 'partner'");
+  z.newer();
+  assert.deepEqual(await seen(), ["林新名・示範二中心", "林新名・示範二中心"]);
+});
 test("中心合在一起：課程的主辦、網址、報名都換過去，舊網址找得到；拆開又回到原來的中心", async () => {
   const z = await start();
   const { w } = z;

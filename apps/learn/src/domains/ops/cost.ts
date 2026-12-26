@@ -196,6 +196,14 @@ export const pausedTodo: TodoSource = {
 };
 export const costWatches: Watch[] = [
   {
+    kind: "mux-80", group: "quota", label: "影片播放快到免費量", desc: "Mux 的影片這個月播到 8 萬分鐘（每月免費 10 萬分鐘）時講一次；只通知，不會擋會員看影片", link: LINK, everyH: 12, title: () => "Mux 影片播放快到這個月的免費量",
+    run: async (b) => {
+      const month = cloudDay(b.ms).slice(0, 7);
+      const r = await row<{ used: number }>(b.db, "SELECT used FROM cloud_days WHERE day >= ? AND item = 'mux' ORDER BY day DESC LIMIT 1", `${month}-01`);
+      return r && r.used >= MUX_FREE * 0.8 ? [{ k: month, label: `這個月播了 ${Math.round(r.used).toLocaleString("en-US")} 分鐘，免費 ${MUX_FREE.toLocaleString("en-US")} 分鐘` }] : [];
+    },
+  },
+  {
     kind: "files-1tb", group: "quota", label: "檔案用到 1 TB", desc: "全站的檔案一共用到 1 TB（一直放著每月約 590 元）時講一次，只通知、不擋", link: LINK, everyH: 12, title: () => "全站檔案用到 1 TB 了",
     run: async (b) => {
       const r = await row<{ now: number }>(b.db, "SELECT now FROM cloud_days WHERE day >= ? AND item = 'r2Size' ORDER BY day DESC LIMIT 1", cloudDay(b.ms - 3 * DAY));
@@ -205,5 +213,13 @@ export const costWatches: Watch[] = [
   {
     kind: "db-full", group: "quota", label: "資料庫快滿了", desc: `一個資料庫最大 ${DB_MAX_GB} GB，用到八成時講一次，好先把舊紀錄搬走`, link: LINK, everyH: 12, title: () => "有資料庫快滿了",
     run: async (b) => (await dbSizes(b)).filter((d) => (d.gb ?? 0) >= DB_MAX_GB * 0.8).map((d) => ({ k: d.name, label: `${d.label} ${d.gb!.toFixed(1)} GB` })),
+  },
+  {
+    kind: "thumbs", group: "quota", label: "這個月的縮圖快用完", desc: "新做的縮圖用到九成時講一次；用完先顯示原圖（比較慢），不會收錢，下個月自動恢復", link: "/admin/pictures", title: () => "這個月的縮圖快用完了",
+    run: async (b) => {
+      const month = b.now.slice(0, 7);
+      const [r, t] = await Promise.all([row<{ n: number }>(b.db, "SELECT COALESCE(SUM(n), 0) AS n FROM thumb_use WHERE month = ?", month), b.settings("thumbs")]);
+      return r && r.n >= t.monthly * 0.9 ? [{ k: month, label: `做了 ${r.n.toLocaleString("en-US")} 張，一個月最多 ${t.monthly.toLocaleString("en-US")} 張` }] : [];
+    },
   },
 ];

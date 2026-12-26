@@ -28,6 +28,12 @@ export default {
     const t = normalizeThumb(m.setting("ui_config.app.thumb", {}));
     const format = thumbFormat(t.format);
     m.putSetting("thumbs", { on: t.enabled, format, quality: t.quality, monthly: t.quota.monthly, albumPct: t.quota.albumPct, kept: { format, quality: t.quality, sig: thumbSig(t) } });
+    // AI 挑封面：以前沒改過設定就沒有這一列，用一樣的預設值。
+    const ai = m.setting("cover_ai", null);
+    if (ai) {
+      const had = { on: ai.enabled, lessons: ai.lessons, files: ai.locker, samples: ai.samples, edge: ai.edgePct, look: ai.aiCount, person: ai.personDetect, weights: ai.weights, perRun: ai.perRun, daily: ai.dailyMax, minutes: ai.budgetMin, extra: ai.extraPrompt };
+      m.putSetting("coverAi", Object.fromEntries(Object.entries(had).filter(([, v]) => v !== undefined && v !== null)));
+    }
     const f = m.setting("files", {});
     m.putSetting("downloads", { ticketSec: f.ticketSec ?? 120, dailyCount: f.dailyDownloads ?? 30, dailyMb: f.dailyDownloadMb ?? 10240, importMb: f.importMaxMb ?? 300 });
 
@@ -45,7 +51,12 @@ export default {
         continue;
       }
       const list = m.json(r.cands, []).map((x) => ({ key: x.key, sec: x.sec, score: x.score ?? 0, why: x.reason ?? "" }));
-      picks.push({ target: r.target, basis: r.basis ?? "", status: r.status === "done" || r.status === "fail" ? r.status : "wait", picks_json: list, chosen: r.chosen ?? 0, manual: r.manual ?? 0, tries: r.tries ?? 0, note: r.note ?? "", at: m.iso(r.at) ?? m.now });
+      // 還在排隊的不搬、失敗過的當成試完了：上線那天不可以自己整批重挑（會花 AI 額度），後台「把沒挑過的也挑一挑」有人按才做。
+      if (r.status !== "done" && r.status !== "fail") {
+        m.skip("AI 挑的封面候選", r.target, "", "還在排隊、沒挑好");
+        continue;
+      }
+      picks.push({ target: r.target, basis: r.basis ?? "", status: r.status, picks_json: list, chosen: r.chosen ?? 0, manual: r.manual ?? 0, tries: r.status === "fail" ? Math.max(2, r.tries ?? 0) : 0, note: r.note ?? "", at: m.iso(r.at) ?? m.now });
     }
     m.put("learn", "cover_picks", picks);
 

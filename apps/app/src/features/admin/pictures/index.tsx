@@ -3,13 +3,14 @@ import { useMemo, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { ErrorView, Fold, FormBlock, SegmentTabs, SkeletonRows, Stepper, Text, type UndoInfo } from "@kit/ui";
+import { ErrorView, Fold, FormBlock, lazyPart, SegmentTabs, SkeletonRows, Stepper, Text, type UndoInfo } from "@kit/ui";
 import { CLOUD_LEVELS, type CloudPhoto, FORMATS, type Level, LEVEL_LABEL, levelOf, photoSay, PIC_PARTS, type PicPart, picturesText, type PictureRules, type PicturesPage, type UploadRules, VIDEO_LEVELS, videoLevel, videoSay } from "@shared/pictures.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
 import { useDraft } from "../setting/draft.ts";
 import { SaveBar } from "../setting/save-bar.tsx";
 
+const Shrink = lazyPart(() => import("./shrink"));
 const PATH = "/admin/pictures";
 export default function Pictures() {
   const { data, fail, loading, reload } = useApi<PicturesPage>(PATH, { fresh: 0 });
@@ -35,6 +36,7 @@ export default function Pictures() {
               <>
                 <Cloud v={v.cloud} set={cloud} />
                 <Video v={v.course} set={course} />
+                <Shrink />
               </>
             }
           />

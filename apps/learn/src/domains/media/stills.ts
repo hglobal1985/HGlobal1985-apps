@@ -10,6 +10,7 @@ import type { Env } from "../../kernel/env.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
 import { muxShot } from "./mux.ts";
+import { candAt } from "./pick.ts";
 import { Shooter } from "./shots.ts";
 import { dropFiles, saveImage } from "./store.ts";
 
@@ -48,7 +49,8 @@ export async function takeStills(j: Job, list: Row[], max: number): Promise<stri
       if (ytDown && r.type === "youtube") continue;
       await j.guard();
       try {
-        const bytes = await camera.shoot(j.env, from, stillSec(from)!, shooter);
+        const picked = r.thumb_sec === null ? null : await candAt(j, r.id, r.thumb_sec); // AI 挑過的五張之一：現成的，不用再抓
+        const bytes = picked ?? (await camera.shoot(j.env, from, stillSec(from)!, shooter));
         if (!bytes) throw new Error("沒有拿到畫面");
         if (await putStill(j, { id: r.id, src, old: r.still_key }, bytes)) ok++;
       } catch (e) {
