@@ -24,6 +24,7 @@ const About = lazyPart(() => import("./about"));
 const FansSheet = lazyPart(() => import("../me/fans-sheet"));
 const PersonAsk = lazyPart(() => import("../ask/person-ask"));
 const PersonPhotos = lazyPart(() => import("./photos"));
+const Picks = lazyPart(() => import("./picks"));
 
 export default function PersonPage({ id }: ShortProps) {
   const url = `/people/${id}`;
@@ -69,6 +70,7 @@ export default function PersonPage({ id }: ShortProps) {
       {d.person ? <PersonAsk personId={d.person} name={who.name} /> : null}
     </View>
   );
+  const picks = d.joined ? <Picks id={who.id} me={d.me} /> : null;
   const list = (
     <Section title={d.me ? "你的分享" : "他的分享"} icon="ph-microphone-stage-fill" count={d.total}>
       <List
@@ -97,11 +99,15 @@ export default function PersonPage({ id }: ShortProps) {
       {split ? (
         <View style={{ flexDirection: "row", gap: sp(28), alignItems: "flex-start" }}>
           <View style={{ width: 400 }}>{top}</View>
-          <View style={{ flex: 1, minWidth: 0 }}>{list}</View>
+          <View style={{ flex: 1, minWidth: 0, gap: sp(20) }}>
+            {picks}
+            {list}
+          </View>
         </View>
       ) : (
         <>
           {top}
+          {picks}
           {list}
         </>
       )}
