@@ -128,7 +128,7 @@ function Queue({ at }: { at: string }) {
                   <Cover pic={h.tile.pic} title={h.tile.title} tint={h.tile.tint} w={76} radius={8} progress={h.pct / 100} />
                 </View>
               }
-              right={
+              action={
                 <Menu
                   label={`「${h.tile.title}」的更多動作`}
                   color={c.textMuted}
