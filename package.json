@@ -21,7 +21,7 @@
     "packages/devkit"
   ],
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "eslint": "^9.0.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.0.0",
