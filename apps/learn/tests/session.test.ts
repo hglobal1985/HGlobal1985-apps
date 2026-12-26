@@ -155,6 +155,29 @@ test("換新以後按登出：舊憑證一起失效，下次打開不會又自�
   assert.deepEqual([again.status, again.body.error.code], [401, "signed_out"]);
 });
 
+test("瀏覽器把行動大學的登入清掉了：會員中心還認得這個瀏覽器，前台在背後問一次就接回來；按過登出的不會", async () => {
+  const c = await known();
+  const b = c.web();
+  await b.login();
+  // 前台問會員中心（packages/kit/src/session/old.web.ts 的 askKnown），再拿通行碼換成登入
+  const ask = async () => {
+    const state = crypto.randomUUID();
+    const res = await b.go(`${ISSUER}/go/ask`, { method: "POST", headers: { origin: LEARN, "content-type": "application/json" }, body: JSON.stringify({ state }) });
+    assert.deepEqual([res.status, res.headers.get("access-control-allow-origin"), res.headers.get("access-control-allow-credentials")], [200, LEARN, "true"]);
+    return { state, code: ((await res.json()) as { code: string | null }).code };
+  };
+  for (const name of ["__Host-hg", "hg_in"]) b.jar.delete(name);
+  assert.equal(await b.who(), null);
+  const got = await ask();
+  assert.equal((await b.api("/session/redeem", got)).status, 200);
+  assert.equal(await b.who(), "partner");
+  b.jar.delete("__Host-hg");
+  assert.equal((await b.api("/session/redeem", got)).status, 400, "同一個通行碼不能用兩次");
+  assert.equal((await b.api("/session/redeem", await ask())).status, 200);
+  await b.api("/session/end", {});
+  assert.equal((await ask()).code, null);
+});
+
 test("會員中心剛好沒回答時按登出：這裡馬上登出，之後自動補送，正本也結束", async () => {
   const c = await known();
   const b = c.web();

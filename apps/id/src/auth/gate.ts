@@ -110,7 +110,9 @@ async function usedPage(c: Ctx, req: Request, p: Provider, state: string): Promi
     if (cur && cur.auth_at >= f.at) return resume(c, req, cur, f.data.t);
     return brokenPage("這一次登入已經過期了，再按一次就好。", againUrl(p, f.data.t), `用 ${PROVIDER_NAME[p]} 再登入一次`);
   }
-  return brokenPage("這一次登入已經過期了，請回到 App 再按一次登入。", (await appOf(c, "learn"))?.url ?? "/", "回到寰宇行動大學");
+  // 繳作業、點餐的登入：回到那一款，不要帶去別的地方
+  const app = await appOf(c, f && "relay" in f.data ? f.data.relay.app : "learn");
+  return brokenPage("這一次登入已經過期了，請回到 App 再按一次登入。", app?.url ?? "/", `回到${app?.name ?? "首頁"}`);
 }
 /** 在別的 App 自己的視窗裡，Google 不給登入：LINE 可以直接換到手機的瀏覽器，其他的教他怎麼按。 */
 function insidePage(c: Ctx, req: Request, name: string, t: Target): Response {

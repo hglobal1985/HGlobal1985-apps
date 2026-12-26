@@ -26,9 +26,13 @@ let packed: Promise<string> | null = null;
 let copies = 0;
 /** 舊程式的 import 沒有寫副檔名，Node 不能直接跑：先打包成一個檔。每個世界用一份全新的，記憶體裡記著的東西才不會互相影響。 */
 async function loadOld(): Promise<OldCode> {
-  packed ??= build({ entryPoints: [`${OLD_ID}/src/app.ts`], bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], conditions: ["import"], write: false, logLevel: "error" }).then((r) => r.outputFiles[0]!.text);
+  packed ??= pack("app.ts");
   return (await import(`data:text/javascript;base64,${Buffer.from(`${await packed}\n// ${(copies += 1)}`).toString("base64")}`)) as OldCode;
 }
+const pack = (...files: string[]): Promise<string> =>
+  build({ stdin: { contents: files.map((f) => `export * from "./src/${f}";`).join("\n"), resolveDir: OLD_ID }, bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], conditions: ["import"], write: false, logLevel: "error" }).then((r) => r.outputFiles[0]!.text);
+/** 只拿舊程式裡的某幾支函式來對答案（例如通知的內容和簽章）。 */
+export const oldParts = async <T>(...files: string[]): Promise<T> => (await import(`data:text/javascript;base64,${Buffer.from(await pack(...files)).toString("base64")}`)) as T;
 
 type Dbs = { makeNew(dir: string): Record<string, { close(): void }>; openOld(dir: string): object };
 type Frame = { makeMove(o: { old: object; out: object; now: string }): { run(domains: object[]): Promise<{ problems: { text: string }[] }> } };
