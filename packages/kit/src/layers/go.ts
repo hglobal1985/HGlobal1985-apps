@@ -3,6 +3,7 @@
  * 為什麼不直接用 router.push：那一頁的程式可能還沒下載，先等一下下（最多 0.12 秒）再換，才不會閃一下空白。
  */
 import { router } from "expo-router";
+import { onSite } from "../data/path.ts";
 import { warm } from "../data/query.ts";
 import { isWeb } from "../theme/device";
 import { attempt } from "./leave.ts";
@@ -40,7 +41,8 @@ export function warmData(href: string): Promise<unknown> {
 /** push 往裡走（預設）；replace 換掉目前這一頁；back 退回疊在下面的那一頁，下面沒有它就直接換成它。 */
 export type GoHow = "push" | "replace" | "back";
 const last = { href: "", at: 0 };
-export function go(to: string, how: GoHow = "push"): void {
+export function go(where: string, how: GoHow = "push"): void {
+  const to = onSite(where);
   if (isOutside(to)) return openOutside(to);
   const href = pages.moved(...split(to)) ?? to;
   // 連點兩下只算一次，不然同一頁會疊兩層。

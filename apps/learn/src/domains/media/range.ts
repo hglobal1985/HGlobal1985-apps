@@ -16,7 +16,7 @@ const PAGE = /^(?:text\/(?:html|xml|javascript|ecmascript)|application\/(?:xhtml
 /** 其他種類照常打開，但是裡面的程式不准跑（SVG 圖片可以藏程式）。瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開，它本來就碰不到我們的網站，不用加。 */
 export function typed(type: string, how = ""): Record<string, string> {
   if (PAGE.test(type)) return { "content-type": "application/octet-stream", "content-security-policy": "sandbox", "content-disposition": how.replace(/^inline/, "attachment") || "attachment" };
-  return { "content-type": type, ...(/^application\/pdf\b/i.test(type) ? {} : { "content-security-policy": "sandbox" }), ...(how ? { "content-disposition": how } : {}) };
+  return { "content-type": type, ...(/^application\/pdf(?:\s*;[^,]*)?$/i.test(type) ? {} : { "content-security-policy": "sandbox" }), ...(how ? { "content-disposition": how } : {}) };
 }
 /** 找不到檔案回 null。type 不給＝用存檔時記的。 */
 export async function sendFile(c: Ctx, key: string, headers: Record<string, string>, type?: string): Promise<Response | null> {

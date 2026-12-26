@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api, wireApi } from "../src/data/client.ts";
 import { errorFrom, errorText, RequestError } from "../src/data/errors.ts";
-import { fullPath, underPath, withQuery } from "../src/data/path.ts";
+import { fullPath, onSite, underPath, withQuery } from "../src/data/path.ts";
 import { PendingBook } from "../src/data/pending.ts";
 import { QueryObserver } from "@tanstack/react-query";
 import { client, mutate, peek, put, refresh, resetData, seedData } from "../src/data/query.ts";
@@ -28,6 +28,11 @@ test("網址自動補上開頭；圖片和完整網址不動", () => {
   assert.equal(fullPath("me"), "/api/v3/me");
   assert.equal(fullPath("/api/v2/media/pub?k=a"), "/api/v2/media/pub?k=a");
   assert.equal(fullPath("https://a.tw/x"), "https://a.tw/x");
+});
+test("站內換頁：開頭只留一條斜線，不會變成別的網站；其他照原樣", () => {
+  assert.equal(onSite("//a.tw/x"), "/a.tw/x");
+  assert.equal(onSite("/\\\\/a.tw"), "/a.tw");
+  for (const same of ["/", "/me?x=//1", "/course/a//b", "https://a.tw/x", "tel:119"]) assert.equal(onSite(same), same);
 });
 test("只重抓相關的：底下的、帶參數的算；名字剛好開頭一樣的不算", () => {
   assert.ok(underPath("/centers", "/centers"));

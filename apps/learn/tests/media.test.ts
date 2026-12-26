@@ -124,6 +124,7 @@ test("別人放上來的檔案在我們的網址打開：網頁檔一律變成�
   assert.deepEqual(await look("image/svg+xml"), { type: "image/svg+xml", how: "inline", safe: "sandbox" });
   assert.deepEqual(await look("video/mp4"), { type: "video/mp4", how: "inline", safe: "sandbox" });
   assert.deepEqual(await look("application/pdf"), { type: "application/pdf", how: "inline", safe: null }, "瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開");
+  assert.equal((await look("application/pdf, text/html")).safe, "sandbox", "寫了兩種的不算 PDF");
   await put(w, "cover/c-night/a.svg", "image/svg+xml");
   assert.equal((await w.as("guest").raw(pub("cover/c-night/a.svg"))).headers.get("content-security-policy"), "sandbox");
 });

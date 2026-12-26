@@ -53,6 +53,22 @@ const LIST = [
     ok(await until(async () => pathOf(p) !== "/901/9"), "按返回沒有動");
     ok(await until(async () => (await text(p)).length > 30), "返回以後是空白的");
   }],
+  ["自己網站的網址裡夾著別的網址：一律留在自己的網站", async (ok, open) => {
+    const { p } = await open();
+    const at = "//127.0.0.1:9/x";
+    const stay = async (what) => ok(await until(async () => p.url() === `${base}/127.0.0.1:9/x` || p.url() === `${base}/`), `${what}：到了 ${p.url()}`);
+    await p.goto(`${base}/gate?back=${encodeURIComponent(at)}`, { waitUntil: "commit" });
+    await stay("登入頁");
+    const send = { kind: "course", id: "c-night", body: base + at };
+    await p.evaluate((x) => fetch("/api/v3/comments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(x) }), send);
+    await p.goto(`${base}/night/2026`, { waitUntil: "commit" });
+    ok(await ready(p), "課程沒有畫出來");
+    const link = p.getByText(base + at, { exact: true }).first();
+    if (!(await until(() => link.isVisible(), 1500))) await p.getByText(/^留言/).first().click();
+    ok(await until(() => link.isVisible()), "看不到那則留言");
+    await link.click();
+    await stay("留言裡的網址");
+  }],
   ["上一頁：從主畫面打開，最後一頁先提示再按一次", async (ok, open) => {
     // 電腦版的瀏覽器用 Esc 代替手機的返回鍵。
     const { p } = await open({ icon: true, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
