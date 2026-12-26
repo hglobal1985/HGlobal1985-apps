@@ -21,13 +21,15 @@ export type TalkProps = {
   /** 只先顯示幾則，按「看全部」去完整的留言頁。 */
   first?: number;
   onAll?: () => void;
+  /** 輸入框上面放一排常用的表情（短影音）。 */
+  faces?: boolean;
   /** 多了一則、少了一則（讓外面的數字跟著變）。 */
   onCount?: (n: number, at: TalkAt) => void;
 };
 export type TalkParts = { input: ReactNode; list: ReactNode; n: number };
 
 /** 輸入框和清單分開給：頁面可以把輸入框固定在最下面。 */
-export function useTalkParts({ of, to, why, when, onSeek, focus, first, onAll, onCount }: TalkProps): TalkParts {
+export function useTalkParts({ of, to, why, when, onSeek, focus, first, onAll, faces, onCount }: TalkProps): TalkParts {
   const { sp } = useTheme();
   const [sort, setSort] = useState<CommentSort>("new");
   const talk = useTalk(of, { sort, size: first ?? 20, focus });
@@ -49,6 +51,7 @@ export function useTalkParts({ of, to, why, when, onSeek, focus, first, onAll, o
       <TalkInput
         at={to}
         placeholder="寫下你的收穫，打 @ 可以提到別人"
+        faces={faces}
         onStart={start.start}
         onSend={async (body, name) => {
           const { n } = await talk.send({ kind: to.kind, id: to.id, lesson: to.lesson, body, sec: start.at?.raw ?? null, name: name || undefined });

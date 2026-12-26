@@ -4,7 +4,7 @@
  * 按返回、點旁邊、按「關閉」、抓灰色膠囊往下拉，都會先滑下去再叫 onClose。鍵盤打開時自動貼著鍵盤。
  */
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
-import { Animated, PanResponder, Pressable, ScrollView, View } from "react-native";
+import { Animated, PanResponder, Pressable, ScrollView, type ScrollViewInstance, View } from "react-native";
 import { feel } from "../feel/feel.ts";
 import { useLayer } from "../layers/use-layer.ts";
 import { useLayout } from "../theme/layout.ts";
@@ -15,7 +15,8 @@ import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { Button } from "./button.tsx";
 import { Overlay } from "./overlay";
-import { useSheetMotion } from "./sheet-motion";
+import { usePullShut } from "./pull-shut";
+import { type Follow, useSheetMotion } from "./sheet-motion";
 import { Text } from "./text.tsx";
 
 export type BottomSheetProps = {
@@ -39,19 +40,29 @@ export type BottomSheetProps = {
   beforeClose?: () => Promise<boolean>;
   /** 內容左右、上下不留白。 */
   bare?: boolean;
+  /**
+   * 上面（或左邊）留給正在播的影片：面板只佔 top 以下、left 以右，不遮暗，留下來的那一塊照樣按得到；
+   * 清單捲到最上面再往下拉也會收起來。開了多少一直告訴 move，影片就能跟著縮放。
+   */
+  beside?: { top: number; left: number; move: Follow };
 };
 
 const Dismiss = createContext<(then?: () => void) => void>(() => undefined);
 /** 面板裡面的按鈕要關掉面板：`const close = useSheetDismiss(); <Button onPress={() => close()} />`，會先滑下去。 */
 export const useSheetDismiss = (): ((then?: () => void) => void) => useContext(Dismiss);
 
-export function BottomSheet({ onClose, title, subtitle, right, children, footer, closeLabel = "關閉", tall, scroll = true, onExpand, beforeClose, bare }: BottomSheetProps) {
+export function BottomSheet({ onClose, title, subtitle, right, children, footer, closeLabel = "關閉", tall, scroll = true, onExpand, beforeClose, bare, beside }: BottomSheetProps) {
   const { c, look, sp } = useTheme();
   const { sheetMax, large } = useLayout();
   const { height, bottom } = useVisible();
   const safe = useDeviceInsets();
-  const m = useSheetMotion();
+  const m = useSheetMotion(beside?.move);
+  const list = useRef<ScrollViewInstance>(null);
   const busy = useRef(false);
+  /** 打字時鍵盤已經蓋掉一半：把影片那一塊也用上。 */
+  const tallest = beside ? height - (bottom ? 0 : beside.top) : Math.round(height * 0.94);
+  /** 拉多遠放手就收起來。 */
+  const far = beside ? tallest / 3 : 70;
 
   const close = useCallback(
     (then?: () => void) => {
@@ -74,6 +85,7 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
   );
   useLayer(true, close, { asks: !!beforeClose });
 
+  usePullShut(list, !!beside, { drag: m.drag, end: (dy, v) => (dy > far || v > 0.7 ? close() : m.rest()) });
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -81,48 +93,51 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderMove: (_, g) => m.drag(g.dy),
         onPanResponderRelease: (_, g) => {
-          if (g.dy > 70 || g.vy > 0.7) close();
+          if (g.dy > far || g.vy > 0.7) close();
           else if (onExpand && (g.dy < -60 || g.vy < -0.7)) close(onExpand);
           else m.rest();
         },
         onPanResponderTerminate: () => m.rest(),
       }),
-    [m, close, onExpand],
+    [m, close, onExpand, far],
   );
 
   const pad = bare ? 0 : sp(16);
   const body = scroll ? (
-    <ScrollView {...({ dataSet: { scroll: "sheet" } } as object)} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: bare ? 0 : sp(8), gap: sp(12) }} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
+    <ScrollView ref={list} {...({ dataSet: { scroll: "sheet" } } as object)} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: bare ? 0 : sp(8), gap: sp(12) }} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>
       {children}
     </ScrollView>
   ) : (
     <View style={{ flexShrink: 1, flexGrow: tall ? 1 : 0, paddingHorizontal: pad, minHeight: 0 }}>{children}</View>
   );
   return (
-    <Overlay label={title}>
+    <Overlay label={title} beside={!!beside}>
       <Dismiss.Provider value={close}>
-        <Animated.View {...m.dim} style={[(m.dim as { style?: object }).style, { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }]}>
-          <Pressable
-            aria-label="關閉"
-            role="button"
-            tabIndex={-1}
-            onPress={() => {
-              feel("close");
-              close();
-            }}
-            style={{ flex: 1, backgroundColor: c.dim, opacity: 0.45 }}
-          />
-        </Animated.View>
-        <View style={[{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: bottom }, through]}>
+        {beside ? null : (
+          <Animated.View {...m.dim} style={[(m.dim as { style?: object }).style, { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }]}>
+            <Pressable
+              aria-label="關閉"
+              role="button"
+              tabIndex={-1}
+              onPress={() => {
+                feel("close");
+                close();
+              }}
+              style={{ flex: 1, backgroundColor: c.dim, opacity: 0.45 }}
+            />
+          </Animated.View>
+        )}
+        <View style={[{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: bottom, paddingLeft: beside?.left }, through]}>
           <Animated.View
             {...m.panel}
             style={[
               (m.panel as { style?: object }).style,
               {
                 width: "100%",
-                maxWidth: sheetMax,
-                maxHeight: Math.round(height * (tall ? 0.94 : 0.9)) + 40,
-                height: tall ? Math.round(height * 0.94) + 40 : undefined,
+                maxWidth: beside?.left ? undefined : sheetMax,
+                maxHeight: (tall ? tallest : Math.round(height * 0.9)) + 40,
+                height: tall ? tallest + 40 : undefined,
+                pointerEvents: "auto",
                 backgroundColor: c.surface,
                 borderTopLeftRadius: look.sheet,
                 borderTopRightRadius: look.sheet,
