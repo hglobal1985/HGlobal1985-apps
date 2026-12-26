@@ -1,13 +1,13 @@
 /** 關鍵字字典：留用、不要、併成同一個、拆開、全部留用。每一步都可以復原。 */
-import { cleanWord, type TopicDoc, type WordLesson, type WordRow, type WordsPage, type WordState } from "../../shared.ts";
+import { cleanWord, type WordLesson, type WordRow, type WordsPage, type WordState } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
-import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
+import { swapTag, topicsWith } from "../admin/topic-tags.ts";
 import { toRead, TRIES, wordPlays } from "./plays.ts";
 
 type Dict = { word: string; state: WordState; into_word: string | null };
@@ -81,8 +81,7 @@ export async function decideWord(c: Ctx): Promise<{ undo: UndoInfo }> {
     next.push({ word: head, state: "on", into_word: null }, { word: w, state: "on", into_word: head });
     for (const d of dict.values()) if (d.into_word === w && d.word !== head) next.push({ ...d, into_word: head });
     say = `「${w}」併成「${head}」`;
-    const { value } = await loadSetting(c, "topics");
-    const ids = value.groups.filter((g) => g.tags.includes(`kw:${w}`)).map((g) => g.id);
+    const ids = await topicsWith(c, `kw:${w}`);
     if (ids.length) topics = { from: `kw:${w}`, to: `kw:${head}`, ids };
   } else return fail(400, "bad_act", "不認得這個動作");
   const had = next.flatMap((x) => dict.get(x.word) ?? []);
@@ -93,12 +92,6 @@ export async function decideWord(c: Ctx): Promise<{ undo: UndoInfo }> {
 }
 const putDict = (c: Ctx, list: Dict[]) =>
   st(c.db, "INSERT INTO words (word, state, into_word, at) SELECT value ->> '$.word', value ->> '$.state', value ->> '$.into_word', ? FROM json_each(?) WHERE true ON CONFLICT(word) DO UPDATE SET state = excluded.state, into_word = excluded.into_word, at = excluded.at", c.now, JSON.stringify(list));
-/** 內容種類（三種身分那一頁）用到這個詞的，跟著換成併過去的那一個。 */
-async function swapTag(c: Ctx, ids: string[], from: string, to: string, say: string): Promise<void> {
-  const { value } = await loadSetting(c, "topics");
-  const groups: TopicDoc["groups"] = value.groups.map((g) => (ids.includes(g.id) ? { ...g, tags: [...new Set(g.tags.map((t) => (t === from ? to : t)))] } : g));
-  await saveSetting(c, "topics", { groups }, undefined, say);
-}
 export async function undoWords(c: Ctx, d: Undo): Promise<void> {
   if ("all" in d) return void (await run(c.db, "UPDATE words SET state = 'new' WHERE state = 'on' AND at = ? AND into_word IS NULL", d.all));
   await write(c.db, [d.rows.length ? putDict(c, d.rows) : null, d.gone.length ? st(c.db, "DELETE FROM words WHERE word IN (SELECT value FROM json_each(?))", JSON.stringify(d.gone)) : null, audit(c, "word.undo", "word", d.rows[0]?.word ?? "", "復原剛剛的關鍵字"), bump(c.db, "catalog")]);
