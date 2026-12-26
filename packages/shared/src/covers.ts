@@ -6,7 +6,7 @@ export type CoverKind = keyof typeof COVER_KINDS;
 export const isCoverKind = (v: unknown): v is CoverKind => typeof v === "string" && Object.hasOwn(COVER_KINDS, v);
 /** 一張正在用的封面。whole＝沒有裁切的整張（海報、人物照原圖）；path＝用在哪一頁。 */
 export type CoverItem = { id: string; title: string; sub: string; pic: string; whole: string | null; path: string | null };
-export type CoverPage = { items: CoverItem[]; next: string | null; /** 每一種有幾張（有打字找的時候，是找到幾張）。 */ counts: Record<CoverKind, number> };
+export type CoverPage = { /** 現在給的是哪一種。 */ kind: CoverKind; items: CoverItem[]; next: string | null; /** 每一種有幾張（有打字找的時候，是找到幾張）。 */ counts: Record<CoverKind, number> };
 
 /** 沒有人在用的：pic＝照片、封面，file＝其他檔案（影片、聲音、文件）。 */
 export type LooseKind = "pic" | "file";

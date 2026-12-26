@@ -54,7 +54,7 @@ export function Now({ b, on, onDone }: { b: CoverAiBoard | undefined; on: boolea
         <Text variant="headline">{`課程影片挑好 ${l.done} 支，一共 ${l.all} 支`}</Text>
         <ProgressBar value={l.all ? l.done / l.all : 0} label="挑好幾成" />
         <Text variant="callout" tone="muted">
-          {[wait ? `${wait} 支在排隊` : "現在沒有在排隊的", `今天挑了 ${b.today} 支`, l.fail ? `${l.fail} 支抓不到畫面` : "", `雲端檔案挑好 ${b.files.done} 支`].filter(Boolean).join("・")}
+          {[wait ? `${wait} 支在排隊` : l.next ? "" : "現在沒有在排隊的", l.next ? `新加的 ${l.next} 支，一小時內會開始自動挑` : "", `今天挑了 ${b.today} 支`, l.fail ? `${l.fail} 支抓不到畫面` : "", `雲端檔案挑好 ${b.files.done} 支`].filter(Boolean).join("・")}
         </Text>
         <Text variant="caption" tone="muted">
           {b.usd ? `由 ${b.by} 看圖，一支大約 ${moneyText(b.usd)}` : `由 ${b.by} 看圖，用每天的免費額度`}
@@ -79,7 +79,7 @@ export function Now({ b, on, onDone }: { b: CoverAiBoard | undefined; on: boolea
         ) : null}
       </Card>
       <Card gap={10}>
-        <Text variant="headline">{l.rest ? `還有 ${l.rest} 支沒挑過` : "每一支都挑過了"}</Text>
+        <Text variant="headline">{l.rest ? `以前的影片還有 ${l.rest} 支沒挑` : l.next ? "以前的影片都挑過了" : "每一支都挑過了"}</Text>
         <Text variant="callout" tone="muted">
           新加的影片會自己挑。以前的影片要按了才會挑，現在用的是開始後 20 秒的畫面。
         </Text>

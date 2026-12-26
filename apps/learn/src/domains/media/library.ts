@@ -44,26 +44,24 @@ function* coversOf(cat: Catalog): Generator<Found> {
   for (const p of cat.people.values())
     for (const f of p.photos) yield { kind: "person", id: f.id, title: p.name, sub: p.title, pic: pubUrl(f.key, f.ver), whole: null, path: pathOf(null, p) };
 }
-/** GET /admin/covers?kind=&q=&after= */
+/** GET /admin/covers?kind=&q=&after=：kind 不給＝第一種有東西的。 */
 async function covers(c: Ctx): Promise<CoverPage> {
-  const kind = c.q("kind");
-  if (!isCoverKind(kind)) return notFound("這一種封面");
+  const asked = c.q("kind");
+  if (asked && !isCoverKind(asked)) return notFound("這一種封面");
   const word = norm(c.q("q"));
   const from = c.qn("after", 0, 0, 1_000_000);
   const counts = Object.fromEntries(Object.keys(COVER_KINDS).map((k) => [k, 0])) as CoverPage["counts"];
-  const items: CoverItem[] = [];
-  for (const { kind: k, ...x } of coversOf(await c.catalog())) {
-    if (word && !norm(x.title + x.sub).includes(word)) continue;
-    const at = counts[k]++;
-    if (k === kind && at >= from && items.length < PAGE) items.push(x);
-  }
+  const found = [...coversOf(await c.catalog())].filter((x) => !word || norm(x.title + x.sub).includes(word));
+  for (const x of found) counts[x.kind]++;
+  const kind = isCoverKind(asked) ? asked : ((Object.keys(COVER_KINDS) as CoverKind[]).find((k) => counts[k]) ?? "list");
+  const items = found.filter((x) => x.kind === kind).slice(from, from + PAGE).map(({ kind: _, ...x }): CoverItem => x);
   // 人物照留有沒裁切的整張：拿來重新框的時候畫質才不會越剪越差。
   if (kind === "person" && items.length) {
     const orig = await rows<{ id: string; orig_key: string }>(c.db, "SELECT id, orig_key FROM person_photos WHERE orig_key IS NOT NULL AND id IN (SELECT value FROM json_each(?))", JSON.stringify(items.map((x) => x.id)));
     for (const r of orig) items.find((x) => x.id === r.id)!.whole = pubUrl(r.orig_key);
   }
   const next = from + items.length;
-  return { items, next: next < counts[kind] ? String(next) : null, counts };
+  return { kind, items, next: next < counts[kind] ? String(next) : null, counts };
 }
 
 // ───────────── 沒有人在用的 ─────────────

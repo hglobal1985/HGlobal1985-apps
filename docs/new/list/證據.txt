@@ -416,3 +416,6 @@
 4-046 /files/uploads /files/uploads/:id/:part 用:files/send.ts#sendFile 看:studio/intake.ts#audio /admin/speech/start
 4-037 /studio/slugs /studio/slugs/:kind/:id 用:d/studio/slugs.ts#setSlug 看:d/admin/terms.ts#UPDATE_slugs
 4-040 /blocks/:id/photos /blocks/:id/photos/order /blocks/:id/photos/:pid 用:albums/block-photos.tsx#BlockPhotos
+4-002 用:play/course/edit.ts#goEdit 用:studio/look-at.web.ts#lookAt
+4-021 用:studio/depot-sheet.tsx#DepotSheet /files/uploads /studio/probe 用:files/google-drive.web.ts#pickDrive
+4-070 看:studio/lesson-files.tsx#直接在網站上播 看:studio/intake-list.tsx#直接

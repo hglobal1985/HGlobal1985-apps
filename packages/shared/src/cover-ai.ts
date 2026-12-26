@@ -52,7 +52,7 @@ export type PickState = "none" | "wait" | "done" | "fail";
 /** 一支影片挑的結果。 */
 export type CoverPick = { target: string; title: string; sub: string; path: string | null; state: PickState; note: string; at: string; /** 選中第幾張。 */ chosen: number; manual: boolean; items: CandView[] };
 export type CoverAiBoard = {
-  lessons: { all: number; done: number; wait: number; fail: number; /** 還沒挑過、也沒有在排隊的。 */ rest: number };
+  lessons: { all: number; done: number; wait: number; fail: number; /** 新加的，下一輪會自動挑。 */ next: number; /** 要有人按才會挑的（以前的、試過沒成功的）。 */ rest: number };
   files: { done: number; wait: number; fail: number };
   today: number;
   /** YouTube 休息到什麼時候。 */
