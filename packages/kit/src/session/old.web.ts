@@ -77,6 +77,11 @@ export function takeSay(): string | null {
   document.cookie = "hg_say=; Max-Age=0; Path=/";
   return decodeURIComponent(v);
 }
+/** 回到這一頁、可能已經換了人的時候叫 fn：按「上一頁」回到瀏覽器整頁留著的舊畫面；在別的分頁登入、登出了（小記號和畫面上的不一樣）。 */
+export function onBackHere(fn: () => void, member: () => boolean): void {
+  window.addEventListener("pageshow", (e) => void (e.persisted && fn()));
+  document.addEventListener("visibilitychange", () => void (document.visibilityState === "visible" && wasMember() !== member() && fn()));
+}
 /** 整頁離開去登入。 */
 export const goAway = (url: string): void => window.location.assign(url);
 export const herePath = (): string => window.location.pathname + window.location.search;

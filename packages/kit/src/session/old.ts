@@ -11,5 +11,6 @@ export const takeSay = (): string | null => null;
 export const lastProviderSaved = (): string | null => null;
 export const oneAtATime = <T>(_name: string, fn: () => Promise<T>): Promise<T> => fn();
 export const wasMember = (): boolean => false;
+export const onBackHere = (_fn: () => void, _member: () => boolean): void => undefined;
 export const goAway = (url: string): void => void Linking.openURL(url);
 export const herePath = (): string => "/";

@@ -3,32 +3,40 @@
  *   void hearCourse(課程, 教材);   // 從這一筆開始，只聽聲音，聽完這門課
  *   void addLesson(教材, 課程);    // 排到最後面
  */
-import type { HeardList } from "@shared/watch/listen.ts";
-import { freshHeard, type Heard, hearLater, hearNow, lastHeard, nextHeard } from "@shared/watch/listen.ts";
+import type { HeardList, Heards } from "@shared/watch/listen.ts";
+import { freshHeard, type Heard, hearLater, hearNow, lastHeard, nextHeard, ownHeard } from "@shared/watch/listen.ts";
 import { api, errorText, withQuery } from "@kit/data";
+import { sessionStore } from "@kit/session";
 import { createStore, kv } from "@kit/store";
 import { flashText, showFlash, undoBar } from "@kit/ui";
 import { clock, player, playing } from "../player/store.ts";
 import { dropSound, findSaved, keepSpot, saved, saveSound } from "./save";
 
-/** at＝聽到哪一筆（教材編號）。 */
-export type Queue = { items: Heard[]; at: string | null };
 const KEY = "hg:listen";
-function read(): Queue {
+function read(): Heards {
   try {
-    const q = JSON.parse(kv.get(KEY) ?? "null") as Queue | null;
-    if (Array.isArray(q?.items)) return { items: q.items, at: q.at };
+    const q = JSON.parse(kv.get(KEY) ?? "null") as Heards | null;
+    if (Array.isArray(q?.items)) return { items: q.items, at: q.at, who: q.who ?? "" };
   } catch {
     // 存壞了就當作沒有。
   }
-  return { items: [], at: null };
+  return { items: [], at: null, who: "" };
 }
-export const queue = createStore<Queue>(read());
-export function keep(change: Partial<Queue>): void {
+export const queue = createStore<Heards>(read());
+export function keep(change: Partial<Heards>): void {
   const next = { ...queue.get(), ...change };
   queue.set(next);
   kv.set(KEY, JSON.stringify(next));
 }
+/** 換人、登出：上一個人的清單不留著。還在認、用別人的身分看時不動。 */
+function mineOnly(): void {
+  const { state, viewer, viewAs } = sessionStore.get();
+  if (viewAs || state === "unknown") return;
+  const next = ownHeard(queue.get(), viewer?.id ?? "");
+  if (next !== queue.get()) keep(next);
+}
+sessionStore.subscribe(mineOnly);
+mineOnly();
 
 const step = (h: Heard | null) => h && { id: h.tile.id, title: h.tile.title, on: h.course };
 player.follow({ next: (id) => step(nextHeard(queue.get().items, id)), last: (id) => step(lastHeard(queue.get().items, id)) });

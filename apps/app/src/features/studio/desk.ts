@@ -20,6 +20,8 @@ export class Desk {
   readonly id: string;
   /** 還沒存過的新卡：第一次發布才會有編號。 */
   readonly fresh: boolean;
+  /** 誰在改（會員編號）：留在手機的那一份只給他自己接著改。 */
+  private readonly me: string;
   readonly steps: Store<Steps>;
   /** 伺服器給的其他資料：可以改什麼、哪些被系列固定、連過來的區塊。 */
   readonly course: Store<StudioCourse>;
@@ -44,16 +46,17 @@ export class Desk {
   after: After[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(course: StudioCourse, fresh: boolean) {
+  constructor(course: StudioCourse, fresh: boolean, me: string) {
     this.id = course.id;
     this.fresh = fresh;
+    this.me = me;
     this.steps = createStore(begin(course.doc));
     this.course = createStore(course);
     this.media = createStore(course.media);
   }
   /** 留在這支手機的那一份叫什麼；還沒發布過的新卡共用同一個。 */
   private get slot(): string {
-    return `hg-studio:${this.fresh ? "new" : this.id}`;
+    return `hg-studio:${this.me}:${this.fresh ? "new" : this.id}`;
   }
   get doc(): StudioDoc {
     return this.steps.get().doc;

@@ -34,16 +34,16 @@ function Door({ path, fresh, ...start }: { path: string; fresh: boolean } & Star
   const { state, viewer } = useSession();
   const { data, fail, reload } = useApi<StudioCourse>(viewer ? path : null, { fresh: 0 });
   // 新的一張卡每次重抓都是另一個編號：只用第一次拿到的。
-  if (data) return <Room now={data} fresh={fresh} {...start} />;
+  if (data) return <Room now={data} fresh={fresh} me={viewer?.id ?? ""} {...start} />;
   return (
     <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.background }}>
       {!viewer && state !== "unknown" ? <LoginPrompt title="登入後才能編輯" /> : fail ? <ErrorView fail={fail} onRetry={reload} /> : <Loading />}
     </View>
   );
 }
-function Room({ now, fresh, lesson, block, at }: { now: StudioCourse; fresh: boolean } & Start) {
+function Room({ now, fresh, me, lesson, block, at }: { now: StudioCourse; fresh: boolean; me: string } & Start) {
   const [desk] = useState(() => {
-    const d = new Desk(now, fresh);
+    const d = new Desk(now, fresh, me);
     if (lesson && now.doc.lessons[lesson]) d.open.set({ on: "lesson", id: lesson });
     else if (block && now.doc.blocks[block]) d.open.set({ on: "block", id: block });
     const had = fresh ? carry.get() : null;

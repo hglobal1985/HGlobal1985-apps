@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Viewer } from "../../shared/src/member.ts";
-import { changedPerson, decide, isGuestId, safeBack, startUrl, type Session, orderWays, PROVIDERS, sayOf, WHY } from "../src/session/core.ts";
+import { bootFor, changedPerson, decide, isGuestId, safeBack, startUrl, type Session, orderWays, PROVIDERS, sayOf, WHY } from "../src/session/core.ts";
 
 const me = (id: string, unsure = false) => ({ id, name: "林示範", unsure }) as Viewer;
 const no = { oldLogin: false, viewAs: null };
@@ -22,6 +22,14 @@ test("超級管理員用訪客身分看畫面：一律是訪客", () => {
   const s = decide({ viewer: me("a") }, { oldLogin: false, viewAs: "kind:guest" });
   assert.equal(s.state, "guest");
   assert.equal(s.viewer, null);
+});
+test("用別人的身分看的時候重新整理：網頁裡管理者自己的身分和資料不可以拿來畫", () => {
+  const boot = { viewer: me("a"), data: { "/me": 1 }, sha: "abc" };
+  assert.equal(bootFor(boot, null), boot);
+  const mine = bootFor(boot, "member:b");
+  assert.deepEqual([mine.viewer, mine.data, mine.sha], [null, {}, "abc"]);
+  assert.equal(decide(mine, { oldLogin: false, viewAs: "member:b" }).state, "unknown");
+  assert.equal(decide(bootFor(boot, "kind:guest"), { oldLogin: false, viewAs: "kind:guest" }).state, "guest");
 });
 test("會員中心忙不算換人（畫面上的資料要留著）；真的換人才清", () => {
   const s = (state: Session["state"], id?: string, viewAs: string | null = null): Session => ({ state, viewer: id ? me(id) : null, viewAs });

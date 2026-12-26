@@ -7,6 +7,8 @@ export type Heard = { tile: Tile; course: string; dark: boolean; pct: number };
 export type HeardList = { items: Heard[]; sure: boolean };
 /** GET /listen/more：讓他挑的。resume＝聽到一半的；fresh＝最新的。 */
 export type ListenMore = { resume: Heard[]; fresh: Heard[] };
+/** 存在手機裡的清單。at＝聽到哪一筆（教材編號）；who＝是誰的（空的＝還沒登入時加的）。 */
+export type Heards = { items: Heard[]; at: string | null; who: string };
 /** 清單最多幾筆。 */
 export const MOST_HEARD = 100;
 
@@ -34,3 +36,5 @@ export function freshHeard(list: readonly Heard[], now: HeardList): Heard[] {
   const by = new Map(now.items.map((x) => [x.tile.id, x]));
   return list.flatMap((x) => by.get(x.tile.id) ?? (now.sure ? [] : x));
 }
+/** 換了人用這支手機：上一個人的清單不留給他看；還沒登入時加的，登入以後就是他的。 */
+export const ownHeard = (q: Heards, who: string): Heards => (q.who === who ? q : q.who ? { items: [], at: null, who } : { ...q, who });

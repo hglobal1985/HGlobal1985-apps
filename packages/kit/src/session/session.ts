@@ -12,8 +12,8 @@ import { clearKept } from "../data/shelf";
 import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
-import { changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
-import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, oneAtATime, readOldLogin } from "./old";
+import { bootFor, changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
+import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, onBackHere, oneAtATime, readOldLogin } from "./old";
 
 const GUEST_KEY = "hglobal:learn:guest-id";
 const VIEW_AS_KEY = "hglobal:learn:view-as";
@@ -115,9 +115,10 @@ export function startSession(boot: Boot | null, kept = false): void {
       void reloadSession();
     },
   });
-  const old = hasOldLogin();
-  if (boot) take(boot, old, kept);
-  if (boot && kept && !old) void reloadSession();
+  onBackHere(() => void reloadSession(), () => !!sessionStore.get().viewer);
+  const [old, as] = [hasOldLogin(), viewAs()];
+  if (boot) take(bootFor(boot, as), old, kept);
+  if (boot && (as || (kept && !old))) void reloadSession();
   if (boot?.viewer) return;
   if (old) return void upgradeOld();
   if (!boot) void reloadSession();
@@ -140,7 +141,8 @@ export async function signOut(): Promise<void> {
   kv.del(PASS_KEY);
   clearKept();
   become({ state: "guest", viewer: null, viewAs: null });
-  await reloadSession();
+  // 舊版網站的登入還留在這個瀏覽器：記下「不要再用」，不然下次打開又自己登入回來。
+  await Promise.all([reloadSession(), readOldLogin().then((old) => old && oldLoginDead(old))]);
 }
 /** 用別人的身分看畫面（超級管理員；只能看）：`member:會員編號`、`kind:guest`…。null＝結束檢視。只有這個分頁有效，關掉就結束。 */
 export function setViewAs(who: string | null): void {
