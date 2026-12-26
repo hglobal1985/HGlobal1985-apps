@@ -5,6 +5,7 @@
 import "@kit/theme/kit.css";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
+import { noPageZoom } from "@kit/theme/no-zoom.ts";
 import type { Boot } from "@shared/boot.ts";
 import { KEPT_MARK } from "@kit/data/shelf-rules.ts";
 import { firstData } from "@shared/first/index.ts";
@@ -28,6 +29,7 @@ function readBoot(): Boot | null {
 const isKept = (boot: Boot): boolean => document.documentElement.hasAttribute(KEPT_MARK) || Date.now() - boot.at > 60_000;
 export function start(): void {
   installCrashReport();
+  noPageZoom();
   installBack((path) => TABS.some((t) => t.path === path));
   wirePages({ load: loadPage, first: firstData, moved: movedPath, renew: renewBy });
   const boot = readBoot();
