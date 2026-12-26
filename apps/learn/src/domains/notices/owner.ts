@@ -14,7 +14,7 @@ import { logError } from "../../kernel/log.ts";
 import { notified } from "../../kernel/notify.ts";
 import { holders } from "../../kernel/org.ts";
 import { type Watch, watchSources } from "../../kernel/sources.ts";
-import { type WatchItem, clip, iso } from "../../shared.ts";
+import { type WatchItem, clip, iso, sayError } from "../../shared.ts";
 
 const H = 3600_000;
 const IN = "(SELECT value FROM json_each(?))";
@@ -41,7 +41,7 @@ export async function runWatches(b: Base, o: { force?: boolean; only?: string[] 
     if (!o.force && w.everyH && s?.checked_at && s.checked_at > iso(now - w.everyH * H + 5 * 60_000)) continue;
     let hits: Hit[];
     try {
-      hits = [...new Map((await w.run(b)).map((h) => [h.k, h])).values()];
+      hits = [...new Map((await w.run(b)).map((h) => [h.k, { ...h, label: sayError(h.label) }])).values()];
     } catch (e) {
       await logError(b, `主動提醒 ${w.kind}`, e);
       continue;
@@ -85,7 +85,7 @@ export async function watchList(b: Base): Promise<WatchItem[]> {
   const state = await stateOf(b);
   return watchSources().map((w) => {
     const s = state.get(w.kind);
-    return { kind: w.kind, group: w.group, label: w.label, desc: w.desc, link: w.link, n: s?.n ?? 0, note: s?.note ?? "", off: s?.off === 1, checkedAt: s?.checked_at ?? null, ...(w.fix ? { fix: w.fix.label } : {}) };
+    return { kind: w.kind, group: w.group, label: w.label, desc: w.desc, link: w.link, n: s?.n ?? 0, note: sayError(s?.note ?? ""), off: s?.off === 1, checkedAt: s?.checked_at ?? null, ...(w.fix ? { fix: w.fix.label } : {}) };
   });
 }
 /** POST /admin/watches/:kind/fix：一鍵處理，做完先歸零。 */
