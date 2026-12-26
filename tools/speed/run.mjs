@@ -99,7 +99,7 @@ await item("換頁", async (ctx) => {
   const { p } = await watchFirst(ctx, "/");
   if (!(await p.until(() => document.querySelector("#root")?.childElementCount > 0, null, 15_000))) throw new Error("App 沒有載入");
   await wait(3000);
-  await press(p, '.nv a[data-t="home"]');
+  await press(p, '#stage .nv a[data-t="home"], #root [role="tab"][aria-label="首頁"]');
   await p.until(() => document.getElementById("stage").hidden, null, 5000);
   return { "換頁：短影音到首頁": await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(performance.now() - window.__up))))) };
 });

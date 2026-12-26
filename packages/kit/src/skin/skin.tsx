@@ -25,6 +25,9 @@ export async function wearSkin(id: string | null | undefined): Promise<void> {
 export const useSkin = (): Skin => now.use();
 export const currentSkin = (): Skin => now.get();
 
+/** 這幾塊先下載好，等一下打開時直接畫得出來。 */
+export const warmParts = (...parts: PartName[]): Promise<unknown> => Promise.all(parts.map((p) => (now.get().parts[p] as { load?: () => Promise<unknown> }).load?.()));
+
 export function SkinPart<K extends PartName>({ part, ...props }: { part: K } & SkinParts[K]) {
   const skin = useSkin();
   const Mine = skin.parts[part] as ComponentType<object>;

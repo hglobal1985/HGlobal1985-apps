@@ -11,8 +11,11 @@ export const LAG = { d1: 40, kv: 25, rpc: 15 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 假的影片網址（示範短片放在自己的主機）。 */
 const CLIPS = ["m1", "m2", "m3"];
-/** 真的 YouTube 影片和秒數（布蘭德基金會公開授權的短片）：示範資料的影片編號是假的，播不出來就量不到。 */
-const YT = [["aqz-KE-bpKQ", 635], ["eRsGyueVLvQ", 888], ["YE7VzlLtp-4", 597], ["R6MlUcmOul8", 734], ["TLkA0RELQ1g", 654], ["WhWc3b3KhnY", 464], ["Y-rmzh0PI3c", 730], ["mN0zPOpADL4", 231], ["SkVqJ1SGeL0", 150], ["_cMxraX_5RE", 630]];
+/**
+ * 真的 YouTube 影片（布蘭德基金會公開授權的短片）：示範資料的影片編號是假的，播不出來就量不到。
+ * 只用開頭 50 秒：雲端的測試電腦從中間開始播，YouTube 不給資料（真的手機沒有這個問題）。
+ */
+const YT = ["aqz-KE-bpKQ", "eRsGyueVLvQ", "YE7VzlLtp-4", "R6MlUcmOul8", "TLkA0RELQ1g", "WhWc3b3KhnY", "Y-rmzh0PI3c", "mN0zPOpADL4", "SkVqJ1SGeL0", "_cMxraX_5RE"];
 
 /** log 給一個陣列，就會記下每一次問了什麼、從什麼時候到什麼時候。 */
 export function slowDown(s, lag = LAG, log = null) {
@@ -47,10 +50,10 @@ export function slowDown(s, lag = LAG, log = null) {
   s.app.o.deps = (env) => ({ ...deps(env), roster: others("名冊", s.roster, lag.rpc) });
 }
 /** 開整站。cold＝每次打開網頁都當成剛開的機器；hello＝打開網頁前先等幾毫秒（第一次連線的來回）。 */
-export async function startSite({ port, data, hello = 0, cold = false, lag = LAG, log = null }) {
+export async function startSite({ port, data, dist, hello = 0, cold = false, lag = LAG, log = null }) {
   const { startDev } = await import("../../apps/learn/dev/start.ts");
   const { Memory } = await import("../../apps/learn/src/kernel/memory.ts");
-  const s = await startDev({ port, data });
+  const s = await startDev({ port, data, ...(dist ? { dist } : {}) });
   s.env.MEDIA_URL_SECRET ??= "speed-test";
   if (!data) await addClips(s);
   const fresh = () => {
@@ -82,7 +85,7 @@ async function addClips(s) {
   // 量分享網址用的「成功之夜 2026」排最前面，一定分得到真的影片。
   const first = db.prepare("SELECT m.id FROM media m LEFT JOIN lessons l ON l.media_id = m.id WHERE m.type = 'youtube' GROUP BY m.id ORDER BY MAX(l.course_id = 'c-night') DESC, m.id LIMIT ?").all(YT.length);
   first.forEach(({ id }, i) => {
-    db.prepare("UPDATE media SET ref = ?, seconds = ?, dead_at = NULL WHERE id = ?").run(...YT[i], id);
+    db.prepare("UPDATE media SET ref = ?, seconds = 50, dead_at = NULL WHERE id = ?").run(YT[i], id);
     db.prepare("UPDATE lessons SET start_sec = NULL, end_sec = NULL WHERE media_id = ?").run(id);
   });
   db.exec("UPDATE versions SET n = n + 1");
