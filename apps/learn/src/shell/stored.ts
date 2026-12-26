@@ -1,7 +1,7 @@
 /**
  * 放在檔案桶裡的公開檔案（部署時由 scripts/keep.mjs 放上去）：
  *   /_expo、/_hg、/assets              檔名有內容編號 → static-old/…；一年不用重抓，留 14 天、至少 10 版，還開著舊畫面的手機照樣讀得到
- *   /fonts、/pdfjs、/office、網站的圖示   檔名沒有編號 → static-web/…；過一陣子才再問一次
+ *   /fonts、/pdfjs、/office、網站的圖示、聊天裡 AI助理的頭像（/chat/….svg）   檔名沒有編號 → static-web/…；過一陣子才再問一次
  * 平常由 edge/ 那支小程式在離會員最近的機房回答；那支沒有、或在本機，才由 files.ts 回答。
  */
 import type { R2Bucket } from "../shared.ts";
@@ -14,7 +14,7 @@ const TYPES: Record<string, string> = {
 const PACKED = /^(?:js|mjs|css|json|svg|ttf|txt|bcmap)$/;
 const BUILT = /^\/(?:_expo|_hg|assets)\/.+\.([a-z0-9]+)$/i;
 const LIBS = /^\/(?:fonts|pdfjs|office)\/[\w./-]+\.([a-z0-9]+)$/i;
-const PICS = /^\/[\w-]+\.(png|jpg|webp)$/i;
+const PICS = /^\/(?:[\w-]+\.(png|jpg|webp)|chat\/[\w-]+\.(svg))$/i;
 const DAY = 86_400;
 
 /** 存在哪裡、多久再問一次；不是這一類的回 null。 */
@@ -30,7 +30,7 @@ export function storedAt(pathname: string): { key: string; ext: string; cache: s
   if (built) return { key: `static-old${path.replace(/\.{2,}/g, "_dots_")}`, ext: built[1]!.toLowerCase(), cache: "public, max-age=31536000, immutable" };
   const plain = LIBS.exec(path) ?? PICS.exec(path);
   if (!plain || path.includes("..")) return null;
-  return { key: `static-web${path}`, ext: plain[1]!.toLowerCase(), cache: `public, max-age=${path.lastIndexOf("/") ? 7 * DAY : DAY}` };
+  return { key: `static-web${path}`, ext: (plain[1] ?? plain[2])!.toLowerCase(), cache: `public, max-age=${path.lastIndexOf("/") ? 7 * DAY : DAY}` };
 }
 /** 每一種檔案該帶的檔頭。本機從資料夾讀的也用這一份，和正式站才會一樣。 */
 export function storedHeaders(pathname: string): Record<string, string> {

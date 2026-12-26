@@ -14,7 +14,7 @@ export function readRange(h: string | null, size: number): { from: number; to: n
 /** 網頁、程式這一類：在我們的網址打開會當成我們自己的頁面來跑，所以一律變成下載。 */
 const PAGE = /^(?:text\/(?:html|xml|javascript|ecmascript)|application\/(?:xhtml\+xml|xml|javascript|ecmascript))\b/i;
 /** 其他種類照常打開，但是裡面的程式不准跑（SVG 圖片可以藏程式）。瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開，它本來就碰不到我們的網站，不用加。 */
-function typed(type: string, how = ""): Record<string, string> {
+export function typed(type: string, how = ""): Record<string, string> {
   if (PAGE.test(type)) return { "content-type": "application/octet-stream", "content-security-policy": "sandbox", "content-disposition": how.replace(/^inline/, "attachment") || "attachment" };
   return { "content-type": type, ...(/^application\/pdf\b/i.test(type) ? {} : { "content-security-policy": "sandbox" }), ...(how ? { "content-disposition": how } : {}) };
 }

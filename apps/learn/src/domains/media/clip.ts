@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fromEdge, hasEdge, toEdge } from "./edge.ts";
 import { noFile } from "./pub.ts";
-import { sendFile } from "./range.ts";
+import { sendFile, typed } from "./range.ts";
 
 const YEAR = "public, max-age=31536000, immutable";
 const SMALL = 40 * 1024 * 1024;
@@ -20,7 +20,7 @@ export async function playSmall(c: Ctx, ok: RegExp): Promise<Response> {
   if (hasEdge() && res.ok && size && size <= SMALL) {
     c.after(async () => {
       const whole = await c.env.MEDIA.get(key);
-      if (whole) toEdge(c, name, new Response(whole.body, { headers: { "content-type": whole.httpMetadata?.contentType ?? "video/mp4", "content-length": String(whole.size), "accept-ranges": "bytes", "cache-control": YEAR } }));
+      if (whole) toEdge(c, name, new Response(whole.body, { headers: { ...typed(whole.httpMetadata?.contentType ?? "video/mp4"), "x-content-type-options": "nosniff", "content-length": String(whole.size), "accept-ranges": "bytes", "cache-control": YEAR } }));
     }, "短片放進快取");
   }
   return res;

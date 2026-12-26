@@ -127,6 +127,28 @@ test("別人放上來的檔案在我們的網址打開：網頁檔一律變成�
   await put(w, "cover/c-night/a.svg", "image/svg+xml");
   assert.equal((await w.as("guest").raw(pub("cover/c-night/a.svg"))).headers.get("content-security-policy"), "sandbox");
 });
+test("短片第二次從機房快取拿：檔頭和第一次一模一樣", async () => {
+  const w = await start();
+  await put(w, "clip/c-night/a.mp4", "video/mp4");
+  const box = new Map<string, Response>();
+  const g = globalThis as { caches?: unknown };
+  const had = Object.getOwnPropertyDescriptor(g, "caches");
+  Object.defineProperty(g, "caches", { configurable: true, writable: true, value: { default: { match: async (r: Request) => box.get(r.url)?.clone(), put: async (url: string, r: Response) => void box.set(url, r) } } });
+  try {
+    const look = async () => {
+      const res = await w.as("guest").raw("/api/v3/media/clip?k=clip%2Fc-night%2Fa.mp4");
+      await w.drain();
+      return ["content-type", "content-security-policy", "x-content-type-options", "cache-control", "accept-ranges", "content-length"].map((h) => res.headers.get(h));
+    };
+    const first = await look();
+    assert.equal(box.size, 1, "放進快取了");
+    assert.deepEqual(await look(), first);
+    assert.deepEqual(first.slice(0, 3), ["video/mp4", "sandbox", "nosniff"]);
+  } finally {
+    if (had) Object.defineProperty(g, "caches", had);
+    else delete g.caches;
+  }
+});
 test("下載：鎖住的課、每天次數上限", async () => {
   const w = await start();
   w.env.DB.raw.exec("INSERT INTO attachments (id, lesson_id, name, kind, type, file_key, created_at) SELECT 'f-lock', id, '講義.pdf', 'file', 'pdf', 'materials/lock.pdf', '' FROM lessons WHERE course_id = 'c-class' LIMIT 1; UPDATE versions SET n = n + 1");

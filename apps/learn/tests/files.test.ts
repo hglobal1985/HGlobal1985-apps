@@ -1,8 +1,8 @@
 /** 公開檔案（程式檔、字型、圖示）從檔案桶拿：網址對到哪裡、檔頭、最前面那一層小程式、部署時放檔案和清舊檔。 */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fakeR2 } from "../../../packages/devkit/src/index.ts";
 import edge from "../edge/index.ts";
@@ -16,6 +16,14 @@ test("哪些網址是公開檔案、放在哪裡", () => {
   assert.deepEqual([storedAt("/fonts/a.woff2")!.key, storedAt("/fonts/a.woff2")!.cache], ["static-web/fonts/a.woff2", "public, max-age=604800"]);
   assert.deepEqual([storedAt("/share-card.jpg")!.key, storedAt("/share-card.jpg")!.cache], ["static-web/share-card.jpg", "public, max-age=86400"]);
   for (const p of ["/", "/find", "/office/cover", "/shell.json", "/sw.js", "/fonts/../backups/a.json", "/night/a.png", "/api/v2/media/pub", "/%E0%A4%A"]) assert.equal(storedAt(p), null, p);
+});
+test("前台自己帶的檔案（apps/app/public）在正式站都有地方放：漏了的話本機看得到，上線才變成空白", () => {
+  const dir = join(import.meta.dirname, "../../app/public");
+  const all = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/LICENSE/.test(f.name)).map((f) => `/${relative(dir, join(f.parentPath, f.name))}`);
+  assert.ok(all.length > 20);
+  assert.deepEqual(all.filter((path) => !storedAt(path) && path !== "/manifest.webmanifest"), []);
+  assert.equal(storedAt("/chat/comment.svg")!.key, "static-web/chat/comment.svg");
+  for (const p of ["/chat", "/chat/12", "/chat/a.png", "/a.svg"]) assert.equal(storedAt(p), null, p);
 });
 test("壓好的優先；檔頭對；沒有就是沒有", async () => {
   const r2 = fakeR2();
