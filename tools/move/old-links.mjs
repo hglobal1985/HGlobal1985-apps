@@ -87,8 +87,14 @@ for (const x of all(old, "SELECT id, owner_sub AS owner, number, slug FROM my_li
   if (mine.has(x.owner)) add("我的最愛", `/${mine.get(x.owner)}/${enc(x.slug || x.number)}`, { kind: "list", id: x.id });
 }
 for (const x of all(old, "SELECT id FROM recipes WHERE status = 'published'")) add("食譜", `/recipe/${x.id}`);
-for (const x of all(old, "SELECT id FROM locker_items")) add("雲端檔案", `/f/${x.id}`, { kind: "file", id: x.id });
-for (const x of all(old, "SELECT owner_sub AS owner, code, item_id AS id FROM locker_share_alias")) if (mine.has(x.owner)) add("雲端檔案編號", `/${mine.get(x.owner)}/LINE/${x.code}`, { kind: "file", id: x.id });
+/** 檔案的分享網址＝/會員編號/2026-k7m（現在的、改過的、最早的流水號）；別人的私密檔案連超級管理員也打不開，那才是對的。 */
+const cloud = all(old, "SELECT id, owner_sub AS owner, share_code AS code, share_no AS no, level = 'private' AS shut FROM locker_items WHERE owner_sub <> 'fm-library'");
+const shut = new Set(cloud.filter((x) => x.shut).map((x) => x.id));
+for (const x of cloud) {
+  add("雲端檔案", `/f/${x.id}`, { kind: "file", id: x.id });
+  if (mine.has(x.owner)) for (const code of [x.code, x.no].filter(Boolean)) add("雲端檔案編號", `/${mine.get(x.owner)}/${code}`, { kind: "file", id: x.id });
+}
+for (const x of all(old, "SELECT owner_sub AS owner, code, item_id AS id FROM locker_share_alias")) if (mine.has(x.owner)) add("雲端檔案編號", `/${mine.get(x.owner)}/${x.code}`, { kind: "file", id: x.id });
 for (const x of all(old, "SELECT DISTINCT owner_sub AS owner FROM lockers")) if (mine.has(x.owner)) add("個人雲端", `/${mine.get(x.owner)}/LINE`);
 for (const x of all(old, "SELECT DISTINCT link FROM notifications WHERE link LIKE '/%'")) add("通知裡的連結", x.link);
 
@@ -101,6 +107,14 @@ const exec = { waitUntil: (p) => void later.push(Promise.resolve(p).catch(() => 
 const ask = (path, accept) => s.app.fetch(new Request(base + path, { redirect: "manual", headers: { cookie, accept, "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36" } }), s.env, exec);
 const bad = [];
 const sum = new Map();
+/** 雲端檔案：/f/編號 直接問那個檔案；會員編號/LINE/編號 先問這個網址是什麼。回真的打開的是哪一個。 */
+async function fileAt(u) {
+  let id = /^\/f\/([\w-]+)$/.exec(u.pathname)?.[1];
+  if (!id) id = /^f\/([\w-]+)$/.exec((await (await ask(`/api/v3/at?path=${enc(decodeURIComponent(u.pathname))}`, "application/json")).json()).rest ?? "")?.[1];
+  const res = id ? await ask(`/api/v3/locker/files/${id}`, "application/json") : null;
+  if (res?.status === 200) return { id: (await res.json()).file.id };
+  return res?.status === 403 && shut.has(id) ? { id } : { why: id ? `檔案打不開（${res.status}）` : "沒有打開檔案" };
+}
 async function check(x) {
   let path = x.path;
   let res;
@@ -111,7 +125,10 @@ async function check(x) {
   }
   await res.body?.cancel();
   let why = res.status === 200 ? "" : `打不開（${res.status}）${path === x.path ? "" : ` → ${path}`}`;
-  if (!why && x.want) {
+  if (!why && x.want?.kind === "file") {
+    const got = await fileAt(new URL(path, base));
+    why = got.why ?? (got.id === x.want.id ? "" : `應該打開 ${x.want.id}，打開的是 ${got.id}`);
+  } else if (!why && x.want) {
     const u = new URL(path, base);
     const at = await (await ask(`/api/v3/at?path=${enc(decodeURIComponent(u.pathname))}&search=${enc(u.search)}`, "application/json")).json();
     if (x.want.kind === "reel") {
