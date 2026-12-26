@@ -370,12 +370,12 @@
 6-088 用:d/albums/view.ts#albumHome
 6-089 /albums/search 用:d/albums/texts.ts#saveImageRead
 6-090 用:albums/send.ts#sendShots 用:albums/sending.tsx#SendingBar /blocks/:id/photos
-6-091 /centers/:id/photos/:pid /blocks/:id/photos/order
+6-091 頁:/admin/albums 用:d/albums/book.ts#canSee 看:d/albums/book.ts#settings("album") /centers/:id/photos/order /blocks/:id/photos/order
 6-092 /blocks/:id/photos/:pid 看:d/centers/edit.ts#dropImages 時:media.trash
 6-093 /like /view 看:albums/viewer.tsx#likes
 6-094 看:albums/viewer.tsx#shots[at]?.video /photos/:id/video
 6-095 看:albums/wall.tsx#zoom
-6-096 /photos/:id /admin/centers
+6-096 頁:/admin/albums 看:d/albums/book.ts#settings("album") 用:d/albums/book.ts#myFolders
 6-097 /recipes 看:recipes/recipes-page.tsx#SEED
 6-098 /recipes/:id /recipes/:id/photos 用:recipes/body.tsx#RecipeBody
 6-099 /recipes/:id/review 通:recipe 待:recipe
@@ -414,3 +414,5 @@
 3-083 頁:/admin/book 頁:/admin/speakers /admin/speakers/:id/member 頁:/admin/couples 頁:/admin/merge 頁:/admin/helpers 頁:/me/assist /admin/line/binds /admin/locker/stats 頁:/admin/roles 頁:/admin/editors 頁:/admin/review-rules /admin/review-rules 頁:/admin/list-limits /admin/locker/quota 看:admin/locker/space.tsx#bonusRows 頁:/admin/name-rules
 3-085 頁:/admin/chat /admin/chat/secretaries /admin/chat/amg 頁:/admin/line /admin/line/menu 看:admin/line/replies.tsx#undoDays 頁:/admin/open-guide 頁:/admin/share 頁:/admin/quotes 頁:/admin/notices /admin/notices
 4-046 /files/uploads /files/uploads/:id/:part 用:files/send.ts#sendFile 看:studio/intake.ts#audio /admin/speech/start
+4-037 /studio/slugs /studio/slugs/:kind/:id 用:d/studio/slugs.ts#setSlug 看:d/admin/terms.ts#UPDATE_slugs
+4-040 /blocks/:id/photos /blocks/:id/photos/order /blocks/:id/photos/:pid 用:albums/block-photos.tsx#BlockPhotos
