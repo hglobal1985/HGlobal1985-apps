@@ -138,8 +138,8 @@ test("停機、出錯：整頁「網站正在升級中」，不寫技術錯誤�
   assert.equal((await broken.as("guest").raw("/find", { method: "POST" })).status, 405);
 });
 test("各區自己的特別網址、只給本機看的頁", async () => {
-  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/cover", need: "open", run: async () => new Response("封面") }] };
+  const site: Domain = { name: "x", tables: {}, site: [{ method: "GET", path: "/office/demo", need: "open", run: async () => new Response("封面") }] };
   const w = await start({ more: [site] });
-  assert.equal(await (await w.as("guest").raw("/office/cover")).text(), "封面");
+  assert.equal(await (await w.as("guest").raw("/office/demo")).text(), "封面");
   assert.equal((await open(w, "/dev/kit")).status, 404);
 });

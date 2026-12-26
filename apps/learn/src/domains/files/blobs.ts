@@ -7,6 +7,7 @@ import type { Base } from "../../kernel/base.ts";
 import { row, run, st, write } from "../../kernel/db.ts";
 import { fail, randomText } from "../../kernel/http.ts";
 import { keepFiles } from "../media/store.ts";
+import { makeSoon, wantPreview } from "../previews/queue.ts";
 
 export type Blob = { hash: string; key: string; thumb_key: string | null; bytes: number; type: string };
 export const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
@@ -31,7 +32,11 @@ export const tempKey = (ext: string): string => `blob/up/${Date.now().toString(3
 export async function adopt(b: Base, key: string, type: string, by: string): Promise<Blob | null> {
   const got = await hashOf(b.env.MEDIA, key);
   if (!got) return null;
-  await st(b.db, "INSERT OR IGNORE INTO blobs (hash, key, bytes, type, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?)", got.hash, key, got.bytes, type, by, b.now).run();
+  const [fresh] = await write(b.db, [
+    st(b.db, "INSERT OR IGNORE INTO blobs (hash, key, bytes, type, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?)", got.hash, key, got.bytes, type, by, b.now),
+    wantPreview(b, { hash: got.hash, key, type }),
+  ]);
+  if (fresh) b.after(makeSoon(b), "排檔案的封面和文字");
   const had = (await blobOf(b, got.hash))!;
   if (had.key === key) return had;
   if (await b.env.MEDIA.head(had.key)) {

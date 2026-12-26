@@ -29,7 +29,7 @@ const SAY: Record<string, string> = {
   "word.on": "留用關鍵字", "word.off": "不要的關鍵字", "word.into": "把關鍵字併成同一個", "word.split": "把併過的關鍵字拆開", "word.all": "還沒看過的關鍵字全部留用", "word.undo": "復原關鍵字", "word.play": "改影片的關鍵字", "word.read": "請 AI 重新讀關鍵字",
   "term.add": "新增分類或場地", "term.rename": "全站一起改名", "term.merge": "全站合併成同一個", "term.remove": "刪掉分類或場地", "term.undo": "復原分類或場地", "series.order": "調整系列裡的順序", "series.add": "新增系列", "series.remove": "刪掉系列", brand: "改品牌",
   "speech.start": "開始轉逐字稿", "speech.redo": "從頭重做逐字稿", "speech.remove": "刪掉逐字稿", "speech.pay": "同意逐字稿付費", "speech.unpay": "取消逐字稿付費",
-  "fix.ok": "採用改錯字", "fix.no": "不採用改錯字", "glossary.add": "新增詞庫的詞", "glossary.edit": "改詞庫的詞", "glossary.remove": "刪掉詞庫的詞", "glossary.paste": "整批貼上詞庫",
+  "previews.again": "重新做檔案的封面和文字", "fix.ok": "採用改錯字", "fix.no": "不採用改錯字", "glossary.add": "新增詞庫的詞", "glossary.edit": "改詞庫的詞", "glossary.remove": "刪掉詞庫的詞", "glossary.paste": "整批貼上詞庫",
   "opener.add": "新增開場短影音", "opener.swap": "換掉開場短影音", "opener.hide": "收起開場短影音", "opener.show": "放回開場短影音", "opener.remove": "刪掉開場短影音",
   "import.add": "新增匯入來源", "import.edit": "改匯入來源", "import.remove": "拿掉匯入來源",
   "person.photo": "換人物的照片", "person.photo.remove": "拿掉人物的照片", "person.link": "把人物連到會員", "person.unlink": "把人物和會員分開", "person.merge": "把兩個人物合併", "person.rename": "改人物的名字", "person.edit": "改人物的資料",

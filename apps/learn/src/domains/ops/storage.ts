@@ -54,7 +54,8 @@ async function usesOf(b: Base): Promise<Map<string, Use>> {
 }
 /** 看位置就知道是什麼的（不在資料表裡）。 */
 function byPlace(key: string): Use | null {
-  if (key.startsWith("thumbs/")) return { role: "small", owner: "auto" };
+  // docimg/＝文件裡的插圖，等 AI 讀完上面的字就刪。
+  if (key.startsWith("thumbs/") || key.startsWith("docimg/")) return { role: "small", owner: "auto" };
   if (key.startsWith("backup/") || key.startsWith("old-site/")) return { role: "backup", owner: "auto" };
   if (key.startsWith("yt-audio/") || key.startsWith("tr-audio/")) return { role: "voice", owner: "auto" };
   if (key.startsWith("clip/music/")) return { role: "clip", owner: "hq", name: "背景音樂" };
