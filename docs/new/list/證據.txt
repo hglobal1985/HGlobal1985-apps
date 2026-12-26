@@ -303,3 +303,7 @@
 6-117 看:app/shell/bars.tsx#viewAs
 6-123 看:d/achieve/facts.ts#lessons 用:d/achieve/badges.ts#badgeTargets
 6-126 用:d/home/team.ts#teamPage /me/team/:id/ask /me/team/:id/flower
+5-048 不做（看過就自動已讀）
+5-073 不做（全站沒有繳費；通知種類留給舊紀錄看）
+5-138 不做（杜杜龍同意拿掉）
+5-139 不做（杜杜龍同意拿掉）

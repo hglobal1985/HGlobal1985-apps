@@ -2,9 +2,9 @@
  * 逐項核對的證據：docs/new/list/證據.txt 每一行「編號 證據 證據…」，每一個證據都要真的在新網站的程式裡找得到。
  *   node --no-warnings tools/check-proof.mjs            找不到的、缺「真的在做事的程式」的，全部列出來
  *   node --no-warnings tools/check-proof.mjs --miss 5   第 5 區已打勾、還沒寫證據的
- * 證據的寫法：/路徑＝行動大學後端登記的網址　id:路徑＝會員中心內部窗口　v1:/路徑＝會員中心舊接法　頁:/路徑＝打得開的頁
- *   時:名字＝排程　工:名字＝背景工作　提:名字＝主動提醒　待:名字＝「今天」的待辦　通:名字＝通知種類　表:名字＝資料表
- *   用:檔案#名字＝那個檔有做這個功能（export），而且別的檔真的有用到它（沒人用的不算）　看:檔案#字＝程式裡真的有這個字
+ * 證據的寫法：/路徑＝行動大學後端登記的網址；id:路徑＝會員中心內部窗口；v1:/路徑＝會員中心舊接法；頁:/路徑＝打得開的頁
+ *   時:名字＝排程；工:名字＝背景工作；提:名字＝主動提醒；待:名字＝「今天」的待辦；通:名字＝通知種類；表:名字＝資料表
+ *   用:檔案#名字＝那個檔有做這個功能（export），而且別的檔真的有用到它（沒人用的不算）；看:檔案#字＝程式裡真的有這個字
  *   （檔案從 apps/app/src/features 起算；d/＝apps/learn/src/domains、srv/＝apps/learn/src、st/＝apps/app/stage、app/＝apps/app/src、sh/＝packages/shared/src、kit/＝packages/kit/src、id/＝apps/id/src、sw/＝apps/app/sw、mv/＝tools/move）
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -13,7 +13,6 @@ import { PAGES } from "../packages/shared/src/pages/index.ts";
 
 const root = join(import.meta.dirname, "..");
 const list = join(root, "docs/new/list");
-const read = (p) => readFileSync(join(root, p), "utf8");
 const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 const code = (d) => walk(join(root, d)).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
 const srv = code("apps/learn/src"), id = code("apps/id/src");
@@ -65,9 +64,12 @@ if (args.includes("--miss")) {
   for (const [k, v] of proof) {
     if (v[0] === "不做") continue;
     const lost = v.filter((t) => !good(t));
-    if (lost.length || !v.some(acts)) (bad++, console.log(`✗ ${k} ${lost.length ? `找不到：${lost.join("　")}` : "沒有寫真的在做事的程式"}`));
+    if (lost.length || !v.some(acts)) {
+      bad++;
+      console.log(`✗ ${k} ${lost.length ? `找不到：${lost.join("、")}` : "沒有寫真的在做事的程式"}`);
+    }
   }
   const by = (z) => done.filter(([k]) => k.startsWith(`${z}-`));
-  console.log(`證據 ${proof.size} 項，${bad ? `${bad} 項對不到` : "全部對得到"}；${["0", "1", "2", "3", "4", "5", "6"].map((z) => `${z}：${by(z).filter(([k]) => proof.has(k)).length}／${by(z).length}`).join("　")}`);
+  console.log(`證據 ${proof.size} 項，${bad ? `${bad} 項對不到` : "全部對得到"}；${["0", "1", "2", "3", "4", "5", "6"].map((z) => `${z}：${by(z).filter(([k]) => proof.has(k)).length}／${by(z).length}`).join("、")}`);
   if (bad) process.exitCode = 1;
 }
