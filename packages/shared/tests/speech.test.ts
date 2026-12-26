@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type SpeechLine, speechFile, speechFind, speechMark, speechNow, speechParagraphs, speechPlain } from "../src/speech.ts";
+import { type SpeechLine, speechDiff, speechFile, speechFind, speechMark, speechNow, speechParagraphs, speechPlain } from "../src/speech.ts";
 import { clock } from "../src/time.ts";
 
 const L: SpeechLine[] = [
@@ -31,4 +31,11 @@ test("現在講到哪一句：空檔算上一句，講完很久就沒有", () =>
 test("一段一段：每一分鐘一定換段；下載的文字前面有時間", () => {
   assert.deepEqual(speechParagraphs(L).map((p) => p.length), [3, 2]);
   assert.equal(speechFile(L, clock), "0:01　大家好，我是林示範。今天要講團隊合作的力量。\n\n1:01　Amway 的 SOP 很重要，團隊合作才走得遠！");
+});
+test("改了哪幾個字：只圈不一樣的那一段；多寫、刪掉、整句換都對", () => {
+  assert.deepEqual(speechDiff("我講錯扭崔萊了", "我講錯紐崔萊了"), ["我講錯", "扭", "紐", "崔萊了"]);
+  assert.deepEqual(speechDiff("今天很好", "今天真的很好"), ["今天", "", "真的", "很好"]);
+  assert.deepEqual(speechDiff("嗯嗯今天", "今天"), ["", "嗯嗯", "", "今天"]);
+  assert.deepEqual(speechDiff("好好好", "好好"), ["好好", "好", "", ""]);
+  assert.deepEqual(speechDiff("甲", "乙"), ["", "甲", "乙", ""]);
 });

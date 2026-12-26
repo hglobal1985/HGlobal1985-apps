@@ -166,7 +166,11 @@ test("會員幫忙改：送出去等審核；採用後馬上換掉、進詞庫�
   assert.equal((await w.as("super").post(`/undo/${first.body.undo.id}`)).status, 200);
   assert.deepEqual([w.one("SELECT COUNT(*) AS n FROM glossary").n, w.one("SELECT state FROM transcript_fixes WHERE id = ?", good.id).state], [0, "wait"]);
   assert.equal((await ok()).status, 200);
-  assert.equal((await w.as("super").post(`/admin/fixes/${bad.id}`, { ok: false })).status, 200);
+  const no = () => w.as("super").post(`/admin/fixes/${bad.id}`, { ok: false });
+  const refused = await no();
+  assert.equal((await w.as("super").post(`/undo/${refused.body.undo.id}`)).status, 200, "不採用也可以復原");
+  assert.equal(w.one("SELECT state FROM transcript_fixes WHERE id = ?", bad.id).state, "wait");
+  assert.equal((await no()).status, 200);
   assert.equal((await w.as("super").post(`/admin/fixes/${bad.id}`, { ok: true })).status, 409, "處理過的不能再按");
   await w.settle();
   const now = await speech(w, "newbie", "l-new1");

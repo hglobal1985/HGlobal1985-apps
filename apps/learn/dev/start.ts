@@ -20,6 +20,7 @@ import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { seedStats } from "./demo-stats.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
+import { demoAi, seedSpeech } from "./demo-speech.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
 
@@ -64,11 +65,12 @@ export async function startDev(o: DevOptions) {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
-    ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard(), AI: demoAi }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
+  if (!o.data) await seedSpeech(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);

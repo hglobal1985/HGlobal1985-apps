@@ -31,7 +31,6 @@ const SOON = [
   "/admin/schedules", "/admin/parking", "/admin/review-rules", "/admin/reg-stats", "/admin/albums", "/admin/list-backdrops", "/admin/list-limits", "/admin/center-tabs",
   "/admin/chat", "/admin/notices", "/admin/line", "/admin/watches", "/admin/schedule-remind",
   "/admin/locker", "/admin/channel",
-  "/admin/speech", "/admin/glossary", "/admin/fixes", "/admin/yt-audio", "/admin/speech-settings",
 ];
 test("後台選單上的每一頁，在 pages/admin/ 都有檔", () => {
   const find = matcher(admin);

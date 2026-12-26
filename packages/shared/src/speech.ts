@@ -8,7 +8,6 @@ export type SpeechLine = [from: number, to: number, text: string, part: number];
 
 export const SPEECH_STATE = { none: "還沒做", queued: "排隊中", work: "正在轉", wait: "等明天的額度", done: "完成", failed: "沒做成功", stopped: "先停下來了" } as const;
 export type SpeechState = keyof typeof SPEECH_STATE;
-export const isSpeechState = (v: unknown): v is SpeechState => typeof v === "string" && v in SPEECH_STATE;
 
 export type Speech = {
   /** 空白＝這一筆不能做逐字稿（沒有聲音、乾淨世界）。 */
@@ -172,6 +171,15 @@ export type SpeechFixRow = {
   added: SpeechTerm[];
   at: string;
 };
+/** 改了哪幾個字：前面一樣的、原本的、改成的、後面一樣的。給審核的人一眼看出差別。 */
+export function speechDiff(before: string, after: string): [head: string, was: string, now: string, tail: string] {
+  const [a, b] = [[...before], [...after]];
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return [a.slice(0, i).join(""), a.slice(i, a.length - j).join(""), b.slice(i, b.length - j).join(""), a.slice(a.length - j).join("")];
+}
 export type SpeechTerm = { wrong: string; right: string; kind: WordKind };
 
 // ---------- 專有名詞 ----------
