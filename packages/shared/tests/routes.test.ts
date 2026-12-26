@@ -7,6 +7,7 @@ import { titleOf } from "../src/titles.ts";
 
 test("舊網址：通知裡存的、分享出去的都換得到新的", () => {
   const cases: [string, string, string | null][] = [
+    ["/admin/assist-members", "", "/me/assist"],
     ["/courses", "", "/find"],
     ["/courses", "?center=%E7%A4%BA%E7%AF%84", null], // 要查是哪個中心
     ["/people", "", "/find?tab=people"],
@@ -20,6 +21,9 @@ test("舊網址：通知裡存的、分享出去的都換得到新的", () => {
     ["/admin/orders/ORD-2026-1", "", "/me/orders?tab=wait"],
     ["/my-list/L9", "?x=1", "/me/lists/L9?x=1"],
     ["/notices", "?id=3", "/chat?tab=notices&id=3"],
+    ["/chat/to", "?m=TW1234567", "/chat/TW1234567?go=1"],
+    ["/chat/to", "?sub=abc-1", "/chat/abc-1"],
+    ["/chat/to", "", "/chat"],
     ["/recipe/ab12cd", "", "/recipes/ab12cd"],
     ["/finder", "", "/album"],
     ["/finder/講師/王小明", "?k=1", "/album/講師/王小明?k=1"],

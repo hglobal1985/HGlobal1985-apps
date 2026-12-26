@@ -3,7 +3,7 @@ import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
-import { type LockerFile, type LockerFolder, type LockerLevel, levelText } from "@shared/locker.ts";
+import { type LockerFile, type LockerFolder, type LockerLevel, levelText, levelWord } from "@shared/locker.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
 import { AddButton } from "../lists/add.tsx";
@@ -44,43 +44,44 @@ export const Tile = memo(function Tile({ file: f, w, whole, picked, onPick, hold
   const small = w < 84;
   const own = f.width && f.height ? Math.max(0.55, Math.min(2.4, f.width / f.height)) : video ? 16 / 9 : 1;
   return (
-    <Press
-      squeeze="row"
-      role={picking ? "checkbox" : "link"}
-      aria-checked={picked}
-      label={`${picking ? "選" : ""}${fileKind(f.kind).label}：${f.name}`}
-      {...(picking ? { onPress: () => onPick(f) } : { href: filePath(f.id) })}
-      onLongPress={hold ? () => onPick(f) : undefined}
-      delayLongPress={350}
-      style={{ flex: 1, borderRadius: whole ? 12 : w < 60 ? 2 : 6, overflow: "hidden", backgroundColor: c.surfaceMuted, opacity: picking && !picked ? 0.82 : 1 }}
-      {...({ dataSet: { file: f.id } } as object)}
-    >
-      <Img src={f.thumb} w={w} ratio={whole ? own : 1} alt={f.name}>
-        <View style={{ position: "absolute", top: small ? 3 : 5, left: small ? 3 : 5 }}>
-          <LevelMark level={f.level} size={mark} />
-        </View>
-        {video ? (
-          <View style={{ position: "absolute", bottom: small ? 3 : 5, right: picking ? cap(18, w * 0.3, 32) : small ? 3 : 5, flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 99, backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: small ? 3 : 6, paddingVertical: small ? 3 : 2 }}>
-            <Icon name="play" size={small ? cap(9, w * 0.17, 16) : 12} color="white" fixed />
-            {small || !f.seconds ? null : (
-              <Text fixed style={{ color: "white", fontSize: 12, lineHeight: 16, fontWeight: "700" }}>
-                {clock(f.seconds)}
-              </Text>
-            )}
+    <View {...({ dataSet: { file: f.id } } as object)} style={{ flex: 1 }}>
+      <Press
+        squeeze="row"
+        role={picking ? "checkbox" : "link"}
+        aria-checked={picked}
+        label={`${picking ? "選" : ""}${fileKind(f.kind).label}：${f.name}`}
+        {...(picking ? { onPress: () => onPick(f) } : { href: filePath(f.id) })}
+        onLongPress={hold ? () => onPick(f) : undefined}
+        delayLongPress={350}
+        style={{ borderRadius: whole ? 12 : w < 60 ? 2 : 6, overflow: "hidden", backgroundColor: c.surfaceMuted, opacity: picking && !picked ? 0.82 : 1 }}
+      >
+        <Img src={f.thumb} w={w} ratio={whole ? own : 1} alt={f.name}>
+          <View style={{ position: "absolute", top: small ? 3 : 5, left: small ? 3 : 5 }}>
+            <LevelMark level={f.level} size={mark} />
           </View>
+          {video ? (
+            <View style={{ position: "absolute", bottom: small ? 3 : 5, right: picking ? cap(18, w * 0.3, 32) : small ? 3 : 5, flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 99, backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: small ? 3 : 6, paddingVertical: small ? 3 : 2 }}>
+              <Icon name="play" size={small ? cap(9, w * 0.17, 16) : 12} color="white" fixed />
+              {small || !f.seconds ? null : (
+                <Text fixed style={{ color: "white", fontSize: 12, lineHeight: 16, fontWeight: "700" }}>
+                  {clock(f.seconds)}
+                </Text>
+              )}
+            </View>
+          ) : null}
+          {picking ? (
+            <View style={{ position: "absolute", right: small ? 2 : 5, bottom: small ? 2 : 5, borderRadius: 99, backgroundColor: picked ? c.gold : "rgba(0,0,0,0.45)" }}>
+              <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={cap(16, w * 0.26, 28)} color={picked ? c.ink : "white"} fixed />
+            </View>
+          ) : null}
+        </Img>
+        {whole ? (
+          <Text bold lines={2} style={{ paddingHorizontal: 12, paddingVertical: 9 }}>
+            {f.name}
+          </Text>
         ) : null}
-        {picking ? (
-          <View style={{ position: "absolute", right: small ? 2 : 5, bottom: small ? 2 : 5, borderRadius: 99, backgroundColor: picked ? c.gold : "rgba(0,0,0,0.45)" }}>
-            <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={cap(16, w * 0.26, 28)} color={picked ? c.ink : "white"} fixed />
-          </View>
-        ) : null}
-      </Img>
-      {whole ? (
-        <Text bold lines={2} style={{ paddingHorizontal: 12, paddingVertical: 9 }}>
-          {f.name}
-        </Text>
-      ) : null}
-    </Press>
+      </Press>
+    </View>
   );
 });
 
@@ -88,7 +89,12 @@ export const Tile = memo(function Tile({ file: f, w, whole, picked, onPick, hold
 export function Pic({ file: f, size = 44 }: { file: Pick<LockerFile, "kind" | "thumb" | "name">; size?: number }) {
   const { c, tint } = useTheme();
   const [icon, color] = fileIcon(f.kind);
-  if (f.thumb) return <Img src={f.thumb} w={size} ratio={1} radius={10} alt="" />;
+  if (f.thumb)
+    return (
+      <View style={{ width: size, height: size, flexShrink: 0 }}>
+        <Img src={f.thumb} w={size} fill radius={10} alt="" />
+      </View>
+    );
   return (
     <View style={{ width: size, height: size, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}>
       <Icon name={icon} size={size * 0.6} color={tint(color)} fixed />
@@ -161,7 +167,7 @@ export function FolderRow({ folder: d, href, onPress, onMenu, right }: { folder:
             {d.name}
           </Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {`${d.n} 個・${levelText(d.level).short}`}
+            {`${d.n} 個・${levelWord(d).short}`}
           </Text>
         </View>
       </Press>

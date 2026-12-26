@@ -14,7 +14,7 @@ import { esc, page, redirect } from "../src/lib/page.ts";
 import { rosterFetch } from "../src/roster/handler.ts";
 import { medalPng } from "./medal.ts";
 import { codeOf, fakeProviders, newApplePem, newSigningKey } from "./providers.ts";
-import { APPS, PEOPLE, renameUnits, seedExtras, seedLogins, seedRoster } from "./seed.ts";
+import { APPS, PEOPLE, renameUnits, seedExtras, seedLogins, seedRoster, seedWork } from "./seed.ts";
 
 export type LocalOptions = {
   port: number;
@@ -26,6 +26,8 @@ export type LocalOptions = {
   moved?: { roster: string; vault: string; files?: string };
   /** 示範的系統、中心換成這些編號（行動大學的示範資料用 u1、u2…）。 */
   units?: Record<string, string>;
+  /** 後台「人」每一頁都放一兩件要處理的事（看畫面用）。 */
+  busy?: boolean;
   /** 本機沒有的頭像、獎章圖去這裡拿（公開的圖）。 */
   images?: string;
 };
@@ -58,6 +60,7 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
       await files.put(b.image_key, medalPng(b.width, b.height, inks[b.rank]), { httpMetadata: { contentType: "image/png" } });
     renameUnits(roster.raw, o.units ?? {});
     seedLogins(vault.raw, PEOPLE.filter((p) => p.registered !== false).flatMap((p) => [{ member: p.id, provider: "line" as const }, { member: p.id, provider: "google" as const, email: `${p.id}@example.com` }]));
+    if (o.busy) seedWork(roster.raw, vault.raw);
   }
   const learn = o.learn ?? "http://localhost:8800";
   roster.raw.prepare("UPDATE apps SET url = ?, callback = ?, origins_json = ? WHERE id = 'learn'").run(learn, `${learn}/api/v3/session/callback`, JSON.stringify([learn]));

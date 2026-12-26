@@ -14,7 +14,7 @@ export async function seedDepot(env: Env): Promise<void> {
   const db = env.DB;
   if (await row(db, "SELECT 1 AS x FROM depot_asks LIMIT 1")) return;
   const files = OWN.map(([name, kind, mb, seconds, hours], i) =>
-    st(db, "INSERT OR IGNORE INTO locker_files (id, owner_id, kind, name, file_key, same, bytes, seconds, level, code, by_id, created_at, updated_at, deleted_at, deleted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'member', ?, 'secretary', ?, ?, ?, ?)",
+    st(db, "INSERT OR IGNORE INTO locker_files (id, owner_id, kind, name, file_key, same, bytes, seconds, level, code, by_id, created_at, updated_at, deleted_at, deleted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'public', ?, 'secretary', ?, ?, ?, ?)",
       `depot-${i}`, DEPOT, kind, name, `locker/demo/depot-${i}`, `demo-depot-${i}`, Math.round(mb * MB), seconds, `demo-depot-${i}`, ago(hours), ago(hours), i > 5 ? ago(26 * (i - 4)) : null, i > 5 ? "super" : null));
   await write(db, files);
   const brand = await row<{ id: string }>(db, "SELECT id FROM brands ORDER BY pos LIMIT 1");

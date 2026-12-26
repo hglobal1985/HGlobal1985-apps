@@ -14,6 +14,8 @@ export type ViewerAnswer = {
   waiting: string[];
   /** 他挑的獎章樣式（只改變他自己看到的）；null＝用預設的。 */
   badgeSet: string | null;
+  /** 是協助窗口。 */
+  helper?: true;
   /** 這個時間以前建立的登入一律無效（強制登出、停用）；沒有就是 null。 */
   signedOutBefore: string | null;
   /** 被單獨登出的登入編號（最近 90 天）。 */

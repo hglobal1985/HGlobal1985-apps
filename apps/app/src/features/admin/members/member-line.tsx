@@ -5,9 +5,9 @@ import { useTheme } from "@kit/theme";
 import { Avatar, CheckBox, ListRow, Press } from "@kit/ui";
 
 export type Line = { id: string; name: string; avatar: string | null };
-export function MemberLine({ m, sub, note, right, on, onPick, onPress, line = true }: { m: Line; sub?: string; note?: string; right?: ReactNode; /** 給了 onPick 才有勾選。 */ on?: boolean; onPick?: () => void; onPress?: () => void; line?: boolean }) {
+export function MemberLine({ m, sub, note, right, on, onPick, onPress, href, line = true }: { m: Line; sub?: string; note?: string; right?: ReactNode; /** 給了 onPick 才有勾選。 */ on?: boolean; onPick?: () => void; onPress?: () => void; /** 沒給就到後台他的頁。 */ href?: string; line?: boolean }) {
   const { sz, sp } = useTheme();
-  const row = <ListRow title={m.name} subtitle={sub} note={note} right={right} leading={<Avatar name={m.name} src={m.avatar} size={44} />} {...(onPress ? { onPress } : { href: `/admin/people/${m.id}` })} line={line && !onPick} />;
+  const row = <ListRow title={m.name} subtitle={sub} note={note} right={right} leading={<Avatar name={m.name} src={m.avatar} size={44} />} {...(onPress ? { onPress } : { href: href ?? `/admin/people/${m.id}` })} line={line && !onPick} />;
   if (!onPick) return row;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>

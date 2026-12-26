@@ -137,6 +137,7 @@ export type PersonRow = Named & {
 export type PersonOne = {
   profile: ProfileView; /** 登入帳號帶來的名字（超級管理員才有）。 */ nick: string | null; apps: MyApp[]; logins: Omit<MyLogin, "email">[];
   /** 停用中：什麼時候、為什麼。 */ off: { why: string | null; at: string } | null; invitedBy: Named | null;
+  /** 其他寫法（人名簿的人才有）。 */ aliases?: string[];
 };
 /** next 拿去當 after；總數只有第一頁給。 */
 export type PersonPage = { list: PersonRow[]; next: string | null; total: number | null };

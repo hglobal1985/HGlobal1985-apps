@@ -6,11 +6,10 @@ import { EmptyState, ErrorView, Field, fullUrl, List, SkeletonRows } from "@kit/
 import type { SearchPage } from "@shared/walk/search.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { useLate } from "./late.ts";
-import { sendText } from "./outbox.ts";
 import { PickRow, PickSheet } from "./pick-rows.tsx";
-import type { At } from "./send-files.ts";
+import type { Sink } from "./sink.ts";
 
-export default function CoursePick({ mine, at, onClose, onSent }: { mine: boolean; at: At; onClose: () => void; onSent: () => void }) {
+export default function CoursePick({ mine, to, onClose, onSent }: { mine: boolean; to: Sink; onClose: () => void; onSent: () => void }) {
   const viewer = useViewer();
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Tile[]>([]);
@@ -21,11 +20,11 @@ export default function CoursePick({ mine, at, onClose, onSent }: { mine: boolea
   const all = (data?.groups ?? []).filter((g) => g.kind === "lesson" || (!mine && g.kind === "course")).flatMap((g) => g.items);
   const tiles = mine && typed ? all.filter((t) => t.title.includes(typed)) : all;
   const send = () => {
-    for (const t of picked) sendText(at, `${t.title}\n${fullUrl(t.path)}`);
+    for (const t of picked) to.text(`${t.title}\n${fullUrl(t.path)}`);
     onSent();
   };
   return (
-    <PickSheet title={mine ? "我的上台" : "課程教材"} n={picked.length} onSend={send} onClose={onClose}>
+    <PickSheet title={mine ? "我的上台" : "課程教材"} n={picked.length} word={to.word} onSend={send} onClose={onClose}>
       <Field kind="search" icon="search" placeholder={mine ? "找我的上台" : "課程、教材的名字"} value={text} onChange={setText} autoFocus={!mine} />
       {!q ? (
         <EmptyState compact icon="book-outline" title="打課程或教材的名字來找" />
