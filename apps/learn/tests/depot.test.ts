@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DepotAdded, DepotAdmin, DepotFiles } from "../src/shared.ts";
+import { gramsOf } from "../src/domains/speech/find.ts";
 import { pic, start } from "./locker-world.ts";
 
 async function depot() {
@@ -245,4 +246,29 @@ test("可能重複：檔名一樣的列成一組；按「不是重複」以後�
   await w.as("super").post("/admin/depot/fine", { key: t!.key });
   await w.drop("super", "招募海報.png", {}, "第三張");
   assert.deepEqual((await twins()).map((x) => x.files.length), [3]);
+});
+
+test("搜尋：檔名沒寫到、文件裡面有寫的也找得到，附上那一小段；打不開的檔案不說裡面有什麼", async () => {
+  const w = await depot();
+  const nov = (await w.shelf("super")).items.find((f) => f.name === "十一月講義.pdf")!;
+  await w.drop("super", "只給主管.pdf", { level: "private" });
+  let id = 0;
+  const wrote = (name: string, text: string) => {
+    // 示範課程的檔案沒有登記底層檔案：補上。
+    w.env.DB.raw.exec("INSERT OR IGNORE INTO blobs (key, hash, created_at) SELECT file_key, 'demo-' || file_key, '' FROM attachments WHERE file_key IS NOT NULL");
+    const { hash } = w.one<{ hash: string }>("SELECT b.hash FROM blobs b LEFT JOIN attachments a ON a.file_key = b.key LEFT JOIN locker_files f ON f.file_key = b.key WHERE a.name = ?1 OR f.name = ?1", name)!;
+    w.env.DB.raw.prepare("INSERT OR REPLACE INTO previews (hash, ext, text, pages, at) VALUES (?, 'pdf', 1, 12, '2026-12-01T00:00:00.000Z')").run(hash);
+    w.env.DB.raw.prepare("INSERT INTO preview_find (rowid, words) VALUES (?, ?)").run(++id, gramsOf(text).join(" "));
+    w.env.DB.raw.prepare("INSERT INTO preview_pages (hash, page, text, find_id) VALUES (?, 3, ?, ?)").run(hash, text, id);
+  };
+  wrote("十一月講義.pdf", "第三頁：蜂膠要放在陰涼的地方，打開以後三個月內吃完。");
+  wrote("只給主管.pdf", "蜂膠的進貨數量");
+  const got = await w.shelf("partner", `?q=${encodeURIComponent("蜂膠要放在")}`);
+  assert.deepEqual([got.items.map((f) => f.id), got.how, got.items[0]!.pages], [[nov.id], "exact", 12]);
+  assert.match(got.items[0]!.inText!, /蜂膠要放在陰涼/);
+  assert.deepEqual(await w.names("partner", `?q=${encodeURIComponent("蜂膠的進貨")}`), []);
+  assert.deepEqual(await w.names(null, `?q=${encodeURIComponent("蜂膠要放在")}`), []);
+  assert.deepEqual(await w.names("super", `?q=${encodeURIComponent("蜂膠的進貨")}`), ["只給主管.pdf"]);
+  // 檔名就有的照原本的排法，不用再說裡面有什麼。
+  assert.equal((await w.shelf("partner", `?q=${encodeURIComponent("講義")}`)).items[0]!.inText, undefined);
 });

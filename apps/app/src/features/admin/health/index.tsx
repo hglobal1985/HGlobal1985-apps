@@ -19,7 +19,7 @@ export default function Health() {
   const { width } = useLayout();
   const { data, fail, loading, reload } = useApi<HealthPage>(HEALTH, { fresh: 0, poll: 60 });
   const spots = useRef<Record<string, unknown>>({});
-  const jump = (key: string) => (spots.current[key] as HTMLElement | null)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  const jump = (key: string) => ((spots.current[key] ?? spots.current.errors) as HTMLElement | null)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   const spot = (key: string) => (v: unknown) => void (spots.current[key] = v);
   const two = width >= 860;
   if (!data) return <AdminScreen code="health" onRefresh={reload}>{loading ? <SkeletonRows /> : <ErrorView fail={fail!} onRetry={reload} />}</AdminScreen>;
