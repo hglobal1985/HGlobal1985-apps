@@ -45,6 +45,6 @@ for (const [name, list] of [["後台", OLD_ADMIN], ["前台", OLD_FRONT]]) {
   const miss = got.filter((x) => !x.ok);
   bad += miss.length;
   console.log(`${name}：舊的 ${got.length} 頁，新網站有的 ${got.length - miss.length}、還缺 ${miss.length}`);
-  for (const x of args.includes("--all") ? got : miss) console.log(`${x.ok ? "  ✓" : "  ✗"} ${x.old}　${x.title} → ${x.to}　${x.say}`);
+  for (const x of args.includes("--all") ? got : miss) console.log(`${x.ok ? "  ✓" : "  ✗"} ${x.old} ${x.title} → ${x.to} ${x.say}`);
 }
 if (args.includes("--done") && bad) process.exitCode = 1;
