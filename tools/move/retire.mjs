@@ -32,6 +32,8 @@ const MOVED = [
   ["apps/launch/tests/site.test.ts", "apps/homework-api/tests/site.test.ts"],
   ["apps/launch/tests/subset-icons.test.ts", "apps/homework-api/tests/subset-icons.test.ts"],
   ["apps/mobile/assets/logo.png", "apps/homework-app/assets/hg-logo.png"],
+  // 舊網站建的聊天室還會用很久：留著舊的存法，測試一直確認新程式讀得懂
+  ["apps/launch/src/chat-do.ts", "apps/learn/tests/old-chat-do.ts"],
 ];
 for (const [a, b] of MOVED) git("mv", a, b);
 edit("apps/homework-api/src/index.ts", (s) => s.replace("../../launch/src/site.ts", "../../../packages/server-shared/src/site.ts"));
@@ -39,6 +41,8 @@ edit("apps/homework-api/scripts/embed-static.mjs", (s) => s.replace("../../launc
 edit("apps/homework-app/src/lib/app-assets.ts", (s) => s.replace("../../../mobile/assets/logo.png", "../../assets/hg-logo.png"));
 edit("apps/homework-api/tests/site.test.ts", (s) => s.replaceAll("../src/site.ts", "../../../packages/server-shared/src/site.ts"));
 edit("apps/homework-api/tests/subset-icons.test.ts", (s) => s.replaceAll("../scripts/subset-icons.mjs", "../../../packages/server-shared/deploy/subset-icons.mjs").replaceAll("../../mobile/", "../../homework-app/"));
+
+edit("apps/learn/tests/chat-room.test.ts", (s) => s.replace("../../launch/src/chat-do.ts", "./old-chat-do.ts"));
 
 git("rm", "-r", "-q", "apps/launch", "apps/mobile");
 // 要讀舊畫面原始碼來對照的那一條測試，舊的收起來就對不了
