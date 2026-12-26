@@ -38,11 +38,15 @@ export const classic: Skin = {
     gateSub: "寰宇行動大學",
   },
   sound: {
+    // 樣品定下來的幾個聲音（杜杜龍聽過的）。
     tap: [{ from: 520, to: 700, len: 0.06, gain: 0.05 }],
-    open: [{ from: 440, to: 660, len: 0.09, gain: 0.05 }],
+    open: [{ from: 440, to: 660, len: 0.1, gain: 0.05 }],
     close: [{ from: 620, to: 430, len: 0.09, gain: 0.04 }],
-    like: [{ from: 660, to: 990, len: 0.1, gain: 0.07 }],
-    done: [523, 659, 784, 1047].map((from, i) => ({ from, at: i * 0.08, len: 0.2, type: "triangle" as const, gain: 0.08 })),
+    like: [
+      { from: 660, to: 990, len: 0.12, gain: 0.08 },
+      { from: 1320, at: 0.07, len: 0.12, gain: 0.04 },
+    ],
+    done: [523, 659, 784, 1047].map((from, i) => ({ from, at: i * 0.09, len: 0.22, type: "triangle" as const, gain: 0.1 })),
     error: [{ from: 300, to: 220, len: 0.16, gain: 0.06 }],
   },
   music: [

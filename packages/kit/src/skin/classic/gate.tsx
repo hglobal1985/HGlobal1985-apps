@@ -1,4 +1,5 @@
 /** 大門：磚牆和兩扇綠門，下面白色面板放登入。第一顆最大（上次用的、或這支手機最常用的），其他兩顆並排。 */
+import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Provider } from "../../session/core.ts";
@@ -19,7 +20,12 @@ const BIG: Record<Provider, { bg: string; ink: string; line?: string }> = {
   google: { bg: "#FFFFFF", ink: "#1F1F1F", line: "#747775" },
   apple: { bg: "#000000", ink: "#FFFFFF" },
 };
-export default function Gate({ last, ways, going, onPick, onSkip, note, lead }: GateProps) {
+export default function Gate(p: GateProps) {
+  return <GateView {...p} />;
+}
+/** 別款佈景可以改的：night 固定晚上的磚牆（標題改成白字）、over 畫在門上的裝飾、back 牆前面飄過的東西。 */
+export type GateDeco = { night?: boolean; over?: ReactNode; back?: ReactNode };
+export function GateView({ last, ways, going, onPick, onSkip, note, lead, night, over, back }: GateProps & GateDeco) {
   const { c, dark, sz, sp, fs } = useTheme();
   const { say } = useSkin();
   const { width, height } = useWindowDimensions();
@@ -34,12 +40,13 @@ export default function Gate({ last, ways, going, onPick, onSkip, note, lead }: 
   const room = ((flat ? 380 : card ? Math.min(sz(460), width) : width) - sp(40) - sp(10) * (rest.length - 1)) / Math.max(1, rest.length) - sz(26) - sp(8) - 16;
   return (
     <View style={{ flex: 1, backgroundColor: c.background, overflow: "hidden" }}>
-      <GateArt width={flat ? width - 396 : width} height={height} open={!!going} />
+      <GateArt width={flat ? width - 396 : width} height={height} open={!!going} night={night} over={over} />
+      {back}
       <View style={{ position: "absolute", left: 0, right: flat ? 396 : 0, top: safe.top + (height < 700 ? 10 : 26), alignItems: "center", opacity: going ? 0 : 1 }}>
-        <Text role="heading" aria-level={1} center style={{ color: c.accentText, fontSize: 31, lineHeight: 40, fontWeight: "800" }}>
+        <Text role="heading" aria-level={1} center style={{ color: night ? "#FFFFFF" : c.accentText, fontSize: 31, lineHeight: 40, fontWeight: "800" }}>
           {say.gateTitle}
         </Text>
-        <Text center style={{ color: c.accentText }}>
+        <Text center style={{ color: night ? "#FFFFFF" : c.accentText }}>
           {say.gateSub}
         </Text>
       </View>

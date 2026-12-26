@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SONGS, type SongId } from "../../shared/src/music.ts";
-import { chordOf, notesOf } from "../src/feel/songs.ts";
+import { chordOf } from "../src/feel/score.ts";
+import { notesOf } from "../src/feel/songs.ts";
 import { takeVoice, voiceNow } from "../src/feel/voice.ts";
 
 test("和弦名字換成音", () => {
@@ -16,7 +17,7 @@ for (const id of Object.keys(SONGS) as SongId[])
     assert.ok(notes.length > 200);
     for (const n of notes) {
       assert.ok(n.t >= 0 && n.t < seconds && n.len > 0 && n.g > 0 && n.g <= 1, JSON.stringify(n));
-      if (n.by !== "shaker" && n.by !== "wood") assert.ok(n.f > 50 && n.f < 5000, JSON.stringify(n));
+      if (!["shaker", "wood", "jingle"].includes(n.by)) assert.ok(n.f > 50 && n.f < 5000, JSON.stringify(n));
     }
     for (let t = 0; t < seconds; t += 0.25) assert.ok(notes.filter((n) => n.t <= t && t < n.t + n.len).length <= 14, `第 ${t} 秒太多聲音`);
   });

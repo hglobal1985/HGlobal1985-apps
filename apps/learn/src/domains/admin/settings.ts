@@ -12,6 +12,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   share: { page: "share", keys: ["share"], label: "已改分享文字" },
   quotes: { page: "quotes", keys: ["quotes"], label: "已改學習金句" },
   music: { page: "music", keys: ["music"], label: "已改背景音樂" },
+  festivals: { page: "festivals", keys: ["festivals"], label: "已改節日佈景" },
   "center-tabs": { page: "center-tabs", keys: ["center_tabs"], label: "已改中心頁分頁" },
   albums: { page: "albums", keys: ["album"], label: "已改相簿設定" },
   "list-limits": { page: "list-limits", keys: ["lists"], label: "已改清單份數" },

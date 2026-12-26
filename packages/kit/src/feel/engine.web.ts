@@ -1,20 +1,20 @@
 /** 發聲和震動（網頁版）。音效是當場用程式合成的，不用下載聲音檔。 */
+import { currentSkin } from "../skin/skin.tsx";
+import type { SoundNote } from "../skin/types.ts";
 import { audio } from "./audio";
 import type { Feel } from "./feel.ts";
 
-type Note = { from: number; to?: number; at?: number; len: number; type?: OscillatorType; gain?: number };
-/** 樣品定下來的幾個聲音（杜杜龍聽過的）。 */
-const SOUNDS: Record<Feel, Note[]> = {
-  tap: [{ from: 520, to: 700, len: 0.06, gain: 0.05 }],
-  open: [{ from: 440, to: 660, len: 0.1, gain: 0.05 }],
-  close: [{ from: 620, to: 430, len: 0.09, gain: 0.04 }],
-  like: [
-    { from: 660, to: 990, len: 0.12, gain: 0.08 },
-    { from: 1320, at: 0.07, len: 0.12, gain: 0.04 },
-  ],
-  done: [523, 659, 784, 1047].map((from, i) => ({ from, at: i * 0.09, len: 0.22, type: "triangle" as const, gain: 0.1 })),
-  error: [{ from: 300, to: 220, len: 0.16, gain: 0.06 }],
-};
+/** 有旋律的佈景：一直按，一個音接一個音奏下去；停這麼久沒按就從頭來。 */
+const REST = 6000;
+let step = 0;
+let last = -REST;
+/** 這一下是旋律裡的第幾個音 → 比第一個音高幾倍。 */
+function pitch(tune: readonly number[]): number {
+  const now = performance.now();
+  if (now - last > REST) step = 0;
+  last = now;
+  return tune[step++ % tune.length]! / tune[0]!;
+}
 const BUZZ: Record<Feel, number | number[]> = { tap: 8, open: 10, close: 6, like: 18, done: [20, 40, 30], error: [30, 50, 30] };
 
 export function react(kind: Feel, on: { sound: boolean; buzz: boolean }): void {
@@ -26,15 +26,20 @@ export function react(kind: Feel, on: { sound: boolean; buzz: boolean }): void {
     }
   }
   if (!on.sound) return;
+  const { sound, tune } = currentSkin();
+  ring(sound[kind], kind === "tap" && tune ? pitch(tune) : 1);
+}
+/** 照音符發聲；k＝整組一起高幾倍。 */
+export function ring(notes: readonly SoundNote[], k = 1): void {
   const a = audio();
   if (!a) return;
-  for (const n of SOUNDS[kind]) {
+  for (const n of notes) {
     const t = a.currentTime + (n.at ?? 0) + 0.005;
     const osc = a.createOscillator();
     const amp = a.createGain();
     osc.type = n.type ?? "sine";
-    osc.frequency.setValueAtTime(n.from, t);
-    if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to, t + n.len);
+    osc.frequency.setValueAtTime(n.from * k, t);
+    if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to * k, t + n.len);
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(n.gain ?? 0.05, t + 0.008);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + n.len);

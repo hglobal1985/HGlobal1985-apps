@@ -1,4 +1,5 @@
 /** 播放器外框（樣品 classic-course）：中間實心黑色的大按鈕、邊上一圈黃色進度，下面一條黃色進度，頭是一隻往前爬的小瓢蟲。 */
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { through } from "../../theme/through.ts";
@@ -17,7 +18,11 @@ const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as c
 const SHADE = { backgroundImage: "linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,0) 32%, rgba(0,0,0,0) 52%, rgba(0,0,0,.72))" } as object;
 const GLOW = { textShadow: "0px 1px 3px rgba(0,0,0,.6)" } as object;
 
-export default function Player({ children, progress, buffered, time, total, playing, waiting, idle, onToggle, onSeek, onSkip, lead, controls, showControls, hold, center }: PlayerFrameProps) {
+export default function Player(p: PlayerFrameProps) {
+  return <PlayerView {...p} />;
+}
+/** 別款佈景可以改的：wreath 停著的時候大按鈕外面那一圈（按不到）、fill 進度條的顏色。 */
+export function PlayerView({ wreath, fill, children, progress, buffered, time, total, playing, waiting, idle, onToggle, onSeek, onSkip, lead, controls, showControls, hold, center }: PlayerFrameProps & { wreath?: ReactNode; fill?: string }) {
   const { c } = useTheme();
   const white = c.textOnAccent;
   return (
@@ -39,7 +44,7 @@ export default function Player({ children, progress, buffered, time, total, play
                 {total}
               </Text>
             </View>
-            <Slider value={progress} buffered={buffered} onChange={onSeek} label="播放進度" valueText={total ? `${time}，全部 ${total}` : time} color={c.gold} thumb={<View style={{ transform: [{ rotate: "90deg" }] }}><Ladybug size={28} still /></View>} onDark />
+            <Slider value={progress} buffered={buffered} onChange={onSeek} label="播放進度" valueText={total ? `${time}，全部 ${total}` : time} color={fill ?? c.gold} thumb={<View style={{ transform: [{ rotate: "90deg" }] }}><Ladybug size={28} still /></View>} onDark />
           </View>
         </View>
       ) : null}
@@ -54,6 +59,7 @@ export default function Player({ children, progress, buffered, time, total, play
           <>
             {onSkip && !idle && showControls ? <IconButton icon="ph-arrow-counter-clockwise" label="倒退 10 秒" color={white} size={30} onPress={() => onSkip(-10)} /> : null}
             <Press label={playing ? "暫停" : "播放"} onPress={onToggle} sound={false}>
+              {playing ? null : wreath}
               <View style={{ borderRadius: 99, backgroundColor: video.black }}>
                 <ProgressRing value={progress < 0.01 ? 0 : progress} size={PLAY_SIZE} stroke={4} color={c.gold} track="transparent">
                   <View style={{ paddingLeft: playing ? 0 : 5 }}>

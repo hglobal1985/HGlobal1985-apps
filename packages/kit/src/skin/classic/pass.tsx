@@ -1,4 +1,5 @@
 /** 通行證：學生證的樣子——綠色抬頭、頭像、獎銜、中心，下面是行動條碼。 */
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
@@ -9,12 +10,17 @@ import { RankBadge } from "../../ui/rank-badge.tsx";
 import { Text } from "../../ui/text.tsx";
 import type { PassProps } from "../types.ts";
 
-export default function Pass({ name, avatar, rankName, badge, center, system, kindLabel, code, no, since, stats, secondsLeft, actions }: PassProps) {
+export default function Pass(p: PassProps) {
+  return <PassView {...p} />;
+}
+/** 別款佈景的裝飾：head 抬頭後面的畫、line 抬頭下面那一條。 */
+export function PassView({ head, line, name, avatar, rankName, badge, center, system, kindLabel, code, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
   const { c, sp, sz } = useTheme();
   const qr = Math.min(sz(208), 300);
   return (
     <View style={{ borderRadius: 22, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, boxShadow: shadow.card }}>
-      <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(12), flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+      <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(12), flexDirection: "row", alignItems: "center", gap: sp(10), overflow: "hidden" }}>
+        {head}
         <Icon name="hg-seedling" size={26} color={c.navPill} />
         <Text variant="headline" style={{ color: c.navText, flex: 1 }}>
           寰宇行動大學・通行證
@@ -23,7 +29,7 @@ export default function Pass({ name, avatar, rankName, badge, center, system, ki
           {kindLabel}
         </Text>
       </View>
-      <View style={{ height: 4, backgroundColor: c.navPill }} />
+      {line ?? <View style={{ height: 4, backgroundColor: c.navPill }} />}
       <View style={{ padding: sp(16), gap: sp(14) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14) }}>
           <Avatar name={name} src={avatar} size={76} />

@@ -1,6 +1,7 @@
 /**
  * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/new/05-前台.md「佈景主題」）。
  * 新的一款：照 classic/ 做一個資料夾、把十六樣填滿，再到 registry.ts 加一行。
+ * 不在這個 App 裡、也要一起換的還有兩樣：⑰短影音的訪客推薦加入會員頁（apps/app/stage/view/skins.ts）⑱第三方帳號登入頁（apps/id/src/lib/page.ts）。
  */
 import type { ComponentType, ReactNode } from "react";
 import type { Badge } from "../../../shared/src/member.ts";
@@ -202,6 +203,12 @@ export type Skin = {
   say: Say;
   sound: SoundSet;
   music: readonly MusicTrack[];
+  /** 首頁小樹換成自己的樣子（沒寫就是原本的小樹）；長大的階段一樣是 0～5。 */
+  tree?: ComponentType<{ stage: number; size: number }>;
+  /** 整頁飄的東西（下雪…）：疊在每一頁上面、分頁列下面，按不到。path＝現在在哪一頁；短影音、看課、聊天室一定要讓開。 */
+  layer?: ComponentType<{ path: string }>;
+  /** 一直按會奏出一段旋律：每按一下，響下一個音（頻率）。沒寫就都是 sound.tap。 */
+  tune?: readonly number[];
   /** 16 從 LINE 等內建瀏覽器進來時看到的首頁：伺服器那邊的代號（apps/learn 的 inapp 頁）。 */
   inapp: string;
 };

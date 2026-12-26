@@ -1,41 +1,15 @@
 /**
- * 三首背景音樂的譜（杜杜龍 2026-12-25：三支輕快的音樂自動輪播）。不是聲音檔：手機照譜當場合成，不用下載。
- * 旋律一小節一格：數字＝那個調的第幾個音，a～g＝高八度的 1～7，「-」＝前一個音拉長，「.」＝休息。
+ * 經典校園三首背景音樂的譜（杜杜龍 2026-12-25：三支輕快的音樂自動輪播）。不是聲音檔：手機照譜當場合成，不用下載。
+ * 旋律一小節一格：數字＝那個調的第幾個音，a～g＝高八度的 1～7，h＝再高一個 1，大寫＝升半音，「-」＝前一個音拉長，「.」＝休息。
  */
 import type { SongId } from "../../../shared/src/music.ts";
-
-export type Instrument = "mallet" | "keys" | "pluck" | "whistle" | "bell" | "bass" | "shaker" | "wood";
-/** t、len 是秒；f 是頻率（打擊樂器用不到）；g 是大小聲 0～1。 */
-export type Note = { by: Instrument; t: number; f: number; len: number; g: number };
-type Section = { chords: string; tune: string };
-type Song = {
-  bpm: number;
-  /** 一小節幾格（一格＝半拍）。 */
-  grid: 6 | 8;
-  /** 主音（MIDI 編號，60＝中央 C）。 */
-  key: number;
-  lead: Instrument;
-  parts: Record<string, Section>;
-  /** 順序；加 + 的那一段多一層高音伴奏。 */
-  form: string;
-  /** 伴奏：這一小節的和弦怎麼彈。 */
-  backing: (b: Bar) => void;
-};
-type Bar = { chord: number[]; add: (by: Instrument, slot: number, midi: number, slots: number, g: number, late?: number) => void; rich: boolean; no: number };
+import { type Bar, chordOf, near, type Note, root, type Song } from "./score.ts";
+import { CAROLS } from "./songs-xmas.ts";
 
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-/** 和弦名 → 從低到高的半音（以 C 為 0）。 */
-export function chordOf(name: string): number[] {
-  const m = /^([A-G])([b#]?)(m?)(7?)$/.exec(name)!;
-  const root = (LETTER[m[1]!]! + (m[2] === "b" ? 11 : m[2] === "#" ? 1 : 0)) % 12;
-  return [root, root + (m[3] ? 3 : 4), root + 7, ...(m[4] ? [root + 10] : [])];
-}
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-/** 把和弦的每個音移到 low 以上最近的那個八度，伴奏才不會忽高忽低。 */
-const near = (chord: number[], low: number) => chord.map((n) => low + ((((n - low) % 12) + 12) % 12)).sort((a, b) => a - b);
-
 const SONG: Record<SongId, Song> = {
+  ...CAROLS,
   corridor: {
     bpm: 100, grid: 8, key: 60, lead: "mallet", form: "A A+ B A+",
     parts: {
@@ -46,7 +20,7 @@ const SONG: Record<SongId, Song> = {
       const c = near(chord, 55);
       for (const [slot, len, g] of [[0, 3, 0.5], [3, 2, 0.32], [6, 2, 0.36]] as const) c.forEach((m, i) => add("keys", slot, m, len, g, i * 0.012));
       const low = near([chord[0]!, chord[2]!], 36);
-      add("bass", 0, 36 + ((chord[0]! - 36) % 12 + 12) % 12, 3, 0.9);
+      add("bass", 0, root(chord), 3, 0.9);
       add("bass", 4, low[1]!, 2, 0.6);
       [1, 3, 5, 7].forEach((s) => add("shaker", s, 0, 1, s % 4 === 3 ? 0.5 : 0.32));
       if (rich) [2, 5, 7].forEach((s, i) => add("bell", s, near(chord, 79)[(i + no) % 3]!, 2, 0.3));
@@ -62,7 +36,7 @@ const SONG: Record<SongId, Song> = {
       const c = near(chord, 58);
       // 烏克麗麗刷法：下 下上 上下上；往上刷的音從高到低、小聲一點。
       for (const [slot, up] of [[0, 0], [2, 0], [3, 1], [5, 1], [6, 0], [7, 1]] as const) (up ? [...c].reverse() : c).forEach((m, i) => add("pluck", slot, m, 2, up ? 0.3 : 0.44, i * 0.014));
-      add("bass", 0, 36 + ((chord[0]! - 36) % 12 + 12) % 12, 3, 0.8);
+      add("bass", 0, root(chord), 3, 0.8);
       add("bass", 4, near([chord[2]!], 38)[0]!, 2, 0.5);
       [2, 6].forEach((s) => add("wood", s, 0, 1, 0.4));
       if (rich) [1, 4, 7].forEach((s, i) => add("mallet", s, near(chord, 79)[(i * 2 + no) % 3]!, 1, 0.2));
@@ -76,7 +50,7 @@ const SONG: Record<SongId, Song> = {
     },
     backing: ({ chord, add, rich, no }) => {
       const c = near(chord, 57);
-      add("bass", 0, 36 + ((chord[0]! - 36) % 12 + 12) % 12, 5, 0.8);
+      add("bass", 0, root(chord), 5, 0.8);
       for (const s of [2, 4]) c.forEach((m, i) => add("mallet", s, m, 2, 0.34, i * 0.01));
       c.forEach((m) => add("keys", 0, m, 6, 0.26));
       if (rich) [1, 3, 5].forEach((s, i) => add("pluck", s, near(chord, 77)[(i + no) % 3]!, 1, 0.24));
@@ -100,12 +74,13 @@ export function notesOf(id: SongId): { notes: Note[]; seconds: number } {
       const line = tune[i]!;
       for (let n = 0; n < line.length; n++) {
         const ch = line[n]!;
-        const up = "abcdefg".indexOf(ch);
+        const low = ch.toLowerCase();
+        const up = "abcdefgh".indexOf(low);
         const step = up >= 0 ? up : "1234567".indexOf(ch);
         if (step < 0) continue;
         let slots = 1;
         while (line[n + slots] === "-" || (line[n + slots] === "." && slots < 2)) slots++;
-        add(s.lead, n, s.key + MAJOR[step]! + (up >= 0 ? 12 : 0), slots, n === 0 ? 1 : n % 4 === 0 ? 0.92 : 0.8);
+        add(s.lead, n, s.key + MAJOR[step % 7]! + (step > 6 ? 12 : 0) + (up >= 0 ? 12 : 0) + (ch === low ? 0 : 1), slots, n === 0 ? 1 : n % 4 === 0 ? 0.92 : 0.8);
       }
       bar++;
     });

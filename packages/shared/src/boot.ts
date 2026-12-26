@@ -1,4 +1,5 @@
 /** 伺服器先塞進頁面的第一批資料（window.__BOOT__），App 醒來直接用，不用再問一次。 */
+import type { Run } from "./festival.ts";
 import type { Viewer } from "./member.ts";
 import type { PreviewInfo } from "./ops.ts";
 import type { SettingKey, SettingValue } from "./settings/index.ts";
@@ -15,6 +16,8 @@ export type Boot = {
   front: Partial<{ [K in SettingKey]: SettingValue<K> }>;
   /** 網址（/api/v3 後面那一段）→ 內容。 */
   data: Record<string, unknown>;
+  /** 接下來幾個月的節日佈景（算好的日期）：手機裡存的舊頁也靠它在對的時間換、換回來。舊的頁沒有這一格。 */
+  festivals?: Run[];
   /** 正在看預覽版（還沒上線的）：畫面最上面要有一條可以離開的橫幅。 */
   preview?: PreviewInfo;
 };

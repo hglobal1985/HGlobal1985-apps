@@ -12,22 +12,29 @@ import { SKINS } from "./registry.ts";
 import type { PartName, Skin, SkinParts } from "./types.ts";
 
 const now = createStore<Skin>(classic);
-/** 換一款；載不到、沒有這一款，就留在經典校園。 */
-export async function wearSkin(id: string | null | undefined): Promise<void> {
-  const load = id ? SKINS[id] : undefined;
+/** 最後一次叫的是哪一款：先叫的比較慢才到，不可以蓋掉後叫的。 */
+let want = "classic";
+/** 換一款；載不到、沒有這一款，就留在經典校園。calm＝畫面已經在用了：看得到的那幾塊先下載好再換，不會空一下。 */
+export async function wearSkin(id: string, calm = false): Promise<void> {
+  want = id;
+  if (id === now.get().id) return;
+  const load = SKINS[id];
   if (!load) return now.set(classic);
   try {
-    now.set(await load());
+    const next = await load();
+    if (calm) await loadParts(next, ["home", "today", "continue", "route", "profile", "player"]);
+    if (want === id) now.set(next);
   } catch (e) {
     reportCrash(e, `skin:${id}`);
-    now.set(classic);
+    if (want === id) now.set(classic);
   }
 }
+const loadParts = (skin: Skin, parts: readonly PartName[]): Promise<unknown> => Promise.all(parts.map((p) => (skin.parts[p] as { load?: () => Promise<unknown> }).load?.()));
 export const useSkin = (): Skin => now.use();
 export const currentSkin = (): Skin => now.get();
 
 /** 這幾塊先下載好，等一下打開時直接畫得出來。 */
-export const warmParts = (...parts: PartName[]): Promise<unknown> => Promise.all(parts.map((p) => (now.get().parts[p] as { load?: () => Promise<unknown> }).load?.()));
+export const warmParts = (...parts: PartName[]): Promise<unknown> => loadParts(now.get(), parts);
 
 export function SkinPart<K extends PartName>({ part, ...props }: { part: K } & SkinParts[K]) {
   const skin = useSkin();

@@ -1,6 +1,6 @@
 /** 分頁列：手機在底部（深綠底、目前分頁是黃色膠囊），平板橫式和電腦在左邊。 */
-import { memo } from "react";
-import { View } from "react-native";
+import { memo, type ReactNode } from "react";
+import { View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLayout } from "../../theme/layout.ts";
 import { useTheme } from "../../theme/theme.tsx";
@@ -13,41 +13,44 @@ import { Text } from "../../ui/text.tsx";
 import { AppMark } from "../../ui/app-mark";
 import type { NavProps, NavTab } from "../types.ts";
 
-export function Nav(props: NavProps) {
+/** 別款佈景可以改的：bar、side 兩種位置的底圖，pin 掛在亮著的那一顆上的小東西，plain＝底部的數字用白底（底色本來就是紅的）。 */
+export type NavDeco = { bar?: ViewStyle; side?: (top: number) => ViewStyle; pin?: ReactNode; plain?: boolean };
+export function Nav(props: NavProps & { deco?: NavDeco }) {
   return props.place === "side" ? <Side {...props} /> : <Bottom {...props} />;
 }
 
-function Bottom({ tabs, now, onPick, onTouch }: NavProps) {
+function Bottom({ tabs, now, onPick, onTouch, deco }: NavProps & { deco?: NavDeco }) {
   const { c, sz, fs } = useTheme();
   const { width } = useLayout();
   const safe = useSafeAreaInsets();
   // 每一格的字一樣大：照最長的那個（短影音）算，字放到最大也不會被切掉。
   const text = Math.min(...tabs.map((t) => fitLine(t.label, width / tabs.length - 22, fs(12), 10)));
   return (
-    <View role="tablist" style={{ flexDirection: "row", backgroundColor: c.navBar, boxShadow: shadow.nav, paddingBottom: safe.bottom, paddingLeft: safe.left, paddingRight: safe.right }}>
+    <View role="tablist" style={[{ flexDirection: "row", backgroundColor: c.navBar, boxShadow: shadow.nav, paddingBottom: safe.bottom, paddingLeft: safe.left, paddingRight: safe.right }, deco?.bar]}>
       {tabs.map((t) => (
-        <Tab key={t.key} tab={t} on={t.key === now} onPick={onPick} onTouch={onTouch} height={sz(navHeight)} text={text} />
+        <Tab key={t.key} tab={t} on={t.key === now} onPick={onPick} onTouch={onTouch} height={sz(navHeight)} text={text} deco={deco} />
       ))}
     </View>
   );
 }
-type TabProps = Pick<NavProps, "onPick" | "onTouch"> & { tab: NavTab; on: boolean; height: number; text: number };
+type TabProps = Pick<NavProps, "onPick" | "onTouch"> & { tab: NavTab; on: boolean; height: number; text: number; deco?: NavDeco };
 /** 換頁時外框每次都給一組新的分頁資料；內容一樣就不重畫，換頁才會快。 */
-const same = (a: TabProps, b: TabProps): boolean => a.on === b.on && a.onPick === b.onPick && a.onTouch === b.onTouch && a.height === b.height && a.text === b.text && (["key", "label", "icon", "badge", "away"] as const).every((k) => a.tab[k] === b.tab[k]);
-const Tab = memo(function Tab({ tab, on, onPick, onTouch, height, text }: TabProps) {
+const same = (a: TabProps, b: TabProps): boolean => a.on === b.on && a.onPick === b.onPick && a.onTouch === b.onTouch && a.height === b.height && a.text === b.text && a.deco === b.deco && (["key", "label", "icon", "badge", "away"] as const).every((k) => a.tab[k] === b.tab[k]);
+const Tab = memo(function Tab({ tab, on, onPick, onTouch, height, text, deco }: TabProps) {
   const { c } = useTheme();
   const ink = on ? c.navPillText : c.navText;
   return (
     <Press role="tab" aria-selected={on} label={`${tab.label}${tab.badge ? `，${tab.badge} 則新的` : ""}${tab.away ? "，再按一次回到第一頁" : ""}`} squeeze="none" onPressIn={() => onTouch?.(tab)} onPress={() => onPick(tab)} style={{ flex: 1, height, alignItems: "center", justifyContent: "center", gap: 2 }}>
       {/* 黃色膠囊：換過來時彈一下（theme/kit.css 的 pill）。 */}
       {on ? <View {...({ dataSet: { in: "pill" } } as object)} style={{ position: "absolute", top: 5, bottom: 5, left: 8, right: 8, borderRadius: 14, backgroundColor: c.navPill }} /> : null}
+      {on ? deco?.pin : null}
       <Icon name={tab.icon} size={26} color={ink} />
       <Text variant="tiny" fixed lines={1} style={{ color: ink, fontSize: text }}>
         {tab.label}
       </Text>
       {tab.badge ? (
         <View style={{ position: "absolute", top: 4, ...(tab.away ? { right: "56%" } : { left: "56%" }) }}>
-          <CountPill count={tab.badge} tone="danger" small />
+          <CountPill count={tab.badge} tone={deco?.plain ? "plain" : "danger"} small />
         </View>
       ) : null}
       {tab.away ? (
@@ -59,11 +62,11 @@ const Tab = memo(function Tab({ tab, on, onPick, onTouch, height, text }: TabPro
   );
 }, same);
 
-function Side({ tabs, now, onPick, onTouch, foot }: NavProps) {
+function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: NavDeco }) {
   const { c, sz, sp } = useTheme();
   const safe = useSafeAreaInsets();
   return (
-    <View style={{ width: sideWidth, backgroundColor: c.bar, borderRightWidth: 1, borderRightColor: c.border, paddingTop: safe.top + sp(14), paddingBottom: safe.bottom + sp(12), paddingHorizontal: sp(12), gap: sp(6) }}>
+    <View style={[{ width: sideWidth, backgroundColor: c.bar, borderRightWidth: 1, borderRightColor: c.border, paddingTop: safe.top + sp(14), paddingBottom: safe.bottom + sp(12), paddingHorizontal: sp(12), gap: sp(6) }, deco?.side?.(safe.top)]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(6), paddingBottom: sp(12) }}>
         <AppMark size={38} />
         <Text variant="headline" lines={2} style={{ flex: 1 }}>

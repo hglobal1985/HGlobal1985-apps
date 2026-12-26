@@ -17,6 +17,7 @@ import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.t
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
+import { festNow, festOf } from "./fest.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
@@ -76,13 +77,14 @@ const NONE: At = { kind: "none", id: "", to: null, first: [] };
 
 async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
   const ua = c.req.headers.get("user-agent") ?? "";
-  const [assets, card] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
+  const [assets, card, runs] = await Promise.all([shellAssets(c), metaOf(c, path, search, at), festNow(c)]);
+  const fest = festOf(runs, assets, c.ms);
   const reels = path === "/" || path.startsWith("/reel/");
   const title = (path.startsWith("/album/") ? card.name : null) ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
-  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return new Response(guidePage({ meta, assets }), { headers: pageHeaders(assets, "guide") });
+  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return new Response(guidePage({ meta, assets, fest }), { headers: pageHeaders(assets, "guide") });
 
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
   const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
@@ -114,11 +116,11 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
       });
   // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
   const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
-  if (reels) return inParts(c, reelTop({ meta, assets }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
+  if (reels) return inParts(c, reelTop({ meta, assets, fest }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
   const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
-  const top = frameTop({ meta, assets, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
+  const top = frameTop({ meta, assets, fest, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
   return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }
 /** 分享的那一支長什麼樣子早就知道：寫在檔頭，手機還沒收到網頁就開始抓封面。奇怪的網址不寫。 */

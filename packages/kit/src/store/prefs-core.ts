@@ -16,12 +16,14 @@ export type Prefs = {
   buzz: boolean;
   /** 背景音樂。 */
   music: boolean;
+  /** 過節時自己切回經典校園的那幾檔（shared 的 festival.ts 的 key）。 */
+  away: readonly string[];
 };
 export const PREFS_KEY = "hg:prefs:v1";
 /** 舊網站的至尊模式偏好；只讀，不刪。 */
 export const OLD_ELDER_KEY = "elder-mode:v1";
 /** 聲音、震動、音樂預設都開（杜杜龍第 7 題選②）。 */
-export const PREFS_DEFAULT: Prefs = { mode: "auto", simple: false, size: 1, follow: true, bold: false, sound: true, buzz: true, music: true };
+export const PREFS_DEFAULT: Prefs = { mode: "auto", simple: false, size: 1, follow: true, bold: false, sound: true, buzz: true, music: true, away: [] };
 
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 function parse(raw: string | null): Record<string, unknown> | null {
@@ -51,6 +53,7 @@ export function readPrefs(raw: string | null, oldElder: string | null): Prefs {
       sound: bool(v.sound, true),
       buzz: bool(v.buzz, true),
       music: bool(v.music, true),
+      away: Array.isArray(v.away) ? v.away.filter((x) => typeof x === "string") : [],
     };
   const e = parse(oldElder);
   if (!e) return PREFS_DEFAULT;

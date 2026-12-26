@@ -5,6 +5,7 @@
 import "@kit/theme/kit.css";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
+import { startSkin } from "@kit/skin";
 import { noPageZoom } from "@kit/theme/no-zoom";
 import type { Boot } from "@shared/boot.ts";
 import { KEPT_MARK } from "@kit/data/shelf-rules.ts";
@@ -38,4 +39,5 @@ export function start(): void {
   const { unread } = window.__HG ?? {};
   if (unread) badges.set((b) => ({ ...b, chat: unread }));
   startSession(boot, !!boot && isKept(boot));
+  startSkin();
 }

@@ -1,4 +1,5 @@
 /** 主畫面：小樹卡 → 接著看 → 今天三件事 → 一排一排的分色捷徑。平板和電腦分兩欄。 */
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout } from "../../theme/layout.ts";
 import { useTheme } from "../../theme/theme.tsx";
@@ -10,14 +11,19 @@ import { Section } from "../../ui/section.tsx";
 import { Text } from "../../ui/text.tsx";
 import { useSkin } from "../skin.tsx";
 import type { HomeProps, TreeState } from "../types.ts";
-import { Tree } from "./tree.tsx";
+import { Tree } from "../tree.tsx";
 
-export default function Home({ tree, onWater, onTree, now, today, more, shelves, extra }: HomeProps) {
+export default function Home(p: HomeProps) {
+  return <HomeView {...p} />;
+}
+/** 別款佈景可以加的裝飾：scene 小樹卡的背景（字改成白色）、end 最下面。 */
+export type HomeDeco = { scene?: ReactNode; end?: ReactNode };
+export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, end }: HomeProps & HomeDeco) {
   const { sp } = useTheme();
   const { split } = useLayout();
   const first = (
     <>
-      {tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} /> : null}
+      {tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} scene={scene} /> : null}
       {now}
     </>
   );
@@ -48,23 +54,26 @@ export default function Home({ tree, onWater, onTree, now, today, more, shelves,
           {s.children}
         </Section>
       ))}
+      {end}
     </View>
   );
 }
-function TreeCard({ tree, onWater, onTree }: { tree: TreeState; onWater: () => void; onTree?: () => void }) {
+function TreeCard({ tree, onWater, onTree, scene }: { tree: TreeState; onWater: () => void; onTree?: () => void; scene?: ReactNode }) {
   const { c, sp, sz } = useTheme();
   const { say } = useSkin();
   const left = Math.max(0, tree.goal - tree.minutes);
   const ink = tree.watered ? c.accentText : c.textOnAccent;
+  const light = scene ? { color: "#FFFFFF" } : null;
   return (
-    <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
+    <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12), overflow: scene ? "hidden" : undefined }}>
+      {scene}
       <Press onPress={onTree} disabled={!onTree} label="我的小樹">
         <Tree stage={tree.stage} size={sz(88)} />
       </Press>
       <View style={{ flex: 1, gap: sp(7), minWidth: 0 }}>
-        <Text variant="headline">今天看了 {tree.minutes} 分鐘</Text>
-        <ProgressBar value={tree.goal ? tree.minutes / tree.goal : 0} label="今天的目標" />
-        <Text variant="caption" tone="muted">
+        <Text variant="headline" style={light}>今天看了 {tree.minutes} 分鐘</Text>
+        <ProgressBar value={tree.goal ? tree.minutes / tree.goal : 0} label="今天的目標" {...(scene ? { color: c.gold } : {})} />
+        <Text variant="caption" tone="muted" style={light}>
           {left ? `再 ${left} 分鐘就達到今天的目標` : "今天的目標達成了"}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "stretch", justifyContent: "space-between", gap: sp(8) }}>
