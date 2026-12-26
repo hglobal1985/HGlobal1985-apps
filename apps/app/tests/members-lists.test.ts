@@ -27,7 +27,7 @@ test("獎章：淡淡的陰影不算本身；正正擺的寬度就是寬度", ()
   assert.equal(measure(5, 5, paint(5, 5, () => 0)), null, "整張透明");
 });
 test("獎章：斜著拍的，量到的是沿著斜邊的真實寬度", () => {
-  const [wide, tall, tilt] = [60, 10, Math.PI / 4];
+  const [wide, tall, tilt] = [60, 10, Math.PI / 6];
   const m = measure(100, 100, paint(100, 100, (x, y) => {
     const [dx, dy] = [x - 50, y - 50];
     return Math.abs(dx * Math.cos(tilt) + dy * Math.sin(tilt)) <= wide / 2 && Math.abs(dy * Math.cos(tilt) - dx * Math.sin(tilt)) <= tall / 2 ? 255 : 0;

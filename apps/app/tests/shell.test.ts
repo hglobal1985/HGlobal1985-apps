@@ -27,9 +27,7 @@ test("真的路由檔：五個分頁、大門、設定、管理中心都找得�
   assert.equal(files.filter((f) => f.startsWith("./admin/")).length, 3, "後台的頁要放在 apps/app/pages/admin/（放 app/ 會讓會員第一次打開變慢）");
 });
 /** 選單登記好、畫面還在做的頁：做一頁刪一行，上線前要全部刪完（tools/check-list.mjs --done 會看）。 */
-const SOON = [
-  "/admin/apps", "/admin/changes",
-];
+const SOON: string[] = [];
 test("後台選單上的每一頁，在 pages/admin/ 都有檔", () => {
   const find = matcher(admin);
   const missing = PAGES.filter((p) => p.path.startsWith("/admin/") && /\[/.test(find(p.path.replace(/^\/admin/, "")) ?? "[")).map((p) => p.path);

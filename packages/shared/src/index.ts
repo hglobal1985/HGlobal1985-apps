@@ -1,4 +1,5 @@
 export * from "./admin.ts";
+export * from "./special.ts";
 export * from "./after.ts";
 export * from "./ai.ts";
 export * from "./ai-models.ts";
@@ -8,6 +9,8 @@ export * from "./chat.ts";
 export * from "./content.ts";
 export * from "./asks.ts";
 export * from "./depot.ts";
+export * from "./cover-ai.ts";
+export * from "./covers.ts";
 export * from "./docs.ts";
 export * from "./errors.ts";
 export * from "./first/index.ts";

@@ -15,9 +15,9 @@ export const SCOPES: Record<string, string> = {
   "profile.read": "讀取會員基本資料與通知", "profile.basic.write": "修改基本資料", "profile.avatar.write": "更換或移除頭像", "profile.contact.write": "修改聯絡與地區資料", "profile.birthday.write": "修改生日",
   "profile.visibility.write": "設定各欄位要公開或隱藏", "profile.spouse.write": "夫妻綁定與解除", "amway.read": "讀取安麗資料與查詢資格", "amway.write": "修改安麗資料",
 };
-export const PURPOSES: Record<string, string> = { payment_notice: "付款相關通知（繳費提醒、收據、對帳）", course_notice: "課程相關通知（報名成功、開課、課程異動）", account_security: "帳號安全通知（異常登入、重要資料被修改）" };
+export const PURPOSES: Record<string, string> = { payment_notice: "繳費相關通知（繳費提醒、收據、對帳）", course_notice: "課程相關通知（報名成功、開課、課程異動）", account_security: "帳號安全通知（異常登入、重要資料被修改）" };
 /** 不是「欄位」、但可以給 App 用的資料。 */
-const MORE: [string, string][] = [["display_name", "名字"], ["avatar", "頭像"], ["member_number", "會員編號"], ["public_code", "公開代碼（個人頁網址）"], ["hglobal", "是不是寰宇的人"], ["identity", "身分（事業經營者、會員消費者、非安麗）"], ["passed", "資料審核通過了沒有"]];
+const MORE: [string, string][] = [["display_name", "顯示的名字"], ["avatar", "頭像"], ["member_number", "會員編號"], ["public_code", "公開代碼（個人頁網址）"], ["hglobal", "是不是寰宇的人"], ["identity", "身分（事業經營者、會員消費者、非安麗）"], ["passed", "資料審核通過了沒有"]];
 /** 電話、生日、信箱：永遠不給對外窗口。 */
 const NEVER = new Set(["phone", "birthday", "contact_email"]);
 export const fieldChoices = (f: FieldBook, outside: boolean): { key: string; label: string; group: string }[] => [

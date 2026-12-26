@@ -3,8 +3,9 @@ import { useState } from "react";
 import { api, refresh, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { EditSheet, Field, flashText, Select, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { EditSheet, Field, flashText, Select, SpecialRules, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { isHq } from "@shared/member.ts";
+import { centerSpecials } from "@shared/special.ts";
 import { type CenterPage, centerTitle, mapUrl, type ParkingList, parkingFrom } from "@shared/walk/center.ts";
 import { badUrl, ParkingRows, type ParkRow, rowOf, spotsOf } from "./parking-rows.tsx";
 
@@ -12,6 +13,8 @@ export default function EditPlace({ d, url, onClose }: { d: CenterPage; url: str
   const { sp } = useTheme();
   const { viewer } = useSession();
   const p = d.place!;
+  /** 只有寰宇總部有「交通方式」這個分頁。 */
+  const isHqUnit = d.tabs.some((t) => t.key === "way");
   const plain = d.name === centerTitle(d.unitName);
   const { data } = useApi<{ lists: ParkingList[] }>("/parking-lists");
   const [name, setName] = useState(plain ? "" : d.name);
@@ -44,6 +47,7 @@ export default function EditPlace({ d, url, onClose }: { d: CenterPage; url: str
   };
   return (
     <EditSheet title="地址和停車" subtitle={d.name} tall dirty={nameDirty || address !== p.address || map !== p.mapUrl || touched} why={bad ? "地圖和停車場的網址要從 https 開始" : undefined} onSave={save} onClose={onClose}>
+      <SpecialRules rules={centerSpecials(isHqUnit)} />
       {isHq(viewer) ? <Field label="畫面上顯示的名字" value={name} onChange={setName} max={30} placeholder={centerTitle(d.unitName)} hint="不填就用會員中心登記的名字" /> : null}
       <Field label="地址" value={address} onChange={setAddress} max={200} placeholder="某市某路 1 號 2 樓（有電梯）" hint="括號裡可以寫補充說明" />
       <Field label="地圖網址（可以不填）" value={map} onChange={setMap} kind="url" max={300} placeholder="貼上 Google 地圖的分享網址" hint="不填就用地址找" />

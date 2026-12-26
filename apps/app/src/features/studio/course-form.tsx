@@ -1,7 +1,7 @@
 /** 整張卡的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。被系列固定、或沒有權限改的欄位是灰色，下面寫原因。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Check, Chips, DateSelect, Field, SegmentTabs, Select, SwitchRow } from "@kit/ui";
+import { Check, Chips, DateSelect, Field, SegmentTabs, Select, SpecialRules, SwitchRow } from "@kit/ui";
 import { VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
 import { type CourseFields, LIMITS } from "@shared/studio.ts";
 import { ArtField } from "./art.tsx";
@@ -37,7 +37,8 @@ export function useField(k: keyof CourseFields): { why?: string; error?: string 
 
 export function CourseForm({ tab }: { tab: string }) {
   const { sp } = useTheme();
-  return <View style={{ gap: sp(20) }}>{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
+  const special = useDesk().course.use((x) => x.special);
+  return <View style={{ gap: sp(20) }}><SpecialRules rules={special} />{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
 }
 
 function Base() {

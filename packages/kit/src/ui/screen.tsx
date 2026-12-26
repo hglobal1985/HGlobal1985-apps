@@ -12,7 +12,7 @@ import { through } from "../theme/through.ts";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
-import { BackToTop } from "./back-to-top";
+import { BackToTop, wayOf } from "./back-to-top";
 import { usePageTitle } from "./page-title";
 import { ScrollBox, useScrollBox } from "./scroll-box.ts";
 import { PullRefresh } from "./pull-refresh";
@@ -64,7 +64,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   const { bottom } = useVisible();
   const box = useScrollBox(scrollRef);
   usePageTitle(pageTitle);
-  const [far, setFar] = useState(false);
+  const [way, setWay] = useState<ReturnType<typeof wayOf>>(null);
   const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
   const side = bare ? 0 : l.gutter;
   /** 固定在上面、下面的那一條，裡面的東西和內容對齊。 */
@@ -97,8 +97,9 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
                 scrollEventThrottle={32}
                 onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
                   const { y } = e.nativeEvent.contentOffset;
-                  box.tell(y, e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y);
-                  setFar(y > 320);
+                  const left = e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y;
+                  box.tell(y, left);
+                  setWay(wayOf(y, left));
                   onScroll?.(y);
                 }}
               >
@@ -106,7 +107,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
                 {hero}
                 {body}
               </ScrollView>
-              <BackToTop show={far} box={box.ref} lift={!!fab || !!float} />
+              <BackToTop way={way} box={box.ref} lift={!!fab || !!float} />
             </ScrollBox.Provider>
           ) : (
             <>

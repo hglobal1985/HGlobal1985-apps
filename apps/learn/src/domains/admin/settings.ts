@@ -22,6 +22,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   search: { page: "search", keys: ["search"], label: "已改搜尋設定" },
   switches: { page: "switches", keys: ["flags", "learn", "downloads"] },
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
+  "reels-settings": { page: "reels-settings", keys: ["reels"], label: "已改短影音設定" },
   speech: { page: "speech.set", keys: ["speech"], label: "已改逐字稿設定" },
   "yt-audio": { page: "yt-audio", keys: ["ytAudio"], label: "已改取得聲音的設定" },
   chat: { page: "chat", keys: ["chat"], own: true },
@@ -30,6 +31,9 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   locker: { page: "locker", keys: ["locker"], own: true },
   channel: { page: "channel", keys: ["channel"], own: true },
   "schedule-remind": { page: "schedule-remind", keys: ["schedule_remind"], own: true },
+  "cover-ai": { page: "cover-ai", keys: ["coverAi"], label: "已改 AI 挑封面的設定" },
+  posters: { page: "posters", keys: ["posterFields"], label: "已改海報要抓的欄位" },
+  covers: { page: "cover-rules", keys: ["thumbs"], label: "已改縮圖設定" },
   previews: { page: "previews", keys: ["docs"], label: "已改讀插圖的設定" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */

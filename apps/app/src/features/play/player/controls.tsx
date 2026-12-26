@@ -12,6 +12,7 @@ import { useTheme } from "@kit/theme";
 import { Button, Icon, IconButton, Img, Press, Text } from "@kit/ui";
 import { canHear, listenTo } from "../listen/start.ts";
 import { cc, setCc } from "./captions.tsx";
+import { canFloat, float } from "./float";
 import { bars, spot, wide } from "./look.ts";
 import { clock, player, playing } from "./store.ts";
 import { isSound, isYt, RATES, type Track } from "./types.ts";
@@ -128,6 +129,7 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
           <Text variant="callout" bold fixed style={{ color: white }}>{`${rate}x`}</Text>
         </Press>
       )}
+      {!isSound(track.source) && !isYt(track.source) && canFloat() ? <IconButton icon="albums-outline" label="浮動小視窗，邊看邊做別的事" color={white} onPress={float} /> : null}
       {isSound(track.source) ? null : <IconButton icon={full ? "contract" : "expand"} label={full ? "離開全螢幕" : "全螢幕"} color={white} onPress={() => (full ? leaveWide() : goWide("mine"))} />}
     </>
   );

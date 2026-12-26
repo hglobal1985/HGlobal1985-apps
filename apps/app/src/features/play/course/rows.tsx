@@ -5,6 +5,7 @@ import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
+import { go } from "@kit/layers";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
@@ -16,6 +17,7 @@ import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
 import { askFile, isMedia, openFile } from "./open.ts";
 import { denied } from "./denied.ts";
+import { WhoLine } from "./who.tsx";
 
 export type RowsProps = {
   page: CoursePage;
@@ -26,6 +28,8 @@ export type RowsProps = {
   onTalk: (l: PageLesson) => void;
   onAdd: (l: PageLesson) => void;
   onLikers: (l: PageLesson) => void;
+  /** 傳給站內聊天的好友；沒登入就沒有。 */
+  onSend?: (l: PageLesson) => void;
 };
 /** 整門課都鎖著時原因已經寫在最上面，每一列只畫鎖頭；只鎖這一筆的才寫原因。 */
 const lockOf = (page: CoursePage, l: PageLesson): string | boolean | null => (l.gate.open ? null : page.card.gate.open ? l.gate.text : true);
@@ -38,7 +42,7 @@ export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const steps = rows.map((l): RouteStep => {
     const pct = live && live.lesson === l.id ? live.pct : null;
     return {
-      key: l.id, title: l.title, who: speakersOf(l.people, names), sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l),
+      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l),
       progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <RowMenu page={page} l={l} {...more} />,
     };
@@ -119,10 +123,14 @@ async function saveFile(page: CoursePage, f: LessonFile): Promise<void> {
   }
 }
 
-function RowMenu({ page, l, onTalk, onAdd, onLikers }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers">) {
+function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers" | "onSend">) {
   const on = useLiked("play", l.play, l.liked, l.id);
   const { simple } = useTheme();
   const files = l.files.flatMap((f) => fileItems(page, l, f).slice(0, -1).map((x) => ({ ...x, label: l.files.length > 1 || l.media ? `${x.label}：${f.name || typeLabel(f.type)}` : x.label })));
+  const known = l.people.flatMap((w) => {
+    const p = page.people.find((x) => x.id === w.id);
+    return p ? [{ label: `認識${p.name}`, icon: "person-outline" as const, onPress: () => go(p.href) }] : [];
+  });
   return (
     <Menu
       label={`${l.title}的選項`}
@@ -133,6 +141,8 @@ function RowMenu({ page, l, onTalk, onAdd, onLikers }: { page: CoursePage; l: Pa
         { label: "加入清單", icon: "ph-list-plus", onPress: () => onAdd(l) },
         l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : l.gate.text, onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
+        onSend && !simple ? { label: "傳給聊天的好友", icon: "ph-chat-circle-dots", onPress: () => onSend(l) } : null,
+        ...known,
         ...files,
       ]}
     />

@@ -5,6 +5,8 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, row, rows, st, write } from "../../kernel/db.ts";
 import { type Job, enqueue } from "../../kernel/jobs.ts";
 import { centerPath } from "../catalog/index.ts";
+import { saveLoose } from "../media/library.ts";
+import { isFat, saveFat } from "../media/shrink.ts";
 
 /** 算誰的：u:<中心編號>、hq（寰宇總部，全站共用的）、member（會員自己放的）、auto（系統自動做的）。 */
 type Use = { role: FileRole; owner: string; /** 給「最大的檔案」看的名字。 */ name?: string; course?: string; member?: string };
@@ -79,6 +81,8 @@ export async function countFiles(j: Job): Promise<{ note: string }> {
   const owners: Record<string, Pair> = {};
   const big = new Map<FileRole, Kept[]>();
   const week = j.ms - 7 * 86_400_000;
+  const loose: { key: string; bytes: number; at: string }[] = [];
+  const fat: { key: string; bytes: number }[] = [];
   let bytes = 0;
   let files = 0;
   let cursor: string | undefined;
@@ -89,6 +93,8 @@ export async function countFiles(j: Job): Promise<{ note: string }> {
       const u: Use = byPlace(o.key) ?? (trash.has(o.key) ? { role: "trash", owner: "auto" } : (uses.get(o.key) ?? { role: o.uploaded.getTime() > week ? "fresh" : "none", owner: "auto" }));
       bytes += o.size;
       files++;
+      if (u.role === "none") loose.push({ key: o.key, bytes: o.size, at: o.uploaded.toISOString() });
+      else if (u.role !== "trash" && isFat(o.key, o.size)) fat.push({ key: o.key, bytes: o.size });
       const r = (roles[u.role] ??= { n: [0, 0], types: {} });
       r.n[0] += o.size;
       r.n[1]++;
@@ -105,6 +111,8 @@ export async function countFiles(j: Job): Promise<{ note: string }> {
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
+  await saveLoose(j, loose);
+  await saveFat(j, fat);
   const info: Info = { roles, owners, big: [...big.values()].flat() };
   await write(j.events, [
     st(j.events, "INSERT OR REPLACE INTO file_days (day, at, bytes, files, info_json) VALUES (?, ?, ?, ?, ?)", twDay(j.ms), j.now, bytes, files, JSON.stringify(info)),

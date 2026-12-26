@@ -102,3 +102,4 @@ CREATE INDEX person_photos_cover ON person_photos(cover_key);
 ALTER TABLE lessons ADD COLUMN still_due TEXT;
 ALTER TABLE lessons ADD COLUMN still_tries INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX lessons_still_due ON lessons(still_due) WHERE still_due IS NOT NULL;
+CREATE INDEX lessons_still_bad ON lessons(still_tries) WHERE still_tries > 0;

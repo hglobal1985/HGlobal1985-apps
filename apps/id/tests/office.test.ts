@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { createHmac, createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { test } from "node:test";
+import type { AppErrors } from "../../../packages/shared/src/id-api.ts";
+import { twDay } from "../../../packages/shared/src/time.ts";
 import { sendHooks } from "../src/hooks.ts";
 import type { Change } from "../src/members/history.ts";
 import type { Overview } from "../src/members/today.ts";
@@ -126,6 +128,8 @@ test("接上新 App：只填名字和網址；網址不像樣的不收；停用�
   await boss.no("apps/state", { id: "newapp", state: "off" }, "confirm_first");
   await confirm(w, boss, phone);
   await boss.ok("apps/state", { id: "newapp", state: "off", why: "先不用" });
+  await boss.ok("apps/key", { id: "newapp" });
+  assert.deepEqual((await boss.ok<{ list: Change[] }>("changes/list", { limit: 2 })).list.map((x) => x.label), ["App 的鑰匙：新的 App", "暫停或停用 App：新的 App"], "紀錄寫得出是哪一款");
   assert.equal((await w.call("fields/list", {}, undefined, "newapp")).data.error !== undefined, true);
   await boss.no("apps/state", { id: "learn", state: "off" }, "needed");
   w.roster.raw.prepare("INSERT INTO app_members (member_id, app, first_at, last_at) VALUES ('partner', 'homework', '2026-12-01', '2026-12-01')").run();
@@ -224,8 +228,20 @@ test("共用功能：設定一份，每款 App 自己決定要不要參加", asy
   const w = await world();
   const boss = await as(w, "super");
   await boss.ok("features/save", { key: "upload", settings: { max: 10 } });
-  await boss.ok("features/save", { key: "upload", app: "homework", joined: true });
+  await boss.ok("features/save", { key: "upload", app: "homework", joined: false });
   const x = (await boss.ok<{ list: FeatureView[] }>("features/list")).list.find((f) => f.key === "upload")!;
-  assert.deepEqual([x.label, x.settings, x.apps.find((a) => a.app === "homework")!.joined, x.apps.find((a) => a.app === "learn")!.joined], ["上傳設定", { max: 10 }, true, false]);
+  assert.deepEqual([x.label, x.settings, x.apps.find((a) => a.app === "homework")!.joined, x.apps.find((a) => a.app === "learn")!.joined], ["上傳設定", { max: 10 }, false, true], "沒說過的算參加");
   await boss.no("features/save", { key: "沒有" }, "not_found");
+});
+
+test("這七天的錯誤：照次數排、太舊的和別款 App 的不算、只有超級管理員看得到", async () => {
+  const w = await world();
+  const add = w.vault.raw.prepare("INSERT INTO error_counts (app, day, kind, page, version, n) VALUES (?, ?, ?, ?, ?, ?)");
+  const day = (back: number): string => twDay(w.clock.now.getTime() - back * 86_400_000);
+  for (const x of [["homework", day(0), "api", "/hand-in", "1.2.0", 2], ["homework", day(3), "api", "/hand-in", "1.2.0", 3], ["homework", day(1), "crash", "/", "1.2.0", 1], ["homework", day(9), "crash", "/old", "1.0.0", 50], ["learn", day(0), "crash", "/", "1.0.0", 9]] as const) add.run(...x);
+  const boss = await as(w, "super");
+  const got = await boss.ok<AppErrors>("apps/errors", { id: "homework" });
+  assert.deepEqual([got.total, got.list.map((x) => [x.label, x.page, x.n, x.day])], [6, [["伺服器回應錯誤", "/hand-in", 5, day(0)], ["程式當機", "/", 1, day(1)]]]);
+  await (await as(w, "secretary")).no("apps/errors", { id: "homework" }, "forbidden");
+  assert.deepEqual(bigScans(w.roster, w.vault), []);
 });

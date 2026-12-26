@@ -8,7 +8,9 @@ import { api, errorText, refresh, upload, useApi } from "@kit/data";
 import { reloadSession, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Button, type CropBox, CropSheet, ErrorLine, flashText, IconButton, Img, Lightbox, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import type { CoverItem } from "@shared/covers.ts";
 import { boxOf, PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos as Photos, type PhotoSave } from "@shared/people.ts";
+import { CoverFrom } from "../studio/cover-from.tsx";
 
 /** 要剪的一張。whole＝剛選的整張（要一起上傳）；id＝重新裁切哪一張。 */
 type Job = { id?: string; uri: string; start: CropBox | null; whole?: Blob; forget?: () => void };
@@ -50,6 +52,18 @@ export default function PersonPhotos({ person }: { person: string }) {
     const use = got.slice(0, Math.max(0, room));
     setAll(use.length);
     setJobs(use.map((p) => ({ uri: p.uri, start: null, whole: p.file, forget: p.forget })));
+  };
+  /** 從封面庫挑的：和剛選的照片一樣，整張留著、再框一塊。 */
+  const take = async (x: CoverItem) => {
+    if (list.length >= PERSON_PHOTO_MAX) return flashText(`一個人最多 ${PERSON_PHOTO_MAX} 張`, "plain");
+    const uri = x.whole ?? x.pic;
+    try {
+      const whole = await (await fetch(uri)).blob();
+      setAll(1);
+      setJobs([{ uri, start: null, whole }]);
+    } catch {
+      flashText("這張圖打不開，請換一張", "bad");
+    }
   };
   const crop = (x: PersonPhoto) => {
     const uri = x.whole ?? x.url;
@@ -99,6 +113,7 @@ export default function PersonPhotos({ person }: { person: string }) {
         </View>
       ) : null}
       <Button variant="secondary" icon="add" label={list.length ? "新增" : "上傳"} onPress={() => void pick()} />
+      <CoverFrom look="button" label="從封面照選" start="person" onPick={(x) => void take(x)} />
       {job ? <CropSheet key={job.uri} ratio={1} title={all > 1 ? `剪人物照（第 ${all - jobs.length + 1} 張，共 ${all} 張）` : "剪人物照"} uri={job.uri} start={job.start} onDone={({ file, box }) => void save(job, file, box)} onClose={next} /> : null}
       {big !== null && list[big] ? <Lightbox items={list.map((x) => ({ url: x.whole ?? x.url, caption: who.name }))} start={big} onClose={() => setBig(null)} /> : null}
     </View>

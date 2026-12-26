@@ -74,6 +74,14 @@ async function peopleNamed(c: Ctx, text: string): Promise<string[]> {
   const n = norm(text);
   return n ? (await rows<{ id: string }>(c.roster, "SELECT DISTINCT member_id AS id FROM person_names WHERE norm >= ? AND norm < ? LIMIT 50", n, `${n}\u{10ffff}`)).map((x) => x.id) : [];
 }
+/** App 的動作（鑰匙、停用、刪除登記）：寫出是哪一款。 */
+function appSaid(x: Raw, apps: ReadonlyMap<string, { name: string }>): string {
+  if (!x.what.startsWith("app.")) return "";
+  const z = (x.new_json ? JSON.parse(x.new_json) : {}) as { app?: string; name?: string; stop?: boolean };
+  const id = x.tbl === "apps" ? (JSON.parse(x.row_json) as { id?: string }).id : z.app;
+  const name = id && (apps.get(id)?.name ?? z.name ?? id);
+  return name ? `：${name}${z.stop ? "（停掉一把）" : ""}` : "";
+}
 const STEPS = 12;
 export async function changeList(c: Ctx, q: HistoryQuery): Promise<{ list: Change[]; next: string | null; what: { code: string; label: string }[] }> {
   const limit = Math.min(100, Math.max(1, Math.trunc(q.limit ?? 50)));
@@ -110,7 +118,7 @@ export async function changeList(c: Ctx, q: HistoryQuery): Promise<{ list: Chang
       const steps = mine.flatMap((y) => stepsOf(y, look));
       const members = [...new Set(mine.map((y) => y.member_id).filter((y): y is string => !!y))];
       return {
-        batch, what: x.what, label: whatLabel(x.what), at: x.at, by: x.by_id ? { id: x.by_id, name: names.get(x.by_id) ?? "（已不在）" } : null, members: members.slice(0, 5).map((m) => ({ id: m, name: names.get(m) ?? "（已不在）" })), people: n.people,
+        batch, what: x.what, label: whatLabel(x.what) + appSaid(x, apps), at: x.at, by: x.by_id ? { id: x.by_id, name: names.get(x.by_id) ?? "（已不在）" } : null, members: members.slice(0, 5).map((m) => ({ id: m, name: names.get(m) ?? "（已不在）" })), people: n.people,
         app: x.app ? (apps.get(x.app)?.name ?? x.app) : null, steps: steps.slice(0, STEPS), more: Math.max(0, steps.length - STEPS) + Math.max(0, n.n - mine.length), undone: x.undone_at, canUndo: !x.undone_at && canUndo(x.what) && mine.some((y) => y.tbl !== ""),
       };
     }),

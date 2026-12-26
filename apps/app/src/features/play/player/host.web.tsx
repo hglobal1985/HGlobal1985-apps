@@ -9,8 +9,10 @@ import { useSession } from "@kit/session";
 import { useFloor } from "@kit/theme";
 import { shadow, video, z } from "@kit/theme/tokens.ts";
 import { useCcSync } from "../captions/sync.ts";
+import { useAgain } from "./again.ts";
 import { Captions } from "./captions.tsx";
 import { Blur, Controls, poke } from "./controls.tsx";
+import { useKeys } from "./keys.web.ts";
 import { useLockScreen } from "./lock-screen.web.ts";
 import { bars, dragged, setDragged, small, spot, wide } from "./look.ts";
 import { Mini } from "./mini.tsx";
@@ -64,7 +66,9 @@ export default function PlayerHost() {
   const view: View = !n.track || !n.on ? "none" : how !== "no" ? "full" : mine ? "page" : reels || heard ? "none" : "small";
 
   useWide(box);
+  useKeys(view === "page" || view === "full");
   useLockScreen();
+  useAgain(reels);
   useCleanUp(view, mine, reels);
   const mount = useRef<HTMLDivElement>(null);
   useEffect(() => player.mount(mount.current), []);

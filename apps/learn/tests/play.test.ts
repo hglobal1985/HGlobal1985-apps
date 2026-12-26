@@ -228,3 +228,19 @@ test("字幕樣式：跟著帳號走；只收認得的格子；沒登入的只�
   assert.equal((await p.put("/me/cc-style", {})).status, 400);
   assert.equal((await w.as("guest").get("/me/cc-style")).status, 401);
 });
+
+test("課程頁：主辦的中心、怎麼去——還沒辦完、不是線上、登入了才給；借別的場地用課程寫的地點", async () => {
+  const w = await world(secret);
+  const set = async (more: string) => {
+    w.env.DB.raw.exec(`UPDATE courses SET ${more} WHERE id = 'c-good'`);
+    await fresh(w);
+  };
+  await set("starts_on = '2099-01-02', ends_on = NULL, online = 0, location = '示範會館三樓'");
+  const at = async (who: string) => (await page(w, who, "c-good")).place;
+  assert.deepEqual(await at("partner"), { address: "示範會館三樓", mapUrl: "" });
+  assert.equal(await at("guest"), null, "沒登入不給");
+  await set("online = 1");
+  assert.equal(await at("partner"), null, "線上的不用去");
+  await set("online = 0, starts_on = '2020-01-02'");
+  assert.equal(await at("partner"), null, "辦過了");
+});

@@ -4,7 +4,7 @@ import { player, playing } from "@/features/play/player/store.ts";
 import type { VideoProps } from "./video.tsx";
 import { VideoCover } from "./video-cover.tsx";
 
-const SITE = { youtube: (id: string) => `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0`, gj: (id: string) => `https://www.ganjingworld.com/embed/${id}?autoplay=1` };
+const SITE = { youtube: (id: string) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`, gj: (id: string) => `https://www.ganjingworld.com/embed/${id}?autoplay=1` };
 /** 現在是哪一支在播：同一頁有好幾支的時候，按了別支這支就收起來。 */
 const now = { stop: null as (() => void) | null };
 export function RecipeVideo({ type, id, title }: VideoProps) {
