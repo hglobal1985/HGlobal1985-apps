@@ -47,6 +47,6 @@ test("主推：最多各六個；沒登入不能存；沒有這個人是 404；�
   assert.equal((await save("super", { lists: made })).lists.length, 6);
   assert.equal((await w.as("guest").post("/members/picks", { lists: [] })).status, 401);
   assert.equal((await w.as("super").get("/members/no-such/picks")).status, 404);
-  await removeMember(w.env, w.app.tables, "super", AT);
+  await removeMember(w.env, w.app.tables, "super");
   assert.equal(w.all("SELECT * FROM member_picks").length, 0);
 });

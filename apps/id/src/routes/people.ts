@@ -5,6 +5,7 @@ import type { Provider } from "../auth/providers.ts";
 import { type Row, Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
 import { batch, row, st } from "../lib/db.ts";
+import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
 import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { appsUsed } from "../members/apps.ts";
 import { avatarBack, avatarSave } from "../members/avatar.ts";
@@ -39,7 +40,7 @@ async function half(c: Mine, v: unknown): Promise<Awaited<ReturnType<typeof must
 const PRIVATE = ["phone", "birthday", "contact_email"];
 const id = (c: Mine): string => str(c.body.id, 100);
 /** 一位會員的整份資料（後台看的）。電話、生日、信箱不直接給，按「看聯絡資料」才拿，並留下紀錄。 */
-async function one(c: Mine, member: string) {
+async function one(c: Mine, member: string): Promise<PersonOne> {
   const s = await mustView(c);
   const [x, b, f] = await Promise.all([mustPerson(c, member), placeBook(c), fieldBook(c)]);
   if (!inScope(s, x.p.unit) && !inScope(s, x.waiting.center?.unit ?? null)) return fail(403, "forbidden", "這位會員不在你負責的中心");

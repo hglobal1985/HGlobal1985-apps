@@ -4,20 +4,18 @@
  */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, upload } from "@kit/data";
+import { errorText } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Avatar, BottomSheet, CropSheet, flashText, Lightbox, pickImages, type Picked, SheetRow, shrinkImage, useSheetDismiss } from "@kit/ui";
-import type { ProfileView, Saved } from "@shared/id-api.ts";
 import type { Card } from "@shared/member.ts";
-import { took } from "./data.ts";
+import { useWhose } from "./whose.tsx";
 
 type Who = Pick<Card, "name" | "avatar" | "own">;
-type Done = Saved & { profile: ProfileView };
-const PATH = "/id/me/avatar";
 /** 會員中心存的就是這麼大。 */
 const SIDE = 512;
 
 export default function AvatarSheet({ who, onClose, children }: { who: Who; onClose: () => void; children?: ReactNode }) {
+  const whose = useWhose();
   const [job, setJob] = useState<Picked | null>(null);
   const [big, setBig] = useState(false);
   const end = () => {
@@ -27,7 +25,7 @@ export default function AvatarSheet({ who, onClose, children }: { who: Who; onCl
   const send = async (file: Blob) => {
     flashText("正在換…", "plain");
     try {
-      await took(await upload<Done>(PATH, (await shrinkImage(file, { max: SIDE })).file), "換好了");
+      await whose.avatar((await shrinkImage(file, { max: SIDE })).file, "換好了");
     } catch (e) {
       flashText(errorText(e), "bad");
     }
@@ -43,13 +41,14 @@ export default function AvatarSheet({ who, onClose, children }: { who: Who; onCl
 }
 function Choices({ who, onPicked, onBig }: { who: Who; onPicked: (p: Picked) => void; onBig: () => void }) {
   const { sp } = useTheme();
+  const whose = useWhose();
   const close = useSheetDismiss();
   const pick = async (camera?: "front") => {
     const [p] = await pickImages({ camera, max: 2400 });
     if (p) onPicked(p);
   };
   const use = (what: "login" | "none", say: string) =>
-    close(() => void api<Done>("POST", PATH, { use: what }).then((r) => took(r, say)).catch((e) => flashText(errorText(e), "bad")));
+    close(() => void whose.avatar(what, say).catch((e: unknown) => flashText(errorText(e), "bad")));
   const now = who.avatar && !who.own ? "現在用的就是這一張" : undefined;
   return (
     <View style={{ gap: sp(2) }}>

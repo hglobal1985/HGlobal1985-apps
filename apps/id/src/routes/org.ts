@@ -1,5 +1,6 @@
 /** units/*、roles/*、ranks/*、badges/*、assist/*、helpers/*：組織、職務、獎銜與獎章、協助窗口。 */
-import { isSuper } from "../../../../packages/shared/src/member.ts";
+import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
+import { isHq, isSuper } from "../../../../packages/shared/src/member.ts";
 import { fail } from "../lib/errors.ts";
 import { ASSIST_FIELDS, assistList, groupMerge, groupsOf, type GroupKind, groupSplit, helperList, helperSet, mustAssist, mustCover } from "../members/assist.ts";
 import { badgeBorrow, badgeDrop, badgePut, badgeSetSave, rankList, rankSave } from "../members/badges.ts";
@@ -11,17 +12,14 @@ import { roleList, roleSet } from "../members/roles.ts";
 import { savePerson } from "../members/save.ts";
 import { unitAdopt, unitList, unitMerge, unitOrder, unitSave } from "../members/units.ts";
 import { profileView } from "../members/view.ts";
-import { isHq } from "../../../../packages/shared/src/member.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { hqOnly, list, obj, self, str, superOnly, sure } from "../who.ts";
 
-/** 協助窗口看到的：可以代改的欄位和名片。編號、電話、生日、信箱、隱藏的個人欄位都不在裡面。 */
-async function assisted(c: Mine, x: Person, b: Book) {
+/** 協助窗口看到的，和後台一個人的頁同一種樣子，畫面共用；編號、電話、生日、信箱、登入方式都不在裡面。 */
+async function assisted(c: Mine, x: Person, b: Book): Promise<PersonOne> {
   const p = profileView(x, b, await fieldBook(c));
-  return {
-    id: x.p.id, name: x.p.display, avatar: x.p.avatar, identity: x.p.identity, setup: !!x.p.setup_at, spouse: x.mate ? { id: x.mate.id, name: x.mate.display } : null,
-    fields: Object.fromEntries(ASSIST_FIELDS.filter((k) => p.fields[k]).map((k) => [k, p.fields[k]])), waiting: Object.keys(x.waiting),
-  };
+  const fields = Object.fromEntries(ASSIST_FIELDS.flatMap((k) => (p.fields[k] ? [[k, p.fields[k]!]] : [])));
+  return { profile: { ...p, fields, numbers: [], numberUnknown: false, life: null, roles: [] }, nick: null, apps: [], logins: [], off: null, invitedBy: null };
 }
 const kindOf = (c: Mine): GroupKind => (["platinum", "diamond", "meeting"].includes(c.body.kind as string) ? (c.body.kind as GroupKind) : fail(422, "invalid_field", "要選上手鑽石、上手白金或會後會小組"));
 
