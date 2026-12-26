@@ -152,7 +152,7 @@ export async function removeCenterPhoto(c: Ctx): Promise<{ undo: UndoInfo }> {
   const back = undoable(c, "centers.photo", "已刪除", { list });
   await write(c.db, [st(c.db, "DELETE FROM photos WHERE id = ?", p.id), audit(c, "photo.remove", "center", p.target_id, p.use), bump(c.db, "centers"), back.stmt]);
   c.fresh = true;
-  c.after(dropImages(c, [p.file_key], "deleted", c.me.id), "收舊圖");
+  c.after(dropImages(c, [p.file_key, p.video_key], "deleted", c.me.id), "收舊圖");
   return { undo: back.undo };
 }
 /** { ids }＝封面照片照這個順序（第一張是分享出去的預覽圖）。 */
@@ -183,6 +183,6 @@ export const centerUndos: Undos = {
   "centers.photo.add": async (c, d: { id: string }) => {
     const p = await photoById(c, d.id);
     await write(c.db, [st(c.db, "DELETE FROM photos WHERE id = ?", d.id), bump(c.db, "centers")]);
-    if (p) c.after(dropImages(c, [p.file_key], "deleted", c.me.id), "收舊圖");
+    if (p) c.after(dropImages(c, [p.file_key, p.video_key], "deleted", c.me.id), "收舊圖");
   },
 };

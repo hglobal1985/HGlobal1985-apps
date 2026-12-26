@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type CommentRow, type Published, type Speech, type SpeechFixed, type StudioDoc, blankDoc, blankLesson, diff, studioId } from "../../../packages/shared/src/index.ts";
+import { start as chatWorld } from "./chat-world.ts";
 import { mp3, speechWorld } from "./speech-world.ts";
 import { type World, world } from "./world.ts";
 
@@ -68,4 +69,24 @@ test("幫忙改逐字稿：同一句再送一次，等審核的還是一筆", as
   const fix = (after: string) => w.as("newbie").put<SpeechFixed>(`${to}/text`, { part, from, to: end, before, after });
   for (const text of ["這是改過的一句。", "這是改過的一句。", "這是另一種改法。"]) assert.equal((await fix(text)).body.how, "sent");
   assert.equal(count(w as unknown as World, "transcript_fixes WHERE state = 'wait'"), 2);
+});
+
+test("分享給好幾位：斷線後再按一次，每個人還是只收到一份；改了附的話、另外再分享一次的照樣送", async () => {
+  const w = await chatWorld();
+  const send = async (to: string[], tag: string, more: object = {}) => {
+    const r = await w.as("partner").post("/chat/share", { to, items: [{ text: "這堂課很棒" }], note: "給你參考", tag, ...more });
+    await w.drain(true);
+    return r.body;
+  };
+  const got = async (who: string): Promise<number> => (await w.as(who).get(`/chat/${await w.open(who, "partner")}`)).body.last;
+  assert.deepEqual(await send(["partner2"], "one"), { sent: 1, later: false });
+  assert.deepEqual(await send(["partner2", "newbie"], "one"), { sent: 2, later: false }, "再按一次時多勾了一位");
+  assert.deepEqual([await got("partner2"), await got("newbie")], [2, 2]);
+  await send(["partner2"], "one", { note: "換一句話" });
+  await send(["partner2"], "two");
+  assert.equal(await got("partner2"), 6);
+  // 人多、在背景送的也一樣
+  const items = Array.from({ length: 20 }, (_, i) => ({ text: `第 ${i + 1} 段` }));
+  for (let i = 0; i < 2; i++) assert.deepEqual(await send(["partner2", "newbie", "president"], "many", { items, note: "" }), { sent: 3, later: true });
+  assert.deepEqual([await got("partner2"), await got("newbie"), await got("president")], [26, 22, 20]);
 });

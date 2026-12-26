@@ -8,7 +8,7 @@ import type { BlockPhotos, Photo } from "../../shared.ts";
 import type { Block } from "../catalog/index.ts";
 import { canEditCenter } from "../centers/page.ts";
 import { newKey } from "../media/keys.ts";
-import { dropImages, keepImages } from "../media/store.ts";
+import { dropImages } from "../media/store.ts";
 import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, wholePhotos } from "./photos.ts";
 
 const MAX = 200;
@@ -57,7 +57,7 @@ export async function removeBlockPhoto(c: Ctx): Promise<{ undo: UndoInfo }> {
 }
 export async function undoPhoto(c: Ctx, d: { drop: string | null; put: Record<string, string | number | null> | null }): Promise<void> {
   const old = d.drop ? await wholePhotos(c, [d.drop]) : [];
-  await write(c.db, [...(d.put ? [...putBackPhotos(c, [d.put]), keepImages(c, [d.put.video_key as string | null])] : [st(c.db, "DELETE FROM photos WHERE id = ?", d.drop ?? "")]), bump(c.db, "centers")]);
+  await write(c.db, [...(d.put ? putBackPhotos(c, [d.put]) : [st(c.db, "DELETE FROM photos WHERE id = ?", d.drop ?? "")]), bump(c.db, "centers")]);
   if (old.length) c.after(dropImages(c, old.flatMap((p) => [String(p.file_key), p.video_key as string | null]), "deleted", c.me.id), "收舊照片");
 }
 
