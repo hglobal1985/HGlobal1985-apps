@@ -114,8 +114,29 @@ export type NavProps = {
   /** 左側欄下面放的東西（會員名片、設定）。 */
   foot?: ReactNode;
 };
-/** 10 個人頁：上面那一塊。 */
-export type ProfileProps = { name: string; avatar: string | null; rankName: string | null; badge: Badge | null; center: string | null; system: string | null; titles: readonly string[]; stats: readonly { label: string; value: string; strong?: boolean }[]; onAvatar?: () => void; actions?: ReactNode };
+/** 10 個人頁、「我的」最上面那一塊（資料怎麼來看 apps/app 的 features/me/person-card.tsx）。 */
+export type ProfileProps = {
+  name: string;
+  avatar: string | null;
+  rankName: string | null;
+  badge: Badge | null;
+  /** 「寰宇新竹」。 */
+  place: string;
+  /** 職稱：好幾個時一次寫一個，輪流換。 */
+  titles: readonly string[];
+  /** 加入滿幾年：頭像右下角的泡泡；不想顯示給 null。 */
+  years: number | null;
+  /** 學習數字：一定排在同一列。 */
+  stats: readonly { label: string; value: string; strong?: boolean }[];
+  /** 職務（會長、審核員…）。 */
+  roles: readonly string[];
+  /** 頭像左下角的小相機：還沒放過大頭照。 */
+  camera?: boolean;
+  onAvatar?: () => void;
+  onName?: () => void;
+  /** 接在職務後面的按鈕（訂閱人數、加好友）；放不下會換行。 */
+  actions?: ReactNode;
+};
 
 export type SkinParts = {
   gate: GateProps;
