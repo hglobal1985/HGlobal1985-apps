@@ -9,5 +9,6 @@ export const tables: Tables = {
   file_days: { what: "每天檔案一共多大", db: "events", backup: true },
   backups: { what: "每天的備份有哪幾份檔案", backup: { skip: "檔案旁邊就有一份一樣的清單" } },
   restores: { what: "還原和演練的紀錄", members: { by_id: stay() }, backup: { skip: "只是紀錄，做過什麼操作紀錄裡也有" } },
+  moved_left: { what: "搬家時沒有搬過去的資料", backup: true },
   releases: { what: "上線過的版本", backup: { skip: "程式自己會再登記" } },
 };
