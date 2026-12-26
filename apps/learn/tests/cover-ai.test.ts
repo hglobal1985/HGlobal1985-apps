@@ -155,3 +155,39 @@ test("自己選的那一秒是 AI 挑過的：直接用現成的那一張；抓�
     camera.shoot = real;
   }
 });
+
+test("舊照片重新壓縮：只動太大的封面、海報、相簿；按了才開始、可以停、每張只壓一次", async () => {
+  const { isFat, saveFat, shrinkSome } = await import("../src/domains/media/shrink.ts");
+  assert.deepEqual([isFat("edm/c/a.jpg", 900_000), isFat("edm/c/a.jpg", 9000), isFat("lesson/p/a.jpg", 900_000), isFat("brand/b/a.png", 900_000)], [true, false, false, false]);
+  const { fakeImages } = await import("../../../packages/devkit/src/index.ts");
+  const w = await world({ env: { IMAGES: fakeImages() } as never });
+  const big = new Uint8Array(600_000);
+  big.set(png(1));
+  await w.env.MEDIA.put("edm/c-night/big.jpg", big);
+  await saveFat(job(w), [{ key: "edm/c-night/big.jpg", bytes: big.length }, { key: "cover/c-new/big.jpg", bytes: 700_000 }]);
+  const me = w.as("super");
+  assert.equal((await me.get("/api/v3/admin/shrink")).body.left, 2);
+  await shrinkSome(job(w));
+  assert.equal((await w.env.MEDIA.head("edm/c-night/big.jpg"))!.size, 600_000, "沒有按就不動");
+  assert.equal((await me.post("/api/v3/admin/shrink", { on: true })).body.on, true);
+  await w.drain(true);
+  const b = (await me.get("/api/v3/admin/shrink")).body;
+  assert.deepEqual([b.left, b.done, b.on], [0, 1, false]);
+  assert.ok(b.saved > 0 && (await w.env.MEDIA.head("edm/c-night/big.jpg"))!.size < 600_000);
+  await saveFat(job(w), [{ key: "edm/c-night/big.jpg", bytes: 600_000 }]);
+  assert.equal((await me.get("/api/v3/admin/shrink")).body.left, 0, "壓過的不會再排進來");
+  assert.equal((await w.as("president").get("/api/v3/admin/shrink")).status, 403);
+});
+test("改了海報的欄位：以前讀過的照新的重新整理，字不用重讀", async () => {
+  const seen: string[] = [];
+  const run = async (_m: string, x: any) => (seen.push(JSON.stringify(x)), { response: JSON.stringify({ 地點: "台中" }), usage: { prompt_tokens: 50, completion_tokens: 10 } });
+  const w = await world({ env: { AI: { run } } as never });
+  w.env.DB.raw.exec("DELETE FROM image_texts; INSERT INTO image_texts (image, kind, state, text, at) VALUES ('edm/a/1.jpg', 'poster', 'done', '地點 台中', '2026-01-01'), ('album/a/1.jpg', 'photo', 'done', '別動', '2026-01-01')");
+  const me = w.as("super");
+  assert.equal((await me.put("/api/v3/admin/settings/posters", { change: { list: [{ name: "地點", hint: "在哪裡" }] } })).status, 200);
+  assert.equal((await me.post("/api/v3/admin/posters/again", {})).body.n, 1);
+  await w.drain(true);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(JSON.parse(w.one<any>("SELECT fields_json FROM image_texts WHERE image = 'edm/a/1.jpg'").fields_json), [["地點", "台中"]]);
+  assert.equal((await me.get("/api/v3/admin/posters")).body.busy, null);
+});

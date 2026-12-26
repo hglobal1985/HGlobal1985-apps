@@ -10,6 +10,7 @@ import { routes } from "./routes.ts";
 import { muxRoutes } from "./mux-admin.ts";
 import { pickRoutes } from "./pick-admin.ts";
 import { pickJob, sweepPicks, tickPicks } from "./pick.ts";
+import { shrinkRoutes, shrinkSome } from "./shrink.ts";
 import { stillRoutes } from "./still-admin.ts";
 import { dueStills, oneStill } from "./stills.ts";
 import { purgeTrash, sweepNew } from "./store.ts";
@@ -17,12 +18,13 @@ import { tables } from "./tables.ts";
 
 export const media: Domain = {
   name: "media",
-  routes: [...routes, ...openers, ...library, ...pickRoutes, ...stillRoutes, ...muxRoutes],
+  routes: [...routes, ...openers, ...library, ...pickRoutes, ...stillRoutes, ...muxRoutes, ...shrinkRoutes],
   compat,
   tables,
   undos: { ...undos, ...libraryUndos },
   jobs: {
     "media.still": { label: "抓影片的封面畫面", lane: "heavy", maxTries: 1, minutes: 3, run: oneStill },
+    "media.shrink": { label: "舊照片重新壓縮", lane: "heavy", maxTries: 3, minutes: 5, run: shrinkSome },
     "media.pick": { label: "請 AI 挑影片封面", lane: "heavy", maxTries: 1, minutes: 10, run: pickJob },
   },
   crons: [

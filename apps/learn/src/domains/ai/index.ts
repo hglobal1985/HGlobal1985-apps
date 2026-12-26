@@ -8,6 +8,7 @@ import { aiView, saveAi, saveExtra, saveUses, tryAi, undoExtra, usesView } from 
 import { probeClaude } from "./claude.ts";
 import { usageDay } from "./gate.ts";
 import { readImages } from "./pictures.ts";
+import { posterBoard, postersAgain, sortPosters } from "./posters.ts";
 import { tables } from "./tables.ts";
 import { leftOf } from "./uses.ts";
 
@@ -20,6 +21,8 @@ const routes: Routes = [
   get("/admin/ai", "page:ai", aiView),
   put("/admin/ai", "page:ai", saveAi),
   post("/admin/ai/test", "page:ai", tryAi),
+  get("/admin/posters", "page:posters", posterBoard),
+  post("/admin/posters/again", "page:posters", postersAgain),
 ];
 /** 今天第一次用到八成、第一次用完，各提醒一次（一口氣用完的只提醒用完）。 */
 const reached = (col: "warn_at" | "full_at"): Watch["run"] => async (b) => (await rows<{ day: string }>(b.db, `SELECT day FROM ai_usage WHERE day = ? AND ${col} NOT IN ('', '-')`, usageDay(b))).map((r) => ({ k: r.day, label: "" }));
@@ -41,6 +44,7 @@ export const ai: Domain = {
   tables,
   watches,
   undos: { "ai.extra": undoExtra },
+  jobs: { "ai.posters": { label: "海報照新的欄位重新整理", lane: "heavy", maxTries: 3, run: sortPosters } },
   crons: [
     { name: "ai.claude", label: "Claude 額度恢復了沒", every: "daily@08:20", run: async (j) => ({ note: await probeClaude(j) }) },
     { name: "ai.pictures", label: "讀海報和照片上的字", every: "10m", lane: "heavy", guard: true, minutes: 8, run: (j) => readImages(j) },
