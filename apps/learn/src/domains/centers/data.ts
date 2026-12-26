@@ -60,7 +60,7 @@ export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit
   const own: Poster[] = (book.posters[u.id] ?? []).map((r) => ({ ...photoOf(r), course: null }));
   const theirs: Poster[] = g
     .visible(coursesOf(cat, u).filter((x) => x.art.edm && x.status === "published"))
-    .map((x) => ({ id: `c:${x.id}`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path } }));
+    .map((x) => ({ id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path } }));
   const rank = (p: Poster) => (p.on ? 2 : p.course ? 1 : 0);
   return [...own, ...theirs].sort((a, b) => rank(a) - rank(b) || (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
 }

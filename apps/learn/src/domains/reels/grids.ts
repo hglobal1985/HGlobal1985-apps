@@ -4,7 +4,7 @@
  * ・為你推薦：系列、課程、會員公開的清單，四張來自不同的專區、系列、中心。
  * 都從記憶體裡的資料挑，不花資料庫。
  */
-import { type ReelInsert, type ReelRules, type Unit, blockedBy, shuffled, twDay } from "../../shared.ts";
+import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, shuffled, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type CourseGate, centerPath, courseTags, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import type { Course, Series } from "../catalog/types.ts";
@@ -15,7 +15,6 @@ import { zoneOf } from "./pool.ts";
 export type Grid = ReelInsert & { kind: "grid" };
 type Card = Grid["cards"][number];
 const SIZED = "&w=960&r=3";
-const listed = (c: Course): boolean => c.status === "published" && c.scope !== "link_login" && c.scope !== "link_guest";
 
 // ───────────── 課表與活動 ─────────────
 /** 海報的日期要在這個範圍：這個月往前 back 個月的 1 號，到往後 ahead 個月的月底（99＝以後的都可以）。 */
@@ -66,7 +65,7 @@ const fromOf = (c: Course): From => ({ zone: zoneOf(c), series: c.series?.id ?? 
 export async function pickGrid(c: Ctx, g: CourseGate, id: string, rand: () => number): Promise<Grid | null> {
   const [cat, topics, lists] = await Promise.all([c.catalog(), c.settings("topics"), publicLists(c)]);
   const kind = c.viewer?.kind ?? "outsider";
-  const courses = cat.list.filter((x) => listed(x) && !blockedBy(topics, kind, courseTags(x)) && g.course(x).see);
+  const courses = cat.list.filter((x) => isListed(x) && !blockedBy(topics, kind, courseTags(x)) && g.course(x).see);
   const series = shuffled([...new Set(courses.map((x) => x.series).filter((x): x is Series => !!x))], rand).slice(0, 6);
   const picks: Idea[][] = [
     series.map((s) => {

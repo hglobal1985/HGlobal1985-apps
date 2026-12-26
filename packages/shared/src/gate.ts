@@ -189,6 +189,8 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
   return manages || listed ? OPEN : { ...OPEN, see: false };
 }
 const isLink = (s: ViewScope): boolean => s === "link_login" || s === "link_guest";
+/** 上架了，而且不是「只給網址」的：清單、搜尋、短影音只放這些。 */
+export const isListed = (c: { status: string; scope: ViewScope }): boolean => c.status === "published" && !isLink(c.scope);
 /** 這一堂勾了「會長也可以」，而他是會長。 */
 export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): boolean => c.presidentOk && !!v?.roles.some((r) => r.role === "president");
 

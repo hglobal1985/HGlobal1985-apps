@@ -1,6 +1,7 @@
 /** 短影音多推什麼：滑 100 支大約看到各幾支。每一種可以調多調少，也可以直接說一句話。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
+import { useFlag } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Button, FormBlock, Icon, lazyPart, Pill, Press, Text } from "@kit/ui";
 import { reelPlan, whyNone } from "@shared/audience.ts";
@@ -20,6 +21,7 @@ export function wantText(w: TopicWant | undefined): string {
 }
 export function Reels({ dirty, ...p }: Part & { dirty: boolean }) {
   const { sp } = useTheme();
+  const say = useFlag("say");
   const [open, setOpen] = useState<string | null>(null);
   const [slide, setSlide] = useState(false);
   const plan = useMemo(() => reelPlan(p.book, p.doc, p.kind), [p.book, p.doc, p.kind]);
@@ -38,7 +40,7 @@ export function Reels({ dirty, ...p }: Part & { dirty: boolean }) {
           <Button size="small" variant="secondary" icon="refresh" label="全部回到平常" disabled={!Object.keys(p.doc.topics.set[p.kind]).length} onPress={() => p.edit((d) => ({ ...d, topics: { ...d.topics, set: { ...d.topics.set, [p.kind]: {} } } }))} />
         </View>
       </FormBlock>
-      <Say {...p} dirty={dirty} />
+      {say ? <Say {...p} dirty={dirty} /> : null}
       {open ? <StepSheet {...p} id={open} onClose={() => setOpen(null)} /> : null}
       {slide ? <TrySheet {...p} onClose={() => setSlide(false)} /> : null}
     </>

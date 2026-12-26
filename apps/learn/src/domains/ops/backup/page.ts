@@ -1,5 +1,5 @@
 /** 後台「備份與還原」：有哪幾份、裡面有什麼、和現在差多少、放回去；健康看板的兩盞燈。 */
-import { type BackupDetail, type BackupDiff, type BackupPart, type BackupRow, BACKUP_GROUPS, type BackupsPage, type BackupTable, BEFORE, type Check, clip, groupOf, keepBackups, NO_RESTORE, type RestoreMode, type RestoreRow, rowsIn, settingName, twDay } from "../../../shared.ts";
+import { type BackupDetail, type BackupDiff, type BackupPart, type BackupRow, BACKUP_GROUPS, type BackupsPage, type BackupTable, BEFORE, type Check, clip, groupOf, keepBackups, type MembersBackup, NO_RESTORE, type RestoreMode, type RestoreRow, rowsIn, settingName, twDay } from "../../../shared.ts";
 import { type Cell, compareRows, shapeOf } from "../../../../../../packages/shared/src/backup-io.ts";
 import type { Base } from "../../../kernel/base.ts";
 import type { Ctx } from "../../../kernel/ctx.ts";
@@ -18,7 +18,11 @@ type RawJob = { kind: string; status: string; note: string };
 const LIST = "SELECT id, at, done_at, rows, bytes, json_array_length(state_json) tables FROM backups";
 const backupRow = (x: Raw, keep: ReturnType<typeof keepBackups>): BackupRow => ({ id: x.id, at: x.at, doneAt: x.done_at, tables: x.tables, rows: x.rows, bytes: x.bytes, keep: keep.get(x.id) ?? null, note: "" });
 
+/** 會員中心自己的備份：問它最後一次什麼時候、有沒有成功。null＝它現在沒有回答（不是沒有備份）。 */
+const membersBackup = (b: Base): Promise<MembersBackup | null> => b.id.call<MembersBackup>("backup/last").catch(() => null);
+
 export async function backupsPage(c: Ctx): Promise<BackupsPage> {
+  const members = membersBackup(c);
   const last = (kind: string) => st(c.db, "SELECT id, kind, backup_id, by_id, at, done_at, ok, n, note FROM restores WHERE kind = ? ORDER BY at DESC LIMIT 12", kind);
   const [list, real, drill, jobs] = await many<[Raw, RawRestore, RawRestore, RawJob]>(c.db, st(c.db, LIST), last("real"), last("drill"), st(c.db, "SELECT kind, status, note FROM jobs WHERE status IN ('wait', 'run', 'fail') AND kind IN ('ops.backup', 'ops.restore', 'ops.drill')"));
   const who = await c.roster.cards(real.map((r) => r.by_id));
@@ -33,6 +37,7 @@ export async function backupsPage(c: Ctx): Promise<BackupsPage> {
     return { id: r.id, backup: r.backup_id, by: who.get(r.by_id)?.name ?? "", at: r.at, doneAt: r.done_at, ok: dead ? false : r.ok === null ? null : r.ok === 1, n: r.n, note: dead ? `沒有做完${bad.get(kind) ? `：${bad.get(kind)}` : ""}` : r.note };
   };
   return {
+    members: await members,
     list: list.sort((a, b) => (a.at < b.at ? 1 : -1)).map((x) => ({ ...backupRow(x, keep), note: x.done_at ? "" : bad.has("ops.backup") ? `沒有做完：${bad.get("ops.backup")}` : "還在做" })),
     restores: real.map(out), drills: drill.map(out),
     doing: now ? `${LABEL[now.kind]}${now.note ? `：${now.note}` : ""}` : "",
@@ -118,17 +123,32 @@ const lastBackup = (b: Base) => row<{ id: string; done_at: string; rows: number 
 const hoursOf = (b: Base, at: string): number => (b.ms - Date.parse(at)) / 3600_000;
 /** 主動提醒：超過 30 小時沒有備份成功，或第一次就做不成。備份好了才會再算新的一次，不會每天都講。 */
 export async function backupLate(b: Base): Promise<{ k: string; label: string }[]> {
-  const last = await lastBackup(b);
-  if (last) return hoursOf(b, last.done_at) > 30 ? [{ k: last.id, label: `上一次成功是 ${dayWord(last.done_at, b.ms)} ${clock(last.done_at)}` }] : [];
-  return (await row(b.db, "SELECT 1 FROM jobs WHERE kind = 'ops.backup' AND status = 'fail'")) ? [{ k: "first", label: "第一次備份就沒有做成" }] : [];
+  const [last, id] = await Promise.all([lastBackup(b), membersBackup(b)]);
+  const late = (at: string, k: string, whose: string) => (hoursOf(b, at) > 30 ? [{ k, label: `${whose}上一次成功是 ${dayWord(at, b.ms)} ${clock(at)}` }] : []);
+  const never = !last && (await row(b.db, "SELECT 1 FROM jobs WHERE kind = 'ops.backup' AND status = 'fail'"));
+  return [
+    ...(last ? late(last.done_at, last.id, "") : never ? [{ k: "first", label: "第一次備份就沒有做成" }] : []),
+    ...(id?.last?.doneAt ? late(id.last.doneAt, `id-${id.last.id}`, "會員資料") : id?.bad ? [{ k: "id-first", label: "會員資料第一次備份就沒有做成" }] : []),
+  ];
+}
+type Lamp = Pick<Check, "state" | "text">;
+function lampOf(b: Base, last: { at: string; rows: number } | null): Lamp {
+  if (!last) return { state: "unknown", text: "還沒有備份過，明天凌晨會做第一次" };
+  const hours = hoursOf(b, last.at);
+  return { state: hours <= 27 ? "ok" : hours <= 51 ? "warn" : "bad", text: `${dayWord(last.at, b.ms)} ${clock(last.at)} 備份好了，${last.rows.toLocaleString("en-US")} 筆${hours > 27 ? "；之後沒有再備份成功" : ""}` };
 }
 /** 健康看板的燈：多久沒有備份成功。 */
 export async function backupCheck(b: Base): Promise<Check> {
-  const base = { key: "backup", label: "每天備份", link: LINK };
   const last = await lastBackup(b);
-  if (!last) return { ...base, state: "unknown", text: "還沒有備份過，明天凌晨會做第一次" };
-  const hours = hoursOf(b, last.done_at);
-  return { ...base, state: hours <= 27 ? "ok" : hours <= 51 ? "warn" : "bad", text: `${dayWord(last.done_at, b.ms)} ${clock(last.done_at)} 備份好了，${last.rows.toLocaleString("en-US")} 筆${hours > 27 ? "；之後沒有再備份成功" : ""}` };
+  return { key: "backup", label: "每天備份", link: LINK, ...lampOf(b, last && { at: last.done_at, rows: last.rows }) };
+}
+/** 會員資料是會員中心自己備份的。 */
+export async function membersCheck(b: Base): Promise<Check> {
+  const base = { key: "backup-id", label: "會員資料每天備份", link: LINK };
+  const id = await membersBackup(b);
+  if (!id) return { ...base, state: "unknown", text: "會員中心現在沒有回答" };
+  const lamp = lampOf(b, id.last?.doneAt ? { at: id.last.doneAt, rows: id.last.rows } : null);
+  return { ...base, ...lamp, ...(id.bad ? { state: lamp.state === "ok" ? "warn" : "bad", text: `今天還沒有做成：${id.bad}` } : {}) };
 }
 /** 健康看板的燈：這個月有沒有真的還原過一次。 */
 export async function drillCheck(b: Base): Promise<Check> {

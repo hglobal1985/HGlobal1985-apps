@@ -1,14 +1,16 @@
 /** 網站健康、上線的版本、花費、儲存空間、備份、還原演練（負責：3 後台）。 */
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
+import { afterMove, answerBig, bigTodo, leftTodo, markLeft, oldShot, oldSite, undoLeft } from "./after.ts";
 import { checkApps } from "./apps.ts";
 import { drillJob, startDrill } from "./backup/drill.ts";
 import { makeBackup, startBackup } from "./backup/make.ts";
-import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
+import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, membersCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
 import { restoreJob } from "./backup/restore.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
 import { healthPage } from "./health.ts";
+import { goneFromOld } from "./old-db.ts";
 import { enterPreview, leavePreview } from "./preview.ts";
 import { backTo, undoRelease, versionsPage, watchRelease } from "./release.ts";
 import { postSpeed } from "./speed.ts";
@@ -22,6 +24,7 @@ import { fixJobs, runNow, undoJobs } from "./work.ts";
 const LAMPS = [
   { key: "cost", label: "雲端花費", ask: costCheck },
   { key: "backup", label: "每天備份", ask: backupCheck },
+  { key: "backup-id", label: "會員資料每天備份", ask: membersCheck },
   { key: "drill", label: "每月還原演練", ask: drillCheck },
 ];
 export const ops: Domain = {
@@ -45,6 +48,11 @@ export const ops: Domain = {
     post("/admin/backups/:id/restore", "page:backups", startRestore),
     get("/admin/storage", "page:storage", storagePage),
     post("/admin/storage", "page:storage", countNow),
+    get("/admin/after", "page:after", afterMove),
+    get("/admin/after/old", "page:after", oldSite),
+    get("/admin/after/old/:file", "page:after", oldShot),
+    post("/admin/after/left", "page:after", markLeft),
+    post("/admin/after/big", "page:after", answerBig),
     get("/admin/versions", "page:versions", versionsPage),
     post("/admin/versions/:id/back", "page:versions", backTo),
   ],
@@ -65,7 +73,8 @@ export const ops: Domain = {
     { name: "ops.storage", label: "數一次檔案空間", every: "daily@03:46", run: (j) => askCount(j).then(() => ({ note: "開始數" })) },
     { name: "ops.sweep", label: "清掉過期的後台紀錄", every: "daily@04:40", run: sweepOps },
   ],
-  undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay },
-  todos: [pausedTodo],
+  undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
+  todos: [pausedTodo, leftTodo, bigTodo],
+  gone: goneFromOld,
   watches: [...watches, ...costWatches],
 };

@@ -90,16 +90,16 @@ await item("短影音：再打開一次", async (ctx) => {
   return { "短影音：再打開，有畫面": t.poster, "短影音：再打開，開始播": t.play };
 });
 await item("短影音：YouTube", async (ctx) => {
-  const a = await watchFirst(ctx, "/reel/speed/1");
+  const a = await watchFirst(ctx, "/reel/night/2026/1");
   await a.p.close();
-  const b = await watchFirst(ctx, "/reel/speed/2");
+  const b = await watchFirst(ctx, "/reel/night/2026/2");
   return { "短影音：YouTube 第一支的畫面": a.t.poster, "短影音：YouTube 開始播（從來沒看過）": a.t.play, "短影音：YouTube 開始播（看過 YouTube 影片）": b.t.play };
 });
 await item("換頁", async (ctx) => {
   const { p } = await watchFirst(ctx, "/");
   if (!(await p.until(() => document.querySelector("#root")?.childElementCount > 0, null, 15_000))) throw new Error("App 沒有載入");
   await wait(3000);
-  await press(p, '.nv a[data-t="home"]');
+  await press(p, '#stage .nv a[data-t="home"], #root [role="tab"][aria-label="首頁"]');
   await p.until(() => document.getElementById("stage").hidden, null, 5000);
   return { "換頁：短影音到首頁": await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(performance.now() - window.__up))))) };
 });

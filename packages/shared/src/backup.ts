@@ -83,8 +83,10 @@ export function parentsFirst(tables: readonly string[], refs: (t: string) => rea
 export type RestoreMode = "missing" | "all";
 export type BackupRow = { id: string; at: string; doneAt: string | null; tables: number; rows: number; bytes: number; keep: KeepAs | null; /** 還沒做完＝做到哪；沒做成＝原因。 */ note: string };
 export type RestoreRow = { id: string; backup: string; by: string; at: string; doneAt: string | null; /** null＝還在做。 */ ok: boolean | null; n: number; note: string };
-/** GET /admin/backups */
-export type BackupsPage = { list: BackupRow[]; restores: RestoreRow[]; drills: RestoreRow[]; /** 正在做的事，沒有＝空白。 */ doing: string };
+/** 會員中心自己的備份：最後一次成功的那一份、今天沒做成的原因（沒有＝空白）、最近一次演練。 */
+export type MembersBackup = { last: BackupRow | null; bad: string; drill: { at: string; ok: boolean; note: string } | null };
+/** GET /admin/backups。members：null＝會員中心現在沒有回答。 */
+export type BackupsPage = { members: MembersBackup | null; list: BackupRow[]; restores: RestoreRow[]; drills: RestoreRow[]; /** 正在做的事，沒有＝空白。 */ doing: string };
 export type BackupPart = { key: BackupGroup; label: string; icon: string; rows: number; tables: { t: string; what: string; rows: number; /** 不能從這裡放回去的原因。 */ no?: string }[] };
 /** GET /admin/backups/:id */
 export type BackupDetail = { backup: BackupRow; parts: BackupPart[] };

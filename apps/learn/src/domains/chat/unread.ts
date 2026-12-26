@@ -45,8 +45,8 @@ export async function chatPulse(c: Ctx): Promise<Awaited<ReturnType<typeof chatC
   const me = c.self.id;
   const ask = () => Promise.all([chatCounts(c, me), latest(c, me)]);
   // 很少有新的群發：一邊數、一邊看有沒有，真的放了新的進來才再數一次。
-  let [[n, say], added, first] = await Promise.all([ask(), catchUp(c, me), enroll(c)]);
-  if (first) added = await catchUp(c, me);
-  if (added) [n, say] = await ask();
+  const [now, late, first] = await Promise.all([ask(), catchUp(c, me), enroll(c)]);
+  const added = first ? await catchUp(c, me) : late;
+  const [n, say] = added ? await ask() : now;
   return { ...n, say };
 }

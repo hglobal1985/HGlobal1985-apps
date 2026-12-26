@@ -2,7 +2,7 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { rows } from "../../kernel/db.ts";
 import { del, get, post, put } from "../../kernel/router.ts";
-import { addBadge, adminBadges, badgeTargets, drawBadges, myBadges, orderBadges, removeBadge, setBadge, undos } from "./badges.ts";
+import { addBadge, adminBadges, badgeTargets, drawBadges, myBadges, removeBadge, setBadge, undos } from "./badges.ts";
 import { badgeRows } from "./data.ts";
 import { closeMonth, rankPage } from "./rank.ts";
 import { tables } from "./tables.ts";
@@ -17,7 +17,6 @@ export const achieve: Domain = {
     get("/rank", "member", rankPage),
     get("/admin/badges", "page:badges", adminBadges),
     post("/admin/badges", "page:badges", addBadge),
-    put("/admin/badges", "page:badges", orderBadges),
     get("/admin/badge-targets", "page:badges", badgeTargets),
     post("/admin/badges/draw", "page:badges", drawBadges),
     put("/admin/badges/:id", "page:badges", setBadge),

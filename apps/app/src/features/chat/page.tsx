@@ -9,6 +9,7 @@ import { useTheme } from "@kit/theme";
 import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPage, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
 import { HELPER_NAME, HQ_BOX_NAME, type BcAccess, type ChatHelper, type ChatRow, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
+import { still } from "@/shell/still.ts";
 import { Bell } from "@/shell/tab-right.tsx";
 import { listTime } from "./core.ts";
 import { Helper, Round } from "./face.tsx";
@@ -21,7 +22,7 @@ const Search = lazyPart(() => import("./search"));
 const TagSheet = lazyPart(() => import("./tag-sheet"));
 const PushAsk = lazyPart(() => import("@/features/notices/push-ask"));
 
-export default function ChatPage() {
+export default still(function ChatPage() {
   const q = useLocalSearchParams<{ tab?: string; as?: string; helper?: string }>();
   const { state, viewAs } = useSession();
   const inside = q.tab === "notices" || q.as === "sec";
@@ -36,7 +37,7 @@ export default function ChatPage() {
       </Screen>
     );
   return <Home sec={q.as === "sec"} key={q.as === "sec" ? "sec" : "me"} />;
-}
+});
 const SORTS: { key: ChatSort; label: string }[] = [
   { key: "new", label: "依時間排序（最新的在上面）" },
   { key: "old", label: "依時間排序（最舊的在上面）" },

@@ -1,5 +1,5 @@
 /** 「說一句話就能改」短影音比例：畫面自己讀不懂的句子才送來問 AI（用「整理文字」那一項的免費額度）。只回答要怎麼改，套不套用由畫面決定。 */
-import { type AudienceDoc, cleanAudience, cleanSay, cleanTopics, KIND_LABEL, KINDS, parseSay, planOf, reelItems, type SayAnswer, sayTag } from "../../shared.ts";
+import { type AudienceDoc, cleanAudience, cleanSay, cleanTopics, flagOn, KIND_LABEL, KINDS, parseSay, planOf, reelItems, type SayAnswer, sayTag } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ask, jsonIn } from "../ai/ask.ts";
@@ -19,6 +19,7 @@ export async function understandSay(c: Ctx): Promise<SayAnswer> {
   const text = String(b.text ?? "").trim().slice(0, 200);
   const who = KINDS.find((k) => k === b.who);
   if (!text || !who) return fail(400, "bad_input", "請先說要怎麼改");
+  if (!flagOn(await c.settings("flags"), "say", c.viewer)) return fail(404, "off", "這個功能現在關著，可以到「開關和數字」打開");
   const doc: AudienceDoc = { audience: cleanAudience(b.audience), topics: cleanTopics(b.topics) };
   const book = await bookOf(c);
   const easy = parseSay(text, doc.topics, book.tags, who);

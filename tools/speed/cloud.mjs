@@ -11,8 +11,11 @@ export const LAG = { d1: 40, kv: 25, rpc: 15 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 假的影片網址（示範短片放在自己的主機）。 */
 const CLIPS = ["m1", "m2", "m3"];
-/** 真的 YouTube 影片：量「分享出來的 YouTube 短影音」。 */
-const YT = ["jNQXAC9IVRw", "aqz-KE-bpKQ"];
+/**
+ * 真的 YouTube 影片（布蘭德基金會公開授權的短片）：示範資料的影片編號是假的，播不出來就量不到。
+ * 只用開頭 50 秒：雲端的測試電腦從中間開始播，YouTube 不給資料（真的手機沒有這個問題）。
+ */
+const YT = ["aqz-KE-bpKQ", "eRsGyueVLvQ", "YE7VzlLtp-4", "R6MlUcmOul8", "TLkA0RELQ1g", "WhWc3b3KhnY", "Y-rmzh0PI3c", "mN0zPOpADL4", "SkVqJ1SGeL0", "_cMxraX_5RE"];
 
 /** log 給一個陣列，就會記下每一次問了什麼、從什麼時候到什麼時候。 */
 export function slowDown(s, lag = LAG, log = null) {
@@ -47,10 +50,10 @@ export function slowDown(s, lag = LAG, log = null) {
   s.app.o.deps = (env) => ({ ...deps(env), roster: others("名冊", s.roster, lag.rpc) });
 }
 /** 開整站。cold＝每次打開網頁都當成剛開的機器；hello＝打開網頁前先等幾毫秒（第一次連線的來回）。 */
-export async function startSite({ port, data, hello = 0, cold = false, lag = LAG, log = null }) {
+export async function startSite({ port, data, dist, hello = 0, cold = false, lag = LAG, log = null }) {
   const { startDev } = await import("../../apps/learn/dev/start.ts");
   const { Memory } = await import("../../apps/learn/src/kernel/memory.ts");
-  const s = await startDev({ port, data });
+  const s = await startDev({ port, data, ...(dist ? { dist } : {}) });
   s.env.MEDIA_URL_SECRET ??= "speed-test";
   if (!data) await addClips(s);
   const fresh = () => {
@@ -68,20 +71,22 @@ export async function startSite({ port, data, hello = 0, cold = false, lag = LAG
   };
   return { ...s, fresh };
 }
-/** 示範資料加上開場短片和兩支真的 YouTube。 */
+/** 示範資料加上開場短片；YouTube 換成真的影片，不夠換的先當作失效（不會出現在短影音）。 */
 async function addClips(s) {
   const { makeMedia } = await import("../../apps/app/stage/demo/make.mjs");
-  const { courseRows } = await import("../../apps/learn/dev/seed.ts");
   const folder = makeMedia();
   const put = (key, file, type) => s.env.MEDIA.put(key, new Uint8Array(readFileSync(join(folder, file))), { httpMetadata: { contentType: type } });
   await Promise.all(CLIPS.flatMap((id) => [put(`clip/demo/${id}.mp4`, `${id}.mp4`, "video/mp4"), put(`cover/demo/${id}.webp`, `${id}.webp`, "image/webp")]));
-  const db = s.env.DB;
-  const targets = db.raw.prepare("SELECT id FROM series ORDER BY pos, id LIMIT ?").all(CLIPS.length);
-  const add = db.raw.prepare("INSERT INTO clips (id, kind, target_id, title, file_key, cover_key, seconds, width, height, created_at, updated_at) VALUES (?, 'series', ?, ?, ?, ?, 50, 540, 960, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')");
+  const db = s.env.DB.raw;
+  const targets = db.prepare("SELECT id FROM series ORDER BY pos, id LIMIT ?").all(CLIPS.length);
+  const add = db.prepare("INSERT INTO clips (id, kind, target_id, title, file_key, cover_key, seconds, width, height, created_at, updated_at) VALUES (?, 'series', ?, ?, ?, ?, 50, 540, 960, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')");
   targets.forEach((t, i) => add.run(`sp${i}`, t.id, `示範短片 ${i + 1}`, `clip/demo/${CLIPS[i]}.mp4`, `cover/demo/${CLIPS[i]}.webp`));
-  await db.batch(courseRows(db, {
-    id: "c-speed", no: 91, title: "量速度用的 YouTube", kind: "list", url: "speed", blocks: [{ id: "bk-speed", title: "影片" }],
-    lessons: YT.map((id, i) => ({ id: `sy${i + 1}`, block: "bk-speed", title: `YouTube 影片 ${i + 1}`, media: `yt:${id}`, seconds: 19 + i * 600, ratio: 16 / 9, who: [] })),
-  }));
-  db.raw.exec("UPDATE versions SET n = n + 1");
+  db.exec("UPDATE media SET dead_at = '2026-12-01T00:00:00.000Z' WHERE type = 'youtube'");
+  // 量分享網址用的「成功之夜 2026」排最前面，一定分得到真的影片。
+  const first = db.prepare("SELECT m.id FROM media m LEFT JOIN lessons l ON l.media_id = m.id WHERE m.type = 'youtube' GROUP BY m.id ORDER BY MAX(l.course_id = 'c-night') DESC, m.id LIMIT ?").all(YT.length);
+  first.forEach(({ id }, i) => {
+    db.prepare("UPDATE media SET ref = ?, seconds = 50, dead_at = NULL WHERE id = ?").run(YT[i], id);
+    db.prepare("UPDATE lessons SET start_sec = NULL, end_sec = NULL WHERE media_id = ?").run(id);
+  });
+  db.exec("UPDATE versions SET n = n + 1");
 }

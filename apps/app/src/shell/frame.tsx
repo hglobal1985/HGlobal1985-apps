@@ -3,10 +3,10 @@
  * 這裡不可以引用任何一區的程式（第一次下載會變大），各區要放東西進來用 slots.ts。
  */
 import { usePathname } from "expo-router";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { go } from "@kit/layers";
+import { go, warmData, warmPage } from "@kit/layers";
 import { SkinPart, type NavTab } from "@kit/skin";
 import { BoxWidth, Insets, useLayout, useSetFloor, useTheme } from "@kit/theme";
 import { navHeight, sideWidth } from "@kit/theme/tokens.ts";
@@ -28,7 +28,8 @@ export function Frame({ children }: { children: ReactNode }) {
   const bars = useBars();
   const l = useLayout();
   const path = usePathname();
-  const from = tabNow.use();
+  // 只看「亮哪一顆」：換分頁時 tabNow 也會變，可是亮的那一顆已經對了，不用整個外框再畫一次。
+  const now = tabNow.use((from) => litTab(path, from));
   const wanted = full.use((f) => f.length > 0);
   const { bottom: keyboard } = useVisible();
   const mini = dock.use();
@@ -39,16 +40,24 @@ export function Frame({ children }: { children: ReactNode }) {
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
   const bottom = !l.side && !alone && keyboard < 80;
   useSetFloor(sz(navHeight) + safe.bottom, bottom);
-  const now = litTab(path, from);
   const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key], away: t.key === now && (path !== t.path || !!moved[t.key]) }));
-  const pick = (t: NavTab) => toTab(t.key as TabKey, path);
+  const here = useRef(path);
+  useLayoutEffect(() => {
+    here.current = path;
+  }, [path]);
+  // 手指碰到就先抓那一頁要的，放開時多半已經到了。
+  const touch = useCallback((t: NavTab) => {
+    void warmPage(t.href);
+    warmData(t.href);
+  }, []);
+  const pick = useCallback((t: NavTab) => toTab(t.key as TabKey, here.current), []);
   const busy = loadingPages.use();
   useEffect(() => {
     if (!busy) firstPaint();
   }, [busy]);
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.background }}>
-      {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} place="side" foot={<SideFoot onOpen={go} />} /> : null}
+      {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} onTouch={touch} place="side" foot={<SideFoot onOpen={go} />} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {bars}
         <BoxWidth.Provider value={side ? l.width - sideWidth : null}>
@@ -57,7 +66,7 @@ export function Frame({ children }: { children: ReactNode }) {
             {mini && path !== "/" && !alone ? mini : null}
           </Insets>
         </BoxWidth.Provider>
-        {bottom ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} place="bottom" /> : null}
+        {bottom ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} onTouch={touch} place="bottom" /> : null}
       </View>
     </View>
   );

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, ErrorView, flashText, Fold, Icon, ListRow, Pill, Section, SkeletonRows, Spinner, Text } from "@kit/ui";
-import { type BackupRow, type BackupsPage, KEEP, type RestoreRow } from "@shared/backup.ts";
+import { type BackupRow, type BackupsPage, KEEP, type MembersBackup, type RestoreRow } from "@shared/backup.ts";
 import type { Light } from "@shared/ops.ts";
 import { sizeText } from "@shared/text.ts";
 import { agoText, whenText } from "@shared/time.ts";
@@ -33,6 +33,7 @@ export default function Backups() {
           }
           right={
             <>
+              <Members m={data.members} />
               <Drill list={data.drills} busy={!!data.doing} reload={reload} />
               <Done list={data.restores} />
               <Without />
@@ -150,6 +151,25 @@ function Drill({ list, busy: doing, reload }: { list: RestoreRow[]; busy: boolea
     </Section>
   );
 }
+/** 會員中心自己備份自己的：這裡只看得到最後一次好不好，不能從這裡放回去。 */
+function Members({ m }: { m: MembersBackup | null }) {
+  const last = m?.last;
+  const late = !last?.doneAt || Date.now() - Date.parse(last.doneAt) > 27 * 3600_000;
+  return (
+    <Section title="會員資料的備份" look="plain">
+      <Card gap={0}>
+        <ListRow
+          line={!!m?.drill}
+          leading={<Lamp state={!m ? "unknown" : !last || m.bad || late ? (last || m.bad ? "bad" : "unknown") : "ok"} />}
+          title={!m ? "會員中心現在沒有回答" : last ? `${agoText(last.doneAt)}備份好了` : "還沒有備份過"}
+          subtitle={!m ? "等一下再看一次" : last ? `${last.tables} 種資料・${num(last.rows)} 筆・${sizeText(last.bytes)}` : "明天凌晨會做第一次"}
+          note={m?.bad ? `今天還沒有做成：${m.bad}` : undefined}
+        />
+        {m?.drill ? <ListRow leading={<Lamp state={m.drill.ok ? "ok" : "bad"} />} title={`${agoText(m.drill.at)}演練還原${m.drill.ok ? "成功" : "沒有成功"}`} subtitle={m.drill.note} /> : null}
+      </Card>
+    </Section>
+  );
+}
 function Done({ list }: { list: RestoreRow[] }) {
   if (!list.length) return null;
   return (
@@ -172,7 +192,7 @@ function Without() {
         聊天室裡的每一句話：每個聊天室自己另外備份。
       </Text>
       <Text variant="callout" tone="muted">
-        會員資料（獎銜、中心、電話）：在會員中心，不在這裡。
+        會員資料（獎銜、中心、電話）：會員中心每天自己備份，上面看得到最後一次好不好；要放回去請跟開發的 AI 說。
       </Text>
     </Fold>
   );

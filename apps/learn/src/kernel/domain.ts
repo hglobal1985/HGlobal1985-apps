@@ -34,7 +34,7 @@ export type Domain = {
   tiles?: TileSource;
   /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
   report?: ReportParts;
-  /** 搜尋的加強版：意思相近、影片裡講過的話。 */
+  /** 搜尋的加強版：影片裡講過的話。 */
   seek?: Seek;
   /**
    * 帳號合併、拆回、刪除時，除了照 tables 搬資料以外還要做的（例如重新數一次有幾個讚）。由 domains/members/follow.ts 叫：

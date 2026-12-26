@@ -4,7 +4,7 @@ import type { NewSession } from "../../../packages/member-kit/src/types.ts";
 import { codeOf } from "../dev/providers.ts";
 import { randomToken } from "../src/lib/crypto.ts";
 import { drainOutbox } from "../src/lib/db.ts";
-import { appLogin, CALLBACK, LINE, locationOf, oldLogin, partner, rowsOf, U, type World, world } from "./world.ts";
+import { appLogin, CALLBACK, LINE, locationOf, oldLogin, partner, rowsOf, U, world } from "./world.ts";
 
 test("用 LINE 登入：送去 LINE、帶通行碼回 App、換到登入、認得人", async () => {
   const w = await world();

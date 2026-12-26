@@ -1,7 +1,7 @@
 /** 短影音的伺服器：第一批、下一批、三個分頁、開場短影音、分享網址、行為紀錄、成效。 */
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { type Reel, type ReelFeed, type ReelInsert, SEEN_COOKIE, type StageEvent, seenMark, twDay } from "../src/shared.ts";
+import { mock, test } from "node:test";
+import { type Reel, type ReelFeed, type ReelInsert, SEEN_COOKIE, type StageEvent, seeded, seenMark, twDay } from "../src/shared.ts";
 import { atOf, dayClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
@@ -10,6 +10,17 @@ import { readLine, writeLine } from "../src/domains/reels/cursor.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { courseRows } from "../dev/seed.ts";
 import { type World, world } from "./world.ts";
+
+/** 洗牌用固定的亂數、時間停在同一刻：不會剛好洗到少見的順序、剛好跨過半夜就失敗。 */
+const dice = Math.random;
+test.beforeEach(() => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T04:00:00Z") });
+  Math.random = seeded(20_261_225);
+});
+test.afterEach(() => {
+  mock.timers.reset();
+  Math.random = dice;
+});
 
 const isReel = (x: unknown): x is Reel => !!x && !(x as { insert?: boolean }).insert;
 const reels = (f: ReelFeed) => f.items.filter(isReel);
@@ -32,8 +43,17 @@ async function more(w: World, n: number) {
     const lessons = [1, 2].map((k) => ({ id: `m${i}-${k}`, title: `多的影片 ${i}-${k}`, media: `yt:more${i}v${k}`, seconds: 600 }));
     await w.env.DB.batch(courseRows(w.env.DB, { id: `m${i}`, no: 100 + i, title: `多的課 ${i}`, kind: "list", series: i % 2 ? "s-good" : "s-new", url: `m${i}`, lessons }));
   }
+  await changed(w);
+}
+/**
+ * 直接改了資料庫：等新的課程目錄真的換上去。伺服器是先給舊的、在背後重算；不等的話，
+ * 電腦忙的時候下一次問到的還是舊的那幾門課（全部測試一起跑時偶爾失敗就是這樣來的）。
+ */
+async function changed(w: World) {
   w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
   w.env.MEMORY!.versionsAt = 0;
+  await feed(w, "guest");
+  await w.drain();
 }
 const secret = { env: { MEDIA_URL_SECRET: "test-key" } };
 const send = (w: World, who: string, events: Partial<StageEvent>[], headers = {}) => w.as(who).post("/reels/events", { events: events.map((e) => ({ target: { kind: "play", id: "x" }, sec: 0, at: 0, ...e })) }, headers);
@@ -95,10 +115,7 @@ test("開場短影音：排在最前面、每張大卡最多一支、不和上�
   clip(w, "g1", "series", "s-good");
   clip(w, "g2", "series", "s-good", "1");
   clip(w, "n1", "series", "s-night");
-  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
-  w.env.MEMORY!.versionsAt = 0;
-  await feed(w, "guest");
-  await w.drain();
+  await changed(w);
   for (let i = 0; i < 12; i++) {
     const list = reels(await feed(w, "guest", "tab=for", { cookie: "hg_clip=s1.s2" }));
     const clips = list.filter((r) => r.kind === "clip");
@@ -228,8 +245,7 @@ test("建議：某一色比較常被滑走就建議少一點；照建議改就�
   const topic = (id: string, name: string, tag: string) => ({ id, name, color: "#0E9F6E", tags: [tag] });
   const doc = { groups: [topic("good", "公益", "series:s-good"), topic("short", "短片", "series:s-short")], set: { partner: {}, consumer: {}, outsider: {} } };
   w.env.DB.raw.prepare("INSERT OR REPLACE INTO settings (key, value_json, ver, updated_at) VALUES ('topics', ?, 1, '')").run(JSON.stringify(doc));
-  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
-  w.env.MEMORY!.versionsAt = 0;
+  await changed(w);
   const rows = (reel: string, shows: number, skips: number, fulls: number) => w.env.EVENTS.raw.exec(`INSERT INTO reel_days (day, reel, who, shows, skips, fulls) VALUES ('${twDay()}', '${reel}', 'partner', ${shows}, ${skips}, ${fulls})`);
   rows("m1-1", 40, 30, 1);
   rows("l-n1", 60, 6, 6);

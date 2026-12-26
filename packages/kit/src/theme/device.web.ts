@@ -54,7 +54,8 @@ export function systemFont(): number {
   return fontCache;
 }
 
-const slow = () => window.matchMedia("(prefers-reduced-motion: reduce)");
+let calm: MediaQueryList | null = null;
+const slow = (): MediaQueryList => (calm ??= window.matchMedia("(prefers-reduced-motion: reduce)"));
 export const useReducedMotion = (): boolean =>
   useSyncExternalStore(
     (fn) => {

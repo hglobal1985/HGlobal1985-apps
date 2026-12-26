@@ -32,7 +32,7 @@ async function stepsOf(c: Ctx, cat: Catalog, g: CourseGate, mine: Mine): Promise
   const steps: HomeStep[] = [
     { key: "profile", title: "填好名字和身分", href: "/me/settings/profile", done: !v.needsSetup },
     { key: "video", title: "看第一支影片", href: first?.path ?? "/find", done: mine.total.seconds > 0 },
-    { key: "friend", title: "加一位好友", href: "/chat?tab=friends", done: friends === null || (friends[0]?.n ?? 0) > 0 },
+    { key: "friend", title: "加一位好友", href: "/chat/add", done: friends === null || (friends[0]?.n ?? 0) > 0 },
   ];
   return steps.every((s) => s.done) ? [] : steps;
 }

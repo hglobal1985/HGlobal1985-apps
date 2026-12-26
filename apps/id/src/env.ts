@@ -17,6 +17,8 @@ export type Env = {
   VAULT: D1Database;
   /** 頭像、社群圖示、獎章圖、備份。 */
   FILES?: R2Bucket;
+  /** 舊會員中心的資料庫：整份留著只能看；只有會員刪除帳號時才會動（backup/old.ts）。 */
+  OLD_ID?: D1Database;
   EMAIL?: Mailer;
   EMAIL_FROM?: string;
   GUARD?: GuardService;

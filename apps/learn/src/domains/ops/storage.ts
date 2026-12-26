@@ -52,7 +52,7 @@ async function usesOf(b: Base): Promise<Map<string, Use>> {
 /** 看位置就知道是什麼的（不在資料表裡）。 */
 function byPlace(key: string): Use | null {
   if (key.startsWith("thumbs/")) return { role: "small", owner: "auto" };
-  if (key.startsWith("backup/")) return { role: "backup", owner: "auto" };
+  if (key.startsWith("backup/") || key.startsWith("old-site/")) return { role: "backup", owner: "auto" };
   if (key.startsWith("yt-audio/")) return { role: "voice", owner: "auto" };
   if (key.startsWith("clip/music/")) return { role: "clip", owner: "hq", name: "背景音樂" };
   return null;

@@ -107,6 +107,8 @@ export type NavProps = {
   tabs: readonly NavTab[];
   now: string;
   onPick: (tab: NavTab) => void;
+  /** 手指剛碰到、還沒放開：那一頁先開始準備。 */
+  onTouch?: (tab: NavTab) => void;
   /** bottom 手機底部；side 平板橫式、電腦左側。 */
   place: "bottom" | "side";
   /** 左側欄下面放的東西（會員名片、設定）。 */

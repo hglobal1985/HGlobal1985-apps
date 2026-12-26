@@ -8,6 +8,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { redirect } from "../../kernel/http.ts";
+import { isListed } from "../../shared.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { muxShot } from "../media/mux.ts";
 import { Shooter } from "../media/shots.ts";
@@ -93,7 +94,7 @@ export async function takeFrame(c: Ctx, l: Lesson, start: number, sec: number | 
 
 async function wanted(c: Ctx, id: string, at: string | null): Promise<{ l: Lesson; start: number; len: number } | null> {
   const l = (await c.catalog()).lessons.get(id);
-  if (!l || !isReel(l) || l.course.status !== "published" || l.course.scope === "link_login" || l.course.scope === "link_guest") return null;
+  if (!l || !isReel(l) || !isListed(l.course)) return null;
   const len = (await c.settings("reels")).clipSec;
   const ok = await checkAt(c, l, at, len);
   return { l, len, start: ok.ok ? ok.start : dayClip(l, len, c.ms).start };

@@ -27,6 +27,7 @@ export async function metaOf(c: Ctx, path: string, search: string, at: At | null
     description: card?.description || quote || share.fallback || share.site,
     url: c.url.origin + path + (rest ? `?${rest}` : ""),
     image: card?.image ? new URL(card.image, c.url.origin).href : null,
+    ...(card?.name ? { name: card.name } : {}),
     ...(PRIVATE.test(path) || at?.kind === "none" || at?.kind === "locker" || at?.kind === "pick" ? { index: false } : {}),
   };
 }
