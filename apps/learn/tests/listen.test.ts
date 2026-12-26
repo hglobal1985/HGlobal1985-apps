@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoursePage, Heard, HeardList, ListenMore, PlayInfo } from "../src/shared.ts";
 import { cookieName } from "../src/kernel/session.ts";
+import { courseRows } from "../dev/seed.ts";
 import { type World, world } from "./world.ts";
 
 const secret = { env: { MEDIA_URL_SECRET: "test-key" } };
@@ -74,4 +75,18 @@ test("給他挑的：聽到一半的在前面；最新的每門課最多兩筆�
   for (const x of m.fresh) per.set(x.course, (per.get(x.course) ?? 0) + 1);
   assert.ok([...per.values()].every((n) => n <= 2));
   assert.deepEqual((await w.as("guest").get<ListenMore>("/listen/more")).body.resume, []);
+});
+
+test("存到手機：給聲音檔的網址；只有影片的說存不了；上一筆、下一筆照這門課的順序", async () => {
+  const w = await world({ env: { MEDIA_URL_SECRET: "test-key" } });
+  const file = (id: string, who = "partner") => w.as(who).get<{ url?: string; error?: string }>(`/lessons/${id}/sound`);
+  assert.equal((await file("l-n1")).status, 409, "YouTube 還沒有聲音檔");
+  await w.env.DB.batch(courseRows(w.env.DB, { id: "c-sound", no: 90, title: "錄音", kind: "list", series: "s-new", url: "sound", lessons: [{ id: "l-m1", title: "第一段", media: "r2:audio/x/1.m4a", seconds: 180 }, { id: "l-m2", title: "第二段", media: "r2:audio/x/2.m4a", seconds: 180 }] }));
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  await file("l-m1");
+  await w.drain();
+  assert.match((await file("l-m1")).body.url!, /^\/api\/v2\/media\/audio\?k=/);
+  const info = (await w.as("partner").get<PlayInfo>("/lessons/l-m2/play")).body;
+  assert.deepEqual([info.last?.id, info.next], ["l-m1", null]);
 });
