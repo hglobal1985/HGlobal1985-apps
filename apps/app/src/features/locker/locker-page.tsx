@@ -2,7 +2,7 @@
 import { useCallback, useState } from "react";
 import { useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
-import { EmptyState, ErrorView, lazyPart, LoginPrompt, Screen, shareIcon, SkeletonRows, TopBarButton } from "@kit/ui";
+import { EmptyState, ErrorView, lazyPart, Loading, LoginPrompt, Screen, shareIcon, SkeletonRows, TopBarButton } from "@kit/ui";
 import type { LockerView } from "@shared/locker.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
@@ -11,8 +11,8 @@ import { LockerBoard } from "./board.tsx";
 import { lockerPath, wayTo } from "./core.ts";
 import { OwnerCard } from "./owner-card.tsx";
 
-const FileView = lazyPart(() => import("./file-page.tsx").then((m) => ({ default: m.FileView })));
-const WaitView = lazyPart(() => import("./wait-page.tsx"));
+const FileView = lazyPart<{ id: string }>(() => import("./file-page.tsx").then((m) => ({ default: m.FileView })), <Loading />);
+const WaitView = lazyPart<{ id: string }>(() => import("./wait-page.tsx"), <Loading />);
 
 export default function LockerPage({ id, rest = "" }: ShortProps) {
   const [what, at = ""] = rest.split("/");

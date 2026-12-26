@@ -22,6 +22,10 @@ export function tabOf(f: Sorted): Exclude<Tab, "all"> {
 }
 /** 有畫面可以看的排成縮圖格，其他的排成一列一列。 */
 export const isTile = (f: Sorted): boolean => ["photo", "video"].includes(tabOf(f));
+/** 全站的播放器放得出來、AI 聽得到聲音的。 */
+export const isMedia = (f: Pick<LockerFile, "kind">): boolean => ["youtube", "video", "audio"].includes(f.kind);
+/** 系統讀得出每一頁的字的文件。 */
+export const isDoc = (f: Pick<LockerFile, "kind" | "link">): boolean => f.link === undefined && ["pdf", "word", "ppt", "excel", "text"].includes(f.kind);
 export const ofTab = <T extends Sorted>(list: readonly T[], tab: Tab): T[] => (tab === "all" ? [...list] : list.filter((f) => tabOf(f) === tab));
 
 // ───────────── 排序 ─────────────
@@ -163,7 +167,7 @@ export type MenuFor = { file: LockerFile; edit: boolean; /** 可以下載的網�
 export function menuWhy(key: string, { file: f, edit, download, member, fixed, desks }: MenuFor): string | undefined {
   const mine = "只有上傳者本人可以用";
   if (key === "list") return member ? undefined : "登入後才能加進清單";
-  if (key === "transcript") return ["video", "audio"].includes(tabOf(f)) && !f.embed ? undefined : "只有影片、聲音檔才有逐字稿";
+  if (key === "transcript") return isMedia(f) || isDoc(f) ? undefined : f.kind === "ganjing" ? "乾淨世界的影片用它自己的字幕，沒有逐字稿" : "只有影片、聲音和文件才有逐字稿";
   if (key === "download") return download ? undefined : f.link !== undefined ? "連結沒有檔案可以下載" : "照片、影片、聲音只有上傳者本人可以下載";
   if (key === "level") return !edit ? mine : fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined;
   if (["rename", "move", "delete", "replace"].includes(key)) return edit ? undefined : mine;

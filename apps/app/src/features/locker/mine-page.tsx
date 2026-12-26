@@ -1,7 +1,7 @@
 /** 我的雲端檔案（/me/space）：還沒綁 LINE 先帶著綁；資格夠了就是整櫃。 */
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { useGlobalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
@@ -34,7 +34,7 @@ export default still(function MinePage() {
 });
 
 function Mine() {
-  const folder = one(useGlobalSearchParams<{ d?: string }>().d);
+  const folder = one(useLocalSearchParams<{ d?: string }>().d);
   const [slow, setSlow] = useState(false);
   const first = useApi<LockerMine>(MINE, { fresh: 20 });
   const { data: d, fail, reload } = first;

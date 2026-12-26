@@ -5,7 +5,7 @@
  *   player.toggle() / pause() / seek(秒) / close()
  * 狀態：playing（影片在做什麼）、clock（第幾秒，一秒變四次，只有用到的畫面拿）。
  */
-import type { PlayInfo } from "@shared/watch/course.ts";
+import type { PlayInfo, PlaySource } from "@shared/watch/course.ts";
 import type { Pic } from "@shared/content.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { api, RequestError, withQuery } from "@kit/data";
@@ -143,8 +143,8 @@ function count(): void {
   at.timer = setTimeout(count, 1000);
 }
 
-/** place＝在哪一頁的播放位置出現（課程編號）；沒有就縮在角落播。 */
-export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; url: string; sound: boolean; pic?: Pic | null };
+/** place＝在哪一頁的播放位置出現（課程編號、file:檔案編號）；沒有就縮在角落播。sec＝從第幾秒開始。自己的檔案給 url，YouTube 和串流給 source。 */
+export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
   async ready(id: string, on?: string): Promise<void> {
@@ -182,10 +182,16 @@ export const player = {
     }
   },
   openFile(f: OpenFile): void {
+    const now = playing.get();
     at.want = f.key;
     at.pressed = Date.now();
-    if (playing.get().track?.key === f.key) return driver.play();
-    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", source: { type: "file", url: f.url, sound: f.sound }, start: 0, end: null, from: null, ratio: null, pic: f.pic ?? null, faces: [], info: null }, true);
+    if (now.track?.key === f.key && now.phase !== "bad") {
+      if (f.sec !== undefined) player.seek(f.sec);
+      set({ on: true, soon: null });
+      return driver.play();
+    }
+    const source: PlaySource = "source" in f ? f.source : { type: "file", url: f.url, sound: f.sound };
+    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", source, start: 0, end: null, from: f.sec ?? null, ratio: f.ratio ?? null, pic: f.pic ?? null, faces: [], info: null }, true);
   },
   play(): void {
     const now = playing.get();

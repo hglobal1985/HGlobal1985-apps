@@ -25,10 +25,10 @@ export function SearchView({ text, scope, owner, by, info, hrefOf }: Props) {
 }
 function Hit({ f, by, info, all }: { f: LockerHit; by: SortBy; info: LockerInfo; all: boolean }) {
   const own = f.owner === info.who.id;
-  const menu = useFileMenu({ who: own ? info.who : f.by, edit: own && info.edit, menu: info.menu, fixed: own && !!info.fixed });
+  const menu = useFileMenu({ who: own ? info.who : { id: f.owner, name: f.by, code: null }, edit: own && info.edit, menu: info.menu, fixed: own && !!info.fixed });
   return (
     <>
-      <FileRow file={f} by={by} hold={false} onPick={() => undefined} onMenu={menu.show} onShare={(x) => menu.show(x, "share")} note={[all && !own ? f.by.name : "", f.where, f.snippet].filter(Boolean).join("・")} />
+      <FileRow file={f} by={by} hold={false} onPick={() => undefined} onMenu={menu.show} onShare={(x) => menu.show(x, "share")} note={[all && !own ? f.by : "", f.where, f.snippet].filter(Boolean).join("・")} />
       {menu.node}
     </>
   );

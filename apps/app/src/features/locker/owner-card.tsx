@@ -32,7 +32,7 @@ export function OwnerCard({ who, right }: { who: LockerWho; right?: ReactNode })
       <Avatar name={who.name} src={who.avatar} size={40} href={personHref(who)} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text bold lines={1}>
-          {[who.name, who.center?.replace(/中心$/, "")].filter(Boolean).join("・")}
+          {[who.name, who.center?.name.replace(/中心$/, "")].filter(Boolean).join("・")}
         </Text>
         <Press squeeze="none" label={`${data?.n ?? 0} 位訂閱者，看是誰`} disabled={!data?.n} onPress={() => setFans(true)} hitSlop={8}>
           <Text fixed tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
