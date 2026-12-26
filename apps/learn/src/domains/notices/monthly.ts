@@ -7,13 +7,12 @@ import type { Base } from "../../kernel/base.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { reportParts } from "../../kernel/sources.ts";
-import { type MemberKind, type MonthlyState, type NoticeRules, iso, twHour } from "../../shared.ts";
+import { type MemberKind, type MonthlyState, type NoticeRules, iso, SITES, twHour } from "../../shared.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { type Mail, mailLog, mailOpen, mailsOf, sendMail } from "./mail.ts";
 import { type Card, type Mine, type Report, type Site, monthlyMail } from "./monthly-mail.ts";
 import { mailOff, mailTokens } from "./prefs.ts";
-import { SITE } from "./push.ts";
 
 const H = 3600_000;
 const TW = 8 * H;
@@ -88,7 +87,7 @@ function cardOf(l: Lesson, why = ""): Card {
   const ser = l.course.series?.title ?? "";
   // 信裡的圖要一直打得開：只用站上自己的圖和公開的影片縮圖；mqdefault 這個尺寸沒有上下黑邊。
   const src = (lessonPic(l) ?? coverOf(l.course.art, l.course.series?.art ?? null))?.src.replace(/\/(?:hq|sd)default\.jpg/, "/mqdefault.jpg");
-  return { title: l.title.replace(/\n/g, ""), from: ser && !title.startsWith(ser) ? `${ser} › ${title}` : title, img: src ? (src.startsWith("/") ? SITE + src : src) : null, link: linkOf(l), why };
+  return { title: l.title.replace(/\n/g, ""), from: ser && !title.startsWith(ser) ? `${ser} › ${title}` : title, img: src ? (src.startsWith("/") ? SITES.learn + src : src) : null, link: linkOf(l), why };
 }
 
 /** 一批會員的報告（同一批的查詢一次查完）。名冊問不到會丟錯誤：晚點再寄，不可以寄一封沒有名字的。 */

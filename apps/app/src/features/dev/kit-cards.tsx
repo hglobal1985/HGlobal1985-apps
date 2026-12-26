@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Avatar, Button, Card, CardGrid, CompactRow, CourseCard, EmptyState, ErrorLine, Fold, IconButton, Img, Lightbox, List, ListRow, LoadingRow, LoginPrompt, MaterialRow, PersonName, PersonRow, ProgressBar, ProgressRing, QrCode, Section, SkeletonRows, Text, UpgradingView } from "@kit/ui";
 import { COVER, PEOPLE, TALL } from "./demo.ts";
+import { SITES } from "@shared/sites.ts";
 
 const ROWS = Array.from({ length: 300 }, (_, i) => ({ id: i, title: `第 ${i + 1} 筆` }));
 
@@ -68,7 +69,7 @@ export default function Cards() {
             <ProgressRing value={1} size={64}>
               <Text variant="tiny">完成</Text>
             </ProgressRing>
-            <QrCode text="https://learn.hglobal1985.com/" size={120} />
+            <QrCode text={SITES.learn} size={120} />
           </View>
           <ProgressBar value={0.62} label="今天看了 18 分鐘" />
           <ProgressBar value={0.2} color={c.gold} height={5} />

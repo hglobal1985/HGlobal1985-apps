@@ -1,7 +1,7 @@
 /** 食譜怎麼讀：列表、單道、卡片、搜尋。直接讀資料庫（筆數不多），剛改好的人馬上看得到。 */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type Stmt, many, marks, rows, st } from "../../kernel/db.ts";
+import { type Stmt, many, marks, st } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import { type Card, type RecipeCard, type RecipePage, type RecipeState, type RecipesPage, type ShareTexts, isHq, recipeParts, recipePath } from "../../shared.ts";

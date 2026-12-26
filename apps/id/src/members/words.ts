@@ -1,6 +1,6 @@
 /** 後台：打字提示的詞庫（改名、合併、刪除、排順序）和「欄位」（順序、名稱、說明、自己加的欄位）。 */
 import type { Ctx } from "../env.ts";
-import { cardsChanged, type Row, type Who, Work } from "../lib/changes.ts";
+import { type Row, type Who, Work } from "../lib/changes.ts";
 import { randomToken } from "../lib/crypto.ts";
 import { row, rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";

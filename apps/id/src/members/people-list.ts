@@ -1,7 +1,7 @@
 /** 後台和協助窗口的會員清單：一次最多 500 位，沒看完再拿下一頁；排序在畫面做。電話、生日、信箱不在這裡。 */
 import type { PersonRow as ListRow, PersonPage as ListPage } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
-import type { MemberKind, RoleCode } from "../../../../packages/shared/src/member.ts";
+import type { MemberKind } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { rows } from "../lib/db.ts";

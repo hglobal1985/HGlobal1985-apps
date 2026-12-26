@@ -11,7 +11,7 @@ import { headsNow, openHeads, toggleHead, typed } from "./memory.ts";
 import { HEAD_LOOK } from "./looks.ts";
 
 export function Browse({ head, onWord, onPick, onTalk }: { head?: string; onWord: (q: string) => void; onPick: () => void; onTalk: () => void }) {
-  const { sp } = useTheme();
+  const { sp, simple } = useTheme();
   const { data, fail, loading, reload } = useApi<FindPage>("/find");
   useEffect(() => {
     if (data) typed.minutes = data.minutes;
@@ -27,7 +27,7 @@ export function Browse({ head, onWord, onPick, onTalk }: { head?: string; onWord
       </View>
       <View style={{ flexDirection: "row", gap: sp(10) }}>
         <Way icon="mic" title="用說的" onPress={onTalk} />
-        <Way icon="ph-funnel-fill" title="依類別" onPress={onPick} />
+        {simple ? null : <Way icon="ph-funnel-fill" title="依類別" onPress={onPick} />}
         <Way icon="ph-users-three-fill" title="找人物" href="/find?tab=people" />
       </View>
       <View style={{ gap: sp(4) }}>

@@ -1,1 +1,1 @@
-export { default } from "@/features/home/page";
+export { default, warm } from "@/features/home/page";
