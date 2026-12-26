@@ -29,7 +29,7 @@ export default {
     "learn.owner_incidents": "剛發生的失敗累計幾次，一天就過期",
     "learn.daily_jobs": "每天只做一次的背景工作今天做過了沒有，搬家隔天就重新算",
   },
-  skipSettings: { "ui_config.app.payRemindDays": GONE, "ui_config.app.payRemindMax": GONE, "ui_config.app.emailModes": "更早一版的寄信設定，已經被現在的設定取代" },
+  skipSettings: { "ui_config.app.payRemindDays": GONE, "ui_config.app.payRemindMax": GONE, "ui_config.app.emailModes": "更早一版的寄信設定，已經被現在的設定取代", "ui_config.app.monthlyReport": "舊網站每月學習報告的開關；新網站改成每週一次，有自己的設定（後台「通知設定 › 學習報告」）" },
   run(m) {
     const { learn } = m.old;
     // 舊通知裡的網址換成新的位置；沒換位置的原樣留著。
