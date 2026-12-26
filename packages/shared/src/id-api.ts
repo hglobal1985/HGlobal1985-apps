@@ -2,7 +2,7 @@
  * 會員中心回答的格式（路徑和誰可以叫：apps/id/README.md）。會員中心、行動大學的伺服器、畫面用同一份型別，哪一邊改了另一邊會先編不過。
  * 名片（Card）、中心、職務在 member.ts；登入在 packages/member-kit/src/types.ts。
  */
-import type { MemberKind, RoleCode } from "./member.ts";
+import type { Badge, MemberKind, RoleCode } from "./member.ts";
 
 // ───────────── 每一次改資料的回答 ─────────────
 /** batch＝這一次的批號；members＝誰的名片變了；undo＝可以復原（undoBar 直接用）。 */
@@ -75,6 +75,9 @@ export type PageView = {
 export type LinkView = { id: string; platform: string; name: string; label: string | null; url: string; icon: string; custom: boolean };
 /** 打字時的建議。 */
 export type Suggestion = { id: string; name: string; sub: string; avatar: string | null; registered: boolean; /** 名字不完全一樣：畫面寫「你是指這位嗎」。 */ close?: true };
+
+/** 一套獎章：每個獎銜（代碼）長什麼樣子。 */
+export type BadgeSet = { id: string; name: string; /** 沒有自己挑的人看到的。 */ main: boolean; badges: Record<string, Badge> };
 
 // ───────────── 帳號與登入 ─────────────
 export type Provider = "line" | "google" | "apple";

@@ -23,7 +23,7 @@ import { MeRight } from "@/shell/tab-right.tsx";
 import { PersonCard } from "./person-card.tsx";
 import { BigTiles, Row, TileRows } from "./tiles.tsx";
 
-const AvatarSheet = lazyPart(() => import("./avatar-sheet"));
+const AvatarSheet = lazyPart(() => import("@/features/account/avatar-sheet"));
 const FansSheet = lazyPart(() => import("./fans-sheet"));
 const LookSheet = lazyPart(() => import("./look-sheet"));
 

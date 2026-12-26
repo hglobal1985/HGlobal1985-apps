@@ -6,7 +6,7 @@ import { Ctx } from "../../kernel/ctx.ts";
 export const SYSTEM = "system";
 const WHO: Viewer = {
   id: SYSTEM, code: null, name: "自動加入", avatar: null, kind: "partner", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [{ role: "super_admin", unit: null }],
-  founder: false, spouse: null, since: null, registered: false, state: "ok", ver: 0, sid: "", unsure: false, needsSetup: false, waiting: [],
+  founder: false, spouse: null, since: null, registered: false, state: "ok", ver: 0, sid: "", unsure: false, needsSetup: false, waiting: [], badgeSet: null,
 };
 export function asSystem(b: Base): Ctx {
   const c = new Ctx(new Request("https://system.invalid/"), b.env, b.exec, { roster: b.roster, id: b.id });

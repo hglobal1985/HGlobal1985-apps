@@ -45,6 +45,15 @@ test("任何一方可以解除：獎銜、編號回到自己原本的；分享�
   assert.deepEqual([owner("TW1000006-1"), owner("TW1000006-2"), owner("TW1000006"), owner("TW1000009")], ["founder", "newbie", "founder", "newbie"]);
 });
 
+test("只填了對方的編號就綁定：解除以後回到自己原本的編號，不會變成沒填", async () => {
+  const w = await world();
+  const me = await as(w, "newbie");
+  const { profile: v } = await me.ok<Got>("me/numbers", { numbers: ["1000006"], couple: true });
+  assert.deepEqual(v.numbers.map((n) => n.number), ["1000006"]);
+  const { profile: back } = await me.ok<Got>("me/couple", { end: true });
+  assert.deepEqual([back.numbers.map((n) => n.number), back.code, back.fields.rank!.text], [["1000009"], "TW1000009", "3%"]);
+});
+
 test("各自維持獎銜：顯示自己的；改回共用用高的；寫在一起的名字、順序可以改", async () => {
   const w = await world();
   const me = await as(w, "newbie");
