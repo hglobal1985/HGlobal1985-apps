@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { noticeDef } from "../../../packages/shared/src/notice-types/index.ts";
 
 const sha16 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+/** 主動提醒的種類換了名字：換成新的，講過的才不會搬完家又講一次。 */
+const KIND = { "media-tr": "speech", "ai-100": "ai-full", "video-dups": "dups", "yt-sync": "syncs", "drive-sync": "syncs", "page-sync": "syncs" };
+const kindOf = (r) => KIND[r.kind] ?? r.kind;
 const GONE = "2026-12-13 已經取消線上繳費，不再有繳費提醒";
 /** 舊的寄信、響鈴方式 → 新的說法（舊的更早一版只有開和關）。 */
 const PUSH = { now: "ring", day: "quiet", off: "none" };
@@ -62,10 +65,12 @@ export default {
     m.put("learn", "mail_prefs", [...prefs].map(([member_id, p]) => ({ member_id, ...p })));
 
     // 主動提醒：講過的不再講；開關照舊；上次檢查的時間清空，第一次檢查只記下現有的、不通知。
-    m.put("learn", "owner_alerts", learn.rows("owner_alerts").map((r) => ({ kind: r.kind, k: r.k, at: m.iso(r.at) ?? m.now, seen_at: m.iso(r.seen_at) ?? m.now })));
-    m.put("learn", "owner_watch", learn.rows("owner_watch").filter((r) => !r.kind.startsWith("_")).map((r) => ({ kind: r.kind, n: r.n ?? 0, note: r.note ?? "", off: r.off ?? 0, checked_at: null, notified_at: m.iso(r.notified_at) })));
+    m.put("learn", "owner_alerts", learn.rows("owner_alerts").map((r) => ({ kind: kindOf(r), k: r.kind === "media-tr" ? r.k.replace(/^youtube:/, "yt:") : r.k, at: m.iso(r.at) ?? m.now, seen_at: m.iso(r.seen_at) ?? m.now })));
+    const watch = Map.groupBy(learn.rows("owner_watch").filter((r) => !r.kind.startsWith("_")), kindOf);
+    m.put("learn", "owner_watch", [...watch].map(([kind, l]) => ({ kind, n: l.reduce((n, r) => n + (r.n ?? 0), 0), note: l.map((r) => r.note).filter(Boolean).join("、"), off: +l.every((r) => r.off), checked_at: null, notified_at: l.map((r) => m.iso(r.notified_at)).sort().at(-1) ?? null })));
     m.put("learn", "todo_reminds", learn.rows("task_remind").filter((r) => m.member(r.member_sub)).map((r) => ({ member_id: m.member(r.member_sub), items_json: r.items ?? "[]", at: m.iso(r.at) ?? m.now })));
-    m.put("learn", "day_marks", learn.rows("course_reminders").map((r) => ({ name: `course:${r.course_id}`, day: r.day })));
+    // todo.moved：這個時間以前就有的待辦，開站第一天只記下來、不通知（domains/notices/todo.ts）。
+    m.put("learn", "day_marks", [...learn.rows("course_reminders").map((r) => ({ name: `course:${r.course_id}`, day: r.day })), { name: "todo.moved", day: m.now }]);
     m.put("learn", "notice_sends", learn.rows("notice_log").filter((r) => m.member(r.actor_sub)).map((r) => ({ id: r.id, by_id: m.member(r.actor_sub), title: r.title ?? "", link: linkOf(r.link), sent: r.sent ?? 0, more: r.merged ?? 0, at: m.iso(r.created_at) ?? m.now })));
 
     // ── 設定 ──

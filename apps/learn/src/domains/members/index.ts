@@ -26,7 +26,7 @@ export const members: Domain = {
   watches: memberWatches,
   crons: [
     { name: "members.follow", label: "跟上會員中心的變動", every: "1m", run: again },
-    { name: "members.names", label: "看上手的名字是哪一位（AI 寫建議）", every: "1h", run: suggestNames },
+    { name: "members.names", label: "看上手的名字是哪一位（AI 寫建議）", every: "1h", guard: true, run: suggestNames },
   ],
   jobs: { "members.follow": { label: "拿會員中心的通知", lane: "fast", maxTries: 3, run: again } },
 };

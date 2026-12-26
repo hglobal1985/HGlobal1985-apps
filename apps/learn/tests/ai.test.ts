@@ -64,6 +64,23 @@ test("額度不夠就不叫、也不算失敗；八成和用完各記一次；�
   assert.deepEqual([(await today(w.job())).full, (await today(w.job())).readable, w.calls.length], [true, false, 1]);
 });
 
+test("背景工作只是用到自己那幾成，不算今天的額度用掉八成、用完（不然每天都會通知一次）", async () => {
+  const w = await aiWorld();
+  await set(w, { daily: 1000 });
+  w.env.DB.raw.exec(`INSERT INTO ai_usage (day, neurons) VALUES ('${new Date().toISOString().slice(0, 10)}', 500)`);
+  const marks = () => w.one("SELECT warn_at, full_at FROM ai_usage");
+  assert.equal(await hasRoom(w.job(), 50), false, "白天只能用一半");
+  await assert.rejects(runAi(w.job(), { ...words, share: 50 }), AiStopped);
+  assert.deepEqual(marks(), { warn_at: "", full_at: "" });
+  w.env.DB.raw.exec("UPDATE ai_usage SET neurons = 790");
+  await runAi(w.job(), { ...words, work: { input: 1000, output: 100 }, share: 90 });
+  await runAi(w.job(), { ...words, work: { input: 1000, output: 100 } });
+  assert.deepEqual(marks(), { warn_at: "", full_at: "" }, "整批照計劃用過八成");
+  w.env.DB.raw.exec("UPDATE ai_usage SET neurons = 980");
+  assert.equal(await hasRoom(w.job()), false);
+  assert.ok(marks().full_at, "真的用完才記");
+});
+
 test("很多件同時來也不會一起衝過上限", async () => {
   const w = await aiWorld(() => ({ response: "好" }));
   await set(w, { daily: 1000 });

@@ -78,6 +78,6 @@ export async function namesMatch(c: Ctx, names: string[], members = false): Prom
     }),
   };
 }
-/** 用名字找人：大家看得到的每一種寫法都算。回每個寫法對到的人（夫妻兩位都會在）。 */
+/** 用名字找人：大家看得到的每一種寫法都算。回每個寫法對到的人（夫妻兩位都會在）。CROSS JOIN＝先用名字找再看人，不可以先看過全部會員。 */
 export const FIND_NAMES = (marks: string): string =>
-  `SELECT n.norm, p.id, p.dist, p.display, p.registered FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks}) AND p.state = 'ok' AND ${VISIBLE} GROUP BY n.norm, p.id ORDER BY p.registered DESC, p.id`;
+  `SELECT n.norm, p.id, p.dist, p.display, p.registered FROM person_names n CROSS JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks}) AND p.state = 'ok' AND ${VISIBLE} GROUP BY n.norm, p.id ORDER BY p.registered DESC, p.id`;

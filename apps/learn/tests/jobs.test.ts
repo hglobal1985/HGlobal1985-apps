@@ -14,6 +14,7 @@ const jobs: Jobs = {
   "t.boom": { label: "會壞的", lane: "heavy", maxTries: 2, run: async () => { boom++; throw new Error("壞了"); } },
   "t.long": { label: "分段做", lane: "heavy", maxTries: 1, run: async (j) => { log.push(`long${j.tries}`); return log.length < 3 ? { again: 1, note: "還沒做完" } : { note: "做完了" }; } },
   "t.guard": { label: "會花錢的", lane: "heavy", maxTries: 1, run: async (j) => { await j.guard(); log.push("花錢"); } },
+  "t.guard2": { label: "會花錢的（登記時就寫）", lane: "heavy", maxTries: 1, guard: true, run: async () => void log.push("花錢2") },
 };
 const probe: Domain = {
   name: "probe", tables: {}, jobs,
@@ -79,15 +80,16 @@ test("用量保全喊停：會花錢的先放著，不算失敗；恢復後照�
   let paused = true;
   const w = await start({ env: { GUARD: { paused: async () => (paused ? { at: 1, reason: "這個月快用完了" } : null) } } });
   await add(w, "t.guard", "g");
+  await add(w, "t.guard2", "g2");
   await w.drain(true);
-  const j = w.one("SELECT status, note, tries FROM jobs");
-  assert.deepEqual([j.status, j.note, j.tries, log.includes("花錢")], ["wait", "先暫停：這個月快用完了", 0, false]);
+  for (const j of w.all("SELECT status, note, tries FROM jobs")) assert.deepEqual([j.status, j.note, j.tries], ["wait", "先暫停：這個月快用完了", 0]);
+  assert.ok(!log.some((x) => x.startsWith("花錢")));
   paused = false;
   w.env.MEMORY!.notes.clear();
   due(w);
   await w.app.scheduled(w.env, w.exec);
   await w.drain(true);
-  assert.ok(log.includes("花錢"));
+  assert.ok(log.includes("花錢") && log.includes("花錢2"));
 });
 test("排程：每分鐘的馬上做，每天的等下一個時間；壞掉的不影響別的", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T04:00:30Z") }); // 時間停住：不會剛好跨過一分鐘

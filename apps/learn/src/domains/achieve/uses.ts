@@ -49,8 +49,8 @@ export async function did(c: Ctx) {
   return { ok: true };
 }
 
-/** 算一次有沒有新的徽章；拿到了就通知（一天的合成一則）。 */
-export async function check(j: Job, d: { member: string }): Promise<void> {
+/** 算一次有沒有新的徽章；拿到了就通知（一天的合成一則）。quiet＝只補上、不通知。 */
+export async function check(j: Job, d: { member: string; quiet?: boolean }): Promise<void> {
   const [book, had] = await Promise.all([badgeBook(j), rows<{ id: string }>(j.db, "SELECT badge_id AS id FROM member_badges WHERE member_id = ?", d.member)]);
   const mine = new Set(had.map((r) => r.id));
   const left = book.filter((x) => !mine.has(x.id));
@@ -58,11 +58,24 @@ export async function check(j: Job, d: { member: string }): Promise<void> {
   const now = await factsOf(j, d.member);
   const got = left.filter((x) => now(x) >= x.goal);
   if (!got.length) return;
+  const save = got.map((x) => st(j.db, "INSERT OR IGNORE INTO member_badges (member_id, badge_id, at) VALUES (?, ?, ?)", d.member, x.id, j.now));
+  if (d.quiet) return void (await write(j.db, save));
   const day = twDay(j.ms);
   // 一枚寫一次、放在同一組：通知清單上合成一則「獲得 3 枚學習徽章」。
   const tell = got.map((x) => notified(j, { type: "badge", to: d.member, title: `獲得徽章「${x.title}」`, body: x.title, link: "/me/achievements", group: `badge:${d.member}:${day}`, add: true }));
-  await write(j.db, [...got.map((x) => st(j.db, "INSERT OR IGNORE INTO member_badges (member_id, badge_id, at) VALUES (?, ?, ?)", d.member, x.id, j.now)), ...tell.flatMap((t) => t.list)]);
+  await write(j.db, [...save, ...tell.flatMap((t) => t.list)]);
   await tell[0]!.wake();
+}
+/** 開站後做一次（工作是搬家時放好的）：以前就做到、舊網站沒發的徽章，全部靜靜補上。不然會員第一次進來會一口氣收到十幾枚。 */
+export async function fill(j: Job): Promise<{ note: string }> {
+  let after = "";
+  let n = 0;
+  do {
+    const p = await j.roster.filter({ limit: 500, ...(after ? { after } : {}) });
+    for (const x of p.cards) if (x.state === "ok") { await check(j, { member: x.id, quiet: true }); n++; }
+    after = p.next ?? "";
+  } while (after);
+  return { note: `看過 ${n} 位會員` };
 }
 /** 每天晚上把今天有學習、有下載的人補算一次：平常漏算的（當機、剛改過條件）不會等太久。 */
 export async function sweep(j: Job): Promise<void> {

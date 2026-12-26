@@ -35,6 +35,8 @@ export default {
       else m.skip("拿到的徽章", `${r.member_sub} ${r.achievement_id}`, "", who ? "這一枚徽章已經刪掉了" : "這位會員已經不在（示範帳號或已刪除）");
     }
     for (const r of got.values()) m.put("learn", "member_badges", r);
+    // 以前就做到、舊網站沒發的：開站後第一分鐘靜靜補上，不通知（domains/achieve/uses.ts 的 fill）。
+    m.put("learn", "jobs", { id: "moved-badges", kind: "achieve.fill", key: "achieve.fill", lane: "fast", payload_json: "{}", status: "wait", run_at: m.now, tries: 0, created_at: m.now });
     const uses = new Map();
     for (const r of learn.rows("feature_uses")) {
       const who = m.member(r.member_sub);

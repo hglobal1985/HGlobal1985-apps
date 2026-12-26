@@ -28,3 +28,13 @@ test("沒有要認的名字就不叫 AI；回答看不懂要算失敗，不可�
   await assert.rejects(bad.run());
   assert.deepEqual(bad.said, []);
 });
+test("同一個名字問了四次都沒有答案就不再問：記成看不出來，不會每小時一直花錢", async () => {
+  const x = await start('[{"i":1,"pick":1,"why":"同音"},{"i":2,"pick":0}]');
+  for (let i = 0; i < 3; i++) await x.run();
+  assert.ok(!x.said.some((s) => (s as { norm: string }).norm === "沒回答"), "前三次留著下次再問");
+  await x.run();
+  assert.deepEqual(x.said.at(-1), { norm: "沒回答", id: null, reason: "看不出來是誰" });
+  const bad = await start("我不知道");
+  for (let i = 0; i < 4; i++) await assert.rejects(bad.run());
+  assert.equal(bad.said.length, 3, "整份回答都看不懂也一樣，第四次就全部記下來");
+});

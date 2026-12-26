@@ -52,8 +52,8 @@ export const speech: Domain = {
     "speech.run": { label: "聲音轉文字", lane: "heavy", maxTries: 3, run: runSpeech },
     "speech.polish": { label: "請 Claude 校稿", lane: "heavy", maxTries: 2, run: runPolish },
     "speech.find": { label: "把講過的話放進搜尋", lane: "heavy", maxTries: 3, minutes: 5, run: fillFind },
-    "speech.sum": { label: "替雲端檔案寫重點", lane: "heavy", maxTries: 1, minutes: 5, run: runSum },
-    "speech.learn": { label: "從改過的錯字學新的詞", lane: "heavy", maxTries: 1, minutes: 5, run: runLearn },
+    "speech.sum": { label: "替雲端檔案寫重點", lane: "heavy", maxTries: 1, minutes: 5, guard: true, run: runSum },
+    "speech.learn": { label: "從改過的錯字學新的詞", lane: "heavy", maxTries: 1, minutes: 5, guard: true, run: runLearn },
     "speech.yttest": { label: "測試取得 YouTube 聲音", lane: "heavy", maxTries: 1, run: runTest },
   },
   crons: [

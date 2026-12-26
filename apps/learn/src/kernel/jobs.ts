@@ -18,7 +18,7 @@ export type Lane = "fast" | "heavy";
 export type JobMsg = { job?: string; cron?: string };
 /** again＝還沒做完，幾秒後接著做（不算重試）；note＝給管理的人看的進度。 */
 export type JobOut = void | { again?: number; note?: string };
-export type JobDef = { label: string; lane: Lane; maxTries: number; /** 一次最多做幾分鐘（超過就當作中斷，會重來），預設 12。 */ minutes?: number; run: (j: Job, payload: never) => Promise<JobOut> };
+export type JobDef = { label: string; lane: Lane; maxTries: number; /** 一次最多做幾分鐘（超過就當作中斷，會重來），預設 12。 */ minutes?: number; /** true＝會花錢的：用量保全喊停時先放著，恢復後自動接著做。 */ guard?: boolean; run: (j: Job, payload: never) => Promise<JobOut> };
 export type Jobs = Record<string, JobDef>;
 
 /** 用量保全喊停：這件工作先放回去，恢復後再做，不算失敗。工作自己接到時，把手上的東西放好再丟出來。 */
@@ -115,6 +115,7 @@ export async function runJob(env: Env, exec: ExecutionContext, deps: Deps, key: 
   };
   if (!def) return close("fail", { note: "沒有這一種工作（程式已經拿掉）" });
   try {
+    if (def.guard) await j.guard();
     const out = await def.run(j, parse(job.payload_json, null) as never);
     if (out?.again) return await close("wait", { note: out.note ?? j.noted, at: Date.now() + out.again * 1000, tries: 0 });
     return await close("done", { note: out?.note ?? j.noted });
