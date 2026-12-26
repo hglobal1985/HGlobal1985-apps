@@ -12,7 +12,7 @@ export const UNSORTED = "未分類";
 export const HQ_GUIDANCE = "寰宇總部";
 export type Desk = { cat: Catalog; reach: Reach; units: Unit[]; ranks: RankStep[]; me: Viewer };
 export async function deskOf(c: Ctx): Promise<Desk> {
-  c.fresh = true; // 小編、幫手、上台的人沒有職務，平常會先看到一分鐘內的舊目錄；編輯一定要最新的
+  if (!c.fresh) c.fresh = true; // 小編、幫手、上台的人沒有職務，平常會先看到一分鐘內的舊目錄；編輯一定要最新的
   const [cat, reach, units, ranks] = await Promise.all([c.catalog(), c.reach(), unitsList(c), ranksOf(c)]);
   return { cat, reach, units, ranks, me: c.me };
 }

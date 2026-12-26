@@ -35,13 +35,15 @@ export async function seesAll(b: Base, v: Viewer | null): Promise<boolean> {
  * list＝等一下要判斷的檔案、資料夾：先看需要問什麼，一次問好。
  * near＝已經知道和誰是上下線（一次要替很多人判斷時，問主人的團隊一次就夠）。
  */
-export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: boolean }, list: readonly Lock[], near?: ReadonlySet<string>): Promise<Eyes> {
+export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: boolean; viewing?: boolean }, list: readonly Lock[], near?: ReadonlySet<string>): Promise<Eyes> {
   const v = who.viewer;
+  // 超級管理員用別人的身分看時，不算是主人本人：私密的一樣看不到。
+  const own: Tier = who.viewing ? 3 : 4;
   const others = list.filter((x) => x.owner_id !== v?.id && x.level !== "public");
   let unsure = !!who.unknown && others.length > 0;
   if (!v || !others.length) {
-    const tier = (owner: string): Tier => (v && owner === v.id ? 4 : 0);
-    return { tier, unsure, can: (x, direct = false) => x.owner_id === v?.id || x.level === "public" || (direct && x.level === "link") };
+    const tier = (owner: string): Tier => (v && owner === v.id ? own : 0);
+    return { tier, unsure, can: (x, direct = false) => tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") };
   }
   const high = await seesAll(b, v);
   const rules = new Map(others.filter((x) => x.level === "custom").map((x) => [x, ruleOf(x)]));
@@ -53,7 +55,7 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   ]);
   const mine = near ?? new Set([...(team?.up ?? []), ...(team?.down ?? []), ...(team?.all ?? [])]);
   const group = new Set(team?.group ?? []);
-  const tier = (owner: string): Tier => (owner === v.id ? 4 : high ? 3 : mine.has(owner) ? 2 : 0);
+  const tier = (owner: string): Tier => (owner === v.id ? own : high ? 3 : mine.has(owner) ? 2 : 0);
   const allows = (r: LockerRule, owner: string): boolean => {
     if (r.members || r.people?.includes(v.id)) return true;
     if (r.rank && v.rankLevel > 0 && v.rankLevel >= (steps.find((s) => s.code === r.rank)?.level ?? Infinity)) return true;

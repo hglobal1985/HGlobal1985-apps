@@ -1,0 +1,43 @@
+/** 每天整理：回收桶裡放滿 30 天的真的刪掉、太久以前的觀看紀錄清掉；下載不了的視頻號提醒管理的人。 */
+import { iso } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
+import { rows, run, st, write } from "../../kernel/db.ts";
+import type { Watch } from "../../kernel/sources.ts";
+import { dropFiles } from "../media/store.ts";
+import { forget } from "../social/forget.ts";
+
+export const BIN_DAYS = 30;
+const SEEN_DAYS = 90;
+const DAY = 86_400_000;
+const PER = 300;
+
+/** 真的刪掉這些檔案。分享編號留著（永遠不會再發給別的檔案，舊網址不會打開別人的東西）。 */
+export async function erase(b: Base, list: readonly { id: string; file_key: string | null; thumb_key: string | null }[], by: string): Promise<void> {
+  if (!list.length) return;
+  const ids = list.map((x) => x.id);
+  await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids)]);
+  // 同一份內容還有別人、別的地方在用的不會動；沒人用的再進一次檔案的回收桶。
+  await dropFiles(b, list.flatMap((x) => [x.file_key, x.thumb_key]), "deleted", by);
+}
+export async function clean(b: Base & { left?: () => number }): Promise<{ note: string }> {
+  const old = iso(b.ms - BIN_DAYS * DAY);
+  let n = 0;
+  for (let round = 0; round < 10; round++) {
+    const list = await rows<{ id: string; file_key: string | null; thumb_key: string | null }>(b.db, `SELECT id, file_key, thumb_key FROM locker_files WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at LIMIT ${PER}`, old);
+    await erase(b, list, "");
+    n += list.length;
+    if (list.length < PER) break;
+  }
+  const seen = await run(b.events, "DELETE FROM channel_seen WHERE at < ?", iso(b.ms - SEEN_DAYS * DAY)).catch(() => 0);
+  return { note: `清掉 ${n} 個檔案、${seen} 筆觀看紀錄` };
+}
+
+export const lockerWatches: Watch[] = [
+  {
+    kind: "sph", group: "error", label: "視頻號沒有下載成影片", desc: "視頻號連結試了三次都沒有下載成影片（維持連結，檔案頁可以按「重新下載」）", link: "/admin/locker", gapH: 12,
+    title: (n) => `有 ${n} 個視頻號沒有下載成影片`,
+    run: async (b) =>
+      (await rows<{ id: string; name: string; grab_note: string }>(b.db, "SELECT id, name, grab_note FROM locker_files WHERE grab = 'fail' AND deleted_at IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT 60", iso(b.ms - 7 * DAY)))
+        .map((x) => ({ k: x.id, label: `${x.name}：${x.grab_note}`.slice(0, 80) })),
+  },
+];

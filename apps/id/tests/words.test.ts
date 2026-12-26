@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { U1 } from "../dev/seed.ts";
+import type { Undecided } from "../../../packages/shared/src/id-api.ts";
 import type { BookResult } from "../src/members/book.ts";
 import type { NameAsk } from "../src/members/links.ts";
 import type { ListPage } from "../src/members/people-list.ts";
@@ -59,6 +60,7 @@ test("認名字：一個都不自動連；按了才接上，同樣寫法的一�
   text(w, "reviewer", "陌生人");
   text(w, "sound", "陌生人", "diamond");
   assert.equal((await boss.ok<{ names: number }>("today/count")).names, 2);
+  assert.deepEqual((await w.call<Undecided>("today/undecided", {})).data.names.map((x) => x.label), ["陌生人", "審合範例"], "App 的主動提醒看得到還沒決定的");
   // 差一個字的才問 AI；完全沒有像的人不用問
   const open = (await w.call<{ list: { norm: string; options: { id: string }[] }[] }>("names/open", {})).data.list;
   assert.deepEqual(open.map((x) => [x.norm, x.options.some((o) => o.id === "reviewer")]), [["審合範例", true]]);

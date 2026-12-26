@@ -71,7 +71,9 @@ export async function changeList(c: Ctx): Promise<{ list: ListHead; undo: UndoIn
     if (next.slug !== r.slug && (await rows(c.db, "SELECT 1 AS n FROM lists WHERE member_id = ? AND slug = ? AND id <> ?", c.me.id, next.slug, r.id)).length) return fail(409, "slug_used", "你的另一份清單已經用了這個網址名稱");
   }
   const back = undoable(c, "lists.set", "已改好", r);
-  await write(c.db, [putList(c, { ...next, updated_at: c.now }), back.stmt]);
+  // 改了網址名稱：已經傳出去的舊網址還是要打得開。
+  const old = next.slug !== r.slug && c.me.code ? st(c.db, "INSERT OR REPLACE INTO list_links (path, list_id) VALUES (?, ?)", `${c.me.code}/${r.slug}`.toLowerCase(), r.id) : null;
+  await write(c.db, [putList(c, { ...next, updated_at: c.now }), old, back.stmt]);
   return { list: (await headsOf(c, [next], c.me.code))[0]!, undo: back.undo };
 }
 const putList = (c: Ctx, r: ListRow): Stmt => st(c.db, "UPDATE lists SET title = ?, sub = ?, slug = ?, cover_json = ?, show_card = ?, updated_at = ? WHERE id = ? AND member_id = ?", r.title, r.sub, r.slug, r.cover_json, r.show_card, r.updated_at, r.id, c.me.id);

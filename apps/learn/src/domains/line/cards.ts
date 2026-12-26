@@ -2,7 +2,7 @@
  * LINE 裡的按鈕卡片（Flex Message）。文字最精簡、只寫重點和結果、正面表述，不放小字備註。
  * 按下按鈕，聊天室出現的字和按鈕上的一樣。
  */
-import { LEVEL_PICKS, type LevelTitles, type LockerLevel, levelText } from "../../shared.ts";
+import { LEVEL_PICKS, type LockerLevel, levelText } from "../../shared.ts";
 import type { LineMessage } from "./api.ts";
 import { type Offer, offerTitle } from "./poster.ts";
 import { undoLabel } from "./summary.ts";
@@ -42,7 +42,7 @@ const tiles = (list: Tile[], size: "xs" | "md"): Part => ({
 
 /** 存好以後那一張：稱呼和鼓勵、存了幾個、要不要上架、開放給誰看、收回。 */
 export function savedCard(o: {
-  undo: string; kinds: string[]; days: number; greet: string; lines: string[]; offers: Offer[]; center: string; titles?: LevelTitles;
+  undo: string; kinds: string[]; days: number; greet: string; lines: string[]; offers: Offer[]; center: string;
   /** 問要給誰看（now＝他自己設過預設，寫出現在是什麼）；fixed＝固定的，只說不問（寰宇創辦人）。 */
   who: { now?: LockerLevel } | { fixed: LockerLevel; badge: string | null };
 }): LineMessage {
@@ -56,11 +56,11 @@ export function savedCard(o: {
   }
   body.push(rule);
   if ("fixed" in o.who) {
-    const x = levelText(o.who.fixed, o.titles);
+    const x = levelText(o.who.fixed);
     body.push({ type: "box", layout: "horizontal", spacing: "sm", margin: "md", alignItems: "center", contents: [o.who.badge ? { type: "image", url: o.who.badge, size: "24px", aspectMode: "fit", aspectRatio: "1:1", flex: 0 } : text(x.emoji, { size: "md", flex: 0 }), text(`開放給：${x.title}`, { size: "sm", color: INK, flex: 1 })] });
   } else {
-    body.push(bold(o.who.now ? `現在是「${levelText(o.who.now, o.titles).title}」，要改給誰看？` : "你要開放給誰看？", "md"));
-    body.push(tiles(LEVEL_PICKS.map((l) => { const x = levelText(l, o.titles); return { icon: x.emoji, title: x.title, data: `a=lv&l=${l}&id=${o.undo}`, say: `誰看得到：${x.title}` }; }), "xs"));
+    body.push(bold(o.who.now ? `現在是「${levelText(o.who.now).title}」，要改給誰看？` : "你要開放給誰看？", "md"));
+    body.push(tiles(LEVEL_PICKS.map((l) => { const x = levelText(l); return { icon: x.emoji, title: x.title, data: `a=lv&l=${l}&id=${o.undo}`, say: `誰看得到：${x.title}` }; }), "xs"));
   }
   return card(first ? "要上架嗎？" : `已上傳成功：${o.lines[0]?.replace(/^✅\s*/, "") ?? ""}`, "✅ 已上傳成功", body, [{ label: `收回${undoLabel(o.kinds)}（${o.days}天內）`, data: `a=u&id=${o.undo}` }]);
 }

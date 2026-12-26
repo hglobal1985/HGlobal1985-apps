@@ -1,40 +1,76 @@
-/** 其他頁：有網路就照常；沒有網路（或慢到六秒沒回應）用上次存的，沒存過就清楚說沒網路。 */
+/**
+ * 短影音以外的每一頁（從圖示、連結、重新打開進來的）。
+ *  ・以前開過的：馬上給上次的，新的在背後抓好留給下一次；畫面上的資料由 App 自己換成最新的。
+ *  ・沒開過、自己按重新整理的：照常問伺服器；六秒沒回應、沒有網路，用上次存的。
+ *  ・沒開過、也沒有網路：用存好的首頁把 App 打開，看過的內容 App 會從手機裡拿（packages/kit/src/data/shelf.web.ts）。
+ */
 import { take } from "./next.ts";
-import { H, PAGES } from "./names.ts";
-import { clean, isPage, now } from "./store.ts";
+import { H, markKept, PAGES } from "./names.ts";
+import { clean, isPage, net, now, swapped } from "./store.ts";
 
 /** 打包時填入：沒網路又沒存過時的整頁（apps/learn/src/shell/down.ts）。 */
 declare const __OFFLINE__: string;
-/** 不留在手機裡的頁：後台、編輯、聊天內容、登入；分享進來的短影音（下次不會是同一個網址）。 */
-const PRIVATE = /^\/(admin|studio|chat\/|gate|auth|session|api|line|reel\/)/;
+/** 不留在手機裡的頁：後台、編輯、聊天內容、登入；一次性的邀請；分享進來的短影音（下次不會是同一個網址）。 */
+const PRIVATE = /^\/(admin|studio|chat\/|gate|auth|session|api|line|reel\/|join\/|review-invite\/|invite\/)/;
 const MOST = 15;
 const SLOW_MS = 6000;
+/** 放超過這麼久的不直接給：先問伺服器。 */
+const GOOD_MS = 3 * 86400_000;
+const HOME = "/home";
+
+/** 主畫面 App 重開時會先開首頁、馬上再換到上次那一頁（stage/run/head.ts）：那一下重新載入不是人按的。 */
+let given = 0;
+export const homeGiven = (): void => void (given = Date.now());
 
 export async function page(e: FetchEvent): Promise<Response> {
-  const path = new URL(e.request.url).pathname;
+  const { pathname: path, search } = new URL(e.request.url);
   const mine = now();
   const live = (async () => {
     const early = (await e.preloadResponse) as Response | undefined;
     const r = early && early.status !== 204 ? early : await fetch(e.request);
-    if (isPage(r) && !PRIVATE.test(path)) e.waitUntil(save(path, r.clone(), mine));
+    if (isPage(r) && !PRIVATE.test(path)) e.waitUntil(save(path, r.clone(), mine).catch(() => undefined));
     return r;
   })();
-  live.catch(() => undefined);
+  e.waitUntil(live.catch(() => undefined));
+  // 自己按重新整理的人要看最新的；網址後面還帶東西的（指定哪一個教材…）要讓伺服器決定。
+  const again = /^(reload|no-cache|no-store)$/.test(e.request.cache) && Date.now() - given > 5000;
+  const had = again || search ? null : await recent(path);
+  if (had) return had;
   const late = new Promise<Response | null>((ok) => setTimeout(() => void saved(path).then(ok), SLOW_MS));
   try {
     return (await Promise.race([live, late])) ?? (await live);
   } catch {
-    return (await saved(path)) ?? (await (await caches.open(PAGES)).match("/home")) ?? new Response(__OFFLINE__, { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
+    return (await saved(path)) ?? (await saved(HOME)) ?? new Response(__OFFLINE__, { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
   }
 }
 const saved = async (path: string): Promise<Response | null> => (path === "/" ? take(true) : ((await (await caches.open(PAGES)).match(path)) ?? null));
+async function recent(path: string): Promise<Response | null> {
+  if (path === "/") return null;
+  const r = await saved(path).catch(() => null);
+  return r && Date.now() - Number(r.headers.get(H.at)) < GOOD_MS && !(await swapped(r)) ? r : null;
+}
 async function save(path: string, r: Response, mine: number): Promise<void> {
-  if (path === "/") return; // 短影音另外準備（next.ts）
-  const body = await r.arrayBuffer();
-  if (mine !== now()) return;
+  const who = r.headers.get("x-hg-who");
+  // 短影音另外準備（next.ts）；這一刻不知道是誰的不存。
+  if (path === "/" || !who || who === "?") return;
+  const text = await r.text();
+  // 網頁的後半沒有查到資料（伺服器那一刻剛好忙）：不存，留著原本那一份。
+  if (mine !== now() || text.includes('"boot":null}</script>')) return;
+  const body = markKept(text);
   const c = await caches.open(PAGES);
   await c.delete(path);
-  await c.put(path, new Response(body, { headers: clean(r, { [H.until]: "0" }) }));
-  const all = (await c.keys()).filter((k) => new URL(k.url).pathname !== "/home");
+  await c.put(path, new Response(body, { headers: clean(r, { [H.who]: who, [H.at]: String(Date.now()) }) }));
+  const all = (await c.keys()).filter((k) => new URL(k.url).pathname !== HOME);
   for (const k of all.slice(0, Math.max(0, all.length - MOST))) await c.delete(k);
 }
+/** 沒網路時任何一頁都靠首頁這一份把 App 打開：閒下來先存好，一天換一次。 */
+export async function shell(): Promise<void> {
+  if (net() === "none" || (await recentHome())) return;
+  const mine = now();
+  const r = await fetch(HOME, { cache: "no-store" });
+  if (isPage(r)) await save(HOME, r, mine);
+}
+const recentHome = async (): Promise<boolean> => {
+  const r = await saved(HOME);
+  return !!r && Date.now() - Number(r.headers.get(H.at)) < 86400_000;
+};

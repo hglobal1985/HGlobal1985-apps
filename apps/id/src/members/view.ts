@@ -1,4 +1,5 @@
 /** 把一個人的資料整理成畫面要的樣子：本人看的（me/profile）、大家看的（card/page）、後台看的。 */
+import type { CoupleView, EditValue, FieldView, FormView, PageView, ProfileView } from "../../../../packages/shared/src/id-api.ts";
 import { type LifeChart, lifeChartOf, zodiacSign } from "./astro.ts";
 import { countryName, countryOptions, numberCountries } from "./countries.ts";
 import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, REFERRALS, UNKNOWN } from "./fields.ts";
@@ -9,10 +10,8 @@ import { REQUIRED } from "./rules.ts";
 import { missingFor } from "./save.ts";
 import { shortRank } from "./rank-names.ts";
 import { uplineText } from "./uplines.ts";
+export type { EditValue, ProfileView };
 
-/** 編輯用的值：系統、中心、上手是 { id, text }（選到的人或單位、或只有文字），其他是字或好幾個字。 */
-export type EditValue = string | string[] | { id: string | null; text: string | null } | null;
-export type FieldView = { value: EditValue; /** 給人看的字。 */ text: string | null; shown: boolean; /** 等審核的新值。 */ waiting?: { text: string; since: string } };
 
 /** 一欄現在的值。 */
 export function valueOf(f: Field, x: Person, b: Book): { value: EditValue; text: string | null } {
@@ -44,7 +43,6 @@ export const isShown = (f: Field, x: Person): boolean => !!f.fixed || (!f.mine &
 /** 會員編號：給人看的寫法。 */
 export const numberText = (n: NumberEntry): string => (n.country === "TW" ? n.number : `${n.number}（${countryName(n.country) ?? n.country}）`);
 
-export type CoupleView = { id: string; name: string; avatar: string | null; registered: boolean; since: string | null; mode: "shared" | "separate"; first: string | null; label: string | null; short: string | null } | null;
 export const coupleOf = (x: Person): CoupleView =>
   x.mate ? { id: x.mate.id, name: x.mate.display, avatar: x.mate.avatar, registered: x.mate.registered === 1, since: x.dist.bound_at, mode: x.dist.rank_mode, first: x.dist.first_id, label: x.dist.label, short: x.p.short } : null;
 
@@ -52,7 +50,7 @@ export const coupleOf = (x: Person): CoupleView =>
 export const lifeOf = (birthday: string | null | undefined): { zodiac: string | null; chart: LifeChart | null } | null => (birthday ? { zodiac: zodiacSign(birthday), chart: lifeChartOf(birthday) } : null);
 
 /** 本人（和後台）看的整份資料。 */
-export function profileView(x: Person, b: Book, f: FieldBook) {
+export function profileView(x: Person, b: Book, f: FieldBook): ProfileView {
   const fields: Record<string, FieldView> = {};
   for (const d of f.list) {
     if (!d.active) continue;
@@ -68,10 +66,9 @@ export function profileView(x: Person, b: Book, f: FieldBook) {
     roles: x.roles.map((r) => ({ role: r.role, unit: r.unit, unitName: r.unit ? (unitAt(b, r.unit)?.name ?? null) : null })), founder: x.p.founder === 1, badgeSet: x.p.badge_set, indexable: x.p.indexable === 1, noticeVer: x.p.notice_ver, since: x.p.created_at,
   };
 }
-export type ProfileView = ReturnType<typeof profileView>;
 
 /** 大家看得到的個人頁：只有公開的、有填的、這種身分用得到的。獎銜、中心、名字在名片（Card）裡。 */
-export function pageView(x: Person, b: Book, f: FieldBook) {
+export function pageView(x: Person, b: Book, f: FieldBook): PageView {
   const list = f.list.flatMap((d) => {
     if (!d.active || !fits(d, x.p.identity) || !isShown(d, x) || d.key === "legal_name" || d.key === "country") return [];
     const v = valueOf(d, x, b);
@@ -87,7 +84,7 @@ export function pageView(x: Person, b: Book, f: FieldBook) {
 }
 
 /** 欄位怎麼排、每一欄怎麼填、有哪些選項：畫面照這一份畫，新增欄位不用改程式。 */
-export function formView(b: Book, f: FieldBook, occupations: string[]) {
+export function formView(b: Book, f: FieldBook, occupations: string[]): FormView {
   const units = (kind: string) => [...b.units.values()].filter((u) => u.kind === kind && u.active && !u.merged_into);
   const systems = units("system");
   return {

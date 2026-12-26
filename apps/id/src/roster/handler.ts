@@ -107,8 +107,14 @@ const filter: Fn = async (c, b): Promise<RosterPage> => {
 };
 
 const units: Fn = async (c) => {
-  const r = await c.db.prepare("SELECT id, kind, name, parent, pos, active FROM units WHERE merged_into IS NULL ORDER BY pos, id").all<Omit<Unit, "active"> & { active: number }>();
-  return { units: r.results.map((u) => ({ ...u, active: u.active === 1 })), at: c.at };
+  const r = await c.db.prepare("SELECT id, kind, name, parent, pos, active, merged_into AS into_id FROM units ORDER BY pos, id").all<Omit<Unit, "active" | "was"> & { active: number; into_id: string | null }>();
+  return {
+    units: r.results.flatMap(({ into_id, ...u }) => {
+      const was = r.results.filter((x) => x.into_id === u.id).map((x) => x.id);
+      return into_id ? [] : [{ ...u, active: u.active === 1, ...(was.length ? { was } : {}) }];
+    }),
+    at: c.at,
+  };
 };
 const ranks: Fn = async (c) => ({ ranks: rankSteps(c.issuer, c.ladder), at: c.at });
 

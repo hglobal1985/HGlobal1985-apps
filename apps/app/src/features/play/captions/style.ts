@@ -2,6 +2,8 @@
  * 字幕長什麼樣子（純計算，測試看 tests/captions.test.ts）：每個人自己調，全站畫字幕的地方都用這一份。
  * 沒調過的人用 CC_DEFAULT（杜杜龍 2026-12-20 指定的全站預設：36 級、黃字、粗體、粗框線、陰影、沒有底、每支手機都有的黑體）。
  */
+import { captionColors as K } from "@kit/theme/tokens.ts";
+
 export type CcFont = "hei" | "yuan" | "ming" | "kai" | "pixel" | "poster";
 export type CcStyle = {
   size: number;
@@ -19,8 +21,8 @@ export type CcStyle = {
 };
 export const CC_SIZES = [26, 31, 36, 42, 48] as const;
 export const CC_COLORS: readonly { key: string; label: string }[] = [
-  { key: "#ffffff", label: "白" }, { key: "#ffe14d", label: "黃" }, { key: "#7ee0ff", label: "淺藍" },
-  { key: "#8cf09a", label: "淺綠" }, { key: "#ffb3d1", label: "粉紅" }, { key: "#111111", label: "黑" },
+  { key: K.white, label: "白" }, { key: K.yellow, label: "黃" }, { key: K.sky, label: "淺藍" },
+  { key: K.mint, label: "淺綠" }, { key: K.pink, label: "粉紅" }, { key: K.black, label: "黑" },
 ];
 const FALL = '"PingFang TC", "Noto Sans TC", sans-serif';
 export const CC_FONTS: Record<CcFont, { label: string; css: string }> = {
@@ -31,12 +33,12 @@ export const CC_FONTS: Record<CcFont, { label: string; css: string }> = {
   pixel: { label: "像素體", css: `"HG Cubic 11", "Cubic 11", ${FALL}` },
   poster: { label: "海報體", css: `"HG Lubrifont TC", "WDXL Lubrifont TC", ${FALL}` },
 };
-export const CC_DEFAULT: CcStyle = { size: 36, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" };
+export const CC_DEFAULT: CcStyle = { size: 36, color: K.yellow, bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" };
 /** 一按就套用的範本。 */
 export const CC_PRESETS: readonly { key: string; label: string; note: string; style: CcStyle }[] = [
-  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { size: 26, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" } },
-  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 31, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
-  { key: "big", label: "大字清晰", note: "36 級白字、全黑底", style: { size: 36, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
+  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { size: 26, color: K.white, bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" } },
+  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 31, color: K.yellow, bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
+  { key: "big", label: "大字清晰", note: "36 級白字、全黑底", style: { size: 36, color: K.white, bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
 ];
 
 /** 讀出來的不一定對（舊網站存的、別的裝置送來的）：一格一格檢查，不對的用預設。 */
@@ -70,7 +72,7 @@ export function ccScale(w: number, h: number, size: number, tablet: boolean): nu
   return w < 600 && h < 240 ? 0.75 : 1;
 }
 /** 黑字的框線、陰影、底色反過來用白的。 */
-const back = (s: CcStyle): string => (s.color === "#111111" ? "255,255,255" : "0,0,0");
+const back = (s: CcStyle): string => (s.color === K.black ? "255,255,255" : "0,0,0");
 /** 畫在網頁上的樣式；框線先畫、字後畫，字不會被吃細；陰影不模糊，邊緣是利的。 */
 export function ccCss(s: CcStyle, px: number): Record<string, string | number | undefined> {
   const line = s.outline === 1 ? Math.max(2, px / 10) : Math.max(3, px / 5.5);

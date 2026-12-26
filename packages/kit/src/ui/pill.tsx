@@ -18,11 +18,14 @@ export function Pill({ label, tone = "muted", icon }: { label: string; tone?: Pi
     dangerSolid: [c.dangerFill, c.textOnAccent],
   }[tone] as [string, string];
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", flexShrink: 1, borderRadius: 999, paddingHorizontal: sp(9), paddingVertical: 3, backgroundColor: bg }}>
-      {icon ? <Icon name={icon} size={14} color={fg} /> : null}
-      <Text variant="tiny" lines={1} style={{ color: fg, flexShrink: 1 }}>
-        {label}
-      </Text>
+    // 外面多包一層：直的排法貼著左邊、橫的排法跟著旁邊的字對齊。
+    <View style={{ flexDirection: "row", flexShrink: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, borderRadius: 999, paddingHorizontal: sp(9), paddingVertical: 3, backgroundColor: bg }}>
+        {icon ? <Icon name={icon} size={14} color={fg} /> : null}
+        <Text variant="tiny" lines={1} style={{ color: fg, flexShrink: 1 }}>
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }

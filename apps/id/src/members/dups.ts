@@ -1,4 +1,5 @@
 /** 像同一個人的兩個帳號：系統只列出來，由杜杜龍決定要不要合起來；說過「不是同一個人」的不再列。 */
+import type { DupSide as Side, Dup } from "../../../../packages/shared/src/id-api.ts";
 import { emailNorm } from "../auth/identity.ts";
 import type { Ctx } from "../env.ts";
 import { type Who, Work } from "../lib/changes.ts";
@@ -36,8 +37,6 @@ export async function findDups(c: Ctx, member: string): Promise<number> {
   return found.size;
 }
 
-type Side = { id: string; name: string; avatar: string | null; code: string | null; registered: boolean; center: string | null; rank: string | null; numbers: string[]; joined: string };
-export type Dup = { a: Side; b: Side; why: string; at: string };
 const side = (b: Book, x: Person): Side => ({ id: x.p.id, name: x.p.display, avatar: x.p.avatar, code: x.code?.code ?? null, registered: x.p.registered === 1, center: pickName(b, centerOf(x.p)), rank: rankName(b, x.p.rank_own ?? x.dist.rank), numbers: x.numbers.map(numberText), joined: x.p.created_at });
 export async function dupList(c: Ctx): Promise<Dup[]> {
   const list = await rows<{ a: string; b: string; why: Why; at: string }>(c.roster, "SELECT a, b, why, at FROM dup_pairs WHERE state = 'waiting' ORDER BY at DESC LIMIT 200");

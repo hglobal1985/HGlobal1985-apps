@@ -38,6 +38,7 @@ const FILES = {
   [`${R}react-navigation/native/useScrollToTop.js`]: lite("nothing.js"),
   [`${R}link/Link.js`]: lite("link.js"),
   [`${R}primitives/index.js`]: lite("primitives.js"),
+  "@tanstack/query-core/build/modern/mutationCache.js": lite("mutations.js"),
   [`${W}vendor/react-native/Animated/components/AnimatedFlatList.js`]: lite("nothing.js"),
   [`${W}vendor/react-native/Animated/components/AnimatedSectionList.js`]: lite("nothing.js"),
   [`${W}vendor/react-native/Animated/AnimatedMock.js`]: lite("nothing.js"),

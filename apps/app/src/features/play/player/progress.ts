@@ -8,6 +8,7 @@ import { sessionStore } from "@kit/session";
 import { currentSkin } from "@kit/skin";
 import { createStore, kv } from "@kit/store";
 import { flashText } from "@kit/ui";
+import { hidden, sendLast } from "./here";
 import { keepTodo, sentTodo, Steps, type Todo } from "./lap.ts";
 
 const TODO_KEY = "hg:watch:todo";
@@ -67,8 +68,7 @@ export class Lap {
     this.steps.reset();
     this.sentAt = Date.now();
     kv.set(TODO_KEY, JSON.stringify(keepTodo(readTodo(), x, who)));
-    if (leaving && navigator.sendBeacon) navigator.sendBeacon("/api/v3/watch", new Blob([JSON.stringify({ list: mine(who) })], { type: "application/json" }));
-    else void flushWatch(this);
+    if (!leaving || !sendLast("/watch", { list: mine(who) })) void flushWatch(this);
   }
   take(b: WatchBack): void {
     if (b.play === this.info.play) this.steps.add(b.cells);
@@ -109,7 +109,7 @@ function tell(b: WatchBack, sent: WatchSend | undefined): void {
   }
   if (!b.fresh) return;
   void refresh("/home");
-  if (typeof document !== "undefined" && document.hidden) return;
+  if (hidden()) return;
   const { cheer, say } = currentSkin();
   cheer(b.course ? "course" : "lesson");
   flashText(b.course ? say.courseDone : say.lessonDone);

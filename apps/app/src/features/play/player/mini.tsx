@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
+import { video } from "@kit/theme/tokens.ts";
 import { Icon, type IconName, Img, Press, ProgressRing } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { Cover, useClock } from "./controls.tsx";
@@ -14,9 +15,9 @@ import { isSound, type Track } from "./types.ts";
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 /** 三顆按鈕的顏色照 Mac 的視窗（杜杜龍 2026-11-24 指定）。 */
 const DOTS: readonly { key: string; color: string; icon: IconName; label: string }[] = [
-  { key: "ball", color: "#FEBC2E", icon: "remove", label: "縮成小圓球" },
-  { key: "back", color: "#28C840", icon: "expand", label: "回到播放的那一頁" },
-  { key: "close", color: "#FF5F57", icon: "close", label: "關掉" },
+  { key: "ball", color: video.ball, icon: "remove", label: "縮成小圓球" },
+  { key: "back", color: video.back, icon: "expand", label: "回到播放的那一頁" },
+  { key: "close", color: video.close, icon: "close", label: "關掉" },
 ];
 
 /** still＝剛縮小、剛拖完：這一下不算點到。 */
@@ -38,7 +39,7 @@ export function Mini({ kind, still }: { kind: Small; still: () => boolean }) {
   const act: Record<string, () => void> = { ball: () => setSmall("ball"), back: () => go(track.href), close: player.close };
   return (
     <View style={FILL}>
-      <View style={{ height: MINI_BAR, flexDirection: "row", alignItems: "center", paddingLeft: 2, backgroundColor: "rgba(24,24,24,.88)" }}>
+      <View style={{ height: MINI_BAR, flexDirection: "row", alignItems: "center", paddingLeft: 2, backgroundColor: video.strip }}>
         {DOTS.map((x) => (
           <Press key={x.key} label={x.label} onPress={press(act[x.key]!)} style={{ width: 42, height: MINI_BAR, alignItems: "center", justifyContent: "center" }}>
             <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: x.color, alignItems: "center", justifyContent: "center" }}>
@@ -79,9 +80,9 @@ function Face({ track, going }: { track: Track; going: boolean }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     if (list.length < 2 || !going) return;
-    const t = setInterval(() => setI((x) => x + 1), TURN_MS);
-    return () => clearInterval(t);
-  }, [list.length, going]);
+    const t = setTimeout(() => setI(i + 1), TURN_MS);
+    return () => clearTimeout(t);
+  }, [list.length, going, i]);
   const src = list[i % (list.length || 1)] ?? null;
   return (
     <View {...({ dataSet: { spin: going ? "on" : "off" } } as object)} style={FILL}>

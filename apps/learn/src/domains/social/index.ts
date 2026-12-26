@@ -4,6 +4,7 @@ import { type Routes, del, get, post, put } from "../../kernel/router.ts";
 import { iso } from "../../shared.ts";
 import { followRoutes } from "./follow.ts";
 import { likeRoutes } from "./like.ts";
+import { gone, merged, split } from "./merge.ts";
 import { likers, listComments, names } from "./read.ts";
 import { reportComment, reportTodos, settle, sweep } from "./reports.ts";
 import { tables } from "./tables.ts";
@@ -28,6 +29,9 @@ export const social: Domain = {
   routes: [...talkRoutes, ...followRoutes, ...likeRoutes],
   tables,
   undos: { "social.gone": undoGone },
+  merged,
+  split,
+  gone,
   todos: [reportTodos],
   crons: [{ name: "social.sweep", label: "清掉刪除超過一天的留言", every: "daily@03:50", run: async (j) => ({ note: `清掉 ${await sweep(j, iso(j.ms - DAY), iso(j.ms - 90 * DAY))} 則` }) }],
 };

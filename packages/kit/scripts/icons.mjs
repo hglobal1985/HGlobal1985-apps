@@ -20,8 +20,8 @@ const CORE = [
   "home", "search", "play-circle", "chatbubble-ellipses", "person-circle",
   "notifications-outline", "settings-outline", "chevron-back", "chevron-forward", "chevron-down", "chevron-up", "close", "close-circle",
   "checkmark", "checkmark-circle", "alert-circle", "information-circle", "ellipsis-vertical", "ellipsis-horizontal", "add", "remove",
-  "arrow-up", "arrow-down", "play", "pause", "refresh", "lock-closed", "eye-outline", "volume-high", "volume-mute", "cloud-offline-outline",
-  "share-outline", "share-social-outline", "return-up-back-outline", "image-outline", "person", "logo-apple", "logo-google", "hg-line", "hg-seedling",
+  "arrow-up", "arrow-down", "play", "pause", "refresh", "lock-closed", "volume-high", "volume-mute", "cloud-offline-outline",
+  "share-outline", "share-social-outline", "hg-seedling",
 ];
 
 const all = () => ({ ...JSON.parse(fs.readFileSync(path.join(KIT, "assets/icons.json"), "utf8")), ...OWN });

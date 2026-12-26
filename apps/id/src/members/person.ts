@@ -1,6 +1,6 @@
 /** 把一個人（或一批人）的完整資料一次拿齊：名冊一趟、保險箱一趟。改資料、後台、舊接法都從這裡拿。 */
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
-import type { Role } from "../../../../packages/shared/src/member.ts";
+import type { MemberKind, Role } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import { inChunks, marks, rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
@@ -9,7 +9,7 @@ import type { NumberEntry } from "./number.ts";
 
 export type PersonRow = {
   id: string; registered: number; state: "ok" | "off" | "gone"; merged_into: string | null; name: string; short: string | null; legal_name: string | null; display: string;
-  avatar: string | null; avatar_key: string | null; avatar_from: string | null; country: string | null; identity: Identity | null; passed: number; passed_by: string | null; kind: string;
+  avatar: string | null; avatar_key: string | null; avatar_from: string | null; country: string | null; identity: Identity | null; passed: number; passed_by: string | null; kind: MemberKind;
   system: string | null; system_text: string | null; unit: string | null; unit_text: string | null; dist: string; rank_own: string | null; badge_set: string | null; titles_json: string; founder: number;
   since: string | null; number_unknown: number; indexable: number; invited_by: string | null; setup_at: string | null; notice_ver: string | null; signed_out_before: string | null; source: string | null; ver: number; created_at: string; updated_at: string;
 };

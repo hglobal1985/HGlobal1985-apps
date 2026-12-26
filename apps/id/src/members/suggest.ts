@@ -2,6 +2,7 @@
  * 打字找人：選上手、找會員、後台指派都用這一支。打名字的任何一段、公開代碼都找得到；
  * 打錯一個字（同音字）找不到完全一樣的，就給最像的，並註明「你是指這位嗎」。
  */
+import type { Suggestion } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Card } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
@@ -16,7 +17,6 @@ import { related, settingsOf } from "./settings.ts";
 const AT_LEAST: Record<string, string> = { platinum: PLATINUM, meeting: PLATINUM, diamond: "Diamond", crown: "Crown" };
 /** 上手白金、上手鑽石：夫妻寫在一起；會後會小組可以只選一位。 */
 const TOGETHER = new Set(["platinum", "diamond", "crown"]);
-export type Suggestion = { id: string; name: string; sub: string; avatar: string | null; registered: boolean; /** 名字不完全一樣：畫面寫「你是指這位嗎」。 */ close?: true };
 type Found = CardRow & { label: string | null };
 
 const LABEL = "(SELECT n.name FROM person_names n WHERE n.member_id = p.id AND n.kind = 'couple' LIMIT 1) AS label";

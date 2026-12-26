@@ -40,7 +40,7 @@ await check("影片播了以後才登記，不跟第一支搶網路", async (ok)
   ok(await ready(p, "guest"), "沒有準備好下一次要用的");
   const k = await kept(p);
   ok(!k.cookie, "把登入憑證的檔頭也存起來了");
-  ok(k.next.some((x) => x.endsWith(".mp4")), `沒有存影片的開頭 ${k.next}`);
+  ok(await until(async () => (await kept(p)).next.some((x) => x.endsWith(".mp4"))), `沒有存影片的開頭 ${(await kept(p)).next}`);
   return p;
 });
 await check("再打開：直接用存好的整頁，封面、影片都不等網路；影片播得到最後", async (ok) => {

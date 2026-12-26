@@ -1,4 +1,5 @@
 /** 組織：系統、中心、小組。清單的正本在這裡；改名只改一個地方，全部 App 跟著變。 */
+import type { UnitView, LooseUnit as Loose } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import { unitId } from "../../../../packages/member-kit/src/unit-id.ts";
@@ -9,14 +10,12 @@ import { fail } from "../lib/errors.ts";
 import { cleanText, must } from "./check.ts";
 import { NONE, UNKNOWN } from "./fields.ts";
 import { type Book, findUnit, placeBook, systemOfOurs, type UnitRow } from "./place.ts";
+export type { UnitView, Loose };
 
 type Kind = UnitRow["kind"];
 /** 可以新增的三種。寰宇總部只有一個，建立時就有了：可以改名、排順序，不能停用、不能併掉。 */
 const KINDS: readonly string[] = ["system", "center", "group"];
 const KIND_LABEL: Record<Kind, string> = { hq: "總部", system: "系統", center: "中心", group: "小組" };
-export type UnitView = { id: string; kind: Kind; name: string; parent: string | null; active: boolean; hglobal: boolean; names: string[]; members: number; staff: number };
-/** 不在清單上、會員自己打的（或搬家時對不上的）。 */
-export type Loose = { kind: "system" | "center"; text: string; members: number };
 
 export async function unitList(c: Ctx): Promise<{ units: UnitView[]; loose: Loose[] }> {
   const [units, names, bySystem, byUnit, staff, systemText, unitText] = await Promise.all([

@@ -7,10 +7,12 @@
 import { keepPreviousData, QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, type QueryKey } from "@tanstack/react-query";
 import { createElement, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { createStore } from "../store/store.ts";
-import { api } from "./client.ts";
+import { api, isSure, mine, showingOld } from "./client.ts";
 import { errorText, RequestError } from "./errors.ts";
 import { underPath } from "./path.ts";
 import { PendingBook, type Change } from "./pending.ts";
+import { clearKept, keep, kept, unkeep } from "./shelf";
+import { paintFirst, worthKeeping } from "./shelf-rules.ts";
 
 const book = new PendingBook();
 /** 換人（登入、登出、換身分看畫面）就加一：舊的人的資料全部作廢，途中的回應也不會寫進來。 */
@@ -31,8 +33,59 @@ export const client = new QueryClient({
   },
 });
 const keyOf = (path: string, kind: "one" | "more" = "one"): QueryKey => [person.get(), kind, path];
+/** 手機裡拿出來的那幾份：還沒跟伺服器對過。伺服器後來說「沒有了、不能看」時就不可以再顯示。 */
+const oldOnes = new WeakSet<object>();
+const markOld = <T>(data: T): T => {
+  if (typeof data === "object" && data) oldOnes.add(data);
+  return data;
+};
+const isOld = (data: unknown): boolean => typeof data === "object" && data !== null && oldOnes.has(data);
+/** 伺服器清楚說「請先登入、不能看、沒有這一筆」。 */
+const refused = (e: RequestError | null): boolean => !!e && [401, 403, 404, 410].includes(e.status);
+/** 有網路、但是慢到這麼久都沒回應：舊版程式存的也先拿出來看。 */
+const SLOW_MS = 6000;
+/**
+ * 問伺服器；看過的內容順便存一份在手機裡（shelf.web.ts）。
+ * paint＝手機裡有上次看到的就先畫，新的到了自動換掉。連不上時也用它。
+ */
+async function ask<T>(path: string, signal: AbortSignal | undefined, paint: ((data: T) => void) | null): Promise<T> {
+  const live = api<T>("GET", path, undefined, { signal });
+  const who = worthKeeping(path) ? mine() : null;
+  if (who === null) return live;
+  const had = kept(path, who);
+  let done = false;
+  if (paint && paintFirst(path))
+    void had.then((h) => {
+      const show = (): void => void (h && !done && paint(h.data as T));
+      if (h?.same) show();
+      else if (h) setTimeout(show, SLOW_MS);
+    });
+  try {
+    const got = await live;
+    if (isSure(path)) keep(path, who, got);
+    return got;
+  } catch (e) {
+    const fail = e as RequestError;
+    if (refused(fail)) unkeep(path);
+    const h = fail.status === 0 && !fail.cancelled ? await had : null;
+    if (!h) throw e;
+    showingOld.set(true);
+    return markOld(h.data as T);
+  } finally {
+    done = true;
+  }
+}
+/** 先畫手機裡的那一份。畫面上已經有東西就不動；算是過期的，新的到了一定會換。 */
+function paintOld(key: QueryKey, make: () => unknown): void {
+  if (client.getQueryData(key) === undefined) client.setQueryData(key, make(), { updatedAt: 1 });
+}
+const paintOne = (path: string, key: QueryKey) => (data: unknown): void =>
+  paintOld(key, () => {
+    raw.set(path, data);
+    return markOld(book.apply(path, data));
+  });
 const load = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
-  const got = await api<T>("GET", path, undefined, { signal });
+  const got = await ask<T>(path, signal, paintOne(path, keyOf(path)));
   raw.set(path, got);
   return book.apply(path, got === undefined ? (null as T) : got);
 };
@@ -78,42 +131,44 @@ export function useApi<T>(path: string | null, opt: UseApiOptions = {}): ApiStat
   const { refetch } = q;
   const reload = useCallback(async () => void (await refetch()), [refetch]);
   const fail = q.error ? (q.error instanceof RequestError ? q.error : new RequestError(errorText(q.error))) : null;
-  return {
-    data: (q.data as T | undefined) ?? undefined,
-    error: fail && q.data === undefined ? fail.message : null,
-    fail,
-    loading: path !== null && q.data === undefined && !fail,
-    busy: q.isFetching && q.data !== undefined,
-    reload,
-  };
+  // 先畫了上次存的，伺服器卻說沒有了、不能看了：不可以繼續顯示。
+  const data = refused(fail) && isOld(q.data) ? undefined : ((q.data as T | undefined) ?? undefined);
+  return { data, error: fail && data === undefined ? fail.message : null, fail, loading: path !== null && data === undefined && !fail, busy: q.isFetching && data !== undefined, reload };
 }
 
 /** 一頁一頁往下載的清單。伺服器回 `{ items, next }`；next 是下一頁的記號，沒有了就是 null。 */
 export type Page<T> = { items: T[]; next?: string | null };
-export function useMore<T>(path: string | null, opt: { fresh?: number } = {}): Omit<ApiState<T[]>, "data"> & { items: T[]; more: (() => void) | null; loadingMore: boolean; first: Page<T> | undefined } {
+/** 第一頁還帶了別的東西（例如還有幾筆要審）：`useMore<列, 整頁>(…)`，用 first 拿。 */
+export function useMore<T, P extends Page<T> = Page<T>>(path: string | null, opt: { fresh?: number } = {}): Omit<ApiState<T[]>, "data"> & { items: T[]; more: (() => void) | null; loadingMore: boolean; first: P | undefined } {
   const who = person.use();
   const q = useInfiniteQuery({
     queryKey: [who, "more", path],
-    queryFn: ({ pageParam, signal }) => api<Page<T>>("GET", pageParam ? `${path}${path!.includes("?") ? "&" : "?"}after=${encodeURIComponent(pageParam)}` : path!, undefined, { signal }),
+    queryFn: ({ pageParam, signal }) =>
+      pageParam
+        ? ask<P>(`${path}${path!.includes("?") ? "&" : "?"}after=${encodeURIComponent(pageParam)}`, signal, null)
+        : ask<P>(path!, signal, (first) => paintOld([who, "more", path], () => ({ pages: [markOld(first)], pageParams: [""] }))),
     initialPageParam: "",
-    getNextPageParam: (last: Page<T>) => last.next || undefined,
+    getNextPageParam: (last: P) => last.next || undefined,
     enabled: path !== null,
     staleTime: opt.fresh === undefined ? undefined : opt.fresh * 1000,
   });
   const { refetch, fetchNextPage } = q;
-  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
+  const fail = q.error ? (q.error instanceof RequestError ? q.error : new RequestError(errorText(q.error))) : null;
+  /** 還是手機裡的那一份：等新的到了才能往下載，不然會把新的第一頁擠掉。 */
+  const old = isOld(q.data?.pages[0]);
+  const data = refused(fail) && old ? undefined : q.data;
+  const items = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
   const reload = useCallback(async () => void (await refetch()), [refetch]);
   const more = useCallback(() => void fetchNextPage(), [fetchNextPage]);
-  const fail = q.error ? (q.error instanceof RequestError ? q.error : new RequestError(errorText(q.error))) : null;
   return {
     items,
-    first: q.data?.pages[0],
-    more: q.hasNextPage && !q.isFetchingNextPage ? more : null,
+    first: data?.pages[0],
+    more: q.hasNextPage && !q.isFetchingNextPage && !old ? more : null,
     loadingMore: q.isFetchingNextPage,
-    error: fail && !q.data ? fail.message : null,
+    error: fail && !data ? fail.message : null,
     fail,
-    loading: path !== null && !q.data && !fail,
-    busy: q.isFetching && !!q.data,
+    loading: path !== null && !data && !fail,
+    busy: q.isFetching && !!data,
     reload,
   };
 }
@@ -123,10 +178,14 @@ export async function refresh(...prefixes: string[]): Promise<void> {
   const who = person.get();
   await client.invalidateQueries({ predicate: ({ queryKey: k }) => k[0] === who && typeof k[2] === "string" && prefixes.some((p) => underPath(k[2] as string, p)) });
 }
+/** 正在看的全部重抓（網路回來了）。 */
+export const refreshAll = (): void => void client.refetchQueries({ type: "active" });
 /** 直接看記憶體裡有沒有（點清單進內頁時，先用清單上的那一份把標題畫出來）。 */
 export const peek = <T>(path: string): T | undefined => client.getQueryData<T>(keyOf(path));
 /** 把已經拿到的資料放進去（伺服器在別的回應裡順便給的）。 */
 export function put<T>(path: string, data: T): void {
+  const who = worthKeeping(path) ? mine() : null;
+  if (who !== null) keep(path, who, data);
   raw.set(path, data);
   client.setQueryData(keyOf(path), book.apply(path, data));
 }
@@ -170,7 +229,17 @@ export function resetData(): void {
   person.set((n) => n + 1);
   client.removeQueries({ predicate: ({ queryKey: k }) => k[0] !== person.get() });
 }
-/** 伺服器先給的資料（`window.__BOOT__.data`）放進去，第一頁不用再問一次。 */
-export function seedData(data: Record<string, unknown> | undefined): void {
-  for (const [path, value] of Object.entries(data ?? {})) put(path.replace(/^\/api\/v3/, ""), value);
+/** 伺服器先給的資料（`window.__BOOT__.data`）放進去，第一頁不用再問一次。old＝這一頁是手機裡存的：先畫，再馬上問新的。 */
+export function seedData(data: Record<string, unknown> | undefined, old = false): void {
+  for (const [full, value] of Object.entries(data ?? {})) {
+    const path = full.replace(/^\/api\/v3/, "");
+    if (old) paintOne(path, keyOf(path))(value);
+    else put(path, value);
+  }
+}
+/** 畫面壞掉、按了「再試一次」：記憶體和手機裡存的都丟掉，重新問，免得同一份壞資料又放回來。 */
+export function startOver(): void {
+  clearKept();
+  raw.clear();
+  void client.resetQueries();
 }

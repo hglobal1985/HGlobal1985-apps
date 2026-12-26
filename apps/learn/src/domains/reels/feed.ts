@@ -1,11 +1,13 @@
 /**
  * 短影音的一批：替這個人排順序、前面放開場短影音、中間插四格。
  * 速度是這裡最重要的事：第一批先同時問「他報名了什麼、喜歡什麼、看過什麼」，再問一次這幾支的數字，一共兩趟；下一批只要一趟。
+ * 可以同時問的一定要寫在同一個 Promise.all 裡：機器剛開的時候每一份資料都要去拿，一個等一個就會超過一秒。
  */
 import { REEL_TABS, SEEN_COOKIE, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, readSeen, seenMark, seeded, spread } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import { cookies } from "../../kernel/http.ts";
+import { logError } from "../../kernel/log.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { apart, clipReel, clipsOf, pickClips, quickFirst } from "./clips.ts";
@@ -21,13 +23,16 @@ import { slotsOf } from "./weave.ts";
 const SIZE = 8;
 const ROUND = 120;
 
+/** 短影音第一頁會用到的快照：畫網頁時一開始就先去拿（src/shell/index.ts）。 */
+export const FEED_NEEDS = ["catalog", "clips", "centers", "reels-usual"] as const;
 export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
+  c.ahead(...FEED_NEEDS);
   const line = readLine(c.q("cursor"));
   const tab = line?.tab ?? REEL_TABS.find((t) => t === c.q("tab")) ?? "for";
-  const [pool, s] = await Promise.all([poolOf(c), c.settings("reels")]);
-  const more = !!line?.rest.length && line.mark === pool.mark;
   const open = line ? null : c.q("open");
-  const [g, mine, shared] = await Promise.all([c.gate(), more ? null : tasteOf(c, tab), open ? openShared(c, open, s.clipSec) : null]);
+  const [pool, s, g, taste, shared] = await Promise.all([poolOf(c), c.settings("reels"), c.gate(), line?.rest.length ? null : tasteOf(c, tab), open ? openShared(c, open) : null, line ? null : clipsOf(c)]);
+  const more = !!line?.rest.length && line.mark === pool.mark;
+  const mine = more ? null : (taste ?? (await tasteOf(c, tab)));
   const now: Line = more ? { ...line } : await draw(c, g, pool, s, mine!, line ?? { tab, round: 0, given: 0, seed: Math.floor(Math.random() * 2 ** 31), mark: "", rest: [] });
 
   const shows: Show[] = shared && "show" in shared ? [shared.show] : [];
@@ -37,8 +42,8 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
     const x = pool.list[now.rest.shift()!];
     if (x && g.reel(x.l) && !had.has(x.l.play)) shows.push({ id: now.round > 1 ? `${x.id}~${now.round}` : x.id, l: x.l, ...dayClip(x.l, s.clipSec, c.ms) });
   }
-  const reels = await reelsOf(c, g, shows);
-  const items = await weave(c, g, s, reels, now.given);
+  const [reels, between] = await Promise.all([reelsOf(c, g, shows), weave(c, g, s, now.given, shows.length)]);
+  const items = reels.flatMap((r, i): ReelEntry[] => [r, ...(between[i] ? [between[i]] : [])]);
   now.given += reels.length;
   return {
     items, tab, loops: s.loops, cursor: shows.length || now.rest.length ? writeLine(now) : null,
@@ -142,18 +147,19 @@ async function opening(c: Ctx, pool: Pool, s: ReelRules, line: Line, mine: Mine,
 }
 
 // ───────────── 穿插 ─────────────
-async function weave(c: Ctx, g: CourseGate, s: ReelRules, reels: ReelEntry[], given: number): Promise<ReelEntry[]> {
-  const slots = slotsOf(s, !c.viewer && !c.unknown, given + reels.length);
-  const pages = await Promise.all(
-    reels.map(async (_, i): Promise<ReelEntry | null> => {
+/** 這一批的第幾支後面插什麼（前面已經給過 given 支、這一批 size 支）。 */
+function weave(c: Ctx, g: CourseGate, s: ReelRules, given: number, size: number): Promise<(ReelEntry | null)[]> {
+  const slots = slotsOf(s, !c.viewer && !c.unknown, given + size);
+  return Promise.all(
+    Array.from({ length: size }, async (_, i): Promise<ReelEntry | null> => {
       const n = given + i + 1;
       const slot = slots.get(n);
       const id = `${slot}-${n}-${Math.floor(Math.random() * 1e6)}`;
       if (!slot) return null;
       if (slot === "promo") return { insert: true, kind: "promo", id };
-      const grid: Grid | null = await (slot === "posters" ? posterGrid(c, g, s, id, Math.random) : pickGrid(c, g, id, Math.random));
+      // 四格湊不出來就少放一頁，不可以連短影音都打不開。
+      const grid: Grid | null = await (slot === "posters" ? posterGrid(c, g, s, id, Math.random) : pickGrid(c, g, id, Math.random)).catch((e) => (c.after(logError(c, "短影音中間的四格", e)), null));
       return grid && { insert: true, ...grid };
     }),
   );
-  return reels.flatMap((r, i) => (pages[i] ? [r, pages[i]] : [r]));
 }

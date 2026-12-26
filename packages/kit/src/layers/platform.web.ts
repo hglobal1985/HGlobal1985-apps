@@ -1,6 +1,8 @@
 /** 返回鍵怎麼接進來（網頁版）。整個網站只有這個檔案可以碰 popstate 和 history。 */
-import { HistoryGuard, type Nav } from "./history.ts";
+import { tabKv } from "../store/kv.web.ts";
+import { HistoryGuard, POS, type Nav } from "./history.ts";
 import { LayerStack } from "./stack.ts";
+import { installStay, pushed } from "./stay.web.ts";
 
 export const layers = new LayerStack();
 let guard: HistoryGuard | null = null;
@@ -24,7 +26,10 @@ export function installBack(): void {
   const raw = { push: h.pushState.bind(h), replace: h.replaceState.bind(h), go: h.go.bind(h) };
   const nav: Nav = {
     state: () => h.state as unknown,
-    push: (s, url) => raw.push(s, "", url),
+    push: (s, url) => {
+      raw.push(s, "", url);
+      pushed();
+    },
     replace: (s, url) => raw.replace(s, "", url),
     go: raw.go,
     later: (fn, ms) => {
@@ -33,7 +38,10 @@ export function installBack(): void {
     },
     hideKeyboard,
   };
-  const g = (guard = new HistoryGuard(layers, nav));
+  // 這一筆紀錄有我們的記號＝重新載入、被手機收掉又打開、從別的網站退回來；沒有＝新打開的。
+  const back = typeof (h.state as Record<string, unknown> | null)?.[POS] === "number";
+  const g = (guard = new HistoryGuard(layers, nav, Number(tabKv.get(NEXT)) || 0));
+  tabKv.del(NEXT);
   window.addEventListener(
     "popstate",
     (e) => {
@@ -45,6 +53,7 @@ export function installBack(): void {
   );
   h.pushState = (s: unknown, _t: string, url?: string | URL | null) => g.onPush(s, url === undefined ? undefined : url === null ? null : String(url));
   h.replaceState = (s: unknown, _t: string, url?: string | URL | null) => g.onReplace(s, url === undefined ? undefined : url === null ? null : String(url));
+  installStay(back);
   h.go = (n = 0) => (n === 0 ? raw.go(0) : g.onGo(n));
   h.back = () => g.onGo(-1);
   h.forward = () => g.onGo(1);
@@ -61,6 +70,12 @@ export function installBack(): void {
     },
     { capture: true },
   );
+}
+/** 整頁重新打開 href（網站有新版時，趁換頁換成新的）：前面的頁還在，返回鈕照樣退得回去。 */
+const NEXT = "hg-pos";
+export function openWhole(href: string): void {
+  tabKv.set(NEXT, String((guard?.pos ?? 0) + 1));
+  window.location.assign(href);
 }
 /** 前面還有沒有我們自己的頁面可以退。 */
 export const canStepBack = (): boolean | null => (guard ? guard.pos > 0 : null);

@@ -8,7 +8,7 @@ import { avatarBack, avatarSave } from "../members/avatar.ts";
 import { setCouple, unbindWork } from "../members/couples.ts";
 import { exportHtml } from "../members/export.ts";
 import { fieldBook } from "../members/fields.ts";
-import { endCard, invited, makeCard, myCards } from "../members/invite.ts";
+import { endCard, invited, invitees, makeCard, myCards } from "../members/invite.ts";
 import { randomMotto } from "../members/mottos.ts";
 import { loadPerson, mustPerson } from "../members/person.ts";
 import { placeBook } from "../members/place.ts";
@@ -100,6 +100,7 @@ export const ME_ROUTES: Routes = {
   "me/cards/make": me(async (c) => ({ card: await makeCard(c, c.me.id, c.body), cards: await myCards(c, c.me.id) })),
   "me/cards/end": me(async (c) => (await endCard(c, c.me.id, c.body.id), { cards: await myCards(c, c.me.id) })),
   /** 從邀請網址來的：記下是誰邀請的，回可以先幫他填好的欄位。 */
+  "me/invitees": me((c) => invitees(c, c.me.id)),
   "me/invited": me(async (c) => invited(c, (await loadPerson(c, c.me.id))!, { code: c.body.code, card: c.body.card }, c.app.id)),
 };
 /** 看過哪一版的個資說明：名冊記最新的一版，保險箱留每一次的紀錄。 */

@@ -5,11 +5,14 @@ import type { IdClient, Roster } from "../../../../packages/member-kit/src/types
 import type { Catalog } from "../domains/catalog/types.ts";
 import { catalogOf } from "../domains/catalog/load.ts";
 import { type ExecutionContext, SETTINGS, type SettingKey, type SettingValue, iso } from "../shared.ts";
-import { rows } from "./db.ts";
+import { type Stmt, many, rows, st } from "./db.ts";
 import type { Env } from "./env.ts";
 import { logError } from "./log.ts";
 import { type Memory, memoryOf } from "./memory.ts";
 import { type VersionKey, type VersionRow, versionsStmt } from "./versions.ts";
+
+type SettingRow = { key: string; value_json: string };
+type Snap = { stamp: string; value: unknown };
 
 /** 外面的程式：名冊窗口和會員中心。正式站是內部連線，測試給假的。 */
 export type Deps = { roster: Roster; id: IdClient };
@@ -23,12 +26,13 @@ export abstract class Base {
   /** 這次請求的時間（ISO）；同一個請求裡從頭到尾一樣。 */
   readonly now: string;
   readonly ms: number;
-  /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
-  fresh = false;
+  private newest = false;
   private seen: Record<string, number> | null = null;
   /** 同一個請求裡正在等的東西（只在這個請求裡共用，不可以放進 mem）。 */
   private readonly waiting = new Map<string, Promise<unknown>>();
   private kept: { at: string; cat: Promise<Catalog> } | null = null;
+  /** 這個請求已經跟 KV 要過的快照。 */
+  private readonly early = new Map<string, Promise<Snap | null>>();
 
   constructor(env: Env, exec: ExecutionContext, deps: Deps) {
     this.env = env;
@@ -38,6 +42,15 @@ export abstract class Base {
     this.id = deps.id;
     this.ms = Date.now();
     this.now = iso(this.ms);
+  }
+  /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
+  get fresh(): boolean {
+    return this.newest;
+  }
+  /** 改完資料再設一次 true：手上的版本號不算了，接下來讀到的設定、目錄、清單都是剛改好的樣子。 */
+  set fresh(v: boolean) {
+    this.newest = v;
+    if (v) this.seen = null;
   }
   get db() {
     return this.env.DB;
@@ -68,6 +81,15 @@ export abstract class Base {
     return p;
   }
 
+  /** 每個請求第一趟都要問的：版本號；剛開的機器連全部設定一起問，少等一趟。答案交給 tookFirst。 */
+  firstAsk(): Stmt[] {
+    return [versionsStmt(this.db), ...(this.mem.slots.has("settings") ? [] : [st(this.db, "SELECT key, value_json FROM settings")])];
+  }
+  tookFirst([versions, settings]: unknown[][]): void {
+    if (!versions) return;
+    this.tookVersions(versions as VersionRow[]);
+    if (settings) this.tookSettings(`settings${this.seen!.settings ?? 0}`, settings as SettingRow[]);
+  }
   /** 讀到新的版本號時記下來（登入那一趟會順便帶回來，不用另外查）。 */
   tookVersions(list: VersionRow[]): void {
     const v = Object.fromEntries(list.map((r) => [r.k, r.n]));
@@ -78,7 +100,7 @@ export abstract class Base {
   async versions(): Promise<Record<string, number>> {
     if (this.seen) return this.seen;
     if (!this.fresh && Date.now() - this.mem.versionsAt < 5000) return (this.seen = this.mem.versions);
-    await this.once("versions", async () => this.tookVersions((await versionsStmt(this.db).all<VersionRow>()).results));
+    await this.once("versions", async () => this.tookFirst(await many<unknown[]>(this.db, ...this.firstAsk())));
     return this.seen!;
   }
   /** 這幾個版本號合成一個記號；資料改過，記號就不一樣。 */
@@ -87,16 +109,14 @@ export abstract class Base {
     return keys.map((k) => `${k}${v[k] ?? 0}`).join(".");
   }
 
+  private tookSettings(stamp: string, list: SettingRow[]): void {
+    this.mem.slots.set("settings", { stamp, value: { raw: new Map(list.map((r) => [r.key, r.value_json])), clean: new Map() } });
+  }
   /** 後台設定：有預設值、一定合法。 */
   async settings<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
     const stamp = await this.stamp(["settings"]);
-    let slot = this.mem.slots.get("settings");
-    if (!slot || slot.stamp !== stamp) {
-      const list = await this.once("settings", () => rows<{ key: string; value_json: string }>(this.db, "SELECT key, value_json FROM settings"));
-      slot = { stamp, value: { raw: new Map(list.map((r) => [r.key, r.value_json])), clean: new Map() } };
-      this.mem.slots.set("settings", slot);
-    }
-    const { raw, clean } = slot.value as { raw: Map<string, string>; clean: Map<string, unknown> };
+    if (this.mem.slots.get("settings")?.stamp !== stamp) this.tookSettings(stamp, await this.once("settings", () => rows<SettingRow>(this.db, "SELECT key, value_json FROM settings")));
+    const { raw, clean } = this.mem.slots.get("settings")!.value as { raw: Map<string, string>; clean: Map<string, unknown> };
     if (!clean.has(key)) {
       const def = (SETTINGS as Record<string, { def: unknown; clean: (v: unknown) => unknown }>)[key]!;
       const text = raw.get(key);
@@ -115,6 +135,29 @@ export abstract class Base {
     return this.kept!.cat;
   }
 
+  /** 每一版程式各存各的：欄位可能不一樣，新版拿到舊版存的會壞掉；預覽版和正式版也不會互相蓋來蓋去。 */
+  private snapAt(name: string): string {
+    return `snap:${(this.env.GIT_SHA ?? "").slice(0, 7)}:${name}`;
+  }
+  private saved(name: string): Promise<Snap | null> {
+    const had = this.early.get(name);
+    if (had) return had;
+    const p = this.env.SHARED.get<Snap>(this.snapAt(name), "json").catch(() => null);
+    this.early.set(name, p);
+    return p;
+  }
+  /**
+   * 這一頁等一下會用到哪些快照，一開始就一起去拿，不用一個等一個。
+   * 只有剛開的機器才真的會去拿（每一台每一份最多先拿一次）。
+   */
+  ahead(...names: string[]): void {
+    for (const n of names) {
+      if (this.mem.slots.has(n) || this.mem.asked.has(n)) continue;
+      this.mem.asked.add(n);
+      void this.saved(n);
+    }
+  }
+
   /**
    * 大家都一樣、算起來比較貴的清單：照版本號存在記憶體和 KV。
    * 內容改過以後，一般會員先拿舊的（最多舊 60 秒）、背後重算；管理的人一定等新的。
@@ -124,19 +167,16 @@ export abstract class Base {
     return this.once(`snap:${name}`, () => this.snap(name, keys, build));
   }
   private async snap<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
-    const stamp = await this.stamp(keys);
-    // 每一版程式各存各的：欄位可能不一樣，新版拿到舊版存的會壞掉；預覽版和正式版也不會互相蓋來蓋去。
-    const at = `snap:${(this.env.GIT_SHA ?? "").slice(0, 7)}:${name}`;
+    const [stamp, kept] = await Promise.all([this.stamp(keys), this.mem.slots.has(name) ? null : this.saved(name)]);
     let slot = this.mem.slots.get(name);
     if (slot?.stamp === stamp) return slot.value as T;
     const make = async (): Promise<T> => {
       const value = await build();
       this.mem.slots.set(name, { stamp, value });
-      this.after(this.env.SHARED.put(at, JSON.stringify({ stamp, value }), { expirationTtl: 30 * 86_400 }), `存 ${name}`);
+      this.after(this.env.SHARED.put(this.snapAt(name), JSON.stringify({ stamp, value }), { expirationTtl: 30 * 86_400 }), `存 ${name}`);
       return value;
     };
     if (!slot) {
-      const kept = await this.env.SHARED.get<{ stamp: string; value: T }>(at, "json").catch(() => null);
       if (!kept) return make();
       slot = kept;
       this.mem.slots.set(name, slot);

@@ -150,7 +150,7 @@ function Veil({ show, still }: { show: boolean; still: boolean }) {
     const t = setTimeout(() => setFresh(false), 2800);
     return () => clearTimeout(t);
   }, [still]);
-  return show && fresh ? <View {...({ dataSet: { in: "fade" } } as object)} style={[{ position: "absolute", top: 0, left: 0, right: 0, height: 60, pointerEvents: "none" }, { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", maskImage: "linear-gradient(#000 70%, transparent)", WebkitMaskImage: "linear-gradient(#000 70%, transparent)" } as object]} /> : null;
+  return show && fresh ? <View {...({ dataSet: { in: "fade" } } as object)} style={[{ position: "absolute", top: 0, left: 0, right: 0, height: 60, pointerEvents: "none" }, { backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", maskImage: "linear-gradient(black 70%, transparent)", WebkitMaskImage: "linear-gradient(black 70%, transparent)" } as object]} /> : null;
 }
 
 const Middle = ({ children }: { children: React.ReactNode }) => <View {...({ dataSet: { in: "fade" } } as object)} style={[FILL, { alignItems: "center", justifyContent: "center", gap: 10, padding: 16, backgroundColor: "rgba(0,0,0,.62)" }]}>{children}</View>;

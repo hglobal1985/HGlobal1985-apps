@@ -7,7 +7,7 @@ import { SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper }
 import type { Deps } from "./base.ts";
 import { type Crons, knowCrons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
-import type { Domain } from "./domain.ts";
+import { type Domain, knowDomains } from "./domain.ts";
 import type { Env } from "./env.ts";
 import { holdIt } from "./hold.ts";
 import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
@@ -68,6 +68,7 @@ export class App {
     knowCrons(this.crons);
     knowSources(o.domains);
     knowTables(o.domains);
+    knowDomains(o.domains);
     knowSelf(this);
   }
   /** 地基自己的幾支網址。 */
@@ -118,6 +119,7 @@ export class App {
     if (hit.route.need === "internal") {
       if (!internal) return notFound("這個網址");
     } else if (hit.route.need !== "open") {
+      c.ahead("catalog"); // 剛開的機器：認人的同時就去拿目錄
       await loadSession(c);
       await allow(c, hit.route.need, !!hit.route.calm);
     }
@@ -143,7 +145,7 @@ export class App {
       );
     const [front] = await Promise.all([this.front(c), take(firstData(path, search))]);
     const preview = previewOf(c);
-    return { sha: c.env.GIT_SHA ?? "", viewer: c.viewer, unknown: c.unknown, front, data, ...(preview ? { preview } : {}) };
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, ...(preview ? { preview } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

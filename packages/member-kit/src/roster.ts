@@ -94,7 +94,10 @@ export function rosterClient(binding: Binding, o: RosterOptions): Roster {
     filter: (f) => ask<RosterPage>("filter", f),
     people: async (f) => (await ask<{ cards: Card[] }>("people", f)).cards,
     units: () => listOf("units"),
-    unit: async (id) => (await listOf("units")).find((u) => u.id === id) ?? null,
+    unit: async (id) => {
+      const list = await listOf("units");
+      return list.find((u) => u.id === id) ?? list.find((u) => u.was?.includes(id)) ?? null;
+    },
     ranks: () => listOf("ranks"),
     team: (id) => ask<Team>("team", { id }),
     lines: async (ids) => {
@@ -118,7 +121,16 @@ export function rosterClient(binding: Binding, o: RosterOptions): Roster {
       }
     },
     roles: async (f = {}) => (await ask<{ roles: RoleRow[] }>("roles", f)).roles,
-    events: async (after, limit) => (await ask<{ events: RosterEvent[] }>("events", { after, limit })).events,
+    async events(after, limit) {
+      const { events } = await ask<{ events: RosterEvent[] }>("events", { after, limit });
+      // 讀到誰變了，手上記著的那一份就丟掉：接下來做事的人拿到的是新的
+      for (const e of events) {
+        if (e.member) cache.cards.delete(e.member);
+        if (e.kind === "unit") cache.units = cache.ranks = null;
+        if (e.kind === "merged" || e.kind === "split" || e.kind === "deleted") cache.codes.clear();
+      }
+      return events;
+    },
   };
 }
 

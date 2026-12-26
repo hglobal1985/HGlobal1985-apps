@@ -10,6 +10,8 @@ import { people } from "../lib/id-people.mjs";
 
 const ID = (list) => list.trim().split(/\s+/).map((t) => `id.${t}`);
 const DUP = "和會員中心那一份重複，新網站直接問名冊";
+/** 點邀請連結的人當時的身分：換成新的三種身分。 */
+const CLICK_KIND = { amway: "partner", newcomer: "consumer", non: "outsider", guest: "guest" };
 
 export default {
   name: "id",
@@ -19,7 +21,7 @@ export default {
       amway_field_values amway_options amway_review_requests profile_field_values profile_layout profile_visibility vocab_terms badge_sets rank_badges social_platforms social_links
       staff_roles assist_scopes assist_aliases consent_records deletion_requests passkeys app_sessions device_sso login_sessions login_transfers
       registered_apps app_status_overrides app_webhooks app_people_sources app_service_credentials oauth_clients eco_features eco_feature_apps eco_error_counts webhook_events`),
-    "learn.member_devices", "learn.invite_clicks", "learn.invite_claims",
+    "learn.member_devices", "learn.invite_clicks", "learn.invite_claims", "learn.couple_rejects", "learn.couple_singles",
   ],
   skips: {
     "id.people_keys": "人名簿每個名字的索引，新的由名字重新算",
@@ -98,7 +100,10 @@ function hooks(m) {
 function learn(m, all) {
   const both = (a, b) => ({ ...(a.last_at > b.last_at ? a : b), first_at: a.first_at < b.first_at ? a.first_at : b.first_at });
   m.put("learn", "member_devices", tidy(m.old.learn.rows("member_devices").filter((r) => all.has(m.member(r.member_sub))), (r) => [m.member(r.member_sub), r.dkey], (r, [member_id, device]) => ({ member_id, device, info_json: m.json(r.info, {}), first_at: m.iso(r.first_at) ?? m.now, last_at: m.iso(r.last_at) ?? m.now }), both));
-  m.put("learn", "invite_clicks", m.old.learn.all("SELECT * FROM invite_clicks ORDER BY id").flatMap((r) => (all.has(m.member(r.inviter_sub)) ? [{ by_id: m.member(r.inviter_sub), path: r.path ?? "", title: r.title ?? "", identity: r.identity ?? "", at: m.iso(r.created_at) ?? m.now }] : [])));
+  m.put("learn", "invite_clicks", m.old.learn.all("SELECT * FROM invite_clicks ORDER BY id").flatMap((r) => (all.has(m.member(r.inviter_sub)) ? [{ by_id: m.member(r.inviter_sub), path: r.path ?? "", title: r.title ?? "", kind: CLICK_KIND[r.identity] ?? "", at: m.iso(r.created_at) ?? m.now }] : [])));
+  // 按過「不是夫妻」「單身」的照樣記得，不要再問一次
+  const skip = (names, r) => ({ key: names.map(m.norm).sort().join("|"), names_json: JSON.stringify(names), at: m.iso(r.created_at) ?? m.now, by_id: m.member(r.created_by) ?? null });
+  m.put("learn", "couple_skips", tidy([...m.old.learn.rows("couple_rejects").map((r) => skip([r.a_name, r.b_name], r)), ...m.old.learn.rows("couple_singles").map((r) => skip([r.name], r))], (r) => [r.key], (r) => r));
 }
 
 /** 要請杜杜龍看一眼的：不影響上線，也不會少任何功能。 */

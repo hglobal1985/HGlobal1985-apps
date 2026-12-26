@@ -1,0 +1,7 @@
+/** 停在原本的地方：手機 App 本來就停在原處，不用做事。網頁版是 stay.web.ts。 */
+import { useState } from "react";
+
+export const useStay = <T,>(_name: string, first: T): [T, (v: T | ((old: T) => T)) => void] => useState<T>(first);
+export const keepStay = (_name: string, _get: () => unknown): (() => void) => () => undefined;
+export const takeStay = <T,>(_name: string): T | null => null;
+export const forgetStay = (_all = false): void => undefined;

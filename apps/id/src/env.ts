@@ -61,11 +61,18 @@ export type Ctx = {
   fetch: typeof fetch;
   /** 回應送出後才做；失敗只記下來。 */
   after(p: Promise<unknown>): void;
+  /**
+   * 這次留下了 App 要跟著做的事：now＝合併、拆回、刪除、中心合併（馬上可以做）；soon＝發了通知（十秒後才給，這段時間按得到「復原」）。
+   * 回應的標頭 x-hg-news 會寫，App 就不用等下一分鐘。
+   */
+  news: Set<"now" | "soon">;
+  /** 這次改的東西可以復原：回應會多帶 undo，畫面下方就有「已存好　復原」（行動大學的 POST /undo/<id>）。 */
+  did: { undo: { id: string; label: string } | null };
 };
 export function makeCtx(env: Env, ctx: ExecutionContext, deps: Deps = realDeps): Ctx {
   const now = deps.now();
   return {
-    env, roster: env.ROSTER, vault: env.VAULT, issuer: env.ISSUER.replace(/\/+$/, ""), now, at: now.toISOString(), fetch: deps.fetch,
+    env, roster: env.ROSTER, vault: env.VAULT, issuer: env.ISSUER.replace(/\/+$/, ""), now, at: now.toISOString(), fetch: deps.fetch, news: new Set(), did: { undo: null },
     after: (p) => ctx.waitUntil(p.catch((e: unknown) => console.error("背景工作失敗：", (e as Error).message.slice(0, 200)))),
   };
 }
