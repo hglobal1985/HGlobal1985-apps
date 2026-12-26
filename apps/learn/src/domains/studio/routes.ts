@@ -1,5 +1,5 @@
 /** 編輯工作室的網址。誰可以做什麼在 rules.ts、staff.ts 判斷（上台的人沒有職務，也可以改自己那一筆，所以多半只要求登入）。 */
-import type { Published, StudioCourse } from "../../shared.ts";
+import { type Published, type StudioCourse, isStudioId } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { st } from "../../kernel/db.ts";
@@ -17,7 +17,7 @@ import { cardPicks, findPeople, options } from "./options.ts";
 import { lessonPicks, pickLesson } from "../media/pick-admin.ts";
 import { peek, pickable } from "./peek.ts";
 import { probe } from "./probe.ts";
-import { fromEdits, publish } from "./publish.ts";
+import { fromEdits, madeBefore, publish } from "./publish.ts";
 import { addSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
 import { shortsPage, shortsStmt } from "./shorts.ts";
 import { saveSlug, slugList } from "./slugs.ts";
@@ -32,10 +32,13 @@ const now = async (c: Ctx, course: string): Promise<StudioCourse> => {
   return viewOf(c, d, cur);
 };
 const publishing = async (c: Ctx, course: string | null): Promise<Published> => {
-  const b = await c.body<{ edits?: unknown; keep?: unknown }>();
+  const b = await c.body<{ edits?: unknown; keep?: unknown; id?: unknown }>();
   const edits = cleanEdits(b.edits);
   const keep = new Set(Array.isArray(b.keep) ? b.keep.map(String) : []);
-  const { done, undo } = await publish(c, [{ id: course, make: fromEdits(edits, keep) }], course ? "已發布" : "已新增");
+  const make = fromEdits(edits, keep);
+  const tag = isStudioId("c", String(b.id)) ? String(b.id) : undefined;
+  const had = course ? null : await madeBefore(c, tag ?? "", edits);
+  const { done, undo } = await publish(c, [{ id: course ?? had, tag, again: !!had, make: had ? () => make(null) : make }], course || had ? "已發布" : "已新增");
   return { course: await now(c, done[0]!.id), undo };
 };
 const body = (c: Ctx) => c.body<Record<string, unknown>>();

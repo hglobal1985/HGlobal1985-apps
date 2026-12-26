@@ -16,6 +16,8 @@ const MB = 1024 * 1024;
 export const ONE_SHOT = 90 * MB;
 export const PART = 40 * MB;
 const MAX = 4096 * MB;
+/** 一個人七天內最多傳多少。能編課程的人、寰宇創辦人不限。 */
+const WEEK_GB = 100;
 /** 傳好的檔案。放進課程、儲存櫃時把 key 和 hash 一起帶回來。 */
 export type Uploaded = { key: string; hash: string; name: string; kind: string; mime: string; size: number };
 export type UploadState = { id: string; part: number; done: number[]; file?: Uploaded };
@@ -24,13 +26,21 @@ type Row = { id: string; member_id: string; name: string; type: string; bytes: n
 const cleanName = (v: unknown): string => String(v ?? "").replace(/[\u0000-\u001f\\/]+/g, " ").trim().slice(-160) || "檔案";
 const answer = (name: string, mime: string, x: { key: string; hash: string; bytes: number }): Uploaded => ({ key: x.key, hash: x.hash, name, size: x.bytes, ...kindOfFile(name, mime) });
 
+/** 傳了沒有放進任何地方的，七天後才會收走，這段時間一樣佔空間、要花錢；所以一般會員有總量上限（uploads 剛好只留七天）。 */
+async function mustRoom(c: Ctx, bytes: number): Promise<void> {
+  if (c.me.founder || (await c.reach()).any) return;
+  const had = (await row<{ n: number }>(c.db, "SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads WHERE member_id = ?", c.me.id))?.n ?? 0;
+  if (had + bytes > WEEK_GB * 1024 * MB) return fail(413, "week_full", `最近七天傳的檔案超過 ${WEEK_GB} GB 了，請過幾天再傳`);
+}
+
 /** 一次傳完（POST /files/upload?name=…，本文就是檔案）。 */
 export async function uploadOne(c: Ctx): Promise<Uploaded> {
   const name = cleanName(c.q("name"));
-  if (Number(c.req.headers.get("content-length") ?? 0) > ONE_SHOT) return fail(413, "too_big", "檔案太大，請分段上傳");
-  const data = await c.req.arrayBuffer();
+  const size = Number(c.req.headers.get("content-length") ?? 0) || 0;
+  if (size > ONE_SHOT) return fail(413, "too_big", "檔案太大，請分段上傳");
+  await mustRoom(c, size);
+  const data = await c.bytes(ONE_SHOT / MB, "檔案太大，請分段上傳");
   if (!data.byteLength) return fail(400, "empty", "沒有收到檔案，請再選一次");
-  if (data.byteLength > ONE_SHOT) return fail(413, "too_big", "檔案太大，請分段上傳");
   const { mime } = kindOfFile(name, c.req.headers.get("content-type") ?? "");
   const blob = await putBlob(c, data, mime, c.me.id, extOfName(name));
   await st(c.db, "INSERT INTO uploads (id, member_id, name, type, bytes, key, hash, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", newId("up"), c.me.id, name, mime, blob.bytes, blob.key, blob.hash, c.now, c.now).run();
@@ -46,6 +56,7 @@ export async function uploadStart(c: Ctx): Promise<UploadState> {
   const { mime } = kindOfFile(name, typeof b.type === "string" ? b.type : "");
   const old = await row<Row>(c.db, "SELECT * FROM uploads WHERE member_id = ? AND name = ? AND bytes = ? AND done_at IS NULL ORDER BY created_at DESC LIMIT 1", c.me.id, name, size);
   if (old) return { id: old.id, part: old.part_bytes, done: (await rows<{ part: number }>(c.db, "SELECT part FROM upload_parts WHERE upload_id = ? ORDER BY part", old.id)).map((r) => r.part) };
+  await mustRoom(c, size);
   const key = tempKey(extOfName(name));
   const up = await c.env.MEDIA.createMultipartUpload(key, { httpMetadata: { contentType: mime } });
   const id = newId("up");
@@ -55,10 +66,11 @@ export async function uploadStart(c: Ctx): Promise<UploadState> {
 const mine = async (c: Ctx): Promise<Row> => (await row<Row>(c.db, "SELECT * FROM uploads WHERE id = ? AND member_id = ?", c.params.id!, c.me.id)) ?? fail(404, "not_found", "這次上傳已經過期，請重新選一次檔案");
 export async function uploadPart(c: Ctx): Promise<{ ok: true }> {
   const u = await mine(c);
-  const n = Number(c.params.part);
-  if (u.done_at || !Number.isInteger(n) || n < 1 || n > Math.ceil(u.bytes / u.part_bytes)) return fail(400, "bad_input", "上傳的順序不正確，請重新選一次檔案");
-  const data = await c.req.arrayBuffer();
-  if (!data.byteLength || data.byteLength > u.part_bytes) return fail(400, "bad_input", "這一段沒有傳完整，請再試一次");
+  const [n, total] = [Number(c.params.part), Math.ceil(u.bytes / u.part_bytes)];
+  if (u.done_at || !Number.isInteger(n) || n < 1 || n > total) return fail(400, "bad_input", "上傳的順序不正確，請重新選一次檔案");
+  const data = await c.bytes(u.part_bytes / MB, "這一段沒有傳完整，請再試一次");
+  // 少了、多了當場就請他重傳，不要等全部傳完才發現檔案是壞的。
+  if (data.byteLength !== (n < total ? u.part_bytes : u.bytes - (total - 1) * u.part_bytes)) return fail(400, "bad_input", "這一段沒有傳完整，請再試一次");
   const { etag } = await c.env.MEDIA.resumeMultipartUpload(u.key, u.upload_id).uploadPart(n, data);
   await st(c.db, "INSERT OR REPLACE INTO upload_parts (upload_id, part, etag) VALUES (?, ?, ?)", u.id, n, etag).run();
   return { ok: true };

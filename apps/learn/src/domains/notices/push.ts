@@ -74,7 +74,7 @@ export async function pushTo(b: Base, member: string, msg: PushMessage, o: { kin
   const unread = o.light || msg.unread !== undefined ? msg.unread : await unreadOf(b, member);
   const full = { now: true, kind: o.kind === "bc" ? "chat" : o.kind, ...msg, ...(unread === undefined ? {} : { unread }) } as PushMessage;
   const at = iso();
-  const got = await Promise.all(devices.map(async (d) => ({ d, x: await deliverPush(b.env.VAPID_PRIVATE_JWK, SITES.learn, d, full, (u, i) => net.fetch(String(u), i)) })));
+  const got = await Promise.all(devices.map(async (d) => ({ d, x: await deliverPush(b.env.VAPID_PRIVATE_JWK, SITES.learn, d, full, (u, i) => net.fetch(String(u), { ...i, redirect: "manual" })) })));
   const save: Stmt[] = [];
   const log: Stmt[] = [];
   for (const { d, x } of got) {

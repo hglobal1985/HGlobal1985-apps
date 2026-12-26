@@ -6,7 +6,7 @@ import { type FileDoc, type FoundItem, type FoundList, type StudioDoc, type Sync
 import type { Base } from "../../kernel/base.ts";
 import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
-import { publicUrl } from "../../kernel/webpage.ts";
+import { openPublic, publicUrl, readSome } from "../../kernel/webpage.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import { gjFind, gjPlaylist } from "../media/ganjing.ts";
 import { type Found, saveMedia, youtubeFind } from "../media/videos.ts";
@@ -117,9 +117,10 @@ export function filesIn(html: string, base: string): { name: string; url: string
 async function pageFiles(url: string): Promise<{ name: string; files: { name: string; url: string }[] }> {
   // 有些官方網站的 https 設定不完整，連不上時改用 http 讀一次。
   for (const at of [url, url.replace(/^https:/, "http:")]) {
-    const res = await net.fetch(at, { headers: { "user-agent": "Mozilla/5.0 (compatible; HglobalLearnBot/1.0)", accept: "text/html,*/*", "accept-language": "zh-TW,zh;q=0.9" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const res = await openPublic(at, { headers: { "user-agent": "Mozilla/5.0 (compatible; HglobalLearnBot/1.0)", accept: "text/html,*/*", "accept-language": "zh-TW,zh;q=0.9" }, signal: AbortSignal.timeout(15_000) }, true).catch(() => null);
     if (!res?.ok) continue;
-    const html = (await res.text()).slice(0, 2_000_000);
+    const html = await readSome(res, 2_000_000).catch(() => "");
+    if (!html) continue;
     return { name: plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").slice(0, 80), files: filesIn(html, url) };
   }
   return fail(502, "source_down", "這個網頁現在連不上，請稍後再試");

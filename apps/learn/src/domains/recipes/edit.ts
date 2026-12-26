@@ -26,12 +26,13 @@ async function mine(c: Ctx): Promise<RecipeRow> {
 }
 const boss = (c: Ctx): void => void (canManage(c) || fail(403, "forbidden", "只有總部可以審核、整理食譜"));
 
-/** 作法裡的乾淨世界短網址，存檔前先換成正式網址（之後就不用再問對方）。 */
+/** 作法裡的乾淨世界短網址，存檔前先換成正式網址（之後就不用再問對方）。一次最多問 10 個，其他的照原樣留著。 */
 async function longLinks(body: string): Promise<string> {
+  let left = 10;
   const lines = await Promise.all(
     body.split("\n").map(async (line) => {
       const link = /^\S+\.\S+$/.test(line.trim()) ? videoLink(line) : null;
-      return link?.type === "gj-short" ? ((await gjExpand(link.ref).catch(() => null)) ?? line) : line;
+      return link?.type === "gj-short" && left-- > 0 ? ((await gjExpand(link.ref).catch(() => null)) ?? line) : line;
     }),
   );
   return lines.join("\n");
@@ -51,7 +52,7 @@ export async function saveRecipe(c: Ctx): Promise<{ state: RecipeRow["state"]; u
   const [r, b] = await Promise.all([mine(c), c.body<{ title?: unknown; kind?: unknown; body?: unknown; send?: unknown }>()]);
   const next: RecipeRow = { ...r, updated_at: c.now };
   if (b.title !== undefined) next.title = cleanRecipeTitle(b.title);
-  if (typeof b.kind === "string") next.kind_id = b.kind;
+  if (typeof b.kind === "string") next.kind_id = b.kind.slice(0, 64);
   if (b.body !== undefined) next.body = await longLinks(cleanRecipeBody(b.body));
   const send = b.send === true && r.state === "draft";
   if ((send || r.state !== "draft") && !next.title) return fail(400, "need_title", "請寫食譜的名稱");
@@ -122,7 +123,7 @@ export async function removeRecipe(c: Ctx): Promise<{ undo: UndoInfo }> {
 export async function addRecipePhoto(c: Ctx): Promise<{ photo: RecipePhoto; undo: UndoInfo }> {
   const r = await mine(c);
   if ((await photosOf(c, "recipe", [r.id])).length >= RECIPE_PHOTOS_MAX) return fail(409, "photos_full", `一道食譜最多 ${RECIPE_PHOTOS_MAX} 張照片`);
-  const p = await newPhoto(c, c.me.id, await c.req.arrayBuffer(), { kind: "recipe", target: r.id, use: "photo", info: c.q("info") });
+  const p = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "recipe", target: r.id, use: "photo", info: c.q("info") });
   const back = undoable(c, "recipes.photo", "已加照片", { drop: p.id, put: null });
   await write(c.db, [...p.stmts, back.stmt]);
   return { photo: { id: p.id, pic: photoOf((await photoById(c, p.id))!).pic }, undo: back.undo };

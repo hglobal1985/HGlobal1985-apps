@@ -56,7 +56,9 @@ export const routes: Routes = [
     return c.q("more") ? paged(c, path) : facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
   }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
-    const res = await c.id.forward(c.params.rest ?? "", c.req, c.token);
+    // 會員中心收的最大是獎章圖（4 MB）；再大的不讀進來
+    const body = await c.bytes(12, "送出的內容太大了，請分幾次送");
+    const res = await c.id.forward(c.params.rest ?? "", new Request(c.req.url, { method: "POST", headers: c.req.headers, body }), c.token);
     // 改的可能就是他自己的名片：不要再用 10 秒內的那一份
     if (c.token) forgetSession(c, c.token);
     // 剛剛那一下合併、刪除了誰，或有通知要送：不用等下一分鐘

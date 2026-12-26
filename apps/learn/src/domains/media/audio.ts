@@ -4,7 +4,8 @@ import type { Env } from "../../kernel/env.ts";
 import { hmac, sameText } from "../../kernel/http.ts";
 import { sendFile } from "./range.ts";
 
-const FOLDERS = /^(audio|yt-audio)\//;
+/** audio/ 是舊網站搬過來的，blob/ 是新傳的（全站的檔案都放在那裡），yt-audio/ 是 YouTube 影片附帶的聲音。 */
+const FOLDERS = /^(audio|blob|yt-audio)\//;
 const sign = async (env: Env, key: string, exp: number): Promise<string> => (await hmac(env.MEDIA_URL_SECRET ?? "", `${key}|${exp}`, "base64")).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 
 /** 沒設定簽章用的金鑰時回 null。本機沒有金鑰也要能播，用一個固定的字代替。 */

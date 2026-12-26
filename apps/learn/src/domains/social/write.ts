@@ -14,6 +14,8 @@ const WINDOW = 600_000;
 /** 十分鐘最多幾則：一個人、同一個網路的訪客。 */
 const PER_ONE = 10;
 const PER_NET = 20;
+/** 這麼久以內，同一個人在同一個地方又送一模一樣的話＝斷線重送：給他看剛才那一則，不留兩則、不再通知一次。 */
+const TWICE_MS = 120_000;
 
 const tidy = (s: unknown): string => String(s ?? "").replace(/\r/g, "").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\n{3,}/g, "\n\n").trim();
 function bodyOf(v: unknown): string {
@@ -37,24 +39,31 @@ export async function addComment(c: Ctx): Promise<{ row: CommentRow; n: number }
   if (!at.open) return fail(403, "locked", "這裡還不能留言");
   const net = isGuest(me) ? (await hmac(c.env.MEDIA_URL_SECRET || "net", c.ip)).slice(0, 20) : "";
   const since = iso(c.ms - WINDOW);
-  const [had, [n], known] = await Promise.all([
-    b.parent ? row<Raw>(c.db, SAME, b.parent) : null,
+  const [had, [n], known, twin] = await Promise.all([
+    b.parent ? row<Raw>(c.db, SAME, String(b.parent)) : null,
     many<[{ mine: number; net: number }]>(c.db, st(c.db, "SELECT (SELECT COUNT(*) FROM comments WHERE member_id = ?1 AND created_at > ?3) AS mine, (SELECT COUNT(*) FROM comments WHERE net_hash = ?2 AND net_hash <> '' AND created_at > ?3) AS net", me, net, since)).then((r) => r[0]),
     /[@＠]/.test(body) ? knownAt(c, at) : [],
+    row<Raw>(c.db, "SELECT x.*, 0 AS likes, 0 AS liked FROM comments x WHERE x.member_id = ? AND x.created_at > ? AND x.kind = ? AND x.target_id = ? AND x.body = ? AND x.status = 'ok' ORDER BY x.created_at DESC LIMIT 1", me, iso(c.ms - TWICE_MS), at.kind, at.id, body),
   ]);
   if ((n?.mine ?? 0) >= PER_ONE || (n?.net ?? 0) >= PER_NET) return fail(429, "slow", "留言太快了，請過幾分鐘再試");
   if (b.parent && (had?.kind !== at.kind || had.target_id !== at.id)) return notFound("要回覆的留言");
   // 回覆「回覆」也掛在同一則主留言下面，只有一層。
+  const parent = had ? (had.parent_id ?? had.id) : null;
+  const sec = secIn(at, b.sec);
+  if (twin && twin.parent_id === parent && twin.at_sec === sec) return sent(c, twin, (await row<{ n: number }>(c.db, "SELECT comments AS n FROM counts WHERE kind = ? AND target_id = ?", at.kind, at.id))?.n);
   const raw: Raw = {
-    id: newId("c"), kind: at.kind, target_id: at.id, course_id: at.course?.id ?? null, lesson_id: at.lesson?.id ?? null, parent_id: had ? (had.parent_id ?? had.id) : null, member_id: me,
-    guest_name: isGuest(me) ? [...tidy(b.name).replace(/\n/g, " ")].slice(0, GUEST_NAME_MAX).join("") : "", body, at_sec: secIn(at, b.sec), mentions_json: JSON.stringify(marksIn(body, known)), pinned_at: null, created_at: c.now, edited_at: null, likes: 0, liked: 0,
+    id: newId("c"), kind: at.kind, target_id: at.id, course_id: at.course?.id ?? null, lesson_id: at.lesson?.id ?? null, parent_id: parent, member_id: me,
+    guest_name: isGuest(me) ? [...tidy(b.name).replace(/\n/g, " ")].slice(0, GUEST_NAME_MAX).join("") : "", body, at_sec: sec, mentions_json: JSON.stringify(marksIn(body, known)), pinned_at: null, created_at: c.now, edited_at: null, likes: 0, liked: 0,
   };
   const tell = tellAll(c, at, raw, had?.member_id ?? null, []);
   const done = await c.db.batch<{ n: number }>([insert(c, raw, net), ...tell.list, recount(c, at.kind, at.id)]);
   await tell.wake();
   if (c.viewer) c.after(checkBadges(c, me), "看有沒有新的徽章");
-  return { row: (await rowsOf(c, [{ ...raw, parent_id: null }])).map((r) => ({ ...r, parent: raw.parent_id, can: { ...r.can, pin: r.can.pin && !raw.parent_id } }))[0]!, n: done.at(-1)!.results[0]?.n ?? 0 };
+  return sent(c, raw, done.at(-1)!.results[0]?.n);
 }
+/** 回給他看的那一則（回覆單獨一則時也要列得出來，所以先當成主留言整理）。 */
+const sent = async (c: Ctx, r: Raw, n = 0): Promise<{ row: CommentRow; n: number }> =>
+  ({ row: (await rowsOf(c, [{ ...r, parent_id: null }])).map((x) => ({ ...x, parent: r.parent_id, can: { ...x.can, pin: x.can.pin && !r.parent_id } }))[0]!, n });
 const insert = (c: Ctx, r: Raw, net: string): Stmt =>
   st(
     c.db,

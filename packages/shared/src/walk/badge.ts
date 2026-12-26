@@ -37,7 +37,7 @@ export const BADGE_KINDS = {
   series_done: { label: "學完指定系列裡的幾門課", unit: "門", group: "progress", about: "", target: "series" },
 } as const satisfies Record<string, Kind>;
 export type BadgeKind = keyof typeof BADGE_KINDS;
-export const badgeKind = (k: string): Kind | null => (BADGE_KINDS as Record<string, Kind>)[k] ?? null;
+export const badgeKind = (k: string): Kind | null => (Object.hasOwn(BADGE_KINDS, k) ? (BADGE_KINDS as Record<string, Kind>)[k]! : null);
 export const BADGE_UNITS = ["堂", "門", "天", "分鐘", "次", "個", "份", "人", "種", "支"] as const;
 
 /** 用到就記一次的功能（代碼不可以改：會員已經拿到的徽章認得它）。 */

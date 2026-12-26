@@ -11,13 +11,21 @@ export function readRange(h: string | null, size: number): { from: number; to: n
   const to = m[1] && m[2] ? Math.min(size - 1, Number(m[2])) : size - 1;
   return from >= size || to < from ? "bad" : { from, to };
 }
+/** 網頁、程式這一類：在我們的網址打開會當成我們自己的頁面來跑，所以一律變成下載。 */
+const PAGE = /^(?:text\/(?:html|xml|javascript|ecmascript)|application\/(?:xhtml\+xml|xml|javascript|ecmascript))\b/i;
+/** 其他種類照常打開，但是裡面的程式不准跑（SVG 圖片可以藏程式）。瀏覽器的 PDF 閱讀器遇到 sandbox 會打不開，它本來就碰不到我們的網站，不用加。 */
+export function typed(type: string, how = ""): Record<string, string> {
+  if (PAGE.test(type)) return { "content-type": "application/octet-stream", "content-security-policy": "sandbox", "content-disposition": how.replace(/^inline/, "attachment") || "attachment" };
+  return { "content-type": type, ...(/^application\/pdf(?:\s*;[^,]*)?$/i.test(type) ? {} : { "content-security-policy": "sandbox" }), ...(how ? { "content-disposition": how } : {}) };
+}
 /** 找不到檔案回 null。type 不給＝用存檔時記的。 */
 export async function sendFile(c: Ctx, key: string, headers: Record<string, string>, type?: string): Promise<Response | null> {
   const env: Env = c.env;
   const head = await env.MEDIA.head(key);
   if (!head) return null;
   const size = head.size;
-  const base = { "content-type": type || head.httpMetadata?.contentType || "application/octet-stream", "accept-ranges": "bytes", "x-content-type-options": "nosniff", etag: `"${head.etag}"`, ...headers };
+  const { "content-disposition": how, ...more } = headers;
+  const base = { ...typed(type || head.httpMetadata?.contentType || "application/octet-stream", how), "accept-ranges": "bytes", "x-content-type-options": "nosniff", etag: `"${head.etag}"`, ...more };
   const r = readRange(c.req.headers.get("range"), size);
   if (r === "bad") return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
   if (c.req.method === "HEAD") return new Response(null, { headers: { ...base, "content-length": String(size) } });

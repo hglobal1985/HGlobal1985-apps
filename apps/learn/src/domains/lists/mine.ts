@@ -36,7 +36,7 @@ async function room(c: Ctx): Promise<ListQuota> {
 async function thing(c: Ctx, v: unknown): Promise<TileRef> {
   const r = (v ?? {}) as Partial<TileRef>;
   if (!isTileKind(r.kind) || typeof r.id !== "string") return fail(400, "bad_input", "不知道要加入哪一個內容");
-  const ref: TileRef = { kind: r.kind, id: r.id, ...(typeof r.on === "string" && r.on ? { on: r.on } : {}) };
+  const ref: TileRef = { kind: r.kind, id: r.id, ...(typeof r.on === "string" && r.on && r.on.length <= 64 ? { on: r.on } : {}) };
   return (await tilesOf(c, [ref])).size ? ref : notFound("這個內容");
 }
 const addItem = (c: Ctx, list: string, r: TileRef): Stmt =>

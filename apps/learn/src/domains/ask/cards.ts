@@ -70,7 +70,7 @@ async function at(c: Ctx): Promise<At> {
   return { l, edit: reach.materials(l.course), can: await canRead(c, ready, l, papersOfAll(cat, l)) };
 }
 async function view(c: Ctx, a: At, r: Row | null): Promise<LessonCards> {
-  const [[left], room, cards] = await Promise.all([leftOf(c, userOf(c), ["cards"]), hasRoom(c), c.roster.cards([r?.by_id, r?.edit_id].filter((x): x is string => !!x))]);
+  const [[left], room, cards] = await Promise.all([leftOf(c, userOf(c), ["cards"]), hasRoom(c), c.roster.cards([r?.by_id, r?.edit_id].filter((x): x is string => !!x)).catch(() => new Map<string, { name: string }>())]);
   const stuck = r?.state === "work" && c.ms - Date.parse(r.at) > STUCK_MS;
   const points = parse<KeyPoint[]>(r?.points_json ?? null, []);
   const why = !a.can ? "還沒有逐字稿" : !c.viewer ? "登入以後就可以請 AI 做" : left!.max === 0 ? "你現在的獎銜還不能請 AI 做" : left!.left !== null && left!.left < 1 ? `今天的 ${left!.max} 次用完了，明天就會恢復` : room ? "" : REST;

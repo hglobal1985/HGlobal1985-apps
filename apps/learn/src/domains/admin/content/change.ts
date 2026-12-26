@@ -98,6 +98,7 @@ export async function changeContent(c: Ctx): Promise<LibDone> {
       });
     }
     case "short":
+      if (b.short !== null && typeof b.short !== "boolean") return fail(400, "bad_input", "請選是不是短影音");
       return eachCard(c, list, b.short === null ? "短影音改回自動判斷" : b.short ? "標成短影音" : "標成不是短影音", (g) => {
         const touch = g.lessons.filter((x) => x.lesson!.media);
         const on = new Set(touch.map((x) => x.lesson!.id));

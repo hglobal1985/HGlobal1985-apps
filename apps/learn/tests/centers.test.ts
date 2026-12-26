@@ -124,6 +124,15 @@ test("海報：沒有日期的剛傳的在前，課程海報日期照課程；�
   const c2 = (await send(w, "president", "POST", "/centers/u1/photos/cover", png(4))).body.photo;
   await w.as("president").put("/centers/u1/photos/order", { ids: [c2.id, c1.id] });
   assert.deepEqual((await later(w, "guest")).covers.map((x) => x.src), [c2.pic.src, c1.pic.src]);
+  // 封面放了短片：刪掉時短片檔也一起進回收桶，復原就一起拿回來
+  const clip = await w.as("president").raw(`/api/v3/photos/${c2.id}/video?seconds=5`, { method: "PUT", headers: { "content-type": "video/mp4" }, body: png(5) as BodyInit });
+  assert.equal(clip.status, 200);
+  const bin = () => (w.env.DB.raw.prepare("SELECT key FROM file_trash WHERE reason = 'deleted'").all() as { key: string }[]).filter((x) => x.key.endsWith(".mp4")).length;
+  const drop = (await w.as("president").del(`/centers/u1/photos/${c2.id}`)).body;
+  await w.drain();
+  assert.equal(bin(), 1);
+  await w.as("president").post(`/undo/${drop.undo.id}`);
+  assert.deepEqual([bin(), (await later(w, "guest")).covers[0]!.src], [0, c2.pic.src]);
   assert.equal((await w.as("president").put("/centers/u1/info", { shownName: "一中心" })).status, 403, "名字只有總部能改");
   await w.as("secretary").put("/centers/u1/info", { shownName: "一中心" });
   const p = await later(w, "guest");

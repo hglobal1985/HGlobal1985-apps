@@ -54,7 +54,7 @@ export async function personPage(c: Ctx): Promise<PersonPage | { items: LessonRo
   const all = pics(faces, wholes, card, person);
   return {
     who: { ...(card ?? stranger(person!)), ...saysOf(card, person, ranks), avatar: all[0]?.url ?? null },
-    person: person?.id ?? null, joined, me: joined && me?.id === card.id, faces: all, photos: !!person && mayPhoto(who, me?.id, reach.any), follow, cloud, total: list.length,
+    person: person?.id ?? null, joined, me: joined && me?.id === card.id, faces: all, photos: !!person && mayPhoto(who, me?.id, reach), follow, cloud, total: list.length,
     path: pathOf(card, person),
     ...pageOf(g, list, ""),
   };

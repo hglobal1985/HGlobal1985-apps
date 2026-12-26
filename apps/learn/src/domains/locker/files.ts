@@ -159,8 +159,8 @@ export async function grabAgain(c: Ctx): Promise<{ ok: true }> {
 /** PUT /locker/files/:id/thumb（內文是 JPEG）：影片太大、伺服器抓不到畫面時，由主人的畫面送一張來。已經有的不換。 */
 export async function sendThumb(c: Ctx): Promise<{ thumb: string | null }> {
   const r = await fileHere(c);
-  const data = await c.req.arrayBuffer();
-  if (realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength))) !== "jpeg" || data.byteLength > 2 * 1024 * 1024) return fail(400, "bad_image", "縮圖要是 2 MB 以內的 JPEG");
+  const data = await c.bytes(2, "縮圖要是 2 MB 以內的 JPEG");
+  if (realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength))) !== "jpeg") return fail(400, "bad_image", "縮圖要是 2 MB 以內的 JPEG");
   if (r.hash && !(await blobOf(c, r.hash))?.thumb_key) await setThumb(c, r.hash, data);
   return { thumb: (await shown(c, [r.id]))[0]?.thumb ?? null };
 }
@@ -174,8 +174,9 @@ export async function publishFile(c: Ctx): Promise<{ undo: UndoInfo; path: strin
   if (r.kind !== "image") return fail(400, "not_image", "只有照片可以上架");
   if (kind === "schedule" && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return fail(400, "bad_month", "請選是哪個月的課表");
   if (!unit || !(await mayPublish(c, c.me, unit))) return fail(403, "forbidden", "你沒有這個中心的管理權限");
-  const pub = await publishOne(c, c.me.id, { kind, unit_id: unit, month, file_id: r.id });
+  // 中心名稱先查好再上架：上架以後才查不到，前台會以為沒有成功、再上架一次。
   const [name, cat] = await Promise.all([unitName(c, unit), c.catalog()]);
+  const pub = await publishOne(c, c.me.id, { kind, unit_id: unit, month, file_id: r.id });
   const text = `${offerTitle({ kind, month, happened_on: r.happened_on }, name)}已上架`;
   const u = undoable(c, "locker.publish", text, pub);
   await write(c.db, [u.stmt, closeOffers(c, r.id, kind)]);

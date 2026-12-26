@@ -100,11 +100,25 @@ export function socialEmbed(urls: (string | null)[], isVideo: boolean): string |
 
 const HEADERS = { accept: "text/html,application/xhtml+xml", "user-agent": "Mozilla/5.0 (compatible; HglobalLearnBot/1.0)", "accept-language": "zh-TW,zh;q=0.9,en;q=0.8" };
 const PHONE = { ...HEADERS, "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" };
+/** 伺服器可以去連的網址；http＝沒有加密的舊網站也可以，其他的檢查一樣。 */
+const reach = (x: string, http: boolean): URL | null => (http && /^http:/i.test(x) ? publicUrl(x.replace(/^http:/i, "https:")) && new URL(x) : publicUrl(x));
 /** 轉址到哪裡；不是公開網站就不跟。 */
-const nextOf = (res: Response, from: URL): URL | null => {
+const nextOf = (res: Response, from: URL, http = false): URL | null => {
   const to = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-  return to && URL.canParse(to, from) ? publicUrl(new URL(to, from).toString()) : null;
+  return to && URL.canParse(to, from) ? reach(new URL(to, from).toString(), http) : null;
 };
+
+/** 抓公開網站上的一個檔案（預覽圖）、一個網頁：轉址最多跟四次，每一次都重新檢查；轉到不是公開的網站就不抓，回 null。 */
+export async function openPublic(input: string | null | undefined, init: RequestInit = {}, http = false): Promise<Response | null> {
+  let u = reach(String(input ?? ""), http);
+  for (let hop = 0; u && hop <= 4; hop++) {
+    const res = await net.fetch(u.toString(), { ...init, redirect: "manual" });
+    if (res.status < 300 || res.status >= 400) return res;
+    await res.body?.cancel().catch(() => undefined);
+    u = nextOf(res, u, http);
+  }
+  return null;
+}
 
 /** Canva 對機器人只給宣傳頁；改用它官方公開的 oEmbed 讀設計的名稱和縮圖（短網址先問它轉到哪一個設計）。 */
 async function canva(input: URL, signal: AbortSignal): Promise<PageInfo> {
@@ -121,22 +135,24 @@ async function youtube(id: string, signal: AbortSignal): Promise<PageInfo> {
   const j = o.ok ? ((await o.json().catch(() => null)) as { title?: string } | null) : null;
   return { ...NONE, ok: !!j, title: clean(j?.title ?? null), image: youtubeThumb(id), video: true };
 }
-/** 一般網頁讀到 </head> 就夠；Facebook、Instagram 的影片長度寫在後面，讀到為止。 */
-async function readPage(res: Response, social: boolean): Promise<string> {
+/** 網頁的內容，最多讀 max 個位元組就停；enough＝讀到這個就夠了。 */
+export async function readSome(res: Response, max: number, enough?: RegExp): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return "";
   const dec = new TextDecoder("utf-8", { fatal: false });
   let out = "";
-  for (let n = 0; n < MAX; ) {
+  for (let n = 0; n < max; ) {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.length;
     out += dec.decode(value, { stream: true });
-    if (social ? /"playable_duration_in_ms":\d+|"video_duration":[\d.]+/.test(out) : /<\/head>/i.test(out)) break;
+    if (enough?.test(out)) break;
   }
   await reader.cancel().catch(() => undefined);
   return out;
 }
+/** 一般網頁讀到 </head> 就夠；Facebook、Instagram 的影片長度寫在後面，讀到為止。 */
+const readPage = (res: Response, social: boolean): Promise<string> => readSome(res, MAX, social ? /"playable_duration_in_ms":\d+|"video_duration":[\d.]+/ : /<\/head>/i);
 
 /** 讀一個網址；連不上、太慢、不是網頁都回「沒讀到」，不丟錯誤。 */
 export async function pageInfo(input: string | URL): Promise<PageInfo> {

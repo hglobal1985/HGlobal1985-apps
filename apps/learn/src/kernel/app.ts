@@ -193,16 +193,28 @@ export class App {
 
 /** 權限（docs/new/02-伺服器.md「誰可以用」）。會員中心沒有回答＝「暫時不知道」，請前台等一下再送，不可以說成沒有權限。 */
 async function allow(c: Ctx, need: Need, calm: boolean): Promise<void> {
-  if (need === "guest") return c.unknown && c.writes && !calm ? busy() : undefined;
+  if (need === "guest") {
+    if (c.unknown && c.writes && !calm) return busy();
+    return c.writes ? notTooFast(c, calm) : undefined;
+  }
   if (!c.viewer) return c.unknown ? busy() : fail(401, "login_required", "請先登入");
   const admin = need === "editor" || need === "super" || need.startsWith("page:");
   if (c.viewer.unsure && (admin || c.writes) && !calm) return busy();
-  if (c.writes && c.env.RL_WRITE && !(await c.env.RL_WRITE.limit({ key: c.viewer.id })).success) return fail(429, "too_fast", "動作太快了，請過一分鐘再試");
+  if (c.writes) await notTooFast(c, calm);
   if (need === "member") return;
   if (c.viewer.needsSetup) return fail(403, "needs_setup", "請先填好基本資料");
   if (need === "ready") return;
   const ok = need === "super" ? isSuper(c.viewer) : need === "editor" ? (await c.reach()).any : canPage(c.viewer, need.slice(5));
   if (!ok) fail(403, "forbidden", "你沒有使用這個功能的權限");
+}
+
+/**
+ * 一分鐘最多送幾次。登入的人照會員算；畫面在背景自己送的（看了什麼、看幾秒）另外算，不會害他真的按的不能用。
+ * 沒登入的照網路位址算，上限放寬很多：活動會場、電信業者常常是很多人共用同一個。
+ */
+async function notTooFast(c: Ctx, calm: boolean): Promise<void> {
+  const [by, who] = c.viewer ? [c.env.RL_WRITE, c.viewer.id] : [c.env.RL_GUEST, c.ip];
+  if (by && !(await by.limit({ key: calm ? `${who}~` : who })).success) return fail(429, "too_fast", "動作太快了，請過一分鐘再試");
 }
 
 /** 前台畫面出錯時自己送來的，和伺服器的錯誤記在同一張表。 */

@@ -3,7 +3,7 @@
  * 順序：這種身分看得到、範圍和獎銜都符合才能報名（指定邀請制不看獎銜，在 gate 裡）→ 有原價、或沒有邀請碼的指定邀請制等審核，其他當下開通。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type Stmt, many, row, rows, run, st, write } from "../../kernel/db.ts";
+import { type Stmt, many, row, rows, st, write } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
 import { fail, notFound, randomText } from "../../kernel/http.ts";
 import { queued } from "../../kernel/jobs.ts";
@@ -57,22 +57,27 @@ export async function joinPage(c: Ctx): Promise<JoinPage> {
   };
 }
 
-/** 邀請碼對不對：不分大小寫、不管前後空白；連錯五次停十分鐘，對了歸零。回來的那一句要放進同一個 batch。 */
+/**
+ * 邀請碼對不對：不分大小寫、不管前後空白；連錯五次停十分鐘，對了歸零。回來的那一句要放進同一個 batch。
+ * 先把這一次算進去再比對，同時送好幾個也一樣只有五次。
+ */
 async function checkCode(c: Ctx, x: Course, code: string): Promise<Stmt> {
-  const [[had], [want]] = await many<[{ fails: number; until: string | null }, { code: string }]>(
+  const [[want], [now]] = await many<[{ code: string }, { fails: number }]>(
     c.db,
-    st(c.db, "SELECT fails, until FROM code_tries WHERE member_id = ? AND course_id = ?", c.me.id, x.id),
     st(c.db, "SELECT invite_code AS code FROM courses WHERE id = ?", x.id),
+    st(
+      c.db,
+      `INSERT INTO code_tries (member_id, course_id, fails, until) VALUES (?1, ?2, 1, NULL) ON CONFLICT(member_id, course_id) DO UPDATE SET
+        fails = CASE WHEN until <= ?3 THEN 1 ELSE fails + 1 END,
+        until = CASE WHEN until > ?3 THEN until WHEN until IS NULL AND fails + 1 >= ${FAILS} THEN ?4 END RETURNING fails`,
+      c.me.id, x.id, c.now, iso(c.ms + REST),
+    ),
   );
   if (!want?.code) return fail(400, "no_code", "這門課沒有設定邀請碼，請直接按「沒有邀請碼」，會有人幫你審核");
-  if (had?.until && had.until > c.now) return fail(429, "code_locked", "邀請碼打錯太多次，請 10 分鐘後再試");
-  if (code.toLowerCase() !== want.code.trim().toLowerCase()) {
-    const fails = (had?.until ? 0 : (had?.fails ?? 0)) + 1;
-    const stop = fails >= FAILS;
-    await run(c.db, "INSERT INTO code_tries (member_id, course_id, fails, until) VALUES (?, ?, ?, ?) ON CONFLICT(member_id, course_id) DO UPDATE SET fails = excluded.fails, until = excluded.until", c.me.id, x.id, stop ? 0 : fails, stop ? iso(c.ms + REST) : null);
-    return fail(stop ? 429 : 403, stop ? "code_locked" : "code_wrong", stop ? "邀請碼連續打錯 5 次，請 10 分鐘後再試" : `邀請碼不對，還可以再試 ${FAILS - fails} 次`);
-  }
-  return st(c.db, "DELETE FROM code_tries WHERE member_id = ? AND course_id = ?", c.me.id, x.id);
+  const fails = now?.fails ?? 1;
+  if (fails > FAILS) return fail(429, "code_locked", "邀請碼打錯太多次，請 10 分鐘後再試");
+  if (code.toLowerCase() === want.code.trim().toLowerCase()) return st(c.db, "DELETE FROM code_tries WHERE member_id = ? AND course_id = ?", c.me.id, x.id);
+  return fail(fails === FAILS ? 429 : 403, fails === FAILS ? "code_locked" : "code_wrong", fails === FAILS ? "邀請碼連續打錯 5 次，請 10 分鐘後再試" : `邀請碼不對，還可以再試 ${FAILS - fails} 次`);
 }
 
 /** POST /orders { course, code? } */

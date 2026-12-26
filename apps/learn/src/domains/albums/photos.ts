@@ -61,9 +61,9 @@ export async function newPhoto(b: Base, by: string, data: ArrayBuffer, o: { kind
 }
 /** 整列抄起來（復原用）。 */
 export const wholePhotos = (b: Base, ids: readonly string[]): Promise<Record<string, string | number | null>[]> => rows(b.db, `SELECT * FROM photos WHERE id IN (${marks(ids.length)})`, ...ids);
-/** 復原：照片放回原本的位置，圖從回收桶拿出來。 */
+/** 復原：照片放回原本的位置，圖和短片從回收桶拿出來。 */
 export function putBackPhotos(b: Base, list: readonly Record<string, string | number | null>[]): (Stmt | null)[] {
-  return [...list.map((r) => st(b.db, `INSERT OR IGNORE INTO photos (${Object.keys(r).join(", ")}) VALUES (${marks(Object.keys(r).length)})`, ...Object.values(r))), keepImages(b, list.map((r) => String(r.file_key)))];
+  return [...list.map((r) => st(b.db, `INSERT OR IGNORE INTO photos (${Object.keys(r).join(", ")}) VALUES (${marks(Object.keys(r).length)})`, ...Object.values(r))), keepImages(b, list.flatMap((r) => [String(r.file_key), r.video_key as string | null]))];
 }
 /** 照這個順序排；沒寫到的留在後面。 */
 export const orderPhotos = (b: Base, kind: PhotoKind, target: string, use: PhotoUse, ids: readonly string[]): Stmt[] =>

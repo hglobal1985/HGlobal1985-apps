@@ -41,8 +41,11 @@
     { "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Gate" },
     { "binding": "GUARD_ADMIN", "service": "hglobal-guard", "entrypoint": "Settings" }
   ],
-  // 每位會員一分鐘最多寫幾次（擋住壞掉的畫面一直重送；正常操作碰不到）。
-  "ratelimits": [{ "name": "RL_WRITE", "namespace_id": "3001", "simple": { "limit": 150, "period": 60 } }],
+  // 每位會員一分鐘最多寫幾次（擋住壞掉的畫面一直重送；正常操作碰不到）。沒登入的照網路位址算：活動會場很多人共用同一個，所以放寬。
+  "ratelimits": [
+    { "name": "RL_WRITE", "namespace_id": "3001", "simple": { "limit": 150, "period": 60 } },
+    { "name": "RL_GUEST", "namespace_id": "3002", "simple": { "limit": 1200, "period": 60 } }
+  ],
   // 後台手動設定的變數（MUX_SIGNING_KEY_ID、CF_ACCOUNT_ID…）部署時留著。會變的（GIT_SHA、CLOSED、PREVIEW）由部署腳本每次明確寫入。
   "keep_vars": true,
   "vars": { "EMAIL_FROM": "noreply@learn.hglobal1985.com", "CF_ZONE_ID": "1c9558ed07ec981a87ff0f9a005ec9c4", "LINE_BOT_ID": "@113kwmli" },

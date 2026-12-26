@@ -51,7 +51,7 @@ export async function publish(desk: Desk, how: { quiet?: boolean; onMade?: (cour
   if (bad.length) return tellProblems(desk, bad), false;
   desk.busy.set(true);
   try {
-    const r = await api<Published>("POST", desk.fresh ? "/studio/courses" : `/studio/courses/${desk.id}/publish`, { edits, keep: [] });
+    const r = await api<Published>("POST", desk.fresh ? "/studio/courses" : `/studio/courses/${desk.id}/publish`, { edits, keep: [], ...(desk.fresh ? { id: desk.tag } : {}) });
     desk.problems.set([]);
     desk.clashes.set(null);
     if (desk.fresh) desk.forget();

@@ -2,13 +2,12 @@
  * 存進來以後在背景補的：照片壓小、影片長度和縮圖、連結的標題和預覽圖、照片上印的日期。
  * locker_files.todo 一個字一樣（save.ts 的 Todo）；做好就拿掉，最多試三次，補不到就算了，檔案照樣能看。
  */
-import { publicUrl, pageInfo } from "../../kernel/webpage.ts";
+import { openPublic, publicUrl, pageInfo } from "../../kernel/webpage.ts";
 import { type SqlValue, exifDate, httpsUrl, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, rows, run, write } from "../../kernel/db.ts";
 import { HttpError, randomText } from "../../kernel/http.ts";
 import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
-import { net } from "../../kernel/net.ts";
 import { AiStopped, hasRoom } from "../ai/gate.ts";
 import { putBlob, setThumb } from "../files/blobs.ts";
 import { FRAME_SEC, frameAt } from "../media/frame.ts";
@@ -88,9 +87,7 @@ async function stamp(b: Base, r: Work): Promise<void> {
 
 /** 把外面的圖抓回來做成縮圖；抓不到、不是圖回 null。 */
 export async function picFrom(b: Base, url: string | null | undefined): Promise<ArrayBuffer | null> {
-  const u = publicUrl(url);
-  if (!u) return null;
-  const res = await net.fetch(u.toString(), { headers: { accept: "image/*" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await openPublic(url, { headers: { accept: "image/*" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res?.ok || !/^image\//i.test(res.headers.get("content-type") ?? "") || Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) return void (await res?.body?.cancel().catch(() => undefined)), null;
   const data = await res.arrayBuffer();
   return data.byteLength && data.byteLength <= MAX_BYTES ? smallPic(b.env, data, res.headers.get("content-type") ?? "").catch(() => null) : null;
@@ -105,7 +102,7 @@ async function linkPic(b: Base, r: Work, data: ArrayBuffer): Promise<void> {
 /** 連結的標題、預覽圖、影片長度。主人自己取過名字的不改。 */
 async function look(b: Base, r: Work, t: Tools): Promise<void> {
   const u = httpsUrl(r.url);
-  if (!u) return;
+  if (!u || !publicUrl(u.href)) return;
   const named = r.name !== linkTitle(kindOfUrl(u), u);
   const video = videoLink(u.href) ? await findVideo(b, u.href).catch((e) => (e instanceof HttpError && e.status < 500 ? null : Promise.reject(e))) : null;
   if (video) {
