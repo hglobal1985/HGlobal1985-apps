@@ -30,7 +30,7 @@ export type Pool = {
   traded(i: number, j: number): void;
   /** 第一支的播放器有回應了。 */
   first(): void;
-  /** iPhone：旁邊的播放器都有影片了，這時候點一下，每一個都拿得到聲音許可。 */
+  /** iPhone：四個播放器都有回應了，這時候點一下，每一個都拿得到聲音許可。 */
   primed(): boolean;
   /** 手指往那邊拖了（1＝下一支、-1＝上一支、0＝沒有要換）：那一支先在後面靜音動起來，滑過去就已經在播。 */
   roll(d: number): void;
@@ -130,15 +130,14 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
   const tidy = () => {
     for (const s of seats) {
       if (s === cur || kept.has(s) || !s.p.reel) continue;
-      // 還沒拿到聲音許可的讓它載完：有影片在裡面，下次他點的時候才拿得到。
-      if (IOS && s.p.kind === "yt" && !s.p.may() && !s.p.ready()) continue;
-      if (IOS && s.p.kind === "yt") s.p.pause();
+      if (IOS && s.p.kind === "yt") s.p.park(); // 不拆：許可是跟著播放器的
       else s.p.drop();
     }
     seats.forEach(put);
   };
+  const open = () => seats.filter((s) => s.p.kind === "yt");
   /** iPhone 上他還沒點過，YouTube 播放器也還沒開滿。 */
-  const early = () => IOS && cur?.p.kind === "yt" && !strict("yt") && seats.filter((s) => s.p.kind === "yt").length < room();
+  const early = () => IOS && cur?.p.kind === "yt" && !strict("yt") && open().length < room();
   /** 接下來要準備的，照順序。 */
   const wanted = (more: boolean): [number, Reel][] => {
     const list: [number, Reel][] = [];
@@ -188,7 +187,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       at = i;
       const s = r && (holding(r) ?? seat(r, i, true)!);
       const ready = !s || (s.p.reel?.id === r?.id && s.p.ready());
-      if (old && old !== s) old.p.pause(), (old.t = now());
+      if (old && old !== s) old.p.park(), (old.t = now());
       if (rolling === s) rolling = null;
       else stopRoll();
       cur = s;
@@ -203,7 +202,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       return s?.p ?? null;
     },
     ahead(more) {
-      let left = (busy(), rush() ? 4 : early() ? 3 : quick ? 2 : 1) - busy();
+      let left = (busy(), rush() ? 4 : early() ? 2 + open().filter((s) => s.p.awake()).length : quick ? 2 : 1) - busy();
       if (cur && !cur.p.ready() && !quick && !(early() && soon)) return;
       kept = new Set(seats.filter(near));
       for (const [i, r] of wanted(more && !saving())) {
@@ -224,7 +223,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
         left--;
       }
       // 他點得太早，播放器還沒開滿：補一個放著，下次他點的時候一起拿許可。
-      if (more && left > 0 && strict("yt") && seats.filter((s) => s.p.kind === "yt").length < room()) {
+      if (more && left > 0 && strict("yt") && open().length < room()) {
         const i = at + AHEAD + 1;
         const r = reelAt(i);
         if (r && kindOf(r) === "yt") {
@@ -250,9 +249,10 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     },
     first() {
       soon = performance.now() < SOON_MS;
-      if (soon && early()) setTimeout(() => out.ready(cur!.p), 300);
+      // 四個播放器都要在他點以前有回應，才都拿得到聲音許可；一次最多兩個一起開，不讓手機忙不過來。
+      if (soon) for (const ms of [300, 800, 1300, 1800]) setTimeout(() => cur && early() && out.ready(cur.p), ms);
     },
-    primed: () => !IOS || cur?.p.kind !== "yt" || seats.filter((s) => s.p.kind === "yt" && s.p.ready()).length >= room(),
+    primed: () => !IOS || cur?.p.kind !== "yt" || open().filter((s) => s.p.awake()).length >= room(),
     roll(d) {
       const s = (d && seats.find((x) => kept.has(x) && x.i === at + d)) || null;
       if (s === rolling) return;

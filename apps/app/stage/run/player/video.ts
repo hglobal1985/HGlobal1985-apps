@@ -215,6 +215,8 @@ export function video(box: HTMLElement, out: Report): Player {
       if (el.readyState < 3) out.wait(p, true);
       go();
     },
+    park: () => p.pause(),
+    awake: () => true,
     pause() {
       want = moving = rolling = false;
       el.pause();

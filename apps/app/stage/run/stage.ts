@@ -48,6 +48,8 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const live = () => shown || behind;
   let began = false;
   let hinted = false;
+  /** 他指定要看的那一支（分享連結、從別頁點的）：再慢也不換人。 */
+  let pin = "";
   /** 這一支播完幾輪了。 */
   let laps = 0;
   let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
@@ -131,7 +133,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
         began = true;
-        setTimeout(() => ((hinted = true), showSound()), 2500); // 等旁邊的播放器都好了再請他點（少一個就少一支能先準備），最多等 2.5 秒
+        setTimeout(() => ((hinted = true), showSound()), 1500); // 等四個播放器都有回應再請他點，最多等 1.5 秒
         more();
         performance.mark("hg:play");
         app.start();
@@ -270,8 +272,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const ord = order({
     ...{ fd, dk, pl, tr, nt, step, reel: reelAt, touching: () => fingers.touching() },
     busy: () => !live() || tk.on() || g.asking || g.paused || fingers.touching() || dk.moving(),
-    opening: () => !began && !boot.spot && !fd.asked(),
-    again: () => enter(0, 0),
+    opening: () => !began,
+    asked: () => reelAt(dk.at())?.id === pin,
+    again: () => enter(dk.at(), 0),
   });
 
   const pause = () => {
@@ -419,6 +422,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     opened = true;
     const spot = boot.spot;
     if (spot) dk.reset(spot.i);
+    if (spot || fd.asked()) pin = fd.items[dk.at()]?.id ?? "";
     if (fd.items.length) enter(spot?.i ?? 0, 0, spot?.sec);
     else if (boot.feed?.lost) fd.lost();
     else fd.reload();
@@ -473,7 +477,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     patch: (target, c) => bt.change(target, c),
     go(id) {
       const i = fd.items.findIndex((e) => e.id === id);
-      if (i >= 0 && i !== dk.at()) enter(i, 0);
+      if (i >= 0 && i !== dk.at()) (pin = id), enter(i, 0);
     },
     pause,
     resume,

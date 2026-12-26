@@ -9,6 +9,8 @@ export type Player = {
   load(r: Reel, play: boolean, sec?: number): void;
   play(): void;
   pause(): void;
+  /** 他滑走了：停住。還在找影片的讓它找完，找到了自己會停著等，滑回來就能播。 */
+  park(): void;
   /** 還沒輪到它，先在後面靜音動起來（手指開始往它那邊滑）；false＝沒有要換，再停住。 */
   roll(on: boolean): void;
   /** 停在那裡等很久了：靜音動一下再停住，確定它還活著；不動的趁還沒輪到它，在後面重新載。 */
@@ -21,6 +23,8 @@ export type Player = {
   bless(): void;
   /** 拿到許可了（只有 iPhone、iPad 要）。沒拿到的只能靜音播。 */
   may(): boolean;
+  /** 有回應了：這時候點一下，拿得到許可。 */
+  awake(): boolean;
   /** 他在看，可是沒在動：這時候點一下是叫它播，不是暫停。 */
   stuck(): boolean;
   /** 停著不動：再叫它播一次（第幾次）。 */

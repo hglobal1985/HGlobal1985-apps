@@ -77,8 +77,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let ran = false;
   let len = 0;
   let tries = 0;
-  /** 這個播放器拿到過影片的資料了沒：還沒有的，點了也拿不到許可。 */
-  let fed = false;
+  /** 資料什麼時候來的。 */
+  let cameAt = 0;
   let at = 0;
   let from = 0;
   let sized = false;
@@ -117,7 +117,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     mine = true;
     loadAt = now();
     got = 0;
-    blessed = fed = false; // 許可是跟著播放器的，新的要重新要
+    blessed = false; // 許可是跟著播放器的，新的要重新要
     greet();
   };
   const hush = () => {
@@ -207,16 +207,17 @@ export function youtube(box: HTMLElement, out: Report): Player {
     send("loadVideoById", { videoId: vid(), startSeconds: start + from });
     dig();
   };
-  /** 資料一直沒來：先用同一個播放器重新載，再不行就換一個新的。後面排隊等著準備的也才不會被它擋住。 */
+  /** 重新載：先用同一個播放器，再不行才換新的。拿到聲音許可的多試兩次，換了就變靜音。 */
+  const again = () => (++tries <= (blessed ? 3 : 1) && heard && !reuseBad() ? swap() : fresh());
+  /** 資料一直沒來：重新載。後面排隊等著準備的也才不會被它擋住。 */
   const dig = (least = 300) => {
     clearTimeout(late);
     if (!IOS) return;
     late = window.setTimeout(() => {
-      if (!f || !r || moving || cued || idle || last === PLAYING || (last === WAITING && at >= start - 1) || tries > 1) return;
+      if (!f || !r || moving || cued || idle || last === PLAYING || (last === WAITING && at >= start - 1) || tries > (blessed ? 3 : 1)) return;
       if (document.hidden) loadAt = now();
       if (!heard || document.hidden || now() - loadAt < patience()) return dig(1000);
-      if (++tries > 1 || reuseBad()) fresh();
-      else swap();
+      again();
     }, Math.max(least, patience() * (tries ? 1.5 : 1) - (now() - loadAt)));
   };
   /** 還沒輪到它：真的動了就停住等著。 */
@@ -244,8 +245,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
     const was = last;
     last = s;
     const came = s === PLAYING || (s === WAITING && at >= start - 1 && at > 0);
-    fed ||= came;
     if (came && loadAt) {
+      cameAt = now();
       if (!document.hidden) usual = usual ? usual * 0.7 + (now() - loadAt) * 0.3 : now() - loadAt;
       loadAt = 0;
     }
@@ -392,6 +393,11 @@ export function youtube(box: HTMLElement, out: Report): Player {
       want = moving = rolling = beating = false;
       halt();
     },
+    park() {
+      if (!IOS || cued || moving || idle) return p.pause();
+      if (want) send("mute");
+      want = rolling = beating = false;
+    },
     beat() {
       if (want || rolling || beating || !cued) return;
       beating = true;
@@ -430,9 +436,10 @@ export function youtube(box: HTMLElement, out: Report): Player {
       applySound();
     },
     may: () => !IOS || blessed,
+    awake: () => heard,
     bless() {
       if (!heard) return; // 它還沒回應，聽不到：下一次點再要
-      blessed ||= fed;
+      blessed = true; // 影片還沒來也算（真的 iPad，兩次都有聲音）
       send("unMute");
       send("mute");
       if (!want) return;
@@ -446,6 +453,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       send("playVideo");
     },
     rebuild() {
+      // 還在找影片（太久沒來由 dig 重新載）、影片剛到還沒動：再等一下，現在重來就白等了。
+      if (IOS && heard && (loadAt ? now() - loadAt < patience() : now() - cameAt < DEAF_MS)) return;
       // 沿用同一個播放器卻換不過來：這台手機今天先別再沿用。
       if (IOS && !mine) remember(REUSE_KEY, String(Date.now() + 86400_000));
       from = Math.max(0, at - start);
@@ -454,8 +463,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       base = start + from;
       soundAt = 0;
       out.bare(p);
-      // 拿到聲音許可的先留著重新載，換新的會變成靜音；載過還是不行才換。
-      if (IOS && blessed && heard && !tries++ && !reuseBad()) return swap();
+      if (IOS && blessed) return again();
       fresh();
     },
     rich: () => got >= at + RICH_SEC,

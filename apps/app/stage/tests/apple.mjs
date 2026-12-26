@@ -1,7 +1,7 @@
 /**
  * 假的「蘋果上的 YouTube」：把在真的 iPad 上量到的毛病照樣做一份，才測得到自己救回來的那幾條路（真的 iPad 不會每次都出毛病）。
  *
- * - 聲音許可跟著播放器，只有「點一下」那一刻、裡面已經有影片的才拿得到；沒拿到就開聲音會停住，靜音再「停、播」才會動。
+ * - 聲音許可跟著播放器，只有「點一下」那一刻才拿得到（影片還沒來也可以）；沒拿到就開聲音會停住，靜音再「停、播」才會動。
  * - 有的影片第一次載，資料永遠不來（不來）。
  * - 第一次看的影片，YouTube 常常要找 1～3 秒才送來（slow）；下載本身很快。
  * - 有的說「在播」、資料也有，秒數卻不動，只有重新載才好（卡死）。
@@ -41,7 +41,7 @@ function fake(bad, slow) {
     mute: () => (muted = true),
     unMute() {
       muted = false;
-      if (performance.now() - tap < 900 && loaded) may = true;
+      if (performance.now() - tap < 900) may = true;
       if (state === 1 && !may) set(2);
     },
     seekTo: (s) => ((at = s), info()),
@@ -77,11 +77,12 @@ async function apple(bad, slow = 300) {
 }
 /** 正在看的那一支，秒數真的在走。 */
 const runs = async (p, ms) => {
-  const sec = () => p.evaluate(() => window.__stage.state().sec);
+  const look = () => p.evaluate(() => [window.__stage.state().reel.id, window.__stage.state().sec]);
   for (const t = Date.now(); Date.now() - t < ms; await wait(100)) {
-    const a = await sec();
+    const [id, a] = await look();
     await wait(250);
-    if ((await sec()) - a > 0.15) return Date.now() - t;
+    const [same, b] = await look(); // 換人的時候秒數會跳，不算在動
+    if (same === id && b - a > 0.15 && b - a < 2) return Date.now() - t;
   }
   return 0;
 };
@@ -130,6 +131,25 @@ export async function appleChecks() {
       await wait(400);
     }
     ok(!(await p.st()).muted, "變靜音了");
+    return p;
+  });
+  await check("蘋果的 YouTube：正在看的找很久，先播後面已經好的，不會一直等", async (ok) => {
+    const slow = {};
+    for (const n of [3, 5, 6]) slow[await nth(n)] = 9000;
+    const p = await apple(slow);
+    ok(await runs(p, 5000), "第一支沒動");
+    await p.tap(); // 他一看到在動就點了，不等請他點的字
+    const seen = [await who(p)];
+    for (let n = 2; n < 8; n++) {
+      await p.swipe();
+      await wait(120);
+      const ms = await runs(p, 12000);
+      ok(ms && ms < 1900, `第 ${n} 支等了 ${ms || "超過 12000"} 毫秒`);
+      seen.push(await who(p));
+    }
+    ok(new Set(seen).size === 7, "有重複的");
+    ok(!(await p.st()).muted, "變靜音了");
+    ok(p.frames().length <= 6, "一直換新的播放器");
     return p;
   });
   await check("蘋果的 YouTube：第一支找很久，先播已經好的那一支", async (ok) => {
