@@ -155,6 +155,11 @@ test("系列頁、品牌頁、依類別挑", async () => {
   assert.equal(s.status, 200);
   assert.ok(s.body.courses.length > 0 && s.body.courses.every((x) => x.row));
   assert.equal((await w.as("partner").get("/series/沒有這個")).status, 404);
+  // 系列還在、只是沒有開放給他：不可以說「已經移除」；沒登入的請他登入（2026-12-27 上線那天，分享出去的系列網址）
+  const every = w.env.DB.raw.prepare("SELECT id FROM series").all() as { id: string }[];
+  const shut = await Promise.all(every.map(async (x) => (await w.as("guest").get<{ error?: { code: string; message: string } }>(`/series/${x.id}`)).body.error));
+  assert.ok(shut.some((x) => x?.code === "closed" && x.message.includes("登入")));
+  assert.ok(shut.every((x) => !x || !x.message.includes("移除")));
   const b = await w.as("partner").get<BrandPage>("/brands/b-food");
   assert.equal(b.status, 200);
   assert.ok(b.body.kinds.length > 0);

@@ -365,6 +365,7 @@ export async function makeWorld() {
   put("apps/learn/dist/_hg/stage-0.js", "1");
   put("apps/learn/.generated/front.js", "export default {}");
   // 真的那一支也放一份：抄資料的測試直接叫它
+  put("apps/app/stage/smooth/seal.ts", 'export const whyNot = () => "";\n'); // 短影音的封存在 stage/tests/seal.test.ts 測
   cpSync(join(REPO, "tools/move/pull.mjs"), join(tree, "tools/move/real-pull.mjs"));
   writeFileSync(join(root, "shim.mjs"), SHIM);
   mkdirSync(join(root, "bin"));
