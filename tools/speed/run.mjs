@@ -19,7 +19,7 @@ const only = opt("--only");
 const phones = opt("--phone") ? [opt("--phone")] : Object.keys(PHONES);
 const demo = opt("--url") ? null : await (await import("./cloud.mjs")).startSite({ port: Number(opt("--port") ?? 8824), hello: 300, cold: true });
 const site = (opt("--url") ?? demo.url).replace(/\/$/, "");
-const browser = await launch();
+const browsers = Object.fromEntries(await Promise.all(phones.map(async (who) => [who, await launch(who)])));
 const rows = [];
 
 /** 每次一支全新的手機跑一遍，取中間那一次。 */
@@ -28,7 +28,7 @@ async function item(name, f) {
     if (only && !name.includes(only)) continue;
     const got = [];
     for (let i = 0; i < RUNS; i++) {
-      const ctx = await phone(browser, who);
+      const ctx = await phone(browsers[who], who);
       try {
         got.push(await f(ctx, who));
       } catch (e) {
@@ -128,7 +128,7 @@ for (const [name, path] of [["首頁", "/home"], ["課程頁", "/night/2026"]])
     return { [`${name}：看得到內容（第一次）`]: await p.evaluate(() => performance.now()) };
   });
 
-await browser.close();
+await Promise.all(Object.values(browsers).map((b) => b.close()));
 demo?.close();
 const show = (r) => `${r.單位 === "KB" ? r.成績.toFixed(1) : Math.round(r.成績)} ${r.單位 === "KB" ? "KB" : "毫秒"}`;
 const wide = (s, n) => s + " ".repeat(Math.max(0, n - [...s].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 2 : 1), 0)));

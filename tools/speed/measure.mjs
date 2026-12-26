@@ -16,7 +16,9 @@ export const middle = (list) => {
 };
 
 /** 跟別的網站的框（YouTube）放在同一個程序裡，限速才套得到它。 */
-export const launch = () => chromium.launch({ args: ["--disable-features=IsolateOrigins,site-per-process", "--disable-site-isolation-trials", "--autoplay-policy=user-gesture-required"] });
+const SOUND = { 安卓: "document-user-activation-required", iPhone: "user-gesture-required" };
+/** 能不能有聲音照真的手機：安卓碰過這個網站就可以（YouTube 的框也算）；iPhone 每一支都要自己碰過。 */
+export const launch = (who) => chromium.launch({ args: ["--disable-features=IsolateOrigins,site-per-process", "--disable-site-isolation-trials", `--autoplay-policy=${SOUND[who]}`] });
 
 /** 一支新手機（什麼都沒存過）。 */
 export async function phone(browser, name) {
