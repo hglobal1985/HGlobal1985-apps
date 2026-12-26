@@ -72,6 +72,11 @@ test("短影音頁：先抓封面、先連影片那一頭；App 的大檔案晚�
   assert.match(reel({ feed: yt }), /preconnect" href="https:\/\/www\.youtube-nocookie\.com"/);
   assert.ok(reel({ feed: null }).includes('id="stage"'), "讀不到第一批也要有畫面");
 });
+test("短影音頁的順序：第一支在程式前面（封面早點開始抓），程式在資料前面（資料很大，不可以等它）", () => {
+  const h = reel();
+  const [first, js, data] = [h.indexOf('id="stage"'), h.indexOf('<script type="module">'), h.indexOf('id="hg-data"')];
+  assert.ok(first > 0 && first < js && js < data, [first, js, data].join("、"));
+});
 test("蘋果手機：串流的網址直接寫好；其他手機等播放程式", () => {
   const h1 = demoFeed("for", 0, undefined, true);
   h1.items.unshift(...h1.items.splice(h1.items.findIndex((e) => e.id === "r-h1"), 1));

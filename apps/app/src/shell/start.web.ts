@@ -37,5 +37,3 @@ export function start(): void {
   if (unread) badges.set((b) => ({ ...b, chat: unread }));
   startSession(boot, !!boot && isKept(boot));
 }
-/** 第一個畫面畫好了：把伺服器先畫的那一層拿掉（兩邊長一樣，換手時看不出來）。 */
-export const firstPaint = (): void => document.getElementById("hg-frame")?.remove();

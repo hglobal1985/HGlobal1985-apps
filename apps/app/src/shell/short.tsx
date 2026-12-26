@@ -7,7 +7,7 @@ import { useEffect, type ComponentType } from "react";
 import { View } from "react-native";
 import { peek, useApi, warm as ahead } from "@kit/data";
 import { go } from "@kit/layers";
-import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Loading, Screen, type LazyPart } from "@kit/ui";
+import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Screen, type LazyPart } from "@kit/ui";
 import { asksAt, atMoved, atUrl, movedPath } from "@shared/routes.ts";
 import type { At, AtKind } from "@shared/boot.ts";
 import { useSearch } from "./search.ts";
@@ -50,7 +50,7 @@ export default function ShortPage() {
   useEffect(() => {
     if (to) go(to, "replace");
   }, [to]);
-  if (to) return <Loading />;
+  if (to) return <Waiting />;
   const Page = data && PAGES[data.kind];
   if (Page) return <Page id={data.id} path={path} rest={data.rest} />;
   if (data?.kind === "pick")

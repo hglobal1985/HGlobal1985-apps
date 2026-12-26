@@ -19,7 +19,7 @@ import { Talk } from "@/features/social/talk/talk.tsx";
 import type { ShortProps } from "@/shell/short.tsx";
 import { useSearch } from "@/shell/search.ts";
 import { denied } from "./course/denied.ts";
-import { Acts, Head } from "./course/head.tsx";
+import { Acts, Head, talksOf } from "./course/head.tsx";
 import { JoinMask } from "./course/join.tsx";
 import { openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
@@ -43,7 +43,7 @@ export default function CoursePage({ id, path }: ShortProps) {
 type Sheet = { kind: "add" | "talk" | "likers"; lesson: PageLesson | null };
 function Course({ page, search }: { page: Page; search: string }) {
   const { card } = page;
-  const { sp } = useTheme();
+  const { sp, simple } = useTheme();
   const l = useLayout();
   const box = useRef<ScrollViewInstance>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -64,7 +64,10 @@ function Course({ page, search }: { page: Page; search: string }) {
     if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
     player.openLesson(x.id, { on: card.id }).catch((e: unknown) => denied(page, e));
   };
-  const toTalk = () => scrollTo(`talk-of-${card.id}`, "top");
+  const allTalk = () => go(`/course/${card.id}/comments`);
+  /** 簡單畫面：還沒有人留言就不放空的那一塊，按「留言」直接到留言頁。 */
+  const quiet = simple && !talksOf(page);
+  const toTalk = () => (quiet ? allTalk() : scrollTo(`talk-of-${card.id}`, "top"));
   const can = now?.gate.open && now.media ? now : null;
   const slot = (
     <PlayerSlot
@@ -82,7 +85,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} />;
   const head = (
     <>
-      <Head page={page} />
+      <Head page={page} onAdd={() => setSheet({ kind: "add", lesson: null })} />
       <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} onAdd={() => setSheet({ kind: "add", lesson: null })} />
       {page.can.roster ? (
         <Card bare>
@@ -91,10 +94,10 @@ function Course({ page, search }: { page: Page; search: string }) {
       ) : null}
     </>
   );
-  const talk = (
+  const talk = quiet ? null : (
     <View id={`talk-of-${card.id}`} style={{ gap: sp(10) }}>
       <Section title="留言" icon="ph-chat-circle" look="plain">
-        <Talk of={{ course: card.id }} to={card.gate.open ? spotFor(card, now) : null} why={talkShut(card)} when={() => (now ? secondNow(now.id) : null)} onSeek={seekTo(card.id)} first={5} onAll={() => go(`/course/${card.id}/comments`)} onCount={paintCount(card.id)} />
+        <Talk of={{ course: card.id }} to={card.gate.open ? spotFor(card, now) : null} why={talkShut(card)} when={() => (now ? secondNow(now.id) : null)} onSeek={seekTo(card.id)} first={simple ? 2 : 5} onAll={allTalk} onCount={paintCount(card.id)} />
       </Section>
     </View>
   );

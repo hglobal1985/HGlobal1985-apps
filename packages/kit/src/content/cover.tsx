@@ -2,6 +2,8 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import type { Pic } from "../../../shared/src/content.ts";
+import { RIBBONS } from "../../../shared/src/settings/ribbons.ts";
+import { useFront } from "../session/session.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { covers } from "../theme/tokens.ts";
 import { fitBlock } from "../ui/fit-line.ts";
@@ -57,13 +59,14 @@ export type CoverProps = {
   stats?: ReactNode;
   /** 不能看的原因：蓋上半透明的鎖。 */
   lock?: string | null;
-  /** 看到哪裡 0～1；1＝已聽完。 */
+  /** 看到哪裡 0～1；1＝看完了，左上角標「已聽完」。 */
   progress?: number;
   children?: ReactNode;
 };
 export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, children }: CoverProps) {
   const { c } = useTheme();
   const small = w < 190;
+  const mark = useFront("ribbons")?.done ?? RIBBONS.done;
   const done = progress >= 0.98;
   return (
     <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>
@@ -74,11 +77,11 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
           </Text>
         </View>
       ) : null}
-      {done ? (
+      {done && mark.on ? (
         <View style={{ position: "absolute", top: 0, left: 0, flexDirection: "row", alignItems: "center", gap: 3, borderBottomRightRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: c.success }}>
           <Icon name="checkmark" size={14} color={c.textOnAccent} />
           <Text variant="tiny" fixed style={{ color: c.textOnAccent }}>
-            已聽完
+            {mark.text}
           </Text>
         </View>
       ) : null}

@@ -29,8 +29,8 @@ export function GrowInput({ ref, value, size = 16, rows = 6, minHeight = 44, col
   return (
     <View style={{ flex: 1, minWidth: 0, minHeight: high, maxHeight: line * rows + top * 2, overflow: "hidden" }}>
       <Text aria-hidden style={[same, { opacity: 0, minHeight: high }, { whiteSpace: "pre-wrap", overflowWrap: "anywhere", pointerEvents: "none" } as object]}>
-        {/* 最後面加一個看不見的字：剛按換行時，那一行也算進高度。 */}
-        {`${value}\u200b`}
+        {/* 最後面加一個看不見的字：剛按換行時，那一行也算進高度。還沒打字時撐到看得完提示的字（字放很大時會換行）。 */}
+        {`${value || rest.placeholder || ""}\u200b`}
       </Text>
       <TextInput
         {...rest}

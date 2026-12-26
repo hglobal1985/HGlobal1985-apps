@@ -1,4 +1,7 @@
-/** 列表／縮圖／附件三種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。 */
+/**
+ * 列表／縮圖／附件三種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 簡單畫面只有列表，有附件的才多一個「附件」。
+ */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { CoursePage } from "@shared/watch/course.ts";
@@ -11,10 +14,11 @@ import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 type Look = "list" | "grid" | "files";
 const KEY = "hg:course-look";
 export function Tabs({ page, blocks, ask, ...rows }: { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null } & Omit<RowsProps, "page" | "rows">) {
-  const { sp } = useTheme();
-  const [look, setLook] = useState<Look>(() => (kv.get(KEY) === "grid" ? "grid" : "list"));
+  const { sp, simple } = useTheme();
+  const [picked, setLook] = useState<Look>(() => (kv.get(KEY) === "grid" ? "grid" : "list"));
   const [open, setOpen] = useState(() => openAtFirst(blocks, rows.now, ask));
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
+  const look = simple && picked === "grid" ? "list" : picked;
   const pick = (k: Look) => {
     setLook(k);
     if (k !== "files") kv.set(KEY, k);
@@ -24,15 +28,17 @@ export function Tabs({ page, blocks, ask, ...rows }: { page: CoursePage; blocks:
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
   return (
     <View style={{ gap: sp(12) }}>
-      <SegmentTabs<Look>
-        options={[
-          { key: "list", label: "列表" },
-          { key: "grid", label: "縮圖" },
-          { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
-        ]}
-        value={look}
-        onChange={pick}
-      />
+      {simple && !files ? null : (
+        <SegmentTabs<Look>
+          options={[
+            { key: "list", label: "列表" },
+            ...(simple ? [] : [{ key: "grid" as const, label: "縮圖" }]),
+            { key: "files", label: "附件", count: files, off: files ? undefined : "這門課沒有附件" },
+          ]}
+          value={look}
+          onChange={pick}
+        />
+      )}
       {show.map((b) => (
         <Block key={b.id} b={b} many={blocks.length > 1} open={open.has(b.id)} onOpen={(on) => flip(b.id, on)}>
           {look === "files" ? <FileList page={page} rows={b.rows} /> : look === "grid" ? <RowGrid page={page} rows={b.rows} {...rows} /> : <RowList page={page} rows={b.rows} {...rows} />}

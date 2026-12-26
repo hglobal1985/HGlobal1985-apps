@@ -4,6 +4,7 @@
  * 所以長相、大小要照 packages/kit 的元件，換手時才看不出來。每一個都是純函式：給資料、回一段網頁碼。
  */
 import type { Pic } from "../../../../../packages/shared/src/content.ts";
+import type { Ribbons } from "../../../../../packages/shared/src/settings/ribbons.ts";
 import { covers, tints, type Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
 import { fitBlock } from "../../../../../packages/kit/src/ui/fit-line.ts";
 import { sized, widthFor, ytThumb } from "../../../../../packages/kit/src/ui/media-url.ts";
@@ -16,6 +17,8 @@ export type Draw = {
   ios: boolean;
   /** 台灣的今天。 */
   today: string;
+  /** 卡片上的標記：後台決定寫什麼、要不要出現。 */
+  tags?: Ribbons;
 };
 const BOX = (name: string) => (name.startsWith("ph-") ? 256 : name.startsWith("hg-") ? 24 : 512);
 /** 圖示：size 會跟著平板、簡單畫面放大；color 不給就跟旁邊的字一樣。 */

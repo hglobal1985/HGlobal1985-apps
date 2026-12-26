@@ -12,7 +12,8 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": { "@kit/*": ["../../../packages/kit/src/*"] }
   },
   "include": ["view", "run", "guide", "tests"]
 }

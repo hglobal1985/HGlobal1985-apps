@@ -1,6 +1,6 @@
 /**
  * 其他頁的外框：上方工具列、灰色骨架、五個分頁。伺服器直接寫進網頁，App 還在下載時就有畫面。
- * App 畫好第一頁後把 #hg-frame 拿掉（apps/app/src/shell/start.web.ts 的 firstPaint）；兩邊長一樣，所以換手時不會跳
+ * App 畫好第一頁後把 #hg-frame 拿掉（apps/app/src/shell/hand-over.web.ts）；兩邊長一樣，所以換手時不會跳
  * （工具列照 packages/kit/src/ui/top-bar.tsx、留白照 packages/kit/src/theme/layout-core.ts）。
  * frameHtml 只到內容那一塊的開頭：查好資料以後接真的內容（real/*.ts，骨架會收起來），最後補上 FRAME_END。
  */

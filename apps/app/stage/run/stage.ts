@@ -41,6 +41,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   let host: { action(a: StageAction): void; events(e: StageEvent[]): void } | null = null;
   let waitingAction: StageAction | null = null;
   let shown = !root.hidden;
+  /** 離開了，聲音還在後面繼續播（他自己在設定打開的）：播完照樣接下一支。 */
+  let behind = false;
+  const live = () => shown || behind;
   let skips = 0;
   let began = false;
   /** 這一支播完幾輪了。 */
@@ -88,7 +91,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     frame(mid, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
   };
   const g = guard(nt, {
-    on: () => shown && !!reelAt(dk.at()),
+    on: () => live() && !!reelAt(dk.at()),
     reel: () => !!reelAt(dk.at()),
     player: () => pl.now(),
     talking: () => tk.on(),
@@ -215,7 +218,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   };
   const prepare = () => {
     const i = dk.at() + 1;
-    if (shown && !tk.on()) pl.prepare(reelAt(i), i);
+    if (live() && !tk.on()) pl.prepare(reelAt(i), i);
   };
   /** 下一支也準備好了：把後面第一支 YouTube 先叫醒，輪到它才會馬上播。手機開了省流量就不要。 */
   const wake = () => {
@@ -238,7 +241,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     cls(root, "lt", !!e && !isReel(e) && e.kind === "promo"); // 淺色的頁：上面的字換成深色
     nt.stay("ask", "");
     dk.settle(i, ms);
-    const p = pl.show(r, i, shown, sec);
+    const p = pl.show(r, i, live(), sec);
     place();
     g.center();
     p?.sound(!snd.muted());
@@ -261,7 +264,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     dk.reset(0, page);
     if (!keep) return enter(0, 0);
     // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
-    pl.show(reelAt(0), 0, shown && !g.paused);
+    pl.show(reelAt(0), 0, live() && !g.paused);
     place();
     dk.fill();
     setTimeout(prepare, 300);
@@ -440,19 +443,21 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     show() {
       if (shown) return;
       shown = true;
+      behind = false;
       root.hidden = false;
       cls(root, "bk", false);
       snd.renew();
       if (!opened) return open();
       aw.wake();
     },
-    hide() {
-      if (!shown) return;
-      aw.sleep();
+    hide(quiet = false) {
+      if (!shown && !(quiet && behind)) return;
+      aw.sleep(quiet);
       shown = false;
+      behind = !aw.asleep();
       // 還要繼續播聲音的：墊在 App 後面就好，藏起來有些手機會停。
-      if (aw.asleep()) root.hidden = true;
-      else cls(root, "bk", true);
+      root.hidden = !behind;
+      cls(root, "bk", behind);
     },
     attach(on) {
       host = on;

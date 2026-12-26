@@ -15,9 +15,9 @@ type Ask = { path: string; search: string; at: At | null; boot: BootData | null;
 export function realOf({ path, search, at, boot, assets, ua, ms }: Ask, wrong: (e: unknown) => void): string {
   if (!boot) return "";
   const who = whoOf(boot);
-  const d = { icons: assets.icons ?? {}, ios: /iPhone|iPad|iPod|Macintosh/.test(ua), today: twDay(ms), guest: who === "guest", unknown: who === "unknown" };
   const styled = (css: string, html: string) => `<style>${(REAL_CSS + css).replace(/\n/g, "")}</style>${html}`;
   try {
+    const d = { icons: assets.icons ?? {}, ios: /iPhone|iPad|iPod|Macintosh/.test(ua), today: twDay(ms), tags: boot.front.ribbons, guest: who === "guest", unknown: who === "unknown" };
     const home = path === "/home" ? (boot.data["/home"] as HomePage | undefined) : undefined;
     if (home) return styled(HOME_CSS, realHome(home, d));
     const course = at?.kind === "course" ? (boot.data[`/courses/${at.id}`] as CoursePage | undefined) : undefined;

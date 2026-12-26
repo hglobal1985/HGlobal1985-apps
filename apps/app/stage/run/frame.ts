@@ -2,7 +2,7 @@
  * 其他頁外框的小程式（伺服器寫在網頁裡）：
  *  ① 把資料交給 App（window.__BOOT__、window.__HG）。
  *  ② 載入 App：樣式先到、程式再跑，畫面不會先亂一下。
- *  ③ App 畫好第一頁就把 #hg-frame 拿掉（src/shell/start.web.ts 的 firstPaint）。
+ *  ③ App 畫好第一頁就把 #hg-frame 拿掉（src/shell/hand-over.web.ts）。
  *  ④ 程式下載不到：說清楚原因、自己再試，不可以一直是灰色骨架。
  */
 import type { Boot } from "../../../../packages/shared/src/boot.ts";
@@ -28,7 +28,8 @@ try {
   const from = shell?.querySelector("[data-up]") ? sessionStorage.getItem("hg_tab") : null;
   const lit = from ? shell?.querySelector(`.nv [data-t="${from.replace(/\W/g, "")}"]`) : null;
   if (lit) shell!.querySelectorAll(".nv a").forEach((x) => x.classList.toggle("on", x === lit));
-  if (localStorage.getItem("hg:course-look") === "grid") shell?.classList.add("gr");
+  // 簡單畫面的課程頁沒有「縮圖」。
+  if (localStorage.getItem("hg:course-look") === "grid" && !document.documentElement.classList.contains("e")) shell?.classList.add("gr");
   if ((JSON.parse(localStorage.getItem("hg:prefs:v1") ?? "{}") as { music?: boolean }).music === false) speaker?.classList.add("no");
 } catch {
   /* 讀不到就照伺服器畫的 */

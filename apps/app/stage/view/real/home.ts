@@ -43,8 +43,7 @@ function shelf(d: Draw, o: { title: string; icon: string; tint: Tint; cls?: stri
   if (!list.length) return "";
   const cards = list.slice(0, 5).map((x) => {
     const { sub, meta } = courseLines(x, d.today);
-    const tag = whenTag(x.starts, x.ends, d.today);
-    const when = tag?.over && x.lessons ? null : tag;
+    const when = whenTag(x.starts, x.ends, d.today, d.tags);
     return box("", `${cover({ pic: x.pic, title: x.title, tint: x.tint, w: 230, when, time: x.lessons ? String(x.lessons) : "", lock: lockText(x.gate) }, d)}<div>${p(`t3 c3${when?.over ? " m" : ""}`, x.title)}${p("t5 m c1", sub)}${p("t6 m c1", meta)}</div>`, x.path);
   });
   return `<div class="${o.cls ?? ""}"><div class="hd" style="${tint(o.tint)}">${ic(d, o.icon, 27)}${p("t1 c2", o.title)}<a href="/find?head=courses">${p("t5 m", "看全部", "font-weight:700")}${ic(d, "chevron-forward", 16)}</a></div><div class="cr">${cards.join("")}</div></div>`;

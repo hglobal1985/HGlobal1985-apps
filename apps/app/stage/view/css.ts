@@ -106,6 +106,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .fu i{font-style:normal;font-weight:500;opacity:.85;border-left:1px solid #fff6;padding-left:8px;margin-left:3px;min-width:3.2em}
 .fu i:empty{display:none}
 .cp{position:absolute;left:18px;right:78px;top:calc(var(--ft) + var(--fh) + 12px);font-size:calc(21px*var(--fs)*var(--cc,1));font-weight:800;line-height:1.45;text-shadow:0 2px 6px #000,0 0 2px #000;pointer-events:none}
+.cp span{display:inline-block;white-space:pre-line}.cp span:empty{display:none}
 .v .cp{top:auto;bottom:250px}
 .tp{position:absolute;left:var(--sw);right:0;top:calc(8px + var(--st));z-index:6;display:flex;justify-content:center;gap:4px;font-size:17px;font-weight:700;text-shadow:0 1px 4px #000a;pointer-events:none}
 .tp button{pointer-events:auto;position:relative;height:44px;padding:0 9px;opacity:.72;font-weight:700}

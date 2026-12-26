@@ -66,12 +66,12 @@ function head(page: CoursePage, d: Look): string {
   const facts = [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes)].filter(Boolean).join("・");
   const when = whenLine(card);
   const series = card.series ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="/series/${esc(card.series.id)}">${esc(card.series.name)}</a>` : "";
-  return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5">${series}${facts ? `<span class="m">${series ? "・" : ""}${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span></div>`;
+  return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5 fw">${series}${facts ? `<span class="m">${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>`;
 }
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {
   const talks = page.comments + [...new Map(page.lessons.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
-  const act = (icon: string, words: string, on = false) => `<div class="ak${on ? " on" : ""}">${ic(d, icon, 24)}${p("t6 c1", words, "font-weight:700")}</div>`;
-  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked) : ""}${act("ph-chat-circle", talks ? `${count(talks)} 留言` : "留言")}${act("ph-list-plus", "加清單")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
+  const act = (icon: string, words: string, cls = "") => `<div class="ak${cls}">${ic(d, icon, 24)}<p class="t6 c1" style="font-weight:700">${words}</p></div>`;
+  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked ? " on" : "") : ""}${act("ph-chat-circle", talks ? `${count(talks)}<span class="nb"> 留言</span>` : "留言")}${act("ph-list-plus", "清單", " no")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
 }
 const ICON = { play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const;
 function rows(page: CoursePage, list: readonly PageLesson[], now: string | null, d: Look): string {
@@ -88,7 +88,8 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
 function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, ask: string | null, d: Look): string {
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
-  const seg = `<div class="sg0"><b class="li">列表</b><b class="gi">縮圖</b><b${files ? "" : ' class="no0"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b></div>`;
+  // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
+  const seg = `<div class="sg0${files ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b${files ? "" : ' class="no0"'}>附件${files ? `<u>${count(files)}</u>` : ""}</b></div>`;
   const open = openAtFirst(blocks, now, ask);
   let left = ROWS;
   const out: string[] = [];

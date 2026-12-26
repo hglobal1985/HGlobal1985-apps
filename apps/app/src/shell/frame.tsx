@@ -15,8 +15,8 @@ import type { IconName } from "@kit/ui";
 import { TABS, type TabKey } from "@shared/routes.ts";
 import { useBars } from "./bars.tsx";
 import { SideFoot } from "./side-foot.tsx";
-import { aways, badges, dock, full, loadingPages, tabNow } from "./slots.ts";
-import { firstPaint } from "./start";
+import { handOver } from "./hand-over";
+import { aways, badges, dock, full, tabNow } from "./slots.ts";
 import { toTab } from "./to-tab.ts";
 import { isAlone, litTab } from "./where.ts";
 
@@ -51,11 +51,7 @@ export function Frame({ children }: { children: ReactNode }) {
     warmData(t.href);
   }, []);
   const pick = useCallback((t: NavTab) => toTab(t.key as TabKey, here.current), []);
-  // 伺服器先畫的那一層要等頁面真的畫出來才拿掉。要讀「現在」的數字：第一次畫的時候，頁面自己的登記比這裡早一步，畫面上拿到的還是舊的 0。
-  const busy = loadingPages.use();
-  useEffect(() => {
-    if (!loadingPages.get()) firstPaint();
-  }, [busy]);
+  useEffect(handOver, []);
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.background }}>
       {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} onTouch={touch} place="side" foot={<SideFoot onOpen={go} />} /> : null}
