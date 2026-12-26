@@ -2,7 +2,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, type RequestError } from "@kit/data";
+import { api, type RequestError, useApi, withQuery } from "@kit/data";
 import { useSession } from "@kit/session";
 import { ErrorView, lazyPage, Loading, LoginPrompt, Screen, EmptyState } from "@kit/ui";
 import { friendCodeOf } from "@shared/chat.ts";
@@ -13,11 +13,11 @@ import { Room } from "./room.tsx";
 const AddPage = lazyPage(() => import("./add-page"));
 
 export default function RoomPage() {
-  const q = useLocalSearchParams<{ id: string; as?: string; find?: string; at?: string }>();
+  const q = useLocalSearchParams<{ id: string; as?: string; find?: string; at?: string; go?: string }>();
   const { state, viewAs } = useSession();
   useAway("chat", true);
   if (state === "unknown") return <Frame wait />;
-  if (friendCodeOf(q.id)) return <AddPage code={q.id} />;
+  if (friendCodeOf(q.id)) return q.go && state === "member" && !viewAs ? <Straight key={q.id} code={q.id} /> : <AddPage code={q.id} />;
   if (viewAs)
     return (
       <Frame>
@@ -40,6 +40,13 @@ function Frame({ wait, children }: { wait?: boolean; children?: React.ReactNode 
       {wait ? <Loading /> : children}
     </Screen>
   );
+}
+/** 用會員編號直接開聊天（名片、人物頁、舊通知）：已經可以聊就進聊天室，還不行就停在加好友。 */
+function Straight({ code }: { code: string }) {
+  const { data, fail } = useApi<{ peer: { id: string }; can: boolean; me: boolean }>(withQuery("/chat/friends", { code }));
+  const to = data?.can && !data.me ? data.peer.id : null;
+  if (to) return <Opening to={to} sec={false} />;
+  return data || fail ? <AddPage code={code} /> : <Frame wait />;
 }
 /** 和這個人聊：先問到是哪一間，網址不換（重新整理、分享都還是這個人）。 */
 function Opening({ to, sec }: { to: string; sec: boolean }) {

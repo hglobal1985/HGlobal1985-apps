@@ -63,19 +63,46 @@ export type SeriesDoc = {
   viewY: number;
   slug: string;
 };
-export type SeriesCard = { id: string; title: string; path: string; status: CourseFields["status"]; starts: string | null; hidden: boolean; enrolled: number };
+export type SeriesCard = { id: string; title: string; /** 系列清單上這一列寫的字。 */ row: string; path: string; status: CourseFields["status"]; starts: string | null; hidden: boolean; enrolled: number };
 export type SeriesEdit = { id: string; path: string; head: CourseHead; ver: string; doc: SeriesDoc; template: Partial<CourseFields>; courses: SeriesCard[] };
 export type SeriesRow = { id: string; name: string; title: string; count: number; head: CourseHead; slug: string; pic: Pic | null };
+/** 可以一次套用的欄位（名稱、日期、上台的人是每一張自己的，不在裡面）。 */
+export const APPLY_GROUPS = [
+  { key: "basics", label: "基本資料", fields: ["cats", "brands"] },
+  { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
+  { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
+  { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },
+  { key: "more", label: "其他", fields: ["hosts", "guidance", "chapterCovers", "blockPhotos", "showDates"] },
+  { key: "status", label: "上架", fields: ["status"] },
+] as const;
 /** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */
 export type ApplyPlan = { fields: string[]; courses: { id: string; title: string; change: string[]; skip: string }[]; done: number; undo: { id: string; label: string } | null };
 /** 把一門課已開通的學員加進同系列其他課：先看每一門會加幾位（dry），再真的加。had＝本來就有的。 */
 export type RosterPlan = { from: { id: string; title: string; members: number }; to: { id: string; title: string; add: number; had: number; skip: string }[]; done: number; undo: { id: string; label: string } | null };
+
+/** 短片規則：改成 max 分鐘以內時，哪些會變成短片（on）、不再是短片（off）、人指定過所以不動（manual）。 */
+export type ShortRow = { id: string; title: string; course: string; path: string };
+export type ShortsPage = {
+  /** 現在用的分鐘數和版本。 */
+  max: number;
+  ver: number;
+  /** 現在一共幾支短片，其中幾支是人指定的。 */
+  now: number;
+  byHand: number;
+  on: ShortRow[];
+  off: ShortRow[];
+  manual: ShortRow[];
+  /** 整張卡都算短片、都算主題的。 */
+  kinds: { id: string; title: string; series: string; type: "shorts" | "theme" }[];
+};
 
 export type BrandDoc = { name: string; cats: string[]; logo: string | null; bg: string | null; bgColor: string; bgColorDark: string };
 export type BrandEdit = { id: string; ver: string; doc: BrandDoc; lessons: number; /** 找課上那張品牌卡。 */ card: { id: string; path: string } | null };
 
 // ───────────── 誰可以編 ─────────────
 export type EditorRow = { member: string; name: string; avatar: string | null; rank: string; unit: string; center: string; create: boolean; editOthers: boolean; deleteOthers: boolean; /** 已經換中心：權限自動失效。 */ moved: boolean };
+/** GET /studio/editors：units＝這個人可以管的中心（總部是全部）。 */
+export type EditorsPage = { items: EditorRow[]; units: { id: string; name: string }[] };
 export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
 /** 短網址：網址第一段（系列、中心）。old＝以前的名稱，永遠轉到現在的。 */
 export type SlugRow = { kind: "series" | "center"; id: string; name: string; slug: string; old: string[] };

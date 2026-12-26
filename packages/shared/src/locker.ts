@@ -25,6 +25,11 @@ const LEVEL_TEXT: Record<LockerLevel, LevelText> = {
 };
 /** 等級的名稱和說明。 */
 export const levelText = (level: LockerLevel): LevelText => LEVEL_TEXT[level];
+/** 「自訂」裡只勾了所有會員：課程檔案下載的預設。畫面上寫清楚，不寫「自訂」。 */
+const ALL_TEXT: LevelText = { title: "所有會員", sub: "登入的會員都看得到", short: "所有會員", icon: "people-circle", emoji: "🙋" };
+export const justMembers = (rule: LockerRule | undefined): boolean => !!rule?.members && Object.keys(rule).length === 1;
+/** 檔案、資料夾現在的「誰看得到」。 */
+export const levelWord = (x: { level: LockerLevel; all?: true }): LevelText => (x.all ? ALL_TEXT : LEVEL_TEXT[x.level]);
 export const isLevel = (v: unknown): v is LockerLevel => (LOCKER_LEVELS as readonly unknown[]).includes(v);
 /** 改「誰看得到」的面板：第一排、第二排。「白金以上」只有檔案本來就是這個時才列出來（創辦人專用）。 */
 export const LEVEL_PICKS = ["public", "link", "team", "private"] as const satisfies readonly LockerLevel[];
@@ -122,6 +127,8 @@ export type LockerFile = {
   height: number;
   seconds: number;
   level: LockerLevel;
+  /** 自訂＝所有會員。 */
+  all?: true;
   /** 以前從 LINE 存進來、主人一直沒選「要給誰看」的。 */
   pending?: true;
   source: "line" | "upload" | "chat";
@@ -131,7 +138,7 @@ export type LockerFile = {
   /** 微信視頻號正在下載成影片。 */
   grab?: "doing" | "fail";
 };
-export type LockerFolder = { id: string; parent: string; name: string; /** 網址上的名字。 */ slug: string; level: LockerLevel; /** 有幾個檔案（含底下每一層）。 */ n: number };
+export type LockerFolder = { id: string; parent: string; name: string; /** 網址上的名字。 */ slug: string; level: LockerLevel; all?: true; /** 有幾個檔案（含底下每一層）。 */ n: number };
 
 export type LockerQuota = {
   /** rank 照獎銜；given 個別指定；founder 創辦人；none 還沒有對應的獎銜；unknown 會員中心暫時沒回答（不是「不能用」）。 */
@@ -262,9 +269,9 @@ export type LockerTier = { rank: string; gb: number };
 /** 精確到 MB。 */
 const mb = (gb: number): number => Math.round(gb * 1024) / 1024;
 /** 照獎銜和年資算容量：取達到的最高一級，再加上第 1～N 年每一年送的；0＝不限，就不用再加。 */
-export function quotaByRank(tiers: readonly LockerTier[], bonus: readonly number[], levelOf: (rank: string) => number | undefined, me: { level: number; since: string | null; today: string }): LockerQuota {
+export function quotaByRank(tiers: readonly LockerTier[], bonus: readonly number[], levelWord: (rank: string) => number | undefined, me: { level: number; since: string | null; today: string }): LockerQuota {
   const got = tiers.flatMap((t) => {
-    const at = levelOf(t.rank);
+    const at = levelWord(t.rank);
     return at !== undefined && me.level >= at ? [{ ...t, at }] : [];
   });
   const hit = got.sort((a, b) => b.at - a.at)[0];

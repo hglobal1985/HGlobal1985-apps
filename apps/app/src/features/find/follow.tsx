@@ -7,15 +7,15 @@ import { count } from "@shared/text.ts";
 import type { Follow } from "@shared/walk/find.ts";
 
 /** path＝這一頁的資料網址（裡面有 follow 這一欄）：按了先改畫面，再送出去。 */
-export type FollowProps = { kind: "series" | "brand" | "center" | "course" | "channel"; id: string; follow: Follow; path: string };
+export type FollowProps = { kind: "series" | "brand" | "center" | "course" | "channel" | "tag"; id: string; follow: Follow; path: string; /** follow 不在最外層的那一頁（標籤頁）：自己放進去。 */ paint?: (d: never, next: Follow) => unknown };
 /** 按下去要做的事。按鈕長得不一樣的地方（個人頁）只用這個。 */
-export function useFollow({ kind, id, follow, path }: FollowProps): () => void {
+export function useFollow({ kind, id, follow, path, paint }: FollowProps): () => void {
   const { viewer } = useSession();
   const on = follow.on;
   return () => {
     if (!viewer) return void askLogin("登入後就能訂閱", "有新內容時會通知你。");
     const next = { on: !on, n: Math.max(0, follow.n + (on ? -1 : 1)) };
-    void mutate<{ follow: Follow }, Follow>(path, (d) => ({ ...d, follow: next }), () => api("POST", "/follow", { kind, id, on: !on }))
+    void mutate<{ follow: Follow }, Follow>(path, (d) => (paint ? (paint(d as never, next) as typeof d) : { ...d, follow: next }), () => api("POST", "/follow", { kind, id, on: !on }))
       .then(() => {
         void refresh("/find", "/me");
         flashText(on ? "已取消訂閱" : "已訂閱，有新內容會通知你");

@@ -8,6 +8,7 @@ import { useTheme } from "@kit/theme";
 import { Button, ErrorView, flashText, FormBlock, ListRow, LoginMark, SkeletonRows, undoBar } from "@kit/ui";
 import type { MyLogin } from "@shared/id-api.ts";
 import { agoText } from "@shared/time.ts";
+import { askAgain } from "../../line/auto.ts";
 
 const PATH = "/id/login/list";
 type Answer = { logins: MyLogin[]; open: { id: Provider; name: string }[] };
@@ -15,6 +16,8 @@ type Answer = { logins: MyLogin[]; open: { id: Provider; name: string }[] };
 /** 去會員中心登入那一種，回來就加好了（做完由網站說「已經加上」）。 */
 async function addWay(via: Provider): Promise<void> {
   const { url } = await api<{ url: string }>("POST", "/id/login/add", { provider: via });
+  // 加上 LINE 登入：回來以後馬上把官方 LINE 也綁好。
+  if (via === "line") askAgain();
   const link = new URL(url).searchParams.get("link") ?? "";
   goAway(`${startUrl(via, "/me/settings/account", fromHomeIcon())}&link=${encodeURIComponent(link)}`);
 }

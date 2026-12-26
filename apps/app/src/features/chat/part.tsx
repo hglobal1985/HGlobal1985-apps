@@ -6,6 +6,7 @@ import { reloadSession, useSession } from "@kit/session";
 import { chatPreview, type ChatPacket } from "@shared/chat.ts";
 import type { NoticePulse } from "@shared/talk.ts";
 import { PushWatch } from "@/features/notices/push-watch.tsx";
+import { autoBind } from "../line/auto.ts";
 import { badges } from "@/shell/slots.ts";
 import { Banner, say, silence } from "./banner.tsx";
 import { peerTitle } from "./core.ts";
@@ -39,6 +40,8 @@ export default function ChatPart() {
   const live = linked.use();
   const { data } = useApi<NoticePulse>(on ? PULSE : null, { poll: live ? 60 : 30, fresh: 15 });
 
+  // 用 LINE 登入過的，每天看一次有沒有還沒綁好的官方 LINE。
+  useEffect(() => void (on && autoBind()), [on]);
   useEffect(() => {
     if (!on) return;
     return startLive({

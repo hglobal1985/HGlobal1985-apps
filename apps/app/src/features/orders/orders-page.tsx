@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Button, ErrorView, LoginPrompt, saveFile, Screen, SegmentTabs, SkeletonRows, Text, TopBarButton } from "@kit/ui";
@@ -18,7 +19,7 @@ export default function OrdersPage() {
   const { sp } = useTheme();
   const { tab: at } = useLocalSearchParams<{ tab?: string }>();
   const { data, fail, loading, reload } = useApi<MyOrders>(viewer ? "/orders" : null, { fresh: 10 });
-  const [tab, setTab] = useState<Tab | null>(at === "review" || at === "wait" ? "wait" : at === "done" ? "done" : null);
+  const [tab, setTab] = useStay<Tab | null>("tab", at === "review" || at === "wait" ? "wait" : at === "done" ? "done" : null);
   const [ids, setIds] = useState<string[]>([]);
   const [back, setBack] = useState(false);
   const [busy, setBusy] = useState(false);

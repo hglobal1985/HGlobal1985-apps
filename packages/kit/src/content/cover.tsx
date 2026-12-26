@@ -29,11 +29,12 @@ export function TextCover({ title, tint, w, h, top = 0 }: { title: string; tint?
   );
 }
 
-/** 標誌：白底、四周留白，整個放得進去（標誌多半是照白底設計的，深色畫面也用白底）。 */
+/** 標誌：四周留白，整個放得進去。底色照後台設的（有的標誌是白字）；沒設就是白底，深色模式另外設了才換。 */
 function LogoFace({ pic, w }: { pic: Pic; w: number }) {
-  const { c } = useTheme();
+  const { c, dark } = useTheme();
+  const back = (dark && pic.logo?.dark) || pic.logo?.color || c.textOnAccent;
   return (
-    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, paddingVertical: "5%", paddingHorizontal: "11%", backgroundColor: c.textOnAccent }}>
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, paddingVertical: "5%", paddingHorizontal: "11%", backgroundColor: back }}>
       <View style={{ flex: 1 }}>
         <Img {...fromPic(pic)} w={w} fill fit="contain" clear />
       </View>
@@ -49,7 +50,7 @@ export type CoverProps = {
   ratio?: number;
   radius?: number;
   eager?: boolean;
-  /** 圖是標誌：整個放進框裡。 */
+  /** 圖是標誌：整個放進框裡（圖自己帶著 logo 的不用再寫）。 */
   logo?: boolean;
   /** 右上角的日期標；over＝已經結束（灰色）。 */
   when?: { label: string; over: boolean } | null;
@@ -71,8 +72,9 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
   const front = useFront("ribbons")?.done ?? RIBBONS.done;
   const mark = doneMark ?? front;
   const done = progress >= 0.98;
+  const face = pic && (logo || pic.logo) ? pic : null;
   return (
-    <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>
+    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>

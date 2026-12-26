@@ -2,7 +2,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
-import { go } from "@kit/layers";
+import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useRoom, useTheme } from "@kit/theme";
 import { Chips, EmptyState, ErrorView, Fab, Field, fromPic, Img, lazyPart, List, Menu, Pill, Press, Screen, SkeletonRows, Text } from "@kit/ui";
@@ -20,9 +20,9 @@ const shuffle = (id: string): number => [...id].reduce((n, ch) => (n * 31 + ch.c
 export default function RecipesPage() {
   const { viewer } = useSession();
   const { sp } = useTheme();
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("all");
-  const [sort, setSort] = useState<Sort>("any");
+  const [q, setQ] = useStay("q", "");
+  const [kind, setKind] = useStay("kind", "all");
+  const [sort, setSort] = useStay<Sort>("sort", "any");
   const [open, setOpen] = useState(false);
   const cols = Math.max(2, Math.floor(useRoom("wide") / sp(196)));
   const find = useDeferredValue(q.trim());
