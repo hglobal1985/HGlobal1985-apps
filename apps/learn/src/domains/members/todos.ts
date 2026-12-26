@@ -1,8 +1,9 @@
 /** 會員中心那邊要人處理的事，排進「今天」和 AI助理：資料審核、接回帳號、像同一個人的、名字還沒認出是誰、搬家前沒人按過審核的。 */
-import type { Claim, Dup, DupSide, NameAsk, Review, TodayCount } from "../../../../../packages/shared/src/id-api.ts";
+import type { Claim, Couple, Dup, DupSide, NameAsk, Review, TodayCount } from "../../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
+import { seenKey, unseen } from "../../kernel/seen.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
-import { type Todo, isHq, isSuper } from "../../shared.ts";
+import { type Todo, iso, isHq, isSuper } from "../../shared.ts";
 
 const NONE = { n: 0, items: [] };
 /** 檢視別人的身分時不能替他按；登入串也是自己的，問到的會是自己的事。 */
@@ -113,4 +114,26 @@ const legacy: TodoSource = {
     return { n: 1, items: [{ id: "legacy:all", kind: "legacy", at: c.now, link: "/admin/reviews?tab=legacy", title: `${n} 位會員的中心從來沒有人按過審核`, lines: ["以前的會員中心沒有紀錄是誰通過的", "還沒按以前照舊看得到內容"] }] };
   },
 };
-export const memberTodos: TodoSource[] = [review, claim, dup, name, legacy];
+/** 會員自己綁定的夫妻：共用獎銜馬上生效，所以兩個星期內列出來看一眼，不對就按解除。 */
+const COUPLE_DAYS = 14;
+const coupleKey = (x: Couple): string => seenKey("couple", x.id, x.at);
+const couple: TodoSource = {
+  kind: "couple", label: "新綁定的夫妻", unit: "對", icon: "ph-heart-fill", tint: "red", later: true, waiting: nobody,
+  mine: boss(async (c) => {
+    const { list } = await c.id.call<{ list: Couple[] }>("couples/list", { recent: true }, c.token);
+    const fresh = list.filter((x) => x.by === "member" && x.people.length === 2 && x.at > iso(c.ms - COUPLE_DAYS * 86_400_000));
+    const left = await unseen(c, fresh, coupleKey);
+    return {
+      n: left.length, link: "/admin/couples",
+      items: left.slice(0, 50).map((x) => ({
+        id: coupleKey(x), kind: "couple", at: x.at, link: "/admin/couples", title: x.people.map((p) => p.name).join(" 和 "),
+        lines: [...x.people.map((p) => `${p.name}：${many([p.center, !p.registered && "還沒註冊"]).join("・") || "沒有中心"}`), x.rank ? `${x.mode === "shared" ? "共用獎銜" : "獎銜分開"}：${x.rank}` : ""].filter(Boolean),
+        buttons: [
+          { label: "確認沒問題", path: "/admin/todos/seen", body: { ids: [coupleKey(x)] }, tone: "main" as const, many: true as const },
+          { label: "解除綁定", path: "/id/couples/end", body: { id: x.people[0]!.id }, tone: "no" as const },
+        ],
+      })),
+    };
+  }),
+};
+export const memberTodos: TodoSource[] = [review, claim, dup, name, legacy, couple];

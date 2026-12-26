@@ -9,6 +9,7 @@ import { oftenPages } from "./often.ts";
 import { findPeople } from "./people.ts";
 import { picturesPage, savePictures, undoPictures } from "./pictures.ts";
 import { understandSay } from "./say.ts";
+import { seenTodos, undoSeen } from "./seen.ts";
 import { settingRoutes } from "./settings.ts";
 import { saveSwitches, switchesPage } from "./switches.ts";
 import { tables } from "./tables.ts";
@@ -18,6 +19,7 @@ import { whyItems, whyPage, whyPeople } from "./why.ts";
 
 const routes: Routes = [
   get("/admin/today", "page:today", today),
+  post("/admin/todos/seen", "super", seenTodos),
   get("/admin/audience", "page:audience", audiencePage),
   put("/admin/audience", "page:audience", saveAudience),
   post("/admin/audience/say", "page:audience", understandSay),
@@ -41,4 +43,4 @@ const routes: Routes = [
   ...settingRoutes,
 ];
 
-export const admin: Domain = { name: "admin", routes, tables, undos: { "admin.pictures": undoPictures, "admin.term": undoTerm } };
+export const admin: Domain = { name: "admin", routes, tables, undos: { "admin.pictures": undoPictures, "admin.term": undoTerm, "todo.seen": undoSeen } };
