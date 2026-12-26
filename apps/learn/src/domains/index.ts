@@ -4,10 +4,12 @@ import { achieve } from "./achieve/index.ts";
 import { admin } from "./admin/index.ts";
 import { ai } from "./ai/index.ts";
 import { albums } from "./albums/index.ts";
+import { ask } from "./ask/index.ts";
 import { catalog } from "./catalog/index.ts";
 import { centers } from "./centers/index.ts";
 import { chat } from "./chat/index.ts";
 import { core } from "./core/index.ts";
+import { depot } from "./depot/index.ts";
 import { files } from "./files/index.ts";
 import { find } from "./find/index.ts";
 import { home } from "./home/index.ts";
@@ -33,4 +35,40 @@ import { stats } from "./stats/index.ts";
 import { studio } from "./studio/index.ts";
 import { words } from "./words/index.ts";
 
-export const domains: readonly Domain[] = [core, catalog, share, session, members, reels, play, social, admin, stats, ops, studio, media, imports, ai, speech, files, previews, people, chat, notices, line, locker, home, find, centers, orders, lists, albums, recipes, achieve, words];
+// 一個名字一行：大家同時加新的也不會撞在一起。
+export const domains: readonly Domain[] = [
+  core,
+  catalog,
+  share,
+  session,
+  members,
+  reels,
+  play,
+  social,
+  admin,
+  stats,
+  ops,
+  studio,
+  media,
+  imports,
+  ai,
+  ask,
+  speech,
+  files,
+  previews,
+  people,
+  chat,
+  notices,
+  line,
+  locker,
+  depot,
+  home,
+  find,
+  centers,
+  orders,
+  lists,
+  albums,
+  recipes,
+  achieve,
+  words,
+];

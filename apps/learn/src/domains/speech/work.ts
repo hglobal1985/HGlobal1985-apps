@@ -46,7 +46,14 @@ async function nextAt(b: Base, lane: SpeechLane, paid: boolean): Promise<number 
   const r = await row<{ at: string | null }>(b.db, `SELECT MIN(MAX(t.wake_at, t.held_until)) AS at FROM transcripts t WHERE ${OPEN}${paid ? ` AND ${PAID}` : " AND ?2 = ?2"}`, lane, soon());
   return r?.at === null || r?.at === undefined ? null : r.at ? Date.parse(r.at) : Date.now();
 }
-const shareOf = (lane: SpeechLane, set: SettingValue<"speech">): number => (lane === "batch" ? set.share : 100);
+/** 台灣的晚上 10 點（額度在早上 8 點重新算，兩個都在同一個「額度日」裡）。 */
+const night = (ms: number): number => Math.floor(ms / 86_400_000) * 86_400_000 + 14 * 3600_000;
+const early = (set: SettingValue<"speech">, ms: number): boolean => set.dayShare < set.share && ms < night(ms);
+/** 整批現在最多可以用到今天額度的百分之幾：白天先留一些給大家問 AI，晚上 10 點以後才把剩下的用完。 */
+export const batchShare = (set: SettingValue<"speech">, ms = Date.now()): number => (early(set, ms) ? set.dayShare : set.share);
+/** 整批停下來等的時候說什麼。 */
+export const batchRest = (set: SettingValue<"speech">, ms = Date.now()): string => (early(set, ms) ? "白天先把 AI 額度留給大家問問題，晚上 10 點以後自動接著轉" : WAIT_TEXT);
+const shareOf = (lane: SpeechLane, set: SettingValue<"speech">): number => (lane === "batch" ? batchShare(set) : 100);
 
 export async function runSpeech(j: Job, p: { lane?: string } | null): Promise<JobOut> {
   const lane: SpeechLane = p?.lane === "file" ? "file" : "batch";
@@ -59,9 +66,11 @@ export async function runSpeech(j: Job, p: { lane?: string } | null): Promise<Jo
     const r = await claim(j, lane, !room);
     if (!r) {
       const at = await nextAt(j, lane, !room);
-      const back = room ? at : Math.min(at ?? Infinity, Date.parse(resumesAt({ ms: Date.now() })) + 60_000);
+      const ms = Date.now();
+      const more = lane === "batch" && early(set, ms) ? night(ms) : Date.parse(resumesAt({ ms })) + 60_000;
+      const back = room ? at : Math.min(at ?? Infinity, more);
       const left = room ? at !== null : (await nextAt(j, lane, false)) !== null;
-      return left && back ? { again: Math.max(15, Math.ceil((back - Date.now()) / 1000)), note: room ? `做好 ${n} 支，等一下接著做` : WAIT_TEXT } : { note: `做好 ${n} 支，都做完了` };
+      return left && back ? { again: Math.max(15, Math.ceil((back - Date.now()) / 1000)), note: room ? `做好 ${n} 支，等一下接著做` : lane === "batch" ? batchRest(set, ms) : WAIT_TEXT } : { note: `做好 ${n} 支，都做完了` };
     }
     if (await one(j, r, set)) n++;
     if (j.left() < ENOUGH) return { again: 5, note: `做好 ${n} 支，接著做` };

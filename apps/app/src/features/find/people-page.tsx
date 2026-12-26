@@ -60,7 +60,7 @@ function Who({ p }: { p: FindPerson }) {
         </Text>
       ) : null}
       {p.center ? (
-        <Text variant="caption" tone="muted" center lines={1}>
+        <Text variant="caption" tone="muted" center lines={2}>
           {p.center}
         </Text>
       ) : null}

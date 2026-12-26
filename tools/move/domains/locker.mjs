@@ -18,7 +18,7 @@ function* codesFor(id, year) {
 }
 
 /** 誰看得到：舊的條件寫中心的名字，新的寫中心的編號。創辦人的一律「寰宇白金以上」。 */
-function levelOf(m, r, founders, owner) {
+export function levelOf(m, r, founders, owner) {
   if (founders.has(owner)) return { level: "platinum", rule_json: null };
   const level = LOCKER_LEVELS.includes(r.level) ? r.level : r.public ? "public" : "private";
   if (level !== "custom") return { level, rule_json: null };
@@ -35,13 +35,13 @@ function originOf(m, r) {
   const at = Date.parse(`${String(x.publishedAt ?? "").trim().replace(" ", "T")}+08:00`);
   return { url: x.url || r.url || "", ...(x.caption ? { caption: x.caption } : {}), ...(x.author ? { author: x.author } : {}), ...(Number.isNaN(at) ? {} : { at: new Date(at).toISOString() }), ...(x.counts?.length ? { counts: x.counts } : {}), ...(x.extra?.length ? { extra: x.extra } : {}) };
 }
-const kindOf = (r) => {
+export const kindOf = (r) => {
   if (r.kind === "image" || r.kind === "video") return r.kind;
   const u = r.kind === "link" ? httpsUrl(r.url) : null;
   return u ? kindOfUrl(u) : r.kind === "link" ? "web" : kindOfFile(r.name ?? "", r.mime ?? "").kind;
 };
 /** 擋重複：有網址的看網址（下載成影片的視頻號也是），其他看內容。 */
-const sameOf = (r) => {
+export const sameOf = (r) => {
   const u = httpsUrl(r.url);
   return u ? sameUrl(u) : r.content_hash || r.blob_hash || (r.url ?? "");
 };
@@ -238,7 +238,7 @@ export default {
     const was = (table, where = "1 = 1", what = "COUNT(*)") => learn.one(`SELECT ${what} n FROM ${table} WHERE ${where}`).n;
     const mine = `owner_sub <> '${LIBRARY}'`;
     const { lockerLost: lost } = m.maps;
-    m.same("雲端檔案", m.count("learn", "locker_files"), was("locker_items", mine) + was("file_trash", mine) - lost.files);
+    m.same("雲端檔案", m.count("learn", "locker_files", "owner_id <> 'depot'"), was("locker_items", mine) + was("file_trash", mine) - lost.files);
     m.same("分享編號（五個字的）", m.count("learn", "locker_codes", "length(code) = 10"), was("locker_share_alias") - lost.codes);
     m.same("檔案庫的檔案", m.count("learn", "blobs"), was("file_blobs"));
     m.same("找不到檔案的（應該是 0）", m.count("learn", "locker_files", "file_key IS NOT NULL AND hash IS NULL"), was("locker_items", `${mine} AND r2_key <> '' AND COALESCE(blob_hash, '') = ''`));

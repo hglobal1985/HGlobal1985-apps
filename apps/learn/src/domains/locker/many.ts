@@ -1,11 +1,11 @@
 /** 一次動很多個檔案：誰看得到、搬資料夾、刪除、從回收桶拿回來；還有我自己的設定。 */
-import { type LevelChoice, type LockerFile, type LockerInfo, type SqlValue, isChatFolder, isLevel } from "../../shared.ts";
+import { type LevelChoice, type LockerFile, type LockerInfo, type SqlValue, isChatFolder, isLevel, levelText } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { MANY, type Undone, folderIn, idsIn, mayTouch, whose } from "./desk.ts";
+import { MANY, type Undone, folderIn, idsIn, mayTouch, noted, whose } from "./desk.ts";
 import { binFiles, setLevel, unbinFiles } from "./edit.ts";
 import { cleanChoice, defaultOf, levelLocked, ownRow, ownerOf } from "./quota.ts";
 import { filesBy, foldersOf, toFile, underOf } from "./rows.ts";
@@ -18,7 +18,7 @@ export async function changeLevel(c: Ctx): Promise<{ n: number } & Undone> {
   const b = await c.body<{ files?: unknown; folders?: unknown; owner?: unknown; level?: unknown; rule?: unknown }>();
   const owner = whose(c, b.owner);
   levelLocked(await ownerOf(c, owner));
-  const to: LevelChoice = cleanChoice(b) ?? fail(400, "bad_level", isLevel(b.level) ? "這個選項不能選" : "請選要給誰看");
+  const to: LevelChoice = cleanChoice(b, owner) ?? fail(400, "bad_level", isLevel(b.level) ? "這個選項不能選" : "請選要給誰看");
   const want = idsIn(b.folders);
   const all = want.length ? await foldersOf(c, owner) : [];
   const dirs = new Set(want.filter((id) => all.some((f) => f.id === id)).flatMap((id) => [...underOf(all, id)]));
@@ -34,7 +34,7 @@ export async function changeLevel(c: Ctx): Promise<{ n: number } & Undone> {
   const folders: Was = all.filter((f) => dirs.has(f.id)).map(({ id, level, rule_json }) => ({ id, level, rule_json }));
   if (!files.length && !folders.length) return notFound("要改的檔案");
   const u = undoable(c, "locker.level", "已改好誰看得到", { files, folders });
-  await write(c.db, [u.stmt, folders.length > 0 && st(c.db, `UPDATE locker_folders SET level = ?, rule_json = ? WHERE id IN ${LIST}`, to.level, to.rule ? JSON.stringify(to.rule) : null, under)]);
+  await write(c.db, [u.stmt, folders.length > 0 && st(c.db, `UPDATE locker_folders SET level = ?, rule_json = ? WHERE id IN ${LIST}`, to.level, to.rule ? JSON.stringify(to.rule) : null, under), ...noted(c, owner, "level", files.map((x) => x.id), to.rule?.members ? "全部會員" : levelText(to.level).title)]);
   await setLevel(c, owner, files.map((x) => x.id), to);
   return { n: files.length + folders.length, undo: u.undo };
 }
@@ -52,7 +52,7 @@ export async function moveFiles(c: Ctx): Promise<{ n: number } & Undone> {
   const list = await rows<{ id: string; folder_id: string }>(c.db, `SELECT id, folder_id FROM locker_files WHERE owner_id = ? AND deleted_at IS NULL AND id IN ${LIST} AND folder_id <> ?`, owner, JSON.stringify(await mayTouch(c, owner, idsIn(b.files))), to);
   if (!list.length) return { n: 0, undo: null };
   const u = undoable(c, "locker.move", `已搬 ${list.length} 個檔案`, list);
-  await write(c.db, [u.stmt, st(c.db, `UPDATE locker_files SET folder_id = ?, updated_at = ? WHERE id IN ${LIST}`, to, c.now, JSON.stringify(list.map((x) => x.id)))]);
+  await write(c.db, [u.stmt, st(c.db, `UPDATE locker_files SET folder_id = ?, updated_at = ? WHERE id IN ${LIST}`, to, c.now, JSON.stringify(list.map((x) => x.id))), ...noted(c, owner, "move", list.map((x) => x.id))]);
   return { n: list.length, undo: u.undo };
 }
 export const undoMove = async (c: Ctx, d: { id: string; folder_id: string }[]): Promise<void> =>
@@ -65,7 +65,7 @@ export async function deleteFiles(c: Ctx): Promise<{ n: number } & Undone> {
   const ids = await binFiles(c, owner, await mayTouch(c, owner, idsIn(b.files)), c.me.id);
   if (!ids.length) return { n: 0, undo: null };
   const u = undoable(c, "locker.bin", ids.length === 1 ? "已刪除" : `已刪除 ${ids.length} 個檔案`, { owner, ids });
-  await write(c.db, [u.stmt]);
+  await write(c.db, [u.stmt, ...noted(c, owner, "bin", ids)]);
   return { n: ids.length, undo: u.undo };
 }
 export const undoBin = (c: Ctx, d: { owner: string; ids: string[] }): Promise<void> => unbinFiles(c, d.owner, d.ids);
@@ -84,6 +84,7 @@ export async function restore(c: Ctx): Promise<{ n: number }> {
   const owner = whose(c, b.owner);
   const ids = await mayTouch(c, owner, idsIn(b.files, 500));
   await unbinFiles(c, owner, ids);
+  await write(c.db, noted(c, owner, "restore", ids));
   await run(c.db, "UPDATE locker_files SET folder_id = '' WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) AND folder_id <> '' AND NOT EXISTS (SELECT 1 FROM locker_folders d WHERE d.id = locker_files.folder_id)", owner, JSON.stringify(ids));
   return { n: ids.length };
 }

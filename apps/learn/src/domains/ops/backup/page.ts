@@ -8,6 +8,7 @@ import { fail, newId, notFound } from "../../../kernel/http.ts";
 import { queued } from "../../../kernel/jobs.ts";
 import { allTables, dbOf } from "../../../kernel/tables.ts";
 import { startDrill } from "./drill.ts";
+import { goneNow, without } from "./gone.ts";
 import { startBackup } from "./make.ts";
 import { readFile } from "./restore.ts";
 
@@ -24,10 +25,13 @@ const membersBackup = (b: Base): Promise<MembersBackup | null> => b.id.call<Memb
 export async function backupsPage(c: Ctx): Promise<BackupsPage> {
   const members = membersBackup(c);
   const last = (kind: string) => st(c.db, "SELECT id, kind, backup_id, by_id, at, done_at, ok, n, note FROM restores WHERE kind = ? ORDER BY at DESC LIMIT 12", kind);
-  const [list, real, drill, jobs] = await many<[Raw, RawRestore, RawRestore, RawJob]>(c.db, st(c.db, LIST), last("real"), last("drill"), st(c.db, "SELECT kind, status, note FROM jobs WHERE status IN ('wait', 'run', 'fail') AND kind IN ('ops.backup', 'ops.restore', 'ops.drill')"));
+  const [list, real, drill, tidy, jobs] = await many<[Raw, RawRestore, RawRestore, RawRestore, RawJob]>(
+    c.db, st(c.db, LIST), last("real"), last("drill"), last("scrub"), st(c.db, "SELECT kind, status, note FROM jobs WHERE status IN ('wait', 'run', 'fail') AND kind IN ('ops.backup', 'ops.restore', 'ops.drill', 'ops.scrub')"),
+  );
   const who = await c.roster.cards(real.map((r) => r.by_id));
   const keep = keepBackups(list.filter((x) => x.done_at));
-  const LABEL: Record<string, string> = { "ops.backup": "正在備份", "ops.restore": "正在放回去", "ops.drill": "正在演練還原" };
+  const LABEL: Record<string, string> = { "ops.backup": "正在備份", "ops.restore": "正在放回去", "ops.drill": "正在演練還原", "ops.scrub": "正在把刪除帳號的人從舊備份拿掉" };
+  const tidied = tidy.find((x) => x.done_at);
   const bad = new Map(jobs.filter((x) => x.status === "fail").map((x) => [x.kind, x.note]));
   const now = jobs.find((x) => x.status !== "fail");
   const out = (r: RawRestore): RestoreRow => {
@@ -39,7 +43,7 @@ export async function backupsPage(c: Ctx): Promise<BackupsPage> {
   return {
     members: await members,
     list: list.sort((a, b) => (a.at < b.at ? 1 : -1)).map((x) => ({ ...backupRow(x, keep), note: x.done_at ? "" : bad.has("ops.backup") ? `沒有做完：${bad.get("ops.backup")}` : "還在做" })),
-    restores: real.map(out), drills: drill.map(out),
+    restores: real.map(out), drills: drill.map(out), scrub: tidied ? { at: tidied.done_at!, note: tidied.note } : null,
     doing: now ? `${LABEL[now.kind]}${now.note ? `：${now.note}` : ""}` : "",
   };
 }
@@ -81,7 +85,9 @@ export async function backupDiff(c: Ctx): Promise<BackupDiff> {
   const now = files[at];
   if (!now) return { next: null, files: files.length, n: 0, missing: 0, changed: 0, examples: [] };
   const db = dbOf(c.env, allTables()[now.t.t]?.db);
-  const [shape, { cols, rows }] = await Promise.all([shapeOf(db, now.t.t), readFile(c, raw.id, now.f.f)]);
+  const [shape, { cols, rows: all }, gone] = await Promise.all([shapeOf(db, now.t.t), readFile(c, raw.id, now.f.f), goneNow(c)]);
+  // 刪除過帳號的人不會放回去，也不算「不見了」。
+  const rows = without(now.t.t, cols, all, gone)?.rows ?? all;
   if (!shape) return fail(409, "gone", `現在的網站已經沒有「${allTables()[now.t.t]?.what ?? now.t.t}」`);
   const d = await compareRows(db, now.t.t, shape, cols, rows);
   const ex = [...d.missing.slice(0, 20), ...d.changed.slice(0, 20)].map((i) => rows[i]!);

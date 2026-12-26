@@ -9,6 +9,8 @@ export const rowsIn = (t: Pick<BackupTable, "files">): number => t.files.reduce(
 
 /** 每天的留幾天、每週的留幾份、每月的留幾份、還原前自動存的留幾天。 */
 export const KEEP = { days: 14, weeks: 8, months: 6, before: 60 } as const;
+/** 刪除帳號滿幾天，舊備份裡也把他拿掉：之前誤刪的還救得回來（會員中心也是同樣的天數）。 */
+export const SCRUB_DAYS = 21;
 /** 還原之前自動存的那一份：編號前面加這個。 */
 export const BEFORE = "before-";
 /** 備份的編號 → 哪一天（2026-12-25、2026-12-25-1530 都是那一天）；還原前存的是 null。 */
@@ -86,7 +88,7 @@ export type RestoreRow = { id: string; backup: string; by: string; at: string; d
 /** 會員中心自己的備份：最後一次成功的那一份、今天沒做成的原因（沒有＝空白）、最近一次演練。 */
 export type MembersBackup = { last: BackupRow | null; bad: string; drill: { at: string; ok: boolean; note: string } | null };
 /** GET /admin/backups。members：null＝會員中心現在沒有回答。 */
-export type BackupsPage = { members: MembersBackup | null; list: BackupRow[]; restores: RestoreRow[]; drills: RestoreRow[]; /** 正在做的事，沒有＝空白。 */ doing: string };
+export type BackupsPage = { members: MembersBackup | null; list: BackupRow[]; restores: RestoreRow[]; drills: RestoreRow[]; /** 上一次把刪除的會員從舊備份拿掉；還沒有過是 null。 */ scrub: { at: string; note: string } | null; /** 正在做的事，沒有＝空白。 */ doing: string };
 export type BackupPart = { key: BackupGroup; label: string; icon: string; rows: number; tables: { t: string; what: string; rows: number; /** 不能從這裡放回去的原因。 */ no?: string }[] };
 /** GET /admin/backups/:id */
 export type BackupDetail = { backup: BackupRow; parts: BackupPart[] };

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { go } from "@kit/layers";
 import { useTheme, shadow } from "@kit/theme";
 import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Text, type IconName } from "@kit/ui";
 import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
@@ -110,6 +111,7 @@ export function More({ onVersions }: { onVersions: () => void }) {
           can.course && { label: "這張卡的設定", icon: "ph-sliders-horizontal-bold", onPress: () => desk.open.set({ on: "course" }) },
           can.materials && { label: "選取好幾筆教材", icon: "ph-check-square-bold", onPress: () => desk.picked.set(new Set()) },
           can.materials && { label: "調整區塊順序", icon: "ph-sort-ascending-bold", onPress: () => desk.ordering.set(true) },
+          !desk.fresh && can.course && { label: "名單", sub: "報名或訂閱的人、匯出試算表", icon: "ph-users-three-fill", onPress: () => go(`/course/${desk.id}/roster`) },
           !desk.fresh && can.materials && { label: "舊版本", sub: "看以前的樣子、恢復成那一版", icon: "ph-clock-counter-clockwise-bold", onPress: onVersions },
           !desk.fresh && { label: "誰編過", icon: "ph-users-fill", onPress: () => setMade(true) },
         ]}

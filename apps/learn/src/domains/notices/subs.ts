@@ -9,8 +9,10 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { notify } from "../../kernel/notify.ts";
 import { holders, hqMembers, unitById } from "../../kernel/org.ts";
 import { twDay } from "../../shared.ts";
+import { allTags } from "../depot/tags.ts";
 
-export type FollowKind = "channel" | "center" | "series" | "course" | "brand";
+/** tag＝課程檔案下載的分類標籤（編號）；品牌標籤用 brand，和品牌頁是同一個訂閱。 */
+export type FollowKind = "channel" | "center" | "series" | "course" | "brand" | "tag";
 type Plan = { mine: string; more: string; link: string; theirs: string; theirLink?: string; to: string[] };
 
 async function planOf(c: Ctx, kind: FollowKind, id: string): Promise<Plan | null> {
@@ -38,6 +40,10 @@ async function planOf(c: Ctx, kind: FollowKind, id: string): Promise<Plan | null
     if (!x) return null;
     const what = `${x.kind === "list" ? "教材清單" : "課程"}「${x.title.replace(/\s+/g, " ").trim()}」`;
     return { mine: `你訂閱了${what}`, more: "有新章節或新教材時，會在這裡通知你。", link: x.path, theirs: `${what}有新的訂閱者`, to: await orHq(x.by ? [x.by] : []) };
+  }
+  if (kind === "tag") {
+    const t = (await allTags(c)).at(Number(id));
+    return t ? { mine: `你訂閱了檔案下載的「${t.name}」`, more: "有新素材時，會在這裡通知你。", link: t.path, theirs: `檔案下載「${t.name}」有新的訂閱者`, to: await hqMembers(c) } : null;
   }
   const b = cat.brands.get(id);
   if (!b) return null;

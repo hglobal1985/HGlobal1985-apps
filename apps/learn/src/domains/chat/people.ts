@@ -8,7 +8,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, teamOf } from "../../kernel/org.ts";
-import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper } from "../../shared.ts";
+import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper } from "../../shared.ts";
 import { tell } from "./reach.ts";
 
 export const LIST = "(SELECT value FROM json_each(?))";
@@ -17,8 +17,11 @@ const unknown = (id: string): ChatPeer => ({ ...HQ_PEER, id, name: "（暫時看
 
 /** 這些人的名片。名冊問不到，就用聊天名錄裡上次的名字和頭像；不可以因此說「沒有這個人」。 */
 export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<string, ChatPeer>> {
+  const all = new Set(ids);
   const out = new Map<string, ChatPeer>([[HQ_ID, HQ_PEER]]);
-  const want = [...new Set(ids)].filter((x) => x && !isChatRole(x));
+  // 直接放進課程檔案下載的檔案沒有主人，寫「課程檔案下載」。
+  if (all.has(DEPOT)) out.set(DEPOT, { ...HQ_PEER, id: DEPOT, name: DEPOT_NAME });
+  const want = [...all].filter((x) => x && !out.has(x) && !isChatRole(x));
   if (!want.length) return out;
   const cards = await b.roster.cards(want).catch(() => null);
   for (const [id, c] of cards ?? []) out.set(id, peerOf(c));

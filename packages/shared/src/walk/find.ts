@@ -98,6 +98,8 @@ export type FindPerson = {
   near: boolean;
   /** 不是寰宇的人：只有超級管理員看得到。 */
   outside: boolean;
+  /** 可以問 AI：我看得到的分享裡有整段逐字稿，本人也沒有關掉。 */
+  ask: boolean;
 };
 
 export type HeadsSetting = { list: { key: HeadKey; title: string }[] };

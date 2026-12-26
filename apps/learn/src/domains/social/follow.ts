@@ -1,5 +1,5 @@
 /**
- * 訂閱和點閱：中心、系列、課程、品牌、會員頻道共用這一份，數字一律是真的。
+ * 訂閱和點閱：中心、系列、課程、品牌、檔案標籤（課程的分類）、會員頻道共用這一份，數字一律是真的。
  * 訂閱的人在表 follows（不另外存人數，要顯示時現數）；點閱在 counts.views，每打開一次加一。
  */
 import type { Base } from "../../kernel/base.ts";
@@ -10,11 +10,12 @@ import { unitById } from "../../kernel/org.ts";
 import { type Routes, get, post } from "../../kernel/router.ts";
 import type { Followers } from "../../shared.ts";
 import { track } from "../achieve/uses.ts";
+import { allTags } from "../depot/tags.ts";
 import { fileSpot } from "../locker/spot.ts";
 import { type FollowKind, announceFollow } from "../notices/subs.ts";
 
-export const FOLLOWS: readonly FollowKind[] = ["center", "series", "course", "brand", "channel"];
-const VIEWS = ["center", "series", "course", "brand", "list", "recipe", "channel", "person", "photo", "file"] as const;
+export const FOLLOWS: readonly FollowKind[] = ["center", "series", "course", "brand", "channel", "tag"];
+const VIEWS = ["center", "series", "course", "brand", "tag", "list", "recipe", "channel", "person", "photo", "file"] as const;
 export type ViewKind = (typeof VIEWS)[number];
 export type FollowState = { /** 我有沒有訂閱。 */ on: boolean; n: number };
 
@@ -39,6 +40,7 @@ async function exists(c: Ctx, kind: string, id: string): Promise<boolean> {
   if (kind === "series") return cat.series.has(id);
   if (kind === "brand") return cat.brands.has(id);
   if (kind === "course") return cat.courses.has(id);
+  if (kind === "tag") return !!(await allTags(c)).at(Number(id));
   if (kind === "channel") return !!(await c.roster.card(id));
   if (kind === "file") return !!(await fileSpot(c, id))?.open;
   return true;

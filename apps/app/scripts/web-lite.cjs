@@ -30,6 +30,10 @@ const FILES = {
   [`${R}loaders/resolveLoaderPath.js`]: lite("router.js"),
   [`${R}performance/index.web.js`]: lite("router.js"),
   [`${R}native-tabs/NativeTabTrigger.js`]: lite("router.js"),
+  // 資料載入器、伺服器先畫頁、轉址表、設定寫法檢查：沒有用到。
+  ...Object.fromEntries(
+    ["hooks/useLoaderData", "react-navigation/native/ServerContainer", "react-navigation/native/theming/fonts", "react-navigation/core/checkSerializable", "domComponents/emitDomEvent", "rsc/router/errors", "fork/validatePathConfig", "getRoutesRedirects"].map((f) => [`${R}${f}.js`, lite("unused.js")]),
+  ),
   // 抽屜、按連結換頁、按分頁回頂端：我們有自己的。
   [`${R}react-navigation/routers/DrawerRouter.js`]: lite("nothing.js"),
   [`${R}react-navigation/native/useLinkBuilder.js`]: lite("nothing.js"),
@@ -42,6 +46,13 @@ const FILES = {
   [`${W}vendor/react-native/Animated/components/AnimatedFlatList.js`]: lite("nothing.js"),
   [`${W}vendor/react-native/Animated/components/AnimatedSectionList.js`]: lite("nothing.js"),
   [`${W}vendor/react-native/Animated/AnimatedMock.js`]: lite("nothing.js"),
+  // 手勢系統、原廠按鈕：用到的那一頁才帶進來。
+  [`${W}modules/useResponderEvents/index.js`]: lite("responder.js"),
+  [`${W}exports/PanResponder/index.js`]: lite("pan.js"),
+  [`${W}exports/Pressable/index.js`]: lite("pressable.js"),
+  // 只有開發時才會檢查樣式寫法，型別檢查已經看過了。
+  [`${W}exports/StyleSheet/validate.js`]: lite("nothing.js"),
+  "react-native-safe-area-context/lib/module/index.js": lite("safe-area.js"),
   [`${W}modules/prefixStyles/index.js`]: lite("prefix.js"),
   [`${W}exports/StyleSheet/compiler/normalizeColor.js`]: lite("color.js"),
   [`${W}modules/normalizeColor/index.js`]: lite("color.js"),
@@ -58,6 +69,10 @@ const PACKAGES = {
   "expo/dom/global": lite("outside.js"),
 };
 const slash = (p) => p.split(path.sep).join("/");
-const fileLite = (file) => FILES[slash(file).replace(/^.*\/node_modules\//, "")];
+/** from＝誰要拿它。替身自己要拿真的那一份時給真的，不然會一直繞圈。 */
+const fileLite = (file, from = "") => {
+  const to = FILES[slash(file).replace(/^.*\/node_modules\//, "")];
+  return to && slash(to) !== slash(from) ? to : undefined;
+};
 const packageLite = (name, origin) => (CORE.test(slash(origin)) ? PACKAGES[name] : undefined);
 module.exports = { FILES, PACKAGES, CORE, fileLite, packageLite };

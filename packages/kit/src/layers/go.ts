@@ -3,10 +3,10 @@
  * 為什麼不直接用 router.push：那一頁的程式可能還沒下載，先等一下下（最多 0.12 秒）再換，才不會閃一下空白。
  */
 import { router } from "expo-router";
-import { Linking } from "react-native";
 import { warm } from "../data/query.ts";
 import { isWeb } from "../theme/device";
 import { attempt } from "./leave.ts";
+import { openApp } from "./outside";
 
 type Pages = {
   /** 下載那一頁的程式；已經有了就回 null。 */
@@ -65,5 +65,5 @@ export function go(to: string, how: GoHow = "push"): void {
 /** 別的網站、電話、信箱：網頁開新分頁，手機 App 交給手機。 */
 export function openOutside(url: string): void {
   if (isWeb && /^(https?:|\/)/.test(url)) globalThis.open(url, "_blank", "noopener");
-  else void Linking.openURL(url).catch(() => undefined);
+  else openApp(url);
 }

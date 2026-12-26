@@ -70,7 +70,7 @@ export type SpeakerRow = {
 };
 /** 名字一模一樣、而且會員裡只有一位這樣叫：建議認成他，杜杜龍按了才算。 */
 export type SpeakerHint = { id: string; member: SpeakerMember };
-export type SpeakerList = { items: SpeakerRow[]; hints: SpeakerHint[]; /** 會員中心沒有回答，建議暫時列不出來。 */ unsure?: true };
+export type SpeakerList = { items: SpeakerRow[]; hints: SpeakerHint[]; /** 選獎銜用的。 */ ranks: { code: string; name: string }[]; /** 會員中心沒有回答，建議暫時列不出來。 */ unsure?: true };
 /** others＝整份其他寫法；改了名字的，舊名字會自動留著。 */
 export type SpeakerEdit = { name?: string; others?: string[]; rank?: string; title?: string; askOff?: boolean };
 export const SPEAKER_NAME = 20;

@@ -88,6 +88,11 @@ export function check({ phone }) {
       const r = e.getBoundingClientRect();
       const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
       if (y < innerHeight * 0.6 || y > innerHeight || x < 0 || x > W) return false;
+      // 橫著滑的那一排，還沒滑出來的本來就看不到，不算被蓋住。
+      for (let up = e.parentElement; up && up !== main; up = up.parentElement) {
+        const box = up.getBoundingClientRect();
+        if ((x < box.left || x > box.right) && getComputedStyle(up).overflowX !== "visible") return false;
+      }
       const top = document.elementFromPoint(x, y);
       return top && !e.contains(top) && !top.contains(e);
     });

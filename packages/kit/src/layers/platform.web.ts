@@ -9,6 +9,34 @@ let guard: HistoryGuard | null = null;
 /** 上一次「換到別筆紀錄」是什麼時候、是不是我們自己的返回鈕。 */
 const pop = { at: 0, mine: false };
 
+/** 分頁自己那一頁（/home、/find…）停在第幾筆；上面疊了別的頁時，切分頁要先退回那裡。 */
+const base = { at: null as number | null, is: (_path: string): boolean => false };
+function noteBase(): void {
+  if (!guard) return;
+  if (base.is(window.location.pathname)) base.at = guard.pos;
+  else if (base.at !== null && guard.pos <= base.at) base.at = null;
+}
+/**
+ * 上面疊了幾頁就退幾頁，回到分頁自己那一頁，再做 then（backed＝真的有退）。
+ * 不可以叫換頁程式「全部收掉」：被蓋住的分頁暫時沒有登記，會從頭來過，前一個分頁的紀錄也被蓋掉。
+ */
+export function toBase(then: (backed: boolean) => void): void {
+  const n = guard && base.at !== null ? guard.pos - base.at : 0;
+  if (n <= 0) return then(false);
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("popstate", once);
+    then(true);
+  };
+  // 換頁程式比較早登記，會先把那一頁還原好，才輪到這裡。
+  window.addEventListener("popstate", once);
+  setTimeout(once, 300);
+  pop.mine = true;
+  window.history.go(-n);
+}
+
 /** 手機鍵盤開著（看得到的範圍比整頁矮很多，而且正在打字）。 */
 function hideKeyboard(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -19,9 +47,10 @@ function hideKeyboard(): boolean {
   return true;
 }
 
-/** 開機時呼叫一次，而且要比換頁程式早（先登記的先收到通知，才攔得下來）。 */
-export function installBack(): void {
+/** 開機時呼叫一次，而且要比換頁程式早（先登記的先收到通知，才攔得下來）。isBase＝這個網址是不是分頁自己那一頁。 */
+export function installBack(isBase: (path: string) => boolean = () => false): void {
   if (guard) return;
+  base.is = isBase;
   const h = window.history;
   const raw = { push: h.pushState.bind(h), replace: h.replaceState.bind(h), go: h.go.bind(h) };
   const nav: Nav = {
@@ -29,8 +58,12 @@ export function installBack(): void {
     push: (s, url) => {
       raw.push(s, "", url);
       pushed();
+      noteBase();
     },
-    replace: (s, url) => raw.replace(s, "", url),
+    replace: (s, url) => {
+      raw.replace(s, "", url);
+      noteBase();
+    },
     go: raw.go,
     later: (fn, ms) => {
       const t = setTimeout(fn, ms);
@@ -46,6 +79,7 @@ export function installBack(): void {
     "popstate",
     (e) => {
       if (g.onPop()) return e.stopImmediatePropagation();
+      noteBase();
       pop.at = pop.mine ? 0 : Date.now();
       pop.mine = false;
     },

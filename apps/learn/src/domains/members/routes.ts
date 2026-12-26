@@ -4,6 +4,7 @@ import { fail } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { get, post, type Routes } from "../../kernel/router.ts";
 import { forgetSession } from "../../kernel/session.ts";
+import { facesIn } from "./faces.ts";
 import { follow } from "./follow.ts";
 
 /** 通知要等幾秒才拿得到：會員中心留十秒給人按「復原」。 */
@@ -48,10 +49,10 @@ export async function undoBatch(c: Ctx, batch: string): Promise<void> {
  * calm：這裡不需要先知道是誰（會員中心自己會認），名冊剛好沒回答時也不用叫他等。
  */
 export const routes: Routes = [
-  get("/id/*", "guest", (c: Ctx) => {
+  get("/id/*", "guest", async (c: Ctx) => {
     const path = c.params.rest ?? "";
     if (!READS.has(path)) return fail(404, "not_found", "沒有這個功能");
-    return c.q("more") ? paged(c, path) : c.id.call(path, bodyIn(c.q("b") ?? ""), c.token);
+    return facesIn(c, path, c.q("more") ? await paged(c, path) : await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
   }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
     const res = await c.id.forward(c.params.rest ?? "", c.req, c.token);

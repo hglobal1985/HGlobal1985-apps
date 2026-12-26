@@ -10,7 +10,7 @@ import { ranksOf } from "../../kernel/org.ts";
 
 /** 誰在用：會員的名片；沒登入的給訪客編號。 */
 export type User = { card: Card | Viewer | null; guest?: string | null };
-const keyOf = (u: User): string => u.card?.id ?? `guest:${u.guest ?? ""}`;
+export const keyOf = (u: User): string => u.card?.id ?? `guest:${u.guest ?? ""}`;
 
 export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<AiLeft[]> {
   const today = twDay(b.ms);
@@ -29,6 +29,10 @@ export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<
 /** 直接記上去（一邊做一邊算的，例如轉了幾分鐘）。 */
 export const addUse = (b: Base, u: User, use: AiUse, n: number): Promise<unknown> =>
   run(b.db, "INSERT INTO ai_uses (day, member_id, kind, n) VALUES (?1, ?2, ?3, MAX(0, ?4)) ON CONFLICT(day, member_id, kind) DO UPDATE SET n = MAX(0, n + ?4)", twDay(b.ms), keyOf(u), use, n);
+
+/** 還給他一次：回答到一半中斷，過一陣子才發現的。at＝當時什麼時候用的。 */
+export const giveBack = (b: Base, key: string, use: AiUse, at: string): Promise<unknown> =>
+  run(b.db, "UPDATE ai_uses SET n = MAX(0, n - 1) WHERE day = ? AND member_id = ? AND kind = ?", twDay(Date.parse(at)), key, use);
 
 /** 用一次：扣成功回「退回」的函式（AI 沒有回答成功時要叫它）；今天用完、不能用就直接說明。 */
 export async function takeUse(b: Base, u: User, use: AiUse, n = 1): Promise<() => Promise<unknown>> {

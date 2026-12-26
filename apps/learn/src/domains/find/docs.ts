@@ -42,6 +42,9 @@ function doc(t: Thing, id: string, main: (string | null | undefined)[], rest: (s
   return { ...t, id, parts, strong: strong.length, hay: parts.join(SEP), day, late };
 }
 
+/** 別的區自己組一本（檔案庫搜尋自己的檔案）：名稱、順便找得到的字、日期。 */
+export const bookDoc = (id: string, main: (string | null | undefined)[], rest: (string | null | undefined)[], day = ""): Doc => doc({ kind: "file", x: null as never }, id, main, rest, day);
+
 const books = new WeakMap<Catalog, Doc[]>();
 type Rank = (code: string) => string;
 function fromCatalog(cat: Catalog, rank: Rank): Doc[] {

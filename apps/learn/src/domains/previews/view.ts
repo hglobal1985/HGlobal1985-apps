@@ -1,5 +1,5 @@
 /** 文件每一頁的字給人看：看得到檔案的人都看得到。教材的附件、雲端檔案長得一樣（packages/shared/src/docs.ts 的 DocText）。 */
-import { type DocText, docFile } from "../../shared.ts";
+import { type DocPage, type DocText, docFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
@@ -38,6 +38,14 @@ export async function docText(b: Base, hash: string | null): Promise<DocText> {
     note: "",
     pages: pages.map((p) => ({ n: p.page, text: p.text, pics: by.get(p.page) ?? [] })).filter((p) => p.text.trim() || p.pics.length),
   };
+}
+/** 一筆教材上每一份文件的字（問 AI、重點卡用）；還沒讀好、沒有字的不列。最多看前面四份。 */
+export async function docsOf(b: Base, files: readonly { id: string; key: string | null }[]): Promise<{ file: string; pages: DocPage[] }[]> {
+  const some = files.filter((f) => f.key).slice(0, 4);
+  if (!some.length) return [];
+  const hashes = new Map((await rows<{ key: string; hash: string }>(b.db, "SELECT key, hash FROM blobs WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(some.map((f) => f.key)))).map((r) => [r.key, r.hash]));
+  const list = await Promise.all(some.map(async (f) => ({ file: f.id, pages: (await docText(b, hashes.get(f.key!) ?? null)).pages })));
+  return list.filter((x) => x.pages.length);
 }
 type Place = { hash: string | null; name: string };
 const filePlace = async (c: Ctx): Promise<Place> => {

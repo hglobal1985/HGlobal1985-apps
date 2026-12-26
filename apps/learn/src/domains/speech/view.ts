@@ -17,7 +17,7 @@ import { openLesson } from "../play/page.ts";
 import { fixerFor } from "./glossary.ts";
 import { type Have, PART, hasPart, lessonsBySrc, srcOf, srcOfFile } from "./src.ts";
 import { type Row, haveOf, lessonLines, linesOf, rowOf } from "./store.ts";
-import { queueSpeech } from "./work.ts";
+import { batchRest, batchShare, queueSpeech } from "./work.ts";
 
 /** 一份逐字稿用在哪裡、這個人可以做什麼。 */
 export type Place = {
@@ -94,8 +94,9 @@ export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
   if (p.door === "off") return { ...empty, summary, minutes };
   const now = stateIn(p, r);
   const lines = now.ready ? await linesOf(c, p.src, { start: p.start, end: p.end, fix: await fixerFor(c, p.owner) }) : [];
-  const waiting = r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, r.lane === "batch" ? (await c.settings("speech")).share : 100)) : false;
-  return { src: p.src, start, ...now, note: now.state === "done" ? "" : r?.stage || r?.note || (waiting ? WAIT_TEXT : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
+  const set = r?.lane === "batch" ? await c.settings("speech") : null;
+  const waiting = r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, set ? batchShare(set, c.ms) : 100)) : false;
+  return { src: p.src, start, ...now, note: now.state === "done" ? "" : r?.stage || r?.note || (waiting ? (set ? batchRest(set, c.ms) : WAIT_TEXT) : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
 }
 export const lessonSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await lessonPlace(c));
 export const fileSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await filePlace(c));

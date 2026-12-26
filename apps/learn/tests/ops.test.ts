@@ -33,15 +33,17 @@ const err = (w: World, sig: string, n: number, at: string, back = 0) =>
 
 test("量到的速度只記次數；亂寫的不收；健康頁只有超級管理員看得到", async () => {
   const w = await world();
-  const list = [{ k: "open", ms: 1200 }, { k: "open", ms: 1300 }, { k: "play", ms: 300 }, { k: "nope", ms: 5 }, { k: "open", ms: -3 }, null];
+  const list = [{ k: "open", ms: 1200 }, { k: "open", ms: 1300 }, { k: "yt", ms: 9000 }, { k: "saved", ms: 1 }, { k: "nope", ms: 5 }, { k: "open", ms: -3 }, null];
   assert.equal((await w.as("guest").post("/speed", { list })).status, 200);
   await w.drain();
-  assert.deepEqual(w.env.EVENTS.raw.prepare("SELECT kind, SUM(n) AS n FROM speed_days GROUP BY kind").all().map((r) => ({ ...r })), [{ kind: "open", n: 2 }, { kind: "play", n: 1 }]);
+  assert.deepEqual(w.env.EVENTS.raw.prepare("SELECT kind, SUM(n) AS n FROM speed_days GROUP BY kind").all().map((r) => ({ ...r })), [{ kind: "open", n: 2 }, { kind: "saved", n: 1 }, { kind: "yt", n: 1 }]);
   assert.equal((await w.as("partner").get("/admin/health")).status, 403);
   const { body } = await w.as("super").get<HealthPage>("/admin/health");
-  assert.equal(body.checks.find((c) => c.key === "open")!.state, "ok");
-  assert.equal(body.checks.find((c) => c.key === "play")!.state, "ok");
-  assert.equal(body.speed.find((s) => s.kind === "page")!.state, "unknown");
+  const lamp = body.checks.find((c) => c.key === "speed")!;
+  assert.equal(lamp.state, "bad");
+  assert.match(lamp.text, /^按下去，YouTube 影片開始動 \d+\.\d 秒（目標 2 秒）$/, "只寫比目標慢的");
+  assert.deepEqual(["open", "page"].map((k) => body.speed.find((s) => s.kind === k)!.state), ["ok", "unknown"]);
+  assert.deepEqual(body.mishaps.map((m) => [m.kind, m.n, m.days.length]), [["offline", 0, 14], ["saved", 1, 14]]);
 });
 
 test("錯誤：七天內同一種合成一筆；標示處理過就排到後面，之後又發生會再出現", async () => {

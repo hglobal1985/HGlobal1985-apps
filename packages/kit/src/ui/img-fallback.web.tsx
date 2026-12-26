@@ -2,7 +2,7 @@
 import { View } from "react-native";
 import { MARK_URL } from "./app-mark.web.tsx";
 
-const GREEN = "#01481A";
+const GREEN = "#01481A"; // 規矩例外：App 圖示本身的底色，深色模式也不變
 export function ImgFallback() {
   return (
     <View aria-hidden style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", backgroundColor: GREEN }}>
