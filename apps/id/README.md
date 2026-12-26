@@ -15,7 +15,34 @@
 npm test -w @hg/id            # 測試
 npm run dev -w @hg/id         # 本機 http://localhost:8810，假的 LINE／Google／Apple 登入頁、示範會員
 npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
+npm run restore -w @hg/id     # 有哪幾份備份；後面加日期＝從那一份還原
 ```
+
+## 備份與還原（`src/backup/`）
+
+- **每天台灣時間 03:40** 把名冊和保險箱整份備份到檔案桶 `hglobal-id-files` 的 `backup/<日期>/`（舊會員中心的在 `backups/`，沒有動）。留 14 天＋8 個星期＋6 個月，過期的自己清掉。做到一半會接著做；失敗三次寄信給超級管理員，一天最多一封。
+- 哪一張表要備份寫在 `src/tables.ts`；不備份的都寫了原因（幾分鐘就過期的代碼、只留 30 天的個資舊值…）。
+- **刪除名單另外放一份**在 `backup/gone/`，一個人一個小檔，只有編號。還原最後一定照名單再刪一次，刪掉的人不會跑回來。
+- 刪除帳號滿 21 天，還留著的舊備份也會自動拿掉那個人（所以三星期內誤刪還救得回來，最晚 35 天就完全不在了）。
+- **每個月**自動拿最新的一份真的放回去一次（放進暫時表、逐筆比對、比完刪掉），沒成功會寄信。
+- 行動大學後台「備份與還原」看得到最後一次的時間、筆數和演練結果（`backup/last`）。
+
+還原沒有按鈕，用指令（要有 Cloudflare 帳號權限；沒加 `--ok` 只會說明不會做）：
+
+```bash
+npm run restore -w @hg/id                                    # 有哪幾份
+npm run restore -w @hg/id -- 2026-12-25 --ok                 # 把不見的補回來；改過的、後來才有的不動
+npm run restore -w @hg/id -- 2026-12-25 --all --ok           # 整份換回那一天的樣子
+npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和獎銜（people 會員、settings 後台設定）
+```
+
+- 做以前會先把現在的樣子存成 `before-…`，後悔了就用那一份再還原一次。
+- 不管哪一種，那之後才來的新會員、新登入的手機都不會動；登出過的手機不會又變成登入；那之後的合併、拆回、刪除、停用、強制登出會照樣再做一次，而且不會再通知大家。
+- 停機（`CLOSED=1`）的時候也可以還原，其他排程都不會動。
+
+**資料庫整個不見了**：①在 Cloudflare 建兩個新的 D1，把編號填進 `wrangler.jsonc` 和 `wrangler.roster.jsonc` ②停機部署（`npm run deploy -w @hg/id -- --closed`，會自動建好空的資料表）③到檔案桶看 `backup/` 裡最新的日期，用上面第二行還原 ④正常部署。空的資料庫不會被拿去備份，不用擔心蓋掉好的那一份。
+
+**用 Cloudflare 的 D1 Time Travel 倒回去**（只差幾分鐘的時候最快）：先 `npm run restore -w @hg/id -- --save` 把現在的樣子存成 `before-…`，再把兩個資料庫倒回**同一個時間**，然後用 `before-…` 那一份加 `--since 倒回的時間 --ok` 把那之後的新會員、新登入、登出、停用、合併補回來。
 
 ---
 
@@ -264,6 +291,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 
 | 路徑 | 誰 | 送什麼 | 回什麼 |
 |---|---|---|---|
+| `backup/last` | App | – | `{ last, bad, drill }`：最後一次備份（時間、幾筆、多大）、今天沒做成的原因、最近一次演練 |
 | `notices/list` | App | `{ after, limit? }`，`after`＝上次拿到第幾號 | `{ list: [{ seq, member, type, title, body?, link?, group?, at }], next }`。晚十秒才給（剛按了復原的不會出去）；`type: "done"` 沒有對象，意思是同一個 `group` 的都處理好了 |
 
 App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有值就不用等下一分鐘：

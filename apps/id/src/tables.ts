@@ -81,6 +81,8 @@ export const VAULT_TABLES: Record<string, TableRule> = {
   merge_rows: { what: "合併的留底（30 天）", backup: true },
   deletions: { what: "刪除帳號的名單", members: { member_id: log(), by_id: log() }, backup: true },
   outbox: { what: "跨資料庫的待辦", backup: true },
+  backups: { what: "有哪幾份備份", backup: { skip: "每一份備份在檔案桶裡都有自己的說明檔" } },
+  restores: { what: "還原和每月演練的紀錄", members: { by_id: log() }, backup: { skip: "只是紀錄；帶著走，還原時會把自己做到一半的樣子也蓋回去" } },
   job_runs: { what: "排程紀錄", backup: { skip: "只是維運紀錄" } },
   error_counts: { what: "錯誤次數", backup: { skip: "只是維運紀錄" } },
   login_counts: { what: "登入成功失敗次數", backup: { skip: "只是維運紀錄" } },

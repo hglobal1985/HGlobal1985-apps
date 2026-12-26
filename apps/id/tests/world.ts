@@ -133,5 +133,5 @@ export async function as(w: World, member: string, app = "learn") {
 /** 這個人收到的通知（照順序）：[種類, 標題]。 */
 export const noticesOf = (w: World, member: string): string[][] => rowsOf<{ type: string; payload_json: string }>(w.roster, "SELECT type, payload_json FROM notices WHERE member_id = ? ORDER BY seq", member).map((x) => [x.type, (JSON.parse(x.payload_json) as { title: string }).title]);
 /** 幾十筆的小表整張讀進記憶體沒關係；其他的一定要用得到索引（一個字的是 json_each 的別名，不是表）。 */
-const SMALL = new Set(["units", "unit_names", "ranks", "badge_sets", "badges", "apps", "fields", "settings", "social_platforms", "features", "feature_apps", "oauth_clients", "service_keys", "terms"]);
+const SMALL = new Set(["units", "unit_names", "ranks", "badge_sets", "badges", "apps", "fields", "settings", "social_platforms", "features", "feature_apps", "oauth_clients", "service_keys", "terms", "backups", "restores"]);
 export const bigScans = (...dbs: FakeD1[]): string[] => dbs.flatMap((db) => [...db.scans]).filter(([, t]) => t.some((x) => !SMALL.has(x) && x.length > 1)).map(([sql, t]) => `掃了整張 ${t.join("、")}：${sql.slice(0, 220)}`);

@@ -251,7 +251,7 @@ const ago = (c: Ctx, days: number): string => new Date(c.now.getTime() - days * 
 export async function split(c: Ctx, id: string, who: Who): Promise<{ members: string[] }> {
   const m = (await row<{ kept: string; dropped: string; at: string; undone_at: string | null }>(c.vault, "SELECT kept, dropped, at, undone_at FROM merges WHERE id = ?", id)) ?? fail(404, "not_found", "找不到這一次合併");
   if (m.undone_at) return fail(409, "undone", "這一次已經拆回了");
-  if (m.at <= ago(c, DAYS)) return fail(409, "too_late", `合併超過 ${DAYS} 天，不能拆回了`);
+  if (m.at <= ago(c, DAYS) && !who.again) return fail(409, "too_late", `合併超過 ${DAYS} 天，不能拆回了`);
   const logs = await rows<{ db: "roster" | "vault"; tbl: string; row_json: string; old_json: string | null; new_json: string | null }>(c.vault, "SELECT db, tbl, key_json AS row_json, old_json, new_json FROM merge_rows WHERE merge = ? ORDER BY pos DESC", id);
   if (!logs.length) return fail(409, "no_copy", "這一次是搬家前合併的，沒有留底，不能拆回");
   const of = (db: string) => backAll(logs.filter((x) => x.db === db));
@@ -262,7 +262,7 @@ export async function split(c: Ctx, id: string, who: Who): Promise<{ members: st
     [
       ...of("roster"),
       event(c, "split", m.dropped, m.kept), note(c, "split", m.kept, who.by, who.app, { merge: id, dropped: m.dropped }),
-      ...[m.kept, m.dropped].map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/settings/account" }), c.at)), event(c, "notice", m.kept),
+      ...(who.again ? [] : [m.kept, m.dropped]).map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/settings/account" }), c.at)), event(c, "notice", m.kept),
     ],
   );
   await refresh(c, [m.kept, m.dropped], who.app, true);
