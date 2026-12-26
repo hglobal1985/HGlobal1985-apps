@@ -40,13 +40,13 @@ async function board(c: Ctx): Promise<CoverAiBoard> {
     c.catalog(), seenRows(c), c.settings("coverAi"), lookerOf(c), pickedToday(c),
     rows<PickRow>(c.db, "SELECT * FROM (SELECT * FROM cover_picks WHERE status = 'done' ORDER BY at DESC LIMIT ?1) UNION ALL SELECT * FROM (SELECT * FROM cover_picks WHERE status = 'fail' ORDER BY at DESC LIMIT ?1)", PAGE),
   ]);
-  const { groups, rest } = sortOut(c, cat, seen);
+  const { groups, auto, rest } = sortOut(c, cat, seen);
   const at = new Map(seen.map((r) => [r.target, r.status]));
   const n = (list: readonly (string | undefined)[], s: string) => list.filter((x) => x === s).length;
   const mine = groups.map((g) => at.get(g.target));
   const files = seen.filter((r) => r.target.startsWith("blob:")).map((r) => r.status);
   return {
-    lessons: { all: groups.length, done: n(mine, "done"), wait: n(mine, "wait"), fail: n(mine, "fail"), rest: rest.length },
+    lessons: { all: groups.length, done: n(mine, "done"), wait: n(mine, "wait"), fail: n(mine, "fail"), next: set.on && set.lessons ? auto.length : 0, rest: rest.length },
     files: { done: n(files, "done"), wait: n(files, "wait"), fail: n(files, "fail") },
     today, restUntil: await ytRest(c, cat), by: aiModel(by)?.name ?? by, usd: costOf(by, set.look),
     recent: await names(c, cat, recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PAGE)),

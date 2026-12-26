@@ -79,7 +79,7 @@ function Row({ x, box }: { x: Item; box: IntakeBox }) {
   const row = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: x.state === "bad" ? c.danger : c.border, opacity: x.on ? 1 : 0.5 }}>
       <Press squeeze="row" disabled={x.state !== "ok"} role="checkbox" aria-checked={x.on} onPress={() => box.flip(x.key)} label={l?.title || x.name} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10) }}>
-        {l && !x.pic ? <Thumb lesson={l} media={m} w={76} /> : x.pic ? <Img src={x.pic} w={76} radius={11} ratio={16 / 9} /> : <View style={{ width: sz(76), height: sz(43), borderRadius: 11, backgroundColor: c.surfaceMuted }} />}
+        {l && !x.pic ? <Thumb lesson={l} media={m} w={76} /> : x.pic ? <View style={{ width: sz(76) }}><Img src={x.pic} w={160} radius={11} ratio={16 / 9} /></View> : <View style={{ width: sz(76), height: sz(43), borderRadius: 11, backgroundColor: c.surfaceMuted }} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} style={{ lineHeight: 20 }}>
             {l?.title || x.name}
