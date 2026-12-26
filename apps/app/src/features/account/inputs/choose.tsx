@@ -58,7 +58,7 @@ export function CountryInput({ form, value, onChange, ...x }: Common & { form: F
   return <Select {...x} value={value} options={form.countries.map((k) => ({ key: k.value, label: k.label }))} onChange={onChange} onClear={() => onChange(null)} />;
 }
 
-export const BirthdayInput = ({ value, onChange, label, hint }: Common & { value: string | null; onChange: (v: string | null) => void }) => <DateSelect label={label} hint={hint} value={value} onChange={onChange} clearable min="1920-01-01" max={today()} />;
+export const BirthdayInput = ({ value, onChange, label, hint }: Common & { value: string | null; onChange: (v: string | null) => void }) => <DateSelect label={label} hint={hint} value={value} onChange={onChange} clearable start={`${Number(today().slice(0, 4)) - 40}-01-01`} min="1920-01-01" max={today()} />;
 
 /** 上架 App 商店以後才會有人選的兩個。 */
 const LATER = new Set(["app_store", "play_store"]);

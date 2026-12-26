@@ -107,7 +107,8 @@ export async function merge(c: Ctx, keptId: string, droppedId: string, picks: Re
   for (const [work, data, db] of [[w, roster, "roster"], [v, vault, "vault"]] as const) moveTables(work, data, db, { kept, dropped, take, fieldOf });
   await personWork(c, w, v, kept, dropped, take, vault.get("logins.member_id.dropped") ?? []);
   w.settled(`review:${droppedId}`);
-  w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/settings/account" });
+  // 把人名簿上的一筆認回自己不算「兩個帳號」：他本來就只有一個，不用打擾他
+  if (dropped.p.registered) w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/settings/account" });
   const id = newUuid(c.now.getTime());
   const [r, s] = [w.parts, v.parts];
   await both(

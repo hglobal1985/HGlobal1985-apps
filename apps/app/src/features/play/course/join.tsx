@@ -7,9 +7,9 @@ import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { CourseCard } from "@shared/content.ts";
 import { UPGRADING_HINT, UPGRADING_TITLE } from "@shared/errors.ts";
-import { GATE_TEXT } from "@shared/gate.ts";
 import { priceText } from "@shared/text.ts";
 import type { CoursePage } from "@shared/watch/course.ts";
+import { canAsk, maskTerms, maskTitle } from "@shared/watch/mask.ts";
 import type { JoinPage, JoinResult } from "@shared/walk/order.ts";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go, useLayer } from "@kit/layers";
@@ -17,39 +17,28 @@ import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Field, flashText, Icon, Pill, PillRow, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 
-/** 要報名的課一律「報名後才能觀看」；身分不合、還沒登入的寫真正的原因。 */
-function titleOf({ needsEnroll, gate: { why, text } }: CourseCard): string {
-  if (why === "pending") return "審核通過後才能觀看";
-  return needsEnroll && canAsk(why, text) ? "報名後才能觀看" : text;
-}
-/** 差的只是報名或獎銜（不是身分不合）：報名的按鈕要留在這裡。 */
-const canAsk = (why: CourseCard["gate"]["why"], text: string): boolean => why === "enroll" || why === "rank" || (why === "login" && text !== GATE_TEXT.login);
-function termsOf(x: CourseCard): string[] {
-  const who = x.inviteOnly ? "邀請制" : x.rank ? `限${x.rank.name}以上${x.presidentOk ? "或會長" : ""}` : "所有會員可報名";
-  return x.priceTba ? ["費用公布後開放", who] : [priceText(x.price), who, x.needsReview ? "審核後開通" : "有更新會通知"].filter(Boolean);
-}
-
 export function JoinMask({ page: { card } }: { page: CoursePage }) {
   const { c, sp, sz } = useTheme();
   const { state } = useSession();
-  const { why, text } = card.gate;
+  const { why } = card.gate;
+  const terms = maskTerms(card);
   const login = () => go(`/gate?back=${encodeURIComponent(card.path)}`);
   return (
     <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: sp(8), paddingHorizontal: sp(14), paddingTop: 6, paddingBottom: sp(12), backgroundColor: "rgba(0,0,0,.62)" }}>
       <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: sz(48) }}>
         <Icon name="lock-closed" size={24} color={c.textOnAccent} />
         <Text variant="headline" lines={2} style={{ color: c.textOnAccent, flexShrink: 1 }}>
-          {titleOf(card)}
+          {maskTitle(card)}
         </Text>
       </View>
-      {card.needsEnroll && why !== "busy" ? (
+      {terms.length ? (
         <PillRow style={{ justifyContent: "center", gap: 6 }}>
-          {termsOf(card).map((t, i) => (
+          {terms.map((t, i) => (
             <Pill key={t} label={t} tone={i ? "muted" : "gold"} />
           ))}
         </PillRow>
       ) : null}
-      {card.needsEnroll && (why === "pending" || canAsk(why, text)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : null}
+      {card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : null}
     </View>
   );
 }

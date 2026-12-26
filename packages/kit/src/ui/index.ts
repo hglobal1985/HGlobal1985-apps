@@ -52,7 +52,7 @@ export { CardGrid } from "./card-grid";
 export { fromPic, Img, type ImgProps } from "./img";
 export { ImgFallback } from "./img-fallback.tsx";
 export { Avatar, type AvatarProps } from "./avatar.tsx";
-export { RankBadge } from "./rank-badge.tsx";
+export { RankBadge, wearBadges, type BadgeStyle } from "./rank-badge.tsx";
 export { ShinyBadge } from "./shiny-badge";
 export { personHref, PersonName, personNote, PersonRow, type PersonLike } from "./person-name.tsx";
 export { CompactRow, CourseCard, MaterialRow, type CourseLook, type Tag } from "./course-card.tsx";
@@ -67,7 +67,7 @@ export { Lightbox, type LightboxItem, type LightboxProps } from "./lightbox.tsx"
 export { ZoomBox } from "./zoom-box";
 export { QrCode, warmQr } from "./qr-code.tsx";
 export { useKeepAwake } from "./keep-awake";
-export { lazyPage, lazyPart } from "./lazy.tsx";
+export { lazyPage, lazyPart, type LazyPart } from "./lazy.tsx";
 export { copyText, fullUrl, pasteText, shareIcon, shareLink, type ShareWhat } from "./share";
 export { cropImage, pickFiles, pickImages, shrinkImage, type CropBox, type Cropped, type Picked, type PickOptions } from "./files";
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";

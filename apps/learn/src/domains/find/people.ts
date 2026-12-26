@@ -3,50 +3,39 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type FindPerson, inOurSystem, isListed } from "../../shared.ts";
-import { type Person, pubUrl } from "../catalog/index.ts";
+import { facesFor, facesOf } from "../../kernel/faces.ts";
+import { pathOf, rosterId, saysOf } from "../people/who.ts";
 
-/** 沒對到會員的人，獎銜和職稱用最近一次上台時寫的。 */
-function lastSaid(p: Person): { rank: string; title: string } {
-  const day = (l: Person["lessons"][number]) => l.on ?? l.course.starts ?? "";
-  const list = [...p.lessons].sort((a, b) => day(b).localeCompare(day(a))).flatMap((l) => l.people.filter((x) => x.person === p));
-  return { rank: list.find((x) => x.rank && x.rank !== "none")?.rank ?? "", title: list.find((x) => x.title)?.title ?? "" };
-}
 /** GET /find/people */
 export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
   const me = c.viewer;
-  const [cat, g, reach, ranks, mine] = await Promise.all([
-    c.catalog(), c.gate(), c.reach(), ranksOf(c),
+  const [cat, g, reach, ranks, faces, mine] = await Promise.all([
+    c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c),
     me ? rows<{ t: string }>(c.db, "SELECT target_id AS t FROM follows WHERE member_id = ? AND kind = 'channel'", me.id) : [],
   ]);
   const list = [...cat.people.values()].flatMap((p) => {
     const n = new Set(p.lessons.filter((l) => isListed(l.course) && g.lesson(l).see).map((l) => l.id)).size;
     return n ? [{ p, n }] : [];
   });
-  const cards = await c.roster.cards(list.map((x) => x.p.member));
-  const level = new Map(ranks.map((r) => [r.code, r.level]));
+  const cards = await c.roster.cards(list.map((x) => rosterId(x.p)));
   const follow = new Set(mine.map((r) => r.t));
   const out = new Map<string, FindPerson & { level: number }>();
   for (const { p, n } of list) {
-    const card = p.member ? cards.get(p.member) : undefined;
+    const card = cards.get(rosterId(p));
     const ours = inOurSystem(card);
     if (!ours && !reach.all) continue;
-    // 同一位會員有兩種寫法（本名、暱稱）時只列一次。
+    // 同一個人有兩種寫法（本名、英文名）時只列一次。
     const key = card?.id ?? p.id;
     const had = out.get(key);
     if (had) {
       had.lessons += n;
       continue;
     }
-    const said = lastSaid(p);
-    const photo = p.photos[0];
+    const says = saysOf(card, p, ranks);
+    const [pic] = facesFor(faces, card ?? null, p.id);
     out.set(key, {
-      id: p.id, // 會員沒填本名時會寫成「（未填本名）」：用教材上寫的名字。
-      name: card && !card.name.startsWith("（") ? card.name : p.name, path: card?.code ? `/${card.code}` : `/person/${p.id}`,
-      pic: card?.avatar ? { src: card.avatar } : photo ? { src: pubUrl(photo.key, photo.ver) } : null,
-      rank: card?.rankName ?? (said.rank ? g.rankName(said.rank) : ""), badge: card?.badge ?? null,
-      center: card?.center?.name ?? "", titles: card?.titles.length ? card.titles : said.title.split(/[、,，]/).map((t) => t.trim()).filter(Boolean),
-      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours,
-      level: card?.rankLevel ?? level.get(said.rank) ?? 0,
+      id: p.id, name: says.name, path: pathOf(card, p), pic: pic ? { src: pic } : null, rank: says.rankName ?? "", badge: says.badge, center: card?.center?.name ?? "", titles: says.titles,
+      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, level: says.rankLevel,
     });
   }
   const items = [...out.values()].sort((a, b) => Number(a.outside) - Number(b.outside) || b.level - a.level || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));

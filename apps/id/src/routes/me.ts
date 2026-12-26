@@ -18,6 +18,8 @@ import { erase } from "../members/state.ts";
 import { undoBatch } from "../members/undo.ts";
 import { refuse } from "../members/uplines.ts";
 import { profileView } from "../members/view.ts";
+import { warmUp } from "../roster/handler.ts";
+import { badgeSets } from "../roster/ladder.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { obj, self, sure } from "../who.ts";
 
@@ -81,6 +83,8 @@ export const ME_ROUTES: Routes = {
     if (w.set(x.p.id, "persons", { id: x.p.id }, x.p as unknown as Row, { badge_set: set })) w.touch(x.p.id, "badge_set");
     return saved(c, await w.save());
   }),
+  /** 每一套獎章長什麼樣子：挑樣式的畫面，和自己挑過的人換圖用。 */
+  "badges/sets": me(async (c) => ({ sets: badgeSets(c.issuer, (await warmUp(c.roster)).ladder) })),
   /** 刪除自己的帳號：馬上生效，畫面要先請他打 ok。 */
   "me/delete": me(async (c) => (sure(c), erase(c, c.me.id, self(c)))),
   "me/motto": me(async (c) => ({ motto: randomMotto(typeof c.body.now === "string" ? c.body.now : null) })),

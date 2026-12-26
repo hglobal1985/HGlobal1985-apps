@@ -19,6 +19,8 @@ export type Player = {
   nudge(n: number): void;
   /** 整個重來，從目前這一秒接著播。 */
   rebuild(): void;
+  /** 載好了，說播就播得出來。 */
+  ready(): boolean;
   /** 目前第幾秒。 */
   sec(): number;
   /** 停住並放掉下載（換人登入、離開很久）。 */

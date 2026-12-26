@@ -5,7 +5,7 @@ export type { CropBox, Cropped, Picked, PickOptions };
 export function pickFiles({ many, accept = "", camera }: PickOptions = {}): Promise<Picked[]> {
   return new Promise((ok) => {
     const box = Object.assign(document.createElement("input"), { type: "file", accept, multiple: !!many });
-    if (camera) box.capture = "environment";
+    if (camera) box.capture = camera === "front" ? "user" : "environment";
     box.style.display = "none";
     const end = () => {
       box.remove();

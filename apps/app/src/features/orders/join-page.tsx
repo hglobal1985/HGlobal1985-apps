@@ -5,7 +5,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { Cover, PageHead, dayRange, useHeadRatio, whenTag } from "@kit/content";
+import { Cover, PageHead, dayRange, useDayTag, useHeadRatio } from "@kit/content";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
@@ -23,6 +23,7 @@ export default function JoinPage() {
   const { sp } = useTheme();
   const { width } = useLayout();
   const ratio = useHeadRatio();
+  const tag = useDayTag();
   const { data: d, fail, loading, reload } = useApi<Page>(`/courses/${id}/join`, { fresh: 5 });
   const [code, setCode] = useState(given ?? "");
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ export default function JoinPage() {
   const sub = [x.price ? priceText(x.price) : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
-      <PageHead title={x.title} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={whenTag(x.starts, x.ends, today())} eager />} />
+      <PageHead title={x.title} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={tag(x.starts, x.ends)} eager />} />
       <Card gap={10}>
         <Text variant="title" lines={3}>
           {x.title}

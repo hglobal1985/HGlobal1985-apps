@@ -5,10 +5,20 @@
  * 網站剛更新、舊的檔案不見了：自動重新載入一次，不會卡在錯誤畫面。
  * 先叫過 Editor.load() 的（手指碰到、手機有空時），打開時直接畫出來，中間不會空一下。
  */
-import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { reloadOnce } from "../data/reload";
+import { createStore } from "../store/store.ts";
 import { Loading } from "./loading.tsx";
 
+/** 畫面上還有幾塊正在下載：全部好了，外框才把伺服器先畫的那一層拿掉（apps/app/src/shell/hand-over.web.ts）。 */
+export const loadingParts = createStore(0);
+function Coming({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    loadingParts.set((n) => n + 1);
+    return () => loadingParts.set((n) => n - 1);
+  }, []);
+  return children;
+}
 export type LazyPart<P> = ComponentType<P> & { /** 先下載好。失敗不管，真的要用時會再試。 */ load: () => Promise<unknown> };
 
 export function lazyPart<P extends object>(load: () => Promise<{ default: ComponentType<P> }>, waiting: ReactNode = null): LazyPart<P> {
@@ -25,7 +35,7 @@ export function lazyPart<P extends object>(load: () => Promise<{ default: Compon
     const [Ready] = useState(() => ready);
     if (Ready) return <Ready {...props} />;
     return (
-      <Suspense fallback={waiting}>
+      <Suspense fallback={<Coming>{waiting}</Coming>}>
         <Part {...props} />
       </Suspense>
     );

@@ -131,10 +131,11 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/setup` | 我 | `{ identity, fields, numbers?, numberUnknown?, couple?, notice? }`：第一次填資料，`notice`＝看過的個資說明版本 | `Saved`；422 `missing`（`details.fields` 缺哪幾欄） |
 | `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、422 `invalid_field`（`details.field`） |
 | `me/shown` | 我 | `{ shown: { 欄位: true \| false } }` | `Saved` |
-| `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: 那個人的編號` 再送一次；409 `number_taken`；429 `number_edit_limit`（一天三次） |
+| `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: true` 再送一次，不是就帶 `couple: false`（會記進後台「重複的會員編號」）；409 `number_taken`；429 `number_edit_limit`（一天三次） |
 | `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
 | `me/avatar` | 我 | 圖片本體（jpeg、png、webp，2 MB 以內），或 `{ use: "login" \| "none" }` | `Saved` |
-| `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設 | `Saved` |
+| `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設。只改變他自己看到的 | `Saved` |
+| `badges/sets` | 我 | – | `{ sets: [{ id, name, main, badges: { 獎銜代碼: Badge } }] }`：每一套獎章長什麼樣子 |
 | `me/undo` | 我 | `{ batch }` | `{ back, kept, members, profile }`：`kept`＝之後又改過、所以沒退的 |
 | `me/not-mine` | 我 | `{ member }`：他填我當上手，但不是我的團隊 | `{ batch, members }` |
 | `me/motto` | 我 | `{ now }` 目前這一句 | `{ motto }` 換一句 |
@@ -250,7 +251,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `book/drop` | 我（超級管理員） | `{ id, ok: "ok" }` | `{ members }` |
 | `names/list` | 我（超級管理員） | – | `{ list: [{ norm, text, n, kinds, by, suggest, reason, options }], total }` 「這是哪一位」 |
 | `names/decide` | 我（超級管理員） | `{ list: [{ norm, to }] }`，`to`：會員編號、`null` 照原來的字、`"new"` 新增到人名簿 | `{ batch, members, done }` |
-| `names/match` | App | `{ names }` 一次最多 500 個 | `{ list: [{ name, id, registered, coupled }] }`：`id`＝寫法一樣而且只有一位才有；找不到的不列 |
+| `names/match` | App | `{ names, members? }` 一次最多 500 個；`members: true`＝只比對已經註冊的會員 | `{ list: [{ name, id, registered, coupled }] }`：`id`＝寫法一樣而且只有一位才有；找不到的不列 |
 | `names/open` | App | `{ limit? }` | `{ list }` 給 AI 寫建議用 |
 | `names/suggest` | App | `{ list: [{ norm, id, reason }] }` | `{ ok: true }` |
 | `terms/list` | 我（總部） | `{ pool }` | `{ pools, list: [{ term, uses }] }` |

@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { many, st } from "../../kernel/db.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { ranksOf } from "../../kernel/org.ts";
@@ -86,6 +86,8 @@ export class CourseGate {
   readonly started: ReadonlySet<string>;
   /** 這個人現在不要看到金額（手機 App）。 */
   readonly noPrice: boolean;
+  /** 帶著登入憑證，會員中心還沒回答他是誰。 */
+  private readonly unknown: boolean;
   private readonly mineC = new Set<string>();
   private readonly shapes: Shapes;
   private readonly ranks: Map<string, RankStep>;
@@ -93,13 +95,14 @@ export class CourseGate {
   private readonly topics: TopicDoc;
   private readonly memo = new Map<string, GateResult>();
 
-  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; noPrice?: boolean }) {
+  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; noPrice?: boolean; unknown?: boolean }) {
     this.viewer = o.viewer;
     this.reach = o.reach;
     this.enrolled = o.enrolled;
     this.pending = o.pending;
     this.started = o.started;
     this.noPrice = !!o.noPrice;
+    this.unknown = !!o.unknown;
     this.audience = o.audience;
     this.topics = o.topics;
     this.shapes = shapesOf(o.cat, o.topics, o.ranks);
@@ -140,17 +143,21 @@ export class CourseGate {
   course(c: Course, byLink = false): GateResult {
     const k = `${c.id}|${byLink}`;
     let r = this.memo.get(k);
-    if (!r) this.memo.set(k, (r = gate(this.viewer, this.shape(c), null, this.facts(c, byLink), this.audience, this.insideOf(c))));
+    if (!r) this.memo.set(k, (r = this.honest(gate(this.viewer, this.shape(c), null, this.facts(c, byLink), this.audience, this.insideOf(c)))));
     return r;
+  }
+  /** 還不知道是誰的人打不開：不可以說「請先登入」，一律說網站忙（草稿照樣當作沒有這一堂）。 */
+  private honest(r: GateResult): GateResult {
+    return this.unknown && !r.open && r.why !== "draft" ? { ...r, why: "busy", text: GATE_TEXT.busy } : r;
   }
   /** 一筆教材：一律看它自己那一門課的規則（連結區塊帶進來的也是）。 */
   lesson(l: Lesson, byLink = false): GateResult {
-    return gate(this.viewer, this.shape(l.course), this.lessonShape(l), this.facts(l.course, byLink), this.audience);
+    return this.honest(gate(this.viewer, this.shape(l.course), this.lessonShape(l), this.facts(l.course, byLink), this.audience));
   }
   block(b: Block, byLink = false): GateResult {
     const from = b.link ?? b;
     const l: GateLesson = { id: "", blockId: from.id, brands: from.brands.map((x) => x.id), topics: topicsOf(this.topics, [...courseTags(from.course), ...from.brands.map((x) => `brand:${x.id}`), ...from.cats.map((x) => `cat:${x}`)]) };
-    return gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience);
+    return this.honest(gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience));
   }
   /** 可不可以出現在他的短影音（試看不看獎銜和報名，只看身分）。 */
   reel(l: Lesson): boolean {
@@ -180,5 +187,6 @@ export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<Cour
     pending: new Set(mine.filter((r) => r.state === "pending").map((r) => r.course_id)),
     started: new Set(seen.map((r) => r.course_id)),
     noPrice: c.platform !== "web" && flagOn(flags, "noPrice", v),
+    unknown: v === c.viewer && c.unknown,
   });
 }

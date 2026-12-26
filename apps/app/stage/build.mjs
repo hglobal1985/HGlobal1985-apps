@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
+import { iconMap, usedIcons } from "../../../packages/kit/scripts/icons.mjs";
 import { TELEGRAM_BOOT } from "../../../packages/server-shared/src/in-app-ua.ts";
 import { DOWN_SCRIPT, offlinePage } from "../../learn/src/shell/down.ts";
 import { CSS } from "./view/all-css.ts";
@@ -51,7 +52,9 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
   const hashes = [head, js, frameJs, guide, TELEGRAM_BOOT, DOWN_SCRIPT].map(csp);
-  const shell = { v, css, js, frameCss, frameJs, head, guide, hashes, stage: save("stage", alone), hls, app };
+  // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
+  const icons = iconMap(usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]));
+  const shell = { v, css, js, frameCss, frameJs, head, guide, hashes, icons, stage: save("stage", alone), hls, app };
   writeFileSync(join(out, "shell.json"), JSON.stringify(shell));
   return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "離線程式": kb(readFileSync(join(out, "sw.js"))), "串流播放程式": kb(readFileSync(join(out, hls))) } };
 }

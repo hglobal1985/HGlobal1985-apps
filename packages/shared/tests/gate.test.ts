@@ -4,7 +4,7 @@ import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type 
 import { UPGRADING_MSG } from "../src/errors.ts";
 import type { Viewer } from "../src/member.ts";
 
-const who = (o: Partial<Viewer> = {}): Viewer => ({ id: "m1", code: null, name: "林示範", avatar: null, kind: "partner", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 1, sid: "s", unsure: false, needsSetup: false, waiting: [], ...o });
+const who = (o: Partial<Viewer> = {}): Viewer => ({ id: "m1", code: null, name: "林示範", avatar: null, kind: "partner", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 1, sid: "s", unsure: false, needsSetup: false, waiting: [], badgeSet: null, ...o });
 const course = (o: Partial<GateCourse> = {}): GateCourse => ({ id: "c1", status: "published", head: "courses", series: "s1", brands: [], topics: [], scope: "all", minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false, ...o });
 const lesson = (o: Partial<GateLesson> = {}): GateLesson => ({ id: "l1", blockId: "b1", brands: [], topics: [], ...o });
 const aud = (o: Partial<Audience> = {}): Audience => ({ ...structuredClone(DEFAULT_AUDIENCE), ...o });
