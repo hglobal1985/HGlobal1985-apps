@@ -8,7 +8,7 @@ export const BADGE_GROUPS: { key: BadgeGroup; label: string; about: string }[] =
   { key: "social", label: "留言互動", about: "在課程留言" },
   { key: "follow", label: "訂閱", about: "訂閱中心、系列" },
   { key: "feature", label: "功能體驗", about: "第一次使用網站的某個功能" },
-  { key: "list", label: "我的最愛", about: "建立清單、分享給別人" },
+  { key: "list", label: "我的收藏", about: "建立清單、分享給別人" },
   { key: "video", label: "指定影片", about: "看完指定的那一支" },
 ];
 type Kind = { label: string; unit: string; group: BadgeGroup; about: string; /** 要指定的東西。 */ target?: "feature" | "lesson" | "course" | "series"; /** 數量固定是 1。 */ one?: true };
@@ -62,7 +62,7 @@ export const FEATURES = {
   subscribe: { label: "訂閱", about: "在中心或系列按訂閱" },
   notices_filter: { label: "切換通知分類", about: "通知頁上面的分類" },
   list_create: { label: "建立清單", about: "按「加入清單」再新增一份" },
-  list_add: { label: "加入我的最愛", about: "把喜歡的內容放進清單" },
+  list_add: { label: "加入我的收藏", about: "把喜歡的內容放進清單" },
   list_share: { label: "分享清單", about: "把自己的清單傳給朋友" },
   list_copy: { label: "複製別人的清單", about: "打開朋友的清單，按複製" },
 } as const;

@@ -1,4 +1,4 @@
-/** 我的最愛：會員自己的清單（一律公開，分享網址＝/會員編號/網址名稱）。 */
+/** 我的收藏：會員自己的清單（一律公開，分享網址＝/會員編號/網址名稱）。 */
 import type { Card } from "../member.ts";
 import type { Pic } from "../content.ts";
 import type { Tile, TileKind } from "./tile.ts";

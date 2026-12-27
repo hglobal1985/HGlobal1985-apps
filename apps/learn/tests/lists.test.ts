@@ -1,4 +1,4 @@
-/** 我的最愛：建立、加入、分享網址、點閱、複製、份數、封面、舊網址。 */
+/** 我的收藏：建立、加入、分享網址、點閱、複製、份數、封面、舊網址。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ListMarks, type ListPage, type ListStats, type MyLists, LIST_COLORS, cleanListCover, clickSource, listSlug } from "../src/shared.ts";

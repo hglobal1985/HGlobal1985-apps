@@ -75,7 +75,7 @@ export async function pickGrid(c: Ctx, g: CourseGate, id: string, rand: () => nu
       return { card: { key: `series:${s.id}`, title: s.title || s.name, sub: "系列", image, href: seriesPath(s) }, from: fromOf(own[0]!) };
     }),
     shuffled(courses, rand).slice(0, 12).map((x) => ({ card: { key: `course:${x.id}`, title: x.title, sub: x.kind === "list" ? "教材清單" : "課程", image: tall(x) ?? wide(x), href: x.path }, from: fromOf(x) })),
-    shuffled(lists.filter((x) => x.owner !== c.viewer?.id), rand).slice(0, 4).map((x) => ({ card: { key: `list:${x.id}`, title: x.title, sub: x.name ? `${x.name}的我的最愛` : "我的最愛", image: x.image, href: x.path }, from: null })),
+    shuffled(lists.filter((x) => x.owner !== c.viewer?.id), rand).slice(0, 4).map((x) => ({ card: { key: `list:${x.id}`, title: x.title, sub: x.name ? `${x.name}的我的收藏` : "我的收藏", image: x.image, href: x.path }, from: null })),
   ];
   const cards = fourOf([...picks.flatMap((p) => p.slice(0, 1)), ...shuffled(picks.flatMap((p) => p.slice(1)), rand)]);
   return cards.length ? { kind: "grid", id, title: "為你推薦", cards: shuffled(cards, rand) } : null;

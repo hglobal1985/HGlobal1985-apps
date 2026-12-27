@@ -1,4 +1,4 @@
-/** 我的最愛：建立、改名、排序、放東西、備註、成效。按了就生效，都可以馬上復原。 */
+/** 我的收藏：建立、改名、排序、放東西、備註、成效。按了就生效，都可以馬上復原。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, many, run, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound, randomText } from "../../kernel/http.ts";

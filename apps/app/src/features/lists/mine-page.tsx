@@ -1,4 +1,4 @@
-/** 我的最愛（/me/lists）：自己的每一份清單。順序：清單 → 新增 → 怎麼多幾份。 */
+/** 我的收藏（/me/lists）：自己的每一份清單。順序：清單 → 新增 → 怎麼多幾份。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
@@ -19,7 +19,7 @@ export default function MyListsPage() {
   const q = data?.quota;
   const full = !!q && q.used >= q.max;
   return (
-    <Screen title="我的最愛" up="/me" width="wide" onRefresh={viewer ? reload : undefined} right={(data?.items.length ?? 0) > 1 ? <TopBarButton icon="swap-vertical" label="調整順序" onPress={() => setOpen("sort")} /> : undefined}>
+    <Screen title="我的收藏" up="/me" width="wide" onRefresh={viewer ? reload : undefined} right={(data?.items.length ?? 0) > 1 ? <TopBarButton icon="swap-vertical" label="調整順序" onPress={() => setOpen("sort")} /> : undefined}>
       {!viewer ? (
         <LoginPrompt title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="heart" />
       ) : loading ? (
