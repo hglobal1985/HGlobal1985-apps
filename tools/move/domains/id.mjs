@@ -28,7 +28,7 @@ export default {
     "id.member_avatars": "會員上傳的大頭照。檔案早就在檔案桶裡，新網站用同一個桶、同一個位置",
     "id.member_hglobal": "「是不是寰宇的人」的抄本，新的直接看會員現在的系統",
     "id.member_passkeys": "會員的指紋、臉部登入，杜杜龍決定不做了；大家照樣用 LINE、Google、Apple 登入",
-    "id.notifications": "會員中心自己的舊通知，搬過去手機會全部再響一次；新的通知都在行動大學的「通知」",
+    "id.notifications": "會員中心自己的舊通知，搬過去手機會全部再響一次；新的通知都在行動大學聊天的 AI助理那裡",
     "id.audit_log": "後台操作紀錄，只留 90 天，新的從上線那天開始記",
     "id.staff_grants": "「額外權限」已經決定拿掉，而且沒有人用",
     "id.platform_secrets": "空的，從來沒用過",

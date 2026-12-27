@@ -80,7 +80,7 @@ export default function ChatPart() {
       seen.current = now;
       if (was?.who !== who) return;
       const young = (at: string) => Date.now() - Date.parse(at) < 5 * 60_000;
-      if (p.last && now.last !== was.last && young(p.last.at)) say({ key: p.last.id, title: p.last.title, text: p.last.body, link: p.last.link || "/chat?tab=notices" });
+      if (p.last && now.last !== was.last && young(p.last.at)) say({ key: p.last.id, title: p.last.title, text: p.last.body, link: p.last.link });
       if (!live && p.say && now.say !== was.say && young(p.say.at) && nowRoom.get() !== String(p.say.id)) say({ key: now.say, peer: { id: "", name: p.say.name, avatar: p.say.avatar, badge: null }, title: p.say.name, text: p.say.text, link: `/chat/${p.say.id}` });
     },
     [live],

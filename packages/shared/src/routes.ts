@@ -21,8 +21,6 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/search", "/find"],
   ["/courses", "/find"],
   ["/people", "/find?tab=people"],
-  ["/notices", "/chat?tab=notices"],
-  ["/notifications", "/chat?tab=notices"],
   ["/chat/secretary", "/chat"],
   ["/achievements", "/me/achievements"],
   ["/my-lists", "/me/lists"],
@@ -80,15 +78,22 @@ const byTable = mover(OLD_PATHS);
 /** 舊網址換成新網址（含問號後面的）；不用換就回 null。需要查資料的也回 null，由 GET /at 回答。 */
 export function movedPath(path: string, search = ""): string | null {
   if (needsSearch(path, search)) return null;
+  const q = new URLSearchParams(search);
   if (/^\/learning\/?$/i.test(path)) {
-    const q = new URLSearchParams(search);
     const tab = q.get("tab") ?? "";
     q.delete("tab");
     return join(LEARNING[tab] ?? "/me", q.toString());
   }
+  // 鈴鐺那一頁永久移除（杜杜龍 2026-12-27），通知都在三位 AI助理那裡。以前的手機通知、信、LINE、繳作業、手機桌面圖示還會帶著舊網址來：
+  // 知道是哪一位就到那一位，不知道就到「報名與審核」。
+  if (/^\/(notices|notifications)\/?$/i.test(path) || (/^\/chat\/?$/i.test(path) && q.get("tab") === "notices")) {
+    const who = q.get("helper") ?? "";
+    q.delete("tab");
+    q.delete("helper");
+    return join(`/chat/${/^(comment|line)$/.test(who) ? who : "task"}`, q.toString());
+  }
   // 直接和某一位聊（舊的手機通知、名片）：編號在 ? 後面。會員編號的網址平常是加好友，帶 go＝可以聊就直接進去。
   if (/^\/chat\/to\/?$/i.test(path)) {
-    const q = new URLSearchParams(search);
     const who = q.get("sub") || q.get("m");
     return who ? `/chat/${encodeURIComponent(who)}${PERSON_CODE.test(who) ? "?go=1" : ""}` : "/chat";
   }

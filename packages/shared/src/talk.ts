@@ -6,7 +6,7 @@ export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 
 /** 通知清單的一則。n＞1＝併了幾次（同一天的徽章、同一門課的更新）。 */
 export type NoticeItem = { id: string; type: string; group: NoticeGroup; icon: string; title: string; body: string; link: string; read: boolean; n: number; at: string };
-export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒讀的有幾則。 */ unread: number };
+export type NoticePage = { items: NoticeItem[]; next: string | null; /** 這一位 AI助理那裡還沒看的有幾則。 */ unread: number };
 /** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
 export type NoticePulse = {
   n: number;
@@ -15,11 +15,12 @@ export type NoticePulse = {
   /** 其中自己的、總部信箱的（擔任秘書才有）各幾則：即時送來新的數字時，前台直接換掉那一格，不用重問。 */
   mine: number;
   box: number;
+  /** link＝點了去哪裡；那一則沒有寫的，伺服器會填它那位 AI助理的網址。 */
   last: { id: string; type: string; title: string; body: string; link: string; at: string } | null;
   /** 最新一則還沒讀的聊天：即時連線斷掉時，靠這個跳出上方的提醒。 */
   say?: { id: number; name: string; avatar: string | null; text: string; at: string } | null;
 };
-/** 主選單「聊天」上的數字：還沒讀的聊天＋還沒看的通知。App、伺服器先畫的外框、手機桌面圖示都用這一支，不可以各自加。 */
+/** 主選單「聊天」上的數字：還沒讀的聊天＋還沒看的通知（通知都分在三位 AI助理那裡，加起來就是每一列的數字）。App、伺服器先畫的外框、手機桌面圖示都用這一支，不可以各自加。 */
 export const newsOf = (p: Pick<NoticePulse, "n" | "chat">): number => p.n + p.chat;
 
 /** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */

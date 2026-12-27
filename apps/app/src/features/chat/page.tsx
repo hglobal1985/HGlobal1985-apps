@@ -1,12 +1,13 @@
-/** 聊天首頁：寰宇總部、AI助理、釘選的、每一個對話。/chat?tab=notices＝通知，/chat?as=sec＝總部信箱、/chat?as=c-編號＝那個中心的信箱。 */
+/** 聊天首頁：寰宇總部、AI助理、釘選的、每一個對話（三位各自一頁：/chat/comment、/chat/task、/chat/line，通知都在那裡）。/chat?as=sec＝總部信箱、/chat?as=c-編號＝那個中心的信箱。 */
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPage, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
-import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, type ChatDesk, type ChatHelper, type ChatSort, type ChatTab } from "@shared/chat.ts";
+import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
+import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, helperPath, type ChatDesk, type ChatHelper, type ChatSort, type ChatTab } from "@shared/chat.ts";
+import { NOTICE_HELPERS } from "@shared/notice-types/def.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
 import { listTime, type Sec, secOf } from "./core.ts";
@@ -16,19 +17,16 @@ import { homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
 import { ConvRow, ROW, RowFrame } from "./row.tsx";
 import { Tabs } from "./tabs.tsx";
 
-const Notices = lazyPage(() => import("@/features/notices/page"));
 const Search = lazyPart(() => import("./search"));
 const DeskSheet = lazyPart(() => import("./desk-sheet"));
 const PushAsk = lazyPart(() => import("@/features/notices/push-ask"));
 
 export default still(function ChatPage() {
-  const q = useLocalSearchParams<{ tab?: string; as?: string; helper?: string }>();
+  const q = useLocalSearchParams<{ as?: string }>();
   const { state, viewAs } = useSession();
   const sec = secOf(q.as);
-  const inside = q.tab === "notices" || !!sec;
-  useAway("chat", inside);
-  useAgain("chat", () => inside && go("/chat", "back"));
-  if (q.tab === "notices") return <Notices helper={q.helper} />;
+  useAway("chat", !!sec);
+  useAgain("chat", () => sec && go("/chat", "back"));
   if (state === "guest") return <Guest />;
   if (viewAs)
     return (
@@ -147,9 +145,9 @@ function Box() {
   const { sz } = useTheme();
   return <HqMark px={sz(52)} speaker />;
 }
-const EMPTY: Record<ChatHelper["key"], string> = { comment: "有人留言或回覆你，會在這裡告訴你", task: "報名結果、要你處理的事，會在這裡告訴你", line: "從官方 LINE 存好的連結都在這裡" };
+const EMPTY: Record<ChatHelper["key"], string> = { comment: "有人留言或回覆你，會在這裡告訴你", task: "報名結果、要你處理的事，會在這裡告訴你", line: "從官方 LINE 存好的連結、訂閱的頻道有新內容，都在這裡" };
 function HelperRow({ x, last }: { x: ChatHelper; last?: boolean }) {
-  return <RowFrame face={<Helper kind={x.key} />} name={x.name || HELPER_NAME[x.key]} text={x.text || EMPTY[x.key]} at={listTime(x.at)} unread={x.unread} href={x.key === "line" ? "/chat/line" : `/chat?tab=notices&helper=${x.key}`} last={last} />;
+  return <RowFrame face={<Helper kind={x.key} />} name={x.name || HELPER_NAME[x.key]} text={x.text || EMPTY[x.key]} at={listTime(x.at)} unread={x.unread} href={helperPath(x.key)} last={last} />;
 }
 /** 還沒登入：照樣看得到聊天長什麼樣子，點哪裡都先去登入。 */
 function Guest() {
@@ -158,7 +156,7 @@ function Guest() {
     <Screen root title="聊天" gap={14}>
       <LoginPrompt title="登入後就能和寰宇總部、中心夥伴聊天" />
       <View style={{ borderRadius: sp(16), borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: "hidden" }}>
-        {(["comment", "task", "line"] as const).map((k, i) => (
+        {NOTICE_HELPERS.map((k, i) => (
           <RowFrame key={k} face={<Helper kind={k} />} name={HELPER_NAME[k]} text={EMPTY[k]} at="" unread={0} href="/gate?back=%2Fchat" last={i === 2} />
         ))}
       </View>

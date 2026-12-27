@@ -178,7 +178,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /chat/:id/recall": { to: `/chat/${x.room}/recall`, body: { seq: 1 }, can: "owner" },
   "POST /chat/:id/pin": { to: `/chat/${x.room}/pin`, body: { on: true }, can: "owner chief" },
   // ── 通知、LINE ──
-  "POST /notices/read": { to: "/notices/read", body: { ids: ["note1"] }, can: MEMBERS },
+  "POST /notices/read": { to: "/notices/read", body: { helper: "comment", until: "9" }, can: MEMBERS },
   "PUT /notices/settings": { to: "/notices/settings", body: { mail: false }, can: MEMBERS },
   "POST /notices/homework/read": { to: "/notices/homework/read", body: { id: 1 }, can: MEMBERS, quiet: true }, // 由繳作業系統自己記
   "POST /push/devices": { to: "/push/devices", body: x.phone2, can: MEMBERS },

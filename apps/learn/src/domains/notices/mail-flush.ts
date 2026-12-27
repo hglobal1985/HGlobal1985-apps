@@ -7,13 +7,13 @@
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { NOTICE_TYPES, type NoticeMail, type NoticeRules, iso, mailOf, noticeDef, twDay, twHour } from "../../shared.ts";
+import { noticeHome } from "./helper.ts";
 import { type Mail, digestMail, mailLog, mailOpen, mailsOf, noticeMail, sendMail } from "./mail.ts";
 import { mailOff } from "./prefs.ts";
 
 const MIN = 60_000;
 const H = 60 * MIN;
 const IN = "(SELECT value FROM json_each(?))";
-export const TODO_LINK = "/chat?tab=notices";
 
 /** 現在用這種方式寄信的種類：後台改過就用改的。 */
 export const mailTypes = (r: Pick<NoticeRules, "mail">, how: NoticeMail): string[] =>
@@ -51,9 +51,10 @@ async function deliver(j: Job, list: Letter[]): Promise<{ sent: number; stop: bo
   await write(j.events, log);
   return { sent, stop };
 }
+/** 一個人一疊；沒有寫要去哪裡的，信裡的按鈕帶到他那位 AI助理。 */
 const group = (list: Row[]): Map<string, Row[]> => {
   const per = new Map<string, Row[]>();
-  for (const r of list) per.set(r.member_id, [...(per.get(r.member_id) ?? []), r]);
+  for (const r of list) per.set(r.member_id, [...(per.get(r.member_id) ?? []), { ...r, link: r.link || noticeHome([r.type]) }]);
   return per;
 };
 

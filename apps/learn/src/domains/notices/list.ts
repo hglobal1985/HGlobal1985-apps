@@ -2,13 +2,12 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail, newId } from "../../kernel/http.ts";
-import { NOTICE_GROUP_LABEL, NOTICE_TYPES, type NoticeItem, type NoticePage, type NoticePulse, type NoticeSent, iso, isSuper, noticeDef } from "../../shared.ts";
+import { NOTICE_TYPES, type NoticeHelper, type NoticeItem, type NoticePage, type NoticePulse, type NoticeSent, iso, isSuper, noticeDef } from "../../shared.ts";
 import { chatPulse } from "../chat/unread.ts";
+import { isHelper, noticeHome, typesOf } from "./helper.ts";
 import { noticeUnread } from "./push.ts";
 
 const PAGE = 30;
-/** 不出現在清單裡的種類（早上的待辦提醒：待辦本身就在同一頁）。 */
-const HIDDEN = Object.keys(NOTICE_TYPES).filter((k) => noticeDef(k)!.hidden);
 const LIST = "(SELECT value FROM json_each(?))";
 type Row = { id: string; type: string; title: string; body: string; link: string; read_at: string | null; created_at: string; n: number };
 
@@ -20,18 +19,18 @@ const itemOf = (r: Row): NoticeItem => {
   const d = noticeDef(r.type) ?? NOTICE_TYPES.system;
   return { id: r.id, type: r.type, group: d.group, icon: d.icon, title: mergedTitle(r), body: r.body, link: r.link, read: !!r.read_at, n: r.n, at: r.created_at };
 };
-/** 一次 30 則，新的在前面；group＝只看這一類；others＝留言以外的全部（聊天首頁的「報名與審核」）。 */
-export async function noticePage(c: Ctx, group: string | null, after: string | null): Promise<NoticePage> {
+/** 一位 AI助理的通知，一次 30 則，新的在前面；沒說哪一位＝全部。 */
+export async function noticePage(c: Ctx, helper: string | null, after: string | null): Promise<NoticePage> {
   const me = c.self.id;
-  if (group && group !== "others" && !(group in NOTICE_GROUP_LABEL)) return fail(400, "bad_group", "沒有這一類通知");
+  if (helper && !isHelper(helper)) return fail(400, "bad_helper", "沒有這一位 AI助理");
   const [at = "9", id = ""] = (after ?? "").split("|");
-  const types = group ? Object.keys(NOTICE_TYPES).filter((k) => !HIDDEN.includes(k) && (group === "others" ? noticeDef(k)!.group !== "comment" : noticeDef(k)!.group === group)) : HIDDEN;
+  const only = typesOf(helper as NoticeHelper | null);
   const [list, unread] = await Promise.all([
-    rows<Row>(c.db, `SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND (created_at, id) < (?, ?) AND type ${group ? "" : "NOT "}IN ${LIST} ORDER BY created_at DESC, id DESC LIMIT ?`, me, at || "9", id, JSON.stringify(types), PAGE + 1),
-    noticeUnread(c, me),
+    rows<Row>(c.db, `SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND (created_at, id) < (?, ?) AND ${only.sql} ORDER BY created_at DESC, id DESC LIMIT ?`, me, at || "9", id, only.list, PAGE + 1),
+    rows<{ n: number }>(c.db, `SELECT COUNT(*) AS n FROM notices WHERE member_id = ? AND read_at IS NULL AND ${only.sql}`, me, only.list),
   ]);
   const last = list.length > PAGE ? list[PAGE - 1]! : null;
-  return { items: list.slice(0, PAGE).map(itemOf), next: last && `${last.created_at}|${last.id}`, unread };
+  return { items: list.slice(0, PAGE).map(itemOf), next: last && `${last.created_at}|${last.id}`, unread: unread[0]?.n ?? 0 };
 }
 /**
  * App 開著時每分鐘問一次：未讀幾則、最新的一則是什麼（分頁和主畫面圖示的紅點、上方滑下來的提醒）。
@@ -47,11 +46,20 @@ export async function pulse(c: Ctx): Promise<NoticePulse> {
     rows<Row>(c.db, "SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 1", me),
   ]);
   const x = last[0];
-  return { n, chat: chat.mine + chat.box + chat.center + chat.line, mine: chat.mine, box: chat.box, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
+  return { n, chat: chat.mine + chat.box + chat.center + chat.line, mine: chat.mine, box: chat.box, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link || noticeHome([x.type]), at: x.created_at } : null };
 }
-/** 看過了：ids＝這幾則；沒給＝全部。 */
-export async function readNotices(c: Ctx, ids: unknown): Promise<{ unread: number }> {
+/**
+ * 看過了。helper＋until＝打開了這一位 AI助理，到這個時間為止的都算（和聊天室一樣，比那更新的不算，才不會漏看）。
+ * ids＝這幾則：2026-12-27 以前的 App 還開著的話會這樣送。回傳全部還沒看的有幾則。
+ */
+export async function readNotices(c: Ctx, { ids, helper, until }: { ids?: unknown; helper?: unknown; until?: unknown }): Promise<{ unread: number }> {
   const me = c.self.id;
+  if (helper !== undefined) {
+    if (!isHelper(helper) || typeof until !== "string" || !until) return fail(400, "bad_helper", "沒有這一位 AI助理");
+    const only = typesOf(helper);
+    await run(c.db, `UPDATE notices SET read_at = ? WHERE member_id = ? AND read_at IS NULL AND created_at <= ? AND ${only.sql}`, c.now, me, until, only.list);
+    return { unread: await noticeUnread(c, me) };
+  }
   const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && x.length <= 80).slice(0, 300) : null;
   if (list?.length) await run(c.db, `UPDATE notices SET read_at = ? WHERE member_id = ? AND read_at IS NULL AND id IN ${LIST}`, c.now, me, JSON.stringify(list));
   else if (!list) await run(c.db, "UPDATE notices SET read_at = ? WHERE member_id = ? AND read_at IS NULL", c.now, me);

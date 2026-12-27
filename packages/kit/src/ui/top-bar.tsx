@@ -1,6 +1,6 @@
 /**
  * 上方工具列。一般不用自己放，Screen 會畫；要自己排版的頁面才直接用。
- * 最右邊一律是靜音鈕（杜杜龍 2026-12-27），其他按鈕用 right 放在它左邊；通知在聊天頁，工具列不放鈴鐺。
+ * 最右邊一律是靜音鈕（杜杜龍 2026-12-27），其他按鈕用 right 放在它左邊；通知都在聊天的三位 AI助理那裡，工具列不放鈴鐺。
  */
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { View } from "react-native";

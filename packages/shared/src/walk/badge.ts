@@ -60,7 +60,6 @@ export const FEATURES = {
   center_page: { label: "逛中心", about: "打開任何一個中心" },
   series_page: { label: "逛系列", about: "打開任何一個系列" },
   subscribe: { label: "訂閱", about: "在中心或系列按訂閱" },
-  notices_filter: { label: "切換通知分類", about: "通知頁上面的分類" },
   list_create: { label: "建立清單", about: "按「加入清單」再新增一份" },
   list_add: { label: "加入我的收藏", about: "把喜歡的內容放進清單" },
   list_share: { label: "分享清單", about: "把自己的清單傳給朋友" },
@@ -69,7 +68,7 @@ export const FEATURES = {
 export type Feature = keyof typeof FEATURES;
 export const isFeature = (v: unknown): v is Feature => typeof v === "string" && v in FEATURES;
 /** 前台回報「用過了」的只收這幾個；其他的由伺服器自己知道。 */
-export const APP_FEATURES: readonly Feature[] = ["share", "copy_link", "download_image", "edm_zoom", "player_speed", "video_zoom", "open_material", "push_enable", "notify_settings", "search", "view_mode", "profile_edit", "orders_view", "achievements_view", "sapling_tap", "notices_filter"];
+export const APP_FEATURES: readonly Feature[] = ["share", "copy_link", "download_image", "edm_zoom", "player_speed", "video_zoom", "open_material", "push_enable", "notify_settings", "search", "view_mode", "profile_edit", "orders_view", "achievements_view", "sapling_tap"];
 
 /** 徽章圖案：@amway＝安麗標誌；其他是一個符號（畫面統一放在小樹苗獎章裡）。 */
 export type BadgeRule = { id: string; title: string; about: string; icon: string; kind: BadgeKind; goal: number; unit: string; target: string; level: 1 | 2 | 3 };

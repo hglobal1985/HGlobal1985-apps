@@ -12,7 +12,8 @@ import { logError } from "../../kernel/log.ts";
 import { notified } from "../../kernel/notify.ts";
 import { todoSources } from "../../kernel/sources.ts";
 import { type TodoGroup, iso, twDay, twHour } from "../../shared.ts";
-import { TODO_LINK, digestAt } from "./mail-flush.ts";
+import { TODO_HOME } from "./helper.ts";
+import { digestAt } from "./mail-flush.ts";
 
 const H = 3600_000;
 const AGAIN_DAYS = 3;
@@ -72,7 +73,7 @@ export async function remindTodos(j: Job, now = Date.now()): Promise<number> {
     const known = new Set<string>(prev ? (JSON.parse(prev.items_json) as string[]) : []);
     const again = !prev || Date.parse(prev.at) < now - AGAIN_DAYS * 24 * H + H;
     if (!again && due.every((x) => known.has(x.id))) continue;
-    const n = notified(j, { type: "task", to: m, group: `todo:${twDay(now)}`, once: true, title: `有 ${due.length} 件待辦等你處理`, body: words(due), link: TODO_LINK });
+    const n = notified(j, { type: "task", to: m, group: `todo:${twDay(now)}`, once: true, title: `有 ${due.length} 件待辦等你處理`, body: words(due), link: TODO_HOME });
     await write(j.db, [...n.list, mark(due)]);
     wake = n.wake;
     sent++;

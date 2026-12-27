@@ -1,5 +1,6 @@
 /** 聊天：前後端共用的格式、數字和小規則（通知在 talk.ts、雲端檔案在 space.ts）。 */
 import type { Card } from "./member.ts";
+import type { NoticeHelper } from "./notice-types/def.ts";
 import { passCodeOf, PERSON_CODE } from "./pass.ts";
 import { clip } from "./text.ts";
 
@@ -75,9 +76,11 @@ export type ChatRow = {
   auto: ChatOwnTab[];
   own: ChatOwnTab[];
 };
-/** 清單最上面那三位 AI助理：網友留言、報名與審核、LINE。 */
-export type ChatHelper = { key: "comment" | "task" | "line"; name: string; text: string; at: string; unread: number };
+/** 清單最上面那三位 AI助理：網友留言、報名與審核、LINE。所有的通知都在他們那裡。 */
+export type ChatHelper = { key: NoticeHelper; name: string; text: string; at: string; unread: number };
 export const HELPER_NAME: Record<ChatHelper["key"], string> = { comment: "AI助理(網友留言)", task: "AI助理(報名與審核)", line: "AI助理(LINE)" };
+/** 某一位 AI助理那一頁的網址。 */
+export const helperPath = (key: NoticeHelper): string => `/chat/${key}`;
 
 /** 聊天首頁。往下翻（帶 after）的時候只有 items、next。 */
 export type ChatHome = {

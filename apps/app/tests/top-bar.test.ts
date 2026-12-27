@@ -25,6 +25,6 @@ test("靜音鈕在共用的工具列裡只有一顆，排在所有按鈕後面",
   assert.equal(bar.split("<SoundKey").length - 1, 1);
   assert.match(bar, /\{right\}\s*<SoundKey color=\{ink\} \/>\s*<\/View>/);
 });
-test("工具列沒有鈴鐺：通知在聊天頁的「通知」", () => {
-  assert.deepEqual(files.filter((f) => /<Bell\b|<TopBarButton[^>]*(notifications|tab=notices)/.test(f.text)).map((f) => f.name), []);
+test("鈴鐺和它那一頁永久移除：沒有鈴鐺的按鈕，也沒有人再帶到舊網址（通知都在聊天的三位 AI助理那裡）", () => {
+  assert.deepEqual(files.filter((f) => /<Bell\b|<TopBarButton[^>]*icon="notifications|tab=notices|["'`]\/notices["'`]/.test(f.text)).map((f) => f.name), []);
 });

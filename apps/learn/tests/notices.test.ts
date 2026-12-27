@@ -54,7 +54,7 @@ test("同一件事併成一則：次數加一、變回未讀、排到最上面�
   assert.equal(await w.send({ to: "partner", group: "g1", once: true }), 0);
   assert.equal((await me.get("/notices/pulse")).body.n, 0);
 });
-test("清單：分類、一次 30 則接著拿；待辦提醒不列在清單、只在小查詢裡；別人看不到我的", async () => {
+test("清單：一次 30 則接著拿；待辦提醒不列在清單、只在小查詢裡；別人看不到我的", async () => {
   const w = await start();
   for (let i = 0; i < 35; i++) await w.send({ to: "partner", title: `第 ${i} 則` });
   w.env.DB.raw.prepare("UPDATE notices SET created_at = '2026-12-01T00:00:00.000Z'").run(); // 同一毫秒的也不可以漏
@@ -67,9 +67,7 @@ test("清單：分類、一次 30 則接著拿；待辦提醒不列在清單、�
   const b = (await me.get(`/notices?after=${encodeURIComponent(a.next)}`)).body;
   assert.deepEqual([b.items.length, b.next], [6, null]);
   assert.equal(new Set([...a.items, ...b.items].map((x: any) => x.id)).size, 36, "接著拿不重複、不漏");
-  const only = (await me.get(`/notices?group=${a.items[0].group}`)).body.items;
-  assert.ok(only.length >= 1 && only.every((x: any) => x.group === a.items[0].group));
-  assert.equal((await me.get("/notices?group=abc")).status, 400);
+  assert.equal((await me.get("/notices?helper=abc")).status, 400);
   assert.equal((await me.get("/notices/pulse")).body.last.title, "有 1 件待辦", "小查詢看得到待辦提醒");
   // 別人拿不到、也標不到我的
   const other = w.as("consumer");

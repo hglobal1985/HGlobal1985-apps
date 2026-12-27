@@ -88,7 +88,8 @@ await Promise.all([
     await ctx.addInitScript(watch);
     await p.goto(`${base}/home`);
     ok(await ready(p), "首頁沒有畫出來");
-    await p.touchscreen.tap(8, 300);
+    // 碰標題旁邊的空白：碰到卡片會打開那一門課。
+    await p.touchscreen.tap(195, 26);
     ok(await until(async () => (await now(p)).on === 1, 15_000), "首頁沒有音樂");
     const key = (off) => p.getByRole("button", { name: off ? /^現在是靜音/ : /^現在有聲音/ }).first();
     await key(false).tap();

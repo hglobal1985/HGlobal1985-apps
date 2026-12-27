@@ -36,7 +36,7 @@ test("按下去先拿掉那一件，數字跟著少；全部做完那一種就�
   const next = without(page, "tag:1");
   assert.deepEqual([next.n, next.groups.map((g) => g.kind)], [12, ["order"]]);
   assert.equal(without(page, "order:1").n, 12);
-  // 通知頁的那一份沒有主動提醒（2026-12-27 就是少了這個，按「通過」整個沒有送出去）。
+  // AI助理 那裡的那一份沒有主動提醒（2026-12-27 就是少了這個，按「通過」整個沒有送出去）。
   const { n, groups, down } = page;
   assert.deepEqual(without({ n, groups, down }, "tag:1"), { n: 12, groups: [groups[0]], down });
 });
