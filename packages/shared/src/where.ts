@@ -31,9 +31,9 @@ export function centerBelong(hosts: readonly HostName[]): string {
 /** 選找課的哪一區時問「這是誰辦的？」（杜杜龍 2026-12-27：「放在哪一區」看不懂）。每個可以選的地方都用這一份。 */
 export const HEAD_ASK = "這是誰辦的？";
 export const HEAD_WHO: Record<CourseHead, { label: string; sub: string }> = {
-  courses: { label: "寰宇自己辦的", sub: "放在寰宇課程，例如銅章會議、海外旅遊特攻營" },
-  amway: { label: "安麗公司提供的", sub: "放在安麗官方資源，例如安麗表揚大會、總裁開講" },
-  brands: { label: "某一個產品品牌", sub: "放在安麗品牌館，例如紐崔萊" },
+  courses: { label: "寰宇自己辦的", sub: `放在${HEAD_LABEL.courses}，例如銅章會議、海外旅遊特攻營` },
+  amway: { label: "安麗公司提供的", sub: `放在${HEAD_LABEL.amway}，例如安麗表揚大會、總裁開講` },
+  brands: { label: "某一個產品品牌", sub: `放在${HEAD_LABEL.brands}，例如紐崔萊` },
 };
 
 export type PathOf = {
@@ -61,6 +61,6 @@ export function pathsOf(x: PathOf): { paths: string[][]; note: string } {
     ...[...new Set(centersIn(x.hosts).map((h) => centerTitle(h.name)))].map((c) => at("centers", c)),
     ...x.brands.map((b) => at("brands", b)),
   ];
-  const note = paths.length ? "" : x.head === "brands" ? "還沒選品牌：選了才會出現在安麗品牌館" : x.hidden && x.series ? "在系列頁藏起來了，有網址的人才看得到" : "還沒選系列：找課看不到，選了才會出現";
+  const note = paths.length ? "" : x.head === "brands" ? `還沒選品牌：選了才會出現在${HEAD_LABEL.brands}` : x.hidden && x.series ? "在系列頁藏起來了，有網址的人才看得到" : "還沒選系列：找課看不到，選了才會出現";
   return { paths: x.inDepot ? [...paths, at("files")] : paths, note };
 }

@@ -1,5 +1,5 @@
 /**
- * 雲端檔案（以前叫 Line 儲存櫃）、Line雲端頻道：前後端共用的格式、文字、小計算。
+ * 雲端檔案（以前叫 Line 儲存櫃）、LINE頻道：前後端共用的格式、文字、小計算。
  * 「這個人看不看得到這個檔案」只有伺服器的 domains/locker/see.ts 會判斷；前台拿到的清單已經濾過，不可以自己再判斷一次。
  */
 import { yearsSince } from "./ai.ts";
@@ -25,7 +25,7 @@ const LEVEL_TEXT: Record<LockerLevel, LevelText> = {
 };
 /** 等級的名稱和說明。 */
 export const levelText = (level: LockerLevel): LevelText => LEVEL_TEXT[level];
-/** 「自訂」裡只勾了所有會員：課程檔案下載的預設。畫面上寫清楚，不寫「自訂」。 */
+/** 「自訂」裡只勾了所有會員：檔案下載的預設。畫面上寫清楚，不寫「自訂」。 */
 const ALL_TEXT: LevelText = { title: "所有會員", sub: "登入的會員都看得到", short: "所有會員", icon: "people-circle", emoji: "🙋" };
 export const justMembers = (rule: LockerRule | undefined): boolean => !!rule?.members && Object.keys(rule).length === 1;
 /** 檔案、資料夾現在的「誰看得到」。 */
@@ -348,7 +348,7 @@ export type LockerStats = { rows: LockerStat[]; bytes: number; /** LINE 傳來�
 /** 例外名單：創辦人（固定白金以上）、個別指定容量的。只能看，容量在「統計」改。 */
 export type LockerExceptions = { founders: PersonRow[]; given: { person: PersonRow; gb: number; note: string }[] };
 
-// ───────────── Line雲端頻道（動態牆）─────────────
+// ───────────── LINE頻道（動態牆）─────────────
 /** 推薦的規則（後台「演算法」）。 */
 export type ChannelTune = {
   /** 按讚、加進清單、停下來看、滑過去，各算幾分。 */

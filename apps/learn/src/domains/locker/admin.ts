@@ -1,5 +1,5 @@
-/** 後台「雲端檔案」「Line雲端頻道」：誰能用、容量、誰用了多少、例外名單、推薦的規則。 */
-import { type ChannelCard, type LockerAdmin, type LockerExceptions, type LockerStat, type LockerStats, type PersonRow, iso, quotaByRank, twDay } from "../../shared.ts";
+/** 後台「雲端檔案」「LINE頻道」：誰能用、容量、誰用了多少、例外名單、推薦的規則。 */
+import { type ChannelCard, HEAD_LABEL, type LockerAdmin, type LockerExceptions, type LockerStat, type LockerStats, type PersonRow, iso, quotaByRank, twDay } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, row, rows, st, write } from "../../kernel/db.ts";
@@ -35,7 +35,7 @@ export const channelAdmin = async (c: Ctx) => loadSetting(c, "channel");
 export const lookChannel = async (c: Ctx): Promise<{ items: ChannelCard[] }> => ({ items: await tryTune(c, cleaned("channel", await c.body<object>())) });
 export async function saveChannel(c: Ctx) {
   const { ver, change } = await changeOf(c);
-  return saveSetting(c, "channel", change, ver, "Line雲端頻道的推薦規則已儲存");
+  return saveSetting(c, "channel", change, ver, `${HEAD_LABEL.cloud}的推薦規則已儲存`);
 }
 
 /** GET /admin/locker/stats：每一位用了多少，用最多的在前面。 */

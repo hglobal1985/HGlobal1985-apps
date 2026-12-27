@@ -1,4 +1,4 @@
-/** 看得到什麼：①最上面的十列 ②系列卡、品牌卡 ③內容種類 ④額外可看 ⑤排除。 */
+/** 看得到什麼：①找課的每一區 ②系列卡、品牌卡 ③內容種類 ④額外可看 ⑤排除。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
@@ -32,7 +32,7 @@ function Heads(p: Part) {
   const rule = p.doc.audience[p.kind];
   const n = (h: string) => p.book.courses.filter((c) => c.head === h).length;
   return (
-    <FormBlock title="最上面的十列" hint="上架的課每個人在找課都看得到標題和封面，這一頁決定的是能不能打開來看。關掉的那一列，找課不會出現那個大標題，裡面的課也都打不開。">
+    <FormBlock title="找課的每一區" hint="上架的課每個人在找課都看得到標題和封面，這一頁決定的是能不能打開來看。關掉的那一區，找課不會出現，裡面的課也都打不開。相簿還要在「找課的標題列」打開才會出現。">
       <View>
         {HEADS.map((h) => (
           <SwitchRow key={h} label={HEAD_LABEL[h]} sub={n(h) ? `${n(h)} 堂課` : undefined} value={rule.heads[h]} onChange={(v) => editRule(p, (r) => ({ heads: { ...r.heads, [h]: v } }))} />
@@ -41,7 +41,7 @@ function Heads(p: Part) {
     </FormBlock>
   );
 }
-const GROUP: Record<CourseHead, string> = { courses: "寰宇課程的系列", amway: "安麗官方資源的系列", brands: "安麗品牌館的品牌" };
+const GROUP: Record<CourseHead, string> = { courses: `${HEAD_LABEL.courses}的系列`, amway: `${HEAD_LABEL.amway}的系列`, brands: `${HEAD_LABEL.brands}的品牌` };
 function Bands(p: Part) {
   const [q, setQ] = useState("");
   const rule = p.doc.audience[p.kind];

@@ -1,4 +1,4 @@
-/** 皇后鍋食譜（/recipes）：分類、搜尋、排序；登入的人可以投稿，總部可以整理分類。 */
+/** 食譜（/recipes）：分類、搜尋、排序；登入的人可以投稿，總部可以整理分類。 */
 import { useDeferredValue, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
@@ -8,6 +8,7 @@ import { useRoom, useTheme } from "@kit/theme";
 import { Chips, EmptyState, ErrorView, Fab, Field, fromPic, Img, lazyPart, List, Menu, Pill, Press, Screen, SkeletonRows, Text } from "@kit/ui";
 import { centerTitle } from "@shared/walk/center.ts";
 import type { RecipeCard, RecipesPage as Page } from "@shared/walk/recipe.ts";
+import { useHeadName } from "@/features/find/head-name.ts";
 import { ShareButton } from "@/features/share/share-button.tsx";
 
 const Kinds = lazyPart(() => import("./kinds-sheet.tsx"));
@@ -20,6 +21,7 @@ const shuffle = (id: string): number => [...id].reduce((n, ch) => (n * 31 + ch.c
 export default function RecipesPage() {
   const { viewer } = useSession();
   const { sp } = useTheme();
+  const name = useHeadName("recipes");
   const [q, setQ] = useStay("q", "");
   const [kind, setKind] = useStay("kind", "all");
   const [sort, setSort] = useStay<Sort>("sort", "any");
@@ -36,11 +38,11 @@ export default function RecipesPage() {
   const hold = (data?.items ?? []).filter((x) => x.state !== "on");
   return (
     <Screen
-      title="皇后鍋食譜"
+      title={name}
       up="/find"
       width="wide"
       onRefresh={reload}
-      right={<ShareButton title="皇后鍋食譜" url="/recipes" />}
+      right={<ShareButton title={name} url="/recipes" />}
       fab={viewer ? <Fab label="新增食譜" onPress={() => go("/recipes/new")} /> : undefined}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>

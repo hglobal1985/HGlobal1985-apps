@@ -1,5 +1,5 @@
 /**
- * 課程檔案下載（檔案庫）：前台、後台、伺服器共用的格式。
+ * 找課的「檔案下載」（檔案庫）：前台、後台、伺服器共用的格式。
  * 檔案有兩種來源，畫面上放在一起：
  * - course＝課程裡的：直接從課程讀，誰看得到跟著課程走；標籤自動帶那門課的品牌和分類。改名、換檔、刪掉在課程裡做。
  * - own＝直接放進來、不在課程裡的：和雲端檔案用同一套（/locker/… 帶 owner: "depot"），所以上傳、連結、改名、換內容、
@@ -7,13 +7,13 @@
  */
 import type { ChatPeer } from "./chat.ts";
 import type { Pic } from "./content.ts";
-import type { GateWhy } from "./gate.ts";
+import { type GateWhy, HEAD_LABEL } from "./gate.ts";
 import type { FileKind } from "./links.ts";
 import type { LockerFolder, LockerLevel, LockerRule } from "./locker.ts";
 
 /** 直接放進檔案庫的檔案和資料夾，「主人」寫這個字（不是任何一位會員）。 */
 export const DEPOT = "depot";
-export const DEPOT_NAME = "課程檔案下載";
+export const DEPOT_NAME = HEAD_LABEL.files;
 
 // ───────────── 種類與排序 ─────────────
 export const DEPOT_TYPES = [
@@ -111,7 +111,7 @@ export type DepotHome = {
   /** 有檔案的品牌、分類。 */
   tags: DepotTag[];
   folders: LockerFolder[];
-  /** 跟著課程清單走的資料夾（清單「進階」打開「也放進課程檔案下載」）：裡面放什麼、誰看得到都跟著那份清單。 */
+  /** 跟著課程清單走的資料夾（清單「進階」打開「也放進檔案下載」）：裡面放什麼、誰看得到都跟著那份清單。 */
   lists: DepotList[];
   /** 可以整理。 */
   edit: boolean;

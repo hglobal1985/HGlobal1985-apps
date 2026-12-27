@@ -2,7 +2,7 @@
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Check, Chips, DateSelect, Field, SegmentTabs, Select, SpecialRules, SwitchRow } from "@kit/ui";
-import { VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
+import { HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
 import { newSeries, readNewSeries, SERIES_NAME } from "@shared/new-series.ts";
 import { seriesInOrder } from "@shared/series-order.ts";
 import { type CourseFields, LIMITS } from "@shared/studio.ts";
@@ -70,7 +70,7 @@ function Base({ bare }: { bare?: boolean }) {
       <Field label="名稱" multiline rows={2} value={x.title} onChange={(v) => desk.field("title", v.replace(/\s*\n\s*/g, " "))} max={LIMITS.title} error={title.error} hint={title.why} disabled={!!title.why} autoFocus={desk.fresh && !x.title} />
       {bare ? null : <View style={{ marginTop: -sp(12) }}><CourseUrl /></View>}
       <SegmentTabs options={[{ key: "course", label: "要報名的課程" }, { key: "list", label: "直接看的清單" }]} value={x.kind} onChange={(kind) => (title.why ? undefined : desk.field("kind", kind))} />
-      <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? "安麗品牌館的卡不用選系列" : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
+      <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? `${HEAD_LABEL.brands}的卡不用選系列` : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
       <SeriesNew />
       <WhereTo />
       <Many title="分類" why={cats.why} hint={cats.error} free picked={x.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.field("cats", l.map((o) => o.key))} />

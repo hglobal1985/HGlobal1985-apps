@@ -55,10 +55,10 @@ export type SearchPage = {
   person: Tile | null;
   /** 接下來可以打的詞。 */
   terms: string[];
-  /** 網址帶 &zones=1 才有（找課頁）：照十區分，一區先給幾筆；這時 groups 只有種類和數量。 */
+  /** 網址帶 &zones=1 才有（找課頁）：照找課的每一區分，一區先給幾筆；這時 groups 只有種類和數量。 */
   zones?: SearchZone[];
 };
-/** 找課的一區找到幾個。我自己上台的，在「我的上台」和原本那一區都算；左邊沒有的那一區（這種身分不列）找到了也照樣給。 */
+/** 找課的一區找到幾個。左邊沒有的那一區（這種身分不列）找到了也照樣給。 */
 export type SearchZone = { key: HeadKey; title: string; total: number; items: Tile[] };
 /** 影片裡講到這句話：從那一秒開始播。 */
 export type FoundLine = { tile: Tile; sec: number; text: string };

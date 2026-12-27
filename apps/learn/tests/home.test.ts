@@ -14,7 +14,7 @@ test("訪客：沒有小樹和三件小事，看得到課和捷徑", async () =>
   assert.equal(h.tree, null);
   assert.deepEqual([h.tasks, h.resume, h.steps, h.grove], [[], [], [], null]);
   assert.ok(h.heads.some((x) => x.key === "courses" && x.count! > 0));
-  assert.equal(h.heads.some((x) => x.key === "homework"), false);
+  assert.ok(h.heads.every((x) => x.href.startsWith("/")));
 });
 
 test("小樹：澆水一天一次，連續天數和累計天數", async () => {
@@ -116,11 +116,11 @@ test("三件小事的挑法：固定的一定在，其他每天輪流；星期�
 test("找課：標題列照設定的順序和名稱；系列兩張以上才是系列卡；身分看不到的那一列不出現", async () => {
   const w = await world();
   const f = (await w.as("partner").get<FindPage>("/find")).body;
-  assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["mine", "courses"]);
-  const tiles = f.heads[1]!.tiles;
+  assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["courses", "centers"]);
+  const tiles = f.heads[0]!.tiles;
   assert.ok(tiles.some((t) => t.kind === "series" && t.courses! > 1) || tiles.every((t) => t.kind === "course"));
   assert.ok(tiles.every((t) => t.title && t.path.startsWith("/")));
-  await w.as("super").put("/admin/settings/heads", { change: { list: [{ key: "recipes", title: "廚房" }, { key: "courses", title: "" }] } });
+  await w.as("super").put("/admin/settings/heads", { change: { list: [{ key: "recipes", title: "廚房" }, { key: "courses", title: "" }, { key: "people", title: "寰宇明星" }] } });
   const g = (await w.as("super").get<FindPage>("/find")).body;
   assert.deepEqual(g.heads.slice(0, 2).map((x) => x.title), ["廚房", "寰宇課程"]);
   assert.equal((await w.as("consumer").get<FindPage>("/find")).body.heads.some((x) => x.key === "centers"), false);

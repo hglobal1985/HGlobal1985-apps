@@ -4,7 +4,7 @@
  * 因為每一項都帶著「原本」，兩個人同時改可以直接合起來；只有改到同一項才需要問人。
  * 復原、看舊版本、恢復，都是把同一份 Edits 倒過來做。
  */
-import { type CourseHead, VIEW_SCOPE_LABEL, type ViewScope } from "./gate.ts";
+import { type CourseHead, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope } from "./gate.ts";
 import { readNewSeries } from "./new-series.ts";
 import { clock } from "./time.ts";
 
@@ -51,7 +51,7 @@ export type CourseFields = {
   location: string;
   noLocation: boolean;
   online: boolean;
-  /** 裡面的檔案和文件連結也列在「課程檔案下載」，放進同名的資料夾。 */
+  /** 裡面的檔案和文件連結也列在找課的「檔案下載」，放進同名的資料夾。 */
   inDepot: boolean;
   /** Google 雲端的原始檔案存一份進行動大學；關著＝維持連結。 */
   ownFiles: boolean;
@@ -306,7 +306,7 @@ export const COURSE_LABEL: Record<keyof CourseFields, string> = {
   kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "每一筆的小標籤", hosts: "主辦單位", guidance: "指導單位",
   scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", enrollOn: "一定要報名", codeOn: "開放邀請碼", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
   starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", chapterCovers: "教材顯示封面", blockPhotos: "區塊可以放照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
-  url: "網址", inDepot: "也放進課程檔案下載", ownFiles: "把原始檔案搬進來", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
+  url: "網址", inDepot: `也放進${HEAD_LABEL.files}`, ownFiles: "把原始檔案搬進來", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
 };
 export const BLOCK_LABEL: Record<Exclude<keyof BlockDoc, "id">, string> = { title: "區塊名稱", inSheet: "出現在系列清單", cats: "分類", brands: "品牌", link: "連到別的清單", cover: "區塊封面", poster: "區塊海報" };
 export const LESSON_LABEL: Record<Exclude<keyof LessonDoc, "id" | "sys">, string> = {

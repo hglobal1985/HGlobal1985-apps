@@ -5,6 +5,7 @@ import { api, errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Field, flashText, SegmentTabs, SheetRow, Skeleton, SwitchRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { DEPOT_NAME } from "@shared/depot.ts";
 import type { DeleteImpact } from "@shared/studio-api.ts";
 import { LIMITS } from "@shared/studio.ts";
 import { useField } from "./course-form.tsx";
@@ -31,7 +32,7 @@ export function CourseMore() {
       <Many title="主辦單位" why={why} hint={hosts.error} picked={x.hosts.map((h) => ({ key: h.unit ?? h.name, label: h.name }))} options={units.map((u) => ({ key: u.id, label: u.name }))} onChange={(l) => desk.field("hosts", l.map((o) => x.hosts.find((h) => (h.unit ?? h.name) === o.key) ?? { unit: o.key, name: o.label }))} />
       {can.all || x.guidance ? <SwitchRow label={`由${x.guidance || HQ}指導`} sub="報名由總部審核；網址不放在中心底下" value={!!x.guidance} onChange={(on) => desk.field("guidance", on ? HQ : "")} why={guidance.why ?? (can.all ? undefined : "只有總部可以改")} /> : null}
       <UrlFields owner={can.owner} why={url.why} error={url.error} />
-      <SwitchRow label="也放進課程檔案下載" sub={`同一批檔案多一個入口：會員在「找課 › 課程檔案下載」也會看到「${x.title.trim() || "這張卡的名稱"}」這個資料夾，不用先知道是哪一張卡。檔案只有一份，不多佔空間；誰打得開跟著這張卡`} value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
+      <SwitchRow label={`也放進${DEPOT_NAME}`} sub={`同一批檔案多一個入口：會員在「找課 › ${DEPOT_NAME}」也會看到「${x.title.trim() || "這張卡的名稱"}」這個資料夾，不用先知道是哪一張卡。檔案只有一份，不多佔空間；誰打得開跟著這張卡`} value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
       <OwnFiles />
       <Field label="系列清單上要去掉的字" value={x.sheetStrip} onChange={(v) => desk.field("sheetStrip", v)} max={LIMITS.strip} placeholder="例如：寰宇、直播回放" hint="好幾個用「、」分開；只影響系列頁那張清單怎麼寫" disabled={!!status.why && !can.course} />
       {can.owner && x.series ? <SwitchRow label="在系列頁藏起來" sub="有網址的人還是看得到" value={x.seriesHidden} onChange={(v) => desk.field("seriesHidden", v)} /> : null}

@@ -101,7 +101,7 @@ test("短網址：伺服器已經知道是中心，中心頁的程式也先抓�
   assert.deepEqual(files(frame("/course/1", { kind: "center" })), ["/_expo/a.js", "/_expo/course.js"]);
 });
 test("骨架：照網址猜", () => {
-  assert.deepEqual(["/find", "/course/1", "/course/1/comments", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "play", "list", "cards", "cards", "none", "list"]);
+  assert.deepEqual(["/find", "/course/1", "/course/1/comments", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["find", "play", "list", "cards", "cards", "none", "list"]);
 });
 test("內建瀏覽器：LINE、Facebook、Instagram 先看引導頁；登入回來、機器人、一般瀏覽器不看", () => {
   const line = `${IPHONE} Safari Line/14.1.0`;

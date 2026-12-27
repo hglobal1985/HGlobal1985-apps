@@ -57,6 +57,9 @@ export const OLD_PATHS: readonly Moved[] = [
 /** 舊的「學習」頁（現在是「我的」）：上面的分頁各自變成一頁。 */
 const LEARNING: Record<string, string> = { badges: "/me/achievements", lists: "/me/lists", locker: "/me/space", stage: "/me/stage", likes: "/me/likes", learning: "/me/history", finished: "/me/history?tab=done", card: "/me/pass", invite: "/me/invite", space: "/me/space" };
 
+/** 從找課拿掉的三區（杜杜龍 2026-12-27）：別人存起來的 /find?head=… 帶去它自己的頁。 */
+const OLD_HEADS = new Map([["mine", "/me/stage"], ["homework", "/me/apps"], ["albums", "/album"]]);
+
 type Rule = { re: RegExp; to: string };
 const compile = ([from, to]: Moved): Rule => {
   const names: string[] = [];
@@ -84,6 +87,7 @@ export function movedPath(path: string, search = ""): string | null {
     q.delete("tab");
     return join(LEARNING[tab] ?? "/me", q.toString());
   }
+  if (/^\/find\/?$/i.test(path)) return OLD_HEADS.get(q.get("head") ?? "") ?? null;
   // 鈴鐺那一頁永久移除（杜杜龍 2026-12-27），通知都在三位 AI助理那裡。以前的手機通知、信、LINE、繳作業、手機桌面圖示還會帶著舊網址來：
   // 知道是哪一位就到那一位，不知道就到「報名與審核」。
   if (/^\/(notices|notifications)\/?$/i.test(path) || (/^\/chat\/?$/i.test(path) && q.get("tab") === "notices")) {

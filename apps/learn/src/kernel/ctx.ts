@@ -50,6 +50,14 @@ export class Ctx extends Base {
     const p = this.req.headers.get("x-client-platform");
     return p === "ios" || p === "android" ? p : "web";
   }
+  /**
+   * 前台的畫面看得懂第幾代的資料：新的畫面每次都會說（packages/kit/src/session/session.ts 的 LEVEL），沒說的是還開著舊版網頁的人。
+   * 舊畫面不認得的東西給了整頁會壞掉，所以先不給；他換一頁就會自己換成新版。伺服器自己畫的第一個畫面一定是新的。
+   */
+  knows(level: number): boolean {
+    const h = this.req.headers;
+    return !h.has("x-client-platform") || Number(h.get("x-client-level") ?? 1) >= level;
+  }
   /** 沒登入的訪客在這台裝置上的代號（按讚、觀看紀錄用）。 */
   get guest(): string | null {
     const g = this.req.headers.get("x-guest-id") ?? "";

@@ -1,6 +1,6 @@
 /**
- * 找課的主畫面：左邊十區固定，右邊一條往下滑（chapters.tsx）。點一格在原地打開（inside.tsx）、打字換成搜尋結果（results.tsx），
- * 都是蓋在十區那一條上面，那一條一直留著，所以關掉就在原來的地方。左右的動作由 glide 負責。
+ * 找課的主畫面：左邊的分區固定，右邊一條往下滑（chapters.tsx）。點一格在原地打開（inside.tsx）、打字換成搜尋結果（results.tsx），
+ * 都是蓋在分區那一條上面，那一條一直留著，所以關掉就在原來的地方。左右的動作由 glide 負責。
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
@@ -10,16 +10,15 @@ import { useLayout, useReducedMotion, useTheme } from "@kit/theme";
 import { ErrorView, Pane, Skeleton } from "@kit/ui";
 import { lineWidth } from "@kit/ui/fit-line.ts";
 import type { HeadKey } from "@shared/gate.ts";
-import type { FindHead, FindPage } from "@shared/walk/find.ts";
+import { type FindHead, type FindPage, HEAD_PAGE } from "@shared/walk/find.ts";
 import type { SearchPage } from "@shared/walk/search.ts";
 import { useBox } from "./box";
 import { Chapters, softOf } from "./chapters.tsx";
 import { GiftCard, useDraw } from "./gift.tsx";
 import { createGlide } from "./glide";
-import { EndCard, type Way } from "./hot.tsx";
 import { Inside } from "./inside.tsx";
-import { HEAD_LOOK } from "./looks.ts";
-import { cameFrom, type Opened } from "./memory.ts";
+import { HEAD_LOOK, headOf } from "./looks.ts";
+import { cameFrom, type Opened, turn, turnNow } from "./memory.ts";
 import { MenuContext, type PeekAt } from "./menu-context.ts";
 import { chaptersOf, type Placed, railAt, sameSpot, shapeOf, zoneAt } from "./menu-shape.ts";
 import { Peek } from "./peek.tsx";
@@ -29,23 +28,22 @@ import { Results, type ToZone } from "./results.tsx";
 const NONE: readonly FindHead[] = [];
 type Props = {
   page: ApiState<FindPage>;
-  /** 正在找的字；空的就是平常的十區。 */
+  /** 正在找的字；空的就是平常的樣子。 */
   q: string;
   found: ApiState<SearchPage>;
   opened: Opened | null;
-  /** 關掉打開的那一格，回到十區。 */
+  /** 關掉打開的那一格，回到分區那一條。 */
   onShut: () => void;
   /** 首頁的捷徑帶來的：跳到那一區，跳完叫 onJumped。 */
   jump: HeadKey | undefined;
   onJumped: () => void;
   onWord: (q: string) => void;
-  ways: readonly Way[];
   /** 鍵盤開著：版面先不要跟著變矮。 */
   typing: boolean;
   /** 交給上面的按鈕：回到最上面、幫我挑一個。 */
   hand: { current: { top: () => void; draw: () => void } | null };
 };
-export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, ways, typing, hand }: Props) {
+export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, typing, hand }: Props) {
   const { c, fs, sz, big, tint } = useTheme();
   const { large } = useLayout();
   const calm = useReducedMotion();
@@ -54,7 +52,11 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
   const base = useRef<ScrollViewInstance>(null);
   const toZone = useRef<ToZone>(null);
   const { data, fail, reload } = page;
-  const zones = useMemo<readonly FindHead[]>(() => data?.heads ?? found.data?.zones?.map((z) => ({ key: z.key, title: z.title, count: null, href: null, tiles: [] })) ?? NONE, [data, found.data]);
+  // 沒有網路時手機裡存的可能是改版以前的資料：這一版不認得的分區跳過。
+  const zones = useMemo<readonly FindHead[]>(() => (data?.heads ?? found.data?.zones?.map((z) => ({ key: z.key, title: z.title, count: null, href: HEAD_PAGE[z.key], tiles: [] })) ?? NONE).filter((z) => headOf(z.key)), [data, found.data]);
+  // 第一個畫面的封面：進到找課就換一批，返回不換。畫出來以前就換好，不會看到它換。
+  const [seed, setSeed] = useState(turn.seed);
+  useLayoutEffect(() => setSeed(turnNow()), []);
   const keys = useMemo(() => zones.map((z) => z.key), [zones]);
   const [width, height] = [size?.width ?? 0, size?.height ?? 0];
   const shape = useMemo(() => shapeOf({ width, height, large, big, fs, sz, em: lineWidth }, zones.map((z) => z.title)), [width, height, large, big, fs, sz, zones]);
@@ -99,7 +101,7 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
     return () => clearTimeout(t);
   }, [leaving, calm]);
 
-  // 標籤跟著誰走：搜尋時由結果那一塊自己接手，打開一格時停在那一區，平常跟著十區那一條。
+  // 標籤跟著誰走：搜尋時由結果那一塊自己接手，打開一格時停在那一區，平常跟著分區那一條。
   const searching = !!q;
   useEffect(() => (ready ? glide.base(base.current) : undefined), [glide, ready]);
   useEffect(() => {
@@ -125,7 +127,7 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
     },
     [searching, opened, keys, jumpTo, onShut],
   );
-  // 打開時記住十區那一條捲到哪：重新整理以後，返回一樣回到剛剛那一格。別人分享的網址沒有記過，返回就到它那一區。
+  // 打開時記住分區那一條捲到哪：重新整理以後，返回一樣回到剛剛那一格。別人分享的網址沒有記過，返回就到它那一區。
   const [spot, keepSpot] = useStay("find-y", -1);
   const had = useRef(opened);
   useEffect(() => {
@@ -146,7 +148,7 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
     onShut();
   }, [opened, spot, home, onShut]);
   const slide = useCallback((i: number) => (opened ? pick(i) : jumpTo(i, true)), [opened, pick, jumpTo]);
-  // 給左邊的兩個動作永遠是同一個，打開、關掉一格時左邊十區不用重畫。
+  // 給左邊的兩個動作永遠是同一個，打開、關掉一格時左邊不用重畫。
   const act = useRef({ pick, slide });
   useEffect(() => {
     act.current = { pick, slide };
@@ -170,10 +172,8 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
     hand.current = { top: () => glide.jump(0), draw: () => !draw.busy && draw.start() };
   });
   const tools = useMemo(() => ({ glide, shape, peek: setPeek }), [glide, shape]);
-  // 還在找的時候，左邊先不要寫「沒有」。
+  // 還在找的時候，左邊先不要變淡。
   const hits = useMemo<Found>(() => (searching && found.data ? new Map(found.data.zones?.map((z) => [z.key, z.total])) : null), [searching, found.data]);
-  const tags = data?.tags;
-  const end = useMemo(() => <EndCard ways={ways} tags={tags ?? []} onWord={onWord} columns={large ? 4 : big ? 1 : 2} />, [ways, tags, onWord, large, big]);
   const covered = !!opened || searching;
   return (
     <MenuContext value={tools}>
@@ -184,12 +184,12 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
           </View>
         ) : (
           <>
-            {zones.length ? <Rail zones={zones} shape={shape} found={hits} lamp={draw.lamp} glide={glide} onPick={onPick} onSlide={onSlide} /> : <View style={{ width: shape.rail.w, backgroundColor: c.surfaceMuted }}>{WAIT.map((n) => <WaitRow key={n} height={shape.rail.row} width={shape.rail.w} />)}</View>}
+            {zones.length ? <Rail zones={zones} shape={shape} found={hits} lamp={draw.lamp} glide={glide} onPick={onPick} onSlide={onSlide} /> : <View style={{ width: shape.rail.w, backgroundColor: c.surfaceMuted }}>{WAIT.map((n) => <WaitRow key={n} height={shape.rail.row} width={shape.rail.w} chip={shape.rail.chip} side={shape.rail.look === "side"} />)}</View>}
             <View style={{ flex: 1, minWidth: 0 }}>
               {data ? (
                 <View {...({ inert: covered } as object)} style={{ flex: 1, minHeight: 0 }}>
                   <Pane scrollRef={base} onRefresh={reload} onScroll={glide.tell}>
-                    <Chapters zones={zones} shape={shape} tops={tops} end={end} />
+                    <Chapters zones={zones} shape={shape} tops={tops} seed={seed} />
                   </Pane>
                 </View>
               ) : fail ? (
@@ -208,17 +208,21 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, w
     </MenuContext>
   );
 }
-const WAIT = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-const WaitRow = ({ height, width }: { height: number; width: number }) => (
-  <View style={{ height, alignItems: "center", justifyContent: "center", gap: 6 }}>
-    <Skeleton height={Math.min(22, height * 0.34)} width={Math.min(22, height * 0.34)} radius={8} />
-    <Skeleton height={12} width={Math.min(64, width * 0.6)} radius={6} />
-  </View>
-);
+const WAIT = [0, 1, 2, 3, 4, 5, 6, 7];
+/** 左邊的底已經是灰的：圖示和名稱的位置用比較淡的那一色。 */
+function WaitRow({ height, width, chip, side }: { height: number; width: number; chip: number; side: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ height, alignItems: "center", justifyContent: "center", gap: side ? 9 : 5, flexDirection: side ? "row" : "column" }}>
+      <View style={{ height: chip, width: chip, borderRadius: chip * 0.3, backgroundColor: c.background }} />
+      <View style={{ height: 12, width: side ? width - chip - 34 : width * 0.66, borderRadius: 6, backgroundColor: c.background }} />
+    </View>
+  );
+}
 const WaitCovers = ({ n, height, w, h, gap, pad }: { n: number; height: number; w: number; h: number; gap: number; pad: number }) => (
   <View style={{ height, flexDirection: "row", alignItems: "center", gap, paddingHorizontal: pad }}>
     {Array.from({ length: n }, (_, i) => (
-      <Skeleton key={i} height={h} width={w} radius={10} />
+      <Skeleton key={i} fixed height={h} width={w} radius={10} />
     ))}
   </View>
 );

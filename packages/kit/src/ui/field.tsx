@@ -23,7 +23,8 @@ export type FieldProps = {
   /** 跳出哪一種鍵盤。 */
   kind?: "text" | "number" | "tel" | "email" | "url" | "search" | "password";
   max?: number;
-  icon?: IconName;
+  /** 左邊的圖示；null＝搜尋框也不放（很窄的地方）。 */
+  icon?: IconName | null;
   right?: ReactNode;
   /** 一鍵清空的 ×（搜尋框預設有）。 */
   clearable?: boolean;
@@ -43,7 +44,7 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
   const { c, look, fs, sz, sp } = useTheme();
   const [on, setOn] = useState(false);
   const fill = look.field.kind === "fill";
-  const lead = icon ?? (kind === "search" ? "search" : undefined);
+  const lead = icon === undefined && kind === "search" ? "search" : icon;
   const under = error || hint;
   const box = useRef<TextInputInstance>(null);
   // iPhone（iOS 26.1 以前）不會讓輸入框自己跟著內容長高（fieldSizing）：照裡面的字撐開，清空才縮回去。

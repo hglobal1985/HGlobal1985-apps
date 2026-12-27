@@ -56,7 +56,7 @@ test("官方 LINE：綁定名單可以找人；解除按錯了可以復原，被
   assert.deepEqual([now("partner"), now("newbie")], [[U(1)], [U(2)]]);
 });
 
-test("Line雲端頻道：還沒發布的排法可以先試排，不會存起來", async () => {
+test("LINE頻道：還沒發布的排法可以先試排，不會存起來", async () => {
   const w = await locker();
   const old = await w.add("partner", "舊的.png", {}, pic("a"));
   const fresh = await w.add("president", "新的.png", {}, pic("b"));

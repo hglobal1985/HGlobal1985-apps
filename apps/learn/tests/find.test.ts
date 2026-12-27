@@ -1,7 +1,8 @@
-/** 找課：每一區都有封面、在原地打開每一種、幫我挑一個、搜尋照十區分。 */
+/** 找課：每一區都有封面、每一區的「全部」都打得開、寰宇明星、相簿的開關、大家常找、在原地打開每一種、幫我挑一個、搜尋照分區。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type FindGift, type FindInside, type FindPage, type MenuTile, type SearchMore, type SearchPage, type Tile, iso, opens, tileKey } from "../src/shared.ts";
+import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, type SearchMore, type SearchPage, type Tile, addDays, iso, movedPath, opens, tileKey, twDay } from "../src/shared.ts";
+import { HOT, pickHot } from "../src/domains/find/hot.ts";
 import { bump } from "../src/kernel/versions.ts";
 import { type World, world } from "./world.ts";
 
@@ -16,6 +17,15 @@ const change = async (w: World, sql: string) => {
   await w.as("super").get("/find");
   await w.drain();
 };
+/** 後台「找課的標題列」以前存的樣子（直接寫進資料庫，和正式站一樣）。 */
+const saved = async (w: World, v: unknown) => {
+  w.env.DB.raw.prepare("INSERT OR REPLACE INTO settings (key, value_json, ver, updated_at) VALUES ('heads', ?, 1, '')").run(JSON.stringify(v));
+  await bump(w.env.DB, "settings").run();
+  w.env.MEMORY!.versionsAt = 0;
+  await w.as("super").get("/find");
+  await w.drain();
+};
+const NAMES = ["寰宇課程", "教育中心", "寰宇明星", "檔案下載", "LINE頻道", "安麗資源", "安麗品牌", "食譜"];
 const seen = (w: World, who: string, play: string, done = true) => w.env.WATCH.raw.exec(`INSERT OR REPLACE INTO watch (member_id, play_id, lesson_id, course_id, pct, done_at, first_at, last_at) VALUES ('${who}', '${play}', '', '', ${done ? 100 : 0}, ${done ? `'${iso()}'` : "NULL"}, '${iso()}', '${iso()}')`);
 
 test("每一區的格子都有名稱和去處，同一區不重複；只有數字的捷徑（首頁）不帶格子", async () => {
@@ -26,19 +36,133 @@ test("每一區的格子都有名稱和去處，同一區不重複；只有數�
       assert.equal(new Set(h.tiles.map(tileKey)).size, h.tiles.length, `${who} ${h.key}`);
     }
   const by = new Map((await heads(w, "partner")).map((h) => [h.key, h]));
-  assert.ok(by.get("albums")!.tiles.every((t) => t.kind === "album" && t.note.endsWith("張")));
   assert.ok(by.get("files")!.tiles.length > 0 && by.get("files")!.tiles.every((t) => t.kind === "tag"));
-  assert.deepEqual([by.get("homework")!.tiles.map((t) => t.kind), by.get("homework")!.href], [["link"], null]);
-  assert.equal(by.get("mine")!.tiles.length, Math.min(60, by.get("mine")!.count!));
+  assert.deepEqual([...by.values()].map((h) => h.title), NAMES, "名稱和順序照杜杜龍 2026-12-27 定的");
   const home = (await w.as("partner").get<{ heads: { key: string; href: string }[] }>("/home")).body.heads;
-  assert.ok(home.find((h) => h.key === "homework")!.href.startsWith("https://"));
+  assert.deepEqual(home.map((h) => h.href), ["/find?head=courses", "/find?head=centers", "/find?head=people", "/files", "/channel", "/find?head=amway", "/find?head=brands", "/recipes"]);
+});
+
+test("拿掉的三區：格子、搜尋、首頁捷徑都沒有；別人存起來的網址帶去它自己的頁", async () => {
+  const w = await world();
+  for (const who of ["super", "partner", "guest"] as const) assert.ok((await heads(w, who)).every((h) => !["mine", "homework", "albums"].includes(h.key)));
+  assert.equal(movedPath("/find", "?head=mine"), "/me/stage");
+  assert.equal(movedPath("/find", "head=homework"), "/me/apps");
+  assert.equal(movedPath("/find", "?head=albums"), "/album");
+  for (const q of ["", "?head=courses", "?q=水", "?head=constructor", "?tab=people"]) assert.equal(movedPath("/find", q), null, q);
+});
+
+test("相簿的開關：關著時找課、搜尋、首頁都沒有，相簿自己的網址照舊；打開就全部回來", async () => {
+  const w = await world();
+  const me = w.as("partner");
+  w.env.DB.raw.exec("INSERT INTO photos (id, kind, target_id, use, pos, file_key, width, height, bytes, info_json, by_id, created_at) VALUES ('ph1', 'center', 'u1', 'edm', 1, 'edm/u1/a.jpg', 900, 1200, 100, '{}', '', '2026-05-01T00:00:00.000Z'); INSERT INTO image_texts (image, kind, state, text, fields_json, happened_on, scene, at) VALUES ('edm/u1/a.jpg', 'poster', 'done', '母親節烘焙體驗', '[]', '', '', '')");
+  const q = async () => (await me.get<SearchPage>(`/search?q=${encodeURIComponent("母親節烘焙")}&zones=1`)).body;
+  const off = await q();
+  assert.ok(off.zones!.every((z) => z.key !== "albums") && off.groups.every((g) => g.kind !== "photo"));
+  const r = await w.as("super").put<{ value: HeadsSetting }>("/admin/settings/heads", { change: { albums: true } });
+  assert.equal(r.status, 200);
+  w.env.MEMORY!.versionsAt = 0;
+  const on = (await heads(w, "partner")).find((h) => h.key === "albums")!;
+  assert.deepEqual([on.title, on.href], [HEAD_LABEL.albums, "/album"]);
+  assert.ok((await q()).zones!.some((z) => z.key === "albums"));
+  assert.ok(on.tiles.length > 0 && on.tiles.every((t) => t.kind === "album" && t.note.endsWith("張")));
+  assert.ok((await me.get<{ heads: { key: string }[] }>("/home")).body.heads.some((h) => h.key === "albums"));
+  await w.as("super").put("/admin/settings/heads", { change: { albums: false } });
+  w.env.MEMORY!.versionsAt = 0;
+  assert.ok((await heads(w, "partner")).every((h) => h.key !== "albums"));
+  assert.equal((await inside(w, "partner", "album", on.tiles[0]!.id)).status, 200, "分享出去的 ?in=album:… 照樣打得開");
+  assert.ok((await me.get<{ groups: unknown[] }>("/albums")).body.groups.length > 0);
+});
+
+test("後台以前存過的名稱、順序：自動換成新的；改版以後再改的才照他改的", async () => {
+  const w = await world();
+  await saved(w, { list: [{ key: "mine", title: "我的上台" }, { key: "courses", title: "寰宇課程" }, { key: "centers", title: "寰宇教育中心" }, { key: "brands", title: "安麗品牌館" }, { key: "albums", title: "相簿" }, { key: "homework", title: "繳作業" }] });
+  assert.deepEqual((await heads(w, "partner")).map((h) => h.title), NAMES);
+  await saved(w, { list: [{ key: "recipes", title: "廚房" }, { key: "people", title: "寰宇明星" }] });
+  const now = await heads(w, "partner");
+  assert.deepEqual(now.slice(0, 3).map((h) => h.title), ["廚房", "寰宇明星", "寰宇課程"]);
+  // 那一區的整頁、搜尋結果的標題是同一個名稱。
+  await saved(w, { list: [{ key: "people", title: "明星老師" }, { key: "courses", title: "全部課程" }] });
+  assert.equal((await w.as("partner").get<PickPage>("/find/pick?kind=head&value=courses")).body.label, "全部課程");
+  const z = (await w.as("partner").get<SearchPage>(`/search?q=${encodeURIComponent("示範")}&zones=1`)).body.zones!;
+  assert.equal(z.find((x) => x.key === "people")!.title, "明星老師");
+});
+
+test("每一區標題右邊的「全部」都打得開；一整區的那一頁，找課有的都在裡面", async () => {
+  const w = await world();
+  const me = w.as("partner");
+  for (const h of await heads(w, "partner")) {
+    assert.equal(h.href, HEAD_PAGE[h.key]);
+    const by = /by=head&value=(\w+)/.exec(h.href)?.[1];
+    if (!by) continue;
+    const r = await me.get<PickPage>(`/find/pick?kind=head&value=${by}`);
+    assert.deepEqual([r.status, r.body.label, r.body.path], [200, h.title, h.href]);
+    if (by !== "centers") assert.ok(r.body.total >= h.count!, h.title);
+    assert.ok(r.body.courses.length > 0, h.title);
+  }
+  for (const bad of ["recipes", "people", "nope", "constructor"]) assert.equal((await me.get(`/find/pick?kind=head&value=${bad}`)).status, 404, bad);
+});
+
+test("寰宇明星：只有寰宇的人、不寫會員編號、照獎銜排；在原地打開看得到他是誰和他的教材", async () => {
+  const w = await world();
+  const list = (await heads(w, "partner")).find((h) => h.key === "people")!;
+  assert.ok(list.tiles.length > 0 && list.tiles.every((t) => t.kind === "person"));
+  const all = (await w.as("super").get<{ items: FindPerson[] }>("/find/people")).body.items;
+  assert.ok(list.tiles.every((t) => !all.find((p) => p.id === t.id)?.outside));
+  assert.deepEqual((await heads(w, "super")).find((h) => h.key === "people")!.tiles.map((t) => t.id), all.filter((p) => !p.outside).map((p) => p.id), "順序和人物頁一樣；非寰宇的連超級管理員在這一區也看不到");
+  for (const t of list.tiles) {
+    const p = all.find((x) => x.id === t.id)!;
+    assert.deepEqual([t.title, t.note, t.path], [p.name, p.rank, p.path]);
+    const r = (await inside(w, "partner", "person", t.id)).body;
+    assert.deepEqual([r.kind, r.title, r.path], ["person", t.title, t.path]);
+    assert.ok(r.say.includes(p.rank) && r.items.length > 0 && r.items.every((x) => x.kind === "lesson"));
+    assert.ok(r.say.includes(`${r.total} 個教材`), r.say.join("・"));
+    assert.ok(![t.title, t.note, ...r.say].some((x) => /[A-Z]{2}\d{4,}/.test(x)), "會員編號不顯示");
+    assert.equal(t.followed, false);
+    if (!r.follow) continue;
+    assert.equal(r.follow.kind, "channel");
+    await w.as("partner").post("/follow", { kind: "channel", id: r.follow.id, on: true });
+    assert.equal((await heads(w, "partner")).find((h) => h.key === "people")!.tiles.find((x) => x.id === t.id)!.followed, true, "訂閱了，格子上寫「已訂閱」");
+  }
+  assert.equal((await inside(w, "partner", "person", "nope")).status, 404);
+});
+
+test("手機裡還開著改版以前的網頁：不給他寰宇明星（舊的畫面不認得會壞掉），重新整理以後就有", async () => {
+  const w = await world();
+  const ask = async (h: Record<string, string>) => (await w.as("partner").get<FindPage>("/find", h)).body.heads.map((x) => x.key);
+  assert.ok(!(await ask({ "x-client-platform": "web" })).includes("people"));
+  assert.ok((await ask({ "x-client-platform": "web", "x-client-level": "2" })).includes("people"));
+});
+
+test("大家常找：後台設的在前面，不夠的用真的常找的補；不雅的字、人名、編號、找不到東西的、只找過一次的都不出現", async () => {
+  const w = await world();
+  const word = "成功之夜";
+  const day = twDay();
+  const put = (q: string, n: number, found = 3, d = day) => w.env.DB.raw.prepare("INSERT OR REPLACE INTO search_log (day, q, n, found) VALUES (?, ?, ?, ?)").run(d, q, n, found);
+  put(word, 9);
+  put("笨蛋", 99);
+  put("林示範", 50);
+  put("TW1234567", 40);
+  put("沒有這種東西", 30, 0);
+  put("食", 20);
+  put("新人教室", 80, 3, addDays(day, -90));
+  const set = (await w.as("super").get<{ value: { tags: string[] } }>("/admin/settings/search")).body.value.tags;
+  const { tags } = (await w.as("partner").get<FindPage>("/find")).body;
+  assert.deepEqual(tags.slice(0, set.length), set);
+  assert.deepEqual(tags.slice(set.length), [word]);
+});
+test("大家常找：最多二十個；一樣的、包在裡面的只留一個；大小寫照正式的名稱", () => {
+  const titles = ["Nutrilite 紐崔萊蛋白素", "淨水器的一天", "成功之夜 2026"];
+  assert.deepEqual(pickHot(["淨水器"], ["淨水", "nutrilite", "蛋白素", "蛋白", "成功之夜", "2026", "王小明"], [...titles, "王小明的故事"], ["王小明"]), ["淨水器", "Nutrilite", "蛋白素", "成功之夜"]);
+  const many = Array.from({ length: 40 }, (_, i) => `詞${String.fromCharCode(0x4e00 + i * 7)}`);
+  assert.equal(pickHot(["標籤"], many, many, []).length, HOT);
+  assert.equal(pickHot(many, [], [], []).length, HOT);
 });
 
 test("原地打開：每一種可以打開的格子都打得開，內容和格子上寫的一樣多", async () => {
   const w = await world();
   await change(w, "UPDATE brands SET logo_key = 'pub/brand/a.png'; UPDATE courses SET cover_key = 'pub/course/a.jpg'");
   const all: MenuTile[] = (await heads(w, "partner")).flatMap((h) => h.tiles).filter((t) => opens(t.kind));
-  assert.deepEqual([...new Set(all.map((t) => t.kind))].sort(), ["album", "brand", "center", "series", "tag"]);
+  assert.deepEqual([...new Set(all.map((t) => t.kind))].sort(), ["brand", "center", "person", "series", "tag"]);
   for (const t of all) {
     const r = await inside(w, "partner", t.kind, t.id);
     assert.equal(r.status, 200, `${t.kind} ${t.id}`);
@@ -131,7 +255,7 @@ test("品牌館：還沒有標誌的品牌、還沒選品牌的課，也放得�
   assert.ok(list.length && list.every((t) => t.kind !== "brand"), "數字寫幾個，右邊就看得到");
 });
 
-test("搜尋照十區分：每一區的數量和「看全部」一樣；沒帶 zones 的地方照舊", async () => {
+test("搜尋照分區分：每一區的數量和「看全部」一樣；沒帶 zones 的地方照舊", async () => {
   const w = await world();
   const me = w.as("partner");
   const word = (await heads(w, "partner")).find((h) => h.key === "courses")!.tiles[0]!.title.slice(0, 2);

@@ -1,15 +1,14 @@
-/** 找課左邊那一欄：十區的圖示、名稱、數量，永遠不換頁。點一下跳到那一區；按住上下滑，標籤跟著手指、右邊馬上換。搜尋時寫每一區找到幾個。 */
+/** 找課左邊那一欄：每一區的圖示、名稱，永遠不換頁（不寫數量，杜杜龍 2026-12-27）。點一下跳到那一區；按住上下滑，標籤跟著手指、右邊馬上換。搜尋時沒找到東西的那幾區變淡。 */
 import { memo, useEffect, useRef, useState } from "react";
 import { type HostInstance, ScrollView, type ScrollViewInstance, View } from "react-native";
-import { useTheme } from "@kit/theme";
-import { Icon, Press, Text } from "@kit/ui";
-import { fitBlock } from "@kit/ui/fit-line.ts";
+import { mix, useTheme } from "@kit/theme";
+import { Icon, type IconName, Press, Text } from "@kit/ui";
+import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import type { HeadKey } from "@shared/gate.ts";
-import { count } from "@shared/text.ts";
 import type { FindHead } from "@shared/walk/find.ts";
 import { Blob } from "./blob.tsx";
 import type { Glide } from "./glide-types.ts";
-import { HEAD_LOOK, NO_COUNT } from "./looks.ts";
+import { HEAD_LOOK } from "./looks.ts";
 import type { Shape } from "./menu-shape.ts";
 import { useRailDrag } from "./rail-drag";
 
@@ -26,8 +25,11 @@ type Props = {
   /** 按住滑動時：馬上到第幾區。 */
   onSlide: (i: number) => void;
 };
+/** 左邊的一格和右邊第一個畫面的那一排，底色是同一條顏色：一眼看得出是同一區。上下兩區要看得出差很多（杜杜龍 2026-12-27），不可以再調淡。 */
+export const bandOf = (background: string, ink: string): string => mix(background, ink, 0.17);
+
 export const Rail = memo(function Rail({ zones, shape, found, lamp, glide, onPick, onSlide }: Props) {
-  const { c } = useTheme();
+  const { c, tint } = useTheme();
   const box = useRef<ScrollViewInstance>(null);
   const { w, row, total, fits } = shape.rail;
   // 現在在第幾區（那一格的字要變色）；第一個畫面是 null。
@@ -63,59 +65,49 @@ export const Rail = memo(function Rail({ zones, shape, found, lamp, glide, onPic
       contentContainerStyle={{ height: total }}
       showsVerticalScrollIndicator={false}
     >
+      <View aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, pointerEvents: "none" }}>
+        {zones.map((z) => (
+          <View key={z.key} style={{ height: row, backgroundColor: bandOf(c.background, tint(HEAD_LOOK[z.key].tint)) }} />
+        ))}
+      </View>
       <Blob glide={glide} />
       {zones.map((z, i) => (
-        <Item key={z.key} zone={z} i={i} shape={shape} on={i === at} hits={found ? (found.get(z.key) ?? 0) : null} onPick={onPick} />
+        <Item key={z.key} zone={z} i={i} shape={shape} on={i === at} none={!!found && !found.get(z.key)} onPick={onPick} />
       ))}
-      {lamp === null ? null : <View aria-hidden style={{ position: "absolute", top: 3, left: 5, right: 5, height: row - 6, borderRadius: 14, borderWidth: 3, borderColor: c.gold, pointerEvents: "none", transform: [{ translateY: lamp * row }] }} />}
+      {lamp === null ? null : <View aria-hidden style={{ position: "absolute", top: 3, left: 4, right: 4, height: row - 6, borderRadius: 14, borderWidth: 3, borderColor: c.gold, pointerEvents: "none", transform: [{ translateY: lamp * row }] }} />}
     </ScrollView>
   );
 });
-const Item = memo(function Item({ zone: z, i, shape, on, hits, onPick }: { zone: FindHead; i: number; shape: Shape; on: boolean; /** 搜尋時找到幾個；null＝沒有在搜尋。 */ hits: number | null; onPick: (i: number) => void }) {
-  const { c, tint } = useTheme();
-  const { w, row, look, name, note, icon, lines } = shape.rail;
-  const { icon: pic, tint: hue } = HEAD_LOOK[z.key];
-  const ink = tint(hue);
-  const none = hits === 0;
-  // 雲端頻道、繳作業不在搜尋的範圍裡：變淡就好，不寫「沒有」。
-  const num = hits === null ? (z.count === null ? (NO_COUNT[z.key] ?? "") : count(z.count)) : hits ? `${count(hits)} 個` : NO_COUNT[z.key] ? "" : "沒有";
-  const room = look === "side" ? w - icon - 44 - note * 2.8 : w - 12;
-  const size = fitBlock(z.title, room, name * 1.25 * lines + 0.5, name, 10);
-  const title = (
-    <Text fixed bold lines={2} center={look !== "side"} style={{ fontSize: size, lineHeight: size * 1.25, color: on ? ink : c.text, ...(look === "side" ? { flex: 1, minWidth: 0 } : {}) }}>
-      {z.title}
-    </Text>
+/** 一區的圖示：那一區的顏色填滿的小方塊，圖示挖空。左邊、章名、搜尋結果都用這一個。 */
+export function ZoneMark({ icon, ink, size }: { icon: IconName; ink: string; size: number }) {
+  const { c, dark } = useTheme();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.3, alignItems: "center", justifyContent: "center", backgroundColor: ink }}>
+      <Icon name={icon} size={size * 0.66} fixed color={dark ? c.background : c.textOnAccent} />
+    </View>
   );
-  const sum = num ? (
-    <Text fixed bold={!!hits} lines={1} style={{ fontSize: note, lineHeight: note * 1.3, color: hits ? c.danger : c.textMuted }}>
-      {num}
-    </Text>
-  ) : null;
-  const face = <Icon name={pic} size={look === "flat" ? icon * 0.9 : icon} fixed color={ink} />;
+}
+const Item = memo(function Item({ zone: z, i, shape, on, none, onPick }: { zone: FindHead; i: number; shape: Shape; on: boolean; /** 正在搜尋，這一區沒有找到。 */ none: boolean; onPick: (i: number) => void }) {
+  const { c, tint } = useTheme();
+  const { w, row, look, name, chip, lines } = shape.rail;
+  const { icon, tint: hue } = HEAD_LOOK[z.key];
+  const ink = tint(hue);
+  const side = look === "side";
+  const room = side ? w - chip - 34 : w - 6;
+  const size = lines > 1 ? fitBlock(z.title, room, name * 1.25 * lines + 0.5, name, 10) : fitLine(z.title, room, name, 10);
   return (
     <Press
       squeeze="row"
-      label={`${z.title}${hits === null ? (z.count === null ? "" : `，${z.count} ${HEAD_LOOK[z.key].unit}`) : none ? "，沒有找到" : `，找到 ${hits} 個`}`}
+      label={none ? `${z.title}，沒有找到` : z.title}
       aria-current={on ? "true" : undefined}
       disabled={none}
       onPress={() => onPick(i)}
-      style={{ height: row, width: w, alignItems: "center", justifyContent: "center", gap: look === "side" ? 10 : 1, flexDirection: look === "side" ? "row" : "column", paddingLeft: look === "side" ? 14 : 6, paddingRight: look === "side" ? 10 : 6, opacity: none ? 0.34 : 1 }}
+      style={{ height: row, width: w, alignItems: "center", justifyContent: "center", gap: side ? 9 : 3, flexDirection: side ? "row" : "column", paddingLeft: side ? 14 : 4, paddingRight: side ? 8 : 2, opacity: none ? 0.34 : 1 }}
     >
-      {look === "flat" ? (
-        <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            {face}
-            {sum}
-          </View>
-          {title}
-        </>
-      ) : (
-        <>
-          {face}
-          {title}
-          {sum}
-        </>
-      )}
+      <ZoneMark icon={icon} ink={ink} size={chip} />
+      <Text fixed bold lines={2} center={!side} style={{ fontSize: size, lineHeight: size * 1.25, color: on ? ink : c.text, ...(side ? { flex: 1, minWidth: 0 } : {}) }}>
+        {z.title}
+      </Text>
     </Press>
   );
 });

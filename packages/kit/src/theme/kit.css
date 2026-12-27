@@ -35,6 +35,12 @@ input, textarea, select { font-family: inherit; }
 @keyframes hg-breathe { 50% { transform: scale(1.045) } }
 [data-breathe] { animation: hg-breathe 5s ease-in-out infinite; }
 [data-breathe="off"] { animation-play-state: paused; }
+/* 「全部」鈕上那一疊小卡片（找課）：隔一陣子輕輕攤開一下，大部分的時間停著。 */
+@keyframes hg-fan { 0%, 86%, 100% { transform: none } 92% { transform: var(--hg-fan) } }
+[data-fan] { animation: hg-fan 7s ease-in-out 1.2s infinite; }
+[data-fan="l"] { --hg-fan: translateX(-3px) rotate(-9deg); }
+[data-fan="m"] { --hg-fan: translateY(-2px); }
+[data-fan="r"] { --hg-fan: translateX(3px) rotate(9deg); }
 /* 按得住的封面（找課）：按住時不可以跳出選字、拖出連結。 */
 [data-hold] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-hold] a { -webkit-user-drag: none; }

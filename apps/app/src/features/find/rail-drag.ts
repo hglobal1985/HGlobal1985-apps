@@ -3,7 +3,7 @@ export type RailDrag = {
   /** 一格多高、幾格。 */
   row: number;
   count: number;
-  /** 十區放得下：手指一滑就算；放不下時要先按住一下，不然是在捲左邊。 */
+  /** 每一區都放得下：手指一滑就算；放不下時要先按住一下，不然是在捲左邊。 */
   fits: boolean;
   /** 滑到第幾區（可以在兩區中間）；放開是 null，last＝放開時停在哪一區。 */
   onMove: (at: number) => void;

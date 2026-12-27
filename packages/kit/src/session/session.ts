@@ -101,6 +101,8 @@ async function findLogin(): Promise<void> {
   if (got) await api("POST", "/session/redeem", got).then(() => reloadSession()).catch(() => undefined);
 }
 
+/** 這一版畫面看得懂第幾代的資料（伺服器的 ctx.knows）。多了舊畫面不認得的種類時加一，還開著舊版網頁的人才不會整頁壞掉。2＝找課的寰宇明星。 */
+const LEVEL = "2";
 let asked = 0;
 let started = false;
 /** 開機時呼叫一次（App 外框）。boot＝伺服器直接放在網頁裡的那一份；沒有就去問。kept＝這一頁是手機裡存的：先照著畫，馬上在背後重新問。 */
@@ -111,7 +113,7 @@ export function startSession(boot: Boot | null, kept = false): void {
     headers: () => {
       const s = sessionStore.get();
       const as = viewAs();
-      return { "x-client-platform": isWeb ? "web" : "app", ...(s.state === "member" || s.state === "unsure" ? {} : { "x-guest-id": guestId() }), ...(as ? { "x-view-as": as } : {}) };
+      return { "x-client-platform": isWeb ? "web" : "app", "x-client-level": LEVEL, ...(s.state === "member" || s.state === "unsure" ? {} : { "x-guest-id": guestId() }), ...(as ? { "x-view-as": as } : {}) };
     },
     allow: (method) => {
       if (method !== "GET" && viewAs()) throw new RequestError("現在是用別人的身分看畫面，只能看、不能改。要操作請先按上面的「結束檢視」。", 0, "view_only");

@@ -1,4 +1,4 @@
-/** 課程檔案下載（檔案庫）：課程裡的檔案自動列進來、直接放進來的、標籤、資料夾、版本、誰看得到、通知、後台。 */
+/** 檔案下載（檔案庫）：課程裡的檔案自動列進來、直接放進來的、標籤、資料夾、版本、誰看得到、通知、後台。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DepotAdded, DepotAdmin, DepotFiles } from "../src/shared.ts";
@@ -90,14 +90,14 @@ test("直接放進來：沒選就是全部會員；一樣的不存兩份；訪�
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const [f] = r.body.items;
   assert.deepEqual([f!.from, f!.kind, f!.level, f!.tags, f!.note], ["own", "image", "custom", [food], "印刷用"]);
-  assert.deepEqual((await w.drop("super", "另一個名字.png", {}, pic("depot"))).body.had.map((x) => x.where), ["課程檔案下載"]);
+  assert.deepEqual((await w.drop("super", "另一個名字.png", {}, pic("depot"))).body.had.map((x) => x.where), ["檔案下載"]);
   assert.equal(((await w.drop("super", "錄音.mp3")).body as any).error?.code, "no_audio");
   assert.ok((await w.names("consumer")).includes("產品圖.png"));
   const seen = (await w.shelf(null)).items.find((x) => x.id === f!.id)!;
   assert.deepEqual([seen.lock!.why, seen.note], ["login", undefined]);
   assert.equal((await w.see("consumer", f!.id)), 200);
   assert.equal((await w.as("guest").get(`/locker/files/${f!.id}`)).status, 401);
-  assert.equal((await w.as("consumer").get(`/locker/files/${f!.id}`)).body.who.name, "課程檔案下載");
+  assert.equal((await w.as("consumer").get(`/locker/files/${f!.id}`)).body.who.name, "檔案下載");
   // 只有管理員：別人看不到、數字也不算；公開：訪客也能下載。
   const level = (who: string, to: Record<string, unknown>) => w.as(who).post("/locker/level", { files: [f!.id], owner: "depot", ...to });
   assert.equal((await level("partner", { level: "public" })).status, 403);
@@ -215,7 +215,7 @@ test("標籤的樣子：短網址、圖示；分享卡寫標籤名稱和幾個�
   assert.deepEqual([page.tag!.path, page.tag!.emoji, page.items.length], ["/tag/night", "🌙", 1]);
   assert.equal((await w.shelf("partner", `?tag=${encodeURIComponent(`night/${good.no}`)}`).then((x) => x.tag!.name)), "公益", "短網址後面有編號時以編號為準");
   const html = await (await w.app.fetch(new Request("https://learn.test/tag/night", { headers: { "user-agent": "facebookexternalhit/1.1" } }), w.env, w.exec)).text();
-  assert.match(html, /成功之夜 🌙 課程檔案下載/);
+  assert.match(html, /成功之夜 🌙 檔案下載/);
   assert.match(html, /共 1 個檔案/);
   const admin = (await w.as("super").get("/admin/depot")).body;
   assert.equal(admin.total.n, 2);

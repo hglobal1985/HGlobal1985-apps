@@ -6,7 +6,7 @@ import { BottomSheet, Card, CardGrid, Icon, ListRow, Press, ProgressBar, Text, t
 import { addDays, twWeekday } from "@shared/time.ts";
 import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeStep, type HomeTree } from "@shared/walk/home.ts";
 import { hoursText } from "@shared/walk/rank.ts";
-import { HEAD_LOOK } from "../find/looks.ts";
+import { HEAD_LOOK, headOf } from "../find/looks.ts";
 
 const STEP_ICON: Record<HomeStep["key"], IconName> = { profile: "ph-identification-card-fill", video: "ph-play-circle-fill", friend: "ph-user-plus-fill" };
 export function Steps({ steps }: { steps: HomeStep[] }) {
@@ -64,7 +64,7 @@ export function Heads({ heads }: { heads: HomePage["heads"] }) {
   const { c, tint, sz, sp } = useTheme();
   return (
     <CardGrid min={156} gap={10} max={5}>
-      {heads.map((h) => {
+      {heads.filter((h) => headOf(h.key)).map((h) => {
         const look = HEAD_LOOK[h.key];
         const ink = tint(look.tint);
         return (

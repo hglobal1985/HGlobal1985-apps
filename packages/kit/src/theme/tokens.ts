@@ -156,7 +156,7 @@ export const adminDark: Partial<Colors> = { background: "#101312", surfaceMuted:
 /** 管理中心跟著佈景換的只有「主色」這一組；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
 export const ADMIN_FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk"] as const;
 
-/** 找課八個分區、管理中心八個房間用的顏色（淺色／深色）：靠顏色認地方，每一款佈景都一樣。後台可以換顏色的分區，用伺服器給的值。 */
+/** 管理中心八個房間、首頁各區、找課的分區用的顏色（淺色／深色）：靠顏色認地方，每一款佈景都一樣。後台可以換顏色的分區，用伺服器給的值。 */
 export const tints = {
   green: ["#2B8347", "#5DB383"],
   red: ["#C62828", "#E5736B"],
@@ -165,6 +165,16 @@ export const tints = {
   orange: ["#D97400", "#F0A24A"],
   teal: ["#118A78", "#4CBBAA"],
   gray: ["#5F6B63", "#A6ADAB"],
+  // 找課的分區：一區一個固定的顏色，不跟著佈景換；上下相鄰的一冷一暖、色相差很多（tests 會檢查），當字、當鈕的底色都看得清楚。
+  leaf: ["#1F7A3D", "#5DB383"],
+  ruby: ["#C62828", "#F0827A"],
+  sea: ["#0F6FB0", "#5AAEE0"],
+  flame: ["#B85C00", "#F0A24A"],
+  lagoon: ["#0B7A6B", "#3FC4B0"],
+  fuchsia: ["#B8246F", "#F089BC"],
+  iris: ["#4A48BE", "#9FA0F5"],
+  honey: ["#8A6400", "#E3BE4E"],
+  sky: ["#0B7285", "#4FC3DA"],
 } as const;
 /** main＝不是固定分區的：用佈景的 heading。 */
 export type Tint = keyof typeof tints | "main";

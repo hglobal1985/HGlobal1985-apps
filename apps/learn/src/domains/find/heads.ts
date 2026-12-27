@@ -1,17 +1,14 @@
-/** 找課的十區：左邊的名稱和數量，右邊每一格封面。 */
+/** 找課的每一區：左邊的名稱，右邊每一格封面。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, type HeadKey, inOrder, isListed, isSuper, kindOf, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, HEAD_PAGE, type HeadKey, inOrder, isListed, isSuper, kindOf, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
 import { recipesOn } from "../recipes/data.ts";
 import { UNSORTED } from "../studio/rules.ts";
-import { albumMenu, cloudMenu, fileMenu, homeworkMenu, lately, mineMenu, recipeMenu, toMenu } from "./menu.ts";
+import { albumMenu, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, toMenu } from "./menu.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
-
-/** 這一區自己的完整頁面（篩選、排序、上傳都在那裡）。課程、品牌、中心沒有另外一頁。 */
-const OWN: Partial<Record<HeadKey, string>> = { mine: "/me/stage", albums: "/album", recipes: "/recipes", files: "/files", cloud: "/channel" };
 
 /** 有東西可以看，或是還沒開始的活動，才放出來；空的卡只有能編的人看得到。 */
 export const worth = (g: CourseGate, x: Course, today: string): boolean => x.items.length + x.full.length > 0 || (x.ends ?? x.starts ?? "") >= today || g.reach.staffs(x);
@@ -60,7 +57,7 @@ export async function needOf(c: Ctx): Promise<Need> {
   const [g, tally, mine] = await Promise.all([c.gate(), tallyOf(c), myFollows(c)]);
   return { g, today: twDay(c.ms), tally, mine };
 }
-/** 看得到的那幾區，照設定的順序；brief＝首頁的捷徑只要數字，不用封面。 */
+/** 看得到的那幾區，照設定的順序；相簿要後台打開才有。brief＝首頁的捷徑只要數字，不用封面。 */
 export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
   const [cat, n, set, audience] = await Promise.all([c.catalog(), needOf(c), c.settings("heads"), c.settings("audience")]);
   const { list: order } = await c.settings("tiles");
@@ -69,12 +66,12 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
   const all = isSuper(c.viewer);
   const list = shown(g, cat.list, today);
   const count = (l: readonly Course[]): number => stuff(l).lessons;
-  const make = async (key: HeadKey): Promise<Omit<FindHead, "key" | "title"> | null> => {
+  const make = async (key: HeadKey): Promise<Pick<FindHead, "count" | "tiles"> | null> => {
     switch (key) {
       case "courses":
       case "amway": {
         const mine = list.filter((x) => x.head === key);
-        return mine.length ? { count: count(mine), href: null, tiles: brief ? [] : inOrder(bandTiles(n, mine, all), order).map(toMenu) } : null;
+        return mine.length ? { count: count(mine), tiles: brief ? [] : inOrder(bandTiles(n, mine, all), order).map(toMenu) } : null;
       }
       case "brands": {
         const mine = list.filter((x) => x.head === "brands");
@@ -87,7 +84,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
           const inside = lessonsOfBrand(cat, g, b).length;
           return inside ? { ...t, note: `${inside} 個教材` } : t;
         }), ...bandTiles(n, loose, all).map(toMenu)];
-        return mine.length || tiles.length ? { count: count(mine), href: null, tiles } : null;
+        return mine.length || tiles.length ? { count: count(mine), tiles } : null;
       }
       case "centers": {
         const [book, units] = await Promise.all([bookOf(c), centersList(c)]);
@@ -98,21 +95,16 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
           const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
           return { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
         });
-        return { count: cards.reduce((s, x) => s + x.lessons, 0), href: null, tiles: brief ? [] : cards.map(toMenu) };
+        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: brief ? [] : cards.map(toMenu) };
       }
-      case "mine": {
-        const on = (c.viewer && cat.speakers.get(c.viewer.id)) || [];
-        const lessons = new Map(on.flatMap((p) => p.lessons.map((l) => [l.id, l] as const)));
-        return lessons.size ? { count: lessons.size, href: OWN.mine!, tiles: brief ? [] : await mineMenu(c, [...lessons.values()]) } : null;
-      }
-      case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), href: OWN.albums!, tiles: brief ? [] : await albumMenu(c) };
-      case "recipes": return { href: OWN.recipes!, ...(brief ? { count: (await recipesOn(c)).length, tiles: [] } : await recipeMenu(c)) };
-      case "files": return { count: await filesTotal(c), href: OWN.files!, tiles: brief ? [] : await fileMenu(c) };
-      case "cloud": return { count: null, href: OWN.cloud!, tiles: brief ? [] : await cloudMenu(c) };
-      // 別的網站：首頁的捷徑直接過去。
-      case "homework": return { count: null, href: brief ? homeworkMenu()[0]!.path : null, tiles: brief ? [] : homeworkMenu() };
+      case "people": return { count: null, tiles: brief ? [] : await peopleMenu(c, n.mine) };
+      case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), tiles: brief ? [] : await albumMenu(c) };
+      case "recipes": return brief ? { count: (await recipesOn(c)).length, tiles: [] } : recipeMenu(c);
+      case "files": return { count: await filesTotal(c), tiles: brief ? [] : await fileMenu(c) };
+      case "cloud": return { count: null, tiles: brief ? [] : await cloudMenu(c) };
     }
   };
-  const made = await Promise.all(set.list.filter((h) => rule.heads[h.key]).map(async (h) => ({ h, x: await make(h.key) })));
-  return made.flatMap(({ h, x }) => (x ? [{ key: h.key, title: h.title, ...x }] : []));
+  const on = (key: HeadKey): boolean => rule.heads[key] && (key !== "albums" || set.albums) && (key !== "people" || c.knows(2));
+  const made = await Promise.all(set.list.filter((h) => on(h.key)).map(async (h) => ({ h, x: await make(h.key) })));
+  return made.flatMap(({ h, x }) => (x ? [{ key: h.key, title: h.title, href: HEAD_PAGE[h.key], ...x }] : []));
 }

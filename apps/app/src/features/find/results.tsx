@@ -1,6 +1,6 @@
-/** 搜尋結果：左邊寫每一區找到幾個，右邊照十區列；打字就跳，停下來再補「意思相近」和「影片裡講過的話」。沒權限的也列，寫原因。 */
+/** 搜尋結果：左邊沒找到東西的那幾區變淡，右邊照同樣的分區列；打字就跳，停下來再補「意思相近」和「影片裡講過的話」。沒權限的也列，寫原因。 */
 import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { type ScrollViewInstance, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { type ApiState, useApi, useMore, withQuery } from "@kit/data";
 import { TileLine } from "@kit/content";
 import { useReducedMotion, useTheme } from "@kit/theme";
@@ -10,11 +10,13 @@ import { clock } from "@shared/time.ts";
 import { FOUND, type FoundKind, type SearchDeep, type SearchPage, type SearchZone } from "@shared/walk/search.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
+import { AllButton } from "./all-button.tsx";
 import { softOf } from "./chapters.tsx";
 import { Tag } from "./hot.tsx";
 import { HEAD_LOOK } from "./looks.ts";
 import { SEED } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
+import { ZoneMark } from "./rail.tsx";
 import { useSettled } from "./settled.ts";
 
 /** 「全部」那一頁每一區先列幾筆；按「看全部」換到那一區。 */
@@ -102,11 +104,11 @@ export function Results({ q, found, keys, onWord, to }: Props) {
       <>
         <View onLayout={(e) => void (size.current.top = e.nativeEvent.layout.height)} style={{ gap: sp(12), padding: shape.cell.pad }}>
           {data.terms.length ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -shape.cell.pad, marginVertical: -sp(6) }} contentContainerStyle={{ gap: sp(8), paddingHorizontal: shape.cell.pad }}>
               {data.terms.slice(0, 3).map((t) => (
                 <Tag key={t} label={t} onPress={() => onWord(t)} />
               ))}
-            </View>
+            </ScrollView>
           ) : null}
           {groups.length > 1 ? <Chips<Pick> scroll value={zone ? null : now} onChange={choose} options={[{ key: "all", label: "全部" }, ...groups.map((g) => ({ key: g.kind, label: FOUND[g.kind], count: g.total }))]} /> : null}
           {data.how === "near" ? (
@@ -194,25 +196,22 @@ function Zone({ zone: z, onAll, onSize, open, children }: { zone: SearchZone; on
   const ink = tint(hue);
   const photos = z.items.length > 0 && z.items.every((t) => t.kind === "photo");
   const few = z.items.slice(0, photos ? FEW_PHOTOS : FEW);
-  const act = open ? "收起" : z.total > few.length ? "看全部" : "";
   return (
     <View role="region" aria-label={z.title} onLayout={onSize && ((e) => onSize(e.nativeEvent.layout.height))}>
-      <View style={[{ top: 0, zIndex: 2, minHeight: shape.head, flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 10, paddingRight: 4, backgroundColor: softOf(c.background, ink) }, { position: "sticky" } as object]}>
-        <Icon name={icon} size={Math.min(sz(22), 32)} fixed color={ink} />
-        <Text variant="headline" role="heading" aria-level={2} style={{ flexShrink: 1, color: ink }}>
+      <View style={[{ top: 0, zIndex: 2, minHeight: shape.head, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingRight: 4, backgroundColor: softOf(c.background, ink) }, { position: "sticky" } as object]}>
+        <ZoneMark icon={icon} ink={ink} size={Math.min(sz(28), 40)} />
+        <Text variant="headline" role="heading" aria-level={2} style={{ flex: 1, color: ink }}>
           {z.title}
         </Text>
-        <Text variant="callout" bold tone="danger">
-          {z.total} 個
-        </Text>
-        <View style={{ flex: 1 }} />
-        {act ? (
-          <Press onPress={onAll} label={`${z.title}，${act}`} style={{ flexDirection: "row", alignItems: "center", minHeight: sz(44), paddingHorizontal: 4 }}>
+        {open ? (
+          <Press onPress={onAll} label={`${z.title}，收起`} style={{ flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 6 }}>
             <Text variant="callout" bold style={{ color: ink }}>
-              {act}
+              收起
             </Text>
-            <Icon name={open ? "chevron-up" : "chevron-forward"} size={15} color={ink} />
+            <Icon name="chevron-up" size={15} color={ink} />
           </Press>
+        ) : z.total > few.length ? (
+          <AllButton name={z.title} ink={ink} onPress={onAll} />
         ) : null}
       </View>
       <View style={{ paddingHorizontal: shape.cell.pad, paddingTop: 4, paddingBottom: sp(12) }}>{children ?? (photos ? <Photos items={few} /> : few.map((t) => <Row key={`${t.kind}:${t.id}`} tile={t} kind />))}</View>

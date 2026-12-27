@@ -30,12 +30,12 @@ export type BigTile = {
 };
 /** 找課的一格封面：OPENS 的在原地打開，其他的按了直接過去（path）。 */
 export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | "tint" | "on"> & {
-  kind: OpenKind | "course" | "lesson" | "recipe" | "file" | "link";
+  kind: OpenKind | "course" | "lesson" | "recipe" | "file";
   /** 名稱下面的一行小字：「3 門課」「12 張」。 */
   note: string;
 } & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;
-/** 找課的一區。count＝左邊的數字，null＝沒有數字；href＝這一區自己的完整頁面，沒有的是 null。 */
-export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: MenuTile[] };
+/** 找課的一區。count＝首頁捷徑上的數字，null＝沒有數字（找課自己不寫數量）；href＝標題右邊的「全部」打開的完整頁面（HEAD_PAGE）。 */
+export type FindHead = { key: HeadKey; title: string; count: number | null; href: string; tiles: MenuTile[] };
 /** GET /find/in?kind=&id=&after=：打開一格，裡面有什麼（課、教材、相簿、檔案）。按住先看一眼用的也是這一份的前三筆（多一種 course）。 */
 export type FindInside = {
   kind: OpenKind | "course";
@@ -48,8 +48,8 @@ export type FindInside = {
   tint: string;
   /** 名稱下面的小字，一件一個：「3 門課」「42 個教材」。 */
   say: string[];
-  /** 不能訂閱的是 null；kind、id＝送給 POST /follow 的。 */
-  follow: (Follow & { kind: "series" | "brand" | "center" | "tag"; id: string }) | null;
+  /** 不能訂閱的是 null；kind、id＝送給 POST /follow 的（channel＝人）。 */
+  follow: (Follow & { kind: "series" | "brand" | "center" | "channel" | "tag"; id: string }) | null;
   /** 可以改它的人才有：去哪裡改。 */
   edit: string | null;
   items: Tile[];
@@ -86,11 +86,19 @@ export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤�
 /** 依分類、品牌、獎銜、傳統職業、哪裡辦的挑：每一種有哪些選項、各有幾筆（哪裡辦的算課程，其他的算教材）。place 的值：hq 總部、centers 全部教育中心、其他＝中心編號。 */
 export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", title: "傳統職業", place: "哪裡辦的" } as const;
 export type PickKind = keyof typeof PICK_KINDS;
-export const pickHref = (kind: PickKind, value: string): string => `/find?by=${kind}&value=${encodeURIComponent(value)}`;
+/** 還有一種不在「依類別」的面板裡：找課的一整區（那一區標題右邊的「全部」）。 */
+export type PickBy = PickKind | "head";
+export const isPickBy = (v: string | null | undefined): v is PickBy => v === "head" || (!!v && Object.hasOwn(PICK_KINDS, v));
+export const pickHref = (kind: PickBy, value: string): string => `/find?by=${kind}&value=${encodeURIComponent(value)}`;
+/** 每一區自己的完整頁面：每一區標題右邊的「全部」都打得開，動作才會一樣。課程這幾區是「依類別」的那種頁，新的在上面。 */
+export const HEAD_PAGE: Record<HeadKey, string> = {
+  courses: pickHref("head", "courses"), centers: pickHref("head", "centers"), people: "/find?tab=people", files: "/files", cloud: "/channel",
+  amway: pickHref("head", "amway"), brands: pickHref("head", "brands"), recipes: "/recipes", albums: "/album",
+};
 export type PickGroup = { kind: PickKind; items: { value: string; label: string; n: number }[] };
 /** GET /find/pick?cat=…：那一種的課和教材，新的在上面。 */
 /** path＝分享出去的網址：分類有短網址就用短的。 */
-export type PickPage = { kind: PickKind; value: string; label: string; path: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
+export type PickPage = { kind: PickBy; value: string; label: string; path: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
 
 /** 內容照種類分：品牌頁、課程頁的標籤。 */
 export const ROW_KINDS = { video: "影片", audio: "聲音", pdf: "PDF", image: "圖片", file: "檔案", link: "連結" } as const;
@@ -138,7 +146,6 @@ export type BrandPage = {
   edit: boolean;
 };
 
-/** 找課頁標題列的名稱和順序（誰看得到在「三種身分看得到什麼」）。 */
 /** GET /find/people 的一位。 */
 export type FindPerson = {
   id: string;
@@ -160,9 +167,13 @@ export type FindPerson = {
   ask: boolean;
 };
 
-export type HeadsSetting = { list: { key: HeadKey; title: string }[] };
+/** 找課每一區的名稱和順序（誰看得到在「三種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
+export type HeadsSetting = { list: { key: HeadKey; title: string }[]; albums: boolean };
 export function cleanHeads(v: unknown): HeadsSetting {
-  const had = (Array.isArray((v as HeadsSetting | null)?.list) ? (v as HeadsSetting).list : []).filter((x) => x && HEADS.includes(x.key));
+  const s = v as Partial<HeadsSetting> | null | undefined;
+  const list = (Array.isArray(s?.list) ? s.list : []).filter((x) => x && HEADS.includes(x.key));
+  // 沒有「寰宇明星」的是 2026-12-27 改版以前存的：名稱和順序整份換成新的，不用到後台一格一格改。
+  const had = list.some((x) => x.key === "people") ? list : [];
   const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key] }));
-  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))] };
+  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))], albums: s?.albums === true };
 }

@@ -2,46 +2,49 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { type FindPerson, inOurSystem, isListed } from "../../shared.ts";
+import { type Card, type FindPerson, inOurSystem, isListed } from "../../shared.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { saidAloud } from "../ask/target.ts";
+import type { CourseGate, Lesson, Person } from "../catalog/index.ts";
 import { pathOf, rosterId, saysOf } from "../people/who.ts";
 import { readySet } from "../speech/store.ts";
+
+/** 這個人看得到他的哪幾堂：人物頁、找課的寰宇明星、打開以後的清單都用這一份，數字才會一樣。 */
+export const starLessons = (g: CourseGate, who: readonly Person[]): Lesson[] => [...new Map(who.flatMap((p) => p.lessons).filter((l) => isListed(l.course) && g.lesson(l).see).map((l) => [l.id, l])).values()];
+
+/** 一位上過台的人。all＝同一個人的每一種寫法（本名、英文名），p＝拿來當編號的那一個；ours＝寰宇的人。 */
+export type Star = { p: Person; all: Person[]; card: Card | undefined; says: ReturnType<typeof saysOf>; path: string; pic: string | null; n: number; ours: boolean };
+/** 看得到他的分享的人：獎銜高的在前，再來是教材多的。不是寰宇的人只有超級管理員才列。 */
+export async function starsOf(c: Ctx): Promise<Star[]> {
+  const [cat, g, reach, ranks, faces] = await Promise.all([c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c)]);
+  const list = [...cat.people.values()].filter((p) => starLessons(g, [p]).length);
+  const cards = await c.roster.cards(list.map(rosterId));
+  const by = new Map<string, { card: Card | undefined; all: Person[] }>();
+  for (const p of list) {
+    const card = cards.get(rosterId(p));
+    if (!inOurSystem(card) && !reach.all) continue;
+    const key = card?.id ?? p.id;
+    by.set(key, { card, all: [...(by.get(key)?.all ?? []), p] });
+  }
+  const out = [...by.values()].map(({ card, all }): Star => {
+    const p = all[0]!;
+    return { p, all, card, says: saysOf(card, p, ranks), path: pathOf(card, p), pic: facesFor(faces, card ?? null, p.id)[0] ?? null, n: starLessons(g, all).length, ours: inOurSystem(card) };
+  });
+  return out.sort((a, b) => Number(b.ours) - Number(a.ours) || b.says.rankLevel - a.says.rankLevel || b.n - a.n || a.says.name.localeCompare(b.says.name, "zh-Hant"));
+}
 
 /** GET /find/people */
 export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
   const me = c.viewer;
-  const [cat, g, reach, ranks, faces, ready, mine] = await Promise.all([
-    c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c), readySet(c),
+  const [stars, g, ready, mine] = await Promise.all([
+    starsOf(c), c.gate(), readySet(c),
     me ? rows<{ t: string }>(c.db, "SELECT target_id AS t FROM follows WHERE member_id = ? AND kind = 'channel'", me.id) : [],
   ]);
-  const list = [...cat.people.values()].flatMap((p) => {
-    const n = new Set(p.lessons.filter((l) => isListed(l.course) && g.lesson(l).see).map((l) => l.id)).size;
-    return n ? [{ p, n }] : [];
-  });
-  const cards = await c.roster.cards(list.map((x) => rosterId(x.p)));
   const follow = new Set(mine.map((r) => r.t));
-  const out = new Map<string, FindPerson & { level: number }>();
-  for (const { p, n } of list) {
-    const card = cards.get(rosterId(p));
-    const ours = inOurSystem(card);
-    if (!ours && !reach.all) continue;
-    // 同一個人有兩種寫法（本名、英文名）時只列一次。
-    const key = card?.id ?? p.id;
-    const ask = !p.askOff && saidAloud(g, ready, [p]).open.length > 0;
-    const had = out.get(key);
-    if (had) {
-      had.lessons += n;
-      had.ask ||= ask;
-      continue;
-    }
-    const says = saysOf(card, p, ranks);
-    const [pic] = facesFor(faces, card ?? null, p.id);
-    out.set(key, {
-      id: p.id, name: says.name, path: pathOf(card, p), pic: pic ? { src: pic } : null, rank: says.rankName ?? "", badge: says.badge, center: card?.center?.name ?? "", titles: says.titles,
-      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask, level: says.rankLevel,
-    });
-  }
-  const items = [...out.values()].sort((a, b) => Number(a.outside) - Number(b.outside) || b.level - a.level || b.lessons - a.lessons || a.name.localeCompare(b.name, "zh-Hant"));
-  return { items: items.map(({ level: _level, ...x }) => x) };
+  return {
+    items: stars.map(({ p, all, card, says, path, pic, n, ours }) => ({
+      id: p.id, name: says.name, path, pic: pic ? { src: pic } : null, rank: says.rankName ?? "", badge: says.badge, center: card?.center?.name ?? "", titles: says.titles,
+      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: all.some((x) => !x.askOff && saidAloud(g, ready, [x]).open.length > 0),
+    })),
+  };
 }

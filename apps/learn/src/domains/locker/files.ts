@@ -1,5 +1,5 @@
 /** 新增檔案和連結；改一個檔案：名稱、標籤、說明、換內容、縮圖、上架。按了就生效，五秒內可以復原。 */
-import { DEPOT, type FileOrigin, FILE_NAME, type LockerFile, type SqlValue, extOfName, kindOfFile, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type FileOrigin, FILE_NAME, type LockerFile, type SqlValue, extOfName, kindOfFile, kindOfUrl, videoLink, watchUrl } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
@@ -31,7 +31,7 @@ type Place = { folder?: unknown; owner?: unknown; level?: unknown; rule?: unknow
 async function place(c: Ctx, b: Place): Promise<From> {
   const owner = await mayAdd(c, b.chat ? undefined : b.owner);
   if (b.chat) return { owner, by: c.me.id, source: "chat", folder: await chatFolder(c, owner.id), level: levelFor(owner, "chat") };
-  if (owner.id === DEPOT) return fail(400, "use_depot", "這裡的檔案請從「課程檔案下載」新增");
+  if (owner.id === DEPOT) return fail(400, "use_depot", `這裡的檔案請從「${DEPOT_NAME}」新增`);
   return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b)) };
 }
 /** POST /locker/files { items: [{ hash, name, seconds? }], folder?, level?, rule?, owner?, chat? }：先傳到檔案庫（/files/upload），再用指紋登記進來。 */

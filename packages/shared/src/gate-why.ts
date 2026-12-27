@@ -19,7 +19,7 @@ export function whyAudience(kind: MemberKind, c: GateCourse, l: GateLesson | nul
   if (r.deny.includes(`course:${c.id}`)) return "這一堂放在「排除」裡";
   if (l?.blockId && r.deny.includes(`block:${l.blockId}`)) return "這一章放在「排除」裡";
   if (l && r.deny.includes(`lesson:${l.id}`)) return "這一支放在「排除」裡";
-  if (!r.heads[c.head]) return `最上面那一列「${HEAD_LABEL[c.head]}」沒有開`;
+  if (!r.heads[c.head]) return `找課的「${HEAD_LABEL[c.head]}」那一區沒有開`;
   const off = [...c.topics, ...(l?.topics ?? [])].find((t) => r.topics[t] === false);
   if (off) return `內容種類「${n.topic(off)}」沒有開`;
   const cards = bandsOf(c, l);

@@ -1,20 +1,20 @@
 /**
- * 找課：上面一個框找全站，下面左邊十區、右邊一條。網址 ?q= 可以分享；?in=series:編號 在原地打開那一格；?head= 跳到那一區；
- * ?by=&value= 依類別；?tab=people 人物。
+ * 找課：上面一個框找全站（左邊外面是「依類別」、右邊外面是「幫我挑一個」），框下面一列大家常找的字；再下面左邊是分區、右邊一條。網址 ?q= 可以分享；?in=series:編號 在原地打開那一格；?head= 跳到那一區；
+ * ?by=&value= 依類別，或一整區的「全部」；?tab=people 寰宇明星的全部。
  */
 import { useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
-import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go, useLayer } from "@kit/layers";
-import { shadow, useLayout, useTheme } from "@kit/theme";
-import { Field, IconButton, lazyPart, Pane, Press, Icon, Screen, Text } from "@kit/ui";
+import { useLayout, useTheme } from "@kit/theme";
+import { Field, IconButton, lazyPart, Pane, Screen } from "@kit/ui";
 import { useVoice } from "@kit/voice";
-import { PICK_KINDS, type FindPage as Page, type PickKind } from "@shared/walk/find.ts";
+import { type FindPage as Page, isPickBy } from "@shared/walk/find.ts";
 import type { SearchPage } from "@shared/walk/search.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
-import { HotWords, type Way } from "./hot.tsx";
+import { HotRow } from "./hot.tsx";
 import { headOf } from "./looks.ts";
 import { keepTyped, lastTyped, type Opened, typed } from "./memory.ts";
 import { Menu } from "./menu.tsx";
@@ -28,7 +28,7 @@ const PeoplePage = lazyPart(() => import("./people-page"));
 
 export default still(function FindPage() {
   const p = useLocalSearchParams<{ tab?: string; by?: string; value?: string; q?: string }>();
-  const over = p.tab === "people" ? <PeoplePage /> : p.by && p.by in PICK_KINDS && p.value ? <PickPage kind={p.by as PickKind} value={p.value} /> : null;
+  const over = p.tab === "people" ? <PeoplePage /> : isPickBy(p.by) && p.value ? <PickPage key={`${p.by}:${p.value}`} kind={p.by} value={p.value} /> : null;
   const hand = useRef<{ top: () => void; draw: () => void }>(null);
   const [q, setQ] = useState(() => {
     if (p.q) keepTyped(p.q);
@@ -68,9 +68,11 @@ function useSlow(q: string): string {
 function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) => void; opened: Opened | null; onShut: () => void; hand: { current: { top: () => void; draw: () => void } | null } }) {
   const { head } = useLocalSearchParams<{ head?: string }>();
   const router = useRouter();
-  const { simple, big } = useTheme();
-  const { width } = useLayout();
+  const { c, fs } = useTheme();
+  const { width, large } = useLayout();
   const here = useIsFocused();
+  // 搜尋框那一列大約放得下幾個字：手機窄、字又放很大時，少放一點字，打字的地方才夠寬。
+  const words = width / fs(16);
   const [pick, setPick] = useState(false);
   const slow = useSlow(q).trim();
   const [heard, setHeard] = useState("");
@@ -78,7 +80,7 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
   const { toggle } = voice;
   const page = useApi<Page>("/find");
   const found = useApi<SearchPage>(slow ? searchUrl(slow) : null, { keep: true, fresh: 900 });
-  // 點進搜尋框、還沒打字：先給大家常找的字。離開時等一下再收，才按得到。
+  // 鍵盤開著：版面先不要跟著變矮。離開搜尋框時等一下，鍵盤收好了才算。
   const [asking, setAsking] = useState(false);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ask = (on: boolean) => {
@@ -110,30 +112,26 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
   const jumped = useCallback(() => router.setParams({ head: undefined }), [router]);
   const openPick = useCallback(() => setPick(true), []);
   const draw = useCallback(() => hand.current?.draw(), [hand]);
-  // 上面放不下的（簡單畫面收起來的、搜尋框裡的）最下面都再放一次。
-  const ways = useMemo<Way[]>(() => [{ icon: "mic", title: "用說的", onPress: talk }, { icon: "ph-funnel-fill", title: "依類別", onPress: openPick }, { icon: "ph-users-three-fill", title: "找人物", href: "/find?tab=people" }, { icon: "ph-gift-fill", title: "幫我挑一個", onPress: draw }], [talk, openPick, draw]);
   return (
     <Screen
       root
       fill
       title="找課"
       width="wide"
-      right={
+      top={
         <>
-          {simple ? null : <TopWay way={ways[1]!} />}
-          <TopWay way={ways[2]!} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: -8, marginRight: -8 }}>
+            <IconButton fixed={!large} icon="ph-funnel-fill" label="依類別" size={26} color={c.accentText} onPress={openPick} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Field kind="search" icon={words < 13 ? null : undefined} value={q} onChange={type} onFocus={() => ask(true)} onBlur={() => ask(false)} placeholder={words < 22 ? "找課程" : words < 26 ? "找課程、老師" : "找課程、老師、中心…"} max={60} right={<IconButton fixed={words < 13} icon="mic" label="用說的" onPress={talk} />} />
+            </View>
+            <IconButton fixed={!large} icon="ph-gift-fill" label="幫我挑一個" size={26} color={c.accentText} onPress={draw} />
+          </View>
+          <HotRow tags={data?.tags ?? null} now={slow} onWord={type} />
         </>
       }
-      top={
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Field kind="search" value={q} onChange={type} onFocus={() => ask(true)} onBlur={() => ask(false)} placeholder={big || width < 350 ? "找課程、老師" : "找課程、老師、中心…"} max={60} right={<IconButton icon="mic" label="用說的" onPress={talk} />} />
-          </View>
-          {simple ? null : <IconButton icon="ph-gift-fill" label="幫我挑一個" size={28} onPress={draw} />}
-        </View>
-      }
     >
-      <Menu page={page} q={slow} found={found} opened={opened} onShut={onShut} jump={headOf(head)} onJumped={jumped} onWord={type} ways={ways} typing={asking} hand={hand} />
+      <Menu page={page} q={slow} found={found} opened={opened} onShut={onShut} jump={headOf(head)} onJumped={jumped} onWord={type} typing={asking} hand={hand} />
       {voice.on ? (
         <Cover>
           <Pane>
@@ -142,8 +140,6 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
             </View>
           </Pane>
         </Cover>
-      ) : asking && !q && data?.tags.length ? (
-        <Hot tags={data.tags} onWord={type} />
       ) : null}
       {pick ? <PickSheet onClose={() => setPick(false)} /> : null}
     </Screen>
@@ -153,27 +149,3 @@ const Cover = ({ children }: { children: ReactNode }) => {
   const { c } = useTheme();
   return <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 5, backgroundColor: c.background }}>{children}</View>;
 };
-/** 從搜尋框下面垂下來的一塊：不擋住下面，按別的地方就收起來。 */
-function Hot({ tags, onWord }: { tags: readonly string[]; onWord: (q: string) => void }) {
-  const { c, sp } = useTheme();
-  const l = useLayout();
-  return (
-    <View {...({ dataSet: { in: "fade" } } as object)} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 5, paddingHorizontal: l.gutter, paddingTop: sp(4), paddingBottom: sp(14), backgroundColor: c.bar, boxShadow: shadow.float, borderBottomLeftRadius: 18, borderBottomRightRadius: 18 }}>
-      <HotWords tags={tags} onWord={onWord} />
-    </View>
-  );
-}
-/** 標題那一列右邊：依類別、找人物。字放很大、螢幕很窄時只留圖示。 */
-function TopWay({ way: w }: { way: Way }) {
-  const { c, sz, sp, big } = useTheme();
-  const { width } = useLayout();
-  if (big || width < 350) return <IconButton icon={w.icon} label={w.title} href={w.href} onPress={w.onPress} color={c.accentText} />;
-  return (
-    <Press href={w.href} onPress={w.onPress} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: sz(48), paddingHorizontal: sp(7) }}>
-      <Icon name={w.icon} size={21} color={c.accentText} />
-      <Text variant="callout" bold tone="accent">
-        {w.title}
-      </Text>
-    </Press>
-  );
-}

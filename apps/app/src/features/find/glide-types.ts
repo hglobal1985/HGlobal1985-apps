@@ -22,12 +22,12 @@ export interface Glide {
   rail(box: ScrollViewInstance | null): void;
   blob(el: unknown): void;
   follow(s: Source | null): void;
-  /** 十區那一條的捲動區：反光、跳到哪一區都是它。 */
+  /** 分區那一條的捲動區：反光、跳到哪一區都是它。 */
   base(box: ScrollViewInstance | null): () => void;
   jump(y: number, now?: boolean): void;
   /** 版面換了（多了幾格、手機轉方向）：現在捲到的 y，新的版面在哪裡。 */
   shift(to: (y: number) => number): void;
-  /** 十區那一條現在捲到哪。 */
+  /** 分區那一條現在捲到哪。 */
   spot(): number;
   /** 手指按著左邊：標籤跟著手指（第幾區，可以在兩區中間）；放開給 null。 */
   hold(at: number | null): void;
@@ -37,6 +37,6 @@ export interface Glide {
   shine(el: unknown, y: number, x: number): () => void;
   /** 手機 App 沒有網頁的捲動事件，由畫面告訴它。 */
   tell(y: number): void;
-  /** 按住偷看時十區那一條先不能捲。 */
+  /** 按住偷看時分區那一條先不能捲。 */
   lock(on: boolean): void;
 }

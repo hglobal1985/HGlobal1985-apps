@@ -42,7 +42,7 @@ function Sum({ d }: Pick<Props, "d">) {
       <Text variant="callout" tone="muted">
         課程教材裡的檔案會自動列進來（{times(n - own)} 個）；不屬於哪一堂課的，也可以直接放進來（{times(own)} 個）。
       </Text>
-      <Button fullWidth variant="secondary" icon="ph-folder-open-bold" label="打開課程檔案下載" sub="上傳、貼標籤、搬資料夾都在那裡" href="/files" />
+      <Button fullWidth variant="secondary" icon="ph-folder-open-bold" label="打開檔案下載" sub="上傳、貼標籤、搬資料夾都在那裡" href="/files" />
     </Card>
   );
 }

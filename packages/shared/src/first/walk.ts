@@ -21,7 +21,7 @@ export function insideOf(v: string | null): string | null {
 /** 「6 走」負責的頁面：打開要先拿哪些資料。例：["/home", () => ["/home"]]。 */
 export const walkFirst: Firsts = [
   ["/home", () => ["/home"]],
-  // 蓋在找課上面的人物、依類別有自己的資料；有打字的要等搜尋結果，十區先不拿；在原地打開的那一格（?in=）裡面的也一起拿。
+  // 蓋在找課上面的人物、依類別有自己的資料；有打字的要等搜尋結果，每一區的封面先不拿；在原地打開的那一格（?in=）裡面的也一起拿。
   ["/find", (_p, q) => (q.get("tab") === "people" ? ["/find/people"] : q.get("by") || q.get("q") ? [] : ["/find", insideOf(q.get("in"))])],
   ["/rank", () => ["/rank?span=week"]],
   ["/album", () => ["/albums"]],

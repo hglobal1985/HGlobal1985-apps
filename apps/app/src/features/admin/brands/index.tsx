@@ -47,7 +47,7 @@ export default function BrandsPage() {
               </Card>
             ))}
           </CardGrid>
-          <ListRow icon="ph-arrows-down-up" title="調整品牌的順序" subtitle="找課頁「安麗品牌館」照這個順序排" href="/admin/cards" />
+          <ListRow icon="ph-arrows-down-up" title="調整品牌的順序" subtitle="找課頁「安麗品牌」照這個順序排" href="/admin/cards" />
         </>
       )}
       {one ? <BrandSheet key={one.id} x={one} onClose={() => setOpen(null)} /> : null}
