@@ -16,7 +16,7 @@ export type { Change };
 /** 資料庫的欄位叫什麼。沒寫在這裡的是內部用的，不列出來。 */
 const COLUMN: Record<string, string> = {
   "persons.name": "名字", "persons.short": "顯示短名", "persons.legal_name": "本名", "persons.avatar": "頭像", "persons.country": "國家", "persons.identity": "身分", "persons.passed": "審核通過", "persons.system": "系統", "persons.system_text": "系統（自己填的）", "persons.unit": "中心",
-  "persons.unit_text": "中心（自己填的）", "persons.rank_own": "自己的獎銜", "persons.badge_set": "獎章樣式", "persons.titles_json": "職稱", "persons.founder": "創辦人", "persons.since": "加入年份", "persons.number_unknown": "不知道會員編號", "persons.indexable": "給搜尋引擎收錄", "persons.state": "帳號狀態", "persons.registered": "已註冊",
+  "persons.unit_text": "中心（自己填的）", "persons.rank_own": "自己的獎銜", "persons.badge_set": "獎章樣式", "persons.titles_json": "傳統職業", "persons.founder": "創辦人", "persons.since": "加入年份", "persons.number_unknown": "不知道會員編號", "persons.indexable": "給搜尋引擎收錄", "persons.state": "帳號狀態", "persons.registered": "已註冊",
   "dists.rank": "獎銜", "dists.rank_mode": "夫妻獎銜", "dists.label": "夫妻合寫", "dists.first_id": "夫妻誰在前", "dists.code_first": "夫妻誰是 -1", "dist_numbers.number": "會員編號", "uplines.target_id": "上手", "uplines.text": "上手", "uplines.state": "上手狀態", "requests.state": "審核",
   "units.name": "名稱", "units.active": "啟用", "units.parent": "屬於哪個系統", "units.hglobal": "算寰宇", "units.merged_into": "併進", "ranks.name": "獎銜名稱", "ranks.level": "獎銜高低", "ranks.active": "啟用", "badges.version": "獎章圖", "badge_sets.name": "樣式名稱", "badge_sets.is_default": "預設樣式",
   "fields.label": "欄位名稱", "fields.active": "啟用", "fields.shown": "預設公開", "fields.help": "說明", "fields.options_json": "選項", "terms.term": "詞", "social_platforms.name": "平台名稱", "social_links.url": "社群連結", "settings.value_json": "設定",

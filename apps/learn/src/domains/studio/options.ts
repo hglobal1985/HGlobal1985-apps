@@ -30,7 +30,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
   };
 }
 
-/** 上台分享過的人：獎銜、職稱帶最近的（會員照名冊，不是會員照上次填的）。 */
+/** 上台分享過的人：獎銜、傳統職業帶最近的（會員照名冊，不是會員照上次填的）。 */
 async function speakersOf(c: Ctx, cat: Catalog): Promise<PersonPick[]> {
   const list = [...cat.people.values()].filter((p) => p.lessons.length || p.member);
   const [faces, cards] = await Promise.all([facesOf(c), c.roster.cards(list.map(rosterId)).catch(() => new Map())]);

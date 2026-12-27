@@ -8,13 +8,13 @@ import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
 import { longText, seenText, totalText } from "./course.ts";
 
-/** 第幾次輪到的職稱。 */
+/** 第幾次輪到的傳統職業。 */
 const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
-/** 要輪播嗎：有人的職稱不只一個。 */
+/** 要輪播嗎：有人的傳統職業不只一個。 */
 export const hasTurns = (list: readonly Who[]): boolean => list.some((w) => titlesOf(w.title).length > 1);
 /**
- * 一筆教材的上台者：每位「姓名・獎銜・職稱」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
- * 獎銜寫簡稱、職稱照原文；職稱有好幾個時 turn 每秒加一，輪流出現。
+ * 一筆教材的上台者：每位「姓名・獎銜・傳統職業」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
+ * 獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時 turn 每秒加一，輪流出現。
  */
 export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, PagePerson>, turn = 0): string {
   const used = new Set<string>();

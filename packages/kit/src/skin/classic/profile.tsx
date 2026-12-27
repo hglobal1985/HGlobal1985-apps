@@ -90,7 +90,7 @@ export function ProfileView({ top, face, name, avatar, rankName, badge, place, t
     </View>
   );
 }
-/** 只有一行：職稱好幾個時，每秒換一個（手機設定「減少動態效果」就一次寫完）。 */
+/** 只有一行：傳統職業好幾個時，每秒換一個（手機設定「減少動態效果」就一次寫完）。 */
 function Where({ place, titles }: { place: string; titles: readonly string[] }) {
   const still = useReducedMotion();
   const [at, setAt] = useState(0);

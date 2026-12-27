@@ -61,7 +61,7 @@ export type Card = {
   /** 已經通過審核的中心。 */
   center: { id: string; name: string } | null;
   system: string | null;
-  /** 職稱（顯示用，不是權限）。 */
+  /** 傳統職業（顯示用，不是權限）。 */
   titles: string[];
   roles: Role[];
   /** 寰宇創辦人。 */

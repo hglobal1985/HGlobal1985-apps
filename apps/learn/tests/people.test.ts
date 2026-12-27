@@ -40,7 +40,7 @@ test("個人頁：人物編號、會員編號、代碼都打得開同一頁；�
   const guest = (await w.as("guest").get<PersonPage>("/people/p1")).body;
   assert.ok(guest.total <= body.total);
 });
-test("個人頁：還沒加入的人，獎銜職稱用他上台時寫的；聊天、訂閱、儲存櫃都還不能用", async () => {
+test("個人頁：還沒加入的人，獎銜、傳統職業用他上台時寫的；聊天、訂閱、儲存櫃都還不能用", async () => {
   const w = await world();
   guestOnStage(w);
   const { body } = await w.as("super").get<PersonPage>("/people/p-guest1");

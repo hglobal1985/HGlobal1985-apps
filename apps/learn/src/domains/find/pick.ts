@@ -1,4 +1,4 @@
-/** 依分類、品牌、獎銜、職稱、哪裡辦的挑內容：一次只挑一種，網址可以分享。 */
+/** 依分類、品牌、獎銜、傳統職業、哪裡辦的挑內容：一次只挑一種，網址可以分享。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
@@ -13,7 +13,7 @@ function placesOf(x: Course): string[] {
   return [...(byHq(x.hosts, x.guidanceUnit) ? [HQ_UNIT] : []), ...(centers.length ? [ALL_CENTERS, ...centers] : [])];
 }
 const BIG: Record<string, string> = { [HQ_UNIT]: "總部", [ALL_CENTERS]: "教育中心" };
-/** 這一筆教材屬於哪些：分類和品牌看課程和區塊，獎銜和職稱看分享的人。 */
+/** 這一筆教材屬於哪些：分類和品牌看課程和區塊，獎銜和傳統職業看分享的人。 */
 function valuesOf(kind: PickKind, l: Lesson): string[] {
   if (kind === "place") return placesOf(l.course);
   if (kind === "cat") return [...l.course.cats, ...(l.block?.cats ?? [])];

@@ -16,7 +16,7 @@ export function allOf(cat: Catalog, id: string): Person[] {
   return [...new Set([p, cat.people.get(key), ...(cat.speakers.get(key) ?? [])])].filter((x) => x !== undefined);
 }
 const dayOf = (l: Person["lessons"][number]): string => l.on ?? l.course.starts ?? "";
-/** 最近一次上台時寫的獎銜、職稱。 */
+/** 最近一次上台時寫的獎銜、傳統職業。 */
 function lastSaid(p: Person): { rank: string; titles: string[] } {
   const list = [...p.lessons].sort((a, b) => dayOf(b).localeCompare(dayOf(a))).flatMap((l) => l.people.filter((x) => x.person === p));
   return {
@@ -31,7 +31,7 @@ export const nameFor = (card: Pick<Card, "name" | "noName"> | null | undefined, 
 
 /** 給大家看的名片：只有名字，不說那是不是本名。 */
 export const openCard = ({ noName: _, ...card }: Card): Card => card;
-/** 這個人怎麼寫：會員照名冊；還沒加入的，名冊沒有寫的獎銜、職稱補上他最近一次上台時寫的。 */
+/** 這個人怎麼寫：會員照名冊；還沒加入的，名冊沒有寫的獎銜、傳統職業補上他最近一次上台時寫的。 */
 export function saysOf(card: Card | null | undefined, p: Person | null, ranks: readonly RankStep[]): Pick<Card, "name" | "rank" | "rankName" | "rankLevel" | "badge" | "titles"> {
   const said = p && !card?.registered ? lastSaid(p) : null;
   const at = said && !card?.rank ? ranks.find((r) => r.code === said.rank) : undefined;

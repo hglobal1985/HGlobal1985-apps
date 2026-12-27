@@ -73,6 +73,8 @@ test("人名簿試算表：匯出的檔直接匯入回來一模一樣（逗號�
 test("人名簿試算表：欄名順序不拘、舊檔的欄名也認得、從 Excel 貼上用 Tab；認不得的欄告訴他", () => {
   assert.deepEqual(readBook("獎銜\t名字\t電話\t加入日期\r\n鑽石\t王範例\t09\t2015\r\n\t\t\t\n"), { lines: [{ rank: "鑽石", name: "王範例", since: "2015" }], unknown: ["電話"] });
   assert.equal(readBook("獎銜,中心\n鑽石,一中心"), null, "沒有名字這一欄");
+  for (const head of ["傳統職業", "職稱", "職業/職稱"]) assert.deepEqual(readBook(`名字,${head}\n王範例,老師`), { lines: [{ name: "王範例", titles: "老師" }], unknown: [] }, `欄名「${head}」要認得`);
+  assert.ok(toCsv([]).split("\r\n", 1)[0]!.includes("傳統職業"), "匯出寫新的名字");
   assert.equal(decode(new Uint8Array([0xa6, 0x57, 0xa6, 0x72]).buffer), "名字", "Excel 存成 Big5 的也讀得出來");
 });
 test("認名字：全部照建議只送有建議的；誰這樣填", () => {

@@ -421,7 +421,7 @@ export function checkDoc(d: StudioDoc): Problem[] {
     no(`${at}.files`, l.files.filter((f) => !f.main).length > LIMITS.extras, `每筆教材最多附 ${LIMITS.extras} 個檔案或連結`);
     no(`${at}.files`, l.files.some((f) => f.kind === "link" && !/^https:\/\/[^\s]{3,}$/i.test(f.url ?? "")), "連結要是 https:// 開頭的網址");
     no(`${at}.files`, l.files.some((f) => !f.name.trim()), "請輸入檔案名稱");
-    no(`${at}.people`, l.people.some((p) => !p.name.trim() || p.name.length > LIMITS.person || p.title.length > LIMITS.personTitle), `分享人的名字最多 ${LIMITS.person} 個字、職稱最多 ${LIMITS.personTitle} 個字`);
+    no(`${at}.people`, l.people.some((p) => !p.name.trim() || p.name.length > LIMITS.person || p.title.length > LIMITS.personTitle), `分享人的名字最多 ${LIMITS.person} 個字、傳統職業最多 ${LIMITS.personTitle} 個字`);
     no(`${at}.people`, l.people.length > LIMITS.people, `分享人最多 ${LIMITS.people} 位`);
   }
   return out;

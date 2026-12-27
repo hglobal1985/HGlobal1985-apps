@@ -9,7 +9,7 @@ const who = (id: string, name: string, rank = "", title = "", role = "speaker") 
 const lesson = (id: string, x: Partial<PageLesson> = {}): PageLesson =>
   ({ id, play: `p-${id}`, title: id, people: [], media: "youtube", seconds: 600, files: [], marks: { lead: false, topic: false, summary: false, full: false, short: false }, gate: { see: true, open: true, why: null, text: "" }, likes: 0, liked: false, comments: 0, my: null, on: null, ...x }) as PageLesson;
 
-test("上台者：名字、獎銜、職稱；夫妻合成一行；主持人寫清楚", () => {
+test("上台者：名字、獎銜、傳統職業；夫妻合成一行；主持人寫清楚", () => {
   const people = new Map<string, PagePerson>([["a", { spouse: "b" } as PagePerson], ["b", { spouse: "a" } as PagePerson]]);
   assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範♥王範例・鑽石");
   assert.equal(speakersOf([who("a", "林示範", "鑽石", "創辦人"), who("c", "陳測試", "", "", "host")], people), "林示範・鑽石・創辦人、主持 陳測試");
@@ -38,7 +38,7 @@ test("時間地點寫成一行", () => {
   assert.equal(whenLine({ starts: "2026-10-12T11:00:00Z", ends: "2026-10-12T13:00:00Z", location: "", online: true }), "2026年10月12日 19:00～21:00・線上");
 });
 
-test("獎銜寫簡稱、職稱照原文；職稱有好幾個時輪流", () => {
+test("獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時輪流", () => {
   const list = [who("a", "林示範", "全球獎銜創辦人執行專才鑽石", "示範系統創辦人、會長")];
   assert.equal(hasTurns(list), true);
   assert.equal(speakersOf(list, new Map()), "林示範・GAR F.EDC・示範系統創辦人");

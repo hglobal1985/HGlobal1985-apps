@@ -32,7 +32,7 @@ export default function Helpers() {
         <ErrorView fail={fail!} onRetry={reload} />
       ) : (
         <View style={{ gap: sp(12) }}>
-          <Text tone="muted">他們可以幫負責的會員改名字、獎銜、中心、職稱、上手、加入年份。改了馬上生效，會員會收到通知。審核員自動負責自己的中心。</Text>
+          <Text tone="muted">他們可以幫負責的會員改名字、獎銜、中心、傳統職業、上手、加入年份。改了馬上生效，會員會收到通知。審核員自動負責自己的中心。</Text>
           <Button fullWidth icon="add" label="指定一位窗口" onPress={() => setFind(true)} />
           <View>
             {data.list.map((h) => (

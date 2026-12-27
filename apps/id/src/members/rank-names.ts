@@ -25,7 +25,7 @@ export function rankEnglish(code: string | null): string | null {
   return p ? `${p[1]}%${(p[2] ?? "").replace(/_/g, " ")}` : code.replace(/_/g, " ");
 }
 
-/** 獎銜和職稱的簡稱（杜杜龍 2026-12-11 指定，每一款 App 都一樣）。只拿來顯示，存的一律是代碼或完整名稱。 */
+/** 獎銜和傳統職業的簡稱（杜杜龍 2026-12-11 指定，每一款 App 都一樣）。只拿來顯示，存的一律是代碼或完整名稱。 */
 export const shortRank = (s: string): string => s.replace(/全球獎銜/g, "GAR ").replace(/執行專才鑽石/g, "EDC").replace(/創辦人/g, "F.").replace(/\s+/g, " ").trim();
 
 /** 白金：看得到自己團隊的門檻。 */

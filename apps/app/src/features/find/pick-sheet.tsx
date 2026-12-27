@@ -1,4 +1,4 @@
-/** 依類別找：分類、品牌、獎銜、職稱、哪裡辦的，一次挑一種。數字是有幾個教材；「哪裡辦的」是有幾門課。 */
+/** 依類別找：分類、品牌、獎銜、傳統職業、哪裡辦的，一次挑一種。數字是有幾個教材；「哪裡辦的」是有幾門課。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
