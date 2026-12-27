@@ -20,7 +20,8 @@ import { namesMatch } from "../members/names.ts";
 import { mustPerson } from "../members/person.ts";
 import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
-import { erase, signOutAll, turnOff, turnOn } from "../members/state.ts";
+import { erase, leavingList, mustLeaving, purge, wasSuper } from "../members/leave.ts";
+import { signOutAll, turnOff, turnOn } from "../members/state.ts";
 import { filters, inUnits, listPeople } from "../members/people-list.ts";
 import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
@@ -98,8 +99,19 @@ export const PEOPLE_ROUTES: Routes = {
   "people/off": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), turnOff(c, id(c), str(c.body.why, 200) || null, self(c)))),
   "people/on": me(async (c) => (hqOnly(c), turnOn(c, id(c), self(c)))),
   "people/signout": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), signOutAll(c, id(c), self(c)))),
-  /** 永久刪除：畫面要先請他打 ok。 */
+  /** 刪除：畫面要先請他打 ok。幾天內他回來會全部恢復（職務除外），過了才永久清除。 */
   "people/delete": me(async (c) => (hqOnly(c), sure(c), notAbove(c, await mustPerson(c, id(c))), erase(c, id(c), self(c)))),
+  /** 刪除了、還沒永久清除的人。 */
+  "people/leaving": me(async (c) => (hqOnly(c), { list: await leavingList(c) })),
+  /** 不等期限，馬上永久清除：畫面要先請他打 ok。 */
+  "people/purge": me(async (c) => {
+    hqOnly(c);
+    sure(c);
+    if (await wasSuper(c, id(c))) superOnly(c);
+    await mustLeaving(c, id(c));
+    await purge(c, id(c), self(c));
+    return { list: await leavingList(c) };
+  }),
   "people/unlink": me(async (c) => (superOnly(c), await unlink(c, id(c), str(c.body.provider) as Provider, c.me.id), one(c, id(c)))),
 
   "couples/list": me(async (c) => (hqOnly(c), couplesList(c, { recent: c.body.recent === true, text: str(c.body.text) }))),

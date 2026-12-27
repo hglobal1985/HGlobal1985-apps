@@ -2,6 +2,7 @@
  * 手機通知的登記：打開、換網址、一台一台移除、傳一則測試。
  * 同一支手機只有一筆，永遠歸「現在登入的人」。推播網址等於鑰匙，畫面只拿得到它的雜湊（deviceId），拿不到網址本身。
  */
+import { awayOf } from "../../kernel/away.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
@@ -92,14 +93,15 @@ export async function testPush(c: Ctx): Promise<PushTest> {
   const r = await pushTo(c, c.self.id, { title: "測試通知", body: "看到這則，就代表這支裝置收得到通知。", link: "/me/settings", id: `test-${Date.parse(c.now)}` }, { kind: "test" });
   return { devices: r.devices, ok: r.ok, results: r.each.map((x) => ({ id: x.id, name: x.name, ok: x.r === "ok", reason: reasonOf(x.r, x.status) })) };
 }
-/** 停用、離開的會員：裝置一起清掉（不是登記在案的會員就不該再收到）。名冊沒回答就下次再清。 */
+/** 停用、離開的會員：裝置一起清掉（刪除帳號還可以回來的先留著；不是登記在案的會員就不該再收到）。名冊沒回答就下次再清。 */
 export async function sweepDevices(b: Base): Promise<number> {
   const members = (await rows<{ m: string }>(b.db, "SELECT DISTINCT member_id AS m FROM push_devices")).map((r) => r.m);
+  const away = await awayOf(b);
   let n = 0;
   for (let i = 0; i < members.length; i += 200) {
     const part = members.slice(i, i + 200);
     const cards = await b.roster.cards(part);
-    const off = part.filter((m) => cards.get(m)?.state !== "ok");
+    const off = part.filter((m) => cards.get(m)?.state !== "ok" && !away.has(m));
     if (off.length) n += await run(b.db, "DELETE FROM push_devices WHERE member_id IN (SELECT value FROM json_each(?))", JSON.stringify(off));
   }
   return n + (await run(b.db, "DELETE FROM push_devices WHERE fails >= 10 AND COALESCE(ok_at, created_at) < ?", iso(Date.now() - 60 * 86_400_000)));

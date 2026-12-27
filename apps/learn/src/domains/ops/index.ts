@@ -4,7 +4,7 @@ import { get, post, put } from "../../kernel/router.ts";
 import { afterMove, answerBig, bigTodo, leftTodo, markLeft, oldShot, oldSite, undoLeft } from "./after.ts";
 import { checkApps } from "./apps.ts";
 import { drillJob, startDrill } from "./backup/drill.ts";
-import { gone } from "./backup/gone.ts";
+import { back, gone } from "./backup/gone.ts";
 import { makeBackup, startBackup } from "./backup/make.ts";
 import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, membersCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
 import { restoreJob } from "./backup/restore.ts";
@@ -80,6 +80,6 @@ export const ops: Domain = {
   ],
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
   todos: [pausedTodo, leftTodo, bigTodo],
-  gone,
+  gone, back,
   watches: [...watches, loginWatch, ...costWatches],
 };

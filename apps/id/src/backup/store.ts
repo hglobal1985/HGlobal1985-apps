@@ -11,6 +11,10 @@ const ROOT = "backup/";
 export const folder = (id: string): string => `${ROOT}${id}/`;
 /** 刪除名單：一個人一個小檔，檔名是會員編號、內容是刪掉的時間，沒有別的資料。資料庫整個不見時也還在。 */
 const GONE = `${ROOT}gone/`;
+/** 刪除了、還在期限內的人：檔名是「會員編號~什麼時候永久清除」。 */
+const LEAVE = `${ROOT}leave/`;
+/** 刪除以後又回來的人：檔名是「會員編號~回來的時間~怎麼回來的」。all＝期限內回來，資料都是原本的；new＝永久清除以後才回來，那之前的舊資料不可以再放回來。 */
+const BACK = `${ROOT}back/`;
 
 export function files(c: Ctx): R2Bucket {
   if (!c.env.FILES) throw new Error("沒有接檔案桶，不能備份");
@@ -51,16 +55,50 @@ export async function dropFolder(c: Ctx, id: string): Promise<void> {
 
 /** 刪掉幾天以後，才從舊備份和封存的舊資料庫拿掉他：這三個星期誤刪的還救得回來。 */
 export const WAIT_DAYS = 21;
-export const rememberGone = async (c: Ctx, members: readonly string[], at = c.at): Promise<void> => void (await Promise.all(members.map((m) => files(c).put(GONE + m, at))));
-/** 刪除名單上的每一個人。since＝只要這個時間以後刪的。 */
-export async function goneList(c: Ctx): Promise<string[]> {
+/** 記進刪除名單（已經永久清除的）；以前回來過、還在期限內的記號拿掉。 */
+export async function rememberGone(c: Ctx, members: readonly string[], at = c.at): Promise<void> {
+  await Promise.all(members.map((m) => files(c).put(GONE + m, at)));
+  await forget(c, members, [BACK, LEAVE]);
+}
+/** 刪除了、還在期限內。 */
+export async function rememberLeave(c: Ctx, members: readonly string[], until: string): Promise<void> {
+  await forget(c, members, [BACK, LEAVE]);
+  await Promise.all(members.map((m) => files(c).put(`${LEAVE}${m}~${until}`, "")));
+}
+/** 他回來了：先寫下什麼時候回來的，再從名單拿掉（中間斷了，兩邊都有，以回來的為準）。 */
+export async function rememberBack(c: Ctx, members: readonly string[], all: boolean, at = c.at): Promise<void> {
+  await Promise.all(members.map((m) => files(c).put(`${BACK}${m}~${at}~${all ? "all" : "new"}`, "")));
+  await forget(c, members, [LEAVE]);
+  await files(c).delete(members.map((m) => GONE + m));
+}
+async function forget(c: Ctx, members: readonly string[], where: readonly string[]): Promise<void> {
+  if (!members.length) return;
+  const old = (await Promise.all(where.map(async (w) => (await names(c, w)).filter((x) => members.includes(x.split("~")[0]!)).map((x) => w + x)))).flat();
+  if (old.length) await files(c).delete(old);
+}
+async function names(c: Ctx, prefix: string): Promise<string[]> {
   const out: string[] = [];
   for (let cursor: string | undefined; ; ) {
-    const page = await files(c).list({ prefix: GONE, limit: 1000, ...(cursor ? { cursor } : {}) });
-    out.push(...page.objects.map((o) => o.key.slice(GONE.length)));
+    const page = await files(c).list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+    out.push(...page.objects.map((o) => o.key.slice(prefix.length)));
     if (!page.truncated || !page.cursor) return out;
     cursor = page.cursor;
   }
+}
+export type Returned = { at: string; all: boolean };
+/** 又回來的人 → 最後一次什麼時候、怎麼回來的。 */
+export async function backList(c: Ctx): Promise<Map<string, Returned>> {
+  return new Map((await names(c, BACK)).sort().map((x) => x.split("~")).map(([id, at, how]) => [id!, { at: at!, all: how === "all" }]));
+}
+/** 永久清除過的每一個人（又回來的不算）。 */
+export async function goneList(c: Ctx): Promise<string[]> {
+  const [gone, back] = await Promise.all([names(c, GONE), backList(c)]);
+  return gone.filter((m) => !back.has(m));
+}
+/** 刪除了、還在期限內的人 → 什麼時候永久清除。 */
+export async function leaveList(c: Ctx): Promise<Map<string, string>> {
+  const [list, back, gone] = await Promise.all([names(c, LEAVE), backList(c), goneList(c)]);
+  return new Map(list.sort().map((x) => x.split("~") as [string, string]).filter(([id]) => !back.has(id) && !gone.includes(id)));
 }
 
 /** 還剩多少時間（毫秒）：排程每分鐘叫一次，一輪做不完就記下做到哪，下一分鐘接著做。 */

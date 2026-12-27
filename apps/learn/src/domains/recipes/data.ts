@@ -16,8 +16,13 @@ export const canEdit = (c: Ctx, r: RecipeRow): boolean => canManage(c) || (!!c.v
 
 const pathOf = (s: ShareTexts, r: RecipeRow): string => (r.state === "on" && r.no ? recipePath(s, r.no) : `/recipes/${r.id}`);
 type Need = { share: ShareTexts; kinds: ReadonlyMap<string, string>; cards: ReadonlyMap<string, Card>; photos: ReadonlyMap<string, PhotoRow[]>; me: string | null };
-export function recipeCard(r: RecipeRow, n: Need): RecipeCard {
+/** 誰寫的；刪除帳號的人不寫名字，食譜照樣看得到。 */
+const authorOf = (n: Need, r: RecipeRow): Card | null => {
   const who = n.cards.get(r.by_id);
+  return who && who.state !== "gone" ? who : null;
+};
+export function recipeCard(r: RecipeRow, n: Need): RecipeCard {
+  const who = authorOf(n, r);
   const pics = n.photos.get(r.id) ?? [];
   return {
     id: r.id, no: r.no, path: pathOf(n.share, r), title: r.title || "還沒取名的食譜", kind: { id: r.kind_id, name: n.kinds.get(r.kind_id) ?? "" }, state: r.state,
@@ -77,7 +82,7 @@ export async function recipePage(c: Ctx): Promise<RecipePage> {
   const { r, photos, kinds, views } = await wholeRecipe(c, c.params.id!);
   if (!canSee(c, r)) return notFound("這道食譜");
   const n = await need(c, c.viewer?.id ?? null, kinds, [r], photos);
-  const who = n.cards.get(r.by_id);
+  const who = authorOf(n, r);
   return {
     ...recipeCard(r, n), body: r.body, parts: recipeParts(r.body), pics: photos.map((p) => ({ id: p.id, pic: photoOf(p).pic })), views, why: r.why,
     author: who ? { id: who.id, code: who.code, name: who.name, avatar: who.avatar, center: who.center?.name ?? "" } : null,

@@ -1,5 +1,6 @@
 /** 會員中心的幾個開關和對照表。每一個都登記在這裡：預設值、怎麼檢查、改了以後要做什麼。 */
 import type { D1Database } from "../../../../packages/shared/src/cloud.ts";
+import { KEEP_DAYS } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { type Who, Work } from "../lib/changes.ts";
@@ -9,9 +10,9 @@ import { loadPeople } from "./person.ts";
 import { placeBook } from "./place.ts";
 import { releaseConsumer } from "./review.ts";
 
-/** consumer_review：會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）。 */
-export type Settings = { consumer_review: boolean; name_rules: string[][] };
-const DEFAULTS: Settings = { consumer_review: false, name_rules: [] };
+/** consumer_review：會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）；keep_days：刪除帳號以後，幾天內回來可以全部恢復（0＝馬上清除）。 */
+export type Settings = { consumer_review: boolean; name_rules: string[][]; keep_days: number };
+const DEFAULTS: Settings = { consumer_review: false, name_rules: [], keep_days: KEEP_DAYS.normal };
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];
 
 const kept = new WeakMap<D1Database, { at: number; all: Settings }>();
@@ -19,7 +20,7 @@ export const forgetSettings = (db: D1Database): void => void kept.delete(db);
 export async function settingsOf(c: Ctx): Promise<Settings> {
   const had = kept.get(c.roster);
   if (had && Math.abs(c.now.getTime() - had.at) < 30_000) return had.all;
-  const list = await rows<{ key: keyof Settings; value_json: string }>(c.roster, "SELECT key, value_json FROM settings WHERE key IN ('consumer_review', 'name_rules')");
+  const list = await rows<{ key: keyof Settings; value_json: string }>(c.roster, "SELECT key, value_json FROM settings WHERE key IN ('consumer_review', 'name_rules', 'keep_days')");
   const all = { ...DEFAULTS, ...Object.fromEntries(list.map((x) => [x.key, JSON.parse(x.value_json) as unknown])) } as Settings;
   kept.set(c.roster, { at: c.now.getTime(), all });
   return all;
@@ -27,6 +28,7 @@ export async function settingsOf(c: Ctx): Promise<Settings> {
 
 const check: { [K in keyof Settings]: (v: unknown) => Settings[K] } = {
   consumer_review: (v) => v === true,
+  keep_days: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= KEEP_DAYS.most ? (v as number) : fail(422, "invalid_field", `請填 0 到 ${KEEP_DAYS.most} 天`)),
   name_rules: (v) => {
     if (!Array.isArray(v)) return fail(422, "invalid_field", "格式不正確");
     const groups = v.map((g) => [...new Map((Array.isArray(g) ? g : []).filter((x): x is string => typeof x === "string" && !!norm(x)).map((x) => [norm(x), x.trim().slice(0, 50)])).values()].slice(0, 20)).filter((g) => g.length > 1);

@@ -13,8 +13,10 @@ import { Text } from "./text.tsx";
 
 export function ErrorView({ fail, message, onRetry, compact }: { fail?: RequestError | null; message?: string | null; onRetry?: () => void; compact?: boolean }) {
   if (fail?.upgrading) return <UpgradingView onRetry={onRetry} compact={compact} />;
+  // 已經沒有了的東西，再試幾次都一樣：不放「再試一次」
+  const over = fail?.code === "gone";
   const offline = fail?.offline || message === OFFLINE_MSG;
-  return <EmptyState compact={compact} icon={offline ? "cloud-offline-outline" : "alert-circle"} title={offline ? "現在沒有網路" : (message ?? fail?.message ?? "這裡暫時打不開")} body={offline ? OFFLINE_MSG : undefined} action={onRetry ? <Button label="再試一次" variant="secondary" icon="refresh" onPress={onRetry} /> : undefined} />;
+  return <EmptyState compact={compact} icon={offline ? "cloud-offline-outline" : over ? "person-remove-outline" : "alert-circle"} title={offline ? "現在沒有網路" : (message ?? fail?.message ?? "這裡暫時打不開")} body={offline ? OFFLINE_MSG : undefined} action={onRetry && !over ? <Button label="再試一次" variant="secondary" icon="refresh" onPress={onRetry} /> : undefined} />;
 }
 /** 網站升級中（部署更新、暫時忙線）。 */
 export function UpgradingView({ onRetry, compact }: { onRetry?: () => void; compact?: boolean }) {

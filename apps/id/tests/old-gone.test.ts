@@ -30,7 +30,7 @@ test("舊資料庫：每一張寫著「哪一位會員」的表都有登記；�
   w.roster.raw.prepare("INSERT OR IGNORE INTO roles (member_id, role, unit, at) VALUES (?, 'super_admin', '', ?)").run(ho.id, at);
   const before = all(old.db);
   const me = await as(w, lin.id);
-  await me.ok("me/delete", { ok: "ok" });
+  await me.ok("me/delete", { ok: "ok", now: true });
   await w.exec.drain();
   // 三個星期內都還在
   assert.equal(await goneFromOld(w.ctx()), 0);
@@ -56,7 +56,7 @@ test("舊資料庫：每一張寫著「哪一位會員」的表都有登記；�
 test("排程：滿三個星期自己做；晚一點才綁上舊資料庫，會補做；沒綁就什麼都不做", async () => {
   const w = await world();
   partner(w);
-  await (await as(w, "partner2")).ok("me/delete", { ok: "ok" });
+  await (await as(w, "partner2")).ok("me/delete", { ok: "ok", now: true });
   await w.exec.drain();
   await minutes(w, 3);
   w.clock.tick(22 * 86_400);

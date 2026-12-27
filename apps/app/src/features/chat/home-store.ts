@@ -27,7 +27,7 @@ const watched = new Map<string, number>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 onPerson(() => homes.set({}));
 
-const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, self: a.self });
+const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, self: a.self, hidden: a.hidden ?? 0 });
 /** 第一次看：伺服器畫整頁時一起給的，不然就是手機裡存的。 */
 function first(key: string): Home {
   const got = key === FIRST ? (peek<ChatHome>("/chat") ?? readKept<ChatHome>("home")) : null;

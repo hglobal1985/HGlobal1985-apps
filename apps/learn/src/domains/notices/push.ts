@@ -7,6 +7,7 @@
  * - 不會吵：已經在 App 裡看過的不推；同一個人一次有好幾則就合成一則；晚上收到的一般通知，早上合成一則補送。
  * - 鑰匙：VAPID 私鑰放在 Cloudflare（VAPID_PRIVATE_JWK），永遠不換，換了大家的手機都要重新同意一次。沒設定＝不推播，站內照常。
  */
+import { awayOf } from "../../kernel/away.ts";
 import { eachLimit } from "../../../../../packages/server-shared/src/notice-push.ts";
 import { type PushMessage, type PushSub, deliverPush, vapidPublicKey } from "../../../../../packages/server-shared/src/web-push.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -66,6 +67,8 @@ export const noticeUnread = async (b: Base, member: string): Promise<number> => 
 export async function pushTo(b: Base, member: string, msg: PushMessage, o: { kind: PushKind; noticeId?: string; light?: boolean }): Promise<PushOutcome> {
   const out: PushOutcome = { devices: 0, ok: 0, retry: 0, each: [] };
   if (!pushKey(b.env) || member.startsWith("@")) return out;
+  // 刪除帳號、還在可以回來的期限內：裝置留著（回來就恢復），但什麼都不送
+  if ((await awayOf(b)).has(member)) return out;
   let devices = await rows<Device>(b.db, "SELECT endpoint, p256dh, auth, id, member_id, ua FROM push_devices WHERE member_id = ? LIMIT 20", member);
   // 蘋果不能安靜地換掉通知，再送一則反而會多響一次：收回時蘋果的裝置就不送。
   if (o.kind === "unsend") devices = devices.filter((d) => !d.endpoint.includes("push.apple.com"));

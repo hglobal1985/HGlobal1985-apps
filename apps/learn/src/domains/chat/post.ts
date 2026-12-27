@@ -7,7 +7,8 @@ import { type Stmt, row, st } from "../../kernel/db.ts";
 import { type Card, type ChatEvent, type ChatKind, type ChatMsg, type ChatPeer, asOfRole, chatPreview, isChatRole } from "../../shared.ts";
 import { pushTo } from "../notices/push.ts";
 import { chatFiles } from "./files.ts";
-import { peersOf } from "./people.ts";
+import { SHOWN } from "./hq-box.ts";
+import { mustStay, peersOf } from "./people.ts";
 import { room, tell } from "./reach.ts";
 import { watchersOf } from "./roles.ts";
 import { type NewMsg, type RoomMsg, type Sent, metaOf } from "./room.ts";
@@ -36,22 +37,23 @@ export async function dress(b: Base, who: string, list: readonly RoomMsg[]): Pro
   });
 }
 
-/** 清單那一列換成最新的樣子；seq 比現在記的舊就不動（兩則幾乎同時傳，後到的不可以蓋掉先到的）。 */
-export const setRow = (b: Base, conv: number, who: string, m: { seq: number; at: string; text: string; mine: boolean }, unread: number): Stmt =>
+/** 有人真的說話了（show）：隱藏起來的對話回到清單。群發放進來的不算。
+ * 清單那一列換成最新的樣子；seq 比現在記的舊就不動（兩則幾乎同時傳，後到的不可以蓋掉先到的）。 */
+export const setRow = (b: Base, conv: number, who: string, m: { seq: number; at: string; text: string; mine: boolean }, unread: number, show = false): Stmt =>
   st(
     b.chat,
     `UPDATE chat_members SET unread = CASE WHEN last_seq > ?3 THEN unread WHEN read_seq >= ?3 THEN 0 ELSE ?4 END,
       last_at = CASE WHEN last_seq > ?3 THEN last_at ELSE MAX(last_at, ?5) END, last_text = CASE WHEN last_seq > ?3 THEN last_text ELSE ?6 END,
-      last_mine = CASE WHEN last_seq > ?3 THEN last_mine ELSE ?7 END, last_seq = MAX(last_seq, ?3) WHERE sub = ?1 AND conv_id = ?2`,
+      last_mine = CASE WHEN last_seq > ?3 THEN last_mine ELSE ?7 END, last_seq = MAX(last_seq, ?3)${show ? ", hidden_at = CASE hidden_at WHEN 'lost' THEN hidden_at END" : ""} WHERE sub = ?1 AND conv_id = ?2`,
     who, conv, m.seq, unread, m.at, m.text, m.mine ? 1 : 0,
   );
 /** 那一邊現在一共幾則還沒讀。 */
-export const sumUnread = (b: Base, who: string): Stmt => st(b.chat, "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0", who);
+export const sumUnread = (b: Base, who: string): Stmt => st(b.chat, `SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0 AND ${SHOWN}`, who);
 
 /** 兩邊的清單列更新成房間現在的樣子，回兩邊的未讀總數。 */
 export async function setRows(b: Base, conv: number, v: { id: string }, peer: string, last: RoomMsg, unread: Record<string, number>): Promise<{ mine: number; theirs: number }> {
   const text = chatPreview({ kind: last.kind, body: last.body });
-  const side = (who: string) => setRow(b, conv, who, { seq: last.seq, at: last.at, text, mine: last.by_sub === who }, unread[who] ?? 0);
+  const side = (who: string) => setRow(b, conv, who, { seq: last.seq, at: last.at, text, mine: last.by_sub === who }, unread[who] ?? 0, true);
   const r = await b.chat.batch<{ n: number }>([side(v.id), side(peer), sumUnread(b, v.id), sumUnread(b, peer)]);
   return { mine: r[2]!.results[0]?.n ?? 0, theirs: r[3]!.results[0]?.n ?? 0 };
 }
@@ -68,6 +70,8 @@ export type PostOptions = {
 };
 /** 傳幾則訊息進這個對話；回自己這一邊看到的樣子（重送的回原本那一則，不會變成兩則）。 */
 export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: NewMsg[], o: PostOptions = {}): Promise<ChatMsg[]> {
+  // 他剛好在這時候刪除帳號：這裡擋下來，每一種傳法都一樣。
+  await mustStay(b, peer);
   const asking = peersOf(b, [peer]);
   // 引用別人的話時要寫是誰說的，才需要先等名字。
   const names = o.reply ? { [v.id]: v.peer.name, [peer]: (await asking).get(peer)!.name } : {};

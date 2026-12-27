@@ -9,3 +9,11 @@ export const hookWork = (c: Ctx, members: string[], type: string, detail: Record
     members[0]!, type, detail && JSON.stringify(detail), c.at, c.at, JSON.stringify(members),
   ),
 ];
+/** 送給指定的幾款 App（真的清除的那一刻：誰用過哪款 App 的紀錄已經鎖起來了）。 */
+export const hookTo = (c: Ctx, apps: readonly string[], member: string, type: string): Stmt[] => [
+  st(
+    `INSERT INTO hooks (id, app, member_id, type, state, next_at, created_at)
+     SELECT 'evt_' || lower(hex(randomblob(16))), a.id, ?, ?, 'waiting', ?, ? FROM apps a WHERE a.hook_on = 1 AND a.state <> 'off' AND a.id IN (SELECT value FROM json_each(?))`,
+    member, type, c.at, c.at, JSON.stringify(apps),
+  ),
+];

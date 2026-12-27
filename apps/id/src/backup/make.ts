@@ -8,7 +8,7 @@ import { twDay } from "../../../../packages/shared/src/time.ts";
 import type { Ctx } from "../env.ts";
 import { batch, row, rows, st } from "../lib/db.ts";
 import { type DbName, TABLES } from "../tables.ts";
-import { dbOf, dropFolder, type Left, readManifest, rememberGone, sizeOf, STOP, writeFile, writeManifest } from "./store.ts";
+import { dbOf, dropFolder, type Left, readManifest, rememberBack, rememberGone, rememberLeave, sizeOf, STOP, writeFile, writeManifest } from "./store.ts";
 
 /** 一段先讀幾筆；讀起來不大就一次多讀一點。 */
 const START = 50;
@@ -75,10 +75,20 @@ async function finish(c: Ctx, id: string, doneAt: string, tables: BackupTable[])
   const { rows: n, bytes } = sizeOf(tables);
   await batch(c.vault, [st("UPDATE backups SET state_json = ?, rows = ?, bytes = ?, done_at = ?, busy = NULL, note = '' WHERE id = ?", JSON.stringify(tables), n, bytes, doneAt, id)]);
 }
-/** 刪帳號的當下就會寫進刪除名單；這裡再補一次這三天的，免得那時候檔案桶剛好忙。 */
+/** 刪帳號、回來的當下就會寫進名單；這裡再補一次這三天的，免得那時候檔案桶剛好忙。 */
 async function keepGone(c: Ctx): Promise<void> {
-  const list = await rows<{ member_id: string }>(c.vault, "SELECT member_id FROM deletions WHERE state = 'done' AND due_at > ?", new Date(c.now.getTime() - 3 * DAY).toISOString());
-  await rememberGone(c, list.map((x) => x.member_id));
+  const list = await rows<{ m: string; state: string; due: string; back: string | null }>(
+    c.vault,
+    "SELECT member_id AS m, state, due_at AS due, back_at AS back FROM deletions WHERE MAX(at, COALESCE(done_at, ''), COALESCE(back_at, '')) > ? ORDER BY at",
+    new Date(c.now.getTime() - 3 * DAY).toISOString(),
+  );
+  // 同一個人刪除過好幾次：看最後一次現在是什麼樣子
+  const last = [...new Map(list.map((x) => [x.m, x])).values()];
+  await rememberGone(c, last.filter((x) => !x.back && x.state === "done").map((x) => x.m));
+  for (const x of last) {
+    if (x.back) await rememberBack(c, [x.m], x.state === "cancelled", x.back);
+    else if (x.state === "waiting") await rememberLeave(c, [x.m], x.due);
+  }
 }
 /** 過期的刪掉（每天的 14 天、每週的 8 份、每月的 6 份、還原前存的 60 天）。沒有做完、放了兩天的也刪。 */
 async function clean(c: Ctx): Promise<void> {

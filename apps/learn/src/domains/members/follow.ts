@@ -1,6 +1,6 @@
 /**
  * 跟上會員中心（每分鐘一次；後台按了合併、刪除會馬上再做一次）：
- * 1. 名冊的事件，照號碼一件一件做：帳號合併、拆回、刪除、中心合併；登出要標在登入抄本上，登出和停用要把他開著的聊天斷線。改名、換職務不用做——那些每次都是直接問名冊。
+ * 1. 名冊的事件，照號碼一件一件做：帳號合併、拆回、刪除（先藏起來，永久清除才真的刪）、刪了又回來、中心合併；登出要標在登入抄本上，登出和停用要把他開著的聊天斷線。改名、換職務不用做——那些每次都是直接問名冊。
  * 2. 會員中心發的通知，放進行動大學的通知（news.ts）。
  * 做到第幾號記在 follow 那一列。做到一半壞掉，下一次從沒做完的那一件再來，每一步重做都不會壞。
  */
@@ -13,7 +13,7 @@ import { allTables, mergeKey, splitMember } from "../../kernel/tables.ts";
 import { bump } from "../../kernel/versions.ts";
 import { iso } from "../../shared.ts";
 import { kick } from "../chat/reach.ts";
-import { eraseMember, joinMember } from "./apply.ts";
+import { eraseMember, hideMember, joinMember, returnMember } from "./apply.ts";
 import { followNews } from "./news.ts";
 import { followUnits } from "./units.ts";
 
@@ -66,8 +66,12 @@ async function one(b: Base, { kind, member: who, other, at }: RosterEvent): Prom
   if (!who) return false;
   if (kind === "signout") await endCopies(b.db, { member: who, other, at });
   // 網頁每次都會重新確認是誰，聊天那一條線是一直開著的：不斷掉的話，被登出的手機還收得到訊息
-  if (kind === "signout" || kind === "off") return await kick(b, who, other ?? undefined), true;
-  if (kind === "merged" && other) await joinMember(b, who, other);
+  if (kind === "off" && other === "leave") {
+    await kick(b, who);
+    await hideMember(b, who, at);
+  } else if (kind === "on" && (other === "back" || other === "bare")) await returnMember(b, who, other === "bare");
+  else if (kind === "signout" || kind === "off") return await kick(b, who, other ?? undefined), true;
+  else if (kind === "merged" && other) await joinMember(b, who, other);
   else if (kind === "split" && other) {
     await splitMember(b.env, allTables(), mergeKey(who, other), other);
     for (const d of allDomains()) await d.split?.(b, who, other);

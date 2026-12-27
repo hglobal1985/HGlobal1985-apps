@@ -10,12 +10,13 @@ import { appOf } from "../apps.ts";
 import type { Ctx } from "../env.ts";
 import { randomToken } from "../lib/crypto.ts";
 import { fail } from "../lib/errors.ts";
-import { safePath, wasCookie } from "../lib/http.ts";
+import { countryOf, safePath, wasCookie } from "../lib/http.ts";
 import { esc, page, redirect, withQuery } from "../lib/page.ts";
 import { browserLogin, keepBrowser, sameBrowser } from "./browser.ts";
 import { peekCode, takeCode } from "./codes.ts";
-import { againUrl, brokenPage, count, type DoorFlow, finish, type Flow, leave, passCode, providerButton, resume, type Returned, send, STATE, type Target, targetOf, toApp } from "./door.ts";
-import { link, ownerOf, touch, whyBlocked } from "./identity.ts";
+import { againUrl, brokenPage, count, type DoorFlow, finish, firstTime, type Flow, leave, passCode, providerButton, resume, type Returned, send, STATE, type Target, targetOf, toApp } from "./door.ts";
+import { link, ownerOf, signUp, touch, whyBlocked } from "./identity.ts";
+import { backOf } from "./marks.ts";
 import { askConfirm, askNewcomer, linkTo } from "./newcomer.ts";
 import { type Identity, isProvider, openProviders, type Provider, PROVIDER_NAME, SignInError, whoIs } from "./providers.ts";
 import { relayBack } from "./relay.ts";
@@ -78,7 +79,8 @@ export async function callback(c: Ctx, req: Request, p: Provider, q: Returned): 
   if (flow.link) return linked(c, req, flow, who, mine);
   const member = await ownerOf(c, who);
   if (flow.claim && mine) return claimed(c, req, flow, who, member);
-  if (!member) return askNewcomer(c, req, who, t);
+  // 刪除過帳號又回來的：認得這個登入方式，不用再問「你以前來過嗎」
+  if (!member) return mine && (await backOf(c, who)) ? firstTime(c, req, who, t) : askNewcomer(c, req, who, t);
   if (!mine) return askConfirm(c, req, who, member, t);
   touch(c, member, who);
   return finish(c, req, member, t, p);
@@ -92,7 +94,9 @@ async function linked(c: Ctx, req: Request, flow: DoorFlow, who: Identity, mine:
   return linkTo(c, flow.link!, who, flow.t);
 }
 /** 他說「我來過」，並用以前的方式確認了一次：把新的登入方式接到原本的帳號。 */
-async function claimed(c: Ctx, req: Request, flow: DoorFlow, who: Identity, member: string | null): Promise<Response> {
+async function claimed(c: Ctx, req: Request, flow: DoorFlow, who: Identity, owner: string | null): Promise<Response> {
+  // 原本的帳號刪除過了：用以前的登入方式確認，一樣回到原本的編號
+  const member = owner ?? ((await backOf(c, who)) ? (await signUp(c, who, countryOf(req), flow.t.way === "app" ? flow.t.app : null)).member : null);
   if (!member) return redirect(withQuery("/go/new", { k: flow.claim, how: "back", no: who.provider }));
   // 要接的那個新登入，也一定要是這個瀏覽器剛才留下的：別人把自己的代碼塞進網址，不能接到你的帳號
   const look = await peekCode<{ mark: string }>(c, "newcomer", flow.claim!);

@@ -81,7 +81,7 @@ const BACK = 50;
 export async function catchUp(b: Base, member: string): Promise<boolean> {
   if (isChatRole(member)) return false;
   const [at, wait] = [`chat:bc:${member}`, `chat:bcwait:${member}`];
-  const mineRev = async () => (await row<{ bc_rev: number }>(b.chat, "SELECT bc_rev FROM chat_people WHERE sub = ?", member)) ?? null;
+  const mineRev = async () => (await row<{ bc_rev: number }>(b.chat, "SELECT bc_rev FROM chat_people WHERE sub = ? AND gone_at IS NULL", member)) ?? null;
   // 最新號碼和他拿到第幾號一起問，剛開的機器才不用排隊問兩趟。
   let [h, me] = await Promise.all([head(b), b.mem.note(at) === undefined ? mineRev() : undefined]);
   if (h.due && h.due <= iso()) {
@@ -91,7 +91,7 @@ export async function catchUp(b: Base, member: string): Promise<boolean> {
   }
   if ((b.mem.note<number>(at) ?? -1) >= h.rev || b.mem.note(wait)) return false;
   if (me === undefined) me = await mineRev();
-  if (!me) return false; // 還沒登記進聊天名錄（登入後第一次問紅點就會登記）
+  if (!me) return false; // 還沒登記進聊天名錄（登入後第一次問紅點就會登記），或已經刪除帳號（回來再補）
   let done = me.bc_rev;
   let changed = false;
   if (done < h.rev) {

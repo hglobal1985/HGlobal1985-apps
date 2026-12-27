@@ -8,7 +8,7 @@ import type { ChatDraft, ChatMsg, ChatReply } from "@shared/chat.ts";
 import type { Out, Sec } from "./core.ts";
 import { tellHome } from "./home-store.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
-import { putMsgs, roomKey, roomOf } from "./room-store.ts";
+import { putMsgs, roomKey, roomOf, syncRoom } from "./room-store.ts";
 
 /** draft＝要送的內容；檔案還在上傳的話是 null。 */
 type Item = Out & { conv: number; sec: Sec; draft: ChatDraft | null; tries: number };
@@ -78,6 +78,8 @@ async function go(room: string): Promise<void> {
           timer = setTimeout(pump, WAITS[Math.min(o.tries, WAITS.length - 1)]! * 1000);
           return;
         }
+        // 對方剛好刪除帳號了：重新對一次，輸入列就換成「只能看」
+        if (f?.code === "gone") void syncRoom(r);
         patchOut(o.cid, { state: "fail", why: f?.message ?? "傳送失敗，請再試一次" });
       }
     }

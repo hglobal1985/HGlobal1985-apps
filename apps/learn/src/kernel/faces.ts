@@ -57,6 +57,7 @@ export const faceOf = (f: Faces, card: Pick<Card, "id" | "avatar" | "own"> | nul
 /** 名冊窗口：拿到的每一張名片都換成他的人物照。 */
 export function withFaces(roster: Roster, faces: () => Promise<Faces>): Roster {
   const put = (c: Card, f: Faces): Card => {
+    if (c.state === "gone") return c; // 刪除帳號的人不留照片，用名字的第一個字
     const first = f.member.has(c.id) ? facesFor(f, c)[0] : undefined;
     return first && first !== c.avatar ? { ...c, avatar: first } : c;
   };

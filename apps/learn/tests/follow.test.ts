@@ -96,14 +96,17 @@ test("同時跑兩個：只有一個會做；上一個中斷了，五分鐘後�
   z.w.env.DB.raw.exec("UPDATE follow SET locked_until = '2026-12-01T00:00:00.000Z'");
   assert.equal((await z.minute()).done, 1);
 });
-test("刪除帳號：他的東西刪掉，讚的數字跟著少", async () => {
+test("永久刪除帳號：他的東西刪掉，讚的數字跟著少", async () => {
   const z = await start();
   const { w } = z;
   w.env.DB.raw.exec(`
     INSERT INTO likes (kind, target_id, member_id, at) VALUES ('play','l-n1','outsider','${AT}'), ('play','l-n1','consumer','${AT}');
     INSERT INTO comments (id, kind, target_id, course_id, lesson_id, member_id, body, created_at) VALUES ('cm1','play','l-n1','c-night','l-n1','outsider','第一則','${AT}');
     INSERT INTO counts (kind, target_id, likes, comments) VALUES ('play','l-n1',2,1);`);
-  await (await z.who("super"))("/id/people/delete", { id: "outsider", ok: "ok" });
+  const boss = await z.who("super");
+  await boss("/id/people/delete", { id: "outsider", ok: "ok" });
+  assert.deepEqual(likes(z), ["l-n1:consumer", "l-n1:outsider"], "還在可以回來的期限內，什麼都不刪");
+  await boss("/id/people/purge", { id: "outsider", ok: "ok" });
   assert.deepEqual(likes(z), ["l-n1:consumer"]);
   assert.deepEqual(w.one("SELECT likes, comments FROM counts WHERE target_id = 'l-n1'"), { likes: 1, comments: 0 });
 });

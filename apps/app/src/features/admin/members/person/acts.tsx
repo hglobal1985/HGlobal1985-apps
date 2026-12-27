@@ -27,9 +27,9 @@ export function Acts({ d }: { d: PersonOne }) {
     setBusy(false);
   };
   const wipe = async () => {
-    if (!(await confirmDanger("永久刪除這個帳號？", `${p.name}的登入方式、資料、照片都會刪掉，救不回來。他寫過的留言會留著，但不再有名字。`, "永久刪除"))) return;
+    if (!(await confirmDanger("刪除這個帳號？", `${p.name}會馬上被登出，名單、搜尋都找不到他，聊過的對話只能看。期限內他用同一個方式登入會恢復資料，但職務不會恢復；過了期限就永久清除。`, "刪除"))) return;
     setBusy(true);
-    const ok = await act("people/delete", { id: p.id, ok: "ok" }, "刪除了");
+    const ok = await act("people/delete", { id: p.id, ok: "ok" }, "刪除了，可以在「會員」最下面看到還剩幾天");
     setBusy(false);
     if (ok) go("/admin/people", "replace");
   };
@@ -51,7 +51,7 @@ export function Acts({ d }: { d: PersonOne }) {
           {off ? null : <ListRow icon="log-out-outline" title="請他重新登入" subtitle="每一款 App、每一台裝置都登出，資料不會動" onPress={() => later(`登出${p.name}的每一台裝置`, "people/signout", { id: p.id }, "都登出了")} line />}
           {boss ? <ListRow icon="git-merge-outline" title="和另一個帳號合併" subtitle="同一個人有兩個帳號時用" href={`/admin/merge?a=${encodeURIComponent(p.id)}`} line /> : null}
           {off ? null : <ListRow icon="ban-outline" title="停用這個帳號" subtitle="馬上登出，不能再登入；資料都留著，隨時可以恢復" onPress={() => setOpen("off")} line />}
-          <ListRow icon="trash-outline" iconColor="danger" title="永久刪除" subtitle="救不回來" onPress={() => void wipe()} />
+          <ListRow icon="trash-outline" iconColor="danger" title="刪除這個帳號" subtitle="期限內他自己登入可以恢復（職務不會）；過了就永久清除" onPress={() => void wipe()} />
         </View>
       )}
       {open === "roles" ? <RoleSheet who={p} roles={p.roles} onClose={() => setOpen("")} /> : null}

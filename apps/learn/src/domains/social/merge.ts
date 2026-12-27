@@ -16,6 +16,9 @@ export async function merged(b: Base, _from: string, to: string): Promise<void> 
   await write(b.db, [again(b, to), st(b.db, "DELETE FROM follows WHERE kind = 'channel' AND member_id = ?1 AND target_id = ?1", to), st(b.db, "DELETE FROM comment_blocks WHERE member_id = ?1 AND blocked_id = ?1", to)]);
 }
 export const split = async (b: Base, from: string): Promise<void> => void (await again(b, from).run());
+/** 刪除帳號、還在可以回來的期限內：他的留言先收起來（away），則數跟著少（按過的讚只是一個數字，照算）；回來就放回去。 */
+export const left = async (b: Base, id: string): Promise<void> => void (await write(b.db, [st(b.db, "UPDATE comments SET status = 'away' WHERE member_id = ? AND status = 'ok'", id), again(b, id)]));
+export const back = async (b: Base, id: string): Promise<void> => void (await write(b.db, [st(b.db, "UPDATE comments SET status = 'ok' WHERE member_id = ? AND status = 'away'", id), again(b, id)]));
 export const gone = async (b: Base, id: string): Promise<void> => void (await again(b, id, id).run());
 
 /** 還原備份以後：讚和留言的數字全部重新數一次（點閱、分享、訪客的讚照放回來的）。只改不對的那幾筆。 */

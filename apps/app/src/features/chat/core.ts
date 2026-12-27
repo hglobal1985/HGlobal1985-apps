@@ -135,7 +135,7 @@ export type Sec = ChatAs | false;
 export const secOf = (as: string | undefined): Sec => (as === "sec" || as?.startsWith("c-") ? (as as ChatAs) : false);
 
 // ── 首頁清單 ───────────────────────────────────────────────────
-export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null } & Pick<ChatHome, "desk" | "self">;
+export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null } & Pick<ChatHome, "desk" | "self" | "hidden">;
 /** 版本「隨機代號:次數」差幾次；代號不同（或沒有）回 null＝要重抓。 */
 export function verGap(have: string, got: string): number | null {
   const [a, b] = [have.split(":"), got.split(":")];

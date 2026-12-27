@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, EmptyState, ErrorView, Field, Press, Section, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, EmptyState, ErrorView, Field, GoneTag, Pill, Press, Section, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
 import type { ChatSearch } from "@shared/chat.ts";
 import { listTime, peerTitle, pieces, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
@@ -33,14 +33,14 @@ function Body({ sec }: { sec: Sec }) {
       {q && data?.people.length ? (
         <Section title="聊天對象">
           {data.people.map((r) => (
-            <Item key={r.peer.id} peer={r.peer} q={q} sub={r.text || r.peer.rankName || ""} onPress={() => to(`/chat/${r.id ?? r.peer.id}${sec ? `?as=${sec}` : ""}`)} />
+            <Item key={r.peer.id} peer={r.peer} hidden={r.hidden} q={q} sub={r.text || r.peer.rankName || ""} onPress={() => to(`/chat/${r.id ?? r.peer.id}${sec ? `?as=${sec}` : ""}`)} />
           ))}
         </Section>
       ) : null}
       {q && data?.msgs.length ? (
         <Section title="說過的話">
           {data.msgs.map((m) => (
-            <Item key={`${m.id}-${m.seq}`} peer={m.peer} q={q} sub={m.text} at={listTime(m.at)} mark onPress={() => to(withQuery(`/chat/${m.id}`, { find: q, at: m.seq, as }))} />
+            <Item key={`${m.id}-${m.seq}`} peer={m.peer} hidden={m.hidden} q={q} sub={m.text} at={listTime(m.at)} mark onPress={() => to(withQuery(`/chat/${m.id}`, { find: q, at: m.seq, as }))} />
           ))}
         </Section>
       ) : null}
@@ -54,7 +54,7 @@ function Body({ sec }: { sec: Sec }) {
     </View>
   );
 }
-function Item({ peer, q, sub, at, mark, onPress }: { peer: Parameters<typeof Face>[0]["peer"] & { center: Parameters<typeof peerTitle>[0]["center"] }; q: string; sub: string; at?: string; mark?: boolean; onPress: () => void }) {
+function Item({ peer, hidden, q, sub, at, mark, onPress }: { peer: Parameters<typeof Face>[0]["peer"] & { center: Parameters<typeof peerTitle>[0]["center"]; gone?: true }; hidden?: true; q: string; sub: string; at?: string; mark?: boolean; onPress: () => void }) {
   const { c, sp, sz } = useTheme();
   const hits = (t: string) =>
     pieces(t, q).map((p, i) => (
@@ -66,9 +66,13 @@ function Item({ peer, q, sub, at, mark, onPress }: { peer: Parameters<typeof Fac
     <Press label={`${peer.name}，${sub}`} onPress={onPress} squeeze="row" style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(64), paddingVertical: 6 }}>
       <Face peer={peer} size={44} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text bold lines={1}>
-          {mark ? peerTitle(peer) : hits(peerTitle(peer))}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text bold lines={1} style={{ flexShrink: 1 }}>
+            {mark ? peerTitle(peer) : hits(peerTitle(peer))}
+          </Text>
+          {peer.gone ? <GoneTag /> : null}
+          {hidden ? <Pill label="已隱藏" /> : null}
+        </View>
         <Text variant="callout" tone="muted" lines={mark ? 2 : 1}>
           {mark ? hits(sub) : sub}
         </Text>

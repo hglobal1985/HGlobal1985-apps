@@ -10,6 +10,7 @@ import { sendHooks } from "../hooks.ts";
 import { batch, drainOutbox, row, st } from "../lib/db.ts";
 import { safeText } from "../lib/errors.ts";
 import { keepLoginAvatars } from "../members/avatar.ts";
+import { purgeDue } from "../members/leave.ts";
 import { clean } from "./clean.ts";
 import { watchSite } from "./watch.ts";
 
@@ -32,7 +33,7 @@ const LIGHT: { name: string; every: number; run: (c: Ctx, t: Clock) => Promise<u
   { name: "watch", every: 5, run: (c) => (c.env.ENVIRONMENT === "production" ? watchSite(c) : Promise.resolve()) },
 ];
 /** 看時間做的。 */
-export const JOBS: Job[] = [{ name: "clean", slot: daily(3), run: clean }];
+export const JOBS: Job[] = [{ name: "clean", slot: daily(3), run: clean }, { name: "purge", slot: daily(4), run: purgeDue }];
 
 const TRIES = 3;
 /** 搶這一格：搶到才做。上一次做到一半斷掉的，十分鐘後可以重搶。 */

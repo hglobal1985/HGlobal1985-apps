@@ -16,7 +16,7 @@ import { esc, page, redirect } from "../src/lib/page.ts";
 import { rosterFetch } from "../src/roster/handler.ts";
 import { medalPng } from "./medal.ts";
 import { codeOf, fakeProviders, newApplePem, newSigningKey } from "./providers.ts";
-import { APPS, PEOPLE, renameUnits, seedExtras, seedLogins, seedRoster, seedWork } from "./seed.ts";
+import { APPS, PEOPLE, type SeedPerson, renameUnits, seedExtras, seedLogins, seedRoster, seedWork } from "./seed.ts";
 
 export type LocalOptions = {
   port: number;
@@ -30,6 +30,8 @@ export type LocalOptions = {
   units?: Record<string, string>;
   /** 後台「人」每一頁都放一兩件要處理的事（看畫面用）。 */
   busy?: boolean;
+  /** 多放幾位示範會員。 */
+  more?: SeedPerson[];
   /** 本機沒有的頭像、獎章圖去這裡拿（公開的圖）。 */
   images?: string;
 };
@@ -55,13 +57,14 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
   const roster = openD1({ folders: [folder("migrations-roster")], file: file("roster") });
   const vault = openD1({ folders: [folder("migrations-vault")], file: file("vault") });
   if (!roster.raw.prepare("SELECT 1 FROM persons LIMIT 1").get()) {
-    seedRoster(roster.raw);
+    const people = [...PEOPLE, ...(o.more ?? [])];
+    seedRoster(roster.raw, people);
     seedExtras(roster.raw);
     const inks = { Platinum: [150, 160, 175], Emerald: [40, 150, 95], Diamond: [70, 130, 200] } as const;
     for (const b of roster.raw.prepare("SELECT rank, image_key, width, height FROM badges").all() as { rank: keyof typeof inks; image_key: string; width: number; height: number }[])
       await files.put(b.image_key, medalPng(b.width, b.height, inks[b.rank]), { httpMetadata: { contentType: "image/png" } });
     renameUnits(roster.raw, o.units ?? {});
-    seedLogins(vault.raw, PEOPLE.filter((p) => p.registered !== false).flatMap((p) => [{ member: p.id, provider: "line" as const }, { member: p.id, provider: "google" as const, email: `${p.id}@example.com` }]));
+    seedLogins(vault.raw, people.filter((p) => p.registered !== false).flatMap((p) => [{ member: p.id, provider: "line" as const }, { member: p.id, provider: "google" as const, email: `${p.id}@example.com` }]));
     if (o.busy) seedWork(roster.raw, vault.raw);
   }
   const learn = o.learn ?? "http://localhost:8800";

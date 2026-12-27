@@ -25,6 +25,9 @@ export async function merged(b: Base, from: string, to: string): Promise<void> {
     // 釘選跟著留下的那一間。
     st(b.chat, `UPDATE chat_members SET pinned_at = COALESCE(pinned_at, (SELECT o.pinned_at FROM json_each(?1) j JOIN chat_members o ON o.conv_id = json_extract(j.value, '$[0]') AND o.sub = CASE WHEN chat_members.sub = ?3 THEN ?2 ELSE chat_members.sub END WHERE json_extract(j.value, '$[1]') = chat_members.conv_id))
       WHERE sub IN (SELECT value FROM json_each(?4)) AND conv_id IN (SELECT json_extract(value, '$[1]') FROM json_each(?1))`, JSON.stringify(join.map((x) => [x.f, x.t])), from, to, people),
+    // 接起來的兩間只要有一間沒有隱藏，就照常列。
+    st(b.chat, `UPDATE chat_members SET hidden_at = NULL WHERE hidden_at IS NOT NULL AND sub IN (SELECT value FROM json_each(?4)) AND EXISTS (SELECT 1 FROM json_each(?1) j JOIN chat_members o ON o.conv_id = json_extract(j.value, '$[0]') AND o.sub = CASE WHEN chat_members.sub = ?3 THEN ?2 ELSE chat_members.sub END
+      WHERE json_extract(j.value, '$[1]') = chat_members.conv_id AND o.last_at <> '' AND o.hidden_at IS NULL)`, JSON.stringify(join.map((x) => [x.f, x.t])), from, to, people),
     st(b.chat, `DELETE FROM chat_members WHERE sub IN (${EACH}) AND conv_id IN (${EACH})`, people, gone),
     // 對話那一列不可以刪（編號會被重新用到，接到別人的房間）：改成誰都不是。
     st(b.chat, `UPDATE chat_convs SET a_sub = '@gone:' || id, b_sub = '@gone' WHERE id IN (${EACH})`, gone),

@@ -1,14 +1,13 @@
-/** 停用、恢復、強制登出、刪除帳號。登入一起收掉，全部走 auth/logins.ts 的 endAll，不會漏一種。 */
+/** 停用、恢復、強制登出，還有刪除帳號要拿掉哪些東西（怎麼刪、怎麼回來在 leave.ts）。登入一起收掉，全部走 auth/logins.ts 的 endAll，不會漏一種。 */
+import { NEW_NAME } from "../../../../packages/shared/src/member.ts";
 import { endAll } from "../auth/logins.ts";
-import { rememberGone } from "../backup/store.ts";
+import type { Cell } from "../../../../packages/shared/src/backup-io.ts";
 import type { Ctx } from "../env.ts";
-import { cardsChanged, type Who, Work } from "../lib/changes.ts";
+import { cardsChanged, type Who } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
-import { both, event, note, row, rows, type Stmt, st } from "../lib/db.ts";
+import { both, event, note, row, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { TABLES } from "../tables.ts";
-import { unbindWork } from "./couples.ts";
-import { hookWork } from "./hooks.ts";
 import { mustPerson, type Person } from "./person.ts";
 
 /** 系統至少要有一位超級管理員，不然沒有人進得了後台。 */
@@ -16,9 +15,9 @@ export async function keepOneSuper(c: Ctx, member: string): Promise<void> {
   const r = await row<{ n: number }>(c.roster, "SELECT COUNT(DISTINCT r.member_id) AS n FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role = 'super_admin' AND r.member_id <> ? AND p.state = 'ok'", member);
   if (!r?.n) return fail(409, "last_super_admin", "系統至少要保留一位超級管理員，請先把角色交給其他人。");
 }
-const isSuperAdmin = (x: Person): boolean => x.roles.some((r) => r.role === "super_admin");
+export const isSuperAdmin = (x: Person): boolean => x.roles.some((r) => r.role === "super_admin");
 /** 別人的帳號才可以；自己的走自己的路。 */
-async function other(c: Ctx, id: string, who: Who): Promise<Person> {
+export async function other(c: Ctx, id: string, who: Who): Promise<Person> {
   if (id === who.by) return fail(409, "self", "不能停用或刪除自己的帳號");
   const x = await mustPerson(c, id);
   if (isSuperAdmin(x)) await keepOneSuper(c, id);
@@ -54,43 +53,19 @@ export async function signOutAll(c: Ctx, id: string, who: Who): Promise<{ member
   return { members: [id] };
 }
 
-/**
- * 刪除帳號：馬上生效。名字、電話、登入方式全部拿掉；同一個 LINE／Google 之後再來就是新會員。
- * 只留一列空殼（編號還在，紀錄才查得到「做過什麼」），和一份「刪除名單」：備份還原以後照著再刪一次。
- */
-export async function erase(c: Ctx, id: string, who: Who): Promise<{ members: string[] }> {
-  const x = who.by === id ? await mustPerson(c, id) : await other(c, id, who);
-  if (who.by === id && isSuperAdmin(x)) await keepOneSuper(c, id);
-  // 先解除夫妻：配偶的獎銜、編號要回到自己的；配偶會收到通知
-  const mate = x.mate ? await mustPerson(c, x.mate.id) : null;
-  if (mate) {
-    const w = new Work(c, "me.uncouple", who);
-    await unbindWork(w, x, mate);
-    await w.save();
-  }
-  // 以前併進來的空殼一起刪
-  const shells = (await rows<{ id: string }>(c.roster, "SELECT id FROM persons WHERE merged_into = ?", id)).map((p) => p.id);
-  const all = [id, ...shells];
-  const end = endAll(c, id, "deleted");
-  const files = (await rows<{ k: string | null }>(c.roster, "SELECT avatar_key AS k FROM persons WHERE id = ? UNION SELECT icon_key FROM social_links WHERE member_id = ?", id, id)).flatMap((f) => (f.k ? [f.k] : []));
-  await both(
-    c, "gone",
-    [...end.vault, ...goneWork("vault", all), ...all.map((m) => st("INSERT INTO deletions (id, member_id, state, at, due_at, done_at, by_id, app) SELECT ?1, ?2, 'done', ?3, ?3, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM deletions WHERE member_id = ?2 AND state = 'done')", newUuid(c.now.getTime()), m, c.at, who.by, who.app))],
-    [
-      // 通知舊接法的 App 要排在「用過哪款 App」刪掉以前
-      ...hookWork(c, [id], "member.deleted"), ...end.roster,
-      ...goneWork("roster", all), st("DELETE FROM persons WHERE merged_into = ?", id),
-      st(`UPDATE persons SET ${BLANK_PERSON} WHERE id = ?`, c.at, id), event(c, "deleted", id), note(c, who.by === id ? "me.gone" : "person.gone", id, who.by, who.app),
-    ],
-  );
-  // 刪除名單在檔案桶另外留一份：哪一天從舊備份放回來，照這份再刪一次
-  if (c.env.FILES) c.after(rememberGone(c, all));
-  if (files.length && c.env.FILES) c.after(c.env.FILES.delete(files));
-  return { members: mate ? [id, mate.p.id] : [id] };
+/** 空殼：編號和名字以外都清空。 */
+const EMPTY = {
+  state: "gone", short: null, avatar: null, avatar_key: null, avatar_from: null, country: null, identity: null, passed: 0, passed_by: null, system: null, system_text: null, unit: null, unit_text: null, rank_own: null, badge_set: null,
+  titles_json: "[]", founder: 0, since: null, number_unknown: 0, indexable: 0, invited_by: null, setup_at: null, notice_ver: null,
+};
+/** 名字留大家本來看到的那一個（display）：沒有本名的人，登入帳號帶來的信箱、電話不會留下來。 */
+export const BLANK_PERSON = `name = display, ${Object.entries(EMPTY).map(([k, v]) => `${k} = ${v === null ? "NULL" : typeof v === "number" ? v : `'${v}'`}`).join(", ")}, ver = ver + 1, updated_at = ?`;
+/** 同一件事，對象是備份檔裡的那一筆（backup/scrub.ts）。 */
+export function shellOf(p: Record<string, unknown>): Record<string, Cell> {
+  const [legal, name] = [String(p.legal_name ?? "").trim(), String(p.name ?? "").trim()];
+  const shown = p.registered === 0 ? name : legal || (!name || /.@.+\../.test(name) || /\d{8}/.test(name) ? NEW_NAME : [...name].slice(0, 30).join(""));
+  return { ...EMPTY, name: shown };
 }
-/** 空殼：只剩編號，什麼個人資料都沒有。 */
-const BLANK_PERSON = `state = 'gone', name = '已刪除的會員', short = NULL, legal_name = NULL, avatar = NULL, avatar_key = NULL, avatar_from = NULL, country = NULL, identity = NULL, passed = 0, passed_by = NULL,
-  system = NULL, system_text = NULL, unit = NULL, unit_text = NULL, rank_own = NULL, badge_set = NULL, titles_json = '[]', founder = 0, since = NULL, number_unknown = 0, indexable = 0, invited_by = NULL, setup_at = NULL, notice_ver = NULL, ver = ver + 1, updated_at = ?`;
 /** 照 tables.ts 登記的做法：整筆刪掉、那一欄清空，或留著。變更紀錄留著「做過什麼」，內容清掉。重做一次也沒關係（還原備份以後會再做一次）。 */
 export function goneWork(db: "roster" | "vault", members: readonly string[]): Stmt[] {
   const ids = JSON.stringify(members);

@@ -3,6 +3,7 @@
  * 檔案頁、清單、搜尋、動態牆、分享預覽卡、按讚留言都問它，不可以在別的地方另外寫判斷。
  */
 import { DEPOT, type LevelChoice, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
+import { awayOf } from "../../kernel/away.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse } from "../../kernel/db.ts";
@@ -42,6 +43,8 @@ export async function seesAll(b: Base, v: Viewer | null): Promise<boolean> {
  */
 export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: boolean; viewing?: boolean }, list: readonly Lock[], near?: ReadonlySet<string>): Promise<Eyes> {
   const v = who.viewer;
+  // 主人刪除帳號了（還在可以回來的期限內）：檔案都留著，但誰都看不到
+  const away = await awayOf(b);
   // 超級管理員用別人的身分看時，不算是主人本人：私密的一樣看不到。
   const own: Tier = who.viewing ? 3 : 4;
   const keeper = mayEdit(v, DEPOT);
@@ -49,7 +52,7 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   let unsure = !!who.unknown && others.length > 0;
   if (!v || !others.length) {
     const tier = (owner: string): Tier => (v && owner === v.id ? own : keeper && owner === DEPOT ? 4 : 0);
-    return { tier, unsure, can: (x, direct = false) => tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") };
+    return { tier, unsure, can: (x, direct = false) => !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link")) };
   }
   const high = await seesAll(b, v);
   const rules = new Map(others.filter((x) => x.level === "custom").map((x) => [x, ruleOf(x)]));
@@ -70,7 +73,7 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   };
   return {
     tier, unsure,
-    can: (x, direct = false) => tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") || (x.level === "custom" && allows(rules.get(x) ?? ruleOf(x), x.owner_id)),
+    can: (x, direct = false) => !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") || (x.level === "custom" && allows(rules.get(x) ?? ruleOf(x), x.owner_id))),
   };
 }
 export const eyesOf = (c: Ctx, list: readonly Lock[]): Promise<Eyes> => eyesFor(c, c, list);
@@ -100,6 +103,7 @@ export function whyNot(level: string, signedIn: boolean, owner = ""): string {
 export async function mustSee(c: Ctx, x: Lock, direct = false): Promise<Eyes> {
   const eyes = await eyesOf(c, [x]);
   if (eyes.can(x, direct)) return eyes;
+  if ((await awayOf(c)).has(x.owner_id)) return fail(410, "gone", "這個檔案的主人已經刪除帳號");
   if (eyes.unsure) return busy();
   return fail(c.viewer ? 403 : 401, "locked", whyNot(x.level, !!c.viewer, x.owner_id), { level: x.level });
 }

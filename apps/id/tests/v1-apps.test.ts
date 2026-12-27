@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { fakeR2, openD1 } from "../../../packages/devkit/src/index.ts";
+import { purge } from "../src/members/leave.ts";
 import { sendHooks } from "../src/hooks.ts";
 import { HOMEWORK_KEY, NO_OLD, type Phone } from "./old.ts";
 import { oldMembers, type OldMembers, type Someone } from "./old-members.ts";
@@ -73,7 +74,7 @@ test("繳作業、點餐的伺服器程式：接新的會員中心，每一位�
   old.end();
 });
 
-test("繳作業的伺服器收得到新會員中心的通知：改資料會重讀名字，刪除帳號會把他的東西全部刪掉", async (t) => {
+test("繳作業的伺服器收得到新會員中心的通知：改資料會重讀名字；刪除帳號先不說（回來才接得上），永久清除那一刻才把他的東西全部刪掉", async (t) => {
   const w = await world();
   t.mock.timers.enable({ apis: ["Date"], now: w.clock.now });
   const { webhook } = await load("homework-api/src/api.ts");
@@ -93,6 +94,9 @@ test("繳作業的伺服器收得到新會員中心的通知：改資料會重�
   assert.deepEqual(await send(), { sent: 1, failed: 0 });
   assert.deepEqual(rowsOf(DB, "SELECT member_id, stale FROM people"), [{ member_id: "newbie", stale: 1 }]);
   await (await as(w, "newbie", "homework")).ok("me/delete", { ok: "ok" });
+  assert.deepEqual(await send(), { sent: 0, failed: 0 });
+  assert.equal(rowsOf(DB, "SELECT member_id FROM people").length, 1);
+  await purge(w.ctx(), "newbie", { by: null, app: null });
   assert.deepEqual(await send(), { sent: 1, failed: 0 });
   assert.deepEqual(rowsOf(DB, "SELECT member_id FROM people"), []);
 });

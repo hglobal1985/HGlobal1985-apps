@@ -9,8 +9,10 @@ import { CHAT_PAGE, chatPreview } from "../../shared.ts";
 import { type BcMsg, msgsOf } from "./broadcast-in.ts";
 import { LIST } from "./people.ts";
 
-export type Line = { conv_id: number | null; peer_sub: string; unread: number; last_at: string; last_text: string; last_mine: number; pinned_at: string | null; /** 對方看過最後那一則了沒（只有角色的信箱才算）。 */ seen?: boolean };
-export const LINE = "conv_id, peer_sub, unread, last_at, last_text, last_mine, pinned_at";
+export type Line = { conv_id: number | null; peer_sub: string; unread: number; last_at: string; last_text: string; last_mine: number; pinned_at: string | null; /** 自己把它隱藏了；lost＝對方很久以前就刪除、名字也找不回來。 */ hidden_at?: string | null; /** 對方看過最後那一則了沒（只有角色的信箱才算）。 */ seen?: boolean };
+export const LINE = "conv_id, peer_sub, unread, last_at, last_text, last_mine, pinned_at, hidden_at";
+/** 清單上看得到的（沒有收起來）。每一句列清單、數未讀都要有。 */
+export const SHOWN = "hidden_at IS NULL";
 type Page = { list: Line[]; next: string | null };
 
 /** 往回看最近幾次群發；更早的，沒寫過訊息的人就不再列。 */
@@ -85,7 +87,7 @@ async function talkOf(b: Base, who: string, all: Cast[], i: number, part: Part, 
   const [at, id] = cut < 0 ? [top ?? "9", "~~"] : [from!.slice(0, cut), from!.slice(cut + 1)];
   const more = part === "talk" ? "AND last_at > ?6" : bc?.everyone ? "AND ?6 IS NOT NULL" : "AND EXISTS (SELECT 1 FROM chat_bc_to x WHERE x.bc = ?6 AND x.sub = m.peer_sub)";
   const got = await rows<Line>(
-    b.chat, `SELECT ${LINE} FROM chat_members m WHERE sub = ?1 AND last_at <> '' AND unread = 0 AND (last_at, peer_sub) < (?3, ?4) AND ${NEW("m.peer_sub")} ${more} ORDER BY last_at DESC, peer_sub DESC LIMIT ?5`,
+    b.chat, `SELECT ${LINE} FROM chat_members m WHERE sub = ?1 AND last_at <> '' AND ${SHOWN} AND unread = 0 AND (last_at, peer_sub) < (?3, ?4) AND ${NEW("m.peer_sub")} ${more} ORDER BY last_at DESC, peer_sub DESC LIMIT ?5`,
     who, newer(all, i), at, id, size + 1, part === "talk" ? (bc?.at ?? "") : (bc?.id ?? 0),
   );
   const last = got[size - 1];
@@ -97,7 +99,7 @@ async function restOf(b: Base, who: string, all: Cast[], i: number, _part: Part,
   const bc = all[i]!;
   const never = (sub: string) => `NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.sub = ?1 AND m.peer_sub = ${sub} AND m.last_at <> '')`;
   if (!bc.everyone) {
-    const got = await rows<{ sub: string }>(b.chat, `SELECT l.sub FROM chat_bc_to l WHERE l.bc = ?3 AND l.sub > ?4 AND ${never("l.sub")} AND ${NEW("l.sub")} ORDER BY l.sub LIMIT ?5`, who, newer(all, i), bc.id, from ?? "", size + 1);
+    const got = await rows<{ sub: string }>(b.chat, `SELECT l.sub FROM chat_bc_to l WHERE l.bc = ?3 AND l.sub > ?4 AND NOT EXISTS (SELECT 1 FROM chat_people p WHERE p.sub = l.sub AND p.gone_at IS NOT NULL) AND ${never("l.sub")} AND ${NEW("l.sub")} ORDER BY l.sub LIMIT ?5`, who, newer(all, i), bc.id, from ?? "", size + 1);
     return { list: got.slice(0, size).map((r) => line(r.sub)), next: got.length > size ? got[size - 1]!.sub : null };
   }
   const p = await b.roster.filter({ limit: Math.min(size, CHAT_PAGE), ...(from ? { after: from } : {}) });

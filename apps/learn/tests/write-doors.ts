@@ -151,6 +151,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "DELETE /people/:id/photos/:photo": [{ to: `/people/p1/photos/${x.face}`, can: `${EDITORS} owner` }, { to: `/people/p2/photos/${x.face}`, can: "nobody" }, { to: `/people/me/photos/${x.face}`, can: "owner" }],
   // ── 聊天：只有聊天室裡的人；群發只有有職務的人 ──
   "POST /chat/friends": { to: "/chat/friends", body: { id: "partner" }, can: "other helper editor desk chief hq boss" },
+  "POST /chat/hide": { to: "/chat/hide", body: { id: "partner", on: true }, can: "editor chief hq boss" },
   "POST /chat/tag": { to: "/chat/tag", body: { id: "newbie", tab: "friend", on: true }, can: MEMBERS },
   "POST /chat/open": { to: "/chat/open", body: { to: "partner" }, can: "editor chief hq boss" },
   "POST /chat/share": [

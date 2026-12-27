@@ -3,14 +3,17 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useMore } from "@kit/data";
 import { useStay } from "@kit/layers";
+import { useViewer } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
 import { Avatar, Button, Chips, EmptyState, ErrorView, Field, List, ListRow, Pill, Press, Select, SkeletonRows, Text } from "@kit/ui";
 import type { PersonRow } from "@shared/id-api.ts";
+import { isHq } from "@shared/member.ts";
 import { useForm } from "../../../account/data.ts";
 import { AdminScreen } from "../../screen.tsx";
 import { idMore } from "../data.ts";
 import { FilterSheet } from "./filter-sheet.tsx";
 import { bodyOf, countOf, type Filters, KIND_CHIPS, lineOf, marksOf, NONE, type SortKey, sorted, SORTS } from "./filters.ts";
+import { Leaving } from "./leaving.tsx";
 
 export default function People() {
   const { sp } = useTheme();
@@ -29,6 +32,7 @@ export default function People() {
   const { items, first, more, loading, fail, reload } = useMore<PersonRow, { items: PersonRow[]; next: string | null; total: number | null }>(idMore("people/list", bodyOf(f, level)), { fresh: 30 });
   // 排序要整份才準：後面的自己接著拿（一次 500 位）
   useEffect(() => more?.(), [more]);
+  const viewer = useViewer();
   const n = countOf(f);
   const wide = width >= 1100;
   return (
@@ -57,6 +61,7 @@ export default function People() {
           render={(p) => (wide ? <Wide p={p} /> : <Narrow p={p} />)}
         />
       )}
+      {viewer && isHq(viewer) ? <Leaving /> : null}
       {open ? <FilterSheet f={f} form={form} onChange={setF} onClose={() => setOpen(false)} /> : null}
     </AdminScreen>
   );

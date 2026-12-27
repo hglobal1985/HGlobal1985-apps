@@ -15,7 +15,7 @@ import { mustPerson, type Person } from "../members/person.ts";
 import { type Book, hglobalOf, pickName, placeBook } from "../members/place.ts";
 import { rankEnglish, shortRank } from "../members/rank-names.ts";
 import { missingFor } from "../members/save.ts";
-import { erase } from "../members/state.ts";
+import { erase } from "../members/leave.ts";
 import { isShown, lifeOf, valueOf } from "../members/view.ts";
 import type { Mine } from "./call.ts";
 

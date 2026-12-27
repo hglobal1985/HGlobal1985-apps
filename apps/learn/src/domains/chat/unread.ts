@@ -12,7 +12,7 @@ import { secretaries, supers } from "./hq.ts";
 import { lineUnread } from "./line-log.ts";
 import { peer1, signIn } from "./people.ts";
 
-const SUM = "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0";
+const SUM = "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0 AND hidden_at IS NULL";
 const sum = async (b: Base, who: string): Promise<number> => (await st(b.chat, SUM, who).all<{ n: number }>()).results[0]?.n ?? 0;
 const seesHq = async (b: Base, member: string): Promise<boolean> => (await secretaries(b)).some((x) => x.read && x.id === member) || (await supers(b)).includes(member);
 /** 自己負責的中心的信箱。總部的人看得到全部中心，但別的中心不算進紅點，不然永遠清不完。 */
@@ -42,7 +42,7 @@ async function enroll(c: Ctx): Promise<boolean> {
 }
 /** 最新一則還沒讀的。 */
 async function latest(c: Ctx, me: string): Promise<NoticePulse["say"]> {
-  const [x] = await rows<{ conv_id: number; peer_sub: string; last_text: string; last_at: string }>(c.chat, "SELECT conv_id, peer_sub, last_text, last_at FROM chat_members WHERE sub = ? AND unread > 0 ORDER BY last_at DESC LIMIT 1", me);
+  const [x] = await rows<{ conv_id: number; peer_sub: string; last_text: string; last_at: string }>(c.chat, "SELECT conv_id, peer_sub, last_text, last_at FROM chat_members WHERE sub = ? AND unread > 0 AND hidden_at IS NULL ORDER BY last_at DESC LIMIT 1", me);
   if (!x) return null;
   const peer = await peer1(c, x.peer_sub);
   return { id: x.conv_id, name: peer.name, avatar: peer.avatar, text: x.last_text, at: x.last_at };

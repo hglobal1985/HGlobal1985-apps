@@ -82,7 +82,7 @@ export async function knownAt(c: Ctx, at: Spot): Promise<Known[]> {
   });
   for (const { m } of ids) {
     const x = cards?.get(m);
-    if (x && !out.has(x.name)) out.set(x.name, { name: x.name, note: [x.center?.name, x.rankName].filter(Boolean).join("・"), avatar: x.avatar, m });
+    if (x && x.state !== "gone" && !out.has(x.name)) out.set(x.name, { name: x.name, note: [x.center?.name, x.rankName].filter(Boolean).join("・"), avatar: x.avatar, m });
   }
   return [...out.values()];
 }
@@ -109,7 +109,7 @@ export async function likers(c: Ctx): Promise<Likers> {
   const cards = list.length ? await c.roster.cards(list.map((r) => r.m)).catch(() => null) : null;
   const items = list.flatMap(({ m }) => {
     const x = cards?.get(m);
-    return x ? [{ id: x.id, name: x.name, avatar: x.avatar, note: [x.center?.name, x.rankName].filter(Boolean).join("・"), href: x.code ? `/${x.code}` : null }] : [];
+    return x && x.state !== "gone" ? [{ id: x.id, name: x.name, avatar: x.avatar, note: [x.center?.name, x.rankName].filter(Boolean).join("・"), href: x.code ? `/${x.code}` : null }] : [];
   });
   return { items, n: Math.max(0, (sum?.likes ?? 0) + (sum?.guests ?? 0)), guests: Math.max(0, sum?.guests ?? 0) };
 }

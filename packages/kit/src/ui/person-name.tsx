@@ -7,13 +7,15 @@ import { Pill } from "./pill.tsx";
 import { Press } from "./press";
 import { Text } from "./text.tsx";
 
-export type PersonLike = Pick<Card, "name"> & Partial<Pick<Card, "id" | "noName" | "avatar" | "rankName" | "badge" | "center" | "code" | "registered">>;
+export type PersonLike = Pick<Card, "name"> & Partial<Pick<Card, "id" | "noName" | "avatar" | "rankName" | "badge" | "center" | "code" | "registered">> & { /** 已經刪除帳號（只剩名字）。 */ gone?: true };
 /** 「紅寶石・中正中心」；都沒有是空字串。 */
 export const personNote = (p: PersonLike): string => [p.rankName, p.center?.name].filter(Boolean).join("・");
 export const personHref = (p: PersonLike): string | undefined => (p.id ? `/people/${p.code ?? p.id}` : undefined);
 
 /** 名字旁邊的小標籤：畫面上的名字是登入帳號的名稱（審核、名單、職務這些要看真名的地方才放）。 */
 export const NoNameTag = () => <Pill label="未填本名" tone="warning" />;
+/** 已經刪除帳號的人：名字照舊，旁邊放這個。 */
+export const GoneTag = () => <Pill label="已刪除" />;
 
 /** 只有字：`王示範 紅寶石・中正中心`，放不下時後面那段先縮。 */
 export function PersonName({ person, variant = "body", stacked: two }: { person: PersonLike; variant?: "body" | "headline" | "callout"; /** 兩行：名字在上、獎銜中心在下。 */ stacked?: boolean }) {
@@ -28,10 +30,10 @@ export function PersonName({ person, variant = "body", stacked: two }: { person:
   );
   return (
     <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "baseline", gap: stacked ? 0 : sp(6), minWidth: 0, flexShrink: 1 }}>
-      {person.noName ? (
+      {person.noName || person.gone ? (
         <View style={{ flexDirection: "row", flexWrap: big ? "wrap" : "nowrap", alignItems: "center", gap: sp(6), maxWidth: "100%" }}>
           <View style={{ flexShrink: 1, minWidth: 0 }}>{name}</View>
-          <NoNameTag />
+          {person.gone ? <GoneTag /> : <NoNameTag />}
         </View>
       ) : (
         name

@@ -32,7 +32,7 @@ export function Picker({ title, button, most, note, onDone, onClose }: PickerPro
   const key = useLate(q.trim());
   const list = useMore<ChatRow>(key ? null : withQuery("/chat", { tab: tab === "all" ? undefined : tab }));
   const found = useApi<ChatSearch>(key ? withQuery("/chat/search", { q: key }) : null, { keep: true });
-  const people = (key ? (found.data?.people ?? []) : [...((list.first as { pins?: ChatRow[] } | undefined)?.pins ?? []), ...list.items]).map((r) => r.peer).filter((p) => !p.id.startsWith("@"));
+  const people = (key ? (found.data?.people ?? []) : [...((list.first as { pins?: ChatRow[] } | undefined)?.pins ?? []), ...list.items]).map((r) => r.peer).filter((p) => !p.id.startsWith("@") && !p.gone);
   const all = people.length > 0 && people.every((p) => picked.has(p.id));
   const toggle = (some: ChatPeer[], on: boolean) => {
     const next = new Map(picked);
