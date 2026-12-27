@@ -9,7 +9,7 @@ import { canPage } from "@shared/pages/index.ts";
 import type { NoticePrefs, PushDevice, PushTest } from "@shared/talk.ts";
 import { agoText } from "@shared/time.ts";
 import { InstallCard } from "@/shell/install/card.tsx";
-import { PUSH_SAY, pushOs, thisDevice } from "./push";
+import { howToUnblock, PUSH_SAY, pushOs, thisDevice } from "./push";
 import { CHECK } from "./push-check.ts";
 import { usePush } from "./use-push.ts";
 
@@ -100,7 +100,7 @@ function ThisDevice({ onChange }: { onChange: () => void }) {
       <SwitchRow icon={state === "on" ? "notifications" : "notifications-outline"} label="這一台的通知" sub="每支手機、每台電腦各自打開" value={state === "on"} disabled={busy || !can} onChange={flip} />
       {state ? (
         <View style={{ borderRadius: 12, padding: sp(12), backgroundColor: can ? c.surfaceMuted : c.warningSoft }}>
-          <Text variant="callout">{PUSH_SAY[state]}</Text>
+          <Text variant="callout">{state === "denied" ? `之前選過「不允許」，要請你自己打開：${howToUnblock().join("；")}。` : PUSH_SAY[state]}</Text>
         </View>
       ) : null}
       {state === "on" ? <Button variant="secondary" icon="notifications-outline" label="傳一則測試通知給我" fullWidth loading={testing} onPress={() => void run()} /> : null}

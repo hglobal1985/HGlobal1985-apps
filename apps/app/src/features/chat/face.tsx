@@ -12,7 +12,7 @@ export function Face({ peer, size = 52, bell, pinned, href, fixed }: { peer: Pic
   const corner = { position: "absolute", width: dot, height: dot, borderRadius: dot, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: c.surface } as const;
   return (
     <View style={{ width: px, height: px }}>
-      {peer.id === HQ_ID ? <Round icon="business" px={px} /> : <Avatar name={peer.name} src={peer.avatar} badge={peer.badge} size={size} href={href} fixed={fixed} />}
+      {peer.id === HQ_ID ? <HqMark px={px} /> : <Avatar name={peer.name} src={peer.avatar} badge={peer.badge} size={size} href={href} fixed={fixed} />}
       {bell === undefined ? null : (
         <View aria-label={bell ? "對方有開手機通知" : "對方還沒開手機通知"} style={[corner, { left: -3, bottom: -3, backgroundColor: bell ? c.success : c.track }]}>
           <Icon fixed name={bell ? "notifications" : "notifications-off"} size={dot * 0.62} color={bell ? c.textOnAccent : c.textMuted} />
@@ -28,12 +28,25 @@ export function Face({ peer, size = 52, bell, pinned, href, fixed }: { peer: Pic
     </View>
   );
 }
-/** 不是某個人的（寰宇總部、AI助理）：淡綠圓底加圖示。 */
-export function Round({ icon, px }: { icon: "business" | "megaphone" | "chatbubbles" | "clipboard" | "logo-buffer"; px: number }) {
+/**
+ * 寰宇總部：官方標誌（圖從 apps/homework-app/assets/hg-logo.png 縮小；推播通知用的是同一張的白底版 hq-push.png）。
+ * 白色圓底是標誌本身的底色，每一款佈景都一樣。speaker＝「寰宇總部廣播系統」，右下角多一個小喇叭。
+ */
+export function HqMark({ px, speaker }: { px: number; speaker?: boolean }) {
   const { c } = useTheme();
+  const dot = Math.round(px * 0.4);
   return (
-    <View style={{ width: px, height: px, borderRadius: px, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
-      <Icon fixed name={icon} size={px * 0.5} color={c.accentText} />
+    <View style={{ width: px, height: px }}>
+      <View style={{ width: px, height: px, borderRadius: px, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: "#FFFFFF", padding: px * 0.07 }}>
+        <View style={{ flex: 1 }}>
+          <Img src="/chat/hq.webp" w={px} fill fit="contain" clear eager alt="" fallback="none" />
+        </View>
+      </View>
+      {speaker ? (
+        <View style={{ position: "absolute", right: -3, bottom: -3, width: dot, height: dot, borderRadius: dot, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: c.surface, backgroundColor: c.accent }}>
+          <Icon fixed name="megaphone" size={dot * 0.58} color={c.textOnAccent} />
+        </View>
+      ) : null}
     </View>
   );
 }

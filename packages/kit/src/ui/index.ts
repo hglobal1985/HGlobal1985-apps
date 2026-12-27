@@ -77,5 +77,7 @@ export { saveFile, saveMade } from "./save-file";
 export { saveImage, saveImages } from "./save-image";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { useSwipe } from "./use-swipe.ts";
+export { SlideRow, type SlideAct, type SlideRowProps } from "./slide-row";
+export { SlideTools } from "./slide-tools.tsx";
 export { usePinch } from "./use-pinch.ts";
 export { Fab } from "./fab.tsx";

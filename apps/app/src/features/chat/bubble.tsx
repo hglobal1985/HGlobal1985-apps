@@ -85,8 +85,9 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
       {...({ dataSet: { k }, onContextMenu: (e: { preventDefault: () => void }) => (e.preventDefault(), picking || menu()) } as object)}
       style={[{ flexDirection: mine ? "row-reverse" : "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: first ? 12 : 3 }, flash ? { backgroundColor: "rgba(0,0,0,0.12)" } : null, noSelect(desk) as object]}
     >
-      {mine ? null : <View style={{ width: sz(38), alignSelf: "flex-start" }}>{first ? <Face peer={peer} size={36} href={peer.id.startsWith("@") ? undefined : `/people/${peer.id}`} /> : null}</View>}
-      <View style={{ maxWidth: "72%", alignItems: mine ? "flex-end" : "flex-start", ...(desk ? { maxWidth: 560 } : {}) }}>
+      {mine ? null : <View style={{ width: sz(38), flexShrink: 0, alignSelf: "flex-start" }}>{first ? <Face peer={peer} size={36} href={peer.id.startsWith("@") ? undefined : `/people/${peer.id}`} /> : null}</View>}
+      {/* 一定要縮得下去：旁邊還有頭像和時間，窄的視窗不讓的話整列會跑到畫面外面。 */}
+      <View style={{ flexShrink: 1, minWidth: 0, maxWidth: desk ? 560 : "72%", alignItems: mine ? "flex-end" : "flex-start" }}>
         <Pressable
           ref={box}
           {...press}
@@ -119,7 +120,7 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
       ) : out ? (
         <Spinner size={14} color={colors.side} />
       ) : (
-        <View style={{ alignSelf: "stretch", justifyContent: "flex-end", alignItems: mine ? "flex-end" : "flex-start", paddingBottom: 1 }}>
+        <View style={{ flexShrink: 0, alignSelf: "stretch", justifyContent: "flex-end", alignItems: mine ? "flex-end" : "flex-start", paddingBottom: 1 }}>
           {pick === "off" && !m.recalled && !m.file?.gone && (m.kind !== "text" || link) ? (
             <View style={{ flex: 1, justifyContent: "center", paddingVertical: 4 }}>
               <Press label="分享" onPress={() => acts.share(m)} hitSlop={8} style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.pill }}>

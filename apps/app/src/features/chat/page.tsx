@@ -1,25 +1,24 @@
 /** 聊天首頁：寰宇總部、AI助理、釘選的、每一個對話。/chat?tab=notices＝通知，/chat?as=sec＝總部信箱（秘書）。 */
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPage, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
-import { HELPER_NAME, HQ_BOX_NAME, type BcAccess, type ChatHelper, type ChatRow, type ChatSort, type ChatTab } from "@shared/chat.ts";
+import { HELPER_NAME, HQ_BOX_NAME, type BcAccess, type ChatHelper, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
 import { Bell } from "@/shell/tab-right.tsx";
 import { listTime } from "./core.ts";
-import { Helper, Round } from "./face.tsx";
+import { Helper, HqMark } from "./face.tsx";
 import { homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
 import { ConvRow, ROW, RowFrame } from "./row.tsx";
 import { Tabs } from "./tabs.tsx";
 
 const Notices = lazyPage(() => import("@/features/notices/page"));
 const Search = lazyPart(() => import("./search"));
-const TagSheet = lazyPart(() => import("./tag-sheet"));
 const PushAsk = lazyPart(() => import("@/features/notices/push-ask"));
 
 export default still(function ChatPage() {
@@ -51,10 +50,8 @@ function Home({ sec }: { sec: boolean }) {
   const [tab, setTab] = useStay<ChatTab>("tab", "all");
   const [sort, setSort] = useStay<ChatSort>("sort", "new");
   const [finding, setFinding] = useState(false);
-  const [held, setHeld] = useState<ChatRow | null>(null);
   const key = homeKey(sec ? "sec" : "me", tab, sort);
   const { h, fail, more } = useHome(key);
-  const onLong = useCallback((r: ChatRow) => setHeld(r), []);
   const top = tab === "all" && sort === "new" ? h?.top : null;
   const pins = h?.pins ?? [];
   const items = h ? [...pins, ...h.items] : [];
@@ -112,12 +109,11 @@ function Home({ sec }: { sec: boolean }) {
             }
             empty={top ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "按右上角「加好友」，掃對方的條碼就可以開始聊" : undefined} />}
             footer={more ? <LoadingRow /> : null}
-            render={(r, i) => <ConvRow row={r} sec={sec} onLong={sec ? undefined : onLong} last={i === items.length - 1} />}
+            render={(r, i) => <ConvRow row={r} sec={sec} tools={!sec} last={i === items.length - 1} />}
           />
         </View>
       )}
       {finding ? <Search sec={sec} onClose={() => setFinding(false)} /> : null}
-      {held ? <TagSheet row={held} onClose={() => setHeld(null)} /> : null}
     </Screen>
   );
 }
@@ -128,7 +124,7 @@ function Send() {
 }
 function Box() {
   const { sz } = useTheme();
-  return <Round icon="megaphone" px={sz(52)} />;
+  return <HqMark px={sz(52)} speaker />;
 }
 const EMPTY: Record<ChatHelper["key"], string> = { comment: "有人留言或回覆你，會在這裡告訴你", task: "報名結果、要你處理的事，會在這裡告訴你", line: "從官方 LINE 存好的連結都在這裡" };
 function HelperRow({ x, last }: { x: ChatHelper; last?: boolean }) {
