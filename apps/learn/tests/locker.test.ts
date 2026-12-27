@@ -56,7 +56,7 @@ test("六種「誰看得到」：每一種人看到的都不一樣", async () =>
   assert.equal((await w.as("consumer").get(`/locker/rule?file=${of.custom}`)).status, 403);
 });
 
-test("【永久】寰宇創辦人：不管怎麼傳、畫面送什麼，一律「寰宇白金以上」，誰都不能改", async () => {
+test("【永久】寰宇系統創辦人：不管怎麼傳、畫面送什麼，一律「寰宇白金以上」，誰都不能改", async () => {
   const w = await start();
   for (const level of ["public", "private", "link", undefined]) assert.equal((await w.add("founder", `${level}.pdf`, level ? { level } : {})).level, "platinum");
   const link = await w.as("founder").post("/locker/links", { url: "https://example.com/a", level: "public" });

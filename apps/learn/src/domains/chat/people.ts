@@ -184,13 +184,13 @@ async function whoIs(c: Ctx, text: string): Promise<string> {
   return members[0] ?? fail(404, "no_member", "找不到這位會員，請確認編號有沒有打錯");
 }
 
-/** 寰宇創辦人加好友只限鑽石以上（杜杜龍 2026-12-18 永久特別設定）。只管「主動加好友」，本來就有關係的照常能聊。 */
+/** 寰宇系統創辦人加好友只限鑽石以上（杜杜龍 2026-12-18 永久特別設定）。只管「主動加好友」，本來就有關係的照常能聊。 */
 async function founderGate(c: Ctx, him: Card): Promise<void> {
   const me = c.self;
   if (!him.founder || me.founder || isSuper(me)) return;
   const steps = await ranksOf(c);
   const need = steps.find((s) => s.code === "Diamond" || s.name === "鑽石")?.level ?? Infinity;
-  if (me.rankLevel < need) fail(403, "founder_diamond_only", `${him.name}是寰宇創辦人，只開放「鑽石」以上獎銜的夥伴主動加好友；你目前的獎銜還沒達到鑽石，所以不能加好友。`);
+  if (me.rankLevel < need) fail(403, "founder_diamond_only", `${him.name}是寰宇系統創辦人，只開放「鑽石」以上獎銜的夥伴主動加好友；你目前的獎銜還沒達到鑽石，所以不能加好友。`);
 }
 export type FriendState = { peer: ChatPeer; /** 已經是好友。 */ friend: boolean; /** 可以直接聊天。 */ can: boolean; me: boolean };
 

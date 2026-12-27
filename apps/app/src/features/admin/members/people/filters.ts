@@ -1,6 +1,6 @@
 /** 會員清單的篩選和排序（純計算，測試看 tests/members-admin.test.ts）。 */
 import type { GonePerson, PersonRow } from "@shared/id-api.ts";
-import { KIND_LABEL, type MemberKind, ROLE_CODES, ROLE_LABEL, type RoleCode } from "@shared/member.ts";
+import { FOUNDER_LABEL, KIND_LABEL, type MemberKind, ROLE_CODES, NO_END, ROLE_LABEL, type RoleCode } from "@shared/member.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import { levelOf } from "../../../account/profile/rows.ts";
 
@@ -10,7 +10,7 @@ export const NONE: Filters = { text: "", kind: "", unit: "", system: "", role: "
 
 export const KIND_CHIPS = [{ key: "" as const, label: "全部" }, ...(["partner", "consumer", "outsider"] as const).map((k) => ({ key: k, label: KIND_LABEL[k] }))];
 export const ONLY_CHIPS: { key: Only; label: string }[] = [
-  { key: "waiting", label: "正在等審核" }, { key: "legacy", label: "從來沒按過審核" }, { key: "coupled", label: "有綁定夫妻" }, { key: "founder", label: "創辦人" }, { key: "off", label: "已停用" },
+  { key: "waiting", label: "正在等審核" }, { key: "legacy", label: "從來沒按過審核" }, { key: "coupled", label: "有綁定夫妻" }, { key: "founder", label: FOUNDER_LABEL }, { key: "off", label: "已停用" },
 ];
 export const LACK_CHIPS = [
   { key: "name", label: "沒填本名" }, { key: "setup", label: "基本資料沒填完" }, { key: "number", label: "沒有會員編號" }, { key: "center", label: "沒有中心" }, { key: "rank", label: "沒有獎銜" },
@@ -52,13 +52,13 @@ export type Mark = { label: string; tone: "warning" | "danger" | "gold" | "muted
 /** 右邊的小膠囊：職務、停用、等審核。 */
 export const marksOf = (p: PersonRow): Mark[] => [
   ...(p.state === "off" ? [{ label: "已停用", tone: "danger" as const }] : []),
-  ...(p.founder ? [{ label: "創辦人", tone: "gold" as const }] : []),
+  ...(p.founder ? [{ label: FOUNDER_LABEL, tone: "gold" as const }] : []),
   ...[...new Set(p.roles.map((r) => r.role))].map((r) => ({ label: ROLE_LABEL[r], tone: "accent" as const })),
   ...(p.noName ? [{ label: "未填本名", tone: "warning" as const }] : []),
   ...(p.registered && !p.setup && !p.noName ? [{ label: "資料沒填完", tone: "warning" as const }] : []),
 ];
-/** 已刪除的會員那一行：誰刪的、哪一天、還剩幾天。 */
+/** 已刪除的會員那一行：誰刪的、哪一天、還剩幾天（不限天數的不寫幾天）。 */
 export const leftLine = (p: GonePerson, now = Date.now()): string => {
   const days = Math.max(0, Math.ceil((Date.parse(p.until) - now) / 86_400_000));
-  return `${days ? `還剩 ${days} 天` : "今天就會永久清除"}\n${p.self ? "自己刪除" : "管理員刪除"}・${dayText(twDay(Date.parse(p.at))).slice(5)}`;
+  return `${p.until >= NO_END ? "資料鎖著，不限天數" : days ? `還剩 ${days} 天` : "今天就會永久清除"}\n${p.self ? "自己刪除" : "管理員刪除"}・${dayText(twDay(Date.parse(p.at))).slice(5)}`;
 };

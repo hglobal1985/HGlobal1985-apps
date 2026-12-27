@@ -46,7 +46,7 @@ async function quotaLines(b: Base, o: Owner, used: number): Promise<string[]> {
   const sum = q.gb === null ? ["🔒 目前的獎銜還不能使用雲端檔案"] : q.gb === 0 ? ["💾 總容量不限", `📦 已使用${size(used)}`] : [`💾 總容量${space(q.gb)}`, `📦 已使用${size(used)}（${percent(used, total) || "0%"}）`, `✨ 剩餘${size(Math.max(0, total - used))}`];
   // 照獎銜本來應該有多少：另外指定的、創辦人的也算出來，才看得出多給了多少。
   const own = quotaByRank(tiers, bonus, levelOf, { level: o.card.rankLevel, since: o.card.since, today: twDay(b.ms) });
-  const extra = q.from === "founder" ? "不限（寰宇創辦人）" : q.from !== "given" ? "無" : q.gb === 0 ? "不限（特別指定）" : own.gb && q.gb! > own.gb ? `+${space(q.gb! - own.gb)}（特別指定）` : `特別指定 ${space(q.gb!)}`;
+  const extra = q.from === "founder" ? "不限（寰宇系統創辦人）" : q.from !== "given" ? "無" : q.gb === 0 ? "不限（特別指定）" : own.gb && q.gb! > own.gb ? `+${space(q.gb! - own.gb)}（特別指定）` : `特別指定 ${space(q.gb!)}`;
   const from = ["🏅 獎銜", `${o.card.rankName ?? "未取得"}｜${own.gb === null ? "0GB" : own.base ? space(own.base) : "不限"}`, "⭐ 年資", `${own.level ?? 0}年｜${space(own.bonus ?? 0)}`, "🎁 加碼容量", extra];
   const ladder = tiers.flatMap((t) => (levelOf(t.rank) === undefined ? [] : [{ gb: t.gb, level: levelOf(t.rank)!, name: steps.find((s) => s.code === t.rank)!.name }])).sort((a, z) => a.level - z.level);
   const next = q.from === "rank" && q.gb !== 0 ? ladder.find((t) => t.level > (levelOf(q.rank ?? "") ?? 0)) : q.from === "none" ? ladder[0] : undefined;

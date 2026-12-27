@@ -2,7 +2,7 @@
 import { devices } from "../auth/session.ts";
 import { link, myLogins, unlink } from "../auth/identity.ts";
 import type { Provider } from "../auth/providers.ts";
-import { type Row, Work } from "../lib/changes.ts";
+import { Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
 import { batch, row, rows, st } from "../lib/db.ts";
 import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
@@ -89,17 +89,10 @@ export const PEOPLE_ROUTES: Routes = {
     const image = (c.req.headers.get("content-type") ?? "").startsWith("image/");
     return saved(c, image ? await avatarSave(c, x, new Uint8Array(await c.req.arrayBuffer()), self(c), "person.save") : await avatarBack(c, x, c.body.use === "login" ? "login" : "none", self(c), "person.save"), member);
   }),
-  "people/founder": me(async (c) => {
-    superOnly(c);
-    const x = await mustPerson(c, id(c));
-    const w = new Work(c, "person.founder", self(c));
-    if (w.set(x.p.id, "persons", { id: x.p.id }, x.p as unknown as Row, { founder: c.body.on === true ? 1 : 0 })) w.touch(x.p.id, "founder");
-    return saved(c, await w.save(), x.p.id);
-  }),
   "people/off": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), turnOff(c, id(c), str(c.body.why, 200) || null, self(c)))),
   "people/on": me(async (c) => (hqOnly(c), turnOn(c, id(c), self(c)))),
   "people/signout": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), signOutAll(c, id(c), self(c)))),
-  /** 刪除：畫面要先請他打 ok。幾天內他回來會全部恢復（職務除外），過了才永久清除。 */
+  /** 刪除：畫面要先請他打 ok。他回來會全部恢復（職務除外）；有設天數的，過了才永久清除。 */
   "people/delete": me(async (c) => (hqOnly(c), sure(c), notAbove(c, await mustPerson(c, id(c))), erase(c, id(c), self(c)))),
   /** 刪除了、還沒永久清除的人。 */
   "people/leaving": me(async (c) => (hqOnly(c), { list: await leavingList(c) })),

@@ -167,8 +167,16 @@ async function keepPreview() {
   // 壓成一個提交合併的，提交不在歷史裡：把預覽版的修改反過來套看看，套得上＝內容都已經在 main。
   if (rec.branch) ok(`git fetch -q origin ${rec.branch}`);
   if (ok(`b=$(git merge-base ${rec.sha} HEAD) && git diff --binary $b ${rec.sha} | git apply --reverse --check`)) return null;
+  // 放過預覽以後又改過才合併的，上面那樣比不出來：看之後合併的每一個 PR，裡面有沒有包含預覽的那個提交。
+  for (const n of mergedAfter(rec.sha)) if (ok(`git fetch -q origin refs/pull/${n}/head && git merge-base --is-ancestor ${rec.sha} FETCH_HEAD`)) return null;
   console.log(`還沒上線的預覽版（${rec.branch}）繼續留著。`);
   return rec;
+}
+
+/** 預覽版分出來以後，合併進來的 PR 編號（標題最後的「(#123)」），最近的二十個。 */
+function mergedAfter(sha) {
+  if (!ok(`git merge-base ${sha} HEAD`)) return [];
+  return [...sh(`git log --format=%s -20 $(git merge-base ${sha} HEAD)..HEAD`).matchAll(/\(#(\d+)\)$/gm)].map((m) => m[1]);
 }
 
 /** 這段提交的標題，用「｜」隔開（給「換回上一版」那一頁和預覽版的橫幅看）。 */

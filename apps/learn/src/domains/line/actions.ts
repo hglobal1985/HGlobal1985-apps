@@ -47,7 +47,7 @@ async function who(p: Press): Promise<LineMessage[]> {
   if (rec.line_id !== p.line) return [say("只有傳這些檔案的 LINE 帳號可以設定。")];
   if (rec.undone_at) return [say("這一批已經收回了，不用設定。")];
   const owner = await ownerOf(b, rec.member_id);
-  // 寰宇創辦人的固定「寰宇白金以上」，按了什麼都不改。
+  // 寰宇系統創辦人的固定「寰宇白金以上」，按了什麼都不改。
   if (owner.card.founder) return [say("這一批固定開放給寰宇白金以上，不用設定。")];
   const level = q.get("l");
   if (!isLevel(level) || level === "custom" || level === "platinum") return [say("這個選項請到網頁或 App 設定：打開雲端檔案，點檔案選「誰看得到」。")];

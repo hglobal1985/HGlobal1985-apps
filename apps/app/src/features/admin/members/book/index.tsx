@@ -15,7 +15,7 @@ import { Two } from "../two.tsx";
 import { NameSheet } from "./name-sheet.tsx";
 import { Tools } from "./sheet-tools.tsx";
 
-const LACK = [{ key: "", label: "全部" }, { key: "avatar", label: "沒有大頭照" }, { key: "titles", label: "沒有傳統職業" }, { key: "rank", label: "沒有獎銜" }, { key: "center", label: "沒有中心" }, { key: "non_amway", label: "非安麗" }] as const;
+const LACK = [{ key: "", label: "全部" }, { key: "avatar", label: "沒有大頭照" }, { key: "titles", label: "沒有傳統職業" }, { key: "rank", label: "沒有獎銜" }, { key: "center", label: "沒有中心" }, { key: "non_amway", label: "訪客" }] as const;
 type Lack = (typeof LACK)[number]["key"];
 export default function Book() {
   const { id } = useLocalSearchParams<{ id?: string }>();

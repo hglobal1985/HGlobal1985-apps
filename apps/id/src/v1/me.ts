@@ -3,6 +3,7 @@
  * 哪一款 App 讀哪一欄、和舊的差在哪，記在 docs/new/notes/會員中心舊接法.md。
  * 兩款都沒有讀的（每一欄的更新時間、欄位說明、獎章圖）不做：欄位留著、內容是 null，或直接不列。
  */
+import { IDENTITY_LABEL } from "../../../../packages/shared/src/id-api.ts";
 import { ROLE_LABEL } from "../../../../packages/shared/src/member.ts";
 import { fail } from "../lib/errors.ts";
 import { dropCookie } from "../lib/http.ts";
@@ -88,7 +89,7 @@ export const sharedWith = (x: Person): string | null => (x.mate && x.dist.rank_m
 /** GET /amway/field-definitions：只給獎銜的選項（由低到高）。其他欄位沒有 App 在讀。 */
 export async function amwayFields(x: Mine): Promise<Response> {
   const options = [...(await placeBook(x.c)).ranks.values()].filter((r) => r.active).map((r) => ({ value: r.code, label: r.name, short_label: shortRank(r.name), label_en: rankEnglish(r.code) }));
-  return Response.json({ enabled_label: "我是Amway會員", non_amway_label: "非安麗會員", fields: [{ key: "rank", label: "獎銜", type: "select", options }] }, { headers: { "cache-control": "private, max-age=300" } });
+  return Response.json({ enabled_label: "我是Amway會員", non_amway_label: IDENTITY_LABEL.non_amway, fields: [{ key: "rank", label: "獎銜", type: "select", options }] }, { headers: { "cache-control": "private, max-age=300" } });
 }
 
 /** GET /vocab/suggestions?pool=&q=：中心、系統的清單以組織為準，其他是打字提示的詞庫。 */

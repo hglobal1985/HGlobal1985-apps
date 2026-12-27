@@ -42,7 +42,7 @@ const tiles = (list: Tile[], size: "xs" | "md"): Part => ({
 /** 存好以後那一張：稱呼和鼓勵、存了幾個、要不要上架、開放給誰看、收回。 */
 export function savedCard(o: {
   undo: string; kinds: string[]; days: number; greet: string; lines: string[]; offers: Offer[]; center: string;
-  /** 問要給誰看（now＝他自己設過預設，寫出現在是什麼）；fixed＝固定的，只說不問（寰宇創辦人）。 */
+  /** 問要給誰看（now＝他自己設過預設，寫出現在是什麼）；fixed＝固定的，只說不問（寰宇系統創辦人）。 */
   who: { now?: LockerLevel } | { fixed: LockerLevel; badge: string | null };
 }): LineMessage {
   const body: Part[] = [text(o.greet, { size: "md", color: INK }), ...o.lines.map((t) => bold(t))];

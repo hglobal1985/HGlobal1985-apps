@@ -27,7 +27,7 @@ function Page() {
   );
 }
 
-/** 有會員編號＝專屬連結；還沒填編號的先請他填；非安麗會員沒有邀請碼，分享網站就好。 */
+/** 有會員編號＝專屬連結；還沒填編號的先請他填；訪客（無安麗會員）沒有邀請碼，分享網站就好。 */
 function MyLink() {
   const viewer = useViewer();
   const { profile } = useProfile();

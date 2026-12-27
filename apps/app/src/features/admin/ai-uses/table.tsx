@@ -41,9 +41,9 @@ export function Table({ uses, ranks, rules, set }: { uses: Col[]; ranks: AiUsesV
         </Row>
       ) : null}
       <Head>其他人</Head>
-      <Row name="消費者、非安麗">{uses.map((u) => cell(u, "消費者、非安麗", rules[u.key].others, (others) => set(u.key, { ...rules[u.key], others })))}</Row>
-      <Row name="還沒登入的訪客" line>
-        {uses.map((u) => cell(u, "還沒登入的訪客", rules[u.key].guest, (guest) => set(u.key, { ...rules[u.key], guest })))}
+      <Row name="消費者、訪客">{uses.map((u) => cell(u, "消費者、訪客", rules[u.key].others, (others) => set(u.key, { ...rules[u.key], others })))}</Row>
+      <Row name="還沒登入的人" line>
+        {uses.map((u) => cell(u, "還沒登入的人", rules[u.key].guest, (guest) => set(u.key, { ...rules[u.key], guest })))}
       </Row>
     </Card>
   );

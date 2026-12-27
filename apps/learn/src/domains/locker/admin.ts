@@ -67,7 +67,7 @@ export async function lockerStats(c: Ctx): Promise<LockerStats> {
 export async function giveQuota(c: Ctx): Promise<{ undo: UndoInfo }> {
   const b = await c.body<{ member?: unknown; gb?: unknown; note?: unknown }>();
   const card = (typeof b.member === "string" && (await c.roster.card(b.member))) || notFound("這位會員");
-  if (card.founder) return fail(400, "founder", "寰宇創辦人的容量固定不限");
+  if (card.founder) return fail(400, "founder", "寰宇系統創辦人的容量固定不限");
   const gb = b.gb === null ? null : typeof b.gb === "number" && b.gb >= 0 && b.gb <= 1_048_576 ? b.gb : fail(400, "bad_gb", "請填 0 以上的數字（0＝不限）");
   const note = typeof b.note === "string" ? b.note.trim().slice(0, 100) : "";
   const was = await row<{ quota_gb: number | null; quota_note: string }>(c.db, "SELECT quota_gb, quota_note FROM lockers WHERE member_id = ?", card.id);

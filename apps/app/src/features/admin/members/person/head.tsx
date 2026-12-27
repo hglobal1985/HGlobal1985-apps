@@ -4,7 +4,7 @@ import { setViewAs, useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Avatar, Button, Card, Icon, NoNameTag, personHref, Pill, Press, Text } from "@kit/ui";
 import type { PersonOne } from "@shared/id-api.ts";
-import { isSuper, KIND_LABEL, ROLE_LABEL } from "@shared/member.ts";
+import { FOUNDER_LABEL, isSuper, KIND_LABEL, ROLE_LABEL } from "@shared/member.ts";
 import { Two } from "../two.tsx";
 
 export function Head({ d, onAvatar }: { d: PersonOne; onAvatar?: () => void }) {
@@ -46,7 +46,7 @@ export function Head({ d, onAvatar }: { d: PersonOne; onAvatar?: () => void }) {
       </View>
       {p.roles.length || p.founder ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(6) }}>
-          {p.founder ? <Pill tone="gold" label="創辦人" /> : null}
+          {p.founder ? <Pill tone="gold" label={FOUNDER_LABEL} /> : null}
           {p.roles.map((r) => (
             <Pill key={`${r.role}${r.unit}`} tone="accent" label={[ROLE_LABEL[r.role], r.unitName].filter(Boolean).join("・")} />
           ))}

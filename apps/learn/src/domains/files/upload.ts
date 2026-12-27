@@ -16,7 +16,7 @@ const MB = 1024 * 1024;
 export const ONE_SHOT = 90 * MB;
 export const PART = 40 * MB;
 const MAX = 4096 * MB;
-/** 一個人七天內最多傳多少。能編課程的人、寰宇創辦人不限。 */
+/** 一個人七天內最多傳多少。能編課程的人、寰宇系統創辦人不限。 */
 const WEEK_GB = 100;
 /** 傳好的檔案。放進課程、儲存櫃時把 key 和 hash 一起帶回來。 */
 export type Uploaded = { key: string; hash: string; name: string; kind: string; mime: string; size: number };

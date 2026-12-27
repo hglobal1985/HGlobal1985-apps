@@ -30,7 +30,7 @@ export function PutSheet({ files, folder: here, folders, tag, onClose }: Props) 
   const link = !files;
   const why = link && !httpsUrl(url.trim()) ? (url.trim() ? "網址格式不正確，請複製完整的網址" : "先貼上網址") : undefined;
   const inside = folders.find((d) => d.id === folder);
-  const says = fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : to ? nameOf(to) : inside ? `和資料夾一樣：${levelWord(inside).title}` : "所有會員";
+  const says = fixed ? "寰宇系統創辦人的檔案固定「寰宇白金以上」" : to ? nameOf(to) : inside ? `和資料夾一樣：${levelWord(inside).title}` : "所有會員";
   const save = async () => {
     const at = { folder, to, tags, note: note.trim() };
     if (link) return addLink(url.trim(), name.trim(), at);

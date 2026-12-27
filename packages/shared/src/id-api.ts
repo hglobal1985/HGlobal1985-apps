@@ -15,7 +15,7 @@ export type IdProblem = { field?: string; fields?: string[]; choices?: NamePerso
 
 // ───────────── 欄位 ─────────────
 export type Identity = "business" | "consumer" | "non_amway";
-export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "非安麗會員" };
+export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "訪客（無安麗會員）" };
 export type UplineKind = "referrer" | "platinum" | "diamond" | "crown" | "meeting";
 export type FieldGroup = "basic" | "education" | "contact" | "birthday" | "amway" | "custom";
 export type FieldType = "text" | "textarea" | "tags" | "select" | "country" | "email" | "phone" | "date" | "url" | "system" | "center" | "rank" | "person";
@@ -155,7 +155,7 @@ export type HelpGroup = { key: string; label: string; members: number; /** 併�
 export type BookResult = { row: number; name: string; result: "added" | "changed" | "same" | "skipped" | "failed"; why?: string };
 
 /** 刪除了帳號、還沒永久清除的人。self＝他自己刪除的（回來時職務也恢復）；不是的話是管理員刪除的。 */
-export type GonePerson = { id: string; name: string; at: string; until: string; self: boolean };
+export type GonePerson = { id: string; name: string; at: string; /** 什麼時候永久清除；NO_END＝不限天數。 */ until: string; self: boolean };
 
 // ───────────── 後台：組織、獎銜、紀錄、App ─────────────
 export type UnitView = Named & { kind: "hq" | "system" | "center" | "group"; parent: string | null; active: boolean; hglobal: boolean; names: string[]; members: number; staff: number };

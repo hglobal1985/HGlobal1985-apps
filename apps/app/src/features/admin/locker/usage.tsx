@@ -15,7 +15,7 @@ const QuotaSheet = lazyPart(() => import("./quota-sheet"));
 const STEP = 40;
 const num = (n: number): string => n.toLocaleString("en-US");
 export const quotaSay = (x: LockerStat): string =>
-  x.quota.from === "founder" ? "不限（創辦人）" : x.quota.from === "given" ? `${gbText(x.quota.gb ?? 0)}（個別指定）` : x.quota.from === "rank" ? gbText(x.quota.gb ?? 0) : x.quota.from === "none" ? "獎銜還沒到，不能再放" : "暫時不知道多大";
+  x.quota.from === "founder" ? "不限（寰宇系統創辦人）" : x.quota.from === "given" ? `${gbText(x.quota.gb ?? 0)}（個別指定）` : x.quota.from === "rank" ? gbText(x.quota.gb ?? 0) : x.quota.from === "none" ? "獎銜還沒到，不能再放" : "暫時不知道多大";
 export function Usage({ used }: { used: LockerAdmin["used"] }) {
   const { data, fail, loading, reload } = useApi<LockerStats>("/admin/locker/stats", { fresh: 60 });
   const [q, setQ] = useState("");

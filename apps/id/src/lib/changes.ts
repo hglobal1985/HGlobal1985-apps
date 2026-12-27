@@ -220,7 +220,7 @@ function hookWork(c: Ctx, ids: string, fields: string[], app: string | null): St
 /** 資料庫自己算的欄位：放回去的時候不能寫。 */
 const COMPUTED: Record<string, string[]> = { persons: ["kind", "display"] };
 /** 有自己的復原做法、或沒辦法復原的動作（登入已經收掉、資料已經刪掉）。 */
-const NO_UNDO = /^(login\.|member\.new|key\.|claim\.|me\.(gone|export|notice)|person\.(off|on|gone|signout)$|merge|split|undo|move|app\.(key|drop))/;
+const NO_UNDO = /^(login\.|member\.new|key\.|claim\.|me\.(gone|export|notice)|person\.(off|on|gone|signout|founder)$|merge|split|undo|move|app\.(key|drop))/;
 export const canUndo = (what: string): boolean => !NO_UNDO.test(what);
 export type Undone = { what: string; back: number; kept: number; members: string[] };
 type Old = { id: number; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; undone_at: string | null; by_id: string | null; at: string };

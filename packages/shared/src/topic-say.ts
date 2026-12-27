@@ -1,5 +1,5 @@
 /**
- * 「說一句話就能改」短影音比例（杜杜龍 2026-12-22）：「消費者公益多一點」「培訓 10 支」「非安麗不要出現事業」。
+ * 「說一句話就能改」短影音比例（杜杜龍 2026-12-22）：「消費者公益多一點」「培訓 10 支」「訪客不要出現事業」。
  * 先用這裡的規則讀懂（免費、馬上有結果），讀不懂才問 AI。讀懂了也只是放進草稿，按「儲存」才生效。
  */
 import { KINDS, type MemberKind } from "./member.ts";
@@ -42,7 +42,7 @@ const ACTS: [RegExp, (m: RegExpExecArray) => SayDo][] = [
 ];
 const WHOS: [RegExp, MemberKind[]][] = [
   [/(?:三種|所有|全部|每種|每一種)(?:的)?(?:身分|身份|會員|人)|大家|每個人|所有人/g, ["outsider", "consumer", "partner"]],
-  [/非安麗(?:會員)?|不是安麗(?:的)?(?:會員|人)?|訪客|沒登入的人?/g, ["outsider"]],
+  [/(?:訪客)?[（(]?(?:非|無|沒有|不是)安麗(?:的)?(?:會員|人)?[）)]?|訪客|(?:還)?沒(?:有)?登入(?:的人?)?/g, ["outsider"]],
   [/(?:安麗)?(?:事業)?經營者|直銷商|事業夥伴/g, ["partner"]],
   [/(?:安麗)?會員消費者|安麗會員|(?:安麗)?消費者/g, ["consumer"]],
 ];
@@ -92,7 +92,7 @@ export function parseSay(text: string, doc: TopicDoc, tags: readonly Tag[], who:
     const rest = s.replace(/[｜\s的把讓給請幫我對於看到推播出現影片短影音身分身份會員改成設定系列課程關鍵字跟和與及、還有也要想可以一下吧啦喔就了他們是看這種類]/g, "");
     if (rest.length > 2) return null; // 有聽不懂的字
     if (!act) {
-      if (!targets.length && got.size) continue; // 只講了身分：「非安麗會員，公益多一點」
+      if (!targets.length && got.size) continue; // 只講了身分：「訪客，公益多一點」
       return null;
     }
     if ("n" in act && !Number.isFinite(act.n)) return null;

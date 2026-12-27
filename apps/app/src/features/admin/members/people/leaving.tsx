@@ -1,10 +1,10 @@
-/** 刪除了、還沒永久清除的會員：還剩幾天、馬上永久清除；超級管理員可以改「幾天內可以恢復」。 */
+/** 刪除了、還沒永久清除的會員：還剩幾天（或不限天數）、馬上永久清除；超級管理員可以改「留多久可以恢復」。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, confirmDanger, EditSheet, ErrorLine, flashText, FormBlock, ListRow, Stepper, Text } from "@kit/ui";
+import { Avatar, Button, confirmDanger, EditSheet, ErrorLine, flashText, FormBlock, ListRow, Stepper, SwitchRow, Text } from "@kit/ui";
 import type { GonePerson, Saved } from "@shared/id-api.ts";
 import { isSuper, KEEP_DAYS } from "@shared/member.ts";
 import { act, freshId } from "../data.ts";
@@ -26,7 +26,7 @@ export function Leaving() {
   };
   const days = set?.keep_days;
   return (
-    <FormBlock title={`已刪除的會員（${list.length}）`} hint="期限內本人用同一個方式登入，資料會全部恢復；過了期限自動永久清除。" collapsible defaultOpen={false}>
+    <FormBlock title={`已刪除的會員（${list.length}）`} hint="本人用同一個方式登入，資料會全部恢復。他來信要求清掉的，按「馬上永久清除」。" collapsible defaultOpen={false}>
       {fail && !data ? (
         <ErrorLine message={fail.message} onRetry={() => void reload()} />
       ) : !list.length ? (
@@ -40,13 +40,14 @@ export function Leaving() {
       )}
       {days === undefined ? null : (
         <View style={{ paddingTop: sp(4) }}>
-          <ListRow icon="time-outline" title="刪除以後，幾天內可以恢復" subtitle={days ? `${days} 天（會員刪除帳號那一頁也寫這個天數）` : "不留，刪除就馬上永久清除"} onPress={() => setOpen(true)} />
+          <ListRow icon="time-outline" title="刪除以後，留多久可以恢復" subtitle={sayDays(days)} onPress={() => setOpen(true)} />
         </View>
       )}
       {open && days !== undefined ? <DaysSheet days={days} onClose={() => setOpen(false)} /> : null}
     </FormBlock>
   );
 }
+const sayDays = (days: number): string => (days === KEEP_DAYS.forever ? "不限天數，什麼時候回來都可以恢復" : days ? `${days} 天（會員刪除帳號那一頁也寫這個天數）` : "不留，刪除就馬上永久清除");
 function DaysSheet({ days, onClose }: { days: number; onClose: () => void }) {
   const [n, setN] = useState(days);
   const save = async (): Promise<boolean> => {
@@ -61,8 +62,14 @@ function DaysSheet({ days, onClose }: { days: number; onClose: () => void }) {
     }
   };
   return (
-    <EditSheet title="幾天內可以恢復" dirty={n !== days} onSave={save} onClose={onClose}>
-      <Stepper name="天數" value={n} min={0} max={KEEP_DAYS.most} step={10} unit="天" onChange={setN} hint={`平常是 ${KEEP_DAYS.normal} 天，最長 ${KEEP_DAYS.most} 天；0＝刪除就馬上永久清除。按中間的數字可以直接打。已經刪除的人照原本的期限。`} />
+    <EditSheet title="留多久可以恢復" dirty={n !== days} onSave={save} onClose={onClose}>
+      <SwitchRow label="不限天數" sub="什麼時候回來都可以恢復；會員自己還是可以選「立刻永久刪除」" value={n === KEEP_DAYS.forever} onChange={(on) => setN(on ? KEEP_DAYS.forever : days > 0 ? days : KEEP_DAYS.some)} />
+      {n === KEEP_DAYS.forever ? null : (
+        <Stepper name="天數" value={n} min={0} max={KEEP_DAYS.most} step={10} unit="天" onChange={setN} hint={`最長 ${KEEP_DAYS.most} 天；0＝刪除就馬上永久清除。按中間的數字可以直接打。`} />
+      )}
+      <Text variant="callout" tone="muted">
+        只管之後刪除的人；已經刪除的照原本的期限。
+      </Text>
     </EditSheet>
   );
 }

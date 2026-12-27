@@ -11,7 +11,7 @@ export type CardRow = {
   code: string | null; spouse: string | null; roles_json: string;
 };
 
-/** 會員消費者、非安麗會員沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
+/** 會員消費者、訪客（無安麗會員）沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
 export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') = 'business')";
 /**
  * 獎銜存在直銷權（dists）那一筆，夫妻天生一樣；「各自維持」的人才有自己的 rank_own。

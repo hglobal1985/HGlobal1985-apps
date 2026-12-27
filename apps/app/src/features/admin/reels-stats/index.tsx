@@ -19,7 +19,7 @@ import { Sum, Tip } from "./sum.tsx";
 
 const NeverSheet = lazyPart(() => import("./never-sheet"));
 /** 上面那一排用短的名字，手機一列放得下。 */
-const WHO: { key: Who; label: string }[] = [{ key: "all", label: "大家" }, { key: "partner", label: "經營者" }, { key: "consumer", label: "消費者" }, { key: "outsider", label: "非安麗" }, { key: "guest", label: "訪客" }];
+const WHO: { key: Who; label: string }[] = [{ key: "all", label: "大家" }, { key: "partner", label: "經營者" }, { key: "consumer", label: "消費者" }, { key: "outsider", label: "訪客" }, { key: "guest", label: "沒登入" }];
 export default function ReelsStats() {
   const { sp, sz } = useTheme();
   const { width } = useLayout();

@@ -1,4 +1,4 @@
-/** 個別指定容量的人（不看獎銜），和固定不能改的寰宇創辦人。 */
+/** 個別指定容量的人（不看獎銜），和固定不能改的寰宇系統創辦人。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -31,7 +31,7 @@ export default function Given() {
           </FormBlock>
         }
         right={
-          <FormBlock title="寰宇創辦人" hint="固定不能改：空間不限；他傳的任何檔案、連結都不問，一律「寰宇白金以上」看得到；他的 LINE 綁定也不能改。">
+          <FormBlock title="寰宇系統創辦人" hint="固定不能改：空間不限；他傳的任何檔案、連結都不問，一律「寰宇白金以上」看得到；他的 LINE 綁定也不能改。">
             <View>
               {data.founders.map((p, i) => (
                 <ListRow key={p.id} line={i < data.founders.length - 1} title={p.name} subtitle={whoText(p)} leading={<Avatar name={p.name} src={p.avatar} />} right={<Pill icon="lock-closed" label="永久固定" />} />

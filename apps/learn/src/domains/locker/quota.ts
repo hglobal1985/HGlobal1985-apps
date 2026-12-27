@@ -54,7 +54,7 @@ export function cleanChoice(v: unknown, owner = ""): LevelChoice | null {
 }
 export const defaultOf = (own: Own | null, use: DefaultFor): LevelChoice | null => cleanChoice(parse(use === "line" ? own?.def_line_json : own?.def_upload_json, null));
 /**
- * 【永久，不可以改】寰宇創辦人的檔案、連結，不管從 LINE、App 還是聊天傳進來，一律「寰宇白金以上」：不問、不確認，畫面送什麼都不理。
+ * 【永久，不可以改】寰宇系統創辦人的檔案、連結，不管從 LINE、App 還是聊天傳進來，一律「寰宇白金以上」：不問、不確認，畫面送什麼都不理。
  * 其他人：聊天傳的是私密；有選的照他選的；沒選的照他自己設的預設；都沒有就是公開。
  */
 export function levelFor(o: Pick<Owner, "card" | "own">, use: DefaultFor | "chat", asked?: LevelChoice | null): LevelChoice {
@@ -64,5 +64,5 @@ export function levelFor(o: Pick<Owner, "card" | "own">, use: DefaultFor | "chat
 }
 /** 創辦人的檔案不能改權限（改等級、整批改、改預設都先問這一支）。 */
 export const levelLocked = (o: Pick<Owner, "card">): void => {
-  if (o.card.founder) fail(403, "level_fixed", "寰宇創辦人的檔案固定「寰宇白金以上」，不能改");
+  if (o.card.founder) fail(403, "level_fixed", "寰宇系統創辦人的檔案固定「寰宇白金以上」，不能改");
 };

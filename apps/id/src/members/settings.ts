@@ -10,7 +10,7 @@ import { loadPeople } from "./person.ts";
 import { placeBook } from "./place.ts";
 import { releaseConsumer } from "./review.ts";
 
-/** consumer_review：會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）；keep_days：刪除帳號以後，幾天內回來可以全部恢復（0＝馬上清除）。 */
+/** consumer_review：會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）；keep_days：刪除帳號以後，幾天內回來可以全部恢復（-1＝不限天數、0＝馬上清除）。 */
 export type Settings = { consumer_review: boolean; name_rules: string[][]; keep_days: number };
 const DEFAULTS: Settings = { consumer_review: false, name_rules: [], keep_days: KEEP_DAYS.normal };
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];
@@ -28,7 +28,7 @@ export async function settingsOf(c: Ctx): Promise<Settings> {
 
 const check: { [K in keyof Settings]: (v: unknown) => Settings[K] } = {
   consumer_review: (v) => v === true,
-  keep_days: (v) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= KEEP_DAYS.most ? (v as number) : fail(422, "invalid_field", `請填 0 到 ${KEEP_DAYS.most} 天`)),
+  keep_days: (v) => (v === KEEP_DAYS.forever || (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= KEEP_DAYS.most) ? (v as number) : fail(422, "invalid_field", `請選「不限天數」，或填 0 到 ${KEEP_DAYS.most} 天`)),
   name_rules: (v) => {
     if (!Array.isArray(v)) return fail(422, "invalid_field", "格式不正確");
     const groups = v.map((g) => [...new Map((Array.isArray(g) ? g : []).filter((x): x is string => typeof x === "string" && !!norm(x)).map((x) => [norm(x), x.trim().slice(0, 50)])).values()].slice(0, 20)).filter((g) => g.length > 1);

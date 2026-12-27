@@ -1,10 +1,10 @@
 /**
  * 刪除帳號、回來、永久清除（杜杜龍 2026-12-27）。
- * 刪除：馬上登出，名單、搜尋都沒有他；資料先鎖起來幾天（hold.ts，天數在後台設定），這段時間用同一個登入方式回來就全部恢復。
- * 永久清除：過了那幾天、他自己選了「立刻永久刪除」、或管理員按了，鎖著的整批刪掉。只剩三樣：
+ * 刪除：馬上登出，名單、搜尋都沒有他；資料先鎖起來（hold.ts，留多久在後台設定，預設不限天數），這段時間用同一個登入方式回來就全部恢復。
+ * 永久清除：有設天數而且過了、他自己選了「立刻永久刪除」、或管理員按了，鎖著的整批刪掉。只剩三樣：
  * 一列空殼（編號和名字：以前聊過的對話要看得出是誰）、刪除名單（備份還原以後照著再刪一次）、每一種登入方式的單向記號（auth/marks.ts）。
  */
-import { GONE_NAME, KEEP_GONE_NAME } from "../../../../packages/shared/src/member.ts";
+import { GONE_NAME, KEEP_DAYS, KEEP_GONE_NAME, NO_END } from "../../../../packages/shared/src/member.ts";
 import type { GonePerson } from "../../../../packages/shared/src/id-api.ts";
 import { endAll } from "../auth/logins.ts";
 import { markWork } from "../auth/marks.ts";
@@ -32,13 +32,13 @@ const guard = (sql: string, ...args: string[]): Stmt => st(`SELECT json(CASE WHE
 
 /** now＝立刻永久刪除，不留寬限期；until＝還原備份以後照著再刪一次，資料鎖到原本說好的那一刻。 */
 export type LeaveHow = { now?: boolean; until?: string };
-/** 刪除帳號。until＝什麼時候永久清除；null＝已經清除了。 */
+/** 刪除帳號。until＝什麼時候永久清除（NO_END＝不限天數）；null＝已經清除了。 */
 export async function erase(c: Ctx, id: string, who: Who, how: LeaveHow = {}): Promise<{ members: string[]; until: string | null }> {
   const x = who.by === id ? await mustPerson(c, id) : await other(c, id, who);
   if (who.by === id && isSuperAdmin(x)) await keepOneSuper(c, id);
   // 人名簿的人沒有登入過，不會回來，不用鎖
   const days = how.now || who.again || !x.p.registered ? 0 : (await settingsOf(c)).keep_days;
-  const until = how.until && how.until > c.at ? how.until : days ? later(c, days * DAY) : null;
+  const until = how.until && how.until > c.at ? how.until : days === KEEP_DAYS.forever ? NO_END : days ? later(c, days * DAY) : null;
   const couple = await uncouple(c, x, who);
   // 以前併進來的空殼一起刪
   const all = [id, ...(await rows<{ id: string }>(c.roster, "SELECT id FROM persons WHERE merged_into = ?", id)).map((p) => p.id)];
@@ -160,9 +160,9 @@ export async function purgeDue(c: Ctx): Promise<object> {
   return { purged: n };
 }
 
-/** 後台「已刪除、還沒永久清除」的名單：快到期的在前面。 */
+/** 後台「已刪除、還沒永久清除」的名單：快到期的在前面，不限天數的照刪除的時間新到舊。 */
 export async function leavingList(c: Ctx): Promise<GonePerson[]> {
-  const list = await rows<{ id: string; at: string; until: string; by_id: string | null }>(c.vault, "SELECT member_id AS id, at, due_at AS until, by_id FROM deletions WHERE state = 'waiting' ORDER BY due_at LIMIT 500");
+  const list = await rows<{ id: string; at: string; until: string; by_id: string | null }>(c.vault, "SELECT member_id AS id, at, due_at AS until, by_id FROM deletions WHERE state = 'waiting' ORDER BY due_at, at DESC LIMIT 500");
   const names = new Map((await rows<{ id: string; name: string }>(c.roster, "SELECT p.id, p.display AS name FROM json_each(?) j JOIN persons p ON p.id = j.value AND p.state = 'gone'", JSON.stringify(list.map((x) => x.id)))).map((p) => [p.id, p.name]));
   return list.flatMap((x) => (names.has(x.id) ? [{ id: x.id, name: names.get(x.id)!, at: x.at, until: x.until, self: x.by_id === x.id }] : []));
 }

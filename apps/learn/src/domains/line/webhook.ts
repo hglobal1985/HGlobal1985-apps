@@ -173,7 +173,7 @@ async function report(b: Base, { origin, line, me }: Talk & { me: Me }, token: s
     kinds.includes("image") ? offersFor(b, { line, member: me.id, files: ids, until: from + pace.read }).catch(() => null) : null,
     undoDays(b), files.length === 1 ? fileUrls(b, origin, me, ids) : [],
   ]);
-  // 寰宇創辦人的一律「寰宇白金以上」，只說不問。看存成什麼，不看這一刻查不查得到他是誰。
+  // 寰宇系統創辦人的一律「寰宇白金以上」，只說不問。看存成什麼，不看這一刻查不查得到他是誰。
   const level = files[0]!.level as "public";
   const fixed = files.every((f) => f.level === "platinum");
   const badge = fixed ? ((await ranksOf(b).catch(() => [])).find((s) => s.code === "Platinum")?.badge?.url ?? null) : null;

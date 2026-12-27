@@ -1,6 +1,6 @@
 /**
- * 刪除帳號：先選要不要留幾天可以恢復，再打 ok。平常收起來。
- * 幾天由後台設定（0＝沒有「幾天內可以恢復」這一個）；名字留不留只看 KEEP_GONE_NAME。
+ * 刪除帳號：先選要不要留著可以恢復，再打 ok。平常收起來。
+ * 留多久由後台設定（預設不限天數；0＝沒有「可以恢復」這一個）；名字留不留只看 KEEP_GONE_NAME。
  */
 import { useState } from "react";
 import { View } from "react-native";

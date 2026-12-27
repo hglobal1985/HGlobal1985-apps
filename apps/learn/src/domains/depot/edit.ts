@@ -46,7 +46,7 @@ type Put = { from: From; tags: number[]; note: string };
 async function place(c: Ctx, s: Shelf, b: Place): Promise<Put> {
   const [owner, folder] = await Promise.all([ownerOf(c, DEPOT), folderIn(c, DEPOT, b.folder)]);
   const asked = isLevel(b.level) ? (cleanChoice(b, DEPOT) ?? fail(400, "bad_level", "這個選項不能選")) : levelIn(s.folders.find((f) => f.id === folder));
-  // 寰宇創辦人傳的東西，放到哪裡都是「寰宇白金以上」（永久規定）。
+  // 寰宇系統創辦人傳的東西，放到哪裡都是「寰宇白金以上」（永久規定）。
   return { from: { owner, by: c.me.id, source: "upload", folder, level: c.me.founder ? { level: "platinum" } : asked }, tags: tagsIn(s, b.tags).map((t) => t.no), note: noteIn(b.note) };
 }
 type Found = DepotHad & { ids: string[] };

@@ -84,7 +84,7 @@ async function identityWork(j: Job, raw: unknown): Promise<void> {
   const was = x.p.identity;
   if (next === was) return;
   j.changed.add("identity").add("hglobal");
-  // 非安麗會員沒有會員編號，個人頁網址改用系統配的
+  // 訪客（無安麗會員）沒有會員編號，個人頁網址改用系統配的
   if (next === "non_amway" || was === "non_amway") j.codes = true;
   if (next !== "business") for (const f of ["center", "rank"] as const) closeWork(w, x, f, "withdrawn");
   if (next !== "consumer") closeWork(w, x, "consumer", "withdrawn");
@@ -249,7 +249,7 @@ async function uplineWork(j: Job, fields: Record<string, unknown>): Promise<void
 async function numberWork(j: Job, v: Input): Promise<void> {
   const { c, w, x } = j;
   const identity = x.p.identity ?? "business";
-  if (identity === "non_amway" && v.numbers !== undefined && Array.isArray(v.numbers) && v.numbers.length) return fail(422, "not_editable", "非安麗會員不用填會員編號", { field: "member_number" });
+  if (identity === "non_amway" && v.numbers !== undefined && Array.isArray(v.numbers) && v.numbers.length) return fail(422, "not_editable", "訪客（無安麗會員）不用填會員編號", { field: "member_number" });
   const unknown = v.numberUnknown === true && identity === "consumer";
   if (v.numberUnknown !== undefined) w.set(x.p.id, "persons", { id: x.p.id }, x.p, { number_unknown: unknown ? 1 : 0 });
   const next = unknown ? [] : v.numbers === undefined ? x.numbers : cleanNumbers(v.numbers);

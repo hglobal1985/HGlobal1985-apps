@@ -50,7 +50,7 @@ export type DevOptions = {
   dist?: string;
 };
 /** /dev/login?as=… 可以用的代號。 */
-export const WHO: Record<string, string> = { super: "超級管理員", secretary: "總部秘書", president: "會長", reviewer: "審核員", sound: "音控", founder: "寰宇創辦人", partner: "事業經營者", newbie: "剛加入的夥伴", consumer: "會員消費者", outsider: "非安麗會員", waiting: "填好了、還沒按通過的夥伴", fresh: "第一次來、還沒填資料的人", guest: "訪客（登出）" };
+export const WHO: Record<string, string> = { super: "超級管理員", secretary: "總部秘書", president: "會長", reviewer: "審核員", sound: "音控", founder: "寰宇系統創辦人", partner: "事業經營者", newbie: "剛加入的夥伴", consumer: "會員消費者", outsider: "訪客（無安麗會員）", waiting: "填好了、還沒按通過的夥伴", fresh: "第一次來、還沒填資料的人", guest: "還沒登入的人（登出）" };
 
 export async function startDev(o: DevOptions) {
   const file = (n: string) => (o.data ? join(o.data, n) : undefined);

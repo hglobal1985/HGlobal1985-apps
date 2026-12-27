@@ -3,7 +3,7 @@ import { type AdminPage, CENTER_STAFF, HQ, SUPER } from "./def.ts";
 /** 「admin」這一區的後台頁。房間裡的順序就是這裡的順序。 */
 export const adminPages: AdminPage[] = [
   { code: "today", room: "today", title: "今天要處理", path: "/admin", roles: CENTER_STAFF, words: "待辦 審核 報名 決定 通過 退回", hint: "要你決定的都排在這裡：左右滑，或按下面兩顆按鈕。處理完就沒有了。" },
-  { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按發布才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
+  { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 無安麗會員 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按發布才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
   { code: "words", room: "people", title: "影片的關鍵字", path: "/admin/words", roles: SUPER, words: "標籤 主題 AI 讀 詞庫 字典 留用 不要 併成 同義 短影音 重新抓", hint: "AI 從影片讀出在講什麼，短影音照這個多推、少推。不看也會用；意思一樣的可以併在一起，不對的按「不要」。" },
   { code: "library", room: "content", title: "全部內容", path: "/admin/content", icon: "ph-stack-fill", roles: CENTER_STAFF, words: "課程 影片 短影音 聲音 檔案 相簿 活動 清單 多選 批次 整批 一次改 誰能看 標籤 分類 品牌 搬 移到 上架 下架 封存 教材", hint: "全站的課程、影片、檔案都在這裡。勾幾個，下面就出現「移到、誰能看、標籤、上下架」，一次改好；改錯了五秒內可以復原，之後也能到那一門課的「舊版本」換回來。" },
   { code: "terms", room: "content", title: "分類、系列、場地", path: "/admin/terms", icon: "ph-tag-fill", roles: SUPER, old: ["/admin/keywords"], words: "關鍵字管理 分類 系列 場地 地點 改名 合併 併在一起 刪掉 標籤", hint: "全站一起改名字：每一門課上的都會跟著換；也看得到哪些課在用。" },

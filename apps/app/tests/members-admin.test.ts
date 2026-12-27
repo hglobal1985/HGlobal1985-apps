@@ -45,7 +45,7 @@ test("會員清單：排序時沒填的排最後，一樣的照名字", () => {
 });
 test("會員清單：名字下面那一行、右邊的膠囊", () => {
   assert.equal(lineOf(person({ center: "示範一中心", rank: "鑽石" })), "示範一中心・鑽石");
-  assert.equal(lineOf(person({ kind: "outsider" })), "非安麗會員");
+  assert.equal(lineOf(person({ kind: "outsider" })), "訪客（無安麗會員）");
   assert.equal(lineOf(person({})), "還沒填資料");
   assert.deepEqual(marksOf(person({ state: "off", setup: false, roles: [{ role: "reviewer", unit: "u1" }, { role: "reviewer", unit: "u2" }] })).map((m) => m.label), ["已停用", "審核員", "資料沒填完"]);
 });

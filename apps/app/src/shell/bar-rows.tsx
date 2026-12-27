@@ -9,7 +9,7 @@ import type { PreviewInfo } from "@shared/ops.ts";
 import { later, skipPreview } from "./bars.tsx";
 import { updateNow } from "./watch";
 
-const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:consumer": "會員消費者", "kind:outsider": "非安麗會員", "kind:guest": "訪客" };
+const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:consumer": "會員消費者", "kind:outsider": "訪客（無安麗會員）", "kind:guest": "還沒登入的人" };
 
 export default function BarRows({ viewAs, name, offline, newer, pre, look }: { viewAs: string | null; name: string | null; offline: boolean; newer: boolean; pre: PreviewInfo | null; look: { id: string; note: string } | null }) {
   const { c } = useTheme();

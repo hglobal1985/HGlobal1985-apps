@@ -150,8 +150,8 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/cards/end` | 我 | `{ id }` | `{ cards }` |
 | `me/invitees` | 我 | – | `{ list: [{ id, name, avatar, at, done }], total, done }`：用我的邀請註冊的人，每一位的 `done`＝第一次的資料什麼時候填好，最外面的 `done`＝幾位填好了 |
 | `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
-| `me/leave` | 我 | – | `{ days }` 刪除以後幾天內回來可以全部恢復；0＝只能立刻永久刪除 |
-| `me/delete` | 我 | `{ ok: "ok", now? }` 刪除自己的帳號，馬上生效；`now: true`＝立刻永久刪除，不留期限 | `{ members, until }`，`until`＝什麼時候永久清除（null＝已經清除）；409 `last_super_admin` |
+| `me/leave` | 我 | – | `{ days }` 刪除以後幾天內回來可以全部恢復；-1＝不限天數；0＝只能立刻永久刪除 |
+| `me/delete` | 我 | `{ ok: "ok", now? }` 刪除自己的帳號，馬上生效；`now: true`＝立刻永久刪除，不留期限 | `{ members, until }`，`until`＝什麼時候永久清除（9999 年＝不限天數；null＝已經清除）；409 `last_super_admin` |
 
 ## 名片、邀請頁、打字提示
 
@@ -186,11 +186,10 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `people/devices` | 我（超級管理員） | `{ id }` | `{ devices }` |
 | `people/save` | 我（總部） | `{ id, fields?, shown?, identity?, numbers?, numberUnknown?, couple?, short?, indexable? }`：直接生效、不用審，會員收到通知 | `{ batch, members, ...people/one }` |
 | `people/avatar` | 我（總部） | 網址 `?id=` 加圖片本體，或 `{ id, use: "login" \| "none" }` | 同上 |
-| `people/founder` | 我（超級管理員） | `{ id, on }` | 同上 |
 | `people/off` | 我（總部） | `{ id, why? }` 停用：馬上全部登出 | `{ members }`；409 `self` |
 | `people/on` | 我（總部） | `{ id }` | `{ members }` |
 | `people/signout` | 我（總部） | `{ id }` 強制登出 | `{ members }` |
-| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 刪除；期限內他回來會恢復，職務除外 | `{ members, until }` |
+| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 刪除；他回來會恢復（有設天數的在期限內），職務除外 | `{ members, until }` |
 | `people/leaving` | 我（總部） | – | `{ list }` 刪除了、還沒永久清除的人（名字、什麼時候清除、是不是自己刪的） |
 | `people/purge` | 我（總部） | `{ id, ok: "ok" }` 不等期限，馬上永久清除（刪除以前是超級管理員的，只有超級管理員可以） | `{ list }`；409 `not_waiting` |
 | `people/unlink` | 我（超級管理員） | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
