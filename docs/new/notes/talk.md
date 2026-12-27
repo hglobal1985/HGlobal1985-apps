@@ -100,7 +100,7 @@
 ## 聊天、通知的畫面（`apps/app/src/features/{chat,notices}`）
 - 資料放在 React 外面：`home-store.ts`（清單）、`room-store.ts`（每一間）、`outbox.ts`（還在路上的）、`keep.ts`（手機先存，鍵 `hg:chat…`，登出清掉）；即時連線 `live.web.ts`；每一頁都在跑的是 `part.tsx`（登記在 `shell/always.tsx`）。
 - 分頁紅點＝通知＋聊天（`/notices/pulse` 的 `n＋chat`），和推播帶的 `unread`、伺服器先畫的外框同一個算法；數字只從 `counts.ts` 改。
-- 聊天室保留底部分頁列（杜杜龍 2026-12-18），鍵盤打開才收起；`shell/where.ts` 的 `ALONE` 不可以再放 `/chat/`。
+- 聊天室保留主選單（杜杜龍 2026-12-18），鍵盤打開才收起；`shell/where.ts` 的 `ALONE` 不可以再放 `/chat/`。
 - 泡泡顏色在 `packages/kit/src/theme/tokens.ts` 的 `chatLight／chatDark／chatMark`，不跟佈景變。
 - 別頁要分享到聊天：`features/chat/forward.tsx` 給 `items`（`ChatDraft[]`，不用 cid）。
 - 背後上傳全站一套：`features/files/uploads.ts` 的 `uploadLater(檔案, 傳好以後做什麼, 進度)`，狀態列 `upload-bar.tsx` 每一頁都看得到；雲端檔案也用它。
