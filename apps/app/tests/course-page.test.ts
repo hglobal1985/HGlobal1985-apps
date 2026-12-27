@@ -30,7 +30,7 @@ test("分塊：完整版影片排最後；很多堂時只展開現在這一筆�
 test("教材列的小字", () => {
   assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "看到 62%・111 分鐘");
   assert.equal(noteOf(lesson("a", { my: { pct: 10, pos: 10, done: false } }), { pct: 30 }), "看到 30%・10 分鐘", "正在看的要跟著變");
-  assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 1 }] })), "PowerPoint");
+  assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 12_582_912 }] })), "PowerPoint・12.0 MB");
 });
 test("時間地點寫成一行", () => {
   assert.equal(whenLine({ starts: null, ends: null, location: "", online: false }), "");

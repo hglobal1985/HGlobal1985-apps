@@ -3,7 +3,7 @@
  * 發布以後在背景一個一個搬，搬好就在同一筆教材上把連結換成檔案：標題、順序、讚、留言都不變，原本的網址記在 url。
  * 搬不動的（沒開放、不給下載、影片、太大）維持連結，寫明原因；每一個最多試三次。
  */
-import { type FileDoc, type OriginalsGuess, type OriginalsState, type StudioDoc, extOfMime, fileMonthUsd, googleExport, googleFile, kindOfDrive, kindOfFile, nameWithoutExt } from "../../shared.ts";
+import { type FileDoc, type OriginalsGuess, type OriginalsState, type StudioDoc, extOfMime, fileMonthUsd, googleExport, googleFile, kindOfFile, nameWithoutExt } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, run, st } from "../../kernel/db.ts";
@@ -12,6 +12,7 @@ import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
 import { type Blob, adopt, pour, tempKey } from "../files/blobs.ts";
 import { asSystem, SYSTEM } from "../imports/system.ts";
+import { askDrive, bytesOf, whatOf } from "../media/drive.ts";
 import { dropFiles } from "../media/store.ts";
 import { loadCourse } from "./load.ts";
 import { publish } from "./publish.ts";
@@ -38,6 +39,9 @@ export const moveSoon = (b: Base, course: string): Promise<void> => enqueue(b, {
 
 /** 不用再試的：直接說原因。 */
 class Never extends Error {}
+const stop = (why: string): never => {
+  throw new Never(why);
+};
 type About = { id: string; name: string; mime: string; bytes: number | null; native: Native | null };
 /** 先問 Google 這是什麼、多大、給不給下載。 */
 async function aboutOf(b: Base, url: string): Promise<About> {
@@ -47,20 +51,14 @@ async function aboutOf(b: Base, url: string): Promise<About> {
     if (g.kind === "file") throw new Never("還沒有設定 Google 雲端硬碟的金鑰");
     return { id: g.id, name: "", mime: "", bytes: null, native: g.kind };
   }
-  const r = await net.fetch(`${API}${g.id}?fields=name,mimeType,size,capabilities(canDownload)&supportsAllDrives=true&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) {
-    const text = await r.text().catch(() => "");
-    if (r.status === 404 || r.status === 400 || (r.status === 403 && !/rate|quota/i.test(text))) throw new Never(SHUT);
-    throw new Error(`Google 雲端硬碟暫時沒有回應（${r.status}）`);
-  }
-  const m = (await r.json()) as { name?: string; mimeType?: string; size?: string; capabilities?: { canDownload?: boolean } };
-  const mime = m.mimeType ?? "";
+  const m = (await askDrive(b, g.id)) ?? stop(SHUT);
+  const mime = m.mimeType;
   if (m.capabilities?.canDownload === false) throw new Never("擁有者設定成不能下載");
   const app = /^application\/vnd\.google-apps\.(\w+)$/.exec(mime)?.[1];
   const native = app === "document" || app === "presentation" ? app : app === "spreadsheet" ? "spreadsheets" : null;
   if (app && !native) throw new Never("這一種沒有檔案可以搬");
-  if (kindOfDrive(m.name ?? "", mime) === "video") throw new Never("影片檔很大，不搬進來，維持連結");
-  return { id: g.id, name: m.name ?? "", mime, bytes: native ? null : Number(m.size) || 0, native };
+  if (whatOf(m) === "video") throw new Never("影片檔很大，不搬進來，維持連結");
+  return { id: m.id, name: m.name, mime, bytes: native ? null : bytesOf(m), native };
 }
 async function download(b: Base, a: About): Promise<Response> {
   const key = encodeURIComponent(b.env.GOOGLE_DRIVE_API_KEY?.trim() ?? "");

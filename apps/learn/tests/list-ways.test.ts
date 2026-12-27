@@ -142,12 +142,13 @@ test("也放進課程檔案下載：變成同名的資料夾，誰打得開跟�
 
 /** 假的 Google 雲端：01 簡報、02 不給下載、03 PDF、04 影片、05 沒開放、06 一直壞。 */
 function google() {
-  const n = { all: 0, bad: 0 };
+  const n = { all: 0, bad: 0, got: 0 };
   const file = (text: string, type: string) => new Response(text, { headers: { "content-type": type } });
   net.fetch = (async (input: string) => {
     const u = new URL(input);
     n.all++;
     const id = /(demo\w+)/.exec(u.pathname)?.[1] ?? "";
+    if (u.hostname === "docs.google.com" || u.searchParams.get("alt") === "media") n.got++;
     if (u.hostname === "docs.google.com") return id === "demoSlides001" ? file("簡報內容", "application/vnd.openxmlformats-officedocument.presentationml.presentation") : file("<html>登入</html>", "text/html; charset=utf-8");
     if (u.searchParams.get("alt") === "media") return file("PDF 內容", "application/pdf");
     if (id === "demoFile00006") return n.bad++, new Response("", { status: 500 });
@@ -176,7 +177,7 @@ test("把原始檔案搬進來：先說多少錢；搬好換成檔案、原本�
   const state = async () => (await s.get<OriginalsState>(`/studio/courses/${id}/originals`)).body;
   n.all = 0;
   await w.drain(true);
-  assert.equal(n.all, 0, "預設維持連結，不會去抓");
+  assert.deepEqual([n.all, n.got], [4, 0], "預設維持連結：只問一次檔案多大，不會下載");
   assert.equal((await change(s, id, (d) => void (d.course.ownFiles = true))).status, 200);
   await w.drain(true);
   const doc = (await s.get<StudioCourse>(`/studio/courses/${id}`)).body.doc;

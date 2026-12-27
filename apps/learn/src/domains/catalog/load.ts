@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { codeOpen, mustEnroll, type ViewScope, urlNames } from "../../shared.ts";
+import { codeOpen, googleFile, mustEnroll, type ViewScope, urlNames } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -18,6 +18,7 @@ const READ: Record<string, string> = {
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
   attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at FROM attachments ORDER BY lesson_id, main DESC, pos",
+  drive: "SELECT id, bytes FROM drive_files WHERE bytes > 0",
   people: "SELECT id, name, code, member_id, rank, title, ask_off FROM people",
   names: "SELECT key, person_id FROM person_names",
   photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos ORDER BY person_id, updated_at",
@@ -135,6 +136,9 @@ export function build(raw: Raw): Catalog {
   for (const r of raw.photos!) people.get(S(r.person_id))?.photos.push({ id: S(r.id), key: S(r.cover_key), ver: N(r.art_ver) });
   const media = new Map<string, Media>(raw.media!.map((r) => [S(r.id), { id: S(r.id), type: S(r.type) as Media["type"], ref: S(r.ref), seconds: N(r.seconds), ratio: numOrNull(r.ratio), hls: orNull(r.hls), poster: orNull(r.poster), dead: !!r.dead_at }]));
   const speakersOf = group("speakers", "lesson_id");
+  // 換版那一刻，雲端快取裡可能還是舊版存的（沒有這一張表）。
+  const sizes = new Map((raw.drive ?? []).map((r) => [S(r.id), N(r.bytes)]));
+  const sizeOf = (r: Raw[string][number]): number => (r.kind === "link" ? (sizes.get(googleFile(orNull(r.url))?.id ?? "") ?? 0) : N(r.size));
   const filesOf = group("attachments", "lesson_id");
 
   const wordsOf = new Map(raw.words!.map((r) => [S(r.play_id), [...new Set(S(r.words).split("|"))]]));
@@ -152,7 +156,7 @@ export function build(raw: Raw): Catalog {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
       }),
-      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: N(a.size), contentType: S(a.content_type), at: S(a.created_at) })),
+      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: sizeOf(a), contentType: S(a.content_type), at: S(a.created_at) })),
       words: wordsOf.get(S(r.play_id)) ?? [],
     };
     lessons.set(id, l);
@@ -181,7 +185,7 @@ export function build(raw: Raw): Catalog {
   const speakers = new Map<string, Person[]>();
   for (const p of people.values()) if (p.member) speakers.set(p.member, [...(speakers.get(p.member) ?? []), p]);
   return {
-    courses, list, blocks, lessons, plays, series, brands, people, speakers, slugs, slugOf,
+    courses, list, blocks, lessons, plays, sizes, series, brands, people, speakers, slugs, slugOf,
     names: new Map(raw.names!.flatMap((r) => (people.has(S(r.person_id)) ? [[S(r.key), people.get(S(r.person_id))!] as const] : []))),
     editors: raw.editors!.map((r) => ({ unit: S(r.unit_id), member: S(r.member_id), create: yes(r.can_create), editOthers: yes(r.can_edit_others), deleteOthers: yes(r.can_delete_others) })),
     helpers: raw.helpers!.map((r) => ({ course: S(r.course_id), member: S(r.member_id), review: yes(r.can_review), edit: yes(r.can_edit) })),

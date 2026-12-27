@@ -1,9 +1,9 @@
 /** 匯入：播放清單、雲端資料夾、網頁檔案，自動檢查，重複的影片。 */
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
-import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, type SyncRow, type TodayPage } from "../src/shared.ts";
+import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, dayIn, type SyncRow, type TodayPage } from "../src/shared.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
-import { dayIn, filesIn, fileTitle } from "../src/domains/imports/read.ts";
+import { filesIn, fileTitle } from "../src/domains/imports/read.ts";
 import { centerIn, nextRun, runSync } from "../src/domains/imports/sync.ts";
 import { sameGjTitle, sameStills, sameTitle } from "../src/domains/imports/dups.ts";
 import { net } from "../src/kernel/net.ts";

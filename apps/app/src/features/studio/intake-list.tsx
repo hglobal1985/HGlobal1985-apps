@@ -8,6 +8,7 @@ import { Field, flashText, Icon, IconButton, type IconName, Img, lazyPart, pickF
 import { canLeave } from "@shared/imports.ts";
 import { fileKind } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
+import { sizeText } from "@shared/text.ts";
 import { clock, dayText } from "@shared/time.ts";
 import { ListRow } from "./imports/list-row.tsx";
 import { canDrive, pickDrive, warmDrive } from "../files/google-drive";
@@ -82,7 +83,7 @@ function Row({ x, box }: { x: Item; box: IntakeBox }) {
   const m = x.got?.probe.media ?? undefined;
   const kind = m ? { youtube: "YouTube 影片", mux: "影片", gj: "乾淨世界影片", audio: "聲音", clip: "影片" }[m.type] : fileKind(x.got?.probe.file?.type ?? "file").label;
   const same = x.got?.probe.same.filter((s, i, all) => all.findIndex((o) => o.path === s.path) === i) ?? [];
-  const facts = l ? [kind, m?.seconds ? clock(m.seconds) : "", l.people.map((p) => p.name).join("、"), l.on ? dayText(l.on) : ""].filter(Boolean).join("・") : "";
+  const facts = l ? [kind, sizeText(x.got?.probe.file?.size ?? 0), m?.seconds ? clock(m.seconds) : "", l.people.map((p) => p.name).join("、"), l.on ? dayText(l.on) : ""].filter(Boolean).join("・") : "";
   const row = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: x.state === "bad" ? c.danger : c.border, opacity: x.on ? 1 : 0.5 }}>
       <Press squeeze="row" disabled={x.state !== "ok"} role="checkbox" aria-checked={x.on} onPress={() => box.flip(x.key)} label={l?.title || x.name} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10) }}>

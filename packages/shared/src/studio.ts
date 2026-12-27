@@ -109,6 +109,8 @@ export type StudioCourse = {
   path: string;
   doc: StudioDoc;
   media: Record<string, MediaInfo>;
+  /** 連到 Google 雲端的檔案真正多大：雲端的檔案編號 → 大小；還沒問到的、線上文件不在裡面。 */
+  sizes: Record<string, number>;
   /** 連結區塊帶進來的教材（只能看，要改去原本那張卡）。 */
   linked: Record<string, { course: { id: string; title: string; path: string }; title: string; lessons: { id: string; title: string }[] }>;
   /** 自己的區塊被哪幾張卡連過去用（刪區塊之前要讓編輯的人知道）。 */

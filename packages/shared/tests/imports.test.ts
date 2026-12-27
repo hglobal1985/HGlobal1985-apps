@@ -1,7 +1,7 @@
 /** 匯入：名稱怎麼取、放在哪裡。例子都是杜杜龍實際用過的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, firstTypes, pickTypes, typesIn, wanted } from "../src/imports.ts";
+import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, pickTypes, typeAndSize, typesIn, typesOn, wanted } from "../src/imports.ts";
 import { kindOfDrive } from "../src/links.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "../src/studio.ts";
 
@@ -50,10 +50,17 @@ test("只要這幾種檔案：PPTX 和 PDF 留下來，其他的不加；沒選�
   assert.deepEqual(files.map((x) => x.what), ["ppt", "pdf", "google_docs", "ppt", "word"]);
   assert.deepEqual(wanted(files, rule({ types: ["ppt", "pdf"] })).map((x) => x.title), ["甲.pptx", "乙.pdf", "丁"]);
   assert.deepEqual(wanted(files, rule({ types: ["ppt"], only: ["甲"] })).length, 1, "標題的字也要對");
-  assert.equal(wanted(files, rule()).length, 5);
+  assert.deepEqual(wanted(files, rule()).map((x) => x.title), ["甲.pptx", "乙.pdf", "丁", "戊.docx"], "沒有挑過：線上文件不加，要自己勾");
+  const online = files.filter((x) => x.what === "google_docs");
+  assert.equal(wanted(online, rule()).length, 1, "整份都是線上文件才加");
+  assert.deepEqual(["document", "presentation", "spreadsheet", "form", "drawing"].map((x) => kindOfDrive("2026 簡報.pptx", `application/vnd.google-apps.${x}`)), ["google_docs", "google_slides", "google_sheets", "google_forms", "google_drive"], "名稱寫著 pptx 也一樣：Google 說是線上文件就是");
+  for (const what of ["google_docs", "google_slides", "google_sheets", "google_forms", "google_drive"] as const)
+    for (const types of [[], ["ppt"], ["pdf"], ["ppt", "pdf"]] as const) assert.equal(wanted([...files, { title: "公告 PPT", what }], rule({ types: [...types] })).some((x) => x.what === what), false, "挑了 PPTX、PDF 就不會混進線上文件");
+  assert.deepEqual([typeAndSize("google_docs", 1024), typeAndSize("ppt", 12_582_912), typeAndSize("pdf", 0)], ["Google 文件（線上文件，沒有檔案大小）", "PPTX 簡報・12.0 MB", "PDF"]);
   assert.deepEqual(typesIn(files, ["excel"]).map((x) => `${x.label} ${x.count}`), ["PPTX 簡報 2", "PDF 1", "Google 文件 1", "Word 1", "Excel 0"]);
-  assert.deepEqual(firstTypes(files), ["ppt", "pdf", "word"], "有真的檔案時，Google 文件先不勾");
-  assert.deepEqual([firstTypes(files.filter((x) => x.what === "google_docs")), firstTypes(files.filter((x) => x.what === "ppt"))], [[], []], "只有文件、或沒有文件：全部都要");
+  const all = ["ppt", "google_docs", "pdf"] as const;
+  assert.deepEqual([typesOn(all, []), typesOn(["google_docs"], []), typesOn(all, ["google_docs"])], [["ppt", "pdf"], ["google_docs"], ["google_docs"]], "先勾真的檔案；挑過就照挑的");
+  assert.deepEqual([pickTypes(all, ["pdf", "ppt"]), pickTypes(all, [...all])], [[], [...all]], "和沒挑過一樣存空的；線上文件是自己勾的就記著");
   assert.deepEqual([pickTypes(["ppt", "pdf"], ["pdf", "ppt"]), pickTypes(["ppt", "pdf"], ["pdf"]), pickTypes(["ppt", "pdf"], [])], [[], ["pdf"], null]);
   assert.deepEqual(cleanSync({ types: ["pdf", "pdf", "亂寫"] }).types, ["pdf"]);
   assert.deepEqual(cleanSync({}).types, [], "以前存的設定：每一種都加");

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, flashText, Icon, Press, Text } from "@kit/ui";
-import { type FoundItem, type FoundList, pickTypes, SYNC_KINDS, syncNames, type SyncRule, typeLabel, typesIn, wanted } from "@shared/imports.ts";
+import { type FoundItem, type FoundList, isOnlineKind, pickTypes, SYNC_KINDS, syncNames, type SyncRule, typeAndSize, typesIn, typesOn, wanted } from "@shared/imports.ts";
 import type { FileKind } from "@shared/links.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { clock, dayText } from "@shared/time.ts";
@@ -50,7 +50,7 @@ export function Preview({ plan, here, onOff, onRule }: Props) {
       </View>
       {out || found.note ? (
         <Text variant="caption" tone="muted">
-          {[out ? `另外 ${out} ${unit}${[rule.types.length ? "不是這幾種檔案" : "", rule.only.length ? "標題沒有那些字" : ""].filter(Boolean).join("，或")}，不會加` : "", found.note].filter(Boolean).join("。")}
+          {[out ? `另外 ${out} ${unit}${[wanted(found.items, { types: rule.types, only: [] }).length < found.items.length ? "不是打勾的檔案類型" : "", rule.only.length ? "標題沒有那些字" : ""].filter(Boolean).join("，或")}，不會加` : "", found.note].filter(Boolean).join("。")}
         </Text>
       ) : null}
       {(all ? list : list.slice(0, FIRST)).map((x) => (
@@ -66,25 +66,25 @@ export function TypePick({ found, rule, onRule }: { found: Pick<FoundList, "item
   const kinds = useMemo(() => typesIn(found.items, rule.types), [found, rule.types]);
   if (kinds.length < 2 && !rule.types.length) return null;
   const all = kinds.map((k) => k.key);
-  const on = rule.types.length ? rule.types : all;
+  const on = typesOn(all, rule.types);
   const flip = (next: FileKind[]) => {
     const types = pickTypes(all, next);
     if (types) onRule({ ...rule, types });
     else flashText("至少要留一種", "bad");
   };
-  const docs = kinds.find((k) => k.key === "google_docs");
+  const docs = kinds.filter((k) => isOnlineKind(k.key) && !on.includes(k.key)).reduce((n, k) => n + k.count, 0);
   return (
     <View style={{ gap: sp(6) }}>
       <Chips label="要加哪幾種檔案" options={kinds.map((k) => ({ ...k, icon: on.includes(k.key) ? ("ph-check-bold" as const) : ("ph-plus-bold" as const) }))} many={on} onMany={flip} />
       <Text variant="caption" tone="muted">
-        {docs && !on.includes("google_docs") ? `有打勾的才會加。${docs.count} 個 Google 文件通常只是公告文字，先不勾。` : "有打勾的才會加；以後自動檢查也照這樣。"}
+        {docs ? `有打勾的才會加。${docs} 個 Google 線上文件不是檔案，先不勾；以後自動檢查也不會加。` : "有打勾的才會加；以後自動檢查也照這樣。"}
       </Text>
     </View>
   );
 }
 function Row({ x, name, on, had, onPress }: { x: FoundItem; name: string; on: boolean; had: boolean; onPress?: () => void }) {
   const { c, sp } = useTheme();
-  const facts = [x.what ? typeLabel(x.what) : "", x.media?.seconds ? clock(x.media.seconds) : "", x.on ? dayText(x.on) : "", name === x.title ? "" : `原名：${x.title}`].filter(Boolean).join("・");
+  const facts = [x.what ? typeAndSize(x.what, x.file?.size ?? 0) : "", x.media?.seconds ? clock(x.media.seconds) : "", x.on ? dayText(x.on) : "", name === x.title ? "" : `原名：${x.title}`].filter(Boolean).join("・");
   const flag = had ? "這張卡已經有了" : x.gone ? "之前刪掉過" : x.media?.dead ? "不能在別的網站播，會存成連結" : x.same ? `《${x.same}》也有，照樣可以加` : "";
   return (
     <Press squeeze="row" role="checkbox" aria-checked={on && !had} disabled={had || !onPress} label={name} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: 56, opacity: had || !on ? 0.5 : 1 }}>
@@ -94,7 +94,7 @@ function Row({ x, name, on, had, onPress }: { x: FoundItem; name: string; on: bo
           {name}
         </Text>
         {facts ? (
-          <Text variant="caption" tone="muted" lines={1}>
+          <Text variant="caption" tone="muted" lines={2}>
             {facts}
           </Text>
         ) : null}

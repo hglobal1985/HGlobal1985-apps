@@ -164,6 +164,8 @@ export type Catalog = {
   blocks: Map<string, Block>;
   lessons: Map<string, Lesson>;
   plays: Map<string, Lesson[]>;
+  /** Google 雲端的檔案編號 → 真正多大；問不到的、線上文件不在裡面。 */
+  sizes: Map<string, number>;
   series: Map<string, Series>;
   brands: Map<string, Brand>;
   people: Map<string, Person>;
