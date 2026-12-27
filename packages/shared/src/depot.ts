@@ -86,7 +86,7 @@ export type DepotFile = {
   folder: string;
   /** 在哪一堂：點了去那裡（課程裡的才有）。 */
   lesson?: { id: string; title: string; course: string; path: string };
-  /** 直接放進來的連結。 */
+  /** 連結（直接放進來的，或課程清單裡的雲端文件）：打開是原本的網址。 */
   link?: string;
   /** 打不開的原因；可以打開就沒有。 */
   lock?: { why: GateWhy | "level"; text: string };
@@ -102,12 +102,17 @@ export type DepotFile = {
   inText?: string;
 };
 
+/** 一份課程清單變成的資料夾。id＝「c:課程編號」，打開 /depot/files?folder=c:編號。 */
+export type DepotList = { id: string; name: string; n: number; /** 那份清單的網址。 */ path: string };
+export const listFolder = (course: string): string => `c:${course}`;
 /** GET /depot */
 export type DepotHome = {
   total: number;
   /** 有檔案的品牌、分類。 */
   tags: DepotTag[];
   folders: LockerFolder[];
+  /** 跟著課程清單走的資料夾（清單「進階」打開「也放進課程檔案下載」）：裡面放什麼、誰看得到都跟著那份清單。 */
+  lists: DepotList[];
   /** 可以整理。 */
   edit: boolean;
   /** 一個標籤都沒有的檔案有幾個（可以整理的人才有）。 */

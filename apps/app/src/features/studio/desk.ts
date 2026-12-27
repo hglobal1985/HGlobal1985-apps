@@ -174,6 +174,8 @@ export function useDesk(): Desk {
   if (!d) throw new Error("要包在 DeskProvider 裡面");
   return d;
 }
+/** 不一定在編輯一張卡（例如從找課按「＋」貼一整份）：沒有就是 null。 */
+export const useDeskHere = (): Desk | null => useContext(Ctx);
 /** 只拿內容裡的一小塊；那一塊沒變就不會重畫（回傳的東西要是內容裡原本的，不可以現場組一個新的）。 */
 export const useDoc = <T,>(pick: (d: StudioDoc) => T): T => useDesk().steps.use((s) => pick(s.doc));
 /** 改了哪些（給人看的，一行一件）。 */

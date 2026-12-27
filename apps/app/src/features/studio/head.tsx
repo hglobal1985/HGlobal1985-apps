@@ -6,6 +6,7 @@ import { go } from "@kit/layers";
 import { useTheme, shadow } from "@kit/theme";
 import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Text, type IconName } from "@kit/ui";
 import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
+import { readNewSeries } from "@shared/new-series.ts";
 import { priceText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { centerBelong, UNSORTED } from "@shared/where.ts";
@@ -148,7 +149,7 @@ export function Title() {
   const price = course.priceTba ? "費用待定" : priceText(course.price);
   const chips: { tab: string; icon: IconName; text: string; hot?: boolean }[] = [
     ...(course.status === "published" ? [] : [{ tab: "more", icon: "ph-archive-bold" as const, text: course.status === "archived" ? "已封存，網站上看不到" : "已下架，網站上看不到", hot: true }]),
-    { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || (course.head === "brands" ? "安麗品牌館" : centerBelong(course.hosts) || "還沒有系列") },
+    { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || readNewSeries(course.series)?.name || (course.head === "brands" ? "安麗品牌館" : centerBelong(course.hosts) || "還沒有系列") },
     { tab: "who", icon: "ph-eye-fill", text: VIEW_SCOPE_LABEL[course.scope] },
     ...(list ? [] : [{ tab: "time", icon: "ph-calendar-dots-fill" as const, text: course.starts ? `${dayText(course.starts)}${course.ends ? " 起" : ""}` : filmed ? lessonDayText(filmed) : "還沒選日期" }, { tab: "enroll", icon: "ph-ticket-fill" as const, text: price }]),
   ];

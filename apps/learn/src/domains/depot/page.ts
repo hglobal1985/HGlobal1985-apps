@@ -1,6 +1,6 @@
 /** 看：首頁（標籤、資料夾、總數）、一頁一頁的檔案、一個檔案的紀錄；打開和下載。 */
 import {
-  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, clip, dropFillers, logSay, tagPath, wordsOf,
+  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotList, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, clip, dropFillers, listFolder, logSay, tagPath, wordsOf,
 } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
@@ -43,6 +43,18 @@ function foldersFor(s: Shelf, look: Looks & { eyes: { can: (x: Shelf["folders"][
   return s.folders.filter((f) => look.edit || (look.eyes.can(f) && n.has(f.id))).map((f) => toFolder(f, n.get(f.id)));
 }
 
+/** 清單變成的資料夾：只列他看得到裡面至少一個的。 */
+function listsFor(s: Shelf, look: Looks, items: readonly Item[]): DepotList[] {
+  const n = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const x of items)
+    for (const id of new Set(x.uses.flatMap((u) => (u.l.course.inDepot ? [u.l.course.id] : [])))) {
+      n.set(id, (n.get(id) ?? 0) + 1);
+      if (!seen.has(id) && look(x)) seen.add(id);
+    }
+  return [...seen].map((id) => s.cat.courses.get(id)!).map((k) => ({ id: listFolder(k.id), name: k.title, n: n.get(k.id)!, path: k.path })).sort((a, z) => a.name.localeCompare(z.name, "zh-Hant", { numeric: true }));
+}
+
 /** GET /depot */
 export async function home(c: Ctx): Promise<DepotHome> {
   const s = await shelfOf(c);
@@ -50,7 +62,7 @@ export async function home(c: Ctx): Promise<DepotHome> {
   const items = s.items.filter(look.edit ? () => true : counted);
   const n = countTags(items);
   return {
-    total: items.length, tags: s.tags.list.filter((t) => n.has(t.no)).map((t) => toTag(t, n.get(t.no)!)), folders: foldersFor(s, look, items), edit: look.edit,
+    total: items.length, tags: s.tags.list.filter((t) => n.has(t.no)).map((t) => toTag(t, n.get(t.no)!)), folders: foldersFor(s, look, items), lists: listsFor(s, look, items), edit: look.edit,
     ...(look.edit ? { loose: items.filter((x) => !x.tags.size).length } : {}),
   };
 }
@@ -88,11 +100,14 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   const type = isType(c.q("type")) ? (c.q("type") as DepotType) : "all";
   const tag = key && key !== LOOSE ? (s.tags.find(key) ?? notFound("這個標籤")) : undefined;
   if (key === LOOSE && !look.edit) return fail(403, "forbidden", "只有管理員可以看還沒分類的檔案");
-  const folder = dir ? (s.folders.find((f) => f.id === dir) ?? notFound("這個資料夾")) : undefined;
+  const ofList = dir.startsWith("c:") ? (s.cat.courses.get(dir.slice(2)) ?? notFound("這個資料夾")) : undefined;
+  if (ofList && !ofList.inDepot) return notFound("這個資料夾");
+  const folder = dir && !ofList ? (s.folders.find((f) => f.id === dir) ?? notFound("這個資料夾")) : undefined;
   if (folder && !look.edit && !look.eyes.can(folder)) return notFound("這個資料夾");
   let list = s.items.filter((x) => look(x) && (!tag || x.tags.has(tag.no)) && (key !== LOOSE || !x.tags.size));
   // 打開資料夾只看這一層的；在資料夾裡搜尋時，底下每一層都找。
   if (folder) list = list.filter((x) => (q ? pathTo(s.folders, x.folder).some((f) => f.id === folder.id) : x.folder === folder.id));
+  if (ofList) list = list.filter((x) => x.uses.some((u) => u.l.course === ofList));
   const found = q ? await find(c, s, list, q) : null;
   const inText = new Map<Item, string>();
   if (found) {
@@ -116,6 +131,7 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   return {
     items, next: from + PAGE < list.length ? String(from + PAGE) : null, total: list.length, types,
     ...(tag && sub ? { tag: { ...toTag(tag, countTags(s.items.filter(counted)).get(tag.no) ?? 0), slug: tag.row.slug, follow: (await followOf(c, c.viewer?.id ?? null, sub.kind, sub.id)).follow, sub } } : {}),
+    ...(ofList ? { way: [{ id: dir, name: ofList.title }] } : {}),
     ...(folder ? { way: pathTo(s.folders, folder.id).map(({ id, name }) => ({ id, name })) } : {}), ...(found ? { how: list.length ? found.how : "none" } : {}),
   };
 }
@@ -174,7 +190,11 @@ export async function open(c: Ctx): Promise<OpenedFile> {
     return got;
   }
   const { l, f } = use!;
-  const got = await openFile(c, { id: f.id, key: f.key!, name: f.name, size: f.size, type: f.contentType, course: l.course.id }, play);
+  if (!f.key) {
+    c.after(countUp(c.db, f.id, "views"), "看過次數");
+    return { url: f.url!, name: f.name, type: "", size: 0 };
+  }
+  const got = await openFile(c, { id: f.id, key: f.key, name: f.name, size: f.size, type: f.contentType, course: l.course.id }, play);
   if (play) c.after(countUp(c.db, f.id, "views"), "看過次數");
   return got;
 }

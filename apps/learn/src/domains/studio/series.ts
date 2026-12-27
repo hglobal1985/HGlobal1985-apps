@@ -123,12 +123,17 @@ async function tidyUrls(c: Ctx, id: string, x: { slug: boolean; mode: string | n
   if (!list.length) return;
   await commit(c, [...list, bump(c.db, "catalog")]);
 }
+const blank: SeriesDoc = { name: "", shown: "", listType: "mixed", sheetTitle: "date", sheetOrder: "desc", sheetStrip: "", urlMode: "number", showInAll: true, guidance: "", host: null, edm: null, cover: null, rect: null, viewY: 0, slug: "" };
+/** 建一個新系列要寫的（排在最後面）。 */
+export const newSeriesStmts = (c: Ctx, id: string, d: SeriesDoc): Stmt[] => {
+  const cols = Object.entries({ id, ...columns(d), created_at: c.now, updated_at: c.now });
+  return [st(c.db, `INSERT INTO series (pos, ${cols.map(([k]) => k).join(", ")}) SELECT COALESCE(MAX(pos), 0) + 1, ${cols.map((_, i) => `?${i + 1}`).join(", ")} FROM series`, ...cols.map(([, v]) => v)), audit(c, "series.add", "series", id, `新增系列「${d.name}」`)];
+};
+export const blankSeries = (name: string): SeriesDoc => ({ ...blank, name });
 export async function addSeries(c: Ctx, name: unknown): Promise<{ id: string }> {
-  const blank: SeriesDoc = { name: "", shown: "", listType: "mixed", sheetTitle: "date", sheetOrder: "desc", sheetStrip: "", urlMode: "number", showInAll: true, guidance: "", host: null, edm: null, cover: null, rect: null, viewY: 0, slug: "" };
   const d = await clean(c, null, blank, { name });
   const id = newId("s-");
-  const top = await row<{ n: number }>(c.db, "SELECT COALESCE(MAX(pos), 0) + 1 n FROM series");
-  await commit(c, [insertAll(c.db, "series", [{ id, ...columns(d), pos: top?.n ?? 1, created_at: c.now, updated_at: c.now }])!, audit(c, "series.add", "series", id, `新增系列「${d.name}」`), bump(c.db, "catalog")]);
+  await commit(c, [...newSeriesStmts(c, id, d), bump(c.db, "catalog")]);
   return { id };
 }
 /** 刪掉系列：底下的卡都還在，移到「未分類」。 */

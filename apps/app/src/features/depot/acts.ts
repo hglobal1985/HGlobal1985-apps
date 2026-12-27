@@ -1,6 +1,6 @@
 /** 檔案庫的動作：打開、下載、放檔案進來、整理。按了就生效，能復原的最下面會有「復原」。 */
 import { api, errorText, refresh, RequestError } from "@kit/data";
-import { go } from "@kit/layers";
+import { go, openOutside } from "@kit/layers";
 import { askLogin, confirmAsk, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT, type DepotAbout, type DepotAdded, type DepotFile, type DepotTag } from "@shared/depot.ts";
 import type { LevelChoice } from "@shared/locker.ts";
@@ -37,6 +37,8 @@ export function openFile(f: DepotFile): void {
   if (shut(f)) return;
   const to = goOf(f);
   if (to) return go(to);
+  // 課程清單裡的雲端文件：直接打開原本的網址，順便記一次點閱。
+  if (f.link) return openOutside(f.link), void ask(f, true)().catch(() => undefined);
   viewFile({ name: f.name, type: f.kind, size: f.size, ask: ask(f, true), save: ask(f) });
 }
 export async function saveFile(f: DepotFile): Promise<void> {

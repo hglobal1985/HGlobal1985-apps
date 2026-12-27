@@ -8,6 +8,7 @@ import { coverOf } from "../catalog/cards.ts";
 import { isLost } from "../catalog/where.ts";
 import { undoRoster, undoZone } from "./apply.ts";
 import { undoBrand, undoBrandGone, undoBrandOrder } from "./brands.ts";
+import { type MoveJob, moveOriginals } from "./originals.ts";
 import { undoPublish } from "./publish.ts";
 import { routes } from "./routes.ts";
 import { undoOrder, undoSeries, undoSeriesGone } from "./series.ts";
@@ -26,7 +27,10 @@ export const studio: Domain = {
   name: "studio",
   tables,
   routes,
-  jobs: { "studio.tell": { label: "新內容通知", lane: "fast", maxTries: 3, run: (j, p) => tell(j, p as Parameters<typeof tell>[1]) } },
+  jobs: {
+    "studio.tell": { label: "新內容通知", lane: "fast", maxTries: 3, run: (j, p) => tell(j, p as Parameters<typeof tell>[1]) },
+    "studio.originals": { label: "原始檔案搬進行動大學", lane: "heavy", maxTries: 3, guard: true, run: (j, p) => moveOriginals(j, p as MoveJob) },
+  },
   crons: [
     {
       name: "studio.sweep",

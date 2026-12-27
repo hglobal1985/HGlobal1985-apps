@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seriesInOrder, type SeriesPick } from "../src/series-order.ts";
-import { byHq, centerBelong, centersIn } from "../src/where.ts";
+import { byHq, centerBelong, centersIn, pathsOf } from "../src/where.ts";
 
 const hq = { unit: "hq", name: "寰宇總部" };
 const c = (n: string) => ({ unit: `u${n}`, name: `示範${n}中心 00${n}` });
@@ -21,4 +21,11 @@ test("選系列：目前選的最上面、常用的、其他的、還沒有課�
   assert.deepEqual(out.map((x) => x.s.id), ["now", "new", "m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "empty"]);
   assert.deepEqual([...new Set(out.map((x) => x.group))], ["目前選的", "常用的", "其他的", "還沒有課的"]);
   assert.equal(out.filter((x) => x.group === "常用的").length, 8);
+});
+test("發布後會在哪裡：系列、中心、品牌、檔案下載各一條；看不到的說原因", () => {
+  const x = { title: "白金下載", head: "amway" as const, series: "示範系列", hosts: [], brands: [], inDepot: false, on: true, link: false, hidden: false };
+  assert.deepEqual(pathsOf(x), { paths: [["找課", "安麗官方資源", "示範系列", "白金下載"]], note: "" });
+  assert.deepEqual(pathsOf({ ...x, series: "", hosts: [c("1")], brands: ["示範品牌"], inDepot: true }).paths.map((p) => p.slice(1, -1)), [["寰宇教育中心", "示範1中心"], ["安麗品牌館", "示範品牌"], ["課程檔案下載"]]);
+  assert.match(pathsOf({ ...x, series: "" }).note, /還沒選系列/);
+  assert.deepEqual([pathsOf({ ...x, link: true }).paths, pathsOf({ ...x, on: false }).paths], [[], []]);
 });

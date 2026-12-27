@@ -4,7 +4,7 @@ import type { LessonDoc, MediaInfo, StudioDoc } from "@shared/studio.ts";
 import { addLessons } from "../order.ts";
 
 /** 一整份清單要怎麼加：哪些不要、名稱怎麼取、之後幾天檢查一次（0＝不自動）。 */
-export type ListPlan = { found: FoundList; rule: SyncRule; off: ReadonlySet<string>; every: number; weekday: number | null };
+export type ListPlan = { found: FoundList; rule: SyncRule; off: ReadonlySet<string>; every: number; weekday: number | null; /** Google 雲端的原始檔案要不要存一份進來；沒選＝照這張卡原本的設定。 */ own?: boolean };
 /** 發布成功後才做：以後自動檢查這一份。lessons＝這次加進去的，全部又被拿掉就不用設了。 */
 export type After = { url: string; label: string; block: string; rule: SyncRule; every: number; weekday: number | null; skip: string[]; lessons: string[] };
 export type Load = { lessons: LessonDoc[]; media: MediaInfo[]; lists: ListPlan[] };
@@ -25,5 +25,7 @@ export function pour(doc: StudioDoc, load: Load, block: string, where: "top" | "
     // 沒勾的，還有這次就被檔案類型、「只加有這些字的」擋掉的不用記：規則會繼續擋。
     if (p.every) after.push({ url: p.found.url, label: p.found.name.slice(0, 60), block, rule: p.rule, every: p.every, weekday: p.weekday, skip: [...p.off], lessons: got.added.map((l) => l.id) });
   }
+  const own = load.lists.findLast((p) => p.own !== undefined)?.own;
+  if (own !== undefined && own !== next.course.ownFiles) next = { ...next, course: { ...next.course, ownFiles: own } };
   return { doc: next, after, added };
 }

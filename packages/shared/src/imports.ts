@@ -3,7 +3,7 @@
  * 名稱怎麼取、放在哪個區塊、排在哪裡都在這裡算：畫面上的預覽、按「加入」、每週自動加新的，用同一份。
  */
 import { type BlockDoc, blankBlock, blankLesson, type FileDoc, FULL, groupsOf, type LessonDoc, LIMITS, type MediaInfo, minutesOf, type PersonDoc, type StudioDoc, studioId } from "./studio.ts";
-import { FILE_KINDS, type FileKind, httpsUrl, isFileKind, videoLink, watchUrl } from "./links.ts";
+import { FILE_KINDS, type FileKind, googleFile, httpsUrl, isFileKind, videoLink, watchUrl } from "./links.ts";
 
 /** list＝影片播放清單；drive＝Google 雲端資料夾；page＝一個網頁上的檔案。 */
 export type SyncKind = "list" | "drive" | "page";
@@ -245,10 +245,7 @@ export function refsIn(doc: Pick<StudioDoc, "order" | "lessons">): Map<string, s
   }
   return out;
 }
-const driveRef = (url: string): string | null => {
-  const id = /^https:\/\/(?:drive|docs)\.google\.com\/(?:file|document|presentation|spreadsheets)\/d\/([\w-]{10,})/.exec(url)?.[1];
-  return id ? `drive:${id}` : null;
-};
+const driveRef = (url: string): string | null => ((g) => g && `drive:${g.id}`)(googleFile(url));
 /** 加過的紀錄：是哪一筆教材（空白＝決定不要的）、當時自動取的名稱。 */
 export type SyncMark = { ref: string; lesson: string | null; name: string };
 export type SyncTaken = { doc: StudioDoc; marks: SyncMark[]; added: LessonDoc[]; renamed: number };
@@ -276,7 +273,7 @@ export function takeIn(doc: StudioDoc, items: readonly FoundItem[], rule: SyncRu
     }
     const auto = !!had && had.name === l.title && l.title !== name;
     const url = x.ref.startsWith("page:") ? (x.file?.url ?? null) : null; // 官方重新上傳會換網址
-    const moved = !!url && l.files.some((f) => f.main && f.url !== url);
+    const moved = !!url && l.files.some((f) => f.main && f.kind === "link" && f.url !== url);
     if (auto) renamed++;
     if (auto || moved) lessons[l.id] = { ...l, title: auto ? name : l.title, files: moved ? l.files.map((f) => (f.main ? { ...f, url } : f)) : l.files };
     if (!had || had.lesson !== l.id || auto) marks.push({ ref: x.ref, lesson: l.id, name });

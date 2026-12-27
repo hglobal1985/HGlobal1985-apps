@@ -19,7 +19,7 @@ export function dayParts(starts: string | null, title: string): { y?: string; m?
   return { y, m, d: m && two(md?.[2], 31) };
 }
 /** 這個網址底下已經用掉的名稱（含舊名稱），自己用過的除外：自己的可以拿回來。 */
-const taken = (cat: Catalog, scope: string, id: string, claimed: ReadonlySet<string> = new Set()): Set<string> => {
+export const taken = (cat: Catalog, scope: string, id: string, claimed: ReadonlySet<string> = new Set()): Set<string> => {
   const at = `${scope}/`;
   const used = [...cat.courseSlugs].flatMap(([k, v]) => (k.startsWith(at) && v.course.id !== id ? [k] : []));
   return new Set([...used, ...[...cat.heldSlugs, ...claimed].filter((k) => k.startsWith(at))].map((k) => k.slice(at.length)));
