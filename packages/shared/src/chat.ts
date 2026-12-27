@@ -37,12 +37,12 @@ export const CHAT_SHARE_MAX = { items: 20, people: 500, note: 2000 } as const;
 export const CHAT_KINDS = ["text", "image", "video", "file", "link", "contact"] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
-/** 上方膠囊。「中心」原地再按一次＝會後會。 */
-export const CHAT_TABS = ["all", "friend", "center", "amg", "up", "down"] as const;
+/** 上方膠囊。「中心」原地再按一次＝會後會；「團隊」＝上線和下線；「AI」＝三位 AI助理和每一位「AI 某某」（杜杜龍 2026-12-28）。 */
+export const CHAT_TABS = ["all", "friend", "center", "amg", "team", "ai"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
-export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", up: "上線", down: "下線" };
+export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", team: "團隊", ai: "AI" };
 /** 自己可以把人加進去的分類（長按名單）。 */
-export const CHAT_OWN_TABS = ["friend", "center", "up", "down"] as const;
+export const CHAT_OWN_TABS = ["friend", "center", "team"] as const;
 export type ChatOwnTab = (typeof CHAT_OWN_TABS)[number];
 export type ChatSort = "new" | "old" | "unread" | "read";
 
@@ -109,6 +109,8 @@ export type ChatHome = {
     /** 「中心」那一顆一開始就顯示「會後會」。 */
     amgFirst: boolean;
   };
+  /** 「AI」那一類才有：三位 AI助理，和每一位可以問的「AI 某某」（問過的在前、新的在上；還沒問過的 at 是空的）。 */
+  bots?: { helpers: ChatHelper[]; people: AskTalk[] };
   /** 「中心」（和會後會）最上面固定的那一列「中心廣播系統」；沒有中心職務、不是小編的人沒有。 */
   desk?: ChatDesk | null;
 };

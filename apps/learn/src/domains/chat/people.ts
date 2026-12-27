@@ -53,8 +53,10 @@ export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<strin
 }
 export const peer1 = async (b: Base, id: string): Promise<ChatPeer> => (await peersOf(b, [id])).get(id)!;
 
-/** 自己加的分類，在 chat_tags 裡各佔一個位元（舊網站就是這幾個數字，不可以改）。 */
-const BIT: Record<ChatOwnTab, number> = { friend: 1, center: 2, up: 4, down: 8 };
+/** 自己加的分類，在 chat_tags 裡各佔一個位元（舊網站就是這幾個數字，不可以改）。團隊＝以前的上線 4 和下線 8，有一個就算。 */
+const BIT: Record<ChatOwnTab, number> = { friend: 1, center: 2, team: 12 };
+/** 還沒更新的畫面會送以前的「上線」「下線」。 */
+export const tabNow = <T>(t: T): T | "team" => ((t as unknown) === "up" || (t as unknown) === "down" ? "team" : t);
 export type Relations = { /** 好友 → 加好友的時間。 */ friend: Map<string, string>; center: Set<string>; amg: Set<string>; up: Set<string>; down: Set<string>; tags: Map<string, number> };
 
 const KEEP = 5 * 60_000;
@@ -107,8 +109,7 @@ export function autoTabs(r: Relations, id: string): ChatOwnTab[] {
   if (unitOfRole(id)) return ["center"];
   const out: ChatOwnTab[] = [];
   if (r.center.has(id)) out.push("center");
-  if (r.up.has(id)) out.push("up");
-  if (r.down.has(id)) out.push("down");
+  if (r.up.has(id) || r.down.has(id)) out.push("team");
   if (out.length || r.friend.has(id) || r.amg.has(id)) out.unshift("friend");
   return out;
 }
@@ -116,10 +117,11 @@ export const ownTabs = (r: Relations, id: string): ChatOwnTab[] => CHAT_OWN_TABS
 /** 可以直接聊天的關係：自己加的分類不算（那只影響自己看到的清單）。 */
 export const related = (r: Relations, id: string): boolean => r.friend.has(id) || r.center.has(id) || r.up.has(id) || r.down.has(id) || r.amg.has(id);
 /** 這一類有哪些人。 */
-export function idsIn(r: Relations, tab: Exclude<ChatTab, "all">): Set<string> {
+export function idsIn(r: Relations, tab: Exclude<ChatTab, "all" | "ai">): Set<string> {
   const mine = (t: ChatOwnTab) => [...r.tags].filter(([, bits]) => bits & BIT[t]).map(([id]) => id);
   if (tab === "amg") return new Set(r.amg);
-  if (tab !== "friend") return new Set([...r[tab], ...mine(tab)]);
+  if (tab === "team") return new Set([...r.up, ...r.down, ...mine(tab)]);
+  if (tab === "center") return new Set([...r.center, ...mine(tab)]);
   return new Set([...r.friend.keys(), ...r.center, ...r.up, ...r.down, ...r.amg, ...r.tags.keys()]);
 }
 
@@ -127,6 +129,7 @@ export function idsIn(r: Relations, tab: Exclude<ChatTab, "all">): Set<string> {
 export async function setTag(c: Ctx): Promise<{ own: ChatOwnTab[] }> {
   const me = c.self;
   const b = await c.body<{ id?: string; tab?: ChatOwnTab; on?: boolean }>();
+  b.tab = tabNow(b.tab);
   const id = String(b.id ?? "");
   if (!id || isChatRole(id) || id === me.id || !b.tab || !CHAT_OWN_TABS.includes(b.tab)) return fail(400, "bad_tag", "這一位不能分類");
   if (b.on) await mustStay(c, id);

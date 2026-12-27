@@ -172,12 +172,12 @@ test("分類與釘選：中心、上下線照名冊分；自己加的可以移�
   const id = await w.open("partner", "president");
   await w.say("partner", id, "hi");
   const names = async (tab: string) => (await w.list("partner", `?tab=${tab}`)).items.map((x: any) => x.peer.name);
-  assert.deepEqual(await names("up"), ["會長範例"]);
-  assert.deepEqual((await names("down")).sort(), ["新人範例", "陳示範"]);
+  assert.deepEqual((await names("team")).sort(), ["新人範例", "會長範例", "陳示範"].sort(), "上線和下線合成「團隊」");
+  assert.equal((await names("up")).length, 3, "還沒更新的畫面照樣能用");
   assert.ok((await names("center")).includes("音控範例"));
-  assert.equal((await w.as("partner").post("/chat/tag", { id: "president", tab: "up", on: false })).status, 400);
-  assert.deepEqual((await w.as("partner").post("/chat/tag", { id: "consumer", tab: "up", on: true })).body.own, ["up"]);
-  assert.ok((await names("up")).includes("消費者範例"));
+  assert.equal((await w.as("partner").post("/chat/tag", { id: "president", tab: "team", on: false })).status, 400);
+  assert.deepEqual((await w.as("partner").post("/chat/tag", { id: "consumer", tab: "team", on: true })).body.own, ["team"]);
+  assert.ok((await names("team")).includes("消費者範例"));
   assert.equal((await w.as("partner").post("/chat/open", { to: "consumer" })).status, 403, "自己加的分類只影響清單，不能拿來跳過加好友");
   assert.equal((await w.as("partner").post(`/chat/${id}/pin`, { on: true })).body.pinned, true);
   const home = await w.list("partner");
