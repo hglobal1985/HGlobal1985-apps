@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, pickTypes, typeAndSize, typesIn, typesOn, wanted } from "../src/imports.ts";
+import { type DirPick, dirRows, flipDir, flipFile, type FoundDir, isPicked, TOP_DIR } from "../src/import-dirs.ts";
 import { kindOfDrive } from "../src/links.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "../src/studio.ts";
 
@@ -116,4 +117,39 @@ test("加進卡裡：不在網站上播的存成連結，下次一樣認得；�
   const a = takeIn(doc([]), [file("https://example.com/a.pdf")], rule({ place: "top" }), "");
   const b = takeIn(a.doc, [file("https://example.com/b.pdf")], rule({ place: "top" }), "", new Map(a.marks.map((m) => [m.ref, m])));
   assert.deepEqual([b.added.length, b.doc.lessons[a.added[0]!.id]!.files[0]!.url], [0, "https://example.com/b.pdf"]);
+});
+
+// ───────────── 資料夾裡的資料夾 ─────────────
+const tree: FoundDir[] = [
+  { id: TOP_DIR, name: "最外層的檔案", up: "", state: "ok" },
+  { id: "dirAAAAA", name: "甲", up: "", state: "ok" },
+  { id: "dirBBBBB", name: "甲裡面的乙", up: "dirAAAAA", state: "ok" },
+  { id: "dirCCCCC", name: "甲裡面的丙", up: "dirAAAAA", state: "ok" },
+];
+const at = (ref: string, ...path: string[]) => ({ ref, title: ref, what: "pdf" as const, at: path });
+const inTree = [at("0", TOP_DIR), at("a1", "dirAAAAA"), at("a2", "dirAAAAA"), at("b1", "dirAAAAA", "dirBBBBB"), at("b2", "dirAAAAA", "dirBBBBB"), at("c1", "dirAAAAA", "dirCCCCC")];
+const picked = (p: DirPick) => inTree.filter((x) => isPicked(x, p)).map((x) => x.ref).join();
+test("資料夾整個不要：裡面每一層都不加，以後自動檢查也照這個；規則存得下來", () => {
+  const p = flipDir(inTree, tree, { skip: [], off: new Set() }, "dirAAAAA", false);
+  assert.equal(picked(p), "0");
+  const r = cleanSync(rule({ skipDirs: [...p.skip, "壞的 編號", 3 as never] }));
+  assert.deepEqual(r.skipDirs, ["dirAAAAA"]);
+  assert.deepEqual(wanted([...inTree, at("a9", "dirAAAAA")], r).map((x) => x.ref), ["0"], "之後新放進去的也不加");
+  assert.equal("skipDirs" in cleanSync(rule()), false, "沒有挑過的，存的樣子和以前一樣");
+  assert.equal(picked(flipDir(inTree, tree, p, TOP_DIR, false)), "", "最外層的檔案也可以整個不要");
+});
+test("外面整個不要時，勾回裡面的一個：只多那一個，其他的照樣不要", () => {
+  const none = flipDir(inTree, tree, { skip: [], off: new Set() }, "dirAAAAA", false);
+  const one = flipFile(inTree, tree, none, inTree[3]!);
+  assert.equal(picked(one), "0,b1");
+  assert.ok(one.skip.includes("dirCCCCC") && !one.skip.includes("dirAAAAA"));
+  const sub = flipDir(inTree, tree, none, "dirBBBBB", true);
+  assert.equal(picked(sub), "0,b1,b2");
+  assert.equal(picked(flipDir(inTree, tree, sub, "dirAAAAA", true)), "0,a1,a2,b1,b2,c1", "整個勾回來就全部都要");
+  assert.equal(picked(flipFile(inTree, tree, { skip: [], off: new Set() }, inTree[1]!)), "0,a2,b1,b2,c1");
+});
+test("畫面上每個資料夾寫連同裡面有幾個、勾了幾個；這張卡已經有的不算", () => {
+  const p = flipDir(inTree, tree, { skip: [], off: new Set(["a1"]) }, "dirBBBBB", false);
+  const rows = dirRows(tree, inTree, p, (x) => x.ref === "c1");
+  assert.deepEqual(rows.map((d) => [d.name, d.depth, d.own.length, d.n, d.on]), [["最外層的檔案", 0, 1, 1, 1], ["甲", 0, 2, 4, 1], ["甲裡面的乙", 1, 2, 2, 0], ["甲裡面的丙", 1, 1, 0, 0]]);
 });

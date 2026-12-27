@@ -5,6 +5,7 @@
 import { type BlockDoc, blankBlock, blankLesson, type FileDoc, FULL, groupsOf, type LessonDoc, LIMITS, type MediaInfo, minutesOf, type PersonDoc, type StudioDoc, studioId } from "./studio.ts";
 import { FILE_KINDS, type FileKind, googleFile, httpsUrl, isFileKind, videoLink, watchUrl } from "./links.ts";
 import { sizeText } from "./text.ts";
+import { type FoundDir, inSkipped } from "./import-dirs.ts";
 
 /** list＝影片播放清單；drive＝Google 雲端資料夾；page＝一個網頁上的檔案。 */
 export type SyncKind = "list" | "drive" | "page";
@@ -22,6 +23,8 @@ export type SyncRule = {
   only: string[];
   /** 只加這幾種檔案（雲端資料夾、網頁上的檔案）；空的＝每一種都加。以後自動檢查也照這個。 */
   types: FileKind[];
+  /** 不要的資料夾（編號，連同裡面的每一層）；沒有這一項＝全部都要。以後自動檢查也不加。 */
+  skipDirs?: string[];
   /** 名稱裡拿掉這些字。 */
   drop: string[];
   /** 名稱開頭的國字數字改成 1、2、3。 */
@@ -42,7 +45,8 @@ const words = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((x): 
 export function cleanSync(v: unknown): SyncRule {
   const r = (v ?? {}) as Partial<SyncRule>;
   const one = <T extends string>(x: unknown, list: readonly T[]): T => (list.includes(x as T) ? (x as T) : list[0]!);
-  return { name: String(r.name ?? "").trim().slice(0, 120) || SYNC_TITLE, only: words(r.only), types: [...new Set((Array.isArray(r.types) ? r.types : []).filter(isFileKind))], drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
+  const dirs = [...new Set((Array.isArray(r.skipDirs) ? r.skipDirs : []).filter((x): x is string => typeof x === "string" && /^(\.|[\w-]{5,100})$/.test(x)))].slice(0, 500);
+  return { ...(dirs.length ? { skipDirs: dirs } : {}), name: String(r.name ?? "").trim().slice(0, 120) || SYNC_TITLE, only: words(r.only), types: [...new Set((Array.isArray(r.types) ? r.types : []).filter(isFileKind))], drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
 }
 
 /** 清單、資料夾、網頁裡的一個。ref＝在那邊的編號（yt:…、gj:…、drive:…、page:名稱），用來認出「這個加過了」。 */
@@ -57,12 +61,14 @@ export type FoundItem = {
   people: PersonDoc[];
   /** 同一支影片已經在哪一張別的卡（卡片名稱）；沒有是空白。 */
   same: string;
+  /** 在雲端資料夾的哪裡：從外到內經過的資料夾（編號）。裡面沒有別的資料夾就沒有這一項。 */
+  at?: string[];
   /** 這張卡已經有了。 */
   have: boolean;
   /** 這張卡加過、後來刪掉了（或合併時決定不要）：預設不勾。 */
   gone: boolean;
 };
-export type FoundList = { kind: SyncKind; ref: string; url: string; name: string; items: FoundItem[]; /** 有幾個讀不到、為什麼。 */ note: string };
+export type FoundList = { kind: SyncKind; ref: string; url: string; name: string; items: FoundItem[]; /** 雲端資料夾裡面的資料夾，照樹的順序；只有一層就沒有這一項。 */ dirs?: FoundDir[]; /** 有幾個讀不到、為什麼。 */ note: string };
 
 /** 這個網址是不是一整份的：播放清單、雲端資料夾。 */
 export function listLink(input: string): { kind: "list" | "drive"; ref: string; url: string } | null {
@@ -144,15 +150,15 @@ export function syncNames(rule: SyncRule, items: readonly Pick<FoundItem, "title
     return daily || !day || (count.get(n)! < 2 && !had.has(n)) ? n : `${n.slice(0, LIMITS.title - 8)}（${Number(day[1])}/${Number(day[2])}）`;
   });
 }
-type Wants = Pick<SyncRule, "only" | "types">;
+type Wants = Pick<SyncRule, "only" | "types" | "skipDirs">;
 /** Google 自己的線上文件：不是檔案，沒有檔案大小，多半只是公告文字。 */
 const ONLINE: ReadonlySet<FileKind> = new Set(["google_docs", "google_slides", "google_sheets", "google_forms", "google_drive"]);
 export const isOnlineKind = (k: FileKind | undefined): boolean => !!k && ONLINE.has(k);
 /** 沒有特別挑檔案類型時要哪些：有真的檔案，線上文件就不要（要自己勾才加，杜杜龍 2026-12-27）；整份都是線上文件才全部要。 */
 const usual = <T extends { what?: FileKind }>(items: readonly T[]): readonly T[] => ((real) => (real.length ? real : items))(items.filter((x) => !isOnlineKind(x.what)));
-/** 照規則要加的：檔案類型對、標題有那些字。items 要給整份，不可以先篩過。 */
-export const wanted = <T extends Pick<FoundItem, "title" | "what">>(items: readonly T[], { only, types }: Wants): T[] =>
-  (types.length ? items.filter((x) => !!x.what && types.includes(x.what)) : usual(items)).filter((x) => !only.length || only.some((w) => x.title.includes(w)));
+/** 照規則要加的：檔案類型對、標題有那些字、不在不要的資料夾裡。items 要給整份，不可以先篩過。 */
+export const wanted = <T extends Pick<FoundItem, "title" | "what" | "at">>(items: readonly T[], { only, types, skipDirs }: Wants): T[] =>
+  (types.length ? items.filter((x) => !!x.what && types.includes(x.what)) : usual(items)).filter((x) => (!only.length || only.some((w) => x.title.includes(w))) && !inSkipped(x, skipDirs));
 /** 檔案類型的名稱（挑檔案時用）：簡報寫 PPTX，才不會和 Google 簡報搞混。 */
 export const typeLabel = (k: FileKind): string => (k === "ppt" ? "PPTX 簡報" : k === "file" ? "其他檔案" : k === "google_drive" ? "其他線上文件" : FILE_KINDS[k].label);
 /** 是哪一種、多大：「PPTX 簡報・12.0 MB」；線上文件說清楚沒有大小，才不會以為檔案壞了。 */

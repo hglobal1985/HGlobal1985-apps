@@ -63,7 +63,7 @@ async function add(c: Ctx): Promise<SyncDone> {
   mayMonthly(c, e.rule);
   if (await row(c.db, "SELECT 1 FROM syncs WHERE course_id = ? AND kind = ? AND ref = ? AND block_id = ? AND rule_json = ?", course, src.kind, src.ref, e.block, JSON.stringify(e.rule))) return fail(409, "had", "這張卡已經設過一樣的匯入");
   const id = newId("sy");
-  const skip = (Array.isArray(b.skip) ? b.skip : []).filter((x): x is string => typeof x === "string" && x.length <= 300).slice(0, 300);
+  const skip = (Array.isArray(b.skip) ? b.skip : []).filter((x): x is string => typeof x === "string" && x.length <= 300).slice(0, 1000);
   await write(c.db, [
     st(c.db, "INSERT INTO syncs (id, kind, ref, url, label, course_id, block_id, rule_json, every, weekday, pos, next_at, by_id, created_at, ver) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(pos), 0) + 1, ?, ?, ?, ? FROM syncs", id, src.kind, src.ref, src.url, e.label, course, e.block, JSON.stringify(e.rule), e.every, e.weekday, nextRun(e.every, e.weekday, id), c.me.id, c.now, newId("v")),
     marksStmt(c, course, id, skip.map((ref) => ({ ref, lesson: null, name: "" }))),

@@ -83,6 +83,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .sd,.tx,.cp{z-index:5}
 .sd{position:absolute;right:8px;bottom:44px;display:flex;flex-direction:column;gap:8px}
 .sd button{width:56px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:calc(12px*var(--fs));font-weight:700;line-height:1.4;text-shadow:0 1px 3px #000;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+.sd span{min-height:1.4em}
 .sd button:active,.fu:active,.sb:active,.tr button:active{transform:scale(.93)}
 .sd i{width:48px;height:46px;padding:7px;filter:drop-shadow(0 1px 3px #0009)}
 .sd .on i{color:#F5C842}
