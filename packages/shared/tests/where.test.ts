@@ -25,8 +25,8 @@ test("選系列：目前選的最上面、常用的、其他的、還沒有課�
 });
 test("發布後會在哪裡：系列、中心、品牌、檔案下載各一條；看不到的說原因", () => {
   const x = { title: "白金下載", head: "amway" as const, series: "示範系列", hosts: [], brands: [], inDepot: false, on: true, link: false, hidden: false };
-  assert.deepEqual(pathsOf(x), { paths: [["找課", "安麗官方資源", "示範系列", "白金下載"]], note: "" });
-  assert.deepEqual(pathsOf({ ...x, series: "", hosts: [c("1")], brands: ["示範品牌"], inDepot: true }).paths.map((p) => p.slice(1, -1)), [["寰宇教育中心", "示範1中心"], ["安麗品牌館", "示範品牌"], ["課程檔案下載"]]);
+  assert.deepEqual(pathsOf(x), { paths: [["找課", "安麗資源", "示範系列", "白金下載"]], note: "" });
+  assert.deepEqual(pathsOf({ ...x, series: "", hosts: [c("1")], brands: ["示範品牌"], inDepot: true }).paths.map((p) => p.slice(1, -1)), [["教育中心", "示範1中心"], ["安麗品牌", "示範品牌"], ["檔案下載"]]);
   assert.match(pathsOf({ ...x, series: "" }).note, /還沒選系列/);
   assert.deepEqual([pathsOf({ ...x, link: true }).paths, pathsOf({ ...x, on: false }).paths], [[], []]);
 });

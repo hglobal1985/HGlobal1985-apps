@@ -1,4 +1,4 @@
-/** 後台「課程檔案下載」的純計算：格式說明、圖示、短網址。 */
+/** 後台「檔案下載」的純計算：格式說明、圖示、短網址。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emojiOf, EMOJIS, factsOf, formats, pathOf, slugOf, tabOf, whereOf } from "../src/features/admin/files/part.ts";

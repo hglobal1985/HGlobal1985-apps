@@ -6,7 +6,7 @@
 import type { ReelRules, ReelTune } from "./settings/watch.ts";
 export { REEL_LIMITS, cleanTopicWords, tabsOn, TUNE_LAYERS, TUNE_STEPS, type ReelRules, type ReelTune, type TuneLayer } from "./settings/watch.ts";
 
-/** 短影音的四大專區：寰宇課程、寰宇教育中心、安麗官方資源、安麗品牌館。 */
+/** 短影音的四大專區：寰宇課程、教育中心、安麗資源、安麗品牌（名稱在 gate.ts 的 HEAD_LABEL）。 */
 export const REEL_ZONES = ["courses", "centers", "amway", "brands"] as const;
 export type ReelZone = (typeof REEL_ZONES)[number];
 

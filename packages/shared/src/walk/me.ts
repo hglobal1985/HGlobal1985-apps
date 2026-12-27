@@ -1,5 +1,6 @@
 /** 「我的」：功能格照身分怎麼排、學習紀錄、按讚的內容、上台紀錄、獎章樣式。 */
 import type { LessonRow } from "../content.ts";
+import { HEAD_LABEL } from "../gate.ts";
 import { type Card, KIND_LABEL, type MemberKind } from "../member.ts";
 import type { HomeResume } from "./home.ts";
 import type { Tile } from "./tile.ts";
@@ -17,7 +18,7 @@ export const ME_TILES = {
   likes: { title: "按讚的內容", icon: "thumbs-up-outline", href: "/me/likes" },
   stage: { title: "上台紀錄", icon: "mic-outline", href: "/me/stage" },
   team: { title: "陪伴夥伴", icon: "people-outline", href: "/me/team" },
-  channel: { title: "Line雲端頻道", icon: "albums-outline", href: "/channel" },
+  channel: { title: HEAD_LABEL.cloud, icon: "albums-outline", href: "/channel" },
   rank: { title: "排行榜", icon: "podium-outline", href: "/rank" },
   apps: { title: "我的 App", icon: "apps-outline", href: "/me/apps" },
 } as const;

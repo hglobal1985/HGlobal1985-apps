@@ -42,9 +42,9 @@ export function LoadingRow({ size = 44 }: { size?: number }) {
   );
 }
 /** 灰色的占位方塊：知道等一下會有幾列、多高時用，比轉圈舒服。 */
-export function Skeleton({ height = 16, width = "100%", radius = 8 }: { height?: number; width?: number | `${number}%`; radius?: number }) {
+export function Skeleton({ height = 16, width = "100%", radius = 8, fixed }: { height?: number; width?: number | `${number}%`; radius?: number; /** 給的就是畫面上真正的高和寬（自己算好版面的地方用），不再跟著字放大一次。 */ fixed?: boolean }) {
   const { c, sz } = useTheme();
-  return <View aria-hidden {...({ dataSet: { skeleton: "" } } as object)} style={{ height: sz(height), width: typeof width === "number" ? sz(width) : width, borderRadius: radius, backgroundColor: c.surfaceMuted }} />;
+  return <View aria-hidden {...({ dataSet: { skeleton: "" } } as object)} style={{ height: fixed ? height : sz(height), width: typeof width === "number" && !fixed ? sz(width) : width, borderRadius: radius, backgroundColor: c.surfaceMuted }} />;
 }
 /** 一列一列的占位（清單第一次載入）。 */
 export function SkeletonRows({ count = 5, picture = true }: { count?: number; picture?: boolean }) {

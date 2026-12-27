@@ -35,8 +35,8 @@ export function FollowButton(what: FollowProps) {
       onPress={press}
       style={{ flexDirection: "row", alignItems: "center", gap: sp(6), minHeight: sz(44), paddingHorizontal: sp(16), borderRadius: 999, borderWidth: 2, borderColor: c.accent, backgroundColor: on ? c.accentSoft : c.accent }}
     >
-      <Icon name={on ? "notifications" : "notifications-outline"} size={20} color={on ? c.accent : c.textOnAccent} />
-      <Text bold style={{ color: on ? c.accent : c.textOnAccent }}>
+      <Icon name={on ? "checkmark" : "notifications-outline"} size={20} color={on ? c.accentText : c.textOnAccent} />
+      <Text bold style={{ color: on ? c.accentText : c.textOnAccent }}>
         {on ? "已訂閱" : "訂閱"}
         {follow.n ? ` ${count(follow.n)}` : ""}
       </Text>

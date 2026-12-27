@@ -5,22 +5,22 @@
 import { UPGRADING_MSG } from "./errors.ts";
 import { KIND_LABEL, KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
 
-/** 找課最上面的十列。 */
-export const HEADS = ["mine", "courses", "centers", "amway", "brands", "albums", "recipes", "files", "cloud", "homework"] as const;
+/** 找課的每一區，照這個順序排（杜杜龍 2026-12-27 定的）。後台「找課的標題列」可以改名稱和順序；相簿要在那一頁打開才會出現。 */
+export const HEADS = ["courses", "centers", "people", "files", "cloud", "amway", "brands", "recipes", "albums"] as const;
 export type HeadKey = (typeof HEADS)[number];
+/** 每一區叫什麼：左邊的選單、那一區的整頁、搜尋結果、後台都讀這一份。名稱最多四、五個字，左邊那一欄才窄得下來。 */
 export const HEAD_LABEL: Record<HeadKey, string> = {
-  mine: "我的上台",
   courses: "寰宇課程",
-  centers: "寰宇教育中心",
-  amway: "安麗官方資源",
-  brands: "安麗品牌館",
+  centers: "教育中心",
+  people: "寰宇明星",
+  files: "檔案下載",
+  cloud: "LINE頻道",
+  amway: "安麗資源",
+  brands: "安麗品牌",
+  recipes: "食譜",
   albums: "相簿",
-  recipes: "皇后鍋食譜",
-  files: "課程檔案下載",
-  cloud: "Line雲端頻道",
-  homework: "繳作業",
 };
-/** 課程只會放在這三列（中心主辦的課看它自己的系列；「寰宇教育中心」那一列只管首頁出不出現中心卡）。 */
+/** 課程只會放在這三列（中心主辦的課看它自己的系列；「教育中心」那一列只管找課、首頁出不出現中心卡）。 */
 export type CourseHead = "courses" | "amway" | "brands";
 
 /** 一種身分看得到什麼。 */
@@ -39,11 +39,11 @@ export type Audience = Record<MemberKind, AudienceRule>;
 
 const all = <K extends string>(keys: readonly K[], v: boolean): Record<K, boolean> => Object.fromEntries(keys.map((k) => [k, v])) as Record<K, boolean>;
 export const openRule = (): AudienceRule => ({ heads: all(HEADS, true), bands: {}, topics: {}, extra: [], deny: [] });
-/** 還沒設定過時用的：事業經營者全部；其他兩種看不到只給夥伴用的那幾列，系列與品牌一律先關著。 */
+/** 還沒設定過時用的：事業經營者全部；其他兩種看不到只給夥伴用的那幾區，系列與品牌一律先關著。 */
 export const DEFAULT_AUDIENCE: Audience = {
   partner: openRule(),
-  consumer: { ...openRule(), heads: { ...all(HEADS, true), mine: false, centers: false, homework: false } },
-  outsider: { ...openRule(), heads: { ...all(HEADS, true), mine: false, centers: false, homework: false, cloud: false } },
+  consumer: { ...openRule(), heads: { ...all(HEADS, true), centers: false } },
+  outsider: { ...openRule(), heads: { ...all(HEADS, true), centers: false, cloud: false } },
 };
 
 /** 整理後台送來的設定：缺的補預設、認不得的丟掉。 */

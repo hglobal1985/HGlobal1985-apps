@@ -1,4 +1,4 @@
-/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課；左邊不動。返回鈕和手機的上一頁都回到剛剛那一格。 */
+/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課（點一位人物也一樣：他是誰、講過哪些）；左邊不動。右上角的「全部」去它自己的整頁。返回鈕和手機的上一頁都回到剛剛那一格。 */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { api, useApi, useMore, withQuery } from "@kit/data";
@@ -10,6 +10,7 @@ import { useSession } from "@kit/session";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import { isTileKind, type Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
+import { AllButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
 import { focusBack, focusIn, growIn, shrinkOut } from "./grow";
 import type { Opened } from "./memory.ts";
@@ -46,15 +47,16 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
     focusBack(box.current);
   }, [leaving]);
   useEffect(() => {
-    if (at.kind !== "album") void api("POST", "/view", { kind: at.kind, id: at.id }).catch(() => undefined);
+    if (at.kind !== "album" && at.kind !== "person") void api("POST", "/view", { kind: at.kind, id: at.id }).catch(() => undefined);
   }, [at.kind, at.id]);
   const face = d ?? tile;
   const title = face?.title ?? "";
   const pad = shape.cell.pad;
   const inner = shape.pane - pad * 2;
-  // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。
-  const wide = inner >= 460;
-  const w = wide ? Math.min(300, inner * 0.42) : inner;
+  // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物的照片是方的，每一種螢幕都放左邊。
+  const person = at.kind === "person";
+  const wide = person || inner >= 460;
+  const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
   const size = fitBlock(title, wide ? inner - w - 16 : inner, fs(20) * 1.25 * (big ? 3 : 2), fs(20), 15);
   const soft = mix(c.background, ink, 0.16);
   const side = Math.min(sz(118), Math.max(84, inner * 0.36));
@@ -80,19 +82,12 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
           </Press>
           <View style={{ flex: 1 }} />
           {list ? <AddButton what={list} title={title} /> : null}
-          {face?.path ? (
-            <Press href={face.path} label={`打開「${title}」整頁`} style={{ flexDirection: "row", alignItems: "center", minHeight: Math.min(sz(48), shape.head), paddingHorizontal: 6 }}>
-              <Text variant="callout" bold fixed={big} style={{ color: ink }}>
-                整頁
-              </Text>
-              <Icon name="chevron-forward" size={15} color={ink} />
-            </Press>
-          ) : null}
+          {face?.path ? <AllButton name={title} ink={ink} href={face.path} /> : null}
         </View>
         <View style={{ paddingHorizontal: pad, paddingBottom: sp(28), gap: sp(12) }}>
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
             <View ref={cover} style={{ width: w, borderRadius: radius.lg, boxShadow: shadow.float }}>
-              <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />
+              <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} ratio={person ? 1 : undefined} radius={radius.lg} logo={face?.logo} eager />
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0, gap: sp(6) }, gone]}>
               <Text fixed bold role="heading" aria-level={2} style={{ fontSize: size, lineHeight: size * 1.25 }}>

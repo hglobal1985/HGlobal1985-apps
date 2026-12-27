@@ -1,17 +1,19 @@
-/** 人物：所有上台分享的人。上面一個框只找人；可以只看可以問 AI 的、我訂閱的、同中心的；可以問 AI 的有「AI」標示。 */
+/** 寰宇明星的「全部」（/find?tab=people）：所有上台分享的人。上面一個框只找人；可以只看可以問 AI 的、我訂閱的、同中心的；可以問 AI 的有「AI」標示。 */
 import { useDeferredValue, useMemo } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { columnsFor, useRoom, useTheme } from "@kit/theme";
-import { Avatar, Card, Chips, EmptyState, ErrorView, Field, Icon, List, Pill, Screen, SkeletonRows, Text } from "@kit/ui";
+import { Avatar, Card, Chips, EmptyState, ErrorView, Field, List, Pill, Screen, SkeletonRows, Text } from "@kit/ui";
 import { wordsOf } from "@shared/text.ts";
 import type { FindPerson } from "@shared/walk/find.ts";
+import { useHeadName } from "./head-name.ts";
 
 type Only = "all" | "ask" | "near" | "mine";
 const PASS: Record<Only, (p: FindPerson) => boolean> = { all: () => true, ask: (p) => p.ask, near: (p) => p.near, mine: (p) => p.followed };
 export default function PeoplePage() {
   const { data, fail, loading, reload } = useApi<{ items: FindPerson[] }>("/find/people", { fresh: 120 });
+  const name = useHeadName("people");
   const [q, setQ] = useStay("q", "");
   const [only, setOnly] = useStay<Only>("only", "all");
   const typed = useDeferredValue(q);
@@ -27,7 +29,7 @@ export default function PeoplePage() {
   });
   return (
     <Screen
-      title="人物"
+      title={name}
       up="/find"
       width="wide"
       onRefresh={reload}
@@ -44,21 +46,21 @@ export default function PeoplePage() {
 }
 /** 一位：大頭照、名字、獎銜、中心、傳統職業、講過幾堂。 */
 function Who({ p }: { p: FindPerson }) {
-  const { c, sp } = useTheme();
+  const { sp } = useTheme();
   return (
     <Card href={p.path} label={p.name} gap={4} style={{ flex: 1, alignItems: "center" }}>
       <View style={{ paddingBottom: sp(4) }}>
         <Avatar name={p.name} src={p.pic?.src} size={84} badge={p.badge} />
-        {p.followed ? (
-          <View style={{ position: "absolute", left: -4, top: -2 }}>
-            <Icon name="notifications" size={20} color={c.gold} />
-          </View>
-        ) : null}
       </View>
       <Text bold center lines={2}>
         {p.name}
       </Text>
-      {p.ask ? <Pill label="AI" tone="accent" icon="sparkles" /> : null}
+      {p.ask || p.followed ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: sp(4) }}>
+          {p.ask ? <Pill label="AI" tone="accent" icon="sparkles" /> : null}
+          {p.followed ? <Pill label="已訂閱" /> : null}
+        </View>
+      ) : null}
       {p.rank ? (
         <Text variant="callout" tone="accent" center lines={2}>
           {p.rank}

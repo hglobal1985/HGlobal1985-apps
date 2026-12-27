@@ -2,7 +2,7 @@
  * 系列範本：把一組欄位一次套用到整個系列（可以先看會改哪些卡），套用過的會記成範本，之後新增的卡自動帶好。
  * 另外兩件整個系列一起做的事：把一門課的學員加進同系列其他課、整個系列搬到別的專區。
  */
-import { type ApplyPlan, type CourseFields, type RosterPlan, type StudioDoc, diff } from "../../shared.ts";
+import { type ApplyPlan, type CourseFields, type CourseHead, HEAD_LABEL, HEAD_WHO, type RosterPlan, type StudioDoc, diff } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
@@ -100,17 +100,16 @@ export async function undoRoster(c: Ctx, d: { list: [string, string][]; at: stri
   await st(c.db, "DELETE FROM enrollments WHERE at = ? AND order_id IS NULL AND EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value ->> 0 = enrollments.member_id AND j.value ->> 1 = enrollments.course_id)", d.at, JSON.stringify(d.list)).run();
 }
 
-const HEADS = { courses: "寰宇課程", amway: "安麗官方資源", brands: "安麗品牌館" } as const;
 /** 搬到別的專區：有系列的整個系列一起搬，才不會同一個系列拆在兩區；沒有系列的只搬那一張。 */
 export async function moveZone(c: Ctx, b: { head?: unknown; ids?: unknown }): Promise<{ moved: number; undo: { id: string; label: string } }> {
   const cat = await c.catalog();
-  const head = b.head as keyof typeof HEADS;
+  const head = b.head as CourseHead;
   const pick = (Array.isArray(b.ids) ? b.ids : []).flatMap((x) => cat.courses.get(String(x)) ?? []);
-  if (!Object.hasOwn(HEADS, head) || !pick.length) return fail(400, "bad_input", "請選要搬的卡和專區");
+  if (!Object.hasOwn(HEAD_WHO, head) || !pick.length) return fail(400, "bad_input", "請選要搬的卡和專區");
   const series = new Set(pick.flatMap((x) => seriesOf(x)?.id ?? []));
   const list = cat.list.filter((x) => (pick.includes(x) || (x.series && series.has(x.series.id))) && x.head !== head);
-  const back = undoable(c, "studio.zone", `已搬到${HEADS[head]}`, { list: list.map((x) => [x.id, x.head]) });
-  const batch: Stmt[] = [...zoned(c, list.map((x) => [x.id, head])), audit(c, "zone.move", "zone", head, `${list.length} 張卡搬到${HEADS[head]}`), back.stmt, bump(c.db, "catalog")];
+  const back = undoable(c, "studio.zone", `已搬到${HEAD_LABEL[head]}`, { list: list.map((x) => [x.id, x.head]) });
+  const batch: Stmt[] = [...zoned(c, list.map((x) => [x.id, head])), audit(c, "zone.move", "zone", head, `${list.length} 張卡搬到${HEAD_LABEL[head]}`), back.stmt, bump(c.db, "catalog")];
   await commit(c, batch);
   return { moved: list.length, undo: back.undo };
 }

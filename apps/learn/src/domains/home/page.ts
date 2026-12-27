@@ -47,7 +47,8 @@ export async function homePage(c: Ctx): Promise<HomePage> {
     today, tree, tasks, resume, steps, grove, quote: quoteOf(quotes.list, today),
     // 後台「開關和數字」可以打開；關著時也不塞進「新上架」。
     soon: (flagOn(flags, "homeSoon", c.viewer) ? soon : []).slice(0, 10).map((x) => courseCard(c, g, x)), fresh: fresh.slice(0, 10).map((x) => courseCard(c, g, x)),
-    heads: heads.map((h) => ({ key: h.key, title: h.title, count: h.count, href: h.href ?? `/find?head=${h.key}` })), rank: rank.on,
+    // 有自己那一頁的（檔案、食譜…）直接過去；其他的跳到找課的那一區。
+    heads: heads.map((h) => ({ key: h.key, title: h.title, count: h.count, href: h.href.startsWith("/find") ? `/find?head=${h.key}` : h.href })), rank: rank.on,
   };
 }
 /** POST /home/water：澆水簽到，一天一次；重複按不會多算。 */

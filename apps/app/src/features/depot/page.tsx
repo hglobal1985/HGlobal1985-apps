@@ -1,5 +1,5 @@
 /**
- * 課程檔案下載（/files）：先搜尋，或從品牌、分類、資料夾進去。檔案是課程教材用到的，加上管理員直接放進來的。
+ * 找課的「檔案下載」（/files）：先搜尋，或從品牌、分類、資料夾進去。檔案是課程教材用到的，加上管理員直接放進來的。
  *   /files?folder=資料夾、/files?all=1（全部）、/files?tag=none（還沒有標籤的，管理員才有）、/files?brand=品牌（舊連結）
  */
 import { useState } from "react";
@@ -9,8 +9,9 @@ import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useRoom, useTheme } from "@kit/theme";
 import { ErrorView, Field, List, ListRow, Press, Screen, Section, shareIcon, shareLink, SkeletonRows, Text, TopBarButton } from "@kit/ui";
-import { DEPOT, DEPOT_NAME, DEPOT_TYPES, type DepotHome, type DepotTag, type DepotType, LOOSE } from "@shared/depot.ts";
+import { DEPOT, DEPOT_TYPES, type DepotHome, type DepotTag, type DepotType, LOOSE } from "@shared/depot.ts";
 import { TagPic } from "../admin/files/pics.tsx";
+import { useHeadName } from "../find/head-name.ts";
 import { useSettled } from "../find/settled.ts";
 import { kidsOf, wayTo } from "../locker/core.ts";
 import { FolderMenu } from "../locker/folder-menu.tsx";
@@ -31,10 +32,11 @@ export default function FilesPage() {
 
 function Home({ loose, folder, all, ask }: { loose: boolean; folder: string; all?: string; ask: string }) {
   const { data, fail, reload } = useApi<DepotHome>("/depot", { fresh: 60 });
+  const name = useHeadName("files");
   const [text, setText] = useStay("q", ask);
   const q = useSettled(text.trim(), 350);
   const ofList = data?.lists.find((d) => d.id === folder);
-  const title = loose ? "還沒有標籤的檔案" : all ? "全部檔案" : (data?.folders.find((d) => d.id === folder)?.name ?? ofList?.name ?? DEPOT_NAME);
+  const title = loose ? "還沒有標籤的檔案" : all ? "全部檔案" : (data?.folders.find((d) => d.id === folder)?.name ?? ofList?.name ?? name);
   const top = !loose && !folder && !all;
   const put = usePut({ folder, folders: data?.folders ?? [] });
   const share = () => shareLink({ title: `${title}（寰宇行動大學）`, url: folder ? folderPath(folder) : all ? "/files?all=1" : "/files" });

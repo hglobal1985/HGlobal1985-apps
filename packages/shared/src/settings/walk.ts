@@ -28,8 +28,8 @@ export const walkSettings = {
   center_tabs: setting(cleanCenterTabs(null), cleanCenterTabs),
   album: setting(cleanAlbum(null), cleanAlbum),
   lists: setting<ListLimits>(cleanLimits(null), cleanLimits),
-  /** 找課頁標題列的名稱和順序。 */
-  heads: setting(cleanHeads(null), cleanHeads),
+  /** 找課每一區的名稱和順序、相簿要不要放進去。每一區自己的整頁也要寫一樣的名稱，所以跟著第一批資料給前台。 */
+  heads: setting(cleanHeads(null), cleanHeads, true),
   /** 課程活動、安麗產品這兩列的大卡照什麼順序。 */
   tiles: setting(cleanTileOrder(null), cleanTileOrder),
   /** 搜尋的每一個門檻、一鍵標籤。 */

@@ -3,7 +3,7 @@
  *   node apps/app/tests/live/feel.mjs 8802            全部（要先開著本機網站）
  *   node apps/app/tests/live/feel.mjs 8802 面板 分頁    只跑名字裡有這些字的
  */
-import { base, check, done, main, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
+import { base, check, done, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
 
 const kit = async (open, part, o) => {
   const { p, ctx } = await open(o);
@@ -49,10 +49,11 @@ const LIST = [
     ok(await ready(p, 600), "找課沒有畫出來");
     for (const t of ["首頁", "找課", "短影音", "聊天", "我的"]) ok((await tab(p, t).count()) > 0, `底部沒有「${t}」`);
     await scrollTo(p, 500);
+    const at = await topOf(p);
     await tab(p, "我的").click();
     ok(await until(async () => pathOf(p) === "/me"), "沒有換到我的");
     await tab(p, "找課").click();
-    ok(await until(async () => pathOf(p) === "/find" && (await topOf(p)) === 0), "回到找課沒有從最上面開始");
+    ok(await until(async () => pathOf(p) === "/find" && near(await topOf(p), at)), `回到找課應該在 ${at}，現在 ${await topOf(p)}`);
     ok(await ready(p), "找課沒有畫出來");
     await scrollTo(p, 60);
     await tab(p, "我的").click();
@@ -66,43 +67,53 @@ const LIST = [
     await tab(p, "我的").click();
     ok(await until(async () => (await topOf(p)) === 0), "再點一次沒有回到最上面");
   }],
-  ["找課：每一次回來都是全部收起；重新整理不會自己收；捷徑每次都會展開", async (ok, open) => {
+  ["找課：第一個畫面每次進來、重新整理換一批封面；按返回停在同一個地方、同一批；大家常找只有一列", async (ok, open) => {
     const { p } = await open();
-    const folds = () => p.evaluate(`[...(${main})().querySelectorAll("[aria-expanded]")].map((e) => e.getAttribute("aria-expanded") === "true")`);
-    const all = (n) => until(async () => pathOf(p) === "/find" && (await folds()).length > 2 && (await folds()).filter(Boolean).length === n);
-    const press = (i) => p.locator('[data-scroll="main"] [aria-expanded]:visible').nth(i).click();
-    await p.goto(`${base}/home`, { waitUntil: "commit" });
-    ok(await ready(p), "首頁沒有畫出來");
-    await tab(p, "找課").click();
-    ok(await all(0), "第一次進來沒有全部收起");
-    await press(0);
-    await press(2);
-    ok(await all(2), "按了沒有展開");
-    await p.reload();
-    ok(await all(2), "重新整理以後自己收起來了");
-    await tab(p, "聊天").click();
-    ok(await until(async () => pathOf(p) === "/chat"), "沒有換到聊天");
-    await tab(p, "找課").click();
-    ok(await all(0), "換分頁回來沒有全部收起");
-    await press(0);
-    await p.locator('[data-scroll="main"] a[href^="/course/"]:visible, [data-scroll="main"] a[href^="/901/"]:visible, [data-scroll="main"] a[href^="/night/"]:visible').first().click();
-    ok(await until(async () => pathOf(p) !== "/find"), "沒有進到課程");
-    await wait(900);
+    const RAIL = '[role="navigation"][aria-label="找課的分區"]';
+    const rail = (name) => p.locator(`${RAIL} button:visible`).filter({ hasText: name }).last();
+    const zone = () => p.evaluate((sel) => document.querySelector(`${sel} [aria-current="true"]`)?.textContent ?? "", RAIL);
+    // 第一個畫面右邊的每一張封面（只看露出來的）。
+    const covers = () => p.evaluate((sel) => {
+      const box = [...document.querySelectorAll(sel)].find((e) => e.offsetParent)?.getBoundingClientRect();
+      return box ? [...document.querySelectorAll('a[aria-label][href*="in="], a[aria-label][href^="/"]')].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetParent && r.left >= box.right - 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1; }).map((e) => e.getAttribute("href")).join(" ") : "";
+    }, RAIL);
+    const home = () => until(async () => pathOf(p) === "/find" && !/in=/.test(p.url()) && (await zone()) === "" && (await covers()) !== "");
+    /** 示範的課不多，剛好挑到一樣的機會不小：多試幾次，有一次不一樣就算有換。 */
+    const changes = async (was, again) => {
+      for (let i = 0; i < 6; i++) if ((await again(), await home()) && (await covers()) !== was) return true;
+      return false;
+    };
+    await p.goto(`${base}/find`, { waitUntil: "commit" });
+    ok(await home(), "找課沒有畫出來");
+    ok(await changes(await covers(), () => p.reload()), "重新整理沒有換一批封面");
+    ok(await changes(await covers(), async () => {
+      await tab(p, "聊天").click();
+      await until(async () => pathOf(p) === "/chat");
+      await tab(p, "找課").click();
+    }), "換分頁回來沒有換一批封面");
+    const same = await covers();
+    await p.locator('a[href*="in=person"]:visible').first().click();
+    ok(await until(async () => /in=person/.test(p.url())), "寰宇明星沒有在原地打開");
+    await wait(600);
     await p.goBack();
-    ok(await all(0), "從課程按上一頁回來沒有全部收起");
-    await press(0);
-    await p.getByText("找人物").first().click();
-    ok(await until(async () => /tab=people/.test(p.url())), "沒有打開人物");
-    await wait(300);
-    await tab(p, "找課").click();
-    ok(await all(0), "從人物回來沒有全部收起");
+    ok(await until(async () => !/in=/.test(p.url()) && (await covers()) === same), `打開一位再返回，封面換掉了：${same} → ${await covers()}`);
+    await rail("安麗資源").click();
+    ok(await until(async () => (await zone()) === "安麗資源"), "點左邊沒有跳到那一區");
+    await wait(900);
+    await p.locator('[aria-label="安麗資源，全部"]:visible').first().click();
+    ok(await until(async () => /by=head&value=amway/.test(p.url())), "「全部」沒有打開整頁");
+    await wait(600);
+    await p.goBack();
+    ok(await until(async () => pathOf(p) === "/find" && (await zone()) === "安麗資源"), "從整頁回來沒有停在同一區");
+    const tags = await p.evaluate(() => { const l = [...document.querySelectorAll('[role="group"][aria-label="大家常找"] button')].map((e) => Math.round(e.getBoundingClientRect().top)); return [l.length, new Set(l).size]; });
+    ok(tags[0] > 0 && tags[0] <= 20 && tags[1] === 1, `大家常找應該只有一列、最多二十個，現在 ${tags[0]} 個、${tags[1]} 列`);
     await tab(p, "首頁").click();
     for (let i = 0; i < 2; i++) {
       await until(async () => pathOf(p) === "/home");
-      const more = p.locator('[data-scroll="main"] a[href="/find?head=courses"]').first();
+      const more = p.locator('[data-scroll="main"] a[href="/find?head=people"]').first();
       if (!(await more.count())) break;
       await more.click();
-      ok(await all(1), `第 ${i + 1} 次按首頁的捷徑沒有展開`);
+      ok(await until(async () => (await zone()) === "寰宇明星"), `第 ${i + 1} 次按首頁的捷徑沒有跳到那一區`);
       await wait(500);
       await tab(p, "首頁").click();
     }
@@ -154,7 +165,7 @@ const LIST = [
     await until(async () => pathOf(p) === "/find");
     await ready(p);
     await wait(3000);
-    await p.locator('[data-scroll="main"] a[href="/recipes"]:visible').first().click(); // 找課一打開是全部收起的，點一定在的那一列
+    await p.locator('[data-scroll="main"] a[href="/recipes"]:visible').first().click();
     ok(await until(async () => pathOf(p) !== "/find"), "點不進去");
     await wait(600);
     await p.keyboard.press("Escape");

@@ -152,6 +152,10 @@ function settle(want: Spot | null, wait: number): void {
   tick();
 }
 
+/** 最後一次換頁是退回來的（返回鍵、手勢、瀏覽器的上一頁）。之後手指再碰到畫面、程式自己往前走（onward）就不算了。 */
+let backed = false;
+export const cameBack = (): boolean => backed;
+export const onward = (): void => void (backed = false);
 /** 這一頁自己要捲到別的地方：正在放回原位的就停下來，不要搶。 */
 export const breakStay = (): void => stop?.();
 /** 同一頁裡蓋上、收掉一塊（找課在原地打開的一格）：沒有捲動也要馬上改記現在看得到的這一塊，不然重新整理會捲到別塊的位置。 */
@@ -184,10 +188,12 @@ export function installStay(back: boolean): void {
     book.pushed(pos());
   }
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  for (const k of ["pointerdown", "keydown"]) window.addEventListener(k, onward, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && save());
   window.addEventListener("pagehide", save);
   // 面板的上一頁在更早的地方就攔下來了，走到這裡的都是真的換頁。
   window.addEventListener("popstate", () => {
+    backed = true;
     note();
     settle(book.find(pos(), href()), 1200);
   });

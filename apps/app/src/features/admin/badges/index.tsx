@@ -63,7 +63,7 @@ export default function Badges() {
             </View>
           </View>
           <Text variant="caption" tone="muted">
-            抽選：從安麗官方資源、品牌館的每一段隨機挑一兩支影片，看完就拿到。可以重複按，只補還沒有的，不會動到現在的。
+            抽選：從安麗資源、安麗品牌的每一段隨機挑一兩支影片，看完就拿到。可以重複按，只補還沒有的，不會動到現在的。
           </Text>
           <Chips scroll label="種類" value={by.group} onChange={(group) => setBy({ ...by, group })} options={[{ key: "all", label: "全部", count: items.length }, ...groups.filter((g) => g.all).map((g) => ({ key: g.key, label: g.label, count: g.all }))]} />
           <Chips scroll label="難易度" value={by.level} onChange={(level) => setBy({ ...by, level })} options={[{ key: "all", label: "全部" }, ...([1, 2, 3] as const).map((n) => ({ key: String(n) as "1" | "2" | "3", label: LEVEL[n], count: items.filter((b) => b.level === n).length }))]} />

@@ -11,7 +11,7 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, newsOf, runNow, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, HEADS, HEAD_PAGE, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, newsOf, runNow, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
 import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
@@ -77,6 +77,11 @@ async function open(c: Ctx, app: App): Promise<Response> {
   }
   return frame(c, app, path, search, at);
 }
+/** 找課那幾區自己的整頁（每一區標題右邊的「全部」）：名稱後台改得到，和 App 裡的標題寫一樣的字。 */
+async function headTitle(c: Ctx, path: string, search: string): Promise<string | undefined> {
+  const key = HEADS.find((k) => HEAD_PAGE[k] === path || HEAD_PAGE[k] === path + search);
+  return key && (await c.settings("heads")).list.find((x) => x.key === key)?.title;
+}
 const NONE: At = { kind: "none", id: "", to: null, first: [] };
 
 async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
@@ -84,7 +89,8 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const [assets, card, runs] = await Promise.all([shellAssets(c), metaOf(c, path, search, at), festNow(c)]);
   const fest = festOf(runs, assets, c.ms);
   const reels = path === "/" || path.startsWith("/reel/");
-  const title = (path.startsWith("/album/") ? card.name : null) ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
+  const zone = await headTitle(c, path, search);
+  const title = (path.startsWith("/album/") ? card.name : null) ?? zone ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
@@ -122,7 +128,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   if (reels) return inParts(c, reelTop({ meta, assets, fest }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
-  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
+  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : zone && path === "/find" ? { title, back: true, skeleton: "cards" as const } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
   const top = frameTop({ meta, assets, fest, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
   return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }

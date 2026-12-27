@@ -3,6 +3,7 @@
  * 後台頁的名字在 pages/<區>.ts；課程、中心這些看內容決定的由 GET /at 給。只給伺服器用，不放進 App。
  */
 import { HELPER_NAME } from "./chat.ts";
+import { HEAD_LABEL } from "./gate.ts";
 import { PAGES } from "./pages/index.ts";
 
 const TITLES: readonly (readonly [path: string, title: string])[] = [
@@ -44,16 +45,16 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/me/settings/notices", "通知設定"],
   ["/rank", "排行榜"],
   ["/listen", "聽課模式"],
-  ["/files", "檔案"],
+  ["/files", HEAD_LABEL.files],
   ["/tag/*", "檔案"],
   ["/f/:id", "檔案"],
-  ["/album", "相簿"],
+  ["/album", HEAD_LABEL.albums],
   ["/album/*", "相簿"],
-  ["/recipes", "皇后鍋食譜"],
+  ["/recipes", HEAD_LABEL.recipes],
   ["/recipes/new", "新增食譜"],
-  ["/recipes/:id", "皇后鍋食譜"],
+  ["/recipes/:id", HEAD_LABEL.recipes],
   ["/recipes/:id/edit", "編輯食譜"],
-  ["/channel", "夥伴頻道"],
+  ["/channel", HEAD_LABEL.cloud],
   ["/channel/:code", "夥伴頻道"],
   ["/course/:id/comments", "全部留言"],
   ["/course/:id/join", "報名"],

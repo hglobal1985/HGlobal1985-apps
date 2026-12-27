@@ -1,10 +1,11 @@
-/** Line雲端頻道（/channel）：大家公開的照片、影片、文件排成一條牆，照你的喜好排，往下滑不停。 */
+/** 找課的「LINE頻道」（/channel）：大家公開的照片、影片、文件排成一條牆，照你的喜好排，往下滑不停。 */
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useMore } from "@kit/data";
 import { useRoom, useTheme } from "@kit/theme";
 import { EmptyState, ErrorView, flashText, List, Screen, SkeletonRows } from "@kit/ui";
 import type { ChannelCard } from "@shared/locker.ts";
+import { useHeadName } from "../find/head-name.ts";
 import { filePath, sharePath } from "../locker/core.ts";
 import { ShareSheet } from "../share/share-button.tsx";
 import { setLike } from "../social/like.ts";
@@ -16,6 +17,7 @@ const GAP = 12;
 type Own = Pick<ChannelCard, "liked" | "likes">;
 export default function ChannelPage() {
   const { sp } = useTheme();
+  const name = useHeadName("cloud");
   const room = useRoom("wide");
   const per = room >= 1080 ? 3 : room >= 700 ? 2 : 1;
   const { items, first, more, loadingMore, fail, reload } = useMore<ChannelCard>("/channel", { fresh: 300 });
@@ -38,7 +40,7 @@ export default function ChannelPage() {
   }, [reload]);
   const [big, tall] = [(room - GAP * (per - 1)) / per, (room - GAP * (per * 2 - 1)) / (per * 2)];
   return (
-    <Screen title="Line雲端頻道" up="/home" width="wide" onRefresh={again}>
+    <Screen title={name} up="/home" width="wide" onRefresh={again}>
       {first ? (
         <List
           items={rows}

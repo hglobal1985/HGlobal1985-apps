@@ -5,5 +5,7 @@ export const useStay = <T,>(_name: string, first: T): [T, (v: T | ((old: T) => T
 export const keepStay = (_name: string, _get: () => unknown): (() => void) => () => undefined;
 export const takeStay = <T,>(_name: string): T | null => null;
 export const breakStay = (): void => undefined;
+export const cameBack = (): boolean => false;
+export const onward = (): void => undefined;
 export const noteStay = (): void => undefined;
 export const forgetStay = (_all = false): void => undefined;

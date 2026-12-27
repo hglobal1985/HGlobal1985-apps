@@ -1,6 +1,6 @@
 /** 按分頁列的某一顆。上面疊了別的頁就先收掉；已經在那一頁再按一次＝捲回最上面。 */
 import { router } from "expo-router";
-import { attempt, toBase } from "@kit/layers";
+import { attempt, onward, toBase } from "@kit/layers";
 import { createStore } from "@kit/store";
 import { TABS, type TabKey } from "@shared/routes.ts";
 import { tabNow } from "./slots.ts";
@@ -18,7 +18,9 @@ export function toTab(key: TabKey, here: string): void {
     const was = tabNow.get();
     // 先收掉疊在分頁上面的頁，再切分頁：這樣按「上一頁」會回到剛剛看的那個分頁，不會直接離開網站。
     toBase((backed) => {
-      if (!backed || was !== key) router.navigate(path as never);
+      if (backed && was === key) return;
+      onward();
+      router.navigate(path as never);
     });
   });
 }

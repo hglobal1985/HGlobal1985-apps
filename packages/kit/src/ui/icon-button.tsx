@@ -19,10 +19,12 @@ export type IconButtonProps = {
   look?: "plain" | "soft" | "solid";
   /** 右上角的紅色數字。 */
   badge?: number;
+  /** 不跟著字一起放大（還是至少 48）：同一列很擠的地方用。 */
+  fixed?: boolean;
 };
-export function IconButton({ icon, label, onPress, href, disabled, danger, color, size = 24, look = "plain", badge }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, href, disabled, danger, color, size = 24, look = "plain", badge, fixed }: IconButtonProps) {
   const { c, sz } = useTheme();
-  const box = sz(Math.max(48, size + 20));
+  const box = fixed ? Math.max(48, size + 20) : sz(Math.max(48, size + 20));
   const ink = color ?? (danger ? c.danger : look === "solid" ? c.textOnAccent : c.text);
   return (
     <Press
@@ -32,7 +34,7 @@ export function IconButton({ icon, label, onPress, href, disabled, danger, color
       disabled={disabled}
       style={{ width: box, height: box, borderRadius: sz(14), alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1, backgroundColor: look === "soft" ? c.surfaceMuted : look === "solid" ? c.accent : undefined }}
     >
-      <Icon name={icon} size={size} color={ink} />
+      <Icon name={icon} size={size} fixed={fixed} color={ink} />
       {badge ? (
         <View style={{ position: "absolute", top: 4, right: 4 }}>
           <CountPill count={badge} tone="danger" small />

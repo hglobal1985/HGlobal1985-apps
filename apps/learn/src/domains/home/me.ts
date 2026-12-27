@@ -5,7 +5,7 @@ import { many, rows, st } from "../../kernel/db.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import {
   type HistoryItem, type LikedItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
-  isSuper, kindOf, meWho, streakOf, tileKey, twDay,
+  HEAD_LABEL, isSuper, kindOf, meWho, streakOf, tileKey, twDay,
 } from "../../shared.ts";
 import { lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
@@ -44,7 +44,7 @@ async function offOf(c: Ctx, me: Viewer): Promise<MePage["off"]> {
     ownerOf(c, me.id).catch((e: unknown) => (e instanceof RosterDown ? null : Promise.reject(e))),
   ]);
   return {
-    ...(!isSuper(me) && !audience[kindOf(me)].heads.cloud ? { channel: "Line雲端頻道目前沒有開放給你的身分" } : {}),
+    ...(!isSuper(me) && !audience[kindOf(me)].heads.cloud ? { channel: `${HEAD_LABEL.cloud}目前沒有開放給你的身分` } : {}),
     ...(rank.on ? {} : { rank: "排行榜目前沒有開放" }),
     ...(owner && !owner.can ? { space: `我的雲端要${owner.minRank}以上才能用` } : {}),
   };

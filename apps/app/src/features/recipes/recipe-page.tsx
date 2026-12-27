@@ -9,6 +9,7 @@ import { Button, Card, copyText, EditSheet, ErrorView, Field, flashText, fromPic
 import { DEFAULT_SHARE, recipeText } from "@shared/share.ts";
 import { centerTitle } from "@shared/walk/center.ts";
 import type { RecipePage as Page } from "@shared/walk/recipe.ts";
+import { useHeadName } from "@/features/find/head-name.ts";
 import { AddButton } from "@/features/lists/add.tsx";
 import { ShareButton } from "@/features/share/share-button.tsx";
 import type { ShortProps } from "@/shell/short.tsx";
@@ -23,13 +24,14 @@ export default function RecipePage({ id: given }: Partial<ShortProps>) {
   const url = `/recipes/${id}`;
   const { sp } = useTheme();
   const { large } = useLayout();
+  const name = useHeadName("recipes");
   const { data: d, fail, reload } = useApi<Page>(url, { fresh: 30 });
   const [show, setShow] = useState<number | null>(null);
   const [open, setOpen] = useState<"author" | "back" | null>(null);
   useEffect(() => void api("POST", "/view", { kind: "recipe", id }).catch(() => undefined), [id]);
   if (!d)
     return (
-      <Screen title="皇后鍋食譜" up="/recipes">
+      <Screen title={name} up="/recipes">
         {fail ? <ErrorView fail={fail} onRetry={reload} /> : <SkeletonRows count={5} picture />}
       </Screen>
     );
@@ -73,7 +75,7 @@ export default function RecipePage({ id: given }: Partial<ShortProps>) {
   );
   return (
     <Screen
-      title="皇后鍋食譜"
+      title={name}
       pageTitle={d.title}
       up="/recipes"
       width="wide"

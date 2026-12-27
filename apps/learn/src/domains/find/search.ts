@@ -3,10 +3,11 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
-import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, isListed, kindOf, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
+import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, kindOf, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
 import { canSee, findShot, myFolders, shotOf } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
+import { rosterId } from "../people/who.ts";
 import { type Doc, docsOf } from "./docs.ts";
 import { type Hit, search } from "./match.ts";
 import { type Close, closest, nearest } from "./near.ts";
@@ -16,13 +17,13 @@ import { wordGroups } from "./words.ts";
 /** 一開始每一組給幾筆；按「看全部」再一頁一頁拿。 */
 const FIRST: Record<FoundKind, number> = { lesson: 30, course: 6, person: 6, series: 6, brand: 6, center: 6, recipe: 6, photo: 12, file: 6 };
 const PAGE = 40;
-/** 找課頁照十區分的時候，一區先給幾筆。 */
+/** 找課頁照每一區分的時候，一區先給幾筆。 */
 const ZONE = 8;
 
 /** 這個人看不看得到這一筆。鎖住的照樣列出來（寫原因）；草稿、私密、身分看不到的不列。 */
 type See = (d: Doc) => boolean;
 async function seeing(c: Ctx, g: CourseGate, set: SearchSetting): Promise<See> {
-  const [audience, album] = await Promise.all([c.settings("audience"), c.settings("album")]);
+  const [audience, album, menu] = await Promise.all([c.settings("audience"), c.settings("album"), c.settings("heads")]);
   const heads = audience[kindOf(c.viewer)].heads;
   const hidden = new Set(album.groups.filter((x) => x.hidden).map((x) => x.key));
   const lesson = (l: Lesson) => g.course(l.course).see && g.lesson(l).see && (set.showLocked || g.lesson(l).open);
@@ -36,7 +37,8 @@ async function seeing(c: Ctx, g: CourseGate, set: SearchSetting): Promise<See> {
       case "person": return d.x.lessons.some((l) => isListed(l.course) && lesson(l));
       case "center": return heads.centers;
       case "recipe": return heads.recipes;
-      case "photo": return heads.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f);
+      // 找課沒有放相簿的時候，照片也不會出現在找課的搜尋裡（相簿自己的頁有自己的搜尋：/search/photos）。
+      case "photo": return menu.albums && heads.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f);
     }
   };
 }
@@ -103,10 +105,16 @@ async function find(c: Ctx, only?: FoundKind) {
   const hits = who ? [...who.hits, ...found.hits.filter((h) => h.d.kind !== "lesson" && h.score >= 3)] : found.hits;
   return { q, words, whole, g, see, docs, groups, who, how: found.how, hits: hits.map((h) => h.d) };
 }
-/** 這一筆算在找課的哪一區；mine＝我自己上台的教材。人物不在十區裡，另外列。 */
-function zonesOf(d: Doc, mine: ReadonlySet<string>): HeadKey[] {
+/** 寰宇明星那一區只放寰宇的人；其他上過台的人（和名冊這一刻沒有回答的）照舊列在「人物」。 */
+async function starIn(c: Ctx, hits: readonly Doc[]): Promise<See> {
+  const who = c.knows(2) ? hits.flatMap((d) => (d.kind === "person" ? [rosterId(d.x)] : [])) : [];
+  const cards = who.length ? await c.roster.cards(who).catch(() => null) : null;
+  return (d) => d.kind === "person" && inOurSystem(cards?.get(rosterId(d.x)));
+}
+/** 這一筆算在找課的哪一區。 */
+function zonesOf(d: Doc, star: See): HeadKey[] {
   switch (d.kind) {
-    case "lesson": return [...(mine.has(d.id) ? ["mine" as const] : []), d.x.course.head];
+    case "lesson": return [d.x.course.head];
     case "course": return [d.x.head];
     case "series": return d.x.courses.filter(isListed).slice(0, 1).map((x) => x.head);
     case "brand": return ["brands"];
@@ -114,30 +122,29 @@ function zonesOf(d: Doc, mine: ReadonlySet<string>): HeadKey[] {
     case "recipe": return ["recipes"];
     case "photo": return ["albums"];
     case "file": return ["files"];
-    case "person": return [];
+    case "person": return star(d) ? ["people"] : [];
   }
 }
-const mineOf = (c: Ctx, cat: Catalog): ReadonlySet<string> => new Set(((c.viewer && cat.speakers.get(c.viewer.id)) || []).flatMap((p) => p.lessons.map((l) => l.id)));
-/** 照十區分：每一區找到幾個、先給前幾筆。照設定的順序；沒有找到的那幾區不給。 */
-async function zonesFor(c: Ctx, g: CourseGate, hits: readonly Doc[]): Promise<SearchZone[]> {
-  const [cat, { list }] = await Promise.all([c.catalog(), c.settings("heads")]);
-  const mine = mineOf(c, cat);
+/** 照每一區分：每一區找到幾個、先給前幾筆。照設定的順序；沒有找到的那幾區不給。 */
+async function zonesFor(c: Ctx, g: CourseGate, hits: readonly Doc[], star: See): Promise<SearchZone[]> {
+  const { list } = await c.settings("heads");
   const by = new Map<HeadKey, Doc[]>();
-  for (const d of hits) for (const k of zonesOf(d, mine)) by.set(k, [...(by.get(k) ?? []), d]);
+  for (const d of hits) for (const k of zonesOf(d, star)) by.set(k, [...(by.get(k) ?? []), d]);
   const took = list.flatMap((h) => (by.has(h.key) ? [{ key: h.key, title: h.title, total: by.get(h.key)!.length, take: by.get(h.key)!.slice(0, ZONE) }] : []));
   const at = new Map((await tilesFor(c, g, [...new Set(took.flatMap((z) => z.take))])).map((t) => [tileKey(t), t]));
   return took.map((z) => ({ key: z.key, title: z.title, total: z.total, items: z.take.flatMap((d) => at.get(tileKey(d)) ?? []) }));
 }
-/** GET /search?q=&seed=&zones=1（zones＝找課頁：照十區分，groups 只留人物的那幾筆和每一種的數量） */
+/** GET /search?q=&seed=&zones=1（zones＝找課頁：照每一區分，groups 只留不在寰宇明星裡的那幾位和每一種的數量） */
 export async function searchPage(c: Ctx): Promise<SearchPage> {
   const r = await find(c);
   if (!r) return { q: "", how: "none", groups: [], person: null, terms: [] };
   const zoned = c.q("zones") === "1";
+  const star = zoned ? await starIn(c, r.hits) : () => false;
   const parts = (Object.keys(FOUND) as FoundKind[]).flatMap((kind) => {
     const all = r.hits.filter((d) => d.kind === kind);
-    return all.length ? [{ kind, total: all.length, take: zoned && kind !== "person" ? [] : all.slice(0, FIRST[kind]) }] : [];
+    return all.length ? [{ kind, total: all.length, take: zoned ? all.filter((d) => kind === "person" && !star(d)).slice(0, FIRST[kind]) : all.slice(0, FIRST[kind]) }] : [];
   });
-  const [tiles, zones] = await Promise.all([tilesFor(c, r.g, parts.flatMap((p) => p.take)), zoned ? zonesFor(c, r.g, r.hits) : undefined]);
+  const [tiles, zones] = await Promise.all([tilesFor(c, r.g, parts.flatMap((p) => p.take)), zoned ? zonesFor(c, r.g, r.hits, star) : undefined]);
   const at = new Map(tiles.map((t) => [t.id, t]));
   const groups: FoundGroup[] = parts.map((p) => ({ kind: p.kind, total: p.total, items: p.take.flatMap((d) => at.get(d.id) ?? []) })).filter((x) => zoned || x.items.length);
   const ref = r.who && { kind: "person" as const, id: r.who.who.id };
@@ -148,9 +155,9 @@ export async function searchPage(c: Ctx): Promise<SearchPage> {
 export async function searchMore(c: Ctx): Promise<SearchMore> {
   const zone = c.q("zone") as HeadKey | null;
   if (zone) {
-    const [r, cat] = await Promise.all([find(c), c.catalog()]);
-    const mine = mineOf(c, cat);
-    return part(c, r?.g, (r?.hits ?? []).filter((d) => zonesOf(d, mine).includes(zone)));
+    const r = await find(c);
+    const star = await starIn(c, r?.hits ?? []);
+    return part(c, r?.g, (r?.hits ?? []).filter((d) => zonesOf(d, star).includes(zone)));
   }
   const kind = c.q("kind") as FoundKind;
   if (!(kind in FOUND)) return fail(400, "bad_kind", "請先選要看哪一種");

@@ -1,14 +1,18 @@
 /** 找課：在原地打開一格，下面列出裡面有什麼。每一種都是同一種格式；按住封面先看一眼，用的是同一份的前三筆。 */
 import type { Ctx } from "../../kernel/ctx.ts";
+import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import { type DepotFiles, type FindInside, GATE_TEXT, type Tile, clock, sizeText, twDay } from "../../shared.ts";
+import { ranksOf } from "../../kernel/org.ts";
+import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, sizeText, twDay } from "../../shared.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
 import { type Brand, type Course, brandPath, centerPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
+import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
 import { followOf } from "../social/follow.ts";
 import { newest } from "./brand.ts";
 import { lessonsOfBrand, shown } from "./heads.ts";
-import { lately } from "./menu.ts";
+import { FACE_Y, lately } from "./menu.ts";
+import { starLessons } from "./people.ts";
 import { rowNames, seriesOrder, shownIn } from "./series.ts";
 import { courseTile, lessonTile } from "./tiles.ts";
 
@@ -66,6 +70,25 @@ async function center(c: Ctx, id: string): Promise<Inside> {
     ...cut(c, list.map((x) => () => courseTile(g, x))),
   };
 }
+/** 寰宇明星：他是誰（照片、名字、獎銜、中心），下面是他分享過的教材，新的在前面。會員編號不寫出來。 */
+async function person(c: Ctx, id: string): Promise<Inside> {
+  const [cat, g, reach, ranks, faces] = await Promise.all([c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c)]);
+  const who = allOf(cat, id);
+  const p = who[0] ?? notFound("這一位");
+  const card = await c.roster.card(rosterId(p));
+  if (!inOurSystem(card) && !reach.all) return notFound("這一位");
+  const lessons = newest(starLessons(g, who));
+  if (!lessons.length && !reach.all) return shut(c, "這一位分享的內容", "他分享的內容，你現在的身分看不到");
+  const says = saysOf(card, p, ranks);
+  const pic = facesFor(faces, card, p.id)[0];
+  const say = [says.rankName ?? "", card?.center ? centerTitle(card.center.name) : "", says.titles.slice(0, 2).join("、"), `${lessons.length} 個教材`].filter(Boolean);
+  return {
+    title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say,
+    // 還沒加入行動大學的人沒有頻道，不能訂閱。
+    follow: card?.registered && card.id !== c.viewer?.id ? { ...(await followOf(c, c.viewer?.id ?? null, "channel", card.id)).follow, kind: "channel", id: card.id } : null,
+    ...cut(c, lessons.map((l) => () => lessonTile(g, l))),
+  };
+}
 async function album(c: Ctx, id: string): Promise<Inside> {
   const mine = await myFolders(c);
   const x = (await groupsOf(c, mine)).find((k) => k.key === id) ?? notFound("這一類相簿");
@@ -104,7 +127,7 @@ async function course(c: Ctx, id: string): Promise<Inside> {
   if (!x || !shown(g, [x], twDay(c.ms)).length) return notFound("這門課");
   return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: sayOf(0, x.learn.length), edit: null, follow: null, ...cut(c, x.learn.map((l) => () => lessonTile(g, l, x))) };
 }
-const BY: Record<Kind, (c: Ctx, id: string) => Promise<Inside>> = { series, brand, center, album, tag, course };
+const BY: Record<Kind, (c: Ctx, id: string) => Promise<Inside>> = { series, brand, center, person, album, tag, course };
 
 /** GET /find/in?kind=&id=&after= */
 export async function findInside(c: Ctx): Promise<FindInside> {

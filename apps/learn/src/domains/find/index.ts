@@ -8,6 +8,7 @@ import { cardsPage, cardsTiles, saveCards } from "./cards.ts";
 import { gift } from "./gift.ts";
 import { headsOf } from "./heads.ts";
 import { findPeople } from "./people.ts";
+import { hotWords } from "./hot.ts";
 import { fillNear } from "./near.ts";
 import { findInside } from "./open.ts";
 import { pick, picks } from "./pick.ts";
@@ -18,8 +19,8 @@ import { findTiles } from "./tiles.ts";
 import { searchLog, setWords, undos, wordsPage } from "./words.ts";
 
 const findPage = async (c: Ctx): Promise<FindPage> => {
-  const [heads, set] = await Promise.all([headsOf(c), c.settings("search")]);
-  return { heads, tags: set.tags, minutes: set.searchMemoryMinutes };
+  const [heads, tags, set] = await Promise.all([headsOf(c), hotWords(c), c.settings("search")]);
+  return { heads, tags, minutes: set.searchMemoryMinutes };
 };
 
 export const find: Domain = {

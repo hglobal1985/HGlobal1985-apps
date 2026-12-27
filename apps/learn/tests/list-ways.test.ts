@@ -1,4 +1,4 @@
-/** 新增清單：發布時順便建系列、網址預覽用的資料、也放進課程檔案下載、把 Google 雲端的原始檔案搬進來。 */
+/** 新增清單：發布時順便建系列、網址預覽用的資料、也放進檔案下載、把 Google 雲端的原始檔案搬進來。 */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { type DepotFiles, type DepotHome, type FileDoc, type OriginalsGuess, type OriginalsState, type StudioCourse, type StudioDoc, type UrlInfo, blankDoc, blankLesson, diff, newSeries, studioId } from "../../../packages/shared/src/index.ts";
@@ -114,7 +114,7 @@ test("後台取短網址：有沒有人用打字當下就問得到；新增系�
   assert.equal(w.one("SELECT COUNT(*) n FROM series WHERE name = '撞到的系列'").n, 0);
 });
 
-test("也放進課程檔案下載：變成同名的資料夾，誰打得開跟著清單；影片網站不列；關掉就拿回來", async () => {
+test("也放進檔案下載：變成同名的資料夾，誰打得開跟著清單；影片網站不列；關掉就拿回來", async () => {
   const w = await world();
   const s = w.as("super");
   const total = async () => (await s.get<DepotHome>("/depot")).body.total;
