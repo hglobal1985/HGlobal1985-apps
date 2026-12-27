@@ -7,7 +7,7 @@ import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
 import { recipesOn } from "../recipes/data.ts";
 import { UNSORTED } from "../studio/rules.ts";
-import { albumMenu, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, toMenu } from "./menu.ts";
+import { albumMenu, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, centerMenu, toMenu } from "./menu.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
 
 /** 有東西可以看，或是還沒開始的活動，才放出來；空的卡只有能編的人看得到。 */
@@ -94,7 +94,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
           const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
           return { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
         });
-        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: brief ? [] : cards.map(toMenu) };
+        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: brief ? [] : cards.map(centerMenu) };
       }
       case "people": return { count: null, tiles: brief ? [] : await peopleMenu(c, n.mine) };
       case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), tiles: brief ? [] : await albumMenu(c) };

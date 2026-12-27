@@ -175,6 +175,7 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
     assert.equal(new Set(r.body.items.map(tileKey)).size, r.body.items.length, t.title);
     assert.ok(r.body.items.every((x) => x.title && x.path));
     if (t.kind === "series") assert.equal(r.body.total, t.courses);
+    if (t.kind === "center") assert.deepEqual([t.note, t.follows, t.views, r.body.say], ["", 0, 0, []], "中心不寫幾門課、幾個人訂閱、看過幾次");
     if (t.kind === "tag") assert.match(t.note, /^\d+ 個檔案$/);
     if (t.kind === "brand") assert.ok(t.note.endsWith("門課") || r.body.say.includes(t.note), `${t.title}：外面寫 ${t.note}，裡面寫 ${r.body.say.join("・")}`);
     if (r.body.total <= 60) assert.deepEqual([r.body.items.length, r.body.next], [r.body.total, null]);

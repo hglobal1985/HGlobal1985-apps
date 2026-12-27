@@ -67,7 +67,7 @@ async function center(c: Ctx, id: string): Promise<Inside> {
   const u = units.find((x) => x.id === id) ?? notFound("這個中心");
   const list = lately(shown(g, coursesOf(cat, u), twDay(c.ms)));
   return {
-    title: nameOf(book, u), path: centerPath(cat, u.id), pic: coverPics(book, u.id)[0] ?? list.map((x) => courseCover(x)).find((p) => p) ?? null, logo: false, tint: "", edit: null, ...(await subs(c, "center", u.id, sayOf(list.length, lessonsIn(list)))),
+    title: nameOf(book, u), path: centerPath(cat, u.id), pic: coverPics(book, u.id)[0] ?? list.map((x) => courseCover(x)).find((p) => p) ?? null, logo: false, tint: "", edit: null, ...(await subs(c, "center", u.id, [])), say: [],
     ...cut(c, list.map((x) => () => courseTile(g, x))),
   };
 }
