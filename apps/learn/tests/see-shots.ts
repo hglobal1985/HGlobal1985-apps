@@ -94,7 +94,6 @@ export const SHOTS: Record<string, Shot[]> = {
   "/me/team": plain("", `?q=${q("新人")}`), "/me/team/:id": whole("/me/team/newbie", `/me/team/${HOLDER}`), "/me/team/:id/picks": whole("/me/team/newbie/picks"),
   "/admin/tasks/options": bare, "/admin/tasks/targets": plain("?kind=course&q=%E8%A8%98%E8%99%9F"),
   "/find": bare, "/find/picks": bare, "/find/pick": plain(`?kind=cat&value=${q("示範分類")}`, "?kind=topic&value=x", "?kind=series&value=s-good"), "/find/people": bare,
-  "/find/mine": bare, "/find/gift": bare, "/find/peek": [...plain("?kind=series&id=s-good", "?kind=brand&id=b-food", "?kind=center&id=u3"), ...each((k) => [`?kind=course&id=x-${k}`])],
   "/search": plain(...["記號外", "記號外題", "記號內", "2026-12-05", "主人範例"].map((x) => `?q=${q(x)}`), ...["draft", "gone", "team", "hid", "link"].map((k) => `?q=${q(out("人", k as "draft"))}`)),
   "/search/more": plain(...["lesson", "course", "person", "series", "center", "photo", "file"].map((k) => `?q=${q("記號外")}&kind=${k}`), `?q=${q("示範")}&kind=center`),
   "/search/deep": plain(`?q=${q("記號外")}`, `?q=${q("記號外")}&all=1`, `?q=${q("記號內字幕")}`, `?q=${q("記號內文件")}`), "/search/photos": plain(`?q=${q("記號外海報")}`),

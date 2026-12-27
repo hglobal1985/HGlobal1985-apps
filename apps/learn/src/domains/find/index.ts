@@ -5,10 +5,8 @@ import { get, post, put } from "../../kernel/router.ts";
 import type { FindPage } from "../../shared.ts";
 import { brandPage } from "./brand.ts";
 import { cardsPage, cardsTiles, saveCards } from "./cards.ts";
-import { gift } from "./gift.ts";
 import { headsOf } from "./heads.ts";
 import { findPeople } from "./people.ts";
-import { findMine, peek } from "./peek.ts";
 import { fillNear } from "./near.ts";
 import { pick, picks } from "./pick.ts";
 import { searchDeep, searchMore, searchPage, searchPhotos, trySearch } from "./search.ts";
@@ -30,9 +28,6 @@ export const find: Domain = {
   crons: [{ name: "find.near", label: "搜尋「照意思找」的準備", every: "10m", lane: "heavy", guard: true, minutes: 8, run: fillNear }],
   routes: [
     get("/find", "guest", findPage),
-    get("/find/mine", "guest", findMine),
-    get("/find/peek", "guest", peek),
-    get("/find/gift", "guest", gift),
     get("/find/picks", "guest", picks),
     get("/find/pick", "guest", pick),
     get("/find/people", "guest", findPeople),

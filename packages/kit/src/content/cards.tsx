@@ -66,11 +66,11 @@ function Step({ gate }: { gate: GateResult | null }) {
   ) : null;
 }
 /** 卡片的外框：白底、圓角、陰影照佈景。 */
-function Frame({ href, onPress, onLongPress, label, children, action }: Omit<Common, "progress"> & { label: string; onLongPress?: () => void; children: ReactNode }) {
+function Frame({ href, onPress, label, children, action }: Omit<Common, "progress"> & { label: string; children: ReactNode }) {
   const { c, look } = useTheme();
   return (
     <View style={{ flex: 1 }}>
-      <Press squeeze="row" href={href} onPress={onPress} onLongPress={onLongPress} label={label} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
+      <Press squeeze="row" href={href} onPress={onPress} label={label} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
         {children}
       </Press>
       {action ? <View style={{ position: "absolute", right: 0, bottom: 0 }}>{action}</View> : null}
@@ -133,7 +133,7 @@ const PLACE: Record<BigTile["kind"], string> = { series: "門課程", course: ""
  * 系列、只有一門的課、品牌、中心：一張大封面。訂閱和點閱：手機寫在封面左下角；平板、電腦寫在封面下面，
  * 不蓋住圖上的字，教材數也不切掉（杜杜龍 2026-12-27）。整排只有一張、又很寬時改成左圖右字，圖才不會大到佔滿畫面。
  */
-export function BigCard({ tile: t, width = 360, eager, foot, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean; /** 最下面多一行（看過幾門、有新的）。 */ foot?: ReactNode; onLongPress?: () => void }) {
+export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean }) {
   const { c, sp } = useTheme();
   const { large } = useLayout();
   const tag = useDayTag()(t.on, t.on);
@@ -174,7 +174,6 @@ export function BigCard({ tile: t, width = 360, eager, foot, ...rest }: Common &
             </Text>
           ) : null}
           {large && (t.follows || t.views) ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(12), paddingTop: 2 }}>{counts(c.textMuted, c.accentText)}</View> : null}
-          {foot}
         </View>
       </View>
     </Frame>

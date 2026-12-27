@@ -2,11 +2,11 @@
 import { View } from "react-native";
 import { Tree } from "@kit/skin";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Card, CardGrid, Icon, ListRow, ProgressBar, Text, type IconName } from "@kit/ui";
+import { BottomSheet, Card, CardGrid, Icon, ListRow, Press, ProgressBar, Text, type IconName } from "@kit/ui";
 import { addDays, twWeekday } from "@shared/time.ts";
 import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeStep, type HomeTree } from "@shared/walk/home.ts";
 import { hoursText } from "@shared/walk/rank.ts";
-import { HeadTile } from "../find/head-tile.tsx";
+import { HEAD_LOOK } from "../find/looks.ts";
 
 const STEP_ICON: Record<HomeStep["key"], IconName> = { profile: "ph-identification-card-fill", video: "ph-play-circle-fill", friend: "ph-user-plus-fill" };
 export function Steps({ steps }: { steps: HomeStep[] }) {
@@ -61,11 +61,28 @@ export function Quote({ text }: { text: string }) {
 }
 /** 分色的捷徑：和找課頁的標題列同一份名單。 */
 export function Heads({ heads }: { heads: HomePage["heads"] }) {
+  const { c, tint, sz, sp } = useTheme();
   return (
     <CardGrid min={156} gap={10} max={5}>
-      {heads.map((h) => (
-        <HeadTile key={h.key} head={h} href={h.href} />
-      ))}
+      {heads.map((h) => {
+        const look = HEAD_LOOK[h.key];
+        const ink = tint(look.tint);
+        return (
+          <Press key={h.key} href={h.href} squeeze="row" style={{ flexDirection: "row", alignItems: "center", gap: sp(9), minHeight: sz(60), paddingHorizontal: sp(12), borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderBottomWidth: 3, borderBottomColor: ink }}>
+            <Icon name={look.icon} size={25} color={ink} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text bold lines={2} style={{ color: ink }}>
+                {h.title}
+              </Text>
+              {h.count ? (
+                <Text variant="caption" tone="muted">
+                  {h.count.toLocaleString("en-US")} 個
+                </Text>
+              ) : null}
+            </View>
+          </Press>
+        );
+      })}
     </CardGrid>
   );
 }
