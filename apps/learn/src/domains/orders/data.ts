@@ -34,8 +34,10 @@ const EMPTY: Omit<Face, "id" | "name"> = { avatar: null, rank: "", center: "" };
 export function faceOf(cards: ReadonlyMap<string, Card>, id: string, old: { name: string; unit_name: string } | null = null): Face {
   const x = cards.get(id);
   if (!x) return { ...EMPTY, id, name: old?.name || "名冊裡找不到", center: centerTitle(old?.unit_name ?? "") };
-  return { id, name: x.name, avatar: x.avatar, rank: x.rankName ?? "", center: centerTitle(x.center?.name ?? old?.unit_name ?? "") };
+  return { id, name: x.name, ...(x.noName ? { noName: true as const } : {}), avatar: x.avatar, rank: x.rankName ?? "", center: centerTitle(x.center?.name ?? old?.unit_name ?? "") };
 }
+/** 匯出的表格裡，名字不是本名的寫清楚。 */
+export const nameCell = (f: Face): string => (f.noName ? `${f.name}（未填本名）` : f.name);
 export type Up = { platinum: string; diamond: string };
 /** 上手白金、上手鑽石的名字（只給審核和匯出用）。窗口沒回答要寫「暫時讀不到」，不可以寫成沒有。 */
 export async function uplines(b: Base, ids: readonly string[]): Promise<(id: string) => Up> {

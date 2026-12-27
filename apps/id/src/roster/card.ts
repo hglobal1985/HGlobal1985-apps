@@ -1,9 +1,10 @@
 /** 名片：一句話把一批人的名字、獎銜、中心、職務、配偶一起查出來，整理成每款 App 共用的格式。 */
 import type { Card, Role } from "../../../../packages/shared/src/member.ts";
+import { noNameMark, noNameSql } from "../members/names.ts";
 import { type Ladder, badgeOf } from "./ladder.ts";
 
 export type CardRow = {
-  id: string; registered: number; state: Card["state"]; name: string; avatar: string | null; own: number; kind: Card["kind"]; identity: string | null;
+  id: string; registered: number; state: Card["state"]; name: string; no_name: number; avatar: string | null; own: number; kind: Card["kind"]; identity: string | null;
   system_text: string | null; system_name: string | null; unit: string | null; unit_name: string | null;
   titles_json: string; founder: number; since: string | null; joined: string | null; ver: number;
   rank: string | null; rank_name: string | null; rank_level: number | null;
@@ -14,9 +15,9 @@ export type CardRow = {
 export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') = 'business')";
 /**
  * 獎銜存在直銷權（dists）那一筆，夫妻天生一樣；「各自維持」的人才有自己的 rank_own。
- * 名字一律用 display（本名）；電話、生日、信箱、登入帶來的暱稱都不在這一句裡，也不可以加進來。
+ * 名字一律用 display（本名；還沒填的是登入帳號的名稱，另外給 noName）；電話、生日、信箱都不在這一句裡，也不可以加進來。
  */
-export const CARD_COLUMNS = `p.id, p.registered, p.state, p.display AS name, p.avatar, (p.avatar IS NOT NULL AND p.avatar_from = 'upload') AS own, p.kind, p.identity, p.system_text, su.name AS system_name, p.unit, u.name AS unit_name,
+export const CARD_COLUMNS = `p.id, p.registered, p.state, p.display AS name, ${noNameSql("p")} AS no_name, p.avatar, (p.avatar IS NOT NULL AND p.avatar_from = 'upload') AS own, p.kind, p.identity, p.system_text, su.name AS system_name, p.unit, u.name AS unit_name,
   p.titles_json, p.founder, p.since, p.created_at AS joined, p.ver, r.code AS rank, r.name AS rank_name, r.level AS rank_level,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 LIMIT 1) AS code,
   (SELECT s.id FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state = 'ok' LIMIT 1) AS spouse,
@@ -36,7 +37,7 @@ const NOT_A_SYSTEM = new Set(["無", "不知道"]);
 export function toCard(issuer: string, l: Ladder, x: CardRow): Card {
   const rank = x.rank === "none" ? null : x.rank;
   return {
-    id: x.id, code: x.code, name: x.name, avatar: x.avatar, ...(x.own === 1 ? { own: true as const } : {}), kind: x.kind,
+    id: x.id, code: x.code, name: x.name, ...noNameMark(x.no_name), avatar: x.avatar, ...(x.own === 1 ? { own: true as const } : {}), kind: x.kind,
     rank, rankName: rank ? x.rank_name : null, rankLevel: rank ? (x.rank_level ?? 0) : 0, badge: badgeOf(issuer, l, null, rank),
     center: x.unit && x.unit_name ? { id: x.unit, name: x.unit_name } : null,
     system: x.system_name ?? (x.system_text && !NOT_A_SYSTEM.has(x.system_text) ? x.system_text : null),

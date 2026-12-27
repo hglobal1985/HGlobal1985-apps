@@ -26,7 +26,7 @@ export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<strin
   const cards = await b.roster.cards(want).catch(() => null);
   for (const [id, c] of cards ?? []) out.set(id, peerOf(c));
   const left = want.filter((x) => !out.has(x));
-  if (left.length) for (const r of await rows<{ sub: string; name: string; avatar: string }>(b.chat, `SELECT sub, name, avatar FROM chat_people WHERE sub IN ${LIST}`, JSON.stringify(left))) out.set(r.sub, { ...unknown(r.sub), ...(r.name ? { name: r.name } : {}), avatar: r.avatar || null });
+  if (left.length) for (const r of await rows<{ sub: string; name: string; avatar: string }>(b.chat, `SELECT sub, CASE name WHEN '（未填本名）' THEN '' ELSE name END AS name, avatar FROM chat_people WHERE sub IN ${LIST}`, JSON.stringify(left))) out.set(r.sub, { ...unknown(r.sub), ...(r.name ? { name: r.name } : {}), avatar: r.avatar || null });
   for (const x of left) if (!out.has(x)) out.set(x, unknown(x));
   return out;
 }

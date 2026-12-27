@@ -2,6 +2,7 @@
  * 標準登入第二步：網站的伺服器拿一次性代碼換憑證，之後用長期憑證換新的，或問「這個人是誰」。
  * 回答照標準格式（{ error, error_description }）。代碼和憑證只存雜湊，也不寫進任何紀錄。
  */
+import { NEW_NAME } from "../../../../packages/shared/src/member.ts";
 import { appOf } from "../apps.ts";
 import { usedApp } from "../auth/session.ts";
 import { type Ctx, later } from "../env.ts";
@@ -141,10 +142,10 @@ async function email(c: Ctx, client: string, member: string): Promise<{ email?: 
   c.after(batch(c.vault, [st("INSERT INTO access_log (member_id, app, what, why, at) VALUES (?, ?, 'email', '用寰宇帳號登入', ?)", member, client, c.at)]));
   return { email: x.email, email_verified: true };
 }
-/** 名字、大頭照。還沒填本名的不給名字（不拿 LINE 的暱稱代替）。 */
+/** 名字、大頭照。還沒填本名的先給登入帳號的名稱（杜杜龍 2026-12-27）；兩種都沒有的不給名字。 */
 async function profile(c: Ctx, member: string): Promise<{ name?: string; picture?: string; updated_at?: number }> {
-  const p = await row<{ legal_name: string | null; avatar: string | null; updated_at: string }>(c.roster, "SELECT legal_name, avatar, updated_at FROM persons WHERE id = ?", member);
-  return p ? { ...(p.legal_name ? { name: p.legal_name } : {}), ...(p.avatar ? { picture: p.avatar } : {}), updated_at: epoch(new Date(p.updated_at)) } : {};
+  const p = await row<{ display: string; avatar: string | null; updated_at: string }>(c.roster, "SELECT display, avatar, updated_at FROM persons WHERE id = ?", member);
+  return p ? { ...(p.display && p.display !== NEW_NAME ? { name: p.display } : {}), ...(p.avatar ? { picture: p.avatar } : {}), updated_at: epoch(new Date(p.updated_at)) } : {};
 }
 
 async function userinfo(c: Ctx, req: Request): Promise<Response> {

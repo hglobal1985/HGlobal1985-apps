@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { put } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, CardGrid, CheckBox, EmptyState, Icon, Press, Text } from "@kit/ui";
+import { Avatar, Button, Card, CardGrid, CheckBox, EmptyState, Icon, NoNameTag, Press, Text } from "@kit/ui";
 import type { Review } from "@shared/id-api.ts";
 import { agoText } from "@shared/time.ts";
 import { act, freshId } from "../data.ts";
@@ -82,6 +82,7 @@ function One({ a, on, onPick, onOk, onBack }: { a: Ask; on: boolean; onPick: () 
               {sub}
             </Text>
           </View>
+          {m.noName ? <NoNameTag /> : null}
         </Press>
       </View>
       {a.items.map((r) => (

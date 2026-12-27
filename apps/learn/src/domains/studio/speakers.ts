@@ -21,7 +21,8 @@ export async function matchPeople(b: Base, cat: Catalog, cur: StudioDoc | null, 
       const linked = cat.speakers.get(p.member)?.[0];
       if (linked) return { id: linked.id, name: linked.name };
       const card = cards.get(p.member) ?? fail(400, "bad_input", `找不到會員「${p.name}」，請重新選一次`);
-      const twin = byName(card.name);
+      // 還沒填本名的，不拿登入帳號的名稱去認人
+      const twin = card.noName ? undefined : byName(card.name);
       // 已經有同名、還沒認過是哪位會員的人：放在同一個人底下，是不是這位會員由「認人」頁確認，不自動認。
       if (twin && !twin.member) return { id: twin.id, name: twin.name };
       const k = `m:${p.member}`;

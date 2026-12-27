@@ -52,7 +52,7 @@ export async function suggestPeople(c: Ctx, me: Pick<Card, "id" | "spouse" | "ce
     .filter(({ card }) => !(TOGETHER.has(kind) && card.spouse && seen.has(card.spouse)) && !!seen.add(card.id));
   return {
     list: cards.slice(0, limit).map(({ x, card }) => ({
-      id: card.id, name: TOGETHER.has(kind) && x.label ? x.label : card.name, sub: [card.rankName, card.center?.name, card.registered ? null : "還沒註冊"].filter(Boolean).join(" · "), avatar: card.avatar, registered: card.registered, ...(close ? { close: true as const } : {}),
+      id: card.id, name: TOGETHER.has(kind) && x.label ? x.label : card.name, sub: [card.rankName, card.center?.name, card.registered ? (card.noName ? "未填本名" : null) : "還沒註冊"].filter(Boolean).join(" · "), avatar: card.avatar, registered: card.registered, ...(close ? { close: true as const } : {}),
     })),
   };
 }

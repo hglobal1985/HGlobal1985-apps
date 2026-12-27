@@ -5,7 +5,7 @@ import type { CardHook } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, run, st } from "../../kernel/db.ts";
 import { get, post, type Routes } from "../../kernel/router.ts";
-import { BLANK_NAME, clip, iso } from "../../shared.ts";
+import { clip, iso, NEW_NAME } from "../../shared.ts";
 import { ROBOT } from "../stats/track.ts";
 
 /** 同一個來源一分鐘最多記幾次：再多就不是人在點了。 */
@@ -51,6 +51,6 @@ const from = (c: Ctx, code: string): Promise<InviteInfo> => c.id.call<InviteInfo
 export const inviteCard: CardHook = async (c, { parts }) => {
   if (parts[0] !== "join" || !parts[1]) return null;
   const by = (await from(c, parts[1]).catch(() => null))?.by?.name;
-  return { name: by && by !== BLANK_NAME ? `${by} 邀請你加入` : "邀請你加入", description: "課程影片、資料和活動都在這裡，用 LINE、Google 或 Apple 就能登入。" };
+  return { name: by && by !== NEW_NAME ? `${by} 邀請你加入` : "邀請你加入", description: "課程影片、資料和活動都在這裡，用 LINE、Google 或 Apple 就能登入。" };
 };
 export const inviteRoutes: Routes = [post("/invite/click", "guest", click, { calm: true }), get("/invite/mine", "member", mine), get("/invite/from/:code", "open", (c) => from(c, c.params.code!))];

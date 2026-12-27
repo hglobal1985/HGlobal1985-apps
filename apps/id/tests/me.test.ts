@@ -34,7 +34,7 @@ test("第一次填：沒填齊說清楚還缺哪幾欄；填齊了送審，審�
   const w = await world();
   const fresh = await as(w, "fresh");
   const before = await fresh.ok<Got>("me/profile");
-  assert.deepEqual([before.profile.needsSetup, before.profile.missing, before.profile.name], [true, ["identity", "legal_name"], "（未填本名）"]);
+  assert.deepEqual([before.profile.needsSetup, before.profile.missing, before.profile.name, before.profile.noName], [true, ["identity", "legal_name"], "剛來範例", true]);
   const e = await fresh.no("me/setup", { identity: "business", fields: { legal_name: "王範例" } }, "missing");
   assert.deepEqual(e.details, { fields: ["education_system", "education_center", "rank", "upline_platinum", "upline_diamond"] });
   assert.equal(rowsOf<{ n: string | null }>(w.roster, "SELECT legal_name AS n FROM persons WHERE id = 'fresh'")[0]!.n, null, "沒填齊就整份不存");

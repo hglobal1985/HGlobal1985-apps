@@ -1,6 +1,6 @@
 /** 搬會員中心（二）：每一個人。會員和還沒註冊的人（人名簿）放同一張表；獎銜、編號放在直銷權，夫妻兩個人指到同一筆。 */
 import { planCodes } from "../../../apps/id/src/members/codes.ts";
-import { BLANK, coupleLabel } from "../../../apps/id/src/members/couples.ts";
+import { coupleLabel } from "../../../apps/id/src/members/couples.ts";
 import { NO_NAME } from "../../../apps/id/src/members/create.ts";
 import { FIELDS } from "../../../apps/id/src/members/fields.ts";
 import { publicCode } from "../../../apps/id/src/members/number.ts";
@@ -168,7 +168,7 @@ function couples(m, all, names) {
     if (separate) for (const [x, s] of [[a, "a"], [b, "b"]]) x.row.rank_own = (m.maps.isRank(c[`${s}_rank`]) ? c[`${s}_rank`] : null) ?? x.rank ?? "none";
     const same = a.numbers.filter((x) => b.numbers.some((y) => publicCode(x) === publicCode(y)));
     const numbers = [...new Map([...same, ...a.numbers, ...b.numbers].map((x) => [publicCode(x), x])).values()];
-    const face = (x) => ({ id: x.id, display: x.visible ?? BLANK, short: x.short });
+    const face = (x) => ({ id: x.id, display: x.visible ?? "", short: x.short, registered: 1, legal_name: x.visible ?? null });
     const label = coupleLabel(dist, face(a), face(b));
     for (const x of [a, b]) {
       Object.assign(x, { dist: c.id });

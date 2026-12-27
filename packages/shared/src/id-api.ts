@@ -61,7 +61,7 @@ export type CoupleView = { id: string; name: string; avatar: string | null; regi
 export type ProfileRole = { role: RoleCode; unit: string | null; unitName: string | null };
 /** 本人（和後台）看的整份資料。 */
 export type ProfileView = {
-  id: string; /** 本名；沒填是「（未填本名）」。 */ name: string; avatar: string | null; avatarFrom: string | null; registered: boolean; state: "ok" | "off" | "gone"; kind: MemberKind; identity: Identity | null;
+  id: string; /** 本名；沒填是登入帳號上的名稱（noName）。 */ name: string; noName?: true; avatar: string | null; avatarFrom: string | null; registered: boolean; state: "ok" | "off" | "gone"; kind: MemberKind; identity: Identity | null;
   passed: boolean; passedBy: string | null; waiting: string[]; /** 還沒填的必填欄位。 */ missing: string[]; needsSetup: boolean;
   code: string | null; /** false＝系統配的代碼：打得開頁面，但不要把那串數字顯示出來。 */ codeShown: boolean;
   numbers: NumberEntry[]; numberUnknown: boolean; couple: CoupleView; fields: Record<string, FieldView>; life: Life | null;
@@ -99,7 +99,8 @@ export type InvitedOne = Named & { avatar: string | null; at: string; done: stri
 export type Invitees = { list: InvitedOne[]; total: number; done: number };
 
 // ───────────── 後台：審核、要決定的事 ─────────────
-export type Named = { id: string; name: string };
+/** noName＝還沒填本名，name 是登入帳號上的名稱（畫面旁邊標「未填本名」）。 */
+export type Named = { id: string; name: string; noName?: true };
 /** 等人按的一件（中心、獎銜、會員消費者各算一件）。 */
 export type Review = {
   id: string; field: "center" | "rank" | "consumer"; member: Named & { avatar: string | null; code: string | null; numbers: string[]; center: string | null; rank: string | null; joined: string };

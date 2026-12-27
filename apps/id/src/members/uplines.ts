@@ -13,7 +13,7 @@ import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "../roster/card.ts
 import { warmUp } from "../roster/handler.ts";
 import { cleanText } from "./check.ts";
 import { FIELDS, NONE, UNKNOWN, type UplineKind, VARIES } from "./fields.ts";
-import { FIND_NAMES } from "./names.ts";
+import { FIND_NAMES, isNoName } from "./names.ts";
 import type { Person, UplineRow } from "./person.ts";
 
 export const UPLINE_LABEL = Object.fromEntries(FIELDS.flatMap((f) => (f.kind ? [[f.kind, f.label]] : []))) as Record<UplineKind, string>;
@@ -43,7 +43,7 @@ async function whoAre(c: Ctx, ids: string[]): Promise<NamePerson[]> {
 }
 
 /** 每一種上手要存成什麼；null＝清掉。 */
-export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<UplineKind, unknown>>, mode: Mode): Promise<{ next: Partial<Record<UplineKind, NextUpline | null>>; asks: Ask[] }> {
+export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<UplineKind, unknown>>, mode: Mode): Promise<{ next: Partial<Record<UplineKind, NextUpline | null>>; asks: Ask[]; /** 從名單選的人現在顯示的名字。 */ shown: Map<string, string> }> {
   const list = (Object.entries(want) as [UplineKind, unknown][]).map(([kind, raw]) => {
     const r = read(raw);
     if ("id" in r) return { kind, id: r.id, text: null as string | null };
@@ -56,12 +56,13 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
   const ids = [...new Set([...list.flatMap((q) => (q.id ? [q.id] : [])), ...off])];
   const norms = [...new Set(list.flatMap((q) => (q.text && !STATE[q.text] ? [norm(q.text)] : [])))];
   const [people, names, known] = await Promise.all([
-    ids.length ? rows<{ id: string; dist: string; display: string; state: string }>(c.roster, `SELECT id, dist, display, state FROM persons WHERE id IN (${marks(ids.length)})`, ...ids) : [],
+    ids.length ? rows<{ id: string; dist: string; display: string; state: string; registered: number; legal_name: string | null }>(c.roster, `SELECT id, dist, display, state, registered, legal_name FROM persons WHERE id IN (${marks(ids.length)})`, ...ids) : [],
     norms.length ? rows<Found>(c.roster, FIND_NAMES(marks(norms.length)), ...norms) : [],
     norms.length ? rows<{ norm: string; state: string; target_id: string | null; suggest_id: string | null }>(c.roster, `SELECT norm, state, target_id, suggest_id FROM name_links WHERE norm IN (${marks(norms.length)})`, ...norms) : [],
   ]);
   const next: Partial<Record<UplineKind, NextUpline | null>> = {};
   const asks: Ask[] = [];
+  const shown = new Map<string, string>();
   const offDists = new Set(people.filter((p) => off.includes(p.id)).map((p) => p.dist));
   const refused = (dist: string, kind: UplineKind): boolean => {
     if (!offDists.has(dist) || kind === "referrer") return false;
@@ -71,7 +72,9 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
     if (q.id) {
       const p = people.find((y) => y.id === q.id && y.state !== "gone") ?? fail(404, "no_member", `${UPLINE_LABEL[q.kind]}：找不到這個人，請重新選一次`, { field: KEY[q.kind] });
       if (p.dist === x.p.dist) fail(422, "self", `${UPLINE_LABEL[q.kind]}：不能選自己或配偶`, { field: KEY[q.kind] });
-      if (!refused(p.dist, q.kind)) next[q.kind] = { target_id: p.id, text: p.display, norm: norm(p.display), state: "linked" };
+      shown.set(p.id, p.display);
+      // 他還沒填本名：只記是誰，不把登入帳號的名稱當成名字存下來
+      if (!refused(p.dist, q.kind)) next[q.kind] = { target_id: p.id, ...(isNoName(p) ? { text: null, norm: null } : { text: p.display, norm: norm(p.display) }), state: "linked" };
     } else if (!q.text) next[q.kind] = null;
     else if (STATE[q.text]) {
       if (q.text === VARIES && q.kind !== "meeting") fail(422, "invalid_field", `${UPLINE_LABEL[q.kind]}：沒有請選「無」，不知道請選「不知道」`, { field: KEY[q.kind] });
@@ -93,7 +96,7 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
       }
     }
   }
-  return { next, asks };
+  return { next, asks, shown };
 }
 
 const now = (x: UplineRow): NextUpline => ({ target_id: x.target_id, text: x.text, norm: x.norm, state: x.state });
@@ -107,7 +110,7 @@ export function uplinesWork(w: Work, x: Person, picked: Awaited<ReturnType<typeo
     if (same(before, next)) continue;
     const row = next ? { ...next, updated_at: w.c.at } : null;
     w.put(x.p.id, "uplines", { member_id: x.p.id, kind }, before ? { ...before, updated_at: w.c.at } : null, row);
-    if (next) x.uplines[kind] = { member_id: x.p.id, kind, ...next, target_name: next.text, target_label: null };
+    if (next) x.uplines[kind] = { member_id: x.p.id, kind, ...next, target_name: picked.shown.get(next.target_id ?? "") ?? next.text, target_label: null };
     else delete x.uplines[kind];
     changed.push(kind);
   }

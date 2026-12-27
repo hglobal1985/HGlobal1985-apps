@@ -56,7 +56,7 @@ export { ImgFallback } from "./img-fallback";
 export { Avatar, type AvatarProps } from "./avatar.tsx";
 export { RankBadge, wearBadges, type BadgeStyle } from "./rank-badge.tsx";
 export { ShinyBadge } from "./shiny-badge";
-export { personHref, PersonName, personNote, PersonRow, type PersonLike } from "./person-name.tsx";
+export { NoNameTag, personHref, PersonName, personNote, PersonRow, type PersonLike } from "./person-name.tsx";
 export { CompactRow, CourseCard, MaterialRow, type CourseLook, type Tag } from "./course-card.tsx";
 export { ProgressBar, ProgressRing } from "./progress.tsx";
 export { LockMask } from "./lock-mask.tsx";

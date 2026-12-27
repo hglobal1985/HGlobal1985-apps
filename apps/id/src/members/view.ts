@@ -4,6 +4,7 @@ import { type LifeChart, lifeChartOf, zodiacSign } from "./astro.ts";
 import { countryName, countryOptions, numberCountries } from "./countries.ts";
 import { pairCodes } from "./couples.ts";
 import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, REFERRAL_DETAIL, REFERRALS, UNKNOWN } from "./fields.ts";
+import { isNoName, noNameMark } from "./names.ts";
 import type { NumberEntry } from "./number.ts";
 import { type Person, titlesOf } from "./person.ts";
 import { type Book, centerOf, pickName, rankName, systemOf, unitAt } from "./place.ts";
@@ -59,7 +60,7 @@ export function profileView(x: Person, b: Book, f: FieldBook): ProfileView {
     fields[d.key] = { ...valueOf(d, x, b), shown: isShown(d, x), ...(w ? { waiting: { text: (d.key === "rank" ? rankName(b, w.value) : pickName(b, { id: w.value, text: w.text })) ?? NONE, since: w.created_at } } : {}) };
   }
   return {
-    id: x.p.id, name: x.p.display, avatar: x.p.avatar, avatarFrom: x.p.avatar_from, registered: x.p.registered === 1, state: x.p.state, kind: x.p.kind, identity: x.p.identity,
+    id: x.p.id, name: x.p.display, ...noNameMark(isNoName(x.p)), avatar: x.p.avatar, avatarFrom: x.p.avatar_from, registered: x.p.registered === 1, state: x.p.state, kind: x.p.kind, identity: x.p.identity,
     passed: x.p.passed === 1, passedBy: x.p.passed_by, waiting: Object.keys(x.waiting), missing: missingFor(b, x), needsSetup: x.p.registered === 1 && !x.p.setup_at,
     /** 系統配的代碼打得開頁面，但畫面上不要把那串數字顯示出來。 */
     code: x.code?.code ?? null, codeShown: !!x.code && x.code.kind !== "auto",

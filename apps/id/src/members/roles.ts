@@ -5,24 +5,25 @@ import type { Ctx } from "../env.ts";
 import { type Row, type Who, Work } from "../lib/changes.ts";
 import { rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
+import { noNameMark, noNameSql } from "./names.ts";
 import { mustPerson } from "./person.ts";
 import { placeBook, unitAt } from "./place.ts";
 import { keepOneSuper } from "./state.ts";
 export type { RoleHolder };
 
 const HQ: readonly RoleCode[] = ["super_admin", "secretary"];
-type R = { member_id: string; role: RoleCode; unit: string; at: string; by_name: string | null; name: string; avatar: string | null; state: string; center: string | null };
+type R = { member_id: string; role: RoleCode; unit: string; at: string; by_name: string | null; name: string; no_name: number; avatar: string | null; state: string; center: string | null };
 
 /** 有職務的人；沒寫負責哪個中心的排最前面，提醒補上。 */
 export async function roleList(c: Ctx): Promise<{ list: RoleHolder[]; missing: number; can: { role: RoleCode; label: string; hq: boolean }[] }> {
   const [b, list] = await Promise.all([
     placeBook(c),
-    rows<R>(c.roster, "SELECT r.member_id, r.role, r.unit, r.at, z.display AS by_name, p.display AS name, p.avatar, p.state, p.unit AS center FROM roles r CROSS JOIN persons p ON p.id = r.member_id LEFT JOIN persons z ON z.id = r.by_id WHERE p.state <> 'gone' ORDER BY r.member_id"),
+    rows<R>(c.roster, `SELECT r.member_id, r.role, r.unit, r.at, z.display AS by_name, p.display AS name, ${noNameSql("p")} AS no_name, p.avatar, p.state, p.unit AS center FROM roles r CROSS JOIN persons p ON p.id = r.member_id LEFT JOIN persons z ON z.id = r.by_id WHERE p.state <> 'gone' ORDER BY r.member_id`),
   ]);
   const people = new Map<string, RoleHolder>();
   let missing = 0;
   for (const r of list) {
-    const x = people.get(r.member_id) ?? { id: r.member_id, name: r.name, avatar: r.avatar, center: unitAt(b, r.center)?.name ?? null, off: r.state === "off", roles: [] };
+    const x = people.get(r.member_id) ?? { id: r.member_id, name: r.name, ...noNameMark(r.no_name), avatar: r.avatar, center: unitAt(b, r.center)?.name ?? null, off: r.state === "off", roles: [] };
     const unit = unitAt(b, r.unit || null);
     if (!r.unit && !HQ.includes(r.role)) missing++;
     x.roles.push({ role: r.role, label: ROLE_LABEL[r.role], unit: r.unit || null, unitName: unit?.name ?? null, at: r.at, by: r.by_name });

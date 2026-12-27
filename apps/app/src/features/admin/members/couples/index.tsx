@@ -61,7 +61,7 @@ function All() {
     </AdminScreen>
   );
 }
-const halfSay = (h: CoupleHalf): string => (h.registered ? "" : "還沒註冊");
+const halfSay = (h: CoupleHalf): string => (h.registered ? (h.noName ? "未填本名" : "") : "還沒註冊");
 function Row({ x, quick, onOpen }: { x: Couple; quick: boolean; onOpen: () => void }) {
   const [busy, setBusy] = useState(false);
   const pair = pairOfCouple(x);
@@ -74,7 +74,7 @@ function Row({ x, quick, onOpen }: { x: Couple; quick: boolean; onOpen: () => vo
   const how = [x.mode === "shared" ? x.rank : "獎銜各自用", x.people[0]?.center, x.by ? BY[x.by] : "", quick ? agoText(x.at) : ""].filter(Boolean).join("・");
   return (
     <ListRow
-      title={together(pair)} subtitle={how} note={x.people.map((h) => (halfSay(h) ? `${h.name}${halfSay(h)}` : "")).filter(Boolean).join("、") || undefined} onPress={onOpen} line
+      title={together(pair)} subtitle={how} note={x.people.map((h) => (halfSay(h) ? `${h.name}：${halfSay(h)}` : "")).filter(Boolean).join("、") || undefined} onPress={onOpen} line
       leading={
         <View style={{ flexDirection: "row" }}>
           {x.people.map((h, i) => (

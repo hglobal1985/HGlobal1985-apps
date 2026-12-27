@@ -3,23 +3,20 @@
  * - 綁定馬上生效、不用對方同意，對方會收到一則通知；任何一方可以解除。
  * - 每個人自己原本那一筆（編號＝會員編號）一直留著：綁定期間自己通過的獎銜、自己加的編號也寫一份回去，解除後才不會少。
  */
-import { BLANK_NAME } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
 import { rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { type CodeInput, codesWork } from "./codes.ts";
-import { coupleWork, partsWork } from "./names.ts";
+import { coupleWork, isNoName, partsWork } from "./names.ts";
 import { type NumberEntry, publicCode } from "./number.ts";
 import { type DistRow, type Mate, type Person, rankOf } from "./person.ts";
 import { type Book, higherRank } from "./place.ts";
 
-/** 還沒填本名的人，資料庫算出來的顯示名字（建表檔 persons.display）。 */
-export const BLANK = BLANK_NAME;
-type Side = { id: string; display: string; short: string | null };
+type Side = { id: string; display: string; short: string | null; registered: number; legal_name: string | null };
 type Label = Pick<DistRow, "label" | "first_id">;
-const shortOf = (x: Side): string => x.short || (x.display === BLANK ? "" : x.display);
+const shortOf = (x: Side): string => x.short || (isNoName(x) ? "" : x.display);
 /** 夫妻寫在一起的名字：甲&乙；自己取了簡稱就用簡稱。有一位還沒填本名就先不寫。 */
 export function coupleLabel(dist: Label, a: Side, b: Side): string | null {
   if (dist.label) return dist.label;
@@ -55,7 +52,7 @@ export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput =
 const single = (x: Person): void => {
   if (x.mate) fail(409, "coupled", `${x.p.display}已經和${x.mate.display}綁定夫妻，請先解除`);
 };
-const mateOf = (x: Person): Mate => ({ id: x.p.id, registered: x.p.registered, state: x.p.state, display: x.p.display, short: x.p.short, avatar: x.p.avatar, dist: x.p.dist, rank_own: x.p.rank_own, created_at: x.p.created_at, code: null });
+const mateOf = (x: Person): Mate => ({ id: x.p.id, registered: x.p.registered, state: x.p.state, display: x.p.display, short: x.p.short, legal_name: x.p.legal_name, avatar: x.p.avatar, dist: x.p.dist, rank_own: x.p.rank_own, created_at: x.p.created_at, code: null });
 const labelWork = (dist: Label, a: Side, b: Side): Stmt[] => {
   const label = coupleLabel(dist, a, b);
   return [...coupleWork(a.id, label), ...coupleWork(b.id, label)];

@@ -101,13 +101,15 @@ test("第一次看到的 LINE：先問以前來過嗎；第一次來就開新帳
   const to = locationOf(await b.post("/go/first", { k }));
   const r = await w.call<NewSession>("session/redeem", { code: to.searchParams.get("code"), state: "app-state-1" });
   assert.equal(r.data.answer.needsSetup, true);
-  assert.deepEqual([r.data.answer.card.name, r.data.answer.card.kind, r.data.answer.card.avatar], ["（未填本名）", "outsider", who.picture], "登入帶來的名字只當暱稱留著，不顯示");
+  assert.deepEqual([r.data.answer.card.name, r.data.answer.card.kind, r.data.answer.card.avatar], ["新朋友 小明", "outsider", who.picture], "還沒填本名：先顯示登入帳號的名稱");
+  assert.equal(r.data.answer.card.noName, true, "要讓畫面分得出這不是本名");
   assert.deepEqual(rowsOf(w.roster, "SELECT name, legal_name FROM persons WHERE id = ?", r.data.answer.card.id), [{ name: "新朋友 小明", legal_name: null }]);
   assert.match(r.data.answer.card.code!, /^TW0\d{6}$/);
   const twice = locationOf(await b.post("/go/first", { k }));
   assert.ok(twice.searchParams.get("code"));
   assert.equal(rowsOf(w.vault, "SELECT * FROM identities").length, 1);
-  assert.equal(rowsOf(w.roster, "SELECT part FROM person_parts WHERE member_id = ?", r.data.answer.card.id).length, 0, "暱稱和系統配的號碼都不拿來搜尋");
+  const parts = rowsOf<{ part: string }>(w.roster, "SELECT part FROM person_parts WHERE member_id = ?", r.data.answer.card.id).map((x) => x.part);
+  assert.ok(parts.includes("小明") && !parts.some((x) => /\d/.test(x)), "用顯示的名稱找得到；系統配的號碼不拿來搜尋");
 });
 
 test("我來過：用以前的 Google 確認一次就接回原本的帳號，還會通知；下次按 LINE 直接進去", async () => {

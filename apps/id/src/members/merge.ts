@@ -17,7 +17,7 @@ import { codesWork } from "./codes.ts";
 import { codeInput, numbersWork } from "./couples.ts";
 import { type FieldBook, fieldBook } from "./fields.ts";
 import { hookWork } from "./hooks.ts";
-import { namesWork } from "./names.ts";
+import { isNoName, namesWork, noNameMark } from "./names.ts";
 import { type NumberEntry, publicCode } from "./number.ts";
 import { loadPeople, mustPerson, type Person } from "./person.ts";
 import { type Book, placeBook } from "./place.ts";
@@ -54,7 +54,7 @@ export async function mergePlan(c: Ctx, a: string, b: string, keep: string | nul
     placeBook(c), fieldBook(c),
     rows<{ member_id: string; provider: string }>(c.vault, "SELECT member_id, provider FROM identities WHERE member_id IN (?, ?) ORDER BY provider", x.p.id, y.p.id),
   ]);
-  const small = (p: Person): Small => ({ id: p.p.id, name: p.p.display, avatar: p.p.avatar, registered: p.p.registered === 1, code: p.code?.code ?? null, since: p.p.created_at, logins: logins.filter((l) => l.member_id === p.p.id).map((l) => l.provider), roles: p.roles.length, couple: p.mate?.display ?? null });
+  const small = (p: Person): Small => ({ id: p.p.id, name: p.p.display, ...noNameMark(isNoName(p.p)), avatar: p.p.avatar, registered: p.p.registered === 1, code: p.code?.code ?? null, since: p.p.created_at, logins: logins.filter((l) => l.member_id === p.p.id).map((l) => l.provider), roles: p.roles.length, couple: p.mate?.display ?? null });
   const notes = [
     ...(dropped.roles.length ? [`${dropped.p.display}的 ${dropped.roles.length} 個職務會拿掉。需要的話，合併後再指派給保留的帳號。`] : []),
     ...(Object.keys(dropped.waiting).length ? ["要併掉的帳號有等待中的審核，合併後會取消，請本人用保留的帳號再送一次。"] : []),

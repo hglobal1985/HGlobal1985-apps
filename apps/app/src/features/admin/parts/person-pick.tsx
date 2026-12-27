@@ -7,7 +7,7 @@ import { Avatar, Field, ListRow, Text } from "@kit/ui";
 import type { PersonRow } from "@shared/admin.ts";
 
 /** 名字下面那一行：獎銜、中心。 */
-export const whoText = (p: Pick<PersonRow, "kind" | "rankName" | "center">): string => [p.kind === "partner" ? p.rankName : p.kind === "consumer" ? "消費者" : "非安麗", p.center].filter(Boolean).join("・");
+export const whoText = (p: Pick<PersonRow, "kind" | "rankName" | "center" | "noName">): string => [p.noName ? "未填本名" : "", p.kind === "partner" ? p.rankName : p.kind === "consumer" ? "消費者" : "非安麗", p.center].filter(Boolean).join("・");
 export function PersonPick({ onPick, label = "找一位會員", all, autoFocus, path = "/admin/people" }: { onPick: (p: PersonRow) => void; label?: string; /** 還沒註冊、只在人名簿裡的也要。 */ all?: boolean; autoFocus?: boolean; /** 超級管理員以外的人也能用的頁，要給自己的網址。 */ path?: string }) {
   const { sp } = useTheme();
   const [text, setText] = useState("");

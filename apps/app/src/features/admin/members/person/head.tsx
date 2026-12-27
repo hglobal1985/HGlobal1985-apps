@@ -2,7 +2,7 @@
 import { View } from "react-native";
 import { setViewAs, useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, Icon, personHref, Pill, Press, Text } from "@kit/ui";
+import { Avatar, Button, Card, Icon, NoNameTag, personHref, Pill, Press, Text } from "@kit/ui";
 import type { PersonOne } from "@shared/id-api.ts";
 import { isSuper, KIND_LABEL, ROLE_LABEL } from "@shared/member.ts";
 import { Two } from "../two.tsx";
@@ -30,6 +30,7 @@ export function Head({ d, onAvatar }: { d: PersonOne; onAvatar?: () => void }) {
           <Text variant="title" selectable>
             {p.name}
           </Text>
+          {p.noName ? <NoNameTag /> : null}
           <Text tone="muted">{say}</Text>
           {p.code && p.codeShown ? (
             <Text variant="callout" tone="muted" selectable>
