@@ -33,7 +33,13 @@ export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | 
   kind: OpenKind | "course" | "lesson" | "recipe" | "file";
   /** 名稱下面的一行小字：「3 門課」「12 張」。 */
   note: string;
+  /** 寰宇明星才有。 */
+  who?: StarSays;
 } & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;
+/** 一位寰宇明星：獎銜只給獎章圖和讀螢幕的人用，畫面上不寫字；jobs＝傳統職業；first＝創辦人，永遠排第一個。 */
+export type StarSays = { badge: Badge | null; rank: string; jobs: string[]; first?: true };
+/** 「問 AI」：id＝上台的人的編號；why＝現在不能問的原因，空的就是可以問。 */
+export type StarAsk = { id: string; why: string };
 /** 找課的一區。count＝首頁捷徑上的數字，null＝沒有數字（找課自己不寫數量）；href＝標題右邊的「全部」打開的完整頁面（HEAD_PAGE）。 */
 export type FindHead = { key: HeadKey; title: string; count: number | null; href: string; tiles: MenuTile[] };
 /** GET /find/in?kind=&id=&after=：打開一格，裡面有什麼（課、教材、相簿、檔案）。按住先看一眼用的也是這一份的前三筆（多一種 course）。 */
@@ -46,6 +52,8 @@ export type FindInside = {
   pic: Pic | null;
   logo: boolean;
   tint: string;
+  /** 人物才有。ask＝null：本人不讓人問，不放按鈕。 */
+  who?: StarSays & { ask: StarAsk | null };
   /** 名稱下面的小字，一件一個：「3 門課」「42 個教材」。 */
   say: string[];
   /** 不能訂閱的是 null；kind、id＝送給 POST /follow 的（channel＝人）。 */

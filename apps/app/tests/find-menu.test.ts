@@ -203,3 +203,15 @@ test("網址上打開的那一格：一打開頁面就先拿，亂寫的不拿",
   assert.equal(insideOf("album:活動 照片"), `/find/in?kind=album&id=${encodeURIComponent("活動 照片")}`);
   for (const bad of [null, "", "series", "series:", ":x", "course:1", "constructor:1"]) assert.equal(insideOf(bad), null);
 });
+test("寰宇明星：每次進來順序都換，創辦人永遠第一個；圓形大頭照整個放得下", () => {
+  const who = { badge: null, rank: "", jobs: [] };
+  const stars = Array.from({ length: 40 }, (_, i) => tile(i, { kind: "person", who: i === 25 ? { ...who, first: true } : who }));
+  const orders = [1, 2, 3, 4, 5].map((seed) => mixed(stars, stars.length, seed).map((t) => t.id));
+  assert.ok(orders.every((x) => x[0] === "25" && new Set(x).size === 40));
+  assert.equal(new Set(orders.map((x) => x.join())).size, 5);
+  assert.ok([1, 2, 3].every((seed) => mixed(stars, 3, seed)[0]!.id === "25"), "第一個畫面那一排也是");
+  for (const r of [PHONE, room(320, 380, 2.2), room(820, 980, 1, true)]) {
+    const s = shapeOf(r, EIGHT);
+    assert.ok(s.cell.face <= s.cell.w && rowTops(s, stars)[1]! > s.cell.face + s.cell.name);
+  }
+});

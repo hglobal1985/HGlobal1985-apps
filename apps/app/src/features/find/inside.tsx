@@ -15,6 +15,7 @@ import { FollowButton } from "./follow.tsx";
 import { focusBack, focusIn, growIn, shrinkOut } from "./grow";
 import type { Opened } from "./memory.ts";
 import type { Shape } from "./menu-shape.ts";
+import { AskStar, Jobs, StarFace } from "./star.tsx";
 
 type Props = {
   at: Opened;
@@ -51,9 +52,10 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   }, [at.kind, at.id]);
   const face = d ?? tile;
   const title = face?.title ?? "";
+  const who = d?.who ?? tile?.who;
   const pad = shape.cell.pad;
   const inner = shape.pane - pad * 2;
-  // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物的照片是方的，每一種螢幕都放左邊。
+  // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物是圓形的大頭照，每一種螢幕都放左邊。
   const person = at.kind === "person";
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
@@ -86,16 +88,17 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
         </View>
         <View style={{ paddingHorizontal: pad, paddingBottom: sp(28), gap: sp(12) }}>
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
-            <View ref={cover} style={{ width: w, borderRadius: radius.lg, boxShadow: shadow.float }}>
-              <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} ratio={person ? 1 : undefined} radius={radius.lg} logo={face?.logo} eager />
+            <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
+              {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0, gap: sp(6) }, gone]}>
               <Text fixed bold role="heading" aria-level={2} style={{ fontSize: size, lineHeight: size * 1.25 }}>
                 {title}
               </Text>
+              {who ? <Jobs list={who.jobs} room={inner - w - 18} size={fs(16)} /> : null}
               {/* 只在「・」後面換行，不會把「次點閱」切成兩半。 */}
               <Text variant="callout" tone="muted" style={{ wordBreak: "keep-all", overflowWrap: "anywhere" } as object}>
-                {(d?.say ?? [tile?.note ?? ""]).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・")}
+                {(d?.say ?? [person ? "" : (tile?.note ?? "")]).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・")}
               </Text>
               {d?.follow || d?.edit ? (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
@@ -105,6 +108,11 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
               ) : null}
             </View>
           </View>
+          {person ? (
+            <View {...come} style={gone}>
+              <AskStar name={title} ask={d?.who?.ask ?? null} wait={!d && !fail} />
+            </View>
+          ) : null}
           <View {...come} style={gone}>
             {loading ? (
               <SkeletonRows count={4} />

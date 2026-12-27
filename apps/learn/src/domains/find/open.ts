@@ -5,14 +5,15 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, sizeText, twDay } from "../../shared.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
-import { type Brand, type Course, brandPath, centerPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Brand, type Course, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
+import { askStar } from "../ask/target.ts";
 import { followOf } from "../social/follow.ts";
 import { newest } from "./brand.ts";
 import { lessonsOfBrand, shown } from "./heads.ts";
 import { FACE_Y, lately } from "./menu.ts";
-import { starLessons } from "./people.ts";
+import { starLessons, starSays } from "./people.ts";
 import { rowNames, seriesOrder, shownIn } from "./series.ts";
 import { courseTile, lessonTile } from "./tiles.ts";
 
@@ -70,7 +71,9 @@ async function center(c: Ctx, id: string): Promise<Inside> {
     ...cut(c, list.map((x) => () => courseTile(g, x))),
   };
 }
-/** 寰宇明星：他是誰（照片、名字、獎銜、中心），下面是他分享過的教材，新的在前面。會員編號不寫出來。 */
+/** 演講的縮圖：課程的（課程自己的 → 系列的）優先，都沒有才用影片的（杜杜龍 2026-12-27）。只有人物這裡這樣排，別的清單照舊先用影片的。 */
+export const talkPic = (l: Lesson) => coverOf(l.course.art, l.course.series?.art ?? null) ?? lessonPic(l) ?? courseCover(l.course);
+/** 寰宇明星：他是誰（照片、名字、獎章、傳統職業、中心），下面是他分享過的教材，新的在前面。會員編號不寫出來。 */
 async function person(c: Ctx, id: string): Promise<Inside> {
   const [cat, g, reach, ranks, faces] = await Promise.all([c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c)]);
   const who = allOf(cat, id);
@@ -81,12 +84,12 @@ async function person(c: Ctx, id: string): Promise<Inside> {
   if (!lessons.length && !reach.all) return shut(c, "這一位分享的內容", "他分享的內容，你現在的身分看不到");
   const says = saysOf(card, p, ranks);
   const pic = facesFor(faces, card, p.id)[0];
-  const say = [says.rankName ?? "", card?.center ? centerTitle(card.center.name) : "", says.titles.slice(0, 2).join("、"), `${lessons.length} 個教材`].filter(Boolean);
+  const say = [card?.center ? centerTitle(card.center.name) : "", `${lessons.length} 個教材`].filter(Boolean);
   return {
-    title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say,
+    title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say, who: { ...starSays({ card: card ?? undefined, says }), ask: await askStar(c, g, who) },
     // 還沒加入行動大學的人沒有頻道，不能訂閱。
     follow: card?.registered && card.id !== c.viewer?.id ? { ...(await followOf(c, c.viewer?.id ?? null, "channel", card.id)).follow, kind: "channel", id: card.id } : null,
-    ...cut(c, lessons.map((l) => () => lessonTile(g, l))),
+    ...cut(c, lessons.map((l) => () => ({ ...lessonTile(g, l), pic: talkPic(l) }))),
   };
 }
 async function album(c: Ctx, id: string): Promise<Inside> {

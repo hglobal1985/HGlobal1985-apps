@@ -10,7 +10,8 @@ import type { HeadKey } from "@shared/gate.ts";
 import { count } from "@shared/text.ts";
 import { type MenuTile, opens } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
-import { hasNote, UNDER } from "./menu-shape.ts";
+import { HANG, hasNote, UNDER } from "./menu-shape.ts";
+import { Jobs, StarFace } from "./star.tsx";
 import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
 
@@ -41,6 +42,8 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tag = useDayTag()(t.on, t.on);
   const inside = opens(t.kind);
+  // 人物：圓形，不裁到臉。
+  const face = t.kind === "person" ? Math.min(w, h) - (bare ? 6 : HANG) : 0;
   const calm = () => clearTimeout(soon.current);
   const open = (by: "finger" | "mouse") => peek({ tile: t, head, by });
   return (
@@ -51,7 +54,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
       <Press
         squeeze="row"
         href={hrefOf(t)}
-        label={[t.title, t.note, t.followed ? "已訂閱" : ""].filter(Boolean).join("，")}
+        label={[t.title, t.who?.rank, t.note, t.followed ? "已訂閱" : ""].filter(Boolean).join("，")}
         delayLongPress={HOLD_MS}
         onPress={() => {
           Object.assign(from, { key: `${t.kind}:${t.id}`, head });
@@ -66,11 +69,22 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
         onPressOut={calm}
         onLongPress={(e) => open((e as unknown as { pointerType?: string }).pointerType === "mouse" ? "mouse" : "finger")}
       >
+        {face ? (
+          <View style={{ height: h, alignItems: "center", justifyContent: bare ? "center" : "flex-start" }}>
+            <View ref={cover} style={{ width: face, height: face, borderRadius: face, boxShadow: shadow.card }}>
+              <StarFace name={t.title} pic={t.pic} who={t.who} size={face} />
+              <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: face, overflow: "hidden", pointerEvents: "none" }}>
+                <Shine y={y} x={x} soft={false} />
+              </View>
+            </View>
+          </View>
+        ) : (
         <View ref={cover} style={{ borderRadius: bare ? 10 : radius.md, boxShadow: shadow.card }}>
           <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} when={bare || tag?.over ? null : tag}>
             <Shine y={y} x={x} soft={t.logo} />
           </Cover>
         </View>
+        )}
         {bare ? null : <Words t={t} w={w} ink={c.text} />}
       </Press>
     </View>
@@ -94,8 +108,9 @@ function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
   const small = note / 1.45;
   // 訂閱一律用字寫（杜杜龍 2026-12-27：看不懂小鈴鐺）。
   const sub = t.followed ? "已訂閱" : t.follows ? `訂閱 ${count(t.follows)}` : "";
-  const room = w - lineWidth(t.note) * (note / 1.35);
   const subbed = sub ? 7 + small * lineWidth(sub) + (t.followed ? 10 : 0) : 0;
+  // 傳統職業會輪流換、也會自己縮小：「已訂閱」一定放得下。
+  const room = t.who ? w : w - lineWidth(t.note) * (note / 1.35);
   const follows = !!sub && room > subbed;
   const views = !!t.views && room > (follows ? subbed : 0) + 10 + small * (1.1 + lineWidth(count(t.views)));
   return (
@@ -105,7 +120,9 @@ function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
       </Text>
       {hasNote(t) ? (
         <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7, overflow: "hidden" }}>
-          {t.note ? (
+          {t.who ? (
+            <Jobs center list={t.who.jobs} room={w - 2 - subbed} size={note / 1.35} />
+          ) : t.note ? (
             <Text fixed lines={1} style={{ color: dark ? c.textMuted : c.text, opacity: dark ? 1 : 0.72, fontSize: note / 1.35, lineHeight: note, flexShrink: 1 }}>
               {t.note}
             </Text>

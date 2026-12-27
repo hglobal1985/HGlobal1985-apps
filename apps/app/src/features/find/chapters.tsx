@@ -8,7 +8,7 @@ import type { FindHead } from "@shared/walk/find.ts";
 import { AllButton } from "./all-button.tsx";
 import { HEAD_LOOK } from "./looks.ts";
 import { useMenu } from "./menu-context.ts";
-import { type Chapters as Tops, FIRST, isWide, mixed, rowsNear, type Shape, wideCard, windowAt } from "./menu-shape.ts";
+import { type Chapters as Tops, coverOf, FIRST, isWide, mixed, rowsNear, type Shape, wideCard, windowAt } from "./menu-shape.ts";
 import { bandOf, ZoneMark } from "./rail.tsx";
 import { Tile } from "./tile.tsx";
 
@@ -57,7 +57,8 @@ const Shelf = memo(function Shelf({ zone: z, i, shape, seed }: { zone: FindHead;
 });
 const Chapter = memo(function Chapter({ zone: z, shape, top, height, rows, from, to }: { zone: FindHead; shape: Shape; top: number; height: number; rows: readonly number[]; from: number; to: number }) {
   const { c, tint } = useTheme();
-  const { cols, w, cover, gap, pad } = shape.cell;
+  const { cols, w, gap, pad } = shape.cell;
+  const cover = coverOf(shape, z.tiles);
   const ink = tint(HEAD_LOOK[z.key].tint);
   const first = shape.head + FIRST;
   return (

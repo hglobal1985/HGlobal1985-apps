@@ -20,7 +20,7 @@ import { Inside } from "./inside.tsx";
 import { HEAD_LOOK, headOf } from "./looks.ts";
 import { cameFrom, type Opened, turn, turnNow } from "./memory.ts";
 import { MenuContext, type PeekAt } from "./menu-context.ts";
-import { chaptersOf, type Placed, railAt, sameSpot, shapeOf, zoneAt } from "./menu-shape.ts";
+import { mixed, chaptersOf, type Placed, railAt, sameSpot, shapeOf, zoneAt } from "./menu-shape.ts";
 import { Peek } from "./peek.tsx";
 import { type Found, Rail } from "./rail.tsx";
 import { Results, type ToZone } from "./results.tsx";
@@ -53,10 +53,12 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, t
   const toZone = useRef<ToZone>(null);
   const { data, fail, reload } = page;
   // 沒有網路時手機裡存的可能是改版以前的資料：這一版不認得的分區跳過。
-  const zones = useMemo<readonly FindHead[]>(() => (data?.heads ?? found.data?.zones?.map((z) => ({ key: z.key, title: z.title, count: null, href: HEAD_PAGE[z.key], tiles: [] })) ?? NONE).filter((z) => headOf(z.key)), [data, found.data]);
+  const heads = useMemo<readonly FindHead[]>(() => (data?.heads ?? found.data?.zones?.map((z) => ({ key: z.key, title: z.title, count: null, href: HEAD_PAGE[z.key], tiles: [] })) ?? NONE).filter((z) => headOf(z.key)), [data, found.data]);
   // 第一個畫面的封面：進到找課就換一批，返回不換。畫出來以前就換好，不會看到它換。
   const [seed, setSeed] = useState(turn.seed);
   useLayoutEffect(() => setSeed(turnNow()), []);
+  // 寰宇明星整區的順序也跟著換，創辦人永遠第一個；別區照伺服器給的順序。
+  const zones = useMemo(() => heads.map((z) => (z.key === "people" ? { ...z, tiles: mixed(z.tiles, z.tiles.length, seed) } : z)), [heads, seed]);
   const keys = useMemo(() => zones.map((z) => z.key), [zones]);
   const [width, height] = [size?.width ?? 0, size?.height ?? 0];
   const shape = useMemo(() => shapeOf({ width, height, large, big, fs, sz, em: lineWidth }, zones.map((z) => z.title)), [width, height, large, big, fs, sz, zones]);

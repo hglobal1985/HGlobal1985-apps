@@ -1,4 +1,5 @@
 /** 找課：每一區都有封面、每一區的「全部」都打得開、寰宇明星、相簿的開關、大家常找、在原地打開每一種、幫我挑一個、搜尋照分區。 */
+import { talkPic } from "../src/domains/find/open.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, type SearchMore, type SearchPage, type Tile, addDays, iso, movedPath, opens, tileKey, twDay } from "../src/shared.ts";
@@ -111,10 +112,13 @@ test("寰宇明星：只有寰宇的人、不寫會員編號、照獎銜排；�
   assert.deepEqual((await heads(w, "super")).find((h) => h.key === "people")!.tiles.map((t) => t.id), all.filter((p) => !p.outside).map((p) => p.id), "順序和人物頁一樣；非寰宇的連超級管理員在這一區也看不到");
   for (const t of list.tiles) {
     const p = all.find((x) => x.id === t.id)!;
-    assert.deepEqual([t.title, t.note, t.path], [p.name, p.rank, p.path]);
+    assert.deepEqual([t.title, t.note, t.path, t.who?.rank], [p.name, p.titles.join("、"), p.path, p.rank], "獎銜不寫字，改寫傳統職業");
     const r = (await inside(w, "partner", "person", t.id)).body;
     assert.deepEqual([r.kind, r.title, r.path], ["person", t.title, t.path]);
-    assert.ok(r.say.includes(p.rank) && r.items.length > 0 && r.items.every((x) => x.kind === "lesson"));
+    assert.ok(!r.say.includes(p.rank || "沒有獎銜"), "打開以後也不寫獎銜");
+    assert.deepEqual([r.who?.badge, r.who?.jobs], [p.badge, p.titles]);
+    if (p.ask) assert.deepEqual(r.who?.ask, { id: p.id, why: "" });
+    assert.ok(r.items.length > 0 && r.items.every((x) => x.kind === "lesson"));
     assert.ok(r.say.includes(`${r.total} 個教材`), r.say.join("・"));
     assert.ok(![t.title, t.note, ...r.say].some((x) => /[A-Z]{2}\d{4,}/.test(x)), "會員編號不顯示");
     assert.equal(t.followed, false);
@@ -274,4 +278,12 @@ test("搜尋照分區分：每一區的數量和「看全部」一樣；沒帶 z
     assert.equal(all.total, z.total);
     assert.deepEqual(all.items.slice(0, z.items.length).map(tileKey), z.items.map(tileKey));
   }
+});
+
+test("寰宇明星演講的縮圖：課程的優先，再來系列的，都沒有才用影片的", () => {
+  const art = (cover: string | null) => ({ cover, edm: null, ver: 1, viewY: 0.5, rect: null });
+  const of = (course: string | null, series: string | null) => talkPic({ kind: "video", art: art("video"), youtube: null, course: { art: art(course), series: { art: art(series) }, brands: [] } } as never)?.src ?? "";
+  assert.match(of("course", "series"), /k=course/);
+  assert.match(of(null, "series"), /k=series/);
+  assert.doesNotMatch(of(null, null), /k=(course|series)/);
 });
