@@ -80,3 +80,10 @@ test("只有一層的和以前一樣；最外層沒有開放就說原因；Googl
   assert.equal((await s.post("/imports/read", { url })).status, 502);
   assert.equal(asked.length, 3);
 });
+test("太多了：只列前面的，說清楚還有；沒讀到的資料夾不可以說它是空的", async () => {
+  const many = Array.from({ length: 1000 }, (_, i) => pdf(`fileMany${String(i).padStart(4, "0")}`, `第 ${i} 份.pdf`));
+  store = { [TOP]: [dir("dirMany001", "很多")], dirMany001: [...many, dir("dirLater01", "還沒讀到")], dirLater01: [pdf("fileLater1", "後面的.pdf")] };
+  const got = (await (await world({ env })).as("super").post("/imports/read", { url })).body as FoundList;
+  assert.deepEqual([got.items.length, got.dirs!.map((d) => d.name), waits], [1000, ["很多"], 0]);
+  assert.match(got.note, /先列出前 1000 個檔案/);
+});

@@ -44,12 +44,13 @@ async function inside(key: string, id: string, inner: boolean): Promise<DriveMet
   return out;
 }
 
-type Node = { id: string; name: string; path: string[]; list: DriveMeta[] | null; kids: Node[] };
+/** list：null＝沒有開放；沒有這一項＝太多了，還沒讀到這裡。 */
+type Node = { id: string; name: string; path: string[]; list?: DriveMeta[] | null; kids: Node[] };
 const realId = (f: DriveMeta): { id: string; folder: boolean } => (f.mimeType === SHORTCUT ? { id: f.shortcutDetails?.targetId ?? f.id, folder: f.shortcutDetails?.targetMimeType === FOLDER } : { id: f.id, folder: f.mimeType === FOLDER });
 
 export async function driveTree(b: Base, ref: string): Promise<DriveTree> {
   const key = driveKey(b) || fail(503, "no_key", "還沒有設定 Google 雲端硬碟的金鑰，讀不到資料夾");
-  const top: Node = { id: ref, name: "", path: [], list: null, kids: [] };
+  const top: Node = { id: ref, name: "", path: [], kids: [] };
   // 捷徑可能指回上一層：同一個資料夾只讀一次。
   const seen = new Set([ref]);
   let [files, dirs, more] = [0, 0, false];
@@ -58,10 +59,10 @@ export async function driveTree(b: Base, ref: string): Promise<DriveTree> {
     const next: Node[] = [];
     for (let i = 0; i < nodes.length; i += AT_ONCE) {
       const part = nodes.slice(i, i + AT_ONCE);
-      const got = await Promise.all(part.map((n) => (files >= FILES ? [] : inside(key, n.id, n !== top))));
+      const got = await Promise.all(part.map((n) => (files >= FILES ? undefined : inside(key, n.id, n !== top))));
       part.forEach((n, k) => {
-        if (files >= FILES) more = true;
-        n.list = got[k]!;
+        n.list = got[k];
+        if (n.list === undefined) more = true;
         for (const f of n.list ?? []) {
           const { id, folder } = realId(f);
           if (!folder) files++;
@@ -70,7 +71,7 @@ export async function driveTree(b: Base, ref: string): Promise<DriveTree> {
           else {
             dirs++;
             seen.add(id);
-            const kid: Node = { id, name: f.name, path: [...n.path, id], list: null, kids: [] };
+            const kid: Node = { id, name: f.name, path: [...n.path, id], kids: [] };
             n.kids.push(kid);
             next.push(kid);
           }
@@ -85,7 +86,7 @@ export async function driveTree(b: Base, ref: string): Promise<DriveTree> {
   };
   const [head] = await Promise.all([ask<{ name?: string }>(key, `/${encodeURIComponent(ref)}?fields=name`), deep([top])]);
   // 讀不到的、空的：等一下再讀一次。剛開共用時，Google 要幾秒鐘才會開到裡面那幾層。
-  const none = all.filter((n) => n !== top && !n.list?.length);
+  const none = all.filter((n) => n !== top && n.list !== undefined && !n.list?.length);
   if (none.length) {
     await pause.ms(1500);
     await deep(none);
@@ -95,6 +96,7 @@ export async function driveTree(b: Base, ref: string): Promise<DriveTree> {
   const list: FoundDir[] = [];
   const nested = all.length > 1;
   const walk = (n: Node, up: string): void => {
+    if (n.list === undefined) return;
     const own = (n.list ?? []).filter((f) => !realId(f).folder);
     if (n !== top) list.push({ id: n.id, name: n.name || "沒有名稱的資料夾", up, state: !n.list ? "shut" : n.list.length ? "ok" : "empty" });
     else if (nested && own.length) list.push({ id: TOP_DIR, name: "最外層的檔案", up: "", state: "ok" });
