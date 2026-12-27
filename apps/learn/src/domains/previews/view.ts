@@ -7,6 +7,7 @@ import { notFound } from "../../kernel/http.ts";
 import { filesOf } from "../locker/rows.ts";
 import { mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
+import { mustRead } from "../speech/readers.ts";
 import { LOGO_PAGES } from "./find.ts";
 import { spendStop } from "../../kernel/spend.ts";
 import { readsAs, waitsFor } from "./kinds.ts";
@@ -53,11 +54,13 @@ type Place = { hash: string | null; name: string };
 const filePlace = async (c: Ctx): Promise<Place> => {
   const f = (await filesOf(c, [c.params["id"]!]))[0] ?? notFound("這個檔案");
   await mustSee(c, f, true);
+  await mustRead(c, f.owner_id);
   return { hash: f.hash, name: f.name };
 };
 /** 教材可以有好幾份檔案：:file 是附件的編號。 */
 const lessonPlace = async (c: Ctx): Promise<Place> => {
   const l = openLesson(await c.catalog(), await c.gate(), c.params["id"]!);
+  await mustRead(c);
   const f = l.files.find((x) => x.id === c.params["file"] && x.key) ?? notFound("這個檔案");
   return { hash: (await row<{ hash: string }>(c.db, "SELECT hash FROM blobs WHERE key = ?", f.key))?.hash ?? null, name: f.name };
 };

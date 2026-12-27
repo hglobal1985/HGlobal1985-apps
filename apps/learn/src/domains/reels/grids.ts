@@ -1,15 +1,15 @@
 /**
- * 穿插在短影音中間的兩種四格：
+ * 穿插在短影音中間的四格：
  * ・課表與活動：第一格上下放兩個隨機中心的本月課表，另外三格是不同中心的活動海報（按了放大看）。
- * ・為你推薦：系列、課程、會員公開的清單，四張來自不同的專區、系列、中心。
+ * ・為你推薦：系列、課程，四張來自不同的專區、系列、中心；直的海報優先，不放影片清單（杜杜龍 2026-12-27）。
+ * ・分類（營養、美容…、訂閱）：只放和那一類有關的活動海報，看的是海報上辨識出來的字（杜杜龍 2026-12-27）。
  * 都從記憶體裡的資料挑，不花資料庫。
  */
-import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, shuffled, twDay } from "../../shared.ts";
+import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, norm, shuffled, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type CourseGate, centerPath, courseTags, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
-import type { Course, Series } from "../catalog/types.ts";
+import type { Art, Course, Series } from "../catalog/types.ts";
 import { type CenterBook, bookOf, centersList, nameOf, postersOf } from "../centers/data.ts";
-import { publicLists } from "../lists/public.ts";
 import { zoneOf } from "./pool.ts";
 
 export type Grid = ReelInsert & { kind: "grid" };
@@ -52,33 +52,79 @@ function monthOf(book: CenterBook, u: Unit, ym: string): string {
   return pubUrl(m.key, m.ver) + SIZED;
 }
 
+// ───────────── 分類：只放有關的海報 ─────────────
+/** 一張海報：上面的字（含課名）、哪一門課、哪一個中心的。 */
+export type Edm = { says: string; course?: Course; unit?: string };
+/** 海報上的字、課名裡有這一類的任何一個詞。 */
+export function saysAny(words: readonly string[]): (x: Edm) => boolean {
+  const all = words.map(norm).filter(Boolean);
+  return (x) => all.some((w) => norm(x.says).includes(w));
+}
+export async function edmGrid(c: Ctx, g: CourseGate, s: Pick<ReelRules, "edmBack" | "edmAhead" | "edmUndated">, id: string, rand: () => number, fit: (x: Edm) => boolean): Promise<Grid | null> {
+  const [cat, book, units] = await Promise.all([c.catalog(), bookOf(c), centersList(c)]);
+  const { from, to } = posterDays(s.edmBack, s.edmAhead, c.ms);
+  const found: { card: Card; unit: string; tall: boolean }[] = [];
+  for (const u of units)
+    for (const p of postersOf(book, cat, g, u)) {
+      if (p.course || !(p.on ? p.on >= from && p.on <= to : s.edmUndated) || !fit({ says: p.text, unit: u.id })) continue;
+      found.push({ card: { key: p.id, title: nameOf(book, u), sub: p.on ? `活動 ${Number(p.on.slice(5, 7))}/${Number(p.on.slice(8))}` : "活動", image: p.pic.src + SIZED, href: centerPath(cat, u.id), zoom: true }, unit: u.id, tall: (p.pic.ratio ?? 0) < WIDE });
+    }
+  for (const x of g.visible(cat.list.filter((x) => x.art.edm && isListed(x))))
+    if (fit({ says: `${x.title}\n${book.texts[x.art.edm!] ?? ""}`, course: x }))
+      found.push({ card: { key: `course:${x.id}`, title: x.title, sub: x.kind === "list" ? "教材清單" : "課程", image: edmSrc(x.art), href: x.path, zoom: true }, unit: x.id, tall: isTall(book, x.art) });
+  // 直的先、不同中心的先；不夠四張才放其他的。
+  const used = new Set<string>();
+  const mixed = shuffled(found, rand).map((x) => ({ ...x, again: used.has(x.unit) || !used.add(x.unit) }));
+  const cards = mixed.sort((a, b) => Number(b.tall) - Number(a.tall) || Number(a.again) - Number(b.again)).slice(0, 4).map((x) => x.card);
+  return cards.length ? { kind: "grid", id, title: "活動海報", cards } : null;
+}
+
 // ───────────── 為你推薦 ─────────────
 type From = { zone: string; series: string; center: string };
 type Idea = { card: Card; from: From | null };
-const tall = (c: Course): string | null => (c.art.edm ? pubUrl(c.art.edm, c.art.ver) + SIZED : null);
-const wide = (c: Course): string | null => {
-  const p = coverOf(c.art, c.series?.art ?? null);
-  return p && p.src + SIZED;
-};
+/** 寬÷高小於這個才算直的。 */
+const WIDE = 0.95;
+const edmSrc = (a: Art): string => pubUrl(a.edm!, a.ver) + SIZED;
+const isTall = (book: CenterBook, a: Art): boolean => !!a.edm && (book.shapes[a.edm] ?? WIDE) < WIDE;
 const fromOf = (c: Course): From => ({ zone: zoneOf(c), series: c.series?.id ?? "", center: c.hosts.find((h) => h.unit)?.unit ?? "" });
 
 export async function pickGrid(c: Ctx, g: CourseGate, id: string, rand: () => number): Promise<Grid | null> {
-  const [cat, topics, lists] = await Promise.all([c.catalog(), c.settings("topics"), publicLists(c)]);
+  const [cat, topics, book] = await Promise.all([c.catalog(), c.settings("topics"), bookOf(c)]);
   const kind = c.viewer?.kind ?? "outsider";
-  const courses = cat.list.filter((x) => isListed(x) && !blockedBy(topics, kind, courseTags(x)) && g.fits(x));
-  const series = shuffled([...new Set(courses.map((x) => x.series).filter((x): x is Series => !!x))], rand).slice(0, 6);
-  const picks: Idea[][] = [
-    series.map((s) => {
-      const own = courses.filter((x) => x.series === s).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? ""));
-      // 格子是直的：有直式海報就先用海報。
-      const image = (s.art.edm && pubUrl(s.art.edm, s.art.ver) + SIZED) || own.map(tall).find((x) => x) || own.map(wide).find((x) => x) || null;
-      return { card: { key: `series:${s.id}`, title: s.title || s.name, sub: "系列", image, href: seriesPath(s) }, from: fromOf(own[0]!) };
-    }),
-    shuffled(courses, rand).slice(0, 12).map((x) => ({ card: { key: `course:${x.id}`, title: x.title, sub: x.kind === "list" ? "教材清單" : "課程", image: tall(x) ?? wide(x), href: x.path }, from: fromOf(x) })),
-    shuffled(lists.filter((x) => x.owner !== c.viewer?.id), rand).slice(0, 4).map((x) => ({ card: { key: `list:${x.id}`, title: x.title, sub: x.name ? `${x.name}的我的收藏` : "我的收藏", image: x.image, href: x.path }, from: null })),
-  ];
-  const cards = fourOf([...picks.flatMap((p) => p.slice(0, 1)), ...shuffled(picks.flatMap((p) => p.slice(1)), rand)]);
+  const listed = cat.list.filter(isListed);
+  const newest = (s: Series) => listed.filter((x) => x.series === s).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? ""));
+  const tall = (list: readonly (Art | null | undefined)[]): string | null => {
+    const a = list.find((x) => x && isTall(book, x));
+    return a ? edmSrc(a) : null;
+  };
+  const wide = (a: Art, s: Art | null): string | null => {
+    const p = coverOf(a, s);
+    return p && p.src + SIZED;
+  };
+  // 影片清單只有自己放了直式海報才出現；不然封面就是一格影片的畫面。
+  const courses = listed.filter((x) => (x.kind !== "list" || isTall(book, x.art)) && !blockedBy(topics, kind, courseTags(x)) && g.fits(x));
+  const all = shuffled(
+    [
+      ...[...new Set(courses.map((x) => x.series).filter((x): x is Series => !!x))].map((s) => {
+        const own = newest(s);
+        const flat = own.map((x) => wide(x.art, s.art)).find((x) => x) ?? wide(s.art, null);
+        return { series: true, image: tall([s.art, ...own.map((x) => x.art)]), flat, card: { key: `series:${s.id}`, title: s.title || s.name, sub: "系列", href: seriesPath(s) }, from: fromOf(own[0]!) };
+      }),
+      ...courses.map((x) => ({ series: false, image: tall([x.art, x.series?.art]), flat: wide(x.art, x.series?.art ?? null), card: { key: `course:${x.id}`, title: x.title, sub: x.kind === "list" ? "教材清單" : "課程", href: x.path }, from: fromOf(x) })),
+    ],
+    rand,
+  );
+  // 系列、課程輪流各先放一張。
+  const turn = [all.find((x) => x.series && x.image), all.find((x) => !x.series && x.image), ...all].filter((x) => !!x);
+  const upright = fourOf(unique(turn.map((x) => ({ card: { ...x.card, image: x.image }, from: x.from }))));
+  // 直的湊不滿四張，才用橫的補；沒有圖的一律不放。
+  const cards = upright.length >= 4 ? upright : fourOf(unique([...turn.filter((x) => x.image), ...turn.filter((x) => !x.image)].map((x) => ({ card: { ...x.card, image: x.image ?? x.flat }, from: x.from }))));
   return cards.length ? { kind: "grid", id, title: "為你推薦", cards: shuffled(cards, rand) } : null;
+}
+/** 有圖的、每一張圖只出現一次。 */
+function unique(list: readonly Idea[]): Idea[] {
+  const had = new Set<string | null>([null]);
+  return list.filter((x) => !had.has(x.card.image) && !!had.add(x.card.image));
 }
 /** 挑四張：專區、系列、中心都不重複；湊不滿先不管專區，再不管中心，最後都不管。 */
 export function fourOf(list: readonly Idea[]): Card[] {

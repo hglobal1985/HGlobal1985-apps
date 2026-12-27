@@ -123,7 +123,7 @@ test("群發按兩次：大家只收到一則；收回以後可以再發；預�
   assert.equal((await w.as("secretary").post("/chat/broadcast", { sender: "hq", body: "x", parts: [null] })).status, 200, "夾著空的附件不會壞掉");
 });
 
-test("逐字稿：主人關起來的，別人不能送修改，也看不到內容；主人自己照樣可以改", async () => {
+test("逐字稿：不是幫忙改稿的人不能送修改；加進來就可以；主人自己照樣可以改", async () => {
   const w = await speechWorld();
   const f = await w.add("partner", "錄音.mp3", { level: "public" }, mp3(120));
   const to = `/speech/file/${f.id}`;
@@ -131,12 +131,10 @@ test("逐字稿：主人關起來的，別人不能送修改，也看不到內�
   await w.settle();
   const [from, end, before, part] = (await w.as("partner").get<Speech>(to)).body.lines[0]!;
   const fix = { part, from, to: end, before, after: "這是改過的一句。" };
-  await w.as("partner").put(to, { on: false });
-  assert.equal((await w.as("newbie").put<SpeechFixed>(`${to}/text`, fix)).status, 403, "主人關起來了");
+  assert.equal((await w.as("newbie").put<SpeechFixed>(`${to}/text`, fix)).status, 403, "不是幫忙改稿的人");
   assert.equal(w.all("SELECT 1 FROM transcript_fixes").length, 0);
-  await w.as("partner").put(to, { on: true });
-  assert.equal((await w.as("newbie").put<SpeechFixed>(`${to}/text`, fix)).body.how, "sent", "開放了就可以幫忙");
-  await w.as("partner").put(to, { on: false });
+  await w.as("super").put("/admin/speech-readers/newbie");
+  assert.equal((await w.as("newbie").put<SpeechFixed>(`${to}/text`, fix)).body.how, "sent", "加進來就可以幫忙");
   assert.equal((await w.as("partner").put<SpeechFixed>(`${to}/text`, { ...fix, after: "主人自己改。" })).body.how, "saved", "主人自己隨時可以改");
 });
 

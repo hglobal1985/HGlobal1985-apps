@@ -8,6 +8,7 @@ import { clock } from "@shared/time.ts";
 import type { Heard } from "@shared/watch/listen.ts";
 import { Cover, minutesText } from "@kit/content";
 import { go, warmData } from "@kit/layers";
+import { useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
 import { BottomSheet, Card, EmptyState, Fold, IconButton, lazyPart, ListRow, Menu, Screen, SortList, Text } from "@kit/ui";
 import { needNow } from "@/shell/slots.ts";
@@ -27,16 +28,17 @@ export default function ListenPage() {
   const { items, at } = queue.use();
   const [adding, setAdding] = useState(false);
   useComing();
+  const { data: may } = useApi<{ on: boolean }>("/speech/may", { fresh: 600 });
   const i = Math.max(0, items.findIndex((x) => x.tile.id === at));
   const h = items[i];
   const now = h ? (
     <>
       <NowPlaying h={h} last={i === items.length - 1} />
-      <Card style={{ padding: sp(12) }}>
+      {may?.on ? <Card style={{ padding: sp(12) }}>
         <Fold title="逐字稿" icon="document-text-outline">
-          <SpeechPanel kind="lesson" id={h.tile.id} on={h.course} title={h.tile.title} path={h.tile.path} />
+          <SpeechPanel kind="lesson" id={h.tile.id} on={h.course} title={h.tile.title} />
         </Fold>
-      </Card>
+      </Card> : null}
     </>
   ) : null;
   return (

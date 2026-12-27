@@ -6,7 +6,7 @@ import { factRows, formatOf, longText, paperText, placeText, ratioText } from "@
 import { mainOf, tabsOf } from "@/features/locker/open.ts";
 
 const file = (x: Partial<LockerFile>): LockerFile => ({ id: "f1", kind: "image", name: "a.jpg", folder: "", owner: "m1", code: "2026-k7m4x", thumb: null, bytes: 0, width: 0, height: 0, seconds: 0, level: "public", source: "upload", at: "2026-12-20T01:00:00.000Z", day: "2026-12-20", ...x });
-const page = (x: Partial<LockerFile>, more: Partial<LockerFilePage> = {}): LockerFilePage => ({ file: file(x), who: { id: "m1", name: "林示範", avatar: null, code: null, rankName: null, badge: null, center: null, registered: true }, folder: "", edit: false, mine: false, url: "/x", download: null, mime: "", play: null, views: 0, likes: 0, liked: false, comments: 0, tags: [], hash: null, ...more });
+const page = (x: Partial<LockerFile>, more: Partial<LockerFilePage> = {}): LockerFilePage => ({ file: file(x), who: { id: "m1", name: "林示範", avatar: null, code: null, rankName: null, badge: null, center: null, registered: true }, folder: "", edit: false, mine: false, words: true, url: "/x", download: null, mime: "", play: null, views: 0, likes: 0, liked: false, comments: 0, tags: [], hash: null, ...more });
 const at = (rows: readonly (readonly [string, string])[], label: string) => rows.find((r) => r[0] === label)?.[1];
 
 test("比例、長度、紙張、格式的寫法", () => {
@@ -62,4 +62,8 @@ test("分頁：永遠四個，用不到的灰色有原因", () => {
   assert.deepEqual(off(page({ kind: "web", link: "https://example.com" }, { url: null })), ["sum", "words"]);
   assert.deepEqual(off(page({ kind: "video" }, { caption: "原本的說明" })), []);
   assert.equal(tabsOf(page({ kind: "ganjing", link: null })).length, 4);
+});
+test("看不到逐字稿的人：檔案頁沒有那一個分頁", () => {
+  assert.deepEqual(tabsOf(page({ kind: "video" }, { words: false })).map((t) => t.key), ["talk", "sum", "info"]);
+  assert.deepEqual(tabsOf(page({ kind: "video" })).map((t) => t.key), ["talk", "sum", "words", "info"]);
 });

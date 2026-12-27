@@ -335,6 +335,8 @@ test("穿插：課表與活動、為你推薦、訪客的邀請頁不會兩頁�
   assert.deepEqual([...slotsOf({ edmEvery: 8, picksEvery: 0, promoEvery: 10 }, false, 20)], [[8, "posters"], [16, "posters"]], "會員沒有邀請頁");
   const w = await world();
   w.env.DB.raw.exec(`INSERT INTO center_schedules (unit_id, ym, pic_key, ver, at) VALUES ('u1', '${twDay().slice(0, 7)}', 'schedule/a.webp', 1, ''), ('u2', '${twDay().slice(0, 7)}', 'schedule/b.webp', 1, '')`);
+  w.env.DB.raw.exec("UPDATE courses SET cover_key = 'cover/' || id || '.webp'"); // 沒有圖的不放進「為你推薦」
+  await changed(w);
   const all = await slide(w, "guest", 34);
   const at = all.flatMap((x, i) => ("insert" in x ? [{ x: x as ReelInsert, n: all.slice(0, i).filter(isReel).length }] : []));
   assert.deepEqual(at.slice(0, 5).map(({ x, n }) => [x.kind, n]), [["grid", 8], ["promo", 10], ["grid", 16], ["grid", 17], ["promo", 20]]);
@@ -342,6 +344,29 @@ test("穿插：課表與活動、為你推薦、訪客的邀請頁不會兩頁�
   assert.ok(month.cards[0]!.title.includes("示範") && month.cards[0]!.image2 && month.cards[0]!.zoom, "第一格是兩個中心的課表");
   const picks = at[3]!.x as Extract<ReelInsert, { kind: "grid" }>;
   assert.ok(picks.cards.length >= 2 && picks.cards.every((c) => c.href.startsWith("/") && !c.zoom));
+});
+
+test("四格只放直的海報、不放影片清單；每一個分類都有四格，只放海報上的字和那一類有關的；訂閱只放訂閱的", async () => {
+  const w = await world();
+  const db = w.env.DB.raw;
+  const was = (await w.as("super").get("/admin/settings/reels-settings")).body;
+  assert.equal((await w.as("super").put("/admin/settings/reels-settings", { change: { ...was.value, edmEvery: 2, picksEvery: 3, promoEvery: 0, openers: 0, edmUndated: true, topics: { ...was.value.topics, food: ["營養", "決定"], beauty: ["美容", "決定"], home: ["日用品", "開始"] } }, ver: was.ver })).status, 200);
+  db.exec("UPDATE courses SET edm_key = NULL, cover_key = 'cover/' || id || '.webp'; UPDATE series SET edm_key = NULL");
+  const ids = w.all<{ id: string }>("SELECT c.id FROM courses c WHERE c.status = 'published' AND c.kind <> 'list' ORDER BY c.series_id IS NULL, c.id").map((r) => r.id);
+  db.exec(`UPDATE courses SET edm_key = 'edm/' || id || '.webp' WHERE id IN ('${ids[0]}', '${ids[1]}')`);
+  db.exec(`INSERT INTO art_shapes (image, shape) VALUES ('edm/${ids[0]}.webp', 0.7), ('edm/${ids[1]}.webp', 1.78)`);
+  db.exec(`INSERT OR REPLACE INTO image_texts (image, kind, state, text, at) VALUES ('edm/${ids[0]}.webp', 'poster', 'done', '營養講座', ''), ('edm/${ids[1]}.webp', 'poster', 'done', '美容保養', '')`);
+  await changed(w);
+  const grids = async (who: string, tab: string) => (await slide(w, who, 7, `tab=${tab}`)).flatMap((x) => ("insert" in x && x.kind === "grid" ? [x] : []));
+  const picks = (await grids("super", "for")).filter((x) => x.title === "為你推薦");
+  assert.ok(picks.length);
+  for (const g of picks) assert.ok(g.cards.every((k) => k.image && (k.sub === "系列" || k.sub === "課程")), "沒有圖的、影片清單都不放");
+  const of = async (who: string, tab: string) => [...new Set((await grids(who, tab)).flatMap((g) => g.cards.map((k) => k.key)))];
+  assert.deepEqual([await of("super", "food"), await of("super", "beauty"), await of("super", "home")], [[`course:${ids[0]}`], [`course:${ids[1]}`], []]);
+  db.exec(`INSERT INTO follows (member_id, kind, target_id, at) SELECT 'super', 'series', series_id, '' FROM courses WHERE id = '${ids[0]}'`);
+  const mine = new Set(w.all<{ id: string }>(`SELECT id FROM courses WHERE series_id = (SELECT series_id FROM courses WHERE id = '${ids[0]}')`).map((r) => `course:${r.id}`));
+  const subs = await of("super", "subs");
+  assert.ok(subs.length && subs.every((k) => mine.has(k)));
 });
 
 test("下一批的位置記號：寫了再讀一樣；亂寫的當成沒有", () => {

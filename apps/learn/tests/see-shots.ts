@@ -70,6 +70,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare,
   "/ask/:kind/:id": mark({ open: true }, [...whole("/ask/person/p1"), ...whole("/ask/person/p1?mine=1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))]),
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
+  "/speech/may": bare, "/admin/speech-readers": bare, "/admin/speech-readers/find": plain(`?q=${q("範例")}`),
   "/speech/lesson/:id": each((k) => [`/speech/lesson/m-${k}-v`, `/speech/lesson/m-${k}-s`], true), "/speech/lesson/:id/text.txt": each((k) => [`/speech/lesson/m-${k}-v/text.txt`], true),
   "/speech/file/:id": whole("/speech/file/lkv", "/speech/file/lka"), "/speech/file/:id/text.txt": whole("/speech/file/lkv/text.txt"), "/me/glossary": bare,
   "/admin/speech": bare, "/admin/speech/list": plain("", `?q=${q("記號私")}`, `?q=${q("主人範例")}`), "/admin/speech/groups": bare, "/admin/speech/one": [...plain(`?src=${SPEECH}`), ...each((k) => [`?src=${q(`yt:${ytOf(k)}`)}`])],

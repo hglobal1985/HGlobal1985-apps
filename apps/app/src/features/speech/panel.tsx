@@ -1,14 +1,14 @@
 /**
  * 逐字稿：讀、點一句跳過去、找一句話、複製、下載、改錯字。課程頁、檔案頁用 lazyPart 放：
  *   const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
- *   <SpeechPanel kind="lesson" id={教材} on={課程編號} title={標題} path={這一筆的網址} />
- *   <SpeechPanel kind="file" id={檔案} title={檔名} path={`/f/${檔案}`} track={播放器裡的 key} onSeek={(秒) => 從這裡播} />
+ *   <SpeechPanel kind="lesson" id={教材} on={課程編號} title={標題} />
+ *   <SpeechPanel kind="file" id={檔案} title={檔名} track={播放器裡的 key} onSeek={(秒) => 從這裡播} />
  */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, confirmAsk, copyText, EmptyState, ErrorView, Field, lazyPart, Menu, Press, ProgressBar, saveFile, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, confirmAsk, copyText, EmptyState, ErrorView, Field, lazyPart, Menu, Press, ProgressBar, saveFile, SkeletonRows, Text } from "@kit/ui";
 import { type Speech, type SpeechLine, SPEECH_STATE, speechBusy, speechParagraphs, speechText } from "@shared/speech.ts";
 import { player, playing } from "@/features/play/player/store";
 import { SpeechHits, SpeechLines } from "./lines.tsx";
@@ -19,7 +19,6 @@ const FixSheet = lazyPart(() => import("./fix-sheet"));
 export type SpeechPanelProps = SpeechOf & {
   title: string;
   /** 分享出去的網址。 */
-  path: string;
   /** 教材在哪一門課打開的。 */
   on?: string;
   /** 播放器裡是哪一個（playing.track.key）；教材不用給。 */
@@ -27,7 +26,7 @@ export type SpeechPanelProps = SpeechOf & {
   /** 從這一秒開始播；教材不用給。 */
   onSeek?: (sec: number) => void;
 };
-export default function SpeechPanel({ kind, id, title, path, on, track = `${kind}:${id}`, onSeek }: SpeechPanelProps) {
+export default function SpeechPanel({ kind, id, title, on, track = `${kind}:${id}`, onSeek }: SpeechPanelProps) {
   const at: SpeechOf = { kind, id };
   const { data: s, fail, loading, reload } = useApi<Speech>(speechPath(at));
   // 正在轉的時候每 15 秒看一次；轉好就停。
@@ -43,7 +42,7 @@ export default function SpeechPanel({ kind, id, title, path, on, track = `${kind
   return (
     <View style={{ gap: 14 }}>
       <Making at={at} s={s} />
-      {s.lines.length ? <Reader at={at} s={s} live={live} say={say} title={title} path={path} /> : null}
+      {s.lines.length ? <Reader at={at} s={s} live={live} say={say} title={title} /> : null}
     </View>
   );
 }
@@ -86,7 +85,7 @@ function Making({ at, s }: { at: SpeechOf; s: Speech }) {
   );
 }
 
-function Reader({ at, s, live, say, title, path }: { at: SpeechOf; s: Speech; live: boolean; say: (sec: number) => void; title: string; path: string }) {
+function Reader({ at, s, live, say, title }: { at: SpeechOf; s: Speech; live: boolean; say: (sec: number) => void; title: string }) {
   const { sp } = useTheme();
   const [q, setQ] = useState("");
   const [fixing, setFixing] = useState(false);
@@ -108,8 +107,6 @@ function Reader({ at, s, live, say, title, path }: { at: SpeechOf; s: Speech; li
           items={[
             { label: "複製全部的字", icon: "copy-outline", onPress: () => void copyText(speechParagraphs(s.lines).map(speechText).join("\n\n"), "已複製逐字稿") },
             { label: "下載文字檔", sub: "每一段前面有時間", icon: "download-outline", onPress: () => void saveFile(`${speechPath(at)}/text.txt`, `${title}－逐字稿.txt`) },
-            { label: "分享", icon: "share-outline", onPress: () => void shareLink({ title: `${title}（有逐字稿）`, url: path }) },
-            at.kind === "file" && s.can.run && (s.hidden ? { label: "給看得到檔案的人看", icon: "eye-outline", onPress: () => void act(at, "PUT", "", { on: true }, "大家看得到逐字稿了") } : { label: "逐字稿只給自己看", icon: "eye-off-outline", onPress: () => void act(at, "PUT", "", { on: false }, "只有你看得到逐字稿了") }),
             s.can.run && s.can.edit && { label: "從頭再轉一次", icon: "refresh-outline", why: speechBusy(s.state) ? "正在轉，轉好才能重做" : undefined, onPress: () => void redo() },
           ]}
         />

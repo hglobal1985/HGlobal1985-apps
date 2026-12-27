@@ -39,8 +39,8 @@ export type CoursePage = {
   /** 打開時先準備好哪一筆：上次看到一半的 > 還沒看的第一筆 > 第一筆。 */
   now: string | null;
   done: number;
-  /** 我能不能改這門課、發布教材、看名單（要報名的課是報名名單，不用報名的是訂閱名單）。 */
-  can: { edit: boolean; materials: boolean; roster: boolean };
+  /** 我能不能改這門課、發布教材、看名單（要報名的課是報名名單，不用報名的是訂閱名單）、看逐字稿。 */
+  can: { edit: boolean; materials: boolean; roster: boolean; words: boolean };
   /** 主辦的中心；path 是 null＝不是會員中心裡的單位（安麗公司…）。 */
   hosts: { name: string; path: string | null }[];
   /** 還沒辦完的實體活動在哪裡：點地址複製、可以導航。線上的、沒登入的、辦過的是 null。 */

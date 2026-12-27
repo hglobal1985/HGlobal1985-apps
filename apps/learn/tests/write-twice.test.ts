@@ -64,7 +64,7 @@ test("幫忙改逐字稿：同一句再送一次，等審核的還是一筆", as
   const to = `/speech/file/${f.id}`;
   await w.as("partner").post(`${to}/start`);
   await w.settle();
-  await w.as("partner").put(to, { on: true });
+  await w.as("super").put("/admin/speech-readers/newbie");
   const [from, end, before, part] = (await w.as("partner").get<Speech>(to)).body.lines[0]!;
   const fix = (after: string) => w.as("newbie").put<SpeechFixed>(`${to}/text`, { part, from, to: end, before, after });
   for (const text of ["這是改過的一句。", "這是改過的一句。", "這是另一種改法。"]) assert.equal((await fix(text)).body.how, "sent");

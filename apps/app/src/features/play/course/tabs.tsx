@@ -1,5 +1,6 @@
 /**
  * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 逐字稿只有超級管理員和他指定幫忙改稿的人看得到（page.can.words，杜杜龍 2026-12-28），其他人連分頁都沒有。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { type ReactNode, useState } from "react";
@@ -30,7 +31,7 @@ export type DocAsk = { file: string; page: number } | null;
 type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
 export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const { sp, simple } = useTheme();
-  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? "speech" : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
+  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? (page.can.words ? "speech" : "files") : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
   const [picked, setLook] = useStay<Look>("look", first.look);
   const [open, setOpen] = useStay("open", first.open);
   const [find, setFind] = useStay<Picking>("find", NO_PICK);
@@ -51,7 +52,7 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
     { key: "speech", label: "逐字稿", off: !at || (!at.media && !docs.length) ? "這一筆沒有影片、聲音或文件" : at.gate.open ? undefined : "可以看這一筆的人，才看得到逐字稿" },
     { key: "ai", label: "AI", off: aiOff(page, at) },
   ];
-  const tabs = simple ? all.filter((x) => x.key !== "grid" && !x.off) : all;
+  const tabs = all.filter((x) => (x.key !== "speech" || page.can.words) && (!simple || (x.key !== "grid" && !x.off)));
   // 換到沒有逐字稿的那一筆時，回到列表。
   const look = tabs.some((x) => x.key === picked && !x.off) ? picked : "list";
   const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
@@ -60,7 +61,7 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const found = many && listing ? pickRows(show, find) : null;
   return (
     <View style={{ gap: sp(12) }}>
-      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : 5} value={look} onChange={pick} /> : null}
+      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : tabs.length} value={look} onChange={pick} /> : null}
       {many && listing ? <Finder page={page} v={find} set={setFind} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
@@ -96,7 +97,7 @@ function Words({ page, l, docs, doc }: { page: CoursePage; l: PageLesson; docs: 
       {f ? (
         <DocPages key={f.id} at={`/docs/lesson/${l.id}/${encodeURIComponent(f.id)}`} title={f.name} path={path} first={f.id === doc?.file ? doc.page : 1} onOpen={() => void openFile(page, l, f)} />
       ) : l.media ? (
-        <SpeechPanel kind="lesson" id={l.id} on={page.card.id} title={l.title} path={path} />
+        <SpeechPanel kind="lesson" id={l.id} on={page.card.id} title={l.title} />
       ) : null}
     </View>
   );

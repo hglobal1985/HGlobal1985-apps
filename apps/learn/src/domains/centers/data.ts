@@ -19,18 +19,21 @@ export type CenterBook = {
   posters: Record<string, PhotoRow[]>;
   /** 課程海報上的字：圖 → 字（搜尋用）。 */
   texts: Record<string, string>;
+  /** 系列、課程的海報：圖 → 寬÷高（還沒量的沒有）。 */
+  shapes: Record<string, number>;
 };
 const NONE: CenterInfo = { shown: "", address: "", mapUrl: "", parking: [], listId: null };
 
 export const bookOf = (b: Base): Promise<CenterBook> =>
   b.snapshot<CenterBook>("centers", ["centers"], async () => {
-    const [info, lists, months, photos, texts] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }]>(
+    const [info, lists, months, photos, texts, shapes] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }]>(
       b.db,
       st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id FROM center_info"),
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
       st(b.db, "SELECT unit_id, ym, pic_key, ver, shape, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
       st(b.db, `${PHOTOS} WHERE p.kind = 'center' ORDER BY p.target_id, p.use, p.pos, p.created_at`),
       st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
+      st(b.db, "SELECT image, shape FROM art_shapes WHERE shape > 0"),
     );
     const group = <T, R>(list: T[], key: (x: T) => string, to: (x: T) => R): Record<string, R[]> => {
       const out: Record<string, R[]> = {};
@@ -44,6 +47,7 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
       covers: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
       posters: group(photos.filter((p) => p.use === "edm"), (r) => r.target_id, (r) => r),
       texts: Object.fromEntries(texts.map((r) => [r.image, r.text])),
+      shapes: Object.fromEntries(shapes.map((r) => [r.image, r.shape])),
     };
   });
 export const infoOf = (book: CenterBook, unit: string): CenterInfo => book.info[unit] ?? NONE;

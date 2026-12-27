@@ -223,6 +223,8 @@ export type LockerFilePage = {
   folder: string;
   edit: boolean;
   mine: boolean;
+  /** 看得到逐字稿：主人、超級管理員、他指定幫忙改稿的人。 */
+  words: boolean;
   /** 播放、看圖、看文件用的網址；連結是 null（用 file.link 或 file.ref）。 */
   url: string | null;
   /** 下載用的網址：文件看得到就能下載；照片、影片、聲音只有本人。 */

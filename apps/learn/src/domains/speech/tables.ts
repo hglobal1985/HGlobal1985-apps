@@ -12,6 +12,7 @@ export const tables: Tables = {
   speech_find_docsize: FIND,
   speech_find_config: FIND,
   transcript_files: { what: "哪些雲端檔案開了逐字稿", members: { owner_id: move("delete") }, backup: true },
+  transcript_readers: { what: "看得到逐字稿、幫忙改稿的人", members: { member_id: move("delete"), by_id: stay() }, backup: true },
   transcript_fixes: { what: "有人改逐字稿的錯字：改了什麼、有沒有審過", members: { by_id: move("stay"), decided_by: stay() }, backup: true },
   glossary: { what: "專有名詞：正確寫法、常聽錯成什麼", members: { owner_id: move("delete", "owner_id <> ''"), by_id: stay() }, backup: true },
   yt_audio: { what: "取回來的 YouTube 聲音（永遠不刪）", files: ["audio_key"], backup: true },
