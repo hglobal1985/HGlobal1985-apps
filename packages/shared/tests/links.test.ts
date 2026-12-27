@@ -42,5 +42,5 @@ test("放在 Google 雲端的檔案：來源說是什麼、或名稱帶副檔名
   assert.deepEqual([k(deck, "培訓", "ppt"), k(deck, "培訓.pptx"), k(deck, "培訓")], ["ppt", "ppt", "google_slides"]);
   assert.deepEqual([k(file, "手冊", "pdf"), k(file, "手冊.pdf", "google_drive"), k(file, "手冊")], ["pdf", "pdf", "file"]);
   assert.equal(k("https://drive.google.com/drive/folders/demoFolder000001", "資料夾", "pdf"), "google_drive", "資料夾才用資料夾的圖示");
-  assert.deepEqual([k("https://example.com/get?id=1", "報告", "pdf"), k("https://www.youtube.com/watch?v=abcdefghijk", "影片", "pdf")], ["pdf", "youtube"]);
+  assert.deepEqual([k("https://example.com/get?id=1", "報告", "pdf"), k("https://www.youtube.com/watch?v=abcdefghijk", "影片", "pdf")], ["web", "youtube"], "別的網站一律看網址");
 });

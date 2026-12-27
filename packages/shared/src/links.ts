@@ -191,11 +191,11 @@ export function googleFile(url: string | null | undefined): { kind: "file" | "do
 }
 /**
  * 連結是哪一種。放在 Google 雲端的檔案，網址看不出是 PDF 還是簡報（PPTX 的網址還長得像 Google 簡報）：
- * 匯入時 Google（或那個網頁）有說、或名稱帶著副檔名的，照那個；都沒有才看網址。
+ * 匯入時 Google 有說、或名稱帶著副檔名的，照那個；都沒有才看網址。別的網站一律看網址。
  */
 export function kindOfLink(u: URL, name: string, said?: unknown): FileKind {
   const byUrl = kindOfUrl(u);
-  if (!googleFile(u.href)) return byUrl === "web" && isFileKind(said) && ["pdf", "ppt", "word", "excel", "zip"].includes(said) ? said : byUrl;
+  if (!googleFile(u.href)) return byUrl;
   if (isFileKind(said) && !["web", "file", "google_drive"].includes(said)) return said;
   const { kind } = kindOfFile(name);
   return kind === "file" ? byUrl : kind;
