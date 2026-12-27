@@ -7,6 +7,7 @@ import { colorsOf } from "./colors.ts";
 
 export const stripOf = (id: SkinId): { light: string; dark: string } => ((c) => ({ light: c.light.navBar, dark: c.dark.navBar }))(colorsOf(id));
 /** 寫在 <html> 上的顏色：html.d＝深色（apps/app/stage/run/head.ts 決定）。 */
-export const stripCss = (id: SkinId): string => ((s, me) => `${me}{--strip:${s.light}}${me}.d{--strip:${s.dark}}`)(stripOf(id), id === "classic" ? "html" : `html[data-skin=${id}]`);
+export const stripRule = (me: string, s: { light: string; dark: string }): string => `${me}{--strip:${s.light}}${me}.d{--strip:${s.dark}}`;
+export const stripCss = (id: SkinId): string => stripRule(id === "classic" ? "html" : `html[data-skin=${id}]`, stripOf(id));
 /** 沒有開頭小程式的網頁（內建瀏覽器引導頁、登入頁）：深色、淺色各寫一個，瀏覽器拿第一個合的，所以深色要放前面。 */
 export const stripMeta = (id: SkinId): string => ((s) => `<meta name="theme-color" media="(prefers-color-scheme:dark)" content="${s.dark}"><meta name="theme-color" content="${s.light}">`)(stripOf(id));

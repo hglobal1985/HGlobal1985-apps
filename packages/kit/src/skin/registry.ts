@@ -10,6 +10,7 @@ const SKINS: Record<string, () => Promise<Make>> = {
   xmas: one(() => import("../../../skins/xmas/app")),
 };
 export const skinLoader = (id: string): (() => Promise<Skin>) | undefined => {
-  const load = SKINS[id] ?? (isSkin(id) && id !== "classic" ? SKINS.auto : undefined);
+  // 染色測試（apps/app/tests/live/dye.mjs）自己帶一組怪顏色進來時，不管排哪一款都用它套色；平常沒有 hgDye 這個東西。
+  const load = "hgDye" in globalThis ? SKINS.auto : SKINS[id] ?? (isSkin(id) && id !== "classic" ? SKINS.auto : undefined);
   return load && (() => load().then((x) => (typeof x === "function" ? x(id) : x)));
 };

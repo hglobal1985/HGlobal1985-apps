@@ -8,7 +8,7 @@ import { useColorScheme } from "react-native";
 import { usePrefs } from "../store/prefs.ts";
 import { systemFont, useTablet } from "./device";
 import { fitOf, isBig, scaled, type Fit } from "./fit.ts";
-import { adminDark, adminLight, type ChatPaint, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
+import { adminDark, ADMIN_FOLLOW, adminLight, type ChatPaint, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
 
 /** 佈景的小裝飾：只加圖，不佔位置、按不到，內容和按鈕照原本的地方放。用的時候一律包在 ui/trim.tsx 的 `<Trim>` 裡，畫壞了就不畫。 */
 export type Trims = {
@@ -55,9 +55,7 @@ export const ADMIN_LOOK: Look = {
   field: { radius: 16, kind: "fill" },
   sheet: 28,
 };
-/** 管理中心跟著佈景換的只有「主色」這一組；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
-const FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk"] as const;
-const follow = (base: Partial<Colors> | undefined, from: Partial<Colors> | undefined): Partial<Colors> => ({ ...base, ...Object.fromEntries(FOLLOW.flatMap((k) => (from?.[k] ? [[k, from[k]]] : []))) });
+const follow = (base: Partial<Colors> | undefined, from: Partial<Colors> | undefined): Partial<Colors> => ({ ...base, ...Object.fromEntries(ADMIN_FOLLOW.flatMap((k) => (from?.[k] ? [[k, from[k]]] : []))) });
 /** 在這一款佈景底下的管理中心（杜杜龍 2026-12-27：後台也要跟著佈景的主色換）。 */
 export const adminLook = (site: Look): Look => (site.key === SITE_LOOK.key ? ADMIN_LOOK : { ...ADMIN_LOOK, alarm: site.alarm, light: follow(adminLight, site.light), dark: follow(adminDark, site.dark) });
 
