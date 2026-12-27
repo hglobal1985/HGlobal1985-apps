@@ -1,3 +1,4 @@
+import { type ReelTopicTab, REEL_TOPIC_TABS } from "../stage.ts";
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
@@ -40,6 +41,8 @@ export type ReelRules = {
   wPop: number;
   explorePct: number;
   seenHours: number;
+  /** 上面的「營養、美容、高科技」：影片的品牌、分類、關鍵字、名稱、課程名稱裡有任何一個詞就算。 */
+  topics: Record<ReelTopicTab, string[]>;
 };
 const RULES: ReelRules = {
   clipSec: 50, loops: 1, openers: 10,
@@ -48,6 +51,17 @@ const RULES: ReelRules = {
   zoneRotate: true, randomPct: 60, seriesBalance: 100,
   wLike: 3, wDwell: 2, dwellSec: 5, fullSec: 30, skipSec: 1.5, wSkip: 0.5, halfLifeDays: 30,
   wPersonal: 1, wFresh: 3, freshHalfDays: 7, wPop: 0.5, explorePct: 10, seenHours: 24,
+  topics: {
+    food: ["營養", "紐崔萊", "真食力", "蛋白", "益生菌", "免疫力", "健康飲食", "護肝", "魚油"],
+    beauty: ["美容", "雅姿", "雅芝", "美護髮", "美髮", "身體護理", "肌膚", "護膚", "彩妝", "底妝", "抗老", "美力之星"],
+    tech: ["高科技", "益之源", "淨水", "逸新", "空清", "空氣清淨", "清淨機", "電磁爐"],
+  },
+};
+/** 整理後台寫的詞：去掉空白和重複的，一類最多 60 個。 */
+export const cleanTopicWords = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : []).flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim().slice(0, 20)] : [])))].slice(0, 60);
+const cleanTopics = (v: unknown): ReelRules["topics"] => {
+  const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return Object.fromEntries(REEL_TOPIC_TABS.map((k) => [k, Array.isArray(s[k]) ? cleanTopicWords(s[k]) : RULES.topics[k]])) as ReelRules["topics"];
 };
 /** 每一格最小、最大可以填多少（後台畫面也讀這一份）。 */
 export const REEL_LIMITS: { [K in keyof ReelRules as ReelRules[K] extends number ? K : never]: [min: number, max: number] } = {
@@ -99,7 +113,7 @@ export const watchSettings = {
   reels: setting(RULES, (v) => {
     const r = rules(v);
     for (const k of WHOLE) r[k] = Math.round(r[k]);
-    return r;
+    return { ...r, topics: cleanTopics((v as { topics?: unknown } | null)?.topics) };
   }),
   reel_tune: setting(NO_TUNE, cleanTune),
   /** 短影音成效的建議按過「先不要」：哪一個 → 到哪一天以前不再出現。 */

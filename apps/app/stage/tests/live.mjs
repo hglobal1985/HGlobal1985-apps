@@ -264,7 +264,7 @@ await check("上方分頁：訂閱換一批、中心沒有內容時說清楚", a
   await p.playing();
   await p.evaluate(() => document.querySelector("[data-t=subs]").click());
   ok(await p.until(() => window.__stage.state().tab === "subs" && window.__stage.state().reel?.id === "r-y7"), "訂閱沒換");
-  await p.evaluate(() => document.querySelector("[data-t=center]").click());
+  await p.evaluate(() => document.querySelector("[data-t=tech]").click());
   ok(await p.until(() => !!document.querySelector(".em")), "中心沒說明");
   ok(await p.evaluate(() => /免費登入/.test(document.querySelector(".em").textContent)), "訪客沒有登入鈕");
   return p;

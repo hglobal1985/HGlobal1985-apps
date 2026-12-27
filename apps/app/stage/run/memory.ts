@@ -2,7 +2,7 @@
  * 按「上一頁」回到短影音時接著看：同一批、同一支、同一秒（四小時內、同一個人）。
  * 瀏覽器有把整頁留著就用不到；沒留著（iPhone 常常這樣）才拿這一份。只存在這個分頁，關掉就沒了。
  */
-import type { ReelEntry, ReelTab } from "../../../../packages/shared/src/stage.ts";
+import { REEL_TABS, type ReelEntry, type ReelTab } from "../../../../packages/shared/src/stage.ts";
 
 export type Spot = { who: string; at: number; tab: ReelTab; cursor: string | null; loops?: number; items: ReelEntry[]; i: number; sec: number };
 export const SPOT_KEY = "hg:reels:spot";
@@ -15,7 +15,7 @@ export function near(s: Spot): Spot {
 }
 /** 還能用嗎：同一個人、四小時內、那一支真的在裡面。 */
 export function usable(s: Spot | null, who: string, now: number): boolean {
-  return !!s && s.who === who && now - s.at < STALE_MS && now >= s.at && Array.isArray(s.items) && !!s.items[s.i];
+  return !!s && REEL_TABS.includes(s.tab) && s.who === who && now - s.at < STALE_MS && now >= s.at && Array.isArray(s.items) && !!s.items[s.i];
 }
 export function keep(s: Spot): void {
   try {

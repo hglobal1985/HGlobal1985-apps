@@ -78,7 +78,7 @@ const grid: ReelEntry = {
 };
 /** 第 page 批：第一批照順序，之後每一批換編號重來一次（真的短影音也是滑不完的）。 */
 export function demoFeed(tab: ReelTab, page: number, tiny?: (id: string) => string | undefined, guest = false): ReelFeed {
-  if (tab === "center") return { tab, items: [], cursor: null };
+  if (tab === "tech") return { tab, items: [], cursor: null };
   const list: ReelEntry[] = COVERS.map((_, n) => demoReel(n, page ? undefined : tiny));
   if (tab === "subs") list.reverse();
   list.splice(4, 0, { ...grid });

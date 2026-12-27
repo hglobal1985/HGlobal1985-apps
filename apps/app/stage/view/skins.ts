@@ -46,7 +46,9 @@ svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas]
 [data-skin=xmas] .tr2{background-image:url(__XTREE__)}
 [data-skin=xmas] .tr2 b{box-shadow:inset calc(-5*var(--s)) calc(-6*var(--s)) calc(12*var(--s)) #0003}
 [data-skin=xmas] .pm h2,[data-skin=xmas] .go2{z-index:2}[data-skin=xmas] .go2 button{background:#C8303B}[data-skin=xmas] .go2 small{color:#1B4059}
-[data-skin=xmas] .sg.lt .tp{color:#fff}[data-skin=xmas] .sg.lt .tp .on:after{background:#fff}
+[data-skin=xmas] .sg.lt .tb{color:#fff}[data-skin=xmas] .sg.lt .tb .on:after{background:#fff}
+[data-skin=xmas] .hd{--g:${L.navBar}}.d[data-skin=xmas] .hd{--g:${D.navBar}}[data-skin=xmas] .hd:after{content:"";position:absolute;z-index:-1;left:0;right:0;top:100%;height:9px;background:${strip(SNOW)}}.d[data-skin=xmas] .hd:after{background:${strip(SNOW_DARK)}}.w[data-skin=xmas] .hd:after{display:none}
+[data-skin=xmas] .hd i{display:block;position:absolute;left:-8px;top:-7px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg)}
 [data-skin=xmas] .pm:before,[data-skin=xmas] .pm:after{content:"";position:absolute;z-index:1;pointer-events:none;left:0;right:0;top:-180px;bottom:0;background:${snowy(9, 3, 1.6)}}
 [data-skin=xmas] .pm:after{background-image:${snowy(6, 8, 2.6)};background-position:70px 30px}
 [data-skin=xmas] .pm h2:before{content:"";position:absolute;left:0;top:-62px;width:128px;height:38px;background:url(__SLEIGH__) 0 0/100% 100% no-repeat;transform:translateX(-140px)}
