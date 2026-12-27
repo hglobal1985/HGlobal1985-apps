@@ -31,3 +31,5 @@ export function installBack(_isBase?: (path: string) => boolean): void {
 }
 /** 填到一半時關掉分頁、重新整理的提醒：只有網頁需要。 */
 export const warnUnload = (_on: boolean): void => undefined;
+export const holdPage = (_on: boolean): void => undefined;
+export const pageHeld = (): boolean => false;

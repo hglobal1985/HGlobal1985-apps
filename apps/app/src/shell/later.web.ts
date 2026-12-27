@@ -2,11 +2,11 @@
 import { router } from "expo-router";
 import { api } from "@kit/data";
 import { warmData } from "@kit/layers";
-import { serverVersion } from "@kit/session";
+import { serverLook, serverVersion } from "@kit/session";
 import { watchResume } from "./resume";
 import { ahead, tabNow } from "./slots.ts";
 import { warmShort } from "./warm";
-import { ASK_EVERY, isNewer } from "./watch.web.ts";
+import { renewLook } from "./watch.web.ts";
 
 type Net = Navigator & { connection?: { saveData?: boolean } };
 
@@ -25,12 +25,21 @@ export function later(): void {
   // 最常點進去的那幾種頁也先下載好：點下去馬上有，沒網路時看過的也打得開。
   setTimeout(() => void warmShort(), 4000);
 }
-/** 離開一陣子又回來時，問一次有沒有新版：不會一直去吵伺服器。知道有新版以後怎麼做看 watch.web.ts。 */
-let asked = Date.now();
+/** 切回來時問一次有沒有新版、佈景換了沒有，一分鐘最多問一次。知道以後怎麼做看 watch.web.ts。 */
+const BACK_EVERY = 60_000;
+let [asked, back] = [Date.now(), 0];
 function watchVersion(): void {
+  serverLook.subscribe(() => renewLook(back));
+  renewLook();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || isNewer(serverVersion.get()) || Date.now() - asked < ASK_EVERY) return;
+    if (document.visibilityState !== "visible") return;
+    back = performance.now();
+    renewLook(back);
+    if (Date.now() - asked < BACK_EVERY) return;
     asked = Date.now();
-    void api<{ sha: string }>("GET", "/version").then((v) => v.sha && serverVersion.set(v.sha), () => undefined);
+    void api<{ sha: string; look?: string }>("GET", "/version").then((v) => {
+      if (v.sha) serverVersion.set(v.sha);
+      if (v.look) serverLook.set(v.look);
+    }, () => undefined);
   });
 }

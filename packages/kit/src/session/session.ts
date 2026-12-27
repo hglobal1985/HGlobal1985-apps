@@ -28,6 +28,8 @@ export const frontStore = createStore<NonNullable<Boot["front"]>>({});
 export const festivalStore = createStore<readonly Run[]>([]);
 /** 伺服器現在是哪一版（git 編號）；和這一頁的不一樣就是有新版了。 */
 export const serverVersion = createStore("");
+/** 伺服器現在的佈景記號（packages/shared/src/festival.ts 的 lookMark）；和這一頁的不一樣就是佈景換新了。 */
+export const serverLook = createStore("");
 
 function guestId(): string {
   const old = kv.get(GUEST_KEY);
@@ -47,6 +49,7 @@ function take(boot: Boot, oldLogin: boolean, kept = false): void {
   if (boot.front) frontStore.set(boot.front);
   if (boot.festivals && JSON.stringify(boot.festivals) !== JSON.stringify(festivalStore.get())) festivalStore.set(boot.festivals);
   if (boot.sha && !kept) serverVersion.set(boot.sha);
+  if (boot.look && !kept) serverLook.set(boot.look);
   become(decide(boot, { oldLogin, viewAs: viewAs() }));
   seedData(boot.data, kept);
 }

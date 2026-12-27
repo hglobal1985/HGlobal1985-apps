@@ -18,6 +18,13 @@ export type Run = { key: string; skin: SkinId; title: string; from: number; to: 
 
 /** 這一刻輪到哪一檔：重疊時，後開始的優先。 */
 export const runNow = (runs: readonly Run[], now: number): Run | null => runs.reduce<Run | null>((best, r) => (r.from <= now && now < r.to && (!best || r.from >= best.from) ? r : best), null);
+/**
+ * 佈景記號：佈景的檔案是哪一份／現在哪一款／哪一檔。三樣有一樣不同，手機裡存的舊畫面就要馬上換新（杜杜龍 2026-12-27：每次更新佈景主題，全員都要強制換新）。
+ * 只改別的功能不會動到它：平常更新不會打斷人。空白＝不知道，當作沒有變。
+ */
+export const lookMark = (files: string, run: Run | null): string => (files ? `${files}/${run?.skin ?? "classic"}/${encodeURIComponent(run?.key ?? "")}` : "");
+/** 這一頁的佈景舊了沒有。page＝伺服器畫這一頁時的記號，live＝伺服器現在的，runs＝這一頁知道的檔期。日子到了、這一頁自己就會換過去的不算舊。 */
+export const lookOld = (page: string, live: string, runs: readonly Run[], now: number): boolean => !!page && !!live && page !== live && lookMark(page.split("/")[0]!, runNow(runs, now)) !== live;
 /** 下一次會變的時間；沒有就 null。 */
 export const nextTurn = (runs: readonly Run[], now: number): number | null => {
   const at = runs.flatMap((r) => [r.from, r.to]).filter((x) => x > now);

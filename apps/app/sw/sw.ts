@@ -6,7 +6,7 @@ import { FILES, H, HASHED, NEXT, PAGE_KEY, PERSONAL } from "./names.ts";
 import { file, files, refill, take, tookOver, used, video } from "./next.ts";
 import { homeGiven, others, page, RELOAD, shell } from "./pages.ts";
 import "./push.ts";
-import { APPLE, forget } from "./store.ts";
+import { APPLE, dropUnmarked, forget, onlyNew, tellLook } from "./store.ts";
 
 declare const self: ServiceWorkerGlobalScope;
 type Routes = { addRoutes?(r: object[]): Promise<void> };
@@ -27,6 +27,7 @@ self.addEventListener("activate", (e) => {
     (async () => {
       const mine = [...PERSONAL, FILES];
       for (const k of await caches.keys()) if (!mine.includes(k)) await caches.delete(k);
+      await dropUnmarked().catch(() => undefined);
       await self.registration.navigationPreload?.enable().catch(() => undefined);
       // 不搶已經打開的頁（clients.claim）：它正在播的影片前半段是直接跟伺服器拿的，中途換手會播不下去。
     })(),
@@ -54,7 +55,8 @@ async function front(e: FetchEvent, icon: boolean): Promise<Response> {
   const again = had?.headers.get(H.used) && RELOAD.test(e.request.cache);
   // 從圖示第一次打開、存的還是訪客的頁：讓伺服器用通行證登入。
   if (!had || again || (icon && had.headers.get(H.who) === "-")) return page(e);
-  e.waitUntil(Promise.all([Promise.resolve(e.preloadResponse).catch(() => undefined), used(had.clone())]));
+  // 先記好用過了，再看伺服器說的是不是同一版：反過來的話，剛丟掉的舊頁又被放回去。舊的丟好了，才叫那一頁換新。
+  e.waitUntil(Promise.all([Promise.resolve(e.preloadResponse as Promise<Response | undefined>).catch(() => undefined), used(had.clone())]).then(([r]) => r && onlyNew(r).then(() => tellLook(e.resultingClientId, r))).catch(() => undefined));
   homeGiven();
   return had;
 }

@@ -11,9 +11,11 @@
  */
 import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
 import { type Run, skinFor } from "../../../../packages/shared/src/festival.ts";
+import { hearLook } from "./look.ts";
 import { patch } from "./patch.ts";
 
 patch();
+hearLook();
 
 const root = document.documentElement;
 const alone = (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;

@@ -20,6 +20,7 @@ import type { Env } from "../src/kernel/env.ts";
 import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { cookieName } from "../src/kernel/session.ts";
+import { lookNow } from "../src/shell/fest.ts";
 import { page } from "../src/shell/index.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -74,7 +75,7 @@ export async function world(o: WorldOptions = {}) {
     }),
     ...o.env,
   } as Env & { DB: FakeD1; WATCH: FakeD1; EVENTS: FakeD1; CHAT: FakeD1; CHAT_ROOM: FakeDo; CHAT_INBOX: FakeDo };
-  const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: o.deps ?? (() => ({ roster, id })), page });
+  const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: o.deps ?? (() => ({ roster, id })), page, look: lookNow });
 
   const clients = new Map<string, Client>();
   /** 用這個人的身分（代號見 packages/member-kit/src/fake.ts）；"guest"＝沒登入。 */

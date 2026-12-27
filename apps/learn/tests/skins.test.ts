@@ -11,6 +11,7 @@ import { digestMail } from "../src/domains/notices/mail.ts";
 import { weeklyMail, type Report } from "../src/domains/notices/weekly-mail.ts";
 import { offlinePage } from "../src/shell/down.ts";
 import { storedAt } from "../src/shell/stored.ts";
+import { SHELL } from "./cards.ts";
 import { pic, start } from "./line-world.ts";
 import { world } from "./world.ts";
 
@@ -101,4 +102,25 @@ test("停機頁：知道是哪一檔就寫在網頁上，讀不到也照樣打�
   const html = await res.text();
   assert.equal(res.status, 503);
   assert.match(html, /<html[^>]* data-fest="[^"]*xmas/);
+});
+test("佈景記號：網頁、開機資料、切回來問的那一支、離線程式順便問的，都說同一個；後台一改馬上不一樣；讀不到就說不知道", async () => {
+  const w = await world({ files: { "/shell.json": { ...SHELL, look: "files1", skins: { xmas: { css: "", guide: "" } } } } });
+  const g = w.as("guest");
+  const seen = async () => {
+    const page = await g.raw("/find", { headers: { accept: "text/html" } });
+    const have = await g.raw("/", { headers: { "service-worker-navigation-preload": "have" } });
+    assert.equal(have.status, 204);
+    const all = [page.headers.get("x-hg-look"), /<html[^>]* data-look="([^"]*)"/.exec(await page.text())?.[1], (await g.get("/boot")).body.look, (await g.get("/version")).body.look, have.headers.get("x-hg-look")];
+    assert.equal(new Set(all).size, 1, JSON.stringify(all));
+    return all[0];
+  };
+  assert.equal(await seen(), "files1/classic/");
+  assert.equal((await w.as("super").put("/admin/settings/festivals", { change: { list: NOW } })).status, 200);
+  w.env.MEMORY!.versionsAt = 0; // 正式站每五秒看一次設定有沒有改
+  assert.match((await seen())!, /^files1\/xmas\/xmas/);
+  // 設定讀不到：不可以說成「平常的樣子」，手機會把過節的畫面換掉。
+  const real = w.env.DB.prepare;
+  const bad = await world({ files: { "/shell.json": { ...SHELL, look: "files1" } } });
+  Object.assign(bad.env.DB, { prepare: (q: string) => { if (/settings/.test(q)) throw new Error("資料庫忙"); return real.call(bad.env.DB, q); } });
+  assert.equal((await bad.as("guest").get("/version")).body.look, "");
 });

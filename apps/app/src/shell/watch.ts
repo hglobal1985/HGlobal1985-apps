@@ -4,6 +4,6 @@ import type { PreviewInfo } from "@shared/ops.ts";
 
 export const useOffline = (): boolean => showingOld.use();
 export const useNewVersion = (): boolean => false;
-export const renewBy = (_href: string): boolean => false;
+export const renewBy = (_href: string, _look?: boolean): boolean => false;
 export const updateNow = (): void => undefined;
 export const preview = (): PreviewInfo | null => null;
