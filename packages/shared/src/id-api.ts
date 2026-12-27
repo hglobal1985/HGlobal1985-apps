@@ -162,7 +162,7 @@ export type UnitView = Named & { kind: "hq" | "system" | "center" | "group"; par
 /** 有人填、但不在清單上的系統和中心。 */
 export type LooseUnit = { kind: "system" | "center"; text: string; members: number };
 export type RankView = { code: string; name: string; english: string | null; short: string; level: number; active: boolean; members: number; badges: Record<string, { url: string; own: boolean; of: string | null; width: number; height: number; art: number[]; full: number[]; plate: number } | null> };
-export type ChangeStep = { field: string; from: string | null; to: string | null };
+export type ChangeStep = { field: string; from: string | null; to: string | null; /** 一次改了很多位時，這一項是誰的。 */ who?: string };
 export type Change = { batch: string; what: string; label: string; at: string; by: Named | null; members: Named[]; people: number; app: string | null; steps: ChangeStep[]; /** 沒列出來的還有幾項。 */ more: number; undone: string | null; canUndo: boolean };
 export type Overview = {
   members: { total: number; week: number; active: number; off: number; noName: number; notSetUp: number; book: number };

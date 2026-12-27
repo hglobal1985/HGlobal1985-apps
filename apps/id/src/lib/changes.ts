@@ -13,8 +13,8 @@ import { doneLabel, type What } from "./what.ts";
 export type Row = Record<string, SqlValue>;
 /** 通知的內容。group＝同一件事的代號：App 那邊還沒看的那一則會被換成新的，不會一直疊。 */
 export type Tell = { title: string; body?: string; link?: string; group?: string };
-/** 誰做的（null＝系統）、從哪一款 App。again＝以前做過、還原備份以後照樣再做一次：不再通知，也不看期限。 */
-export type Who = { by: string | null; app: string | null; again?: true };
+/** 誰做的（null＝系統）、從哪一款 App。again＝以前做過、還原備份以後照樣再做一次：不再通知，也不看期限。quiet＝一次改很多位：不發通知。 */
+export type Who = { by: string | null; app: string | null; again?: true; quiet?: true };
 export type Logged = { m: string | null; t: string; k: string; o: string | null; n: string | null };
 
 const keys = (r: Row): string[] => Object.keys(r);
@@ -134,7 +134,7 @@ export class Work {
    * 晚十秒才讓 App 拿走：五秒內按了復原，通知就不會出去。
    */
   tell(member: string, type: string, n: Tell, sameThing: string | null = null): void {
-    if (member === this.who.by || this.who.again) return;
+    if (member === this.who.by || this.who.again || this.who.quiet) return;
     this.c.news.add("soon");
     this.last.push(
       st("INSERT OR IGNORE INTO notices (member_id, type, payload_json, same, batch, at) VALUES (?, ?, ?, ?, ?, ?)", member, type, JSON.stringify(n), sameThing, this.batch, this.c.at),
@@ -145,6 +145,16 @@ export class Work {
   settled(group: string): void {
     this.c.news.add("soon");
     this.last.push(st("INSERT INTO notices (member_id, type, payload_json, batch, at) VALUES ('', 'done', ?, ?, ?)", JSON.stringify({ group }), this.batch, this.c.at));
+  }
+  /** 把另一份排好的接在後面，一起寫（一次改很多位：每一位先各排各的，不行的那一位才拿得掉）。 */
+  join(x: Work): void {
+    this.checks.push(...x.checks);
+    this.roster.push(...x.roster);
+    this.derived.push(...x.derived);
+    this.vault.push(...x.vault);
+    this.logs.push(...x.logs);
+    this.last.push(...x.last);
+    for (const [member, fields] of x.touched) this.touch(member, ...fields);
   }
   /** 合併帳號要自己安排兩個資料庫怎麼寫，把目前排好的拿走。 */
   get parts(): { work: Stmt[]; derived: Stmt[]; logs: Logged[]; last: Stmt[] } {
@@ -228,29 +238,38 @@ type Old = { id: number; what: string; member_id: string | null; tbl: string; ro
 /** 這一批改了什麼。 */
 export const batchRows = (c: Ctx, id: string): Promise<Old[]> => rows<Old>(c.roster, "SELECT id, what, member_id, tbl, row_json, old_json, new_json, undone_at, by_id, at FROM changes WHERE batch = ? ORDER BY id DESC", id);
 
+/** 一次退幾筆：很多位一起改的那一種分好幾段退，每一段都記下退到哪裡，中途斷了再按一次會接著退。 */
+const PART = 300;
 /**
  * 整批退回去：只退「現在的值還是那一批改的」，後來又有人改過的留著。
  * 回退了幾筆、留著幾筆、動到哪些人；算得出來的資料（拆字、代碼）由呼叫的人重算。
+ * member＝只退這一位的（批次修改）。
  */
-export async function undo(c: Ctx, id: string, who: Who): Promise<Undone> {
-  const list = await batchRows(c, id);
-  const first = list[0];
-  if (!first) return fail(404, "not_found", "找不到這一次的改變");
-  if (first.undone_at) return fail(409, "undone", "這一次已經復原過了");
+export async function undo(c: Ctx, id: string, who: Who, member: string | null = null): Promise<Undone> {
+  const list = (await batchRows(c, id)).filter((x) => !member || x.member_id === member);
+  const first = list[0] ?? fail(404, "not_found", "找不到這一次的改變");
+  const left = list.filter((x) => !x.undone_at);
+  if (!left.length) return fail(409, "undone", "這一次已經復原過了");
   if (!canUndo(first.what)) return fail(409, "no_undo", "這個動作不能復原");
-  const real = list.filter((x) => x.tbl);
-  const work = backAll(real);
-  const done = await batch(c.roster, [
-    ...work,
-    st("UPDATE changes SET undone_at = ?, undone_by = ? WHERE batch = ?", c.at, who.by, id),
-    st("DELETE FROM notices WHERE batch = ? AND read_at IS NULL", id),
-    st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, 'undo', ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), first.member_id, JSON.stringify({ batch: id, what: first.what }), who.by, who.app, c.at),
-  ]);
-  const n = done.slice(0, work.length).reduce((sum, r) => sum + (r.meta.changes ?? 0), 0);
-  const secrets = await undoSecrets(c, id);
+  let n = 0;
+  for (let i = 0; i < left.length; i += PART) {
+    const part = left.slice(i, i + PART);
+    const work = backAll(part.filter((x) => x.tbl));
+    const done = await batch(c.roster, [
+      ...work,
+      st("UPDATE changes SET undone_at = ?, undone_by = ? WHERE id IN (SELECT value FROM json_each(?))", c.at, who.by, JSON.stringify(part.map((x) => x.id))),
+      ...(i + PART < left.length ? [] : [unsaid(id, member), st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, 'undo', ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), first.member_id, JSON.stringify({ batch: id, what: first.what }), who.by, who.app, c.at)]),
+    ]);
+    n += done.slice(0, work.length).reduce((sum, r) => sum + (r.meta.changes ?? 0), 0);
+  }
+  const secrets = member ? [] : await undoSecrets(c, id);
+  // 上次退到一半的那幾位也算在裡面：他們的名片還沒換新
   const members = [...new Set([...list.map((x) => x.member_id), ...secrets].filter((x): x is string => !!x))];
-  return { what: first.what, back: n + secrets.length, kept: Math.max(0, real.length - n), members };
+  return { what: first.what, back: n + secrets.length, kept: Math.max(0, left.filter((x) => x.tbl).length - n), members };
 }
+/** 還沒送出去的通知收回來（只退一位的，只收他那幾則）。 */
+const unsaid = (id: string, member: string | null): Stmt =>
+  member ? st("DELETE FROM notices WHERE batch = ? AND read_at IS NULL AND (member_id = ? OR payload_json = ?)", id, member, JSON.stringify({ group: `review:${member}` })) : st("DELETE FROM notices WHERE batch = ? AND read_at IS NULL", id);
 type Step = { tbl: string; row_json: string; old_json: string | null; new_json: string | null };
 const parse = (j: string | null): Row | null => (j ? (JSON.parse(j) as Row) : null);
 /** 一筆退回去：現在的值還是那一次改的才退。 */

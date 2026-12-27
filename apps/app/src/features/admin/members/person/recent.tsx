@@ -12,7 +12,7 @@ export function Recent({ id }: { id: string }) {
   return (
     <FormBlock title="最近改過什麼">
       {loading ? <SkeletonRows count={2} /> : null}
-      {data?.list.map((x, i) => <ChangeRow key={x.batch} x={x} who={x.people > 1} line={i < data.list.length - 1} />)}
+      {data?.list.map((x, i) => <ChangeRow key={x.batch} x={x} member={id} who={x.people > 1} line={i < data.list.length - 1} />)}
       {data && !data.list.length ? <Text tone="muted">搬到新網站以後還沒有改過。</Text> : null}
       {data?.next ? <Button fullWidth size="small" variant="secondary" label="看全部" href={`/admin/changes?member=${encodeURIComponent(id)}`} /> : null}
     </FormBlock>

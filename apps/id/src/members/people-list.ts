@@ -34,6 +34,9 @@ export async function listPeople(c: Ctx, cond: Cond[], q: { after?: string; limi
   if (q.names) await addNames(c, page);
   return { list: page, next: list.length > limit ? list[limit - 1]!.id : null, total: total?.[0]?.n ?? null };
 }
+/** 符合條件的只要編號（「全選這次篩選出來的」用），最多 limit 位。 */
+export const idsOf = async (c: Ctx, cond: Cond[], limit: number): Promise<string[]> =>
+  (await rows<{ id: string }>(c.roster, `SELECT p.id FROM ${FROM} WHERE ${cond.map((x) => `(${x.sql})`).join(" AND ") || "1"} ORDER BY p.id LIMIT ?`, ...cond.flatMap((x) => x.args), limit)).map((x) => x.id);
 /** 人名簿的「其他寫法」（匯出、整理名字用）。 */
 async function addNames(c: Ctx, page: ListRow[]): Promise<void> {
   const all = new Map<string, string[]>();

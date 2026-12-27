@@ -8,7 +8,7 @@ import { rows } from "../lib/db.ts";
 import { WHAT, whatLabel } from "../lib/what.ts";
 import { type FieldBook, fieldBook, IDENTITY_LABEL } from "./fields.ts";
 import { type Book, placeBook, rankName, unitName } from "./place.ts";
-import { mayUndo } from "./undo.ts";
+import { EACH, mayUndo } from "./undo.ts";
 import { FOUNDER_LABEL, ROLE_LABEL } from "../../../../packages/shared/src/member.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 export type { Change };
@@ -102,9 +102,11 @@ export async function changeList(c: Ctx, q: HistoryQuery, me: { id: string; boss
   const index = q.member ? "changes_member" : q.what ? "changes_what" : null;
   const heads = await rows<{ batch: string; id: number }>(c.roster, `SELECT batch, MIN(id) AS id FROM (SELECT x.batch, x.id FROM changes x ${index ? `INDEXED BY ${index}` : ""} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY x.id DESC LIMIT 3000) GROUP BY batch ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
   const page = heads.slice(0, limit);
+  // 看某一位的：批次修改的那幾次只拿他自己的那幾筆
+  const only = q.member ?? "";
   const [list, counts, b, f, apps] = await Promise.all([
-    rows<Raw>(c.roster, `SELECT x.id, x.batch, x.what, x.member_id, x.tbl, x.row_json, x.old_json, x.new_json, x.by_id, x.app, x.at, x.undone_at FROM json_each(?) j CROSS JOIN changes x ON x.id IN (SELECT id FROM changes WHERE batch = j.value ORDER BY id LIMIT 60) ORDER BY x.id`, JSON.stringify(page.map((x) => x.batch))),
-    rows<{ batch: string; n: number; people: number }>(c.roster, "SELECT x.batch, COUNT(*) AS n, COUNT(DISTINCT x.member_id) AS people FROM json_each(?) j CROSS JOIN changes x ON x.batch = j.value GROUP BY x.batch", JSON.stringify(page.map((x) => x.batch))),
+    rows<Raw>(c.roster, `SELECT x.id, x.batch, x.what, x.member_id, x.tbl, x.row_json, x.old_json, x.new_json, x.by_id, x.app, x.at, x.undone_at FROM json_each(?) j CROSS JOIN changes x ON x.id IN (SELECT id FROM changes WHERE batch = j.value AND (? = '' OR what <> '${EACH}' OR member_id = ?) ORDER BY id LIMIT 60) ORDER BY x.id`, JSON.stringify(page.map((x) => x.batch)), only, only),
+    rows<{ batch: string; n: number; people: number; back: number }>(c.roster, "SELECT x.batch, COUNT(*) AS n, COUNT(DISTINCT x.member_id) AS people, SUM(x.undone_at IS NOT NULL) AS back FROM json_each(?) j CROSS JOIN changes x ON x.batch = j.value GROUP BY x.batch", JSON.stringify(page.map((x) => x.batch))),
     placeBook(c), fieldBook(c), appsOf(c),
   ]);
   const ids = new Set(list.flatMap((x) => [x.member_id, x.by_id, ...[x.old_json, x.new_json].flatMap((j) => (j && ["uplines", "dists", "name_links"].includes(x.tbl) ? Object.values(JSON.parse(j) as Record<string, SqlValue>).filter((v): v is string => typeof v === "string") : []))]).filter((x): x is string => !!x));
@@ -116,11 +118,15 @@ export async function changeList(c: Ctx, q: HistoryQuery, me: { id: string; boss
     list: page.map(({ batch }) => {
       const mine = list.filter((x) => x.batch === batch);
       const [x, n] = [mine[0]!, counts.find((y) => y.batch === batch)!];
-      const steps = mine.flatMap((y) => stepsOf(y, look));
+      const each = x.what === EACH;
+      const alone = each && !!only;
+      // 批次修改可以只退其中幾位：全部都退了才算退回
+      const undone = each && !alone && n.back < n.n ? null : x.undone_at;
+      const steps = mine.flatMap((y) => stepsOf(y, look).map((s) => (each && !alone && y.member_id ? { ...s, who: names.get(y.member_id) ?? "（已不在）" } : s)));
       const members = [...new Set(mine.map((y) => y.member_id).filter((y): y is string => !!y))];
       return {
         batch, what: x.what, label: whatLabel(x.what) + appSaid(x, apps), at: x.at, by: x.by_id ? { id: x.by_id, name: names.get(x.by_id) ?? "（已不在）" } : null, members: members.slice(0, 5).map((m) => ({ id: m, name: names.get(m) ?? "（已不在）" })), people: n.people,
-        app: x.app ? (apps.get(x.app)?.name ?? x.app) : null, steps: steps.slice(0, STEPS), more: Math.max(0, steps.length - STEPS) + Math.max(0, n.n - mine.length), undone: x.undone_at, canUndo: !x.undone_at && canUndo(x.what) && mine.some((y) => y.tbl !== "") && mayUndo(me, mine),
+        app: x.app ? (apps.get(x.app)?.name ?? x.app) : null, steps: steps.slice(0, STEPS), more: Math.max(0, steps.length - STEPS) + (alone ? 0 : Math.max(0, n.n - mine.length)), undone, canUndo: !undone && canUndo(x.what) && mine.some((y) => y.tbl !== "") && mayUndo(me, mine),
       };
     }),
   };

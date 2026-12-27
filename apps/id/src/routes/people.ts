@@ -8,8 +8,10 @@ import { batch, row, rows, st } from "../lib/db.ts";
 import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
 import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { appsUsed } from "../members/apps.ts";
+import { assistCond } from "../members/assist.ts";
 import { avatarBack, avatarSave } from "../members/avatar.ts";
 import { addToBook } from "../members/book.ts";
+import { bulkPick, bulkPlan, bulkSave } from "../members/bulk.ts";
 import { claimDecide, claimList } from "../members/claims.ts";
 import { bindWork, setCouple, unbindWork } from "../members/couples.ts";
 import { couplesList } from "../members/couples-list.ts";
@@ -22,7 +24,7 @@ import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
 import { erase, leavingList, mustLeaving, purge, wasSuper } from "../members/leave.ts";
 import { signOutAll, turnOff, turnOn } from "../members/state.ts";
-import { filters, inUnits, listPeople } from "../members/people-list.ts";
+import { type Cond, filters, inUnits, listPeople } from "../members/people-list.ts";
 import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { hqOnly, inScope, mustView, obj, self, str, superOnly, sure } from "../who.ts";
@@ -57,11 +59,18 @@ async function one(c: Mine, member: string): Promise<PersonOne> {
 }
 const saved = async (c: Mine, r: { batch: string | null; members: string[] }, member: string) => ({ batch: r.batch, members: r.members, ...(await one(c, member)) });
 
+/** 會員清單看得到誰：畫面上選的篩選，加上他負責的中心。清單和「全選這次篩選出來的」用同一份。 */
+async function listed(c: Mine, q: Record<string, unknown>): Promise<Cond[]> {
+  const s = await mustView(c);
+  return [...filters(q), ...(s.all ? [] : [inUnits(s.units)])];
+}
+
 export const PEOPLE_ROUTES: Routes = {
-  "people/list": me(async (c) => {
-    const s = await mustView(c);
-    return listPeople(c, [...filters(c.body), ...(s.all ? [] : [inUnits(s.units)])], { after: str(c.body.after), limit: Number(c.body.limit) || 500, names: c.body.names === true });
-  }),
+  "people/list": me(async (c) => listPeople(c, await listed(c, c.body), { after: str(c.body.after), limit: Number(c.body.limit) || 500, names: c.body.names === true })),
+  /** 批次修改：全選這次篩選出來的、先看會變成怎樣（不寫進去）、一段一段存。誰可以改哪幾位和改一位時一樣。 */
+  "people/bulk/pick": me(async (c) => bulkPick(c, c.body.from === "assist" ? await assistCond(c, obj(c.body.where)) : await listed(c, obj(c.body.where)))),
+  "people/bulk/plan": me((c) => bulkPlan(c, c.body)),
+  "people/bulk/save": me((c) => bulkSave(c, c.body)),
   "people/one": me((c) => one(c, id(c))),
   /** 看聯絡資料：每看一次留一筆紀錄（只有內部查得到）。 */
   "people/private": me(async (c) => {

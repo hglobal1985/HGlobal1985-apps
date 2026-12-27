@@ -1,5 +1,5 @@
 /**
- * 「要你處理的事」的按鈕真的按一遍：聊天的 AI 助理、通知頁、管理中心的「今天」。上線前會自己跑（apps/learn/scripts/press.mjs）。
+ * 「要你處理的事」的按鈕真的按一遍：聊天的 AI 助理、通知頁、管理中心的「今天」；還有會員的「批次修改」。上線前會自己跑（apps/learn/scripts/press.mjs）。
  * 2026-12-27 真的發生過：在聊天室按「通過」，畫面自己先出錯、申請沒有送出去，還說成「網站正在升級中」。
  *   node apps/app/tests/live/buttons.mjs 8802
  */
@@ -84,5 +84,23 @@ await check("通知頁：每一種要處理的事，主要那一顆都送得出�
   ok(list.length >= 5, `只有 ${list.length} 種可以按，示範資料少了`);
   await until(async () => (await text(p)).includes(list[0].title));
   for (const t of list) await one(ok, p, t, of(t, "main") ?? t.buttons[0]);
+});
+await check("會員的「批次修改」：全選、改中心、發布、整批復原都送得出去", async (ok, open) => {
+  const { p } = await open({ as: "super", sw: false });
+  await p.goto(`${base}/admin/people`);
+  await ready(p);
+  const press = (words) => p.getByRole("button", { name: words }).last().click({ timeout: 8000 });
+  await press("多選，批次修改");
+  await pressed(ok, p, "全選篩選出來的", "/id/people/bulk/pick", () => press(/^全選篩選/));
+  await press(/^批次修改 \d+ 位/);
+  await p.getByRole("switch").nth(2).click({ timeout: 8000 });
+  await p.getByText("請選擇").first().click();
+  await wait(500);
+  await pressed(ok, p, "先看會改到哪幾位", "/id/people/bulk/plan", () => p.getByText("示範二中心").last().click());
+  await pressed(ok, p, "發布", "/id/people/bulk/save", () => press(/^發布 \d+ 位/));
+  await until(async () => /已改好 \d+ 位/.test(await all(p)), 3000);
+  const back = p.waitForResponse((r) => r.url().includes("/api/v3/undo/id.batch:"), { timeout: 6000 }).catch(() => null);
+  await p.getByText("復原", { exact: true }).last().click();
+  ok((await back)?.ok(), "「復原」沒有送出去，或伺服器沒有收下");
 });
 await done();

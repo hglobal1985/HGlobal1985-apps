@@ -3,12 +3,11 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Chips, DateSelect, Field, Select, Text, today } from "@kit/ui";
 import type { FormView } from "@shared/id-api.ts";
-import type { PersonValue } from "./values.ts";
+import { isOurs, type PersonValue } from "./values.ts";
+export { isOurs };
 
 type Common = { label: string; hint?: string; error?: string | null };
 const OTHER = "_other";
-/** 這個系統是不是寰宇；別的系統沒有寰宇的中心，不用選。 */
-export const isOurs = (form: FormView, v: PersonValue | null): boolean => !v || v.text === form.answers.unknown || !!form.systems.find((s) => s.id === v.id)?.ours;
 
 export function SystemInput({ form, value, onChange, ...x }: Common & { form: FormView; value: PersonValue | null; onChange: (v: PersonValue | null) => void }) {
   const { sp } = useTheme();

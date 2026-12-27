@@ -25,8 +25,16 @@ const hqRole = (x: Rowed): string | null => (x.tbl === "roles" && /"(super_admin
 /** 後台「操作紀錄」的復原，誰可以按：原本只有超級管理員能做的，復原也一樣；總部祕書還可以復原自己做的。 */
 export const mayUndo = (me: { id: string | null; boss: boolean }, list: readonly Rowed[]): boolean => me.boss || !list.some((x) => hqRole(x) || (BOSS.test(x.what) && x.by_id !== me.id));
 
-/** office＝在「操作紀錄」按的（boss 是不是超級管理員；confirm 確認是本人）；null＝剛剛自己做的那一次。 */
-export async function undoBatch(c: Ctx, id: string, who: Who, office: { boss: boolean; confirm: () => void } | null): Promise<Undone> {
+/** 一次改很多位的：每一位可以單獨看、單獨退回。 */
+export const EACH = "person.bulk";
+/** 批次修改：名字沒有變，只有換了身分的公開代碼才要重算（幾百位一起退時差很多）。 */
+const renames = (x: Rowed & { old_json: string | null }): boolean => (x.what === EACH ? x.tbl === "persons" && !!x.old_json?.includes('"identity"') : RENAMES.has(x.tbl));
+
+/**
+ * office＝在「操作紀錄」按的（boss 是不是超級管理員；confirm 確認是本人）；null＝剛剛自己做的那一次。
+ * member＝只退這一位的：只有批次修改可以，其他的動作一定整批退。
+ */
+export async function undoBatch(c: Ctx, id: string, who: Who, office: { boss: boolean; confirm: () => void } | null, member = ""): Promise<Undone> {
   const list = await batchRows(c, id);
   const first = list[0] ?? fail(404, "not_found", "找不到這一次的改變");
   if (!office) {
@@ -38,10 +46,10 @@ export async function undoBatch(c: Ctx, id: string, who: Who, office: { boss: bo
   if (first.what === "app.state") office?.confirm();
   // 復原「指派超級管理員」＝拿掉他：至少要留一位
   for (const x of list) if (hqRole(x) === "super_admin" && !x.old_json) await keepOneSuper(c, x.member_id ?? "");
-  const done = await undo(c, id, who);
+  const done = await undo(c, id, who, member && first.what === EACH ? member : null);
   const units = list.filter((x) => x.tbl === "units").map((x) => (JSON.parse(x.row_json) as { id: string }).id);
   const members = [...new Set([...done.members, ...(await matesOf(c, done.members)), ...(await inUnits(c, units))])];
-  await refresh(c, members, who.app, list.some((x) => RENAMES.has(x.tbl)));
+  await refresh(c, members, who.app, list.some(renames));
   if (list.some((x) => SHARED.has(x.tbl))) await batch(c.roster, [event(c, "unit", null, units[0] ?? "ranks")]);
   forget(c.roster);
   forgetFields(c.roster);

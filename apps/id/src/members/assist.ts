@@ -10,7 +10,7 @@ import { type Row, type Who, Work } from "../lib/changes.ts";
 import { rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import type { Mine } from "../route.ts";
-import { type Cond, listPeople, type ListPage, filters } from "./people-list.ts";
+import { type Cond, filters, idsOf, listPeople, type ListPage } from "./people-list.ts";
 import { mustPerson, type Person } from "./person.ts";
 import { type Book, placeBook, unitAt } from "./place.ts";
 export type { Group, MyScope };
@@ -109,10 +109,13 @@ async function scopeCond(c: Ctx, s: MyScope): Promise<Cond[]> {
   }
   return [{ sql: list.map((x) => `(${x.sql})`).join(" OR "), args: list.flatMap((x) => x.args) }];
 }
-/** 我負責的會員（自己不算：不能改自己的）。 */
-export async function assistList(c: Mine, q: Record<string, unknown>): Promise<ListPage> {
-  const s = await mustAssist(c);
-  return listPeople(c, [...filters({ ...pick(q), state: "ok", book: false }), ...(await scopeCond(c, s)), { sql: "p.id <> ?", args: [c.me.id] }], { after: String(q.after ?? ""), limit: Number(q.limit) || 500 });
+/** 我負責的會員（自己不算：不能改自己的），加上畫面上選的篩選。清單和「全選這次篩選出來的」用同一份。 */
+export const assistCond = async (c: Mine, q: Record<string, unknown>): Promise<Cond[]> => [...filters({ ...pick(q), state: "ok", book: false }), ...(await scopeCond(c, await mustAssist(c))), { sql: "p.id <> ?", args: [c.me.id] }];
+export const assistList = async (c: Mine, q: Record<string, unknown>): Promise<ListPage> => listPeople(c, await assistCond(c, q), { after: String(q.after ?? ""), limit: Number(q.limit) || 500 });
+/** 這幾位裡面，哪幾位是我負責的（一次改很多位時用；規則和 mustCover 一樣）。總部＝全部。 */
+export async function covered(c: Mine, s: MyScope, ids: readonly string[]): Promise<Set<string>> {
+  if (s.all) return new Set(ids);
+  return new Set(await idsOf(c, [{ sql: "p.id IN (SELECT value FROM json_each(?)) AND p.state = 'ok' AND p.id <> ?", args: [JSON.stringify(ids), c.me.id] }, ...(await scopeCond(c, s))], ids.length));
 }
 const pick = (q: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(["text", "units", "kinds", "minLevel", "maxLevel", "lack"].filter((k) => q[k] !== undefined).map((k) => [k, q[k]]));
 

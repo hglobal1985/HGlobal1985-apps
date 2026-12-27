@@ -41,7 +41,7 @@ export const OFFICE_ROUTES: Routes = {
     for (const k of ["by", "text", "member", "what", "app", "before"] as const) if (typeof c.body[k] === "string" && c.body[k]) q[k] = str(c.body[k], 100);
     return changeList(c, q, { id: c.me.id, boss: isSuper(c.me) });
   }),
-  "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), { boss: isSuper(c.me), confirm: () => confirmed(c) }))),
+  "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), { boss: isSuper(c.me), confirm: () => confirmed(c) }, str(c.body.member, 100)))),
   "today/count": me((c) => today(c)),
   /** 行動大學的「備份與還原」頁、健康看板。 */
   "backup/last": app((c) => lastBackup(c)),

@@ -48,7 +48,7 @@ export default function Changes() {
         <List
           items={byDay(items)} keyOf={(x) => x.key} rowHeight={96} more={more} footer={loadingMore ? <SkeletonRows /> : null}
           empty={<EmptyState icon="ph-clock-counter-clockwise-bold" title="沒有紀錄" body={q || what ? "換個條件試試。" : "搬到新網站以後，有人改了會員資料，這裡就看得到。"} compact />}
-          render={(x) => (x.row ? <ChangeRow x={x.row} who={!member || x.row.people > 1} /> : <Day day={x.day!} />)}
+          render={(x) => (x.row ? <ChangeRow x={x.row} member={member} who={!member || x.row.people > 1} /> : <Day day={x.day!} />)}
         />
       )}
       {member ? null : (
