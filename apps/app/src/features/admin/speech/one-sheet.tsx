@@ -51,7 +51,7 @@ export default function OneSheet({ row, noPay, onPay, onClose }: { row: SpeechRo
 
 /** Mux 的金鑰只能讀：換一把新的，每一步去哪裡、按什麼。 */
 const MUX_STEPS = [
-  "打開 dashboard.mux.com 登入，點左邊的「Settings」（設定），再點「Access Tokens」（金鑰）。",
+  "打開 dashboard.mux.com/settings/access-tokens，用 Mux 的管理員帳號登入（就是「Settings」設定裡的「Access Tokens」金鑰那一頁）。舊的那一把改不了權限，要產生新的。",
   "按「Generate new token」（產生新的）。「Environment」（環境）選 Production；「Permissions」（權限）找到 Mux Video，把「Read」（讀）和「Write」（寫）兩個都勾起來。",
   "按「Generate token」，會出現兩串字：Token ID 和 Token Secret。後面那一串只出現這一次，先不要關掉那一頁。",
   "另外打開 dash.cloudflare.com，點「Workers & Pages」，再點「learn」，再點「Settings」裡的「Variables and Secrets」（變數和機密）。",
