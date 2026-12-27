@@ -1,7 +1,7 @@
 /** 匯入：名稱怎麼取、放在哪裡。例子都是杜杜龍實際用過的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, typesIn, wanted } from "../src/imports.ts";
+import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, firstTypes, pickTypes, typesIn, wanted } from "../src/imports.ts";
 import { kindOfDrive } from "../src/links.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "../src/studio.ts";
 
@@ -52,6 +52,9 @@ test("只要這幾種檔案：PPTX 和 PDF 留下來，其他的不加；沒選�
   assert.deepEqual(wanted(files, rule({ types: ["ppt"], only: ["甲"] })).length, 1, "標題的字也要對");
   assert.equal(wanted(files, rule()).length, 5);
   assert.deepEqual(typesIn(files, ["excel"]).map((x) => `${x.label} ${x.count}`), ["PPTX 簡報 2", "PDF 1", "Google 文件 1", "Word 1", "Excel 0"]);
+  assert.deepEqual(firstTypes(files), ["ppt", "pdf", "word"], "有真的檔案時，Google 文件先不勾");
+  assert.deepEqual([firstTypes(files.filter((x) => x.what === "google_docs")), firstTypes(files.filter((x) => x.what === "ppt"))], [[], []], "只有文件、或沒有文件：全部都要");
+  assert.deepEqual([pickTypes(["ppt", "pdf"], ["pdf", "ppt"]), pickTypes(["ppt", "pdf"], ["pdf"]), pickTypes(["ppt", "pdf"], [])], [[], ["pdf"], null]);
   assert.deepEqual(cleanSync({ types: ["pdf", "pdf", "亂寫"] }).types, ["pdf"]);
   assert.deepEqual(cleanSync({}).types, [], "以前存的設定：每一種都加");
 });

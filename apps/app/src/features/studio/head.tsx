@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TextCover as SiteCover } from "@kit/content";
 import { go } from "@kit/layers";
 import { useTheme, shadow } from "@kit/theme";
 import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Text, type IconName } from "@kit/ui";
@@ -25,7 +26,7 @@ export function Cover({ onBack }: { onBack?: () => void }) {
   const why = desk.whyCourse("cover");
   return (
     <View style={{ width: "100%", aspectRatio: 16 / 9, backgroundColor: c.accentSoft }}>
-      <Img {...fromPic(pic)} w={760} fill eager fallback={<TextCover title={course.title} />} />
+      <Img {...fromPic(pic)} w={760} fill eager fallback={<TextCover title={course.title} w={760} />} />
       <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderColor: c.gold, pointerEvents: "none" }} />
       {onBack ? (
         <View style={{ position: "absolute", left: sp(10), top: safe.top + sp(10) }}>
@@ -41,17 +42,8 @@ export function Cover({ onBack }: { onBack?: () => void }) {
     </View>
   );
 }
-/** 沒有封面時網站上顯示的樣子：課名。 */
-export const TextCover = ({ title }: { title: string }) => {
-  const { c, sp } = useTheme();
-  return (
-    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: sp(24), backgroundColor: c.accentSoft }}>
-      <Text variant="title" tone="accent" center lines={3}>
-        {title || "還沒有封面"}
-      </Text>
-    </View>
-  );
-};
+/** 沒有封面時網站上顯示的樣子：就是網站那一張（跟著佈景主題、字放到最大），不另外畫。 */
+export const TextCover = ({ title, w }: { title: string; w: number }) => <SiteCover title={title.trim() || "還沒有名稱"} w={w} h={(w * 9) / 16} />;
 function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const { c, sz } = useTheme();
   return (

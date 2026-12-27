@@ -47,7 +47,7 @@ function Old({ x }: { x: OldVersion }) {
   const { doc, media } = x;
   return (
     <View style={{ gap: sp(10) }}>
-      <Img {...fromPic(coursePic(doc.course, null))} w={420} ratio={16 / 9} radius={16} fallback={<TextCover title={doc.course.title} />} />
+      <Img {...fromPic(coursePic(doc.course, null))} w={420} ratio={16 / 9} radius={16} fallback={<TextCover title={doc.course.title} w={420} />} />
       <Text variant="title">{doc.course.title}</Text>
       {x.missing ? <Hint>有 {x.missing} 個圖片或檔案已經永久刪除，恢復之後那幾個會是空的。</Hint> : null}
       {groupsOf(doc.order).map((g) => (

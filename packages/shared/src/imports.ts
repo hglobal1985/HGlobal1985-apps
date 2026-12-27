@@ -149,6 +149,18 @@ export function typesIn(items: readonly Pick<FoundItem, "what">[], picked: reado
   return [...n].map(([key, count]) => ({ key, label: typeLabel(key), count })).sort((a, b) => b.count - a.count);
 }
 
+/**
+ * 剛讀到時先勾哪幾種。有真的檔案（PDF、簡報…）又有 Google 文件：Google 文件多半只是公告文字，先不勾（杜杜龍 2026-12-27）。
+ * 回空的＝每一種都要。
+ */
+export function firstTypes(items: readonly Pick<FoundItem, "what">[]): FileKind[] {
+  const all = typesIn(items).map((x) => x.key);
+  const real = all.filter((k) => k !== "google_docs");
+  return real.length && real.length < all.length ? real : [];
+}
+/** 畫面上勾著的 → 存起來的：全部都勾就存空的，以後多了新的種類也會加；一種都沒勾回 null（不可以）。 */
+export const pickTypes = (all: readonly FileKind[], on: readonly FileKind[]): FileKind[] | null => (!on.length ? null : all.every((k) => on.includes(k)) ? [] : [...on]);
+
 // ───────────── 變成教材、放進卡裡 ─────────────
 /** 這種影片可以選「直接在網站上播」或「點了開原本的網站」。 */
 export const canLeave = (m: Pick<MediaInfo, "type"> | null | undefined): boolean => m?.type === "youtube" || m?.type === "gj";
@@ -275,7 +287,10 @@ export function takeIn(doc: StudioDoc, items: readonly FoundItem[], rule: SyncRu
     const url = x.ref.startsWith("page:") ? (x.file?.url ?? null) : null; // 官方重新上傳會換網址
     const moved = !!url && l.files.some((f) => f.main && f.kind === "link" && f.url !== url);
     if (auto) renamed++;
-    if (auto || moved) lessons[l.id] = { ...l, title: auto ? name : l.title, files: moved ? l.files.map((f) => (f.main ? { ...f, url } : f)) : l.files };
+    // 以前只看網址認不出種類的（PDF 寫成雲端硬碟、PPTX 寫成 Google 簡報）：來源說了是什麼，就改對。
+    const type = x.media ? undefined : x.what;
+    const files = l.files.map((f) => (f.main && f.kind === "link" ? { ...f, ...(moved ? { url } : {}), ...(type ? { type } : {}) } : f));
+    if (auto || moved || files.some((f, i) => f.type !== l.files[i]!.type)) lessons[l.id] = { ...l, title: auto ? name : l.title, files };
     if (!had || had.lesson !== l.id || auto) marks.push({ ref: x.ref, lesson: l.id, name });
   });
   return { doc: putInto({ ...doc, lessons }, added, rule, block), marks, added, renamed };

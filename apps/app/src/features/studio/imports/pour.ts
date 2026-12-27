@@ -1,5 +1,5 @@
 /** 收進來的東西（單筆教材、一整份清單）倒進卡裡，和「發布之後要交代伺服器以後自動檢查」的事。 */
-import { type FoundItem, type FoundList, blankSync, type SyncRule, takeIn, wanted } from "@shared/imports.ts";
+import { type FoundItem, type FoundList, blankSync, firstTypes, type SyncRule, takeIn, wanted } from "@shared/imports.ts";
 import type { LessonDoc, MediaInfo, StudioDoc } from "@shared/studio.ts";
 import { addLessons } from "../order.ts";
 
@@ -9,7 +9,7 @@ export type ListPlan = { found: FoundList; rule: SyncRule; off: ReadonlySet<stri
 export type After = { url: string; label: string; block: string; rule: SyncRule; every: number; weekday: number | null; skip: string[]; lessons: string[] };
 export type Load = { lessons: LessonDoc[]; media: MediaInfo[]; lists: ListPlan[] };
 
-export const planOf = (found: FoundList): ListPlan => ({ found, rule: { ...blankSync(), place: found.kind === "page" ? "top" : "date" }, off: new Set(found.items.filter((x) => x.gone).map((x) => x.ref)), every: 7, weekday: null });
+export const planOf = (found: FoundList): ListPlan => ({ found, rule: { ...blankSync(), types: firstTypes(found.items), place: found.kind === "page" ? "top" : "date" }, off: new Set(found.items.filter((x) => x.gone).map((x) => x.ref)), every: 7, weekday: null });
 /** 這一份裡面真的會加進去的（卡裡已經有的不算）。 */
 export function toAdd(p: Pick<ListPlan, "found" | "rule" | "off">, here: ReadonlyMap<string, string> | null): FoundItem[] {
   return wanted(p.found.items, p.rule).filter((x) => !p.off.has(x.ref) && !(here ? here.has(x.ref) : x.have));

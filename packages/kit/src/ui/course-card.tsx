@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
-import { shadow } from "../theme/tokens.ts";
+import { shadow, type Tint } from "../theme/tokens.ts";
 import { Icon, type IconName } from "./icon";
 import { Img } from "./img";
 import { LockMask } from "./lock-mask.tsx";
@@ -134,21 +134,23 @@ export type MaterialLook = {
   locked?: string | boolean | null;
   /** 圖示：影片、聲音、檔案、圖片。 */
   kind?: "play" | "sound" | "file" | "image";
+  /** 檔案是哪一種（PDF、簡報…）的圖示和顏色；給了就不用上面那幾個。 */
+  icon?: readonly [IconName, Tint] | undefined;
   href?: string;
   onPress?: () => void;
   action?: ReactNode;
   /** 第幾堂。 */
   no?: number;
 };
-export function MaterialRow({ title, who, sub, progress = 0, done, now, going, locked, kind = "play", href, onPress, action, no }: MaterialLook) {
-  const { c, sp } = useTheme();
+export function MaterialRow({ title, who, sub, progress = 0, done, now, going, locked, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
+  const { c, sp, tint } = useTheme();
   const small = typeof locked === "string" && locked ? locked : sub;
-  const icon: IconName = locked ? "lock-closed" : going ? "pause" : done ? "checkmark" : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
+  const icon: IconName = locked ? "lock-closed" : going ? "pause" : done ? "checkmark" : own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>
         <ProgressRing value={done ? 1 : progress} color={done ? c.success : c.accent}>
-          <Icon name={icon} size={22} color={locked ? c.textMuted : done ? c.success : c.accentText} />
+          <Icon name={icon} size={22} color={locked ? c.textMuted : done ? c.success : own && !going ? tint(own[1]) : c.accentText} />
         </ProgressRing>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} tone={locked ? "muted" : "default"}>

@@ -1,5 +1,5 @@
 /** 貼上網址（或傳好聲音檔）：自動帶出標題、長度、日期、像是誰分享的，同時把影片記下來，發布時才認得。 */
-import { type FileDoc, type MediaInfo, type PersonDoc, type Probe, fileKind, httpsUrl, isSuper, kindOfUrl, minutesOf, norm, studioId, videoLink } from "../../shared.ts";
+import { type FileDoc, type MediaInfo, type PersonDoc, type Probe, fileKind, httpsUrl, isSuper, kindOfLink, minutesOf, norm, studioId, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
@@ -59,7 +59,7 @@ export async function probe(c: Ctx): Promise<Probe> {
   if (f) return video(c, f);
   const u = httpsUrl(input) ?? fail(400, "bad_url", "這不是網址，請貼上 https:// 開頭的網址");
   const page = await pageInfo(u);
-  const type = kindOfUrl(u);
+  const type = kindOfLink(u, page.title ?? "");
   const title = page.title ?? fileKind(type).title;
   const file: FileDoc = { id: studioId("f"), main: true, name: title, kind: "link", type, key: null, hash: null, url: u.toString(), size: 0, mime: "" };
   return { ...NONE, file, title, on: page.on, people: page.title ? await guessOne(c, page.title) : [] };

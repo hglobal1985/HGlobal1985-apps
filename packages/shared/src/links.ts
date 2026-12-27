@@ -92,6 +92,7 @@ const RULES: Rule[] = [
   { kind: "google_sheets", exact: ["docs.google.com"], path: "/spreadsheets" },
   { kind: "google_forms", exact: ["docs.google.com"], path: "/forms" },
   { kind: "google_forms", exact: ["forms.gle"] },
+  { kind: "file", exact: ["drive.google.com"], path: "/file" },
   { kind: "google_drive", exact: ["drive.google.com"] },
   { kind: "notion", hosts: ["notion.so", "notion.site"] },
   { kind: "ishare", exact: ["amway.com.tw"], path: "/ishare" },
@@ -187,6 +188,17 @@ export function linksIn(text: string): string[] {
 export function googleFile(url: string | null | undefined): { kind: "file" | "document" | "presentation" | "spreadsheets"; id: string } | null {
   const m = /^https:\/\/(?:drive|docs)\.google\.com\/(file|document|presentation|spreadsheets)\/(?:u\/\d+\/)?d\/([\w-]{10,})/.exec(url ?? "");
   return m ? { kind: m[1] as "file", id: m[2]! } : null;
+}
+/**
+ * 連結是哪一種。放在 Google 雲端的檔案，網址看不出是 PDF 還是簡報（PPTX 的網址還長得像 Google 簡報）：
+ * 匯入時 Google（或那個網頁）有說、或名稱帶著副檔名的，照那個；都沒有才看網址。
+ */
+export function kindOfLink(u: URL, name: string, said?: unknown): FileKind {
+  const byUrl = kindOfUrl(u);
+  if (!googleFile(u.href)) return byUrl === "web" && isFileKind(said) && ["pdf", "ppt", "word", "excel", "zip"].includes(said) ? said : byUrl;
+  if (isFileKind(said) && !["web", "file", "google_drive"].includes(said)) return said;
+  const { kind } = kindOfFile(name);
+  return kind === "file" ? byUrl : kind;
 }
 /** 請 Google 把這份文件變成 PDF（別的格式）；雲端硬碟裡的檔案沒有「變成」，只能直接下載。 */
 export function googleExport(url: string | null | undefined, as: "pdf" | "office" = "pdf"): string | null {

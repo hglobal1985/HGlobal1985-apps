@@ -10,8 +10,9 @@ import { go } from "@kit/layers";
 import { whyShut } from "@kit/session";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
-import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
+import { Card, CourseCard, fromPic, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
+import { fileIcon } from "@/features/files/icons.ts";
 import { shareLesson } from "@/features/social/share.ts";
 import { addLesson } from "../listen/queue.ts";
 import { walked } from "../player/progress.ts";
@@ -47,7 +48,7 @@ export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const steps = rows.map((l): RouteStep => {
     const pct = live && live.lesson === l.id ? live.pct : null;
     return {
-      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l),
+      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l), icon: iconOf(l),
       progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>,
     };
@@ -84,8 +85,8 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
   );
 }
 
-const FILE_ICON: Record<string, IconName> = { pdf: "ph-file-pdf", ppt: "ph-file-ppt", google_slides: "ph-file-ppt", canva: "ph-file-ppt", word: "ph-file-doc", google_docs: "ph-file-doc", excel: "ph-file-xls", google_sheets: "ph-file-xls", image: "image-outline", audio: "headset-outline", video: "film-outline", youtube: "logo-youtube" };
-export const fileIcon = (f: Pick<LessonFile, "type" | "kind">): IconName => FILE_ICON[f.type] ?? (f.kind === "link" ? "link-outline" : "document-text-outline");
+/** 只有檔案的那一堂：第一個檔案是哪一種。有影片、聲音的照原本。 */
+const iconOf = (l: PageLesson) => (l.media || !l.files[0] ? undefined : fileIcon(l.files[0].type));
 
 export function FileList({ page, rows }: { page: CoursePage; rows: readonly PageLesson[] }) {
   const { sp } = useTheme();
@@ -101,6 +102,7 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
             title={f.name || typeLabel(f.type)}
             sub={[l.title === f.name ? "" : l.title, typeLabel(f.type), isMedia(f) ? "" : sizeText(f.size)].filter(Boolean).join("・")}
             kind={f.type === "image" ? "image" : isMedia(f) ? (f.type === "audio" ? "sound" : "play") : "file"}
+            icon={fileIcon(f.type)}
             locked={lockOf(page, l)}
             onPress={() => void openFile(page, l, f)}
             action={<Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
@@ -113,7 +115,7 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
 function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
   const why = l.gate.open ? undefined : whyShut(l.gate);
   return [
-    { label: f.kind === "link" ? "打開連結" : isMedia(f) ? "播放" : "打開來看", icon: fileIcon(f), why, onPress: () => void openFile(page, l, f) },
+    { label: f.kind === "link" ? "打開連結" : isMedia(f) ? "播放" : "打開來看", icon: fileIcon(f.type)[0], why, onPress: () => void openFile(page, l, f) },
     ...(f.kind === "file" ? [{ label: "下載", sub: sizeText(f.size), icon: "download-outline" as const, why, onPress: () => void saveFile(page, f) }] : []),
     { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
   ];

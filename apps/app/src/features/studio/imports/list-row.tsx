@@ -7,6 +7,7 @@ import { SYNC_KINDS, syncEvery } from "@shared/imports.ts";
 import type { IntakeBox, Item } from "../intake-box.ts";
 import { ListSheet } from "./list-sheet.tsx";
 import { type ListPlan, toAdd } from "./pour.ts";
+import { TypePick } from "./preview.tsx";
 
 export function ListRow({ x, plan, box, here }: { x: Item; plan: ListPlan; box: IntakeBox; here: ReadonlyMap<string, string> | null }) {
   const { c, sz, sp, tint } = useTheme();
@@ -35,6 +36,7 @@ export function ListRow({ x, plan, box, here }: { x: Item; plan: ListPlan; box: 
         </Press>
         <IconButton icon="ph-x-bold" size={18} label={`拿掉${name}`} onPress={() => box.remove(x.key)} />
       </View>
+      <TypePick found={found} rule={plan.rule} onRule={(rule) => box.tune(x.key, { ...plan, rule })} />
       <Press squeeze="row" label="改設定" onPress={() => setOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sz(48), borderRadius: 12, backgroundColor: c.accentSoft, paddingHorizontal: sp(12) }}>
         <View style={{ flex: 1 }}>
           <Text variant="callout" bold tone="accent">

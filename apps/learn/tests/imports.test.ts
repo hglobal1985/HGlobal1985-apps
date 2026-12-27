@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, type SyncRow, type TodayPage } from "../src/shared.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
-import { filesIn, fileTitle } from "../src/domains/imports/read.ts";
+import { dayIn, filesIn, fileTitle } from "../src/domains/imports/read.ts";
 import { centerIn, nextRun, runSync } from "../src/domains/imports/sync.ts";
 import { sameGjTitle, sameStills, sameTitle } from "../src/domains/imports/dups.ts";
 import { net } from "../src/kernel/net.ts";
@@ -119,9 +119,13 @@ test("雲端資料夾、網頁檔案：存成連結、照規則取名；拿掉�
   const drive = (await add(w, { url: "https://drive.google.com/drive/folders/demoFolder000001", rule: { ...blankSync(), name: "{年}年{月}月 簡報{括號}", types: ["pdf"] } })).body as SyncDone;
   const x = await open(w, "c-new");
   const l = Object.values(x.doc.lessons).find((v) => v.title === "2026年11月 簡報（公益）")!;
-  assert.deepEqual([drive.item.kind, l.on, l.files[0]!.url, l.files[0]!.type], ["drive", "2026-11-20", "https://drive.google.com/file/d/driveFile0001/view", "google_drive"]);
+  assert.deepEqual([drive.item.kind, l.on, l.files[0]!.url, l.files[0]!.type], ["drive", "2026-11-20", "https://drive.google.com/file/d/driveFile0001/view", "pdf"], "是 PDF 就記成 PDF，圖示才會對");
+  // 以前只看網址、記成「雲端硬碟」的：自動檢查時改對，名稱、順序都不動。
+  w.all("UPDATE attachments SET type = 'google_drive' WHERE id = ?", l.files[0]!.id);
   assert.equal(drive.added, 1, "只要 PDF：Google 文件不加");
   assert.deepEqual(((await s.post(`/imports/syncs/${drive.item.id}/run`, {})).body as SyncDone).added, 0, "以後自動檢查也不加");
+  assert.equal((await open(w, "c-new")).doc.lessons[l.id]!.files[0]!.type, "pdf");
+  assert.deepEqual(["2026-12-21 | 產品培訓", "2026年3月5日 上課", "2026-13-40 亂寫", "202611 溝通會", "第 2026-1-2 次"].map(dayIn), ["2026-12-21", "2026-03-05", null, null, null], "檔名開頭的日期才是資料的日期");
   const page = (await add(w, { url: "https://files.example.com/list", rule: { ...blankSync(), place: "top" } })).body as SyncDone;
   assert.deepEqual([page.item.kind, page.added, titles(await open(w, "c-new"))[0]], ["page", 1, "年度報告"]);
   const gone = await s.del(`/imports/syncs/${page.item.id}?lessons=1`);
