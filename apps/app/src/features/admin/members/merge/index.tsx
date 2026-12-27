@@ -6,9 +6,10 @@ import { useApi } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Card, CardGrid, EmptyState, ErrorView, ListRow, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
-import { type Dup, type DupSide, type MergeRow, SAME_NUMBER } from "@shared/id-api.ts";
+import { type Dup, type DupSide, isMates, type MergeRow } from "@shared/id-api.ts";
 import { whenText } from "@shared/time.ts";
 import { AdminScreen } from "../../screen.tsx";
+import { useDups } from "../couples/mates.tsx";
 import { act, idGet } from "../data.ts";
 import { FindMember } from "../find.tsx";
 import { MemberLine } from "../member-line.tsx";
@@ -38,12 +39,16 @@ function PickOther({ a }: { a: string }) {
 type Tab = "open" | "done" | "pick";
 function Lists() {
   const [tab, setTab] = useStay<Tab>("tab", "open");
-  const { data, fail, loading, reload } = useApi<{ list: Dup[] }>(idGet("dups/list", {}));
+  const { data: all, fail, loading, reload } = useDups();
+  // 編號一樣的多半是夫妻，不是同一個人：不在這裡，去「夫妻」那一頁
+  const mates = all?.list.filter(isMates).length ?? 0;
+  const data = all && { list: all.list.filter((x) => !isMates(x)) };
   const done = useApi<{ list: MergeRow[] }>(tab === "done" ? idGet("merge/list", {}) : null);
   const now = tab === "done" ? done : { data, fail, loading, reload };
   return (
     <AdminScreen code="merge" count={data?.list.length || undefined} onRefresh={now.reload}>
       <SegmentTabs<Tab> options={[{ key: "open", label: "可能重複", count: data?.list.length }, { key: "done", label: "合併過的" }, { key: "pick", label: "自己挑" }]} value={tab} onChange={setTab} />
+      {tab === "open" && mates ? <ListRow icon="ph-heart-fill" title={`另外有 ${mates} 對可能是夫妻`} subtitle="會員編號一樣，是兩位會員，不用合併" href="/admin/couples?tab=pairs" /> : null}
       {tab === "pick" ? (
         <FindMember all label="先選其中一個帳號" onPick={(p) => go(path(p.id))} />
       ) : now.loading ? (
@@ -73,27 +78,19 @@ function Pair({ d }: { d: Dup }) {
     setBusy("");
   };
   const no = () => run("no", "dups/different", "記住了，不再列出來");
-  // 編號一樣的多半是夫妻：直接問是不是夫妻，真的是同一個人才去比對、合併
-  const mates = d.why === SAME_NUMBER;
   return (
     <Card gap={10}>
       <Text variant="callout" bold tone="warning">
-        {mates ? `可能是夫妻・${d.why}` : d.why}
+        {d.why}
       </Text>
       <View>
         <MemberLine m={d.a} sub={sideSay(d.a)} />
         <MemberLine m={d.b} sub={sideSay(d.b)} line={false} />
       </View>
-      {d.codes ? (
-        <Text variant="callout">
-          {`綁定後對外的會員編號\n${d.a.name}　${d.codes.a}\n${d.b.name}　${d.codes.b}`}
-        </Text>
-      ) : null}
       <Two>
-        <Button fullWidth variant="secondary" label={mates ? "不是夫妻" : "不是同一個人"} loading={busy === "no"} disabled={!!busy} onPress={() => void no()} />
-        {mates ? <Button fullWidth label="是夫妻" loading={busy === "yes"} disabled={!!busy} onPress={() => void run("yes", "couples/bind", "綁在一起了")} /> : <Button fullWidth label="比對、合併" href={path(d.a.id, d.b.id)} />}
+        <Button fullWidth variant="secondary" label="不是同一個人" loading={busy === "no"} disabled={!!busy} onPress={() => void no()} />
+        <Button fullWidth label="比對、合併" href={path(d.a.id, d.b.id)} />
       </Two>
-      {mates ? <Button size="small" variant="ghost" label="其實是同一個人有兩個帳號：比對、合併" href={path(d.a.id, d.b.id)} /> : null}
     </Card>
   );
 }

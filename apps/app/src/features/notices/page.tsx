@@ -166,7 +166,7 @@ function Talk({ kind }: { kind: Kind }) {
         : null,
     [items, first],
   );
-  const tail = kind === "task" && todos?.n ? <TodoCards data={todos} /> : null;
+  const tail = kind === "task" && todos?.n ? <TodoCards talk data={todos} /> : null;
   return <HelperFrame kind={kind} rows={rows} fail={fail} onRetry={() => void reload()} onTop={more ?? undefined} tail={tail} empty={NONE[kind]} note={NOTE[kind]} right={<TopBarButton icon="settings-outline" label="通知設定" tone="text" href="/me/settings/notices" />} />;
 }
 function Say({ x }: { x: NoticeItem }) {

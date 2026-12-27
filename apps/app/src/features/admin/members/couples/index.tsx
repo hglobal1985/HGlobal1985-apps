@@ -13,6 +13,7 @@ import { agoText } from "@shared/time.ts";
 import { AdminScreen } from "../../screen.tsx";
 import { act, idGet } from "../data.ts";
 import { useSlow } from "../find.tsx";
+import { MatePage, Mates } from "./mates.tsx";
 import { Maybe } from "./maybe.tsx";
 import { pairOfCouple, together } from "./pair.ts";
 import { BindSheet, PairSheet } from "./pair-sheet.tsx";
@@ -20,6 +21,10 @@ import { BindSheet, PairSheet } from "./pair-sheet.tsx";
 type Tab = "all" | "recent" | "pairs";
 const BY: Record<string, string> = { member: "會員自己綁的", staff: "後台綁的", move: "從舊網站搬來的" };
 export default function Couples() {
+  const { a, b } = useLocalSearchParams<{ a?: string; b?: string }>();
+  return a && b ? <MatePage key={`${a} ${b}`} a={a} b={b} /> : <All />;
+}
+function All() {
   const { sp } = useTheme();
   const boss = isSuper(useViewer());
   const asked = useLocalSearchParams<{ tab?: string }>().tab;
@@ -35,7 +40,10 @@ export default function Couples() {
       <SegmentTabs<Tab> options={[{ key: "all", label: "已綁定" }, { key: "recent", label: "最近 30 天" }, ...(boss ? [{ key: "pairs" as const, label: "可能是夫妻" }] : [])]} value={tab} onChange={setTab} />
       {tab === "all" ? <Field kind="search" value={text} onChange={setText} placeholder="其中一位的名字" clearable /> : null}
       {tab === "pairs" ? (
-        <Maybe />
+        <>
+          <Mates />
+          <Maybe />
+        </>
       ) : loading ? (
         <SkeletonRows />
       ) : !data ? (

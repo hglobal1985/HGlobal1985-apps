@@ -113,6 +113,8 @@ export type DupSide = Named & { avatar: string | null; code: string | null; regi
 export type Dup = { a: DupSide; b: DupSide; why: string; at: string; /** 編號一樣的：綁成夫妻以後，兩個人對外的編號。 */ codes?: { a: string; b: string } };
 /** 編號一樣的多半是夫妻（杜杜龍 2026-12-27）：問「是夫妻／不是夫妻」，不是問同一個人。 */
 export const SAME_NUMBER = "會員編號一樣";
+/** 編號一樣、名字不一樣＝兩位會員（問是不是夫妻）；連名字都一樣的才可能是同一個人開了兩個帳號。 */
+export const isMates = (d: Dup): boolean => d.why === SAME_NUMBER && d.a.name.replace(/\s/g, "") !== d.b.name.replace(/\s/g, "");
 /** 請人幫我接回來。guess＝名字一樣的人；opened＝等不及先開了新帳號，要用「合併」把兩個合起來。 */
 export type Claim = { id: string; provider: string; name: string; note: string | null; email: string | null; at: string; guess: Named[]; opened: Named | null };
 /** 上手欄的名字還不知道是哪一位。 */

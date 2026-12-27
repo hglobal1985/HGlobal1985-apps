@@ -142,6 +142,9 @@ test("編號一樣的兩位：名單先寫好綁定以後誰是 -1、誰是 -2",
   const boss = await as(w, "super");
   const { list } = await boss.ok<{ list: { why: string; codes?: unknown }[] }>("dups/list");
   assert.deepEqual([list[0]!.why, list[0]!.codes], ["會員編號一樣", { a: "TW1000006-1", b: "TW1000006-2" }]);
+  const plan = await boss.ok<{ blocked: string | null }>("merge/plan", { a: "founder", b: "newbie" });
+  assert.match(plan.blocked ?? "", /兩位會員，不能合併/, "本名不一樣的兩位，不可以合併");
+  await boss.no("merge/do", { kept: "founder", dropped: "newbie", picks: {}, ok: "ok" }, "cannot_merge");
   await boss.ok("couples/bind", { a: "founder", b: "newbie" });
   assert.deepEqual([codes(w, "founder").at(-1), codes(w, "newbie").find((x) => x.endsWith(":1"))], ["TW1000006-1:number:1", "TW1000006-2:number:1"]);
   assert.deepEqual((await boss.ok<{ list: unknown[] }>("dups/list")).list, []);
