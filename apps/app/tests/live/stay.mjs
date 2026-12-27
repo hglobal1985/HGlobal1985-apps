@@ -20,7 +20,7 @@ const jobs = [
     await p.touchscreen.tap(200, 400).catch(() => undefined);
     ok(near(await topOf(p), y), "停一下以後又跑掉了");
   }),
-  () => check("進課程、重新整理、按上一頁：找課回到原本的地方", async (ok, open) => {
+  () => check("進課程、重新整理、按上一頁：回到找課，全部收起", async (ok, open) => {
     const { p } = await open();
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await ready(p, 600), "找課沒有畫出來");
@@ -28,7 +28,6 @@ const jobs = [
     const y = await topOf(p);
     await p.evaluate(`(${main})().querySelector('a[href^="/course/"], a[href^="/901/"], a[href^="/night/"]')?.scrollIntoView({ block: "center" })`);
     await wait(400);
-    const at = await topOf(p);
     await p.evaluate(`(() => { const e = (${main})(); const r = e.getBoundingClientRect(); [...e.querySelectorAll('a[href]')].find((a) => { const b = a.getBoundingClientRect(); return b.top > r.top && b.bottom < r.bottom && /^\\/(course|901|902|903|night)\\//.test(a.getAttribute("href")); })?.click(); })()`);
     ok(await until(async () => pathOf(p) !== "/find"), `沒有進到課程（原本捲到 ${y}）`);
     const course = pathOf(p);
@@ -38,7 +37,8 @@ const jobs = [
     ok(pathOf(p) === course, "重新整理以後不是同一門課");
     await p.goBack();
     ok(await until(async () => pathOf(p) === "/find"), "上一頁沒有回到找課");
-    ok(await until(async () => near(await topOf(p), at)), `找課原本在 ${at}，回來在 ${await topOf(p)}`);
+    ok(await ready(p), "找課沒有畫出來");
+    ok(await until(() => p.evaluate(`!(${main})().querySelector("[aria-expanded=true]")`)), "回來沒有全部收起");
   }),
   () => check("主畫面 App 整個重開：回到上次那一頁、同一個位置，再按上一頁回短影音", async (ok, open) => {
     const { ctx, p } = await open({ icon: true });

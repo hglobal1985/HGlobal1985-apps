@@ -3,7 +3,7 @@
  * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（run/head.ts）。
  * App 裡的長相在 packages/kit/src/skin/<哪一款>，兩邊要一樣，換手時才不會跳。
  */
-import { LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
+import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
 import { XMAS_HAT_ON } from "../../../../packages/shared/src/skins/xmas-moves.ts";
 import { HAT, SLEIGH } from "../../../../packages/shared/src/skins/xmas-pics.ts";
 import { coverArt, picUrl as pic, snowy } from "../../../../packages/shared/src/skins/xmas-trims.ts";
@@ -24,9 +24,10 @@ const xmas: StageSkin = {
   css: `
 [data-skin=xmas] .nv{--g:${L.navBar}}.d[data-skin=xmas] .nv{--g:${D.navBar}}
 [data-skin=xmas]:not(.s) .nv{background:${strip(SNOW)},var(--g)}.d[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW_DARK)},var(--g)}
-[data-skin=xmas]:not(.s) .nv u{background:#fff;color:#A31D28}
-[data-skin=xmas]:not(.s) .nv i{display:block;position:absolute;top:-4px;left:1px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
-.s[data-skin=xmas] .nv{--ln:${L.border};background:${strip(LIGHTS, "0 env(safe-area-inset-top,0px)")},var(--b)}.s.d[data-skin=xmas] .nv{--b:${D.bar};--ln:${D.border}}
+[data-skin=xmas] .nv u{background:#fff;color:#A31D28}
+[data-skin=xmas] .nv i{display:block;position:absolute;top:calc(-4px*var(--np,1));left:calc(1px + (var(--np,1) - 1)*8px);width:calc(27px*var(--np,1));height:calc(22px*var(--np,1));background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
+.s[data-skin=xmas] .nv i{top:calc(-7px*var(--np,1));left:calc(-4px*var(--np,1))}
+.s[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;border-right:0;background:${strip(SNOW, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}.s.d[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;background:${strip(SNOW_DARK, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}
 ${XMAS_HAT_ON}
 [data-skin=xmas] .sh{--bg:${L.background};--ln:${L.border};--tk:${L.track};--sm:${L.surfaceMuted};--kb:${L.surfaceMuted}}.d[data-skin=xmas] .sh{--bg:${D.background};--sf:${D.surface};--ln:${D.border};--tk:${D.track};--sm:${D.surfaceMuted};--kb:${D.surfaceMuted}}
 [data-skin=xmas] .cd,[data-skin=xmas] .kc,[data-skin=xmas] .cr>a{border-radius:20px}
@@ -45,7 +46,9 @@ svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas]
 [data-skin=xmas] .tr2{background-image:url(__XTREE__)}
 [data-skin=xmas] .tr2 b{box-shadow:inset calc(-5*var(--s)) calc(-6*var(--s)) calc(12*var(--s)) #0003}
 [data-skin=xmas] .pm h2,[data-skin=xmas] .go2{z-index:2}[data-skin=xmas] .go2 button{background:#C8303B}[data-skin=xmas] .go2 small{color:#1B4059}
-[data-skin=xmas] .sg.lt .tp{color:#fff}[data-skin=xmas] .sg.lt .tp .on:after{background:#fff}
+[data-skin=xmas] .sg.lt .tb{color:#fff}[data-skin=xmas] .sg.lt .tb .on:after{background:#fff}
+[data-skin=xmas] .hd{--g:${L.navBar}}.d[data-skin=xmas] .hd{--g:${D.navBar}}[data-skin=xmas] .hd:after{content:"";position:absolute;z-index:-1;left:0;right:0;top:100%;height:9px;background:${strip(SNOW)}}.d[data-skin=xmas] .hd:after{background:${strip(SNOW_DARK)}}.w[data-skin=xmas] .hd:after{display:none}
+[data-skin=xmas] .hd i{display:block;position:absolute;left:-8px;top:-7px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg)}
 [data-skin=xmas] .pm:before,[data-skin=xmas] .pm:after{content:"";position:absolute;z-index:1;pointer-events:none;left:0;right:0;top:-180px;bottom:0;background:${snowy(9, 3, 1.6)}}
 [data-skin=xmas] .pm:after{background-image:${snowy(6, 8, 2.6)};background-position:70px 30px}
 [data-skin=xmas] .pm h2:before{content:"";position:absolute;left:0;top:-62px;width:128px;height:38px;background:url(__SLEIGH__) 0 0/100% 100% no-repeat;transform:translateX(-140px)}

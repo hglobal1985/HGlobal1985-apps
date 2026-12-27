@@ -33,10 +33,14 @@ export type Feeds = {
 };
 /** 讀不到第一批：隔幾秒自己再試（毫秒）。 */
 const AGAIN = [4000, 8000, 16_000, 32_000, 60_000];
+/** 每個人看得到的不一樣：這一類可能一支都沒有。 */
+const NONE: [string, string] = ["這一類目前沒有你可以看的短影音", "看得到哪些影片，會依你的身分不同；可以先看「推薦」"];
 const EMPTY: Record<ReelTab, [string, string]> = {
   for: ["短影音正在準備中", "等一下再來看看"],
   subs: ["還沒有訂閱的短影音", "看到喜歡的，按頭像旁邊的「訂閱」就會出現在這裡"],
-  center: ["這裡是自己中心的短影音", "登入並選好中心後就會出現"],
+  food: NONE,
+  beauty: NONE,
+  tech: NONE,
 };
 
 export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void; /** 正在抓整批新的。 */ busy(on: boolean): void }): Feeds {

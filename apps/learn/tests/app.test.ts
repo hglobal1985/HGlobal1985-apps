@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Domain } from "../src/kernel/domain.ts";
-import { fail } from "../src/kernel/http.ts";
+import { fail, passing } from "../src/kernel/http.ts";
 import { del, get, post } from "../src/kernel/router.ts";
 import { cookieName } from "../src/kernel/session.ts";
 import { saveSetting } from "../src/kernel/setting.ts";
@@ -87,14 +87,17 @@ test("超級管理員用別人的身分看：只能看不能改；其他人沒�
   assert.equal((await w.as("super").get("/t/member", { "x-view-as": "rank:Nothing" })).status, 404);
   assert.equal((await w.as("president").get("/t/member", as)).body.who, "president");
 });
-test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下來（不留信箱、電話）", async (t) => {
+test("錯誤：照自己寫的回；沒料到的老實說程式出錯，並記下來（不留信箱、電話）", async (t) => {
   const said = t.mock.method(console, "error", () => undefined);
   const w = await world({ more: [probe] });
   const no = await w.as("guest").get("/t/no");
   assert.deepEqual([no.status, no.body.error], [409, { code: "taken", message: "已經有人用了", by: "x" }]);
   const boom = await w.as("guest").get("/t/boom");
   assert.equal(boom.status, 500);
-  assert.match(boom.body.error.message, /升級中/);
+  assert.match(boom.body.error.message, /程式出了一點問題/);
+  // 資料庫那一刻斷線、太忙：等一下就好，才說升級中。
+  assert.ok(passing(new Error("D1_ERROR: Network connection lost.")) && passing(new Error("D1 DB is overloaded. Requests queued for too long.")));
+  assert.ok(!passing(new TypeError("x is not a function")) && !passing(new Error("D1_ERROR: no such column: state")));
   await w.drain();
   const e = w.one("SELECT src, message, n FROM errors");
   assert.equal(e.message, "壞掉了 （信箱） （電話）");

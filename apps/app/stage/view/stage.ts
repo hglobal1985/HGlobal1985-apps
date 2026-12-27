@@ -1,6 +1,6 @@
 /** 整個舞台：上方分頁、第一支（連播放器）、時間軸、底部五個分頁。伺服器直接把它寫進網頁。 */
 import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
-import type { ReelEntry, ReelFeed, ReelTab } from "../../../../packages/shared/src/stage.ts";
+import { type ReelEntry, type ReelFeed, type ReelTab, REEL_TABS, REEL_TAB_NAMES } from "../../../../packages/shared/src/stage.ts";
 import { BUG, icon } from "./icons.ts";
 import { entryHtml, isReel } from "./insert.ts";
 import { playerHtml, reelHtml } from "./reel.ts";
@@ -12,8 +12,8 @@ export function navHtml(on: TabKey | null, unread = 0, inside = false): string {
   return `<nav class="nv${inside ? " in" : ""}" aria-label="主選單"><p><img src="/mark.webp?v=1" alt="">寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span>${t.key === on ? "<i></i>" : ""}</a>`).join("")}</div></nav>`;
 }
 
-export const REEL_TABS: readonly (readonly [ReelTab, string])[] = [["subs", "訂閱"], ["for", "推薦"], ["center", "中心"]];
-const topHtml = (tab: ReelTab) => `<div class="tp">${REEL_TABS.map(([k, t]) => `<button type="button" data-a="tab" data-t="${k}"${k === tab ? ' class="on" aria-current="true"' : ""}>${t}</button>`).join("")}<div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
+/** 最上面：標題卡（佈景第㉙樣，杜杜龍 2026-12-27；分頁在左邊的版面，標題已經在左上角，不重複）、分類、字幕和聲音。 */
+const topHtml = (tab: ReelTab) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p>寰宇行動大學</div><div class="tb">${REEL_TABS.map((k) => `<button type="button" data-a="tab" data-t="${k}"${k === tab ? ' class="on" aria-current="true"' : ""}>${REEL_TAB_NAMES[k]}</button>`).join("")}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
 
 /** 一頁（影片或穿插頁）。 */
 export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));

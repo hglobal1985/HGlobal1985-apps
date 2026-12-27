@@ -34,7 +34,7 @@ export default function CenterPage() {
 |---|---|
 | `useApi<T>(路徑或 null, { fresh, poll, keep })` | 讀。回 `{ data, error, fail, loading, busy, reload }`。路徑不用寫 `/api/v3`。`null`＝先不要抓；`keep`＝換網址時先留著上一份（搜尋、篩選）；`poll`＝每幾秒更新（最少 15） |
 | `useMore<T>(路徑)` | 一頁一頁的清單。伺服器回 `{ items, next }`，下一頁會帶 `?after=next`。回 `{ items, more, loadingMore, … }`，直接給 `<List more={more}>` |
-| `await api<T>("POST", 路徑, 內容)` | 改。失敗會丟 `RequestError`，`errorText(e)` 是可以直接給會員看的一句中文 |
+| `await api<T>("POST", 路徑, 內容)` | 改。失敗會丟 `RequestError`，`errorText(e)` 是可以直接給會員看的一句中文；程式自己出錯的會說「程式出了一點問題」並記到後台，不會說成升級中 |
 | `await mutate(路徑, 舊 => 新, () => api(…))` | 先改畫面再送出；失敗只退回這一次的改動 |
 | `refresh("/centers", "/home")` | 這些開頭的資料重抓（正在看的馬上抓，沒在看的下次進來再抓） |
 | `put(路徑, 資料)`、`peek(路徑)`、`warm(路徑)` | 直接放進去、看看有沒有、先抓好 |
@@ -124,6 +124,7 @@ export default function CenterPage() {
 |---|---|
 | `List` | 超過 30 筆一定用它：`items keyOf render rowHeight columns more empty`。放在 `Screen` 裡跟著整頁捲 |
 | `CardGrid` | 卡片牆：`min={150}` 自動算欄數 |
+| `FillGrid` | 每一排都填滿的卡片牆：張數不夠時卡片變大，右邊不留空（找課的大卡） |
 | `ListRow` `CompactRow` `CourseCard` `MaterialRow` | 一般一列；課程橫的一列；課程卡；教材一列（環形進度） |
 | `Img` | 畫面上每一張圖。`src w ratio`（或 `fill`）`radius fit eager`；`w`＝大約顯示多寬，自動拿剛好的大小 |
 | `Avatar` `PersonName` `PersonRow` `RankBadge` | 頭像；名字＋獎銜＋中心一行；一整列；獎章 |

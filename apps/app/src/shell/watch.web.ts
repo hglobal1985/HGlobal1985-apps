@@ -3,6 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { refreshAll, showingOld, useApi } from "@kit/data";
 import { layers, openWhole, pageHeld } from "@kit/layers";
 import { serverLook, serverVersion } from "@kit/session";
+import type { Boot } from "@shared/boot.ts";
 import type { PreviewInfo } from "@shared/ops.ts";
 import { JUST, lookChanged, onceFor } from "../../stage/run/look.ts";
 import { dock, full } from "./slots.ts";
@@ -62,3 +63,5 @@ export function useOffline(): boolean {
 }
 /** 正在看預覽版（伺服器寫在第一批資料裡）。 */
 export const preview = (): PreviewInfo | null => window.__BOOT__?.preview ?? null;
+/** 有還沒上線的預覽版等他看（只有超級管理員收得到）。 */
+export const fresh = (): Boot["fresh"] => window.__BOOT__?.fresh;

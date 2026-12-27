@@ -60,7 +60,7 @@ test("沒有登入的人：舞台上有記號，簡單畫面就不放「清單�
   assert.match(stageHtml({ feed: { ...feed, items: [...feed.items] }, origin: "https://x", ios: false }), /^<div id="stage" class="sg"/);
 });
 test("沒有內容、第一頁是穿插頁也畫得出來", () => {
-  balanced(stageHtml({ feed: { items: [], cursor: null, tab: "center" }, origin: "https://x", ios: false }));
+  balanced(stageHtml({ feed: { items: [], cursor: null, tab: "tech" }, origin: "https://x", ios: false }));
   for (const e of demoFeed("for", 0, undefined, true).items) balanced(pageHtml(e, 3));
 });
 test("五個分頁：名稱、網址照正本；未讀超過 99 寫 99+；只有一個亮著", () => {
@@ -69,6 +69,12 @@ test("五個分頁：名稱、網址照正本；未讀超過 99 寫 99+；只有
   assert.equal(count(h, 'class="on"'), 1);
   assert.ok(h.includes("<u>99+</u>") && navHtml("me", 0).includes("<u></u>"));
   balanced(h);
+});
+test("最上面：標題卡在分類的上面；分類是訂閱、推薦、營養、美容、高科技，沒有中心", () => {
+  const h = stageHtml({ feed: { items: [], cursor: null, tab: "food" }, origin: "https://x", ios: false });
+  assert.deepEqual([...h.matchAll(/data-a="tab"[^>]*>([^<]+)</g)].map((m) => m[1]), ["訂閱", "推薦", "營養", "美容", "高科技"]);
+  assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb"') && /class="hd">.*寰宇行動大學<\/div>/.test(h));
+  assert.ok(h.includes('data-t="food" class="on"'));
 });
 test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡面的頁放返回", () => {
   for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "play", "course", "list"] as const) balanced(whole({ tab: "find", title: "找課", skeleton }));

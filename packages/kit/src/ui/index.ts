@@ -50,6 +50,7 @@ export { FormBlock } from "./form-block.tsx";
 export { List, type ListProps } from "./list";
 export { SortList, type SortListProps } from "./sort-list.tsx";
 export { CardGrid } from "./card-grid";
+export { FillGrid } from "./fill-grid.tsx";
 export { fromPic, Img, type ImgProps } from "./img";
 export { ImgFallback } from "./img-fallback";
 export { Avatar, type AvatarProps } from "./avatar.tsx";

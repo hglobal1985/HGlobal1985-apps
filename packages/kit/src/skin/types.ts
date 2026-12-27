@@ -2,8 +2,8 @@
  * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/new/05-前台.md「佈景主題」）。
  * 新的一款：照 xmas/ 做一個資料夾、把十六樣填滿，再到 registry.ts 加一行。
  *
- * 一款佈景一共二十八樣，要一起換（杜杜龍 2026-12-27）。這裡是 1～16，其他的在：
- *   ⑯內建瀏覽器首頁 apps/app/stage/guide/<哪一款>.ts　⑰訪客推薦加入會員頁、⑳短影音的四格 apps/app/stage/view/skins.ts
+ * 一款佈景一共二十九樣，要一起換（杜杜龍 2026-12-27）。這裡是 1～16，其他的在：
+ *   ⑯內建瀏覽器首頁 apps/app/stage/guide/<哪一款>.ts　⑰訪客推薦加入會員頁、⑳短影音的四格、㉙短影音最上面的標題卡 apps/app/stage/view/skins.ts
  *   ⑱第三方帳號登入頁 apps/id/src/lib/dress.ts　㉒升級中、沒有網路 apps/learn/src/shell/down.ts
  *   ⑲邀請頁、㉑提示畫面、㉔成就排行榜的抬頭、㉕聊天室、沒有封面時的圖：look.trim（theme/theme.tsx 的 Trims）
  *   ㉓分享預覽圖、㉖桌面圖示、㉗每週報告信、㉘LINE 選單、LINE 卡片的顏色：packages/shared/src/skins/plain.ts，圖用 tools/art/<哪一款>.mjs 產生
@@ -126,8 +126,8 @@ export type NavProps = {
   onTouch?: (tab: NavTab) => void;
   /** bottom 手機底部；side 平板橫式、電腦左側。 */
   place: "bottom" | "side";
-  /** 左側欄下面放的東西（會員名片、設定）。 */
-  foot?: ReactNode;
+  /** 左側欄下面放的東西（會員名片、設定）。左側欄有自己底色的佈景，要把字的顏色交給它。 */
+  foot?: (ink?: string) => ReactNode;
 };
 /** 10 個人頁、「我的」最上面那一塊（資料怎麼來看 apps/app 的 features/me/person-card.tsx）。 */
 export type ProfileProps = {

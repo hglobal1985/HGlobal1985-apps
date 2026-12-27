@@ -82,8 +82,12 @@ export const REEL_KEYS = {
   /** 有字幕就顯示；沒寫＝開。 */
   cc: "reels_cc_on",
 } as const;
-export const REEL_TABS = ["subs", "for", "center"] as const;
+/** 依內容分的三類（杜杜龍 2026-12-27，取代「中心」）：哪些影片算，看後台「短影音設定」寫的詞。 */
+export const REEL_TOPIC_TABS = ["food", "beauty", "tech"] as const;
+export type ReelTopicTab = (typeof REEL_TOPIC_TABS)[number];
+export const REEL_TABS = ["subs", "for", ...REEL_TOPIC_TABS] as const;
 export type ReelTab = (typeof REEL_TABS)[number];
+export const REEL_TAB_NAMES: Record<ReelTab, string> = { subs: "訂閱", for: "推薦", food: "營養", beauty: "美容", tech: "高科技" };
 export type ReelFeed = {
   items: ReelEntry[];
   cursor: string | null;

@@ -17,6 +17,7 @@ import { type Show, reelsOf } from "./items.ts";
 import { openShared } from "./open.ts";
 import { dayClip, freshClip, quickClip } from "./pass.ts";
 import { type Choice, type Pool, poolOf, sharesOf } from "./pool.ts";
+import { aboutOf, isTopicTab } from "./topics.ts";
 import { slotsOf } from "./weave.ts";
 
 /** 一批幾支、一輪排幾支。 */
@@ -36,7 +37,8 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   const now: Line = more ? { ...line } : await draw(c, g, pool, s, mine!, line ?? { tab, round: 0, given: 0, seed: Math.floor(Math.random() * 2 ** 31), mark: "", rest: [] });
 
   const shows: Show[] = shared && "show" in shared ? [shared.show] : [];
-  if (!line && tab !== "center") await opening(c, g, pool, s, now, mine!, shows);
+  if (!line && isTopicTab(tab)) quickly(pool, s, now);
+  else if (!line) await opening(c, g, pool, s, now, mine!, shows);
   const had = new Set(shows.flatMap((x) => ("l" in x ? [x.l.play] : [])));
   while (shows.length < SIZE && now.rest.length) {
     const x = pool.list[now.rest.shift()!];
@@ -94,7 +96,7 @@ async function guestSeen(c: Ctx): Promise<Set<string>> {
 // ───────────── 排一輪 ─────────────
 async function draw(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, mine: Mine, was: Line): Promise<Line> {
   const cat = await c.catalog();
-  const list = visible(cat, pool, g, was.tab, mine);
+  const list = visible(cat, pool, g, s, was.tab, mine);
   const round = was.round + 1;
   const plays = new Set([...mine.seen].flatMap((id) => cat.lessons.get(id)?.play ?? []));
   const seen = new Set(list.filter((x) => plays.has(x.l.play)).map((x) => x.id));
@@ -108,19 +110,16 @@ async function sorted(c: Ctx, pool: Pool, s: ReelRules, list: Choice[], mine: Mi
   // 訂閱的：沒看過的新影片在前面，只稍微打散，同一個系列不連續太多支。
   if (tab === "subs") return spread([...list].sort((a, b) => b.on - a.on), { ...s, zoneRotate: false, randomPct: 15, seriesBalance: 0 }, { seen, rand, limit }).map((x) => x.id);
   const ranked = rankOf(s, list, { interest: interestOf(s, mine.tastes, pool.at, c.ms), pop: popOf(c, pool), seen, now: c.ms, rand: seeded(seed) }) as Choice[];
-  if (tab === "center") return spread(ranked, { ...s, zoneRotate: false }, { seen, rand, limit }).map((x) => x.id);
+  // 營養、美容、高科技：已經照內容挑過了，不再照身分的比例分。
+  if (isTopicTab(tab)) return spread(ranked, { ...s, zoneRotate: false }, { seen, rand, limit }).map((x) => x.id);
   const shares = await sharesOf(c, ranked, await c.settings("topics"), c.viewer?.kind ?? "outsider");
   return (shares ? spread(shares.list, { ...s, zoneRotate: true }, { seen, rand, limit, zones: shares.zones, exact: true }) : spread(ranked, s, { seen, rand, limit, zones: pool.zones })).map((x) => x.id);
 }
 /** 這個分頁、這個人看得到的影片；同一支影片放在好幾門課裡只留一支。 */
-function visible(cat: Catalog, pool: Pool, g: CourseGate, tab: ReelTab, mine: Mine): Choice[] {
-  const ok = tab === "for" ? () => true : tab === "center" ? inCenter(g) : followed(cat, mine.follows);
+function visible(cat: Catalog, pool: Pool, g: CourseGate, s: ReelRules, tab: ReelTab, mine: Mine): Choice[] {
+  const ok = tab === "for" ? () => true : isTopicTab(tab) ? aboutOf(pool, s.topics[tab]) : followed(cat, mine.follows);
   const had = new Set<string>();
   return pool.list.filter((x) => ok(x) && !had.has(x.l.play) && g.reel(x.l) && !!had.add(x.l.play));
-}
-function inCenter(g: CourseGate): (x: Choice) => boolean {
-  const unit = g.viewer?.center?.id;
-  return (x) => !!unit && x.c.hosts.some((h) => h.unit === unit);
 }
 function followed(cat: Catalog, follows: Mine["follows"]): (x: Choice) => boolean {
   const on = new Set(follows.map((f) => `${f.kind}:${f.id}`));
@@ -141,6 +140,12 @@ function popOf(c: Ctx, pool: Pool): ReadonlyMap<string, number> {
 }
 
 // ───────────── 開場 ─────────────
+/** 營養、美容、高科技不放大卡的代表短片（不一定是這一類的）：把可以馬上動的那一支換到最前面。 */
+function quickly(pool: Pool, s: ReelRules, line: Line): void {
+  const first = quickFirst(line.rest.map((i) => pool.list[i]!), (x) => x.l.media?.type === "youtube" && !!quickClip(x.l, s.clipSec, 0));
+  const i = first ? pool.list.indexOf(first) : -1;
+  if (i >= 0) line.rest = [i, ...line.rest.filter((x) => x !== i)];
+}
 /** 最前面放幾支自己主機的短片：一秒多就開始播，後面的 YouTube 趁這段時間在背後準備。keep＝正在看的那一支會留著，少放一支。 */
 async function opening(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, line: Line, mine: Mine, shows: Show[]): Promise<void> {
   const order = line.rest.map((i) => pool.list[i]!);
@@ -149,7 +154,7 @@ async function opening(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, line: Li
   // 這一輪只排了一百多支，有短片的大卡不一定排到：不夠的時候，再從他看得到的全部影片裡找。
   function* near(): Iterable<Choice> {
     yield* order;
-    yield* visible(cat, pool, g, line.tab, mine);
+    yield* visible(cat, pool, g, s, line.tab, mine);
   }
   // 打開的就是別人分享的短片：它已經在第一支了，不要再出現一次；同一支影片的另一段也留到下次。
   const rest = all.filter((k) => !shows.some((x) => "clip" in x && (x.clip.id === k.id || sameVideo(x.clip, k))));

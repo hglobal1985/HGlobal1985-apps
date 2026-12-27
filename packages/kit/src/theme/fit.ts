@@ -47,3 +47,12 @@ export const isBig = (fit: Fit, tablet: boolean): boolean => fit.text >= (tablet
 
 /** 字級和行高乘上倍數（行高取整數，避免一行一行對不齊）。 */
 export const scaled = (n: number, k: number): number => Math.round(n * k * 2) / 2;
+
+/**
+ * 主選單放大幾倍（杜杜龍 2026-12-27：直式手機的比例最好；平板兩側的帽子、返回箭頭、數字太小，電腦整排都太小）。
+ * bar＝整排的高度和圖示、text＝字、pin＝掛在按鈕上的小東西（佈景的裝飾、返回箭頭、未讀數字）：平板、電腦的按鈕比較寬，小東西要再大一點才像手機的比例。
+ */
+export function navFit(fit: Fit, tablet: boolean, desk: boolean): { bar: number; text: number; pin: number } {
+  const more = desk && !tablet ? 1.25 : 1;
+  return { bar: round(fit.ui * more), text: round(fit.text * more), pin: round(fit.ui * more * (tablet || desk ? 1.25 : 1)) };
+}

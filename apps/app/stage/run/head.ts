@@ -9,7 +9,7 @@
  *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
-import { fitOf, isBig } from "../../../../packages/kit/src/theme/fit.ts";
+import { fitOf, isBig, navFit } from "../../../../packages/kit/src/theme/fit.ts";
 import { type Run, skinFor } from "../../../../packages/shared/src/festival.ts";
 import { hearLook } from "./look.ts";
 import { patch } from "./patch.ts";
@@ -92,7 +92,9 @@ root.classList.toggle("e", simple);
 const tablet = touch && Math.min(screen.width, screen.height) >= 600;
 const fit = fitOf({ tablet, simple, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
 root.classList.toggle("b", isBig(fit, tablet));
-for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space]] as const) if (v !== 1) root.style.setProperty(k, String(v));
+// 主選單自己的倍數：電腦整排放大，平板和電腦上的小東西（帽子、返回箭頭、數字）再大一點。和 App 的 theme/nav-fit.ts 同一支計算。
+const menu = navFit(fit, tablet, !touch || matchMedia("(hover: hover) and (pointer: fine)").matches);
+for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space], ["--nb", menu.bar], ["--nt", menu.text], ["--np", menu.pin]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ⑤
 addEventListener("beforeinstallprompt", (e) => {

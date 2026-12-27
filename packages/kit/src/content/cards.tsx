@@ -11,6 +11,7 @@ import { useSession } from "../session/session.ts";
 import type { BigTile } from "../../../shared/src/walk/find.ts";
 import { TILE_LABEL, type Tile } from "../../../shared/src/walk/tile.ts";
 import { clock } from "../../../shared/src/time.ts";
+import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { shadow } from "../theme/tokens.ts";
 import { Avatar } from "../ui/avatar.tsx";
@@ -128,53 +129,67 @@ export function LessonLine({ row, href, where, highlight, ...rest }: Common & { 
 }
 
 const PLACE: Record<BigTile["kind"], string> = { series: "門課程", course: "", brand: "門課程", center: "門課程" };
-/** 系列、只有一門的課、品牌、中心：一張大封面，左下角寫訂閱和點閱。 */
+/**
+ * 系列、只有一門的課、品牌、中心：一張大封面。訂閱和點閱：手機寫在封面左下角；平板、電腦寫在封面下面，
+ * 不蓋住圖上的字，教材數也不切掉（杜杜龍 2026-12-27）。整排只有一張、又很寬時改成左圖右字，圖才不會大到佔滿畫面。
+ */
 export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean }) {
   const { c, sp } = useTheme();
+  const { large } = useLayout();
   const tag = useDayTag()(t.on, t.on);
+  const wide = width >= 600;
   // 有好幾門課的只寫幾門、幾個教材：手機上一行放不下總時數。
   const sub = PLACE[t.kind] && t.courses ? [`${t.courses} ${PLACE[t.kind]}`, amountText(t.lessons, 0)].filter(Boolean).join("・") : amountText(t.lessons, t.minutes);
+  const counts = (ink: string, gold: string) =>
+    t.follows || t.views ? (
+      <>
+        {t.follows ? <Count icon={t.followed ? "notifications" : "notifications-outline"} n={t.follows} ink={t.followed ? gold : ink} label="訂閱" plain={large} /> : null}
+        {t.views ? <Count icon="eye-outline" n={t.views} ink={ink} label="點閱" plain={large} /> : null}
+      </>
+    ) : null;
+  const over = large ? null : counts(c.textOnAccent, c.gold);
   return (
     <Frame href={t.path} label={t.title} {...rest}>
-      <Cover
-        pic={t.pic}
-        title={t.title}
-        tint={t.tint}
-        w={width}
-        eager={eager}
-        logo={t.logo}
-        // 大卡裡有很多門課：最近一場過了不代表整個系列結束，只標還沒開始的。
-        when={tag?.over ? null : tag}
-        stats={
-          t.follows || t.views ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.6)" }}>
-              {t.follows ? <Count icon={t.followed ? "notifications" : "notifications-outline"} n={t.follows} ink={t.followed ? c.gold : c.textOnAccent} label="訂閱" /> : null}
-              {t.views ? <Count icon="eye-outline" n={t.views} ink={c.textOnAccent} label="點閱" /> : null}
-            </View>
-          ) : null
-        }
-      />
-      <View style={{ padding: sp(12), gap: 2, paddingRight: rest.action ? sp(46) : sp(12) }}>
-        <Text variant="headline" lines={3}>
-          {t.title}
-        </Text>
-        {sub ? (
-          <Text variant="caption" tone="muted" lines={1}>
-            {sub}
+      <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
+        <View style={wide ? { width: "44%" } : null}>
+          <Cover
+            pic={t.pic}
+            title={t.title}
+            tint={t.tint}
+            w={wide ? width * 0.44 : width}
+            eager={eager}
+            logo={t.logo}
+            // 大卡裡有很多門課：最近一場過了不代表整個系列結束，只標還沒開始的。
+            when={tag?.over ? null : tag}
+            stats={over ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.6)" }}>{over}</View> : null}
+          />
+        </View>
+        <View style={{ flex: wide ? 1 : undefined, minWidth: 0, justifyContent: wide ? "center" : undefined, padding: sp(12), gap: 2, paddingRight: rest.action ? sp(46) : sp(12) }}>
+          <Text variant="headline" lines={3}>
+            {t.title}
           </Text>
-        ) : null}
+          {sub ? (
+            <Text variant="caption" tone="muted" lines={large ? 3 : 1}>
+              {sub}
+            </Text>
+          ) : null}
+          {large && (t.follows || t.views) ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(12), paddingTop: 2 }}>{counts(c.textMuted, c.accentText)}</View> : null}
+        </View>
       </View>
     </Frame>
   );
 }
-const Count = ({ icon, n, ink, label }: { icon: IconName; n: number; ink: string; label: string }) => (
-  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }} aria-label={`${label} ${n}`}>
-    <Icon name={icon} size={15} color={ink} />
-    <Text variant="tiny" fixed style={{ color: ink }}>
-      {count(n)}
-    </Text>
-  </View>
-);
+/** plain＝寫在卡片裡（跟著字體放大）；不然是疊在封面上的小字（固定大小）。 */
+function Count({ icon, n, ink, label, plain }: { icon: IconName; n: number; ink: string; label: string; plain?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: plain ? 5 : 3 }} aria-label={`${label} ${n}`}>
+      <Icon name={icon} size={plain ? 17 : 15} color={ink} />
+      <Text variant={plain ? "caption" : "tiny"} fixed={!plain} style={{ color: ink }}>
+        {count(n)}
+      </Text>
+    </View>
+  );
+}
 
 const KIND_ICON: Partial<Record<Tile["kind"], IconName>> = { person: "person", file: "document-text-outline", photo: "image-outline", recipe: "restaurant-outline", center: "business-outline" };
 /** 清單、搜尋結果、最近看過：什麼內容都是這一種長相。 */

@@ -3,17 +3,17 @@
  * Cloudflare 的東西由 src/index.ts 接進來；測試和本機直接用這裡的 App。
  */
 import type { At, Boot, ExecutionContext, QueueBatch } from "../shared.ts";
-import { SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper, runsOf } from "../shared.ts";
+import { BROKEN_MSG, SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper, runsOf } from "../shared.ts";
 import type { Deps } from "./base.ts";
 import { type Crons, knowCrons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
 import { type Domain, knowDomains } from "./domain.ts";
 import type { Env } from "./env.ts";
 import { holdIt } from "./hold.ts";
-import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
+import { HttpError, busy, centralError, errorResponse, fail, json, notFound, passing } from "./http.ts";
 import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./jobs.ts";
 import { logError, saveError } from "./log.ts";
-import { previewOf, switching } from "./preview.ts";
+import { previewNow, previewOf, said, switching } from "./preview.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
 import { knowSelf } from "./self.ts";
 import { loadSession } from "./session.ts";
@@ -103,7 +103,8 @@ export class App {
       if (known) res = errorResponse(known);
       else {
         c.after(logError(c, `${req.method} ${path.replace(/[\w-]{12,}/g, "…")}`, e, { who: c.real?.id ?? "", version: env.GIT_SHA ?? "" }), "記錄錯誤");
-        res = json({ error: { code: "error", message: UPGRADING_MSG } }, 500);
+        // 資料庫那一刻斷線、太忙：等一下就好；其他的是程式寫錯，老實說。
+        res = passing(e) ? errorResponse(new HttpError(503, "busy", UPGRADING_MSG)) : json({ error: { code: "error", message: BROKEN_MSG } }, 500);
       }
     }
     return finish(c, res, from);
@@ -148,7 +149,8 @@ export class App {
       );
     const [front, festivals, look] = await Promise.all([this.front(c), c.settings("festivals"), this.o.look?.(c), take(firstData(path, search))]);
     const preview = previewOf(c);
-    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}) };
+    const pre = !preview && isSuper(c.viewer) && !c.viewer?.viewAs ? await previewNow(c.env) : null;
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}), ...(pre ? { fresh: { id: pre.id, note: said(pre.note) } } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

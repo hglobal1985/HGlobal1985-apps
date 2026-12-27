@@ -36,6 +36,7 @@ test("每一款節日佈景：桌面圖示、預覽圖、LINE 選單、信的橫
     // LINE 的選單底圖最多 1 MB。
     for (const name of ["line-menu.png", "line-menu-bound.png"]) assert.ok(readFileSync(join(PUBLIC, `skins/${id}/${name}`)).length < 1_000_000);
     assert.ok(STAGE_SKINS[id as keyof typeof STAGE_SKINS], "短影音和先畫的外框也要有這一款");
+    assert.ok(STAGE_SKINS[id as keyof typeof STAGE_SKINS]!.css.includes(`[data-skin=${id}] .hd{`), "短影音最上面的標題卡也要換（第㉙樣）");
     assert.ok(offlinePage().includes(`[data-skin="${id}"]`), "升級中、沒有網路的頁也要有這一款");
   }
 });

@@ -23,6 +23,7 @@ import { seedCovers } from "./demo-covers.ts";
 import { seedDepot } from "./demo-depot.ts";
 import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { seedStats } from "./demo-stats.ts";
+import { seedOrders } from "./demo-orders.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
 import { seedPreviews } from "./demo-previews.ts";
@@ -89,7 +90,7 @@ export async function startDev(o: DevOptions) {
   if (!o.data) await demoChat(env, { roster, id }, exec);
   if (!o.data) await seedStats(env, exec, { roster, id });
   if (!o.data) await seedMe(env);
-  if (!o.data) await seedTalk(env), await seedDepot(env);
+  if (!o.data) await seedTalk(env), await seedDepot(env), await seedOrders(env);
   const dist = o.dist ?? join(ROOT, "dist");
   env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
 

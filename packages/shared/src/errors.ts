@@ -2,6 +2,8 @@
 export const UPGRADING_TITLE = "網站正在升級中";
 export const UPGRADING_HINT = "請3分鐘後再試";
 export const UPGRADING_MSG = `${UPGRADING_TITLE}，${UPGRADING_HINT}`;
+/** 程式自己出錯時說的（杜杜龍 2026-12-27）：不可以說成「網站正在升級中」，他會以為等一下就好。同時記到後台「系統健康」。 */
+export const BROKEN_MSG = "程式出了一點問題，這次沒有完成。已經記下來了，請再試一次";
 export const OFFLINE_MSG = "目前沒有連上網路，請檢查網路後再試";
 
 /** 伺服器回的錯誤長這樣：{ error: { code, message } }。 */

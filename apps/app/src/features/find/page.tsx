@@ -1,6 +1,6 @@
 /** 找課：上面一個框找全站，下面分色的標題列。網址 ?q= 可以分享；?head= 展開那一列；?by=&value= 依類別；?tab=people 人物。 */
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Activity, useEffect, useRef, useState, type RefObject } from "react";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { Activity, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ScrollViewInstance } from "react-native";
 import { refresh } from "@kit/data";
 import { go } from "@kit/layers";
@@ -11,7 +11,7 @@ import { useAgain, useAway } from "@/shell/again.ts";
 import { Bell } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
 import { Browse, headOf } from "./browse.tsx";
-import { keepTyped, lastTyped, typed } from "./memory.ts";
+import { comeFind, keepTyped, lastTyped, leaveFind, shutHeads, typed } from "./memory.ts";
 import { Results } from "./results.tsx";
 import { Talk } from "./talk.tsx";
 
@@ -33,8 +33,15 @@ export default still(function FindPage() {
     box.current?.scrollTo({ y: 0, animated: false });
   };
   useAway("find", !!over || !!q);
-  useAgain("find", () => (over ? go("/find", "replace") : q ? type("") : box.current?.scrollTo({ y: 0, animated: true })));
-  // 蓋在上面的時候，底下的找課頁留著：按返回會停在剛剛那個位置。
+  useAgain("find", () => (over ? go("/find", "replace") : q ? type("") : (shutHeads(), box.current?.scrollTo({ y: 0, animated: true }))));
+  // 人在這一頁（沒有被人物、依類別那兩頁蓋住）。
+  const here = useIsFocused() && !over;
+  useLayoutEffect(() => {
+    if (!here) return;
+    if (comeFind()) box.current?.scrollTo({ y: 0, animated: false });
+    return leaveFind;
+  }, [here]);
+  // 蓋在上面的時候，底下的找課頁留著：按返回馬上就有畫面。
   return (
     <>
       <Activity mode={over ? "hidden" : "visible"}>
@@ -82,7 +89,7 @@ function Find({ q, type, box }: { q: string; type: (v: string) => void; box: Ref
       ) : slow ? (
         <Results q={slow} onWord={type} />
       ) : (
-        <Browse head={headOf(head)} onWord={type} onPick={() => setPick(true)} onTalk={talk} />
+        <Browse head={headOf(head)} onJump={() => router.setParams({ head: undefined })} onWord={type} onPick={() => setPick(true)} onTalk={talk} />
       )}
       {pick ? <PickSheet onClose={() => setPick(false)} /> : null}
     </Screen>

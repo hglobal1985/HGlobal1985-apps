@@ -3,11 +3,13 @@ import { takeEvents } from "./events.ts";
 import { reelsFeed } from "./feed.ts";
 import { frameImage, prepareFrame } from "./frames.ts";
 import { answerTip, neverPage, statsPage, weighLesson } from "./stats.ts";
+import { topicCount } from "./topics.ts";
 
 export const routes: Routes = [
   get("/reels/feed", "guest", reelsFeed),
   post("/reels/events", "guest", takeEvents, { calm: true }),
   post("/reels/frame", "guest", prepareFrame, { calm: true }),
+  get("/admin/reel-topics", "super", topicCount),
   get("/admin/reels-stats", "super", statsPage),
   get("/admin/reels-stats/never", "super", neverPage),
   post("/admin/reels-stats/tip", "super", answerTip),

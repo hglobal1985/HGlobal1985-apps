@@ -78,7 +78,7 @@ test("第一批：每一種身分只看得到自己可以看的；數字、頭�
   assert.deepEqual((await slide(w, "consumer", 40)).filter(isReel).filter((r) => r.owner.id === "s-night"), []);
 });
 
-test("看過的排到後面；喜歡的系列多一點；訂閱、中心分頁只放那些", async () => {
+test("看過的排到後面；喜歡的系列多一點；訂閱的分頁只放那些", async () => {
   const w = await world();
   await more(w, 40);
   const first = reels(await feed(w, "partner"));
@@ -91,9 +91,29 @@ test("看過的排到後面；喜歡的系列多一點；訂閱、中心分頁�
   assert.deepEqual((await feed(w, "partner", "tab=subs")).items, []);
   await w.as("partner").post("/follow", { kind: "series", id: "s-short", on: true });
   assert.ok((await slide(w, "partner", 12, "tab=subs")).filter(isReel).every((r) => r.owner.id === "s-short" && r.owner.subscribed));
-  const mine = (await slide(w, "partner", 6, "tab=center")).filter(isReel);
-  assert.ok(mine.length && mine.every((r) => ["l-class1", "l-inv1"].includes(r.lessonId!)), mine.map((r) => r.lessonId).join());
-  assert.deepEqual((await feed(w, "guest", "tab=center")).cursor, null);
+});
+
+test("營養、美容、高科技：照後台寫的詞挑，看不到的照樣不出現；以前的「中心」分頁改給推薦", async () => {
+  const w = await world();
+  const cat = (await w.as("super").get("/admin/reel-topics?words=")).body;
+  assert.deepEqual(cat, { n: 0, eg: [] });
+  // 示範品牌的影片名稱沒有這些詞，靠品牌的名字找得到。
+  const brand = w.one("SELECT b.name FROM brands b JOIN course_brands x ON x.brand_id = b.id JOIN lessons l ON l.course_id = x.course_id WHERE l.id = 'l-b1'").name as string;
+  const was = (await w.as("super").get("/admin/settings/reels-settings")).body;
+  const topics = { ...was.value.topics, tech: [brand, "從一個決定"] };
+  assert.equal((await w.as("super").put("/admin/settings/reels-settings", { change: { ...was.value, topics }, ver: was.ver })).status, 200);
+  w.env.MEMORY!.versionsAt = 0;
+  assert.ok((await w.as("super").get(`/admin/reel-topics?words=${encodeURIComponent(topics.tech.join(","))}`)).body.n >= 2);
+  const tech = await feed(w, "partner", "tab=tech");
+  assert.equal(tech.tab, "tech");
+  const got = new Set((await slide(w, "partner", 12, "tab=tech")).filter(isReel).map((r) => r.lessonId));
+  assert.ok(got.has("l-b1") && got.has("l-n1"), [...got].join());
+  assert.ok(!got.has("l-s1") && !got.has("l-h1"), "不是這一類的不可以混進來");
+  // 訪客看不到品牌和那個系列：空的，不可以拿別的湊。
+  const no = await feed(w, "guest", "tab=tech");
+  assert.deepEqual([no.items.filter(isReel), no.cursor], [[], null]);
+  assert.equal((await feed(w, "partner", "tab=center")).tab, "for");
+  assert.equal((await w.as("partner").get("/admin/reel-topics?words=a")).status, 403);
 });
 
 test("訪客看過的記在他的手機：下次打開先給沒看過的", async () => {
