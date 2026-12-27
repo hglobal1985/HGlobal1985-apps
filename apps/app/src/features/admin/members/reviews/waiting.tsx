@@ -91,8 +91,8 @@ function One({ a, on, onPick, onOk, onBack }: { a: Ask; on: boolean; onPick: () 
       <View style={{ gap: sp(4) }}>
         {hintsOf(a).map((h) => (
           <View key={h.text} style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
-            <Icon name={HINT[h.tone].icon} size={16} color={h.tone === "good" ? c.accentText : h.tone === "warn" ? c.warning : c.textMuted} />
-            <Text variant="callout" tone={h.tone === "warn" ? "warning" : h.tone === "good" ? "accent" : "muted"} style={{ flex: 1 }}>
+            <Icon name={HINT[h.tone].icon} size={16} color={h.tone === "good" ? c.success : h.tone === "warn" ? c.warning : c.textMuted} />
+            <Text variant="callout" tone={h.tone === "warn" ? "warning" : h.tone === "good" ? "success" : "muted"} style={{ flex: 1 }}>
               {h.text}
             </Text>
           </View>

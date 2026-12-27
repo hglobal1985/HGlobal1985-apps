@@ -80,9 +80,9 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
     </CardRow>
   );
   const shelves = [
-    ...(more.length && !simple ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "green", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
+    ...(more.length && !simple ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "main", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
     ...(d.soon.length ? [shelf("soon", "快要開始的活動", "ph-calendar-dots-fill", "red", "/find?head=courses", cards(d.soon))] : []),
-    ...(d.fresh.length && !simple ? [shelf("fresh", "新上架", "ph-sparkle-fill", "green", "/find?head=courses", cards(d.fresh))] : []),
+    ...(d.fresh.length && !simple ? [shelf("fresh", "新上架", "ph-sparkle-fill", "main", "/find?head=courses", cards(d.fresh))] : []),
   ];
   return (
     <>

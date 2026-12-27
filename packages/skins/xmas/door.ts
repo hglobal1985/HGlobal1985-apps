@@ -21,7 +21,7 @@ export const DOOR = {
   css: `:root{color-scheme:dark;--bg:#10273F;--card:#17324A;--soft:#1D3C57;--line:#4A6C89;--text:#FFFFFF;--dim:#D5E3EE;--main:#C8303B;--link:#FFE08A;--red:#FFB4AE}
 html{background:#10273F}body{background:linear-gradient(#0B1B30,#1B4059 62%,#28587A) fixed;min-height:100vh}
 main{position:relative;z-index:1;padding-bottom:170px}main.wide{padding-bottom:28px}
-.btn.red{background:#B3261E;border-color:#B3261E}.btn:not(.plain):not(.line):not(.apple):not(.google){box-shadow:0 0 0 3px #ffffff2e}
+.btn:not(.plain):not(.line):not(.apple):not(.google){box-shadow:0 0 0 3px #ffffff2e}
 .xf,.xs{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}.xf>b{position:absolute;top:0;color:#DCEAF5}.xf>b:nth-child(3n+1){background:#fff;border-radius:50%;transform:translateY(-40px)}.xf svg,.xs svg{display:block;overflow:visible}
 .xs:before{content:"";position:absolute;left:0;right:0;top:0;height:${LIGHTS.h}px;background:url("${LIGHTS.src}") 0 0/${LIGHTS.w}px ${LIGHTS.h}px repeat-x}
 .xs>*{position:absolute;display:block;text-decoration:none;font-style:normal;quotes:none}.xs>i{left:0;right:0;top:0;height:90px}.xs>u{right:22px;top:34px;width:62px;height:62px}

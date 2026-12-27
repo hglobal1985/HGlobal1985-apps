@@ -86,7 +86,7 @@ function DoingCard({ d }: { d: Doing }) {
   const words = [`${d.done} / ${d.total}`, d.note, d.bad ? `${d.bad} 件停下來了` : ""].filter(Boolean).join("・");
   return (
     <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
-      <Badge t={{ icon: d.bad ? "ph-warning-fill" : "ph-arrows-clockwise-bold", tint: d.bad ? "red" : "green" }} />
+      <Badge t={{ icon: d.bad ? "ph-warning-fill" : "ph-arrows-clockwise-bold", tint: d.bad ? "red" : "main" }} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <Text bold lines={1}>
           {d.label}

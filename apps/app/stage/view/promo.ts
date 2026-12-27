@@ -39,7 +39,7 @@ export const PROMO_CSS = `
 .tr2 span{font-weight:700;font-size:calc(var(--l)*var(--R));line-height:calc(.54*var(--R));white-space:nowrap}
 .pm h2{margin:0;left:0;right:0;top:max(calc(var(--st) + var(--hb) + var(--rt) + 54px),calc((var(--st) + var(--hb) + var(--rt) + 54px + var(--t0) - 58*var(--tk))/2));font-size:calc(34*var(--tk)*var(--k));line-height:1.3;font-weight:900}
 .go2{left:0;right:0;bottom:10px;color:#fff;font-weight:700}
-.go2 button{width:76%;max-width:380px;height:var(--bh);border-radius:var(--bh);background:#0C603C;font-size:calc(21px*var(--k));font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+.go2 button{width:76%;max-width:380px;height:var(--bh);border-radius:var(--bh);background:var(--m);font-size:calc(21px*var(--k));font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
 .go2 button:active{transform:scale(.96)}
 .go2 button svg{width:calc(22px*var(--k));height:calc(22px*var(--k))}
 .go2 small{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:6px;font-size:calc(13px*var(--k));line-height:18px}

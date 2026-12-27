@@ -2,6 +2,10 @@
  * 全站的顏色、字級、間距、圓角、陰影、動畫時間、上下層級。
  * 名稱沿用《寰宇生態系統一設計規範 2.0》（packages/ui/src/theme/tokens.ts），數值加上「經典校園」樣品裡用到的。
  * 畫面不可以自己寫色碼：一律 `const { c } = useTheme()`。
+ *
+ * 這裡的 light、dark 是經典校園；別款佈景只填主色，其他由 packages/skins/palette.ts 照這幾個名字算出一整套（杜杜龍 2026-12-27）。
+ * 挑名字看「意思」，不要看現在是什麼顏色：跟著主色換的用 accent…、heading、cover；
+ * 「成功、正常、上線中」用 success，警告用 warning，危險用 danger——這三種每一款佈景都一樣。
  */
 export const light = {
   background: "#F8F6EF",
@@ -11,9 +15,16 @@ export const light = {
   text: "#1D2A22",
   textMuted: "#5D6B62",
   textOnAccent: "#FFFFFF",
+  /** 主色：主要按鈕、選中的膠囊、開關、進度條、選中的框。 */
   accent: "#0C603C",
+  /** 主色的淡底，和放在上面（也放在一般底色上）的字、圖示、連結。 */
   accentSoft: "#E7F1EA",
   accentText: "#0C603C",
+  /** 分區標題的字、圖示和下面那條線。 */
+  heading: "#2B8347",
+  /** 沒有圖的課程用的文字封面（沒有另外挑顏色的）：底、字。 */
+  cover: "#DCE8D2",
+  coverInk: "#47704F",
   warning: "#A86408",
   warningSoft: "#FDF0E3",
   danger: "#B3261E",
@@ -56,6 +67,9 @@ export const dark: Colors = {
   accent: "#2F8A5B",
   accentSoft: "#1D3226",
   accentText: "#5DB383",
+  heading: "#5DB383",
+  cover: "#24362A",
+  coverInk: "#8CC4A0",
   warning: "#F2C063",
   warningSoft: "#3A2E17",
   danger: "#E5534B",
@@ -126,7 +140,7 @@ export const chatDark: ChatPaint = {
 /** 聊天裡固定的幾個顏色：送出鈕、長按選單、釘選記號、搜尋到的字、傳不出去的驚嘆號。 */
 export const chatMark = { /** 官方標誌自己的白底，每一款佈景都一樣。 */ logo: "#FFFFFF", send: "#3478F6", menu: "#2B2B2B", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
 
-/** 管理中心固定一套安靜好讀的樣子，不跟著佈景變（樣品 admin.css）。 */
+/** 管理中心的底色固定一套，安靜好讀（樣品 admin.css）；按鈕、膠囊、開關、連結跟著佈景的主色換（theme.tsx 的 adminLook，杜杜龍 2026-12-27）。 */
 export const adminLight: Partial<Colors> = {
   background: "#F2F4F0",
   surfaceMuted: "#F2F4F0",
@@ -139,8 +153,10 @@ export const adminLight: Partial<Colors> = {
   track: "#E3E8E2",
 };
 export const adminDark: Partial<Colors> = { background: "#101312", surfaceMuted: "#252A29" };
+/** 管理中心跟著佈景換的只有「主色」這一組；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
+export const ADMIN_FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk"] as const;
 
-/** 找課八個分區、管理中心八個房間用的顏色（淺色／深色）。後台可以換顏色的分區，用伺服器給的值。 */
+/** 找課八個分區、管理中心八個房間用的顏色（淺色／深色）：靠顏色認地方，每一款佈景都一樣。後台可以換顏色的分區，用伺服器給的值。 */
 export const tints = {
   green: ["#2B8347", "#5DB383"],
   red: ["#C62828", "#E5736B"],
@@ -150,11 +166,11 @@ export const tints = {
   teal: ["#118A78", "#4CBBAA"],
   gray: ["#5F6B63", "#A6ADAB"],
 } as const;
-export type Tint = keyof typeof tints;
+/** main＝不是固定分區的：用佈景的 heading。 */
+export type Tint = keyof typeof tints | "main";
 
-/** 沒有圖的課程用文字封面：名稱是課程資料裡的 tint，[底色, 字色] 淺色、深色各一組。 */
+/** 沒有圖的課程用文字封面：名稱是課程資料裡的 tint，[底色, 字色] 淺色、深色各一組。不在這裡面的（沒有挑過的都是 sage）用佈景的 cover、coverInk。 */
 export const covers: Record<string, readonly [light: readonly [string, string], dark: readonly [string, string]]> = {
-  sage: [["#DCE8D2", "#47704F"], ["#24362A", "#8CC4A0"]],
   rose: [["#F3DCDD", "#8E4250"], ["#3D2729", "#F0B7BE"]],
   gold: [["#F3E6C4", "#7D5A12"], ["#3B3220", "#EBCB7E"]],
   blue: [["#D8E4F2", "#2F5687"], ["#1F2D3D", "#A9C6EC"]],
@@ -185,16 +201,16 @@ export const type = {
 } as const;
 export type TypeName = keyof typeof type;
 
-/** 陰影（網頁和 App 都用 boxShadow）。 */
+/** 陰影（網頁和 App 都用 boxShadow）。中性的灰黑，不帶色調：哪一款佈景都合。 */
 export const shadow = {
   none: undefined,
-  bar: "0px 1px 0px rgba(29,42,34,0.10), 0px 3px 10px rgba(29,42,34,0.05)",
-  card: "0px 1px 2px rgba(23,33,27,0.05), 0px 6px 18px rgba(23,33,27,0.06)",
-  float: "0px 2px 6px rgba(23,33,27,0.14), 0px 10px 26px rgba(23,33,27,0.18)",
+  bar: "0px 1px 0px rgba(35,35,35,0.10), 0px 3px 10px rgba(35,35,35,0.05)",
+  card: "0px 1px 2px rgba(28,28,28,0.05), 0px 6px 18px rgba(28,28,28,0.06)",
+  float: "0px 2px 6px rgba(28,28,28,0.14), 0px 10px 26px rgba(28,28,28,0.18)",
   sheet: "0px -12px 40px rgba(0,0,0,0.28)",
   /** 拖起來、浮在手指下面的東西。 */
-  lift: "0px 18px 40px rgba(23,33,27,0.27)",
-  nav: "0px -3px 12px rgba(29,42,34,0.15)",
+  lift: "0px 18px 40px rgba(28,28,28,0.27)",
+  nav: "0px -3px 12px rgba(35,35,35,0.15)",
 } as const;
 export type Shadow = keyof typeof shadow;
 

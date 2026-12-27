@@ -101,7 +101,7 @@ function Tile({ p, m, on, onPress }: { p: StatsPage; m: Metric; on: boolean; onP
             {m.unit}
           </Text>
         </Text>
-        <Text variant="tiny" bold={change?.up === true} tone={change?.up === true ? "accent" : "muted"} lines={1}>
+        <Text variant="tiny" bold={change?.up === true} tone={change?.up === true ? "success" : "muted"} lines={1}>
           {under || " "}
         </Text>
       </View>

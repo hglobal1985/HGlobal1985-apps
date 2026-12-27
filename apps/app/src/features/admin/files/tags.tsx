@@ -111,7 +111,7 @@ function Asks({ boss }: { boss: boolean }) {
       {done.length ? (
         <Fold title="決定過的申請" count={done.length}>
           {done.map((x) => (
-            <ListRow key={x.id} dense title={`${KIND_WORD[x.kind]}「${x.name}」`} subtitle={`${x.by.name}・${agoText(x.at)}`} right={<Text variant="callout" tone={x.state === "ok" ? "accent" : "muted"}>{x.state === "ok" ? "新增了" : "沒有新增"}</Text>} />
+            <ListRow key={x.id} dense title={`${KIND_WORD[x.kind]}「${x.name}」`} subtitle={`${x.by.name}・${agoText(x.at)}`} right={<Text variant="callout" tone={x.state === "ok" ? "success" : "muted"}>{x.state === "ok" ? "新增了" : "沒有新增"}</Text>} />
           ))}
         </Fold>
       ) : null}

@@ -9,27 +9,20 @@ import { autoDown } from "../auto/down.ts";
 import { autoGuide } from "../auto/guide.ts";
 import { autoStage } from "../auto/stage.ts";
 import { bootEntry } from "../boot.mjs";
-import { COLORS, type SkinColors } from "../colors.ts";
+import { COLORS } from "../colors.ts";
 import { debts } from "../debt.mjs";
+import { contrast, dye } from "../palette.ts";
 import { debtOf, SLOTS } from "../slots.ts";
 import { DONE as XMAS } from "../xmas/done.ts";
 
-const SEA: SkinColors = {
-  light: { background: "#F1F8FA", border: "#CFE3E8", navBar: "#0E5A6B" },
-  dark: { background: "#0B1518", border: "#2A4148", navBar: "#0A4350" },
-  sky: ["#07303A", "#0E5A6B", "#2E8FA3"],
-  hills: ["#1F7285", "#0E4A58"],
-  spark: "#FFD27A",
-  plain: { main: "#0E5A6B", ink: "#12343C", line: "#CFE3E8", back: "#F1F8FA" },
-};
-/** 兩個顏色的對比（白字壓在上面看不看得清楚）。 */
-const light = (hex: string): number => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
-const onWhite = (hex: string): number => 1.05 / (light(hex) + 0.05);
+/** 新的一款最少要填的就是這樣：一個主色。 */
+const SEA = dye({ main: { light: "#0E5A6B", dark: "#2E8FA3" } });
+const onWhite = (hex: string): number => contrast(hex, "#FFFFFF");
 
 test("只有顏色的一款：短影音外框、選單、標題卡、推薦加入頁、登入頁、升級頁、引導頁都有自己的顏色", () => {
   const { css, files } = autoStage("sea", SEA);
   assert.deepEqual(files, {});
-  for (const part of [".nv{", ".s[data-skin=sea] .nv{", ".sh{", ".hd{", ".pg.gd{", ".nt{", ".pm{", ".go2 button{", ".sg.lt .tb{"]) assert.ok(css.includes(part), `少了 ${part}`);
+  for (const part of [".nv u{", ".s[data-skin=sea] .nv{", ".pg.gd{", ".nt{", ".pm{", ".go2 button{", ".sg.lt .tb{"]) assert.ok(css.includes(part), `少了 ${part}`);
   assert.match(css, /\.s\[data-skin=sea\] \.nv\{--ink:[^}]*background:/);
   const door = autoDoor(SEA);
   assert.ok(door.css.includes(SEA.sky[0]) && !/ style=/.test(door.html), "登入頁不准在標籤裡直接寫樣式");

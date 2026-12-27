@@ -76,7 +76,7 @@ function Bound({ who }: { who: string }) {
   return (
     <Card gap={14}>
       <View style={{ alignItems: "center", gap: sp(8), paddingVertical: sp(8) }}>
-        <Icon name="checkmark-circle" size={64} color={c.accent} />
+        <Icon name="checkmark-circle" size={64} color={c.success} />
         <Text variant="title" center>{`LINE 帳號${who}綁好了`}</Text>
       </View>
       <Text center>{mine?.can === "no" ? `雲端檔案開放給「${mine.minRank}」以上的會員；到了那個獎銜，用 LINE 傳的東西就會自動存進來。` : "回到 LINE，把照片、影片、檔案或網址傳給官方帳號，就會自動存進你的雲端檔案。剛才先傳的也會一起存。"}</Text>

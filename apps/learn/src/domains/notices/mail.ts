@@ -56,18 +56,20 @@ export async function mailsOf(b: Base, members: string[]): Promise<Map<string, s
 // ───────── 版型：米色底、寬 600、手機滿版，全站的信都用這一份 ─────────
 /** 平常的樣子；過節時每週學習報告換成那一款的（杜杜龍 2026-12-27）。 */
 const PLAIN_MAIL = PLAIN.classic;
+/** 信紙上的字和線：標題、內文、第二行、備註、橘色小註、分隔線、外框。每一款都一樣，信箱改不了顏色，要深到看得清楚；跟著佈景換的只有 look 那幾個。 */
+export const PAPER = { ink: "#1b2a22", text: "#3b463f", soft: "#55605a", dim: "#7a7f78", note: "#b5651d", line: "#eeebe0", edge: "#e3e0d5" } as const; // 規矩例外：信紙上固定的灰字和線
 export const mailButton = (label: string, href: string, look: PlainLook = PLAIN_MAIL): string =>
   `<a href="${esc(href)}" style="display:inline-block;background:${look.main};color:#ffffff;text-decoration:none;font-weight:700;font-size:17px;line-height:1.3;padding:13px 24px;border-radius:12px">${esc(label)}</a>`;
-export const mailBox = (inner: string): string => `<div style="background:#ffffff;border:1px solid #e3e0d5;border-radius:14px;padding:18px;margin:0 0 14px">${inner}</div>`;
+export const mailBox = (inner: string): string => `<div style="background:#ffffff;border:1px solid ${PAPER.edge};border-radius:14px;padding:18px;margin:0 0 14px">${inner}</div>`;
 export function mailFrame(inner: string, footer: string, skin: SkinId = "classic"): string {
   const look = PLAIN[skin];
   const top = look.top ? `<img src="${SITES.learn}/skins/${skin}/${look.top}?v=1" width="572" alt="" style="display:block;width:100%;height:auto;border-radius:14px;margin:0 0 14px">\n` : "";
   return `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:${look.back};font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:#1b2a22">
+<body style="margin:0;background:${look.back};font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;color:${PAPER.ink}">
 <div style="max-width:600px;margin:0 auto;padding:20px 14px 28px">
 <div style="font-size:16px;font-weight:800;color:${look.main};padding:2px 4px 14px"><img src="${SITES.learn}${skinFile(skin, "icon-192.png")}" width="28" height="28" alt="" style="vertical-align:middle;border-radius:7px;margin-right:8px">寰宇行動大學</div>
 ${top}${inner}
-<div style="font-size:13px;line-height:1.7;color:#7a7f78;padding:10px 4px 0">${footer}</div>
+<div style="font-size:13px;line-height:1.7;color:${PAPER.dim};padding:10px 4px 0">${footer}</div>
 </div></body></html>`;
 }
 const foot = `<p style="margin:0">${esc(MAIL_FOOTER)}</p>`;
@@ -82,8 +84,8 @@ export function noticeMail(list: Line[]): Mail {
     html: mailFrame(
       list
         .map((n) =>
-          mailBox(`<div style="font-size:19px;line-height:1.5;font-weight:700;color:#1b2a22">${esc(n.title)}</div>
-${n.body ? `<div style="font-size:16px;line-height:1.7;color:#3b463f;margin-top:8px">${esc(n.body).replace(/\n/g, "<br>")}</div>` : ""}
+          mailBox(`<div style="font-size:19px;line-height:1.5;font-weight:700;color:${PAPER.ink}">${esc(n.title)}</div>
+${n.body ? `<div style="font-size:16px;line-height:1.7;color:${PAPER.text};margin-top:8px">${esc(n.body).replace(/\n/g, "<br>")}</div>` : ""}
 <div style="margin-top:16px">${mailButton("查看詳情", siteUrl(n.link))}</div>`),
         )
         .join(""),
@@ -104,12 +106,12 @@ export function digestMail(todo: Line | null, items: (Line & { n: number })[]): 
       .filter(Boolean)
       .join("\n\n"),
     html: mailFrame(
-      `${todo ? mailBox(`<div style="font-size:19px;font-weight:700">${esc(todo.title)}</div><div style="font-size:16px;color:#3b463f;margin:8px 0 16px">${esc(todo.body)}</div>${mailButton("打開待辦", siteUrl(todo.link))}`) : ""}
+      `${todo ? mailBox(`<div style="font-size:19px;font-weight:700">${esc(todo.title)}</div><div style="font-size:16px;color:${PAPER.text};margin:8px 0 16px">${esc(todo.body)}</div>${mailButton("打開待辦", siteUrl(todo.link))}`) : ""}
 ${
   items.length
     ? mailBox(
         `<div style="font-size:19px;font-weight:700;margin-bottom:10px">新通知</div>${items
-          .map((n) => `<div style="padding:10px 0;border-top:1px solid #eeebe0"><a href="${esc(siteUrl(n.link))}" style="font-size:17px;font-weight:700;color:#0c603c;text-decoration:none">${esc(n.title)}</a><span style="color:#7a7f78">${times(n.n)}</span>${n.body ? `<div style="font-size:15px;line-height:1.6;color:#55605a;margin-top:2px">${esc(n.body.slice(0, 120))}</div>` : ""}</div>`)
+          .map((n) => `<div style="padding:10px 0;border-top:1px solid ${PAPER.line}"><a href="${esc(siteUrl(n.link))}" style="font-size:17px;font-weight:700;color:${PLAIN_MAIL.main};text-decoration:none">${esc(n.title)}</a><span style="color:${PAPER.dim}">${times(n.n)}</span>${n.body ? `<div style="font-size:15px;line-height:1.6;color:${PAPER.soft};margin-top:2px">${esc(n.body.slice(0, 120))}</div>` : ""}</div>`)
           .join("")}`,
       )
     : ""

@@ -29,7 +29,7 @@ test("每一款節日佈景：桌面圖示、預覽圖、LINE 選單、信的橫
   };
   for (const { id } of SKIN_LIST.filter((x) => x.id !== "classic")) {
     assert.ok(STAGE_SKINS[id], "短影音和先畫的外框也要有這一款");
-    assert.ok(STAGE_SKINS[id]!.css.includes(`[data-skin=${id}] .hd{`), "短影音最上面的標題卡也要換（第㉙樣）");
+    assert.ok(STAGE_SKINS[id]!.css.startsWith(`html[data-skin=${id}]{--g:`), "整套顏色變數要接上：短影音最上面的標題卡（第㉙樣）、主選單、按鈕才會一起換");
     assert.ok(offlinePage().includes(`[data-skin="${id}"]`), "升級中、沒有網路的頁也要有這一款");
     // 圖檔還沒做的先用平常的（npm run skins 會列在欠的裡面）。
     if (!COLORS[id as OtherSkin].files) continue;

@@ -1,13 +1,15 @@
 /** 會員中心自己的網頁（大門走到一半的那幾頁、緊急頁）。一頁只問一件事，字大、按鈕大，不用網頁程式也能按。 */
+import { type Colors, dark, light } from "../../../../packages/kit/src/theme/tokens.ts";
 import { stripMeta } from "../../../../packages/skins/strip.ts";
 import { randomToken } from "./crypto.ts";
 
 export const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
-/** 顏色照《寰宇生態系統一設計規範 2.0》（淺色、深色各一份）。 */
+/** 顏色和行動大學同一份（淺色、深色各一組）；過節時由 dress.ts 換成那一款的。 */
+const paint = (c: Colors): string => `--bg:${c.background};--card:${c.surface};--soft:${c.surfaceMuted};--line:${c.border};--text:${c.text};--dim:${c.textMuted};--main:${c.accent};--on:${c.textOnAccent};--link:${c.accentText};--red:${c.danger}`;
 const CSS = `
-:root{color-scheme:light dark;--bg:#F8F6EF;--card:#FFFFFF;--soft:#F0EEE3;--line:#E2DFD2;--text:#1D2A22;--dim:#5D6B62;--main:#0C603C;--on:#FFFFFF;--link:#0C603C;--red:#B3261E}
-@media (prefers-color-scheme:dark){:root{--bg:#121515;--card:#1C2020;--soft:#252A29;--line:#343B38;--text:#EEEFEB;--dim:#A6ADAB;--main:#2F8A5B;--link:#5DB383;--red:#E5534B}}
+:root{color-scheme:light dark;${paint(light)}}
+@media (prefers-color-scheme:dark){:root{${paint(dark)}}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.7 system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:440px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:16px}

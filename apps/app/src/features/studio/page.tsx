@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { put, useApi, withQuery } from "@kit/data";
 import { go, pressBack, useUnsaved } from "@kit/layers";
 import { useSession } from "@kit/session";
-import { ADMIN_LOOK, ThemeProvider, useTheme } from "@kit/theme";
+import { AdminTheme, useTheme } from "@kit/theme";
 import { ErrorView, flashText, Loading, LoginPrompt } from "@kit/ui";
 import type { StudioCourse } from "@shared/studio.ts";
 import { carry } from "./carry.ts";
@@ -22,9 +22,9 @@ export default function StudioPage() {
   const fresh = id === "new";
   const path = fresh ? withQuery("/studio/new", { series: one(p.series), brand: one(p.brand), copy: one(p.copy), kind: one(p.kind) }) : `/studio/courses/${encodeURIComponent(id)}`;
   return (
-    <ThemeProvider look={ADMIN_LOOK}>
+    <AdminTheme>
       <Door key={path} path={path} fresh={fresh} lesson={one(p.lesson)} block={one(p.block)} at={one(p.at)} />
-    </ThemeProvider>
+    </AdminTheme>
   );
 }
 /** 從別的地方（後台「全部內容」）點進來，要直接打開的那一支或那一塊。 */
