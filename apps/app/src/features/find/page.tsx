@@ -1,4 +1,4 @@
-/** 找課：上面一個框找全站，下面分色的標題列。網址 ?q= 可以分享；?head= 展開那一列；?by=&value= 依類別；?tab=people 人物。 */
+/** 找課：上面一個框找全站，下面一區一格的抽屜。網址 ?q= 可以分享；?head= 展開那一區；?by=&value= 依類別；?tab=people 人物。 */
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Activity, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -45,7 +45,7 @@ export default still(function FindPage() {
   return (
     <>
       <Activity mode={over ? "hidden" : "visible"}>
-        <Find q={q} type={type} box={box} />
+        <Find q={q} type={type} box={box} here={here} />
       </Activity>
       {over}
     </>
@@ -60,7 +60,7 @@ function useSlow(q: string): string {
   }, [q]);
   return v;
 }
-function Find({ q, type, box }: { q: string; type: (v: string) => void; box: RefObject<ScrollViewInstance | null> }) {
+function Find({ q, type, box, here }: { here: boolean; q: string; type: (v: string) => void; box: RefObject<ScrollViewInstance | null> }) {
   const { head } = useLocalSearchParams<{ head?: string }>();
   const router = useRouter();
   const [pick, setPick] = useState(false);
@@ -89,7 +89,7 @@ function Find({ q, type, box }: { q: string; type: (v: string) => void; box: Ref
       ) : slow ? (
         <Results q={slow} onWord={type} />
       ) : (
-        <Browse head={headOf(head)} onJump={() => router.setParams({ head: undefined })} onWord={type} onPick={() => setPick(true)} onTalk={talk} />
+        <Browse head={headOf(head)} here={here} page={box} onJump={() => router.setParams({ head: undefined })} onWord={type} onPick={() => setPick(true)} onTalk={talk} />
       )}
       {pick ? <PickSheet onClose={() => setPick(false)} /> : null}
     </Screen>

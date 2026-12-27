@@ -3,6 +3,7 @@ import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
 import type { Badge } from "../member.ts";
 import { type Ribbons, RIBBONS } from "../settings/ribbons.ts";
+import type { Tile } from "./tile.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -23,9 +24,20 @@ export type BigTile = {
   follows: number;
   views: number;
   followed: boolean;
+  /** 最近幾天（後台「找課的標題列」設的）新加進來的教材有幾個。 */
+  fresh?: number;
+  /** 這個人看過裡面幾門課；沒登入的沒有。 */
+  seen?: number;
 };
-/** 找課頁的一列標題。tiles 空的＝按了直接打開 href。 */
-export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: BigTile[] };
+/** 找課頁的一區。tiles 空的＝按了直接打開 href；fresh＝新加的教材，peeks＝抽屜上面露出來的最新封面。 */
+export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: BigTile[]; fresh?: number; peeks?: Pic[] };
+/** GET /find/mine：每一區學過百分之幾（看完的教材）；沒登入是空的。 */
+export type FindMine = { learned: Partial<Record<HeadKey, number>> };
+/** GET /find/peek?kind=&id=：按住卡片先看一眼。label＝「最新三門」。 */
+export type PeekRow = { path: string; title: string; pic: Pic | null; tint: string; /** 右邊的小字：多久、哪一天。 */ note: string; lock: boolean };
+export type FindPeek = { title: string; label: string; rows: PeekRow[] };
+/** GET /find/gift?not=：幫我挑一門。只挑現在就能播、還沒看過的。why：seen 全都看過了、none 沒有能直接看的。 */
+export type FindGift = { tile: Tile | null; course: string; why: "" | "seen" | "none" };
 /** 課程活動、安麗產品這兩列的大卡照什麼順序：系列編號或課程編號；沒列到的（新增的系列）接在後面。 */
 export type TileOrder = { list: string[] };
 export function cleanTileOrder(v: unknown): TileOrder {
@@ -128,9 +140,13 @@ export type FindPerson = {
   ask: boolean;
 };
 
-export type HeadsSetting = { list: { key: HeadKey; title: string }[] };
+/** newDays＝幾天以內加進來的算「新」；0＝不標。 */
+export type HeadsSetting = { list: { key: HeadKey; title: string }[]; newDays: number };
+export const NEW_DAYS = { usual: 14, max: 90 } as const;
 export function cleanHeads(v: unknown): HeadsSetting {
   const had = (Array.isArray((v as HeadsSetting | null)?.list) ? (v as HeadsSetting).list : []).filter((x) => x && HEADS.includes(x.key));
   const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key] }));
-  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))] };
+  const days = (v as Partial<HeadsSetting> | null)?.newDays;
+  const newDays = typeof days === "number" && Number.isFinite(days) ? Math.min(NEW_DAYS.max, Math.max(0, Math.round(days))) : NEW_DAYS.usual;
+  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))], newDays };
 }
