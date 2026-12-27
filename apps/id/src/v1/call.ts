@@ -10,10 +10,11 @@ import { row } from "../lib/db.ts";
 import { Fail, fail, safeText } from "../lib/errors.ts";
 import { allowed, ipOf, sameFamily } from "../lib/http.ts";
 import { epoch, JwtError, NotConfigured, signingKeys, verifyJwt } from "../lib/jwt.ts";
+import { subsOf } from "../oidc/subs.ts";
 import { SCOPES } from "../registry.ts";
 
-/** 帶著短期憑證來的人。app＝哪一款 App 的登入；用寰宇帳號登入的網站（oidc）沒有 app。 */
-export type Who = { member: string; client: string; app: string | null; sid: string; scopes: string[] };
+/** 帶著短期憑證來的人。app＝哪一款 App 的登入；用寰宇帳號登入的網站（oidc）沒有 app。sub＝憑證上寫的編號（那個網站認得的，合併過的人和 member 不一樣）。 */
+export type Who = { member: string; sub: string; client: string; app: string | null; sid: string; scopes: string[] };
 export type Call = { c: Ctx; req: Request; q: URLSearchParams; body: Record<string, unknown>; /** 要一起存進瀏覽器的記號。 */ cookies: string[] };
 export type Mine = Call & { who: Who };
 
@@ -68,8 +69,8 @@ export async function whoIs(c: Ctx, req: Request): Promise<Who | "missing" | "in
   const { sub, client_id: client, app_id: app, sid, scope } = x;
   if (typeof sub !== "string" || typeof client !== "string" || typeof sid !== "string" || typeof scope !== "string") return "invalid";
   const login = await row<Pick<Login, "member_id" | "kind" | "app">>(c.vault, "SELECT member_id, kind, app FROM logins WHERE id = ? AND ended_at IS NULL", sid);
-  if (login?.member_id !== sub) return "invalid";
-  const who = { member: sub, client, sid, scopes: scope.split(" ").filter(Boolean) };
+  if (!login || (login.member_id !== sub && (app !== undefined || !(await subsOf(c, client, login.member_id)).includes(sub)))) return "invalid";
+  const who = { member: login.member_id, sub, client, sid, scopes: scope.split(" ").filter(Boolean) };
   if (app !== undefined) return app === client && login.kind === "app" && login.app === app && (await appOf(c, client))?.state === "on" ? { ...who, app: client } : "invalid";
   if (login.kind !== "shared" && login.kind !== "web") return "invalid";
   return (await row(c.vault, "SELECT 1 AS ok FROM oauth_clients WHERE id = ? AND state = 'on'", client)) ? { ...who, app: null } : "invalid";

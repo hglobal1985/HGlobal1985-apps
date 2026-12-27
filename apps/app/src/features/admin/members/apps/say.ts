@@ -14,7 +14,7 @@ export const STATE: Record<AppView["state"], { label: string; tone: "success" | 
 export const KIND: Record<AppView["kind"], { label: string; say: string }> = {
   inside: { label: "寰宇自己的 App", say: "同一個雲端帳號，內部直接連，不用鑰匙" },
   outside: { label: "別的雲端帳號的 App", say: "用一把鑰匙來查；電話、生日、信箱永遠查不到" },
-  login: { label: "只用寰宇帳號登入的網站", say: "只拿得到會員編號、名字、大頭照" },
+  login: { label: "只用寰宇帳號登入的網站", say: "只拿得到會員編號、名字、大頭照；繁星回聲多一樣登入信箱" },
 };
 /** 清單上那一行：怎麼接的、幾位會員用過、最近一次。 */
 export const lineOf = (a: AppView, now?: number): string =>

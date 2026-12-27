@@ -12,6 +12,7 @@ import { allowed, ipOf } from "../lib/http.ts";
 import { type Claims, epoch, NotConfigured, signingKeys, signJwt } from "../lib/jwt.ts";
 import { whoIs } from "../v1/call.ts";
 import { type Client, clientFrom, words } from "./client.ts";
+import { giveSubs, previous, subsOf } from "./subs.ts";
 
 const SECONDS = 900;
 /** 登入永遠有效，所以長期憑證沒有到期日；換過的舊的留一天就清掉。 */
@@ -119,13 +120,26 @@ async function issue(c: Ctx, g: Grant): Promise<object> {
   const { current } = await signingKeys(c.env);
   const iat = epoch(c.now);
   const [refresh, auth_time] = [randomToken(), epoch(new Date(g.auth_at))];
-  const base = { iss: c.issuer, sub: g.member_id, iat, exp: iat + SECONDS, auth_time, sid: g.login };
-  const id: Claims = { ...base, aud: g.client, azp: g.client, ...(g.nonce ? { nonce: g.nonce } : {}), ...(words(g.scope).includes("profile") ? await profile(c, g.member_id) : {}) };
+  const all = await giveSubs(c, g.client, g.member_id);
+  const sub = all[0]!;
+  const base = { iss: c.issuer, sub, iat, exp: iat + SECONDS, auth_time, sid: g.login };
+  const id: Claims = { ...base, aud: g.client, azp: g.client, ...(g.nonce ? { nonce: g.nonce } : {}), ...previous(all, sub), ...(await about(c, g.client, g.member_id, words(g.scope))) };
   const [access_token, id_token] = await Promise.all([signJwt({ ...base, aud: c.issuer, client_id: g.client, scope: g.scope, jti: randomToken(16) }, current, "at+jwt"), signJwt(id, current)]);
   await batch(c.vault, [
     st("INSERT INTO oauth_tokens (hash, family, client, member_id, login, scope, auth_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", await hashSecret(refresh), g.family ?? newUuid(c.now.getTime()), g.client, g.member_id, g.login, g.scope, g.auth_at, c.at, FOREVER),
   ]);
   return { access_token, token_type: "Bearer", expires_in: SECONDS, refresh_token: refresh, id_token, scope: g.scope };
+}
+/** 照權限範圍給的資料。 */
+const about = async (c: Ctx, client: string, member: string, scopes: string[]): Promise<object> => ({
+  ...(scopes.includes("profile") ? await profile(c, member) : {}), ...(scopes.includes("email") ? await email(c, client, member) : {}),
+});
+/** 登入信箱：只給對方（Google、Apple、LINE）驗證過的，Apple 的代轉信箱排最後；自己填的聯絡信箱不給。給了要留紀錄。 */
+async function email(c: Ctx, client: string, member: string): Promise<{ email?: string; email_verified?: true }> {
+  const x = await row<{ email: string }>(c.vault, "SELECT email FROM identities WHERE member_id = ? AND email IS NOT NULL AND email_ok = 1 ORDER BY email_relay, last_at DESC, linked_at DESC LIMIT 1", member);
+  if (!x) return {};
+  c.after(batch(c.vault, [st("INSERT INTO access_log (member_id, app, what, why, at) VALUES (?, ?, 'email', '用寰宇帳號登入', ?)", member, client, c.at)]));
+  return { email: x.email, email_verified: true };
 }
 /** 名字、大頭照。還沒填本名的不給名字（不拿 LINE 的暱稱代替）。 */
 async function profile(c: Ctx, member: string): Promise<{ name?: string; picture?: string; updated_at?: number }> {
@@ -139,5 +153,6 @@ async function userinfo(c: Ctx, req: Request): Promise<Response> {
   // 整款停用、暫停以後，手上的短期憑證也不能再問
   if (!who.app && ((await appOf(c, who.client))?.state ?? "on") !== "on") return json({ error: "invalid_token", error_description: "A valid access token is required" }, 401, { "www-authenticate": 'Bearer realm="hglobal-id", error="invalid_token"' });
   if (!who.scopes.includes("openid")) return json({ error: "insufficient_scope", error_description: "openid scope is required" }, 403, { "www-authenticate": 'Bearer realm="hglobal-id", error="insufficient_scope", scope="openid"' });
-  return json({ sub: who.member, ...(who.scopes.includes("profile") ? await profile(c, who.member) : {}) });
+  const all = who.app ? [] : await subsOf(c, who.client, who.member);
+  return json({ sub: who.sub, ...previous(all, who.sub), ...(await about(c, who.client, who.member, who.scopes)) });
 }

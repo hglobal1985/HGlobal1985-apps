@@ -104,8 +104,8 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
 /** 串接說明：公開的純文字，裡面沒有鑰匙。做 App 的人（多半是另一個 AI）每次都來讀最新的。 */
 async function handoff(c: Ctx, _req: Request, m: string[]): Promise<Response> {
   const app = await appOf(c, m[0]);
-  const returns = app?.kind === "login" ? (await clientOf(c, app.id))?.returns : [];
-  const text = app ? handoffText(app, c.issuer, returns) : "這款 App 還沒有在會員中心登記。";
+  const site = app?.kind === "login" ? await clientOf(c, app.id) : null;
+  const text = app ? handoffText(app, c.issuer, site?.returns, site?.scopes.includes("email")) : "這款 App 還沒有在會員中心登記。";
   return new Response(text, { status: app ? 200 : 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" } });
 }
 /** 每一個回應都帶的安全標頭。 */

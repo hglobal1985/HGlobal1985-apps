@@ -5,7 +5,7 @@
 import type { App } from "./apps.ts";
 import { SCOPES } from "./registry.ts";
 
-export const HANDOFF = { version: "2026-12-27.3", updated: "2026-12-27（台灣時間）" };
+export const HANDOFF = { version: "2026-12-27.4", updated: "2026-12-27（台灣時間）" };
 
 const list = (v: readonly string[]): string => v.join("、") || "（沒有）";
 /** 查得到會員資料的接法都要守的規則：沒有照做，會員會莫名其妙被登出。（只用寰宇帳號登入的寫在 LOGIN） */
@@ -33,7 +33,7 @@ const ACCOUNTS = [
   "",
 ];
 /** 會員中心自己把兩個帳號合成一個時，編號會怎麼變。notice＝這一種接法會怎麼收到通知。 */
-const MERGED = (notice: string[]): string[] => [
+const MERGED = (login: boolean, notice: string[]): string[] => login ? [...UNTOLD, ""] : [
   "## 會員中心自己合併帳號時，編號會不會變",
   "- 只有超級管理員可以合併。留下來的那個編號不變；被併掉的那個人，下次登入拿到的是留下來的編號，所以他在你這裡的 sub 會變。",
   "- 被併掉的編號停用，不會給別人用。合併後七天內可以拆回，拆回時原本的編號會再回來。",
@@ -44,7 +44,12 @@ const TOLD = [
   "- 通知：讀名冊的事件。`merged` 的 `member` 是被併掉的編號、`other` 是留下來的編號；拆回是 `split`。這是管理員確認過的，收到就照第 7 條把資料搬到留下來的編號，不用再問本人；搬了什麼要留紀錄，拆回時才還得回去。",
 ];
 const UNTOLD = [
-  "- 只用寰宇帳號登入的網站目前收不到通知。所以第一次看到的 sub，也可能是以前就用過的人：開新帳號的畫面要有一行小字「以前用過？用原本的方式登入，再連結寰宇帳號」（不要變成每個人都要回答的問題），連結時碰到剛開的新帳號，就照第 4 條問他要不要合併。原本只連了寰宇帳號的，請他聯絡管理員。",
+  "## 會員中心自己合併帳號時，編號不會變",
+  "- 第一次給你的 sub 是哪個，以後就一直是那個；會員中心後來把他的兩個帳號合成一個，你拿到的還是原本的 sub，不用做任何事。",
+  "- 只有一種例外：他的兩個帳號都登入過你的網站，後來才合併。這時一律給比較早的那個 sub，另外多給一欄 `previous_subs`（文字陣列，id_token 和 userinfo 都有）＝他在你這裡用過的其他編號；平常沒有這一欄。",
+  "- 看到 `previous_subs` 要做的：你那邊只有其中一個編號有帳號，就直接登入那個帳號，並把 sub 也連上去；兩個都有帳號，就照第 4、5 條問本人要不要合併，按「先不要」就登入 sub 的那個帳號。這幾個編號是會員中心確認過的同一個人，不會是別人。",
+  "- 管理員七天內可以拆回，拆回後兩個人各自拿回原本的 sub，`previous_subs` 也會消失，所以合併時搬了什麼要留紀錄。",
+  "- 第一次看到的 sub，也可能是以前用別的方式登入過你網站的人：開新帳號的畫面要有一行小字「以前用過？用原本的方式登入，再連結寰宇帳號」（不要變成每個人都要回答的問題），連結時碰到剛開的新帳號，就照第 4 條問他要不要合併。",
 ];
 const INSIDE = (id: string): string[] => [
   "## 怎麼接（同一個雲端帳號：內部連線）",
@@ -63,23 +68,26 @@ const OUTSIDE = (id: string, issuer: string): string[] => [
   "6. 鑰匙不對、App 停用、超過上限都不是 401，會員不可以因此被登出。",
   `7. 不用這個套件也可以：每個請求帶標頭 \`x-hg-key\`（登入那幾支再帶 \`authorization: Bearer 登入串\`），\`POST ${issuer}/out/roster/<函式>\`、\`POST ${issuer}/out/id/<路徑>\`，內容是 JSON。`,
 ];
-const LOGIN = (id: string, issuer: string): string[] => [
+const LOGIN = (id: string, issuer: string, email: boolean): string[] => [
   "## 怎麼接（只用寰宇帳號登入）",
   "標準的 OpenID Connect：授權碼＋PKCE（S256）。",
   `- 設定網址：${issuer}/.well-known/openid-configuration`,
   `- client_id：${id}；不一定要有 client_secret：杜杜龍沒有在後台產生過，就用 none（靠 PKCE），產生過才要帶（網頁或手機程式不要放）`,
-  "- scope：`openid profile`。只會拿到固定編號（sub）、名字（name）、大頭照（picture）；中心、獎銜、電話、信箱都不會給。",
+  email
+    ? "- scope：`openid profile email`。會拿到固定編號（sub）、名字（name）、大頭照（picture）、登入信箱（email、email_verified）；中心、獎銜、電話都不會給。scope 沒寫 email 就不會有信箱。"
+    : "- scope：`openid profile`。只會拿到固定編號（sub）、名字（name）、大頭照（picture）；中心、獎銜、電話、信箱都不會給。",
+  ...(email ? ["- 信箱是他登入寰宇用的 Google、Apple 或 LINE 信箱，有些人沒有（就不會有這一欄），也可能是 Apple 的代轉信箱，以後也可能會換。只能拿來聯絡，不可以拿來認人、找舊帳號或自動合併（第 2 條）。已經登入的人要下次重新登入才會有。"] : []),
   "- `state`、`nonce`、`code_verifier` 每次登入都要新的，只能用一次，綁在按下登入的那個瀏覽器；`state` 一定要帶。",
   "- 授權碼一分鐘內要換、只能換一次；轉回的網址要和登記的一字不差。沒有伺服器的網頁也可以直接叫 `/oauth/token`、`/oauth/userinfo`。",
   `- id_token 要用公鑰（${issuer}/oauth/jwks，RS256）驗章，也要核對 iss＝${issuer}、aud＝${id}、nonce、期限；認人只看 sub。`,
   "- 登入成功就用你自己的登入狀態，之後會員每次打開都不用再問會員中心，也可以不存長期憑證。要存的話：refresh_token 每次用都會換一把新的，要存新的那一把；會員在寰宇登出、停用或刪除帳號，這把就失效。",
   "- 登出用 `/oauth/logout`（帶 `id_token_hint`、`post_logout_redirect_uri`）：只登出你的網站，寰宇的 App 照舊登入著。只清你自己的登入狀態也可以。",
   "- 還沒填本名的會員不會有 `name`，請顯示「寰宇會員」，不要拿別的名字代替。",
-  "- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照給這個網站」。按了就去登入，不要多一個確認步驟。",
+  `- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照${email ? "、登入信箱" : ""}給這個網站」。按了就去登入，不要多一個確認步驟。`,
   "",
   "## 一定要守的規則",
   "1. 會員中心連不上、回 429 或 5xx，是「暫時不能用寰宇帳號登入」：請人等一下再試，或用你原本的登入方式。已經登入的人不可以因此被登出。",
-  "2. 可以存的只有編號、名字、大頭照三樣。授權碼、憑證、鑰匙不可以寫進紀錄、網頁或對話。",
+  `2. 可以存的只有編號、名字、大頭照${email ? "、登入信箱四" : "三"}樣。授權碼、憑證、鑰匙${email ? "、信箱" : ""}不可以寫進紀錄、網頁或對話。`,
 ];
 const OLD = (id: string, issuer: string, scopes: string[] | null): string[] => [
   "## 舊接法（/v1）照舊可用",
@@ -87,8 +95,8 @@ const OLD = (id: string, issuer: string, scopes: string[] | null): string[] => [
   `權限範圍：${list((scopes ?? Object.keys(SCOPES)).map((s) => `${s}（${SCOPES[s] ?? s}）`))}`,
 ];
 
-/** returns：「只用寰宇帳號登入」的網站登記的轉回網址（另外放在 oauth_clients）。 */
-export function handoffText(app: App, issuer: string, returns: readonly string[] = []): string {
+/** returns：「只用寰宇帳號登入」的網站登記的轉回網址；email＝可以多拿登入信箱（都另外放在 oauth_clients）。 */
+export function handoffText(app: App, issuer: string, returns: readonly string[] = [], email = false): string {
   const old = app.kind !== "login" && (app.scopes_json !== null || !!app.hook_url);
   return [
     `【${app.name} 的串接說明｜版本 ${HANDOFF.version}｜${HANDOFF.updated}】`,
@@ -102,11 +110,11 @@ export function handoffText(app: App, issuer: string, returns: readonly string[]
     ...(app.kind === "login" ? [`- 登入後轉回：${returns.join("、") || "（還沒填，要先請杜杜龍登記）"}`] : [`- 可以查的欄位：${list(app.fields)}`]),
     ...(app.hook_url ? [`- 通知送到：${app.hook_url}`] : []),
     "",
-    ...(app.kind === "inside" ? INSIDE(app.id) : app.kind === "outside" ? OUTSIDE(app.id, issuer) : LOGIN(app.id, issuer)),
+    ...(app.kind === "inside" ? INSIDE(app.id) : app.kind === "outside" ? OUTSIDE(app.id, issuer) : LOGIN(app.id, issuer, email)),
     "",
     ...(old ? [...OLD(app.id, issuer, app.scopes_json ? (JSON.parse(app.scopes_json) as string[]) : null), ""] : []),
     ...(app.kind === "login" ? [] : [...RULES, ""]),
     ...ACCOUNTS,
-    ...MERGED(app.kind === "login" ? UNTOLD : [...TOLD, ...(app.hook_url ? ["- 用舊接法收通知的：`member.merged` 帶著 `dropped`（被併掉的）和 `kept`（留下來的）。"] : [])]),
+    ...MERGED(app.kind === "login", [...TOLD, ...(app.hook_url ? ["- 用舊接法收通知的：`member.merged` 帶著 `dropped`（被併掉的）和 `kept`（留下來的）。"] : [])]),
   ].join("\n");
 }

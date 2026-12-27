@@ -5,7 +5,7 @@
 import { browserLogin } from "../auth/browser.ts";
 import { endGroups } from "../auth/logins.ts";
 import type { Ctx } from "../env.ts";
-import { batch, st } from "../lib/db.ts";
+import { batch, row, st } from "../lib/db.ts";
 import { dropCookie, fromSelf, wasCookie } from "../lib/http.ts";
 import { epoch, JwtError, signingKeys, verifyJwt } from "../lib/jwt.ts";
 import { page, redirect, withQuery } from "../lib/page.ts";
@@ -17,13 +17,13 @@ import { SITES } from "../../../../packages/shared/src/sites.ts";
 export async function oauthLogout(c: Ctx, req: Request): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const [hint, back] = [q.get("id_token_hint"), q.get("post_logout_redirect_uri")];
-  let [client, sid, member] = [q.get("client_id"), "", ""];
+  let [client, sid] = [q.get("client_id"), ""];
   if (hint) {
     try {
       const x = await verifyJwt(hint, (await signingKeys(c.env)).all, { issuer: c.issuer, now: epoch(c.now), anyAge: true, typ: "JWT" });
       const aud = String([x.aud].flat()[0] ?? "");
       if (client && client !== aud) return refused();
-      [client, sid, member] = [aud, String(x.sid ?? ""), String(x.sub ?? "")];
+      [client, sid] = [aud, String(x.sid ?? "")];
     } catch (e) {
       if (e instanceof JwtError) return refused();
       throw e;
@@ -33,8 +33,8 @@ export async function oauthLogout(c: Ctx, req: Request): Promise<Response> {
   const x = await clientOf(c, client);
   if (!x || (back && !x.leaves.includes(back))) return refused();
   // 有那個網站發的憑證才知道是誰；沒有的話就看這個瀏覽器登入的是誰
-  const cur = sid ? null : await browserLogin(c, req);
-  const [who, login] = [member || cur?.member_id, sid || cur?.id];
+  const cur = sid ? await row<{ id: string; member_id: string }>(c.vault, "SELECT id, member_id FROM logins WHERE id = ?", sid) : await browserLogin(c, req);
+  const [who, login] = [cur?.member_id, cur?.id];
   if (who && login) await batch(c.vault, [st("UPDATE oauth_tokens SET ended_at = ? WHERE member_id = ? AND client = ? AND login = ? AND ended_at IS NULL", c.at, who, x.id, login)]);
   return back ? redirect(withQuery(back, { state: q.get("state")?.slice(0, 512) })) : page({ title: "已經登出", body: "<h1>已經登出那個網站</h1><p>寰宇的 App 還是登入著。</p>" });
 }
