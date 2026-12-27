@@ -7,6 +7,7 @@ import { camera } from "../src/domains/previews/cover.ts";
 import { extFor, readsAs, wayOf } from "../src/domains/previews/kinds.ts";
 import { picText } from "../src/domains/previews/pics.ts";
 import { decode, splitText } from "../src/domains/previews/read.ts";
+import { slideText } from "../src/domains/previews/slides.ts";
 import { NoBrowser } from "../src/domains/media/shots.ts";
 import { pic, start } from "./locker-world.ts";
 
@@ -22,6 +23,7 @@ function service() {
       if (u.pathname === "/health") return new Response("ok");
       const body = init?.body ? await new Response(init.body).text() : "";
       s.calls.push(`${u.pathname}.${u.searchParams.get("ext")}`);
+      if (body.includes("很大")) return new Response("slow", { status: 504 });
       if (body.includes("壞")) return new Response("bad", { status: 422 });
       if (u.pathname === "/cover") return new Response(pic(3) as BodyInit, { headers: { "x-pages": "2" } });
       const logo = { h: H(9), b64: Buffer.from(pic(9)).toString("base64") };
@@ -34,7 +36,7 @@ async function world(o: { ai?: (n: number) => string; browser?: boolean } = {}) 
   const convert = service();
   let asked = 0;
   const w = await start({ env: { CONVERT: convert, ...(o.browser === false ? {} : { BROWSER: {} }), AI: { run: async () => ({ response: (o.ai ?? (() => "鑽石之夜 倒數三天"))(++asked), usage: { prompt_tokens: 100, completion_tokens: 20 } }) } } as never });
-  const attach = async (lesson: string, name: string, data: string): Promise<string> => {
+  const attach = async (lesson: string, name: string, data: string | Uint8Array): Promise<string> => {
     const hash = await w.upload("super", name, data);
     const b = w.one<{ key: string; type: string }>("SELECT key, type FROM blobs WHERE hash = ?", hash)!;
     w.env.DB.raw.prepare("INSERT INTO attachments (id, lesson_id, main, pos, name, kind, type, file_key, hash, size, content_type, by_id, created_at) VALUES (?, ?, 0, 9, ?, 'file', 'ppt', ?, ?, 10, ?, 'x', '2026-12-01T00:00:00.000Z')").run(`f-${name}`, lesson, name, b.key, hash, b.type);
@@ -117,6 +119,37 @@ test("一種方法不行，下次換另一種；兩次都不行就停，後台�
   await w.due();
   assert.deepEqual([at(b).cover, at(b).text], [1, -1]);
   assert.equal((await w.as("partner").get("/admin/previews")).status, 403);
+});
+
+/** 一個小壓縮檔（不壓縮，只有目錄和內容）。 */
+function zip(files: Record<string, string>): Uint8Array {
+  const u16 = (n: number) => [n & 255, (n >> 8) & 255];
+  const u32 = (n: number) => [...u16(n), ...u16(n >>> 16)];
+  const [body, dir]: [number[], number[]] = [[], []];
+  for (const [name, text] of Object.entries(files)) {
+    const [n, d] = [[...Buffer.from(name)], [...Buffer.from(text)]];
+    dir.push(0x50, 0x4b, 1, 2, ...Array(16).fill(0), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...Array(12).fill(0), ...u32(body.length), ...n);
+    body.push(0x50, 0x4b, 3, 4, ...Array(14).fill(0), ...u32(d.length), ...u32(d.length), ...u16(n.length), 0, 0, ...n, ...d);
+  }
+  return new Uint8Array([...body, ...dir, 0x50, 0x4b, 5, 6, ...Array(8).fill(0), ...u32(dir.length), ...u32(body.length), 0, 0]);
+}
+const page = (...p: string[]) => `<p:sld>${p.map((x) => `<a:p><a:pPr/><a:r><a:rPr/><a:t>${x}</a:t></a:r></a:p>`).join("")}</p:sld>`;
+
+test("簡報太大、轉檔服務來不及轉：直接從檔案拿每一頁的字，照播放的順序；不是簡報的照樣算失敗", async () => {
+  assert.equal(slideText('<a:p><a:r><a:t>成功</a:t></a:r><a:r><a:t xml:space="preserve"> 八步</a:t></a:r></a:p><a:p/><a:p><a:t>A&amp;B&#x4E00;</a:t><a:br/><a:t>下一行</a:t></a:p>'), "成功 八步\nA&B一\n下一行");
+  const { w, attach, tick, at } = await world();
+  camera.first = async () => ({ pic: pic(5).slice().buffer as ArrayBuffer, pages: 2 });
+  const rel = (n: number, f: string) => `<Relationship Id="rId${n}" Type="slide" Target="slides/${f}.xml"/>`;
+  const big = zip({
+    "ppt/presentation.xml": '<p:sldIdLst><p:sldId id="256" r:id="rId7"/><p:sldId id="257" r:id="rId3"/></p:sldIdLst>',
+    "ppt/_rels/presentation.xml.rels": `<Relationships>${rel(3, "slide1")}${rel(7, "slide2")}</Relationships>`,
+    "ppt/slides/slide1.xml": page("後播的這一頁"),
+    "ppt/slides/slide2.xml": page("很大的簡報", "先播的這一頁"),
+  });
+  const [a, b] = [await attach("l-new1", "大簡報.pptx", big), await attach("l-new1", "大文件.docx", "很大的文件")];
+  for (let i = 0; i < 3; i++) await tick();
+  assert.deepEqual([at(a).text, at(a).pages, at(b).text, at(b).text_why], [1, 2, -2, "轉太久沒有完成"]);
+  assert.deepEqual(w.all<{ text: string }>("SELECT text FROM preview_pages WHERE hash = ? ORDER BY page", a).map((x) => x.text), ["很大的簡報\n先播的這一頁", "後播的這一頁"]);
 });
 
 test("雲端瀏覽器、轉檔服務停了：不算檔案失敗，恢復以後自己做好", async () => {

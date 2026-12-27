@@ -1,9 +1,11 @@
 /** 讀文件每一頁的字：PDF 和 Office 請轉檔服務讀，純文字自己讀。要交給 AI 看的插圖先放在 docimg/，讀完就刪。 */
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, st, write } from "../../kernel/db.ts";
-import { Gone, convert } from "./convert.ts";
+import { reader } from "../locker/facts.ts";
+import { Gone, TooBig, convert } from "./convert.ts";
 import type { File } from "./cover.ts";
 import { plainText, readsAs } from "./kinds.ts";
+import { isSlides, slidesText } from "./slides.ts";
 
 /** 一頁最多存幾個字；純文字檔照這個長度分頁。 */
 const PAGE_CHARS = 5000;
@@ -34,7 +36,14 @@ export function splitText(text: string): string[] {
   return (now.trim() ? [...out, now] : out).slice(0, MAX_PAGES);
 }
 async function pagesOf(b: Base, x: File): Promise<Out> {
-  if (!plainText(x.ext)) return (await convert(b, "text", readsAs(x.ext), x.key)).json() as Promise<Out>;
+  if (!plainText(x.ext))
+    try {
+      return (await (await convert(b, "text", readsAs(x.ext), x.key)).json()) as Out;
+    } catch (e) {
+      const list = e instanceof TooBig && isSlides(x.ext) ? await slidesText(reader(b.env, x.key, x.bytes), x.bytes, MAX_PAGES).catch(() => null) : null;
+      if (!list) throw e;
+      return { pages: list.length, items: list.map((text, i) => ({ n: i + 1, text })) };
+    }
   const o = await b.env.MEDIA.get(x.key, { range: { offset: 0, length: Math.min(x.bytes, 4 * 1024 * 1024) } });
   if (!o) throw new Gone("檔案不見了");
   const items = splitText(decode(await o.arrayBuffer()).replace(/^\ufeff/, "")).map((text, i) => ({ n: i + 1, text }));

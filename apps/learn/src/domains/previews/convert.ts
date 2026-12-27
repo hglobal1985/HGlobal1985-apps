@@ -8,6 +8,8 @@ import type { Base } from "../../kernel/base.ts";
 export class Busy extends Error {}
 /** 這份檔案自己的問題。 */
 export class Bad extends Error {}
+/** 檔案沒壞，只是大到轉檔服務來不及轉。 */
+export class TooBig extends Bad {}
 /** 檔案不見了：不用再試。 */
 export class Gone extends Error {}
 
@@ -22,7 +24,7 @@ export async function convert(b: Base, what: "cover" | "text", ext: string, key:
   const res = await b.env.CONVERT.fetch(`https://convert/${what}?ext=${encodeURIComponent(ext)}&lane=1`, { method: "POST", body: o.body as ReadableStream, headers: { "content-length": String(o.size) } } as RequestInit).catch(() => null);
   if (res?.ok) return res;
   const why = res ? OWN[res.status] : undefined;
-  if (why) throw new Bad(why);
+  if (why) throw new (res!.status === 413 || res!.status === 504 ? TooBig : Bad)(why);
   // 剛好在關機、忙不過來：問一下它還在不在。還在就是這份檔案讓它出錯的。
   if (await alive(b)) throw new Bad("轉檔失敗");
   throw new Busy("轉檔服務沒有回應");
