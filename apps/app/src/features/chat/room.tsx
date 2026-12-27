@@ -15,6 +15,7 @@ import { Composer, type ComposerHandle } from "./composer.tsx";
 import { countWord, isHq, peerTitle, quoteOf, type Out, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import type { FindState } from "./find-bar.tsx";
+import { hideChat } from "./hide.ts";
 import { tellHome } from "./home-store.ts";
 import { useChatColors } from "./look.ts";
 import { isPic } from "./media.tsx";
@@ -22,9 +23,10 @@ import type { MenuPick } from "./msg-menu.tsx";
 import { openUrl } from "./open-url.ts";
 import { dropOut, retry, sendText } from "./outbox.ts";
 import { chatSink } from "./sink.ts";
-import { blanked, olderRoom, putMsgs, reach, syncRoom } from "./room-store.ts";
+import { blanked, olderRoom, putHidden, putMsgs, reach, syncRoom } from "./room-store.ts";
 import { Scroller } from "./scroll";
 import type { ScrollerHandle } from "./scroll-types.ts";
+import { Sealed } from "./sealed.tsx";
 import { useRoom } from "./use-room.ts";
 
 const MsgMenu = lazyPart(() => import("./msg-menu"));
@@ -79,6 +81,8 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   }, [target, loaded, jump]);
 
   const peerName = info?.peer.name ?? "";
+  /** 對方已經刪除帳號：只能看。 */
+  const gone = !!info?.peer.gone;
   const recall = useCallback(
     async (m: ChatMsg) => {
       const as = sec ? { as: sec } : {};
@@ -142,6 +146,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
             key: "reply",
             label: "回覆",
             icon: "chatbox-ellipses-outline",
+            why: gone ? "他已經刪除帳號，不能再回覆" : undefined,
             act: () => {
               setReply(quoteOf(m, names));
               input.current?.focus();
@@ -152,8 +157,15 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
         setMenu({ at: spot, picks });
       },
     }),
-    [jump, names, recall, eraseBc, outFail, sec],
+    [jump, names, recall, eraseBc, outFail, sec, gone],
   );
+  const more = async () => {
+    if (!info) return;
+    const { peer, hidden } = info;
+    const why = isHq(peer) && peer.id === HQ_ID ? "寰宇總部固定在最上面，不能隱藏" : undefined;
+    const k = await choiceSheet({ title, options: [hidden ? { key: "show", label: "恢復顯示這個對話", sub: "回到聊天清單", icon: "eye-outline" } : { key: "hide", label: "隱藏這個對話", sub: "從清單收起來，訊息都還在；他再傳來會自己回到清單", icon: "eye-off-outline", why }] });
+    if (k && (await hideChat({ id: peer.id, name: peer.name }, k === "hide", () => putHidden(store, k !== "hide")))) putHidden(store, k === "hide");
+  };
   const text = (t: string) => {
     sendText({ conv, sec }, t, reply ?? undefined);
     setReply(null);
@@ -175,9 +187,15 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
       ) : (
         <TopBar
           title={title}
+          subtitle={gone ? "已刪除帳號" : undefined}
           up={sec ? `/chat?as=${sec}` : "/chat"}
-          leading={info ? <Face peer={info.peer} size={36} bell={isHq(info.peer) ? undefined : info.bell} href={isHq(info.peer) ? undefined : `/people/${info.peer.id}`} /> : undefined}
-          right={<TopBarButton icon="search" label="搜尋這裡的訊息" tone="text" onPress={() => setFind(NO_FIND)} />}
+          leading={info ? <Face peer={info.peer} size={36} bell={isHq(info.peer) || gone ? undefined : info.bell} href={isHq(info.peer) ? undefined : `/people/${info.peer.id}`} /> : undefined}
+          right={
+            <>
+              <TopBarButton icon="search" label="搜尋這裡的訊息" tone="text" onPress={() => setFind(NO_FIND)} />
+              {sec ? null : <TopBarButton icon="ellipsis-vertical" label="更多" tone="text" onPress={() => void more()} />}
+            </>
+          }
         />
       )}
       {!room.items.length && !lines.length ? (
@@ -188,7 +206,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
             </View>
           ) : info && !room.old ? (
             <View style={{ alignSelf: "center", borderRadius: 20, backgroundColor: c.surface, padding: sp(8) }}>
-              <EmptyState compact icon="chatbubbles-outline" title={isHq(info.peer) ? `有任何問題，都可以在這裡問${info.peer.id === HQ_ID ? "秘書" : "中心"}` : `和${peerName}說聲哈囉吧`} />
+              <EmptyState compact icon="chatbubbles-outline" title={gone ? "這裡沒有訊息" : isHq(info.peer) ? `有任何問題，都可以在這裡問${info.peer.id === HQ_ID ? "秘書" : "中心"}` : `和${peerName}說聲哈囉吧`} />
             </View>
           ) : (
             <Loading />
@@ -225,6 +243,8 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
         <ShareBar msgs={room.items.filter((m) => picked.includes(m.seq))} onClose={() => setPicked(null)} onInside={() => setSend(picked)} />
       ) : find ? (
         <FindBar conv={conv} sec={sec} find={find} onFind={setFind} onJump={(seq) => void jump(seq, false)} part="bottom" />
+      ) : gone ? (
+        <Sealed />
       ) : info ? (
         <>
           <Composer ref={input} room={room.key} colors={colors} reply={reply} onDropReply={() => setReply(null)} onSend={text} plusOn={plus} onPlus={() => setPlus((x) => !x)} />

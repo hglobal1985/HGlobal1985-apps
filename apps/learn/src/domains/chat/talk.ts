@@ -10,13 +10,13 @@ import { again } from "./backup.ts";
 import { catchUp } from "./broadcast-in.ts";
 import { keepInFolder, myFiles } from "./files.ts";
 import { HELD, held } from "./center.ts";
-import { enlist, mayTalk, mustMember, peer1, peerOf } from "./people.ts";
+import { enlist, mayTalk, mustMember, mustStay, peer1, peerOf } from "./people.ts";
 import { type Voice, dress, post, sumUnread } from "./post.ts";
 import { room, tell } from "./reach.ts";
 import type { NewMsg, RoomMsg, RoomPage } from "./room.ts";
 import { rolePeer, speaker } from "./roles.ts";
 
-type Side = { peer_sub: string; pinned_at: string | null };
+type Side = { peer_sub: string; pinned_at: string | null; hidden_at: string | null };
 const MISSING = "找不到這個聊天室";
 export async function voiceOf(c: Ctx, as?: unknown): Promise<Voice> {
   const who = await speaker(c, as === undefined ? c.q("as") : as);
@@ -24,7 +24,7 @@ export async function voiceOf(c: Ctx, as?: unknown): Promise<Voice> {
 }
 /** 這個對話的對方是誰；我不在裡面＝找不到。 */
 export async function sideOf(b: Base, who: string, conv: number): Promise<Side> {
-  const r = Number.isSafeInteger(conv) && conv > 0 ? await row<Side>(b.chat, "SELECT peer_sub, pinned_at FROM chat_members WHERE sub = ? AND conv_id = ?", who, conv) : null;
+  const r = Number.isSafeInteger(conv) && conv > 0 ? await row<Side>(b.chat, "SELECT peer_sub, pinned_at, hidden_at FROM chat_members WHERE sub = ? AND conv_id = ?", who, conv) : null;
   return r ?? fail(404, "not_found", MISSING);
 }
 
@@ -37,6 +37,7 @@ export async function openConv(b: Base, me: Pick<Card, "id" | "center">, to: str
   const find = () => row<{ id: number }>(b.chat, "SELECT conv_id AS id FROM chat_members WHERE sub = ? AND peer_sub = ? ORDER BY last_at DESC LIMIT 1", me.id, to);
   const had = await find();
   if (had) return had.id;
+  await mustStay(b, to);
   const center = unitOfRole(to);
   if (center && !free && !(await mayTalk(b, me, to))) return fail(403, "not_center", "這是中心的對話，只有這個中心的會員可以開始");
   if (!free && held(b) && (center || unitOfRole(me.id))) return fail(409, "preview_only", HELD);
@@ -75,7 +76,7 @@ export async function page(c: Ctx): Promise<ChatPage> {
   } else if (open) await catchUp(c, v.id);
   const [side, r] = await Promise.all([sideOf(c, v.id, conv), room<RoomPage>(c, conv, "page", { sub: v.id, before: n("before"), after: n("after"), from: n("from"), open })]);
   const [peer, bell, items] = await Promise.all([peer1(c, side.peer_sub), pushOn(c, isChatRole(side.peer_sub) ? [] : [side.peer_sub]), dress(c, v.id, r.msgs)]);
-  return { id: conv, peer, items, more: r.more, last: r.last, read: r.read, peerRead: r.peerRead, recalled: r.recalled, erased: r.erased, era: r.era, pinned: !!side.pinned_at, bell: bell.has(side.peer_sub), ...(v.role ? { self: v.peer.name } : {}) };
+  return { id: conv, peer, items, more: r.more, last: r.last, read: r.read, peerRead: r.peerRead, recalled: r.recalled, erased: r.erased, era: r.era, pinned: !!side.pinned_at, ...(side.hidden_at ? { hidden: true as const } : {}), bell: bell.has(side.peer_sub) && !peer.gone, ...(v.role ? { self: v.peer.name } : {}) };
 }
 
 /** 真的看到第 seq 則了（畫面在前景時才會叫這一支）。 */

@@ -39,6 +39,12 @@ export type RankStep = { code: string; name: string; short: string; level: numbe
 
 /** 沒填本名、登入帳號也沒給名稱的會員顯示的。沒填本名的先顯示登入帳號的名稱（杜杜龍 2026-12-27），資料庫的 persons.display 算好。 */
 export const NEW_NAME = "新朋友";
+/** 連名字都沒有留下來的人（2026-12-27 以前刪除帳號的）：會員中心的空殼寫的是這幾個字。 */
+export const GONE_NAME = "已刪除的會員";
+/** 永久清除以後，聊過的對話還留不留他的名字（杜杜龍 2026-12-27：留）。App 商店哪一天要求連名字都清掉，改成 false：會員中心、聊天室都照這一個。 */
+export const KEEP_GONE_NAME: boolean = true;
+/** 刪除帳號以後，幾天內用同一個登入方式回來就全部恢復：預設幾天、最多幾天（後台可以改）。 */
+export const KEEP_DAYS = { normal: 90, most: 180 };
 
 /** 任何人看得到的名片。 */
 export type Card = {

@@ -50,6 +50,10 @@ export type Domain = {
   split?: (b: Base, from: string, to: string) => Promise<void>;
   /** 刪除帳號：列先不見了，就不知道他有哪些檔案、聊天室要收，所以在刪他的列「以前」叫。 */
   gone?: (b: Base, id: string) => Promise<void>;
+  /** 刪除帳號、還在可以回來的期限內：資料留著，但別人不可以再看到（members/away.ts）。重做也不可以壞。 */
+  left?: (b: Base, id: string) => Promise<void>;
+  /** 他回來了：期限內回來的照原樣恢復；已經永久清除的，只有以前的對話接得回來。 */
+  back?: (b: Base, id: string) => Promise<void>;
 };
 
 let all: readonly Domain[] = [];

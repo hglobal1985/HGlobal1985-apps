@@ -14,7 +14,8 @@ import { loadPerson, mustPerson } from "../members/person.ts";
 import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
 import { linksOf, platformIcon, platformsOf, saveLinkIcon, saveLinks } from "../members/social.ts";
-import { erase } from "../members/state.ts";
+import { erase } from "../members/leave.ts";
+import { settingsOf } from "../members/settings.ts";
 import { undoBatch } from "../members/undo.ts";
 import { refuse } from "../members/uplines.ts";
 import { profileView } from "../members/view.ts";
@@ -85,8 +86,10 @@ export const ME_ROUTES: Routes = {
   }),
   /** 每一套獎章長什麼樣子：挑樣式的畫面，和自己挑過的人換圖用。 */
   "badges/sets": me(async (c) => ({ sets: badgeSets(c.issuer, (await warmUp(c.roster)).ladder) })),
-  /** 刪除自己的帳號：馬上生效，畫面要先請他打 ok。 */
-  "me/delete": me(async (c) => (sure(c), erase(c, c.me.id, self(c)))),
+  /** 刪除帳號那一頁要寫的：幾天內回來可以恢復（0＝只能立刻永久刪除）。 */
+  "me/leave": me(async (c) => ({ days: (await settingsOf(c)).keep_days })),
+  /** 刪除自己的帳號：馬上生效，畫面要先請他打 ok。now＝他選了「立刻永久刪除」。 */
+  "me/delete": me(async (c) => (sure(c), erase(c, c.me.id, self(c), { now: c.body.now === true }))),
   "me/motto": me(async (c) => ({ motto: randomMotto(typeof c.body.now === "string" ? c.body.now : null) })),
   "me/apps": me(async (c) => ({ apps: await appsUsed(c, c.me.id) })),
   "me/notice": me(async (c) => (await seen(c, String(c.body.ver ?? "")), { ok: true })),

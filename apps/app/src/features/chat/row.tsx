@@ -1,21 +1,21 @@
-/** 聊天清單上的一列：頭像、名字、最後一則、時間、還沒讀幾則。左右滑、長按、「⋯」可以釘選、分類（tools.tsx）。 */
+/** 聊天清單上的一列：頭像、名字、最後一則、時間、還沒讀幾則。左右滑、長按、「⋯」可以釘選、分類、隱藏（tools.tsx）。 */
 import { memo } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { CountPill, Press, SlideRow, Text } from "@kit/ui";
+import { CountPill, GoneTag, Press, SlideRow, Text } from "@kit/ui";
 import { CHAT_OWN_TABS, type ChatRow } from "@shared/chat.ts";
 import { isHq, listTime, peerTitle, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import Tools from "./tools.tsx";
 
-/** 釘選、好友、中心、上線、下線。 */
-const TOOLS = CHAT_OWN_TABS.length + 1;
+/** 釘選、好友、中心、上線、下線、隱藏。 */
+const TOOLS = CHAT_OWN_TABS.length + 2;
 export const ROW = 75;
-export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部、中心的信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
+export function RowFrame({ face, name, tag, gone, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; /** 已經刪除帳號。 */ gone?: boolean; text: string; at: string; unread: number; /** 對方看過了沒（只有總部、中心的信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
   const { c, sz, sp } = useTheme();
   return (
     <Press
-      label={`${name}，${text}${unread ? `，${unread} 則還沒讀` : seen === undefined ? "" : `，對方${seen ? "已讀" : "未讀"}`}`}
+      label={`${name}${gone ? "（已刪除）" : ""}，${text}${unread ? `，${unread} 則還沒讀` : seen === undefined ? "" : `，對方${seen ? "已讀" : "未讀"}`}`}
       href={href}
       onPress={onPress}
       onLongPress={onLong}
@@ -36,6 +36,7 @@ export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPres
               </Text>
             </View>
           ) : null}
+          {gone ? <GoneTag /> : null}
           <Text variant="caption" tone="muted" style={{ marginLeft: "auto", flexShrink: 0 }}>
             {at}
           </Text>
@@ -63,9 +64,10 @@ export const ConvRow = memo(function ConvRow({ row, sec, tools, last }: { row: C
   const text = row.text || (hq ? "有任何問題，都可以在這裡問秘書" : (peer.rankName ?? "點一下開始聊天"));
   const frame = (open?: () => void) => (
     <RowFrame
-      face={<Face peer={peer} bell={hq ? undefined : row.bell} pinned={row.pinned} />}
+      face={<Face peer={peer} bell={hq || peer.gone ? undefined : row.bell} pinned={row.pinned} />}
       name={peerTitle(peer)}
       tag={hq ? "官方" : undefined}
+      gone={peer.gone}
       text={text}
       at={row.text ? listTime(row.at) : ""}
       unread={row.unread}

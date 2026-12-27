@@ -48,6 +48,7 @@ export async function viewOf(c: Ctx, id: string, folder = "", known?: Owner | nu
     c.settings("locker"),
     mine ? peerOf(c.viewer!) : peer1(c, id),
   ]);
+  if (who.gone) return fail(410, "gone", "這位會員已經刪除帳號");
   const more = files.length > MANY;
   if (more) files.length = MANY;
   const eyes = await eyesOf(c, [...files, ...all]);

@@ -45,7 +45,7 @@ async function exists(c: Ctx, kind: string, id: string): Promise<boolean> {
     return !!x && (await c.gate()).course(x, true).why !== "draft";
   }
   if (kind === "tag") return !!(await allTags(c)).at(Number(id));
-  if (kind === "channel") return !!(await c.roster.card(id));
+  if (kind === "channel") return ((await c.roster.card(id))?.state ?? "gone") !== "gone";
   if (kind === "file") return !!(await fileSpot(c, id))?.open;
   return true;
 }

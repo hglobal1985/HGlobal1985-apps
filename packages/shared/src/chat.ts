@@ -45,7 +45,12 @@ export type ChatOwnTab = (typeof CHAT_OWN_TABS)[number];
 export type ChatSort = "new" | "old" | "unread" | "read";
 
 /** 聊天的對象：可以直接交給 Avatar、PersonRow。 */
-export type ChatPeer = Pick<Card, "id" | "name" | "avatar" | "code" | "rankName" | "badge" | "center" | "registered">;
+export type ChatPeer = Pick<Card, "id" | "name" | "avatar" | "code" | "rankName" | "badge" | "center" | "registered"> & {
+  /** 已經刪除帳號：名字留著、旁邊標「已刪除」，對話只能看。 */
+  gone?: true;
+  /** 很久以前就刪除、名字也找不回來：清單不列。 */
+  lost?: true;
+};
 export const HQ_PEER: ChatPeer = { id: HQ_ID, name: HQ_NAME, avatar: null, code: null, rankName: null, badge: null, center: null, registered: true };
 
 /** 清單上的一列。 */
@@ -60,6 +65,8 @@ export type ChatRow = {
   at: string;
   unread: number;
   pinned: boolean;
+  /** 自己把它隱藏了（只有搜尋和「已隱藏的對話」那一頁會有）。 */
+  hidden?: true;
   /** 對方開了手機通知（頭像旁的鈴鐺）。 */
   bell: boolean;
   /** 總部信箱才有：對方看過總部最新那一則了沒。 */
@@ -83,6 +90,8 @@ export type ChatHome = {
   next: string | null;
   /** 釘選的（最多 5 個）。 */
   pins?: ChatRow[];
+  /** 隱藏了幾個對話（篩選選單最下面那一列）。 */
+  hidden?: number;
   /** 每一個分類各有幾則還沒讀。 */
   unread?: Record<ChatTab, number>;
   /** 「全部」最上面固定的那幾列；用總部身分看的時候沒有。 */
@@ -157,13 +166,15 @@ export type ChatPage = {
   /** 這間重新編號過幾次（兩個帳號合併時）：和手上存的不一樣，就整份丟掉重抓。 */
   era: number;
   pinned: boolean;
+  /** 自己把這個對話隱藏了。 */
+  hidden?: true;
   bell: boolean;
   /** 用角色的身分看的時候：對方看到的名字（寰宇總部、○○中心）。 */
   self?: string;
 };
 export type ChatSearch = {
   people: ChatRow[];
-  msgs: { id: number; peer: ChatPeer; seq: number; text: string; at: string }[];
+  msgs: { id: number; peer: ChatPeer; seq: number; text: string; at: string; /** 在自己隱藏的對話裡。 */ hidden?: true }[];
   /** 秘書才有：可以用總部身分直接聊的會員（全部會員裡找）。 */
   members?: ChatPeer[];
 };

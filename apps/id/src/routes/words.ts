@@ -5,7 +5,7 @@ import { namesMatch } from "../members/names.ts";
 import { nameDecide, nameList, namesForAi, nameSuggest } from "../members/links.ts";
 import { platformDrop, platformIconSave, platformList, platformOrder, platformSave } from "../members/platforms.ts";
 import { mustPerson } from "../members/person.ts";
-import { erase } from "../members/state.ts";
+import { erase } from "../members/leave.ts";
 import { saveSetting, settingsOf } from "../members/settings.ts";
 import { fieldAdmin, fieldOrder, fieldSave, termDrop, termList, termOrder, termSave } from "../members/words.ts";
 import { app, me, type Routes } from "../route.ts";

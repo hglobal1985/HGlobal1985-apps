@@ -72,7 +72,7 @@ export async function drainOutbox(c: Ctx, limit = 50): Promise<{ done: number; s
 }
 
 /** 這幾種 App 要馬上跟著做，不能等下一分鐘：搬資料，還有被登出、停用的人正開著的聊天要斷線。 */
-const HEAVY = new Set(["merged", "split", "deleted", "unit", "signout", "off"]);
+const HEAVY = new Set(["merged", "split", "deleted", "unit", "signout", "off", "on"]);
 const newsOf = (c: Ctx, kind: string): typeof st => (HEAVY.has(kind) && c.news.add("now"), st);
 /**
  * 寫一筆給 App 讀的事件。號碼取「上一號加一」和「現在的毫秒」比較大的：

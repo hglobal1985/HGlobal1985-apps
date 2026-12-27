@@ -12,7 +12,7 @@ export type DbName = "db" | "watch" | "events" | "chat";
 export type OnMerge = "move" | "drop" | "stay";
 /** 刪除帳號：delete＝整筆刪掉；blank＝那一欄清空，其他留著；stay＝留著（只有編號，查得到做過什麼）。 */
 export type OnGone = "delete" | "blank" | "stay";
-export type MemberColumn = { merge: OnMerge; gone: OnGone; /** 只有這種列的這一欄才是會員編號（SQL，例 "kind = 'team'"）；不寫＝全部都是。 */ when?: string };
+export type MemberColumn = { merge: OnMerge; gone: OnGone; /** 刪除帳號時同一列還要清空哪幾欄（列留著，但裡面的照片不可以留）。 */ wipe?: string[]; /** 只有這種列的這一欄才是會員編號（SQL，例 "kind = 'team'"）；不寫＝全部都是。 */ when?: string };
 export type TableRule = {
   /** 放什麼（給人看）。 */
   what: string;
@@ -159,10 +159,11 @@ export async function removeMember(env: Env, tables: Tables, id: string): Promis
   const lists = new Map<DbName, Stmt[]>();
   for (const [table, rule] of Object.entries(tables))
     for (const [col, m] of Object.entries(rule.members ?? {})) {
-      if (m.gone === "stay") continue;
+      const blank = [...(m.gone === "blank" ? [col] : []), ...(m.wipe ?? [])];
+      if (m.gone === "stay" && !blank.length) continue;
       const name = rule.db ?? "db";
       const where = `WHERE ${col} = ?${and(m.when ?? "")}`;
-      lists.set(name, [...(lists.get(name) ?? []), st(dbOf(env, name), m.gone === "delete" ? `DELETE FROM ${table} ${where}` : `UPDATE ${table} SET ${col} = '' ${where}`, id)]);
+      lists.set(name, [...(lists.get(name) ?? []), st(dbOf(env, name), m.gone === "delete" ? `DELETE FROM ${table} ${where}` : `UPDATE ${table} SET ${blank.map((x) => `${x} = ''`).join(", ")} ${where}`, id)]);
     }
   for (const [name, list] of lists) await write(dbOf(env, name), list);
 }

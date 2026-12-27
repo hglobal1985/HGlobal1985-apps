@@ -55,7 +55,7 @@ export type RosterEvent = {
   seq: number;
   kind: "signout" | "off" | "on" | "merged" | "split" | "deleted" | "card" | "role" | "unit" | "notice";
   member: string | null;
-  /** merged：併到哪個帳號；split：合併錯了拆回來，原本併到哪個帳號；signout：哪一筆登入（沒有＝全部）；unit：哪一個單位。 */
+  /** merged：併到哪個帳號；split：合併錯了拆回來，原本併到哪個帳號；signout：哪一筆登入（沒有＝全部）；off：leave＝刪除帳號、還可以回來（沒有＝停用）；on：back＝刪除以後回來了、bare＝回來了但當初是管理員刪的，權限不恢復（沒有＝解除停用）；unit：哪一個單位。 */
   other: string | null;
   at: string;
 };

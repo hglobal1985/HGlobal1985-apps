@@ -29,6 +29,7 @@ import { seedWhere } from "./demo-where.ts";
 import { demoMedia } from "./demo-media.ts";
 import { seedPreviews } from "./demo-previews.ts";
 import { demoAi, seedSpeech } from "./demo-speech.ts";
+import { LEAVERS, seedLeave } from "./demo-leave.ts";
 import { seedTalk } from "./demo-talk.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
@@ -60,7 +61,7 @@ export async function startDev(o: DevOptions) {
   // 會員中心：真的程式（登入、名冊、審核、夫妻、通行證都是真的在跑），開在埠號加一千的地方；LINE、Google、Apple 的登入頁是假的。
   // 資料夾裡有搬好的名冊就用它，沒有就用示範會員（只放記憶體，重開就還原）。
   const central = await localId({
-    busy: true,
+    busy: true, more: LEAVERS,
     port: o.port + 1000, learn: `http://localhost:${o.port}`, units: { [SYSTEM]: "sys1", [U1]: "u1", [U2]: "u2", [U3]: "u3" },
     ...(o.data ? { moved: { roster: file("hg-roster.sqlite")!, vault: file("hg-vault.sqlite")!, files: file("r2-id")! }, ...(o.live ? { images: LIVE.replace("learn.", "id.") } : {}) } : {}),
   });
@@ -90,6 +91,7 @@ export async function startDev(o: DevOptions) {
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
   if (!o.data) await demoChat(env, { roster, id }, exec);
+  if (!o.data) await seedLeave(env, { roster, id }, exec, await central.pass("super"));
   if (!o.data) await seedStats(env, exec, { roster, id });
   if (!o.data) await seedMe(env);
   if (!o.data) await seedTalk(env), await seedDepot(env), await seedOrders(env);

@@ -12,7 +12,7 @@ export const WHAT = {
   "app.save": "改 App 登記", "app.state": "暫停或停用 App", "app.key": "App 的鑰匙", "app.drop": "刪除 App 登記", "feature.save": "改共用功能", "setting.save": "改會員中心設定",
   "undo": "復原", "restore": "從備份還原",
   // 登入
-  "member.new": "新會員註冊", "login.link": "加一種登入方式", "login.unlink": "拿掉一種登入方式", "key.add": "登記後台用的通行金鑰", "key.drop": "拿掉後台用的通行金鑰", "move": "從舊會員中心搬過來",
+  "member.new": "新會員註冊", "member.back": "刪除過帳號，又回來了", "person.purge": "永久清除刪除過的帳號", "login.link": "加一種登入方式", "login.unlink": "拿掉一種登入方式", "key.add": "登記後台用的通行金鑰", "key.drop": "拿掉後台用的通行金鑰", "move": "從舊會員中心搬過來",
 } as const;
 export type What = keyof typeof WHAT;
 /** 做完時畫面下方那一句（後面接「復原」）；沒列的都是「已存好」。 */

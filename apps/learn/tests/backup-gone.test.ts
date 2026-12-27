@@ -147,6 +147,23 @@ test("放回去：刪除過的人不會又跑回來，讚的數字重新數過",
   assert.ok(real > 0);
   assert.equal((w.one("SELECT likes n FROM counts WHERE kind = 'lesson' AND target_id = ?", lesson) as { n: number }).n, real);
 });
+test("放回去：清除以後又回來的人，清除以前的不放回來、回來以後的照放；期限內的人放回來也還是藏著", async () => {
+  const back = [{ seq: 1, kind: "deleted" as const, member: "partner", other: null, at: at(-8) }, { seq: 2, kind: "on" as const, member: "partner", other: "back", at: at(-6) }];
+  const away = [{ seq: 3, kind: "off" as const, member: "partner2", other: "leave", at: at(-1) }];
+  for (const [ago, left] of [[10, 0], [4, 1]] as const) {
+    const w = await world({ roster: { events: [...back, ...away] } as never });
+    seed(w);
+    const id = await backup(w, ago);
+    w.env.DB.raw.exec("DELETE FROM likes; DELETE FROM follows");
+    const r = (await w.as("super").post(`/admin/backups/${id}/restore`, { ok: "ok", part: "social", mode: "all" })).body;
+    await w.drain(true);
+    const done = w.one("SELECT ok, note FROM restores WHERE id = ?", r.id) as { ok: number; note: string };
+    assert.equal(done.ok, 1, done.note);
+    assert.equal(w.all("SELECT 1 FROM follows WHERE member_id = 'partner'").length, left, `${ago} 天前的備份`);
+    assert.deepEqual(w.all("SELECT member_id AS m FROM away").map((x) => x["m"]), ["partner2"]);
+    assert.ok(w.all("SELECT 1 FROM likes WHERE member_id = 'partner2'").length > 0, "期限內的人資料還在");
+  }
+});
 test("每一張有備份的表：刪除帳號要拿掉的，備份檔裡也拿得掉；掛在底下的表都有登記", async () => {
   const w = await world();
   for (const [t, rule] of Object.entries(allTables())) {
@@ -158,7 +175,8 @@ test("每一張有備份的表：刪除帳號要拿掉的，備份檔裡也拿�
       assert.equal(!!m.when, !!on, `${t}.${col} 的條件看不懂：${m.when}`);
       const line = cols.map((c) => (c === col ? "他" : c === on && op === "=" ? want! : "別的"));
       const left = without(t, cols, [line, cols.map(() => "別的")], new Set(["他"]));
-      if (m.gone === "stay") assert.equal(left, null, `${t}.${col} 登記的是留著`);
+      if (m.wipe) assert.deepEqual([left?.rows.length, ...m.wipe.map((x) => left?.rows[0]![cols.indexOf(x)])], [2, ...m.wipe.map(() => "")], `${t}.${col} 要清空`);
+      else if (m.gone === "stay") assert.equal(left, null, `${t}.${col} 登記的是留著`);
       else if (m.gone === "delete") assert.equal(left?.rows.length, 1, `${t}.${col}`);
       else assert.deepEqual([left?.rows.length, left?.rows[0]![cols.indexOf(col)]], [2, ""], `${t}.${col}`);
     }

@@ -6,11 +6,13 @@
 import { type BackupTable, BEFORE, type RestoreMode } from "../../../../packages/shared/src/backup.ts";
 import { type Cell, putRows, type Shape, shapeOf } from "../../../../packages/shared/src/backup-io.ts";
 import type { Ctx } from "../env.ts";
-import { batch, note, row, st } from "../lib/db.ts";
+import { batch, both, note, row, rows, st } from "../lib/db.ts";
+import { goneWork } from "../members/state.ts";
 import type { DbName } from "../tables.ts";
 import { backedUp, isEmpty, makeBackup } from "./make.ts";
 import { replay } from "./replay.ts";
-import { dbOf, type Left, readFile, readManifest, STOP } from "./store.ts";
+import { mergesOf, namesIn, type Out, without } from "./scrub.ts";
+import { backList, dbOf, goneList, type Left, type Manifest, readFile, readManifest, STOP } from "./store.ts";
 
 /** 只放一部分時怎麼分。人的資料一定整組放：名字、代碼、上手、夫妻互相對得起來，只放其中一張會兜不起來。 */
 export type RestorePart = "all" | "people" | "org" | "settings";
@@ -22,7 +24,7 @@ export const partOf = (t: string): Exclude<RestorePart, "all"> => (ORG.includes(
  * add＝只補不見的（紀錄、事件、停用、合併…現在的才對）；login＝登出過的不可以又變成登入；empty＝資料庫是空的才放（沒做完的待辦再做一次會弄亂）。
  */
 const CAREFUL: Record<string, "add" | "login" | "empty"> = {
-  ...Object.fromEntries(["signed_out", "suspensions", "deletions", "merges", "merge_rows", "events", "notices", "access_log", "consents", "changes", "claims", "invite_uses"].map((t) => [t, "add" as const])),
+  ...Object.fromEntries(["signed_out", "suspensions", "deletions", "merges", "merge_rows", "events", "notices", "access_log", "consents", "changes", "claims", "invite_uses", "login_marks", "held_rows"].map((t) => [t, "add" as const])),
   logins: "login", oauth_tokens: "login", outbox: "empty",
 };
 
@@ -45,11 +47,16 @@ export async function restoreBackup(c: Ctx, r: Row, left: Left): Promise<boolean
       await save("先把現在的樣子存一份");
       return false;
     }
+    // 資料庫已經倒回去：刪除以後又回來的人，先把倒回來的舊資料清乾淨，再放他現在的（備份裡那一份）
+    if (s.since) await clearOld(c, [...(await backList(c))].filter(([, x]) => x.at > since && x.at <= m.at).map(([id]) => id));
     s.saved = true;
     await save("現在的樣子存好了");
   }
   const mine = new Set(backedUp().filter((x) => s.part === "all" || partOf(x.t) === s.part).map((x) => `${x.db}.${x.t}`));
   const tables = m.tables.filter((t) => mine.has(`${t.db}.${t.t}`));
+  const late = [...(await backList(c))].filter(([, x]) => x.at > m.at);
+  const back = late.map(([id]) => id);
+  const skip = back.length && !s.empty && !s.since ? await oldLives(c, m, back) : null;
   for (s.at ??= 0; s.at < tables.length; s.at++, s.file = 0) {
     const t = tables[s.at]!;
     const shape = await shapeOf(dbOf(c, t.db), t.t);
@@ -58,21 +65,33 @@ export async function restoreBackup(c: Ctx, r: Row, left: Left): Promise<boolean
         await save(`放回去 ${Math.round((s.at / tables.length) * 100)}%`);
         return false;
       }
-      const { cols, rows } = await readFile(c, r.backup_id, t.files[s.file]!.f);
-      const did = await putTable(c, t, shape, cols, rows, s, since);
+      const { cols, rows: data } = await readFile(c, r.backup_id, t.files[s.file]!.f);
+      const did = await putTable(c, t, shape, cols, (skip && without(t, cols, data, skip)?.rows) ?? data, s, since);
       s.added = (s.added ?? 0) + did.added;
       s.changed = (s.changed ?? 0) + did.changed;
       s.left = (s.left ?? 0) + did.left;
     }
   }
   await save("放好了，把那之後的合併、刪除、停用、登出再做一次");
-  const more = s.part === "all" || s.part === "people" ? await replay(c, since, { back: s.mode === "all" || !!s.since, empty: !!s.empty }) : [];
+  const more = s.part === "all" || s.part === "people" ? await replay(c, since, { back: s.mode === "all" || !!s.since, empty: !!s.empty, late: skip ? [] : late.filter(([, x]) => !x.all).map(([id]) => id) }) : [];
   const did = [s.added ? `補回 ${s.added} 筆` : "", s.changed ? `換回 ${s.changed} 筆` : ""].filter(Boolean).join("、") || "都還在，沒有東西要放";
   const say = [did, s.left ? `${s.left} 筆放不回去` : "", ...more].filter(Boolean).join("；");
   await batch(c.roster, [note(c, "restore", null, r.by_id || null, null, { backup: r.backup_id, mode: s.mode, part: s.part })]);
   await batch(c.vault, [st("UPDATE restores SET done_at = ?, ok = 1, n = ?, note = ?, state_json = ?, busy = NULL WHERE id = ?", c.at, (s.added ?? 0) + (s.changed ?? 0), say, JSON.stringify(s), r.id)]);
   return true;
 }
+/** 那一份備份以後，刪除過又回來的人：現在的資料不動，備份裡他以前的（和那時候併進來的）一筆都不放。 */
+async function oldLives(c: Ctx, m: Manifest, back: string[]): Promise<Out> {
+  const erased = new Set(await goneList(c));
+  const joined = (await rows<{ id: string }>(c.vault, "SELECT dropped AS id FROM merges WHERE kept IN (SELECT value FROM json_each(?))", JSON.stringify(back))).filter((x) => erased.has(x.id));
+  const gone = new Set([...back, ...joined.map((x) => x.id)]);
+  return { gone, shells: new Map(), merges: await mergesOf(c, [...gone]), names: await namesIn(c, m.id, m.tables.find((t) => t.t === "persons")!, gone) };
+}
+const clearOld = async (c: Ctx, ids: string[]): Promise<unknown> => {
+  if (!ids.length) return null;
+  const list = JSON.stringify(ids);
+  return both(c, "gone", goneWork("vault", ids), [...goneWork("roster", ids), st("DELETE FROM persons WHERE id IN (SELECT value FROM json_each(?1)) OR merged_into IN (SELECT value FROM json_each(?1))", list)]);
+};
 type Did = { added: number; changed: number; left: number };
 async function putTable(c: Ctx, t: BackupTable, shape: Shape, cols: string[], rows: Cell[][], s: RestoreState, since: string): Promise<Did> {
   const db = dbOf(c, t.db as DbName);

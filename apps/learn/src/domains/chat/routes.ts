@@ -6,6 +6,7 @@ import * as bc from "./broadcast.ts";
 import { access } from "./broadcast-may.ts";
 import { lineTalk } from "./line-log.ts";
 import { linkCard } from "./links.ts";
+import { hiddenList, setHidden } from "./hide.ts";
 import { home, setPin } from "./list.ts";
 import { addFriend, lookFriend, myCode, setTag } from "./people.ts";
 import { search } from "./search.ts";
@@ -28,6 +29,8 @@ async function live(c: Ctx): Promise<Response> {
 /** 固定的字要寫在 :id 前面看得到的地方：/chat/find 是搜尋，不是第 find 號對話。 */
 export const routes: Routes = [
   get("/chat", "member", home),
+  get("/chat/hidden", "member", hiddenList),
+  post("/chat/hide", "ready", setHidden),
   get("/chat/live", "member", live),
   get("/chat/search", "member", search),
   get("/chat/link", "member", linkCard),

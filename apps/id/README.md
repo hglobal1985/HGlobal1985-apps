@@ -23,7 +23,7 @@ npm run restore -w @hg/id     # 有哪幾份備份；後面加日期＝從那一
 - **每天台灣時間 03:40** 把名冊和保險箱整份備份到檔案桶 `hglobal-id-files` 的 `backup/<日期>/`（舊會員中心每週備份的在 `backups/`，不會再有新的，也不會自動刪）。留 14 天＋8 個星期＋6 個月，過期的自己清掉。做到一半會接著做；失敗三次寄信給超級管理員，一天最多一封。
 - 哪一張表要備份寫在 `src/tables.ts`；不備份的都寫了原因（幾分鐘就過期的代碼、只留 30 天的個資舊值…）。
 - **刪除名單另外放一份**在 `backup/gone/`，一個人一個小檔，只有編號。還原最後一定照名單再刪一次，刪掉的人不會跑回來。
-- 刪除帳號滿 21 天，還留著的舊備份也會自動拿掉那個人（所以三星期內誤刪還救得回來，最晚 35 天就完全不在了）。
+- 永久清除（刪除帳號的期限到了，或選了立刻永久刪除）滿 21 天，還留著的舊備份也會自動拿掉那個人（最晚 35 天就完全不在了，只剩名字和登入記號）。
 - 封存的**舊會員中心資料庫**同一個時間也清掉他（`backup/old.ts`）：靠 `wrangler.jsonc` 的綁定 `OLD_ID`（2026-12-27 綁好）；沒綁的地方（本機、演練）什麼都不做，之前漏的會自己補做。平常不會動到它。
 - **每個月**自動拿最新的一份真的放回去一次（放進暫時表、逐筆比對、比完刪掉），沒成功會寄信。
 - 行動大學後台「備份與還原」看得到最後一次的時間、筆數和演練結果（`backup/last`）。
@@ -150,7 +150,8 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/cards/end` | 我 | `{ id }` | `{ cards }` |
 | `me/invitees` | 我 | – | `{ list: [{ id, name, avatar, at, done }], total, done }`：用我的邀請註冊的人，每一位的 `done`＝第一次的資料什麼時候填好，最外面的 `done`＝幾位填好了 |
 | `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
-| `me/delete` | 我 | `{ ok: "ok" }` 刪除自己的帳號，馬上生效 | `{ members }`；409 `last_super_admin` |
+| `me/leave` | 我 | – | `{ days }` 刪除以後幾天內回來可以全部恢復；0＝只能立刻永久刪除 |
+| `me/delete` | 我 | `{ ok: "ok", now? }` 刪除自己的帳號，馬上生效；`now: true`＝立刻永久刪除，不留期限 | `{ members, until }`，`until`＝什麼時候永久清除（null＝已經清除）；409 `last_super_admin` |
 
 ## 名片、邀請頁、打字提示
 
@@ -189,7 +190,9 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `people/off` | 我（總部） | `{ id, why? }` 停用：馬上全部登出 | `{ members }`；409 `self` |
 | `people/on` | 我（總部） | `{ id }` | `{ members }` |
 | `people/signout` | 我（總部） | `{ id }` 強制登出 | `{ members }` |
-| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 永久刪除 | `{ members }` |
+| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 刪除；期限內他回來會恢復，職務除外 | `{ members, until }` |
+| `people/leaving` | 我（總部） | – | `{ list }` 刪除了、還沒永久清除的人（名字、什麼時候清除、是不是自己刪的） |
+| `people/purge` | 我（總部） | `{ id, ok: "ok" }` 不等期限，馬上永久清除（刪除以前是超級管理員的，只有超級管理員可以） | `{ list }`；409 `not_waiting` |
 | `people/unlink` | 我（超級管理員） | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
 | `couples/list` | 我（總部） | `{ recent?, text? }`：`recent`＝最近 30 天 | `{ list: Couple[] }` |
 | `couples/bind` | 我（總部） | `{ a, b, first?, mode?, label? }`，`a`、`b`＝編號，名冊上還沒有的人給 `{ name }`（順便加進人名簿） | `{ batch, members }`；409 `same_name`＝不只一位這樣叫 |
@@ -267,7 +270,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `platforms/icon` | 我（總部） | 圖檔本身，網址帶 `?key=` | `{ batch, members }` |
 | `platforms/order` | 我（總部） | `{ keys }` | `{ batch, members }` |
 | `platforms/drop` | 我（總部） | `{ key }` | `{ batch, members }` |
-| `settings/list` | 我（總部） | – | `{ consumer_review, name_rules }` 會員消費者要不要先審核、特殊關聯詞 |
+| `settings/list` | 我（總部） | – | `{ consumer_review, name_rules, keep_days }` 會員消費者要不要先審核、特殊關聯詞、刪除帳號以後幾天內可以恢復（0～180，預設 90） |
 | `settings/save` | 我（超級管理員） | `{ key, value }` | `{ batch, members, settings, released }`，`released`＝放行了幾位 |
 
 ## 後台「系統」

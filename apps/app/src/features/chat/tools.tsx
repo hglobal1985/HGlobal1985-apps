@@ -1,8 +1,9 @@
-/** 名單條上的工具列（左右滑、長按、「⋯」都是這一種）：釘選、把他加到自己的分類。按了就生效，五秒內可以復原；系統自動分的不能移出。 */
+/** 名單條上的工具列（左右滑、長按、「⋯」都是這一種）：釘選、把他加到自己的分類、隱藏。按了就生效，五秒內可以復原；系統自動分的不能移出。 */
 import { useState } from "react";
 import { api, errorText } from "@kit/data";
 import { flashText, SlideTools, undoBar, type SlideAct } from "@kit/ui";
 import { CHAT_OWN_TABS, CHAT_TAB_LABEL, type ChatOwnTab, type ChatRow } from "@shared/chat.ts";
+import { hideChat } from "./hide.ts";
 import { homeChanged } from "./home-store.ts";
 import { tagLook } from "./tag-look.ts";
 
@@ -54,7 +55,7 @@ export default function Tools({ row, close }: { row: ChatRow; close: () => void 
         label: name,
         icon: ICON[t][on ? 1 : 0],
         on,
-        why,
+        why: peer.gone ? "他已經刪除帳號，不用再分類" : why,
         onPress: () => {
           const was = own;
           setOwn(on ? own.filter((x) => x !== t) : [...own, t]);
@@ -62,6 +63,15 @@ export default function Tools({ row, close }: { row: ChatRow; close: () => void 
         },
       };
     }),
+    {
+      key: "hide",
+      label: "隱藏",
+      icon: "eye-off-outline",
+      onPress: () => {
+        close();
+        void hideChat(peer, true);
+      },
+    },
   ];
   return <SlideTools acts={acts} />;
 }

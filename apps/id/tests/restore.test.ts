@@ -39,7 +39,7 @@ test("資料庫整個不見：放回去以後每一筆都一樣，登入過的�
     if (t === "deletions") continue;
     assert.deepEqual(now[t]!.filter((x) => !of(x)), list.filter((x) => !of(x)), t);
   }
-  assert.deepEqual(one(fresh, "consumer", "state, legal_name"), { state: "gone", legal_name: null });
+  assert.deepEqual(one(fresh, "consumer", "state, legal_name"), { state: "gone", legal_name: "消費者範例" }, "只留名字");
   assert.equal(await alive(fresh, me.token), true);
   assert.equal(await alive(fresh, bye.token), false);
   // 通知的編號往後跳：App 記得的「看到第幾則」才不會蓋過新的
@@ -192,7 +192,7 @@ test("刪除帳號滿三個星期：還留著的舊備份也拿掉他；從拿�
   await boss.ok("merge/do", { kept: "partner2", dropped: "p-guest1", picks: {}, ok: "ok" });
   w.clock.tick(60);
   await minutes(w, 3);
-  await me.ok("me/delete", { ok: "ok" });
+  await me.ok("me/delete", { ok: "ok", now: true });
   await w.exec.drain();
   const good = dump(w, [...LOGS, "deletions"]);
   const texts = async () => {
@@ -211,8 +211,10 @@ test("刪除帳號滿三個星期：還留著的舊備份也拿掉他；從拿�
   await minutes(w, 40, short(40));
   w.clock.tick(86_400);
   await minutes(w, 40, short(40));
-  // 配偶自己收到的「你和他的夫妻綁定解除了」是配偶的通知，不算
-  const left = (await texts()).filter((x) => /陳示範|0922000111|外部講師範例/.test(x) && !x.includes("roster.notices."));
+  // 配偶自己收到的「你和他的夫妻綁定解除了」是配偶的通知，不算；他自己那一筆只剩空殼和名字（聊過的對話要看得出是誰）
+  const shell = /\["partner2",1,"gone",null,"陳示範",null,"陳示範",/g;
+  assert.ok((await texts()).filter((x) => x.includes("roster.persons.")).every((x) => x.match(shell)?.length === 1), "每一份裡的他都是空殼");
+  const left = (await texts()).map((x) => x.replace(shell, "")).filter((x) => /陳示範|0922000111|外部講師範例/.test(x) && !x.includes("roster.notices."));
   assert.deepEqual(left.map((x) => x.slice(0, 90)), []);
   assert.ok(rowsOf(w.vault, "SELECT 1 FROM deletions WHERE scrubbed_at IS NULL").length === 0);
   // 每一份的筆數、說明檔都跟著改，演練照樣過

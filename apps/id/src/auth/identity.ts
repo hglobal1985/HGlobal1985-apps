@@ -5,6 +5,9 @@ import { newUuid } from "../lib/crypto.ts";
 import { batch, both, event, inChunks, marks, note, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { createWork } from "../members/create.ts";
+import { comeBack } from "../members/leave.ts";
+import { rememberBack } from "../backup/store.ts";
+import { backOf, usedMark } from "./marks.ts";
 import { type Identity, type Provider, PROVIDER_NAME } from "./providers.ts";
 
 export const emailNorm = (e: string | null | undefined): string | null => {
@@ -40,11 +43,33 @@ export function touch(c: Ctx, member: string, i: Identity): void {
   );
 }
 
-/** 開一個新帳號，這個登入方式就是他的。同一個人連按兩次時，第二次會認出第一次開的那個帳號。 */
+/**
+ * 開一個新帳號，這個登入方式就是他的。同一個人連按兩次時，第二次會認出第一次開的那個帳號。
+ * 刪除過帳號的人用同一個登入方式回來（marks.ts）：期限內全部恢復（members/leave.ts）；已經永久清除的當新會員、從頭填，只是沿用原本的編號。
+ */
 export async function signUp(c: Ctx, i: Identity, country: string, app: string | null): Promise<{ member: string; isNew: boolean }> {
-  const member = newUuid(c.now.getTime());
+  const back = await backOf(c, i);
+  if (back?.how === "here") {
+    await link(c, back.member, i, "back");
+    await batch(c.vault, [usedMark(c, back.mark)]);
+    return { member: (await ownerOf(c, i)) ?? back.member, isNew: false };
+  }
+  if (back && (await comeBack(c, back.member, app))) {
+    // 用的是刪除以後才換的登入方式也要認得；平常這一種已經跟著放回來了
+    if ((await ownerOf(c, i)) === null) await link(c, back.member, i, "back");
+    return { member: (await ownerOf(c, i)) ?? back.member, isNew: false };
+  }
+  const member = back?.member ?? newUuid(c.now.getTime());
+  const vault = back ? [
+    usedMark(c, back.mark), st("UPDATE deletions SET back_at = ? WHERE member_id = ? AND state = 'done' AND back_at IS NULL", c.at, member),
+    ...(back.off ? [st("INSERT INTO suspensions (id, member_id, why, at) VALUES (?, ?, '刪除帳號以前就是停用的', ?)", newUuid(c.now.getTime()), member, c.at)] : []),
+  ] : [];
   try {
-    await both(c, "signup", [insert(c, i, member)], [...createWork(c, { id: member, name: i.name, avatar: i.picture, country, app }), note(c, "member.new", member, null, app, { how: i.provider })]);
+    await both(c, "signup", [insert(c, i, member), ...vault], [
+      ...createWork(c, { id: member, name: i.name, avatar: i.picture, country, app }, back ?? undefined),
+      ...(back ? [event(c, "on", member, "back")] : []), note(c, back ? "member.back" : "member.new", member, null, app, { how: i.provider }),
+    ]);
+    if (back && c.env.FILES) c.after(rememberBack(c, [member], false));
     return { member, isNew: true };
   } catch (e) {
     const owner = /UNIQUE constraint failed: identities/i.test((e as Error).message) ? await ownerOf(c, i) : null;

@@ -9,7 +9,8 @@ import { fail } from "../../kernel/http.ts";
 import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
 import { catchUp, msgsOf } from "./broadcast-in.ts";
-import { type Cast, type Line, LINE, boxRead, casts, dressBox } from "./hq-box.ts";
+import { type Cast, type Line, LINE, SHOWN, boxRead, casts, dressBox } from "./hq-box.ts";
+import { dropLost } from "./hide.ts";
 import { helpers } from "./helpers.ts";
 import { desksOf } from "./center.ts";
 import { secretaries } from "./hq.ts";
@@ -20,12 +21,22 @@ import { speaker } from "./roles.ts";
 /** 還沒聊過的人。 */
 const blank = (id: string, at = ""): Line => ({ conv_id: null, peer_sub: id, unread: 0, last_at: at, last_text: "", last_mine: 0, pinned_at: null });
 
-/** 幾列一起補上對方的名片、鈴鐺、分類。 */
-export async function rowsOf(b: Base, list: Line[], rel: Relations | null): Promise<ChatRow[]> {
-  const ids = [...new Set(list.map((r) => r.peer_sub))];
+/**
+ * who 的幾列一起補上對方的名片、鈴鐺、分類。
+ * 對方刪除帳號的：說過話的照樣列（只能看）；只是好友、釘選的不列；名字找不回來的不列，以後也不再算（all＝搜尋、已隱藏那一頁，其他照列）。
+ */
+export async function rowsOf(b: Base, who: string, lines: Line[], rel: Relations | null, all = false): Promise<ChatRow[]> {
+  const ids = [...new Set(lines.map((r) => r.peer_sub))];
   const [peers, bells] = await Promise.all([peersOf(b, ids), pushOn(b, ids.filter((x) => !isChatRole(x)))]);
+  const lost = lines.filter((r) => r.conv_id && r.hidden_at !== "lost" && peers.get(r.peer_sub)!.lost);
+  if (lost.length) b.after(dropLost(b, who, lost.map((r) => r.conv_id!)).then(() => tell(b, who)), "找不回來的對話");
+  const list = lines.filter((r) => {
+    const p = peers.get(r.peer_sub)!;
+    return !p.gone || (!p.lost && !!r.conv_id && (all || !!r.last_text));
+  });
   return list.map((r) => ({
-    id: r.conv_id, peer: peers.get(r.peer_sub)!, text: r.last_text, mine: !!r.last_mine, at: r.last_at, unread: r.unread, pinned: !!r.pinned_at, bell: bells.has(r.peer_sub),
+    id: r.conv_id, peer: peers.get(r.peer_sub)!, text: r.last_text, mine: !!r.last_mine, at: r.last_at, unread: r.unread, pinned: !!r.pinned_at, bell: bells.has(r.peer_sub) && !peers.get(r.peer_sub)!.gone,
+    ...(r.hidden_at ? { hidden: true as const } : {}),
     ...(r.seen === undefined ? {} : { seen: r.seen }),
     auto: rel ? autoTabs(rel, r.peer_sub) : [], own: rel ? ownTabs(rel, r.peer_sub) : [],
   }));
@@ -46,7 +57,7 @@ function talked(b: Base, who: string, sort: ChatSort, after: string | null): Stm
   const up = sort === "old";
   const only = sort === "unread" ? "AND unread > 0" : sort === "read" ? "AND unread = 0" : "";
   const [op, dir] = up ? [">", ""] : ["<", "DESC"];
-  return st(b.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ?1 AND last_at <> '' ${only} AND peer_sub <> '${HQ_ID}' AND (last_at, peer_sub) ${op} (?2, ?3) ORDER BY last_at ${dir}, peer_sub ${dir} LIMIT ${CHAT_PAGE + 1}`, who, ...from(after, up));
+  return st(b.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ?1 AND last_at <> '' AND ${SHOWN} ${only} AND peer_sub <> '${HQ_ID}' AND (last_at, peer_sub) ${op} (?2, ?3) ORDER BY last_at ${dir}, peer_sub ${dir} LIMIT ${CHAT_PAGE + 1}`, who, ...from(after, up));
 }
 /** 還沒聊過的好友，照加好友的時間一頁（和聊過的排在一起）。 */
 function newFriends(b: Base, me: string, sort: ChatSort, after: string | null): Stmt {
@@ -54,20 +65,21 @@ function newFriends(b: Base, me: string, sort: ChatSort, after: string | null): 
   const [op, dir] = up ? [">", ""] : ["<", "DESC"];
   return st(
     b.chat, `SELECT NULL AS conv_id, f.friend_sub AS peer_sub, 0 AS unread, f.at AS last_at, '' AS last_text, 0 AS last_mine, NULL AS pinned_at FROM chat_friends f WHERE f.sub = ?1 AND (f.at, f.friend_sub) ${op} (?2, ?3)
-     AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.sub = ?1 AND m.peer_sub = f.friend_sub AND m.last_at <> '') ORDER BY f.at ${dir}, f.friend_sub ${dir} LIMIT ${CHAT_PAGE + 1}`,
+     AND NOT EXISTS (SELECT 1 FROM chat_members m WHERE m.sub = ?1 AND m.peer_sub = f.friend_sub AND (m.last_at <> '' OR m.hidden_at IS NOT NULL)) ORDER BY f.at ${dir}, f.friend_sub ${dir} LIMIT ${CHAT_PAGE + 1}`,
     me, ...from(after, up),
   );
 }
 /** 我和中心的對話（收過中心廣播才會有；換了中心，以前的也還在）：列在「中心」那一類。 */
 const centerTalks = async (b: Base, me: string): Promise<string[]> =>
-  (await rows<{ id: string }>(b.chat, "SELECT peer_sub AS id FROM chat_members WHERE sub = ?1 AND peer_sub >= ?2 AND peer_sub < ?3 AND last_at <> ''", me, centerRole(""), "@center;")).map((r) => r.id);
+  (await rows<{ id: string }>(b.chat, "SELECT peer_sub AS id FROM chat_members WHERE sub = ?1 AND peer_sub >= ?2 AND peer_sub < ?3 AND last_at <> '' AND hidden_at IS NULL", me, centerRole(""), "@center;")).map((r) => r.id);
 /** 其他分類：這一類所有人，有時間的（聊過的、好友）在前面，其他的照名字在後面。游標＝第幾位。 */
 async function tabPage(b: Base, me: string, rel: Relations, tab: Exclude<ChatTab, "all">, sort: ChatSort, after: string | null): Promise<Page> {
   const ids = idsIn(rel, tab);
   ids.delete(me);
   if (tab === "center") for (const x of await centerTalks(b, me)) ids.add(x);
-  const had = await rows<Line>(b.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub IN ${LIST} AND last_at <> ''`, me, JSON.stringify([...ids]));
-  for (const r of had) ids.delete(r.peer_sub);
+  const talks = await rows<Line>(b.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub IN ${LIST} AND (last_at <> '' OR hidden_at IS NOT NULL)`, me, JSON.stringify([...ids]));
+  for (const r of talks) ids.delete(r.peer_sub);
+  const had = talks.filter((r) => !r.hidden_at);
   const filtered = sort === "unread" || sort === "read";
   const timed = filtered ? had.filter((r) => r.unread > 0 === (sort === "unread")) : [...had, ...[...ids].filter((x) => rel.friend.has(x)).map((x) => blank(x, rel.friend.get(x)))];
   timed.sort(byTime(sort === "old"));
@@ -97,8 +109,9 @@ async function boxPage(b: Base, who: string, all: Cast[], sort: ChatSort, after:
 
 type Count = { id: string; n: number };
 /** 只看「還有未讀」的那幾列，不管一共聊過幾個人。 */
-const UNREAD = "SELECT peer_sub AS id, unread AS n FROM chat_members WHERE sub = ? AND unread > 0 LIMIT 3000";
-const PINS = `SELECT ${LINE} FROM chat_members WHERE sub = ? AND pinned_at IS NOT NULL ORDER BY pinned_at DESC LIMIT ${CHAT_PIN_MAX}`;
+const UNREAD = `SELECT peer_sub AS id, unread AS n FROM chat_members WHERE sub = ? AND unread > 0 AND ${SHOWN} LIMIT 3000`;
+const PINS = `SELECT ${LINE} FROM chat_members WHERE sub = ? AND pinned_at IS NOT NULL AND ${SHOWN} ORDER BY pinned_at DESC LIMIT ${CHAT_PIN_MAX}`;
+const HIDDEN = "SELECT COUNT(*) AS n FROM chat_members WHERE sub = ? AND hidden_at IS NOT NULL AND hidden_at <> 'lost'";
 /** 每一類各有幾則還沒讀。 */
 function unreadBy(list: Count[], rel: Relations | null): Record<ChatTab, number> {
   const out: Record<ChatTab, number> = { all: 0, friend: 0, center: 0, amg: 0, up: 0, down: 0 };
@@ -129,19 +142,26 @@ export async function home(c: Ctx): Promise<ChatHomeAnswer> {
 const unpinned = (list: Line[]): Line[] => list.filter((r) => !r.pinned_at);
 const pinsFor = (list: Line[], sort: ChatSort, ids: Set<string> | null): Line[] => list.filter((r) => (!ids || ids.has(r.peer_sub)) && (sort === "unread" ? r.unread > 0 : sort === "read" ? !r.unread : true));
 
+/** 前面是釘選的、後面是清單；中間可能有幾列（刪除帳號的人）沒有列出來。 */
+function split(all: ChatRow[], pins: Line[]): [ChatRow[], ChatRow[]] {
+  const ids = new Set(pins.map((r) => r.conv_id));
+  return [all.filter((r) => ids.has(r.id)), all.filter((r) => !ids.has(r.id))];
+}
+
 async function box(c: Ctx, who: string, v: string, sort: ChatSort, after: string | null): Promise<ChatHome> {
   const all = await casts(c, who);
   const [page, more] = await Promise.all([boxPage(c, who, all, sort, after), after === null ? c.chat.batch([st(c.chat, PINS, who), st(c.chat, UNREAD, who)]) : null]);
   const pins = more ? pinsFor(more[0]!.results as Line[], sort, null) : [];
-  const items = await rowsOf(c, await dressBox(c, who, [...pins, ...unpinned(page.list)], sort === "old" ? [] : all), null);
-  return { v, self: (await peer1(c, who)).name, items: items.slice(pins.length), next: page.next, ...(more ? { pins: items.slice(0, pins.length), unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
+  const items = await rowsOf(c, who, await dressBox(c, who, [...pins, ...unpinned(page.list)], sort === "old" ? [] : all), null);
+  const [top, rest] = split(items, pins);
+  return { v, self: (await peer1(c, who)).name, items: rest, next: page.next, ...(more ? { pins: top, unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
 }
 
 async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, after: string | null): Promise<ChatHome> {
   const first = after === null;
   const top = first && tab === "all";
   const lists = tab !== "all" ? [] : sort === "unread" || sort === "read" ? [talked(c, me.id, sort, after)] : [talked(c, me.id, sort, after), newFriends(c, me.id, sort, after)];
-  const heads = first ? [st(c.chat, PINS, me.id), st(c.chat, UNREAD, me.id), st(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub = '${HQ_ID}'`, me.id)] : [];
+  const heads = first ? [st(c.chat, PINS, me.id), st(c.chat, UNREAD, me.id), st(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub = '${HQ_ID}'`, me.id), st(c.chat, HIDDEN, me.id)] : [];
   const [rel, got, help, hqBox, amg, desk] = await Promise.all([
     relationsOf(c, me),
     lists.length + heads.length ? c.chat.batch([...lists, ...heads]) : [],
@@ -151,13 +171,14 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
     first ? deskLine(c, me) : null,
   ]);
   const page = tab === "all" ? cut(got.slice(0, lists.length).flatMap((r) => r.results as Line[]).sort(byTime(sort === "old"))) : await tabPage(c, me.id, rel, tab, sort, after);
-  const [pinned, unread, hq] = got.slice(lists.length).map((r) => r.results) as [Line[]?, Count[]?, Line[]?];
+  const [pinned, unread, hq, hidden] = got.slice(lists.length).map((r) => r.results) as [Line[]?, Count[]?, Line[]?, { n: number }[]?];
   const pins = pinsFor(pinned ?? [], sort, tab === "all" ? null : idsIn(rel, tab));
-  const all = await rowsOf(c, [...(top ? [hq![0] ?? blank(HQ_ID)] : []), ...pins, ...unpinned(page.list)], rel);
+  const all = await rowsOf(c, me.id, [...(top ? [hq![0] ?? blank(HQ_ID)] : []), ...pins, ...unpinned(page.list)], rel);
   const total = top ? all.shift()! : null;
+  const [head, items] = split(all, pins);
   return {
-    v, items: all.slice(pins.length), next: page.next,
-    ...(first ? { pins: all.slice(0, pins.length), unread: withDesk(unreadBy(unread!, rel), desk) } : {}),
+    v, items, next: page.next,
+    ...(first ? { pins: head, hidden: hidden![0]?.n ?? 0, unread: withDesk(unreadBy(unread!, rel), desk) } : {}),
     ...(total ? { top: { hq: total, box: hqBox, helpers: help, amgFirst: amg } } : {}),
     ...(first && (tab === "center" || tab === "amg") ? { desk } : {}),
   };
@@ -166,7 +187,7 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
 /** 可以看總部信箱的人：那一列（沒有未讀也照樣顯示）。 */
 async function boxLine(b: Base, me: Card): Promise<{ text: string; at: string; unread: number } | null> {
   if (!isSuper(me) && !(await secretaries(b)).some((x) => x.read && x.id === me.id)) return null;
-  const [n, last] = await Promise.all([rows<{ n: number }>(b.chat, "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0", HQ_ID), latestIn(b, [HQ_ID])]);
+  const [n, last] = await Promise.all([rows<{ n: number }>(b.chat, "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0 AND hidden_at IS NULL", HQ_ID), latestIn(b, [HQ_ID])]);
   return { ...last, unread: n[0]?.n ?? 0 };
 }
 /** 這幾個信箱裡最新的一則。群發只存一份，不會動到每一列的時間，所以對話和群發各找最新的一則再比。 */
@@ -187,7 +208,7 @@ async function deskLine(b: Base, me: Card): Promise<ChatDesk | null> {
   const units = await desksOf(b, me);
   if (!units.length) return null;
   const roles = units.map((u) => centerRole(u.id));
-  const [got, last] = await Promise.all([rows<{ sub: string; n: number }>(b.chat, "SELECT value AS sub, COALESCE((SELECT SUM(m.unread) FROM chat_members m INDEXED BY chat_members_unread WHERE m.sub = json_each.value AND m.unread > 0), 0) AS n FROM json_each(?)", JSON.stringify(roles)), latestIn(b, roles)]);
+  const [got, last] = await Promise.all([rows<{ sub: string; n: number }>(b.chat, "SELECT value AS sub, COALESCE((SELECT SUM(m.unread) FROM chat_members m INDEXED BY chat_members_unread WHERE m.sub = json_each.value AND m.unread > 0 AND m.hidden_at IS NULL), 0) AS n FROM json_each(?)", JSON.stringify(roles)), latestIn(b, roles)]);
   const n = new Map(got.map((r) => [r.sub, r.n]));
   const list = units.map((u) => ({ ...u, unread: n.get(centerRole(u.id)) ?? 0 }));
   return { ...last, unread: list.reduce((a, x) => a + x.unread, 0), units: list };
@@ -204,7 +225,7 @@ export async function setPin(c: Ctx): Promise<{ pinned: boolean }> {
   const it = had.find((r) => r.conv_id === id) ?? fail(404, "not_found", "找不到這個對話");
   if (it.peer_sub === HQ_ID) return fail(400, "pin_fixed", "寰宇總部固定在最上面，不用釘選");
   if (on && had.length > CHAT_PIN_MAX) return fail(400, "pin_full", `最多釘選 ${CHAT_PIN_MAX} 個，請先取消一個`);
-  await run(c.chat, "UPDATE chat_members SET pinned_at = ? WHERE sub = ? AND conv_id = ?", on ? c.now : null, who.id, id);
+  await run(c.chat, `UPDATE chat_members SET pinned_at = ?${on ? ", hidden_at = NULL" : ""} WHERE sub = ? AND conv_id = ?`, on ? c.now : null, who.id, id);
   c.after(tell(c, who.id), "聊天清單");
   return { pinned: !!on };
 }

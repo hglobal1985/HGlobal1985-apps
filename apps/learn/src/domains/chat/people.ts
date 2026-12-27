@@ -8,13 +8,24 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, teamOf } from "../../kernel/org.ts";
-import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
+import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, GONE_NAME, HQ_ID, HQ_PEER, KEEP_GONE_NAME, friendCodeOf, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { tell } from "./reach.ts";
 import { rolePeer } from "./roles.ts";
 
 export const LIST = "(SELECT value FROM json_each(?))";
-export const peerOf = (c: Card): ChatPeer => ({ id: c.id, name: c.name, avatar: c.avatar, code: c.code, rankName: c.rankName, badge: c.badge, center: c.center, registered: c.registered });
+export const peerOf = (c: Card): ChatPeer =>
+  c.state === "gone"
+    ? { id: c.id, name: KEEP_GONE_NAME ? c.name : GONE_NAME, avatar: null, code: null, rankName: null, badge: null, center: null, registered: false, gone: true }
+    : { id: c.id, name: c.name, avatar: c.avatar, code: c.code, rankName: c.rankName, badge: c.badge, center: c.center, registered: c.registered };
 const unknown = (id: string): ChatPeer => ({ ...HQ_PEER, id, name: "（暫時看不到名字）" });
+
+export const GONE_SAYS = "他已經刪除帳號，這份對話封存起來了，只能看";
+/** 他刪除帳號了：不可以再傳給他。名冊記的可能是一分鐘前的，所以也看聊天名錄記的。 */
+export async function mustStay(b: Base, id: string): Promise<void> {
+  if (!id || isChatRole(id)) return;
+  const [p, had] = await Promise.all([peer1(b, id), row<{ gone_at: string | null }>(b.chat, "SELECT gone_at FROM chat_people WHERE sub = ?", id)]);
+  if (p.gone || had?.gone_at) fail(409, "gone", GONE_SAYS);
+}
 
 /** 這些人的名片。名冊問不到，就用聊天名錄裡上次的名字和頭像；不可以因此說「沒有這個人」。 */
 export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<string, ChatPeer>> {
@@ -28,7 +39,15 @@ export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<strin
   const cards = await b.roster.cards(want).catch(() => null);
   for (const [id, c] of cards ?? []) out.set(id, peerOf(c));
   const left = want.filter((x) => !out.has(x));
-  if (left.length) for (const r of await rows<{ sub: string; name: string; avatar: string }>(b.chat, `SELECT sub, CASE name WHEN '（未填本名）' THEN '' ELSE name END AS name, avatar FROM chat_people WHERE sub IN ${LIST}`, JSON.stringify(left))) out.set(r.sub, { ...unknown(r.sub), ...(r.name ? { name: r.name } : {}), avatar: r.avatar || null });
+  // 以前刪除的人，名冊沒有留名字：用聊天名錄裡記著的；清單不再列他，只有打開舊的網址、群發紀錄才看得到。
+  const nameless = KEEP_GONE_NAME ? want.filter((x) => out.get(x)?.gone && out.get(x)!.name === GONE_NAME) : [];
+  if (left.length + nameless.length)
+    for (const r of await rows<{ sub: string; name: string; avatar: string; gone_at: string | null }>(b.chat, `SELECT sub, CASE name WHEN '（未填本名）' THEN '' ELSE name END AS name, avatar, gone_at FROM chat_people WHERE sub IN ${LIST}`, JSON.stringify([...left, ...nameless]))) {
+      const was = out.get(r.sub) ?? { ...unknown(r.sub), ...(r.gone_at ? { gone: true as const } : { avatar: r.avatar || null }) };
+      const name = was.gone && !KEEP_GONE_NAME ? GONE_NAME : r.name;
+      out.set(r.sub, { ...was, ...(name ? { name } : {}) });
+    }
+  for (const x of nameless) out.set(x, { ...out.get(x)!, lost: true });
   for (const x of left) if (!out.has(x)) out.set(x, unknown(x));
   return out;
 }
@@ -110,6 +129,7 @@ export async function setTag(c: Ctx): Promise<{ own: ChatOwnTab[] }> {
   const b = await c.body<{ id?: string; tab?: ChatOwnTab; on?: boolean }>();
   const id = String(b.id ?? "");
   if (!id || isChatRole(id) || id === me.id || !b.tab || !CHAT_OWN_TABS.includes(b.tab)) return fail(400, "bad_tag", "這一位不能分類");
+  if (b.on) await mustStay(c, id);
   const rel = await relationsOf(c, me);
   if (!b.on && autoTabs(rel, id).includes(b.tab)) return fail(400, "auto_tab", "系統自動分類的，不能移出");
   if (b.on && !related(rel, id) && !(await row(c.chat, "SELECT 1 FROM chat_members WHERE sub = ? AND peer_sub = ?", me.id, id))) await mustMember(c, id);
@@ -125,6 +145,7 @@ export async function setTag(c: Ctx): Promise<{ own: ChatOwnTab[] }> {
 /** 這個編號真的是會員：名冊問不到＝暫時不知道（請稍後再試），不可以說沒有這個人。 */
 export async function mustMember(b: Base, id: string): Promise<Card> {
   const card = await b.roster.card(id);
+  if (card?.state === "gone") return fail(409, "gone", "這位會員已經刪除帳號");
   return card?.registered && card.state === "ok" ? card : fail(404, "no_member", "找不到這位會員，請確認編號有沒有打錯");
 }
 
@@ -143,14 +164,14 @@ export async function myCode(c: Ctx): Promise<{ code: string | null; short: stri
 /** 把自己登記進聊天名錄（名字、頭像的抄本＋短碼）；回自己的短碼。 */
 export async function signIn(c: Ctx): Promise<string> {
   const me = c.self;
-  await run(c.chat, "INSERT INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(sub) DO UPDATE SET name = CASE WHEN ?2 <> '' THEN ?2 ELSE name END, avatar = CASE WHEN ?3 <> '' THEN ?3 ELSE avatar END, seen_at = ?5", me.id, me.name, me.avatar ?? "", shortCode(), c.now);
+  await run(c.chat, "INSERT INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(sub) DO UPDATE SET gone_at = NULL, name = CASE WHEN ?2 <> '' THEN ?2 ELSE name END, avatar = CASE WHEN ?3 <> '' THEN ?3 ELSE avatar END, seen_at = ?5", me.id, me.name, me.avatar ?? "", shortCode(), c.now);
   return (await row<{ code: string }>(c.chat, "SELECT code FROM chat_people WHERE sub = ?", me.id))?.code ?? "";
 }
 
 /** 還沒打開過聊天的會員也先登記（總部打開他的對話時）；他自己來的時候名字、頭像會再更新。 */
 export async function enlist(b: Base, id: string): Promise<void> {
   const him = isChatRole(id) || (await row(b.chat, "SELECT 1 FROM chat_people WHERE sub = ?", id)) ? null : await b.roster.card(id);
-  if (him) await run(b.chat, "INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '2000-01-01T00:00:00.000Z')", id, him.name, him.avatar ?? "", shortCode());
+  if (him && him.state !== "gone") await run(b.chat, "INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '2000-01-01T00:00:00.000Z')", id, him.name, him.avatar ?? "", shortCode());
 }
 
 /** 掃到的條碼、貼上的網址、打的編號是誰。 */

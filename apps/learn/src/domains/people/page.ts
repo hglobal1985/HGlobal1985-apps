@@ -4,7 +4,7 @@ import type { CardHook } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { type Faces, facesFor, facesOf } from "../../kernel/faces.ts";
-import { notFound } from "../../kernel/http.ts";
+import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type Card, type FacePic, type LessonRow, MEMBER_CODE, type PersonPage } from "../../shared.ts";
 import { type CourseGate, type Lesson, type Person, lessonRow, pubUrl } from "../catalog/index.ts";
@@ -42,6 +42,7 @@ export async function personPage(c: Ctx): Promise<PersonPage | { items: LessonRo
   const got = await c.roster.card(person ? rosterId(person) : id);
   // 停用的帳號：沒有上過台就當作沒有這一頁；上過台的照教材上寫的顯示。
   const card = got?.state === "ok" ? got : null;
+  if (!person && got?.state === "gone") return fail(410, "gone", "這位會員已經刪除帳號");
   if (!person && !card) return notFound("這一位");
   const me = c.viewer;
   const joined = !!card?.registered;

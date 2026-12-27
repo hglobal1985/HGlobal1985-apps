@@ -1,4 +1,5 @@
 /** 會員公開、放了三樣以上的清單：短影音「為你推薦」那四格會放一張。一小時更新一次就夠了，不用每次查。 */
+import { awayOf } from "../../kernel/away.ts";
 import type { Base } from "../../kernel/base.ts";
 import { marks, rows } from "../../kernel/db.ts";
 import { coverOf, lessonPic } from "../catalog/index.ts";
@@ -9,7 +10,8 @@ const HOUR = 3600_000;
 
 export async function publicLists(b: Base): Promise<PublicList[]> {
   const had = b.mem.note<PublicList[]>("lists.public");
-  if (had) return had;
+  const away = await awayOf(b);
+  if (had) return had.filter((x) => !away.has(x.owner));
   const list = (await rows<Counted>(b.db, `${COUNTED} ORDER BY l.updated_at DESC LIMIT 200`)).filter((r) => r.n >= 3).slice(0, 60);
   const [cat, bgs, cards, items] = await Promise.all([
     b.catalog(), backdrops(b), b.roster.cards(list.map((r) => r.member_id)),
@@ -23,7 +25,7 @@ export async function publicLists(b: Base): Promise<PublicList[]> {
   const out = list.flatMap((r): PublicList[] => {
     const who = cards.get(r.member_id);
     // 沒有會員編號就沒有網址，不能放到短影音裡。
-    if (!who?.code) return [];
+    if (!who?.code || away.has(who.id)) return [];
     const inside = items.filter((x) => x.list_id === r.id);
     const set = setOf(r);
     const own = set.mode === "text" ? bgs.find((x) => x.id === set.bg)?.pic.src : undefined;

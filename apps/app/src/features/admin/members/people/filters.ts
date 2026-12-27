@@ -1,6 +1,7 @@
 /** 會員清單的篩選和排序（純計算，測試看 tests/members-admin.test.ts）。 */
-import type { PersonRow } from "@shared/id-api.ts";
+import type { GonePerson, PersonRow } from "@shared/id-api.ts";
 import { KIND_LABEL, type MemberKind, ROLE_CODES, ROLE_LABEL, type RoleCode } from "@shared/member.ts";
+import { dayText, twDay } from "@shared/time.ts";
 import { levelOf } from "../../../account/profile/rows.ts";
 
 export type Only = "" | "waiting" | "legacy" | "coupled" | "founder" | "off";
@@ -56,3 +57,8 @@ export const marksOf = (p: PersonRow): Mark[] => [
   ...(p.noName ? [{ label: "未填本名", tone: "warning" as const }] : []),
   ...(p.registered && !p.setup && !p.noName ? [{ label: "資料沒填完", tone: "warning" as const }] : []),
 ];
+/** 已刪除的會員那一行：誰刪的、哪一天、還剩幾天。 */
+export const leftLine = (p: GonePerson, now = Date.now()): string => {
+  const days = Math.max(0, Math.ceil((Date.parse(p.until) - now) / 86_400_000));
+  return `${days ? `還剩 ${days} 天` : "今天就會永久清除"}\n${p.self ? "自己刪除" : "管理員刪除"}・${dayText(twDay(Date.parse(p.at))).slice(5)}`;
+};

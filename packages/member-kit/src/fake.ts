@@ -72,14 +72,14 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
     },
     async filter(f: RosterFilter) {
       await gate();
-      const hit = list.filter((c) => (f.unregistered || c.registered) && (!f.kinds || f.kinds.includes(c.kind)) && c.rankLevel >= (f.minLevel ?? 0) && c.rankLevel <= (f.maxLevel ?? 1e9) && (!f.units || (c.center && f.units.includes(c.center.id))) && (!f.roles || c.roles.some((r) => f.roles!.includes(r.role))) && (!f.text || c.name.includes(f.text) || c.code === f.text));
+      const hit = list.filter((c) => c.state !== "gone" && (f.unregistered || c.registered) && (!f.kinds || f.kinds.includes(c.kind)) && c.rankLevel >= (f.minLevel ?? 0) && c.rankLevel <= (f.maxLevel ?? 1e9) && (!f.units || (c.center && f.units.includes(c.center.id))) && (!f.roles || c.roles.some((r) => f.roles!.includes(r.role))) && (!f.text || c.name.includes(f.text) || c.code === f.text));
       const from = f.after ? hit.findIndex((c) => c.id === f.after) + 1 : 0;
       const page = hit.slice(from, from + (f.limit ?? 100));
       return { cards: page, next: from + page.length < hit.length ? (page.at(-1)?.id ?? null) : null, total: hit.length, at: at() };
     },
     async people(f) {
       await gate();
-      return list.filter((c) => (!f.ids || f.ids.includes(c.id)) && (!f.text || c.name.includes(f.text) || c.code === f.text)).slice(0, f.limit ?? 100);
+      return list.filter((c) => c.state !== "gone" && (!f.ids || f.ids.includes(c.id)) && (!f.text || c.name.includes(f.text) || c.code === f.text)).slice(0, f.limit ?? 100);
     },
     async units() {
       await gate();

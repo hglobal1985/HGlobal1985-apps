@@ -11,7 +11,7 @@ import { tellHome } from "./home-store.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
 import { watching } from "./live";
 
-export type Info = Pick<ChatPage, "peer" | "last" | "read" | "peerRead" | "era" | "pinned" | "bell" | "self">;
+export type Info = Pick<ChatPage, "peer" | "last" | "read" | "peerRead" | "era" | "pinned" | "bell" | "self" | "hidden">;
 export type Room = {
   key: string;
   conv: number;
@@ -62,7 +62,12 @@ function change(r: Store<Room>, next: Partial<Room>): void {
 }
 const CUT = 40;
 const pathOf = (r: Room, q: Record<string, string | number | undefined>): string => withQuery(`/chat/${r.conv}`, { as: r.sec || undefined, ...q });
-const infoOf = ({ peer, last, read, peerRead, era, pinned, bell, self }: ChatPage): Info => ({ peer, last, read, peerRead, era, pinned, bell, self });
+const infoOf = ({ peer, last, read, peerRead, era, pinned, bell, self, hidden }: ChatPage): Info => ({ peer, last, read, peerRead, era, pinned, bell, self, hidden });
+/** 隱藏、恢復顯示：選單上的字跟著換。 */
+export function putHidden(r: Store<Room>, on: boolean): void {
+  const { info } = r.get();
+  if (info) change(r, { info: { ...info, hidden: on || undefined } });
+}
 /** 最後一則是第幾則。 */
 export const lastOf = (r: Room): number => Math.max(r.info?.last ?? 0, r.items.at(-1)?.seq ?? 0);
 export const blanked = (m: ChatMsg): ChatMsg => ({ seq: m.seq, mine: m.mine, kind: m.kind, body: "", at: m.at, recalled: true, ...(m.cid ? { cid: m.cid } : {}), ...(m.by ? { by: m.by } : {}) });

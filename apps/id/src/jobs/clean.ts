@@ -90,12 +90,14 @@ async function oldAvatars(c: Ctx): Promise<{ dropped: number; cursor?: string }>
   const page = await c.env.FILES.list({ prefix: "avatars/", limit: FILES, ...(last?.cursor ? { cursor: last.cursor } : {}) });
   const old = page.objects.filter((o) => o.uploaded.getTime() < c.now.getTime() - KEEP.log * DAY * 1000).map((o) => o.key);
   if (old.length) {
-    const [used, before] = await Promise.all([
+    const [used, before, held] = await Promise.all([
       // 名冊是空的（剛還原、還沒搬好）就一個都不刪
       row<{ list: string | null; n: number }>(c.roster, "SELECT (SELECT json_group_array(avatar_key) FROM persons WHERE avatar_key IS NOT NULL) AS list, (SELECT COUNT(*) FROM persons) AS n"),
       rows<{ k: string }>(c.roster, "SELECT json_extract(old_json, '$.avatar_key') AS k FROM changes WHERE what = 'me.avatar' AND tbl = 'persons' AND json_extract(old_json, '$.avatar_key') IS NOT NULL"),
+      // 刪除帳號、還在期限內的人：回來要用
+      rows<{ k: string }>(c.vault, "SELECT json_extract(j.value, '$.avatar_key') AS k FROM held_rows h, json_each(h.rows_json) j WHERE h.tbl = 'persons' AND h.col = '' AND k IS NOT NULL"),
     ]);
-    const keep = new Set([...(JSON.parse(used?.list ?? "[]") as string[]), ...before.map((x) => x.k)]);
+    const keep = new Set([...(JSON.parse(used?.list ?? "[]") as string[]), ...[...before, ...held].map((x) => x.k)]);
     const drop = used?.n ? old.filter((k) => !keep.has(k)) : [];
     if (drop.length) await c.env.FILES.delete(drop);
     return { dropped: drop.length, ...(page.truncated ? { cursor: page.cursor } : {}) };

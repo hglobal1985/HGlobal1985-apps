@@ -1,5 +1,6 @@
 /** 一份清單的頁面：主人和朋友看到同一頁；點閱、分享、複製成自己的；網址和預覽卡。 */
 import type { AtHook, CardHook } from "../../kernel/at.ts";
+import { awayOf } from "../../kernel/away.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound, sha256 } from "../../kernel/http.ts";
@@ -13,7 +14,8 @@ import { newList } from "./mine.ts";
 
 const whole = async (c: Ctx): Promise<{ r: Counted; items: ItemRow[] }> => {
   const [[r], items] = await many<[Counted, ItemRow]>(c.db, st(c.db, `${COUNTED} WHERE l.id = ?`, c.params.id!), st(c.db, "SELECT * FROM list_items WHERE list_id = ? ORDER BY pos, at DESC", c.params.id!));
-  return { r: r ?? notFound("這份清單"), items };
+  if (!r || (await awayOf(c)).has(r.member_id)) return notFound("這份清單");
+  return { r, items };
 };
 /** GET /lists/:id：誰都可以看（清單一律公開）。 */
 export async function listPage(c: Ctx): Promise<ListPage> {
@@ -85,7 +87,7 @@ export const listAt: AtHook = async (c, parts, owners) => {
     st(c.db, "SELECT l.id, l.title, l.slug, l.member_id FROM list_links k JOIN lists l ON l.id = k.list_id WHERE k.path = ?", `${a}/${slug}`.toLowerCase()),
   );
   const hit = mine[0] ?? old[0];
-  if (!hit) return null;
+  if (!hit || (await awayOf(c)).has(hit.member_id)) return null;
   const code = (await c.roster.card(hit.member_id).catch(() => null))?.code;
   const path = code ? `/${code}/${hit.slug}` : null;
   return { ...NOWHERE, kind: "list", id: hit.id, title: hit.title, first: [`/lists/${hit.id}`], to: path && path.toLowerCase() !== `/${a}/${slug}`.toLowerCase() ? path : null };

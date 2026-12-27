@@ -12,6 +12,7 @@ import { still } from "@/shell/still.ts";
 import { Bell } from "@/shell/tab-right.tsx";
 import { listTime, type Sec, secOf } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
+import { HIDDEN } from "./hide.ts";
 import { homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
 import { ConvRow, ROW, RowFrame } from "./row.tsx";
 import { Tabs } from "./tabs.tsx";
@@ -57,7 +58,9 @@ function Home({ sec }: { sec: Sec }) {
   const pins = h?.pins ?? [];
   const items = h ? [...pins, ...h.items] : [];
   const pickSort = async () => {
-    const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, label: (sec && SEC[s.key]) || s.label, selected: s.key === sort })) });
+    const sorts = SORTS.map((s) => ({ ...s, label: (sec && SEC[s.key]) || s.label, selected: s.key === sort }));
+    const k = await choiceSheet({ title: "怎麼排", options: sec ? sorts : [...sorts, { key: HIDDEN, label: `已隱藏的對話（${h?.hidden ?? 0} 個）`, icon: "eye-off-outline" }] });
+    if (k === HIDDEN) return go(HIDDEN);
     if (k) setSort(k as ChatSort);
   };
   const menu = async () => {

@@ -75,24 +75,26 @@ test("停用：馬上登不進來；恢復以後要重新登入；不能停用�
   await boss.no("people/off", { id: "super" }, "forbidden");
 });
 
-test("刪除帳號：名字、電話、登入方式都不見；配偶自動解除；同一個 LINE 再來是新會員；最後一位超級管理員不能刪", async () => {
+test("立刻永久刪除帳號：名字留著，電話、登入方式、其他資料都不見；配偶自動解除；沒有留下記號的 LINE 再來照新會員問；最後一位超級管理員不能刪", async () => {
   const w = await world();
   partner(w);
   const s = await appLogin(w, w.browser());
   const ask = (path: string, body: object) => w.call<{ error?: { code: string } }>(path, body, s.token);
   await ask("me/save", { fields: { phone: "0912345678", motto: "再見" } });
   assert.equal((await ask("me/delete", {})).data.error?.code, "not_sure");
-  assert.equal((await ask("me/delete", { ok: "ok" })).status, 200);
+  assert.equal((await ask("me/delete", { ok: "ok", now: true })).status, 200);
   assert.equal((await ask("me/profile", {})).status, 401);
   const all = JSON.stringify(dump(w, ["events"]));
   for (const x of ["0912345678", "再見", '"member_id":"partner","kind"']) assert.ok(!all.includes(x), x);
-  assert.deepEqual([p(w, "partner").state, p(w, "partner").name, p(w, "partner").legal_name], ["gone", "已刪除的會員", null]);
+  assert.deepEqual([p(w, "partner").state, p(w, "partner").name, p(w, "partner").legal_name], ["gone", "林示範", "林示範"]);
+  assert.deepEqual([p(w, "partner").avatar, p(w, "partner").unit, p(w, "partner").identity, p(w, "partner").setup_at], [null, null, null, null]);
   assert.equal(p(w, "partner2").dist, "partner2");
   assert.deepEqual(noticesOf(w, "partner2"), [["couple.unbound", "你和林示範的夫妻綁定解除了"]]);
   assert.equal(one<{ s: string }>(w, "SELECT state AS s FROM uplines WHERE member_id = 'newbie' AND kind = 'platinum'").s, "text");
   assert.equal(rowsOf(w.vault, "SELECT 1 FROM deletions WHERE member_id = 'partner'").length, 1);
   assert.equal((await w.call("card/page", { id: "partner" })).status, 404);
-  // 同一個 LINE 再來一次：沒有人認得，問他以前來過嗎
+  // 這次以前就刪除的人沒有登入記號：同一個 LINE 再來沒有人認得，照樣問他以前來過嗎（留下記號以後的見 come-back.test.ts）
+  w.vault.raw.exec("DELETE FROM login_marks");
   const to = await w.browser().signIn("line", LINE);
   assert.equal(to.pathname, "/go/new");
   await (await as(w, "super")).no("me/delete", { ok: "ok" }, "last_super_admin");

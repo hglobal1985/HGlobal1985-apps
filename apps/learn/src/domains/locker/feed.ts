@@ -146,5 +146,5 @@ export async function channelOf(c: Ctx): Promise<ChannelFollow> {
     rows<{ m: string }>(c.db, "SELECT member_id AS m FROM follows WHERE kind = 'channel' AND target_id = ? ORDER BY at DESC LIMIT 5", id),
   ]);
   const who = await peersOf(c, last.map((x) => x.m));
-  return { ...follow, faces: last.map((x) => who.get(x.m)!) };
+  return { ...follow, faces: last.map((x) => who.get(x.m)!).filter((x) => !x.gone) };
 }

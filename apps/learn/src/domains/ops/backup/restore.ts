@@ -10,7 +10,7 @@ import { parse, row, run, write } from "../../../kernel/db.ts";
 import type { Job, JobOut } from "../../../kernel/jobs.ts";
 import { allTables, dbOf, type DbName } from "../../../kernel/tables.ts";
 import { bump } from "../../../kernel/versions.ts";
-import { eraseMember, joinMember } from "../../members/apply.ts";
+import { eraseMember, hideMember, joinMember, returnMember } from "../../members/apply.ts";
 import { recount } from "../../social/merge.ts";
 import { sinceThen, withOld, without } from "./gone.ts";
 import { folder, makeBackup } from "./make.ts";
@@ -47,7 +47,9 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
     s.saved = true;
   }
   const later = await sinceThen(j);
-  const gone = withOld(later.gone.keys(), later.into);
+  const since = (await row<{ at: string }>(j.db, "SELECT at FROM backups WHERE id = ?", r.backup_id))?.at ?? j.now;
+  // 清除以後又回來的人：清除以前的不可以放回去，回來以後的要放
+  const gone = withOld([...later.gone.keys(), ...[...later.again].filter(([, at]) => at >= since).map(([id]) => id)], later.into);
   const kept = await tablesOf(j, r.backup_id);
   const shapes = await shapesOf(j, s.tables);
   s.order ??= parentsFirst(s.tables.filter((t) => shapes.has(t) && !NO_RESTORE[t]), (t) => shapes.get(t)?.refs.map((x) => x.table) ?? []);
@@ -66,7 +68,6 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
     }
     s.file = 0;
   }
-  const since = (await row<{ at: string }>(j.db, "SELECT at FROM backups WHERE id = ?", r.backup_id))?.at ?? j.now;
   const people = await replay(j, since);
   if (["likes", "comments", "counts"].some((t) => s.tables.includes(t))) await recount(j);
   const did = [s.added ? `補回 ${s.added} 筆` : "", s.changed ? `換回 ${s.changed} 筆` : ""].filter(Boolean).join("、") || "都還在，沒有東西要放";
@@ -80,10 +81,13 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
 }
 /** 那一天以後合併、刪除過的帳號：再合併、再刪一次（放回去的這幾分鐘裡才刪除的也不會漏）。合併以後又拆回去的不算。 */
 async function replay(j: Job, since: string): Promise<number> {
-  const { gone, into } = await sinceThen(j);
+  const { gone, into, away, back } = await sinceThen(j);
   const joined = [...into].filter(([, x]) => x.at >= since);
   const erased = [...gone].filter(([, at]) => at >= since);
   for (const [from, { to }] of joined) await joinMember(j, from, to);
   for (const [id] of erased) await eraseMember(j, id);
+  // 還在期限內的再藏起來；那一天以後才回來的，放回去的可能是他還沒回來的樣子
+  for (const [id, x] of back) if (x.at >= since) await returnMember(j, id, x.bare);
+  for (const [id, at] of away) await hideMember(j, id, at);
   return joined.length + erased.length;
 }
