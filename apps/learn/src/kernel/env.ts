@@ -21,7 +21,7 @@ export interface Env {
   OLD_MEDIA?: R2Bucket;
   /** 兩款 App 共用的設定（上傳壓縮），也拿來存 snapshot。 */
   SHARED: KVNamespace;
-  /** 比較重的背景工作（一次兩件）／通知推播（一次十件）。 */
+  /** 比較重的背景工作（一次三件）／通知推播（一次十件）。 */
   JOBS?: Queue<JobMsg>;
   PUSH_JOBS?: Queue<JobMsg>;
   /** 名冊窗口、會員中心、繳作業、轉檔。 */

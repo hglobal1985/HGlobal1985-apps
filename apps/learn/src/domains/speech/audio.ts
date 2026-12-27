@@ -1,10 +1,10 @@
 /**
  * 轉文字以前，先拿到「只有聲音」的檔案。
  * 聲音檔、MP4／MOV：直接從原本的檔案一分鐘一分鐘取，不另外存一份；讀不懂的格式才請轉檔服務抽出來，用完就刪。
- * Mux 的影片：請 Mux 準備聲音檔、下載、再請它刪掉（不佔它的儲存費）。YouTube 看 youtube.ts。
+ * Mux 的影片：請 Mux 準備聲音檔、下載、再請它刪掉（不佔它的儲存費）。YouTube 只用已經存好的，不在這裡去拿（pulls.ts 那一條線在拿）。
  */
 import { type Audio, AudioExtractError, openAudio } from "../../../../../packages/shared/src/audio-parts.ts";
-import { extOfName } from "../../shared.ts";
+import { MUX_KEY_NOTE, extOfName } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, run } from "../../kernel/db.ts";
 import { HttpError, randomText } from "../../kernel/http.ts";
@@ -12,9 +12,10 @@ import { net } from "../../kernel/net.ts";
 import { spendStop } from "../../kernel/spend.ts";
 import { pour } from "../files/blobs.ts";
 import { muxApi, muxFile } from "../media/mux.ts";
+import { wakeSound } from "./pull-list.ts";
 import { PART } from "./src.ts";
 import type { Row } from "./store.ts";
-import { pullYoutube } from "./youtube.ts";
+import { forgetAudio, keptAudio } from "./youtube.ts";
 
 /** 再試也一樣（沒有聲音、檔案不見了）：直接算沒做成，不要一直試。 */
 export class NoSound extends Error {}
@@ -77,7 +78,7 @@ async function fromMux(b: Base, r: Row, ref: string, say: Say): Promise<string> 
   const file = (data.static_renditions?.files ?? []).find((f) => f.name === "audio.m4a");
   if (!file) {
     const made = await muxApi(b.env, "POST", `${path}/static-renditions`, { resolution: "audio-only" });
-    if (made.status === 401 || made.status === 403) throw new NoSound("Mux 的金鑰沒有寫入權限，不能請它準備聲音檔");
+    if (made.status === 401 || made.status === 403) throw new NoSound(MUX_KEY_NOTE);
     if (!made.status || made.status >= 300) throw new Error(`Mux 沒有接受產生聲音檔（${made.status}）`);
     await keep({ ...note, made: (made.json as { data?: { id?: string } } | null)?.data?.id || "?" });
     throw new Later(20, "Mux 正在準備聲音檔");
@@ -101,8 +102,12 @@ export async function soundOf(b: Base, r: Row, say: Say): Promise<{ audio: Audio
   const ref = r.src.slice(r.src.indexOf(":") + 1);
   if (r.audio_key) return { audio: await openKey(b, r.audio_key), key: r.audio_key };
   if (r.src.startsWith("yt:")) {
-    const key = await pullYoutube(b, ref, say);
-    return { audio: await openKey(b, key), key: "" };
+    const key = await keptAudio(b, ref);
+    if (key) return { audio: await openKey(b, key), key: "" };
+    // 記著有、檔案卻不見了：放回去等，那一條線會重新拿一次。
+    await forgetAudio(b, ref);
+    await wakeSound(b);
+    throw new Later(0, "");
   }
   if (r.src.startsWith("mux:")) {
     const key = await fromMux(b, r, ref, say);

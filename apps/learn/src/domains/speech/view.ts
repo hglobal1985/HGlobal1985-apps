@@ -15,9 +15,11 @@ import { type FileRow, filesOf } from "../locker/rows.ts";
 import { isShut, mayEdit, mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
 import { fixerFor } from "./glossary.ts";
-import { type Have, PART, hasPart, lessonsBySrc, srcOf, srcOfFile } from "./src.ts";
-import { type Row, haveOf, lessonLines, linesOf, rowOf } from "./store.ts";
+import { pullOf, pullSay } from "./pull-list.ts";
+import { type Have, PART, hasPart, lessonsBySrc, refOf, srcOf, srcOfFile } from "./src.ts";
+import { type Row, haveOf, lessonLines, linesOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, queueSpeech } from "./work.ts";
+import { soundFiles } from "./youtube.ts";
 
 /** 一份逐字稿用在哪裡、這個人可以做什麼。 */
 export type Place = {
@@ -74,12 +76,12 @@ function minutesIn(p: Pick<Place, "start" | "end" | "seconds">, have: Have, part
   for (let i = first; i <= last; i++) if (hasPart(have, i)) ready++;
   return { ready, total: Math.max(0, last - first + 1) };
 }
-export function stateIn(p: Pick<Place, "start" | "end" | "seconds">, r: Row | null): { state: SpeechState; ready: number; total: number } {
+export function stateIn(p: Pick<Place, "start" | "end" | "seconds">, r: Row | null, sounds: ReadonlyMap<string, string>): { state: SpeechState; ready: number; total: number } {
   const n = minutesIn(p, haveOf(r), r?.parts ?? 0);
   if (!r) return { state: "none", ...n };
   if (n.total && n.ready >= n.total) return { state: "done", ...n };
   // 這支影片做過，但這一筆教材要的這一段還沒轉（後來才放上來的）。
-  return { state: r.state === "done" ? (n.total ? "none" : "done") : r.state, ...n };
+  return { state: r.state === "done" ? (n.total ? "none" : "done") : stateOf(r, sounds), ...n };
 }
 
 export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
@@ -94,11 +96,12 @@ export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
   const summary = p.kind === "file" ? (r?.summary ?? "") : "";
   if (p.door === "shut") return { ...empty, summary, note: "主人還沒有開放這份逐字稿" };
   if (p.door === "off") return { ...empty, summary, minutes };
-  const now = stateIn(p, r);
+  const now = stateIn(p, r, await soundFiles(c));
   const lines = now.ready ? await linesOf(c, p.src, { start: p.start, end: p.end, fix: await fixerFor(c, p.owner) }) : [];
   const set = r?.lane === "batch" ? await c.settings("speech") : null;
-  const waiting = r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, set ? batchShare(set, c.ms) : 100)) : false;
-  return { src: p.src, start, ...now, note: now.state === "done" ? "" : r?.stage || r?.note || (waiting ? (set ? batchRest(set, c.ms) : WAIT_TEXT) : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
+  const sound = now.state === "sound" ? pullSay(await pullOf(c, refOf(p.src))) : "";
+  const waiting = !sound && r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, set ? batchShare(set, c.ms) : 100)) : false;
+  return { src: p.src, start, ...now, note: now.state === "done" ? "" : sound || r?.stage || r?.note || (waiting ? (set ? batchRest(set, c.ms) : WAIT_TEXT) : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
 }
 export const lessonSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await lessonPlace(c));
 export const fileSpeech = async (c: Ctx): Promise<Speech> => speechAt(c, await filePlace(c));
@@ -128,7 +131,7 @@ export async function startFile(c: Ctx): Promise<Speech> {
   }
   if (again === true && !p.can.edit) return fail(403, "shared", "課程也在用這支影片的逐字稿，要重做請告訴總部");
   await run(c.db, "INSERT INTO transcript_files (file_id, src, owner_id, shown, created_at) VALUES (?1, ?2, ?3, 1, ?4) ON CONFLICT(file_id) DO UPDATE SET src = excluded.src", p.id, p.src, p.owner, c.now);
-  const now = stateIn(p, await rowOf(c, p.src));
+  const now = stateIn(p, await rowOf(c, p.src), await soundFiles(c));
   // 同一支影片別的地方已經轉好：直接拿來用，不用再轉。
   if (now.state !== "done" || again === true) await queueSpeech(c, [p.src], { lane: "file", by: c.me.id, pay: boss ? "" : p.owner, again: again === true });
   else await enqueue(c, { kind: "speech.sum", key: `speech.sum:${p.src}`, payload: { src: p.src } });

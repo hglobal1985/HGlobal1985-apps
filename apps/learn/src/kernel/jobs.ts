@@ -13,7 +13,7 @@ import { newId } from "./http.ts";
 import { logError } from "./log.ts";
 import { pausedBy } from "./guard.ts";
 
-/** fast＝通知、推播（一次很多件）；heavy＝影片、AI、匯入（一次兩件）。 */
+/** fast＝通知、推播（一次很多件）；heavy＝影片、AI、匯入（一次三件）。 */
 export type Lane = "fast" | "heavy";
 export type JobMsg = { job?: string; cron?: string };
 /** again＝還沒做完，幾秒後接著做（不算重試）；note＝給管理的人看的進度。 */

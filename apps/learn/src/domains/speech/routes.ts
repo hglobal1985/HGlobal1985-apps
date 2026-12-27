@@ -6,6 +6,7 @@ import { board, detail, groups, listAll, pickView, remove, repolish, start, stop
 import { decideFix, fixText, listFixes, lookAgain } from "./fixes.ts";
 import { dropWord, myWords, pasteWords, saveWord, siteWords, tryWords } from "./glossary.ts";
 import { approve, cancel, quote } from "./paid.ts";
+import { retryPulls } from "./pulls.ts";
 import { filePlace, fileSpeech, lessonPlace, lessonSpeech, saveSummary, showFile, speechDoc, startFile, startLesson } from "./view.ts";
 import { giveSound, ytBoard, ytTest } from "./yt-admin.ts";
 
@@ -56,4 +57,5 @@ export const routes: Routes = [
 
   get("/admin/yt-audio", "page:yt-audio", ytBoard),
   post("/admin/yt-audio/test", "page:yt-audio", ytTest),
+  post("/admin/yt-audio/again", "page:yt-audio", retryPulls),
 ];

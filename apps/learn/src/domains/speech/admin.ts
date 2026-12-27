@@ -1,5 +1,5 @@
 /** 後台「逐字稿」：現在做到哪、每一支的狀態、先做哪一些、停下來、再試、看內容、請 Claude 重校、刪掉。 */
-import { DEPOT, DEPOT_NAME, type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm, sayError } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type SpeechBoard, type SpeechDetail, type SpeechGroup, type SpeechRow, type SpeechState, SPEECH_STATE, aiModel, neuronsUsd, norm, sayError, speechBusy } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -17,24 +17,34 @@ import { openGrant } from "./paid.ts";
 import { polishAgain, polishSpent, polishStop } from "./polish.ts";
 import { type Wanted, chosen, keysOf, minutesOf } from "./pick.ts";
 import { PART, countHave, lessonsBySrc } from "./src.ts";
-import { type Row, haveOf, linesOf, partsOf, rowOf } from "./store.ts";
+import { type Pull, pullSay, pullsNow } from "./pull-list.ts";
+import { pullBoard } from "./pulls.ts";
+import { type Row, haveOf, linesOf, partsOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, dropSpeech, queueSpeech, stopSpeech } from "./work.ts";
+import { soundFiles } from "./youtube.ts";
 
-type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "updated_at">;
-const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, updated_at FROM transcripts";
+type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "audio_key" | "updated_at">;
+const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, audio_key, updated_at FROM transcripts";
+/** 哪些影片有聲音、還沒有的拿到哪裡：每一支的狀態、說明都要看。 */
+type Sounds = { has: ReadonlyMap<string, string>; pulls: ReadonlyMap<string, Pull> };
+const soundsOf = async (b: Base): Promise<Sounds> => {
+  const [has, pulls] = await Promise.all([soundFiles(b), pullsNow(b)]);
+  return { has, pulls };
+};
 /** id 是空白＝會員的私密檔案：不寫檔名、不給連過去。 */
 type Files = Map<string, { id: string; name: string; owner: string }>;
 
-function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | undefined, files: Files): SpeechRow {
+function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | undefined, files: Files, sounds: Sounds): SpeechRow {
   const l = using?.[0];
   const f = files.get(src);
   const no = l && l.course.nos.get(l.id);
   const ready = countHave(haveOf(r ?? null));
   const total = minutesOf(using, r);
+  const state = stateOf(r, sounds.has);
   return {
     src, title: l?.title || f?.name || src, where: l ? `${l.course.title}${(using?.length ?? 0) > 1 ? `，另外 ${using!.length - 1} 個地方` : ""}` : (f?.owner ?? "已經沒有在用"),
     path: l ? `${l.course.path}${no ? `?${no}` : ""}` : f?.id ? `/f/${f.id}` : "",
-    state: r?.state ?? "none", ready: Math.min(ready, total), total, note: r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
+    state, ready: Math.min(ready, total), total, note: state === "sound" ? pullSay(sounds.pulls.get(src.slice(3))) : r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
   };
 }
 /** 只有雲端檔案在用的那幾支：檔名和主人是誰。 */
@@ -48,26 +58,24 @@ async function filesFor(b: Base, list: readonly string[]): Promise<Files> {
 }
 async function rowsFor(b: Base, cat: Catalog, list: readonly { src: string; r: Light | undefined }[]): Promise<SpeechRow[]> {
   const by = lessonsBySrc(cat);
-  const files = await filesFor(b, list.filter((x) => !by.has(x.src)).map((x) => x.src));
-  return list.map((x) => rowFor(x.src, by.get(x.src), x.r, files));
+  const [files, sounds] = await Promise.all([filesFor(b, list.filter((x) => !by.has(x.src)).map((x) => x.src)), soundsOf(b)]);
+  return list.map((x) => rowFor(x.src, by.get(x.src), x.r, files, sounds));
 }
 /** 一分鐘的聲音用幾點額度。 */
 const perMinute = async (b: Base): Promise<number> => aiModel(await modelFor(b, "transcribe"))?.neurons?.minute ?? 47;
 
 export async function board(c: Ctx): Promise<SpeechBoard> {
-  const [counted, open, set, used, each, lim, over, cat, spent, why, rough, grant, held, room] = await Promise.all([
-    rows<{ state: SpeechState; n: number }>(c.db, "SELECT state, COUNT(*) AS n FROM transcripts GROUP BY state"),
-    rows<Light>(c.db, `${LIGHT} WHERE state IN ('queued', 'work', 'wait')`),
+  const [all, sounds, { pull }, set, used, each, lim, over, cat, spent, why, rough, grant, held, room] = await Promise.all([
+    rows<Light>(c.db, LIGHT), soundFiles(c), pullBoard(c),
     c.settings("speech"),
     row<{ mine: number; all: number }>(c.db, "SELECT COALESCE((SELECT neurons FROM ai_job_days WHERE day = ?1 AND job = 'transcribe'), 0) AS mine, COALESCE((SELECT neurons FROM ai_usage WHERE day = ?1), 0) AS \"all\"", usageDay(c)),
     perMinute(c), limits(c), monthOver(c), c.catalog(), polishSpent(c), polishStop(c),
     row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM transcript_parts WHERE polished_at IS NULL AND edited_at IS NULL"),
     openGrant(c), pausedBy(c), c.settings("speech").then((s) => hasRoom(c, batchShare(s, c.ms))),
   ]);
-  const counts = Object.fromEntries(Object.keys(SPEECH_STATE).map((k) => [k, 0])) as Record<SpeechState, number>;
-  for (const x of counted) counts[x.state] = x.n;
   const by = lessonsBySrc(cat);
-  counts.none = Math.max(0, by.size - counted.reduce((n, x) => n + x.n, 0));
+  const counts = countStates(by, all, sounds);
+  const open = all.filter((r) => speechBusy(r.state));
   const leftMinutes = open.reduce((n, r) => n + Math.max(0, minutesOf(by.get(r.src), r) - countHave(haveOf(r))), 0);
   const cap = Math.floor((lim.daily * set.share) / 100);
   const day = cap / each;
@@ -78,14 +86,23 @@ export async function board(c: Ctx): Promise<SpeechBoard> {
     paid: { usd: neuronsUsd(over), cap: (await c.settings("ai")).monthUsd, open: grant, why: await spendStop(c, "ai") },
     polish: { left: rough?.n ?? 0, usd: Math.round(spent / 10_000) / 100, cap: set.polishUsd, why },
     held: held ? "用量保全正在暫停背景工作，恢復後會自動接著轉" : !set.on ? "整批轉文字的總開關關著（會員自己的檔案照常轉）" : room ? "" : batchRest(set, c.ms),
+    pull,
   };
 }
 
 // ---------- 每一支的狀態 ----------
-export const FILTERS = { all: "全部", done: "完成", busy: "進行中", none: "還沒做", bad: "沒做成" } as const;
+/** 每一種幾支：上面的卡、篩選、按鈕都用這一份（和下面列出來的是同一批：課程用到的，加上會員自己檔案的）。 */
+function countStates(by: ReadonlyMap<string, readonly Lesson[]>, all: readonly Light[], sounds: ReadonlyMap<string, string>): Record<SpeechState, number> {
+  const counts = Object.fromEntries(Object.keys(SPEECH_STATE).map((k) => [k, 0])) as Record<SpeechState, number>;
+  for (const r of all) counts[stateOf(r, sounds)]++;
+  const had = new Set(all.map((r) => r.src));
+  for (const src of by.keys()) if (!had.has(src)) counts.none++;
+  return counts;
+}
+export const FILTERS = { all: "全部", done: "完成", busy: "進行中", sound: "等聲音", none: "還沒做", bad: "沒做成", stopped: "先停下來" } as const;
 type Filter = keyof typeof FILTERS;
-const fits = (f: Filter, s: SpeechState): boolean => (f === "all" ? true : f === "busy" ? s === "queued" || s === "work" || s === "wait" : f === "bad" ? s === "failed" || s === "stopped" : f === s);
-const ORDER: SpeechState[] = ["work", "wait", "failed", "queued", "stopped", "none", "done"];
+const fits = (f: Filter, s: SpeechState): boolean => (f === "all" ? true : f === "busy" ? speechBusy(s) && s !== "sound" : f === "bad" ? s === "failed" : f === s);
+const ORDER: SpeechState[] = ["work", "wait", "failed", "queued", "sound", "stopped", "none", "done"];
 const SIZE = 50;
 /** 一次 50 筆；搜尋課名、標題、上台的人、檔名。 */
 export async function listAll(c: Ctx): Promise<{ items: SpeechRow[]; next: string | null; total: number }> {
@@ -93,9 +110,10 @@ export async function listAll(c: Ctx): Promise<{ items: SpeechRow[]; next: strin
   const f: Filter = Object.hasOwn(FILTERS, want) ? (want as Filter) : "all";
   // by＋id＝只看這個系列、這門課、這個中心的。
   const [q, group, id] = [norm(c.q("q") ?? ""), c.q("by") ?? "", c.q("id") ?? ""];
-  const [cat, all] = await Promise.all([c.catalog(), rows<Light>(c.db, LIGHT)]);
+  const [cat, all, sounds] = await Promise.all([c.catalog(), rows<Light>(c.db, LIGHT), soundsOf(c)]);
   const by = lessonsBySrc(cat);
   const had = new Map(all.map((r) => [r.src, r]));
+  const states = new Map(all.map((r) => [r.src, stateOf(r, sounds.has)]));
   const extra = all.filter((r) => !by.has(r.src)).map((r) => r.src);
   const files = id ? (new Map() as Files) : await filesFor(c, extra);
   const hit = (src: string): boolean => {
@@ -105,12 +123,12 @@ export async function listAll(c: Ctx): Promise<{ items: SpeechRow[]; next: strin
     const text = using ? using.map((l) => `${l.title} ${l.course.title} ${l.people.map((p) => p.person.name).join(" ")}`).join(" ") : `${files.get(src)?.name ?? ""} ${files.get(src)?.owner ?? ""}`;
     return norm(text).includes(q);
   };
-  const list = [...by.keys(), ...(id ? [] : extra)].filter((src) => fits(f, had.get(src)?.state ?? "none") && hit(src));
-  const rank = (src: string): number => ORDER.indexOf(had.get(src)?.state ?? "none");
+  const list = [...by.keys(), ...(id ? [] : extra)].filter((src) => fits(f, states.get(src) ?? "none") && hit(src));
+  const rank = (src: string): number => ORDER.indexOf(states.get(src) ?? "none");
   list.sort((a, z) => rank(a) - rank(z) || (had.get(z)?.prio ?? 0) - (had.get(a)?.prio ?? 0) || (had.get(z)?.updated_at ?? "").localeCompare(had.get(a)?.updated_at ?? ""));
   const from = Math.max(0, Number(c.q("after") ?? 0) || 0);
   const page = list.slice(from, from + SIZE);
-  return { items: page.map((src) => rowFor(src, by.get(src), had.get(src), files)), next: from + SIZE < list.length ? String(from + SIZE) : null, total: list.length };
+  return { items: page.map((src) => rowFor(src, by.get(src), had.get(src), files, sounds)), next: from + SIZE < list.length ? String(from + SIZE) : null, total: list.length };
 }
 
 // ---------- 挑對象：系列、課程、中心 ----------
