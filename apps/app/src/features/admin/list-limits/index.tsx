@@ -1,4 +1,4 @@
-/** 清單份數：每個人一開始可以建立幾份「我的最愛」清單；拿到哪些徽章可以多幾份。 */
+/** 清單份數：每個人一開始可以建立幾份「我的收藏」清單；拿到哪些徽章可以多幾份。 */
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
@@ -32,7 +32,7 @@ function More({ v, set }: { v: ListLimits; set: (x: Partial<ListLimits>) => void
   const rest = data.items.filter((x) => x.active && !v.more.some((m) => m.badge === x.id));
   const all = v.base + v.more.reduce((n, x) => n + x.add, 0);
   return (
-    <FormBlock title="拿到徽章再多幾份" hint={`全部都拿到，最多可以有 ${all} 份。會員在「我的最愛」看得到還差哪幾枚。`}>
+    <FormBlock title="拿到徽章再多幾份" hint={`全部都拿到，最多可以有 ${all} 份。會員在「我的收藏」看得到還差哪幾枚。`}>
       {v.more.map((x) => {
         const b = by.get(x.badge);
         const name = b?.title ?? "已經刪除的徽章";

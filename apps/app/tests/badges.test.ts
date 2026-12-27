@@ -32,7 +32,7 @@ test("每一種條件都點選得出來，存好再打開是同一種", () => {
     assert.equal(back.target, target);
     assert.equal(back.goal, 5);
   }
-  // 「分享給朋友」「分享我的最愛」有自己的動詞，不會變成「使用某個功能」
+  // 「分享給朋友」「分享我的收藏」有自己的動詞，不會變成「使用某個功能」
   assert.equal(VERBS[recipe({ kind: "feature", target: "list_share" })!.v]!.verb, "分享");
   assert.equal(VERBS[recipe({ kind: "feature", target: "search" })!.v]!.verb, "使用");
 });

@@ -8,7 +8,7 @@ import { LIST_TITLE_MAX, type ListMarks } from "@shared/walk/list.ts";
 import { tileKey, type TileRef } from "@shared/walk/tile.ts";
 
 const MARKS = "/lists/marks";
-/** 清單改過了：我的最愛、清單頁、＋的樣子都重抓。 */
+/** 清單改過了：我的收藏、清單頁、＋的樣子都重抓。 */
 export const freshLists = () => refresh("/lists");
 
 /** 這個內容有沒有在我的任何一份清單裡。 */
@@ -70,7 +70,7 @@ export function AddSheet({ what, title, onClose }: { what: TileRef; title: strin
         return <Check key={l.id} value={on} onChange={(v) => toggle(l.id, v)} label={l.title} sub={`${l.count} 個內容`} />;
       })}
       {name === null ? (
-        <Button variant="secondary" icon="add" label="新增一份清單" onPress={() => setName(data?.lists.length ? "" : "我的最愛")} />
+        <Button variant="secondary" icon="add" label="新增一份清單" onPress={() => setName(data?.lists.length ? "" : "我的收藏")} />
       ) : (
         <>
           <Field label="清單名稱" value={name} onChange={setName} max={LIST_TITLE_MAX} autoFocus onEnter={() => name.trim() && void create()} />

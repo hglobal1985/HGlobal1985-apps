@@ -52,7 +52,7 @@ export function ListView({ id, up }: { id: string; up: string }) {
   const card = by ? <NameCard who={by} /> : null;
   return (
     <Screen
-      title={mine ? "我的最愛" : "清單"}
+      title={mine ? "我的收藏" : "清單"}
       pageTitle={list.title}
       up={up}
       width="wide"
@@ -131,7 +131,7 @@ function Copy({ url }: { url: string }) {
   };
   return (
     <View style={{ alignItems: "center" }}>
-      <Button variant="ghost" icon="copy-outline" label="複製到我的最愛" loading={busy} disabled={!viewer} why={viewer ? undefined : loginSay("登入後就能複製")} onPress={() => void copy()} />
+      <Button variant="ghost" icon="copy-outline" label="複製到我的收藏" loading={busy} disabled={!viewer} why={viewer ? undefined : loginSay("登入後就能複製")} onPress={() => void copy()} />
     </View>
   );
 }

@@ -1,4 +1,4 @@
-/** 我的最愛、我的清單（負責：6 走）。 */
+/** 我的收藏、我的清單（負責：6 走）。 */
 import { st } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";
 import { undoBackdrop } from "./backdrops.ts";

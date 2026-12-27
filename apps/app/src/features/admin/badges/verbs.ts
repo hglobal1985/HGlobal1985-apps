@@ -16,9 +16,9 @@ export const VERBS: { verb: string; icon: string; objects: Obj[] }[] = [
   { verb: "留言", icon: "💬", objects: [{ name: "課程留言板", kind: "comments" }] },
   { verb: "訂閱", icon: "🔔", objects: [{ name: "中心", kind: "centers" }, { name: "系列", kind: "series" }, { name: "中心和系列", kind: "follows" }] },
   { verb: "使用", icon: "🧰", objects: [{ name: "某個功能", kind: "feature" }] },
-  { verb: "分享", icon: "📤", objects: [{ name: "給朋友", kind: "feature", feature: "share" }, { name: "我的最愛", kind: "feature", feature: "list_share" }] },
+  { verb: "分享", icon: "📤", objects: [{ name: "給朋友", kind: "feature", feature: "share" }, { name: "我的收藏", kind: "feature", feature: "list_share" }] },
   { verb: "建立", icon: "📋", objects: [{ name: "清單", kind: "lists" }] },
-  { verb: "被看過", icon: "👀", objects: [{ name: "我的最愛", kind: "list_people" }] },
+  { verb: "被看過", icon: "👀", objects: [{ name: "我的收藏", kind: "list_people" }] },
   { verb: "下載", icon: "📥", objects: [{ name: "檔案", kind: "files" }] },
 ];
 /** 「隨機」和「自選」用的圖庫。 */

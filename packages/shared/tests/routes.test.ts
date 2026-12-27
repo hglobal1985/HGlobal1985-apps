@@ -76,7 +76,7 @@ test("網址名稱：保留字、格式、補零", () => {
   assert.deepEqual(urlNames("202612"), ["202612"]);
 });
 test("固定的頁面都有名字", () => {
-  assert.equal(titleOf("/me/lists/88"), "我的最愛");
+  assert.equal(titleOf("/me/lists/88"), "我的收藏");
   assert.equal(titleOf("/album/講師/王小明"), "相簿");
   assert.equal(titleOf("/013"), null);
 });

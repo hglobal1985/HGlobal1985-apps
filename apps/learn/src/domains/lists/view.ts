@@ -55,7 +55,7 @@ export async function copyList(c: Ctx) {
   const [{ r, items }, q] = await Promise.all([whole(c), quotaOf(c)]);
   if (q.used >= q.max) return fail(409, "list_full", `可以建立的 ${q.max} 份都用完了`, { quota: q });
   const id = newId("l");
-  const back = undoable(c, "lists.new", "已複製到我的最愛", { id });
+  const back = undoable(c, "lists.new", "已複製到我的收藏", { id });
   // 封面指定的那一個，換成新的一份裡的編號。
   const ids = new Map(items.map((x) => [x.id, newId("i")]));
   const set = setOf(r);
