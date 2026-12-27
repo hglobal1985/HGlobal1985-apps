@@ -1,8 +1,9 @@
 /**
  * 問的是誰、哪一支、哪一堂；AI 可以讀哪幾筆。只讀「提問的人自己看得到、而且整段都有逐字稿」的。
  * 問人的時候，私密連結的課不算：不可以因為有人知道連結，就在別的地方被引用出來。
+ * 「問」照他的權限和次數；「看大家問過的」每個人都一樣，沒登入也是（杜杜龍 2026-12-27）。
  */
-import { type AiUse, type AskFace, type AskKind, isListed, isSuper, type StarAsk } from "../../shared.ts";
+import { type AiUse, type AskFace, type AskKind, SOON, isListed, isSuper, type StarAsk } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
@@ -28,9 +29,19 @@ export type Target = {
   /** 本人、超級管理員：可以關掉讓人問。 */
   own: boolean;
   off: boolean;
-  /** 出處指的那一筆教材；他看不到的是 null。 */
-  find(id: string): Lesson | null;
+  /** 可以看問答，但他還不能問的原因（這一筆他打不開）；空白＝沒有這個問題。 */
+  lock: string;
+  /** 出處指的那一筆教材；草稿、封存、私密連結的（他又打不開）是 null。gate＝他還不能播的原因。 */
+  cite(id: string): Cite | null;
 };
+export type Cite = { l: Lesson; gate: string };
+/** 大家問過的，出處指到哪裡：上架的每個人都看得到是哪一筆，能不能播照那一筆的規則。 */
+function citeOf(g: CourseGate, l: Lesson | undefined, direct: boolean): Cite | null {
+  if (!l) return null;
+  const at = g.lesson(l, direct);
+  if (at.open && (direct || isListed(l.course))) return { l, gate: "" };
+  return isListed(l.course) && at.see ? { l, gate: at.text || "你還不能看這一筆" } : null;
+}
 
 /** 一次最多讀幾分鐘的影片：幾百筆的大清單只拿前面這麼多，再挑相關的給 AI。 */
 const MINUTES = 1500;
@@ -44,15 +55,15 @@ export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly
   const whole = [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l));
   const open = onePerPlay(whole.filter((l) => g.lesson(l).open));
   const plays = new Set(open.map((l) => l.play));
-  return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.fits(l.course) && g.lesson(l).see)).length };
+  return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.lesson(l).see)).length };
 }
-/** 找課的寰宇明星「問 AI」那顆按鈕：現在能不能問、為什麼；本人關掉的，別人看不到。 */
+/** 找課的寰宇明星「問 AI」那顆按鈕：有逐字稿的都打得開（大家問過的誰都能看），能不能問進去才寫；本人關掉的，別人看不到。 */
 export async function askStar(c: Ctx, g: CourseGate, who: readonly Person[]): Promise<StarAsk | null> {
   const me = c.viewer;
   const id = who[0]!.id;
   if (who.some((x) => x.askOff)) return me && (isSuper(me) || who.some((x) => x.member === me.id)) ? { id, why: "現在關著，到個人頁可以打開" } : null;
   const { open, more } = saidAloud(g, await readySet(c), who);
-  return { id, why: open.length ? "" : more ? `有 ${more} 場分享你還不能看，可以看以後就能問` : "還沒有逐字稿，所以還不能問" };
+  return { id, why: open.length || more ? "" : SOON };
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
 export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && !!readsAs(extFor(f.name, f.contentType)));
@@ -78,21 +89,23 @@ async function person(c: Ctx, id: string): Promise<Target> {
     kind: "person", id: p.id, ids: [...mine, ...[...cat.slugs].filter(([, s]) => s.kind === "person" && mine.has(s.id)).map(([slug]) => slug)],
     name: nameFor(card, p), use: "askPerson", face: { id: card?.id ?? p.id, name: nameFor(card, p), avatar: card?.avatar ?? null },
     lessons: open.sort((a, b) => day(b).localeCompare(day(a))), more,
-    own: !!me && (isSuper(me) || who.some((x) => x.member === me.id)), off: who.some((x) => x.askOff),
-    find: (x) => {
-      const l = cat.lessons.get(x);
-      return l && isListed(l.course) && g.lesson(l).open ? l : null;
-    },
+    own: !!me && (isSuper(me) || who.some((x) => x.member === me.id)), off: who.some((x) => x.askOff), lock: "",
+    cite: (x) => citeOf(g, cat.lessons.get(x), false),
   };
 }
 async function lesson(c: Ctx, id: string): Promise<Target> {
   const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
   const l = cat.lessons.get(id) ?? notFound("這一筆教材");
   const at = g.lesson(l, true);
-  if (!at.open) return fail(403, "locked", at.text || "可以看這一筆的人才能問");
+  const lock = at.open ? "" : at.text || "可以看這一筆的人才能問";
+  // 上架的誰都看得到大家問過什麼；草稿、封存、私密連結的照舊。
+  if (lock && !(isListed(l.course) && at.see)) return fail(403, "locked", lock);
   // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。那一筆另外附的文件這裡沒有的話不行：回答可能用到裡面的字。
   const had = new Set(papers(l).map((f) => f.key));
-  return { kind: "lesson", id: l.play, ids: [l.play], name: l.title, use: "askCourse", face: null, lessons: (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, find: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? l : null) };
+  return {
+    kind: "lesson", id: l.play, ids: [l.play], name: l.title, use: "askCourse", face: null, lessons: !lock && (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, lock,
+    cite: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? { l, gate: lock } : citeOf(g, cat.lessons.get(x), false)),
+  };
 }
 async function course(c: Ctx, id: string): Promise<Target> {
   const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
@@ -102,11 +115,8 @@ async function course(c: Ctx, id: string): Promise<Target> {
   const open = whole.filter((l) => g.lesson(l, true).open);
   let room = MINUTES * 60;
   return {
-    kind: "course", id: x.id, ids: [x.id], name: x.title, use: "askCourse", face: null, lessons: open.filter((l) => (room -= secondsOf(l)) >= 0), more: whole.length - open.length, own: false, off: false,
-    find: (y) => {
-      const l = cat.lessons.get(y);
-      return l && g.lesson(l, true).open ? l : null;
-    },
+    kind: "course", id: x.id, ids: [x.id], name: x.title, use: "askCourse", face: null, lessons: open.filter((l) => (room -= secondsOf(l)) >= 0), more: whole.length - open.length, own: false, off: false, lock: "",
+    cite: (y) => citeOf(g, cat.lessons.get(y), true),
   };
 }
 const BY = { person, lesson, course };

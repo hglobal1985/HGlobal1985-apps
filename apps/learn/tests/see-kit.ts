@@ -17,6 +17,8 @@ export type Shot = {
   reel?: true;
   /** 報名的原因：審核的人要看得到。 */
   asked?: true;
+  /** 問 AI 的紀錄：上架的課，問題、回答（會引用講過的話）、出處的那一句，每個人都看得到（杜杜龍 2026-12-27）；草稿、封存、私密連結的不行。 */
+  open?: true;
 };
 export const plain = (...list: string[]): Shot[] => list.map((url) => ({ url }));
 /** 整個路徑（網址裡有編號的）。 */
@@ -61,7 +63,7 @@ export function leaks(who: string, s: Shot, body: string): string[] {
   for (const k of KINDS) {
     const find = (p: string): void => void bad.push(...[...text.matchAll(new RegExp(p, "g"))].map((m) => m[0]).filter((x) => !(s.person && /^(記號外人|outer-face)/.test(x))));
     if (may[k] < 1) find(`記號外[^\\s"，。・、：]{0,6}?${k}|outer-[a-z]+-${k}|zz${k}Se`);
-    if (may[k] < 2) find(`記號內[^\\s"，。・、：]{0,6}?${k}`);
+    if (may[k] < 2) find(s.open && may[k] > 0 && k !== "link" ? `記號內(?!問題|回答|出處|字幕|後面|文件)[^\\s"，。・、：]{0,6}?${k}` : `記號內[^\\s"，。・、：]{0,6}?${k}`);
     if (may[k] < (s.reel && (s.k === k || !notHis(list, k)) ? 1 : 2)) find(`innerSecret${k}0`);
     // 教材的留言：打得開的，和會出現在他短影音裡的，都看得到。
     if (may[k] < 2 && (list[k] < 1 || notHis(list, k))) find(`記號中留言${k}`);

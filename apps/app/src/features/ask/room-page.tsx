@@ -131,7 +131,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
         <View style={{ flex: 1, justifyContent: "center", padding: sp(20) }}>
           {board ? (
             <View style={{ alignSelf: "center", borderRadius: 20, backgroundColor: c.surface, padding: sp(8) }}>
-              <EmptyState compact icon="chatbubbles-outline" title={!all ? "你還沒有問過他" : board.open ? "還沒有人問過，你可以當第一個" : "這裡還沒有你看得到的問答"} />
+              <EmptyState compact icon="chatbubbles-outline" title={!all ? "你還沒有問過他" : board.open ? "還沒有人問過，你可以當第一個" : "還沒有人問過"} />
             </View>
           ) : fail ? (
             <View style={{ borderRadius: 20, backgroundColor: c.surface, padding: sp(16) }}>

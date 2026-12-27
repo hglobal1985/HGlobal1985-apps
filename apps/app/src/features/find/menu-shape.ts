@@ -138,11 +138,13 @@ function dice(text: string): number {
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
 }
-/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。創辦人永遠第一個（杜杜龍 2026-12-27）。 */
+/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先；沒有大頭照的人排最後面。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。創辦人永遠第一個（杜杜龍 2026-12-27）。 */
 export function mixed(tiles: readonly MenuTile[], n: number, seed: number): MenuTile[] {
   const at = new Map(tiles.map((t) => [t, dice(`${seed}:${t.kind}:${t.id}`) + (t.who?.first ? -2 : t.pic ? 0 : 1)]));
   return [...tiles].sort((a, b) => at.get(a)! - at.get(b)!).slice(0, n);
 }
+/** 第一個畫面那一排可以放哪些：沒有大頭照的人不放（杜杜龍 2026-12-27）。 */
+export const shelfOf = (tiles: readonly MenuTile[]): readonly MenuTile[] => (tiles.some((t) => t.who && !t.pic) ? tiles.filter((t) => !t.who || t.pic) : tiles);
 /** 一區的最後這一段，標籤開始往下一區走。 */
 const LEAN = 0.28;
 const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);

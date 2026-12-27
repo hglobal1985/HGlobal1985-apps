@@ -154,14 +154,30 @@ test("Claude：能交給它的才用它，花多少記下來；額度用完自�
   assert.equal(await ask(w.job(), { job: "words", system: "你是助理", prompt: "整理", maxTokens: 500 }), "整理好了");
   assert.deepEqual([sent[0].model, sent[0].max_tokens, sent[0].output_config, w.calls.length], ["claude-sonnet-5-6", 4500, { effort: "low" }, 0]);
   assert.equal(w.one("SELECT micro_usd FROM ai_spend").micro_usd, 4000, "1,000 × 2 ＋ 200 × 10");
-  await ask(w.job(), { job: "ask", prompt: "會員問的一律用免費額度", maxTokens: 100 });
-  assert.equal(w.calls.length, 1);
+  // 會員問 AI：預設最便宜的 Haiku，後台換 Sonnet 或 Cloudflare 馬上照著用。
+  const says = { job: "ask" as const, prompt: "會員問的", maxTokens: 100 };
+  await ask(w.job(), says);
+  assert.deepEqual([sent[1].model, sent[1].fallbacks, w.calls.length], ["claude-haiku-5-5", undefined, 0]);
+  assert.equal(w.one("SELECT micro_usd FROM ai_spend").micro_usd, 4200, "多 1,000 × 0.1 ＋ 200 × 0.5");
+  await set(w, { askBy: "claude-sonnet-5-6" });
+  await ask(w.job(), says);
+  assert.equal(sent[2].model, "claude-sonnet-5-6");
+  await set(w, { askBy: "cloudflare" });
+  await ask(w.job(), says);
+  assert.deepEqual([sent.length, w.calls.length], [3, 1]);
+  await set(w, { askBy: "claude-haiku-5-5", askChars: 150_000 });
+  const box = (await w.as("super").get("/admin/ai")).body;
+  assert.deepEqual([box.ask, box.jobs.find((x: { key: string }) => x.key === "ask").now], [{ by: "claude-haiku-5-5", chars: 150_000, rest: "" }, "Claude Haiku 5.5"]);
+  w.calls.length = 0;
 
   sent = claudeSays(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } });
   assert.equal(await ask(w.job(), { job: "words", prompt: "再一次", maxTokens: 100 }), "好", "當場改用 Cloudflare，不用等下一輪");
   const v = await w.as("super").get("/admin/ai");
   assert.deepEqual([v.body.mode, v.body.offWhy, v.body.jobs.find((x: { key: string }) => x.key === "words").now], ["cloudflare", "Claude 的額度用完了", "Llama 3.3 70B"]);
   await assert.rejects(callClaude(w.job(), { prompt: "x", maxTokens: 10 }), AiStopped);
+  const had = w.calls.length;
+  await assert.rejects(ask(w.job(), says), /AI 的額度用完了/);
+  assert.equal(w.calls.length, had, "Claude 用完時，問 AI 先休息，不用轉逐字稿的額度");
   assert.equal(await probeClaude(w.job()), "還不能用，明天再試");
   claudeSays(200, okReply);
   assert.match(await probeClaude(w.job()), /恢復了/);

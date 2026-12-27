@@ -5,6 +5,7 @@ import { ErrorView, flashText, SkeletonRows, undoBar, type UndoInfo } from "@kit
 import type { AiView } from "@shared/ai.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
+import { AskBox } from "./ask-box.tsx";
 import { Jobs } from "./jobs.tsx";
 import { Mode } from "./mode.tsx";
 import { AI_AT, type AiChange } from "./part.ts";
@@ -37,7 +38,12 @@ export default function AiCenter() {
               <ClaudeUse {...part} />
             </>
           }
-          right={<Jobs {...part} />}
+          right={
+            <>
+              <AskBox {...part} />
+              <Jobs {...part} />
+            </>
+          }
         />
       ) : loading ? (
         <SkeletonRows />

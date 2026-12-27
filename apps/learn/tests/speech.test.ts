@@ -74,8 +74,10 @@ test("今天的額度用完：停在那裡不算失敗，額度恢復從下一�
   assert.equal((await speech(w, "partner", "l-new1")).state, "done");
 });
 
-test("白天先留一半額度給大家問 AI，晚上 10 點以後再把剩下的用完；早上 8 點重新算", async () => {
-  const set = await (await speechWorld()).job().settings("speech");
+test("白天平常全部拿來轉；後台設成白天先留一半的，晚上 10 點以後再把剩下的用完；早上 8 點重新算", async () => {
+  const plain = await (await speechWorld()).job().settings("speech");
+  assert.equal(batchShare(plain, Date.parse("2026-12-26T09:00:00+08:00")), 90, "問 AI 用 Claude，不用替它留");
+  const set = { ...plain, dayShare: 50 };
   const at = (time: string): number => batchShare(set, Date.parse(`2026-12-26T${time}:00+08:00`));
   assert.deepEqual([at("08:00"), at("21:59"), at("22:00"), at("07:59")], [50, 50, 90, 90]);
   assert.equal(batchShare({ ...set, dayShare: 100 }, Date.parse("2026-12-26T09:00:00+08:00")), 90, "白天不會比整天多");

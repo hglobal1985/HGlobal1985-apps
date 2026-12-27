@@ -6,6 +6,7 @@ import type { Part } from "./part.ts";
 type Job = AiView["jobs"][number];
 export function Jobs({ v, change }: Part) {
   const pick = async (j: Job) => {
+    if (j.key === "ask" && v.ask.by !== "cloudflare") return flashText("問 AI 用哪一個，在上面「會員問 AI」那一塊改");
     if (j.choices.length < 2) return flashText("這一項只有這一種模型可以用");
     const byClaude = v.mode === "claude" && j.claude;
     const id = await choiceSheet({

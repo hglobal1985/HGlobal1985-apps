@@ -6,6 +6,7 @@ import { speakerEdit, speakerLink, speakerList, speakerMerge, speakerSkip, undoE
 import { faceGroups } from "./faces.ts";
 import { personCard, personPage } from "./page.ts";
 import { photoDrop, photoList, photoSave, undoPhoto } from "./photos.ts";
+import { checkAvatars } from "./plain.ts";
 import { tables } from "./tables.ts";
 import { speakerTodo } from "./todo.ts";
 
@@ -14,6 +15,7 @@ export const people: Domain = {
   tables,
   card: personCard,
   todos: [speakerTodo],
+  crons: [{ name: "people.avatars", label: "看大頭照是不是自動產生的", every: "10m", minutes: 5, run: checkAvatars }],
   routes: [
     get("/faces", "guest", faceGroups),
     get("/people/:id", "guest", personPage),

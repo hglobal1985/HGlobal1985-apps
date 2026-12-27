@@ -4,7 +4,7 @@
  */
 import type { AskKind } from "../../shared.ts";
 
-/** 一次最多給 AI 讀幾個字：六萬字大約是三個小時，放得下就整份讀完。 */
+/** 做一張重點卡最多給 AI 讀幾個字：六萬字大約是三個小時，放得下就整份讀完。問 AI 的在後台「AI 中心」設定（ai.askChars）。 */
 export const READ_CHARS = 60_000;
 export const ANSWER_TOKENS = 900;
 

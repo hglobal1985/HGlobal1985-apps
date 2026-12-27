@@ -1,8 +1,8 @@
 /** 問 AI 的那一塊：能不能問、今天還剩幾次、大家問過什麼。 */
-import { type AiLeft, type AskBoard, type AskCite, type AskRow, type Card, uniq } from "../../shared.ts";
+import { type AiLeft, type AskBoard, type AskCite, type AskRow, type Card, SOON, uniq } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, rows } from "../../kernel/db.ts";
-import { hasRoom } from "../ai/gate.ts";
+import { restOf } from "../ai/ask.ts";
 import { keyOf, leftOf, type User } from "../ai/uses.ts";
 import { lessonPath } from "../social/talk.ts";
 import type { Mark } from "./read.ts";
@@ -14,20 +14,20 @@ export type Row = {
 const PAGE = 20;
 /** 超過這麼久還沒回答完＝中斷了（正式的收尾在 index.ts 的排程）。 */
 export const STUCK_MS = 3 * 60_000;
-export const REST = "今天全站的 AI 免費額度用完了，明天早上 8 點恢復";
 export const CUT = "回答到一半中斷了，沒有扣次數";
 export const userOf = (c: Ctx): User => ({ card: c.viewer, guest: c.guest });
 
-/** 不能問的原因；空白＝可以問。 */
-export function whyNot(t: Target, left: AiLeft, room: boolean): string {
+/** 不能問的原因；空白＝可以問。rest＝AI 現在在休息的原因。 */
+export function whyNot(t: Target, left: AiLeft, rest: string): string {
   if (t.off) return "他沒有開放大家問";
-  if (!t.lessons.length) return t.more ? "可以看他的分享以後，就可以問" : "還沒有逐字稿";
-  if (left.unsure || left.max === null) return room ? "" : REST;
+  if (t.lock) return t.lock;
+  if (!t.lessons.length) return t.more ? `可以看${t.kind === "person" ? "他的分享" : "這門課"}以後，就可以問` : SOON;
+  if (left.unsure || left.max === null) return rest;
   if (left.max < 1) return left.use === "askPerson" || left.use === "askCourse" ? "你現在的獎銜還不能問 AI" : "你現在的獎銜還不能用";
   if ((left.left ?? 0) < 1) return `今天的 ${left.max} 次用完了，明天就會恢復`;
-  return room ? "" : REST;
+  return rest;
 }
-/** 一題 → 給畫面的樣子。出處指到的教材已經拿掉、他看不到的，那一個出處不列。 */
+/** 一題 → 給畫面的樣子。出處指到的教材已經拿掉、沒有上架的，那一個出處不列；他還不能播的照樣列，寫原因。 */
 export async function rowsOf(c: Ctx, t: Target, list: readonly Row[]): Promise<AskRow[]> {
   const key = keyOf(userOf(c));
   // 名字查不到就先不寫名字：AI 已經回答了，不可以因為這個讓前台再問一次（又多用一次次數）。
@@ -40,8 +40,9 @@ export async function rowsOf(c: Ctx, t: Target, list: readonly Row[]): Promise<A
       id: r.id, question: r.question, at: r.at, who: { id: who?.id ?? null, name: who?.name ?? (r.member_id.startsWith("guest:") ? "訪客" : "寰宇會員"), avatar: who?.avatar ?? null }, mine, drop: !!c.viewer && (mine || t.own),
       follows: r.follows, state: stuck ? "failed" : r.state, why: stuck ? CUT : r.why, answer: r.answer, more: r.more,
       cites: parse<Mark[]>(r.cites_json, []).flatMap((m): AskCite[] => {
-        const l = t.find(m.lesson);
-        return l ? [{ lesson: l.id, title: l.title, path: lessonPath(l), course: l.course.id, sec: m.sec, start: l.start ?? 0, doc: m.doc, text: m.text }] : [];
+        const at = t.cite(m.lesson);
+        const l = at?.l;
+        return l ? [{ gate: at.gate || null, lesson: l.id, title: l.title, path: lessonPath(l), course: l.course.id, sec: m.sec, start: l.start ?? 0, doc: m.doc, text: m.text }] : [];
       }),
     };
   });
@@ -55,7 +56,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   // 本人關掉以後，大家問過的也收起來；打開又會回來。自己問過的，自己在聊天裡還是看得到。
   const mine = c.q("mine") === "1";
   const hide = on.off && !on.own && !mine;
-  const [list, [left], room] = await Promise.all([
+  const [list, [left], rest] = await Promise.all([
     hide
       ? []
       : mine
@@ -66,9 +67,10 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
           on.kind, on.ids.length === 1 ? on.ids[0] : JSON.stringify(on.ids), key, after || "9",
         ),
     leftOf(c, user, [on.use]),
-    hasRoom(c),
+    restOf(c, "ask"),
   ]);
-  const why = !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, room);
-  const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.find(id)));
+  // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
+  const why = !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest);
+  const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return { open: !why, why, face: on.face, reads: on.lessons.length, more: on.more, left: left!, own: on.own, off: on.off, items: await rowsOf(c, on, shown), next: list.length > PAGE ? list[PAGE - 1]!.at : null };
 }

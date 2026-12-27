@@ -53,10 +53,10 @@ export async function readyAt(b: Base, lane: SpeechLane, paid = false): Promise<
 /** 台灣的晚上 10 點（額度在早上 8 點重新算，兩個都在同一個「額度日」裡）。 */
 const night = (ms: number): number => Math.floor(ms / 86_400_000) * 86_400_000 + 14 * 3600_000;
 const early = (set: SettingValue<"speech">, ms: number): boolean => set.dayShare < set.share && ms < night(ms);
-/** 整批現在最多可以用到今天額度的百分之幾：白天先留一些給大家問 AI，晚上 10 點以後才把剩下的用完。 */
+/** 整批現在最多可以用到今天額度的百分之幾：後台設成白天少用一點的，晚上 10 點以後才把剩下的用完。 */
 export const batchShare = (set: SettingValue<"speech">, ms = Date.now()): number => (early(set, ms) ? set.dayShare : set.share);
 /** 整批停下來等的時候說什麼。 */
-export const batchRest = (set: SettingValue<"speech">, ms = Date.now()): string => (early(set, ms) ? "白天先把 AI 額度留給大家問問題，晚上 10 點以後自動接著轉" : WAIT_TEXT);
+export const batchRest = (set: SettingValue<"speech">, ms = Date.now()): string => (early(set, ms) ? "白天先留一些 AI 額度，晚上 10 點以後自動接著轉" : WAIT_TEXT);
 const shareOf = (lane: SpeechLane, set: SettingValue<"speech">): number => (lane === "batch" ? batchShare(set) : 100);
 
 export async function runSpeech(j: Job, p: { lane?: string } | null): Promise<JobOut> {

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Chips, ErrorView, SegmentTabs, SkeletonRows } from "@kit/ui";
+import { SOON } from "@shared/asks.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { canCards } from "@shared/watch/steps.ts";
 import { AskCard } from "./card.tsx";
@@ -53,8 +54,8 @@ function AskHere({ page, l, mine }: { page: CoursePage; l: PageLesson; mine: boo
           one ? null : (
             <SegmentTabs<"one" | "all">
               options={[
-                { key: "one", label: video ? "這支影片" : "這一筆", off: mine ? undefined : "這一筆還沒有逐字稿" },
-                { key: "all", label: all, off: said ? undefined : `${all}還沒有逐字稿` },
+                { key: "one", label: video ? "這支影片" : "這一筆", off: mine ? undefined : SOON },
+                { key: "all", label: all, off: said ? undefined : SOON },
               ]}
               value={wide ? "all" : "one"}
               onChange={(k) => setWide(k === "all")}

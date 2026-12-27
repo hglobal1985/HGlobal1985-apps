@@ -1,5 +1,5 @@
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
-import { AI_DAILY_MAX, AI_JOBS, type AiJob, aiModel, isAiJob, isClaude } from "../ai-models.ts";
+import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, type AiJob, type AskBy, aiModel, isAiJob, isAskBy, isClaude } from "../ai-models.ts";
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
 import { YT_WAYS, type YtWay } from "../speech.ts";
 import { SPEND_OFF, type SpendRules } from "../spend.ts";
@@ -48,12 +48,15 @@ export type AiRules = {
   offWhy: string;
   /** 人挑過的 Cloudflare 模型；沒寫＝用建議的。 */
   models: Partial<Record<AiJob, string>>;
+  /** 會員問 AI 用哪一個、一題最多給它讀幾個字。 */
+  askBy: AskBy;
+  askChars: number;
   /** 全站一天最多用幾點、一個月最多另外花幾美元（超過免費額度的部分）。 */
   daily: number;
   monthUsd: number;
 };
-const AI: AiRules = { mode: "claude", effort: "low", autoReturn: true, offAt: "", offWhy: "", models: {}, daily: 9000, monthUsd: 5 };
-const aiRules = shape(AI, { daily: [0, AI_DAILY_MAX], monthUsd: [0, 50] });
+const AI: AiRules = { mode: "claude", effort: "low", autoReturn: true, offAt: "", offWhy: "", models: {}, askBy: "claude-haiku-5-5", askChars: ASK_CHARS_START, daily: 9000, monthUsd: 5 };
+const aiRules = shape(AI, { daily: [0, AI_DAILY_MAX], monthUsd: [0, 50], askChars: [10_000, 300_000] });
 
 /** 逐字稿一天幾分鐘（照舊的設定）：15% 以上才有，越高越多。 */
 const MINUTES = Object.fromEntries(
@@ -105,7 +108,7 @@ export type SpeechRules = {
   polish: boolean;
   polishUsd: number;
 };
-const SPEECH: SpeechRules = { on: true, share: 90, dayShare: 50, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
+const SPEECH: SpeechRules = { on: true, share: 90, dayShare: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
 const speechRules = shape(SPEECH, { share: [10, 100], dayShare: [0, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
 
 /** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：每一款都停在免費額度以內。 */
@@ -160,7 +163,7 @@ export const studioSettings = {
   ai: setting<AiRules>(AI, (v) => {
     const r = aiRules(v);
     const models = Object.fromEntries(Object.entries(r.models).filter(([k, id]) => isAiJob(k) && typeof id === "string" && !isClaude(id) && aiModel(id)?.kind === AI_JOBS[k].kind && id !== AI_JOBS[k].model));
-    return { ...r, mode: r.mode === "claude" ? r.mode : "cloudflare", effort: ["low", "medium", "high", "xhigh"].includes(r.effort) ? r.effort : AI.effort, models };
+    return { ...r, mode: r.mode === "claude" ? r.mode : "cloudflare", askBy: isAskBy(r.askBy) ? r.askBy : AI.askBy, effort: ["low", "medium", "high", "xhigh"].includes(r.effort) ? r.effort : AI.effort, models };
   }),
   /** 海報上的字要整理成哪些欄位（日期、時間、主題…），hint 是告訴 AI 這一欄放什麼。 */
   posterFields: setting<{ list: PosterField[] }>({ list: POSTER_FIELDS }, (v) => {

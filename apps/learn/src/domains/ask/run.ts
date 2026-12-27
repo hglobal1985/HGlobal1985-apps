@@ -2,7 +2,7 @@
  * 問一題：先扣次數，讀完他看得到的全部內容再回答，核對出處，存下來。沒有成功就把次數還給他。
  * 手機切到別的 App 會斷線，回答還是會做完，回來就看得到。
  */
-import { ASK_BACK, ASK_MAX, type Asked, isSuper, uniq } from "../../shared.ts";
+import { ASK_BACK, ASK_MAX, type Asked, SOON, isSuper, uniq } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
@@ -12,17 +12,17 @@ import { logError } from "../../kernel/log.ts";
 import { traditional } from "../../kernel/trad.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { ask } from "../ai/ask.ts";
-import { AiStopped, hasRoom } from "../ai/gate.ts";
+import { CLAUDE_REST, REST, ask, restOf } from "../ai/ask.ts";
+import { AiStopped } from "../ai/gate.ts";
 import { giveBack, keyOf, leftOf, takeUse } from "../ai/uses.ts";
 import type { Attach, Lesson } from "../catalog/index.ts";
 import { docsOf } from "../previews/view.ts";
 import { linesOfMany } from "../speech/store.ts";
 import { commit } from "../studio/bulk.ts";
-import { CUT, REST, type Row, STUCK_MS, rowsOf, userOf } from "./board.ts";
+import { CUT, type Row, STUCK_MS, rowsOf, userOf } from "./board.ts";
 import { type Reading, evidence, fit, guess, linesToPassages, pagesToPassages, readMarks } from "./read.ts";
 import { type Target, papers, targetOf } from "./target.ts";
-import { ANSWER_TOKENS, READ_CHARS, type Turn, askPrompt, guarded, guide, takeMore, tidy } from "./write.ts";
+import { ANSWER_TOKENS, type Turn, askPrompt, guarded, guide, takeMore, tidy } from "./write.ts";
 
 const FAILED = "這次沒有回答成功，沒有扣次數";
 
@@ -50,7 +50,8 @@ type Past = Turn & { uses: string[] };
 async function answerOf(b: Base, t: Target, question: string, before: readonly Past[]): Promise<Pick<Row, "answer" | "cites_json" | "uses_json" | "more">> {
   const reading = await readAll(b, t.lessons, { papers: t.kind === "lesson" ? papers : undefined, me: t.kind === "person" ? t.name : "" });
   if (!reading.passages.length) throw new Error("逐字稿讀不到內容");
-  const some = fit(reading.passages, [question, ...before.map((x) => x.question)].join("\n"), READ_CHARS);
+  const { askChars } = await b.settings("ai");
+  const some = fit(reading.passages, [question, ...before.map((x) => x.question)].join("\n"), askChars);
   const raw = await ask(b, { job: "ask", system: guide(t.kind, t.name), prompt: askPrompt(t.name, evidence(reading, some), before, question), maxTokens: ANSWER_TOKENS });
   // 這個模型有時候會寫出簡體字。
   const { text, more } = takeMore(tidy((await traditional())(raw)));
@@ -58,7 +59,7 @@ async function answerOf(b: Base, t: Target, question: string, before: readonly P
   const answer = got.text.trim();
   if (answer.length < 5) throw new Error("AI 回答是空的");
   const cites = got.cites.length || got.none ? got.cites : guess(answer, reading.passages);
-  // 誰看得到這一題：標到的每一筆都看得到的人（接著問的，前面那幾題用到的也算）；一個都沒標的，要這次讀的每一筆都看得到。
+  // 這一題用到哪幾筆（接著問的，前面那幾題用到的也算）：其中有一筆下架了、改成私密連結，這一題就跟著收起來。
   const uses = uniq([...(got.uses.length ? got.uses : t.lessons.map((l) => l.id)), ...before.flatMap((x) => x.uses)]);
   return { answer, cites_json: JSON.stringify(cites), uses_json: JSON.stringify(uses), more };
 }
@@ -71,12 +72,14 @@ export async function askNow(c: Ctx): Promise<Asked> {
   if (question.length < 2) return fail(400, "empty", "請先寫下想問的問題");
   if (question.length > ASK_MAX) return fail(400, "long", `問題最多 ${ASK_MAX} 個字`);
   if (t.off) return fail(403, "off", "他沒有開放大家問");
-  if (!t.lessons.length) return fail(409, "no_text", "還沒有逐字稿，AI 沒有內容可以回答");
+  if (t.lock) return fail(403, "locked", t.lock);
+  if (!t.lessons.length) return fail(409, "no_text", SOON);
   const user = userOf(c);
   const key = keyOf(user);
   if (!c.viewer && !c.guest) return fail(401, "login", "登入以後就可以問");
   const before = typeof body.follows === "string" ? await turns(c, t, key, body.follows) : [];
-  if (!(await hasRoom(c))) return fail(429, "ai_rest", REST);
+  const rest = await restOf(c, "ask");
+  if (rest) return fail(429, "ai_rest", rest);
   const r: Row = { id: newId("ask"), kind: t.kind, target_id: t.id, member_id: key, follows: before.length ? String(body.follows) : null, question, state: "work", answer: "", cites_json: "[]", uses_json: "[]", more: "", why: "", at: c.now, done_at: null };
   // 同一個人一次問一題：連按兩下、開兩個分頁都只會有一題。
   const [, put] = await write(c.db, [
@@ -106,7 +109,7 @@ async function finish(b: Base, t: Target, r: Row, before: readonly Past[], back:
     out = { ...r, state: "done", ...(await answerOf(b, t, r.question, before)), done_at: new Date().toISOString() };
   } catch (e) {
     if (!(e instanceof AiStopped)) await logError(b, "ask", e, { kind: t.kind, id: t.id });
-    out = { ...r, state: "failed", why: e instanceof AiStopped ? REST : FAILED, done_at: new Date().toISOString() };
+    out = { ...r, state: "failed", why: !(e instanceof AiStopped) ? FAILED : e.reason === "mode" ? CLAUDE_REST : REST, done_at: new Date().toISOString() };
   }
   // 太久沒有結果時排程已經收掉、次數也還了：不可以再還第二次。
   const got = await run(b.db, "UPDATE asks SET state = ?, answer = ?, cites_json = ?, uses_json = ?, more = ?, why = ?, done_at = ? WHERE id = ? AND state = 'work'", out.state, out.answer, out.cites_json, out.uses_json, out.more, out.why, out.done_at, r.id);

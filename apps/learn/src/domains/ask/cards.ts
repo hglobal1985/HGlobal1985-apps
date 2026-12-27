@@ -2,7 +2,7 @@
  * 重點卡和三題小測驗：同一段影片全站只做一次，按的人算一次，做好大家都看得到。不用審，編課的人可以改、可以請 AI 重做。
  * 每一個重點、每一題都附上是第幾秒講的；AI 標錯的，用內容去比對找到最像的那一句。
  */
-import { CARDS, type KeyPoint, type LessonCards, type QuizItem, checkCards } from "../../shared.ts";
+import { CARDS, type KeyPoint, type LessonCards, type QuizItem, SOON, checkCards } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
@@ -11,12 +11,12 @@ import type { Job } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
 import { traditional } from "../../kernel/trad.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { ask, jsonIn } from "../ai/ask.ts";
-import { AiStopped, hasRoom } from "../ai/gate.ts";
+import { REST, ask, jsonIn, restOf } from "../ai/ask.ts";
+import { AiStopped } from "../ai/gate.ts";
 import { giveBack, leftOf, takeUse } from "../ai/uses.ts";
 import type { Lesson } from "../catalog/index.ts";
 import { readySet } from "../speech/store.ts";
-import { CUT, REST, STUCK_MS, userOf } from "./board.ts";
+import { CUT, STUCK_MS, userOf } from "./board.ts";
 import { type Passage, evidence, fit, placeOf } from "./read.ts";
 import { readAll } from "./run.ts";
 import { canRead, papersOfAll } from "./target.ts";
@@ -70,10 +70,10 @@ async function at(c: Ctx): Promise<At> {
   return { l, edit: reach.materials(l.course), can: await canRead(c, ready, l, papersOfAll(cat, l)) };
 }
 async function view(c: Ctx, a: At, r: Row | null): Promise<LessonCards> {
-  const [[left], room, cards] = await Promise.all([leftOf(c, userOf(c), ["cards"]), hasRoom(c), c.roster.cards([r?.by_id, r?.edit_id].filter((x): x is string => !!x)).catch(() => new Map<string, { name: string }>())]);
+  const [[left], rest, cards] = await Promise.all([leftOf(c, userOf(c), ["cards"]), restOf(c, "cards"), c.roster.cards([r?.by_id, r?.edit_id].filter((x): x is string => !!x)).catch(() => new Map<string, { name: string }>())]);
   const stuck = r?.state === "work" && c.ms - Date.parse(r.at) > STUCK_MS;
   const points = parse<KeyPoint[]>(r?.points_json ?? null, []);
-  const why = !a.can ? "還沒有逐字稿" : !c.viewer ? "登入以後就可以請 AI 做" : left!.max === 0 ? "你現在的獎銜還不能請 AI 做" : left!.left !== null && left!.left < 1 ? `今天的 ${left!.max} 次用完了，明天就會恢復` : room ? "" : REST;
+  const why = !a.can ? SOON : !c.viewer ? "登入以後就可以請 AI 做" : left!.max === 0 ? "你現在的獎銜還不能請 AI 做" : left!.left !== null && left!.left < 1 ? `今天的 ${left!.max} 次用完了，明天就會恢復` : rest;
   const name = (id: string): string => cards.get(id)?.name ?? "";
   return {
     state: !r ? "none" : stuck ? (points.length ? "done" : "failed") : r.state, why: stuck ? CUT : (r?.why ?? ""), points, quiz: parse<QuizItem[]>(r?.quiz_json ?? null, []), ver: r?.ver ?? 0,
@@ -90,10 +90,11 @@ export async function cardsOf(c: Ctx): Promise<LessonCards> {
 export async function makeCards(c: Ctx): Promise<LessonCards & { undo?: { id: string; label: string } }> {
   const a = await at(c);
   const { again } = await c.body<{ again?: unknown }>();
-  if (!a.can) return fail(409, "no_text", "還沒有逐字稿，AI 沒有內容可以整理");
+  if (!a.can) return fail(409, "no_text", SOON);
   const had = await rowAt(c, a.l.play);
   if (had?.state === "done" && !(again === true && a.edit)) return view(c, a, had);
-  if (!(await hasRoom(c))) return fail(429, "ai_rest", REST);
+  const rest = await restOf(c, "cards");
+  if (rest) return fail(429, "ai_rest", rest);
   // 兩個人同時按：只有先按的那一個會做，另一個直接看到「正在做」。
   const claimed = await run(
     c.db, "INSERT INTO lesson_cards (play_id, state, by_id, at) VALUES (?1, 'work', ?2, ?3) ON CONFLICT(play_id) DO UPDATE SET state = 'work', why = '', by_id = ?2, at = ?3 WHERE state <> 'work' OR at < ?4",
