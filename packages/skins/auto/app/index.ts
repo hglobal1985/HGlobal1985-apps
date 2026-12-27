@@ -14,7 +14,7 @@ export const makeSkin = (id: string, name: string, kind: Skin["kind"], x: SkinCo
   name,
   kind,
   slogan: "",
-  look: { ...SITE_LOOK, key: id, light: x.light, dark: x.dark, trim: autoTrims(x) },
+  look: { ...SITE_LOOK, key: id, light: x.light, dark: x.dark, alarm: x.alarm, trim: autoTrims(x) },
   parts: { ...classic.parts, nav: AutoNav },
   music: ownMusic(id).map((m) => ({ id: m.id, title: m.title, song: m.song })),
   inapp: id,

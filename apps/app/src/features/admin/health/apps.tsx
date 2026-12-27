@@ -17,7 +17,7 @@ export function Apps({ list }: { list: AppState[] }) {
             title={a.name}
             subtitle={a.state === "ok" ? `${a.ms < 100 ? "馬上" : `${(a.ms / 1000).toFixed(1)} 秒`}回答・${agoText(a.at)}問的${a.ver ? `・版本 ${a.ver}` : ""}` : a.text}
             right={
-              <Text variant="callout" bold tone={a.state === "bad" ? "danger" : a.state === "ok" ? "accent" : "muted"}>
+              <Text variant="callout" bold tone={a.state === "bad" ? "danger" : a.state === "ok" ? "success" : "muted"}>
                 {lampSay(a.state)}
               </Text>
             }

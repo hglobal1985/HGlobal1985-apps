@@ -24,7 +24,7 @@ export function Hub({ apps }: { apps: AppState[] }) {
       <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ position: "absolute" } as object}>
         {NODES.map((n) => {
           const s = of(n.app)?.state ?? "unknown";
-          const ink = s === "bad" ? c.danger : s === "unknown" ? c.border : s === "warn" ? c.warning : c.accent;
+          const ink = s === "bad" ? c.danger : s === "unknown" ? c.border : s === "warn" ? c.warning : c.success;
           const bend = n.x === MID.x ? `M${MID.x} ${MID.y}V${n.y}` : `M${MID.x} ${MID.y}Q${(n.x + MID.x) / 2 + (n.x < MID.x ? 22 : -22)} ${n.y + 26} ${n.x} ${n.y}`;
           return <Path key={n.app} d={bend} fill="none" stroke={ink} strokeWidth={4} strokeLinecap="round" strokeDasharray={s === "ok" || s === "warn" ? undefined : "2 9"} />;
         })}

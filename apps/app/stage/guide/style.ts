@@ -1,3 +1,4 @@
+import { dark, light } from "../../../../packages/kit/src/theme/tokens.ts";
 import { TITLE_FONT } from "./words.ts";
 
 /**
@@ -19,9 +20,9 @@ export const CSS = `@font-face{font-family:OgThin;src:url(${TITLE_FONT})}
 .og-bt{position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;width:262px;height:56px;margin:-28px 0 0 -131px}.og-bt>div{display:flex;align-items:center;opacity:0}
 .og-lo{width:52px;height:50px;display:block}.og-dk .og-lo{width:58px;height:58px;padding:5px 3px;border-radius:50%;background:#f7f3e8}
 .og-tt{position:relative;margin-left:4px;font:normal 32px/42px OgThin;letter-spacing:2px;white-space:nowrap}.og-tt>i{font-style:normal;display:block}.og-tt>i+i{position:absolute;top:0;left:0;opacity:0}.og-tt b{font-weight:normal;display:inline-block}.og-tt .og-g{opacity:1}.og-g b{opacity:0}
-.og-go{position:absolute;z-index:3;margin:0;border:0;border-radius:22px;padding:0 20px;font-family:inherit;font-weight:800;line-height:1.2;letter-spacing:2px;color:#fff;background:#0C603C;box-shadow:0 6px 16px rgba(12,96,60,.3);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.og-dk .og-go{background:#F5C842;color:#1F1A00;box-shadow:0 5px 20px rgba(245,200,66,.3)}
-.og-go:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;border-radius:22px;border:3px solid #2F8A5B;opacity:0;pointer-events:none}.og-dk .og-go:before{border-color:#F5C842}
+.og-go{position:absolute;z-index:3;margin:0;border:0;border-radius:22px;padding:0 20px;font-family:inherit;font-weight:800;line-height:1.2;letter-spacing:2px;color:#fff;background:${light.accent};box-shadow:0 6px 16px ${light.accent}4d;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.og-dk .og-go{background:${light.gold};color:${light.goldText};box-shadow:0 5px 20px rgba(245,200,66,.3)}
+.og-go:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;border-radius:22px;border:3px solid ${dark.accent};opacity:0;pointer-events:none}.og-dk .og-go:before{border-color:${light.gold}}
 .og-hd{position:absolute;width:46px;height:48px;right:14px;bottom:-16px;opacity:0;pointer-events:none}
 .og-st{position:absolute;z-index:2;left:0;bottom:0;width:100%;pointer-events:none}
 .og-wash{position:absolute;top:0;left:0;right:0;bottom:0;background:#FFF6D6;opacity:0;pointer-events:none;z-index:7}
@@ -34,8 +35,8 @@ export const CSS = `@font-face{font-family:OgThin;src:url(${TITLE_FONT})}
 .og-pt,.og-ff,.og-bf{position:absolute;opacity:0}.og-pt svg,.og-bf svg{display:block}.og-ff{border-radius:50%;background:#FFE36E;box-shadow:0 0 6px 1px rgba(255,227,110,.5)}
 .og-in .og-stage{transition:transform ${WALK_MS}ms cubic-bezier(.55,.02,.8,.55)}.og-in .og-bt,.og-in .og-st,.og-in .og-go{opacity:0;transition:opacity 500ms ease-out}.og-in .og-wash{opacity:1;transition:opacity 620ms ${WALK_MS - 620}ms ease-in}
 .og-in .og-sw,.og-lite .og-sw,.og-lite .og-tw{animation:none}.og-lite .og-pt,.og-lite .og-ff,.og-lite .og-bf,.og-in .og-pt,.og-in .og-bf,.og-in .og-ff{display:none}
-.og-help{position:absolute;z-index:8;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:460px;margin:0 auto;border-radius:20px;padding:18px;background:#fff;color:#1D2A22;font-size:18px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.28)}.og-dk .og-help{background:#1C2020;color:#EEEFEB}
-.og-help b{display:block;font-size:20px;margin-bottom:4px}.og-help button{margin-top:12px;width:100%;min-height:56px;border:0;border-radius:16px;font-family:inherit;font-weight:800;font-size:19px;line-height:1.2;color:#fff;background:#0C603C}
+.og-help{position:absolute;z-index:8;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:460px;margin:0 auto;border-radius:20px;padding:18px;background:#fff;color:${light.text};font-size:18px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.28)}.og-dk .og-help{background:${dark.surface};color:${dark.text}}
+.og-help b{display:block;font-size:20px;margin-bottom:4px}.og-help button{margin-top:12px;width:100%;min-height:56px;border:0;border-radius:16px;font-family:inherit;font-weight:800;font-size:19px;line-height:1.2;color:#fff;background:${light.accent}}
 @keyframes og-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}@keyframes og-in{from{opacity:0}to{opacity:1}}@keyframes og-lo{50%{transform:scale(1.08)}}@keyframes og-f2{0%,100%{opacity:0}50%{opacity:1}}@keyframes og-g{0%,28%,100%{opacity:0}14%{opacity:1}}
 @keyframes og-grow{from{transform:scaleY(0)}to{transform:none}}@keyframes og-spr{from{transform:scale(0)}to{transform:none}}
 @keyframes og-dL{0%{transform:rotateY(0);animation-timing-function:ease-out}22%{transform:rotateY(-14deg);animation-timing-function:linear}32%{transform:rotateY(-16deg);animation-timing-function:cubic-bezier(.45,.05,.4,1)}100%{transform:rotateY(-106deg)}}

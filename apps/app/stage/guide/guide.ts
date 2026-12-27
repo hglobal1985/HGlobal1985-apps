@@ -1,3 +1,4 @@
+import { light } from "../../../../packages/kit/src/theme/tokens.ts";
 import { inAppNow } from "../../../../packages/server-shared/src/in-app-ua.ts";
 // 規矩例外：跳出內建瀏覽器的做法和繳作業共用同一份。
 import { openInSystemBrowser } from "../../../../packages/ui/src/lib/open-system-browser.ts";
@@ -168,7 +169,7 @@ export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => vo
     next.style.cssText = `--t:${t.toFixed(2)}s;background:linear-gradient(${art.sky[0]} 0,${art.sky[1]} ${Y(240)},${art.ground} ${Y(330)})`;
     next.innerHTML = `<div class="og-stage" style="transform-origin:${X(DOOR.x)} ${Y(258)}">${scene.join("")}${Array.from({ length: opts.skin?.petal?.n ?? 5 }, (_, i) => petal(i)).join("")}${life}</div>
 <div class="og-bt" role="heading" aria-level="1" aria-label="${TITLE}" style="left:${px(l.title.x)};top:${px(l.title.y)};transform:scale(${l.title.scale.toFixed(3)})">${titleHtml(dark)}</div>
-<button type="button" class="og-go" style="left:${px(l.button.x)};top:${px(l.button.y)};width:${px(l.button.w)};height:${px(l.button.h)};font-size:${l.button.font}px" aria-label="${ENTER}，用${info?.browser ?? "手機的瀏覽器"}打開寰宇行動大學">${ENTER}<svg class="og-hd" viewBox="0 0 24 25" aria-hidden="true"><path fill="#000" opacity=".25" transform="translate(.5 1)" d="${HAND}"/><path fill="#fff" stroke="#0C603C" stroke-width=".7" d="${HAND}"/></svg></button>
+<button type="button" class="og-go" style="left:${px(l.button.x)};top:${px(l.button.y)};width:${px(l.button.w)};height:${px(l.button.h)};font-size:${l.button.font}px" aria-label="${ENTER}，用${info?.browser ?? "手機的瀏覽器"}打開寰宇行動大學">${ENTER}<svg class="og-hd" viewBox="0 0 24 25" aria-hidden="true"><path fill="#000" opacity=".25" transform="translate(.5 1)" d="${HAND}"/><path fill="#fff" stroke="${light.accent}" stroke-width=".7" d="${HAND}"/></svg></button>
 <div class="og-st" style="height:${px(l.strip.h)}">${art.strip.map((s) => `<div class="og-l" style="left:${px((s.box[0] - 195) * l.strip.scale + w / 2)};top:0;width:${px(s.box[2] * l.strip.scale)};height:${px(l.strip.h)}">${wrap(s.key)}</div>`).join("")}</div><div class="og-wash"></div>`;
     box.textContent = ""; // 舊手機沒有 replaceChildren
     box.append(next);

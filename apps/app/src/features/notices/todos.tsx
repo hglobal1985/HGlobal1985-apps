@@ -68,7 +68,7 @@ export function TodoCards({ data, talk = false }: { data: Todos; talk?: boolean 
 }
 function One({ t, g, talk, first, onPress }: { t: Todo; g: TodoGroup; talk: boolean; first: boolean; onPress: (b: NonNullable<Todo["buttons"]>[number]) => void }) {
   const { sp, tint } = useTheme();
-  const color = tint((g.tint ?? "green") as Tint);
+  const color = tint((g.tint ?? "main") as Tint);
   const no = t.buttons?.filter((b) => b.tone === "no") ?? [];
   const yes = t.buttons?.filter((b) => b.tone !== "no") ?? [];
   return (

@@ -11,7 +11,7 @@ import { Text } from "./text.tsx";
 export type SectionProps = {
   title: string;
   icon?: IconName;
-  /** 分區顏色：名稱（green、red、blue…）或伺服器給的色碼。 */
+  /** 分區顏色：名稱（green、red、blue…）或伺服器給的色碼；不寫＝佈景的標題色（main）。 */
   tint?: Tint | (string & {});
   count?: number | string | null;
   /** 右邊的字；預設「看全部」。 */
@@ -24,8 +24,8 @@ export type SectionProps = {
   gap?: number;
   children?: ReactNode;
 };
-const NAMES = new Set(["green", "red", "blue", "purple", "orange", "teal", "gray"]);
-export function Section({ title, icon, tint = "green", count, more = "看全部", href, onMore, right, look = "line", gap = 12, children }: SectionProps) {
+const NAMES = new Set(["main", "green", "red", "blue", "purple", "orange", "teal", "gray"]);
+export function Section({ title, icon, tint = "main", count, more = "看全部", href, onMore, right, look = "line", gap = 12, children }: SectionProps) {
   const theme = useTheme();
   const { c, sz, sp } = theme;
   const ink = NAMES.has(tint) ? theme.tint(tint as Tint) : tint;

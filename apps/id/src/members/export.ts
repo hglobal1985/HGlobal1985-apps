@@ -1,4 +1,5 @@
 /** 下載我的資料：一份打開就看得懂的網頁檔（不是給工程師看的格式），內容是會員中心存的、關於他的全部資料。 */
+import { light } from "../../../../packages/kit/src/theme/tokens.ts";
 import { devices } from "../auth/session.ts";
 import { myLogins } from "../auth/identity.ts";
 import type { Login } from "../auth/logins.ts";
@@ -43,7 +44,8 @@ export async function exportHtml(c: Ctx, id: string, login?: Login): Promise<{ n
   ];
   return { name: `寰宇會員資料-${v.name.replace(/[\\/:*?"<>|（）]/g, "")}.html`, html: html(v.name, taiwanTime(c.at)!, list.filter((s) => s.rows.length)) };
 }
+/** 下載回家自己留著的檔案：固定用平常的顏色，不跟著節日換。 */
 const html = (name: string, at: string, list: Section[]): string => `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}的寰宇會員資料</title>
-<style>body{font:17px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:#1b2a22;background:#f8f6ef;margin:0;padding:24px 16px}main{max-width:720px;margin:auto}h1{font-size:24px;color:#0c603c}h2{font-size:19px;color:#0c603c;margin:28px 0 8px}table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}td{padding:10px 14px;border-top:1px solid #ece8dc;vertical-align:top;overflow-wrap:anywhere}td:first-child{width:34%;color:#5c6b60;font-weight:600}</style></head>
+<style>body{font:17px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:${light.text};background:${light.background};margin:0;padding:24px 16px}main{max-width:720px;margin:auto}h1{font-size:24px;color:${light.accent}}h2{font-size:19px;color:${light.accent};margin:28px 0 8px}table{width:100%;border-collapse:collapse;background:${light.surface};border-radius:12px;overflow:hidden}td{padding:10px 14px;border-top:1px solid ${light.border};vertical-align:top;overflow-wrap:anywhere}td:first-child{width:34%;color:${light.textMuted};font-weight:600}</style></head>
 <body><main><h1>${esc(name)}的寰宇會員資料</h1><p>${esc(at)}（台灣時間）從寰宇會員中心下載。這是會員中心存的、關於你的全部資料；看課紀錄、留言、報名在行動大學裡。</p>
 ${list.map((s) => `<h2>${esc(s.title)}</h2><table>${s.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`).join("\n")}</main></body></html>`;

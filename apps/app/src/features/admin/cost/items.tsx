@@ -57,7 +57,7 @@ function Row({ i, line }: { i: CostItem; line: boolean }) {
         </Text>
         {i.link ? <Icon name="chevron-forward" size={16} color={c.textMuted} /> : null}
       </View>
-      {i.unknown ? null : <ProgressBar value={i.share} label={`${i.name}用掉 ${pct(i.share)}`} color={over || near ? c.warning : c.accent} />}
+      {i.unknown ? null : <ProgressBar value={i.share} label={`${i.name}用掉 ${pct(i.share)}`} color={over || near ? c.warning : c.success} />}
       <Text variant="caption" tone="muted">
         {i.unknown ? "Cloudflare 現在不給看這一項" : `${i.period}用了 ${amountText(i.used)}，免費到 ${amountText(i.included)} ${i.unit}`}
         {i.note ? `。${i.note}` : ""}

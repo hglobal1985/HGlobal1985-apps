@@ -6,6 +6,7 @@
 import { autoStage } from "./auto/stage.ts";
 import { COLORS, type OtherSkin } from "./colors.ts";
 import { stripCss } from "./strip.ts";
+import { varsCss } from "./vars.ts";
 import { homeTree } from "./xmas/home-tree.ts";
 import { STAGE as XMAS } from "./xmas/stage.ts";
 
@@ -15,8 +16,8 @@ const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS };
 export const STAGE_SKINS: Record<string, StageSkin> = Object.fromEntries(
   (Object.keys(COLORS) as OtherSkin[]).map((id) => {
     const x = OWN[id] ?? autoStage(id, COLORS[id]);
-    // 手機最上面那一條的顏色每一款都自動接上，不用自己寫。
-    return [id, { ...x, css: x.css + stripCss(id) }];
+    // 整套顏色變數、手機最上面那一條的顏色，每一款都自動接上，不用自己寫。
+    return [id, { ...x, css: varsCss(id) + x.css + stripCss(id) }];
   }),
 );
 /** 首頁的小樹有自己樣子的：第幾階 → 一張向量圖（class 要叫 xt，那一款的 css 負責把平常的那棵收起來）。 */

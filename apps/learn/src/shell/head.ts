@@ -4,6 +4,7 @@
  */
 import { TELEGRAM_BOOT } from "../../../../packages/server-shared/src/in-app-ua.ts";
 import type { SkinId } from "../../../../packages/shared/src/festival.ts";
+import { colorsOf } from "../../../../packages/skins/colors.ts";
 import { skinFile } from "../../../../packages/skins/plain.ts";
 import { stripCss, stripMeta, stripOf } from "../../../../packages/skins/strip.ts";
 import { HOME_NAME, SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
@@ -30,7 +31,8 @@ export function shareTags(m: Meta, skin: SkinId = "classic"): string {
 export type HeadOptions = { meta: Meta; /** 正在過節的那一款：桌面圖示、預覽圖跟著換。 */ skin?: SkinId; assets: Pick<ShellAssets, "head">; css: string; /** 整頁的底色：短影音是深色，其他頁跟著深淺色。 */ dark?: boolean; /** 要最先下載的東西。 */ hints?: string; /** 內建瀏覽器那一頁不需要加到主畫面。 */ plain?: boolean; /** 放在 head 最後面的。 */ end?: string };
 export function headHtml(o: HeadOptions): string {
   const { skin = "classic" } = o;
-  const base = o.dark ? "html,body{background:#101512}" : "html,body{background:#F8F6EF}@media(prefers-color-scheme:dark){html,body{background:#121515}}";
+  const c = colorsOf(skin);
+  const base = o.dark ? "html,body{background:#101512}" : `html,body{background:${c.light.background}}@media(prefers-color-scheme:dark){html,body{background:${c.dark.background}}}`; // 規矩例外：短影音後面的黑，每一款都一樣
   // 手機最上面那一條和主選單同色：先寫現在這一款的，開頭小程式馬上照深淺色、他自己切換過的改對；沒有小程式的那一頁讓瀏覽器自己挑。
   const top = o.plain ? stripMeta(skin) : `<meta name="theme-color" content="${stripOf(skin).light}">`;
   return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="color-scheme" content="${o.dark ? "dark" : "light dark"}">${top}${shareTags(o.meta, skin)}${o.hints ?? ""}<style>${o.plain ? "" : stripCss("classic")}${base}html,body{position:fixed;inset:0;width:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#root{position:absolute;inset:0;display:flex}${o.css}</style><script>${TELEGRAM_BOOT}</script>${

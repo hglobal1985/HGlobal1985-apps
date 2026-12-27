@@ -14,11 +14,11 @@ import { ProgressBar } from "../ui/progress.tsx";
 import { Text } from "../ui/text.tsx";
 import { Trim } from "../ui/trim.tsx";
 
-/** 文字封面：底色照課程的顏色，字放得多大就多大。 */
+/** 文字封面：底色照課程挑的顏色，沒挑過的用佈景的；字放得多大就多大。 */
 export function TextCover({ title, tint, w, h, top = 0 }: { title: string; tint?: string; w: number; h: number; /** 上面讓出多少給日期標。 */ top?: number }) {
-  const { dark, look } = useTheme();
+  const { c, dark, look } = useTheme();
   const [box, setBox] = useState({ w, h });
-  const [bg, ink] = (covers[tint ?? ""] ?? covers.sage!)[dark ? 1 : 0];
+  const [bg, ink] = covers[tint ?? ""]?.[dark ? 1 : 0] ?? [c.cover, c.coverInk];
   const pad = Math.max(6, box.w * 0.07);
   const size = fitBlock(title, box.w - pad * 2, box.h - pad * 2 - top, Math.min(44, box.w * 0.125), 10);
   return (

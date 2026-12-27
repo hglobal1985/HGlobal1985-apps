@@ -31,7 +31,7 @@ function FlashCard() {
     return () => clearTimeout(t);
   }, [now]);
   if (!now) return null;
-  const ink = now.tone === "bad" ? c.danger : now.tone === "plain" ? c.text : c.accentText;
+  const ink = now.tone === "bad" ? c.danger : now.tone === "plain" ? c.text : c.success;
   return (
     <Overlay level="flash" through>
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>

@@ -60,12 +60,12 @@ function Line({ kind, title, score, pass = true }: { kind: string; title: string
   const { sp } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), opacity: pass ? 1 : 0.55 }}>
-      <Pill label={kind} tone={pass ? "accent" : "muted"} />
+      <Pill label={kind} tone={pass ? "success" : "muted"} />
       <Text variant="callout" lines={2} style={{ flex: 1 }}>
         {title}
       </Text>
       {score === undefined ? null : (
-        <Text variant="callout" bold tone={pass ? "accent" : "muted"}>
+        <Text variant="callout" bold tone={pass ? "success" : "muted"}>
           {score.toFixed(2)}
         </Text>
       )}

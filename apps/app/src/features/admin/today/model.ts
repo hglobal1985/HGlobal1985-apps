@@ -29,7 +29,7 @@ export const tasksIn = (g: TodoGroup): Task[] =>
     const all = t.buttons ?? [];
     const no = all.find((b) => b.tone === "no") ?? null;
     const main = all.find((b) => b.tone === "main") ?? all.find((b) => b !== no) ?? null;
-    return { key: t.id, kind: g.kind, label: g.label, icon: g.icon ?? "ph-check-square-fill", tint: g.tint ?? "green", title: t.title, lines: t.lines ?? [], at: t.at, link: t.link ?? null, pic: t.pic ?? null, main, no, more: all.filter((b) => b !== no && b !== main) };
+    return { key: t.id, kind: g.kind, label: g.label, icon: g.icon ?? "ph-check-square-fill", tint: g.tint ?? "main", title: t.title, lines: t.lines ?? [], at: t.at, link: t.link ?? null, pic: t.pic ?? null, main, no, more: all.filter((b) => b !== no && b !== main) };
   });
 /** 新的在前面；按過「晚點再看」的照按的順序排在最後。 */
 export function tasksOf(d: TodayPage, later: readonly string[] = []): Task[] {

@@ -2,9 +2,12 @@
  * 會員自己的收信設定（mail_prefs）。沒有這一列＝都收。
  * 每人一組亂數放在信裡的連結，不含會員編號：拿到連結的人只能開關這一種信，做不了別的事。
  */
+import { colorsOf } from "../../../../../packages/skins/colors.ts";
+import type { SkinId } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { redirect } from "../../kernel/http.ts";
+import { skinAt } from "../core/festivals.ts";
 
 const TOKEN = /^[a-f0-9]{32}$/;
 const IN = "(SELECT value FROM json_each(?1))";
@@ -34,20 +37,23 @@ export const setPrefs = (b: Base, member: string, v: { important?: boolean; week
 
 /** 信裡的「按這裡取消」：打開只顯示按鈕，按了才取消（信箱服務會自動先點一次連結檢查安全，不可以一打開就退訂）。 */
 export async function unsubPage(b: Base, token: string, press: "off" | "on" | null): Promise<Response> {
+  const skin = await skinAt(b);
   const known = TOKEN.test(token) ? await st(b.db, "SELECT weekly FROM mail_prefs WHERE token = ?", token).first<{ weekly: number }>() : null;
-  if (!known) return page("這個連結已經失效", "請登入行動大學，到「我的 → 設定」關閉。", "");
+  if (!known) return page(skin, "這個連結已經失效", "請登入行動大學，到「我的 → 設定」關閉。", "");
   if (press) await run(b.db, "UPDATE mail_prefs SET weekly = ?, updated_at = ? WHERE token = ?", press === "on" ? 1 : 0, b.now, token);
   const on = press ? press === "on" : known.weekly === 1;
   const act = `/api/v2/mail/unsub?t=${token}`;
-  if (on) return page(press ? "已經恢復" : "取消每週學習報告", press ? "下週會繼續寄給你。" : "按下面的按鈕，以後就不會再寄每週學習報告給你。", form(act, "取消每週學習報告"));
-  return page("已經取消", "以後不會再寄每週學習報告給你。想再收到，按一下就恢復。", form(`${act}&on=1`, "恢復每週學習報告"));
+  if (on) return page(skin, press ? "已經恢復" : "取消每週學習報告", press ? "下週會繼續寄給你。" : "按下面的按鈕，以後就不會再寄每週學習報告給你。", form(act, "取消每週學習報告"));
+  return page(skin, "已經取消", "以後不會再寄每週學習報告給你。想再收到，按一下就恢復。", form(`${act}&on=1`, "恢復每週學習報告"));
 }
 const form = (action: string, label: string) => `<form method="post" action="${action}"><button>${label}</button></form>`;
-const page = (title: string, text: string, more: string): Response =>
-  new Response(
-    `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}｜寰宇行動大學</title><style>body{margin:0;background:#f8f6ef;color:#1b2a22;font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif}main{max-width:480px;margin:12vh auto 0;padding:24px 20px;text-align:center}h1{font-size:24px;margin:0 0 12px}p{font-size:17px;line-height:1.7;color:#3b463f;margin:0 0 22px}button,a{display:inline-block;border:0;background:#0c603c;color:#fff;font:700 18px/1.3 inherit;padding:15px 26px;border-radius:12px;text-decoration:none}a{background:none;color:#0c603c;margin-top:16px}</style></head><body><main><h1>${title}</h1><p>${text}</p>${more}<br><a href="/">回到行動大學</a></main></body></html>`,
+const page = (skin: SkinId, title: string, text: string, more: string): Response => {
+  const c = colorsOf(skin).light;
+  return new Response(
+    `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}｜寰宇行動大學</title><style>body{margin:0;background:${c.background};color:${c.text};font-family:-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif}main{max-width:480px;margin:12vh auto 0;padding:24px 20px;text-align:center}h1{font-size:24px;margin:0 0 12px}p{font-size:17px;line-height:1.7;margin:0 0 22px}button,a{display:inline-block;border:0;background:${c.accent};color:#fff;font:700 18px/1.3 inherit;padding:15px 26px;border-radius:12px;text-decoration:none}a{background:none;color:${c.accentText};margin-top:16px}</style></head><body><main><h1>${title}</h1><p>${text}</p>${more}<br><a href="/">回到行動大學</a></main></body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } },
   );
+};
 
 /** 從信裡點回來：記下第一次的時間；只能轉到本站自己的網址。 */
 export async function mailGo(b: Base, token: string, week: string, to: string): Promise<Response> {

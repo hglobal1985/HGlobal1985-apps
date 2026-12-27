@@ -63,13 +63,12 @@ export function frameHtml(f: Frame): string {
 export const FRAME_END = "</main></div>";
 
 export const FRAME_CSS = `
-.sh{--bg:#F8F6EF;--sf:#fff;--ln:#E2DFD2;--ink:#1D2A22;--mu:#5D6B62;--ac:#0C603C;--kb:#EBE8DC;position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 ${FONT};user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-.d .sh{--bg:#121515;--sf:#1C2020;--ln:#343B38;--ink:#EEEFEB;--mu:#A6ADAB;--ac:#5DB383;--kb:#252A29}
+.sh{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 ${FONT};user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .s .sh{padding-left:232px}
 .sh *{box-sizing:border-box}
 .sb0 svg{display:block;width:100%;height:100%}.mz svg:last-child,.mz.no svg:first-child{display:none}.mz.no svg:last-child{display:block}
-.sb0 u{position:absolute;top:4px;right:4px;min-width:calc(18px*var(--ui,1));height:calc(18px*var(--ui,1));padding:0 5px;border-radius:18px;background:#B3261E;color:#fff;font-weight:700;font-size:calc(11px*var(--tx,1));line-height:calc(18px*var(--ui,1));text-align:center;text-decoration:none}.sb0 u:empty{display:none}
-.sh header{position:relative;z-index:2;flex:none;background:var(--sf);box-shadow:0 1px 0 #1d2a221a,0 3px 10px #1d2a220d;padding-top:env(safe-area-inset-top,0px)}
+.sb0 u{position:absolute;top:4px;right:4px;min-width:calc(18px*var(--ui,1));height:calc(18px*var(--ui,1));padding:0 5px;border-radius:18px;background:var(--rd);color:#fff;font-weight:700;font-size:calc(11px*var(--tx,1));line-height:calc(18px*var(--ui,1));text-align:center;text-decoration:none}.sb0 u:empty{display:none}
+.sh header{position:relative;z-index:2;flex:none;background:var(--sf);box-shadow:0 1px 0 #2323231a,0 3px 10px #2323230d;padding-top:env(safe-area-inset-top,0px)}
 .sh header>div{min-height:calc(56px*var(--ui,1));display:flex;align-items:center;gap:calc(4px*var(--sp,1));padding:0 calc(6px*var(--sp,1)) 0 calc(16px*var(--sp,1))}
 .sh header .bk{padding-left:calc(4px*var(--sp,1))}
 .sh header h1{flex:1;min-width:0;margin:0;padding:6px 0;font-weight:700;font-size:calc(19px*var(--tx,1));line-height:calc(25px*var(--tx,1))}
@@ -94,7 +93,7 @@ export const FRAME_CSS = `
 .sw{position:absolute;z-index:3;left:24px;right:24px;top:38%;margin:0;padding:22px 18px;border-radius:16px;background:var(--sf);border:1px solid var(--ln);text-align:center;font-weight:700;font-size:calc(16px*var(--tx,1))}
 .sw:empty{display:none}
 .s .sw{left:calc(232px + 24px)}
-.sw button{display:block;margin:16px auto 0;height:48px;padding:0 26px;border:0;border-radius:12px;background:#0C603C;color:#fff;font:inherit;cursor:pointer}
+.sw button{display:block;margin:16px auto 0;height:48px;padding:0 26px;border:0;border-radius:12px;background:var(--bt);color:#fff;font:inherit;cursor:pointer}
 @media(min-width:600px){.sk{max-width:760px;padding-left:calc(24px*var(--sp,1));padding-right:calc(24px*var(--sp,1))}.sk .kv{margin:0;border-radius:16px}.kg{grid-template-columns:1fr 1fr}}
 @media(min-width:900px){.sk{max-width:880px;padding-left:calc(32px*var(--sp,1));padding-right:calc(32px*var(--sp,1))}}
 @media(prefers-reduced-motion:reduce){.sh main:after{animation:none}}

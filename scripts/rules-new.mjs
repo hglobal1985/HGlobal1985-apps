@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { checkPaint, staleFixed } from "./rules-paint.mjs";
 
 const CODE = /\.(ts|tsx|js|mjs|cjs|css)$/;
 /** 佈景資料夾裡的 .mjs 是在電腦上產生圖檔用的，不會進手機。 */
@@ -53,6 +54,7 @@ export async function checkRules(root) {
   const notes = [];
   const files = list(root);
   let soon = 0;
+  const fixed = new Set();
   for (const f of files) {
     if (!CODE.test(f)) continue;
     const text = readFileSync(join(root, f), "utf8");
@@ -67,6 +69,7 @@ export async function checkRules(root) {
         if (r.bad.test(line) && !(r.ok && !r.bad.test(line.replaceAll(new RegExp(r.ok, "g"), "")))) errors.push(`${f}:${i + 1}：${r.say}`);
       });
     }
+    errors.push(...checkPaint(f, lines.map(bare), lines, fixed));
     // 路由檔只有一行：畫面放在 src/features，路由換了不用動畫面。
     if (/^apps\/app\/app\/.*\.tsx$/.test(f) && lines.filter((l) => l.trim() && !/^\s*(\/\*|\*|\/\/)/.test(l)).length > 1) errors.push(`${f}：路由檔只放一行 export { default } from "@/features/…"`);
     // 外框一開機就會載入：只要直接拿了任何一區，那一區就會跑進第一包。
@@ -84,6 +87,7 @@ export async function checkRules(root) {
     }
     if (/<Soon\b/.test(text) && !/shell\/soon/.test(f)) soon++;
   }
+  errors.push(...staleFixed(fixed));
   if (soon) notes.push(`還有 ${soon} 頁是「正在做」的空頁`);
   if (files.some((f) => /^apps\/learn\/dist\//.test(f))) errors.push("apps/learn/dist：打包出來的檔案不可以提交");
   // 網頁版的替身：套件升級後檔案搬家，替身就不會生效，第一包會突然變大。

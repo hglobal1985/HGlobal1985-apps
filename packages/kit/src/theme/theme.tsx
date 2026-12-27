@@ -26,6 +26,8 @@ export type Look = {
   key: string;
   light?: Partial<Colors>;
   dark?: Partial<Colors>;
+  /** line＝主色是紅的那一款：刪除這類危險的按鈕改成白底紅框加驚嘆號，才不會和主要按鈕分不出來（ui/button.tsx）。不寫＝紅底白字。 */
+  alarm?: "fill" | "line";
   /** 卡片：圓角、要不要一像素的框、陰影。 */
   card: { radius: number; line: boolean; shadow: Shadow };
   /** 按鈕：圓角、高度。 */
@@ -53,6 +55,11 @@ export const ADMIN_LOOK: Look = {
   field: { radius: 16, kind: "fill" },
   sheet: 28,
 };
+/** 管理中心跟著佈景換的只有「主色」這一組；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
+const FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk"] as const;
+const follow = (base: Partial<Colors> | undefined, from: Partial<Colors> | undefined): Partial<Colors> => ({ ...base, ...Object.fromEntries(FOLLOW.flatMap((k) => (from?.[k] ? [[k, from[k]]] : []))) });
+/** 在這一款佈景底下的管理中心（杜杜龍 2026-12-27：後台也要跟著佈景的主色換）。 */
+export const adminLook = (site: Look): Look => (site.key === SITE_LOOK.key ? ADMIN_LOOK : { ...ADMIN_LOOK, alarm: site.alarm, light: follow(adminLight, site.light), dark: follow(adminDark, site.dark) });
 
 export type Theme = {
   dark: boolean;
@@ -71,14 +78,15 @@ export type Theme = {
   sz: (n: number) => number;
   /** 間距（放大後）。 */
   sp: (n: number) => number;
-  /** 分區顏色：green、red、blue、purple、orange、teal、gray。 */
+  /** 分區顏色：green、red、blue、purple、orange、teal、gray（每一款佈景都一樣）；main＝佈景的標題色。 */
   tint: (name: Tint) => string;
 };
 
 function make(isDark: boolean, look: Look, simple: boolean, big: boolean, heavy: boolean, fit: Fit): Theme {
+  const c: Colors = isDark ? { ...dark, ...look.dark } : { ...light, ...look.light };
   return {
     dark: isDark,
-    c: isDark ? { ...dark, ...look.dark } : { ...light, ...look.light },
+    c,
     look,
     simple,
     big,
@@ -87,13 +95,15 @@ function make(isDark: boolean, look: Look, simple: boolean, big: boolean, heavy:
     fs: (n) => scaled(n, fit.text),
     sz: (n) => scaled(n, fit.ui),
     sp: (n) => scaled(n, fit.space),
-    tint: (name) => tints[name][isDark ? 1 : 0],
+    tint: (name) => (name === "main" ? c.heading : tints[name][isDark ? 1 : 0]),
   };
 }
 const Ctx = createContext<Theme>(make(false, SITE_LOOK, false, false, false, { text: 1, ui: 1, space: 1 }));
 
-/** 最外層放一個；裡面某一區要換長相時再包一層 `<ThemeProvider look={ADMIN_LOOK}>`。 */
-export function ThemeProvider({ look = SITE_LOOK, mode, children }: { look?: Look; /** 固定淺色或深色（影片頁固定深色）；不給就照會員的設定。 */ mode?: "light" | "dark"; children: ReactNode }) {
+/** 最外層放一個。裡面再包一層時，沒給 look 就用外面那一層的（看大圖只換成深色，顏色還是同一款佈景）。 */
+export function ThemeProvider({ look: own, mode, children }: { look?: Look; /** 固定淺色或深色（影片頁固定深色）；不給就照會員的設定。 */ mode?: "light" | "dark"; children: ReactNode }) {
+  const outer = useContext(Ctx).look;
+  const look = own ?? outer;
   const prefs = usePrefs();
   const phone = useColorScheme();
   const tablet = useTablet();
@@ -106,3 +116,9 @@ export function ThemeProvider({ look = SITE_LOOK, mode, children }: { look?: Loo
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useTheme = (): Theme => useContext(Ctx);
+/** 管理中心、編輯工作室包這一層。 */
+export function AdminTheme({ children }: { children: ReactNode }) {
+  const site = useTheme().look;
+  const look = useMemo(() => adminLook(site), [site]);
+  return <ThemeProvider look={look}>{children}</ThemeProvider>;
+}

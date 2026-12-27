@@ -70,7 +70,7 @@ function One({ x, open, onOpen, set, remove }: { x: Festival; open: boolean; onO
           <Button variant="secondary" icon="trash-outline" label="拿掉這個節日" onPress={remove} />
         </View>
       </Fold>
-      <Text variant="callout" tone={x.on ? "accent" : "muted"}>
+      <Text variant="callout" tone={x.on ? "success" : "muted"}>
         {!x.on ? "沒有開啟，不會換" : next ? `${next[0] <= twDay() ? "正在用" : "下一次"}：${spanText(next)}` : "日子已經過了，不會再換"}
       </Text>
     </FormBlock>
@@ -91,7 +91,7 @@ function Now({ list }: { list: Festival[] }) {
           <Text variant="headline" style={{ flex: 1 }}>
             {run ? `${run.title}・${skinName(run.skin)}` : skinName("classic")}
           </Text>
-          {run ? <Pill tone="accent" label="節日中" /> : null}
+          {run ? <Pill tone="success" label="節日中" /> : null}
         </View>
         {later.length ? (
           <View style={{ gap: sp(4) }}>

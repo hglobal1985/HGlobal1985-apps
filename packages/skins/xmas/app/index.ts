@@ -1,7 +1,7 @@
 /** 雪夜耶誕：節日專用。下雪、燈串、聖誕老人和小火車，按鈕會奏耶誕鈴聲。版面、功能和經典校園一樣，只換長相、動畫、聲音。 */
 import { hello } from "../../../shared/src/hello.ts";
 import { ownMusic } from "../../../shared/src/music.ts";
-import { XMAS_DARK, XMAS_LIGHT } from "../colors.ts";
+import { XMAS_COLORS as X } from "../colors.ts";
 import { SITE_LOOK } from "../../../kit/src/theme/theme.tsx";
 import { lazyPart } from "../../../kit/src/ui/lazy.tsx";
 import type { Skin } from "../../../kit/src/skin/types.ts";
@@ -18,7 +18,7 @@ const xmas: Skin = {
   name: "雪夜耶誕",
   kind: "holiday",
   slogan: "下雪的耶誕夜：會飛的雪橇、一閃一閃的燈，按鈕會奏耶誕鈴聲。",
-  look: { ...SITE_LOOK, key: "xmas", light: XMAS_LIGHT, dark: XMAS_DARK, card: { ...SITE_LOOK.card, radius: 20 }, trim: TRIMS },
+  look: { ...SITE_LOOK, key: "xmas", light: X.light, dark: X.dark, alarm: X.alarm, card: { ...SITE_LOOK.card, radius: 20 }, trim: TRIMS },
   parts: {
     nav: XmasNav,
     gate: lazyPart(() => import("./gate")),

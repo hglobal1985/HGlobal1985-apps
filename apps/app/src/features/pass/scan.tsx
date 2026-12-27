@@ -77,7 +77,7 @@ function Found({ who, onNext }: { who: Person; onNext: () => void }) {
   const jobs = [...new Set(who.roles.map((r) => ROLE_LABEL[r.role]))];
   return (
     <View style={{ gap: sp(14) }}>
-      <Card gap={14} style={{ borderWidth: 3, borderColor: ok ? c.accent : c.danger }}>
+      <Card gap={14} style={{ borderWidth: 3, borderColor: ok ? c.success : c.danger }}>
         <View style={{ alignItems: "center", gap: sp(10), paddingVertical: sp(8) }}>
           <Avatar name={who.name} src={who.avatar} size={sz(168)} />
           <Text variant="display" center>
@@ -91,7 +91,7 @@ function Found({ who, onNext }: { who: Person; onNext: () => void }) {
           </View>
           <Text center>{[who.system, who.center?.name].filter(Boolean).join("・")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: sp(8) }}>
-            <Pill label={ok ? KIND_LABEL[who.kind] : "這個帳號停用中"} tone={ok ? "accent" : "danger"} />
+            <Pill label={ok ? KIND_LABEL[who.kind] : "這個帳號停用中"} tone={ok ? "success" : "danger"} />
             {jobs.map((j) => (
               <Pill key={j} label={j} />
             ))}

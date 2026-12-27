@@ -32,7 +32,8 @@ export const box = (cls: string, inner: string, href = "", css = ""): string => 
   const at = `class="${cls}"${css ? ` style="${css}"` : ""}`;
   return href ? `<a ${at} href="${esc(url(href))}">${inner}</a>` : `<div ${at}>${inner}</div>`;
 };
-export const tint = (name: Tint): string => `--ti:${tints[name][0]};--tn:${tints[name][1]}`;
+/** 分區標題的顏色（淺色、深色）；main＝佈景的標題色。 */
+export const tint = (name: Tint): string => (name === "main" ? "--ti:var(--hx);--tn:var(--hx)" : `--ti:${tints[name][0]};--tn:${tints[name][1]}`);
 
 export const bar = (value: number, css = ""): string => `<div class="pb"${css ? ` style="${css}"` : ""}><i style="width:${Math.round(Math.min(1, Math.max(0, value || 0)) * 1000) / 10}%"></i></div>`;
 /** 進度圈，中間放東西。 */
@@ -61,9 +62,11 @@ export function cover(o: { pic: Pic | null; title: string; tint?: string; w: num
   const h = (o.w * 9) / 16;
   const pad = Math.max(6, o.w * 0.07);
   const top = o.when && small ? 18 : 0;
-  const [day, night] = covers[o.tint ?? ""] ?? covers.sage!;
+  // 課程沒有另外挑顏色的，用佈景的（css.ts 的 --ca、--cb）。
+  const own = covers[o.tint ?? ""];
+  const paint = own ? `--a:${own[0][0]};--b:${own[0][1]};--c:${own[1][0]};--e:${own[1][1]};` : "";
   const size = fitBlock(o.title, o.w - pad * 2, h - pad * 2 - top, Math.min(44, o.w * 0.125), 10);
-  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="--a:${day[0]};--b:${day[1]};--c:${night[0]};--e:${night[1]};--z:${(size / o.w * 100).toFixed(2)};padding:${top}px 7% 0">${esc(o.title)}</div>`;
+  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="${paint}--z:${(size / o.w * 100).toFixed(2)};padding:${top}px 7% 0">${esc(o.title)}</div>`;
   const when = o.when ? `<b class="wh${small ? " sm" : ""}${o.when.over ? " ov" : ""}">${esc(o.when.label)}</b>` : "";
   const lock = o.lock ? `<div class="lk">${ic(d, "lock-closed", small ? 20 : 34)}${p(small ? "t7 c2" : "t5", o.lock, small ? "" : "font-weight:700")}</div>` : "";
   return `<div class="cv"${o.radius ? ` style="border-radius:${o.radius}px"` : ""}>${face}${when}${lock}${o.time ? `<b class="dk" style="bottom:${o.progress ? 10 : 6}px">${esc(o.time)}</b>` : ""}${o.progress ? bar(o.progress, "position:absolute;left:0;right:0;bottom:0;--pc:var(--go);--z:5") : ""}</div>`;

@@ -128,7 +128,7 @@ function Tick({ name, done, onPress }: { name: string; done: boolean; onPress: (
   return (
     <Press label={`${name}，${done ? "處理好了" : "還沒處理"}`} squeeze="row" onPress={onPress}>
       <View style={{ minHeight: sz(48), flexDirection: "row", alignItems: "center", gap: sp(10) }}>
-        <Icon name={done ? "ph-check-circle-fill" : "ph-circle"} size={26} color={done ? c.accent : c.textMuted} />
+        <Icon name={done ? "ph-check-circle-fill" : "ph-circle"} size={26} color={done ? c.success : c.textMuted} />
         <Text style={{ flex: 1, textDecorationLine: done ? "line-through" : "none" }} tone={done ? "muted" : undefined}>
           {name}
         </Text>

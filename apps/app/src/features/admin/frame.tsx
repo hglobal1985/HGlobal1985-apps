@@ -1,13 +1,13 @@
 /**
  * 管理中心的外框（app/admin/_layout）：手機下面五格、平板和電腦左邊八個房間、右邊上面一條搜尋。
- * 長相固定一套，不跟著佈景變。每一頁用 AdminScreen（screen.tsx）；新的一頁登記在 packages/shared/src/pages/<區>.ts，選單自動出現。
+ * 底色固定一套，安靜好讀；按鈕、膠囊、開關、連結跟著佈景的主色換（AdminTheme）。每一頁用 AdminScreen（screen.tsx）；新的一頁登記在 packages/shared/src/pages/<區>.ts，選單自動出現。
  */
 import { usePathname } from "expo-router";
 import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
-import { ADMIN_LOOK, BoxWidth, Insets, shadow, ThemeProvider, useSetFloor, useTheme } from "@kit/theme";
+import { AdminTheme, BoxWidth, Insets, shadow, useSetFloor, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
 import { Avatar, Button, EmptyState, Icon, lazyPart, Loading, LoginPrompt, Press, Text } from "@kit/ui";
 import { canAdmin } from "@shared/pages/index.ts";
@@ -25,9 +25,9 @@ const RAIL_MIN = 600;
 
 export default function AdminFrame() {
   return (
-    <ThemeProvider look={ADMIN_LOOK}>
+    <AdminTheme>
       <Door />
-    </ThemeProvider>
+    </AdminTheme>
   );
 }
 /** 誰進得來。會員中心還沒回答時先等，不可以說沒有權限。 */

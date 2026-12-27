@@ -26,7 +26,7 @@ export function DayUse({ v }: { v: AiView }) {
                 {`用了 ${num(used)} 點，到 ${num(cap)} 點就停`}
               </Text>
             </View>
-            <ProgressBar value={share} height={12} label={`今天用掉 ${Math.round(share * 100)}%`} color={full ? c.danger : share >= 0.8 ? c.warning : c.accent} />
+            <ProgressBar value={share} height={12} label={`今天用掉 ${Math.round(share * 100)}%`} color={full ? c.danger : share >= 0.8 ? c.warning : c.success} />
             <Text variant="callout" tone={full ? "danger" : "muted"}>
               {full ? "今天用完了，明天早上八點自動繼續，排隊中的工作不會不見。" : "每天早上八點重新算。會員問 AI、轉逐字稿、看海報都從這裡扣。"}
             </Text>
@@ -63,7 +63,7 @@ export function ClaudeUse({ v, change, busy }: Part) {
             {`一共 ${free} 美元，用了 ${total.toFixed(2)}`}
           </Text>
         </View>
-        <ProgressBar value={total / free} height={12} label={`Claude 額度用掉 ${Math.round((total / free) * 100)}%`} color={left < free * 0.2 ? c.danger : c.accent} />
+        <ProgressBar value={total / free} height={12} label={`Claude 額度用掉 ${Math.round((total / free) * 100)}%`} color={left < free * 0.2 ? c.danger : c.success} />
         <Text variant="callout" tone="muted">
           {`這個月用了 ${moneyText(month)}。用完會自動停，不會另外扣錢；要繼續用，得另外去儲值。`}
         </Text>

@@ -18,7 +18,7 @@ import { build, transform } from "esbuild";
 import { iconMap, usedIcons } from "../../../packages/kit/scripts/icons.mjs";
 import { TELEGRAM_BOOT } from "../../../packages/server-shared/src/in-app-ua.ts";
 import { DOWN_SCRIPTS, offlinePage } from "../../learn/src/shell/down.ts";
-import { CSS } from "./view/all-css.ts";
+import { CSS, ROOT_CSS } from "./view/all-css.ts";
 import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
 import { bootEntry } from "../../../packages/skins/boot.mjs";
@@ -45,7 +45,8 @@ async function lookFiles() {
   const root = join(here, "../../..");
   const dirs = ["packages/kit/src/skin", "packages/skins"].map((d) => join(root, d));
   const list = dirs.flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.tsx?$/.test(f) && !/\/(tests|node_modules)\/|\/(done|slots)\.ts$/.test(f));
-  list.push(...readdirSync(join(here, "view")).filter((f) => /^tree\.ts$/.test(f)).map((f) => join(here, "view", f)));
+  // 全站的顏色表、先畫的網頁怎麼用這些顏色，也算長相。
+  list.push(join(here, "view/tree.ts"), join(root, "packages/kit/src/theme/tokens.ts"));
   // 先壓縮再算：只改註解、排版不算換佈景。
   const code = await Promise.all(list.sort().map(async (f) => (await transform(readFileSync(f, "utf8"), { loader: f.endsWith("x") ? "tsx" : "ts", minify: true, jsx: "preserve" })).code));
   return hash(code.join("\n")).slice(0, 10);
@@ -60,7 +61,7 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   };
   const tree = save("tree", treeSvg(), "svg");
   const squeeze = async (s) => (await transform(s, { loader: "css", minify: true, target: ["safari14", "chrome90"] })).code.trim();
-  const [css, frameCss] = await Promise.all([squeeze(CSS.replace("__TREE__", tree)), squeeze(NAV_CSS + FRAME_CSS)]);
+  const [css, frameCss] = await Promise.all([squeeze(CSS.replace("__TREE__", tree)), squeeze(ROOT_CSS + NAV_CSS + FRAME_CSS)]);
   const [js, alone, head, frameJs, guide] = await Promise.all([pack("run/main.ts", { __STAGE_CSS__: '""' }, { minify }), pack("run/main.ts", { __STAGE_CSS__: JSON.stringify(css) }, { minify }), pack("run/head.ts"), pack("run/frame.ts"), pack("guide/boot.ts")]);
   // 別款佈景：過節的那幾天，伺服器才會把這些放進網頁（apps/learn/src/shell/fest.ts）。
   const skins = {};

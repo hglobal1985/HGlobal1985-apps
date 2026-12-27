@@ -46,13 +46,13 @@ export default function HelperPage() {
           <Text variant="headline" center lines={3}>
             「{d.title}」
           </Text>
-          <View style={{ gap: sp(10), backgroundColor: c.accentSoft, borderRadius: 14, padding: sp(14) }}>
+          <View style={{ gap: sp(10), backgroundColor: c.successSoft, borderRadius: 14, padding: sp(14) }}>
             <Text bold>這一堂你可以</Text>
             {helperWork(d)
               .split("、")
               .map((t) => (
                 <View key={t} style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
-                  <Icon name="checkmark-circle" size={22} color={c.accentText} />
+                  <Icon name="checkmark-circle" size={22} color={c.success} />
                   <Text>{t}</Text>
                 </View>
               ))}

@@ -103,9 +103,9 @@ function Result({ data: d, who }: { data: WhyPage; who: string }) {
   const name = d.who?.name ?? "還沒登入的人";
   return (
     <>
-      <Card style={{ gap: sp(6), borderWidth: 2, borderColor: d.open ? c.accent : c.danger, backgroundColor: d.open ? c.accentSoft : c.dangerSoft }}>
+      <Card style={{ gap: sp(6), borderWidth: 2, borderColor: d.open ? c.success : c.danger, backgroundColor: d.open ? c.successSoft : c.dangerSoft }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
-          <Icon name={d.open ? "checkmark-circle" : "close-circle"} size={34} color={d.open ? c.accent : c.danger} />
+          <Icon name={d.open ? "checkmark-circle" : "close-circle"} size={34} color={d.open ? c.success : c.danger} />
           <Text variant="headline" style={{ flex: 1 }}>{`${name}${head}`}</Text>
         </View>
         {d.text ? <Text variant="callout">{`他打開時，畫面上寫：「${d.text}」`}</Text> : null}
@@ -116,7 +116,7 @@ function Result({ data: d, who }: { data: WhyPage; who: string }) {
           const fix = r.ok ? null : fixOf(r.key, d, boss);
           return (
             <View key={r.key + r.title} style={{ flexDirection: "row", gap: sp(10) }}>
-              <Icon name={r.ok ? "checkmark-circle" : "close-circle"} size={24} color={r.ok ? c.accent : c.danger} />
+              <Icon name={r.ok ? "checkmark-circle" : "close-circle"} size={24} color={r.ok ? c.success : c.danger} />
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <Text bold>{r.title}</Text>
                 <Text variant="callout" tone={r.ok ? "muted" : undefined}>
