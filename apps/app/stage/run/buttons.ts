@@ -3,7 +3,7 @@ import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/erro
 import type { Reel, ReelEntry, ReelStage, ReelTab, StageAction } from "../../../../packages/shared/src/stage.ts";
 import { icon } from "../view/icons.ts";
 import { likeAria, likersHtml, subAria } from "../view/reel.ts";
-import { countLine, kText } from "../view/text.ts";
+import { countLine, nText } from "../view/text.ts";
 import { Offline, postFollow, postLike } from "./api.ts";
 import type { StageBoot } from "./boot.ts";
 import { $, cls, html, text } from "./dom.ts";
@@ -52,7 +52,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     cls(b, "on", r.liked);
     b.setAttribute("aria-label", likeAria(r));
     b.setAttribute("aria-pressed", String(r.liked));
-    text($("span", b), kText(r.likes));
+    text($("span", b), nText(r.likes));
   };
   const change = (t: Target, c: Change) => {
     h.each((r, page) => {
@@ -65,7 +65,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
       if (r === h.reel()) paintLike($(".mi", root), r);
       if (!page) return;
       paintLike(page, r);
-      text($("[data-a=comments] span", page), kText(r.comments));
+      text($("[data-a=comments] span", page), nText(r.comments));
       text($(".nm small", page), countLine(r));
       const sub = $(".sb", page);
       cls(sub, "on", r.owner.subscribed);

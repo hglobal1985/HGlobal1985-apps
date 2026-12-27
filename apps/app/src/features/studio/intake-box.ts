@@ -14,7 +14,7 @@ import { linksIn } from "@shared/links.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import type { LessonDoc } from "@shared/studio.ts";
 import type { CloudFile } from "../files/google-drive-types.ts";
-import { type ListPlan, type Load, planOf } from "./imports/pour.ts";
+import { type ListPlan, type Load, planOf, reread } from "./imports/pour.ts";
 import { depotProbe, lessonOf, readFile, readLink } from "./intake.ts";
 
 type Got = { probe: Probe; lesson: LessonDoc };
@@ -69,14 +69,14 @@ export class IntakeBox {
   aim(course: string): void {
     if (course === this.course) return;
     this.course = course;
-    for (const { key, plan } of this.items.get())
-      if (plan) {
-        this.jobs.set(key, async () => {
-          const next = await this.list(plan.found.url);
-          return { ...plan, found: next.found, off: new Set([...plan.off, ...next.off]) };
-        });
-        this.put(key, { state: "wait" });
-      }
+    for (const { key, plan } of this.items.get()) if (plan) this.again(key);
+  }
+  /** 一整份重讀一次，選好的設定照舊（換了要加進的卡、剛剛有資料夾讀不到）。 */
+  again(key: string): void {
+    const plan = this.items.get().find((x) => x.key === key)?.plan;
+    if (!plan) return;
+    this.jobs.set(key, async () => reread(plan, (await this.list(plan.found.url)).found));
+    this.put(key, { state: "wait" });
     this.pump();
   }
   /** 改這一份清單的設定。 */

@@ -1,47 +1,61 @@
 /** 會加進去的每一個：名稱照規則即時算好；不要的點一下取消。 */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, flashText, Icon, Press, Text } from "@kit/ui";
+import { flipFile, isPicked } from "@shared/import-dirs.ts";
 import { type FoundItem, type FoundList, isOnlineKind, pickTypes, SYNC_KINDS, syncNames, type SyncRule, typeAndSize, typesIn, typesOn, wanted } from "@shared/imports.ts";
 import type { FileKind } from "@shared/links.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { clock, dayText } from "@shared/time.ts";
 import { Thumb } from "../thumb.tsx";
-import type { ListPlan } from "./pour.ts";
+import { DirAgain, DirTree } from "./dir-tree.tsx";
+import { type ListPlan, pickOf, withPick } from "./pour.ts";
 
 const FIRST = 30;
-type Props = { plan: Pick<ListPlan, "found" | "rule" | "off">; /** 這張卡已經有的（還沒發布的也算）；null＝照伺服器說的。 */ here: ReadonlyMap<string, string> | null; onOff?: (off: ReadonlySet<string>) => void; /** 給了才可以挑檔案類型（存在規則裡，以後自動檢查也照它）。 */ onRule?: (rule: SyncRule) => void };
-export function Preview({ plan, here, onOff, onRule }: Props) {
+type Plan = Pick<ListPlan, "found" | "rule" | "off">;
+type Props = {
+  plan: Plan;
+  /** 這張卡已經有的（還沒發布的也算）；null＝照伺服器說的。 */
+  here: ReadonlyMap<string, string> | null;
+  /** 檔案類型、資料夾（存在規則裡，以後自動檢查也照它）和單獨不要的檔案，一起換。 */
+  onPlan?: (next: Pick<ListPlan, "rule" | "off">) => void;
+  /** 只能改規則，不能一個一個挑（已經設好的那一份）。 */
+  ruleOnly?: boolean;
+  /** 有資料夾讀不到時，再讀一次。 */
+  onAgain?: () => void;
+  busy?: boolean;
+};
+export function Preview({ plan, here, onPlan, ruleOnly, onAgain, busy }: Props) {
   const { sp } = useTheme();
   const [all, setAll] = useState(false);
   const { found, rule, off } = plan;
-  const unit = SYNC_KINDS[found.kind].unit;
-  const { list, names } = useMemo(() => {
-    const items = wanted(found.items, rule);
-    const on = items.filter((x) => !off.has(x.ref));
+  const { unit } = SYNC_KINDS[found.kind];
+  const { list, names, pick } = useMemo(() => {
+    // 不要的資料夾裡的照樣列出來（變淡），才勾得回來。
+    const items = wanted(found.items, { ...rule, skipDirs: undefined });
+    const now = pickOf({ rule, off });
+    const on = items.filter((x) => isPicked(x, now));
     const made = syncNames(rule, on);
-    return { list: items, names: new Map(on.map((x, i) => [x.ref, made[i]!])) };
+    return { list: items, names: new Map(on.map((x, i) => [x.ref, made[i]!])), pick: now };
   }, [found, rule, off]);
-  const had = (x: FoundItem) => (here ? here.has(x.ref) : x.have);
+  const had = useCallback((x: FoundItem) => (here ? here.has(x.ref) : x.have), [here]);
   const open = list.filter((x) => !had(x));
-  const n = open.filter((x) => !off.has(x.ref)).length;
+  const n = open.filter((x) => isPicked(x, pick)).length;
   const out = found.items.length - list.length;
-  const flip = (ref: string) => {
-    const next = new Set(off);
-    if (!next.delete(ref)) next.add(ref);
-    onOff?.(next);
-  };
+  const each = onPlan && !ruleOnly ? onPlan : undefined;
+  const put = onPlan && ((p: typeof pick) => onPlan(withPick({ rule, off }, p)));
+  const row = (x: FoundItem) => <Row key={x.ref} x={x} name={names.get(x.ref) ?? x.title} on={isPicked(x, pick)} had={had(x)} onPress={each && put ? () => put(flipFile(found.items, found.dirs ?? [], pick, x)) : undefined} />;
   return (
     <View style={{ gap: sp(8) }}>
-      {onRule ? <TypePick found={found} rule={rule} onRule={onRule} /> : null}
+      {onPlan ? <TypePick found={found} rule={rule} onRule={(r) => onPlan({ rule: r, off })} /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 44 }}>
         <Text bold style={{ flex: 1 }}>
           會加 {n} {unit}
           {list.length > open.length ? `，已經有 ${list.length - open.length} ${unit}` : ""}
         </Text>
-        {onOff && open.length > 1 ? (
-          <Press label={n ? "全部不要" : "全部都要"} onPress={() => onOff(new Set(n ? open.map((x) => x.ref) : []))} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: sp(8) }}>
+        {each && open.length > 1 ? (
+          <Press label={n ? "全部不要" : "全部都要"} onPress={() => put!({ skip: [], off: new Set(n ? open.map((x) => x.ref) : []) })} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: sp(8) }}>
             <Text tone="accent" bold>
               {n ? "全部不要" : "全部都要"}
             </Text>
@@ -53,10 +67,9 @@ export function Preview({ plan, here, onOff, onRule }: Props) {
           {[out ? `另外 ${out} ${unit}${[wanted(found.items, { types: rule.types, only: [] }).length < found.items.length ? "不是打勾的檔案類型" : "", rule.only.length ? "標題沒有那些字" : ""].filter(Boolean).join("，或")}，不會加` : "", found.note].filter(Boolean).join("。")}
         </Text>
       ) : null}
-      {(all ? list : list.slice(0, FIRST)).map((x) => (
-        <Row key={x.ref} x={x} name={names.get(x.ref) ?? x.title} on={!off.has(x.ref)} had={had(x)} onPress={onOff ? () => flip(x.ref) : undefined} />
-      ))}
-      {!all && list.length > FIRST ? <Button variant="secondary" fullWidth label={`看全部 ${list.length} ${unit}`} onPress={() => setAll(true)} /> : null}
+      {found.dirs && onAgain ? <DirAgain dirs={found.dirs} busy={busy} onAgain={onAgain} /> : null}
+      {found.dirs ? <DirTree items={found.items} dirs={found.dirs} shown={list} pick={pick} had={had} onPick={put} file={row} /> : (all ? list : list.slice(0, FIRST)).map(row)}
+      {!found.dirs && !all && list.length > FIRST ? <Button variant="secondary" fullWidth label={`看全部 ${list.length} ${unit}`} onPress={() => setAll(true)} /> : null}
     </View>
   );
 }

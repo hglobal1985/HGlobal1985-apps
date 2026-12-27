@@ -4,7 +4,7 @@ import test from "node:test";
 import type { FoundItem, FoundList } from "@shared/imports.ts";
 import { refsIn } from "@shared/imports.ts";
 import { blankBlock, blankDoc, blankLesson, groupsOf, type StudioDoc } from "@shared/studio.ts";
-import { planOf, pour, toAdd } from "@/features/studio/imports/pour.ts";
+import { pickOf, planOf, pour, reread, toAdd, withPick } from "@/features/studio/imports/pour.ts";
 
 const item = (n: number, more: Partial<FoundItem> = {}): FoundItem => ({
   ref: `yt:video${n}`, title: `第 ${n} 集`, on: `2026-0${n}-01`, file: null, people: [], same: "", have: false, gone: false,
@@ -38,4 +38,14 @@ test("還不知道要加進哪張卡時，照伺服器說的「已經有了」�
   const plan = planOf(list([item(1, { have: true }), item(2)]));
   assert.equal(toAdd(plan, null).length, 1);
   assert.equal(toAdd({ ...plan, rule: { ...plan.rule, only: ["第 9"] } }, null).length, 0);
+});
+test("雲端資料夾：整個資料夾不要的記在規則裡、單獨不要的檔案記在這一次；再讀一次，選好的照舊", () => {
+  const at = (n: number, ...path: string[]) => item(n, { at: path });
+  const found = { ...list([at(1, "."), at(2, "dirAAAAA"), at(3, "dirAAAAA")], "drive"), dirs: [] };
+  const plan = withPick(planOf(found), { skip: ["dirAAAAA"], off: new Set() });
+  assert.deepEqual(toAdd(plan, null).map((x) => x.ref), ["yt:video1"]);
+  const again = reread(plan, { ...found, items: [...found.items, at(4, "dirAAAAA"), at(5, "dirBBBBB")] });
+  assert.deepEqual(toAdd(again, null).map((x) => x.ref), ["yt:video1", "yt:video5"]);
+  assert.equal("skipDirs" in JSON.parse(JSON.stringify(withPick(plan, { ...pickOf(plan), skip: [] }).rule)), false);
+  assert.deepEqual(pour(base(), { lessons: [], media: [], lists: [again] }, "b1").after[0]!.rule.skipDirs, ["dirAAAAA"]);
 });

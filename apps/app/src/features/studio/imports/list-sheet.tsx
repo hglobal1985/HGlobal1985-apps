@@ -13,7 +13,7 @@ import { type ListPlan, toAdd } from "./pour.ts";
 import { Preview } from "./preview.tsx";
 import { RuleForm, WhenForm } from "./rule-form.tsx";
 
-export function ListSheet({ plan, here, onChange, onClose }: { plan: ListPlan; here: ReadonlyMap<string, string> | null; onChange: (p: ListPlan) => void; onClose: () => void }) {
+export function ListSheet({ plan, here, onChange, onAgain, busy, onClose }: { plan: ListPlan; here: ReadonlyMap<string, string> | null; onChange: (p: ListPlan) => void; onAgain: () => void; busy: boolean; onClose: () => void }) {
   const { sp } = useTheme();
   const [tab, setTab] = useState("pick");
   const { found } = plan;
@@ -27,7 +27,7 @@ export function ListSheet({ plan, here, onChange, onClose }: { plan: ListPlan; h
       <View style={{ gap: sp(20), paddingTop: sp(12) }}>
         {tab === "rule" ? <RuleForm kind={found.kind} rule={plan.rule} items={found.items} onChange={(rule) => onChange({ ...plan, rule })} /> : null}
         {tab === "when" ? <WhenForm every={plan.every} weekday={plan.weekday} onChange={(every, weekday) => onChange({ ...plan, every, weekday })} /> : null}
-        {tab === "pick" ? <Preview plan={plan} here={here} onOff={(off) => onChange({ ...plan, off })} onRule={(rule) => onChange({ ...plan, rule })} /> : null}
+        {tab === "pick" ? <Preview plan={plan} here={here} onPlan={(next) => onChange({ ...plan, ...next })} onAgain={onAgain} busy={busy} /> : null}
         {tab === "pick" && owner && found.kind === "drive" ? <OwnChoice value={plan.own ?? desk?.doc.course.ownFiles ?? false} urls={toAdd(plan, here).flatMap((i) => i.file?.url ?? [])} onChange={(own) => onChange({ ...plan, own })} /> : null}
       </View>
     </BottomSheet>

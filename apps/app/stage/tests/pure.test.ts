@@ -9,7 +9,7 @@ import { cueAt, type Cue } from "../run/captions.ts";
 import { near, STALE_MS, usable, type Spot } from "../run/memory.ts";
 import { patch } from "../run/patch.ts";
 import { newWheelGate, rubber, settleMs, Speed, stepOf, wheelStep } from "../run/snap.ts";
-import { countLine, cssUrl, esc, fitClip, kText, lengthOf, likedBy, titleOf, url } from "../view/text.ts";
+import { countLine, cssUrl, esc, fitClip, kText, lengthOf, likedBy, nText, titleOf, url } from "../view/text.ts";
 
 const H = 780;
 test("放開手指：甩就換、慢慢拖超過四分之一也換、一次最多一支", () => {
@@ -79,6 +79,15 @@ test("標題：課名和這一堂不同才兩個都寫", () => {
   assert.equal(titleOf({ title: "第一堂", courseTitle: "課", owner: { ...owner, kind: "course", name: "課" } }), "第一堂");
   assert.equal(titleOf({ title: "第一堂", courseTitle: "系列", owner }), "第一堂");
 });
+test("標題只有日期：前面加上系列名稱；看得出是什麼的不動", () => {
+  const owner = { ...r().owner, kind: "series" as const, name: "示範系列" };
+  const t = (title: string, courseTitle: string, o: Partial<Reel["owner"]> = {}) => titleOf({ title, courseTitle, owner: { ...owner, ...o } });
+  for (const d of ["2025年5月", "2023年6月19日", "2016/11/27", "2024.09", "2025年1月（主持 某某）", "2017年"]) assert.equal(t(d, "示範系列"), `示範系列 ${d}`);
+  assert.equal(t("2017年5月", "2017年"), "示範系列 2017年5月", "課名也只有年份");
+  assert.equal(t("2025年5月", "台北場"), "台北場 – 2025年5月", "課名看得出是什麼就寫課名");
+  assert.equal(t("2025年5月", "示範課", { kind: "course", name: "示範課" }), "示範課 2025年5月");
+  for (const w of ["2017年度表揚大會", "2016 表揚專刊", "1032", "第一堂", "10：一枚獎章"]) assert.equal(t(w, "示範系列"), w);
+});
 test("誰說讚：一個人、兩個人、很多人、沒有會員按", () => {
   const p = (name: string) => ({ name, avatar: null });
   assert.equal(likedBy({ likers: [], likes: 5 }), "");
@@ -86,6 +95,8 @@ test("誰說讚：一個人、兩個人、很多人、沒有會員按", () => {
   assert.equal(likedBy({ likers: [p("甲"), p("乙")], likes: 2 }), "甲 和 乙 說讚");
   assert.equal(likedBy({ likers: [p("甲"), p("乙"), p("丙")], likes: 9 }), "甲 和其他人說讚");
   assert.equal(countLine(r({ views: 1500, owner: { ...r().owner, subs: 3 } })), "訂閱 3 · 觀看次數 1.5K");
+  assert.deepEqual([[0, 0], [3, 0], [0, 7]].map(([subs, views]) => countLine(r({ views, owner: { ...r().owner, subs: subs! } }))), ["", "訂閱 3", "觀看次數 7"], "0 不寫");
+  assert.deepEqual([0, 1, 1500].map(nText), ["", "1", "1.5K"]);
 });
 test("片段：影片比較短就往前挪，長度不變；不知道多長就照原本", () => {
   assert.deepEqual(fitClip(100, 150, 130), [80, 130]);

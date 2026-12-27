@@ -9,7 +9,7 @@ import { httpsUrl } from "@shared/links.ts";
 import type { CardPick } from "@shared/studio-api.ts";
 import { CardBlocks } from "../block-form.tsx";
 import { Hint, Tabs } from "../parts.tsx";
-import { type ListPlan, planOf } from "./pour.ts";
+import { type ListPlan, planOf, reread } from "./pour.ts";
 import { Preview } from "./preview.tsx";
 import { RuleForm, WhenForm } from "./rule-form.tsx";
 
@@ -27,7 +27,7 @@ export default function NewSync({ onClose }: { onClose: () => void }) {
     setWhy("");
     try {
       const next = planOf(await api<FoundList>("POST", "/imports/read", { url: url.trim(), course: card }));
-      setPlan((old) => (old && old.found.url === next.found.url ? { ...old, found: next.found, off: new Set([...old.off, ...next.off]) } : next));
+      setPlan((old) => (old && old.found.url === next.found.url ? reread(old, next.found) : next));
     } catch (e) {
       setWhy(errorText(e));
     }
@@ -57,7 +57,7 @@ export default function NewSync({ onClose }: { onClose: () => void }) {
           <Tabs tabs={[{ key: "pick", label: "要加哪些" }, { key: "rule", label: "名稱、排序" }, { key: "when", label: "自動檢查" }]} value={tab} onChange={setTab} />
           {tab === "rule" ? <RuleForm kind={plan.found.kind} rule={plan.rule} items={plan.found.items} monthly onChange={(rule) => setPlan({ ...plan, rule })} /> : null}
           {tab === "when" ? <WhenForm every={plan.every} weekday={plan.weekday} onChange={(every, weekday) => setPlan({ ...plan, every, weekday })} /> : null}
-          {tab === "pick" ? <Preview plan={plan} here={null} onOff={(off) => setPlan({ ...plan, off })} onRule={(rule) => setPlan({ ...plan, rule })} /> : null}
+          {tab === "pick" ? <Preview plan={plan} here={null} onPlan={(next) => setPlan({ ...plan, ...next })} onAgain={() => void read()} busy={busy} /> : null}
         </View>
       ) : (
         <>

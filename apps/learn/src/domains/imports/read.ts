@@ -8,12 +8,13 @@ import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
 import { openPublic, publicUrl, readSome } from "../../kernel/webpage.ts";
 import type { CourseGate } from "../catalog/access.ts";
-import { type DriveMeta, askDrive, bytesOf, driveKey, factOf, FOLDER, saveFacts, SHORTCUT, whatOf } from "../media/drive.ts";
+import { bytesOf, factOf, saveFacts, whatOf } from "../media/drive.ts";
 import { gjFind, gjPlaylist } from "../media/ganjing.ts";
 import { type Found, saveMedia, youtubeFind } from "../media/videos.ts";
 import { guessPeople } from "../studio/probe.ts";
+import { driveTree } from "./drive-tree.ts";
 
-/** 一份最多讀幾個。 */
+/** 播放清單、網頁一份最多讀幾個（雲端資料夾的上限在 drive-tree.ts）。 */
 export const MOST = 300;
 export type Source = { kind: SyncKind; ref: string; url: string };
 
@@ -59,51 +60,6 @@ async function ganjingList(ref: string): Promise<Videos> {
   return { name: got.name, found, lost: ids.length - found.length };
 }
 
-// ───────────── 雲端資料夾 ─────────────
-/** short＝原本是捷徑：捷徑自己的編號（以前用它記過「加過了」）。 */
-type DriveFile = DriveMeta & { short?: string };
-/** 含 3 層子資料夾、最多 40 個資料夾；資料夾要設成「知道連結的任何人可檢視」。 */
-async function driveFolder(b: Base, ref: string): Promise<{ name: string; files: DriveFile[] }> {
-  const key = driveKey(b) || fail(503, "no_key", "還沒有設定 Google 雲端硬碟的金鑰，讀不到資料夾");
-  const why = (n: number): never =>
-    n === 404 ? fail(404, "list_gone", "找不到這個資料夾，請確認連結，並把共用設成「知道連結的任何人可檢視」") : n === 400 || n === 403 ? fail(502, "source_down", "Google 不給讀：請把資料夾的共用設成「知道連結的任何人可檢視」") : fail(502, "source_down", "Google 雲端硬碟現在連不上，請稍後再試");
-  const ask = async <T>(path: string, top: boolean): Promise<T | null> => {
-    const r = await net.fetch(`https://www.googleapis.com/drive/v3/files${path}&supportsAllDrives=true&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-    // 裡面某一層子資料夾沒有開放：略過那一層，其他的照讀。
-    return r?.ok ? ((await r.json()) as T) : !top && r && r.status < 500 ? null : why(r?.status ?? 0);
-  };
-  const files: DriveFile[] = [];
-  const queue = [{ id: ref, depth: 0 }];
-  const seen = new Set([ref]); // 捷徑可能指回上一層，同一個資料夾只讀一次
-  for (let n = 0; queue.length && n < 40 && files.length < MOST; n++) {
-    const at = queue.shift()!;
-    let token = "";
-    do {
-      const q = new URLSearchParams({ q: `'${at.id}' in parents and trashed = false`, fields: "nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,webViewLink,size,shortcutDetails(targetId,targetMimeType))", pageSize: "200", includeItemsFromAllDrives: "true", ...(token ? { pageToken: token } : {}) });
-      const got = await ask<{ files?: DriveFile[]; nextPageToken?: string }>(`?${q}`, at.depth === 0);
-      for (const f of got?.files ?? []) {
-        const [real, mime] = f.mimeType === SHORTCUT ? [f.shortcutDetails?.targetId ?? f.id, f.shortcutDetails?.targetMimeType ?? ""] : [f.id, f.mimeType];
-        if (mime !== FOLDER) files.push(f);
-        else if (at.depth < 3 && !seen.has(real)) seen.add(real), queue.push({ id: real, depth: at.depth + 1 });
-      }
-      token = got?.nextPageToken ?? "";
-    } while (token && files.length < MOST);
-  }
-  const top = await ask<{ name?: string }>(`/${encodeURIComponent(ref)}?fields=name`, true);
-  return { name: top?.name ?? "", files: await realOnes(b, files.slice(0, MOST)) };
-}
-/** 捷徑換成它指到的檔案（種類、大小、網址都要真的那一個）；同一個檔案又放捷徑又放本人的，只留一個。看不到的照捷徑說的種類，不寫大小。 */
-async function realOnes(b: Base, files: readonly DriveFile[]): Promise<DriveFile[]> {
-  const out = new Map(files.flatMap((f) => (f.mimeType === SHORTCUT ? [] : [[f.id, f] as const])));
-  const short = files.filter((f) => f.mimeType === SHORTCUT);
-  for (let i = 0; i < short.length; i += 10)
-    for (const x of await Promise.all(short.slice(i, i + 10).map(async (f): Promise<DriveFile> => {
-      const { targetId: id = f.id, targetMimeType: mimeType = "" } = f.shortcutDetails ?? {};
-      const got = await askDrive(b, id).catch(() => null);
-      return got ? { ...got, name: f.name || got.name, short: f.id } : { id, name: f.name, mimeType, createdTime: f.createdTime, short: f.id };
-    }))) if (!out.has(x.id)) out.set(x.id, x);
-  return [...out.values()];
-}
 const linkFile = (name: string, url: string, type: FileKind, size = 0): FileDoc => ({ id: studioId("f"), main: true, name, kind: "link", type, key: null, hash: null, url, size, mime: "" });
 
 // ───────────── 網頁上的檔案 ─────────────
@@ -157,16 +113,16 @@ export async function readSource(b: Base, src: Source, course = "", known: Reado
   };
   const base = { same: "", people: [], media: null, file: null };
   if (src.kind === "drive") {
-    const got = await driveFolder(b, src.ref);
+    const got = await driveTree(b, src.ref);
     await saveFacts(b, got.files.flatMap((f) => factOf(f.id, f)));
     const items = got.files.map((f): FoundItem => {
       const title = nameWithoutExt(f.name).slice(0, 120);
       // 種類只聽 Google 說的和副檔名：簡報檔的網址也長得像 Google 簡報，不能看網址。線上文件沒有真正的檔案大小，不寫。
       const what = whatOf(f);
       const ref = f.short && known.has(`drive:${f.short}`) ? `drive:${f.short}` : `drive:${f.id}`;
-      return { ...base, ref, title, what, on: dayIn(title) ?? day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, what, bytesOf(f)), ...flags(ref) };
+      return { ...base, ref, title, what, on: dayIn(title) ?? day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, what, bytesOf(f)), ...(f.at.length ? { at: f.at } : {}), ...flags(ref) };
     });
-    return { ...src, name: got.name, items, note: "" };
+    return { ...src, name: got.name, items, ...(got.dirs.length ? { dirs: got.dirs } : {}), note: got.note };
   }
   if (src.kind === "page") {
     const got = await pageFiles(src.url);

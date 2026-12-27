@@ -23,10 +23,17 @@ export function kText(n: number): string {
   return v >= 1_000_000 ? `${f(v / 1_000_000)}M` : v >= 1000 ? `${f(v / 1000)}K` : String(v);
 }
 
-/** 頭像下面那一行：課名和這一堂的名字不同時寫「課名 – 這一堂」，課名已經寫在頭像右邊就只寫這一堂。 */
+/** 0 不寫數字（杜杜龍 2026-12-27）。 */
+export const nText = (n: number): string => (n >= 1 ? kText(n) : "");
+
+/** 只有日期，看不出是什麼：「2025年5月」「2016/11/27」「2025年1月（主持某某）」。 */
+const onlyDate = (s: string): boolean => /^\s*\d{2,4}\s*(年|[/.-]\s*\d)[\d\s年月日號/.~～–-]*([（(][^（）()]*[）)])?\s*$/.test(s);
+/** 頭像下面那一行：課名和這一堂的名字不同時寫「課名 – 這一堂」，課名已經寫在頭像右邊就只寫這一堂。只有日期的，前面加上系列名稱（杜杜龍 2026-12-27）。 */
 export function titleOf(r: Pick<Reel, "title" | "courseTitle" | "owner">): string {
-  const c = r.courseTitle.trim();
-  return c && c !== r.title.trim() && r.owner.kind !== "course" && c !== r.owner.name.trim() ? `${c} – ${r.title}` : r.title;
+  const [c, name] = [r.courseTitle.trim(), r.owner.name.trim()];
+  const course = c !== r.title.trim() && r.owner.kind !== "course" && c !== name ? c : "";
+  if (onlyDate(r.title) && (!course || onlyDate(course)) && name && !onlyDate(name)) return `${name} ${r.title}`;
+  return course ? `${course} – ${r.title}` : r.title;
 }
 
 /** 誰說讚（杜杜龍 2026-12-22 仿 IG）：不寫讚數，右邊的讚已經有了。沒有會員按讚就不顯示。 */
@@ -37,8 +44,8 @@ export function likedBy(r: Pick<Reel, "likers" | "likes">): string {
   return r.likes === 2 && b && r.likers.length === 2 ? `${a.name} 和 ${b.name} 說讚` : `${a.name} 和其他人說讚`;
 }
 
-/** 訂閱數、觀看次數那一行。 */
-export const countLine = (r: Pick<Reel, "views" | "owner">): string => `訂閱 ${kText(r.owner.subs)} · 觀看次數 ${kText(r.views)}`;
+/** 訂閱數、觀看次數那一行；0 的不寫。 */
+export const countLine = (r: Pick<Reel, "views" | "owner">): string => [r.owner.subs >= 1 ? `訂閱 ${kText(r.owner.subs)}` : "", r.views >= 1 ? `觀看次數 ${kText(r.views)}` : ""].filter(Boolean).join(" · ");
 
 /** 這一段的長度（秒），至少 1 秒。 */
 export const lengthOf = (r: Pick<Reel, "start" | "end">): number => Math.max(1, r.end - r.start);

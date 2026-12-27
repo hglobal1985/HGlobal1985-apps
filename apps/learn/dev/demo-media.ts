@@ -34,9 +34,17 @@ export function demoMedia(o: Outside): Record<string, string> {
     if (url.hostname === "www.googleapis.com" && url.pathname === "/drive/v3/files") {
       const into = /'([\w-]+)' in parents/.exec(q.get("q") ?? "")?.[1] ?? "";
       const file = (n: number, name: string, mimeType: string) => ({ id: `demoDriveFile${String(n).padStart(4, "0")}`, name, mimeType, createdTime: `2026-${String((n % 12) + 1).padStart(2, "0")}-05T03:00:00Z`, size: String(n * 200_000 + 90_000) });
-      const files = into.startsWith("demoSubFolder")
-        ? [file(21, "舊的講義.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-        : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), file(7, "2026-11-17｜公告內容｜保養系列講義下載", "application/vnd.google-apps.document"), file(6, "產品介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), { id: "demoSubFolder01", name: "以前的", mimeType: "application/vnd.google-apps.folder" }];
+      // 三層：最外層 → 以前的 → 更早的；另外一個是共用沒有開放的。
+      const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      const pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+      const dir = (id: string, name: string) => ({ id, name, mimeType: "application/vnd.google-apps.folder" });
+      if (into === "demoSubFolder09") return new Response("{}", { status: 404 });
+      const files =
+        into === "demoSubFolder02"
+          ? [file(23, "第一版的講義.docx", docx), file(24, "第一版的簡報.pptx", pptx)]
+          : into.startsWith("demoSubFolder")
+            ? [file(21, "舊的講義.docx", docx), file(22, "舊的簡報.pptx", pptx), dir("demoSubFolder02", "更早的")]
+            : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", pptx), file(7, "2026-11-17｜公告內容｜保養系列講義下載", "application/vnd.google-apps.document"), file(6, "產品介紹.pptx", pptx), dir("demoSubFolder01", "以前的"), dir("demoSubFolder09", "沒有開放的")];
       return json({ files });
     }
     if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/")) {
