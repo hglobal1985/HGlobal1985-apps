@@ -154,7 +154,7 @@ const LIST = [
     await until(async () => pathOf(p) === "/find");
     await ready(p);
     await wait(3000);
-    await p.locator('[data-scroll="main"] a:visible').nth(6).click();
+    await p.locator('[data-scroll="main"] a[href="/recipes"]:visible').first().click(); // 找課一打開是全部收起的，點一定在的那一列
     ok(await until(async () => pathOf(p) !== "/find"), "點不進去");
     await wait(600);
     await p.keyboard.press("Escape");
