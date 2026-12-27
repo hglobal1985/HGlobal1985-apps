@@ -11,7 +11,7 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, runNow, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, newsOf, runNow, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
 import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
@@ -102,8 +102,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     const pulse = asked && (await Promise.race([asked, new Promise<null>((ok) => setTimeout(() => ok(null), 50))]));
     if (asked) c.after(asked, "聊天數字");
     if (pulse) boot.data["/notices/pulse"] = pulse;
-    // 和 App 裡的分頁紅點同一個算法：聊天＋通知。
-    return { boot, feed, unread: (pulse?.chat ?? 0) + (pulse?.n ?? 0) };
+    return { boot, feed, unread: newsOf({ n: pulse?.n ?? 0, chat: pulse?.chat ?? 0 }) };
   };
   const rest = (x: { boot: BootData | null; feed: ReelFeed | null; unread: number }): string[] => {
     const both = { who: whoOf(x.boot ?? c), boot: x.boot, assets, meta, ua, unread: x.unread };

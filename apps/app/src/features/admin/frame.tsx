@@ -9,19 +9,17 @@ import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { AdminTheme, BoxWidth, Insets, shadow, useSetFloor, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
-import { Avatar, Button, EmptyState, Icon, lazyPart, Loading, LoginPrompt, Press, Text } from "@kit/ui";
+import { Avatar, Button, EmptyState, Icon, lazyPart, Loading, LoginPrompt, Press, SoundKey, Text } from "@kit/ui";
 import { canAdmin } from "@shared/pages/index.ts";
 import { isSuper } from "@shared/member.ts";
 import { PageStack } from "@/shell/pages";
 import { AdminBar } from "./bar.tsx";
-import { FULL_RAIL_MIN, Rail, railWidth } from "./rail.tsx";
+import { FULL_RAIL_MIN, Rail, railWidth, useRail } from "./rail.tsx";
 import { panel } from "./slots.ts";
 import { useTodayCount } from "./today/count.ts";
 
 const FindSheet = lazyPart(() => import("./find-sheet"));
 const AddSheet = lazyPart(() => import("@/features/studio/add-sheet"));
-/** 這個寬度以上，選單放左邊。 */
-const RAIL_MIN = 600;
 
 export default function AdminFrame() {
   return (
@@ -49,7 +47,7 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
   const { typing } = useVisible();
   const open = panel.use();
   useTodayCount();
-  const rail = width >= RAIL_MIN;
+  const rail = useRail();
   const railW = rail ? railWidth(width, fs(100) / 100) + safe.left : 0;
   const bar = !rail && !typing;
   const barH = sz(74) + safe.bottom;
@@ -60,7 +58,7 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
       {rail ? <Rail path={path} wide={width >= FULL_RAIL_MIN} width={railW} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {rail ? (
-          <View style={{ zIndex: 1, flexDirection: "row", alignItems: "center", gap: sp(14), paddingTop: safe.top + sp(16), paddingRight: sp(20) + safe.right, paddingLeft: sp(8), paddingBottom: sp(4) }}>
+          <View {...({ dataSet: { bar: "top" } } as object)} style={{ zIndex: 1, flexDirection: "row", alignItems: "center", gap: sp(14), paddingTop: safe.top + sp(16), paddingRight: sp(6) + safe.right, paddingLeft: sp(8), paddingBottom: sp(4) }}>
             <Press squeeze="row" label="找東西" onPress={() => panel.set("find")} style={{ flex: 1, minHeight: sz(50), borderRadius: 999, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", gap: sp(11), paddingHorizontal: sp(20), boxShadow: shadow.card }}>
               <Icon name="ph-magnifying-glass-bold" size={21} color={c.accentText} />
               <Text tone="muted" lines={1} style={{ flex: 1 }}>
@@ -68,6 +66,9 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
               </Text>
             </Press>
             <Avatar name={name} src={avatar} size={46} href="/me" />
+            <View style={{ marginLeft: -sp(10) }}>
+              <SoundKey />
+            </View>
           </View>
         ) : null}
         <BoxWidth.Provider value={rail ? width - railW : null}>

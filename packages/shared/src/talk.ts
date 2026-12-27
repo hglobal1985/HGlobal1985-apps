@@ -19,6 +19,8 @@ export type NoticePulse = {
   /** 最新一則還沒讀的聊天：即時連線斷掉時，靠這個跳出上方的提醒。 */
   say?: { id: number; name: string; avatar: string | null; text: string; at: string } | null;
 };
+/** 主選單「聊天」上的數字：還沒讀的聊天＋還沒看的通知。App、伺服器先畫的外框、手機桌面圖示都用這一支，不可以各自加。 */
+export const newsOf = (p: Pick<NoticePulse, "n" | "chat">): number => p.n + p.chat;
 
 /** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */
 export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };

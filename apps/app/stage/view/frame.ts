@@ -51,10 +51,9 @@ export function frameHtml(f: Frame): string {
     ? `<a class="sb0" href="${f.tab ? TABS.find((t) => t.key === f.tab)!.path : "/home"}" data-up aria-label="返回">${icon("back")}</a>`
     : `<img class="lg" src="/mark.webp?v=1" alt="">`;
   // 右邊的按鈕和 App 裡每一個分頁的第一頁一樣（shell/tab-right.tsx），換手時才不會跳。
-  // 背景音樂和通知的數字要等資料到了才知道，由 run/frame.ts 補上。
-  const key = (href: string, label: string, name: string) => `<a class="sb0" href="${href}" aria-label="${label}">${icon(name)}${name === "bell" ? "<u></u>" : ""}</a>`;
-  const music = `<span class="sb0 mz" hidden>${icon("sound")}${icon("hush")}</span>`;
-  const right = f.back ? "" : f.tab === "me" ? music + key("/me/settings", "設定", "gear") : (f.tab === "home" ? music : "") + (f.tab === "find" ? "" : key("/find", "搜尋", "find")) + key("/chat?tab=notices", "通知", "bell");
+  // 最右邊一律是靜音鈕：現在有聲還是靜音只有手機知道，網頁最開頭的小程式（run/head.ts）先在 <html> 記好 q，畫出來就是對的。
+  const key = (href: string, label: string, name: string) => `<a class="sb0" href="${href}" aria-label="${label}">${icon(name)}</a>`;
+  const right = (f.back || f.tab === "find" ? "" : f.tab === "me" ? key("/me/settings", "設定", "gear") : key("/find", "搜尋", "find")) + `<span class="sb0 mz">${icon("sound")}${icon("hush")}</span>`;
   const video = f.skeleton === "play";
   const top = video ? "" : `<header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1><div class="rt">${right}</div></div></header>`;
   const box = video ? `<div class="pv"><div class="pi"><div class="pt">${left}</div></div></div>` : "";
@@ -66,8 +65,7 @@ export const FRAME_CSS = `
 .sh{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 ${FONT};user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .s .sh{padding-left:232px}
 .sh *{box-sizing:border-box}
-.sb0 svg{display:block;width:100%;height:100%}.mz svg:last-child,.mz.no svg:first-child{display:none}.mz.no svg:last-child{display:block}
-.sb0 u{position:absolute;top:4px;right:4px;min-width:calc(18px*var(--ui,1));height:calc(18px*var(--ui,1));padding:0 5px;border-radius:18px;background:var(--rd);color:#fff;font-weight:700;font-size:calc(11px*var(--tx,1));line-height:calc(18px*var(--ui,1));text-align:center;text-decoration:none}.sb0 u:empty{display:none}
+.sb0 svg{display:block;width:100%;height:100%}.mz svg:last-child,.q .mz svg:first-child{display:none}.q .mz svg:last-child{display:block}
 .sh header{position:relative;z-index:2;flex:none;background:var(--sf);box-shadow:0 1px 0 #2323231a,0 3px 10px #2323230d;padding-top:env(safe-area-inset-top,0px)}
 .sh header>div{min-height:calc(56px*var(--ui,1));display:flex;align-items:center;gap:calc(4px*var(--sp,1));padding:0 calc(6px*var(--sp,1)) 0 calc(16px*var(--sp,1))}
 .sh header .bk{padding-left:calc(4px*var(--sp,1))}
@@ -76,8 +74,9 @@ export const FRAME_CSS = `
 .sh header small{display:block;font-weight:400;font-size:calc(13px*var(--tx,1));line-height:calc(18px*var(--tx,1));color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sh .lg{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));margin-right:calc(8px*var(--sp,1));border-radius:24%}
 .s .sh .lg{display:none}
-.rt{display:flex}
-.sb0{position:relative;color:inherit;flex:none;width:calc(48px*var(--ui,1));height:calc(48px*var(--ui,1));padding:calc(12px*var(--ui,1))}.sh header .bk .sb0{padding:calc(10px*var(--ui,1))}
+.rt{display:flex;margin-left:auto}
+.sh header .tw{flex-wrap:wrap;row-gap:0}.tw .rt{height:calc(56px*var(--ui,1));align-items:center}.sh header .tw h1{order:3;flex:1 0 100%;padding:0 calc(10px*var(--sp,1)) calc(10px*var(--sp,1)) 0}.sh header .bk.tw h1{padding-left:calc(12px*var(--sp,1))}
+.sb0{position:relative;color:inherit;flex:none;width:calc(48px*var(--ui,1));height:calc(48px*var(--ui,1));padding:calc(12px*var(--ui,1))}.sh header [data-up]{padding:calc(10px*var(--ui,1))}
 .sh main{position:relative;flex:1;min-height:0;overflow:hidden;margin-bottom:calc(66px*var(--nb,1) + env(safe-area-inset-bottom,0px))}
 .s .sh main{margin-bottom:0}
 .sk{display:flex;flex-direction:column;gap:14px;width:100%;max-width:720px;margin:0 auto;padding:14px calc(16px*var(--sp,1))}

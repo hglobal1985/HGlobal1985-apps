@@ -9,7 +9,6 @@ import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPage, lazyPart, Lis
 import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, type ChatDesk, type ChatHelper, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
-import { Bell } from "@/shell/tab-right.tsx";
 import { listTime, type Sec, secOf } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
 import { HIDDEN } from "./hide.ts";
@@ -85,9 +84,8 @@ function Home({ sec }: { sec: Sec }) {
               {sec ? null : <TopBarButton icon="person-add-outline" label="加好友" tone="text" href="/chat/add" />}
             </>
           )}
-          {/* 搜尋和鈴鐺的位置要和伺服器先畫的外框（stage/view/frame.ts）一樣，換手時才不會跳。 */}
+          {/* 搜尋的位置要和伺服器先畫的外框（stage/view/frame.ts）一樣，換手時才不會跳。 */}
           <TopBarButton icon="search" label="搜尋聊天" tone="text" onPress={() => setFinding(true)} />
-          {sec ? null : <Bell />}
         </>
       }
       top={

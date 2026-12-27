@@ -8,8 +8,10 @@
  *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
  *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
  *  ⑨ 手機最上面那一條（瀏覽器的工具列、桌面 App 的狀態列）換成主選單的顏色。
+ *  ⑩ 外框的工具列：最右邊的靜音鈕現在是不是靜音（html.q）；標題放不下時自己排一行（和 App 的 TopBar 同一支計算）。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
+import { barFit } from "../../../../packages/kit/src/theme/bar-fit.ts";
 import { fitOf, isBig, navFit } from "../../../../packages/kit/src/theme/fit.ts";
 import { type Run, skinFor } from "../../../../packages/shared/src/festival.ts";
 import { hearLook } from "./look.ts";
@@ -47,7 +49,7 @@ if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) {
 }
 
 // ① 不可以直接拿寬比高：鍵盤打開時 iPhone 的高度會變矮，直拿會被當成橫拿。
-type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; away?: unknown };
+type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; sound?: boolean; music?: boolean; away?: unknown };
 const prefs = read<Prefs>("hg:prefs:v1");
 const night = matchMedia("(prefers-color-scheme: dark)");
 const turn = () => {
@@ -101,10 +103,22 @@ const simple = (prefs?.simple ?? elder?.on) === true;
 root.classList.toggle("e", simple);
 const tablet = touch && Math.min(screen.width, screen.height) >= 600;
 const fit = fitOf({ tablet, simple, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
-root.classList.toggle("b", isBig(fit, tablet));
+const big = isBig(fit, tablet);
+root.classList.toggle("b", big);
 // 主選單自己的倍數：電腦整排放大，平板和電腦上的小東西（帽子、返回箭頭、數字）再大一點。和 App 的 theme/nav-fit.ts 同一支計算。
 const menu = navFit(fit, tablet, !touch || matchMedia("(hover: hover) and (pointer: fine)").matches);
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space], ["--nb", menu.bar], ["--nt", menu.text], ["--np", menu.pin]] as const) if (v !== 1) root.style.setProperty(k, String(v));
+
+// ⑩ 工具列寫進網頁、還沒畫到螢幕上的那一刻，量標題分到多寬。
+root.classList.toggle("q", prefs?.sound === false && prefs.music === false);
+const bar = () => {
+  const h = document.querySelector<HTMLElement>(".sh header h1");
+  if (!h) return document.readyState === "loading" ? void requestAnimationFrame(bar) : undefined;
+  const { below, fixed } = barFit(h.firstChild?.textContent ?? "", h.offsetWidth, fit.text, big);
+  h.parentElement!.classList.toggle("tw", below);
+  if (fixed) h.style.cssText = "font-size:22px;line-height:25px";
+};
+requestAnimationFrame(bar);
 
 // ⑤
 addEventListener("beforeinstallprompt", (e) => {

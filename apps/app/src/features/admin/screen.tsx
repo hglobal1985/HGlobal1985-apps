@@ -11,10 +11,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go, pressBack } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { shadow, useLayout, useTheme } from "@kit/theme";
-import { CountPill, EmptyState, Icon, IconButton, Press, Screen, Text, type IconName, type ScreenProps } from "@kit/ui";
+import { CountPill, EmptyState, Icon, IconButton, Press, Screen, SoundKey, Text, type IconName, type ScreenProps } from "@kit/ui";
 import { canPage, pageOf, ROOMS } from "@shared/pages/index.ts";
 import { TABS } from "@shared/routes.ts";
 import { tabNow } from "@/shell/slots.ts";
+import { useRail } from "./rail.tsx";
 import { pagesIn, roomPath } from "./rooms.ts";
 import { panel } from "./slots.ts";
 import { leaveAdmin } from "./to-room.ts";
@@ -66,13 +67,14 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 function Head({ title, sub, count, hint, home, up, right, children }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode; children?: ReactNode }) {
   const { c, fs, sz, sp } = useTheme();
   const { large, gutter, width: wide } = useLayout();
+  const rail = useRail();
   const safe = useSafeAreaInsets();
   const from = tabNow.use();
   const [help, setHelp] = useState(false);
   // 手機：一行放不下就把字縮小一點；縮到 19 還放不下（標題太長、字放很大），標題自己排一行，放在按鈕下面。
   const fit = (room: number) => Math.min(29, Math.floor(room / title.length / (fs(100) / 100)));
   const rest = wide - 32 - (hint ? sz(48) : 0) - (count ? sz(40) : 0);
-  const beside = fit(rest - sz(home ? 108 : 58) - sz(58) - (right ? sz(60) : 0));
+  const beside = fit(rest - sz(home ? 108 : 58) - (rail ? 0 : sz(58) + sz(48) - sp(6)) - (right ? sz(60) : 0));
   const under = !large && beside < 19;
   const size = large ? 29 : Math.max(19, under ? fit(rest) : beside);
   const words = (
@@ -98,7 +100,7 @@ function Head({ title, sub, count, hint, home, up, right, children }: { title: s
   );
   return (
     <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: large ? undefined : c.background, gap: sp(8) }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>
+      <View {...(rail ? null : ({ dataSet: { bar: "top" } } as object))} style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>
         {!home ? (
           <Round icon="ph-arrow-left-bold" label="返回" onPress={() => pressBack(up)} />
         ) : large ? null : (
@@ -111,7 +113,15 @@ function Head({ title, sub, count, hint, home, up, right, children }: { title: s
         )}
         {under ? <View style={{ flex: 1 }} /> : words}
         {right}
-        {large ? null : <Round icon="ph-magnifying-glass-bold" label="找東西" onPress={() => panel.set("find")} />}
+        {rail ? null : (
+          <>
+            <Round icon="ph-magnifying-glass-bold" label="找東西" onPress={() => panel.set("find")} />
+            {/* 和前台的工具列同一個位置：離右邊 6。 */}
+            <View style={{ marginLeft: -sp(8), marginRight: -sp(10) }}>
+              <SoundKey />
+            </View>
+          </>
+        )}
       </View>
       {under ? words : null}
       {help && hint ? (

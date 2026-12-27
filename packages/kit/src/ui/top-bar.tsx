@@ -1,13 +1,19 @@
-/** 上方工具列。一般不用自己放，Screen 會畫；要自己排版的頁面才直接用。 */
-import type { ReactNode } from "react";
+/**
+ * 上方工具列。一般不用自己放，Screen 會畫；要自己排版的頁面才直接用。
+ * 最右邊一律是靜音鈕（杜杜龍 2026-12-27），其他按鈕用 right 放在它左邊；通知在聊天頁，工具列不放鈴鐺。
+ */
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pressBack } from "../layers/leave.ts";
-import { useTheme } from "../theme/theme.tsx";
+import { barFit, wideOf } from "../theme/bar-fit.ts";
+import { useLayout } from "../theme/layout.ts";
+import { useTheme, type Theme } from "../theme/theme.tsx";
 import { barHeight, shadow } from "../theme/tokens.ts";
 import type { IconName } from "./icon";
 import { IconButton } from "./icon-button.tsx";
 import { Press } from "./press";
+import { SoundKey } from "./sound-key.tsx";
 import { Text } from "./text.tsx";
 
 export type TopBarProps = {
@@ -23,28 +29,50 @@ export type TopBarProps = {
   /** 透明底（疊在封面上）。 */
   clear?: boolean;
 };
+/** 工具列上的東西大概多寬：一顆圖示一格，寫字的照字數。用來算標題還剩多少位置。 */
+const roomOf = (node: ReactNode, t: Theme): number =>
+  Children.toArray(node).reduce<number>((n, x) => {
+    if (!isValidElement<{ children?: ReactNode; label?: string; icon?: string }>(x)) return n;
+    const { children, label, icon } = x.props;
+    if (x.type === Fragment) return n + roomOf(children, t);
+    return n + (label && !icon ? wideOf(label) * t.fs(17) + t.sp(24) : t.sz(48));
+  }, 0);
+
 export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear }: TopBarProps) {
-  const { c, sz, sp, big } = useTheme();
+  const t = useTheme();
+  const { c, sz, sp, big } = t;
+  const { width } = useLayout();
   const safe = useSafeAreaInsets();
   const ink = clear ? c.textOnAccent : c.text;
+  const back = up !== false || !!onBack;
+  const start = back ? sp(4) : sp(16);
+  const room = width - start - (back ? sz(48) : 0) - (leading ? roomOf(leading, t) + sp(8) : 0) - roomOf(right, t) - sz(48) - sp(6) - sp(4) * (back && leading ? 3 : 2);
+  const fit = barFit(title, room, t.fit.text, big);
+  const words = (
+    <View style={fit.below ? { paddingHorizontal: sp(16), paddingBottom: sp(10) } : { flex: 1, minWidth: 0, paddingVertical: 6 }}>
+      {/* 標題放不下就縮小、再換行，不用「…」（杜杜龍的規定）。 */}
+      <Text role="heading" aria-level={1} bold lines={title.length < 4 ? 1 : undefined} fixed={fit.fixed} style={{ color: ink, fontSize: fit.size, lineHeight: fit.line }}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text variant="caption" tone="muted" lines={big ? 2 : 1} style={clear ? { color: ink } : undefined}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  );
   return (
-    <View style={{ backgroundColor: clear ? undefined : c.bar, boxShadow: clear ? undefined : shadow.bar, paddingTop: safe.top, zIndex: 2 }}>
-      <View style={{ minHeight: sz(barHeight), flexDirection: "row", alignItems: "center", gap: sp(4), paddingLeft: up === false && !onBack ? sp(16) : sp(4), paddingRight: sp(6) }}>
-        {up !== false || onBack ? <IconButton icon="chevron-back" label="返回" size={28} color={ink} onPress={onBack ?? (() => pressBack(up || undefined))} /> : null}
+    <View {...({ dataSet: { bar: "top" } } as object)} style={{ backgroundColor: clear ? undefined : c.bar, boxShadow: clear ? undefined : shadow.bar, paddingTop: safe.top, zIndex: 2 }}>
+      <View style={{ minHeight: sz(barHeight), flexDirection: "row", alignItems: "center", gap: sp(4), paddingLeft: start, paddingRight: sp(6) }}>
+        {back ? <IconButton icon="chevron-back" label="返回" size={28} color={ink} onPress={onBack ?? (() => pressBack(up || undefined))} /> : null}
         {leading ? <View style={{ marginRight: sp(8) }}>{leading}</View> : null}
-        <View style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
-          {/* 標題放不下就縮小、再換行，不用「…」（杜杜龍的規定）。 */}
-          <Text role="heading" aria-level={1} bold lines={title.length < 4 ? 1 : undefined} fixed={big && title.length < 4} style={{ color: ink, fontSize: big && title.length < 4 ? 22 : title.length > 16 ? 16 : title.length > 11 ? 18 : 19, lineHeight: title.length > 16 ? 21 : 25 }}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text variant="caption" tone="muted" lines={big ? 2 : 1} style={clear ? { color: ink } : undefined}>
-              {subtitle}
-            </Text>
-          ) : null}
+        {fit.below ? <View style={{ flex: 1 }} /> : words}
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {right}
+          <SoundKey color={ink} />
         </View>
-        {right ? <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View> : null}
       </View>
+      {fit.below ? words : null}
     </View>
   );
 }

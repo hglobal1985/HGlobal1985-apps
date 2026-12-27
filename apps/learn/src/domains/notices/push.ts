@@ -16,7 +16,7 @@ import type { Env } from "../../kernel/env.ts";
 import { sha256 } from "../../kernel/http.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
-import { iso, SITES } from "../../shared.ts";
+import { iso, newsOf, SITES } from "../../shared.ts";
 import { chatUnread } from "../chat/unread.ts";
 import { pushMode, ringAt } from "./ring.ts";
 
@@ -48,11 +48,11 @@ export type PushKind = "notice" | "chat" | "bc" | "test" | "unsend";
 export type PushOutcome = { devices: number; ok: number; /** 推播服務暫時忙、值得晚點再送的有幾支。 */ retry: number; each: { id: string; name: string; r: "ok" | "gone" | "retry" | "error"; status: number }[] };
 type Device = PushSub & { id: string; member_id: string; ua: string };
 
-/** 還沒讀的總數（主畫面圖示的紅點）：站內通知＋聊天。查不到就不帶數字，不影響推播。 */
+/** 還沒讀的總數（主畫面圖示的紅點），和主選單「聊天」上的同一個。查不到就不帶數字，不影響推播。 */
 export async function unreadOf(b: Base, member: string): Promise<number | undefined> {
   try {
-    const [n, c] = await Promise.all([noticeUnread(b, member), chatUnread(b, member)]);
-    return n + c;
+    const [n, chat] = await Promise.all([noticeUnread(b, member), chatUnread(b, member)]);
+    return newsOf({ n, chat });
   } catch {
     return undefined;
   }
