@@ -21,7 +21,10 @@
   "d1_databases": [
     // ROSTER 的編號要和 wrangler.roster.jsonc 那一份相同。
     { "binding": "ROSTER", "database_name": "hg-roster", "database_id": "b15288eb-7c32-401b-b678-497a05f96503", "migrations_dir": "migrations-roster" },
-    { "binding": "VAULT", "database_name": "hg-vault", "database_id": "4a6ed248-77e1-422a-bb94-e3f8b257c6b9", "migrations_dir": "migrations-vault" }
+    { "binding": "VAULT", "database_name": "hg-vault", "database_id": "4a6ed248-77e1-422a-bb94-e3f8b257c6b9", "migrations_dir": "migrations-vault" },
+    // 封存的舊會員中心：只有會員刪除帳號滿三個星期，才把他那幾筆也清掉（src/backup/old.ts），其他一個字都不改。
+    // 不可以寫 migrations_dir：寫了，部署會把新的資料表套到舊資料庫上。
+    { "binding": "OLD_ID", "database_name": "hglobal-id", "database_id": "c0c3f5bf-5641-4d08-b170-4243c76cc72e" }
   ],
   // 頭像、社群圖示、獎章圖、備份。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "hglobal-id-files" }],
