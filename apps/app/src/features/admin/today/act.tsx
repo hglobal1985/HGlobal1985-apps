@@ -8,7 +8,7 @@ import { callsOf, without, type Task } from "./model.ts";
 
 export const TODAY = "/admin/today";
 const again = () => refresh(TODAY, "/todos");
-/** 「今天」有主動提醒，AI助理 那裡的沒有。 */
+/** 「今天」有主動提醒，AI助理那裡的沒有。 */
 type Todos = Pick<Whole, "n" | "groups"> & { alerts?: Whole["alerts"] };
 type What = Pick<Task, "key" | "title">;
 /** 一件，或勾起來的很多件。 */

@@ -63,7 +63,7 @@ function RuleSheet({ r, v, set, onClose }: Part & { r: NoticeRuleRow; onClose: (
   const PUSH: { key: NoticePush; sub: string }[] = [
     { key: "ring", sub: quiet ? "什麼時候都會響" : `${hourSay(v.nightFrom)}到${hourSay(v.quietTo)}不響，其他時間馬上響` },
     { key: "quiet", sub: quiet ? "什麼時候都會響" : `${hourSay(v.quietFrom)}以後收到的，隔天${hourSay(v.quietTo)}一次補送` },
-    { key: "none", sub: "只在 App 的通知裡看得到" },
+    { key: "none", sub: "只在聊天的 AI助理那裡看得到" },
   ];
   const MAIL: { key: NoticeMail; sub: string }[] = [
     { key: "off", sub: "只有手機和 App 看得到" },

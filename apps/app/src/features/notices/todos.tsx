@@ -18,7 +18,9 @@ export function useTodos(): Todos | undefined {
   return useApi<Todos>(TODOS, { fresh: 15, poll: 60 }).data;
 }
 export function TodoCards({ data }: { data: Todos }) {
-  const { sz } = useTheme();
+  const { sz, big } = useTheme();
+  // 和泡泡對齊：頭像在左邊時讓開那一格。
+  const left = big ? 10 : 10 + sz(38) + 6;
   const { press, pressAll, sheet } = useAct(TODOS);
   // 同一種有很多件：可以勾好一次按完。
   const [open, setOpen] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function TodoCards({ data }: { data: Todos }) {
         ) : (
           <View key={g.kind}>
             {same(g).length ? (
-              <View style={{ paddingTop: 10, paddingRight: 10, paddingLeft: 10 + sz(38) + 6, maxWidth: 340 + 26 + sz(38) }}>
+              <View style={{ paddingTop: 10, paddingRight: 10, paddingLeft: left, maxWidth: 340 + 10 + left }}>
                 <Button variant="secondary" fullWidth icon="ph-list-checks-bold" label={`${g.n} 件${g.label}，一起處理`} onPress={() => setOpen(g.kind)} />
               </View>
             ) : null}

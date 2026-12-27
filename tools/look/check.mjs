@@ -78,7 +78,7 @@ export function check({ phone }) {
     const gap = mute.length ? Math.round(W - mute[0].getBoundingClientRect().right) : 0;
     if (mute.length !== 1) out.push(`工具列上有 ${mute.length} 顆靜音鈕`);
     else if (mute[0] !== keys[0] || gap > 14) out.push(`工具列最右邊不是靜音鈕，是${say(keys[0])}（靜音鈕離右邊 ${gap}）`);
-    if (keys.some((e) => e.matches('[href*="/chat"]:not([href*="as="])') && !/返回|回到/.test(e.getAttribute("aria-label") ?? ""))) out.push("工具列上有鈴鐺");
+    if (keys.some((e) => /^通知(?!設定)|鈴鐺/.test(e.getAttribute("aria-label") ?? ""))) out.push("工具列上有鈴鐺");
   }
 
   const text = document.getElementById("root")?.innerText ?? "";
