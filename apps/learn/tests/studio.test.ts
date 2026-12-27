@@ -580,3 +580,13 @@ test("伺服器直接叫 publish()：一張接一張可以；一批很多張只�
   }
   assert.equal(w.one<{ n: number }>("SELECT COUNT(*) AS n FROM undo WHERE label = '一次改了 3 張'").n, 1);
 });
+
+test("區塊可以放照片：只有品牌卡能打開（杜杜龍 2026-12-27）", async () => {
+  const w = await world();
+  const turn = () => w.as("super").post("/studio/courses/c-night/publish", { edits: { "c.blockPhotos": [false, true] } });
+  const no = await turn();
+  assert.equal(no.status, 403);
+  assert.match(no.body.error.message, /品牌卡/);
+  w.env.DB.raw.exec("UPDATE courses SET head = 'brands' WHERE id = 'c-night'; UPDATE versions SET n = n + 1 WHERE k = 'catalog'");
+  assert.equal((await turn()).status, 200);
+});

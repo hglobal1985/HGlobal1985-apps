@@ -28,7 +28,7 @@ export function SettingsSheet({ info, zoom, onZoom, onClose }: { info: LockerInf
   const unbind = useUnbind();
   const why = info.mine ? undefined : "只有主人可以設定";
   const stuck = why ?? (info.fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined);
-  const bound = why ?? (!mine ? "讀取中，請再按一次" : mine.line.locked ? "寰宇創辦人的 LINE 綁定永久不可以改" : mine.line.bound ? undefined : "目前沒有綁定 LINE");
+  const bound = why ?? (!mine ? "讀取中，請再按一次" : mine.line.bound ? undefined : "目前沒有綁定 LINE");
   const now = (k: DefaultFor): LevelChoice | undefined => info.defaults?.[k];
   const say = (k: DefaultFor) => (info.fixed ? levelText(info.fixed).title : now(k) ? levelText(now(k)!.level).title : FOR[k].none);
   return (

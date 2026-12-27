@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
-import { Avatar, Button, Card, EmptyState, ErrorView, Field, flashText, ListRow, Pill, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { Avatar, Button, Card, EmptyState, ErrorView, Field, flashText, ListRow, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { LineBindRow } from "@shared/line.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import { whoText } from "../parts/person-pick.tsx";
@@ -47,9 +47,9 @@ export default function Binds({ total }: { total: number }) {
               line={i < items.length - 1}
               title={x.person.name}
               subtitle={whoText(x.person)}
-              note={`${dayText(twDay(Date.parse(x.at)))}綁的・存了 ${x.files} 個檔案${x.lines > 1 ? `・${x.lines} 個 LINE` : ""}`}
+              note={`${x.locked ? "寰宇創辦人，他同意才解除・" : ""}${dayText(twDay(Date.parse(x.at)))}綁的・存了 ${x.files} 個檔案${x.lines > 1 ? `・${x.lines} 個 LINE` : ""}`}
               leading={<Avatar name={x.person.name} src={x.person.avatar} />}
-              right={x.locked ? <Pill icon="lock-closed" label="永久不可改" /> : <Button size="small" variant="danger" label="解除" loading={busy === x.person.id} disabled={!!busy} onPress={() => void drop(x)} />}
+              right={<Button size="small" variant="danger" label="解除" loading={busy === x.person.id} disabled={!!busy} onPress={() => void drop(x)} />}
             />
           ))}
         </Card>
