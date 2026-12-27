@@ -1,7 +1,7 @@
 /** 靜音鈕和工具列標題的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flipMute, isMuted, PREFS_DEFAULT, type Prefs, readPrefs, withPatch } from "../src/store/prefs-core.ts";
+import { flipMute, isMuted, PREFS_DEFAULT, type Prefs, quietStart, readPrefs, withPatch } from "../src/store/prefs-core.ts";
 import { barFit } from "../src/theme/bar-fit.ts";
 
 const from = (p: Partial<Prefs>): Prefs => ({ ...PREFS_DEFAULT, ...p });
@@ -62,4 +62,14 @@ test("工具列的標題：平常不動；被擠到一個字一行就自己排�
   assert.equal(barFit("Line雲端頻道", 150, 1, false).below, false);
   assert.equal(barFit("這是一個長到要排成好幾行才放得下的課程名稱示範", 170, 1, false).below, false, "16 級字一行十個字、三行放得下");
   assert.equal(barFit("這是一個長到要排成好幾行才放得下的課程名稱示範", 100, 1, false).below, true);
+});
+
+test("每次進來先靜音；按一下回到他原本的樣子，在設定裡關掉的那一項不會被打開；字的大小這些不動", () => {
+  for (const own of [{}, { music: false }, { sound: false }]) {
+    const p = from({ ...own, size: 1.4, simple: true });
+    const once = quietStart(p);
+    assert.deepEqual([now(once), once.size, once.simple], [[false, false], 1.4, true]);
+    // 一直沒按、隔天又進來一次也一樣。
+    assert.deepEqual(now(press(quietStart(once))), now(p));
+  }
 });

@@ -40,21 +40,17 @@ const jobs = [
     ok(await ready(p), "找課沒有畫出來");
     ok(await until(() => p.evaluate(`!(${main})().querySelector("[aria-expanded=true]")`)), "回來沒有全部收起");
   }),
-  () => check("主畫面 App 整個重開：回到上次那一頁、同一個位置，再按上一頁回短影音", async (ok, open) => {
+  () => check("主畫面 App 整個關掉再打開：先看短影音，不回到上次那一頁", async (ok, open) => {
     const { ctx, p } = await open({ icon: true });
     await p.goto(`${base}/find`, { waitUntil: "commit" });
     ok(await ready(p, 600), "找課沒有畫出來");
-    await scrollTo(p, 600);
-    const y = await topOf(p);
     await hide(p);
     await p.close();
     const q = await ctx.newPage();
     await q.goto(`${base}/`);
-    ok(await until(async () => pathOf(q) === "/find", 6000), `沒有回到上次那一頁：${q.url()}`);
-    ok(await ready(q, 600), "沒有畫出來");
-    ok(await until(async () => near(await topOf(q), y)), `原本在 ${y}，回來在 ${await topOf(q)}`);
-    await q.goBack();
-    ok(await until(() => q.evaluate(() => location.pathname === "/" && !!document.querySelector("#stage")?.childElementCount)), "按上一頁沒有回到短影音");
+    ok(await until(() => q.evaluate(() => !!document.querySelector("#stage")?.childElementCount)), "短影音沒有畫出來");
+    await wait(1500);
+    ok(pathOf(q) === "/", `跑到別頁了：${q.url()}`);
   }),
   () => check("離線：看過的頁打得開、點得進去；沒看過的說清楚；連上了自己換新", async (ok, open) => {
     const { ctx, p } = await open();

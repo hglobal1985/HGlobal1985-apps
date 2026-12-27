@@ -16,6 +16,7 @@ async function open(saved: Record<string, string>, top = { content: "" }, bar?: 
     requestAnimationFrame: (f: () => void) => (f(), 1),
     getComputedStyle: () => ({ getPropertyValue: (k: string) => (k === "--strip" ? (on.has("d") ? " #111111" : " #EEEEEE") : "") }),
     localStorage: { getItem: (k: string) => saved[k] ?? null },
+    sessionStorage: { getItem: (k: string) => saved[k] ?? null },
     navigator: { userAgent: "Android", maxTouchPoints: 5 },
     window: globalThis,
     location: { pathname: "/home", search: "" },
@@ -47,9 +48,10 @@ test("手機最上面那一條：畫面還沒畫之前就換成那一款的顏�
 });
 
 test("靜音鈕：背景音樂和按鈕的聲音都關著才是靜音，畫面還沒畫之前就要知道", async () => {
-  const q = async (p: object) => (await open({ "hg:prefs:v1": JSON.stringify(p) })).has("q");
+  const q = async (p: object) => (await open({ "hg:in": "1", "hg:prefs:v1": JSON.stringify(p) })).has("q");
   assert.deepEqual([await q({}), await q({ music: false }), await q({ sound: false }), await q({ music: false, sound: false })], [false, false, false, true]);
-  assert.ok(!(await open({})).has("q"));
+  assert.ok(!(await open({ "hg:in": "1" })).has("q"));
+  assert.ok((await open({})).has("q"), "剛進來的一律先靜音");
 });
 
 test("外框的標題：字放很大、被按鈕擠到剩一點點時，自己排到下面一行；放得下就不動", async () => {

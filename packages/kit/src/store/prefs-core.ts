@@ -25,6 +25,8 @@ export type Prefs = {
   away: readonly string[];
 };
 export const PREFS_KEY = "hg:prefs:v1";
+/** 這次打開 App 已經進來過了（關掉就忘記）；還沒有這一筆的，就是剛進來。apps/app/stage/run/head.ts 也讀它。 */
+export const IN_KEY = "hg:in";
 /** 舊網站的至尊模式偏好；只讀，不刪。 */
 export const OLD_ELDER_KEY = "elder-mode:v1";
 /** 聲音、震動、音樂預設都開（杜杜龍第 7 題選②）。 */
@@ -75,6 +77,8 @@ export function withPatch(old: Prefs, patch: Partial<Prefs>): Prefs {
   const was = loudOf(old);
   return was.length && !loudOf(next).length ? { ...next, back: was } : next;
 }
+/** 每次進來先是靜音（杜杜龍 2026-12-28）；按一下靜音鈕，恢復他原本開著的那幾項。 */
+export const quietStart = (p: Prefs): Prefs => withPatch(p, { music: false, sound: false });
 /** 現在是不是靜音。hasMusic＝真的有背景音樂可以放（後台沒開、這台不能播時，只看按鈕的聲音）。 */
 export const isMuted = (p: Pick<Prefs, Loud>, hasMusic: boolean): boolean => !p.sound && !(p.music && hasMusic);
 /** 按一下靜音鈕要改成什麼。恢復只打開靜音之前還開著的；他自己在設定裡關掉的那一項不會被打開。 */
