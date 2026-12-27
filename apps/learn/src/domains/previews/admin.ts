@@ -4,7 +4,8 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
 import { SHUT_NAME, shutSql } from "../locker/see.ts";
-import { TEXT_EXTS } from "./kinds.ts";
+import { TEXT_EXTS, waitsFor } from "./kinds.ts";
+import { stopsOf } from "./make.ts";
 import { makeSoon } from "./queue.ts";
 
 const MANY = 100;
@@ -12,7 +13,8 @@ const zero = (): DocCount => ({ done: 0, queued: 0, failed: 0 });
 const add = (to: DocCount, state: number, n: number): void => void (to[state === 1 ? "done" : state === -2 ? "failed" : "queued"] += n);
 
 export async function board(c: Ctx): Promise<DocBoard> {
-  const [counts, pics, bad, cat] = await Promise.all([
+  const [stops, counts, pics, bad, cat] = await Promise.all([
+    stopsOf(c),
     rows<{ ext: string; cover: number; text: number; n: number }>(c.db, "SELECT ext, cover, text, COUNT(*) AS n FROM previews WHERE ext <> '' GROUP BY ext, cover, text"),
     rows<{ state: "queued" | "done" | "failed"; n: number }>(c.db, "SELECT state, COUNT(*) AS n FROM pic_texts GROUP BY state"),
     rows<{ hash: string; cover: number; text: number; cover_why: string; text_why: string; lesson: string | null; name: string | null; file: string | null; fname: string | null; shut: number | null }>(
@@ -24,12 +26,19 @@ export async function board(c: Ctx): Promise<DocBoard> {
     ),
     c.catalog(),
   ]);
-  const out: DocBoard = { cover: zero(), text: zero(), pics: zero(), bad: [] };
+  const out: DocBoard = { cover: zero(), text: zero(), pics: zero(), bad: [], held: { n: 0, why: "", only: false } };
+  // 要等開關打開的，和做得了、只是還沒輪到的分開算。
+  const waits = { cover: new Set(waitsFor("cover", !stops.page, !stops.office)), text: new Set(waitsFor("text", !stops.page, !stops.office)) };
+  let free = 0;
   for (const r of counts) {
     add(out.cover, r.cover, r.n);
     if (TEXT_EXTS.includes(r.ext)) add(out.text, r.text, r.n);
+    const left = (["cover", "text"] as const).filter((k) => r[k] === 0 || r[k] === -1);
+    if (left.some((k) => waits[k].has(r.ext))) out.held.n += r.n;
+    if (left.some((k) => !waits[k].has(r.ext))) free += r.n;
   }
   for (const r of pics) out.pics[r.state] += r.n;
+  if (out.held.n) out.held = { n: out.held.n, why: [...new Set([stops.office, stops.page])].filter(Boolean).join("；"), only: !free && !out.pics.queued };
   out.bad = bad.map((r): DocBad => {
     const l = r.lesson ? cat.lessons.get(r.lesson) : undefined;
     const [cover, text] = [r.cover === -2, r.text === -2];

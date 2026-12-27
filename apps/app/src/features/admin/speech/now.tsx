@@ -54,7 +54,7 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
           }}
         />
       ) : null}
-      {going && !b.paid.open ? <Button fullWidth variant="ghost" label="趕時間：需付費" onPress={onPay} /> : null}
+      {going && !b.paid.open ? <Button fullWidth variant="ghost" label="趕時間：需付費" why={b.paid.why || undefined} onPress={onPay} /> : null}
     </Card>
   );
 }
@@ -90,7 +90,7 @@ export function Used({ b }: { b: SpeechBoard }) {
   return (
     <Card gap={14}>
       {line("今天的免費額度", `還可以轉 ${t.left} 分鐘`, `今天轉了 ${t.minutes} 分鐘，${whenText(t.resetsAt)} 重新算`, t.minutes + t.left ? t.minutes / (t.minutes + t.left) : 0)}
-      {line("這個月付費", moneyText(paid.usd), `每月上限 US$${paid.cap}，要先看金額、按同意才會花`, paid.cap ? paid.usd / paid.cap : 0)}
+      {line("這個月付費", moneyText(paid.usd), paid.why ? "現在關著，不會多花錢" : `每月上限 US$${paid.cap}，要先看金額、按同意才會花`, paid.cap ? paid.usd / paid.cap : 0)}
       {paid.open ? (
         <View style={{ gap: sp(6) }}>
           <Text variant="callout">{`正在付費轉 ${paid.open.files} 支：最多 ${moneyText(paid.open.usd)}，已經用 US$${paid.open.usedUsd.toFixed(2)}，到 ${whenText(paid.open.until)} 為止`}</Text>

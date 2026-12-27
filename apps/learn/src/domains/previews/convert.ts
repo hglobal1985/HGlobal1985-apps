@@ -3,9 +3,12 @@
  * 失敗分兩種：這份檔案自己的問題（算一次，兩次就不再試）、服務沒有回應（不算，這一輪先停）。
  */
 import type { Base } from "../../kernel/base.ts";
+import { spendStop } from "../../kernel/spend.ts";
 
 /** 服務現在不能用：這一輪先停，不算檔案失敗。 */
 export class Busy extends Error {}
+/** 轉檔主機關著（後台「雲端花費」）。 */
+export class Shut extends Busy {}
 /** 這份檔案自己的問題。 */
 export class Bad extends Error {}
 /** 檔案沒壞，只是大到轉檔服務來不及轉。 */
@@ -19,6 +22,8 @@ const alive = async (b: Base): Promise<boolean> => (await b.env.CONVERT!.fetch("
 
 export async function convert(b: Base, what: "cover" | "text", ext: string, key: string): Promise<Response> {
   if (!b.env.CONVERT) throw new Busy("轉檔服務沒有開");
+  const stop = await spendStop(b, "box");
+  if (stop) throw new Shut(stop);
   const o = await b.env.MEDIA.get(key);
   if (!o) throw new Gone("檔案不見了");
   const res = await b.env.CONVERT.fetch(`https://convert/${what}?ext=${encodeURIComponent(ext)}&lane=1`, { method: "POST", body: o.body as ReadableStream, headers: { "content-length": String(o.size) } } as RequestInit).catch(() => null);

@@ -8,7 +8,8 @@ import { filesOf } from "../locker/rows.ts";
 import { mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
 import { LOGO_PAGES } from "./find.ts";
-import { readsAs } from "./kinds.ts";
+import { spendStop } from "../../kernel/spend.ts";
+import { readsAs, waitsFor } from "./kinds.ts";
 
 type Head = { ext: string; text: number; pages: number; text_why: string };
 /** 一份檔案每一頁的字；問課程、問 AI 講師也用這一份。hash 是空的＝不是檔案。 */
@@ -21,7 +22,8 @@ export async function docText(b: Base, hash: string | null): Promise<DocText> {
     rows<{ page: number; pic: string; state: string; text: string }>(b.db, "SELECT x.page, x.pic, t.state, t.text FROM preview_pics x JOIN pic_texts t ON t.pic = x.pic WHERE x.hash = ? ORDER BY x.page, x.pos", hash),
   ]);
   if (!h || !readsAs(h.ext)) return none;
-  if (h.text !== 1) return { ...none, state: h.text === -2 ? "failed" : "queued", note: h.text === -2 ? h.text_why : "" };
+  if (h.text === -2) return { ...none, state: "failed", note: h.text_why };
+  if (h.text !== 1) return { ...none, state: waitsFor("text", true, false).includes(h.ext) && (await spendStop(b, "box")) ? "off" : "queued" };
   const on = new Map<string, Set<number>>();
   for (const p of pics) on.set(p.pic, (on.get(p.pic) ?? new Set()).add(p.page));
   const by = new Map<number, string[]>();

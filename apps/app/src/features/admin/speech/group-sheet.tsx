@@ -3,7 +3,7 @@ import { BottomSheet, SheetRow, useSheetDismiss } from "@kit/ui";
 import type { SpeechGroup } from "@shared/speech.ts";
 import { hours, start, stop, type What } from "./part.ts";
 
-type P = { g: SpeechGroup; by: string; onPay: (w: What) => void; onEach: () => void };
+type P = { g: SpeechGroup; by: string; /** 現在不能付費的原因。 */ noPay?: string; onPay: (w: What) => void; onEach: () => void };
 export default function GroupSheet({ onClose, ...p }: P & { onClose: () => void }) {
   return (
     <BottomSheet title={p.g.title} subtitle={`做好 ${p.g.done} 支，一共 ${p.g.n} 支、${hours(p.g.minutes)}`} onClose={onClose}>
@@ -11,7 +11,7 @@ export default function GroupSheet({ onClose, ...p }: P & { onClose: () => void 
     </BottomSheet>
   );
 }
-function Body({ g, by, onPay, onEach }: P) {
+function Body({ g, by, noPay, onPay, onEach }: P) {
   const close = useSheetDismiss();
   const what: What = { by, id: g.id };
   const left = g.n - g.done;
@@ -22,7 +22,7 @@ function Body({ g, by, onPay, onEach }: P) {
       <SheetRow icon="play" title="還沒做的排進去" subtitle={left ? `${left} 支，照免費額度慢慢轉` : undefined} why={why} onPress={does(() => start(what))} />
       <SheetRow icon="ph-arrow-up-bold" title="全部優先轉" subtitle="排到最前面" why={why} onPress={does(() => start(what, { first: true }))} />
       <SheetRow icon="pause" title="先停下來" subtitle="轉好的部分會留著" why={g.busy ? undefined : "現在沒有在排隊的"} onPress={does(() => stop(what))} />
-      <SheetRow icon="cash-outline" title="需付費" subtitle="趕時間：先看最多多少錢，同意才會開始" why={why} onPress={() => close(() => onPay(what))} />
+      <SheetRow icon="cash-outline" title="需付費" subtitle="趕時間：先看最多多少錢，同意才會開始" why={why ?? noPay} onPress={() => close(() => onPay(what))} />
       <SheetRow icon="list" title="看這一組的每一支" chevron onPress={does(onEach)} />
     </>
   );

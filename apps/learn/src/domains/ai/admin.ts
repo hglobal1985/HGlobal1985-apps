@@ -6,6 +6,7 @@ import { row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { ask } from "./ask.ts";
 import { claudeOn, spendMonth } from "./claude.ts";
@@ -66,8 +67,9 @@ export const undoExtra = async (c: Ctx, d: ExtraRow): Promise<void> => void (awa
 
 // ───────────── AI 中心 ─────────────
 export async function aiView(c: Ctx): Promise<AiView> {
-  const [{ value: r, ver }, t, over, spend, perJob] = await Promise.all([
+  const [{ value: r, ver }, off, t, over, spend, perJob] = await Promise.all([
     loadSetting(c, "ai"),
+    spendStop(c, "ai"),
     today(c),
     monthOver(c),
     row<{ total: number; month: number }>(c.db, "SELECT COALESCE(SUM(micro_usd), 0) total, COALESCE(SUM(CASE WHEN month = ? THEN micro_usd END), 0) month FROM ai_spend", spendMonth(c)),
@@ -77,7 +79,7 @@ export async function aiView(c: Ctx): Promise<AiView> {
   return {
     ver, mode: r.mode, effort: r.effort, autoReturn: r.autoReturn, offAt: r.offAt, offWhy: r.offWhy, claudeReady: !!c.env.ANTHROPIC_API_KEY,
     daily: { ...t, free: AI_FREE_DAILY, resumesAt: resumesAt(c) },
-    month: { usd: neuronsUsd(over), capUsd: r.monthUsd },
+    month: { usd: neuronsUsd(over), capUsd: r.monthUsd, off },
     claude: { month: (spend?.month ?? 0) / 1e6, total: (spend?.total ?? 0) / 1e6, free: CLAUDE_FREE_USD },
     jobs: (Object.keys(AI_JOBS) as AiJob[]).map((key) => {
       const j = AI_JOBS[key];

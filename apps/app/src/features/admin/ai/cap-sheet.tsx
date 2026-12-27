@@ -24,10 +24,10 @@ export default function CapSheet({ v, onClose }: { v: AiView; onClose: () => voi
       <Stepper label="每天最多用到" value={daily} min={0} max={AI_DAILY_MAX} step={1000} say={(n) => `${n.toLocaleString("en-US")} 點`} onChange={setDaily} hint="聲音轉文字一分鐘大約 47 點；按中間的數字可以直接打。" />
       <Stepper label="一個月最多多花（美元）" value={month} min={0} max={50} say={(n) => `US$${n}`} onChange={setMonth} hint="每天的加起來到這個數字，這個月就只用免費的。" />
       <View style={{ backgroundColor: day ? c.warningSoft : c.accentSoft, borderRadius: 14, padding: sp(14), gap: 4 }}>
-        <Text bold>{day ? `一天最多可能多花 ${moneyText(day)}` : daily ? "只用免費的，不會多花錢" : "設成 0，全部的 AI 都會先停下來"}</Text>
+        <Text bold>{day && v.month.off ? "現在不會多花錢" : day ? `一天最多可能多花 ${moneyText(day)}` : daily ? "只用免費的，不會多花錢" : "設成 0，全部的 AI 都會先停下來"}</Text>
         {day ? (
           <Text variant="callout">
-            {month ? `一個月最多 ${moneyText(month)}。實際用多少才算多少。` : "但是一個月最多多花設成 0，所以免費的用完還是會停，不會多花錢。"}
+            {v.month.off ? `${v.month.off}；打開以後才會用到這裡的上限。` : month ? `一個月最多 ${moneyText(month)}。實際用多少才算多少。` : "但是一個月最多多花設成 0，所以免費的用完還是會停，不會多花錢。"}
           </Text>
         ) : null}
       </View>

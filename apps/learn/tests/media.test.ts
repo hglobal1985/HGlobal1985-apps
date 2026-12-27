@@ -8,6 +8,7 @@ import { encodePng, imageSize, realImage, shrinkPixels } from "../src/domains/me
 import { muxPlay, muxShotUrl } from "../src/domains/media/mux.ts";
 import { net } from "../src/kernel/net.ts";
 import { readRange } from "../src/domains/media/range.ts";
+import { NoBrowser } from "../src/domains/media/shots.ts";
 import { camera } from "../src/domains/media/stills.ts";
 import { sameStill, stillSec, stillSrc } from "../src/shared.ts";
 import { ORIGIN, type World, world } from "./world.ts";
@@ -231,6 +232,9 @@ test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定�
     await dueStills(job());
     assert.deepEqual(w.one("SELECT still_tries, still_due FROM lessons WHERE id = 'l-n1'"), { still_tries: 5, still_due: null }, "第五次失敗就停");
     w.env.DB.raw.exec("UPDATE lessons SET still_due = '2020-01-01T00:00:00.000Z', still_tries = 0 WHERE id = 'l-n1'");
+    camera.shoot = async () => { throw new NoBrowser("免費時數快用完了"); };
+    assert.equal((await dueStills(job())).note, "抓到 0 張、失敗 0 張");
+    assert.deepEqual(w.one("SELECT still_tries, still_due < '2021' due FROM lessons WHERE id = 'l-n1'"), { still_tries: 0, due: 1 }, "瀏覽器停了不算失敗，留著下次抓");
     camera.shoot = async () => png();
     assert.equal((await dueStills(job())).note, "抓到 1 張、失敗 0 張");
     const l = w.one("SELECT still_key, still_src, still_due FROM lessons WHERE id = 'l-n1'");

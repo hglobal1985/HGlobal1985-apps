@@ -4,10 +4,11 @@
  * ・LINE 來拿圖時還在抓就等一下，最多九秒（實測它等十二秒就放棄）；等不到、抓不到就給教材本來的封面，不會沒有圖。
  * ・YouTube 要用伺服器端的瀏覽器抓，有時整頁卡住：六秒沒好就再開一個一起抓，最多三個，先好的算數。一天最多抓 300 張。
  */
+import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
-import type { Env } from "../../kernel/env.ts";
 import { redirect } from "../../kernel/http.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { isListed } from "../../shared.ts";
 import type { Lesson } from "../catalog/types.ts";
 import { muxShot } from "../media/mux.ts";
@@ -41,11 +42,11 @@ export async function hedge<T>(jobs: (() => Promise<T>)[], gapMs: number): Promi
 }
 /** 測試換成假的。 */
 export const lens = {
-  shoot: async (env: Env, m: NonNullable<Lesson["media"]>, sec: number): Promise<Uint8Array | null> => {
-    if (m.type === "mux") return muxShot(env, m.ref, sec, 1200);
+  shoot: async (b: Base, m: NonNullable<Lesson["media"]>, sec: number): Promise<Uint8Array | null> => {
+    if (m.type === "mux") return muxShot(b.env, m.ref, sec, 1200);
     const open: Shooter[] = [];
     const one = async () => {
-      const s = new Shooter(env);
+      const s = new Shooter(b);
       open.push(s);
       const bytes = (await s.youtube(m.ref, { at: sec }))[0]?.bytes;
       if (!bytes) throw new Error("沒有拿到畫面");
@@ -73,13 +74,14 @@ export async function takeFrame(c: Ctx, l: Lesson, start: number, sec: number | 
     if (now - old.at < (old.state === "fail" ? FAIL_MS : WORK_MS)) return null;
   }
   if (m.type === "youtube" && ((await row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM reel_frames WHERE at > ? AND src LIKE 'youtube:%'", now - 86_400_000))?.n ?? 0) >= DAY_MAX) return null;
+  if (m.type === "youtube" && (await spendStop(c, "browser"))) return null;
   const at = sec !== null && sec >= start && sec <= start + len + 1 ? sec : start + len / 2;
   const mine = old
     ? await run(c.db, "UPDATE reel_frames SET sec = ?, src = ?, state = 'work', at = ? WHERE lesson_id = ? AND start = ? AND at = ? AND state = ?", at, src, now, l.id, start, old.at, old.state)
     : await run(c.db, "INSERT OR IGNORE INTO reel_frames (lesson_id, start, sec, src, state, at) VALUES (?, ?, ?, ?, 'work', ?)", l.id, start, at, src, now);
   if (!mine) return null;
   try {
-    const bytes = await lens.shoot(c.env, m, at);
+    const bytes = await lens.shoot(c, m, at);
     if (!bytes) throw new Error("沒有拿到畫面");
     const key = `reel/frame/${l.id}-${start}-${now.toString(36)}.jpg`;
     await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });

@@ -30,6 +30,7 @@ export default function DocPages({ at, title, path, first = 1, onOpen }: DocPage
   if (!d) return <ErrorView compact fail={fail!} onRetry={reload} />;
   const open = onOpen ? <Button variant="secondary" icon="ph-file-text-fill" label="打開檔案" onPress={onOpen} /> : undefined;
   if (d.state === "queued") return <EmptyState compact icon="ph-file-text" title="正在讀這份文件的字" body="剛上傳的檔案，系統會在背景讀好每一頁，通常十幾分鐘內完成。" action={open} />;
+  if (d.state === "off") return <EmptyState compact icon="ph-file-text" title="還沒讀這份文件的字" body="讀文件的功能現在先關著，打開以後會自動補上。" action={open} />;
   if (d.state === "failed") return <EmptyState compact icon="ph-file-text" title="系統讀不出這份文件的字" body={`${d.note || "試了兩次都沒有成功"}。${open ? "你可以自己打開看看。" : ""}`} action={open} />;
   if (d.state === "none" || !d.pages.length) return <EmptyState compact icon="ph-file-text" title="這份文件裡沒有字" body="可能整份都是照片或圖形。" action={open} />;
   return <Reader d={d} at={at} title={title} path={path} first={first} onOpen={onOpen} />;

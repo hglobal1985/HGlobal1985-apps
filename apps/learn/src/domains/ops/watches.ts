@@ -4,7 +4,7 @@ import type { Watch } from "../../kernel/sources.ts";
 import { daysAgo, SPEED_KINDS, type SpeedKind, speedAt, speedState, twDay } from "../../shared.ts";
 import { appsDown } from "./apps.ts";
 import { backupLate } from "./backup/page.ts";
-import { askGuard } from "./cost.ts";
+import { askGuard } from "../../kernel/spend.ts";
 import { errorSpike } from "./errors.ts";
 import { speedBoxes } from "./speed.ts";
 import { cronStates, jobStates } from "./work.ts";

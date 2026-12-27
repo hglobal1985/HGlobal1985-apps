@@ -8,11 +8,12 @@ import type { Base } from "../../kernel/base.ts";
 import { row, rows, run, write } from "../../kernel/db.ts";
 import { HttpError, randomText } from "../../kernel/http.ts";
 import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { AiStopped, hasRoom } from "../ai/gate.ts";
 import { putBlob, setThumb } from "../files/blobs.ts";
 import { FRAME_SEC, frameAt } from "../media/frame.ts";
 import { imageSize } from "../media/image.ts";
-import { Shooter } from "../media/shots.ts";
+import { NoBrowser, Shooter } from "../media/shots.ts";
 import { dropFiles } from "../media/store.ts";
 import { MAX_BYTES, readTwice } from "../media/thumbs.ts";
 import { findVideo, saveMedia } from "../media/videos.ts";
@@ -33,7 +34,7 @@ type Row = {
 };
 /** 正在補的這一個：影片抓到的畫面留著，看日期的時候不用再抓一次。 */
 type Work = Row & { frame?: ArrayBuffer | null };
-type Tools = { shooter: Shooter; shots: number; /** 今天還有 AI 額度。 */ ai: boolean };
+type Tools = { shooter: Shooter; shots: number; /** 雲端瀏覽器先停了。 */ shut: boolean; /** 今天還有 AI 額度。 */ ai: boolean };
 /** 測試換成假的。 */
 export const camera = { page: (s: Shooter, url: string): Promise<ArrayBuffer> => s.page(url) };
 
@@ -139,11 +140,16 @@ async function one(j: Job, r: Work, t: Tools): Promise<string> {
       later += s;
       continue;
     }
+    // 網頁的標題已經拿過、只差拍照的，等可以拍了再來，不要每十分鐘都去讀一次別人的網頁。
+    if (s === "p" && t.shut && j.ms - Date.parse(r.created_at) > 3_600_000) {
+      later += s;
+      continue;
+    }
     try {
       await STEPS[s]?.(j, r, t);
     } catch (e) {
       // 今天的 AI 額度用完、這一輪拍夠了：不是失敗，之後再補。
-      if (e instanceof AiStopped || e instanceof Later) later += s;
+      if (e instanceof AiStopped || e instanceof Later || e instanceof NoBrowser) later += s;
       else (bad += s), console.error("補雲端檔案的資料：", s, r.id, e instanceof Error ? e.message : e);
     }
   }
@@ -160,7 +166,8 @@ export async function fill(j: Job, p: { owner?: string } | null): Promise<JobOut
     p?.owner ?? null,
   );
   if (!list.length) return;
-  const t: Tools = { shooter: new Shooter(j.env), shots: SHOTS, ai: list.some((r) => r.todo.includes("d")) && (await hasRoom(j, 90)) };
+  const shut = !!(await spendStop(j, "browser"));
+  const t: Tools = { shooter: new Shooter(j), shots: shut ? 0 : SHOTS, shut, ai: list.some((r) => r.todo.includes("d")) && (await hasRoom(j, 90)) };
   let done = 0;
   try {
     for (const r of list) {

@@ -7,6 +7,7 @@ import { row, rows, run } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { pausedBy } from "../../kernel/guard.ts";
 import { enqueue } from "../../kernel/jobs.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { hasRoom, limits, modelFor, monthOver, resumesAt, usageDay } from "../ai/gate.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { type Lock, SHUT_NAME, isShut } from "../locker/see.ts";
@@ -74,7 +75,7 @@ export async function board(c: Ctx): Promise<SpeechBoard> {
   return {
     counts, leftMinutes, days: day > 0 ? Math.ceil(leftMinutes / day) : 0, running, on: set.on,
     today: { minutes: Math.round((used?.mine ?? 0) / each), left: Math.max(0, Math.floor((cap - (used?.all ?? 0)) / each)), resetsAt: resumesAt(c) },
-    paid: { usd: neuronsUsd(over), cap: (await c.settings("ai")).monthUsd, open: grant },
+    paid: { usd: neuronsUsd(over), cap: (await c.settings("ai")).monthUsd, open: grant, why: await spendStop(c, "ai") },
     polish: { left: rough?.n ?? 0, usd: Math.round(spent / 10_000) / 100, cap: set.polishUsd, why },
     held: held ? "用量保全正在暫停背景工作，恢復後會自動接著轉" : !set.on ? "整批轉文字的總開關關著（會員自己的檔案照常轉）" : room ? "" : batchRest(set, c.ms),
   };

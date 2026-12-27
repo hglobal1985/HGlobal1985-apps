@@ -39,7 +39,7 @@ export function DayUse({ v }: { v: AiView }) {
         <View style={{ height: 1, backgroundColor: c.border }} />
         <Text variant="callout">
           {`Cloudflare 每天免費 ${num(free)} 點，`}
-          {cap <= free ? <Text variant="callout" bold tone="success">{"上限在免費以內，不會多花錢"}</Text> : <Text variant="callout" bold>{`超過的要付錢：一天最多 ${moneyText(extraUsd(cap))}，一個月最多 ${moneyText(v.month.capUsd)}`}</Text>}
+          {cap <= free ? <Text variant="callout" bold tone="success">{"上限在免費以內，不會多花錢"}</Text> : v.month.off ? <Text variant="callout" bold tone="success">{"用完就停，不會多花錢"}</Text> : <Text variant="callout" bold>{`超過的要付錢：一天最多 ${moneyText(extraUsd(cap))}，一個月最多 ${moneyText(v.month.capUsd)}`}</Text>}
           {v.month.usd > 0 ? `。這個月已經多花 ${moneyText(v.month.usd)}` : ""}
         </Text>
         <Button fullWidth variant="secondary" icon="options-outline" label="改每天的上限" onPress={() => setOpen(true)} />

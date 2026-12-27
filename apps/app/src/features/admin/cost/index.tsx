@@ -1,4 +1,4 @@
-/** 雲端花費：這一期多花了多少、每天花在哪、每一種服務用掉幾成；自動暫停了可以在這裡恢復。 */
+/** 雲端花費：這一期多花了多少、會多花錢的開關、每天花在哪、每一種服務用掉幾成；自動暫停了可以在這裡恢復。 */
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
@@ -11,6 +11,7 @@ import { Daily } from "./daily.tsx";
 import { Databases, Items, Others } from "./items.tsx";
 import { COST, short } from "./part.ts";
 import { Setup } from "./setup.tsx";
+import { Spend } from "./spend.tsx";
 
 export default function Cost() {
   const { sp } = useTheme();
@@ -26,6 +27,7 @@ export default function Cost() {
       <View style={{ flexDirection: two ? "row" : "column", gap: sp(18), alignItems: two ? "flex-start" : "stretch" }}>
         <View style={col}>
           {some ? <Big p={data} /> : null}
+          <Spend items={data.items} />
           {some ? <Daily p={data} /> : null}
           <Databases list={data.dbs} />
           <Setup p={data} />

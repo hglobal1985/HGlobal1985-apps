@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lens, pickBatch, tickPicks } from "../src/domains/media/pick.ts";
+import { NoBrowser } from "../src/domains/media/shots.ts";
 import { best, dropBlank, marksOf, personMark, sampleTimes, totalOf } from "../src/domains/media/score.ts";
 import { encodePng } from "../src/domains/media/image.ts";
 import { dueStills, camera } from "../src/domains/media/stills.ts";
@@ -120,6 +121,17 @@ test("YouTube 連續失敗兩支就休息；AI 額度用完就停，不算那一
   await w.drain(true);
   assert.equal(w.one<any>("SELECT COUNT(*) n FROM cover_picks WHERE status = 'fail' AND note = 'YouTube 擋住了'").n, 2);
   assert.ok((await board(w)).restUntil);
+  // 雲端瀏覽器停了（免費時數快用完）：留在排隊的地方，不算失敗。
+  const before = w.one<any>("SELECT COUNT(*) n FROM cover_picks WHERE status = 'wait'").n;
+  assert.ok(before);
+  const [grab, seen] = [lens.grab, shots.length];
+  lens.grab = async () => { throw new NoBrowser("免費時數快用完了"); };
+  w.env.DB.raw.exec("UPDATE cover_picks SET at = '2020-01-01T00:00:00.000Z' WHERE status = 'fail'");
+  assert.match(await pickBatch(job(w)), /快用完了/);
+  assert.equal(w.one<any>("SELECT COUNT(*) n FROM cover_picks WHERE status = 'wait'").n, before);
+  w.env.DB.raw.exec("UPDATE cover_picks SET at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE status = 'fail'");
+  lens.grab = grab;
+  assert.equal(shots.length, seen);
   const n = shots.length;
   await pickBatch(job(w));
   assert.equal(shots.filter((x) => x.startsWith("lesson:")).length, n, "休息的時候不碰 YouTube");

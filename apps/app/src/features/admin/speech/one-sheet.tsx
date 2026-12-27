@@ -12,7 +12,7 @@ import { again, BASE, start, stateText, stop, type What } from "./part.ts";
 
 const Changes = lazyPart(() => import("./changes"));
 const busyOf = (r: SpeechRow): boolean => r.state === "queued" || r.state === "work" || r.state === "wait";
-export default function OneSheet({ row, onPay, onClose }: { row: SpeechRow; onPay: (w: What) => void; onClose: () => void }) {
+export default function OneSheet({ row, noPay, onPay, onClose }: { row: SpeechRow; /** 現在不能付費的原因。 */ noPay?: string; onPay: (w: What) => void; onClose: () => void }) {
   const { sp } = useTheme();
   const at = `${BASE}/one?src=${encodeURIComponent(row.src)}`;
   const { data: d, loading } = useApi<SpeechDetail>(row.state === "none" ? null : at, { fresh: 0, poll: busyOf(row) ? 15 : undefined });
@@ -43,12 +43,12 @@ export default function OneSheet({ row, onPay, onClose }: { row: SpeechRow; onPa
           onChange={setTab}
         />
       ) : null}
-      {loading && row.state !== "none" ? <SkeletonRows count={2} /> : tab === "do" || !some ? <Acts r={r} d={d} onPay={onPay} /> : tab === "text" ? <Content d={d} at={at} /> : <Changes d={d} />}
+      {loading && row.state !== "none" ? <SkeletonRows count={2} /> : tab === "do" || !some ? <Acts r={r} d={d} noPay={noPay} onPay={onPay} /> : tab === "text" ? <Content d={d} at={at} /> : <Changes d={d} />}
     </BottomSheet>
   );
 }
 
-function Acts({ r, d, onPay }: { r: SpeechRow; d: SpeechDetail | undefined; onPay: (w: What) => void }) {
+function Acts({ r, d, noPay, onPay }: { r: SpeechRow; d: SpeechDetail | undefined; noPay?: string; onPay: (w: What) => void }) {
   const close = useSheetDismiss();
   const [sent, setSent] = useState<number | null>(null);
   const what: What = { src: [r.src] };
@@ -99,7 +99,7 @@ function Acts({ r, d, onPay }: { r: SpeechRow; d: SpeechDetail | undefined; onPa
       {!busy && !done ? <SheetRow icon="play" title={r.ready ? "接著轉" : "開始轉"} subtitle="照順序排隊，用免費額度" onPress={does(() => start(what))} /> : null}
       {!done ? <SheetRow icon="ph-arrow-up-bold" title="優先轉" subtitle="排到最前面" why={busy && r.first ? "已經在最前面了" : undefined} onPress={does(() => start(what, { first: true }))} /> : null}
       {busy ? <SheetRow icon="pause" title="先停下來" subtitle="轉好的部分會留著" onPress={does(() => stop(what))} /> : null}
-      {!done ? <SheetRow icon="cash-outline" title="需付費" subtitle="趕時間：先看最多多少錢，同意才會開始" onPress={() => close(() => onPay(what))} /> : null}
+      {!done ? <SheetRow icon="cash-outline" title="需付費" subtitle="趕時間：先看最多多少錢，同意才會開始" why={noPay} onPress={() => close(() => onPay(what))} /> : null}
       {!done && r.src.startsWith("yt:") ? <SheetRow icon="ph-device-mobile-bold" title="從手機選這支影片，只傳聲音" subtitle="YouTube 拿不到聲音時用；影片不會上傳" onPress={() => void give()} /> : null}
       {r.path ? <SheetRow icon="open-outline" title="打開這一筆" href={r.path} chevron /> : null}
       {done ? <SheetRow icon="refresh-outline" title="從頭再轉一次" subtitle="現在的字會換成新轉出來的" onPress={() => void redo()} /> : null}

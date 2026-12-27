@@ -107,6 +107,20 @@ test("沒有執行的退回來、逾時的不退；同一件最多再試三次�
   assert.equal(w.used().neurons, 10_000);
 });
 
+const openAi = async (w: Awaited<ReturnType<typeof aiWorld>>) => void assert.equal((await w.as("super").put("/admin/settings/spend", { change: { ai: true } })).status, 200);
+test("免費額度以外的 AI 預設關著：上限調得再高，也停在每天免費的那些；打開才會超過", async () => {
+  const w = await aiWorld(() => ({ response: "好" }));
+  await set(w, { daily: 20_000 }, { day: 0.11, month: 5 });
+  w.env.DB.raw.exec(`INSERT INTO ai_usage (day, neurons) VALUES ('${new Date().toISOString().slice(0, 10)}', 9900)`);
+  const one = { ...words, work: { input: 10_000 } }; // 267 點
+  await assert.rejects(runAi(w.job(), one), AiStopped);
+  assert.equal(w.used().neurons, 9900);
+  assert.match((await w.as("super").get("/admin/ai")).body.month.off, /關著/);
+  await openAi(w);
+  await runAi(w.job(), one);
+  assert.ok(w.used().neurons > 10_000);
+  assert.equal((await w.as("super").get("/admin/ai")).body.month.off, "");
+});
 test("付費同意：免費用完才會用到，加起來不超過同意的金額，用到就停", async () => {
   const w = await aiWorld(() => ({ response: "好" }));
   const day = new Date().toISOString().slice(0, 10);
@@ -114,6 +128,8 @@ test("付費同意：免費用完才會用到，加起來不超過同意的金�
     INSERT INTO ai_grants (id, by_id, status, files, minutes, max_neurons, created_at, approved_at, until_at) VALUES ('g1', 'super', 'active', 1, 10, 600, '', '2026-01-01', '2099-01-01');
     INSERT INTO ai_grant_items (item, grant_id) VALUES ('tr:a', 'g1');`);
   const one = { ...words, work: { input: 10_000 } }; // 267 點
+  await assert.rejects(runAi(w.job(), { ...one, paidItem: "tr:a" }), AiStopped, "「免費額度以外的 AI」預設關著：同意過的也不用");
+  await openAi(w);
   await assert.rejects(runAi(w.job(), { ...one, paidItem: "tr:別的檔案" }), AiStopped);
   await runAi(w.job(), { ...one, paidItem: "tr:a" });
   await runAi(w.job(), { ...one, paidItem: "tr:a" });

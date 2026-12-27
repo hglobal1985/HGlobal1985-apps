@@ -3,12 +3,13 @@
  * 1. 先照「最多會用到多少」預扣，用一句有條件的 UPDATE 完成，扣成功才呼叫：同時跑很多件也不會一起衝過上限。
  * 2. 做完照實際用量修正；確定沒有執行的退回，不確定的（逾時、斷線）當成用掉了，不退。
  * 3. 讀不到上限、讀不到今天的用量、寫不進去：一律停，不放行。
- * 4. 超過免費額度的錢只有兩種來源：杜杜龍調高每日上限（另有每月上限），或他看過金額同意的那一次（ai_grants）。
+ * 4. 超過免費額度的錢：先要後台「雲端花費」的開關打開（預設關著），再來才是杜杜龍調高的每日上限（另有每月上限），或他看過金額同意的那一次（ai_grants）。
  */
 import { AI_FREE_DAILY, AI_JOBS, AI_USD_PER_1000, type AiJob, type AiWork, aiModel, neuronsOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { row, run, st, write } from "../../kernel/db.ts";
 import { logError } from "../../kernel/log.ts";
+import { spendStop } from "../../kernel/spend.ts";
 
 /** 同一件工作失敗後最多再試幾次。 */
 export const RETRIES = 3;
@@ -59,11 +60,12 @@ const MONTH_OVER = `(SELECT COALESCE(SUM(MAX(0, m.neurons + m.paid - ${AI_FREE_D
 export const monthOver = async (b: Base): Promise<number> =>
   (await row<{ n: number }>(b.db, `SELECT COALESCE(SUM(MAX(0, neurons + paid - ${AI_FREE_DAILY})), 0) n FROM ai_usage WHERE day >= ? AND day <= ?`, `${usageDay(b).slice(0, 7)}-01`, usageDay(b)))?.n ?? 0;
 
-export type Limits = { daily: number; month: number };
+/** month＝這個月最多可以超過免費額度幾點；pay＝可以用他同意付費的那一份。 */
+export type Limits = { daily: number; month: number; pay: boolean };
 export async function limits(b: Base): Promise<Limits> {
   try {
-    const r = await b.settings("ai");
-    return { daily: r.daily, month: Math.floor((r.monthUsd / AI_USD_PER_1000) * 1000) };
+    const [r, stop] = await Promise.all([b.settings("ai"), spendStop(b, "ai")]);
+    return { daily: r.daily, month: stop ? 0 : Math.floor((r.monthUsd / AI_USD_PER_1000) * 1000), pay: !stop };
   } catch (e) {
     b.after(logError(b, "ai limits", e), "記錄錯誤");
     throw new AiStopped(UNREADABLE, "unreadable");
@@ -102,7 +104,7 @@ async function reserve(b: Base, o: AiRun, est: number, lim: Limits): Promise<Hol
   // 連一件小工作都放不下＝今天用完了；只是這件特別大、放不下的不算。
   // 只是用到它自己那幾成（share）的也不算：別的功能還有額度可以用。
   if (used + Math.min(est, 300) > lim.daily) await mark(b, day, "full_at");
-  const paid = o.paidItem ? await reserveGrant(b, o.paidItem, est) : null;
+  const paid = o.paidItem && lim.pay ? await reserveGrant(b, o.paidItem, est) : null;
   if (!paid) throw new AiStopped(WAIT_TEXT, "quota");
   await run(b.db, "UPDATE ai_usage SET paid = paid + ? WHERE day = ?", est, day);
   return { day, est, grant: paid };

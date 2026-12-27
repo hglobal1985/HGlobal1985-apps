@@ -70,7 +70,8 @@ export type AiView = {
   offWhy: string;
   claudeReady: boolean;
   daily: { cap: number; used: number; paid: number; free: number; full: boolean; /** 讀不到額度＝全部停下來。 */ readable: boolean; resumesAt: string };
-  month: { usd: number; capUsd: number };
+  /** off＝免費額度以外的 AI 關著的原因（空白＝打開了）：關著就不會多花錢，上限是打開以後才用到。 */
+  month: { usd: number; capUsd: number; off: string };
   claude: { month: number; total: number; free: number };
   /** now＝現在實際用的模型名稱；model＝選的 Cloudflare 模型；today＝今天做了幾次、用掉幾點。 */
   jobs: { key: AiJob; label: string; desc: string; now: string; model: string; claude: boolean; choices: { id: string; name: string; note: string }[]; today: { n: number; neurons: number } }[];

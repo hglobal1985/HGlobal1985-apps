@@ -7,11 +7,12 @@ import type { Base } from "../../kernel/base.ts";
 import { row, rows, run } from "../../kernel/db.ts";
 import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { setThumb } from "../files/blobs.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { NoBrowser, Shooter } from "../media/shots.ts";
 import { Busy, Gone } from "./convert.ts";
 import { type File, draw } from "./cover.ts";
 import { fillPages } from "./find.ts";
-import { OFFICE_EXTS, PAGE_EXTS, type Way, wayOf } from "./kinds.ts";
+import { OFFICE_EXTS, PAGE_EXTS, type Way, waitsFor, wayOf } from "./kinds.ts";
 import { type Did, readPics } from "./pics.ts";
 import { makeSoon, wantPreview } from "./queue.ts";
 import { readDoc } from "./read.ts";
@@ -26,12 +27,21 @@ const RETRY_MS = 10 * 60_000;
 const USED = "(EXISTS (SELECT 1 FROM attachments a WHERE a.hash = p.hash) OR EXISTS (SELECT 1 FROM locker_files f WHERE f.hash = p.hash AND f.deleted_at IS NULL))";
 type Row = File & { tried: number };
 type What = "cover" | "text";
-const waiting = (b: Base, what: What, limit: number): Promise<Row[]> =>
+/** 停下來的原因（空白＝可以用）：page＝雲端瀏覽器、office＝轉檔服務。 */
+export type Stops = { page: string; office: string };
+export const stopsOf = async (b: Base): Promise<Stops> => {
+  const [page, office] = await Promise.all([spendStop(b, "browser"), spendStop(b, "box")]);
+  return { page: b.env.BROWSER ? page : "雲端瀏覽器現在沒有回應", office };
+};
+/** 現在做不了、要等的那幾種檔案。 */
+const held = (what: What, s: Stops): string => JSON.stringify(waitsFor(what, !s.page, !s.office));
+const waiting = (b: Base, what: What, s: Stops): Promise<Row[]> =>
   rows<Row>(
     b.db,
     `SELECT p.hash, p.ext, -p.${what} AS tried, b.key, b.bytes, b.type FROM previews p JOIN blobs b ON b.hash = p.hash
-     WHERE p.${what} IN (0, -1) AND (p.${what} = 0 OR p.tried_at IS NULL OR p.tried_at < ?1) AND ${USED} ORDER BY p.at DESC LIMIT ?2`,
-    iso(b.ms - RETRY_MS), limit,
+     WHERE p.${what} IN (0, -1) AND (p.${what} = 0 OR p.tried_at IS NULL OR p.tried_at < ?1) AND ${USED}
+       AND p.ext NOT IN (SELECT value FROM json_each(?2)) ORDER BY p.at DESC LIMIT ${BATCH}`,
+    iso(b.ms - RETRY_MS), held(what, s),
   );
 /** 今天各做了幾份。 */
 async function usedToday(b: Base): Promise<typeof DAY> {
@@ -57,21 +67,21 @@ async function attempt(j: Job, what: What, r: Row, go: () => Promise<void>): Pro
   }
 }
 
-async function covers(j: Job, left: typeof DAY): Promise<Did> {
+async function covers(j: Job, left: typeof DAY, stops: Stops): Promise<Did> {
   const out: Did = { done: 0, bad: 0, more: false, why: "" };
   // 已經有縮圖的不用做：雲端檔案的照片、影片自己會做，舊網站搬過來的也有。
   await run(j.db, "UPDATE previews SET cover = 1, cover_why = '' WHERE cover IN (0, -1) AND EXISTS (SELECT 1 FROM blobs b WHERE b.hash = previews.hash AND b.thumb_key IS NOT NULL)");
-  const list = await waiting(j, "cover", BATCH);
+  const list = await waiting(j, "cover", stops);
   if (!list.length) return out;
-  const shooter = new Shooter(j.env);
+  const shooter = new Shooter(j);
   /** 這一輪沒有回應的服務。 */
-  const off = new Set<Way>(j.env.BROWSER ? [] : ["page"]);
+  const off = new Set<Way>((["page", "office"] as const).filter((x) => stops[x]));
   try {
     for (const r of list) {
       if (j.left() < 180_000) return { ...out, more: true };
-      const way = wayOf(r.ext, r.bytes, r.tried, left.page > 0 && !off.has("page"));
+      const way = wayOf(r.ext, r.bytes, r.tried, left.page > 0 && !off.has("page"), !off.has("office"));
       if (!way || off.has(way) || (way === "office" && left.office <= 0)) {
-        out.why ||= off.size ? "雲端瀏覽器或轉檔服務現在沒有回應" : "今天的份數做完了，明天接著做";
+        out.why ||= off.size ? stops.page || stops.office || "雲端瀏覽器或轉檔服務現在沒有回應" : "今天的份數做完了，明天接著做";
         continue;
       }
       await j.guard();
@@ -89,16 +99,16 @@ async function covers(j: Job, left: typeof DAY): Promise<Did> {
   }
   return { ...out, more: list.length === BATCH && out.done > 0 };
 }
-async function texts(j: Job, left: typeof DAY): Promise<Did> {
+async function texts(j: Job, left: typeof DAY, stops: Stops): Promise<Did> {
   const out: Did = { done: 0, bad: 0, more: false, why: "" };
-  const list = await waiting(j, "text", BATCH);
+  const list = await waiting(j, "text", stops);
   for (const r of list) {
     if (j.left() < 180_000) return { ...out, more: true };
     if (left.office <= 0) return { ...out, why: "今天的份數做完了，明天接著做" };
     await j.guard();
     left.office--;
     const did = await attempt(j, "text", r, async () => void (await readDoc(j, r)));
-    if (did === "busy") return { ...out, why: "轉檔服務現在沒有回應" };
+    if (did === "busy") return { ...out, why: stops.office || "轉檔服務現在沒有回應" };
     out[did === "ok" ? "done" : "bad"]++;
   }
   return { ...out, more: list.length === BATCH && out.done > 0 };
@@ -106,18 +116,21 @@ async function texts(j: Job, left: typeof DAY): Promise<Did> {
 
 const say = (what: string, d: Did, unit: string): string => (d.done || d.bad ? `${what} ${d.done} ${unit}${d.bad ? `（沒成功 ${d.bad}）` : ""}` : "");
 export async function make(j: Job): Promise<JobOut> {
-  const left = await usedToday(j);
-  const [a, b, c] = [await covers(j, left), await texts(j, left), await readPics(j)];
+  const [left, stops] = await Promise.all([usedToday(j), stopsOf(j)]);
+  const [a, b, c] = [await covers(j, left, stops), await texts(j, left, stops), await readPics(j)];
   const f = await fillPages(j);
   const note = [say("封面", a, "份"), say("文字", b, "份"), say("插圖", c, "張"), a.why || b.why || c.why].filter(Boolean).join("、");
   return a.more || b.more || c.more || f.more ? { again: 2, note } : { note: note || "都做好了" };
 }
 
-/** 每十分鐘：還有沒做的就叫醒它；沒事做的時候只看一眼。 */
+/** 每十分鐘：還有做得了的就叫醒它；沒事做的時候只看一眼。 */
 export async function tick(b: Base): Promise<{ note: string }> {
+  const s = await stopsOf(b);
+  const some = (what: What, n: number): string => `EXISTS (SELECT 1 FROM previews WHERE ${what} IN (0, -1) AND ext NOT IN (SELECT value FROM json_each(?${n})))`;
   const r = await row<{ n: number }>(
     b.db,
-    "SELECT EXISTS (SELECT 1 FROM previews WHERE cover IN (0, -1)) OR EXISTS (SELECT 1 FROM previews WHERE text IN (0, -1)) OR EXISTS (SELECT 1 FROM pic_texts WHERE state = 'queued') OR EXISTS (SELECT 1 FROM preview_pages WHERE find_id = 0) AS n",
+    `SELECT ${some("cover", 1)} OR ${some("text", 2)} OR EXISTS (SELECT 1 FROM pic_texts WHERE state = 'queued') OR EXISTS (SELECT 1 FROM preview_pages WHERE find_id = 0) AS n`,
+    held("cover", s), held("text", s),
   );
   if (r?.n) await makeSoon(b, 0);
   return { note: "" };

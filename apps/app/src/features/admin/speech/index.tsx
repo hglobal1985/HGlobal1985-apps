@@ -55,8 +55,8 @@ export default function SpeechPage() {
           }
         />
       )}
-      {one ? <OneSheet row={one} onPay={setPay} onClose={() => setOne(null)} /> : null}
-      {group ? <GroupSheet {...group} onPay={setPay} onEach={() => (setTab("one"), setOnly({ by: group.by, id: group.g.id, title: group.g.title }))} onClose={() => setGroup(null)} /> : null}
+      {one ? <OneSheet row={one} noPay={b?.paid.why || undefined} onPay={setPay} onClose={() => setOne(null)} /> : null}
+      {group ? <GroupSheet {...group} noPay={b?.paid.why || undefined} onPay={setPay} onEach={() => (setTab("one"), setOnly({ by: group.by, id: group.g.id, title: group.g.title }))} onClose={() => setGroup(null)} /> : null}
       {pay ? <PaySheet what={pay} b={b} onClose={() => setPay(null)} /> : null}
     </AdminScreen>
   );

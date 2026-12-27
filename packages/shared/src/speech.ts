@@ -139,8 +139,8 @@ export type SpeechBoard = {
   on: boolean;
   /** 今天轉了幾分鐘、免費額度今天還可以轉幾分鐘、什麼時候重新開始算。 */
   today: { minutes: number; left: number; resetsAt: string };
-  /** 會花錢的那一份：這個月用了幾美元、上限。 */
-  paid: { usd: number; cap: number; open: SpeechGrant | null };
+  /** 會花錢的那一份：這個月用了幾美元、上限；why＝現在不能付費的原因。 */
+  paid: { usd: number; cap: number; open: SpeechGrant | null; why: string };
   /** 請 Claude 校稿：還有幾分鐘沒校、這個月用了幾美元、為什麼現在沒有在校。 */
   polish: { left: number; usd: number; cap: number; why: string };
   /** 停下來的原因：用量保全、額度用完、總開關關著。空白＝正常。 */

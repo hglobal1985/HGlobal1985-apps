@@ -14,8 +14,8 @@ export const hasPages = (kind: string): boolean => (DOC_KINDS as readonly string
 /** 一頁：頁面上的字、插圖上讀出來的字。 */
 export type DocPage = { n: number; text: string; pics: string[] };
 export type DocText = {
-  /** none＝這種檔案沒有字可以讀。 */
-  state: "none" | "queued" | "done" | "failed";
+  /** none＝這種檔案沒有字可以讀；off＝轉檔主機關著，打開以後才會讀。 */
+  state: "none" | "queued" | "off" | "done" | "failed";
   /** 一共幾頁。 */
   total: number;
   /** 還有幾張插圖排隊等 AI 讀。 */
@@ -36,6 +36,8 @@ export type DocBoard = {
   pics: DocCount;
   /** 做了兩次都沒成的。 */
   bad: DocBad[];
+  /** 要等開關打開的：幾份、為什麼；做得了的都做好了，只剩這些＝only。 */
+  held: { n: number; why: string; only: boolean };
 };
 export type DocCount = { done: number; queued: number; failed: number };
 export type DocBad = { hash: string; name: string; what: ("cover" | "text")[]; why: string; path: string };

@@ -29,15 +29,15 @@ export type Way = "page" | "office" | "apple" | "video" | "image";
 const PAGE_MAX = 30 * 1024 * 1024;
 /**
  * 做封面的先後：雲端瀏覽器（最像原本的樣子）和轉檔服務，一種不行下次換另一種；其他的只有一種方法。
- * tried＝已經失敗幾次；browser＝今天還能不能用雲端瀏覽器。回 null＝現在沒有辦法做，之後再說。
+ * tried＝已經失敗幾次；browser、box＝現在能不能用雲端瀏覽器、轉檔服務。回 null＝現在沒有辦法做，之後再說。
  */
-export function wayOf(ext: string, bytes: number, tried: number, browser = true): Way | null {
+export function wayOf(ext: string, bytes: number, tried: number, browser = true, box = true): Way | null {
   if (VIDEO.has(ext)) return "video";
   if (IMAGE.has(ext)) return "image";
   if (APPLE.has(ext)) return "apple";
-  const [page, office] = [Object.hasOwn(PAGE, ext), OFFICE.has(ext)];
-  if (page && office) return browser && (bytes <= PAGE_MAX) === (tried % 2 === 0) ? "page" : "office";
-  return page && browser ? "page" : office ? "office" : null;
+  const [page, office] = [Object.hasOwn(PAGE, ext) && browser, OFFICE.has(ext) && box];
+  if (page && office) return (bytes <= PAGE_MAX) === (tried % 2 === 0) ? "page" : "office";
+  return page ? "page" : office ? "office" : null;
 }
 export const pageKind = (ext: string): "pptx" | "docx" | "pdf" | "text" | null => PAGE[ext] ?? null;
 export const plainText = (ext: string): boolean => PAGE[ext] === "text";
@@ -48,3 +48,8 @@ export const PAGE_EXTS = Object.keys(PAGE);
 export const OFFICE_EXTS = [...OFFICE, "pdf", "ai"];
 /** 有字可以讀的。 */
 export const TEXT_EXTS = [...new Set([...PAGE_EXTS, ...OFFICE_EXTS])];
+/** 簡報每一頁的字，不用轉檔服務也讀得出來（slides.ts）；舊的 .ppt 不是壓縮檔，不行。 */
+export const isSlides = (ext: string): boolean => ext === "pptx" || ext === "ppsx";
+/** 雲端瀏覽器、轉檔服務關著的時候，哪幾種檔案要等：先不拿出來做，才不會擋到做得了的。 */
+export const waitsFor = (what: "cover" | "text", browser: boolean, box: boolean): string[] =>
+  what === "text" ? (box ? [] : OFFICE_EXTS.filter((e) => !isSlides(e))) : TEXT_EXTS.filter((e) => !wayOf(e, 0, 0, browser, box));

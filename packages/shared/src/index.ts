@@ -31,6 +31,7 @@ export * from "./music.ts";
 export * from "./notice-types/index.ts";
 export * from "./backup.ts";
 export * from "./cost.ts";
+export * from "./spend.ts";
 export * from "./log.ts";
 export * from "./openers.ts";
 export * from "./ops.ts";

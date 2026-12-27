@@ -343,6 +343,10 @@ test("後台：看得到做到哪裡、花了多少；整個系列一次開始�
   assert.equal((await speech(w, "super", "l-new2")).state, "done");
   assert.equal((await speech(w, "super", "l-new1")).state, "stopped");
 
+  const no = await w.as("super").post("/admin/speech/quote", { src: [src] });
+  assert.deepEqual([no.status, no.body.error.code], [409, "spend_off"], "免費額度以外的 AI 預設關著");
+  assert.match((await get("/admin/speech")).paid.why, /雲端花費/);
+  await w.as("super").put("/admin/settings/spend", { change: { ai: true } });
   const q = await w.as("super").post("/admin/speech/quote", { src: [src] });
   assert.equal(q.status, 200, JSON.stringify(q.body));
   const other = w.one("SELECT media_id FROM lessons WHERE id = 'l-new2'").media_id;
