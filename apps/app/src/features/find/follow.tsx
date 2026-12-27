@@ -17,7 +17,7 @@ export function useFollow({ kind, id, follow, path, paint }: FollowProps): () =>
     const next = { on: !on, n: Math.max(0, follow.n + (on ? -1 : 1)) };
     void mutate<{ follow: Follow }, Follow>(path, (d) => (paint ? (paint(d as never, next) as typeof d) : { ...d, follow: next }), () => api("POST", "/follow", { kind, id, on: !on }))
       .then(() => {
-        void refresh("/find", "/me");
+        void refresh("/find", "/me", path);
         flashText(on ? "已取消訂閱" : "已訂閱，有新內容會通知你");
       })
       .catch((e) => flashText(errorText(e), "bad"));

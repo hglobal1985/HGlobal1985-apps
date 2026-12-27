@@ -79,7 +79,8 @@ export default function CenterPage() {
 **頁面**
 | 元件 | 說明 |
 |---|---|
-| `Screen` | 每一頁的底。`title subtitle up root right top hero footer fab aside width gap bare onRefresh scroll`。`aside`＝電腦寬螢幕放右邊那一欄（其他裝置接在最下面）。`up`＝沒有上一頁可退時去哪；`root`＝分頁第一頁；`top`＝固定在工具列下面（搜尋框、分頁鈕）；`footer`＝固定在最下面；`width="wide"` 卡片牆、`"full"` 滿版 |
+| `Screen` | 每一頁的底。`title subtitle up root right top hero footer fab aside width gap bare onRefresh scroll`。`aside`＝電腦寬螢幕放右邊那一欄（其他裝置接在最下面）。`up`＝沒有上一頁可退時去哪；`root`＝分頁第一頁；`top`＝固定在工具列下面（搜尋框、分頁鈕）；`footer`＝固定在最下面；`width="wide"` 卡片牆、`"full"` 滿版；`fill`＝這一頁自己排好剩下的高度、整頁不捲（裡面用 `Pane`） |
+| `Pane` | 頁裡自己捲的一塊：左右兩欄各捲各的才用（找課）。往下拉重新整理、回到最上面、停在原位都包好了 |
 | `TopBar` `TopBarButton` `AppMark` | 工具列（Screen 會自己畫）；右邊的按鈕給 `icon` 或字 |
 | `PageHeader` | 頁面裡的大標題 |
 | `Section` | 分區：`title icon tint count href`，右邊自動有「看全部 ›」。`tint` 用名稱（green red blue purple orange teal gray）或伺服器給的色碼 |
@@ -124,7 +125,7 @@ export default function CenterPage() {
 |---|---|
 | `List` | 超過 30 筆一定用它：`items keyOf render rowHeight columns more empty`。放在 `Screen` 裡跟著整頁捲 |
 | `CardGrid` | 卡片牆：`min={150}` 自動算欄數 |
-| `FillGrid` | 每一排都填滿的卡片牆：張數不夠時卡片變大，右邊不留空（找課的大卡） |
+| `FillGrid` | 每一排都填滿的卡片牆：張數不夠時卡片變大，右邊不留空（分類頁的大卡） |
 | `ListRow` `CompactRow` `CourseCard` `MaterialRow` | 一般一列；課程橫的一列；課程卡；教材一列（環形進度） |
 | `Img` | 畫面上每一張圖。`src w ratio`（或 `fill`）`radius fit eager`；`w`＝大約顯示多寬，自動拿剛好的大小 |
 | `Avatar` `PersonName` `PersonRow` `RankBadge` | 頭像；名字＋獎銜＋中心一行；一整列；獎章 |

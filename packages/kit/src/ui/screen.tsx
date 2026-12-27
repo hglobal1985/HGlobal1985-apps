@@ -3,8 +3,8 @@
  *   <Screen title="我的收藏" up="/me" right={<TopBarButton … />} onRefresh={reload}>…</Screen>
  * 分頁的第一頁（首頁、找課、聊天、我的）給 root。
  */
-import { useState, type ReactNode, type RefObject } from "react";
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import type { ReactNode, RefObject } from "react";
+import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { refreshAll } from "../data/query.ts";
 import { useLayout } from "../theme/layout.ts";
@@ -13,10 +13,8 @@ import { through } from "../theme/through.ts";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
-import { BackToTop, wayOf } from "./back-to-top";
 import { usePageTitle } from "./page-title";
-import { ScrollBox, useScrollBox } from "./scroll-box.ts";
-import { PullRefresh } from "./pull-refresh";
+import { Pane } from "./pane.tsx";
 import { TopBar, type TopBarProps } from "./top-bar.tsx";
 import { Trim } from "./trim.tsx";
 
@@ -56,20 +54,20 @@ export type ScreenProps = {
   onRefresh?: (() => Promise<unknown>) | false;
   /** 內容自己會捲就給 false。 */
   scroll?: boolean;
+  /** 內容自己把工具列下面整塊排滿（左右兩欄各捲各的，裡面用 Pane）：不留白、不捲。 */
+  fill?: boolean;
   onScroll?: (y: number) => void;
   scrollRef?: RefObject<ScrollViewInstance | null>;
   /** 電腦寬螢幕放在右邊那一欄的東西；其他裝置接在內容最下面。 */
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, crown, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, crown, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, fill, onScroll, scrollRef, aside, children }: ScreenProps) {
   const { c, look, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom, typing } = useVisible();
-  const box = useScrollBox(scrollRef);
   usePageTitle(pageTitle);
-  const [way, setWay] = useState<ReturnType<typeof wayOf>>(null);
   const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
   const side = bare ? 0 : l.gutter;
   /** 固定在上面、下面的那一條，裡面的東西和內容對齊。 */
@@ -91,34 +89,18 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
       ) : null}
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          {scroll ? (
-            <ScrollBox.Provider value={box}>
-              <ScrollView
-                ref={box.ref}
-                {...({ dataSet: { scroll: "main" } } as object)}
-                style={{ flex: 1 }}
-                contentContainerStyle={{ flexGrow: 1 }}
-                keyboardShouldPersistTaps="handled"
-                scrollEventThrottle={32}
-                onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                  const { y } = e.nativeEvent.contentOffset;
-                  const left = e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y;
-                  box.tell(y, left);
-                  setWay(wayOf(y, left));
-                  onScroll?.(y);
-                }}
-              >
-                {crown && look.trim ? (
-                  <Trim>
-                    <look.trim.crown />
-                  </Trim>
-                ) : null}
-                {onRefresh ? <PullRefresh onRefresh={onRefresh} box={box.ref} /> : null}
-                {hero}
-                {body}
-              </ScrollView>
-              <BackToTop way={way} box={box.ref} lift={!!fab || !!float} />
-            </ScrollBox.Provider>
+          {fill ? (
+            children
+          ) : scroll ? (
+            <Pane onRefresh={onRefresh} onScroll={onScroll} scrollRef={scrollRef} lift={!!fab || !!float}>
+              {crown && look.trim ? (
+                <Trim>
+                  <look.trim.crown />
+                </Trim>
+              ) : null}
+              {hero}
+              {body}
+            </Pane>
           ) : (
             <>
               {hero}

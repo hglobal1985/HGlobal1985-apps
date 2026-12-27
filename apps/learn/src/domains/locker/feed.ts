@@ -16,6 +16,8 @@ const POOL = 3000;
 const ROUND = 500;
 const KEEP = 60_000;
 type Pooled = Cand & Lock;
+/** 可以進頻道的：私密的、聊天傳的、還沒選要給誰看的都不算。 */
+const OPEN = "f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' AND f.owner_id <> 'depot'";
 
 /**
  * 候選的檔案（每個人共用，一分鐘內不重讀）：私密的、聊天傳的、還沒選要給誰看的都不進來；
@@ -28,7 +30,7 @@ async function poolOf(b: Base): Promise<Map<string, Pooled>> {
     b.db,
     `SELECT f.id, f.owner_id, f.kind, f.tags_json, f.level, f.rule_json, f.created_at, COALESCE(n.likes + n.guest_likes + n.views, 0) AS pop
      FROM locker_files f INDEXED BY locker_files_new LEFT JOIN counts n ON n.kind = 'file' AND n.target_id = f.id
-     WHERE f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' AND f.owner_id <> 'depot' ORDER BY f.created_at DESC LIMIT ${POOL}`,
+     WHERE ${OPEN} ORDER BY f.created_at DESC LIMIT ${POOL}`,
   );
   const out = new Map(list.map((r) => [markOf(r.id), { id: r.id, owner: r.owner_id, owner_id: r.owner_id, level: r.level, rule_json: r.rule_json, kind: groupOf(r.kind), tags: parse<string[]>(r.tags_json, []), at: Date.parse(r.created_at), pop: r.pop }]));
   b.mem.keep("channel:pool", out, KEEP);
@@ -40,6 +42,18 @@ export function markOf(id: string): string {
   let [a, z] = [2166136261, 5381];
   for (const ch of id) ((a = Math.imul(a ^ ch.charCodeAt(0), 16777619) >>> 0), (z = (Math.imul(z, 33) ^ ch.charCodeAt(0)) >>> 0));
   return [a, a >>> 6, a >>> 12, a >>> 18, z].map((n) => ABC[n & 63]).join("");
+}
+
+/** 找課的「雲端頻道」那一區：最新的幾個、這個人看得到的（編號，新的在前）。只翻最新的一小疊，不用把候選的幾千個都讀一遍。 */
+export async function newestFiles(c: Ctx, n: number): Promise<string[]> {
+  type Row = Lock & { id: string };
+  let list = c.mem.note<Row[]>("channel:newest");
+  if (!list) {
+    list = await rows<Row>(c.db, `SELECT id, owner_id, level, rule_json FROM locker_files f INDEXED BY locker_files_new WHERE ${OPEN} ORDER BY f.created_at DESC LIMIT ?`, n * 5);
+    c.mem.keep("channel:newest", list, KEEP);
+  }
+  const eyes = await eyesOf(c, list);
+  return list.filter((x) => eyes.can(x)).slice(0, n).map((x) => x.id);
 }
 
 /** GET /channel?after= */

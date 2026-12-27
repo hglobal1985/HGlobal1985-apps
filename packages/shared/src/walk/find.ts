@@ -3,6 +3,10 @@ import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
 import type { Badge } from "../member.ts";
 import { type Ribbons, RIBBONS } from "../settings/ribbons.ts";
+import type { OpenKind } from "./opens.ts";
+import type { Tile } from "./tile.ts";
+
+export { OPENS, opens, type OpenKind } from "./opens.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -24,8 +28,36 @@ export type BigTile = {
   views: number;
   followed: boolean;
 };
-/** 找課頁的一列標題。tiles 空的＝按了直接打開 href。 */
-export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: BigTile[] };
+/** 找課的一格封面：OPENS 的在原地打開，其他的按了直接過去（path）。 */
+export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | "tint" | "on"> & {
+  kind: OpenKind | "course" | "lesson" | "recipe" | "file" | "link";
+  /** 名稱下面的一行小字：「3 門課」「12 張」。 */
+  note: string;
+} & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;
+/** 找課的一區。count＝左邊的數字，null＝沒有數字；href＝這一區自己的完整頁面，沒有的是 null。 */
+export type FindHead = { key: HeadKey; title: string; count: number | null; href: string | null; tiles: MenuTile[] };
+/** GET /find/in?kind=&id=&after=：打開一格，裡面有什麼（課、教材、相簿、檔案）。按住先看一眼用的也是這一份的前三筆（多一種 course）。 */
+export type FindInside = {
+  kind: OpenKind | "course";
+  id: string;
+  title: string;
+  /** 它自己的完整頁面。 */
+  path: string;
+  pic: Pic | null;
+  logo: boolean;
+  tint: string;
+  /** 名稱下面的小字，一件一個：「3 門課」「42 個教材」。 */
+  say: string[];
+  /** 不能訂閱的是 null；kind、id＝送給 POST /follow 的。 */
+  follow: (Follow & { kind: "series" | "brand" | "center" | "tag"; id: string }) | null;
+  /** 可以改它的人才有：去哪裡改。 */
+  edit: string | null;
+  items: Tile[];
+  total: number;
+  next: string | null;
+};
+/** GET /find/gift?not=：幫我挑一個。head＝在哪一區；why：seen 都看過了（給的是看過的）、none 現在沒有可以播的。 */
+export type FindGift = { tile: Tile | null; head: HeadKey | null; why: "" | "seen" | "none" };
 /** 課程活動、安麗產品這兩列的大卡照什麼順序：系列編號或課程編號；沒列到的（新增的系列）接在後面。 */
 export type TileOrder = { list: string[] };
 export function cleanTileOrder(v: unknown): TileOrder {

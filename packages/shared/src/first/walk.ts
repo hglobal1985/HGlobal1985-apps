@@ -1,3 +1,4 @@
+import { opens } from "../walk/opens.ts";
 import type { Firsts } from "./def.ts";
 
 /** 相簿的一類、一本、一張：網址上的字有沒有轉成 %E4 都一樣，伺服器和 App 才會拿同一份。 */
@@ -11,11 +12,17 @@ export function albumUrl(path: string): string {
   return `/albums/at?path=${encodeURIComponent(plain)}`;
 }
 
+/** 找課 ?in=series:編號 → 那一格裡面的資料；網址要和 apps/app/src/features/find/tile.tsx 的 insideUrl 一樣，才會是同一份。 */
+export function insideOf(v: string | null): string | null {
+  const at = v?.indexOf(":") ?? -1;
+  return v && at > 0 && opens(v.slice(0, at)) && at < v.length - 1 ? `/find/in?kind=${v.slice(0, at)}&id=${encodeURIComponent(v.slice(at + 1))}` : null;
+}
+
 /** 「6 走」負責的頁面：打開要先拿哪些資料。例：["/home", () => ["/home"]]。 */
 export const walkFirst: Firsts = [
   ["/home", () => ["/home"]],
-  // 蓋在找課上面的人物、依類別有自己的資料；有打字的要等搜尋結果，標題列先不拿。
-  ["/find", (_p, q) => [q.get("tab") === "people" ? "/find/people" : q.get("by") || q.get("q") ? null : "/find"]],
+  // 蓋在找課上面的人物、依類別有自己的資料；有打字的要等搜尋結果，十區先不拿；在原地打開的那一格（?in=）裡面的也一起拿。
+  ["/find", (_p, q) => (q.get("tab") === "people" ? ["/find/people"] : q.get("by") || q.get("q") ? [] : ["/find", insideOf(q.get("in"))])],
   ["/rank", () => ["/rank?span=week"]],
   ["/album", () => ["/albums"]],
   ["/album/:a", (p) => [albumUrl(p.a!)]],

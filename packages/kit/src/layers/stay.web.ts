@@ -152,6 +152,16 @@ function settle(want: Spot | null, wait: number): void {
   tick();
 }
 
+/** 這一頁自己要捲到別的地方：正在放回原位的就停下來，不要搶。 */
+export const breakStay = (): void => stop?.();
+/** 同一頁裡蓋上、收掉一塊（找課在原地打開的一格）：沒有捲動也要馬上改記現在看得到的這一塊，不然重新整理會捲到別塊的位置。 */
+export function noteStay(): void {
+  const box = mainBox();
+  if (!box || stop) return;
+  last = { box, pos: pos(), href: href(), y: box.scrollTop };
+  note();
+}
+
 /** 開機時呼叫一次；要比換頁程式早，才看得出這是新打開的還是回來的。 */
 export function installStay(back: boolean): void {
   const got = read(tabKv.get(KEY));

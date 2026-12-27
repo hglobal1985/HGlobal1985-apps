@@ -12,24 +12,32 @@ export type LayerOptions = {
   asks?: boolean;
   /** 換頁時不要自動關（例如展開的播放器）。 */
   stay?: boolean;
+  /** 這一層是那一頁的一部分（在原地打開的一格）：換頁不關，退回來還開著。那一頁沒在看的時候 open 要給 false。 */
+  inside?: boolean;
 };
 
-export function useLayer(open: boolean, close: (then?: () => void) => void, { asks = false, stay = false }: LayerOptions = {}): void {
+export function useLayer(open: boolean, close: (then?: () => void) => void, { asks = false, stay = false, inside = false }: LayerOptions = {}): void {
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
   }, [close]);
   useEffect(() => {
     if (!open) return;
-    const id = layers.open((then) => latest.current(then), asks);
-    return () => layers.shut(id);
-  }, [open, asks]);
+    let id = 0;
+    const start = () => void (id = layers.open((then) => latest.current(then), asks, inside));
+    // 在原地打開的：網址也跟著換，等換頁程式把網址寫好再登記。
+    const wait = inside ? setTimeout(start, 20) : (start(), undefined);
+    return () => {
+      clearTimeout(wait);
+      if (id) layers.shut(id);
+    };
+  }, [open, asks, inside]);
 
   const path = usePathname();
   const was = useRef(path);
   useEffect(() => {
     const moved = was.current !== path;
     was.current = path;
-    if (moved && open && !asks && !stay) latest.current();
-  }, [path, open, asks, stay]);
+    if (moved && open && !asks && !stay && !inside) latest.current();
+  }, [path, open, asks, stay, inside]);
 }
