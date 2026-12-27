@@ -9,6 +9,9 @@
  * 為什麼用「走回去」（go(1)）而不是「再放一筆」：Chrome 會把「使用者沒碰過就自己放的紀錄」當成惡意，
  * 下次按上一頁直接跳過，整頁就離開了。走回去不會新增紀錄，不會被跳過。
  *
+ * 「在原地打開的一格」（inside）多一條：從裡面換到別的頁時，那一筆留著不讓新的一頁接手。
+ * 退回來會先停在那一筆上，那一格還開著，再按一次上一頁才關它；不用回來以後才補放一筆（使用者還沒碰畫面，會被 Chrome 跳過）。
+ *
  * 換頁程式（expo-router）直接呼叫 history.pushState／replaceState／go，這裡把它們接過來，
  * 所以畫面照平常寫 `onClose(); router.push("/x")` 就好，不用等面板關完。
  */
@@ -16,6 +19,8 @@ import type { LayerStack } from "./stack.ts";
 
 export const MARK = "hgLayer";
 export const POS = "hgPos";
+/** 這一筆是「在原地打開的一格」的，換頁時留著。 */
+export const HOLD = "hgHold";
 type State = Record<string, unknown> | null;
 
 /** 瀏覽器原本的能力（還沒被我們接過來之前的）。 */
@@ -37,6 +42,8 @@ export class HistoryGuard {
   private nav: Nav;
   /** 我們多放的那一筆的位置；null＝沒有放。 */
   private guard: number | null = null;
+  /** 剛剛停在第幾筆：分得出是退回來的，還是按「下一頁」走過去的。 */
+  private last = 0;
   /** 正在把那一筆退掉（等瀏覽器回報）。 */
   private leaving = false;
   /** 使用者按了上一頁，我們正在走回那一筆。 */
@@ -58,8 +65,10 @@ export class HistoryGuard {
     else if (s[MARK]) {
       // 重新載入時剛好停在我們多放的那一筆：面板已經不在了，退掉它（換頁程式這段時間的動作先排隊）。
       this.guard = s[POS] as number;
-      this.leave();
+      if (s[HOLD]) this.watch();
+      else this.leave();
     }
+    this.last = Number(obj(nav.state())[POS] ?? 0);
     stack.subscribe(() => this.sync());
   }
 
@@ -76,6 +85,7 @@ export class HistoryGuard {
       this.cancelLeave?.();
       this.cancelLeave = null;
       if (this.guard === null && !this.leaving) this.place();
+      else this.flag();
       return;
     }
     this.asked = 0;
@@ -86,12 +96,27 @@ export class HistoryGuard {
       if (this.stack.size === 0 && this.guard !== null && !this.returning) this.leave();
     }, 30);
   }
-  private place(): void {
+  private place(hold = this.stack.inside): void {
     const s = obj(this.nav.state());
     const at = (typeof s[POS] === "number" ? (s[POS] as number) : 0) + 1;
-    this.nav.push({ ...s, [POS]: at, [MARK]: true });
+    this.push({ ...s, [POS]: at, [MARK]: true, ...(hold ? { [HOLD]: true } : {}) });
     this.guard = at;
     this.mirror = null;
+  }
+  private push(state: NonNullable<State>, url?: string | null): void {
+    this.nav.push(state, url);
+    this.last = state[POS] as number;
+  }
+  /** 那一筆換人用了（先看一眼的小窗關掉、換成原地打開的一格）：記號跟著改。 */
+  private flag(): void {
+    const { [HOLD]: had, ...s } = obj(this.nav.state());
+    if (this.guard !== null && s[MARK] && !!had !== this.stack.inside) this.nav.replace(this.stack.inside ? { ...s, [HOLD]: true } : s);
+  }
+  /** 停在留著的那一筆上，等那一格自己打開；一直沒有人用就退掉。 */
+  private watch(): void {
+    this.nav.later(() => {
+      if (this.guard !== null && !this.stack.size && !this.leaving && !this.returning && obj(this.nav.state())[HOLD]) this.leave();
+    }, 1500);
   }
   private leave(): void {
     this.leaving = true;
@@ -123,6 +148,8 @@ export class HistoryGuard {
   onPop(): boolean {
     const s = obj(this.nav.state());
     const at = typeof s[POS] === "number" ? (s[POS] as number) : 0;
+    const back = at < this.last;
+    this.last = at;
     if (this.leaving) {
       if (s[MARK]) return true;
       this.arrive();
@@ -133,6 +160,13 @@ export class HistoryGuard {
       else this.nav.go(this.guard - at);
       if (!this.returning && this.stack.size === 0) this.sync();
       return true;
+    }
+    if (s[HOLD] && back && this.guard === null) {
+      // 從那一格裡面的頁退回來：停在這一筆，換頁程式會換回原來那一頁，那一格還開著。
+      this.guard = at;
+      this.mirror = null;
+      this.watch();
+      return false;
     }
     if (s[MARK] && this.guard === null) {
       // 按「下一頁」走到舊的那一筆，或從後面的頁面退回來時踩到：跳過它。底下那一筆要讓換頁程式知道。
@@ -199,18 +233,23 @@ export class HistoryGuard {
       this.returning = false;
       const { mirror } = this;
       this.mirror = null;
-      if (!mirror) this.nav.replace({ ...obj(state), [POS]: at }, url);
+      const hold = !!here[HOLD];
+      if (!mirror && hold) this.push({ ...obj(state), [POS]: at + 1 }, url);
+      else if (!mirror) this.nav.replace({ ...obj(state), [POS]: at }, url);
       else {
-        // 底下那一筆的網址還是舊的：先退回去補上，再放新的一頁。
+        // 底下那一筆的網址還是舊的：先退回去補上，再放新的一頁（要留著的那一筆也重新放好）。
         this.leaving = true;
         this.mirror = mirror;
-        this.waiting.push(() => this.onPush(state, url));
+        this.waiting.push(() => {
+          if (hold) this.place(true);
+          this.onPush(state, url);
+        });
         this.nav.go(-1);
         this.cancelWatch = this.nav.later(() => this.arrive(), 400);
       }
-    } else this.nav.push({ ...obj(state), [POS]: at + 1 }, url);
+    } else this.push({ ...obj(state), [POS]: at + 1 }, url);
     // 新的一頁一進來就開了面板：在新的這一頁上面補放一筆。
-    if (this.stack.size > 0 && this.guard === null && !this.leaving) this.place();
+    if (this.stack.floats && this.guard === null && !this.leaving) this.place();
   }
   /** 換頁程式要改目前這一筆（切分頁、改篩選、轉址）。 */
   onReplace(state: unknown, url?: string | null): void {
@@ -219,6 +258,7 @@ export class HistoryGuard {
     const keep: NonNullable<State> = { [POS]: here[POS] ?? 0 };
     if (here[MARK]) {
       keep[MARK] = true;
+      if (here[HOLD]) keep[HOLD] = true;
       this.mirror = { state, url };
     }
     this.nav.replace({ ...obj(state), ...keep }, url);
@@ -226,6 +266,8 @@ export class HistoryGuard {
   /** 換頁程式（或畫面）要退幾頁。 */
   onGo(n: number): void {
     if (this.leaving) return void this.waiting.push(() => this.onGo(n));
+    // 在原地打開的一格自己就是一步：左上角的返回鈕和手機的上一頁一樣，先關它，不會連那一頁一起離開。
+    if (n === -1 && this.guard !== null && this.stack.top()?.inside && obj(this.nav.state())[HOLD]) return this.nav.go(-1);
     if (n < 0 && this.guard !== null && obj(this.nav.state())[MARK]) {
       this.guard = null;
       this.returning = false;

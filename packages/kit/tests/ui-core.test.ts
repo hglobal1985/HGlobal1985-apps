@@ -3,6 +3,7 @@ import { fitLine, lineWidth } from "../src/ui/fit-line.ts";
 import { test } from "node:test";
 import { columnsFor, fillRows, layoutOf } from "../src/theme/layout-core.ts";
 import { fitOf, scaled } from "../src/theme/fit.ts";
+import { fade, mix } from "../src/theme/mix.ts";
 import { addMonths, dateLabel, daysIn, monthCells, today } from "../src/ui/date-core.ts";
 import { badgeBox } from "../src/ui/badge-box.ts";
 import { boxTall, firstBox, fitBox, maxWide, pullCorner, zoomBox } from "../src/ui/crop-core.ts";
@@ -69,6 +70,15 @@ test("找課的大卡：每一排都填滿，右邊不會空一塊", () => {
   assert.deepEqual([rows(0, 3), rows(1, 3), rows(2, 3), rows(4, 3), rows(5, 3), rows(3, 2)], [[], [1], [2], [2, 2], [3, 2], [2, 1]]);
   assert.deepEqual(rows(13, 5), [5, 4, 4]);
   assert.deepEqual(fillRows([1, 2, 3, 4, 5, 6, 7], 5).flat(), [1, 2, 3, 4, 5, 6, 7], "順序不變、一張不少");
+});
+test("兩個顏色調在一起：頭尾不變、中間照比例、看不懂的顏色照原本的", () => {
+  assert.equal(mix("#ffffff", "#000000", 0), "rgb(255,255,255)");
+  assert.equal(mix("#fff", "#000", 1), "rgb(0,0,0)");
+  assert.equal(mix("#102030", "#304050", 0.5), "rgb(32,48,64)");
+  assert.equal(mix("transparent", "#000000", 0.5), "transparent");
+  assert.equal(mix("#ffffff", "var(--x)", 0.5), "#ffffff");
+  assert.equal(fade("#0a141e", 0.4), "rgba(10,20,30,0.4)");
+  assert.equal(fade("currentColor", 0.4), "currentColor");
 });
 test("舊版的「至尊模式」帶過來變成簡單畫面，壞掉的內容用預設", () => {
   const old = readPrefs(null, JSON.stringify({ on: true, size: 1.8, followSystem: false }));

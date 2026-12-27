@@ -31,7 +31,7 @@ export type Host = {
   who: Pick<LockerWho, "id" | "name" | "code">;
   edit: boolean;
   menu?: readonly string[];
-  /** 寰宇創辦人的檔案，誰看得到是固定的。 */
+  /** 寰宇系統創辦人的檔案，誰看得到是固定的。 */
   fixed?: boolean;
   folders?: readonly LockerFolder[];
   picks?: readonly LevelPick[];

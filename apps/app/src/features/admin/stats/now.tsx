@@ -28,7 +28,7 @@ export function Now({ p, cols }: { p: StatsPage; cols: 1 | 2 }) {
 function sayOf(p: StatsPage, m: Metric): { lead: string; n: number; tail: string; more: string } {
   const line = p.lines.find((l) => l.key === m.key);
   const all = line?.all ? `到現在一共 ${numText(line.all)} ${m.unit}` : "";
-  if (m.key === "people") return { ...headline(p), more: `會員 ${numText(p.members)} 人、訪客 ${numText(p.guests)} 人` };
+  if (m.key === "people") return { ...headline(p), more: `會員 ${numText(p.members)} 人、還沒登入 ${numText(p.guests)} 人` };
   const n = line?.n ?? 0;
   const lead = `${p.days === 1 ? "今天到現在" : periodText(p.days)}${m.label}`;
   const was = line?.was ?? null;

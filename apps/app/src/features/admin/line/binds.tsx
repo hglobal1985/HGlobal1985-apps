@@ -47,7 +47,7 @@ export default function Binds({ total }: { total: number }) {
               line={i < items.length - 1}
               title={x.person.name}
               subtitle={whoText(x.person)}
-              note={`${x.locked ? "寰宇創辦人，他同意才解除・" : ""}${dayText(twDay(Date.parse(x.at)))}綁的・存了 ${x.files} 個檔案${x.lines > 1 ? `・${x.lines} 個 LINE` : ""}`}
+              note={`${x.locked ? "寰宇系統創辦人，他同意才解除・" : ""}${dayText(twDay(Date.parse(x.at)))}綁的・存了 ${x.files} 個檔案${x.lines > 1 ? `・${x.lines} 個 LINE` : ""}`}
               leading={<Avatar name={x.person.name} src={x.person.avatar} />}
               right={<Button size="small" variant="danger" label="解除" loading={busy === x.person.id} disabled={!!busy} onPress={() => void drop(x)} />}
             />

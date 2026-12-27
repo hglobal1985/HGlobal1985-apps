@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HistoryGuard, MARK, POS, type Nav } from "../src/layers/history.ts";
+import { HistoryGuard, HOLD, MARK, POS, type Nav } from "../src/layers/history.ts";
 import { LayerStack } from "../src/layers/stack.ts";
 
 /** 假的瀏覽器：退幾頁是「等一下才發生」，和真的一樣。 */
@@ -73,12 +73,12 @@ function browser(first: { state: unknown; url: string }[] = [{ state: { id: "a" 
   };
 }
 /** 打開一層；回傳被叫關閉幾次。shutNow＝叫了就真的關。 */
-function layer(b: ReturnType<typeof browser>, opt: { asks?: boolean; stay?: boolean; wait?: number } = {}) {
+function layer(b: ReturnType<typeof browser>, opt: { asks?: boolean; stay?: boolean; wait?: number; inside?: boolean } = {}) {
   const l = { closed: 0, id: 0, shut: () => b.stack.shut(l.id) };
   l.id = b.stack.open(() => {
     l.closed++;
     if (!opt.stay) l.shut();
-  }, opt.asks);
+  }, opt.asks, opt.inside);
   return l;
 }
 
@@ -318,4 +318,103 @@ test("位置編號：知道前面還有沒有頁面可以退", () => {
   assert.equal(b.guard.pos, 1);
   layer(b);
   assert.equal(b.guard.pos, 1, "多放的那一筆不算");
+});
+
+test("在原地打開的一格：從裡面換到別的頁再退回來，它還開著；再按一次才關它，不會離開這一頁", () => {
+  const b = browser([{ state: { id: "h" }, url: "/home" }, { state: { id: "f", [POS]: 1 }, url: "/find?in=1" }]);
+  const one = layer(b, { inside: true });
+  // 換頁程式先把那一頁收起來（那一層跟著登記掉），再放新的一筆。
+  one.shut();
+  b.guard.onPush({ id: "c" }, "/c/9");
+  b.run();
+  assert.deepEqual(b.urls(), ["/home", "/find?in=1", "(/find?in=1)", "/c/9"]);
+  assert.equal(b.marked(), false, "新的一頁上面不會多放一筆");
+  b.back();
+  b.run(100);
+  assert.deepEqual(b.router, ["/find?in=1"], "換頁程式知道回來了");
+  const two = layer(b, { inside: true });
+  b.run();
+  assert.deepEqual([b.at(), b.marked()], [2, true], "原來那一筆接著用，沒有再多放");
+  b.back();
+  b.run();
+  assert.deepEqual([two.closed, b.at(), b.router.length], [1, 1, 1]);
+  b.back();
+  b.run();
+  assert.equal(b.here(), "/home");
+});
+
+test("在原地打開的一格：回來以後它沒有再打開（資料不見了），留著的那一筆自己退掉", () => {
+  const b = browser();
+  layer(b, { inside: true }).shut();
+  b.guard.onPush({ id: "c" }, "/c");
+  b.back();
+  b.run(3000);
+  assert.deepEqual([b.at(), b.marked()], [0, false]);
+});
+
+test("在原地打開的一格：重新整理停在那一筆，等它打開接著用；按「下一頁」走過去的一樣跳過", () => {
+  const b = browser([{ state: { id: "a", [POS]: 0 }, url: "/a" }, { state: { id: "a", [POS]: 1, [MARK]: true, [HOLD]: true }, url: "/a" }]);
+  b.run(300);
+  const l = layer(b, { inside: true });
+  b.run(3000);
+  assert.deepEqual([b.at(), b.marked()], [1, true]);
+  b.back();
+  b.run();
+  assert.deepEqual([l.closed, b.at()], [1, 0]);
+  b.forward();
+  b.run();
+  assert.equal(b.at(), 0, "已經關掉的那一格，按下一頁不會停在空的那一筆");
+});
+
+test("在原地打開的一格：上面再開面板，返回一次關一層；從面板換頁，回來還是那一格", () => {
+  const b = browser();
+  const base = layer(b, { inside: true });
+  const sheet = layer(b);
+  b.back();
+  b.run();
+  assert.deepEqual([sheet.closed, base.closed, b.at()], [1, 0, 1]);
+  const again = layer(b);
+  again.shut();
+  base.shut();
+  b.guard.onPush({ id: "c" }, "/c");
+  b.run();
+  assert.deepEqual(b.urls(), ["/a", "(/a)", "/c"]);
+});
+
+test("在原地打開的一格：左上角的返回鈕（程式要退一頁）也是先關它，再按才離開", () => {
+  const b = browser([{ state: { id: "a" }, url: "/a" }, { state: { id: "f", [POS]: 1 }, url: "/find" }]);
+  const l = layer(b, { inside: true });
+  b.run();
+  b.guard.onGo(-1);
+  b.run();
+  assert.equal(l.closed, 1);
+  assert.equal(b.here(), "/find");
+  b.guard.onGo(-1);
+  b.run();
+  assert.equal(b.here(), "/a");
+});
+
+test("先看一眼的小窗關掉、換成原地打開的一格：同一筆接手，記號跟著改", () => {
+  const b = browser();
+  const peek = layer(b);
+  peek.shut();
+  const room = layer(b, { inside: true });
+  b.run();
+  room.shut();
+  b.guard.onPush({ id: "c" }, "/c");
+  b.run();
+  assert.deepEqual(b.urls(), ["/a", "(/a)", "/c"]);
+});
+
+test("在原地打開的一格：開著時改了網址再換頁，底下那一筆也是新的；一次退兩頁直接回到底下", () => {
+  const b = browser();
+  const l = layer(b, { inside: true });
+  b.guard.onReplace({ id: "a" }, "/a?q=1");
+  l.shut();
+  b.guard.onPush({ id: "c" }, "/c");
+  b.run();
+  assert.deepEqual(b.urls(), ["/a?q=1", "(/a?q=1)", "/c"]);
+  b.guard.onGo(-2);
+  b.run();
+  assert.deepEqual([b.here(), b.marked()], ["/a?q=1", false]);
 });

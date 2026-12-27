@@ -9,6 +9,8 @@ export type Layer = {
   close: (then?: () => void) => void;
   /** true＝關閉前會問（填到一半）。返回之後要留在原地，等他回答。 */
   asks: boolean;
+  /** true＝它是那一頁的一部分（在原地打開的一格）：換到別的頁再退回來，它還開著，再按一次返回才關它。 */
+  inside: boolean;
 };
 
 export class LayerStack {
@@ -30,9 +32,16 @@ export class LayerStack {
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i]!.asks) return this.list[i];
     return undefined;
   }
-  open(close: (then?: () => void) => void, asks = false): number {
+  /** 有沒有「那一頁的一部分」；有沒有浮在上面的（換頁就會收掉的）。 */
+  get inside(): boolean {
+    return this.list.some((l) => l.inside);
+  }
+  get floats(): boolean {
+    return this.list.some((l) => !l.inside);
+  }
+  open(close: (then?: () => void) => void, asks = false, inside = false): number {
     const id = ++this.seq;
-    this.list = [...this.list, { id, close, asks }];
+    this.list = [...this.list, { id, close, asks, inside }];
     this.tell();
     return id;
   }

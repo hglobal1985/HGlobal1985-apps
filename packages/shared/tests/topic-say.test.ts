@@ -24,6 +24,10 @@ test("讀得懂常見的說法：身分、哪一類、怎麼改；沒說身分�
   assert.deepEqual(say("全部恢復平常")!.ops, [{ who: ["consumer"], target: "*", do: { normal: true } }]);
   assert.deepEqual(say("夫妻减少五支")!.ops, [{ who: ["consumer"], target: "tag:kw:夫妻", do: { add: -5 } }]);
 });
+test("訪客（無安麗會員）：新名字、舊名字、口語的說法都是同一種身分，不會和「安麗會員消費者」搞混", () => {
+  for (const who of ["訪客", "訪客（無安麗會員）", "訪客(無安麗會員)", "無安麗會員", "非安麗會員", "非安麗", "還沒登入的人"]) assert.deepEqual(say(`${who}公益多一點`)?.ops, [{ who: ["outsider"], target: "char", do: { rel: 1.5 } }], who);
+  assert.deepEqual(say("安麗會員公益多一點")!.ops[0]!.who, ["consumer"]);
+});
 test("讀不懂或一句講了好幾件事就交給 AI，不亂猜", () => {
   for (const s of ["", "今天天氣很好", "公益多一點少一點", "全部多一點", "把那個什麼的弄好看"]) assert.equal(say(s), null, s);
 });

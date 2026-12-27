@@ -93,7 +93,7 @@ test("一樣的照片再傳一次：不重複存，告訴他以前存過、給�
   assert.match(w.texts(got), new RegExp(`/${f.code}`));
 });
 
-test("寰宇創辦人：什麼都不問，一律「寰宇白金以上」；按舊按鈕也改不了", async () => {
+test("寰宇系統創辦人：什麼都不問，一律「寰宇白金以上」；按舊按鈕也改不了", async () => {
   const w = await start();
   await w.bind(U(9), "founder");
   const got = await w.said(w.msg(U(9), PHOTO), w.msg(U(9), { type: "text", text: "https://example.com/founder" }));

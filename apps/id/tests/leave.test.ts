@@ -6,6 +6,7 @@ import { clean } from "../src/jobs/clean.ts";
 import { dump, minutes, rebuilt, restore, rewind, short, snapshot, step } from "./backup-help.ts";
 import { appLogin, as, noticesOf, oldLogin, partner, rowsOf, U, world, type World } from "./world.ts";
 import { unpack } from "../../../packages/shared/src/backup-io.ts";
+import { KEEP_DAYS, NO_END } from "../../../packages/shared/src/member.ts";
 
 type Row = Record<string, string | number | null>;
 const p = (w: World, id = "partner") => rowsOf<Row>(w.roster, "SELECT * FROM persons WHERE id = ?", id)[0]!;
@@ -14,8 +15,11 @@ const login = async (w: World) => {
   const s = await appLogin(w, w.browser());
   return { token: s.token, card: s.answer.card, ask: <T = unknown>(path: string, body: object = {}) => w.call<T>(path, body, s.token) };
 };
-/** 林示範：有配偶、職務、電話、座右銘、上手，也有人填他當上手。 */
-async function start(w: World) {
+/** 後台設成 90 天（平常不限天數）。 */
+const ninety = (w: World) => w.roster.raw.exec("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('keep_days', '90', '')");
+/** 林示範：有配偶、職務、電話、座右銘、上手，也有人填他當上手。這一份大多在測「有設天數」的樣子。 */
+async function start(w: World, days = true) {
+  if (days) ninety(w);
   partner(w);
   w.roster.raw.exec("INSERT OR IGNORE INTO roles (member_id, role, unit, at) VALUES ('partner', 'president', '', '')");
   const me = await login(w);
@@ -137,7 +141,26 @@ test("期限到了：鎖著的整批刪掉、通知用過的 App、頭像檔也�
   assert.deepEqual([p(w).setup_at, p(w).identity], [null, null]);
 });
 
-test("立刻永久刪除、天數設成 0：都不鎖；天數只有超級管理員能改、0 到 180", async () => {
+test("平常不限天數：過了三十年排程也不清，回來照樣全部恢復；他要求清掉時後台按得掉", async () => {
+  const w = await world();
+  const me = await start(w, false);
+  assert.deepEqual((await me.ask("me/leave")).data, { days: KEEP_DAYS.forever });
+  await bye(w, me.ask);
+  assert.equal(rowsOf<Row>(w.vault, "SELECT due_at FROM deletions")[0]!.due_at, NO_END);
+  w.clock.tick(30 * 365 * 86_400);
+  assert.deepEqual(await purgeDue(w.ctx()), { purged: 0 });
+  assert.ok(held(w) > 0);
+  const now = await login(w);
+  assert.deepEqual([now.card.id, p(w).state, held(w)], ["partner", "ok", 0]);
+  assert.equal(rowsOf<Row>(w.vault, "SELECT value FROM private_values WHERE member_id = 'partner' AND key = 'phone'")[0]!.value, "0912345678");
+  await bye(w, now.ask);
+  const boss = await as(w, "super");
+  assert.deepEqual((await boss.ok<{ list: Row[] }>("people/leaving")).list.map((x) => [x.id, x.until]), [["partner", NO_END]]);
+  await boss.ok("people/purge", { id: "partner", ok: "ok" });
+  assert.equal(held(w), 0);
+});
+
+test("立刻永久刪除、天數設成 0：都不鎖；天數只有超級管理員能改：不限，或 0 到十年", async () => {
   const w = await world();
   const me = await start(w);
   assert.deepEqual((await me.ask("me/leave")).data, { days: 90 });
@@ -146,7 +169,8 @@ test("立刻永久刪除、天數設成 0：都不鎖；天數只有超級管理
   assert.equal(rowsOf<Row>(w.vault, "SELECT state FROM deletions")[0]!.state, "done");
   const boss = await as(w, "super");
   await (await as(w, "secretary")).no("settings/save", { key: "keep_days", value: 30 }, "forbidden");
-  for (const value of [-1, 181, 1.5, "30"]) await boss.no("settings/save", { key: "keep_days", value }, "invalid_field");
+  for (const value of [-2, KEEP_DAYS.most + 1, 1.5, "30"]) await boss.no("settings/save", { key: "keep_days", value }, "invalid_field");
+  await boss.ok("settings/save", { key: "keep_days", value: KEEP_DAYS.forever });
   await boss.ok("settings/save", { key: "keep_days", value: 0 });
   const other = await as(w, "newbie");
   assert.deepEqual(await other.ok("me/leave"), { days: 0 });

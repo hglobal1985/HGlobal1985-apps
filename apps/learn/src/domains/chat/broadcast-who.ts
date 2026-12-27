@@ -27,7 +27,7 @@ async function all(b: Base, units?: string[]): Promise<Card[]> {
     after = p.next;
   }
 }
-/** 自己的名單：好友、同中心、上線、下線（杜杜龍 2026-12-27）。自己加的分類不算，不然把誰加進分類就能發給誰。沒有自己，也不寄給寰宇創辦人。 */
+/** 自己的名單：好友、同中心、上線、下線（杜杜龍 2026-12-27）。自己加的分類不算，不然把誰加進分類就能發給誰。沒有自己，也不寄給寰宇系統創辦人。 */
 async function mine(b: Base, me: Card): Promise<Card[]> {
   const r = await relationsOf(b, me);
   const ids = [...new Set([...r.friend.keys(), ...r.center, ...r.up, ...r.down])];

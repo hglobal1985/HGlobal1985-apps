@@ -8,7 +8,8 @@ import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { marks, rows, st } from "../lib/db.ts";
-import { fail } from "../lib/errors.ts";
+import { Fail, fail } from "../lib/errors.ts";
+import { type Once, once } from "../lib/once.ts";
 import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "../roster/card.ts";
 import { warmUp } from "../roster/handler.ts";
 import { cleanText } from "./check.ts";
@@ -23,7 +24,7 @@ export type NextUpline = Pick<UplineRow, "target_id" | "text" | "norm" | "state"
 /** 要排進「認名字」請杜杜龍按的。 */
 type Ask = { norm: string; text: string; suggest: string | null };
 type Found = { norm: string; id: string; dist: string; display: string; registered: number };
-type Mode = { /** 同名時：ask＝請他選、keep＝先留文字（舊接法、匯入沒辦法問）。 */ same: "ask" | "keep" };
+type Mode = { /** 同名時：ask＝請他選、keep＝先留文字（舊接法、匯入沒辦法問）。 */ same: "ask" | "keep"; /** 一次改很多位：同樣的查詢只問一次。 */ once?: Once };
 
 /** 畫面送 { id } 或 { text }，舊接法只送字。 */
 const read = (raw: unknown): { id: string } | { text: unknown } => {
@@ -56,9 +57,9 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
   const ids = [...new Set([...list.flatMap((q) => (q.id ? [q.id] : [])), ...off])];
   const norms = [...new Set(list.flatMap((q) => (q.text && !STATE[q.text] ? [norm(q.text)] : [])))];
   const [people, names, known] = await Promise.all([
-    ids.length ? rows<{ id: string; dist: string; display: string; state: string; registered: number; legal_name: string | null }>(c.roster, `SELECT id, dist, display, state, registered, legal_name FROM persons WHERE id IN (${marks(ids.length)})`, ...ids) : [],
-    norms.length ? rows<Found>(c.roster, FIND_NAMES(marks(norms.length)), ...norms) : [],
-    norms.length ? rows<{ norm: string; state: string; target_id: string | null; suggest_id: string | null }>(c.roster, `SELECT norm, state, target_id, suggest_id FROM name_links WHERE norm IN (${marks(norms.length)})`, ...norms) : [],
+    ids.length ? once(mode.once, `ids ${ids.join(" ")}`, () => rows<{ id: string; dist: string; display: string; state: string; registered: number; legal_name: string | null }>(c.roster, `SELECT id, dist, display, state, registered, legal_name FROM persons WHERE id IN (${marks(ids.length)})`, ...ids)) : [],
+    norms.length ? once(mode.once, `names ${norms.join(" ")}`, () => rows<Found>(c.roster, FIND_NAMES(marks(norms.length)), ...norms)) : [],
+    norms.length ? once(mode.once, `links ${norms.join(" ")}`, () => rows<{ norm: string; state: string; target_id: string | null; suggest_id: string | null }>(c.roster, `SELECT norm, state, target_id, suggest_id FROM name_links WHERE norm IN (${marks(norms.length)})`, ...norms)) : [],
   ]);
   const next: Partial<Record<UplineKind, NextUpline | null>> = {};
   const asks: Ask[] = [];
@@ -97,6 +98,39 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
     }
   }
   return { next, asks, shown };
+}
+
+/** 由近到遠：越後面的越上面。會後會小組不是上下的關係，不在裡面。 */
+const HIGH: UplineKind[] = ["referrer", "platinum", "diamond", "crown"];
+/** 這個人（和配偶）自己填的上手是哪幾筆直銷權。 */
+const above = (c: Ctx, id: string, m: Once): Promise<{ dist: string }[]> =>
+  once(m, `above ${id}`, () => rows(c.roster, "SELECT t.dist FROM persons a JOIN persons b ON b.dist = a.dist JOIN uplines u ON u.member_id = b.id JOIN persons t ON t.id = u.target_id WHERE a.id = ? AND u.kind <> 'meeting' AND u.state <> 'refused'", id));
+/**
+ * 同樣幾位上手一次填給很多位時，哪一種不能放在這一位身上、為什麼（其他的照填）。
+ * 和改一位時同一套檢查，再加一個一次改很多位才容易碰到的：兩個人變成互為上手。
+ */
+export async function uplineStops(c: Ctx, x: Person, want: Partial<Record<UplineKind, unknown>>, m: Once): Promise<{ kind: UplineKind; why: string }[]> {
+  const stops: { kind: UplineKind; why: string }[] = [];
+  const targets = new Map<UplineKind, string>();
+  /** 他自己是這次選的哪一種上手（越後面的越高）；-1＝都不是。 */
+  let me = -1;
+  for (const [kind, raw] of Object.entries(want) as [UplineKind, unknown][]) {
+    try {
+      const { next } = await pickUplines(c, x, { [kind]: raw }, { same: "ask", once: m });
+      if (next[kind]?.target_id) targets.set(kind, next[kind].target_id);
+    } catch (e) {
+      if (!(e instanceof Fail) || (e.code !== "self" && e.code !== "not_my_team")) throw e;
+      if (e.code === "self") me = Math.max(me, HIGH.indexOf(kind));
+      stops.push({ kind, why: e.code === "self" ? "上手不能選自己或配偶" : "這位說過他不在自己的團隊裡" });
+    }
+  }
+  for (const [kind, id] of targets) {
+    if (!HIGH.includes(kind)) continue;
+    // 他自己就是這次選的上手鑽石：比鑽石低的（白金、推薦人）不會是他的上手
+    if (HIGH.indexOf(kind) < me) stops.push({ kind, why: `他（或配偶）就是這次選的${UPLINE_LABEL[HIGH[me]!]}` });
+    else if ((await above(c, id, m)).some((a) => a.dist === x.p.dist)) stops.push({ kind, why: "對方的上手就是他，會變成互為上手" });
+  }
+  return stops;
 }
 
 const now = (x: UplineRow): NextUpline => ({ target_id: x.target_id, text: x.text, norm: x.norm, state: x.state });

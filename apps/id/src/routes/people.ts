@@ -2,14 +2,16 @@
 import { devices } from "../auth/session.ts";
 import { link, myLogins, unlink } from "../auth/identity.ts";
 import type { Provider } from "../auth/providers.ts";
-import { type Row, Work } from "../lib/changes.ts";
+import { Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
 import { batch, row, rows, st } from "../lib/db.ts";
 import type { PersonOne } from "../../../../packages/shared/src/id-api.ts";
 import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { appsUsed } from "../members/apps.ts";
+import { assistCond } from "../members/assist.ts";
 import { avatarBack, avatarSave } from "../members/avatar.ts";
 import { addToBook } from "../members/book.ts";
+import { bulkPick, bulkPlan, bulkSave } from "../members/bulk.ts";
 import { claimDecide, claimList } from "../members/claims.ts";
 import { bindWork, setCouple, unbindWork } from "../members/couples.ts";
 import { couplesList } from "../members/couples-list.ts";
@@ -22,7 +24,7 @@ import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
 import { erase, leavingList, mustLeaving, purge, wasSuper } from "../members/leave.ts";
 import { signOutAll, turnOff, turnOn } from "../members/state.ts";
-import { filters, inUnits, listPeople } from "../members/people-list.ts";
+import { type Cond, filters, inUnits, listPeople } from "../members/people-list.ts";
 import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { hqOnly, inScope, mustView, obj, self, str, superOnly, sure } from "../who.ts";
@@ -57,11 +59,18 @@ async function one(c: Mine, member: string): Promise<PersonOne> {
 }
 const saved = async (c: Mine, r: { batch: string | null; members: string[] }, member: string) => ({ batch: r.batch, members: r.members, ...(await one(c, member)) });
 
+/** 會員清單看得到誰：畫面上選的篩選，加上他負責的中心。清單和「全選這次篩選出來的」用同一份。 */
+async function listed(c: Mine, q: Record<string, unknown>): Promise<Cond[]> {
+  const s = await mustView(c);
+  return [...filters(q), ...(s.all ? [] : [inUnits(s.units)])];
+}
+
 export const PEOPLE_ROUTES: Routes = {
-  "people/list": me(async (c) => {
-    const s = await mustView(c);
-    return listPeople(c, [...filters(c.body), ...(s.all ? [] : [inUnits(s.units)])], { after: str(c.body.after), limit: Number(c.body.limit) || 500, names: c.body.names === true });
-  }),
+  "people/list": me(async (c) => listPeople(c, await listed(c, c.body), { after: str(c.body.after), limit: Number(c.body.limit) || 500, names: c.body.names === true })),
+  /** 批次修改：全選這次篩選出來的、先看會變成怎樣（不寫進去）、一段一段存。誰可以改哪幾位和改一位時一樣。 */
+  "people/bulk/pick": me(async (c) => bulkPick(c, c.body.from === "assist" ? await assistCond(c, obj(c.body.where)) : await listed(c, obj(c.body.where)))),
+  "people/bulk/plan": me((c) => bulkPlan(c, c.body)),
+  "people/bulk/save": me((c) => bulkSave(c, c.body)),
   "people/one": me((c) => one(c, id(c))),
   /** 看聯絡資料：每看一次留一筆紀錄（只有內部查得到）。 */
   "people/private": me(async (c) => {
@@ -89,17 +98,10 @@ export const PEOPLE_ROUTES: Routes = {
     const image = (c.req.headers.get("content-type") ?? "").startsWith("image/");
     return saved(c, image ? await avatarSave(c, x, new Uint8Array(await c.req.arrayBuffer()), self(c), "person.save") : await avatarBack(c, x, c.body.use === "login" ? "login" : "none", self(c), "person.save"), member);
   }),
-  "people/founder": me(async (c) => {
-    superOnly(c);
-    const x = await mustPerson(c, id(c));
-    const w = new Work(c, "person.founder", self(c));
-    if (w.set(x.p.id, "persons", { id: x.p.id }, x.p as unknown as Row, { founder: c.body.on === true ? 1 : 0 })) w.touch(x.p.id, "founder");
-    return saved(c, await w.save(), x.p.id);
-  }),
   "people/off": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), turnOff(c, id(c), str(c.body.why, 200) || null, self(c)))),
   "people/on": me(async (c) => (hqOnly(c), turnOn(c, id(c), self(c)))),
   "people/signout": me(async (c) => (hqOnly(c), notAbove(c, await mustPerson(c, id(c))), signOutAll(c, id(c), self(c)))),
-  /** 刪除：畫面要先請他打 ok。幾天內他回來會全部恢復（職務除外），過了才永久清除。 */
+  /** 刪除：畫面要先請他打 ok。他回來會全部恢復（職務除外）；有設天數的，過了才永久清除。 */
   "people/delete": me(async (c) => (hqOnly(c), sure(c), notAbove(c, await mustPerson(c, id(c))), erase(c, id(c), self(c)))),
   /** 刪除了、還沒永久清除的人。 */
   "people/leaving": me(async (c) => (hqOnly(c), { list: await leavingList(c) })),

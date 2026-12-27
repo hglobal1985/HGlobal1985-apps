@@ -35,6 +35,9 @@ input, textarea, select { font-family: inherit; }
 @keyframes hg-breathe { 50% { transform: scale(1.045) } }
 [data-breathe] { animation: hg-breathe 5s ease-in-out infinite; }
 [data-breathe="off"] { animation-play-state: paused; }
+/* 按得住的封面（找課）：按住時不可以跳出選字、拖出連結。 */
+[data-hold] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-hold] a { -webkit-user-drag: none; }
 @keyframes hg-shine { from { background-position: 200% 0 } to { background-position: -200% 0 } }
 [data-in="fade"] { animation: hg-fade .2s ease-out both; }
 [data-in="pop"] { animation: hg-pop .28s cubic-bezier(.3, 1.5, .5, 1) both; }

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { SYSTEM, U1, U2, U3 } from "../dev/seed.ts";
 import { internalFetch } from "../src/internal.ts";
+import { canUndo } from "../src/lib/changes.ts";
 import { viewerAnswer, warmUp } from "../src/roster/handler.ts";
 import type { Group, MyScope } from "../src/members/assist.ts";
 import type { RankView } from "../src/members/badges.ts";
@@ -83,8 +84,15 @@ test("職務：總部兩種只有超級管理員可以給；至少留一位超�
   await boss.no("roles/set", { member: "super", role: "super_admin", on: false }, "last_super_admin");
   await boss.ok("roles/set", { member: "partner", role: "super_admin", on: true });
   await boss.ok("roles/set", { member: "super", role: "super_admin", on: false });
-  await boss.no("people/founder", { id: "partner", on: true }, "forbidden");
   assert.deepEqual(bigScans(w.roster, w.vault), []);
+});
+
+test("寰宇系統創辦人只有一位：沒有可以標的入口，以前標過的紀錄也不能用「復原」標回來", async () => {
+  const w = await world();
+  const boss = await as(w, "super");
+  assert.equal((await boss.ask("people/founder", { id: "partner", on: true })).status, 404);
+  assert.equal(canUndo("person.founder"), false);
+  assert.deepEqual(rowsOf(w.roster, "SELECT id FROM persons WHERE founder = 1"), [{ id: "founder" }]);
 });
 
 test("獎銜和獎章圖：換一張就有新網址，復原拿得回舊圖；借圖；預設樣式", async () => {

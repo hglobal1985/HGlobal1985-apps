@@ -10,7 +10,7 @@ import { inviteCodeOf } from "@shared/invite.ts";
 export function BindTick({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   const viewer = useViewer();
   const code = inviteCodeOf(viewer);
-  // 還沒通過審核、別的團隊的事業經營者也有自己的編號；會員消費者和非安麗會員沒有這一項
+  // 還沒通過審核、別的團隊的事業經營者也有自己的編號；會員消費者和訪客（無安麗會員）沒有這一項
   if (!viewer || viewer.kind === "consumer" || (viewer.kind === "outsider" && !code)) return null;
   return (
     <Check

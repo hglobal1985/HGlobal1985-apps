@@ -168,7 +168,7 @@ type Who = Pick<Viewer, "kind" | "rankLevel" | "center" | "roles" | "unsure" | "
  * inside＝這門課裡面所有區塊與教材的代碼（`block:…`、`lesson:…`）；判斷整門課時給，判斷單一教材時不用。
  */
 export function gate(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null = null): GateResult {
-  // 自己上台分享的、寰宇創辦人：一律直接看，不用報名。
+  // 自己上台分享的、寰宇系統創辦人：一律直接看，不用報名。
   if (f.mine || v?.founder) return OPEN;
   const r = check(v, c, l, f, a, inside);
   // 會員中心沒回答：不知道不等於沒有權限，原因一律說網站忙；還沒上架的照樣當作沒有這一堂。

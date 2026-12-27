@@ -15,7 +15,7 @@ export type IdProblem = { field?: string; fields?: string[]; choices?: NamePerso
 
 // ───────────── 欄位 ─────────────
 export type Identity = "business" | "consumer" | "non_amway";
-export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "非安麗會員" };
+export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "訪客（無安麗會員）" };
 export type UplineKind = "referrer" | "platinum" | "diamond" | "crown" | "meeting";
 export type FieldGroup = "basic" | "education" | "contact" | "birthday" | "amway" | "custom";
 export type FieldType = "text" | "textarea" | "tags" | "select" | "country" | "email" | "phone" | "date" | "url" | "system" | "center" | "rank" | "person";
@@ -155,14 +155,14 @@ export type HelpGroup = { key: string; label: string; members: number; /** 併�
 export type BookResult = { row: number; name: string; result: "added" | "changed" | "same" | "skipped" | "failed"; why?: string };
 
 /** 刪除了帳號、還沒永久清除的人。self＝他自己刪除的（回來時職務也恢復）；不是的話是管理員刪除的。 */
-export type GonePerson = { id: string; name: string; at: string; until: string; self: boolean };
+export type GonePerson = { id: string; name: string; at: string; /** 什麼時候永久清除；NO_END＝不限天數。 */ until: string; self: boolean };
 
 // ───────────── 後台：組織、獎銜、紀錄、App ─────────────
 export type UnitView = Named & { kind: "hq" | "system" | "center" | "group"; parent: string | null; active: boolean; hglobal: boolean; names: string[]; members: number; staff: number };
 /** 有人填、但不在清單上的系統和中心。 */
 export type LooseUnit = { kind: "system" | "center"; text: string; members: number };
 export type RankView = { code: string; name: string; english: string | null; short: string; level: number; active: boolean; members: number; badges: Record<string, { url: string; own: boolean; of: string | null; width: number; height: number; art: number[]; full: number[]; plate: number } | null> };
-export type ChangeStep = { field: string; from: string | null; to: string | null };
+export type ChangeStep = { field: string; from: string | null; to: string | null; /** 一次改了很多位時，這一項是誰的。 */ who?: string };
 export type Change = { batch: string; what: string; label: string; at: string; by: Named | null; members: Named[]; people: number; app: string | null; steps: ChangeStep[]; /** 沒列出來的還有幾項。 */ more: number; undone: string | null; canUndo: boolean };
 export type Overview = {
   members: { total: number; week: number; active: number; off: number; noName: number; notSetUp: number; book: number };

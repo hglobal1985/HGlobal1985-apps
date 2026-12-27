@@ -150,8 +150,8 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/cards/end` | 我 | `{ id }` | `{ cards }` |
 | `me/invitees` | 我 | – | `{ list: [{ id, name, avatar, at, done }], total, done }`：用我的邀請註冊的人，每一位的 `done`＝第一次的資料什麼時候填好，最外面的 `done`＝幾位填好了 |
 | `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
-| `me/leave` | 我 | – | `{ days }` 刪除以後幾天內回來可以全部恢復；0＝只能立刻永久刪除 |
-| `me/delete` | 我 | `{ ok: "ok", now? }` 刪除自己的帳號，馬上生效；`now: true`＝立刻永久刪除，不留期限 | `{ members, until }`，`until`＝什麼時候永久清除（null＝已經清除）；409 `last_super_admin` |
+| `me/leave` | 我 | – | `{ days }` 刪除以後幾天內回來可以全部恢復；-1＝不限天數；0＝只能立刻永久刪除 |
+| `me/delete` | 我 | `{ ok: "ok", now? }` 刪除自己的帳號，馬上生效；`now: true`＝立刻永久刪除，不留期限 | `{ members, until }`，`until`＝什麼時候永久清除（9999 年＝不限天數；null＝已經清除）；409 `last_super_admin` |
 
 ## 名片、邀請頁、打字提示
 
@@ -185,12 +185,14 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `people/private` | 我（總部） | `{ id, why? }` | `{ phone, birthday, email, logins }`：看一次留一筆紀錄 |
 | `people/devices` | 我（超級管理員） | `{ id }` | `{ devices }` |
 | `people/save` | 我（總部） | `{ id, fields?, shown?, identity?, numbers?, numberUnknown?, couple?, short?, indexable? }`：直接生效、不用審，會員收到通知 | `{ batch, members, ...people/one }` |
+| `people/bulk/pick` | 我 | `{ from?, where }`：`where` 和 `people/list` 送的一樣（`from: "assist"` 時和 `assist/list` 一樣） | `{ ids }`：符合篩選的全部編號，不是只有畫面上看得到的；超過 500 位回 422 `too_many`；不是總部也不是協助窗口回 403 |
+| `people/bulk/plan` | 我 | `{ ids, set: { identity?, fields } }`：先看會變成怎樣，不會寫進去。能改哪幾欄看 `packages/shared/src/bulk.ts`；總部以外的協助窗口只能改自己負責的人、可以代改的欄位 | `{ batch, total, ids, fields, skip, part, also }`：`ids`＝真的會改的；`skip`＝哪幾位不會改和原因；`part`＝其中一欄放不上去的；`also`＝會跟著一起變的 |
+| `people/bulk/save` | 我 | `{ batch, ids, set }`：一段最多 40 位，一段一段送，全部用同一個 `batch`。直接生效、**不發通知**。同一段重送不會改第二次；中途斷了接著送就好 | `{ batch, done, skip, members }`；409 `undone`（這一批已經復原） |
 | `people/avatar` | 我（總部） | 網址 `?id=` 加圖片本體，或 `{ id, use: "login" \| "none" }` | 同上 |
-| `people/founder` | 我（超級管理員） | `{ id, on }` | 同上 |
 | `people/off` | 我（總部） | `{ id, why? }` 停用：馬上全部登出 | `{ members }`；409 `self` |
 | `people/on` | 我（總部） | `{ id }` | `{ members }` |
 | `people/signout` | 我（總部） | `{ id }` 強制登出 | `{ members }` |
-| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 刪除；期限內他回來會恢復，職務除外 | `{ members, until }` |
+| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 刪除；他回來會恢復（有設天數的在期限內），職務除外 | `{ members, until }` |
 | `people/leaving` | 我（總部） | – | `{ list }` 刪除了、還沒永久清除的人（名字、什麼時候清除、是不是自己刪的） |
 | `people/purge` | 我（總部） | `{ id, ok: "ok" }` 不等期限，馬上永久清除（刪除以前是超級管理員的，只有超級管理員可以） | `{ list }`；409 `not_waiting` |
 | `people/unlink` | 我（超級管理員） | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
@@ -211,8 +213,8 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `today/undecided` | App | – | `{ dups: [{ k, label }], names: [{ k, label }] }`：還沒決定的每一件，主動提醒看有沒有新的 |
 | `today/errors` | App | – | `{ list: [{ k, label }] }`：錯誤週報。每星期固定那一天整理前七天，一款 App 一行，放三天；沒有錯誤就是空的 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
-| `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
-| `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆。原本只有超級管理員能做的，復原也只有超級管理員可以（清單的 `canUndo` 已經算好）；開關 App 的復原一樣要先確認是本人 |
+| `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to, who? }], more, undone, canUndo }], next, what }`；批次修改一次一筆，`who`＝這一項是誰的；帶 `member` 就只列他自己的 |
+| `changes/undo` | 我（總部） | `{ batch, member? }`；`member`＝批次修改時只退這一位的 | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆。原本只有超級管理員能做的，復原也只有超級管理員可以（清單的 `canUndo` 已經算好）；開關 App 的復原一樣要先確認是本人 |
 
 ## 後台「組織、職務、獎銜」
 

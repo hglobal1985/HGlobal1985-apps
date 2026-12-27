@@ -34,11 +34,12 @@ export type FieldProps = {
   disabled?: boolean;
   autoFocus?: boolean;
   onEnter?: () => void;
+  onFocus?: () => void;
   onBlur?: () => void;
 };
 const KEYBOARD: Record<NonNullable<FieldProps["kind"]>, TextInputProps["inputMode"]> = { text: "text", number: "numeric", tel: "tel", email: "email", url: "url", search: "search", password: "text" };
 
-export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", paste = kind === "url", taken, disabled, autoFocus, onEnter, onBlur }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", paste = kind === "url", taken, disabled, autoFocus, onEnter, onFocus, onBlur }: FieldProps) {
   const { c, look, fs, sz, sp } = useTheme();
   const [on, setOn] = useState(false);
   const fill = look.field.kind === "fill";
@@ -101,7 +102,10 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
           autoComplete="off"
           returnKeyType={kind === "search" ? "search" : undefined}
           onSubmitEditing={onEnter}
-          onFocus={() => setOn(true)}
+          onFocus={() => {
+            setOn(true);
+            onFocus?.();
+          }}
           onBlur={() => {
             setOn(false);
             onBlur?.();

@@ -50,7 +50,7 @@ export default function BindPage() {
     if (!now || state === "unknown") return <Loading />;
     if (state !== "member") return state === "guest" ? <LoginPrompt icon="chatbubble-ellipses-outline" title={`綁定 LINE 帳號${who}`} body="先登入，回來就會自動綁好。綁好以後，用 LINE 傳的照片、影片、檔案會自動存進你的雲端檔案。" /> : <Loading />;
     if (now.state === "mine") return <Bound who={who} />;
-    if (now.state === "locked") return <EmptyState icon="lock-closed-outline" title="這個 LINE 不能改綁" body="它已經綁定寰宇創辦人。" action={open} />;
+    if (now.state === "locked") return <EmptyState icon="lock-closed-outline" title="這個 LINE 不能改綁" body="它已經綁定寰宇系統創辦人。" action={open} />;
     if (now.state === "other" && !asked)
       return (
         <Card gap={14}>

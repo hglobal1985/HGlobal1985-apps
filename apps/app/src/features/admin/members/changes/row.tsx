@@ -9,14 +9,15 @@ import { whenText } from "@shared/time.ts";
 import { freshId } from "../data.ts";
 import { backSay, whoSay } from "./say.ts";
 
-export function ChangeRow({ x, who = true, line = true }: { x: Change; /** 寫出改到的是哪幾位。 */ who?: boolean; line?: boolean }) {
+export function ChangeRow({ x, who = true, member, line = true }: { x: Change; /** 寫出改到的是哪幾位。 */ who?: boolean; /** 在這一位的頁看：批次修改的只退回他這一位。 */ member?: string; line?: boolean }) {
   const { c, sp } = useTheme();
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const one = member && x.what === "person.bulk" ? { member } : {};
   const back = async () => {
     setBusy(true);
     try {
-      flashText(backSay(await api<{ back: number; kept: number }>("POST", "/id/changes/undo", { batch: x.batch })));
+      flashText(backSay(await api<{ back: number; kept: number }>("POST", "/id/changes/undo", { batch: x.batch, ...one })));
       freshId();
     } catch (e) {
       flashText(errorText(e), "bad");
@@ -36,11 +37,11 @@ export function ChangeRow({ x, who = true, line = true }: { x: Change; /** 寫�
             {[whenText(x.at), x.by ? x.by.name : "系統自動", who ? whoSay(x) : "", x.app].filter(Boolean).join("・")}
           </Text>
         </View>
-        {x.canUndo && !x.undone ? <Button size="small" variant="ghost" label="退回" loading={busy} onPress={() => void back()} /> : null}
+        {x.canUndo && !x.undone ? <Button size="small" variant="ghost" label={"member" in one ? "只退回這一位" : "退回"} loading={busy} onPress={() => void back()} /> : null}
       </View>
       {steps.map((s, i) => (
         <Text key={i} variant="callout" tone="muted" lines={all ? undefined : 2}>
-          {s.field}：{s.from ?? "（空的）"} → {s.to ?? "（空的）"}
+          {s.who ? `${s.who}的` : ""}{s.field}：{s.from ?? "（空的）"} → {s.to ?? "（空的）"}
         </Text>
       ))}
       {!all && x.steps.length > 3 ? (

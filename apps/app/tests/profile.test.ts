@@ -7,7 +7,7 @@ const field = (key: string, group: FormField["group"], label: string, more: Part
 const form = {
   identities: [
     { value: "business", label: "安麗事業經營者", required: ["legal_name", "education_system", "education_center", "rank"] },
-    { value: "non_amway", label: "非安麗會員", required: ["legal_name"] },
+    { value: "non_amway", label: "訪客（無安麗會員）", required: ["legal_name"] },
   ],
   blocks: [{ key: "basic", label: "基本資料" }, { key: "amway", label: "安麗資料" }, { key: "education", label: "學歷" }],
   fields: [

@@ -140,7 +140,7 @@ export function giveWay(d: TopicDoc, who: MemberKind, videos: TopicItem[], id: s
 const G = (id: string, name: string, color: string, tags: string[]): Topic => ({ id, name, color, tags });
 /**
  * 還沒設定過時用的（杜杜龍 2026-12-22 指定的初步模型；品牌和系列的編號由搬資料時帶進來）：
- * 非安麗會員＝不推培訓、事業，公益與寰宇文化多一半；消費者＝培訓、事業只留兩成，品牌與寰宇文化多一半；經營者＝全部平常。
+ * 訪客（無安麗會員）＝不推培訓、事業，公益與寰宇文化多一半；消費者＝培訓、事業只留兩成，品牌與寰宇文化多一半；經營者＝全部平常。
  */
 export const DEFAULT_TOPICS: TopicDoc = {
   groups: [

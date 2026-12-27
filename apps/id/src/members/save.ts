@@ -6,6 +6,7 @@ import type { Saved } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, timesToday, type Who, Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
+import { type Once, once } from "../lib/once.ts";
 import type { What } from "../lib/what.ts";
 import { checkField, must, type Value } from "./check.ts";
 import { codesWork } from "./codes.ts";
@@ -37,16 +38,26 @@ export type Input = {
 };
 /** self 本人；assist 協助窗口；staff 後台；old 舊接法（沒辦法一步一步問，同名就先留文字）。 */
 export type Mode = "self" | "assist" | "staff" | "old";
-export type SaveOpts = { mode: Mode; who: Who & { name?: string }; what?: What; /** 一定要填齊（第一次填完、切換身分）。 */ whole?: boolean; /** 接著上一段存（同一次動作）。 */ batch?: string };
+export type SaveOpts = { mode: Mode; who: Who & { name?: string }; what?: What; /** 一定要填齊（第一次填完、切換身分）。 */ whole?: boolean; /** 接著上一段存（同一次動作）。 */ batch?: string; /** 一次改很多位（bulk.ts）：同樣的查詢只問一次。 */ once?: Once };
 
 /** 一次儲存用到的東西。codes＝公開代碼要重算；back＝這次剛換回事業經營者。 */
-type Job = { c: Ctx; w: Work; x: Person; b: Book; f: FieldBook; o: SaveOpts; changed: Set<string>; uses: Use[]; codes: boolean; back: boolean };
+export type Job = { c: Ctx; w: Work; x: Person; b: Book; f: FieldBook; o: SaveOpts; changed: Set<string>; uses: Use[]; codes: boolean; back: boolean };
 const mine = (j: Job): boolean => j.o.mode === "self" || j.o.mode === "old";
 
 export async function savePerson(c: Ctx, id: string | Person, v: Input, o: SaveOpts): Promise<Saved & { person: Person }> {
   const secret = Object.keys(v.fields ?? {}).some((k) => ["phone", "birthday", "contact_email"].includes(k));
   const [x, b, f] = await Promise.all([typeof id === "string" ? mustPerson(c, id, { secret }) : id, placeBook(c), fieldBook(c)]);
-  const j: Job = { c, w: new Work(c, o.what ?? "me.save", o.who, o.batch), x, b, f, o, changed: new Set(), uses: [], codes: false, back: false };
+  const j = await changeWork(new Work(c, o.what ?? "me.save", o.who, o.batch), x, b, f, v, o);
+  if (j.codes) await codeWork(j);
+  told(j);
+  j.w.derive(...usedTerms(c, j.uses));
+  const done = await j.w.save();
+  if (j.changed.has("legal_name") || j.changed.has("member_number")) c.after(findDups(c, x.p.id));
+  return { ...done, person: x };
+}
+/** 一個人要改什麼：檢查、排好要寫的，還沒有寫進去（不行就丟出原因）。改一位、一次改很多位（bulk.ts）都走這裡。 */
+export async function changeWork(w: Work, x: Person, b: Book, f: FieldBook, v: Input, o: SaveOpts): Promise<Job> {
+  const j: Job = { c: w.c, w, x, b, f, o, changed: new Set(), uses: [], codes: false, back: false };
   const fields = v.fields ?? {};
   for (const k of Object.keys(fields)) if (!f.map.get(k)?.active) fail(422, "unknown_field", `沒有這個欄位：${k}`, { field: k });
   // 名字先改好，後面送審的通知才會寫新的名字
@@ -61,16 +72,13 @@ export async function savePerson(c: Ctx, id: string | Person, v: Input, o: SaveO
   if (typeof v.indexable === "boolean" && j.w.set(x.p.id, "persons", { id: x.p.id }, x.p, { indexable: v.indexable ? 1 : 0 })) j.changed.add("indexable");
   shownWork(j, v.shown ?? {});
   if (o.whole) wholeWork(j);
-  if (j.codes) await codeWork(j);
-  if (j.changed.size) (j.w.touch(x.p.id, ...j.changed), told(j));
-  j.w.derive(...usedTerms(c, j.uses));
-  const done = await j.w.save();
-  if (j.changed.has("legal_name") || j.changed.has("member_number")) c.after(findDups(c, x.p.id));
-  return { ...done, person: x };
+  return j;
 }
 
-/** 別人幫他改的，告訴他改了哪幾欄（一次只有一則）。 */
-function told(j: Job): void {
+/** 名片換新的；別人幫他改的，告訴他改了哪幾欄（一次只有一則）。 */
+export function told(j: Job): void {
+  if (!j.changed.size) return;
+  j.w.touch(j.x.p.id, ...j.changed);
   if (mine(j) || j.x.p.registered !== 1) return;
   const labels = [...new Set([...j.changed].flatMap((k) => (k === "identity" ? ["身分"] : k === "member_number" ? ["會員編號"] : [j.f.map.get(k)?.label ?? []].flat())))];
   if (!labels.length) return;
@@ -84,7 +92,7 @@ async function identityWork(j: Job, raw: unknown): Promise<void> {
   const was = x.p.identity;
   if (next === was) return;
   j.changed.add("identity").add("hglobal");
-  // 非安麗會員沒有會員編號，個人頁網址改用系統配的
+  // 訪客（無安麗會員）沒有會員編號，個人頁網址改用系統配的
   if (next === "non_amway" || was === "non_amway") j.codes = true;
   if (next !== "business") for (const f of ["center", "rank"] as const) closeWork(w, x, f, "withdrawn");
   if (next !== "consumer") closeWork(w, x, "consumer", "withdrawn");
@@ -100,9 +108,10 @@ async function backWork(j: Job): Promise<void> {
   const { c, w, x, b } = j;
   const system = systemOf(x.p);
   if (x.p.passed || x.waiting.center || !x.p.unit_text || (!isOurs(b, system) && system.text !== UNKNOWN)) return;
-  const r = await c.roster.prepare("SELECT text FROM requests WHERE member_id = ? AND field = 'center' AND state = 'approved' ORDER BY created_at DESC LIMIT 1").bind(x.p.id).first<{ text: string | null }>();
   const want = { value: null, text: x.p.unit_text, unit: null };
-  if (!mine(j) || r?.text === x.p.unit_text) passCenter(w, b, x, want, mine(j) ? "review" : "staff");
+  if (!mine(j)) return passCenter(w, b, x, want, "staff");
+  const r = await c.roster.prepare("SELECT text FROM requests WHERE member_id = ? AND field = 'center' AND state = 'approved' ORDER BY created_at DESC LIMIT 1").bind(x.p.id).first<{ text: string | null }>();
+  if (r?.text === x.p.unit_text) passCenter(w, b, x, want, "review");
   else await askWork(w, b, x, "center", want);
 }
 
@@ -116,7 +125,8 @@ async function plainWork(j: Job, fields: Record<string, unknown>): Promise<void>
   if (!list.length) return;
   const pool = (f: Field): string | undefined => (f.key === "app_referral_detail" ? REFERRAL_DETAIL[String(fields.app_referral ?? j.x.values.get("app_referral") ?? "")]?.pool : f.pool);
   const words = (f: Field, v: Value): Use[] => (pool(f) && v !== null ? (Array.isArray(v) ? v : [v]).map((text) => ({ pool: pool(f)!, text })) : []);
-  const terms = await knownTerms(j.c, list.flatMap((x) => words(x.f, x.value)));
+  const said = list.flatMap((x) => words(x.f, x.value));
+  const terms = await once(j.o.once, `terms ${JSON.stringify(said)}`, () => knownTerms(j.c, said));
   for (const { f, value } of list) {
     const p = pool(f);
     if (f.closed && value !== null && !terms.known(p!, value as string)) fail(422, "invalid_field", `${f.label}：請從選項中選擇`, { field: f.key, reason: "not_an_option" });
@@ -241,7 +251,7 @@ async function uplineWork(j: Job, fields: Record<string, unknown>): Promise<void
   const want: Partial<Record<UplineKind, unknown>> = Object.fromEntries(list.map((f) => [f.kind!, fields[f.key]]));
   // 會後會小組沒有填過：先跟著上手白金（消費者沒有這一欄）
   if ("platinum" in want && !("meeting" in want) && !j.x.uplines.meeting && (j.x.p.identity ?? "business") === "business") want.meeting = want.platinum;
-  const picked = await pickUplines(j.c, j.x, want, { same: j.o.mode === "old" ? "keep" : "ask" });
+  const picked = await pickUplines(j.c, j.x, want, { same: j.o.mode === "old" ? "keep" : "ask", once: j.o.once });
   for (const kind of uplinesWork(j.w, j.x, picked)) j.changed.add(j.f.list.find((f) => f.kind === kind)!.key);
 }
 
@@ -249,7 +259,7 @@ async function uplineWork(j: Job, fields: Record<string, unknown>): Promise<void
 async function numberWork(j: Job, v: Input): Promise<void> {
   const { c, w, x } = j;
   const identity = x.p.identity ?? "business";
-  if (identity === "non_amway" && v.numbers !== undefined && Array.isArray(v.numbers) && v.numbers.length) return fail(422, "not_editable", "非安麗會員不用填會員編號", { field: "member_number" });
+  if (identity === "non_amway" && v.numbers !== undefined && Array.isArray(v.numbers) && v.numbers.length) return fail(422, "not_editable", "訪客（無安麗會員）不用填會員編號", { field: "member_number" });
   const unknown = v.numberUnknown === true && identity === "consumer";
   if (v.numberUnknown !== undefined) w.set(x.p.id, "persons", { id: x.p.id }, x.p, { number_unknown: unknown ? 1 : 0 });
   const next = unknown ? [] : v.numbers === undefined ? x.numbers : cleanNumbers(v.numbers);
@@ -267,7 +277,7 @@ async function numberWork(j: Job, v: Input): Promise<void> {
   j.changed.add("member_number");
   j.codes = true;
 }
-/** 編號或身分換了：公開代碼（個人頁網址、通行證的條碼）跟著換，舊的照樣打得開。 */
+/** 編號或身分換了：公開代碼（個人頁網址、通行證的條碼）跟著換，舊的照樣打得開。一次改很多位時在 bulk.ts 一起算。 */
 async function codeWork(j: Job): Promise<void> {
   const { c, w, x } = j;
   const mate = x.mate ? await mustPerson(c, x.mate.id) : null;

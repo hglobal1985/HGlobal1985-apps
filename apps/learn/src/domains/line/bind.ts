@@ -1,6 +1,6 @@
 /**
  * 綁定：官方帳號回一個連結，登入行動大學打開就綁好了；用 LINE 登入的會員自動綁好。
- * 寰宇創辦人的 LINE 綁定只有兩個人能解除：他自己、杜杜龍（超級管理員）。別人不能改走，也不會自動換（杜杜龍 2026-12-27）。
+ * 寰宇系統創辦人的 LINE 綁定只有兩個人能解除：他自己、杜杜龍（超級管理員）。別人不能改走，也不會自動換（杜杜龍 2026-12-27）。
  * 要換 LINE 帳號：先解除，再用新的 LINE 打開綁定連結。
  */
 import { type LineBindView, type LineMine, isSuper, iso } from "../../shared.ts";
@@ -54,7 +54,7 @@ export async function bind(c: Ctx): Promise<LineBindView> {
   const owner = await bound(c, x.line_id);
   if (owner === me) return { state: "mine", name: x.name };
   if (owner) {
-    if (await lockedTo(c, owner)) return fail(403, "bind_locked", "這個 LINE 帳號已經綁定寰宇創辦人，不能改綁到其他會員。");
+    if (await lockedTo(c, owner)) return fail(403, "bind_locked", "這個 LINE 帳號已經綁定寰宇系統創辦人，不能改綁到其他會員。");
     if (confirm !== true) return fail(409, "bound_other", "這個 LINE 帳號已經綁定別的會員，要改綁到你這裡嗎？");
   }
   if (!(await join(c, me, x.line_id, owner))) return fail(409, "changed", "剛剛有人改過這個綁定，請重新打開連結");
@@ -82,7 +82,7 @@ async function join(b: Base, member: string, line: string, was: string | null): 
 
 /** 解除這位會員全部的 LINE；已經存的檔案不受影響，之後也不會自動綁回去。回解除了幾個，按錯了可以復原。 */
 export async function unbind(c: Ctx, member: string): Promise<{ count: number; undo?: UndoInfo }> {
-  if (member !== c.self.id && !isSuper(c.self) && (await lockedTo(c, member))) return fail(403, "bind_locked", "寰宇創辦人的 LINE 綁定，只有他自己和超級管理員可以解除。");
+  if (member !== c.self.id && !isSuper(c.self) && (await lockedTo(c, member))) return fail(403, "bind_locked", "寰宇系統創辦人的 LINE 綁定，只有他自己和超級管理員可以解除。");
   const lines = (await rows<{ id: string }>(c.db, "SELECT line_id AS id FROM line_binds WHERE member_id = ?", member)).map((x) => x.id);
   if (!lines.length) return { count: 0 };
   const back = undoable(c, "line.unbind", "已解除綁定", { member, lines });

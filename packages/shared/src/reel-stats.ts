@@ -9,7 +9,7 @@ import { type TopicDoc, type TopicItem, maxOf, planOf, topicOf } from "./topics.
 export type StatWho = MemberKind | "guest" | "super";
 export const STAT_WHO: { key: StatWho; label: string }[] = [
   { key: "outsider", label: KIND_LABEL.outsider },
-  { key: "guest", label: "訪客" },
+  { key: "guest", label: "還沒登入的人" },
   { key: "consumer", label: KIND_LABEL.consumer },
   { key: "partner", label: KIND_LABEL.partner },
   { key: "super", label: "管理員自己" },

@@ -31,7 +31,7 @@ export function whyAudience(kind: MemberKind, c: GateCourse, l: GateLesson | nul
 type Who = Pick<Viewer, "kind" | "rankLevel" | "rankName" | "center" | "roles" | "founder" | "joined">;
 export function explainGate(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, n: WhyNames, inside: ReadonlySet<string> | null = null): WhyRow[] {
   if (f.mine) return [{ key: "free", ok: true, title: "他自己上台的", say: "這一堂有他的分享，直接看得到，不用報名。" }];
-  if (v?.founder) return [{ key: "free", ok: true, title: "寰宇創辦人", say: "每一堂都直接看得到，不用報名。" }];
+  if (v?.founder) return [{ key: "free", ok: true, title: "寰宇系統創辦人", say: "每一堂都直接看得到，不用報名。" }];
   const rows: WhyRow[] = [];
   const add = (key: WhyKey, ok: boolean, title: string, say: string) => void rows.push({ key, ok, title, say });
   const manages = !!f.staff || (!!v && isHq(v));
@@ -59,7 +59,7 @@ export function explainGate(v: Who | null, c: GateCourse, l: GateLesson | null, 
 type Add = (key: WhyKey, ok: boolean, title: string, say: string) => void;
 function audienceRow(v: Who | null, c: GateCourse, l: GateLesson | null, a: Audience, n: WhyNames, inside: ReadonlySet<string> | null, add: Add): void {
   const kind = kindOf(v);
-  const who = v ? KIND_LABEL[kind] : `訪客（和「${KIND_LABEL[kind]}」一樣）`;
+  const who = v ? KIND_LABEL[kind] : `還沒登入的人（和「${KIND_LABEL[kind]}」一樣）`;
   const why = whyAudience(kind, c, l, a, n);
   if (!why) return add("audience", true, "他的身分", `${who}看得到這一堂。`);
   if (l === null && extraInside(kind, c, a, inside)) return add("audience", true, "他的身分", `這一堂沒有開給${who}，不過裡面有幾筆放在「額外可看」，所以課程會出現。`);

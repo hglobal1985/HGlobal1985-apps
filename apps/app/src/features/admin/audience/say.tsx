@@ -1,4 +1,4 @@
-/** 說一句話就能改：「公益多一點」「培訓 10 支」「非安麗不要出現事業」。讀懂了先放進草稿，按發布才生效。 */
+/** 說一句話就能改：「公益多一點」「培訓 10 支」「訪客不要出現事業」。讀懂了先放進草稿，按發布才生效。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText } from "@kit/data";

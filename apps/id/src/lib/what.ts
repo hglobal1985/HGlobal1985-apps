@@ -5,7 +5,7 @@ export const WHAT = {
   // 審核
   "review.approve": "審核通過", "review.reject": "審核退回", "review.auto": "自動通過審核", "review.release": "放行等待中的會員消費者",
   // 後台、協助
-  "person.save": "改會員資料", "person.assist": "協助會員改資料", "person.add": "新增人名簿", "person.gone": "刪除會員", "person.off": "停用帳號", "person.on": "恢復帳號", "person.signout": "強制登出", "person.founder": "設定創辦人", "person.import": "匯入人名簿",
+  "person.save": "改會員資料", "person.bulk": "批次修改會員資料", "person.assist": "協助會員改資料", "person.add": "新增人名簿", "person.gone": "刪除會員", "person.off": "停用帳號", "person.on": "恢復帳號", "person.signout": "強制登出", "person.founder": "設定創辦人（舊的開關，已移除）", "person.import": "匯入人名簿",
   "merge": "合併帳號", "split": "拆回合併的帳號", "dup.different": "確認不是同一個人", "claim.done": "幫人接回帳號", "claim.no": "不接回帳號",
   "couple.bind": "後台綁定夫妻", "couple.unbind": "後台解除夫妻", "couple.set": "改夫妻的設定", "name.link": "認名字", "name.merge": "合併不同寫法", "name.split": "拆開不同寫法",
   "role.set": "指派職務", "helper.set": "設定協助窗口", "unit.save": "改組織", "unit.merge": "合併單位", "rank.save": "改獎銜", "badge.save": "換獎章圖", "field.save": "改欄位", "term.save": "改詞庫", "platform.save": "改社群平台",

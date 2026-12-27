@@ -3,10 +3,10 @@
  * 電話、生日、信箱不在這裡；那些只有會員中心拿得到，App 用完就丟。
  */
 
-/** 三種身分。訪客、還沒通過中心審核的、其他團隊的事業經營者，都算「非安麗會員」這一組。 */
+/** 三種身分。訪客、還沒通過中心審核的、其他團隊的事業經營者，都算「訪客（無安麗會員）」這一組。 */
 export const KINDS = ["partner", "consumer", "outsider"] as const;
 export type MemberKind = (typeof KINDS)[number];
-export const KIND_LABEL: Record<MemberKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "非安麗會員" };
+export const KIND_LABEL: Record<MemberKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "訪客（無安麗會員）" };
 
 /** 職務（八種，照會員中心原本的，2026-12-25 決定不變）。 */
 export const ROLE_CODES = ["super_admin", "secretary", "reviewer", "president", "course", "sound", "ticket", "activity"] as const;
@@ -43,8 +43,16 @@ export const NEW_NAME = "新朋友";
 export const GONE_NAME = "已刪除的會員";
 /** 永久清除以後，聊過的對話還留不留他的名字（杜杜龍 2026-12-27：留）。App 商店哪一天要求連名字都清掉，改成 false：會員中心、聊天室都照這一個。 */
 export const KEEP_GONE_NAME: boolean = true;
-/** 刪除帳號以後，幾天內用同一個登入方式回來就全部恢復：預設幾天、最多幾天（後台可以改）。 */
-export const KEEP_DAYS = { normal: 90, most: 180 };
+/**
+ * 刪除帳號以後，幾天內用同一個登入方式回來就全部恢復（後台可以改）。
+ * forever＝不限天數（杜杜龍 2026-12-27 定的預設：什麼時候回來都接得上）；0＝刪除就馬上永久清除；自己訂天數最多 most 天。
+ * 不管設成什麼，刪除那一頁一定要有「立刻永久刪除」：App 商店和個資法要求會員隨時可以真的刪掉。
+ */
+export const KEEP_DAYS = { forever: -1, normal: -1, some: 90, most: 3650 };
+/** 不限天數的人，「什麼時候永久清除」寫這一刻：排程照日期清，永遠輪不到。 */
+export const NO_END = "9999-12-31T00:00:00.000Z";
+/** 只有一位（王老師本人），標在後台的膠囊；沒有開關，誰都不能加、不能拿掉（杜杜龍 2026-12-27）。 */
+export const FOUNDER_LABEL = "寰宇系統創辦人";
 
 /** 任何人看得到的名片。 */
 export type Card = {
@@ -70,7 +78,7 @@ export type Card = {
   /** 傳統職業（顯示用，不是權限）。 */
   titles: string[];
   roles: Role[];
-  /** 寰宇創辦人。 */
+  /** 寰宇系統創辦人：只有一位，沒有開關（FOUNDER_LABEL）。 */
   founder: boolean;
   /** 配偶的會員編號。 */
   spouse: string | null;
@@ -123,5 +131,5 @@ export function unitsOf(v: Has | null | undefined, roles: readonly RoleCode[] = 
   if (isHq(v)) return null;
   return [...new Set((v?.roles ?? []).filter((r) => roles.includes(r.role) && r.unit).map((r) => r.unit!))];
 }
-/** 身分：訪客（null）一律算非安麗會員。 */
+/** 身分：還沒登入的人（null）一律算「訪客（無安麗會員）」。 */
 export const kindOf = (v: Pick<Card, "kind"> | null | undefined): MemberKind => v?.kind ?? "outsider";

@@ -28,7 +28,7 @@ export function SelectBar({ info, folders, files, onDone }: { info: LockerInfo; 
     if (await shareLink({ title: `${files.length} 個檔案（寰宇行動大學）`, text, url: say.at(-1)![1] })) onDone();
   };
   const acts: { icon: IconName; label: string; run: () => void; why?: string; danger?: boolean }[] = [
-    { icon: "eye-outline", label: "誰看得到", why: none ?? (info.fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined), run: () => setWhat("level") },
+    { icon: "eye-outline", label: "誰看得到", why: none ?? (info.fixed ? "寰宇系統創辦人的檔案固定「寰宇白金以上」" : undefined), run: () => setWhat("level") },
     { icon: "folder-open-outline", label: "搬移", why: none, run: () => setWhat("move") },
     { icon: "cut-outline", label: "剪下", why: none, run: () => (cut.set({ owner, files: [...files] }), onDone(), flashText(`已剪下 ${files.length} 個，進到要放的資料夾再按「貼到這裡」`)) },
     { icon: shareIcon(), label: "分享", why: none ?? (files.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined), run: () => void share() },

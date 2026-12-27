@@ -26,7 +26,7 @@ function Body() {
         <PersonPick label="" onPick={(p) => look(`member:${p.id}`)} />
       </Section>
       <Section title="照身分" look="plain" gap={0}>
-        <SheetRow icon="person-outline" title="訪客" subtitle="還沒登入" onPress={() => look("kind:guest")} />
+        <SheetRow icon="person-outline" title="還沒登入的人" subtitle="第一次來、沒有帳號" onPress={() => look("kind:guest")} />
         {KINDS.map((k) => (
           <SheetRow key={k} icon="person-outline" title={KIND_LABEL[k]} subtitle={NOTE[k]} onPress={() => look(`kind:${k}`)} />
         ))}

@@ -12,7 +12,7 @@ import { useTheme } from "@kit/theme";
 import { Button, Card, ErrorView, Field, FormBlock, Icon, Img, ListRow, SkeletonRows, Text } from "@kit/ui";
 import type { WhyItem, WhyPage } from "@shared/admin.ts";
 import type { WhyKey } from "@shared/gate-why.ts";
-import { isSuper } from "@shared/member.ts";
+import { isSuper, KIND_LABEL } from "@shared/member.ts";
 import { PersonLine, PersonPick } from "../parts/person-pick.tsx";
 import { AdminScreen } from "../screen.tsx";
 
@@ -33,7 +33,7 @@ export default function Why() {
     <AdminScreen code="why" width="read" onRefresh={ready ? reload : undefined}>
       <FormBlock title="誰">
         {ask.who === "guest" ? (
-          <ListRow title="沒有登入的訪客" subtitle="和非安麗會員看到的一樣" leading={<Icon name="person-circle-outline" size={44} />} right={<Change />} onPress={() => setAsk((a) => ({ ...a, who: undefined }))} />
+          <ListRow title="還沒登入的人" subtitle={`和「${KIND_LABEL.outsider}」看到的一樣`} leading={<Icon name="person-circle-outline" size={44} />} right={<Change />} onPress={() => setAsk((a) => ({ ...a, who: undefined }))} />
         ) : ask.who && shownWho ? (
           <PersonLine p={shownWho} onChange={() => (setWho(null), setAsk((a) => ({ ...a, who: undefined })))} />
         ) : ask.who && loading ? (
@@ -42,7 +42,7 @@ export default function Why() {
           <>
             <PersonPick path={`${WHY}/people`} onPick={(p) => (setWho(p), setAsk((a) => ({ ...a, who: p.id })))} />
             <View style={{ alignItems: "flex-start" }}>
-              <Button size="small" variant="ghost" icon="person-circle-outline" label="沒有登入的訪客" onPress={() => (setWho(null), setAsk((a) => ({ ...a, who: "guest" })))} />
+              <Button size="small" variant="ghost" icon="person-circle-outline" label="還沒登入的人" onPress={() => (setWho(null), setAsk((a) => ({ ...a, who: "guest" })))} />
             </View>
           </>
         )}
@@ -100,7 +100,7 @@ function Result({ data: d, who }: { data: WhyPage; who: string }) {
   const { c, sp } = useTheme();
   const boss = isSuper(useViewer());
   const head = d.open ? (d.see ? "看得到，也打得開" : "清單裡找不到，但是從連結打得開") : d.see ? "看得到，但是打不開" : "看不到，也打不開";
-  const name = d.who?.name ?? "訪客";
+  const name = d.who?.name ?? "還沒登入的人";
   return (
     <>
       <Card style={{ gap: sp(6), borderWidth: 2, borderColor: d.open ? c.accent : c.danger, backgroundColor: d.open ? c.accentSoft : c.dangerSoft }}>
@@ -137,7 +137,7 @@ function Result({ data: d, who }: { data: WhyPage; who: string }) {
           <Button
             variant="secondary"
             icon="eye-outline"
-            label={`用${d.who ? "他的" : "訪客的"}身分打開看看`}
+            label={`用${d.who ? "他的" : "還沒登入的"}身分打開看看`}
             onPress={() =>
               attempt(() => {
                 setViewAs(who === "guest" ? "kind:guest" : `member:${who}`);

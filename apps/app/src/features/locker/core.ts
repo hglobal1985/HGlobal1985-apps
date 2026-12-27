@@ -164,7 +164,7 @@ export function menuWhy(key: string, { file: f, edit, download, member, fixed, d
   if (key === "list") return member ? undefined : "登入後才能加進清單";
   if (key === "transcript") return isMedia(f) || isDoc(f) ? undefined : f.kind === "ganjing" ? "乾淨世界的影片用它自己的字幕，沒有逐字稿" : "只有影片、聲音和文件才有逐字稿";
   if (key === "download") return download ? undefined : f.link !== undefined ? "連結沒有檔案可以下載" : "照片、影片、聲音只有上傳者本人可以下載";
-  if (key === "level") return !edit ? mine : fixed ? "寰宇創辦人的檔案固定「寰宇白金以上」" : undefined;
+  if (key === "level") return !edit ? mine : fixed ? "寰宇系統創辦人的檔案固定「寰宇白金以上」" : undefined;
   if (["rename", "move", "delete", "replace"].includes(key)) return edit ? undefined : mine;
   if (key === "edm" || key === "schedule") return f.kind !== "image" ? "只有照片可以上架" : desks ? undefined : "你目前沒有管理中心的權限";
   return undefined;

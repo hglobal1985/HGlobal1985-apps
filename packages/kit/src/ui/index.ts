@@ -38,6 +38,7 @@ export { flashText, showFlash } from "./flash.ts";
 export { undoBar, type UndoInfo } from "./undo.ts";
 export { KitHosts } from "./hosts.tsx";
 export { Screen, type ScreenProps } from "./screen.tsx";
+export { Pane, type PaneProps } from "./pane.tsx";
 export { AppMark } from "./app-mark";
 export { LoginMark, type LoginVia } from "./login-mark.tsx";
 export { usePageTitle } from "./page-title";

@@ -25,7 +25,7 @@ test("沒關係的人不能直接聊；同中心、好友可以；加好友一�
   assert.equal((await w.as("newbie").post("/chat/friends", { id: "@secretary" })).status, 400);
 });
 
-test("寰宇創辦人：沒到鑽石不能主動加他好友，到了就可以；超級管理員不受限", async () => {
+test("寰宇系統創辦人：沒到鑽石不能主動加他好友，到了就可以；超級管理員不受限", async () => {
   const w = await start();
   const no = await w.as("newbie").post("/chat/friends", { id: "founder" });
   assert.deepEqual([no.status, no.body.error.code], [403, "founder_diamond_only"]);
