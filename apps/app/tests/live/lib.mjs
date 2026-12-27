@@ -45,6 +45,8 @@ export async function phone({ as = "partner", icon = false, sw = true, old = !!p
   const ctx = await browser.newContext({ serviceWorkers: sw ? "allow" : "block", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "zh-TW", ...more });
   if (old) await ctx.addInitScript(older);
   if (no) await ctx.addInitScript(shut);
+  // 找課預設全部收起，頁面太短捲不動：先當成他展開著「寰宇課程」。
+  else await ctx.addInitScript(() => localStorage.getItem("find:open") ?? localStorage.setItem("find:open", "courses"));
   if (icon) await ctx.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { get: () => true });
     const old = window.matchMedia.bind(window);

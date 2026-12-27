@@ -2,15 +2,15 @@
 import { useEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { useApi } from "@kit/data";
-import { useTheme } from "@kit/theme";
+import { useLayout, useTheme } from "@kit/theme";
 import { BigCard } from "@kit/content";
-import { CardGrid, CountPill, ErrorView, Icon, Press, Skeleton, Text, type IconName } from "@kit/ui";
+import { CountPill, ErrorView, FillGrid, Icon, Press, Skeleton, Text, type IconName } from "@kit/ui";
 import type { HeadKey } from "@shared/gate.ts";
 import type { FindHead, FindPage } from "@shared/walk/find.ts";
 import { headsNow, openHeads, toggleHead, typed } from "./memory.ts";
 import { HEAD_LOOK } from "./looks.ts";
 
-export function Browse({ head, onWord, onPick, onTalk }: { head?: string; onWord: (q: string) => void; onPick: () => void; onTalk: () => void }) {
+export function Browse({ head, onJump, onWord, onPick, onTalk }: { head?: string; onJump: () => void; onWord: (q: string) => void; onPick: () => void; onTalk: () => void }) {
   const { sp, simple } = useTheme();
   const { data, fail, loading, reload } = useApi<FindPage>("/find");
   useEffect(() => {
@@ -32,7 +32,7 @@ export function Browse({ head, onWord, onPick, onTalk }: { head?: string; onWord
       </View>
       <View style={{ gap: sp(4) }}>
         {data.heads.map((h) => (
-          <Head key={h.key} head={h} jump={h.key === head} />
+          <Head key={h.key} head={h} jump={h.key === head} onJump={onJump} />
         ))}
       </View>
     </>
@@ -50,15 +50,17 @@ export function Tag({ label, onPress }: { label: string; onPress: () => void }) 
 }
 function Way({ icon, title, href, onPress }: { icon: IconName; title: string; href?: string; onPress?: () => void }) {
   const { c, sz, sp } = useTheme();
+  // 平板、電腦：圖示和字排成一行，高度只要一半，下面的課才露得出來（杜杜龍 2026-12-27）。
+  const { large } = useLayout();
   return (
-    <Press href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: sp(3), minHeight: sz(76), borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+    <Press href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: large ? "row" : "column", alignItems: "center", justifyContent: "center", gap: sp(large ? 8 : 3), minHeight: sz(large ? 46 : 76), borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
       <Icon name={icon} size={28} color={c.accentText} />
       <Text bold>{title}</Text>
     </Press>
   );
 }
 
-function Head({ head: h, jump }: { head: FindHead; /** 從首頁的捷徑進來：展開並捲到這一列。 */ jump: boolean }) {
+function Head({ head: h, jump, onJump }: { head: FindHead; /** 從首頁的捷徑進來：展開並捲到這一列。 */ jump: boolean; /** 捲到了：網址上的 ?head= 拿掉，下次按同一個捷徑才會再展開。 */ onJump: () => void }) {
   const { c, tint, sz, sp } = useTheme();
   const list = openHeads.use() ?? headsNow();
   const box = useRef<HostInstance>(null);
@@ -66,10 +68,17 @@ function Head({ head: h, jump }: { head: FindHead; /** 從首頁的捷徑進來�
   const open = !direct && list.includes(h.key);
   const look = HEAD_LOOK[h.key];
   const ink = tint(look.tint);
+  const jumped = useRef(onJump);
+  useEffect(() => {
+    jumped.current = onJump;
+  }, [onJump]);
   useEffect(() => {
     if (!jump) return;
     toggleHead(h.key, true);
-    const t = setTimeout(() => (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: "start", behavior: "smooth" }), 120);
+    const t = setTimeout(() => {
+      (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      jumped.current();
+    }, 120);
     return () => clearTimeout(t);
   }, [jump, h.key]);
   return (
@@ -94,24 +103,23 @@ function Head({ head: h, jump }: { head: FindHead; /** 從首頁的捷徑進來�
       </Press>
       {open ? (
         <View style={{ paddingVertical: sp(14) }}>
-          <CardGrid min={158} max={5}>
-            {h.tiles.map((t) => (
-              <BigCard key={`${t.kind}:${t.id}`} tile={t} width={220} />
-            ))}
-          </CardGrid>
+          <FillGrid items={h.tiles} keyOf={(t) => `${t.kind}:${t.id}`} min={158} max={5} render={(t, w) => <BigCard tile={t} width={w} />} />
         </View>
       ) : null}
     </View>
   );
 }
-const Wait = () => (
-  <>
-    <Skeleton height={38} width="70%" radius={19} />
-    <Skeleton height={76} radius={14} />
-    {[1, 2, 3, 4, 5].map((n) => (
-      <Skeleton key={n} height={58} radius={8} />
-    ))}
-  </>
-);
+function Wait() {
+  const { large } = useLayout();
+  return (
+    <>
+      <Skeleton height={38} width="70%" radius={19} />
+      <Skeleton height={large ? 46 : 76} radius={14} />
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Skeleton key={n} height={58} radius={8} />
+      ))}
+    </>
+  );
+}
 /** 首頁的捷徑帶來的 ?head=；亂寫的不理。 */
 export const headOf = (v: string | undefined): HeadKey | undefined => (v && v in HEAD_LOOK ? (v as HeadKey) : undefined);

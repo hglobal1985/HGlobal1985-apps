@@ -3,7 +3,7 @@
  *   node apps/app/tests/live/feel.mjs 8802            全部（要先開著本機網站）
  *   node apps/app/tests/live/feel.mjs 8802 面板 分頁    只跑名字裡有這些字的
  */
-import { base, check, done, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
+import { base, check, done, main, near, pathOf, ready, scrollTo, text, topOf, until, wait } from "./lib.mjs";
 
 const kit = async (open, part, o) => {
   const { p, ctx } = await open(o);
@@ -49,13 +49,63 @@ const LIST = [
     ok(await ready(p, 600), "找課沒有畫出來");
     for (const t of ["首頁", "找課", "短影音", "聊天", "我的"]) ok((await tab(p, t).count()) > 0, `底部沒有「${t}」`);
     await scrollTo(p, 500);
-    const y = await topOf(p);
     await tab(p, "我的").click();
     ok(await until(async () => pathOf(p) === "/me"), "沒有換到我的");
     await tab(p, "找課").click();
-    ok(await until(async () => pathOf(p) === "/find" && near(await topOf(p), y)), `回到找課應該在 ${y}，現在 ${await topOf(p)}`);
-    await tab(p, "找課").click();
+    ok(await until(async () => pathOf(p) === "/find" && (await topOf(p)) === 0), "回到找課沒有從最上面開始");
+    ok(await ready(p), "找課沒有畫出來");
+    await scrollTo(p, 60);
+    await tab(p, "我的").click();
+    ok(await until(async () => pathOf(p) === "/me"), "沒有換到我的");
+    await scrollTo(p, 300);
+    const y = await topOf(p);
+    await tab(p, "首頁").click();
+    ok(await until(async () => pathOf(p) === "/home"), "沒有換到首頁");
+    await tab(p, "我的").click();
+    ok(await until(async () => pathOf(p) === "/me" && near(await topOf(p), y)), `回到我的應該在 ${y}，現在 ${await topOf(p)}`);
+    await tab(p, "我的").click();
     ok(await until(async () => (await topOf(p)) === 0), "再點一次沒有回到最上面");
+  }],
+  ["找課：每一次回來都是全部收起；重新整理不會自己收；捷徑每次都會展開", async (ok, open) => {
+    const { p } = await open();
+    const folds = () => p.evaluate(`[...(${main})().querySelectorAll("[aria-expanded]")].map((e) => e.getAttribute("aria-expanded") === "true")`);
+    const all = (n) => until(async () => pathOf(p) === "/find" && (await folds()).length > 2 && (await folds()).filter(Boolean).length === n);
+    const press = (i) => p.locator('[data-scroll="main"] [aria-expanded]:visible').nth(i).click();
+    await p.goto(`${base}/home`, { waitUntil: "commit" });
+    ok(await ready(p), "首頁沒有畫出來");
+    await tab(p, "找課").click();
+    ok(await all(0), "第一次進來沒有全部收起");
+    await press(0);
+    await press(2);
+    ok(await all(2), "按了沒有展開");
+    await p.reload();
+    ok(await all(2), "重新整理以後自己收起來了");
+    await tab(p, "聊天").click();
+    ok(await until(async () => pathOf(p) === "/chat"), "沒有換到聊天");
+    await tab(p, "找課").click();
+    ok(await all(0), "換分頁回來沒有全部收起");
+    await press(0);
+    await p.locator('[data-scroll="main"] a[href^="/course/"]:visible, [data-scroll="main"] a[href^="/901/"]:visible, [data-scroll="main"] a[href^="/night/"]:visible').first().click();
+    ok(await until(async () => pathOf(p) !== "/find"), "沒有進到課程");
+    await wait(900);
+    await p.goBack();
+    ok(await all(0), "從課程按上一頁回來沒有全部收起");
+    await press(0);
+    await p.getByText("找人物").first().click();
+    ok(await until(async () => /tab=people/.test(p.url())), "沒有打開人物");
+    await wait(300);
+    await tab(p, "找課").click();
+    ok(await all(0), "從人物回來沒有全部收起");
+    await tab(p, "首頁").click();
+    for (let i = 0; i < 2; i++) {
+      await until(async () => pathOf(p) === "/home");
+      const more = p.locator('[data-scroll="main"] a[href="/find?head=courses"]').first();
+      if (!(await more.count())) break;
+      await more.click();
+      ok(await all(1), `第 ${i + 1} 次按首頁的捷徑沒有展開`);
+      await wait(500);
+      await tab(p, "首頁").click();
+    }
   }],
   ["舊 iPhone（沒有這幾年的新功能）：每一種頁都畫得出來，不會整片空白", async (ok, open) => {
     const { p } = await open({ old: true });

@@ -1,7 +1,7 @@
 /** 首頁：一次給齊，打開不會一塊一塊跳出來。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, st, write } from "../../kernel/db.ts";
-import { type HomePage, type HomeStep, type HomeTree, dayDiff, twDay } from "../../shared.ts";
+import { type HomePage, type HomeStep, type HomeTree, dayDiff, flagOn, twDay } from "../../shared.ts";
 import { didStmt } from "../achieve/uses.ts";
 import { groveOf } from "../achieve/rank.ts";
 import { type Catalog, type CourseGate, courseCard } from "../catalog/index.ts";
@@ -31,7 +31,7 @@ async function stepsOf(c: Ctx, cat: Catalog, g: CourseGate, mine: Mine): Promise
 export async function homePage(c: Ctx): Promise<HomePage> {
   const me = c.viewer?.id ?? null;
   const today = twDay(c.ms);
-  const [cat, g, quotes, set, rank, heads, mine, grove] = await Promise.all([c.catalog(), c.gate(), c.settings("quotes"), c.settings("tasks"), c.settings("rank"), headsOf(c, true), me ? mineOf(c, me) : null, me ? groveOf(c).catch(() => null) : null]);
+  const [cat, g, quotes, set, rank, flags, heads, mine, grove] = await Promise.all([c.catalog(), c.gate(), c.settings("quotes"), c.settings("tasks"), c.settings("rank"), c.settings("flags"), headsOf(c, true), me ? mineOf(c, me) : null, me ? groveOf(c).catch(() => null) : null]);
   const resume = mine ? resumeOf(cat, g, mine.open) : [];
   const [tasks, steps] = mine ? await Promise.all([tasksFor(c, set, mine.today, resume[0]?.tile.path ?? null), stepsOf(c, cat, g, mine)]) : [[], []];
   const tree: HomeTree | null = mine && { ...mine.tree, goal: set.goal };
@@ -45,7 +45,8 @@ export async function homePage(c: Ctx): Promise<HomePage> {
   const fresh = list.filter((x) => !soon.includes(x) && x.items.length > 0).sort((a, b) => (b.starts ?? b.createdAt.slice(0, 10)).localeCompare(a.starts ?? a.createdAt.slice(0, 10)));
   return {
     today, tree, tasks, resume, steps, grove, quote: quoteOf(quotes.list, today),
-    soon: soon.slice(0, 10).map((x) => courseCard(c, g, x)), fresh: fresh.slice(0, 10).map((x) => courseCard(c, g, x)),
+    // 後台「開關和數字」可以打開；關著時也不塞進「新上架」。
+    soon: (flagOn(flags, "homeSoon", c.viewer) ? soon : []).slice(0, 10).map((x) => courseCard(c, g, x)), fresh: fresh.slice(0, 10).map((x) => courseCard(c, g, x)),
     heads: heads.map((h) => ({ key: h.key, title: h.title, count: h.count, href: h.href ?? `/find?head=${h.key}` })), rank: rank.on,
   };
 }

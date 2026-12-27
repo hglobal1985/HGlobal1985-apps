@@ -62,4 +62,9 @@ export const tileColumns = (boxW: number): number => (boxW >= 1180 ? 5 : boxW >=
 /** 直式小卡（海報、食譜、人物照）一列幾張。 */
 export const portraitColumns = (boxW: number): number => (boxW >= 1180 ? 6 : boxW >= 860 ? 5 : boxW >= 520 ? 4 : 3);
 /** 每格至少 min 寬時放得下幾欄。 */
-export const columnsFor = (boxW: number, min: number, gap: number, max = 12): number => Math.max(1, Math.min(max, Math.floor((boxW + gap) / (min + gap))));
+export const columnsFor = (boxW: number, min: number, gap: number, max = 12): number => Math.max(1, Math.min(max, Math.floor((boxW + gap) / (min + gap))));/** 分成一排一排，每一排都填滿：一排最多 cols 張，多的放前面，差距最多一張（7 張、一排 5 張＝4＋3）。 */
+export function fillRows<T>(items: readonly T[], cols: number): T[][] {
+  const rows = Math.ceil(items.length / Math.max(1, cols));
+  const from = (i: number) => i * Math.floor(items.length / rows) + Math.min(i, items.length % rows);
+  return Array.from({ length: rows }, (_, i) => items.slice(from(i), from(i + 1)));
+}

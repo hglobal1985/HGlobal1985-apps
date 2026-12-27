@@ -16,6 +16,7 @@ import { TABS, type TabKey } from "@shared/routes.ts";
 import { useBars } from "./bars.tsx";
 import { SideFoot } from "./side-foot.tsx";
 import { handOver } from "./hand-over";
+import { paintUnder } from "./under";
 import { aways, badges, dock, full, tabNow } from "./slots.ts";
 import { toTab } from "./to-tab.ts";
 import { isAlone, litTab } from "./where.ts";
@@ -40,6 +41,7 @@ export function Frame({ children }: { children: ReactNode }) {
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
   const bottom = !l.side && !alone && !typing;
   useSetFloor(sz(navHeight) + safe.bottom, bottom);
+  useEffect(() => paintUnder(bottom ? c.navBar : c.background), [bottom, c]);
   const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key], away: t.key === now && (path !== t.path || !!moved[t.key]) }));
   const here = useRef(path);
   useLayoutEffect(() => {

@@ -124,6 +124,7 @@ export default function CenterPage() {
 |---|---|
 | `List` | 超過 30 筆一定用它：`items keyOf render rowHeight columns more empty`。放在 `Screen` 裡跟著整頁捲 |
 | `CardGrid` | 卡片牆：`min={150}` 自動算欄數 |
+| `FillGrid` | 每一排都填滿的卡片牆：張數不夠時卡片變大，右邊不留空（找課的大卡） |
 | `ListRow` `CompactRow` `CourseCard` `MaterialRow` | 一般一列；課程橫的一列；課程卡；教材一列（環形進度） |
 | `Img` | 畫面上每一張圖。`src w ratio`（或 `fill`）`radius fit eager`；`w`＝大約顯示多寬，自動拿剛好的大小 |
 | `Avatar` `PersonName` `PersonRow` `RankBadge` | 頭像；名字＋獎銜＋中心一行；一整列；獎章 |

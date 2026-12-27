@@ -28,7 +28,7 @@ function resume(r: HomeResume, d: Draw): string {
   const sub = [r.tile.sub, r.tile.seconds && left > 0 ? `還剩 ${minutesText(left)}` : ""].filter(Boolean).join("・");
   const play = `<div class="go"><div>${ring(r.pct / 100, 66, 6, "var(--go)", ic(d, "play", 28))}</div></div>`;
   const pic = cover({ pic: r.tile.pic, title: r.tile.title, tint: r.tile.tint, w: 390 }, d).replace(/<\/div>$/, `${play}</div>`);
-  return box("cd", `${pic}<div class="f" style="gap:calc(12px*var(--sp,1));padding:calc(14px*var(--sp,1))"><div class="g">${p("t2 c2", r.tile.title)}${p("t6 m c2", sub)}</div><div class="bn t2">繼續看</div></div>`, r.tile.path, "padding:0;gap:0;overflow:hidden");
+  return box("cd kw", `${pic}<div class="f" style="gap:calc(12px*var(--sp,1));padding:calc(14px*var(--sp,1))"><div class="g">${p("t2 c2", r.tile.title)}${p("t6 m c2", sub)}</div><div class="bn t2">繼續看</div></div>`, r.tile.path, "padding:0;gap:0;overflow:hidden");
 }
 const STEP_ICON: Record<HomeStep["key"], string> = { profile: "ph-identification-card-fill", video: "ph-play-circle-fill", friend: "ph-user-plus-fill" };
 const steps = (list: HomeStep[], d: Draw): string =>
