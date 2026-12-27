@@ -36,7 +36,6 @@ const xmas: Skin = {
   cheer,
   say: {
     hello,
-    slogan: "寰宇行動大學",
     water: "澆水簽到",
     watered: "今天澆過了",
     lessonDone: "這一堂看完了，拆一份禮物",

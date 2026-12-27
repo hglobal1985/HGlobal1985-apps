@@ -35,6 +35,7 @@ import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
+import { tuck } from "./tuck.ts";
 
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
@@ -59,7 +60,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
 
   const nt = note(root);
   const paint = ambient(root);
-  const cc = captions(root);
+  const [cc, tu] = [captions(root), tuck()];
   const app = appLoader(() => fingers.touching() || dk.moving());
   const tr = track((e, closing) => {
     sendEvents(e, closing);
@@ -130,7 +131,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       nt.stay("ask", "");
       g.center();
       cls(root, "thru", false);
-      ct.open(p);
+      ct.open(p), tu.go();
       const took = tr.started();
       if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
@@ -242,7 +243,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     tr.to(r);
     if (r) saw(r);
     line.of(r ? lengthOf(r) : 0);
-    cc.to(r, dk.page(i));
+    cc.to(r, dk.page(i)), tu.to(r && dk.page(i));
     showSound();
     setTimeout(() => dk.at() === i && prepare(), r ? 220 : 200);
   }
@@ -366,6 +367,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     cc: () => nt.flash(cc.toggle() ? "字幕：打開" : "字幕：關掉", 1200),
     tab: (t) => sd.moving() || turn(t),
     followed: () => fd.drop("subs"),
+    info: tu.open,
     again: () => fd.reload(),
     opening(r) {
       const sec = pl.now()?.sec() ?? 0;

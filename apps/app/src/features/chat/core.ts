@@ -1,6 +1,7 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
 import type { AskTalk } from "@shared/asks.ts";
 import { type ChatAs, type ChatEvent, type ChatHelper, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatSort, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
+import { centerShort } from "@shared/walk/center.ts";
 
 // ── 時間（一律用看的人那裡的時間，人在國外也對） ───────────────────
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -32,8 +33,8 @@ export function listTime(at: string, now = new Date()): string {
 }
 
 // ── 名字 ─────────────────────────────────────────────────────
-/** 聊天裡的名字後面一律接中心，去掉「中心」兩個字：王示範・新竹（杜杜龍 2026-12-22）。 */
-export const peerTitle = (p: Pick<ChatPeer, "id" | "name" | "center">): string => (p.center && !p.id.startsWith("@") ? `${p.name}・${p.center.name.replace(/中心$/, "")}` : p.name);
+/** 聊天裡的名字後面一律接中心，去掉「中心」兩個字和後面的代碼：王示範・新竹（杜杜龍 2026-12-22）。 */
+export const peerTitle = (p: Pick<ChatPeer, "id" | "name" | "center">): string => (p.center && !p.id.startsWith("@") ? `${p.name}・${centerShort(p.center.name)}` : p.name);
 
 // ── 文字：網址變連結、搜尋的字標出來 ─────────────────────────────
 const URLS = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;

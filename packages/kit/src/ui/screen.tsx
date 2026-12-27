@@ -6,6 +6,7 @@
 import type { ReactNode, RefObject } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ROOT_LINE } from "../../../shared/src/routes.ts";
 import { refreshAll } from "../data/query.ts";
 import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
@@ -25,7 +26,7 @@ export type ScreenProps = {
   pageTitle?: string;
   /** 前面沒有頁面可以退時，返回鈕去哪裡（上一層的網址）。 */
   up?: string;
-  /** 五個分頁的第一頁：沒有返回鈕，左邊是標誌。 */
+  /** 五個分頁的第一頁：沒有返回鈕，左邊是標誌，第二行一律是 ROOT_LINE。 */
   root?: boolean;
   leading?: TopBarProps["leading"];
   right?: ReactNode;
@@ -81,7 +82,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.background, minHeight: 0 }}>
-      {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={right} />)}
+      {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle ?? (root ? ROOT_LINE : undefined)} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={right} />)}
       {top ? (
         <View style={{ backgroundColor: c.bar, paddingHorizontal: l.gutter, paddingVertical: sp(8), boxShadow: shadow.bar, zIndex: 1 }}>
           <View style={inner}>{top}</View>

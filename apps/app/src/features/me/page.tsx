@@ -14,7 +14,6 @@ import { Card, ErrorView, Fold, lazyPart, LoginPrompt, OutlinePill, Press, Scree
 import { canAdmin } from "@shared/pages/index.ts";
 import { isSuper } from "@shared/member.ts";
 import { clock } from "@shared/time.ts";
-import { centerTitle } from "@shared/walk/center.ts";
 import type { HomeResume } from "@shared/walk/home.ts";
 import { ME_BIG, ME_SIMPLE, type MePage as Page } from "@shared/walk/me.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
@@ -79,7 +78,7 @@ export default still(function MePage() {
     </>
   );
   return (
-    <Screen root title="我的" subtitle={viewer?.center ? centerTitle(viewer.center.name) : undefined} right={<MeRight />} width={split ? "wide" : "read"} onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
+    <Screen root title="我的" right={<MeRight />} width={split ? "wide" : "read"} onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
       {split && !simple ? (
         <View style={{ flexDirection: "row", gap: sp(28), alignItems: "flex-start" }}>
           <View style={{ flex: 1, minWidth: 0, gap: sp(16) }}>{top}</View>

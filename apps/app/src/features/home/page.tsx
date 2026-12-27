@@ -58,7 +58,7 @@ export default still(function HomePage() {
   };
   const hi = say.hello(twHour());
   return (
-    <Screen root title={viewer ? `${hi}，${viewer.name}` : hi} subtitle={say.slogan} pageTitle="首頁" right={<TabRight />} width="wide" onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
+    <Screen root title={viewer ? `${hi}，${viewer.name}` : hi} pageTitle="首頁" right={<TabRight />} width="wide" onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
       {loading ? <Wait /> : !data ? <ErrorView fail={fail} onRetry={reload} /> : <Body d={data} guest={state === "guest"} onWater={water} onTree={() => setTree(true)} />}
       {tree && data?.tree ? <TreeSheet tree={data.tree} today={data.today} onClose={() => setTree(false)} /> : null}
     </Screen>

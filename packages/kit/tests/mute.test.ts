@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { flipMute, isMuted, PREFS_DEFAULT, type Prefs, quietStart, readPrefs, withPatch } from "../src/store/prefs-core.ts";
-import { barFit } from "../src/theme/bar-fit.ts";
+import { barFit, wideOf } from "../src/theme/bar-fit.ts";
 
 const from = (p: Partial<Prefs>): Prefs => ({ ...PREFS_DEFAULT, ...p });
 /** 按一下靜音鈕。 */
@@ -51,17 +51,17 @@ test("改別的偏好不會動到要恢復什麼", () => {
   assert.deepEqual(withPatch(off, { size: 1.3 }).back, off.back);
 });
 
-test("工具列的標題：平常不動；被擠到一個字一行就自己排一行；兩三個字的縮小一點", () => {
-  assert.deepEqual(barFit("夜深了，林示範", 210, 1, false), { below: false, size: 19, line: 25, fixed: false });
-  assert.equal(barFit("夜深了，林示範", 84, 2.2, true).below, true);
-  assert.equal(barFit("報名紀錄", 200, 2.2, true).below, false);
-  assert.deepEqual(barFit("我的", 60, 2.2, true), { below: false, size: 22, line: 25, fixed: true });
-  assert.equal(barFit("我的", 124, 2.2, true).fixed, false, "放得下就用原本的大小，不可以比副標還小");
-  assert.equal(barFit("聊天", 20, 2.2, true).below, true, "連縮小都放不下才排到下面");
-  assert.equal(barFit("寰宇總部廣播系統", 170, 1, false).below, false);
-  assert.equal(barFit("Line雲端頻道", 150, 1, false).below, false);
-  assert.equal(barFit("這是一個長到要排成好幾行才放得下的課程名稱示範", 170, 1, false).below, false, "16 級字一行十個字、三行放得下");
-  assert.equal(barFit("這是一個長到要排成好幾行才放得下的課程名稱示範", 100, 1, false).below, true);
+test("工具列的高度永遠不變：標題放不下就縮小，再放不下才排兩三行，怎麼排都不會超過", () => {
+  assert.deepEqual(barFit("聊天", "寰宇行動大學 H-Global", 230, 56, 1), { size: 19, line: 23, sub: 13, subLine: 18, subRows: 1 });
+  assert.ok(barFit("早安，示範會員", "寰宇行動大學 H-Global", 110, 56, 1).size < 19);
+  const long = "這是一個長到要排成好幾行才放得下的課程名稱示範";
+  for (const title of ["我的", "夜深了，林示範", long])
+    for (const sub of ["", "高雄", "AI 模擬，不是本人・讀完 12 場分享"])
+      for (const [room, high, text] of [[60, 56, 1], [100, 56, 1], [230, 56, 1], [84, 78, 2.2], [240, 78, 2.2], [600, 70, 1.2]] as const) {
+        const x = barFit(title, sub, room, high, text);
+        const rows = Math.ceil(wideOf(title) / Math.max(1, Math.floor(room / x.size)));
+        assert.ok(x.size >= 4 && rows * x.line + x.subRows * x.subLine <= high, `${title}｜${sub}｜${room}：${rows} 行 ${JSON.stringify(x)}`);
+      }
 });
 
 test("每次進來先靜音；按一下回到他原本的樣子，在設定裡關掉的那一項不會被打開；字的大小這些不動", () => {

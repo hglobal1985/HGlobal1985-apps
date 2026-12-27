@@ -4,7 +4,7 @@
  * （工具列照 packages/kit/src/ui/top-bar.tsx、留白照 packages/kit/src/theme/layout-core.ts）。
  * frameHtml 只到內容那一塊的開頭：查好資料以後接真的內容（real/*.ts，骨架會收起來），最後補上 FRAME_END。
  */
-import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
+import { ROOT_LINE, TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
 import { FONT } from "./css.ts";
 import { icon } from "./icons.ts";
 import { STAGE_CSS } from "./real/css.ts";
@@ -20,6 +20,7 @@ export type Skeleton = "home" | "find" | "cards" | "list" | "play" | "course" | 
 export type Frame = {
   tab: TabKey | null;
   title: string;
+  /** 標題下面那一行；五個分頁的第一頁沒給就是 ROOT_LINE。 */
   sub?: string;
   /** 不是分頁的第一頁：左邊放返回箭頭。 */
   back?: boolean;
@@ -48,7 +49,7 @@ const SKELETONS: Record<Skeleton, () => string> = {
   none: () => "",
 };
 export function frameHtml(f: Frame): string {
-  const n = [...f.title].length;
+  const sub = f.sub ?? (f.back || !f.tab ? "" : ROOT_LINE);
   const left = f.back
     ? `<a class="sb0" href="${f.tab ? TABS.find((t) => t.key === f.tab)!.path : "/home"}" data-up aria-label="返回">${icon("back")}</a>`
     : `<img class="lg" src="/mark.webp?v=1" alt="">`;
@@ -57,7 +58,7 @@ export function frameHtml(f: Frame): string {
   const key = (href: string, label: string, name: string) => `<a class="sb0" href="${href}" aria-label="${label}">${icon(name)}</a>`;
   const right = (f.back || f.tab === "find" ? "" : f.tab === "me" ? key("/me/settings", "設定", "gear") : key("/find", "搜尋", "find")) + `<span class="sb0 mz">${icon("sound")}${icon("hush")}</span>`;
   const video = f.skeleton === "play";
-  const top = video ? "" : `<header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1><div class="rt">${right}</div></div></header>`;
+  const top = video ? "" : `<header><div class="${f.back ? "bk" : ""}">${left}<h1>${esc(f.title)}${sub ? `<small>${esc(sub)}</small>` : ""}</h1><div class="rt">${right}</div></div></header>`;
   const box = video ? `<div class="pv"><div class="pi"><div class="pt">${left}</div></div></div>` : "";
   return `<div id="hg-frame" class="sh${video ? " vd" : ""}">${top}<p class="sw" role="status"></p>${navHtml(f.tab, f.unread, f.back)}<main>${box}<div class="sk${f.skeleton === "find" ? " fd" : ""}" aria-hidden="true">${SKELETONS[f.skeleton]()}</div>`;
 }
@@ -69,15 +70,13 @@ export const FRAME_CSS = `
 .sh *{box-sizing:border-box}
 .sb0 svg{display:block;width:100%;height:100%}.mz svg:last-child,.q .mz svg:first-child{display:none}.q .mz svg:last-child{display:block}
 .sh header{position:relative;z-index:2;flex:none;background:var(--sf);box-shadow:0 1px 0 #2323231a,0 3px 10px #2323230d;padding-top:env(safe-area-inset-top,0px)}
-.sh header>div{min-height:calc(56px*var(--ui,1));display:flex;align-items:center;gap:calc(4px*var(--sp,1));padding:0 calc(6px*var(--sp,1)) 0 calc(16px*var(--sp,1))}
+.sh header>div{height:calc(56px*var(--ui,1));display:flex;align-items:center;gap:calc(4px*var(--sp,1));padding:0 calc(6px*var(--sp,1)) 0 calc(16px*var(--sp,1))}
 .sh header .bk{padding-left:calc(4px*var(--sp,1))}
-.sh header h1{flex:1;min-width:0;margin:0;padding:6px 0;font-weight:700;font-size:calc(19px*var(--tx,1));line-height:calc(25px*var(--tx,1))}
-.sh header .m{font-size:calc(18px*var(--tx,1))}.sh header .l{font-size:calc(16px*var(--tx,1));line-height:calc(21px*var(--tx,1))}
-.sh header small{display:block;font-weight:400;font-size:calc(13px*var(--tx,1));line-height:calc(18px*var(--tx,1));color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh header h1{flex:1;min-width:0;margin:0;font-weight:700;font-size:19px;line-height:23px}
+.sh header small{display:block;font-weight:400;font-size:13px;line-height:18px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sh .lg{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));margin-right:calc(8px*var(--sp,1));border-radius:24%}
 .s .sh .lg{display:none}
 .rt{display:flex;margin-left:auto}
-.sh header .tw{flex-wrap:wrap;row-gap:0}.tw .rt{height:calc(56px*var(--ui,1));align-items:center}.sh header .tw h1{order:3;flex:1 0 100%;padding:0 calc(10px*var(--sp,1)) calc(10px*var(--sp,1)) 0}.sh header .bk.tw h1{padding-left:calc(12px*var(--sp,1))}
 .sb0{position:relative;color:inherit;flex:none;width:calc(48px*var(--ui,1));height:calc(48px*var(--ui,1));padding:calc(12px*var(--ui,1))}.sh header [data-up]{padding:calc(10px*var(--ui,1))}
 .sh main{position:relative;flex:1;min-height:0;overflow:hidden;margin-bottom:calc(66px*var(--nb,1) + env(safe-area-inset-bottom,0px))}
 .s .sh main{margin-bottom:0}

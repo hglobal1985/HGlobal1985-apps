@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-type Bar = { firstChild: { textContent: string }; offsetWidth: number; style: { cssText: string }; parentElement: { classList: { toggle: (k: string, yes: boolean) => void } } };
+type Bar = { firstChild: { textContent: string }; offsetWidth: number; style: { cssText: string }; parentElement: { offsetHeight: number }; querySelector: (q: string) => null };
 let n = 0;
 /** 用這些存著的東西打開一頁，回 <html> 上記了什麼。 */
 async function open(saved: Record<string, string>, top = { content: "" }, bar?: Bar): Promise<Set<string>> {
@@ -54,15 +54,10 @@ test("靜音鈕：背景音樂和按鈕的聲音都關著才是靜音，畫面�
   assert.ok((await open({})).has("q"), "剛進來的一律先靜音");
 });
 
-test("外框的標題：字放很大、被按鈕擠到剩一點點時，自己排到下面一行；放得下就不動", async () => {
-  const on = new Set<string>();
-  const bar = (textContent: string, offsetWidth: number): Bar => ({ firstChild: { textContent }, offsetWidth, style: { cssText: "" }, parentElement: { classList: { toggle: (k, yes) => void (yes ? on.add(k) : on.delete(k)) } } });
-  const big = { "hg:prefs:v1": JSON.stringify({ simple: true, size: 2.2, follow: false }) };
-  await open(big, undefined, bar("夜深了，林示範", 80));
-  assert.ok(on.has("tw"));
-  const short = bar("我的", 60);
-  await open(big, undefined, short);
-  assert.ok(!on.has("tw") && short.style.cssText.includes("22px"), "兩個字的縮小一點就放得下");
-  await open({}, undefined, bar("夜深了，林示範", 200));
-  assert.ok(!on.has("tw"));
+test("外框的標題：被按鈕擠到剩一點點時自己縮小，工具列不會變高；放得下就不動", async () => {
+  const bar = (textContent: string, offsetWidth: number): Bar => ({ firstChild: { textContent }, offsetWidth, style: { cssText: "" }, parentElement: { offsetHeight: 56 }, querySelector: () => null });
+  const size = async (b: Bar) => (await open({}, undefined, b), Number(/font-size:([\d.]+)px/.exec(b.style.cssText)![1]));
+  assert.equal(await size(bar("夜深了，林示範", 200)), 19);
+  const small = await size(bar("夜深了，林示範", 100));
+  assert.ok(small < 19 && small * 7 <= 100);
 });

@@ -27,7 +27,8 @@ function balanced(html: string) {
 }
 test("一支影片該有的都在：讚、留言、清單、分享、訂閱、看完整版", () => {
   const h = reelHtml(demoReel(3), 0);
-  for (const a of ["like", "comments", "save", "share", "owner", "sub", "desc", "likers", "full"]) assert.equal(count(h, `data-a="${a}"`), 1, a);
+  for (const a of ["like", "comments", "save", "share", "owner", "info", "desc", "likers", "full"]) assert.equal(count(h, `data-a="${a}"`), 1, a);
+  assert.equal(count(h, `data-a="sub"`), 2, "完整資訊的訂閱鈕、縮小以後的加號");
   balanced(h);
 });
 test("標題、名字、說明裡放程式碼：一律變成普通文字", () => {
@@ -76,7 +77,7 @@ test("最上面：標題卡在分類的上面；十個分類照順序，後台�
   const names = (h: string) => [...h.matchAll(/data-a="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
   const h = draw({});
   assert.deepEqual(names(h), ["產品", "事業", "訂閱", "AI推薦", "公益", "營養", "美容", "高科技", "日用品", "烹飪"]);
-  assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb r"') && /class="hd">.*寰宇行動大學<\/div>/.test(h));
+  assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb r"') && /class="hd">.*短影音<small>寰宇行動大學 H-Global<\/small>/.test(h));
   assert.ok(h.includes('data-t="food" class="on"'));
   assert.deepEqual(names(draw({ tabs: ["for", "cook", "food"] })), ["AI推薦", "烹飪", "營養"]);
 });
@@ -115,4 +116,11 @@ test("App 的共用樣式不可以套到短影音的畫面：分類列曾經因�
   const run = readdirSync(new URL("../run/", import.meta.url)).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(new URL(`../run/${f}`, import.meta.url), "utf8"));
   const html = stageHtml({ feed: demoFeed("for", 1), origin: "https://x", ios: true }) + run.join("\n");
   for (const name of loose) assert.ok(!new RegExp(`["\\s[]${name}[\\s"=\\]>]`).test(html), `${name}：短影音的畫面也在用，換一個名字，或在 kit.css 寫清楚是在哪一塊裡面`);
+});
+
+test("直式影片縮小以後：工具列最上面有頭像（按了資訊回來）和加號（直接訂閱）；訂閱過的沒有加號", () => {
+  const r = demoReel(0);
+  const page = (subscribed: boolean) => reelHtml({ ...r, ratio: 0.5625, owner: { ...r.owner, subscribed } }, 0);
+  assert.match(page(false), /class="sd"><div class="me"><button[^>]*data-a="info"[\s\S]*?<button[^>]*class="ad" data-a="sub" aria-pressed="false" aria-label="訂閱/);
+  assert.match(page(true), /class="ad on" data-a="sub" aria-pressed="true"/);
 });

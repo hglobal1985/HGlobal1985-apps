@@ -15,7 +15,7 @@ export const REAL_CSS = `
 .rl *,.pi *{margin:0}a{color:inherit;text-decoration:none}
 .t0{${T(23, 31, 800)}}.t1{${T(20, 28, 700)}}.t2{${T(17, 24, 700)}}.t3{${T(16, 24, 700)}}.t4{${T(16, 24)}}.t5{${T(14, 20)}}.t6{${T(13, 18)}}.t7{${T(12, 16, 700)}}
 .m{color:var(--mu)}.ac{color:var(--ac)}
-.b .nb{display:none}.fw{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}.c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c2,.c3,.c5{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.c3{-webkit-line-clamp:3}.c5{-webkit-line-clamp:5;white-space:pre-wrap}.b .c2{-webkit-line-clamp:4}.b .c3{-webkit-line-clamp:5}.b .c5{-webkit-line-clamp:7}
+.b .nb{display:none}.ft{overflow:hidden}.ft>div{display:flex;flex-wrap:wrap;row-gap:${S(4)};margin-left:calc(${S(-10)} - 1px)}.ft span{padding:0 ${S(10)};border-left:1px solid var(--ln);white-space:nowrap}.ft b{color:var(--ink)}.fw{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}.c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c2,.c3,.c5{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.c3{-webkit-line-clamp:3}.c5{-webkit-line-clamp:5;white-space:pre-wrap}.b .c2{-webkit-line-clamp:4}.b .c3{-webkit-line-clamp:5}.b .c5{-webkit-line-clamp:7}
 .i{flex:none;display:block;width:calc(var(--z)*1px*var(--ui,1));height:calc(var(--z)*1px*var(--ui,1));fill:currentColor}
 .f{display:flex;align-items:center}.g{flex:1;min-width:0}
 .cd{display:flex;flex-direction:column;gap:${S(8)};padding:${S(14)};border:1px solid var(--ln);border-radius:16px;background:var(--sf)}.cd.pc{gap:0;padding-top:${S(4)};padding-bottom:${S(4)}}

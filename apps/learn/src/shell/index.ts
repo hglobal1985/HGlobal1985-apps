@@ -11,9 +11,9 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, HEADS, HEAD_PAGE, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, newsOf, runNow, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, HEADS, HEAD_PAGE, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, hello, lookMark, movedPath, newsOf, runNow, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
-import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
+import { tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
@@ -128,7 +128,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   if (reels) return inParts(c, reelTop({ meta, assets, fest }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
-  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : zone && path === "/find" ? { title, back: true, skeleton: "cards" as const } : { title, sub: path === "/me" && c.viewer?.center ? centerTitle(c.viewer.center.name) : undefined };
+  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), c.viewer?.name].filter(Boolean).join("，") } : zone && path === "/find" ? { title, back: true, skeleton: "cards" as const } : { title };
   const top = frameTop({ meta, assets, fest, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
   return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }

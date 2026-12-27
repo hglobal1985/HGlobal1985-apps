@@ -1,5 +1,5 @@
 /** 整個舞台：上方分頁、第一支（連播放器）、時間軸、底部五個分頁。伺服器直接把它寫進網頁。 */
-import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
+import { ROOT_LINE, TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
 import { type ReelEntry, type ReelFeed, type ReelTab, REEL_TABS, REEL_TAB_NAMES } from "../../../../packages/shared/src/stage.ts";
 import { BUG, icon } from "./icons.ts";
 import { entryHtml, isReel } from "./insert.ts";
@@ -17,7 +17,7 @@ export const tabsHtml = (tabs: readonly ReelTab[], on: ReelTab): string => tabs.
 /** 伺服器先畫的那一頁多帶這一小段：舞台的程式還沒跑，選到的那一類就先擺在中間，不會看到它跳一下（之後由 run/row.ts 接手）。安全設定准它跑的編號在 build.mjs。 */
 export const ROW_BOOT = 'for(const b of document.querySelectorAll(".tb")){const o=b.querySelector(".on");if(o)b.scrollLeft=o.offsetLeft-(b.clientWidth-o.offsetWidth)/2}';
 /** 最上面：標題卡（佈景第㉙樣，杜杜龍 2026-12-27；分頁在左邊的版面，標題已經在左上角，不重複）、分類、字幕和聲音。 */
-const topHtml = ({ tab, tabs = [...REEL_TABS] }: ReelFeed) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p>寰宇行動大學</div><div class="tb r" data-more>${tabsHtml(tabs, tab)}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
+const topHtml = ({ tab, tabs = [...REEL_TABS] }: ReelFeed) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p><span>短影音<small>${ROOT_LINE}</small></span></div><div class="tb r" data-more>${tabsHtml(tabs, tab)}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
 
 /** 一頁（影片或穿插頁）。 */
 export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));

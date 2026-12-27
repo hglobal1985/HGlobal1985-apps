@@ -7,7 +7,7 @@
  *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
  *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
  *  ⑨ 手機最上面那一條（瀏覽器的工具列、桌面 App 的狀態列）換成主選單的顏色。
- *  ⑩ 外框的工具列：最右邊的靜音鈕現在是不是靜音（html.q）；標題放不下時自己排一行（和 App 的 TopBar 同一支計算）。
+ *  ⑩ 外框的工具列：最右邊的靜音鈕現在是不是靜音（html.q）；標題放不下時自己縮小（和 App 的 TopBar 同一支計算）。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { barFit } from "../../../../packages/kit/src/theme/bar-fit.ts";
@@ -113,9 +113,10 @@ root.classList.toggle("q", !inside || (prefs?.sound === false && prefs.music ===
 const bar = () => {
   const h = document.querySelector<HTMLElement>(".sh header h1");
   if (!h) return document.readyState === "loading" ? void requestAnimationFrame(bar) : undefined;
-  const { below, fixed } = barFit(h.firstChild?.textContent ?? "", h.offsetWidth, fit.text, big);
-  h.parentElement!.classList.toggle("tw", below);
-  if (fixed) h.style.cssText = "font-size:22px;line-height:25px";
+  const small = h.querySelector("small");
+  const at = barFit(h.firstChild?.textContent ?? "", small?.textContent ?? "", h.offsetWidth, h.parentElement!.offsetHeight, fit.text);
+  h.style.cssText = `font-size:${at.size}px;line-height:${at.line}px`;
+  if (small) small.style.cssText = `font-size:${at.sub}px;line-height:${at.subLine}px;white-space:${at.subRows > 1 ? "normal" : "nowrap"}`;
 };
 requestAnimationFrame(bar);
 

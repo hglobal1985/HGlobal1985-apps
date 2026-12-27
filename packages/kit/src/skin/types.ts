@@ -177,8 +177,6 @@ export type Cheer = (kind: CheerKind, at?: { x: number; y: number }) => void;
 /** 13 文案：每一款可以有自己的說法；沒寫的用經典校園的。 */
 export type Say = {
   hello: (hour: number) => string;
-  /** 首頁工具列第二行。 */
-  slogan: string;
   water: string;
   watered: string;
   lessonDone: string;

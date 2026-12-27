@@ -18,6 +18,8 @@ function avatar(r: Reel): string {
   const src = url(r.owner.image);
   return `<span class="av">${src ? `<img src="${esc(src)}" alt="" decoding="async">` : esc([...r.owner.name.trim()][0] ?? "寰")}</span>`;
 }
+/** 直式影片縮小以後的樣子：工具列最上面的小頭像（按了資訊回來）＋加號（按了直接訂閱；訂閱過的沒有加號）。平常藏著，run/tuck.ts 決定什麼時候換。 */
+const small = (r: Reel): string => `<div class="me"><button type="button" data-a="info" aria-label="${esc(`看這支影片的資訊：${r.owner.name}`)}">${avatar(r)}</button><button type="button" class="ad${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}"></button></div>`;
 /** 誰說讚：最多三個小頭像疊在一起。 */
 export function likersHtml(r: Reel): string {
   const t = likedBy(r);
@@ -39,7 +41,7 @@ export function reelHtml(r: Reel, i: number, first = false): string {
   const line = r.desc.replace(/\s+/g, " ").trim() || r.who.trim();
   const likers = likersHtml(r);
   return `<section class="pg fx${isTall(r) ? " v" : ""}" data-i="${i}" data-id="${esc(r.id)}" ${frameAttr(r, i)} aria-label="${esc(titleOf(r))}">${posterHtml(r, first)}<div class="vl"></div><div class="cp" aria-hidden="true"><span></span></div>
-<div class="sd">${side("like", "like", nText(r.likes), likeAria(r), r.liked)}${side("comments", "talk", nText(r.comments), `留言（${r.comments}）`)}${side("save", "save", "清單", "加到我的清單")}${side("share", "share", "分享", "分享")}</div>
+<div class="sd">${small(r)}${side("like", "like", nText(r.likes), likeAria(r), r.liked)}${side("comments", "talk", nText(r.comments), `留言（${r.comments}）`)}${side("save", "save", "清單", "加到我的清單")}${side("share", "share", "分享", "分享")}</div>
 <div class="tx"><div class="ow"><button type="button" data-a="owner" aria-label="${esc(r.owner.name)}">${avatar(r)}</button><div class="nm"><b>${esc(r.owner.name)}</b><small>${countLine(r)}</small></div><button type="button" class="sb${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}">${r.owner.subscribed ? "已訂閱" : "訂閱"}</button></div>
 <button type="button" class="ti" data-a="desc" aria-label="${esc(`看說明：${r.title}`)}"><b>${esc(titleOf(r))}</b>${line ? `<br><span>${esc(line)}</span>` : ""}</button>
 <button type="button" class="lk" data-a="likers"${likers ? "" : " hidden"}>${likers}</button>

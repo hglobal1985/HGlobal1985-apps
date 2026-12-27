@@ -8,11 +8,12 @@ import { shadow } from "@kit/theme/tokens.ts";
 import { choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Lightbox, Loading, Press, Text, TopBar, TopBarButton, usePageTitle, type Anchor } from "@kit/ui";
 import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply, HQ_ID } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
+import { centerShort } from "@shared/walk/center.ts";
 import { viewFile } from "@/features/files/view.ts";
 import { Backdrop } from "./backdrop.tsx";
 import { Bubble, DayPill, NewLine, type Acts } from "./bubble.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
-import { countWord, isHq, peerTitle, quoteOf, type Out, type Sec } from "./core.ts";
+import { countWord, isHq, quoteOf, type Out, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import type { FindState } from "./find-bar.tsx";
 import { hideChat } from "./hide.ts";
@@ -56,7 +57,9 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   const [picked, setPicked] = useState<number[] | null>(null);
   const [send, setSend] = useState<number[] | null>(null);
   const [big, setBig] = useState<number | null>(null);
-  const title = info ? peerTitle(info.peer) : "聊天";
+  const title = info ? info.peer.name : "聊天";
+  // 第二行寫中心，不寫「中心」兩個字和代碼（杜杜龍 2026-12-28）。
+  const from = info?.peer.center && !isHq(info.peer) ? centerShort(info.peer.center.name) : undefined;
   usePageTitle(title);
 
   /** 跳到第 seq 則：還沒載入就先拿回來，畫好了再捲過去。 */
@@ -187,7 +190,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
       ) : (
         <TopBar
           title={title}
-          subtitle={gone ? "已刪除帳號" : undefined}
+          subtitle={gone ? "已刪除帳號" : from}
           up={sec ? `/chat?as=${sec}` : "/chat"}
           leading={info ? <Face peer={info.peer} size={36} bell={isHq(info.peer) || gone ? undefined : info.bell} href={isHq(info.peer) ? undefined : `/people/${info.peer.id}`} /> : undefined}
           right={

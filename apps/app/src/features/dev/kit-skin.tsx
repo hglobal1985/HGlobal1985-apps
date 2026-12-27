@@ -48,7 +48,7 @@ export default function SkinDemo() {
               <Button key={k} size="small" label={label} onPress={() => skin.cheer(k)} />
             ))}
           </View>
-          <Button size="small" variant="ghost" label="文案" onPress={() => flashText(`${skin.say.hello(new Date().getHours())}，${skin.say.slogan}`, "plain")} />
+          <Button size="small" variant="ghost" label="文案" onPress={() => flashText(`${skin.say.hello(new Date().getHours())}`, "plain")} />
           <Text variant="caption" tone="muted">
             聲音要先碰過畫面一次才會出來（瀏覽器規定）。
           </Text>
