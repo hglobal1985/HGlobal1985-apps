@@ -237,3 +237,75 @@ test("憑證和代碼只存雜湊；同一把簽章也不會被別的簽發者�
   const fake = await signJwt({ iss: "https://evil.example", aud: w.env.ISSUER, sub: "partner", client_id: "echo", scope: "openid", sid: "x", exp: 9e9 }, current, "at+jwt");
   assert.equal((await userinfo(w, fake)).status, 401);
 });
+
+type Info = { sub: string; previous_subs?: string[]; name?: string; email?: string; email_verified?: boolean };
+const seen = new WeakMap<World, Browser>();
+/** 不經過登入畫面，直接給這位會員一組登入；回他在這個網站看到的樣子（憑證和 userinfo 要一樣）。 */
+async function look(w: World, member: string): Promise<Info & { tokens: Tokens }> {
+  const b = seen.get(w) ?? (await signedIn(w));
+  seen.set(w, b);
+  const code = await codeFrom(b, { scope: "openid" });
+  w.vault.raw.prepare("INSERT INTO logins (id, member_id, kind, hash, how, auth_at, created_at, seen_at) SELECT 'x-' || lower(hex(randomblob(8))), ?, 'web', lower(hex(randomblob(8))), how, auth_at, created_at, seen_at FROM logins WHERE member_id = (SELECT member_id FROM oauth_codes WHERE used_at IS NULL) LIMIT 1").run(member);
+  w.vault.raw.prepare("UPDATE oauth_codes SET member_id = ?1, login = (SELECT id FROM logins WHERE member_id = ?1 AND id LIKE 'x-%' AND ended_at IS NULL LIMIT 1) WHERE used_at IS NULL").run(member);
+  const { data } = await swap(w, code);
+  const id = await verifyJwt(data.id_token, (await signingKeys(w.env)).all, { issuer: w.env.ISSUER, audience: "echo", now: w.clock.now.getTime() / 1000, typ: "JWT" });
+  const info = (await (await userinfo(w, data.access_token)).json()) as Info;
+  assert.deepEqual([info.sub, info.previous_subs], [id.sub, id.previous_subs], "兩個地方說的要一樣");
+  return { ...info, tokens: data };
+}
+const mergeBoth = (boss: Awaited<ReturnType<typeof as>>, kept: string, dropped: string) => boss.ok<{ merge: string }>("merge/do", { kept, dropped, picks: {}, ok: "ok" });
+
+test("合併帳號：網站看到的編號不變；手上的憑證照用、登出照樣有效；拆回以後各自拿回原本的", async () => {
+  const w = await world();
+  const { boss } = await site(w);
+  const old = await look(w, "waiting");
+  assert.deepEqual([old.sub, old.previous_subs], ["waiting", undefined]);
+  w.clock.tick(5);
+  const { merge } = await mergeBoth(boss, "newbie", "waiting");
+  const held = (await (await userinfo(w, old.tokens.access_token)).json()) as Info;
+  assert.equal(held.sub, "waiting", "合併前拿的短期憑證還是同一個人");
+  const now = await look(w, "newbie");
+  assert.deepEqual([now.sub, now.previous_subs], ["waiting", undefined], "只有一個帳號用過：編號不變，也不多給");
+  const renewed = await post(w, { grant_type: "refresh_token", client_id: "echo", refresh_token: old.tokens.refresh_token });
+  assert.equal(renewed.status, 200);
+  await w.browser().go(`/oauth/logout?${new URLSearchParams({ id_token_hint: old.tokens.id_token })}`);
+  assert.equal((await post(w, { grant_type: "refresh_token", client_id: "echo", refresh_token: renewed.data.refresh_token })).data.error, "invalid_grant", "編號和會員不一樣，登出還是有效");
+  await boss.ok("merge/undo", { id: merge });
+  assert.equal((await look(w, "waiting")).sub, "waiting");
+  assert.equal((await look(w, "newbie")).sub, "newbie", "拆回以後不可以兩個人拿到同一個編號");
+});
+test("兩個帳號都用過這個網站才合併：給比較早的編號，另一個放在 previous_subs；別的網站不受影響", async () => {
+  const w = await world();
+  const { boss } = await site(w);
+  await look(w, "waiting");
+  w.clock.tick(5);
+  await look(w, "newbie");
+  w.vault.raw.prepare("INSERT INTO oauth_subs (id, client, sub, member_id, at) VALUES ('other.waiting', 'other', 'waiting', 'waiting', '2026-01-01')").run();
+  await mergeBoth(boss, "newbie", "waiting");
+  const x = await look(w, "newbie");
+  assert.deepEqual([x.sub, x.previous_subs], ["waiting", ["newbie"]]);
+});
+test("編號已經是別人的：給一個全新的，不會兩個人共用", async () => {
+  const w = await world();
+  await site(w);
+  w.vault.raw.prepare("INSERT INTO oauth_subs (id, client, sub, member_id, at) VALUES ('echo.newbie', 'echo', 'newbie', 'partner', '2026-01-01')").run();
+  const x = await look(w, "newbie");
+  assert.ok(x.sub && !["newbie", "partner"].includes(x.sub));
+  assert.equal((await look(w, "newbie")).sub, x.sub);
+});
+test("信箱：登記可以拿的網站、又有要，才給；只給驗證過的登入信箱，自己填的聯絡信箱不給；看過留紀錄", async () => {
+  const w = await world();
+  await site(w);
+  const b = await signedIn(w);
+  const ask = { scope: "openid profile email" };
+  assert.equal(locationOf(await b.go(url(ask))).searchParams.get("error"), "invalid_scope", "平常的網站不能要");
+  w.vault.raw.exec(`UPDATE oauth_clients SET scopes_json = '["openid","profile","email"]' WHERE id = 'echo'; DELETE FROM private_values WHERE member_id = 'partner'; INSERT INTO private_values (member_id, key, value, updated_at) VALUES ('partner', 'contact_email', 'own@example.test', '')`);
+  const infoOf = async (more = {}) => (await (await userinfo(w, (await swap(w, await codeFrom(b, more))).data.access_token)).json()) as Info;
+  w.vault.raw.exec("UPDATE identities SET email = 'login@example.test', email_ok = 0 WHERE member_id = 'partner'");
+  assert.equal((await infoOf(ask)).email, undefined, "沒有驗證過的不給");
+  w.vault.raw.exec("UPDATE identities SET email_ok = 1 WHERE member_id = 'partner'");
+  const got = await infoOf(ask);
+  assert.deepEqual([got.email, got.email_verified], ["login@example.test", true]);
+  assert.equal((await infoOf()).email, undefined, "沒有要就不給");
+  assert.ok(rowsOf(w.vault, "SELECT 1 FROM access_log WHERE member_id = 'partner' AND app = 'echo' AND what = 'email'").length > 0);
+});

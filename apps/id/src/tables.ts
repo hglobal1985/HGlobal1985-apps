@@ -73,6 +73,7 @@ export const VAULT_TABLES: Record<string, TableRule> = {
   oauth_clients: { what: "用寰宇帳號登入的網站", backup: true },
   oauth_codes: { what: "OpenID Connect 的一次性代碼", members: { member_id: drop("delete") }, backup: { skip: "幾分鐘就過期" } },
   oauth_tokens: { what: "OpenID Connect 的長期憑證", members: { member_id: move("delete") }, backup: true },
+  oauth_subs: { what: "給外面網站的固定編號（合併也不變）", members: { member_id: move("delete") }, backup: true },
   private_values: { what: "電話、生日、聯絡信箱", members: { member_id: move("delete") }, backup: true },
   private_changes: { what: "上面三欄改之前的值（30 天）", members: { member_id: move("delete"), by_id: log() }, backup: { skip: "只留 30 天的個資，不多存一份" } },
   access_log: { what: "誰看過別人的個資", members: { member_id: move("stay"), by_id: log() }, backup: true },
@@ -95,7 +96,7 @@ export type DbName = keyof typeof TABLES;
 export const KEYS: Record<string, string[]> = {
   persons: ["id"], person_codes: ["code"], person_names: ["norm", "member_id", "kind"], dists: ["id"], dist_numbers: ["dist", "pos"], uplines: ["member_id", "kind"], roles: ["member_id", "role", "unit"], field_values: ["member_id", "key"], field_shown: ["member_id", "key"], requests: ["id"],
   invite_cards: ["id"], invite_uses: ["card", "member_id"], helpers: ["member_id", "scope", "target"], name_links: ["norm"], dup_pairs: ["a", "b"], social_links: ["id"], app_members: ["member_id", "app"], signed_out: ["sid"],
-  identities: ["provider", "subject"], claims: ["id"], logins: ["id"], suspensions: ["id"], admin_keys: ["id"], oauth_tokens: ["hash"], private_values: ["member_id", "key"], private_changes: ["id"], access_log: ["id"], consents: ["id"],
+  identities: ["provider", "subject"], claims: ["id"], logins: ["id"], suspensions: ["id"], admin_keys: ["id"], oauth_tokens: ["hash"], oauth_subs: ["id"], private_values: ["member_id", "key"], private_changes: ["id"], access_log: ["id"], consents: ["id"],
 };
 
 /** 名字看起來像會員編號、其實不是的欄位（測試會看，寫在這裡表示確認過）。 */

@@ -3,8 +3,8 @@ import type { Ctx } from "../env.ts";
 import { signingKeys } from "../lib/jwt.ts";
 import { SCOPES } from "../registry.ts";
 
-/** 全部的權限範圍：標準的兩個，加上舊接法的九個。順序照舊。 */
-export const ALL_SCOPES = ["openid", "profile", ...Object.keys(SCOPES)];
+/** 全部的權限範圍：標準的三個，加上舊接法的九個。順序照舊。 */
+export const ALL_SCOPES = ["openid", "profile", "email", ...Object.keys(SCOPES)];
 const open = (seconds: number) => ({ "cache-control": `public, max-age=${seconds}`, "access-control-allow-origin": "*" });
 
 export const jwks = async (c: Ctx): Promise<Response> => Response.json({ keys: (await signingKeys(c.env)).all }, { headers: open(900) });
@@ -25,7 +25,7 @@ export const discovery = (c: Ctx): Response =>
       token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"],
       code_challenge_methods_supported: ["S256"],
       scopes_supported: ALL_SCOPES,
-      claims_supported: ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "azp", "name", "picture", "updated_at"],
+      claims_supported: ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "sid", "azp", "name", "picture", "updated_at", "email", "email_verified", "previous_subs"],
       prompt_values_supported: ["none", "login", "consent", "select_account"],
       authorization_response_iss_parameter_supported: true,
       frontchannel_logout_supported: false,

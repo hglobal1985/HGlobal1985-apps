@@ -8,9 +8,11 @@
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。
  *
  * 順序：檢查 → 兩個資料庫的改動 → 名冊窗口（App 們等著問）→ 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
+ * 隱私權頁和客服頁（apps/legal）寫的是會員資料怎麼用，內容有改才跟著會員中心一起換。
  * 停機時不換名冊窗口（App 們照樣用原本的問人）；搬家途中（--launch）連資料庫都不動：這時候資料正在搬。
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { die, sh } from "../../../packages/server-shared/deploy/guard.mjs";
 import { FRESH, checkedBook, guardFor, whyFailed } from "../../learn/scripts/checked.mjs";
@@ -21,6 +23,7 @@ import { smoke } from "./smoke.mjs";
 import { ID, target } from "./target.mjs";
 
 const { has, get } = readFlags(process.argv.slice(2), { on: ["--closed", "--back", "--ready", "--launch", "--force"], file: ["--rehearsal"] });
+const SITE = "https://learn.hglobal1985.com";
 const seven = (s) => String(s ?? "").slice(0, 7);
 const t = await target(get("--rehearsal"));
 process.chdir(ID);
@@ -66,7 +69,23 @@ async function goLive() {
   const bad = await smoke({ ...t, sha: head, tries: 10 });
   if (bad.length && prev) await point(t, [[prev, 100]], "新版上線後檢查不過，自動換回上一版");
   if (bad.length) die(`新版上線後檢查不過，${prev ? "已經自動換回上一版" : "沒有上一版可以換回去"}：\n  ${bad.join("\n  ")}`);
+  if (!t.rehearsal) await legalPages();
   console.log(`會員中心已更新到 ${seven(head)}：${t.url}`);
+}
+/** 隱私權頁、客服頁：線上的和這一版不一樣才換，換完再看一次。 */
+async function legalPages() {
+  const dir = join(ID, "../legal");
+  const same = async () => {
+    for (const x of ["privacy", "support"]) if ((await (await fetch(`${SITE}/${x}`, { cache: "no-store" })).text()) !== readFileSync(join(dir, `${x}.html`), "utf8")) return false;
+    return true;
+  };
+  if (await same()) return;
+  wrangler(["deploy", "-c", join(dir, "wrangler.jsonc")]);
+  for (let i = 0; i < 10; i++) {
+    if (await same()) return console.log("隱私權頁和客服頁也換好了。");
+    await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  die("會員中心已經上線，但隱私權頁還是舊的，請看一下。");
 }
 
 /** 這次部署的是哪一個提交。 */

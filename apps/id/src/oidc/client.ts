@@ -5,8 +5,8 @@ import { hashSecret, same } from "../lib/crypto.ts";
 import { row } from "../lib/db.ts";
 
 export type Client = { id: string; secret: string | null; returns: string[]; leaves: string[]; scopes: string[]; /** 後台有登記成一款 App（「我的 App」才列得出來）。 */ listed: boolean };
-/** 只給固定編號、名字、大頭照。登記裡就算寫了別的也不給。 */
-const GIVES = ["openid", "profile"];
+/** 最多給固定編號、名字、大頭照、登入信箱；信箱只有登記裡寫了 email 的才給（現在只有繁星回聲，杜杜龍 2026-12-27）。登記裡寫了別的也不給。 */
+const GIVES = ["openid", "profile", "email"];
 const list = (json: string): string[] => (JSON.parse(json) as unknown[]).filter((x): x is string => typeof x === "string");
 
 /** 沒登記、停用、暫停都回 null（外面只看得到「登入要求無效」，分不出是哪一種）。 */
