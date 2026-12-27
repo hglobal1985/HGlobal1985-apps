@@ -18,7 +18,11 @@ export default function Music() {
   const path = usePathname();
   const [seen, setSeen] = useState(AppState.currentState !== "background");
   useEffect(() => {
-    const s = AppState.addEventListener("change", (x) => setSeen(x === "active"));
+    const s = AppState.addEventListener("change", (x) => {
+      // 每次進來都換一首（杜杜龍 2026-12-27）。
+      if (x !== "active") music.fresh();
+      setSeen(x === "active");
+    });
     return () => s.remove();
   }, []);
   // 每一款佈景放自己的歌：換佈景，歌也跟著換。
@@ -28,8 +32,8 @@ export default function Music() {
   const volume = set?.volume ?? 0;
   useEffect(() => {
     if (!play) return music.pause();
-    // 剛換頁的那一秒讓畫面先出來：合成一首要算一陣子，會卡住換頁。
-    const wait = setTimeout(() => music.play(list, volume), 1200);
+    // 讓畫面先換好那一下；一開始只算歌的開頭，很快，不會卡住換頁。
+    const wait = setTimeout(() => music.play(list, volume), 60);
     return () => clearTimeout(wait);
   }, [play, list, volume]);
   useEffect(() => () => music.pause(), []);

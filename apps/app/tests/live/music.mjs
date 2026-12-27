@@ -4,23 +4,30 @@
  */
 import { base, check, done, pathOf, ready, until, wait } from "./lib.mjs";
 
-/** 記下每一段長的聲音（背景音樂一首都超過十秒；音效都很短）什麼時候開始、什麼時候被叫停。 */
+/** 記下每一段長的聲音（背景音樂每一段都超過十秒；音效都很短）從什麼時候放到什麼時候。cut＝被叫停的次數（先說好幾秒後接下一段的不算）。 */
 const watch = () => {
   window.__tunes = [];
+  window.__cut = 0;
   const P = AudioBufferSourceNode.prototype;
   const [start, stop] = [P.start, P.stop];
   P.start = function (...a) {
-    if (this.buffer?.duration > 10) window.__tunes.push({ node: this, on: true, loop: this.loop });
+    if (this.buffer?.duration > 10) {
+      const from = Math.max(a[0] ?? 0, this.context.currentTime);
+      window.__tunes.push({ node: this, from, to: from + this.buffer.duration - (a[1] ?? 0), ms: performance.now(), size: this.buffer.duration, sum: this.buffer.getChannelData(0).slice(20000, 40000).reduce((x, y) => x + Math.abs(y), 0).toFixed(2) });
+    }
     return start.apply(this, a);
   };
   P.stop = function (...a) {
     const t = window.__tunes.find((x) => x.node === this);
-    // 開始的時候就先說好「播完兩次停」，那個不算叫停。
-    if (t && !(a[0] > this.context.currentTime + 5)) t.on = false;
+    if (t) {
+      const at = a[0] ?? 0;
+      if (at < this.context.currentTime + 2) window.__cut++;
+      t.to = Math.min(t.to, at);
+    }
     return stop.apply(this, a);
   };
 };
-const now = (p) => p.evaluate(() => ({ on: window.__tunes.filter((x) => x.on).length, all: window.__tunes.length }));
+const now = (p) => p.evaluate(() => ({ on: window.__tunes.filter((x) => x.node.context.state === "running" && x.from <= x.node.context.currentTime && x.node.context.currentTime < x.to - 0.05).length, all: window.__cut }));
 const tap = (p, name) => p.getByRole("tab", { name }).or(p.getByRole("link", { name })).or(p.getByRole("button", { name })).first().tap();
 const into = async (p, href) => {
   await until(() => p.locator(`a[href="${href}"]`).first().isVisible());
@@ -29,6 +36,31 @@ const into = async (p, href) => {
 };
 
 await Promise.all([
+  check("一碰就有聲音；整首接得上；每次進來都換一首，三次三首都不一樣", async (ok, open) => {
+    const { ctx, p } = await open({ sw: false });
+    await ctx.addInitScript(watch);
+    // 裝成 iPhone、iPad：一定要先碰過螢幕才准出聲（Chrome 有時候一打開就准）。
+    await ctx.addInitScript(() => (delete Navigator.prototype.userAgentData, delete Navigator.prototype.userActivation));
+    const heard = [];
+    for (let i = 0; i < 3; i++) {
+      await p.goto(`${base}/home`);
+      ok(await ready(p), "首頁沒有畫出來");
+      await wait(1500);
+      const t = await p.evaluate(() => performance.now());
+      await p.touchscreen.tap(8, 300);
+      ok(await until(async () => (await now(p)).on === 1, 5000), "碰了以後沒有音樂");
+      const [first] = await p.evaluate(() => window.__tunes.map((x) => ({ ms: x.ms, sum: x.sum })));
+      ok(first.ms - t < 400, `碰了以後過 ${Math.round(first.ms - t)} 毫秒才有聲音`);
+      console.log(`   第 ${i + 1} 次進來：碰了以後 ${Math.round(first.ms - t)} 毫秒出聲`);
+      heard.push(first.sum);
+    }
+    ok(new Set(heard).size === 3, `三次進來放的是 ${heard.join("、")}`);
+    ok(await until(() => p.evaluate(() => window.__tunes.length === 2 && window.__tunes[1].size > 40), 15_000), "整首沒有接上");
+    const [a, b] = await p.evaluate(() => window.__tunes.map((x) => ({ from: x.from, to: x.to, sum: x.sum })));
+    ok(a.sum === b.sum && b.from < a.to && a.to - b.from < 0.2, `接得不對：${JSON.stringify([a, b])}`);
+    await wait(Math.max(0, 1000 * (b.from - (await p.evaluate(() => window.__tunes[0].node.context.currentTime)) + 1)));
+    ok((await now(p)).on === 1, "接過去以後沒有聲音");
+  }),
   check("聊天、聊天室裡一直播；到短影音才停，離開又接回來", async (ok, open) => {
     const { ctx, p } = await open({ sw: false });
     await ctx.addInitScript(watch);
