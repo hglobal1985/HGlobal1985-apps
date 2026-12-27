@@ -142,6 +142,7 @@ export default function CenterPage() {
 | `LoginPrompt` `MemberOnly` | 登入後才能用 |
 | `lazyPart(() => import("./x"))` | 大面板、少用的東西用到才下載（檔案要 `export default`） |
 | `shareLink` `copyText` `shareIcon()` | 分享、複製（課程、中心、清單用 `@/features/share/share-button` 的 `ShareButton`，會照後台的分享文字） |
+| `UrlBox` | 可以取網址的地方：打一個字完整網址就跟著變，點一下複製；`line`＝名稱下面的那一行 |
 | `saveFile(網址, 檔名)` | 存檔案到手機（報名名單、照片、講義） |
 | `SortList` | 拖著排順序的清單；每列也有上移、下移 |
 

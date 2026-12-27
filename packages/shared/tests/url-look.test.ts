@@ -1,9 +1,9 @@
 /** 新增清單：網址即時預覽、還沒建立的新系列、Google 雲端的網址。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { googleExport, googleFile, lookAt, newSeries, readNewSeries, slugWhy, typing, type UrlInfo } from "../src/index.ts";
+import { googleExport, googleFile, lessonAt, lookAt, newSeries, readNewSeries, slugWhy, typing, type UrlInfo } from "../src/index.ts";
 
-const info = (more: Partial<UrlInfo> = {}): UrlInfo => ({ center: null, series: { slug: "night", auto: "3", used: ["2026", "new-001"] }, plain: "/course/88", fresh: false, asked: "s-night", slugWhy: "", ...more });
+const info = (more: Partial<UrlInfo> = {}): UrlInfo => ({ center: null, series: { slug: "night", auto: "3", used: ["2026", "new-001"] }, plain: "/course/88", fresh: false, asked: "s-night", slugWhy: "", nos: {}, last: 0, ...more });
 
 test("網址打一個字就看得到完整的；用過的、不能用的馬上說", () => {
   assert.deepEqual([lookAt("", info()).main, lookAt("", info()).tone], ["/night/3", "auto"]);
@@ -15,6 +15,13 @@ test("網址打一個字就看得到完整的；用過的、不能用的馬上�
   assert.deepEqual([lookAt("gold", info({ series: null })).main, lookAt("gold", info({ series: null })).tone], ["/course/88", "off"]);
   assert.deepEqual([lookAt("", info({ series: null })).main, /確定/.test(lookAt("", info({ fresh: true })).say)], ["/course/88", true]);
   assert.equal(lookAt("gold", info({ slugWhy: "已經有人用了，請換一個" })).tone, "bad");
+});
+test("號碼還是預估的不給複製；每一筆教材的網址是課程網址加號碼，新的接著往下編", () => {
+  const sure = (own: string, more: Partial<UrlInfo>) => lookAt(own, info(more)).sure;
+  assert.deepEqual([sure("", {}), sure("", { fresh: true }), sure("gold", { fresh: true }), sure("gold", { fresh: true, center: { name: "示範一中心", path: "/013/5" } })], [true, false, true, false]);
+  const i = info({ nos: { a: 3, c: 7 }, last: 9 });
+  const at = (id: string) => lessonAt("/night/3", i, id, ["a", "b", "c", "d"]);
+  assert.deepEqual([at("a"), at("b"), at("d")], [{ path: "/night/3?3", given: true }, { path: "/night/3?10", given: false }, { path: "/night/3?11", given: false }]);
 });
 test("新系列的前段一邊打、網址一邊變，不等伺服器", () => {
   const none = info({ series: null, fresh: true });

@@ -28,5 +28,7 @@ export async function urlInfo(c: Ctx): Promise<UrlInfo> {
     fresh: !course,
     asked: series,
     slugWhy: why,
+    nos: Object.fromEntries(course?.nos ?? []),
+    last: Math.max(0, ...(course?.byNo.keys() ?? [])),
   };
 }

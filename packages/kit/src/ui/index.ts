@@ -71,6 +71,7 @@ export { QrCode, warmQr } from "./qr-code.tsx";
 export { useKeepAwake } from "./keep-awake";
 export { lazyPage, lazyPart, type LazyPart } from "./lazy.tsx";
 export { copyText, fullUrl, pasteText, shareIcon, shareLink, type ShareWhat } from "./share";
+export { showUrl, UrlBox, type UrlBoxProps } from "./url-box.tsx";
 export { cropImage, pickFiles, pickImages, readPixels, shrinkImage, type CropBox, type Cropped, type Picked, type PickOptions } from "./files";
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveFile, saveMade } from "./save-file";

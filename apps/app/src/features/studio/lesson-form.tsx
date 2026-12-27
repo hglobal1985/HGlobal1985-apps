@@ -13,6 +13,7 @@ import { Group, type Tab } from "./parts.tsx";
 import { PeopleChips, PeopleForm } from "./people.tsx";
 import { lessonTab } from "./publish.ts";
 import { TimeRange } from "./time-range.tsx";
+import { LessonUrl } from "./url-live.tsx";
 
 const TABS = [
   { key: "base", label: "基本" },
@@ -34,12 +35,16 @@ export function LessonForm({ id, tab }: { id: string; tab: string }) {
 
 function Base({ l }: { l: LessonDoc }) {
   const desk = useDesk();
+  const { sp } = useTheme();
   const day = useDoc((d) => d.course.starts);
   const bad = desk.problems.use((list) => list.find((p) => p.path === `l:${l.id}.title`)?.text);
   const m = desk.media.use((x) => (l.media ? x[l.media] : undefined));
   return (
     <>
       <Field label="標題" multiline rows={2} value={l.title} onChange={(title) => desk.lesson(l.id, { title: title.replace(/\s*\n\s*/g, " ") })} max={LIMITS.title} error={bad} hint={desk.whyLesson(l.id, "title")} disabled={!!desk.whyLesson(l.id, "title")} placeholder={l.isSummary ? "總結" : "例如：王示範－夢想從這裡開始"} />
+      <View style={{ marginTop: -sp(12) }}>
+        <LessonUrl id={l.id} />
+      </View>
       <PeopleChips id={l.id} onDetail={() => desk.open.set({ on: "lesson", id: l.id, tab: "people" })} />
       <LessonCover id={l.id} />
       {m ? <TimeRange id={l.id} /> : <Field label="大約幾分鐘" kind="number" value={l.minutes ? String(l.minutes) : ""} onChange={(v) => desk.lesson(l.id, { minutes: Math.min(1440, Number(v.replace(/\D/g, "")) || 0) })} placeholder="不寫也可以" disabled={!!desk.whyLesson(l.id, "minutes")} />}

@@ -130,10 +130,10 @@ export const newSeriesStmts = (c: Ctx, id: string, d: SeriesDoc): Stmt[] => {
   return [st(c.db, `INSERT INTO series (pos, ${cols.map(([k]) => k).join(", ")}) SELECT COALESCE(MAX(pos), 0) + 1, ${cols.map((_, i) => `?${i + 1}`).join(", ")} FROM series`, ...cols.map(([, v]) => v)), audit(c, "series.add", "series", id, `新增系列「${d.name}」`)];
 };
 export const blankSeries = (name: string): SeriesDoc => ({ ...blank, name });
-export async function addSeries(c: Ctx, name: unknown): Promise<{ id: string }> {
-  const d = await clean(c, null, blank, { name });
+export async function addSeries(c: Ctx, b: { name?: unknown; slug?: unknown }): Promise<{ id: string }> {
+  const d = await clean(c, null, blank, { name: b.name, slug: b.slug });
   const id = newId("s-");
-  await commit(c, [...newSeriesStmts(c, id, d), bump(c.db, "catalog")]);
+  await commit(c, [...newSeriesStmts(c, id, d), ...(d.slug ? setSlug(c, await c.catalog(), "series", id, d.slug) : []), bump(c.db, "catalog")]);
   return { id };
 }
 /** 刪掉系列：底下的卡都還在，移到「未分類」。 */

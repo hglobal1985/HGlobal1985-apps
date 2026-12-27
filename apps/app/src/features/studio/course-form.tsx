@@ -18,6 +18,7 @@ import { Hint, type Tab, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { courseTab } from "./publish.ts";
 import { SeriesNew } from "./series-new.tsx";
+import { CourseUrl } from "./url-live.tsx";
 import { WhereTo } from "./where-to.tsx";
 
 const TABS = [
@@ -42,15 +43,16 @@ export function useField(k: keyof CourseFields): { why?: string; error?: string 
   return { why: desk.whyCourse(k), error };
 }
 
-export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則已經寫在旁邊那一欄了。 */ bare?: boolean }) {
+export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則、網址已經寫在旁邊那一欄了。 */ bare?: boolean }) {
   const { sp } = useTheme();
   const special = useDesk().course.use((x) => x.special);
-  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base />}</View>;
+  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base bare={bare} />}</View>;
 }
 
-function Base() {
+function Base({ bare }: { bare?: boolean }) {
   const desk = useDesk();
   const x = useDoc((d) => d.course);
+  const { sp } = useTheme();
   const options = useOptions();
   const [title, series, cats, brands, about] = [useField("title"), useField("series"), useField("cats"), useField("brands"), useField("about")];
   const card = x.head === "brands";
@@ -66,6 +68,7 @@ function Base() {
   return (
     <>
       <Field label="名稱" multiline rows={2} value={x.title} onChange={(v) => desk.field("title", v.replace(/\s*\n\s*/g, " "))} max={LIMITS.title} error={title.error} hint={title.why} disabled={!!title.why} autoFocus={desk.fresh && !x.title} />
+      {bare ? null : <View style={{ marginTop: -sp(12) }}><CourseUrl /></View>}
       <SegmentTabs options={[{ key: "course", label: "要報名的課程" }, { key: "list", label: "直接看的清單" }]} value={x.kind} onChange={(kind) => (title.why ? undefined : desk.field("kind", kind))} />
       <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? "安麗品牌館的卡不用選系列" : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
       <SeriesNew />

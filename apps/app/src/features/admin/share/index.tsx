@@ -1,7 +1,7 @@
 /** 分享文字：會員按「分享」帶出去的字、LINE 預覽卡的字。每一塊下面就是朋友會看到的樣子。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Field, Fold, FormBlock, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Field, Fold, FormBlock, Stepper, SwitchRow, Text, UrlBox } from "@kit/ui";
 import { cardTitle, centerText, helperText, lessonLine, lessonText, RECIPE_PREFIX, recipePath, recipeText, reelText, SHARE_TYPE_HINT, SHARE_TYPES, shareLead, shareText, type ShareTexts } from "@shared/share.ts";
 import { SITES } from "@shared/sites.ts";
 import { isReserved } from "@shared/slug.ts";
@@ -119,7 +119,8 @@ function Recipes({ v, set, live }: P & { live: ShareTexts }) {
   };
   return (
     <FormBlock title="食譜" hint="分享食譜會帶完整的作法，最後加上這幾行。">
-      <Field label="食譜網址的開頭" value={v.recipePrefix} onChange={rename} max={20} error={recipeWhy(v, live)} hint={v.recipeAliases.length ? `以前的「${v.recipeAliases.join("」「")}」也照樣打得開` : "只能用小寫英文和 -"} />
+      <Field label="食譜網址的開頭" value={v.recipePrefix} onChange={rename} max={20} hint={v.recipeAliases.length ? `以前的「${v.recipeAliases.join("」「")}」也照樣打得開` : "只能用小寫英文和 -"} />
+      <UrlBox path={recipePath(v, 1)} live={v.recipePrefix === live.recipePrefix} when="儲存" bad={recipeWhy(v, live) || undefined} say="第一篇食譜的網址，其他的照號碼" />
       <Field label="更多食譜那一行" value={v.recipeMore} onChange={(recipeMore) => set({ recipeMore })} max={200} hint="可以用 {網址}" />
       <Field label="是誰上傳的" value={v.recipeBy} onChange={(recipeBy) => set({ recipeBy })} max={200} hint="可以用 {姓名}、{中心}" />
       <Bubble text={recipeText(v, `${SITES.learn}${recipePath(v, 1)}`, { title: "示範蒸蛋", body: "1. 蛋打散\n2. 小火蒸八分鐘", by: "林示範", center: COURSE.center })} />
