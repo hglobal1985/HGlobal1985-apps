@@ -1,13 +1,13 @@
 /** 找課：在原地打開一格，下面列出裡面有什麼。每一種都是同一種格式；按住封面先看一眼，用的是同一份的前三筆。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import { type DepotFiles, type FindInside, type Tile, clock, sizeText, twDay } from "../../shared.ts";
+import { type DepotFiles, type FindInside, GATE_TEXT, type Tile, clock, sizeText, twDay } from "../../shared.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
 import { type Brand, type Course, brandPath, centerPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { followOf } from "../social/follow.ts";
-import { lessonsOfBrand, newest } from "./brand.ts";
-import { shown } from "./heads.ts";
+import { newest } from "./brand.ts";
+import { lessonsOfBrand, shown } from "./heads.ts";
 import { lately } from "./menu.ts";
 import { rowNames, seriesOrder, shownIn } from "./series.ts";
 import { courseTile, lessonTile } from "./tiles.ts";
@@ -31,7 +31,7 @@ async function subs(c: Ctx, kind: "series" | "brand" | "center", id: string, say
   return { follow: { ...follow, kind, id }, say: views > 0 ? [...say, `${views.toLocaleString("en-US")} 次點閱`] : say };
 }
 /** 這一筆還在，但這個人現在沒有可以看的：不可以說「已經移除」。 */
-const shut = (c: Ctx, what: string): never => fail(404, "closed", c.viewer ? `${what}目前沒有可以給你看的課` : `登入以後才看得到${what}`);
+const shut = (c: Ctx, what: string, why = `${what}目前沒有可以給你看的課`): never => (c.unknown ? fail(503, "busy", GATE_TEXT.busy) : fail(404, "closed", c.viewer ? why : `登入以後才看得到${what}`));
 
 async function series(c: Ctx, id: string): Promise<Inside> {
   const [cat, g, reach] = await Promise.all([c.catalog(), c.gate(), c.reach()]);
@@ -83,8 +83,11 @@ async function tag(c: Ctx, id: string): Promise<Inside> {
   const from = c.qn("after", 0, 0, 1e5);
   const r = (await c.app.inside(c, `/depot/files?tag=${encodeURIComponent(id)}${from ? `&after=${from}` : ""}`)) as DepotFiles;
   const t = r.tag ?? notFound("這個標籤");
+  // 外面那一格寫的是全部有幾個；這個人看不到的要說出來，不可以寫「沒有檔案」。
+  const hidden = Math.max(0, t.n - r.total);
+  if (!r.total && hidden) return shut(c, "這些檔案", "這些檔案你現在的身分看不到");
   return {
-    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [`${r.total} 個檔案`], edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
+    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [`${r.total} 個檔案`, hidden ? `另外 ${hidden} 個你現在的身分看不到` : ""].filter(Boolean), edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
     items: r.items.map((f): Tile => ({
       kind: "file", id: f.id, title: f.name, pic: f.pic, tint: "", on: null, seconds: f.seconds,
       // 課程裡的檔案：到那一堂直接打開它；直接放進來的有自己的一頁。
