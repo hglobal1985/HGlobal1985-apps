@@ -10,7 +10,7 @@ import { Button } from "./button";
 import { AppText } from "./text";
 
 /**
- * 鍵盤上方那一列（杜杜龍 2026-12-13「第5款＋第3款」，規則見 docs/rules/ui-modules.md「鍵盤收起」）。
+ * 鍵盤上方那一列（杜杜龍 2026-12-13「第5款＋第3款」，規則見 docs/old-rules/ui-modules.md「鍵盤收起」）。
  * - `KeyboardDismissButton`：中間那顆淡綠底、深綠框的「⌄ 收鍵盤」（寬一點，和儲存之間留空隙，避免想收鍵盤卻按到儲存）。
  * - `KeyboardActionRow`：「取消｜⌄｜儲存」一整列。
  * - `KeyboardBarHost`：全站只放一個（App 最外層）：鍵盤打開時，負責的元件不是自己畫的，就浮在鍵盤正上方畫這一列；

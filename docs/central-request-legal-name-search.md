@@ -49,4 +49,4 @@ App 的超級管理員要把「課程的分享者姓名」綁定到一位會員�
 - 讀最新串接指令（https://id.hglobal1985.com/handoff/learn），只補差異。
 - `apps/launch/src/central-staff.ts` 的 `staffSearch` 增加 `by` 參數；`GET /admin/recipe-authors`（綁定會員與更換食譜上傳者共用）在本站名單找不到時，先用 `by=legal_name` 查，再用暱稱查；結果照 `rankMemberHits` 排序（本名優先）。
 - `GET /admin/sharers/suggestions` 的自動比對，也可以先用本名向中央查。
-- 改 `central.ts` 的 `INTEGRATED_VERSION`，規則寫進 `docs/rules/member-central.md`。
+- 改 `central.ts` 的 `INTEGRATED_VERSION`，規則寫進 `docs/old-rules/member-central.md`。

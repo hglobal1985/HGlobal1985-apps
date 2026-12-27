@@ -99,7 +99,7 @@ export function build(raw: Raw): Catalog {
     const c: Course = {
       id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), listType: S(r.list_type), pos: N(r.pos),
       scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
-      // 清單、沒有日期也沒有原價的教材卡不用報名；指定邀請的一定要（docs/rules/registration-access.md）。
+      // 清單、沒有日期也沒有原價的教材卡不用報名；指定邀請的一定要（docs/old-rules/registration-access.md）。
       needsEnroll: inviteOnly || !(kind === "list" || (!paid && !starts && !ends)), paid,
       starts, ends, location: S(r.location), noLocation: yes(r.no_location), place: yes(r.online) || yes(r.no_location) ? "" : S(r.location), online: yes(r.online), guidanceUnit: S(r.guidance_unit),
       chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),

@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Keyboard, Platform } from "react-native";
 
 /**
- * 手機鍵盤收起（杜杜龍 2026-12-13 選「第5款＋第3款」，全站統一；規則見 docs/rules/ui-modules.md「鍵盤收起」）：
+ * 手機鍵盤收起（杜杜龍 2026-12-13 選「第5款＋第3款」，全站統一；規則見 docs/old-rules/ui-modules.md「鍵盤收起」）：
  * - 第5款：鍵盤打開時，「取消｜⌄ 收鍵盤｜儲存」整列貼在鍵盤正上方；沒有取消／儲存的地方只有「⌄ 收起鍵盤」。
  * - 第3款：鍵盤打開時按「上一頁」／安卓返回手勢，第一次只收鍵盤（不離開、不詢問）；點畫面空白處也收鍵盤。
  * 這個檔案負責：①判斷鍵盤現在是不是打開的；②收鍵盤；③「誰負責畫這一列」的登記（最後打開的那一個負責）。

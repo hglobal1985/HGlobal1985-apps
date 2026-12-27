@@ -98,20 +98,3 @@ test("找舊網站的頁：名字、功能、網址都找得到，可以只看�
   assert.deepEqual(findOld(pages, "", "guest").map((p) => p.name), ["找課頁"]);
   assert.equal(findOld(pages, "", "consumer").length, 0);
 });
-test("舊截圖的清單：一頁一筆，找得到舊程式的檔案，中文檔名換成編號", async () => {
-  const file = "../../../tools/move/old-site.mjs";
-  const t = (await import(new URL(file, import.meta.url).href)) as {
-    codeFiles(files: string[]): Map<string, string>;
-    pagesOf(md: string, x: { code: Map<string, string>; names: Map<string, string>; items: Map<string, string> }): OldSite["pages"];
-    numbered(pages: OldSite["pages"]): { pages: OldSite["pages"]; files: Map<string, string> };
-  };
-  const code = t.codeFiles(["(tabs)/index.tsx", "admin/usage.tsx", "chat/[id].tsx"]);
-  assert.equal(code.get("tabs-index"), "apps/mobile/app/(tabs)/index.tsx");
-  assert.equal(code.get("chat-id"), "apps/mobile/app/chat/[id].tsx");
-  const md = "| 網址 | 變化 | 檔案 | 清單號碼 |\n|---|---|---|---|\n| `/` | — | partner/tabs-index.jpg（＋-長）、guest/tabs-index.jpg | 2-001 |\n| `/admin/usage?x=1` | 圖表 | admin/admin-usage@圖表.jpg | 3-001 3-002 |\n| `/open-guide` | — | 沒拍到 | 5-096 |";
-  const pages = t.pagesOf(md, { code, names: new Map([["/admin/usage", "用量"]]), items: new Map([["2-001", "首頁：直接開始播"], ["3-002", "看用量"]]) });
-  assert.deepEqual(pages.map((p) => [p.name, p.code.split("/").pop(), p.what]), [["首頁", "index.tsx", ["首頁：直接開始播"]], ["用量・圖表", "usage.tsx", ["看用量"]]]);
-  const n = t.numbered(pages);
-  assert.deepEqual(n.pages[0]!.shots, { partner: ["1.jpg", "2.jpg"], guest: ["3.jpg"] });
-  assert.equal(n.files.get("partner/tabs-index-長.jpg"), "2.jpg");
-});

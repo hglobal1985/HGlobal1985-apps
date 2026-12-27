@@ -1,7 +1,6 @@
 /** 圖片、縮圖、下載、AI 挑的封面。圖片檔案本身留在原本的儲存空間，鑰匙不變，一個都不用搬。 */
-// 縮圖的簽名直接用舊網站的程式算：算出同一組，已經做好的四千多張縮圖才能繼續用。
-import { thumbFormat, thumbSig } from "../../../apps/launch/src/core/course-admin.ts";
-import { normalizeThumb } from "../../../apps/launch/src/ui-config.ts";
+// 縮圖的簽名照舊網站的算法：算出同一組，已經做好的四千多張縮圖才能繼續用。
+import { normalizeThumb, thumbFormat, thumbSig } from "../lib/old-thumb.mjs";
 
 const SHARED = "兩款 App 共用的上傳設定放在共用的儲存（KV「upload」），原地不動，不用搬";
 

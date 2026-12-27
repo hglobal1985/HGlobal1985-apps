@@ -5,7 +5,7 @@
 2. 完成：`apps/app` 骨架（五個分頁、換頁、電腦左欄、大門、設定頁、管理中心外框、短網址、`/dev/kit` 展示頁、打包、`npm run size -w @hg/app` 看誰佔空間）。第一次下載 213 KB（上限 220）。
 3. 完成：`npm run check:new`（七個套件的型別和測試、語法檢查、自己的規矩 `scripts/rules-new.mjs`）。
 4. 進行中：接「6 走」——首頁、找課、搜尋、中心、課表、報名、清單、相簿、食譜、我的、成就、排行榜（清單 `docs/new/list/6-走.md`、筆記 `筆記-6.md`，資料表 0600～0699）。
-5. 之後：缺的元件（頁首捲動縮起、快速捲動誤點、按住拖曳排序、長按多選、左滑更多、貼鍵盤的儲存列…）、三首背景音樂、慶祝動畫磨細、`docs/rules/ui-templates.md` 補檔案位置、`0-帶頭.md` 打勾。
+5. 之後：缺的元件（頁首捲動縮起、快速捲動誤點、按住拖曳排序、長按多選、左滑更多、貼鍵盤的儲存列…）、三首背景音樂、慶祝動畫磨細、`docs/old-rules/ui-templates.md` 補檔案位置、`0-帶頭.md` 打勾。
 
 ## 決定過什麼
 - **匯入寫法**：畫面一律 `import { Button } from "@kit/ui"`。打包時 `apps/app/babel.config.js` 會改寫成直接拿那一個檔（`scripts/barrel.cjs`，TanStack Query 和 expo-router 也一樣）。

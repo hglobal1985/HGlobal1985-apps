@@ -17,7 +17,7 @@
 - **同一個 Cloudflare 帳號**：`wrangler.jsonc` 綁 `hglobal-roster`（名冊）和 `hglobal-id` 的 `Internal`（內部連線，不用鑰匙）。
 - **不同帳號（例如繁星回聲）**：走 `https://id.hglobal1985.com` 的對外窗口，每款 App 一把自己的鑰匙，只查得到登記過的欄位，永遠沒有電話、生日、信箱（`docs/new/04-會員.md`）。
 - 只要「用寰宇帳號登入」、不需要會員資料的外站：OpenID Connect，只給編號、名字、頭像。
-- 自己有一份帳號資料的 App：認人、連結、合併照九條做（杜杜龍 2026-12-27），正本在 `apps/id/src/handoff.ts` 的 `ACCOUNTS`，說明見 `docs/rules/member-central.md` 最後一段。
+- 自己有一份帳號資料的 App：認人、連結、合併照九條做（杜杜龍 2026-12-27），正本在 `apps/id/src/handoff.ts` 的 `ACCOUNTS`，說明見 `docs/rules/accounts.md`。
 
 ## 3. 伺服器（照 `apps/learn/src/kernel`）
 一個功能一個資料夾 `domains/<名稱>/`：網址、資料表、每日工作、通知、備份規則都寫在自己的 `index.ts`（`02-伺服器.md`）。資料表一定要寫備不備份、哪一欄是會員編號、有沒有存檔案。會花錢的背景工作先問 `apps/guard`。

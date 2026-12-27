@@ -79,7 +79,7 @@
 ## 一律淺色、不跟手機深色模式（杜杜龍 2026-12-03）
 - 杜杜龍發現：手機開深色（暗色系）模式時，安裝到桌面的網頁版無法截圖，關掉深色模式就能截。為避開，網頁宣告 `color-scheme: only light`（`apps/homework-api/scripts/embed-static.mjs` 的 meta 與 :root）、`app.json` 的 `userInterfaceStyle` 設為 `light`、移除啟動畫面的深色樣式。繳作業系統本來就沒有深色版，不可再加。這是對手機限制的避開做法，效果要用杜杜龍的手機實測。
 
-- 下拉選單一律浮在上層：見 docs/rules/ui-modules.md「下拉選單一律浮在上層」（商店類別、小屋／排行課程選單都是）。
+- 下拉選單一律浮在上層：見 docs/old-rules/ui-modules.md「下拉選單一律浮在上層」（商店類別、小屋／排行課程選單都是）。
 - 後花園名片的「課程」「優秀作品」下拉已改用共用 `Dropdown`（原本是自己做的 `Drop` 原地展開，已刪）；名片不再用捲動容器，才不會把浮出的選項切掉。全站只剩 `Dropdown`／`Select` 兩個下拉實作（`fold`／`section`／`collapse-toggle` 是「展開內容」不是下拉）。
 
 ## 排行榜開放給所有人（杜杜龍 2026-12-03）
@@ -214,7 +214,7 @@
   - 國旗（61 國圖案約 0.89 MB）改成用到才下載：交誼廳一律從 `src/farm/ada-flags-lazy.tsx` 拿 `FlagDepth`／`FlagBunting`／`CountryLabel`；任何 `import()` 國旗都只能載入同一個入口 `ada-flags-all.ts`（多個入口會讓打包工具把共用部分放回主程式）。不要在其他檔案直接 import `ada-flags`、`ada-flag-bunting`、`ada-flag-data`（`import type` 可以）。
   - 圖示一律用單一圖示集的路徑：`import Ionicons from "@expo/vector-icons/Ionicons"`、`import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons"`；不可 `import { … } from "@expo/vector-icons"`（會把 10 多套圖示的對照表全部打包進來）。
   - 檢查方式：`npx expo export --platform web` 後看 `dist/_expo/static/js/web/` 的 `__common-*.js` 與 `entry-*.js` 大小。
-- **讀取失敗與服務暫停（杜杜龍 2026-12-07，與行動大學同一份）**：整頁讀取失敗用 `kit.tsx` 的 `LoadFail`（＝共用 `ErrorView`），伺服器錯誤、部署中連不上一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（`UpgradingView`）；文字只從 `packages/server-shared/src/upgrading.ts` 取，後端 500 也用同一句。規則全文見 `docs/rules/member-central.md`「網站正在升級中」。
+- **讀取失敗與服務暫停（杜杜龍 2026-12-07，與行動大學同一份）**：整頁讀取失敗用 `kit.tsx` 的 `LoadFail`（＝共用 `ErrorView`），伺服器錯誤、部署中連不上一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（`UpgradingView`）；文字只從 `packages/server-shared/src/upgrading.ts` 取，後端 500 也用同一句。規則全文見 `docs/old-rules/member-central.md`「網站正在升級中」。
 
 ## 中央串接指令 2026-12-09.7 檢查（2026-12-07）
 - 第 58 項全球獎銜（43 階）：已符合。獎銜名稱用 field-definitions 的 label，「鑽石以上」用 field-definitions 順序從 diamond 往後算（`diamondUpCodes`），自動包含 g_ 全球獎銜；沒有寫死獎銜清單或數量。

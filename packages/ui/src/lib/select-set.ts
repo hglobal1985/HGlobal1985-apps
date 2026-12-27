@@ -1,6 +1,6 @@
 /**
  * 「長按多選」的勾選計算【全站共用】（杜杜龍 2026-12-20：長按後的多選編輯工具列做成全網 App 共用的模組元件）。
- * 只有純計算、不引用任何畫面套件，才能直接用 node 跑測試（`apps/mobile/tests/locker-select.test.ts`、`select-set.test.ts`）。
+ * 只有純計算、不引用任何畫面套件，才能直接用 node 跑測試（`apps/homework-app/tests/select-set.test.ts`）。
  * 畫面＝`ui/select-toolbar.tsx` 的 `SelectToolbar`；選取狀態＝`lib/select-mode.ts` 的 `useSelectMode`。
  */
 

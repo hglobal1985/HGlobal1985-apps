@@ -21,4 +21,4 @@
 
 ## 行動大學目前做法
 - `features/profile-prompt.tsx`：系統選「其他」的「自訂系統」輸入框下方，命中任一詞就顯示提醒（不阻擋儲存）。
-- 規則文件：`docs/rules/member-central.md`。
+- 規則文件：`docs/old-rules/member-central.md`。

@@ -111,7 +111,7 @@ export type PlayerFrameProps = {
   /** 正中間改放這個（大按鈕、讀取中的圖都先不出來）。 */
   center?: ReactNode;
 };
-/** 大按鈕多大。一定要是實心、不透明的圓：YouTube 自己有一顆 56～68 點的按鈕藏不掉，靠它蓋住（docs/rules/layout-responsive.md「正中間按鈕第二次調整」）。 */
+/** 大按鈕多大。一定要是實心、不透明的圓：YouTube 自己有一顆 56～68 點的按鈕藏不掉，靠它蓋住（docs/old-rules/layout-responsive.md「正中間按鈕第二次調整」）。 */
 export const PLAY_SIZE = 72;
 /** 8 短影音外框：四周的裝飾（舞台本身在 apps/app/stage，不歸佈景管）。 */
 export type ReelsFrameProps = { children?: ReactNode };

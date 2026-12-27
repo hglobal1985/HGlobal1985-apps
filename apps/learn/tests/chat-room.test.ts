@@ -1,7 +1,7 @@
 /** 聊天室裡面：舊網站建的房間換成新程式後訊息都還在、重送不會變兩則、收回、群發、備份放得回去。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ChatInbox as OldInbox, ChatRoom as OldRoom } from "../../launch/src/chat-do.ts";
+import { ChatInbox as OldInbox, ChatRoom as OldRoom } from "./old-chat/chat-do.ts";
 import { type ThingClass, fakeDo } from "../../../packages/devkit/src/index.ts";
 import { ChatInbox, ChatRoom } from "../src/domains/chat/rooms.ts";
 

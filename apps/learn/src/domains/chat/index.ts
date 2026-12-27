@@ -1,4 +1,4 @@
-/** 聊天、群發（負責：5 說）。規則見 docs/rules/chat.md；檔案怎麼分見 docs/new/notes/talk.md。 */
+/** 聊天、群發（負責：5 說）。規則見 docs/old-rules/chat.md；檔案怎麼分見 docs/new/notes/talk.md。 */
 import type { Domain } from "../../kernel/domain.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { adminRoutes } from "./admin.ts";

@@ -1,4 +1,4 @@
-/** 正在上傳：浮在工具列下面，每一頁都看得到；同時傳幾個都一樣高（杜杜龍 2026-12-18，docs/rules/chat.md）。用到才下載。 */
+/** 正在上傳：浮在工具列下面，每一頁都看得到；同時傳幾個都一樣高（杜杜龍 2026-12-18，docs/old-rules/chat.md）。用到才下載。 */
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { useDeviceInsets } from "@kit/theme/safe-area";

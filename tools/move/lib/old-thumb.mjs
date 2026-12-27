@@ -1,7 +1,6 @@
 /**
  * 舊網站算「縮圖設定的簽名」的方法，原樣抄自舊程式（舊網站最後的提交 2917ea8f：apps/launch 的 ui-config.ts、core/course-admin.ts）。
  * 欄位的順序、預設值都不可以動：差一個字，簽名就不一樣，搬過來的四千多張縮圖會全部認不得。
- * 舊程式還在的時候 domains/media.mjs 直接用舊的；收起來以後（tools/move/retire.mjs）改用這一份。
  */
 const DEFAULTS = {
   enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "",

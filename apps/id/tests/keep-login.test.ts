@@ -145,14 +145,13 @@ test("自己按過登出的、停用的，不會因為搬家又變成登入中�
   old.end();
 });
 
-test("新畫面讀舊登入的位置，和舊畫面存的一模一樣（差一個字就會全部的人被登出）", { skip }, () => {
+test("新畫面照樣讀舊畫面存登入的那幾個位置：還沒打開過新網站的人靠它，差一個字就會被登出", () => {
   const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
-  const [was, now] = [read("apps/mobile/src/api/central.ts"), read("packages/kit/src/session/old.web.ts")];
+  const now = read("packages/kit/src/session/old.web.ts");
   for (const key of ["hglobal.learn.refresh", "hglobal.learn.access", "hglobal.learn.access-expiry", "hglobal.learn.last-provider", "hglobal-learn-keep"]) {
-    assert.ok(was.includes(`"${key}"`), `舊畫面沒有 ${key}`);
     assert.ok(now.includes(`"${key}"`), `新畫面沒有讀 ${key}`);
   }
-  assert.ok(was.includes('createObjectStore("kv")') && now.includes('objectStore("kv")'), "備份那一份放在同一格");
+  assert.ok(now.includes('objectStore("kv")'), "備份那一份放在同一格");
 });
 
 test("搬過去的登入，數量一個都不少", { skip }, async () => {

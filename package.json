@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/launch",
     "apps/convert",
-    "apps/mobile",
     "apps/homework-api",
     "apps/homework-app",
     "apps/hglobal-join",

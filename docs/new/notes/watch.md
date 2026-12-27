@@ -1,6 +1,6 @@
 # 幫手 2（看）的進度筆記
 
-給接手的人：先看「做到哪」，再看「決定過什麼」。規則正本仍是 `docs/rules/reels-home.md`、`reels-recommend.md`、`member-central.md`（引導頁）。
+給接手的人：先看「做到哪」，再看「決定過什麼」。規則正本仍是 `docs/old-rules/reels-home.md`、`reels-recommend.md`、`member-central.md`（引導頁）。
 
 ## 做到哪
 - [x] 短影音舞台 `apps/app/stage/`（不用 React）：畫面 `view/`、行為 `run/`、示範 `demo/`、花園引導頁 `guide/`。

@@ -4,7 +4,7 @@
 **適用範圍**：所有寰宇生態系 App（中央會員、寰宇行動大學，以及未來新增的每一個 App）。**一律使用同一組色，不可自行新增、改色或換風格。** 需要例外時，必須由杜杜龍明確核准並記錄。
 
 - 機器可讀的色值檔：`docs/hglobal-tokens.json`（版本 2.0）。
-- 正本程式：`apps/mobile/src/theme/tokens.ts`（行動大學）。
+- 正本程式：`packages/kit/src/theme/tokens.ts`（行動大學、會員中心）、`packages/ui/src/theme/tokens.ts`（繳作業系統）。
 - 完整設計系統（色票、字級、間距、圓角、元件與使用規則）：設計系統頁面「寰宇行動大學設計系統」（https://claude.ai/artifact/RjQ7W2sAfARSkhgjKF5RRU）。
 
 ## 1. 品牌主色（取自 logo）

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 
-/** 手機通知的背景程式（public/sw.js）：真的跑一次，檢查什麼時候跳系統通知、什麼時候交給畫面。規則見 docs/rules/notices.md「手機通知」。 */
+/** 手機通知的背景程式（public/sw.js）：真的跑一次，檢查什麼時候跳系統通知、什麼時候交給畫面。規則見 docs/old-rules/notices.md「手機通知」。 */
 const SW = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1";
