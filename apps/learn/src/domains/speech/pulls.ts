@@ -98,15 +98,17 @@ export async function pullBoard(b: Base): Promise<{ pull: YtPull; bad: YtBad[]; 
   const going = [...n.pulls.values()].filter(isHeld).sort((a, z) => z.at.localeCompare(a.at))[0];
   const set = await b.settings("ytAudio");
   const able = usable(door.ways);
-  const perDay = Math.min(able.reduce((s, w) => s + dayPace(w), 0), set.ahead ? set.aheadDay : Infinity);
-  const left = set.on ? Math.min(able.reduce((s, w) => s + leftNow(w), 0), set.ahead ? door.left : Infinity) : 0;
+  // 沒有在「先拿好」的時候不算還要多久：那時候一天幾支，要看有幾支輪到轉文字。
+  const ahead = set.on && set.ahead;
+  const perDay = ahead ? Math.min(able.reduce((s, w) => s + dayPace(w), 0), set.aheadDay) : 0;
+  const left = ahead ? Math.min(able.reduce((s, w) => s + leftNow(w), 0), door.left) : null;
   const rest = n.all - n.have - n.bad;
   const pull: YtPull = {
     have: n.have, all: n.all, later: n.later, bad: n.bad,
     now: going ? { title: nameOf(going.video), stage: going.stage || "正在拿影片的聲音" } : null,
-    left: Number.isFinite(left) ? left : null,
-    perDay: Number.isFinite(perDay) ? Math.round(perDay * 10) / 10 : 0,
-    days: rest > 0 && perDay > 0 && Number.isFinite(perDay) ? Math.ceil(rest / perDay) : 0,
+    left,
+    perDay: Math.round(perDay * 10) / 10,
+    days: rest > 0 && perDay > 0 ? Math.ceil(rest / perDay) : 0,
     held: held ? "用量保全正在暫停背景工作，恢復後會自動接著拿" : door.stop || (rest > 0 ? door.only : ""),
   };
   const bad = n.gone.map((p): YtBad => ({ video: p.video, title: nameOf(p.video), path: pathOf(by.get(`yt:${p.video}`)?.[0]), note: sayError(p.note), tries: p.tries, at: p.at }));

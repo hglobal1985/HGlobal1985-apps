@@ -5,7 +5,7 @@ import type { Heard } from "@shared/watch/listen.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, choiceSheet, Icon, IconButton, type IconName, Img, Press, Slider, Text } from "@kit/ui";
+import { Button, Card, choiceSheet, Icon, IconButton, type IconName, Img, Pill, Press, Slider, Text } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { Blur, useClock } from "../player/controls.tsx";
 import { spot } from "../player/look.ts";
@@ -13,6 +13,7 @@ import { sleep } from "../player/sleep.ts";
 import { player, playing } from "../player/store.ts";
 import { isSound, RATES, type Track } from "../player/types.ts";
 import { hearAt } from "./queue.ts";
+import { darkSay } from "./start.ts";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 export function NowPlaying({ h, last }: { h: Heard; last: boolean }) {
@@ -35,6 +36,11 @@ export function NowPlaying({ h, last }: { h: Heard; last: boolean }) {
         <Text variant="callout" tone="muted" center lines={2}>
           {track?.sub || h.tile.sub}
         </Text>
+        {h.dark ? (
+          <View style={{ alignSelf: "center" }}>
+            <Pill label={darkSay(h)} tone="success" icon="headset-outline" />
+          </View>
+        ) : null}
       </View>
       <Line h={h} on={mine} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: big ? "space-evenly" : "space-between", maxWidth: 420, width: "100%", alignSelf: "center" }}>

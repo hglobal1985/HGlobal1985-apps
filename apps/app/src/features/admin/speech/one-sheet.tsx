@@ -1,21 +1,21 @@
-/** 一支影片的逐字稿：開始、先做、停下來、重做、需付費、從手機給聲音；看內容、看改了哪些、請 Claude 再校。 */
+/** 一支影片的逐字稿：開始、先做、停下來、重做、付費馬上轉、從手機給聲音；看內容、看改了哪些、請 Claude 再校。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, put, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, confirmAsk, confirmDanger, copyText, flashText, lazyPart, List, pickFiles, ProgressBar, SegmentTabs, SheetRow, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, confirmAsk, confirmDanger, copyText, flashText, lazyPart, List, ProgressBar, SegmentTabs, SheetRow, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
-import { type SpeechDetail, speechParagraphs, type SpeechRow, speechText } from "@shared/speech.ts";
+import { MUX_KEY_NOTE, type SpeechDetail, speechBusy, speechParagraphs, type SpeechRow, speechText } from "@shared/speech.ts";
 import { clock } from "@shared/time.ts";
 import { atSec } from "../fixes/part.ts";
-import { again, BASE, start, stateText, stop, type What } from "./part.ts";
+import { Giving, useGive } from "./give.tsx";
+import { again, BASE, PAY, start, stateText, stop, type What } from "./part.ts";
 
 const Changes = lazyPart(() => import("./changes"));
-const busyOf = (r: SpeechRow): boolean => r.state === "queued" || r.state === "work" || r.state === "wait";
 export default function OneSheet({ row, noPay, onPay, onClose }: { row: SpeechRow; /** 現在不能付費的原因。 */ noPay?: string; onPay: (w: What) => void; onClose: () => void }) {
   const { sp } = useTheme();
   const at = `${BASE}/one?src=${encodeURIComponent(row.src)}`;
-  const { data: d, loading } = useApi<SpeechDetail>(row.state === "none" ? null : at, { fresh: 0, poll: busyOf(row) ? 15 : undefined });
+  const { data: d, loading } = useApi<SpeechDetail>(row.state === "none" ? null : at, { fresh: 0, poll: speechBusy(row.state) ? 15 : undefined });
   const [tab, setTab] = useState<"do" | "text" | "edit">("do");
   const r = d?.row ?? row;
   const some = !!d?.lines.length;
@@ -31,6 +31,7 @@ export default function OneSheet({ row, noPay, onPay, onClose }: { row: SpeechRo
             {r.note}
           </Text>
         ) : null}
+        {r.note === MUX_KEY_NOTE ? <MuxHelp /> : null}
       </View>
       {some ? (
         <SegmentTabs
@@ -48,11 +49,36 @@ export default function OneSheet({ row, noPay, onPay, onClose }: { row: SpeechRo
   );
 }
 
+/** Mux 的金鑰只能讀：換一把新的，每一步去哪裡、按什麼。 */
+const MUX_STEPS = [
+  "打開 dashboard.mux.com 登入，點左邊的「Settings」（設定），再點「Access Tokens」（金鑰）。",
+  "按「Generate new token」（產生新的）。「Environment」（環境）選 Production；「Permissions」（權限）找到 Mux Video，把「Read」（讀）和「Write」（寫）兩個都勾起來。",
+  "按「Generate token」，會出現兩串字：Token ID 和 Token Secret。後面那一串只出現這一次，先不要關掉那一頁。",
+  "另外打開 dash.cloudflare.com，點「Workers & Pages」，再點「learn」，再點「Settings」裡的「Variables and Secrets」（變數和機密）。",
+  "找到 MUX_TOKEN_ID，換成新的 Token ID；找到 MUX_TOKEN_SECRET，換成新的 Token Secret；按「Deploy」（生效）。這兩串字不要貼到對話裡。",
+  "回到這一頁，按下面的「開始轉」就會繼續。",
+] as const;
+function MuxHelp() {
+  const { c, sp } = useTheme();
+  return (
+    <View style={{ gap: sp(8), backgroundColor: c.warningSoft, borderRadius: 12, padding: sp(12) }}>
+      <Text bold>怎麼修好：Mux 的金鑰只能「讀」，要換一把可以「寫」的</Text>
+      {MUX_STEPS.map((t, i) => (
+        <View key={t} style={{ flexDirection: "row", gap: sp(8) }}>
+          <Text variant="callout" bold>{`${i + 1}.`}</Text>
+          <Text variant="callout" style={{ flex: 1 }}>
+            {t}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 function Acts({ r, d, noPay, onPay }: { r: SpeechRow; d: SpeechDetail | undefined; noPay?: string; onPay: (w: What) => void }) {
   const close = useSheetDismiss();
-  const [sent, setSent] = useState<number | null>(null);
+  const give = useGive(r.src, close);
   const what: What = { src: [r.src] };
-  const [busy, done] = [busyOf(r), r.state === "done"];
+  const [busy, done] = [speechBusy(r.state), r.state === "done"];
   const does = (run: () => unknown) => () => (void run(), close());
   const redo = async () => {
     const mine = d?.changes.filter((x) => x.by === "person").length ?? 0;
@@ -73,42 +99,20 @@ function Acts({ r, d, noPay, onPay }: { r: SpeechRow; d: SpeechDetail | undefine
     }
     void again();
   };
-  const give = async () => {
-    const [f] = await pickFiles({ accept: "video/*,audio/*" });
-    if (!f) return;
-    setSent(0);
-    try {
-      await giveIt(r.src, f, setSent);
-      flashText("聲音收到了，馬上開始轉");
-      close();
-    } catch (e) {
-      flashText(errorText(e), "bad");
-      setSent(null);
-    }
-    f.forget();
-  };
-  if (sent !== null)
-    return (
-      <View style={{ gap: 8 }}>
-        <Text>{sent < 0.3 ? "正在取出聲音，先不要關掉這一頁" : `正在上傳聲音 ${Math.round(sent * 100)}%`}</Text>
-        <ProgressBar value={sent} label="上傳進度" />
-      </View>
-    );
+  if (give.sent !== null) return <Giving sent={give.sent} />;
   return (
     <View>
       {!busy && !done ? <SheetRow icon="play" title={r.ready ? "接著轉" : "開始轉"} subtitle="照順序排隊，用免費額度" onPress={does(() => start(what))} /> : null}
       {!done ? <SheetRow icon="ph-arrow-up-bold" title="優先轉" subtitle="排到最前面" why={busy && r.first ? "已經在最前面了" : undefined} onPress={does(() => start(what, { first: true }))} /> : null}
       {busy ? <SheetRow icon="pause" title="先停下來" subtitle="轉好的部分會留著" onPress={does(() => stop(what))} /> : null}
-      {!done ? <SheetRow icon="cash-outline" title="需付費" subtitle="趕時間：先看最多多少錢，同意才會開始" why={noPay} onPress={() => close(() => onPay(what))} /> : null}
-      {!done && r.src.startsWith("yt:") ? <SheetRow icon="ph-device-mobile-bold" title="從手機選這支影片，只傳聲音" subtitle="YouTube 拿不到聲音時用；影片不會上傳" onPress={() => void give()} /> : null}
+      {!done ? <SheetRow icon="cash-outline" title={PAY.title} subtitle={PAY.sub} why={noPay} onPress={() => close(() => onPay(what))} /> : null}
+      {!done && r.src.startsWith("yt:") ? give.row : null}
       {r.path ? <SheetRow icon="open-outline" title="打開這一筆" href={r.path} chevron /> : null}
       {done ? <SheetRow icon="refresh-outline" title="從頭再轉一次" subtitle="現在的字會換成新轉出來的" onPress={() => void redo()} /> : null}
       {r.state !== "none" ? <SheetRow icon="trash-outline" title="刪除逐字稿" danger onPress={() => void drop()} /> : null}
     </View>
   );
 }
-/** 用到才下載：取出聲音那一段程式不小。 */
-const giveIt = async (...a: Parameters<typeof import("./give-sound").giveSound>): Promise<void> => (await import("./give-sound")).giveSound(...a);
 
 function Content({ d, at }: { d: SpeechDetail; at: string }) {
   const { sp } = useTheme();

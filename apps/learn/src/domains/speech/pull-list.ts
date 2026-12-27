@@ -56,7 +56,7 @@ export async function missed(b: Base, video: string, why: string, blamed: boolea
   await failWaiting(b, [video]);
   return true;
 }
-/** 這幾支標成拿不到的：在等它的聲音的逐字稿改成「沒做成功」。 */
+/** 這幾支標成拿不到的：在等它的聲音的逐字稿改成「沒做成」。 */
 export const failWaiting = (b: Base, videos: readonly string[]): Promise<number> =>
   run(
     b.db,

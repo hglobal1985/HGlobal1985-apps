@@ -10,7 +10,7 @@ import { BASE, stateText, TONE } from "./part.ts";
 
 /** 只看這一組的。 */
 export type Only = { by: string; id: string; title: string };
-type Filter = "all" | "busy" | "bad" | "none" | "done";
+type Filter = "all" | "busy" | "sound" | "bad" | "stopped" | "none" | "done";
 export function Rows({ b, only, onAll, onOpen }: { b: SpeechBoard; only: Only | null; onAll: () => void; onOpen: (r: SpeechRow) => void }) {
   const { sp } = useTheme();
   const [state, setState] = useState<Filter>("all");
@@ -34,7 +34,9 @@ export function Rows({ b, only, onAll, onOpen }: { b: SpeechBoard; only: Only | 
         options={[
           { key: "all" as Filter, label: "全部" },
           { key: "busy" as Filter, label: "進行中", count: num(n.queued + n.work + n.wait) },
-          { key: "bad" as Filter, label: "沒做成", count: num(n.failed + n.stopped) },
+          { key: "sound" as Filter, label: "等聲音", count: num(n.sound) },
+          { key: "bad" as Filter, label: "沒做成", count: num(n.failed) },
+          { key: "stopped" as Filter, label: "先停下來", count: num(n.stopped) },
           { key: "none" as Filter, label: "還沒做", count: num(n.none) },
           { key: "done" as Filter, label: "完成", count: num(n.done) },
         ]}

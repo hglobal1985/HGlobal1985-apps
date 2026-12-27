@@ -7,7 +7,7 @@
 export type SpeechLine = [from: number, to: number, text: string, part: number];
 
 /** none（還沒做）、sound（YouTube 影片還沒拿到聲音）只拿來顯示，資料表裡不會有這兩個字。 */
-export const SPEECH_STATE = { none: "還沒做", queued: "排隊中", sound: "等聲音", work: "正在轉", wait: "等明天的額度", done: "完成", failed: "沒做成功", stopped: "先停下來了" } as const;
+export const SPEECH_STATE = { none: "還沒做", queued: "排隊中", sound: "等聲音", work: "正在轉", wait: "等明天的額度", done: "完成", failed: "沒做成", stopped: "先停下來" } as const;
 export type SpeechState = keyof typeof SPEECH_STATE;
 /** 還會自己往下做的那幾種（排隊、等聲音、正在轉、等額度）。 */
 export const speechBusy = (s: SpeechState | undefined): boolean => s === "queued" || s === "sound" || s === "work" || s === "wait";
@@ -224,7 +224,7 @@ export type YtPull = {
   all: number;
   /** 正在拿哪一支、做到哪一步。 */
   now: { title: string; stage: string } | null;
-  /** 今天還能拿幾次；null＝沒有設上限。 */
+  /** 今天還能拿幾次；null＝「先拿好」關著，不用說。 */
   left: number | null;
   /** 照現在的次數，一天大約拿幾支、還要幾天；0＝算不出來。 */
   perDay: number;

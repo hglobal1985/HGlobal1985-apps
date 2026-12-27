@@ -1,14 +1,14 @@
-/** 需付費：先看這幾支最多多少錢，按同意才會花。用多少算多少，用到這個金額就停。 */
+/** 付費馬上轉：先看這幾支最多多少錢，按同意才會花。用多少算多少，用到這個金額就停。 */
 import { useEffect, useState } from "react";
 import { api, errorText } from "@kit/data";
 import { BottomSheet, Button, Card, flashText, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
 import type { SpeechBoard, SpeechQuote } from "@shared/speech.ts";
-import { again, BASE, hours, type What } from "./part.ts";
+import { again, BASE, hours, PAY, type What } from "./part.ts";
 
 export default function PaySheet({ onClose, ...p }: { what: What; b?: SpeechBoard; onClose: () => void }) {
   return (
-    <BottomSheet title="需付費" subtitle="每天的免費額度不夠用、又趕時間的時候" onClose={onClose}>
+    <BottomSheet title={PAY.title} subtitle="趕時間才需要：不付費也會自己轉完，只是慢一點" onClose={onClose}>
       <Body {...p} />
     </BottomSheet>
   );
@@ -50,6 +50,7 @@ function Body({ what, b }: { what: What; b?: SpeechBoard }) {
       <Card gap={6}>
         <Text variant="title">{`最多 ${moneyText(q.usd)}`}</Text>
         <Text>{`${q.files} 支、約 ${hours(q.minutes)}${q.skip ? `；另外 ${q.skip} 支已經轉好，不用付` : ""}`}</Text>
+        {q.mute ? <Text variant="callout">{`另外 ${q.mute} 支還沒拿到 YouTube 的聲音，花錢也不會比較快，這次不算；拿到聲音就會自動開始轉。`}</Text> : null}
         {b ? <Text variant="callout" tone="muted">{`這個月已經付費 US$${b.paid.usd.toFixed(2)}，每月上限 US$${b.paid.cap}`}</Text> : null}
       </Card>
       <Text variant="callout" tone="muted">

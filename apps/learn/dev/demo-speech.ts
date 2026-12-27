@@ -3,7 +3,7 @@ import { gramsOf } from "../src/domains/speech/find.ts";
 import { demoSay } from "./demo-ask.ts";
 import { rows, st, type Stmt, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
-import { MUX_KEY_NOTE, iso } from "../src/shared.ts";
+import { iso } from "../src/shared.ts";
 
 const ago = (min: number): string => iso(Date.now() - min * 60_000);
 /** 假講者講的話；「扭崔萊」「益之園」是故意留的錯字，看得出詞庫有沒有換。 */
@@ -70,8 +70,6 @@ export async function seedSpeech(env: Env): Promise<void> {
   row(rest[1], "queued", 0, { min: 2 });
   row(rest[2], "wait", 6, { note: "今天的 AI 額度用完了，明天早上 8:00 自動接著轉", min: 30 });
   row(rest[3], "failed", 0, { note: "拿不到這支影片的聲音：這支影片是私人、已刪除或有年齡限制（404）", min: 200 });
-  const mux = list.find((l) => l.media_id.startsWith("mux:"))?.media_id;
-  row(mux, "failed", 0, { note: MUX_KEY_NOTE, min: 260 });
   row(rest[4], "queued", 0, { min: 300 });
   row(rest[5], "stopped", 3, { min: 500, polished: false });
   const word = (id: string, term: string, kind: string, wrongs: string[], hint = 1, note = "", owner = "") => st(db, "INSERT INTO glossary (id, owner_id, term, kind, wrongs_json, hint, note, by_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'super', ?, ?)", id, owner, term, kind, JSON.stringify(wrongs), hint, note, ago(9000), ago(9000));

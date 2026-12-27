@@ -6,8 +6,10 @@ import { SPEECH_STATE, type SpeechRow, type SpeechState } from "@shared/speech.t
 export const BASE = "/admin/speech";
 /** 要對哪幾支做：點到的、一整組、全部。 */
 export type What = { src: string[] } | { by: string; id: string } | { all: true };
-export const TONE: Record<SpeechState, PillTone> = { none: "muted", queued: "accent", work: "accent", wait: "warning", done: "success", failed: "danger", stopped: "muted" };
+export const TONE: Record<SpeechState, PillTone> = { none: "muted", queued: "accent", sound: "muted", work: "accent", wait: "warning", done: "success", failed: "danger", stopped: "muted" };
 export const stateText = (r: Pick<SpeechRow, "state" | "first">): string => (r.state === "queued" && r.first ? "排在最前面" : SPEECH_STATE[r.state]);
+/** 花錢的那一顆，四個地方說法一樣。 */
+export const PAY = { title: "付費馬上轉", sub: "不等每天的免費額度；先看最多多少錢，按同意才會開始" } as const;
 export const again = (): Promise<void> => refresh(BASE);
 export const hours = (min: number): string => (min >= 90 ? `${Math.round(min / 6) / 10} 小時` : `${min} 分鐘`);
 

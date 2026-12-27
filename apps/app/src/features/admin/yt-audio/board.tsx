@@ -1,87 +1,84 @@
-/** 三款服務的狀態、存了多少聲音、測一支、最近四十次的紀錄。 */
+/** 先拿好的進度、拿不到的、每一款服務現在能不能用、存了多少、測一支、最近四十次的紀錄。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, Field, flashText, Fold, FormBlock, Pill, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, ErrorView, Field, flashText, Fold, FormBlock, Pill, SegmentTabs, SkeletonRows, SwitchRow, Text } from "@kit/ui";
 import { YT_WAYS, type YtBoard, type YtTry, type YtWay, type YtWayState } from "@shared/speech.ts";
 import { sizeText } from "@shared/text.ts";
-import { agoText, whenText } from "@shared/time.ts";
-import { Lamp } from "../parts/lamp.tsx";
+import { agoText } from "@shared/time.ts";
+import { Bad } from "./bad.tsx";
+import { PullCard } from "./pull.tsx";
+import { idleText, keptText, waySay } from "./say.ts";
 
 const PATH = "/admin/yt-audio";
-export function Board() {
-  const { sp } = useTheme();
-  // 剛按過測試的十分鐘內，每 15 秒看一次結果出來了沒有。
-  const [until, setUntil] = useState(0);
-  const { data: b, fail, loading, reload } = useApi<YtBoard>(PATH, { fresh: 0, poll: until ? 15 : undefined });
+export function Board({ ahead, onAhead }: { /** 「先把聲音拿好」的開關（和右邊的設定一起發布）。 */ ahead: boolean; onAhead: (on: boolean) => void }) {
+  const { data: b, fail, loading, reload } = useApi<YtBoard>(PATH, { fresh: 0, poll: 15 });
   if (loading && !b) return <SkeletonRows />;
   if (!b) return <ErrorView compact fail={fail!} onRetry={reload} />;
+  const [on, off] = [b.ways.filter((w) => w.on), b.ways.filter((w) => !w.on)];
   return (
     <>
-      <FormBlock title="現在能不能用">
+      <PullCard p={b.pull}>
+        <SwitchRow label="先把聲音拿好" sub={ahead ? "不等 AI：AI 的額度用完、暫停，這裡照樣一支一支拿。拿好的影片，關掉螢幕也能聽" : "關著：輪到要轉文字的那一支，才去拿它的聲音"} value={ahead} onChange={onAhead} />
+      </PullCard>
+      {b.bad.length ? <Bad list={b.bad} /> : null}
+      <FormBlock title="正在用的服務">
         <View>
-          {b.ways.map((w, i) => (
-            <Way key={w.way} w={w} line={i < b.ways.length - 1} />
+          {on.map((w, i) => (
+            <Way key={w.way} w={w} line={i < on.length - 1} />
           ))}
         </View>
+        {off.length ? (
+          <Text variant="caption" tone="muted">
+            {`沒有在用：${off.map(idleText).join("、")}。要用的話，到「怎麼拿」改「用哪一款」。`}
+          </Text>
+        ) : null}
       </FormBlock>
       <Card gap={4}>
-        <Text bold>{`存了 ${b.kept.n} 支的聲音，共 ${sizeText(b.kept.bytes)}`}</Text>
+        <Text bold>{b.kept.n ? `存了 ${b.kept.n} 支的聲音，共 ${sizeText(b.kept.bytes)}` : "還沒有存聲音"}</Text>
+        <Text variant="callout">{keptText(b.kept)}</Text>
         <Text variant="callout" tone="muted">
-          永遠留著：以後重轉、背景播放都不用再去 YouTube 拿一次。
+          永遠留著：以後重轉、關螢幕聽，都不用再去 YouTube 拿一次。
         </Text>
       </Card>
-      <Test
-        onSent={() => {
-          setUntil(Date.now());
-          setTimeout(() => setUntil(0), 600_000);
-        }}
-      />
+      <Test key={on[0]?.way} first={(on.find((w) => !w.missing) ?? on[0] ?? b.ways[0]!).way} />
       <Fold title="最近試的" count={b.tries.length} defaultOpen>
         <View>
           {b.tries.length ? null : <Text tone="muted">還沒有紀錄。</Text>}
-          {b.tries.slice(0, 40).map((t) => (
+          {b.tries.map((t) => (
             <Try key={t.id} t={t} />
           ))}
         </View>
       </Fold>
-      <View style={{ height: sp(2) }} />
     </>
   );
 }
-/** 用了幾次：「今天 3／50 次」；沒有上限的只寫用了幾次。 */
-const used = (label: string, n: number, cap: number, unit: string): string => `${label} ${n}${cap ? `／${cap}` : ""} ${unit}`;
 function Way({ w, line }: { w: YtWayState; line: boolean }) {
   const { c, sp } = useTheme();
-  const state = w.missing ? "bad" : !w.on ? "unknown" : w.restUntil ? "warn" : "ok";
-  const unit = w.way === "mp36" ? "點" : "次";
-  const why = w.missing || (!w.on ? "設定成只用另一款" : w.restUntil ? `${w.why}，${whenText(w.restUntil)} 恢復` : "可以用");
+  const say = waySay(w);
   return (
-    <View style={{ flexDirection: "row", gap: sp(10), alignItems: "center", paddingVertical: sp(10), borderBottomWidth: line ? 1 : 0, borderColor: c.border }}>
-      <Lamp state={state} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+    <View style={{ gap: 2, paddingVertical: sp(10), borderBottomWidth: line ? 1 : 0, borderColor: c.border }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8), alignItems: "center", justifyContent: "space-between" }}>
         <Text bold>{YT_WAYS[w.way]}</Text>
-        <Text variant="callout" tone={state === "bad" ? "danger" : "muted"}>
-          {why}
-        </Text>
-        <Text variant="caption" tone="muted">
-          {[w.dayCap || !w.monthCap ? used("今天", w.today, w.dayCap, unit) : "", used("這個月", w.month, w.monthCap, unit)].filter(Boolean).join("・")}
-        </Text>
+        <Pill label={say.label} tone={say.tone} />
       </View>
+      <Text variant="callout" tone={say.tone === "danger" ? "danger" : "muted"}>
+        {say.note}
+      </Text>
     </View>
   );
 }
-function Test({ onSent }: { onSent: () => void }) {
+/** first＝正在用的那一款：平常要測的就是它。 */
+function Test({ first }: { first: YtWay }) {
   const [url, setUrl] = useState("");
-  const [way, setWay] = useState<YtWay>("catcher");
+  const [way, setWay] = useState<YtWay>(first);
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     try {
       await api("POST", `${PATH}/test`, { url, way });
       flashText("開始試了，幾分鐘後看下面的紀錄");
-      onSent();
       void refresh(PATH);
     } catch (e) {
       flashText(errorText(e), "bad");

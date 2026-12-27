@@ -9,11 +9,11 @@ import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, confirmAsk, copyText, EmptyState, ErrorView, Field, lazyPart, Menu, Press, ProgressBar, saveFile, shareLink, SkeletonRows, Text } from "@kit/ui";
-import { type Speech, type SpeechLine, SPEECH_STATE, speechParagraphs, speechText } from "@shared/speech.ts";
+import { type Speech, type SpeechLine, SPEECH_STATE, speechBusy, speechParagraphs, speechText } from "@shared/speech.ts";
 import { player, playing } from "@/features/play/player/store";
 import { SpeechHits, SpeechLines } from "./lines.tsx";
 import { resize, SIZES, textSize } from "./size.ts";
-import { act, isBusy, type SpeechOf, speechPath } from "./part.ts";
+import { act, type SpeechOf, speechPath } from "./part.ts";
 
 const FixSheet = lazyPart(() => import("./fix-sheet"));
 export type SpeechPanelProps = SpeechOf & {
@@ -31,7 +31,7 @@ export default function SpeechPanel({ kind, id, title, path, on, track = `${kind
   const at: SpeechOf = { kind, id };
   const { data: s, fail, loading, reload } = useApi<Speech>(speechPath(at));
   // 正在轉的時候每 15 秒看一次；轉好就停。
-  useApi<Speech>(isBusy(s?.state) ? speechPath(at) : null, { poll: 15 });
+  useApi<Speech>(speechBusy(s?.state) ? speechPath(at) : null, { poll: 15 });
   const live = playing.use((x) => x.on && x.track?.key === track);
   const say = (sec: number): void => {
     if (onSeek) onSeek(sec);
@@ -69,10 +69,10 @@ function Making({ at, s }: { at: SpeechOf; s: Speech }) {
         action={s.can.run ? <Button icon="ph-closed-captioning" label="轉成逐字稿" loading={busy} onPress={() => void start()} /> : undefined}
       />
     );
-  const going = isBusy(s.state);
+  const going = speechBusy(s.state);
   return (
     <Card gap={8}>
-      <Text bold>{going ? (s.total ? `正在轉成文字：${s.ready}／${s.total} 分鐘` : SPEECH_STATE[s.state]) : s.lines.length ? "還有一部分沒轉好" : "這次沒有轉成"}</Text>
+      <Text bold>{s.state === "sound" ? "先拿影片的聲音，拿到就開始轉" : going ? (s.total ? `正在轉成文字：${s.ready}／${s.total} 分鐘` : SPEECH_STATE[s.state]) : s.lines.length ? "還有一部分沒轉好" : "這次沒有轉成"}</Text>
       {s.total ? <ProgressBar value={s.ready / s.total} label="轉好幾成" /> : null}
       <Text variant="callout" tone="muted">
         {[s.note, going ? "可以先離開這一頁，轉好會留在這裡。" : ""].filter(Boolean).join("；")}
@@ -110,7 +110,7 @@ function Reader({ at, s, live, say, title, path }: { at: SpeechOf; s: Speech; li
             { label: "下載文字檔", sub: "每一段前面有時間", icon: "download-outline", onPress: () => void saveFile(`${speechPath(at)}/text.txt`, `${title}－逐字稿.txt`) },
             { label: "分享", icon: "share-outline", onPress: () => void shareLink({ title: `${title}（有逐字稿）`, url: path }) },
             at.kind === "file" && s.can.run && (s.hidden ? { label: "給看得到檔案的人看", icon: "eye-outline", onPress: () => void act(at, "PUT", "", { on: true }, "大家看得到逐字稿了") } : { label: "逐字稿只給自己看", icon: "eye-off-outline", onPress: () => void act(at, "PUT", "", { on: false }, "只有你看得到逐字稿了") }),
-            s.can.run && s.can.edit && { label: "從頭再轉一次", icon: "refresh-outline", why: isBusy(s.state) ? "正在轉，轉好才能重做" : undefined, onPress: () => void redo() },
+            s.can.run && s.can.edit && { label: "從頭再轉一次", icon: "refresh-outline", why: speechBusy(s.state) ? "正在轉，轉好才能重做" : undefined, onPress: () => void redo() },
           ]}
         />
       </View>

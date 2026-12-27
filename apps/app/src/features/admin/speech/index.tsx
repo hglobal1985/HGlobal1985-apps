@@ -1,12 +1,13 @@
-/** 逐字稿：現在做到哪、額度還剩多少、每一支的狀態；先做哪一些、停下來、再試都按了就生效。 */
+/** 逐字稿：AI 轉文字、拿聲音兩條各做到哪裡，額度還剩多少，每一支的狀態；先做哪一些、停下來、再試都按了就生效。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { ErrorView, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
+import { Button, ErrorView, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
 import type { SpeechBoard, SpeechGroup, SpeechRow } from "@shared/speech.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
+import { PullCard } from "../yt-audio/pull.tsx";
 import { Groups } from "./groups.tsx";
 import { Now, Running, Used } from "./now.tsx";
 import { again, BASE, type What } from "./part.ts";
@@ -43,6 +44,9 @@ export default function SpeechPage() {
           left={
             <>
               <Now b={b} onPay={() => setPay({ all: true })} />
+              <PullCard p={b.pull}>
+                <Button fullWidth variant="ghost" label="看拿不到的、改次數" href="/admin/yt-audio" />
+              </PullCard>
               <Used b={b} />
               {b.running.length ? <Running list={b.running} onOpen={setOne} /> : null}
             </>
