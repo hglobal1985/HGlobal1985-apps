@@ -12,7 +12,7 @@ export type Load = { lessons: LessonDoc[]; media: MediaInfo[]; lists: ListPlan[]
 export const planOf = (found: FoundList): ListPlan => ({ found, rule: { ...blankSync(), place: found.kind === "page" ? "top" : "date" }, off: new Set(found.items.filter((x) => x.gone).map((x) => x.ref)), every: 7, weekday: null });
 /** 這一份裡面真的會加進去的（卡裡已經有的不算）。 */
 export function toAdd(p: Pick<ListPlan, "found" | "rule" | "off">, here: ReadonlyMap<string, string> | null): FoundItem[] {
-  return wanted(p.found.items, p.rule.only).filter((x) => !p.off.has(x.ref) && !(here ? here.has(x.ref) : x.have));
+  return wanted(p.found.items, p.rule).filter((x) => !p.off.has(x.ref) && !(here ? here.has(x.ref) : x.have));
 }
 export function pour(doc: StudioDoc, load: Load, block: string, where: "top" | "end" = "top"): { doc: StudioDoc; after: After[]; added: string[] } {
   let next = load.lessons.length ? addLessons(doc, load.lessons, block, where) : doc;
@@ -22,7 +22,7 @@ export function pour(doc: StudioDoc, load: Load, block: string, where: "top" | "
     const got = takeIn(next, p.found.items.filter((x) => !p.off.has(x.ref)), p.rule, block);
     next = got.doc;
     added.push(...got.added.map((l) => l.id));
-    // 沒勾的，還有這次就被「只加有這些字的」擋掉的不用記：規則會繼續擋。
+    // 沒勾的，還有這次就被檔案類型、「只加有這些字的」擋掉的不用記：規則會繼續擋。
     if (p.every) after.push({ url: p.found.url, label: p.found.name.slice(0, 60), block, rule: p.rule, every: p.every, weekday: p.weekday, skip: [...p.off], lessons: got.added.map((l) => l.id) });
   }
   return { doc: next, after, added };

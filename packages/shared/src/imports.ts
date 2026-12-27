@@ -3,7 +3,7 @@
  * 名稱怎麼取、放在哪個區塊、排在哪裡都在這裡算：畫面上的預覽、按「加入」、每週自動加新的，用同一份。
  */
 import { type BlockDoc, blankBlock, blankLesson, type FileDoc, FULL, groupsOf, type LessonDoc, LIMITS, type MediaInfo, minutesOf, type PersonDoc, type StudioDoc, studioId } from "./studio.ts";
-import { httpsUrl, videoLink, watchUrl } from "./links.ts";
+import { FILE_KINDS, type FileKind, httpsUrl, isFileKind, videoLink, watchUrl } from "./links.ts";
 
 /** list＝影片播放清單；drive＝Google 雲端資料夾；page＝一個網頁上的檔案。 */
 export type SyncKind = "list" | "drive" | "page";
@@ -19,6 +19,8 @@ export type SyncRule = {
   name: string;
   /** 標題裡有這些字（有一個就算）才加；空的＝全部。 */
   only: string[];
+  /** 只加這幾種檔案（雲端資料夾、網頁上的檔案）；空的＝每一種都加。以後自動檢查也照這個。 */
+  types: FileKind[];
   /** 名稱裡拿掉這些字。 */
   drop: string[];
   /** 名稱開頭的國字數字改成 1、2、3。 */
@@ -33,13 +35,13 @@ export type SyncRule = {
 };
 export const SYNC_TITLE = "{標題}";
 export const SYNC_UPLOADED = "{上傳日期}";
-export const blankSync = (): SyncRule => ({ name: SYNC_TITLE, only: [], drop: [], digits: false, inApp: true, place: "date", split: "", monthly: false });
+export const blankSync = (): SyncRule => ({ name: SYNC_TITLE, only: [], types: [], drop: [], digits: false, inApp: true, place: "date", split: "", monthly: false });
 const words = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 20);
 /** 不管收到什麼都整理成一份能用的規則。 */
 export function cleanSync(v: unknown): SyncRule {
   const r = (v ?? {}) as Partial<SyncRule>;
   const one = <T extends string>(x: unknown, list: readonly T[]): T => (list.includes(x as T) ? (x as T) : list[0]!);
-  return { name: String(r.name ?? "").trim().slice(0, 120) || SYNC_TITLE, only: words(r.only), drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
+  return { name: String(r.name ?? "").trim().slice(0, 120) || SYNC_TITLE, only: words(r.only), types: [...new Set((Array.isArray(r.types) ? r.types : []).filter(isFileKind))], drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
 }
 
 /** 清單、資料夾、網頁裡的一個。ref＝在那邊的編號（yt:…、gj:…、drive:…、page:名稱），用來認出「這個加過了」。 */
@@ -49,6 +51,8 @@ export type FoundItem = {
   on: string | null;
   media: MediaInfo | null;
   file: FileDoc | null;
+  /** 原本是哪一種檔案（PowerPoint、PDF…）；影片沒有。 */
+  what?: FileKind;
   people: PersonDoc[];
   /** 同一支影片已經在哪一張別的卡（卡片名稱）；沒有是空白。 */
   same: string;
@@ -131,7 +135,19 @@ export function syncNames(rule: SyncRule, items: readonly Pick<FoundItem, "title
     return daily || !day || (count.get(n)! < 2 && !had.has(n)) ? n : `${n.slice(0, LIMITS.title - 8)}（${Number(day[1])}/${Number(day[2])}）`;
   });
 }
-export const wanted = <T extends { title: string }>(items: readonly T[], only: readonly string[]): T[] => (only.length ? items.filter((x) => only.some((w) => x.title.includes(w))) : [...items]);
+type Wants = Pick<SyncRule, "only" | "types">;
+/** 照規則要加的：檔案類型對、標題有那些字。 */
+export const wanted = <T extends Pick<FoundItem, "title" | "what">>(items: readonly T[], { only, types }: Wants): T[] =>
+  items.filter((x) => (!types.length || (!!x.what && types.includes(x.what))) && (!only.length || only.some((w) => x.title.includes(w))));
+/** 檔案類型的名稱（挑檔案時用）：簡報寫 PPTX，才不會和 Google 簡報搞混。 */
+export const typeLabel = (k: FileKind): string => (k === "ppt" ? "PPTX 簡報" : k === "file" ? "其他檔案" : FILE_KINDS[k].label);
+/** 這一份裡有哪幾種檔案、各幾個，多的在前面。選過、但現在一個都沒有的也列出來，才取消得掉。 */
+export function typesIn(items: readonly Pick<FoundItem, "what">[], picked: readonly FileKind[] = []): { key: FileKind; label: string; count: number }[] {
+  const n = new Map<FileKind, number>();
+  for (const { what } of items) if (what) n.set(what, (n.get(what) ?? 0) + 1);
+  for (const k of picked) if (!n.has(k)) n.set(k, 0);
+  return [...n].map(([key, count]) => ({ key, label: typeLabel(key), count })).sort((a, b) => b.count - a.count);
+}
 
 // ───────────── 變成教材、放進卡裡 ─────────────
 /** 這種影片可以選「直接在網站上播」或「點了開原本的網站」。 */
@@ -241,7 +257,7 @@ export type SyncTaken = { doc: StudioDoc; marks: SyncMark[]; added: LessonDoc[];
  * 規則改過時，名稱「還是當時自動取的」才跟著改；有人自己改過名稱的不動。
  */
 export function takeIn(doc: StudioDoc, items: readonly FoundItem[], rule: SyncRule, block: string, known: ReadonlyMap<string, SyncMark> = new Map()): SyncTaken {
-  const want = wanted(items, rule.only);
+  const want = wanted(items, rule);
   const here = refsIn(doc);
   const lessonOf = (ref: string): LessonDoc | undefined => doc.lessons[here.get(ref) ?? ""] ?? doc.lessons[known.get(ref)?.lesson ?? ""];
   const mine = new Set(want.flatMap((x) => lessonOf(x.ref)?.id ?? []));

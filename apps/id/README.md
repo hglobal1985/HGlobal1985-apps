@@ -132,7 +132,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、409 `not_my_team`（這位上手說過「不是我的團隊」，請他換人）、422 `invalid_field`（`details.field`） |
 | `me/shown` | 我 | `{ shown: { 欄位: true \| false } }` | `Saved` |
 | `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: true` 再送一次，不是就帶 `couple: false`（會記進後台「重複的會員編號」）；409 `number_taken`；429 `number_edit_limit`（一天三次） |
-| `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
+| `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label?, one? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持；`one`＝誰的對外編號是 -1（單方改就生效，另一位自動變 -2；還沒分開的 409 `one_code`） | `Saved` |
 | `me/avatar` | 我 | 圖片本體（jpeg、png、webp，2 MB 以內），或 `{ use: "login" \| "none" }` | `Saved` |
 | `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設。只改變他自己看到的 | `Saved` |
 | `badges/sets` | 我 | – | `{ sets: [{ id, name, main, badges: { 獎銜代碼: Badge } }] }`：每一套獎章長什麼樣子 |
@@ -194,7 +194,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `couples/list` | 我（總部） | `{ recent?, text? }`：`recent`＝最近 30 天 | `{ list: Couple[] }` |
 | `couples/bind` | 我（總部） | `{ a, b, first?, mode?, label? }`，`a`、`b`＝編號，名冊上還沒有的人給 `{ name }`（順便加進人名簿） | `{ batch, members }`；409 `same_name`＝不只一位這樣叫 |
 | `couples/end` | 我（總部） | `{ id }` 其中一位 | `{ batch, members }` |
-| `couples/set` | 我（總部） | `{ id, mode?, first?, label? }` | `{ batch, members }` |
+| `couples/set` | 我（總部） | `{ id, mode?, first?, label?, one? }` | `{ batch, members }` |
 | `merge/plan` | 我（超級管理員） | `{ a, b, keep? }` | `{ kept, dropped, blocked, fields: [{ key, label, kept, dropped, pick, locked? }], notes }`：先看清楚，還沒合併 |
 | `merge/do` | 我（超級管理員） | `{ kept, dropped, picks: { 欄位: "kept" \| "dropped" }, ok: "ok" }` | `{ merge, members }`；409 `cannot_merge` |
 | `merge/list` | 我（超級管理員） | – | `{ list }` 最近 30 天的，`canUndo`＝七天內 |

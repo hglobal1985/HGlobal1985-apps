@@ -48,7 +48,7 @@ export function SyncSheet({ x, onClose, onDone }: { x: SyncRow; onClose: () => v
           found ? (
             <>
               <Hint>規則改過的話，之前自動加進來、你沒有改過名稱的，也會跟著換成新的名稱；你自己改過名稱的不會動。</Hint>
-              <Preview plan={{ found, rule: v.rule, off: new Set(found.items.filter((i) => i.gone).map((i) => i.ref)) }} here={null} />
+              <Preview plan={{ found, rule: v.rule, off: new Set(found.items.filter((i) => i.gone).map((i) => i.ref)) }} here={null} onRule={(rule) => set({ rule })} />
             </>
           ) : fail ? (
             <Hint>現在讀不到這份{SYNC_KINDS[x.kind].label}：{fail.message}</Hint>

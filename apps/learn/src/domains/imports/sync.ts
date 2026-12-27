@@ -105,7 +105,7 @@ async function fillMonths(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, Syn
   const have = new Set(mates.flatMap((x) => x.lessons.flatMap((l) => l.media?.id ?? [])));
   const head = model.title.replace(/\s*\d{4}\s*年.*$/, "").trim() || seriesOf(model)?.name || model.title;
   const months = new Map<string, FoundItem[]>();
-  for (const x of wanted(src.items, rule.only)) if (!known.has(x.ref) && !have.has(x.ref)) months.set(x.on?.slice(0, 7) ?? "", [...(months.get(x.on?.slice(0, 7) ?? "") ?? []), x]);
+  for (const x of wanted(src.items, rule)) if (!known.has(x.ref) && !have.has(x.ref)) months.set(x.on?.slice(0, 7) ?? "", [...(months.get(x.on?.slice(0, 7) ?? "") ?? []), x]);
   const list = [...months].sort((x, y) => x[0].localeCompare(y[0]));
   const lines: string[] = [];
   let added = 0;

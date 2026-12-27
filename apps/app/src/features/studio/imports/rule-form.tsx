@@ -35,7 +35,7 @@ export function RuleForm({ kind, rule, onChange, items = [], monthly }: Props) {
   const names = [{ key: SYNC_TITLE, label: kind === "list" ? "照影片標題" : "照檔名" }, ...(kind === "page" ? [] : [{ key: SYNC_UPLOADED, label: "上傳日期" }, { key: MONTH, label: "幾年幾月" }]), { key: OWN, label: "自己訂" }];
   const [own, setOwn] = useState(!names.some((n) => n.key === rule.name));
   const set = (patch: Partial<SyncRule>) => onChange({ ...rule, ...patch });
-  const sample = syncNames(rule, wanted(items, rule.only).slice(0, 2));
+  const sample = syncNames(rule, wanted(items, rule).slice(0, 2));
   const more = [rule.drop.length ? "拿掉幾個字" : "", rule.digits ? "國字改數字" : "", rule.inApp ? "" : "點了開原網站", rule.split ? "自動分區塊" : "", rule.monthly ? "每月一門課" : ""].filter(Boolean).join("、");
   return (
     <>

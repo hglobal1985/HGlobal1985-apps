@@ -1,5 +1,5 @@
 /** 會員中心那邊要人處理的事，排進「今天」和 AI助理：資料審核、接回帳號、像同一個人的、名字還沒認出是誰、搬家前沒人按過審核的。 */
-import type { Claim, Couple, Dup, DupSide, NameAsk, Review, TodayCount } from "../../../../../packages/shared/src/id-api.ts";
+import { type Claim, type Couple, type Dup, type DupSide, type NameAsk, type Review, SAME_NUMBER, type TodayCount } from "../../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { seenKey, unseen } from "../../kernel/seen.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
@@ -74,10 +74,35 @@ const claim: TodoSource = {
   }),
 };
 const who = (s: DupSide): string => many([s.registered ? "會員" : "人名簿", s.center, s.rank, ...s.numbers]).join("・");
+/** 編號一樣的多半是夫妻（杜杜龍 2026-12-27）：按「是夫妻」就綁在一起，先寫好兩個人對外的編號。真的是同一個人有兩個帳號，從「看詳細」合併。 */
+const sameNumber = (x: Dup): string | undefined => x.a.numbers.find((n) => x.b.numbers.includes(n));
+const mate = (x: Dup): Todo => ({
+  id: `mate:${x.a.id}:${x.b.id}`, kind: "mate", at: x.at, title: `「${x.a.name}」和「${x.b.name}」`,
+  lines: many([sameNumber(x) ? `${x.why}：${sameNumber(x)}` : "其中一位填了對方的會員編號，當時說不是夫妻", `${x.a.name}：${who({ ...x.a, numbers: [] })}`, `${x.b.name}：${who({ ...x.b, numbers: [] })}`, ...(x.codes ? ["綁定後對外的會員編號", `${x.a.name}　${x.codes.a}`, `${x.b.name}　${x.codes.b}`] : [])]),
+  link: `/admin/merge?a=${encodeURIComponent(x.a.id)}&b=${encodeURIComponent(x.b.id)}`,
+  buttons: [
+    { label: "是夫妻", path: "/id/couples/bind", body: { a: x.a.id, b: x.b.id }, tone: "main" },
+    { label: "不是夫妻", path: "/id/dups/different", body: { a: x.a.id, b: x.b.id }, tone: "no" },
+  ],
+});
+/** 兩種卡看的是同一份名單：同一次打開只問一次。 */
+const asked = new WeakMap<Ctx, Promise<Dup[]>>();
+const dups = (c: Ctx, same: boolean): Promise<Dup[]> => {
+  const all = asked.get(c) ?? ask<{ list: Dup[] }>(c, "dups/list").then((x) => x.list);
+  asked.set(c, all);
+  return all.then((list) => list.filter((x) => (x.why === SAME_NUMBER) === same));
+};
+const mates: TodoSource = {
+  kind: "mate", label: "可能是夫妻", unit: "對", icon: "ph-heart-fill", tint: "purple", waiting: nobody,
+  mine: boss(async (c) => {
+    const list = await dups(c, true);
+    return { n: list.length, items: list.map(mate) };
+  }),
+};
 const dup: TodoSource = {
   kind: "dup", label: "可能是同一個人", unit: "組", icon: "ph-users-fill", tint: "purple", waiting: nobody,
   mine: boss(async (c) => {
-    const { list } = await ask<{ list: Dup[] }>(c, "dups/list");
+    const list = await dups(c, false);
     return {
       n: list.length,
       items: list.map((x) => ({
@@ -136,4 +161,4 @@ const couple: TodoSource = {
     };
   }),
 };
-export const memberTodos: TodoSource[] = [review, claim, dup, name, legacy, couple];
+export const memberTodos: TodoSource[] = [review, claim, mates, dup, name, legacy, couple];

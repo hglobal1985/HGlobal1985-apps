@@ -7,7 +7,7 @@ import { BLANK_NAME } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
-import { rows, type Stmt } from "../lib/db.ts";
+import { rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { type CodeInput, codesWork } from "./codes.ts";
 import { coupleWork, partsWork } from "./names.ts";
@@ -50,12 +50,12 @@ export function numbersWork(w: Work, member: string, dist: string, before: Numbe
   }
 }
 /** 重算公開代碼要的東西。人名簿的人沒有個人頁，不給代碼；非安麗會員用系統配的，以前填的編號留著不用。 */
-export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput => ({ first: people.every((x) => x.p.identity === "non_amway") ? null : (numbers[0] ?? null), members: people.filter((x) => x.p.registered === 1).map((x) => x.p.id).sort(), country: people[0]?.p.country ?? "TW" });
+export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput => ({ first: people.every((x) => x.p.identity === "non_amway") ? null : (numbers[0] ?? null), members: people.filter((x) => x.p.registered === 1).map((x) => x.p.id).sort(), country: people[0]?.p.country ?? "TW", one: people.length > 1 ? people[0]!.dist.code_first : null });
 
 const single = (x: Person): void => {
   if (x.mate) fail(409, "coupled", `${x.p.display}已經和${x.mate.display}綁定夫妻，請先解除`);
 };
-const mateOf = (x: Person): Mate => ({ id: x.p.id, registered: x.p.registered, state: x.p.state, display: x.p.display, short: x.p.short, avatar: x.p.avatar, dist: x.p.dist, rank_own: x.p.rank_own, created_at: x.p.created_at });
+const mateOf = (x: Person): Mate => ({ id: x.p.id, registered: x.p.registered, state: x.p.state, display: x.p.display, short: x.p.short, avatar: x.p.avatar, dist: x.p.dist, rank_own: x.p.rank_own, created_at: x.p.created_at, code: null });
 const labelWork = (dist: Label, a: Side, b: Side): Stmt[] => {
   const label = coupleLabel(dist, a, b);
   return [...coupleWork(a.id, label), ...coupleWork(b.id, label)];
@@ -73,7 +73,7 @@ export async function bindWork(w: Work, book: Book, a: Person, b: Person, by: "m
   const mine = more.mine ?? a.numbers;
   const both = mine.filter((x) => b.numbers.some((y) => publicCode(x) === publicCode(y)));
   const numbers = joined(both, mine, b.numbers);
-  const dist: DistRow = { id: newUuid(c.now.getTime()), rank: higherRank(book, rankOf(a), rankOf(b)), rank_mode: "shared", first_id: more.first ?? b.p.id, label: null, bound_at: c.at, bound_by: by };
+  const dist: DistRow = { id: newUuid(c.now.getTime()), rank: higherRank(book, rankOf(a), rankOf(b)), rank_mode: "shared", first_id: more.first ?? b.p.id, label: null, bound_at: c.at, bound_by: by, code_first: null };
   // 兩個人都還是單身才可以做：同時有人按了別的，這一批就整批不做
   w.must("SELECT 1 FROM persons a, persons b WHERE a.id = ? AND a.dist = ? AND b.id = ? AND b.dist = ?", a.p.id, a.p.dist, b.p.id, b.p.dist);
   // 這次自己新填的編號也記在自己原本那一筆，解除以後才不會少（和對方重複的那一組是對方的，不記）；
@@ -106,7 +106,7 @@ export async function unbindWork(w: Work, a: Person, b: Person): Promise<void> {
   for (const x of [a, b]) {
     // 自己原本那一筆一定要在；很早以前的資料沒有的話，補一筆
     if (x.own.id !== x.p.id) {
-      x.own = { id: x.p.id, rank: null, rank_mode: "shared", first_id: null, label: null, bound_at: null, bound_by: null };
+      x.own = { id: x.p.id, rank: null, rank_mode: "shared", first_id: null, label: null, bound_at: null, bound_by: null, code_first: null };
       w.add(x.p.id, "dists", { id: x.p.id }, { created_at: c.at, updated_at: c.at });
     }
     w.set(x.p.id, "persons", { id: x.p.id }, x.p, { dist: x.p.id, rank_own: null });
@@ -122,9 +122,13 @@ export async function unbindWork(w: Work, a: Person, b: Person): Promise<void> {
   w.tell(a.p.id, "couple.unbound", { title: `你和${b.p.display}的夫妻綁定解除了`, body, link: "/me/settings/profile" });
 }
 
-export type CoupleSet = { mode?: unknown; first?: unknown; label?: unknown };
-/** 共用獎銜或各自維持、誰排前面、寫在一起的簡稱。 */
-export function setCouple(w: Work, book: Book, a: Person, b: Person, v: CoupleSet): void {
+export type CoupleSet = { mode?: unknown; first?: unknown; label?: unknown; /** 誰的對外編號是 -1。 */ one?: unknown };
+const TAIL = /-[1-9]$/;
+/** 兩個人現在的對外編號；還沒分成 -1、-2 的是 null（只有一位註冊、沒填編號）。 */
+export const pairCodes = (x: Person): { me: string; mate: string } | null =>
+  x.mate?.code && x.code && TAIL.test(x.code.code) && TAIL.test(x.mate.code) ? { me: x.code.code, mate: x.mate.code } : null;
+/** 共用獎銜或各自維持、誰排前面、寫在一起的簡稱、誰的對外編號是 -1。 */
+export async function setCouple(w: Work, book: Book, a: Person, b: Person, v: CoupleSet): Promise<void> {
   if (a.mate?.id !== b.p.id) return fail(409, "not_coupled", "沒有綁定夫妻");
   const patch: Partial<DistRow> = {};
   const own = (rank: (x: Person) => string | null) => [a, b].forEach((x) => w.set(x.p.id, "persons", { id: x.p.id }, x.p, { rank_own: rank(x) }));
@@ -137,10 +141,20 @@ export function setCouple(w: Work, book: Book, a: Person, b: Person, v: CoupleSe
   }
   if (v.first === a.p.id || v.first === b.p.id) patch.first_id = v.first as string;
   if (v.label !== undefined) patch.label = typeof v.label === "string" && v.label.trim() ? [...v.label.trim()].slice(0, 30).join("") : null;
+  if (v.one === a.p.id || v.one === b.p.id) {
+    const now = pairCodes(a) ?? fail(409, "one_code", "兩個人都註冊、也填了會員編號以後，才會分成 -1 和 -2");
+    // 沒有人改過的：先記下現在是誰，按復原才換得回來
+    if (!a.dist.code_first) {
+      a.dist.code_first = now.me < now.mate ? a.p.id : b.p.id;
+      w.also(st("UPDATE dists SET code_first = ? WHERE id = ? AND code_first IS NULL", a.dist.code_first, a.dist.id));
+    }
+    patch.code_first = v.one as string;
+  }
+  const swap = !!patch.code_first && patch.code_first !== a.dist.code_first;
   if (!w.set(a.p.id, "dists", { id: a.dist.id }, a.dist, patch)) return;
   Object.assign(b.dist, patch);
-  w.derive(...relabelWork(a.dist, a.p, b.p));
-  for (const x of [a, b]) w.touch(x.p.id, "rank", "spouse");
+  w.derive(...relabelWork(a.dist, a.p, b.p), ...(swap ? await codesWork(w.c, [codeInput(a.numbers, [a, b])]) : []));
+  for (const x of [a, b]) w.touch(x.p.id, "rank", "spouse", ...(swap ? ["member_number"] : []));
 }
 /** 改名字、改簡稱以後，寫在一起的名字也要跟著變。 */
 export const relabel = (w: Work, x: Person): void => {

@@ -54,7 +54,9 @@ export async function resolveAt(c: Ctx, path: string, search = ""): Promise<At> 
     const who = await c.roster.byCode(a);
     // 換過國碼、換過編號：後面不管是什麼都帶到新的代碼。
     if (who.code) return { ...NOWHERE, kind: "person", to: `/${[who.code, ...parts.slice(1)].map(encodeURIComponent).join("/")}` };
-    if (parts.length > 1 || !who.members.length) return ask(who.members);
+    // 夫妻換過誰是 -1：以前分享的清單、檔案也可能是另一位的，兩位都找
+    if (parts.length > 1) return ask(who.mate ? [...who.members, who.mate] : who.members);
+    if (!who.members.length) return ask([]);
     return who.members.length > 1 ? pickOwner(c, who.members) : person(who.members[0]!);
   }
 

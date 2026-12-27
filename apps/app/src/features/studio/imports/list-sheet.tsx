@@ -20,7 +20,7 @@ export function ListSheet({ plan, here, onChange, onClose }: { plan: ListPlan; h
       <View style={{ gap: sp(20), paddingTop: sp(12) }}>
         {tab === "rule" ? <RuleForm kind={found.kind} rule={plan.rule} items={found.items} onChange={(rule) => onChange({ ...plan, rule })} /> : null}
         {tab === "when" ? <WhenForm every={plan.every} weekday={plan.weekday} onChange={(every, weekday) => onChange({ ...plan, every, weekday })} /> : null}
-        {tab === "pick" ? <Preview plan={plan} here={here} onOff={(off) => onChange({ ...plan, off })} /> : null}
+        {tab === "pick" ? <Preview plan={plan} here={here} onOff={(off) => onChange({ ...plan, off })} onRule={(rule) => onChange({ ...plan, rule })} /> : null}
       </View>
     </BottomSheet>
   );

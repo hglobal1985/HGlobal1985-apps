@@ -2,6 +2,7 @@
 import type { CoupleView, EditValue, FieldView, FormView, PageView, ProfileView } from "../../../../packages/shared/src/id-api.ts";
 import { type LifeChart, lifeChartOf, zodiacSign } from "./astro.ts";
 import { countryName, countryOptions, numberCountries } from "./countries.ts";
+import { pairCodes } from "./couples.ts";
 import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, REFERRAL_DETAIL, REFERRALS, UNKNOWN } from "./fields.ts";
 import type { NumberEntry } from "./number.ts";
 import { type Person, titlesOf } from "./person.ts";
@@ -44,7 +45,7 @@ export const isShown = (f: Field, x: Person): boolean => !!f.fixed || (!f.mine &
 export const numberText = (n: NumberEntry): string => (n.country === "TW" ? n.number : `${n.number}（${countryName(n.country) ?? n.country}）`);
 
 export const coupleOf = (x: Person): CoupleView =>
-  x.mate ? { id: x.mate.id, name: x.mate.display, avatar: x.mate.avatar, registered: x.mate.registered === 1, since: x.dist.bound_at, mode: x.dist.rank_mode, first: x.dist.first_id, label: x.dist.label, short: x.p.short } : null;
+  x.mate ? { id: x.mate.id, name: x.mate.display, avatar: x.mate.avatar, registered: x.mate.registered === 1, since: x.dist.bound_at, mode: x.dist.rank_mode, first: x.dist.first_id, label: x.dist.label, short: x.p.short, codes: pairCodes(x) } : null;
 
 /** 星座、生命靈數：從生日算，不另外存。 */
 export const lifeOf = (birthday: string | null | undefined): { zodiac: string | null; chart: LifeChart | null } | null => (birthday ? { zodiac: zodiacSign(birthday), chart: lifeChartOf(birthday) } : null);

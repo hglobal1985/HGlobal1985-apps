@@ -5,7 +5,7 @@ import { api, errorText, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Card, confirmDanger, flashText, Icon, type IconName, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
-import { SYNC_KINDS, type SyncDone, type SyncRow, syncEvery } from "@shared/imports.ts";
+import { SYNC_KINDS, type SyncDone, type SyncRow, syncEvery, typeLabel } from "@shared/imports.ts";
 import { agoText } from "@shared/time.ts";
 import { SyncSheet } from "./sync-sheet.tsx";
 
@@ -41,7 +41,7 @@ export function SyncCard({ x, onChanged, showCourse, onStep }: Props) {
     setBusy(false);
     done();
   };
-  const facts = [x.block ? `「${x.block.title}」` : "", x.rule.monthly ? "每個月開一門課" : "", x.rule.only.length ? `只加有「${x.rule.only.join("、")}」的` : ""].filter(Boolean).join("・");
+  const facts = [x.block ? `「${x.block.title}」` : "", x.rule.monthly ? "每個月開一門課" : "", x.rule.types.length ? `只加 ${x.rule.types.map(typeLabel).join("、")}` : "", x.rule.only.length ? `只加有「${x.rule.only.join("、")}」的` : ""].filter(Boolean).join("・");
   return (
     <Card gap={10}>
       <View style={{ flexDirection: "row", gap: sp(10) }}>

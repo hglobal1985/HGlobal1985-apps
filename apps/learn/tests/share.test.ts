@@ -57,6 +57,22 @@ test("會員編號：換過的帶到新的、夫妻共用的請他選、後面�
   const one = await at(w, "/TW1000007-1/LINE/照片");
   assert.deepEqual([one.kind, one.id, one.rest], ["locker", "partner", "d/d1"]);
 });
+test("夫妻換過誰是 -1：以前分享的資料夾、檔案、清單照樣打得開；兩位都沒有就打開現在這一位的", async () => {
+  const w = await world();
+  const run = (sql: string) => w.env.DB.raw.exec(sql);
+  run("INSERT INTO locker_folders (id, owner_id, parent_id, name, level, by_id, created_at) VALUES ('d1', 'partner', '', '照片', 'public', 'partner', '2026-01-01T00:00:00.000Z'), ('d2', 'partner2', '', '講義', 'public', 'partner2', '2026-01-01T00:00:00.000Z')");
+  w.card("partner", { code: "TW1000007-2" });
+  w.card("partner2", { code: "TW1000007-1" });
+  w.roster.byCode = async (code) => (code === "TW1000007-1" ? { members: ["partner2"], code: null, mate: "partner" } : { members: ["partner"], code: null, mate: "partner2" });
+  const got = async (p: string) => { const x = await at(w, p); return [x.kind, x.id, x.rest ?? ""]; };
+  assert.deepEqual(await got("/TW1000007-1/LINE/照片"), ["locker", "partner", "d/d1"], "換以前分享的");
+  assert.deepEqual(await got("/TW1000007-1/LINE/講義"), ["locker", "partner2", "d/d2"], "換以後分享的");
+  assert.deepEqual(await got("/TW1000007-1/LINE"), ["locker", "partner2", ""]);
+  assert.deepEqual(await got("/TW1000007-1/LINE/沒有"), ["locker", "partner2", ""]);
+  run("INSERT INTO lists (id, member_id, title, slug, created_at, updated_at) VALUES ('x1', 'partner', '舊的', 'old', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'), ('x2', 'partner', '一樣的', 'same', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'), ('x3', 'partner2', '一樣的', 'same', '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z')");
+  assert.equal((await at(w, "/TW1000007-1/old")).id, "x1");
+  assert.equal((await at(w, "/TW1000007-1/same")).id, "x3", "兩位都有的：現在這一位的優先");
+});
 test("還沒上架的課：不把名稱說出去", async () => {
   const w = await world();
   const x = await at(w, "/course/c-draft");

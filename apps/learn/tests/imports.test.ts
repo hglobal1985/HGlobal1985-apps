@@ -33,7 +33,7 @@ beforeEach(() => {
       return json({ items: videos.filter((v) => ask.has(v.id)).map((v) => ({ id: v.id, snippet: { title: v.title, publishedAt: `${v.on}T04:00:00Z` }, contentDetails: { duration: `PT${v.sec ?? 600}S` }, status: { embeddable: true } })) });
     }
     if (u.hostname === "i.ytimg.com") return new Response(stills.get(u.pathname.split("/")[2]!) ?? "", { status: stills.has(u.pathname.split("/")[2]!) ? 200 : 404 });
-    if (u.pathname === "/drive/v3/files") return json({ files: [{ id: "driveFile0001", name: "202611 溝通會(公益).pdf", mimeType: "application/pdf", createdTime: "2026-11-20T01:00:00Z" }] });
+    if (u.pathname === "/drive/v3/files") return json({ files: [{ id: "driveFile0001", name: "202611 溝通會(公益).pdf", mimeType: "application/pdf", createdTime: "2026-11-20T01:00:00Z" }, { id: "driveFile0002", name: "公告內容", mimeType: "application/vnd.google-apps.document", createdTime: "2026-11-21T01:00:00Z" }] });
     if (u.pathname.startsWith("/drive/v3/files/")) return json({ name: "簡報" });
     if (u.hostname === "files.example.com") return new Response('<title>公開文件</title><a href="/a_20260101000000.pdf">年度報告.pdf</a>');
     return new Response("", { status: 404 });
@@ -116,10 +116,12 @@ test("時間到了自動檢查：寫「自動加入」、不通知、讀不到�
 test("雲端資料夾、網頁檔案：存成連結、照規則取名；拿掉設定可以連教材一起刪、可以復原", async () => {
   const w = await world({ env });
   const s = w.as("super");
-  const drive = (await add(w, { url: "https://drive.google.com/drive/folders/demoFolder000001", rule: { ...blankSync(), name: "{年}年{月}月 簡報{括號}" } })).body as SyncDone;
+  const drive = (await add(w, { url: "https://drive.google.com/drive/folders/demoFolder000001", rule: { ...blankSync(), name: "{年}年{月}月 簡報{括號}", types: ["pdf"] } })).body as SyncDone;
   const x = await open(w, "c-new");
   const l = Object.values(x.doc.lessons).find((v) => v.title === "2026年11月 簡報（公益）")!;
   assert.deepEqual([drive.item.kind, l.on, l.files[0]!.url, l.files[0]!.type], ["drive", "2026-11-20", "https://drive.google.com/file/d/driveFile0001/view", "google_drive"]);
+  assert.equal(drive.added, 1, "只要 PDF：Google 文件不加");
+  assert.deepEqual(((await s.post(`/imports/syncs/${drive.item.id}/run`, {})).body as SyncDone).added, 0, "以後自動檢查也不加");
   const page = (await add(w, { url: "https://files.example.com/list", rule: { ...blankSync(), place: "top" } })).body as SyncDone;
   assert.deepEqual([page.item.kind, page.added, titles(await open(w, "c-new"))[0]], ["page", 1, "年度報告"]);
   const gone = await s.del(`/imports/syncs/${page.item.id}?lessons=1`);
@@ -234,7 +236,7 @@ test("小函式：下一次的時間、網頁裡的檔案、中心、標題和�
   assert.equal(new Date(Date.parse(nextRun(7, 3, "a", now)!) + 8 * 3600_000).getUTCDay(), 3);
   assert.equal(new Date(Date.parse(nextRun(1, null, "a", now)!) + 8 * 3600_000).toISOString().slice(0, 10), "2026-12-26");
   assert.equal(fileTitle("112年度報告_20260211185509.pdf"), "112年度報告");
-  assert.deepEqual(filesIn('<a href="/x/a.pdf">A 報告.pdf</a><a href="http://b.example.com/b.docx" title="B">下載</a><a href="#x">x.pdf</a><a href="/c.html">c</a>', "https://a.example.com/"), [{ name: "A 報告", url: "https://a.example.com/x/a.pdf" }, { name: "b", url: "https://b.example.com/b.docx" }]);
+  assert.deepEqual(filesIn('<a href="/x/a.pdf">A 報告.pdf</a><a href="http://b.example.com/b.docx" title="B">下載</a><a href="#x">x.pdf</a><a href="/c.html">c</a>', "https://a.example.com/"), [{ name: "A 報告", url: "https://a.example.com/x/a.pdf", what: "pdf" }, { name: "b", url: "https://b.example.com/b.docx", what: "word" }]);
   const units = [{ id: "u1", kind: "center", name: "台北示範 1 中心", parent: null, pos: 1, active: true }, { id: "u2", kind: "center", name: "高雄大港中心", parent: null, pos: 2, active: true }] as const;
   assert.equal(centerIn("銅章會議 高雄大港", [...units])?.id, "u2");
   assert.equal(centerIn("銅章會議", [...units]), null);

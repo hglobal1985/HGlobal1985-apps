@@ -57,7 +57,7 @@ export default function NewSync({ onClose }: { onClose: () => void }) {
           <Tabs tabs={[{ key: "pick", label: "要加哪些" }, { key: "rule", label: "名稱、排序" }, { key: "when", label: "自動檢查" }]} value={tab} onChange={setTab} />
           {tab === "rule" ? <RuleForm kind={plan.found.kind} rule={plan.rule} items={plan.found.items} monthly onChange={(rule) => setPlan({ ...plan, rule })} /> : null}
           {tab === "when" ? <WhenForm every={plan.every} weekday={plan.weekday} onChange={(every, weekday) => setPlan({ ...plan, every, weekday })} /> : null}
-          {tab === "pick" ? <Preview plan={plan} here={null} onOff={(off) => setPlan({ ...plan, off })} /> : null}
+          {tab === "pick" ? <Preview plan={plan} here={null} onOff={(off) => setPlan({ ...plan, off })} onRule={(rule) => setPlan({ ...plan, rule })} /> : null}
         </View>
       ) : (
         <>

@@ -70,6 +70,7 @@ export async function copyList(c: Ctx) {
   return { list: (await headsOf(c, [made!], c.me.code))[0] satisfies ListHead | undefined, undo: back.undo };
 }
 
+const TAILED = /-[1-9]$/;
 /** /TW1234567/我的清單、舊的 /1234567/abc123。 */
 export const listAt: AtHook = async (c, parts, owners) => {
   const [a, slug] = parts;
@@ -79,7 +80,7 @@ export const listAt: AtHook = async (c, parts, owners) => {
   type Hit = { id: string; title: string; slug: string; member_id: string };
   const [mine, old] = await many<[Hit, Hit]>(
     c.db,
-    st(c.db, "SELECT id, title, slug, member_id FROM lists WHERE member_id IN (SELECT value FROM json_each(?)) AND slug = ? ORDER BY created_at LIMIT 1", JSON.stringify(who), slug.toLowerCase()),
+    st(c.db, "SELECT id, title, slug, member_id FROM lists WHERE member_id IN (SELECT value FROM json_each(?)) AND slug = ? ORDER BY member_id = ? DESC, created_at LIMIT 1", JSON.stringify(who), slug.toLowerCase(), TAILED.test(a) ? (who[0] ?? "") : ""),
     st(c.db, "SELECT l.id, l.title, l.slug, l.member_id FROM list_links k JOIN lists l ON l.id = k.list_id WHERE k.path = ?", `${a}/${slug}`.toLowerCase()),
   );
   const hit = mine[0] ?? old[0];

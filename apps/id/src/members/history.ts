@@ -17,7 +17,7 @@ export type { Change };
 const COLUMN: Record<string, string> = {
   "persons.name": "名字", "persons.short": "顯示短名", "persons.legal_name": "本名", "persons.avatar": "頭像", "persons.country": "國家", "persons.identity": "身分", "persons.passed": "審核通過", "persons.system": "系統", "persons.system_text": "系統（自己填的）", "persons.unit": "中心",
   "persons.unit_text": "中心（自己填的）", "persons.rank_own": "自己的獎銜", "persons.badge_set": "獎章樣式", "persons.titles_json": "職稱", "persons.founder": "創辦人", "persons.since": "加入年份", "persons.number_unknown": "不知道會員編號", "persons.indexable": "給搜尋引擎收錄", "persons.state": "帳號狀態", "persons.registered": "已註冊",
-  "dists.rank": "獎銜", "dists.rank_mode": "夫妻獎銜", "dists.label": "夫妻合寫", "dists.first_id": "夫妻誰在前", "dist_numbers.number": "會員編號", "uplines.target_id": "上手", "uplines.text": "上手", "uplines.state": "上手狀態", "requests.state": "審核",
+  "dists.rank": "獎銜", "dists.rank_mode": "夫妻獎銜", "dists.label": "夫妻合寫", "dists.first_id": "夫妻誰在前", "dists.code_first": "夫妻誰是 -1", "dist_numbers.number": "會員編號", "uplines.target_id": "上手", "uplines.text": "上手", "uplines.state": "上手狀態", "requests.state": "審核",
   "units.name": "名稱", "units.active": "啟用", "units.parent": "屬於哪個系統", "units.hglobal": "算寰宇", "units.merged_into": "併進", "ranks.name": "獎銜名稱", "ranks.level": "獎銜高低", "ranks.active": "啟用", "badges.version": "獎章圖", "badge_sets.name": "樣式名稱", "badge_sets.is_default": "預設樣式",
   "fields.label": "欄位名稱", "fields.active": "啟用", "fields.shown": "預設公開", "fields.help": "說明", "fields.options_json": "選項", "terms.term": "詞", "social_platforms.name": "平台名稱", "social_links.url": "社群連結", "settings.value_json": "設定",
   "apps.name": "App 名稱", "apps.state": "App 狀態", "apps.why": "原因", "apps.url": "網址", "apps.fields_json": "可以查的資料", "apps.callback": "轉回網址", "apps.origins_json": "網頁版網址", "apps.hook_url": "通知網址", "apps.day_limit": "一天上限", "features.settings_json": "共用功能設定", "feature_apps.joined": "參加",
@@ -28,7 +28,7 @@ const WORDS: Record<string, Record<string, string>> = {
   "uplines.state": { linked: "已接上", text: "只有名字", none: "無", unknown: "不知道", varies: "不固定", refused: "本人說不是" }, "apps.state": { on: "開著", paused: "暫停登入", off: "停用" }, "name_links.state": { waiting: "等你決定", yes: "是", no: "不是" },
 };
 const ONOFF = new Set(["persons.passed", "persons.founder", "persons.number_unknown", "persons.indexable", "persons.registered", "units.active", "units.hglobal", "ranks.active", "fields.active", "fields.shown", "badge_sets.is_default", "feature_apps.joined"]);
-const PERSON = new Set(["uplines.target_id", "dists.first_id", "name_links.target_id"]);
+const PERSON = new Set(["uplines.target_id", "dists.first_id", "dists.code_first", "name_links.target_id"]);
 const UPLINE: Record<string, string> = { referrer: "推薦人", platinum: "上手白金", diamond: "上手鑽石", crown: "上手皇冠大使", meeting: "會後會小組" };
 
 type Raw = { id: number; batch: string; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; by_id: string | null; app: string | null; at: string; undone_at: string | null };

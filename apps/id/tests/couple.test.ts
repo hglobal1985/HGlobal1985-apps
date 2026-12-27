@@ -108,3 +108,41 @@ test("復原綁定夫妻：整批退回去，拆字和代碼重算", async () =>
   assert.equal(rowsOf(w.roster, "SELECT 1 FROM person_names WHERE kind = 'couple' AND member_id = 'founder'").length, 0);
   await me.no("me/undo", { batch }, "undone");
 });
+
+test("夫妻自己換誰是 -1：單方改就生效，另一位自動變 -2；可以復原；以前分享的網址兩位都找得到", async () => {
+  const w = await world();
+  const now = (id: string) => codes(w, id).filter((x) => x.endsWith(":1")).map((x) => x.split(":")[0]);
+  const me = await as(w, "partner2");
+  assert.deepEqual([now("partner"), now("partner2")], [["TW1000007-1"], ["TW1000007-2"]]);
+  assert.deepEqual((await me.ok<Got>("me/profile")).profile.couple!.codes, { me: "TW1000007-2", mate: "TW1000007-1" });
+  const { batch, profile } = await me.ok<Got>("me/couple", { one: "partner2" });
+  assert.deepEqual([profile.code, profile.couple!.codes], ["TW1000007-1", { me: "TW1000007-1", mate: "TW1000007-2" }]);
+  assert.deepEqual([now("partner"), now("partner2")], [["TW1000007-2"], ["TW1000007-1"]]);
+  assert.deepEqual(noticesOf(w, "partner"), [], "不用對方同意，也不另外發通知");
+  // 改別的設定不會又換回去
+  await me.ok("me/couple", { label: "示範夫婦" });
+  assert.deepEqual(now("partner2"), ["TW1000007-1"]);
+  await me.ok("me/undo", { batch });
+  assert.deepEqual([now("partner"), now("partner2")], [["TW1000007-1"], ["TW1000007-2"]], "復原：各自回到原本的");
+});
+
+test("沒有配偶、或還沒分成 -1 和 -2 的，說清楚不能換", async () => {
+  const w = await world();
+  await (await as(w, "newbie")).no("me/couple", { one: "newbie" }, "not_coupled");
+  const me = await as(w, "partner");
+  await me.ok("me/numbers", { numbers: [] });
+  assert.equal((await me.ok<Got>("me/profile")).profile.couple!.codes, null);
+  await me.no("me/couple", { one: "partner2" }, "one_code");
+});
+
+test("編號一樣的兩位：名單先寫好綁定以後誰是 -1、誰是 -2", async () => {
+  const w = await world();
+  await (await as(w, "newbie")).no("me/numbers", { numbers: ["1000006"], couple: false }, "number_taken");
+  w.roster.raw.exec("UPDATE dist_numbers SET number = '1000006' WHERE dist = 'newbie'");
+  const boss = await as(w, "super");
+  const { list } = await boss.ok<{ list: { why: string; codes?: unknown }[] }>("dups/list");
+  assert.deepEqual([list[0]!.why, list[0]!.codes], ["會員編號一樣", { a: "TW1000006-1", b: "TW1000006-2" }]);
+  await boss.ok("couples/bind", { a: "founder", b: "newbie" });
+  assert.deepEqual([codes(w, "founder").at(-1), codes(w, "newbie").find((x) => x.endsWith(":1"))], ["TW1000006-1:number:1", "TW1000006-2:number:1"]);
+  assert.deepEqual((await boss.ok<{ list: unknown[] }>("dups/list")).list, []);
+});
