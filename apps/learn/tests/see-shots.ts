@@ -68,7 +68,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/imports/picker": bare, "/imports/courses/:id": each((k) => [`/imports/courses/x-${k}`], true), "/imports/syncs": bare, "/imports/syncs/:id/found": whole("/imports/syncs/sy-1/found"), "/imports/dups": bare,
   // ── AI、逐字稿、文件 ──
   "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare,
-  "/ask/:kind/:id": [...whole("/ask/person/p1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))],
+  "/ask/:kind/:id": [...whole("/ask/person/p1"), ...whole("/ask/person/p1?mine=1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))],
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
   "/speech/lesson/:id": each((k) => [`/speech/lesson/m-${k}-v`, `/speech/lesson/m-${k}-s`], true), "/speech/lesson/:id/text.txt": each((k) => [`/speech/lesson/m-${k}-v/text.txt`], true),
   "/speech/file/:id": whole("/speech/file/lkv", "/speech/file/lka"), "/speech/file/:id/text.txt": whole("/speech/file/lkv/text.txt"), "/me/glossary": bare,

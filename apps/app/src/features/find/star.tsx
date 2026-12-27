@@ -1,20 +1,32 @@
 /** 寰宇明星的一位：圓形的大頭照（好幾張時每秒換一張，全站的 Avatar 都這樣）、右下角疊獎章；傳統職業一行，好幾個就每秒換一個。獎銜不寫字（杜杜龍 2026-12-27）。 */
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, lazyPart, Text } from "@kit/ui";
+import { Avatar, Button, fromPic, Img, RankBadge, Text } from "@kit/ui";
 import { fitLine } from "@kit/ui/fit-line.ts";
 import { useTurn } from "@kit/ui/turn.ts";
+import { askRoom } from "@shared/asks.ts";
 import type { Pic } from "@shared/content.ts";
 import type { StarAsk, StarSays } from "@shared/walk/find.ts";
-
-const AskSheet = lazyPart(() => import("../ask/sheet"));
 
 export function StarFace({ name, pic, who, size }: { name: string; pic: Pic | null; who?: StarSays; size: number }) {
   return (
     <View role="img" aria-label={[name, who?.rank].filter(Boolean).join("，")} style={{ width: size, height: size }}>
       <Avatar fixed name={name} src={pic?.src} size={size} badge={who?.badge} />
     </View>
+  );
+}
+/** 第一個畫面那一排：和其他區一樣的圓角矩形，臉對在中間偏上；好幾張照片照樣每秒換一張，獎章在右下角。 */
+export function StarCover({ pic, who, w, h, radius, children }: { pic: Pic; who: StarSays; w: number; h: number; radius: number; children?: ReactNode }) {
+  return (
+    <Img {...fromPic(pic)} avatar w={w} ratio={w / h} radius={radius}>
+      {who.badge ? (
+        <View style={{ position: "absolute", right: 2, bottom: 2 }}>
+          <RankBadge badge={who.badge} width={Math.min(w, h) * 0.4} />
+        </View>
+      ) : null}
+      {children}
+    </Img>
   );
 }
 /** 傳統職業，一行；字太長就縮小，不會折成兩行、也不會跳動。 */
@@ -30,20 +42,18 @@ export function Jobs({ list, room, size, center }: { list: readonly string[]; ro
     </Text>
   );
 }
-/** 大頭照下面的「問 AI ○○」：在原地打開問答；現在不能問的是灰色，下面寫原因。ask 還沒讀到時先佔好位置，下面的清單才不會跳。 */
+/** 大頭照下面的「問 AI ○○」：打開和聊天室一樣的視窗，看得到大家問過的（杜杜龍 2026-12-27）；現在不能問的是灰色，下面寫原因。ask 還沒讀到時先佔好位置，下面的清單才不會跳。 */
 export function AskStar({ name, ask, wait }: { name: string; ask: StarAsk | null; wait: boolean }) {
   const { sp } = useTheme();
-  const [open, setOpen] = useState(false);
   if (!ask && !wait) return null;
   return (
     <View style={{ gap: sp(4) }}>
-      <Button fullWidth variant="secondary" icon="ph-sparkle-fill" label={`問 AI ${name}`} disabled={!ask || !!ask.why} onPress={() => setOpen(true)} />
+      <Button fullWidth variant="secondary" icon="ph-sparkle-fill" label={`問 AI ${name}`} disabled={!ask || !!ask.why} href={ask && !ask.why ? askRoom(ask.id, true) : undefined} />
       {ask?.why ? (
         <Text variant="callout" tone="muted" center>
           {ask.why}
         </Text>
       ) : null}
-      {open && ask ? <AskSheet at={{ kind: "person", id: ask.id, name }} onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }

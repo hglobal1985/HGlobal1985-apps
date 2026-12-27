@@ -8,8 +8,18 @@ import { flashText, undoBar, type UndoInfo } from "@kit/ui";
 import type { AskBoard, Asked, AskKind, AskRow } from "@shared/asks.ts";
 
 /** 問誰：人（名字）、這一筆教材、整堂課。 */
-export type AskAt = { kind: AskKind; id: string; name: string };
+export type AskAt = { kind: AskKind; id: string; name: string; /** 只看自己問過的（主選單的聊天）。 */ mine?: boolean };
 export const askPath = (at: Pick<AskAt, "kind" | "id">): string => `/ask/${at.kind}/${encodeURIComponent(at.id)}`;
+
+/** 畫面讀的那一份：大家的，或只有自己的。 */
+export const boardPath = (at: AskAt): string => `${askPath(at)}${at.mine ? "?mine=1" : ""}`;
+/** 同一題在兩份裡都有：先改畫面時一起改。 */
+const both = (path: string, to: (b: AskBoard) => AskBoard): void => {
+  for (const p of [path, `${path}?mine=1`]) {
+    const board = peek<AskBoard>(p);
+    if (board) put(p, to(board));
+  }
+};
 
 export type Going = { question: string; follows: string | null; since: number };
 type Desk = { text: string; going: Going | null; /** 這次聊到的最後一題。 */ last: string | null };
@@ -31,21 +41,19 @@ export async function sendAsk(at: AskAt, question: string, follows: string | nul
   change(path, { going: { question, follows, since: Date.now() }, text: "" });
   try {
     const got = await api<Asked>("POST", path, { question, follows, again }, { timeout: LONGEST });
-    const board = peek<AskBoard>(path);
-    if (board) put(path, { ...board, left: got.left, items: [got.row, ...board.items.filter((x) => x.id !== got.row.id && x.id !== again)] });
+    both(path, (b) => ({ ...b, left: got.left, items: [got.row, ...b.items.filter((x) => x.id !== got.row.id && x.id !== again)] }));
     change(path, { going: null, last: got.row.id });
     void refresh(path);
   } catch (e) {
     await refresh(path).catch(() => undefined);
-    const mine = peek<AskBoard>(path)?.items.find((x) => x.mine && x.question === question.trim() && Date.now() - Date.parse(x.at) < 5 * 60_000);
+    const mine = [path, `${path}?mine=1`].flatMap((p) => peek<AskBoard>(p)?.items ?? []).find((x) => x.mine && x.question === question.trim() && Date.now() - Date.parse(x.at) < 5 * 60_000);
     change(path, mine ? { going: null, last: mine.id } : { going: null, text: question });
     if (!mine) flashText(errorText(e), "bad");
   }
 }
 /** 刪掉一題，五秒內可以復原。 */
 export async function dropAsk(path: string, row: AskRow): Promise<void> {
-  const board = peek<AskBoard>(path);
-  if (board) put(path, { ...board, items: board.items.filter((x) => x.id !== row.id) });
+  both(path, (b) => ({ ...b, items: b.items.filter((x) => x.id !== row.id) }));
   try {
     const { undo } = await api<{ undo: UndoInfo }>("DELETE", `/ask/${row.id}`);
     undoBar(undo, () => void refresh(path));

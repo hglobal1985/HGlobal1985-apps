@@ -7,6 +7,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
+import { askTalks } from "../ask/mine.ts";
 import { pushOn } from "../notices/devices.ts";
 import { catchUp, msgsOf } from "./broadcast-in.ts";
 import { type Cast, type Line, LINE, SHOWN, boxRead, casts, dressBox } from "./hq-box.ts";
@@ -162,10 +163,11 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
   const top = first && tab === "all";
   const lists = tab !== "all" ? [] : sort === "unread" || sort === "read" ? [talked(c, me.id, sort, after)] : [talked(c, me.id, sort, after), newFriends(c, me.id, sort, after)];
   const heads = first ? [st(c.chat, PINS, me.id), st(c.chat, UNREAD, me.id), st(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub = '${HQ_ID}'`, me.id), st(c.chat, HIDDEN, me.id)] : [];
-  const [rel, got, help, hqBox, amg, desk] = await Promise.all([
+  const [rel, got, help, ai, hqBox, amg, desk] = await Promise.all([
     relationsOf(c, me),
     lists.length + heads.length ? c.chat.batch([...lists, ...heads]) : [],
     top ? helpers(c, me) : [],
+    top ? askTalks(c, me.id) : [],
     top ? boxLine(c, me) : null,
     top ? amgFirst(c, me) : false,
     first ? deskLine(c, me) : null,
@@ -179,7 +181,7 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
   return {
     v, items, next: page.next,
     ...(first ? { pins: head, hidden: hidden![0]?.n ?? 0, unread: withDesk(unreadBy(unread!, rel), desk) } : {}),
-    ...(total ? { top: { hq: total, box: hqBox, helpers: help, amgFirst: amg } } : {}),
+    ...(total ? { top: { hq: total, box: hqBox, helpers: help, ai, amgFirst: amg } } : {}),
     ...(first && (tab === "center" || tab === "amg") ? { desk } : {}),
   };
 }

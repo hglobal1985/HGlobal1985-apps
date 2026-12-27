@@ -8,7 +8,7 @@ import { dark, light, tints } from "../../../packages/kit/src/theme/tokens.ts";
 import { insideOf } from "../../../packages/shared/src/first/walk.ts";
 import { HEAD_LABEL, HEADS } from "../../../packages/shared/src/gate.ts";
 import { HEAD_LOOK, headOf } from "../src/features/find/looks.ts";
-import { chaptersOf, isWide, lampSteps, mixed, railAt, rowTops, rowsNear, rowUnder, sameSpot, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
+import { chaptersOf, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
 
 const tile = (i: number, more: Partial<MenuTile> = {}): MenuTile => ({ kind: "series", id: String(i), path: "/x", title: "示範", pic: null, logo: false, tint: "", on: null, note: "", ...more });
 const zone = (n: number) => ({ tiles: Array.from({ length: n }, (_, i) => tile(i)) });
@@ -214,4 +214,13 @@ test("寰宇明星：每次進來順序都換，創辦人永遠第一個；圓�
     const s = shapeOf(r, EIGHT);
     assert.ok(s.cell.face <= s.cell.w && rowTops(s, stars)[1]! > s.cell.face + s.cell.name);
   }
+});
+
+test("寰宇明星：第二行只有傳統職業；只有「已訂閱」的不多留一行，因為它在名字右邊", () => {
+  const s = shapeOf(PHONE, EIGHT);
+  const star = (jobs: string[], followed = false, title = "王示範"): MenuTile => tile(1, { kind: "person", title, followed, who: { badge: null, rank: "", jobs } });
+  assert.equal(hasNote(star([], true)), false);
+  assert.equal(hasNote(star(["室內設計師"])), true);
+  assert.equal(rowTops(s, [star([], true)]).at(-1), rowTops(s, [star([])]).at(-1), "名字加「已訂閱」還是一行");
+  assert.ok(!oneLine(s.cell, star([], true, "示範示範示範示範")), "名字太長的換成兩行，不會擠到「已訂閱」");
 });

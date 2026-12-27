@@ -46,18 +46,21 @@ export async function rowsOf(c: Ctx, t: Target, list: readonly Row[]): Promise<A
     };
   });
 }
-/** GET /ask/:kind/:id?after= */
+/** GET /ask/:kind/:id?after=&mine=1。mine＝只要自己問過的（主選單的聊天）；別人問的一題都不給。 */
 export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   const on = t ?? (await targetOf(c));
   const user = userOf(c);
   const key = keyOf(user);
   const after = c.q("after") ?? "";
-  // 本人關掉以後，大家問過的也收起來；打開又會回來。
-  const hide = on.off && !on.own;
+  // 本人關掉以後，大家問過的也收起來；打開又會回來。自己問過的，自己在聊天裡還是看得到。
+  const mine = c.q("mine") === "1";
+  const hide = on.off && !on.own && !mine;
   const [list, [left], room] = await Promise.all([
     hide
       ? []
-      : rows<Row>(
+      : mine
+        ? rows<Row>(c.db, `SELECT * FROM asks INDEXED BY asks_by WHERE member_id = ?1 AND at < ?2 AND kind = ?3 AND target_id IN (SELECT value FROM json_each(?4)) ORDER BY at DESC LIMIT ${PAGE + 1}`, key, after || "9", on.kind, JSON.stringify(on.ids))
+        : rows<Row>(
           // 幾乎都只有一個編號：直接用等於，照索引的順序讀到 20 筆就停。
           c.db, `SELECT * FROM asks WHERE kind = ?1 AND target_id ${on.ids.length === 1 ? "= ?2" : "IN (SELECT value FROM json_each(?2))"} AND (state = 'done' OR member_id = ?3) AND at < ?4 ORDER BY at DESC LIMIT ${PAGE + 1}`,
           on.kind, on.ids.length === 1 ? on.ids[0] : JSON.stringify(on.ids), key, after || "9",

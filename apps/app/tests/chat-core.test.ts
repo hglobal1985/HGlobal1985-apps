@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HQ_PEER, type ChatMsg, type ChatPeer, type ChatRow } from "@shared/chat.ts";
-import { blankRow, clockText, convOf, countWord, dayText, isFriendCode, keepPages, linesOf, listTime, mediaBox, merge, peerTitle, pieces, putHome, urlsOf, verGap, type HomeView, type Out } from "@/features/chat/core.ts";
+import { blankRow, clockText, convOf, countWord, dayText, isFriendCode, keepPages, linesOf, listTime, mediaBox, merge, peerTitle, pieces, putHome, urlsOf, verGap, withAi, type HomeView, type Out } from "@/features/chat/core.ts";
 
 const peer = (id: string, name: string, center: string | null = "示範一中心"): ChatPeer => ({ id, name, avatar: null, code: null, rankName: null, badge: null, center: center ? { id: "u1", name: center } : null, registered: true }) as ChatPeer;
 const at = (min: number): string => new Date(Date.UTC(2026, 11, 26, 4, min)).toISOString();
@@ -83,4 +83,14 @@ test("照片的大小：橫的一樣寬、直的照比例、不會太高", () =>
   assert.deepEqual(mediaBox(16 / 9), { w: 220, h: 124 });
   assert.deepEqual(mediaBox(0.5), { w: 130, h: 260 });
   assert.equal(mediaBox(0.2).h, 300);
+});
+
+test("「AI 某某」照時間排進對話裡；還有下一頁時，比最後一個對話更舊的先不列", () => {
+  const ai = (id: string, min: number) => ({ id, face: { id, name: id, avatar: null }, text: "", at: at(min) });
+  const ids = (list: readonly { id: unknown }[]) => list.map((x) => x.id);
+  const rows = [row(1, "甲", { at: at(5) }), row(2, "乙", { at: at(3) })];
+  assert.deepEqual(ids(withAi(rows, [ai("a", 4), ai("b", 1)], { more: false, old: false })), [1, "a", 2, "b"]);
+  assert.deepEqual(ids(withAi(rows, [ai("a", 4), ai("b", 1)], { more: true, old: false })), [1, "a", 2]);
+  assert.deepEqual(ids(withAi([...rows].reverse(), [ai("a", 4), ai("b", 9)], { more: true, old: true })), [2, "a", 1]);
+  assert.deepEqual(ids(withAi([], [ai("a", 4)], { more: false, old: false })), ["a"]);
 });

@@ -1,7 +1,7 @@
 /** 問 AI（人、影片、整堂課）和重點卡：誰能問、次數、出處、誰看得到、刪除、關掉、中斷的收尾。AI 是假的，不會真的呼叫。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AskBoard, Asked, FindPerson, LessonCards } from "../src/shared.ts";
+import type { AskBoard, Asked, ChatHome, FindPerson, LessonCards } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
 import { speechWorld } from "./speech-world.ts";
 
@@ -230,4 +230,21 @@ test("做到一半中斷：十分鐘內收尾，次數還給他", async () => {
   assert.deepEqual(w.all("SELECT kind, n FROM ai_uses WHERE member_id = ? ORDER BY kind", key).map((r) => r["n"]), [0, 0]);
   assert.equal(w.one<{ s: string }>("SELECT state AS s FROM lesson_cards").s, "failed");
   void me;
+});
+
+test("主選單的聊天：只有自己問過的「AI 某某」，別人的問題一題都看不到；本人關掉以後自己問過的還在", async () => {
+  const w = await speechWorld({ words: answer });
+  await talk(w, "l-n1", 31);
+  await w.renew();
+  await w.as("partner2").post("/ask/person/p1", { question: "新人第一步該做什麼？" });
+  const ai = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat")).body.top!.ai;
+  assert.deepEqual((await ai("partner2")).map((x) => [x.id, x.text.slice(0, 5), !!x.face.name]), [["p1", "先列名單，", true]]);
+  assert.deepEqual(await ai("newbie"), []);
+  const mine = async (who: "partner2" | "newbie" | "guest") => (await w.as(who).get<AskBoard>("/ask/person/p1?mine=1")).body.items.length;
+  assert.deepEqual([await mine("partner2"), await mine("newbie"), await mine("guest")], [1, 0, 0]);
+  assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 1, "從找課按「問 AI」看得到大家問過的");
+  await w.as("super").put("/ask/person/p1/off", { off: true });
+  await w.renew();
+  assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0);
+  assert.equal(await mine("partner2"), 1);
 });

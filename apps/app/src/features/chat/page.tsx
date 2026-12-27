@@ -6,11 +6,13 @@ import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
-import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, helperPath, type ChatDesk, type ChatHelper, type ChatSort, type ChatTab } from "@shared/chat.ts";
+import { askRoom, type AskTalk } from "@shared/asks.ts";
+import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, helperPath, type ChatDesk, type ChatHelper, type ChatRow, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { NOTICE_HELPERS } from "@shared/notice-types/def.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
-import { listTime, type Sec, secOf } from "./core.ts";
+import { AiFace } from "../ask/ai-face.tsx";
+import { listTime, type Sec, secOf, withAi } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
 import { HIDDEN } from "./hide.ts";
 import { homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
@@ -53,7 +55,9 @@ function Home({ sec }: { sec: Sec }) {
   const { h, fail, more } = useHome(key);
   const top = tab === "all" && sort === "new" ? h?.top : null;
   const pins = h?.pins ?? [];
-  const items = h ? [...pins, ...h.items] : [];
+  // 我問過的「AI 某某」和其他對話排在一起（杜杜龍 2026-12-27）；AI 沒有「還沒讀」，只看未讀的時候不列。
+  const ai = tab === "all" && sort !== "unread" ? (h?.top?.ai ?? []) : [];
+  const items: (ChatRow | AskTalk)[] = h ? [...pins, ...withAi(h.items, ai, { more: !!h.next, old: sort === "old" })] : [];
   const pickSort = async () => {
     const sorts = SORTS.map((s) => ({ ...s, label: (sec && SEC[s.key]) || s.label, selected: s.key === sort }));
     const k = await choiceSheet({ title: "怎麼排", options: sec ? sorts : [...sorts, { key: HIDDEN, label: `已隱藏的對話（${h?.hidden ?? 0} 個）`, icon: "eye-off-outline" }] });
@@ -104,7 +108,7 @@ function Home({ sec }: { sec: Sec }) {
         <View style={{ borderRadius: sp(16), borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, overflow: "hidden" }}>
           <List
             items={items}
-            keyOf={(r) => r.peer.id}
+            keyOf={(r) => ("peer" in r ? r.peer.id : `ai:${r.id}`)}
             rowHeight={ROW + 1}
             more={h.next ? () => void moreHome(key) : null}
             header={
@@ -122,7 +126,7 @@ function Home({ sec }: { sec: Sec }) {
             }
             empty={top || h.desk ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "按右上角「加好友」，掃對方的條碼就可以開始聊" : undefined} />}
             footer={more ? <LoadingRow /> : null}
-            render={(r, i) => <ConvRow row={r} sec={sec} tools={!sec} last={i === items.length - 1} />}
+            render={(r, i) => ("peer" in r ? <ConvRow row={r} sec={sec} tools={!sec} last={i === items.length - 1} /> : <AiRow x={r} last={i === items.length - 1} />)}
           />
         </View>
       )}
@@ -148,6 +152,10 @@ function Box() {
 const EMPTY: Record<ChatHelper["key"], string> = { comment: "有人留言或回覆你，會在這裡告訴你", task: "報名結果、要你處理的事，會在這裡告訴你", line: "從官方 LINE 存好的連結、訂閱的頻道有新內容，都在這裡" };
 function HelperRow({ x, last }: { x: ChatHelper; last?: boolean }) {
   return <RowFrame face={<Helper kind={x.key} />} name={x.name || HELPER_NAME[x.key]} text={x.text || EMPTY[x.key]} at={listTime(x.at)} unread={x.unread} href={helperPath(x.key)} last={last} />;
+}
+/** 我和「AI 某某」的問答：點進去只有自己問過的。 */
+function AiRow({ x, last }: { x: AskTalk; last: boolean }) {
+  return <RowFrame face={<AiFace face={x.face} size={52} />} name={`AI ${x.face.name}`} tag="AI" text={x.text} at={listTime(x.at)} unread={0} href={askRoom(x.id)} last={last} />;
 }
 /** 還沒登入：照樣看得到聊天長什麼樣子，點哪裡都先去登入。 */
 function Guest() {

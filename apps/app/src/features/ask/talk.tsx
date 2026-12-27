@@ -1,16 +1,16 @@
 /**
  * 問答的內容：我這次聊的那一串、可以接著問什麼、大家問過的。
- * order="down"＝舊的在上面（面板，輸入框在最下面）；"up"＝最新的在上面（課程頁，輸入框在最上面）。
+ * 課程頁用的；問人的是聊天視窗（room-page.tsx）。
  */
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
-import { type LayoutChangeEvent, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
 import { useApi, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, Icon, Press, Section, Text } from "@kit/ui";
 import { ASK_STARTS, type AskBoard, type AskRow } from "@shared/asks.ts";
 import { whenText } from "@shared/time.ts";
 import { Answer, Question, Waiting } from "./answer.tsx";
-import { type AskAt, askPath, sendAsk, talkOf, typeAsk, useDesk } from "./store.ts";
+import { type AskAt, askPath, boardPath, sendAsk, talkOf, typeAsk, useDesk } from "./store.ts";
 
 /** 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。 */
 export function Hints({ at, list, onPick }: { at: AskAt; list: readonly string[]; onPick?: () => void }) {
@@ -38,31 +38,27 @@ export function Hints({ at, list, onPick }: { at: AskAt; list: readonly string[]
 }
 /** 正在回答的自己那一題，十五秒看一次有沒有好（斷線、從別頁回來時用）。 */
 export function useBoard(at: AskAt) {
-  const path = askPath(at);
+  const path = boardPath(at);
   const got = useApi<AskBoard>(path, { fresh: 30 });
   const busy = got.data?.items.some((x) => x.mine && x.state === "work") ?? false;
   useApi<AskBoard>(busy ? path : null, { poll: 15 });
   return got;
 }
-export type TalkRef = { /** 最新那一題在內容的哪個高度。 */ top: () => number };
-type TalkProps = { at: AskAt; board: AskBoard; order: "down" | "up"; here?: string; ref?: Ref<TalkRef> };
-export function Talk({ at, board, order, here, ref }: TalkProps) {
+/** 我這次聊的那一串，最新的在上面（課程頁，輸入框在最上面）。 */
+export function Talk({ at, board, here }: { at: AskAt; board: AskBoard; here?: string }) {
   const { sp } = useTheme();
   const { going, last } = useDesk(askPath(at));
-  const y = useRef(0);
-  useImperativeHandle(ref, () => ({ top: () => y.current }), []);
-  const mark = (e: LayoutChangeEvent) => void (y.current = e.nativeEvent.layout.y);
   const turns = talkOf(board.items, last);
   const again = (row: AskRow) => (board.open && !going ? () => void sendAsk(at, row.question, row.follows, row.id) : undefined);
-  const list = turns.map((row, i) => (
-    <View key={row.id} onLayout={!going && i === turns.length - 1 ? mark : undefined} style={{ gap: sp(12) }}>
+  const list = turns.map((row) => (
+    <View key={row.id} style={{ gap: sp(12) }}>
       <Question text={row.question} />
       {row.state === "work" ? <Waiting at={at} face={board.face} reads={board.reads} since={Date.parse(row.at)} /> : <Answer at={at} row={row} face={board.face} here={here} onAgain={again(row)} />}
     </View>
   ));
   if (going)
     list.push(
-      <View key="going" onLayout={mark} style={{ gap: sp(12) }}>
+      <View key="going" style={{ gap: sp(12) }}>
         <Question text={going.question} />
         <Waiting at={at} face={board.face} reads={board.reads} since={going.since} />
       </View>,
@@ -77,7 +73,7 @@ export function Talk({ at, board, order, here, ref }: TalkProps) {
     </View>
   ) : null;
   if (!list.length) return null;
-  return <View style={{ gap: sp(14) }}>{order === "down" ? [...list, next] : [list.at(-1), next, ...list.slice(0, -1).reverse()]}</View>;
+  return <View style={{ gap: sp(14) }}>{[list.at(-1), next, ...list.slice(0, -1).reverse()]}</View>;
 }
 
 /** 大家問過的：點一題就在原地展開回答。 */
