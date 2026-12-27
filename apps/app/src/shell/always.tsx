@@ -9,7 +9,8 @@ import { sayOf } from "@kit/session/core.ts";
 import { takeSay } from "@kit/session/old";
 import { flashText } from "@kit/ui";
 import { TABS } from "@shared/routes.ts";
-import { early } from "./slots.ts";
+import { isQuiet } from "./music-where.ts";
+import { early, needNow } from "./slots.ts";
 
 const PARTS: Record<string, ComponentType> = {
   account: lazy(() => import("@/features/account/watch")),
@@ -48,6 +49,8 @@ export function Always() {
       for (const x of TABS) void warmPage(x.path);
       void import("./bar-rows").catch(() => undefined);
     };
+    // 一進來就要有音樂（杜杜龍 2026-12-27）：第一個畫面出來就先準備。短影音不放音樂，照舊等有空。
+    const tune = isQuiet(globalThis.location?.pathname ?? "/") ? undefined : setTimeout(() => needNow("music"), 300);
     let late: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
       // 首頁自己先下載：短影音看幾秒就按「首頁」的人最多，和其他幾十個小檔一起排隊會輪到最後。網路很慢也不等太久。
@@ -58,6 +61,7 @@ export function Always() {
     return () => {
       gone = true;
       clearTimeout(t);
+      clearTimeout(tune);
       clearTimeout(late);
     };
   }, []);

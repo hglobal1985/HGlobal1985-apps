@@ -4,6 +4,8 @@ import type { Note } from "./score.ts";
 import { notesOf } from "./songs.ts";
 
 const TAIL = 2.5;
+/** 先算開頭這幾秒就能出聲；整首在背後慢慢算，算好了接上去，聽不出來。 */
+export const HEAD = 16;
 type Net = { ctx: OfflineAudioContext; dry: AudioNode; wet: AudioNode; noise: AudioBuffer };
 type Tone = { type: OscillatorType; ratio: number; gain: number; /** 幾秒聽不見。 */ fade: number };
 /** 一種樂器＝幾個疊在一起的音，各自多快消失。 */
@@ -15,10 +17,13 @@ const VOICES: Record<Exclude<Note["by"], "shaker" | "wood" | "jingle" | "whistle
   bass: { tones: [{ type: "sine", ratio: 1, gain: 1, fade: 0.9 }, { type: "triangle", ratio: 1, gain: 0.35, fade: 0.4 }], attack: 0.01, gain: 0.3, wet: 0 },
 };
 
-export async function renderSong(id: SongId): Promise<AudioBuffer> {
-  const { notes, seconds } = notesOf(id);
+/** upTo＝只算開頭幾秒（和整首的開頭一模一樣）。 */
+export async function renderSong(id: SongId, upTo?: number): Promise<AudioBuffer> {
+  const all = notesOf(id);
+  const notes = upTo ? all.notes.filter((n) => n.t < upTo) : all.notes;
+  const long = upTo ?? all.seconds + TAIL;
   const Ctor = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
-  const make = (rate: number) => new Ctor(1, Math.ceil((seconds + TAIL) * rate), rate);
+  const make = (rate: number) => new Ctor(1, Math.ceil(long * rate), rate);
   let ctx: OfflineAudioContext;
   try {
     ctx = make(24_000); // 背景音樂不用很細，省一半記憶體
@@ -30,21 +35,10 @@ export async function renderSong(id: SongId): Promise<AudioBuffer> {
     for (const n of notes.slice(i, i + 60)) play(net, n);
     await new Promise((r) => setTimeout(r, 0)); // 一次排一點，畫面才不會頓
   }
-  const out = await new Promise<AudioBuffer>((ok, no) => {
+  return new Promise<AudioBuffer>((ok, no) => {
     ctx.oncomplete = (e) => ok(e.renderedBuffer);
     void ctx.startRendering()?.catch?.(no);
   });
-  return wrap(ctx, out, seconds);
-}
-/** 尾巴的餘音疊回開頭：一直重播也聽不出接縫。 */
-function wrap(ctx: BaseAudioContext, raw: AudioBuffer, seconds: number): AudioBuffer {
-  const whole = Math.round(seconds * raw.sampleRate);
-  const from = raw.getChannelData(0);
-  const buf = ctx.createBuffer(1, whole, raw.sampleRate);
-  const to = buf.getChannelData(0);
-  to.set(from.subarray(0, whole));
-  for (let i = whole; i < from.length; i++) to[i - whole]! += from[i]!;
-  return buf;
 }
 /** 一點點房間的回音：兩條不一樣長的延遲，越來越悶。 */
 function room(ctx: OfflineAudioContext): Net {

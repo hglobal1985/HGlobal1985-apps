@@ -69,7 +69,7 @@ function List({ v, set: put }: P) {
     }
   };
   return (
-    <FormBlock title="輪流播這幾首" hint="照這個順序一首接一首。按住左邊的點可以拖著換順序。" right={<Text variant="caption" tone="muted">{`${list.filter((x) => x.on).length} 首`}</Text>}>
+    <FormBlock title="隨機播這幾首" hint="每一首都放過一次才會重複，每次打開 App 都換一首。順序只影響這一頁怎麼排。" right={<Text variant="caption" tone="muted">{`${list.filter((x) => x.on).length} 首`}</Text>}>
       {LISTS.length > 1 ? <SegmentTabs options={LISTS} value={skin} onChange={setSkin} /> : null}
       <SortList
         items={list}
