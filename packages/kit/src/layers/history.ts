@@ -266,6 +266,8 @@ export class HistoryGuard {
   /** 換頁程式（或畫面）要退幾頁。 */
   onGo(n: number): void {
     if (this.leaving) return void this.waiting.push(() => this.onGo(n));
+    // 在原地打開的一格自己就是一步：左上角的返回鈕和手機的上一頁一樣，先關它，不會連那一頁一起離開。
+    if (n === -1 && this.guard !== null && this.stack.top()?.inside && obj(this.nav.state())[HOLD]) return this.nav.go(-1);
     if (n < 0 && this.guard !== null && obj(this.nav.state())[MARK]) {
       this.guard = null;
       this.returning = false;

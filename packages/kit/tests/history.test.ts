@@ -381,6 +381,19 @@ test("在原地打開的一格：上面再開面板，返回一次關一層；�
   assert.deepEqual(b.urls(), ["/a", "(/a)", "/c"]);
 });
 
+test("在原地打開的一格：左上角的返回鈕（程式要退一頁）也是先關它，再按才離開", () => {
+  const b = browser([{ state: { id: "a" }, url: "/a" }, { state: { id: "f", [POS]: 1 }, url: "/find" }]);
+  const l = layer(b, { inside: true });
+  b.run();
+  b.guard.onGo(-1);
+  b.run();
+  assert.equal(l.closed, 1);
+  assert.equal(b.here(), "/find");
+  b.guard.onGo(-1);
+  b.run();
+  assert.equal(b.here(), "/a");
+});
+
 test("先看一眼的小窗關掉、換成原地打開的一格：同一筆接手，記號跟著改", () => {
   const b = browser();
   const peek = layer(b);

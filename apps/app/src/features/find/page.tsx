@@ -2,11 +2,11 @@
  * 找課：上面一個框找全站，下面左邊十區、右邊一條。網址 ?q= 可以分享；?in=series:編號 在原地打開那一格；?head= 跳到那一區；
  * ?by=&value= 依類別；?tab=people 人物。
  */
-import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
-import { go } from "@kit/layers";
+import { go, useLayer } from "@kit/layers";
 import { shadow, useLayout, useTheme } from "@kit/theme";
 import { Field, IconButton, lazyPart, Pane, Press, Icon, Screen, Text } from "@kit/ui";
 import { useVoice } from "@kit/voice";
@@ -40,6 +40,11 @@ export default still(function FindPage() {
     keepTyped(v);
   }, []);
   const { opened, shut } = useOpened();
+  // 人物、依類別蓋在找課上面，網址還是同一頁：手機的上一頁先回到找課，不會直接離開。
+  const router = useRouter();
+  const here = usePathname() === "/find";
+  const uncover = useCallback(() => router.setParams({ tab: undefined, by: undefined, value: undefined }), [router]);
+  useLayer(!!over && here, uncover, { inside: true });
   useAway("find", !!over || !!q || !!opened);
   useAgain("find", () => (over ? go("/find", "replace") : q ? type("") : opened ? shut() : hand.current?.top()));
   // 蓋在上面的時候，底下的找課頁留著：按返回馬上就有畫面。
