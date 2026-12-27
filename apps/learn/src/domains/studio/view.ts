@@ -53,7 +53,7 @@ export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; 
     const s = d.cat.series.get(o.series ?? "");
     if (s && can.owner) {
       const t = await row<{ template_json: string }>(c.db, "SELECT template_json FROM series WHERE id = ?", s.id);
-      doc.course = { ...doc.course, ...fromTemplate(parse<Template>(t?.template_json, {})), series: s.id, listType: s.listType as "mixed", kind: s.courses.length && s.courses.every((x) => x.kind === "list") ? "list" : doc.course.kind };
+      doc.course = { ...doc.course, ...fromTemplate(parse<Template>(t?.template_json, {})), series: s.id, kind: s.courses.length && s.courses.every((x) => x.kind === "list") ? "list" : doc.course.kind };
     }
     const b = d.cat.brands.get(o.brand ?? "");
     if (b) doc.course = { ...doc.course, brands: [b.id] };
@@ -76,5 +76,5 @@ export function copyOf(doc: StudioDoc): StudioDoc {
     lessons[id] = { ...l, id, media: l.media?.startsWith("r2:") ? null : l.media, on: null, cover: null, files: l.files.filter((f) => f.kind === "link" || f.url).map(asLink) };
   }
   const order = doc.order.map((x) => (x.startsWith("#") ? (blocks[ids.get(x.slice(1)) ?? ""] ? `#${ids.get(x.slice(1))}` : x) : ids.get(x)!));
-  return { course: { ...doc.course, title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false, inDepot: false, ownFiles: false }, blocks, lessons, order };
+  return { course: { ...doc.course, listType: "mixed", title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false, inDepot: false, ownFiles: false }, blocks, lessons, order };
 }

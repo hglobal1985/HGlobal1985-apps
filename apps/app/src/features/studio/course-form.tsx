@@ -137,12 +137,6 @@ function Who() {
   );
 }
 
-/** 只是教材標題下面的小字，不影響誰能看、怎麼排（杜杜龍 2026-12-27 問「這三種的差別是什麼」，改成看得懂的說法）。 */
-const TAG_SAY = {
-  mixed: "教材標題下面不多寫字。檔案清單、一般課程都用這個。",
-  shorts: "每一筆的標題下面都寫「短片」，不管影片多長。適合整張都是幾分鐘的小影片。",
-  theme: "每一筆的標題下面都寫「主題」。適合一筆就是一個完整專題，例如每個月的新品培訓。",
-} as const;
 function Look() {
   const desk = useDesk();
   const x = useDoc((d) => d.course);
@@ -153,8 +147,6 @@ function Look() {
   return (
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
-      <Chips label="每一筆的小標籤" options={[{ key: "mixed", label: "不加" }, { key: "shorts", label: "都加「短片」" }, { key: "theme", label: "都加「主題」" }]} value={x.listType} onChange={(v) => (why ? undefined : desk.field("listType", v))} />
-      <Hint>{TAG_SAY[x.listType]}</Hint>
       <View>
         <Check label="教材顯示日期" sub="每一筆寫是哪一天的" value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!why} />
         <Check label="區塊可以放照片" sub={noPhotos ?? "打開並發布以後，每個區塊都能放活動照片和短片"} value={x.blockPhotos} onChange={(v) => desk.field("blockPhotos", v)} disabled={!!noPhotos} />

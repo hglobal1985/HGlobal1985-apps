@@ -69,7 +69,7 @@ const columns = (d: SeriesDoc) => ({
   name: d.name, shown_name: d.shown, list_type: d.listType, sheet_title: d.sheetTitle, sheet_order: d.sheetOrder, sheet_strip: d.sheetStrip, url_mode: d.urlMode, show_in_all: d.showInAll ? 1 : 0, guidance_unit: d.guidance, host_name: d.host?.name ?? "", host_unit_id: d.host?.unit ?? null,
   edm_key: d.edm, cover_key: d.cover, cover_rect_json: d.rect && JSON.stringify(d.rect), edm_view_y: d.viewY,
 });
-const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "清單類型", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置", slug: "短網址" };
+const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "每一筆的小標籤", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置", slug: "短網址" };
 
 export async function saveSeries(c: Ctx, id: string, b: { ver?: unknown; change?: Partial<Record<keyof SeriesDoc, unknown>> }, by = "已儲存"): Promise<{ series: SeriesEdit; undo: UndoInfo | null }> {
   const { cat, s, r } = await find(c, id);

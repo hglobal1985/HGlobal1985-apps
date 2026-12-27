@@ -28,6 +28,7 @@ export type CourseFields = {
   /** 系列編號；空白＝沒有系列。 */
   series: string;
   seriesHidden: boolean;
+  /** 每一筆標題下面要不要都寫「短片」「主題」。已經拿掉不給選（杜杜龍 2026-12-27）：新的一律 mixed，以前設好的照舊。 */
   listType: "mixed" | "shorts" | "theme";
   hosts: HostDoc[];
   guidance: string;
@@ -300,7 +301,7 @@ export function merge(cur: StudioDoc, edits: Edits, keep: ReadonlySet<string> = 
 
 // ───────────── 給人看的字 ─────────────
 export const COURSE_LABEL: Record<keyof CourseFields, string> = {
-  kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "清單類型", hosts: "主辦單位", guidance: "指導單位",
+  kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "每一筆的小標籤", hosts: "主辦單位", guidance: "指導單位",
   scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", enrollOn: "一定要報名", codeOn: "開放邀請碼", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
   starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", chapterCovers: "教材顯示封面", blockPhotos: "區塊可以放照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
   url: "網址", inDepot: "也放進課程檔案下載", ownFiles: "把原始檔案搬進來", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
