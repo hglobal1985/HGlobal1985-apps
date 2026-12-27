@@ -4,5 +4,5 @@ import type { Skin } from "./types.ts";
 const one = (load: () => Promise<{ default: Skin }>) => (): Promise<Skin> => load().then((m) => m.default);
 /** 經典校園就在第一包裡，不用列。 */
 export const SKINS: Record<string, () => Promise<Skin>> = {
-  xmas: one(() => import("./xmas")),
+  xmas: one(() => import("../../../skins/xmas/app")),
 };

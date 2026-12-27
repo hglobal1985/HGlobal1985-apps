@@ -3,12 +3,12 @@
  * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（run/head.ts）。
  * App 裡的長相在 packages/kit/src/skin/<哪一款>，兩邊要一樣，換手時才不會跳。
  */
-import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
-import { XMAS_HAT_ON } from "../../../../packages/shared/src/skins/xmas-moves.ts";
-import { HAT, SLEIGH } from "../../../../packages/shared/src/skins/xmas-pics.ts";
-import { coverArt, picUrl as pic, snowy } from "../../../../packages/shared/src/skins/xmas-trims.ts";
-import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "../../../../packages/shared/src/skins/xmas-sky.ts";
-import { treeXmasSvg } from "./tree-xmas.ts";
+import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/skins/xmas/paint.ts";
+import { XMAS_HAT_ON } from "../../../../packages/skins/xmas/moves.ts";
+import { HAT, SLEIGH } from "../../../../packages/skins/xmas/pics.ts";
+import { coverArt, picUrl as pic, snowy } from "../../../../packages/skins/xmas/trims.ts";
+import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "../../../../packages/skins/xmas/sky.ts";
+import { treeXmasSvg } from "../../../../packages/skins/xmas/tree.ts";
 
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
 const art = (dark: boolean): string => {

@@ -17,7 +17,7 @@ export * from "./exif.ts";
 export * from "./festival.ts";
 export * from "./festival-set.ts";
 export * from "./festival-when.ts";
-export * from "./skins/plain.ts";
+export * from "../../skins/plain.ts";
 export * from "./first/index.ts";
 export * from "./flags.ts";
 export * from "./gate.ts";

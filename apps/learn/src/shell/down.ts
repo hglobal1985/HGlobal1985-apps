@@ -1,7 +1,7 @@
 /** 網站暫時不能用、手機沒有網路時的整頁。全部寫在網頁裡，不靠任何檔案；文字只有一份，在 packages/shared/src/errors.ts。 */
 import { COMPACT, CSS as GROW } from "../../../../packages/kit/src/ui/sapling-scenes.ts";
 import { OFFLINE_MSG, UPGRADING_HINT, UPGRADING_TITLE } from "../../../../packages/shared/src/errors.ts";
-import { xmasDown } from "../../../../packages/shared/src/skins/xmas-trims.ts";
+import { xmasDown } from "../../../../packages/skins/xmas/trims.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { SITE_NAME } from "./head.ts";
 

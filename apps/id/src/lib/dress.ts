@@ -4,7 +4,7 @@
  */
 import { isSkin, type SkinId } from "../../../../packages/shared/src/festival.ts";
 import { SITES } from "../../../../packages/shared/src/sites.ts";
-import { XMAS_DOOR } from "../../../../packages/shared/src/skins/xmas-door.ts";
+import { XMAS_DOOR } from "../../../../packages/skins/xmas/door.ts";
 import type { Ctx } from "../env.ts";
 
 /** 每一款佈景的登入頁：多一款就要多寫一個，不然型別檢查不會過。 */

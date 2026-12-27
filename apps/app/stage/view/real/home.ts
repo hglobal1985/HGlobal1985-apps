@@ -5,7 +5,7 @@
 import { hoursText } from "../../../../../packages/shared/src/walk/rank.ts";
 import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeResume, type HomeStep, type HomeTree } from "../../../../../packages/shared/src/walk/home.ts";
 import { TREE_BOX, TREE_SOIL, TREE_TRUNK, treeGrow, treeParts } from "../../../../../packages/shared/src/walk/tree-shape.ts";
-import { XMAS_SNOW, xmasGrow, xmasTree } from "../../../../../packages/shared/src/skins/xmas.ts";
+import { XMAS_SNOW, xmasGrow, xmasTree } from "../../../../../packages/skins/xmas/paint.ts";
 import type { CourseCard } from "../../../../../packages/shared/src/content.ts";
 import { courseLines, lockText, minutesText, whenTag } from "../../../../../packages/kit/src/content/say.ts";
 import type { Tint } from "../../../../../packages/kit/src/theme/tokens.ts";

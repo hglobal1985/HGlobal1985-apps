@@ -4,7 +4,7 @@
  */
 import type { SongId } from "../../../shared/src/music.ts";
 import { type Bar, chordOf, near, type Note, root, type Song } from "./score.ts";
-import { CAROLS } from "./songs-xmas.ts";
+import { CAROLS } from "../../../skins/xmas/songs.ts";
 
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);

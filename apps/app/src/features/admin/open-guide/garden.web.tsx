@@ -5,7 +5,7 @@ import { Loading } from "@kit/ui";
 import type { GuideSkin } from "../../../../stage/guide/guide.ts";
 
 /** 節日佈景自己的那一款。 */
-const FESTS: Partial<Record<string, () => Promise<GuideSkin>>> = { xmas: () => import("../../../../stage/guide/xmas.ts").then((m) => m.XMAS_GUIDE) };
+const FESTS: Partial<Record<string, () => Promise<GuideSkin>>> = { xmas: () => import("../../../../../../packages/skins/xmas/guide.ts").then((m) => m.XMAS_GUIDE) };
 
 export function Garden({ garden, look }: { garden: string; look: "light" | "dark" }) {
   const box = useRef<HostInstance>(null);
