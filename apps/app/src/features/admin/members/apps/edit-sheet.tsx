@@ -47,14 +47,14 @@ export default function AppEdit({ a, part, choices, scopes, purposes, onClose }:
       ) : part === "login" ? (
         a.kind === "login" ? (
           <>
-            <Field label="登入後轉回的網址" value={v.returns} onChange={(returns) => set({ returns })} multiline rows={3} hint="一行一個，要一模一樣才會放行。" />
-            <Field label="登出後轉回的網址（選填）" value={v.leaves} onChange={(leaves) => set({ leaves })} multiline rows={2} />
+            <Field label="登入後轉回的網址" paste value={v.returns} onChange={(returns) => set({ returns })} multiline rows={3} hint="一行一個，要一模一樣才會放行。" />
+            <Field label="登出後轉回的網址（選填）" paste value={v.leaves} onChange={(leaves) => set({ leaves })} multiline rows={2} />
           </>
         ) : (
           <>
             <Field label="登入後轉回的網址" kind="url" value={v.callback} onChange={(callback) => set({ callback })} placeholder="https://…/api/session/callback" />
             <Field label="這款 App 的網站（可以好幾個）" value={v.origins} onChange={(origins) => set({ origins })} multiline rows={2} hint="一行一個，只寫到網域，後面不用斜線。" />
-            <Field label="手機 App 轉回的網址（選填）" value={v.returns} onChange={(returns) => set({ returns })} multiline rows={2} placeholder="hglobal-learn://auth/callback" />
+            <Field label="手機 App 轉回的網址（選填）" paste value={v.returns} onChange={(returns) => set({ returns })} multiline rows={2} placeholder="hglobal-learn://auth/callback" />
             <Field label="Google 用戶端編號（選填）" value={v.google} onChange={(google) => set({ google })} multiline rows={2} hint="手機 App 自己做 Google 登入的才要填。" />
           </>
         )

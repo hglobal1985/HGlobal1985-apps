@@ -40,7 +40,7 @@ export default function KeySheet({ p, onClose }: { p: CostPage; onClose: () => v
         </View>
       ))}
       <Button fullWidth variant="secondary" icon="open-outline" label="打開 Cloudflare 金鑰頁" onPress={() => openOutside("https://dash.cloudflare.com/?to=/:account/settings/api-tokens")} />
-      <Field label="金鑰" kind="password" value={key} onChange={setKey} placeholder="貼上那一串文字" hint="存好之後誰都看不到原本的內容。" />
+      <Field label="金鑰" kind="password" paste value={key} onChange={setKey} placeholder="貼上那一串文字" hint="存好之後誰都看不到原本的內容。" />
       {p.mail ? null : <Field label="用量異常時寄信到" kind="email" value={mail} onChange={setMail} placeholder="信箱" />}
     </EditSheet>
   );

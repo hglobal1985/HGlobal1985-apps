@@ -53,7 +53,7 @@ export default function TagSheet({ t, onClose }: { t: DepotTagEdit; onClose: () 
           <Button fullWidth size="small" variant="secondary" icon="ph-copy-bold" label="複製網址" onPress={() => void copyText(fullUrl(t.path))} />
         </View>
       </View>
-      <Field label="短網址" kind="url" value={v.slug} max={30} onChange={(x) => set({ slug: slugOf(x) })} placeholder="例如 opp" error={bad} hint={`好唸好記，印在紙上也好打。以前印過的 /tag/${t.no} 一樣打得開。`} />
+      <Field label="短網址" kind="url" paste={false} value={v.slug} max={30} onChange={(x) => set({ slug: slugOf(x) })} placeholder="例如 opp" error={bad} hint={`好唸好記，印在紙上也好打。以前印過的 /tag/${t.no} 一樣打得開。`} />
       <Emoji value={v.emoji} onChange={(emoji) => set({ emoji })} />
       {t.kind === "cat" ? (
         <>

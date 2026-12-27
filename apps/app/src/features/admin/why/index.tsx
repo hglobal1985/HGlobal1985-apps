@@ -79,7 +79,7 @@ function ItemPick({ onPick }: { onPick: (x: WhyItem) => void }) {
   const { data, loading } = useApi<{ items: WhyItem[] }>(q ? withQuery(`${WHY}/items`, { q }) : null, { keep: true });
   return (
     <View style={{ gap: 8 }}>
-      <Field kind="search" label="課名、影片名，或貼上他傳來的網址" value={text} onChange={setText} placeholder="打幾個字，或貼上網址" clearable />
+      <Field kind="search" label="課名、影片名，或貼上他傳來的網址" value={text} onChange={setText} placeholder="打幾個字，或貼上網址" paste />
       {q && data ? data.items.map((x) => <ItemRow key={`${x.course}${x.lesson}`} x={x} onPress={() => onPick(x)} />) : null}
       {q && data && !data.items.length && !loading ? (
         <Text variant="callout" tone="muted">

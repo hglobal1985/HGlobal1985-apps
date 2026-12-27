@@ -4,7 +4,7 @@
  */
 import { type ReactNode, useState } from "react";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, EditSheet, Field, flashText, Fold, pasteText, type Picked, pickFiles, SheetRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, EditSheet, Field, Fold, type Picked, pickFiles, SheetRow, Text, useSheetDismiss } from "@kit/ui";
 import { FOLDER_NAME, type LevelChoice, type LockerInfo } from "@shared/locker.ts";
 import { httpsUrl } from "@shared/links.ts";
 import { addFiles, addFolder, addLink } from "./acts.ts";
@@ -63,15 +63,9 @@ function LinkSheet({ onSave, onClose }: { onSave: (url: string, name: string) =>
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const ok = !!httpsUrl(url.trim());
-  const paste = async () => {
-    const text = await pasteText();
-    if (text) setUrl(/https?:\/\/\S+/.exec(text)?.[0] ?? text.trim());
-    else flashText("讀不到剪貼簿，請長按網址欄選「貼上」");
-  };
   return (
     <EditSheet title="存一個連結" dirty={!!url.trim()} why={ok || !url.trim() ? undefined : "網址格式不正確，請複製完整的網址"} saveLabel="存起來" onClose={onClose} onSave={() => onSave(url.trim(), name.trim())}>
-      <Field label="網址" kind="url" value={url} onChange={setUrl} placeholder="https://" autoFocus clearable />
-      <Button variant="secondary" icon="clipboard-outline" label="貼上剛才複製的網址" onPress={() => void paste()} />
+      <Field label="網址" kind="url" value={url} onChange={setUrl} placeholder="https://" autoFocus />
       <Field label="名稱（可以不填）" value={name} onChange={setName} max={120} hint="不填就用網頁原本的標題" />
       <Fold title="影片很大，傳不上來怎麼辦？" icon="help-circle-outline">
         <Text style={{ paddingBottom: sp(6) }}>很大的影片先上傳到你自己的 YouTube 或乾淨世界，再把連結貼進來，看起來和直接上傳一樣。</Text>

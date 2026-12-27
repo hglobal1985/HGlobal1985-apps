@@ -102,7 +102,7 @@ function LinkSheet({ onClose, onAdd }: { onClose: () => void; onAdd: (link: stri
   const ok = ["youtube", "gj", "gj-short"].includes(videoLink(v.trim())?.type ?? "");
   return (
     <EditSheet title="插入影片連結" saveLabel="插入" dirty={ok} why={v.trim() && !ok ? "這個網址不是 YouTube 或乾淨世界的影片" : undefined} onClose={onClose} onSave={() => onAdd(v.trim())}>
-      <Field label="影片網址" value={v} onChange={setV} autoFocus placeholder="貼上 YouTube 或乾淨世界的網址" clearable />
+      <Field label="影片網址" kind="url" value={v} onChange={setV} autoFocus placeholder="貼上 YouTube 或乾淨世界的網址" />
     </EditSheet>
   );
 }

@@ -1,7 +1,7 @@
 /** 把檔案或連結放進檔案庫：一次說好標籤、資料夾、誰看得到，按「開始」就在背後傳。 */
 import { useMemo, useState } from "react";
 import { useViewer } from "@kit/session";
-import { Button, EditSheet, Field, flashText, Fold, FormBlock, pasteText, type Picked, Select, SheetRow, Text } from "@kit/ui";
+import { EditSheet, Field, Fold, FormBlock, type Picked, Select, SheetRow, Text } from "@kit/ui";
 import { httpsUrl } from "@shared/links.ts";
 import { type LevelChoice, levelWord, justMembers, type LockerFolder } from "@shared/locker.ts";
 import { treeOf } from "../locker/core.ts";
@@ -37,17 +37,11 @@ export function PutSheet({ files, folder: here, folders, tag, onClose }: Props) 
     void addFiles(files, at, all ?? []);
     return true;
   };
-  const paste = async () => {
-    const text = await pasteText();
-    if (text) setUrl(/https?:\/\/\S+/.exec(text)?.[0] ?? text.trim());
-    else flashText("讀不到剪貼簿，請長按網址欄選「貼上」");
-  };
   return (
     <EditSheet title={link ? "加一個連結" : files.length > 1 ? `放 ${files.length} 個檔案進來` : "放檔案進來"} subtitle={link ? undefined : files.map((f) => f.name).slice(0, 3).join("、") + (files.length > 3 ? "…" : "")} always dirty={link ? !!url.trim() : true} saveLabel={link ? "加入" : "開始傳"} why={why} onSave={save} onClose={onClose}>
       {link ? (
         <FormBlock>
-          <Field label="網址" kind="url" value={url} onChange={setUrl} placeholder="https://" autoFocus clearable />
-          <Button variant="secondary" icon="clipboard-outline" label="貼上剛才複製的網址" onPress={() => void paste()} />
+          <Field label="網址" kind="url" value={url} onChange={setUrl} placeholder="https://" autoFocus />
           <Field label="名稱" value={name} onChange={setName} placeholder="空白＝用那一頁的標題" max={120} clearable />
         </FormBlock>
       ) : null}
