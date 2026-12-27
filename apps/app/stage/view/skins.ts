@@ -3,7 +3,7 @@
  * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（run/head.ts）。
  * App 裡的長相在 packages/kit/src/skin/<哪一款>，兩邊要一樣，換手時才不會跳。
  */
-import { LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
+import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/shared/src/skins/xmas.ts";
 import { XMAS_HAT_ON } from "../../../../packages/shared/src/skins/xmas-moves.ts";
 import { HAT, SLEIGH } from "../../../../packages/shared/src/skins/xmas-pics.ts";
 import { coverArt, picUrl as pic, snowy } from "../../../../packages/shared/src/skins/xmas-trims.ts";
@@ -24,9 +24,9 @@ const xmas: StageSkin = {
   css: `
 [data-skin=xmas] .nv{--g:${L.navBar}}.d[data-skin=xmas] .nv{--g:${D.navBar}}
 [data-skin=xmas]:not(.s) .nv{background:${strip(SNOW)},var(--g)}.d[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW_DARK)},var(--g)}
-[data-skin=xmas]:not(.s) .nv u{background:#fff;color:#A31D28}
-[data-skin=xmas]:not(.s) .nv i{display:block;position:absolute;top:-4px;left:1px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
-.s[data-skin=xmas] .nv{--ln:${L.border};background:${strip(LIGHTS, "0 env(safe-area-inset-top,0px)")},var(--b)}.s.d[data-skin=xmas] .nv{--b:${D.bar};--ln:${D.border}}
+[data-skin=xmas] .nv u{background:#fff;color:#A31D28}
+[data-skin=xmas] .nv i{display:block;position:absolute;top:-4px;left:1px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
+.s[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;border-right:0;background:${strip(SNOW, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}.s.d[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;background:${strip(SNOW_DARK, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}
 ${XMAS_HAT_ON}
 [data-skin=xmas] .sh{--bg:${L.background};--ln:${L.border};--tk:${L.track};--sm:${L.surfaceMuted};--kb:${L.surfaceMuted}}.d[data-skin=xmas] .sh{--bg:${D.background};--sf:${D.surface};--ln:${D.border};--tk:${D.track};--sm:${D.surfaceMuted};--kb:${D.surfaceMuted}}
 [data-skin=xmas] .cd,[data-skin=xmas] .kc,[data-skin=xmas] .cr>a{border-radius:20px}

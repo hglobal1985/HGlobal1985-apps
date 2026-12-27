@@ -13,8 +13,8 @@ import { Text } from "../../ui/text.tsx";
 import { AppMark } from "../../ui/app-mark";
 import type { NavProps, NavTab } from "../types.ts";
 
-/** 別款佈景可以改的：bar、side 兩種位置的底圖，pin 掛在亮著的那一顆上的小東西，plain＝底部的數字用白底（底色本來就是紅的）。 */
-export type NavDeco = { bar?: ViewStyle; side?: (top: number) => ViewStyle; pin?: ReactNode; plain?: boolean };
+/** 別款佈景可以改的：bar 底部那一條的底圖；side 左邊那一整條的底色和裝飾、ink 上面的字；pin 掛在亮著的那一顆上的小東西；plain＝數字用白底（底色本來就是紅的）。 */
+export type NavDeco = { bar?: ViewStyle; side?: (top: number) => ViewStyle; ink?: string; pin?: ReactNode; plain?: boolean };
 export function Nav(props: NavProps & { deco?: NavDeco }) {
   return props.place === "side" ? <Side {...props} /> : <Bottom {...props} />;
 }
@@ -65,11 +65,12 @@ const Tab = memo(function Tab({ tab, on, onPick, onTouch, height, text, deco }: 
 function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: NavDeco }) {
   const { c, sz, sp } = useTheme();
   const safe = useSafeAreaInsets();
+  const ink = deco?.ink;
   return (
     <View style={[{ width: sideWidth, backgroundColor: c.bar, borderRightWidth: 1, borderRightColor: c.border, paddingTop: safe.top + sp(14), paddingBottom: safe.bottom + sp(12), paddingHorizontal: sp(12), gap: sp(6) }, deco?.side?.(safe.top)]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(6), paddingBottom: sp(12) }}>
         <AppMark size={38} />
-        <Text variant="headline" lines={2} style={{ flex: 1 }}>
+        <Text variant="headline" lines={2} style={{ flex: 1, color: ink ?? c.text }}>
           寰宇行動大學
         </Text>
       </View>
@@ -78,18 +79,19 @@ function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: Na
           const on = t.key === now;
           return (
             <Press key={t.key} role="tab" aria-selected={on} squeeze="row" onPressIn={() => onTouch?.(t)} onPress={() => onPick(t)} style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(50), paddingHorizontal: sp(12), borderRadius: 14, backgroundColor: on ? c.navPill : undefined }}>
-              <Icon name={t.icon} size={24} color={on ? c.navPillText : c.accentText} />
-              <Text bold lines={1} style={{ flex: 1, color: on ? c.navPillText : c.text }}>
+              {on ? deco?.pin : null}
+              <Icon name={t.icon} size={24} color={on ? c.navPillText : (ink ?? c.accentText)} />
+              <Text bold lines={1} style={{ flex: 1, color: on ? c.navPillText : (ink ?? c.text) }}>
                 {t.label}
               </Text>
-              {t.badge ? <CountPill count={t.badge} tone="danger" small /> : null}
+              {t.badge ? <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small /> : null}
               {t.away ? <Icon name="arrow-undo" size={18} color={c.navPillText} /> : null}
             </Press>
           );
         })}
       </View>
       <View style={{ flex: 1 }} />
-      {foot}
+      {foot?.(ink)}
     </View>
   );
 }

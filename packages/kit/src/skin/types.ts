@@ -126,8 +126,8 @@ export type NavProps = {
   onTouch?: (tab: NavTab) => void;
   /** bottom 手機底部；side 平板橫式、電腦左側。 */
   place: "bottom" | "side";
-  /** 左側欄下面放的東西（會員名片、設定）。 */
-  foot?: ReactNode;
+  /** 左側欄下面放的東西（會員名片、設定）。左側欄有自己底色的佈景，要把字的顏色交給它。 */
+  foot?: (ink?: string) => ReactNode;
 };
 /** 10 個人頁、「我的」最上面那一塊（資料怎麼來看 apps/app 的 features/me/person-card.tsx）。 */
 export type ProfileProps = {

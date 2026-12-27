@@ -54,7 +54,7 @@ export function Frame({ children }: { children: ReactNode }) {
   useEffect(handOver, []);
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.background }}>
-      {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} onTouch={touch} place="side" foot={<SideFoot onOpen={go} />} /> : null}
+      {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} onTouch={touch} place="side" foot={(ink) => <SideFoot onOpen={go} ink={ink} />} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {bars}
         <BoxWidth.Provider value={side ? l.width - sideWidth : null}>

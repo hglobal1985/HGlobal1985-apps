@@ -9,7 +9,9 @@ const picture = (w: number, h: number, body: string): string => `data:image/svg+
 /** 積在分頁列、卡片上緣的雪：左右接得起來，橫著一直重複。 */
 export const SNOW = { w: 96, h: 9, src: picture(96, 9, '<path d="M0 0H96V4C90 4 89 8 81 8S71 4 63 4 54 9 43 9 32 5 24 5 14 7 9 7 4 4 0 4Z" fill="#fff"/>') } as const;
 export const SNOW_DARK = { w: 96, h: 9, src: SNOW.src.replace("%23fff", "%23D5E1EC") } as const;
-/** 一串彩色小燈（左側欄最上面）。 */
+/** 左側欄右邊的拐杖糖條紋。 */
+export const CANDY_EDGE = "repeating-linear-gradient(135deg,#fff 0 7px,#D8434E 7px 14px)";
+/** 一串彩色小燈（卡片上緣）。 */
 export const LIGHTS = {
   w: 116,
   h: 14,
