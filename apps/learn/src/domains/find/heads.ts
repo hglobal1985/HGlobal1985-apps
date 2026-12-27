@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type BigTile, type FindHead, type HeadKey, inOrder, isListed, isSuper, kindOf, twDay } from "../../shared.ts";
 import { myFolders } from "../albums/book.ts";
-import { type Brand, type Course, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
 import { recipesOn } from "../recipes/data.ts";
@@ -44,6 +44,8 @@ export function bandTiles(n: Need, list: readonly Course[], all: boolean): BigTi
   }
   return [...groups].map(([key, items]) => ("courses" in key && items.length > 1 ? seriesTile(n, key, items) : courseTileBig(n, items[0]!)));
 }
+/** 掛這個品牌的教材：整門課掛的，或那一個區塊掛的。 */
+export const lessonsOfBrand = (cat: Catalog, g: CourseGate, b: Brand): Lesson[] => [...cat.lessons.values()].filter((l) => isListed(l.course) && (l.course.brands.includes(b) || l.block?.brands.includes(b)) && g.lesson(l).see);
 /** 有標誌、裡面有看得到的內容的品牌。 */
 export function brandsOf(g: CourseGate, brands: Iterable<Brand>, list: readonly Course[]): Map<Brand, Course[]> {
   const out = new Map<Brand, Course[]>();
@@ -79,7 +81,12 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
         const books = brandsOf(g, cat.brands.values(), list);
         // 品牌還沒有標誌、還沒選品牌的課也要找得到：放在品牌後面。
         const loose = mine.filter((x) => ![...books.values()].some((l) => l.includes(x)));
-        const tiles = brief ? [] : [...[...books].map(([b, l]) => brandTile(n, b, l)), ...bandTiles(n, loose, all)].map(toMenu);
+        // 寫教材數，和打開以後的一樣；門數會把「只有一段掛這個品牌」的課也算進去，裡外對不起來。
+        const tiles = brief ? [] : [...[...books].map(([b, l]) => {
+          const t = toMenu(brandTile(n, b, l));
+          const inside = lessonsOfBrand(cat, g, b).length;
+          return inside ? { ...t, note: `${inside} 個教材` } : t;
+        }), ...bandTiles(n, loose, all).map(toMenu)];
         return mine.length || tiles.length ? { count: count(mine), href: null, tiles } : null;
       }
       case "centers": {

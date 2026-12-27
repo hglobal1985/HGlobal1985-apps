@@ -48,6 +48,7 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
     assert.ok(r.body.items.every((x) => x.title && x.path));
     if (t.kind === "series") assert.equal(r.body.total, t.courses);
     if (t.kind === "tag") assert.match(t.note, /^\d+ 個檔案$/);
+    if (t.kind === "brand") assert.ok(t.note.endsWith("門課") || r.body.say.includes(t.note), `${t.title}：外面寫 ${t.note}，裡面寫 ${r.body.say.join("・")}`);
     if (r.body.total <= 60) assert.deepEqual([r.body.items.length, r.body.next], [r.body.total, null]);
   }
   // 課程：按住先看一眼用的，一樣拿得到裡面的教材。
@@ -65,6 +66,22 @@ test("原地打開：亂寫的、已經沒有的照規矩回答；打不開的�
   for (const t of (await heads(w, "guest")).flatMap((h) => h.tiles).filter((x) => x.kind === "series" || x.kind === "center")) items.push(...(await inside(w, "guest", t.kind, t.id)).body.items);
   assert.ok(items.length > 0);
   assert.ok(items.every((x) => !x.gate || x.gate.open || x.gate.text));
+});
+
+test("檔案：這個人看不到的要說出來，不可以寫「0 個檔案」", async () => {
+  const w = await world();
+  for (const who of ["partner", "consumer", "guest"] as const)
+    for (const t of (await heads(w, who)).flatMap((h) => h.tiles).filter((x) => x.kind === "tag")) {
+      const r = await inside(w, who, "tag", t.id);
+      if (r.status === 404) {
+        const { code, message } = (r.body as unknown as { error: { code: string; message: string } }).error;
+        assert.deepEqual([code, message], ["closed", who === "guest" ? "登入以後才看得到這些檔案" : "這些檔案你現在的身分看不到"]);
+        continue;
+      }
+      const out = Number(t.note.match(/\d+/)![0]);
+      assert.ok(r.body.total > 0);
+      assert.equal(r.body.say.some((x) => x.includes("看不到")), r.body.total < out, `${who} ${t.title}`);
+    }
 });
 
 test("原地打開：太多時一頁一頁給，接得起來、不重複", async () => {
