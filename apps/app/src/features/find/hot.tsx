@@ -32,7 +32,7 @@ export function HotRow({ tags, now, onWord }: { tags: readonly string[] | null; 
     setMore((had) => (had.left === left && had.right === right ? had : { left, right }));
   }, []);
   if (tags && !tags.length) return null;
-  const edge = `linear-gradient(90deg, transparent, #000 ${more.left ? FADE : 0}px, #000 calc(100% - ${more.right ? FADE : 0}px), transparent)`;
+  const edge = `linear-gradient(90deg, transparent, black ${more.left ? FADE : 0}px, black calc(100% - ${more.right ? FADE : 0}px), transparent)`;
   const turn = (way: 1 | -1) => box.current?.scrollTo({ x: size.current.x + way * size.current.view * 0.7, animated: true });
   return (
     // 按得到的範圍比膠囊高：上下各收回幾點，才不會和搜尋框離太遠。左右伸到螢幕邊，淡出才像是從外面滑進來的。
