@@ -41,9 +41,10 @@ export const imports: Domain = {
   crons: [
     {
       // 每一份有自己的時間（凌晨 2～6 點錯開）；一次最多叫醒 2 份，才不會一下子問 YouTube 很多次。
+      // 課程在回收桶裡的跳過，時間留著：救回來就接著檢查。
       name: "imports.syncs", label: "自動檢查播放清單、雲端資料夾、網頁檔案", every: "10m",
       run: async (j) => {
-        const due = await rows<{ id: string }>(j.db, "SELECT id FROM syncs WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT 2", j.now);
+        const due = await rows<{ id: string }>(j.db, "SELECT s.id FROM syncs s WHERE s.next_at IS NOT NULL AND s.next_at <= ? AND NOT EXISTS (SELECT 1 FROM courses k WHERE k.id = s.course_id AND k.trashed_at IS NOT NULL) ORDER BY s.next_at LIMIT 2", j.now);
         if (due.length) await run(j.db, "UPDATE syncs SET next_at = ? WHERE id IN (SELECT value FROM json_each(?))", iso(j.ms + 6 * HOUR), JSON.stringify(due.map((r) => r.id)));
         for (const r of due) await enqueue(j, { kind: "imports.sync", key: `sync:${r.id}`, payload: { id: r.id } });
         return { note: `${due.length} 份` };
