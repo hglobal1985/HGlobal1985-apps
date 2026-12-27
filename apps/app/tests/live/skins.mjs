@@ -26,8 +26,8 @@ async function shoot() {
   const SHOTS = [
     ["reel", "partner", "/", PHONE], ["home", "partner", "/home", PHONE], ["home-dark", "partner", "/home", PHONE, { dark: true }], ["home-wide", "partner", "/home", WIDE], ["home-desk", "partner", "/home", DESK],
     ["reel-wide", "partner", "/", WIDE], ["find", "partner", "/find", PHONE], ["people", "partner", "/find?tab=people", PHONE], ["chat", "partner", "/chat", PHONE], ["hq", "partner", "/chat/@secretary", PHONE],
-    ["hq-dark", "partner", "/chat/@secretary", PHONE, { dark: true }], ["me", "partner", "/me", PHONE], ["me-desk", "partner", "/me", DESK], ["pass", "partner", "/pass", PHONE], ["badges", "partner", "/me/badges", PHONE], ["rank", "partner", "/rank", PHONE],
-    ["set", "partner", "/me/settings", PHONE], ["gate", "guest", "/login", PHONE], ["home-guest", "guest", "/home", PHONE], ["me-guest", "guest", "/me", PHONE],
+    ["hq-dark", "partner", "/chat/@secretary", PHONE, { dark: true }], ["me", "partner", "/me", PHONE], ["me-desk", "partner", "/me", DESK], ["pass", "partner", "/me/pass", PHONE], ["badges", "partner", "/me/achievements", PHONE], ["rank", "partner", "/rank", PHONE],
+    ["invite", "partner", "/me/invite", PHONE], ["set", "partner", "/me/settings", PHONE], ["gate", "guest", "/gate", PHONE], ["home-guest", "guest", "/home", PHONE], ["me-guest", "guest", "/me", PHONE],
     ["guide", "guest", "/home", PHONE, { ua: LINE_UA }], ["guide-dark", "guest", "/home", PHONE, { ua: LINE_UA, dark: true }], ["door", "", `http://localhost:${Number(port) + 1000}/login`, PHONE], ["door-desk", "", `http://localhost:${Number(port) + 1000}/login`, DESK],
   ];
   for (const skin of (list ?? "classic,xmas").split(",")) {
