@@ -14,7 +14,7 @@ test("每一款、淺色深色：就是主選單的顏色；先畫的網頁、�
     const s = stripOf(id);
     if (id === "classic") continue;
     assert.deepEqual(s, { light: COLORS[id].light.navBar, dark: COLORS[id].dark.navBar }, id);
-    assert.ok(STAGE_SKINS[id].css.endsWith(stripCss(id)), `${id} 先畫的網頁沒有接上`);
+    assert.ok(STAGE_SKINS[id]!.css.endsWith(stripCss(id)), `${id} 先畫的網頁沒有接上`);
     for (const c of [s.light, s.dark]) assert.ok(DOWN_CSS.split("\n").find((x) => x.includes(`[data-skin="${id}"]{--strip`))?.includes(`--strip:${c}`), `${id} 升級中那一頁沒有接上`);
   }
 });

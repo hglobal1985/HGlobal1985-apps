@@ -2,9 +2,12 @@
 import { COMPACT, CSS as GROW } from "../../../../packages/kit/src/ui/sapling-scenes.ts";
 import { OFFLINE_MSG, UPGRADING_HINT, UPGRADING_TITLE } from "../../../../packages/shared/src/errors.ts";
 import { DOWN_CSS as DRESS } from "../../../../packages/skins/down.ts";
-import { STRIP_SET, stripOf } from "../../../../packages/skins/strip.ts";
+import { stripOf } from "../../../../packages/skins/strip.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { SITE_NAME } from "./head.ts";
+
+/** 把現在的 --strip 寫進網頁的標籤。 */
+const STRIP_SET = `var M=document.querySelector("meta[name=theme-color]"),V=getComputedStyle(document.documentElement).getPropertyValue("--strip").trim();if(M&&V)M.content=V`;
 
 /** 自己再試：隔 30 秒、和回到這一頁的時候，問一次好了沒；還在停機就繼續等，不可以一直重新載入（畫面會一直閃）。沒網路時等網路回來。 */
 const RETRY = `(function(){var b=document.querySelector("button"),t=0;b.onclick=function(){location.reload()};addEventListener("online",function(){location.reload()});function look(){if(document.hidden||!navigator.onLine)return;fetch("/api/v3/version",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(v){if(v&&!v.closed)location.reload()}).catch(function(){})}document.addEventListener("visibilitychange",look);setInterval(function(){if(t++<720)look()},30000)})()`;

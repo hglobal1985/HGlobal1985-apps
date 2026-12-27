@@ -11,5 +11,3 @@ export const stripOf = (id: SkinId): { light: string; dark: string } => (id === 
 export const stripCss = (id: SkinId): string => ((s, me) => `${me}{--strip:${s.light}}${me}.d{--strip:${s.dark}}`)(stripOf(id), id === "classic" ? "html" : `html[data-skin=${id}]`);
 /** 沒有開頭小程式的網頁（內建瀏覽器引導頁、登入頁）：深色、淺色各寫一個，瀏覽器拿第一個合的，所以深色要放前面。 */
 export const stripMeta = (id: SkinId): string => ((s) => `<meta name="theme-color" media="(prefers-color-scheme:dark)" content="${s.dark}"><meta name="theme-color" content="${s.light}">`)(stripOf(id));
-/** 開頭小程式、升級中那一頁共用：把現在的 --strip 寫進網頁的標籤。 */
-export const STRIP_SET = `var M=document.querySelector("meta[name=theme-color]"),V=getComputedStyle(document.documentElement).getPropertyValue("--strip").trim();if(M&&V)M.content=V`;
