@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 const CODE = /\.(ts|tsx|js|mjs|cjs|css)$/;
-const FRONT = /^(apps\/app\/(app|src)|packages\/(kit\/src|skins))\//;
+/** 佈景資料夾裡的 .mjs 是在電腦上產生圖檔用的，不會進手機。 */
+const FRONT = /^(apps\/app\/(app|src)\/|packages\/kit\/src\/|packages\/skins\/(?!.*\.mjs$))/;
 const NEW = /^(apps\/(learn|id|app)|packages\/(shared|member-kit|kit|skins|devkit)|tools)\//;
 const isTest = (f) => /(^|\/)(tests?|dev)\//.test(f) || /\.test\.ts$/.test(f);
 
