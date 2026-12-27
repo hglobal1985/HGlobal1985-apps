@@ -44,8 +44,10 @@ function mount(boot: StageBoot, hidden = false): ReelStage {
   units(root);
   window.__HG = boot;
   const spot = take(boot.me?.id ?? "-");
-  if (spot && !boot.feed?.lost) {
-    boot.feed = { items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
+  const tabs = boot.feed?.tabs;
+  // 後台關掉了他剛剛在看的那一類：不接著看，給推薦。
+  if (spot && !boot.feed?.lost && (!tabs || tabs.includes(spot.tab))) {
+    boot.feed = { tabs, items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
     boot.spot = { i: spot.i, sec: spot.sec };
   }
   return (window.__stage = runStage(root, boot, drawn));

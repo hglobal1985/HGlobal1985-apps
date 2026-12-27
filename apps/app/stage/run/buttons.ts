@@ -36,6 +36,8 @@ export type ButtonHost = {
   /** 按了「看完整版」：回傳現在是整支影片的第幾秒，過去以後從同一秒接著看。 */
   opening(r: Reel): number;
   flash(words: string): void;
+  /** 訂閱、取消訂閱了：「訂閱」那一類的內容不一樣了。 */
+  followed(): void;
   /** 按了讚或收回：記進成效。 */
   liked(r: Reel, on: boolean): void;
 };
@@ -52,7 +54,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     b.setAttribute("aria-pressed", String(r.liked));
     text($("span", b), kText(r.likes));
   };
-  const change = (t: Target, c: Change) =>
+  const change = (t: Target, c: Change) => {
     h.each((r, page) => {
       const mine = same(r.target, t);
       const owner = same(r.owner, t) || (mine && c.subscribed !== undefined);
@@ -77,6 +79,8 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
         lk.hidden = !v;
       }
     });
+    if (c.subscribed !== undefined) h.followed();
+  };
 
   const like = (r: Reel, on: boolean, x?: number, y?: number) => {
     buzz(on ? 14 : 6);

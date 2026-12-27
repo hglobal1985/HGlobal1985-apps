@@ -37,13 +37,21 @@ export async function open(path = "/", o = {}) {
       if (hold) await wait(hold);
       await send("touchEnd");
     },
+    /** 手指橫著從 x=from 滑到 to；keep＝先不放開。 */
+    async slide({ y = 420, from = 320, to = 80, ms = 110, steps = 7, hold = 0, keep = false } = {}) {
+      await send("touchStart", from, y);
+      for (let i = 1; i <= steps; i++) await wait(ms / steps), await send("touchMove", from + ((to - from) * i) / steps, y);
+      if (hold) await wait(hold);
+      if (!keep) await send("touchEnd");
+    },
+    drop: () => send("touchEnd"),
     async tap(x = 150, y = 300, ms = 40) {
       await send("touchStart", x, y);
       await wait(ms);
       await send("touchEnd");
     },
     st: () => p.evaluate(() => { const s = window.__stage.state(); const v = document.querySelector(".pl.cu video"); return { i: s.index, id: s.reel?.id ?? null, tab: s.tab, muted: s.muted, playing: s.playing, sec: v?.currentTime, rate: v?.playbackRate, paused: v?.paused, note: document.querySelector(".ms").textContent }; }),
-    until: (f, ms = 6000) => p.waitForFunction(f, null, { timeout: ms, polling: 30 }).then(() => true, () => false),
+    until: (f, ms = 6000, arg = null) => p.waitForFunction(f, arg, { timeout: ms, polling: 30 }).then(() => true, () => false),
     playing: (ms) => p.waitForFunction(() => window.__stage?.state().playing, null, { timeout: ms ?? 6000, polling: 30 }).then(() => true, () => false),
   });
 }

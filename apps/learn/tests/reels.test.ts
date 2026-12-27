@@ -116,6 +116,20 @@ test("營養、美容、高科技：照後台寫的詞挑，看不到的照樣�
   assert.equal((await w.as("partner").get("/admin/reel-topics?words=a")).status, 403);
 });
 
+test("上面那一排：順序和要不要顯示照後台；推薦關不掉；關掉的那一類改給推薦，看到一半的還能往下滑", async () => {
+  const w = await world();
+  const first = await feed(w, "partner", "tab=subs");
+  assert.deepEqual([first.tab, first.tabs], ["subs", ["subs", "for", "food", "beauty", "tech", "biz", "give", "home", "cook", "demo"]]);
+  const more = await feed(w, "partner");
+  const was = (await w.as("super").get("/admin/settings/reels-settings")).body;
+  const tabs = [{ key: "cook", on: true }, { key: "for", on: false }, { key: "subs", on: false }, { key: "不存在", on: true }, { key: "cook", on: false }];
+  assert.equal((await w.as("super").put("/admin/settings/reels-settings", { change: { ...was.value, tabs }, ver: was.ver })).status, 200);
+  w.env.MEMORY!.versionsAt = 0;
+  const now = await feed(w, "partner", "tab=subs");
+  assert.deepEqual([now.tab, now.tabs], ["for", ["cook", "for", "food", "beauty", "tech", "biz", "give", "home", "demo"]], "沒寫到的補在後面");
+  assert.equal((await feed(w, "partner", `cursor=${more.cursor}`)).tab, "for");
+});
+
 test("訪客看過的記在他的手機：下次打開先給沒看過的", async () => {
   const w = await world();
   await more(w, 30);

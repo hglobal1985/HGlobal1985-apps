@@ -3,7 +3,7 @@
  * 速度是這裡最重要的事：第一批先同時問「他報名了什麼、喜歡什麼、看過什麼」，再問一次這幾支的數字，一共兩趟；下一批只要一趟。
  * 可以同時問的一定要寫在同一個 Promise.all 裡：機器剛開的時候每一份資料都要去拿，一個等一個就會超過一秒。
  */
-import { REEL_TABS, SEEN_COOKIE, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, readSeen, seenMark, seeded, spread } from "../../shared.ts";
+import { REEL_TABS, SEEN_COOKIE, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, readSeen, seenMark, seeded, spread, tabsOn } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import { cookies } from "../../kernel/http.ts";
@@ -29,9 +29,12 @@ export const FEED_NEEDS = ["catalog", "clips", "centers", "reels-usual"] as cons
 export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   c.ahead(...FEED_NEEDS);
   const line = readLine(c.q("cursor"));
-  const tab = line?.tab ?? REEL_TABS.find((t) => t === c.q("tab")) ?? "for";
+  const asked = line?.tab ?? REEL_TABS.find((t) => t === c.q("tab")) ?? "for";
   const open = line ? null : c.q("open");
-  const [pool, s, g, taste, shared] = await Promise.all([poolOf(c), c.settings("reels"), c.gate(), line?.rest.length ? null : tasteOf(c, tab), open ? openShared(c, open) : null, line ? null : clipsOf(c)]);
+  const [pool, s, g, taste, shared] = await Promise.all([poolOf(c), c.settings("reels"), c.gate(), line?.rest.length ? null : tasteOf(c, asked), open ? openShared(c, open) : null, line ? null : clipsOf(c)]);
+  // 後台關掉的分類（以前記在手機裡的）：給推薦。
+  const tabs = tabsOn(s);
+  const tab = line || tabs.includes(asked) ? asked : "for";
   const more = !!line?.rest.length && line.mark === pool.mark;
   const mine = more ? null : (taste ?? (await tasteOf(c, tab)));
   const now: Line = more ? { ...line } : await draw(c, g, pool, s, mine!, line ?? { tab, round: 0, given: 0, seed: Math.floor(Math.random() * 2 ** 31), mark: "", rest: [] });
@@ -48,7 +51,7 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   const items = reels.flatMap((r, i): ReelEntry[] => [r, ...(between[i] ? [between[i]] : [])]);
   now.given += reels.length;
   return {
-    items, tab, loops: s.loops, cursor: shows.length || now.rest.length ? writeLine(now) : null,
+    items, tab, tabs, loops: s.loops, cursor: shows.length || now.rest.length ? writeLine(now) : null,
     ...(shared && "lost" in shared ? { lost: shared.lost } : {}),
   };
 }
@@ -110,7 +113,7 @@ async function sorted(c: Ctx, pool: Pool, s: ReelRules, list: Choice[], mine: Mi
   // 訂閱的：沒看過的新影片在前面，只稍微打散，同一個系列不連續太多支。
   if (tab === "subs") return spread([...list].sort((a, b) => b.on - a.on), { ...s, zoneRotate: false, randomPct: 15, seriesBalance: 0 }, { seen, rand, limit }).map((x) => x.id);
   const ranked = rankOf(s, list, { interest: interestOf(s, mine.tastes, pool.at, c.ms), pop: popOf(c, pool), seen, now: c.ms, rand: seeded(seed) }) as Choice[];
-  // 營養、美容、高科技：已經照內容挑過了，不再照身分的比例分。
+  // 營養、美容…這八類：已經照內容挑過了，不再照身分的比例分。
   if (isTopicTab(tab)) return spread(ranked, { ...s, zoneRotate: false }, { seen, rand, limit }).map((x) => x.id);
   const shares = await sharesOf(c, ranked, await c.settings("topics"), c.viewer?.kind ?? "outsider");
   return (shares ? spread(shares.list, { ...s, zoneRotate: true }, { seen, rand, limit, zones: shares.zones, exact: true }) : spread(ranked, s, { seen, rand, limit, zones: pool.zones })).map((x) => x.id);
@@ -140,7 +143,7 @@ function popOf(c: Ctx, pool: Pool): ReadonlyMap<string, number> {
 }
 
 // ───────────── 開場 ─────────────
-/** 營養、美容、高科技不放大卡的代表短片（不一定是這一類的）：把可以馬上動的那一支換到最前面。 */
+/** 營養、美容…這八類不放大卡的代表短片（不一定是這一類的）：把可以馬上動的那一支換到最前面。 */
 function quickly(pool: Pool, s: ReelRules, line: Line): void {
   const first = quickFirst(line.rest.map((i) => pool.list[i]!), (x) => x.l.media?.type === "youtube" && !!quickClip(x.l, s.clipSec, 0));
   const i = first ? pool.list.indexOf(first) : -1;

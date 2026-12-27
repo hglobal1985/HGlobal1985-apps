@@ -1,4 +1,4 @@
-import { type ReelTopicTab, REEL_TOPIC_TABS } from "../stage.ts";
+import { type ReelTab, type ReelTopicTab, REEL_TABS, REEL_TOPIC_TABS } from "../stage.ts";
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
@@ -41,9 +41,12 @@ export type ReelRules = {
   wPop: number;
   explorePct: number;
   seenHours: number;
-  /** 上面的「營養、美容、高科技」：影片的品牌、分類、關鍵字、名稱、課程名稱裡有任何一個詞就算。 */
+  /** 上面那一排分類的順序、要不要顯示。「推薦」一定會顯示。 */
+  tabs: ReelTabRow[];
+  /** 營養、美容…產品示範這八類：影片的品牌、分類、關鍵字、名稱、課程名稱裡有任何一個詞就算。 */
   topics: Record<ReelTopicTab, string[]>;
 };
+export type ReelTabRow = { key: ReelTab; on: boolean };
 const RULES: ReelRules = {
   clipSec: 50, loops: 1, openers: 10,
   edmEvery: 8, picksEvery: 16, promoEvery: 10, edmBack: 1, edmAhead: 99, edmUndated: true,
@@ -51,10 +54,17 @@ const RULES: ReelRules = {
   zoneRotate: true, randomPct: 60, seriesBalance: 100,
   wLike: 3, wDwell: 2, dwellSec: 5, fullSec: 30, skipSec: 1.5, wSkip: 0.5, halfLifeDays: 30,
   wPersonal: 1, wFresh: 3, freshHalfDays: 7, wPop: 0.5, explorePct: 10, seenHours: 24,
+  tabs: REEL_TABS.map((key) => ({ key, on: true })),
   topics: {
     food: ["營養", "紐崔萊", "真食力", "蛋白", "益生菌", "免疫力", "健康飲食", "護肝", "魚油"],
     beauty: ["美容", "雅姿", "雅芝", "美護髮", "美髮", "身體護理", "肌膚", "護膚", "彩妝", "底妝", "抗老", "美力之星"],
     tech: ["高科技", "益之源", "淨水", "逸新", "空清", "空氣清淨", "清淨機", "電磁爐"],
+    // 不寫「成功、領導、OPP」：每一場大會和週會都有，會把這一類塞滿。
+    biz: ["安麗事業", "創業", "我為何做安麗", "事業機會", "事業說明", "獎金制度", "市場計畫", "被動收入", "直銷"],
+    give: ["公益", "慈善", "希望工場", "追夢", "志工", "偏鄉", "弱勢", "淨灘"],
+    home: ["日用品", "家庭清潔", "家事清潔", "口腔", "牙膏", "牙刷", "潔牙", "牙線", "洗衣", "洗碗", "清潔劑", "漂白"],
+    cook: ["烹飪", "料理", "食譜", "鍋具", "燉炒鍋", "食用油", "醬油", "下廚", "廚房"],
+    demo: ["產品示範", "示範影片", "實測", "溶解", "使用方法", "使用教學", "操作教學", "開箱"],
   },
 };
 /** 整理後台寫的詞：去掉空白和重複的，一類最多 60 個。 */
@@ -63,6 +73,14 @@ const cleanTopics = (v: unknown): ReelRules["topics"] => {
   const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return Object.fromEntries(REEL_TOPIC_TABS.map((k) => [k, Array.isArray(s[k]) ? cleanTopicWords(s[k]) : RULES.topics[k]])) as ReelRules["topics"];
 };
+/** 整理分類的順序：不認得的、重複的拿掉，以後新增的補在最後面；「推薦」不能關。 */
+export const cleanTabs = (v: unknown): ReelTabRow[] => {
+  const had = (Array.isArray(v) ? v : []) as Partial<ReelTabRow>[];
+  const keys = [...new Set([...had.flatMap((x) => REEL_TABS.find((k) => k === x?.key) ?? []), ...REEL_TABS])];
+  return keys.map((key) => ({ key, on: key === "for" || had.find((x) => x?.key === key)?.on !== false }));
+};
+/** 前台看到的那一排。 */
+export const tabsOn = (r: Pick<ReelRules, "tabs">): ReelTab[] => r.tabs.flatMap((x) => (x.on ? [x.key] : []));
 /** 每一格最小、最大可以填多少（後台畫面也讀這一份）。 */
 export const REEL_LIMITS: { [K in keyof ReelRules as ReelRules[K] extends number ? K : never]: [min: number, max: number] } = {
   clipSec: [10, 600], loops: [0, 10], openers: [0, 10],
@@ -113,7 +131,8 @@ export const watchSettings = {
   reels: setting(RULES, (v) => {
     const r = rules(v);
     for (const k of WHOLE) r[k] = Math.round(r[k]);
-    return { ...r, topics: cleanTopics((v as { topics?: unknown } | null)?.topics) };
+    const more = v as { topics?: unknown; tabs?: unknown } | null;
+    return { ...r, tabs: cleanTabs(more?.tabs), topics: cleanTopics(more?.topics) };
   }),
   reel_tune: setting(NO_TUNE, cleanTune),
   /** 短影音成效的建議按過「先不要」：哪一個 → 到哪一天以前不再出現。 */

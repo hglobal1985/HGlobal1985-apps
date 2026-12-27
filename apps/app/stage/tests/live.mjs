@@ -5,6 +5,7 @@
  * YouTube 連不到時，那幾項會沒過。
  */
 import { appleChecks } from "./apple.mjs";
+import { sideChecks } from "./sides.mjs";
 import { check, demo, finish, IPHONE, PIXEL, wait } from "./phone.mjs";
 
 await check("第一支：一打開就在播、是靜音、下一頁也畫好了", async (ok, go) => {
@@ -259,13 +260,13 @@ await check("換頁再按上一頁：接著看同一支", async (ok, go) => {
   ok(await p.playing(3000), "回來沒有播");
   return p;
 });
-await check("上方分頁：訂閱換一批、中心沒有內容時說清楚", async (ok, go) => {
+await check("上面的分類：訂閱換一批；那一類沒有內容時說清楚", async (ok, go) => {
   const p = await go();
   await p.playing();
   await p.evaluate(() => document.querySelector("[data-t=subs]").click());
   ok(await p.until(() => window.__stage.state().tab === "subs" && window.__stage.state().reel?.id === "r-y7"), "訂閱沒換");
   await p.evaluate(() => document.querySelector("[data-t=tech]").click());
-  ok(await p.until(() => !!document.querySelector(".em")), "中心沒說明");
+  ok(await p.until(() => /目前沒有你可以看的/.test(document.querySelector(".em")?.textContent ?? "")), "沒有內容的那一類沒說明");
   ok(await p.evaluate(() => /免費登入/.test(document.querySelector(".em").textContent)), "訪客沒有登入鈕");
   return p;
 });
@@ -368,4 +369,5 @@ await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣�
   return p;
 });
 await appleChecks();
+await sideChecks();
 await finish();

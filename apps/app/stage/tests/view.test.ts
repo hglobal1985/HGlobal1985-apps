@@ -1,7 +1,7 @@
 /** 畫面函式：伺服器和手機共用的那一份，不可以把人打的字變成程式、不可以漏掉該有的按鈕。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Reel, ReelEntry } from "../../../../packages/shared/src/stage.ts";
+import type { Reel, ReelEntry, ReelFeed } from "../../../../packages/shared/src/stage.ts";
 import { TABS } from "../../../../packages/shared/src/routes.ts";
 import { demoFeed, demoReel } from "../demo/data.ts";
 import { CSS } from "../view/all-css.ts";
@@ -70,11 +70,14 @@ test("五個分頁：名稱、網址照正本；未讀超過 99 寫 99+；只有
   assert.ok(h.includes("<u>99+</u>") && navHtml("me", 0).includes("<u></u>"));
   balanced(h);
 });
-test("最上面：標題卡在分類的上面；分類是訂閱、推薦、營養、美容、高科技，沒有中心", () => {
-  const h = stageHtml({ feed: { items: [], cursor: null, tab: "food" }, origin: "https://x", ios: false });
-  assert.deepEqual([...h.matchAll(/data-a="tab"[^>]*>([^<]+)</g)].map((m) => m[1]), ["訂閱", "推薦", "營養", "美容", "高科技"]);
-  assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb"') && /class="hd">.*寰宇行動大學<\/div>/.test(h));
+test("最上面：標題卡在分類的上面；十個分類照順序，後台改了順序、關掉的，伺服器先畫的就對", () => {
+  const draw = (feed: Partial<ReelFeed>) => stageHtml({ feed: { items: [], cursor: null, tab: "food", ...feed }, origin: "https://x", ios: false });
+  const names = (h: string) => [...h.matchAll(/data-a="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  const h = draw({});
+  assert.deepEqual(names(h), ["訂閱", "推薦", "營養", "美容", "高科技", "事業", "公益", "日用品", "烹飪", "產品示範"]);
+  assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb r"') && /class="hd">.*寰宇行動大學<\/div>/.test(h));
   assert.ok(h.includes('data-t="food" class="on"'));
+  assert.deepEqual(names(draw({ tabs: ["for", "cook", "food"] })), ["推薦", "烹飪", "營養"]);
 });
 test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡面的頁放返回", () => {
   for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "play", "course", "list"] as const) balanced(whole({ tab: "find", title: "找課", skeleton }));

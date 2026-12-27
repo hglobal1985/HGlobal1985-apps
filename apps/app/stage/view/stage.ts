@@ -12,8 +12,10 @@ export function navHtml(on: TabKey | null, unread = 0, inside = false): string {
   return `<nav class="nv${inside ? " in" : ""}" aria-label="主選單"><p><img src="/mark.webp?v=1" alt="">寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span>${t.key === on ? "<i></i>" : ""}</a>`).join("")}</div></nav>`;
 }
 
+/** 分類那一排：順序和要不要顯示看後台（feed.tabs）。 */
+export const tabsHtml = (tabs: readonly ReelTab[], on: ReelTab): string => tabs.map((k) => `<button type="button" data-a="tab" data-t="${k}"${k === on ? ' class="on" aria-current="true"' : ""}>${REEL_TAB_NAMES[k]}</button>`).join("");
 /** 最上面：標題卡（佈景第㉙樣，杜杜龍 2026-12-27；分頁在左邊的版面，標題已經在左上角，不重複）、分類、字幕和聲音。 */
-const topHtml = (tab: ReelTab) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p>寰宇行動大學</div><div class="tb">${REEL_TABS.map((k) => `<button type="button" data-a="tab" data-t="${k}"${k === tab ? ' class="on" aria-current="true"' : ""}>${REEL_TAB_NAMES[k]}</button>`).join("")}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
+const topHtml = ({ tab, tabs = [...REEL_TABS] }: ReelFeed) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p>寰宇行動大學</div><div class="tb r" data-more>${tabsHtml(tabs, tab)}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
 
 /** 一頁（影片或穿插頁）。 */
 export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));
@@ -24,5 +26,5 @@ export function stageHtml(v: StageView): string {
   const { lost } = v.feed;
   const one = lost ? undefined : v.feed.items[0];
   const back = isReel(one) ? one.tiny ?? one.poster : null;
-  return `<div id="stage" class="sg${v.guest ? " gu" : ""}" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) && !v.still ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div>${lost ? `<div class="em"><b>${esc(lost)}</b></div>` : ""}</div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
+  return `<div id="stage" class="sg${v.guest ? " gu" : ""}" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) && !v.still ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div>${lost ? `<div class="em"><b>${esc(lost)}</b></div>` : ""}</div>${topHtml(v.feed)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
 }

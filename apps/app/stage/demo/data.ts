@@ -2,7 +2,7 @@
  * 十二支示範短影音（全部是假的：假名、自己畫的封面、Blender 開放電影和自己做的短片）。
  * 前三支是自己主機的短片（開場短影音），再來兩支串流、七支 YouTube，中間穿插一頁四格、一頁訪客邀請。
  */
-import type { Reel, ReelEntry, ReelFeed, ReelTab } from "../../../../packages/shared/src/stage.ts";
+import { type Reel, type ReelEntry, type ReelFeed, type ReelTab, REEL_TABS } from "../../../../packages/shared/src/stage.ts";
 
 type Cover = { id: string; title: string; sub: string; color: [string, string]; size: [number, number]; movie?: number; hls?: boolean };
 const WIDE: [number, number] = [1280, 720];
@@ -77,12 +77,15 @@ const grid: ReelEntry = {
   ],
 };
 /** 第 page 批：第一批照順序，之後每一批換編號重來一次（真的短影音也是滑不完的）。 */
-export function demoFeed(tab: ReelTab, page: number, tiny?: (id: string) => string | undefined, guest = false): ReelFeed {
-  if (tab === "tech") return { tab, items: [], cursor: null };
+export function demoFeed(tab: ReelTab, page: number, tiny?: (id: string) => string | undefined, guest = false, tabs: ReelTab[] = [...REEL_TABS]): ReelFeed {
+  if (tab === "tech") return { tab, tabs, items: [], cursor: null };
   const list: ReelEntry[] = COVERS.map((_, n) => demoReel(n, page ? undefined : tiny));
   if (tab === "subs") list.reverse();
+  // 其他每一類從不同的一支開始，看得出來有換。
+  const from = REEL_TABS.indexOf(tab) - 1;
+  if (from > 0) list.push(...list.splice(0, from));
   list.splice(4, 0, { ...grid });
   if (guest) list.splice(8, 0, { insert: true, kind: "promo", id: "promo-1" });
-  return { tab, items: page ? list.map((e) => ({ ...e, id: `${e.id}-${page}` })) : list, cursor: String(page + 1) };
+  return { tab, tabs, items: page ? list.map((e) => ({ ...e, id: `${e.id}-${page}` })) : list, cursor: String(page + 1) };
 }
 export const demoCaptions = { cues: Array.from({ length: 25 }, (_, i): [number, number, string] => [i * 2, i * 2 + 1.7, ["這是示範字幕", "把好習慣", "帶回家", "一起慢慢變好"][i % 4]!]) };
