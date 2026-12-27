@@ -5,6 +5,7 @@
 import { isSkin, type SkinId } from "../../../../packages/shared/src/festival.ts";
 import { SITES } from "../../../../packages/shared/src/sites.ts";
 import { doorOf } from "../../../../packages/skins/door.ts";
+import { stripMeta } from "../../../../packages/skins/strip.ts";
 import type { Ctx } from "../env.ts";
 
 const KEEP = 5 * 60_000;
@@ -33,12 +34,13 @@ async function skinNow(c: Ctx): Promise<SkinId> {
   else if (now - known.at > KEEP) c.after(ask(c));
   return known && now < known.to ? known.skin : "classic";
 }
-/** 是網頁才換；內容、按鈕、網址都不動，只加上那一款的樣式和背景。 */
+/** 是網頁才換；內容、按鈕、網址都不動，只加上那一款的樣式和背景、手機最上面那一條的顏色。 */
 export async function dressed(c: Ctx, res: Response): Promise<Response> {
   if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
-  const door = doorOf(await skinNow(c));
+  const skin = await skinNow(c);
+  const door = doorOf(skin);
   const nonce = /style-src 'nonce-([\w-]+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
   if (!door || !nonce) return res;
   const html = await res.text();
-  return new Response(html.replace("</head>", () => `<style nonce="${nonce}">${door.css}</style></head>`).replace(/<body[^>]*>/, (b) => b + door.html), res);
+  return new Response(html.replace(stripMeta("classic"), stripMeta(skin)).replace("</head>", () => `<style nonce="${nonce}">${door.css}</style></head>`).replace(/<body[^>]*>/, (b) => b + door.html), res);
 }

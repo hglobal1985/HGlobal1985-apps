@@ -34,6 +34,10 @@ export type CourseFields = {
   minRank: string;
   presidentOk: boolean;
   inviteOnly: boolean;
+  /** 免費、但是一定要報名。 */
+  enrollOn: boolean;
+  /** 報名時可以輸入邀請碼（每一門課都可以自己打開）。 */
+  codeOn: boolean;
   inviteCode: string;
   price: number;
   priceTba: boolean;
@@ -292,7 +296,7 @@ export function merge(cur: StudioDoc, edits: Edits, keep: ReadonlySet<string> = 
 // ───────────── 給人看的字 ─────────────
 export const COURSE_LABEL: Record<keyof CourseFields, string> = {
   kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "清單類型", hosts: "主辦單位", guidance: "指導單位",
-  scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
+  scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", enrollOn: "一定要報名", codeOn: "開放邀請碼", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
   starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", chapterCovers: "教材顯示封面", blockPhotos: "區塊可以放照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
   url: "網址", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
 };
@@ -386,6 +390,7 @@ export function checkDoc(d: StudioDoc): Problem[] {
   no("c.location", c.location.length > LIMITS.location, `地點最多 ${LIMITS.location} 個字`);
   no("c.price", !Number.isInteger(c.price) || c.price < 0 || c.price > 10_000_000, "費用請填 0 到 1000 萬的整數");
   no("c.payNote", c.payNote.length > LIMITS.payNote, `繳費說明最多 ${LIMITS.payNote} 個字`);
+  no("c.inviteCode", c.codeOn && !c.inviteCode.trim(), "打開了邀請碼，請填一組");
   no("c.inviteCode", c.inviteCode.length > LIMITS.inviteCode, `邀請碼最多 ${LIMITS.inviteCode} 個字`);
   if (c.early) {
     no("c.early", !Number.isInteger(c.early.price) || c.early.price < 1 || c.early.price >= c.price, "早鳥價要比原價低");
@@ -454,7 +459,7 @@ export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDo
 });
 export const blankBlock = (id: string, more: Partial<BlockDoc> = {}): BlockDoc => ({ id, title: "", inSheet: true, cats: [], brands: [], link: null, cover: null, poster: null, ...more });
 export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => ({
-  kind: "course", head: "courses", status: "published", title: "", about: "", cats: [], brands: [], series: "", seriesHidden: false, listType: "mixed", hosts: [], guidance: "", scope: "all", minRank: "none", presidentOk: true, inviteOnly: false, inviteCode: "",
+  kind: "course", head: "courses", status: "published", title: "", about: "", cats: [], brands: [], series: "", seriesHidden: false, listType: "mixed", hosts: [], guidance: "", scope: "all", minRank: "none", presidentOk: true, inviteOnly: false, enrollOn: false, codeOn: false, inviteCode: "",
   price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", starts: null, ends: null, location: "", noLocation: false, online: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
   url: "", edm: null, cover: null, rect: null, viewY: 0, ...more,
 });

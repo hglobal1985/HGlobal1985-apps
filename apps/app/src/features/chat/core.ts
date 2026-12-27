@@ -173,12 +173,12 @@ const total = (h: HomeView, u: number | undefined): HomeView => (u === undefined
 /** 那一列變成什麼樣子；算不出來（最後一則被整個刪掉）回 null。 */
 function next(r: ChatRow, e: Exclude<ChatEvent, { t: "list" }>): ChatRow | null {
   if (e.t === "gone") return null;
-  if (e.t === "read") return e.me ? { ...r, unread: 0 } : r;
+  if (e.t === "read") return e.me ? { ...r, unread: 0 } : r.seen === false ? { ...r, seen: true } : r;
   const { m } = e;
   const text = m.recalled ? recalledText(m.mine, r.peer.name) : chatPreview(m);
   if (e.t === "fix") return m.at === r.at ? { ...r, text } : r;
   if (m.at < r.at) return r;
-  return { ...r, id: e.c, text, mine: m.mine, at: m.at, unread: m.mine ? 0 : r.unread + 1 };
+  return { ...r, id: e.c, text, mine: m.mine, at: m.at, unread: m.mine ? 0 : r.unread + 1, ...(r.seen === undefined ? {} : { seen: !m.mine }) };
 }
 /** 重抓第一頁以後，已經往下翻到的那幾頁留著，清單才不會忽然變短。 */
 export function keepPages(old: HomeView | null, got: HomeView): HomeView {

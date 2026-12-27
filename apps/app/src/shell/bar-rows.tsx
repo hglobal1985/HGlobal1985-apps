@@ -15,7 +15,7 @@ export default function BarRows({ viewAs, name, offline, newer, pre, look }: { v
   const { c } = useTheme();
   const safe = useSafeAreaInsets();
   const rows = [
-    pre ? <Row key="pre" icon="flask-outline" color={c.warning} text={["預覽版", pre.note, ...pre.changes].filter(Boolean).join("・")} button="離開" onPress={() => goAway("/preview/off")} /> : null,
+    pre ? <Row key="pre" icon="flask-outline" color={c.warning} text={["預覽版", pre.note || pre.changes[0]].filter(Boolean).join("・")} button="離開" onPress={() => goAway("/preview/off")} /> : null,
     look ? <Row key="look" icon="flask-outline" color={c.warning} text={`有新的預覽版${look.note ? `：${look.note}` : ""}`} button="進去看" onPress={() => goAway("/preview")} onClose={() => skipPreview(look.id)} /> : null,
     viewAs ? <Row key="as" icon="eye-outline" color={c.warning} text={`現在看到的是「${KIND[viewAs] ?? name ?? "別人"}」的畫面，只能看`} button="結束檢視" onPress={() => setViewAs(null)} /> : null,
     offline ? <Row key="off" icon="cloud-offline-outline" color={c.textMuted} text="現在沒有網路，看到的是上次存下來的內容" /> : null,

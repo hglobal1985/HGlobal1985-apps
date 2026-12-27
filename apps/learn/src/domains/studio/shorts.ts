@@ -3,6 +3,7 @@
  * 而且同一支影片在別的地方也沒有被切成幾段。人指定過的不自動改。
  */
 import type { D1Database, ShortRow, ShortsPage } from "../../shared.ts";
+import { belongOf } from "../catalog/where.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, st } from "../../kernel/db.ts";
 import { loadSetting } from "../../kernel/setting.ts";
@@ -33,6 +34,6 @@ export async function shortsPage(c: Ctx): Promise<ShortsPage> {
   const [n] = await rows<{ n: number; hand: number }>(c.db, "SELECT COUNT(*) n, COALESCE(SUM(short_manual), 0) hand FROM lessons WHERE is_short = 1");
   return {
     max: value.maxMinutes, ver, now: n!.n, byHand: n!.hand, on: name(p.on), off: name(p.off), manual: name(p.manual),
-    kinds: cat.list.flatMap((x) => (x.listType === "shorts" || x.listType === "theme" ? [{ id: x.id, title: x.title, series: x.series?.title ?? "", type: x.listType }] : [])),
+    kinds: cat.list.flatMap((x) => (x.listType === "shorts" || x.listType === "theme" ? [{ id: x.id, title: x.title, series: belongOf(x), type: x.listType }] : [])),
   };
 }

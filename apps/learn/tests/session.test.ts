@@ -5,6 +5,7 @@ import { as, oldLogin, rowsOf, U } from "../../id/tests/world.ts";
 import { follow } from "../src/domains/members/follow.ts";
 import { READS } from "../src/domains/members/routes.ts";
 import { manifestWith, openWithPass } from "../src/domains/session/keep.ts";
+import { stripOf } from "../../../packages/skins/strip.ts";
 import { central, ISSUER, LEARN, LINE, loggedIn } from "./central.ts";
 
 /** 林示範用 LINE 登入過會員中心。 */
@@ -298,6 +299,9 @@ test("主畫面圖示：第一次打開就是登入好的，網址變乾淨；�
   const pass = (await b.api("/id/session/pass", { for: "install" })).body.pass as string;
   assert.equal(manifestWith({ start_url: "/" }, pass).start_url, `/?t=${pass}`);
   assert.equal(manifestWith({ start_url: "/" }, "120").start_url, "/");
+  // 裝在桌面的 App 打開時最上面那一條：過節就是那一款主選單的顏色
+  const top = (skin?: "xmas") => manifestWith({ theme_color: "#000000" }, null, skin).theme_color;
+  assert.deepEqual([top(), top("xmas")], [stripOf("classic").light, stripOf("xmas").light]);
   // 會員中心剛好沒回答：先照訪客畫，通行證還在，下次再換
   c.off.id = true;
   assert.equal(await openWithPass(c.ctx(`/?t=${pass}`)), null);

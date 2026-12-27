@@ -2,7 +2,7 @@
  * 短影音舞台的主程式：把頁面、播放器、手勢、聲音、按鈕接在一起，給 App 一個 window.__stage。
  * 規則正本：docs/rules/reels-home.md；資料格式與約定：packages/shared/src/stage.ts。
  */
-import type { Reel, ReelStage, StageAction, StageEvent } from "../../../../packages/shared/src/stage.ts";
+import type { Reel, ReelStage, ReelTab, StageAction, StageEvent } from "../../../../packages/shared/src/stage.ts";
 import { isReel } from "../view/insert.ts";
 import { ratioOf } from "../view/reel.ts";
 import { pageHtml } from "../view/stage.ts";
@@ -16,7 +16,7 @@ import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
 import { $, cls, frame, text } from "./dom.ts";
 import { feeds } from "./feeds.ts";
-import { fitTo } from "./fit.ts";
+import { fitTo, shaped } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard } from "./guard.ts";
 import { netNote, note } from "./note.ts";
@@ -30,6 +30,7 @@ import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
 import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
+import { sides } from "./sides.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound } from "./sound.ts";
 import { talk } from "./talk.ts";
@@ -66,12 +67,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   }, page && !boot.spot);
   const fd = feeds(boot, {
     at: () => dk.at(),
+    sec: () => pl.now()?.sec() ?? 0,
     changed: (from) => {
       if (from) dk.redo(from);
       dk.fill();
       if (from && from <= dk.at() + 2) prepare();
     },
-    fresh: (keep) => fresh(keep),
+    fresh: (keep, at) => fresh(keep, at),
     note: (words) => nt.stay("feed", words),
     busy(on) {
       g.fetching = on;
@@ -144,6 +146,8 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       line.at(p.sec(), true);
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
       setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 220 : 0);
+      // 他有在往下看，左右兩類的第一批才先抓好：滑過去就有畫面。
+      if (seen > 1) setTimeout(() => dk.at() === i && shown && !tk.on() && sd.warm(), 1500);
     },
     icon(p) {
       if (p !== pl.now()) return;
@@ -182,17 +186,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (p !== pl.now()) return fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
       ord.broken(r);
     },
-    shape(p, ratio) {
-      const r = p.reel;
-      if (!r || Math.abs(ratioOf(r) - ratio) < 0.02) return;
-      r.ratio = ratio;
-      for (let i = dk.at() - 1; i <= dk.at() + 2; i++) {
-        const pg = reelAt(i)?.id === r.id ? dk.page(i) : null;
-        pg?.style.setProperty("--r", String(ratioOf(r)));
-        cls(pg, "v", ratio < 1);
-      }
-      place();
-    },
+    shape: (p, ratio) => p.reel && shaped(p.reel, ratio, dk, reelAt) && place(),
   };
   const pl = pool($(".dk", root)!, dk.slot, reelAt, out, () => snd.sure());
   const line = bar(root, (sec) => {
@@ -258,11 +252,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     dk.grab();
     enter(i, ms);
   }
-  /** 整批換掉：從第一支開始。keep＝正在播的留著，後面換新的。 */
-  function fresh(keep: boolean) {
+  /** 整批換掉：從第一支（或這一類以前看到的那一支）開始。keep＝正在播的留著，後面換新的。 */
+  function fresh(keep: boolean, was?: { i: number; sec: number }) {
     const page = keep ? dk.page(dk.at()) : null;
-    dk.reset(0, page);
-    if (!keep) return enter(0, 0);
+    dk.reset(was?.i ?? 0, page);
+    if (!keep) return enter(was?.i ?? 0, 0, was?.sec);
     // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
     pl.show(reelAt(0), 0, live() && !g.paused);
     place();
@@ -308,10 +302,18 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else if (pl.now()?.stuck()) pl.now()!.play();
     else pause();
   };
+  /** 換分類。 */
+  const turn = (t: ReelTab) => {
+    host?.action({ type: "tab", tab: t });
+    pl.now()?.pause();
+    void fd.tab(t);
+  };
+  const sd = sides(root, { ...fd, can: () => !tk.on(), leave: (t) => (pl.now()?.pause(), fd.lit(t)), go: turn });
   const fingers = gesture(root, {
-    down: () => dk.moving(),
+    side: sd,
+    down: () => dk.moving() || sd.moving(),
     start() {
-      if (tk.on()) return false;
+      if (tk.on() || sd.moving()) return false;
       if (calm) more();
       dk.grab();
       return true;
@@ -357,16 +359,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     reel: () => reelAt(dk.at()),
     entry: (i) => fd.items[i],
     page: () => dk.page(dk.at()),
-    each: (f) => fd.items.forEach((e, i) => isReel(e) && f(e, dk.page(i))),
+    each: (f) => (fd.items.forEach((e, i) => isReel(e) && f(e, dk.page(i))), fd.aside((r) => f(r, null))),
     mute() {
       if (!snd.fresh()) snd.set(!snd.muted(), true); // 這一下剛好就是「第一次碰到」：已經打開了
     },
     cc: () => nt.flash(cc.toggle() ? "字幕：打開" : "字幕：關掉", 1200),
-    tab: (t) => {
-      host?.action({ type: "tab", tab: t });
-      pl.now()?.pause();
-      void fd.tab(t);
-    },
+    tab: (t) => sd.moving() || turn(t),
+    followed: () => fd.drop("subs"),
     again: () => fd.reload(),
     opening(r) {
       const sec = pl.now()?.sec() ?? 0;

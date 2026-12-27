@@ -26,7 +26,7 @@ async function chosen(c: Ctx): Promise<Item[]> {
   const kind = within(c, "kind", LIB_KINDS);
   const who = within(c, "who", LIB_WHO) as LibWho | "";
   const state = Object.hasOwn(LIB_STATE, c.q("state") ?? "") ? c.q("state") : "";
-  const tags = (["cat", "brand", "series", "unit"] as const).flatMap((k) => (c.q(k) ? [`${k}:${c.q(k)}`] : []));
+  const tags = (["cat", "brand", "series", "unit", "place"] as const).flatMap((k) => (c.q(k) ? [`${k}:${c.q(k)}`] : []));
   const words = (c.q("q") ?? "").split(/\s+/).map(norm).filter(Boolean).slice(0, 6);
   // 活動也是課程：選「課程」時一起列出來，選「活動」只列還沒結束的活動。
   const isKind = (x: Item) => !kind || (kind === "event" ? kindAt(x, today) === kind : x.kind === kind);
@@ -42,7 +42,7 @@ async function chosen(c: Ctx): Promise<Item[]> {
   // 一次改很多張時，修改時間都一樣：再照建立的先後，不會亂跳。
   return list.sort((a, b) => b[by].localeCompare(a[by]) || b.course.createdAt.localeCompare(a.course.createdAt));
 }
-/** GET /admin/content?kind=&q=&state=&who=&cat=&brand=&series=&unit=&sort=&after= */
+/** GET /admin/content?kind=&q=&state=&who=&cat=&brand=&series=&unit=&place=&sort=&after= */
 export async function contentPage(c: Ctx): Promise<LibPage> {
   const [list, row] = await Promise.all([chosen(c), rowMaker(c)]);
   const from = c.qn("after", 0, 0, 100_000);

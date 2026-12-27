@@ -1,5 +1,5 @@
 /** 把一張卡新的樣子寫進資料庫：只寫有變的，做成一批（要嘛全部成功、要嘛全部沒改）。這裡不檢查權限。 */
-import { type BlockDoc, type CourseFields, type Edits, FULL, type LessonDoc, type SqlValue, type StudioDoc, describe, diff, groupsOf, isStudioId, same } from "../../shared.ts";
+import { type BlockDoc, type CourseFields, type Edits, FULL, type LessonDoc, type SqlValue, type StudioDoc, describe, diff, groupsOf, iso, isStudioId, mustEnroll, same, twDay } from "../../shared.ts";
 import { auditBy } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, st } from "../../kernel/db.ts";
@@ -17,7 +17,7 @@ import type { UrlPlan } from "./urls.ts";
 type Row = Record<string, SqlValue | boolean>;
 const courseRow = (c: CourseFields, url: Pick<UrlPlan, "urlName" | "matUrl">): Row => ({
   kind: c.kind, head: c.head, status: c.status, title: c.title, about: c.about, cats_json: JSON.stringify(c.cats), series_id: c.series || null, series_hidden: c.seriesHidden, list_type: c.listType,
-  scope: c.scope, min_rank: c.minRank, president_ok: c.presidentOk, invite_only: c.inviteOnly, invite_code: c.inviteCode, price_twd: c.price, price_tba: c.priceTba, early_price_twd: c.early?.price ?? null, early_until: c.early?.until ?? null, diamond_free: c.diamondFree, pay_note: c.payNote,
+  scope: c.scope, min_rank: c.minRank, president_ok: c.presidentOk, invite_only: c.inviteOnly, enroll_on: c.enrollOn, code_on: c.codeOn, invite_code: c.inviteCode, price_twd: c.price, price_tba: c.priceTba, early_price_twd: c.early?.price ?? null, early_until: c.early?.until ?? null, diamond_free: c.diamondFree, pay_note: c.payNote,
   starts_on: c.starts, ends_on: c.ends, location: c.location, no_location: c.noLocation, online: c.online, guidance_unit: c.guidance, chapter_covers: c.chapterCovers, block_photos: c.blockPhotos, show_dates: c.showDates, sheet_strip: c.sheetStrip, tint: c.tint,
   edm_key: c.edm, cover_key: c.cover, cover_rect_json: c.rect && JSON.stringify(c.rect), edm_view_y: c.viewY, url_name: url.urlName, mat_url: url.matUrl,
 });
@@ -76,6 +76,10 @@ export function saveStmts(b: Base, cat: Catalog, x: SaveIn, before: (Stmt | null
     list.push(st(db, `INSERT INTO courses (no, pos, ${cols.join(", ")}) SELECT COALESCE(MAX(no), 0) + 1, COALESCE(MAX(pos), 0) + 1, ${cols.map((_, i) => `?${i + 1}`).join(", ")} FROM courses`, ...Object.values(first).map((v) => (typeof v === "boolean" ? Number(v) : v))), note);
   }
   const c = next.course;
+  // 不用報名就能看的課改成收費：這一刻已經在的會員照樣直接看（杜杜龍 2026-12-27）。剛建好不到一小時、或一小時內按錯又改回來的，不算開放過。
+  const [paid, old] = [(x: CourseFields) => x.price > 0 || x.priceTba, cur?.doc.course];
+  if (old && paid(old) && !paid(c)) list.push(st(db, "UPDATE courses SET free_at = ? WHERE id = ?", b.now, id));
+  if (old?.status === "published" && paid(c) && !mustEnroll({ ...old, paid: paid(old) })) list.push(st(db, "UPDATE courses SET free_to = ? WHERE id = ? AND COALESCE(free_at, created_at) < ?", twDay(b.ms), id, iso(b.ms - 3_600_000)));
   if (!same(c.hosts, cur?.doc.course.hosts ?? [])) list.push(st(db, "DELETE FROM course_hosts WHERE course_id = ?", id), insertAll(db, "course_hosts", c.hosts.map((h, pos) => ({ course_id: id, pos, unit_id: h.unit, name: h.name }))));
   if (!same(c.brands, cur?.doc.course.brands ?? [])) list.push(st(db, "DELETE FROM course_brands WHERE course_id = ?", id), insertAll(db, "course_brands", c.brands.map((brand_id, pos) => ({ course_id: id, pos, brand_id }))));
   list.push(...x.url.stmts, ...before);

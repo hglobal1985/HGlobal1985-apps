@@ -1,13 +1,13 @@
 /** 「內容」清單的每一項：從記憶體裡的目錄和相簿整理出來，不另外存一份；目錄和相簿都沒變就用上次整理好的。 */
 import type { Ctx } from "../../../kernel/ctx.ts";
 import { ranksOf } from "../../../kernel/org.ts";
-import { clock, HEAD_LABEL, type LibKind, type LibRow, type LibWho, norm, scopeKey, sizeText, twDay, type ViewScope } from "../../../shared.ts";
+import { ALL_CENTERS, AMWAY, byHq, centersIn, clock, HEAD_LABEL, HQ_UNIT, type LibKind, type LibRow, type LibWho, norm, scopeKey, sizeText, twDay, type ViewScope } from "../../../shared.ts";
 import { type Folder, folderPath, foldersOf, sorted } from "../../albums/book.ts";
 import { courseTags, lessonTags, type Reach } from "../../catalog/access.ts";
 import { coverOf, lessonPic, secondsOf } from "../../catalog/cards.ts";
+import { belongOf, isLost, seriesOf } from "../../catalog/where.ts";
 import type { Catalog, Course, Lesson } from "../../catalog/types.ts";
 import { lessonPath } from "../../social/talk.ts";
-import { UNSORTED } from "../../studio/rules.ts";
 
 export type Item = {
   /** c:課程、l:教材、b:相簿（區塊）。 */
@@ -20,14 +20,21 @@ export type Item = {
   title: string;
   /** 搜尋看這一串。 */
   hay: string;
-  /** cat:、brand:、series:、unit:。 */
+  /** cat:、brand:、series:、unit:、place:。 */
   tags: ReadonlySet<string>;
   at: string;
   on: string;
 };
 const lessonKind = (l: Lesson): Item["kind"] => (!l.media ? "file" : l.media.type === "audio" ? "audio" : l.isShort ? "short" : "video");
-const units = (x: Course): string[] => x.hosts.flatMap((h) => (h.unit ? [`unit:${h.unit}`] : []));
-const about = (x: Course): string[] => [x.title, x.series?.title ?? "", x.series?.name ?? "", ...x.brands.map((b) => b.name), ...x.cats, ...x.hosts.map((h) => h.name)];
+/** 哪裡辦的、哪一個中心；series:none＝還沒歸到系列（中心辦的不算）。 */
+const units = (x: Course): string[] => [
+  ...x.hosts.flatMap((h) => (h.unit ? [`unit:${h.unit}`] : [])),
+  ...(centersIn(x.hosts).length ? [`place:${ALL_CENTERS}`] : []),
+  ...(byHq(x.hosts, x.guidanceUnit) ? [`place:${HQ_UNIT}`] : []),
+  ...(x.hosts.some((h) => h.name === AMWAY) ? ["place:amway"] : []),
+  ...(x.head !== "brands" && isLost(x) ? ["series:none"] : []),
+];
+const about = (x: Course): string[] => [x.title, belongOf(x), seriesOf(x)?.name ?? "", ...x.brands.map((b) => b.name), ...x.cats, ...x.hosts.map((h) => h.name)];
 
 function build(cat: Catalog, albums: readonly Folder[]): Map<string, Item> {
   const out = new Map<string, Item>();
@@ -94,7 +101,7 @@ export async function rowMaker(c: Ctx): Promise<(x: Item) => Omit<LibRow, "n">> 
   return (x) => {
     const { course: k, lesson: l, album: a } = x;
     const kind = kindAt(x, today);
-    const at = l || a ? `《${k.title}》` : k.series && k.series.name !== UNSORTED ? k.series.title : (k.hosts.length ? k.hosts : k.brands).map((h) => h.name).join("、") || HEAD_LABEL[k.head];
+    const at = l || a ? `《${k.title}》` : belongOf(k) || (k.hosts.length ? k.hosts : k.brands).map((h) => h.name).join("、") || HEAD_LABEL[k.head];
     return {
       id: x.id, kind, title: x.title, sub: subOf(x, kind), state: k.status, who: whoText(k, (code) => ranks.get(code) ?? code),
       // 系列只有一門課、名稱一樣的，不用寫兩次。

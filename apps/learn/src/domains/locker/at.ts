@@ -18,13 +18,13 @@ const isRoot = (s: string | undefined): boolean => s?.toLowerCase() === WORD.toL
 
 /** rest：空的＝整櫃、d/資料夾、f/檔案、w/還在存的 LINE 訊息。 */
 const owned = (id: string, rest: string, first: string[], to: string | null = null): At => ({ ...NOWHERE, kind: "locker", id, to, first, ...(rest ? { rest } : {}) });
-/** 網址後面幾段是資料夾：一層一層往下找；找不到的（改過名字、刪掉了）停在上一層。 */
-export function folderAt(all: readonly FolderRow[], path: readonly string[]): FolderRow | null {
+/** 網址後面幾段是資料夾：一層一層往下找；找不到的（改過名字、刪掉了）停在上一層；full＝每一層都要找得到。 */
+export function folderAt(all: readonly FolderRow[], path: readonly string[], full = false): FolderRow | null {
   const low = (s: string) => s.trim().toLowerCase();
   let at: FolderRow | null = null;
   for (const name of path) {
     const next: FolderRow | undefined = all.find((f) => f.parent_id === (at?.id ?? "") && (low(folderSlug(f)) === low(name) || low(f.name) === low(name)));
-    if (!next) break;
+    if (!next) return full ? null : at;
     at = next;
   }
   return at;
@@ -44,6 +44,11 @@ export const lockerAt: AtHook = async (c, parts, owners) => {
   const [a, b, ...more] = parts as [string, string | undefined, ...string[]];
   if (MEMBER_CODE.test(a) && b) {
     if (!owners.length) return null;
+    // -1、-2 換過人的：先看現在這一位有沒有這個資料夾，沒有再看另一位；都沒有就打開這一位的
+    if (isRoot(b) && owners.length > 1 && /-[1-9]$/.test(a)) {
+      for (const id of more.length ? owners : []) if (folderAt(await foldersOf(c, id), more, true)) return whole(c, id, more);
+      return whole(c, owners[0]!, more);
+    }
     if (isRoot(b)) return owners.length > 1 ? pickOwner(c, owners, parts.slice(1)) : whole(c, owners[0]!, more);
     if (more.length || !isCode(b.toLowerCase())) return null;
     // 夫妻共用編號：看這個分享編號是誰的檔案；兩位剛好都有這一號才請他選。

@@ -1,7 +1,8 @@
 /** 匯入：名稱怎麼取、放在哪裡。例子都是杜杜龍實際用過的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, wanted } from "../src/imports.ts";
+import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, typesIn, wanted } from "../src/imports.ts";
+import { kindOfDrive } from "../src/links.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "../src/studio.ts";
 
 const rule = (more = {}) => ({ ...blankSync(), ...more });
@@ -35,13 +36,24 @@ test("名稱重複：加上（月/日）才分得出來；規則本來就寫到�
 });
 
 test("只加標題有這些字的；國字數字、開頭的數字；網址認得出是一整份", () => {
-  assert.deepEqual(wanted([{ title: "總裁開講｜一" }, { title: "別的" }], ["總裁開講｜", "基石"]).length, 1);
+  assert.deepEqual(wanted([{ title: "總裁開講｜一" }, { title: "別的" }], rule({ only: ["總裁開講｜", "基石"] })).length, 1);
   assert.deepEqual([cnNumber("二十一"), cnNumber("一百零五"), cnNumber("十"), cnNumber("a")], [21, 105, 10, null]);
   assert.deepEqual([leadNumber("12：開始"), leadNumber("第3集"), leadNumber("二、後來"), leadNumber("後來")], [12, 3, 2, null]);
   assert.deepEqual(listLink("https://www.youtube.com/playlist?list=PLdemo000001&si=x"), { kind: "list", ref: "PLdemo000001", url: "https://www.youtube.com/playlist?list=PLdemo000001" });
   assert.equal(listLink("https://drive.google.com/drive/folders/1bckEgllJGpG7NGSAVy?usp=sharing")!.kind, "drive");
   assert.equal(listLink("https://www.youtube.com/watch?v=abcdefghijk&list=PLdemo000001"), null, "清單裡的某一支影片，加那一支就好");
   assert.deepEqual(cleanSync({ name: "", only: ["a", "", 3], place: "亂寫", split: "month" }), { ...blankSync(), only: ["a"], split: "month" });
+});
+
+test("只要這幾種檔案：PPTX 和 PDF 留下來，其他的不加；沒選就全部都加", () => {
+  const files = ([["甲.pptx", ""], ["乙.pdf", "application/pdf"], ["丙", "application/vnd.google-apps.document"], ["丁", "application/vnd.openxmlformats-officedocument.presentationml.presentation"], ["戊.docx", ""]] as const).map(([title, mime]) => ({ title, what: kindOfDrive(title, mime) }));
+  assert.deepEqual(files.map((x) => x.what), ["ppt", "pdf", "google_docs", "ppt", "word"]);
+  assert.deepEqual(wanted(files, rule({ types: ["ppt", "pdf"] })).map((x) => x.title), ["甲.pptx", "乙.pdf", "丁"]);
+  assert.deepEqual(wanted(files, rule({ types: ["ppt"], only: ["甲"] })).length, 1, "標題的字也要對");
+  assert.equal(wanted(files, rule()).length, 5);
+  assert.deepEqual(typesIn(files, ["excel"]).map((x) => `${x.label} ${x.count}`), ["PPTX 簡報 2", "PDF 1", "Google 文件 1", "Word 1", "Excel 0"]);
+  assert.deepEqual(cleanSync({ types: ["pdf", "pdf", "亂寫"] }).types, ["pdf"]);
+  assert.deepEqual(cleanSync({}).types, [], "以前存的設定：每一種都加");
 });
 
 test("放進卡裡：照日期插進去，原本排好的順序不動；放最上面、最下面、照編號", () => {

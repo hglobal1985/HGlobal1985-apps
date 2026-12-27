@@ -2,28 +2,29 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Button, Icon, Press, Text } from "@kit/ui";
-import { type FoundItem, SYNC_KINDS, syncNames, wanted } from "@shared/imports.ts";
+import { Button, Chips, Icon, Press, Text } from "@kit/ui";
+import { type FoundItem, SYNC_KINDS, syncNames, type SyncRule, typeLabel, typesIn, wanted } from "@shared/imports.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { clock, dayText } from "@shared/time.ts";
 import { Thumb } from "../thumb.tsx";
 import type { ListPlan } from "./pour.ts";
 
 const FIRST = 30;
-type Props = { plan: Pick<ListPlan, "found" | "rule" | "off">; /** 這張卡已經有的（還沒發布的也算）；null＝照伺服器說的。 */ here: ReadonlyMap<string, string> | null; onOff?: (off: ReadonlySet<string>) => void };
-export function Preview({ plan, here, onOff }: Props) {
+type Props = { plan: Pick<ListPlan, "found" | "rule" | "off">; /** 這張卡已經有的（還沒發布的也算）；null＝照伺服器說的。 */ here: ReadonlyMap<string, string> | null; onOff?: (off: ReadonlySet<string>) => void; /** 給了才可以挑檔案類型（存在規則裡，以後自動檢查也照它）。 */ onRule?: (rule: SyncRule) => void };
+export function Preview({ plan, here, onOff, onRule }: Props) {
   const { sp } = useTheme();
   const [all, setAll] = useState(false);
   const { found, rule, off } = plan;
   const unit = SYNC_KINDS[found.kind].unit;
   const { list, names } = useMemo(() => {
-    const items = wanted(found.items, rule.only);
+    const items = wanted(found.items, rule);
     const on = items.filter((x) => !off.has(x.ref));
     const made = syncNames(rule, on);
     return { list: items, names: new Map(on.map((x, i) => [x.ref, made[i]!])) };
   }, [found, rule, off]);
   const had = (x: FoundItem) => (here ? here.has(x.ref) : x.have);
   const open = list.filter((x) => !had(x));
+  const kinds = useMemo(() => typesIn(found.items, rule.types), [found, rule.types]);
   const n = open.filter((x) => !off.has(x.ref)).length;
   const out = found.items.length - list.length;
   const flip = (ref: string) => {
@@ -33,6 +34,14 @@ export function Preview({ plan, here, onOff }: Props) {
   };
   return (
     <View style={{ gap: sp(8) }}>
+      {onRule && (kinds.length > 1 || rule.types.length) ? (
+        <View style={{ gap: sp(6) }}>
+          <Chips label="只要這幾種檔案" options={kinds} many={rule.types} onMany={(types) => onRule({ ...rule, types })} />
+          <Text variant="caption" tone="muted">
+            {rule.types.length ? "以後自動檢查，也只加這幾種。" : "可以選好幾種；都不選，就是全部都加。"}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 44 }}>
         <Text bold style={{ flex: 1 }}>
           會加 {n} {unit}
@@ -48,7 +57,7 @@ export function Preview({ plan, here, onOff }: Props) {
       </View>
       {out || found.note ? (
         <Text variant="caption" tone="muted">
-          {[out ? `另外 ${out} ${unit}的標題沒有這些字，不會加` : "", found.note].filter(Boolean).join("。")}
+          {[out ? `另外 ${out} ${unit}${[rule.types.length ? "不是這幾種檔案" : "", rule.only.length ? "標題沒有那些字" : ""].filter(Boolean).join("，或")}，不會加` : "", found.note].filter(Boolean).join("。")}
         </Text>
       ) : null}
       {(all ? list : list.slice(0, FIRST)).map((x) => (
@@ -60,11 +69,11 @@ export function Preview({ plan, here, onOff }: Props) {
 }
 function Row({ x, name, on, had, onPress }: { x: FoundItem; name: string; on: boolean; had: boolean; onPress?: () => void }) {
   const { c, sp } = useTheme();
-  const facts = [x.media?.seconds ? clock(x.media.seconds) : "", x.on ? dayText(x.on) : "", name === x.title ? "" : `原名：${x.title}`].filter(Boolean).join("・");
+  const facts = [x.what ? typeLabel(x.what) : "", x.media?.seconds ? clock(x.media.seconds) : "", x.on ? dayText(x.on) : "", name === x.title ? "" : `原名：${x.title}`].filter(Boolean).join("・");
   const flag = had ? "這張卡已經有了" : x.gone ? "之前刪掉過" : x.media?.dead ? "不能在別的網站播，會存成連結" : x.same ? `《${x.same}》也有，照樣可以加` : "";
   return (
     <Press squeeze="row" role="checkbox" aria-checked={on && !had} disabled={had || !onPress} label={name} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: 56, opacity: had || !on ? 0.5 : 1 }}>
-      <Thumb lesson={blankLesson(x.ref, { media: x.media?.id ?? null, files: x.file ? [x.file] : [] })} media={x.media ?? undefined} w={72} />
+      <Thumb lesson={blankLesson(x.ref, { media: x.media?.id ?? null, files: x.file ? [{ ...x.file, type: x.what ?? x.file.type }] : [] })} media={x.media ?? undefined} w={72} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text bold lines={2} style={{ lineHeight: 20 }}>
           {name}

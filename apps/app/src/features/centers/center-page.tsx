@@ -1,8 +1,10 @@
 /** 中心頁：封面照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。 */
 import { useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { PageHead, TextCover, useHeadRatio } from "@kit/content";
+import { useTheme } from "@kit/theme";
 import { ErrorView, Fab, fromPic, Img, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
@@ -22,6 +24,7 @@ import { addPhotos, photosUrl } from "./upload.ts";
 const DICE = Math.random();
 
 export default function CenterPage({ id }: ShortProps) {
+  const { sp } = useTheme();
   const url = `/centers/${id}`;
   const { data: d, fail, reload } = useApi<Page>(url);
   const [tab, setTab] = useStay<string | null>("tab", null);
@@ -41,10 +44,11 @@ export default function CenterPage({ id }: ShortProps) {
         title={d.name}
         lines={[[d.n.lessons ? `${d.n.lessons} 個教材` : "", d.n.posters ? `${d.n.posters} 張海報` : ""].filter(Boolean).join("・"), d.views ? `${count(d.views)} 次點閱` : null]}
         actions={
-          <>
-            <AddButton what={{ kind: "center", id: d.id }} title={d.name} />
+          // 兩顆永遠並排，不會一顆掉到下一行。
+          <View style={{ flexDirection: "row", gap: sp(8) }}>
             <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
-          </>
+            <AddButton pill what={{ kind: "center", id: d.id }} title={d.name} />
+          </View>
         }
       />
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}

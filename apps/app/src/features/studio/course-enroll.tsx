@@ -1,4 +1,4 @@
-/** 報名：費用、早鳥、繳費說明，和「這一堂的幫手」。 */
+/** 報名：費用、早鳥、繳費說明、要不要報名、邀請碼，和「這一堂的幫手」。要不要報名的規則在 packages/shared/src/gate.ts 的 mustEnroll。 */
 import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
@@ -15,7 +15,9 @@ export function Enroll() {
   const { sp } = useTheme();
   const x = useDoc((d) => d.course);
   const { enrolled, can } = desk.course.use();
-  const [price, early, pay] = [useField("price"), useField("early"), useField("payNote")];
+  const [price, early, pay, code] = [useField("price"), useField("early"), useField("payNote"), useField("inviteCode")];
+  // 網站上現在還是免費的、已經上架的。
+  const was = desk.steps.use((s) => (s.base.course.price > 0 || s.base.course.priceTba || desk.fresh ? "" : s.base.course.status));
   const why = price.why;
   const how = x.priceTba ? "tba" : x.price > 0 ? "pay" : "free";
   // 切到「要繳費」還沒打金額時，也要停在「要繳費」。
@@ -49,7 +51,15 @@ export function Enroll() {
           <Field label="繳費說明" multiline rows={4} value={x.payNote} onChange={(v) => desk.field("payNote", v)} max={LIMITS.payNote} error={pay.error} disabled={!!pay.why} placeholder="例如：現場繳給櫃台，或匯款到哪個帳戶" />
         </>
       ) : null}
-      {how === "free" ? <Hint>免費課程報名當下就通過，不用審核。</Hint> : how === "tba" ? <Hint>網站上會寫「費用還沒公布」，先不開放報名。</Hint> : <Hint>報名後由審核的人確認繳費，通過才能看。</Hint>}
+      {was === "published" && how !== "free" ? <Hint>現在已經能看的會員，之後一樣能看，不用報名；今天以後才加入的會員要報名。</Hint> : null}
+      {x.kind === "list" ? null : (
+        <View style={{ gap: sp(10) }}>
+          {how === "free" && !x.inviteOnly && !x.codeOn ? <SwitchRow label="一定要報名" sub="例如要先知道有幾個人來；報名當下就能看，不用審核" value={x.enrollOn} onChange={(v) => desk.field("enrollOn", v)} disabled={!!code.why} /> : null}
+          <SwitchRow label="開放邀請碼" sub="報名時多一格可以輸入邀請碼，輸入對了就直接開通，不用審核" value={x.codeOn} onChange={(v) => desk.field("codeOn", v)} disabled={!!code.why} />
+          {x.codeOn ? <Field label="邀請碼" value={x.inviteCode} onChange={(v) => desk.field("inviteCode", v.trim())} max={LIMITS.inviteCode} error={code.error} hint="沒有邀請碼的人也可以報名，要等審核" disabled={!!code.why} /> : null}
+        </View>
+      )}
+      {how === "free" ? <Hint>{x.inviteOnly || x.codeOn ? "沒有邀請碼的人報名，要等審核的人同意。" : x.enrollOn ? "符合身分和獎銜的人，報名當下就能看。" : "免費課程不用報名，符合身分和獎銜就能直接看。"}</Hint> : how === "tba" ? <Hint>網站上會寫「費用還沒公布」，先不開放報名。</Hint> : <Hint>報名後由審核的人確認繳費，通過才能看。</Hint>}
       {can.course && !desk.fresh ? (
         <>
           <SheetRow icon="ph-users-three-fill" title="名單" subtitle="報名或訂閱的人、匯出試算表" onPress={() => go(`/course/${desk.id}/roster`)} />

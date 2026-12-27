@@ -61,6 +61,8 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
   const assets = await buildStage({ minify, app: app === "real" ? built() : app });
   const events = [];
   const speeds = [];
+  /** tabs＝後台排的分類順序（測試時可以改）。 */
+  const out = { tabs: undefined };
   const s = await serve({
     port,
     async fetch(req) {
@@ -77,7 +79,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       }
       if (p.startsWith("/api/v3/session/")) return session(p);
       if (p === "/api/v3/demo/captions") return json(demoCaptions);
-      if (p === "/api/v3/reels/feed") return json(demoFeed(u.searchParams.get("tab") ?? "for", Number(u.searchParams.get("cursor") ?? 0), tinyOf, !member));
+      if (p === "/api/v3/reels/feed") return json(demoFeed(u.searchParams.get("tab") ?? "for", Number(u.searchParams.get("cursor") ?? 0), tinyOf, !member, out.tabs));
       if (p === "/api/v3/reels/events") return events.push(...(await req.json()).events), new Response(null, { status: 204 });
       if (p === "/api/v3/like") return json({ on: (await req.json()).on, n: 88 });
       if (p === "/api/v3/follow") return json({ on: (await req.json()).on, n: 1281 });
@@ -97,7 +99,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       const meta = { title: "寰宇行動大學", url: u.origin + p };
       if (wantsGuide(p, ua, req.headers.get("cookie"))) return packed(guidePage({ meta, assets, fest }), assets, "guide");
       if (p !== "/") return packed(framePage({ who, boot, assets, ua, tab: tabOf(p), meta: { ...meta, title: u.searchParams.get("title") ?? "如何開一場讀書會" }, unread: member ? 3 : 0, fest }), assets, "page", viewer?.id);
-      const feed = demoFeed("for", 0, tinyOf, !member);
+      const feed = demoFeed("for", 0, tinyOf, !member, out.tabs);
       const first = u.searchParams.get("first");
       if (first) feed.items.unshift(...feed.items.splice(feed.items.findIndex((e) => e.id === `r-${first}`), 1));
       const only = u.searchParams.get("only"); // ?only=y：只留 YouTube；m＝自己的影片、h＝串流
@@ -117,7 +119,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });
-  return { ...s, events, speeds, assets };
+  return Object.assign(out, s, { events, speeds, assets });
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--port");

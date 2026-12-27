@@ -49,7 +49,7 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     if (k && isListed(k.course)) add({ group: "block", key: id, title: k.title, also: [id], sub: k.course.title, from: { title: k.course.title, path: `${k.course.path}?block=${id}` }, course: k.course, block: k, shots: photos.map(ofRow) });
   }
   // 還沒分享過的人，照片不會說出任何一堂課。
-  const heard = (p: Person) => (g: CourseGate) => !p.lessons.length || p.lessons.some((l) => isListed(l.course) && g.course(l.course).see && g.lesson(l).see);
+  const heard = (p: Person) => (g: CourseGate) => !p.lessons.length || p.lessons.some((l) => isListed(l.course) && g.fits(l.course) && g.lesson(l).see);
   for (const p of cat.people.values()) add({ group: "person", sees: heard(p), key: p.id, title: p.name, also: [p.id], from: { title: p.name, path: p.code ? `/${p.code}` : `/person/${p.id}` }, shots: p.photos.flatMap((x) => plain(`p-${x.id}`, { src: pubUrl(x.key, x.ver) }, "")) });
   // 同一類裡網址名稱一樣的，後面的加 -2、-3（順序固定，每次算出來都一樣）。
   const used = new Set<string>();
@@ -66,7 +66,7 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
 /** 這個人看得到的：課程、系列照課程的規定；課程相簿要打得開那一門課。 */
 export function canSee(g: CourseGate, f: Folder): boolean {
   if (f.block) return g.block(f.block).open;
-  return f.sees ? f.sees(g) : !f.course || g.course(f.course).see;
+  return f.sees ? f.sees(g) : !f.course || g.fits(f.course);
 }
 export async function myFolders(c: Ctx): Promise<Folder[]> {
   const [list, g, set] = await Promise.all([foldersOf(c), c.gate(), c.settings("album")]);

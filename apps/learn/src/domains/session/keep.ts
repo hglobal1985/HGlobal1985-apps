@@ -12,6 +12,7 @@ import { busy, fail, redirect, setCookie } from "../../kernel/http.ts";
 import { row, run } from "../../kernel/db.ts";
 import { forgetSession, fromHere, loadSession, loginCookies, logoutCookies, sessionDeps, tokenOf } from "../../kernel/session.ts";
 import { type SkinFile, skinFile, type SkinId, type Viewer } from "../../shared.ts";
+import { stripOf } from "../../../../../packages/skins/strip.ts";
 
 const agent = (c: Ctx): string | null => c.req.headers.get("user-agent");
 /** 給會員中心記的裝置資料；home＝從主畫面的圖示打開的。 */
@@ -152,9 +153,9 @@ export async function openWithPass(c: Ctx): Promise<Response | null> {
   clean.searchParams.delete("t");
   return redirect(clean.pathname + clean.search);
 }
-/** 加到主畫面用的設定檔：把通行證放進圖示要打開的網址；過節時圖示換成那一款的。iPhone 只在網頁載入的當下讀這個檔。 */
+/** 加到主畫面用的設定檔：把通行證放進圖示要打開的網址；過節時圖示、最上面那一條的顏色換成那一款的。iPhone 只在網頁載入的當下讀這個檔。 */
 export function manifestWith(manifest: Record<string, unknown>, pass: string | null, skin: SkinId = "classic"): Record<string, unknown> {
   const icons = manifest.icons as { src: string }[] | undefined;
   const mine = (src: string): string => skinFile(skin, src.split("?")[0]!.slice(1) as SkinFile);
-  return { ...manifest, ...(pass && PASS.test(pass) ? { start_url: `/?t=${pass}` } : {}), ...(icons && skin !== "classic" ? { icons: icons.map((x) => ({ ...x, src: mine(x.src) })) } : {}) };
+  return { ...manifest, ...(manifest.theme_color ? { theme_color: stripOf(skin).light } : {}), ...(pass && PASS.test(pass) ? { start_url: `/?t=${pass}` } : {}), ...(icons && skin !== "classic" ? { icons: icons.map((x) => ({ ...x, src: mine(x.src) })) } : {}) };
 }

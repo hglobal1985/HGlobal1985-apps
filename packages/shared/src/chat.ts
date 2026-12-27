@@ -50,6 +50,8 @@ export type ChatRow = {
   pinned: boolean;
   /** 對方開了手機通知（頭像旁的鈴鐺）。 */
   bell: boolean;
+  /** 總部信箱才有：對方看過總部最新那一則了沒。 */
+  seen?: boolean;
   /** 在哪些分類裡：auto＝系統自動分的（不能移出）、own＝自己加的。 */
   auto: ChatOwnTab[];
   own: ChatOwnTab[];
@@ -221,7 +223,9 @@ export type BcRow = {
   /** 給誰：一行字（「新竹中心、台中中心；鑽石」）。 */
   to: string;
   total: number;
+  /** 看過幾位、已經放進幾位的聊天室、響了幾位的手機。 */
   readN: number;
+  putN: number;
   pushN: number;
   at: string;
   sendAt: string;

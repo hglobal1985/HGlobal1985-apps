@@ -36,7 +36,7 @@ export function demoMedia(o: Outside): Record<string, string> {
       const file = (n: number, name: string, mimeType: string) => ({ id: `demoDriveFile${String(n).padStart(4, "0")}`, name, mimeType, createdTime: `2026-${String((n % 12) + 1).padStart(2, "0")}-05T03:00:00Z`, size: String(n * 200_000 + 90_000) });
       const files = into.startsWith("demoSubFolder")
         ? [file(21, "舊的講義.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-        : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), { id: "demoSubFolder01", name: "以前的", mimeType: "application/vnd.google-apps.folder" }];
+        : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), file(7, "2026-11-17｜公告內容｜保養系列講義下載", "application/vnd.google-apps.document"), file(6, "產品介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), { id: "demoSubFolder01", name: "以前的", mimeType: "application/vnd.google-apps.folder" }];
       return json({ files });
     }
     if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/")) return json({ name: "示範雲端資料夾" });

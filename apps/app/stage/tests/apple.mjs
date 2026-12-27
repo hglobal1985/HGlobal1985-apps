@@ -69,9 +69,9 @@ async function apple(bad, slow = 300, late = false) {
   await ctx.addInitScript(() => {
     if (window !== top) return;
     window.ManagedMediaSource = class {};
-    let y = 0;
-    addEventListener("touchstart", (e) => (y = e.touches[0].clientY), true);
-    addEventListener("touchend", (e) => Math.abs(e.changedTouches[0].clientY - y) < 8 && document.querySelectorAll("iframe").forEach((f) => f.contentWindow.postMessage('{"event":"點了"}', "*")), true);
+    let [x, y] = [0, 0];
+    addEventListener("touchstart", (e) => ([x, y] = [e.touches[0].clientX, e.touches[0].clientY]), true);
+    addEventListener("touchend", (e) => Math.hypot(e.changedTouches[0].clientX - x, e.changedTouches[0].clientY - y) < 8 && document.querySelectorAll("iframe").forEach((f) => f.contentWindow.postMessage('{"event":"點了"}', "*")), true);
   });
   return open(`/?only=y${late ? "&late" : ""}`, { ctx });
 }
@@ -101,6 +101,25 @@ export async function appleChecks() {
       ok(await runs(p, 1500), `第 ${(await p.st()).i + 1} 支沒動`);
       ok(!(await p.st()).muted, `第 ${(await p.st()).i + 1} 支變靜音`);
     }
+    return p;
+  });
+  await check("蘋果的 YouTube：左右滑換分類，換過去、換回來都有聲音", async (ok) => {
+    const p = await apple({});
+    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
+    await p.tap();
+    await wait(400);
+    await p.swipe();
+    ok(await runs(p, 1500), "第 2 支沒動");
+    const was = await who(p);
+    // 示範的營養第一支不一定是 YouTube，所以只看有沒有變靜音；推薦那一支要真的在動
+    for (const [from, to, tab] of [[320, 80, "food"], [80, 320, "for"], [320, 80, "food"], [80, 320, "for"]]) {
+      await p.slide({ from, to });
+      ok(await p.until((t) => window.__stage.state().tab === t, 3000, tab), `沒有換到 ${tab}`);
+      ok(tab === "food" || (await runs(p, 2500)), `${tab} 沒動`);
+      ok(!(await p.st()).muted, `${tab} 變靜音`);
+      await wait(300);
+    }
+    ok((await who(p)) === was, "回來不是原本那一支");
     return p;
   });
   for (const what of ["不來", "卡死"])

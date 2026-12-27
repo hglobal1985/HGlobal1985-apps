@@ -24,7 +24,7 @@ const make = (s: Seed, i: number): Card => {
   const r = s.r ? rank(s.r) : null;
   const u = FAKE_UNITS.find((x) => x.id === s.u);
   const { r: _r, u: _u, ...rest } = s;
-  return { code: `TW${1000001 + i}`, avatar: null, kind: "partner", rank: r?.code ?? null, rankName: r?.name ?? null, rankLevel: r?.level ?? 0, badge: null, center: u ? { id: u.id, name: u.name } : null, system: "寰宇", titles: [], roles: [], founder: false, spouse: null, since: "2015-03-01", registered: true, state: "ok", ver: 1, ...rest };
+  return { code: `TW${1000001 + i}`, avatar: null, kind: "partner", rank: r?.code ?? null, rankName: r?.name ?? null, rankLevel: r?.level ?? 0, badge: null, center: u ? { id: u.id, name: u.name } : null, system: "寰宇", titles: [], roles: [], founder: false, spouse: null, since: "2015-03-01", joined: "2024-05-01", registered: true, state: "ok", ver: 1, ...rest };
 };
 export const FAKE_CARDS: Card[] = (
   [

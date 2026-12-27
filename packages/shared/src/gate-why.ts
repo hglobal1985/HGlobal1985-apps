@@ -2,7 +2,7 @@
  * 為什麼看不到：把 gate() 的每一關攤開來，一關一列寫出過不過、差在哪（後台「為什麼看不到」用）。
  * 能不能看只由 gate() 決定，這裡只負責說明；兩邊不一致時 tests/gate-why.test.ts 會失敗。
  */
-import { type Audience, audienceAllows, bandsOf, extraInside, type GateCourse, type GateFacts, type GateLesson, type GateWhy, HEAD_LABEL, presidentPass } from "./gate.ts";
+import { type Audience, audienceAllows, bandsOf, extraInside, keeps, type GateCourse, type GateFacts, type GateLesson, type GateWhy, HEAD_LABEL, presidentPass } from "./gate.ts";
 import { type MemberKind, type Viewer, isHq, KIND_LABEL, kindOf } from "./member.ts";
 
 export type WhyKey = "free" | "status" | "audience" | "scope" | "rank" | "enroll";
@@ -28,7 +28,7 @@ export function whyAudience(kind: MemberKind, c: GateCourse, l: GateLesson | nul
   return names.length ? `「${names.join("、")}」這張卡${how}` : "所屬的卡片沒有開";
 }
 
-type Who = Pick<Viewer, "kind" | "rankLevel" | "rankName" | "center" | "roles" | "founder">;
+type Who = Pick<Viewer, "kind" | "rankLevel" | "rankName" | "center" | "roles" | "founder" | "joined">;
 export function explainGate(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts, a: Audience, n: WhyNames, inside: ReadonlySet<string> | null = null): WhyRow[] {
   if (f.mine) return [{ key: "free", ok: true, title: "他自己上台的", say: "這一堂有他的分享，直接看得到，不用報名。" }];
   if (v?.founder) return [{ key: "free", ok: true, title: "寰宇創辦人", say: "每一堂都直接看得到，不用報名。" }];
@@ -50,8 +50,10 @@ export function explainGate(v: Who | null, c: GateCourse, l: GateLesson | null, 
     }
   }
   if (!c.needsEnroll) add("enroll", true, "報名", "這一堂不用報名。");
+  else if (manages) add("enroll", true, "報名", "他可以管理這一堂，不用報名。");
+  else if (keeps(v, c) && !f.enrolled) add("enroll", true, "報名", "這一堂改成收費以前他就加入了，照樣直接看。");
   else if (f.enrolled) add("enroll", true, "報名", "已經報名通過。");
-  else add("enroll", false, "報名", f.pending ? "他報名了，還在等審核，通過以後就打得開。" : "要先報名，他還沒有報名（管理的人也一樣要報名）。");
+  else add("enroll", false, "報名", f.pending ? "他報名了，還在等審核，通過以後就打得開。" : "要先報名，他還沒有報名。");
   return rows;
 }
 type Add = (key: WhyKey, ok: boolean, title: string, say: string) => void;

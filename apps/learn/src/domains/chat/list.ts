@@ -9,13 +9,12 @@ import { fail } from "../../kernel/http.ts";
 import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatTab, HQ_ID, isChatRole } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
 import { catchUp } from "./broadcast-in.ts";
+import { type Cast, type Line, LINE, boxRead, casts, dressBox } from "./hq-box.ts";
 import { helpers } from "./helpers.ts";
 import { secretaries, speaker } from "./hq.ts";
 import { LIST, type Relations, autoTabs, idsIn, ownTabs, peersOf, relationsOf } from "./people.ts";
 import { flag, tell } from "./reach.ts";
 
-export type Line = { conv_id: number | null; peer_sub: string; unread: number; last_at: string; last_text: string; last_mine: number; pinned_at: string | null };
-export const LINE = "conv_id, peer_sub, unread, last_at, last_text, last_mine, pinned_at";
 /** 還沒聊過的人。 */
 const blank = (id: string, at = ""): Line => ({ conv_id: null, peer_sub: id, unread: 0, last_at: at, last_text: "", last_mine: 0, pinned_at: null });
 
@@ -25,6 +24,7 @@ export async function rowsOf(b: Base, list: Line[], rel: Relations | null): Prom
   const [peers, bells] = await Promise.all([peersOf(b, ids), pushOn(b, ids.filter((x) => !isChatRole(x)))]);
   return list.map((r) => ({
     id: r.conv_id, peer: peers.get(r.peer_sub)!, text: r.last_text, mine: !!r.last_mine, at: r.last_at, unread: r.unread, pinned: !!r.pinned_at, bell: bells.has(r.peer_sub),
+    ...(r.seen === undefined ? {} : { seen: r.seen }),
     auto: rel ? autoTabs(rel, r.peer_sub) : [], own: rel ? ownTabs(rel, r.peer_sub) : [],
   }));
 }
@@ -77,16 +77,16 @@ async function tabPage(b: Base, me: string, rel: Relations, tab: Exclude<ChatTab
   const end = start + list.length;
   return { list, next: end < timed.length + rest.length ? String(end) : null };
 }
-/** 總部信箱：先排還沒讀的，再排讀過的（都是新的在前）；「r!」開頭的游標＝已經排到讀過的那一段。 */
-async function boxPage(b: Base, sort: ChatSort, after: string | null): Promise<Page> {
-  const one = async (s: ChatSort, at: string | null, size?: number) => cut((await talked(b, HQ_ID, s, at || null).all<Line>()).results, size);
-  if (sort !== "new") return one(sort, after);
+/** 總部信箱：寫來還沒看的在最上面，再來是每一位會員最新的那一則（hq-box.ts）；「r!」開頭的游標＝已經排到下面那一段。 */
+async function boxPage(b: Base, all: Cast[], sort: ChatSort, after: string | null): Promise<Page> {
+  const one = async (s: ChatSort, at: string | null) => cut((await talked(b, HQ_ID, s, at || null).all<Line>()).results);
+  if (sort === "unread" || sort === "old") return one(sort, after);
   const seen = after?.startsWith("r!") ? after.slice(2) : null;
-  const fresh: Page = seen === null ? await one("unread", after) : { list: [], next: null };
+  const fresh: Page = seen === null && sort === "new" ? await one("unread", after) : { list: [], next: null };
   const room = CHAT_PAGE - fresh.list.length;
   if (fresh.next || !room) return { list: fresh.list, next: fresh.next ?? "r!" };
-  const read = await one("read", seen, room);
-  return { list: [...fresh.list, ...read.list], next: read.next && `r!${read.next}` };
+  const rest = await boxRead(b, all, seen, room);
+  return { list: [...fresh.list, ...rest.list], next: rest.next && `r!${rest.next}` };
 }
 
 type Count = { id: string; n: number };
@@ -124,10 +124,11 @@ const unpinned = (list: Line[]): Line[] => list.filter((r) => !r.pinned_at);
 const pinsFor = (list: Line[], sort: ChatSort, ids: Set<string> | null): Line[] => list.filter((r) => (!ids || ids.has(r.peer_sub)) && (sort === "unread" ? r.unread > 0 : sort === "read" ? !r.unread : true));
 
 async function box(c: Ctx, v: string, sort: ChatSort, after: string | null): Promise<ChatHome> {
-  const [page, more] = await Promise.all([boxPage(c, sort, after), after === null ? c.chat.batch([st(c.chat, PINS, HQ_ID), st(c.chat, UNREAD, HQ_ID)]) : null]);
+  const all = await casts(c);
+  const [page, more] = await Promise.all([boxPage(c, all, sort, after), after === null ? c.chat.batch([st(c.chat, PINS, HQ_ID), st(c.chat, UNREAD, HQ_ID)]) : null]);
   const pins = more ? pinsFor(more[0]!.results as Line[], sort, null) : [];
-  const all = await rowsOf(c, [...pins, ...unpinned(page.list)], null);
-  return { v, items: all.slice(pins.length), next: page.next, ...(more ? { pins: all.slice(0, pins.length), unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
+  const items = await rowsOf(c, await dressBox(c, [...pins, ...unpinned(page.list)], sort === "old" ? [] : all), null);
+  return { v, items: items.slice(pins.length), next: page.next, ...(more ? { pins: items.slice(0, pins.length), unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
 }
 
 async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, after: string | null): Promise<ChatHome> {

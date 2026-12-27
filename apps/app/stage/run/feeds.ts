@@ -1,10 +1,13 @@
-/** 短影音的清單：快看完就先抓下一批、換分頁、重新推薦、讀不到自己再試。 */
+/** 短影音的清單：快看完就先抓下一批、換分類（每一類記得看到哪一支）、重新推薦、讀不到自己再試。 */
 import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
-import type { ReelEntry, ReelFeed, ReelTab } from "../../../../packages/shared/src/stage.ts";
-import { esc } from "../view/text.ts";
+import { type Reel, type ReelEntry, type ReelFeed, type ReelTab, REEL_TAB_NAMES } from "../../../../packages/shared/src/stage.ts";
+import { pageHtml } from "../view/stage.ts";
+import { esc, url } from "../view/text.ts";
 import { getFeed, Offline } from "./api.ts";
 import type { StageBoot } from "./boot.ts";
-import { $, cls } from "./dom.ts";
+import { $ } from "./dom.ts";
+import { row } from "./row.ts";
+import { type Kept, shelf } from "./shelf.ts";
 
 export type Feeds = {
   readonly items: ReelEntry[];
@@ -25,7 +28,19 @@ export type Feeds = {
   swap(i: number, j: number): void;
   /** 他是點分享的連結進來的：第一支不可以換人。 */
   asked(): boolean;
+  /** 換到這一類：以前看過的接著看，隔壁先準備好的馬上有。 */
   tab(t: ReelTab): Promise<void>;
+  /** 還沒換過去，上面先亮那一類。 */
+  lit(t: ReelTab): void;
+  beside(d: -1 | 1): ReelTab | undefined;
+  /** 換到那一類會先看到的那一頁（還沒抓到就先寫它的名字）。 */
+  look(t: ReelTab): string;
+  /** 那一類的第一批清單和封面先抓好。 */
+  ready(t: ReelTab): Promise<void>;
+  /** 那一類的內容不對了（例如剛訂閱了新的）：下次重新抓。 */
+  drop(t: ReelTab): void;
+  /** 收著的其他幾類裡的每一支。 */
+  aside(f: (r: Reel) => void): void;
   /** 回第一支、重新推薦。 */
   reload(): void;
   /** 換了人（剛登入、登出）：正在看的留著，後面悄悄換成這個人的。 */
@@ -41,9 +56,18 @@ const EMPTY: Record<ReelTab, [string, string]> = {
   food: NONE,
   beauty: NONE,
   tech: NONE,
+  biz: NONE,
+  give: NONE,
+  home: NONE,
+  cook: NONE,
+  demo: NONE,
 };
+/** 換分類多久還沒抓到才出現瓢蟲：很快就好的不要閃一隻出來。 */
+const BUG_MS = 350;
 
-export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void; /** 正在抓整批新的。 */ busy(on: boolean): void }): Feeds {
+type Blank = [title: string, hint: string, button: string];
+
+export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看到第幾秒。 */ sec(): number; changed(from: number): void; /** at＝接著看以前看到的那一支。 */ fresh(keep: boolean, at?: Kept): void; note(words: string): void; /** 正在抓整批新的。 */ busy(on: boolean): void }): Feeds {
   const root = $("#stage")!;
   /** 分享的那一支打不開：先說清楚，按了才放平常的推薦。 */
   let held: ReelFeed | null = boot.feed?.lost ? boot.feed : null;
@@ -56,37 +80,37 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
   let loading = false;
   let tries = 0;
   let timer = 0;
+  let slow = 0;
+  /** items 是哪一類的：剛換分類、還沒抓到時，和 tab 不一樣。 */
+  let of: ReelTab | null = tab;
+  const kept = shelf();
+  const top = row(root);
+  const going = new Map<ReelTab, Promise<void>>();
 
   /** 沒有影片可以放時，整頁寫清楚為什麼、可以按什麼。 */
-  const blank = (b?: [title: string, hint: string, button: string]) => {
+  const say = ([title, hint, button]: Blank) => `<div class="em${hint ? "" : " ld"}"><b>${esc(title)}</b>${hint ? `<p>${esc(hint)}</p>` : ""}${button ? `<button type="button" data-a="${button === "免費登入" ? "login" : "again"}">${esc(button)}</button>` : ""}</div>`;
+  const blank = (b?: Blank) => {
     $(".em", root)?.remove();
-    if (!b) return;
-    const e = document.createElement("div");
-    e.className = "em";
-    e.innerHTML = `<b>${esc(b[0])}</b><p>${esc(b[1])}</p>${b[2] ? `<button type="button" data-a="${b[2] === "免費登入" ? "login" : "again"}">${esc(b[2])}</button>` : ""}`;
-    $(".ar", root)!.append(e);
+    if (b) $(".ar", root)!.insertAdjacentHTML("beforeend", say(b));
   };
-  const mark = () => root.querySelectorAll<HTMLElement>(".tp [data-t]").forEach((b) => {
-    cls(b, "on", b.dataset.t === tab);
-    if (b.dataset.t === tab) b.setAttribute("aria-current", "true");
-    else b.removeAttribute("aria-current");
-  });
-  const put = (feed: ReelFeed, keep: boolean) => {
+  const none = (t: ReelTab): Blank => [EMPTY[t][0], EMPTY[t][1], boot.who === "guest" && t !== "for" ? "免費登入" : "再試一次"];
+  const put = (feed: ReelFeed, keep: boolean, at?: Kept) => {
     const cur = keep ? items[on.at()] : undefined;
     turn++;
     loading = false;
+    clearTimeout(slow);
     on.busy(false);
     tries = 0;
     clearTimeout(timer);
     on.note("");
     items = cur ? [cur, ...feed.items.filter((x) => x.id !== cur.id)] : feed.items;
     cursor = feed.cursor;
-    tab = feed.tab;
+    tab = of = feed.tab;
     loops = feed.loops ?? 1;
-    mark();
-    const guest = boot.who === "guest" && tab !== "for";
-    blank(items.length ? undefined : [EMPTY[tab][0], EMPTY[tab][1], guest ? "免費登入" : "再試一次"]);
-    on.fresh(!!cur);
+    if (feed.tabs) top.put(feed.tabs, tab);
+    else top.mark(tab, true);
+    blank(items.length ? undefined : none(tab));
+    on.fresh(!!cur, at);
   };
   const add = (feed: ReelFeed) => {
     const have = new Set(items.map((x) => x.id));
@@ -106,7 +130,9 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
   const first = async (t: ReelTab): Promise<void> => {
     const me = ++turn;
     loading = true;
-    on.busy(true);
+    clearTimeout(slow);
+    if (of === t) on.busy(true);
+    else slow = window.setTimeout(() => on.busy(true), BUG_MS);
     clearTimeout(timer);
     try {
       const f = await getFeed(t, { open: t === "for" ? open : "" });
@@ -116,9 +142,10 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     } catch (e) {
       if (me !== turn) return;
       loading = false;
+      clearTimeout(slow);
       on.busy(false);
       const words = e instanceof Offline ? OFFLINE_MSG : UPGRADING_MSG;
-      if (items.length && t === tab) on.note(words);
+      if (items.length) on.note(words);
       else blank([words, "會自己再試，不用一直按", "再試一次"]);
       timer = window.setTimeout(() => void first(t), AGAIN[Math.min(tries++, AGAIN.length - 1)]);
     }
@@ -131,6 +158,30 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       .then((f) => me === turn && add(f), () => undefined)
       .finally(() => me === turn && (loading = false));
   };
+  /** 換走以前，把現在這一類收起來。 */
+  const away = () => {
+    if (items.length && of) kept.put(of, { feed: { items, cursor, tab: of, loops }, i: on.at(), sec: on.sec(), seen: true });
+  };
+  const ready = (t: ReelTab): Promise<void> => {
+    if (kept.get(t) || t === of) return Promise.resolve();
+    const had = going.get(t);
+    if (had) return had;
+    const who = boot.me?.id;
+    const job = getFeed(t).then(
+      (feed) => {
+        // 抓到一半換了人、那一類已經打開了、後台剛好關掉那一類：不留。
+        if (t === of || feed.tab !== t || who !== boot.me?.id) return;
+        kept.put(t, { feed, i: 0, sec: 0, seen: false });
+        const one = feed.items[0];
+        const src = one && !("insert" in one) ? url(one.poster) : "";
+        if (src) Object.assign(new Image(), { fetchPriority: "low", src });
+      },
+      () => undefined,
+    ).finally(() => going.delete(t));
+    going.set(t, job);
+    return job;
+  };
+  top.mark(tab, false);
   addEventListener("online", () => !items.length && void first(tab));
   return {
     get items() {
@@ -152,10 +203,33 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     swap: (i, j) => void ([items[i], items[j]] = [items[j]!, items[i]!]),
     asked: () => !!open,
     async tab(t) {
+      if (t !== of) away();
+      const had = kept.take(t);
       tab = t;
-      mark();
-      await first(t);
+      if (had) return put(had.feed, false, had);
+      top.mark(t, true);
+      // 還沒抓到：先換成乾淨的一頁寫那一類的名字，不要停在上一類的影片。
+      const me = ++turn;
+      [items, cursor, of, loading, held] = [[], null, null, true, null];
+      blank([REEL_TAB_NAMES[t], "", ""]);
+      on.fresh(false);
+      // 滑的時候已經在抓了：等它，不要抓兩次。
+      await going.get(t);
+      if (me !== turn) return;
+      const got = kept.take(t);
+      if (got) put(got.feed, false);
+      else await first(t);
     },
+    lit: (t) => top.mark(t, true),
+    beside: (d) => top.beside(d),
+    look(t) {
+      const k = kept.get(t);
+      const e = k?.feed.items[k.i];
+      return e ? `<div class="dk">${pageHtml(e, 0)}</div>` : say(k ? none(t) : [REEL_TAB_NAMES[t], "", ""]);
+    },
+    ready,
+    drop: (t) => kept.drop(t),
+    aside: (f) => kept.each(f),
     reload() {
       const f = held;
       held = null;
@@ -163,12 +237,14 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       else void first(tab);
     },
     async renew() {
+      kept.drop();
       const me = ++turn;
       loading = true;
       const f = await getFeed(tab, { keep: items.length > 0 }).catch(() => null);
       if (me !== turn) return;
       loading = false;
       if (f) put(f, items.length > 0);
+      else if (!items.length) void first(tab);
     },
   };
 }

@@ -6,7 +6,7 @@ import { fail } from "../../kernel/http.ts";
 import { unitsList } from "../../kernel/org.ts";
 import { titleOf } from "../../../../../packages/shared/src/titles.ts";
 import { addDays, centerTitle, DEVICES, TOPS, type TopItem, type TopKind, type TopPage, twDay } from "../../shared.ts";
-import { brandPath, centerPath, coverOf, lessonPic, seriesPath } from "../catalog/index.ts";
+import { belongOf, brandPath, centerPath, coverOf, lessonPic, seriesPath } from "../catalog/index.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { periodOf } from "./page.ts";
 
@@ -77,7 +77,7 @@ async function namesOf(c: Ctx, list: readonly Raw[]): Promise<(x: Raw) => Show |
     switch (x.kind) {
       case "course": {
         const it = cat.courses.get(x.id);
-        return it ? { title: it.title, sub: it.series?.title || it.series?.name || "", path: it.path, pic: coverOf(it.art, it.series?.art ?? null)?.src ?? null } : null;
+        return it ? { title: it.title, sub: belongOf(it), path: it.path, pic: coverOf(it.art, it.series?.art ?? null)?.src ?? null } : null;
       }
       case "play":
       case "lesson":

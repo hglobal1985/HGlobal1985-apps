@@ -68,6 +68,13 @@ export function kindOfFile(name: string, mime = ""): { kind: FileKind; mime: str
   const kind: FileKind = /^image\//.test(mime) ? "image" : /^audio\//.test(mime) ? "audio" : /^video\//.test(mime) ? "video" : mime === "application/pdf" ? "pdf" : "file";
   return { kind, mime: /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : "application/octet-stream" };
 }
+/** 雲端硬碟裡的一個檔案：Google 自己的文件看種類，其他的看檔名；檔名沒有副檔名才看種類。 */
+export function kindOfDrive(name: string, mime: string): FileKind {
+  const own = /^application\/vnd\.google-apps\.(\w+)$/.exec(mime)?.[1];
+  if (own) return ({ document: "google_docs", presentation: "google_slides", spreadsheet: "google_sheets", form: "google_forms" } as Record<string, FileKind>)[own] ?? "file";
+  const { kind } = kindOfFile(name, mime);
+  return kind === "file" ? (Object.values(EXT).find((x) => x[1] === mime)?.[0] ?? "file") : kind;
+}
 
 // ───────────── 連結 ─────────────
 type Rule = { kind: FileKind; hosts?: string[]; /** 不含子網域。 */ exact?: string[]; path?: string; end?: string };

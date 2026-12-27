@@ -77,3 +77,17 @@ test("「今天」：會員自己新綁定的夫妻列兩個星期；確認過�
   assert.equal((await me.post(ok!.path, ok!.body)).status, 200);
   assert.equal(await now(), undefined);
 });
+
+test("編號一樣的兩位：卡片問「是夫妻／不是夫妻」，寫好綁定以後的編號；名字一樣的照舊問是不是同一個人", async () => {
+  const side = (id: string, name: string) => ({ id, name, avatar: null, code: null, registered: true, center: "示範一中心", rank: "金章", numbers: ["1234567"], joined: "" });
+  const w = await world({ id: { "dups/list": () => ({ list: [
+    { a: side("newbie", "王範例"), b: side("consumer", "李範例"), why: "會員編號一樣", at: "2026-12-01T00:00:00.000Z", codes: { a: "TW1234567-1", b: "TW1234567-2" } },
+    { a: side("partner", "陳範例"), b: side("outsider", "陳範例"), why: "本名一樣", at: "2026-12-01T00:00:00.000Z" },
+  ] }) } });
+  const { groups } = (await w.as("super").get("/todos")).body as { groups: { kind: string; label: string; items: { title: string; lines: string[]; buttons: { label: string; path: string; body: unknown }[] }[] }[] };
+  const mate = groups.find((g) => g.kind === "mate")!;
+  assert.equal(mate.label, "可能是夫妻");
+  assert.deepEqual(mate.items[0]!.lines, ["會員編號一樣：1234567", "王範例：會員・示範一中心・金章", "李範例：會員・示範一中心・金章", "綁定後對外的會員編號", "王範例　TW1234567-1", "李範例　TW1234567-2"]);
+  assert.deepEqual(mate.items[0]!.buttons.map((b) => [b.label, b.path]), [["是夫妻", "/id/couples/bind"], ["不是夫妻", "/id/dups/different"]]);
+  assert.deepEqual(groups.find((g) => g.kind === "dup")!.items.map((x) => x.buttons.map((b) => b.label)), [["不是同一個人"]]);
+});

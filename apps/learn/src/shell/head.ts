@@ -5,6 +5,7 @@
 import { TELEGRAM_BOOT } from "../../../../packages/server-shared/src/in-app-ua.ts";
 import type { SkinId } from "../../../../packages/shared/src/festival.ts";
 import { skinFile } from "../../../../packages/skins/plain.ts";
+import { stripCss, stripMeta, stripOf } from "../../../../packages/skins/strip.ts";
 import { HOME_NAME, SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import type { BootData, Meta, ShellAssets } from "./types.ts";
@@ -30,9 +31,11 @@ export type HeadOptions = { meta: Meta; /** 正在過節的那一款：桌面圖
 export function headHtml(o: HeadOptions): string {
   const { skin = "classic" } = o;
   const base = o.dark ? "html,body{background:#101512}" : "html,body{background:#F8F6EF}@media(prefers-color-scheme:dark){html,body{background:#121515}}";
-  return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="color-scheme" content="${o.dark ? "dark" : "light dark"}">${shareTags(o.meta, skin)}${o.hints ?? ""}<style>${base}html,body{position:fixed;inset:0;width:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#root{position:absolute;inset:0;display:flex}${o.css}</style><script>${TELEGRAM_BOOT}</script>${
+  // 手機最上面那一條和主選單同色：先寫現在這一款的，開頭小程式馬上照深淺色、他自己切換過的改對；沒有小程式的那一頁讓瀏覽器自己挑。
+  const top = o.plain ? stripMeta(skin) : `<meta name="theme-color" content="${stripOf(skin).light}">`;
+  return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="color-scheme" content="${o.dark ? "dark" : "light dark"}">${top}${shareTags(o.meta, skin)}${o.hints ?? ""}<style>${o.plain ? "" : stripCss("classic")}${base}html,body{position:fixed;inset:0;width:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#root{position:absolute;inset:0;display:flex}${o.css}</style><script>${TELEGRAM_BOOT}</script>${
     o.plain ? "" : `<script>${o.assets.head}</script>`
-  }<link rel="icon" type="image/png" sizes="32x32" href="${skinFile(skin, "favicon-32.png")}"><link rel="apple-touch-icon" sizes="180x180" href="${skinFile(skin, "apple-touch-icon.png")}"><meta name="theme-color" content="${o.dark ? "#101512" : "#0C603C"}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${HOME_NAME}"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">${o.end ?? ""}</head>`;
+  }<link rel="icon" type="image/png" sizes="32x32" href="${skinFile(skin, "favicon-32.png")}"><link rel="apple-touch-icon" sizes="180x180" href="${skinFile(skin, "apple-touch-icon.png")}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${HOME_NAME}"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">${o.end ?? ""}</head>`;
 }
 
 /** 資料放進網頁：放在不會執行的區塊裡，並且把 < 換掉，內容裡就算有 </script> 也跑不出去。 */

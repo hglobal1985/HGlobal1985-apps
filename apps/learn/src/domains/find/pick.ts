@@ -1,34 +1,47 @@
-/** 依分類、品牌、獎銜、職稱挑內容：一次只挑一種，網址可以分享。 */
+/** 依分類、品牌、獎銜、職稱、哪裡辦的挑內容：一次只挑一種，網址可以分享。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
-import { ranksOf } from "../../kernel/org.ts";
-import { PICK_KINDS, pickHref, type PickGroup, type PickKind, type PickPage, twDay } from "../../shared.ts";
+import { ranksOf, unitsList } from "../../kernel/org.ts";
+import { ALL_CENTERS, byHq, centersIn, centerTitle, HQ_UNIT, PICK_KINDS, pickHref, type PickGroup, type PickKind, type PickPage, twDay, type Unit } from "../../shared.ts";
 import { type Course, type CourseGate, type Lesson, courseCard, lessonRow } from "../catalog/index.ts";
 import { newest, pageOf } from "./brand.ts";
 import { shown } from "./heads.ts";
 
+/** 哪裡辦的：總部、全部教育中心，加上每一個主辦的中心。 */
+function placesOf(x: Course): string[] {
+  const centers = centersIn(x.hosts).map((h) => h.unit!);
+  return [...(byHq(x.hosts, x.guidanceUnit) ? [HQ_UNIT] : []), ...(centers.length ? [ALL_CENTERS, ...centers] : [])];
+}
+const BIG: Record<string, string> = { [HQ_UNIT]: "總部", [ALL_CENTERS]: "教育中心" };
 /** 這一筆教材屬於哪些：分類和品牌看課程和區塊，獎銜和職稱看分享的人。 */
 function valuesOf(kind: PickKind, l: Lesson): string[] {
+  if (kind === "place") return placesOf(l.course);
   if (kind === "cat") return [...l.course.cats, ...(l.block?.cats ?? [])];
   if (kind === "brand") return [...l.course.brands, ...(l.block?.brands ?? [])].map((b) => b.id);
   const who = l.people.filter((p) => p.role === "speaker");
   return kind === "rank" ? who.map((p) => p.rank).filter((r) => r && r !== "none") : who.flatMap((p) => p.title.split(/[、,，]/).map((t) => t.trim())).filter(Boolean);
 }
-const ofCourse = (kind: PickKind, x: Course, value: string): boolean => (kind === "cat" ? x.cats.includes(value) : kind === "brand" && x.brands.some((b) => b.id === value));
+const ofCourse = (kind: PickKind, x: Course, value: string): boolean => (kind === "place" ? placesOf(x).includes(value) : kind === "cat" ? x.cats.includes(value) : kind === "brand" && x.brands.some((b) => b.id === value));
 const lessonsOf = (g: CourseGate, list: readonly Course[]): Lesson[] => list.flatMap((x) => x.lessons).filter((l) => g.lesson(l).see);
+
+const placeName = (units: readonly Unit[], v: string): string => BIG[v] ?? centerTitle(units.find((u) => u.id === v)?.name ?? "");
 
 /** GET /find/picks：每一種有哪些可以挑、各有幾筆。 */
 export async function picks(c: Ctx): Promise<{ groups: PickGroup[] }> {
-  const [cat, g, ranks] = await Promise.all([c.catalog(), c.gate(), ranksOf(c)]);
-  const lessons = lessonsOf(g, shown(g, cat.list, twDay(c.ms)));
+  const [cat, g, ranks, units] = await Promise.all([c.catalog(), c.gate(), ranksOf(c), unitsList(c)]);
+  const list = shown(g, cat.list, twDay(c.ms));
+  const lessons = lessonsOf(g, list);
+  // 中心照會員中心的順序；總部、教育中心固定在最前面。
+  const at = new Map([...[...units].sort((a, b) => a.pos - b.pos).map((u) => u.id), ALL_CENTERS, HQ_UNIT].map((id, i) => [id, id === HQ_UNIT ? -2 : id === ALL_CENTERS ? -1 : i]));
   const level = new Map(ranks.map((r) => [r.code, r.level]));
   const groups = (Object.keys(PICK_KINDS) as PickKind[]).map((kind): PickGroup => {
     const n = new Map<string, number>();
-    for (const l of lessons) for (const v of new Set(valuesOf(kind, l))) n.set(v, (n.get(v) ?? 0) + 1);
-    const label = (v: string) => (kind === "brand" ? (cat.brands.get(v)?.name ?? "") : kind === "rank" ? g.rankName(v) : v);
+    // 哪裡辦的算課程：還沒有教材的活動也要找得到。
+    for (const of of kind === "place" ? list.map(placesOf) : lessons.map((l) => valuesOf(kind, l))) for (const v of new Set(of)) n.set(v, (n.get(v) ?? 0) + 1);
+    const label = (v: string) => (kind === "brand" ? (cat.brands.get(v)?.name ?? "") : kind === "rank" ? g.rankName(v) : kind === "place" ? placeName(units, v) : v);
     const items = [...n].map(([value, count]) => ({ value, label: label(value), n: count })).filter((x) => x.label);
     // 獎銜照階梯由高到低，其他的多的在前面。
-    return { kind, items: items.sort((a, b) => (kind === "rank" ? (level.get(b.value) ?? 0) - (level.get(a.value) ?? 0) : b.n - a.n || a.label.localeCompare(b.label, "zh-Hant"))) };
+    return { kind, items: items.sort((a, b) => (kind === "place" ? (at.get(a.value) ?? 999) - (at.get(b.value) ?? 999) : kind === "rank" ? (level.get(b.value) ?? 0) - (level.get(a.value) ?? 0) : b.n - a.n || a.label.localeCompare(b.label, "zh-Hant"))) };
   });
   return { groups: groups.filter((x) => x.items.length) };
 }
@@ -41,8 +54,8 @@ export async function pick(c: Ctx): Promise<PickPage> {
   const list = shown(g, cat.list, twDay(c.ms));
   const rows = newest(lessonsOf(g, list).filter((l) => valuesOf(kind, l).includes(value)));
   const { page, next } = pageOf(rows, c.q("after"));
-  const label = kind === "brand" ? (cat.brands.get(value)?.name ?? "") : kind === "rank" ? g.rankName(value) : value;
-  const courses = c.q("after") ? [] : list.filter((x) => ofCourse(kind, x, value)).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? "")).slice(0, 60).map((x) => courseCard(c, g, x));
+  const label = kind === "brand" ? (cat.brands.get(value)?.name ?? "") : kind === "rank" ? g.rankName(value) : kind === "place" ? placeName(await unitsList(c), value) : value;
+  const courses = c.q("after") ? [] : list.filter((x) => ofCourse(kind, x, value)).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? "")).slice(0, kind === "place" ? 300 : 60).map((x) => courseCard(c, g, x));
   const slug = cat.slugOf.get(`${kind}:${value}`);
   return { kind, value, label, path: slug ? `/${slug}` : pickHref(kind, value), courses, items: page.map((l) => lessonRow(g, l)), total: rows.length, next };
 }

@@ -117,8 +117,6 @@ export function shareNoOf(q: URLSearchParams): number | null {
 }
 /** 有字的留下，重複的只留第一個。 */
 const names = (list: readonly (string | null | undefined)[]): string[] => [...new Set(list.map((x) => (x ?? "").trim()).filter(Boolean))];
-/** 「未分類」不寫進分享文字。 */
-export const shareSeries = (series: string | null | undefined): string => (series && series !== "未分類" ? series : "");
 const say = (s: ShareTexts, first: string, url: string): string => `${first}\n\n${s.lead}\n${url}`;
 
 /** 分享的東西是哪一種：影片、短片用長度分，傳 video 就好。 */

@@ -23,7 +23,7 @@ export function See(p: Part) {
       <Topics {...p} />
       <Picks {...p} side="extra" />
       <Picks {...p} side="deny" />
-      <Button variant="secondary" fullWidth icon="list-outline" label={`${KIND_LABEL[p.kind]}看得到、看不到哪幾堂`} onPress={() => setList(true)} />
+      <Button variant="secondary" fullWidth icon="list-outline" label={`${KIND_LABEL[p.kind]}可以看、不能看哪幾堂`} onPress={() => setList(true)} />
       {list ? <CoursesSheet {...p} onClose={() => setList(false)} /> : null}
     </>
   );
@@ -32,7 +32,7 @@ function Heads(p: Part) {
   const rule = p.doc.audience[p.kind];
   const n = (h: string) => p.book.courses.filter((c) => c.head === h).length;
   return (
-    <FormBlock title="最上面的十列" hint="首頁和找課最上面的十個大標題。關掉的那一列，裡面的課也一起看不到。">
+    <FormBlock title="最上面的十列" hint="上架的課每個人在找課都看得到標題和封面，這一頁決定的是能不能打開來看。關掉的那一列，找課不會出現那個大標題，裡面的課也都打不開。">
       <View>
         {HEADS.map((h) => (
           <SwitchRow key={h} label={HEAD_LABEL[h]} sub={n(h) ? `${n(h)} 堂課` : undefined} value={rule.heads[h]} onChange={(v) => editRule(p, (r) => ({ heads: { ...r.heads, [h]: v } }))} />
@@ -49,7 +49,7 @@ function Bands(p: Part) {
   const news = p.kind === "partner" ? 0 : p.book.bands.filter((b) => isNewBand(rule, b.key)).length;
   const set = (list: BookBand[], v: boolean) => editRule(p, (r) => ({ bands: { ...r.bands, ...Object.fromEntries(list.map((b) => [b.key, v])) } }));
   return (
-    <FormBlock title="系列卡、品牌卡" hint={news ? `有 ${news} 張新的卡片還沒設定過，先當作看不到。` : "一張卡片裡的課，一起決定看不看得到。"}>
+    <FormBlock title="系列卡、品牌卡" hint={news ? `有 ${news} 張新的卡片還沒設定過，先當作不能看。` : "一張卡片裡的課，一起決定能不能打開來看。"}>
       <Field kind="search" value={q} onChange={setQ} placeholder="找系列、品牌" />
       <View>
         {(Object.keys(GROUP) as CourseHead[]).map((h) => {
@@ -57,9 +57,9 @@ function Bands(p: Part) {
           if (!list.length) return null;
           const on = list.filter((b) => bandOn(p.kind, rule, b.key)).length;
           return (
-            <Fold key={`${h}${q ? "q" : ""}`} title={GROUP[h]} sub={`看得到 ${on}／${list.length}`} defaultOpen={!!q}>
+            <Fold key={`${h}${q ? "q" : ""}`} title={GROUP[h]} sub={`可以看 ${on}／${list.length}`} defaultOpen={!!q}>
               <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-                <Button size="small" variant="ghost" label={on === list.length ? "全部看不到" : "全部看得到"} onPress={() => set(list, on !== list.length)} />
+                <Button size="small" variant="ghost" label={on === list.length ? "全部不能看" : "全部可以看"} onPress={() => set(list, on !== list.length)} />
               </View>
               {list.map((b) => (
                 <SwitchRow key={b.key} label={b.title} sub={[`${b.n} 堂課`, p.kind !== "partner" && isNewBand(rule, b.key) ? "新的，還沒設定" : ""].filter(Boolean).join("・")} value={bandOn(p.kind, rule, b.key)} onChange={(v) => set([b], v)} />
@@ -77,7 +77,7 @@ function Topics(p: Part) {
   const [open, setOpen] = useState<Topic | "new" | null>(null);
   const n = useMemo(() => topicVideos(p.book, p.doc.topics), [p.book, p.doc.topics]);
   return (
-    <FormBlock title="內容種類" hint="用標籤把影片分成幾種。關掉的那一種，不管放在哪一張卡片裡都看不到。">
+    <FormBlock title="內容種類" hint="用標籤把影片分成幾種。關掉的那一種，不管放在哪一張卡片裡都打不開。">
       <View>
         {p.doc.topics.groups.map((g) => (
           <View key={g.id} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: sz(56) }}>

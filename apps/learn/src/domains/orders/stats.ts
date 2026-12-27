@@ -3,6 +3,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
 import { type RegStats, centerTitle, iso, twDay, viaLabel } from "../../shared.ts";
+import { groupOf } from "../catalog/where.ts";
 import type { OrderRow } from "./data.ts";
 
 type Row = Pick<OrderRow, "member_id" | "course_id" | "title" | "state" | "via" | "need" | "unit_id" | "unit_name" | "at">;
@@ -23,9 +24,9 @@ export async function regStats(c: Ctx): Promise<RegStats> {
   const now = new Date(c.ms + H8);
   const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months + 1, 1);
   const [cat, units, got] = await Promise.all([c.catalog(), unitsList(c), rows<Row>(c.db, "SELECT member_id, course_id, title, state, via, need, unit_id, unit_name, at FROM orders WHERE at >= ? ORDER BY at LIMIT 50000", iso(start - H8))]);
-  const seriesOf = (r: Row) => cat.courses.get(r.course_id)?.series ?? null;
+  const group = (r: Row) => groupOf(cat.courses.get(r.course_id));
   const [unit, series] = [c.q("unit"), c.q("series")];
-  const list = got.filter((r) => (!unit || r.unit_id === unit) && (!series || seriesOf(r)?.id === series));
+  const list = got.filter((r) => (!unit || r.unit_id === unit) && (!series || group(r).key === series));
   const count = (f: (r: Row) => boolean) => list.filter(f).length;
   const big = <T extends { n: number }>(a: T[]): T[] => a.sort((x, y) => y.n - x.n);
   const at = (r: Row) => new Date(Date.parse(r.at) + H8);
@@ -50,7 +51,7 @@ export async function regStats(c: Ctx): Promise<RegStats> {
     courses: big(
       tally(list, (r) => r.course_id, (r) => ({ id: r.course_id, title: cat.courses.get(r.course_id)?.title ?? r.title, path: cat.courses.get(r.course_id)?.path ?? null, n: 0, ok: 0, pending: 0 }), (t, r) => void (t.n++, (t.ok += Number(r.state === "ok")), (t.pending += Number(r.state === "pending")))),
     ).slice(0, 100),
-    series: big(tally(list, (r) => seriesOf(r)?.id ?? "", (r) => ({ id: seriesOf(r)?.id ?? null, name: seriesOf(r)?.name ?? "沒有系列", n: 0 }), (t) => void t.n++)),
+    series: big(tally(list, (r) => group(r).key, (r) => ({ id: group(r).key || null, name: group(r).name, n: 0 }), (t) => void t.n++)),
     ways: big(tally(list, (r) => viaLabel(r.via, r.need === 1), (r) => ({ label: viaLabel(r.via, r.need === 1), n: 0 }), (t) => void t.n++)),
     weekdays, hours,
   };

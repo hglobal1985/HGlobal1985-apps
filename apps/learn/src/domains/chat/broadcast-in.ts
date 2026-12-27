@@ -16,8 +16,8 @@ import { openConv } from "./talk.ts";
 
 /** 內容的一則：p＝第幾段，0 是文字那一則（修改只換它）。 */
 export type BcMsg = { kind: string; body: string; ref?: string; p: number };
-export type BcData = { id: number; by_sub: string; sender: string; parts_json: string; filter_json: string; everyone: number; state: "sched" | "live" | "erased" | "off"; rev: number; total: number; push_n: number; read_n: number; created_at: string; send_at: string; live_at: string | null; edited_at: string | null; hidden: number; sweep_left: number };
-export const BC = "id, by_sub, sender, parts_json, filter_json, everyone, state, rev, total, push_n, read_n, created_at, send_at, live_at, edited_at, hidden, sweep_left";
+export type BcData = { id: number; by_sub: string; sender: string; parts_json: string; filter_json: string; everyone: number; state: "sched" | "live" | "erased" | "off"; rev: number; total: number; push_n: number; read_n: number; put_n: number; created_at: string; send_at: string; live_at: string | null; edited_at: string | null; hidden: number; sweep_left: number };
+export const BC = "id, by_sub, sender, parts_json, filter_json, everyone, state, rev, total, push_n, read_n, put_n, created_at, send_at, live_at, edited_at, hidden, sweep_left";
 export const NEXT_REV = "(SELECT COALESCE(MAX(rev), 0) + 1 FROM chat_broadcasts)";
 export const msgsOf = (x: Pick<BcData, "parts_json">): BcMsg[] => parse<BcMsg[]>(x.parts_json, []);
 
@@ -33,11 +33,15 @@ async function head(b: Base): Promise<{ rev: number; due: string | null }> {
   return v;
 }
 
+/** 發了、改了、收回了：總部信箱每一列顯示的那一則跟著變，告訴正在看的秘書。 */
+export const boxNew = (b: Base): Promise<unknown> => tell(b, HQ_ID);
+
 /** 預約的時間到了：正式發出。同時好幾個人碰到也只會成功一次，成功的那一次負責響手機。 */
 export async function goLive(b: Base, id: number): Promise<boolean> {
   const now = iso();
   if (!(await run(b.chat, `UPDATE chat_broadcasts SET state = 'live', live_at = ?2, rev = ${NEXT_REV} WHERE id = ?1 AND state = 'sched' AND send_at <= ?2`, id, now))) return false;
   newHead(b);
+  b.after(boxNew(b), "總部信箱");
   await enqueue(b, { kind: "chat.bc.push", key: `bc${id}`, payload: { id } });
   return true;
 }
@@ -54,6 +58,7 @@ async function deliver(b: Base, x: BcData, member: string): Promise<boolean> {
       setRow(b, conv, member, { seq: last.seq, at: last.at, text, mine: false }, r.unread[member] ?? 0),
       // 發的人這一邊：本來就有往來的才更新，沒聊過的不可以因為群發就排進他的清單。
       st(b.chat, "UPDATE chat_members SET last_text = CASE WHEN last_at <> '' THEN ?4 ELSE last_text END, last_mine = CASE WHEN last_at <> '' THEN 1 ELSE last_mine END, last_seq = ?3, read_seq = CASE WHEN unread = 0 THEN ?3 ELSE read_seq END WHERE sub = ?1 AND conv_id = ?2 AND last_seq <= ?3", x.sender, conv, last.seq, text),
+      ...(r.added.length ? [st(b.chat, "UPDATE chat_broadcasts SET put_n = put_n + 1 WHERE id = ?", x.id)] : []),
     ]);
   }
   return !!(r.added.length || r.edited);
@@ -94,7 +99,7 @@ export async function catchUp(b: Base, member: string): Promise<boolean> {
     const mine = new Set((await rows<{ bc: number }>(b.chat, "SELECT bc FROM chat_bc_to WHERE sub = ? AND bc IN (SELECT value FROM json_each(?))", member, JSON.stringify(list.filter((x) => !x.everyone).map((x) => x.id)))).map((r) => r.bc));
     let stuck = 0;
     for (const x of list) {
-      if (x.by_sub === member || x.sender === member) continue; // 發的人自己不收
+      if (x.sender === member) continue; // 用自己的身分發的：自己和自己沒有聊天室。用總部身分發的，按下去的那位和大家一樣收得到。
       try {
         changed = (await one(b, x, member, !!x.everyone || mine.has(x.id))) || changed;
       } catch (e) {

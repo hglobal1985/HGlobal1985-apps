@@ -48,13 +48,13 @@ export const ME_ROUTES: Routes = {
   }),
   "me/shown": me((c) => save(c, { shown: obj(c.body.shown) }, "me.shown")),
   "me/numbers": me((c) => save(c, { numbers: c.body.numbers, numberUnknown: c.body.unknown, couple: c.body.couple }, "me.numbers")),
-  /** 夫妻：解除、共用獎銜或各自維持、誰排前面、寫在一起的簡稱。 */
+  /** 夫妻：解除、共用獎銜或各自維持、誰排前面、寫在一起的簡稱、誰是 -1。 */
   "me/couple": me(async (c) => {
     const x = await mustPerson(c, c.me.id);
     const mate = x.mate ? await mustPerson(c, x.mate.id) : fail(409, "not_coupled", "沒有綁定夫妻");
     const w = new Work(c, c.body.end === true ? "me.uncouple" : "me.couple.set", self(c));
     if (c.body.end === true) await unbindWork(w, x, mate);
-    else setCouple(w, await placeBook(c), x, mate, { mode: c.body.mode, first: c.body.first, label: c.body.label });
+    else await setCouple(w, await placeBook(c), x, mate, { mode: c.body.mode, first: c.body.first, label: c.body.label, one: c.body.one });
     return saved(c, await w.save());
   }),
   /** 復原自己剛剛做的那一次（五秒內可以按；改別人的資料、審核也一樣）。 */

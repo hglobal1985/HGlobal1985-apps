@@ -57,7 +57,7 @@ export type LifeChart = {
   sub_lines: [number, number][];
 };
 export type Life = { zodiac: string | null; chart: LifeChart | null };
-export type CoupleView = { id: string; name: string; avatar: string | null; registered: boolean; since: string | null; mode: "shared" | "separate"; first: string | null; label: string | null; short: string | null } | null;
+export type CoupleView = { id: string; name: string; avatar: string | null; registered: boolean; since: string | null; mode: "shared" | "separate"; first: string | null; label: string | null; short: string | null; /** 兩個人對外的會員編號（TW…-1、TW…-2）；還沒分開的是 null。 */ codes?: { me: string; mate: string } | null } | null;
 export type ProfileRole = { role: RoleCode; unit: string | null; unitName: string | null };
 /** 本人（和後台）看的整份資料。 */
 export type ProfileView = {
@@ -110,7 +110,9 @@ export type Review = {
 export type Decided = { id: string; member: Named; field: string; to: string; ok: boolean | null; by: string | null; at: string; /** 什麼時候送的（看更早的用這個當 before）。 */ asked: string; why: string | null };
 /** 像同一個人的兩個。 */
 export type DupSide = Named & { avatar: string | null; code: string | null; registered: boolean; center: string | null; rank: string | null; numbers: string[]; joined: string };
-export type Dup = { a: DupSide; b: DupSide; why: string; at: string };
+export type Dup = { a: DupSide; b: DupSide; why: string; at: string; /** 編號一樣的：綁成夫妻以後，兩個人對外的編號。 */ codes?: { a: string; b: string } };
+/** 編號一樣的多半是夫妻（杜杜龍 2026-12-27）：問「是夫妻／不是夫妻」，不是問同一個人。 */
+export const SAME_NUMBER = "會員編號一樣";
 /** 請人幫我接回來。guess＝名字一樣的人；opened＝等不及先開了新帳號，要用「合併」把兩個合起來。 */
 export type Claim = { id: string; provider: string; name: string; note: string | null; email: string | null; at: string; guess: Named[]; opened: Named | null };
 /** 上手欄的名字還不知道是哪一位。 */
@@ -141,7 +143,7 @@ export type PersonOne = {
 };
 /** next 拿去當 after；總數只有第一頁給。 */
 export type PersonPage = { list: PersonRow[]; next: string | null; total: number | null };
-export type CoupleHalf = Named & { display: string; short: string | null; avatar: string | null; registered: boolean; rank: string | null; center: string | null };
+export type CoupleHalf = Named & { display: string; short: string | null; avatar: string | null; registered: boolean; rank: string | null; center: string | null; /** 對外的會員編號。 */ code?: string | null };
 export type Couple = { id: string; people: CoupleHalf[]; label: string | null; custom: string | null; first: string | null; mode: "shared" | "separate"; rank: string | null; at: string; by: "member" | "staff" | "move" | null };
 export type RoleHolder = Named & { avatar: string | null; center: string | null; off: boolean; roles: { role: RoleCode; label: string; unit: string | null; unitName: string | null; at: string; by: string | null }[] };
 export type HelpScope = "center" | "platinum" | "diamond" | "meeting" | "member";

@@ -1,10 +1,11 @@
-/** 短影音設定：一支播多久、隔幾支插一頁、不要重複、推薦怎麼算。 */
+/** 短影音設定：一支播多久、隔幾支插一頁、不要重複、上面那一排分類、推薦怎麼算。 */
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { FormBlock, Fold, ListRow, Stepper, SwitchRow } from "@kit/ui";
 import { REEL_LIMITS, type ReelRules } from "@shared/settings/watch.ts";
 import { SettingPage } from "../setting/page.tsx";
 import { type Group, MAIN, MORE } from "./rules.ts";
+import { TabOrder } from "./tab-order.tsx";
 import { TopicWords } from "./topic-words.tsx";
 
 type Change = (patch: Partial<ReelRules>) => void;
@@ -20,6 +21,7 @@ export default function ReelsSettingPage() {
               {g.key === "mix" ? <SwitchRow label="四大專區輪流出現" sub={v.zoneRotate ? "寰宇課程、教育中心、安麗官方、品牌館輪流播" : "不輪流，只照推薦的順序"} value={v.zoneRotate} onChange={(zoneRotate) => set({ zoneRotate })} /> : null}
             </FormBlock>
           ))}
+          <TabOrder rows={v.tabs} set={(tabs) => set({ tabs })} />
           <TopicWords value={v.topics} set={(topics) => set({ topics })} />
           <FormBlock title="推薦怎麼算" hint="平常不用動">
             {MORE.map((g) => (

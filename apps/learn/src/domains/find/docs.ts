@@ -3,9 +3,10 @@
  * 從記憶體裡的目錄做出來，目錄沒變就用上次做好的；讀它不花資料庫。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type FoundKind, type RecipeCard, type Unit, isListed } from "../../shared.ts";
+import { type FoundKind, type RecipeCard, type Unit, centersIn, isListed } from "../../shared.ts";
 import { type Folder, type Shot, foldersOf } from "../albums/book.ts";
 import type { Attach, Brand, Catalog, Course, Lesson, Person, Series } from "../catalog/index.ts";
+import { belongOf, seriesOf } from "../catalog/where.ts";
 import { type CenterBook, bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
 import { recipesOn } from "../recipes/data.ts";
 import { soundsOf } from "./sound.ts";
@@ -54,9 +55,9 @@ function fromCatalog(cat: Catalog, rank: Rank): Doc[] {
   const cats = (b: { cats: string[]; brands: Brand[] }) => [...b.cats, ...b.brands.map((x) => x.name)];
   for (const x of cat.list) {
     if (!isListed(x)) continue;
-    const where = [x.series?.title, x.series?.name, ...x.hosts.map((h) => h.name), x.guidanceUnit, ...cats(x), x.place, ...dayForms(x.starts), ...dayForms(x.ends)];
+    const where = [belongOf(x), seriesOf(x)?.name, centersIn(x.hosts).length ? "教育中心" : "", ...x.hosts.map((h) => h.name), x.guidanceUnit, ...cats(x), x.place, ...dayForms(x.starts), ...dayForms(x.ends)];
     const lead = x.lead?.people.map((p) => p.person.name) ?? [];
-    out.push(doc({ kind: "course", x }, x.id, [x.title, x.series?.title || x.series?.name, ...lead], [...where, x.about.slice(0, 200), x.art.edm ? "EDM 海報" : ""], x.starts ?? x.createdAt.slice(0, 10), x.kind === "list"));
+    out.push(doc({ kind: "course", x }, x.id, [x.title, seriesOf(x) && belongOf(x), ...lead], [...where, x.about.slice(0, 200), x.art.edm ? "EDM 海報" : ""], x.starts ?? x.createdAt.slice(0, 10), x.kind === "list"));
     for (const l of x.lessons) {
       // 分享人只看這一堂自己的：不然搜一個名字，會把整門課都當成他的。
       const who = l.people.flatMap((p) => [p.person.name, rank(p.rank), p.title]);

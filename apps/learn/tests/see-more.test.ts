@@ -72,18 +72,16 @@ test("每週學習報告：最新上架、看到一半的，只列他自己看�
   assert.deepEqual(asConsumer.site.newCourses.map((x) => x.title).sort(), ["記號外題pay", "記號外題rank"], "後台預覽照選的身分");
 });
 
-test("中心有幾門課、幾支影片：看不到的不算進去", async () => {
+test("中心有幾門課、幾支影片：看不到的不算進去；上架的每個人都看得到", async () => {
   const sub = async (who: string) => (await w.as(who).get(`/search/more?q=${encodeURIComponent("示範三")}&kind=center`)).body.items.map((x: { sub: string }) => x.sub).join();
   assert.equal(await sub("super"), "5 門課程");
-  assert.equal(await sub("partner"), "3 門課程", "只有經營者看得到的、鎖獎銜的、要報名的");
+  assert.equal(await sub("partner"), "4 門課程", "上架的都算，私密連結的不算");
 });
 
 test("照意思找：每一筆都很像的時候，也只列出他看得到的", async () => {
   const near = async (who: string) => (await w.as(who).get(`/search/deep?q=${encodeURIComponent("記號外題")}&all=1`)).body.near.filter((x: { kind: string; title: string }) => x.kind === "course" && x.title.startsWith("記號外題")).map((x: { title: string }) => x.title.slice(4)).sort();
   assert.deepEqual(await near("super"), ["hid", "pay", "rank", "team"], "總部");
-  assert.deepEqual(await near("partner"), ["pay", "rank", "team"]);
-  assert.deepEqual(await near("consumer"), ["pay", "rank"]);
-  assert.deepEqual(await near("guest"), ["pay", "rank"]);
+  for (const x of ["partner", "consumer", "guest"]) assert.deepEqual(await near(x), ["hid", "pay", "rank", "team"], "上架的每個人都找得到；草稿、封存、私密連結的不行");
 });
 
 test("私密連結的課：拿到連結的會員看得到區塊裡的照片，沒登入的不行；沒有開放的都不行", async () => {

@@ -22,13 +22,13 @@ export default function CoursesSheet({ onClose, ...p }: Part & { onClose: () => 
   };
   return (
     <BottomSheet title={KIND_LABEL[p.kind]} subtitle="改了要按發布才會生效" tall onClose={onClose}>
-      <SegmentTabs options={[{ key: "yes", label: "看得到", count: seen.size }, { key: "no", label: "看不到", count: all.length - seen.size }]} value={tab} onChange={setTab} />
+      <SegmentTabs options={[{ key: "yes", label: "可以看", count: seen.size }, { key: "no", label: "還不能看", count: all.length - seen.size }]} value={tab} onChange={setTab} />
       <Field kind="search" value={q} onChange={setQ} placeholder="找課名" />
       <List
         items={list}
         keyOf={({ c }) => c.id}
         rowHeight={68}
-        empty={<EmptyState compact icon="search" title={tab === "yes" ? "沒有看得到的課" : "全部都看得到"} />}
+        empty={<EmptyState compact icon="search" title={tab === "yes" ? "沒有可以看的課" : "全部都可以看"} />}
         render={({ c, i }) => (
           <ListRow
             title={c.title}

@@ -29,9 +29,9 @@ test("主推：只能挑自己的清單、報名過或學過的課；要私密�
   const saved = await save("partner", { lists: [b, a, other, a], courses: ["c-hg", "c-brand", "c-link", "c-good"] });
   assert.deepEqual(ids(saved), { lists: [b, a], courses: ["c-hg", "c-good"] });
   assert.deepEqual(ids(await mine("partner")), { lists: [b, a], courses: ["c-hg", "c-good"] });
-  // 別人看：空的清單不列、寰宇夥伴限定的課訪客看不到
+  // 別人看：空的清單不列；上架的課每個人都看得到標題
   assert.deepEqual(ids(await seen("super", "partner")), { lists: [a], courses: ["c-hg", "c-good"] });
-  assert.deepEqual(ids(await seen(null, "partner")), { lists: [a], courses: ["c-good"] });
+  assert.deepEqual(ids(await seen(null, "partner")), { lists: [a], courses: ["c-hg", "c-good"] });
   assert.match((await seen(null, "partner")).lists[0]!.path!, /^\/TW\d+/);
   // 課下架了：不出現，也不會壞
   w.env.DB.raw.exec("UPDATE courses SET status = 'archived' WHERE id = 'c-good'; UPDATE versions SET n = n + 1");

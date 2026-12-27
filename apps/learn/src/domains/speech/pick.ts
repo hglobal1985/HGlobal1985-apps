@@ -2,6 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import type { Lesson } from "../catalog/types.ts";
+import { belongOf, groupOf } from "../catalog/where.ts";
 import { PART, lessonsBySrc, neededParts } from "./src.ts";
 import type { Row } from "./store.ts";
 
@@ -16,9 +17,9 @@ export function minutesOf(using: readonly Lesson[] | undefined, r: Pick<Row, "pa
 /** 這一筆教材算在哪一組（系列、中心、課程）。 */
 export const keysOf = (l: Lesson, by: string): { id: string; title: string; sub: string; path: string }[] => {
   const k = l.course;
-  if (by === "series") return k.series ? [{ id: k.series.id, title: k.series.name, sub: "", path: "" }] : [];
+  if (by === "series") return ((g) => [{ id: g.key || "none", title: g.name, sub: "", path: "" }])(groupOf(k));
   if (by === "center") return k.hosts.flatMap((h) => (h.unit ? [{ id: h.unit, title: h.name, sub: "", path: "" }] : []));
-  return [{ id: k.id, title: k.title, sub: k.series?.name ?? "", path: k.path }];
+  return [{ id: k.id, title: k.title, sub: belongOf(k), path: k.path }];
 };
 export type Wanted = { src?: unknown; by?: unknown; id?: unknown; all?: unknown };
 /** 選到哪幾支：直接給來源，或「這個系列、這門課、這個中心」，或全部。 */

@@ -31,7 +31,10 @@ export type CourseCard = {
   /** 直式海報（報名用的 EDM）。 */
   edm: Pic | null;
   tint: string;
+  /** 還沒歸到系列的是 null；中心辦的另外寫在 place。 */
   series: { id: string; name: string } | null;
+  /** 沒有系列、中心辦的：「教育中心・○○中心」和那個中心的頁。 */
+  place?: { name: string; path: string };
   brands: { id: string; name: string }[];
   cats: string[];
   hosts: { unit: string | null; name: string }[];
@@ -51,6 +54,8 @@ export type CourseCard = {
   needsEnroll: boolean;
   needsReview: boolean;
   inviteOnly: boolean;
+  /** 有開邀請碼：報名按鈕旁邊多一顆「輸入邀請碼」。 */
+  codeOn?: boolean;
   scope: ViewScope;
   /** 獎銜限制；null＝不限。 */
   rank: { code: string; name: string } | null;

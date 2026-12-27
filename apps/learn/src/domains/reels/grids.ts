@@ -65,7 +65,7 @@ const fromOf = (c: Course): From => ({ zone: zoneOf(c), series: c.series?.id ?? 
 export async function pickGrid(c: Ctx, g: CourseGate, id: string, rand: () => number): Promise<Grid | null> {
   const [cat, topics, lists] = await Promise.all([c.catalog(), c.settings("topics"), publicLists(c)]);
   const kind = c.viewer?.kind ?? "outsider";
-  const courses = cat.list.filter((x) => isListed(x) && !blockedBy(topics, kind, courseTags(x)) && g.course(x).see);
+  const courses = cat.list.filter((x) => isListed(x) && !blockedBy(topics, kind, courseTags(x)) && g.fits(x));
   const series = shuffled([...new Set(courses.map((x) => x.series).filter((x): x is Series => !!x))], rand).slice(0, 6);
   const picks: Idea[][] = [
     series.map((s) => {

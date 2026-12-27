@@ -70,7 +70,7 @@ export async function listenMore(c: Ctx): Promise<ListenMore> {
   const fresh: Heard[] = [];
   for (const x of w.cat.list) {
     if (fresh.length >= SOME) break;
-    if (w.g.course(x).see) fresh.push(...whole(w, x).filter((h) => h.dark).slice(0, 2));
+    if (w.g.course(x).see && w.g.fits(x)) fresh.push(...whole(w, x).filter((h) => h.dark).slice(0, 2));
   }
   const mine = new Set(resume.map((x) => x.tile.id));
   return { resume: resume.slice(0, SOME), fresh: fresh.filter((x) => !mine.has(x.tile.id)).slice(0, SOME) };

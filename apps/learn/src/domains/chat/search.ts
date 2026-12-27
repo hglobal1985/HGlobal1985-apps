@@ -3,8 +3,9 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { likeText, rows } from "../../kernel/db.ts";
 import type { ChatSearch } from "../../shared.ts";
 import { catchUp } from "./broadcast-in.ts";
+import { LINE, type Line } from "./hq-box.ts";
 import { speaker } from "./hq.ts";
-import { LINE, type Line, rowsOf } from "./list.ts";
+import { rowsOf } from "./list.ts";
 import { LIST, idsIn, peerOf, peersOf, relationsOf } from "./people.ts";
 import { room } from "./reach.ts";
 

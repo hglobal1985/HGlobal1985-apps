@@ -1,5 +1,5 @@
 /**
- * 手勢：上下滑、點一下、連點兩下、長按。只回報發生什麼事，不決定要做什麼。
+ * 手勢：上下滑、左右滑、點一下、連點兩下、長按。只回報發生什麼事，不決定要做什麼。
  * 從按鈕上開始滑也算滑動（那一下就不算按到按鈕）。滑鼠也能拖。
  */
 import { now } from "./env.ts";
@@ -12,6 +12,8 @@ export type Gesture = {
   start(): boolean;
   move(dy: number): void;
   end(dy: number, v: number): void;
+  /** 左右滑（換分類）：開始（回傳 false＝不准）、移動、放開。 */
+  side: { start(): boolean; move(dx: number): void; end(dx: number, v: number): void };
   tap(x: number, y: number): void;
   double(x: number, y: number): void;
   hold(on: boolean): void;
@@ -22,12 +24,16 @@ const HOLD_MS = 380;
 const EAT_MS = 350;
 /** 等多久確定不是連點兩下。 */
 const DOUBLE_MS = 230;
+/** 從螢幕最左邊這麼寬以內開始往旁邊滑，是手機自己的「回上一頁」，不算換分類。在主選單、分類那一排上面滑的也不算。 */
+const EDGE = 24;
+/** 橫的要比直的明顯多這麼多倍才算左右滑：斜斜的和以前一樣什麼都不做。 */
+const FLAT = 1.3;
 
 export function gesture(el: HTMLElement, g: Gesture): { /** 手指現在在畫面上。 */ touching(): boolean } {
   let id = -1;
   let x0 = 0;
   let y0 = 0;
-  let mode: "" | "down" | "drag" | "hold" | "no" = "";
+  let mode: "" | "down" | "drag" | "side" | "hold" | "no" = "";
   let holdT = 0;
   let tapT = 0;
   let last = { t: -1e9, x: 0, y: 0 };
@@ -46,6 +52,10 @@ export function gesture(el: HTMLElement, g: Gesture): { /** 手指現在在畫�
     if (was === "drag") {
       speed.add(e.timeStamp, e.clientY);
       g.end(cancel ? 0 : e.clientY - y0, cancel ? 0 : speed.get(e.timeStamp));
+    }
+    if (was === "side") {
+      speed.add(e.timeStamp, e.clientX);
+      g.side.end(cancel ? 0 : e.clientX - x0, cancel ? 0 : speed.get(e.timeStamp));
     }
     // 滑完、長按完的那一下不算「點」。
     if (was) eat = was === "down" ? eat : now() + EAT_MS;
@@ -75,12 +85,24 @@ export function gesture(el: HTMLElement, g: Gesture): { /** 手指現在在畫�
     if (mode === "down") {
       if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
       clearTimeout(holdT);
-      if (Math.abs(dy) <= Math.abs(dx) || !g.start()) return void (mode = "no");
+      if (Math.abs(dy) <= Math.abs(dx)) {
+        if (x0 < EDGE || (e.target as Element).closest(".nv,.tb[data-more]") || Math.abs(dx) < Math.abs(dy) * FLAT || !g.side.start()) return void (mode = "no");
+        mode = "side";
+        x0 = e.clientX;
+        speed = new Speed();
+        if (e.pointerType === "mouse") el.setPointerCapture(id);
+        return;
+      }
+      if (!g.start()) return void (mode = "no");
       mode = "drag";
       // 從這裡開始算，畫面不會先跳一下。
       y0 = e.clientY;
       speed = new Speed();
       if (e.pointerType === "mouse") el.setPointerCapture(id);
+    }
+    if (mode === "side") {
+      speed.add(e.timeStamp, e.clientX);
+      return g.side.move(e.clientX - x0);
     }
     if (mode !== "drag") return;
     speed.add(e.timeStamp, e.clientY);
@@ -92,8 +114,8 @@ export function gesture(el: HTMLElement, g: Gesture): { /** 手指現在在畫�
   addEventListener("blur", () => id >= 0 && finish(new PointerEvent("pointercancel", { pointerId: id }), true));
   el.addEventListener("dragstart", (e) => e.preventDefault());
   el.addEventListener("contextmenu", (e) => (e as PointerEvent).pointerType !== "mouse" && e.preventDefault());
-  // iPhone：不讓瀏覽器自己做雙指縮放、整頁彈跳。
-  for (const k of ["gesturestart", "touchmove"]) el.addEventListener(k, (e) => e.cancelable && e.preventDefault(), { passive: false });
+  // iPhone：不讓瀏覽器自己做雙指縮放、整頁彈跳。最上面那一排分類除外：左右撥交給瀏覽器，才會順。
+  for (const k of ["gesturestart", "touchmove"]) el.addEventListener(k, (e) => e.cancelable && !(k === "touchmove" && (e.target as Element).closest?.(".tb[data-more]")) && e.preventDefault(), { passive: false });
 
   el.addEventListener(
     "click",

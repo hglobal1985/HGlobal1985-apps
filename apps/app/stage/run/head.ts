@@ -7,6 +7,7 @@
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
  *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
  *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
+ *  ⑨ 手機最上面那一條（瀏覽器的工具列、桌面 App 的狀態列）換成主選單的顏色。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { fitOf, isBig, navFit } from "../../../../packages/kit/src/theme/fit.ts";
@@ -60,7 +61,15 @@ const turn = () => {
 };
 turn();
 for (const k of ["resize", "orientationchange"]) addEventListener(k, turn);
-night.addEventListener?.("change", turn);
+/** ⑨ 手機最上面那一條和主選單同色（packages/skins/strip.ts）；App 打開以後由它的外框接手。 */
+const strip = () => {
+  const color = getComputedStyle(root).getPropertyValue("--strip").trim();
+  if (color) document.querySelector("meta[name=theme-color]")?.setAttribute("content", color);
+};
+night.addEventListener?.("change", () => {
+  turn();
+  strip();
+});
 
 // ⑧ 時間用手機的：存在手機裡的舊頁，過了節也會自己換回來。也存一份給「沒有網路」那一頁用（apps/learn/src/shell/down.ts）。
 try {
@@ -72,6 +81,7 @@ try {
 } catch {
   /* 看不懂就照平常的 */
 }
+strip();
 
 // ② 舊網站的「至尊模式」沿用成「簡單畫面」。
 const elder = prefs ? null : read<{ on?: boolean; size?: number; followSystem?: boolean }>("elder-mode:v1");

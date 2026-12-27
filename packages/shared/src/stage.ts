@@ -82,16 +82,19 @@ export const REEL_KEYS = {
   /** 有字幕就顯示；沒寫＝開。 */
   cc: "reels_cc_on",
 } as const;
-/** 依內容分的三類（杜杜龍 2026-12-27，取代「中心」）：哪些影片算，看後台「短影音設定」寫的詞。 */
-export const REEL_TOPIC_TABS = ["food", "beauty", "tech"] as const;
+/** 依內容分的八類（杜杜龍 2026-12-27）：哪些影片算，看後台「短影音設定」寫的詞。日用品和烹飪分開。 */
+export const REEL_TOPIC_TABS = ["food", "beauty", "tech", "biz", "give", "home", "cook", "demo"] as const;
 export type ReelTopicTab = (typeof REEL_TOPIC_TABS)[number];
+/** 上面那一排原本的順序；後台可以改順序、關掉用不到的（「推薦」一定在）。 */
 export const REEL_TABS = ["subs", "for", ...REEL_TOPIC_TABS] as const;
 export type ReelTab = (typeof REEL_TABS)[number];
-export const REEL_TAB_NAMES: Record<ReelTab, string> = { subs: "訂閱", for: "推薦", food: "營養", beauty: "美容", tech: "高科技" };
+export const REEL_TAB_NAMES: Record<ReelTab, string> = { subs: "訂閱", for: "推薦", food: "營養", beauty: "美容", tech: "高科技", biz: "事業", give: "公益", home: "日用品", cook: "烹飪", demo: "產品示範" };
 export type ReelFeed = {
   items: ReelEntry[];
   cursor: string | null;
   tab: ReelTab;
+  /** 上面那一排有哪幾類、照什麼順序（後台「短影音設定」）；沒寫＝全部、照原本的順序。 */
+  tabs?: ReelTab[];
   /** 一支播幾輪就自己換下一支（後台「短影音設定」）；0＝一直重播、要自己滑；沒寫＝1（杜杜龍 2026-12-22 第 26 項）。 */
   loops?: number;
   /** 這一批的影片網址可以用到什麼時候（毫秒）；沒寫＝七天。離線程式用它決定存好的還能不能給。 */

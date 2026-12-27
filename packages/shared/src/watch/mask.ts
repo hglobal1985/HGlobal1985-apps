@@ -6,11 +6,12 @@ import type { CourseCard } from "../content.ts";
 import { GATE_TEXT } from "../gate.ts";
 import { priceText } from "../text.ts";
 
-/** 差的只是報名或獎銜（不是身分不合）：報名的按鈕要留在這裡。 */
-export const canAsk = ({ gate: { why, text } }: Pick<CourseCard, "gate">): boolean => why === "enroll" || why === "rank" || (why === "login" && text !== GATE_TEXT.login);
-/** 要報名的課一律「報名後才能觀看」；身分不合、還沒登入的寫真正的原因。 */
+/** 可以按報名的：已經登入、只差報名（獎銜、身分不合的不放按鈕，杜杜龍 2026-12-27）；還沒登入的先請他登入。 */
+export const canAsk = ({ gate: { why, text } }: Pick<CourseCard, "gate">): boolean => why === "enroll" || (why === "login" && text !== GATE_TEXT.login);
+/** 要報名的課一律「報名後才能觀看」；身分、獎銜不合、還沒登入的寫真正的原因。 */
 export function maskTitle(x: Pick<CourseCard, "gate" | "needsEnroll">): string {
   if (x.gate.why === "pending") return "審核通過後才能觀看";
+  if (x.needsEnroll && x.gate.why === "rank") return x.gate.text.replace("才能觀看", "才能報名");
   return x.needsEnroll && canAsk(x) ? "報名後才能觀看" : x.gate.text;
 }
 /** 一列膠囊：費用、誰可以報名、報名以後會怎樣。 */

@@ -7,6 +7,9 @@ import { BottomSheet, Button, Chips, EditSheet, Field, flashText, ListRow, Avata
 import type { ProfileView } from "@shared/id-api.ts";
 import { saveMine } from "../data.ts";
 
+/** 換過 -1、-2 以後要知道的事（後台那一張也用）。 */
+export const ONE_NOTE = "換了以後，以前印出來、存成圖片的條碼和個人頁網址會變成打開另一位，請重新存一次。分享過的清單和檔案不受影響。";
+
 type Props = { profile: ProfileView; onClose: () => void; /** 去填會員編號。 */ onNumbers: () => void };
 export function CoupleSheet({ profile, onClose, onNumbers }: Props) {
   // 解除以後畫面馬上變成沒有配偶：開著的這一張面板要留著原本的樣子滑下去
@@ -30,13 +33,16 @@ function Go({ onNumbers }: { onNumbers: () => void }) {
 const nameOf = (short: string, name: string): string => short.trim() || name;
 function Mine({ profile, mate, onClose }: { profile: ProfileView; mate: NonNullable<ProfileView["couple"]>; onClose: () => void }) {
   const { sp } = useTheme();
-  const [was] = useState({ mode: mate.mode, first: mate.first === mate.id ? mate.id : profile.id, label: mate.label ?? "", short: mate.short ?? "" });
+  const codes = mate.codes;
+  const low = codes && [codes.me, codes.mate].sort()[0]!;
+  const high = codes && [codes.me, codes.mate].sort()[1]!;
+  const [was] = useState({ one: codes && codes.mate === low ? mate.id : profile.id, mode: mate.mode, first: mate.first === mate.id ? mate.id : profile.id, label: mate.label ?? "", short: mate.short ?? "" });
   const [v, setV] = useState(was);
   const put = (x: Partial<typeof v>) => setV((o) => ({ ...o, ...x }));
   const pair = [nameOf(v.short, profile.name), mate.name];
   const together = v.label.trim() || (v.first === mate.id ? pair.reverse() : pair).join("&");
   const save = async () => {
-    const couple = { ...(v.mode !== was.mode ? { mode: v.mode } : {}), ...(v.first !== was.first ? { first: v.first } : {}), ...(v.label !== was.label ? { label: v.label } : {}) };
+    const couple = { ...(v.mode !== was.mode ? { mode: v.mode } : {}), ...(v.first !== was.first ? { first: v.first } : {}), ...(v.one !== was.one ? { one: v.one } : {}), ...(v.label !== was.label ? { label: v.label } : {}) };
     if (Object.keys(couple).length) await saveMine("me/couple", couple);
     if (v.short !== was.short) await saveMine("me/save", { short: v.short });
   };
@@ -52,6 +58,17 @@ function Mine({ profile, mate, onClose }: { profile: ProfileView; mate: NonNulla
         ]}
         onChange={(mode) => put({ mode: mode as typeof v.mode })}
       />
+      {low && high ? (
+        <View style={{ gap: sp(6) }}>
+          <Chips label={`對外的會員編號，誰是 -${low.at(-1)}`} value={v.one} options={[{ key: profile.id, label: `我（${profile.name}）` }, { key: mate.id, label: mate.name }]} onChange={(one) => put({ one })} />
+          <Text bold>{`我 ${v.one === profile.id ? low : high}\n${mate.name} ${v.one === profile.id ? high : low}`}</Text>
+          <Text variant="callout" tone="muted">
+            {v.one === was.one ? "你改了就生效，另一半會自動換成另一個，不用他同意。" : ONE_NOTE}
+          </Text>
+        </View>
+      ) : codes === null ? (
+        <Text tone="muted">對外的會員編號：兩個人都註冊、也填了會員編號以後，才會分成 -1 和 -2，那時就可以在這裡換。</Text>
+      ) : null}
       <Chips label="誰寫在前面" value={v.first} options={[{ key: profile.id, label: `我（${profile.name}）` }, { key: mate.id, label: mate.name }]} onChange={(first) => put({ first })} />
       <Field label="我的短名（選填）" value={v.short} onChange={(short) => put({ short })} max={20} placeholder={profile.name} hint="寫在一起時用它代替全名" />
       <Field label="兩個人合起來的稱呼（選填）" value={v.label} onChange={(label) => put({ label })} max={30} placeholder="例如：示範夫婦" />

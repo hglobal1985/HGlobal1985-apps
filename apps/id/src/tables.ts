@@ -26,7 +26,7 @@ export const ROSTER_TABLES: Record<string, TableRule> = {
   person_codes: { what: "公開代碼，含以前用過的", members: { member_id: move("delete") }, backup: true },
   person_names: { what: "名字的每一種寫法", members: { member_id: drop("delete") }, backup: true },
   person_parts: { what: "名字拆開來給搜尋用", members: { member_id: drop("delete") }, backup: true },
-  dists: { what: "直銷權（夫妻一筆）", members: { first_id: move("blank") }, backup: true },
+  dists: { what: "直銷權（夫妻一筆）", members: { first_id: move("blank"), code_first: move("blank") }, backup: true },
   dist_numbers: { what: "安麗會員編號", backup: true },
   uplines: { what: "上手", members: { member_id: move("delete"), target_id: move("blank") }, backup: true },
   units: { what: "總部、系統、中心、小組", backup: true },

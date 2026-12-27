@@ -1,13 +1,12 @@
 /** 「移到」：課程換系列、換專區；影片、檔案搬到或複製到別張卡。按了就做。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { useTheme } from "@kit/theme";
-import { BottomSheet, Field, LoadingRow, SheetRow, SheetScroll, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, LoadingRow, SheetRow, useSheetDismiss } from "@kit/ui";
 import { type CourseHead, HEAD_LABEL } from "@shared/gate.ts";
 import type { LibDo } from "@shared/library.ts";
-import { norm } from "@shared/text.ts";
 import { CardBlocks } from "@/features/studio/block-form.tsx";
-import { sayLook, type SheetProps, useLook, useOptions } from "./look.ts";
+import { sayLook, type SheetProps, useLook } from "./look.ts";
+import { SeriesList } from "./series-list.tsx";
 
 type Step = "series" | "head" | "to" | "copy";
 const TITLE: Record<Step, string> = { series: "換到哪一個系列", head: "換到哪一個專區", to: "搬到哪一張卡", copy: "複製到哪一張卡" };
@@ -45,29 +44,6 @@ export default function MoveSheet({ ids, onDo, onClose }: SheetProps) {
         <LoadingRow />
       )}
     </BottomSheet>
-  );
-}
-function SeriesList({ onPick }: { onPick: (id: string, title: string) => void }) {
-  const { sp } = useTheme();
-  const close = useSheetDismiss();
-  const opt = useOptions();
-  const [q, setQ] = useState("");
-  const list = (opt?.series ?? []).filter((s) => !q || norm(`${s.title}${s.name}`).includes(norm(q)));
-  return (
-    <View style={{ flex: 1, minHeight: 0, gap: sp(8) }}>
-      <Field kind="search" value={q} onChange={setQ} placeholder="找系列" />
-      <SheetScroll>
-        {opt ? null : <LoadingRow />}
-        {list.map((s) => (
-          <SheetRow key={s.id} title={s.title || s.name} subtitle={HEAD_LABEL[s.head]} count={s.count || null} onPress={() => close(() => onPick(s.id, s.title || s.name))} />
-        ))}
-        {opt && !list.length ? (
-          <Text tone="muted" center style={{ padding: 24 }}>
-            沒有「{q}」
-          </Text>
-        ) : null}
-      </SheetScroll>
-    </View>
   );
 }
 function Zones({ onPick }: { onPick: (head: CourseHead) => void }) {

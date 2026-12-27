@@ -1,7 +1,7 @@
 /** 編輯工作室：打開、發布、同時改、復原、舊版本、權限、網址、播放編號、搬移、回收桶、系列、品牌、小編與幫手。 */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { type Edits, type LessonDoc, type ShortsPage, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, outside, studioId } from "../../../packages/shared/src/index.ts";
+import { type Edits, type LessonDoc, type ShortsPage, type StudioCourse, type StudioDoc, blankBlock, blankDoc, blankLesson, diff, outside, studioId, twDay } from "../../../packages/shared/src/index.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
 import { type Change, publish as save } from "../src/domains/studio/publish.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -589,4 +589,50 @@ test("區塊可以放照片：只有品牌卡能打開（杜杜龍 2026-12-27）
   assert.match(no.body.error.message, /品牌卡/);
   w.env.DB.raw.exec("UPDATE courses SET head = 'brands' WHERE id = 'c-night'; UPDATE versions SET n = n + 1 WHERE k = 'catalog'");
   assert.equal((await turn()).status, 200);
+});
+
+test("免費改成收費：以前就在的會員照樣直接看，之後才加入的要報名；按錯馬上改回來的不算開放過", async () => {
+  const w = await world();
+  const s = w.as("super");
+  const row = () => ({ ...w.one<{ free_to: string | null; free_at: string | null }>("SELECT free_to, free_at FROM courses WHERE id = 'c-night'")! });
+  const why = async (who: string) => (w.env.MEMORY!.versionsAt = 0, await w.as(who).get("/courses/c-night"), await w.drain(), (await w.as(who).get("/courses/c-night")).body.card.gate.why as string | null);
+  const price = async (n: number) => assert.equal((await publish(s, "c-night", (d) => void ((d.course.kind = "course"), (d.course.price = n)))).status, 200);
+  assert.equal(await why("newbie"), null);
+  await price(500);
+  assert.equal(row().free_to, twDay());
+  assert.equal(await why("newbie"), null, "以前就在的照樣看");
+  assert.equal((await w.as("newbie").post("/orders", { course: "c-night" })).body.error.message, "這門課不用報名，直接就能看");
+  // 收費以後才加入的：等於收費那一天比他加入還早。
+  w.env.DB.raw.exec("UPDATE courses SET free_to = '2001-01-01' WHERE id = 'c-night'; UPDATE versions SET n = n + 1");
+  assert.equal(await why("newbie"), "enroll");
+  assert.equal(await why("super"), null, "可以管理的人不用報名");
+  await price(0);
+  await price(600);
+  assert.equal(row().free_to, "2001-01-01", "一小時內按錯又改回來，不會變成大家都免費");
+  // 本來就是指定邀請的，改成收費不會讓沒被邀請的人直接看。
+  await publish(s, "c-invite", (d) => void (d.course.price = 500));
+  assert.equal(w.one("SELECT free_to AS f FROM courses WHERE id = 'c-invite'")!.f, null);
+});
+
+test("邀請碼：每一門課都可以自己打開；打開了要填一組，會員輸入對的當下開通", async () => {
+  const w = await world();
+  const chief = w.as("president");
+  const none = await publish(chief, "c-class", (d) => void (d.course.codeOn = true));
+  assert.equal(none.status, 400);
+  assert.match(JSON.stringify(none.body), /打開了邀請碼，請填一組/);
+  assert.equal((await publish(chief, "c-class", (d) => void ((d.course.codeOn = true), (d.course.inviteCode = "ABC123")))).status, 200, "付費課的邀請碼，課程管理員也可以設定");
+  w.env.MEMORY!.versionsAt = 0;
+  const page = async (who: string) => (await w.as(who).get("/courses/c-class/join")).body;
+  await page("partner");
+  await w.drain();
+  assert.deepEqual([(await page("partner")).code, (await page("partner")).review], [true, true]);
+  assert.equal((await w.as("partner").post("/orders", { course: "c-class", code: "ABC123" })).body.order.state, "ok");
+  assert.equal((await w.as("newbie").post("/orders", { course: "c-class" })).body.order.state, "pending", "沒有邀請碼的等審核");
+  // 關起來：同一組碼不能再用。
+  await publish(chief, "c-class", (d) => void (d.course.codeOn = false));
+  w.env.MEMORY!.versionsAt = 0;
+  await page("partner2");
+  await w.drain();
+  assert.equal((await page("partner2")).code, false);
+  assert.equal((await w.as("partner2").post("/orders", { course: "c-class", code: "ABC123" })).body.order.state, "pending");
 });

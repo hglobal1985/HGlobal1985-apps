@@ -119,8 +119,11 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .hd{--g:#0C603C;position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:calc(var(--hb) - 8px);padding:0 96px 8px 16px;color:#fff;font-size:calc(19px*min(var(--tx,1),1.35));line-height:1.2;white-space:nowrap;text-shadow:none}
 .d .hd{--g:#14573A}.hd:before{content:"";position:absolute;z-index:-1;inset:calc(-8px - var(--st)) 0 0;background:var(--g);box-shadow:0 3px 12px #1d2a2240}
 .hd p{position:relative;flex:none;width:38px;height:38px;margin:0}.hd img{display:block;width:100%;height:100%;border-radius:24%}.hd i{display:none}
-.tb{display:flex;justify-content:center;gap:4px}
-.tp button{pointer-events:auto;position:relative;height:44px;padding:0 min(9px,2.2vw);white-space:nowrap;opacity:.72;font-weight:700}
+.tb{--l:#000;--e:#000;--p:9px;position:relative;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e));mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e))}
+.tb.l{--l:#0000}.tb.r{--e:#0002}.tb::-webkit-scrollbar{display:none}
+.tb[data-more]{pointer-events:auto}.tb[data-more],.tb[data-more] button{touch-action:pan-x}
+.tb button{flex:none}.tb button:first-child{margin-left:auto}.tb button:last-child{margin-right:auto}
+.tp button{pointer-events:auto;position:relative;height:44px;padding:0 var(--p);white-space:nowrap;opacity:.72;font-weight:700}
 .tp .on{opacity:1}
 .tp .on:after{content:"";position:absolute;left:32%;right:32%;bottom:4px;height:3px;border-radius:3px;background:#fff}
 .tr{position:absolute;z-index:2;right:4px;top:-3px;display:flex}
@@ -147,6 +150,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .bg.wt{background:#ffffffe0;padding:13px}
 .bg.cv{width:64px;height:64px;margin:-32px;padding:19px;transform:none;transition:opacity .3s}
 .sg.tk .nv,.sg.tk .tp,.sg.tk .br,.sg.tk .ms,.sg.tk .sd,.sg.tk .tx,.sg.tk .cp,.sg.tk .vl{opacity:0;pointer-events:none}
+.sg.tk .tp *{pointer-events:none}
 .sd,.tx,.cp,.vl,.nv,.tp{transition:opacity .15s}
 .mi{position:absolute;z-index:9;width:0;height:0}
 .mi button{position:absolute;text-shadow:0 1px 3px #000}
@@ -159,9 +163,12 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .lf{position:absolute;z-index:8;width:13px;height:8px;margin:-4px;border-radius:0 100%;pointer-events:none}
 .em{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 36px 40px;text-align:center}
 .em b{font-size:calc(20px*var(--fs));font-weight:800}
+.em.ld{justify-content:flex-end;padding-bottom:calc(36*var(--ch));opacity:.8}
 .em p{margin:0;font-size:calc(15px*var(--fs));opacity:.86}
 .em button,.em a{height:48px;padding:0 26px;border-radius:12px;background:#F5C842;color:#1F1A00;font-size:calc(16px*var(--fs));font-weight:700;display:inline-flex;align-items:center;margin-top:6px}
 .sg.thru:not(.tk) .ps,.sg.thru:not(.tk) .pg,.sg.thru:not(.tk) .vl{pointer-events:none}.sg.thru:not(.tk) .pl.cu iframe,.sg.thru:not(.tk) .pg button,.sg.thru:not(.tk) .pg a{pointer-events:auto}
+/* 手機直的：每一格的寬度剛好讓最右邊露出半個字，看得出來後面還有（照原本的順序算的）。 */
+@media(min-width:350px) and (max-width:440px){.tb{--p:calc((100vw - 270.5px)/13)}}@media(max-width:349px){.tb{--p:calc((100vw - 232.5px)/11)}}
 @media(max-height:700px){.sd{gap:1px}.sd i{height:42px;padding:7px}.tx{gap:6px}.ti{-webkit-line-clamp:2}}
 @media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
 .e .ti br,.e .ti span,.e .lk,.e .gu [data-a=save]{display:none!important}
@@ -173,7 +180,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 export const WIDE_CSS = `
 .w .sg{--hb:0px;--fs:max(1.1,min(var(--tx,1),1.35));--pw:clamp(270px,(100vw - var(--lf,0px))*.33,400px)}
 .w .sg.in .tp{right:0}
-.w:not(.s) .tp{display:flex}.w:not(.s) .hd{height:44px;padding:0 6px 0 max(14px,env(safe-area-inset-left,0px));text-shadow:inherit}.w:not(.s) .hd:before{display:none}.w .tb{flex:1}.w .tr{top:0}
+.w:not(.s) .tp{display:flex}.w:not(.s) .hd{height:44px;padding:0 6px 0 max(14px,env(safe-area-inset-left,0px));text-shadow:inherit}.w:not(.s) .hd:before{display:none}.w .tb{--p:7px;gap:0;flex:1;min-width:0}.w .tr{top:0}
 .w .fx,.w .fx.v{--fw:min(var(--aw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
 .w .vl{right:var(--pw);background:linear-gradient(#0007,#0000 22%,#0000 82%,#0006)}
 .w .pg:not(.fl):after{content:"";position:absolute;z-index:4;top:0;bottom:0;right:0;width:var(--pw);background:#0b120ecc}

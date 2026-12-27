@@ -1,9 +1,10 @@
 /** 把目錄裡的課程、教材變成前台要的卡片和列（packages/shared/src/content.ts）。全站的清單都用這兩支，不要另外組。 */
-import { type CourseCard, type GateResult, type LessonRow, type Pic, type Who } from "../../shared.ts";
+import { centerBelong, centersIn, type CourseCard, type GateResult, type LessonRow, type Pic, type Who } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import type { CourseGate } from "./access.ts";
 import type { Art, Brand, Catalog, Course, Lesson, Series, Speaker } from "./types.ts";
+import { seriesOf } from "./where.ts";
 
 /** 公開圖片的網址；ver 一換網址就換，所以可以放心快取一年。 */
 export const pubUrl = (key: string, ver = 0): string => `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${ver}`;
@@ -36,21 +37,28 @@ export async function whosOf(b: Base, g: Ranks, list: readonly Speaker[]): Promi
   return list.map((p) => ({ ...whoOf(g, p), ...(p.rank ? {} : { rank: (p.person.member && cards?.get(p.person.member)?.rankName) || "" }) }));
 }
 
-/** 報名後要等人審核：有原價，或是指定邀請制（有邀請碼的人例外，當下就開通）。只寫「費用待定」、還沒有原價的，報名當下就開通。 */
-export const needsReview = (x: Pick<Course, "needsEnroll" | "price" | "inviteOnly">): boolean => x.needsEnroll && (x.price > 0 || x.inviteOnly);
+/** 報名後要等人審核：有原價、指定邀請制、打開了邀請碼的（有邀請碼的人例外，當下就開通）。只寫「費用待定」、還沒有原價的，報名當下就開通。 */
+export const needsReview = (x: Pick<Course, "needsEnroll" | "price" | "inviteOnly" | "codeOn">): boolean => x.needsEnroll && (x.price > 0 || x.inviteOnly || x.codeOn);
 
+/** 沒有系列、中心辦的：「教育中心・○○中心」，連到（第一個）中心的頁。 */
+export function placeOf(cat: Catalog, x: Pick<Course, "series" | "hosts">): CourseCard["place"] {
+  const [first] = seriesOf(x) ? [] : centersIn(x.hosts);
+  return first ? { name: centerBelong(x.hosts), path: centerPath(cat, first.unit!) } : undefined;
+}
 export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): CourseCard {
+  const series = seriesOf(x);
+  const place = placeOf(g.cat, x);
   return {
     id: x.id, kind: x.kind, head: x.head, status: x.status, path: x.path, title: x.title,
     pic: courseCover(x), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
-    series: x.series && { id: x.series.id, name: x.series.name },
+    series: series && { id: series.id, name: series.name }, ...(place && { place }),
     brands: x.brands.map((b) => ({ id: b.id, name: b.name })), cats: x.cats, hosts: x.hosts,
     who: x.lead?.people[0] ? whoOf(g, x.lead.people[0]) : null,
     starts: x.starts, ends: x.ends, location: x.place, online: x.online,
     lessons: x.learn.length, minutes: x.minutes,
     // 手機 App 裡不出現金額（App 商店的規定，後台「開關和數字」可以改）；網站照舊顯示原價。
     price: g.noPrice ? null : x.price, priceTba: x.priceTba,
-    needsEnroll: x.needsEnroll, needsReview: needsReview(x), inviteOnly: x.inviteOnly, scope: x.scope,
+    needsEnroll: x.needsEnroll, needsReview: needsReview(x), inviteOnly: x.inviteOnly, ...(x.codeOn && { codeOn: true }), scope: x.scope,
     rank: x.minRank === "none" ? null : { code: x.minRank, name: g.shape(x).minRankName ?? x.minRank }, presidentOk: x.presidentOk,
     mine: g.enrolled.has(x.id) ? "ok" : g.pending.has(x.id) ? "pending" : null,
     gate: g.course(x, byLink),

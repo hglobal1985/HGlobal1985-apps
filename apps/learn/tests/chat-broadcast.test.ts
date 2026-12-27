@@ -31,29 +31,100 @@ async function start() {
   return Object.assign(w, { job, sees, cast, sum });
 }
 
-test("總部發給全體：每個人只收到一次、響一次；之後才加入的人也收得到；發的人自己不收", async () => {
+test("總部發給全體：每個人只收到一次、響一次；之後才加入的人也收得到；發的人自己和大家一模一樣", async () => {
   const w = await start();
   await w.phone("partner");
+  assert.equal((await w.as("secretary").post("/push/devices", await w.o.device(2))).status, 200);
   await w.sees("partner"); // 已經登記進名錄
+  await w.sees("secretary");
   const r = await w.cast("secretary", { body: "明天停電，課程改線上", parts: [{ kind: "contact", id: "president", name: "" }] });
-  assert.deepEqual([r.status, r.body.item.state, r.body.item.to, r.body.item.total], [200, "live", "全體會員", 10]);
-  assert.equal(w.o.pushes.length, 1, "有開手機通知的人馬上響");
+  assert.deepEqual([r.status, r.body.item.state, r.body.item.to, r.body.item.total], [200, "live", "全體會員", 11]);
+  assert.equal(w.o.pushes.length, 2, "有開手機通知的人馬上響，發的人自己也響");
+  assert.equal((await w.as("secretary").get("/notices/pulse")).body.chat, 2, "發的人自己也有未讀的數字");
   assert.deepEqual(await w.sees("partner"), ["明天停電，課程改線上", "會長範例"]);
   assert.deepEqual(await w.sees("partner"), ["明天停電，課程改線上", "會長範例"], "再打開還是只有一次");
   assert.equal((await w.as("partner").get("/notices/pulse")).body.chat, 2);
   assert.deepEqual(await w.sees("newbie"), ["明天停電，課程改線上", "會長範例"], "第一次打開聊天的人也有");
-  assert.deepEqual(await w.sees("secretary"), []);
-  assert.deepEqual((await w.list("secretary", "?as=sec")).items, [], "沒聊過的人不會因為群發就排進總部的信箱");
+  assert.deepEqual(await w.sees("secretary"), ["明天停電，課程改線上", "會長範例"]);
   // 看過：人數、誰看過、誰還沒看
   const conv = w.sum("SELECT conv_id FROM chat_members WHERE sub = 'partner' AND peer_sub = '@secretary'");
   await w.as("partner").post(`/chat/${conv}/read`, { seq: 2 });
   await w.drain();
   const id = r.body.item.id;
   const log = (await w.as("secretary").get("/chat/broadcast?sender=hq")).body.items[0];
-  assert.deepEqual([log.readN, log.pushN, log.by], [1, 1, "祕書範例"]);
+  assert.deepEqual([log.total, log.pushN, log.putN, log.readN, log.by], [11, 2, 3, 1, "祕書範例"]);
   assert.deepEqual((await w.as("secretary").get(`/chat/broadcast/${id}/readers?seen=1`)).body.items.map((x: any) => x.peer.id), ["partner"]);
   const not = (await w.as("secretary").get(`/chat/broadcast/${id}/readers?seen=0`)).body.items.map((x: any) => x.peer.id);
-  assert.ok(!not.includes("partner") && !not.includes("secretary") && not.includes("newbie"));
+  assert.ok(!not.includes("partner") && not.includes("secretary") && not.includes("newbie"));
+});
+
+test("總部信箱：每一位會員一列，顯示最新的群發，標已讀未讀；寫來還沒看的在最上面；往下一頁一頁接得上", async () => {
+  const w = await start();
+  const box = async (q = "") => {
+    const out: any[] = [];
+    for (let after = ""; ; ) {
+      const p = await w.list("secretary", `?as=sec${q}${after && `&after=${encodeURIComponent(after)}`}`);
+      out.push(...(p.pins ?? []), ...p.items);
+      if (!p.next) return out;
+      after = p.next;
+    }
+  };
+  const look = (list: any[]) => Object.fromEntries(list.map((x) => [x.peer.id, x.unread ? `${x.unread}則:${x.text}` : `${x.text}:${x.seen ? "已讀" : "未讀"}`]));
+  // 只發給一中心有職務的，再發給全體
+  const talk = await w.open("newbie", "@secretary");
+  await w.say("newbie", talk, "請問怎麼報名");
+  await w.as("secretary").post(`/chat/${talk}/read`, { seq: 1, as: "sec" });
+  await w.drain();
+  await w.cast("secretary", { body: "幹部開會", filter: { units: ["u1"], roles: ["*"] } });
+  const some = await box();
+  assert.equal(new Set(some.map((x) => x.peer.id)).size, some.length, "一個人只有一列");
+  assert.deepEqual([look(some).sound, look(some).newbie, look(some).partner], ["幹部開會:未讀", "請問怎麼報名:已讀", undefined], "不是對象、沒聊過的不列");
+  assert.equal(some.at(-1).peer.id, "newbie", "照時間：群發的在前，早一點寫來的在後");
+  const all = (await w.cast("secretary", { body: "年終大會", filter: {} })).body.item;
+  const list = await box();
+  assert.deepEqual([list.length, new Set(list.map((x) => x.peer.id)).size], [11, 11], "每一位會員都有一列，不重複");
+  assert.ok(list.every((x) => x.text === "年終大會" && x.seen === false && x.at === all.liveAt), "和誰有沒有打開網站無關");
+  // 看過的變已讀；寫來還沒看的跑到最上面，留著他寫的話
+  await w.sees("partner");
+  const conv = w.sum("SELECT conv_id FROM chat_members WHERE sub = 'partner' AND peer_sub = '@secretary'");
+  await w.as("partner").post(`/chat/${conv}/read`, { seq: 1 });
+  await w.sees("sound");
+  await w.say("sound", w.sum("SELECT conv_id FROM chat_members WHERE sub = 'sound' AND peer_sub = '@secretary'"), "我會到");
+  const now = await box();
+  assert.deepEqual([now[0].peer.id, look(now).sound, look(now).partner, look(now).newbie], ["sound", "1則:我會到", "年終大會:已讀", "年終大會:未讀"]);
+  assert.equal(now.length, 11);
+  assert.deepEqual((await box("&sort=unread")).map((x) => x.peer.id), ["sound"]);
+  assert.equal((await box("&sort=read")).length, 10);
+  // 總部點進一位還沒打開過網站的人：看到的和清單上一樣，之後他自己來也不會多一份
+  const him = (await w.as("secretary").post("/chat/open", { to: "consumer", as: "sec" })).body.id;
+  assert.deepEqual((await w.as("secretary").get(`/chat/${him}?open=1&as=sec`)).body.items.map((m: any) => m.body), ["年終大會"]);
+  assert.deepEqual(await w.sees("consumer"), ["年終大會"]);
+  // 收回以後回到前一次的樣子
+  await w.as("secretary").post(`/chat/broadcast/${all.id}/erase`, {});
+  await w.drain(true);
+  const back = look(await box());
+  assert.deepEqual([back.sound, back.newbie, back.partner], ["1則:我會到", "請問怎麼報名:已讀", undefined]);
+});
+
+test("總部信箱人很多時：每一頁只讀一小段，全部接得起來、不重複", async () => {
+  const w = await start();
+  const add = w.env.CHAT.raw.prepare("INSERT INTO chat_bc_to (bc, sub) VALUES (?, ?)");
+  const cast = (id: number, at: string) => w.env.CHAT.raw.prepare("INSERT INTO chat_broadcasts (id, by_sub, sender, parts_json, state, rev, total, created_at, send_at, live_at) VALUES (?1, 'secretary', '@secretary', ?2, 'live', ?1, 1, ?3, ?3, ?3)").run(id, JSON.stringify([{ kind: "text", body: `第${id}次`, p: 0 }]), at);
+  cast(1, "2026-01-01T00:00:00.000Z");
+  cast(2, "2026-01-02T00:00:00.000Z");
+  for (let i = 0; i < 100; i++) add.run(1, `m${String(i).padStart(3, "0")}`);
+  for (let i = 50; i < 90; i++) add.run(2, `m${String(i).padStart(3, "0")}`);
+  const got: any[] = [];
+  let pages = 0;
+  for (let after = ""; ; pages++) {
+    const p = await w.list("secretary", `?as=sec${after && `&after=${encodeURIComponent(after)}`}`);
+    assert.ok(p.items.length <= 30);
+    got.push(...p.items);
+    if (!p.next) break;
+    after = p.next;
+  }
+  assert.deepEqual([got.length, new Set(got.map((x) => x.peer.id)).size, pages < 6], [100, 100, true]);
+  assert.deepEqual([got.slice(0, 40).every((x) => x.text === "第2次"), got.slice(40).every((x) => x.text === "第1次")], [true, true]);
 });
 
 test("修改：已經放進對話的那一則換成新的、還沒打開的人直接看到新的，不再響一次；收回：全部拿乾淨，再按一次也可以", async () => {
@@ -91,7 +162,7 @@ test("用自己的身分：要有中心職務；照條件挑人；不寄給創�
   assert.deepEqual((await w.as("president").get("/chat/broadcast/access")).body.senders, ["me"]);
   assert.equal((await w.cast("president", { sender: "hq", body: "hi" })).status, 403);
   const all = (await w.as("president").post("/chat/broadcast/count", { sender: "me", filter: {} })).body.n;
-  assert.equal(all, 9, "十一位登記的，扣掉自己和創辦人");
+  assert.equal(all, 9, "十一位登記的，扣掉自己和創辦人（用自己的身分發，自己和自己沒有聊天室）");
   const f = { units: ["u1"], roles: ["*"] };
   assert.equal((await w.as("president").post("/chat/broadcast/count", { sender: "me", filter: f })).body.n, 3, "一中心而且有職務的：總召、秘書、音控");
   assert.equal((await w.cast("president", { sender: "me", body: "開會", filter: { units: ["u3"] } })).status, 400);

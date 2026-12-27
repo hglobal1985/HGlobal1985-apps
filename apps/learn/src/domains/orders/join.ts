@@ -1,6 +1,6 @@
 /**
  * 報名、邀請碼、取消、我的報名紀錄。
- * 順序：這種身分看得到、範圍和獎銜都符合才能報名（指定邀請制不看獎銜，在 gate 裡）→ 有原價、或沒有邀請碼的指定邀請制等審核，其他當下開通。
+ * 順序：這種身分看得到、範圍和獎銜都符合才能報名（指定邀請制不看獎銜，在 gate 裡）→ 邀請碼對了當下開通；有原價、指定邀請、開了邀請碼的等審核，其他當下開通。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, many, row, rows, st, write } from "../../kernel/db.ts";
@@ -43,7 +43,7 @@ export async function joinPage(c: Ctx): Promise<JoinPage> {
   const review = needsReview(x);
   const [order, code, desk] = await Promise.all([
     latest(c, x.id),
-    x.inviteOnly ? row<{ n: number }>(c.db, "SELECT invite_code <> '' AS n FROM courses WHERE id = ?", x.id) : null,
+    x.codeOn ? row<{ n: number }>(c.db, "SELECT invite_code <> '' AS n FROM courses WHERE id = ?", x.id) : null,
     review ? Desk.open(c) : null,
   ]);
   const names = desk && c.viewer ? await deskNames(c, desk, { member_id: c.viewer.id, course_id: x.id, unit_id: c.viewer.center?.id ?? null, ours: Number(c.viewer.kind === "partner") }) : [];
@@ -86,7 +86,7 @@ export async function join(c: Ctx): Promise<JoinResult> {
   const [x, g, desk] = await Promise.all([courseOf(c, b.course), c.gate(), Desk.open(c)]);
   const no = blocked(x, g, g.course(x, true));
   if (no) return fail(no.status, no.code, no.text);
-  const code = x.inviteOnly && typeof b.code === "string" ? b.code.trim() : "";
+  const code = x.codeOn && typeof b.code === "string" ? b.code.trim() : "";
   const old = await latest(c, x.id);
   const had = async (o: OrderRow): Promise<JoinResult> => ({ order: await myOrder(c, await c.gate(), o, desk), already: true, undo: null });
   // 已經報過（連按兩下、網路重送）：當作成功；審核中的人後來拿到邀請碼，才需要重來一次。

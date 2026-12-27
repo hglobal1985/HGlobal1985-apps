@@ -6,7 +6,7 @@ import { useApi } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Card, CardGrid, EmptyState, ErrorView, ListRow, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
-import type { Dup, DupSide, MergeRow } from "@shared/id-api.ts";
+import { type Dup, type DupSide, type MergeRow, SAME_NUMBER } from "@shared/id-api.ts";
 import { whenText } from "@shared/time.ts";
 import { AdminScreen } from "../../screen.tsx";
 import { act, idGet } from "../data.ts";
@@ -66,25 +66,34 @@ function Lists() {
 }
 const sideSay = (s: DupSide): string => [s.registered ? "" : "人名簿", s.center, s.rank, s.numbers.join("、")].filter(Boolean).join("・") || "沒有其他資料";
 function Pair({ d }: { d: Dup }) {
-  const [busy, setBusy] = useState(false);
-  const no = async () => {
-    setBusy(true);
-    await act("dups/different", { a: d.a.id, b: d.b.id }, "記住了，不再列出來");
-    setBusy(false);
+  const [busy, setBusy] = useState("");
+  const run = async (key: string, path: string, say: string) => {
+    setBusy(key);
+    await act(path, { a: d.a.id, b: d.b.id }, say);
+    setBusy("");
   };
+  const no = () => run("no", "dups/different", "記住了，不再列出來");
+  // 編號一樣的多半是夫妻：直接問是不是夫妻，真的是同一個人才去比對、合併
+  const mates = d.why === SAME_NUMBER;
   return (
     <Card gap={10}>
       <Text variant="callout" bold tone="warning">
-        {d.why}
+        {mates ? `可能是夫妻・${d.why}` : d.why}
       </Text>
       <View>
         <MemberLine m={d.a} sub={sideSay(d.a)} />
         <MemberLine m={d.b} sub={sideSay(d.b)} line={false} />
       </View>
+      {d.codes ? (
+        <Text variant="callout">
+          {`綁定後對外的會員編號\n${d.a.name}　${d.codes.a}\n${d.b.name}　${d.codes.b}`}
+        </Text>
+      ) : null}
       <Two>
-        <Button fullWidth variant="secondary" label="不是同一個人" loading={busy} onPress={() => void no()} />
-        <Button fullWidth label="比對、合併" href={path(d.a.id, d.b.id)} />
+        <Button fullWidth variant="secondary" label={mates ? "不是夫妻" : "不是同一個人"} loading={busy === "no"} disabled={!!busy} onPress={() => void no()} />
+        {mates ? <Button fullWidth label="是夫妻" loading={busy === "yes"} disabled={!!busy} onPress={() => void run("yes", "couples/bind", "綁在一起了")} /> : <Button fullWidth label="比對、合併" href={path(d.a.id, d.b.id)} />}
       </Two>
+      {mates ? <Button size="small" variant="ghost" label="其實是同一個人有兩個帳號：比對、合併" href={path(d.a.id, d.b.id)} /> : null}
     </Card>
   );
 }

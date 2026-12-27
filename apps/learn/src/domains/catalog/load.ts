@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { type ViewScope, urlNames } from "../../shared.ts";
+import { codeOpen, mustEnroll, type ViewScope, urlNames } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -92,15 +92,15 @@ export function build(raw: Raw): Catalog {
     const price = N(r.price_twd);
     const paid = price > 0 || yes(r.price_tba);
     const inviteOnly = yes(r.invite_only);
+    const codeOn = codeOpen({ on: r.code_on == null ? null : yes(r.code_on), inviteOnly, code: S(r.invite_code) });
     const starts = orNull(r.starts_on);
     const ends = orNull(r.ends_on);
     const kind = S(r.kind) as Course["kind"];
     const hostSlug = hosts[0]?.unit && r.url_name ? slugOf.get(`center:${hosts[0].unit}`) : undefined;
     const c: Course = {
       id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), listType: S(r.list_type), pos: N(r.pos),
-      scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
-      // 清單、沒有日期也沒有原價的教材卡不用報名；指定邀請的一定要（docs/old-rules/registration-access.md）。
-      needsEnroll: inviteOnly || !(kind === "list" || (!paid && !starts && !ends)), paid,
+      scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, codeOn, freeTo: paid && !inviteOnly ? orNull(r.free_to) : null, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
+      needsEnroll: mustEnroll({ kind, paid, inviteOnly, codeOn, enrollOn: yes(r.enroll_on) }), paid,
       starts, ends, location: S(r.location), noLocation: yes(r.no_location), place: yes(r.online) || yes(r.no_location) ? "" : S(r.location), online: yes(r.online), guidanceUnit: S(r.guidance_unit),
       chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
       hosts, brands: pickBrands(brandsOf(id)),

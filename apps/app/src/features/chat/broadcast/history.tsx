@@ -41,7 +41,7 @@ export function History({ sender }: { sender: BcSender }) {
         <List
           items={items}
           keyOf={(r) => String(r.id)}
-          rowHeight={170}
+          rowHeight={200}
           gap={sp(10)}
           more={more}
           empty={<EmptyState compact icon="megaphone-outline" title="還沒有發過" />}
@@ -78,8 +78,16 @@ function Row({ r, open, erase, hide }: { r: BcRow; open: (what: "seen" | "edit")
         </Text>
       ) : null}
       <Text variant="caption" tone="muted">
-        {[`給 ${r.to || "全體會員"}`, `${r.total} 位`, r.liveAt ? `${r.readN} 位看過` : "", `${r.by} 發的`].filter(Boolean).join("・")}
+        {`給 ${r.to || "全體會員"}・${r.by} 發的`}
       </Text>
+      <Text variant="caption" tone="muted">
+        {r.liveAt ? `對象 ${r.total} 位・手機通知 ${r.pushN} 位\n已放進聊天室 ${r.putN} 位・看過 ${r.readN} 位` : `對象 ${r.total} 位`}
+      </Text>
+      {r.liveAt && !gone && r.putN < r.total ? (
+        <Text variant="caption" tone="muted">
+          其他人下次打開網站就會看到
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
         {r.liveAt && !gone ? <Button size="small" variant="secondary" icon="eye-outline" label="誰看過" onPress={() => open("seen")} /> : null}
         {gone ? null : <Button size="small" variant="secondary" icon="create-outline" label="修改" disabled={!r.body} why={r.body ? undefined : "這次只有附件，沒有文字可以改"} onPress={() => open("edit")} />}

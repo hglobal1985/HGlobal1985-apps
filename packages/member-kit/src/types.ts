@@ -61,7 +61,7 @@ export type RosterEvent = {
 };
 
 /** 公開代碼是誰的：夫妻共用編號時兩位（照編號排）；沒有人是空的。code＝這個代碼換過了，網址要改成這一個。 */
-export type CodeAnswer = { members: string[]; code: string | null };
+export type CodeAnswer = { members: string[]; code: string | null; /** 夫妻換過誰是 -1：以前分享的東西也可能是這一位的。 */ mate?: string };
 
 export interface Roster {
   /** 我是誰。null＝名冊明確說沒有這個人；問不到會丟出 RosterDown。 */

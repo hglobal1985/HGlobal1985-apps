@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { addDays, type Device, DEVICES, type MetricLine, type MetricKey, METRICS, PERIODS, type Period, type Source, type StatsPage, fillDays, isSource, twDay } from "../../shared.ts";
-import { seriesPath } from "../catalog/index.ts";
+import { groupOf, seriesPath } from "../catalog/index.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { type Num, KEYS, numbersOf } from "./numbers.ts";
 
@@ -100,13 +100,13 @@ function libraryOf(cat: Catalog): StatsPage["library"] {
   const hour = (min: number) => Math.round(min / 6) / 10;
   const by = new Map<string, StatsPage["library"]["bySeries"][number] & { min: number }>();
   for (const x of live) {
-    const s = x.series;
-    const at = by.get(s?.id ?? "") ?? { id: s?.id ?? "", name: s ? s.title || s.name : "沒有系列", path: s ? seriesPath(s) : "", courses: 0, lessons: 0, hours: 0, min: 0 };
+    const { key, name, series } = groupOf(x);
+    const at = by.get(key) ?? { id: key, name, path: series ? seriesPath(series) : "", courses: 0, lessons: 0, hours: 0, min: 0 };
     by.set(at.id, { ...at, courses: at.courses + 1, lessons: at.lessons + x.learn.length, min: at.min + x.minutes });
   }
   const sum = (f: (x: (typeof live)[number]) => number) => live.reduce((a, x) => a + f(x), 0);
   return {
-    courses: live.length, lessons: sum((x) => x.learn.length), hours: Math.round(sum((x) => x.minutes) / 60), series: [...by.keys()].filter(Boolean).length,
+    courses: live.length, lessons: sum((x) => x.learn.length), hours: Math.round(sum((x) => x.minutes) / 60), series: [...by.values()].filter((s) => s.path).length,
     centers: new Set(live.flatMap((x) => x.hosts.flatMap((h) => (h.unit ? [h.unit] : [])))).size,
     draft: cat.list.filter((x) => x.status === "draft").length, archived: cat.list.filter((x) => x.status === "archived").length,
     bySeries: [...by.values()].sort((a, b) => b.min - a.min).map(({ min, ...x }) => ({ ...x, hours: hour(min) })),

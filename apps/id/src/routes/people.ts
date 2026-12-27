@@ -109,7 +109,7 @@ export const PEOPLE_ROUTES: Routes = {
     const w = new Work(c, "couple.bind", self(c));
     const book = await placeBook(c);
     await bindWork(w, book, a, b, "staff", { first: str(c.body.first) || a.p.id });
-    if (c.body.mode === "separate" || c.body.label) setCouple(w, book, a, b, { mode: c.body.mode, label: c.body.label });
+    if (c.body.mode === "separate" || c.body.label) await setCouple(w, book, a, b, { mode: c.body.mode, label: c.body.label });
     return w.save();
   }),
   "couples/end": me(async (c) => {
@@ -125,7 +125,7 @@ export const PEOPLE_ROUTES: Routes = {
     const a = await mustPerson(c, c.body.id);
     const b = a.mate ? await mustPerson(c, a.mate.id) : fail(409, "not_coupled", "沒有綁定夫妻");
     const w = new Work(c, "couple.set", self(c));
-    setCouple(w, await placeBook(c), a, b, { mode: c.body.mode, first: c.body.first, label: c.body.label });
+    await setCouple(w, await placeBook(c), a, b, { mode: c.body.mode, first: c.body.first, label: c.body.label, one: c.body.one });
     return w.save();
   }),
 

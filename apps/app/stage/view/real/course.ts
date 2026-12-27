@@ -35,7 +35,7 @@ function stage(page: CoursePage, now: PageLesson | null, d: Look): string {
   const ready = !shut && now?.gate.open && now.media ? now : null;
   const part = ready && !ready.my?.done ? Math.min(99, ready.my?.pct ?? 0) / 100 : 0;
   const at = ready ? ready.seconds * part : 0;
-  const bar = `<div class="pt${ready ? "" : " rd"}">${key(d, card.series ? `/series/${card.series.id}` : "/find", "返回", "chevron-back", true)}${page.can.edit || page.can.materials ? key(d, `/studio/${card.id}`, "編輯這門課", "create-outline") : ""}</div>`;
+  const bar = `<div class="pt${ready ? "" : " rd"}">${key(d, page.up || "/find", "返回", "chevron-back", true)}${page.can.edit || page.can.materials ? key(d, `/studio/${card.id}`, "編輯這門課", "create-outline") : ""}</div>`;
   const face = pic ? `<div class="bl">${img({ src: pic.src }, 160)}</div>${img(pic, 390, pic.rect ? "" : ' class="in" fetchpriority="high"')}` : '<img class="fb" src="/mark.webp?v=1" alt="">';
   const mid = ready
     ? `<div class="sd"></div><div class="pl">${ring(part, 70, 5, "var(--go)", `<div>${ic(d, "play", 32)}</div>`)}</div><div class="tm"><div><b>${at >= 1 ? clock(at) : ""}</b><b>${ready.seconds ? clock(ready.seconds) : ""}</b></div><div class="ln"><i style="width:${part * 100}%"></i><u style="left:${part * 100}%">${BUG}</u></div></div>`
@@ -51,12 +51,12 @@ function mask({ card }: CoursePage, d: Look): string {
   const login = `/gate?back=${encodeURIComponent(card.path)}`;
   const page = `/course/${card.id}/join`;
   const button = (cls: string, words: string, href: string) => `<a class="bn t2 ${cls}" href="${esc(href)}">${esc(words)}</a>`;
-  const off = card.priceTba ? "尚未開放報名" : why === "rank" || d.join?.can === false ? "目前不能報名" : "";
+  const off = card.priceTba ? "尚未開放報名" : d.join?.can === false ? "目前不能報名" : "";
   const say = (words: string) => p("t6 c2", words, "text-align:center");
   const main = why === "pending" ? `<a class="bn wa" href="${page}">${ic(d, "time-outline", 20)}<span>${p("t2", "報名審核中", "line-height:20px")}${p("t7", "（點擊查看）", "font-weight:400")}</span></a>` : d.guest ? button("re", card.needsEnroll ? "登入後免費報名" : "登入後觀看", login) : off ? `<div class="bn t2 of">${off}</div>` : button("re", "免費報名", page);
   // 還不知道是誰（會員中心忙）的不畫按鈕：不可以叫他登入。
-  const code = d.join?.code ? button("se", "輸入邀請碼", d.guest ? login : page) : `<div class="bn se of"><span>${p("t2", "輸入邀請碼", "line-height:20px")}${card.inviteOnly && !d.join ? "" : p("t7", "這門課沒有邀請碼", "font-weight:400")}</span></div>`;
-  const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join ? code : "";
+  const code = d.join?.code ? button("se", "輸入邀請碼", d.guest ? login : page) : `<div class="bn se of"><span>${p("t2", "輸入邀請碼", "line-height:20px")}${d.join ? p("t7", "這門課沒有邀請碼", "font-weight:400") : ""}</span></div>`;
+  const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join && card.codeOn ? code : "";
   const desk = join && why !== "pending" && card.needsReview && d.join && !d.guest && !off ? say(`審核窗口：${d.join.desk.join("、") || "寰宇總部"}`) : "";
   const note = join && !d.guest && off && d.join?.text && why === "enroll" && !card.priceTba ? say(d.join.text) : "";
   const two = !d.unknown && (join || why === "login") ? `${desk}<div class="bs${d.guest ? " gs" : ""}">${main}${second}</div>${note}` : "";
@@ -67,7 +67,9 @@ function head(page: CoursePage, d: Look): string {
   const { card } = page;
   const facts = factsOf(page);
   const when = whenLine(card);
-  const series = card.series ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="/series/${esc(card.series.id)}">${esc(card.series.name)}</a>` : "";
+  // 沒有系列、中心辦的寫「教育中心・○○中心」，連到中心頁。
+  const from = card.series ? { name: card.series.name, path: `/series/${card.series.id}` } : card.place;
+  const series = from ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="${esc(from.path)}">${esc(from.name)}</a>` : "";
   return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5 fw">${series}${facts ? `<span class="m">${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>`;
 }
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {

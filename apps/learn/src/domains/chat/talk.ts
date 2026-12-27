@@ -10,7 +10,7 @@ import { again } from "./backup.ts";
 import { catchUp } from "./broadcast-in.ts";
 import { keepInFolder, myFiles } from "./files.ts";
 import { speaker } from "./hq.ts";
-import { mayTalk, mustMember, peer1 } from "./people.ts";
+import { enlist, mayTalk, mustMember, peer1 } from "./people.ts";
 import { type Voice, dress, post, sumUnread } from "./post.ts";
 import { room, tell } from "./reach.ts";
 import type { NewMsg, RoomMsg, RoomPage } from "./room.ts";
@@ -59,7 +59,12 @@ export async function page(c: Ctx): Promise<ChatPage> {
   const conv = Number(c.params.id);
   const n = (k: string) => (/^\d{1,15}$/.test(c.q(k) ?? "") ? Number(c.q(k)) : null);
   const open = c.q("open") !== null;
-  if (open && !v.hq) await catchUp(c, v.id);
+  // 總部打開一位還沒打開網站的會員：先把群發放進去，看到的才和清單上一樣。
+  if (open && v.hq) {
+    const him = (await sideOf(c, v.id, conv)).peer_sub;
+    await enlist(c, him);
+    await catchUp(c, him);
+  } else if (open) await catchUp(c, v.id);
   const [side, r] = await Promise.all([sideOf(c, v.id, conv), room<RoomPage>(c, conv, "page", { sub: v.id, before: n("before"), after: n("after"), from: n("from"), open })]);
   const [peer, bell, items] = await Promise.all([peer1(c, side.peer_sub), pushOn(c, isChatRole(side.peer_sub) ? [] : [side.peer_sub]), dress(c, v.id, r.msgs)]);
   return { id: conv, peer, items, more: r.more, last: r.last, read: r.read, peerRead: r.peerRead, recalled: r.recalled, erased: r.erased, era: r.era, pinned: !!side.pinned_at, bell: bell.has(side.peer_sub) };

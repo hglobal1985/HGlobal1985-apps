@@ -8,11 +8,11 @@ import { isHq, listTime, peerTitle } from "./core.ts";
 import { Face } from "./face.tsx";
 
 export const ROW = 75;
-export function RowFrame({ face, name, tag, text, at, unread, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
+export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
   const { c, sz, sp } = useTheme();
   return (
     <Press
-      label={`${name}，${text}${unread ? `，${unread} 則還沒讀` : ""}`}
+      label={`${name}，${text}${unread ? `，${unread} 則還沒讀` : seen === undefined ? "" : `，對方${seen ? "已讀" : "未讀"}`}`}
       href={href}
       onPress={onPress}
       onLongPress={onLong}
@@ -42,7 +42,13 @@ export function RowFrame({ face, name, tag, text, at, unread, href, onPress, onL
           <Text variant="callout" tone="muted" lines={1} style={{ flex: 1 }}>
             {text}
           </Text>
-          {unread ? <CountPill tone="danger" count={unread} /> : null}
+          {unread ? (
+            <CountPill tone="danger" count={unread} />
+          ) : seen === undefined ? null : (
+            <Text variant="caption" bold={!seen} tone={seen ? "muted" : "accent"} style={{ flexShrink: 0 }}>
+              {seen ? "已讀" : "未讀"}
+            </Text>
+          )}
         </View>
       </View>
     </Press>
@@ -60,6 +66,7 @@ export const ConvRow = memo(function ConvRow({ row, sec, onLong, last }: { row: 
       text={text}
       at={row.text ? listTime(row.at) : ""}
       unread={row.unread}
+      seen={sec ? row.seen : undefined}
       href={`/chat/${row.id ?? peer.id}${sec ? "?as=sec" : ""}`}
       onLong={onLong && !hq ? () => onLong(row) : undefined}
       last={last}

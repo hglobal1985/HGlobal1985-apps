@@ -4,7 +4,6 @@ import { View, type HostInstance } from "react-native";
 import { useTheme, shadow } from "@kit/theme";
 import { Icon, Menu, Press, Text, type IconName } from "@kit/ui";
 import { FULL, groupsOf } from "@shared/studio.ts";
-import { dayText } from "@shared/time.ts";
 import { blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { useDrag } from "./drag";
@@ -85,7 +84,7 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
             <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: sp(10), rowGap: 1 }}>
               {l.people.length ? <Bit icon="ph-user-fill" text={l.people.length > 2 ? `${l.people[0]!.name} 等 ${l.people.length} 位` : l.people.map((p) => p.name).join("、")} /> : null}
               {files ? <Bit icon="ph-paperclip-bold" text={String(files)} /> : null}
-              {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={dayText(l.on)} /> : null}
+              {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={l.on.replaceAll("-", "/")} whole /> : null}
               {(l.short ?? l.sys?.short) ? <Bit icon="ph-lightning-fill" text="短片" /> : null}
               {l.fullMark ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
             </View>
@@ -109,10 +108,10 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
     </View>
   );
 });
-function Bit({ icon, text }: { icon: IconName; text: string }) {
+function Bit({ icon, text, whole }: { icon: IconName; text: string; /** 一定要看得到全部，不可以切掉（日期）。 */ whole?: boolean }) {
   const { c } = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, flexShrink: 1 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, flexShrink: whole ? 0 : 1 }}>
       <Icon name={icon} size={14} color={c.textMuted} />
       <Text variant="caption" tone="muted" lines={1} style={{ flexShrink: 1 }}>
         {text}

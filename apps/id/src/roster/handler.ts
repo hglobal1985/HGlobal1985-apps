@@ -204,11 +204,11 @@ const code: Fn = async (c, b): Promise<CodeAnswer> => {
       await c.db
         .prepare(
           `SELECT p.id, p.id = x.member_id AS own, (SELECT n.code FROM person_codes n WHERE n.member_id = p.id AND n.now = 1 LIMIT 1) AS now,
-             EXISTS (SELECT 1 FROM person_codes s WHERE s.code = x.code || '-2') AS shared
-           FROM person_codes x JOIN persons a ON a.id = x.member_id JOIN persons p ON p.dist = a.dist AND p.state = 'ok' AND p.registered = 1 WHERE x.code = ? ORDER BY p.id`,
+             EXISTS (SELECT 1 FROM person_codes s WHERE s.code = x.code || '-2') AS shared, d.code_first IS NOT NULL AS swapped
+           FROM person_codes x JOIN persons a ON a.id = x.member_id JOIN persons p ON p.dist = a.dist AND p.state = 'ok' AND p.registered = 1 JOIN dists d ON d.id = p.dist WHERE x.code = ? ORDER BY p.id`,
         )
         .bind(x)
-        .all<{ id: string; own: number; now: string | null; shared: number }>()
+        .all<{ id: string; own: number; now: string | null; shared: number; swapped: number }>()
     ).results;
   const both = await find(asked);
   // 有登記的 -1、-2 就是那一位；沒登記過（剛綁成夫妻）照順序數
@@ -218,7 +218,8 @@ const code: Fn = async (c, b): Promise<CodeAnswer> => {
   const list = pair ? both : own ? [own] : [];
   if (!list.length) return none;
   const now = pair ? plain(both[0]!.now) : list[0]!.now;
-  return { members: list.map((x) => x.id), code: now && now !== asked ? now : null };
+  const mate = tail && list[0]!.swapped ? both.find((x) => x.id !== list[0]!.id)?.id : undefined;
+  return { members: list.map((x) => x.id), code: now && now !== asked ? now : null, ...(mate ? { mate } : {}) };
 };
 const events: Fn = async (c, b) => {
   const limit = Math.min(1000, Math.max(1, whole(b.limit) ?? 200));
