@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seriesInOrder, type SeriesPick } from "../src/series-order.ts";
-import { byHq, centerBelong, centersIn, pathsOf } from "../src/where.ts";
+import { type CourseHead, HEAD_LABEL } from "../src/gate.ts";
+import { byHq, centerBelong, centersIn, HEAD_WHO, pathsOf } from "../src/where.ts";
 
 const hq = { unit: "hq", name: "寰宇總部" };
 const c = (n: string) => ({ unit: `u${n}`, name: `示範${n}中心 00${n}` });
@@ -28,4 +29,11 @@ test("發布後會在哪裡：系列、中心、品牌、檔案下載各一條�
   assert.deepEqual(pathsOf({ ...x, series: "", hosts: [c("1")], brands: ["示範品牌"], inDepot: true }).paths.map((p) => p.slice(1, -1)), [["寰宇教育中心", "示範1中心"], ["安麗品牌館", "示範品牌"], ["課程檔案下載"]]);
   assert.match(pathsOf({ ...x, series: "" }).note, /還沒選系列/);
   assert.deepEqual([pathsOf({ ...x, link: true }).paths, pathsOf({ ...x, on: false }).paths], [[], []]);
+});
+test("這是誰辦的？選了哪一個，說明寫的那一區就是發布後真的在的那一區", () => {
+  for (const head of Object.keys(HEAD_WHO) as CourseHead[]) {
+    const { paths } = pathsOf({ title: "示範", head, hosts: [], series: head === "brands" ? "" : "示範系列", brands: head === "brands" ? ["示範品牌"] : [], inDepot: false, on: true, link: false, hidden: false });
+    assert.equal(paths[0]![1], HEAD_LABEL[head]);
+    assert.ok(HEAD_WHO[head].sub.includes(`放在${HEAD_LABEL[head]}`));
+  }
 });
