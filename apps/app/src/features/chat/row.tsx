@@ -4,14 +4,14 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { CountPill, Press, SlideRow, Text } from "@kit/ui";
 import { CHAT_OWN_TABS, type ChatRow } from "@shared/chat.ts";
-import { isHq, listTime, peerTitle } from "./core.ts";
+import { isHq, listTime, peerTitle, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import Tools from "./tools.tsx";
 
 /** 釘選、好友、中心、上線、下線。 */
 const TOOLS = CHAT_OWN_TABS.length + 1;
 export const ROW = 75;
-export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
+export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部、中心的信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
   const { c, sz, sp } = useTheme();
   return (
     <Press
@@ -56,7 +56,7 @@ export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPres
     </Press>
   );
 }
-export const ConvRow = memo(function ConvRow({ row, sec, tools, last }: { row: ChatRow; sec?: boolean; /** 可以滑出工具列（總部那一列沒有）。 */ tools?: boolean; last?: boolean }) {
+export const ConvRow = memo(function ConvRow({ row, sec, tools, last }: { row: ChatRow; sec?: Sec; /** 可以滑出工具列（總部那一列沒有）。 */ tools?: boolean; last?: boolean }) {
   const { sz, sp } = useTheme();
   const { peer } = row;
   const hq = isHq(peer);
@@ -70,7 +70,7 @@ export const ConvRow = memo(function ConvRow({ row, sec, tools, last }: { row: C
       at={row.text ? listTime(row.at) : ""}
       unread={row.unread}
       seen={sec ? row.seen : undefined}
-      href={`/chat/${row.id ?? peer.id}${sec ? "?as=sec" : ""}`}
+      href={`/chat/${row.id ?? peer.id}${sec ? `?as=${sec}` : ""}`}
       onLong={open}
       last={last}
     />

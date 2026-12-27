@@ -7,12 +7,14 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, run } from "../../kernel/db.ts";
 import { HttpError, fail, newId, sha256 } from "../../kernel/http.ts";
 import { type Job, enqueue } from "../../kernel/jobs.ts";
-import { CHAT_SHARE_MAX, HQ_ID } from "../../shared.ts";
+import { CHAT_SHARE_MAX, HQ_ID, unitOfRole } from "../../shared.ts";
 import { keepInFolder } from "./files.ts";
-import { mayTalk } from "./people.ts";
+import { HELD, held } from "./center.ts";
+import { mayTalk, peerOf } from "./people.ts";
 import { type Voice, post } from "./post.ts";
 import { room } from "./reach.ts";
 import type { NewMsg, RoomMsg } from "./room.ts";
+import { rolePeer } from "./roles.ts";
 import { draftOf, openConv, sideOf, urlsIn, voiceOf } from "./talk.ts";
 
 /** 人數 × 則數不超過這個，就當場送完（失敗看得到）。 */
@@ -21,7 +23,7 @@ type Plan = { id: string; msgs: NewMsg[]; to: string[] };
 
 /** 傳給一位；沒有關係、找不到這個人的就略過。 */
 async function one(b: Base, v: Voice, p: Plan, to: string): Promise<boolean> {
-  const me = v.hq ? { id: HQ_ID, center: null } : v.me;
+  const me = v.role ? { id: v.id, center: null } : v.me;
   try {
     const conv = await openConv(b, me, to);
     await post(b, v, conv, to, p.msgs.map((m, i) => ({ ...m, cid: m.cid ?? `${p.id}-${i}` })), { push: `分享了 ${p.msgs.length} 則訊息給你`, wait: true });
@@ -51,6 +53,7 @@ type Body = { to?: unknown; from?: { id?: unknown; seqs?: unknown }; items?: unk
 export async function share(c: Ctx): Promise<{ sent: number; later: boolean }> {
   const b = await c.body<Body>();
   const v = await voiceOf(c, b.as ?? null);
+  if (unitOfRole(v.id) && held(c)) return fail(409, "preview_only", HELD);
   const to = [...new Set((Array.isArray(b.to) ? b.to : []).filter((x): x is string => typeof x === "string" && !!x && x !== v.id))].slice(0, CHAT_SHARE_MAX.people);
   if (!to.length) return fail(400, "no_one", "請先勾選要分享給誰");
   const note = String(b.note ?? "").trim().slice(0, CHAT_SHARE_MAX.note);
@@ -76,20 +79,21 @@ export async function share(c: Ctx): Promise<{ sent: number; later: boolean }> {
   if (to.length * msgs.length <= NOW) return { sent: await run5(c, v, { id, msgs, to }, async () => true), later: false };
   // 人多：沒有關係的先挑掉，才說得出會送給幾位。
   const ok: string[] = [];
-  for (const x of to) if (v.hq || (await mayTalk(c, v.me, x))) ok.push(x);
+  for (const x of to) if (await mayTalk(c, v.role ? { id: v.id, center: null } : v.me, x)) ok.push(x);
   if (!ok.length) return { sent: 0, later: false };
-  await run(c.chat, "INSERT INTO chat_shares (id, by_sub, hq, msgs_json, to_json, at) VALUES (?, ?, ?, ?, ?, ?)", id, v.me.id, v.hq ? 1 : 0, JSON.stringify(msgs), JSON.stringify(ok), c.now);
+  await run(c.chat, "INSERT INTO chat_shares (id, by_sub, hq, role, msgs_json, to_json, at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, v.me.id, v.id === HQ_ID ? 1 : 0, unitOfRole(v.id) ? v.id : "", JSON.stringify(msgs), JSON.stringify(ok), c.now);
   await enqueue(c, { kind: "chat.share", key: id, payload: { id } });
   return { sent: ok.length, later: true };
 }
 /** 背景：把還沒送完的送完；每送五位就記一次剩下誰。 */
 export async function shareJob(j: Job, { id }: { id: string }): Promise<{ again: number } | void> {
-  const x = await row<{ by_sub: string; hq: number; msgs_json: string; to_json: string }>(j.chat, "SELECT by_sub, hq, msgs_json, to_json FROM chat_shares WHERE id = ?", id);
+  const x = await row<{ by_sub: string; hq: number; role: string; msgs_json: string; to_json: string }>(j.chat, "SELECT by_sub, hq, role, msgs_json, to_json FROM chat_shares WHERE id = ?", id);
   if (!x) return;
   const me = await j.roster.card(x.by_sub);
   const p: Plan = { id, msgs: parse<NewMsg[]>(x.msgs_json, []), to: parse<string[]>(x.to_json, []) };
   if (me?.state === "ok") {
-    await run5(j, { id: x.hq ? HQ_ID : me.id, hq: !!x.hq, me }, p, async (left) => {
+    const role = x.role || (x.hq ? HQ_ID : "");
+    await run5(j, { id: role || me.id, role: !!role, me, peer: (await rolePeer(j, role)) ?? peerOf(me) }, p, async (left) => {
       await run(j.chat, "UPDATE chat_shares SET to_json = ? WHERE id = ?", JSON.stringify(left), id);
       return j.left() > 60_000;
     });

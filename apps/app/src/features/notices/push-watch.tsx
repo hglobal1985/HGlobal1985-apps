@@ -60,17 +60,21 @@ export function PushWatch() {
   const fine = !!want && askHere(path) && !voice && !hushed;
   useEffect(() => {
     if (!fine || !want) return;
-    const t = setInterval(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const look = () => {
       // 正開著別的面板：等他關掉。
-      if (layers.size) return;
-      clearInterval(t);
+      if (layers.size) {
+        t = setTimeout(look, CALM);
+        return;
+      }
       setWant(null);
       // 等的時候他自己在設定打開、關掉過了：不用問。
       if (want === "again" && kv.get(AGAIN)) return;
       markAsked(want);
       setAsk(want);
-    }, CALM);
-    return () => clearInterval(t);
+    };
+    t = setTimeout(look, CALM);
+    return () => clearTimeout(t);
   }, [fine, want]);
   const done = useRef(false);
   return (

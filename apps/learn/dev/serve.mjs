@@ -2,7 +2,7 @@
  * 本機伺服器：真的伺服器程式＋假的雲端。
  *   npm run dev:learn                                        示範資料，http://localhost:8801
  *   npm run dev:learn -- --port 8861 --data <資料夾>          用搬資料工具做出來的資料（打過碼的，不可以提交）
- * 其他：--cron 每分鐘跑排程；--closed 停機中的樣子；--no-live 不去正式站拿公開的圖片。
+ * 其他：環境變數 AS_PREVIEW=1 看預覽版的樣子；--cron 每分鐘跑排程；--closed 停機中的樣子；--no-live 不去正式站拿公開的圖片。
  * 換身分：http://localhost:8801/dev
  */
 import { spawn } from "node:child_process";

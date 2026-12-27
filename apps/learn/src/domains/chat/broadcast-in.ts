@@ -6,7 +6,7 @@ import type { Base } from "../../kernel/base.ts";
 import { parse, row, rows, run, st } from "../../kernel/db.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
-import { HQ_ID, chatPreview, isChatRole, iso } from "../../shared.ts";
+import { chatPreview, isChatRole, iso } from "../../shared.ts";
 import { again } from "./backup.ts";
 import { peer1 } from "./people.ts";
 import { setRow } from "./post.ts";
@@ -16,7 +16,7 @@ import { openConv } from "./talk.ts";
 
 /** 內容的一則：p＝第幾段，0 是文字那一則（修改只換它）。 */
 export type BcMsg = { kind: string; body: string; ref?: string; p: number };
-export type BcData = { id: number; by_sub: string; sender: string; parts_json: string; filter_json: string; everyone: number; state: "sched" | "live" | "erased" | "off"; rev: number; total: number; push_n: number; read_n: number; put_n: number; created_at: string; send_at: string; live_at: string | null; edited_at: string | null; hidden: number; sweep_left: number };
+export type BcData = { id: number; by_sub: string; sender: string; parts_json: string; filter_json: string; everyone: number; state: "sched" | "live" | "erased" | "off" | "hold"; rev: number; total: number; push_n: number; read_n: number; put_n: number; created_at: string; send_at: string; live_at: string | null; edited_at: string | null; hidden: number; sweep_left: number };
 export const BC = "id, by_sub, sender, parts_json, filter_json, everyone, state, rev, total, push_n, read_n, put_n, created_at, send_at, live_at, edited_at, hidden, sweep_left";
 export const NEXT_REV = "(SELECT COALESCE(MAX(rev), 0) + 1 FROM chat_broadcasts)";
 export const msgsOf = (x: Pick<BcData, "parts_json">): BcMsg[] => parse<BcMsg[]>(x.parts_json, []);
@@ -33,15 +33,15 @@ async function head(b: Base): Promise<{ rev: number; due: string | null }> {
   return v;
 }
 
-/** 發了、改了、收回了：總部信箱每一列顯示的那一則跟著變，告訴正在看的秘書。 */
-export const boxNew = (b: Base): Promise<unknown> => tell(b, HQ_ID);
+/** 用角色（總部、中心）發了、改了、收回了：信箱每一列顯示的那一則跟著變，告訴正在看的人。 */
+export const boxNew = async (b: Base, sender: string): Promise<void> => void (isChatRole(sender) && (await tell(b, sender)));
 
 /** 預約的時間到了：正式發出。同時好幾個人碰到也只會成功一次，成功的那一次負責響手機。 */
 export async function goLive(b: Base, id: number): Promise<boolean> {
   const now = iso();
   if (!(await run(b.chat, `UPDATE chat_broadcasts SET state = 'live', live_at = ?2, rev = ${NEXT_REV} WHERE id = ?1 AND state = 'sched' AND send_at <= ?2`, id, now))) return false;
   newHead(b);
-  b.after(boxNew(b), "總部信箱");
+  b.after(row<{ sender: string }>(b.chat, "SELECT sender FROM chat_broadcasts WHERE id = ?", id).then((x) => boxNew(b, x!.sender)), "角色信箱");
   await enqueue(b, { kind: "chat.bc.push", key: `bc${id}`, payload: { id } });
   return true;
 }
@@ -49,7 +49,7 @@ export async function goLive(b: Base, id: number): Promise<boolean> {
 /** 放進（或換成修改過的內容）這位會員的對話；已經放過、沒有改過就什麼都不做。 */
 async function deliver(b: Base, x: BcData, member: string): Promise<boolean> {
   const conv = await openConv(b, { id: x.sender, center: null }, member, true);
-  const meta = x.sender === HQ_ID ? { by: x.by_sub, name: (await peer1(b, x.by_sub)).name } : {};
+  const meta = isChatRole(x.sender) ? { by: x.by_sub, name: (await peer1(b, x.by_sub)).name } : {};
   const r = await room<{ added: RoomMsg[]; edited: RoomMsg | null; wasLast: boolean; unread: Record<string, number> }>(b, conv, "bcast", { sub: x.sender, bc: x.id, msgs: msgsOf(x) satisfies NewMsg[], meta, at: x.live_at ?? x.created_at });
   const last = r.added.at(-1) ?? (r.wasLast ? r.edited : null);
   if (last) {

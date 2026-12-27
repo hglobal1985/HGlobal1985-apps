@@ -5,15 +5,17 @@
 import { api, RequestError } from "@kit/data";
 import { createStore } from "@kit/store";
 import type { ChatDraft, ChatMsg, ChatReply } from "@shared/chat.ts";
-import type { Out } from "./core.ts";
+import type { Out, Sec } from "./core.ts";
 import { tellHome } from "./home-store.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
 import { putMsgs, roomKey, roomOf } from "./room-store.ts";
 
 /** draft＝要送的內容；檔案還在上傳的話是 null。 */
-type Item = Out & { conv: number; sec: boolean; draft: ChatDraft | null; tries: number };
-export const outs = createStore<readonly Item[]>(readKept<Item[]>("out") ?? []);
-onPerson(() => outs.set(readKept<Item[]>("out") ?? []));
+type Item = Out & { conv: number; sec: Sec; draft: ChatDraft | null; tries: number };
+/** 以前存的只分「是不是總部」（true）。 */
+const kept = (): Item[] => (readKept<Item[]>("out") ?? []).map((o) => ((o.sec as unknown) === true ? { ...o, sec: "sec" } : o));
+export const outs = createStore<readonly Item[]>(kept());
+onPerson(() => outs.set(kept()));
 // 檔案還在上傳的不存：重開以後手上沒有那個檔案了。
 outs.subscribe(() => keepSoon("out", () => (outs.get().some((o) => o.draft) ? outs.get().filter((o) => o.draft) : null)));
 
@@ -27,14 +29,14 @@ export function dropOut(cid: string): void {
 }
 
 /** 放進去：m＝畫面上長什麼樣子；draft＝要送的內容（檔案還在上傳就先給 null，傳好再 ready）。回它的編號。 */
-export function push(at: { conv: number; sec: boolean }, m: Partial<ChatMsg> & Pick<ChatMsg, "kind" | "body">, draft: ChatDraft | null, reply?: ChatReply): string {
+export function push(at: { conv: number; sec: Sec }, m: Partial<ChatMsg> & Pick<ChatMsg, "kind" | "body">, draft: ChatDraft | null, reply?: ChatReply): string {
   const cid = newId();
   const msg: ChatMsg = { seq: 0, mine: true, at: new Date().toISOString(), cid, ...(reply ? { reply } : {}), ...m };
   outs.set((l) => [...l, { cid, room: roomKey(at.conv, at.sec), ...at, m: msg, draft: draft && { ...draft, cid }, state: "wait", tries: 0, ...(draft ? {} : { up: 0 }) }]);
   pump();
   return cid;
 }
-export const sendText = (at: { conv: number; sec: boolean }, text: string, reply?: ChatReply): string => push(at, { kind: "text", body: text }, { text }, reply);
+export const sendText = (at: { conv: number; sec: Sec }, text: string, reply?: ChatReply): string => push(at, { kind: "text", body: text }, { text }, reply);
 /** 檔案傳好了：排進去送。 */
 export function ready(cid: string, draft: ChatDraft): void {
   patchOut(cid, { draft: { ...draft, cid }, up: 1 });
@@ -62,10 +64,10 @@ async function go(room: string): Promise<void> {
       if (!o) return;
       const r = roomOf(o.conv, o.sec);
       try {
-        const got = await api<{ items: ChatMsg[] }>("POST", `/chat/${o.conv}/send`, { items: [o.draft], ...(o.m.reply?.seq ? { reply: o.m.reply.seq } : {}), ...(o.sec ? { as: "sec" } : {}) });
+        const got = await api<{ items: ChatMsg[] }>("POST", `/chat/${o.conv}/send`, { items: [o.draft], ...(o.m.reply?.seq ? { reply: o.m.reply.seq } : {}), ...(o.sec ? { as: o.sec } : {}) });
         putMsgs(r, got.items);
         const { info } = r.get();
-        if (info) for (const m of got.items) tellHome({ t: "msg", c: o.conv, m, peer: info.peer, ...(o.sec ? { as: "sec" as const } : {}) });
+        if (info) for (const m of got.items) tellHome({ t: "msg", c: o.conv, m, peer: info.peer, ...(o.sec ? { as: o.sec } : {}) });
         dropOut(o.cid);
       } catch (e) {
         const f = e instanceof RequestError ? e : null;

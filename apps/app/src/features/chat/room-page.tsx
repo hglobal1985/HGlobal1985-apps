@@ -6,7 +6,7 @@ import { api, type RequestError, useApi, withQuery } from "@kit/data";
 import { useSession } from "@kit/session";
 import { ErrorView, lazyPage, Loading, LoginPrompt, Screen, EmptyState } from "@kit/ui";
 import { useAway } from "@/shell/again.ts";
-import { convOf, isFriendCode } from "./core.ts";
+import { convOf, isFriendCode, type Sec, secOf } from "./core.ts";
 import { Room } from "./room.tsx";
 
 const AddPage = lazyPage(() => import("./add-page"));
@@ -29,9 +29,9 @@ export default function RoomPage() {
         <LoginPrompt title="登入後就能聊天" />
       </Frame>
     );
-  const sec = q.as === "sec";
+  const sec = secOf(q.as);
   const conv = convOf(q.id);
-  return conv ? <Room key={`${q.id}${sec}`} conv={conv} sec={sec} find={q.find} at={q.at} /> : <Opening key={q.id} to={q.id} sec={sec} />;
+  return conv ? <Room key={`${q.id}${sec}`} conv={conv} sec={sec} find={q.find} at={q.at} /> : <Opening key={`${q.id}${sec}`} to={q.id} sec={sec} />;
 }
 function Frame({ wait, children }: { wait?: boolean; children?: React.ReactNode }) {
   return (
@@ -48,13 +48,13 @@ function Straight({ code }: { code: string }) {
   return data || fail ? <AddPage code={code} /> : <Frame wait />;
 }
 /** 和這個人聊：先問到是哪一間，網址不換（重新整理、分享都還是這個人）。 */
-function Opening({ to, sec }: { to: string; sec: boolean }) {
+function Opening({ to, sec }: { to: string; sec: Sec }) {
   const [conv, setConv] = useState<number | null>(null);
   const [fail, setFail] = useState<RequestError | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
-    api<{ id: number }>("POST", "/chat/open", { to, ...(sec ? { as: "sec" } : {}) }).then(
+    api<{ id: number }>("POST", "/chat/open", { to, ...(sec ? { as: sec } : {}) }).then(
       (r) => live && setConv(r.id),
       (e: RequestError) => live && setFail(e),
     );

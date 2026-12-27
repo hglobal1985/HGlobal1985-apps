@@ -2,9 +2,10 @@
 import { api, errorText, RequestError } from "@kit/data";
 import type { Picked } from "@kit/ui";
 import { uploadLater } from "@/features/files/uploads.ts";
+import type { Sec } from "./core.ts";
 import { again, dropOut, patchOut, push, ready } from "./outbox.ts";
 
-export type At = { conv: number; sec: boolean };
+export type At = { conv: number; sec: Sec };
 export function sendFiles(at: At, kind: "image" | "video" | "file", files: readonly Picked[]): void {
   for (const f of files) {
     const ratio = f.width && f.height ? f.width / f.height : undefined;

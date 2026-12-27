@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { api, errorText } from "@kit/data";
 import { flashText } from "@kit/ui";
-import { CHAT_SHARE_MAX, type ChatDraft } from "@shared/chat.ts";
+import { CHAT_SHARE_MAX, type ChatAs, type ChatDraft } from "@shared/chat.ts";
 import { homeChanged } from "./home-store.ts";
 import { Picker } from "./picker.tsx";
 
-export type ForwardProps = { from?: { id: number; seqs: number[] }; items?: ChatDraft[]; as?: "sec"; onClose: (done: boolean) => void };
+export type ForwardProps = { from?: { id: number; seqs: number[] }; items?: ChatDraft[]; as?: ChatAs; onClose: (done: boolean) => void };
 export default function Forward({ from, items, as, onClose }: ForwardProps) {
   // 斷線後再按一次還是同一次分享：帶一樣的編號，大家才不會收到兩份。
   const [tag] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`);

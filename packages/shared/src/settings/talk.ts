@@ -34,7 +34,16 @@ const REMIND: ScheduleRemind = { on: false, target: "this", startDay: 1, everyDa
 const remind = shape({ on: REMIND.on, startDay: REMIND.startDay, everyDays: REMIND.everyDays, hour: REMIND.hour }, { startDay: [1, 28], everyDays: [0, 31], hour: [8, 20] });
 
 /** 聊天（後台「溝通 › 聊天」）。 */
-export type ChatRules = { /** 這幾個中心的會員，「中心」那一顆膠囊一開始就顯示「會後會」（單位編號）。 */ amgUnits: string[] };
+export type ChatRules = { /** 這幾個中心的會員，「中心」那一顆膠囊一開始就顯示「會後會」（單位編號）。 */ amgUnits: string[]; /** 用自己的名義群發：這個獎銜以上（獎銜代碼）、一天最多幾次。 */ bcRank: string; bcPerDay: number };
+const CHAT: ChatRules = { amgUnits: [], bcRank: "Percent_15", bcPerDay: 3 };
+const chatRules = (v: unknown): ChatRules => {
+  const s = obj(v);
+  return {
+    amgUnits: Array.isArray(s.amgUnits) ? [...new Set(s.amgUnits.filter((x): x is string => typeof x === "string" && x.length <= 64))].slice(0, 200) : [],
+    bcRank: rank(s.bcRank) ? s.bcRank : CHAT.bcRank,
+    bcPerDay: Math.round(number(s.bcPerDay, 1, 50, CHAT.bcPerDay)),
+  };
+};
 
 /** 雲端檔案（後台「溝通 › 雲端檔案」）。 */
 export type LockerSettings = {
@@ -78,7 +87,7 @@ export type LineSettings = { undoDays: number; replies: Partial<LineReplies> };
 
 /** 「talk」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const talkSettings = {
-  chat: setting<ChatRules>({ amgUnits: [] }, (v) => ({ amgUnits: Array.isArray(obj(v).amgUnits) ? [...new Set((obj(v).amgUnits as unknown[]).filter((x): x is string => typeof x === "string" && x.length <= 64))].slice(0, 200) : [] })),
+  chat: setting<ChatRules>(CHAT, chatRules),
   notices: setting<NoticeRules>(RULES, (v) => {
     const { push: _p, mail: _m, weekly: _o, ...n } = rules(v);
     return { ...n, push: picks(obj(v).push, ["ring", "quiet", "none"]), mail: picks(obj(v).mail, ["now", "daily", "off"]), weekly: weekly(obj(v).weekly) };

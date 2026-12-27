@@ -8,10 +8,11 @@ import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
 import { useVisible } from "@kit/theme/visible";
 import { BottomSheet, Button, DateSelect, Field, flashText, IconButton, Text, today, useSheetDismiss } from "@kit/ui";
+import type { Sec } from "./core.ts";
 
 /** seqs＝每一筆在第幾則（從舊到新，同一則出現兩次算兩筆）；at＝現在停在哪一筆；want＝從搜尋結果點進來，先停在這一則。 */
 export type FindState = { q: string; seqs: number[]; at: number; want?: number };
-type Props = { conv: number; sec: boolean; find: FindState; onFind: (f: FindState | null) => void; onJump: (seq: number) => void; part: "top" | "bottom" };
+type Props = { conv: number; sec: Sec; find: FindState; onFind: (f: FindState | null) => void; onJump: (seq: number) => void; part: "top" | "bottom" };
 export default function FindBar(p: Props) {
   return p.part === "top" ? <Top {...p} /> : <Bottom {...p} />;
 }
@@ -31,7 +32,7 @@ function Top({ conv, sec, find, onFind, onJump }: Props) {
     let live = true;
     const t = setTimeout(() => {
       if (!q) return act.current.onFind({ q: "", seqs: [], at: 0 });
-      api<{ seqs: number[] }>("GET", withQuery(`/chat/${conv}/find`, { q, as: sec ? "sec" : undefined })).then(
+      api<{ seqs: number[] }>("GET", withQuery(`/chat/${conv}/find`, { q, as: sec || undefined })).then(
         ({ seqs }) => {
           if (!live) return;
           const at = want.current ? seqs.indexOf(want.current) : -1;
@@ -80,7 +81,7 @@ function Bottom({ conv, sec, find, onFind, onJump }: Props) {
           <Days
             onGo={async (day) => {
               const [y, m, d] = day.split("-").map(Number);
-              const { seq } = await api<{ seq: number | null }>("GET", withQuery(`/chat/${conv}/date`, { from: new Date(y!, m! - 1, d!).toISOString(), as: sec ? "sec" : undefined }));
+              const { seq } = await api<{ seq: number | null }>("GET", withQuery(`/chat/${conv}/date`, { from: new Date(y!, m! - 1, d!).toISOString(), as: sec || undefined }));
               if (seq) onJump(seq);
               else flashText("這裡還沒有訊息");
             }}

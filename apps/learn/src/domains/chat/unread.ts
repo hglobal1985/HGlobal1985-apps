@@ -5,18 +5,25 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st } from "../../kernel/db.ts";
-import { HQ_ID, type NoticePulse } from "../../shared.ts";
+import { HQ_ID, type NoticePulse, centerRole } from "../../shared.ts";
 import { catchUp } from "./broadcast-in.ts";
-import { isSecretary } from "./hq.ts";
+import { ownUnitsById } from "./center.ts";
+import { secretaries, supers } from "./hq.ts";
 import { lineUnread } from "./line-log.ts";
 import { peer1, signIn } from "./people.ts";
 
 const SUM = "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0";
 const sum = async (b: Base, who: string): Promise<number> => (await st(b.chat, SUM, who).all<{ n: number }>()).results[0]?.n ?? 0;
-/** mine＝自己的、box＝總部信箱的（擔任秘書的人才有）、line＝官方 LINE 存好的。 */
-export async function chatCounts(b: Base, member: string): Promise<{ mine: number; box: number; line: number }> {
-  const [mine, box, line] = await Promise.all([sum(b, member), isSecretary(b, member).then((yes) => (yes ? sum(b, HQ_ID) : 0)), lineUnread(b, member)]);
-  return { mine, box, line };
+const seesHq = async (b: Base, member: string): Promise<boolean> => (await secretaries(b)).some((x) => x.read && x.id === member) || (await supers(b)).includes(member);
+/** 自己負責的中心的信箱。總部的人看得到全部中心，但別的中心不算進紅點，不然永遠清不完。 */
+async function centerSum(b: Base, member: string): Promise<number> {
+  const units = await ownUnitsById(b, member);
+  return (await Promise.all(units.map((u) => sum(b, centerRole(u))))).reduce((a, n) => a + n, 0);
+}
+/** mine＝自己的、box＝總部信箱的（看得到的人才有）、center＝自己負責的中心的、line＝官方 LINE 存好的。 */
+export async function chatCounts(b: Base, member: string): Promise<{ mine: number; box: number; center: number; line: number }> {
+  const [mine, box, center, line] = await Promise.all([sum(b, member), seesHq(b, member).then((yes) => (yes ? sum(b, HQ_ID) : 0)), centerSum(b, member), lineUnread(b, member)]);
+  return { mine, box, center, line };
 }
 /** 全部加起來。 */
 export const chatUnread = async (b: Base, member: string): Promise<number> => Object.values(await chatCounts(b, member)).reduce((a, n) => a + n, 0);

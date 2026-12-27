@@ -2,7 +2,7 @@
 import { useEffect, useMemo } from "react";
 import { useSession } from "@kit/session";
 import type { Store } from "@kit/store";
-import { linesOf, type Line } from "./core.ts";
+import { linesOf, type Line, type Sec } from "./core.ts";
 import { linked, look, onWatching, watching } from "./live";
 import { outs, pump } from "./outbox.ts";
 import { lastOf, nowRoom, roomOf, seenRoom, syncRoom, type Room } from "./room-store.ts";
@@ -10,7 +10,7 @@ import { lastOf, nowRoom, roomOf, seenRoom, syncRoom, type Room } from "./room-s
 /** 剛剛有人說話時多久問一次、安靜時多久問一次。 */
 const [HOT, QUIET, CALM] = [3000, 10_000, 60_000];
 
-export function useRoom(conv: number, sec: boolean): { store: Store<Room>; room: Room; lines: Line[] } {
+export function useRoom(conv: number, sec: Sec): { store: Store<Room>; room: Room; lines: Line[] } {
   const store = roomOf(conv, sec);
   const room = store.use();
   const all = outs.use();

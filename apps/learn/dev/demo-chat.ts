@@ -11,6 +11,7 @@ import type { Env } from "../src/kernel/env.ts";
 import { Job } from "../src/kernel/jobs.ts";
 
 type Line = [who: 0 | 1, minutesAgo: number, what: string | Partial<NewMsg>, reply?: number];
+const CENTER = "@center:u1";
 const TALKS: { a: string; b: string; /** 兩邊各讀到第幾則。 */ read: [number, number]; lines: Line[] }[] = [
   {
     a: "president", b: "partner", read: [14, 12],
@@ -36,12 +37,13 @@ const TALKS: { a: string; b: string; /** 兩邊各讀到第幾則。 */ read: [n
   { a: "sound", b: "partner", read: [2, 2], lines: [[1, 60 * 72, "麥克風今天有雜音，可以幫忙看一下嗎"], [0, 60 * 71, "好，我提早過去檢查"]] },
   { a: "partner", b: HQ_ID, read: [2, 2], lines: [[0, 60 * 100, "請問徽章什麼時候會出現？"], [1, 60 * 98, "看完一堂課，當天晚上就會出現在「我的」裡"]] },
   { a: "consumer", b: HQ_ID, read: [1, 0], lines: [[0, 35, "我想報名示範課程，可是找不到按鈕"]] },
+  { a: "partner", b: CENTER, read: [1, 0], lines: [[1, 60 * 5, "週六早上九點中心大掃除，歡迎一起來"], [0, 60 * 4, "我會到，需要帶抹布嗎？"]] },
 ];
 
 export async function demoChat(env: Env, deps: Deps, exec: ExecutionContext): Promise<void> {
   const b = new Job(env, exec, deps, "demo", 1, 5);
   const ago = (min: number) => iso(Date.now() - min * 60_000);
-  const name = async (id: string) => (id === HQ_ID ? HQ_NAME : ((await b.roster.card(id))?.name ?? ""));
+  const name = async (id: string) => (id === HQ_ID ? HQ_NAME : id === CENTER ? "示範一中心" : ((await b.roster.card(id))?.name ?? ""));
   for (const id of ["partner", "president", "newbie", "partner2", "sound", "consumer", "secretary"]) await write(b.chat, [st(b.chat, "INSERT OR IGNORE INTO chat_people (sub, name, code, seen_at) VALUES (?, ?, ?, ?)", id, await name(id), `DEMO${id.slice(0, 6).toUpperCase().padEnd(6, "2")}`, ago(600))]);
   await write(b.chat, [["partner", "outsider"], ["outsider", "partner"]].map(([x, y]) => st(b.chat, "INSERT INTO chat_friends (sub, friend_sub, at) VALUES (?, ?, ?)", x!, y!, ago(60 * 40))));
   for (const t of TALKS) {
@@ -50,7 +52,7 @@ export async function demoChat(env: Env, deps: Deps, exec: ExecutionContext): Pr
     let last: Sent | null = null;
     for (const [who, min, what, reply] of t.lines) {
       const sub = who ? t.b : t.a;
-      last = await room<Sent>(b, conv, "send", { sub, at: ago(min), msgs: [typeof what === "string" ? { kind: "text", body: what } : what], reply: reply ?? null, names, meta: sub === HQ_ID ? { by: "secretary", name: "祕書範例" } : {} });
+      last = await room<Sent>(b, conv, "send", { sub, at: ago(min), msgs: [typeof what === "string" ? { kind: "text", body: what } : what], reply: reply ?? null, names, meta: sub === HQ_ID ? { by: "secretary", name: "祕書範例" } : sub === CENTER ? { by: "sound", name: "音控範例" } : {} });
     }
     if (t.a === "president") await room(b, conv, "recall", { sub: "president", seq: 11, at: ago(299) });
     const unread: Record<string, number> = {};

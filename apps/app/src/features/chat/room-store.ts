@@ -5,18 +5,18 @@
 import { api, withQuery, type RequestError } from "@kit/data";
 import { createStore, type Store } from "@kit/store";
 import type { ChatMsg, ChatPacket, ChatPage } from "@shared/chat.ts";
-import { isHq, merge } from "./core.ts";
-import { setCounts } from "./counts.ts";
+import { isHq, merge, type Sec } from "./core.ts";
+import { setUnread } from "./counts.ts";
 import { tellHome } from "./home-store.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
 import { watching } from "./live";
 
-export type Info = Pick<ChatPage, "peer" | "last" | "read" | "peerRead" | "era" | "pinned" | "bell">;
+export type Info = Pick<ChatPage, "peer" | "last" | "read" | "peerRead" | "era" | "pinned" | "bell" | "self">;
 export type Room = {
   key: string;
   conv: number;
-  /** 用總部身分看的。 */
-  sec: boolean;
+  /** 用總部、中心的身分看的。 */
+  sec: Sec;
   info: Info | null;
   items: ChatMsg[];
   /** 上面還有更舊的。 */
@@ -32,7 +32,7 @@ export type Room = {
   up: boolean;
   fail: RequestError | null;
 };
-export const roomKey = (conv: number, sec: boolean): string => (sec ? `sec:${conv}` : String(conv));
+export const roomKey = (conv: number, sec: Sec): string => (sec ? `${sec}:${conv}` : String(conv));
 const rooms = new Map<string, Store<Room>>();
 /** 上次整份讀回來的時間：檔案的網址有時效，放太久要整份重拿。 */
 const fullAt = new Map<string, number>();
@@ -42,7 +42,7 @@ onPerson(() => {
   fullAt.clear();
 });
 
-export function roomOf(conv: number, sec = false): Store<Room> {
+export function roomOf(conv: number, sec: Sec = false): Store<Room> {
   const key = roomKey(conv, sec);
   const had = rooms.get(key);
   if (had) return had;
@@ -61,8 +61,8 @@ function change(r: Store<Room>, next: Partial<Room>): void {
     });
 }
 const CUT = 40;
-const pathOf = (r: Room, q: Record<string, string | number | undefined>): string => withQuery(`/chat/${r.conv}`, { as: r.sec ? "sec" : undefined, ...q });
-const infoOf = ({ peer, last, read, peerRead, era, pinned, bell }: ChatPage): Info => ({ peer, last, read, peerRead, era, pinned, bell });
+const pathOf = (r: Room, q: Record<string, string | number | undefined>): string => withQuery(`/chat/${r.conv}`, { as: r.sec || undefined, ...q });
+const infoOf = ({ peer, last, read, peerRead, era, pinned, bell, self }: ChatPage): Info => ({ peer, last, read, peerRead, era, pinned, bell, self });
 /** 最後一則是第幾則。 */
 export const lastOf = (r: Room): number => Math.max(r.info?.last ?? 0, r.items.at(-1)?.seq ?? 0);
 export const blanked = (m: ChatMsg): ChatMsg => ({ seq: m.seq, mine: m.mine, kind: m.kind, body: "", at: m.at, recalled: true, ...(m.cid ? { cid: m.cid } : {}), ...(m.by ? { by: m.by } : {}) });
@@ -80,7 +80,13 @@ export function syncRoom(r: Store<Room>): Promise<void> {
       else await rest(r);
       change(r, { busy: false, fail: null });
     } catch (e) {
-      change(r, { busy: false, fail: e as RequestError });
+      const fail = e as RequestError;
+      change(r, { busy: false, fail });
+      // 不能再用這個身分看了（職務被拿掉）：手機裡存的也一起收掉。
+      if (fail.status === 403) {
+        change(r, { info: null, items: [], more: false });
+        keepSoon(`r:${key}`, () => null);
+      }
     }
   };
   const job = run().finally(() => running.delete(key));
@@ -138,7 +144,7 @@ export async function reach(r: Store<Room>, seq: number): Promise<boolean> {
 export function takeRooms(p: ChatPacket): void {
   for (const e of p.list) {
     if (e.t === "list") continue;
-    const r = rooms.get(roomKey(e.c, e.as === "sec"));
+    const r = rooms.get(roomKey(e.c, e.as ?? false));
     const x = r?.get();
     if (!r || !x) continue;
     if (e.t === "msg") {
@@ -181,11 +187,11 @@ export async function seenRoom(r: Store<Room>): Promise<void> {
   const last = lastOf(r.get());
   if (!info || old || last <= info.read || reading.has(key)) return;
   reading.add(key);
-  tellHome({ t: "read", c: conv, me: true, seq: last, ...(sec ? { as: "sec" as const } : {}) });
+  tellHome({ t: "read", c: conv, me: true, seq: last, ...(sec ? { as: sec } : {}) });
   try {
-    const got = await api<{ read: number; unread: number }>("POST", `/chat/${conv}/read`, { seq: last, ...(sec ? { as: "sec" } : {}) }, { keepalive: true });
+    const got = await api<{ read: number; unread: number }>("POST", `/chat/${conv}/read`, { seq: last, ...(sec ? { as: sec } : {}) }, { keepalive: true });
     setInfo(r, { read: Math.max(r.get().info?.read ?? 0, got.read) });
-    setCounts(sec ? { box: got.unread } : { mine: got.unread });
+    setUnread(sec, got.unread);
   } catch {
     // 沒送到：下一次看到新訊息、或再打開時會再送。
     return;

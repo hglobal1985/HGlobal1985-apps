@@ -11,6 +11,18 @@ export const HQ_BOX_NAME = "寰宇總部廣播系統";
 /** 「@」開頭的是角色，不是會員：不可以加好友、不可以當名片傳。 */
 export const isChatRole = (id: string): boolean => id.startsWith("@");
 
+/** 中心也是一個角色：中心廣播從它發出，會員回覆它，那個中心有職務的人和小編都看得到。 */
+const CENTER_ROLE = "@center:";
+export const CENTER_BOX_NAME = "中心廣播系統";
+export const centerRole = (unit: string): string => `${CENTER_ROLE}${unit}`;
+/** 這個角色是哪一個中心；不是中心回 null。 */
+export const unitOfRole = (id: string): string | null => (id.startsWith(CENTER_ROLE) ? id.slice(CENTER_ROLE.length) : null);
+/** 用哪個角色的身分看、回覆（網址的 ?as=）：sec＝寰宇總部、c-中心編號＝那個中心。 */
+export type ChatAs = "sec" | `c-${string}`;
+export const asOfUnit = (unit: string): ChatAs => `c-${unit}`;
+export const unitOfAs = (as: unknown): string | null => (typeof as === "string" && as.startsWith("c-") ? as.slice(2) : null);
+export const asOfRole = (id: string): ChatAs => (id === HQ_ID ? "sec" : asOfUnit(unitOfRole(id) ?? ""));
+
 export const CHAT_TEXT_MAX = 5000;
 /** 自己可以釘選幾個（寰宇總部本來就固定在最上面，不算）。 */
 export const CHAT_PIN_MAX = 5;
@@ -62,6 +74,8 @@ export const HELPER_NAME: Record<ChatHelper["key"], string> = { comment: "AI助�
 
 /** 聊天首頁。往下翻（帶 after）的時候只有 items、next。 */
 export type ChatHome = {
+  /** 用角色的身分看的時候：是哪一個信箱（寰宇總部、○○中心）。 */
+  self?: string;
   /** 這份清單的版本；下次帶 ?v= 來問，沒有變化就只回 { same: true, v }。 */
   v: string;
   same?: false;
@@ -80,7 +94,11 @@ export type ChatHome = {
     /** 「中心」那一顆一開始就顯示「會後會」。 */
     amgFirst: boolean;
   };
+  /** 「中心」（和會後會）最上面固定的那一列「中心廣播系統」；沒有中心職務、不是小編的人沒有。 */
+  desk?: ChatDesk | null;
 };
+/** 我看得到哪幾個中心的信箱；mine＝我自己有職務（或是小編）的中心，總部的人才會有不是的。 */
+export type ChatDesk = { text: string; at: string; unread: number; units: { id: string; name: string; unread: number; mine: boolean }[] };
 export type ChatHomeAnswer = ChatHome | { same: true; v: string };
 
 /** 訊息裡的檔案：傳的人自己的雲端檔案，聊天只記編號、不存第二份。gone＝已經刪掉了。 */
@@ -140,6 +158,8 @@ export type ChatPage = {
   era: number;
   pinned: boolean;
   bell: boolean;
+  /** 用角色的身分看的時候：對方看到的名字（寰宇總部、○○中心）。 */
+  self?: string;
 };
 export type ChatSearch = {
   people: ChatRow[];
@@ -150,12 +170,12 @@ export type ChatSearch = {
 /** 網址的預覽小卡；沒有內容就不畫。 */
 export type ChatLink = { url: string; title: string; site: string; image: string | null };
 
-/** 即時送過來的事。c＝哪一個對話；as＝"sec" 表示是總部那邊的；u＝那一邊現在一共幾則未讀。 */
+/** 即時送過來的事。c＝哪一個對話；as＝是哪個角色那邊的（總部、中心）；calm＝只更新畫面、不跳提醒；u＝那一邊現在一共幾則未讀。 */
 export type ChatEvent =
-  | { t: "msg"; c: number; as?: "sec"; m: ChatMsg; peer: ChatPeer; u?: number }
-  | { t: "fix"; c: number; as?: "sec"; m: ChatMsg; u?: number }
-  | { t: "gone"; c: number; as?: "sec"; seqs: number[]; u?: number }
-  | { t: "read"; c: number; as?: "sec"; /** true＝我自己在別支手機看過了；false＝對方看過了。 */ me: boolean; seq: number; u?: number }
+  | { t: "msg"; c: number; as?: ChatAs; calm?: true; m: ChatMsg; peer: ChatPeer; u?: number }
+  | { t: "fix"; c: number; as?: ChatAs; calm?: true; m: ChatMsg; u?: number }
+  | { t: "gone"; c: number; as?: ChatAs; calm?: true; seqs: number[]; u?: number }
+  | { t: "read"; c: number; as?: ChatAs; calm?: true; /** true＝我自己在別支手機看過了；false＝對方看過了。 */ me: boolean; seq: number; u?: number }
   | { t: "list" };
 /** 一次送來的一包：v＝清單的新版本（和手上的版本對得起來，就不用再重抓清單）。 */
 export type ChatPacket = { v: string; list: ChatEvent[] };
@@ -207,15 +227,15 @@ export const BC_FILTER_LABEL: Record<BcFilterKey, string> = { units: "中心", r
 /** 「有填就算」：例如職務選這個＝所有有職務的人。 */
 export const BC_ANY = "*";
 export const noFilter = (): BcFilter => ({ units: [], ranks: [], systems: [], years: [], roles: [], kinds: [] });
-/** 用哪個身分發：me＝自己、hq＝寰宇總部（只有秘書可以）。 */
-export type BcSender = "me" | "hq";
+/** 用哪個身分發：me＝自己、hq＝寰宇總部、c-中心編號＝那個中心。 */
+export type BcSender = "me" | "hq" | `c-${string}`;
 /** 附件：雲端檔案（id）或一位好友的名片（contact）。 */
 export type BcPart = { kind: ChatKind; id: string; name: string };
 export type BcDraft = { sender: BcSender; body: string; parts: BcPart[]; filter: BcFilter; /** 預約的時間（ISO）；不寫＝馬上發。 */ sendAt?: string | null };
 export type BcRow = {
   id: number;
-  /** sched＝預約中、live＝已發出、erased＝已收回、off＝預約取消了。 */
-  state: "sched" | "live" | "erased" | "off";
+  /** sched＝預約中、live＝已發出、erased＝已收回、off＝預約取消了、hold＝在預覽版按的，先存著、還沒有發。 */
+  state: "sched" | "live" | "erased" | "off" | "hold";
   sender: BcSender;
   by: string;
   body: string;
@@ -236,11 +256,27 @@ export type BcRow = {
 };
 /** 篩選條件每一類有哪些可以選、各有幾位；all＝全體會員幾位。 */
 export type BcOptions = Record<BcFilterKey, { id: string; label: string; n: number }[]> & { all: number };
-export type BcAccess = { /** 可以用哪些身分發；空的＝不能發，why 說原因。 */ senders: BcSender[]; why: string };
-/** 沒有設定職務的人打開群發頁時看到的說明。 */
-export const BC_NO_ROLE = "群發只開放給已經設定「中心職務」的夥伴（例如會長、秘書、審核員、音控、小編）。你目前還沒有被設定中心職務，所以不能使用；需要的話請洽你的中心會長或總部秘書幫你設定。";
+/**
+ * 我可以用哪些身分發。me＝用自己的名義：why 是空的＝可以，不然寫為什麼不行；left＝今天還可以發幾次、perDay＝一天幾次；had＝以前發過（還看得到紀錄、可以收回）。
+ * centers＝可以代表的中心。hold＝這裡是預覽版，中心廣播只會先存著。
+ */
+export type BcAccess = { me: { why: string; left: number; perDay: number; had: boolean }; hq: boolean; centers: { id: string; name: string }[]; hold: boolean };
 /** 誰看過、誰還沒看。 */
 export type BcReaders = { items: { peer: ChatPeer; at: string | null }[]; next: string | null };
 
-/** 後台：擔任總部秘書（聊天的窗口）的人、哪些中心一開始就顯示「會後會」。 */
-export type ChatAdmin = { secretaries: ChatPeer[]; /** 還沒指定過：現在這幾位是「總部秘書」職務的人。 */ auto: boolean; amg: { units: string[]; ver: number }; /** 可以選的中心。 */ centers: { id: string; name: string }[] };
+/** 後台：可以代表寰宇總部的人（read＝可以看和回覆、send＝可以群發）。 */
+export type ChatSeat = ChatPeer & { read: boolean; send: boolean };
+/** 後台「溝通 › 聊天」：代表寰宇總部的人、哪些中心一開始就顯示「會後會」、用自己的名義群發的門檻。 */
+export type ChatAdmin = {
+  secretaries: ChatSeat[];
+  /** 還沒指定過：現在這幾位是「總部秘書」職務的人。 */
+  auto: boolean;
+  /** 超級管理員：固定都可以，不用指定。 */
+  supers: ChatPeer[];
+  amg: { units: string[]; ver: number };
+  /** 可以選的中心。 */
+  centers: { id: string; name: string }[];
+  bc: { rank: string; perDay: number };
+  /** 可以選的獎銜，低到高。 */
+  ranks: { code: string; name: string }[];
+};

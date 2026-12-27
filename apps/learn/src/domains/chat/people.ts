@@ -8,8 +8,9 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, teamOf } from "../../kernel/org.ts";
-import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper } from "../../shared.ts";
+import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { tell } from "./reach.ts";
+import { rolePeer } from "./roles.ts";
 
 export const LIST = "(SELECT value FROM json_each(?))";
 export const peerOf = (c: Card): ChatPeer => ({ id: c.id, name: c.name, avatar: c.avatar, code: c.code, rankName: c.rankName, badge: c.badge, center: c.center, registered: c.registered });
@@ -21,6 +22,7 @@ export async function peersOf(b: Base, ids: Iterable<string>): Promise<Map<strin
   const out = new Map<string, ChatPeer>([[HQ_ID, HQ_PEER]]);
   // 直接放進課程檔案下載的檔案沒有主人，寫「課程檔案下載」。
   if (all.has(DEPOT)) out.set(DEPOT, { ...HQ_PEER, id: DEPOT, name: DEPOT_NAME });
+  for (const id of all) if (unitOfRole(id)) out.set(id, (await rolePeer(b, id))!);
   const want = [...all].filter((x) => x && !out.has(x) && !isChatRole(x));
   if (!want.length) return out;
   const cards = await b.roster.cards(want).catch(() => null);
@@ -51,7 +53,7 @@ async function kept<T>(b: Base, key: string, none: T, ask: () => Promise<T>): Pr
 }
 /** 一個中心最多列幾位；團隊最多幾位。 */
 const MANY = 2000;
-const centerMembers = (b: Base, unit: string): Promise<string[]> =>
+export const centerMembers = (b: Base, unit: string): Promise<string[]> =>
   kept(b, `chat:unit:${unit}`, [], async () => {
     const out: string[] = [];
     for (let after: string | undefined; out.length < MANY; ) {
@@ -83,6 +85,7 @@ export async function relationsOf(b: Base, me: Pick<Card, "id" | "center">): Pro
 }
 /** 系統自動分的分類：這些不能自己移出。「好友」＝所有有關係的人。 */
 export function autoTabs(r: Relations, id: string): ChatOwnTab[] {
+  if (unitOfRole(id)) return ["center"];
   const out: ChatOwnTab[] = [];
   if (r.center.has(id)) out.push("center");
   if (r.up.has(id)) out.push("up");
@@ -193,7 +196,10 @@ export async function addFriend(c: Ctx): Promise<FriendState> {
   if (n.some(Boolean)) c.after(Promise.all([tell(c, me.id), tell(c, id)]), "聊天清單");
   return { peer: peerOf(him), friend: true, can: true, me: false };
 }
-/** 我能不能和這一位聊：有關係、聊過，或是總部。 */
+/** 我能不能和這一位聊：有關係、聊過，或是總部。中心的對話只有那個中心的會員。 */
 export async function mayTalk(b: Base, me: Pick<Card, "id" | "center">, id: string): Promise<boolean> {
+  const [mine, his] = [unitOfRole(me.id), unitOfRole(id)];
+  if (his) return me.center?.id === his;
+  if (mine) return (await b.roster.card(id))?.center?.id === mine;
   return id === HQ_ID || me.id === HQ_ID || related(await relationsOf(b, me), id);
 }
