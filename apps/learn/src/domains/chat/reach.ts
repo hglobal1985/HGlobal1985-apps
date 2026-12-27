@@ -2,9 +2,9 @@
 import type { Base } from "../../kernel/base.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { HttpError, fail } from "../../kernel/http.ts";
-import { type ChatEvent, type DoNamespace, HQ_ID, chatPreview } from "../../shared.ts";
-import { secretaries } from "./hq.ts";
+import { type ChatEvent, type DoNamespace, asOfRole, chatPreview, isChatRole } from "../../shared.ts";
 import { ROOM_NEW, type RoomMsg, metaOf } from "./room.ts";
+import { watchersOf } from "./roles.ts";
 
 type Answer<T> = { data?: T; err?: { status: number; code: string; message: string } };
 const DOWN = "聊天室暫時連不上，請過一會兒再試";
@@ -73,13 +73,14 @@ export const flag = async (b: Base, who: string): Promise<string> => (await ask<
 
 /**
  * 告訴一位「有新的事」：旗子加一，並馬上送到他開著的 App。回他正在看哪幾間聊天室。
- * 寫給總部的，每一位秘書都要知道。送不到也不影響訊息本身（訊息已經在房間裡），所以不丟錯誤。
+ * 寫給總部、中心的，看得到那個信箱的每一位都要知道。送不到也不影響訊息本身（訊息已經在房間裡），所以不丟錯誤。
  */
 export async function tell(b: Base, who: string, list: ChatEvent[] = [{ t: "list" }]): Promise<number[]> {
   const send = async (name: string, ev: ChatEvent[]): Promise<number[]> => (await ask<{ looking: number[] }>(b.env.CHAT_INBOX, name, "tell", { list: ev }).catch(() => null))?.data?.looking ?? [];
-  if (who !== HQ_ID) return send(who, list);
-  const box = list.map((e) => (e.t === "list" ? e : { ...e, as: "sec" as const }));
-  const [, ...each] = await Promise.all([send(HQ_ID, []), ...(await secretaries(b)).map((s) => send(s, box))]);
+  if (!isChatRole(who)) return send(who, list);
+  const as = asOfRole(who);
+  const box = (calm: boolean) => list.map((e): ChatEvent => (e.t === "list" ? e : { ...e, as, ...(calm ? { calm: true as const } : {}) }));
+  const [, ...each] = await Promise.all([send(who, []), ...(await watchersOf(b, who)).map((s) => send(s.id, box(s.calm)))]);
   return each.flat();
 }
 /** 這位的某一筆登入（不寫＝全部）登出了：把他開著的即時連線關掉。 */

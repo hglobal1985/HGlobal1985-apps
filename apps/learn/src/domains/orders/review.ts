@@ -10,7 +10,7 @@ import { unnotify } from "../../kernel/notify.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type Card, ORDER_LABEL, type OrderState, type ReviewPage, type ReviewRow, clip, twStamp, viaLabel } from "../../shared.ts";
-import { DONE, type EventRow, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf, upText, uplines } from "./data.ts";
+import { DONE, type EventRow, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf, nameCell, upText, uplines } from "./data.ts";
 import { Desk, type Scope, canReview, scopeOf, scopeSql } from "./desk.ts";
 import { TELL_AFTER } from "./tell.ts";
 
@@ -37,7 +37,7 @@ async function reviewRows(c: Ctx, list: readonly OrderRow[], full = true): Promi
 }
 
 /** 要審的（沒處理）、審過的；加上課程、中心、關鍵字。 */
-function condsOf(c: Ctx, s: Scope): { sql: string; args: string[]; done: boolean } {
+async function condsOf(c: Ctx, s: Scope): Promise<{ sql: string; args: string[]; done: boolean }> {
   const w = scopeSql(s);
   const done = c.q("state") === "done";
   // 一般免費課程自動開通的不用列：沒有人要審。
@@ -47,7 +47,11 @@ function condsOf(c: Ctx, s: Scope): { sql: string; args: string[]; done: boolean
   if (c.q("course")) add("o.course_id = ?", c.q("course")!);
   if (c.q("unit")) add("o.unit_id = ?", c.q("unit")!);
   const q = (c.q("q") ?? "").trim().slice(0, 50);
-  if (q) add("(instr(o.name, ?) > 0 OR instr(o.title, ?) > 0 OR o.id = ?)", q, q, q);
+  if (q) {
+    // 名字以名冊現在的為準（剛填本名的、還沒填的都找得到）；名冊讀不到才只靠報名當下記的
+    const who = await c.roster.people({ text: q, limit: 100 }).then((l) => l.map((x) => x.id), () => []);
+    add("(instr(o.name, ?) > 0 OR instr(o.title, ?) > 0 OR o.id = ? OR o.member_id IN (SELECT value FROM json_each(?)))", q, q, q, JSON.stringify(who));
+  }
   if (c.q("after")) add(done ? "o.at < ?" : "o.at > ?", c.q("after")!);
   return { sql: conds.join(" AND "), args, done };
 }
@@ -62,7 +66,7 @@ const waiting = (c: Ctx, s: Scope): Stmt => {
 /** GET /orders/review?state=pending|done&course=&unit=&q=&after=：要審的（放最久的在前面）、審過的（新的在前面）。 */
 export async function reviewPage(c: Ctx): Promise<ReviewPage> {
   const s = await myScope(c);
-  const { sql, args, done } = condsOf(c, s);
+  const { sql, args, done } = await condsOf(c, s);
   const [list, [wait]] = await many<[OrderRow, { n: number }]>(c.db, st(c.db, `SELECT o.* FROM orders o WHERE ${sql} ORDER BY o.at ${done ? "DESC" : ""} LIMIT ${PAGE + 1}`, ...args), waiting(c, s));
   const page = list.slice(0, PAGE);
   return { items: await reviewRows(c, page), next: list.length > PAGE ? page.at(-1)!.at : null, wait: wait?.n ?? 0 };
@@ -74,7 +78,7 @@ export async function reviewWait(c: Ctx): Promise<number | null> {
 }
 /** GET /orders/review.csv：畫面上篩選到的那些，最多 5000 筆。 */
 export async function reviewCsv(c: Ctx): Promise<Response> {
-  const { sql, args, done } = condsOf(c, await myScope(c));
+  const { sql, args, done } = await condsOf(c, await myScope(c));
   const list = await rows<OrderRow>(c.db, `SELECT o.* FROM orders o WHERE ${sql} ORDER BY o.at DESC LIMIT 5000`, ...args);
   const [cat, up, cards] = await Promise.all([c.catalog(), uplines(c, list.map((o) => o.member_id)), c.roster.cards(list.flatMap((o) => [o.member_id, o.by_id])).catch(() => new Map<string, Card>())]);
   await write(c.db, [audit(c, "roster.export", "order", "", `報名審核${done ? "紀錄" : "待審核"}（${list.length} 筆）`)]);
@@ -83,7 +87,7 @@ export async function reviewCsv(c: Ctx): Promise<Response> {
     ...list.map((o) => {
       const who = faceOf(cards, o.member_id, o);
       const u = up(o.member_id);
-      return [o.id, who.name, who.rank, who.center, u.platinum, u.diamond, cat.courses.get(o.course_id)?.title ?? o.title, viaLabel(o.via, o.need === 1), ORDER_LABEL[o.state], twStamp(o.at), o.by_id ? faceOf(cards, o.by_id).name : "", o.done_at ? twStamp(o.done_at) : "", o.why];
+      return [o.id, nameCell(who), who.rank, who.center, u.platinum, u.diamond, cat.courses.get(o.course_id)?.title ?? o.title, viaLabel(o.via, o.need === 1), ORDER_LABEL[o.state], twStamp(o.at), o.by_id ? nameCell(faceOf(cards, o.by_id)) : "", o.done_at ? twStamp(o.done_at) : "", o.why];
     }),
   ]);
 }

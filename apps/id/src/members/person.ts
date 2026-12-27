@@ -16,7 +16,7 @@ export type PersonRow = {
 export type DistRow = { id: string; rank: string | null; rank_mode: "shared" | "separate"; first_id: string | null; label: string | null; bound_at: string | null; bound_by: string | null; /** 誰的對外編號是 -1；空的＝沒有人改過，照原本給的。 */ code_first: string | null };
 export type UplineRow = { member_id: string; kind: UplineKind; target_id: string | null; text: string | null; norm: string | null; state: "linked" | "text" | "none" | "unknown" | "varies" | "refused"; target_name: string | null; target_label: string | null };
 export type RequestRow = { id: string; member_id: string; field: "center" | "rank" | "consumer"; value: string | null; text: string | null; state: string; unit: string | null; app: string | null; created_at: string };
-export type Mate = { id: string; registered: number; state: string; display: string; short: string | null; avatar: string | null; dist: string; rank_own: string | null; created_at: string; /** 現在的對外編號（系統配的不算）。 */ code: string | null };
+export type Mate = { id: string; registered: number; state: string; display: string; short: string | null; legal_name: string | null; avatar: string | null; dist: string; rank_own: string | null; created_at: string; /** 現在的對外編號（系統配的不算）。 */ code: string | null };
 export type Person = {
   p: PersonRow;
   /** 現在用的直銷權（夫妻是共用的那一筆）。 */
@@ -68,7 +68,7 @@ async function loadSome(c: Ctx, ids: string[], secret: boolean): Promise<Person[
       ask(`SELECT * FROM persons WHERE id IN (${q})`, ...ids),
       ask(`SELECT ${DIST} FROM dists d WHERE d.id IN (SELECT dist FROM persons WHERE id IN (${q})) OR d.id IN (${q})`, ...ids, ...ids),
       ask(`SELECT n.dist, n.country, n.number FROM dist_numbers n WHERE n.dist IN (SELECT dist FROM persons WHERE id IN (${q})) OR n.dist IN (${q}) ORDER BY n.dist, n.pos`, ...ids, ...ids),
-      ask(`SELECT id, registered, state, display, short, avatar, dist, rank_own, created_at, (SELECT x.code FROM person_codes x WHERE x.member_id = persons.id AND x.now = 1 AND x.kind = 'number') AS code FROM persons WHERE dist IN (SELECT dist FROM persons WHERE id IN (${q})) AND state <> 'gone' ORDER BY id`, ...ids),
+      ask(`SELECT id, registered, state, display, short, legal_name, avatar, dist, rank_own, created_at, (SELECT x.code FROM person_codes x WHERE x.member_id = persons.id AND x.now = 1 AND x.kind = 'number') AS code FROM persons WHERE dist IN (SELECT dist FROM persons WHERE id IN (${q})) AND state <> 'gone' ORDER BY id`, ...ids),
       ask(`SELECT member_id, key, value_json FROM field_values WHERE member_id IN (${q})`, ...ids),
       ask(`SELECT member_id, key, shown FROM field_shown WHERE member_id IN (${q})`, ...ids),
       ask(

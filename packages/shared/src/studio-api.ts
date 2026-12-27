@@ -25,7 +25,7 @@ export type Probe = {
 export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number; /** 會員中心認得這個人（獎銜照會員中心）。 */ linked: boolean };
 /** GET /studio/options：編輯畫面的選單，一次拿齊，打字馬上篩。 */
 export type StudioOptions = {
-  series: { id: string; name: string; title: string; head: CourseHead; lists: boolean; count: number; /** 最近一次放新課是哪一天（排「常用的」）。 */ last: string | null; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null }[];
+  series: { id: string; name: string; title: string; /** 系列的英文網址；還沒有取的是空白。 */ slug: string; head: CourseHead; lists: boolean; count: number; /** 最近一次放新課是哪一天（排「常用的」）。 */ last: string | null; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null }[];
   brands: { id: string; name: string; cats: string[] }[];
   /** 用過的分類、地點，常用的在前。 */
   cats: string[];
@@ -106,3 +106,20 @@ export type EditorsPage = { items: EditorRow[]; units: { id: string; name: strin
 export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
 /** 短網址：網址第一段（系列、中心、分類）。分類沒有編號，id 就是它的名字。old＝以前的名稱，永遠轉到現在的。 */
 export type SlugRow = { kind: "series" | "center" | "cat"; id: string; name: string; slug: string; old: string[] };
+
+// ───────────── 把 Google 雲端的原始檔案搬進來 ─────────────
+/** POST /studio/originals { urls }：搬之前先看有幾個、多大、每個月多少錢。 */
+export type OriginalsGuess = {
+  /** 可以搬的有幾個。 */
+  n: number;
+  /** 知道大小的加起來。 */
+  bytes: number;
+  /** 裡面有幾個是 Google 自己的簡報、文件：搬的時候才變成檔案，現在不知道多大。 */
+  native: number;
+  /** 沒有開放、不能下載、影片…搬不動的，會維持連結。 */
+  no: number;
+  /** 每個月最多多花幾美元。 */
+  usd: number;
+};
+/** GET /studio/courses/:id/originals：搬到哪裡了。 */
+export type OriginalsState = { done: number; bytes: number; left: number; stuck: { name: string; why: string }[]; /** 在預覽版選的：背景工作由正式版做，要等這一版上線才會開始搬。 */ later?: boolean };

@@ -3,22 +3,24 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
-import { CHAT_SHARE_MAX, CHAT_TEXT_MAX, type Card, type ChatDraft, type ChatMsg, type ChatPage, HQ_ID, HQ_NAME, isChatRole } from "../../shared.ts";
+import { CHAT_SHARE_MAX, CHAT_TEXT_MAX, type Card, type ChatDraft, type ChatMsg, type ChatPage, HQ_ID, isChatRole, unitOfRole } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
 import { pushTo } from "../notices/push.ts";
 import { again } from "./backup.ts";
 import { catchUp } from "./broadcast-in.ts";
 import { keepInFolder, myFiles } from "./files.ts";
-import { speaker } from "./hq.ts";
-import { enlist, mayTalk, mustMember, peer1 } from "./people.ts";
+import { HELD, held } from "./center.ts";
+import { enlist, mayTalk, mustMember, peer1, peerOf } from "./people.ts";
 import { type Voice, dress, post, sumUnread } from "./post.ts";
 import { room, tell } from "./reach.ts";
 import type { NewMsg, RoomMsg, RoomPage } from "./room.ts";
+import { rolePeer, speaker } from "./roles.ts";
 
 type Side = { peer_sub: string; pinned_at: string | null };
 const MISSING = "找不到這個聊天室";
 export async function voiceOf(c: Ctx, as?: unknown): Promise<Voice> {
-  return { ...(await speaker(c, as === undefined ? c.q("as") : as)), me: c.self };
+  const who = await speaker(c, as === undefined ? c.q("as") : as);
+  return { ...who, me: c.self, peer: (await rolePeer(c, who.id)) ?? peerOf(c.self) };
 }
 /** 這個對話的對方是誰；我不在裡面＝找不到。 */
 export async function sideOf(b: Base, who: string, conv: number): Promise<Side> {
@@ -27,7 +29,7 @@ export async function sideOf(b: Base, who: string, conv: number): Promise<Side> 
 }
 
 /**
- * 和這一位的對話編號：聊過就是原本那一個；第一次要有關係（好友、同中心、上下線、會後會），或對方是總部。
+ * 和這一位的對話編號：聊過就是原本那一個；第一次要有關係（好友、同中心、上下線、會後會），或對方是總部、自己的中心。
  * free＝不用檢查關係（群發、試傳）。
  */
 export async function openConv(b: Base, me: Pick<Card, "id" | "center">, to: string, free = false): Promise<number> {
@@ -35,7 +37,10 @@ export async function openConv(b: Base, me: Pick<Card, "id" | "center">, to: str
   const find = () => row<{ id: number }>(b.chat, "SELECT conv_id AS id FROM chat_members WHERE sub = ? AND peer_sub = ? ORDER BY last_at DESC LIMIT 1", me.id, to);
   const had = await find();
   if (had) return had.id;
-  if (isChatRole(to) ? to !== HQ_ID : !free && !(await mustMember(b, to))) return fail(404, "no_member", "找不到這位會員");
+  const center = unitOfRole(to);
+  if (center && !free && !(await mayTalk(b, me, to))) return fail(403, "not_center", "這是中心的對話，只有這個中心的會員可以開始");
+  if (!free && held(b) && (center || unitOfRole(me.id))) return fail(409, "preview_only", HELD);
+  if (isChatRole(to) ? to !== HQ_ID && !center : !free && !(await mustMember(b, to))) return fail(404, "no_member", "找不到這位會員");
   if (!free && !(await mayTalk(b, me, to))) return fail(403, "not_related", "要先加好友才能聊天");
   const [a, z] = me.id < to ? [me.id, to] : [to, me.id];
   // 新的對話從 1000001 號開始：萬一要退回舊網站，舊網站接著編的號碼不會和新的撞到同一間聊天室。
@@ -50,7 +55,10 @@ export async function openConv(b: Base, me: Pick<Card, "id" | "center">, to: str
 export async function open(c: Ctx): Promise<{ id: number }> {
   const b = await c.body<{ to?: unknown; as?: unknown }>();
   const v = await voiceOf(c, b.as ?? null);
-  return { id: await openConv(c, v.hq ? { id: HQ_ID, center: null } : v.me, String(b.to ?? "")) };
+  const to = String(b.to ?? "");
+  // 從中心廣播的手機通知點進來：先把那一則放進來，對話就有了（換了中心的人也打得開以前的）。
+  if (unitOfRole(to)) await catchUp(c, c.self.id);
+  return { id: await openConv(c, v.role ? { id: v.id, center: null } : v.me, to) };
 }
 
 /** 一頁訊息。open＝剛打開：先把還沒放進來的群發補進來。 */
@@ -59,15 +67,15 @@ export async function page(c: Ctx): Promise<ChatPage> {
   const conv = Number(c.params.id);
   const n = (k: string) => (/^\d{1,15}$/.test(c.q(k) ?? "") ? Number(c.q(k)) : null);
   const open = c.q("open") !== null;
-  // 總部打開一位還沒打開網站的會員：先把群發放進去，看到的才和清單上一樣。
-  if (open && v.hq) {
+  // 總部、中心打開一位還沒打開網站的會員：先把群發放進去，看到的才和清單上一樣。
+  if (open && v.role) {
     const him = (await sideOf(c, v.id, conv)).peer_sub;
     await enlist(c, him);
     await catchUp(c, him);
   } else if (open) await catchUp(c, v.id);
   const [side, r] = await Promise.all([sideOf(c, v.id, conv), room<RoomPage>(c, conv, "page", { sub: v.id, before: n("before"), after: n("after"), from: n("from"), open })]);
   const [peer, bell, items] = await Promise.all([peer1(c, side.peer_sub), pushOn(c, isChatRole(side.peer_sub) ? [] : [side.peer_sub]), dress(c, v.id, r.msgs)]);
-  return { id: conv, peer, items, more: r.more, last: r.last, read: r.read, peerRead: r.peerRead, recalled: r.recalled, erased: r.erased, era: r.era, pinned: !!side.pinned_at, bell: bell.has(side.peer_sub) };
+  return { id: conv, peer, items, more: r.more, last: r.last, read: r.read, peerRead: r.peerRead, recalled: r.recalled, erased: r.erased, era: r.era, pinned: !!side.pinned_at, bell: bell.has(side.peer_sub), ...(v.role ? { self: v.peer.name } : {}) };
 }
 
 /** 真的看到第 seq 則了（畫面在前景時才會叫這一支）。 */
@@ -124,8 +132,8 @@ export async function send(c: Ctx): Promise<{ items: ChatMsg[] }> {
   const v = await voiceOf(c, b.as ?? null);
   const conv = Number(c.params.id);
   const [side, d] = await Promise.all([sideOf(c, v.id, conv), draftOf(c, b.items)]);
-  // 用總部身分回訊息前，先把他還沒收到的群發放進去，時間順序才對。
-  if (v.hq) await catchUp(c, side.peer_sub);
+  // 用總部、中心的身分回訊息前，先把他還沒收到的群發放進去，時間順序才對。
+  if (v.role) await catchUp(c, side.peer_sub);
   const items = await post(c, v, conv, side.peer_sub, d.msgs, { reply: Number.isSafeInteger(b.reply) ? (b.reply as number) : null });
   if (d.files.length || d.urls.length) c.after(keepInFolder(c, v.me.id, d.files, d.urls), "聊天檔案");
   return { items };
@@ -141,7 +149,7 @@ export async function recall(c: Ctx): Promise<{ item: ChatMsg }> {
   const r = await room<{ done: boolean; wasLast: boolean; msg: RoomMsg }>(c, conv, "recall", { sub: v.id, seq, at: c.now });
   const [item, theirs] = await Promise.all([dress(c, v.id, [r.msg]), dress(c, side.peer_sub, [r.msg])]);
   if (r.done) {
-    const name = v.hq ? HQ_NAME : v.me.name;
+    const { name } = v.peer;
     const text = "UPDATE chat_members SET last_text = ? WHERE sub = ? AND conv_id = ? AND last_seq = ?";
     await write(c.chat, [...(r.wasLast ? [st(c.chat, text, "你已收回訊息", v.id, conv, seq), st(c.chat, text, `${name}已收回訊息`, side.peer_sub, conv, seq)] : []), again(c, conv)]);
     c.after(

@@ -34,7 +34,7 @@ function Body({ onDone }: { onDone: () => void }) {
   };
   return (
     <>
-      <Field value={text} onChange={setText} multiline rows={9} autoFocus placeholder={"紐崔萊=牛催來、紐翠萊\n益之源=益之園"} />
+      <Field paste value={text} onChange={setText} multiline rows={9} autoFocus placeholder={"紐崔萊=牛催來、紐翠萊\n益之源=益之園"} />
       <Select label="新的詞放在哪一類" value={kind} options={KIND_OPTIONS} onChange={setKind} />
       <SwitchRow label="轉文字以前先提醒 AI" value={hint} onChange={setHint} />
       <Text variant="callout" tone="muted">

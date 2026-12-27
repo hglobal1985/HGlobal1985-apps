@@ -26,9 +26,11 @@ function lastSaid(p: Person): { rank: string; titles: string[] } {
 }
 /** 個人頁的網址：會員代碼 > speaker001 > 人物編號。 */
 export const pathOf = (card: Pick<Card, "id" | "code"> | null | undefined, p: Person | null | undefined): string => (card?.code ? `/${card.code}` : p?.code ? `/${p.code}` : `/person/${p?.id ?? card?.id}`);
-/** 會員沒填本名時會寫成「（未填本名）」：用教材上寫的名字。 */
-export const nameFor = (card: { name: string } | null | undefined, p: Person | null | undefined): string => (card && !(p && card.name.startsWith("（")) ? card.name : (p?.name ?? ""));
+/** 會員還沒填本名（名冊給的是登入帳號的名稱）：上過台的用教材上寫的名字。 */
+export const nameFor = (card: Pick<Card, "name" | "noName"> | null | undefined, p: Person | null | undefined): string => (card && !(p && card.noName) ? card.name : (p?.name ?? ""));
 
+/** 給大家看的名片：只有名字，不說那是不是本名。 */
+export const openCard = ({ noName: _, ...card }: Card): Card => card;
 /** 這個人怎麼寫：會員照名冊；還沒加入的，名冊沒有寫的獎銜、職稱補上他最近一次上台時寫的。 */
 export function saysOf(card: Card | null | undefined, p: Person | null, ranks: readonly RankStep[]): Pick<Card, "name" | "rank" | "rankName" | "rankLevel" | "badge" | "titles"> {
   const said = p && !card?.registered ? lastSaid(p) : null;

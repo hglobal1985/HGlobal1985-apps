@@ -157,14 +157,20 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
     { to: "/chat/share", body: { to: ["partner2"], items: [{ text: "看這個" }] }, can: MEMBERS },
     { to: "/chat/share", body: { to: ["partner2"], items: [{ file: x.file }] }, can: "owner" }, // 只有自己看得到的檔案
   ],
-  "POST /chat/broadcast/count": { to: "/chat/broadcast/count", body: { sender: "me", filter: {} }, can: "desk chief hq boss", quiet: true },
-  "POST /chat/broadcast/test": { to: "/chat/broadcast/test", body: { sender: "me", body: "試", parts: [], filter: {} }, can: "desk chief hq boss" },
+  // 用自己的名義：15% 以上；用總部：超級管理員和指定的秘書；用中心：那個中心有職務的人、小編、總部的人
+  "POST /chat/broadcast/count": [
+    { to: "/chat/broadcast/count", body: { sender: "me", filter: {} }, can: "other editor desk owner chief hq boss", quiet: true },
+    { to: "/chat/broadcast/count", body: { sender: "c-u1", filter: {} }, can: "editor chief hq boss", quiet: true },
+  ],
+  "POST /chat/broadcast/test": { to: "/chat/broadcast/test", body: { sender: "c-u1", body: "試", parts: [], filter: {} }, can: "editor chief hq boss" },
   "POST /chat/broadcast": [
-    { to: "/chat/broadcast", body: { sender: "me", body: "試", parts: [], filter: {} }, can: "desk chief hq boss" },
-    { to: "/chat/broadcast", body: { sender: "hq", body: "試", parts: [], filter: {} }, can: "hq" },
+    { to: "/chat/broadcast", body: { sender: "me", body: "試", parts: [], filter: {} }, can: "other editor desk owner chief hq boss" },
+    { to: "/chat/broadcast", body: { sender: "hq", body: "試", parts: [], filter: {} }, can: "hq boss" },
+    { to: "/chat/broadcast", body: { sender: "c-u1", body: "試", parts: [], filter: {} }, can: "editor chief hq boss" },
   ],
   "POST /chat/broadcast/:id/edit": { to: "/chat/broadcast/1/edit", body: { body: "改掉" }, can: "chief" },
   "POST /chat/broadcast/:id/erase": { to: "/chat/broadcast/1/erase", body: {}, can: "chief" },
+  "POST /chat/broadcast/:id/go": { to: "/chat/broadcast/3/go", body: {}, can: "editor chief hq boss" },
   "POST /chat/broadcast/:id/hide": { to: "/chat/broadcast/2/hide", body: {}, can: "chief" },
   "POST /chat/:id/read": { to: `/chat/${x.room}/read`, body: { seq: 1 }, can: "owner chief" },
   "POST /chat/:id/send": [{ to: `/chat/${x.room}/send`, body: { items: [{ text: "插話" }] }, can: "owner chief" }, { to: `/chat/${x.room}/send`, body: { items: [{ file: x.file }] }, can: "owner" }],

@@ -124,7 +124,7 @@ export const chatDark: ChatPaint = {
   pill: "rgba(255,255,255,0.14)",
 };
 /** 聊天裡固定的幾個顏色：送出鈕、長按選單、釘選記號、搜尋到的字、傳不出去的驚嘆號。 */
-export const chatMark = { send: "#3478F6", menu: "#2B2B2B", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
+export const chatMark = { /** 官方標誌自己的白底，每一款佈景都一樣。 */ logo: "#FFFFFF", send: "#3478F6", menu: "#2B2B2B", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
 
 /** 管理中心固定一套安靜好讀的樣子，不跟著佈景變（樣品 admin.css）。 */
 export const adminLight: Partial<Colors> = {

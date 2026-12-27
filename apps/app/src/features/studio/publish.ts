@@ -10,7 +10,7 @@ import type { Desk } from "./desk.ts";
 import { startSyncs, stopSyncs } from "./imports/start.ts";
 
 /** 內容換了，這些頁面的資料都要重抓。 */
-export const stale = (id?: string): void => void refresh("/courses", "/find", "/series", "/brands", "/home", "/studio/options", ...(id ? [`/studio/courses/${id}/versions`] : []));
+export const stale = (id?: string): void => void refresh("/courses", "/find", "/series", "/brands", "/home", "/depot", "/studio/options", "/studio/urls", ...(id ? [`/studio/courses/${id}/versions`] : []));
 
 /** 帶他到填錯的那一格。 */
 export function goTo(desk: Desk, path: string): void {
@@ -24,7 +24,7 @@ export function courseTab(field: string): string {
   if (/^(scope|minRank|presidentOk|inviteOnly)$/.test(field)) return "who";
   if (/^(price|priceTba|early|diamondFree|payNote|enrollOn|codeOn|inviteCode)$/.test(field)) return "enroll";
   if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|showDates|tint|listType)$/.test(field)) return "look";
-  return /^(hosts|guidance|url|seriesHidden|sheetStrip|status)$/.test(field) ? "more" : "base";
+  return /^(hosts|guidance|url|seriesHidden|sheetStrip|status|inDepot|ownFiles)$/.test(field) ? "more" : "base";
 }
 /** 教材的哪一格在哪一個分頁（跟 lesson-form 的分頁一致）。 */
 export function lessonTab(field: string): string {

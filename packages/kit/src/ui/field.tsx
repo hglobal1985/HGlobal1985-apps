@@ -4,6 +4,7 @@ import { TextInput, type TextInputInstance, View, type TextInputProps } from "re
 import { isWeb } from "../theme/device";
 import { useTheme } from "../theme/theme.tsx";
 import { Icon, type IconName } from "./icon";
+import { PasteButton, type Taken } from "./paste-button.tsx";
 import { Press } from "./press";
 import { Text } from "./text.tsx";
 
@@ -26,6 +27,10 @@ export type FieldProps = {
   right?: ReactNode;
   /** 一鍵清空的 ×（搜尋框預設有）。 */
   clearable?: boolean;
+  /** 右邊的「貼上」，有東西以後變成「清除」（代替 ×）。網址格自動就有；不是用貼的（例如自己取短網址）給 false。 */
+  paste?: boolean;
+  /** 貼進來就被收走的格子：已經收了東西沒有、怎麼清掉。 */
+  taken?: Taken;
   disabled?: boolean;
   autoFocus?: boolean;
   onEnter?: () => void;
@@ -33,7 +38,7 @@ export type FieldProps = {
 };
 const KEYBOARD: Record<NonNullable<FieldProps["kind"]>, TextInputProps["inputMode"]> = { text: "text", number: "numeric", tel: "tel", email: "email", url: "url", search: "search", password: "text" };
 
-export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", disabled, autoFocus, onEnter, onBlur }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", paste = kind === "url", taken, disabled, autoFocus, onEnter, onBlur }: FieldProps) {
   const { c, look, fs, sz, sp } = useTheme();
   const [on, setOn] = useState(false);
   const fill = look.field.kind === "fill";
@@ -108,7 +113,8 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
             multiline && ({ fieldSizing: "content", minHeight: fs(24) * rows + sp(22), maxHeight: fs(24) * 14 + sp(22) } as object),
           ]}
         />
-        {clearable && value && !disabled ? (
+        {paste && !disabled ? <PasteButton value={value} onChange={onChange} multiline={multiline} taken={taken} /> : null}
+        {clearable && !paste && value && !disabled ? (
           <Press label="清空" onPress={() => onChange("")} style={{ padding: 6, marginRight: -6 }}>
             <Icon name="close-circle" size={22} color={c.textMuted} />
           </Press>

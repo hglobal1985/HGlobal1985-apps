@@ -75,9 +75,11 @@ export async function groupSplit(c: Ctx, kind: unknown, key: string, who: Who): 
   return { ...(await w.save()), groups: await groupsOf(c, kind) };
 }
 
+/** 指定某一位會員的：用他現在的名字，不用設定那天記下來的。 */
+const HELP_LABEL = "CASE WHEN h.scope = 'member' THEN COALESCE((SELECT z.display FROM persons z WHERE z.id = h.target), h.label) ELSE h.label END";
 export async function myScope(c: Mine): Promise<MyScope> {
   if (isHq(c.me)) return { all: true, scopes: [] };
-  const [mine, b] = await Promise.all([rows<Helper>(c.roster, "SELECT member_id, scope, target, label, at, by_id FROM helpers WHERE member_id = ?", c.me.id), placeBook(c)]);
+  const [mine, b] = await Promise.all([rows<Helper>(c.roster, `SELECT h.member_id, h.scope, h.target, ${HELP_LABEL} AS label, h.at, h.by_id FROM helpers h WHERE h.member_id = ?`, c.me.id), placeBook(c)]);
   const auto = c.me.roles.flatMap((r) => (r.role === "reviewer" && r.unit ? [{ scope: "center" as const, target: r.unit, label: unitAt(b, r.unit)?.name ?? "", auto: true as const }] : []));
   return { all: false, scopes: [...auto, ...mine.filter((m) => !auto.some((a) => m.scope === "center" && a.target === m.target)).map((m) => ({ scope: m.scope, target: m.target, label: m.scope === "center" ? (unitAt(b, m.target)?.name ?? m.label) : m.label }))] };
 }
@@ -129,7 +131,7 @@ export async function mustCover(c: Mine, id: unknown): Promise<{ x: Person; b: B
 export async function helperList(c: Ctx): Promise<{ list: { id: string; name: string; avatar: string | null; center: string | null; scopes: MyScope["scopes"] }[] }> {
   const [b, set, reviewers] = await Promise.all([
     placeBook(c),
-    rows<Helper & { name: string; avatar: string | null; center: string | null }>(c.roster, "SELECT h.member_id, h.scope, h.target, h.label, h.at, h.by_id, p.display AS name, p.avatar, p.unit AS center FROM helpers h CROSS JOIN persons p ON p.id = h.member_id WHERE p.state = 'ok' ORDER BY h.member_id, h.scope, h.label"),
+    rows<Helper & { name: string; avatar: string | null; center: string | null }>(c.roster, `SELECT h.member_id, h.scope, h.target, ${HELP_LABEL} AS label, h.at, h.by_id, p.display AS name, p.avatar, p.unit AS center FROM helpers h CROSS JOIN persons p ON p.id = h.member_id WHERE p.state = 'ok' ORDER BY h.member_id, h.scope, h.label`),
     rows<{ member_id: string; unit: string; name: string; avatar: string | null; center: string | null }>(c.roster, "SELECT r.member_id, r.unit, p.display AS name, p.avatar, p.unit AS center FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role = 'reviewer' AND r.unit <> '' AND p.state = 'ok'"),
   ]);
   const people = new Map<string, { id: string; name: string; avatar: string | null; center: string | null; scopes: MyScope["scopes"] }>();

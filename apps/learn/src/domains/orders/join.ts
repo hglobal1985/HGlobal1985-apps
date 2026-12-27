@@ -98,7 +98,8 @@ export async function join(c: Ctx): Promise<JoinResult> {
     id: `ORD-${twDay(c.ms).replaceAll("-", "")}-${randomText(6).toUpperCase()}`, member_id: me.id, course_id: x.id, title: x.title, state: need ? "pending" : "ok",
     via: right ? "invite" : x.inviteOnly ? "ask" : "", need: Number(need), unit_id: me.center?.id ?? null, unit_name: me.center?.name ?? "", ours: Number(me.kind === "partner"),
     // 免費報名當下開通：沒有人要通知（他自己剛按的）。
-    name: me.name, why: "", by_id: null, done_at: need ? null : c.now, told: need || right ? "" : "ok", at: c.now,
+    // 名字是名冊讀不到時的備用；登入帳號的名稱不是真名，不存
+    name: me.noName ? "" : me.name, why: "", by_id: null, done_at: need ? null : c.now, told: need || right ? "" : "ok", at: c.now,
   };
   const tell = o.told === o.state ? null : queued(c, { kind: "orders.tell", key: `orders.tell:${o.id}`, payload: { ids: [o.id] }, delay: TELL_AFTER });
   const back = undoable(c, "orders.join", need ? "已送出報名" : "已報名", { id: o.id });

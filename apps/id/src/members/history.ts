@@ -108,7 +108,7 @@ export async function changeList(c: Ctx, q: HistoryQuery, me: { id: string; boss
     placeBook(c), fieldBook(c), appsOf(c),
   ]);
   const ids = new Set(list.flatMap((x) => [x.member_id, x.by_id, ...[x.old_json, x.new_json].flatMap((j) => (j && ["uplines", "dists", "name_links"].includes(x.tbl) ? Object.values(JSON.parse(j) as Record<string, SqlValue>).filter((v): v is string => typeof v === "string") : []))]).filter((x): x is string => !!x));
-  const names = new Map((await rows<{ id: string; name: string }>(c.roster, "SELECT id, display AS name FROM persons WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify([...ids]))).map((x) => [x.id, x.name || "（未填本名）"]));
+  const names = new Map((await rows<{ id: string; name: string }>(c.roster, "SELECT id, display AS name FROM persons WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify([...ids]))).map((x) => [x.id, x.name]));
   const look: Look = { b, f, names };
   return {
     what: Object.entries(WHAT).map(([code, label]) => ({ code, label })),

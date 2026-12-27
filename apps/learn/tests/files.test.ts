@@ -23,7 +23,7 @@ test("前台自己帶的檔案（apps/app/public）在正式站都有地方放�
   assert.ok(all.length > 20);
   assert.deepEqual(all.filter((path) => !storedAt(path) && path !== "/manifest.webmanifest"), []);
   assert.equal(storedAt("/chat/comment.svg")!.key, "static-web/chat/comment.svg");
-  for (const p of ["/chat", "/chat/12", "/chat/a.png", "/a.svg"]) assert.equal(storedAt(p), null, p);
+  for (const p of ["/chat", "/chat/12", "/chat/a.gif", "/a.svg"]) assert.equal(storedAt(p), null, p);
 });
 test("壓好的優先；檔頭對；沒有就是沒有", async () => {
   const r2 = fakeR2();

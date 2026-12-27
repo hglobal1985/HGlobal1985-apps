@@ -23,6 +23,14 @@ export function sourceOf(input: string): Source | null {
   const u = publicUrl(input);
   return u && kindOfUrl(u) === "web" ? { kind: "page", ref: u.toString(), url: u.toString() } : null;
 }
+/** 檔名開頭就寫了日期（「2026-12-21 | 產品培訓」）：那才是這份資料的日期，不是放上雲端那一天。 */
+export function dayIn(name: string): string | null {
+  const m = /^\s*(20\d{2})([-./年])(\d{1,2})[-./月](\d{1,2})(?!\d)/.exec(name);
+  if (!m) return null;
+  const at = `${m[1]}-${m[3]!.padStart(2, "0")}-${m[4]!.padStart(2, "0")}`;
+  const t = Date.parse(`${at}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(at) ? at : null;
+}
 const day = (at: string | undefined): string | null => {
   const t = Date.parse(at ?? "");
   return Number.isNaN(t) ? null : twDay(t);
@@ -86,7 +94,7 @@ async function driveFolder(b: Base, ref: string): Promise<{ name: string; files:
   const top = await ask<{ name?: string }>(`/${encodeURIComponent(ref)}?fields=name`, true);
   return { name: top?.name ?? "", files: files.slice(0, MOST) };
 }
-const linkFile = (name: string, url: string, size = 0): FileDoc => ({ id: studioId("f"), main: true, name, kind: "link", type: kindOfUrl(new URL(url)), key: null, hash: null, url, size, mime: "" });
+const linkFile = (name: string, url: string, type: FileKind, size = 0): FileDoc => ({ id: studioId("f"), main: true, name, kind: "link", type, key: null, hash: null, url, size, mime: "" });
 
 // ───────────── 網頁上的檔案 ─────────────
 const FILES = new Set(["pdf", "ppt", "pptx", "doc", "docx", "xls", "xlsx", "zip", "odt", "ods", "odp", "csv"]);
@@ -142,14 +150,17 @@ export async function readSource(b: Base, src: Source, course = "", known: Reado
     const got = await driveFolder(b, src.ref);
     const items = got.files.map((f): FoundItem => {
       const title = nameWithoutExt(f.name).slice(0, 120);
-      return { ...base, ref: `drive:${f.id}`, title, what: kindOfDrive(f.name, f.mimeType), on: day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, Number(f.size) || 0), ...flags(`drive:${f.id}`) };
+      const what = kindOfDrive(f.name, f.mimeType);
+      // Google 自己的文件沒有真正的檔案大小（都回 1 KB 左右），不寫，才不會以為檔案壞了。
+      const size = f.mimeType.startsWith("application/vnd.google-apps.") ? 0 : Number(f.size) || 0;
+      return { ...base, ref: `drive:${f.id}`, title, what, on: dayIn(title) ?? day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, what, size), ...flags(`drive:${f.id}`) };
     });
     return { ...src, name: got.name, items, note: "" };
   }
   if (src.kind === "page") {
     const got = await pageFiles(src.url);
     if (!got.files.length) return fail(404, "no_files", "這個網頁上找不到檔案（PDF、簡報、文件…）");
-    return { ...src, name: got.name, items: got.files.map((f): FoundItem => ({ ...base, ref: `page:${f.name}`, title: f.name, what: f.what, on: null, file: linkFile(f.name, f.url), ...flags(`page:${f.name}`) })), note: "" };
+    return { ...src, name: got.name, items: got.files.map((f): FoundItem => ({ ...base, ref: `page:${f.name}`, title: f.name, what: f.what, on: null, file: linkFile(f.name, f.url, f.what), ...flags(`page:${f.name}`) })), note: "" };
   }
   const got = src.url.includes("ganjing") ? await ganjingList(src.ref) : await youtubeList(b, src.ref);
   if (got.found.length) await saveMedia(b, ...got.found).run();

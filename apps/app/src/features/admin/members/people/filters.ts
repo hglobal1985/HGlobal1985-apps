@@ -53,5 +53,6 @@ export const marksOf = (p: PersonRow): Mark[] => [
   ...(p.state === "off" ? [{ label: "已停用", tone: "danger" as const }] : []),
   ...(p.founder ? [{ label: "創辦人", tone: "gold" as const }] : []),
   ...[...new Set(p.roles.map((r) => r.role))].map((r) => ({ label: ROLE_LABEL[r], tone: "accent" as const })),
-  ...(p.registered && !p.setup ? [{ label: "資料沒填完", tone: "warning" as const }] : []),
+  ...(p.noName ? [{ label: "未填本名", tone: "warning" as const }] : []),
+  ...(p.registered && !p.setup && !p.noName ? [{ label: "資料沒填完", tone: "warning" as const }] : []),
 ];

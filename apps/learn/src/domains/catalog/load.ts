@@ -98,7 +98,7 @@ export function build(raw: Raw): Catalog {
     const kind = S(r.kind) as Course["kind"];
     const hostSlug = hosts[0]?.unit && r.url_name ? slugOf.get(`center:${hosts[0].unit}`) : undefined;
     const c: Course = {
-      id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), listType: S(r.list_type), pos: N(r.pos),
+      id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), inDepot: yes(r.in_depot), listType: S(r.list_type), pos: N(r.pos),
       scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, codeOn, freeTo: paid && !inviteOnly ? orNull(r.free_to) : null, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
       needsEnroll: mustEnroll({ kind, paid, inviteOnly, codeOn, enrollOn: yes(r.enroll_on) }), paid,
       starts, ends, location: S(r.location), noLocation: yes(r.no_location), place: yes(r.online) || yes(r.no_location) ? "" : S(r.location), online: yes(r.online), guidanceUnit: S(r.guidance_unit),

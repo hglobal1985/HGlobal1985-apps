@@ -7,6 +7,7 @@ import { batch, inChunks, marks, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { peekCodes } from "./codes.ts";
 import { codeInput } from "./couples.ts";
+import { isNoName, noNameMark } from "./names.ts";
 import { publicCode } from "./number.ts";
 import { loadPeople, type Person } from "./person.ts";
 import { type Book, centerOf, pickName, placeBook, rankName } from "./place.ts";
@@ -40,7 +41,7 @@ export async function findDups(c: Ctx, member: string): Promise<number> {
   return found.size;
 }
 
-const side = (b: Book, x: Person): Side => ({ id: x.p.id, name: x.p.display, avatar: x.p.avatar, code: x.code?.code ?? null, registered: x.p.registered === 1, center: pickName(b, centerOf(x.p)), rank: rankName(b, x.p.rank_own ?? x.dist.rank), numbers: x.numbers.map(numberText), joined: x.p.created_at });
+const side = (b: Book, x: Person): Side => ({ id: x.p.id, name: x.p.display, ...noNameMark(isNoName(x.p)), avatar: x.p.avatar, code: x.code?.code ?? null, registered: x.p.registered === 1, center: pickName(b, centerOf(x.p)), rank: rankName(b, x.p.rank_own ?? x.dist.rank), numbers: x.numbers.map(numberText), joined: x.p.created_at });
 export async function dupList(c: Ctx): Promise<Dup[]> {
   const list = await rows<{ a: string; b: string; why: Why; at: string }>(c.roster, "SELECT a, b, why, at FROM dup_pairs WHERE state = 'waiting' ORDER BY at DESC LIMIT 200");
   const [b, people] = await Promise.all([placeBook(c), loadPeople(c, list.flatMap((x) => [x.a, x.b]))]);

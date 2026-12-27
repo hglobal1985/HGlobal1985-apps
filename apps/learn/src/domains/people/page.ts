@@ -14,7 +14,7 @@ import { followOf } from "../social/follow.ts";
 import { ROBOT } from "../stats/track.ts";
 import { mayPhoto } from "./photos.ts";
 import { saidBy } from "./said.ts";
-import { allOf, pathOf, rosterId, saysOf } from "./who.ts";
+import { allOf, openCard, pathOf, rosterId, saysOf } from "./who.ts";
 
 /** 名冊沒有這個人：照教材上寫的組一張名片。 */
 const stranger = (p: Person): Card => ({
@@ -53,7 +53,7 @@ export async function personPage(c: Ctx): Promise<PersonPage | { items: LessonRo
   ]);
   const all = pics(faces, wholes, card, person);
   return {
-    who: { ...(card ?? stranger(person!)), ...saysOf(card, person, ranks), avatar: all[0]?.url ?? null },
+    who: { ...(card ? openCard(card) : stranger(person!)), ...saysOf(card, person, ranks), avatar: all[0]?.url ?? null },
     person: person?.id ?? null, joined, me: joined && me?.id === card.id, faces: all, photos: !!person && mayPhoto(who, me?.id, reach), follow, cloud, total: list.length,
     path: pathOf(card, person),
     ...pageOf(g, list, ""),

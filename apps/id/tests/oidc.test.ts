@@ -65,6 +65,20 @@ test("整段走一次：沒登入先登入、回到網站、換憑證、問是�
   assert.equal(rowsOf(w.roster, "SELECT 1 FROM app_members WHERE member_id = 'partner' AND app = 'echo'").length, 1);
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
+test("還沒填本名：名字先給登入帳號的名稱，填了就是本名；兩種都沒有的不給名字", async () => {
+  const w = await world();
+  await site(w);
+  const b = await signedIn(w);
+  const { data } = await swap(w, await codeFrom(b));
+  const info = async () => ((await (await userinfo(w, data.access_token)).json()) as Record<string, unknown>).name;
+  const put = (legal: string | null, name: string) => w.roster.raw.prepare("UPDATE persons SET legal_name = ?, name = ? WHERE id = 'partner'").run(legal, name);
+  put(null, "小林 LINE");
+  assert.equal(await info(), "小林 LINE");
+  put(null, "新朋友");
+  assert.equal(await info(), undefined);
+  put("林示範", "小林 LINE");
+  assert.equal(await info(), "林示範");
+});
 test("拿這個憑證去問會員資料（舊接法）、名冊都不行", async () => {
   const w = await world();
   await site(w);

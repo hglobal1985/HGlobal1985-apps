@@ -1,13 +1,13 @@
 /** 聊天首頁的搜尋：人（聊過的、有關係的）和訊息內容。一律問伺服器，不是只找畫面上已經載入的。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { likeText, rows } from "../../kernel/db.ts";
-import type { ChatSearch } from "../../shared.ts";
+import { type ChatSearch, unitOfRole } from "../../shared.ts";
 import { catchUp } from "./broadcast-in.ts";
 import { LINE, type Line } from "./hq-box.ts";
-import { speaker } from "./hq.ts";
 import { rowsOf } from "./list.ts";
-import { LIST, idsIn, peerOf, peersOf, relationsOf } from "./people.ts";
+import { LIST, centerMembers, idsIn, peerOf, peersOf, relationsOf } from "./people.ts";
 import { room } from "./reach.ts";
+import { speaker } from "./roles.ts";
 
 /** 訊息只找最近的兩百個對話，一次問十間，最多一百則。 */
 const ROOMS = 200;
@@ -17,18 +17,18 @@ export async function search(c: Ctx): Promise<ChatSearch> {
   const v = await speaker(c);
   const q = (c.q("q") ?? "").trim().slice(0, 60);
   if (!q) return { people: [], msgs: [] };
-  if (!v.hq) await catchUp(c, v.id);
-  const rel = v.hq ? null : await relationsOf(c, c.self);
+  if (!v.role) await catchUp(c, v.id);
+  const rel = v.role ? null : await relationsOf(c, c.self);
   const lines = await rows<Line>(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? ORDER BY last_at DESC LIMIT 3000`, v.id);
-  const [people, msgs] = await Promise.all([findPeople(c, q, lines, rel), c.q("msgs") === null ? [] : findMsgs(c, v.id, q, lines)]);
-  return { people: people.rows, msgs, ...(v.hq ? { members: people.others } : {}) };
+  const [people, msgs] = await Promise.all([findPeople(c, q, lines, rel, unitOfRole(v.id)), c.q("msgs") === null ? [] : findMsgs(c, v.id, q, lines)]);
+  return { people: people.rows, msgs, ...(v.role ? { members: people.others } : {}) };
 }
 
-async function findPeople(c: Ctx, q: string, lines: Line[], rel: Awaited<ReturnType<typeof relationsOf>> | null) {
+async function findPeople(c: Ctx, q: string, lines: Line[], rel: Awaited<ReturnType<typeof relationsOf>> | null, unit: string | null) {
   const talked = new Map(lines.map((r) => [r.peer_sub, r]));
-  const mine = [...new Set([...talked.keys(), ...(rel ? idsIn(rel, "friend") : [])])].filter((x) => x !== c.self.id && !x.startsWith("@"));
-  // 總部可以和任何一位會員聊，所以找全部；一般會員只找自己聊過的和有關係的。
-  const hit = await c.roster.people({ text: q, limit: 100, ...(rel ? { ids: mine } : {}) }).then((l) => l.map(peerOf), async () => {
+  const mine = [...new Set([...talked.keys(), ...(rel ? idsIn(rel, "friend") : []), ...(unit ? await centerMembers(c, unit) : [])])].filter((x) => x !== c.self.id && !x.startsWith("@"));
+  // 總部可以和任何一位會員聊，所以找全部；中心只找自己中心的和聊過的；一般會員只找自己聊過的和有關係的。
+  const hit = await c.roster.people({ text: q, limit: 100, ...(rel || unit ? { ids: mine } : {}) }).then((l) => l.map(peerOf), async () => {
     // 名冊問不到：用聊天名錄裡上次的名字找，不可以說「沒有這個人」。
     const old = await rows<{ sub: string }>(c.chat, `SELECT sub FROM chat_people WHERE sub IN ${LIST} AND name LIKE ? ESCAPE '\\' LIMIT 100`, JSON.stringify(mine), likeText(q));
     return [...(await peersOf(c, old.map((r) => r.sub))).values()].filter((p) => !p.id.startsWith("@"));

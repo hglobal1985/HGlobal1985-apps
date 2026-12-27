@@ -37,8 +37,8 @@ export type Badge = { url: string; width: number; height: number; top: number; b
 /** 獎銜階梯的一階。level 越大越高，0＝沒有獎銜。 */
 export type RankStep = { code: string; name: string; short: string; level: number; badge: Badge | null };
 
-/** 會員還沒填本名時顯示的（全站只用本名，不顯示 LINE、Google 的暱稱）。 */
-export const BLANK_NAME = "（未填本名）";
+/** 沒填本名、登入帳號也沒給名稱的會員顯示的。沒填本名的先顯示登入帳號的名稱（杜杜龍 2026-12-27），資料庫的 persons.display 算好。 */
+export const NEW_NAME = "新朋友";
 
 /** 任何人看得到的名片。 */
 export type Card = {
@@ -47,6 +47,8 @@ export type Card = {
   /** 個人頁網址用的代碼（例 TW1234567）；沒有就是 null。 */
   code: string | null;
   name: string;
+  /** 還沒填本名：name 是登入帳號上的名稱，只能拿來顯示，不可以當真名存、拿去比對；要不要標「未填本名」也看它。 */
+  noName?: true;
   avatar: string | null;
   /** 大頭照是自己上傳的（登入帳號帶來的 LINE、Google 照片沒有這個）：有上台照片的人，要用哪一張就看它。 */
   own?: true;

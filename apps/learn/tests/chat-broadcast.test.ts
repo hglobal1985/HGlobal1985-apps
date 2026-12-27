@@ -155,27 +155,66 @@ test("修改：已經放進對話的那一則換成新的、還沒打開的人�
   assert.deepEqual((await w.as("secretary").get("/chat/broadcast?sender=hq")).body.items, []);
 });
 
-test("用自己的身分：要有中心職務；照條件挑人；不寄給創辦人；沒有人符合就說", async () => {
+test("用自己的身分：只能發給自己名單裡的人；照條件挑；不寄給創辦人；沒有人符合就說", async () => {
   const w = await start();
-  assert.deepEqual((await w.as("partner").get("/chat/broadcast/access")).body.senders, []);
-  assert.equal((await w.cast("partner", { sender: "me", body: "hi" })).status, 403);
-  assert.deepEqual((await w.as("president").get("/chat/broadcast/access")).body.senders, ["me"]);
   assert.equal((await w.cast("president", { sender: "hq", body: "hi" })).status, 403);
   const all = (await w.as("president").post("/chat/broadcast/count", { sender: "me", filter: {} })).body.n;
-  assert.equal(all, 9, "十一位登記的，扣掉自己和創辦人（用自己的身分發，自己和自己沒有聊天室）");
+  assert.equal(all, 6, "同中心和下線：總召、秘書、音控、兩位夥伴、新人；沒有自己、創辦人，也沒有不認識的審核和消費者");
   const f = { units: ["u1"], roles: ["*"] };
   assert.equal((await w.as("president").post("/chat/broadcast/count", { sender: "me", filter: f })).body.n, 3, "一中心而且有職務的：總召、秘書、音控");
   assert.equal((await w.cast("president", { sender: "me", body: "開會", filter: { units: ["u3"] } })).status, 400);
+  assert.equal((await w.cast("president", { sender: "me", body: "開會", filter: { roles: ["reviewer"] } })).status, 400, "二中心的審核不在他的名單裡，挑了也發不出去");
   const r = await w.cast("president", { sender: "me", body: "一中心開會", filter: f });
   assert.equal(r.body.item.to, "示範一中心；有職務的");
   assert.deepEqual([await w.sees("sound", "president"), await w.sees("partner", "president"), await w.sees("founder", "president")], [["一中心開會"], [], []]);
-  const o = (await w.as("president").get("/chat/broadcast/options")).body;
-  assert.deepEqual([o.all, o.units.map((x: any) => x.label), o.kinds.length], [11, ["示範一中心", "示範二中心"], 3]);
-  assert.equal((await w.as("partner").get("/chat/broadcast/options")).status, 403);
-  // 先傳給自己看：不算進紀錄
+  const o = (await w.as("president").get("/chat/broadcast/options?sender=me")).body;
+  assert.deepEqual([o.all, o.units.map((x: any) => x.label)], [6, ["示範一中心", "示範二中心"]], "選項的人數也只算自己名單裡的");
+  // 自己加的分類不算名單
+  assert.equal((await w.as("president").post("/chat/tag", { id: "consumer", tab: "up", on: true })).status, 200);
+  assert.equal((await w.as("president").post("/chat/broadcast/count", { sender: "me", filter: {} })).body.n, 6);
+  // 先傳給自己看：不算進紀錄，也不算次數
   assert.equal((await w.as("president").post("/chat/broadcast/test", { sender: "me", body: "試試看", parts: [] })).status, 200);
   assert.deepEqual(await w.sees("president"), ["試試看"]);
   assert.equal(w.sum("SELECT COUNT(*) FROM chat_broadcasts"), 1);
+  assert.equal((await w.as("president").get("/chat/broadcast/access")).body.me.left, 2);
+});
+
+test("沒到 15%：看得到原因和現在的獎銜，人數、選項、發送都擋；門檻和次數在後台改；超級管理員不受獎銜限制", async () => {
+  const w = await start();
+  const me = (await w.as("newbie").get("/chat/broadcast/access")).body.me;
+  assert.equal(me.why, "15% 以上才能使用。你現在的獎銜是「3%」。");
+  assert.match((await w.as("consumer").get("/chat/broadcast/access")).body.me.why, /你現在還沒有獎銜/);
+  for (const r of [await w.as("newbie").post("/chat/broadcast/count", { sender: "me", filter: {} }), await w.as("newbie").get("/chat/broadcast/options?sender=me"), await w.cast("newbie", { sender: "me", body: "hi" })]) assert.deepEqual([r.status, r.body.error.message], [403, me.why]);
+  const page = (await w.as("super").get("/admin/chat")).body;
+  assert.deepEqual(page.bc, { rank: "Percent_15", perDay: 3 });
+  assert.equal((await w.as("super").put("/admin/chat/bc", { rank: "沒有這個", perDay: 3, ver: page.amg.ver })).status, 400);
+  assert.equal((await w.as("super").put("/admin/chat/bc", { rank: "Percent_3", perDay: 0, ver: page.amg.ver })).status, 400);
+  assert.equal((await w.as("partner").put("/admin/chat/bc", { rank: "Percent_3", perDay: 1, ver: page.amg.ver })).status, 403);
+  const next = (await w.as("super").put("/admin/chat/bc", { rank: "Percent_3", perDay: 1, ver: page.amg.ver })).body;
+  assert.deepEqual(next.bc, { rank: "Percent_3", perDay: 1 });
+  assert.equal((await w.as("newbie").get("/chat/broadcast/access")).body.me.why, "");
+  w.cards.find((x) => x.id === "super")!.rankLevel = 0;
+  assert.equal((await w.as("super").get("/chat/broadcast/access")).body.me.why, "");
+});
+
+test("用自己的名義一天三次：預約也算、取消的不算、收回的算；隔天重來；總部和中心的不算在裡面", async () => {
+  const w = await start();
+  const send = (n: number, more: object = {}) => w.cast("president", { sender: "me", body: `第${n}次`, ...more });
+  const left = async () => (await w.as("president").get("/chat/broadcast/access")).body.me.left;
+  assert.equal((await w.cast("president", { sender: "c-u1", body: "中心" })).status, 200);
+  assert.equal(await left(), 3);
+  const one = (await send(1)).body.item.id;
+  await w.as("president").post(`/chat/broadcast/${one}/erase`, {});
+  const later = (await send(2, { sendAt: new Date(Date.now() + 86_400_000).toISOString() })).body.item;
+  assert.deepEqual([later.state, await left()], ["sched", 1]);
+  await w.as("president").post(`/chat/broadcast/${later.id}/erase`, {});
+  assert.equal(await left(), 2);
+  assert.deepEqual([(await send(3)).status, (await send(4)).status], [200, 200]);
+  const full = await send(5);
+  assert.deepEqual([full.status, full.body.error.code], [403, "bc_full"]);
+  assert.equal((await w.cast("president", { sender: "c-u1", body: "中心還可以" })).status, 200);
+  w.env.CHAT.raw.exec("UPDATE chat_broadcasts SET created_at = '2026-01-01T00:00:00.000Z'");
+  assert.equal((await send(6)).status, 200);
 });
 
 test("預約：時間到才發、只發一次；到時間前可以取消", async () => {

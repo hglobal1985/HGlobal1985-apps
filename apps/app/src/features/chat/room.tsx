@@ -6,13 +6,13 @@ import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
 import { choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Lightbox, Loading, Press, Text, TopBar, TopBarButton, usePageTitle, type Anchor } from "@kit/ui";
-import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply } from "@shared/chat.ts";
+import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply, HQ_ID } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
 import { viewFile } from "@/features/files/view.ts";
 import { Backdrop } from "./backdrop.tsx";
 import { Bubble, DayPill, NewLine, type Acts } from "./bubble.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
-import { countWord, isHq, peerTitle, quoteOf, type Out } from "./core.ts";
+import { countWord, isHq, peerTitle, quoteOf, type Out, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import type { FindState } from "./find-bar.tsx";
 import { tellHome } from "./home-store.ts";
@@ -36,7 +36,7 @@ const NO_FIND: FindState = { q: "", seqs: [], at: 0 };
 /** 沒網路又沒存過這一間：先不知道對方是誰，自己還沒傳出去的照樣看得到。 */
 const NOBODY: ChatPeer = { id: "", name: "", avatar: null, code: null, rankName: null, badge: null, center: null, registered: true };
 
-export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: boolean; find?: string; at?: string }) {
+export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Sec; find?: string; at?: string }) {
   const { c, sp } = useTheme();
   const colors = useChatColors();
   const viewer = useViewer();
@@ -81,7 +81,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
   const peerName = info?.peer.name ?? "";
   const recall = useCallback(
     async (m: ChatMsg) => {
-      const as = sec ? { as: "sec" as const } : {};
+      const as = sec ? { as: sec } : {};
       const show = (x: ChatMsg) => {
         putMsgs(store, [x]);
         tellHome({ t: "fix", c: conv, m: x, ...as });
@@ -107,7 +107,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       flashText(errorText(e), "bad");
     }
   }, []);
-  const names = useMemo(() => ({ me: sec ? "寰宇總部" : (viewer?.name ?? "我"), peer: peerName }), [sec, viewer?.name, peerName]);
+  const names = useMemo(() => ({ me: sec ? (info?.self ?? "寰宇總部") : (viewer?.name ?? "我"), peer: peerName }), [sec, info?.self, viewer?.name, peerName]);
   const outFail = useCallback(async (o: Out) => {
     const k = await choiceSheet({ title: o.state === "fail" ? "這一則沒有傳出去" : "這一則還在傳", message: o.why, options: [...(o.state === "fail" ? [{ key: "again", label: "再傳一次", icon: "refresh" as const, tone: "primary" as const }] : []), { key: "drop", label: o.state === "fail" ? "刪除這一則" : "取消傳送", icon: "trash-outline", tone: "danger" }] });
     if (k === "again") retry(o.cid);
@@ -175,7 +175,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       ) : (
         <TopBar
           title={title}
-          up="/chat"
+          up={sec ? `/chat?as=${sec}` : "/chat"}
           leading={info ? <Face peer={info.peer} size={36} bell={isHq(info.peer) ? undefined : info.bell} href={isHq(info.peer) ? undefined : `/people/${info.peer.id}`} /> : undefined}
           right={<TopBarButton icon="search" label="搜尋這裡的訊息" tone="text" onPress={() => setFind(NO_FIND)} />}
         />
@@ -188,7 +188,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
             </View>
           ) : info && !room.old ? (
             <View style={{ alignSelf: "center", borderRadius: 20, backgroundColor: c.surface, padding: sp(8) }}>
-              <EmptyState compact icon="chatbubbles-outline" title={isHq(info.peer) ? "有任何問題，都可以在這裡問秘書" : `和${peerName}說聲哈囉吧`} />
+              <EmptyState compact icon="chatbubbles-outline" title={isHq(info.peer) ? `有任何問題，都可以在這裡問${info.peer.id === HQ_ID ? "秘書" : "中心"}` : `和${peerName}說聲哈囉吧`} />
             </View>
           ) : (
             <Loading />
@@ -235,7 +235,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: bo
       {send ? (
         <Forward
           from={{ id: conv, seqs: send }}
-          as={sec ? "sec" : undefined}
+          as={sec || undefined}
           onClose={(done) => {
             setSend(null);
             if (done) setPicked(null);

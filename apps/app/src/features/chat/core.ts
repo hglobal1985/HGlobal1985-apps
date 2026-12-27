@@ -1,5 +1,5 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
-import { type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, HQ_ID, chatPreview, friendCodeOf } from "@shared/chat.ts";
+import { type ChatAs, type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
 
 // ── 時間（一律用看的人那裡的時間，人在國外也對） ───────────────────
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -129,8 +129,13 @@ export function linesOf(items: readonly ChatMsg[], outs: readonly Out[], newFrom
 /** 訊息收回之後，清單上那一行怎麼寫。 */
 export const recalledText = (mine: boolean, name: string): string => (mine ? "你已收回訊息" : `${name}已收回訊息`);
 
+/** 用誰的身分看：false＝自己、"sec"＝寰宇總部、"c-編號"＝那個中心。 */
+export type Sec = ChatAs | false;
+/** 網址上的 ?as= 是哪個身分；認不得就當自己。 */
+export const secOf = (as: string | undefined): Sec => (as === "sec" || as?.startsWith("c-") ? (as as ChatAs) : false);
+
 // ── 首頁清單 ───────────────────────────────────────────────────
-export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null };
+export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null } & Pick<ChatHome, "desk" | "self">;
 /** 版本「隨機代號:次數」差幾次；代號不同（或沒有）回 null＝要重抓。 */
 export function verGap(have: string, got: string): number | null {
   const [a, b] = [have.split(":"), got.split(":")];
@@ -142,9 +147,11 @@ export const blankRow = (peer: ChatPeer): ChatRow => ({ id: null, peer, text: ""
  * 一件即時送來的事放進清單。sure＝false：這一份清單算不準（不在這一頁、排序會變…），要再去問一次伺服器。
  * live＝「全部、最新在上」的那一份：新訊息直接移到最上面；其他排法只改字，位置等重抓。
  */
-export function putHome(h: HomeView, e: ChatEvent, o: { sec: boolean; live: boolean }): { h: HomeView; sure: boolean } {
+export function putHome(h: HomeView, e: ChatEvent, o: { sec: Sec; live: boolean }): { h: HomeView; sure: boolean } {
   if (e.t === "list") return { h, sure: false };
-  const side = e.as === "sec";
+  const side: Sec = e.as ?? false;
+  // 中心信箱的事：「中心廣播系統」那一列要重新算是哪一個中心的，直接再問一次。
+  if (side && side !== "sec" && !o.sec) return { h, sure: false };
   if (side && !o.sec) {
     // 自己的清單上，「寰宇總部廣播系統」那一列。
     if (!h.top?.box) return { h, sure: true };
@@ -192,7 +199,8 @@ export function keepPages(old: HomeView | null, got: HomeView): HomeView {
 export const convOf = (id: string): number | null => (/^\d{1,15}$/.test(id) ? Number(id) : null);
 /** 是不是掃條碼加好友的編號（TW…、短碼）。只有數字的一定是對話編號：不可以當成少打 TW 的會員編號，不然從清單點進去會變成加好友。 */
 export const isFriendCode = (id: string): boolean => convOf(id) === null && friendCodeOf(id) !== null;
-export const isHq = (p: Pick<ChatPeer, "id">): boolean => p.id === HQ_ID;
+/** 對方是官方的（寰宇總部、中心），不是某一個人。 */
+export const isHq = (p: Pick<ChatPeer, "id">): boolean => isChatRole(p.id);
 /** 回覆別人的那一小塊：名字和一行字（和伺服器回來的寫法一樣，傳到的那一刻才不會閃）。 */
 export const quoteOf = (m: ChatMsg, names: { me: string; peer: string }): ChatReply => ({ seq: m.seq, name: m.mine ? names.me : names.peer, text: chatPreview(m) });
 /** 照片、影片在泡泡裡多大：橫的寬 220，直的照比例；高度 110～300。 */

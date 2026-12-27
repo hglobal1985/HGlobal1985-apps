@@ -1,4 +1,4 @@
-/** 聊天首頁的搜尋：找人、找說過的話；秘書在總部信箱裡可以找全部會員。 */
+/** 聊天首頁的搜尋：找人、找說過的話；在總部信箱裡可以找全部會員、在中心信箱裡可以找中心的會員。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
@@ -6,23 +6,23 @@ import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, EmptyState, ErrorView, Field, Press, Section, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
 import type { ChatSearch } from "@shared/chat.ts";
-import { listTime, peerTitle, pieces } from "./core.ts";
+import { listTime, peerTitle, pieces, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import { useLate } from "./late.ts";
 
-export default function Search({ sec, onClose }: { sec: boolean; onClose: () => void }) {
+export default function Search({ sec, onClose }: { sec: Sec; onClose: () => void }) {
   return (
-    <BottomSheet title={sec ? "搜尋總部信箱" : "搜尋聊天"} onClose={onClose} tall>
+    <BottomSheet title={sec === "sec" ? "搜尋總部信箱" : sec ? "搜尋中心信箱" : "搜尋聊天"} onClose={onClose} tall>
       <Body sec={sec} />
     </BottomSheet>
   );
 }
-function Body({ sec }: { sec: boolean }) {
+function Body({ sec }: { sec: Sec }) {
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const [text, setText] = useState("");
   const q = useLate(text.trim());
-  const as = sec ? "sec" : undefined;
+  const as = sec || undefined;
   const { data, fail, loading, reload } = useApi<ChatSearch>(q ? withQuery("/chat/search", { q, as, msgs: 1 }) : null, { keep: true });
   const to = (path: string) => close(() => go(path));
   const none = data && !data.people.length && !data.msgs.length && !data.members?.length;
@@ -33,7 +33,7 @@ function Body({ sec }: { sec: boolean }) {
       {q && data?.people.length ? (
         <Section title="聊天對象">
           {data.people.map((r) => (
-            <Item key={r.peer.id} peer={r.peer} q={q} sub={r.text || r.peer.rankName || ""} onPress={() => to(`/chat/${r.id ?? r.peer.id}${sec ? "?as=sec" : ""}`)} />
+            <Item key={r.peer.id} peer={r.peer} q={q} sub={r.text || r.peer.rankName || ""} onPress={() => to(`/chat/${r.id ?? r.peer.id}${sec ? `?as=${sec}` : ""}`)} />
           ))}
         </Section>
       ) : null}
@@ -45,9 +45,9 @@ function Body({ sec }: { sec: boolean }) {
         </Section>
       ) : null}
       {q && data?.members?.length ? (
-        <Section title="全部會員">
+        <Section title={sec === "sec" ? "全部會員" : "中心的會員"}>
           {data.members.map((p) => (
-            <Item key={p.id} peer={p} q={q} sub={p.code ?? ""} onPress={() => to(`/chat/${p.id}?as=sec`)} />
+            <Item key={p.id} peer={p} q={q} sub={p.code ?? ""} onPress={() => to(`/chat/${p.id}?as=${sec}`)} />
           ))}
         </Section>
       ) : null}

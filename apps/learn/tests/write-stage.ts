@@ -145,6 +145,8 @@ export async function stage() {
     db.prepare("INSERT OR REPLACE INTO transcripts (src, state, parts, have_json, summary, created_at, updated_at) VALUES (?, 'done', 100, '[[0,99]]', '重點', ?, ?)").run(src, NOW, NOW);
     db.prepare("INSERT OR REPLACE INTO transcript_parts (src, part, lines_json, polished_at) VALUES (?, 0, ?, '-')").run(src, JSON.stringify([[1, 4, "這是逐字稿的第一句。"], [6, 10, "團隊合作才走得遠。"]]));
   }
+  // 會長在預覽版先存著的一中心廣播（第 3 次）
+  w.env.CHAT.raw.prepare("INSERT INTO chat_broadcasts (by_sub, sender, parts_json, state, total, created_at, send_at) VALUES ('president', '@center:u1', ?, 'hold', 1, ?, ?)").run(JSON.stringify([{ kind: "text", body: "中心大掃除", p: 0 }]), NOW, NOW);
   await w.drain(true);
   await must(chief.post("/chat/broadcast/2/erase", {}));
   await w.as("super").get("/depot"); // 檔案下載的標籤第一次打開時才編號，先編好

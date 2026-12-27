@@ -4,21 +4,19 @@
  */
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, row, st } from "../../kernel/db.ts";
-import { type Card, type ChatEvent, type ChatKind, type ChatMsg, type ChatPeer, HQ_ID, HQ_NAME, HQ_PEER, chatPreview } from "../../shared.ts";
+import { type Card, type ChatEvent, type ChatKind, type ChatMsg, type ChatPeer, asOfRole, chatPreview, isChatRole } from "../../shared.ts";
 import { pushTo } from "../notices/push.ts";
 import { chatFiles } from "./files.ts";
-import { secretaries } from "./hq.ts";
-import { peerOf, peersOf } from "./people.ts";
+import { peersOf } from "./people.ts";
 import { room, tell } from "./reach.ts";
+import { watchersOf } from "./roles.ts";
 import { type NewMsg, type RoomMsg, type Sent, metaOf } from "./room.ts";
 
-/** 這次用誰的身分說話：自己，或寰宇總部（me 是真正按下去的那位秘書）。 */
-export type Voice = { id: string; hq: boolean; me: Card };
-export const voiceName = (v: Voice): string => (v.hq ? HQ_NAME : v.me.name);
-export const voicePeer = (v: Voice): ChatPeer => (v.hq ? HQ_PEER : peerOf(v.me));
+/** 這次用誰的身分說話：自己，或一個角色（role；寰宇總部、中心）。me＝真正按下去的那位；peer＝對方看到的樣子。 */
+export type Voice = { id: string; role: boolean; me: Card; peer: ChatPeer };
 
 const FILES: readonly string[] = ["image", "video", "file"];
-/** 房間裡的幾則 → 畫面看的樣子。who＝誰在看；收回的不帶內容，秘書是誰、第幾次群發只給傳的那一邊看。 */
+/** 房間裡的幾則 → 畫面看的樣子。who＝誰在看；收回的不帶內容，是哪一位傳的、第幾次群發只給傳的那一邊看。 */
 export async function dress(b: Base, who: string, list: readonly RoomMsg[]): Promise<ChatMsg[]> {
   const refs = (ok: (kind: string) => boolean) => [...new Set(list.filter((m) => m.ref && ok(m.kind) && !metaOf(m.meta).recalled).map((m) => m.ref!))];
   const [people, files] = await Promise.all([peersOf(b, refs((k) => k === "contact")), chatFiles(b, refs((k) => FILES.includes(k)))]);
@@ -31,7 +29,7 @@ export async function dress(b: Base, who: string, list: readonly RoomMsg[]): Pro
       ...base, kind: m.kind as ChatKind, body: m.body,
       ...(x.reply ? { reply: x.reply } : {}),
       ...(mine && x.bc ? { bc: x.bc } : {}),
-      ...(mine && who === HQ_ID && x.name ? { by: x.name } : {}),
+      ...(mine && isChatRole(who) && x.name ? { by: x.name } : {}),
       ...(m.kind === "contact" && m.ref ? { person: people.get(m.ref) } : {}),
       ...(FILES.includes(m.kind) ? { file: files.get(m.ref ?? "") ?? { id: m.ref ?? "", name: m.body, kind: m.kind as "file", size: 0, gone: true } } : {}),
     };
@@ -72,8 +70,8 @@ export type PostOptions = {
 export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: NewMsg[], o: PostOptions = {}): Promise<ChatMsg[]> {
   const asking = peersOf(b, [peer]);
   // 引用別人的話時要寫是誰說的，才需要先等名字。
-  const names = o.reply ? { [v.id]: voiceName(v), [peer]: (await asking).get(peer)!.name } : {};
-  const meta = { ...(v.hq ? { by: v.me.id, name: v.me.name } : {}), ...(o.test ? { test: true } : {}) };
+  const names = o.reply ? { [v.id]: v.peer.name, [peer]: (await asking).get(peer)!.name } : {};
+  const meta = { ...(v.role ? { by: v.me.id, name: v.me.name } : {}), ...(o.test ? { test: true } : {}) };
   const sent = await room<Sent>(b, conv, "send", { sub: v.id, at: b.now, msgs, reply: o.reply ?? null, names, meta });
   const mine = await dress(b, v.id, sent.msgs);
   const last = sent.msgs.at(-1)!;
@@ -86,7 +84,7 @@ export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: 
     const [n, theirs] = await Promise.all([setRows(b, conv, v, peer, last, sent.unread), dress(b, peer, sent.msgs)]);
     const ev = (list: ChatMsg[], who: ChatPeer, u: number): ChatEvent[] => list.map((m) => ({ t: "msg", c: conv, m, peer: who, u }));
     const him = (await asking).get(peer)!;
-    const [looking] = await Promise.all([tell(b, peer, ev(theirs, voicePeer(v), n.theirs)), tell(b, v.id, ev(mine, him, n.mine))]);
+    const [looking] = await Promise.all([tell(b, peer, ev(theirs, v.peer, n.theirs)), tell(b, v.id, ev(mine, him, n.mine))]);
     await ring(b, v, conv, peer, last.seq, o.push ?? chatPreview({ kind: last.kind, body: last.body }), looking.includes(conv));
   })();
   b.after(rest, "聊天傳訊息");
@@ -96,7 +94,7 @@ export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: 
 
 /** 他正開著這個聊天室：先等這麼久，真的看到了就不響手機。 */
 export const patience = { look: 6000 };
-/** 響對方的手機。寫給總部的，每一位秘書都響（自己傳的那一位不用）。 */
+/** 響對方的手機。寫給總部、中心的，負責的每一位都響（自己傳的那一位、只是看得到的人不用）。 */
 async function ring(b: Base, v: Voice, conv: number, peer: string, seq: number, text: string, looking: boolean): Promise<void> {
   if (looking) {
     await new Promise((ok) => setTimeout(ok, patience.look));
@@ -105,6 +103,8 @@ async function ring(b: Base, v: Voice, conv: number, peer: string, seq: number, 
   }
   const id = `c-${conv}-${seq}`;
   const body = text.slice(0, 120);
-  if (peer !== HQ_ID) return void (await pushTo(b, peer, { title: voiceName(v), body, link: `/chat/${conv}`, id }, { kind: "chat" }));
-  await Promise.all((await secretaries(b)).filter((s) => s !== v.me.id).map((s) => pushTo(b, s, { title: `${v.me.name}（寫給${HQ_NAME}）`, body, link: `/chat/${conv}?as=sec`, id }, { kind: "chat" })));
+  if (!isChatRole(peer)) return void (await pushTo(b, peer, { title: v.peer.name, body, link: `/chat/${conv}`, id }, { kind: "chat" }));
+  const [who, to] = await Promise.all([watchersOf(b, peer), peersOf(b, [peer])]);
+  const title = `${v.me.name}（寫給${to.get(peer)!.name}）`;
+  await Promise.all(who.filter((s) => !s.calm && s.id !== v.me.id).map((s) => pushTo(b, s.id, { title, body, link: `/chat/${conv}?as=${asOfRole(peer)}`, id }, { kind: "chat" })));
 }

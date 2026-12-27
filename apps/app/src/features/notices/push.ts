@@ -1,4 +1,5 @@
 /** 手機通知的登記（手機 App 版上架時才開；網頁版見 push.web.ts，兩邊的名字要一樣）。 */
+import { unblockSteps } from "./push-check.ts";
 export type PushState = "unsupported" | "ios-needs-install" | "not-ready" | "denied" | "off" | "on";
 export type PushHeal = "ok" | "lost" | "none";
 /** 現在是什麼狀態、怎麼辦。 */
@@ -21,3 +22,5 @@ export const thisDevice = (): Promise<string | null> => Promise.resolve(null);
 export const onBack = (_fn: () => void): (() => void) => () => undefined;
 /** 這一台是哪一種系統：教他檢查設定時只列用得到的。 */
 export const pushOs = (): "ios" | "android" | "desk" => "android";
+export const howToUnblock = (): string[] => unblockSteps("android", "app");
+export const inOtherApp = (): boolean => false;

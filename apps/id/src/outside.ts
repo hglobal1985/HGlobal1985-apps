@@ -25,7 +25,7 @@ type Answer = { body: object; people: number };
 
 /** 登記的欄位 → 名片上的哪幾格。沒登記的那幾格是空的（格子留著，App 讀的時候才不會壞）。 */
 const SHOWS: Record<string, (keyof Card)[]> = {
-  display_name: ["name"], avatar: ["avatar", "own"], public_code: ["code"], identity: ["kind"], rank: ["rank", "rankName", "rankLevel", "badge"], education_center: ["center"], education_system: ["system"], job_title: ["titles"], join_date: ["since"],
+  display_name: ["name", "noName"], avatar: ["avatar", "own"], public_code: ["code"], identity: ["kind"], rank: ["rank", "rankName", "rankLevel", "badge"], education_center: ["center"], education_system: ["system"], job_title: ["titles"], join_date: ["since"],
 };
 const BLANK = { code: null, name: "", avatar: null, kind: "outsider", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null } as const;
 export function trim(card: Card, fields: readonly string[]): Card {

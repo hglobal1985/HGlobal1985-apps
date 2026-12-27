@@ -59,6 +59,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/studio/peek": each((k) => [`?media=${q(`mux:${secret(k)}`)}&at=1`, `?media=${q(`yt:${ytOf(k)}`)}`]),
   "/studio/lessons/:id/picks": each((k) => [`/studio/lessons/m-${k}-v/picks`], true),
   "/studio/courses/:id": each((k) => [`/studio/courses/x-${k}`], true), "/studio/courses/:id/impact": each((k) => [`/studio/courses/x-${k}/impact`], true),
+  "/studio/urls": [...plain("?series=s-good"), ...each((k) => [`?id=x-${k}`])], "/studio/courses/:id/originals": each((k) => [`/studio/courses/x-${k}/originals`], true),
   "/studio/courses/:id/versions": each((k) => [`/studio/courses/x-${k}/versions`], true), "/studio/courses/:id/versions/:ver": each((k) => [`/studio/courses/x-${k}/versions/1`], true),
   "/studio/courses/:id/helpers": each((k) => [`/studio/courses/x-${k}/helpers`], true), "/studio/courses/:id/helpers/find": each((k) => [`/studio/courses/x-${k}/helpers/find?q=${q("範例")}`], true),
   "/studio/trash": bare, "/studio/editors": bare, "/studio/editors/find": plain(`?q=${q("範例")}`), "/studio/series": bare, "/studio/series/:id": whole("/studio/series/s-good"), "/studio/brands": bare, "/studio/slugs": bare, "/studio/shorts": bare,
@@ -77,8 +78,8 @@ export const SHOTS: Record<string, Shot[]> = {
   "/docs/lesson/:id/:file": each((k) => [`/docs/lesson/m-${k}-f/f-m-${k}-f`], true), "/docs/lesson/:id/:file/text.txt": each((k) => [`/docs/lesson/m-${k}-f/f-m-${k}-f/text.txt`], true), "/admin/previews": bare,
   // ── 人物、聊天、通知、LINE ──
   "/faces": plain(`?ids=${HOLDER},partner`), "/people/:id": [...whole("/people/p1", `/people/${HOLDER}`, "/people/partner"), ...mark({ person: true }, each((k) => [`/people/q-${k}`], true))], "/people/:id/photos": mark({ person: true }, each((k) => [`/people/q-${k}/photos`], true)), "/admin/speakers": bare,
-  "/chat": plain("", "?tab=all", `?q=${q("記號")}`), "/chat/live": bare, "/chat/search": plain(`?q=${q("記號私聊")}`, `?q=${q("記號私聊")}&msgs=1`), "/chat/link": [...plain("?u=http://10.0.0.1/x", ...HIS_PATHS.map((x) => `?u=${q(`https://learn.test${x}`)}`)), ...each((_, i) => [`?u=${q(`https://learn.test/903/x${i}`)}`, `?u=${q(`https://learn.test/903/x${i}?1`)}`])], "/chat/line": bare, "/chat/code": bare, "/chat/friends": plain(`?id=${HOLDER}`),
-  "/chat/broadcast": bare, "/chat/broadcast/access": bare, "/chat/broadcast/options": bare, "/chat/broadcast/:id/readers": whole("/chat/broadcast/1/readers"),
+  "/chat": plain("", "?tab=all", "?tab=center", "?as=sec", "?as=c-u1", `?q=${q("記號")}`), "/chat/live": bare, "/chat/search": plain(`?q=${q("記號私聊")}`, `?q=${q("記號私聊")}&msgs=1`), "/chat/link": [...plain("?u=http://10.0.0.1/x", ...HIS_PATHS.map((x) => `?u=${q(`https://learn.test${x}`)}`)), ...each((_, i) => [`?u=${q(`https://learn.test/903/x${i}`)}`, `?u=${q(`https://learn.test/903/x${i}?1`)}`])], "/chat/line": bare, "/chat/code": bare, "/chat/friends": plain(`?id=${HOLDER}`),
+  "/chat/broadcast": plain("", "?sender=hq", "?sender=c-u1"), "/chat/broadcast/access": bare, "/chat/broadcast/options": plain("", "?sender=hq", "?sender=c-u1"), "/chat/broadcast/:id/readers": whole("/chat/broadcast/1/readers"),
   "/chat/:id": whole("/chat/{room}", "/chat/{room}?open"), "/chat/:id/find": whole(`/chat/{room}/find?q=${q("記號私聊")}`), "/chat/:id/date": whole("/chat/{room}/date?from=2026-01-01"), "/admin/chat": bare,
   "/notices": plain("", "?group=all"), "/notices/pulse": bare, "/notices/settings": bare, "/notices/log": bare, "/notices/homework": bare, "/todos": bare, "/push/key": bare, "/push/devices": bare, "/homework/total": bare,
   "/admin/notices": bare, "/admin/notices/weekly": bare, "/admin/watches": bare, "/admin/schedule-remind": bare, "/line/bind": plain("?c=none"), "/line/mine": bare, "/admin/line": bare, "/admin/line/binds": bare,

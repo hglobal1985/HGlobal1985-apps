@@ -47,6 +47,8 @@ export async function phone({ as = "partner", icon = false, sw = true, old = !!p
   if (no) await ctx.addInitScript(shut);
   // 找課預設全部收起，頁面太短捲不動：先當成他展開著「寰宇課程」。
   else await ctx.addInitScript(() => localStorage.getItem("find:open") ?? localStorage.setItem("find:open", "courses"));
+  // 「打開通知」每一台只問一次：當成已經問過，才不會蓋住要按的東西。
+  if (!no) await ctx.addInitScript(() => localStorage.setItem("hg:push:again:2026-12", "1"));
   if (icon) await ctx.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { get: () => true });
     const old = window.matchMedia.bind(window);

@@ -3,7 +3,7 @@ import { fail } from "../../kernel/http.ts";
 import { type Routes, get, post } from "../../kernel/router.ts";
 import { fromHere } from "../../kernel/session.ts";
 import * as bc from "./broadcast.ts";
-import { options } from "./broadcast-who.ts";
+import { access } from "./broadcast-may.ts";
 import { lineTalk } from "./line-log.ts";
 import { linkCard } from "./links.ts";
 import { home, setPin } from "./list.ts";
@@ -40,13 +40,14 @@ export const routes: Routes = [
   post("/chat/share", "ready", share),
 
   get("/chat/broadcast", "member", bc.history),
-  get("/chat/broadcast/access", "member", bc.access),
-  get("/chat/broadcast/options", "member", async (c) => ((await bc.access(c)).senders.length ? options(c) : fail(403, "no_sender", "你目前不能使用群發"))),
+  get("/chat/broadcast/access", "member", access),
+  get("/chat/broadcast/options", "member", bc.choices),
   post("/chat/broadcast/count", "ready", bc.count),
   post("/chat/broadcast/test", "ready", bc.tryOut),
   post("/chat/broadcast", "ready", bc.create),
   post("/chat/broadcast/:id/edit", "ready", bc.edit),
   post("/chat/broadcast/:id/erase", "ready", bc.erase),
+  post("/chat/broadcast/:id/go", "ready", bc.go),
   post("/chat/broadcast/:id/hide", "ready", bc.hide),
   get("/chat/broadcast/:id/readers", "member", bc.readers),
 

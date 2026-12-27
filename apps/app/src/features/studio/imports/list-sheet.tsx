@@ -3,9 +3,13 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, useSheetDismiss } from "@kit/ui";
+import { useViewer } from "@kit/session";
 import { SYNC_KINDS } from "@shared/imports.ts";
+import { isSuper } from "@shared/member.ts";
 import { Tabs } from "../parts.tsx";
-import type { ListPlan } from "./pour.ts";
+import { useDeskHere } from "../desk.ts";
+import { OwnChoice } from "../own-files.tsx";
+import { type ListPlan, toAdd } from "./pour.ts";
 import { Preview } from "./preview.tsx";
 import { RuleForm, WhenForm } from "./rule-form.tsx";
 
@@ -13,6 +17,9 @@ export function ListSheet({ plan, here, onChange, onClose }: { plan: ListPlan; h
   const { sp } = useTheme();
   const [tab, setTab] = useState("pick");
   const { found } = plan;
+  const desk = useDeskHere();
+  const viewer = useViewer();
+  const owner = desk ? desk.course.get().can.owner : isSuper(viewer);
   const { label, unit } = SYNC_KINDS[found.kind];
   return (
     <BottomSheet title={found.name || label} subtitle={`${label}・${found.items.length} ${unit}`} tall closeLabel={false} onClose={onClose} footer={<Done />}>
@@ -21,6 +28,7 @@ export function ListSheet({ plan, here, onChange, onClose }: { plan: ListPlan; h
         {tab === "rule" ? <RuleForm kind={found.kind} rule={plan.rule} items={found.items} onChange={(rule) => onChange({ ...plan, rule })} /> : null}
         {tab === "when" ? <WhenForm every={plan.every} weekday={plan.weekday} onChange={(every, weekday) => onChange({ ...plan, every, weekday })} /> : null}
         {tab === "pick" ? <Preview plan={plan} here={here} onOff={(off) => onChange({ ...plan, off })} onRule={(rule) => onChange({ ...plan, rule })} /> : null}
+        {tab === "pick" && owner && found.kind === "drive" ? <OwnChoice value={plan.own ?? desk?.doc.course.ownFiles ?? false} urls={toAdd(plan, here).flatMap((i) => i.file?.url ?? [])} onChange={(own) => onChange({ ...plan, own })} /> : null}
       </View>
     </BottomSheet>
   );

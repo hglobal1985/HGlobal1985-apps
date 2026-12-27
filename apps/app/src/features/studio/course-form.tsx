@@ -3,10 +3,11 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Check, Chips, DateSelect, Field, SegmentTabs, Select, SpecialRules, SwitchRow } from "@kit/ui";
 import { VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
+import { newSeries, readNewSeries, SERIES_NAME } from "@shared/new-series.ts";
 import { seriesInOrder } from "@shared/series-order.ts";
 import { type CourseFields, LIMITS } from "@shared/studio.ts";
 import { twDay } from "@shared/time.ts";
-import { centerBelong, UNSORTED } from "@shared/where.ts";
+import { AMWAY, centerBelong, UNSORTED } from "@shared/where.ts";
 import { ArtField } from "./art.tsx";
 import { CourseMore } from "./course-more.tsx";
 import { Enroll } from "./course-enroll.tsx";
@@ -16,6 +17,8 @@ import { Many } from "./many.tsx";
 import { Hint, type Tab, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { courseTab } from "./publish.ts";
+import { SeriesNew } from "./series-new.tsx";
+import { WhereTo } from "./where-to.tsx";
 
 const TABS = [
   { key: "base", label: "基本" },
@@ -56,12 +59,17 @@ function Base() {
   // 「未分類」就是沒有選：中心主辦的自動算「教育中心・○○中心」。
   const now = x.series === none?.id ? null : x.series || null;
   const center = centerBelong(x.hosts);
+  const owner = desk.course.use((c) => c.can.owner);
+  // 剛剛按「新增系列」取的名字：還沒建立，按「發布」才一起建立。
+  const born = readNewSeries(x.series);
   const free = card ? undefined : center ? "不選也可以：中心主辦的課會自動歸到教育中心，會員從教育中心、篩選和搜尋都找得到" : "還沒選系列的課，找課看不到。中心主辦的才可以不選，會自動歸到教育中心";
   return (
     <>
       <Field label="名稱" multiline rows={2} value={x.title} onChange={(v) => desk.field("title", v.replace(/\s*\n\s*/g, " "))} max={LIMITS.title} error={title.error} hint={title.why} disabled={!!title.why} autoFocus={desk.fresh && !x.title} />
       <SegmentTabs options={[{ key: "course", label: "要報名的課程" }, { key: "list", label: "直接看的清單" }]} value={x.kind} onChange={(kind) => (title.why ? undefined : desk.field("kind", kind))} />
-      <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? series.error ?? (now ? undefined : free)} placeholder={card ? "安麗品牌館的卡不用選系列" : center || "選系列"} options={seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
+      <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? "安麗品牌館的卡不用選系列" : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
+      <SeriesNew />
+      <WhereTo />
       <Many title="分類" why={cats.why} hint={cats.error} free picked={x.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.field("cats", l.map((o) => o.key))} />
       <Many title="品牌" why={brands.why} hint={brands.error} picked={x.brands.map((k) => ({ key: k, label: options?.brands.find((b) => b.id === k)?.name ?? "…" }))} options={(options?.brands ?? []).map((b) => ({ key: b.id, label: b.name }))} onChange={(l) => desk.field("brands", l.map((o) => o.key))} />
       <Field label="說明" multiline rows={4} value={x.about} onChange={(v) => desk.field("about", v)} max={LIMITS.about} error={about.error} disabled={!!about.why} placeholder="這門課在講什麼、適合誰（不寫也可以）" />
@@ -129,6 +137,12 @@ function Who() {
   );
 }
 
+/** 只是教材標題下面的小字，不影響誰能看、怎麼排（杜杜龍 2026-12-27 問「這三種的差別是什麼」，改成看得懂的說法）。 */
+const TAG_SAY = {
+  mixed: "教材標題下面不多寫字。檔案清單、一般課程都用這個。",
+  shorts: "每一筆的標題下面都寫「短片」，不管影片多長。適合整張都是幾分鐘的小影片。",
+  theme: "每一筆的標題下面都寫「主題」。適合一筆就是一個完整專題，例如每個月的新品培訓。",
+} as const;
 function Look() {
   const desk = useDesk();
   const x = useDoc((d) => d.course);
@@ -139,7 +153,8 @@ function Look() {
   return (
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
-      <Chips label="清單類型" options={[{ key: "mixed", label: "一般" }, { key: "shorts", label: "都是短片" }, { key: "theme", label: "每一筆都是主題" }]} value={x.listType} onChange={(v) => (why ? undefined : desk.field("listType", v))} />
+      <Chips label="每一筆的小標籤" options={[{ key: "mixed", label: "不加" }, { key: "shorts", label: "都加「短片」" }, { key: "theme", label: "都加「主題」" }]} value={x.listType} onChange={(v) => (why ? undefined : desk.field("listType", v))} />
+      <Hint>{TAG_SAY[x.listType]}</Hint>
       <View>
         <Check label="教材顯示日期" sub="每一筆寫是哪一天的" value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!why} />
         <Check label="區塊可以放照片" sub={noPhotos ?? "打開並發布以後，每個區塊都能放活動照片和短片"} value={x.blockPhotos} onChange={(v) => desk.field("blockPhotos", v)} disabled={!!noPhotos} />

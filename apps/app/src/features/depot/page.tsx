@@ -8,7 +8,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useRoom, useTheme } from "@kit/theme";
-import { ErrorView, Field, IconButton, List, ListRow, Press, Screen, Section, shareIcon, shareLink, SkeletonRows, Text, TopBarButton } from "@kit/ui";
+import { ErrorView, Field, List, ListRow, Press, Screen, Section, shareIcon, shareLink, SkeletonRows, Text, TopBarButton } from "@kit/ui";
 import { DEPOT, DEPOT_NAME, DEPOT_TYPES, type DepotHome, type DepotTag, type DepotType, LOOSE } from "@shared/depot.ts";
 import { TagPic } from "../admin/files/pics.tsx";
 import { useSettled } from "../find/settled.ts";
@@ -33,14 +33,15 @@ function Home({ loose, folder, all, ask }: { loose: boolean; folder: string; all
   const { data, fail, reload } = useApi<DepotHome>("/depot", { fresh: 60 });
   const [text, setText] = useStay("q", ask);
   const q = useSettled(text.trim(), 350);
-  const title = loose ? "還沒有標籤的檔案" : all ? "全部檔案" : (data?.folders.find((d) => d.id === folder)?.name ?? DEPOT_NAME);
+  const ofList = data?.lists.find((d) => d.id === folder);
+  const title = loose ? "還沒有標籤的檔案" : all ? "全部檔案" : (data?.folders.find((d) => d.id === folder)?.name ?? ofList?.name ?? DEPOT_NAME);
   const top = !loose && !folder && !all;
   const put = usePut({ folder, folders: data?.folders ?? [] });
   const share = () => shareLink({ title: `${title}（寰宇行動大學）`, url: folder ? folderPath(folder) : all ? "/files?all=1" : "/files" });
   const right = (
     <>
       <TopBarButton icon={shareIcon()} label="分享" onPress={share} />
-      {data?.edit ? <TopBarButton icon="add" label="放東西進來" onPress={put.open} /> : null}
+      {data?.edit && !folder.startsWith("c:") ? <TopBarButton icon="add" label="放東西進來" onPress={put.open} /> : null}
     </>
   );
   const up = top ? "/find" : folder ? folderPath(data?.folders.find((d) => d.id === folder)?.parent ?? "") : "/files";
@@ -129,7 +130,8 @@ function Folders({ d, parent }: { d: DepotHome; parent: string }) {
   const [menu, setMenu] = useState<LockerFolder | null>(null);
   const room = useRoom("wide");
   const per = room >= 1000 ? 3 : room >= 640 ? 2 : 1;
-  const kids = kidsOf(d.folders, parent);
+  // 課程清單變成的資料夾排在最上面那一層；裡面放什麼跟著清單，這裡不能改。
+  const kids = [...kidsOf(d.folders, parent), ...(parent ? [] : d.lists)];
   if (!kids.length) return null;
   const list = (
     <List
@@ -138,7 +140,7 @@ function Folders({ d, parent }: { d: DepotHome; parent: string }) {
       columns={per}
       gap={per > 1 ? 14 : 0}
       rowHeight={57}
-      render={(x) => <FolderRow folder={x} href={folderPath(x.id)} onMenu={d.edit ? () => setMenu(x) : undefined} />}
+      render={(x) => "path" in x ? <FolderRow folder={x} say="跟著課程清單" href={folderPath(x.id)} /> : <FolderRow folder={x} href={folderPath(x.id)} onMenu={d.edit ? () => setMenu(x) : undefined} />}
     />
   );
   return (

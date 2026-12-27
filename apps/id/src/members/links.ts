@@ -11,7 +11,7 @@ import { inChunks, marks, rows, st, batch } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import type { UplineKind } from "./fields.ts";
 import { addToBook } from "./book.ts";
-import { FIND_NAMES } from "./names.ts";
+import { FIND_NAMES, noNameSql } from "./names.ts";
 import { type Book, placeBook, rankName, unitName } from "./place.ts";
 import { UPLINE_LABEL } from "./uplines.ts";
 export type { NameAsk };
@@ -59,6 +59,7 @@ async function closeNames(c: Ctx, norms: string[]): Promise<Map<string, string[]
     const found = await rows<{ n: string; member_id: string }>(
       c.roster,
       `SELECT w.n, t.member_id FROM (SELECT json_extract(value, '$.n') AS n, json_extract(value, '$.ch') AS ch, json_extract(value, '$.need') AS need FROM json_each(?)) w CROSS JOIN person_parts t ON t.part >= w.ch AND t.part < w.ch || char(1114111)
+       WHERE NOT EXISTS (SELECT 1 FROM persons z WHERE z.id = t.member_id AND ${noNameSql("z")})
        GROUP BY w.n, t.member_id HAVING COUNT(DISTINCT w.ch) >= MAX(w.need) ORDER BY w.n, COUNT(DISTINCT w.ch) DESC LIMIT 400`,
       JSON.stringify(each) as SqlValue,
     );

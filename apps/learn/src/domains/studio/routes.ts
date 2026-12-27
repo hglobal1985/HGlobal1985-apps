@@ -13,7 +13,9 @@ import { addBrand, brandList, orderBrands, removeBrand, saveBrand } from "./bran
 import { commit } from "./bulk.ts";
 import { cleanEdits } from "./clean.ts";
 import { type Move, moveLessons } from "./move.ts";
+import { knownSeries } from "./new-series.ts";
 import { cardPicks, findPeople, options } from "./options.ts";
+import { guessOriginals, originalsOf, retryOriginals } from "./originals.ts";
 import { lessonPicks, pickLesson } from "../media/pick-admin.ts";
 import { peek, pickable } from "./peek.ts";
 import { probe } from "./probe.ts";
@@ -24,6 +26,7 @@ import { saveSlug, slugList } from "./slugs.ts";
 import { editorFind, editorList, helperFind, helperList, removeEditor, removeHelper, saveEditor, saveHelper } from "./staff.ts";
 import { eraseCourse, impactOf, putBack, removeCourse, trashList } from "./trash.ts";
 import { restore, versionAt, versionsOf } from "./versions.ts";
+import { urlInfo } from "./url-info.ts";
 import { blankCourse, openCourse, viewOf } from "./view.ts";
 
 const id = (c: Ctx): string => c.params.id!;
@@ -33,7 +36,7 @@ const now = async (c: Ctx, course: string): Promise<StudioCourse> => {
 };
 const publishing = async (c: Ctx, course: string | null): Promise<Published> => {
   const b = await c.body<{ edits?: unknown; keep?: unknown; id?: unknown }>();
-  const edits = cleanEdits(b.edits);
+  const edits = await knownSeries(c, cleanEdits(b.edits));
   const keep = new Set(Array.isArray(b.keep) ? b.keep.map(String) : []);
   const make = fromEdits(edits, keep);
   const tag = isStudioId("c", String(b.id)) ? String(b.id) : undefined;
@@ -49,6 +52,8 @@ export const routes: Routes = [
   get("/studio/people", "ready", findPeople),
   get("/studio/cards", "ready", cardPicks),
   get("/studio/new", "ready", (c) => blankCourse(c, { series: c.q("series") ?? "", brand: c.q("brand") ?? "", copy: c.q("copy") ?? "", kind: c.q("kind") ?? "" })),
+  /** 網址打一個字就看得到完整的：這一區用掉哪些、不自己取會是什麼。 */
+  get("/studio/urls", "ready", urlInfo),
   post("/studio/probe", "ready", probe),
   /** 編輯時先看、先聽：?media=影片編號&at=第幾秒 → 轉到圖片或聲音。 */
   get("/studio/peek", "ready", peek),
@@ -71,6 +76,11 @@ export const routes: Routes = [
     const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
     return moveLessons(c, { ids, from: String(b.from ?? ""), to: { course: String(b.to?.course ?? ""), block: String(b.to?.block ?? "") }, copy: b.copy === true });
   }),
+
+  // ── 把 Google 雲端的原始檔案搬進來（只有超級管理員）──
+  post("/studio/originals", "super", guessOriginals),
+  get("/studio/courses/:id/originals", "super", (c) => originalsOf(c, id(c))),
+  post("/studio/courses/:id/originals", "super", (c) => retryOriginals(c, id(c))),
 
   // ── 這一堂的幫手 ──
   get("/studio/courses/:id/helpers", "ready", (c) => helperList(c, id(c))),

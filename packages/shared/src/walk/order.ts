@@ -33,7 +33,7 @@ export type MyOrder = {
 export type MyOrders = { items: MyOrder[]; review: number | null };
 export type OrderEvent = { what: "send" | OrderState; by: string; title: string; text: string; at: string };
 /** 一個人的臉：名單、審核、指定審核人都用。 */
-export type Face = { id: string; name: string; avatar: string | null; rank: string; center: string };
+export type Face = { id: string; name: string; /** 還沒填本名：名字是登入帳號上的，旁邊標「未填本名」。 */ noName?: true; avatar: string | null; rank: string; center: string };
 /** 審核的人看到的一筆。 */
 export type ReviewRow = {
   id: string;

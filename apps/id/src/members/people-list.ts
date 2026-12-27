@@ -7,13 +7,14 @@ import type { Ctx } from "../env.ts";
 import { rows } from "../lib/db.ts";
 import { uplineJoin, uplineName } from "../roster/card.ts";
 import type { Identity } from "./fields.ts";
+import { noNameMark, noNameSql } from "./names.ts";
 import { type Book, centerOf, pickName, placeBook, rankName, systemOf } from "./place.ts";
 export type { ListPage };
 
 /** 一段條件和它的值。 */
 export type Cond = { sql: string; args: SqlValue[] };
 
-const COLUMNS = `p.id, p.display AS name, p.avatar, p.registered, p.state, p.identity, p.kind, p.passed, p.passed_by, p.unit, p.unit_text, p.system, p.system_text, COALESCE(p.rank_own, d.rank) AS rank, p.titles_json, p.since, p.created_at, p.setup_at, p.founder,
+const COLUMNS = `p.id, p.display AS name, ${noNameSql("p")} AS no_name, p.avatar, p.registered, p.state, p.identity, p.kind, p.passed, p.passed_by, p.unit, p.unit_text, p.system, p.system_text, COALESCE(p.rank_own, d.rank) AS rank, p.titles_json, p.since, p.created_at, p.setup_at, p.founder,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 AND c.kind <> 'auto' LIMIT 1) AS code, ${uplineName("1")} AS platinum, ${uplineName("2")} AS diamond, ${uplineName("3", false)} AS meeting,
   (SELECT s.display FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state <> 'gone' LIMIT 1) AS spouse,
   (SELECT json_group_array(json_object('role', r.role, 'unit', NULLIF(r.unit, ''))) FROM roles r WHERE r.member_id = p.id) AS roles_json, (SELECT MAX(m.last_at) FROM app_members m WHERE m.member_id = p.id) AS seen`;
@@ -40,11 +41,11 @@ async function addNames(c: Ctx, page: ListRow[]): Promise<void> {
   for (const x of page) x.aliases = all.get(x.id) ?? [];
 }
 type Raw = {
-  id: string; name: string; avatar: string | null; registered: number; state: "ok" | "off"; identity: Identity | null; kind: MemberKind; passed: number; passed_by: string | null; unit: string | null; unit_text: string | null; system: string | null; system_text: string | null;
+  id: string; name: string; no_name: number; avatar: string | null; registered: number; state: "ok" | "off"; identity: Identity | null; kind: MemberKind; passed: number; passed_by: string | null; unit: string | null; unit_text: string | null; system: string | null; system_text: string | null;
   rank: string | null; titles_json: string; since: string | null; created_at: string; setup_at: string | null; founder: number; code: string | null; platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles_json: string; seen: string | null;
 };
 const view = (b: Book, x: Raw): ListRow => ({
-  id: x.id, name: x.name, avatar: x.avatar, code: x.code, registered: x.registered === 1, state: x.state, identity: x.identity, kind: x.kind, passed: x.passed === 1, legacy: x.passed_by === "legacy",
+  id: x.id, name: x.name, ...noNameMark(x.no_name), avatar: x.avatar, code: x.code, registered: x.registered === 1, state: x.state, identity: x.identity, kind: x.kind, passed: x.passed === 1, legacy: x.passed_by === "legacy",
   center: pickName(b, centerOf(x)), unit: x.unit, system: pickName(b, systemOf(x)), rank: rankName(b, x.rank), rankCode: x.rank, rankLevel: b.ranks.get(x.rank ?? "")?.level ?? 0, titles: JSON.parse(x.titles_json) as string[], since: x.since,
   platinum: x.platinum, diamond: x.diamond, meeting: x.meeting, spouse: x.spouse, roles: JSON.parse(x.roles_json) as ListRow["roles"], joined: x.created_at, seen: x.seen, setup: !!x.setup_at, founder: x.founder === 1,
 });

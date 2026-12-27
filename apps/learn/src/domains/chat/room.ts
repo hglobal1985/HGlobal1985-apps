@@ -7,7 +7,7 @@
  *       era＝重新編號過幾次（手機裡存的舊訊息要整份丟掉）
  *   msgs.meta：recalled 收回的時間（原文永久留著）、reply 引用、bc＋p 第幾次群發的第幾段、by＋name 哪一位秘書傳的、test 試傳
  */
-import { CHAT_MSG_PAGE, type ChatReply, HQ_ID, chatPreview } from "../../shared.ts";
+import { CHAT_MSG_PAGE, type ChatReply, chatPreview, isChatRole } from "../../shared.ts";
 
 export type RoomSql = { all<T>(sql: string, ...v: unknown[]): T[]; run(sql: string, ...v: unknown[]): void };
 export type RoomMsg = { seq: number; by_sub: string; kind: string; body: string; ref: string | null; meta: string | null; at: string; cid?: string | null };
@@ -166,13 +166,13 @@ export class Room {
 
   /**
    * 一頁訊息。before＝往上翻、after＝接著後面的、from＝從這一則附近開始、
-   * open＝剛打開：沒讀的比一頁多時，從第一則沒讀的開始（和總部的對話永遠停在最新的）。
+   * open＝剛打開：沒讀的比一頁多時，從第一則沒讀的開始（會員和總部、中心的對話永遠停在最新的）。
    */
   private page(me: string, q: { before: number | null; after: number | null; from: number | null; open: boolean }): RoomPage {
     const last = this.last();
     const read = this.readOf(me);
     let from = q.from;
-    if (q.open && (me === HQ_ID || !this.members!.includes(HQ_ID)) && last - read > CHAT_MSG_PAGE - 3) from = Math.max(read + 1, last - 600);
+    if (q.open && (isChatRole(me) || !this.members!.some(isChatRole)) && last - read > CHAT_MSG_PAGE - 3) from = Math.max(read + 1, last - 600);
     let msgs: RoomMsg[];
     let more = false;
     if (q.after !== null) msgs = this.sql.all<RoomMsg>(`SELECT ${COLS} FROM msgs WHERE seq > ? ORDER BY seq LIMIT 200`, q.after);

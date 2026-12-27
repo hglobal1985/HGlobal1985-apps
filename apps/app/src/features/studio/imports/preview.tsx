@@ -2,8 +2,9 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, Icon, Press, Text } from "@kit/ui";
-import { type FoundItem, SYNC_KINDS, syncNames, type SyncRule, typeLabel, typesIn, wanted } from "@shared/imports.ts";
+import { Button, Chips, flashText, Icon, Press, Text } from "@kit/ui";
+import { type FoundItem, type FoundList, pickTypes, SYNC_KINDS, syncNames, type SyncRule, typeLabel, typesIn, wanted } from "@shared/imports.ts";
+import type { FileKind } from "@shared/links.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { clock, dayText } from "@shared/time.ts";
 import { Thumb } from "../thumb.tsx";
@@ -24,7 +25,6 @@ export function Preview({ plan, here, onOff, onRule }: Props) {
   }, [found, rule, off]);
   const had = (x: FoundItem) => (here ? here.has(x.ref) : x.have);
   const open = list.filter((x) => !had(x));
-  const kinds = useMemo(() => typesIn(found.items, rule.types), [found, rule.types]);
   const n = open.filter((x) => !off.has(x.ref)).length;
   const out = found.items.length - list.length;
   const flip = (ref: string) => {
@@ -34,14 +34,7 @@ export function Preview({ plan, here, onOff, onRule }: Props) {
   };
   return (
     <View style={{ gap: sp(8) }}>
-      {onRule && (kinds.length > 1 || rule.types.length) ? (
-        <View style={{ gap: sp(6) }}>
-          <Chips label="只要這幾種檔案" options={kinds} many={rule.types} onMany={(types) => onRule({ ...rule, types })} />
-          <Text variant="caption" tone="muted">
-            {rule.types.length ? "以後自動檢查，也只加這幾種。" : "可以選好幾種；都不選，就是全部都加。"}
-          </Text>
-        </View>
-      ) : null}
+      {onRule ? <TypePick found={found} rule={rule} onRule={onRule} /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 44 }}>
         <Text bold style={{ flex: 1 }}>
           會加 {n} {unit}
@@ -64,6 +57,28 @@ export function Preview({ plan, here, onOff, onRule }: Props) {
         <Row key={x.ref} x={x} name={names.get(x.ref) ?? x.title} on={!off.has(x.ref)} had={had(x)} onPress={onOff ? () => flip(x.ref) : undefined} />
       ))}
       {!all && list.length > FIRST ? <Button variant="secondary" fullWidth label={`看全部 ${list.length} ${unit}`} onPress={() => setAll(true)} /> : null}
+    </View>
+  );
+}
+/** 要加哪幾種檔案：有打勾的才會加，沒打勾的一定不加。只有一種就不用問。 */
+export function TypePick({ found, rule, onRule }: { found: Pick<FoundList, "items">; rule: SyncRule; onRule: (rule: SyncRule) => void }) {
+  const { sp } = useTheme();
+  const kinds = useMemo(() => typesIn(found.items, rule.types), [found, rule.types]);
+  if (kinds.length < 2 && !rule.types.length) return null;
+  const all = kinds.map((k) => k.key);
+  const on = rule.types.length ? rule.types : all;
+  const flip = (next: FileKind[]) => {
+    const types = pickTypes(all, next);
+    if (types) onRule({ ...rule, types });
+    else flashText("至少要留一種", "bad");
+  };
+  const docs = kinds.find((k) => k.key === "google_docs");
+  return (
+    <View style={{ gap: sp(6) }}>
+      <Chips label="要加哪幾種檔案" options={kinds.map((k) => ({ ...k, icon: on.includes(k.key) ? ("ph-check-bold" as const) : ("ph-plus-bold" as const) }))} many={on} onMany={flip} />
+      <Text variant="caption" tone="muted">
+        {docs && !on.includes("google_docs") ? `有打勾的才會加。${docs.count} 個 Google 文件通常只是公告文字，先不勾。` : "有打勾的才會加；以後自動檢查也照這樣。"}
+      </Text>
     </View>
   );
 }

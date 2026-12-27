@@ -36,6 +36,8 @@ export type Course = {
   series: Series | null;
   /** 系列頁上單獨藏起這一張。 */
   seriesHidden: boolean;
+  /** 裡面的檔案和文件連結也列在「課程檔案下載」。 */
+  inDepot: boolean;
   listType: string;
   pos: number;
   scope: ViewScope;

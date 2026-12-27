@@ -3,14 +3,14 @@ import { useCallback, useEffect, useRef } from "react";
 import { refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { reloadSession, useSession } from "@kit/session";
-import { chatPreview, type ChatPacket } from "@shared/chat.ts";
+import { chatPreview, HQ_NAME, type ChatPacket } from "@shared/chat.ts";
 import type { NoticePulse } from "@shared/talk.ts";
 import { PushWatch } from "@/features/notices/push-watch.tsx";
 import { autoBind } from "../line/auto.ts";
 import { badges } from "@/shell/slots.ts";
 import { Banner, say, silence } from "./banner.tsx";
 import { peerTitle } from "./core.ts";
-import { PULSE, setCounts } from "./counts.ts";
+import { PULSE, setUnread } from "./counts.ts";
 import { homeUp, takeHome } from "./home-store.ts";
 import { linked, startLive, watching } from "./live";
 import { pump } from "./outbox.ts";
@@ -22,16 +22,16 @@ function take(p: ChatPacket): void {
   takeRooms(p);
   for (const e of p.list) {
     if (e.t === "list") continue;
-    if (e.u !== undefined) setCounts(e.as === "sec" ? { box: e.u } : { mine: e.u });
+    if (e.u !== undefined) setUnread(e.as ?? false, e.u);
     const key = `c-${e.c}-${"m" in e ? e.m.seq : 0}`;
     if (e.t === "fix") {
       silence(key);
       closePush(key);
     }
-    if (e.t !== "msg" || e.m.mine) continue;
+    if (e.t !== "msg" || e.m.mine || e.calm) continue;
     // 正在看那一間就不用提醒；全螢幕看影片時交給手機通知。
-    if (busyScreen() || (watching() && nowRoom.get() === roomKey(e.c, e.as === "sec"))) continue;
-    say({ key, peer: e.peer, title: e.as === "sec" ? `${peerTitle(e.peer)} → 寰宇總部` : peerTitle(e.peer), text: chatPreview(e.m), link: `/chat/${e.c}${e.as === "sec" ? "?as=sec" : ""}` });
+    if (busyScreen() || (watching() && nowRoom.get() === roomKey(e.c, e.as ?? false))) continue;
+    say({ key, peer: e.peer, title: e.as ? `${peerTitle(e.peer)} → ${e.as === "sec" ? HQ_NAME : "中心"}` : peerTitle(e.peer), text: chatPreview(e.m), link: `/chat/${e.c}${e.as ? `?as=${e.as}` : ""}` });
   }
 }
 export default function ChatPart() {
@@ -62,7 +62,8 @@ export default function ChatPart() {
   const room = nowRoom.use();
   useEffect(() => {
     if (!room) return;
-    const link = room.startsWith("sec:") ? `/chat/${room.slice(4)}?as=sec` : `/chat/${room}`;
+    const cut = room.lastIndexOf(":");
+    const link = cut < 0 ? `/chat/${room}` : `/chat/${room.slice(cut + 1)}?as=${room.slice(0, cut)}`;
     silence(link);
     closePush(link);
   }, [room]);

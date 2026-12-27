@@ -6,7 +6,7 @@ import { csv } from "../../kernel/csv.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ORDER_LABEL, type RosterPage, type RosterRow, norm, twStamp, viaLabel } from "../../shared.ts";
 import type { Course } from "../catalog/index.ts";
-import { type OrderRow, faceOf, uplines } from "./data.ts";
+import { type OrderRow, faceOf, nameCell, uplines } from "./data.ts";
 import { canReview, scopeOf, scopeSql } from "./desk.ts";
 
 const PAGE = 60;
@@ -56,7 +56,7 @@ export async function rosterCsv(c: Ctx): Promise<Response> {
   return csv(
     `${a.x.title} ${orders ? "報名名單" : "訂閱名單"}`,
     orders
-      ? [["姓名", "獎銜", "中心", "報名方式", "狀態", "報名時間", "上手白金", "上手鑽石"], ...list.map((r) => [r.who.name, r.who.rank, r.who.center, viaLabel(r.via, r.need), ORDER_LABEL[r.state!], twStamp(r.at), up(r.who.id).platinum, up(r.who.id).diamond])]
-      : [["姓名", "獎銜", "中心", "訂閱時間"], ...list.map((r) => [r.who.name, r.who.rank, r.who.center, twStamp(r.at)])],
+      ? [["姓名", "獎銜", "中心", "報名方式", "狀態", "報名時間", "上手白金", "上手鑽石"], ...list.map((r) => [nameCell(r.who), r.who.rank, r.who.center, viaLabel(r.via, r.need), ORDER_LABEL[r.state!], twStamp(r.at), up(r.who.id).platinum, up(r.who.id).diamond])]
+      : [["姓名", "獎銜", "中心", "訂閱時間"], ...list.map((r) => [nameCell(r.who), r.who.rank, r.who.center, twStamp(r.at)])],
   );
 }

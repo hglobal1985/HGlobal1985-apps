@@ -5,6 +5,7 @@ import type { Ctx } from "../env.ts";
 import { type Who, Work } from "../lib/changes.ts";
 import { inChunks, marks, rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
+import { isNoName, noNameMark } from "./names.ts";
 import { publicCode } from "./number.ts";
 import { loadPeople, type Person, type RequestRow } from "./person.ts";
 import { type Book, centerOf, pickName, placeBook, rankName } from "./place.ts";
@@ -36,7 +37,8 @@ export async function waitingCount(c: Ctx, me: Decider): Promise<number> {
 async function describe(c: Ctx, b: Book, asks: RequestRow[]): Promise<Review[]> {
   const people = await loadPeople(c, asks.map((a) => a.member_id));
   const all = [...people.values()];
-  const names = [...new Set(all.map((x) => norm(x.p.display)))];
+  // 還沒填本名的不拿登入帳號的名稱去對人名簿
+  const names = [...new Set(all.flatMap((x) => (isNoName(x.p) ? [] : [norm(x.p.display)])))];
   const numbers = [...new Set(all.flatMap((x) => x.numbers.map((n) => n.number)))];
   const inviters = [...new Set(all.flatMap((x) => (x.p.invited_by ? [x.p.invited_by] : [])))];
   const [book, same, by] = await Promise.all([
@@ -52,7 +54,7 @@ async function describe(c: Ctx, b: Book, asks: RequestRow[]): Promise<Review[]> 
   return asks.flatMap((a) => {
     const x = people.get(a.member_id);
     if (!x || x.p.state !== "ok") return [];
-    const hit = book.find((r) => r.norm === norm(x.p.display));
+    const hit = isNoName(x.p) ? undefined : book.find((r) => r.norm === norm(x.p.display));
     const who = by.find((p) => p.id === x.p.invited_by);
     const codes = new Set(x.numbers.map(publicCode));
     return [{
@@ -66,7 +68,7 @@ async function describe(c: Ctx, b: Book, asks: RequestRow[]): Promise<Review[]> 
     }];
   });
 }
-const smallOf = (b: Book, x: Person): Review["member"] => ({ id: x.p.id, name: x.p.display, avatar: x.p.avatar, code: x.code?.code ?? null, numbers: x.numbers.map(numberText), center: pickName(b, centerOf(x.p)), rank: rankName(b, x.p.rank_own ?? x.dist.rank), joined: x.p.created_at });
+const smallOf = (b: Book, x: Person): Review["member"] => ({ id: x.p.id, name: x.p.display, ...noNameMark(isNoName(x.p)), avatar: x.p.avatar, code: x.code?.code ?? null, numbers: x.numbers.map(numberText), center: pickName(b, centerOf(x.p)), rank: rankName(b, x.p.rank_own ?? x.dist.rank), joined: x.p.created_at });
 const fromText = (b: Book, x: Person, field: Review["field"]): string | null => (field === "center" ? pickName(b, centerOf(x.p)) : field === "rank" ? rankName(b, x.p.rank_own ?? x.dist.rank) : null);
 
 /** 一次按好幾件（可以先勾好再一起按）：同一個批號，按錯可以整批復原。有人先按過的那幾件跳過，回跳過幾件。 */

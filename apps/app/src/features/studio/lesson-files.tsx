@@ -165,7 +165,7 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
   };
   return (
     <View style={{ gap: sp(12) }}>
-      <Field kind="url" value={url} onChange={setUrl} placeholder="貼上 YouTube、乾淨世界或任何網址" autoFocus clearable onEnter={() => link && read(link)} />
+      <Field kind="url" value={url} onChange={setUrl} placeholder="貼上 YouTube、乾淨世界或任何網址" autoFocus onEnter={() => link && read(link)} />
       <Button fullWidth label={busy ?? "用這個網址"} loading={!!busy} disabled={!link} onPress={() => link && read(link)} />
       <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="聲音檔、PDF、簡報、圖片…" disabled={!!busy} onPress={() => void pick()} />
       {viewer && isSuper(viewer) ? <SheetRow icon="ph-film-strip-bold" title="從 Mux 影片庫挑" disabled={!!busy} onPress={() => setMux(true)} /> : null}

@@ -39,7 +39,15 @@ export function demoMedia(o: Outside): Record<string, string> {
         : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), file(7, "2026-11-17｜公告內容｜保養系列講義下載", "application/vnd.google-apps.document"), file(6, "產品介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), { id: "demoSubFolder01", name: "以前的", mimeType: "application/vnd.google-apps.folder" }];
       return json({ files });
     }
-    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/")) return json({ name: "示範雲端資料夾" });
+    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/")) {
+      const n = Number(/demoDriveFile0*(\d+)/.exec(url.pathname)?.[1] ?? 0);
+      if (!n) return json({ name: "示範雲端資料夾" });
+      // 7 是 Google 文件；12 擁有者不給下載；其他的是一般檔案。
+      if (q.get("alt") === "media") return new Response(`示範檔案 ${n}`, { headers: { "content-type": "application/pdf" } });
+      const mimeType = n === 7 ? "application/vnd.google-apps.document" : [6, 9].includes(n) ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : "application/pdf";
+      return json({ name: `示範檔案${n}`, mimeType, ...(n === 7 ? {} : { size: String(n * 200_000 + 90_000) }), capabilities: { canDownload: n !== 12 } });
+    }
+    if (url.hostname === "docs.google.com" && url.pathname.endsWith("/export")) return new Response("示範文件", { headers: { "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" } });
     if (url.hostname === "gw.ganjingworld.com" && url.pathname.endsWith("/content/query"))
       return json({ data: { list: (q.get("ids") ?? "").split(",").map((id) => ({ id, title: titleOf(id), duration: secondsOf(id), mode: "ready", created_at: Date.parse(day(id)), extra: { width: 1280, height: 720 }, video_url: `https://demo.cloudokyo.cloud/${id}/master.m3u8`, poster_url: `https://demo.cloudokyo.cloud/${id}/poster.jpg` })) } });
     if (url.hostname === "gw.ganjingworld.com" && url.pathname.endsWith("/playlist/detail")) return json({ data: { name: "示範乾淨世界清單", data: { v1: Array.from({ length: 8 }, (_, i) => String(BigInt(GJ) + BigInt(i + 1))) } } });

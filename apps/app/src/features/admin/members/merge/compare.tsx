@@ -5,7 +5,7 @@ import { api, errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { PROVIDERS } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
-import { Avatar, Button, Card, CheckBox, confirmDanger, ErrorView, flashText, FormBlock, Press, SkeletonRows, Text } from "@kit/ui";
+import { Avatar, Button, Card, CheckBox, confirmDanger, ErrorView, flashText, FormBlock, NoNameTag, Press, SkeletonRows, Text } from "@kit/ui";
 import { type Identity, IDENTITY_LABEL, type MergeField, type MergePerson, type MergePlan, type MergeSide } from "@shared/id-api.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import { act, freshId, idGet } from "../data.ts";
@@ -87,6 +87,7 @@ function Who({ p, title, main }: { p: MergePerson; title: string; main?: boolean
         <Avatar name={p.name} src={p.avatar} size={54} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="headline">{p.name}</Text>
+          {p.noName ? <NoNameTag /> : null}
           {say.map((x) => (
             <Text key={x} variant="callout" tone="muted">
               {x}

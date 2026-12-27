@@ -2,7 +2,7 @@
 import { api, errorText, RequestError } from "@kit/data";
 import { createStore } from "@kit/store";
 import type { Picked } from "@kit/ui";
-import { BC_FILTERS, BC_MAX, type BcFilter, type BcPart, type BcSender, noFilter } from "@shared/chat.ts";
+import { BC_FILTERS, BC_MAX, type BcFilter, type BcPart, type BcSender, noFilter, unitOfAs } from "@shared/chat.ts";
 import { flashText } from "@kit/ui";
 import { uploadLater } from "../../files/uploads.ts";
 import { keepSoon, onPerson, readKept } from "../keep.ts";
@@ -28,7 +28,7 @@ onPerson(() => {
   read = false;
   draft.set(fresh());
 });
-const isBlank = (d: Draft): boolean => !d.body && !d.parts.length && !d.day && BC_FILTERS.every((k) => !d.filter[k].length);
+export const isBlank = (d: Draft): boolean => !d.body && !d.parts.length && !d.day && BC_FILTERS.every((k) => !d.filter[k].length);
 export function edit(to: Partial<Draft> | ((d: Draft) => Partial<Draft>)): void {
   const d = draft.get();
   draft.set({ ...d, ...(typeof to === "function" ? to(d) : to) });
@@ -38,6 +38,8 @@ export function edit(to: Partial<Draft> | ((d: Draft) => Partial<Draft>)): void 
     return isBlank(now) ? null : { ...now, parts: now.parts.filter((p) => p.id) };
   });
 }
+/** 換一個身分發。中心只能發給自己中心的會員，「中心」這個條件就不用了。 */
+export const sendAs = (sender: BcSender): void => edit((d) => ({ sender, filter: unitOfAs(sender) ? { ...d.filter, units: [] } : d.filter }));
 /** 發出去以後：內容清掉，身分留著。 */
 export const clearDraft = (): void => edit({ ...fresh(), sender: draft.get().sender });
 

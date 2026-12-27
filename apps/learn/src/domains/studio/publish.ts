@@ -18,6 +18,8 @@ import { type Loaded, loadCourse } from "./load.ts";
 import { mediaFor, proveFiles } from "./proof.ts";
 import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle, unsortedOf } from "./rules.ts";
 import { type SaveOut, saveStmts } from "./save.ts";
+import { dropMade, makeSeries } from "./new-series.ts";
+import { movable, moveSoon } from "./originals.ts";
 import { matchPeople, rememberTitles } from "./speakers.ts";
 import { tellLater } from "./tell.ts";
 import { trash } from "./trash.ts";
@@ -39,9 +41,11 @@ export type Change = {
   as?: "undo" | "server";
   /** 不通知訂閱的人。 */
   quiet?: boolean;
+  /** 把原始檔案搬進來的那件工作自己存的：不要再叫自己一次。 */
+  moving?: boolean;
 };
 export type Done = { id: string; ver: number; changed: boolean };
-type Ready = { cur: Loaded | null; id: string; out: SaveOut; added: number; change: Change };
+type Ready = { cur: Loaded | null; id: string; out: SaveOut; added: number; change: Change; /** 順便建的新系列。 */ series: string | null; /** 有 Google 雲端的檔案要搬進來。 */ move: boolean };
 
 const clashError = async (c: Ctx, cur: Loaded, clashes: Omit<Clash, "by" | "at">[]): Promise<never> => {
   // 是誰改的：從最近的發布紀錄往回找第一個動到同一項的。
@@ -62,7 +66,8 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   const { doc, clashes, prefer } = x.make(cur);
   if (clashes?.length && cur) return clashError(c, cur, clashes);
   const base = x.again ? null : (cur?.doc ?? null);
-  let next: StudioDoc = { ...doc, order: tidyOrder(doc) };
+  const born = makeSeries(c, d, doc);
+  let next: StudioDoc = { ...born.doc, order: tidyOrder(doc) };
   // 順便整理的（主辦正式名稱、主題只留一個…）只在他本來就能改的範圍裡做，不然幫手存一筆教材會被說「不能改課程資料」。
   if (can.course) next = settle(d, base, next);
   if (can.materials) next = tidyMarks(next, prefer);
@@ -77,6 +82,7 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   if (url.problem) return fail(400, "check", url.problem, { problems: [{ path: "c.url", text: url.problem }] });
   const out = saveStmts(c, d.cat, { id, cur, got, url, shortMax: (await c.settings("shorts")).maxMinutes, by: c.me.id, note: x.note ?? "" }, [...people.stmts]);
   if (cur && !Object.keys(out.edits).length) return null;
+  out.list.unshift(...born.stmts); // 系列要先有，卡才放得進去
   const titles = await rememberTitles(c, d.ranks, base, got.doc);
   if (titles) out.list.push(titles);
   // 換了海報：請 AI 讀上面的字和日期（搜尋、排活動日期用）；同一張圖只讀一次。
@@ -84,10 +90,10 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
   // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區；沒有系列的（「未分類」）只換這一張。
   if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series && got.doc.course.series !== unsortedOf(d.cat)?.id) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
-  return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
+  return { cur, id, out, change: x, series: born.id, move: !x.moving && got.doc.course.ownFiles && movable(got.doc).length > 0, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
 }
 
-const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no)/.test(e instanceof Error ? e.message : "");
+const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no|slugs\.slug)/.test(e instanceof Error ? e.message : "");
 /** 同一張新卡同時送了兩次：先到的已經存好了。 */
 const isMade = (e: unknown): boolean => /UNIQUE constraint failed: (courses|lessons)\.id/.test(e instanceof Error ? e.message : "");
 const made = (): never => fail(409, "made", "這張卡剛才已經發布好了，要再改請到「找課」打開那一張");
@@ -113,7 +119,7 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
     const todo = ready.filter((r): r is Ready => !!r);
     const done = (r: Ready | null, i: number): Done => (r ? { id: r.id, ver: r.out.ver, changed: true } : { id: changes[i]!.id!, ver: 0, changed: false });
     if (!todo.length) return { done: ready.map(done), undo: null };
-    const back = undoable(c, "studio.course", label, { list: todo.map((r) => ({ course: r.id, ver: r.out.ver })) });
+    const back = undoable(c, "studio.course", label, { list: todo.map((r) => ({ course: r.id, ver: r.out.ver })), series: todo.flatMap((r) => r.series ?? []) });
     let res;
     try {
       res = await c.db.batch<VersionRow>([...todo.flatMap((r) => r.out.list), ...extra, back.stmt, versionsStmt(c.db)]);
@@ -128,6 +134,7 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
       if (r.out.gone.length) c.after(() => dropFiles(c, r.out.gone, "replaced", c.me.id), "收舊檔案");
       // 剛改好的先抓幾張，其他的每 10 分鐘那一輪會補。
       for (const id of r.out.takes.slice(0, 10)) c.after(() => enqueue(c, { kind: "media.still", key: `still:${id}`, payload: { id } }), "抓縮圖");
+      if (r.move) c.after(() => moveSoon(c, r.id), "排原始檔案搬進來");
       if (!r.change.quiet) c.after(() => tellLater(c, r.id, r.cur, r.added), "排通知");
     }
     // 檔案傳好的時候還沒有人在用，那一輪不會做；現在放進課程了，馬上叫醒，不用等每十分鐘那一次。
@@ -154,7 +161,7 @@ export async function madeBefore(c: Ctx, tag: string, edits: Edits): Promise<str
 
 type Log = { ver: number; edits_json: string; at: string };
 /** 按「復原」：把那一次的修改倒過來合進現在的樣子；中間又有人改到同一項，就不能直接復原。 */
-export async function undoPublish(c: Ctx, data: { list: { course: string; ver: number }[] }): Promise<void> {
+export async function undoPublish(c: Ctx, data: { list: { course: string; ver: number }[]; series?: string[] }): Promise<void> {
   const made = data.list.filter((x) => x.ver === 1).map((x) => x.course);
   const logs = await Promise.all(data.list.filter((x) => x.ver > 1).map(async (x) => ({ id: x.course, log: await row<Log>(c.db, "SELECT ver, edits_json, at FROM course_edits WHERE course_id = ? AND ver = ?", x.course, x.ver) })));
   // 倒過來做時，先把教材放回原本的卡（同一筆教材不能同時在兩張卡）。
@@ -171,4 +178,5 @@ export async function undoPublish(c: Ctx, data: { list: { course: string; ver: n
   });
   if (back.length) await publish(c, back, "已復原");
   if (made.length) await trash(c, made, true);
+  if (data.series?.length) await dropMade(c, data.series);
 }

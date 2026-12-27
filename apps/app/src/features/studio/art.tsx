@@ -58,7 +58,7 @@ export function ArtField({ id, place, art, now, why, none = now ? "沒有自己�
     <View style={{ gap: sp(8) }}>
       <View style={{ flexDirection: "row", gap: sp(8) }}>
         <View style={{ flex: 1 }}>
-          <Img {...fromPic(now)} w={420} ratio={16 / 9} radius={16} eager fallback={<TextCover title={name ?? ""} />}>
+          <Img {...fromPic(now)} w={420} ratio={16 / 9} radius={16} eager fallback={<TextCover title={name ?? ""} w={420} />}>
             {busy ? (
               <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.glass }}>
                 <Loading />

@@ -30,12 +30,12 @@ test("邀請點擊：哪一頁、點的人是哪一種身分；自己點自己�
   assert.equal((await w.as("partner").get<InviteStats>("/invite/mine")).body.people, null, "會員中心沒回答：點擊照樣看得到，人數不可以寫 0");
   assert.equal((await w.as("guest").get("/invite/mine")).status, 401);
 });
-test("邀請頁：寫明是誰邀請的；邀請卡的編號也打得開；分享到 LINE 的預覽卡也寫；沒填本名的不寫名字", async () => {
+test("邀請頁：寫明是誰邀請的；邀請卡的編號也打得開；分享到 LINE 的預覽卡也寫；兩種名字都沒有的不寫名字", async () => {
   const w = await world({
     id: {
       "card/invite": (b) => {
         const { code, card } = b as { code?: string; card?: string };
-        return { by: { name: code === "TW900" ? "（未填本名）" : card ? "卡片範例" : "林示範", avatar: null, code: null }, name: card ? "新朋友" : null, ended: false };
+        return { by: { name: code === "TW900" ? "新朋友" : card ? "卡片範例" : "林示範", avatar: null, code: null }, name: card ? "新朋友" : null, ended: false };
       },
     },
   });

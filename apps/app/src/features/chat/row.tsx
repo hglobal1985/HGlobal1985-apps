@@ -1,14 +1,17 @@
-/** 聊天清單上的一列：頭像、名字、最後一則、時間、還沒讀幾則。長按可以釘選、分類。 */
+/** 聊天清單上的一列：頭像、名字、最後一則、時間、還沒讀幾則。左右滑、長按、「⋯」可以釘選、分類（tools.tsx）。 */
 import { memo } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { CountPill, Press, Text } from "@kit/ui";
-import type { ChatRow } from "@shared/chat.ts";
-import { isHq, listTime, peerTitle } from "./core.ts";
+import { CountPill, Press, SlideRow, Text } from "@kit/ui";
+import { CHAT_OWN_TABS, type ChatRow } from "@shared/chat.ts";
+import { isHq, listTime, peerTitle, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
+import Tools from "./tools.tsx";
 
+/** 釘選、好友、中心、上線、下線。 */
+const TOOLS = CHAT_OWN_TABS.length + 1;
 export const ROW = 75;
-export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
+export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; text: string; at: string; unread: number; /** 對方看過了沒（只有總部、中心的信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {
   const { c, sz, sp } = useTheme();
   return (
     <Press
@@ -18,7 +21,6 @@ export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPres
       onLongPress={onLong}
       delayLongPress={400}
       squeeze="row"
-      {...({ onContextMenu: (e: { preventDefault: () => void }) => (onLong ? (e.preventDefault(), onLong()) : undefined), style: undefined } as object)}
       style={[{ minHeight: sz(ROW), flexDirection: "row", alignItems: "center", gap: sp(12), paddingHorizontal: sp(14), borderBottomWidth: last ? 0 : 1, borderBottomColor: c.border }, { userSelect: "none", WebkitTouchCallout: "none" } as object]}
     >
       {face}
@@ -54,11 +56,12 @@ export function RowFrame({ face, name, tag, text, at, unread, seen, href, onPres
     </Press>
   );
 }
-export const ConvRow = memo(function ConvRow({ row, sec, onLong, last }: { row: ChatRow; sec?: boolean; onLong?: (r: ChatRow) => void; last?: boolean }) {
+export const ConvRow = memo(function ConvRow({ row, sec, tools, last }: { row: ChatRow; sec?: Sec; /** 可以滑出工具列（總部那一列沒有）。 */ tools?: boolean; last?: boolean }) {
+  const { sz, sp } = useTheme();
   const { peer } = row;
   const hq = isHq(peer);
   const text = row.text || (hq ? "有任何問題，都可以在這裡問秘書" : (peer.rankName ?? "點一下開始聊天"));
-  return (
+  const frame = (open?: () => void) => (
     <RowFrame
       face={<Face peer={peer} bell={hq ? undefined : row.bell} pinned={row.pinned} />}
       name={peerTitle(peer)}
@@ -67,9 +70,16 @@ export const ConvRow = memo(function ConvRow({ row, sec, onLong, last }: { row: 
       at={row.text ? listTime(row.at) : ""}
       unread={row.unread}
       seen={sec ? row.seen : undefined}
-      href={`/chat/${row.id ?? peer.id}${sec ? "?as=sec" : ""}`}
-      onLong={onLong && !hq ? () => onLong(row) : undefined}
+      href={`/chat/${row.id ?? peer.id}${sec ? `?as=${sec}` : ""}`}
+      onLong={open}
       last={last}
     />
+  );
+  return tools && !hq ? (
+    <SlideRow name={peer.name} count={TOOLS} keep={sp(14) + sz(52) + sp(6)} tools={(close) => <Tools row={row} close={close} />}>
+      {frame}
+    </SlideRow>
+  ) : (
+    frame()
   );
 });

@@ -68,6 +68,8 @@ export function kindOfFile(name: string, mime = ""): { kind: FileKind; mime: str
   const kind: FileKind = /^image\//.test(mime) ? "image" : /^audio\//.test(mime) ? "audio" : /^video\//.test(mime) ? "video" : mime === "application/pdf" ? "pdf" : "file";
   return { kind, mime: /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : "application/octet-stream" };
 }
+/** 種類 → 副檔名（雲端硬碟的檔名常常沒有寫）；不認得的回空白。 */
+export const extOfMime = (mime: string): string => Object.entries(EXT).find(([, x]) => x[1] === mime)?.[0] ?? "";
 /** 雲端硬碟裡的一個檔案：Google 自己的文件看種類，其他的看檔名；檔名沒有副檔名才看種類。 */
 export function kindOfDrive(name: string, mime: string): FileKind {
   const own = /^application\/vnd\.google-apps\.(\w+)$/.exec(mime)?.[1];
@@ -90,6 +92,7 @@ const RULES: Rule[] = [
   { kind: "google_sheets", exact: ["docs.google.com"], path: "/spreadsheets" },
   { kind: "google_forms", exact: ["docs.google.com"], path: "/forms" },
   { kind: "google_forms", exact: ["forms.gle"] },
+  { kind: "file", exact: ["drive.google.com"], path: "/file" },
   { kind: "google_drive", exact: ["drive.google.com"] },
   { kind: "notion", hosts: ["notion.so", "notion.site"] },
   { kind: "ishare", exact: ["amway.com.tw"], path: "/ishare" },
@@ -178,4 +181,30 @@ export function linksIn(text: string): string[] {
     else if ((isYoutubeId(word) && /\d|[a-z][A-Z]|[A-Z][a-z]*[A-Z]/.test(word)) || isGanjingId(word) || /^[A-Za-z0-9]{40,60}$/.test(word)) out.add(word);
   }
   return [...out].slice(0, MAX_LINKS);
+}
+
+// ───────────── Google 雲端 ─────────────
+/** Google 雲端的檔案、簡報、文件、試算表：哪一種、編號；不是的回 null。 */
+export function googleFile(url: string | null | undefined): { kind: "file" | "document" | "presentation" | "spreadsheets"; id: string } | null {
+  const m = /^https:\/\/(?:drive|docs)\.google\.com\/(file|document|presentation|spreadsheets)\/(?:u\/\d+\/)?d\/([\w-]{10,})/.exec(url ?? "");
+  return m ? { kind: m[1] as "file", id: m[2]! } : null;
+}
+/**
+ * 連結是哪一種。放在 Google 雲端的檔案，網址看不出是 PDF 還是簡報（PPTX 的網址還長得像 Google 簡報）：
+ * 匯入時 Google 有說、或名稱帶著副檔名的，照那個；都沒有才看網址。別的網站一律看網址。
+ */
+export function kindOfLink(u: URL, name: string, said?: unknown): FileKind {
+  const byUrl = kindOfUrl(u);
+  if (!googleFile(u.href)) return byUrl;
+  if (isFileKind(said) && !["web", "file", "google_drive"].includes(said)) return said;
+  const { kind } = kindOfFile(name);
+  return kind === "file" ? byUrl : kind;
+}
+/** 請 Google 把這份文件變成 PDF（別的格式）；雲端硬碟裡的檔案沒有「變成」，只能直接下載。 */
+export function googleExport(url: string | null | undefined, as: "pdf" | "office" = "pdf"): string | null {
+  const g = googleFile(url);
+  if (!g) return null;
+  if (g.kind === "file") return as === "pdf" ? `https://drive.google.com/uc?export=download&id=${g.id}` : null;
+  const type = as === "pdf" ? "pdf" : { document: "docx", presentation: "pptx", spreadsheets: "xlsx" }[g.kind];
+  return g.kind === "presentation" ? `https://docs.google.com/presentation/d/${g.id}/export/${type}` : `https://docs.google.com/${g.kind}/d/${g.id}/export?format=${type}`;
 }

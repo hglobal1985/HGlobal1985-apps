@@ -8,7 +8,10 @@ import { api } from "@kit/data";
 import { fromHomeIcon } from "@kit/session/old";
 import { kv } from "@kit/store";
 import { isIos } from "@/shell/install/state";
+import { inAppNow } from "../../../../../packages/server-shared/src/in-app-ua.ts";
 import type { PushHeal, PushState } from "./push.ts";
+import { markAsked } from "./push-again.ts";
+import { browserOf, unblockSteps } from "./push-check.ts";
 
 export { PUSH_SAY, type PushHeal, type PushState } from "./push.ts";
 /** 名字沿用舊網站的，換到新網站時自己關掉過的人才不會又被打開。只記開關和時間，不放個人資料。 */
@@ -78,6 +81,7 @@ export async function enablePush(who: string): Promise<PushState> {
 /** 自己關掉這一台：之後不會自動再打開，也不再問。 */
 export async function disablePush(): Promise<PushState> {
   if (!can()) return "unsupported";
+  markAsked();
   kv.set(K.off, "1");
   kv.del(K.on);
   const sub = await subOf();
@@ -139,3 +143,7 @@ export function onBack(fn: () => void): () => void {
 }
 /** 這一台是哪一種系統：教他檢查設定時只列用得到的。 */
 export const pushOs = (): "ios" | "android" | "desk" => (isIos() ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "desk");
+/** 被擋住的時候，這一台要去哪裡打開。 */
+export const howToUnblock = (): string[] => unblockSteps(pushOs(), browserOf(navigator.userAgent, fromHomeIcon()));
+/** 在 LINE、Facebook 這些 App 的內建瀏覽器裡面：開不了通知。 */
+export const inOtherApp = (): boolean => !!inAppNow();

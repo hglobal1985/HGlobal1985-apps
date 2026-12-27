@@ -1,4 +1,5 @@
 /** 名字的每一種寫法、搜尋用的拆字、上手自動接上。改名字、換代碼、綁夫妻以後，都從這裡重做一次。 */
+import { NEW_NAME } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { NameMatch } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
@@ -11,7 +12,13 @@ export function suffixes(text: string): string[] {
 }
 
 export type NameKind = "name" | "legal" | "alias" | "old" | "couple";
-/** 會員的暱稱不顯示、不拿來搜尋和比對（全站只用本名）；人名簿的人，name 就是他的名字。 */
+/** 還沒填本名的會員：畫面上暫時顯示登入帳號的名稱，那不是真名。 */
+export const isNoName = (p: { registered: number; legal_name: string | null }): boolean => p.registered === 1 && !p.legal_name?.trim();
+/** 同一件事寫成查詢；t＝persons 的代號。 */
+export const noNameSql = (t: string): string => `(${t}.registered = 1 AND trim(COALESCE(${t}.legal_name, '')) = '')`;
+/** 給畫面的記號：有才放。 */
+export const noNameMark = (yes: unknown): { noName?: true } => (yes ? { noName: true } : {});
+/** 登入帳號的名稱不拿來認人（比對、接上手只用本名）；人名簿的人，name 就是他的名字。 */
 const VISIBLE = "NOT (p.registered = 1 AND n.kind = 'name')";
 
 /** 記一種寫法（已經有就換成新的原文）。 */
@@ -33,7 +40,7 @@ export function namesWork(p: NameState): Stmt[] {
 export const coupleWork = (member: string, label: string | null): Stmt[] => [st("DELETE FROM person_names WHERE member_id = ? AND kind = 'couple'", member), ...(label ? [nameWork(member, "couple", label)] : [])];
 
 /**
- * 重做一個人的搜尋拆字：大家看得到的名字、其他寫法，加上現在的公開代碼（含去掉國碼的）。
+ * 重做一個人的搜尋拆字：大家看得到的名字（沒填本名的是登入帳號的名稱）、其他寫法，加上現在的公開代碼（含去掉國碼的）。
  * 直接從資料庫裡的寫法算，不靠手上的值，復原以後再做一次也是對的。以前的名字、系統配的號碼不放；
  * 「甲&乙」也不放（不然找甲，乙也會跑出來），自己取的夫妻簡稱才放。
  */
@@ -44,7 +51,7 @@ export function partsWork(member: string): Stmt[] {
     st(
       `INSERT OR IGNORE INTO person_parts (part, member_id)
        WITH RECURSIVE s(part) AS (
-         SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND n.kind <> 'old' AND ${VISIBLE} AND ${LABELLED}
+         SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND n.kind <> 'old' AND (${VISIBLE} OR (${noNameSql("p")} AND p.display <> '${NEW_NAME}')) AND ${LABELLED}
          UNION SELECT substr(part, 2) FROM s WHERE length(part) > 1)
        SELECT part, ? FROM s WHERE part <> ''
        UNION SELECT lower(code), member_id FROM person_codes WHERE member_id = ? AND now = 1 AND kind <> 'auto'

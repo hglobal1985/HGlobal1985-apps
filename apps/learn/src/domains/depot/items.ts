@@ -27,6 +27,8 @@ export type Item = {
   seconds: number;
   at: string;
   key: string | null;
+  /** 課程清單裡的雲端文件：沒有檔案，只有原本的網址。 */
+  url: string | null;
   uses: Use[];
   own: FileRow | null;
   /** 自己貼的加上課程帶來的；auto＝課程帶來的（要到課程裡改）。 */
@@ -37,12 +39,15 @@ export type Item = {
   views: number;
   downloads: number;
 };
-type Group = Pick<Item, "id" | "ids" | "name" | "kind" | "type" | "size" | "seconds" | "at" | "key" | "uses">;
+type Group = Pick<Item, "id" | "ids" | "name" | "kind" | "type" | "size" | "seconds" | "at" | "key" | "url" | "uses">;
 
 /** 舊資料有些只寫「檔案」：看副檔名就知道是什麼。 */
 export const kindIn = (f: Pick<Attach, "name" | "type" | "contentType">): FileKind => (f.type === "file" || !f.type ? kindOfFile(f.name, f.contentType).kind : (f.type as FileKind));
 const groups = new WeakMap<Catalog, Group[]>();
-/** 課程裡的檔案（聲音檔不列：那是課程的錄音，在課程裡聽）。同一份目錄只整理一次。 */
+/**
+ * 課程裡的檔案（聲音檔不列：那是課程的錄音，在課程裡聽）。同一份目錄只整理一次。
+ * 連結只有打開「也放進課程檔案下載」的清單才列，影片網站的一律不列。
+ */
 export function courseFiles(cat: Catalog): Group[] {
   const had = groups.get(cat);
   if (had) return had;
@@ -51,16 +56,18 @@ export function courseFiles(cat: Catalog): Group[] {
     if (!isListed(x)) continue;
     for (const l of x.lessons)
       for (const f of l.files) {
-        if (f.kind !== "file" || !f.key) continue;
-        const g = by.get(f.key);
+        const url = f.kind === "link" && x.inDepot ? f.url : null;
+        const id = f.kind === "file" ? f.key : url && `url:${url}`;
+        if (!id) continue;
+        const g = by.get(id);
         if (g) {
           if (!g.ids.includes(f.id)) g.ids.push(f.id), g.uses.push({ l, f });
           if (f.at > g.at) g.at = f.at;
           continue;
         }
         const kind = kindIn(f);
-        if (kind === "audio") continue;
-        by.set(f.key, { id: f.id, ids: [f.id], name: f.name, kind, type: depotType(kind), size: f.size, seconds: f.main && kind === "video" ? secondsOf(l) : 0, at: f.at, key: f.key, uses: [{ l, f }] });
+        if (kind === "audio" || (url && depotType(kind) === "video")) continue;
+        by.set(id, { id: f.id, ids: [f.id], name: f.name, kind, type: depotType(kind), size: f.size, seconds: f.main && kind === "video" ? secondsOf(l) : 0, at: f.at, key: url ? null : f.key, url, uses: [{ l, f }] });
       }
   }
   const out = [...by.values()];
@@ -100,7 +107,7 @@ export async function shelfOf(b: Base): Promise<Shelf> {
   };
   const items = [
     ...courseFiles(cat).map((g) => full(g, null)),
-    ...own.map((r) => full({ id: r.id, ids: [r.id], name: r.name, kind: r.kind, type: depotType(r.kind), size: r.bytes, seconds: r.seconds, at: r.created_at, key: r.file_key, uses: [] }, r)),
+    ...own.map((r) => full({ id: r.id, ids: [r.id], name: r.name, kind: r.kind, type: depotType(r.kind), size: r.bytes, seconds: r.seconds, at: r.created_at, key: r.file_key, url: r.file_key ? null : r.url, uses: [] }, r)),
   ];
   return { items, byId: new Map(items.flatMap((x) => x.ids.map((id) => [id, x] as const))), tags, folders, cat };
 }
@@ -122,7 +129,8 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
       const gate = g.lesson(use.l);
       // 教材的檔案都要登入才打得開（下載要記名）。
       if (gate.open) return c.viewer ? { use } : { use, lock: ask };
-      if (gate.see && g.fits(use.l.course)) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
+      // 特地放進來的清單：打不開的人也看得到有這些檔案，寫原因。
+      if (gate.see && (use.l.course.inDepot || g.fits(use.l.course))) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
     return shut;
   };
@@ -140,13 +148,13 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean },
   return Promise.all(
     list.map(async (x): Promise<DepotFile> => {
       const { lock, use } = look(x) ?? { lock: { why: "level" as const, text: "你目前看不到這個檔案" }, use: x.uses[0] };
-      const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, facts.get(x.key!)?.thumb_key ?? null);
+      const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, facts.get(x.key ?? "")?.thumb_key ?? null);
       const cover = use ? (lessonPic(use.l) ?? coverOf(use.l.course.art, use.l.course.series?.art ?? null)) : null;
       const pages = x.kind === "image" || x.kind === "video" ? 0 : (facts.get(x.key ?? "")?.pages ?? 0);
       return {
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
-        ...(x.own && !x.own.file_key && x.own.url && !lock ? { link: x.own.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
+        ...(x.url && !lock ? { link: x.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
         views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),

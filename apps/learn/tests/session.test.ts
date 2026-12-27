@@ -44,8 +44,8 @@ test("第一次來的人：先問以前來過嗎，按「第一次來」開好�
   // 還沒填基本資料的先去填，填好再回到原本那一頁
   assert.equal(end.url.pathname + end.url.search, "/me/join?back=%2Fme");
   const boot = await b.api("/boot?path=/me");
-  // LINE 上的名字是暱稱，不拿來當本名（行動大學不顯示暱稱）：等他自己填。
-  assert.deepEqual([boot.body.viewer.name, boot.body.viewer.needsSetup], ["（未填本名）", true]);
+  // 還沒填本名：先顯示 LINE 上的名稱，本名等他自己填。
+  assert.deepEqual([boot.body.viewer.name, boot.body.viewer.needsSetup], ["新朋友", true]);
 });
 
 test("還沒填基本資料的人登入：從邀請頁來的填好就去首頁，綁 LINE 的先把那一件做完", async () => {

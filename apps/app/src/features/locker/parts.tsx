@@ -154,7 +154,7 @@ export const FileRow = memo(function FileRow({ file: f, by, picked, onPick, hold
   );
 });
 
-export function FolderRow({ folder: d, href, onPress, onMenu, right }: { folder: LockerFolder; href?: string; onPress?: () => void; onMenu?: () => void; right?: ReactNode }) {
+export function FolderRow({ folder: d, say, href, onPress, onMenu, right }: { folder: LockerFolder | (Pick<LockerFolder, "id" | "name" | "n"> & { level?: undefined }); /** 取代「誰看得到」的小字。 */ say?: string; href?: string; onPress?: () => void; onMenu?: () => void; right?: ReactNode }) {
   const { c, sp } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: c.border }}>
@@ -167,7 +167,7 @@ export function FolderRow({ folder: d, href, onPress, onMenu, right }: { folder:
             {d.name}
           </Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {`${d.n} 個・${levelWord(d).short}`}
+            {`${d.n} 個・${say ?? (d.level ? levelWord(d).short : "")}`}
           </Text>
         </View>
       </Press>

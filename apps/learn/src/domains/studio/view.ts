@@ -1,5 +1,5 @@
 /** 打開編輯：這張卡全部可以改的東西，加上「誰可以改什麼、哪些被系列固定住、已經有幾個人報名」。 */
-import { type BlockDoc, type LessonDoc, type StudioCourse, type StudioDoc, blankDoc, studioId } from "../../shared.ts";
+import { type BlockDoc, type FileDoc, type LessonDoc, type StudioCourse, type StudioDoc, blankDoc, kindOfUrl, studioId } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
@@ -62,6 +62,8 @@ export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; 
   doc = settle(d, null, doc);
   return { id: "", no: 0, ver: 0, path: "", doc, media, linked: linkedOf(d, doc), usedBy: {}, can, locked: locksOf(d.cat, doc.course.series).why, special: specialsOf(d, doc), enrolled: 0, made: null, edited: null };
 }
+/** 從 Google 雲端搬進來的檔案，複製時先回到原本的連結（新的一張要不要搬，另外選）。 */
+const asLink = (f: FileDoc): FileDoc => ({ ...f, id: studioId("f"), ...(f.kind === "file" ? { kind: "link", type: kindOfUrl(new URL(f.url!)), key: null, hash: null, size: 0, mime: "" } : {}) });
 /** 複製：基本資料和教材的架構照舊；日期、早鳥、EDM、封面、附件、聲音檔不帶（那些是上一梯次的）。 */
 export function copyOf(doc: StudioDoc): StudioDoc {
   const ids = new Map<string, string>();
@@ -71,8 +73,8 @@ export function copyOf(doc: StudioDoc): StudioDoc {
   const lessons: Record<string, LessonDoc> = {};
   for (const { sys: _, ...l } of Object.values(doc.lessons)) {
     const id = fresh("l", l.id);
-    lessons[id] = { ...l, id, media: l.media?.startsWith("r2:") ? null : l.media, on: null, cover: null, files: l.files.filter((f) => f.kind === "link").map((f) => ({ ...f, id: studioId("f") })) };
+    lessons[id] = { ...l, id, media: l.media?.startsWith("r2:") ? null : l.media, on: null, cover: null, files: l.files.filter((f) => f.kind === "link" || f.url).map(asLink) };
   }
   const order = doc.order.map((x) => (x.startsWith("#") ? (blocks[ids.get(x.slice(1)) ?? ""] ? `#${ids.get(x.slice(1))}` : x) : ids.get(x)!));
-  return { course: { ...doc.course, title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false }, blocks, lessons, order };
+  return { course: { ...doc.course, title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false, inDepot: false, ownFiles: false }, blocks, lessons, order };
 }

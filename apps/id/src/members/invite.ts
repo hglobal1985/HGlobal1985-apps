@@ -11,6 +11,7 @@ import { fail } from "../lib/errors.ts";
 import { cleanText } from "./check.ts";
 import type { EditValue } from "./view.ts";
 import { type Identity, IDENTITY_LABEL } from "./fields.ts";
+import { isNoName } from "./names.ts";
 import { loadPerson, type Person } from "./person.ts";
 import { type Book, centerOf, pickCenter, pickRank, placeBook, systemOf } from "./place.ts";
 
@@ -46,7 +47,7 @@ export function fillFrom(by: Person, card: CardRow | null): Fill {
     return u?.target_id && (u.state === "linked" || u.state === "text") ? { id: u.target_id, text: u.target_label ?? u.target_name ?? u.text } : u?.state === "text" ? { id: null, text: u.text } : null;
   };
   const business = (by.p.identity ?? "business") === "business";
-  const fields: Record<string, EditValue> = { app_referral: "friend", app_referral_detail: by.p.display };
+  const fields: Record<string, EditValue> = { app_referral: "friend", app_referral_detail: isNoName(by.p) ? null : by.p.display };
   if (business) Object.assign(fields, { education_system: pickOr(systemOf(by.p)), education_center: pickOr(centerOf(by.p)), upline_platinum: up("platinum"), upline_diamond: up("diamond"), after_meeting_group: up("meeting") });
   if (card?.name) fields.legal_name = card.name;
   if (card?.unit) fields.education_center = { id: card.unit, text: null };

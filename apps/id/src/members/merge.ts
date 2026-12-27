@@ -17,7 +17,7 @@ import { codesWork } from "./codes.ts";
 import { codeInput, numbersWork } from "./couples.ts";
 import { type FieldBook, fieldBook } from "./fields.ts";
 import { hookWork } from "./hooks.ts";
-import { namesWork } from "./names.ts";
+import { isNoName, namesWork, noNameMark } from "./names.ts";
 import { type NumberEntry, publicCode } from "./number.ts";
 import { loadPeople, mustPerson, type Person } from "./person.ts";
 import { type Book, placeBook } from "./place.ts";
@@ -27,6 +27,11 @@ export type { MergePlan };
 
 const DAYS = 7;
 
+/** 編號一樣、各自填了不一樣的本名：是夫妻那樣的兩位會員，不是一個人開了兩個帳號（杜杜龍 2026-12-27）。 */
+const twoMembers = (x: Person, y: Person): boolean => {
+  const [a, b] = [x, y].map((p) => (p.p.registered === 1 ? (p.p.legal_name ?? "").replace(/\s/g, "") : ""));
+  return !!a && !!b && a !== b && x.numbers.some((n) => y.numbers.some((m) => publicCode(m) === publicCode(n)));
+};
 /** 不能這樣合併的原因；null＝可以。 */
 function whyNot(me: string | null, kept: Person, dropped: Person): string | null {
   if (kept.p.id === dropped.p.id) return "不能把帳號和自己合併。";
@@ -34,6 +39,7 @@ function whyNot(me: string | null, kept: Person, dropped: Person): string | null
   if (dropped.p.id === me) return "不能把正在操作的管理員帳號併掉，請改成保留這個帳號。";
   if (kept.mate && dropped.mate) return "兩個帳號都有夫妻綁定：請先解除其中一個的綁定，再合併。";
   if (dropped.mate) return "要併掉的帳號有夫妻綁定：請改成保留這個帳號（夫妻關係才會留著），或先解除綁定。";
+  if (twoMembers(kept, dropped)) return "兩位的會員編號一樣、本名不一樣：是兩位會員，不能合併。是夫妻的話，請到「夫妻」綁定。";
   if (!kept.p.registered && dropped.p.registered) return "人名簿的人不能當主帳號：請改成保留已經註冊的這個帳號。";
   return null;
 }
@@ -48,7 +54,7 @@ export async function mergePlan(c: Ctx, a: string, b: string, keep: string | nul
     placeBook(c), fieldBook(c),
     rows<{ member_id: string; provider: string }>(c.vault, "SELECT member_id, provider FROM identities WHERE member_id IN (?, ?) ORDER BY provider", x.p.id, y.p.id),
   ]);
-  const small = (p: Person): Small => ({ id: p.p.id, name: p.p.display, avatar: p.p.avatar, registered: p.p.registered === 1, code: p.code?.code ?? null, since: p.p.created_at, logins: logins.filter((l) => l.member_id === p.p.id).map((l) => l.provider), roles: p.roles.length, couple: p.mate?.display ?? null });
+  const small = (p: Person): Small => ({ id: p.p.id, name: p.p.display, ...noNameMark(isNoName(p.p)), avatar: p.p.avatar, registered: p.p.registered === 1, code: p.code?.code ?? null, since: p.p.created_at, logins: logins.filter((l) => l.member_id === p.p.id).map((l) => l.provider), roles: p.roles.length, couple: p.mate?.display ?? null });
   const notes = [
     ...(dropped.roles.length ? [`${dropped.p.display}的 ${dropped.roles.length} 個職務會拿掉。需要的話，合併後再指派給保留的帳號。`] : []),
     ...(Object.keys(dropped.waiting).length ? ["要併掉的帳號有等待中的審核，合併後會取消，請本人用保留的帳號再送一次。"] : []),

@@ -1,23 +1,24 @@
 /**
  * 聊天首頁的清單。放在 React 外面：聊天室看過了、即時送來新訊息，清單自己就是新的，退回來不用等。
- * 每一種看法（自己的／總部信箱、哪個分類、怎麼排）各一份。
+ * 每一種看法（自己的／總部、中心的信箱、哪個分類、怎麼排）各一份。
  */
 import { useEffect } from "react";
 import { api, peek, usePoll, withQuery, type RequestError } from "@kit/data";
 import { createStore } from "@kit/store";
 import type { ChatEvent, ChatHelper, ChatHome, ChatHomeAnswer, ChatPacket, ChatSort, ChatTab } from "@shared/chat.ts";
-import { keepPages, putHome, verGap, type HomeView } from "./core.ts";
+import { keepPages, putHome, secOf, verGap, type HomeView, type Sec } from "./core.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
 import { linked } from "./live";
 
-export type Box = "me" | "sec";
 export type Home = { h: HomeView | null; /** 上次整份讀回來的時間。 */ at: number; busy: boolean; more: boolean; fail: RequestError | null };
 const BLANK: Home = { h: null, at: 0, busy: false, more: false, fail: null };
 /** 通知變了不會動聊天的版本：最久一分鐘整份重讀一次。 */
 const FULL = 60_000;
-export const homeKey = (box: Box, tab: ChatTab = "all", sort: ChatSort = "new"): string => `${box}:${tab}:${sort}`;
+export const homeKey = (sec: Sec, tab: ChatTab = "all", sort: ChatSort = "new"): string => `${sec || "me"}:${tab}:${sort}`;
+/** 這一份是用哪個身分看的。 */
+const secIn = (key: string): Sec => secOf(key.split(":")[0]);
 /** 打開聊天看到的那一份，手機裡會先存著。 */
-const FIRST = homeKey("me");
+const FIRST = homeKey(false);
 
 const homes = createStore<Record<string, Home>>({});
 const running = new Map<string, Promise<void>>();
@@ -26,7 +27,7 @@ const watched = new Map<string, number>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 onPerson(() => homes.set({}));
 
-const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null });
+const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, self: a.self });
 /** 第一次看：伺服器畫整頁時一起給的，不然就是手機裡存的。 */
 function first(key: string): Home {
   const got = key === FIRST ? (peek<ChatHome>("/chat") ?? readKept<ChatHome>("home")) : null;
@@ -39,8 +40,8 @@ function put(key: string, next: Partial<Home>): void {
 }
 const trimmed = (h: HomeView | null) => h && { ...h, items: h.items.slice(0, 30), next: h.items.length > 30 ? null : h.next };
 const pathOf = (key: string, more: Record<string, string | undefined> = {}): string => {
-  const [box, tab, sort] = key.split(":");
-  return withQuery("/chat", { as: box === "sec" ? "sec" : undefined, tab: tab === "all" ? undefined : tab, sort: sort === "new" ? undefined : sort, ...more });
+  const [, tab, sort] = key.split(":");
+  return withQuery("/chat", { as: secIn(key) || undefined, tab: tab === "all" ? undefined : tab, sort: sort === "new" ? undefined : sort, ...more });
 };
 
 /** 去問伺服器。沒有變化時它只回「沒變」；full＝整份重讀。 */
@@ -61,7 +62,9 @@ export function loadHome(key: string, full = false): Promise<void> {
       if (now.h && was.at && (verGap(now.h.v, got.v) ?? 0) < 0) return put(key, { busy: false, fail: null });
       put(key, { h: keepPages(was.at ? now.h : null, viewOf(got)), at: Date.now(), busy: false, fail: null });
     } catch (e) {
-      put(key, { busy: false, fail: e as RequestError });
+      const fail = e as RequestError;
+      // 不能再用這個身分看了（職務被拿掉）：手上的也收掉。
+      put(key, { busy: false, fail, ...(fail.status === 403 ? { h: null } : {}) });
     }
   };
   const job = run().finally(() => {
@@ -104,7 +107,7 @@ function soon(key: string, ms: number): void {
 export function takeHome(p: ChatPacket): void {
   for (const [key, x] of Object.entries(homes.get())) {
     if (!x.h) continue;
-    const sec = key.startsWith("sec:");
+    const sec = secIn(key);
     const gap = sec ? 1 : verGap(x.h.v, p.v);
     if (gap !== null && gap <= 0) continue;
     let sure = gap === 1 && p.list.length > 0;
@@ -115,14 +118,14 @@ export function takeHome(p: ChatPacket): void {
       sure &&= r.sure;
     }
     put(key, { h: sure && !sec ? { ...h, v: p.v } : h });
-    // 總部信箱有自己的版本，這裡看不到：先改畫面，過一下再對一次。
-    if (sec) p.list.some((e) => e.t !== "list" && e.as === "sec") && soon(key, 3000);
+    // 總部、中心的信箱有自己的版本，這裡看不到：先改畫面，過一下再對一次。
+    if (sec) p.list.some((e) => e.t !== "list" && e.as === sec) && soon(key, 3000);
     else if (!sure) soon(key, 400);
   }
 }
 /** 自己做的事先改清單，不等伺服器（看過了、收回、剛傳出去的）。 */
 export function tellHome(e: ChatEvent): void {
-  for (const [key, x] of Object.entries(homes.get())) if (x.h) put(key, { h: putHome(x.h, e, { sec: key.startsWith("sec:"), live: key.endsWith(":all:new") }).h });
+  for (const [key, x] of Object.entries(homes.get())) if (x.h) put(key, { h: putHome(x.h, e, { sec: secIn(key), live: key.endsWith(":all:new") }).h });
 }
 /** 打開過某一位 AI助理：清單上他的紅點先拿掉。 */
 export function tellHelper(which: ChatHelper["key"]): void {
@@ -132,7 +135,7 @@ export function tellHelper(which: ChatHelper["key"]): void {
 }
 /** 剛接上（或斷掉又接回來）：版本不一樣的重抓。 */
 export function homeUp(v: string): void {
-  for (const [key, x] of Object.entries(homes.get())) if (x.h && (key.startsWith("sec:") || x.h.v !== v)) soon(key, 50);
+  for (const [key, x] of Object.entries(homes.get())) if (x.h && (secIn(key) || x.h.v !== v)) soon(key, 50);
 }
 /** 釘選、分類、加好友之後：正在看的整份重讀，其他的下次看再說。 */
 export function homeChanged(): void {

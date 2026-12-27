@@ -2,6 +2,7 @@
  * 一門課算在哪裡（杜杜龍 2026-12-27）：有系列看系列；沒有系列、但主辦單位裡有名冊上的中心，就自動算「教育中心・○○中心」。
  * 只是「怎麼歸類」，不改資料、不建系列，也不管誰看得到（那個只有 catalog/access.ts 一個判斷）。全站都用這一支，不要另外寫。
  */
+import { type CourseHead, HEAD_LABEL, type HeadKey } from "./gate.ts";
 import { centerTitle } from "./walk/center.ts";
 
 /** 沒有選系列的卡放這裡；畫面上不直接寫這三個字，用下面的 belongText。 */
@@ -25,4 +26,33 @@ export function centerBelong(hosts: readonly HostName[]): string {
   const names = [...new Set(centersIn(hosts).map((h) => centerTitle(h.name)))];
   if (!names.length) return "";
   return `教育中心・${names.length > 2 ? `${names[0]}等 ${names.length} 個中心` : names.join("、")}`;
+}
+
+export type PathOf = {
+  title: string;
+  head: CourseHead;
+  /** 選了哪個系列；沒選、「未分類」是空白。 */
+  series: string;
+  hosts: readonly HostName[];
+  brands: readonly string[];
+  inDepot: boolean;
+  /** 上架中。 */
+  on: boolean;
+  /** 不公開（知道連結才看得到）、在系列頁藏起來。 */
+  link: boolean;
+  hidden: boolean;
+};
+/** 編輯時選了系列、分類，馬上看得到「發布後會在哪裡」（杜杜龍 2026-12-27）：每一條是一層一層的路；note＝找課看不到的原因。 */
+export function pathsOf(x: PathOf): { paths: string[][]; note: string } {
+  if (!x.on) return { paths: [], note: "現在是下架，會員還看不到" };
+  if (x.link) return { paths: [], note: "只有拿到連結的人看得到，找課不會出現" };
+  const name = x.title.replace(/\s+/g, " ").trim() || "（還沒取名稱）";
+  const at = (head: HeadKey, ...more: string[]) => ["找課", HEAD_LABEL[head], ...more, name];
+  const paths = [
+    ...(x.head !== "brands" && x.series && !x.hidden ? [at(x.head, x.series)] : []),
+    ...[...new Set(centersIn(x.hosts).map((h) => centerTitle(h.name)))].map((c) => at("centers", c)),
+    ...x.brands.map((b) => at("brands", b)),
+  ];
+  const note = paths.length ? "" : x.head === "brands" ? "還沒選品牌：選了才會出現在安麗品牌館" : x.hidden && x.series ? "在系列頁藏起來了，有網址的人才看得到" : "還沒選系列：找課看不到，選了才會出現";
+  return { paths: x.inDepot ? [...paths, at("files")] : paths, note };
 }

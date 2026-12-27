@@ -3,13 +3,17 @@ import { View } from "react-native";
 import type { Card } from "../../../shared/src/member.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { Avatar } from "./avatar.tsx";
+import { Pill } from "./pill.tsx";
 import { Press } from "./press";
 import { Text } from "./text.tsx";
 
-export type PersonLike = Pick<Card, "name"> & Partial<Pick<Card, "id" | "avatar" | "rankName" | "badge" | "center" | "code" | "registered">>;
+export type PersonLike = Pick<Card, "name"> & Partial<Pick<Card, "id" | "noName" | "avatar" | "rankName" | "badge" | "center" | "code" | "registered">>;
 /** 「紅寶石・中正中心」；都沒有是空字串。 */
 export const personNote = (p: PersonLike): string => [p.rankName, p.center?.name].filter(Boolean).join("・");
 export const personHref = (p: PersonLike): string | undefined => (p.id ? `/people/${p.code ?? p.id}` : undefined);
+
+/** 名字旁邊的小標籤：畫面上的名字是登入帳號的名稱（審核、名單、職務這些要看真名的地方才放）。 */
+export const NoNameTag = () => <Pill label="未填本名" tone="warning" />;
 
 /** 只有字：`王示範 紅寶石・中正中心`，放不下時後面那段先縮。 */
 export function PersonName({ person, variant = "body", stacked: two }: { person: PersonLike; variant?: "body" | "headline" | "callout"; /** 兩行：名字在上、獎銜中心在下。 */ stacked?: boolean }) {
@@ -17,11 +21,21 @@ export function PersonName({ person, variant = "body", stacked: two }: { person:
   const note = personNote(person);
   // 字放得很大時一行擠不下：一律上下兩段，而且可以換行。
   const stacked = two || big;
+  const name = (
+    <Text variant={variant} bold lines={big ? 2 : 1} style={{ flexShrink: stacked ? 1 : 0, maxWidth: "100%" }}>
+      {person.name}
+    </Text>
+  );
   return (
     <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "baseline", gap: stacked ? 0 : sp(6), minWidth: 0, flexShrink: 1 }}>
-      <Text variant={variant} bold lines={big ? 2 : 1} style={{ flexShrink: stacked ? 1 : 0, maxWidth: "100%" }}>
-        {person.name}
-      </Text>
+      {person.noName ? (
+        <View style={{ flexDirection: "row", flexWrap: big ? "wrap" : "nowrap", alignItems: "center", gap: sp(6), maxWidth: "100%" }}>
+          <View style={{ flexShrink: 1, minWidth: 0 }}>{name}</View>
+          <NoNameTag />
+        </View>
+      ) : (
+        name
+      )}
       {note ? (
         <Text variant="caption" tone="muted" lines={big ? 3 : 1} style={{ flexShrink: 1, minWidth: 0 }}>
           {note}

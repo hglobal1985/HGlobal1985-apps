@@ -20,7 +20,7 @@ import { depotProbe, lessonOf, readFile, readLink } from "./intake.ts";
 type Got = { probe: Probe; lesson: LessonDoc };
 export type Item = {
   key: string; name: string; state: "wait" | "busy" | "ok" | "bad"; /** 傳到哪裡（0～1）。 */ ratio: number; why?: string; /** 照片、影片先給預覽。 */ pic?: string; on: boolean;
-  got?: Got; /** 一整份清單。 */ plan?: ListPlan; /** 是雲端資料夾：可以把裡面的檔案一個一個拿出來。 */ folder?: string;
+  got?: Got; /** 一整份清單。 */ plan?: ListPlan; /** 是雲端資料夾：可以把裡面的檔案一個一個拿出來。 */ folder?: string; /** 是貼網址進來的。 */ link?: boolean;
 };
 type Run = (signal: AbortSignal, tick: (r: number) => void) => Promise<Got | ListPlan>;
 const one = async (p: Promise<Probe>): Promise<Got> => {
@@ -51,8 +51,8 @@ export class IntakeBox {
     for (const u of urls) {
       if (had.has(u)) continue;
       const whole = listLink(u);
-      if (whole?.kind === "list") this.push(u, () => this.list(whole.url));
-      else this.push(u, () => one(readLink(u)), { folder: whole?.url });
+      if (whole?.kind === "list") this.push(u, () => this.list(whole.url), { link: true });
+      else this.push(u, () => one(readLink(u)), { folder: whole?.url, link: true });
     }
     return urls.length ? "" : text;
   }
@@ -146,6 +146,15 @@ export class IntakeBox {
     this.done.get(key)?.();
     this.items.set((l) => l.filter((x) => x.key !== key));
     this.pump();
+  }
+  /** 把貼上的網址都清掉（選的檔案、錄音不動）；回一個「放回來」，設定好的也照舊。 */
+  unpaste(): () => void {
+    const gone = this.items.get().filter((x) => x.link);
+    for (const { key } of gone) this.remove(key);
+    return () => {
+      this.items.set((l) => [...gone.map((x): Item => (x.state === "busy" ? { ...x, state: "wait" } : x)), ...l]);
+      this.pump();
+    };
   }
   /** 全部停掉、預覽圖放掉。 */
   clear(): void {

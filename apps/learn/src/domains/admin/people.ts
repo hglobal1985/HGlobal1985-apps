@@ -2,7 +2,7 @@
 import type { Card, PersonRow } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 
-export const personRow = (x: Card): PersonRow => ({ id: x.id, code: x.code ?? null, name: x.name, avatar: x.avatar, kind: x.kind, rank: x.rank ?? "", rankName: x.rankName ?? "", center: x.center?.name ?? "", since: x.since, registered: x.registered });
+export const personRow = (x: Card): PersonRow => ({ id: x.id, code: x.code ?? null, name: x.name, ...(x.noName ? { noName: true as const } : {}), avatar: x.avatar, kind: x.kind, rank: x.rank ?? "", rankName: x.rankName ?? "", center: x.center?.name ?? "", since: x.since, registered: x.registered });
 
 /** all=1＝還沒註冊、只在人名簿裡的也要。 */
 export async function findPeople(c: Ctx): Promise<{ items: PersonRow[] }> {

@@ -22,8 +22,10 @@ export type SelectProps<T extends string> = {
   disabled?: boolean;
   /** 可以清掉不選。 */
   onClear?: () => void;
+  /** 清單裡沒有的可以直接新增：最上面一列「新增系列」，打了字找不到就變成「新增「…」」。what＝新增的是什麼。 */
+  add?: { what: string; max: number; onAdd: (name: string) => void };
 };
-export function Select<T extends string>({ label, value, options, onChange, placeholder = "請選擇", hint, error, disabled, onClear }: SelectProps<T>) {
+export function Select<T extends string>({ label, value, options, onChange, placeholder = "請選擇", hint, error, disabled, onClear, add }: SelectProps<T>) {
   const { c, look, sz, sp } = useTheme();
   const [open, setOpen] = useState(false);
   const now = options.find((o) => o.key === value);
@@ -62,22 +64,27 @@ export function Select<T extends string>({ label, value, options, onChange, plac
       ) : null}
       {open ? (
         <BottomSheet title={label} scroll={false} onClose={() => setOpen(false)}>
-          <Options options={options} value={value} onChange={onChange} />
+          <Options options={options} value={value} onChange={onChange} add={add} />
         </BottomSheet>
       ) : null}
     </View>
   );
 }
-function Options<T extends string>({ options, value, onChange }: { options: readonly SelectOption<T>[]; value: T | null; onChange: (key: T) => void }) {
+function Options<T extends string>({ options, value, onChange, add }: Pick<SelectProps<T>, "options" | "value" | "onChange" | "add">) {
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const [q, setQ] = useState("");
   const word = q.trim().toLowerCase();
+  const [naming, setNaming] = useState(false);
+  const name = q.replace(/\s+/g, " ").trim().slice(0, add?.max);
+  const born = add && name && !options.some((o) => o.label.trim().toLowerCase() === name.toLowerCase());
+  const make = () => (born ? close(() => add.onAdd(name)) : undefined);
   const list = word ? options.filter((o) => `${o.label} ${o.sub ?? ""}`.toLowerCase().includes(word)) : options;
   return (
     <View style={{ gap: sp(8) }}>
-      {options.length > 12 ? <Field kind="search" value={q} onChange={setQ} placeholder="打幾個字找" /> : null}
+      {options.length > 12 || add ? <Field key={naming ? "name" : "find"} kind="search" icon={naming ? "add" : undefined} value={q} onChange={setQ} max={add?.max} autoFocus={naming} onEnter={naming ? make : undefined} placeholder={naming ? `打新${add!.what}的名稱` : add ? "打幾個字找，沒有就直接新增" : "打幾個字找"} /> : null}
       <SheetScroll>
+        {born ? <SheetRow icon="add" title={`新增「${name}」`} subtitle={`變成新的${add.what}`} onPress={make} /> : add && !name ? <SheetRow icon="add" title={`新增${add.what}`} subtitle={naming ? "在上面打名稱" : undefined} onPress={() => setNaming(true)} /> : null}
         {list.map((o, i) => (
           <Fragment key={o.key}>
             {!word && o.group && o.group !== list[i - 1]?.group ? (
@@ -88,7 +95,7 @@ function Options<T extends string>({ options, value, onChange }: { options: read
             <SheetRow title={o.label} subtitle={o.sub} icon={o.icon} count={o.count} why={o.why} danger={o.danger} selected={o.key === value} onPress={() => close(() => onChange(o.key))} />
           </Fragment>
         ))}
-        {list.length ? null : (
+        {list.length || born ? null : (
           <Text tone="muted" center style={{ padding: 24 }}>
             沒有「{q.trim()}」
           </Text>

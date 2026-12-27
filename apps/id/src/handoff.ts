@@ -5,7 +5,7 @@
 import type { App } from "./apps.ts";
 import { SCOPES } from "./registry.ts";
 
-export const HANDOFF = { version: "2026-12-27.4", updated: "2026-12-27（台灣時間）" };
+export const HANDOFF = { version: "2026-12-27.5", updated: "2026-12-27（台灣時間）" };
 
 const list = (v: readonly string[]): string => v.join("、") || "（沒有）";
 /** 查得到會員資料的接法都要守的規則：沒有照做，會員會莫名其妙被登出。（只用寰宇帳號登入的寫在 LOGIN） */
@@ -82,7 +82,7 @@ const LOGIN = (id: string, issuer: string, email: boolean): string[] => [
   `- id_token 要用公鑰（${issuer}/oauth/jwks，RS256）驗章，也要核對 iss＝${issuer}、aud＝${id}、nonce、期限；認人只看 sub。`,
   "- 登入成功就用你自己的登入狀態，之後會員每次打開都不用再問會員中心，也可以不存長期憑證。要存的話：refresh_token 每次用都會換一把新的，要存新的那一把；會員在寰宇登出、停用或刪除帳號，這把就失效。",
   "- 登出用 `/oauth/logout`（帶 `id_token_hint`、`post_logout_redirect_uri`）：只登出你的網站，寰宇的 App 照舊登入著。只清你自己的登入狀態也可以。",
-  "- 還沒填本名的會員不會有 `name`，請顯示「寰宇會員」，不要拿別的名字代替。",
+  "- 還沒填本名的會員，`name` 先給他登入帳號（LINE、Google、Apple）上的名稱，填了本名以後下次登入就是本名；兩種都沒有的不會有 `name`，請顯示「寰宇會員」。名字只拿來顯示，不可以拿來認人或當成真名。",
   `- 登入按鈕下面要寫一行小字：「會把你的會員編號、名字、大頭照${email ? "、登入信箱" : ""}給這個網站」。按了就去登入，不要多一個確認步驟。`,
   "",
   "## 一定要守的規則",

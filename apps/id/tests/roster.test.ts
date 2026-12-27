@@ -55,7 +55,7 @@ test("viewer 只要一趟來回", async () => {
   assert.equal(db.trips, 2);
 });
 
-test("cards：找不到的不在回答裡；只顯示本名，不會漏出暱稱", async () => {
+test("cards：找不到的不在回答裡；有本名的只顯示本名，不會漏出暱稱", async () => {
   const { roster, binding } = open();
   const m = await roster.cards(["super", "沒有這個人", "p-guest1", null, undefined, "super"]);
   assert.deepEqual([...m.keys()].sort(), ["p-guest1", "super"]);
@@ -63,9 +63,12 @@ test("cards：找不到的不在回答裡；只顯示本名，不會漏出暱稱
   assert.deepEqual(m.get("p-guest1")!.titles, ["營養師"]);
   assert.deepEqual(m.get("super")!.roles, [{ role: "super_admin", unit: null }]);
   const raw = JSON.stringify((await ask(binding, "cards", { ids: ["super"] })).body);
-  assert.ok(raw.includes("杜示範") && !raw.includes("小暱稱"), "全站只用本名，名冊窗口不可以回暱稱");
-  assert.equal((await roster.card("fresh"))!.name, "（未填本名）");
-  assert.deepEqual((await roster.people({ text: "小暱稱" })).length, 0, "用暱稱找不到人");
+  assert.ok(raw.includes("杜示範") && !raw.includes("小暱稱"), "有本名的，名冊窗口不可以回暱稱");
+  assert.deepEqual([m.get("super")!.noName, m.get("p-guest1")!.noName], [undefined, undefined]);
+  const fresh = (await roster.card("fresh"))!;
+  assert.deepEqual([fresh.name, fresh.noName], ["剛來範例", true], "沒填本名的先顯示登入帳號的名稱，另外標出來");
+  assert.deepEqual((await roster.people({ text: "小暱稱" })).length, 0, "有本名的，用暱稱找不到人");
+  assert.deepEqual((await roster.people({ text: "剛來" })).map((x) => x.id), ["fresh"], "沒填本名的，用顯示的名稱找得到");
 });
 
 test("會員消費者的名片不顯示中心和獎銜，也不會出現在那個中心裡；換回事業經營者就回來", async () => {

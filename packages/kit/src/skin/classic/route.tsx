@@ -15,7 +15,7 @@ export function RouteView({ steps, top }: RouteProps & { top?: ReactNode }) {
   return (
     <Card gap={0} style={{ padding: sp(6), overflow: top ? "hidden" : undefined }}>
       {top}
-      <List items={steps} keyOf={(s) => s.key} rowHeight={sz(68)} render={(s) => <MaterialRow title={s.title} who={s.who} sub={s.sub} progress={s.progress} done={s.done} now={s.now} going={s.going} locked={s.locked} kind={s.kind} onPress={s.onPress} href={s.href} action={s.action} no={s.no} />} />
+      <List items={steps} keyOf={(s) => s.key} rowHeight={sz(68)} render={(s) => <MaterialRow title={s.title} who={s.who} sub={s.sub} progress={s.progress} done={s.done} now={s.now} going={s.going} locked={s.locked} kind={s.kind} icon={s.icon} onPress={s.onPress} href={s.href} action={s.action} no={s.no} />} />
     </Card>
   );
 }

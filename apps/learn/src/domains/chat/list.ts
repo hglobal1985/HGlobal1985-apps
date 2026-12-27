@@ -6,14 +6,16 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
-import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatTab, HQ_ID, isChatRole } from "../../shared.ts";
+import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
-import { catchUp } from "./broadcast-in.ts";
+import { catchUp, msgsOf } from "./broadcast-in.ts";
 import { type Cast, type Line, LINE, boxRead, casts, dressBox } from "./hq-box.ts";
 import { helpers } from "./helpers.ts";
-import { secretaries, speaker } from "./hq.ts";
-import { LIST, type Relations, autoTabs, idsIn, ownTabs, peersOf, relationsOf } from "./people.ts";
+import { desksOf } from "./center.ts";
+import { secretaries } from "./hq.ts";
+import { LIST, type Relations, autoTabs, idsIn, ownTabs, peer1, peersOf, relationsOf } from "./people.ts";
 import { flag, tell } from "./reach.ts";
+import { speaker } from "./roles.ts";
 
 /** 還沒聊過的人。 */
 const blank = (id: string, at = ""): Line => ({ conv_id: null, peer_sub: id, unread: 0, last_at: at, last_text: "", last_mine: 0, pinned_at: null });
@@ -56,10 +58,14 @@ function newFriends(b: Base, me: string, sort: ChatSort, after: string | null): 
     me, ...from(after, up),
   );
 }
+/** 我和中心的對話（收過中心廣播才會有；換了中心，以前的也還在）：列在「中心」那一類。 */
+const centerTalks = async (b: Base, me: string): Promise<string[]> =>
+  (await rows<{ id: string }>(b.chat, "SELECT peer_sub AS id FROM chat_members WHERE sub = ?1 AND peer_sub >= ?2 AND peer_sub < ?3 AND last_at <> ''", me, centerRole(""), "@center;")).map((r) => r.id);
 /** 其他分類：這一類所有人，有時間的（聊過的、好友）在前面，其他的照名字在後面。游標＝第幾位。 */
 async function tabPage(b: Base, me: string, rel: Relations, tab: Exclude<ChatTab, "all">, sort: ChatSort, after: string | null): Promise<Page> {
   const ids = idsIn(rel, tab);
   ids.delete(me);
+  if (tab === "center") for (const x of await centerTalks(b, me)) ids.add(x);
   const had = await rows<Line>(b.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub IN ${LIST} AND last_at <> ''`, me, JSON.stringify([...ids]));
   for (const r of had) ids.delete(r.peer_sub);
   const filtered = sort === "unread" || sort === "read";
@@ -77,15 +83,15 @@ async function tabPage(b: Base, me: string, rel: Relations, tab: Exclude<ChatTab
   const end = start + list.length;
   return { list, next: end < timed.length + rest.length ? String(end) : null };
 }
-/** 總部信箱：寫來還沒看的在最上面，再來是每一位會員最新的那一則（hq-box.ts）；「r!」開頭的游標＝已經排到下面那一段。 */
-async function boxPage(b: Base, all: Cast[], sort: ChatSort, after: string | null): Promise<Page> {
-  const one = async (s: ChatSort, at: string | null) => cut((await talked(b, HQ_ID, s, at || null).all<Line>()).results);
+/** 角色的信箱（總部、中心）：寫來還沒看的在最上面，再來是每一位會員最新的那一則（hq-box.ts）；「r!」開頭的游標＝已經排到下面那一段。 */
+async function boxPage(b: Base, who: string, all: Cast[], sort: ChatSort, after: string | null): Promise<Page> {
+  const one = async (s: ChatSort, at: string | null) => cut((await talked(b, who, s, at || null).all<Line>()).results);
   if (sort === "unread" || sort === "old") return one(sort, after);
   const seen = after?.startsWith("r!") ? after.slice(2) : null;
   const fresh: Page = seen === null && sort === "new" ? await one("unread", after) : { list: [], next: null };
   const room = CHAT_PAGE - fresh.list.length;
   if (fresh.next || !room) return { list: fresh.list, next: fresh.next ?? "r!" };
-  const rest = await boxRead(b, all, seen, room);
+  const rest = await boxRead(b, who, all, seen, room);
   return { list: [...fresh.list, ...rest.list], next: rest.next && `r!${rest.next}` };
 }
 
@@ -99,36 +105,36 @@ function unreadBy(list: Count[], rel: Relations | null): Record<ChatTab, number>
   const sets = rel ? CHAT_TABS.flatMap((t) => (t === "all" ? [] : [[t, idsIn(rel, t)] as const])) : [];
   for (const r of list) {
     out.all += r.n;
-    for (const [t, ids] of sets) if (ids.has(r.id)) out[t] += r.n;
+    for (const [t, ids] of sets) if (ids.has(r.id) || (t === "center" && unitOfRole(r.id))) out[t] += r.n;
   }
   return out;
 }
 
 const SORTS: readonly string[] = ["new", "old", "unread", "read"] satisfies ChatSort[];
-/** 聊天首頁（自己的，或 ?as=sec 總部的）。 */
+/** 聊天首頁（自己的，或 ?as= 總部、中心的）。 */
 export async function home(c: Ctx): Promise<ChatHomeAnswer> {
   const who = await speaker(c);
   const tab = (c.q("tab") ?? "all") as ChatTab;
   const sort = (c.q("sort") ?? "new") as ChatSort;
   if (!CHAT_TABS.includes(tab) || !SORTS.includes(sort)) return fail(400, "bad_tab", "沒有這個分類");
   const after = c.q("after");
-  const [now, added] = await Promise.all([flag(c, who.id), who.hq ? false : catchUp(c, who.id)]);
+  const [now, added] = await Promise.all([flag(c, who.id), who.role ? false : catchUp(c, who.id)]);
   // 剛把還沒收到的群發放進來：旗子再看一次，不然會以為沒有新的。
   const v = added ? await flag(c, who.id) : now;
   if (v && !after && v === c.q("v")) return { same: true, v };
-  return who.hq ? box(c, v, sort, after) : mine(c, c.self, v, tab, sort, after);
+  return who.role ? box(c, who.id, v, sort, after) : mine(c, c.self, v, tab, sort, after);
 }
 
 /** 釘選的固定在最上面，下面的清單就不再出現一次。 */
 const unpinned = (list: Line[]): Line[] => list.filter((r) => !r.pinned_at);
 const pinsFor = (list: Line[], sort: ChatSort, ids: Set<string> | null): Line[] => list.filter((r) => (!ids || ids.has(r.peer_sub)) && (sort === "unread" ? r.unread > 0 : sort === "read" ? !r.unread : true));
 
-async function box(c: Ctx, v: string, sort: ChatSort, after: string | null): Promise<ChatHome> {
-  const all = await casts(c);
-  const [page, more] = await Promise.all([boxPage(c, all, sort, after), after === null ? c.chat.batch([st(c.chat, PINS, HQ_ID), st(c.chat, UNREAD, HQ_ID)]) : null]);
+async function box(c: Ctx, who: string, v: string, sort: ChatSort, after: string | null): Promise<ChatHome> {
+  const all = await casts(c, who);
+  const [page, more] = await Promise.all([boxPage(c, who, all, sort, after), after === null ? c.chat.batch([st(c.chat, PINS, who), st(c.chat, UNREAD, who)]) : null]);
   const pins = more ? pinsFor(more[0]!.results as Line[], sort, null) : [];
-  const items = await rowsOf(c, await dressBox(c, [...pins, ...unpinned(page.list)], sort === "old" ? [] : all), null);
-  return { v, items: items.slice(pins.length), next: page.next, ...(more ? { pins: items.slice(0, pins.length), unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
+  const items = await rowsOf(c, await dressBox(c, who, [...pins, ...unpinned(page.list)], sort === "old" ? [] : all), null);
+  return { v, self: (await peer1(c, who)).name, items: items.slice(pins.length), next: page.next, ...(more ? { pins: items.slice(0, pins.length), unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
 }
 
 async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, after: string | null): Promise<ChatHome> {
@@ -136,12 +142,13 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
   const top = first && tab === "all";
   const lists = tab !== "all" ? [] : sort === "unread" || sort === "read" ? [talked(c, me.id, sort, after)] : [talked(c, me.id, sort, after), newFriends(c, me.id, sort, after)];
   const heads = first ? [st(c.chat, PINS, me.id), st(c.chat, UNREAD, me.id), st(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub = '${HQ_ID}'`, me.id)] : [];
-  const [rel, got, help, hqBox, amg] = await Promise.all([
+  const [rel, got, help, hqBox, amg, desk] = await Promise.all([
     relationsOf(c, me),
     lists.length + heads.length ? c.chat.batch([...lists, ...heads]) : [],
     top ? helpers(c, me) : [],
-    top ? boxLine(c, me.id) : null,
+    top ? boxLine(c, me) : null,
     top ? amgFirst(c, me) : false,
+    first ? deskLine(c, me) : null,
   ]);
   const page = tab === "all" ? cut(got.slice(0, lists.length).flatMap((r) => r.results as Line[]).sort(byTime(sort === "old"))) : await tabPage(c, me.id, rel, tab, sort, after);
   const [pinned, unread, hq] = got.slice(lists.length).map((r) => r.results) as [Line[]?, Count[]?, Line[]?];
@@ -150,19 +157,40 @@ async function mine(c: Ctx, me: Card, v: string, tab: ChatTab, sort: ChatSort, a
   const total = top ? all.shift()! : null;
   return {
     v, items: all.slice(pins.length), next: page.next,
-    ...(first ? { pins: all.slice(0, pins.length), unread: unreadBy(unread!, rel) } : {}),
+    ...(first ? { pins: all.slice(0, pins.length), unread: withDesk(unreadBy(unread!, rel), desk) } : {}),
     ...(total ? { top: { hq: total, box: hqBox, helpers: help, amgFirst: amg } } : {}),
+    ...(first && (tab === "center" || tab === "amg") ? { desk } : {}),
   };
 }
 
-/** 擔任秘書的人：總部信箱那一列（沒有未讀也照樣顯示）。 */
-async function boxLine(b: Base, me: string): Promise<{ text: string; at: string; unread: number } | null> {
-  if (!(await secretaries(b)).includes(me)) return null;
-  const [n, last] = await b.chat.batch<{ n?: number; text?: string; at?: string }>([
-    st(b.chat, "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0", HQ_ID),
-    st(b.chat, "SELECT last_text AS text, last_at AS at FROM chat_members WHERE sub = ? AND last_at <> '' ORDER BY last_at DESC LIMIT 1", HQ_ID),
+/** 可以看總部信箱的人：那一列（沒有未讀也照樣顯示）。 */
+async function boxLine(b: Base, me: Card): Promise<{ text: string; at: string; unread: number } | null> {
+  if (!isSuper(me) && !(await secretaries(b)).some((x) => x.read && x.id === me.id)) return null;
+  const [n, last] = await Promise.all([rows<{ n: number }>(b.chat, "SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0", HQ_ID), latestIn(b, [HQ_ID])]);
+  return { ...last, unread: n[0]?.n ?? 0 };
+}
+/** 這幾個信箱裡最新的一則。群發只存一份，不會動到每一列的時間，所以對話和群發各找最新的一則再比。 */
+async function latestIn(b: Base, roles: string[]): Promise<{ text: string; at: string }> {
+  const who = JSON.stringify(roles);
+  const [said, sent] = await b.chat.batch<{ text?: string; parts_json?: string; at: string }>([
+    st(b.chat, "SELECT m.last_text AS text, m.last_at AS at FROM json_each(?) JOIN chat_members m ON m.sub = json_each.value AND m.conv_id = (SELECT x.conv_id FROM chat_members x WHERE x.sub = json_each.value AND x.last_at <> '' ORDER BY x.last_at DESC LIMIT 1) ORDER BY m.last_at DESC LIMIT 1", who),
+    st(b.chat, "SELECT parts_json, live_at AS at FROM chat_broadcasts WHERE id IN (SELECT (SELECT x.id FROM chat_broadcasts x WHERE x.sender = json_each.value AND x.state = 'live' ORDER BY x.id DESC LIMIT 1) FROM json_each(?)) ORDER BY live_at DESC LIMIT 1", who),
   ]);
-  return { text: last!.results[0]?.text ?? "", at: last!.results[0]?.at ?? "", unread: n!.results[0]?.n ?? 0 };
+  const [chat, bc] = [said!.results[0], sent!.results[0]];
+  if (bc && bc.at > (chat?.at ?? "")) return { text: chatPreview(msgsOf({ parts_json: bc.parts_json! }).at(-1)!), at: bc.at };
+  return { text: chat?.text ?? "", at: chat?.at ?? "" };
+}
+/** 自己負責的中心有人寫來：「中心」那一顆膠囊也要有數字，不然在別的分類看不到。 */
+const withDesk = (n: Record<ChatTab, number>, desk: ChatDesk | null): Record<ChatTab, number> => ({ ...n, center: n.center + (desk?.units ?? []).reduce((a, u) => a + (u.mine ? u.unread : 0), 0) });
+/** 「中心廣播系統」那一列：看得到的幾個中心，各有幾則還沒讀；沒有就是 null。 */
+async function deskLine(b: Base, me: Card): Promise<ChatDesk | null> {
+  const units = await desksOf(b, me);
+  if (!units.length) return null;
+  const roles = units.map((u) => centerRole(u.id));
+  const [got, last] = await Promise.all([rows<{ sub: string; n: number }>(b.chat, "SELECT value AS sub, COALESCE((SELECT SUM(m.unread) FROM chat_members m INDEXED BY chat_members_unread WHERE m.sub = json_each.value AND m.unread > 0), 0) AS n FROM json_each(?)", JSON.stringify(roles)), latestIn(b, roles)]);
+  const n = new Map(got.map((r) => [r.sub, r.n]));
+  const list = units.map((u) => ({ ...u, unread: n.get(centerRole(u.id)) ?? 0 }));
+  return { ...last, unread: list.reduce((a, x) => a + x.unread, 0), units: list };
 }
 /** 這位的中心是不是設定成一開始就顯示「會後會」（後台「溝通 › 聊天」）。 */
 const amgFirst = async (b: Base, me: Card): Promise<boolean> => !!me.center && (await b.settings("chat")).amgUnits.includes(me.center.id);

@@ -10,7 +10,7 @@ export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒�
 /** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
 export type NoticePulse = {
   n: number;
-  /** 還沒讀的聊天訊息有幾則（自己的、總部信箱、官方 LINE）。 */
+  /** 還沒讀的聊天訊息有幾則（自己的、總部信箱、自己中心的信箱、官方 LINE）。 */
   chat: number;
   /** 其中自己的、總部信箱的（擔任秘書才有）各幾則：即時送來新的數字時，前台直接換掉那一格，不用重問。 */
   mine: number;

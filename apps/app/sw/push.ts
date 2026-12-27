@@ -2,6 +2,7 @@
  * 手機推播：接收、點通知、登記被系統換掉。和舊網站（apps/mobile/public/sw.js）同一套做法，原樣搬過來。
  * 規則見 docs/old-rules/notices.md「手機通知」（杜杜龍 2026-12-23 重做）。
  */
+import { HQ_NAME } from "../../../packages/shared/src/chat.ts";
 import { APPLE } from "./store.ts";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -21,6 +22,8 @@ function read(event: PushEvent): Msg {
   }
   return m;
 }
+/** 寰宇總部寫來的：用總部的官方標誌，其他用 App 的圖示（蘋果一律顯示 App 的圖示，改不了）。 */
+const iconOf = (m: Msg): string => (m.kind === "chat" && m.title === HQ_NAME ? "/chat/hq-push.png" : APP.icon);
 const windows = () => self.clients.matchAll({ type: "window", includeUncontrolled: true });
 
 /** 交給開著的畫面處理，畫面有回答「收到了」才算數（畫面卡住、還沒載入好就回 false）。 */
@@ -44,7 +47,7 @@ function ask(client: WindowClient, message: object, ms: number): Promise<boolean
 /** 對方收回了：那一張還掛在通知欄，就安靜地換成「已收回訊息」；已經被新的一則蓋掉、或早就滑掉了，什麼都不用做。 */
 async function unsend(m: Msg): Promise<void> {
   const shown = (await self.registration.getNotifications().catch(() => [])).find((n) => n.data && n.data.id === m.id);
-  if (shown) await self.registration.showNotification(shown.title, { body: m.body, icon: APP.icon, badge: "/badge-96.png", tag: shown.tag, silent: true, data: shown.data });
+  if (shown) await self.registration.showNotification(shown.title, { body: m.body, icon: shown.icon || APP.icon, badge: "/badge-96.png", tag: shown.tag, silent: true, data: shown.data });
 }
 
 async function onPush(m: Msg): Promise<void> {
@@ -55,7 +58,7 @@ async function onPush(m: Msg): Promise<void> {
   if (typeof m.unread === "number" && badge.setAppBadge) await (m.unread > 0 ? badge.setAppBadge(m.unread) : badge.clearAppBadge()).catch(() => undefined);
   // 正開著 App 在看：由畫面上方的橫幅顯示，不再另外跳一張系統通知（同一件事只提醒一次）。測試通知一定跳出來。
   if (front && !APPLE && m.kind !== "test" && (await ask(front, { type: "push", msg: m }, 700))) return;
-  const opts: NotificationOptions & Record<string, unknown> = { body: m.body, icon: APP.icon, badge: "/badge-96.png", lang: "zh-Hant-TW", timestamp: m.at || Date.now(), data: { link: m.link, kind: m.kind, id: m.id } };
+  const opts: NotificationOptions & Record<string, unknown> = { body: m.body, icon: iconOf(m), badge: "/badge-96.png", lang: "zh-Hant-TW", timestamp: m.at || Date.now(), data: { link: m.link, kind: m.kind, id: m.id } };
   if (APPLE) {
     // iPhone 遇到同一個 tag 會「安靜地」換掉舊的、不再跳出來：每則都給不同的 tag，同一個聊天室的舊通知另外收掉。
     opts.tag = m.id || `${m.link}#${opts.timestamp}`;

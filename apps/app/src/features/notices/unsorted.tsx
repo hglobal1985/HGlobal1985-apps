@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { type Tint, useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, Icon, type IconName, Img, Press, Text } from "@kit/ui";
+import { BottomSheet, Button, Icon, type IconName, Img, Press, Text } from "@kit/ui";
 import type { Todo, TodoGroup } from "@shared/talk.ts";
 import { change } from "@/features/admin/content/run.ts";
 import { SeriesList } from "@/features/admin/content/series-list.tsx";
@@ -28,7 +28,7 @@ export default function UnsortedCard({ g }: { g: TodoGroup }) {
   };
   const list = all ? g.items : g.items.slice(0, FIRST);
   return (
-    <Card>
+    <>
       <View style={{ gap: sp(4) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Icon name={(g.icon ?? "ph-folder-open-fill") as IconName} size={22} color={color} />
@@ -57,6 +57,6 @@ export default function UnsortedCard({ g }: { g: TodoGroup }) {
           <SeriesList onPick={(id, title) => void put(pick, id, title)} />
         </BottomSheet>
       ) : null}
-    </Card>
+    </>
   );
 }

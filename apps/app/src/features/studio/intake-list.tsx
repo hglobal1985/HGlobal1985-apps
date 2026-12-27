@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
-import { Field, flashText, Icon, IconButton, type IconName, Img, lazyPart, pickFiles, pickImages, Press, SwitchRow, Text } from "@kit/ui";
+import { Field, flashText, Icon, IconButton, type IconName, Img, lazyPart, pickFiles, pickImages, Press, SwitchRow, Text, undoBar } from "@kit/ui";
 import { canLeave } from "@shared/imports.ts";
 import { fileKind } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
@@ -40,7 +40,7 @@ export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; au
   return (
     <View style={{ gap: sp(12) }}>
       <View style={{ borderWidth: 2, borderStyle: "dashed", borderColor: c.accent, borderRadius: 20, padding: sp(12), gap: sp(10), backgroundColor: c.accentSoft }}>
-        <Field label="貼上網址" multiline rows={2} value={text} autoFocus={autoFocus} placeholder="一次貼很多個也可以，會自動認出是什麼" onChange={(v) => setText(box.paste(v))} />
+        <Field label="貼上網址" kind="url" taken={{ on: items.some((x) => x.link), clear: () => undoBar("已清除貼上的網址", box.unpaste()) }} multiline rows={2} value={text} autoFocus={autoFocus} placeholder="一次貼很多個也可以，會自動認出是什麼" onChange={(v) => setText(box.paste(v))} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
           <Way icon="ph-file-text-fill" label="選檔案" onPress={async () => box.files(await pickFiles({ many: true }))} />
           <Way icon="ph-image-bold" label="照片" onPress={async () => box.files(await pickImages({ many: true, max: 2560 }))} />

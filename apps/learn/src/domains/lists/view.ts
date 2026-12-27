@@ -5,6 +5,7 @@ import { many, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound, sha256 } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { type ListHead, type ListPage, NOWHERE, clickSource, twDay } from "../../shared.ts";
+import { openCard } from "../people/who.ts";
 import { track } from "../achieve/uses.ts";
 import { ogImage } from "../share/cards.ts";
 import { COUNTED, type Counted, type ItemRow, backdrops, drawCover, headOf, headsOf, itemsOf, quotaOf, setOf } from "./data.ts";
@@ -19,7 +20,7 @@ export async function listPage(c: Ctx): Promise<ListPage> {
   const { r, items } = await whole(c);
   const mine = r.member_id === c.viewer?.id;
   const [by, shown, bgs] = await Promise.all([mine ? c.viewer : c.roster.card(r.member_id).catch(() => null), itemsOf(c, items), backdrops(c)]);
-  return { list: headOf(r, by?.code ?? null, drawCover(setOf(r), r.title, bgs, shown)), mine, by: r.show_card ? by : null, showCard: r.show_card === 1, set: mine ? setOf(r) : null, items: shown };
+  return { list: headOf(r, by?.code ?? null, drawCover(setOf(r), r.title, bgs, shown)), mine, by: r.show_card && by ? openCard(by) : null, showCard: r.show_card === 1, set: mine ? setOf(r) : null, items: shown };
 }
 /** POST /lists/:id/hit { ref?, item? }：點閱；主人自己看不算。item＝點開了裡面的哪一個。 */
 export async function hitList(c: Ctx) {

@@ -61,7 +61,7 @@ export type CoupleView = { id: string; name: string; avatar: string | null; regi
 export type ProfileRole = { role: RoleCode; unit: string | null; unitName: string | null };
 /** 本人（和後台）看的整份資料。 */
 export type ProfileView = {
-  id: string; /** 本名；沒填是「（未填本名）」。 */ name: string; avatar: string | null; avatarFrom: string | null; registered: boolean; state: "ok" | "off" | "gone"; kind: MemberKind; identity: Identity | null;
+  id: string; /** 本名；沒填是登入帳號上的名稱（noName）。 */ name: string; noName?: true; avatar: string | null; avatarFrom: string | null; registered: boolean; state: "ok" | "off" | "gone"; kind: MemberKind; identity: Identity | null;
   passed: boolean; passedBy: string | null; waiting: string[]; /** 還沒填的必填欄位。 */ missing: string[]; needsSetup: boolean;
   code: string | null; /** false＝系統配的代碼：打得開頁面，但不要把那串數字顯示出來。 */ codeShown: boolean;
   numbers: NumberEntry[]; numberUnknown: boolean; couple: CoupleView; fields: Record<string, FieldView>; life: Life | null;
@@ -99,7 +99,8 @@ export type InvitedOne = Named & { avatar: string | null; at: string; done: stri
 export type Invitees = { list: InvitedOne[]; total: number; done: number };
 
 // ───────────── 後台：審核、要決定的事 ─────────────
-export type Named = { id: string; name: string };
+/** noName＝還沒填本名，name 是登入帳號上的名稱（畫面旁邊標「未填本名」）。 */
+export type Named = { id: string; name: string; noName?: true };
 /** 等人按的一件（中心、獎銜、會員消費者各算一件）。 */
 export type Review = {
   id: string; field: "center" | "rank" | "consumer"; member: Named & { avatar: string | null; code: string | null; numbers: string[]; center: string | null; rank: string | null; joined: string };
@@ -113,6 +114,8 @@ export type DupSide = Named & { avatar: string | null; code: string | null; regi
 export type Dup = { a: DupSide; b: DupSide; why: string; at: string; /** 編號一樣的：綁成夫妻以後，兩個人對外的編號。 */ codes?: { a: string; b: string } };
 /** 編號一樣的多半是夫妻（杜杜龍 2026-12-27）：問「是夫妻／不是夫妻」，不是問同一個人。 */
 export const SAME_NUMBER = "會員編號一樣";
+/** 編號一樣、名字不一樣＝兩位會員（問是不是夫妻）；連名字都一樣的才可能是同一個人開了兩個帳號。 */
+export const isMates = (d: Dup): boolean => d.why === SAME_NUMBER && d.a.name.replace(/\s/g, "") !== d.b.name.replace(/\s/g, "");
 /** 請人幫我接回來。guess＝名字一樣的人；opened＝等不及先開了新帳號，要用「合併」把兩個合起來。 */
 export type Claim = { id: string; provider: string; name: string; note: string | null; email: string | null; at: string; guess: Named[]; opened: Named | null };
 /** 上手欄的名字還不知道是哪一位。 */
