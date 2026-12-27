@@ -1,4 +1,5 @@
 /** 會員中心自己的網頁（大門走到一半的那幾頁、緊急頁）。一頁只問一件事，字大、按鈕大，不用網頁程式也能按。 */
+import { stripMeta } from "../../../../packages/skins/strip.ts";
 import { randomToken } from "./crypto.ts";
 
 export const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
@@ -50,7 +51,7 @@ export function page(o: PageOptions): Response {
   });
   for (const x of o.cookies ?? []) headers.append("set-cookie", x);
   return new Response(
-    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>${esc(o.title)}</title><style nonce="${nonce}">${CSS}</style></head><body><main${o.wide ? ' class="wide"' : ""}>${o.body}</main>${o.script ? `<script nonce="${nonce}">${o.script}</script>` : ""}</body></html>`,
+    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">${stripMeta("classic")}<title>${esc(o.title)}</title><style nonce="${nonce}">${CSS}</style></head><body><main${o.wide ? ' class="wide"' : ""}>${o.body}</main>${o.script ? `<script nonce="${nonce}">${o.script}</script>` : ""}</body></html>`,
     { status: o.status ?? 200, headers },
   );
 }

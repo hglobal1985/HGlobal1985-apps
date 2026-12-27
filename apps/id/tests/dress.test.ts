@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { SITES } from "../../../packages/shared/src/sites.ts";
+import { stripMeta } from "../../../packages/skins/strip.ts";
 import { dressed, forgetSkin } from "../src/lib/dress.ts";
 import { page } from "../src/lib/page.ts";
 import { type World, world } from "./world.ts";
@@ -26,6 +27,7 @@ test("過節時登入頁換成那一款，按鈕和字不變；五分鐘內不�
   const html = await res.text();
   assert.match(html, /x-sleigh/);
   assert.equal(main(html), main(plain));
+  assert.ok(plain.includes(stripMeta("classic")) && html.includes(stripMeta("xmas")) && !html.includes(stripMeta("classic")), "手機最上面那一條也跟著換");
   // 這裡不准在標籤裡直接寫樣式：寫了瀏覽器會整個不理。
   assert.ok(!/<[^>]+ style="/.test(html));
   const nonce = /style-src 'nonce-([\w-]+)'/.exec(res.headers.get("content-security-policy")!)![1]!;

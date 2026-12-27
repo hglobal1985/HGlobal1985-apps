@@ -10,7 +10,9 @@ import type { Boot } from "../../../packages/shared/src/boot.ts";
 import { OFFLINE_MSG, UPGRADING_HINT, UPGRADING_TITLE } from "../../../packages/shared/src/errors.ts";
 import { buildStage } from "../../app/stage/build.mjs";
 import { demoFeed } from "../../app/stage/demo/data.ts";
+import { stripOf } from "../../../packages/skins/strip.ts";
 import { offlinePage, upgradingPage } from "../src/shell/down.ts";
+import { NO_FEST } from "../src/shell/fest.ts";
 import { framePage, skeletonOf, type FramePage } from "../src/shell/frame-page.ts";
 import { guidePage, wantsGuide } from "../src/shell/guide.ts";
 import { jsonBlock, shareTags } from "../src/shell/head.ts";
@@ -138,4 +140,14 @@ test("停機頁自己再試：還在停機、問不到就繼續等，不會一�
 });
 test("登入狀態：有憑證但還不知道是誰，不可以當成訪客", () => {
   assert.deepEqual([whoOf(boot()), whoOf(boot({ unknown: true })), whoOf(boot({ viewer: { id: "a" } as Boot["viewer"] }))], ["guest", "unknown", "member"]);
+});
+test("手機最上面那一條：每一種頁面都有寫顏色，顏色和主選單一樣", () => {
+  for (const [name, html] of Object.entries(all())) {
+    const list = [...html.matchAll(/<meta name="theme-color"[^>]*content="([^"]+)"/g)].map((x) => x[1]);
+    assert.equal(list.length, name === "引導頁" ? 2 : 1, name);
+    assert.equal(list.at(-1), stripOf("classic").light, name);
+    if (name !== "引導頁") assert.ok(html.includes("--strip:") && html.indexOf("theme-color") < html.indexOf("<script"), `${name}：小程式要先看得到那個標籤`);
+  }
+  const xmas = frame("/find", { fest: { ...NO_FEST, skin: "xmas" } });
+  assert.ok(xmas.includes(`<meta name="theme-color" content="${stripOf("xmas").light}">`));
 });

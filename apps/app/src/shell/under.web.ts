@@ -8,3 +8,7 @@ import { fromHomeIcon } from "@kit/session/old";
 export function paintUnder(color: string): void {
   if (fromHomeIcon()) document.documentElement.style.background = color;
 }
+/** 手機最上面那一條（瀏覽器的工具列、安卓桌面 App 的狀態列）和主選單同色（packages/skins/strip.ts）。 */
+export function paintTop(color: string): void {
+  document.querySelector("meta[name=theme-color]")?.setAttribute("content", color);
+}
