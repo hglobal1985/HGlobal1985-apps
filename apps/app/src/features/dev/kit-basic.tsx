@@ -21,7 +21,7 @@ export default function Basic() {
           ))}
           <View style={row}>
             <Text tone="muted">灰</Text>
-            <Text tone="accent">綠</Text>
+            <Text tone="accent">主色</Text>
             <Text tone="danger">紅</Text>
             <Text tone="warning">橘</Text>
             <Text tone="success">完成</Text>

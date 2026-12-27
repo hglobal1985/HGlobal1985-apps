@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adminDark, adminLight, type Colors, dark, light } from "../../kit/src/theme/tokens.ts";
+import { ADMIN_FOLLOW, adminDark, adminLight, type Colors, dark, light } from "../../kit/src/theme/tokens.ts";
 import { SKIN_LIST } from "../../shared/src/festival.ts";
 import { COLORS, colorsOf, type SkinColors } from "../colors.ts";
 import { doorOf } from "../door.ts";
@@ -21,8 +21,14 @@ function look(name: string, c: Colors, desk: Partial<Colors>): void {
   const see = (what: string, ink: string, back: string, min = 4.5) => assert.ok(contrast(ink, back) >= min, `${name}：${what} ${ink} 放在 ${back} 上面只有 ${contrast(ink, back).toFixed(2)}，至少要 ${min}`);
   for (const p of PAPERS) for (const k of ["text", "textMuted", "accentText", "heading", "danger"] as const) see(`${k} 在 ${p}`, c[k], c[p]);
   for (const p of ["background", "surface", "surfaceMuted"] as const) for (const k of ["success", "warning"] as const) see(`${k} 在 ${p}`, c[k], c[p]);
-  // 管理中心的底是自己的，主色的字也放在上面。
-  for (const p of [desk.background!, desk.surfaceMuted!]) see("管理中心的連結", c.accentText, p, 4.5), see("管理中心的標題", c.heading, p, 4.5);
+  // 管理中心的底和字是自己的，只有主色那一組換成這一款的（packages/kit 的 adminLook）：合起來也要看得清楚。
+  const admin: Colors = { ...(name.includes("深色") ? dark : light), ...desk, ...Object.fromEntries(ADMIN_FOLLOW.map((k) => [k, c[k]])) };
+  for (const p of ["background", "surface", "surfaceMuted"] as const) {
+    see(`管理中心的連結在 ${p}`, admin.accentText, admin[p]);
+    see(`管理中心的標題在 ${p}`, admin.heading, admin[p]);
+    see(`管理中心的按鈕在 ${p}`, admin.accent, admin[p], 3);
+  }
+  see("管理中心淡底上的字", admin.text, admin.accentSoft);
   see("主要按鈕的白字", c.textOnAccent, c.accent);
   see("危險按鈕的白字", c.textOnAccent, c.dangerFill);
   see("主選單的白字", c.navText, c.navBar);

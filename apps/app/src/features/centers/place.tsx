@@ -44,7 +44,7 @@ export function PlaceCard({ d, url, inside }: { d: CenterPage; url: string; /** 
           const body = (
             <>
               <View style={{ ...badge, borderWidth: 1.5, borderColor: x.url ? c.accent : c.border }}>
-                <Text bold style={{ color: x.url ? c.accent : c.textMuted }}>
+                <Text bold style={{ color: x.url ? c.accentText : c.textMuted }}>
                   P
                 </Text>
               </View>
