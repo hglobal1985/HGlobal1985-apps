@@ -59,6 +59,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/studio/peek": each((k) => [`?media=${q(`mux:${secret(k)}`)}&at=1`, `?media=${q(`yt:${ytOf(k)}`)}`]),
   "/studio/lessons/:id/picks": each((k) => [`/studio/lessons/m-${k}-v/picks`], true),
   "/studio/courses/:id": each((k) => [`/studio/courses/x-${k}`], true), "/studio/courses/:id/impact": each((k) => [`/studio/courses/x-${k}/impact`], true),
+  "/studio/urls": [...plain("?series=s-good"), ...each((k) => [`?id=x-${k}`])], "/studio/courses/:id/originals": each((k) => [`/studio/courses/x-${k}/originals`], true),
   "/studio/courses/:id/versions": each((k) => [`/studio/courses/x-${k}/versions`], true), "/studio/courses/:id/versions/:ver": each((k) => [`/studio/courses/x-${k}/versions/1`], true),
   "/studio/courses/:id/helpers": each((k) => [`/studio/courses/x-${k}/helpers`], true), "/studio/courses/:id/helpers/find": each((k) => [`/studio/courses/x-${k}/helpers/find?q=${q("範例")}`], true),
   "/studio/trash": bare, "/studio/editors": bare, "/studio/editors/find": plain(`?q=${q("範例")}`), "/studio/series": bare, "/studio/series/:id": whole("/studio/series/s-good"), "/studio/brands": bare, "/studio/slugs": bare, "/studio/shorts": bare,
