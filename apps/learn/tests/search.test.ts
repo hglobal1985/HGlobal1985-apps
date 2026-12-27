@@ -55,7 +55,7 @@ test("沒權限的列出來並寫原因；草稿、私密、下架的不列；�
   assert.equal(hit.gate?.open, false);
   assert.ok(hit.gate!.text);
   for (const q of ["還沒上架", "內部討論", "已下架的舊課"]) assert.equal((await ask(w, q)).groups.some((g) => g.items.some((x) => ["c-draft", "l-k1", "c-old", "c-link"].includes(x.id))), false, q);
-  assert.equal((await ask(w, "示範一中心", "consumer")).groups.some((g) => g.kind === "center"), false);
+  assert.equal(ids(await ask(w, "示範一中心", "consumer"), "center")[0], "u1", "教育中心每個人都看得到");
   assert.equal(ids(await ask(w, "示範一中心"), "center")[0], "u1");
   await w.as("super").put("/admin/settings/search", { change: { ...cleanSearch(null), showLocked: false } });
   w.env.MEMORY!.versionsAt = 0;
