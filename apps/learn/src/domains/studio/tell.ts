@@ -11,6 +11,7 @@ import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { notified } from "../../kernel/notify.ts";
 import { gatesOf } from "../catalog/access.ts";
 import type { Course } from "../catalog/types.ts";
+import { seriesOf } from "../catalog/where.ts";
 import { newInCourse } from "../depot/tell.ts";
 import type { Loaded } from "./load.ts";
 
@@ -59,7 +60,7 @@ export async function tell(j: Job, news: News): Promise<JobOut> {
     const center = c.hosts.find((h) => h.unit)?.name;
     const kind = c.kind === "list" ? "教材" : "課程";
     list.push(notified(j, { type: "course_new", to: pick(by("center")), title: `${center ?? "你訂閱的中心"}有新${kind}`, body: what, link: c.path, group: `course-new:${c.id}`, once: true }));
-    list.push(notified(j, { type: "course_new", to: pick([...by("series"), ...by("course")]), title: `「${c.series?.title ?? what}」有新${kind}`, body: what, link: c.path, group: `course-new:${c.id}`, once: true }));
+    list.push(notified(j, { type: "course_new", to: pick([...by("series"), ...by("course")]), title: `「${seriesOf(c)?.title ?? what}」有新${kind}`, body: what, link: c.path, group: `course-new:${c.id}`, once: true }));
   } else {
     const mine = enrolled.map((r) => r.member_id);
     if (news.moved) list.push(notified(j, { type: "course_update", to: pick(mine), title: `「${what}」的時間或地點改了`, body: whenWhere(c), link: c.path, group: `course:${c.id}` }));

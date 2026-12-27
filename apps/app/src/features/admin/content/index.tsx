@@ -15,8 +15,8 @@ import { change, CONTENT, type Work } from "./run.ts";
 const FilterSheet = lazyPart(() => import("./filter-sheet.tsx"));
 const ACT = { move: lazyPart(() => import("./move-sheet.tsx")), who: lazyPart(() => import("./who-sheet.tsx")), tags: lazyPart(() => import("./tag-sheet.tsx")), state: lazyPart(() => import("./state-sheet.tsx")) };
 
-/** 從別的地方帶條件進來：/admin/content?kind=course&series=…（「今天」的「還沒歸到系列的課」）。 */
-const FILTERS = ["state", "who", "cat", "brand", "series", "unit"] as const;
+/** 從別的地方帶條件進來：/admin/content?kind=course&series=none（「今天」的「還沒歸到系列的課」）。 */
+const FILTERS = ["state", "who", "cat", "brand", "series", "unit", "place"] as const;
 function useStart() {
   const p = useLocalSearchParams() as Partial<Record<string, string>>;
   const filter = Object.fromEntries(FILTERS.flatMap((k) => (p[k] ? [[k, p[k]]] : []))) as Filter;

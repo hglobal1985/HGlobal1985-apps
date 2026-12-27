@@ -1,6 +1,6 @@
 /** 分享：跳出手機的分享選單（電腦是複製）。文字照後台「分享文字」的格式，網址是短網址。 */
 import type { CourseCard, LessonRow } from "@shared/content.ts";
-import { DEFAULT_SHARE, lessonLine, lessonText, reelText, shareSeries, shareText, type ShareMedia, type ShareTexts } from "@shared/share.ts";
+import { DEFAULT_SHARE, lessonLine, lessonText, reelText, shareText, type ShareMedia, type ShareTexts } from "@shared/share.ts";
 import { type Reel, reelPath } from "@shared/stage.ts";
 import { api } from "@kit/data";
 import { frontStore } from "@kit/session";
@@ -14,7 +14,7 @@ async function send(kind: "play" | "course" | "clip", id: string, title: string,
   if (ok) void api("POST", "/shared", { kind, id }).catch(() => undefined);
 }
 
-export const shareCourse = (x: CourseCard): Promise<void> => send("course", x.id, x.title, x.path, shareText(texts(), fullUrl(x.path), [shareSeries(x.series?.name), x.title]));
+export const shareCourse = (x: CourseCard): Promise<void> => send("course", x.id, x.title, x.path, shareText(texts(), fullUrl(x.path), [x.series?.name, x.title]));
 
 /** 教材的網址：課程網址?3；沒有分享編號的用教材編號。 */
 export const lessonPath = (l: Pick<LessonRow, "id" | "no">, course: { path: string }): string => `${course.path}?${l.no ?? `lesson=${encodeURIComponent(l.id)}`}`;

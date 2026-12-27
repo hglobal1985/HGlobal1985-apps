@@ -25,6 +25,7 @@ import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { seedStats } from "./demo-stats.ts";
 import { seedOrders } from "./demo-orders.ts";
 import { demoTodos } from "./demo-todos.ts";
+import { seedWhere } from "./demo-where.ts";
 import { demoMedia } from "./demo-media.ts";
 import { seedPreviews } from "./demo-previews.ts";
 import { demoAi, seedSpeech } from "./demo-speech.ts";
@@ -81,6 +82,7 @@ export async function startDev(o: DevOptions) {
   // 有開本機的轉檔服務（apps/convert/server.py）就用真的：CONVERT_URL=http://127.0.0.1:8858
   const convert = process.env.CONVERT_URL;
   if (convert) env.CONVERT = { fetch: (url: string, init?: RequestInit) => fetch(String(url).replace("https://convert", convert), { ...init, duplex: "half" } as RequestInit) } as never;
+  if (!o.data && !(await env.DB.prepare("SELECT 1 FROM series WHERE id = 's-none'").first())) await seedWhere(env.DB);
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
   if (!o.data) await seedSpeech(env), await seedPreviews(env), await seedAsk(env), await seedCovers(env);

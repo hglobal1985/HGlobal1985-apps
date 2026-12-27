@@ -7,3 +7,4 @@ export * from "./access.ts";
 export * from "./cards.ts";
 export { courseAt, slugKey } from "./load.ts";
 export type * from "./types.ts";
+export * from "./where.ts";

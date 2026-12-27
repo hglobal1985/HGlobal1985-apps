@@ -19,6 +19,7 @@ import { insideOf } from "./inside.ts";
 import { type Item, type Looks, type Shelf, looksOf, shelfOf, toFiles } from "./items.ts";
 import type { Tag, TagBook } from "./tags.ts";
 import { versionsOf } from "./versions.ts";
+import { belongOf } from "../catalog/where.ts";
 
 const PAGE = 60;
 /** 算在數字裡的：只有管理員看得到的不算，其他的不管這個人打不打得開都算，每個人看到的數字才一樣。 */
@@ -67,7 +68,7 @@ const isType = (v: string | null): v is DepotType => DEPOT_TYPES.some((x) => x.k
 
 /** 每個檔案整理成幾段文字：檔名最重要，再來是標籤、哪一堂、誰分享的、備註。 */
 const docOf = (tags: TagBook, x: Item): Doc & { item: Item } => {
-  const on = x.uses.flatMap((u) => [u.l.title, u.l.course.title, u.l.course.series?.title, ...u.l.people.map((p) => p.person.name)]);
+  const on = x.uses.flatMap((u) => [u.l.title, u.l.course.title, belongOf(u.l.course), ...u.l.people.map((p) => p.person.name)]);
   const more = x.uses.flatMap((u) => [...u.l.words, ...u.l.course.hosts.map((h) => h.name)]);
   return { ...bookDoc(x.id, [x.name], [...[...x.tags].map((no) => tags.at(no)?.name), ...on, x.note, x.own?.url, ...more], x.at.slice(0, 10)), item: x };
 };

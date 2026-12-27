@@ -14,6 +14,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { type Routes, get, post } from "../../kernel/router.ts";
 import { type UndoInfo, type Undos, undoable } from "../../kernel/undo.ts";
 import { pubUrl, seriesPath } from "../catalog/cards.ts";
+import { belongOf } from "../catalog/where.ts";
 import type { Art, Catalog } from "../catalog/types.ts";
 import { pathOf } from "../people/who.ts";
 import { UNSORTED } from "../studio/rules.ts";
@@ -37,7 +38,7 @@ function* coversOf(cat: Catalog): Generator<Found> {
   for (const x of cat.list) {
     if (x.status === "archived") continue;
     const art = artOf(x.art);
-    const sub = x.series && x.series.name !== UNSORTED ? x.series.title || x.series.name : "";
+    const sub = belongOf(x);
     if (art) yield { kind: x.kind, id: x.id, title: x.title, sub, ...art, path: x.path };
     for (const l of [...x.lessons, ...x.full]) if (l.cover) yield { kind: "lesson", id: l.id, title: l.title, sub: x.title, pic: pubUrl(l.cover, l.ver), whole: null, path: l.no ? `${x.path}?${l.no}` : x.path };
   }

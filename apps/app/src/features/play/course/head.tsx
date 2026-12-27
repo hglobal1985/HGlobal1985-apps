@@ -50,11 +50,11 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
                 <Text variant="callout" tone="muted">
                   {card.series.name}
                 </Text>
-              ) : card.series ? (
+              ) : card.series || card.place ? (
                 // 字只有 20 高，手指不好按：四周多出來的留白也算（用負的外距抵掉，版面不變）。
-                <Press href={`/series/${card.series.id}`} squeeze="none" style={{ paddingVertical: 13, marginVertical: -13, paddingHorizontal: 8, marginHorizontal: -8 }}>
+                <Press href={card.series ? `/series/${card.series.id}` : card.place!.path} squeeze="none" style={{ paddingVertical: 13, marginVertical: -13, paddingHorizontal: 8, marginHorizontal: -8 }}>
                   <Text variant="callout" tone="accent" bold>
-                    {card.series.name}
+                    {(card.series ?? card.place!).name}
                   </Text>
                 </Press>
               ) : null}

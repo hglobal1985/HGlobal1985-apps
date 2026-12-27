@@ -5,10 +5,12 @@ import { LessonLine } from "@kit/content";
 import { useTheme } from "@kit/theme";
 import { EmptyState, ErrorView, ListRow, Loading, LoadingRow, Press, Section, Text } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
-import { sizeText } from "@shared/text.ts";
+import { norm, sizeText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 
 type Group = { key: string; title: string; href: string; rows: LessonRow[] };
+/** 只有一支、名稱和課程一樣：標題只要寫一次，不另外放一條課名（杜杜龍 2026-12-27）；那一列按了就進整門課。 */
+const same = (g: Group): boolean => g.rows.length === 1 && norm(g.rows[0]!.title) === norm(g.title);
 /** 相連的同一門課放一起；一塊裡有兩個以上才自己成一組，只有一個的併回課程。 */
 function groupsOf(items: readonly LessonRow[]): Group[] {
   const many = new Map<string, number>();
@@ -45,13 +47,17 @@ export function CenterLessonsTab({ id, kind }: { id: string; kind: "replay" | "f
   if (!items.length) return <EmptyState icon={kind === "files" ? "document-text-outline" : "videocam-outline"} title={kind === "files" ? "還沒有附件" : "還沒有重播影片"} body="這個中心主辦的課有新內容時會出現在這裡。" />;
   return (
     <>
-      {groupsOf(items).map((g) => (
-        <Section key={g.key} title={g.title} count={g.rows.length} href={g.href} look="plain" gap={8}>
-          <View style={{ gap: sp(8) }}>
-            {g.rows.map((x) => (kind === "files" ? <Files key={x.id} row={x} /> : <LessonLine key={x.id} row={x} where={false} />))}
-          </View>
-        </Section>
-      ))}
+      {groupsOf(items).map((g) =>
+        kind === "replay" && same(g) ? (
+          <LessonLine key={g.key} row={g.rows[0]!} where={false} href={g.href} />
+        ) : (
+          <Section key={g.key} title={g.title} count={g.rows.length} href={g.href} look="plain" gap={8}>
+            <View style={{ gap: sp(8) }}>
+              {g.rows.map((x) => (kind === "files" ? <Files key={x.id} row={x} /> : <LessonLine key={x.id} row={x} where={false} />))}
+            </View>
+          </Section>
+        ),
+      )}
       {loadingMore ? <LoadingRow /> : null}
       {more && !loadingMore ? (
         <Press onPress={more} style={{ alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: sp(16) }}>

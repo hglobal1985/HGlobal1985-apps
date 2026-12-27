@@ -5,11 +5,11 @@ import type { Job } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
 import { holders } from "../../kernel/org.ts";
 import { coverOf } from "../catalog/cards.ts";
+import { isLost } from "../catalog/where.ts";
 import { undoRoster, undoZone } from "./apply.ts";
 import { undoBrand, undoBrandGone, undoBrandOrder } from "./brands.ts";
 import { undoPublish } from "./publish.ts";
 import { routes } from "./routes.ts";
-import { unsortedOf } from "./rules.ts";
 import { undoOrder, undoSeries, undoSeriesGone } from "./series.ts";
 import { shortsStmt } from "./shorts.ts";
 import { undoStaff } from "./staff.ts";
@@ -19,7 +19,8 @@ import { sweepTrash, trash } from "./trash.ts";
 import { sweepVersions } from "./versions.ts";
 import type { Base } from "../../kernel/base.ts";
 
-const unsorted = async (b: Base) => (unsortedOf(await b.catalog())?.courses ?? []).filter((x) => x.status === "published" && x.head !== "brands");
+/** 還沒歸到系列的：沒有系列、也不是中心辦的（中心辦的自動算「教育中心」，杜杜龍 2026-12-27）。 */
+const unsorted = async (b: Base) => (await b.catalog()).list.filter((x) => x.status === "published" && x.head !== "brands" && isLost(x));
 
 export const studio: Domain = {
   name: "studio",
@@ -63,8 +64,7 @@ export const studio: Domain = {
       tint: "orange",
       mine: async (c) => {
         const list = isSuper(c.me) ? await unsorted(c) : [];
-        const all = `/admin/content?kind=course&state=published&series=${unsortedOf(await c.catalog())?.id ?? ""}`;
-        return { link: all, n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: ["還沒有系列，找課看不到，請選一個系列"], at: x.createdAt, link: `/studio/${x.id}`, pic: coverOf(x.art, null) })) };
+        return { link: "/admin/content?kind=course&state=published&series=none", n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: [["還沒有系列，找課看不到", x.starts?.replaceAll("-", "/")].filter(Boolean).join("・")], at: x.createdAt, link: `/studio/${x.id}`, pic: coverOf(x.art, null) })) };
       },
       waiting: async (b) => {
         const list = await unsorted(b);

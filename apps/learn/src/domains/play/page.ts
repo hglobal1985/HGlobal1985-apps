@@ -4,7 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { busy, fail, notFound } from "../../kernel/http.ts";
-import { type CourseGate, courseCard, lessonRow, secondsOf, whosOf } from "../catalog/index.ts";
+import { type CourseGate, courseCard, lessonRow, placeOf, secondsOf, seriesOf, whosOf } from "../catalog/index.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { shownIn } from "../find/series.ts";
 import { reviews } from "../orders/desk.ts";
@@ -25,13 +25,14 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const all = [...x.items, ...x.full];
   const [n, people, reach, judge, ready, where] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all), c.reach(), x.needsEnroll && reviews(c, x.id), readySet(c), aroundOf(c, cat, g, x)]);
   const edit = reach.course(x).edit;
+  const series = seriesOf(x);
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
     return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null, said: isWhole(ready, l) };
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
-    up: x.series && (reach.all || shownIn(x.series, g, reach, twDay(c.ms)).length > 1) ? `/series/${x.series.id}` : "/find",
+    up: series && (reach.all || shownIn(series, g, reach, twDay(c.ms)).length > 1) ? `/series/${series.id}` : (placeOf(cat, x)?.path ?? "/find"),
     about: x.about,
     blocks: blocksOf(x),
     lessons,

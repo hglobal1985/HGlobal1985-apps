@@ -5,6 +5,7 @@
  * - 自動加入的不通知訂閱的人；結果寫在這一份設定上，連續三次讀不到才提醒。
  */
 import { type FoundItem, type StudioDoc, type SyncKind, type SyncMark, type SyncRow, type SyncRule, type SyncTaken, type Unit, addDays, cleanSync, iso, putInto, lessonFrom, syncNames, takeIn, twDay, twWeekday, wanted } from "../../shared.ts";
+import { seriesOf } from "../catalog/where.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
@@ -102,7 +103,7 @@ async function fillMonths(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, Syn
   if (!tpl || tpl.trashed || !model) return notFound("示範的那門課");
   const mates = model.series?.courses.filter((x) => x.status !== "archived") ?? [model];
   const have = new Set(mates.flatMap((x) => x.lessons.flatMap((l) => l.media?.id ?? [])));
-  const head = model.title.replace(/\s*\d{4}\s*年.*$/, "").trim() || model.series?.name || model.title;
+  const head = model.title.replace(/\s*\d{4}\s*年.*$/, "").trim() || seriesOf(model)?.name || model.title;
   const months = new Map<string, FoundItem[]>();
   for (const x of wanted(src.items, rule.only)) if (!known.has(x.ref) && !have.has(x.ref)) months.set(x.on?.slice(0, 7) ?? "", [...(months.get(x.on?.slice(0, 7) ?? "") ?? []), x]);
   const list = [...months].sort((x, y) => x[0].localeCompare(y[0]));

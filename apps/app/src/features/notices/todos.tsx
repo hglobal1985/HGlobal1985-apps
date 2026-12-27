@@ -10,6 +10,7 @@ import { useAct } from "@/features/admin/today/act.tsx";
 import { alike, tasksIn } from "@/features/admin/today/model.ts";
 
 const Together = lazyPart(() => import("@/features/admin/today/together.tsx"));
+const Unsorted = lazyPart(() => import("./unsorted.tsx"));
 
 type Todos = { n: number; groups: TodoGroup[]; down: string[] };
 export const TODOS = "/todos";
@@ -25,19 +26,24 @@ export function TodoCards({ data }: { data: Todos }) {
   const now = data.groups.find((g) => g.kind === open);
   return (
     <View style={{ gap: sp(10) }}>
-      {data.groups.map((g) => (
-        <View key={g.kind} style={{ gap: sp(8) }}>
-          {same(g).length ? <Button variant="secondary" fullWidth icon="ph-list-checks-bold" label={`${g.n} 件${g.label}，一起處理`} onPress={() => setOpen(g.kind)} /> : null}
-          {g.items.map((t) => (
-            <One key={t.id} t={t} g={g} onPress={(b) => press({ key: t.id, title: t.title }, b)} />
-          ))}
-          {g.n > g.items.length ? (
-            <Text variant="caption" tone="muted" center>
-              {g.label}還有 {g.n - g.items.length} 件，處理完上面的會接著出現
-            </Text>
-          ) : null}
-        </View>
-      ))}
+      {data.groups.map((g) =>
+        // 還沒歸到系列的課：合成一張卡，一列一門。別種待辦照舊一件一張。
+        g.kind === "unsorted" ? (
+          <Unsorted key={g.kind} g={g} />
+        ) : (
+          <View key={g.kind} style={{ gap: sp(8) }}>
+            {same(g).length ? <Button variant="secondary" fullWidth icon="ph-list-checks-bold" label={`${g.n} 件${g.label}，一起處理`} onPress={() => setOpen(g.kind)} /> : null}
+            {g.items.map((t) => (
+              <One key={t.id} t={t} g={g} onPress={(b) => press({ key: t.id, title: t.title }, b)} />
+            ))}
+            {g.n > g.items.length ? (
+              <Text variant="caption" tone="muted" center>
+                {g.label}還有 {g.n - g.items.length} 件，處理完上面的會接著出現
+              </Text>
+            ) : null}
+          </View>
+        ),
+      )}
       {sheet}
       {now && same(now).length ? <Together list={same(now)} total={now.n} onAct={pressAll} onClose={() => setOpen(null)} /> : null}
     </View>

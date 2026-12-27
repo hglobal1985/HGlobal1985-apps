@@ -27,7 +27,7 @@
   - 一批 40 張（`PUBLISH_MAX`），沒輪到的伺服器用 `rest` 回給畫面接著送；其中一張不能改就只跳過那一張，畫面上方列出是哪一張、為什麼。
   - 影片、相簿的「誰能看」和上下架跟著它那一門課，所以那兩件事只改課程；要單獨給某種身分看或不看，用面板下面的「三種身分」。
 - **同一批的卡不會搶到同一個網址號碼**：`studio/urls.ts` 的 `planUrls(..., claimed)` 記著這一批前面的卡剛拿走的名稱。
-- 網址可以帶條件：`/admin/content?kind=course&state=published&series=<編號>`（「今天」的「還沒歸到系列的課」就是這樣帶過來）。
+- 網址可以帶條件：`/admin/content?kind=course&state=published&series=<編號>`；`series=none`＝還沒歸到系列、也不是中心辦的（「今天」的「還沒歸到系列的課」就是這樣帶過來）；`place=hq|centers|amway`＝哪裡辦的，`place=centers&unit=<中心>`＝某一個中心。
 - 編輯工作室可以直接打開某一支影片、某一塊：`/studio/<課程>?lesson=<教材>`、`?block=<區塊>`。
 
 ## 今天（`/admin`）的「一起處理」

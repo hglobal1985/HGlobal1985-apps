@@ -8,7 +8,9 @@ import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Tex
 import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import { priceText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
+import { centerBelong, UNSORTED } from "@shared/where.ts";
 import { useChanges, useDesk, useDoc } from "./desk.ts";
+import { lessonDay, lessonDayText } from "./lesson-day.ts";
 import { Hint, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 
@@ -140,14 +142,15 @@ export function Title() {
   const options = useOptions();
   const bad = desk.problems.use((l) => l.some((p) => p.path === "c.title"));
   const can = desk.course.use((x) => x.can.course);
-  const series = options?.series.find((s) => s.id === course.series);
+  const series = options?.series.find((s) => s.id === course.series && s.name !== UNSORTED);
   const list = course.kind === "list";
+  const filmed = useDoc(lessonDay);
   const price = course.priceTba ? "費用待定" : priceText(course.price);
   const chips: { tab: string; icon: IconName; text: string; hot?: boolean }[] = [
     ...(course.status === "published" ? [] : [{ tab: "more", icon: "ph-archive-bold" as const, text: course.status === "archived" ? "已封存，網站上看不到" : "已下架，網站上看不到", hot: true }]),
-    { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || (course.head === "brands" ? "安麗品牌館" : "還沒有系列") },
+    { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || (course.head === "brands" ? "安麗品牌館" : centerBelong(course.hosts) || "還沒有系列") },
     { tab: "who", icon: "ph-eye-fill", text: VIEW_SCOPE_LABEL[course.scope] },
-    ...(list ? [] : [{ tab: "time", icon: "ph-calendar-dots-fill" as const, text: course.starts ? `${dayText(course.starts)}${course.ends ? " 起" : ""}` : "還沒選日期" }, { tab: "enroll", icon: "ph-ticket-fill" as const, text: price }]),
+    ...(list ? [] : [{ tab: "time", icon: "ph-calendar-dots-fill" as const, text: course.starts ? `${dayText(course.starts)}${course.ends ? " 起" : ""}` : filmed ? lessonDayText(filmed) : "還沒選日期" }, { tab: "enroll", icon: "ph-ticket-fill" as const, text: price }]),
   ];
   return (
     <View style={{ paddingHorizontal: sp(16), gap: sp(8), paddingBottom: sp(4) }}>

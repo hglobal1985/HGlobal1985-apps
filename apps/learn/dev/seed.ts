@@ -7,7 +7,7 @@ import { norm } from "../../../packages/shared/src/text.ts";
 
 export const AT = "2026-12-01T02:00:00.000Z";
 type Row = Record<string, SqlValue>;
-const put = (db: D1Database, table: string, r: Row) => db.prepare(`INSERT INTO ${table} (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`).bind(...Object.values(r));
+export const put = (db: D1Database, table: string, r: Row) => db.prepare(`INSERT INTO ${table} (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`).bind(...Object.values(r));
 
 export type SeedLesson = { id: string; title: string; /** yt:編號、mux:編號、r2:鑰匙；null＝只有附件。 */ media?: string | null; seconds?: number; ratio?: number; start?: number; end?: number; play?: string; block?: string; who?: string[]; row?: Row; file?: { name: string; type: string; key?: string; url?: string } };
 export type SeedCourse = { id: string; no: number; title: string; kind?: "course" | "list"; head?: "courses" | "amway" | "brands"; series?: string; brands?: string[]; cats?: string[]; host?: { unit?: string; name: string }; url?: string; blocks?: { id: string; title: string; link?: string; row?: Row }[]; lessons?: SeedLesson[]; row?: Row };

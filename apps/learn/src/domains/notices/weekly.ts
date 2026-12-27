@@ -13,6 +13,7 @@ import { gatesOf } from "../catalog/access.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
 import { skinAt } from "../core/festivals.ts";
 import type { Lesson } from "../catalog/types.ts";
+import { belongOf } from "../catalog/where.ts";
 import { type Mail, mailLog, mailOpen, mailsOf, sendMail } from "./mail.ts";
 import { type Card, type Mine, type Report, type Site, weeklyMail } from "./weekly-mail.ts";
 import { mailOff, mailTokens } from "./prefs.ts";
@@ -79,7 +80,7 @@ async function sharedOf(b: Base, week: string): Promise<Shared> {
 const linkOf = (l: Lesson): string => (l.no ? `${l.course.path}?${l.no}` : l.course.path);
 function cardOf(l: Lesson, why = ""): Card {
   const title = l.course.title.replace(/\n/g, "");
-  const ser = l.course.series?.title ?? "";
+  const ser = belongOf(l.course);
   // 信裡的圖要一直打得開：只用站上自己的圖和公開的影片縮圖；mqdefault 這個尺寸沒有上下黑邊。
   const src = (lessonPic(l) ?? coverOf(l.course.art, l.course.series?.art ?? null))?.src.replace(/\/(?:hq|sd)default\.jpg/, "/mqdefault.jpg");
   return { title: l.title.replace(/\n/g, ""), from: ser && !title.startsWith(ser) ? `${ser} › ${title}` : title, img: src ? (src.startsWith("/") ? SITES.learn + src : src) : null, link: linkOf(l), why };

@@ -2,7 +2,7 @@
 import type { Reel } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
-import { type CourseGate, brandPath, coverOf, lessonPic, pubUrl, seriesPath, whoOf } from "../catalog/index.ts";
+import { type CourseGate, brandPath, coverOf, lessonPic, pubUrl, seriesOf, seriesPath, whoOf } from "../catalog/index.ts";
 import type { Brand, Catalog, Course, Lesson } from "../catalog/types.ts";
 import { clipUrl } from "../media/clip.ts";
 import { muxPlay } from "../media/mux.ts";
@@ -26,7 +26,8 @@ const logoOf = (b: Brand | undefined): string | undefined => (b?.logo ? pubUrl(b
 /** 左下角的頭像與訂閱：有系列就是系列，沒有就是這門課。圖：課程封面 > 系列封面 > 海報 > 品牌標誌 > 第一支影片的畫面。 */
 function ownerOf(c: Course): Owner {
   const image = sized(coverOf(c.art, c.series?.art ?? null)?.src ?? logoOf(c.brands[0]) ?? firstPic(c), 160);
-  return c.series ? { kind: "series", id: c.series.id, name: c.series.title || c.series.name, image, href: seriesPath(c.series) } : { kind: "course", id: c.id, name: c.title, image, href: c.path };
+  const s = seriesOf(c);
+  return s ? { kind: "series", id: s.id, name: s.title || s.name, image, href: seriesPath(s) } : { kind: "course", id: c.id, name: c.title, image, href: c.path };
 }
 function clipOwner(cat: Catalog, x: Clip): Owner | null {
   if (x.kind === "brand") {

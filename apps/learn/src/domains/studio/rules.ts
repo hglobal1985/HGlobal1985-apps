@@ -1,15 +1,15 @@
 /** 誰可以改什麼、系列固定住什麼、合好之後還要順便整理的。畫面上看到的權限（StudioCan）和存檔時的檢查都從這裡來。 */
-import { type CourseFields, type Edits, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type StudioDoc, type Unit, type Viewer, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
+import { type CourseFields, type Edits, HQ_GUIDANCE, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type StudioDoc, type Unit, type Viewer, UNSORTED, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
 import type { Reach } from "../catalog/access.ts";
 import type { Catalog, Series } from "../catalog/types.ts";
 
-/** 沒有選系列的卡放這裡（找課看不到，等杜杜龍歸類）。 */
-export const UNSORTED = "未分類";
+/** 沒有選系列的卡放這裡：中心辦的自動算「教育中心」，其他的等杜杜龍歸類（packages/shared/src/where.ts）。 */
+export { UNSORTED };
 /** 總部當指導單位：報名由總部審核，只有總部能設。 */
-export const HQ_GUIDANCE = "寰宇總部";
+export { HQ_GUIDANCE };
 export type Desk = { cat: Catalog; reach: Reach; units: Unit[]; ranks: RankStep[]; me: Viewer };
 export async function deskOf(c: Ctx): Promise<Desk> {
   if (!c.fresh) c.fresh = true; // 小編、幫手、上台的人沒有職務，平常會先看到一分鐘內的舊目錄；編輯一定要最新的
@@ -63,8 +63,8 @@ export function settle(d: Desk, cur: StudioDoc | null, next: StudioDoc): StudioD
   if (c.ends === c.starts) c.ends = null; // 只有一天的不用寫結束日
   if (!c.price) c.early = null;
   if (!c.series && c.head !== "brands") c.series = unsortedOf(d.cat)?.id ?? "";
-  // 專區跟著系列走：換系列就跟新系列其他的卡放在同一區。
-  if (c.series && c.series !== cur?.course.series) c.head = d.cat.series.get(c.series)?.courses.find((x) => x.status !== "archived")?.head ?? c.head;
+  // 專區跟著系列走：換系列就跟新系列其他的卡放在同一區；不選系列的各自留在原本那一區。
+  if (c.series && c.series !== cur?.course.series && d.cat.series.get(c.series)?.name !== UNSORTED) c.head = d.cat.series.get(c.series)?.courses.find((x) => x.status !== "archived")?.head ?? c.head;
   const unit = d.reach.all ? null : myUnit(d);
   if (!cur && unit) c.hosts = [{ unit: unit.id, name: unit.name }];
   Object.assign(c, locksOf(d.cat, c.series).must);

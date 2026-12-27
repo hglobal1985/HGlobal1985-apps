@@ -5,10 +5,10 @@ import type { LibDo, LibDone } from "@shared/library.ts";
 import { stale } from "@/features/studio/publish.ts";
 
 export const CONTENT = "/admin/content";
-/** 會員看到的那幾頁也都過期了。 */
+/** 會員看到的那幾頁也都過期了；「還沒歸到系列的課」是待辦，也要重算（復原也走這裡）。 */
 const fresh = async (): Promise<void> => {
   stale();
-  await refresh(CONTENT, "/admin/audience", "/admin/terms");
+  await refresh(CONTENT, "/admin/audience", "/admin/terms", "/todos", "/admin/today");
 };
 /** 正在改：做到第幾個、全部幾個。 */
 export type Work = { done: number; all: number };

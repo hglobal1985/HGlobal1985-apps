@@ -88,6 +88,8 @@ export class CourseGate {
   readonly started: ReadonlySet<string>;
   /** 這個人現在不要看到金額（手機 App）。 */
   readonly noPrice: boolean;
+  /** 這次用的是哪一份目錄（卡片要寫中心的網址）。 */
+  readonly cat: Catalog;
   /** 帶著登入憑證，會員中心還沒回答他是誰。 */
   private readonly unknown: boolean;
   private readonly mineC = new Set<string>();
@@ -100,6 +102,7 @@ export class CourseGate {
   constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; noPrice?: boolean; unknown?: boolean }) {
     this.viewer = o.viewer;
     this.reach = o.reach;
+    this.cat = o.cat;
     this.enrolled = o.enrolled;
     this.pending = o.pending;
     this.started = o.started;

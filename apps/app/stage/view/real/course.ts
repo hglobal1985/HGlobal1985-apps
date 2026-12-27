@@ -35,7 +35,7 @@ function stage(page: CoursePage, now: PageLesson | null, d: Look): string {
   const ready = !shut && now?.gate.open && now.media ? now : null;
   const part = ready && !ready.my?.done ? Math.min(99, ready.my?.pct ?? 0) / 100 : 0;
   const at = ready ? ready.seconds * part : 0;
-  const bar = `<div class="pt${ready ? "" : " rd"}">${key(d, card.series ? `/series/${card.series.id}` : "/find", "返回", "chevron-back", true)}${page.can.edit || page.can.materials ? key(d, `/studio/${card.id}`, "編輯這門課", "create-outline") : ""}</div>`;
+  const bar = `<div class="pt${ready ? "" : " rd"}">${key(d, page.up || "/find", "返回", "chevron-back", true)}${page.can.edit || page.can.materials ? key(d, `/studio/${card.id}`, "編輯這門課", "create-outline") : ""}</div>`;
   const face = pic ? `<div class="bl">${img({ src: pic.src }, 160)}</div>${img(pic, 390, pic.rect ? "" : ' class="in" fetchpriority="high"')}` : '<img class="fb" src="/mark.webp?v=1" alt="">';
   const mid = ready
     ? `<div class="sd"></div><div class="pl">${ring(part, 70, 5, "var(--go)", `<div>${ic(d, "play", 32)}</div>`)}</div><div class="tm"><div><b>${at >= 1 ? clock(at) : ""}</b><b>${ready.seconds ? clock(ready.seconds) : ""}</b></div><div class="ln"><i style="width:${part * 100}%"></i><u style="left:${part * 100}%">${BUG}</u></div></div>`
@@ -67,7 +67,9 @@ function head(page: CoursePage, d: Look): string {
   const { card } = page;
   const facts = factsOf(page);
   const when = whenLine(card);
-  const series = card.series ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="/series/${esc(card.series.id)}">${esc(card.series.name)}</a>` : "";
+  // 沒有系列、中心辦的寫「教育中心・○○中心」，連到中心頁。
+  const from = card.series ? { name: card.series.name, path: `/series/${card.series.id}` } : card.place;
+  const series = from ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="${esc(from.path)}">${esc(from.name)}</a>` : "";
   return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5 fw">${series}${facts ? `<span class="m">${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>`;
 }
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {

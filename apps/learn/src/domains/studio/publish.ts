@@ -16,7 +16,7 @@ import { makeSoon } from "../previews/queue.ts";
 import { derive } from "./derive.ts";
 import { type Loaded, loadCourse } from "./load.ts";
 import { mediaFor, proveFiles } from "./proof.ts";
-import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle } from "./rules.ts";
+import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle, unsortedOf } from "./rules.ts";
 import { type SaveOut, saveStmts } from "./save.ts";
 import { matchPeople, rememberTitles } from "./speakers.ts";
 import { tellLater } from "./tell.ts";
@@ -82,8 +82,8 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   // 換了海報：請 AI 讀上面的字和日期（搜尋、排活動日期用）；同一張圖只讀一次。
   const poster = got.doc.course.edm;
   if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
-  // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區。
-  if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
+  // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區；沒有系列的（「未分類」）只換這一張。
+  if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series && got.doc.course.series !== unsortedOf(d.cat)?.id) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
   return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
 }
 

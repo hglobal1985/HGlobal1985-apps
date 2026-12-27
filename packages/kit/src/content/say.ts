@@ -37,8 +37,8 @@ export const lockText = (g: GateResult | null): string | null => (g && !g.open &
 /** 還差一步就能看的（登入、報名、等審核）：一列裡放得下的短句。 */
 export const stepText = (g: GateResult | null): string | null => (g && !g.open && !lockText(g) ? ({ login: "登入後就能看", enroll: "報名後就能看", pending: "報名審核中" }[g.why as string] ?? g.text) : null);
 
-/** 系列名稱：和課名重複的、還沒歸類的不寫，寫了只是多一行一樣的字。 */
-const seriesName = (x: CourseCard): string => (x.series && x.series.name !== "未分類" && !x.title.includes(x.series.name) ? x.series.name : "");
+/** 系列名稱：和課名重複的不寫，寫了只是多一行一樣的字；沒有系列、中心辦的寫「教育中心・○○中心」。 */
+const seriesName = (x: CourseCard): string => (x.series ? (x.title.includes(x.series.name) ? "" : x.series.name) : (x.place?.name ?? ""));
 /** 課程卡第二、三行。 */
 export function courseLines(x: CourseCard, today: string): { sub: string; meta: string } {
   const people = x.who ? [x.who.name, x.who.rank].filter(Boolean).join(" ") : "";

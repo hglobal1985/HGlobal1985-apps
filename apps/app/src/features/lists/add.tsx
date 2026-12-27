@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, errorText, mutate, refresh, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Check, Field, flashText, IconButton, LoginPrompt, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, Check, Field, flashText, Icon, IconButton, LoginPrompt, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { LIST_TITLE_MAX, type ListMarks } from "@shared/walk/list.ts";
 import { tileKey, type TileRef } from "@shared/walk/tile.ts";
 
@@ -17,13 +17,27 @@ export function useMarked(what: TileRef): boolean {
   const { data } = useApi<ListMarks>(viewer ? MARKS : null, { fresh: 60 });
   return (data?.marks[tileKey(what)]?.length ?? 0) > 0;
 }
-export function AddButton({ what, title }: { what: TileRef; title: string }) {
-  const { c } = useTheme();
+/** pill＝寫著「收藏」的按鈕，和「訂閱」並排、一樣高（中心頁）；平常是一顆＋。 */
+export function AddButton({ what, title, pill }: { what: TileRef; title: string; pill?: boolean }) {
+  const { c, sz, sp } = useTheme();
   const on = useMarked(what);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconButton icon={on ? "checkmark-circle" : "add-circle-outline"} color={on ? c.gold : c.textMuted} size={26} label={on ? `${title}，已加入清單` : `把${title}加入清單`} onPress={() => setOpen(true)} />
+      {pill ? (
+        <Press
+          label={on ? `${title}，已收藏` : `收藏${title}`}
+          onPress={() => setOpen(true)}
+          style={{ flexDirection: "row", alignItems: "center", gap: sp(6), minHeight: sz(44), paddingHorizontal: sp(16), borderRadius: 999, borderWidth: 2, borderColor: c.accent, backgroundColor: on ? c.accentSoft : c.surface }}
+        >
+          <Icon name={on ? "checkmark-circle" : "add-circle-outline"} size={20} color={c.accentText} />
+          <Text bold tone="accent">
+            {on ? "已收藏" : "收藏"}
+          </Text>
+        </Press>
+      ) : (
+        <IconButton icon={on ? "checkmark-circle" : "add-circle-outline"} color={on ? c.gold : c.textMuted} size={26} label={on ? `${title}，已加入清單` : `把${title}加入清單`} onPress={() => setOpen(true)} />
+      )}
       {open ? <AddSheet what={what} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );

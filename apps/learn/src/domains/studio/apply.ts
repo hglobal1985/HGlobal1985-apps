@@ -10,6 +10,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import type { Course } from "../catalog/types.ts";
+import { seriesOf } from "../catalog/where.ts";
 import { commit } from "./bulk.ts";
 import { cleanCourse } from "./clean.ts";
 import { loadCourse } from "./load.ts";
@@ -100,13 +101,13 @@ export async function undoRoster(c: Ctx, d: { list: [string, string][]; at: stri
 }
 
 const HEADS = { courses: "寰宇課程", amway: "安麗官方資源", brands: "安麗品牌館" } as const;
-/** 搬到別的專區：有系列的整個系列一起搬，才不會同一個系列拆在兩區。 */
+/** 搬到別的專區：有系列的整個系列一起搬，才不會同一個系列拆在兩區；沒有系列的只搬那一張。 */
 export async function moveZone(c: Ctx, b: { head?: unknown; ids?: unknown }): Promise<{ moved: number; undo: { id: string; label: string } }> {
   const cat = await c.catalog();
   const head = b.head as keyof typeof HEADS;
   const pick = (Array.isArray(b.ids) ? b.ids : []).flatMap((x) => cat.courses.get(String(x)) ?? []);
   if (!Object.hasOwn(HEADS, head) || !pick.length) return fail(400, "bad_input", "請選要搬的卡和專區");
-  const series = new Set(pick.flatMap((x) => (x.series ? [x.series.id] : [])));
+  const series = new Set(pick.flatMap((x) => seriesOf(x)?.id ?? []));
   const list = cat.list.filter((x) => (pick.includes(x) || (x.series && series.has(x.series.id))) && x.head !== head);
   const back = undoable(c, "studio.zone", `已搬到${HEADS[head]}`, { list: list.map((x) => [x.id, x.head]) });
   const batch: Stmt[] = [...zoned(c, list.map((x) => [x.id, head])), audit(c, "zone.move", "zone", head, `${list.length} 張卡搬到${HEADS[head]}`), back.stmt, bump(c.db, "catalog")];

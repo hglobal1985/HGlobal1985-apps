@@ -1,0 +1,24 @@
+/** 一門課算在哪裡、選系列怎麼排。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { seriesInOrder, type SeriesPick } from "../src/series-order.ts";
+import { byHq, centerBelong, centersIn } from "../src/where.ts";
+
+const hq = { unit: "hq", name: "寰宇總部" };
+const c = (n: string) => ({ unit: `u${n}`, name: `示範${n}中心 00${n}` });
+test("中心辦的才算教育中心：總部、安麗公司、名冊上沒有的都不算", () => {
+  assert.equal(centerBelong([c("1")]), "教育中心・示範1中心");
+  assert.equal(centerBelong([hq, c("1"), c("2")]), "教育中心・示範1中心、示範2中心");
+  assert.equal(centerBelong([c("1"), c("2"), c("3")]), "教育中心・示範1中心等 3 個中心");
+  assert.deepEqual([centerBelong([]), centerBelong([hq]), centerBelong([{ unit: "ux", name: "安麗公司" }]), centerBelong([{ unit: null, name: "外面的單位" }])], ["", "", "", ""]);
+  assert.equal(centersIn([hq, c("1")]).length, 1);
+  assert.deepEqual([byHq([hq], ""), byHq([], "寰宇總部"), byHq([c("1")], "寰宇總部"), byHq([], "")], [true, true, false, false]);
+});
+test("選系列：目前選的最上面、常用的、其他的、還沒有課的最下面；「未分類」不列", () => {
+  const s = (id: string, count: number, last: string | null, name = id) => ({ id, name, title: name, count, last, head: "courses", lists: false, pic: null }) as SeriesPick;
+  const many = Array.from({ length: 9 }, (_, i) => s(`m${i}`, 20 - i, "2024-01-01"));
+  const out = seriesInOrder([s("empty", 0, null), ...many, s("new", 2, "2026-12-01"), s("now", 1, null), s("none", 27, "2026-12-01", "未分類")], "now", "2026-12-27");
+  assert.deepEqual(out.map((x) => x.s.id), ["now", "new", "m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "empty"]);
+  assert.deepEqual([...new Set(out.map((x) => x.group))], ["目前選的", "常用的", "其他的", "還沒有課的"]);
+  assert.equal(out.filter((x) => x.group === "常用的").length, 8);
+});
