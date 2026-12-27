@@ -12,8 +12,8 @@ import { AiFailed, AiStopped } from "./gate.ts";
 
 type AiRules = SettingValue<"ai">;
 export type Image = { bytes: Uint8Array; type: string };
-/** spent＝這一次花了多少（百萬分之一美元），有自己上限的工作（校稿）拿去記。 */
-export type Ask = { system?: string; prompt: string; maxTokens: number; images?: Image[]; spent?: (micro: number) => void };
+/** model＝要用哪一個 Claude（不寫＝CLAUDE_MODEL）；spent＝這一次花了多少（百萬分之一美元），有自己上限的工作（校稿）拿去記。 */
+export type Ask = { system?: string; prompt: string; maxTokens: number; images?: Image[]; model?: string; spent?: (micro: number) => void };
 const IMAGES = /^image\/(jpeg|png|gif|webp)$/;
 export const base64 = (bytes: Uint8Array): string => {
   let s = "";
@@ -32,7 +32,7 @@ async function send(b: Base, model: string, o: Ask, effort: AiRules["effort"]): 
     max_tokens: o.maxTokens + 4000,
     ...(o.system ? { system: o.system } : {}),
     output_config: { effort },
-    // 安全審查誤擋時由對方自動換備用模型重做（官方建議 Sonnet 開著）。
+    // 安全審查誤擋時由對方自動換備用模型重做（只有 Sonnet 有）。
     ...(model === CLAUDE_MODEL ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     messages: [{ role: "user", content: [...pics.map((i): Anthropic.Beta.BetaImageBlockParam => ({ type: "image", source: { type: "base64", media_type: i.type as "image/jpeg", data: base64(i.bytes) } })), { type: "text", text: o.prompt }] }],
   });
@@ -47,9 +47,10 @@ export const claudeOn = async (b: Base): Promise<boolean> => !!b.env.ANTHROPIC_A
 export async function callClaude(b: Base, o: Ask): Promise<string> {
   if (!(await claudeOn(b))) throw new AiStopped("現在不使用 Claude", "mode");
   const { effort } = await b.settings("ai");
+  const model = o.model ?? CLAUDE_MODEL;
   let out: Awaited<ReturnType<typeof send>>;
   try {
-    out = await send(b, CLAUDE_MODEL, o, effort);
+    out = await send(b, model, o, effort);
   } catch (e) {
     const status = e instanceof Anthropic.APIError ? (e.status as number | undefined) : undefined;
     const msg = String((e as Error)?.message ?? e);
@@ -58,7 +59,7 @@ export async function callClaude(b: Base, o: Ask): Promise<string> {
     await patchAi(b, { mode: "cloudflare", offAt: b.now, offWhy: why });
     throw new AiStopped(`${why}，已經自動改用 Cloudflare`, "mode");
   }
-  const micro = claudeMicro(CLAUDE_MODEL, out.input, out.output);
+  const micro = claudeMicro(model, out.input, out.output);
   o.spent?.(micro);
   if (micro) await run(b.db, "INSERT INTO ai_spend (month, micro_usd) VALUES (?1, ?2) ON CONFLICT(month) DO UPDATE SET micro_usd = micro_usd + ?2", spendMonth(b), micro);
   if (out.refused || !out.text.trim()) throw new AiFailed("AI 這次沒有回答，請再試一次");

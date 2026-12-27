@@ -1,5 +1,5 @@
 /** 後台：「AI 中心」（用哪一種、今天用了多少、上限）和「AI 使用次數」（每一級獎銜一天幾次、單獨給某一位）。 */
-import { AI_FREE_DAILY, AI_JOBS, AI_MODELS, AI_USES, type AiExtra, type AiJob, type AiUse, type AiUseRules, type AiUsesView, type AiView, CLAUDE_FREE_USD, CLAUDE_MODEL, NO_LIMIT, aiModel, extraUsd, isAiJob, isAiUse, neuronsUsd, twDay } from "../../shared.ts";
+import { AI_FREE_DAILY, AI_JOBS, AI_MODELS, AI_USES, type AiExtra, type AiJob, type AiUse, type AiUseRules, type AiUsesView, type AiView, CLAUDE_FREE_USD, NO_LIMIT, aiModel, extraUsd, isAiJob, isAiUse, isAskBy, neuronsUsd, twDay } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st, write } from "../../kernel/db.ts";
@@ -8,7 +8,7 @@ import { ranksOf } from "../../kernel/org.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { spendStop } from "../../kernel/spend.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
-import { ask } from "./ask.ts";
+import { ask, engineOf, restOf } from "./ask.ts";
 import { claudeOn, spendMonth } from "./claude.ts";
 import { AiStopped, monthOver, resumesAt, today, usageDay } from "./gate.ts";
 
@@ -75,25 +75,28 @@ export async function aiView(c: Ctx): Promise<AiView> {
     row<{ total: number; month: number }>(c.db, "SELECT COALESCE(SUM(micro_usd), 0) total, COALESCE(SUM(CASE WHEN month = ? THEN micro_usd END), 0) month FROM ai_spend", spendMonth(c)),
     rows<{ job: string; n: number; neurons: number }>(c.db, "SELECT job, n, neurons FROM ai_job_days WHERE day = ?", usageDay(c)),
   ]);
-  const claude = r.mode === "claude" && !!c.env.ANTHROPIC_API_KEY;
+  const jobs = Object.keys(AI_JOBS) as AiJob[];
+  const [rest, by] = await Promise.all([restOf(c, "ask"), Promise.all(jobs.map((k) => engineOf(c, k)))]);
   return {
     ver, mode: r.mode, effort: r.effort, autoReturn: r.autoReturn, offAt: r.offAt, offWhy: r.offWhy, claudeReady: !!c.env.ANTHROPIC_API_KEY,
+    ask: { by: r.askBy, chars: r.askChars, rest },
     daily: { ...t, free: AI_FREE_DAILY, resumesAt: resumesAt(c) },
     month: { usd: neuronsUsd(over), capUsd: r.monthUsd, off },
     claude: { month: (spend?.month ?? 0) / 1e6, total: (spend?.total ?? 0) / 1e6, free: CLAUDE_FREE_USD },
-    jobs: (Object.keys(AI_JOBS) as AiJob[]).map((key) => {
+    jobs: jobs.map((key, i) => {
       const j = AI_JOBS[key];
       const model = r.models[key] ?? j.model;
+      const on = by[i]!;
       const did = perJob.find((x) => x.job === key);
       return {
-        key, label: j.label, desc: j.desc, model, claude: j.claude, now: aiModel(claude && j.claude ? CLAUDE_MODEL : model)?.name ?? model,
+        key, label: j.label, desc: j.desc, model, claude: j.claude, now: on === "rest" ? "等 Claude 的額度恢復" : (aiModel(on === "cloudflare" ? model : on.claude)?.name ?? model),
         choices: AI_MODELS.filter((m) => m.kind === j.kind && m.neurons).map((m) => ({ id: m.id, name: m.name, note: m.note })),
         today: { n: did?.n ?? 0, neurons: Math.round(did?.neurons ?? 0) },
       };
     }),
   };
 }
-type AiChange = { mode?: "claude" | "cloudflare"; effort?: string; autoReturn?: boolean; models?: Record<string, string>; daily?: number; monthUsd?: number };
+type AiChange = { mode?: "claude" | "cloudflare"; effort?: string; autoReturn?: boolean; models?: Record<string, string>; askBy?: string; askChars?: number; daily?: number; monthUsd?: number };
 export async function saveAi(c: Ctx): Promise<AiView & { undo: UndoInfo }> {
   const b = await c.body<{ ver?: number; change?: AiChange; /** 畫面上寫的「一天最多可能多花、一個月最多可能多花」。 */ agree?: { day: number; month: number } }>();
   const had = await loadSetting(c, "ai");
@@ -109,6 +112,11 @@ export async function saveAi(c: Ctx): Promise<AiView & { undo: UndoInfo }> {
   if (x.effort !== undefined) (change.effort = x.effort), said.push("Claude 想多仔細");
   if (x.autoReturn !== undefined) (change.autoReturn = x.autoReturn), said.push(x.autoReturn ? "額度恢復自動換回 Claude" : "額度恢復不自動換回");
   if (x.models) (change.models = { ...had.value.models, ...Object.fromEntries(Object.entries(x.models).filter(([k]) => isAiJob(k))) }), said.push("各項工作的模型");
+  if (x.askBy !== undefined) {
+    if (!isAskBy(x.askBy)) return fail(400, "bad_input", "沒有這個選項");
+    (change.askBy = x.askBy), said.push(`問 AI 改用 ${x.askBy === "cloudflare" ? "Cloudflare" : aiModel(x.askBy)!.name}`);
+  }
+  if (x.askChars !== undefined) (change.askChars = Math.round(Number(x.askChars)) || had.value.askChars), said.push(`問 AI 一題最多讀 ${change.askChars as number} 個字`);
   const daily = x.daily ?? had.value.daily;
   const monthUsd = x.monthUsd ?? had.value.monthUsd;
   if (daily !== had.value.daily) (change.daily = daily), said.push(`每日上限 ${had.value.daily} → ${daily} 點`);

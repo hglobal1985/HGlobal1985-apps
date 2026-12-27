@@ -8,7 +8,7 @@ import type { FindHead } from "@shared/walk/find.ts";
 import { AllButton } from "./all-button.tsx";
 import { HEAD_LOOK } from "./looks.ts";
 import { useMenu } from "./menu-context.ts";
-import { type Chapters as Tops, coverOf, FIRST, isWide, mixed, rowsNear, type Shape, wideCard, windowAt } from "./menu-shape.ts";
+import { type Chapters as Tops, coverOf, FIRST, isWide, mixed, rowsNear, shelfOf, type Shape, wideCard, windowAt } from "./menu-shape.ts";
 import { bandOf, ZoneMark } from "./rail.tsx";
 import { Tile } from "./tile.tsx";
 
@@ -48,10 +48,10 @@ const Shelf = memo(function Shelf({ zone: z, i, shape, seed }: { zone: FindHead;
   const { c, tint } = useTheme();
   const { n, w, h, gap, pad } = shape.over;
   const row = shape.rail.row;
-  const tiles = useMemo(() => mixed(z.tiles, n, seed), [z.tiles, n, seed]);
+  const tiles = useMemo(() => mixed(shelfOf(z.tiles), n, seed), [z.tiles, n, seed]);
   return (
     <View style={{ height: row, flexDirection: "row", alignItems: "center", gap, paddingHorizontal: pad, backgroundColor: bandOf(c.background, tint(HEAD_LOOK[z.key].tint)) }}>
-      {isWide(z.tiles) ? <Wide zone={z} height={h} /> : tiles.map((t, k) => <Tile key={`${t.kind}:${t.id}`} bare tile={t} head={z.key} w={w} h={h} y={(i + 0.5) * row} x={(k + 0.5) / n} style={{ width: w }} />)}
+      {isWide(tiles) ? <Wide zone={z} height={h} /> : tiles.map((t, k) => <Tile key={`${t.kind}:${t.id}`} bare tile={t} head={z.key} w={w} h={h} y={(i + 0.5) * row} x={(k + 0.5) / n} style={{ width: w }} />)}
     </View>
   );
 });

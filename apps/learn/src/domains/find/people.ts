@@ -14,7 +14,7 @@ export const starLessons = (g: CourseGate, who: readonly Person[]): Lesson[] => 
 
 /** 一位上過台的人。all＝同一個人的每一種寫法（本名、英文名），p＝拿來當編號的那一個；ours＝寰宇的人。 */
 export type Star = { p: Person; all: Person[]; card: Card | undefined; says: ReturnType<typeof saysOf>; path: string; pic: string | null; n: number; ours: boolean };
-/** 看得到他的分享的人：獎銜高的在前，再來是教材多的。不是寰宇的人只有超級管理員才列。 */
+/** 看得到他的分享的人：沒有大頭照的一律在最後面（杜杜龍 2026-12-27），再來獎銜高的在前、教材多的在前。不是寰宇的人只有超級管理員才列。 */
 export async function starsOf(c: Ctx): Promise<Star[]> {
   const [cat, g, reach, ranks, faces] = await Promise.all([c.catalog(), c.gate(), c.reach(), ranksOf(c), facesOf(c)]);
   const list = [...cat.people.values()].filter((p) => starLessons(g, [p]).length);
@@ -30,7 +30,7 @@ export async function starsOf(c: Ctx): Promise<Star[]> {
     const p = all[0]!;
     return { p, all, card, says: saysOf(card, p, ranks), path: pathOf(card, p), pic: facesFor(faces, card ?? null, p.id)[0] ?? null, n: starLessons(g, all).length, ours: inOurSystem(card) };
   });
-  return out.sort((a, b) => Number(b.ours) - Number(a.ours) || b.says.rankLevel - a.says.rankLevel || b.n - a.n || a.says.name.localeCompare(b.says.name, "zh-Hant"));
+  return out.sort((a, b) => Number(b.ours) - Number(a.ours) || Number(!!b.pic) - Number(!!a.pic) || b.says.rankLevel - a.says.rankLevel || b.n - a.n || a.says.name.localeCompare(b.says.name, "zh-Hant"));
 }
 
 /** 找課的格子和打開以後都用這一份：獎章、傳統職業、是不是創辦人。 */

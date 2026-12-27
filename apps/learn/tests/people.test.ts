@@ -5,6 +5,9 @@ import type { PersonPage, PersonPhotos, SpeakerList } from "../../../packages/sh
 import { renameUnits, SYSTEM, U1, U2 } from "../../id/dev/seed.ts";
 import { as as inCenter } from "../../id/tests/world.ts";
 import { follow } from "../src/domains/members/follow.ts";
+import { checkAvatars, isPlain } from "../src/domains/people/plain.ts";
+import { Job } from "../src/kernel/jobs.ts";
+import { net } from "../src/kernel/net.ts";
 import { central, LEARN } from "./central.ts";
 import { type World, world } from "./world.ts";
 
@@ -246,4 +249,31 @@ test("會員中心直接回的名單：上過台的人換成人物照；自己�
   assert.match(items[0]!.avatar!, /lesson%2Fp1%2Fa\.jpg/);
   assert.equal(items[1]!.avatar, null);
   assert.equal((await w.as("partner").get<{ avatar: string }>("/id/me/profile")).body.avatar, "https://id.test/login.jpg");
+});
+
+test("Google 自動產生的「底色加名字」不算大頭照：看過以後全站不用它，寰宇明星排最後面；自己上傳的不管", async () => {
+  const png = (bytes: number) => Uint8Array.from({ length: bytes }, (_, i) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 96, 0, 0, 0, 96][i] ?? 1);
+  assert.deepEqual([isPlain(png(3386)), isPlain(png(21263)), isPlain(new Uint8Array(4000)), isPlain(new Uint8Array(3))], [true, false, false, false]);
+  const w = await world();
+  const card = w.cards.find((c) => c.id === "partner")!;
+  const at = "https://id.hglobal1985.com/avatar/partner?v=1";
+  Object.assign(card, { avatar: at, own: undefined });
+  const job = () => new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
+  const seen: string[] = [];
+  const real = net.fetch;
+  net.fetch = (u) => (seen.push(u), Promise.resolve(new Response(png(3386))));
+  try {
+    assert.match((await checkAvatars(job())).note, /1 張是自動產生的/);
+    assert.deepEqual(seen, [at]);
+    await checkAvatars(job());
+    assert.equal(seen.length, 1, "看過的不再看");
+  } finally {
+    net.fetch = real;
+  }
+  const stars = (await w.as("super").get<{ items: { id: string; pic: unknown; outside: boolean }[] }>("/find/people")).body.items.filter((x) => !x.outside);
+  assert.equal(stars.find((x) => x.id === "p1")!.pic, null);
+  assert.deepEqual(stars.map((x) => !!x.pic), stars.map((x) => !!x.pic).sort((a, b) => Number(b) - Number(a)));
+  assert.equal((await w.as("newbie").get<PersonPage>("/people/p1")).body.who.avatar, null);
+  Object.assign(card, { own: true });
+  assert.equal((await w.as("newbie").get<PersonPage>("/people/p1")).body.who.avatar, at, "自己上傳的照樣用");
 });

@@ -28,7 +28,7 @@ export function DayUse({ v }: { v: AiView }) {
             </View>
             <ProgressBar value={share} height={12} label={`今天用掉 ${Math.round(share * 100)}%`} color={full ? c.danger : share >= 0.8 ? c.warning : c.success} />
             <Text variant="callout" tone={full ? "danger" : "muted"}>
-              {full ? "今天用完了，明天早上八點自動繼續，排隊中的工作不會不見。" : "每天早上八點重新算。會員問 AI、轉逐字稿、看海報都從這裡扣。"}
+              {full ? "今天用完了，明天早上八點自動繼續，排隊中的工作不會不見。" : "每天早上八點重新算。聲音轉逐字稿、照意思搜尋從這裡扣。"}
             </Text>
           </>
         ) : (

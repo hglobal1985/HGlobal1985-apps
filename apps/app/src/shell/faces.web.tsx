@@ -53,7 +53,8 @@ function turn(groups: ReadonlyMap<string, readonly string[]>): () => void {
     img.alt = "";
     img.draggable = false;
     img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
-    s.el.parentElement?.append(img);
+    // 緊接在照片後面：獎章、邊框畫在照片上面，放到最後會把它們蓋住（杜杜龍 2026-12-27 回報創辦人的獎章不見）。
+    (old?.isConnected ? old : s.el).after(img);
     s.over = img;
     s.at = i;
     faceNow.set(keyOf(s.group[0]!), i);

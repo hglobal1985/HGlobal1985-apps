@@ -8,7 +8,7 @@ import { go } from "@kit/layers";
 import { api, errorText, put, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, flashText, Icon, Menu, Press, Text } from "@kit/ui";
-import { askRoom } from "@shared/asks.ts";
+import { askRoom, SOON } from "@shared/asks.ts";
 import { AskCard } from "./card.tsx";
 import { type AskAt, askPath, newTalk, sendAsk, useDesk } from "./store.ts";
 import { useBoard } from "./talk.tsx";
@@ -41,8 +41,14 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
         <Button size="small" variant="secondary" label="打開" loading={busy} onPress={() => void turn(false)} />
       </Quiet>
     );
-  if (!board.reads) return <Quiet title={`問 AI ${name}`} body={board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : "還沒有逐字稿，所以還不能問。"} />;
   const many = board.items.filter((x) => x.state === "done").length;
+  // 還不能問的人，大家問過的照樣看得到（杜杜龍 2026-12-27）。
+  if (!board.reads)
+    return (
+      <Quiet title={`問 AI ${name}`} body={board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : `${SOON}。`}>
+        {many ? <Button size="small" variant="secondary" label={`看大家問過的 ${many}${board.next ? "+" : ""} 題`} href={askRoom(personId, true)} /> : null}
+      </Quiet>
+    );
   const link = going || last ? (going ? "正在回答你的問題" : "看剛剛的回答") : many ? `大家問過的 ${many}${board.next ? "+" : ""} 題` : "";
   return (
     <View>

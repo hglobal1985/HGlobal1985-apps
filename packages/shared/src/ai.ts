@@ -1,5 +1,5 @@
 /** 會員用的 AI：每一種一天可以用幾次。照獎銜設定，也可以單獨給某一位（後台「AI 使用次數」）。 */
-import type { AiJob } from "./ai-models.ts";
+import type { AiJob, AskBy } from "./ai-models.ts";
 import type { Card, RankStep } from "./member.ts";
 import { isSuper } from "./member.ts";
 
@@ -69,6 +69,8 @@ export type AiView = {
   offAt: string;
   offWhy: string;
   claudeReady: boolean;
+  /** 會員問 AI：用哪一個、一題最多讀幾個字；rest＝現在問不了的原因（空白＝可以問）。 */
+  ask: { by: AskBy; chars: number; rest: string };
   daily: { cap: number; used: number; paid: number; free: number; full: boolean; /** 讀不到額度＝全部停下來。 */ readable: boolean; resumesAt: string };
   /** off＝免費額度以外的 AI 關著的原因（空白＝打開了）：關著就不會多花錢，上限是打開以後才用到。 */
   month: { usd: number; capUsd: number; off: string };

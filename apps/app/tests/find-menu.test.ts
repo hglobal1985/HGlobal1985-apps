@@ -8,7 +8,7 @@ import { dark, light, tints } from "../../../packages/kit/src/theme/tokens.ts";
 import { insideOf } from "../../../packages/shared/src/first/walk.ts";
 import { HEAD_LABEL, HEADS } from "../../../packages/shared/src/gate.ts";
 import { HEAD_LOOK, headOf } from "../src/features/find/looks.ts";
-import { chaptersOf, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
+import { chaptersOf, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
 
 const tile = (i: number, more: Partial<MenuTile> = {}): MenuTile => ({ kind: "series", id: String(i), path: "/x", title: "示範", pic: null, logo: false, tint: "", on: null, note: "", ...more });
 const zone = (n: number) => ({ tiles: Array.from({ length: n }, (_, i) => tile(i)) });
@@ -223,4 +223,14 @@ test("寰宇明星：第二行只有傳統職業；只有「已訂閱」的不�
   assert.equal(hasNote(star(["室內設計師"])), true);
   assert.equal(rowTops(s, [star([], true)]).at(-1), rowTops(s, [star([])]).at(-1), "名字加「已訂閱」還是一行");
   assert.ok(!oneLine(s.cell, star([], true, "示範示範示範示範")), "名字太長的換成兩行，不會擠到「已訂閱」");
+});
+
+test("寰宇明星：沒有大頭照的排最後面，第一個畫面那一排不放", () => {
+  const who = { badge: null, rank: "", jobs: [] };
+  const tiles = Array.from({ length: 12 }, (_, i) => tile(i, { kind: "person", who, ...(i % 2 ? { pic: { src: "/a.jpg", ratio: 1 } } : {}) }));
+  for (const seed of [1, 2, 3]) assert.deepEqual(mixed(tiles, 12, seed).map((t) => !!t.pic), Array.from({ length: 12 }, (_, i) => i < 6));
+  assert.equal(shelfOf(tiles).length, 6);
+  assert.ok(shelfOf(tiles).every((t) => t.pic));
+  const books = [tile(1), tile(2)];
+  assert.equal(shelfOf(books), books, "課程沒有封面照樣放");
 });

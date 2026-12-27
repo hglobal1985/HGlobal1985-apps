@@ -142,6 +142,8 @@ export function CiteRow({ x, one, here }: { x: AskCite; /** 只有一支影片�
   const now = clock.use((t) => live(x, on, key, t.time));
   const away = here !== x.course;
   const press = () => {
+    // 還不能播的：帶他到那一筆，那裡寫著原因和怎麼報名。
+    if (x.gate) return close(() => go(x.path));
     if (x.sec === null) return close(() => go(x.doc ? `${x.path}${x.path.includes("?") ? "&" : "?"}d=${encodeURIComponent(x.doc.file)}&p=${x.doc.page}` : x.path));
     if (now) return player.pause();
     void player.openLesson(x.lesson, { on: x.course, sec: x.sec, say: "跳到這一句" });
@@ -150,12 +152,12 @@ export function CiteRow({ x, one, here }: { x: AskCite; /** 只有一支影片�
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }}>
       <Press
-        label={now ? "暫停" : `${x.sec === null ? "看" : "從"}${when}${x.sec === null ? "" : "開始聽"}：${x.title}`}
+        label={x.gate ? `看這一筆：${x.title}，${x.gate}` : now ? "暫停" : `${x.sec === null ? "看" : "從"}${when}${x.sec === null ? "" : "開始聽"}：${x.title}`}
         squeeze="row"
         onPress={press}
         style={{ flex: 1, minWidth: 0, minHeight: sz(48), flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(14), paddingVertical: sp(7) }}
       >
-        <Icon name={x.sec === null ? "document-text-outline" : now ? "pause" : "play"} size={20} color={now ? c.accentText : c.text} />
+        <Icon name={x.gate ? "lock-closed-outline" : x.sec === null ? "document-text-outline" : now ? "pause" : "play"} size={20} color={now ? c.accentText : c.text} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {one ? null : (
             <Text variant="callout" bold lines={1}>
@@ -165,9 +167,14 @@ export function CiteRow({ x, one, here }: { x: AskCite; /** 只有一支影片�
           <Text variant={one ? "callout" : "caption"} tone={one ? "default" : "muted"} lines={one ? 2 : 1}>
             「{x.text}」
           </Text>
+          {x.gate ? (
+            <Text variant="caption" tone="muted">
+              {x.gate}
+            </Text>
+          ) : null}
         </View>
-        <Text variant="callout" bold tone="accent">
-          {now ? "正在播" : x.sec === null ? when : `${when} 開始`}
+        <Text variant="callout" bold tone={x.gate ? "muted" : "accent"}>
+          {x.gate ? when : now ? "正在播" : x.sec === null ? when : `${when} 開始`}
         </Text>
       </Press>
       {now && away ? (

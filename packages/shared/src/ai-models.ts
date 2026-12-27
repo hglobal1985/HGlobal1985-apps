@@ -41,7 +41,7 @@ export const AI_MODELS: readonly AiModel[] = [
   { id: "@cf/baai/bge-m3", name: "BGE-M3", kind: "embedding", note: "把意思變成數字，搜「疼痛」也找得到「不舒服」", neurons: { input: 1073 } },
   { id: "@cf/facebook/detr-resnet-50", name: "DETR", kind: "detect", note: "找出畫面裡的人", neurons: { image: 0.69 } },
   { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", kind: "text", note: "看圖、整理文字都最好；用 Claude 的額度", usd: { input: 2, output: 10 } },
-  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", kind: "text", note: "最便宜的 Claude；只拿來試額度恢復了沒", usd: { input: 0.1, output: 0.5, long: { input: 0.5, output: 2.5 } } },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", kind: "text", note: "最便宜的 Claude；會員問 AI 預設用它", usd: { input: 0.1, output: 0.5, long: { input: 0.5, output: 2.5 } } },
 ];
 export const aiModel = (id: string): AiModel | undefined => AI_MODELS.find((m) => m.id === id);
 /** Claude 模式統一用的模型：Sonnet 最新版（杜杜龍 2026-12-16）。 */
@@ -52,14 +52,14 @@ export const isClaude = (id: string): boolean => id.startsWith("claude-");
 
 /**
  * 會用到 AI 的工作。每一次呼叫都要說是哪一項，沒登記的不能叫；後台「AI 中心」照這張表列出來。
- * claude＝Claude 模式時交給 Claude 做（語音、語意、找人、會員問問題一律用 Cloudflare 的免費額度）。
+ * claude＝Claude 模式時交給 Claude 做（語音、語意、找人 Claude 做不了，一律用 Cloudflare 的免費額度）；會員問 AI 用哪一個另外選（ASK_BY）。
  */
 export const AI_JOBS = {
   transcribe: { label: "聲音轉文字", desc: "影片、聲音檔轉成逐字稿和字幕", kind: "speech", model: "@cf/openai/whisper-large-v3-turbo", claude: false },
   polish: { label: "逐字稿校對", desc: "改聽錯的字、補標點；原始聽稿一直留著", kind: "text", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", claude: true },
   words: { label: "整理文字", desc: "影片的標籤、摘要、詞庫建議、聽懂你說的一句話", kind: "text", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", claude: true },
   cards: { label: "重點卡和小測驗", desc: "一堂課只做一次，做好大家都看得到", kind: "text", model: "@cf/zai-org/glm-4.7-flash", claude: true },
-  ask: { label: "問這堂課、問 AI 講師", desc: "只用逐字稿裡講過的回答，標出是哪一段說的", kind: "text", model: "@cf/zai-org/glm-4.7-flash", claude: false },
+  ask: { label: "問這堂課、問 AI 講師", desc: "只用逐字稿裡講過的回答，標出是哪一段說的", kind: "text", model: "@cf/zai-org/glm-4.7-flash", claude: true },
   poster: { label: "讀海報和 EDM 上的字", desc: "中心 EDM、LINE 傳來的活動海報、照片上的日期", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   posterFields: { label: "把 EDM 的字排進欄位", desc: "日期、時間、主題、講師…", kind: "text", model: "@cf/google/gemma-4-26b-a4b-it", claude: true },
   photoText: { label: "讀文件裡的圖", desc: "掃描的文件、簡報截圖上的字，搜尋用", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
@@ -70,6 +70,24 @@ export const AI_JOBS = {
 } as const satisfies Record<string, { label: string; desc: string; kind: AiKind; model: string; claude: boolean }>;
 export type AiJob = keyof typeof AI_JOBS;
 export const isAiJob = (k: string): k is AiJob => Object.hasOwn(AI_JOBS, k);
+
+/**
+ * 會員問 AI 用哪一個（杜杜龍 2026-12-27：預設 Claude 最便宜的 Haiku，後台可以換 Sonnet；Cloudflare 的額度優先留給聲音轉文字，Claude 聽不了聲音）。
+ * 選 Claude 的時候，Claude 用完了就先休息，不會偷偷改用 Cloudflare 的額度。
+ */
+export const ASK_BY = [
+  { key: "claude-haiku-5-5", name: "Claude Haiku", note: "最便宜、最快" },
+  { key: "claude-sonnet-5-6", name: "Claude Sonnet", note: "理解力更好，比較貴" },
+  { key: "cloudflare", name: "Cloudflare", note: "會用掉轉逐字稿的免費額度" },
+] as const;
+export type AskBy = (typeof ASK_BY)[number]["key"];
+export const isAskBy = (k: unknown): k is AskBy => ASK_BY.some((x) => x.key === k);
+/** 問一題最多給 AI 讀幾個字：放得下就整份讀完，放不下先挑和問題最像的。兩種 Claude 一次都讀得下一百萬個 token（大約七十萬個中文字）。 */
+export const ASK_CHARS = [30_000, 60_000, 150_000, 300_000] as const;
+/** 六萬字大約是三到四小時的分享，剛好在 Haiku 的便宜價以內。 */
+export const ASK_CHARS_START = 60_000;
+/** 讀滿的時候，問一題大約幾美元（寧可多估：中文一個字算 1.4 個 token，加上回答）；用 Cloudflare 是 0。 */
+export const askUsd = (by: AskBy, chars: number): number => claudeMicro(by, Math.round(chars * 1.4) + 1500, 1500) / 1e6;
 
 /** 一次最多會用到多少：分鐘數、輸入和輸出的 token、圖片張數。寧可多估，做完會改成實際的。 */
 export type AiWork = { minutes?: number; input?: number; output?: number; images?: number };

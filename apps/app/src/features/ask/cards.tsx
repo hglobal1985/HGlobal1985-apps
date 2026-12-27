@@ -70,7 +70,7 @@ function Making() {
       <View aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(6) }}>
         <Spinner size={24} color={c.accent} />
         <View style={{ flex: 1 }}>
-          <Text bold>AI 正在讀逐字稿、整理重點…</Text>
+          <Text bold>AI 正在讀內容、整理重點…</Text>
           <Text variant="callout" tone="muted">
             大約半分鐘。先去看別的也沒關係，做好會留在這裡。
           </Text>
