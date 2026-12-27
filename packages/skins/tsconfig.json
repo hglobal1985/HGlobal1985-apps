@@ -1,0 +1,11 @@
+{
+  "extends": "../kit/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@kit/*": ["../kit/src/*"],
+      "@shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../kit/types"],
+  "exclude": ["node_modules"]
+}

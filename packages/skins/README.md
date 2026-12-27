@@ -1,0 +1,27 @@
+# 佈景：一款一個資料夾
+
+規則正本在 `docs/rules/skins.md`。這裡只寫怎麼加新的一款。
+
+## 最少要有的（有了就能用，其他地方自動套色）
+1. 開一個資料夾 `packages/skins/<代號>/`（代號用小寫英文），照 `xmas/` 寫：
+   - `card.ts`：代號、名字、哪一種、歌名。
+   - `colors.ts`：顏色。
+2. 登記：`cards.ts`、`colors.ts` 各加一行。後台「節日佈景」就選得到。
+
+## 再一樣一樣做成專屬的
+寫好檔案，在旁邊那個登記的地方加一行，最後把 `done.ts` 的那一樣寫成 `slots.ts` 的 `rev`。
+
+| 哪幾樣 | 檔案 | 登記在 |
+|---|---|---|
+| ①～⑮、⑲㉑㉔㉕、沒有封面時的圖 | `app/`（進入點 `app/index.ts`） | `packages/kit/src/skin/registry.ts` |
+| 背景音樂的譜 | `songs.ts` | `packages/kit/src/feel/songs.ts` |
+| ⑯ LINE 引導頁 | `guide.ts`（名稱一定叫 `GUIDE`） | `guides.ts`（打包會自己找到） |
+| ⑰⑳㉙ 短影音、先畫的外框 | `stage.ts`（首頁的樹 `home-tree.ts`） | `stage.ts` |
+| ⑱ 登入頁 | `door.ts` | `door.ts` |
+| ㉒ 升級中、沒有網路 | `down.ts` | `down.ts` |
+| ㉓㉖㉗㉘ 要用圖檔的 | `art.mjs` 產生到 `apps/app/public/skins/<代號>/` | `colors.ts` 的 `files: true`、`plain.top` |
+
+## 檢查
+- `npm run skins`：每一款還欠哪幾樣。
+- `node apps/app/tests/live/skins.mjs <埠號> <放圖的資料夾> <代號>`：每一個重要的畫面拍一張（先 `node apps/learn/dev/serve.mjs --port <埠號>`）。
+- `auto/`：自動套色。改它會影響每一款還沒做的地方。

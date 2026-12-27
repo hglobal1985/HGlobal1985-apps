@@ -4,11 +4,9 @@
  */
 import { isSkin, type SkinId } from "../../../../packages/shared/src/festival.ts";
 import { SITES } from "../../../../packages/shared/src/sites.ts";
-import { XMAS_DOOR } from "../../../../packages/shared/src/skins/xmas-door.ts";
+import { doorOf } from "../../../../packages/skins/door.ts";
 import type { Ctx } from "../env.ts";
 
-/** 每一款佈景的登入頁：多一款就要多寫一個，不然型別檢查不會過。 */
-const DOORS: Record<SkinId, { html: string; css: string } | null> = { classic: null, xmas: XMAS_DOOR };
 const KEEP = 5 * 60_000;
 /** 最多等多久；第一次問才會等。 */
 const PATIENCE = 500;
@@ -38,7 +36,7 @@ async function skinNow(c: Ctx): Promise<SkinId> {
 /** 是網頁才換；內容、按鈕、網址都不動，只加上那一款的樣式和背景。 */
 export async function dressed(c: Ctx, res: Response): Promise<Response> {
   if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
-  const door = DOORS[await skinNow(c)];
+  const door = doorOf(await skinNow(c));
   const nonce = /style-src 'nonce-([\w-]+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
   if (!door || !nonce) return res;
   const html = await res.text();

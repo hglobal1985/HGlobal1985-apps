@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type Festival, PLAIN, SKIN_FILES, SKIN_LIST, skinFile } from "../src/shared.ts";
-import { STAGE_SKINS } from "../../app/stage/view/skins.ts";
+import { COLORS, type OtherSkin } from "../../../packages/skins/colors.ts";
+import { STAGE_SKINS } from "../../../packages/skins/stage.ts";
 import { dress } from "../src/domains/line/dress.ts";
 import { menuVersion } from "../src/domains/line/menu.ts";
 import { digestMail } from "../src/domains/notices/mail.ts";
@@ -27,17 +28,19 @@ test("每一款節日佈景：桌面圖示、預覽圖、LINE 選單、信的橫
     return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
   };
   for (const { id } of SKIN_LIST.filter((x) => x.id !== "classic")) {
+    assert.ok(STAGE_SKINS[id], "短影音和先畫的外框也要有這一款");
+    assert.ok(STAGE_SKINS[id]!.css.includes(`[data-skin=${id}] .hd{`), "短影音最上面的標題卡也要換（第㉙樣）");
+    assert.ok(offlinePage().includes(`[data-skin="${id}"]`), "升級中、沒有網路的頁也要有這一款");
+    // 圖檔還沒做的先用平常的（npm run skins 會列在欠的裡面）。
+    if (!COLORS[id as OtherSkin].files) continue;
     for (const name of [...SKIN_FILES, PLAIN[id].top!]) {
       const path = `/skins/${id}/${name}`;
-      assert.ok(existsSync(PUBLIC + path), `少了 ${path}：照 tools/art 裡的做一張`);
+      assert.ok(existsSync(PUBLIC + path), `少了 ${path}：照 packages/skins/xmas/art.mjs 做一張`);
       assert.ok(storedAt(path), `${path} 在正式站沒有地方放`);
       if (name.endsWith(".png")) assert.equal(size(path), size(name), path);
     }
     // LINE 的選單底圖最多 1 MB。
     for (const name of ["line-menu.png", "line-menu-bound.png"]) assert.ok(readFileSync(join(PUBLIC, `skins/${id}/${name}`)).length < 1_000_000);
-    assert.ok(STAGE_SKINS[id as keyof typeof STAGE_SKINS], "短影音和先畫的外框也要有這一款");
-    assert.ok(STAGE_SKINS[id as keyof typeof STAGE_SKINS]!.css.includes(`[data-skin=${id}] .hd{`), "短影音最上面的標題卡也要換（第㉙樣）");
-    assert.ok(offlinePage().includes(`[data-skin="${id}"]`), "升級中、沒有網路的頁也要有這一款");
   }
 });
 test("過節時：桌面圖示、預覽圖、給其他 App 問的都換；過完節照原本的", async () => {

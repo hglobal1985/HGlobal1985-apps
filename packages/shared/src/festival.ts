@@ -3,12 +3,10 @@
  * 會員自己切回去的，這一檔就照他的；下一檔、或杜杜龍在期間裡改換另一款，全部再換一次。時間到自動換回來。
  * 伺服器把後台的設定算成真正的日期（festival-when.ts），前台和其他 App 只要比時間。
  */
+import { CARDS } from "../../skins/cards.ts";
 
-/** 有哪幾款佈景。做好的才列；kind：default 大家都能選、learn 學習解鎖、holiday 節日專用。 */
-export const SKIN_LIST = [
-  { id: "classic", name: "經典校園", kind: "default" },
-  { id: "xmas", name: "雪夜耶誕", kind: "holiday" },
-] as const;
+/** 有哪幾款佈景（名片在 packages/skins/<代號>/card.ts）。kind：default 大家都能選、learn 學習解鎖、holiday 節日專用。 */
+export const SKIN_LIST = CARDS;
 export type SkinId = (typeof SKIN_LIST)[number]["id"];
 export const isSkin = (v: unknown): v is SkinId => SKIN_LIST.some((x) => x.id === v);
 export const skinName = (id: string): string => SKIN_LIST.find((x) => x.id === id)?.name ?? SKIN_LIST[0].name;

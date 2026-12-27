@@ -8,7 +8,7 @@
  * 第一包超過上限就失敗：手機第一次打開會變慢，要找出是誰把東西拉進來，不是把上限調高。
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +16,7 @@ import { gzipSync } from "node:zlib";
 import { buildStage } from "../stage/build.mjs";
 import { fold } from "./fold.mjs";
 import { kindsMap, pagesMap, skinsMap } from "./pages-map.mjs";
-import { STAGE_SKINS } from "../stage/view/skins.ts";
+import { STAGE_SKINS } from "../../../packages/skins/stage.ts";
 import { HELPERS, slim, SLIM_KEY } from "./slim.mjs";
 
 const HERE = fileURLToPath(new URL("../", import.meta.url));
@@ -88,7 +88,7 @@ export async function build({ out = join(HERE, "../learn/dist"), v = sha(), mini
   const chunks = [...code.files].filter(([f]) => f !== entry).map(([, text]) => text);
   const pages = pagesMap(code.files.get(entry), chunks).map(([re, list]) => [re, list.map(tidy)]);
   const kinds = Object.fromEntries(Object.entries(kindsMap(chunks)).map(([k, list]) => [k, list.map(tidy)]));
-  const skins = Object.fromEntries(Object.entries(skinsMap(code.files.get(entry), chunks, Object.keys(STAGE_SKINS))).map(([k, list]) => [k, list.map(tidy)]));
+  const skins = Object.fromEntries(Object.entries(skinsMap(code.files.get(entry), chunks, Object.keys(STAGE_SKINS), Object.keys(STAGE_SKINS).filter((id) => existsSync(new URL(`../../../packages/skins/${id}/app`, import.meta.url))))).map(([k, list]) => [k, list.map(tidy)]));
   const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages, kinds, skins } });
   const all = walk(out);
   const total = all.reduce((n, f) => n + statSync(f).size, 0) / 1024 / 1024;

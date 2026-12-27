@@ -1,16 +1,14 @@
 /** 網站暫時不能用、手機沒有網路時的整頁。全部寫在網頁裡，不靠任何檔案；文字只有一份，在 packages/shared/src/errors.ts。 */
 import { COMPACT, CSS as GROW } from "../../../../packages/kit/src/ui/sapling-scenes.ts";
 import { OFFLINE_MSG, UPGRADING_HINT, UPGRADING_TITLE } from "../../../../packages/shared/src/errors.ts";
-import { xmasDown } from "../../../../packages/shared/src/skins/xmas-trims.ts";
+import { DOWN_CSS as DRESS } from "../../../../packages/skins/down.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { SITE_NAME } from "./head.ts";
 
 /** 自己再試：隔 30 秒、和回到這一頁的時候，問一次好了沒；還在停機就繼續等，不可以一直重新載入（畫面會一直閃）。沒網路時等網路回來。 */
 const RETRY = `(function(){var b=document.querySelector("button"),t=0;b.onclick=function(){location.reload()};addEventListener("online",function(){location.reload()});function look(){if(document.hidden||!navigator.onLine)return;fetch("/api/v3/version",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(v){if(v&&!v.closed)location.reload()}).catch(function(){})}document.addEventListener("visibilitychange",look);setInterval(function(){if(t++<720)look()},30000)})()`;
 
-/** 過節時換成那一款的（佈景第㉒樣）。沒有網路的那一頁是早就存在手機裡的，所以每一款都帶著，由 WEAR 看日期決定。 */
-const DRESS = xmasDown('[data-skin="xmas"]');
-/** 日期：伺服器寫在網頁上的，沒有就用這支手機上次看到的（apps/app/stage/run/head.ts 存的）；自己切回平常樣子的不換。 */
+/** 過節時換成那一款的（DRESS，佈景第㉒樣），由 WEAR 看日期決定。日期：伺服器寫在網頁上的，沒有就用這支手機上次看到的（apps/app/stage/run/head.ts 存的）；自己切回平常樣子的不換。 */
 const WEAR = `try{var L=localStorage,R=document.documentElement,A=(JSON.parse(L.getItem("hg:prefs:v1"))||{}).away||[],F=JSON.parse(R.dataset.fest||L.getItem("hg:fest")||"[]"),N=Date.now(),B=null;F.forEach(function(r){if(r.from<=N&&N<r.to&&(!B||r.from>=B.from))B=r});if(B&&A.indexOf(B.key)<0)R.dataset.skin=B.skin}catch(e){}`;
 
 function page(title: string, hint: string, fest = ""): string {

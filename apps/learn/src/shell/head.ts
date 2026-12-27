@@ -4,7 +4,7 @@
  */
 import { TELEGRAM_BOOT } from "../../../../packages/server-shared/src/in-app-ua.ts";
 import type { SkinId } from "../../../../packages/shared/src/festival.ts";
-import { skinFile } from "../../../../packages/shared/src/skins/plain.ts";
+import { skinFile } from "../../../../packages/skins/plain.ts";
 import { HOME_NAME, SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import type { BootData, Meta, ShellAssets } from "./types.ts";

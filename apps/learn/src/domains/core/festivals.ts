@@ -12,5 +12,5 @@ export async function skinsNow(c: Ctx) {
   const runs = await runsAt(c);
   const say = (r: Run) => ({ skin: r.skin, name: skinName(r.skin), title: r.title, from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString() });
   const run = runNow(runs, c.ms);
-  return { now: run && say(run), next: runs.filter((r) => r.from > c.ms).map(say), skins: SKIN_LIST };
+  return { now: run && say(run), next: runs.filter((r) => r.from > c.ms).map(say), skins: SKIN_LIST.map(({ id, name, kind }) => ({ id, name, kind })) };
 }

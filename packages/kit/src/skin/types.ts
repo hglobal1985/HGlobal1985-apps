@@ -1,13 +1,11 @@
 /**
  * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/new/05-前台.md「佈景主題」）。
- * 新的一款：照 xmas/ 做一個資料夾、把十六樣填滿，再到 registry.ts 加一行。
+ * 每一款一個資料夾：packages/skins/<代號>/，怎麼加新的一款看那裡的 README.md。沒做的地方會自動套色，欠哪幾樣用 npm run skins 看。
  *
- * 一款佈景一共二十九樣，要一起換（杜杜龍 2026-12-27）。這裡是 1～16，其他的在：
- *   ⑯內建瀏覽器首頁 apps/app/stage/guide/<哪一款>.ts　⑰訪客推薦加入會員頁、⑳短影音的四格、㉙短影音最上面的標題卡 apps/app/stage/view/skins.ts
- *   ⑱第三方帳號登入頁 apps/id/src/lib/dress.ts　㉒升級中、沒有網路 apps/learn/src/shell/down.ts
+ * 一款佈景一共二十九樣（packages/skins/slots.ts），輪到它上場之前要補齊（杜杜龍 2026-12-27）。這裡是 1～15，在 <代號>/app/；其他的在：
+ *   ⑯LINE 引導頁 guide.ts　⑰訪客推薦加入會員頁、⑳短影音的四格、㉙標題卡 stage.ts　⑱登入頁 door.ts　㉒升級中、沒有網路 down.ts
  *   ⑲邀請頁、㉑提示畫面、㉔成就排行榜的抬頭、㉕聊天室、沒有封面時的圖：look.trim（theme/theme.tsx 的 Trims）
- *   ㉓分享預覽圖、㉖桌面圖示、㉗每週報告信、㉘LINE 選單、LINE 卡片的顏色：packages/shared/src/skins/plain.ts，圖用 tools/art/<哪一款>.mjs 產生
- * 少一樣，型別檢查或 apps/learn/tests/skins.test.ts 會說。
+ *   ㉓分享預覽圖、㉖桌面圖示、㉗每週報告信、㉘LINE 選單、LINE 卡片的顏色：colors.ts 的 plain、files，圖用 art.mjs 產生
  */
 import type { ComponentType, ReactNode } from "react";
 import type { Badge } from "../../../shared/src/member.ts";
