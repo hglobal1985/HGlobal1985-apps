@@ -1,7 +1,6 @@
-/** 「雪夜耶誕」的小裝飾：文字封面、頁首、聊天室的背景。App（packages/kit/src/skin/xmas/trims.tsx）和伺服器先畫的（apps/app/stage/view/skins.ts）共用。 */
-import { HAT, XMAS_WOODS } from "./pics.ts";
-import { LIGHTS, SNOW, SNOW_DARK } from "./paint.ts";
-import { XMAS_HILLS, XMAS_NIGHT } from "./sky.ts";
+/** 「雪夜耶誕」的小裝飾：文字封面、頁首、聊天室的背景。App（app/trims.tsx）和伺服器先畫的（stage.ts）共用。 */
+import { XMAS_WOODS } from "./pics.ts";
+import { SNOW, SNOW_DARK } from "./paint.ts";
 
 const uri = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 const arm = '<path d="M0 0V-46M0-30l-13-12M0-30l13-12M0-16l-9-8M0-16l9-8"/>';
@@ -31,8 +30,3 @@ export const snowy = (n: number, seed: number, r: number): string => {
   const at = (i: number, k: number) => Math.abs(Math.sin((i + 1) * k + seed) * 43758.5) % 1;
   return uri(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">${Array.from({ length: n }, (_, i) => `<circle cx="${Math.round(8 + at(i, 12.9) * 164)}" cy="${Math.round(8 + at(i, 78.2) * 164)}" r="${(r + at(i, 39.4) * r).toFixed(1)}" fill="#fff"/>`).join("")}</svg>`);
 };
-/** 升級中、沒有網路的整頁（apps/learn/src/shell/down.ts）：下雪的晚上，小樹苗戴著聖誕帽。s＝要不要穿的條件。 */
-export const xmasDown = (s: string): string => `${s} body{background:${picUrl(XMAS_HILLS)} 0 100%/100% 88px no-repeat,${XMAS_NIGHT};color:#fff;overflow:hidden}${s} p{color:#D5E3EE}${s} button{background:#C8303B;color:#fff}
-${s} body:before,${s} body:after{content:"";position:fixed;pointer-events:none;left:0;right:0;top:-180px;bottom:0;background:url("${LIGHTS.src}") 0 180px/${LIGHTS.w}px ${LIGHTS.h}px repeat-x}${s} body:after{background:${snowy(8, 3, 1.6)}}
-${s} body>*{position:relative;z-index:1}${s} h1:before{content:"";position:absolute;left:-34px;top:-20px;width:46px;height:37px;background:${picUrl(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-14deg)}
-@media(prefers-reduced-motion:no-preference){${s} body:after{animation:xdn 8s linear infinite}@keyframes xdn{to{transform:translateY(180px)}}${s} h1:before{animation:xhw 2.6s ease-in-out infinite alternate}@keyframes xhw{from{transform:rotate(-19deg)}to{transform:rotate(-8deg)}}}`;

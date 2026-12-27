@@ -1,4 +1,4 @@
-/** 把「雪夜耶誕」會動的樣式放進網頁（只放一次）。怎麼動寫在 packages/shared/src/skins/xmas-moves.ts。 */
+/** 把「雪夜耶誕」會動的樣式放進網頁（只放一次）。怎麼動寫在 ../moves.ts。 */
 import { XMAS_HAT_ON, XMAS_MOVES } from "../moves.ts";
 
 if (typeof document !== "undefined" && !document.getElementById("hg-xmas")) {

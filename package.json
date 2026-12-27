@@ -16,6 +16,7 @@
     "packages/shared",
     "packages/kit",
     "packages/member-kit",
+    "packages/skins",
     "packages/devkit"
   ],
   "devDependencies": {
@@ -28,6 +29,7 @@
   "scripts": {
     "lint": "eslint apps",
     "check:all": "node scripts/check-all.mjs",
+    "skins": "node --no-warnings packages/skins/debt.mjs",
     "check:new": "node scripts/check-new.mjs",
     "dev:learn": "node --no-warnings apps/learn/dev/serve.mjs"
   }

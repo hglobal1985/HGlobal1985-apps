@@ -1,0 +1,10 @@
+{
+  "name": "@hg/skins",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --import ../kit/scripts/plain.mjs --test 'tests/**/*.test.ts'"
+  }
+}

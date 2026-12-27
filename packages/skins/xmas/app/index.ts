@@ -1,7 +1,7 @@
 /** 雪夜耶誕：節日專用。下雪、燈串、聖誕老人和小火車，按鈕會奏耶誕鈴聲。版面、功能和經典校園一樣，只換長相、動畫、聲音。 */
 import { hello } from "../../../shared/src/hello.ts";
 import { ownMusic } from "../../../shared/src/music.ts";
-import { XMAS_DARK, XMAS_LIGHT } from "../paint.ts";
+import { XMAS_DARK, XMAS_LIGHT } from "../colors.ts";
 import { SITE_LOOK } from "../../../kit/src/theme/theme.tsx";
 import { lazyPart } from "../../../kit/src/ui/lazy.tsx";
 import type { Skin } from "../../../kit/src/skin/types.ts";
@@ -28,7 +28,7 @@ const xmas: Skin = {
     continue: lazyPart(() => import("./continue")),
     route: lazyPart(() => import("./route")),
     player: lazyPart(() => import("./player")),
-    // 短影音以順暢為第一：四周不放東西，只有分頁列和小瓢蟲換裝（apps/app/stage/view/skins.ts）。
+    // 短影音以順暢為第一：四周不放東西，只有分頁列和小瓢蟲換裝（../stage.ts）。
     reels: lazyPart(() => import("../../../kit/src/skin/classic/reels")),
     profile: lazyPart(() => import("./profile")),
   },

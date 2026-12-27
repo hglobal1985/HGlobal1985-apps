@@ -9,7 +9,7 @@
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
  * --launch 只有搬家的程式（tools/move/launch.mjs）會加：停機以後不再問 GitHub（checked.mjs 的 guardFor）。
  *
- * 順序：檢查 → 打包 → 按鈕真的按一遍（press.mjs）→ 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
+ * 順序：檢查 → 打包 → 按鈕真的按一遍、佈景看一遍（press.mjs）→ 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
  * 踩過的坑：①套件資料夾不可以是捷徑（打包會成功但整站空白）②預覽版存在時不要在 Cloudflare 後台改金鑰（會拿最後上傳的那一版上線）
  * ③新的程式檔要先放好才能換版，不然手機會拿不到 ④資料庫的改動要讓舊版也還能用（換版前後兩版會同時在跑）。
  */
@@ -27,6 +27,7 @@ import { press } from "./press.mjs";
 import { SHUT, goBack, migrate, point, readPreview, running, savePreview, setPreviewRule, upload } from "./release.mjs";
 import { shutOk, smoke } from "./smoke.mjs";
 import { target } from "./target.mjs";
+import { debtText } from "../../../packages/skins/debt.mjs";
 
 const flags = readFlags(process.argv.slice(2), { on: ["--preview", "--back", "--closed", "--ready", "--launch", "--no-sw", "--force"], text: ["--note"], file: ["--rehearsal"] });
 const has = flags.has;
@@ -131,7 +132,7 @@ async function goLive() {
     die(`新版上線後檢查不過，已經自動換回上一版：\n  ${bad.join("\n  ")}`);
   }
   if (bad.length) die(`上線後檢查不過（沒有上一版可以換回去）：\n  ${bad.join("\n  ")}`);
-  console.log(`\n已上線 ${seven(head)}：${t.url}\n這次改了：${vars.RELEASE_NOTE}`);
+  console.log(`\n已上線 ${seven(head)}：${t.url}\n這次改了：${vars.RELEASE_NOTE}\n${await debtText()}`);
 }
 
 async function showPreview() {
@@ -208,7 +209,9 @@ async function check() {
     die(e.message);
   }
   pack();
-  const why = await press(ROOT);
+  // 佈景只看線上現在這一款和經典校園，其他的每晚總檢查會看；問不到就只看經典校園。
+  const now = await fetch(`${t.url}/api/v3/skins/now`, { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).then((x) => (x.data ?? x).now?.skin, () => null);
+  const why = await press(ROOT, { skins: [...new Set(["classic", ...(now ? [now] : [])])] });
   if (why) die(why);
-  console.log("✓ 按鈕真的按一遍");
+  console.log("✓ 按鈕真的按一遍、佈景真的看一遍");
 }

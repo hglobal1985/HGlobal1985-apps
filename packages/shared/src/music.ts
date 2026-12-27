@@ -1,10 +1,13 @@
 /** 背景音樂：後台「背景音樂」排的那幾首，前台隨機播，每一首都放過才重複（播影片時自動停）。 */
+import { CARDS } from "../../skins/cards.ts";
 
-/** 網站自己合成的：代號 → 名字。譜在 packages/kit/src/feel/songs.ts。耶誕三首是一百多年前的老歌，沒有版權。 */
-export const SONGS = { corridor: "晨光走廊", breeze: "操場微風", bell: "放學鐘聲", silent: "平安夜", jingle: "耶誕鈴聲", deck: "佈置大廳" } as const;
-export type SongId = keyof typeof SONGS;
-/** 每一款佈景自己的歌；沒列的佈景就放經典校園的。 */
-const OWN: Record<string, readonly SongId[]> = { classic: ["corridor", "breeze", "bell"], xmas: ["jingle", "deck", "silent"] };
+type All = (typeof CARDS)[number]["songs"];
+type KeyOf<T> = T extends unknown ? keyof T : never;
+export type SongId = KeyOf<All>;
+/** 網站自己合成的：代號 → 名字，寫在每一款佈景的名片。譜在 packages/kit/src/feel/songs.ts、packages/skins/<哪一款>/songs.ts。 */
+export const SONGS = Object.assign({}, ...CARDS.map((x) => x.songs)) as Record<SongId, string>;
+/** 每一款佈景自己的歌；沒有歌的佈景就放經典校園的。 */
+const OWN: Record<string, readonly SongId[]> = Object.fromEntries(CARDS.map((x) => [x.id, Object.keys(x.songs) as SongId[]]).filter(([, list]) => list!.length));
 export type MusicItem = {
   id: string;
   title: string;

@@ -8,7 +8,7 @@ import { createStore } from "../store/store.ts";
 import { reportCrash } from "../data/report.ts";
 import { ErrorLine } from "../ui/error-view.tsx";
 import { classic } from "./classic/index.ts";
-import { SKINS } from "./registry.ts";
+import { skinLoader } from "./registry.ts";
 import type { PartName, Skin, SkinParts } from "./types.ts";
 
 const now = createStore<Skin>(classic);
@@ -18,7 +18,7 @@ let want = "classic";
 export async function wearSkin(id: string, calm = false): Promise<void> {
   want = id;
   if (id === now.get().id) return;
-  const load = SKINS[id];
+  const load = skinLoader(id);
   if (!load) return now.set(classic);
   try {
     const next = await load();

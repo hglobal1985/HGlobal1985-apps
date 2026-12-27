@@ -1,6 +1,6 @@
 /**
  * 佈景前後對照：每一款在幾個重要的畫面各拍一張，再和另一次拍的比，差一點點都會說。
- *   拍：node apps/app/tests/live/skins.mjs <port> <放圖的資料夾> [哪一款,哪一款]     （要先開著本機網站；不寫就是經典校園和耶誕）
+ *   拍：node apps/app/tests/live/skins.mjs <port> <放圖的資料夾> [哪一款,哪一款]     （要先開著本機網站；不寫就是全部的款；有一張打不開、出錯就算不過）
  *   比：node apps/app/tests/live/skins.mjs 比 <資料夾甲> <資料夾乙>
  * 改佈景的共用部分、或改版面以後用：改之前拍一次、改之後拍一次。動畫都停住、亂數固定，畫面才會每次一樣。
  */
@@ -8,13 +8,17 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
+import { CARDS } from "../../../../packages/skins/cards.ts";
+
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [port, out, list] = process.argv.slice(2);
 const browser = await chromium.launch();
+let wrong = 0;
 
 if (port === "比") await compare(out, list);
 else await shoot();
 await browser.close();
+process.exit(wrong ? 1 : 0);
 
 async function shoot() {
   mkdirSync(out, { recursive: true });
@@ -30,7 +34,7 @@ async function shoot() {
     ["invite", "partner", "/me/invite", PHONE], ["set", "partner", "/me/settings", PHONE], ["gate", "guest", "/gate", PHONE], ["home-guest", "guest", "/home", PHONE], ["me-guest", "guest", "/me", PHONE],
     ["guide", "guest", "/home", PHONE, { ua: LINE_UA }], ["guide-dark", "guest", "/home", PHONE, { ua: LINE_UA, dark: true }], ["door", "", `http://localhost:${Number(port) + 1000}/login`, PHONE], ["door-desk", "", `http://localhost:${Number(port) + 1000}/login`, DESK],
   ];
-  for (const skin of (list ?? "classic,xmas").split(",")) {
+  for (const skin of (list?.split(",") ?? CARDS.map((x) => x.id))) {
     // 後台把這一款排成今天在過節（示範資料，不是正式站）。
     const boss = await browser.newContext({ serviceWorkers: "block" });
     const p = await boss.newPage();
@@ -46,9 +50,12 @@ async function shoot() {
         const c = await browser.newContext({ viewport: { width, height }, isMobile: touch, hasTouch: touch, locale: "zh-TW", serviceWorkers: "block", reducedMotion: "reduce", colorScheme: more.dark ? "dark" : "light", ...(more.ua ? { userAgent: more.ua } : {}) });
         const page = await c.newPage();
         await page.addInitScript(() => { let n = 7; Math.random = () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646; });
-        page.on("pageerror", (e) => console.log(`${skin} ${name}：畫面出錯 ${e.message}`));
+        page.on("pageerror", (e) => (wrong++, console.log(`✗ ${skin} ${name}：畫面出錯 ${e.message}`)));
         await page.goto(path.startsWith("http") ? path : who === "guest" ? base + path : `${base}/dev/login?as=${who}&back=${path}`);
         await page.waitForTimeout(5000);
+        // 真的穿上這一款了沒（引導頁和會員中心是另外的小網頁，沒有這個記號）。
+        const worn = /^(guide|door)/.test(name) ? skin : await page.evaluate(() => document.documentElement.dataset.skin ?? "classic");
+        if (worn !== skin) wrong++, console.log(`✗ ${skin} ${name}：沒有換上，還是「${worn}」`);
         await page.screenshot({ path: join(out, `${skin}-${name}.png`), animations: "disabled", mask: [page.locator("video,iframe")] });
         await c.close();
       }

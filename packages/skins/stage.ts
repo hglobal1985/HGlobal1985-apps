@@ -1,0 +1,16 @@
+/**
+ * 別款佈景在「伺服器先畫的那一層」長什麼樣子：短影音舞台、其他頁的外框、先畫的首頁、訪客推薦加入會員頁（佈景第⑰樣）。
+ * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（apps/app/stage/run/head.ts）。
+ * 自己有做的寫在 OWN；沒有的自動套色（auto/stage.ts）。
+ */
+import { autoStage } from "./auto/stage.ts";
+import { COLORS, type OtherSkin } from "./colors.ts";
+import { homeTree } from "./xmas/home-tree.ts";
+import { STAGE as XMAS } from "./xmas/stage.ts";
+
+/** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
+export type StageSkin = { css: string; files: Record<string, string> };
+const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS };
+export const STAGE_SKINS: Record<string, StageSkin> = Object.fromEntries((Object.keys(COLORS) as OtherSkin[]).map((id) => [id, OWN[id] ?? autoStage(id, COLORS[id])]));
+/** 首頁的小樹有自己樣子的：第幾階 → 一張向量圖（class 要叫 xt，那一款的 css 負責把平常的那棵收起來）。 */
+export const HOME_TREES: Record<string, (stage: number) => string> = { xmas: homeTree } satisfies Partial<Record<OtherSkin, unknown>>;

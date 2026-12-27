@@ -21,7 +21,8 @@ import { DOWN_SCRIPTS, offlinePage } from "../../learn/src/shell/down.ts";
 import { CSS } from "./view/all-css.ts";
 import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
-import { STAGE_SKINS } from "./view/skins.ts";
+import { bootEntry } from "../../../packages/skins/boot.mjs";
+import { STAGE_SKINS } from "../../../packages/skins/stage.ts";
 import { treeSvg } from "./view/tree.ts";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
@@ -32,8 +33,9 @@ const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const csp = (s) => `sha256-${createHash("sha256").update(s).digest("base64")}`;
 const kb = (s) => `${(gzipSync(s, { level: 9 }).length / 1024).toFixed(1)} KB`;
 
+/** entry＝檔名，或 { contents, resolveDir, loader }（packages/skins/boot.mjs）。 */
 async function pack(entry, define = {}, { minify = true, target = TARGET } = {}) {
-  const r = await build({ entryPoints: [join(here, entry)], bundle: true, write: false, minify, format: "iife", target, charset: "utf8", legalComments: "none", define, logLevel: "warning" });
+  const r = await build({ ...(typeof entry === "string" ? { entryPoints: [join(here, entry)] } : { stdin: entry }), bundle: true, write: false, minify, format: "iife", target, charset: "utf8", legalComments: "none", define, logLevel: "warning" });
   // 內嵌在網頁裡：不可以出現 </script>。
   return r.outputFiles[0].text.trim().replace(/<\/script/gi, "<\\/script");
 }
@@ -41,9 +43,9 @@ async function pack(entry, define = {}, { minify = true, target = TARGET } = {})
 /** 佈景的檔案是哪一份：任何一款的長相、文案、圖、聲音改了，這個編號就會變，手機裡存的舊畫面會馬上換新；改別的功能不會變。 */
 async function lookFiles() {
   const root = join(here, "../../..");
-  const dirs = ["packages/kit/src/skin", "packages/shared/src/skins"].map((d) => join(root, d));
-  const list = dirs.flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.tsx?$/.test(f));
-  list.push(...readdirSync(join(here, "view")).filter((f) => /^(skins|tree.*)\.ts$/.test(f)).map((f) => join(here, "view", f)));
+  const dirs = ["packages/kit/src/skin", "packages/skins"].map((d) => join(root, d));
+  const list = dirs.flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.tsx?$/.test(f) && !/\/(tests|node_modules)\/|\/(done|slots)\.ts$/.test(f));
+  list.push(...readdirSync(join(here, "view")).filter((f) => /^tree\.ts$/.test(f)).map((f) => join(here, "view", f)));
   // 先壓縮再算：只改註解、排版不算換佈景。
   const code = await Promise.all(list.sort().map(async (f) => (await transform(readFileSync(f, "utf8"), { loader: f.endsWith("x") ? "tsx" : "ts", minify: true, jsx: "preserve" })).code));
   return hash(code.join("\n")).slice(0, 10);
@@ -64,7 +66,7 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const skins = {};
   for (const [id, x] of Object.entries(STAGE_SKINS)) {
     const text = Object.entries(x.files).reduce((t, [name, svg]) => t.replaceAll(`__${name}__`, save(`${id}-${name.toLowerCase()}`, svg, "svg")), x.css);
-    skins[id] = { css: await squeeze(text), guide: await pack(`guide/boot-${id}.ts`) };
+    skins[id] = { css: await squeeze(text), guide: await pack(bootEntry(id)) };
   }
   const look = await lookFiles();
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));

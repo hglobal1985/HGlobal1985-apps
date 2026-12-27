@@ -16,7 +16,7 @@ const flakes = Array.from({ length: N }, (_, i) => {
   return `.xf>:nth-child(${i + 1}){left:${(((i * 0.618) % 1) * 100).toFixed(1)}%;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px;opacity:${(0.5 + big * 0.45).toFixed(2)};animation-duration:${secs.toFixed(1)}s;animation-delay:-${(r(i, 39.425) * secs).toFixed(1)}s}`;
 }).join("");
 
-export const XMAS_DOOR = {
+export const DOOR = {
   html: `<div class="xf" aria-hidden="true">${Array.from({ length: N }, (_, i) => `<b data-x="fall${i % 3}">${i % 3 ? bare(FLAKE) : ""}</b>`).join("")}</div><div class="xs" aria-hidden="true"><i>${bare(XMAS_STARS)}</i><u>${bare(XMAS_MOON)}</u><s data-x="sleigh">${bare(SLEIGH)}</s><em>${bare(TOWN(true))}</em><s class="tn" data-x="train">${bare(TRAIN)}</s><q>${bare(SNOWMAN)}</q></div>`,
   css: `:root{color-scheme:dark;--bg:#10273F;--card:#17324A;--soft:#1D3C57;--line:#4A6C89;--text:#FFFFFF;--dim:#D5E3EE;--main:#C8303B;--link:#FFE08A;--red:#FFB4AE}
 html{background:#10273F}body{background:linear-gradient(#0B1B30,#1B4059 62%,#28587A) fixed;min-height:100vh}

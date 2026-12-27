@@ -1,15 +1,15 @@
 /** 主選單有兩個樣子：手機在下面、電腦和平板橫式在左邊。每一款佈景兩個都要換（杜杜龍 2026-12-27）。 */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { STAGE_SKINS } from "../../../apps/app/stage/view/skins.ts";
+import { STAGE_SKINS } from "../../skins/stage.ts";
 import { navFit, TABLET } from "../src/theme/fit.ts";
 import { SKIN_LIST } from "../../shared/src/festival.ts";
 
 test("每一款佈景：左邊那一整條選單也有自己的底色和字的顏色，伺服器先畫的也是", () => {
   for (const { id } of SKIN_LIST.filter((x) => x.id !== "classic")) {
-    const nav = readFileSync(join(import.meta.dirname, `../src/skin/${id}/nav.tsx`), "utf8");
+    const nav = readFileSync([id, "auto"].map((x) => join(import.meta.dirname, `../../skins/${x}/app/nav.tsx`)).find(existsSync)!, "utf8");
     assert.match(nav, /side:[^\n]*backgroundColor/, `${id}：左邊選單沒有換底色（docs/rules/skins.md）`);
     assert.match(nav, /\bink:/, `${id}：左邊選單沒有換字的顏色`);
     // 掛在按鈕上的小東西要跟著平板、電腦放大：App 收到倍數 k，先畫的那一份用 --np（杜杜龍 2026-12-27）。

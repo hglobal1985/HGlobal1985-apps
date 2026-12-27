@@ -6,7 +6,7 @@ import { Pic } from "../../../kit/src/skin/pic";
 import type { RouteProps } from "../../../kit/src/skin/types.ts";
 import { GIFT, SLEIGH } from "../pics.ts";
 
-/** 這一條多高：伺服器先畫的課程頁也留一樣的高度（apps/app/stage/view/skins.ts）。 */
+/** 這一條多高：伺服器先畫的課程頁也留一樣的高度（../stage.ts）。 */
 const ROAD = 40;
 export default function Route(p: RouteProps) {
   const { c } = useTheme();

@@ -2,10 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View, type HostInstance } from "react-native";
 import { Loading } from "@kit/ui";
-import type { GuideSkin } from "../../../../stage/guide/guide.ts";
-
-/** 節日佈景自己的那一款。 */
-const FESTS: Partial<Record<string, () => Promise<GuideSkin>>> = { xmas: () => import("../../../../../../packages/skins/xmas/guide.ts").then((m) => m.XMAS_GUIDE) };
+import { guideOf } from "../../../../../../packages/skins/guides.ts";
 
 export function Garden({ garden, look }: { garden: string; look: "light" | "dark" }) {
   const box = useRef<HostInstance>(null);
@@ -13,7 +10,7 @@ export function Garden({ garden, look }: { garden: string; look: "light" | "dark
   useEffect(() => {
     let stop: (() => void) | undefined;
     let live = true;
-    void Promise.all([import("../../../../stage/guide/guide.ts"), FESTS[garden]?.()]).then(([{ mountGuide }, skin]) => {
+    void Promise.all([import("../../../../stage/guide/guide.ts"), guideOf(garden)]).then(([{ mountGuide }, skin]) => {
       if (!live) return;
       setReady(true);
       stop = mountGuide(box.current as unknown as HTMLElement, { look, demo: true, ...(skin ? { skin } : { garden }) });

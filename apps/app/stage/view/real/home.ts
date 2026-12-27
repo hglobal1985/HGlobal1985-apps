@@ -5,17 +5,15 @@
 import { hoursText } from "../../../../../packages/shared/src/walk/rank.ts";
 import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeResume, type HomeStep, type HomeTree } from "../../../../../packages/shared/src/walk/home.ts";
 import { TREE_BOX, TREE_SOIL, TREE_TRUNK, treeGrow, treeParts } from "../../../../../packages/shared/src/walk/tree-shape.ts";
-import { XMAS_SNOW, xmasGrow, xmasTree } from "../../../../../packages/skins/xmas/paint.ts";
+import { HOME_TREES } from "../../../../../packages/skins/stage.ts";
 import type { CourseCard } from "../../../../../packages/shared/src/content.ts";
 import { courseLines, lockText, minutesText, whenTag } from "../../../../../packages/kit/src/content/say.ts";
 import type { Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
 import { bar, box, cover, type Draw, ic, listRow, p, ring, tint } from "./parts.ts";
 
-/** 過耶誕：首頁的小樹換成耶誕樹（packages/kit/src/skin/xmas/tree.tsx）。平常的那棵也留著，會員自己換回經典校園時看得到（view/skins.ts）。 */
-const xmas = (stage: number): string =>
-  `<svg class="xt" viewBox="${TREE_BOX}">${XMAS_SNOW.map((x) => `<ellipse cx="${x.cx}" cy="${x.cy}" rx="${x.rx}" ry="${x.ry}" fill="${x.fill}"/>`).join("")}<g transform="${xmasGrow(stage)}">${xmasTree(stage).map((x) => `<path d="${x.d}" fill="${x.fill ?? "none"}"${x.line ? ` stroke="${x.line}"` : ""}/>`).join("")}</g></svg>`;
+/** 有自己的樹的佈景（packages/skins/stage.ts 的 HOME_TREES）多畫一棵；平常的那棵也留著，會員自己換回經典校園時看得到。 */
 const tree = (cls: string, stage: number, skin?: string): string =>
-  `<div class="${cls}"><svg viewBox="${TREE_BOX}">${TREE_SOIL.map((x) => `<ellipse cx="${x.cx}" cy="${x.cy}" rx="${x.rx}" ry="${x.ry}" fill="${x.fill}"/>`).join("")}<g transform="${treeGrow(stage)}">${treeParts(stage).map((x) => `<path d="${x.d}" ${x.fill ? `fill="${x.fill}"` : `fill="none" stroke="${TREE_TRUNK}" stroke-width="4" stroke-linecap="round"`}/>`).join("")}</g></svg>${skin === "xmas" ? xmas(stage) : ""}</div>`;
+  `<div class="${cls}"><svg viewBox="${TREE_BOX}">${TREE_SOIL.map((x) => `<ellipse cx="${x.cx}" cy="${x.cy}" rx="${x.rx}" ry="${x.ry}" fill="${x.fill}"/>`).join("")}<g transform="${treeGrow(stage)}">${treeParts(stage).map((x) => `<path d="${x.d}" ${x.fill ? `fill="${x.fill}"` : `fill="none" stroke="${TREE_TRUNK}" stroke-width="4" stroke-linecap="round"`}/>`).join("")}</g></svg>${HOME_TREES[skin ?? ""]?.(stage) ?? ""}</div>`;
 
 function treeCard(t: HomeTree, d: Draw): string {
   const left = Math.max(0, t.goal - t.minutes);

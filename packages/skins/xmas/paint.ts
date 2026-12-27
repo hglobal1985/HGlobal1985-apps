@@ -1,9 +1,7 @@
 /**
- * 「雪夜耶誕」的顏色、小圖和耶誕樹：App（packages/kit/src/skin/xmas）和伺服器先畫的外框（apps/app/stage/view/skins.ts、real/home.ts）
+ * 「雪夜耶誕」的小圖和耶誕樹：App（app/）和伺服器先畫的外框（stage.ts、home-tree.ts）
  * 用同一份，接手時才看不出來。全部自己畫的，沒有圖檔。
  */
-export const XMAS_LIGHT = { background: "#F2F6FA", surfaceMuted: "#E8EFF5", border: "#D6E0E9", track: "#D6E0E9", navBar: "#A31D28" } as const;
-export const XMAS_DARK = { background: "#0D141C", surface: "#17212B", surfaceMuted: "#212D39", border: "#324252", track: "#324252", bar: "#17212B", tabBar: "#121A23", navBar: "#7A1822" } as const;
 
 const picture = (w: number, h: number, body: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`)}`;
 /** 積在分頁列、卡片上緣的雪：左右接得起來，橫著一直重複。 */

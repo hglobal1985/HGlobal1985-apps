@@ -1,14 +1,15 @@
 /**
- * 別款佈景在「伺服器先畫的那一層」長什麼樣子：短影音舞台、其他頁的外框、先畫的首頁、訪客推薦加入會員頁（佈景第⑰樣）。
- * 過節的那幾天才會跟著網頁送出去（apps/learn/src/shell/fest.ts）；要不要穿由 <html data-skin> 決定（run/head.ts）。
- * App 裡的長相在 packages/kit/src/skin/<哪一款>，兩邊要一樣，換手時才不會跳。
+ * 「雪夜耶誕」在伺服器先畫的那一層：短影音舞台、其他頁的外框、先畫的首頁、訪客推薦加入會員頁（佈景第⑰⑳㉙樣）。
+ * App 裡的長相在 app/，兩邊要一樣，換手時才不會跳。
  */
-import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK, XMAS_DARK as D, XMAS_LIGHT as L } from "../../../../packages/skins/xmas/paint.ts";
-import { XMAS_HAT_ON } from "../../../../packages/skins/xmas/moves.ts";
-import { HAT, SLEIGH } from "../../../../packages/skins/xmas/pics.ts";
-import { coverArt, picUrl as pic, snowy } from "../../../../packages/skins/xmas/trims.ts";
-import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "../../../../packages/skins/xmas/sky.ts";
-import { treeXmasSvg } from "../../../../packages/skins/xmas/tree.ts";
+import type { StageSkin } from "../stage.ts";
+import { XMAS_DARK as D, XMAS_LIGHT as L } from "./colors.ts";
+import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK } from "./paint.ts";
+import { XMAS_HAT_ON } from "./moves.ts";
+import { HAT, SLEIGH } from "./pics.ts";
+import { coverArt, picUrl as pic, snowy } from "./trims.ts";
+import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "./sky.ts";
+import { treeXmasSvg } from "./tree.ts";
 
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
 const art = (dark: boolean): string => {
@@ -17,9 +18,7 @@ const art = (dark: boolean): string => {
   return src.map((x, i) => `${x} ${at[i]}/${size[i]} ${how[i]}`).join(",");
 };
 
-/** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
-export type StageSkin = { css: string; files: Record<string, string> };
-const xmas: StageSkin = {
+export const STAGE: StageSkin = {
   files: { XTREE: treeXmasSvg(), SLEIGH },
   css: `
 [data-skin=xmas] .nv{--g:${L.navBar}}.d[data-skin=xmas] .nv{--g:${D.navBar}}
@@ -56,4 +55,3 @@ svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas]
 [data-skin=xmas] .pm.cu h2:before{animation:xsl 11s linear 1.2s infinite}@keyframes xsl{0%{transform:translate(-140px,26px) rotate(-6deg)}30%{transform:translate(38vw,0) rotate(-1deg)}60%,100%{transform:translate(110vw,20px) rotate(5deg)}}}
 `,
 };
-export const STAGE_SKINS: Record<string, StageSkin> = { xmas };

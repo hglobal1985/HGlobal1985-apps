@@ -98,7 +98,7 @@ const garden = make(
   },
   "雪夜耶誕",
 );
-export const XMAS_GUIDE: GuideSkin = {
+export const GUIDE: GuideSkin = {
   garden,
   petal: { path: (i) => (i % 3 ? FLAKE : "M6-3a3 3 0 1 0 .01 0z"), n: 24 },
   life: (_, { w, u, sky }) => `<div class="og-san" style="top:${sky};width:${w}px"><div style="width:${n1(150 * Math.min(u, 1.5))}px;height:${n1(44 * Math.min(u, 1.5))}px">${SLEIGH}</div></div>`,

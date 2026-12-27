@@ -1,0 +1,10 @@
+/** 升級中、沒有網路的整頁（apps/learn/src/shell/down.ts，佈景第㉒樣）：那一頁早就存在手機裡，所以每一款都帶著。 */
+import { autoDown } from "./auto/down.ts";
+import { COLORS, type OtherSkin } from "./colors.ts";
+import { down as xmas } from "./xmas/down.ts";
+
+const OWN: Partial<Record<OtherSkin, (s: string) => string>> = { xmas };
+export const DOWN_CSS = (Object.keys(COLORS) as OtherSkin[]).map((id) => {
+  const s = `[data-skin="${id}"]`;
+  return OWN[id]?.(s) ?? autoDown(s, COLORS[id]);
+}).join("\n");

@@ -1,4 +1,4 @@
-/** 「雪夜耶誕」的小圖（全部自己畫的向量圖）。data-x＝會動的地方，怎麼動寫在 xmas-moves.ts。App、短影音、LINE 引導頁、登入頁都用這一份。 */
+/** 「雪夜耶誕」的小圖（全部自己畫的向量圖）。data-x＝會動的地方，怎麼動寫在 moves.ts。App、短影音、LINE 引導頁、登入頁都用這一份。 */
 import { wrap } from "../wrap.ts";
 
 const arms = (n: number, draw: string): string => Array.from({ length: n }, (_, i) => `<g transform="rotate(${(i * 360) / n})">${draw}</g>`).join("");

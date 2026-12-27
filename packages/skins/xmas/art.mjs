@@ -1,7 +1,7 @@
 /* global document */
 /**
  * 產生「雪夜耶誕」要用圖檔的那幾樣：桌面圖示、分享預覽圖、LINE 官方帳號的選單底圖。
- *   node --no-warnings tools/art/xmas.mjs          存到 apps/app/public/skins/xmas/
+ *   node --no-warnings packages/skins/xmas/art.mjs          存到 apps/app/public/skins/xmas/
  * 圖示一定留著原本的書本幼苗，只加小裝飾：蘋果手機加到桌面以後就不會再變，過完節也要認得出來（杜杜龍 2026-12-27）。
  * 以後別款佈景：照這一支再寫一支。
  */
@@ -15,7 +15,7 @@ import { LIGHTS, xmasTree } from "./paint.ts";
 import { XMAS_MOON, XMAS_STARS } from "./sky.ts";
 
 const { chromium } = createRequire(import.meta.url)(`${execSync("npm root -g").toString().trim()}/playwright`);
-const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../apps/app/public");
+const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../../apps/app/public");
 const OUT = join(PUB, "skins/xmas");
 const data = (name) => `data:image/${name.endsWith("jpg") ? "jpeg" : "png"};base64,${readFileSync(join(PUB, name)).toString("base64")}`;
 const at = (svg, css) => `<div style="position:absolute;${css}">${svg.replace(/<svg /, '<svg style="display:block;width:100%;height:100%" ')}</div>`;
