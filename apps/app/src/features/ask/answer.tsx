@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, copyText, Icon, type IconName, Menu, Press, Spinner, Text, useSheetDismiss } from "@kit/ui";
+import { Button, Card, copyText, Icon, type IconName, Menu, Press, Spinner, Text, useSheetDismiss } from "@kit/ui";
 import type { AskCite, AskFace, AskRow } from "@shared/asks.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { clock, player, playing } from "@/features/play/player/store";
 import { atSec } from "../admin/fixes/part.ts";
+import { AiFace } from "./ai-face.tsx";
 import { type AskAt, askPath, dropAsk } from "./store.ts";
 
 export function Question({ text }: { text: string }) {
@@ -17,26 +18,6 @@ export function Question({ text }: { text: string }) {
       <Text bold style={{ color: c.textOnAccent }}>
         {text}
       </Text>
-    </View>
-  );
-}
-/** 頭像外面一圈金色，右下角紅底「AI」：一看就知道不是本人在回。 */
-export function AiFace({ face, size = 44 }: { face: AskFace | null; size?: number }) {
-  const { c, sz } = useTheme();
-  if (!face)
-    return (
-      <View style={{ width: sz(size), height: sz(size), borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
-        <Icon name="ph-sparkle-fill" size={size * 0.5} color={c.accentText} />
-      </View>
-    );
-  return (
-    <View>
-      <Avatar name={face.name} src={face.avatar} size={size} ring={c.gold} />
-      <View style={{ position: "absolute", right: -7, bottom: -3, backgroundColor: c.dangerFill, borderRadius: 99, borderWidth: 2, borderColor: c.surface, paddingHorizontal: 6 }}>
-        <Text fixed bold style={{ color: c.textOnAccent, fontSize: 12, lineHeight: 16 }}>
-          AI
-        </Text>
-      </View>
     </View>
   );
 }
@@ -62,21 +43,26 @@ const STEPS = [
   [10, () => "正在整理回答，大概再十幾秒…"],
   [30, () => "內容比較多，再等一下就好…"],
 ] as const;
-/** 等的時候說它在做什麼；離開這一頁也沒關係，回來就看得到。 */
-export function Waiting({ at, face, reads, since }: { at: AskAt; face: AskFace | null; reads: number; since: number }) {
-  const { c, sp } = useTheme();
+/** 等的時候說它在做什麼。 */
+export function useWaitSay(at: AskAt, reads: number, since: number): string {
   const [step, setStep] = useState(0);
   useEffect(() => {
     const timers = STEPS.map(([sec], i) => setTimeout(() => setStep(i), Math.max(0, since + sec * 1000 - Date.now())));
     return () => timers.forEach(clearTimeout);
   }, [since]);
+  return STEPS[step]![1](at, reads);
+}
+/** 離開這一頁也沒關係，回來就看得到。 */
+export function Waiting({ at, face, reads, since }: { at: AskAt; face: AskFace | null; reads: number; since: number }) {
+  const { c, sp } = useTheme();
+  const say = useWaitSay(at, reads, since);
   return (
     <Card gap={12}>
       <Who at={at} face={face} />
       <View aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
         <Spinner size={20} color={c.accent} />
         <Text tone="muted" style={{ flex: 1 }}>
-          {STEPS[step]![1](at, reads)}
+          {say}
         </Text>
       </View>
       <Text variant="caption" tone="muted">
@@ -135,7 +121,7 @@ export function Answer({ at, row, face, here, onAgain, bare }: AnswerProps) {
 
 /** 這一句正在播：播的是這一筆，而且還沒超過這一段太久。 */
 const live = (x: AskCite, on: boolean, key: string | undefined, now: number): boolean => on && key === `lesson:${x.lesson}` && x.sec !== null && now >= x.sec - 2 && now < x.sec + 45;
-function Cites({ row, person, one, here }: { row: AskRow; person: boolean; one: boolean; here?: string }) {
+export function Cites({ row, person, one, here }: { row: AskRow; person: boolean; one: boolean; here?: string }) {
   const { c, sp } = useTheme();
   return (
     <View style={{ backgroundColor: c.surfaceMuted, borderRadius: 14, paddingVertical: sp(8) }}>

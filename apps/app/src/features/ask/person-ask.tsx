@@ -4,14 +4,15 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
+import { go } from "@kit/layers";
 import { api, errorText, put, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Icon, lazyPart, Menu, Press, Text } from "@kit/ui";
+import { Button, Card, flashText, Icon, Menu, Press, Text } from "@kit/ui";
+import { askRoom } from "@shared/asks.ts";
 import { AskCard } from "./card.tsx";
 import { type AskAt, askPath, newTalk, sendAsk, useDesk } from "./store.ts";
 import { useBoard } from "./talk.tsx";
 
-const AskSheet = lazyPart(() => import("./sheet"));
 export type PersonAskProps = { /** 上台的人的編號。 */ personId: string; name: string };
 
 export default function PersonAsk({ personId, name }: PersonAskProps) {
@@ -20,7 +21,6 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
   const path = askPath(at);
   const { data: board } = useBoard(at);
   const { going, last } = useDesk(path);
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!board || (board.off && !board.own)) return null;
   const turn = async (off: boolean) => {
@@ -55,7 +55,7 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
         right={board.own ? <Menu label="問 AI 的設定" items={[{ icon: "eye-off-outline", label: "不要讓人問", sub: "大家問過的也會收起來，隨時可以再打開", onPress: () => void turn(true) }]} /> : null}
         end={
           link ? (
-            <Press label={link} onPress={() => setOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: sp(8) }}>
+            <Press label={link} href={askRoom(personId, true)} style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: sp(8) }}>
               <Text variant="callout" bold tone="accent">
                 {link}
               </Text>
@@ -64,13 +64,12 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
           ) : null
         }
         onSend={(question) => {
-          // 從這裡問的是新的話題；要接著聊，在面板裡最下面問。
+          // 從這裡問的是新的話題；要接著聊，在打開的聊天視窗最下面問。
           newTalk(path);
           void sendAsk(at, question, null);
-          setOpen(true);
+          go(askRoom(personId, true));
         }}
       />
-      {open ? <AskSheet at={at} onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }

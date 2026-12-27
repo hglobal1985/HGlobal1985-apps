@@ -12,28 +12,34 @@ import { CHAT_TEXT_MAX, type ChatReply } from "@shared/chat.ts";
 import { keepSoon, readKept } from "./keep.ts";
 import type { ChatColors } from "./look.ts";
 
+/** 問 AI 用同一條輸入列：字放在外面（關掉再回來還在）、字數不一樣、不能傳檔案；off＝現在不能問，原因寫在 note。 */
+export type AskLine = { text: string; change: (t: string) => void; max: number; hint: string; note: string; off: boolean; /** 按了也要有反應（還沒登入的帶他去登入）。 */ press?: () => void };
 export type ComposerHandle = { focus: () => void };
-export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus, plusOn }: { ref?: Ref<ComposerHandle>; room: string; colors: ChatColors; reply: ChatReply | null; onDropReply: () => void; onSend: (text: string) => void; onPlus: () => void; plusOn: boolean }) {
+export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus, plusOn, ask }: { ask?: AskLine; ref?: Ref<ComposerHandle>; room: string; colors: ChatColors; reply: ChatReply | null; onDropReply: () => void; onSend: (text: string) => void; onPlus: () => void; plusOn: boolean }) {
   const { sz, sp, c } = useTheme();
   const { desk, gutter } = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom, typing } = useVisible();
-  const [text, setText] = useState(() => readKept<string>(`draft:${room}`) ?? "");
+  const [own, setText] = useState(() => (ask ? "" : (readKept<string>(`draft:${room}`) ?? "")));
+  const text = ask?.text ?? own;
+  const max = ask?.max ?? CHAT_TEXT_MAX;
   const before = useRef("");
   const box = useRef<React.ComponentRef<typeof TextInput>>(null);
   const change = (t: string) => {
+    if (ask) return ask.change(t);
     setText(t);
     keepSoon(`draft:${room}`, () => t.trim() || null);
   };
-  const voice = useVoice({ onText: (t) => change((before.current + t).slice(0, CHAT_TEXT_MAX)) });
+  const voice = useVoice({ onText: (t) => change((before.current + t).slice(0, max)) });
   useEffect(() => {
     const api: ComposerHandle = { focus: () => box.current?.focus() };
     if (typeof ref === "function") ref(api);
     else if (ref) ref.current = api;
   }, [ref]);
-  const can = text.trim().length > 0;
+  const can = ask?.press ? true : text.trim().length > 0 && !ask?.off;
   const send = () => {
     if (!can) return;
+    if (ask?.press) return ask.press();
     voice.cancel();
     onSend(text.trimEnd());
     change("");
@@ -51,17 +57,23 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
           <IconButton icon="close" label="不回覆了" color={colors.hint} onPress={onDropReply} />
         </View>
       ) : null}
+      {ask?.note ? (
+        <Text variant="caption" center style={{ color: colors.text, paddingBottom: 4 }}>
+          {ask.note}
+        </Text>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
-        <IconButton icon={plusOn ? "close-circle" : "add-circle"} label={plusOn ? "收起" : "傳照片、影片、檔案"} size={30} color={plusOn ? colors.hint : c.accent} onPress={onPlus} />
+        <IconButton icon={plusOn ? "close-circle" : "add-circle"} label={plusOn ? "收起" : "傳照片、影片、檔案"} size={30} color={plusOn || ask ? colors.hint : c.accent} onPress={onPlus} />
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", borderRadius: 22, backgroundColor: colors.field, marginVertical: 2 }}>
           <GrowInput
             ref={box}
             aria-label="輸入訊息"
-            placeholder={voice.on ? "正在聽…" : "輸入訊息"}
+            placeholder={voice.on ? "正在聽…" : (ask?.hint ?? "輸入訊息")}
             placeholderTextColor={colors.hint}
             value={text}
             onChangeText={change}
-            maxLength={CHAT_TEXT_MAX}
+            maxLength={max}
+            editable={!ask?.off}
             enterKeyHint={desk ? "send" : "enter"}
             onKeyPress={(e: TextInputKeyPressEvent) => {
               // 電腦按 Enter 就送出、Shift＋Enter 換行；正在選注音的字時不算。
@@ -77,6 +89,7 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
             icon={voice.on ? "stop-circle" : "mic-outline"}
             label={voice.on ? "說完了" : "用說的"}
             color={voice.on ? chatMark.bad : colors.hint}
+            disabled={ask?.off}
             onPress={() => {
               before.current = text ? `${text.trimEnd()} ` : "";
               voice.toggle();

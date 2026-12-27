@@ -49,6 +49,10 @@ export type AskBoard = {
   items: AskRow[];
   next: string | null;
 };
+/** 聊天清單上的一列：我和「AI 某某」問過的（杜杜龍 2026-12-27）。text＝最後一次的回答，還沒好就是問題。 */
+export type AskTalk = { id: string; face: AskFace; text: string; at: string };
+/** 和「AI 某某」聊的那一頁。平常只有自己問過的；all＝從找課、個人頁按「問 AI」進來的，看得到大家問過的，才不會重複問。 */
+export const askRoom = (id: string, all = false): string => `/chat/ai/${encodeURIComponent(id)}${all ? "?all=1" : ""}`;
 /** 問完了：這一題，和今天還剩幾次。 */
 export type Asked = { row: AskRow; left: AiLeft };
 

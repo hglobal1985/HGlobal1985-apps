@@ -89,7 +89,9 @@ const STAND = 0.82;
 export const wideCard = (s: Shape): number => Math.max(76, s.cell.note + s.cell.size * 1.3 + 36);
 export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;
 /** 名稱下面有沒有小字（幾門課、訂閱、點閱）。 */
-export const hasNote = (t: MenuTile): boolean => !!(t.note || t.followed || t.follows || t.views);
+export const hasNote = (t: MenuTile): boolean => (t.who ? t.who.jobs.length > 0 : !!(t.note || t.followed || t.follows || t.views));
+/** 名稱一行放得下。人物的「已訂閱」和名字同一行，要一起算進去。 */
+export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => cell.one(t.who && t.followed ? `${t.title}已訂閱。` : t.title);
 /** 封面和名稱隔幾點。 */
 export const UNDER = 5;
 /** 獎章比大頭照低一點點，下面多留這幾點才不會壓到名字。 */
@@ -98,12 +100,12 @@ export const HANG = 8;
 export const coverOf = (s: Shape, tiles: readonly MenuTile[]): number => (tiles[0]?.kind === "person" ? s.cell.face + HANG : s.cell.cover);
 /** 這一區每一排從哪裡開始（最後一個是整塊多高）。一排裡的名稱都只有一行、都沒有小字，就不留那幾行的空位，上下才會緊密。 */
 export function rowTops(s: Shape, tiles: readonly MenuTile[]): number[] {
-  const { cols, name, note, down, one } = s.cell;
+  const { cols, name, note, down } = s.cell;
   const cover = coverOf(s, tiles);
   const tops = [0];
   for (let i = 0; i < tiles.length; i += cols) {
     const row = tiles.slice(i, i + cols);
-    tops.push(tops.at(-1)! + cover + UNDER + name * (row.every((t) => one(t.title)) ? 1 : 2) + (row.some(hasNote) ? note : 0) + down);
+    tops.push(tops.at(-1)! + cover + UNDER + name * (row.every((t) => oneLine(s.cell, t)) ? 1 : 2) + (row.some(hasNote) ? note : 0) + down);
   }
   return tops;
 }

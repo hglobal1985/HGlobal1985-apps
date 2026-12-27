@@ -47,8 +47,8 @@ export type BottomSheetProps = {
   beside?: { top: number; left: number; move: Follow };
 };
 
-const Dismiss = createContext<(then?: () => void) => void>(() => undefined);
-/** 面板裡面的按鈕要關掉面板：`const close = useSheetDismiss(); <Button onPress={() => close()} />`，會先滑下去。 */
+const Dismiss = createContext<(then?: () => void) => void>((then) => then?.());
+/** 面板裡面的按鈕要關掉面板：`const close = useSheetDismiss(); <Button onPress={() => close()} />`，會先滑下去。不在面板裡用就直接做。 */
 export const useSheetDismiss = (): ((then?: () => void) => void) => useContext(Dismiss);
 
 export function BottomSheet({ onClose, title, subtitle, right, children, footer, closeLabel = "關閉", tall, scroll = true, onExpand, beforeClose, bare, beside }: BottomSheetProps) {

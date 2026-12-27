@@ -10,8 +10,8 @@ import type { HeadKey } from "@shared/gate.ts";
 import { count } from "@shared/text.ts";
 import { type MenuTile, opens } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
-import { HANG, hasNote, UNDER } from "./menu-shape.ts";
-import { Jobs, StarFace } from "./star.tsx";
+import { HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
+import { Jobs, StarCover, StarFace } from "./star.tsx";
 import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
 
@@ -42,8 +42,8 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tag = useDayTag()(t.on, t.on);
   const inside = opens(t.kind);
-  // 人物：圓形，不裁到臉。
-  const face = t.kind === "person" ? Math.min(w, h) - (bare ? 6 : HANG) : 0;
+  // 人物：往下滑的那一區是圓形，不裁到臉；第一個畫面和其他區一樣是圓角矩形，才整齊（杜杜龍 2026-12-27）。
+  const face = t.kind === "person" && !bare ? Math.min(w, h) - HANG : 0;
   const calm = () => clearTimeout(soon.current);
   const open = (by: "finger" | "mouse") => peek({ tile: t, head, by });
   return (
@@ -70,7 +70,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
         onLongPress={(e) => open((e as unknown as { pointerType?: string }).pointerType === "mouse" ? "mouse" : "finger")}
       >
         {face ? (
-          <View style={{ height: h, alignItems: "center", justifyContent: bare ? "center" : "flex-start" }}>
+          <View style={{ height: h, alignItems: "center", justifyContent: "flex-start" }}>
             <View ref={cover} style={{ width: face, height: face, borderRadius: face, boxShadow: shadow.card }}>
               <StarFace name={t.title} pic={t.pic} who={t.who} size={face} />
               <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: face, overflow: "hidden", pointerEvents: "none" }}>
@@ -80,10 +80,16 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
           </View>
         ) : (
         <View ref={cover} style={{ borderRadius: bare ? 10 : radius.md, boxShadow: shadow.card }}>
+          {t.who && t.pic ? (
+            <StarCover pic={t.pic} who={t.who} w={w} h={h} radius={10}>
+              <Shine y={y} x={x} soft={false} />
+            </StarCover>
+          ) : (
           <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} when={bare || tag?.over ? null : tag}>
             {t.lock ? <Locked size={bare ? 11 : 14} /> : null}
             <Shine y={y} x={x} soft={t.logo} />
           </Cover>
+          )}
         </View>
         )}
         {bare ? null : <Words t={t} w={w} ink={c.text} />}
@@ -114,39 +120,56 @@ function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
   const { c, dark } = useTheme();
   const { shape } = useMenu();
   const { name, size: most, note } = shape.cell;
-  const size = fitBlock(t.title, w - 2, shape.cell.one(t.title) ? name : name * 2, most, Math.min(most, 11));
   const small = note / 1.45;
   // 訂閱一律用字寫（杜杜龍 2026-12-27：看不懂小鈴鐺）。
   const sub = t.followed ? "已訂閱" : t.follows ? `訂閱 ${count(t.follows)}` : "";
   const subbed = sub ? 7 + small * lineWidth(sub) + (t.followed ? 10 : 0) : 0;
-  // 傳統職業會輪流換、也會自己縮小：「已訂閱」一定放得下。
-  const room = t.who ? w : w - lineWidth(t.note) * (note / 1.35);
-  const follows = !!sub && room > subbed;
-  const views = !!t.views && room > (follows ? subbed : 0) + 10 + small * (1.1 + lineWidth(count(t.views)));
+  // 人物的「已訂閱」放在名字右邊：第二行只有傳統職業，長短不一也不會把它推來推去（杜杜龍 2026-12-27）。
+  const beside = t.who && t.followed ? subbed : 0;
+  const size = fitBlock(t.title, w - 2 - beside, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
+  const room = w - lineWidth(t.note) * (note / 1.35);
+  const follows = !!sub && !t.who && room > subbed;
+  const views = !!t.views && !t.who && room > (follows ? subbed : 0) + 10 + small * (1.1 + lineWidth(count(t.views)));
   return (
     <View style={{ marginTop: UNDER }}>
-      <Text fixed bold center lines={size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25 }, { textWrap: "balance" } as object]}>
-        {t.title}
-      </Text>
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 }}>
+        <Text fixed bold center lines={size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25, flexShrink: 1 }, { textWrap: "balance" } as object]}>
+          {t.title}
+        </Text>
+        {beside ? <Subbed text={sub} size={small} /> : null}
+      </View>
       {hasNote(t) ? (
         <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7, overflow: "hidden" }}>
           {t.who ? (
-            <Jobs center list={t.who.jobs} room={w - 2 - subbed} size={note / 1.35} />
+            <Jobs center list={t.who.jobs} room={w - 2} size={note / 1.35} />
           ) : t.note ? (
             <Text fixed lines={1} style={{ color: dark ? c.textMuted : c.text, opacity: dark ? 1 : 0.72, fontSize: note / 1.35, lineHeight: note, flexShrink: 1 }}>
               {t.note}
             </Text>
           ) : null}
           {follows ? (
-            <View style={t.followed ? { paddingHorizontal: 5, borderRadius: 999, backgroundColor: c.accentSoft } : undefined}>
-              <Text fixed lines={1} bold={t.followed} style={{ color: t.followed ? c.accentText : dark ? c.textMuted : c.text, opacity: dark || t.followed ? 1 : 0.72, fontSize: small, lineHeight: small * 1.35 }}>
+            t.followed ? (
+              <Subbed text={sub} size={small} />
+            ) : (
+              <Text fixed lines={1} style={{ color: dark ? c.textMuted : c.text, opacity: dark ? 1 : 0.72, fontSize: small, lineHeight: small * 1.35 }}>
                 {sub}
               </Text>
-            </View>
+            )
           ) : null}
           {views ? <Views n={t.views!} size={small} /> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+/** 「已訂閱」小標籤。 */
+function Subbed({ text, size }: { text: string; size: number }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ paddingHorizontal: 5, borderRadius: 999, backgroundColor: c.accentSoft, flexShrink: 0 }}>
+      <Text fixed lines={1} bold style={{ color: c.accentText, fontSize: size, lineHeight: size * 1.35 }}>
+        {text}
+      </Text>
     </View>
   );
 }
