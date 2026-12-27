@@ -29,8 +29,8 @@ const edit = (file, ...pairs) => {
 if (git("status", "--porcelain").trim()) throw new Error("還有沒提交的修改，先處理好再跑");
 
 // ── 一、文件 ──
-/** 還在用舊寫法的兩款 App、共用元件要看的規則：留在原地。 */
-const KEEP = new Set(["homework-app.md", "hglobal-join.md", "shared-ui.md"]);
+/** 留在原地的：兩款還在用舊寫法的 App、共用元件的規則，和新網站現在照著做的（佈景主題、帳號九條）。 */
+const KEEP = new Set(["homework-app.md", "hglobal-join.md", "shared-ui.md", "skins.md", "accounts.md", "README.md"]);
 const gone = readdirSync("docs/rules").filter((f) => !KEEP.has(f));
 for (const f of gone) move(`docs/rules/${f}`, `docs/old-rules/${f}`);
 for (const f of ["v2-handoff.md", "session-handoff.md"]) move(`docs/${f}`, `docs/old-rules/${f}`);
@@ -105,9 +105,9 @@ edit("eslint.config.mjs", [/ \/\/ 直接放進網頁的小程式（短影音第�
 edit(".github/workflows/checks.yml", [/ {6}- run: [^\n]*@learn\/(?:mobile|launch)\n/g, ""], ["      - run: npm run lint\n", "      - run: npm run check:new\n      - run: npm run build -w @hg/app\n      - run: npm run lint\n"]);
 
 // ── 四、說明文字裡的位置跟著改 ──
-// 網頁直接下載的檔（public）和已經套用的資料庫檔不動：繳作業打包出來要和原本一模一樣
+// 網頁直接下載的檔（public）和已經套用的資料庫檔不動：繳作業打包出來要和原本一模一樣。短影音舞台（apps/app/stage）也不動：播放核心是封存的，差一個字就不給過
 const names = new RegExp(`docs/rules/(?=(?:${gone.map((f) => f.replace(".md", "")).join("|")})\\.md)`, "g");
-const files = git("-c", "core.quotepath=false", "ls-files").split("\n").filter((f) => /\.(md|tsx?|m?js|cjs|sql|sh|py)$/.test(f) && !/^docs\/old-rules\/|\/public\/|\/(old-site|old-chat)\/|\/migrations[^/]*\/|tools\/move\/retire\.mjs/.test(f));
+const files = git("-c", "core.quotepath=false", "ls-files").split("\n").filter((f) => /\.(md|tsx?|m?js|cjs|sql|sh|py)$/.test(f) && !/^docs\/old-rules\/|^apps\/app\/stage\/|\/public\/|\/(old-site|old-chat)\/|\/migrations[^/]*\/|tools\/move\/retire\.mjs/.test(f));
 for (const f of files) {
   const text = readFileSync(f, "utf8");
   const next = text.replace(names, "docs/old-rules/").replaceAll("docs/session-handoff.md", "docs/old-rules/session-handoff.md").replaceAll("docs/v2-handoff.md", "docs/old-rules/v2-handoff.md");
