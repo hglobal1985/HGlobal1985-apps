@@ -1,9 +1,9 @@
 /** 新增清單：網址即時預覽、還沒建立的新系列、Google 雲端的網址。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { googleExport, googleFile, lookAt, newSeries, readNewSeries, slugWhy, type UrlInfo } from "../src/index.ts";
+import { googleExport, googleFile, lookAt, newSeries, readNewSeries, slugWhy, typing, type UrlInfo } from "../src/index.ts";
 
-const info = (more: Partial<UrlInfo> = {}): UrlInfo => ({ center: null, series: { slug: "night", auto: "3", used: ["2026", "new-001"] }, plain: null, slugWhy: "", ...more });
+const info = (more: Partial<UrlInfo> = {}): UrlInfo => ({ center: null, series: { slug: "night", auto: "3", used: ["2026", "new-001"] }, plain: "/course/88", fresh: false, asked: "s-night", slugWhy: "", ...more });
 
 test("網址打一個字就看得到完整的；用過的、不能用的馬上說", () => {
   assert.deepEqual([lookAt("", info()).main, lookAt("", info()).tone], ["/night/3", "auto"]);
@@ -12,8 +12,19 @@ test("網址打一個字就看得到完整的；用過的、不能用的馬上�
   assert.equal(lookAt("new-1", info()).tone, "bad", "補零和沒補零是同一個網址");
   assert.equal(lookAt("黃金", info()).tone, "bad");
   assert.deepEqual([lookAt("gold", info({ center: { name: "示範一中心", path: "/013/5" } })).main, lookAt("gold", info({ center: { name: "示範一中心", path: "/013/5" } })).also], ["/013/5", "/night/gold"]);
-  assert.deepEqual([lookAt("gold", info({ series: null, plain: "/course/88" })).main, lookAt("gold", info({ series: null })).tone], ["/course/88", "off"]);
-  assert.equal(lookAt("", info({ series: null })).main, null);
+  assert.deepEqual([lookAt("gold", info({ series: null })).main, lookAt("gold", info({ series: null })).tone], ["/course/88", "off"]);
+  assert.deepEqual([lookAt("", info({ series: null })).main, /確定/.test(lookAt("", info({ fresh: true })).say)], ["/course/88", true]);
+  assert.equal(lookAt("gold", info({ slugWhy: "已經有人用了，請換一個" })).tone, "bad");
+});
+test("新系列的前段一邊打、網址一邊變，不等伺服器", () => {
+  const none = info({ series: null, fresh: true });
+  const see = (slug: string, own = "") => lookAt(own, typing(none, newSeries("檔案下載", slug)));
+  assert.deepEqual([see("").main, see("f").tone, see("handout").main, see("handout", "gold").main], ["/course/88", "bad", "/handout/1", "/handout/gold"]);
+  assert.match(see("", "gold").say, /前段/);
+  const taken = info({ series: null, asked: newSeries("新", "night"), slugWhy: "已經有人用了，請換一個" });
+  assert.equal(lookAt("", typing(taken, newSeries("新", "night"))).tone, "bad", "伺服器說有人用了，要留著");
+  assert.equal(typing(info(), "s-night").series?.slug, "night", "現有的系列照伺服器給的");
+  assert.equal(lookAt("", typing(taken, newSeries("新", "night2"))).tone, "auto", "改掉以後先當成可以用，伺服器再確認");
 });
 test("還沒建立的新系列：寫得進去也讀得回來；一般編號不會被當成新的", () => {
   assert.deepEqual(readNewSeries(newSeries("  白金 / 下載 專區 ", "Gold")), { name: "白金 / 下載 專區", slug: "gold" });

@@ -14,7 +14,7 @@ import { Many } from "./many.tsx";
 import { Group, Hint, useOptions } from "./parts.tsx";
 import { OwnFiles } from "./own-files.tsx";
 import { stale } from "./publish.ts";
-import { UrlLive } from "./url-live.tsx";
+import { UrlFields } from "./url-live.tsx";
 
 const HQ = "寰宇總部";
 export function CourseMore() {
@@ -30,11 +30,8 @@ export function CourseMore() {
     <>
       <Many title="主辦單位" why={why} hint={hosts.error} picked={x.hosts.map((h) => ({ key: h.unit ?? h.name, label: h.name }))} options={units.map((u) => ({ key: u.id, label: u.name }))} onChange={(l) => desk.field("hosts", l.map((o) => x.hosts.find((h) => (h.unit ?? h.name) === o.key) ?? { unit: o.key, name: o.label }))} />
       {can.all || x.guidance ? <SwitchRow label={`由${x.guidance || HQ}指導`} sub="報名由總部審核；網址不放在中心底下" value={!!x.guidance} onChange={(on) => desk.field("guidance", on ? HQ : "")} why={guidance.why ?? (can.all ? undefined : "只有總部可以改")} /> : null}
-      <Group title="網址" hint={url.why}>
-        {can.owner ? <Field value={x.url} onChange={(v) => desk.field("url", v.trim().toLowerCase())} max={60} error={url.error} placeholder="網址最後一段，空白＝自動" hint="改了以後，舊網址照樣打得開" /> : null}
-        <UrlLive />
-      </Group>
-      <SwitchRow label="也放進課程檔案下載" sub="檔案下載專區會多一個和這張卡同名的資料夾，裡面是這張卡全部的檔案；誰打得開照這張卡的設定，這裡改了那裡跟著變" value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
+      <UrlFields owner={can.owner} why={url.why} error={url.error} />
+      <SwitchRow label="也放進課程檔案下載" sub={`同一批檔案多一個入口：會員在「找課 › 課程檔案下載」也會看到「${x.title.trim() || "這張卡的名稱"}」這個資料夾，不用先知道是哪一張卡。檔案只有一份，不多佔空間；誰打得開跟著這張卡`} value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
       <OwnFiles />
       <Field label="系列清單上要去掉的字" value={x.sheetStrip} onChange={(v) => desk.field("sheetStrip", v)} max={LIMITS.strip} placeholder="例如：寰宇、直播回放" hint="好幾個用「、」分開；只影響系列頁那張清單怎麼寫" disabled={!!status.why && !can.course} />
       {can.owner && x.series ? <SwitchRow label="在系列頁藏起來" sub="有網址的人還是看得到" value={x.seriesHidden} onChange={(v) => desk.field("seriesHidden", v)} /> : null}

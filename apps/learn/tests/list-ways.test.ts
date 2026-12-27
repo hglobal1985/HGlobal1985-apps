@@ -81,6 +81,10 @@ test("網址預覽：和發布後真的一樣；同系列用過的都列出來�
   assert.ok(!mine.series!.used.includes("2026"), "自己的不算別人用過");
   assert.deepEqual((await ask(`series=${encodeURIComponent(newSeries("新", "gold"))}`)).series, { slug: "gold", auto: "1", used: [] });
   assert.match((await ask(`series=${encodeURIComponent(newSeries("新", "night"))}`)).slugWhy, /有人用/);
+  const plain = await ask("title=y");
+  assert.equal(plain.fresh, true);
+  const next = await create(s, (d) => void (d.course.title = "y"));
+  assert.equal(next.body.course.path, plain.series ? `/${plain.series.slug}/${plain.series.auto}` : plain.plain, "沒有系列的：預估的號碼就是發布後的");
   const center = await ask("series=s-night&unit=u1");
   assert.match(center.center!.path, /^\/\w+\/\d+$/);
   assert.equal((await w.as("consumer").get("/studio/urls?id=c-night")).status, 403);

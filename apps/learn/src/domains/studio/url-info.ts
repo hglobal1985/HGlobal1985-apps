@@ -1,6 +1,7 @@
 /** GET /studio/urls：編輯時網址打一個字就看得到完整網址要用的資料。算法和發布時同一支（planUrls），看到的就是發布後的。 */
 import { type UrlInfo, blankDoc, readNewSeries, slugWhy } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
+import { row } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { slugKey } from "../catalog/load.ts";
 import { deskOf } from "./rules.ts";
@@ -23,7 +24,9 @@ export async function urlInfo(c: Ctx): Promise<UrlInfo> {
   return {
     center: host && plan.urlName ? { name: d.units.find((u) => u.id === unit)?.name ?? "", path: `/${host}/${plan.urlName}` } : null,
     series: slug && !why ? (born ? { slug, auto: autoName("number", new Set(), starts, title), used: [] } : { slug, auto: plan.matUrl!, used: [...taken(cat, series, id)] }) : null,
-    plain: course ? `/course/${course.no}` : null,
+    plain: `/course/${course ? course.no : ((await row<{ n: number | null }>(c.db, "SELECT MAX(no) n FROM courses"))?.n ?? 0) + 1}`,
+    fresh: !course,
+    asked: series,
     slugWhy: why,
   };
 }
