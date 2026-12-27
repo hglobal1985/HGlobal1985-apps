@@ -22,6 +22,8 @@ export type Boot = {
   look?: string;
   /** 正在看預覽版（還沒上線的）：畫面最上面要有一條可以離開的橫幅。 */
   preview?: PreviewInfo;
+  /** 只給超級管理員：有一個還沒上線的預覽版，他現在看的是正式版。畫面最上面提醒一條，按了就進去。 */
+  fresh?: { id: string; note: string };
 };
 declare global {
   interface Window {

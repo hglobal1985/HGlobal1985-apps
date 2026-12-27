@@ -13,7 +13,7 @@ import { holdIt } from "./hold.ts";
 import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
 import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./jobs.ts";
 import { logError, saveError } from "./log.ts";
-import { previewOf, switching } from "./preview.ts";
+import { previewNow, previewOf, said, switching } from "./preview.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
 import { knowSelf } from "./self.ts";
 import { loadSession } from "./session.ts";
@@ -148,7 +148,8 @@ export class App {
       );
     const [front, festivals, look] = await Promise.all([this.front(c), c.settings("festivals"), this.o.look?.(c), take(firstData(path, search))]);
     const preview = previewOf(c);
-    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}) };
+    const pre = !preview && isSuper(c.viewer) && !c.viewer?.viewAs ? await previewNow(c.env) : null;
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}), ...(pre ? { fresh: { id: pre.id, note: said(pre.note) } } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

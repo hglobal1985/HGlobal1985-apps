@@ -228,6 +228,10 @@ test("預覽版：進去、出來；只有帶記號的人看得到橫幅；換�
   await w.env.SHARED.put("learn:preview", JSON.stringify({ id: "p1", sha: "c", branch: "試", note: "新的", at: ago(9) }));
   assert.equal((await w.as("guest").raw("/preview")).status, 302);
   assert.match((await w.as("guest").raw("/preview/off")).headers.get("set-cookie") ?? "", /Max-Age=0/);
+  // 有新的預覽版：只提醒超級管理員；用別人的身分看畫面時不提。
+  const told = async (who: string) => (await w.as(who).get("/boot?path=/")).body.fresh;
+  assert.deepEqual(await told("super"), { id: "p1", note: "新的" });
+  for (const who of ["secretary", "partner", "guest"]) assert.equal(await told(who), undefined, who);
   const cookie = `${w.as("partner").token ? `__Host-learn=${w.as("partner").token}; ` : ""}hg_preview=1`;
   const on = { cookie };
   const stop = await w.as("partner").post("/speed", { list: [] }, on);
