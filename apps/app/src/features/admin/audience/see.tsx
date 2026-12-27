@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Field, Fold, FormBlock, Icon, lazyPart, Press, Switch, SwitchRow, Text } from "@kit/ui";
 import { bandOn, isNewBand, topicVideos, type BookBand } from "@shared/audience.ts";
-import { HEADS, HEAD_LABEL, type CourseHead } from "@shared/gate.ts";
+import { COURSE_HEADS, HEAD_LABEL, type CourseHead } from "@shared/gate.ts";
 import { KIND_LABEL } from "@shared/member.ts";
 import { norm } from "@shared/text.ts";
 import type { Topic } from "@shared/topics.ts";
@@ -32,9 +32,9 @@ function Heads(p: Part) {
   const rule = p.doc.audience[p.kind];
   const n = (h: string) => p.book.courses.filter((c) => c.head === h).length;
   return (
-    <FormBlock title="找課的每一區" hint="上架的課每個人在找課都看得到標題和封面，這一頁決定的是能不能打開來看。關掉的那一區，找課不會出現，裡面的課也都打不開。相簿還要在「找課的標題列」打開才會出現。">
+    <FormBlock title="課程的三區" hint="找課的每一區、裡面有什麼，每個人看到的都一樣；這一頁決定的是能不能打開來看。關掉的那一區，裡面的課照樣列出來，但是打不開。">
       <View>
-        {HEADS.map((h) => (
+        {COURSE_HEADS.map((h) => (
           <SwitchRow key={h} label={HEAD_LABEL[h]} sub={n(h) ? `${n(h)} 堂課` : undefined} value={rule.heads[h]} onChange={(v) => editRule(p, (r) => ({ heads: { ...r.heads, [h]: v } }))} />
         ))}
       </View>

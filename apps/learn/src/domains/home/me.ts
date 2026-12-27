@@ -5,7 +5,7 @@ import { many, rows, st } from "../../kernel/db.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import {
   type HistoryItem, type LikedItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
-  HEAD_LABEL, isSuper, kindOf, meWho, streakOf, tileKey, twDay,
+  meWho, streakOf, tileKey, twDay,
 } from "../../shared.ts";
 import { lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
@@ -38,13 +38,12 @@ export async function mePage(c: Ctx): Promise<MePage> {
 }
 /** 這個人不能用的那幾格，為什麼。 */
 async function offOf(c: Ctx, me: Viewer): Promise<MePage["off"]> {
-  const [audience, rank, owner] = await Promise.all([
-    c.settings("audience"), c.settings("rank"),
+  const [rank, owner] = await Promise.all([
+    c.settings("rank"),
     // 會員中心一時沒回答：先照平常顯示，打開那一頁會再看一次。
     ownerOf(c, me.id).catch((e: unknown) => (e instanceof RosterDown ? null : Promise.reject(e))),
   ]);
   return {
-    ...(!isSuper(me) && !audience[kindOf(me)].heads.cloud ? { channel: `${HEAD_LABEL.cloud}目前沒有開放給你的身分` } : {}),
     ...(rank.on ? {} : { rank: "排行榜目前沒有開放" }),
     ...(owner && !owner.can ? { space: `我的雲端要${owner.minRank}以上才能用` } : {}),
   };

@@ -37,10 +37,10 @@ function countFolders(s: Shelf, items: readonly Item[]): Map<string, number> {
   for (const x of items) for (const f of above.get(x.folder) ?? []) n.set(f, (n.get(f) ?? 0) + 1);
   return n;
 }
-/** 空的資料夾只有可以整理的人看得到；設成別人看不到的也一樣。 */
-function foldersFor(s: Shelf, look: Looks & { eyes: { can: (x: Shelf["folders"][number]) => boolean }; edit: boolean }, items: readonly Item[]) {
+/** 空的資料夾、設成只有管理員的，只有可以整理的人看得到。 */
+function foldersFor(s: Shelf, look: Looks & { eyes: { listed: (x: Shelf["folders"][number]) => boolean }; edit: boolean }, items: readonly Item[]) {
   const n = countFolders(s, items);
-  return s.folders.filter((f) => look.edit || (look.eyes.can(f) && n.has(f.id))).map((f) => toFolder(f, n.get(f.id)));
+  return s.folders.filter((f) => look.edit || (look.eyes.listed(f) && n.has(f.id))).map((f) => toFolder(f, n.get(f.id)));
 }
 
 /** 清單變成的資料夾：只列他看得到裡面至少一個的。 */
@@ -103,7 +103,7 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   const ofList = dir.startsWith("c:") ? (s.cat.courses.get(dir.slice(2)) ?? notFound("這個資料夾")) : undefined;
   if (ofList && !ofList.inDepot) return notFound("這個資料夾");
   const folder = dir && !ofList ? (s.folders.find((f) => f.id === dir) ?? notFound("這個資料夾")) : undefined;
-  if (folder && !look.edit && !look.eyes.can(folder)) return notFound("這個資料夾");
+  if (folder && !look.edit && !look.eyes.listed(folder)) return notFound("這個資料夾");
   let list = s.items.filter((x) => look(x) && (!tag || x.tags.has(tag.no)) && (key !== LOOSE || !x.tags.size));
   // 打開資料夾只看這一層的；在資料夾裡搜尋時，底下每一層都找。
   if (folder) list = list.filter((x) => (q ? pathTo(s.folders, x.folder).some((f) => f.id === folder.id) : x.folder === folder.id));

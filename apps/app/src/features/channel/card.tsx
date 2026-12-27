@@ -39,11 +39,11 @@ export const BigCard = memo(function BigCard({ card: x, w, acts }: { card: Chann
   return (
     <View ref={box} collapsable={false} style={{ flex: 1, minWidth: 0 }}>
       <Press squeeze="row" label={`${fileKind(x.kind).label}：${x.name}`} href={filePath(x.id)} onPress={() => opened(x)} style={{ borderRadius: 14, overflow: "hidden" }}>
-        <Pic card={x} w={w} ratio={16 / 9}>
+        <Pic card={x} w={w} ratio={x.lock ? 16 / 5 : 16 / 9}>
           {on ? <Preview card={x} sound={sound} /> : null}
         </Pic>
       </Press>
-      {x.seconds > 0 ? <Long sec={x.seconds} at={{ right: 8, top: (w * 9) / 16 - 32 }} /> : null}
+      {x.seconds > 0 && !x.lock ? <Long sec={x.seconds} at={{ right: 8, top: (w * 9) / 16 - 32 }} /> : null}
       {on ? (
         <View style={{ position: "absolute", top: 6, right: 6, borderRadius: 99, backgroundColor: "rgba(0,0,0,.55)" }}>
           <IconButton icon={sound ? "volume-high" : "volume-mute"} label={sound ? "關聲音" : "開聲音"} color="white" onPress={() => setLoud(!sound)} />
@@ -58,14 +58,21 @@ export const BigCard = memo(function BigCard({ card: x, w, acts }: { card: Chann
           <Text variant="caption" tone="muted" lines={1}>
             {[x.who.name, x.views ? `${count(x.views)} 次` : "", agoText(x.at)].filter(Boolean).join("・")}
           </Text>
+          {x.lock ? (
+            <Text variant="caption" tone="warning">
+              {x.lock}
+            </Text>
+          ) : null}
         </Press>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
+      {x.lock ? null : (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
         <Num icon={liked ? "thumbs-up" : "thumbs-up-outline"} n={x.likes} label={liked ? "收回讚" : "按讚"} on={liked} color={liked ? c.accentText : c.textMuted} onPress={() => acts.onLike(x, !liked)} />
         <Num icon="chatbubble-outline" n={x.comments} label="看留言" color={c.textMuted} onPress={() => acts.onTalk(x)} />
         <AddButton what={{ kind: "file", id: x.id }} title={x.name} />
         <IconButton icon={shareIcon()} label={`分享「${x.name}」`} onPress={() => acts.onShare(x)} />
-      </View>
+        </View>
+      )}
     </View>
   );
 });
@@ -97,7 +104,7 @@ function Pic({ card: x, w, ratio, tall, children }: { card: ChannelCard; w: numb
   if (!x.image)
     return (
       <View style={{ aspectRatio: ratio, alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: c.surfaceMuted, padding: 16 }}>
-        <Icon name={icon} size={52} color={tint(color)} fixed />
+        <Icon name={x.lock ? "lock-closed" : icon} size={x.lock ? 34 : 52} color={x.lock ? c.textMuted : tint(color)} fixed />
         <Text tone="muted">{fileKind(x.kind).label}</Text>
         {children}
       </View>

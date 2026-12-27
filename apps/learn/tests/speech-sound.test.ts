@@ -227,6 +227,12 @@ test("開關和上限：總開關關掉就不拿；「先拿好」關掉只拿�
   await few.sound();
   assert.ok(few.asked.includes(few.video("l-n2")));
 
+  const free = await soundWorld(["l-n1", "l-n2"], { rules: { aheadDay: 0, gapiDay: 0, gapiMonth: 0, catcherDay: 0, mp36Month: 0 } });
+  const open = (await free.board()).pull;
+  assert.deepEqual([open.held, open.left, open.perDay, open.days], ["", null, 0, 0], "0＝不限制：照樣拿，不寫剩幾次");
+  await free.sound();
+  assert.equal(free.asked.length, 2);
+
   const held = await soundWorld(["l-n1"]);
   let paused = true;
   held.env.GUARD = { paused: async () => (paused ? { at: 1, reason: "這個月快用完了" } : null) } as never;

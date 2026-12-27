@@ -11,7 +11,7 @@ import { coverOf, lessonPic, secondsOf } from "../catalog/cards.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
 import { rawUrl } from "../locker/raw.ts";
 import { allOf, FILES, type FileRow, type FolderRow, thumbOf } from "../locker/rows.ts";
-import { type Eyes, eyesOf, mayEdit, ruleOf } from "../locker/see.ts";
+import { type Eyes, eyesOf, lockText, mayEdit } from "../locker/see.ts";
 import { lessonPath } from "../social/talk.ts";
 import { TAGS, type TagBook, type TagRow, tagBook } from "./tags.ts";
 
@@ -120,17 +120,17 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
   const ask: DepotFile["lock"] = c.unknown ? { why: "busy", text: GATE_TEXT.busy } : { why: "login", text: "登入就可以打開這個檔案" };
   const look = (x: Item): Look | null => {
     if (x.own) {
-      if (eyes.can(x.own)) return {};
-      // 給全部會員看的，訪客也看得到有這個檔案，登入就能打開。
-      return !c.viewer && x.own.level === "custom" && ruleOf(x.own).members ? { lock: ask } : null;
+      // 打不開的也列出來、寫原因；只有管理員看得到的不列。
+      const text = lockText(c, eyes, x.own);
+      return !text ? {} : eyes.listed(x.own) ? { lock: { why: eyes.unsure ? "busy" : c.viewer ? "level" : "login", text } } : null;
     }
     let shut: Look | null = null;
     for (const use of x.uses) {
       const gate = g.lesson(use.l);
       // 教材的檔案都要登入才打得開（下載要記名）。
       if (gate.open) return c.viewer ? { use } : { use, lock: ask };
-      // 特地放進來的清單：打不開的人也看得到有這些檔案，寫原因。
-      if (gate.see && (use.l.course.inDepot || g.fits(use.l.course))) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
+      // 打不開的人也看得到有這些檔案，寫原因（杜杜龍 2026-12-27：每個人看到的清單一樣）。
+      if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
     return shut;
   };

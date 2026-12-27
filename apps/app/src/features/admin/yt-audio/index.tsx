@@ -25,8 +25,8 @@ export default function YtAudio() {
                   onChange={(only) => set({ only })}
                 />
               </FormBlock>
-              <FormBlock title="最多用幾次" hint="停在免費的次數以內，就不會被收費。調到 0 就是不限制。">
-                <Stepper label="先把聲音拿好，一天" value={v.aheadDay} min={1} max={1000} step={5} say={(n) => `${n} 次`} hint="下面每一款加起來最多用幾次；剛按了優先轉、再試的不算在內。" onChange={(aheadDay) => set({ aheadDay })} />
+              <FormBlock title="最多用幾次" hint="停在免費的次數以內，就不會被收費。調到 0 就是不限制；RapidAPI 說次數用完了，一樣會自己停。">
+                <Stepper label="先把聲音拿好，一天" value={v.aheadDay} min={0} max={1000} step={5} say={times} hint="下面每一款加起來最多用幾次；不限制就照每一款自己的次數；剛按了優先轉、再試的不算在內。" onChange={(aheadDay) => set({ aheadDay })} />
                 <Stepper label={`${YT_WAYS.catcher}，一天`} value={v.catcherDay} min={0} max={1000} step={5} say={times} onChange={(catcherDay) => set({ catcherDay })} />
                 <Stepper label={`${YT_WAYS.mp36}，一個月`} value={v.mp36Month} min={0} max={100_000} step={50} say={(n) => (n ? `${n} 點` : "不限制")} hint="照影片長度算：越長的影片用掉越多點。" onChange={(mp36Month) => set({ mp36Month })} />
                 <Stepper label={`${YT_WAYS.gapi}，一天`} value={v.gapiDay} min={0} max={1000} step={5} say={times} onChange={(gapiDay) => set({ gapiDay })} />

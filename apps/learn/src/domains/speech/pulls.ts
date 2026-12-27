@@ -28,7 +28,7 @@ const DAILY = "今天「先拿好」的次數用完了，明天自動接著拿�
 type Door = { ways: YtWayState[]; /** 現在完全不能拿的原因。 */ stop: string; /** 只拿有人在等的，為什麼。 */ only: string; /** 「先拿好」今天還剩幾次。 */ left: number };
 async function doorNow(b: Base): Promise<Door> {
   const [set, ways] = await Promise.all([b.settings("ytAudio"), waysNow(b)]);
-  const left = Math.max(0, set.aheadDay - ways.reduce((n, w) => n + w.today, 0));
+  const left = !set.aheadDay ? Infinity : Math.max(0, set.aheadDay - ways.reduce((n, w) => n + w.today, 0));
   return { ways, stop: set.on ? (resting(ways)?.why ?? "") : OFF, only: !set.ahead ? LATE : left ? "" : DAILY, left: set.ahead ? left : 0 };
 }
 /** 現在可以拿的，照順序。 */
@@ -100,15 +100,16 @@ export async function pullBoard(b: Base): Promise<{ pull: YtPull; bad: YtBad[]; 
   const able = usable(door.ways);
   // 沒有在「先拿好」的時候不算還要多久：那時候一天幾支，要看有幾支輪到轉文字。
   const ahead = set.on && set.ahead;
-  const perDay = ahead ? Math.min(able.reduce((s, w) => s + dayPace(w), 0), set.aheadDay) : 0;
+  const perDay = ahead ? Math.min(able.reduce((s, w) => s + dayPace(w), 0), set.aheadDay || Infinity) : 0;
   const left = ahead ? Math.min(able.reduce((s, w) => s + leftNow(w), 0), door.left) : null;
   const rest = n.all - n.have - n.bad;
   const pull: YtPull = {
     have: n.have, all: n.all, later: n.later, bad: n.bad,
     now: going ? { title: nameOf(going.video), stage: going.stage || "正在拿影片的聲音" } : null,
-    left,
-    perDay: Math.round(perDay * 10) / 10,
-    days: rest > 0 && perDay > 0 ? Math.ceil(rest / perDay) : 0,
+    // 全部都不限：說不出還剩幾次、還要幾天，就不寫。
+    left: left === Infinity ? null : left,
+    perDay: perDay === Infinity ? 0 : Math.round(perDay * 10) / 10,
+    days: rest > 0 && perDay > 0 && perDay < Infinity ? Math.ceil(rest / perDay) : 0,
     held: held ? "用量保全正在暫停背景工作，恢復後會自動接著拿" : door.stop || (rest > 0 ? door.only : ""),
   };
   const bad = n.gone.map((p): YtBad => ({ video: p.video, title: nameOf(p.video), path: pathOf(by.get(`yt:${p.video}`)?.[0]), note: sayError(p.note), tries: p.tries, at: p.at }));

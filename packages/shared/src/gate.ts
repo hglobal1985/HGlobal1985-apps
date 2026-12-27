@@ -20,11 +20,13 @@ export const HEAD_LABEL: Record<HeadKey, string> = {
   recipes: "食譜",
   albums: "相簿",
 };
-/** 課程只會放在這三列（中心主辦的課看它自己的系列；「教育中心」那一列只管找課、首頁出不出現中心卡）。 */
-export type CourseHead = "courses" | "amway" | "brands";
+/** 課程只會放在這三區（中心主辦的課看它自己的系列）。每一種身分的開關也只有這三個：八區每個人都看得到（杜杜龍 2026-12-27），開關決定裡面的課打不打得開。 */
+export const COURSE_HEADS = ["courses", "amway", "brands"] as const satisfies readonly HeadKey[];
+export type CourseHead = (typeof COURSE_HEADS)[number];
 
 /** 一種身分看得到什麼。 */
 export type AudienceRule = {
+  /** 只有 COURSE_HEADS 那三區有作用；其他幾區每個人都看得到。 */
   heads: Record<HeadKey, boolean>;
   /** `series:編號`、`brand:編號` → 看不看得到。沒寫過＝新的，只有事業經營者看得到。 */
   bands: Record<string, boolean>;
@@ -39,11 +41,11 @@ export type Audience = Record<MemberKind, AudienceRule>;
 
 const all = <K extends string>(keys: readonly K[], v: boolean): Record<K, boolean> => Object.fromEntries(keys.map((k) => [k, v])) as Record<K, boolean>;
 export const openRule = (): AudienceRule => ({ heads: all(HEADS, true), bands: {}, topics: {}, extra: [], deny: [] });
-/** 還沒設定過時用的：事業經營者全部；其他兩種看不到只給夥伴用的那幾區，系列與品牌一律先關著。 */
+/** 還沒設定過時用的：事業經營者全部；其他兩種的系列與品牌一律先關著。 */
 export const DEFAULT_AUDIENCE: Audience = {
   partner: openRule(),
-  consumer: { ...openRule(), heads: { ...all(HEADS, true), centers: false } },
-  outsider: { ...openRule(), heads: { ...all(HEADS, true), centers: false, cloud: false } },
+  consumer: openRule(),
+  outsider: openRule(),
 };
 
 /** 整理後台送來的設定：缺的補預設、認不得的丟掉。 */

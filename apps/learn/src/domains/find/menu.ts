@@ -1,6 +1,5 @@
 /** 找課每一區右邊的封面。課程、品牌、中心在 heads.ts；這裡是另外幾區，一樣有封面、一樣在原地打開（杜杜龍 2026-12-27：每一區做法完全一樣）。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { tilesOf } from "../../kernel/tiles.ts";
 import { type BigTile, type MenuTile, dayText } from "../../shared.ts";
 import { groupsOf, myFolders } from "../albums/book.ts";
 import type { Course } from "../catalog/index.ts";
@@ -42,16 +41,9 @@ async function soon(c: Ctx, what: string, ask: () => Promise<MenuTile[]>): Promi
   c.after(work, `找課的${what}`);
   return [];
 }
-/** 會員最新分享、這個人看得到的檔案。 */
+/** 會員最新分享的檔案：每個人看到的一樣，打不開的加鎖、寫原因。 */
 export const cloudMenu = (c: Ctx): Promise<MenuTile[]> =>
-  soon(c, "LINE頻道", async () => {
-    const ids = await newestFiles(c, CLOUD);
-    const by = await tilesOf(c, ids.map((id) => ({ kind: "file" as const, id })));
-    return ids.flatMap((id): MenuTile[] => {
-      const t = by.get(`file:${id}`);
-      return t ? [{ kind: "file", id: t.id, path: t.path, title: t.title, pic: t.pic, logo: false, tint: t.tint, on: t.on, note: t.sub }] : [];
-    });
-  });
+  soon(c, "LINE頻道", async () => (await newestFiles(c, CLOUD)).map((t) => ({ kind: "file", id: t.id, path: t.path, title: t.title, pic: t.pic, logo: false, tint: t.tint, on: t.on, note: t.sub, ...(t.gate ? { lock: t.gate.text } : {}) })));
 /** 寰宇明星：上台分享過的寰宇夥伴，圓形的照片、疊獎章，下面寫傳統職業（杜杜龍 2026-12-27：獎銜不寫字）。 */
 /** mine＝我訂閱了哪些（「種類:編號」）。 */
 export const peopleMenu = (c: Ctx, mine: ReadonlySet<string>): Promise<MenuTile[]> =>

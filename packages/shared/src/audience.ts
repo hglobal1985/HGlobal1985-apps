@@ -4,7 +4,7 @@
  * 誰看得到的規則本身在 gate.ts，短影音的比例在 topics.ts，這裡不可以另外寫一套。
  */
 import type { Pic } from "./content.ts";
-import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, fits, reelAllows } from "./gate.ts";
+import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, COURSE_HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, fits, reelAllows } from "./gate.ts";
 import { whyAudience } from "./gate-why.ts";
 import { KINDS, KIND_LABEL, type MemberKind, type Viewer } from "./member.ts";
 import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicOf, topicsOf } from "./topics.ts";
@@ -197,7 +197,7 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
     const b = to.audience[k];
     const say = (words: string) => out.push(`${KIND_LABEL[k]}：${words}`);
     const onOff = (on: boolean, name: string) => say(`${on ? "看得到" : "看不到"}「${name}」`);
-    for (const h of HEADS) if (a.heads[h] !== b.heads[h]) onOff(b.heads[h], HEAD_LABEL[h]);
+    for (const h of COURSE_HEADS) if (a.heads[h] !== b.heads[h]) onOff(b.heads[h], HEAD_LABEL[h]);
     for (const key of new Set([...Object.keys(a.bands), ...Object.keys(b.bands)])) if (bandOn(k, a, key) !== bandOn(k, b, key)) onOff(bandOn(k, b, key), band(key));
     for (const id of new Set([...Object.keys(a.topics), ...Object.keys(b.topics)])) if ((a.topics[id] ?? true) !== (b.topics[id] ?? true)) onOff(b.topics[id] ?? true, topicName(id));
     for (const [list, word] of [["extra", "額外可看"], ["deny", "排除"]] as const) {

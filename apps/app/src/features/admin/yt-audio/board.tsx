@@ -10,6 +10,7 @@ import { agoText } from "@shared/time.ts";
 import { Bad } from "./bad.tsx";
 import { PullCard } from "./pull.tsx";
 import { idleText, keptText, waySay } from "./say.ts";
+import { Sources } from "./sources.tsx";
 
 const PATH = "/admin/yt-audio";
 export function Board({ ahead, onAhead }: { /** 「先把聲音拿好」的開關（和右邊的設定一起發布）。 */ ahead: boolean; onAhead: (on: boolean) => void }) {
@@ -35,6 +36,7 @@ export function Board({ ahead, onAhead }: { /** 「先把聲音拿好」的開�
           </Text>
         ) : null}
       </FormBlock>
+      <Sources />
       <Card gap={4}>
         <Text bold>{b.kept.n ? `存了 ${b.kept.n} 支的聲音，共 ${sizeText(b.kept.bytes)}` : "還沒有存聲音"}</Text>
         <Text variant="callout">{keptText(b.kept)}</Text>

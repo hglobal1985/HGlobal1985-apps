@@ -3,7 +3,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
-import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, kindOf, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
+import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
 import { canSee, findShot, myFolders, shotOf } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
@@ -23,8 +23,7 @@ const ZONE = 8;
 /** 這個人看不看得到這一筆。鎖住的照樣列出來（寫原因）；草稿、私密、身分看不到的不列。 */
 type See = (d: Doc) => boolean;
 async function seeing(c: Ctx, g: CourseGate, set: SearchSetting): Promise<See> {
-  const [audience, album, menu] = await Promise.all([c.settings("audience"), c.settings("album"), c.settings("heads")]);
-  const heads = audience[kindOf(c.viewer)].heads;
+  const [album, menu] = await Promise.all([c.settings("album"), c.settings("heads")]);
   const hidden = new Set(album.groups.filter((x) => x.hidden).map((x) => x.key));
   const lesson = (l: Lesson) => g.course(l.course).see && g.lesson(l).see && (set.showLocked || g.lesson(l).open);
   return (d) => {
@@ -33,12 +32,12 @@ async function seeing(c: Ctx, g: CourseGate, set: SearchSetting): Promise<See> {
       case "file": return lesson(d.x.l);
       case "course": return g.course(d.x).see && (set.showLocked || g.course(d.x).open);
       case "series": return d.x.courses.some((x) => isListed(x) && g.course(x).see);
-      case "brand": return !!d.x.logo && heads.brands;
+      case "brand": return !!d.x.logo;
       case "person": return d.x.lessons.some((l) => isListed(l.course) && lesson(l));
-      case "center": return heads.centers;
-      case "recipe": return heads.recipes;
+      case "center":
+      case "recipe": return true;
       // 找課沒有放相簿的時候，照片也不會出現在找課的搜尋裡（相簿自己的頁有自己的搜尋：/search/photos）。
-      case "photo": return menu.albums && heads.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f);
+      case "photo": return menu.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f);
     }
   };
 }
