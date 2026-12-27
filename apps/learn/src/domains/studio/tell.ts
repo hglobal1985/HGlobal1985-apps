@@ -53,7 +53,7 @@ export async function tell(j: Job, news: News): Promise<JobOut> {
   const pick = (list: string[]) => list.filter((m) => !seen.has(m) && seen.add(m));
   // 訂閱的人自己看不到這張卡（身分、範圍），就不說有新的；報名過的人照樣說。
   const gates = await gatesOf(j, [...new Set(follow.map((f) => f.member_id))]);
-  const by = (kind: string) => follow.filter((f) => f.kind === kind && gates.get(f.member_id)?.course(c).see).map((f) => f.member_id);
+  const by = (kind: string) => follow.filter((f) => f.kind === kind && gates.get(f.member_id)?.fits(c)).map((f) => f.member_id);
   const what = clean(c.title);
   const list = [];
   if (news.born) {

@@ -66,8 +66,10 @@ export type Card = {
   founder: boolean;
   /** 配偶的會員編號。 */
   spouse: string | null;
-  /** 加入日期 YYYY-MM-DD（算年資）。 */
+  /** 加入安麗的日期 YYYY-MM-DD，會員自己填的（算年資）。 */
   since: string | null;
+  /** 寰宇帳號是哪一天建立的 YYYY-MM-DD（課程由免費改成收費時，以前就在的會員照樣直接看）。 */
+  joined?: string;
   /** false＝人名簿裡還沒註冊的人（上過台、但還沒有自己的帳號）。 */
   registered: boolean;
   /** off＝停用；gone＝已刪除或已併入別的帳號。 */

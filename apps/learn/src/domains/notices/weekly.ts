@@ -129,7 +129,7 @@ export async function weeklyReports(b: Base, week: string, members: string[], ki
       taken.add(l.course.id);
       return [cardOf(l)];
     });
-    const news = g.visible(all.fresh.flatMap((id) => cat.courses.get(id) ?? []));
+    const news = g.visible(all.fresh.flatMap((id) => cat.courses.get(id) ?? [])).filter((x) => g.fits(x));
     const prev = before.get(m);
     out.set(m, {
       week, name: card.name, mine, last: typeof prev?.lessons === "number" ? { days: 0, lessons: 0, minutes: 0, done: 0, reels: 0, badges: 0, ...prev } : null,

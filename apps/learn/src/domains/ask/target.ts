@@ -44,7 +44,7 @@ export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly
   const whole = [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l));
   const open = onePerPlay(whole.filter((l) => g.lesson(l).open));
   const plays = new Set(open.map((l) => l.play));
-  return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.lesson(l).see)).length };
+  return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.fits(l.course) && g.lesson(l).see)).length };
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
 export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && !!readsAs(extFor(f.name, f.contentType)));

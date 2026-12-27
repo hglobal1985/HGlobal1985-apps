@@ -54,6 +54,8 @@ export type CourseCard = {
   needsEnroll: boolean;
   needsReview: boolean;
   inviteOnly: boolean;
+  /** 有開邀請碼：報名按鈕旁邊多一顆「輸入邀請碼」。 */
+  codeOn?: boolean;
   scope: ViewScope;
   /** 獎銜限制；null＝不限。 */
   rank: { code: string; name: string } | null;

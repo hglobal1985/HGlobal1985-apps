@@ -40,7 +40,7 @@ export async function homePage(c: Ctx): Promise<HomePage> {
     tree.fruits += 1;
     if (!c.viewing) c.after(write(c.db, [didStmt(c, me!, "fruit")]), "今天的果實");
   }
-  const list = shown(g, cat.list, today).filter((x) => x.head === "courses");
+  const list = shown(g, cat.list, today).filter((x) => x.head === "courses" && g.fits(x));
   const soon = list.filter((x) => x.starts && (x.ends ?? x.starts) >= today).sort((a, b) => a.starts!.localeCompare(b.starts!));
   const fresh = list.filter((x) => !soon.includes(x) && x.items.length > 0).sort((a, b) => (b.starts ?? b.createdAt.slice(0, 10)).localeCompare(a.starts ?? a.createdAt.slice(0, 10)));
   return {

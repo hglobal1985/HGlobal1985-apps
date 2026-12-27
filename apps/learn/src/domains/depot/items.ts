@@ -122,7 +122,7 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
       const gate = g.lesson(use.l);
       // 教材的檔案都要登入才打得開（下載要記名）。
       if (gate.open) return c.viewer ? { use } : { use, lock: ask };
-      if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
+      if (gate.see && g.fits(use.l.course)) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
     return shut;
   };

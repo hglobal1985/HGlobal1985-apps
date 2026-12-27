@@ -51,12 +51,12 @@ function mask({ card }: CoursePage, d: Look): string {
   const login = `/gate?back=${encodeURIComponent(card.path)}`;
   const page = `/course/${card.id}/join`;
   const button = (cls: string, words: string, href: string) => `<a class="bn t2 ${cls}" href="${esc(href)}">${esc(words)}</a>`;
-  const off = card.priceTba ? "尚未開放報名" : why === "rank" || d.join?.can === false ? "目前不能報名" : "";
+  const off = card.priceTba ? "尚未開放報名" : d.join?.can === false ? "目前不能報名" : "";
   const say = (words: string) => p("t6 c2", words, "text-align:center");
   const main = why === "pending" ? `<a class="bn wa" href="${page}">${ic(d, "time-outline", 20)}<span>${p("t2", "報名審核中", "line-height:20px")}${p("t7", "（點擊查看）", "font-weight:400")}</span></a>` : d.guest ? button("re", card.needsEnroll ? "登入後免費報名" : "登入後觀看", login) : off ? `<div class="bn t2 of">${off}</div>` : button("re", "免費報名", page);
   // 還不知道是誰（會員中心忙）的不畫按鈕：不可以叫他登入。
-  const code = d.join?.code ? button("se", "輸入邀請碼", d.guest ? login : page) : `<div class="bn se of"><span>${p("t2", "輸入邀請碼", "line-height:20px")}${card.inviteOnly && !d.join ? "" : p("t7", "這門課沒有邀請碼", "font-weight:400")}</span></div>`;
-  const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join ? code : "";
+  const code = d.join?.code ? button("se", "輸入邀請碼", d.guest ? login : page) : `<div class="bn se of"><span>${p("t2", "輸入邀請碼", "line-height:20px")}${d.join ? p("t7", "這門課沒有邀請碼", "font-weight:400") : ""}</span></div>`;
+  const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join && card.codeOn ? code : "";
   const desk = join && why !== "pending" && card.needsReview && d.join && !d.guest && !off ? say(`審核窗口：${d.join.desk.join("、") || "寰宇總部"}`) : "";
   const note = join && !d.guest && off && d.join?.text && why === "enroll" && !card.priceTba ? say(d.join.text) : "";
   const two = !d.unknown && (join || why === "login") ? `${desk}<div class="bs${d.guest ? " gs" : ""}">${main}${second}</div>${note}` : "";

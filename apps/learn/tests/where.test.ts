@@ -24,7 +24,7 @@ test("課程頁：沒有系列、中心辦的寫「教育中心・○○中心�
   assert.ok(!JSON.stringify([one, await page("w-lost")]).includes("未分類"));
 });
 
-test("找課「哪裡辦的」：總部、教育中心、再選哪一個中心；有系列、沒系列的都找得到，看不到的人找不到", async () => {
+test("找課「哪裡辦的」：總部、教育中心、再選哪一個中心；有系列、沒系列的都找得到，每個人都一樣", async () => {
   const w = await start();
   const groups = (await w.as("partner").get<{ groups: PickGroup[] }>("/find/picks")).body.groups;
   const place = groups.find((g) => g.kind === "place")!;
@@ -36,8 +36,8 @@ test("找課「哪裡辦的」：總部、教育中心、再選哪一個中心�
   assert.ok(all.body.items.some((x) => x.id === "wl-one"));
   assert.deepEqual(ids(await pick("partner", "u2")), ["c-free", "w-one"]);
   assert.deepEqual(ids(await pick("partner", "hq")), ["w-hq"], "主辦空白、指導單位是總部的算總部");
-  // 寰宇夥伴限定的，沒登入、不是夥伴的人不會因為這個篩選就看到。
-  for (const who of ["guest", "consumer"]) assert.ok(!ids(await pick(who, "centers")).includes("w-hg"), who);
+  // 寰宇夥伴限定的：每個人都找得到，沒登入、不是夥伴的人鎖著，寫原因。
+  for (const who of ["guest", "consumer"]) assert.equal((await pick(who, "centers")).body.courses.find((x) => x.id === "w-hg")?.gate.open, false, who);
   const found = await w.as("partner").get(`/search?q=${encodeURIComponent("教育中心 十月分享會")}`);
   assert.ok(JSON.stringify(found.body).includes("w-one"), "搜尋「教育中心」也找得到");
 });

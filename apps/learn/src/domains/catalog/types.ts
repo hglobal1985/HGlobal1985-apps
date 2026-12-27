@@ -43,6 +43,10 @@ export type Course = {
   minRank: string;
   presidentOk: boolean;
   inviteOnly: boolean;
+  /** 打開了邀請碼：報名時可以輸入，輸入對的當下開通。 */
+  codeOn: boolean;
+  /** 免費改成收費的那一天（那天以前加入的會員照樣直接看）；沒有＝null。 */
+  freeTo: string | null;
   price: number;
   priceTba: boolean;
   early: { price: number; until: string } | null;

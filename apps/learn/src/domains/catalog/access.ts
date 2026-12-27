@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -125,7 +125,7 @@ export class CourseGate {
       const rank = c.minRank === "none" || c.inviteOnly ? null : this.ranks.get(c.minRank);
       // 獎銜階梯裡找不到的代碼：寧可鎖住，也不要不小心開給所有人。
       const level = c.minRank === "none" || c.inviteOnly ? 0 : (rank?.level ?? Number.MAX_SAFE_INTEGER);
-      x = { id: c.id, status: c.status, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), topics: topicsOf(this.topics, courseTags(c)), scope: c.scope, minLevel: level, minRankName: rank?.name ?? null, presidentOk: c.presidentOk, needsEnroll: c.needsEnroll, paid: c.paid };
+      x = { id: c.id, status: c.status, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), topics: topicsOf(this.topics, courseTags(c)), scope: c.scope, minLevel: level, minRankName: rank?.name ?? null, presidentOk: c.presidentOk, freeTo: c.freeTo, needsEnroll: c.needsEnroll, paid: c.paid };
       this.shapes.course.set(c.id, x);
     }
     return x;
@@ -163,6 +163,10 @@ export class CourseGate {
     const from = b.link ?? b;
     const l: GateLesson = { id: "", blockId: from.id, brands: from.brands.map((x) => x.id), topics: topicsOf(this.topics, [...courseTags(from.course), ...from.brands.map((x) => `brand:${x.id}`), ...from.cats.map((x) => `cat:${x}`)]) };
     return this.honest(gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience));
+  }
+  /** 是不是開給他這種人的（推薦給他、通知他之前問這個；清單用 course().see）。 */
+  fits(c: Course): boolean {
+    return fits(this.viewer, this.shape(c), this.facts(c), this.audience, this.insideOf(c));
   }
   /** 可不可以出現在他的短影音（試看不看獎銜和報名，只看身分）。 */
   reel(l: Lesson): boolean {

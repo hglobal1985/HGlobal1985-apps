@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, gate, openRule, reelAllows } from "../src/gate.ts";
+import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, codeOpen, fits, gate, mustEnroll, openRule, reelAllows } from "../src/gate.ts";
 import { UPGRADING_MSG } from "../src/errors.ts";
 import type { Viewer } from "../src/member.ts";
 
@@ -18,20 +18,26 @@ const none: GateFacts = {};
 // 誰 × 哪一種課 → 會不會出現、打不打得開、原因
 const table: [string, Viewer | null, GateCourse, GateLesson | null, GateFacts, Audience, boolean, boolean, string | null][] = [
   ["新的系列：事業經營者看得到", partner, course(), null, none, aud(), true, true, null],
-  ["新的系列：會員消費者看不到", consumer, course(), null, none, aud(), false, false, "audience"],
-  ["新的系列：訪客看不到，說請先登入", guest, course(), null, none, aud(), false, false, "login"],
+  ["新的系列：會員消費者看得到標題，打不開", consumer, course(), null, none, aud(), true, false, "audience"],
+  ["新的系列：訪客看得到標題，說請先登入", guest, course(), null, none, aud(), true, false, "login"],
   ["開給會員消費者的系列", consumer, course(), null, none, s1on, true, true, null],
   ["開給非安麗會員的系列，訪客也看得到", guest, course(), null, none, s1on, true, true, null],
-  ["整列關掉就看不到", outsider, course(), null, none, aud({ outsider: { ...openRule(), heads: { ...openRule().heads, courses: false }, bands: { "series:s1": true } } }), false, false, "audience"],
+  ["整列關掉：看得到標題，打不開", outsider, course(), null, none, aud({ outsider: { ...openRule(), heads: { ...openRule().heads, courses: false }, bands: { "series:s1": true } } }), true, false, "audience"],
   ["沒有系列也沒有品牌：看那一列有沒有開", consumer, course({ series: null }), null, none, aud(), true, true, null],
   ["品牌館看品牌", consumer, course({ head: "brands", brands: ["b9"], series: "s1" }), null, none, aud({ consumer: { ...openRule(), bands: { "brand:b9": true } } }), true, true, null],
-  ["排除最優先", partner, course(), null, none, aud({ partner: { ...openRule(), extra: ["course:c1"], deny: ["course:c1"] } }), false, false, "audience"],
+  ["排除最優先", partner, course(), null, none, aud({ partner: { ...openRule(), extra: ["course:c1"], deny: ["course:c1"] } }), true, false, "audience"],
   ["額外可看贏過系列沒開", consumer, course(), null, none, aud({ consumer: { ...openRule(), extra: ["course:c1"] } }), true, true, null],
-  ["內容種類關掉：整門課都看不到", partner, course({ topics: ["biz"] }), null, none, aud({ partner: { ...openRule(), topics: { biz: false } } }), false, false, "audience"],
-  ["內容種類關掉：只有那一支看不到", partner, course(), lesson({ topics: ["char", "biz"] }), none, aud({ partner: { ...openRule(), topics: { biz: false } } }), false, false, "audience"],
+  ["內容種類關掉：整門課都打不開", partner, course({ topics: ["biz"] }), null, none, aud({ partner: { ...openRule(), topics: { biz: false } } }), true, false, "audience"],
+  ["內容種類關掉：只有那一支打不開", partner, course(), lesson({ topics: ["char", "biz"] }), none, aud({ partner: { ...openRule(), topics: { biz: false } } }), true, false, "audience"],
   ["只開一支教材", consumer, course(), lesson(), none, aud({ consumer: { ...openRule(), extra: ["lesson:l1"] } }), true, true, null],
   ["總部什麼都看得到", who({ roles: [{ role: "secretary", unit: null }] }), course({ status: "draft" }), null, none, aud(), true, true, null],
-  ["總部也要先報名才能看課程類", who({ roles: [{ role: "secretary", unit: null }] }), course({ needsEnroll: true, minLevel: 9 }), null, none, aud(), true, false, "enroll"],
+  ["總部不用報名", who({ roles: [{ role: "secretary", unit: null }] }), course({ needsEnroll: true, minLevel: 9 }), null, none, aud(), true, true, null],
+  ["可以編這一堂的人不用報名", partner, course({ needsEnroll: true, minLevel: 9 }), null, { staff: true }, aud(), true, true, null],
+  ["改成收費以前就加入的，不用報名", who({ joined: "2026-12-01" }), course({ paid: true, needsEnroll: true, freeTo: "2026-12-01" }), null, none, aud(), true, true, null],
+  ["改成收費以前就加入的，獎銜還是要合", who({ joined: "2026-12-01" }), course({ paid: true, needsEnroll: true, freeTo: "2026-12-05", minLevel: 5 }), null, none, aud(), true, false, "rank"],
+  ["改成收費以後才加入的要報名", who({ joined: "2026-12-06" }), course({ paid: true, needsEnroll: true, freeTo: "2026-12-05" }), null, none, aud(), true, false, "enroll"],
+  ["還不知道哪天加入的，先當作以前就在", who(), course({ paid: true, needsEnroll: true, freeTo: "2026-12-05" }), null, none, aud(), true, true, null],
+  ["沒登入的一樣要先登入報名", guest, course({ paid: true, needsEnroll: true, freeTo: "2026-12-05" }), null, none, s1on, true, false, "enroll"],
   ["寰宇創辦人不用報名直接看", who({ founder: true }), course({ needsEnroll: true, minLevel: 9, scope: "link_login" }), null, none, aud(), true, true, null],
   ["下架封存：沒學過的看不到", partner, course({ status: "archived" }), null, none, aud(), false, false, "draft"],
   ["下架封存：學過的照常看，但不出現在清單", partner, course({ status: "archived" }), null, { started: true }, aud(), false, true, null],
@@ -40,9 +46,9 @@ const table: [string, Viewer | null, GateCourse, GateLesson | null, GateFacts, A
   ["自己上台的一定看得到", outsider, course({ minLevel: 9, needsEnroll: true }), null, { mine: true }, aud(), true, true, null],
   ["繳費報名過的，改嚴以後照樣看", consumer, course({ scope: "center", paid: true, needsEnroll: true, minLevel: 9 }), null, { enrolled: true }, aud(), true, true, null],
   ["免費報名過的，改嚴以後照現在的規則", partner, course({ minLevel: 9, needsEnroll: true }), null, { enrolled: true }, aud(), true, false, "rank"],
-  ["所有會員：訪客清單上看不到", guest, course({ scope: "members" }), null, none, s1on, false, false, "login"],
-  ["寰宇夥伴：消費者清單上看不到", consumer, course({ scope: "hglobal" }), null, none, s1on, false, false, "partner"],
-  ["中心會員：沒有中心的看不到", partner, course({ scope: "center" }), null, none, aud(), false, false, "center"],
+  ["所有會員：訪客看得到標題，先登入", guest, course({ scope: "members" }), null, none, s1on, true, false, "login"],
+  ["寰宇夥伴：消費者看得到標題，打不開", consumer, course({ scope: "hglobal" }), null, none, s1on, true, false, "partner"],
+  ["中心會員：沒有中心的看得到標題，打不開", partner, course({ scope: "center" }), null, none, aud(), true, false, "center"],
   ["中心會員：有中心就看得到", who({ center: { id: "u1", name: "示範一中心" } }), course({ scope: "center" }), null, none, aud(), true, true, null],
   ["私密連結：不在清單裡", partner, course({ scope: "link_login" }), null, none, aud(), false, false, "link"],
   ["私密連結：有連結就打得開，但不出現在清單", partner, course({ scope: "link_login" }), null, { byLink: true }, aud(), false, true, null],
@@ -86,4 +92,20 @@ test("短影音只看身分和上架，不看獎銜和報名", () => {
   assert.equal(reelAllows("consumer", course({ minLevel: 9, needsEnroll: true }), lesson(), s1on), true);
   assert.equal(reelAllows("consumer", course({ scope: "link_guest" }), lesson(), s1on), false);
   assert.equal(reelAllows("consumer", course(), lesson(), aud()), false);
+});
+test("要不要報名：有定價、指定邀請、開了邀請碼、手動設的；教材清單只有指定邀請的才要", () => {
+  const x = { kind: "course", paid: false, inviteOnly: false, codeOn: false, enrollOn: false };
+  assert.equal(mustEnroll(x), false);
+  for (const k of ["paid", "inviteOnly", "codeOn", "enrollOn"] as const) {
+    assert.equal(mustEnroll({ ...x, [k]: true }), true, k);
+    assert.equal(mustEnroll({ ...x, kind: "list", [k]: true }), k === "inviteOnly", k);
+  }
+});
+test("邀請碼：沒設過的，指定邀請而且有碼才算開著；設過的照設的", () => {
+  assert.deepEqual([codeOpen({ on: null, inviteOnly: true, code: "A1" }), codeOpen({ on: null, inviteOnly: true, code: " " }), codeOpen({ on: null, inviteOnly: false, code: "A1" })], [true, false, false]);
+  assert.deepEqual([codeOpen({ on: false, inviteOnly: true, code: "A1" }), codeOpen({ on: true, inviteOnly: false, code: "A1" })], [false, true]);
+});
+test("適不適合他：身分和範圍都合才推薦、通知；獎銜和報名不管", () => {
+  assert.deepEqual([fits(partner, course({ minLevel: 9, needsEnroll: true }), none, aud()), fits(consumer, course(), none, aud()), fits(guest, course({ scope: "members" }), none, s1on), fits(partner, course({ scope: "link_login" }), none, aud())], [true, false, false, false]);
+  assert.equal(gate(consumer, course(), null, none, aud()).text, "只開放給事業經營者觀看");
 });

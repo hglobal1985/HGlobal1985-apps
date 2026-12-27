@@ -45,7 +45,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   listType: (v) => oneOf(v, ["mixed", "shorts", "theme"], "mixed"),
   hosts, guidance: (v) => line(v, 60),
   scope: (v) => oneOf(v, ["all", "members", "hglobal", "center", "link_login", "link_guest"], "all"),
-  minRank: (v) => code(v) || "none", presidentOk: flag, inviteOnly: flag, inviteCode: (v) => line(v),
+  minRank: (v) => code(v) || "none", presidentOk: flag, inviteOnly: flag, enrollOn: flag, codeOn: flag, inviteCode: (v) => line(v),
   price: (v) => Math.round(num(v, 0, 1e9)), priceTba: flag,
   early: (v) => (v ? { price: Math.round(num(obj(v).price, 0, 1e9)), until: line(obj(v).until, 10) } : null),
   diamondFree: flag, payNote: (v) => text(v, 5000),

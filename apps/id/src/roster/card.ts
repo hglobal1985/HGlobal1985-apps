@@ -5,7 +5,7 @@ import { type Ladder, badgeOf } from "./ladder.ts";
 export type CardRow = {
   id: string; registered: number; state: Card["state"]; name: string; avatar: string | null; own: number; kind: Card["kind"]; identity: string | null;
   system_text: string | null; system_name: string | null; unit: string | null; unit_name: string | null;
-  titles_json: string; founder: number; since: string | null; ver: number;
+  titles_json: string; founder: number; since: string | null; joined: string | null; ver: number;
   rank: string | null; rank_name: string | null; rank_level: number | null;
   code: string | null; spouse: string | null; roles_json: string;
 };
@@ -17,7 +17,7 @@ export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') =
  * 名字一律用 display（本名）；電話、生日、信箱、登入帶來的暱稱都不在這一句裡，也不可以加進來。
  */
 export const CARD_COLUMNS = `p.id, p.registered, p.state, p.display AS name, p.avatar, (p.avatar IS NOT NULL AND p.avatar_from = 'upload') AS own, p.kind, p.identity, p.system_text, su.name AS system_name, p.unit, u.name AS unit_name,
-  p.titles_json, p.founder, p.since, p.ver, r.code AS rank, r.name AS rank_name, r.level AS rank_level,
+  p.titles_json, p.founder, p.since, p.created_at AS joined, p.ver, r.code AS rank, r.name AS rank_name, r.level AS rank_level,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 LIMIT 1) AS code,
   (SELECT s.id FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state = 'ok' LIMIT 1) AS spouse,
   (SELECT json_group_array(json_object('role', x.role, 'unit', NULLIF(x.unit, ''))) FROM roles x WHERE x.member_id = p.id) AS roles_json`;
@@ -40,7 +40,7 @@ export function toCard(issuer: string, l: Ladder, x: CardRow): Card {
     rank, rankName: rank ? x.rank_name : null, rankLevel: rank ? (x.rank_level ?? 0) : 0, badge: badgeOf(issuer, l, null, rank),
     center: x.unit && x.unit_name ? { id: x.unit, name: x.unit_name } : null,
     system: x.system_name ?? (x.system_text && !NOT_A_SYSTEM.has(x.system_text) ? x.system_text : null),
-    titles: JSON.parse(x.titles_json) as string[], roles: JSON.parse(x.roles_json) as Role[], founder: x.founder === 1, spouse: x.spouse, since: x.since,
+    titles: JSON.parse(x.titles_json) as string[], roles: JSON.parse(x.roles_json) as Role[], founder: x.founder === 1, spouse: x.spouse, since: x.since, ...(x.joined ? { joined: x.joined.slice(0, 10) } : {}),
     registered: x.registered === 1, state: x.state, ver: x.ver,
   };
 }

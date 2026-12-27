@@ -28,7 +28,8 @@ export const mark = (more: Omit<Shot, "url">, list: Shot[]): Shot[] => list.map(
 /** 0 完全不可以出現、1 看得到標題和封面（內容鎖著）、2 全部。 */
 type Level = 0 | 1 | 2;
 type See = Record<Kind, Level>;
-const NONE: See = { draft: 0, gone: 0, team: 0, hid: 0, link: 0, rank: 1, pay: 1 };
+// 上架的課每個人都看得到標題和封面（杜杜龍 2026-12-27）；草稿、封存、私密連結的不行。
+const NONE: See = { draft: 0, gone: 0, team: 1, hid: 1, link: 0, rank: 1, pay: 1 };
 const TEAM: See = { ...NONE, team: 2 };
 const ALL: See = { draft: 2, gone: 2, team: 2, hid: 2, link: 2, rank: 2, pay: 2 };
 /**
@@ -38,6 +39,8 @@ const ALL: See = { draft: 2, gone: 2, team: 2, hid: 2, link: 2, rank: 2, pay: 2 
 export const WHO: Record<string, See> = {
   super: ALL, secretary: ALL, founder: ALL, president: { ...TEAM, rank: 1 }, reviewer: TEAM, sound: TEAM, editor: TEAM, holder: TEAM, partner: TEAM, newbie: TEAM, consumer: NONE, outsider: NONE, guest: NONE,
 };
+/** 沒有開放給他這種身分的：短影音不出現，留言也看不到。 */
+const notHis = (list: See, k: Kind): boolean => list !== ALL && (k === "hid" || (k === "team" && list.team < 2));
 const min1 = (n: Level): Level => (n > 1 ? n : 1);
 /** 這一次最多可以看到哪些。 */
 function mayOf(who: string, s: Shot): See {
@@ -59,9 +62,9 @@ export function leaks(who: string, s: Shot, body: string): string[] {
     const find = (p: string): void => void bad.push(...[...text.matchAll(new RegExp(p, "g"))].map((m) => m[0]).filter((x) => !(s.person && /^(記號外人|outer-face)/.test(x))));
     if (may[k] < 1) find(`記號外[^\\s"，。・、：]{0,6}?${k}|outer-[a-z]+-${k}|zz${k}Se`);
     if (may[k] < 2) find(`記號內[^\\s"，。・、：]{0,6}?${k}`);
-    if (may[k] < (s.reel ? 1 : 2)) find(`innerSecret${k}0`);
+    if (may[k] < (s.reel && (s.k === k || !notHis(list, k)) ? 1 : 2)) find(`innerSecret${k}0`);
     // 教材的留言：打得開的，和會出現在他短影音裡的，都看得到。
-    if (may[k] < 2 && list[k] < 1) find(`記號中留言${k}`);
+    if (may[k] < 2 && (list[k] < 1 || notHis(list, k))) find(`記號中留言${k}`);
   }
   const hq = who === "super" || who === "secretary";
   if (who !== HOLDER) for (const [name, v] of Object.entries(PRIVATE)) if (text.includes(v) && !(s.asked && hq && name === "draft")) bad.push(`私人的（${name}）`);

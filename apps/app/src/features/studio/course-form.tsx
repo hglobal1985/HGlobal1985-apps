@@ -82,11 +82,10 @@ function Time() {
   const near = places.filter((p) => p !== x.location && (!x.location || p.includes(x.location))).slice(0, 8);
   return (
     <>
-      <DateSelect label="日期" value={x.starts} onChange={(v) => desk.field("starts", v, x.ends && v && x.ends <= v ? { ends: null } : v ? {} : { ends: null })} clearable placeholder={filmed ? `${lessonDayText(filmed)}（影片的日期）` : undefined} hint={starts.error ?? why ?? (filmed ? "課程沒有選日期，先顯示影片的日期，會員照樣可以直接看。" : undefined)} disabled={!!why} />
-      {filmed && !why ? (
-        <View style={{ gap: sp(6), marginTop: -sp(8) }}>
+      <DateSelect label="日期" value={x.starts} onChange={(v) => desk.field("starts", v, x.ends && v && x.ends <= v ? { ends: null } : v ? {} : { ends: null })} clearable placeholder={filmed ? `${lessonDayText(filmed)}（影片的日期）` : undefined} hint={starts.error ?? why ?? (filmed ? "影片是這一天，發布時會自動當成課程日期。" : undefined)} disabled={!!why} />
+      {filmed.endsWith("+") && !why ? (
+        <View style={{ marginTop: -sp(8) }}>
           <Button variant="secondary" size="small" icon="ph-calendar-dots-fill" label={`把 ${lessonDayText(filmed.slice(0, 10))} 設成課程日期`} onPress={() => desk.field("starts", filmed.slice(0, 10), {})} />
-          <Hint>設了以後，這門課會變成有日期的活動，會員要先報名才能看。只是要讓大家看影片，不用設。</Hint>
         </View>
       ) : null}
       <DateSelect label="到哪一天（超過一天才填）" value={x.ends} onChange={(v) => desk.field("ends", v)} clearable min={x.starts ?? undefined} placeholder="只有一天" hint={ends.error} disabled={!!why || !x.starts} />
@@ -104,31 +103,27 @@ function Time() {
 }
 
 const SCOPE_SUB: Record<ViewScope, string> = {
-  all: "沒登入也看得到",
-  members: "登入的會員都看得到",
-  hglobal: "寰宇夥伴才看得到",
-  center: "主辦中心的夥伴才看得到",
-  link_login: "只有拿到網址、又有登入的人看得到；找課裡不會出現",
-  link_guest: "拿到網址就看得到，不用登入；找課裡不會出現",
+  all: "沒登入也打得開",
+  members: "登入的會員才打得開；找課裡每個人都看得到這門課",
+  hglobal: "寰宇夥伴才打得開；找課裡每個人都看得到這門課",
+  center: "有中心的會員才打得開；找課裡每個人都看得到這門課",
+  link_login: "只有拿到網址、又有登入的人打得開；找課裡不會出現",
+  link_guest: "拿到網址就打得開，不用登入；找課裡不會出現",
 };
 function Who() {
   const desk = useDesk();
-  const { sp } = useTheme();
   const x = useDoc((d) => d.course);
   const ranks = useOptions()?.ranks ?? [];
-  const [scope, rank, code] = [useField("scope"), useField("minRank"), useField("inviteCode")];
+  const [scope, rank] = [useField("scope"), useField("minRank")];
   const why = scope.why;
   const ranked = x.minRank !== "none";
   return (
     <>
-      <Select label="誰看得到" value={x.scope} options={(Object.keys(VIEW_SCOPE_LABEL) as ViewScope[]).map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k], sub: SCOPE_SUB[k] }))} hint={why ?? SCOPE_SUB[x.scope]} disabled={!!why} onChange={(v) => desk.field("scope", v)} />
+      <Select label="誰可以看" value={x.scope} options={(Object.keys(VIEW_SCOPE_LABEL) as ViewScope[]).map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k], sub: SCOPE_SUB[k] }))} hint={why ?? SCOPE_SUB[x.scope]} disabled={!!why} onChange={(v) => desk.field("scope", v)} />
       <Select label="最低獎銜" value={ranked ? x.minRank : null} options={ranks.map((r) => ({ key: r.code, label: `${r.name}以上` }))} placeholder="不限" hint={rank.error} disabled={!!why} onChange={(v) => desk.field("minRank", v)} onClear={() => desk.field("minRank", "none")} />
       {ranked ? <SwitchRow label="會長不受獎銜限制" value={x.presidentOk} onChange={(v) => desk.field("presidentOk", v)} disabled={!!why} /> : null}
       {x.kind === "list" ? null : (
-        <View style={{ gap: sp(10) }}>
-          <SwitchRow label="指定邀請" sub="要有邀請碼、或審核的人同意才能報名" value={x.inviteOnly} onChange={(v) => desk.field("inviteOnly", v)} disabled={!!why} />
-          {x.inviteOnly ? <Field label="邀請碼" value={x.inviteCode} onChange={(v) => desk.field("inviteCode", v.trim())} max={LIMITS.inviteCode} error={code.error} hint="輸入這個碼就能直接報名，不用審核" disabled={!!why} /> : null}
-        </View>
+        <SwitchRow label="指定邀請" sub="不看獎銜，要有邀請碼、或審核的人同意才能看" value={x.inviteOnly} onChange={(v) => desk.field("inviteOnly", v)} disabled={!!why} />
       )}
     </>
   );

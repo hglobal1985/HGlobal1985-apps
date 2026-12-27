@@ -48,7 +48,7 @@ export const COURSES: SeedCourse[] = [
     row: { starts_on: "2027-01-10", ends_on: "2027-01-11", location: "示範一中心教室", price_twd: 800 },
     lessons: [{ id: "l-class1", title: "課前影片", media: yt(5), seconds: 1200, ratio: 16 / 9, who: ["p2"] }],
   },
-  { id: "c-free", no: 4, title: "示範二中心 免費說明會", host: { unit: "u2", name: "示範二中心" }, url: "1", row: { starts_on: "2027-01-20", online: 1 }, lessons: [] },
+  { id: "c-free", no: 4, title: "示範二中心 免費說明會", host: { unit: "u2", name: "示範二中心" }, url: "1", row: { starts_on: "2027-01-20", online: 1, enroll_on: 1 }, lessons: [] },
   { id: "c-invite", no: 5, title: "幹部培訓（指定邀請）", host: { unit: "u1", name: "示範一中心" }, url: "8", row: { invite_only: 1, invite_code: "DEMO5678", starts_on: "2027-02-01" }, lessons: [{ id: "l-inv1", title: "行前說明", media: yt(6), seconds: 700, ratio: 16 / 9 }] },
   { id: "c-rank", no: 6, title: "白金以上才能看", kind: "list", series: "s-new", url: "6", row: { min_rank: "Platinum", president_ok: 1 }, lessons: [{ id: "l-rank1", title: "白金研討", media: yt(7), seconds: 1500, ratio: 16 / 9, who: ["p2"] }] },
   { id: "c-brand", no: 7, title: "示範營養品 產品介紹", kind: "list", head: "brands", brands: ["b-food"], cats: ["營養"], blocks: [{ id: "bk-b1", title: "" }], lessons: [{ id: "l-b1", block: "bk-b1", title: "蛋白素怎麼吃", media: yt(8), seconds: 420, ratio: 16 / 9, who: ["p3"] }, { id: "l-b2", block: "bk-b1", title: "型錄", media: null, file: { name: "產品型錄", type: "link", url: "https://example.com/catalog" } }] },

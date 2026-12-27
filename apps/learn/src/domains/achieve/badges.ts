@@ -32,11 +32,11 @@ function placeOf(cat: Catalog, g: CourseGate, b: BadgeRow): string | null {
   }
   if (what === "course") {
     const x = cat.courses.get(b.target);
-    return x && g.course(x).see ? x.path : null;
+    return x && g.course(x).see && g.fits(x) ? x.path : null;
   }
   if (what === "series") {
     const s = cat.series.get(b.target);
-    return s?.courses.some((x) => g.course(x).see) ? seriesPath(s) : null;
+    return s?.courses.some((x) => g.course(x).see && g.fits(x)) ? seriesPath(s) : null;
   }
   return "";
 }
@@ -134,7 +134,7 @@ export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title
   const on = cat.list.filter(isListed);
   if (kind === "event") {
     const today = twDay(c.ms);
-    const soon = on.filter((x) => x.needsEnroll && x.starts && (x.ends ?? x.starts) >= today && hit(`${x.title} ${x.series?.name ?? ""}`)).sort((a, b) => a.starts!.localeCompare(b.starts!));
+    const soon = on.filter((x) => x.starts && (x.ends ?? x.starts) >= today && hit(`${x.title} ${x.series?.name ?? ""}`)).sort((a, b) => a.starts!.localeCompare(b.starts!));
     return { items: soon.slice(0, 20).map((x) => ({ id: x.id, title: x.title, sub: x.starts!.replaceAll("-", "/") })) };
   }
   if (kind === "course") return { items: on.filter((x) => hit(`${x.title} ${x.series?.name ?? ""}`)).slice(0, 20).map((x) => ({ id: x.id, title: x.title, sub: `${x.learn.length} 堂` })) };

@@ -3,7 +3,7 @@
  * 不要在別的地方自己判斷「能不能看」。
  */
 import { UPGRADING_MSG } from "./errors.ts";
-import { KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
+import { KIND_LABEL, KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
 
 /** 找課最上面的十列。 */
 export const HEADS = ["mine", "courses", "centers", "amway", "brands", "albums", "recipes", "files", "cloud", "homework"] as const;
@@ -81,11 +81,20 @@ export type GateCourse = {
   minLevel: number;
   minRankName: string | null;
   presidentOk: boolean;
-  /** 要報名通過才打得開（有日期、有原價、指定邀請）；純教材不用。 */
+  /** 要報名通過才打得開：有定價、指定邀請、打開了邀請碼、或手動設成一定要報名（杜杜龍 2026-12-27）；其他的符合身分和獎銜就直接看。 */
   needsEnroll: boolean;
   /** 有原價或費用待定：報名是審核換來的，之後改嚴也照樣保留。 */
   paid: boolean;
+  /** 免費改成收費的那一天：那天（含）以前就加入的會員，之後一樣直接看，不用報名。 */
+  freeTo?: string | null;
 };
+/** 有沒有開邀請碼：自己設過的照設的；沒設過的，指定邀請而且有一組碼的才算（以前就是這樣）。 */
+export const codeOpen = (x: { on: boolean | null; inviteOnly: boolean; code: string }): boolean => x.on ?? (x.inviteOnly && !!x.code.trim());
+/**
+ * 要不要報名（杜杜龍 2026-12-27）：有定價（或費用還沒公布）、指定邀請、打開了邀請碼、手動設成「一定要報名」。
+ * 有沒有日期、限不限獎銜都沒有關係；教材清單只有指定邀請的才要。
+ */
+export const mustEnroll = (x: { kind: string; paid: boolean; inviteOnly: boolean; codeOn: boolean; enrollOn: boolean }): boolean => x.inviteOnly || (x.kind !== "list" && (x.paid || x.codeOn || x.enrollOn));
 /** 教材自己的部分（沒有就只看課程）。 */
 export type GateLesson = { id: string; blockId: string | null; brands: readonly string[]; topics: readonly string[] };
 /** 這個人和這一堂的關係。 */
@@ -105,7 +114,7 @@ export type GateFacts = {
 };
 export type GateWhy = "draft" | "audience" | "login" | "partner" | "center" | "link" | "rank" | "enroll" | "pending" | "busy";
 export type GateResult = {
-  /** 會不會出現在清單、搜尋、短影音。 */
+  /** 會不會出現在清單、搜尋（上架的課每個人都看得到，杜杜龍 2026-12-27；短影音另外看 reelAllows）。 */
   see: boolean;
   /** 能不能播放、下載、放大看。 */
   open: boolean;
@@ -152,7 +161,7 @@ export function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside
 /** 可不可以出現在短影音：上架的、不是私密連結、這種身分看得到。 */
 export const reelAllows = (kind: MemberKind, c: GateCourse, l: GateLesson, a: Audience): boolean => c.status === "published" && !isLink(c.scope) && audienceAllows(kind, c, l, a);
 
-type Who = Pick<Viewer, "kind" | "rankLevel" | "center" | "roles" | "unsure" | "founder">;
+type Who = Pick<Viewer, "kind" | "rankLevel" | "center" | "roles" | "unsure" | "founder" | "joined">;
 
 /**
  * 看不看得到、打不打得開。
@@ -175,8 +184,8 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
     // 付費課的報名是審核換來的：身分、瀏覽範圍、獎銜之後怎麼改都照樣保留。
     if (!(c.paid && f.enrolled)) {
       const kind = kindOf(v);
-      if (!audienceAllows(kind, c, l, a) && !(l === null && extraInside(kind, c, a, inside))) return lock(v ? "audience" : "login", false);
-      const scoped = c.paid && known ? null : scopeCheck(v, c.scope, f);
+      if (!audienceAllows(kind, c, l, a) && !(l === null && extraInside(kind, c, a, inside))) return lock(v ? "audience" : "login", listed, v ? audienceText(c, l, a) : GATE_TEXT.login);
+      const scoped = c.paid && known ? null : scopeCheck(v, c.scope, f, listed);
       if (scoped) return scoped;
       if (c.minLevel > 0 && (v?.rankLevel ?? 0) < c.minLevel && !presidentPass(v, c)) {
         const need = c.minRankName ? `${c.minRankName}以上${c.presidentOk ? "（會長也可以）" : ""}才能觀看` : GATE_TEXT.rank;
@@ -184,8 +193,8 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
       }
     }
   }
-  // 課程類一定要先報名，管理的人也一樣（杜杜龍 2026-11-22）；純教材不用。
-  if (c.needsEnroll && !f.enrolled) return lock(f.pending ? "pending" : "enroll", manages || listed);
+  // 可以管理這一堂的人不用報名（杜杜龍 2026-12-27，取代 2026-11-22）；免費改成收費以前就加入的會員也照樣直接看。
+  if (c.needsEnroll && !f.enrolled && !manages && !keeps(v, c)) return lock(f.pending ? "pending" : "enroll", listed);
   return manages || listed ? OPEN : { ...OPEN, see: false };
 }
 const isLink = (s: ViewScope): boolean => s === "link_login" || s === "link_guest";
@@ -194,17 +203,34 @@ export const isListed = (c: { status: string; scope: ViewScope }): boolean => c.
 /** 這一堂勾了「會長也可以」，而他是會長。 */
 export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): boolean => c.presidentOk && !!v?.roles.some((r) => r.role === "president");
 
-/** 不在範圍內的人：清單和搜尋都看不到；從連結打開會看到標題、封面和原因。 */
-function scopeCheck(v: Who | null, scope: ViewScope, f: GateFacts): GateResult | null {
+/** 這門課改成收費以前，他就已經有帳號了（還不知道哪天建立的，先當作有：不知道不等於沒有權限）。 */
+export const keeps = (v: Pick<Viewer, "joined"> | null, c: Pick<GateCourse, "freeTo">): boolean => !!v && !!c.freeTo && (!v.joined || v.joined <= c.freeTo);
+/** 身分不合時寫清楚是開給誰的：「只開放給事業經營者觀看」。 */
+function audienceText(c: GateCourse, l: GateLesson | null, a: Audience): string {
+  const ok = KINDS.filter((k) => audienceAllows(k, c, l, a)).map((k) => KIND_LABEL[k]);
+  return ok.length ? `只開放給${ok.join("、")}觀看` : GATE_TEXT.audience;
+}
+/**
+ * 這一堂是不是開給他這種人的（身分、範圍都合；獎銜和報名不管）。
+ * 清單上每個人都看得到全部的課；但是主動推薦給他的、通知他的，只挑這種的，不要拿他打不開的去打擾他。
+ */
+export function fits(v: Who | null, c: GateCourse, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null = null): boolean {
+  if (f.mine || v?.founder || f.staff || (v && isHq(v)) || (c.paid && f.enrolled)) return true;
+  const kind = kindOf(v);
+  return isListed(c) && (audienceAllows(kind, c, null, a) || extraInside(kind, c, a, inside)) && !scopeCheck(v, c.scope, f, true);
+}
+
+/** 不在範圍內的人：清單和搜尋看得到標題、封面和原因，內容打不開；私密連結的清單上不出現。 */
+function scopeCheck(v: Who | null, scope: ViewScope, f: GateFacts, listed: boolean): GateResult | null {
   switch (scope) {
     case "all":
       return null;
     case "members":
-      return v ? null : lock("login", false);
+      return v ? null : lock("login", listed);
     case "hglobal":
-      return !v ? lock("login", false) : v.kind === "partner" ? null : lock("partner", false);
+      return !v ? lock("login", listed) : v.kind === "partner" ? null : lock("partner", listed);
     case "center":
-      return !v ? lock("login", false) : v.center ? null : lock("center", false);
+      return !v ? lock("login", listed) : v.center ? null : lock("center", listed);
     case "link_login":
       return !f.byLink && !f.enrolled ? lock("link", false) : v ? null : lock("login", false);
     case "link_guest":

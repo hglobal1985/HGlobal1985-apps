@@ -50,7 +50,7 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
     }
     case "series": {
       const s = cat.series.get(t.target);
-      const list = (s?.courses ?? []).filter((x) => isListed(x) && g.course(x).see).flatMap((x) => x.learn);
+      const list = (s?.courses ?? []).filter((x) => isListed(x) && g.fits(x)).flatMap((x) => x.learn);
       const p = d && progress(d, list, today);
       return !s || !list.length || p?.old ? null : { name: s.title || s.name, now: p?.now ?? 0, href: seriesPath(s) };
     }

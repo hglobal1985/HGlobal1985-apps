@@ -47,7 +47,7 @@ function Editor({ book, draft, reload }: { book: AudienceBook; draft: Draft<Audi
   const impact = useMemo(() => (draft.dirty ? impactOf(book, draft.live, doc) : null), [book, doc, draft.live, draft.dirty]);
   const n = impact ? impactCount(impact) : 0;
   const sum = (side: "more" | "less") => (impact ? new Set(KINDS.flatMap((k) => impact[k][side])).size : 0);
-  const note = n ? [sum("more") ? `會多看得到 ${sum("more")} 堂` : "", sum("less") ? `會少 ${sum("less")} 堂` : ""].filter(Boolean).join("、") : "看得到的課沒有變，只改了短影音或還沒用到的設定";
+  const note = n ? [sum("more") ? `會多可以看 ${sum("more")} 堂` : "", sum("less") ? `會少 ${sum("less")} 堂` : ""].filter(Boolean).join("、") : "看得到的課沒有變，只改了短影音或還沒用到的設定";
   const part: Part = { book, doc, kind, edit: draft.set };
   const side = width >= SIDE;
   return (
@@ -69,7 +69,7 @@ function Editor({ book, draft, reload }: { book: AudienceBook; draft: Draft<Audi
         </View>
       ) : (
         <>
-          <SegmentTabs options={[{ key: "see", label: "看得到什麼" }, { key: "reels", label: "短影音多推什麼" }]} value={tab} onChange={setTab} />
+          <SegmentTabs options={[{ key: "see", label: "可以看什麼" }, { key: "reels", label: "短影音多推什麼" }]} value={tab} onChange={setTab} />
           {tab === "see" ? <See {...part} /> : <Reels {...part} dirty={draft.dirty} />}
         </>
       )}

@@ -4,7 +4,7 @@
  * 誰看得到的規則本身在 gate.ts，短影音的比例在 topics.ts，這裡不可以另外寫一套。
  */
 import type { Pic } from "./content.ts";
-import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, gate, reelAllows } from "./gate.ts";
+import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, fits, reelAllows } from "./gate.ts";
 import { whyAudience } from "./gate-why.ts";
 import { KINDS, KIND_LABEL, type MemberKind, type Viewer } from "./member.ts";
 import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicOf, topicsOf } from "./topics.ts";
@@ -73,11 +73,11 @@ function shapeOf(book: AudienceBook, topics: TopicDoc): Shape {
   return out;
 }
 
-/** 這種身分在清單、搜尋看得到哪幾堂（第幾堂的號碼）。 */
+/** 這種身分可以看（播放）哪幾堂（第幾堂的號碼）；清單上每個人都看得到全部的課。 */
 export function seenBy(book: AudienceBook, d: AudienceDoc, kind: MemberKind): Set<number> {
   const s = shapeOf(book, d.topics);
   const out = new Set<number>();
-  s.courses.forEach((c, i) => gate(WHO[kind], c, null, {}, d.audience, s.inside[i]!).see && out.add(i));
+  s.courses.forEach((c, i) => fits(WHO[kind], c, {}, d.audience, s.inside[i]!) && out.add(i));
   return out;
 }
 /** 短影音可以抽的影片：這種身分看得到的課裡的（看不到的課，影片也不會推給他）。 */
@@ -93,7 +93,7 @@ export function reelItems(book: AudienceBook, d: AudienceDoc, kind: MemberKind):
 export function whyHidden(book: AudienceBook, d: AudienceDoc, kind: MemberKind, i: number): string {
   const s = shapeOf(book, d.topics);
   const c = s.courses[i]!;
-  if (gate(WHO[kind], c, null, {}, d.audience, s.inside[i]!).see) return "";
+  if (fits(WHO[kind], c, {}, d.audience, s.inside[i]!)) return "";
   const why = whyAudience(kind, c, null, d.audience, { band: (k) => book.bands.find((b) => b.key === k)?.title ?? "", topic: (id) => d.topics.groups.find((g) => g.id === id)?.name ?? "" });
   return why || `這一堂自己設定只給「${VIEW_SCOPE_LABEL[c.scope]}」看`;
 }

@@ -232,7 +232,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "PUT /centers/:id/photos/:pid": [{ to: `/centers/u1/photos/${x.photo}`, body: { text: "改掉" }, can: EDITORS }, { to: `/centers/u2/photos/${x.photo}`, body: { text: "改掉" }, can: "nobody" }],
   "DELETE /centers/:id/photos/:pid": [{ to: `/centers/u1/photos/${x.photo}`, can: EDITORS }, { to: `/centers/u2/photos/${x.photo}`, can: "nobody" }],
   // ── 報名、審核、幫手 ──
-  "POST /orders": { to: "/orders", body: { course: "c-class" }, can: "other helper editor desk owner hq boss" },
+  "POST /orders": { to: "/orders", body: { course: "c-class" }, can: "other desk owner" },
   "POST /orders/:id/cancel": { to: `/orders/${x.order}/cancel`, can: "owner" },
   "POST /orders/review": [
     { to: "/orders/review", body: { ids: [x.order], ok: true }, can: "helper chief hq boss" },

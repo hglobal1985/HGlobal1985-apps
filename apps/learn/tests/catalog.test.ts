@@ -35,16 +35,18 @@ test("目錄：網址、連結區塊、分享編號、堂數", async () => {
   assert.ok(r.items.includes("l-n1") && r.items.includes("l-g1"), "連結區塊的教材要在這一頁");
   assert.deepEqual([r.learn, r.lead], [3, "l-n1"], "只有附件的不算一堂");
 });
-test("三種身分各看到什麼；草稿、封存、私密連結不出現在清單", async () => {
+test("上架的課每個人都看得到，能不能看照身分；草稿、封存、私密連結不出現在清單", async () => {
   const w = await start();
   const partner = await visible(w, "partner");
   assert.ok(["c-night", "c-new", "c-class", "c-invite", "c-rank", "c-brand", "c-hg", "c-amway"].every((x) => partner.includes(x)), partner.join());
   assert.ok(!partner.some((x) => ["c-link", "c-old", "c-draft"].includes(x)), partner.join());
   const consumer = await visible(w, "consumer");
-  assert.ok(consumer.includes("c-brand") && consumer.includes("c-new") && !consumer.includes("c-night"), consumer.join());
+  assert.deepEqual(consumer, partner);
   const guest = await visible(w, "guest");
   assert.deepEqual(guest.filter((x) => ["c-good", "c-short"].includes(x)), ["c-good", "c-short"]);
-  assert.ok(!guest.includes("c-brand") && !guest.includes("c-night"), guest.join());
+  assert.deepEqual(guest, partner);
+  const night = async (who: string) => ask(w, who, async (c) => { const g = await c.gate(); const x = (await c.catalog()).courses.get("c-night")!; return [g.course(x).open, g.course(x).text, g.fits(x)]; });
+  assert.deepEqual([await night("partner"), await night("consumer"), await night("guest")], [[true, "", true], [false, "只開放給事業經營者觀看", false], [false, "請先登入", false]]);
   assert.ok((await visible(w, "super")).includes("c-draft"));
 });
 test("要不要報名、獎銜、自己上台、會長可以", async () => {
@@ -52,7 +54,7 @@ test("要不要報名、獎銜、自己上台、會長可以", async () => {
   const open = (who: string, id: string) => ask(w, who, async (c) => { const g = (await c.gate()).course((await c.catalog()).courses.get(id)!); return [g.see, g.open, g.why]; });
   assert.deepEqual(await open("newbie", "c-class"), [true, false, "enroll"]);
   assert.deepEqual(await open("president", "c-class"), [true, true, null], "自己上台分享的不用報名");
-  assert.deepEqual(await open("super", "c-class"), [true, false, "enroll"], "總部看課程也要先報名");
+  assert.deepEqual(await open("super", "c-class"), [true, true, null], "可以管理這門課的人不用報名");
   assert.deepEqual(await open("newbie", "c-rank"), [true, false, "rank"]);
   assert.deepEqual(await open("partner", "c-rank"), [true, true, null]);
   assert.deepEqual(await open("founder", "c-invite"), [true, true, null], "創辦人一律直接看");

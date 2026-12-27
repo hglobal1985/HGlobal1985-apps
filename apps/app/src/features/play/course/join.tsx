@@ -1,7 +1,7 @@
 /**
  * 還不能看的課，蓋在封面上的那一塊。由上往下：鎖頭＋標題 → 費用、資格、報名以後會怎樣（一列膠囊）→ 審核窗口 → 並排兩顆按鈕。
  * 杜杜龍定的（docs/old-rules/registration-access.md）：按鈕一律寫「免費報名」，金額只當「原價」；
- * 不能報名、沒有邀請碼時按鈕留在原位、灰色，原因看膠囊；按了就送出，可以復原。
+ * 獎銜、身分不合的不放按鈕，只寫原因；有開邀請碼的課才多一顆「輸入邀請碼」（杜杜龍 2026-12-27）；按了就送出，可以復原。
  */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
@@ -96,8 +96,8 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
       </>
     );
   // 原因已經寫在膠囊上的（獎銜、費用）不用再說一次；其他的寫在按鈕下面。
-  const shut = card.priceTba ? "尚未開放報名" : card.gate.why === "rank" || join?.can === false ? "目前不能報名" : "";
-  const none = card.inviteOnly && join?.code !== false ? undefined : "這門課沒有邀請碼";
+  const shut = card.priceTba ? "尚未開放報名" : join?.can === false ? "目前不能報名" : "";
+  const none = join?.code === false ? "這門課沒有邀請碼" : undefined;
   const left = unknown ? (
     <Button variant="secondary" fullWidth disabled label={UPGRADING_TITLE} sub={UPGRADING_HINT} />
   ) : guest ? (
@@ -110,7 +110,7 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
   return (
     <>
       {card.needsReview && join && !guest && !shut ? <Line text={`審核窗口：${join.desk.join("、") || "寰宇總部"}`} /> : null}
-      <Two left={left} right={<Button variant="secondary" fullWidth label="輸入邀請碼" sub={none} disabled={!!none || !!doing || unknown || !join?.code} onPress={guest ? onLogin : () => setAsking((v) => !v)} />} />
+      <Two left={left} right={card.codeOn ? <Button variant="secondary" fullWidth label="輸入邀請碼" sub={none} disabled={!!none || !!doing || unknown || !join?.code} onPress={guest ? onLogin : () => setAsking((v) => !v)} /> : undefined} />
       {!guest && !unknown && shut && join?.text && card.gate.why === "enroll" && !card.priceTba ? <Line text={join.text} /> : null}
       {code}
     </>

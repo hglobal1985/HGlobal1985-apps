@@ -1,4 +1,5 @@
 /** 發布：檢查 → 送出 → 換成網站上最新的 → 五秒內可以復原。撞到別人的修改會停下來問要用誰的。 */
+import { lessonDay } from "./lesson-day.ts";
 import { api, errorText, refresh, RequestError } from "@kit/data";
 import { feel } from "@kit/feel";
 import { leavePage } from "@kit/layers";
@@ -20,8 +21,8 @@ export function goTo(desk: Desk, path: string): void {
 /** 課程的哪一格在哪一個分頁（跟 course-form 的分頁一致）。 */
 export function courseTab(field: string): string {
   if (/^(starts|ends|location|noLocation|online)$/.test(field)) return "time";
-  if (/^(scope|minRank|presidentOk|inviteOnly|inviteCode)$/.test(field)) return "who";
-  if (/^(price|priceTba|early|diamondFree|payNote)$/.test(field)) return "enroll";
+  if (/^(scope|minRank|presidentOk|inviteOnly)$/.test(field)) return "who";
+  if (/^(price|priceTba|early|diamondFree|payNote|enrollOn|codeOn|inviteCode)$/.test(field)) return "enroll";
   if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|showDates|tint|listType)$/.test(field)) return "look";
   return /^(hosts|guidance|url|seriesHidden|sheetStrip|status)$/.test(field) ? "more" : "base";
 }
@@ -43,6 +44,9 @@ export function tellProblems(desk: Desk, list: Problem[]): void {
 /** 回 true＝發布好了；false＝還留在原地（少填、撞到別人、網路斷），原因已經告訴他。 */
 export async function publish(desk: Desk, how: { quiet?: boolean; onMade?: (course: StudioCourse) => void } = {}): Promise<boolean> {
   if (desk.busy.get()) return false;
+  // 影片都是同一天、課程沒有選日期：發布時就用那一天（杜杜龍 2026-12-27）。課程有日期不會再變成要報名。
+  const day = lessonDay(desk.steps.get().doc);
+  if (day.length === 10 && desk.course.get().can.course && !desk.steps.get().base.course.starts) desk.field("starts", day);
   const { base, doc } = desk.steps.get();
   // 新的一張卡：從空白開始算，系列、範本帶進來的也要一起送。
   const edits = diff(desk.fresh ? blankDoc() : base, doc);

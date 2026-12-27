@@ -71,7 +71,7 @@ export const APPLY_GROUPS = [
   { key: "basics", label: "基本資料", fields: ["cats", "brands"] },
   { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
-  { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },
+  { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "enrollOn", "codeOn", "inviteCode"] },
   { key: "more", label: "其他", fields: ["hosts", "guidance", "showDates"] },
   { key: "status", label: "上架", fields: ["status"] },
 ] as const;

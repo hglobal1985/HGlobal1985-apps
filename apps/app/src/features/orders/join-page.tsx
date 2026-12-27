@@ -13,6 +13,7 @@ import { Button, Card, ErrorView, Field, flashText, Icon, type IconName, Pill, S
 import { useSession } from "@kit/session";
 import type { CourseCard } from "@shared/content.ts";
 import { priceText } from "@shared/text.ts";
+import { maskTitle } from "@shared/watch/mask.ts";
 import { type JoinPage as Page, type JoinResult, ORDER_LABEL } from "@shared/walk/order.ts";
 import { cancelOrder } from "./mine.tsx";
 import { TONE, TOUCHED } from "./say.ts";
@@ -77,7 +78,7 @@ export default function JoinPage() {
         </Card>
       ) : null}
       {canCode ? <Field label={mine ? "拿到邀請碼了？輸入就馬上開通" : "邀請碼（沒有可以不填）"} value={code} onChange={setCode} placeholder="邀請你的人給的那一組" max={40} clearable /> : null}
-      {!mine || (canCode && text) ? (
+      {(!mine || (canCode && text)) && !(viewer && !d.can && !canCode && x.gate.why !== "enroll" && !x.priceTba) ? (
         <View style={{ gap: sp(8) }}>
           <Button variant="register" fullWidth label={label} sub={sub || undefined} loading={busy} disabled={state === "unknown"} why={viewer && !d.can && !canCode ? d.text : undefined} onPress={() => void send()} />
           {state === "unknown" || (viewer && !d.can) ? null : (
@@ -86,6 +87,11 @@ export default function JoinPage() {
             </Text>
           )}
         </View>
+      ) : null}
+      {viewer && !mine && !d.can && !canCode && x.gate.why !== "enroll" && !x.priceTba ? (
+        <Card>
+          <Text center>{x.gate.why === "rank" ? maskTitle(x) : d.text}</Text>
+        </Card>
       ) : null}
       {d.about ? (
         <Card gap={6}>
