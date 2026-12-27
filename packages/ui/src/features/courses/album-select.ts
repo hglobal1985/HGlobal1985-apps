@@ -1,6 +1,6 @@
 /**
  * 相簿／中心 EDM「長按多選」的純規則（杜杜龍 2026-12-20；畫面在 `album.tsx`，工具列＝全站共用的 `SelectToolbar`）。
- * 這個檔案不引用任何畫面套件，才能直接用 node 跑測試（`apps/mobile/tests/album-select.test.ts`）。
+ * 這個檔案不引用任何畫面套件，才能直接用 node 跑測試（`apps/homework-app/tests/select-toolbar.test.ts`）。
  */
 
 /** 一次最多分享／下載幾張（太多手機的分享選單會失敗）。 */

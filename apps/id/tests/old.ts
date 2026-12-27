@@ -16,7 +16,7 @@ import { ISSUER } from "./helpers.ts";
 import { Browser, type World, world } from "./world.ts";
 
 const OLD_ID = process.env.OLD_ID_DIR ?? "/home/user/id";
-const OLD_SITE = new URL("../../launch/", import.meta.url).pathname;
+const OLD_SITE = new URL("./old-site/", import.meta.url).pathname;
 /** 要跳過的原因；false＝這台電腦有舊原始碼，可以測。 */
 export const NO_OLD: string | false = existsSync(`${OLD_ID}/src/app.ts`) && existsSync(`${OLD_SITE}migrations`) ? false : "這台電腦沒有舊會員中心的原始碼";
 

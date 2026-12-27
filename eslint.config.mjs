@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 export default [
- {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/app/stage/demo/.media/**' /* 示範用的影片片段（副檔名剛好也是 .ts） */,'apps/launch/big-static/**','apps/app/public/{fonts,pdfjs,office}/**' /* 字體、PDF 與 Word 閱讀元件（第三方壓縮檔），不檢查 */,'apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
+ {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/app/stage/demo/.media/**' /* 示範用的影片片段（副檔名剛好也是 .ts） */,'apps/app/public/{fonts,pdfjs,office}/**' /* 字體、PDF 與 Word 閱讀元件（第三方壓縮檔），不檢查 */,'apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
  {linterOptions:{reportUnusedDisableDirectives:'off'}},
  js.configs.recommended,
  ...tseslint.configs.recommended,
@@ -20,8 +20,6 @@ export default [
  {files:['apps/app/{stage,sw}/tests/**/*.mjs','apps/app/stage/smooth/*.{js,mjs}','apps/app/tests/live/**/*.mjs','tools/{look,speed,move}/**/*.mjs'],languageOptions:{globals:{...globals.browser,...globals.node}},rules:{'@typescript-eslint/no-unused-vars':['error',{argsIgnorePattern:'^_',varsIgnorePattern:'^_'}],'@typescript-eslint/no-unused-expressions':'off','no-irregular-whitespace':'off'}},
  // 換掉 react-native-web 大檔案的精簡版（跟著網頁一起打包）
  {files:['apps/app/scripts/web-lite/**/*.js'],languageOptions:{globals:globals.browser}},
- // 直接放進網頁的小程式（短影音第一支先連線）：瀏覽器環境
- {files:['apps/launch/scripts/reel0.js'],languageOptions:{sourceType:'script',globals:globals.browser}},
  // 輕量網頁版 App 的瀏覽器原生 JS（hglobal-join，杜杜龍 2026-12-16）：瀏覽器環境、ES5 寫法（空 catch、短路呼叫）
  {files:['apps/hglobal-join/src/web/**/*.js'],languageOptions:{sourceType:'script',globals:{...globals.browser,HJAuth:'readonly'}},rules:{'no-empty':'off','@typescript-eslint/no-unused-vars':'off','@typescript-eslint/no-unused-expressions':'off'}}
 ];

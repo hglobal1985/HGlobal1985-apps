@@ -1,5 +1,5 @@
 /**
- * 還不能看的課，封面上那一塊寫什麼（規則：docs/rules/registration-access.md）。
+ * 還不能看的課，封面上那一塊寫什麼（規則：docs/old-rules/registration-access.md）。
  * App（features/play/course/join.tsx）和伺服器先畫的第一個畫面用同一份。
  */
 import type { CourseCard } from "../content.ts";

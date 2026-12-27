@@ -1,6 +1,6 @@
 /**
  * 手機推播：接收、點通知、登記被系統換掉。和舊網站（apps/mobile/public/sw.js）同一套做法，原樣搬過來。
- * 規則見 docs/rules/notices.md「手機通知」（杜杜龍 2026-12-23 重做）。
+ * 規則見 docs/old-rules/notices.md「手機通知」（杜杜龍 2026-12-23 重做）。
  */
 import { APPLE } from "./store.ts";
 

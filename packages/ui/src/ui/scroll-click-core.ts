@@ -1,5 +1,5 @@
 /**
- * 「剛捲動完的點擊要不要忽略」的判斷（純函式，測試在 apps/mobile/tests/scroll-click.test.ts；裝在畫面上的是 scroll-click-guard.ts）。
+ * 「剛捲動完的點擊要不要忽略」的判斷（純函式，測試在 apps/homework-app/tests/scroll-click.test.ts；裝在畫面上的是 scroll-click-guard.ts）。
  */
 export const GUARD_MS = 350;
 

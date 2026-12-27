@@ -1,7 +1,7 @@
 /**
  * 自己主機的影片和聲音、Mux 和乾淨世界的串流。
  * - Mux 的串流裡有一條「只有聲音」：主播放器只播那一條（時間、暫停、鎖定畫面都看它），畫面另外用一個靜音的影片。
- *   切到別的 App 時手機只會停掉畫面，聲音照樣繼續（docs/rules/media-transcribe.md）。
+ *   切到別的 App 時手機只會停掉畫面，聲音照樣繼續（docs/old-rules/media-transcribe.md）。
  * - 影片和聲音這兩個元件整個網站只建一次：按過一次以後就有「可以出聲音」的許可，換下一支不會被擋。
  */
 import type { PlaySource } from "@shared/watch/course.ts";

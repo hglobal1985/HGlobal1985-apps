@@ -1,6 +1,6 @@
 /**
  * 還不能看的課，蓋在封面上的那一塊。由上往下：鎖頭＋標題 → 費用、資格、報名以後會怎樣（一列膠囊）→ 審核窗口 → 並排兩顆按鈕。
- * 杜杜龍定的（docs/rules/registration-access.md）：按鈕一律寫「免費報名」，金額只當「原價」；
+ * 杜杜龍定的（docs/old-rules/registration-access.md）：按鈕一律寫「免費報名」，金額只當「原價」；
  * 不能報名、沒有邀請碼時按鈕留在原位、灰色，原因看膠囊；按了就送出，可以復原。
  */
 import { type ReactNode, useState } from "react";

@@ -1,6 +1,6 @@
 # 寰宇點餐系統 hglobal-join（杜杜龍 2026-12-16）
 
-從舊版「單一 HTML＋Google Apps Script＋Google 試算表」（`starry-phd/amway` 的 `dinner_order_form.html`、`dinner_order_apps_script.gs`、`dinner_order_close_addon.gs`）完整移植。**第一個「輕量網頁版 App」**（做法見 `docs/rules/new-app.md`「輕量網頁版 App」）。
+從舊版「單一 HTML＋Google Apps Script＋Google 試算表」（`starry-phd/amway` 的 `dinner_order_form.html`、`dinner_order_apps_script.gs`、`dinner_order_close_addon.gs`）完整移植。**第一個「輕量網頁版 App」**（做法見 `docs/old-rules/new-app.md`「輕量網頁版 App」）。
 
 ## 架構決定（杜杜龍 2026-12-16 已同意）
 - 放在本專案 `apps/hglobal-join`（套件 `@hglobal-join/api`）：一個 Worker `hglobal-join`＝API＋網頁；D1 `hglobal-join`（亞太區）。網址 **`join.hglobal1985.com`**（杜杜龍 2026-12-16 改用；舊網址 `hglobal-join.hglobal1985.com` 同日依杜杜龍指示刪除，不再提供），測試網址 `hglobal-join.hglobal1985-static.workers.dev`。

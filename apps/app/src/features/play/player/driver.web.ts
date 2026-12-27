@@ -1,7 +1,7 @@
 /**
  * 換影片時決定用哪一個播放程式：YouTube 或自己的。兩個都只建一次，換過去時另一個停住、藏在下面。
  * YouTube 在手機一縮小（切到別的 App、關螢幕）就停：有存聲音檔的，縮小的那一刻從同一秒改播聲音檔，回來再換回畫面
- * （docs/rules/line-locker.md「縮小畫面時改播聲音檔」；電腦的瀏覽器縮小也會繼續播，不用換）。
+ * （docs/old-rules/line-locker.md「縮小畫面時改播聲音檔」；電腦的瀏覽器縮小也會繼續播，不用換）。
  */
 import { video } from "@kit/theme/tokens.ts";
 import { av } from "./av.web.ts";

@@ -1,6 +1,6 @@
 # 寰宇繳作業系統：新帳號／新對話交接（2026-12-02）
 
-> 給接手的 AI：先讀 `CLAUDE.md`（永久規則）→ `docs/session-handoff.md`（杜杜龍的合作習慣）→ 本檔 → `docs/rules/homework-app.md`（本 App 全部規則，最新在最後）→ `docs/homework/ada-city.md`、`farm-design.md`、`spec.md`。杜杜龍是程式小白：台灣繁體中文、白話、先講結果。
+> 給接手的 AI：先讀 `CLAUDE.md`（永久規則）→ `docs/old-rules/session-handoff.md`（杜杜龍的合作習慣）→ 本檔 → `docs/rules/homework-app.md`（本 App 全部規則，最新在最後）→ `docs/homework/ada-city.md`、`farm-design.md`、`spec.md`。杜杜龍是程式小白：台灣繁體中文、白話、先講結果。
 
 ## 現況（已全部合併、部署）
 - 正式站：https://homework.hglobal1985.com ；版本網址 `GET /api/version`（`sha`）。最新部署版本 `d120af9`。

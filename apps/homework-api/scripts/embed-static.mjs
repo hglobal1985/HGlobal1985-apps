@@ -1,7 +1,7 @@
 // 把繳作業系統網頁版（apps/homework-app/dist）打包成 Worker 模組，部署時不需另外上傳靜態資源（與行動大學同一做法：雲端環境上傳靜態資源會被代理擋下）。
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
-import { subsetFont, usedIconNames } from "../../launch/scripts/subset-icons.mjs";
+import { subsetFont, usedIconNames } from "../../../packages/server-shared/deploy/subset-icons.mjs";
 
 const root = new URL("../../homework-app/dist/", import.meta.url).pathname;
 const out = new URL("../.generated/static-files.js", import.meta.url).pathname;

@@ -12,7 +12,7 @@ import { LoadingView } from "@/ui/state-views";
 /**
  * 後台「備份還原」面板（超級管理員；杜杜龍 2026-11-27；行動大學與繳作業系統共用，各自的頁面只提供 request）。
  * 流程：選一份備份 → 看預覽（每張表幾列）→ 輸入備份日期確認 → 確認面板 → 還原。還原前伺服器會先備份現況；
- * 還原只補寫與覆蓋備份裡有的資料，備份之後新增的資料不會被刪。還原正式資料須杜杜龍核准。規則見 docs/rules/member-central.md。
+ * 還原只補寫與覆蓋備份裡有的資料，備份之後新增的資料不會被刪。還原正式資料須杜杜龍核准。規則見 docs/old-rules/member-central.md。
  */
 type Backup = { date: string; created_at: string; rows: number };
 type Plan = { date: string; created_at: string; tables: { table: string; rows: number; supported: boolean }[]; problems: string[] };

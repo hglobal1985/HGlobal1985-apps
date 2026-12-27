@@ -1,5 +1,5 @@
 /**
- * 繳作業系統後台：備份還原（杜杜龍 2026-11-27；共用模組 packages/server-shared/src/backup-restore.ts，規則見 docs/rules/member-central.md「備份還原」）。
+ * 繳作業系統後台：備份還原（杜杜龍 2026-11-27；共用模組 packages/server-shared/src/backup-restore.ts，規則見 docs/old-rules/member-central.md「備份還原」）。
  * 只給超級管理員。還原正式資料須杜杜龍核准：要輸入備份日期當確認字樣，還原前自動備份現況；這個 App 沒有稽核資料表，只寫不含資料內容的日誌。
  */
 import { listBackups, planRestore, runRestore, type RestoreBucket, type RestoreDb } from "../../../../packages/server-shared/src/backup-restore.ts";

@@ -20,7 +20,7 @@ KV `SHARED` 是多個 App 共用，不改名、不刪。寄信寄件者 `noreply
 
 ## 階段（照順序，每階段做完回報）
 - [x] **1. 中央（hglobal1985/id）**（調查完成；等杜杜龍在後台登記，見下方「階段 1 調查結論」）：先確認中央能不能在後台新增 app_id `homework`（ADR 0011：App 登記在資料庫），並把 `check` 的登記（scope、webhook、巡檢、備份等設定）複製到 `homework`；會員授權、`app_id` 綁定的舊資料（同意紀錄、nonce、稽核）要查清楚怎麼處理（不可直接改正式資料；需要的話先備份）。結論寫進本檔。
-- [x] **2. 程式更名**（2026-12-02 完成，wrangler.jsonc 的 D1 id 暫填 TODO，階段 3 填入）（行動大學 repo，一個 PR）：資料夾與套件名、`wrangler.jsonc`（name、routes、D1、R2 名稱）、`APP_ID`、所有寫死網址、`safe-deploy` 與 `package.json` 的 workspace／腳本、CI、`docs/`（含 `docs/rules/homework-app.md` 改名 `homework-app.md` 並更新 CLAUDE.md 索引與 `docs/rules/new-app.md`）、行動大學的 `homework-notices.ts`／通知頁橋接。先 grep 全部 `check` 再改，注意不要誤改一般英文單字 check。
+- [x] **2. 程式更名**（2026-12-02 完成，wrangler.jsonc 的 D1 id 暫填 TODO，階段 3 填入）（行動大學 repo，一個 PR）：資料夾與套件名、`wrangler.jsonc`（name、routes、D1、R2 名稱）、`APP_ID`、所有寫死網址、`safe-deploy` 與 `package.json` 的 workspace／腳本、CI、`docs/`（含 `docs/rules/homework-app.md` 改名 `homework-app.md` 並更新 CLAUDE.md 索引與 `docs/old-rules/new-app.md`）、行動大學的 `homework-notices.ts`／通知頁橋接。先 grep 全部 `check` 再改，注意不要誤改一般英文單字 check。
 - [x] **3. 建新資源**（2026-12-02 完成：D1 23 張表筆數全部一致、R2 15 個檔案大小與 etag 一致；舊的完全沒動）：建 D1 `homework`、R2 `homework`；套用 migrations；**把舊 D1 資料與 R2 檔案複製到新的**（D1 用匯出匯入、R2 逐一複製），逐表核對筆數。
 - [x] **4. Secrets**（2026-12-02 完成：VAPID 由 AI 產生，其餘三個杜杜龍貼；Worker 上四個都在）
 - [x] **5. 部署新 Worker 與網域**（2026-12-02 完成，杜杜龍實測登入、通知、webhook、推播都通過）

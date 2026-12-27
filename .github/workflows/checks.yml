@@ -43,14 +43,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
-      - run: npm run typecheck -w @learn/mobile
-      - run: npm test -w @learn/mobile
+      - run: npm run check:new
+      - run: npm run build -w @hg/app
       - run: npm run lint
-      - run: npm run build:web -w @learn/mobile
       - run: npm run typecheck -w @learn/convert
       - run: npm test -w @learn/convert
-      - run: npm run typecheck -w @learn/launch
-      - run: npm test -w @learn/launch
       - run: npx tsc --noEmit -p apps/homework-app/tsconfig.json
       - run: npx tsc --noEmit -p apps/homework-api
       - run: npm test -w @homework/api

@@ -1,4 +1,4 @@
-/** 通知、推播、Email、待辦與主動提醒（負責：5 說）。規則見 docs/rules/notices.md。 */
+/** 通知、推播、Email、待辦與主動提醒（負責：5 說）。規則見 docs/old-rules/notices.md。 */
 import type { Crons } from "../../kernel/cron.ts";
 import { st, write } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";

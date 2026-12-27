@@ -1,6 +1,6 @@
 /**
  * 從瀏覽器識別字串判斷是不是 App 內建瀏覽器（LINE、Facebook、Instagram、微信…點連結時在自己視窗裡開的網頁）。
- * 前台（packages/ui 的 lib/in-app-browser.ts）與伺服器（apps/launch 的 open-guide.ts）共用這一份；要新增 App 只改下面 APPS 一處。
+ * 前台（packages/ui 的 lib/in-app-browser.ts）與伺服器（apps/learn 的 shell/guide.ts、apps/id 的登入）共用這一份；要新增 App 只改下面 APPS 一處。
  * 抓分享預覽的程式（Twitterbot、TelegramBot、WhatsApp/2.x）不是內建瀏覽器，不可以比對到，否則分享出去沒有縮圖。
  */
 const APPS: { name: string; test: RegExp }[] = [

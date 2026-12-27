@@ -2,7 +2,7 @@
  * 手機通知的登記（網頁版）：問手機要權限 → 用伺服器的公開金鑰登記 → 把登記交給伺服器。
  * iPhone、iPad 要先放到主畫面、從主畫面的圖示打開才行（iOS 16.4 以上）。
  * 手機會自己把登記弄丟（清快取、系統更新、太久沒用、換帳號），所以每次打開 App 都在背後檢查一次，壞了就自動重新登記（healPush）。
- * 規則見 docs/rules/notices.md「手機通知」。
+ * 規則見 docs/old-rules/notices.md「手機通知」。
  */
 import { api } from "@kit/data";
 import { fromHomeIcon } from "@kit/session/old";

@@ -1,6 +1,6 @@
 /**
  * 短影音怎麼挑、怎麼排：全部是純計算，後台「試滑看看」和真的短影音用同一份，結果才會一樣。
- * 規則是杜杜龍一條一條定的（docs/rules/reels-home.md、reels-recommend.md）：不連續出現同一門課、四大專區輪流、
+ * 規則是杜杜龍一條一條定的（docs/old-rules/reels-home.md、reels-recommend.md）：不連續出現同一門課、四大專區輪流、
  * 影片少的系列也常出現、每次打開都不太一樣、看過的先往後排。
  */
 import type { ReelRules, ReelTune } from "./settings/watch.ts";

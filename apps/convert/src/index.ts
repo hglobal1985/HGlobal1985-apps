@@ -2,7 +2,7 @@ import { Container, getContainer } from "@cloudflare/containers";
 import { closeIdle } from "./idle-shutdown.ts";
 
 /**
- * learn-convert：舊版 Office 檔轉封面（杜杜龍 2026-12-19「要現在就架」；規則見 docs/rules/file-manager.md「轉檔容器」）。
+ * learn-convert：舊版 Office 檔轉封面（杜杜龍 2026-12-19「要現在就架」；規則見 docs/old-rules/file-manager.md「轉檔容器」）。
  * - 只給行動大學（Worker learn）用服務綁定 CONVERT 呼叫；沒有公開網址（workers_dev／preview_urls 關閉、沒有路由），外面連不到。
  * - 容器裡是 LibreOffice：POST /cover?ext=ppt（內容＝檔案）→ 第一頁 JPEG，標頭 x-pages＝總頁數；
  *   POST /text?ext=pptx → 每一頁的文字＋要交給 AI 看的插圖（JSON）；

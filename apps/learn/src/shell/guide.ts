@@ -1,6 +1,6 @@
 /**
  * LINE、Facebook、Instagram 等 App 的內建瀏覽器專用的首頁：先看到花園，按「走進校園」才用手機自己的瀏覽器打開同一個網址。
- * 很小的一頁，不載入 App，也不載入網址後面的內容。規則正本：docs/rules/member-central.md「花園大門引導頁」。
+ * 很小的一頁，不載入 App，也不載入網址後面的內容。規則正本：docs/old-rules/member-central.md「花園大門引導頁」。
  */
 import { inAppOf, telegramCookieOn } from "../../../../packages/server-shared/src/in-app-ua.ts";
 import { headHtml } from "./head.ts";

@@ -1,6 +1,6 @@
 /**
  * 短影音成效（杜杜龍 2026-12-22）：資料庫只存「每天、每支、每種身分的次數」，排行、比例、建議都在這裡算（純計算）。
- * 規則見 docs/rules/reels-recommend.md「短影音成效」。
+ * 規則見 docs/old-rules/reels-recommend.md「短影音成效」。
  */
 import { KIND_LABEL, KINDS, type MemberKind } from "./member.ts";
 import { type TopicDoc, type TopicItem, maxOf, planOf, topicOf } from "./topics.ts";
