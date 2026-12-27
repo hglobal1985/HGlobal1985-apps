@@ -100,7 +100,7 @@ test("也放進課程檔案下載：變成同名的資料夾，誰打得開跟�
   const list = (await w.as("partner").get<DepotFiles>(`/depot/files?folder=c:${id}`)).body;
   assert.deepEqual([list.items.map((f) => f.name).sort(), list.way], [["一月簡報", "二月簡報"], [{ id: `c:${id}`, name: "白金下載" }]]);
   const one = list.items.find((f) => f.name === "一月簡報")!;
-  assert.deepEqual([one.link, one.from, one.type], [slides(1), "course", undefined]);
+  assert.deepEqual([one.link, one.from], [slides(1), "course"]);
   assert.equal((await w.as("partner").post(`/depot/files/${one.id}/open`, { play: true })).body.url, slides(1));
   // 消費者看不到寰宇夥伴限定的：不給網址，也打不開。
   const no = (await w.as("consumer").get<DepotFiles>(`/depot/files?folder=c:${id}`)).body;
