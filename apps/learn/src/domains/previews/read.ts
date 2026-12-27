@@ -2,10 +2,10 @@
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, st, write } from "../../kernel/db.ts";
 import { reader } from "../locker/facts.ts";
-import { Gone, TooBig, convert } from "./convert.ts";
+import { Gone, Shut, TooBig, convert } from "./convert.ts";
 import type { File } from "./cover.ts";
-import { plainText, readsAs } from "./kinds.ts";
-import { isSlides, slidesText } from "./slides.ts";
+import { isSlides, plainText, readsAs } from "./kinds.ts";
+import { slidesText } from "./slides.ts";
 
 /** 一頁最多存幾個字；純文字檔照這個長度分頁。 */
 const PAGE_CHARS = 5000;
@@ -40,7 +40,7 @@ async function pagesOf(b: Base, x: File): Promise<Out> {
     try {
       return (await (await convert(b, "text", readsAs(x.ext), x.key)).json()) as Out;
     } catch (e) {
-      const list = e instanceof TooBig && isSlides(x.ext) ? await slidesText(reader(b.env, x.key, x.bytes), x.bytes, MAX_PAGES).catch(() => null) : null;
+      const list = (e instanceof TooBig || e instanceof Shut) && isSlides(x.ext) ? await slidesText(reader(b.env, x.key, x.bytes), x.bytes, MAX_PAGES).catch(() => null) : null;
       if (!list) throw e;
       return { pages: list.length, items: list.map((text, i) => ({ n: i + 1, text })) };
     }

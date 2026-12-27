@@ -8,6 +8,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId } from "../../kernel/http.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { modelFor, monthOver } from "../ai/gate.ts";
 import { itemOf } from "./hear.ts";
 import { chosen, minutesOf } from "./pick.ts";
@@ -19,13 +20,20 @@ const ACCEPT_MS = 15 * 60_000;
 const LIVE_MS = 24 * 3600_000;
 type Grant = { id: string; by_id: string; status: string; files: number; minutes: number; max_neurons: number; used: number; created_at: string; until_at: string };
 const toGrant = (g: Grant): SpeechGrant => ({ id: g.id, files: g.files, minutes: g.minutes, usd: neuronsUsd(g.max_neurons), usedUsd: neuronsUsd(g.used), until: g.until_at });
-/** 現在有效的那一份同意。 */
+/** 現在有效的那一份同意；開關關掉就不能用了。 */
 export const openGrant = async (b: Base): Promise<SpeechGrant | null> => {
+  if (await spendStop(b, "ai")) return null;
   const g = await row<Grant>(b.db, "SELECT * FROM ai_grants WHERE status = 'active' AND until_at > ? ORDER BY approved_at DESC LIMIT 1", b.now);
   return g && toGrant(g);
 };
 
+/** 開關關著就說清楚去哪裡打開。 */
+const mustPay = async (c: Ctx): Promise<void> => {
+  const stop = await spendStop(c, "ai");
+  if (stop) fail(409, "spend_off", stop);
+};
 export async function quote(c: Ctx): Promise<SpeechQuote> {
+  await mustPay(c);
   const list = await chosen(c, await c.body());
   if (!list.length) return fail(400, "empty", "沒有選到任何影片");
   const [had, cat, model] = await Promise.all([
@@ -52,6 +60,7 @@ export async function quote(c: Ctx): Promise<SpeechQuote> {
   return { id, files: todo.length, minutes, usd, skip: list.length - todo.length };
 }
 export async function approve(c: Ctx): Promise<{ grant: SpeechGrant }> {
+  await mustPay(c);
   const b = await c.body<{ id?: unknown; usd?: unknown }>();
   const g = await row<Grant>(c.db, "SELECT * FROM ai_grants WHERE id = ? AND status = 'quoted'", String(b.id ?? ""));
   if (!g || g.by_id !== c.me.id || c.ms - Date.parse(g.created_at) > ACCEPT_MS) return fail(409, "old", "這份報價過期了，請重新看一次金額");

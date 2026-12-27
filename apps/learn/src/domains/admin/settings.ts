@@ -36,6 +36,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string;
   posters: { page: "posters", keys: ["posterFields"], label: "已改海報要抓的欄位" },
   covers: { page: "cover-rules", keys: ["thumbs"], label: "已改縮圖設定" },
   previews: { page: "previews", keys: ["docs"], label: "已改讀插圖的設定" },
+  spend: { page: "cost", keys: ["spend"], label: "已改會多花錢的開關" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
 export const settingPath = (key: string): string => pageOf(Object.values(GROUPS).find((g) => (g.keys as string[]).includes(key))?.page ?? "")?.path ?? "";

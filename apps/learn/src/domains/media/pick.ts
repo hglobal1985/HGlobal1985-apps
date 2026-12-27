@@ -7,6 +7,7 @@ import { type CoverAiRules, type CoverCand, type StillFrom, AI_JOBS, CLAUDE_MODE
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { traditional } from "../../kernel/trad.ts";
 import { bump } from "../../kernel/versions.ts";
 import { ask } from "../ai/ask.ts";
@@ -19,7 +20,7 @@ import { imageSize } from "./image.ts";
 import { newKey } from "./keys.ts";
 import { muxShot } from "./mux.ts";
 import { type Found, type Frame, type Marked, PROMPT, best, dropBlank, firstMark, marksOf, personMark, sampleTimes, totalOf } from "./score.ts";
-import { Shooter } from "./shots.ts";
+import { NoBrowser, Shooter } from "./shots.ts";
 import { putStill } from "./stills.ts";
 
 export type PickRow = { target: string; basis: string; status: string; picks_json: string; chosen: number; manual: number; tries: number; note: string; at: string };
@@ -170,6 +171,7 @@ async function pickOne(b: Base, cat: Catalog, old: PickRow, set: CoverAiRules, s
   try {
     frames = await lens.grab(b, x, set, shooter);
   } catch (e) {
+    if (e instanceof NoBrowser) throw e; // 不是這一支的問題：留在排隊的地方
     return await bad(e instanceof Error ? e.message.slice(0, 80) : "抓不到畫面"), false;
   }
   if (!frames.length) return await bad("抓不到畫面"), false;
@@ -209,14 +211,15 @@ export async function pickBatch(j: Job, only?: string): Promise<string> {
   const room = only ? 1 : Math.min(set.perRun, set.daily - today);
   if (room <= 0) return `今天挑滿 ${set.daily} 支了，明天繼續`;
   if (!(await claudeOn(j)) && !(await hasRoom(j, only ? 100 : SHARE))) return "今天的免費 AI 額度用完了，明天繼續";
+  const shut = await spendStop(j, "browser"); // 雲端瀏覽器的免費時數快用完了
   const rest = only ? null : await ytRest(j, cat);
-  const list = await (only ? rows<PickRow>(j.db, "SELECT * FROM cover_picks WHERE target = ? AND status = 'wait'", only) : rows<PickRow>(j.db, "SELECT * FROM cover_picks WHERE status = 'wait' ORDER BY at LIMIT ?", rest ? 60 : room));
+  const list = await (only ? rows<PickRow>(j.db, "SELECT * FROM cover_picks WHERE target = ? AND status = 'wait'", only) : rows<PickRow>(j.db, "SELECT * FROM cover_picks WHERE status = 'wait' ORDER BY at LIMIT ?", rest || shut ? 60 : room));
   const isYt = (r: PickRow) => cat.lessons.get(r.target.slice(7))?.media?.type === "youtube";
   const until = Date.now() + set.minutes * 60_000;
-  const shooter = new Shooter(j.env);
+  const shooter = new Shooter(j);
   let [ok, bad, ytBad] = [0, 0, 0];
   try {
-    for (const r of list.filter((x) => !rest || !isYt(x)).slice(0, room)) {
+    for (const r of list.filter((x) => !(rest || shut) || !isYt(x)).slice(0, room)) {
       if (Date.now() > until || j.left() < 60_000) break;
       if (ytBad >= YT_REST.after && isYt(r)) continue;
       await j.guard();
@@ -227,12 +230,12 @@ export async function pickBatch(j: Job, only?: string): Promise<string> {
       }
     }
   } catch (e) {
-    if (e instanceof AiStopped) return `挑好 ${ok} 支；${e.message}`;
+    if (e instanceof AiStopped || e instanceof NoBrowser) return `挑好 ${ok} 支；${e.message}`;
     throw e;
   } finally {
     await shooter.close();
   }
-  return `挑好 ${ok} 支${bad ? `、失敗 ${bad} 支` : ""}${rest ? "；YouTube 先休息" : ""}`;
+  return `挑好 ${ok} 支${bad ? `、失敗 ${bad} 支` : ""}${rest || shut ? "；YouTube 先休息" : ""}`;
 }
 /** 每 10 分鐘：先挑排隊的；沒有排隊的，每小時找一次有沒有新的。 */
 export async function tickPicks(j: Job): Promise<{ note: string }> {

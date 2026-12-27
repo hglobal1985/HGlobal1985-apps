@@ -37,7 +37,7 @@ function Board() {
   const { sp } = useTheme();
   const { data: d, fail, loading, reload } = useApi<DocBoard>(PATH);
   const left = d ? d.cover.queued + d.text.queued + d.pics.queued : 0;
-  useApi<DocBoard>(left ? PATH : null, { poll: 20 });
+  useApi<DocBoard>(left && !d?.held.only ? PATH : null, { poll: 20 });
   const [busy, setBusy] = useState("");
   if (loading && !d) return <SkeletonRows count={4} />;
   if (!d) return <ErrorView compact fail={fail!} onRetry={reload} />;
@@ -63,9 +63,15 @@ function Board() {
           })}
         />
         <Text variant="callout" tone="muted">
-          檔案一傳上來，系統就會自己做，不用按。{left ? "趕時間可以按下面這一顆。" : ""}
+          檔案一傳上來，系統就會自己做，不用按。{left && !d.held.only ? "趕時間可以按下面這一顆。" : ""}
         </Text>
-        {left ? <Button fullWidth variant="secondary" icon="ph-play-fill" label="現在就做" loading={busy === "run"} onPress={() => void act("run")} /> : null}
+        {d.held.n ? (
+          <Text variant="callout" bold>
+            {`有 ${d.held.n} 份先等著：${d.held.why}。`}
+          </Text>
+        ) : null}
+        {left ? <Button fullWidth variant="secondary" icon="ph-play-fill" label="現在就做" why={d.held.only ? "剩下的都在等開關打開" : undefined} loading={busy === "run"} onPress={() => void act("run")} /> : null}
+        {d.held.n ? <Button fullWidth variant="ghost" label="到「雲端花費」看開關" href="/admin/cost" /> : null}
       </Card>
       {d.bad.length ? (
         <Section title="沒做成的" icon="ph-warning-circle-fill" count={d.bad.length}>

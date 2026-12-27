@@ -32,10 +32,13 @@ function service() {
   };
   return s;
 }
-async function world(o: { ai?: (n: number) => string; browser?: boolean } = {}) {
+/** box＝「雲端花費」的轉檔主機開關；平常預設關著，這裡大部分的測試要先打開。 */
+async function world(o: { ai?: (n: number) => string; browser?: boolean; box?: boolean } = {}) {
   const convert = service();
   let asked = 0;
   const w = await start({ env: { CONVERT: convert, ...(o.browser === false ? {} : { BROWSER: {} }), AI: { run: async () => ({ response: (o.ai ?? (() => "鑽石之夜 倒數三天"))(++asked), usage: { prompt_tokens: 100, completion_tokens: 20 } }) } } as never });
+  const box = async (on: boolean): Promise<void> => void assert.equal((await w.as("super").put("/admin/settings/spend", { change: { box: on } })).status, 200);
+  if (o.box !== false) await box(true);
   const attach = async (lesson: string, name: string, data: string | Uint8Array): Promise<string> => {
     const hash = await w.upload("super", name, data);
     const b = w.one<{ key: string; type: string }>("SELECT key, type FROM blobs WHERE hash = ?", hash)!;
@@ -54,7 +57,7 @@ async function world(o: { ai?: (n: number) => string; browser?: boolean } = {}) 
   };
   const at = (hash: string) => w.one<{ cover: number; text: number; pages: number; cover_why: string; text_why: string }>("SELECT cover, text, pages, cover_why, text_why FROM previews WHERE hash = ?", hash)!;
   const thumb = (hash: string) => w.one<{ t: string | null }>("SELECT thumb_key AS t FROM blobs WHERE hash = ?", hash)!.t;
-  return { w, convert, attach, tick, at, thumb, asked: () => asked };
+  return { w, convert, attach, tick, at, thumb, box, asked: () => asked };
 }
 
 test("哪一種檔案用什麼方法做", () => {
@@ -163,6 +166,32 @@ test("雲端瀏覽器、轉檔服務停了：不算檔案失敗，恢復以後�
   convert.down = false;
   await tick();
   assert.deepEqual([at(a).cover, at(a).text, at(b).cover, at(b).text], [1, 1, 1, 1]);
+});
+
+test("轉檔主機預設關著：一次都不叫它；做得了的照做；其他的寫清楚在等什麼，打開以後自己補", async () => {
+  const { w, convert, attach, tick, at, box } = await world({ box: false });
+  camera.first = async () => ({ pic: pic(5).slice().buffer as ArrayBuffer, pages: 2 });
+  const deck = zip({
+    "ppt/presentation.xml": '<p:sldIdLst><p:sldId id="256" r:id="rId7"/></p:sldIdLst>',
+    "ppt/_rels/presentation.xml.rels": '<Relationships><Relationship Id="rId7" Type="slide" Target="slides/slide1.xml"/></Relationships>',
+    "ppt/slides/slide1.xml": page("第一頁的字"),
+  });
+  const [ppt, pdf, old] = [await attach("l-new1", "簡報.pptx", deck), await attach("l-new1", "講義.pdf", "講義"), await attach("l-new1", "舊的.xls", "舊表格")];
+  for (let i = 0; i < 3; i++) await tick();
+  assert.deepEqual(convert.calls, [], "關著的時候完全不開轉檔主機");
+  assert.deepEqual([at(ppt).cover, at(ppt).text, at(pdf).cover, at(pdf).text, at(old).cover, at(old).text], [1, 1, 1, 0, 0, 0]);
+  assert.equal(w.one<{ text: string }>("SELECT text FROM preview_pages WHERE hash = ?", ppt)!.text, "第一頁的字");
+  const id = w.one<{ id: string }>("SELECT id FROM attachments WHERE hash = ?", pdf)!.id;
+  const seen = async () => ((await w.as("super").get(`/docs/lesson/l-new1/${id}`)).body as DocText).state;
+  assert.equal(await seen(), "off");
+  const b = (await w.as("super").get("/admin/previews")).body as DocBoard;
+  assert.deepEqual([b.held.n, b.held.only], [2, true]);
+  assert.match(b.held.why, /轉檔主機」關著.*雲端花費/);
+  await box(true);
+  assert.equal(await seen(), "queued");
+  await tick();
+  assert.deepEqual([at(pdf).text, at(old).cover, at(old).text], [1, 1, 1]);
+  assert.equal(((await w.as("super").get("/admin/previews")).body as DocBoard).held.n, 0);
 });
 
 test("雲端檔案：看得到檔案的人看得到字、找得到；沒有人在用的不做；文字檔自己讀", async () => {

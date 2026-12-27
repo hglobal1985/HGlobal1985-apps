@@ -4,6 +4,9 @@ import { test } from "node:test";
 import { costCheck, costToday, costWatches, noteCost, noteMux } from "../src/domains/ops/cost.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { net } from "../src/kernel/net.ts";
+import { spendStop } from "../src/kernel/spend.ts";
+import { NoBrowser, Shooter } from "../src/domains/media/shots.ts";
+import { mailOpen } from "../src/domains/notices/mail.ts";
 import { cloudDay, type CostPage, type TodayPage } from "../src/shared.ts";
 import { world, type World } from "./world.ts";
 
@@ -35,6 +38,39 @@ const start = async (o: object = {}) => {
   return { w, ...g };
 };
 
+test("會多花錢的功能：預設全部關著；只有杜杜龍能開，按了就生效、可以復原、有紀錄", async () => {
+  const { w } = await start();
+  const s = w.as("super");
+  const at = "/admin/settings/spend";
+  assert.deepEqual((await s.get(at)).body.value, { box: false, ai: false, browser: false, mail: false });
+  assert.match(await spendStop(job(w), "box"), /轉檔主機」關著/);
+  assert.match(await spendStop(job(w), "ai"), /關著/);
+  assert.equal((await w.as("secretary").put(at, { change: { box: true } })).status, 403);
+  const { status, body } = await s.put(at, { change: { box: true }, text: "打開「轉檔主機」" });
+  assert.equal(status, 200);
+  assert.deepEqual([await spendStop(job(w), "box"), (await s.get(at)).body.value], ["", { box: true, ai: false, browser: false, mail: false }]);
+  assert.equal(w.one<{ n: number }>("SELECT COUNT(*) n FROM setting_log WHERE key = 'spend' AND text = '打開「轉檔主機」'")!.n, 1);
+  await s.post(`/undo/${body.undo.id}`);
+  assert.match(await spendStop(job(w), "box"), /關著/);
+});
+test("雲端瀏覽器、寄信：免費的照常用，快用完就停；打開才會繼續；查不到用量時瀏覽器先停、信照寄", async () => {
+  const with_ = async (hours: number, mails: number, more: object = {}) => {
+    const x = await start({ items: [usage("browser", "雲端瀏覽器", { used: hours, included: 10, ...more }), usage("email", "寄出的信", { used: mails, included: 3000, ...more })] });
+    Object.assign(x.w.env, { EMAIL: { send: async () => undefined }, EMAIL_FROM: "a@example.com", BROWSER: {} });
+    return x.w;
+  };
+  const free = await with_(6.1, 322);
+  assert.deepEqual([await spendStop(job(free), "browser"), await mailOpen(job(free))], ["", true]);
+  const full = await with_(9.6, 2950);
+  assert.match(await spendStop(job(full), "browser"), /快用完了/);
+  await assert.rejects(new Shooter(job(full)).page("https://example.com"), NoBrowser);
+  assert.equal(await mailOpen(job(full)), false);
+  await full.as("super").put("/admin/settings/spend", { change: { browser: true, mail: true } });
+  assert.deepEqual([await spendStop(job(full), "browser"), await mailOpen(job(full))], ["", true]);
+  const dark = await with_(1, 1, { unknown: true });
+  assert.match(await spendStop(job(dark), "browser"), /查不到/);
+  assert.equal(await mailOpen(job(dark)), true);
+});
 test("每小時記下累計；每天多花的＝相減；信箱不存進資料庫", async () => {
   const { w } = await start();
   w.env.DB.raw.prepare("INSERT INTO cloud_days (day, item, used, usd) VALUES (?, 'd1Read', 1, 0), (?, 'd1Read', 1, 0.1), (?, 'mux', 9, 0)").run(cloudDay(Date.now() - 5 * DAY), cloudDay(Date.now() - DAY), cloudDay(Date.now() - DAY));

@@ -8,6 +8,7 @@ import { audit } from "../../kernel/audit.ts";
 import { many, row, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import type { Job } from "../../kernel/jobs.ts";
+import { askGuard, forgetUsage, type Overview } from "../../kernel/spend.ts";
 import type { TodoSource, Watch } from "../../kernel/sources.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type Check, CLAUDE_FREE_USD, cloudDay, type CostItem, type CostPage, costDays, costSort, DB_MAX_GB, type DbSize, fileMonthUsd, guessUsd, isSuper, iso, twd, twdText } from "../../shared.ts";
@@ -15,24 +16,6 @@ import { muxApi, muxReady } from "../media/mux.ts";
 
 const LINK = "/admin/cost";
 const DAY = 86_400_000;
-/** 用量保全回的東西（只寫這裡用到的）。時間是毫秒。 */
-type Overview = {
-  ready: boolean; problem: "" | "key" | "blind"; ok_at: number; cycle_day: number; cycle_start: number; cycle_end: number; account_name: string; notify_email: string; plan_usd: number; extra_usd: number;
-  items: { id: string; name: string; share: number; extra_usd: number; used: number; included: number; unit: string; period: string; now: number | null; unknown: boolean }[];
-  apps: { id: string; name: string; paused: { at: number; reason: string } | null }[];
-};
-const KEPT = "ops.cost";
-/** null＝沒有接上用量保全（本機）；連不到會丟錯誤。一分鐘內重複問用同一份。 */
-export async function askGuard(b: Base): Promise<Overview | null> {
-  const had = b.mem.note<Overview>(KEPT);
-  if (had) return had;
-  if (!b.env.GUARD_ADMIN) return null;
-  const o = (await Promise.race([b.env.GUARD_ADMIN.overview(), new Promise((_, no) => setTimeout(() => no(new Error("用量保全太久沒有回答")), 6000))])) as Overview;
-  b.mem.keep(KEPT, o, 60_000);
-  return o;
-}
-const forget = (b: Base): void => b.mem.keep(KEPT, undefined, 0);
-
 /** 每小時：把這一期的累計記在「最近一次查到」的那一天。 */
 export async function noteCost(j: Job): Promise<{ note: string }> {
   const o = await askGuard(j);
@@ -129,7 +112,7 @@ const guardOf = (c: Ctx) => c.env.GUARD_ADMIN ?? fail(409, "no_guard", "這裡�
 export async function resumeApp(c: Ctx): Promise<{ ok: true }> {
   const { app = "" } = await c.body<{ app?: string }>();
   if (!(await guardOf(c).resume(String(app)))) return fail(400, "bad_input", "沒有這個可以恢復的 App");
-  forget(c);
+  forgetUsage(c);
   await write(c.db, [audit(c, "cost.resume", "app", String(app), "恢復背景工作")]);
   return { ok: true };
 }
@@ -139,14 +122,14 @@ export async function setBillDay(c: Ctx): Promise<{ undo: UndoInfo }> {
   if (!Number.isInteger(day) || day! < 1 || day! > 31) return fail(400, "bad_input", "請選 1 到 31 日");
   const was = (await askGuard(c))?.cycle_day ?? 12;
   await guardOf(c).setCycleDay(day!);
-  forget(c);
+  forgetUsage(c);
   const { stmt, undo } = undoable(c, "ops.billday", "帳單日改好了", { day: was });
   await write(c.db, [stmt, audit(c, "cost.day", "guard", "", `帳單從每月 ${was} 日改成 ${day} 日開始`)]);
   return { undo };
 }
 export async function undoBillDay(c: Ctx, d: { day: number }): Promise<void> {
   await guardOf(c).setCycleDay(d.day);
-  forget(c);
+  forgetUsage(c);
 }
 /** PUT /admin/cost/key：換一把用量金鑰（只能讀用量的）。保全會先試查一次，能用才加密存起來；這裡不留。 */
 export async function setKey(c: Ctx): Promise<{ ok: true }> {
@@ -155,7 +138,7 @@ export async function setKey(c: Ctx): Promise<{ ok: true }> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return fail(400, "bad_mail", "請填用量異常時要寄信到哪個信箱");
   const why = await guardOf(c).saveKey({ key: String(b.key ?? ""), email: mail });
   if (why) return fail(400, "bad_key", why);
-  forget(c);
+  forgetUsage(c);
   await write(c.db, [audit(c, "cost.key", "guard", "", "換了一把用量金鑰")]);
   return { ok: true };
 }

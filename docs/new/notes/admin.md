@@ -109,6 +109,8 @@
 
 ## 用量和花費（`/admin/cost`，`domains/ops/cost.ts`）
 - 用量、價目、暫停都由用量保全（hglobal-guard）負責；這裡每小時把累計記進 `cloud_days`，才畫得出一天一天的圖。讀不到就寫「還不知道」，不會寫 0 元。
+- **會多花錢的功能預設全部關著**（設定 `spend`，開關在這一頁；杜杜龍 2026-12-27）：唯一的判斷是 `kernel/spend.ts` 的 `spendStop(b, "box" | "ai" | "browser" | "mail")`，回空白才可以用。轉檔主機關著就完全不叫它；其他三種免費的照用，雲端瀏覽器到免費的 95%、寄信到 97% 就停，AI 停在每天的免費額度。停下來一律不算失敗，工作留在原地，打開以後自己接著做。
+- 新的功能只要會叫 `env.CONVERT`、`env.BROWSER`、`env.AI`、`env.EMAIL`，都要走現在這幾個出口（`previews/convert.ts`、`speech/audio.ts`、`media/shots.ts` 的 `Shooter`、`ai/gate.ts`、`notices/mail.ts`），不可以自己直接叫。會花錢的新服務要先多一個開關、預設關著。
 - 快到免費量會講一次：檔案 1 TB、資料庫八成、影片播放 8 萬分鐘、縮圖九成、AI 八成。新增會花錢的東西，要在這裡加一種提醒。
 
 ## 換回上一版（`/admin/versions`，`domains/ops/release.ts`）

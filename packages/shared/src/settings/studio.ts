@@ -2,6 +2,7 @@ import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, type AiJob, aiModel, isAiJob, isClaude } from "../ai-models.ts";
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
 import { YT_WAYS, type YtWay } from "../speech.ts";
+import { SPEND_OFF, type SpendRules } from "../spend.ts";
 import { setting, shape } from "./def.ts";
 
 /** 縮圖的格式與每月上限。寬度固定在伺服器程式裡（domains/media/thumbs.ts），不開放設定。 */
@@ -150,6 +151,8 @@ export const studioSettings = {
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
   downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),
+  /** 會多花錢的功能：預設全部關著（後台「雲端花費」）。 */
+  spend: setting<SpendRules>(SPEND_OFF, shape(SPEND_OFF)),
   ai: setting<AiRules>(AI, (v) => {
     const r = aiRules(v);
     const models = Object.fromEntries(Object.entries(r.models).filter(([k, id]) => isAiJob(k) && typeof id === "string" && !isClaude(id) && aiModel(id)?.kind === AI_JOBS[k].kind && id !== AI_JOBS[k].model));

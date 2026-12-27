@@ -5,8 +5,6 @@
 import type { Read } from "../locker/mp4.ts";
 import { unzipOne, zipEntries } from "../locker/headers.ts";
 
-/** 哪幾種看得懂：舊的 .ppt 不是壓縮檔。 */
-export const isSlides = (ext: string): boolean => /^(pptx|ppsx|potx)$/.test(ext);
 const SIGNS: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const plain = (s: string): string =>
   s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (all, ten?: string, hex?: string, name?: string) => {

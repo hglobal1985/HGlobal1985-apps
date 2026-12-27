@@ -1,30 +1,38 @@
 /**
  * 雲端瀏覽器拍的照片：YouTube 某一秒的畫面、網頁的預覽圖、文件的第一頁。
  * YouTube：手機的瀏覽器截不到，所以由 Cloudflare 的伺服器端瀏覽器打開觀看頁、
- * 跳到那一秒、把畫面畫下來（只有影片本身，沒有標題和按鈕）。一次約 5～10 秒，每月有免費時數，所以每支都有次數上限。
+ * 跳到那一秒、把畫面畫下來（只有影片本身，沒有標題和按鈕）。一次約 5～10 秒，每月有免費時數，所以每支都有次數上限；
+ * 免費時數快用完就不開了（丟 NoBrowser，不算失敗），除非杜杜龍在「雲端花費」打開。
  */
 import puppeteer from "@cloudflare/puppeteer";
-import type { Env } from "../../kernel/env.ts";
+import type { Base } from "../../kernel/base.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { SITES } from "../../shared.ts";
 
 export type Shot = { sec: number; bytes: Uint8Array<ArrayBuffer> };
 /** at＝要哪一秒；spread＝在 lo～hi 之間平均抓 n 格（hi 空白＝到影片結尾），頭尾各跳過 edge %。 */
 export type Plan = { at: number } | { lo: number; hi: number | null; n: number; edge: number };
 export type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
-/** 雲端瀏覽器現在不能用。 */
+/** 雲端瀏覽器現在不能用：不是這一支的問題，留著以後再做。 */
 export class NoBrowser extends Error {}
 /** 一次抓很多支時共用一個瀏覽器；用完一定要 close()。 */
 export class Shooter {
   private browser: Browser | null = null;
-  private readonly env: Env;
-  constructor(env: Env) {
-    this.env = env;
+  private readonly b: Base;
+  constructor(b: Base) {
+    this.b = b;
+  }
+  /** 開瀏覽器只有這一個地方。 */
+  private async open(what: string): Promise<Browser> {
+    if (this.browser) return this.browser;
+    if (!this.b.env.BROWSER) throw new NoBrowser(`伺服器沒有開啟${what}的功能`);
+    const stop = await spendStop(this.b, "browser");
+    if (stop) throw new NoBrowser(stop);
+    return (this.browser = await puppeteer.launch(this.b.env.BROWSER as never));
   }
   async youtube(video: string, plan: Plan): Promise<Shot[]> {
-    if (!this.env.BROWSER) throw new Error("伺服器沒有開啟影片擷取功能");
-    this.browser ??= await puppeteer.launch(this.env.BROWSER as never);
     // 每一支用全新的環境：同一個環境接著抓同一支影片的下一秒會卡住。
-    const room = await this.browser.createBrowserContext();
+    const room = await (await this.open("影片擷取")).createBrowserContext();
     try {
       const page = await room.newPage();
       await page.setViewport({ width: 1280, height: 720 });
@@ -40,9 +48,7 @@ export class Shooter {
   }
   /** 公開網頁打開後的第一個畫面（JPEG）：連結沒有自己的預覽圖時用。不登入。 */
   async page(url: string): Promise<ArrayBuffer> {
-    if (!this.env.BROWSER) throw new Error("伺服器沒有開啟網頁擷取功能");
-    this.browser ??= await puppeteer.launch(this.env.BROWSER as never);
-    const page = await this.browser.newPage();
+    const page = await (await this.open("網頁擷取")).newPage();
     try {
       await page.setViewport({ width: 1200, height: 675 });
       // 有些網站一直有東西在載入，等不到安靜下來：時間到了就拍現在的樣子。
@@ -56,11 +62,10 @@ export class Shooter {
   }
   /** 檔案的第一頁（JPEG）和總頁數（不知道是 0）。url＝站內 /office/cover 那一頁（previews/page.ts）；wide＝簡報是橫的。 */
   async firstPage(url: string, wide: boolean): Promise<{ pic: ArrayBuffer; pages: number }> {
-    if (!this.env.BROWSER) throw new NoBrowser("伺服器沒有開啟畫封面的功能");
     // 瀏覽器開不起來（免費時數用完、同時開太多）：不是這份檔案的問題。
-    const browser = (this.browser ??= await puppeteer.launch(this.env.BROWSER as never).catch((e: unknown): never => {
+    const browser = await this.open("畫封面").catch((e: unknown): never => {
       throw new NoBrowser(e instanceof Error ? e.message : String(e));
-    }));
+    });
     const page = await browser.newPage();
     try {
       // 簡報照原本的大小；Word、PDF 是直的，窄一點、放大 1.5 倍比較清楚。

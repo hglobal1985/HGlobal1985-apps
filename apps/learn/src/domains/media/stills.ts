@@ -11,7 +11,7 @@ import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
 import { muxShot } from "./mux.ts";
 import { candAt } from "./pick.ts";
-import { Shooter } from "./shots.ts";
+import { NoBrowser, Shooter } from "./shots.ts";
 import { dropFiles, saveImage } from "./store.ts";
 
 export const MAX_TRIES = 5;
@@ -35,7 +35,7 @@ export async function putStill(b: Base, r: { id: string; src: string; old: strin
 }
 /** 抓一批。YouTube 失敗一次，這一輪就不再抓 YouTube（被擋的時候整批都會失敗，繼續抓只是浪費時數）。 */
 export async function takeStills(j: Job, list: Row[], max: number): Promise<string> {
-  const shooter = new Shooter(j.env);
+  const shooter = new Shooter(j);
   let [ok, bad, ytDown] = [0, 0, false];
   try {
     for (const r of list) {
@@ -54,6 +54,10 @@ export async function takeStills(j: Job, list: Row[], max: number): Promise<stri
         if (!bytes) throw new Error("沒有拿到畫面");
         if (await putStill(j, { id: r.id, src, old: r.still_key }, bytes)) ok++;
       } catch (e) {
+        if (e instanceof NoBrowser) {
+          ytDown = true; // 免費時數快用完了：不算失敗，留著下次再抓
+          continue;
+        }
         bad++;
         if (r.type === "youtube") ytDown = true;
         const tries = r.still_tries + 1;

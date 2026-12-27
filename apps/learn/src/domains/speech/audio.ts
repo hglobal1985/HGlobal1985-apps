@@ -9,6 +9,7 @@ import type { Base } from "../../kernel/base.ts";
 import { parse, run } from "../../kernel/db.ts";
 import { HttpError, randomText } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { pour } from "../files/blobs.ts";
 import { muxApi, muxFile } from "../media/mux.ts";
 import { PART } from "./src.ts";
@@ -42,6 +43,7 @@ export async function openKey(b: Base, key: string): Promise<Audio> {
 }
 /** 讀不懂的格式（WebM、AVI、WAV…）：請轉檔服務抽出聲音，先放暫存的位置。 */
 async function convert(b: Base, from: string): Promise<string> {
+  if (await spendStop(b, "box")) throw new NoSound("這種格式現在不能轉文字，換成 MP4 或 MP3 再放一次就可以");
   const o = b.env.CONVERT ? await b.env.MEDIA.get(from) : null;
   if (!o) throw new NoSound(b.env.CONVERT ? "找不到這個檔案，可能已經刪掉了" : "這種格式暫時不能轉逐字稿");
   const res = await b.env.CONVERT!.fetch(`https://convert/audio?ext=${encodeURIComponent(extOfName(from) || "bin")}&lane=0`, { method: "POST", body: o.body as ReadableStream, headers: { "content-length": String(o.size) } });

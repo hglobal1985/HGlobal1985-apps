@@ -4,6 +4,7 @@
  */
 import type { Base } from "../../kernel/base.ts";
 import { inChunks, run, st } from "../../kernel/db.ts";
+import { spendStop } from "../../kernel/spend.ts";
 import { iso, PLAIN, type PlainLook, SITES, skinFile, type SkinId, twDay } from "../../shared.ts";
 import { recordIncident } from "./incident.ts";
 
@@ -13,10 +14,11 @@ export const MAIL_FOOTER = "寰宇行動大學。不想收到 Email：登入後�
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const siteUrl = (l: string): string => `${SITES.learn}${l.startsWith("/") ? l : `/${l}`}`;
 
-/** 今天可以寄信嗎：沒有設定寄信服務、今天的量用完了就不寄（明天再來，不要一直重試）。 */
+/** 今天可以寄信嗎：沒有設定寄信服務、今天的量用完了、這個月免費的快用完了就不寄（明天再來，不要一直重試）。 */
 export async function mailOpen(b: Base): Promise<boolean> {
   if (!b.env.EMAIL || !b.env.EMAIL_FROM) return false;
-  return !(await st(b.db, "SELECT 1 AS x FROM day_marks WHERE name = 'mail_full' AND day = ?", twDay()).first());
+  if (await st(b.db, "SELECT 1 AS x FROM day_marks WHERE name = 'mail_full' AND day = ?", twDay()).first()) return false;
+  return !(await spendStop(b, "mail"));
 }
 /**
  * 寄一封。ok＝寄了；retry＝服務暫時忙，晚點再寄；full＝今天的量用完，明天再寄；fail＝這個信箱寄不到，不用再試。
