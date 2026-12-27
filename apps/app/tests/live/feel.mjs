@@ -330,7 +330,12 @@ const LIST = [
   ["一塊壞掉，其他照常：可以按重新載入", async (ok, open) => {
     const { p, ctx } = await open({ sw: false });
     let cut = true;
-    await ctx.route("**/_expo/static/js/web/today-*.js", (r) => (cut ? r.abort() : r.fallback()));
+    // 過節時某一款佈景的那一塊抓不到，會自己換回平常的樣子（不算壞掉）；要連平常那一份都抓不到才會說打不開。名字會變，所以看內容找。
+    await ctx.route("**/_expo/static/js/web/*.js", async (r) => {
+      if (!cut || /\/(entry|index)-/.test(r.request().url())) return r.fallback();
+      const res = await r.fetch();
+      return (await res.text()).includes(".TodayView=") ? r.abort() : r.fulfill({ response: res });
+    });
     await p.goto(`${base}/home`, { waitUntil: "commit" });
     ok(await ready(p), "首頁整頁都沒了");
     await wait(2500);

@@ -7,14 +7,14 @@
 import { base, check, done, ready, text, until, wait } from "./lib.mjs";
 
 /** 藏在背後的首頁那一層；還沒畫好是 null。 */
-const HOME = `([...document.querySelectorAll("#root [inert]")].find((e) => /寰宇行動大學/.test(e.textContent) && /早安|午安|晚安/.test(e.textContent)) ?? null)`;
+const HOME = `([...document.querySelectorAll("#root [inert]")].find((e) => /寰宇行動大學/.test(e.textContent) && /早安|午安|下午好|晚安|夜深了/.test(e.textContent)) ?? null)`;
 /** 打開短影音，等首頁在背後畫好。 */
 async function behind(p) {
   await p.goto(`${base}/`);
   return until(() => p.evaluate(`!!${HOME}`), 20_000);
 }
 const tap = (p, name) => p.locator("#root [role=tab]").filter({ hasText: name }).last().click();
-const HELLO = /早安|午安|晚安/;
+const HELLO = /早安|午安|下午好|晚安|夜深了/;
 /** 回到這個分頁（測試的瀏覽器每一個分頁都當作看得到，所以自己送一次）。 */
 const back = async (p) => {
   await p.bringToFront();
@@ -64,7 +64,7 @@ const jobs = [
   () => check("首頁藏在背後時打開簡單畫面：按過去就是簡單的樣子，關掉也一樣", async (ok, open) => {
     const { p } = await open({ as: "partner" });
     ok(await behind(p), "首頁沒有先畫好");
-    const size = () => p.evaluate(() => Math.max(...[...document.querySelectorAll("#root *")].filter((e) => e.childElementCount === 0 && /早安|午安|晚安/.test(e.textContent) && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize)), 0));
+    const size = () => p.evaluate(() => Math.max(...[...document.querySelectorAll("#root *")].filter((e) => e.childElementCount === 0 && /早安|午安|下午好|晚安|夜深了/.test(e.textContent) && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize)), 0));
     const flip = async () => {
       await tap(p, "我的");
       await until(async () => /學習紀錄/.test(await text(p)));

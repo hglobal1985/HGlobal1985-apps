@@ -40,8 +40,15 @@ export function SkinPart<K extends PartName>({ part, ...props }: { part: K } & S
   const skin = useSkin();
   const Mine = skin.parts[part] as ComponentType<object>;
   const Safe = classic.parts[part] as ComponentType<object>;
+  const inline = INLINE.has(part);
+  // 經典校園的那一份自己也要包一層：連它都抓不到時，外面那一層會一直重畫、一直重抓，停不下來（2026-12-27 測到六秒抓了兩百多次）。
+  const spare = Mine === Safe ? null : (
+    <Guard name={`classic.${part}`} safe={null} inline={inline}>
+      {createElement(Safe, props)}
+    </Guard>
+  );
   return (
-    <Guard key={skin.id} name={`${skin.id}.${part}`} safe={Mine === Safe ? null : createElement(Safe, props)} inline={INLINE.has(part)}>
+    <Guard key={skin.id} name={`${skin.id}.${part}`} safe={spare} inline={inline}>
       <Mine {...props} />
     </Guard>
   );
