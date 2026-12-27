@@ -202,6 +202,15 @@ export type SpeechWordSaved = { word: SpeechWord; undo: { id: string; label: str
 /** 三款接力：前一款不能用就換下一款。 */
 export const YT_WAYS = { catcher: "繁星捕手", mp36: "YouTube MP3（RapidAPI）", gapi: "第三款（RapidAPI）" } as const;
 export type YtWay = keyof typeof YT_WAYS;
+/** 每一款從哪裡來：正式名稱、作者、網頁、主機（RapidAPI 上同名的很多，以主機為準）、免費多少。後台「YouTube 聲音」照這份顯示，換一款就一起改。 */
+export const YT_SOURCE: Record<YtWay, { name: string; by: string; url: string; host: string; free: string }> = {
+  catcher: { name: "繁星捕手", by: "繁星生態系", url: "https://download.starry.phd", host: "download.starry.phd", free: "自己的服務，沒有次數限制；一個檔案最大 512 MB" },
+  mp36: { name: "YouTube MP3", by: "niketagup", url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground", host: "youtube-mp36.p.rapidapi.com", free: "每個月免費 300 點；拿到才扣，一支照長度扣 1～10 點" },
+  gapi: {
+    name: "YouTube Downloader — Video & MP3", by: "GAPI Social Media APIs", host: "youtube-downloader-video-mp3-one-ready-file.p.rapidapi.com",
+    url: "https://rapidapi.com/gapi-social-media-apis-gapi-social-media-apis/api/youtube-downloader-video-mp3-one-ready-file", free: "每個月免費 150 次；拿到才扣 1 次，不管影片多長",
+  },
+};
 export type YtWayState = {
   way: YtWay;
   on: boolean;
@@ -224,7 +233,7 @@ export type YtPull = {
   all: number;
   /** 正在拿哪一支、做到哪一步。 */
   now: { title: string; stage: string } | null;
-  /** 今天還能拿幾次；null＝「先拿好」關著，不用說。 */
+  /** 今天還能拿幾次；null＝「先拿好」關著、或沒有設上限，不用說。 */
   left: number | null;
   /** 照現在的次數，一天大約拿幾支、還要幾天；0＝算不出來。 */
   perDay: number;

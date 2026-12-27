@@ -113,7 +113,7 @@ export type YtAudioRules = {
   on: boolean;
   /** 不等 AI：先把課程用到的影片一支一支拿好。關掉＝輪到要轉文字的那一支才去拿。 */
   ahead: boolean;
-  /** 「先拿好」一天最多用幾次（全部的服務加起來）；有人在等的不算在內。 */
+  /** 「先拿好」一天最多用幾次（全部的服務加起來），0＝不限；有人在等的不算在內。 */
   aheadDay: number;
   /** 只用哪一款；空白＝一款不行就換下一款。 */
   only: YtWay | "";
@@ -126,7 +126,7 @@ export type YtAudioRules = {
   user: string;
 };
 const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 60, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
-const ytAudioRules = shape(YT_AUDIO, { aheadDay: [1, 1000], catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });

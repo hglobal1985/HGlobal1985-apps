@@ -20,8 +20,9 @@ test("課程裡的檔案自動列進來：連結和聲音不列；標籤帶課�
   const w = await depot();
   const [mine, guest] = [await w.shelf("partner"), await w.shelf(null)];
   assert.deepEqual(mine.items.map((f) => f.name).sort(), ["活動簡章.pdf", "十一月講義.pdf"].sort());
-  // 訪客看不到的課，檔案也不列；首頁的數字每個人一樣。
-  assert.deepEqual(guest.items.map((f) => [f.name, f.lock?.why]), [["活動簡章.pdf", "login"]]);
+  // 每個人看到的清單一樣（杜杜龍 2026-12-27）；訪客打不開的寫原因。
+  assert.deepEqual(guest.items.map((f) => f.name).sort(), mine.items.map((f) => f.name).sort());
+  assert.ok(guest.items.every((f) => f.lock?.text));
   assert.equal((await w.as("guest").get("/depot")).body.total, 2);
   const nov = mine.items.find((f) => f.name === "十一月講義.pdf")!;
   assert.deepEqual([nov.from, nov.kind, nov.lock, nov.lesson!.course], ["course", "pdf", undefined, "成功之夜 2026"]);
@@ -41,7 +42,7 @@ test("課程裡的檔案自動列進來：連結和聲音不列；標籤帶課�
   await w.drain(true);
   assert.equal((await w.shelf("partner")).items.find((f) => f.id === nov.id)!.views, 1);
   assert.equal((await w.as("guest").post(`/depot/files/${guest.items[0]!.id}/open`, {})).status, 401);
-  assert.equal((await w.as("guest").post(`/depot/files/${nov.id}/open`, {})).status, 404);
+  assert.equal((await w.as("guest").post(`/depot/files/${nov.id}/open`, {})).status, 401);
   assert.equal((await w.as("partner").get(`/depot/files/${nov.id}`)).status, 403, "紀錄只有管理員能看");
 });
 

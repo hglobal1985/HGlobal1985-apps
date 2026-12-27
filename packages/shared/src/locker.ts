@@ -381,6 +381,8 @@ export type ChannelCard = {
   play?: string;
   ref?: string;
   link?: string;
+  /** 打不開的原因：照樣列出來，不給圖和網址。 */
+  lock?: string;
   width: number;
   height: number;
   seconds: number;

@@ -1,5 +1,5 @@
-/** Line雲端頻道（找課的一列）：全站會員分享、這個人看得到的檔案，照他的喜好排成一條往下滑的動態牆。 */
-import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, type ChannelTune, seeded } from "../../shared.ts";
+/** Line雲端頻道（找課的一列）：全站會員分享的檔案，照他的喜好排成一條往下滑的動態牆。 */
+import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, type ChannelTune, type Tile, seeded } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, rows, st, write } from "../../kernel/db.ts";
@@ -9,7 +9,8 @@ import { memberIn } from "./page.ts";
 import { type Cand, type Taste, groupOf, interestIn, lineUp } from "./rank.ts";
 import { rawUrl } from "./raw.ts";
 import { filesOf, refOf, thumbOf } from "./rows.ts";
-import { type Lock, eyesOf } from "./see.ts";
+import { type Lock, eyesOf, lockText } from "./see.ts";
+import { fileTile } from "./tiles.ts";
 
 /** 最多從最新的幾個檔案裡挑；一輪最多排幾個。 */
 const POOL = 3000;
@@ -44,16 +45,19 @@ export function markOf(id: string): string {
   return [a, a >>> 6, a >>> 12, a >>> 18, z].map((n) => ABC[n & 63]).join("");
 }
 
-/** 找課的「雲端頻道」那一區：最新的幾個、這個人看得到的（編號，新的在前）。只翻最新的一小疊，不用把候選的幾千個都讀一遍。 */
-export async function newestFiles(c: Ctx, n: number): Promise<string[]> {
+/** 找課的「LINE頻道」那一區：最新的幾個，每個人看到的一樣；打不開的寫原因。只翻最新的一小疊，不用把候選的幾千個都讀一遍。 */
+export async function newestFiles(c: Ctx, n: number): Promise<Tile[]> {
   type Row = Lock & { id: string };
   let list = c.mem.note<Row[]>("channel:newest");
   if (!list) {
     list = await rows<Row>(c.db, `SELECT id, owner_id, level, rule_json FROM locker_files f INDEXED BY locker_files_new WHERE ${OPEN} ORDER BY f.created_at DESC LIMIT ?`, n * 5);
     c.mem.keep("channel:newest", list, KEEP);
   }
-  const eyes = await eyesOf(c, list);
-  return list.filter((x) => eyes.can(x)).slice(0, n).map((x) => x.id);
+  const first = await eyesOf(c, list);
+  const show = await filesOf(c, list.filter((x) => first.listed(x)).slice(0, n).map((x) => x.id));
+  // 這一分鐘內可能改過誰看得到：用剛讀到的再判斷一次。
+  const [eyes, who] = await Promise.all([eyesOf(c, show), peersOf(c, [...new Set(show.map((r) => r.owner_id))])]);
+  return Promise.all(show.filter((r) => eyes.listed(r)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => fileTile(c.env, r, who.get(r.owner_id)!.name, lockText(c, eyes, r))));
 }
 
 /** GET /channel?after= */
@@ -83,7 +87,9 @@ async function draw(c: Ctx, pool: ReadonlyMap<string, Pooled>, tune?: ChannelTun
   const seen = new Set(mine.filter((t) => t.sec !== undefined && t.at >= c.ms - s.seenHours * 3_600_000).map((t) => t.id));
   const at = new Map(list.map((x) => [x.id, x]));
   const rand = seeded(seed);
-  return lineUp(s, list.filter((x) => eyes.can(x)), { interest: interestIn(s, mine, at, c.ms), seen, now: c.ms, rand }).slice(0, ROUND).map((x) => markOf(x.id));
+  const line = (open: boolean) => lineUp(s, list.filter((x) => eyes.listed(x) && eyes.can(x) === open), { interest: interestIn(s, mine, at, c.ms), seen, now: c.ms, rand });
+  // 每個人都看得到全部的清單：打得開的先，打不開的接在後面（寫原因）。
+  return [...line(true), ...line(false)].slice(0, ROUND).map((x) => markOf(x.id));
 }
 /** 他喜歡什麼：讚、加進清單、停下來看。訪客沒有，照新的和熱門的排。 */
 async function tastesOf(c: Ctx): Promise<Taste[]> {
@@ -105,7 +111,7 @@ async function tastesOf(c: Ctx): Promise<Taste[]> {
 async function cards(c: Ctx, ids: readonly string[]): Promise<ChannelCard[]> {
   const list = new Map((await filesOf(c, ids)).map((r) => [r.id, r]));
   const eyes = await eyesOf(c, [...list.values()]);
-  const show = ids.flatMap((id) => (list.has(id) && eyes.can(list.get(id)!) ? [list.get(id)!] : []));
+  const show = ids.flatMap((id) => (list.has(id) && eyes.listed(list.get(id)!) ? [list.get(id)!] : []));
   if (!show.length) return [];
   const of = JSON.stringify(show.map((r) => r.id));
   const [[nums, liked, hls], who] = await Promise.all([
@@ -119,6 +125,8 @@ async function cards(c: Ctx, ids: readonly string[]): Promise<ChannelCard[]> {
   ]);
   const [n, mine, gj] = [new Map(nums.map((x) => [x.id, x])), new Set(liked.map((x) => x.id)), new Map(hls.map((x) => [x.id, x.hls]))];
   return Promise.all(show.map(async (r): Promise<ChannelCard> => {
+    const lock = lockText(c, eyes, r);
+    if (lock) return { id: r.id, name: r.name, kind: r.kind, image: null, lock, width: 0, height: 0, seconds: r.seconds, who: who.get(r.owner_id)!, views: 0, likes: 0, liked: false, comments: 0, code: "", at: r.created_at };
     const [ref, image, file] = await Promise.all([refOf(r), thumbOf(c.env, r), r.kind === "video" ? rawUrl(c.env, r.file_key) : null]);
     const play = file ?? gj.get(`gj:${ref}`);
     const k = n.get(r.id);

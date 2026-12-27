@@ -54,7 +54,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
       <Press
         squeeze="row"
         href={hrefOf(t)}
-        label={[t.title, t.who?.rank, t.note, t.followed ? "已訂閱" : ""].filter(Boolean).join("，")}
+        label={[t.title, t.who?.rank, t.note, t.lock, t.followed ? "已訂閱" : ""].filter(Boolean).join("，")}
         delayLongPress={HOLD_MS}
         onPress={() => {
           Object.assign(from, { key: `${t.kind}:${t.id}`, head });
@@ -81,6 +81,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
         ) : (
         <View ref={cover} style={{ borderRadius: bare ? 10 : radius.md, boxShadow: shadow.card }}>
           <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} when={bare || tag?.over ? null : tag}>
+            {t.lock ? <Locked size={bare ? 11 : 14} /> : null}
             <Shine y={y} x={x} soft={t.logo} />
           </Cover>
         </View>
@@ -90,6 +91,15 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
     </View>
   );
 });
+/** 打不開的（LINE頻道的檔案）：左上角一個鎖頭；原因點進去寫。 */
+const Locked = ({ size }: { size: number }) => {
+  const { c } = useTheme();
+  return (
+    <View style={{ position: "absolute", top: 5, left: 5, width: size + 10, height: size + 10, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,.6)" }}>
+      <Icon name="lock-closed" size={size} fixed color={c.textOnAccent} />
+    </View>
+  );
+};
 /** 封面上那道光。平常看不到；標誌是白底的，中間的白光旁邊加一圈淡金色才看得出來。 */
 function Shine({ y, x, soft }: { y: number; x: number; soft: boolean }) {
   const { c } = useTheme();

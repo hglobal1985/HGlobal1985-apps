@@ -33,6 +33,8 @@ export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | 
   kind: OpenKind | "course" | "lesson" | "recipe" | "file";
   /** 名稱下面的一行小字：「3 門課」「12 張」。 */
   note: string;
+  /** 打不開的原因（LINE頻道的檔案）：照樣列出來，加鎖。 */
+  lock?: string;
   /** 寰宇明星才有。 */
   who?: StarSays;
 } & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;

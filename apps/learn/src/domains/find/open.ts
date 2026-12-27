@@ -109,11 +109,8 @@ async function tag(c: Ctx, id: string): Promise<Inside> {
   const from = c.qn("after", 0, 0, 1e5);
   const r = (await c.app.inside(c, `/depot/files?tag=${encodeURIComponent(id)}${from ? `&after=${from}` : ""}`)) as DepotFiles;
   const t = r.tag ?? notFound("這個標籤");
-  // 外面那一格寫的是全部有幾個；這個人看不到的要說出來，不可以寫「沒有檔案」。
-  const hidden = Math.max(0, t.n - r.total);
-  if (!r.total && hidden) return shut(c, "這些檔案", "這些檔案你現在的身分看不到");
   return {
-    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [`${r.total} 個檔案`, hidden ? `另外 ${hidden} 個你現在的身分看不到` : ""].filter(Boolean), edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
+    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [`${r.total} 個檔案`], edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
     items: r.items.map((f): Tile => ({
       kind: "file", id: f.id, title: f.name, pic: f.pic, tint: "", on: null, seconds: f.seconds,
       // 課程裡的檔案：到那一堂直接打開它；直接放進來的有自己的一頁。

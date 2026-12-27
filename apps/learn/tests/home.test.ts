@@ -113,7 +113,7 @@ test("三件小事的挑法：固定的一定在，其他每天輪流；星期�
   assert.equal(cleanTasks({ list: [{ id: "a", do: "link", target: "javascript:alert(1)" }] }).list[0]!.target, "");
 });
 
-test("找課：標題列照設定的順序和名稱；系列兩張以上才是系列卡；身分看不到的那一列不出現", async () => {
+test("找課：標題列照設定的順序和名稱；系列兩張以上才是系列卡；每一種身分看到的一樣", async () => {
   const w = await world();
   const f = (await w.as("partner").get<FindPage>("/find")).body;
   assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["courses", "centers"]);
@@ -123,7 +123,7 @@ test("找課：標題列照設定的順序和名稱；系列兩張以上才是�
   await w.as("super").put("/admin/settings/heads", { change: { list: [{ key: "recipes", title: "廚房" }, { key: "courses", title: "" }, { key: "people", title: "寰宇明星" }] } });
   const g = (await w.as("super").get<FindPage>("/find")).body;
   assert.deepEqual(g.heads.slice(0, 2).map((x) => x.title), ["廚房", "寰宇課程"]);
-  assert.equal((await w.as("consumer").get<FindPage>("/find")).body.heads.some((x) => x.key === "centers"), false);
+  assert.equal((await w.as("consumer").get<FindPage>("/find")).body.heads.some((x) => x.key === "centers"), true);
 });
 
 test("課程卡的標記和順序：排過的在前面、新的接在後面；倒數一定要有天數；存了馬上生效、可以復原", async () => {

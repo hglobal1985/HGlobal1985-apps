@@ -196,20 +196,21 @@ test("原地打開：亂寫的、已經沒有的照規矩回答；打不開的�
   assert.ok(items.every((x) => !x.gate || x.gate.open || x.gate.text));
 });
 
-test("檔案：這個人看不到的要說出來，不可以寫「0 個檔案」", async () => {
+test("檔案：每個人看到的清單一樣多；打不開的寫原因", async () => {
   const w = await world();
   for (const who of ["partner", "consumer", "guest"] as const)
     for (const t of (await heads(w, who)).flatMap((h) => h.tiles).filter((x) => x.kind === "tag")) {
       const r = await inside(w, who, "tag", t.id);
-      if (r.status === 404) {
-        const { code, message } = (r.body as unknown as { error: { code: string; message: string } }).error;
-        assert.deepEqual([code, message], ["closed", who === "guest" ? "登入以後才看得到這些檔案" : "這些檔案你現在的身分看不到"]);
-        continue;
-      }
-      const out = Number(t.note.match(/\d+/)![0]);
-      assert.ok(r.body.total > 0);
-      assert.equal(r.body.say.some((x) => x.includes("看不到")), r.body.total < out, `${who} ${t.title}`);
+      assert.equal(r.body.total, Number(t.note.match(/\d+/)![0]), `${who} ${t.title}`);
+      assert.ok(r.body.items.every((x) => !x.gate || x.gate.open || x.gate.text));
     }
+});
+
+test("八區每個人都看得到，順序也一樣：沒登入、訪客、消費者、經營者", async () => {
+  const w = await world();
+  const all = (await heads(w, "partner")).map((h) => h.key);
+  assert.ok(all.includes("centers") && all.includes("cloud"));
+  for (const who of ["guest", "outsider", "consumer", "super"] as const) assert.deepEqual((await heads(w, who)).map((h) => h.key), all, who);
 });
 
 test("原地打開：太多時一頁一頁給，接得起來、不重複", async () => {

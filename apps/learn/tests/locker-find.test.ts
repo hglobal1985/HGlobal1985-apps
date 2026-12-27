@@ -143,6 +143,28 @@ test("動態牆：公開的才進來、看過的排後面、往下滑不重複�
   assert.equal((w.env.EVENTS.raw.prepare("SELECT COUNT(*) AS n FROM channel_seen").get() as { n: number }).n, 1, "訪客不記");
 });
 
+test("LINE頻道：每個人看到的清單一樣，打不開的寫原因、不給圖和網址；私密、只給連結、只給指定的人的不列", async () => {
+  const w = await start();
+  await w.add("partner", "公開.pdf");
+  await w.add("partner", "團隊.pdf", { level: "team" });
+  await w.add("founder", "白金.pdf");
+  await w.add("partner", "全部會員.pdf", { level: "custom", rule: { members: true } });
+  for (const [name, more] of [["私密.pdf", { level: "private" }], ["連結.pdf", { level: "link" }], ["指定.pdf", { level: "custom", rule: { people: ["reviewer"] } }]] as const) await w.add("partner", name, more);
+  for (const who of ["guest", "consumer"]) {
+    const { items } = (await w.as(who).get("/channel")).body as ChannelPage;
+    assert.deepEqual(items.map((x) => x.name).sort(), ["公開.pdf", "全部會員.pdf", "團隊.pdf", "白金.pdf"].sort(), who);
+    assert.ok(!items[0]!.lock, "打得開的排前面");
+    for (const x of items.filter((y) => y.lock)) assert.deepEqual([x.image, x.play, x.ref, x.link, x.code], [null, undefined, undefined, undefined, ""]);
+    const cloud = (await w.as(who).get("/find")).body.heads.find((h: { key: string }) => h.key === "cloud").tiles as { title: string; lock?: string; pic: unknown }[];
+    assert.deepEqual(cloud.map((x) => x.title).sort(), items.map((x) => x.name).sort(), "找課那一區一樣");
+    assert.ok(cloud.every((x) => !x.lock || x.pic === null));
+  }
+  const g = ((await w.as("guest").get("/channel")).body as ChannelPage).items;
+  assert.deepEqual(g.filter((x) => !x.lock).map((x) => x.name), ["公開.pdf"]);
+  assert.match(g.find((x) => x.name === "團隊.pdf")!.lock!, /團隊.*登入/);
+  assert.match(g.find((x) => x.name === "全部會員.pdf")!.lock!, /登入就可以打開/);
+});
+
 test("推薦規則：喜歡的種類往前、同一個人不連續太多個", () => {
   const now = Date.parse("2026-12-25T00:00:00Z");
   const x = (id: string, owner: string, kind: string, tags: string[] = []): Cand => ({ id, owner, kind, tags, at: now - 1000, pop: 0 });

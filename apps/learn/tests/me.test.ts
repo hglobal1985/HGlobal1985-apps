@@ -40,7 +40,7 @@ test("數字：學習時數、連續天數和首頁一樣；每一格右邊的�
   assert.equal(p.notes.orders, undefined);
   assert.match(p.notes.stage!, /^\d+ 堂$/);
   const o = await me(w, "outsider");
-  assert.ok(o.off.channel);
+  assert.equal(o.off.channel, undefined, "LINE頻道每個人都看得到");
   assert.match(o.off.space!, /以上才能用/);
   const f = (await w.as("guest").get<Followers>("/followers?kind=channel&id=partner")).body;
   assert.deepEqual([f.n, f.items.map((x) => x.id)], [2, ["super", "newbie"]]);

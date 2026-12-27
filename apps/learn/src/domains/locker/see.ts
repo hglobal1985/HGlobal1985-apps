@@ -2,7 +2,7 @@
  * 「這個人看不看得到這個檔案」：全站只有這一份。
  * 檔案頁、清單、搜尋、動態牆、分享預覽卡、按讚留言都問它，不可以在別的地方另外寫判斷。
  */
-import { DEPOT, type LevelChoice, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
+import { DEPOT, GATE_TEXT, type LevelChoice, type LockerLevel, type LockerRule, type Viewer, canPage, cleanRule, isSuper } from "../../shared.ts";
 import { awayOf } from "../../kernel/away.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -26,9 +26,14 @@ export type Eyes = {
   tier: (owner: string) => Tier;
   /** direct＝拿著這個檔案自己的網址來的（「有連結的人」才看得到）。 */
   can: (x: Lock, direct?: boolean) => boolean;
+  /** 會不會列出來（找課的 LINE頻道、檔案下載）：打不開的人也看得到有這個檔案，寫原因（杜杜龍 2026-12-27）。私密、只給連結、只給指定的人的，只列給打得開的人。 */
+  listed: (x: Lock) => boolean;
   /** 會員中心沒回答，不確定他是不是團隊、什麼獎銜：看不到的可能其實看得到，不可以說他沒有權限。 */
   unsure: boolean;
 };
+
+/** 每個人都知道有這個檔案，也不會洩漏主人不想講的事：公開、團隊、白金、全部會員；課程檔案下載除了「只有管理員」都算。 */
+const openly = (x: Lock): boolean => (x.owner_id === DEPOT ? x.level !== "private" : ["public", "team", "platinum"].includes(x.level) || (x.level === "custom" && !!ruleOf(x).members));
 
 /** 白金以上、超級管理員、創辦人：看得到所有人的（私密、自訂除外），不用再問團隊。 */
 export async function seesAll(b: Base, v: Viewer | null): Promise<boolean> {
@@ -52,7 +57,8 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
   let unsure = !!who.unknown && others.length > 0;
   if (!v || !others.length) {
     const tier = (owner: string): Tier => (v && owner === v.id ? own : keeper && owner === DEPOT ? 4 : 0);
-    return { tier, unsure, can: (x, direct = false) => !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link")) };
+    const can: Eyes["can"] = (x, direct = false) => !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link"));
+    return { tier, unsure, can, listed: (x) => can(x) || (!away.has(x.owner_id) && openly(x)) };
   }
   const high = await seesAll(b, v);
   const rules = new Map(others.filter((x) => x.level === "custom").map((x) => [x, ruleOf(x)]));
@@ -71,10 +77,9 @@ export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: b
     if (v.center && (r.units?.includes(v.center.id) || (r.sameCenter && cards?.get(owner)?.center?.id === v.center.id))) return true;
     return !!r.sameGroup && group.has(owner);
   };
-  return {
-    tier, unsure,
-    can: (x, direct = false) => !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") || (x.level === "custom" && allows(rules.get(x) ?? ruleOf(x), x.owner_id))),
-  };
+  const can: Eyes["can"] = (x, direct = false) =>
+    !away.has(x.owner_id) && (tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") || (x.level === "custom" && allows(rules.get(x) ?? ruleOf(x), x.owner_id)));
+  return { tier, unsure, can, listed: (x) => can(x) || (!away.has(x.owner_id) && openly(x)) };
 }
 export const eyesOf = (c: Ctx, list: readonly Lock[]): Promise<Eyes> => eyesFor(c, c, list);
 
@@ -99,6 +104,9 @@ export function whyNot(level: string, signedIn: boolean, owner = ""): string {
   if (level === "platinum") return `這個檔案只開放給寰宇白金以上的夥伴${login}`;
   return signedIn ? "這個檔案只開放給他的團隊上線與下線" : "這個檔案只開放給他的團隊，請先登入";
 }
+/** 列出來但是打不開的那一句原因；打得開的是空字串。 */
+export const lockText = (c: Pick<Ctx, "viewer">, eyes: Eyes, x: Lock): string =>
+  eyes.can(x) ? "" : eyes.unsure ? GATE_TEXT.busy : !c.viewer && x.level === "custom" ? (ruleOf(x).members ? "登入就可以打開這個檔案" : "這個檔案只開放給指定的對象，請先登入") : whyNot(x.level, !!c.viewer, x.owner_id);
 /** 看不到就擋下來並說原因；不確定的時候說「請稍後再試」，不可以說他沒有權限。 */
 export async function mustSee(c: Ctx, x: Lock, direct = false): Promise<Eyes> {
   const eyes = await eyesOf(c, [x]);
