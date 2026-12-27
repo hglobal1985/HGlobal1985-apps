@@ -9,6 +9,6 @@ import { HAT } from "../../../../shared/src/skins/xmas-pics.ts";
 
 export function XmasNav(props: NavProps) {
   const { c, dark } = useTheme();
-  const deco = useMemo((): NavDeco => ({ bar: snowStrip(dark), side: (top) => ({ backgroundColor: c.navBar, borderRightWidth: 0, ...candyEdge(dark, top) }), ink: c.navText, plain: true, pin: <Pic svg={HAT} w={27} h={22} x="hat" style={{ position: "absolute", top: -4, left: 1 }} /> }), [c, dark]);
+  const deco = useMemo((): NavDeco => ({ bar: snowStrip(dark), side: (top) => ({ backgroundColor: c.navBar, borderRightWidth: 0, ...candyEdge(dark, top) }), ink: c.navText, plain: true, pin: (k, place) => <Pic svg={HAT} w={27 * k} h={22 * k} x="hat" style={{ position: "absolute", top: (place === "side" ? -7 : -4) * k, left: place === "side" ? -4 * k : 1 + (k - 1) * 8 }} /> }), [c, dark]);
   return <Nav {...props} deco={deco} />;
 }

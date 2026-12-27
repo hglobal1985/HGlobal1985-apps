@@ -25,7 +25,8 @@ const xmas: StageSkin = {
 [data-skin=xmas] .nv{--g:${L.navBar}}.d[data-skin=xmas] .nv{--g:${D.navBar}}
 [data-skin=xmas]:not(.s) .nv{background:${strip(SNOW)},var(--g)}.d[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW_DARK)},var(--g)}
 [data-skin=xmas] .nv u{background:#fff;color:#A31D28}
-[data-skin=xmas] .nv i{display:block;position:absolute;top:-4px;left:1px;width:27px;height:22px;background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
+[data-skin=xmas] .nv i{display:block;position:absolute;top:calc(-4px*var(--np,1));left:calc(1px + (var(--np,1) - 1)*8px);width:calc(27px*var(--np,1));height:calc(22px*var(--np,1));background:${pic(HAT)} 0 0/100% 100% no-repeat;transform:rotate(-16deg);transform-origin:50% 100%}
+.s[data-skin=xmas] .nv i{top:calc(-7px*var(--np,1));left:calc(-4px*var(--np,1))}
 .s[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;border-right:0;background:${strip(SNOW, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}.s.d[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;background:${strip(SNOW_DARK, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}
 ${XMAS_HAT_ON}
 [data-skin=xmas] .sh{--bg:${L.background};--ln:${L.border};--tk:${L.track};--sm:${L.surfaceMuted};--kb:${L.surfaceMuted}}.d[data-skin=xmas] .sh{--bg:${D.background};--sf:${D.surface};--ln:${D.border};--tk:${D.track};--sm:${D.surfaceMuted};--kb:${D.surfaceMuted}}

@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go, warmData, warmPage } from "@kit/layers";
 import { SkinPart, type NavTab } from "@kit/skin";
 import { BoxWidth, Insets, useLayout, useSetFloor, useTheme } from "@kit/theme";
-import { navHeight, sideWidth } from "@kit/theme/tokens.ts";
+import { useNavFit } from "@kit/theme/nav-fit.ts";
+import { sideWidth } from "@kit/theme/tokens.ts";
 import { useVisible } from "@kit/theme/visible";
 import type { IconName } from "@kit/ui";
 import { TABS, type TabKey } from "@shared/routes.ts";
@@ -24,7 +25,8 @@ import { isAlone, litTab } from "./where.ts";
 const ICONS: Record<TabKey, IconName> = { home: "home", find: "search", reels: "play-circle", chat: "chatbubble-ellipses", me: "person-circle" };
 
 export function Frame({ children }: { children: ReactNode }) {
-  const { c, sz } = useTheme();
+  const { c } = useTheme();
+  const { height } = useNavFit();
   const safe = useSafeAreaInsets();
   const bars = useBars();
   const l = useLayout();
@@ -40,7 +42,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const side = l.side && !alone;
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
   const bottom = !l.side && !alone && !typing;
-  useSetFloor(sz(navHeight) + safe.bottom, bottom);
+  useSetFloor(height + safe.bottom, bottom);
   useEffect(() => paintUnder(bottom ? c.navBar : c.background), [bottom, c]);
   const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key], away: t.key === now && (path !== t.path || !!moved[t.key]) }));
   const here = useRef(path);

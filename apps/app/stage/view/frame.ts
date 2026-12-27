@@ -79,7 +79,7 @@ export const FRAME_CSS = `
 .s .sh .lg{display:none}
 .rt{display:flex}
 .sb0{position:relative;color:inherit;flex:none;width:calc(48px*var(--ui,1));height:calc(48px*var(--ui,1));padding:calc(12px*var(--ui,1))}.sh header .bk .sb0{padding:calc(10px*var(--ui,1))}
-.sh main{position:relative;flex:1;min-height:0;overflow:hidden;margin-bottom:calc(66px*var(--ui,1) + env(safe-area-inset-bottom,0px))}
+.sh main{position:relative;flex:1;min-height:0;overflow:hidden;margin-bottom:calc(66px*var(--nb,1) + env(safe-area-inset-bottom,0px))}
 .s .sh main{margin-bottom:0}
 .sk{display:flex;flex-direction:column;gap:14px;width:100%;max-width:720px;margin:0 auto;padding:14px calc(16px*var(--sp,1))}
 .sk i{display:block;flex:none;background:var(--kb)}
