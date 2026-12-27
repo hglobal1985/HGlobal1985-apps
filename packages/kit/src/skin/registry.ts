@@ -2,10 +2,14 @@
 import { isSkin } from "../../../shared/src/festival.ts";
 import type { Skin } from "./types.ts";
 
-const one = (load: () => Promise<{ default: Skin }>) => (): Promise<Skin> => load().then((m) => m.default);
-/** 經典校園就在第一包裡，不用列。 */
-const SKINS: Record<string, () => Promise<Skin>> = {
+type Make = Skin | ((id: string) => Skin);
+const one = (load: () => Promise<{ default: Make }>) => (): Promise<Make> => load().then((m) => m.default);
+/** 經典校園就在第一包裡，不用列。每一行的寫法要一樣：打包時照它找要先抓哪些檔（apps/app/scripts/pages-map.mjs）。 */
+const SKINS: Record<string, () => Promise<Make>> = {
+  auto: one(() => import("../../../skins/auto/app")),
   xmas: one(() => import("../../../skins/xmas/app")),
 };
-const AUTO = { auto: () => import("../../../skins/auto/app/index.ts") };
-export const skinLoader = (id: string): (() => Promise<Skin>) | undefined => SKINS[id] ?? (isSkin(id) && id !== "classic" ? () => AUTO.auto().then((m) => m.autoSkin(id)) : undefined);
+export const skinLoader = (id: string): (() => Promise<Skin>) | undefined => {
+  const load = SKINS[id] ?? (isSkin(id) && id !== "classic" ? SKINS.auto : undefined);
+  return load && (() => load().then((x) => (typeof x === "function" ? x(id) : x)));
+};

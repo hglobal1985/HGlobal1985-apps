@@ -17,7 +17,8 @@ ${me} .pg.gd{background:${sky}}${me} .pg.gd a{box-shadow:0 0 0 2px #ffffff2b}
 ${me} .nt{--pc:${x.spark};background:${sky};color:#fff}${me} .nt .m{color:#fff}
 ${me} .pm{background:${sky};color:#fff}${me} .pm .cl{opacity:.25}${me} .pm u{background:${x.spark};box-shadow:0 0 0 calc(18*var(--s)) ${x.spark}33}
 ${me} .pm .hl path{fill:${x.hills[0]}}${me} .pm .hl path+path{fill:${x.hills[1]}}
-${me} .go2 button{background:${x.plain.main}}${me} .go2 small{color:${x.plain.ink}}
+${me} .go2 button{background:#fff;color:${x.plain.main}}${me} .go2 small{color:#fff}
+${me} .sg.lt .tb{color:#fff}${me} .sg.lt .tb .on:after{background:#fff}
 ${me} .hd{--g:${x.light.navBar}}${dk} .hd{--g:${x.dark.navBar}}
 `,
   };

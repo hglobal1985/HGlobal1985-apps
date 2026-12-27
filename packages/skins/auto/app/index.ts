@@ -19,7 +19,7 @@ export const makeSkin = (id: string, name: string, kind: Skin["kind"], x: SkinCo
   music: ownMusic(id).map((m) => ({ id: m.id, title: m.title, song: m.song })),
   inapp: id,
 });
-export function autoSkin(id: string): Skin {
+export default function autoSkin(id: string): Skin {
   const card = CARDS.find((c) => c.id === id)!;
   return makeSkin(id, card.name, card.kind, COLORS[id as OtherSkin]);
 }

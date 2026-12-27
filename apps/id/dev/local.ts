@@ -10,6 +10,8 @@ import { makePass } from "../src/auth/session.ts";
 import { type Env, makeCtx } from "../src/env.ts";
 import { internalFetch } from "../src/internal.ts";
 import { runJobs } from "../src/jobs/index.ts";
+import { SITES } from "../../../packages/shared/src/sites.ts";
+import { forgetSkin } from "../src/lib/dress.ts";
 import { esc, page, redirect } from "../src/lib/page.ts";
 import { rosterFetch } from "../src/roster/handler.ts";
 import { medalPng } from "./medal.ts";
@@ -69,7 +71,9 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
     ROSTER: roster, VAULT: vault, FILES: files, ISSUER: url, ENVIRONMENT: "local", OIDC_SIGNING_JWK: await newSigningKey("local-1"), WEBHOOK_SIGNING_KEY: "local-webhook-key",
     GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "x", LINE_CHANNEL_ID: "line-channel", LINE_CHANNEL_SECRET: "x", APPLE_SERVICES_ID: "apple-service", APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KID", APPLE_PRIVATE_KEY: await newApplePem(),
   };
-  const deps = { now: () => new Date(), fetch: outside.fetch };
+  // 「現在是哪一款佈景」問本機的行動大學，每一頁都重問（正式站記五分鐘）：在本機的後台改了檔期，登入頁馬上看得到。
+  const ask = (async (url: string, init?: RequestInit) => (String(url).startsWith(`${SITES.learn}/api/v3/skins/`) ? fetch(String(url).replace(SITES.learn, learn), init) : outside.fetch(url as never, init as never))) as typeof outside.fetch;
+  const deps = { now: () => new Date(), fetch: ask };
   return {
     env, url, demo: !moved,
     pass: async (member) => (await makePass(makeCtx(env, fakeCtx(), deps), { member_id: member }, "learn", "install")).pass,
@@ -77,6 +81,7 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
     async public(req) {
       const at = new URL(req.url);
       if (at.pathname.startsWith("/__fake/")) return fakeSignIn(req, at);
+      forgetSkin();
       const res = await publicFetch(req, env, fakeCtx(), deps);
       if (o.images && res.status === 404 && /^\/(avatar|badges)\//.test(at.pathname)) return redirect(o.images + at.pathname + at.search);
       // 要送去 LINE／Google／Apple 的，改送到本機的假登入頁

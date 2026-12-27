@@ -29,7 +29,7 @@ const onWhite = (hex: string): number => 1.05 / (light(hex) + 0.05);
 test("只有顏色的一款：短影音外框、選單、標題卡、推薦加入頁、登入頁、升級頁、引導頁都有自己的顏色", () => {
   const { css, files } = autoStage("sea", SEA);
   assert.deepEqual(files, {});
-  for (const part of [".nv{", ".s[data-skin=sea] .nv{", ".sh{", ".hd{", ".pg.gd{", ".nt{", ".pm{", ".go2 button{"]) assert.ok(css.includes(part), `少了 ${part}`);
+  for (const part of [".nv{", ".s[data-skin=sea] .nv{", ".sh{", ".hd{", ".pg.gd{", ".nt{", ".pm{", ".go2 button{", ".sg.lt .tb{"]) assert.ok(css.includes(part), `少了 ${part}`);
   assert.match(css, /\.s\[data-skin=sea\] \.nv\{--ink:[^}]*background:/);
   const door = autoDoor(SEA);
   assert.ok(door.css.includes(SEA.sky[0]) && !/ style=/.test(door.html), "登入頁不准在標籤裡直接寫樣式");
