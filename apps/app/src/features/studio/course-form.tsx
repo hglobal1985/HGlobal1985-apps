@@ -121,7 +121,8 @@ function Look() {
   const x = useDoc((d) => d.course);
   const series = useOptions()?.series.find((s) => s.id === x.series)?.pic ?? null;
   const { why } = useField("cover");
-  const { why: noPhotos } = useField("blockPhotos");
+  const { why: notMe } = useField("blockPhotos");
+  const noPhotos = notMe ?? (x.head !== "brands" && !x.blockPhotos ? "只有品牌館的品牌卡可以打開" : undefined);
   return (
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />

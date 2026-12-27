@@ -91,6 +91,7 @@ export function mayEdit(d: Desk, can: StudioCan, cur: StudioDoc | null, next: St
     }
     if (!can.course) no("你可以改這一堂的教材，但不能改課程資料");
     if (OWNER_FIELDS.has(p.field) && !can.owner && (cur || (p.field !== "series" && p.field !== "head") || (now && now !== unsortedOf(d.cat)?.id && now !== "courses"))) no(p.field === "blockPhotos" ? "「區塊可以放照片」只有超級管理員可以打開" : "系列、專區和網址只有超級管理員可以設定");
+    if (p.field === "blockPhotos" && now && c.head !== "brands") no("「區塊可以放照片」只有品牌館的品牌卡可以打開");
     if (p.field === "inviteCode" && now && !can.owner && (c.price > 0 || c.priceTba)) no("付費課程的邀請碼只有超級管理員可以設定");
     if (p.field === "guidance" && now === HQ_GUIDANCE && !can.all) no("指導單位「寰宇總部」只有總部可以設定");
     if (p.field === "hosts" && !can.all && !c.hosts.every((h) => h.unit === myUnit(d)?.id)) no("主辦單位只能是你自己的中心");

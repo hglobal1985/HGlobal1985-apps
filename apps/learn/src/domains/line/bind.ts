@@ -1,8 +1,9 @@
 /**
  * 綁定：官方帳號回一個連結，登入行動大學打開就綁好了；用 LINE 登入的會員自動綁好。
- * 【永久，不可以改】寰宇創辦人的 LINE 綁定不可以被別人改走、不可以解除。
+ * 寰宇創辦人的 LINE 綁定只有兩個人能解除：他自己、杜杜龍（超級管理員）。別人不能改走，也不會自動換（杜杜龍 2026-12-27）。
+ * 要換 LINE 帳號：先解除，再用新的 LINE 打開綁定連結。
  */
-import { type LineBindView, type LineMine, iso } from "../../shared.ts";
+import { type LineBindView, type LineMine, isSuper, iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
@@ -81,7 +82,7 @@ async function join(b: Base, member: string, line: string, was: string | null): 
 
 /** 解除這位會員全部的 LINE；已經存的檔案不受影響，之後也不會自動綁回去。回解除了幾個，按錯了可以復原。 */
 export async function unbind(c: Ctx, member: string): Promise<{ count: number; undo?: UndoInfo }> {
-  if (await lockedTo(c, member)) return fail(403, "bind_locked", "寰宇創辦人的 LINE 綁定永久不可改，不能解除。");
+  if (member !== c.self.id && !isSuper(c.self) && (await lockedTo(c, member))) return fail(403, "bind_locked", "寰宇創辦人的 LINE 綁定，只有他自己和超級管理員可以解除。");
   const lines = (await rows<{ id: string }>(c.db, "SELECT line_id AS id FROM line_binds WHERE member_id = ?", member)).map((x) => x.id);
   if (!lines.length) return { count: 0 };
   const back = undoable(c, "line.unbind", "已解除綁定", { member, lines });

@@ -32,8 +32,11 @@ test("寰宇創辦人：沒到鑽石不能主動加他好友，到了就可以�
   assert.match(no.body.error.message, /鑽石/);
   assert.equal((await w.as("super").post("/chat/friends", { id: "founder" })).status, 200);
   const ds = w.cards.find((x) => x.rankName === "鑽石")!;
-  w.card("newbie", { rank: ds.rank, rankName: ds.rankName, rankLevel: ds.rankLevel });
-  assert.equal((await w.as("newbie").post("/chat/friends", { id: "founder" })).status, 200);
+  // 鑽石以上每一級都可以，包含皇冠大使、創辦人皇冠大使（杜杜龍 2026-12-27）；差一點就不行。
+  for (const [rankName, rankLevel, ok] of [["創辦人翡翠", ds.rankLevel - 1, 403], ["鑽石", ds.rankLevel, 200], ["皇冠大使", ds.rankLevel + 180, 200], ["創辦人皇冠大使", ds.rankLevel + 200, 200]] as const) {
+    w.card("newbie", { rankName, rankLevel });
+    assert.equal((await w.as("newbie").post("/chat/friends", { id: "founder" })).status, ok, rankName);
+  }
 });
 
 test("夫妻共用會員編號：請他給有 -1、-2 的那一個，不可以隨便加到其中一位", async () => {

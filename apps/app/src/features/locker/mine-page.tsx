@@ -99,14 +99,14 @@ function Mine() {
       ) : lost ? (
         slow ? <EmptyState icon="cloud-offline-outline" title="暫時查不到你的獎銜" body="會員中心還沒有回應，這一頁會自己再試，不用重新整理。" /> : <Loading />
       ) : (
-        <NotYet minRank={d.minRank} bound locked={line.locked} />
+        <NotYet minRank={d.minRank} bound />
       )}
     </Screen>
   );
 }
 
 /** 獎銜還沒到：要到哪一級、到了有多少容量。 */
-function NotYet({ minRank, bound, locked }: { minRank: string; bound?: boolean; locked?: boolean }) {
+function NotYet({ minRank, bound }: { minRank: string; bound?: boolean }) {
   const { sp } = useTheme();
   const { data } = useApi<LockerOptions>("/locker/options", { fresh: 600 });
   const unbind = useUnbind();
@@ -115,7 +115,7 @@ function NotYet({ minRank, bound, locked }: { minRank: string; bound?: boolean; 
       <Text variant="headline" bold>{`獎銜達到「${minRank}」以上就能使用`}</Text>
       <Text>{bound ? "LINE 已經綁好了。獎銜一到，用 LINE 傳的照片、影片、檔案就會自動存進來，不用再設定。" : "可以先綁定 LINE；獎銜一到，用 LINE 傳的東西就會開始存進來。"}</Text>
       {data ? <TierRows o={data} /> : <SkeletonRows count={3} />}
-      {bound && !locked ? (
+      {bound ? (
         <View style={{ paddingTop: sp(4) }}>
           <Button variant="ghost" label="解除 LINE 綁定" onPress={() => void unbind()} />
         </View>

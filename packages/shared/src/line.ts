@@ -174,11 +174,11 @@ export type LineMine = {
   friend: boolean;
   /** 綁好了，可是把官方帳號刪掉或封鎖了：LINE 傳不進來，要提醒他加回來。 */
   lost: boolean;
-  /** 寰宇創辦人的綁定永久不可改。 */
+  /** 寰宇創辦人的：別人改不走，只有他自己和超級管理員能解除。 */
   locked: boolean;
 };
 /** 後台「LINE」頁的綁定名單（一位可以綁不只一個 LINE）。 */
-export type LineBindRow = { person: PersonRow; lines: number; at: string; /** 用 LINE 存了幾個檔案。 */ files: number; /** 寰宇創辦人的綁定永久不可改。 */ locked: boolean };
+export type LineBindRow = { person: PersonRow; lines: number; at: string; /** 用 LINE 存了幾個檔案。 */ files: number; /** 寰宇創辦人的：別人改不走，只有他自己和超級管理員能解除。 */ locked: boolean };
 /** 後台「LINE」頁。 */
 export type LineAdmin = {
   /** 三個設定都有了沒。 */

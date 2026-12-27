@@ -143,7 +143,7 @@ test("還沒綁定：先保留、請他綁定（十秒內只說一次），綁�
   assert.equal((await w.env.MEDIA.list({ prefix: "line-hold/" })).objects.length, 0, "先保留的那一份清掉了");
 });
 
-test("綁定：別人的要先說好才改；創辦人的誰都不能改、不能解除", async () => {
+test("綁定：別人的要先說好才改；創辦人的別人改不走，只有他自己和超級管理員能解除", async () => {
   const w = await start();
   const linkOf = async (from: string): Promise<string> => /c=([a-z0-9]{12})/.exec(w.texts(await w.said(w.msg(from, { type: "text", text: "綁定" }))))![1]!;
   const mine = await linkOf(U(1));
@@ -157,8 +157,13 @@ test("綁定：別人的要先說好才改；創辦人的誰都不能改、不�
   await w.as("founder").post("/line/bind", { code: hers });
   assert.equal((await w.as("newbie").get(`/line/bind?c=${hers}`)).body.state, "locked");
   for (const who of ["newbie", "super"]) assert.equal((await w.as(who).post("/line/bind", { code: hers, confirm: true })).body.error.code, "bind_locked");
-  assert.equal((await w.as("founder").del("/line/bind")).body.error.code, "bind_locked");
-  assert.equal((await w.as("super").del("/admin/line/binds/founder")).body.error.code, "bind_locked");
+  for (const who of ["newbie", "secretary"]) assert.equal((await w.as(who).del("/admin/line/binds/founder")).status, 403);
+  assert.equal(w.one("SELECT member_id AS m FROM line_binds WHERE line_id = ?", U(9)).m, "founder");
+  // 他自己、超級管理員可以解除，再綁回來（換 LINE 帳號就是這樣換）。
+  for (const [who, path] of [["founder", "/line/bind"], ["super", "/admin/line/binds/founder"]] as const) {
+    assert.equal((await w.as(who).del(path)).body.count, 1, who);
+    assert.equal((await w.as("founder").post("/line/bind", { code: hers })).status, 200);
+  }
   assert.equal(w.one("SELECT member_id AS m FROM line_binds WHERE line_id = ?", U(9)).m, "founder");
   // 會員中心沒回答：不知道那一位是不是創辦人，不可以先放行。
   w.down();
