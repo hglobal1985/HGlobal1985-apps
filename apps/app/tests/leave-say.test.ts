@@ -6,7 +6,7 @@ import { leftLine } from "@/features/admin/members/people/filters.ts";
 import { linesOf, putHome, type HomeView } from "@/features/chat/core.ts";
 
 test("刪除帳號：預設不限天數、也一定有「立刻永久刪除」；有設天數就寫幾天；設成 0 只剩立刻永久刪除", () => {
-  assert.deepEqual(optionsOf(KEEP_DAYS.normal).map((o) => [o.key, o.title]), [["keep", "刪除，以後回來可以恢復（不限天數）"], ["now", "立刻永久刪除，回來也不能恢復"]]);
+  assert.deepEqual(optionsOf(KEEP_DAYS.normal).map((o) => [o.key, o.title]), [["keep", "刪除，以後回來都可以恢復"], ["now", "立刻永久刪除，回來也不能恢復"]]);
   assert.deepEqual(optionsOf(90).map((o) => [o.key, o.title]), [["keep", "刪除，90 天內回來可以恢復"], ["now", "立刻永久刪除，回來也不能恢復"]]);
   assert.deepEqual(optionsOf(0).map((o) => o.key), ["now"]);
   assert.match(stayText, /你的名字/);

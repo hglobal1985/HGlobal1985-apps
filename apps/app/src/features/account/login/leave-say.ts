@@ -8,7 +8,7 @@ export type LeaveOption = { key: LeaveKind; title: string; body: string; /** 打
 export function optionsOf(days: number): LeaveOption[] {
   const now: LeaveOption = { key: "now", title: "立刻永久刪除，回來也不能恢復", body: "資料馬上清掉，救不回來。以後再來就是新的會員，要重新填資料、重新審核。", sure: "資料會馬上清掉，救不回來。每一款寰宇 App 裡你的資料都會一起刪掉。", button: "永久刪除我的帳號" };
   if (days === KEEP_DAYS.forever)
-    return [{ key: "keep", title: "刪除，以後回來可以恢復（不限天數）", body: "馬上登出，別人看不到你。資料先鎖起來，沒有期限；什麼時候用同一個 LINE、Google 或 Apple 登入，就會全部恢復。", sure: "會馬上刪除並登出每一台裝置。資料會一直鎖著，直到你回來，或請我們清掉。", button: "刪除我的帳號" }, now];
+    return [{ key: "keep", title: "刪除，以後回來都可以恢復", body: "馬上登出，別人看不到你。資料先鎖起來，不限天數；什麼時候用同一個 LINE、Google 或 Apple 登入，就會全部恢復。", sure: "會馬上刪除並登出每一台裝置。資料會一直鎖著，直到你回來，或請我們清掉。", button: "刪除我的帳號" }, now];
   if (days <= 0) return [now];
   return [{ key: "keep", title: `刪除，${days} 天內回來可以恢復`, body: `馬上登出，別人看不到你。${days} 天內用同一個 LINE、Google 或 Apple 登入，資料會全部恢復；過了 ${days} 天就永久清除。`, sure: `會馬上刪除並登出每一台裝置。${days} 天內用同一個方式登入可以全部恢復，過了就永久清除。`, button: "刪除我的帳號" }, now];
 }
