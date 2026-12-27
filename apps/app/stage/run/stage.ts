@@ -308,7 +308,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     pl.now()?.pause();
     void fd.tab(t);
   };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), leave: (t) => (pl.now()?.pause(), fd.lit(t)), go: turn });
+  const sd = sides(root, { ...fd, can: () => !tk.on(), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),

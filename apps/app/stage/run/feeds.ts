@@ -30,8 +30,10 @@ export type Feeds = {
   asked(): boolean;
   /** 換到這一類：以前看過的接著看，隔壁先準備好的馬上有。 */
   tab(t: ReelTab): Promise<void>;
-  /** 還沒換過去，上面先亮那一類。 */
-  lit(t: ReelTab): void;
+  /** 還沒換過去，上面先亮那一類；字用 ms 毫秒變大。 */
+  lit(t: ReelTab, ms?: number): void;
+  /** 手指正在拉：上面的字跟著變大變小（row.ts）。 */
+  pull(t: ReelTab | undefined, part: number, ms?: number): void;
   beside(d: -1 | 1): ReelTab | undefined;
   /** 換到那一類會先看到的那一頁（還沒抓到就先寫它的名字）。 */
   look(t: ReelTab): string;
@@ -220,7 +222,8 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
       if (got) put(got.feed, false);
       else await first(t);
     },
-    lit: (t) => top.mark(t, true),
+    lit: (t, ms) => top.mark(t, true, ms),
+    pull: (t, part, ms) => top.pull(t, part, ms),
     beside: (d) => top.beside(d),
     look(t) {
       const k = kept.get(t);

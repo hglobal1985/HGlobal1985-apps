@@ -49,7 +49,7 @@ export function AskCard({ at, board, title, sub, placeholder, right, top, end, o
       </View>
       {top}
       <AskBox at={at} board={board} placeholder={placeholder} onSend={onSend} />
-      {board.open && !text && !going ? <Hints at={at} list={startsOf(at)} /> : null}
+      {board.open && !text && !going ? <Hints at={at} list={startsOf(at, board)} /> : null}
       {note || end ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: sp(12) }}>
           <Text variant="callout" bold tone="warning" style={{ flexShrink: 1 }}>

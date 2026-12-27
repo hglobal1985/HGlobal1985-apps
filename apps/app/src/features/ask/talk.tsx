@@ -127,4 +127,8 @@ function AskedRow({ at, row, board, here, first, open, onOpen }: { at: AskAt; ro
   );
 }
 /** 還沒有人問過時的建議，換成講得通的字。 */
-export const startsOf = (at: AskAt): readonly string[] => ASK_STARTS[at.kind];
+/** 建議問題：這一位自己講得最多的在前面，至少三題；不夠的（分享還很少、還沒整理好）用一般的補。 */
+export const startsOf = (at: AskAt, board: Pick<AskBoard, "starts">): readonly string[] => {
+  const own = board.starts ?? [];
+  return own.length >= 3 ? own : [...own, ...ASK_STARTS[at.kind]].slice(0, Math.max(3, own.length));
+};

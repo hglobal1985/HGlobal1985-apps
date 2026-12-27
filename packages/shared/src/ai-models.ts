@@ -48,6 +48,8 @@ export const aiModel = (id: string): AiModel | undefined => AI_MODELS.find((m) =
 export const CLAUDE_MODEL = "claude-sonnet-5-6";
 /** 每天試一次「額度恢復了沒」用的，最便宜。 */
 export const CLAUDE_PROBE = "claude-haiku-5-5";
+/** 背景整理、量很多的小事一律用最便宜的。 */
+export const CLAUDE_CHEAP = "claude-haiku-5-5";
 export const isClaude = (id: string): boolean => id.startsWith("claude-");
 
 /**

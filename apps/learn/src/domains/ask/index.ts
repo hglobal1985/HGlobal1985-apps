@@ -4,6 +4,7 @@ import { del, get, post, put } from "../../kernel/router.ts";
 import { askBoard } from "./board.ts";
 import { cardsOf, makeCards, saveCards, sweepCards, undoCards } from "./cards.ts";
 import { askNow, dropAsk, setOff, sweepAsks, undoDrop } from "./run.ts";
+import { makeStarts } from "./starts.ts";
 import { tables } from "./tables.ts";
 
 export const ask: Domain = {
@@ -19,6 +20,7 @@ export const ask: Domain = {
     put("/cards/:id", "ready", saveCards),
   ],
   crons: [
+    { name: "ask.starts", label: "照每一位上台的人講過的內容，整理「問 AI」的建議問題", every: "10m", minutes: 8, run: makeStarts },
     {
       name: "ask.sweep", label: "問 AI、重點卡做到一半中斷的收尾，把次數還給他", every: "10m",
       run: async (j) => {

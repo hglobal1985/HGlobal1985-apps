@@ -25,13 +25,13 @@ export async function checkAvatars(j: Job): Promise<{ note: string }> {
   let plain = 0;
   const done: Stmt[] = [];
   for (const url of todo) {
-    const ask = { signal: AbortSignal.timeout(8000) };
-    const res = await (j.env.ID ? j.env.ID.fetch(url, ask) : net.fetch(url, ask)).catch(() => null);
+    // 走公開的網址：會員中心的內部連線只回名冊資料，不給圖片。
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(8000) }).catch(() => null);
     if (!res?.ok) continue; // 這次拿不到：不知道不算，下一輪再看
     const is = isPlain(new Uint8Array(await res.arrayBuffer()));
     if (is) plain++;
     done.push(st(j.db, "INSERT OR REPLACE INTO plain_avatars (url, plain, at) VALUES (?, ?, ?)", url, is ? 1 : 0, new Date(j.ms).toISOString()));
   }
   if (done.length) await write(j.db, plain ? [...done, bump(j.db, "catalog")] : done);
-  return { note: done.length ? `看了 ${done.length} 張，${plain} 張是自動產生的` : "沒有新的" };
+  return { note: todo.length ? `看了 ${done.length} 張，${plain} 張是自動產生的${done.length < todo.length ? `；${todo.length - done.length} 張這次拿不到` : ""}` : "沒有新的" };
 }

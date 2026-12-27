@@ -55,7 +55,7 @@ export const BUG_CSS = `
 `;
 
 export const STAGE_CSS = `
-.sg{--hb:54px;--rt:8px;--cw:1cqw;--ch:1cqh;--nav:calc(66px*var(--nb,1) + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--tx,1),1.6);--pw:0px;--sw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+.sg{--hb:54px;--rt:8px;--tb:56px;--cw:1cqw;--ch:1cqh;--nav:calc(66px*var(--nb,1) + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--tx,1),1.6);--pw:0px;--sw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 .sg[hidden],.sg.up .nv{display:none}
 .sg.bk{z-index:-1}
 .sg *{box-sizing:border-box}
@@ -69,7 +69,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .ar{position:absolute;left:var(--sw);right:0;top:0;bottom:var(--nav);container-type:size}
 .dk{position:absolute;inset:0;will-change:transform}
 .dk.go{transition:transform .19s cubic-bezier(.2,.75,.25,1)}
-.fx{--aw:calc(100*var(--cw) - var(--pw));--fw:min(100*var(--cw),52*var(--ch)*var(--r));--fh:calc(var(--fw)/var(--r));--ft:max(calc(var(--st) + var(--hb) + var(--rt) + 44px),36*var(--ch) - var(--fh)/2)}
+.fx{--aw:calc(100*var(--cw) - var(--pw));--fw:min(100*var(--cw),52*var(--ch)*var(--r));--fh:calc(var(--fw)/var(--r));--ft:max(calc(var(--st) + var(--hb) + var(--rt) + var(--tb)),36*var(--ch) - var(--fh)/2)}
 .fx.v{--fw:min(100*var(--cw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
 .pg{position:absolute;z-index:3;will-change:transform;left:0;top:calc(var(--i)*100*var(--ch));width:calc(100*var(--cw));height:calc(100*var(--ch))}
 .pl,.ps{position:absolute;left:calc((var(--aw) - var(--fw))/2);width:var(--fw);height:var(--fh);overflow:hidden;background:#0000}
@@ -121,13 +121,14 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .hd{position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:calc(var(--hb) - 8px);padding:0 96px 8px 16px;color:#fff;font-size:calc(19px*min(var(--tx,1),1.35));line-height:1.2;white-space:nowrap;text-shadow:none}
 .hd:before{content:"";position:absolute;z-index:-1;inset:calc(-8px - var(--st)) 0 0;background:var(--g);box-shadow:0 3px 12px #23232340}
 .hd p{position:relative;flex:none;width:38px;height:38px;margin:0}.hd img{display:block;width:100%;height:100%;border-radius:24%}.hd i{display:none}
-.tb{--l:#000;--e:#000;--p:9px;position:relative;display:flex;gap:4px;margin-top:var(--rt);overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e));mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e))}
+.tb{--l:#000;--e:#000;--p:9px;position:relative;display:flex;gap:4px;height:var(--tb);margin-top:var(--rt);overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e));mask-image:linear-gradient(90deg,var(--l),#000 26px calc(100% - 26px),var(--e))}
 .tb.l{--l:#0000}.tb.r{--e:#0002}.tb::-webkit-scrollbar{display:none}
 .tb[data-more]{pointer-events:auto}.tb[data-more],.tb[data-more] button{touch-action:pan-x}
-.tb button{flex:none}.tb button:first-child{margin-left:auto}.tb button:last-child{margin-right:auto}
+/* 選到的字放大兩倍（杜杜龍 2026-12-27）；換的時候慢慢變大變小在 run/row.ts，所以線的大小、位置都跟著字（em）。 */
+.tb button{flex:none;height:100%;line-height:1.2}.tb .on{font-size:2em}.tb button:first-child{margin-left:auto}.tb button:last-child{margin-right:auto}
 .tp button{pointer-events:auto;position:relative;height:44px;padding:0 var(--p);white-space:nowrap;opacity:.86;font-weight:700}
-.tp .on{opacity:1}
-.tb button{text-shadow:0 1px 2px #000c,0 2px 9px #000b}.tp .on:after{content:"";position:absolute;left:32%;right:32%;bottom:4px;height:3px;border-radius:3px;background:#fff;box-shadow:0 1px 5px #000b}
+.tp .on{opacity:1}.tb .on{z-index:1}
+.tb button{text-shadow:0 1px 2px #000c,0 2px 9px #000b}.tb button:after{content:"";position:absolute;left:calc(50% - .4em);width:.8em;top:calc(50% + .64em);height:.09em;border-radius:1em;background:#fff;box-shadow:0 1px 5px #000b;opacity:var(--u,0);transition:opacity .15s}.tb .on:after{opacity:var(--u,1)}
 .tr{position:absolute;z-index:2;right:4px;top:-3px;display:flex}
 .tr button{width:42px;height:44px;padding:10px 9px;opacity:.95}
 .tr .no{opacity:.38}
@@ -142,7 +143,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .br u{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);padding:5px 14px;border-radius:16px;background:#000a;font:700 17px/1.4 ${FONT};text-decoration:none;opacity:0;white-space:nowrap}
 .br.dg u{opacity:1}
 .br[hidden]{display:none}
-.ms{position:absolute;z-index:7;left:var(--sw);right:var(--pw);top:calc(52px + var(--hb) + var(--rt) + var(--st));display:flex;justify-content:center;pointer-events:none}
+.ms{position:absolute;z-index:7;left:var(--sw);right:var(--pw);top:calc(var(--tb) + 8px + var(--hb) + var(--rt) + var(--st));display:flex;justify-content:center;pointer-events:none}
 .ms span{display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:22px;background:#000a;font-size:calc(15px*var(--fs));font-weight:700;box-shadow:inset 0 0 0 1px #fff3;animation:up .2s}
 .ms svg{width:19px;height:19px}
 .ms:empty{display:none}
@@ -169,12 +170,10 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .em p{margin:0;font-size:calc(15px*var(--fs));opacity:.86}
 .em button,.em a{height:48px;padding:0 26px;border-radius:12px;background:#F5C842;color:#1F1A00;font-size:calc(16px*var(--fs));font-weight:700;display:inline-flex;align-items:center;margin-top:6px}
 .sg.thru:not(.tk) .ps,.sg.thru:not(.tk) .pg,.sg.thru:not(.tk) .vl{pointer-events:none}.sg.thru:not(.tk) .pl.cu iframe,.sg.thru:not(.tk) .pg button,.sg.thru:not(.tk) .pg a{pointer-events:auto}
-/* 手機直的：每一格的寬度剛好讓最右邊露出半個字，看得出來後面還有（照原本的順序算的）。 */
-@media(min-width:350px) and (max-width:440px){.tb{--p:calc((100vw - 270.5px)/13)}}@media(max-width:349px){.tb{--p:calc((100vw - 232.5px)/11)}}
 @media(max-height:700px){.sd{gap:1px}.sd i{height:42px;padding:7px}.tx{gap:6px}.ti{-webkit-line-clamp:2}}
 @media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
 .e .ti br,.e .ti span,.e .lk,.e .gu [data-a=save]{display:none!important}
-.s .sg{--sw:232px;--lf:232px;--nav:0px;--hb:0px;--rt:0px}.s .hd{display:none}.s .tr{top:0}.sg.up{--sw:0px;--nav:0px}
+.s .sg{--sw:232px;--lf:232px;--nav:0px;--hb:0px;--rt:0px}.s .hd{display:none}.s .tr{top:6px}.sg.up{--sw:0px;--nav:0px}
 @media(prefers-reduced-motion:reduce){.dk.go{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
 `;
 
@@ -182,7 +181,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 export const WIDE_CSS = `
 .w .sg{--hb:0px;--rt:0px;--fs:max(1.1,min(var(--tx,1),1.35));--pw:clamp(270px,(100vw - var(--lf,0px))*.33,400px)}
 .w .sg.in .tp{right:0}
-.w:not(.s) .tp{display:flex}.w:not(.s) .hd{height:44px;padding:0 6px 0 max(14px,env(safe-area-inset-left,0px));text-shadow:inherit}.w:not(.s) .hd:before{display:none}.w .tb{--p:7px;gap:0;flex:1;min-width:0}.w .tr{top:0}
+.w:not(.s) .tp{display:flex}.w:not(.s) .hd{height:var(--tb);padding:0 6px 0 max(14px,env(safe-area-inset-left,0px));text-shadow:inherit}.w:not(.s) .hd:before{display:none}.w .tb{--p:7px;gap:0;flex:1;min-width:0}.w .tr{top:6px}
 .w .fx,.w .fx.v{--fw:min(var(--aw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
 .w .vl{right:var(--pw);background:linear-gradient(#0007,#0000 22%,#0000 82%,#0006)}
 .w .pg:not(.fl):after{content:"";position:absolute;z-index:4;top:0;bottom:0;right:0;width:var(--pw);background:#0b120ecc}

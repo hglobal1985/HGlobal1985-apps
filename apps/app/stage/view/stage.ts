@@ -14,6 +14,8 @@ export function navHtml(on: TabKey | null, unread = 0, inside = false): string {
 
 /** 分類那一排：順序和要不要顯示看後台（feed.tabs）。 */
 export const tabsHtml = (tabs: readonly ReelTab[], on: ReelTab): string => tabs.map((k) => `<button type="button" data-a="tab" data-t="${k}"${k === on ? ' class="on" aria-current="true"' : ""}>${REEL_TAB_NAMES[k]}</button>`).join("");
+/** 伺服器先畫的那一頁多帶這一小段：舞台的程式還沒跑，選到的那一類就先擺在中間，不會看到它跳一下（之後由 run/row.ts 接手）。安全設定准它跑的編號在 build.mjs。 */
+export const ROW_BOOT = 'for(const b of document.querySelectorAll(".tb")){const o=b.querySelector(".on");if(o)b.scrollLeft=o.offsetLeft-(b.clientWidth-o.offsetWidth)/2}';
 /** 最上面：標題卡（佈景第㉙樣，杜杜龍 2026-12-27；分頁在左邊的版面，標題已經在左上角，不重複）、分類、字幕和聲音。 */
 const topHtml = ({ tab, tabs = [...REEL_TABS] }: ReelFeed) => `<div class="tp"><div class="hd"><p><img src="/mark.webp?v=1" alt=""><i></i></p>寰宇行動大學</div><div class="tb r" data-more>${tabsHtml(tabs, tab)}</div><div class="tr"><button type="button" class="cc no" data-a="cc" aria-label="字幕">${icon("cc")}</button><button type="button" class="vo" data-a="mute" aria-label="打開聲音">${icon("mute")}</button></div></div>`;
 
