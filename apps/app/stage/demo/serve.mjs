@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { assetResponse, serve } from "../../../../packages/devkit/src/http.ts";
+import { lookMark } from "../../../../packages/shared/src/festival.ts";
 import { tabOf } from "../../../../packages/shared/src/routes.ts";
 import { offlinePage, upgradingPage } from "../../../learn/src/shell/down.ts";
 import { festOf } from "../../../learn/src/shell/fest.ts";
@@ -31,7 +32,12 @@ const built = () => (existsSync(join(LEARN, "shell.json")) ? JSON.parse(readFile
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 /** 和正式站一樣壓縮再送，量到的大小才是真的。 */
-const packed = (body, assets, kind, who = "-") => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "x-hg-who": who, "content-encoding": "gzip" } });
+const packed = (body, assets, kind, who = "-") => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "x-hg-who": who, ...marks(assets), "content-encoding": "gzip" } });
+/** 換佈景（測試用）：打開 /demo/look?skin=xmas&files=new 以後，每一頁都是那一款；files＝假裝佈景的檔案換了一份、ver＝假裝網站更新了。 */
+let worn = { skin: "", files: "", ver: "" };
+const runsOf = (skin) => (skin ? [{ key: `${skin}-demo`, skin, from: 0, to: 9e15 }] : []);
+const filesOf = (assets) => worn.files || assets.look;
+const marks = (assets) => ({ "x-hg-ver": worn.ver || (assets.v ?? ""), "x-hg-look": lookMark(filesOf(assets), runsOf(worn.skin)[0] ?? null) });
 /** 登入、登出（假的）：和正式站一樣，登入憑證網頁讀不到，另外有一個讀得到的小記號 hg_in。 */
 const session = (path) => {
   const inside = !path.endsWith("/end");
@@ -78,13 +84,13 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (p === "/api/v3/speed") return speeds.push(...(await req.json()).list), json({ ok: true });
       if (p === "/demo/events") return json(events);
       if (p.startsWith("/api/")) return json({ error: { code: "demo", message: "示範伺服器沒有這個功能" } }, 404);
-      if (hasNext(p, req.headers)) return new Response(null, { status: 204 });
+      if (p === "/demo/look") return (worn = { skin: u.searchParams.get("skin") ?? "", files: u.searchParams.get("files") ?? "", ver: u.searchParams.get("ver") ?? "" }), json(worn);
+      if (hasNext(p, req.headers)) return new Response(null, { status: 204, headers: marks(assets) });
       const ua = req.headers.get("user-agent") ?? "";
       if (p === "/demo/down") return packed(upgradingPage(), assets);
       if (p === "/demo/offline") return packed(offlinePage(), assets);
       // ?skin=xmas：穿那一款節日佈景看
-      const skin = u.searchParams.get("skin");
-      const fest = skin ? festOf([{ key: `${skin}-demo`, skin, from: 0, to: Date.now() + 86_400_000 }], { skins: assets.skins, app: assets.app ?? {} }, Date.now()) : undefined;
+      const fest = festOf(runsOf(u.searchParams.get("skin") ?? worn.skin), { skins: assets.skins, app: assets.app ?? {}, look: filesOf(assets) }, Date.now());
       const viewer = member ? { id: "m-demo", name: "林示範", avatar: null } : null;
       const boot = { sha: "demo", viewer, unknown: false, front: {}, data: {} };
       const who = member ? "member" : "guest";

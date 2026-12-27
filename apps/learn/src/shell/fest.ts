@@ -5,8 +5,9 @@
  */
 import { runsAt } from "../domains/core/festivals.ts";
 import type { Ctx } from "../kernel/ctx.ts";
-import { type Run, runNow, type SkinId } from "../shared.ts";
+import { lookMark, type Run, runNow, type SkinId } from "../shared.ts";
 import { esc } from "../../../app/stage/view/text.ts";
+import { shellAssets } from "./files.ts";
 import type { ShellAssets } from "./types.ts";
 
 /** skin＝現在是哪一款（桌面圖示、預覽圖照它）；attr＝寫在 <html> 上的；css＝那一款的顏色；files＝那一款的程式檔（正在過節才先叫瀏覽器抓）；guide＝內建瀏覽器那一頁換成這一段程式。 */
@@ -20,17 +21,21 @@ export function festAttr(runs: readonly Run[], now: number): string {
   return near.length ? ` data-fest="${esc(JSON.stringify(near.map(({ key, skin, from, to }) => ({ key, skin, from, to }))))}"` : "";
 }
 
-export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app">, now: number): Fest {
+export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app" | "look">, now: number): Fest {
+  const look = a.look ? ` data-look="${esc(lookMark(a.look, runNow(runs, now)))}"` : "";
   const near = soon(runs, now).filter((r) => a.skins?.[r.skin]);
-  if (!near.length) return NO_FEST;
+  if (!near.length) return { ...NO_FEST, attr: look };
   const skin = runNow(near, now)?.skin ?? "classic";
   return {
     skin,
-    attr: festAttr(near, now),
+    attr: look + festAttr(near, now),
     css: [...new Set(near.map((r) => r.skin))].map((x) => a.skins![x]!.css).join(""),
     files: a.app.skins?.[skin] ?? [],
     guide: a.skins?.[skin]?.guide ?? "",
   };
 }
+/** 現在的佈景記號。查不到、太慢就說不知道（空白），手機不會因此亂換。 */
+export const lookNow = (c: Ctx): Promise<string> =>
+  Promise.race([Promise.all([shellAssets(c), runsAt(c)]).then(([a, runs]) => lookMark(a.look ?? "", runNow(runs, c.ms))), new Promise<string>((ok) => setTimeout(() => ok(""), 400))]).catch(() => "");
 /** 讀不到設定就照平常的畫，不可以讓整頁打不開。 */
 export const festNow = (c: Ctx): Promise<Run[]> => runsAt(c).catch(() => []);

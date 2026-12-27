@@ -157,6 +157,90 @@ await check("新版上線：安靜換新，正在看的不重新整理、影片�
   ok((await kept(p)).who !== null, "存好的不見了");
   return p;
 });
+/** 佈景換成哪一款；files＝佈景的檔案換了一份、ver＝網站更新了。 */
+const wear = (skin, files = "", ver = "") => fetch(`${demo.url}/demo/look?skin=${skin}&files=${files}&ver=${ver}`);
+const worn = (p) => p.evaluate(() => document.documentElement.dataset.skin ?? "classic");
+/** 整頁載入了幾次。 */
+const loadsOf = (p) => { const l = []; p.on("load", () => l.push(1)); return l; };
+await check("換了佈景：第一次打開短影音就自己換成新的，只換一次；下一次打開直接是新的", async (ok) => {
+  const ctx = await device();
+  try {
+    await (await first(ctx)).close();
+    await wear("xmas");
+    const p = await open("/", { ctx });
+    const loads = loadsOf(p);
+    ok(await until(async () => (await worn(p).catch(() => "")) === "xmas", 6000), "打開還是舊的佈景");
+    ok(await p.playing(8000), "換好以後沒有播");
+    await wait(2500);
+    ok(loads.length <= 2, `一直重新整理（${loads.length} 次）`);
+    ok(await ready(p), "沒有準備好下一次要用的");
+    await p.close();
+    const q = await open("/", { ctx });
+    ok((await worn(q)) === "xmas" && (await nav(q)).net === 0, "下一次打開不是直接用新的那一頁");
+    const more = loadsOf(q);
+    await wait(2500);
+    ok(more.length <= 1, "已經是新的了，還重新整理");
+    return q;
+  } finally {
+    await wear("");
+  }
+});
+await check("換了佈景：看過的頁第一次打開也馬上換新；過完節換回來也一樣", async (ok) => {
+  const ctx = await device();
+  try {
+    const p = await first(ctx);
+    const kept_ = () => until(async () => (await kept(p)).pages.includes("/find"));
+    for (const [skin, want] of [["xmas", "xmas"], ["", "classic"]]) {
+      await p.goto(`${demo.url}/find`);
+      ok(await kept_(), "看過的頁沒有存起來");
+      await wear(skin);
+      // 關掉再打開：新的一次使用。
+      await p.evaluate(() => sessionStorage.clear());
+      await p.goto(`${demo.url}/find`);
+      ok(await until(async () => (await worn(p).catch(() => "")) === want, 6000), `沒有換成「${want}」`);
+      await wait(800);
+    }
+    return p;
+  } finally {
+    await wear("");
+  }
+});
+await check("網站更新了、佈景沒有變：存好的照用，不會重新整理打斷人；背後換成新版的", async (ok) => {
+  const ctx = await device();
+  try {
+    await (await first(ctx)).close();
+    await wear("", "", "nextver");
+    const p = await open("/", { ctx });
+    const loads = loadsOf(p);
+    ok((await nav(p)).net === 0, "沒有用存好的");
+    ok(await p.playing(4000), "沒有播");
+    const ver = () => p.evaluate(async () => (await (await caches.open("hg-next-1")).match("/__next"))?.headers.get("x-hg-ver") ?? "");
+    ok(await until(async () => (await ver()) === "nextver"), "背後沒有換成新版的");
+    ok(loads.length <= 1, `重新整理了 ${loads.length} 次`);
+    return p;
+  } finally {
+    await wear("");
+  }
+});
+await check("同一款佈景、檔案改了一版：第一次打開就換新；換不過去也只試一次", async (ok) => {
+  const ctx = await device();
+  try {
+    await (await first(ctx)).close();
+    await wear("", "newfiles01");
+    const p = await open("/", { ctx });
+    const mark = (x) => x.evaluate(() => document.documentElement.dataset.look).catch(() => "");
+    ok(await until(async () => (await mark(p)).startsWith("newfiles01/"), 6000), "打開還是舊的檔案");
+    ok(await p.playing(8000), "換好以後沒有播");
+    // 伺服器一直說不一樣：不可以一直重新整理。
+    const loads = loadsOf(p);
+    await p.evaluate(async () => { for (let i = 0; i < 3; i++) { navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { hg: "look", live: "newfiles01/other/x" } })); await new Promise((r) => setTimeout(r, 50)); } }).catch(() => undefined);
+    await wait(1500);
+    ok(loads.length <= 1, `同一款重新整理了 ${loads.length} 次`);
+    return p;
+  } finally {
+    await wear("");
+  }
+});
 await check("別的地方登出了，只剩看過的頁：App 說現在是訪客，那幾頁也要清掉", async (ok) => {
   const ctx = await device({ as: "member" });
   const p = await first(ctx, "member");

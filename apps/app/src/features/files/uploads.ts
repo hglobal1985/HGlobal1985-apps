@@ -3,6 +3,7 @@
  * 同時傳三個比較快；傳好以後要做的事（存進雲端、送進聊天室）照選的順序一個一個做。
  *   await uploadLater(picked, (file) => api("POST", …, { hash: file.hash }), (r) => 進度);   // 他按了取消＝丟出 cancelled
  */
+import { holdPage } from "@kit/layers";
 import { createStore } from "@kit/store";
 import type { Picked } from "@kit/ui";
 import { needNow } from "@/shell/slots.ts";
@@ -34,6 +35,7 @@ export function uploadLater<T>(f: Pick<Picked, "file" | "name" | "type" | "size"
   const mark = (x: Partial<Upload>) => uploads.set((l) => l.map((u) => (u.id === id ? { ...u, ...x } : u)));
   uploads.set((l) => [...l, { id, name: f.name, up: 0, done: false }]);
   needNow("uploads");
+  holdPage(true);
   const bytes = lane(() =>
     sendFile(f, {
       signal: stop.signal,
@@ -46,6 +48,7 @@ export function uploadLater<T>(f: Pick<Picked, "file" | "name" | "type" | "size"
   bytes.catch(() => undefined);
   const all = line.then(() => bytes).then(finish);
   const end = () => {
+    holdPage(false);
     stops.delete(id);
     mark({ up: 1, done: true });
     // 全部傳完才一起收掉：中途拿掉傳好的，平均進度會忽然倒退。

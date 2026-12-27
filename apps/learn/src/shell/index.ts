@@ -11,13 +11,13 @@ import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { previewOf } from "../kernel/preview.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, movedPath, tabOf, twHour } from "../shared.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type Run, type TabKey, asksAt, atMoved, atUrl, centerTitle, hello, lookMark, movedPath, runNow, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
 import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
-import { festAttr, festNow, festOf } from "./fest.ts";
+import { festAttr, festNow, festOf, lookNow } from "./fest.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
@@ -29,8 +29,8 @@ import { type BootData, whoOf } from "./types.ts";
 export async function page(c: Ctx, app: App): Promise<Response> {
   if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
   if (c.env.CLOSED === "1") return down(c);
-  // 手機已經有存好的短影音頁：瀏覽器順便來問的這一次，回空的就好。
-  if (hasNext(c.url.pathname, c.req.headers)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  // 手機已經有存好的短影音頁：瀏覽器順便來問的這一次，回空的就好；順便說現在是哪一版、哪一款佈景，它才知道存的舊了沒有。
+  if (hasNext(c.url.pathname, c.req.headers)) return new Response(null, { status: 204, headers: { "cache-control": "no-store", ...(await marksOf(c)) } });
   try {
     return await open(c, app);
   } catch (e) {
@@ -119,7 +119,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
         return rest({ boot: null, feed: null, unread: 0 });
       });
   // 離線程式存看過的頁時要知道是誰的；看預覽版時不可以存進手機，關掉預覽以後才不會又打開它。
-  const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") };
+  const headers = { ...pageHeaders(assets, previewOf(c) ? "guide" : "page"), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-"), "x-hg-ver": assets.v, ...lookHead(lookMark(assets.look ?? "", runNow(runs, c.ms))) };
   if (reels) return inParts(c, reelTop({ meta, assets, fest }), late, { headers: { ...headers, ...early(card.first) } }, reelJs(assets));
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
@@ -127,6 +127,8 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const top = frameTop({ meta, assets, fest, tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null), ...hi, ...(kind ? { skeleton: SKELETON[kind] } : {}) });
   return inParts(c, top, late, { headers, status: kind === "none" ? 404 : 200 });
 }
+const lookHead = (look: string): Record<string, string> => (look ? { "x-hg-look": look } : {});
+const marksOf = (c: Ctx): Promise<Record<string, string>> => Promise.all([shellAssets(c), lookNow(c)]).then(([a, look]) => ({ "x-hg-ver": a.v, ...lookHead(look) }), () => ({}));
 /** 分享的那一支長什麼樣子早就知道：寫在檔頭，手機還沒收到網頁就開始抓封面。奇怪的網址不寫。 */
 const early = (image: string | null | undefined): Record<string, string> => (image && /^[\w\-./?&=%:~+]+$/.test(image) ? { link: `<${image}>; rel=preload; as=image; fetchpriority=high` } : {});
 /** 第一支等這麼久還沒查好，就先送程式。手機收開頭那一段、回覆一次大約就是這麼久，等它不會讓網路空著。 */

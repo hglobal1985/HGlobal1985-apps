@@ -4,7 +4,7 @@
  */
 import type { Reel, ReelFeed } from "../../../packages/shared/src/stage.ts";
 import { DATA, FILES, H, markKept, NEXT, PAGE_KEY } from "./names.ts";
-import { APPLE, clean, forget, isDirty, isPage, net, now, settled, swapped, tell } from "./store.ts";
+import { APPLE, clean, forget, isDirty, isPage, net, now, onlyNew, settled, swapped, tell } from "./store.ts";
 
 declare const self: ServiceWorkerGlobalScope;
 /** 影片網址沒有說期限的，最多放七天。 */
@@ -60,6 +60,7 @@ async function fill(force: boolean): Promise<void> {
   if (mine !== now()) return; // 抓的時候有人登入或登出：這一頁是上一個人的
   await c.put(PAGE_KEY, new Response(markKept(html) + DATA + data, { headers: clean(r, { [H.who]: hg.me?.id ?? "-", [H.until]: String(hg.feed.until ?? Date.now() + WEEK) }) }));
   settled();
+  await onlyNew(r);
   await tell(true);
   // 頁面好了，再慢慢存程式檔和影片的開頭。
   await files([...hg.app.js, ...hg.app.css, ...(hg.app.page ?? []), hg.hls]);

@@ -14,6 +14,7 @@ import type { Env } from "../src/kernel/env.ts";
 import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
+import { lookNow } from "../src/shell/fest.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
 import { seedMe } from "./demo-me.ts";
@@ -75,7 +76,7 @@ export async function startDev(o: DevOptions) {
     ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard(), AI: demoAi }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   // 名冊客戶端跟正式站一樣，一個請求開一份：一直用同一份，改了名字、換了大頭照會看不到。
-  const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page });
+  const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page, look: lookNow });
   // 有開本機的轉檔服務（apps/convert/server.py）就用真的：CONVERT_URL=http://127.0.0.1:8858
   const convert = process.env.CONVERT_URL;
   if (convert) env.CONVERT = { fetch: (url: string, init?: RequestInit) => fetch(String(url).replace("https://convert", convert), { ...init, duplex: "half" } as RequestInit) } as never;

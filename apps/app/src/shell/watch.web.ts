@@ -1,9 +1,10 @@
 /** 有沒有網路、有沒有新版（網頁版）。有新版時不打斷正在看的人，換頁時才順便換。什麼時候去問看 later.web.ts。 */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { refreshAll, showingOld, useApi } from "@kit/data";
-import { layers, openWhole } from "@kit/layers";
-import { serverVersion } from "@kit/session";
+import { layers, openWhole, pageHeld } from "@kit/layers";
+import { serverLook, serverVersion } from "@kit/session";
 import type { PreviewInfo } from "@shared/ops.ts";
+import { JUST, lookChanged, onceFor } from "../../stage/run/look.ts";
 import { dock, full } from "./slots.ts";
 
 export const ASK_EVERY = 10 * 60_000;
@@ -16,12 +17,25 @@ export const dropPages = (): Promise<unknown> => import("../../stage/run/offline
 /** 提示條只給打開很久的頁：剛打開的下一次換頁就會自己換新，不用吵他。 */
 export const useNewVersion = (): boolean => isNewer(serverVersion.use()) && Date.now() - born > ASK_EVERY;
 let tried = 0;
-/** 換頁的時候順便換新版。正在播影片、聽聲音、開著面板、全螢幕時不換，不可以打斷人。 */
-export function renewBy(href: string): boolean {
-  if (!isNewer(serverVersion.get()) || !navigator.onLine || dock.get() || full.get().length || layers.size || Date.now() - tried < 120_000) return false;
+/** 正在播影片、聽聲音、開著面板、全螢幕、填到一半、還在上傳、沒有網路：整頁換掉會打斷他。 */
+const busy = (): boolean => !navigator.onLine || !!dock.get() || full.get().length > 0 || layers.size > 0 || pageHeld();
+/** 佈景換新了，這一頁還是舊的。 */
+const newLook = (): boolean => lookChanged(serverLook.get() || undefined);
+/** 換頁的時候順便換新版；忙的時候不換。look＝只有佈景換新才換（按「短影音」要一按就有畫面，平常的更新不可以讓它等）。 */
+export function renewBy(href: string, look = false): boolean {
+  if (!(newLook() || (!look && isNewer(serverVersion.get()))) || busy() || Date.now() - tried < 120_000) return false;
   tried = Date.now();
   void dropPages().then(() => openWhole(href));
   return true;
+}
+/**
+ * 佈景換新了就不等他換頁：剛打開、或剛切回來的那幾秒，直接整頁換新，停在同一頁、同一個位置。
+ * 正在看的那一支短影音不打斷（切回來要接著看），下一次換頁才換。back＝什麼時候切回來的（performance.now()）。
+ */
+export function renewLook(back = 0): void {
+  const now = performance.now();
+  const soon = now < JUST || (!!back && now - back < JUST && window.location.pathname !== "/");
+  if (soon && !busy() && newLook() && onceFor(serverLook.get() || (document.documentElement.dataset.live ?? ""))) updateNow();
 }
 export const updateNow = (): void => void dropPages().then(() => window.location.reload());
 

@@ -35,6 +35,8 @@ export type ShellAssets = {
   hashes: string[];
   /** 經典校園以外的佈景：外框和舞台多出來的樣式、內建瀏覽器那一頁的程式。舊的 shell.json 沒有。 */
   skins?: Record<string, { css: string; guide: string }>;
+  /** 佈景的檔案是哪一份（內容編號）：佈景有改才會變。舊的 shell.json 沒有。 */
+  look?: string;
   /** 先畫的真內容要用的圖示：名稱 → SVG 內容。舊的 shell.json 沒有。 */
   icons?: Record<string, string>;
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */

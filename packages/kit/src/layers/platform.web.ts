@@ -128,3 +128,8 @@ export function warnUnload(on: boolean): void {
   if (asking) window.addEventListener("beforeunload", ask);
   else window.removeEventListener("beforeunload", ask);
 }
+let holding = 0;
+/** 有東西在背後傳：自己換新版會把它打斷，先不要換。不會跳出來問他。開幾次就要關幾次。 */
+export const holdPage = (on: boolean): void => void (holding = Math.max(0, holding + (on ? 1 : -1)));
+/** 現在整頁重新載入會弄丟東西：填到一半、還在上傳。 */
+export const pageHeld = (): boolean => asking + holding > 0;

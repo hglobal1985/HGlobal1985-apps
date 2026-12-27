@@ -9,7 +9,7 @@
  *   out/shell.json      伺服器先畫的頁面要內嵌的東西（格式見 apps/learn/src/shell/types.ts 的 ShellAssets）
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,16 @@ async function pack(entry, define = {}, { minify = true, target = TARGET } = {})
   return r.outputFiles[0].text.trim().replace(/<\/script/gi, "<\\/script");
 }
 
+/** 佈景的檔案是哪一份：任何一款的長相、文案、圖、聲音改了，這個編號就會變，手機裡存的舊畫面會馬上換新；改別的功能不會變。 */
+async function lookFiles() {
+  const root = join(here, "../../..");
+  const dirs = ["packages/kit/src/skin", "packages/shared/src/skins"].map((d) => join(root, d));
+  const list = dirs.flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.tsx?$/.test(f));
+  list.push(...readdirSync(join(here, "view")).filter((f) => /^(skins|tree.*)\.ts$/.test(f)).map((f) => join(here, "view", f)));
+  // 先壓縮再算：只改註解、排版不算換佈景。
+  const code = await Promise.all(list.sort().map(async (f) => (await transform(readFileSync(f, "utf8"), { loader: f.endsWith("x") ? "tsx" : "ts", minify: true, jsx: "preserve" })).code));
+  return hash(code.join("\n")).slice(0, 10);
+}
 export async function buildStage({ out = join(here, "dist"), v = "dev", minify = true, app = { js: [], css: [] } } = {}) {
   rmSync(join(out, "_hg"), { recursive: true, force: true });
   mkdirSync(join(out, "_hg"), { recursive: true });
@@ -56,13 +66,14 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
     const text = Object.entries(x.files).reduce((t, [name, svg]) => t.replaceAll(`__${name}__`, save(`${id}-${name.toLowerCase()}`, svg, "svg")), x.css);
     skins[id] = { css: await squeeze(text), guide: await pack(`guide/boot-${id}.ts`) };
   }
+  const look = await lookFiles();
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
   writeFileSync(join(out, "sw-off.js"), await pack("../sw/off.ts", {}, { minify }));
   const hashes = [head, js, frameJs, guide, ...Object.values(skins).map((x) => x.guide), TELEGRAM_BOOT, ...DOWN_SCRIPTS].map(csp);
   // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
   const icons = iconMap(usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]));
-  const shell = { v, css, js, frameCss, frameJs, head, guide, skins, hashes, icons, stage: save("stage", alone), hls, app };
+  const shell = { v, css, js, frameCss, frameJs, head, guide, look, skins, hashes, icons, stage: save("stage", alone), hls, app };
   writeFileSync(join(out, "shell.json"), JSON.stringify(shell));
   return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "離線程式": kb(readFileSync(join(out, "sw.js"))), "串流播放程式": kb(readFileSync(join(out, hls))) } };
 }

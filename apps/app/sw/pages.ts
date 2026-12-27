@@ -6,7 +6,7 @@
  */
 import { take } from "./next.ts";
 import { H, markKept, NEXT, PAGES } from "./names.ts";
-import { clean, isPage, net, now, swapped } from "./store.ts";
+import { clean, isPage, net, now, onlyNew, swapped, tellLook } from "./store.ts";
 
 /** 打包時填入：沒網路又沒存過時的整頁（apps/learn/src/shell/down.ts）。 */
 declare const __OFFLINE__: string;
@@ -27,16 +27,18 @@ export const homeGiven = (): void => void (given = Date.now());
 export async function page(e: FetchEvent): Promise<Response> {
   const { pathname: path, search } = new URL(e.request.url);
   const mine = now();
+  // 自己按重新整理的人要看最新的；網址後面還帶東西的（指定哪一個教材…）要讓伺服器決定。
+  const again = RELOAD.test(e.request.cache) && Date.now() - given > 5000;
+  const kept = again || search ? Promise.resolve(null) : recent(path);
   const live = (async () => {
     const early = (await e.preloadResponse) as Response | undefined;
     const r = early && early.status !== 204 ? early : await fetch(e.request);
+    if (isPage(r)) e.waitUntil(onlyNew(r).then(async () => (await kept) && tellLook(e.resultingClientId, r)).catch(() => undefined));
     if (isPage(r) && !PRIVATE.test(path)) e.waitUntil(save(path, r.clone(), mine).catch(() => undefined));
     return r;
   })();
   e.waitUntil(live.catch(() => undefined));
-  // 自己按重新整理的人要看最新的；網址後面還帶東西的（指定哪一個教材…）要讓伺服器決定。
-  const again = RELOAD.test(e.request.cache) && Date.now() - given > 5000;
-  const had = again || search ? null : await recent(path);
+  const had = await kept;
   if (had) return had;
   const late = new Promise<Response | null>((ok) => setTimeout(() => void saved(path).then(ok), SLOW_MS));
   try {
@@ -66,6 +68,7 @@ async function save(path: string, r: Response, mine: number): Promise<void> {
   const c = await caches.open(PAGES);
   await c.delete(path);
   await c.put(path, new Response(body, { headers: clean(r, { [H.who]: who, [H.at]: String(Date.now()) }) }));
+  await onlyNew(r);
   const all = (await c.keys()).filter((k) => new URL(k.url).pathname !== HOME);
   for (const k of all.slice(0, Math.max(0, all.length - MOST))) await c.delete(k);
 }

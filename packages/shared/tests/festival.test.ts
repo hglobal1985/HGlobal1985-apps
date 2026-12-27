@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanFestivals, DEFAULT_FESTIVALS, type Festival, type When } from "../src/festival-set.ts";
 import { nextSpan, nthDay, runsOf, spanOf } from "../src/festival-when.ts";
-import { nextTurn, runNow, SKIN_LIST, skinFor } from "../src/festival.ts";
+import { lookMark, lookOld, nextTurn, type Run, runNow, SKIN_LIST, skinFor } from "../src/festival.ts";
 import { LUNAR_YEARS, lunarDay } from "../src/lunar.ts";
 
 const tw = (t: string) => Date.parse(`${t}+08:00`);
@@ -64,6 +64,20 @@ test("期間裡換了款：變成新的一檔，全部再換一次；只改結�
   assert.notEqual(key(a), key({ ...a, skin: "classic" }));
   assert.equal(key(a), key({ ...a, when: { how: "solar", from: "12-01", to: "12-28" } }));
 });
+test("佈景記號：檔案、款式、檔期有一樣換了，舊畫面就要強制換新；自己會換的、不知道的不動", () => {
+  const xmas: Run = { key: "xmas|2026-12-01|xmas", skin: "xmas", title: "耶誕節", from: 100, to: 200 };
+  const [plain, fest] = [lookMark("aaa", null), lookMark("aaa", xmas)];
+  assert.deepEqual([plain, fest, lookMark("", xmas)], ["aaa/classic/", "aaa/xmas/xmas%7C2026-12-01%7Cxmas", ""]);
+  assert.equal(lookOld(plain, plain, [], 150), false);
+  assert.equal(lookOld(plain, fest, [], 150), true, "後台剛打開的檔期，這一頁不知道");
+  assert.equal(lookOld(plain, fest, [xmas], 150), false, "日子到了，這一頁自己就換過去了");
+  assert.equal(lookOld(fest, plain, [xmas], 250), false, "過完節自己換回來了");
+  assert.equal(lookOld(fest, plain, [xmas], 150), true, "後台提早關掉");
+  assert.equal(lookOld(fest, lookMark("bbb", xmas), [xmas], 150), true, "同一款，檔案改了一版");
+  assert.equal(lookOld(fest, lookMark("aaa", { ...xmas, key: "xmas|2026-12-01|snow" }), [xmas], 150), true);
+  assert.deepEqual([lookOld("", fest, [], 150), lookOld(plain, "", [], 150)], [false, false], "不知道就當作沒有變");
+});
+
 test("設定整理：沒設定過給預設；清空就是真的沒有；壞的日期、不認識的佈景丟掉", () => {
   assert.deepEqual(cleanFestivals(null), DEFAULT_FESTIVALS);
   assert.deepEqual(cleanFestivals({ list: [] }), { list: [] });

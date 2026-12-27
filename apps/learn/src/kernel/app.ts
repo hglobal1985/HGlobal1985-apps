@@ -26,6 +26,8 @@ export type AppOptions = {
   deps: (env: Env) => Deps;
   /** 不是 /api 的網址：畫面、分享預覽、轉址（src/shell）。 */
   page: (c: Ctx, app: App) => Promise<Response>;
+  /** 現在的佈景記號（src/shell/fest.ts）；不知道回空白，不會丟錯誤。 */
+  look?: (c: Ctx) => Promise<string>;
 };
 export type FetchOptions = { /** 自己的其他程式從內部連線叫的。 */ internal?: boolean };
 
@@ -80,8 +82,9 @@ export class App {
       post("/client-errors", "open", clientError),
     ];
   }
-  private version(c: Ctx) {
-    return { sha: c.env.GIT_SHA ?? null, preview: c.env.PREVIEW === "1", closed: c.env.CLOSED === "1" };
+  private async version(c: Ctx) {
+    const closed = c.env.CLOSED === "1";
+    return { sha: c.env.GIT_SHA ?? null, look: closed ? "" : ((await this.o.look?.(c)) ?? ""), preview: c.env.PREVIEW === "1", closed };
   }
 
   async fetch(req: Request, env: Env, exec: ExecutionContext, o: FetchOptions = {}): Promise<Response> {
@@ -143,9 +146,9 @@ export class App {
           if (p.startsWith("/at?")) await take((v as At).first);
         }),
       );
-    const [front, festivals] = await Promise.all([this.front(c), c.settings("festivals"), take(firstData(path, search))]);
+    const [front, festivals, look] = await Promise.all([this.front(c), c.settings("festivals"), this.o.look?.(c), take(firstData(path, search))]);
     const preview = previewOf(c);
-    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(preview ? { preview } : {}) };
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);
