@@ -4,7 +4,7 @@ import { refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { reloadSession, useSession } from "@kit/session";
 import { chatPreview, HQ_NAME, type ChatPacket } from "@shared/chat.ts";
-import type { NoticePulse } from "@shared/talk.ts";
+import { newsOf, type NoticePulse } from "@shared/talk.ts";
 import { PushWatch } from "@/features/notices/push-watch.tsx";
 import { autoBind } from "../line/auto.ts";
 import { badges } from "@/shell/slots.ts";
@@ -68,7 +68,7 @@ export default function ChatPart() {
     closePush(link);
   }, [room]);
   // 分頁上的紅點、主畫面圖示上的數字。
-  const n = on && data ? data.n + data.chat : 0;
+  const n = on && data ? newsOf(data) : 0;
   useEffect(() => badges.set((b) => (b.chat === n ? b : { ...b, chat: n })), [n]);
 
   // 沒有即時連線、也沒開手機通知的人：靠這個小查詢發現有新的。打開 App 時就有的不算新的。
@@ -80,7 +80,7 @@ export default function ChatPart() {
       seen.current = now;
       if (was?.who !== who) return;
       const young = (at: string) => Date.now() - Date.parse(at) < 5 * 60_000;
-      if (p.last && now.last !== was.last && young(p.last.at)) say({ key: p.last.id, title: p.last.title, text: p.last.body, link: p.last.link || "/chat?tab=notices" });
+      if (p.last && now.last !== was.last && young(p.last.at)) say({ key: p.last.id, title: p.last.title, text: p.last.body, link: p.last.link });
       if (!live && p.say && now.say !== was.say && young(p.say.at) && nowRoom.get() !== String(p.say.id)) say({ key: now.say, peer: { id: "", name: p.say.name, avatar: p.say.avatar, badge: null }, title: p.say.name, text: p.say.text, link: `/chat/${p.say.id}` });
     },
     [live],

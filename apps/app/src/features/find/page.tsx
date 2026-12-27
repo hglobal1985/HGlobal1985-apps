@@ -13,7 +13,6 @@ import { useVoice } from "@kit/voice";
 import { PICK_KINDS, type FindPage as Page, type PickKind } from "@shared/walk/find.ts";
 import type { SearchPage } from "@shared/walk/search.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
-import { Bell } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
 import { HotWords, type Way } from "./hot.tsx";
 import { headOf } from "./looks.ts";
@@ -123,7 +122,6 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
         <>
           {simple ? null : <TopWay way={ways[1]!} />}
           <TopWay way={ways[2]!} />
-          <Bell />
         </>
       }
       top={

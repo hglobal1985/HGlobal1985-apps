@@ -14,7 +14,7 @@ import { checkBadges, track } from "./uses.ts";
 /** 指定的功能、教材、課、系列叫什麼。 */
 export function targetName(cat: Catalog, b: Pick<BadgeRow, "kind" | "target">): string {
   const what = badgeKind(b.kind)?.target;
-  if (what === "feature") return FEATURES[b.target as keyof typeof FEATURES]?.label ?? b.target;
+  if (what === "feature") return FEATURES[b.target as keyof typeof FEATURES]?.label ?? "已經拿掉的功能";
   if (what === "lesson") return cat.plays.get(b.target)?.[0]?.title ?? "已下架的教材";
   if (what === "course") return cat.courses.get(b.target)?.title ?? "已下架的課";
   if (what === "series") return cat.series.get(b.target)?.title || cat.series.get(b.target)?.name || "已刪除的系列";

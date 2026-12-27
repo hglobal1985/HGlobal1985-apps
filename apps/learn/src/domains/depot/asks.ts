@@ -11,6 +11,7 @@ import { holders } from "../../kernel/org.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { peersOf } from "../chat/people.ts";
+import { TODO_HOME } from "../notices/helper.ts";
 import { makeTag, nameIn, stickTo } from "./edit.ts";
 import { shelfOf } from "./items.ts";
 import { countTags, toTag } from "./page.ts";
@@ -32,7 +33,7 @@ export async function askTag(c: Ctx): Promise<{ state: "have" | "sent" | "waitin
   if (had) return { state: "have", tag: toTag(had, countTags((await shelfOf(c)).items).get(had.no) ?? 0) };
   if (open.some((x) => x.kind === kind && low(x.name) === low(name))) return { state: "waiting" };
   const id = newId("ask");
-  const n = notified(c, { type: "task", to: await holders(c, ["super_admin"]), group: GROUP(id), title: `有人申請新的${KIND[kind]}標籤`, body: `「${name}」${c.me.name}`, link: "/chat?tab=notices" });
+  const n = notified(c, { type: "task", to: await holders(c, ["super_admin"]), group: GROUP(id), title: `有人申請新的${KIND[kind]}標籤`, body: `「${name}」${c.me.name}`, link: TODO_HOME });
   await write(c.db, [
     st(c.db, "INSERT INTO depot_asks (id, kind, name, file_id, member_id, created_at) VALUES (?, ?, ?, ?, ?, ?)", id, kind, name, typeof b.file === "string" ? b.file.slice(0, 64) : "", c.me.id, c.now),
     audit(c, "depot.ask", "file", typeof b.file === "string" ? b.file.slice(0, 64) : "", `${KIND[kind]}「${name}」`), ...n.list,

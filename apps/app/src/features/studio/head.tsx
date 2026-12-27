@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TextCover as SiteCover } from "@kit/content";
 import { go } from "@kit/layers";
 import { useTheme, shadow } from "@kit/theme";
-import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Text, type IconName } from "@kit/ui";
+import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, SoundKey, Text, type IconName } from "@kit/ui";
 import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import { readNewSeries } from "@shared/new-series.ts";
 import { priceText } from "@shared/text.ts";
@@ -30,8 +30,11 @@ export function Cover({ onBack }: { onBack?: () => void }) {
       <Img {...fromPic(pic)} w={760} fill eager fallback={<TextCover title={course.title} w={760} />} />
       <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderColor: c.gold, pointerEvents: "none" }} />
       {onBack ? (
-        <View style={{ position: "absolute", left: sp(10), top: safe.top + sp(10) }}>
+        <View {...({ dataSet: { bar: "top" } } as object)} style={{ position: "absolute", left: sp(10), right: sp(6), top: safe.top + sp(8), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Round icon="ph-x-bold" label="離開編輯" onPress={onBack} />
+          <View style={{ borderRadius: 99, backgroundColor: c.surface, boxShadow: shadow.float }}>
+            <SoundKey />
+          </View>
         </View>
       ) : null}
       <Press disabled={!!why} label="換封面" onPress={() => desk.open.set({ on: "course", tab: "look" })} style={{ position: "absolute", right: sp(12), bottom: sp(12), minHeight: sz(40), borderRadius: 20, paddingHorizontal: sp(14), backgroundColor: c.surface, boxShadow: shadow.float, flexDirection: "row", alignItems: "center", gap: 6, opacity: why ? 0.6 : 1 }}>

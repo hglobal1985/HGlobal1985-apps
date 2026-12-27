@@ -6,7 +6,7 @@ import { HQ_NAME } from "../../../packages/shared/src/chat.ts";
 import { APPLE } from "./store.ts";
 
 declare const self: ServiceWorkerGlobalScope;
-const APP = { title: "寰宇行動大學", api: "/api/v3", icon: "/icon-192.png?v=2", inbox: "/chat?tab=notices" };
+const APP = { title: "寰宇行動大學", api: "/api/v3", icon: "/icon-192.png?v=2", inbox: "/chat/task" };
 type Msg = { title: string; body: string; link: string; kind: string; id: string; at: number; unread?: number };
 type Badge = { setAppBadge?(n: number): Promise<void>; clearAppBadge(): Promise<void> };
 

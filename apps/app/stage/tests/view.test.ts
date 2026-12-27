@@ -88,12 +88,24 @@ test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡�
   const play = frameHtml({ tab: "find", title: "課程", back: true, skeleton: "play" });
   assert.ok(play.includes('class="pv"') && play.includes("data-up") && !play.includes("<header>"), "課程頁沒有工具列，最上面是影片那一格");
 });
+test("外框的工具列：每一頁最右邊都是靜音鈕，而且只有一顆；全站沒有鈴鐺", () => {
+  const right = (f: Frame) => /<div class="rt">(.*?)<\/div>/.exec(frameHtml(f))![1]!;
+  const labels = (h: string) => [...h.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+  for (const [tab, others] of [["home", ["搜尋"]], ["find", []], ["chat", ["搜尋"]], ["me", ["設定"]], [null, ["搜尋"]]] as const) {
+    const h = right({ tab, title: "示範", skeleton: "cards" });
+    assert.match(h, /<span class="sb0 mz">(?:(?!<span).)*<\/span>$/, `${tab} 最右邊不是靜音鈕`);
+    assert.deepEqual([labels(h), count(h, "mz")], [[...others], 1], String(tab));
+  }
+  const inside = right({ tab: "me", title: "報名紀錄", back: true, skeleton: "list" });
+  assert.ok(inside.startsWith('<span class="sb0 mz">') && count(inside, "sb0") === 1, "有返回箭頭的頁右邊只有靜音鈕");
+  assert.ok(!/notices|鈴/.test(frameHtml({ tab: "home", title: "示範", skeleton: "cards" })));
+});
 test("樣式裡用到的動畫都有寫、圖示都存在", () => {
   for (const css of [CSS, FRAME_CSS]) {
     const names = new Set([...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
     for (const m of css.matchAll(/animation:([a-zA-Z][\w-]*)/g)) if (m[1] !== "none") assert.ok(names.has(m[1]), `少了動畫 ${m[1]}`);
   }
-  for (const n of ["like", "talk", "save", "share", "loud", "mute", "cc", "play", "pause", "home", "find", "reels", "chat", "me", "bell", "gear", "back"]) assert.ok(icon(n), n);
+  for (const n of ["like", "talk", "save", "share", "loud", "mute", "cc", "play", "pause", "home", "find", "reels", "chat", "me", "gear", "sound", "hush", "back"]) assert.ok(icon(n), n);
 });
 test("App 的共用樣式不可以套到短影音的畫面：分類列曾經因為兩邊用了同一個記號，App 一載入就不見了", () => {
   const kit = readFileSync(new URL("../../../../packages/kit/src/theme/kit.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

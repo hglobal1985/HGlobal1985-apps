@@ -16,11 +16,11 @@ import type { Env } from "../../kernel/env.ts";
 import { sha256 } from "../../kernel/http.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
-import { iso, SITES } from "../../shared.ts";
+import { iso, newsOf, SITES } from "../../shared.ts";
 import { chatUnread } from "../chat/unread.ts";
+import { noticeHome } from "./helper.ts";
 import { pushMode, ringAt } from "./ring.ts";
 
-export const NOTICE_HOME = "/chat?tab=notices";
 /** 給手機登記用的公鑰；沒設定鑰匙是 null（畫面顯示「還沒開放」）。 */
 export const pushKey = (env: Env): string | null => vapidPublicKey(env.VAPID_PRIVATE_JWK);
 
@@ -48,11 +48,11 @@ export type PushKind = "notice" | "chat" | "bc" | "test" | "unsend";
 export type PushOutcome = { devices: number; ok: number; /** 推播服務暫時忙、值得晚點再送的有幾支。 */ retry: number; each: { id: string; name: string; r: "ok" | "gone" | "retry" | "error"; status: number }[] };
 type Device = PushSub & { id: string; member_id: string; ua: string };
 
-/** 還沒讀的總數（主畫面圖示的紅點）：站內通知＋聊天。查不到就不帶數字，不影響推播。 */
+/** 還沒讀的總數（主畫面圖示的紅點），和主選單「聊天」上的同一個。查不到就不帶數字，不影響推播。 */
 export async function unreadOf(b: Base, member: string): Promise<number | undefined> {
   try {
-    const [n, c] = await Promise.all([noticeUnread(b, member), chatUnread(b, member)]);
-    return n + c;
+    const [n, chat] = await Promise.all([noticeUnread(b, member), chatUnread(b, member)]);
+    return newsOf({ n, chat });
   } catch {
     return undefined;
   }
@@ -134,8 +134,8 @@ async function round(j: Job, now: number): Promise<{ seen: number; sent: number 
     const together = all.length >= 3 || (all.length >= 2 && now - Date.parse(all[0]!.created_at) > 30 * MIN);
     const links = new Set(all.map((r) => r.link));
     const msgs: { ids: string[]; msg: PushMessage }[] = together
-      ? [{ ids: all.map((r) => r.id), msg: { title: `你有 ${all.length} 則新通知`, body: all.slice(-4).reverse().map((r) => r.title).join("、"), link: links.size === 1 ? all[0]!.link || NOTICE_HOME : NOTICE_HOME, id: `n-${all.at(-1)!.id}` } }]
-      : all.map((r) => ({ ids: [r.id], msg: { title: r.title, body: r.body, link: r.link || NOTICE_HOME, id: `n-${r.id}`, ...(r.type === "reminder" ? { ttl: 4 * 3600 } : {}) } }));
+      ? [{ ids: all.map((r) => r.id), msg: { title: `你有 ${all.length} 則新通知`, body: all.slice(-4).reverse().map((r) => r.title).join("、"), link: (links.size === 1 && all[0]!.link) || noticeHome(all.map((r) => r.type)), id: `n-${all.at(-1)!.id}` } }]
+      : all.map((r) => ({ ids: [r.id], msg: { title: r.title, body: r.body, link: r.link || noticeHome([r.type]), id: `n-${r.id}`, ...(r.type === "reminder" ? { ttl: 4 * 3600 } : {}) } }));
     for (const m of msgs) {
       const x = await pushTo(j, member, m.msg, { kind: "notice", noticeId: m.ids[0] });
       sent += x.ok;

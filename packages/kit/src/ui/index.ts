@@ -8,7 +8,7 @@ export { Icon, loadIcons, type IconName, type IconProps } from "./icon";
 export { Press, type PressProps } from "./press";
 export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
 export { IconButton, type IconButtonProps } from "./icon-button.tsx";
-export { MusicButton } from "./music-button.tsx";
+export { SoundKey } from "./sound-key.tsx";
 export { Card, type CardProps } from "./card.tsx";
 export { Pill, type PillTone } from "./pill.tsx";
 export { OutlinePill, PillRow, type OutlinePillProps } from "./pill-row.tsx";

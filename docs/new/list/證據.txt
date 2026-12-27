@@ -116,7 +116,7 @@
 5-032 用:notices/todos.tsx#TodoCards /orders/review
 5-033 用:d/chat/helpers.ts#helpers 看:d/chat/helpers.ts#COMMENT_TYPES 通:comment
 5-034 /chat/line 用:chat/line-page.tsx#LinePage
-5-035 /notices 用:notices/page.tsx#Notices
+5-035 /notices 用:notices/said.tsx#useNotices
 5-036 用:d/chat/hq.ts#isSecretary 看:chat/page.tsx#秘書
 5-037 看:d/chat/list.ts#HQ
 5-038 用:d/chat/hq.ts#setSecretaries /admin/settings/:group

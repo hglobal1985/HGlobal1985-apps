@@ -87,8 +87,13 @@ function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: Na
               <Text bold fixed lines={1} style={{ flex: 1, fontSize: 16 * text, lineHeight: 24 * text, color: on ? c.navPillText : (ink ?? c.text) }}>
                 {t.label}
               </Text>
-              {t.badge ? <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small px={18 * pin} /> : null}
-              {t.away ? <Icon name="arrow-undo" size={18 * pin} fixed color={c.navPillText} /> : null}
+              {/* 數字和返回箭頭靠在一起：平板上字比較大，兩個都有的時候「聊天」才不會被切成一個字。 */}
+              {t.badge || t.away ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6), marginLeft: -sp(6), marginRight: -sp(4) }}>
+                  {t.badge ? <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small px={18 * pin} /> : null}
+                  {t.away ? <Icon name="arrow-undo" size={18 * pin} fixed color={c.navPillText} /> : null}
+                </View>
+              ) : null}
             </Press>
           );
         })}

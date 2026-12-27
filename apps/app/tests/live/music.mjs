@@ -1,5 +1,5 @@
 /**
- * 背景音樂：從首頁進聊天、管理中心都要一直播，不可以停一下再重來；試聽時讓開、聽完自己回來；短影音不放（要先開著本機網站）。
+ * 背景音樂：從首頁進聊天、管理中心都要一直播，不可以停一下再重來；試聽時讓開、聽完自己回來；短影音不放；工具列的靜音鈕管得住（要先開著本機網站）。
  *   node apps/app/tests/live/music.mjs 8802
  */
 import { base, check, done, pathOf, ready, until, wait } from "./lib.mjs";
@@ -82,6 +82,28 @@ await Promise.all([
     ok(await until(async () => (await now(p)).on === 0), "短影音還在放背景音樂");
     await tap(p, /^首頁/);
     ok(await until(async () => (await now(p)).on === 1), "離開短影音沒有接回來");
+  }),
+  check("工具列最右邊的靜音鈕：按一下音樂停、設定的兩個開關一起關；換到別頁、重新打開還是靜音；再按一下都回來", async (ok, open) => {
+    const { ctx, p } = await open({ sw: false });
+    await ctx.addInitScript(watch);
+    await p.goto(`${base}/home`);
+    ok(await ready(p), "首頁沒有畫出來");
+    // 碰標題旁邊的空白：碰到卡片會打開那一門課。
+    await p.touchscreen.tap(195, 26);
+    ok(await until(async () => (await now(p)).on === 1, 15_000), "首頁沒有音樂");
+    const key = (off) => p.getByRole("button", { name: off ? /^現在是靜音/ : /^現在有聲音/ }).first();
+    await key(false).tap();
+    ok(await until(async () => (await now(p)).on === 0), "按了靜音，音樂還在放");
+    ok(await key(true).isVisible(), "按了以後圖示沒有換成靜音");
+    // 重新打開：伺服器先畫的那一顆就要是靜音的樣子（不等 App）。
+    await p.goto(`${base}/me/settings`);
+    ok(await p.evaluate(() => document.documentElement.classList.contains("q")), "先畫的外框不知道現在是靜音");
+    ok(await ready(p), "設定沒有畫出來");
+    const on = (name) => p.getByRole("switch", { name }).first().getAttribute("aria-checked");
+    ok(await until(async () => (await on(/背景音樂/)) === "false" && (await on(/按鈕.*音/)) === "false"), "設定裡的兩個開關沒有一起關");
+    await key(true).tap();
+    ok(await until(async () => (await on(/背景音樂/)) === "true" && (await on(/按鈕.*音/)) === "true"), "再按一下，兩個開關沒有都回來");
+    ok(await until(async () => (await now(p)).on === 1, 15_000), "再按一下，音樂沒有回來");
   }),
   check("管理中心一直播；試聽時讓開，停掉試聽自己回來", async (ok, open) => {
     const { ctx, p } = await open({ as: "super", sw: false });

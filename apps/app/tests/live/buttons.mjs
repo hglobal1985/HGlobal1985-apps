@@ -1,5 +1,5 @@
 /**
- * 「要你處理的事」的按鈕真的按一遍：聊天的 AI 助理、通知頁、管理中心的「今天」；還有會員的「批次修改」。上線前會自己跑（apps/learn/scripts/press.mjs）。
+ * 「要你處理的事」的按鈕真的按一遍：聊天的 AI助理(報名與審核)、管理中心的「今天」；還有會員的「批次修改」。上線前會自己跑（apps/learn/scripts/press.mjs）。
  * 2026-12-27 真的發生過：在聊天室按「通過」，畫面自己先出錯、申請沒有送出去，還說成「網站正在升級中」。
  *   node apps/app/tests/live/buttons.mjs 8802
  */
@@ -48,9 +48,11 @@ async function one(ok, p, t, b) {
 const orders = async (p) => (await todos(p)).groups.find((g) => g.kind === "order")?.items ?? [];
 const of = (t, tone) => t.buttons.find((b) => b.tone === tone);
 
-await check("聊天的 AI 助理：報名的「通過」「退回」都送得出去，那一件會消失", async (ok, open) => {
+await check("AI助理(報名與審核)：報名的「通過」「退回」都送得出去，那一件會消失", async (ok, open) => {
   const { p } = await open({ as: "super", sw: false });
-  await p.goto(`${base}/chat?tab=notices&helper=task`);
+  // 以前的手機通知、信、手機桌面圖示帶的是舊網址：要到得了現在的那一頁。
+  await p.goto(`${base}/chat?tab=notices`);
+  ok(new URL(p.url()).pathname === "/chat/task", `舊的通知網址沒有帶到 AI助理：${p.url()}`);
   const [a, b] = await orders(p);
   ok(a && b, "示範資料裡沒有等人審核的報名，這一項沒有測到");
   if (!a || !b) return;
@@ -76,9 +78,9 @@ await check("管理中心的「今天」：最上面那一件和「一起處理�
   await wait(300);
   ok(!BAD.test(await all(p)), "畫面說失敗");
 });
-await check("通知頁：每一種要處理的事，主要那一顆都送得出去", async (ok, open) => {
+await check("AI助理(報名與審核)：每一種要處理的事，主要那一顆都送得出去", async (ok, open) => {
   const { p } = await open({ as: "super", sw: false });
-  await p.goto(`${base}/notices`);
+  await p.goto(`${base}/chat/task`);
   await ready(p);
   const list = (await todos(p)).groups.flatMap((g) => g.items.filter((t) => t.buttons?.length).slice(0, 1));
   ok(list.length >= 5, `只有 ${list.length} 種可以按，示範資料少了`);

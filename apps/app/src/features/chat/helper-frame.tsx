@@ -17,20 +17,20 @@ import { Scroller } from "./scroll";
 
 /** 一則：新的在最下面。node＝泡泡裡面的東西；href＝點了去哪裡。 */
 export type Said = { key: string; at: string; node: ReactNode; href?: string; onPress?: () => void; label: string };
-/** 對話裡的一則：左邊頭像、白色泡泡、右下角幾點。通知和要按按鈕的卡片都用這一個，排版才會一樣（杜杜龍 2026-12-27）。 */
+/** 對話裡的一則：左邊頭像、白色泡泡、右下角幾點。通知和要按按鈕的卡片都用這一個，排版才會一樣（杜杜龍 2026-12-27）。字放很大時頭像、泡泡、時間改成上下排，泡泡才夠寬，按鈕不會凸出去。 */
 export function SaidRow({ kind, face, at, gap = 6, wide, children, ...press }: { /** 有按鈕的卡片撐到一樣寬（按鈕的字才不會擠成兩行）；wide＝一列一列的清單，再寬一點。 */ wide?: boolean; kind: ChatHelper["key"]; /** 這一段的第一則才放頭像。 */ face: boolean; at: string; gap?: number; children: ReactNode; label?: string; href?: string; onPress?: () => void }) {
-  const { sz } = useTheme();
+  const { sz, big } = useTheme();
   const colors = useChatColors();
-  const box = { maxWidth: 520, flexShrink: 1, minWidth: 0, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 3, backgroundColor: colors.theirs } as const;
+  const box = { maxWidth: big ? "100%" : 520, flexShrink: 1, minWidth: 0, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 3, backgroundColor: colors.theirs } as const;
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: gap }}>
-      <View style={{ width: sz(38), flexShrink: 0, alignSelf: "flex-start" }}>{face ? <Helper kind={kind} size={36} /> : null}</View>
+    <View style={{ flexDirection: big ? "column" : "row", alignItems: big ? "flex-start" : "flex-end", gap: big ? 4 : 6, paddingHorizontal: 10, paddingTop: gap }}>
+      {big && !face ? null : <View style={{ width: sz(38), flexShrink: 0, alignSelf: "flex-start" }}>{face ? <Helper kind={kind} size={36} /> : null}</View>}
       {press.label ? (
         <Press label={press.label} href={press.href} onPress={press.onPress} disabled={!press.href && !press.onPress} squeeze="row" style={box}>
           {children}
         </Press>
       ) : (
-        <View style={{ ...box, flexGrow: 1, maxWidth: wide ? 520 : 340 }}>{children}</View>
+        <View style={{ ...box, ...(big ? { alignSelf: "stretch" } : { flexGrow: 1 }), maxWidth: wide || big ? 520 : 340 }}>{children}</View>
       )}
       <Text variant="tiny" lines={1} style={{ color: colors.side, fontWeight: "400", flexShrink: 0 }}>
         {clockText(at)}

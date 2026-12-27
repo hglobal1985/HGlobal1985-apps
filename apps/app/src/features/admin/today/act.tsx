@@ -8,7 +8,7 @@ import { callsOf, without, type Task } from "./model.ts";
 
 export const TODAY = "/admin/today";
 const again = () => refresh(TODAY, "/todos");
-/** 「今天」有主動提醒，通知頁的沒有。 */
+/** 「今天」有主動提醒，AI助理那裡的沒有。 */
 type Todos = Pick<Whole, "n" | "groups"> & { alerts?: Whole["alerts"] };
 type What = Pick<Task, "key" | "title">;
 /** 一件，或勾起來的很多件。 */
@@ -50,7 +50,7 @@ async function send(from: string, list: Press, extra?: Record<string, string>): 
   }
   void refresh("/todos");
 }
-/** from＝畫面上這一疊是哪一支查詢來的：管理中心的「今天」，或通知頁的「要你處理的事」（/todos）。 */
+/** from＝畫面上這一疊是哪一支查詢來的：管理中心的「今天」，或 AI助理(報名與審核) 的「要你處理的事」（/todos）。 */
 export function useAct(from = TODAY): { press: (t: What, b: TodoButton) => void; pressAll: (list: Press) => void; sheet: ReactNode } {
   const [ask, setAsk] = useState<Press | null>(null);
   const pressAll = (list: Press) => (list[0]?.b.ask ? setAsk(list) : void send(from, list).catch((e) => flashText(errorText(e), "bad")));

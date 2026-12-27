@@ -18,7 +18,7 @@ const OWN = {
 /** 第一包就要有的圖示：分頁列、上方工具列、共用元件自己用到的。越少越好。 */
 const CORE = [
   "home", "search", "play-circle", "chatbubble-ellipses", "person-circle",
-  "notifications-outline", "settings-outline", "chevron-back", "chevron-forward", "chevron-down", "chevron-up", "close", "close-circle",
+  "volume-medium-outline", "volume-mute-outline", "settings-outline", "chevron-back", "chevron-forward", "chevron-down", "chevron-up", "close", "close-circle",
   "checkmark", "checkmark-circle", "alert-circle", "information-circle", "ellipsis-vertical", "ellipsis-horizontal", "add", "remove",
   "arrow-up", "arrow-down", "play", "pause", "refresh", "lock-closed", "volume-high", "volume-mute", "cloud-offline-outline",
   "share-outline", "share-social-outline", "hg-seedling",

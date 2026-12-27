@@ -2,7 +2,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { NOTICE_TYPES, type NoticePrefs, type NoticeTypeDef } from "../../shared.ts";
+import { NOTICE_TYPES, type NoticeHelper, type NoticePrefs, type NoticeTypeDef } from "../../shared.ts";
 import { bridgeNotices } from "./bridge.ts";
 import { dropDevice, myDevices, renewDevice, saveDevice, testPush } from "./devices.ts";
 import { homeworkNotices, homeworkTotal, readHomework } from "./homework.ts";
@@ -29,11 +29,14 @@ async function savePrefs(c: Ctx): Promise<NoticePrefs> {
   await setPrefs(c, c.self.id, { ...(typeof b.mail === "boolean" ? { important: b.mail } : {}), ...(typeof b.weekly === "boolean" ? { weekly: b.weekly } : {}) }).run();
   return prefs(c);
 }
+/** 舊的分法 → 哪一位 AI助理。 */
+const OLD_GROUP: Record<string, NoticeHelper> = { comment: "comment", others: "task" };
 const key = (c: Ctx) => ({ key: pushKey(c.env) });
 
 export const routes: Routes = [
-  get("/notices", "member", (c) => noticePage(c, c.q("group"), c.q("after"))),
-  post("/notices/read", "member", async (c) => readNotices(c, (await c.body<{ ids?: unknown }>()).ids), { calm: true }),
+  // group、沒有 helper：2026-12-27 以前的 App（還有鈴鐺那一頁）還開著時會這樣問，照樣回，不會看到一片空白。
+  get("/notices", "member", (c) => noticePage(c, c.q("helper") ?? OLD_GROUP[c.q("group") ?? ""] ?? null, c.q("after"))),
+  post("/notices/read", "member", async (c) => readNotices(c, await c.body()), { calm: true }),
   get("/notices/pulse", "member", pulse),
   get("/notices/settings", "member", prefs),
   put("/notices/settings", "member", savePrefs, { calm: true }),

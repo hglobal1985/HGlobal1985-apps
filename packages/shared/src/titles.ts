@@ -2,6 +2,7 @@
  * 固定的頁面叫什麼：伺服器先畫的工具列、瀏覽器分頁都讀這一份（App 裡那一頁的標題要寫一樣的字）。
  * 後台頁的名字在 pages/<區>.ts；課程、中心這些看內容決定的由 GET /at 給。只給伺服器用，不放進 App。
  */
+import { HELPER_NAME } from "./chat.ts";
 import { PAGES } from "./pages/index.ts";
 
 const TITLES: readonly (readonly [path: string, title: string])[] = [
@@ -10,10 +11,11 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/find", "找課"],
   ["/chat", "聊天"],
   ["/chat/add", "加好友"],
-  ["/chat/line", "AI助理(LINE)"],
+  ["/chat/comment", HELPER_NAME.comment],
+  ["/chat/task", HELPER_NAME.task],
+  ["/chat/line", HELPER_NAME.line],
   ["/chat/broadcast", "群發"],
   ["/chat/hidden", "已隱藏的對話"],
-  ["/chat/line", "AI助理(LINE)"],
   ["/chat/:id", "聊天"],
   ["/me", "我的"],
   ["/me/pass", "通行證"],

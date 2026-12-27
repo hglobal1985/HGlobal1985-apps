@@ -1,5 +1,5 @@
 /** 平板和電腦左邊的八個房間。平板直式放不下字，只留圖示。 */
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useViewer } from "@kit/session";
 import { shadow, useTheme } from "@kit/theme";
@@ -11,6 +11,8 @@ import { roomAt, roomPath, roomsOf } from "./rooms.ts";
 import { panel, roomCounts } from "./slots.ts";
 import { leaveAdmin, toRoom } from "./to-room.ts";
 
+/** 選單是不是放在左邊（平板、電腦）。這時上面有一條搜尋列，「找東西」和靜音鈕在那一條，不在每一頁的標題旁邊。 */
+export const useRail = (): boolean => useWindowDimensions().width >= 600;
 /** 這個寬度以上，圖示旁邊放得下字。 */
 export const FULL_RAIL_MIN = 1100;
 /** 左欄多寬。big＝字的倍數：平板的字比較大，「中心與活動」五個字才放得下。 */

@@ -14,7 +14,7 @@ export const talkNotices = {
   course_update: { label: "課程更新", desc: "報名過的課有新章節、新影片，或日期地點改了（同一門課 6 小時內併成一則）", group: "course", icon: "refresh-circle", push: "quiet" },
   // 我訂閱的
   course_new: { label: "新課程上架", desc: "訂閱的中心、系列有新課程", group: "follow", icon: "school", push: "quiet" },
-  channel_new: { label: "訂閱的頻道有新內容", desc: "訂閱的會員頻道有新的檔案（同一位 12 小時內併成一則）", group: "follow", icon: "cloud", push: "quiet" },
+  channel_new: { label: "訂閱的頻道有新內容", desc: "訂閱的會員頻道有新的檔案（同一位 12 小時內併成一則）", group: "follow", helper: "line", icon: "cloud", push: "quiet" },
   brand_new: { label: "訂閱的品牌有新素材", desc: "檔案下載裡訂閱的品牌有新素材（同一個品牌一天一則，只通知看得到的檔案）", group: "follow", icon: "folder-open", push: "quiet" },
   sub_ok: { label: "訂閱成功", desc: "你訂閱了頻道、中心、系列、課程或品牌（同一個對象只通知一次，手機不響）", group: "follow", icon: "notifications", push: "none" },
   sub_new: { label: "有人訂閱你", desc: "有人訂閱你的頻道，或你負責的中心、系列、課程（同一個對象一天一則）", group: "follow", icon: "people", push: "quiet" },
@@ -22,8 +22,8 @@ export const talkNotices = {
   broadcast: { label: "中心課表", desc: "訂閱的中心發布每月課表、新的活動海報", group: "center", icon: "calendar", push: "quiet" },
   schedule_remind: { label: "課表上傳提醒", desc: "中心還沒上傳課表時，提醒那個中心的會長與音控", group: "center", icon: "calendar-clear", push: "quiet", email: true, staff: true },
   // 留言與回覆
-  comment: { label: "留言回覆與標記", desc: "有人回覆你的留言、用 @ 標記你，或在你分享的影片留言（同一支影片一天一則）", group: "comment", icon: "chatbubble-ellipses", push: "ring" },
-  locker_comment: { label: "雲端檔案的留言", desc: "有人在你的檔案下面留言", group: "comment", icon: "chatbubble-ellipses", push: "ring" },
+  comment: { label: "留言回覆與標記", desc: "有人回覆你的留言、用 @ 標記你，或在你分享的影片留言（同一支影片一天一則）", group: "comment", helper: "comment", icon: "chatbubble-ellipses", push: "ring" },
+  locker_comment: { label: "雲端檔案的留言", desc: "有人在你的檔案下面留言", group: "comment", helper: "comment", icon: "chatbubble-ellipses", push: "ring" },
   // 我的資料
   apply: { label: "申請結果", desc: "獎銜、中心、系統的申請有結果（12 小時內併成一則）", group: "me", icon: "ribbon", push: "ring", email: true },
   role: { label: "身分與職務", desc: "被指派為審核員、小編，或職務有變動", group: "me", icon: "id-card", push: "ring", email: true },
@@ -35,7 +35,7 @@ export const talkNotices = {
   watch: { label: "主動提醒", desc: "有重複、待合併的建議，或額度快用完、同步失敗這類狀況（只給超級管理員，同一件事只通知一次）", group: "system", icon: "warning", push: "quiet", staff: true },
   system: { label: "系統", desc: "其他系統通知", group: "system", icon: "information-circle", push: "quiet" },
   // 已經不再發，只留著顯示以前的
-  order_msg: { label: "報名留言", group: "comment", icon: "chatbubble-ellipses", push: "none", old: true },
+  order_msg: { label: "報名留言", group: "comment", helper: "comment", icon: "chatbubble-ellipses", push: "none", old: true },
   pay_remind: { label: "繳費提醒", group: "course", icon: "ticket", push: "none", old: true },
   feedback: { label: "問題回報", group: "system", icon: "information-circle", push: "none", old: true },
 } satisfies Record<string, NoticeTypeDef>;

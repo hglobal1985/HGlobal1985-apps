@@ -131,12 +131,14 @@ function Packs({ list, onOpen }: { list: readonly Pack[]; onOpen: (p: Pack) => v
       {list.map((p, i) => (
         <Press key={p.kind} squeeze="row" label={`${p.label} ${p.n} 件，一起處理`} onPress={() => onOpen(p)} style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(56), borderTopWidth: i ? 1 : 0, borderColor: c.border }}>
           <Badge t={p} size={36} />
-          <Text bold lines={1} style={{ flexShrink: 1 }}>
-            {p.label}
-          </Text>
-          <CountPill count={p.n} tone="muted" />
-          <View style={{ flex: 1 }} />
-          <Text variant="callout" tone="accent" bold>
+          {/* 平板直式這一欄比較窄：種類的名稱留給它先放，「一起處理」不可以被擠成直的一排字。 */}
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+            <Text bold lines={2} style={{ flexShrink: 1 }}>
+              {p.label}
+            </Text>
+            <CountPill count={p.n} tone="muted" />
+          </View>
+          <Text variant="callout" tone="accent" bold lines={1} style={{ flexShrink: 0 }}>
             一起處理
           </Text>
           <Icon name="ph-caret-right-bold" size={16} color={c.accentText} />

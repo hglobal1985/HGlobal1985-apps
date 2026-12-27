@@ -7,7 +7,7 @@ import { View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go } from "@kit/layers";
 import { BoxWidth, shadow, useLayout, useSetFloor, useTheme } from "@kit/theme";
-import { Button, Icon, IconButton, lazyPart, Press, Screen, SpecialRules, Text } from "@kit/ui";
+import { Button, Icon, IconButton, lazyPart, Press, Screen, SoundKey, SpecialRules, Text } from "@kit/ui";
 import type { StudioCourse } from "@shared/studio.ts";
 import { agoText } from "@shared/time.ts";
 import { act, removeLessons } from "./actions.ts";
@@ -165,7 +165,7 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
   return (
     <View style={{ flex: 1, backgroundColor: c.background, minHeight: 0 }}>
       <View style={{ paddingTop: safe.top, backgroundColor: c.surface, boxShadow: shadow.bar, zIndex: 1 }}>
-        <View style={{ minHeight: sz(66), flexDirection: "row", alignItems: "center", gap: sp(6), paddingHorizontal: sp(10) }}>
+        <View {...({ dataSet: { bar: "top" } } as object)} style={{ minHeight: sz(66), flexDirection: "row", alignItems: "center", gap: sp(6), paddingLeft: sp(10), paddingRight: sp(6) }}>
           <IconButton icon="ph-x-bold" label="離開編輯" onPress={onBack} />
           {/* 窄的時候放不下課名，下面本來就看得到。 */}
           <Text variant="headline" lines={1} style={{ flex: 1, minWidth: 0 }}>
@@ -175,6 +175,7 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
           <Steps />
           <More onVersions={onVersions} />
           <Send onMade={onMade} small />
+          <SoundKey />
         </View>
       </View>
       <View style={{ ...col, flexDirection: "row" }}>

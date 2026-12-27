@@ -38,7 +38,7 @@ export default {
     const linkOf = (l) => {
       const [path, q = ""] = String(l ?? "").split("?");
       const p = new URLSearchParams(q);
-      if (path === "/notices") return "/chat?tab=notices";
+      if (path === "/notices") return "/chat/task";
       if (path.startsWith("/admin")) return "/admin";
       if (path === "/settings") return "/me/settings";
       if (path === "/achievements" || (path === "/learning" && p.get("tab") === "badges")) return "/achievements";

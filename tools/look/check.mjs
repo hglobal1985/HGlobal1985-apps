@@ -71,6 +71,16 @@ export function check({ phone }) {
     if (small.length) out.push(`按鈕太小：${some(small.map((e) => `${say(e)}${Math.round(e.getBoundingClientRect().width)}×${Math.round(e.getBoundingClientRect().height)}`))}`);
   }
 
+  // 上方工具列：最右邊一律是靜音鈕、只有一顆（@kit/ui 的 SoundKey），沒有鈴鐺。
+  for (const bar of all.filter((e) => e.dataset.bar === "top")) {
+    const keys = press.filter((e) => bar.contains(e)).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+    const mute = keys.filter((e) => /^現在(是靜音|有聲音)/.test(e.getAttribute("aria-label") ?? ""));
+    const gap = mute.length ? Math.round(W - mute[0].getBoundingClientRect().right) : 0;
+    if (mute.length !== 1) out.push(`工具列上有 ${mute.length} 顆靜音鈕`);
+    else if (mute[0] !== keys[0] || gap > 14) out.push(`工具列最右邊不是靜音鈕，是${say(keys[0])}（靜音鈕離右邊 ${gap}）`);
+    if (keys.some((e) => /^通知(?!設定)|鈴鐺/.test(e.getAttribute("aria-label") ?? ""))) out.push("工具列上有鈴鐺");
+  }
+
   const text = document.getElementById("root")?.innerText ?? "";
   const odd = text.match(/undefined|\bNaN\b|\[object|Invalid Date|\bnull\b|Infinity/);
   if (odd) out.push(`奇怪的字：…${text.slice(Math.max(0, odd.index - 12), odd.index + 20).replace(/\s+/g, " ")}…`);
