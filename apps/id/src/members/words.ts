@@ -45,7 +45,7 @@ export async function termSave(c: Ctx, v: { pool: unknown; from: unknown; to: un
 const rest = ({ pool: _p, norm: _n, ...x }: TermRow): Row => x;
 const lastPos = async (c: Ctx, pool: Pool): Promise<number> => (ORDERED_POOLS.includes(pool) ? ((await row<{ n: number | null }>(c.roster, "SELECT MAX(pos) AS n FROM terms WHERE pool = ?", pool))?.n ?? 0) + 1 : 0);
 
-/** 會員已經存的值：單一文字整個換，標籤（興趣、職稱）換其中一個。 */
+/** 會員已經存的值：單一文字整個換，標籤（興趣、傳統職業）換其中一個。 */
 async function replaceEverywhere(w: Work, pool: Pool, from: string, to: string): Promise<void> {
   if (from === to) return;
   const change = (list: string[]): string[] => [...new Set(list.map((x) => (termNorm(x) === termNorm(from) ? to : x)))];

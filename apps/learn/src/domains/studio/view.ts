@@ -1,5 +1,5 @@
 /** 打開編輯：這張卡全部可以改的東西，加上「誰可以改什麼、哪些被系列固定住、已經有幾個人報名」。 */
-import { type BlockDoc, type FileDoc, type LessonDoc, type StudioCourse, type StudioDoc, blankDoc, kindOfUrl, studioId } from "../../shared.ts";
+import { type BlockDoc, type FileDoc, type LessonDoc, type StudioCourse, type StudioDoc, blankDoc, googleFile, kindOfUrl, studioId } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
@@ -17,6 +17,9 @@ const usedBy = (d: Desk, doc: StudioDoc): StudioCourse["usedBy"] => {
   for (const b of d.cat.blocks.values()) if (b.link && doc.blocks[b.link.id]) (out[b.link.id] ??= []).push({ id: b.course.id, title: b.course.title, path: b.course.path });
   return out;
 };
+/** 連到 Google 雲端的檔案多大（連結本身不存大小）。 */
+const sizesOf = (d: Desk, doc: StudioDoc): StudioCourse["sizes"] =>
+  Object.fromEntries(Object.values(doc.lessons).flatMap((l) => l.files.flatMap((f) => ((id) => (id && d.cat.sizes.has(id) ? [[id, d.cat.sizes.get(id)!] as const] : []))(f.kind === "link" ? googleFile(f.url)?.id : null))));
 export async function viewOf(c: Ctx, d: Desk, cur: Loaded): Promise<StudioCourse> {
   const [people, count] = await Promise.all([
     c.roster.cards([...new Set([cur.by, cur.editedBy].filter(Boolean))]).catch(() => new Map()),
@@ -24,7 +27,7 @@ export async function viewOf(c: Ctx, d: Desk, cur: Loaded): Promise<StudioCourse
   ]);
   const name = (id: string) => (id === "system" ? "自動加入" : (people.get(id)?.name ?? ""));
   return {
-    id: cur.id, no: cur.no, ver: cur.ver, path: d.cat.courses.get(cur.id)?.path ?? `/course/${cur.no}`, doc: cur.doc, media: cur.media, linked: linkedOf(d, cur.doc), usedBy: usedBy(d, cur.doc),
+    id: cur.id, no: cur.no, ver: cur.ver, path: d.cat.courses.get(cur.id)?.path ?? `/course/${cur.no}`, doc: cur.doc, media: cur.media, sizes: sizesOf(d, cur.doc), linked: linkedOf(d, cur.doc), usedBy: usedBy(d, cur.doc),
     can: canOf(d, cur.id), locked: locksOf(d.cat, cur.doc.course.series).why, special: specialsOf(d, cur.doc), enrolled: count?.n ?? 0,
     made: { by: name(cur.by), at: cur.createdAt }, edited: cur.editedAt ? { by: name(cur.editedBy), at: cur.editedAt } : null,
   };
@@ -53,14 +56,14 @@ export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; 
     const s = d.cat.series.get(o.series ?? "");
     if (s && can.owner) {
       const t = await row<{ template_json: string }>(c.db, "SELECT template_json FROM series WHERE id = ?", s.id);
-      doc.course = { ...doc.course, ...fromTemplate(parse<Template>(t?.template_json, {})), series: s.id, listType: s.listType as "mixed", kind: s.courses.length && s.courses.every((x) => x.kind === "list") ? "list" : doc.course.kind };
+      doc.course = { ...doc.course, ...fromTemplate(parse<Template>(t?.template_json, {})), series: s.id, kind: s.courses.length && s.courses.every((x) => x.kind === "list") ? "list" : doc.course.kind };
     }
     const b = d.cat.brands.get(o.brand ?? "");
     if (b) doc.course = { ...doc.course, brands: [b.id] };
   }
   if (!can.owner) doc.course = { ...doc.course, series: unsortedOf(d.cat)?.id ?? "", head: "courses", url: "" };
   doc = settle(d, null, doc);
-  return { id: "", no: 0, ver: 0, path: "", doc, media, linked: linkedOf(d, doc), usedBy: {}, can, locked: locksOf(d.cat, doc.course.series).why, special: specialsOf(d, doc), enrolled: 0, made: null, edited: null };
+  return { id: "", no: 0, ver: 0, path: "", doc, media, sizes: sizesOf(d, doc), linked: linkedOf(d, doc), usedBy: {}, can, locked: locksOf(d.cat, doc.course.series).why, special: specialsOf(d, doc), enrolled: 0, made: null, edited: null };
 }
 /** 從 Google 雲端搬進來的檔案，複製時先回到原本的連結（新的一張要不要搬，另外選）。 */
 const asLink = (f: FileDoc): FileDoc => ({ ...f, id: studioId("f"), ...(f.kind === "file" ? { kind: "link", type: kindOfUrl(new URL(f.url!)), key: null, hash: null, size: 0, mime: "" } : {}) });
@@ -76,5 +79,5 @@ export function copyOf(doc: StudioDoc): StudioDoc {
     lessons[id] = { ...l, id, media: l.media?.startsWith("r2:") ? null : l.media, on: null, cover: null, files: l.files.filter((f) => f.kind === "link" || f.url).map(asLink) };
   }
   const order = doc.order.map((x) => (x.startsWith("#") ? (blocks[ids.get(x.slice(1)) ?? ""] ? `#${ids.get(x.slice(1))}` : x) : ids.get(x)!));
-  return { course: { ...doc.course, title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false, inDepot: false, ownFiles: false }, blocks, lessons, order };
+  return { course: { ...doc.course, listType: "mixed", title: `${doc.course.title}（複製）`, status: "published", starts: null, ends: null, early: null, edm: null, cover: null, rect: null, viewY: 0, url: "", seriesHidden: false, inDepot: false, ownFiles: false }, blocks, lessons, order };
 }

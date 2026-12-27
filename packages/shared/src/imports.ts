@@ -4,6 +4,7 @@
  */
 import { type BlockDoc, blankBlock, blankLesson, type FileDoc, FULL, groupsOf, type LessonDoc, LIMITS, type MediaInfo, minutesOf, type PersonDoc, type StudioDoc, studioId } from "./studio.ts";
 import { FILE_KINDS, type FileKind, googleFile, httpsUrl, isFileKind, videoLink, watchUrl } from "./links.ts";
+import { sizeText } from "./text.ts";
 
 /** list＝影片播放清單；drive＝Google 雲端資料夾；page＝一個網頁上的檔案。 */
 export type SyncKind = "list" | "drive" | "page";
@@ -74,6 +75,14 @@ export function listLink(input: string): { kind: "list" | "drive"; ref: string; 
 }
 
 // ───────────── 名稱 ─────────────
+/** 檔名開頭就寫了日期（「2026-12-21 | 產品培訓」）：那才是這份資料的日期，不是放上雲端那一天。 */
+export function dayIn(name: string): string | null {
+  const m = /^\s*(20\d{2})([-./年])(\d{1,2})[-./月](\d{1,2})(?!\d)/.exec(name);
+  if (!m) return null;
+  const at = `${m[1]}-${m[3]!.padStart(2, "0")}-${m[4]!.padStart(2, "0")}`;
+  const t = Date.parse(`${at}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(at) ? at : null;
+}
 const CN: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 /** 國字數字 → 數字（到九百九十九）。 */
 export function cnNumber(s: string): number | null {
@@ -136,11 +145,18 @@ export function syncNames(rule: SyncRule, items: readonly Pick<FoundItem, "title
   });
 }
 type Wants = Pick<SyncRule, "only" | "types">;
-/** 照規則要加的：檔案類型對、標題有那些字。 */
+/** Google 自己的線上文件：不是檔案，沒有檔案大小，多半只是公告文字。 */
+const ONLINE: ReadonlySet<FileKind> = new Set(["google_docs", "google_slides", "google_sheets", "google_forms", "google_drive"]);
+export const isOnlineKind = (k: FileKind | undefined): boolean => !!k && ONLINE.has(k);
+/** 沒有特別挑檔案類型時要哪些：有真的檔案，線上文件就不要（要自己勾才加，杜杜龍 2026-12-27）；整份都是線上文件才全部要。 */
+const usual = <T extends { what?: FileKind }>(items: readonly T[]): readonly T[] => ((real) => (real.length ? real : items))(items.filter((x) => !isOnlineKind(x.what)));
+/** 照規則要加的：檔案類型對、標題有那些字。items 要給整份，不可以先篩過。 */
 export const wanted = <T extends Pick<FoundItem, "title" | "what">>(items: readonly T[], { only, types }: Wants): T[] =>
-  items.filter((x) => (!types.length || (!!x.what && types.includes(x.what))) && (!only.length || only.some((w) => x.title.includes(w))));
+  (types.length ? items.filter((x) => !!x.what && types.includes(x.what)) : usual(items)).filter((x) => !only.length || only.some((w) => x.title.includes(w)));
 /** 檔案類型的名稱（挑檔案時用）：簡報寫 PPTX，才不會和 Google 簡報搞混。 */
-export const typeLabel = (k: FileKind): string => (k === "ppt" ? "PPTX 簡報" : k === "file" ? "其他檔案" : FILE_KINDS[k].label);
+export const typeLabel = (k: FileKind): string => (k === "ppt" ? "PPTX 簡報" : k === "file" ? "其他檔案" : k === "google_drive" ? "其他線上文件" : FILE_KINDS[k].label);
+/** 是哪一種、多大：「PPTX 簡報・12.0 MB」；線上文件說清楚沒有大小，才不會以為檔案壞了。 */
+export const typeAndSize = (k: FileKind, size: number): string => (isOnlineKind(k) ? `${typeLabel(k)}（線上文件，沒有檔案大小）` : [typeLabel(k), sizeText(size)].filter(Boolean).join("・"));
 /** 這一份裡有哪幾種檔案、各幾個，多的在前面。選過、但現在一個都沒有的也列出來，才取消得掉。 */
 export function typesIn(items: readonly Pick<FoundItem, "what">[], picked: readonly FileKind[] = []): { key: FileKind; label: string; count: number }[] {
   const n = new Map<FileKind, number>();
@@ -148,18 +164,13 @@ export function typesIn(items: readonly Pick<FoundItem, "what">[], picked: reado
   for (const k of picked) if (!n.has(k)) n.set(k, 0);
   return [...n].map(([key, count]) => ({ key, label: typeLabel(key), count })).sort((a, b) => b.count - a.count);
 }
-
-/**
- * 剛讀到時先勾哪幾種。有真的檔案（PDF、簡報…）又有 Google 文件：Google 文件多半只是公告文字，先不勾（杜杜龍 2026-12-27）。
- * 回空的＝每一種都要。
- */
-export function firstTypes(items: readonly Pick<FoundItem, "what">[]): FileKind[] {
-  const all = typesIn(items).map((x) => x.key);
-  const real = all.filter((k) => k !== "google_docs");
-  return real.length && real.length < all.length ? real : [];
-}
-/** 畫面上勾著的 → 存起來的：全部都勾就存空的，以後多了新的種類也會加；一種都沒勾回 null（不可以）。 */
-export const pickTypes = (all: readonly FileKind[], on: readonly FileKind[]): FileKind[] | null => (!on.length ? null : all.every((k) => on.includes(k)) ? [] : [...on]);
+/** 畫面上現在勾著哪幾種：挑過照挑的，沒挑過就是「有真的檔案時，線上文件不勾」。 */
+export const typesOn = (all: readonly FileKind[], types: readonly FileKind[]): FileKind[] => (types.length ? [...types] : usual(all.map((what) => ({ what }))).map((x) => x.what));
+/** 畫面上勾著的 → 存起來的：和沒挑過一樣就存空的，以後多了新的檔案種類也會加；一種都沒勾回 null（不可以）。 */
+export const pickTypes = (all: readonly FileKind[], on: readonly FileKind[]): FileKind[] | null => {
+  const first = typesOn(all, []);
+  return !on.length ? null : on.length === first.length && first.every((k) => on.includes(k)) ? [] : [...on];
+};
 
 // ───────────── 變成教材、放進卡裡 ─────────────
 /** 這種影片可以選「直接在網站上播」或「點了開原本的網站」。 */

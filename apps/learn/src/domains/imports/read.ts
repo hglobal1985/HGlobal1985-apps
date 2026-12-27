@@ -2,12 +2,13 @@
  * 讀一整份：YouTube、乾淨世界的播放清單，Google 雲端資料夾，網頁上的檔案。
  * 讀不到就整個停下來說明原因；只讀到一半不會往下做，才不會漏加或誤刪。
  */
-import { type FileDoc, type FileKind, type FoundItem, type FoundList, type StudioDoc, type SyncKind, type SyncMark, extOfName, httpsUrl, kindOfDrive, kindOfFile, kindOfUrl, listLink, nameWithoutExt, refsIn, studioId, twDay } from "../../shared.ts";
+import { type FileDoc, type FileKind, type FoundItem, type FoundList, type StudioDoc, type SyncKind, type SyncMark, dayIn, extOfName, httpsUrl, kindOfFile, kindOfUrl, listLink, nameWithoutExt, refsIn, studioId, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
 import { openPublic, publicUrl, readSome } from "../../kernel/webpage.ts";
 import type { CourseGate } from "../catalog/access.ts";
+import { type DriveMeta, askDrive, bytesOf, driveKey, factOf, FOLDER, saveFacts, SHORTCUT, whatOf } from "../media/drive.ts";
 import { gjFind, gjPlaylist } from "../media/ganjing.ts";
 import { type Found, saveMedia, youtubeFind } from "../media/videos.ts";
 import { guessPeople } from "../studio/probe.ts";
@@ -22,14 +23,6 @@ export function sourceOf(input: string): Source | null {
   if (list) return list;
   const u = publicUrl(input);
   return u && kindOfUrl(u) === "web" ? { kind: "page", ref: u.toString(), url: u.toString() } : null;
-}
-/** 檔名開頭就寫了日期（「2026-12-21 | 產品培訓」）：那才是這份資料的日期，不是放上雲端那一天。 */
-export function dayIn(name: string): string | null {
-  const m = /^\s*(20\d{2})([-./年])(\d{1,2})[-./月](\d{1,2})(?!\d)/.exec(name);
-  if (!m) return null;
-  const at = `${m[1]}-${m[3]!.padStart(2, "0")}-${m[4]!.padStart(2, "0")}`;
-  const t = Date.parse(`${at}T00:00:00Z`);
-  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(at) ? at : null;
 }
 const day = (at: string | undefined): string | null => {
   const t = Date.parse(at ?? "");
@@ -67,11 +60,11 @@ async function ganjingList(ref: string): Promise<Videos> {
 }
 
 // ───────────── 雲端資料夾 ─────────────
-type DriveFile = { id: string; name: string; mimeType: string; createdTime?: string; modifiedTime?: string; webViewLink?: string; size?: string };
-const FOLDER = "application/vnd.google-apps.folder";
+/** short＝原本是捷徑：捷徑自己的編號（以前用它記過「加過了」）。 */
+type DriveFile = DriveMeta & { short?: string };
 /** 含 3 層子資料夾、最多 40 個資料夾；資料夾要設成「知道連結的任何人可檢視」。 */
 async function driveFolder(b: Base, ref: string): Promise<{ name: string; files: DriveFile[] }> {
-  const key = b.env.GOOGLE_DRIVE_API_KEY?.trim() || fail(503, "no_key", "還沒有設定 Google 雲端硬碟的金鑰，讀不到資料夾");
+  const key = driveKey(b) || fail(503, "no_key", "還沒有設定 Google 雲端硬碟的金鑰，讀不到資料夾");
   const why = (n: number): never =>
     n === 404 ? fail(404, "list_gone", "找不到這個資料夾，請確認連結，並把共用設成「知道連結的任何人可檢視」") : n === 400 || n === 403 ? fail(502, "source_down", "Google 不給讀：請把資料夾的共用設成「知道連結的任何人可檢視」") : fail(502, "source_down", "Google 雲端硬碟現在連不上，請稍後再試");
   const ask = async <T>(path: string, top: boolean): Promise<T | null> => {
@@ -81,18 +74,35 @@ async function driveFolder(b: Base, ref: string): Promise<{ name: string; files:
   };
   const files: DriveFile[] = [];
   const queue = [{ id: ref, depth: 0 }];
+  const seen = new Set([ref]); // 捷徑可能指回上一層，同一個資料夾只讀一次
   for (let n = 0; queue.length && n < 40 && files.length < MOST; n++) {
     const at = queue.shift()!;
     let token = "";
     do {
-      const q = new URLSearchParams({ q: `'${at.id}' in parents and trashed = false`, fields: "nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,webViewLink,size)", pageSize: "200", includeItemsFromAllDrives: "true", ...(token ? { pageToken: token } : {}) });
+      const q = new URLSearchParams({ q: `'${at.id}' in parents and trashed = false`, fields: "nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,webViewLink,size,shortcutDetails(targetId,targetMimeType))", pageSize: "200", includeItemsFromAllDrives: "true", ...(token ? { pageToken: token } : {}) });
       const got = await ask<{ files?: DriveFile[]; nextPageToken?: string }>(`?${q}`, at.depth === 0);
-      for (const f of got?.files ?? []) f.mimeType !== FOLDER ? files.push(f) : at.depth < 3 && queue.push({ id: f.id, depth: at.depth + 1 });
+      for (const f of got?.files ?? []) {
+        const [real, mime] = f.mimeType === SHORTCUT ? [f.shortcutDetails?.targetId ?? f.id, f.shortcutDetails?.targetMimeType ?? ""] : [f.id, f.mimeType];
+        if (mime !== FOLDER) files.push(f);
+        else if (at.depth < 3 && !seen.has(real)) seen.add(real), queue.push({ id: real, depth: at.depth + 1 });
+      }
       token = got?.nextPageToken ?? "";
     } while (token && files.length < MOST);
   }
   const top = await ask<{ name?: string }>(`/${encodeURIComponent(ref)}?fields=name`, true);
-  return { name: top?.name ?? "", files: files.slice(0, MOST) };
+  return { name: top?.name ?? "", files: await realOnes(b, files.slice(0, MOST)) };
+}
+/** 捷徑換成它指到的檔案（種類、大小、網址都要真的那一個）；同一個檔案又放捷徑又放本人的，只留一個。看不到的照捷徑說的種類，不寫大小。 */
+async function realOnes(b: Base, files: readonly DriveFile[]): Promise<DriveFile[]> {
+  const out = new Map(files.flatMap((f) => (f.mimeType === SHORTCUT ? [] : [[f.id, f] as const])));
+  const short = files.filter((f) => f.mimeType === SHORTCUT);
+  for (let i = 0; i < short.length; i += 10)
+    for (const x of await Promise.all(short.slice(i, i + 10).map(async (f): Promise<DriveFile> => {
+      const { targetId: id = f.id, targetMimeType: mimeType = "" } = f.shortcutDetails ?? {};
+      const got = await askDrive(b, id).catch(() => null);
+      return got ? { ...got, name: f.name || got.name, short: f.id } : { id, name: f.name, mimeType, createdTime: f.createdTime, short: f.id };
+    }))) if (!out.has(x.id)) out.set(x.id, x);
+  return [...out.values()];
 }
 const linkFile = (name: string, url: string, type: FileKind, size = 0): FileDoc => ({ id: studioId("f"), main: true, name, kind: "link", type, key: null, hash: null, url, size, mime: "" });
 
@@ -148,12 +158,13 @@ export async function readSource(b: Base, src: Source, course = "", known: Reado
   const base = { same: "", people: [], media: null, file: null };
   if (src.kind === "drive") {
     const got = await driveFolder(b, src.ref);
+    await saveFacts(b, got.files.flatMap((f) => factOf(f.id, f)));
     const items = got.files.map((f): FoundItem => {
       const title = nameWithoutExt(f.name).slice(0, 120);
-      const what = kindOfDrive(f.name, f.mimeType);
-      // Google 自己的文件沒有真正的檔案大小（都回 1 KB 左右），不寫，才不會以為檔案壞了。
-      const size = f.mimeType.startsWith("application/vnd.google-apps.") ? 0 : Number(f.size) || 0;
-      return { ...base, ref: `drive:${f.id}`, title, what, on: dayIn(title) ?? day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, what, size), ...flags(`drive:${f.id}`) };
+      // 種類只聽 Google 說的和副檔名：簡報檔的網址也長得像 Google 簡報，不能看網址。線上文件沒有真正的檔案大小，不寫。
+      const what = whatOf(f);
+      const ref = f.short && known.has(`drive:${f.short}`) ? `drive:${f.short}` : `drive:${f.id}`;
+      return { ...base, ref, title, what, on: dayIn(title) ?? day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, what, bytesOf(f)), ...flags(ref) };
     });
     return { ...src, name: got.name, items, note: "" };
   }

@@ -1,11 +1,12 @@
 /** 貼上網址（或傳好聲音檔）：自動帶出標題、長度、日期、像是誰分享的，同時把影片記下來，發布時才認得。 */
-import { type FileDoc, type MediaInfo, type PersonDoc, type Probe, fileKind, httpsUrl, isSuper, kindOfLink, minutesOf, norm, studioId, videoLink } from "../../shared.ts";
+import { type FileDoc, type MediaInfo, type PersonDoc, type Probe, dayIn, fileKind, googleFile, httpsUrl, isSuper, kindOfLink, minutesOf, nameWithoutExt, norm, studioId, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog } from "../catalog/types.ts";
+import { askDrive, bytesOf, driveKey, factOf, saveFacts, whatOf } from "../media/drive.ts";
 import { type Found, findVideo, muxFind, saveMedia } from "../media/videos.ts";
 import { pageInfo } from "../../kernel/webpage.ts";
 
@@ -42,6 +43,8 @@ async function video(c: Ctx, f: Found): Promise<Probe> {
   return { ...NONE, media, title: f.title, on, minutes: minutesOf({ media: f.id, start: null, end: null, minutes: 0 }, f.seconds), people: (await guessPeople(c, cat, [f.title]))[0]!, same: sameIn(cat, g, f.id) };
 }
 
+const link = (u: URL, name: string, type: string): FileDoc => ({ id: studioId("f"), main: true, name, kind: "link", type, key: null, hash: null, url: u.toString(), size: 0, mime: "" });
+
 export async function probe(c: Ctx): Promise<Probe> {
   if (!(await c.reach()).any && !(await c.catalog()).speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
   const b = await c.body<{ url?: unknown; audio?: { key?: unknown; seconds?: unknown; name?: unknown } }>();
@@ -53,16 +56,23 @@ export async function probe(c: Ctx): Promise<Probe> {
     const f = (await muxFind(c.env, mux[1]!)) ?? fail(404, "video_gone", "Mux 找不到這支影片，請確認播放編號");
     return f.dead ? fail(400, "video_blocked", f.dead) : video(c, f);
   }
-  const link = videoLink(input);
-  if (link?.type === "youtube-list" || link?.type === "gj-list") return { ...NONE, list: { type: link.type, ref: link.ref } };
+  const v = videoLink(input);
+  if (v?.type === "youtube-list" || v?.type === "gj-list") return { ...NONE, list: { type: v.type, ref: v.ref } };
   const f = await findVideo(c, input);
   if (f) return video(c, f);
   const u = httpsUrl(input) ?? fail(400, "bad_url", "這不是網址，請貼上 https:// 開頭的網址");
+  const g = googleFile(u.href);
+  const said = g && driveKey(c) ? await askDrive(c, g.id).catch(() => null) : null;
+  if (g && said) {
+    // Google 說得出這是什麼：名稱、種類、大小都照它的（簡報檔的網址長得像 Google 簡報，不能看網址）。
+    await saveFacts(c, factOf(g.id, said));
+    const title = nameWithoutExt(said.name) || fileKind(whatOf(said)).title;
+    return { ...NONE, file: { ...link(u, title, whatOf(said)), size: bytesOf(said) }, title, on: dayIn(title), people: await guessOne(c, title) };
+  }
   const page = await pageInfo(u);
   const type = kindOfLink(u, page.title ?? "");
   const title = page.title ?? fileKind(type).title;
-  const file: FileDoc = { id: studioId("f"), main: true, name: title, kind: "link", type, key: null, hash: null, url: u.toString(), size: 0, mime: "" };
-  return { ...NONE, file, title, on: page.on, people: page.title ? await guessOne(c, page.title) : [] };
+  return { ...NONE, file: link(u, title, type), title, on: page.on, people: page.title ? await guessOne(c, page.title) : [] };
 }
 const isGanjingLike = (id: string): boolean => /^1/.test(id) && id.length >= 20 && id.length <= 40;
 

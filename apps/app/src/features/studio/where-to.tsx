@@ -6,7 +6,6 @@ import { readNewSeries } from "@shared/new-series.ts";
 import { pathsOf, UNSORTED } from "@shared/where.ts";
 import { useDoc } from "./desk.ts";
 import { useOptions } from "./parts.tsx";
-import { UrlLine } from "./url-live.tsx";
 
 export function WhereTo() {
   const { c, sp } = useTheme();
@@ -29,7 +28,6 @@ export function WhereTo() {
         <Path key={p.slice(0, -1).join("/")} steps={p} />
       ))}
       {note ? <Text variant="callout">{note}</Text> : null}
-      <UrlLine />
       <Text variant="caption" tone="muted">
         {x.cats.length ? `分類：${x.cats.join("、")}（用分類篩選也找得到）` : "還沒選分類"}
       </Text>

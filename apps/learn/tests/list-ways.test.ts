@@ -88,6 +88,30 @@ test("網址預覽：和發布後真的一樣；同系列用過的都列出來�
   const center = await ask("series=s-night&unit=u1");
   assert.match(center.center!.path, /^\/\w+\/\d+$/);
   assert.equal((await w.as("consumer").get("/studio/urls?id=c-night")).status, 403);
+  // 每一筆教材的號碼：和真的分享出去的一樣；新加的一筆發布後就是預估的那一號。
+  const it = (await s.get<StudioCourse>("/studio/courses/c-night")).body.doc;
+  assert.ok(it.order.filter((x) => !x.startsWith("#")).some((x) => mine.nos[x]));
+  const now = structuredClone(it);
+  const fresh = blankLesson(studioId("l"), { title: "新的一筆", media: "yt:demoVideo04" });
+  now.lessons[fresh.id] = fresh;
+  now.order.unshift(fresh.id);
+  assert.equal((await s.post("/studio/courses/c-night/publish", { edits: diff(it, now) })).status, 200);
+  const next2 = await ask("id=c-night&series=s-night");
+  assert.equal(next2.nos[fresh.id], mine.last + 1);
+});
+
+test("後台取短網址：有沒有人用打字當下就問得到；新增系列可以一起取", async () => {
+  const w = await world();
+  const s = w.as("super");
+  const why = async (q: string) => (await s.get<{ why: string }>(`/studio/slugs/why?${q}`)).body.why;
+  assert.match(await why("kind=series&id=&slug=NIGHT"), /有人用/);
+  assert.deepEqual([await why("kind=series&id=s-night&slug=night"), await why("kind=series&id=&slug=brandnew")], ["", ""]);
+  assert.equal((await w.as("president").get("/studio/slugs/why?slug=x")).status, 403);
+  const made = await s.post("/studio/series", { name: "有網址的系列", slug: "Withurl" });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal((await s.get(`/studio/series/${made.body.id}`)).body.path, "/withurl");
+  assert.equal((await s.post("/studio/series", { name: "撞到的系列", slug: "night" })).status, 409);
+  assert.equal(w.one("SELECT COUNT(*) n FROM series WHERE name = '撞到的系列'").n, 0);
 });
 
 test("也放進課程檔案下載：變成同名的資料夾，誰打得開跟著清單；影片網站不列；關掉就拿回來", async () => {
@@ -118,12 +142,13 @@ test("也放進課程檔案下載：變成同名的資料夾，誰打得開跟�
 
 /** 假的 Google 雲端：01 簡報、02 不給下載、03 PDF、04 影片、05 沒開放、06 一直壞。 */
 function google() {
-  const n = { all: 0, bad: 0 };
+  const n = { all: 0, bad: 0, got: 0 };
   const file = (text: string, type: string) => new Response(text, { headers: { "content-type": type } });
   net.fetch = (async (input: string) => {
     const u = new URL(input);
     n.all++;
     const id = /(demo\w+)/.exec(u.pathname)?.[1] ?? "";
+    if (u.hostname === "docs.google.com" || u.searchParams.get("alt") === "media") n.got++;
     if (u.hostname === "docs.google.com") return id === "demoSlides001" ? file("簡報內容", "application/vnd.openxmlformats-officedocument.presentationml.presentation") : file("<html>登入</html>", "text/html; charset=utf-8");
     if (u.searchParams.get("alt") === "media") return file("PDF 內容", "application/pdf");
     if (id === "demoFile00006") return n.bad++, new Response("", { status: 500 });
@@ -152,7 +177,7 @@ test("把原始檔案搬進來：先說多少錢；搬好換成檔案、原本�
   const state = async () => (await s.get<OriginalsState>(`/studio/courses/${id}/originals`)).body;
   n.all = 0;
   await w.drain(true);
-  assert.equal(n.all, 0, "預設維持連結，不會去抓");
+  assert.deepEqual([n.all, n.got], [4, 0], "預設維持連結：只問一次檔案多大，不會下載");
   assert.equal((await change(s, id, (d) => void (d.course.ownFiles = true))).status, 200);
   await w.drain(true);
   const doc = (await s.get<StudioCourse>(`/studio/courses/${id}`)).body.doc;

@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Field, fullUrl, Icon, Press, shareIcon, shareLink, Text } from "@kit/ui";
+import { Field, Text, UrlBox, type UrlBoxProps } from "@kit/ui";
 import { newSeries, readNewSeries } from "@shared/new-series.ts";
-import { lookAt, typing, type UrlInfo } from "@shared/url-look.ts";
+import { groupsOf } from "@shared/studio.ts";
+import { lessonAt, lookAt, typing, type UrlInfo } from "@shared/url-look.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { Group, useOptions } from "./parts.tsx";
 import { UNSORTED } from "@shared/where.ts";
@@ -14,7 +15,8 @@ import { UNSORTED } from "@shared/where.ts";
 export function useUrls(): UrlInfo | undefined {
   const desk = useDesk();
   const x = useDoc((d) => d.course);
-  const now = withQuery("/studio/urls", { id: desk.fresh ? undefined : desk.id, series: x.series, unit: x.hosts[0]?.unit, starts: x.starts, title: x.title });
+  // 名稱只有寫了年份才會影響自動的號碼：沒有就不用帶，不會打一個字問一次。
+  const now = withQuery("/studio/urls", { id: desk.fresh ? undefined : desk.id, series: x.series, unit: x.hosts[0]?.unit, starts: x.starts, title: /(?:19|20)\d{2}/.test(x.title) ? x.title : undefined });
   const [path, setPath] = useState(now);
   useEffect(() => {
     const t = setTimeout(() => setPath(now), 350);
@@ -64,56 +66,33 @@ function Front() {
     </View>
   );
 }
-function UrlLive() {
+const LATER = "號碼在發布那一刻才確定，發布以後再複製";
+/** 這張卡現在算出來的網址。還在問伺服器的時候，先給網站上現在的那一個。 */
+function useCourseUrl(): (UrlBoxProps & { info?: UrlInfo }) | null {
   const desk = useDesk();
-  const { c, sz, sp } = useTheme();
   const own = useDoc((d) => d.course.url);
   const was = desk.course.use((x) => x.path);
   const info = useUrls();
-  if (!info) return null;
+  if (!info) return desk.fresh ? null : { path: was, live: true };
   const look = lookAt(own, info);
-  // 已經是現在的網址：按一下就複製。還沒發布的複製了也打不開，只給看。
-  const live = !desk.fresh && look.main === was;
-  const bad = look.tone === "bad";
-  const off = bad || look.tone === "off";
-  const body = (
-    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-      <Text variant="caption" bold tone={bad ? "danger" : "accent"}>
-        {bad ? "這樣取不能用" : live ? "現在的完整網址（按一下分享或複製）" : "發布後的完整網址"}
-      </Text>
-      <Text bold selectable={!live} style={wrap}>
-        {decodeURI(fullUrl(look.main))}
-      </Text>
-      {look.also ? <Text variant="callout" style={wrap}>{`${decodeURI(fullUrl(look.also))}（也打得開）`}</Text> : null}
-      <Text variant="caption" tone={off ? "danger" : "muted"}>
-        {look.say}
-      </Text>
-    </View>
-  );
-  const box = { flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: sz(56), borderRadius: 14, backgroundColor: bad ? c.dangerSoft : c.accentSoft, padding: sp(12) } as const;
-  return live ? (
-    <Press squeeze="row" label={`分享網址 ${decodeURI(fullUrl(was))}`} onPress={() => void shareLink({ title: desk.doc.course.title, url: was })} style={box}>
-      {body}
-      <Icon name={shareIcon()} size={20} color={c.accentText} />
-    </Press>
-  ) : (
-    <View aria-live="polite" style={box}>
-      {body}
-    </View>
-  );
+  const bad = look.tone === "bad" || look.tone === "off" ? look.say : undefined;
+  return { path: look.main, also: look.also, say: look.say, bad, live: !desk.fresh && look.main === was, wait: look.sure ? undefined : LATER, info };
 }
-/** 「基本」裡的那一行：只看，不在這裡改。 */
-export function UrlLine() {
-  const own = useDoc((d) => d.course.url);
-  const info = useUrls();
-  if (!info) return null;
-  const look = lookAt(own, info);
-  return (
-    <Text variant="callout" style={wrap}>
-      <Text variant="callout" bold>
-        網址：
-      </Text>
-      {decodeURI(fullUrl(look.main))}
-    </Text>
-  );
+function UrlLive() {
+  const x = useCourseUrl();
+  return x && <UrlBox path={x.path} also={x.also} say={x.say} bad={x.bad} live={x.live} wait={x.wait} />;
+}
+/** 名稱下面的那一行：一直看得到，選系列、改網址當下就跟著變；要改到「進階 › 網址」。 */
+export function CourseUrl() {
+  const x = useCourseUrl();
+  return x && <UrlBox line path={x.path} bad={x.bad} live={x.live} wait={x.wait} />;
+}
+/** 一筆教材自己的網址：課程網址後面加號碼。 */
+export function LessonUrl({ id }: { id: string }) {
+  const desk = useDesk();
+  const order = useDoc((d) => d.order);
+  const x = useCourseUrl();
+  if (!x?.info) return null;
+  const { path, given } = lessonAt(x.path!, x.info, id, groupsOf(order).flatMap((g) => g.lessons));
+  return <UrlBox line path={path} bad={x.bad} live={x.live && given && !desk.fresh} wait={given ? x.wait : LATER} />;
 }

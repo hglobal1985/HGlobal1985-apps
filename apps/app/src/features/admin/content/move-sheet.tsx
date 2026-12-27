@@ -4,13 +4,14 @@ import { View } from "react-native";
 import { BottomSheet, LoadingRow, SheetRow, useSheetDismiss } from "@kit/ui";
 import { type CourseHead, HEAD_LABEL } from "@shared/gate.ts";
 import type { LibDo } from "@shared/library.ts";
+import { HEAD_ASK } from "@shared/where.ts";
 import { CardBlocks } from "@/features/studio/block-form.tsx";
+import { WhoMade } from "@/features/studio/who-made.tsx";
 import { sayLook, type SheetProps, useLook } from "./look.ts";
 import { SeriesList } from "./series-list.tsx";
 
 type Step = "series" | "head" | "to" | "copy";
-const TITLE: Record<Step, string> = { series: "換到哪一個系列", head: "換到哪一個專區", to: "搬到哪一張卡", copy: "複製到哪一張卡" };
-const ZONES: readonly CourseHead[] = ["courses", "amway", "brands"];
+const TITLE: Record<Step, string> = { series: "換到哪一個系列", head: HEAD_ASK, to: "搬到哪一張卡", copy: "複製到哪一張卡" };
 
 export default function MoveSheet({ ids, onDo, onClose }: SheetProps) {
   const [step, setStep] = useState<Step | null>(null);
@@ -35,7 +36,7 @@ export default function MoveSheet({ ids, onDo, onClose }: SheetProps) {
       {look ? (
         <View>
           <SheetRow icon="ph-books-bold" title="課程換到別的系列" subtitle={`${look.courses} 門`} why={noCard} chevron onPress={() => setStep("series")} />
-          <SheetRow icon="ph-map-trifold-bold" title="課程換到別的專區" subtitle="寰宇課程、安麗官方資源、安麗品牌館" why={noCard} chevron onPress={() => setStep("head")} />
+          <SheetRow icon="ph-map-trifold-bold" title="改成誰辦的" subtitle="寰宇、安麗公司、產品品牌；換到找課的另一區" why={noCard} chevron onPress={() => setStep("head")} />
           <SheetRow icon="ph-arrow-square-out-bold" title="影片、檔案搬到別張卡" subtitle="讚、留言、看到哪裡都跟著走" why={noLesson} chevron onPress={() => setStep("to")} />
           <SheetRow icon="ph-copy-bold" title="影片、檔案複製到別張卡" subtitle="兩張卡都有" why={noLesson} chevron onPress={() => setStep("copy")} />
           {look.albums ? <SheetRow icon="ph-image-square-fill" title="相簿" why="相簿跟著它那一門課，不能單獨搬" /> : null}
@@ -48,5 +49,5 @@ export default function MoveSheet({ ids, onDo, onClose }: SheetProps) {
 }
 function Zones({ onPick }: { onPick: (head: CourseHead) => void }) {
   const close = useSheetDismiss();
-  return ZONES.map((k) => <SheetRow key={k} title={HEAD_LABEL[k]} onPress={() => close(() => onPick(k))} />);
+  return <WhoMade value={null} onChange={(k) => close(() => onPick(k))} />;
 }

@@ -6,7 +6,7 @@ import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
 import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import { canLeave, outside } from "@shared/imports.ts";
-import { fileKind, httpsUrl, linksIn } from "@shared/links.ts";
+import { fileKind, googleFile, httpsUrl, linksIn } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import { type FileDoc, LIMITS, studioId, type LessonDoc } from "@shared/studio.ts";
@@ -27,12 +27,15 @@ export function LessonFiles({ id }: { id: string }) {
   const { c, sp } = useTheme();
   const l = useDoc((d) => d.lessons[id]);
   const m = desk.media.use((x) => (l?.media ? x[l.media] : undefined));
+  /** 連到 Google 雲端的檔案，大小另外記著（連結本身沒有）。 */
+  const sizes = desk.course.use((x) => x.sizes);
   const [swap, setSwap] = useState(false);
   const [add, setAdd] = useState(false);
   /** 剛剛才改成「開原本的網站」的那一堂，原本的樣子。 */
   const was = useRef<LessonDoc | null>(null);
   if (!l) return null;
   const main = l.files.find((f) => f.main);
+  const bytes = (f: FileDoc) => f.size || (sizes[(f.kind === "link" && googleFile(f.url)?.id) || ""] ?? 0);
   const extras = l.files.filter((f) => !f.main);
   const whyMain = desk.whyLesson(id, "media");
   const why = desk.whyLesson(id, "files");
@@ -71,7 +74,7 @@ export function LessonFiles({ id }: { id: string }) {
               {m ? TYPE[m.type] : main ? fileKind(main.type).label : "還沒有內容"}
             </Text>
             <Text variant="caption" tone="muted" lines={2}>
-              {m ? [m.title && m.title !== l.title ? m.title : "", m.seconds ? clock(m.seconds) : ""].filter(Boolean).join("・") : main ? [main.name, sizeText(main.size), main.url ?? ""].filter(Boolean).join("・") : "貼上網址或選檔案"}
+              {m ? [m.title && m.title !== l.title ? m.title : "", m.seconds ? clock(m.seconds) : ""].filter(Boolean).join("・") : main ? [main.name, sizeText(bytes(main)), main.url ?? ""].filter(Boolean).join("・") : "貼上網址或選檔案"}
             </Text>
             {m?.dead ? (
               <Text variant="caption" bold tone="danger">
@@ -85,7 +88,7 @@ export function LessonFiles({ id }: { id: string }) {
       </Group>
       <Group title="附件" hint={why ?? (extras.length ? `${extras.length} 個` : "講義、簡報、連結；影片和聲音請另外新增一筆")}>
         {extras.map((f, i) => (
-          <Extra key={f.id} file={f} first={i === 0} last={i === extras.length - 1} off={!!why} onName={(name) => put(extras.map((x) => (x.id === f.id ? { ...x, name } : x)), `l:${id}.files.${f.id}`)} onMove={(by) => move(i, by)} onDrop={() => put(extras.filter((x) => x.id !== f.id))} />
+          <Extra key={f.id} file={f} bytes={bytes(f)} first={i === 0} last={i === extras.length - 1} off={!!why} onName={(name) => put(extras.map((x) => (x.id === f.id ? { ...x, name } : x)), `l:${id}.files.${f.id}`)} onMove={(by) => move(i, by)} onDrop={() => put(extras.filter((x) => x.id !== f.id))} />
         ))}
         {why ? null : <Button size="small" variant="secondary" icon="ph-plus-bold" label="加檔案或連結" why={extras.length >= LIMITS.extras ? `最多附 ${LIMITS.extras} 個` : undefined} onPress={() => setAdd(true)} />}
       </Group>
@@ -95,7 +98,7 @@ export function LessonFiles({ id }: { id: string }) {
   );
 }
 
-function Extra({ file, first, last, off, onName, onMove, onDrop }: { file: FileDoc; first: boolean; last: boolean; off: boolean; onName: (name: string) => void; onMove: (by: number) => void; onDrop: () => void }) {
+function Extra({ file, bytes, first, last, off, onName, onMove, onDrop }: { file: FileDoc; bytes: number; first: boolean; last: boolean; off: boolean; onName: (name: string) => void; onMove: (by: number) => void; onDrop: () => void }) {
   const { c, sp, tint } = useTheme();
   const [icon, color] = fileIcon(file.type);
   const [edit, setEdit] = useState(false);
@@ -106,7 +109,7 @@ function Extra({ file, first, last, off, onName, onMove, onDrop }: { file: FileD
         <Press squeeze="row" disabled={off} label={`改「${file.name}」的名稱`} onPress={() => setEdit(true)} style={{ flex: 1, minWidth: 0, minHeight: 56, justifyContent: "center" }}>
           <Text lines={2}>{file.name}</Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {[fileKind(file.type).label, sizeText(file.size)].filter(Boolean).join("・")}
+            {[fileKind(file.type).label, sizeText(bytes)].filter(Boolean).join("・")}
           </Text>
         </Press>
         {off ? null : (

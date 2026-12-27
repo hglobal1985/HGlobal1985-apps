@@ -360,6 +360,14 @@ test("新增：系列範本自動帶好；複製上一梯次不帶日期、封�
   assert.equal(w.one("SELECT play_id FROM lessons WHERE id = ?", l!.id).play_id, "l-class1");
 });
 
+test("每一筆的小標籤不給選了：新的、複製的一律不加；以前設好的，改別的欄位照舊", async () => {
+  const s = (await world()).as("super");
+  const type = async (path: string) => (await s.get<StudioCourse>(path)).body.doc.course.listType;
+  assert.deepEqual([await type("/studio/courses/c-short"), await type("/studio/new?series=s-short"), await type("/studio/new?series=s-good"), await type("/studio/new?copy=c-short")], ["shorts", "mixed", "mixed", "mixed"]);
+  await publish(s, "c-short", (d) => void (d.course.about = "改一下說明"));
+  assert.equal(await type("/studio/courses/c-short"), "shorts");
+});
+
 test("貼網址：YouTube 帶出標題、長度、日期和像是誰分享的；網頁變成連結；播放清單請他用匯入", async () => {
   const w = await world({ env: { YOUTUBE_API_KEY: "test" } });
   const s = w.as("super");

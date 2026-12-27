@@ -136,7 +136,7 @@ export type ProfileProps = {
   badge: Badge | null;
   /** 「寰宇新竹」。 */
   place: string;
-  /** 職稱：好幾個時一次寫一個，輪流換。 */
+  /** 傳統職業：好幾個時一次寫一個，輪流換。 */
   titles: readonly string[];
   /** 加入滿幾年：頭像右下角的泡泡；不想顯示給 null。 */
   years: number | null;

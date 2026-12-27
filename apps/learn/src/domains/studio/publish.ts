@@ -3,7 +3,7 @@
  * 前台送「改了什麼」，這裡重新讀一次最新的樣子再合進去；別人同時改了別的地方就一起留著，改到同一項才回 409 請他選。
  * 復原、恢復舊版本、從別張卡搬教材過來，走的都是同一條路。
  */
-import { type Clash, type Edits, type StudioDoc, blankDoc, diff, merge, tidyMarks, tidyOrder } from "../../shared.ts";
+import { type Clash, type Edits, type StudioDoc, blankDoc, diff, googleFile, merge, tidyMarks, tidyOrder } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
@@ -11,6 +11,7 @@ import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 import { readLater } from "../albums/texts.ts";
+import { sizesSoon } from "../media/drive.ts";
 import { dropFiles } from "../media/store.ts";
 import { makeSoon } from "../previews/queue.ts";
 import { derive } from "./derive.ts";
@@ -45,7 +46,7 @@ export type Change = {
   moving?: boolean;
 };
 export type Done = { id: string; ver: number; changed: boolean };
-type Ready = { cur: Loaded | null; id: string; out: SaveOut; added: number; change: Change; /** 順便建的新系列。 */ series: string | null; /** 有 Google 雲端的檔案要搬進來。 */ move: boolean };
+type Ready = { cur: Loaded | null; id: string; out: SaveOut; added: number; change: Change; /** 順便建的新系列。 */ series: string | null; /** 有 Google 雲端的檔案要搬進來。 */ move: boolean; /** 有還不知道多大的 Google 雲端檔案。 */ ask: boolean };
 
 const clashError = async (c: Ctx, cur: Loaded, clashes: Omit<Clash, "by" | "at">[]): Promise<never> => {
   // 是誰改的：從最近的發布紀錄往回找第一個動到同一項的。
@@ -90,7 +91,10 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
   // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區；沒有系列的（「未分類」）只換這一張。
   if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series && got.doc.course.series !== unsortedOf(d.cat)?.id) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
-  return { cur, id, out, change: x, series: born.id, move: !x.moving && got.doc.course.ownFiles && movable(got.doc).length > 0, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
+  const links = (doc: StudioDoc | undefined) => new Set(doc ? movable(doc).map((f) => googleFile(f.url)!.id) : []);
+  const was = links(cur?.doc);
+  const ask = [...links(got.doc)].some((g) => !was.has(g) && !d.cat.sizes.has(g));
+  return { ask, cur, id, out, change: x, series: born.id, move: !x.moving && got.doc.course.ownFiles && movable(got.doc).length > 0, added: Object.keys(got.doc.lessons).filter((k) => !cur?.doc.lessons[k]).length };
 }
 
 const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no|slugs\.slug)/.test(e instanceof Error ? e.message : "");
@@ -138,6 +142,8 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
       if (!r.change.quiet) c.after(() => tellLater(c, r.id, r.cur, r.added), "排通知");
     }
     // 檔案傳好的時候還沒有人在用，那一輪不會做；現在放進課程了，馬上叫醒，不用等每十分鐘那一次。
+    // 新的 Google 雲端連結（匯入、貼上時已經問過的不算）：馬上去問多大，不等下一個小時。
+    if (todo.some((r) => r.ask && !r.move)) c.after(() => sizesSoon(c), "排問檔案大小");
     if (todo.some((r) => r.out.filed)) c.after(() => makeSoon(c, 3), "排檔案的封面和文字");
     return { done: ready.map(done), undo: back.undo };
   }

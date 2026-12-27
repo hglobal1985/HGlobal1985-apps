@@ -69,7 +69,7 @@ const columns = (d: SeriesDoc) => ({
   name: d.name, shown_name: d.shown, list_type: d.listType, sheet_title: d.sheetTitle, sheet_order: d.sheetOrder, sheet_strip: d.sheetStrip, url_mode: d.urlMode, show_in_all: d.showInAll ? 1 : 0, guidance_unit: d.guidance, host_name: d.host?.name ?? "", host_unit_id: d.host?.unit ?? null,
   edm_key: d.edm, cover_key: d.cover, cover_rect_json: d.rect && JSON.stringify(d.rect), edm_view_y: d.viewY,
 });
-const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "清單類型", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置", slug: "短網址" };
+const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "每一筆的小標籤", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置", slug: "短網址" };
 
 export async function saveSeries(c: Ctx, id: string, b: { ver?: unknown; change?: Partial<Record<keyof SeriesDoc, unknown>> }, by = "已儲存"): Promise<{ series: SeriesEdit; undo: UndoInfo | null }> {
   const { cat, s, r } = await find(c, id);
@@ -130,10 +130,10 @@ export const newSeriesStmts = (c: Ctx, id: string, d: SeriesDoc): Stmt[] => {
   return [st(c.db, `INSERT INTO series (pos, ${cols.map(([k]) => k).join(", ")}) SELECT COALESCE(MAX(pos), 0) + 1, ${cols.map((_, i) => `?${i + 1}`).join(", ")} FROM series`, ...cols.map(([, v]) => v)), audit(c, "series.add", "series", id, `新增系列「${d.name}」`)];
 };
 export const blankSeries = (name: string): SeriesDoc => ({ ...blank, name });
-export async function addSeries(c: Ctx, name: unknown): Promise<{ id: string }> {
-  const d = await clean(c, null, blank, { name });
+export async function addSeries(c: Ctx, b: { name?: unknown; slug?: unknown }): Promise<{ id: string }> {
+  const d = await clean(c, null, blank, { name: b.name, slug: b.slug });
   const id = newId("s-");
-  await commit(c, [...newSeriesStmts(c, id, d), bump(c.db, "catalog")]);
+  await commit(c, [...newSeriesStmts(c, id, d), ...(d.slug ? setSlug(c, await c.catalog(), "series", id, d.slug) : []), bump(c.db, "catalog")]);
   return { id };
 }
 /** 刪掉系列：底下的卡都還在，移到「未分類」。 */

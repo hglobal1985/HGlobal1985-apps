@@ -2,7 +2,7 @@
 import type { PersonRow } from "@shared/id-api.ts";
 
 export const COLUMNS = [
-  { key: "name", label: "名字" }, { key: "aliases", label: "其他寫法" }, { key: "legal_name", label: "真實姓名" }, { key: "titles", label: "職稱" }, { key: "rank", label: "獎銜" }, { key: "system", label: "系統" },
+  { key: "name", label: "名字" }, { key: "aliases", label: "其他寫法" }, { key: "legal_name", label: "真實姓名" }, { key: "titles", label: "傳統職業" }, { key: "rank", label: "獎銜" }, { key: "system", label: "系統" },
   { key: "center", label: "中心" }, { key: "platinum", label: "上手白金" }, { key: "diamond", label: "上手鑽石" }, { key: "meeting", label: "會後會小組白金領導人" }, { key: "since", label: "加入年份" }, { key: "non_amway", label: "非安麗" },
 ] as const;
 export type Column = (typeof COLUMNS)[number]["key"];
@@ -51,7 +51,7 @@ export function parse(text: string): string[][] {
   return out.filter((r) => r.some((x) => x.trim()));
 }
 /** 舊檔用過的欄名也認得。 */
-const OLD: Record<string, Column> = { legal: "legal_name", title: "titles", plat: "platinum", diam: "diamond", amg: "meeting", join: "since", nonamway: "non_amway", 本名: "legal_name", 加入日期: "since", 非安麗會員: "non_amway", 會後會: "meeting" };
+const OLD: Record<string, Column> = { 職稱: "titles", "職業/職稱": "titles", legal: "legal_name", title: "titles", plat: "platinum", diam: "diamond", amg: "meeting", join: "since", nonamway: "non_amway", 本名: "legal_name", 加入日期: "since", 非安麗會員: "non_amway", 會後會: "meeting" };
 const key = (v: string): string => v.trim().replace(/\s+/g, "").toLowerCase();
 /** 第一列是欄名，順序不拘；認不得的欄位不匯入，告訴他是哪幾欄。沒有「名字」這一欄回 null。 */
 export function readBook(text: string): { lines: BookLine[]; unknown: string[] } | null {

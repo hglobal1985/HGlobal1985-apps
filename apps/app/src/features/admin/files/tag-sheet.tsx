@@ -1,10 +1,10 @@
 /** 改一個標籤的樣子：短網址、圖示；分類還可以換圖和底色（品牌的圖跟著品牌走）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, errorText, refresh, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, copyText, EditSheet, Field, flashText, fullUrl, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, EditSheet, Field, flashText, Loading, pickImages, Press, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { type DepotTagEdit, TAG_COLORS, TAG_SLUG, tagPath } from "@shared/depot.ts";
 import { canPage, pageOf } from "@shared/pages/index.ts";
 import { sendImage } from "../../studio/art.tsx";
@@ -20,9 +20,10 @@ export default function TagSheet({ t, onClose }: { t: DepotTagEdit; onClose: () 
   const { c, sp } = useTheme();
   const [was] = useState<Look>(() => ({ slug: t.slug ?? "", emoji: t.emoji, bg: t.bg, logo: t.logo ? { url: t.logo } : null, cover: t.cover ? { url: t.cover } : null }));
   const [v, setV] = useState(was);
+  const { data: tags } = useApi<{ items: DepotTagEdit[] }>(`${DEPOT_API}/tags`, { fresh: 60 });
   const set = (x: Partial<Look>) => setV((o) => ({ ...o, ...x }));
   const changed = (Object.keys(was) as (keyof Look)[]).filter((k) => JSON.stringify(v[k]) !== JSON.stringify(was[k]));
-  const bad = v.slug && !TAG_SLUG.test(v.slug) ? "第一個字要是英文，至少兩個字" : null;
+  const bad = v.slug && !TAG_SLUG.test(v.slug) ? "第一個字要是英文，至少兩個字" : tags?.items.some((x) => x.no !== t.no && x.slug === v.slug) ? "已經有人用了，請換一個" : null;
   const link = tagPath({ no: t.no, slug: v.slug });
   const pic = v.logo ?? v.cover;
   const save = async () => {
@@ -32,28 +33,19 @@ export default function TagSheet({ t, onClose }: { t: DepotTagEdit; onClose: () 
     void refresh(...TOUCHED);
   };
   return (
-    <EditSheet title={`${KIND_WORD[t.kind]}「${t.name}」`} tall dirty={changed.length > 0} why={bad ?? undefined} onSave={save} onClose={onClose}>
+    <EditSheet title={`${KIND_WORD[t.kind]}「${t.name}」`} tall dirty={changed.length > 0} why={bad ? "短網址還不能用" : undefined} onSave={save} onClose={onClose}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(12), borderRadius: 16, backgroundColor: c.surfaceMuted }}>
         <TagPic t={{ name: t.name, emoji: v.emoji, bg: v.bg, pic: pic ? { src: pic.url } : null }} w={60} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="headline">{[t.name, v.emoji].filter(Boolean).join(" ")}</Text>
-          <Text variant="callout" tone="muted">
-            {fullUrl(link).replace(/^https?:\/\//, "")}
-          </Text>
           <Text variant="caption" tone="muted">
             {t.n ? `${times(t.n)} 個檔案` : "還沒有檔案用到"}
           </Text>
         </View>
       </View>
-      <View style={{ flexDirection: "row", gap: sp(8) }}>
-        <View style={{ flex: 1 }}>
-          <Button fullWidth size="small" variant="secondary" icon="ph-eye-bold" label="看這一頁" href={t.path} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button fullWidth size="small" variant="secondary" icon="ph-copy-bold" label="複製網址" onPress={() => void copyText(fullUrl(t.path))} />
-        </View>
-      </View>
-      <Field label="短網址" kind="url" paste={false} value={v.slug} max={30} onChange={(x) => set({ slug: slugOf(x) })} placeholder="例如 opp" error={bad} hint={`好唸好記，印在紙上也好打。以前印過的 /tag/${t.no} 一樣打得開。`} />
+      <UrlBox path={link} live={v.slug === was.slug} when="儲存" bad={bad ?? undefined} />
+      <Button fullWidth size="small" variant="secondary" icon="ph-eye-bold" label="看這一頁" href={t.path} />
+      <Field label="短網址" kind="url" paste={false} value={v.slug} max={30} onChange={(x) => set({ slug: slugOf(x) })} placeholder="例如 opp" hint={`好唸好記，印在紙上也好打。以前印過的 /tag/${t.no} 一樣打得開。`} />
       <Emoji value={v.emoji} onChange={(emoji) => set({ emoji })} />
       {t.kind === "cat" ? (
         <>

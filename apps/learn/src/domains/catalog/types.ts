@@ -114,7 +114,7 @@ export type Block = {
   /** 這個區塊的教材（連結區塊＝來源那一塊的）。 */
   lessons: Lesson[];
 };
-export type Speaker = { person: Person; role: "speaker" | "host"; /** 上台當時的獎銜、職稱。 */ rank: string; title: string; face: boolean };
+export type Speaker = { person: Person; role: "speaker" | "host"; /** 上台當時的獎銜、傳統職業。 */ rank: string; title: string; face: boolean };
 export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string; /** 什麼時候放進來的。 */ at: string };
 export type Lesson = {
   id: string;
@@ -152,7 +152,7 @@ export type Lesson = {
   words: string[];
 };
 export type Media = { id: string; type: "youtube" | "mux" | "gj" | "audio" | "clip"; ref: string; seconds: number; ratio: number | null; hls: string | null; poster: string | null; dead: boolean };
-/** rank、title＝新增教材時預設帶出來的獎銜（代碼）、職稱。 */
+/** rank、title＝新增教材時預設帶出來的獎銜（代碼）、傳統職業。 */
 export type Person = { id: string; name: string; code: string | null; member: string | null; rank: string; title: string; askOff: boolean; photos: { id: string; key: string; ver: number }[]; lessons: Lesson[] };
 export type Editor = { unit: string; member: string; create: boolean; editOthers: boolean; deleteOthers: boolean };
 export type Helper = { course: string; member: string; review: boolean; edit: boolean };
@@ -164,6 +164,8 @@ export type Catalog = {
   blocks: Map<string, Block>;
   lessons: Map<string, Lesson>;
   plays: Map<string, Lesson[]>;
+  /** Google 雲端的檔案編號 → 真正多大；問不到的、線上文件不在裡面。 */
+  sizes: Map<string, number>;
   series: Map<string, Series>;
   brands: Map<string, Brand>;
   people: Map<string, Person>;

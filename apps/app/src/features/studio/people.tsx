@@ -1,4 +1,4 @@
-/** 分享人：打字馬上找（上台過的排前面，名冊上的會員也找得到），獎銜職稱自動帶；不是會員的直接打名字。 */
+/** 分享人：打字馬上找（上台過的排前面，名冊上的會員也找得到），獎銜、傳統職業自動帶；不是會員的直接打名字。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -109,7 +109,7 @@ export function FacePhotos({ p }: { p: PersonDoc }) {
   );
 }
 
-/** 每一位的細節：獎銜、職稱、是不是主持人、用他的照片當封面。 */
+/** 每一位的細節：獎銜、傳統職業、是不是主持人、用他的照片當封面。 */
 export function PeopleForm({ id }: { id: string }) {
   const desk = useDesk();
   const { c, sp } = useTheme();
@@ -139,7 +139,7 @@ export function PeopleForm({ id }: { id: string }) {
               {people.length > 1 && !why ? <IconButton icon="ph-arrow-up-bold" size={18} label={`${p.name}往前`} disabled={i === 0} onPress={() => move(i, -1)} /> : null}
             </View>
             <Select label="上台時的獎銜" value={p.rank || null} options={(options?.ranks ?? []).map((r) => ({ key: r.code, label: r.name }))} placeholder={member ? "照會員中心現在的" : "沒有獎銜"} onChange={(rank) => put(i, { rank })} onClear={() => put(i, { rank: "" })} disabled={!!why} />
-            <Field label="上台時的職稱" value={p.title} onChange={(title) => put(i, { title })} max={LIMITS.personTitle} placeholder="例如：U40 創業學院院長" disabled={!!why} />
+            <Field label="上台時的傳統職業" value={p.title} onChange={(title) => put(i, { title })} max={LIMITS.personTitle} placeholder="例如：國小老師、護理師" disabled={!!why} />
             <SwitchRow label="這位是主持人" value={p.role === "host"} onChange={(v) => put(i, { role: v ? "host" : "speaker" })} disabled={!!why} />
             <SwitchRow label="用他的照片當封面" sub="沒有影片畫面的時候（例如聲音檔）用得到" value={p.face} onChange={(face) => put(i, { face })} disabled={!!why} />
             <FacePhotos p={p} />

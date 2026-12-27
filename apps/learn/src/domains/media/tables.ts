@@ -9,5 +9,6 @@ export const tables: Tables = {
   download_tickets: { what: "一次性的下載連結", members: { member_id: stay("delete") }, backup: { skip: "幾分鐘就過期" } },
   downloads: { what: "誰下載了什麼", members: { member_id: move("delete") }, backup: true },
   cover_picks: { what: "AI 幫影片挑的封面", backup: true },
+  drive_files: { what: "Google 雲端的檔案多大（問過的記住，不重複問）", backup: { skip: "重新問一次就有" } },
   clips: { what: "開場短影音", members: { by_id: stay() }, files: ["file_key", "cover_key"], backup: true },
 };

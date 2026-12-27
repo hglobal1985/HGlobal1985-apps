@@ -1,13 +1,13 @@
 /** 主人按「編輯」以後：名稱、副標題點進去就能改（離開那一格自動存），換封面、成效、網址，內容可以拖順序。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate } from "@kit/data";
+import { api, errorText, mutate, useApi } from "@kit/data";
 import { Cover } from "@kit/content";
 import { leavePage, useUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EditSheet, EmptyState, Field, flashText, Menu, SortList, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, EditSheet, EmptyState, Field, flashText, Menu, SortList, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { count } from "@shared/text.ts";
-import { LIST_NOTE_MAX, LIST_SUB_MAX, LIST_TITLE_MAX, type ListItem, type ListPage } from "@shared/walk/list.ts";
+import { LIST_NOTE_MAX, LIST_SUB_MAX, LIST_TITLE_MAX, type ListItem, type ListPage, listSlug, type MyLists } from "@shared/walk/list.ts";
 import { TILE_LABEL } from "@shared/walk/tile.ts";
 import { freshLists } from "./add.tsx";
 import { CoverSheet } from "./cover-sheet.tsx";
@@ -37,6 +37,7 @@ export default function Edit({ page: { list, set, showCard, items }, url }: { pa
       <Card gap={12}>
         <Auto label="清單名稱" value={list.title} max={LIST_TITLE_MAX} need save={(title) => put({ title })} />
         <Auto label="副標題" value={list.sub} max={LIST_SUB_MAX} hint="寫一句這份清單是給誰的，可以不填" save={(sub) => put({ sub })} />
+        <UrlBox line path={list.path} live say="填了安麗會員編號，才有分享的網址" />
         <SwitchRow label="最上面放我的名片" sub="朋友打開時會先看到你是誰" value={showCard} onChange={(v) => void put({ showCard: v }).catch(say)} />
       </Card>
       <View style={{ flexDirection: "row", gap: sp(14), alignItems: "center" }}>
@@ -71,7 +72,7 @@ export default function Edit({ page: { list, set, showCard, items }, url }: { pa
       )}
       {open === "cover" && set ? <CoverSheet id={list.id} title={list.title} set={set} now={list.cover} onClose={() => setOpen(null)} /> : null}
       {open === "stats" ? <StatsSheet id={list.id} title={list.title} onClose={() => setOpen(null)} /> : null}
-      {open === "link" ? <LinkSheet url={url} slug={list.slug} code={list.path?.split("/")[1] ?? "你的會員編號"} put={put} onClose={() => setOpen(null)} /> : null}
+      {open === "link" ? <LinkSheet url={url} slug={list.slug} code={list.path?.split("/")[1] ?? null} id={list.id} put={put} onClose={() => setOpen(null)} /> : null}
       {note ? <NoteSheet item={note} url={url} onClose={() => setNote(null)} /> : null}
     </View>
   );
@@ -127,8 +128,12 @@ function Auto({ label, value, max, hint, need, save }: { label: string; value: s
   useUnsaved(dirty, { save: put, discard: () => setV(value), saveLabel: "儲存" });
   return <Field label={label} value={v} onChange={setV} max={max} hint={hint} onBlur={() => void put()} onEnter={() => void put()} />;
 }
-function LinkSheet({ url, slug, code, put, onClose }: { url: string; slug: string; code: string; put: (part: object) => Promise<void>; onClose: () => void }) {
+function LinkSheet({ url, slug, id, code, put, onClose }: { url: string; slug: string; id: string; /** 還沒填會員編號是 null。 */ code: string | null; put: (part: object) => Promise<void>; onClose: () => void }) {
   const [v, setV] = useState(slug);
+  const mine = useApi<MyLists>("/lists", { fresh: 60 }).data?.items ?? [];
+  const next = v.trim().toLowerCase();
+  const was = slug.toLowerCase();
+  const bad = next === was ? "" : !listSlug(next) ? "要 3～30 個英文、數字或連字號，頭尾不能是連字號" : mine.some((x) => x.id !== id && x.slug === next) ? "你的另一份清單已經用了這個名稱" : "";
   const remove = async () => {
     // 可以馬上復原，所以不用再問一次。
     try {
@@ -142,8 +147,9 @@ function LinkSheet({ url, slug, code, put, onClose }: { url: string; slug: strin
     }
   };
   return (
-    <EditSheet title="網址與刪除" dirty={v.trim() !== slug} onClose={onClose} onSave={() => put({ slug: v.trim() })}>
-      <Field label="網址名稱" value={v} onChange={setV} max={30} hint={`3～30 個英文、數字或連字號。分享出去的網址是 /${code}/${v.trim() || "名稱"}，改了以後舊網址還是打得開`} />
+    <EditSheet title="網址與刪除" dirty={next !== was} why={bad ? "網址名稱還不能用" : undefined} onClose={onClose} onSave={() => put({ slug: next })}>
+      <Field label="網址名稱" value={v} onChange={setV} max={30} paste={false} hint="3～30 個英文、數字或連字號；改了以後舊網址還是打得開" />
+      <UrlBox path={code && `/${code}/${next}`} live={next === was} when="儲存" bad={bad || undefined} say={code ? undefined : "填了安麗會員編號，才有分享的網址"} />
       <Button variant="danger" icon="trash-outline" label="刪除這份清單" onPress={() => void remove()} />
     </EditSheet>
   );

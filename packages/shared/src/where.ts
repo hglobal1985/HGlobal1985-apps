@@ -28,6 +28,14 @@ export function centerBelong(hosts: readonly HostName[]): string {
   return `教育中心・${names.length > 2 ? `${names[0]}等 ${names.length} 個中心` : names.join("、")}`;
 }
 
+/** 選找課的哪一區時問「這是誰辦的？」（杜杜龍 2026-12-27：「放在哪一區」看不懂）。每個可以選的地方都用這一份。 */
+export const HEAD_ASK = "這是誰辦的？";
+export const HEAD_WHO: Record<CourseHead, { label: string; sub: string }> = {
+  courses: { label: "寰宇自己辦的", sub: "放在寰宇課程，例如銅章會議、海外旅遊特攻營" },
+  amway: { label: "安麗公司提供的", sub: "放在安麗官方資源，例如安麗表揚大會、總裁開講" },
+  brands: { label: "某一個產品品牌", sub: "放在安麗品牌館，例如紐崔萊" },
+};
+
 export type PathOf = {
   title: string;
   head: CourseHead;

@@ -22,7 +22,7 @@ import { probe } from "./probe.ts";
 import { fromEdits, madeBefore, publish } from "./publish.ts";
 import { addSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
 import { shortsPage, shortsStmt } from "./shorts.ts";
-import { saveSlug, slugList } from "./slugs.ts";
+import { saveSlug, slugList, slugTaken } from "./slugs.ts";
 import { editorFind, editorList, helperFind, helperList, removeEditor, removeHelper, saveEditor, saveHelper } from "./staff.ts";
 import { eraseCourse, impactOf, putBack, removeCourse, trashList } from "./trash.ts";
 import { restore, versionAt, versionsOf } from "./versions.ts";
@@ -101,7 +101,7 @@ export const routes: Routes = [
 
   // ── 系列、品牌、短網址、短片規則（只有超級管理員）──
   get("/studio/series", "super", seriesList),
-  post("/studio/series", "super", async (c) => addSeries(c, (await body(c)).name)),
+  post("/studio/series", "super", async (c) => addSeries(c, await body(c))),
   get("/studio/series/:id", "super", (c) => seriesOne(c, id(c))),
   put("/studio/series/:id", "super", async (c) => saveSeries(c, id(c), await body(c))),
   del("/studio/series/:id", "super", (c) => removeSeries(c, id(c))),
@@ -115,6 +115,7 @@ export const routes: Routes = [
   put("/studio/brands/:id", "super", async (c) => saveBrand(c, id(c), await body(c))),
   del("/studio/brands/:id", "super", (c) => removeBrand(c, id(c))),
   get("/studio/slugs", "super", slugList),
+  get("/studio/slugs/why", "super", slugTaken),
   put("/studio/slugs/:kind/:id", "super", async (c) => saveSlug(c, c.params.kind!, id(c), (await body(c)).slug)),
   get("/studio/shorts", "super", shortsPage),
   put("/studio/shorts", "super", async (c): Promise<{ undo: UndoInfo; changed: number }> => {

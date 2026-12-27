@@ -3,18 +3,18 @@ import type { Who } from "../content.ts";
 import { hasPages } from "../docs.ts";
 import { FILE_KINDS, type FileKind } from "../links.ts";
 import { shortRank, titlesOf } from "../rank-short.ts";
-import { count } from "../text.ts";
+import { count, sizeText } from "../text.ts";
 import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
 import { longText, seenText, totalText } from "./course.ts";
 
-/** 第幾次輪到的職稱。 */
+/** 第幾次輪到的傳統職業。 */
 const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
-/** 要輪播嗎：有人的職稱不只一個。 */
+/** 要輪播嗎：有人的傳統職業不只一個。 */
 export const hasTurns = (list: readonly Who[]): boolean => list.some((w) => titlesOf(w.title).length > 1);
 /**
- * 一筆教材的上台者：每位「姓名・獎銜・職稱」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
- * 獎銜寫簡稱、職稱照原文；職稱有好幾個時 turn 每秒加一，輪流出現。
+ * 一筆教材的上台者：每位「姓名・獎銜・傳統職業」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
+ * 獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時 turn 每秒加一，輪流出現。
  */
 export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, PagePerson>, turn = 0): string {
   const used = new Set<string>();
@@ -61,10 +61,10 @@ export function openAtFirst(blocks: readonly Shown[], now: string | null, asked:
 export const kindOf = (l: PageLesson): "play" | "sound" | "file" | "image" => (l.media === "audio" ? "sound" : l.media ? "play" : l.files[0]?.type === "image" ? "image" : "file");
 export const typeLabel = (t: string): string => (FILE_KINDS as Record<string, { label: string }>)[t as FileKind]?.label ?? "檔案";
 const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"], ["full", "完整版"]];
-/** 教材列的小字：「主題・看到 62%・111 分鐘」；只有檔案的寫有什麼檔案。pct＝正在看的那一筆現在到第幾成。 */
+/** 教材列的小字：「主題・看到 62%・111 分鐘」；只有檔案的寫是哪一種、多大。pct＝正在看的那一筆現在到第幾成。 */
 export function noteOf(l: PageLesson, { pct = null, date = false }: { pct?: number | null; date?: boolean } = {}): string {
   const live = pct !== null && !l.my?.done && pct > (l.my?.pct ?? 0) ? { ...l, my: { pct, pos: null, done: false } } : l;
-  const files = l.files.length ? (l.files.length === 1 ? typeLabel(l.files[0]!.type) : `${l.files.length} 個檔案`) : "";
+  const files = l.files.length ? (l.files.length === 1 ? [typeLabel(l.files[0]!.type), l.media ? "" : sizeText(l.files[0]!.size)].filter(Boolean).join("・") : `${l.files.length} 個檔案`) : "";
   return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(live) : "", files].filter(Boolean).join("・");
 }
 

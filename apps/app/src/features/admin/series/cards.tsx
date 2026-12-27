@@ -3,11 +3,12 @@ import { View } from "react-native";
 import { api, errorText, mutate, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { flashText, FormBlock, Pill, Press, SegmentTabs, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { flashText, FormBlock, Pill, Press, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CourseHead } from "@shared/gate.ts";
 import type { SeriesCard, SeriesEdit } from "@shared/studio-api.ts";
 import { dayText } from "@shared/time.ts";
-import { HEADS } from "./part.ts";
+import { HEAD_ASK } from "@shared/where.ts";
+import { WhoMade } from "../../studio/who-made.tsx";
 
 const fresh = (path: string) => refresh(path, "/studio/series", "/find", "/series");
 const STATE: Partial<Record<SeriesCard["status"], string>> = { draft: "下架", archived: "封存" };
@@ -34,9 +35,9 @@ export function Cards({ data, path }: { data: SeriesEdit; path: string }) {
     <FormBlock title={`裡面的卡（${list.length}）`} hint="按住左邊的點可以拖，放開就生效，順序會變成「自己排」。按名稱可以編輯那一張。">
       <SortList items={list} keyOf={(x) => x.id} label={(x) => x.title} onChange={order} render={(x) => <Row x={x} />} />
       <Text variant="callout" bold>
-        放在找課頁的哪一區
+        {HEAD_ASK}
       </Text>
-      <SegmentTabs options={(Object.keys(HEADS) as CourseHead[]).map((key) => ({ key, label: HEADS[key] }))} value={data.head} onChange={(h) => h !== data.head && zone(h)} />
+      <WhoMade value={data.head} onChange={(h) => (h === data.head ? undefined : zone(h))} />
     </FormBlock>
   );
 }

@@ -17,6 +17,9 @@ export type UrlInfo = {
   asked: string;
   /** 新系列的英文名稱不能用的原因。 */
   slugWhy: string;
+  /** 每一筆教材的號碼（網址後面的 ?5），和已經用到幾號。 */
+  nos: Record<string, number>;
+  last: number;
 };
 export type UrlLook = {
   /** 別人點的網址（不含網域）。 */
@@ -25,6 +28,8 @@ export type UrlLook = {
   also: string | null;
   tone: "ok" | "auto" | "bad" | "off";
   say: string;
+  /** 發布以後一定是這個；自動給的號碼還是預估的時候是 false。 */
+  sure: boolean;
 };
 const same = (a: string, b: string): boolean => {
   const all = new Set(urlNames(a.toLowerCase()));
@@ -38,6 +43,15 @@ export function typing(i: UrlInfo, series: string): UrlInfo {
   return { ...i, slugWhy: why, series: born.slug && !why ? { slug: born.slug, auto: "1", used: [] } : null };
 }
 export function lookAt(own: string, i: UrlInfo): UrlLook {
+  const look = pick(own, i);
+  return { ...look, sure: !i.fresh || (look.tone === "ok" && !i.center) };
+}
+/** 一筆教材自己的網址：課程網址後面加「?號碼」。order＝這張卡全部的教材，照順序；還沒發布過的接著往下編。 */
+export function lessonAt(course: string, i: UrlInfo, id: string, order: readonly string[]): { path: string; given: boolean } {
+  const no = i.nos[id];
+  return { path: `${course}?${no ?? i.last + 1 + order.filter((x) => i.nos[x] === undefined).indexOf(id)}`, given: no !== undefined };
+}
+function pick(own: string, i: UrlInfo): Omit<UrlLook, "sure"> {
   const auto = i.center?.path ?? (i.series ? `/${i.series.slug}/${i.series.auto}` : i.plain);
   if (i.slugWhy) return { main: auto, also: null, tone: "bad", say: `前段${i.slugWhy}` };
   if (!own) return { main: auto, also: null, tone: "auto", say: i.fresh ? "後面的號碼自動給，發布那一刻才確定" : "號碼是自動給的" };

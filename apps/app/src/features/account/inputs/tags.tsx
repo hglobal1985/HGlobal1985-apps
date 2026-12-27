@@ -1,4 +1,4 @@
-/** 有詞庫的欄位：下面列出大家常填的，點一下就用。可以填好幾個的（職稱、公司、興趣）打一個按「加入」。 */
+/** 有詞庫的欄位：下面列出大家常填的，點一下就用。可以填好幾個的（傳統職業、公司、興趣）打一個按「加入」。 */
 import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useApi } from "@kit/data";

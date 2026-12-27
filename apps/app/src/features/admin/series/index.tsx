@@ -8,6 +8,7 @@ import { useLayout, useTheme } from "@kit/theme";
 import { Button, Chips, EditSheet, EmptyState, ErrorView, Field, flashText, List, ListRow, SkeletonRows } from "@kit/ui";
 import type { SeriesRow } from "@shared/studio-api.ts";
 import { norm } from "@shared/text.ts";
+import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
 import { AdminScreen } from "../screen.tsx";
 import { HEADS, LIST } from "./part.ts";
 
@@ -66,9 +67,11 @@ export default function SeriesList() {
 /** 先取名字就好，其他的進去再填。 */
 function AddSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const why = useSlugWhy({ kind: "series", id: "", slug, was: "" });
   const save = async () => {
     try {
-      const { id } = await api<{ id: string }>("POST", LIST, { name: name.trim() });
+      const { id } = await api<{ id: string }>("POST", LIST, { name: name.trim(), slug: slug.trim() });
       void refresh(LIST, "/studio/options");
       flashText("系列建好了，接著放封面");
       go(`/admin/series/${id}`);
@@ -79,8 +82,10 @@ function AddSheet({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <EditSheet title="新增系列" subtitle="裡面有課程以後，才會出現在找課頁" dirty={!!name.trim()} saveLabel="建立" onSave={save} onClose={onClose}>
+    <EditSheet title="新增系列" subtitle="裡面有課程以後，才會出現在找課頁" dirty={!!name.trim()} why={why ? "網址名稱還不能用" : undefined} saveLabel="建立" onSave={save} onClose={onClose}>
       <Field label="系列名稱" value={name} onChange={setName} max={60} autoFocus placeholder="例如：U40 創業學院" />
+      <Field label="英文網址名稱（可以之後再取）" value={slug} onChange={(v) => setSlug(v.trim().toLowerCase())} max={30} paste={false} placeholder="例如：u40" />
+      <SlugBox kind="series" id="" slug={slug} was="" when="建立" />
     </EditSheet>
   );
 }

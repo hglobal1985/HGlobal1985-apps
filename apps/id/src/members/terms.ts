@@ -2,7 +2,7 @@
 import type { Ctx } from "../env.ts";
 import { inChunks, rows, type Stmt, st } from "../lib/db.ts";
 
-export const POOLS = { occupation: "行業類別", job_title: "職業/職稱", organization: "公司／單位", interests: "興趣與專長", school: "學校", dept: "科系", app_referral_friend: "哪一位朋友介紹", app_referral_line_group: "哪一個Line群組" } as const;
+export const POOLS = { occupation: "行業類別", job_title: "傳統職業", organization: "公司／單位", interests: "興趣與專長", school: "學校", dept: "科系", app_referral_friend: "哪一位朋友介紹", app_referral_line_group: "哪一個Line群組" } as const;
 export type Pool = keyof typeof POOLS;
 export const isPool = (v: unknown): v is Pool => typeof v === "string" && Object.hasOwn(POOLS, v);
 /** 照後台排的順序，不照用過幾次。 */

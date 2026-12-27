@@ -100,12 +100,12 @@ async function inBook(c: Ctx, id: string): Promise<boolean> {
   return x?.id === id && !x.registered && x.state === "ok";
 }
 
-// ───────────── 名字、獎銜職稱、問 AI ─────────────
+// ───────────── 名字、獎銜、傳統職業、問 AI ─────────────
 type Was = { id: string; name: string; rank: string; title: string; ask_off: number; names: Named[] };
 const cleanName = (v: unknown): string => clip(String(v ?? "").replace(/\s+/g, " ").trim(), SPEAKER_NAME);
 const namesOf = (c: Ctx, id: string): Promise<Named[]> => rows<Named>(c.db, "SELECT key, person_id, name FROM person_names WHERE person_id = ?", id);
 
-/** PUT /admin/speakers/:id：改名字、其他寫法、預設的獎銜職稱、要不要讓人問 AI。改名後舊的寫法留著，以前打的教材照樣對得到。 */
+/** PUT /admin/speakers/:id：改名字、其他寫法、預設的獎銜、傳統職業、要不要讓人問 AI。改名後舊的寫法留著，以前打的教材照樣對得到。 */
 export async function speakerEdit(c: Ctx): Promise<Done> {
   const [{ cat, p }, b, ranks] = await Promise.all([find(c), c.body<SpeakerEdit>(), ranksOf(c)]);
   const name = b.name === undefined ? p.name : cleanName(b.name);

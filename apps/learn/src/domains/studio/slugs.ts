@@ -13,6 +13,12 @@ import { commit } from "./bulk.ts";
 import { fillScope } from "./urls.ts";
 
 type Kind = SlugRow["kind"];
+const TAKEN = "已經有人用了，請換一個";
+/** GET /studio/slugs/why?kind=&id=&slug=：打字的時候先問有沒有人用（id 空白＝還沒建立的新系列）。 */
+export async function slugTaken(c: Ctx): Promise<{ why: string }> {
+  const used = (await c.catalog()).slugs.get(slugKey((c.q("slug") ?? "").trim()));
+  return { why: used && (used.kind !== c.q("kind") || used.id !== c.q("id")) ? TAKEN : "" };
+}
 /** 檢查並回要做的事；取的名稱不能用就直接說明。 */
 export function setSlug(b: Base, cat: Catalog, kind: Kind, id: string, slug: string): Stmt[] {
   const now = cat.slugOf.get(`${kind}:${id}`) ?? "";
@@ -21,7 +27,7 @@ export function setSlug(b: Base, cat: Catalog, kind: Kind, id: string, slug: str
   if (!SLUG.test(slug)) return fail(400, "check", "短網址要 2 到 30 個字，只能用英文、數字和「-」");
   if (isReserved(slug) || MEMBER_CODE.test(slug)) return fail(400, "check", "這個名稱網站自己要用，請換一個");
   const used = cat.slugs.get(slugKey(slug));
-  if (used && (used.kind !== kind || used.id !== id)) return fail(409, "taken", `「${slug}」已經有人用了，請換一個`);
+  if (used && (used.kind !== kind || used.id !== id)) return fail(409, "taken", `「${slug}」${TAKEN}`);
   // 只改大小寫：同一個網址，換寫法就好。
   if (now && slugKey(now) === slugKey(slug)) return [st(b.db, "UPDATE slugs SET slug = ? WHERE slug = ?", slug, now)];
   return [

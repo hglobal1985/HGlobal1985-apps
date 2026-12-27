@@ -1,4 +1,4 @@
-/** 每秒加一的數字：職稱有好幾個時輪流出現。全站同一個時鐘，一起換；切到背景、開了「減少動態效果」就停。 */
+/** 每秒加一的數字：傳統職業有好幾個時輪流出現。全站同一個時鐘，一起換；切到背景、開了「減少動態效果」就停。 */
 import { useSyncExternalStore } from "react";
 import { useReducedMotion } from "../theme/index.ts";
 

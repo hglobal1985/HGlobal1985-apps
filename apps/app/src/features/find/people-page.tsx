@@ -33,7 +33,7 @@ export default function PeoplePage() {
       onRefresh={reload}
       top={
         <>
-          <Field kind="search" value={q} onChange={setQ} placeholder="找名字、職稱、中心、獎銜" max={40} />
+          <Field kind="search" value={q} onChange={setQ} placeholder="找名字、傳統職業、中心、獎銜" max={40} />
           {chips.length ? <Chips scroll value={only} onChange={setOnly} options={[{ key: "all" as Only, label: "全部", count: all?.length }, ...chips]} /> : null}
         </>
       }
@@ -42,7 +42,7 @@ export default function PeoplePage() {
     </Screen>
   );
 }
-/** 一位：大頭照、名字、獎銜、中心、職稱、講過幾堂。 */
+/** 一位：大頭照、名字、獎銜、中心、傳統職業、講過幾堂。 */
 function Who({ p }: { p: FindPerson }) {
   const { c, sp } = useTheme();
   return (

@@ -42,7 +42,7 @@ export const VARIES = "不固定";
 const text = (key: string, group: Group, label: string, max: number, more: Partial<Field> = {}): Field => ({ key, group, label, type: "text", where: "value", max, shown: true, ...more });
 export const FIELDS: Field[] = [
   text("legal_name", "basic", "名字", 50, { where: "person", col: "legal_name", help: "請填真實姓名，大家看到的就是這個名字", fixed: true }),
-  { ...text("job_title", "basic", "職業/職稱", 50), type: "tags", items: 10, help: TAGS, where: "person", col: "titles_json", pool: "job_title" },
+  { ...text("job_title", "basic", "傳統職業", 50), type: "tags", items: 10, help: TAGS, where: "person", col: "titles_json", pool: "job_title" },
   text("motto", "basic", "座右銘", 100),
   text("bio", "basic", "自我介紹", 1000, { type: "textarea" }),
   { key: "occupation", group: "basic", label: "行業類別", type: "select", where: "value", pool: "occupation", closed: true, shown: true },

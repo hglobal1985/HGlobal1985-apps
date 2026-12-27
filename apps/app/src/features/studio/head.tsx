@@ -15,6 +15,7 @@ import { useChanges, useDesk, useDoc } from "./desk.ts";
 import { lessonDay, lessonDayText } from "./lesson-day.ts";
 import { Hint, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
+import { CourseUrl } from "./url-live.tsx";
 
 export function Cover({ onBack }: { onBack?: () => void }) {
   const desk = useDesk();
@@ -153,6 +154,7 @@ export function Title() {
         </Text>
         {can ? <Icon name="ph-pencil-simple-bold" size={19} color={c.textMuted} /> : null}
       </Press>
+      <CourseUrl />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
         {chips.map((x) => (
           <Press key={x.tab + x.icon} disabled={!can} onPress={() => desk.open.set({ on: "course", tab: x.tab })} style={{ minHeight: sz(36), maxWidth: "100%", borderRadius: 11, paddingHorizontal: sp(11), backgroundColor: x.hot ? c.dangerSoft : c.surface, flexDirection: "row", alignItems: "center", gap: 5 }}>

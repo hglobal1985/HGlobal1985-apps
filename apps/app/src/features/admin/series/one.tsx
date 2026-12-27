@@ -2,12 +2,13 @@
 import { useMemo, useState } from "react";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { Button, ErrorView, Field, flashText, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, ErrorView, Field, flashText, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
 import { ArtField } from "../../studio/art.tsx";
 import { useOptions } from "../../studio/parts.tsx";
 import { coursePic } from "../../studio/pics.ts";
+import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
 import { useAdminParams } from "../pages";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
@@ -59,14 +60,16 @@ export default function SeriesOne() {
   );
 }
 type Part = { v: SeriesDoc; set: (patch: Partial<SeriesDoc>) => void; data: SeriesEdit };
-function Look({ id, v, set }: Part & { id: string }) {
+function Look({ id, v, set, data }: Part & { id: string }) {
   const units = useOptions()?.units ?? [];
   const kept = v.name === "未分類";
+  const bad = useSlugWhy({ kind: "series", id, slug: v.slug, was: data.doc.slug });
   return (
     <>
       <FormBlock title="名稱">
         <Field label="系列名稱" value={v.name} onChange={(name) => set({ name })} max={60} disabled={kept} hint={kept ? "放還沒歸類的卡用的，不能改名。" : undefined} />
         <Field label="前台顯示的名稱" value={v.shown} onChange={(shown) => set({ shown })} max={60} placeholder={v.name} hint="空白＝用上面的名稱。" />
+        <UrlBox line path={v.slug ? `/${v.slug}` : data.path} live={v.slug === data.doc.slug} bad={bad || undefined} />
       </FormBlock>
       <FormBlock title="封面" hint="找課頁的大卡、系列頁最上面，還有裡面沒有自己封面的卡，都用這一張。">
         <ArtField id={id} place="series" art={v} now={coursePic(v, null)} name={v.shown || v.name} none="還沒有封面：找課頁會借用最新那一堂的封面。" onChange={(a) => set(a)} />
@@ -84,7 +87,8 @@ function Look({ id, v, set }: Part & { id: string }) {
         <SwitchRow label={`由${HQ}指導`} sub="打開以後，裡面每一張卡都加上；報名由總部審核" value={!!v.guidance} onChange={(on) => set({ guidance: on ? HQ : "" })} />
       </FormBlock>
       <FormBlock title="短網址">
-        <Field value={v.slug} onChange={(slug) => set({ slug: slug.trim() })} max={30} placeholder="英文、數字、-，例如 U40" hint={v.slug ? `網址是 /${v.slug}。改了以後，舊的還是打得開。` : "給一個好記的名稱，分享出去的網址會變短。"} />
+        <Field value={v.slug} onChange={(slug) => set({ slug: slug.trim() })} max={30} placeholder="英文、數字、-，例如 U40" hint={v.slug ? "改了以後，舊的還是打得開。" : "給一個好記的名稱，分享出去的網址會變短。"} />
+        <SlugBox kind="series" id={id} slug={v.slug} was={data.doc.slug} plain={data.path} when="發布" say={`裡面的卡接在後面，例如 /${v.slug}/1`} />
         <Text variant="callout" bold>
           裡面每一張卡的網址怎麼編
         </Text>

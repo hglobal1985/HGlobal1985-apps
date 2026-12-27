@@ -57,7 +57,7 @@ export async function matchPeople(b: Base, cat: Catalog, cur: StudioDoc | null, 
   };
 }
 
-/** 之後新增教材時預設帶出來的獎銜、職稱：獎銜只往上，職稱用最近填的。 */
+/** 之後新增教材時預設帶出來的獎銜、傳統職業：獎銜只往上，傳統職業用最近填的。 */
 export async function rememberTitles(b: Base, ranks: readonly RankStep[], cur: StudioDoc | null, next: StudioDoc): Promise<Stmt | null> {
   const said = new Map<string, { rank: string; title: string; on: string }>();
   const level = (code: string) => ranks.find((r) => r.code === code)?.level ?? 0;

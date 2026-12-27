@@ -7,7 +7,7 @@ import type { Follow } from "./walk/find.ts";
 /** 一張大頭照；big＝沒有裁切的整張（沒有留就是同一張）。 */
 export type FacePic = { url: string; big: string };
 export type PersonPage = {
-  /** 名片。還不是會員的人，名字、獎銜、職稱用他最近一次上台時寫的。 */
+  /** 名片。還不是會員的人，名字、獎銜、傳統職業用他最近一次上台時寫的。 */
   who: Card;
   /** 上台的人的編號；沒有上過台是 null。 */
   person: string | null;
@@ -62,7 +62,7 @@ export type SpeakerRow = {
   lessons: number;
   /** 最近一次上台。 */
   last: string | null;
-  /** 新增教材時預設帶出來的獎銜（代碼）、職稱。 */
+  /** 新增教材時預設帶出來的獎銜（代碼）、傳統職業。 */
   rank: string;
   title: string;
   /** 本人關掉了「問 AI」。 */

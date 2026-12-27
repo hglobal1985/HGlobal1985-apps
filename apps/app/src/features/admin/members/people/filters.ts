@@ -13,7 +13,7 @@ export const ONLY_CHIPS: { key: Only; label: string }[] = [
 ];
 export const LACK_CHIPS = [
   { key: "name", label: "沒填本名" }, { key: "setup", label: "基本資料沒填完" }, { key: "number", label: "沒有會員編號" }, { key: "center", label: "沒有中心" }, { key: "rank", label: "沒有獎銜" },
-  { key: "platinum", label: "沒有上手白金" }, { key: "since", label: "沒有加入年份" }, { key: "titles", label: "沒有職稱" }, { key: "avatar", label: "沒有大頭照" },
+  { key: "platinum", label: "沒有上手白金" }, { key: "since", label: "沒有加入年份" }, { key: "titles", label: "沒有傳統職業" }, { key: "avatar", label: "沒有大頭照" },
 ];
 export const ROLE_OPTIONS = ROLE_CODES.map((r) => ({ key: r, label: ROLE_LABEL[r] }));
 

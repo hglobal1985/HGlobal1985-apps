@@ -1,9 +1,9 @@
 /** 匯入：播放清單、雲端資料夾、網頁檔案，自動檢查，重複的影片。 */
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
-import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, type SyncRow, type TodayPage } from "../src/shared.ts";
+import { blankSync, type DupView, type FoundList, type StudioCourse, type SyncDone, dayIn, type SyncRow, type TodayPage } from "../src/shared.ts";
 import { asSystem } from "../src/domains/imports/system.ts";
-import { dayIn, filesIn, fileTitle } from "../src/domains/imports/read.ts";
+import { filesIn, fileTitle } from "../src/domains/imports/read.ts";
 import { centerIn, nextRun, runSync } from "../src/domains/imports/sync.ts";
 import { sameGjTitle, sameStills, sameTitle } from "../src/domains/imports/dups.ts";
 import { net } from "../src/kernel/net.ts";
@@ -111,6 +111,23 @@ test("時間到了自動檢查：寫「自動加入」、不通知、讀不到�
   for (let i = 0; i < 3; i++) await runSync(asSystem(new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5)), made.item.id).catch(() => undefined);
   const bad = await w.one("SELECT fails, last_note FROM syncs WHERE id = ?", made.item.id);
   assert.deepEqual([bad!.fails, /查詢次數用完/.test(String(bad!.last_note))], [3, true]);
+});
+
+test("課程丟進回收桶：自動檢查先停，時間留著；救回來就繼續", async () => {
+  const w = await world({ env });
+  const s = w.as("super");
+  const id = (await add(w)).body.item.id as string;
+  videos.push({ id: vid(4), title: "四月會議", on: "2026-04-05" });
+  assert.equal((await s.del("/studio/courses/c-new")).status, 200);
+  const due = "2020-01-01T00:00:00.000Z";
+  w.env.DB.raw.exec(`UPDATE syncs SET next_at = '${due}' WHERE id = '${id}'`);
+  const sql = () => String(w.one("SELECT next_at FROM syncs WHERE id = ?", id).next_at);
+  await cron(w, "imports.syncs");
+  assert.equal(sql(), due, "在回收桶裡不排、也不改時間");
+  assert.equal((await s.post("/studio/trash/c-new/back", {})).status, 200);
+  await cron(w, "imports.syncs");
+  assert.notEqual(sql(), due);
+  assert.ok(titles(await open(w, "c-new")).some((t) => t.includes("四月會議")), "救回來就接著加新的");
 });
 
 test("雲端資料夾、網頁檔案：存成連結、照規則取名；拿掉設定可以連教材一起刪、可以復原", async () => {
