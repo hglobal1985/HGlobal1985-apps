@@ -13,6 +13,7 @@ import type { Tile } from "@shared/walk/tile.ts";
 import { followFinger } from "./finger";
 import { useMenu, type PeekAt } from "./menu-context.ts";
 import { rowUnder } from "./menu-shape.ts";
+import { StarFace } from "./star.tsx";
 import { hrefOf, insideUrl } from "./tile.tsx";
 
 const MOST = 3;
@@ -71,8 +72,8 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
       <Press squeeze="none" sound={false} label="關閉" tabIndex={-1} onPress={onClose} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.dim, opacity: 0.6, ...({ cursor: "default" } as object) }} />
       <View {...({ dataSet: { in: "pop", hold: "" } } as object)} style={[{ width: wide, marginHorizontal: "auto", marginVertical: "auto", gap: sp(8), paddingBottom: l.side ? 0 : 40 }, through]}>
         {cover > 90 ? (
-          <Press squeeze="row" href={hrefOf(t)} onPress={onClose} label={`打開「${t.title}」`} style={{ height: cover, width: (cover * 16) / 9, alignSelf: "center", borderRadius: radius.lg, boxShadow: shadow.lift }}>
-            <Cover pic={t.pic} title={t.title} tint={t.tint} w={(cover * 16) / 9} radius={radius.lg} logo={t.logo} eager />
+          <Press squeeze="row" href={hrefOf(t)} onPress={onClose} label={`打開「${t.title}」`} style={{ height: cover, width: t.who ? cover : (cover * 16) / 9, alignSelf: "center", borderRadius: t.who ? cover : radius.lg, boxShadow: shadow.lift }}>
+            {t.who ? <StarFace name={t.title} pic={t.pic} who={t.who} size={cover} /> : <Cover pic={t.pic} title={t.title} tint={t.tint} w={(cover * 16) / 9} radius={radius.lg} logo={t.logo} eager />}
           </Press>
         ) : null}
         <Text fixed bold center lines={2} style={{ color: c.textOnAccent, fontSize: Math.min(fs(18), 30), lineHeight: Math.min(fs(18), 30) * 1.25 }}>

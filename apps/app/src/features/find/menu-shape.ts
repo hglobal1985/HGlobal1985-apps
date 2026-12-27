@@ -27,7 +27,7 @@ export type Shape = {
   /** 第一個畫面：每一區一排封面。 */
   over: { n: number; w: number; h: number; gap: number; pad: number; total: number };
   /** 往下滑以後，每一區的格子。name＝名稱一行多高；down＝上下兩排隔多少；one＝這個名稱一行放得下。 */
-  cell: { cols: number; w: number; cover: number; name: number; size: number; note: number; gap: number; down: number; pad: number; one: (title: string) => boolean };
+  cell: { cols: number; w: number; cover: number; /** 寰宇明星的圓形大頭照多大。 */ face: number; name: number; size: number; note: number; gap: number; down: number; pad: number; one: (title: string) => boolean };
   /** 章名多高。 */
   head: number;
 };
@@ -78,7 +78,7 @@ export function shapeOf(r: Room, titles: readonly string[]): Shape {
     pane,
     view: r.height,
     over: { n: many, w: cw, h: Math.min(tall, cw * STAND), gap, pad, total },
-    cell: { cols, w: cell, cover: Math.round((cell * 9) / 16), name: Math.ceil(size * 1.25), size, note: Math.ceil(r.fs(13) * 1.35), gap: cgap, down: r.large ? 12 : 8, pad: cpad, one: (title) => r.em(title) * size <= cell - 4 },
+    cell: { cols, w: cell, cover: Math.round((cell * 9) / 16), face: Math.round(Math.min(cell * 0.8, r.sz(r.large ? 140 : 124))), name: Math.ceil(size * 1.25), size, note: Math.ceil(r.fs(13) * 1.35), gap: cgap, down: r.large ? 12 : 8, pad: cpad, one: (title) => r.em(title) * size <= cell - 4 },
     head: Math.max(52, r.sz(r.big ? 46 : 52)),
   };
 }
@@ -92,9 +92,14 @@ export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;
 export const hasNote = (t: MenuTile): boolean => !!(t.note || t.followed || t.follows || t.views);
 /** 封面和名稱隔幾點。 */
 export const UNDER = 5;
+/** 獎章比大頭照低一點點，下面多留這幾點才不會壓到名字。 */
+export const HANG = 8;
+/** 這一區的封面多高：人物是圓形的大頭照，比橫的封面高。 */
+export const coverOf = (s: Shape, tiles: readonly MenuTile[]): number => (tiles[0]?.kind === "person" ? s.cell.face + HANG : s.cell.cover);
 /** 這一區每一排從哪裡開始（最後一個是整塊多高）。一排裡的名稱都只有一行、都沒有小字，就不留那幾行的空位，上下才會緊密。 */
 export function rowTops(s: Shape, tiles: readonly MenuTile[]): number[] {
-  const { cols, cover, name, note, down, one } = s.cell;
+  const { cols, name, note, down, one } = s.cell;
+  const cover = coverOf(s, tiles);
   const tops = [0];
   for (let i = 0; i < tiles.length; i += cols) {
     const row = tiles.slice(i, i + cols);
@@ -131,9 +136,9 @@ function dice(text: string): number {
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
 }
-/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。 */
+/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。創辦人永遠第一個（杜杜龍 2026-12-27）。 */
 export function mixed(tiles: readonly MenuTile[], n: number, seed: number): MenuTile[] {
-  const at = new Map(tiles.map((t) => [t, dice(`${seed}:${t.kind}:${t.id}`) + (t.pic ? 0 : 1)]));
+  const at = new Map(tiles.map((t) => [t, dice(`${seed}:${t.kind}:${t.id}`) + (t.who?.first ? -2 : t.pic ? 0 : 1)]));
   return [...tiles].sort((a, b) => at.get(a)! - at.get(b)!).slice(0, n);
 }
 /** 一區的最後這一段，標籤開始往下一區走。 */

@@ -7,11 +7,13 @@ import type { Course } from "../catalog/index.ts";
 import { tagTiles } from "../depot/menu.ts";
 import { newestFiles } from "../locker/feed.ts";
 import { recipesOn } from "../recipes/data.ts";
-import { starsOf } from "./people.ts";
+import { starSays, starsOf } from "./people.ts";
 
-/** 可以一直加的那幾區（食譜、寰宇明星、LINE頻道）最多先放幾格；全部的在它自己的頁面。 */
+/** 可以一直加的那幾區（食譜、LINE頻道）最多先放幾格；全部的在它自己的頁面。 */
 const MOST = 60;
 const CLOUD = 24;
+/** 寰宇明星每次進來順序都隨機（在手機上排），所以要整份給，獎銜低的才輪得到。 */
+const STARS = 400;
 
 /** 大卡（課程、品牌、中心）→ 找課的一格。 */
 export const toMenu = ({ minutes: _, ...t }: BigTile): MenuTile => ({ ...t, note: t.kind === "course" ? (t.on ? dayText(t.on) : t.lessons ? `${t.lessons} 個教材` : "") : t.courses ? `${t.courses} 門課` : t.lessons ? `${t.lessons} 個教材` : "" });
@@ -50,11 +52,11 @@ export const cloudMenu = (c: Ctx): Promise<MenuTile[]> =>
       return t ? [{ kind: "file", id: t.id, path: t.path, title: t.title, pic: t.pic, logo: false, tint: t.tint, on: t.on, note: t.sub }] : [];
     });
   });
-/** 寰宇明星：上台分享過的寰宇夥伴，照片當封面、下面寫獎銜。照片是方的，放進橫的封面從上面一點開始看，臉才不會被切掉。 */
+/** 寰宇明星：上台分享過的寰宇夥伴，圓形的照片、疊獎章，下面寫傳統職業（杜杜龍 2026-12-27：獎銜不寫字）。 */
 /** mine＝我訂閱了哪些（「種類:編號」）。 */
 export const peopleMenu = (c: Ctx, mine: ReadonlySet<string>): Promise<MenuTile[]> =>
   soon(c, "寰宇明星", async () =>
-    (await starsOf(c)).filter((x) => x.ours).slice(0, MOST).map((x) => ({ kind: "person", id: x.p.id, path: x.path, title: x.says.name, pic: x.pic ? { src: x.pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", on: null, note: x.says.rankName ?? "", followed: !!x.card && mine.has(`channel:${x.card.id}`) })),
+    (await starsOf(c)).filter((x) => x.ours).slice(0, STARS).map((x) => ({ kind: "person", id: x.p.id, path: x.path, title: x.says.name, pic: x.pic ? { src: x.pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", on: null, note: x.says.titles.join("、"), who: starSays(x), followed: !!x.card && mine.has(`channel:${x.card.id}`) })),
   );
 
 /** 新的在前；同一天的照課程編號。 */

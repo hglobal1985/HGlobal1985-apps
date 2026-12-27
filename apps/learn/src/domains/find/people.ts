@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { type Card, type FindPerson, inOurSystem, isListed } from "../../shared.ts";
+import { type Card, type FindPerson, inOurSystem, isListed, type StarSays } from "../../shared.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { saidAloud } from "../ask/target.ts";
 import type { CourseGate, Lesson, Person } from "../catalog/index.ts";
@@ -32,6 +32,9 @@ export async function starsOf(c: Ctx): Promise<Star[]> {
   });
   return out.sort((a, b) => Number(b.ours) - Number(a.ours) || b.says.rankLevel - a.says.rankLevel || b.n - a.n || a.says.name.localeCompare(b.says.name, "zh-Hant"));
 }
+
+/** 找課的格子和打開以後都用這一份：獎章、傳統職業、是不是創辦人。 */
+export const starSays = ({ card, says }: Pick<Star, "card" | "says">): StarSays => ({ badge: says.badge, rank: says.rankName ?? "", jobs: says.titles, ...(card?.founder ? { first: true as const } : {}) });
 
 /** GET /find/people */
 export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {

@@ -2,7 +2,7 @@
  * 問的是誰、哪一支、哪一堂；AI 可以讀哪幾筆。只讀「提問的人自己看得到、而且整段都有逐字稿」的。
  * 問人的時候，私密連結的課不算：不可以因為有人知道連結，就在別的地方被引用出來。
  */
-import { type AiUse, type AskFace, type AskKind, isListed, isSuper } from "../../shared.ts";
+import { type AiUse, type AskFace, type AskKind, isListed, isSuper, type StarAsk } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
@@ -45,6 +45,14 @@ export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly
   const open = onePerPlay(whole.filter((l) => g.lesson(l).open));
   const plays = new Set(open.map((l) => l.play));
   return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.fits(l.course) && g.lesson(l).see)).length };
+}
+/** 找課的寰宇明星「問 AI」那顆按鈕：現在能不能問、為什麼；本人關掉的，別人看不到。 */
+export async function askStar(c: Ctx, g: CourseGate, who: readonly Person[]): Promise<StarAsk | null> {
+  const me = c.viewer;
+  const id = who[0]!.id;
+  if (who.some((x) => x.askOff)) return me && (isSuper(me) || who.some((x) => x.member === me.id)) ? { id, why: "現在關著，到個人頁可以打開" } : null;
+  const { open, more } = saidAloud(g, await readySet(c), who);
+  return { id, why: open.length ? "" : more ? `有 ${more} 場分享你還不能看，可以看以後就能問` : "還沒有逐字稿，所以還不能問" };
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
 export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && !!readsAs(extFor(f.name, f.contentType)));
