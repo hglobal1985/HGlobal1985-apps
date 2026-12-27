@@ -6,8 +6,13 @@
 /** 一句話：第幾秒到第幾秒（影片原始的秒數）、說了什麼（帶標點）、屬於第幾分鐘那一段（改錯字要帶回來）。 */
 export type SpeechLine = [from: number, to: number, text: string, part: number];
 
-export const SPEECH_STATE = { none: "還沒做", queued: "排隊中", work: "正在轉", wait: "等明天的額度", done: "完成", failed: "沒做成功", stopped: "先停下來了" } as const;
+/** none（還沒做）、sound（YouTube 影片還沒拿到聲音）只拿來顯示，資料表裡不會有這兩個字。 */
+export const SPEECH_STATE = { none: "還沒做", queued: "排隊中", sound: "等聲音", work: "正在轉", wait: "等明天的額度", done: "完成", failed: "沒做成", stopped: "先停下來" } as const;
 export type SpeechState = keyof typeof SPEECH_STATE;
+/** 還會自己往下做的那幾種（排隊、等聲音、正在轉、等額度）。 */
+export const speechBusy = (s: SpeechState | undefined): boolean => s === "queued" || s === "sound" || s === "work" || s === "wait";
+/** 沒做成的原因是 Mux 的金鑰：畫面看到這一句，就把「去哪裡改」一步一步寫出來。 */
+export const MUX_KEY_NOTE = "Mux 的金鑰沒有寫入權限，不能請它準備聲音檔";
 
 export type Speech = {
   /** 空白＝這一筆不能做逐字稿（沒有聲音、乾淨世界）。 */
@@ -145,10 +150,12 @@ export type SpeechBoard = {
   polish: { left: number; usd: number; cap: number; why: string };
   /** 停下來的原因：用量保全、額度用完、總開關關著。空白＝正常。 */
   held: string;
+  /** 另外一條：先把 YouTube 的聲音拿好，和 AI 額度、總開關都沒有關係。 */
+  pull: YtPull;
 };
 export type SpeechGrant = { id: string; files: number; minutes: number; usd: number; usedUsd: number; until: string };
-/** 「需付費」第一步：這幾支最多要多少錢。 */
-export type SpeechQuote = { id: string; files: number; minutes: number; usd: number; /** 已經做好、不用再付的。 */ skip: number };
+/** 「付費馬上轉」第一步：這幾支最多要多少錢。 */
+export type SpeechQuote = { id: string; files: number; minutes: number; usd: number; /** 已經做好、不用再付的。 */ skip: number; /** 還沒拿到聲音、這次不算的 YouTube 影片。 */ mute: number };
 /** 一組（系列、中心）或一門課：幾支影片、做好幾支。 */
 export type SpeechGroup = { id: string; title: string; sub: string; path: string; n: number; done: number; busy: number; failed: number; minutes: number };
 /** 後台看一支的內容：原本的字和校過、改過的字。 */
@@ -210,4 +217,30 @@ export type YtWayState = {
   missing: string;
 };
 export type YtTry = { id: string; video: string; title: string; way: YtWay; ok: boolean; note: string; seconds: number; bytes: number; at: string };
-export type YtBoard = { ways: YtWayState[]; tries: YtTry[]; /** 存著的聲音檔：幾支、多大（永遠不刪）。 */ kept: { n: number; bytes: number } };
+/** 「先把聲音拿好」做到哪裡：課程用到的 YouTube 影片，一支一支先存成聲音檔。 */
+export type YtPull = {
+  /** 已經有聲音的、一共要拿的（課程用到的 YouTube 影片，回收桶不算）。 */
+  have: number;
+  all: number;
+  /** 正在拿哪一支、做到哪一步。 */
+  now: { title: string; stage: string } | null;
+  /** 今天還能拿幾次；null＝「先拿好」關著，不用說。 */
+  left: number | null;
+  /** 照現在的次數，一天大約拿幾支、還要幾天；0＝算不出來。 */
+  perDay: number;
+  days: number;
+  /** 現在為什麼沒有在拿；空白＝正常。 */
+  held: string;
+  /** 剛剛沒拿到、時間到會自己再試的；試滿了、要人看的。 */
+  later: number;
+  bad: number;
+};
+export type YtBad = { video: string; title: string; path: string; note: string; tries: number; at: string };
+export type YtBoard = {
+  pull: YtPull;
+  bad: YtBad[];
+  ways: YtWayState[];
+  tries: YtTry[];
+  /** 存著的聲音檔：幾支、多大（永遠不刪）；allBytes＝照平均大小估，全部拿完一共多大。 */
+  kept: { n: number; bytes: number; allBytes: number };
+};

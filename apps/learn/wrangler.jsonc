@@ -51,11 +51,11 @@
   "vars": { "EMAIL_FROM": "noreply@learn.hglobal1985.com", "CF_ZONE_ID": "1c9558ed07ec981a87ff0f9a005ec9c4", "LINE_BOT_ID": "@113kwmli" },
   // 每分鐘醒一次；哪一件該做由程式自己看時間（kernel/cron.ts）。
   "triggers": { "crons": ["* * * * *"] },
-  // 背景工作：重的一次兩件，通知推播一次十件。失敗重試由程式自己記次數（kernel/jobs.ts），佇列不重送。
+  // 背景工作：重的一次三件（拿聲音、轉文字可以同時做，還留一個給別的工作），通知推播一次十件。失敗重試由程式自己記次數（kernel/jobs.ts），佇列不重送。
   "queues": {
     "producers": [{ "binding": "JOBS", "queue": "learn-jobs" }, { "binding": "PUSH_JOBS", "queue": "learn-push" }],
     "consumers": [
-      { "queue": "learn-jobs", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 0, "max_concurrency": 2 },
+      { "queue": "learn-jobs", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 0, "max_concurrency": 3 },
       { "queue": "learn-push", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 0, "max_concurrency": 10 }
     ]
   },

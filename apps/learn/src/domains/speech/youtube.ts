@@ -1,7 +1,7 @@
 /**
- * 拿到一支 YouTube 影片的聲音：以前存過就直接用（永遠不刪，和影片編號綁在一起），沒有才請外面的服務做。
+ * 怎麼拿到一支 YouTube 影片的聲音：請外面的服務做，存起來永遠不刪（和影片編號綁在一起）。
  * 三款接力：繁星捕手 → YouTube MP3 → 第三款；一款不行就換下一款，每一次都記在 yt_audio_log。
- * 全部都在休息時丟 Later，等到恢復再做，不算這支影片失敗。
+ * 什麼時候拿、先拿哪一支、拿不到幾次才算了，都在 pulls.ts；轉文字、聽課模式只用這裡存好的，不會自己去拿。
  */
 import { YT_WAYS, type YtWay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -11,9 +11,9 @@ import { net } from "../../kernel/net.ts";
 import { bump } from "../../kernel/versions.ts";
 import { pour } from "../files/blobs.ts";
 import { CatchError, auth, catchVideo, clock } from "../locker/catcher.ts";
-import { Later, type Say } from "./audio.ts";
+import type { Say } from "./audio.ts";
 import { rawGet } from "./raw-http.ts";
-import { NO_KEY, noteLimits, rest, resting, usable, wayBad, wayBlocked, wayOk, waysNow } from "./yt-ways.ts";
+import { NO_KEY, book, noteLimits, rest, resting, usable, wayBad, wayBlocked, wayOk, waysNow } from "./yt-ways.ts";
 
 const MP36 = "youtube-mp36.p.rapidapi.com";
 const GAPI = "youtube-downloader-video-mp3-one-ready-file.p.rapidapi.com";
@@ -50,6 +50,7 @@ async function rapid(b: Base, way: YtWay, host: string, path: string, ms: number
   });
   const text = await res.text().catch(() => "");
   await noteLimits(b, way, res);
+  // 被擋下來的（次數用完、金鑰不對）不算用掉；其他只要它有回答，就算用掉一次。
   if (res.status === 429) throw new WayFail("full", "這款服務的免費次數用完了");
   if (res.status === 401 || (res.status === 403 && /subscribe|key/i.test(text))) throw new WayFail("key", `${NO_KEY}（${res.status}）`);
   return { res, text };
@@ -93,13 +94,13 @@ async function askMp36(b: Base, video: string): Promise<Link> {
       if (!j.link || !/^https?:\/\//.test(j.link)) throw new WayFail("service", "對方說做好了，但沒有給下載網址", calls);
       return { url: j.link, calls, headers: await named(b, j.link), tries: 5 };
     }
-    throw new WayFail(res.status >= 500 ? "service" : "video", `這支影片沒辦法取得聲音（${res.status}：${oneLine(String(j.msg ?? j.message ?? text), 120)}）`);
+    throw new WayFail(res.status >= 500 ? "service" : "video", `這支影片沒辦法取得聲音（${res.status}：${oneLine(String(j.msg ?? j.message ?? text), 120)}）`, 1);
   }
-  throw new WayFail("video", "等了兩分鐘對方還沒把聲音準備好");
+  throw new WayFail("video", "等了兩分鐘對方還沒把聲音準備好", 1);
 }
 async function askGapi(b: Base, video: string): Promise<Link> {
   const { res, text } = await rapid(b, "gapi", GAPI, `/youtube?url=${encodeURIComponent(`https://youtu.be/${video}`)}&format=mp3`, 120_000);
-  if (res.status === 404) throw new WayFail("video", "這支影片是私人、已刪除或有年齡限制（404）");
+  if (res.status === 404) throw new WayFail("video", "這支影片是私人、已刪除或有年齡限制（404）", 1);
   let media: { type?: unknown; url?: unknown }[] = [];
   try {
     media = (JSON.parse(text) as { media?: typeof media } | null)?.media ?? [];
@@ -108,7 +109,7 @@ async function askGapi(b: Base, video: string): Promise<Link> {
   }
   const url = res.ok && Array.isArray(media) ? media.find((m) => m?.type === "audio" && typeof m.url === "string" && m.url.startsWith("https://"))?.url : null;
   if (typeof url === "string") return { url, calls: 1, headers: BROWSER, tries: 1 };
-  throw new WayFail(res.status === 400 ? "video" : "service", `這支影片沒辦法取得聲音（${res.status}：${oneLine(text, 120)}）`);
+  throw new WayFail(res.status === 400 ? "video" : "service", `這支影片沒辦法取得聲音（${res.status}：${oneLine(text, 120)}）`, 1);
 }
 async function askCatcher(b: Base, video: string): Promise<Link> {
   try {
@@ -150,13 +151,13 @@ function limited(body: ReadableStream<Uint8Array>, end: number): ReadableStream<
 }
 const notSound = /text\/html|application\/json/;
 /** 連下載網址：對方常常要一點時間才把檔案準備好（先回 502、404、網頁），所以多試幾次。 */
-async function openLink(l: Link): Promise<ReadableStream<Uint8Array>> {
-  const end = Date.now() + FIRST_MS;
+async function openLink(l: Link, stop: number): Promise<ReadableStream<Uint8Array>> {
+  const end = Math.min(stop, Date.now() + FIRST_MS);
   let last = "";
   for (let i = 0; i <= l.tries && Date.now() < end; i++) {
     if (i) await clock.sleep(2000);
     try {
-      const res = await within(net.fetch(l.url, { headers: l.headers, redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_MS) }), end - Date.now());
+      const res = await within(net.fetch(l.url, { headers: l.headers, redirect: "follow", signal: AbortSignal.timeout(Math.max(1000, stop - Date.now())) }), end - Date.now());
       const type = res.headers.get("content-type") ?? "";
       if (res.ok && res.body && !notSound.test(type)) return res.body as ReadableStream<Uint8Array>;
       const said = oneLine(await res.text().catch(() => ""), 160);
@@ -174,38 +175,43 @@ async function openLink(l: Link): Promise<ReadableStream<Uint8Array>> {
 }
 /** 真的是 MP3 或 M4A 才收：對方有時給的是網頁。 */
 export const isSoundHead = (h: Uint8Array): boolean => (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) || (h[0] === 0xff && ((h[1] ?? 0) & 0xe0) === 0xe0) || (h[4] === 0x66 && h[5] === 0x74 && h[6] === 0x79 && h[7] === 0x70);
-async function download(b: Base, l: Link, key: string): Promise<number> {
-  const end = Date.now() + DOWNLOAD_MS;
-  const size = await pour(b, key, limited(await openLink(l), end), "audio/mpeg", MAX);
+async function download(b: Base, l: Link, key: string, until: number): Promise<number> {
+  const end = Math.min(until, Date.now() + DOWNLOAD_MS);
+  const size = await pour(b, key, limited(await openLink(l, end), end), "audio/mpeg", MAX);
   const h = await b.env.MEDIA.get(key, { range: { offset: 0, length: 12 } });
   if (h && isSoundHead(new Uint8Array(await new Response(h.body as ReadableStream).arrayBuffer()))) return size;
   await b.env.MEDIA.delete(key);
   throw new Error(`下載到的檔案不是聲音檔（${Math.round(size / 1024)} KB）`);
 }
 
-const log = (b: Base, video: string, way: YtWay, o: { ok: boolean; note: string; ms: number; calls: number; bytes?: number }): Promise<number> =>
-  run(b.db, "INSERT INTO yt_audio_log (video, way, ok, note, ms, calls, bytes, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", video, way, o.ok ? 1 : 0, o.note.replace(/(https?:\/\/\S{60})\S*/g, "$1…").slice(0, 300), o.ms, o.calls, o.bytes ?? 0, new Date().toISOString());
-/** 用這一款拿一次。拿不到丟 WayFail，該休息的已經讓它休息了。 */
-async function tryWay(b: Base, way: YtWay, video: string, key: string, say: Say): Promise<number> {
+/** 做完了：把先記的那一筆改成真正的結果。 */
+const settle = (b: Base, id: number, o: { ok: boolean; note: string; ms: number; calls: number; bytes?: number }): Promise<number> =>
+  run(b.db, "UPDATE yt_audio_log SET ok = ?2, note = ?3, ms = ?4, calls = ?5, bytes = ?6 WHERE id = ?1", id, o.ok ? 1 : 0, o.note.replace(/(https?:\/\/\S{60})\S*/g, "$1…").slice(0, 300), Math.max(1, o.ms), o.calls, o.bytes ?? 0);
+/** 用這一款拿一次。拿不到丟 WayFail，該休息的已經讓它休息了。until＝做到什麼時候一定要停（工作的時間到了會被關掉）。 */
+async function tryWay(b: Base, way: YtWay, video: string, key: string, say: Say, until: number): Promise<number> {
   const t0 = Date.now();
   // 第三款的下載網址大約一分鐘就過期：下載失敗可以重新要一次（再扣一次）；已經花很久的就不要了。
+  let first: WayFail | null = null;
   for (let again = way === "gapi"; ; again = false) {
+    const id = await book(b, way, video);
+    if (id === null) throw first ?? new WayFail("full", "次數用完了");
     let calls = 0;
     try {
       await say(`請「${YT_WAYS[way]}」準備聲音`);
       const link = await ASK[way](b, video);
       calls = link.calls;
       await say("下載聲音檔");
-      const bytes = await download(b, link, key);
-      await log(b, video, way, { ok: true, note: "", ms: Date.now() - t0, calls, bytes });
+      const bytes = await download(b, link, key, until);
+      await settle(b, id, { ok: true, note: "", ms: Date.now() - t0, calls, bytes });
       await wayOk(b, way);
       return bytes;
     } catch (e) {
       const message = e instanceof HttpError || e instanceof Error ? e.message : "下載途中斷線";
       // 等太久＝這支影片對這一款太長，不是它壞掉。
       const why: Why = e instanceof WayFail ? e.why : message === SLOW ? "video" : "service";
-      await log(b, video, way, { ok: false, note: message, ms: Date.now() - t0, calls: e instanceof WayFail ? e.calls : calls });
+      await settle(b, id, { ok: false, note: message, ms: Date.now() - t0, calls: e instanceof WayFail ? e.calls : calls });
       if (why === "service" && calls && again && Date.now() - t0 < 180_000) {
+        first = new WayFail(why, message);
         await clock.sleep(5000);
         continue;
       }
@@ -232,13 +238,13 @@ export async function soundFiles(b: Base): Promise<ReadonlyMap<string, string>> 
 }
 const soundMaps = new WeakMap<object, ReadonlyMap<string, string>>();
 /** 後台「測試」：指定用哪一款拿一次，真的會用掉一次。拿到就存起來，以後轉文字直接用。 */
-export async function testWay(b: Base, way: YtWay, video: string): Promise<{ ok: boolean; note: string }> {
+export async function testWay(b: Base, way: YtWay, video: string, until: number): Promise<{ ok: boolean; note: string }> {
   const key = keepKey(video);
   try {
     // 已經存過的不蓋掉：測試的那一份放在暫存的位置，試完就刪。
     const had = await keptAudio(b, video);
     const to = had ? `tr-audio/test-${video}.mp3` : key;
-    const bytes = await tryWay(b, way, video, to, async () => undefined);
+    const bytes = await tryWay(b, way, video, to, async () => undefined, until);
     if (had) await b.env.MEDIA.delete(to);
     else await keep(b, video, key, bytes, way);
     return { ok: true, note: `拿到了，${(bytes / 1_048_576).toFixed(1)} MB` };
@@ -246,8 +252,19 @@ export async function testWay(b: Base, way: YtWay, video: string): Promise<{ ok:
     return { ok: false, note: e instanceof Error ? e.message : "沒有拿到" };
   }
 }
-const keep = (b: Base, video: string, key: string, bytes: number, way: string): Promise<number[]> =>
-  write(b.db, [st(b.db, "INSERT OR REPLACE INTO yt_audio (video, audio_key, bytes, way, created_at) VALUES (?, ?, ?, ?, ?)", video, key, bytes, way, new Date().toISOString()), bump(b.db, "speech")]);
+/**
+ * 存好了：聽課模式、縮小播放馬上用得到；正在等這支聲音的逐字稿馬上可以轉（以前拿不到才算沒做成的也接著做）。
+ * 人按過「先停下來」的不動。
+ */
+const keep = (b: Base, video: string, key: string, bytes: number, way: string): Promise<number[]> => {
+  const now = new Date().toISOString();
+  return write(b.db, [
+    st(b.db, "INSERT OR REPLACE INTO yt_audio (video, audio_key, bytes, way, created_at) VALUES (?, ?, ?, ?, ?)", video, key, bytes, way, now),
+    st(b.db, "DELETE FROM yt_pulls WHERE video = ?", video),
+    st(b.db, "UPDATE transcripts SET state = 'queued', wake_at = '', held_until = '', stage = '', note = '', tries = 0, updated_at = ?2 WHERE src = ?1 AND (state IN ('queued', 'wait') OR (state = 'work' AND held_until < ?2) OR (state = 'failed' AND have_json = '[]'))", `yt:${video}`, now),
+    bump(b.db, "speech"),
+  ]);
+};
 /** 三款都拿不到的影片：總部在手機、電腦上選原始影片，只上傳聲音；從那一份複製過來，永遠留著。 */
 export async function keepUploaded(b: Base, video: string, from: string): Promise<void> {
   const o = await b.env.MEDIA.get(from);
@@ -256,33 +273,36 @@ export async function keepUploaded(b: Base, video: string, from: string): Promis
   const key = keepKey(video);
   await keep(b, video, key, await pour(b, key, o.body as ReadableStream<Uint8Array>, "audio/mpeg", MAX), "upload");
 }
-/** 拿到這支影片的聲音，回它在檔案桶裡的位置。 */
-export async function pullYoutube(b: Base, video: string, say: Say): Promise<string> {
-  const had = await keptAudio(b, video);
-  if (had) return had;
-  if (!(await b.settings("ytAudio")).on) throw new Later(6 * 3600, "「YouTube 聲音」現在關著");
-  const ways = await waysNow(b);
-  const nap = resting(ways);
-  if (nap) throw new Later(Math.max(60, (nap.until - Date.now()) / 1000), nap.why);
+/** 記著有、檔案卻不見了：把紀錄拿掉，之後會重新去拿一次。 */
+export const forgetAudio = (b: Base, video: string): Promise<number[]> => write(b.db, [st(b.db, "DELETE FROM yt_audio WHERE video = ?", video), bump(b.db, "speech")]);
+
+/** wait 有數字＝服務在休息，不是這支影片的錯，幾秒後再來；blamed＝是這支影片的問題（私人、已刪除、太長），多試也沒用。 */
+export type Fetched = { got: true } | { got: false; why: string; wait: number | null; blamed: boolean };
+/** 去拿一支：一款不行就換下一款。 */
+export async function fetchSound(b: Base, video: string, say: Say, until: number): Promise<Fetched> {
   const key = keepKey(video);
-  let [message, blamed] = ["", false];
-  for (const { way, restUntil } of usable(ways)) {
-    if (restUntil) continue;
+  let [message, blamed, count] = ["", false, false];
+  for (const { way, restUntil } of usable(await waysNow(b))) {
+    // 剩不到兩分鐘就不換下一款了：一定拿不完，白白用掉一次。
+    if (restUntil || until - Date.now() < 120_000) continue;
     try {
-      const bytes = await tryWay(b, way, video, key, say);
+      const bytes = await tryWay(b, way, video, key, say, until);
       await keep(b, video, key, bytes, way);
-      return key;
+      return { got: true };
     } catch (e) {
       if (!(e instanceof WayFail)) throw e;
       message = e.message;
       blamed ||= e.why === "video";
+      // 次數用完、金鑰不對不是真的試過；影片拿不到、對方出錯才算試了一次。
+      count ||= e.why === "video" || e.why === "service";
     }
   }
   const after = await waysNow(b);
+  const secTo = (at: number): number => Math.max(60, Math.ceil((at - Date.now()) / 1000));
   // 首選的捕手在休息、還沒真的看過這支影片：備用的拿不到（長影片常常這樣）不算它失敗，等捕手恢復再做。
   const main = usable(after).find((x) => x.way === "catcher" && x.restUntil && x.why !== NO_KEY);
-  if (main) throw new Later(Math.max(60, (Date.parse(main.restUntil) - Date.now()) / 1000), `等「${YT_WAYS.catcher}」恢復再做（${main.why}）`);
-  const all = blamed ? null : resting(after);
-  if (all) throw new Later(Math.max(60, (all.until - Date.now()) / 1000), all.why);
-  throw new Error(message || "目前沒有可以用的服務");
+  if (main) return { got: false, why: `等「${YT_WAYS.catcher}」恢復再做（${main.why}）`, wait: secTo(Date.parse(main.restUntil)), blamed: false };
+  if (count) return { got: false, why: message, wait: null, blamed };
+  const all = resting(after);
+  return { got: false, why: all?.why ?? message, wait: all ? secTo(all.until) : 60, blamed };
 }

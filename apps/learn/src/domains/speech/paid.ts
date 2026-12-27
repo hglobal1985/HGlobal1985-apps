@@ -1,5 +1,5 @@
 /**
- * 「需付費」：每天的免費額度用完以後，杜杜龍看過最高金額、同意了才會用錢接著轉。
+ * 「付費馬上轉」：每天的免費額度用完以後，杜杜龍看過最高金額、同意了才會用錢接著轉。
  * 兩步：先報價（這幾支最多要多少），十五分鐘內同一個人帶著同一個金額按同意；同意後 24 小時內有效，用到上限就停。
  */
 import { type SpeechGrant, type SpeechQuote, aiModel, neuronsUsd } from "../../shared.ts";
@@ -15,6 +15,7 @@ import { chosen, minutesOf } from "./pick.ts";
 import { countHave, lessonsBySrc } from "./src.ts";
 import { type Row, haveOf } from "./store.ts";
 import { queueSpeech } from "./work.ts";
+import { soundFiles } from "./youtube.ts";
 
 const ACCEPT_MS = 15 * 60_000;
 const LIVE_MS = 24 * 3600_000;
@@ -41,8 +42,12 @@ export async function quote(c: Ctx): Promise<SpeechQuote> {
   ]);
   const by = new Map(had.map((r) => [r.src, r]));
   const using = lessonsBySrc(cat);
-  const todo = list.filter((src) => by.get(src)?.state !== "done");
-  if (!todo.length) return fail(400, "done", "這幾支都已經轉好了，不用付費");
+  const left = list.filter((src) => by.get(src)?.state !== "done");
+  if (!left.length) return fail(400, "done", "這幾支都已經轉好了，不用付費");
+  // 還沒拿到聲音的 YouTube 影片不報：沒有聲音就不能轉，花錢也不會比較快。
+  const sounds = await soundFiles(c);
+  const todo = left.filter((src) => !src.startsWith("yt:") || sounds.has(src.slice(3)));
+  if (!todo.length) return fail(400, "mute", "還沒拿到這幾支影片的聲音，花錢也不會比較快；拿到聲音就會自動開始轉");
   const minutes = todo.reduce((n, src) => n + Math.max(1, minutesOf(using.get(src), by.get(src)) - countHave(haveOf(by.get(src) ?? null))), 0);
   // 影片長度是估的，多留一成；真的用多少才算多少，用不完的不會扣。
   const neurons = Math.ceil(minutes * 1.1 * (aiModel(model)?.neurons?.minute ?? 47));
@@ -57,7 +62,7 @@ export async function quote(c: Ctx): Promise<SpeechQuote> {
     st(c.db, "INSERT INTO ai_grants (id, by_id, status, files, minutes, max_neurons, created_at) VALUES (?, ?, 'quoted', ?, ?, ?, ?)", id, c.me.id, todo.length, minutes, neurons, c.now),
     st(c.db, "INSERT INTO ai_grant_items (item, grant_id) SELECT value, ?2 FROM json_each(?1)", JSON.stringify(todo.map((src) => itemOf(src))), id),
   ]);
-  return { id, files: todo.length, minutes, usd, skip: list.length - todo.length };
+  return { id, files: todo.length, minutes, usd, skip: list.length - left.length, mute: left.length - todo.length };
 }
 export async function approve(c: Ctx): Promise<{ grant: SpeechGrant }> {
   await mustPay(c);

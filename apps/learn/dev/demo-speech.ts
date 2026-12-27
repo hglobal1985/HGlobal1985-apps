@@ -67,9 +67,9 @@ export async function seedSpeech(env: Env): Promise<void> {
   for (const [i, id] of done.entries()) row(srcOf.get(id), "done", partsOf(srcOf.get(id) ?? ""), { min: 90 + i * 400, polished: i !== 2, summary: i === 0 ? "講者從大夜班的生活講起，因為一句「五年以後你想過什麼樣的生活」開始改變；重點是先照顧好自己、不怕講錯、有人一起走。" : "" });
   const rest = list.map((l) => l.media_id).filter((src) => !seen.has(src));
   row(rest[0], "work", 4, { stage: "正在轉第 5 分鐘", min: 1, prio: 5 });
-  row(rest[1], "work", 0, { stage: "正在拿影片的聲音", min: 2 });
+  row(rest[1], "queued", 0, { min: 2 });
   row(rest[2], "wait", 6, { note: "今天的 AI 額度用完了，明天早上 8:00 自動接著轉", min: 30 });
-  row(rest[3], "failed", 0, { note: "這支影片設成私人的，拿不到聲音", min: 200 });
+  row(rest[3], "failed", 0, { note: "拿不到這支影片的聲音：這支影片是私人、已刪除或有年齡限制（404）", min: 200 });
   row(rest[4], "queued", 0, { min: 300 });
   row(rest[5], "stopped", 3, { min: 500, polished: false });
   const word = (id: string, term: string, kind: string, wrongs: string[], hint = 1, note = "", owner = "") => st(db, "INSERT INTO glossary (id, owner_id, term, kind, wrongs_json, hint, note, by_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'super', ?, ?)", id, owner, term, kind, JSON.stringify(wrongs), hint, note, ago(9000), ago(9000));
@@ -96,6 +96,10 @@ export async function seedSpeech(env: Env): Promise<void> {
   out.push(
     ...videos.slice(0, 4).map((v, i) => st(db, "INSERT OR IGNORE INTO yt_audio (video, audio_key, bytes, seconds, way, created_at) VALUES (?, ?, ?, ?, 'gapi', ?)", v, `yt-audio/${v}.mp3`, 9_000_000 + i * 2_100_000, 1800, ago(3000 + i))),
     ...Array.from({ length: 9 }, (_, i) => log(i % 4 === 2 ? "mp36" : i % 3 === 0 ? "catcher" : "gapi", i % 4 === 2 ? 0 : 1, i % 4 === 2 ? "這支影片太長，YouTube MP3 只收 90 分鐘以內" : "", i, i % 4 === 2 ? 0 : 11_000_000 + i * 400_000)),
+    // 先拿好那一條：正在拿一支、一支剛剛沒拿到、兩支試滿了。
+    ...videos.slice(-4).map((v, i) =>
+      st(db, "INSERT OR IGNORE INTO yt_pulls (video, state, tries, wake_at, held_until, stage, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", v, i > 1 ? "bad" : "wait", [0, 1, 2, 4][i]!, i === 1 ? iso(Date.now() + 3 * 3600_000) : "",
+        i === 0 ? iso(Date.now() + 3600_000) : "", i === 0 ? "下載聲音檔" : "", ["", "聲音檔下載失敗（502）", "這支影片是私人、已刪除或有年齡限制（404）", "對方太久沒有把聲音傳過來"][i]!, ago([1, 30, 900, 2600][i]!))),
     st(db, "INSERT INTO yt_ways (way, rest_until, why, bad) VALUES ('mp36', ?, '免費的次數用完了', 0)", iso(Date.now() + 5 * 86_400_000)),
   );
   // 雲端檔案：一支做好的錄音、一支還沒轉的影片。

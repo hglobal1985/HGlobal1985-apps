@@ -9,6 +9,7 @@ import { useTheme } from "@kit/theme";
 import { Button, ErrorView, IconButton, List, ListRow, Section, SkeletonRows } from "@kit/ui";
 import { playing } from "../player/store.ts";
 import { hear, hearCourse, hearFrom, later } from "./queue.ts";
+import { darkSay } from "./start.ts";
 
 /** picked＝挑好了（面板可以收起來）。 */
 export function Picks({ picked }: { picked?: () => void }) {
@@ -25,7 +26,7 @@ export function Picks({ picked }: { picked?: () => void }) {
       keyOf={(h) => h.tile.id}
       rowHeight={96}
       render={(h) => (
-        <TileLine tile={h.tile} href="" onPress={go(() => hear([h]))} progress={h.pct / 100} action={<IconButton icon="add-circle-outline" label={`把「${h.tile.title}」排到後面`} onPress={() => later([h], h.tile.title)} />} />
+        <TileLine tile={h.tile} href="" onPress={go(() => hear([h]))} progress={h.pct / 100} note={darkSay(h)} quiet={!h.dark} action={<IconButton icon="add-circle-outline" label={`把「${h.tile.title}」排到後面`} onPress={() => later([h], h.tile.title)} />} />
       )}
     />
   );

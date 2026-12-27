@@ -4,15 +4,15 @@ import { View } from "react-native";
 import { api, put, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, copyText, EditSheet, EmptyState, ErrorView, Field, LoadingRow, Text } from "@kit/ui";
-import { type Speech, SUMMARY_MAX } from "@shared/speech.ts";
-import { isBusy, speechPath } from "./part.ts";
+import { type Speech, speechBusy, SUMMARY_MAX } from "@shared/speech.ts";
+import { speechPath } from "./part.ts";
 
 export default function SpeechSummary({ id }: { id: string }) {
   const { sp } = useTheme();
   const path = speechPath({ kind: "file", id });
   const { data: s, fail, loading, reload } = useApi<Speech>(path);
   // 正在轉的時候每 15 秒看一次；沒在看就停。
-  useApi<Speech>(isBusy(s?.state) ? path : null, { poll: 15 });
+  useApi<Speech>(speechBusy(s?.state) ? path : null, { poll: 15 });
   const [edit, setEdit] = useState(false);
   if (!s) return loading ? <LoadingRow /> : <ErrorView fail={fail} onRetry={reload} compact />;
   const mine = s.can.edit && s.state === "done";
@@ -34,7 +34,7 @@ export default function SpeechSummary({ id }: { id: string }) {
     </View>
   );
 }
-const say = (s: Speech): string => (s.state === "done" ? "AI 正在寫重點，等一下再回來看" : isBusy(s.state) ? "正在把聲音轉成文字" : "還沒有摘要");
+const say = (s: Speech): string => (s.state === "done" ? "AI 正在寫重點，等一下再回來看" : speechBusy(s.state) ? "正在把聲音轉成文字" : "還沒有摘要");
 
 function Sheet({ path, was, onClose }: { path: string; was: string; onClose: () => void }) {
   const [v, setV] = useState(was);

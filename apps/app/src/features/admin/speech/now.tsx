@@ -7,7 +7,7 @@ import { Button, Card, flashText, Icon, Press, ProgressBar, SwitchRow, Text, und
 import { moneyText } from "@shared/ai-models.ts";
 import type { SpeechBoard, SpeechRow } from "@shared/speech.ts";
 import { whenText } from "@shared/time.ts";
-import { again, BASE, hours, start } from "./part.ts";
+import { again, BASE, hours, PAY, start } from "./part.ts";
 
 export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
   const { c, sp } = useTheme();
@@ -15,6 +15,7 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
   const n = b.counts;
   const all = Object.values(n).reduce((x, y) => x + y, 0);
   const going = n.queued + n.work + n.wait;
+  const rest = n.none + n.failed + n.stopped;
   const sw = async (on: boolean) => {
     try {
       const { undo } = await api<{ undo: UndoInfo }>("PUT", "/admin/settings/speech", { change: { on }, text: on ? "整批轉文字：打開" : "整批轉文字：全部暫停" });
@@ -26,11 +27,19 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
   };
   return (
     <Card gap={10}>
-      <Text variant="headline">{`做好 ${n.done} 支，一共 ${all} 支`}</Text>
+      <View style={{ gap: 2 }}>
+        <Text variant="callout" tone="accent" bold>
+          AI 轉文字
+        </Text>
+        <Text variant="headline">{`做好 ${n.done} 支，一共 ${all} 支`}</Text>
+      </View>
       <ProgressBar value={all ? n.done / all : 0} label="做好幾成" />
       <Text variant="callout" tone="muted">
-        {going ? `還有 ${going} 支在排隊，約 ${hours(b.leftMinutes)}。${b.held ? "" : `照免費額度大約 ${b.days} 天轉完。`}` : n.none ? "現在沒有在排隊的。" : "全部都轉好了。"}
-        {n.failed ? `有 ${n.failed} 支沒做成。` : ""}
+        {[
+          going ? `有聲音、排隊等著轉的 ${going} 支。` : "",
+          n.sound ? `還在等聲音的 ${n.sound} 支，拿到聲音就自動排進來。` : "",
+          going + n.sound ? `全部約 ${hours(b.leftMinutes)}${b.held ? "" : `，照免費額度大約 ${b.days} 天`}。` : rest ? "現在沒有在排隊的。" : "全部都轉好了。",
+        ].join("")}
       </Text>
       {b.held ? (
         <View style={{ flexDirection: "row", gap: sp(8), backgroundColor: c.warningSoft, borderRadius: 12, padding: sp(10) }}>
@@ -41,12 +50,13 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
         </View>
       ) : null}
       <SwitchRow label="整批轉文字" sub={b.on ? "關掉就全部暫停；會員自己的檔案照常轉" : "已經全部暫停，打開就接著轉"} value={b.on} onChange={(on) => void sw(on)} />
-      {n.none + n.stopped + n.failed ? (
+      {rest ? (
         <Button
           fullWidth
           variant="secondary"
           icon="play"
-          label={`把還沒做的 ${n.none + n.stopped + n.failed} 支全部排進去`}
+          label={`把這 ${rest} 支全部排進去`}
+          sub={[n.none ? `還沒做 ${n.none}` : "", n.failed ? `沒做成 ${n.failed}` : "", n.stopped ? `先停下來 ${n.stopped}` : ""].filter(Boolean).join("、")}
           loading={busy}
           onPress={() => {
             setBusy(true);
@@ -54,7 +64,7 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
           }}
         />
       ) : null}
-      {going && !b.paid.open ? <Button fullWidth variant="ghost" label="趕時間：需付費" why={b.paid.why || undefined} onPress={onPay} /> : null}
+      {going && !b.paid.open ? <Button fullWidth variant="ghost" label={`趕時間：${PAY.title}`} why={b.paid.why || undefined} onPress={onPay} /> : null}
     </Card>
   );
 }

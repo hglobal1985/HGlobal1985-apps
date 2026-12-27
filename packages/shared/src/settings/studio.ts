@@ -111,6 +111,10 @@ const speechRules = shape(SPEECH, { share: [10, 100], dayShare: [0, 100], parall
 /** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：每一款都停在免費額度以內。 */
 export type YtAudioRules = {
   on: boolean;
+  /** 不等 AI：先把課程用到的影片一支一支拿好。關掉＝輪到要轉文字的那一支才去拿。 */
+  ahead: boolean;
+  /** 「先拿好」一天最多用幾次（全部的服務加起來）；有人在等的不算在內。 */
+  aheadDay: number;
   /** 只用哪一款；空白＝一款不行就換下一款。 */
   only: YtWay | "";
   /** 一天、一個月最多幾次（YouTube MP3 是照影片長度算的點數）；0＝不限。 */
@@ -121,8 +125,8 @@ export type YtAudioRules = {
   /** YouTube MP3 的 RapidAPI 使用者名稱：下載時要報上名字才放行；空白＝從下載網址讀。 */
   user: string;
 };
-const YT_AUDIO: YtAudioRules = { on: true, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
-const ytAudioRules = shape(YT_AUDIO, { catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 60, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [1, 1000], catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });

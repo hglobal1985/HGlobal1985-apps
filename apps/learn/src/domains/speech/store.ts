@@ -1,5 +1,5 @@
 /** 逐字稿的存取：讀一段、存一分鐘、哪些影片做好了。畫面、字幕、搜尋、問 AI 都從這裡讀，文字一律先套過詞庫。 */
-import type { SpeechLine, SpeechState } from "../../shared.ts";
+import { type SpeechLine, type SpeechState, speechBusy } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
@@ -33,6 +33,9 @@ export type Row = {
   done_at: string | null;
 };
 export const rowOf = (b: Base, src: string): Promise<Row | null> => row<Row>(b.db, "SELECT * FROM transcripts WHERE src = ?", src);
+/** 給人看的狀態：YouTube 影片還沒拿到聲音的寫「等聲音」，不是 AI 卡住了。 */
+export const stateOf = (r: Pick<Row, "src" | "state" | "audio_key"> | null | undefined, sounds: ReadonlyMap<string, string>): SpeechState =>
+  !r ? "none" : speechBusy(r.state) && r.src.startsWith("yt:") && !r.audio_key && !sounds.has(r.src.slice(3)) ? "sound" : r.state;
 export const haveOf = (r: Pick<Row, "have_json"> | null): Have => parse<Have>(r?.have_json ?? null, []);
 
 /** 一分鐘的幾句話 → 影片原始的秒數；詞庫只在這裡換字，存的還是原本的。 */

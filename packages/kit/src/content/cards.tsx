@@ -126,7 +126,7 @@ export function LessonLine({ row, href, where, highlight, ...rest }: Common & { 
 
 const KIND_ICON: Partial<Record<Tile["kind"], IconName>> = { person: "person", file: "document-text-outline", photo: "image-outline", recipe: "restaurant-outline", center: "business-outline" };
 /** 清單、搜尋結果、最近看過：什麼內容都是這一種長相。 */
-export function TileLine({ tile: t, href = t.path, highlight, kind = true, note, side: given, ...rest }: Common & { tile: Tile; highlight?: boolean; /** 要不要標「課程、中心…」。 */ kind?: boolean; /** 多一行小字（清單主人寫的備註）。 */ note?: string; /** 封面多寬；放在窄的那一欄時才給。 */ side?: number }) {
+export function TileLine({ tile: t, href = t.path, highlight, kind = true, note, quiet, side: given, ...rest }: Common & { tile: Tile; highlight?: boolean; /** 要不要標「課程、中心…」。 */ kind?: boolean; /** 多一行小字（清單主人寫的備註）。 */ note?: string; /** 那一行小字不用搶眼：灰的。 */ quiet?: boolean; /** 封面多寬；放在窄的那一欄時才給。 */ side?: number }) {
   const { c, sz } = useTheme();
   const usual = useSide();
   const side = given ?? usual;
@@ -154,7 +154,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
     >
       <Words title={t.title} sub={t.sub} />
       {note ? (
-        <Text variant="callout" tone="accent" lines={3}>
+        <Text variant="callout" tone={quiet ? "muted" : "accent"} lines={3}>
           {note}
         </Text>
       ) : null}

@@ -1,4 +1,4 @@
-/** YouTube 聲音：三款服務現在能不能用、用了幾次、最近試的結果；測一支、改每一款的上限。 */
+/** YouTube 聲音：先拿好的進度、拿不到的、服務現在能不能用；測一支、改怎麼拿和每一款的上限。 */
 import { Field, FormBlock, Select, Stepper, SwitchRow } from "@kit/ui";
 import type { YtAudioRules } from "@shared/settings/studio.ts";
 import { YT_WAYS, type YtWay } from "@shared/speech.ts";
@@ -13,11 +13,11 @@ export default function YtAudio() {
     <SettingPage<YtAudioRules> code="yt-audio">
       {(v, set) => (
         <Cols
-          left={<Board />}
+          left={<Board ahead={v.ahead} onAhead={(ahead) => set({ ahead })} />}
           right={
             <>
               <FormBlock title="怎麼拿">
-                <SwitchRow label="自動取得 YouTube 的聲音" sub="關掉以後，只有以前存過聲音的影片能轉文字" value={v.on} onChange={(on) => set({ on })} />
+                <SwitchRow label="自動取得 YouTube 的聲音" sub="關掉就完全不拿，只有存過聲音的影片能轉文字、關螢幕聽" value={v.on} onChange={(on) => set({ on })} />
                 <Select
                   label="用哪一款"
                   value={v.only}
@@ -26,6 +26,7 @@ export default function YtAudio() {
                 />
               </FormBlock>
               <FormBlock title="最多用幾次" hint="停在免費的次數以內，就不會被收費。調到 0 就是不限制。">
+                <Stepper label="先把聲音拿好，一天" value={v.aheadDay} min={1} max={1000} step={5} say={(n) => `${n} 次`} hint="下面每一款加起來最多用幾次；剛按了優先轉、再試的不算在內。" onChange={(aheadDay) => set({ aheadDay })} />
                 <Stepper label={`${YT_WAYS.catcher}，一天`} value={v.catcherDay} min={0} max={1000} step={5} say={times} onChange={(catcherDay) => set({ catcherDay })} />
                 <Stepper label={`${YT_WAYS.mp36}，一個月`} value={v.mp36Month} min={0} max={100_000} step={50} say={(n) => (n ? `${n} 點` : "不限制")} hint="照影片長度算：越長的影片用掉越多點。" onChange={(mp36Month) => set({ mp36Month })} />
                 <Stepper label={`${YT_WAYS.gapi}，一天`} value={v.gapiDay} min={0} max={1000} step={5} say={times} onChange={(gapiDay) => set({ gapiDay })} />

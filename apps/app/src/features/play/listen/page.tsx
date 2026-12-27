@@ -16,6 +16,7 @@ import { NowPlaying } from "./now.tsx";
 import { Picks } from "./picks.tsx";
 import { check, clear, hearAt, hearFrom, keep, offPhone, queue, takeOff, toPhone } from "./queue.ts";
 import { CAN_SAVE, saved } from "./save";
+import { darkSay } from "./start.ts";
 
 const SpeechPanel = lazyPart(() => import("@/features/speech/panel"));
 export const warm = (): void => void (queue.get().items.length || warmData("/listen/more"));
@@ -81,7 +82,7 @@ function useComing(): void {
 }
 
 /** 這一筆要多說的一句。 */
-const sayOf = (h: Heard, pct: number | undefined): string | undefined => (pct === 100 ? "存在手機了，沒網路也能聽" : pct !== undefined ? `正在存到手機 ${pct}%` : h.dark ? undefined : "要讓螢幕亮著");
+const sayOf = (h: Heard, pct: number | undefined): string | undefined => (pct === 100 ? "存在手機了，沒網路也能聽" : pct !== undefined ? `正在存到手機 ${pct}%` : darkSay(h));
 /** 聽課清單：按了就聽，可以拖著排、可以拿掉。 */
 function Queue({ at }: { at: string }) {
   const { c, sp, simple } = useTheme();

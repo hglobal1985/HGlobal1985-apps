@@ -8,20 +8,22 @@ import { uploadedBy } from "../files/upload.ts";
 import { rowsBySrc } from "./admin.ts";
 import { lessonsBySrc } from "./src.ts";
 import { queueSpeech } from "./work.ts";
-import { waysNow } from "./yt-ways.ts";
+import { holding, pullBoard } from "./pulls.ts";
 import { keepUploaded, testWay } from "./youtube.ts";
 
 type Log = { id: number; video: string; way: YtWay; ok: number; note: string; ms: number; bytes: number; at: string };
 export async function ytBoard(c: Ctx): Promise<YtBoard> {
-  const [ways, tries, kept, cat] = await Promise.all([
-    waysNow(c), rows<Log>(c.db, "SELECT id, video, way, ok, note, ms, bytes, at FROM yt_audio_log ORDER BY id DESC LIMIT 40"),
+  const [{ pull, bad, ways }, tries, kept, cat] = await Promise.all([
+    // 剛開始拿、還沒有結果的不列（上面寫著正在拿哪一支）；過了一刻鐘還沒有結果＝拿到一半斷掉了，照列。
+    pullBoard(c), rows<Log>(c.db, "SELECT id, video, way, ok, note, ms, bytes, at FROM yt_audio_log WHERE ms > 0 OR at < ? ORDER BY id DESC LIMIT 40", new Date(c.ms - 16 * 60_000).toISOString()),
     row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM yt_audio"), c.catalog(),
   ]);
   const by = lessonsBySrc(cat);
+  const [n, bytes] = [kept?.n ?? 0, kept?.bytes ?? 0];
   return {
-    ways,
+    pull, bad, ways,
     tries: tries.map((r) => ({ id: String(r.id), video: r.video, title: by.get(`yt:${r.video}`)?.[0]?.title ?? "", way: r.way, ok: r.ok === 1, note: sayError(r.note), seconds: Math.round(r.ms / 1000), bytes: r.bytes, at: r.at })),
-    kept: { n: kept?.n ?? 0, bytes: kept?.bytes ?? 0 },
+    kept: { n, bytes, allBytes: n ? Math.round(bytes + (bytes / n) * (pull.all - pull.have)) : 0 },
   };
 }
 /** 拿一支影片真的試一次（在背景做，長影片要好幾分鐘）：結果出現在「最近試的」。 */
@@ -34,7 +36,8 @@ export async function ytTest(c: Ctx): Promise<{ ok: true }> {
   return { ok: true };
 }
 export async function runTest(j: Job, p: { video: string; way: YtWay }): Promise<JobOut> {
-  return { note: (await testWay(j, p.way, p.video)).note };
+  const r = await holding(j, p.video, () => testWay(j, p.way, p.video, Date.now() + j.left() - 20_000));
+  return { note: r?.note ?? "背景正在拿這一支，等它拿完再試" };
 }
 /** 三款都拿不到聲音的影片：總部自己選原始影片，只上傳聲音，接著馬上轉。 */
 export async function giveSound(c: Ctx): Promise<{ row: SpeechRow }> {
