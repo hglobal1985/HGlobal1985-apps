@@ -25,7 +25,7 @@ export const entryHtml = (e: ReelInsert, i: number): string => (e.kind === "grid
 export const INSERT_CSS = `
 .fl{overflow:hidden}
 .sg.in .tr{display:none}
-.gd{background:#0b0f0d;display:flex;align-items:center;justify-content:center;padding:calc(58px + var(--hb) + var(--st)) 12px 14px}
+.gd{background:#0b0f0d;display:flex;align-items:center;justify-content:center;padding:calc(58px + var(--hb) + var(--rt) + var(--st)) 12px 14px}
 .gd>div{width:100%;max-width:560px;height:100%;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px}
 .gd a{min-width:0;min-height:0;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#1b211e;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
 .gd a:active{transform:scale(.97)}

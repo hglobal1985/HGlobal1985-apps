@@ -17,7 +17,7 @@ let shown: { shut: () => void } | null = null;
 function eatClick(within: Element | null): void {
   const eat = (e: Event) => {
     const t = e.target as Element;
-    if (within && (!within.contains(t) || t.closest("[data-more]"))) return;
+    if (within && (!within.contains(t) || t.closest("[data-dots]"))) return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -59,7 +59,7 @@ export function SlideRow({ name, count, keep = 0, tools, children }: SlideRowPro
     live.current.view = null;
     drag.current = null;
     if (shown === me.current) shown = null;
-    if (panel.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>("[data-more] [role=button]")?.focus({ preventScroll: true });
+    if (panel.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>("[data-dots] [role=button]")?.focus({ preventScroll: true });
     put(`${(way ?? v.side) * 100}%`, MS);
     live.current.gone = setTimeout(() => setView(null), MS);
   }, []);
@@ -165,7 +165,7 @@ export function SlideRow({ name, count, keep = 0, tools, children }: SlideRowPro
       onPointerCancel={(e) => end(e, false)}
     >
       {children(() => open())}
-      <div data-more="" onClick={(e) => e.stopPropagation()} style={{ background: c.surface }}>
+      <div data-dots="" onClick={(e) => e.stopPropagation()} style={{ background: c.surface }}>
         <IconButton icon="ellipsis-horizontal" label={`${name}的工具`} onPress={() => open(true)} />
       </div>
       {view ? (

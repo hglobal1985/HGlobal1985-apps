@@ -23,7 +23,7 @@ export function promoHtml(id: string, i: number): string {
 }
 
 export const PROMO_CSS = `
-.pm{--cx:50%;--k:min(var(--tx,1),1.18);--bh:calc(54px*var(--k));--ft2:calc(var(--bh) + 46px);--s:max(.5px,min(100*var(--cw)/390,(100*var(--ch) - var(--st) - var(--hb) - 100px - .6*var(--ft2))/488,1.7px));--hh:calc(var(--ft2) + 96*var(--s));--t0:calc(100*var(--ch) - .6*var(--hh) - 430*var(--s));--tk:min(1.45px,max(.85px,var(--s)));background:linear-gradient(#BFE8F7,#EAF7E1 70%);color:#14532D;text-align:center}
+.pm{--cx:50%;--k:min(var(--tx,1),1.18);--bh:calc(54px*var(--k));--ft2:calc(var(--bh) + 46px);--s:max(.5px,min(100*var(--cw)/390,(100*var(--ch) - var(--st) - var(--hb) - var(--rt) - 100px - .6*var(--ft2))/488,1.7px));--hh:calc(var(--ft2) + 96*var(--s));--t0:calc(100*var(--ch) - .6*var(--hh) - 430*var(--s));--tk:min(1.45px,max(.85px,var(--s)));background:linear-gradient(#BFE8F7,#EAF7E1 70%);color:#14532D;text-align:center}
 .pm>*{position:absolute}
 .pm u{left:calc(var(--cx) + 101*var(--s));top:calc(var(--t0) + 12*var(--s));width:calc(84*var(--s));height:calc(84*var(--s));border-radius:50%;background:#FFD75E;box-shadow:0 0 0 calc(18*var(--s)) #FFD75E47}
 .pm .cl{left:calc(var(--cx) - 171*var(--s));top:calc(var(--t0) + 2*var(--s));width:calc(90*var(--s));height:calc(36*var(--s))}
@@ -37,7 +37,7 @@ export const PROMO_CSS = `
 .tr2 b:before{content:"";position:absolute;left:18%;top:13%;width:25%;height:12%;border-radius:50%;background:#ffffff80;transform:rotate(-32deg)}
 .tr2 svg{width:calc(.76*var(--R));height:calc(.76*var(--R));margin-top:5%}
 .tr2 span{font-weight:700;font-size:calc(var(--l)*var(--R));line-height:calc(.54*var(--R));white-space:nowrap}
-.pm h2{margin:0;left:0;right:0;top:max(calc(var(--st) + var(--hb) + 54px),calc((var(--st) + var(--hb) + 54px + var(--t0) - 58*var(--tk))/2));font-size:calc(34*var(--tk)*var(--k));line-height:1.3;font-weight:900}
+.pm h2{margin:0;left:0;right:0;top:max(calc(var(--st) + var(--hb) + var(--rt) + 54px),calc((var(--st) + var(--hb) + var(--rt) + 54px + var(--t0) - 58*var(--tk))/2));font-size:calc(34*var(--tk)*var(--k));line-height:1.3;font-weight:900}
 .go2{left:0;right:0;bottom:10px;color:#fff;font-weight:700}
 .go2 button{width:76%;max-width:380px;height:var(--bh);border-radius:var(--bh);background:#0C603C;font-size:calc(21px*var(--k));font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
 .go2 button:active{transform:scale(.96)}
