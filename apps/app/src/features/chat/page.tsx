@@ -44,6 +44,8 @@ const SORTS: { key: ChatSort; label: string }[] = [
   { key: "unread", label: "只看未讀" },
   { key: "read", label: "只看已讀" },
 ];
+/** 總部信箱：每一列還會標「對方已讀、未讀」，這裡說清楚是「我們」看過了沒。 */
+const SEC: Partial<Record<ChatSort, string>> = { unread: "只看寫來還沒看的", read: "只看不用處理的" };
 function Home({ sec }: { sec: boolean }) {
   const { c, sp } = useTheme();
   const [tab, setTab] = useStay<ChatTab>("tab", "all");
@@ -57,7 +59,7 @@ function Home({ sec }: { sec: boolean }) {
   const pins = h?.pins ?? [];
   const items = h ? [...pins, ...h.items] : [];
   const pickSort = async () => {
-    const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, selected: s.key === sort })) });
+    const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, label: (sec && SEC[s.key]) || s.label, selected: s.key === sort })) });
     if (k) setSort(k as ChatSort);
   };
   return (
@@ -65,7 +67,7 @@ function Home({ sec }: { sec: boolean }) {
       root={!sec}
       up="/chat"
       title={sec ? HQ_BOX_NAME : "聊天"}
-      subtitle={sec ? "會員寫給寰宇總部的訊息" : undefined}
+      subtitle={sec ? "會員寫來的，和每一位看過最新訊息了沒" : undefined}
       gap={12}
       right={
         <>

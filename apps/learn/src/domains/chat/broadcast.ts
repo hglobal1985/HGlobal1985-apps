@@ -7,7 +7,7 @@ import { type Job, enqueue } from "../../kernel/jobs.ts";
 import { BC_MAX, BC_NO_ROLE, type BcAccess, type BcDraft, type BcPart, type BcReaders, type BcRow, type BcSender, CHAT_TEXT_MAX, HQ_ID, chatPreview, isSuper, iso } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
 import { pushTo } from "../notices/push.ts";
-import { BC, type BcData, type BcMsg, NEXT_REV, eraseIn, goLive, msgsOf, newHead } from "./broadcast-in.ts";
+import { BC, type BcData, type BcMsg, NEXT_REV, boxNew, catchUp, eraseIn, goLive, msgsOf, newHead } from "./broadcast-in.ts";
 import { audience, cleanFilter, everyMember, isEmpty, whoLine } from "./broadcast-who.ts";
 import { keepInFolder } from "./files.ts";
 import { isSecretary } from "./hq.ts";
@@ -58,7 +58,7 @@ export async function create(c: Ctx): Promise<{ item: BcRow }> {
   const send = iso(at > c.ms + 30_000 ? at : c.ms);
   const everyone = sender === HQ_ID && isEmpty(filter);
   const to = everyone ? [] : await audience(c, filter, c.self.id, kindOf(sender));
-  const total = everyone ? (await everyMember(c)).filter((x) => x.id !== c.self.id).length : to.length;
+  const total = everyone ? (await everyMember(c)).length : to.length;
   if (!total) return fail(400, "no_one", "沒有符合條件的會員，請換一組條件");
   // 手機斷線、以為沒送出去又按一次：兩分鐘內一模一樣的，就是剛剛那一次，不可以讓大家收到兩則。
   const twin = await row<{ id: number }>(c.chat, "SELECT id FROM chat_broadcasts WHERE by_sub = ? AND sender = ? AND created_at > ? AND state IN ('sched', 'live') AND parts_json = ? AND filter_json = ? AND CASE WHEN ? THEN send_at = ? ELSE send_at <= created_at END ORDER BY id DESC LIMIT 1", c.self.id, sender, iso(c.ms - 120_000), JSON.stringify(msgs), JSON.stringify(filter), send > c.now ? 1 : 0, send);
@@ -70,7 +70,11 @@ export async function create(c: Ctx): Promise<{ item: BcRow }> {
   ]);
   const id = made!.results[0]!.id;
   newHead(c);
-  if (send <= iso()) await goLive(c, id);
+  if (send <= iso()) {
+    await goLive(c, id);
+    // 自己這一份馬上放進來，不用等下一次問紅點。
+    if (sender === HQ_ID) c.after(catchUp(c, c.self.id), "群發");
+  }
   else await enqueue(c, { kind: "chat.bc.live", key: `bclive${id}`, payload: { id }, delay: (at - c.ms) / 1000 });
   if (files.length || urls.length) c.after(keepInFolder(c, c.self.id, files, urls), "聊天檔案");
   return { item: await rowOf(c, id) };
@@ -86,7 +90,7 @@ async function shape(c: Ctx, list: BcData[]): Promise<BcRow[]> {
         id: x.id, state: x.state, sender: kindOf(x.sender), by: names.get(x.by_sub)?.name ?? "", body: msgs.find((m) => !m.p)?.body ?? "",
         parts: msgs.filter((m) => m.p).map((m) => ({ kind: m.kind as BcPart["kind"], id: m.ref ?? "", name: m.body || (NAMES[m.kind] ?? "") })),
         to: x.everyone ? "全體會員" : await whoLine(c, cleanFilter(parse(x.filter_json, {}))),
-        total: x.total, readN: x.read_n, pushN: x.push_n, at: x.created_at, sendAt: x.send_at, liveAt: x.live_at, editedAt: x.edited_at, sweeping: x.sweep_left !== 0,
+        total: x.total, readN: x.read_n, putN: x.put_n, pushN: x.push_n, at: x.created_at, sendAt: x.send_at, liveAt: x.live_at, editedAt: x.edited_at, sweeping: x.sweep_left !== 0,
       };
     }),
   );
@@ -121,6 +125,7 @@ export async function edit(c: Ctx): Promise<{ item: BcRow }> {
     text.body = body;
     await run(c.chat, `UPDATE chat_broadcasts SET parts_json = ?, edited_at = ?, rev = CASE WHEN state = 'live' THEN ${NEXT_REV} ELSE rev END WHERE id = ?`, JSON.stringify(msgs), c.now, x.id);
     newHead(c);
+    if (x.sender === HQ_ID) c.after(boxNew(c), "總部信箱");
   }
   return { item: await rowOf(c, x.id) };
 }
@@ -134,6 +139,7 @@ export async function erase(c: Ctx): Promise<{ item: BcRow }> {
   else if (x.state !== "off") {
     await run(c.chat, `UPDATE chat_broadcasts SET state = 'erased', rev = CASE WHEN state = 'erased' THEN rev ELSE ${NEXT_REV} END, sweep_left = -1, sweep_at = ? WHERE id = ?`, c.now, x.id);
     newHead(c);
+    if (x.sender === HQ_ID) c.after(boxNew(c), "總部信箱");
     await enqueue(c, { kind: "chat.bc.sweep", key: `bcsweep${x.id}`, payload: { id: x.id } });
   }
   return { item: await rowOf(c, x.id) };
@@ -162,7 +168,7 @@ export async function readers(c: Ctx): Promise<BcReaders> {
   const after = c.q("after") ?? "";
   if (!seen && x.everyone) {
     const p = await c.roster.filter({ limit: 100, ...(after ? { after } : {}) });
-    const ids = p.cards.filter((m) => m.registered && m.state === "ok" && m.id !== x.by_sub).map((m) => m.id);
+    const ids = p.cards.filter((m) => m.registered && m.state === "ok").map((m) => m.id);
     const read = new Set((await rows<{ sub: string }>(c.chat, `SELECT sub FROM chat_bc_to WHERE bc = ? AND read_at IS NOT NULL AND sub IN ${LIST}`, x.id, JSON.stringify(ids))).map((r) => r.sub));
     const peers = await peersOf(c, ids);
     return { items: ids.filter((m) => !read.has(m)).map((m) => ({ peer: peers.get(m)!, at: null })), next: p.next };
@@ -195,7 +201,7 @@ export async function pushBroadcast(j: Job, p: Page): Promise<void> {
     if (!page.length || (await stateOf(j, x.id)) !== "live") return;
     const has = x.everyone ? null : await pushOn(j, page.map((r) => r.sub));
     let ok = 0;
-    await each(page.map((r) => r.sub).filter((m) => m !== x.by_sub && (!has || has.has(m))), async (m) => {
+    await each(page.map((r) => r.sub).filter((m) => m !== x.sender && (!has || has.has(m))), async (m) => {
       if ((await pushTo(j, m, { title, body, link: `/chat/${x.sender}`, id: `bc-${x.id}` }, { kind: "bc", light: true })).ok) ok++;
     });
     if (ok) await run(j.chat, "UPDATE chat_broadcasts SET push_n = push_n + ? WHERE id = ?", ok, x.id);

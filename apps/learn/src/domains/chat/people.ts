@@ -144,6 +144,12 @@ export async function signIn(c: Ctx): Promise<string> {
   return (await row<{ code: string }>(c.chat, "SELECT code FROM chat_people WHERE sub = ?", me.id))?.code ?? "";
 }
 
+/** 還沒打開過聊天的會員也先登記（總部打開他的對話時）；他自己來的時候名字、頭像會再更新。 */
+export async function enlist(b: Base, id: string): Promise<void> {
+  const him = isChatRole(id) || (await row(b.chat, "SELECT 1 FROM chat_people WHERE sub = ?", id)) ? null : await b.roster.card(id);
+  if (him) await run(b.chat, "INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '2000-01-01T00:00:00.000Z')", id, him.name, him.avatar ?? "", shortCode());
+}
+
 /** 掃到的條碼、貼上的網址、打的編號是誰。 */
 async function whoIs(c: Ctx, text: string): Promise<string> {
   const x = friendCodeOf(text);

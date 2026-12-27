@@ -35,9 +35,9 @@ export function cleanFilter(v: unknown): BcFilter {
 export const isEmpty = (f: BcFilter): boolean => BC_FILTERS.every((k) => !f[k].length);
 const fits = (c: Card, f: BcFilter): boolean => BC_FILTERS.every((k) => !f[k].length || VALUES[k](c).some((x) => !!x && (f[k].includes(BC_ANY) || f[k].includes(x))));
 
-/** 會收到的人。不寄給發的人自己；用自己的身分發時，不寄給寰宇創辦人。 */
+/** 會收到的人。用總部身分發的，按下去的那位和大家一樣收得到；用自己的身分發時，沒有自己（自己和自己沒有聊天室），也不寄給寰宇創辦人。 */
 export async function audience(b: Base, f: BcFilter, by: string, sender: BcSender): Promise<string[]> {
-  return (await everyMember(b)).filter((c) => c.id !== by && !(sender === "me" && c.founder) && fits(c, f)).map((c) => c.id);
+  return (await everyMember(b)).filter((c) => !(sender === "me" && (c.id === by || c.founder)) && fits(c, f)).map((c) => c.id);
 }
 
 /** 每一類有哪些可以選、各有幾位；沒有人的不列。 */

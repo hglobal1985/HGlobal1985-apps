@@ -252,6 +252,10 @@ test("官方 LINE 那一列：只列存好的網址；打開就算看過；沒�
 
 test("一般使用的查詢都用得到索引，不會把整張表掃過去", async () => {
   const w = await start();
+  // 總部信箱：一次給全體、一次給一部分人的群發都要走到。
+  for (const filter of [{}, { units: ["u1"], roles: ["*"] }]) await w.as("secretary").post("/chat/broadcast", { sender: "hq", body: "大家好", parts: [], filter });
+  await w.drain(true);
+  w.env.CHAT.scans.clear(); // 發送是偶爾一次的動作，不算「一般使用」。
   const id = await w.open("partner", "president");
   await w.say("partner", id, "hi");
   await w.say("consumer", await w.open("consumer", "@secretary"), "hi");
