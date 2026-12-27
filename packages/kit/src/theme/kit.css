@@ -15,11 +15,11 @@ input, textarea, select { font-family: inherit; }
 :focus-visible { outline: 3px solid #F5C842; outline-offset: 2px; }
 :focus:not(:focus-visible) { outline: none; }
 /* 可以左右滑的一列（ui/slide-row.web.tsx）的「⋯」：手機上只給讀螢幕的人用；電腦滑鼠移上去、鍵盤走到才出現，字往左讓開。 */
-[data-more] { position: absolute; right: 0; top: 0; bottom: 1px; width: 1px; overflow: hidden; opacity: 0; display: flex; align-items: center; justify-content: center; }
+[data-slide] > [data-dots] { position: absolute; right: 0; top: 0; bottom: 1px; width: 1px; overflow: hidden; opacity: 0; display: flex; align-items: center; justify-content: center; }
 @media (hover: hover) and (pointer: fine) {
-  [data-more] { width: 52px; }
-  [data-slide]:hover > [data-more], [data-slide] > [data-more]:focus-within { opacity: 1; }
-  [data-slide]:hover > [data-press], [data-slide]:has(> [data-more]:focus-within) > [data-press] { padding-right: 56px !important; }
+  [data-slide] > [data-dots] { width: 52px; }
+  [data-slide]:hover > [data-dots], [data-slide] > [data-dots]:focus-within { opacity: 1; }
+  [data-slide]:hover > [data-press], [data-slide]:has(> [data-dots]:focus-within) > [data-press] { padding-right: 56px !important; }
 }
 /* 捲動區：電腦上細一點的捲軸，內容多寡改變時不會左右跳。 */
 [data-scroll] { overflow-anchor: none; overscroll-behavior: contain; }

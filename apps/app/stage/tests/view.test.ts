@@ -1,5 +1,6 @@
 /** 畫面函式：伺服器和手機共用的那一份，不可以把人打的字變成程式、不可以漏掉該有的按鈕。 */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Reel, ReelEntry, ReelFeed } from "../../../../packages/shared/src/stage.ts";
 import { TABS } from "../../../../packages/shared/src/routes.ts";
@@ -93,4 +94,13 @@ test("樣式裡用到的動畫都有寫、圖示都存在", () => {
     for (const m of css.matchAll(/animation:([a-zA-Z][\w-]*)/g)) if (m[1] !== "none") assert.ok(names.has(m[1]), `少了動畫 ${m[1]}`);
   }
   for (const n of ["like", "talk", "save", "share", "loud", "mute", "cc", "play", "pause", "home", "find", "reels", "chat", "me", "bell", "gear", "back"]) assert.ok(icon(n), n);
+});
+test("App 的共用樣式不可以套到短影音的畫面：分類列曾經因為兩邊用了同一個記號，App 一載入就不見了", () => {
+  const kit = readFileSync(new URL("../../../../packages/kit/src/theme/kit.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // 單獨用一個 data-… 記號、沒有寫在哪裡面的那幾條。
+  const loose = new Set([...kit.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1]!.split(",")).map((x) => /^\s*\[(data-[a-z]+)[^\]]*\]/.exec(x)?.[1]).filter((x) => x !== undefined));
+  assert.ok(loose.size > 3);
+  const run = readdirSync(new URL("../run/", import.meta.url)).filter((f) => f.endsWith(".ts")).map((f) => readFileSync(new URL(`../run/${f}`, import.meta.url), "utf8"));
+  const html = stageHtml({ feed: demoFeed("for", 1), origin: "https://x", ios: true }) + run.join("\n");
+  for (const name of loose) assert.ok(!new RegExp(`["\\s[]${name}[\\s"=\\]>]`).test(html), `${name}：短影音的畫面也在用，換一個名字，或在 kit.css 寫清楚是在哪一塊裡面`);
 });
