@@ -23,6 +23,7 @@ import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
 import { bootEntry } from "../../../packages/skins/boot.mjs";
 import { STAGE_SKINS } from "../../../packages/skins/stage.ts";
+import { ROW_BOOT } from "./view/stage.ts";
 import { treeSvg } from "./view/tree.ts";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
@@ -73,7 +74,7 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
   writeFileSync(join(out, "sw-off.js"), await pack("../sw/off.ts", {}, { minify }));
-  const hashes = [head, js, frameJs, guide, ...Object.values(skins).map((x) => x.guide), TELEGRAM_BOOT, ...DOWN_SCRIPTS].map(csp);
+  const hashes = [head, js, frameJs, guide, ...Object.values(skins).map((x) => x.guide), TELEGRAM_BOOT, ROW_BOOT, ...DOWN_SCRIPTS].map(csp);
   // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
   const icons = iconMap(usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]));
   const shell = { v, css, js, frameCss, frameJs, head, guide, look, skins, hashes, icons, stage: save("stage", alone), hls, app };

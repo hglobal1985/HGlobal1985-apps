@@ -17,7 +17,9 @@ export type SidesHost = {
   /** 還沒準備好就去準備；好了（或失敗）才算完。 */
   ready(t: ReelTab): Promise<void>;
   /** 放開手、決定要換了：先停下現在這一支，上面亮新的那一類。 */
-  leave(t: ReelTab): void;
+  leave(t: ReelTab, ms: number): void;
+  /** 上面那一排的字跟著手指變大變小：往 t 走了幾成（0～1）；沒有 t＝放回原位，用 ms 毫秒。 */
+  pull(t: ReelTab | undefined, part: number, ms?: number): void;
   /** 真的換過去。 */
   go(t: ReelTab): void;
 };
@@ -74,6 +76,7 @@ export function sides(root: HTMLElement, h: SidesHost): Sides {
       const d = dx < 0 ? 1 : -1;
       if (dx) aside(d);
       at(to ? dx : rubber(dx, width()), d, 0);
+      h.pull(to, Math.min(1, Math.abs(dx) / width()));
     },
     end(dx, v) {
       const w = width();
@@ -84,9 +87,10 @@ export function sides(root: HTMLElement, h: SidesHost): Sides {
       void ar.offsetWidth;
       if (!t) {
         at(0, d, ms);
+        h.pull(undefined, 0, ms);
         return void after(ms, () => ((busy = false), clear()));
       }
-      h.leave(t);
+      h.leave(t, ms);
       at(-d * w, d, ms);
       after(ms, () => {
         h.go(t);

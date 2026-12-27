@@ -82,7 +82,7 @@ export function demoFeed(tab: ReelTab, page: number, tiny?: (id: string) => stri
   const list: ReelEntry[] = COVERS.map((_, n) => demoReel(n, page ? undefined : tiny));
   if (tab === "subs") list.reverse();
   // 其他每一類從不同的一支開始，看得出來有換。
-  const from = REEL_TABS.indexOf(tab) - 1;
+  const from = tab === "for" || tab === "subs" ? 0 : REEL_TABS.indexOf(tab) + 1;
   if (from > 0) list.push(...list.splice(0, from));
   list.splice(4, 0, { ...grid });
   if (guest) list.splice(8, 0, { insert: true, kind: "promo", id: "promo-1" });

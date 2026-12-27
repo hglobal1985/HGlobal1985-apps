@@ -111,11 +111,11 @@ export async function appleChecks() {
     await p.swipe();
     ok(await runs(p, 1500), "第 2 支沒動");
     const was = await who(p);
-    // 示範的營養第一支不一定是 YouTube，所以只看有沒有變靜音；推薦那一支要真的在動
-    for (const [from, to, tab] of [[320, 80, "food"], [80, 320, "for"], [320, 80, "food"], [80, 320, "for"]]) {
+    // 示範的公益第一支不一定是 YouTube，所以只看有沒有變靜音；推薦那一支要真的在動
+    for (const [from, to, tab] of [[320, 80, "give"], [80, 320, "for"], [320, 80, "give"], [80, 320, "for"]]) {
       await p.slide({ from, to });
       ok(await p.until((t) => window.__stage.state().tab === t, 3000, tab), `沒有換到 ${tab}`);
-      ok(tab === "food" || (await runs(p, 2500)), `${tab} 沒動`);
+      ok(tab === "give" || (await runs(p, 2500)), `${tab} 沒動`);
       ok(!(await p.st()).muted, `${tab} 變靜音`);
       await wait(300);
     }

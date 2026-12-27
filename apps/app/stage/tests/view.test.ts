@@ -75,10 +75,10 @@ test("最上面：標題卡在分類的上面；十個分類照順序，後台�
   const draw = (feed: Partial<ReelFeed>) => stageHtml({ feed: { items: [], cursor: null, tab: "food", ...feed }, origin: "https://x", ios: false });
   const names = (h: string) => [...h.matchAll(/data-a="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
   const h = draw({});
-  assert.deepEqual(names(h), ["訂閱", "推薦", "營養", "美容", "高科技", "事業", "公益", "日用品", "烹飪", "產品示範"]);
+  assert.deepEqual(names(h), ["產品", "事業", "訂閱", "AI推薦", "公益", "營養", "美容", "高科技", "日用品", "烹飪"]);
   assert.ok(h.indexOf('class="hd"') < h.indexOf('class="tb r"') && /class="hd">.*寰宇行動大學<\/div>/.test(h));
   assert.ok(h.includes('data-t="food" class="on"'));
-  assert.deepEqual(names(draw({ tabs: ["for", "cook", "food"] })), ["推薦", "烹飪", "營養"]);
+  assert.deepEqual(names(draw({ tabs: ["for", "cook", "food"] })), ["AI推薦", "烹飪", "營養"]);
 });
 test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡面的頁放返回", () => {
   for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "play", "course", "list"] as const) balanced(whole({ tab: "find", title: "找課", skeleton }));

@@ -85,10 +85,10 @@ export const REEL_KEYS = {
 /** 依內容分的八類（杜杜龍 2026-12-27）：哪些影片算，看後台「短影音設定」寫的詞。日用品和烹飪分開。 */
 export const REEL_TOPIC_TABS = ["food", "beauty", "tech", "biz", "give", "home", "cook", "demo"] as const;
 export type ReelTopicTab = (typeof REEL_TOPIC_TABS)[number];
-/** 上面那一排原本的順序；後台可以改順序、關掉用不到的（「推薦」一定在）。 */
-export const REEL_TABS = ["subs", "for", ...REEL_TOPIC_TABS] as const;
+/** 上面那一排原本的順序（杜杜龍 2026-12-27 排的）；後台可以改順序、關掉用不到的（「AI推薦」一定在，打開短影音先看它）。 */
+export const REEL_TABS = ["demo", "biz", "subs", "for", "give", "food", "beauty", "tech", "home", "cook"] as const;
 export type ReelTab = (typeof REEL_TABS)[number];
-export const REEL_TAB_NAMES: Record<ReelTab, string> = { subs: "訂閱", for: "推薦", food: "營養", beauty: "美容", tech: "高科技", biz: "事業", give: "公益", home: "日用品", cook: "烹飪", demo: "產品示範" };
+export const REEL_TAB_NAMES: Record<ReelTab, string> = { subs: "訂閱", for: "AI推薦", food: "營養", beauty: "美容", tech: "高科技", biz: "事業", give: "公益", home: "日用品", cook: "烹飪", demo: "產品" };
 export type ReelFeed = {
   items: ReelEntry[];
   cursor: string | null;
