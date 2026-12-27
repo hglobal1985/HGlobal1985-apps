@@ -100,9 +100,10 @@ function One({ t, g, talk, first, onPress }: { t: Todo; g: TodoGroup; talk: bool
           ) : null}
         </Press>
         {t.buttons?.length ? (
-          <View style={{ flexDirection: "row", gap: sp(8) }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
             {[...no, ...yes].map((b) => (
-              <View key={b.label} style={{ flex: 1 }}>
+              // 照字數分寬度，放不下就排成兩排，字不會折成兩行
+              <View key={b.label} style={{ flexGrow: 1 }}>
                 <Button fullWidth label={b.label} variant={b.tone === "no" ? "cancel" : b.tone === "main" ? "primary" : "secondary"} onPress={() => onPress(b)} />
               </View>
             ))}
