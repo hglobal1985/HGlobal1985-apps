@@ -20,6 +20,8 @@ export type Target = {
   /** 存的時候記哪一個、找的時候找哪幾個（同一個人有好幾種寫法、合併過的舊編號）。 */
   id: string;
   ids: readonly string[];
+  /** 問人的時候：他在教材上的每一個編號。 */
+  who: readonly string[];
   name: string;
   use: AiUse;
   face: AskFace | null;
@@ -44,9 +46,9 @@ function citeOf(g: CourseGate, l: Lesson | undefined, direct: boolean): Cite | n
 }
 
 /** 一次最多讀幾分鐘的影片：幾百筆的大清單只拿前面這麼多，再挑相關的給 AI。 */
-const MINUTES = 1500;
+export const MINUTES = 1500;
 /** 同一支影片放在好幾門課裡只讀一次。 */
-function onePerPlay(list: readonly Lesson[]): Lesson[] {
+export function onePerPlay(list: readonly Lesson[]): Lesson[] {
   const seen = new Set<string>();
   return list.filter((l) => !seen.has(l.play) && seen.add(l.play));
 }
@@ -86,7 +88,7 @@ async function person(c: Ctx, id: string): Promise<Target> {
   const mine = new Set(who.map((x) => x.id));
   const me = c.viewer;
   return {
-    kind: "person", id: p.id, ids: [...mine, ...[...cat.slugs].filter(([, s]) => s.kind === "person" && mine.has(s.id)).map(([slug]) => slug)],
+    kind: "person", id: p.id, who: [...mine], ids: [...mine, ...[...cat.slugs].filter(([, s]) => s.kind === "person" && mine.has(s.id)).map(([slug]) => slug)],
     name: nameFor(card, p), use: "askPerson", face: { id: card?.id ?? p.id, name: nameFor(card, p), avatar: card?.avatar ?? null },
     lessons: open.sort((a, b) => day(b).localeCompare(day(a))), more,
     own: !!me && (isSuper(me) || who.some((x) => x.member === me.id)), off: who.some((x) => x.askOff), lock: "",
@@ -103,7 +105,7 @@ async function lesson(c: Ctx, id: string): Promise<Target> {
   // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。那一筆另外附的文件這裡沒有的話不行：回答可能用到裡面的字。
   const had = new Set(papers(l).map((f) => f.key));
   return {
-    kind: "lesson", id: l.play, ids: [l.play], name: l.title, use: "askCourse", face: null, lessons: !lock && (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, lock,
+    kind: "lesson", id: l.play, ids: [l.play], who: [], name: l.title, use: "askCourse", face: null, lessons: !lock && (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, lock,
     cite: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? { l, gate: lock } : citeOf(g, cat.lessons.get(x), false)),
   };
 }
@@ -115,7 +117,7 @@ async function course(c: Ctx, id: string): Promise<Target> {
   const open = whole.filter((l) => g.lesson(l, true).open);
   let room = MINUTES * 60;
   return {
-    kind: "course", id: x.id, ids: [x.id], name: x.title, use: "askCourse", face: null, lessons: open.filter((l) => (room -= secondsOf(l)) >= 0), more: whole.length - open.length, own: false, off: false, lock: "",
+    kind: "course", id: x.id, ids: [x.id], who: [], name: x.title, use: "askCourse", face: null, lessons: open.filter((l) => (room -= secondsOf(l)) >= 0), more: whole.length - open.length, own: false, off: false, lock: "",
     cite: (y) => citeOf(g, cat.lessons.get(y), true),
   };
 }

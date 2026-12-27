@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskBoard, Asked, ChatHome, FindPerson, LessonCards } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
+import { makeStarts } from "../src/domains/ask/starts.ts";
+import { Job } from "../src/kernel/jobs.ts";
+import { net } from "../src/kernel/net.ts";
 import { speechWorld } from "./speech-world.ts";
 
 type World = Awaited<ReturnType<typeof speechWorld>>;
@@ -234,7 +237,7 @@ test("做到一半中斷：十分鐘內收尾，次數還給他", async () => {
   w.env.DB.raw.prepare("INSERT OR REPLACE INTO ai_uses (day, member_id, kind, n) SELECT day, member_id, 'cards', 1 FROM ai_uses WHERE member_id = ?").run(key);
   const shown = (await w.as("partner").get<AskBoard>("/ask/person/p1")).body;
   assert.deepEqual([shown.items[0]!.state, shown.items[0]!.why], ["failed", "回答到一半中斷了，沒有扣次數"]);
-  const out = await domain.crons![0]!.run(w.job());
+  const out = await domain.crons!.find((x) => x.name === "ask.sweep")!.run(w.job());
   assert.deepEqual(out, { note: "收尾 1 題" });
   assert.deepEqual(w.all("SELECT kind, n FROM ai_uses WHERE member_id = ? ORDER BY kind", key).map((r) => r["n"]), [0, 0]);
   assert.equal(w.one<{ s: string }>("SELECT state AS s FROM lesson_cards").s, "failed");
@@ -256,4 +259,38 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   await w.renew();
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0);
   assert.equal(await mine("partner2"), 1);
+});
+
+test("建議問題：照他自己講得最多的排、至少三題；別人看不到的那幾場不露出來；內容沒變不重做、失敗最多三次", async () => {
+  const real = net.fetch;
+  let say = (_: string): string => "看不懂";
+  let n = 0;
+  const w = await speechWorld({ claude: (p) => (n++, say(p)) });
+  try {
+    await talk(w, "l-n1", 31);
+    await w.renew();
+    const go = async (days = 0) => makeStarts(Object.assign(new Job({ ...w.env }, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5), days ? { ms: Date.now() + days * 86_400_000, now: new Date(Date.now() + days * 86_400_000).toISOString() } : {}));
+    const starts = async (who: "partner2" | "guest" | "super"): Promise<string[]> => (await w.as(who).get<AskBoard>("/ask/person/p1")).body.starts;
+    // AI 一直回看不懂的：隔天才再試，三次就停。
+    await go();
+    await go();
+    assert.deepEqual([n, await starts("partner2")], [1, []]);
+    for (const d of [2, 4, 6, 8]) await go(d);
+    assert.equal(n, 3);
+    // 整理好：講得多的在前面；太短的、重複的、會犯規的、編號不存在的都不要。
+    w.env.DB.raw.exec("DELETE FROM ask_starts");
+    say = () => JSON.stringify({ list: [
+      { q: "怎么开口约朋友？", at: [[1, 6]] }, { q: "時間要怎麼安排", at: [[1, 20]] }, { q: "怎麼開口約朋友？", at: [[1, 3]] }, { q: "名單要寫幾個？", at: [[2, 11]] },
+      { q: "產品能治療糖尿病嗎？", at: [[1, 20]] }, { q: "一下就講完的事？", at: [[1, 1]] }, { q: "根本沒有講的事？", at: [[900, 999]] }, { q: 5 },
+    ] });
+    await go();
+    assert.deepEqual(await starts("partner2"), ["時間要怎麼安排？", "名單要寫幾個？", "怎麼開口約朋友？"]);
+    assert.deepEqual(await starts("guest"), [], "他打不開的那一場講的不給");
+    const was = n;
+    await go(3);
+    assert.equal(n, was, "內容沒有變就不重做");
+    assert.equal((await w.as("partner2").get<AskBoard>("/ask/lesson/l-n1")).body.starts.length, 0, "問影片的照舊");
+  } finally {
+    net.fetch = real;
+  }
 });

@@ -103,7 +103,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
   };
   const guest = state === "guest" && !!board && !board.open;
   const end = items.at(-1);
-  const hints = !board?.open || going || text ? [] : !last || last !== end?.id ? (items.some((x) => x.mine) ? [] : startsOf(at)) : end.state === "done" && end.more ? [end.more] : [];
+  const hints = !board?.open || going || text ? [] : !last || last !== end?.id ? (items.some((x) => x.mine) ? [] : startsOf(at, board)) : end.state === "done" && end.more ? [end.more] : [];
   let day = "";
   const pill = (when: string) => {
     const d = dayText(when);
