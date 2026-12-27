@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings --test 'tests/**/*.test.ts' 'src/**/*.test.ts'",
     "dev": "node --no-warnings dev/serve.mjs",
-    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs"
+    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs",
+    "press": "node scripts/press.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

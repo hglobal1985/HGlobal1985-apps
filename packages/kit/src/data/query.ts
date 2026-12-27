@@ -8,7 +8,7 @@ import { keepPreviousData, QueryClient, QueryClientProvider, type QueryKey } fro
 import { createElement, useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { createStore } from "../store/store.ts";
 import { api, isSure, mine, showingOld } from "./client.ts";
-import { errorText, RequestError } from "./errors.ts";
+import { broken, errorText, RequestError } from "./errors.ts";
 import { underPath } from "./path.ts";
 import { PendingBook, type Change } from "./pending.ts";
 import { clearKept, keep, kept, unkeep } from "./shelf";
@@ -209,6 +209,7 @@ export const warm = (path: string): Promise<void> => client.prefetchQuery({ quer
 /**
  * 先改畫面、再送出；失敗只退回這一次的改動，錯誤照樣丟出來讓畫面決定要不要說。
  *   await mutate<Post>(`/posts/${id}`, (p) => ({ ...p, liked: true, likes: p.likes + 1 }), () => api("POST", `/posts/${id}/like`));
+ * 「先改畫面」自己出錯時照樣送出，送完再跟伺服器拿一次：畫面沒跟上是小事，按了沒有送出去才是大事（2026-12-27 審核按不動）。
  */
 export async function mutate<T, R = void>(path: string, change: Change<T>, send: () => Promise<R>): Promise<R> {
   const key = keyOf(path);
@@ -219,7 +220,13 @@ export async function mutate<T, R = void>(path: string, change: Change<T>, send:
     if (base !== undefined && client.getQueryData(key) !== undefined) client.setQueryData(key, book.apply(path, base));
   };
   if (!raw.has(path) && client.getQueryData(key) !== undefined) raw.set(path, client.getQueryData(key));
-  paint();
+  try {
+    paint();
+  } catch (e) {
+    book.done(path, id);
+    broken.tell(e);
+    return send().finally(() => void client.invalidateQueries({ queryKey: key, exact: true }));
+  }
   try {
     const out = await send();
     // 成功了：把這個改動算進「伺服器說的」，再和伺服器對一次。

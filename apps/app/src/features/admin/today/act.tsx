@@ -2,12 +2,14 @@
 import { useState, type ReactNode } from "react";
 import { api, errorText, mutate, refresh } from "@kit/data";
 import { BottomSheet, Button, Field, flashText, undoBar, useSheetDismiss, type UndoInfo } from "@kit/ui";
-import type { TodayPage } from "@shared/admin.ts";
+import type { TodayPage as Whole } from "@shared/admin.ts";
 import type { TodoButton } from "@shared/talk.ts";
 import { callsOf, without, type Task } from "./model.ts";
 
 export const TODAY = "/admin/today";
 const again = () => refresh(TODAY, "/todos");
+/** 「今天」有主動提醒，通知頁的沒有。 */
+type Todos = Pick<Whole, "n" | "groups"> & { alerts?: Whole["alerts"] };
 type What = Pick<Task, "key" | "title">;
 /** 一件，或勾起來的很多件。 */
 type Press = { t: What; b: TodoButton }[];
@@ -19,7 +21,7 @@ async function send(from: string, list: Press, extra?: Record<string, string>): 
   let bad = 0;
   const calls = callsOf(list.map((x) => ({ key: x.t.key, b: x.b })), extra);
   // 先全部從畫面拿掉；沒成功的，最後跟伺服器對一次就會回來。
-  await mutate<TodayPage, void>(from, (d) => list.reduce((a, x) => without(a, x.t.key), d), async () => {
+  await mutate<Todos, void>(from, (d) => list.reduce((a, x) => without(a, x.t.key), d), async () => {
     for (let i = 0; i < calls.length; i += 4)
       await Promise.all(
         calls.slice(i, i + 4).map(async (x) => {

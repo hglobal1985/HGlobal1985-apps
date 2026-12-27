@@ -80,10 +80,10 @@ export function splitLine(line: string): { k: string; v: string } {
   const at = line.indexOf("：");
   return at > 0 && at <= 8 ? { k: line.slice(0, at), v: line.slice(at + 1).trim() } : { k: "", v: line };
 }
-/** 按下去以後，先把那一件從畫面拿掉。 */
-export function without(d: TodayPage, key: string): TodayPage {
+/** 按下去以後，先把那一件從畫面拿掉。管理中心的「今天」和通知頁的「要你處理的事」都用；後面那一份沒有主動提醒（alerts）。 */
+export function without<T extends Pick<TodayPage, "n" | "groups"> & { alerts?: TodayPage["alerts"] }>(d: T, key: string): T {
   const groups = d.groups.map((g) => (g.items.some((t) => t.id === key) ? { ...g, n: Math.max(0, g.n - 1), items: g.items.filter((t) => t.id !== key) } : g)).filter((g) => g.n);
-  return { ...d, alerts: d.alerts.filter((w) => `watch:${w.kind}` !== key), groups, n: groups.reduce((a, g) => a + g.n, 0) };
+  return { ...d, ...(d.alerts ? { alerts: d.alerts.filter((w) => `watch:${w.kind}` !== key) } : null), groups, n: groups.reduce((a, g) => a + g.n, 0) };
 }
 /** 手指放開時算哪一邊：滑得夠遠，或是甩得夠快。 */
 export function sideOf(dx: number, vx: number, width: number): "right" | "left" | null {

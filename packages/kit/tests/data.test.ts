@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api, wireApi } from "../src/data/client.ts";
-import { errorFrom, errorText, RequestError } from "../src/data/errors.ts";
+import { BROKEN_MSG } from "../../shared/src/errors.ts";
+import { broken, errorFrom, errorText, RequestError } from "../src/data/errors.ts";
 import { fullPath, onSite, underPath, withQuery } from "../src/data/path.ts";
 import { PendingBook } from "../src/data/pending.ts";
 import { QueryObserver } from "@tanstack/react-query";
@@ -51,7 +52,43 @@ test("伺服器給的中文原樣用；看不懂的一律說網站升級中，�
   const e = errorFrom(500, null);
   assert.ok(e.upgrading);
   assert.match(e.message, /升級/);
-  assert.match(errorText(new TypeError("x is not a function")), /升級/);
+});
+test("程式寫錯的老實說、並記下來；只有連不上、在更新才說升級中", () => {
+  const old = broken.tell;
+  const told: unknown[] = [];
+  broken.tell = (e) => void told.push(e);
+  try {
+    const bug = new TypeError("Cannot read properties of undefined (reading 'filter')");
+    assert.equal(errorText(bug), BROKEN_MSG);
+    assert.deepEqual(told, [bug]);
+    // 程式檔下載不到、自己取消的：不是程式寫錯，不記。
+    assert.match(errorText(new TypeError("Failed to fetch")), /升級|網路/);
+    assert.match(errorText(new Error("Loading module http://x/s-1.js failed.")), /升級|網路/);
+    assert.equal(errorText(new DOMException("The user aborted a request.", "AbortError")), "已取消");
+    assert.equal(told.length, 1);
+    // 伺服器說是自己的程式出錯：照它說的，不可以換成升級中的畫面。
+    const boom = errorFrom(500, { error: { code: "error", message: BROKEN_MSG } });
+    assert.deepEqual([boom.message, boom.upgrading], [BROKEN_MSG, false]);
+    assert.ok(errorFrom(503, { error: { code: "busy", message: "忙" } }).upgrading);
+  } finally {
+    broken.tell = old;
+  }
+});
+test("「先改畫面」自己出錯：照樣送出去", async () => {
+  const old = broken.tell;
+  let told = 0;
+  broken.tell = () => void told++;
+  try {
+    put("/x-todos", { n: 1 });
+    let sent = 0;
+    const bad = (): never => {
+      throw new TypeError("壞掉");
+    };
+    assert.equal(await mutate("/x-todos", bad, async () => ++sent), 1);
+    assert.deepEqual([sent, told, peek("/x-todos")], [1, 1, { n: 1 }]);
+  } finally {
+    broken.tell = old;
+  }
 });
 
 test("會員中心忙：照伺服器說的秒數等一下、自動再送，不用叫會員重按", async () => {

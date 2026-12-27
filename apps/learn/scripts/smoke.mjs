@@ -28,7 +28,9 @@ export async function smoke({ url, name, version, sha, paths = [], roster = true
   };
   /** 一般頁面：打得開（「網站正在升級中」是 503）、有帶 App 的程式檔。 */
   const pageOk = (path) => see(`打開 ${path}`, async () => {
-    const r = await get(path, { accept: "text/html" });
+    let r = await get(path, { accept: "text/html" });
+    // 課程、系列用代號打開會轉到自己的網址：跟著走一次。
+    if ((r.status === 301 || r.status === 302) && new URL(r.to, url).origin === new URL(url).origin) r = await get(r.to, { accept: "text/html" });
     if (r.status !== 200) return `回 ${r.status}${r.to ? `，轉去 ${r.to}` : ""}`;
     return r.page && JS.test(r.text) ? "" : "沒有帶 App 的程式檔";
   });

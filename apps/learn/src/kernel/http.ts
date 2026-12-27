@@ -30,6 +30,9 @@ export function centralError(e: unknown): HttpError | null {
   return e instanceof RosterDown ? new HttpError(503, IDENTITY_BUSY, UPGRADING_MSG) : null;
 }
 
+/** 資料庫、機房那一刻的事（斷線、太忙、正在換機器），再試一次就好；不是程式寫錯。 */
+export const passing = (e: unknown): boolean => /Network connection lost|overloaded|object to be reset|D1 DB (?:reset|is overloaded)|(?:exceeded|timed) ?(?:its )?(?:timeout|out)|Internal error in D1/i.test(e instanceof Error ? e.message : String(e));
+
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data ?? null), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store", ...headers } });
 export const errorResponse = (e: HttpError): Response =>

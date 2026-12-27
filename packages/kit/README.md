@@ -34,7 +34,7 @@ export default function CenterPage() {
 |---|---|
 | `useApi<T>(路徑或 null, { fresh, poll, keep })` | 讀。回 `{ data, error, fail, loading, busy, reload }`。路徑不用寫 `/api/v3`。`null`＝先不要抓；`keep`＝換網址時先留著上一份（搜尋、篩選）；`poll`＝每幾秒更新（最少 15） |
 | `useMore<T>(路徑)` | 一頁一頁的清單。伺服器回 `{ items, next }`，下一頁會帶 `?after=next`。回 `{ items, more, loadingMore, … }`，直接給 `<List more={more}>` |
-| `await api<T>("POST", 路徑, 內容)` | 改。失敗會丟 `RequestError`，`errorText(e)` 是可以直接給會員看的一句中文 |
+| `await api<T>("POST", 路徑, 內容)` | 改。失敗會丟 `RequestError`，`errorText(e)` 是可以直接給會員看的一句中文；程式自己出錯的會說「程式出了一點問題」並記到後台，不會說成升級中 |
 | `await mutate(路徑, 舊 => 新, () => api(…))` | 先改畫面再送出；失敗只退回這一次的改動 |
 | `refresh("/centers", "/home")` | 這些開頭的資料重抓（正在看的馬上抓，沒在看的下次進來再抓） |
 | `put(路徑, 資料)`、`peek(路徑)`、`warm(路徑)` | 直接放進去、看看有沒有、先抓好 |
