@@ -248,6 +248,10 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   const bots = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat?tab=ai")).body.bots!;
   assert.deepEqual([(await bots("partner2")).helpers.length, (await bots("partner2")).people.map((x) => [x.id, !!x.at])], [0, [["p1", true]]]);
   assert.deepEqual((await bots("newbie")).people.map((x) => [x.id, x.at, x.text]), [["p1", "", ""]]);
+  // 名字後面的獎銜和寰宇明星寫的一樣；問過的、沒問過的都要有（杜杜龍 2026-12-28）。
+  const rank = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1")!.rank;
+  assert.ok(rank);
+  assert.deepEqual([(await bots("partner2")).people[0]!.rank, (await bots("newbie")).people[0]!.rank, (await ai("partner2"))[0]!.rank], [rank, rank, rank]);
   const mine = async (who: "partner2" | "newbie" | "guest") => (await w.as(who).get<AskBoard>("/ask/person/p1?mine=1")).body.items.length;
   assert.deepEqual([await mine("partner2"), await mine("newbie"), await mine("guest")], [1, 0, 0]);
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 1, "從找課按「問 AI」看得到大家問過的");
