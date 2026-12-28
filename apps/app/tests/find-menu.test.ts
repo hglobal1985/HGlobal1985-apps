@@ -8,7 +8,7 @@ import { dark, light, tints } from "../../../packages/kit/src/theme/tokens.ts";
 import { insideOf } from "../../../packages/shared/src/first/walk.ts";
 import { HEAD_LABEL, HEADS } from "../../../packages/shared/src/gate.ts";
 import { HEAD_LOOK, headOf } from "../src/features/find/looks.ts";
-import { chaptersOf, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
+import { chaptersOf, checker, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
 
 const tile = (i: number, more: Partial<MenuTile> = {}): MenuTile => ({ kind: "series", id: String(i), path: "/x", title: "示範", pic: null, logo: false, tint: "", on: null, note: "", ...more });
 const zone = (n: number) => ({ tiles: Array.from({ length: n }, (_, i) => tile(i)) });
@@ -233,4 +233,11 @@ test("寰宇明星：沒有大頭照的排最後面，第一個畫面那一排�
   assert.ok(shelfOf(tiles).every((t) => t.pic));
   const books = [tile(1), tile(2)];
   assert.equal(shelfOf(books), books, "課程沒有封面照樣放");
+});
+
+test("安麗品牌的兩種紫色照棋盤交錯：上下左右一定不同", () => {
+  for (const cols of [1, 2, 3, 7]) for (let r = 0; r < 5; r++) for (let q = 0; q < cols; q++) {
+    if (q + 1 < cols) assert.notEqual(checker(r, q), checker(r, q + 1));
+    assert.notEqual(checker(r, q), checker(r + 1, q));
+  }
 });

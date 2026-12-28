@@ -33,9 +33,11 @@ type Props = {
   x: number;
   /** 只有封面（第一個畫面那一排）。 */
   bare?: boolean;
+  /** 標誌卡在深色畫面的底色（安麗品牌照棋盤交錯）。 */
+  night?: string;
   style?: StyleProp<ViewStyle>;
 };
-export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style }: Props) {
+export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, night, style }: Props) {
   const { c } = useTheme();
   const { peek } = useMenu();
   const cover = useRef<HostInstance>(null);
@@ -85,7 +87,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, style 
               <Shine y={y} x={x} soft={false} />
             </StarCover>
           ) : (
-          <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} when={bare || tag?.over ? null : tag}>
+          <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} logoNight={night} when={bare || tag?.over ? null : tag}>
             {t.lock ? <Locked size={bare ? 11 : 14} /> : null}
             <Shine y={y} x={x} soft={t.logo} />
           </Cover>
