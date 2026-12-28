@@ -380,6 +380,19 @@ await check("安卓有聲音沒畫面：同一支很快連按兩次停、播，Y
   ok(!(await old()) && (await p.evaluate(() => !!document.querySelector(".pl.cu iframe"))), "連按兩次沒有重新載");
   return p;
 });
+await check("安卓：還沒準備好就按到別頁，馬上回來會重新載；已經在播的不動它", async (ok, go) => {
+  const p = await go("/?only=y", { ua: PIXEL });
+  const look = () => p.evaluate(() => [...document.querySelectorAll(".pl iframe")].filter((f) => f.dataset.old === "1").length);
+  await p.until(() => !!document.querySelector(".pl.cu iframe"), 5000);
+  const plays = await p.evaluate(() => (document.querySelectorAll(".pl iframe").forEach((f) => (f.dataset.old = "1")), window.__stage.hide(true), window.__stage.state().playing || !!document.querySelector(".pl.cu.on")));
+  ok((await look()) > 0, "找不到 YouTube 的影片");
+  await wait(120);
+  await p.evaluate(() => window.__stage.show());
+  await wait(300);
+  const kept = await p.evaluate(() => document.querySelector(".pl.cu iframe")?.dataset.old === "1");
+  ok(kept === plays, plays ? "已經在播的被重新載了" : "還沒準備好的沒有重新載");
+  return p;
+});
 await check("左下角的資訊：直式三秒後縮、自己按開就一直開著、換一支又照三秒；橫式一直展開", async (ok, go) => {
   const p = await go("/", { as: "member" });
   const look = () => p.evaluate(() => { const g = document.querySelector(`.pg[data-id="${window.__stage.state().reel?.id}"]`); return g && { tall: g.classList.contains("v"), small: g.classList.contains("mn") }; });
