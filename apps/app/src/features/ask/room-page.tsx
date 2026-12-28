@@ -11,7 +11,8 @@ import { go } from "@kit/layers";
 import { loginSay, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
-import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, LoginPrompt, Press, Screen, TopBar, TopBarButton, usePageTitle, type Anchor } from "@kit/ui";
+import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, LoginPrompt, Press, Screen, Text, TopBar, usePageTitle, type Anchor } from "@kit/ui";
+import { ROOT_LINE } from "@shared/routes.ts";
 import { ASK_MAX, type AskBoard, type AskRow, askRoom } from "@shared/asks.ts";
 import { useAway } from "@/shell/again.ts";
 import { Backdrop } from "../chat/backdrop.tsx";
@@ -123,7 +124,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
       <Backdrop />
       <TopBar
         title={title}
-        subtitle={board ? (all ? `AI 模擬，不是本人${board.reads ? `・讀完 ${board.reads} 場分享` : ""}` : "AI 模擬・只有你問過的") : undefined}
+        subtitle={ROOT_LINE}
         up={all ? "/find" : "/chat"}
         leading={
           board?.face ? (
@@ -132,7 +133,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
             </Press>
           ) : undefined
         }
-        right={all ? undefined : <TopBarButton label="大家問過的" tone="text" onPress={() => go(askRoom(id, true))} />}
+        right={all ? undefined : <AllKey onPress={() => go(askRoom(id, true))} />}
       />
       {board?.notice ? <AskNotice text={board.notice} /> : null}
       {!board || (!items.length && !going) ? (
@@ -203,5 +204,17 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
       ) : null}
       {menu ? <MsgMenu at={menu.at} picks={menu.picks} onClose={() => setMenu(null)} /> : null}
     </View>
+  );
+}
+/** 工具列右邊：泡泡圖示下面寫「大家問過的」。窄窄的一格，姓名和第二行才放得下正常大小（杜杜龍 2026-12-28）。 */
+function AllKey({ onPress }: { onPress: () => void }) {
+  const { c, sz } = useTheme();
+  return (
+    <Press label="看大家問過的" onPress={onPress} style={{ minWidth: sz(48), minHeight: sz(48), alignItems: "center", justifyContent: "center" }}>
+      <Icon name="ph-chats-circle-fill" size={24} color={c.text} />
+      <Text fixed style={{ color: c.text, fontSize: 10.5, lineHeight: 14 }}>
+        大家問過的
+      </Text>
+    </Press>
   );
 }

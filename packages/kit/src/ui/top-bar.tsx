@@ -36,7 +36,8 @@ const roomOf = (node: ReactNode, t: Theme): number =>
     if (!isValidElement<{ children?: ReactNode; label?: string; icon?: string }>(x)) return n;
     const { children, label, icon } = x.props;
     if (x.type === Fragment) return n + roomOf(children, t);
-    return n + (label && !icon ? wideOf(label) * t.fs(17) + t.sp(24) : t.sz(48));
+    // 有 label 又包著東西的（點了會走的大頭照）是一格；label 只是念給看不見的人聽的，不能照字數算，不然標題會被擠得很小。
+    return n + (label && !icon && !children ? wideOf(label) * t.fs(17) + t.sp(24) : t.sz(48));
   }, 0);
 
 export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear }: TopBarProps) {
