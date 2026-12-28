@@ -78,7 +78,7 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
   ) : (
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
       <Text tone="muted" lines={1} style={{ flex: 1 }}>
-        {of.q && first?.how === "near" ? "沒有完全符合的，這些比較接近" : `${first?.total ?? 0} 個檔案・${of.q && !sorted ? "最像的在前面" : DEPOT_SORTS.find((s) => s.key === sort)!.label}`}
+        {of.q && first?.how === "near" ? "沒有完全符合的，這些比較接近" : of.q && !sorted ? "最像的在前面" : DEPOT_SORTS.find((s) => s.key === sort)!.label}
       </Text>
       {edit ? <Button size="small" variant="ghost" label="選取" onPress={() => setPicked(new Map())} /> : null}
       <Menu icon="swap-vertical" label="排序" items={DEPOT_SORTS.map((s) => ({ label: s.label, icon: s.key === sort ? "checkmark" : undefined, onPress: () => setSort(s.key) }))} />

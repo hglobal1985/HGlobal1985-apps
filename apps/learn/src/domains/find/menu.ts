@@ -1,7 +1,8 @@
 /** 找課每一區右邊的封面。課程、品牌、中心在 heads.ts；這裡是另外幾區，一樣有封面、一樣在原地打開（杜杜龍 2026-12-27：每一區做法完全一樣）。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type MenuTile, dayText } from "../../shared.ts";
+import { type BigTile, type MenuTile, type Pic, dayText } from "../../shared.ts";
 import { groupsOf, myFolders } from "../albums/book.ts";
+import { type PhotoRow, photoOf } from "../albums/photos.ts";
 import type { Course } from "../catalog/index.ts";
 import { tagTiles } from "../depot/menu.ts";
 import { newestFiles } from "../locker/feed.ts";
@@ -17,8 +18,14 @@ const STARS = 400;
 /** 大卡（課程、品牌、中心）→ 找課的一格。 */
 export const toMenu = ({ minutes: _, ...t }: BigTile): MenuTile => ({ ...t, note: t.kind === "course" ? (t.on ? dayText(t.on) : t.lessons ? `${t.lessons} 個教材` : "") : t.courses ? `${t.courses} 門課` : t.lessons ? `${t.lessons} 個教材` : "" });
 
-/** 教育中心的一格：不寫幾門課、幾個人訂閱、看過幾次（杜杜龍 2026-12-28）；自己訂閱過的照樣有「已訂閱」。 */
-export const centerMenu = (t: BigTile): MenuTile => ({ ...toMenu(t), note: "", follows: 0, views: 0 });
+/** 一個中心最多給手機幾張照片去挑。 */
+const ALBUM_MOST = 12;
+/** 中心相簿裡的橫式照片：封面照片在前，活動照片（新的在前）接著。 */
+export const albumPics = (covers: readonly PhotoRow[], shots: readonly PhotoRow[]): Pic[] =>
+  [...covers, ...[...shots].sort((a, b) => b.created_at.localeCompare(a.created_at))].filter((p) => p.width > p.height).slice(0, ALBUM_MOST).map((p) => photoOf(p).pic);
+
+/** 教育中心的一格：不寫幾門課、幾個人訂閱、看過幾次，也不寫「已訂閱」（杜杜龍 2026-12-28）。pics＝輪流放的照片，mine＝自己的中心。 */
+export const centerMenu = (t: BigTile, pics: Pic[], mine: boolean): MenuTile => ({ ...toMenu(t), pic: pics[0] ?? t.pic, note: "", follows: 0, views: 0, followed: false, ...(pics.length > 1 ? { pics } : {}), ...(mine ? { mine: true as const } : {}) });
 
 export async function albumMenu(c: Ctx): Promise<MenuTile[]> {
   return (await groupsOf(c, await myFolders(c))).map((x) => ({ kind: "album", id: x.key, path: x.path, title: x.title, pic: x.pics[0] ?? null, logo: false, tint: "", on: null, note: `${x.photos} 張` }));

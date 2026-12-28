@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { amountText, Cover, CourseLine, CourseTile, minutesText, PageHead, useHeadRatio } from "@kit/content";
+import { Cover, CourseLine, CourseTile, PageHead, useHeadRatio } from "@kit/content";
 import { useSession } from "@kit/session";
 import { portraitColumns, tileColumns, useRoom } from "@kit/theme";
 import { Button, EmptyState, ErrorView, List, Loading, LoginPrompt, Screen, SegmentTabs, shareIcon, shareLink, TopBarButton } from "@kit/ui";
@@ -38,7 +38,7 @@ export default function SeriesPage({ id }: ShortProps) {
       <PageHead
         cover={<Cover pic={d.pic} title={d.title} w={460} ratio={ratio} eager />}
         title={d.title}
-        lines={[[`${d.courses.length} 門課程`, amountText(d.lessons, 0)].filter(Boolean).join("・"), [d.minutes ? `共 ${minutesText(d.minutes)}` : "", d.views ? `${count(d.views)} 次點閱` : ""].filter(Boolean).join("・"), d.host && `主辦：${d.host}`]}
+        lines={[d.host && `主辦：${d.host}`]}
         actions={
           <>
             <AddButton what={{ kind: "series", id: d.id }} title={d.title} />
@@ -49,7 +49,7 @@ export default function SeriesPage({ id }: ShortProps) {
       />
       <SegmentTabs value={look} onChange={setLook} options={[{ key: "grid", label: "縮圖", icon: "grid-outline" }, { key: "rows", label: "列表", icon: "list-outline" }]} />
       {look === "rows" ? (
-        <List items={d.courses} keyOf={(x) => x.id} rowHeight={84} empty={<EmptyState title="這個系列還沒有課程" />} render={(x) => <CourseLine card={x} action={<AddButton what={{ kind: "course", id: x.id }} title={x.title} />} />} />
+        <List items={d.courses} keyOf={(x) => x.id} rowHeight={84} empty={<EmptyState title="這個系列還沒有課程" />} render={(x) => <CourseLine plain card={x} action={<AddButton what={{ kind: "course", id: x.id }} title={x.title} />} />} />
       ) : (
         <Grid d={d} posters={posters} />
       )}
@@ -59,5 +59,5 @@ export default function SeriesPage({ id }: ShortProps) {
 function Grid({ d, posters }: { d: Page; posters: boolean }) {
   const room = useRoom();
   const cols = posters ? portraitColumns(room) : tileColumns(room);
-  return <List items={d.courses} keyOf={(x) => x.id} columns={cols} gap={12} rowHeight={posters ? 210 : 176} empty={<EmptyState title="這個系列還沒有課程" />} render={(x) => <CourseTile card={x} brief={posters} title={posters ? x.row : undefined} width={posters ? 130 : 220} ratio={posters ? 3 / 4 : 16 / 9} />} />;
+  return <List items={d.courses} keyOf={(x) => x.id} columns={cols} gap={12} rowHeight={posters ? 210 : 176} empty={<EmptyState title="這個系列還沒有課程" />} render={(x) => <CourseTile plain card={x} title={posters ? x.row : undefined} width={posters ? 130 : 220} ratio={posters ? 3 / 4 : 16 / 9} />} />;
 }

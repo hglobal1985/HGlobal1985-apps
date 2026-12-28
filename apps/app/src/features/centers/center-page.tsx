@@ -7,7 +7,6 @@ import { useStay } from "@kit/layers";
 import { PageHead, TextCover, useHeadRatio } from "@kit/content";
 import { useTheme } from "@kit/theme";
 import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
-import { count } from "@shared/text.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { FollowButton } from "../find/follow.tsx";
@@ -59,7 +58,6 @@ export default function CenterPage({ id }: ShortProps) {
       <PageHead
         cover={<Covers d={d} />}
         title={d.name}
-        lines={[[d.n.lessons ? `${d.n.lessons} 個教材` : "", d.n.posters ? `${d.n.posters} 張海報` : ""].filter(Boolean).join("・"), d.views ? `${count(d.views)} 次點閱` : null]}
         actions={
           // 兩顆永遠並排，不會一顆掉到下一行。
           <View style={{ flexDirection: "row", gap: sp(8) }}>

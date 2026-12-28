@@ -26,22 +26,22 @@ export default function PickPage({ kind, value }: { kind: PickBy; value: string 
       ) : (
         <>
           {page.courses.length ? (
-            <Section title="課程" count={page.courses.length} look="plain">
+            <Section title="課程" look="plain">
               {grid ? (
                 <>
-                  <FillGrid items={all ? page.courses : page.courses.slice(0, FIRST)} keyOf={(x) => x.id} render={(x, width) => <CourseTile card={x} width={width} />} />
-                  {!all && page.courses.length > FIRST ? <Button variant="secondary" label={`看全部 ${page.courses.length} 門課`} onPress={() => setAll(true)} /> : null}
+                  <FillGrid items={all ? page.courses : page.courses.slice(0, FIRST)} keyOf={(x) => x.id} render={(x, width) => <CourseTile plain card={x} width={width} />} />
+                  {!all && page.courses.length > FIRST ? <Button variant="secondary" label="看全部" onPress={() => setAll(true)} /> : null}
                 </>
               ) : (
                 <CardRow>
                   {page.courses.map((x) => (
-                    <CourseTile key={x.id} card={x} width={232} />
+                    <CourseTile plain key={x.id} card={x} width={232} />
                   ))}
                 </CardRow>
               )}
             </Section>
           ) : null}
-          <Section title="教材" count={page.total} look="plain" gap={2}>
+          <Section title="教材" look="plain" gap={2}>
             <List items={items} keyOf={(r) => r.id} rowHeight={84} more={more} empty={<EmptyState compact title={grid ? "還沒有教材" : "這一類還沒有教材"} />} render={(r) => <LessonLine row={r} action={<AddButton what={{ kind: "lesson", id: r.id }} title={r.title} />} />} />
             {loadingMore ? <LoadingRow /> : null}
           </Section>

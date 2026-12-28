@@ -28,12 +28,10 @@ const cut = (c: Ctx, all: readonly Make[]): Pick<Inside, "items" | "total" | "ne
   const from = c.qn("after", 0, 0, 1e5);
   return { items: all.slice(from, from + PAGE).map((f) => f()), total: all.length, next: from + PAGE < all.length ? String(from + PAGE) : null };
 };
-const lessonsIn = (list: readonly Course[]): number => new Set(list.flatMap((x) => x.learn.map((l) => l.id))).size;
-const sayOf = (courses: number, lessons: number): string[] => [courses ? `${courses} 門課` : "", lessons ? `${lessons} 個教材` : ""].filter(Boolean);
-/** 訂閱和點閱：放進標題下面。 */
-async function subs(c: Ctx, kind: "series" | "brand" | "center", id: string, say: string[]): Promise<Pick<Inside, "follow" | "say">> {
-  const { follow, views } = await followOf(c, c.viewer?.id ?? null, kind, id);
-  return { follow: { ...follow, kind, id }, say: views > 0 ? [...say, `${views.toLocaleString("en-US")} 次點閱`] : say };
+/** 訂閱按鈕。標題下面不寫幾門課、幾個教材、幾次點閱（杜杜龍 2026-12-28）。 */
+async function subs(c: Ctx, kind: "series" | "brand" | "center", id: string): Promise<Pick<Inside, "follow" | "say">> {
+  const { follow } = await followOf(c, c.viewer?.id ?? null, kind, id);
+  return { follow: { ...follow, kind, id }, say: [] };
 }
 /** 這一筆還在，但這個人現在沒有可以看的：不可以說「已經移除」。 */
 const shut = (c: Ctx, what: string, why = `${what}目前沒有可以給你看的課`): never => (c.unknown ? fail(503, "busy", GATE_TEXT.busy) : fail(404, "closed", c.viewer ? why : `登入以後才看得到${what}`));
@@ -46,7 +44,7 @@ async function series(c: Ctx, id: string): Promise<Inside> {
   const row = rowNames(s, s.courses.filter((x) => g.course(x).see));
   return {
     title: s.title || s.name, path: seriesPath(s), pic: coverOf(s.art, null) ?? (first && coverOf(first.art, null)), logo: false, tint: first?.tint ?? "",
-    edit: reach.all ? `/admin/series/${s.id}` : null, ...(await subs(c, "series", s.id, sayOf(list.length, lessonsIn(list)))),
+    edit: reach.all ? `/admin/series/${s.id}` : null, ...(await subs(c, "series", s.id)),
     // 同一個系列：名稱寫「第幾梯」「幾月幾日」，和系列頁一樣；完整的課名在第二行。
     ...cut(c, list.map((x) => () => ({ ...courseTile(g, x), title: row(x), ...(row(x) === x.title ? {} : { sub: x.title }) }))),
   };
@@ -58,7 +56,7 @@ async function brand(c: Ctx, id: string): Promise<Inside> {
   const lessons = newest(lessonsOfBrand(cat, g, b));
   if (!courses.length && !lessons.length && !reach.all) return shut(c, "這個品牌");
   return {
-    title: b.name, path: brandPath(b), pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : logoOf(b), logo: !b.bg, tint: b.bgColor, edit: reach.all ? `/admin/brands?id=${b.id}` : null, ...(await subs(c, "brand", b.id, sayOf(courses.length, lessons.length))),
+    title: b.name, path: brandPath(b), pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : logoOf(b), logo: !b.bg, tint: b.bgColor, edit: reach.all ? `/admin/brands?id=${b.id}` : null, ...(await subs(c, "brand", b.id)),
     ...cut(c, [...courses.map((x) => () => courseTile(g, x)), ...lessons.map((l) => () => lessonTile(g, l))]),
   };
 }
@@ -67,7 +65,7 @@ async function center(c: Ctx, id: string): Promise<Inside> {
   const u = units.find((x) => x.id === id) ?? notFound("這個中心");
   const list = lately(shown(g, coursesOf(cat, u), twDay(c.ms)));
   return {
-    title: nameOf(book, u), path: centerPath(cat, u.id), pic: coverPics(book, u.id)[0] ?? list.map((x) => courseCover(x)).find((p) => p) ?? null, logo: false, tint: "", edit: null, ...(await subs(c, "center", u.id, [])), say: [],
+    title: nameOf(book, u), path: centerPath(cat, u.id), pic: coverPics(book, u.id)[0] ?? list.map((x) => courseCover(x)).find((p) => p) ?? null, logo: false, tint: "", edit: null, ...(await subs(c, "center", u.id)),
     ...cut(c, list.map((x) => () => courseTile(g, x))),
   };
 }
@@ -84,7 +82,7 @@ async function person(c: Ctx, id: string): Promise<Inside> {
   if (!lessons.length && !reach.all) return shut(c, "這一位分享的內容", "他分享的內容，你現在的身分看不到");
   const says = saysOf(card, p, ranks);
   const pic = facesFor(faces, card, p.id)[0];
-  const say = [card?.center ? centerTitle(card.center.name) : "", `${lessons.length} 個教材`].filter(Boolean);
+  const say = card?.center ? [centerTitle(card.center.name)] : [];
   return {
     title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say, who: { ...starSays({ card: card ?? undefined, says }), ask: await askStar(c, g, who) },
     // 還沒加入行動大學的人沒有頻道，不能訂閱。
@@ -97,7 +95,7 @@ async function album(c: Ctx, id: string): Promise<Inside> {
   const x = (await groupsOf(c, mine)).find((k) => k.key === id) ?? notFound("這一類相簿");
   const list = sorted(mine.filter((f) => f.group === id).map((f) => ({ f, on: f.shots.map((s) => s.on ?? "").sort().at(-1) || null, at: f.shots.map((s) => s.at).sort().at(-1) ?? "" })));
   return {
-    title: x.title, path: x.path, pic: x.pics[0] ?? null, logo: false, tint: "", say: [`${x.folders} 本相簿`, `${x.photos} 張`], edit: null, follow: null,
+    title: x.title, path: x.path, pic: x.pics[0] ?? null, logo: false, tint: "", say: [], edit: null, follow: null,
     ...cut(c, list.map(({ f }) => () => {
       const k = folderOf(f);
       return { kind: "photo", id: `${id}/${f.key}`, path: k.path, title: k.title, sub: [k.sub, `${k.count} 張`].filter(Boolean).join("・"), pic: k.pics[0] ?? null, tint: "", on: k.on, seconds: 0, gate: null };
@@ -110,7 +108,7 @@ async function tag(c: Ctx, id: string): Promise<Inside> {
   const r = (await c.app.inside(c, `/depot/files?tag=${encodeURIComponent(id)}${from ? `&after=${from}` : ""}`)) as DepotFiles;
   const t = r.tag ?? notFound("這個標籤");
   return {
-    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [`${r.total} 個檔案`], edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
+    title: t.name, path: t.path, pic: t.pic ?? r.items[0]?.pic ?? null, logo: !!t.pic, tint: t.pic ? t.bg : "", say: [], edit: null, follow: { ...t.follow, ...t.sub }, total: r.total, next: r.next,
     items: r.items.map((f): Tile => ({
       kind: "file", id: f.id, title: f.name, pic: f.pic, tint: "", on: null, seconds: f.seconds,
       // 課程裡的檔案：到那一堂直接打開它；直接放進來的有自己的一頁。
@@ -125,7 +123,7 @@ async function course(c: Ctx, id: string): Promise<Inside> {
   const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
   const x = cat.courses.get(id);
   if (!x || !shown(g, [x], twDay(c.ms)).length) return notFound("這門課");
-  return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: sayOf(0, x.learn.length), edit: null, follow: null, ...cut(c, x.learn.map((l) => () => lessonTile(g, l, x))) };
+  return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: [], edit: null, follow: null, ...cut(c, x.learn.map((l) => () => lessonTile(g, l, x))) };
 }
 const BY: Record<Kind, (c: Ctx, id: string) => Promise<Inside>> = { series, brand, center, person, album, tag, course };
 

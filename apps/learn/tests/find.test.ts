@@ -40,6 +40,21 @@ test("每一區的格子都有名稱和去處，同一區不重複；只有數�
   assert.deepEqual([...by.values()].map((h) => h.title), NAMES, "名稱和順序照杜杜龍 2026-12-27 定的");
 });
 
+test("教育中心的格子：不寫「已訂閱」；自己的中心標出來；相簿的橫式照片才拿來輪流放", async () => {
+  const w = await world();
+  const shot = (id: string, unit: string, wide: boolean, at: string) => `('${id}', 'center', '${unit}', 'cover', 1, 'center/${id}.jpg', ${wide ? "1600, 900" : "900, 1600"}, 100, '{}', '', '${at}')`;
+  w.env.DB.raw.exec(`INSERT INTO photos (id, kind, target_id, use, pos, file_key, width, height, bytes, info_json, by_id, created_at) VALUES ${[shot("a1", "u1", true, "2026-01-01"), shot("a2", "u1", true, "2026-01-02"), shot("a3", "u1", false, "2026-01-03"), shot("b1", "u2", true, "2026-01-01")].join(",")}`);
+  await w.as("partner").post("/follow", { kind: "center", id: "u1", on: true });
+  w.env.MEMORY!.versionsAt = 0;
+  const tiles = (await heads(w, "partner")).find((h) => h.key === "centers")!.tiles;
+  assert.ok(tiles.every((t) => t.followed === false), "訂閱了也不寫");
+  const one = tiles.find((t) => t.id === "u1")!;
+  assert.equal(one.pics?.length, 2, "直的不放");
+  assert.equal(tiles.find((t) => t.id === "u2")!.pics, undefined, "只有一張不用輪");
+  assert.deepEqual(tiles.filter((t) => t.mine).map((t) => t.id), ["u1"], "示範的這一位在一中心");
+  assert.ok((await heads(w, "guest")).find((h) => h.key === "centers")!.tiles.every((t) => !t.mine), "沒登入的沒有自己的中心");
+});
+
 test("拿掉的三區：格子、搜尋都沒有；別人存起來的網址帶去它自己的頁", async () => {
   const w = await world();
   for (const who of ["super", "partner", "guest"] as const) assert.ok((await heads(w, who)).every((h) => !["mine", "homework", "albums"].includes(h.key)));
@@ -115,13 +130,13 @@ test("寰宇明星：只有寰宇的人、不寫會員編號、照獎銜排；�
     assert.deepEqual([r.who?.badge, r.who?.jobs], [p.badge, p.titles]);
     if (p.ask) assert.deepEqual(r.who?.ask, { id: p.id, why: "" });
     assert.ok(r.items.length > 0 && r.items.every((x) => x.kind === "lesson"));
-    assert.ok(r.say.includes(`${r.total} 個教材`), r.say.join("・"));
+    assert.ok(!r.say.some((x) => /教材|次點閱/.test(x)), `打開以後不寫數量：${r.say.join("・")}`);
     assert.ok(![t.title, t.note, ...r.say].some((x) => /[A-Z]{2}\d{4,}/.test(x)), "會員編號不顯示");
     assert.equal(t.followed, false);
     if (!r.follow) continue;
     assert.equal(r.follow.kind, "channel");
     await w.as("partner").post("/follow", { kind: "channel", id: r.follow.id, on: true });
-    assert.equal((await heads(w, "partner")).find((h) => h.key === "people")!.tiles.find((x) => x.id === t.id)!.followed, true, "訂閱了，格子上寫「已訂閱」");
+    assert.equal((await heads(w, "partner")).find((h) => h.key === "people")!.tiles.find((x) => x.id === t.id)!.followed, true, "訂閱了，格子記得（畫面不寫「已訂閱」）");
   }
   assert.equal((await inside(w, "partner", "person", "nope")).status, 404);
 });
@@ -152,9 +167,8 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
     assert.equal(new Set(r.body.items.map(tileKey)).size, r.body.items.length, t.title);
     assert.ok(r.body.items.every((x) => x.title && x.path));
     if (t.kind === "series") assert.equal(r.body.total, t.courses);
-    if (t.kind === "center") assert.deepEqual([t.note, t.follows, t.views, r.body.say], ["", 0, 0, []], "中心不寫幾門課、幾個人訂閱、看過幾次");
+    if (t.kind !== "person") assert.deepEqual(r.body.say, [], `${t.title}：打開以後不寫幾門課、幾個教材、幾次點閱`);
     if (t.kind === "tag") assert.match(t.note, /^\d+ 個檔案$/);
-    if (t.kind === "brand") assert.ok(t.note.endsWith("門課") || r.body.say.includes(t.note), `${t.title}：外面寫 ${t.note}，裡面寫 ${r.body.say.join("・")}`);
     if (r.body.total <= 60) assert.deepEqual([r.body.items.length, r.body.next], [r.body.total, null]);
   }
   // 課程：按住先看一眼用的，一樣拿得到裡面的教材。

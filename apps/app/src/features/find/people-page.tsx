@@ -60,10 +60,9 @@ function Who({ p }: { p: FindPerson }) {
       <Text bold center lines={2}>
         {p.name}
       </Text>
-      {p.ask || p.followed ? (
+      {p.ask ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: sp(4) }}>
           {p.ask ? <Pill label="AI" tone="accent" icon="sparkles" /> : null}
-          {p.followed ? <Pill label="已訂閱" /> : null}
           {p.ask && p.pin ? <Pill tone="gold" icon="ph-push-pin-fill" label="已釘選" /> : null}
         </View>
       ) : null}
@@ -82,11 +81,14 @@ function Who({ p }: { p: FindPerson }) {
           {p.titles.slice(0, 2).join("、")}
         </Text>
       ) : null}
-      <View style={{ flex: 1 }} />
-      <Text variant="caption" tone="muted" center>
-        {p.outside ? "非寰宇・" : ""}
-        {p.lessons} 個教材
-      </Text>
+      {p.outside ? (
+        <>
+          <View style={{ flex: 1 }} />
+          <Text variant="caption" tone="muted" center>
+            非寰宇
+          </Text>
+        </>
+      ) : null}
     </Card>
   );
 }
