@@ -118,7 +118,7 @@ test("App 的共用樣式不可以套到短影音的畫面：分類列曾經因�
   for (const name of loose) assert.ok(!new RegExp(`["\\s[]${name}[\\s"=\\]>]`).test(html), `${name}：短影音的畫面也在用，換一個名字，或在 kit.css 寫清楚是在哪一塊裡面`);
 });
 
-test("縮小以後：工具列最上面有頭像（按了資訊回來）和加號（直接訂閱）；訂閱過的沒有加號", () => {
+test("直式影片縮小以後：工具列最上面有頭像（按了資訊回來）和加號（直接訂閱）；訂閱過的沒有加號", () => {
   const r = demoReel(0);
   const page = (subscribed: boolean) => reelHtml({ ...r, ratio: 0.5625, owner: { ...r.owner, subscribed } }, 0);
   assert.match(page(false), /class="sd"><div class="me"><button[^>]*data-a="info"[\s\S]*?<button[^>]*class="ad" data-a="sub" aria-pressed="false" aria-label="訂閱/);
