@@ -1,14 +1,14 @@
 /** 找課右邊那一條：最上面一次看完每一區（一區一排封面，和左邊對齊，每次進來隨機挑），往下滑是每一區接成一條，章名黏在上面。高度都是算好的，只畫附近的幾排。 */
 import { memo, startTransition, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { mix, useTheme } from "@kit/theme";
+import { brandBacks, mix, useTheme } from "@kit/theme";
 import { Icon, Press, Text } from "@kit/ui";
 import { fitLine } from "@kit/ui/fit-line.ts";
 import type { FindHead } from "@shared/walk/find.ts";
 import { AllButton } from "./all-button.tsx";
 import { HEAD_LOOK } from "./looks.ts";
 import { useMenu } from "./menu-context.ts";
-import { type Chapters as Tops, coverOf, FIRST, isWide, mixed, rowsNear, shelfOf, type Shape, wideCard, windowAt } from "./menu-shape.ts";
+import { type Chapters as Tops, checker, coverOf, FIRST, isWide, mixed, rowsNear, shelfOf, type Shape, wideCard, windowAt } from "./menu-shape.ts";
 import { bandOf, ZoneMark } from "./rail.tsx";
 import { Tile } from "./tile.tsx";
 
@@ -43,6 +43,7 @@ export const Chapters = memo(function Chapters({ zones, shape, tops, seed }: { z
     </>
   );
 });
+const nightOf = (key: FindHead["key"], row: number, col: number): string | undefined => (key === "brands" ? brandBacks[checker(row, col)] : undefined);
 /** 第一個畫面的一排。 */
 const Shelf = memo(function Shelf({ zone: z, i, shape, seed }: { zone: FindHead; i: number; shape: Shape; seed: number }) {
   const { c, tint } = useTheme();
@@ -51,7 +52,7 @@ const Shelf = memo(function Shelf({ zone: z, i, shape, seed }: { zone: FindHead;
   const tiles = useMemo(() => mixed(shelfOf(z.tiles), n, seed), [z.tiles, n, seed]);
   return (
     <View style={{ height: row, flexDirection: "row", alignItems: "center", gap, paddingHorizontal: pad, backgroundColor: bandOf(c.background, tint(HEAD_LOOK[z.key].tint)) }}>
-      {isWide(tiles) ? <Wide zone={z} height={h} /> : tiles.map((t, k) => <Tile key={`${t.kind}:${t.id}`} bare tile={t} head={z.key} w={w} h={h} y={(i + 0.5) * row} x={(k + 0.5) / n} style={{ width: w }} />)}
+      {isWide(tiles) ? <Wide zone={z} height={h} /> : tiles.map((t, k) => <Tile key={`${t.kind}:${t.id}`} bare tile={t} head={z.key} w={w} h={h} y={(i + 0.5) * row} x={(k + 0.5) / n} night={nightOf(z.key, 0, k)} style={{ width: w }} />)}
     </View>
   );
 });
@@ -73,7 +74,7 @@ const Chapter = memo(function Chapter({ zone: z, shape, top, height, rows, from,
       ) : (
         z.tiles.slice(from * cols, to * cols).map((t, k) => {
           const [r, q] = [from + Math.floor(k / cols), k % cols];
-          return <Tile key={`${t.kind}:${t.id}`} tile={t} head={z.key} w={w} h={cover} y={top + first + rows[r]! + cover / 2} x={(q + 0.5) / cols} style={{ position: "absolute", width: w, top: first + rows[r]!, left: pad + q * (w + gap) }} />;
+          return <Tile key={`${t.kind}:${t.id}`} tile={t} head={z.key} w={w} h={cover} y={top + first + rows[r]! + cover / 2} x={(q + 0.5) / cols} night={nightOf(z.key, r, q)} style={{ position: "absolute", width: w, top: first + rows[r]!, left: pad + q * (w + gap) }} />;
         })
       )}
     </View>

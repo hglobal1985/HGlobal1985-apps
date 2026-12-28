@@ -193,6 +193,9 @@ export const gradients: Record<string, readonly [string, string]> = {
   coffee: ["#6B4A2F", "#B5835A"], coral: ["#D4623A", "#F28C4E"], ink: ["#2B2B2E", "#6B6F78"], rose: ["#C2517A", "#E57AA0"], teal: ["#137C83", "#3FB5AE"],
 };
 
+/** 找課「安麗品牌」卡片在深色畫面的兩種紫色，照棋盤交錯（杜杜龍 2026-12-28）。 */
+export const brandBacks = ["#4B4780", "#6B67A8"] as const;
+
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export type Space = keyof typeof space;
 
