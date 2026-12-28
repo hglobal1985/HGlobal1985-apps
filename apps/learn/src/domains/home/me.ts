@@ -1,4 +1,4 @@
-/** 「我的」：學習數字、每一格的小字、接著看；學習紀錄、按讚的內容、上台紀錄。 */
+/** 「我的」：學習數字、每一格的小字；學習紀錄、按讚的內容、上台紀錄。 */
 import { RosterDown } from "../../../../../packages/member-kit/src/types.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -11,19 +11,21 @@ import { lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
 import { saidBy } from "../people/said.ts";
 import { clipsOf } from "../reels/index.ts";
-import { type OpenRow, type Total, cameStmt, daysStmt, learnedIn, openStmt, totalStmt } from "./data.ts";
-import { resumeOf, spotOf } from "./spot.ts";
+import { type Total, cameStmt, daysStmt, learnedIn, totalStmt } from "./data.ts";
+import { spotOf } from "./spot.ts";
 
+/** 換版的那一刻還開著舊畫面的手機要有這一格（以前的「接著看」），不然會壞掉。 */
+const OLD = { resume: [] };
 /** GET /me：格子訪客也看得到，只是沒有自己的數字。 */
 export async function mePage(c: Ctx): Promise<MePage> {
   const me = c.viewer;
-  const [order, learn] = await Promise.all([c.settings("me_tiles"), c.settings("learn")]);
+  const order = await c.settings("me_tiles");
   const tiles = order[meWho(me)];
-  if (!me) return { tiles, off: {}, notes: {}, learn: null, resume: [], fans: 0 };
+  if (!me) return { tiles, off: {}, notes: {}, learn: null, fans: 0, ...OLD };
   const asks = c.app.domains.flatMap((d) => Object.entries(d.notes ?? {}) as [MeTileKey, NonNullable<NonNullable<typeof d.notes>[MeTileKey]>][]);
-  const [cat, g, off, [days, open, totals], [came, fans, ...said]] = await Promise.all([
+  const [cat, g, off, [days, totals], [came, fans, ...said]] = await Promise.all([
     c.catalog(), c.gate(), offOf(c, me),
-    many<[{ day: string }, OpenRow, Total]>(c.watch, daysStmt(c, me.id), openStmt(c, me.id, learn.startPct), totalStmt(c, me.id)),
+    many<[{ day: string }, Total]>(c.watch, daysStmt(c, me.id), totalStmt(c, me.id)),
     many<[{ day: string }, { n: number }, ...{ n: number }[][]]>(c.db, cameStmt(c, me.id), st(c.db, "SELECT COUNT(*) AS n FROM follows WHERE kind = 'channel' AND target_id = ?", me.id), ...asks.map(([, x]) => x.ask(c))),
   ]);
   const stage = saidBy(g, cat.speakers.get(me.id) ?? []).length;
@@ -32,7 +34,7 @@ export async function mePage(c: Ctx): Promise<MePage> {
     ["stage", stage ? `${stage} 堂` : ""] as const,
   ].filter(([, text]) => text));
   return {
-    tiles, off, notes, resume: resumeOf(cat, g, open), fans: fans[0]?.n ?? 0,
+    tiles, off, notes, fans: fans[0]?.n ?? 0, ...OLD,
     learn: learnedIn(days, came, totals[0], twDay(c.ms)),
   };
 }
@@ -49,7 +51,7 @@ async function offOf(c: Ctx, me: Viewer): Promise<MePage["off"]> {
   };
 }
 
-type Seen = OpenRow & { done: number; last_at: string };
+type Seen = { play_id: string; course_id: string; pos_sec: number | null; pct: number; done: number; last_at: string };
 const PAGE = 30;
 /** 從上一頁最後一筆的下一筆開始；key 一樣時間的照編號排，不會漏也不會重複。 */
 function pageOf<T>(list: readonly T[], after: string, keyOf: (x: T) => string): { items: T[]; next: string | null } {

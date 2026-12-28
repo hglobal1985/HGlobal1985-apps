@@ -115,7 +115,6 @@ export async function stage() {
   await must(me.post("/push/devices", device));
   add("line_binds", { line_id: U(1), member_id: "partner", created_at: NOW });
   for (const [code, line_id] of [["partnercode1", U(1)], ["newlinecode1", U(2)]] as const) add("line_codes", { code, line_id, name: "LINE 名字", created_at: new Date().toISOString() });
-  await must(me.post("/me/team/newbie/ask"));
   for (const k of ["a", "a-all", "b"]) await media.put(`lesson/p1/${k}.jpg`, pic(k));
   const face = (await must(me.put("/people/me/photos", { cover: "lesson/p1/a.jpg", whole: "lesson/p1/a-all.jpg", crop: { x: 0, y: 0, w: 1 } }))).photo.id as string;
   add("asks", { id: "ask1", kind: "person", target_id: "p1", member_id: "partner", question: "怎麼開始？", state: "done", answer: "從一個決定開始。", at: NOW, done_at: NOW });

@@ -70,8 +70,7 @@ export type HomeProps = {
   onWater: () => void;
   /** 點小樹：看它怎麼長大、這七天哪幾天有來。 */
   onTree?: () => void;
-  /** 「接著看」「今天三件事」已經由各自的插座畫好，這裡只決定放哪裡。 */
-  now: ReactNode;
+  /** 「今天三件事」已經由它的插座畫好，這裡只決定放哪裡。 */
   today: ReactNode;
   /** 每天一句、中心的樹、排行榜入口。 */
   more?: ReactNode;
@@ -82,8 +81,6 @@ export type HomeProps = {
 /** 4 今天三件事。 */
 export type TodayItem = { key: string; icon: IconName; title: string; sub: string; tag?: { label: string; tone: "danger" | "warning" | "accent" }; href?: string; onPress?: () => void; done?: boolean };
 export type TodayProps = { items: readonly TodayItem[] };
-/** 5 接著看。 */
-export type ContinueProps = { title: string; sub: string; cover: string | null; progress: number; href: string; onPlay?: () => void };
 /** 6 課程路線：一堂一堂往下走。 */
 export type RouteStep = { key: string; title: string; /** 上台的人。 */ who?: ReactNode; sub?: string; progress: number; done: boolean; now?: boolean; /** 正在播。 */ going?: boolean; /** 不能看：寫原因；true＝只畫鎖（原因上面已經寫了）。 */ locked?: string | boolean | null; kind?: "play" | "sound" | "file" | "image"; /** 檔案是哪一種（PDF、簡報…）的圖示和顏色。 */ icon?: readonly [IconName, Tint] | undefined; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
 export type RouteProps = { steps: readonly RouteStep[] };
@@ -165,7 +162,6 @@ export type SkinParts = {
   pass: PassProps;
   home: HomeProps;
   today: TodayProps;
-  continue: ContinueProps;
   route: RouteProps;
   player: PlayerFrameProps;
   reels: ReelsFrameProps;

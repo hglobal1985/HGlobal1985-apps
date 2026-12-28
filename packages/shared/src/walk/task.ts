@@ -4,7 +4,7 @@ import { dayDiff } from "../time.ts";
 
 type Do = { label: string; /** 做多少的單位；沒有＝做一次就好。 */ unit?: string; n?: number; /** 要指定什麼。 */ target?: "lesson" | "course" | "series" | "link" | "event"; hint: string; icon: string };
 export const TASK_DOS = {
-  continue: { label: "接著看上次的課", unit: "分鐘", n: 5, hint: "今天看課滿幾分鐘就算做到", icon: "ph-play-circle-fill" },
+  continue: { label: "今天看課幾分鐘", unit: "分鐘", n: 5, hint: "今天看課滿幾分鐘就算做到", icon: "ph-play-circle-fill" },
   lesson: { label: "看完指定的教材", target: "lesson", hint: "看完那一支就算做到", icon: "ph-graduation-cap-fill" },
   course: { label: "看完指定的課程", unit: "堂", n: 1, target: "course", hint: "今天看完裡面幾堂；全部看完過的人不會再看到", icon: "ph-books-fill" },
   series: { label: "看指定的系列", unit: "堂", n: 1, target: "series", hint: "今天看完這個系列裡的幾堂", icon: "ph-stack-fill" },

@@ -30,7 +30,7 @@ export const CARD_FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN
 /** 上手那一欄要顯示的字：接到哪個人就用他現在的名字（夫妻寫「甲&乙」），不然就是填的字。t＝第幾個上手，同一句裡不要重複。 */
 export const uplineJoin = (t: string, kind: string): string => `LEFT JOIN uplines u${t} ON u${t}.member_id = p.id AND u${t}.kind = '${kind}' LEFT JOIN persons t${t} ON t${t}.id = u${t}.target_id`;
 export const uplineName = (t: string, together = true): string =>
-  `CASE u${t}.state WHEN 'none' THEN '無' WHEN 'unknown' THEN '不知道' WHEN 'varies' THEN '不固定' WHEN 'refused' THEN NULL ELSE COALESCE(${together ? `(SELECT n.name FROM person_names n WHERE n.member_id = u${t}.target_id AND n.kind = 'couple' LIMIT 1), ` : ""}t${t}.display, u${t}.text) END`;
+  `CASE u${t}.state WHEN 'none' THEN '無' WHEN 'unknown' THEN '不知道' WHEN 'varies' THEN '不固定' ELSE COALESCE(${together ? `(SELECT n.name FROM person_names n WHERE n.member_id = u${t}.target_id AND n.kind = 'couple' LIMIT 1), ` : ""}t${t}.display, u${t}.text) END`;
 
 /** 「無」「不知道」是會員填的答案，不是系統的名字。 */
 const NOT_A_SYSTEM = new Set(["無", "不知道"]);

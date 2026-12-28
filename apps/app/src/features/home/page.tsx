@@ -1,7 +1,7 @@
 /**
- * 首頁：小樹、接著看、今天三件小事、快要開始的活動。資料一次拿齊，不會一塊一塊跳出來。
+ * 首頁：小樹、今天三件小事、快要開始的活動。資料一次拿齊，不會一塊一塊跳出來。
  * 最上面第一列是佈景主題的封面（有做的那幾款）。「新上架」和最下面的分類捷徑杜杜龍 2026-12-28 拿掉了，不要加回來。
- * 開了「簡單畫面」：封面下面多一顆大麥克風，金句、一起種樹、排行榜、還沒看完的收起來。
+ * 開了「簡單畫面」：封面下面多一顆大麥克風，金句、一起種樹、排行榜收起來。
  */
 import { useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -10,10 +10,10 @@ import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { SkinPart, useSkin, warmParts, type HomeShelf, type TodayItem } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
-import { CardRow, CourseTile, minutesText, TileLine } from "@kit/content";
+import { CardRow, CourseTile } from "@kit/content";
 import { Card, ErrorView, flashText, ListRow, LoginPrompt, Screen, Skeleton, type IconName } from "@kit/ui";
 import { twHour } from "@shared/time.ts";
-import type { HomePage as Page, HomeResume, HomeTask } from "@shared/walk/home.ts";
+import type { HomePage as Page, HomeTask } from "@shared/walk/home.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { TabRight } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
@@ -24,7 +24,7 @@ import { SayCard } from "./say-card.tsx";
 
 const PATH = "/home";
 /** 還沒打開首頁，手指碰到分頁就先準備好這幾塊。 */
-export const warm = () => warmParts("home", "today", "continue");
+export const warm = () => warmParts("home", "today");
 /** 打開這件小事：有些「從這裡打開就算」，要先告訴伺服器。 */
 function openTask(t: HomeTask): void {
   if (t.do === "link" || t.do === "homework") void api("POST", "/did", { what: `task:${t.id}` }).catch(() => undefined);
@@ -38,11 +38,6 @@ const itemOf = (t: HomeTask): TodayItem => ({
   done: t.done,
   onPress: () => openTask(t),
 });
-function leftText(r: HomeResume): string {
-  const left = Math.ceil((r.tile.seconds - r.pos) / 60);
-  return [r.tile.sub, r.tile.seconds && left > 0 ? `還剩 ${minutesText(left)}` : ""].filter(Boolean).join("・");
-}
-
 export default still(function HomePage() {
   const { state, viewer } = useSession();
   const { say, cheer } = useSkin();
@@ -68,10 +63,9 @@ export default still(function HomePage() {
 function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater: () => void; onTree: () => void }) {
   const { sp, simple } = useTheme();
   const { viewer } = useSession();
-  // 名片放在這一段的最後：一打開先看到的還是小樹和接著看，伺服器先畫好的那一份也不會跳。
+  // 名片放在這一段的最後：一打開先看到的還是小樹和三件小事，伺服器先畫好的那一份也不會跳。
   const card = viewer ? <NameCard who={viewer} /> : null;
   const all = useTopFirst(useLayout().size === "compact");
-  const [first, ...more] = d.resume;
   const shelf = (key: string, title: string, icon: IconName, tint: string, href: string, children: HomeShelf["children"]): HomeShelf => ({ key, title, icon, tint, href, children });
   const cards = (list: Page["soon"]) => (
     <CardRow>
@@ -81,7 +75,6 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
     </CardRow>
   );
   const shelves = [
-    ...(more.length && !simple ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "main", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
     ...(d.soon.length ? [shelf("soon", "快要開始的活動", "ph-calendar-dots-fill", "red", "/find?head=courses", cards(d.soon))] : []),
   ];
   return (
@@ -103,7 +96,6 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
           ) : null}
           </>
         }
-        now={first ? <SkinPart part="continue" title={first.tile.title} sub={leftText(first)} cover={first.tile.pic?.src ?? null} progress={first.pct / 100} href={first.tile.path} /> : null}
         today={<SkinPart part="today" items={d.tasks.map(itemOf)} />}
         more={
           !all ? null : simple ? card : (

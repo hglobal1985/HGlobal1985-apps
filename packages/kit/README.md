@@ -149,7 +149,7 @@ export default function CenterPage() {
 
 ## 佈景 `@kit/skin`
 
-`<SkinPart part="continue" {…} />` 畫某一個插座，`useSkin().say` 拿文案。十六個插座的資料格式在 `src/skin/types.ts`。畫壞了自動換成經典校園的。
+`<SkinPart part="today" {…} />` 畫某一個插座，`useSkin().say` 拿文案。十五個插座的資料格式在 `src/skin/types.ts`。畫壞了自動換成經典校園的。
 
 ## 聲音、震動 `@kit/feel`
 

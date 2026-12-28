@@ -22,7 +22,7 @@ export function valueOf(f: Field, x: Person, b: Book): { value: EditValue; text:
   if (f.where === "upline") {
     const u = x.uplines[f.kind!];
     const text = uplineText(f.kind!, u);
-    return { value: u && u.state !== "refused" ? { id: u.state === "linked" || u.state === "text" ? u.target_id : null, text } : null, text };
+    return { value: u ? { id: u.state === "linked" || u.state === "text" ? u.target_id : null, text } : null, text };
   }
   if (f.key === "education_system") return place(b, systemOf(x.p));
   if (f.key === "education_center") return place(b, centerOf(x.p));

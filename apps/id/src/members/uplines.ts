@@ -52,9 +52,7 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
     if (!t.ok) return fail(422, "invalid_field", `${UPLINE_LABEL[kind]}：${t.message}`, { field: KEY[kind], reason: t.reason });
     return { kind, id: null, text: t.value as string | null };
   });
-  // 說過「不是我的團隊」的人（連同他的配偶）：再填他，不會又接回去；換成別人才算
-  const off = Object.values(x.uplines).flatMap((u) => (u?.state === "refused" && u.target_id ? [u.target_id] : []));
-  const ids = [...new Set([...list.flatMap((q) => (q.id ? [q.id] : [])), ...off])];
+  const ids = [...new Set(list.flatMap((q) => (q.id ? [q.id] : [])))];
   const norms = [...new Set(list.flatMap((q) => (q.text && !STATE[q.text] ? [norm(q.text)] : [])))];
   const [people, names, known] = await Promise.all([
     ids.length ? once(mode.once, `ids ${ids.join(" ")}`, () => rows<{ id: string; dist: string; display: string; state: string; registered: number; legal_name: string | null }>(c.roster, `SELECT id, dist, display, state, registered, legal_name FROM persons WHERE id IN (${marks(ids.length)})`, ...ids)) : [],
@@ -64,18 +62,13 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
   const next: Partial<Record<UplineKind, NextUpline | null>> = {};
   const asks: Ask[] = [];
   const shown = new Map<string, string>();
-  const offDists = new Set(people.filter((p) => off.includes(p.id)).map((p) => p.dist));
-  const refused = (dist: string, kind: UplineKind): boolean => {
-    if (!offDists.has(dist) || kind === "referrer") return false;
-    return mode.same === "ask" ? fail(409, "not_my_team", `${UPLINE_LABEL[kind]}：這位說你不在他的團隊裡，請選別位；如果是誤會，請直接和他說一聲`, { field: KEY[kind] }) : true;
-  };
   for (const q of list) {
     if (q.id) {
       const p = people.find((y) => y.id === q.id && y.state !== "gone") ?? fail(404, "no_member", `${UPLINE_LABEL[q.kind]}：找不到這個人，請重新選一次`, { field: KEY[q.kind] });
       if (p.dist === x.p.dist) fail(422, "self", `${UPLINE_LABEL[q.kind]}：不能選自己或配偶`, { field: KEY[q.kind] });
       shown.set(p.id, p.display);
       // 他還沒填本名：只記是誰，不把登入帳號的名稱當成名字存下來
-      if (!refused(p.dist, q.kind)) next[q.kind] = { target_id: p.id, ...(isNoName(p) ? { text: null, norm: null } : { text: p.display, norm: norm(p.display) }), state: "linked" };
+      next[q.kind] = { target_id: p.id, ...(isNoName(p) ? { text: null, norm: null } : { text: p.display, norm: norm(p.display) }), state: "linked" };
     } else if (!q.text) next[q.kind] = null;
     else if (STATE[q.text]) {
       if (q.text === VARIES && q.kind !== "meeting") fail(422, "invalid_field", `${UPLINE_LABEL[q.kind]}：沒有請選「無」，不知道請選「不知道」`, { field: KEY[q.kind] });
@@ -91,7 +84,6 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
         fail(409, "same_name", `有${dists.length}位「${q.text}」，請選是哪一位`, { field: KEY[q.kind], text: q.text, choices });
       } else {
         const hit = dists.length === 1 ? who[0]! : null;
-        if (hit && refused(hit.dist, q.kind)) continue;
         next[q.kind] = { target_id: hit?.id ?? null, text: q.text, norm: n, state: "text" };
         if (!decided) asks.push({ norm: n, text: q.text, suggest: hit?.id ?? null });
       }
@@ -104,7 +96,7 @@ export async function pickUplines(c: Ctx, x: Person, want: Partial<Record<Upline
 const HIGH: UplineKind[] = ["referrer", "platinum", "diamond", "crown"];
 /** 這個人（和配偶）自己填的上手是哪幾筆直銷權。 */
 const above = (c: Ctx, id: string, m: Once): Promise<{ dist: string }[]> =>
-  once(m, `above ${id}`, () => rows(c.roster, "SELECT t.dist FROM persons a JOIN persons b ON b.dist = a.dist JOIN uplines u ON u.member_id = b.id JOIN persons t ON t.id = u.target_id WHERE a.id = ? AND u.kind <> 'meeting' AND u.state <> 'refused'", id));
+  once(m, `above ${id}`, () => rows(c.roster, "SELECT t.dist FROM persons a JOIN persons b ON b.dist = a.dist JOIN uplines u ON u.member_id = b.id JOIN persons t ON t.id = u.target_id WHERE a.id = ? AND u.kind <> 'meeting'", id));
 /**
  * 同樣幾位上手一次填給很多位時，哪一種不能放在這一位身上、為什麼（其他的照填）。
  * 和改一位時同一套檢查，再加一個一次改很多位才容易碰到的：兩個人變成互為上手。
@@ -119,9 +111,9 @@ export async function uplineStops(c: Ctx, x: Person, want: Partial<Record<Upline
       const { next } = await pickUplines(c, x, { [kind]: raw }, { same: "ask", once: m });
       if (next[kind]?.target_id) targets.set(kind, next[kind].target_id);
     } catch (e) {
-      if (!(e instanceof Fail) || (e.code !== "self" && e.code !== "not_my_team")) throw e;
-      if (e.code === "self") me = Math.max(me, HIGH.indexOf(kind));
-      stops.push({ kind, why: e.code === "self" ? "上手不能選自己或配偶" : "這位說過他不在自己的團隊裡" });
+      if (!(e instanceof Fail) || e.code !== "self") throw e;
+      me = Math.max(me, HIGH.indexOf(kind));
+      stops.push({ kind, why: "上手不能選自己或配偶" });
     }
   }
   for (const [kind, id] of targets) {
@@ -157,19 +149,5 @@ export const uplineText = (kind: UplineKind, u: UplineRow | undefined): string |
   if (u.state === "none") return NONE;
   if (u.state === "unknown") return UNKNOWN;
   if (u.state === "varies") return VARIES;
-  if (u.state === "refused") return null;
   return u.target_id ? ((kind === "meeting" ? null : u.target_label) ?? u.target_name ?? u.text) : u.text;
 };
-
-/** 「不是我的團隊」：被填成上手的人自己拿掉。之後他要換別人才算。 */
-export async function refuse(w: Work, me: { id: string; dist: string }, member: string): Promise<number> {
-  const list = await rows<UplineRow>(
-    w.c.roster,
-    "SELECT u.member_id, u.kind, u.target_id, u.text, u.norm, u.state FROM persons a JOIN persons t ON t.dist = a.dist JOIN uplines u ON u.target_id = t.id WHERE a.id = ? AND u.member_id = ? AND u.kind <> 'referrer' AND u.state <> 'refused'",
-    me.id, member,
-  );
-  if (!list.length) return fail(404, "not_found", "這位會員沒有把你填成上手");
-  for (const u of list) w.set(member, "uplines", { member_id: member, kind: u.kind }, now(u), { state: "refused" });
-  w.touch(member, ...list.map((u) => FIELDS.find((f) => f.kind === u.kind)!.key));
-  return list.length;
-}

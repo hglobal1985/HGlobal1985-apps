@@ -7,8 +7,6 @@ import type { Today } from "./tasks.ts";
 export type Mine = {
   today: Today;
   tree: Omit<HomeTree, "goal">;
-  /** 沒看完的，最近的在前面。 */
-  open: OpenRow[];
   /** 看過幾秒、看完幾支（新會員三步用）。 */
   total: Total;
   /** 今天的果實記過了沒。 */
@@ -16,10 +14,10 @@ export type Mine = {
 };
 export type OpenRow = { play_id: string; course_id: string; pos_sec: number | null; pct: number };
 export type Total = { seconds: number; lessons: number };
-/** 首頁和「我的」都要的四句：哪幾天有看課、哪幾天有澆水、沒看完的、看過多少。 */
+/** 首頁和「我的」都要的三句：哪幾天有看課、哪幾天有澆水、看過多少。 */
 export const daysStmt = (c: Ctx, me: string): Stmt => st(c.watch, "SELECT day, seconds FROM watch_days WHERE member_id = ? AND seconds > 0 ORDER BY day DESC LIMIT 1500", me);
 export const cameStmt = (c: Ctx, me: string): Stmt => st(c.db, "SELECT day FROM day_done WHERE member_id = ? AND what = 'water'", me);
-/** 只打開沒有看的不算；從「學習中」拿掉的那門課也不列。 */
+/** 看到一半的（聽課模式「聽到一半的」用）：只打開沒有看的不算；從「學習中」拿掉的那門課也不列。 */
 export const openStmt = (c: Ctx, me: string, startPct: number): Stmt =>
   st(
     c.watch,
@@ -40,14 +38,12 @@ export const learnedIn = (days: readonly { day: string }[], came: readonly { day
 });
 export async function mineOf(c: Ctx, me: string): Promise<Mine> {
   const today = twDay(c.ms);
-  const { startPct } = await c.settings("learn");
   /** 台灣今天零點（資料庫存世界時間）。 */
   const start = iso(Date.parse(`${today}T00:00:00Z`) - 8 * 3600_000);
-  const [[days, open, done, totals], [did, orders, comments], reels] = await Promise.all([
-    many<[{ day: string; seconds: number }, OpenRow, { play_id: string; done_at: string }, Total]>(
+  const [[days, done, totals], [did, orders, comments], reels] = await Promise.all([
+    many<[{ day: string; seconds: number }, { play_id: string; done_at: string }, Total]>(
       c.watch,
       daysStmt(c, me),
-      openStmt(c, me, startPct),
       st(c.watch, "SELECT play_id, done_at FROM watch WHERE member_id = ? AND done_at IS NOT NULL", me),
       totalStmt(c, me),
     ),
@@ -71,6 +67,6 @@ export async function mineOf(c: Ctx, me: string): Promise<Mine> {
       minutes: Math.floor(seconds / 60), streak: streakOf(came, today), days: came.size, fruits: did.filter((d) => d.what === "fruit").length,
       watered: did.some((d) => d.what === "water" && d.day === today), stage: treeStage(total.seconds), week: Array.from({ length: 7 }, (_, i) => came.has(addDays(today, i - 6))),
     },
-    open, total, fruit: did.some((d) => d.what === "fruit" && d.day === today),
+    total, fruit: did.some((d) => d.what === "fruit" && d.day === today),
   };
 }

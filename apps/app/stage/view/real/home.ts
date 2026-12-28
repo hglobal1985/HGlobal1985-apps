@@ -3,7 +3,7 @@
  * 只畫打開時看得到的，下面的等 App 接手。改了首頁的長相，這裡跟著改；沒改到也不會壞，只是換手時會跳一下。
  */
 import { hoursText } from "../../../../../packages/shared/src/walk/rank.ts";
-import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeResume, type HomeStep, type HomeTree } from "../../../../../packages/shared/src/walk/home.ts";
+import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeStep, type HomeTree } from "../../../../../packages/shared/src/walk/home.ts";
 import { TREE_BOX, TREE_SOIL, TREE_TRUNK, treeGrow, treeParts } from "../../../../../packages/shared/src/walk/tree-shape.ts";
 import { HOME_TREES } from "../../../../../packages/skins/stage.ts";
 import type { CourseCard } from "../../../../../packages/shared/src/content.ts";
@@ -20,13 +20,6 @@ function treeCard(t: HomeTree, d: Draw): string {
   const water = `<div class="bn wt${t.watered ? " on" : ""}">${ic(d, t.watered ? "checkmark-circle" : "water", 20)}${p("t3", t.watered ? "今天澆過了" : "澆水簽到")}</div>`;
   const days = `<div class="gd"><b>${t.streak}</b>${p("t7", "天連續")}</div>`;
   return `<div class="cd f nt" style="flex-direction:row;gap:calc(12px*var(--sp,1))">${tree("tr", t.stage, d.skin)}<div class="g" style="display:flex;flex-direction:column;gap:calc(7px*var(--sp,1))">${p("t2", `今天看了 ${t.minutes} 分鐘`)}${bar(t.goal ? t.minutes / t.goal : 0)}${p("t6 m", left ? `再 ${left} 分鐘就達到今天的目標` : "今天的目標達成了")}<div class="f" style="align-items:stretch;justify-content:space-between;gap:calc(8px*var(--sp,1))">${water}${days}</div></div></div>`;
-}
-function resume(r: HomeResume, d: Draw): string {
-  const left = Math.ceil((r.tile.seconds - r.pos) / 60);
-  const sub = [r.tile.sub, r.tile.seconds && left > 0 ? `還剩 ${minutesText(left)}` : ""].filter(Boolean).join("・");
-  const play = `<div class="go"><div>${ring(r.pct / 100, 66, 6, "var(--go)", ic(d, "play", 28))}</div></div>`;
-  const pic = cover({ pic: r.tile.pic, title: r.tile.title, tint: r.tile.tint, w: 390 }, d).replace(/<\/div>$/, `${play}</div>`);
-  return box("cd kw", `${pic}<div class="f" style="gap:calc(12px*var(--sp,1));padding:calc(14px*var(--sp,1))"><div class="g">${p("t2 c2", r.tile.title)}${p("t6 m c2", sub)}</div><div class="bn t2">繼續看</div></div>`, r.tile.path, "padding:0;gap:0;overflow:hidden");
 }
 const STEP_ICON: Record<HomeStep["key"], string> = { profile: "ph-identification-card-fill", video: "ph-play-circle-fill", friend: "ph-user-plus-fill" };
 const steps = (list: HomeStep[], d: Draw): string =>
@@ -52,14 +45,12 @@ function shelf(d: Draw, o: { title: string; icon: string; tint: Tint; cls?: stri
 }
 /** guest＝沒登入（不是「還不知道是誰」）。 */
 export function realHome(page: HomePage, d: Draw & { guest: boolean }): string {
-  const [now, ...more] = page.resume;
   const extra = d.guest ? login(d) : page.steps.length ? steps(page.steps, d) : "";
   const quote = page.quote ? `<div class="f o2 no" style="align-items:flex-start;gap:calc(10px*var(--sp,1));padding:calc(4px*var(--sp,1)) calc(6px*var(--sp,1))">${ic(d, "ph-plant-fill", 24, "var(--go)")}${p("t3 ac g", page.quote)}</div>` : "";
   const rank = page.rank ? `<div class="cd pc o2 no">${listRow(d, { icon: "ph-trophy-fill", title: "排行榜", sub: "看看這個星期誰最用功", href: "/rank" })}</div>` : "";
   const small = quote + (page.grove ? grove(page.grove, d) : "") + rank;
   const say = `<div class="cd ev"><span>${ic(d, "mic", 48)}</span><div>${p("t1", "按一下，用說的")}${p("t3", "說錯字不用改，都能找得到")}${p("t4 m", "例如「王老師」「表揚大會」「淨水器」")}</div></div>`;
-  // 還沒看完的那一排（好幾列小卡）排在活動前面：有的時候活動已經在畫面外了，留給 App 畫。
-  const shelves = more.length ? "" : shelf(d, { title: "快要開始的活動", icon: "ph-calendar-dots-fill", tint: "red" }, page.soon);
+  const shelves = shelf(d, { title: "快要開始的活動", icon: "ph-calendar-dots-fill", tint: "red" }, page.soon);
   // ch＝佈景的封面（最上面第一列）：有做的那一款在自己的 stage.ts 畫，沒做的這一格不佔位子。
-  return `<div class="rl wd" data-real><div class="ch"></div>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${now ? resume(now, d) : small}</div><div>${tasks(d, page.tasks)}${now ? small : ""}</div></div>${shelves}</div>`;
+  return `<div class="rl wd" data-real><div class="ch"></div>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${small}</div><div>${tasks(d, page.tasks)}</div></div>${shelves}</div>`;
 }

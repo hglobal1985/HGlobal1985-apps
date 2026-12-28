@@ -5,7 +5,6 @@ import { SkinPart, useSkin } from "@kit/skin";
 import type { CheerKind } from "@kit/skin/types.ts";
 import { useTheme } from "@kit/theme";
 import { Button, Card, flashText, Section, Text } from "@kit/ui";
-import { COVER } from "./demo.ts";
 
 const CHEERS: [CheerKind, string][] = [["like", "按讚"], ["water", "澆水"], ["lesson", "看完一堂"], ["course", "看完整門課"], ["badge", "拿到獎章"]];
 const FEELS: [Feel, string][] = [["tap", "按一下"], ["like", "讚"], ["done", "完成"], ["error", "不行"]];
@@ -16,7 +15,6 @@ export default function SkinDemo() {
   return (
     <>
       <Section title={`佈景：${skin.name}`} icon="color-palette" tint="purple">
-        <SkinPart part="continue" title="創辦人的第一堂課" sub="第 2 堂・還有 8 分鐘" cover={COVER} progress={0.35} href="/013/2" />
         <SkinPart
           part="today"
           items={[

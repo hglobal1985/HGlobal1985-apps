@@ -25,7 +25,6 @@ const xmas: Skin = {
     pass: lazyPart(() => import("./pass")),
     home: lazyPart(() => import("./home")),
     today: lazyPart(() => import("./today")),
-    continue: lazyPart(() => import("./continue")),
     route: lazyPart(() => import("./route")),
     player: lazyPart(() => import("./player")),
     // 短影音以順暢為第一：四周不放東西，只有分頁列和小瓢蟲換裝（../stage.ts）。

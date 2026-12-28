@@ -93,7 +93,6 @@ export const SHOTS: Record<string, Shot[]> = {
   "/depot": plain("", `?q=${q("記號")}`), "/depot/files": plain("", `?q=${q("記號")}`, `?q=${q("記號內文件")}`), "/depot/files/:id": [...whole("/depot/files/lk1"), ...each((k) => [`/depot/files/f-m-${k}-f`], true)], "/depot/tags": bare, "/admin/depot": bare, "/admin/depot/log": bare, "/admin/depot/tags": bare, "/admin/depot/asks": bare,
   // ── 首頁、我、找課 ──
   "/home": mark({ mine: true, reel: true }, bare), "/me": mark({ mine: true }, bare), "/me/history": mark({ mine: true }, plain("", "?tab=done")), "/me/likes": mark({ mine: true }, bare), "/me/stage": bare,
-  "/me/team": plain("", `?q=${q("新人")}`), "/me/team/:id": whole("/me/team/newbie", `/me/team/${HOLDER}`), "/me/team/:id/picks": whole("/me/team/newbie/picks"),
   "/admin/tasks/options": bare, "/admin/tasks/targets": plain("?kind=course&q=%E8%A8%98%E8%99%9F"),
   "/find": bare, "/find/gift": bare, "/find/in": [...plain("?kind=series&id=s-good", "?kind=series&id=s-night", "?kind=brand&id=b-food", "?kind=center&id=u3", ...["edm", "schedule", "cover", "series", "course", "block", "person"].map((k) => `?kind=album&id=${k}`), ...[1, 2, 3, 4, 5, 6].map((n) => `?kind=tag&id=${n}`)), ...each((k) => [`?kind=course&id=x-${k}`])],
   "/find/picks": bare, "/find/pick": plain(`?kind=cat&value=${q("示範分類")}`, "?kind=topic&value=x", "?kind=series&value=s-good"), "/find/people": bare,

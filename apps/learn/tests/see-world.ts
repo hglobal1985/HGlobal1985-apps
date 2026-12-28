@@ -127,7 +127,7 @@ export async function seeWorld(more: WorldOptions = {}) {
     put("photos", { id: `ph-${k}`, kind: "block", target_id: `k-${k}`, use: "photo", pos: 0, file_key: `album/k-${k}/${s}.jpg`, width: 10, height: 10, bytes: 1, info_json: "{}", by_id: "super", created_at: AT });
     put("image_texts", { image: `edm/x-${k}/outer-edm-${k}.jpg`, kind: "poster", state: "done", text: out("海報字", k), at: AT });
     for (const [kind, id, txt] of [["course", `x-${k}`, "題"], ["intro", `x-${k}`, "介"], ["lesson", `m-${k}-v`, "材"], ["section", `k-${k}`, "章"], ["edm", `c-x-${k}-edm`, "海報字"], ["photo", `ph-${k}`, "相片"]] as const) put("search_vecs", { kind, id, txt: out(txt, k), vec: btoa("\x7f\x01\x01") });
-    // 每個人以前都看過、收過：後來看不到的，接著看、學習紀錄、我的收藏裡也不可以露出來。封存的不放（看過的人照看是規則）。
+    // 每個人以前都看過、收過：後來看不到的，學習紀錄、我的收藏裡也不可以露出來。封存的不放（看過的人照看是規則）。
     for (const m of ["partner", "consumer", "outsider", "newbie"]) {
       if (k !== "gone") w.env.WATCH.raw.prepare("INSERT INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, first_at, last_at) VALUES (?, ?, ?, ?, '', 40, 100, 300, ?, ?)").run(m, `m-${k}-v`, `m-${k}-v`, `x-${k}`, AT, `2026-12-2${i}T00:00:00.000Z`);
       put("lists", { id: `li-${m}`, member_id: m, title: `${m} 的清單`, slug: "go", created_at: AT, updated_at: AT });
@@ -178,7 +178,6 @@ export async function seeWorld(more: WorldOptions = {}) {
   for (const [id, state] of [["re-on", "on"], ["re-draft", "draft"]] as const) put("recipes", { id, no: state === "on" ? 901 : null, title: state === "on" ? "上線的食譜" : PRIVATE.recipe, body: state === "on" ? "" : PRIVATE.recipe, state, by_id: HOLDER, created_at: AT, updated_at: AT });
 
   // ── 其他要有東西才打得開的 ──
-  put("companions", { member_id: "newbie", mate_id: "partner", state: "ok", at: AT });
   put("syncs", { id: "sy-1", kind: "page", ref: "https://files.example.com/", url: "https://files.example.com/", course_id: "x-mix", rule_json: "{}", by_id: "super", created_at: AT, ver: "1" });
   put("helper_invites", { hash: await sha256(INVITE), course_id: "x-pay", can_review: 1, can_edit: 1, by_id: "super", until: "2099-01-01T00:00:00.000Z" });
   for (const [who, key] of Object.entries(LOOSE)) {

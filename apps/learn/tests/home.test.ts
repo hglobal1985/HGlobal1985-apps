@@ -12,7 +12,7 @@ test("訪客：沒有小樹和三件小事，也沒有新上架和分類捷徑",
   const w = await world();
   const h = await home(w, "guest");
   assert.equal(h.tree, null);
-  assert.deepEqual([h.tasks, h.resume, h.steps, h.grove], [[], [], [], null]);
+  assert.deepEqual([h.tasks, h.steps, h.grove], [[], [], null]);
   // 「新上架」和最下面的分類捷徑杜杜龍 2026-12-28 拿掉了；空的兩格只留給換版時還開著的舊畫面。
   assert.deepEqual([(h as unknown as { fresh: [] }).fresh, (h as unknown as { heads: [] }).heads], [[], []]);
 });
@@ -85,16 +85,6 @@ test("任務的選項和指定對象：獎銜、中心、名字；活動只列�
   assert.deepEqual(lessons.map((x) => x.title), ["行前說明"]);
   assert.ok((await ask("course")).every((x) => !["c-old", "c-draft", "c-link"].includes(x.id)), "下架的、沒上架的、只有連結才看得到的不可以選");
   for (const path of ["/admin/tasks/options", "/admin/tasks/targets?kind=event"]) assert.equal((await w.as("partner").get(path)).status, 403, path);
-});
-
-test("接著看：沒看完的最近幾支，打不開的不放", async () => {
-  const w = await world();
-  const l = w.one<{ id: string; play_id: string }>("SELECT id, play_id FROM lessons WHERE course_id = 'c-good' AND media_id IS NOT NULL LIMIT 1")!;
-  w.env.WATCH.raw.exec(`INSERT INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES
-    ('partner', '${l.play_id}', '${l.id}', 'c-good', '', 40, 125, 100, NULL, '2026-12-20T01:00:00.000Z', '2026-12-24T02:00:00.000Z'), ('partner', '沒有了', 'x', 'x', '', 40, 5, 100, NULL, '2026-12-20T01:00:00.000Z', '2026-12-24T03:00:00.000Z')`);
-  const h = await home(w, "partner");
-  assert.deepEqual(h.resume.map((r) => [r.tile.id, r.pos, r.pct]), [[l.id, 125, 40]]);
-  assert.equal(h.tasks.find((t) => t.do === "continue")?.href, h.resume[0]!.tile.path);
 });
 
 test("三件小事的挑法：固定的一定在，其他每天輪流；星期、日期區間、活動前幾天", () => {
