@@ -11,7 +11,7 @@
     "press": "node scripts/press.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.21.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@cloudflare/puppeteer": "^2.0.1",
     "@jsquash/avif": "^2.1.1",
     "opencc-js": "^1.4.2",
