@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, flashText, Icon, Press, Text } from "@kit/ui";
 import { flipFile, isPicked } from "@shared/import-dirs.ts";
-import { type FoundItem, type FoundList, isOnlineKind, pickTypes, SYNC_KINDS, syncNames, type SyncRule, typeAndSize, typesIn, typesOn, wanted } from "@shared/imports.ts";
+import { type FoundItem, type FoundList, isOnlineKind, SYNC_KINDS, syncNames, type SyncRule, typeAndSize, typesIn, typesOn, wanted } from "@shared/imports.ts";
 import type { FileKind } from "@shared/links.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { clock, dayText } from "@shared/time.ts";
@@ -77,20 +77,16 @@ export function Preview({ plan, here, onPlan, ruleOnly, onAgain, busy }: Props) 
 export function TypePick({ found, rule, onRule }: { found: Pick<FoundList, "items">; rule: SyncRule; onRule: (rule: SyncRule) => void }) {
   const { sp } = useTheme();
   const kinds = useMemo(() => typesIn(found.items, rule.types), [found, rule.types]);
-  if (kinds.length < 2 && !rule.types.length) return null;
+  if (kinds.length < 2) return null;
   const all = kinds.map((k) => k.key);
   const on = typesOn(all, rule.types);
-  const flip = (next: FileKind[]) => {
-    const types = pickTypes(all, next);
-    if (types) onRule({ ...rule, types });
-    else flashText("至少要留一種", "bad");
-  };
+  const flip = (types: FileKind[]) => (types.length ? onRule({ ...rule, types }) : flashText("至少要留一種", "bad"));
   const docs = kinds.filter((k) => isOnlineKind(k.key) && !on.includes(k.key)).reduce((n, k) => n + k.count, 0);
   return (
     <View style={{ gap: sp(6) }}>
       <Chips label="要加哪幾種檔案" options={kinds.map((k) => ({ ...k, icon: on.includes(k.key) ? ("ph-check-bold" as const) : ("ph-plus-bold" as const) }))} many={on} onMany={flip} />
       <Text variant="caption" tone="muted">
-        {docs ? `有打勾的才會加。${docs} 個 Google 線上文件不是檔案，先不勾；以後自動檢查也不會加。` : "有打勾的才會加；以後自動檢查也照這樣。"}
+        {docs ? `有打勾的才會加。${docs} 個 Google 線上文件不是檔案，先不勾；以後自動檢查也不會加。` : "有打勾的才會加；以後自動檢查也照這樣，多了別種檔案也不會自己加。"}
       </Text>
     </View>
   );

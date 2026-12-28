@@ -9,7 +9,7 @@ import { type FoundList, SYNC_KINDS, type SyncDone, type SyncEdit, type SyncRow 
 import { canPage } from "@shared/pages/index.ts";
 import type { CardPick } from "@shared/studio-api.ts";
 import { Hint, Tabs } from "../parts.tsx";
-import { Preview } from "./preview.tsx";
+import { Preview, TypePick } from "./preview.tsx";
 import { RuleForm, WhenForm } from "./rule-form.tsx";
 
 export function SyncSheet({ x, onClose, onDone }: { x: SyncRow; onClose: () => void; onDone: () => void }) {
@@ -34,11 +34,12 @@ export function SyncSheet({ x, onClose, onDone }: { x: SyncRow; onClose: () => v
   };
   return (
     <EditSheet title={x.label || SYNC_KINDS[x.kind].label} subtitle={x.course ? `放進《${x.course.title}》` : undefined} tall saveLabel="儲存" dirty={JSON.stringify(v) !== JSON.stringify(from)} onSave={save} onClose={onClose}>
-      <Tabs tabs={[{ key: "base", label: "放哪裡" }, { key: "rule", label: "名稱、排序" }, { key: "when", label: "自動檢查" }, { key: "pick", label: "會變成" }]} value={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: "base", label: x.kind === "list" ? "放哪裡" : "檔案類型、放哪裡" }, { key: "rule", label: "名稱、排序" }, { key: "when", label: "自動檢查" }, { key: "pick", label: "會變成" }]} value={tab} onChange={setTab} />
       <View style={{ gap: sp(20), paddingTop: sp(12) }}>
         {tab === "base" ? (
           <>
             <Field label="這一份叫什麼" value={v.label} onChange={(label) => set({ label })} placeholder={SYNC_KINDS[x.kind].label} max={60} hint="只有你們自己看得到" />
+            {x.kind === "list" ? null : found ? <TypePick found={found} rule={v.rule} onRule={(rule) => set({ rule })} /> : fail ? null : <Skeleton height={80} />}
             <BlockPick course={x.course?.id ?? ""} value={v.block} onChange={(block) => set({ block })} />
           </>
         ) : null}

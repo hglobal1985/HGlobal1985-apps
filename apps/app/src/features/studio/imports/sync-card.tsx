@@ -41,7 +41,7 @@ export function SyncCard({ x, onChanged, showCourse, onStep }: Props) {
     setBusy(false);
     done();
   };
-  const facts = [x.block ? `「${x.block.title}」` : "", x.rule.monthly ? "每個月開一門課" : "", x.rule.types.length ? `只加 ${x.rule.types.map(typeLabel).join("、")}` : "", x.rule.only.length ? `只加有「${x.rule.only.join("、")}」的` : ""].filter(Boolean).join("・");
+  const facts = [x.block ? `「${x.block.title}」` : "", x.rule.monthly ? "每個月開一門課" : "", x.kind !== "list" && x.rule.types.length ? `只加 ${x.rule.types.map(typeLabel).join("、")}` : "", x.rule.only.length ? `只加有「${x.rule.only.join("、")}」的` : ""].filter(Boolean).join("・");
   return (
     <Card gap={10}>
       <View style={{ flexDirection: "row", gap: sp(10) }}>

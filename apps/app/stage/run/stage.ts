@@ -286,7 +286,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     g.again(true);
     const p = pl.now();
     g.cover(p?.kind === "yt"); // YouTube 要一下子才會回報，先蓋住，不讓它的圖示閃出來
-    p?.play();
+    g.replay(p);
     g.center();
   }
   /** 使用者點一下：該開聲音的開聲音，該播的播，不然就是暫停／繼續。 */

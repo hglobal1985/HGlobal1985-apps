@@ -155,6 +155,36 @@ test("雲端資料夾、網頁檔案：存成連結、照規則取名；拿掉�
   assert.deepEqual(((await s.get("/imports/courses/c-new")).body.items as SyncRow[]).map((r) => r.id), [page.item.id, drive.item.id]);
 });
 
+test("只要簡報和 PDF：資料夾後來多了圖片，按「現在檢查」也不會加；加錯的拿得掉、紀錄也清掉", async () => {
+  const w = await world({ env });
+  const s = w.as("super");
+  const [FILE, real] = [(id: string, name: string, mimeType: string) => ({ id, name, mimeType, createdTime: "2026-11-20T01:00:00Z" }), net.fetch];
+  let files = [FILE("driveFile0001", "甲.pdf", "application/pdf"), FILE("driveFile0002", "乙.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")];
+  net.fetch = (async (input: string) => (new URL(input).pathname === "/drive/v3/files" ? json({ files }) : real(input))) as typeof net.fetch;
+  const { item } = (await add(w, { url: "https://drive.google.com/drive/folders/demoFolder000002" })).body as SyncDone;
+  assert.deepEqual([...item.rule.types].sort(), ["pdf", "ppt"], "沒有挑過的，也把現在這幾種記下來");
+  files = [...files, FILE("driveFile0003", "丙.jpg", "image/jpeg"), FILE("driveFile0004", "丁.pdf", "application/pdf")];
+  // 以前存成空的那一份：照已經加進來的那幾種補上。
+  w.all("UPDATE syncs SET rule_json = json_set(rule_json, '$.types', json('[]')) WHERE id = ?", item.id);
+  const ran = (await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone;
+  assert.equal(ran.added, 1);
+  assert.deepEqual([...ran.item.rule.types].sort(), ["pdf", "ppt"]);
+  assert.match(ran.item.last!.note, /另外 1 個不是打勾的檔案類型/);
+  const has = async () => titles(await open(w, "c-new")).filter((t) => ["甲", "乙", "丙", "丁"].includes(t)).sort();
+  assert.deepEqual(await has(), ["丁", "乙", "甲"].sort());
+  // 圖片已經加進來了，才改成不要圖片。
+  const set = (types: string[]) => w.all("UPDATE syncs SET rule_json = json_set(rule_json, '$.types', json(?)) WHERE id = ?", JSON.stringify(types), item.id);
+  set(["ppt", "pdf", "image"]);
+  assert.equal(((await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone).added, 1);
+  set(["ppt", "pdf"]);
+  w.all("INSERT INTO jobs (id, kind, key, lane, payload_json, status, run_at, tries, created_at) VALUES ('j1', 'imports.trim', 'trim1', 'heavy', ?, 'wait', '2020-01-01T00:00:00.000Z', 0, '2020-01-01T00:00:00.000Z')", JSON.stringify({ id: item.id }));
+  await w.app.queue({ messages: [{ id: "", body: { job: "trim1" }, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, w.env, w.exec);
+  await w.drain(true);
+  assert.deepEqual(await has(), ["丁", "乙", "甲"].sort());
+  set(["ppt", "pdf", "image"]);
+  assert.equal(((await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone).added, 1, "以後再勾圖片，加得回來");
+});
+
 test("每個月一門課：照示範的那門課開新的一門，主辦照標題猜；同一個月的放一起", async () => {
   const w = await world({ env });
   videos = [{ id: vid(1), title: "銅章會議", on: "2026-11-05" }, { id: vid(2), title: "銅章會議（二）", on: "2026-11-25" }, { id: vid(3), title: "銅章會議", on: "2026-12-05" }];
