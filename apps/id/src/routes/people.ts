@@ -62,7 +62,7 @@ const saved = async (c: Mine, r: { batch: string | null; members: string[] }, me
 /** 會員清單看得到誰：畫面上選的篩選，加上他負責的中心。清單和「全選這次篩選出來的」用同一份。 */
 async function listed(c: Mine, q: Record<string, unknown>): Promise<Cond[]> {
   const s = await mustView(c);
-  return [...filters(q), ...(s.all ? [] : [inUnits(s.units)])];
+  return [...(await filters(c, q)), ...(s.all ? [] : [inUnits(s.units)])];
 }
 
 export const PEOPLE_ROUTES: Routes = {

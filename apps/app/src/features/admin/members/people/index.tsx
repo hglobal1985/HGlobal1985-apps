@@ -41,7 +41,7 @@ export default function People() {
   const pick = usePick({ where, items, total: first?.total ?? null, can: useMay().can(["who"]) });
   return (
     <AdminScreen code="people" count={first?.total ?? undefined} onRefresh={reload} top={pick.top} footer={pick.footer}>
-      <Field kind="search" value={text} onChange={setText} placeholder="名字、會員編號" clearable />
+      <Field kind="search" value={text} onChange={setText} placeholder="名字、會員編號、信箱" clearable />
       <Chips scroll options={KIND_CHIPS} value={f.kind} onChange={(kind) => setF({ ...f, kind })} />
       <View style={{ flexDirection: "row", gap: sp(10), alignItems: "flex-end" }}>
         <View style={{ flex: 1 }}>

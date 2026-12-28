@@ -1,4 +1,4 @@
-/** 後台和協助窗口的會員清單：一次最多 500 位，沒看完再拿下一頁；排序在畫面做。電話、生日、信箱不在這裡。 */
+/** 後台和協助窗口的會員清單：一次最多 500 位，沒看完再拿下一頁；排序在畫面做。電話、生日、信箱不在清單裡；信箱只拿來比對搜尋。 */
 import type { PersonRow as ListRow, PersonPage as ListPage } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { MemberKind } from "../../../../packages/shared/src/member.ts";
@@ -61,12 +61,19 @@ const LACK: Record<string, string> = {
   avatar: "p.avatar IS NULL", titles: "p.titles_json = '[]'", rank: "COALESCE(p.rank_own, d.rank) IS NULL", center: "p.unit IS NULL AND p.unit_text IS NULL", name: "p.registered = 1 AND p.legal_name IS NULL", setup: "p.registered = 1 AND p.setup_at IS NULL",
   platinum: "NOT EXISTS (SELECT 1 FROM uplines z WHERE z.member_id = p.id AND z.kind = 'platinum')", number: "NOT EXISTS (SELECT 1 FROM dist_numbers z WHERE z.dist = p.dist)", since: "p.since IS NULL",
 };
+/** 打的是英文、數字（和信箱會有的符號）就順便比對登入信箱、聯絡信箱（杜杜龍 2026-12-28：看得到清單的管理者都可以）。只回是哪幾位。找中間的字用不到索引，只有管理者找人時才掃。 */
+async function mailHits(c: Ctx, text: string): Promise<string[]> {
+  if (!/^[a-z0-9@._+-]+$/.test(text)) return [];
+  const list = await rows<{ member_id: string }>(c.vault, "SELECT member_id FROM identities WHERE instr(lower(email), ?) > 0 UNION SELECT member_id FROM private_values WHERE key = 'contact_email' AND instr(lower(value), ?) > 0", text, text);
+  return list.map((x) => x.member_id);
+}
 /** 畫面上選的篩選 → 條件。 */
-export function filters(q: Record<string, unknown>): Cond[] {
+export async function filters(c: Ctx, q: Record<string, unknown>): Promise<Cond[]> {
   const list: Cond[] = [{ sql: q.state === "off" ? "p.state = 'off'" : q.state === "all" ? "p.state IN ('ok', 'off')" : "p.state = 'ok'", args: [] }, { sql: q.book === true ? "p.registered = 0" : q.book === "all" ? "p.registered IN (0, 1)" : "p.registered = 1", args: [] }];
   const add = (sql: string, ...args: SqlValue[]) => void list.push({ sql, args });
-  const text = norm(typeof q.text === "string" ? q.text : "").slice(0, 40);
-  if (text) add("p.id IN (SELECT t.member_id FROM person_parts t WHERE t.part >= ? AND t.part < ?)", text, `${text}\u{10FFFF}`);
+  const typed = norm(typeof q.text === "string" ? q.text : "").slice(0, 254);
+  const text = typed.slice(0, 40); // 名字、編號最多比 40 個字；信箱比整串
+  if (text) add("p.id IN (SELECT t.member_id FROM person_parts t WHERE t.part >= ? AND t.part < ? UNION SELECT value FROM json_each(?))", text, `${text}\u{10FFFF}`, JSON.stringify(await mailHits(c, typed)));
   const oneOf = (sql: string, v: unknown) => { const l = texts(v); if (l.length) add(`${sql} IN (${marksOf(l)})`, ...l); };
   oneOf("p.unit", q.units);
   oneOf("p.kind", q.kinds);

@@ -39,6 +39,24 @@ test("清單：總部看全部、自己中心的只看自己中心；篩選、�
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
 
+test("打英文、數字也比對登入信箱和聯絡信箱；清單不帶信箱，看得到的範圍不變", async () => {
+  const w = await world();
+  await (await as(w, "partner")).ok("me/save", { fields: { contact_email: "Sample.Mail88@example.com" } });
+  const boss = await as(w, "secretary");
+  const find = async (text: string, by = boss) => (await by.ok<ListPage>("people/list", { text })).list.map((r) => r.id);
+  // 中間的字、大寫、整串都找得到
+  assert.deepEqual(await find("mail88"), ["partner"]);
+  assert.deepEqual(await find("SAMPLE.MAIL88@EXAMPLE.COM"), ["partner"]);
+  assert.ok(!JSON.stringify(await boss.ok("people/list", { text: "mail88" })).includes("example.com"));
+  // 登入信箱
+  w.vault.raw.prepare("INSERT INTO identities (provider, subject, member_id, email, linked_at) VALUES ('apple', 'sub-mail', 'newbie', 'Login77@example.org', '2026-01-01')").run();
+  assert.deepEqual(await find("login77"), ["newbie"]);
+  // 只看得到自己中心的職務，用信箱也找不到別中心的人
+  const mine = await as(w, "sound");
+  assert.deepEqual(await find("mail88", mine), p(w, "partner").unit === U1 ? ["partner"] : []);
+  await (await as(w, "partner")).no("people/list", { text: "mail88" }, "forbidden");
+});
+
 test("詳情沒有電話生日；按「看聯絡資料」才給，而且留下紀錄", async () => {
   const w = await world();
   await (await as(w, "partner")).ok("me/save", { fields: { phone: "0912345678" } });
