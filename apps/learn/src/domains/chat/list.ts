@@ -6,7 +6,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
-import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatHelper, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
+import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { askTalks } from "../ask/mine.ts";
 import { askAll } from "../find/people.ts";
 import { pushOn } from "../notices/devices.ts";
@@ -160,16 +160,15 @@ async function box(c: Ctx, who: string, v: string, sort: ChatSort, after: string
   return { v, self: (await peer1(c, who)).name, items: rest, next: page.next, ...(more ? { pins: top, unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
 }
 
-/** 「AI」那一類：三位 AI助理，和每一位可以問的人。人不多，一次給完。 */
+/** 「AI」那一類：每一位可以問的人。人不多，一次給完。三位 AI助理只在「全部」（杜杜龍 2026-12-28）；helpers 留空的給還沒更新的舊畫面讀。 */
 async function bots(c: Ctx, me: Card, v: string): Promise<ChatHome> {
-  const [rel, [unread, hidden], help, people, desk] = await Promise.all([
+  const [rel, [unread, hidden], people, desk] = await Promise.all([
     relationsOf(c, me),
     c.chat.batch([st(c.chat, UNREAD, me.id), st(c.chat, HIDDEN, me.id)]),
-    helpers(c, me),
     askTalks(c, me.id).then((mine) => askAll(c, mine)),
     deskLine(c, me),
   ]);
-  return { v, items: [], next: null, pins: [], hidden: (hidden!.results[0] as { n: number } | undefined)?.n ?? 0, unread: withMore(unreadBy(unread!.results as Count[], rel), desk, help), bots: { helpers: help, people } };
+  return { v, items: [], next: null, pins: [], hidden: (hidden!.results[0] as { n: number } | undefined)?.n ?? 0, unread: withMore(unreadBy(unread!.results as Count[], rel), desk), bots: { helpers: [], people } };
 }
 
 async function mine(c: Ctx, me: Card, v: string, tab: Exclude<ChatTab, "ai">, sort: ChatSort, after: string | null): Promise<ChatHome> {
@@ -180,7 +179,7 @@ async function mine(c: Ctx, me: Card, v: string, tab: Exclude<ChatTab, "ai">, so
   const [rel, got, help, ai, hqBox, amg, desk] = await Promise.all([
     relationsOf(c, me),
     lists.length + heads.length ? c.chat.batch([...lists, ...heads]) : [],
-    first ? helpers(c, me) : [],
+    top ? helpers(c, me) : [],
     top ? askTalks(c, me.id) : [],
     top ? boxLine(c, me) : null,
     top ? amgFirst(c, me) : false,
@@ -194,7 +193,7 @@ async function mine(c: Ctx, me: Card, v: string, tab: Exclude<ChatTab, "ai">, so
   const [head, items] = split(all, pins);
   return {
     v, items, next: page.next,
-    ...(first ? { pins: head, hidden: hidden![0]?.n ?? 0, unread: withMore(unreadBy(unread!, rel), desk, help) } : {}),
+    ...(first ? { pins: head, hidden: hidden![0]?.n ?? 0, unread: withMore(unreadBy(unread!, rel), desk) } : {}),
     ...(total ? { top: { hq: total, box: hqBox, helpers: help, ai, amgFirst: amg } } : {}),
     ...(first && (tab === "center" || tab === "amg") ? { desk } : {}),
   };
@@ -218,7 +217,7 @@ async function latestIn(b: Base, roles: string[]): Promise<{ text: string; at: s
   return { text: chat?.text ?? "", at: chat?.at ?? "" };
 }
 /** 自己負責的中心有人寫來、AI助理有新的事：那一顆膠囊也要有數字，不然在別的分類看不到。 */
-const withMore = (n: Record<ChatTab, number>, desk: ChatDesk | null, help: readonly ChatHelper[]): Record<ChatTab, number> => ({ ...n, center: n.center + (desk?.units ?? []).reduce((a, u) => a + (u.mine ? u.unread : 0), 0), ai: help.reduce((a, x) => a + x.unread, 0) });
+const withMore = (n: Record<ChatTab, number>, desk: ChatDesk | null): Record<ChatTab, number> => ({ ...n, center: n.center + (desk?.units ?? []).reduce((a, u) => a + (u.mine ? u.unread : 0), 0) });
 /** 「中心廣播系統」那一列：看得到的幾個中心，各有幾則還沒讀；沒有就是 null。 */
 async function deskLine(b: Base, me: Card): Promise<ChatDesk | null> {
   const units = await desksOf(b, me);

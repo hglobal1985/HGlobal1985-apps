@@ -12,7 +12,7 @@ import { NOTICE_HELPERS } from "@shared/notice-types/def.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
 import { AiFace } from "../ask/ai-face.tsx";
-import { listTime, type Sec, secOf, sortBots, withAi } from "./core.ts";
+import { listTime, type Sec, secOf, withAi } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
 import { HIDDEN } from "./hide.ts";
 import { homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
@@ -59,8 +59,7 @@ function Home({ sec }: { sec: Sec }) {
   const pins = h?.pins ?? [];
   // 我問過的「AI 某某」和其他對話排在一起（杜杜龍 2026-12-27）；AI 沒有「還沒讀」，只看未讀的時候不列。
   const ai = tab === "all" && sort !== "unread" ? (h?.top?.ai ?? []) : [];
-  const bots = h?.bots ? sortBots(h.bots, sort) : null;
-  const items: (ChatRow | AskTalk)[] = bots ? bots.people : h ? [...pins, ...withAi(h.items, ai, { more: !!h.next, old: sort === "old" })] : [];
+  const items: (ChatRow | AskTalk)[] = h?.bots ? h.bots.people : h ? [...pins, ...withAi(h.items, ai, { more: !!h.next, old: sort === "old" })] : [];
   const pickSort = async () => {
     const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, label: SEC[s.key] ?? s.label, selected: s.key === sort })) });
     if (k) setSort(k as ChatSort);
@@ -109,13 +108,11 @@ function Home({ sec }: { sec: Sec }) {
                     <HelperRow key={x.key} x={x} last={!items.length && i === top.helpers.length - 1} />
                   ))}
                 </>
-              ) : bots ? (
-                bots.helpers.map((x, i) => <HelperRow key={x.key} x={x} last={!items.length && i === bots.helpers.length - 1} />)
               ) : h.desk ? (
                 <DeskRow desk={h.desk} last={!items.length} />
               ) : null
             }
-            empty={top || h.desk || bots?.helpers.length ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "到「我的」打開條碼，按「掃碼加好友」就可以開始聊" : undefined} />}
+            empty={top || h.desk ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "到「我的」打開條碼，按「掃碼加好友」就可以開始聊" : undefined} />}
             footer={more ? <LoadingRow /> : null}
             render={(r, i) => ("peer" in r ? <ConvRow row={r} sec={sec} tools={!sec} last={i === items.length - 1} /> : <AiRow x={r} last={i === items.length - 1} />)}
           />
