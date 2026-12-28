@@ -16,7 +16,7 @@ import { type OldSchedule, publishSchedule, removeSchedule, takeBackSchedule } f
 const line = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 export async function mustEdit(c: Ctx): Promise<{ id: string; name: string; hq: boolean }> {
   const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
-  if (!canEditCenter(reach, u.id)) return fail(403, "forbidden", "只有這個中心的會長、總編輯、音控和總部可以修改");
+  if (!canEditCenter(reach, u.id)) return fail(403, "forbidden", "只有這個中心的會長、主編、音控和總部可以修改");
   return { id: u.id, name: u.name, hq: u.kind === "hq" };
 }
 const putInfo = (c: Ctx, id: string, x: CenterInfo): Stmt =>
@@ -124,7 +124,7 @@ const COVERS_MAX = 100;
 /** 上傳一張：內容就是圖檔。海報上的日期和字之後由 AI 讀，也可以自己先填（?on=2026-12-30）。 */
 export async function addCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof photoOf>; undo: UndoInfo }> {
   const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
-  if (!canAddPhoto(reach, u.id)) return fail(403, "forbidden", "只有這個中心的人（會長、總編輯、音控、小編）和總部可以傳照片");
+  if (!canAddPhoto(reach, u.id)) return fail(403, "forbidden", "只有這個中心的人（會長、主編、音控、小編）和總部可以傳照片");
   const use = which(c.params.use);
   const book = await bookOf(c);
   if (use === "cover" && (book.covers[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `封面照片最多 ${COVERS_MAX} 張，請先刪掉幾張`);

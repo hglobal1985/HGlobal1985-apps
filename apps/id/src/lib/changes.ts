@@ -166,7 +166,7 @@ export class Work {
   get members(): string[] {
     return [...this.touched.keys()];
   }
-  /** 換中心：總編輯自動收回（杜杜龍 2026-12-28）。記在同一批，改中心那一下按復原會一起回來。 */
+  /** 換中心：主編自動收回（杜杜龍 2026-12-28）。記在同一批，改中心那一下按復原會一起回來。 */
   private async takeBackChief(): Promise<void> {
     const moved = this.logs.flatMap((x) => {
       if (x.t !== "persons" || !x.n) return [];

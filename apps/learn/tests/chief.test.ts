@@ -1,4 +1,4 @@
-/** 總編輯和小編（杜杜龍 2026-12-28）：總編輯有自己中心的全部權限；小編預設只能傳照片、上架和改自己的。 */
+/** 主編和小編（杜杜龍 2026-12-28）：主編有自己中心的全部權限；小編預設只能傳照片、上架和改自己的。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FAKE_CARDS } from "../../../packages/member-kit/src/fake.ts";
@@ -23,7 +23,7 @@ const page = async (w: World, who: string) => {
   return (await w.as(who).get<CenterPage>("/centers/u1")).body;
 };
 
-test("總編輯：管自己中心的小編和中心頁，別的中心管不到", async () => {
+test("主編：管自己中心的小編和中心頁，別的中心管不到", async () => {
   const w = await stage();
   const chief = w.as("chief");
   assert.equal((await chief.put("/studio/editors/editor", { unit: "u1", create: true })).status, 200);

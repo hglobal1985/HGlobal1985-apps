@@ -1,6 +1,6 @@
 /**
  * 職務：誰有、指派、拿掉。超級管理員和總部秘書管中心的職務（秘書不能動總部的那兩種）；
- * 會長、總編輯只管自己中心的人（誰能給誰寫在 shared 的 grantable）。
+ * 會長、主編只管自己中心的人（誰能給誰寫在 shared 的 grantable）。
  */
 import type { RoleHolder } from "../../../../packages/shared/src/id-api.ts";
 import { type Grant, ROLE_CODES, ROLE_LABEL, type RoleCode } from "../../../../packages/shared/src/member.ts";
@@ -22,7 +22,7 @@ type R = { member_id: string; role: RoleCode; unit: string; at: string; by_name:
 type Can = { role: RoleCode; label: string; hq: boolean };
 export type RoleList = { list: RoleHolder[]; missing: number; can: Can[]; /** 只能管這幾個中心；null＝全部。 */ units: string[] | null; chiefMax: number };
 
-/** 有職務的人；沒寫負責哪個中心的排最前面，提醒補上。會長、總編輯只看得到自己中心的。 */
+/** 有職務的人；沒寫負責哪個中心的排最前面，提醒補上。會長、主編只看得到自己中心的。 */
 export async function roleList(c: Ctx, boss: Grant): Promise<RoleList> {
   const [b, list, set] = await Promise.all([
     placeBook(c),
@@ -52,7 +52,7 @@ export async function roleSet(c: Ctx, boss: Grant, v: { member: unknown; role: u
   const role = ROLE_CODES.find((r) => r === v.role) ?? fail(422, "invalid_field", "沒有這個職務");
   const hq = HQ.includes(role);
   if (!boss.roles.includes(role)) return fail(403, "forbidden", hq ? "只有超級管理員可以指派總部的職務" : `${ROLE_LABEL[role]}要由${role === "president" ? "總部" : "會長或總部"}指派`);
-  // 會長、總編輯：只能動自己那個中心的
+  // 會長、主編：只能動自己那個中心的
   if (boss.units && !boss.units.includes(String(v.unit ?? ""))) return fail(403, "forbidden", "只能指派你自己中心的職務");
   const x = await mustPerson(c, v.member);
   if (v.on && (x.p.state !== "ok" || x.p.registered !== 1)) return fail(409, "not_member", "他還沒有註冊，或帳號停用中，不能指派職務");
@@ -78,12 +78,12 @@ export async function roleSet(c: Ctx, boss: Grant, v: { member: unknown; role: u
   return w.save();
 }
 
-/** 總編輯要是那個中心自己的人（換中心就收回），而且每個中心有人數上限（超級管理員可以改）。 */
+/** 主編要是那個中心自己的人（換中心就收回），而且每個中心有人數上限（超級管理員可以改）。 */
 async function chiefRoom(c: Ctx, p: { id: string; unit: string | null; identity: string | null }, unit: string): Promise<void> {
-  if (p.unit !== unit || (p.identity ?? "business") !== "business") return fail(409, "not_in_center", "總編輯要是那個中心的會員");
+  if (p.unit !== unit || (p.identity ?? "business") !== "business") return fail(409, "not_in_center", "主編要是那個中心的會員");
   const [{ n }, { chief_max }] = await Promise.all([
     rows<{ n: number }>(c.roster, `SELECT COUNT(*) AS n FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role = 'chief' AND r.unit = ? AND r.member_id <> ? AND p.state = 'ok' AND ${chiefHere("r")}`, unit, p.id).then((x) => x[0]!),
     settingsOf(c),
   ]);
-  if (n >= chief_max) return fail(409, "chief_full", `這個中心已經有 ${n} 位總編輯了（最多 ${chief_max} 位），要先拿掉一位`);
+  if (n >= chief_max) return fail(409, "chief_full", `這個中心已經有 ${n} 位主編了（最多 ${chief_max} 位），要先拿掉一位`);
 }

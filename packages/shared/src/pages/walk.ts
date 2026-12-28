@@ -6,7 +6,7 @@ export const walkPages: AdminPage[] = [
   { code: "brands", room: "content", title: "品牌和圖示", path: "/admin/brands", roles: SUPER, words: "品牌 標誌 logo 底色 深色 附件 圖示 iShare", hint: "品牌的標誌和底色；教材附件看網址或檔案顯示哪一種圖示", icon: "ph-seal-check", old: ["/admin/brand-logos", "/admin/attach-icons"] },
   { code: "slugs", room: "content", title: "短網址", path: "/admin/slugs", roles: SUPER, words: "短網址 縮寫 連結 中心 系列 卡片", hint: "中心、系列的網址簡短好記；改了以後舊的照樣打得開", icon: "ph-link", old: ["/admin/short-links"] },
   { code: "shorts", room: "content", title: "短片規則", path: "/admin/shorts", roles: SUPER, words: "短片 自動分類 幾分鐘 主題 清單類型 教材", hint: "幾分鐘以內的影片，標題下面自動寫「短片」；不影響會員平常滑的短影音", icon: "ph-scissors", old: ["/admin/short-rules"] },
-  { code: "editors", room: "people", title: "小編", path: "/admin/editors", roles: [...HQ, "president", "sound"], words: "小編 總編輯 編輯 權限 協助 新增課程 中心", hint: "每個中心的小編，長期幫忙新增、編輯這個中心的課", icon: "ph-pencil-simple" },
+  { code: "editors", room: "people", title: "小編", path: "/admin/editors", roles: [...HQ, "president", "sound"], words: "小編 主編 編輯 權限 協助 新增課程 中心", hint: "每個中心的小編，長期幫忙新增、編輯這個中心的課", icon: "ph-pencil-simple" },
   { code: "schedules", room: "places", title: "課表", path: "/admin/schedules", roles: HQ, words: "課表 上傳 進度 哪些中心 還沒 歷年", hint: "每個中心每個月有沒有上傳課表", icon: "ph-calendar", old: ["/admin/schedule-progress"] },
   { code: "centers", room: "places", title: "中心頁的資料", path: "/admin/centers", roles: HQ, words: "中心 名稱 名字 地址 地圖 停車 照片 封面 短片 短網址 分享", hint: "每個中心的名字、地址、停車、照片、短網址，還缺什麼一眼看到，在這裡一次改", icon: "ph-map-pin" },
   { code: "parking", room: "places", title: "停車場清單", path: "/admin/parking", roles: HQ, words: "停車 停車場 共用 地圖", hint: "好幾個中心共用的停車場，改一次大家一起變", icon: "ph-car", old: ["/admin/parking-lists"] },

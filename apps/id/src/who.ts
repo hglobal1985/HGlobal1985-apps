@@ -11,10 +11,10 @@ export const superOnly = (c: Mine): void => void (isSuper(c.me) || no("只有超
 /** 總部：超級管理員、總部祕書。 */
 export const hqOnly = (c: Mine): void => void (isHq(c.me) || no("只有總部可以做這件事"));
 
-/** 可以指派職務的人：總部、會長、總編輯。回傳他能給哪些職務、哪幾個中心。 */
+/** 可以指派職務的人：總部、會長、主編。回傳他能給哪些職務、哪幾個中心。 */
 export const granter = (c: Mine): Grant => {
   const g = grantable(c.me);
-  return g.roles.length ? g : no("只有總部、會長和總編輯可以指派職務");
+  return g.roles.length ? g : no("只有總部、會長和主編可以指派職務");
 };
 
 /** 看得到哪些會員：all 全部；不然只看這幾個中心。沒有職務的人什麼都看不到。 */

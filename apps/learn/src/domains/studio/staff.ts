@@ -14,11 +14,11 @@ import { openCourse } from "./view.ts";
 
 type Row = Record<string, string | number | null>;
 type Pick = { id: string; name: string; avatar: string | null; rank: string };
-/** 可以管哪個中心的小編：總部全部（要指定中心）、會長、總編輯和音控只能管自己的。 */
+/** 可以管哪個中心的小編：總部全部（要指定中心）、會長、主編和音控只能管自己的。 */
 async function scope(c: Ctx, unit?: unknown): Promise<string | null> {
   const r = await c.reach();
   if (r.all) return typeof unit === "string" && unit ? (await mustUnit(c, unit)).id : null;
-  return r.unit ?? fail(403, "forbidden", "只有總部、會長、總編輯和音控可以管小編");
+  return r.unit ?? fail(403, "forbidden", "只有總部、會長、主編和音控可以管小編");
 }
 export async function editorList(c: Ctx): Promise<EditorsPage> {
   const unit = await scope(c);

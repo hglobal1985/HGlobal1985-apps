@@ -54,7 +54,7 @@ export function specialsOf(d: Desk, doc: StudioDoc): string[] {
   });
 }
 
-/** 自己中心的人（會長、總編輯、音控、小編）新增的卡一定是自己中心主辦。 */
+/** 自己中心的人（會長、主編、音控、小編）新增的卡一定是自己中心主辦。 */
 const myUnit = (d: Desk): Unit | null => d.units.find((u) => u.id === (d.reach.unit ?? d.reach.editor?.unit)) ?? null;
 
 /** 合好之後順便整理：互相牽動的欄位、系列固定的欄位、主辦單位的正式名稱。 */

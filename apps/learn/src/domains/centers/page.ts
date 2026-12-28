@@ -14,7 +14,7 @@ import { bookOf, centerCard, centersList, coursesOf, coverPics, infoOf, monthPic
 
 /** 傳照片、上架活動海報：能改中心頁的人，加上這個中心的每一位小編（杜杜龍 2026-12-28：小編預設就能傳）。 */
 export const canAddPhoto = (r: Reach, unit: string): boolean => canEditCenter(r, unit) || r.editor?.unit === unit;
-/** 可以換課表、海報、封面、地址、刪照片：總部全部；會長、總編輯、音控管自己中心；小編要有「改別人的」。 */
+/** 可以換課表、海報、封面、地址、刪照片：總部全部；會長、主編、音控管自己中心；小編要有「改別人的」。 */
 export const canEditCenter = (r: Reach, unit: string): boolean => r.all || r.unit === unit || (r.editor?.unit === unit && r.editor.editOthers);
 export async function centerUnit(c: Ctx): Promise<Unit> {
   const u = await unitById(c, c.params.id);

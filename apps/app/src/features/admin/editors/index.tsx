@@ -1,4 +1,4 @@
-/** 小編：長期幫一個中心新增、編輯課程的人。總部看得到每個中心；會長、總編輯、音控只管自己的中心。 */
+/** 小編：長期幫一個中心新增、編輯課程的人。總部看得到每個中心；會長、主編、音控只管自己的中心。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, refresh, useApi } from "@kit/data";

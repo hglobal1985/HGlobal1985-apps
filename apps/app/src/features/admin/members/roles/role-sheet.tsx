@@ -16,7 +16,7 @@ export function RoleSheet({ who, roles, onClose }: Props) {
   const mine = grantable(useViewer());
   const centers = (useForm().data?.centers ?? []).filter((x) => !mine.units || mine.units.includes(x.id));
   const [role, setRole] = useState<RoleCode | null>(null);
-  // 只能管一個中心的（會長、總編輯）不用選
+  // 只能管一個中心的（會長、主編）不用選
   const [picked, setUnit] = useState<string | null>(null);
   const unit = mine.units?.length === 1 ? mine.units[0]! : picked;
   const [busy, setBusy] = useState("");

@@ -1,4 +1,4 @@
-/** 職務：誰是哪個中心的審核員、會長、總編輯…，和「誰能做什麼」的總表。按了馬上生效。會長、總編輯只看得到、只管得到自己中心。 */
+/** 職務：誰是哪個中心的審核員、會長、主編…，和「誰能做什麼」的總表。按了馬上生效。會長、主編只看得到、只管得到自己中心。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -44,7 +44,7 @@ export default function Roles() {
         <View style={{ gap: sp(12) }}>
           <Button fullWidth icon="add" label="給一位會員職務" onPress={() => setFind(true)} />
           {isSuper(viewer) && data.chiefMax ? (
-            <Select label="每個中心最多幾位總編輯" value={String(data.chiefMax)} options={[1, 2, 3, 4, 5, 10].map((n) => ({ key: String(n), label: `${n} 位` }))} onChange={(n) => void act("settings/save", { key: "chief_max", value: Number(n) }, "改好了").then(() => reload())} />
+            <Select label="每個中心最多幾位主編" value={String(data.chiefMax)} options={[1, 2, 3, 4, 5, 10].map((n) => ({ key: String(n), label: `${n} 位` }))} onChange={(n) => void act("settings/save", { key: "chief_max", value: Number(n) }, "改好了").then(() => reload())} />
           ) : null}
           {data.missing ? (
             <Card>

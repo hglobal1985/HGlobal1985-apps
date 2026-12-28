@@ -1,4 +1,4 @@
-/** 總編輯：誰能指派誰、每個中心幾位、換中心自動收回。 */
+/** 主編：誰能指派誰、每個中心幾位、換中心自動收回。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { U1, U2 } from "../dev/seed.ts";
@@ -10,7 +10,7 @@ import { as, rowsOf, world, type World } from "./world.ts";
 const rolesOf = (w: World, id: string) => rowsOf<{ role: string; unit: string }>(w.roster, "SELECT role, unit FROM roles WHERE member_id = ? ORDER BY role", id).map((r) => `${r.role}@${r.unit === U1 ? "1" : r.unit === U2 ? "2" : "-"}`);
 const set = (role: string, member: string, unit = U1, on = true) => ({ member, role, unit, on });
 
-test("會長指派自己中心的總編輯；總編輯指派自己中心的其他職務，不能動總編輯和會長", async () => {
+test("會長指派自己中心的主編；主編指派自己中心的其他職務，不能動主編和會長", async () => {
   const w = await world();
   const president = await as(w, "president");
   await president.no("roles/set", set("chief", "newbie", U2), "forbidden"); // 別的中心
@@ -33,7 +33,7 @@ test("會長指派自己中心的總編輯；總編輯指派自己中心的其�
   assert.deepEqual(grantable({ roles: [], center: { id: U1, name: "示範一中心" } }).roles, []);
 });
 
-test("每個中心的總編輯有人數上限，超級管理員可以改", async () => {
+test("每個中心的主編有人數上限，超級管理員可以改", async () => {
   const w = await world();
   const [president, boss] = [await as(w, "president"), await as(w, "super")];
   await president.ok("roles/set", set("chief", "partner"));
@@ -44,7 +44,7 @@ test("每個中心的總編輯有人數上限，超級管理員可以改", async
   await president.ok("roles/set", set("chief", "sound"));
 });
 
-test("換中心：總編輯自動收回，跟著那一次改動一起復原", async () => {
+test("換中心：主編自動收回，跟著那一次改動一起復原", async () => {
   const w = await world();
   const boss = await as(w, "super");
   await boss.ok("roles/set", set("chief", "partner2"));

@@ -20,7 +20,7 @@ const undecided = (r: RequestRow): RequestRow => Object.assign(r, { decided_at: 
 export const ASK_LABEL: Record<AskField, string> = { center: "中心", rank: "獎銜", consumer: "會員消費者" };
 export type Want = { value: string | null; text: string | null; unit: string | null };
 
-/** 這一件要通知誰：負責這個中心的審核員、會長、總編輯；沒有人負責就通知總部。一個人只會有一則。 */
+/** 這一件要通知誰：負責這個中心的審核員、會長、主編；沒有人負責就通知總部。一個人只會有一則。 */
 export async function reviewersOf(c: Ctx, unit: string | null, except: string): Promise<string[]> {
   const list = await rows<{ member_id: string; role: RoleCode; unit: string }>(
     c.roster,
