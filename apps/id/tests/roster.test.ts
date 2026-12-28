@@ -155,7 +155,6 @@ test("lines：一次查很多人的上手，回的是名字；超過 200 位分�
   const add = db.raw.prepare("INSERT OR REPLACE INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, '2026-12-01')");
   add.run("sound", "platinum", null, "還沒註冊的人", "還沒註冊的人", "text");
   add.run("sound", "diamond", null, null, null, "unknown");
-  add.run("reviewer", "platinum", "super", null, null, "refused");
   const got = await roster.lines([...Array.from({ length: 230 }, (_, i) => `沒有這個人${i}`), "newbie", "sound", "reviewer", "newbie"]);
   assert.deepEqual([...got.keys()].sort(), ["newbie", "reviewer", "sound"]);
   assert.deepEqual([got.get("newbie")!.platinum, got.get("sound"), got.get("reviewer")!.platinum], ["林示範&陳示範", { platinum: "還沒註冊的人", diamond: "不知道" }, null]);

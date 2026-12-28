@@ -92,7 +92,7 @@ test("標題、名字裡放程式碼：不會變成程式", async () => {
 test("資料少一塊：留著灰色骨架，記下來，不會整頁打不開", async () => {
   let wrong = 0;
   const ask = { path: "/home", search: "", at: null, assets: {}, ua: "", ms: Date.now() };
-  const boot = { viewer: null, unknown: false, data: { "/home": { resume: null } } } as never;
+  const boot = { viewer: null, unknown: false, data: { "/home": { tree: null } } } as never;
   assert.equal(realOf({ ...ask, boot }, () => wrong++), "");
   assert.equal(wrong, 1);
   assert.equal(realOf({ ...ask, boot: null }, () => wrong++), "");

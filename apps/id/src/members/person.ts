@@ -14,7 +14,7 @@ export type PersonRow = {
   since: string | null; number_unknown: number; indexable: number; invited_by: string | null; setup_at: string | null; notice_ver: string | null; signed_out_before: string | null; source: string | null; ver: number; created_at: string; updated_at: string;
 };
 export type DistRow = { id: string; rank: string | null; rank_mode: "shared" | "separate"; first_id: string | null; label: string | null; bound_at: string | null; bound_by: string | null; /** 誰的對外編號是 -1；空的＝沒有人改過，照原本給的。 */ code_first: string | null };
-export type UplineRow = { member_id: string; kind: UplineKind; target_id: string | null; text: string | null; norm: string | null; state: "linked" | "text" | "none" | "unknown" | "varies" | "refused"; target_name: string | null; target_label: string | null };
+export type UplineRow = { member_id: string; kind: UplineKind; target_id: string | null; text: string | null; norm: string | null; state: "linked" | "text" | "none" | "unknown" | "varies"; target_name: string | null; target_label: string | null };
 export type RequestRow = { id: string; member_id: string; field: "center" | "rank" | "consumer"; value: string | null; text: string | null; state: string; unit: string | null; app: string | null; created_at: string };
 export type Mate = { id: string; registered: number; state: string; display: string; short: string | null; legal_name: string | null; avatar: string | null; dist: string; rank_own: string | null; created_at: string; /** 現在的對外編號（系統配的不算）。 */ code: string | null };
 export type Person = {

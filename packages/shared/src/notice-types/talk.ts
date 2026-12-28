@@ -30,7 +30,6 @@ export const talkNotices = {
   badge: { label: "學習徽章", desc: "獲得學習徽章（一天一則，手機不響）", group: "me", icon: "medal", push: "none" },
   invite: { label: "邀請成功", desc: "朋友用你的邀請連結加入（每位朋友只通知一次）", group: "me", icon: "heart", push: "quiet" },
   recipe: { label: "食譜投稿", desc: "食譜投稿的審核結果", group: "me", icon: "restaurant", push: "quiet" },
-  flower: { label: "有人送花給你", desc: "帶你的人、你帶的人送花鼓勵你", group: "me", icon: "flower", push: "quiet" },
   // 系統
   watch: { label: "主動提醒", desc: "有重複、待合併的建議，或額度快用完、同步失敗這類狀況（只給超級管理員，同一件事只通知一次）", group: "system", icon: "warning", push: "quiet", staff: true },
   system: { label: "系統", desc: "其他系統通知", group: "system", icon: "information-circle", push: "quiet" },

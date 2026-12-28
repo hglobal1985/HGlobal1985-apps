@@ -1,7 +1,7 @@
 /** 每一種改變叫什麼（後台「操作紀錄」用中文列出來，不顯示代號）。新的動作一定要先寫在這裡，不然型別檢查不會過。 */
 export const WHAT = {
   // 本人
-  "me.save": "改自己的資料", "me.setup": "填好第一次的資料", "me.identity": "切換身分", "me.numbers": "改會員編號", "me.avatar": "換頭像", "me.shown": "改公開或隱藏", "me.couple": "綁定夫妻", "me.uncouple": "解除夫妻", "me.couple.set": "改夫妻的設定", "me.team.refuse": "說「不是我的團隊」", "me.social": "改社群連結", "me.notice": "看過個資說明", "me.export": "下載自己的資料", "me.gone": "刪除自己的帳號", "me.card": "邀請卡",
+  "me.save": "改自己的資料", "me.setup": "填好第一次的資料", "me.identity": "切換身分", "me.numbers": "改會員編號", "me.avatar": "換頭像", "me.shown": "改公開或隱藏", "me.couple": "綁定夫妻", "me.uncouple": "解除夫妻", "me.couple.set": "改夫妻的設定", "me.social": "改社群連結", "me.notice": "看過個資說明", "me.export": "下載自己的資料", "me.gone": "刪除自己的帳號", "me.card": "邀請卡",
   // 審核
   "review.approve": "審核通過", "review.reject": "審核退回", "review.auto": "自動通過審核", "review.release": "放行等待中的會員消費者",
   // 後台、協助

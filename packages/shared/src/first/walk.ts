@@ -32,7 +32,6 @@ export const walkFirst: Firsts = [
   ["/me/history", (_p, q) => [`/me/history?tab=${q.get("tab") === "done" ? "done" : "open"}`]],
   ["/me/likes", () => ["/me/likes"]],
   ["/me/stage", () => ["/me/stage"]],
-  ["/me/team", () => ["/me/team"]],
   ["/me/orders", () => ["/orders"]],
   ["/recipes", () => ["/recipes"]],
   ["/recipes/:id", (p) => (p.id === "new" ? [] : [`/recipes/${p.id}`])],

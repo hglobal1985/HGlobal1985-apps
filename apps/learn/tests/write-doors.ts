@@ -237,9 +237,6 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /channel/events": { to: "/channel/events", body: { events: [{ id: x.open, kind: "show" }] }, can: "all" },
   "POST /depot/files/:id/open": { to: "/depot/files/f-l-n4/open", body: {}, can: MEMBERS },
   // ── 我的夥伴、澆水 ──
-  "POST /me/team/:id/ask": { to: "/me/team/newbie/ask", can: "owner chief" },
-  "POST /me/team/:id/let": { to: "/me/team/president/let", body: { on: true }, can: "owner" },
-  "POST /me/team/:id/flower": { to: "/me/team/newbie/flower", can: "owner chief" },
   "POST /home/water": { to: "/home/water", can: MEMBERS },
   // ── 中心：自己中心的會長、小編，和總部 ──
   "PUT /centers/:id/info": [{ to: "/centers/u1/info", body: { note: "改掉" }, can: EDITORS }, { to: "/centers/u2/info", body: { note: "改掉" }, can: HQ }],

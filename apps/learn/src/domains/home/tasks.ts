@@ -31,11 +31,11 @@ function progress(d: Today, list: readonly Lesson[], today: string): { now: numb
   return { now: days.filter((x) => x === today).length, old: list.length > 0 && days.every((x) => x && x < today) };
 }
 /** 一件事現在的樣子；不適合他（看過了、沒有中心、沒有活動）的是 null。 */
-function look(w: Where, t: Task, d: Today | null, resume: string | null): { name: string; now: number; href: string } | null {
+function look(w: Where, t: Task, d: Today | null): { name: string; now: number; href: string } | null {
   const { cat, g, today } = w;
   const did = (what: string) => d?.did.get(what) ?? 0;
   switch (t.do) {
-    case "continue": return { name: "", now: Math.floor((d?.seconds ?? 0) / 60), href: resume ?? "/find" };
+    case "continue": return { name: "", now: Math.floor((d?.seconds ?? 0) / 60), href: "/find" };
     case "lesson": {
       const l = cat.plays.get(t.target)?.find((x) => g.lesson(x).open);
       if (!l || (d && (d.finished.get(l.play) ?? today) < today)) return null;
@@ -68,30 +68,30 @@ function look(w: Where, t: Task, d: Today | null, resume: string | null): { name
       }
       return w.events.length || today_.length ? { name: "", now: today_.length, href: w.events[0]?.path ?? "/find" } : null;
     }
-    case "comment": return { name: "", now: d?.comments ?? 0, href: resume ?? "/find" };
-    case "share": return { name: "", now: did("share"), href: resume ?? "/find" };
+    case "comment": return { name: "", now: d?.comments ?? 0, href: "/find" };
+    case "share": return { name: "", now: did("share"), href: "/find" };
     case "link": return t.target ? { name: "", now: did(`task:${t.id}`), href: t.target } : null;
   }
 }
 /** 適合這個人、今天該出現的，照清單的順序。 */
-const fitting = (w: Where, set: TaskSetting, d: Today | null, resume: string | null) =>
+const fitting = (w: Where, set: TaskSetting, d: Today | null) =>
   set.list.flatMap((t) => {
     if (!t.on || !taskFor(t.who, w.person, w.levels)) return [];
     const events = t.do === "enroll" && t.target ? [w.cat.courses.get(t.target)?.starts ?? ""] : w.events.map((x) => x.starts!);
     if (!taskDue(t.when, w.today, events)) return [];
-    const now = look(w, t, d, resume);
+    const now = look(w, t, d);
     return now ? [{ t, now }] : [];
   });
 const levelsOf = async (b: Base): Promise<ReadonlyMap<string, number>> => new Map((await ranksOf(b)).map((r) => [r.code, r.level]));
 
-/** 首頁的三件小事。resume＝上次看到哪裡的網址。 */
-export async function tasksFor(c: Ctx, set: TaskSetting, d: Today, resume: string | null): Promise<HomeTask[]> {
+/** 首頁的三件小事。 */
+export async function tasksFor(c: Ctx, set: TaskSetting, d: Today): Promise<HomeTask[]> {
   const v = c.viewer;
   if (!v || !set.on) return [];
   const [cat, g, levels] = await Promise.all([c.catalog(), c.gate(), levelsOf(c)]);
   const today = twDay(c.ms);
   const person: TaskPerson = { kind: v.kind, rankLevel: v.rankLevel, unit: v.center?.id ?? null, roles: v.roles.map((r) => r.role) };
-  const fit = fitting({ cat, g, today, events: openEvents(g, cat.list, today), levels, person }, set, d, resume);
+  const fit = fitting({ cat, g, today, events: openEvents(g, cat.list, today), levels, person }, set, d);
   const by = new Map(fit.map((x) => [x.t, x.now]));
   return pickTasks(fit.map((x) => x.t), set.n, today).map((t) => {
     const x = by.get(t)!;
@@ -128,7 +128,7 @@ export async function previewTasks(c: Ctx): Promise<TaskPreview> {
   const events = cat.list.filter((x) => isListed(x) && x.needsEnroll && x.starts && (x.ends ?? x.starts) >= first);
   const days = Array.from({ length: 7 }, (_, i) => addDays(first, i)).map((day) => {
     const w: Where = { cat, g, today: day, events: events.filter((x) => (x.ends ?? x.starts!) >= day), levels, person };
-    const fit = fitting(w, set, null, null);
+    const fit = fitting(w, set, null);
     const name = new Map(fit.map((x) => [x.t, x.now.name]));
     return { day, items: pickTasks(fit.map((x) => x.t), set.n, day).map((t) => ({ id: t.id, line: taskLine(t, name.get(t)) })) };
   });

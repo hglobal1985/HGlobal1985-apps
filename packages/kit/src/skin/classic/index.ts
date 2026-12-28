@@ -18,7 +18,6 @@ export const classic: Skin = {
     pass: lazyPart(() => import("./pass")),
     home: lazyPart(() => import("./home")),
     today: lazyPart(() => import("./today")),
-    continue: lazyPart(() => import("./continue")),
     route: lazyPart(() => import("./route")),
     player: lazyPart(() => import("./player")),
     reels: lazyPart(() => import("./reels")),

@@ -15,7 +15,6 @@ export type Report = {
   /** 比幾 % 的學員更認真；不到一半就不說（0）。 */
   beats: number;
   badgeNames: string[];
-  resume: { title: string; /** 哪一門課：教材名稱常常只有日期，不寫看不出是什麼。 */ from: string; percent: number; link: string } | null;
   site: Site;
   picks: Card[];
   hot: Card[];
@@ -65,11 +64,7 @@ export function weeklyMail(r: Report, token: string, skin: SkinId = "classic"): 
   const badges = r.badgeNames.length ? `新徽章：${r.badgeNames.join("、")}${x.badges > r.badgeNames.length ? `…等 ${x.badges} 枚` : ""}` : "";
   const html = mailFrame(
     `${mailBox(
-      `<div style="font-size:23px;line-height:1.4;font-weight:800">${esc(head)}</div><div style="font-size:14px;line-height:1.6;color:${PAPER.dim}">${esc(span)}</div>${tileHtml}<div style="font-size:16px;line-height:1.7;color:${PAPER.text};margin:12px 0 0">${esc(cheer)}</div>${badges ? `<div style="font-size:15px;line-height:1.7;color:${PAPER.soft}">${esc(badges)}</div>` : ""}${
-        r.resume
-          ? `<div style="border-top:1px solid ${PAPER.line};margin:16px 0 0;padding:14px 0 0"><div style="font-size:14px;color:${PAPER.dim}">看到一半的（${r.resume.percent}%）</div><div style="font-size:17px;line-height:1.5;font-weight:700;margin:2px 0">${esc(r.resume.title)}</div><div style="font-size:14px;line-height:1.4;color:${PAPER.dim};margin:0 0 12px">${esc(r.resume.from)}</div>${mailButton("接著看", go(r.resume.link), look)}</div>`
-          : `<div style="margin:16px 0 0">${mailButton("打開行動大學", go("/"), look)}</div>`
-      }`,
+      `<div style="font-size:23px;line-height:1.4;font-weight:800">${esc(head)}</div><div style="font-size:14px;line-height:1.6;color:${PAPER.dim}">${esc(span)}</div>${tileHtml}<div style="font-size:16px;line-height:1.7;color:${PAPER.text};margin:12px 0 0">${esc(cheer)}</div>${badges ? `<div style="font-size:15px;line-height:1.7;color:${PAPER.soft}">${esc(badges)}</div>` : ""}<div style="margin:16px 0 0">${mailButton("打開行動大學", go("/"), look)}</div>`,
     )}
 ${r.picks.length ? mailBox(`${h2("為你推薦")}${r.picks.map((c, i) => (i || !c.img ? line(c) : big(c))).join("")}`) : ""}
 ${r.hot.length ? mailBox(`${h2("上週熱門")}${r.hot.map((c, i) => line(c, i + 1)).join("")}`) : ""}
@@ -88,7 +83,6 @@ ${r.quote ? `<div style="font-size:16px;line-height:1.8;color:${PAPER.soft};text
     tiles.map((t) => `${t.n} ${t.label}${t.sub ? `（${t.sub}）` : ""}`).join("、"),
     cheer,
     badges,
-    r.resume ? `看到一半的：${r.resume.title}（${r.resume.from}）\n接著看：${go(r.resume.link)}` : "",
     listOf("為你推薦", r.picks, () => "・"),
     listOf("上週熱門", r.hot, (i) => `${i + 1}. `),
     `【行動大學上週的成長】\n${grow.map((g) => `・${g}`).join("\n")}`,
