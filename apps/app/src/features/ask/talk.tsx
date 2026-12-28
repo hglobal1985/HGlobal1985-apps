@@ -3,7 +3,7 @@
  * 課程頁用的；問人的是聊天視窗（room-page.tsx）。
  */
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useApi, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, flashText, Icon, Press, Section, Text } from "@kit/ui";
@@ -12,6 +12,7 @@ import { whenText } from "@shared/time.ts";
 import { Answer, Question, Waiting } from "./answer.tsx";
 import { underBox } from "./box.tsx";
 import { type AskAt, askPath, boardPath, sendAsk, talkOf, typeAsk, useDesk } from "./store.ts";
+import { Arrows } from "./arrows.tsx";
 
 /**
  * 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。
@@ -49,9 +50,7 @@ export function Hints({ at, list, board, line }: { at: AskAt; list: readonly str
   });
   if (!line) return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>{items}</View>;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: sp(8), paddingHorizontal: 10 }}>
-      {items}
-    </ScrollView>
+    <Arrows edge={10}>{items}</Arrows>
   );
 }
 const has = (list: readonly string[] | undefined, q: string): boolean => (list ?? []).some((x) => sameAsk(x) === sameAsk(q));

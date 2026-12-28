@@ -1,21 +1,22 @@
 /**
  * 問 AI 聊天視窗裡的泡泡：大小、顏色、排法和聊天室一樣（chat/bubble.tsx）。
- * 自己問的在右邊；別人問的在左邊、上面寫名字；AI 回的旁邊一定有紅色的「AI」標籤和金框，一看就知道不是本人。
- * 超過五行先收起來，按「顯示全部」才展開——只有這個視窗這樣，一般的聊天不收（杜杜龍 2026-12-27）。
+ * 自己問的在右邊；別人問的在左邊、上面寫名字；AI 回的旁邊一定有紅色的「AI」標籤和紅框，一看就知道不是本人。
+ * 超過五行先收起來，按「全部」才展開——只有這個視窗這樣，一般的聊天不收（杜杜龍 2026-12-27）。
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type HostInstance } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Press, Spinner, Text, type Anchor } from "@kit/ui";
+import { Button, Icon, Press, Spinner, Text, type Anchor } from "@kit/ui";
 import type { AskBoard, AskFace, AskRow } from "@shared/asks.ts";
 import { clockText } from "../chat/core.ts";
 import { Face } from "../chat/face.tsx";
 import type { ChatColors } from "../chat/look.ts";
 import { AiFace } from "./ai-face.tsx";
-import { Cites, useWaitSay } from "./answer.tsx";
+import { useWaitSay } from "./answer.tsx";
 import { useReading } from "./read-aloud";
 import type { AskAt } from "./store.ts";
-import { AnswerTools } from "./tools.tsx";
+import { Tabbed } from "./sources.tsx";
+import { Addon, SideKeys } from "./tools.tsx";
 
 /** 幾行以上先收起來。 */
 const LINES = 5;
@@ -23,17 +24,16 @@ const SIZE = 18;
 const LEAD = 24;
 type Colors = { colors: ChatColors };
 
-/** 一段字；太長先收起來。children＝展開以後才看得到的（不長的一直都在）。show＝現在要打開（開始唸的時候，邊聽邊看）。 */
-function Long({ text, ink, link, show, children }: { text: string; ink: string; link: string; show?: boolean; children?: ReactNode }) {
+/** 一段字；太長先收起來。show＝現在要打開（開始唸的時候，邊聽邊看）。 */
+function Long({ text, ink, link, show }: { text: string; ink: string; link: string; show?: boolean }) {
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => void (show && setOpen(true)), [show]);
   const { fs, big } = useTheme();
   const [size, lead] = [fs(SIZE), fs(LEAD)];
-  const shut = !open;
   return (
     <>
-      <View style={shut ? { maxHeight: lead * LINES, overflow: "hidden" } : undefined}>
+      <View style={!open ? { maxHeight: lead * LINES, overflow: "hidden" } : undefined}>
         <Text
           fixed
           lines={!long || open ? undefined : big ? LINES - 2 : LINES}
@@ -43,19 +43,19 @@ function Long({ text, ink, link, show, children }: { text: string; ink: string; 
           {text}
         </Text>
       </View>
-      {long && shut ? null : children}
       {long ? (
-        <Press label={open ? "收起" : "顯示全部"} aria-expanded={open} onPress={() => setOpen(!open)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: 30, justifyContent: "center" }}>
+        <Press label={open ? "收起" : "顯示全部"} aria-expanded={open} onPress={() => setOpen(!open)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: 30, flexDirection: "row", alignItems: "center", gap: 3 }}>
           <Text bold style={{ color: link, fontSize: 16 }}>
-            {open ? "收起" : "顯示全部"}
+            {open ? "收起" : "全部"}
           </Text>
+          <Icon name={open ? "chevron-up" : "chevron-down"} size={15} color={link} />
         </Press>
       ) : null}
     </>
   );
 }
-type RowProps = Colors & { mine?: boolean; face?: ReactNode; /** 泡泡上面那一行：誰說的。 */ who?: ReactNode; at: string; onMenu?: (at: Anchor) => void; edge?: string; wide?: boolean; children: ReactNode };
-function Row({ mine, face, who, at, onMenu, edge, wide, colors, children }: RowProps) {
+type RowProps = Colors & { mine?: boolean; face?: ReactNode; /** 泡泡上面那一行：誰說的。 */ who?: ReactNode; at: string; onMenu?: (at: Anchor) => void; children: ReactNode };
+function Row({ mine, face, who, at, onMenu, colors, children }: RowProps) {
   const { sz, big } = useTheme();
   const { desk } = useLayout();
   const box = useRef<HostInstance>(null);
@@ -67,21 +67,19 @@ function Row({ mine, face, who, at, onMenu, edge, wide, colors, children }: RowP
       style={[{ flexDirection: mine ? "row-reverse" : "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: 12 }, calm as object]}
     >
       {mine ? null : <View style={{ width: sz(42), flexShrink: 0, alignSelf: "flex-start" }}>{face}</View>}
-      <View style={{ flexShrink: 1, minWidth: 0, maxWidth: desk ? 560 : wide || big ? "82%" : "72%", alignItems: mine ? "flex-end" : "flex-start", gap: 3 }}>
+      <View style={{ flexShrink: 1, minWidth: 0, maxWidth: desk ? 560 : big ? "82%" : "72%", alignItems: mine ? "flex-end" : "flex-start", gap: 3 }}>
         {who}
         <Pressable
           ref={box}
           onLongPress={menu}
           delayLongPress={380}
           {...(Platform.OS === "web" ? ({ tabIndex: -1 } as object) : {})}
-          style={{ maxWidth: "100%", borderRadius: 18, borderWidth: edge ? 2 : 0, borderColor: edge, backgroundColor: mine ? colors.mine : colors.theirs, paddingHorizontal: 13, paddingVertical: 8, gap: 4 }}
+          style={{ maxWidth: "100%", borderRadius: 18, backgroundColor: mine ? colors.mine : colors.theirs, paddingHorizontal: 13, paddingVertical: 8, gap: 4 }}
         >
           {children}
         </Pressable>
-        {/* AI 的泡泡寬一點，幾點放到下面，手機才放得下。 */}
-        {wide ? <Side color={colors.side}>{clockText(at)}</Side> : null}
       </View>
-      {wide ? null : <Side color={colors.side}>{clockText(at)}</Side>}
+      <Side color={colors.side}>{clockText(at)}</Side>
     </View>
   );
 }
@@ -119,39 +117,68 @@ function AiTag({ name, colors, fixed }: Colors & { name: string; fixed?: boolean
 }
 type AiProps = Colors & { at: AskAt; face: AskFace | null };
 export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiProps & { row: AskRow; board: AskBoard; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
-  const { c, sp } = useTheme();
+  const { sp } = useTheme();
   const reading = useReading(row.id);
+  const add = board.tools?.addon && at.kind === "person" ? (row.bank?.add ?? "") : "";
   return (
-    <Row wide at={row.at} colors={colors} edge={c.gold} onMenu={onMenu} face={<AiFace face={face} size={36} />} who={<AiTag name={at.name} colors={colors} fixed={row.fixed} />}>
+    <AiRow at={row.at} colors={colors} onMenu={onMenu} face={face} name={at.name} fixed={row.fixed} side={<SideKeys at={at} row={row} board={board} />}>
       {row.state === "failed" ? (
-        <View style={{ gap: sp(8) }}>
+        <View style={{ gap: sp(8), paddingHorizontal: 13, paddingVertical: 10 }}>
           <Text tone="danger">{row.why}</Text>
           {onAgain ? <Button size="small" variant="secondary" icon="refresh" label="再問一次" onPress={onAgain} /> : null}
         </View>
       ) : (
-        <>
-          <Long text={row.answer} ink={colors.theirsText} link={colors.link} show={reading}>
-            {row.cites.length ? <Cites row={row} person one={false} /> : null}
-          </Long>
-          <AnswerTools at={at} row={row} board={board} />
-        </>
+        <Tabbed row={row} colors={colors} reading={reading}>
+          <Long text={row.answer} ink={colors.theirsText} link={colors.link} show={reading} />
+          {add ? <Addon name={at.name} add={add} /> : null}
+          {row.cites.length || row.fixed ? null : <Text style={{ color: colors.hint, fontSize: 13 }}>沒有相關的原聲和課程</Text>}
+        </Tabbed>
       )}
-    </Row>
+    </AiRow>
+  );
+}
+/** AI 那一邊：大頭照在左、功能鈕直排在它下面；泡泡紅框貼著大頭照右邊，幾點放在下面。 */
+function AiRow({ face, name, fixed, at, onMenu, side, colors, children }: Colors & { face: AskFace | null; name: string; fixed?: boolean; at: string; onMenu?: (at: Anchor) => void; side?: ReactNode; children: ReactNode }) {
+  const { c, sp, sz } = useTheme();
+  const { desk } = useLayout();
+  const box = useRef<HostInstance>(null);
+  const menu = onMenu && (() => box.current?.measureInWindow((x, y, w, h) => onMenu({ x, y, w, h })));
+  const calm = desk ? {} : { userSelect: "none", WebkitTouchCallout: "none" };
+  return (
+    <View
+      {...({ onContextMenu: menu ? (e: { preventDefault: () => void }) => (e.preventDefault(), menu()) : undefined } as object)}
+      style={[{ flexDirection: "row", alignItems: "flex-start", gap: 6, paddingHorizontal: 10, paddingTop: 12 }, calm as object]}
+    >
+      <View style={{ width: sz(42), flexShrink: 0, gap: sp(8) }}>
+        <AiFace face={face} size={36} />
+        {side}
+      </View>
+      <View style={{ flex: 1, minWidth: 0, maxWidth: desk ? 560 : undefined, gap: 3 }}>
+        <AiTag name={name} colors={colors} fixed={fixed} />
+        <Pressable
+          ref={box}
+          onLongPress={menu}
+          delayLongPress={380}
+          {...(Platform.OS === "web" ? ({ tabIndex: -1 } as object) : {})}
+          style={{ borderRadius: 18, borderWidth: 2, borderColor: c.dangerFill, backgroundColor: colors.theirs, overflow: "hidden" }}
+        >
+          {children}
+        </Pressable>
+        <Side color={colors.side}>{clockText(at)}</Side>
+      </View>
+    </View>
   );
 }
 /** 正在回答。 */
 export function WaitRow({ at, face, colors, reads, since }: AiProps & { reads: number; since: number }) {
-  const { c, sp } = useTheme();
+  const { sp } = useTheme();
   const say = useWaitSay(at, reads, since);
   return (
-    <Row wide at={new Date(since).toISOString()} colors={colors} edge={c.gold} face={<AiFace face={face} size={36} />} who={<AiTag name={at.name} colors={colors} />}>
-      <View aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+    <AiRow at={new Date(since).toISOString()} colors={colors} face={face} name={at.name}>
+      <View aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: sp(8), paddingHorizontal: 13, paddingVertical: 10 }}>
         <Spinner size={18} color={colors.theirsText} />
         <Text style={{ color: colors.theirsText, flexShrink: 1 }}>{say}</Text>
       </View>
-      <Text variant="caption" style={{ color: colors.hint }}>
-        先去看別的也沒關係，做好會留在這裡。
-      </Text>
-    </Row>
+    </AiRow>
   );
 }

@@ -66,9 +66,6 @@ export function Waiting({ at, face, reads, since }: { at: AskAt; face: AskFace |
           {say}
         </Text>
       </View>
-      <Text variant="caption" tone="muted">
-        先去看別的也沒關係，做好會留在這裡。
-      </Text>
     </Card>
   );
 }

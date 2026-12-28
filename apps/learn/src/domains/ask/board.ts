@@ -56,7 +56,7 @@ export async function rowsOf(c: Ctx, t: Target, list: readonly Row[], left?: AiL
       cites: parse<Mark[]>(r.cites_json, []).flatMap((m): AskCite[] => {
         const at = t.cite(m.lesson);
         const l = at?.l;
-        return l ? [{ gate: at.gate || null, lesson: l.id, title: l.title, path: lessonPath(l), course: l.course.id, sec: m.sec, start: l.start ?? 0, doc: m.doc, text: at.gate && !rules.quoteLocked ? "" : m.text }] : [];
+        return l ? [{ gate: at.gate || null, lesson: l.id, title: l.title, path: lessonPath(l), course: l.course.id, series: l.course.title, sec: m.sec, start: l.start ?? 0, doc: m.doc, text: at.gate && !rules.quoteLocked ? "" : m.text }] : [];
       }),
     };
   });
