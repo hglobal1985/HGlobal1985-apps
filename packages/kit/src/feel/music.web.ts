@@ -5,6 +5,7 @@
 import { type MusicItem, musicUrl } from "../../../shared/src/music.ts";
 import { kv } from "../store/kv";
 import { audio, keepAwake } from "./audio";
+import { awayNow, onAway } from "./away.web.ts";
 import { pickSong } from "./music-order.ts";
 import type { MusicPlayer } from "./music-types.ts";
 
@@ -156,11 +157,11 @@ function next(): void {
 }
 
 async function go(): Promise<void> {
-  if (!want || now || !list.length) return;
+  if (!want || now || !list.length || awayNow()) return;
   const me = ++turn;
   if (!item) next();
   const x = item!;
-  const mine = () => me === turn && want && !now;
+  const mine = () => me === turn && want && !now && !awayNow();
   // 開頭先算好放著，手指一碰就有聲音；整首晚一點才算，不跟畫面搶。
   const short = !!x.song && !done.has(x.id) && spot < 6;
   const first = short ? headOf(x) : whole(x);
@@ -212,12 +213,23 @@ function skip(me: number, wait: number): void {
   item = null;
   setTimeout(() => me === turn && void go(), wait);
 }
-function hush(): void {
+function hush(cut = false): void {
   turn++;
-  if (now) spot = stop(now);
+  if (now) {
+    // cut＝馬上斷，不慢慢變小聲。
+    if (cut) now.amp.disconnect();
+    spot = stop(now);
+  }
   now = null;
   keepAwake(false);
 }
+// 離開 App 馬上停，不等畫面重畫；回來自己接著放。整個看不到過的，回來換一首（杜杜龍 2026-12-27「每次進來都換一首」）。
+onAway((away) => {
+  if (away) {
+    if (now || want) hush(true);
+    if (away === 2) item = null;
+  } else void go();
+});
 
 export const music: MusicPlayer = {
   play(songs, vol) {
@@ -237,10 +249,6 @@ export const music: MusicPlayer = {
     if (!want && !now) return;
     want = false;
     hush();
-  },
-  fresh() {
-    if (now) hush();
-    item = null;
   },
   preview(item, vol, on) {
     music.pause();
