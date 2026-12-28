@@ -18,7 +18,7 @@ import { $, cls, frame, text } from "./dom.ts";
 import { feeds } from "./feeds.ts";
 import { fitTo, shaped } from "./fit.ts";
 import { gesture } from "./gesture.ts";
-import { guard } from "./guard.ts";
+import { guard, whole } from "./guard.ts";
 import { netNote, note } from "./note.ts";
 import { order } from "./order.ts";
 import { curtain } from "./player/curtain.ts";
@@ -418,6 +418,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   });
 
   /** 開始播。伺服器先畫的：第一支已經畫好、影片已經在抓了，接手就好。 */
+  const wh = whole(pl.each);
   let opened = false;
   const open = () => {
     opened = true;
@@ -447,10 +448,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!behind) snd.renew(); // 自己打開「離開以後聲音繼續播」的，回來不切斷
       shown = true;
       behind = false;
-      root.hidden = false;
-      cls(root, "bk", false);
+      cls(root, "bk", (root.hidden = false));
       if (!opened) return open();
-      aw.wake(), setTimeout(prepare, 600);
+      aw.wake(), wh.back(), setTimeout(prepare, 600);
     },
     hide(quiet = false) {
       if (!shown && !(quiet && behind)) return;
@@ -458,7 +458,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       shown = false;
       behind = !aw.asleep();
       // 還要繼續播聲音的：墊在 App 後面就好，藏起來有些手機會停。
-      root.hidden = !behind;
+      if ((root.hidden = !behind)) wh.gone();
       cls(root, "bk", behind);
     },
     attach(on) {

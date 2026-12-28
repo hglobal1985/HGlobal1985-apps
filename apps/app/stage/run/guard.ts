@@ -16,8 +16,26 @@ const ICON_MS = 3900;
 const BUG_MS = 1000;
 
 /** 這麼快又按一次「停、播」＝他覺得不對勁。 */
-const TWICE_MS = 6000;
+const TWICE_MS = 10_000;
 
+/**
+ * 安卓：按到別頁（聊天）的那一刻，舞台會收起來，正在準備的 YouTube 量到的大小是 0，回來以後直式的影片就只剩中間一條，
+ * 或整個是黑的（杜杜龍 2026-12-28 錄到兩次）。它在 YouTube 裡面，事後改不回來：離開時還沒準備好的，回來重新載。
+ */
+export function whole(each: (f: (p: Player) => void) => void): { gone(): void; back(): void } {
+  let fine: Map<Player, string> | null = null;
+  return {
+    gone() {
+      const list = (fine = new Map<Player, string>());
+      each((p) => p.reel && p.ready() && list.set(p, p.reel.id));
+    },
+    back() {
+      const list = fine;
+      fine = null;
+      if (list && !IOS) each((p) => p.kind === "yt" && p.reel && list.get(p) !== p.reel.id && p.rebuild());
+    },
+  };
+}
 export type Guard = {
   /** 使用者自己按了暫停。 */
   paused: boolean;
