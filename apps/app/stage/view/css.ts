@@ -154,7 +154,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .bg.wt{background:#ffffffe0;padding:13px}
 .bg.cv{width:64px;height:64px;margin:-32px;padding:19px;transform:none;transition:opacity .3s}
 /* 靜音中：影片中間大大的提示，叫他按右上角的喇叭（杜杜龍 2026-12-28）。只是提示、點它等於點畫面。
-   下緣固定在中央播放、暫停鈕（.bg，高 78）上方 14 點：不管影片比例、手機大小都不會疊到那顆鈕。穿插頁（.in）、看留言（.tk）時收起來。 */
+   每一支都在同一個高度（杜杜龍 2026-12-28），以橫式 16:9 影片為準：下緣在那種影片中央播放鈕（.bg，高 78）上方 14 點；直式的鈕比較低，不會疊到。穿插頁（.in）、看留言（.tk）時收起來。 */
 .um{position:absolute;z-index:6;left:calc(var(--aw)/2);top:calc(var(--i)*100*var(--ch) + var(--ft) + var(--fh)/2 - 53px);transform:translate(-50%,-100%);display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:22px;background:#F5C842;color:#1F1A00;box-shadow:0 6px 22px #0009;pointer-events:none}
 .um i{flex:none;width:52px;height:52px}
 .um p{margin:0;font-size:min(calc(26px*var(--fs)),7vw);font-weight:900;line-height:1.3;white-space:nowrap;text-align:center}
