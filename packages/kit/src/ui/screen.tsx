@@ -58,12 +58,14 @@ export type ScreenProps = {
   /** 內容自己把工具列下面整塊排滿（左右兩欄各捲各的，裡面用 Pane）：不留白、不捲。 */
   fill?: boolean;
   onScroll?: (y: number) => void;
+  /** 工具列和主選單中間看得到多高（要把東西剛好排進一個畫面時用）。 */
+  onRoom?: (height: number) => void;
   scrollRef?: RefObject<ScrollViewInstance | null>;
   /** 電腦寬螢幕放在右邊那一欄的東西；其他裝置接在內容最下面。 */
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, crown, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, fill, onScroll, scrollRef, aside, children }: ScreenProps) {
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, float, crown, width = "read", gap = 14, bare, onRefresh = refreshAll, scroll = true, fill, onScroll, onRoom, scrollRef, aside, children }: ScreenProps) {
   const { c, look, sz, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
@@ -93,7 +95,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
           {fill ? (
             children
           ) : scroll ? (
-            <Pane onRefresh={onRefresh} onScroll={onScroll} scrollRef={scrollRef} lift={!!fab || !!float}>
+            <Pane onRefresh={onRefresh} onScroll={onScroll} onRoom={onRoom} scrollRef={scrollRef} lift={!!fab || !!float}>
               {crown && look.trim ? (
                 <Trim>
                   <look.trim.crown />

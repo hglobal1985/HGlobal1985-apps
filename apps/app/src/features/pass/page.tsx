@@ -17,20 +17,25 @@ import { ShareSheet } from "../share/share-button.tsx";
 import { AM_CARD, AskCard, CardHelp, CardRows } from "./am-card.tsx";
 import { passPicture } from "./picture";
 
+const GAP = 10;
 export default function PassPage() {
   const me = useViewer();
+  const [room, setRoom] = useState(0);
   return (
-    <Screen title={barcodeName(me?.kind)} up="/me" right={<TopBarButton icon="scan-outline" label="掃別人的" href="/me/pass/scan" />}>
+    <Screen gap={GAP} onRoom={setRoom} title={barcodeName(me?.kind)} up="/me" right={<TopBarButton icon="scan-outline" label="掃別人的" href="/me/pass/scan" />}>
       <MemberOnly title="登入後就有你的條碼" body="要給人掃的時候，打開這一頁就好。" icon="qr-code-outline">
-        <Mine />
+        <Mine room={room} />
       </MemberOnly>
     </Screen>
   );
 }
-function Mine() {
+/** 從「掃碼加好友」到「分享名片」要一個畫面看完（杜杜龍 2026-12-28）：上面的按鈕量出來，剩下的高度給卡片。 */
+function Mine({ room }: { room: number }) {
   const me = useViewer()!;
   const { sp, sz } = useTheme();
   const [share, setShare] = useState(false);
+  const [top, setTop] = useState(0);
+  const left = room && top ? room - top - sp(14 + GAP + 10) : 0;
   const amway = needsAmCard(me.kind);
   const card = useApi<AmCard>(amway ? AM_CARD : null);
   const own = passOf(me);
@@ -39,21 +44,24 @@ function Mine() {
   const ask = !amway || photo ? undefined : card.data ? <AskCard /> : card.error ? <ErrorView fail={card.fail} onRetry={() => void card.reload()} /> : undefined;
   return (
     <>
-      <Button fullWidth icon="scan-outline" label="掃碼加好友" href="/me/pass/friend" />
+      <View onLayout={(e) => setTop(e.nativeEvent.layout.height)}>
+        <Button fullWidth icon="scan-outline" label="掃碼加好友" href="/me/pass/friend" />
+      </View>
       {/* 第一次打開要下載這一塊：先留好位置，下面的東西才不會跳一下 */}
-      <View style={{ minHeight: sz(500) }}>
+      <View style={{ minHeight: left ? Math.min(left, sz(500)) : sz(500) }}>
         <SkinPart
           part="pass"
           {...p}
           ask={ask}
           stats={[]}
+          room={left || undefined}
           actions={
             <View style={{ flexDirection: "row", gap: sp(10) }}>
               <View style={{ flex: 1 }}>
-                <Button fullWidth variant="secondary" icon="download-outline" label="存成圖片" why={p.code || p.photo ? undefined : "還沒有條碼"} onPress={() => void passPicture(p)} />
+                <Button fullWidth size="small" variant="secondary" icon="download-outline" label="存成圖片" why={p.code || p.photo ? undefined : "還沒有條碼"} onPress={() => void passPicture(p)} />
               </View>
               <View style={{ flex: 1 }}>
-                <Button fullWidth icon={shareIcon()} label="分享名片" why={own.code ? undefined : "還沒有名片網址"} onPress={() => setShare(true)} />
+                <Button fullWidth size="small" icon={shareIcon()} label="分享名片" why={own.code ? undefined : "還沒有名片網址"} onPress={() => setShare(true)} />
               </View>
             </View>
           }

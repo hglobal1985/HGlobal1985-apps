@@ -1,5 +1,5 @@
 /** 通行證：學生證的樣子——綠色抬頭、頭像、獎銜、中心，下面是行動條碼。 */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
@@ -14,27 +14,32 @@ export default function Pass(p: PassProps) {
   return <PassView {...p} />;
 }
 /** 別款佈景的裝飾：head 抬頭後面的畫、line 抬頭下面那一條。 */
-export function PassView({ head, line, title, name, avatar, rankName, badge, center, system, kindLabel, code, photo, ask, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
+/** 條碼最小縮到這裡：再小就不好掃了。 */
+const QR_MIN = 150;
+export function PassView({ head, line, name, avatar, rankName, badge, center, system, kindLabel, code, photo, ask, no, since, stats, secondsLeft, actions, room }: PassProps & { head?: ReactNode; line?: ReactNode }) {
   const { c, sp, sz } = useTheme();
-  const qr = Math.min(sz(photo ? 240 : 208), 300);
+  const most = Math.min(sz(photo ? 240 : 208), 300);
+  // 條碼以外的東西多高：量整張卡再減掉條碼，字放多大都算得準。
+  const [rest, setRest] = useState(0);
+  const qr = room && rest ? Math.max(QR_MIN, Math.min(most, Math.floor(room - rest))) : most;
   return (
-    <View style={{ borderRadius: 22, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, boxShadow: shadow.card }}>
-      <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(12), flexDirection: "row", alignItems: "center", gap: sp(10), overflow: "hidden" }}>
+    <View onLayout={(e) => setRest(Math.ceil(e.nativeEvent.layout.height) - qr)} style={{ borderRadius: 22, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, boxShadow: shadow.card }}>
+      <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(8), flexDirection: "row", alignItems: "center", gap: sp(10), overflow: "hidden" }}>
         {head}
-        <Icon name="hg-seedling" size={26} color={c.navPill} />
+        <Icon name="hg-seedling" size={22} color={c.navPill} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="headline" style={{ color: c.navText }}>
-            寰宇行動大學・{title}
-          </Text>
-          <Text variant="caption" style={{ color: c.navText }}>
-            {kindLabel}
+            寰宇行動大學
           </Text>
         </View>
+        <Text variant="caption" style={{ color: c.navText }}>
+          {kindLabel}
+        </Text>
       </View>
       {line ?? <View style={{ height: 4, backgroundColor: c.navPill }} />}
-      <View style={{ padding: sp(16), gap: sp(14) }}>
+      <View style={{ paddingHorizontal: sp(16), paddingVertical: sp(12), gap: sp(10) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14) }}>
-          <Avatar name={name} src={avatar} size={76} />
+          <Avatar name={name} src={avatar} size={64} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text variant="display" lines={2}>
               {name}
@@ -46,14 +51,23 @@ export function PassView({ head, line, title, name, avatar, rankName, badge, cen
               {[system, center].filter(Boolean).join("・")}
             </Text>
           </View>
-          <RankBadge badge={badge} width={sz(56)} label={rankName ?? undefined} />
+          <RankBadge badge={badge} width={sz(48)} label={rankName ?? undefined} />
         </View>
         <View style={{ alignItems: ask ? "stretch" : "center", gap: sp(6) }}>
           {photo ? <QrPhoto src={photo} size={qr} /> : code ? <QrCode text={code} size={qr} /> : ask ? ask : <View style={{ width: qr, height: qr, borderRadius: 14, backgroundColor: c.surfaceMuted }} />}
-          {no && !ask ? (
-            <Text bold style={{ letterSpacing: 1.5 }}>
-              {no}
-            </Text>
+          {(no || since) && !ask ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", columnGap: sp(10) }}>
+              {no ? (
+                <Text bold style={{ letterSpacing: 1 }}>
+                  {no}
+                </Text>
+              ) : null}
+              {since ? (
+                <Text variant="caption" tone="muted">
+                  {since.replaceAll("-", "/")} 加入
+                </Text>
+              ) : null}
+            </View>
           ) : null}
           {secondsLeft !== undefined ? (
             <Text variant="caption" tone="muted">
@@ -72,11 +86,6 @@ export function PassView({ head, line, title, name, avatar, rankName, badge, cen
               </View>
             ))}
           </View>
-        ) : null}
-        {since ? (
-          <Text variant="caption" tone="muted" center>
-            {since.replaceAll("-", "/")} 加入
-          </Text>
         ) : null}
         {actions}
       </View>
