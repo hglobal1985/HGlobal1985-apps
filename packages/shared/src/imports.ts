@@ -68,7 +68,7 @@ export type FoundItem = {
   /** 這張卡加過、後來刪掉了（或合併時決定不要）：預設不勾。 */
   gone: boolean;
 };
-export type FoundList = { kind: SyncKind; ref: string; url: string; name: string; items: FoundItem[]; /** 雲端資料夾裡面的資料夾，照樹的順序；只有一層就沒有這一項。 */ dirs?: FoundDir[]; /** 有幾個讀不到、為什麼。 */ note: string };
+export type FoundList = { kind: SyncKind; ref: string; url: string; name: string; items: FoundItem[]; /** 雲端資料夾裡面的資料夾，照樹的順序；只有一層就沒有這一項。 */ dirs?: FoundDir[]; /** 有幾個讀不到、為什麼。 */ note: string; /** 已經設好的那一份：裡面哪幾個（ref）是它自己加進來、現在還在的。 */ mine?: string[] };
 
 /** 這個網址是不是一整份的：播放清單、雲端資料夾。 */
 export function listLink(input: string): { kind: "list" | "drive"; ref: string; url: string } | null {
@@ -339,8 +339,17 @@ export type SyncRow = {
   last: { at: string; ok: boolean; added: number; total: number; note: string } | null;
   /** 加過的裡面，後來被刪掉的有幾個（不會再加回來）。 */
   gone: number;
+  /** 每一次加了幾個、現在還在的有幾個，新的在前；每一次都可以整次拿掉。 */
+  batches: SyncBatch[];
   ver: string;
 };
+/** at＝那一次的時間（也是它的編號）；first＝其中一個的名稱。 */
+export type SyncBatch = { at: string; n: number; first: string };
+/** POST /imports/syncs/:id/out：at＝拿掉那一次加的；other＝拿掉不是打勾的檔案類型。 */
+export type SyncOut = { at: string } | { other: true };
+export type SyncOutDone = { n: number; undo: { id: string; label: string } | null };
+/** 這一份已經加進來、但現在沒有打勾的那幾種。 */
+export const strays = <T extends Pick<FoundItem, "ref" | "what">>(items: readonly T[], types: readonly FileKind[], mine: ReadonlySet<string>): T[] => (types.length ? items.filter((x) => x.what && !types.includes(x.what) && mine.has(x.ref)) : []);
 export type SyncEdit = { label: string; block: string; rule: SyncRule; every: number; weekday: number | null };
 /** 新增：skip＝這次沒有勾的，以後自動檢查也不加。 */
 export type SyncNew = SyncEdit & { url: string; course: string; skip: string[] };

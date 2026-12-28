@@ -33,7 +33,7 @@ const SAY: Record<string, string> = {
   "speech.start": "開始轉逐字稿", "speech.redo": "從頭重做逐字稿", "speech.remove": "刪掉逐字稿", "speech.pay": "同意逐字稿付費", "speech.unpay": "取消逐字稿付費",
   "previews.again": "重新做檔案的封面和文字", "fix.ok": "採用改錯字", "fix.no": "不採用改錯字", "speech.reader.add": "讓他看得到逐字稿", "speech.reader.remove": "不再看得到逐字稿", "glossary.add": "新增詞庫的詞", "glossary.edit": "改詞庫的詞", "glossary.remove": "刪掉詞庫的詞", "glossary.paste": "整批貼上詞庫",
   "opener.add": "新增開場短影音", "opener.swap": "換掉開場短影音", "opener.hide": "收起開場短影音", "opener.show": "放回開場短影音", "opener.remove": "刪掉開場短影音",
-  "import.add": "新增匯入來源", "import.edit": "改匯入來源", "import.remove": "拿掉匯入來源",
+  "import.add": "新增匯入來源", "import.edit": "改匯入來源", "import.remove": "拿掉匯入來源", "import.out": "拿掉匯入加進來的教材",
   "person.photo": "換人物的照片", "person.photo.remove": "拿掉人物的照片", "person.link": "把人物連到會員", "person.unlink": "把人物和會員分開", "person.merge": "把兩個人物合併", "person.rename": "改人物的名字", "person.edit": "改人物的資料",
   "order.name": "看了報名的真實姓名",
   "lesson.ai": "請 AI 挑影片封面", "lesson.still": "再抓一次影片封面",

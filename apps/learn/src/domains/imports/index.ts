@@ -6,7 +6,7 @@ import { enqueue } from "../../kernel/jobs.ts";
 import { iso } from "../../shared.ts";
 import { type Merge, mergePlays, openPairs, scanDups, undoDup } from "./dups.ts";
 import { checkLost, lostTodos } from "./lost.ts";
-import { routes, undoRemove } from "./routes.ts";
+import { routes, undoOut, undoRemove } from "./routes.ts";
 import { BAD, type Raw, nextRun, runSync, trimSync } from "./sync.ts";
 import { asSystem } from "./system.ts";
 import { tables } from "./tables.ts";
@@ -63,7 +63,7 @@ export const imports: Domain = {
     },
   ],
   todos: [lostTodos],
-  undos: { "imports.gone": undoRemove, "imports.dup": undoDup },
+  undos: { "imports.gone": undoRemove, "imports.out": undoOut, "imports.dup": undoDup },
   watches: [
     {
       kind: "dups", group: "decide", label: "重複的影片", desc: "同一支影片放在兩張卡，或同一個檔案傳了兩次，等你決定留哪一邊", link: "/admin/dups", title: (n) => `有 ${n} 對影片重複了`,

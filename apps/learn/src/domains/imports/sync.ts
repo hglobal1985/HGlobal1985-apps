@@ -4,7 +4,7 @@
  * - 刪掉過的不會再加回來（sync_items 記得）；重複的影片照樣加，另外列給杜杜龍決定（dups.ts）。
  * - 自動加入的不通知訂閱的人；結果寫在這一份設定上，連續三次讀不到才提醒。
  */
-import { type FoundItem, type StudioDoc, type SyncKind, type SyncMark, type SyncRow, type SyncRule, type SyncTaken, type Unit, addDays, cleanSync, iso, putInto, lessonFrom, settledTypes, syncNames, takeIn, twDay, twWeekday, wanted } from "../../shared.ts";
+import { type FoundItem, strays, type StudioDoc, type SyncBatch, type SyncKind, type SyncMark, type SyncRow, type SyncRule, type SyncTaken, type Unit, addDays, cleanSync, iso, putInto, lessonFrom, settledTypes, syncNames, takeIn, twDay, twWeekday, wanted } from "../../shared.ts";
 import { seriesOf } from "../catalog/where.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -39,18 +39,34 @@ export const marksStmt = (b: Base, course: string, sync: string, marks: readonly
       )
     : null;
 
+/**
+ * 這一份自己加的：同一次發布的教材，建立時間一模一樣，就是「一次」。
+ * 設這一份以前就在卡裡的（有人自己放的，剛好清單裡也有）不算；從舊網站搬來的沒有時間，也不算。
+ */
+const OWN = "FROM sync_items i JOIN syncs s ON s.id = i.sync_id JOIN lessons l ON l.id = i.lesson_id WHERE i.sync_id IN (SELECT value FROM json_each(?)) AND l.created_at <> '' AND l.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', s.created_at, '-10 minutes')";
+/** 卡片上最多列幾次。 */
+const BATCHES = 12;
+async function batchesOf(b: Base, ids: readonly string[]): Promise<Map<string, SyncBatch[]>> {
+  const out = new Map<string, SyncBatch[]>();
+  for (const { sync, ...x } of await rows<SyncBatch & { sync: string }>(b.db, `SELECT i.sync_id AS sync, l.created_at AS at, COUNT(*) AS n, MIN(l.title) AS first ${OWN} GROUP BY 1, 2 ORDER BY 2 DESC`, JSON.stringify(ids))) out.set(sync, [...(out.get(sync) ?? []), x]);
+  return new Map([...out].map(([k, v]) => [k, v.slice(0, BATCHES)]));
+}
+export type OwnMark = SyncMark & { lesson: string; course: string; made: string };
+export const ownOf = (b: Base, id: string): Promise<OwnMark[]> => rows<OwnMark>(b.db, `SELECT i.ref, i.lesson_id AS lesson, i.name, l.course_id AS course, l.created_at AS made ${OWN}`, JSON.stringify([id]));
+
 /** 給畫面看的樣子。 */
 export async function rowsOf(b: Base, list: readonly Raw[]): Promise<SyncRow[]> {
   const cat = await b.catalog();
   const gone = new Map(
     (await rows<{ sync_id: string; n: number }>(b.db, "SELECT i.sync_id, COUNT(*) n FROM sync_items i WHERE i.sync_id IN (SELECT value FROM json_each(?)) AND i.lesson_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.id = i.lesson_id) GROUP BY i.sync_id", JSON.stringify(list.map((r) => r.id)))).map((r) => [r.sync_id, r.n]),
   );
+  const adds = await batchesOf(b, list.map((r) => r.id));
   return list.map((r): SyncRow => {
     const c = cat.courses.get(r.course_id);
     const bl = r.block_id ? cat.blocks.get(r.block_id) : null;
     return {
       id: r.id, kind: r.kind, url: r.url, label: r.label, course: c ? { id: c.id, title: c.title, path: c.path } : null, block: bl ? { id: bl.id, title: bl.title || "沒有名稱的區塊" } : null, rule: cleanSync(parse(r.rule_json, {})), every: r.every, weekday: r.weekday, nextAt: r.next_at,
-      last: r.last_at ? { at: r.last_at, ok: !r.fails, added: r.last_added, total: r.last_total, note: r.last_note } : null, gone: gone.get(r.id) ?? 0, ver: r.ver,
+      last: r.last_at ? { at: r.last_at, ok: !r.fails, added: r.last_added, total: r.last_total, note: r.last_note } : null, gone: gone.get(r.id) ?? 0, batches: adds.get(r.id) ?? [], ver: r.ver,
     };
   });
 }
@@ -90,30 +106,36 @@ async function fillCard(c: Ctx, r: Raw, asked: SyncRule, known: Map<string, Sync
   const note = [added.length ? listed(added.map((l) => l.title)) : "", renamed ? `${renamed} 筆照新的規則改了名稱` : "", other ? `另外 ${other} 個不是打勾的檔案類型，沒有加` : "", noBlock ? "原本指定的區塊已經不在，放在卡片最上面" : "", src.note].filter(Boolean).join("。");
   return { name: src.name, added: added.length, total: src.items.length, note, undo: out.undo, courses: [r.course_id], ...(rule === asked ? {} : { rule }) };
 }
+/** 這一份加的裡面，不是打勾那幾種檔案的。 */
+export async function straysOf(c: Ctx, r: Raw): Promise<OwnMark[]> {
+  const own = new Map((await ownOf(c, r.id)).map((m) => [m.ref, m]));
+  const src = own.size ? await readSource(c, r, r.course_id, own) : null;
+  return strays(src?.items ?? [], cleanSync(parse(r.rule_json, {})).types, new Set(own.keys())).map((x) => own.get(x.ref)!);
+}
 /**
- * 把這一份加進來、但不是打勾那幾種檔案的教材拿掉（卡片的「舊版本」可以恢復；檔案進回收桶 30 天）。
- * 只動這一份自己加的；加過的紀錄也一起拿掉，以後再勾那一種才加得回來。回拿掉幾筆。
+ * 把這幾筆教材拿掉（每張卡各留一版「舊版本」；檔案進回收桶 30 天）。
+ * forget＝加過的紀錄也一起拿掉：以後再勾那一種檔案才加得回來。沒有的話和自己刪掉的一樣，不會再加。
  */
-export async function trimSync(c: Ctx, id: string): Promise<number> {
-  const r = await rawOf(c, id);
-  const { types } = cleanSync(parse(r.rule_json, {}));
-  if (!types.length) return 0;
-  const mine = await rows<SyncMark>(c.db, "SELECT ref, lesson_id AS lesson, name FROM sync_items WHERE sync_id = ? AND lesson_id IS NOT NULL", id);
-  const known = new Map(mine.map((m) => [m.ref, m]));
-  const src = await readSource(c, r, r.course_id, known);
-  const bad = src.items.filter((x) => x.what && !types.includes(x.what) && known.has(x.ref));
-  const ids = new Set(bad.map((x) => known.get(x.ref)!.lesson!));
-  let n = 0;
-  if (ids.size)
-    await publish(c, [{
-      id: r.course_id, as: "server", quiet: true, note: "拿掉不是打勾的檔案類型",
+export async function takeOut(c: Ctx, id: string, marks: readonly OwnMark[], note: string, forget: boolean): Promise<{ n: number; list: { course: string; ver: number }[] }> {
+  const by = new Map<string, OwnMark[]>();
+  for (const m of marks) by.set(m.course, [...(by.get(m.course) ?? []), m]);
+  if (!by.size) return { n: 0, list: [] };
+  const left = new Map<string, number>();
+  const { done } = await publish(c, [...by].map(([course, list]): Change => {
+    const ids = new Set(list.map((m) => m.lesson));
+    return {
+      id: course, as: "server", quiet: true, note,
       make: (cur) => {
         const keep = Object.entries(cur!.doc.lessons).filter(([k]) => !ids.has(k));
-        n = Object.keys(cur!.doc.lessons).length - keep.length;
+        left.set(course, Object.keys(cur!.doc.lessons).length - keep.length);
         return { doc: { ...cur!.doc, order: cur!.doc.order.filter((k) => !ids.has(k)), lessons: Object.fromEntries(keep) } };
       },
-    }], "已拿掉", [st(c.db, "DELETE FROM sync_items WHERE sync_id = ? AND ref IN (SELECT value FROM json_each(?))", id, JSON.stringify(bad.map((x) => x.ref)))]);
-  return n;
+    };
+  }), "已拿掉", forget ? [st(c.db, "DELETE FROM sync_items WHERE sync_id = ? AND ref IN (SELECT value FROM json_each(?))", id, JSON.stringify(marks.map((x) => x.ref)))] : []);
+  return { n: [...left.values()].reduce((a, x) => a + x, 0), list: done.filter((d) => d.changed).map((d) => ({ course: d.id, ver: d.ver })) };
+}
+export async function trimSync(c: Ctx, id: string): Promise<number> {
+  return (await takeOut(c, id, await straysOf(c, await rawOf(c, id)), "拿掉不是打勾的檔案類型", true)).n;
 }
 
 /** 標題裡寫的是哪個中心：去掉「中心」和結尾的數字來比，剛好一個才算；都沒有再比後兩個字。 */

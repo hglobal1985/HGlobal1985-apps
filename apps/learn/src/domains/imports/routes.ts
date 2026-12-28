@@ -1,5 +1,5 @@
 /** 匯入的網址。能改這張卡教材的人，就能管這張卡的匯入；全部的清單和重複的影片在管理中心。 */
-import { type FoundList, type SyncDone, type SyncEdit, type SyncMark, type SyncNew, type SyncRow, SYNC_EVERY, canPage, cleanSync } from "../../shared.ts";
+import { type FoundList, type SyncDone, type SyncEdit, type SyncMark, type SyncNew, type SyncOutDone, type SyncRow, SYNC_EVERY, canPage, cleanSync } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
@@ -12,7 +12,7 @@ import { canOf, deskOf } from "../studio/rules.ts";
 import { decideDup, dupView, scanDups } from "./dups.ts";
 import { lookAgain } from "./lost.ts";
 import { readSource, sourceOf } from "./read.ts";
-import { type Raw, knownOf, marksStmt, nextRun, rawOf, rowsOf, runSync } from "./sync.ts";
+import { type OwnMark, type Raw, knownOf, marksStmt, nextRun, ownOf, rawOf, rowsOf, runSync, straysOf, takeOut } from "./sync.ts";
 
 const NOT = "這不是播放清單或雲端資料夾的網址";
 /** 這張卡的教材他能不能改。 */
@@ -49,8 +49,8 @@ async function read(c: Ctx): Promise<FoundList> {
 /** 設好的那一份現在讀到什麼：改規則時，看得到名稱會變成什麼。 */
 async function found(c: Ctx): Promise<FoundList> {
   const r = await mine(c);
-  const [known, cur] = await Promise.all([knownOf(c, r.course_id), loadCourse(c, r.course_id)]);
-  return readSource(c, r, r.course_id, known, cur?.doc ?? null, await c.gate());
+  const [known, cur, own] = await Promise.all([knownOf(c, r.course_id), loadCourse(c, r.course_id), ownOf(c, r.id)]);
+  return { ...(await readSource(c, r, r.course_id, known, cur?.doc ?? null, await c.gate())), mine: own.map((m) => m.ref) };
 }
 const list = async (c: Ctx, where = "", ...p: string[]): Promise<{ items: SyncRow[] }> => ({ items: await rowsOf(c, await rows<Raw>(c.db, `SELECT * FROM syncs ${where} ORDER BY pos, created_at`, ...p)) });
 
@@ -122,6 +122,26 @@ export async function undoRemove(c: Ctx, x: Gone): Promise<void> {
   const cols = Object.keys(x.row) as (keyof Raw)[];
   await write(c.db, [st(c.db, `INSERT OR IGNORE INTO syncs (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`, ...cols.map((k) => x.row[k])), marksStmt(c, x.course, x.row.id, x.items)]);
 }
+type Out = { list: { course: string; ver: number }[]; course: string; sync: string; items: OwnMark[] };
+/** 匯入錯了：把某一次加的，或不是打勾的檔案類型，整批拿掉；別的教材都不動。 */
+async function out(c: Ctx): Promise<SyncOutDone> {
+  const r = await mine(c);
+  const b = await c.body<Partial<{ at: unknown; other: unknown }>>();
+  const at = typeof b.at === "string" ? b.at : "";
+  if (!at && b.other !== true) return fail(400, "bad_input", "請先選要拿掉哪一次加的");
+  const items = at ? (await ownOf(c, r.id)).filter((m) => m.made === at) : await straysOf(c, r);
+  for (const id of new Set(items.map((m) => m.course))) if (id !== r.course_id) await mayFill(c, id);
+  const got = await takeOut(c, r.id, items, at ? `拿掉「${r.label || "匯入"}」那一次加的` : "拿掉不是打勾的檔案類型", !at);
+  if (!got.n) return { n: 0, undo: null };
+  const back = undoable(c, "imports.out", `已拿掉 ${got.n} 筆`, { list: got.list, course: r.course_id, sync: r.id, items: at ? [] : items } satisfies Out);
+  await write(c.db, [back.stmt, audit(c, "import.out", "course", r.course_id, `${r.label}（${got.n} 筆）`)]);
+  return { n: got.n, undo: back.undo };
+}
+export async function undoOut(c: Ctx, x: Out): Promise<void> {
+  await undoPublish(c, { list: x.list });
+  const marks = marksStmt(c, x.course, x.sync, x.items);
+  if (marks) await write(c.db, [marks]);
+}
 async function order(c: Ctx): Promise<{ ok: true }> {
   const ids = (await c.body<{ ids?: unknown }>()).ids;
   if (!Array.isArray(ids) || ids.length > 500) return fail(400, "bad_input", "順序不正確，請重新整理再試");
@@ -151,6 +171,7 @@ export const routes: Routes = [
   put("/imports/syncs/:id", "member", edit),
   get("/imports/syncs/:id/found", "member", found),
   post("/imports/syncs/:id/run", "member", check),
+  post("/imports/syncs/:id/out", "member", out),
   del("/imports/syncs/:id", "member", remove),
   post("/imports/lost/:id/again", "super", lookAgain),
   get("/imports/dups", "page:dups", dupView),

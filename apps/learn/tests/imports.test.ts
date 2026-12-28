@@ -185,6 +185,49 @@ test("只要簡報和 PDF：資料夾後來多了圖片，按「現在檢查」�
   assert.equal(((await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone).added, 1, "以後再勾圖片，加得回來");
 });
 
+test("匯入錯了：某一次加的整次拿掉、可以復原、不會再加回來；檔案類型改少時，已經加的那幾種一起拿掉", async () => {
+  const w = await world({ env });
+  const s = w.as("super");
+  const [FILE, real] = [(id: string, name: string, mimeType: string) => ({ id, name, mimeType, createdTime: "2026-11-20T01:00:00Z" }), net.fetch];
+  let files = [FILE("driveFile0001", "甲.pdf", "application/pdf"), FILE("driveFile0002", "乙.jpg", "image/jpeg")];
+  net.fetch = (async (input: string) => (new URL(input).pathname === "/drive/v3/files" ? json({ files }) : real(input))) as typeof net.fetch;
+  const { item } = (await add(w, { url: "https://drive.google.com/drive/folders/demoFolder000003", rule: { ...blankSync(), types: ["pdf", "image"] } })).body as SyncDone;
+  const has = async () => titles(await open(w, "c-new")).filter((t) => ["甲", "乙", "丙"].includes(t)).sort().join("");
+  const card = async () => ((await s.get("/imports/courses/c-new")).body.items as SyncRow[]).find((r) => r.id === item.id)!;
+  // 第一次的時間往前推，兩次才分得開。
+  w.all("UPDATE lessons SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '-5 minutes') WHERE id IN (SELECT lesson_id FROM sync_items WHERE sync_id = ?)", item.id);
+  files = [...files, FILE("driveFile0003", "丙.pdf", "application/pdf")];
+  assert.equal(((await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone).added, 1);
+  const two = (await card()).batches;
+  assert.deepEqual(two.map((x) => x.n), [1, 2], "每一次各一筆，新的在前");
+  const before = titles(await open(w, "c-new")).length;
+  const gone = await s.post(`/imports/syncs/${item.id}/out`, { at: two[0]!.at });
+  assert.deepEqual([gone.body.n, await has(), titles(await open(w, "c-new")).length], [1, "乙甲", before - 1], "只拿掉那一次加的，別的都不動");
+  assert.equal(((await s.post(`/imports/syncs/${item.id}/run`, {})).body as SyncDone).added, 0, "拿掉的不會再加回來");
+  await s.post(`/undo/${gone.body.undo.id}`, {});
+  assert.equal(await has(), "丙乙甲");
+  // 只留 PDF：圖片一起拿掉；復原以後紀錄也回來。
+  const now = await card();
+  const kept = (await s.put(`/imports/syncs/${item.id}`, { label: now.label, block: "", rule: { ...now.rule, types: ["pdf"] }, every: 7, weekday: null, ver: now.ver })).body as { item: SyncRow };
+  assert.deepEqual(kept.item.rule.types, ["pdf"]);
+  assert.equal(((await s.get(`/imports/syncs/${item.id}/found`)).body as FoundList).mine?.length, 3);
+  const out = await s.post(`/imports/syncs/${item.id}/out`, { other: true });
+  assert.deepEqual([out.body.n, await has()], [1, "丙甲"]);
+  await s.post(`/undo/${out.body.undo.id}`, {});
+  assert.equal(await has(), "丙乙甲");
+  assert.equal((await card()).batches.reduce((n, x) => n + x.n, 0), 3);
+  assert.equal((await s.post(`/imports/syncs/${item.id}/out`, {})).status, 400);
+});
+
+test("設這一份以前就在卡裡的，不算它加的", async () => {
+  const w = await world({ env });
+  const { item } = (await add(w)).body as SyncDone;
+  const id = String(w.all("SELECT lesson_id AS l FROM sync_items WHERE sync_id = ? AND lesson_id IS NOT NULL LIMIT 1", item.id)[0]!.l);
+  w.all("UPDATE lessons SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?", id);
+  const x = ((await w.as("super").get("/imports/courses/c-new")).body.items as SyncRow[])[0]!;
+  assert.deepEqual(x.batches.map((b) => b.n), [item.batches[0]!.n - 1]);
+});
+
 test("每個月一門課：照示範的那門課開新的一門，主辦照標題猜；同一個月的放一起", async () => {
   const w = await world({ env });
   videos = [{ id: vid(1), title: "銅章會議", on: "2026-11-05" }, { id: vid(2), title: "銅章會議（二）", on: "2026-11-25" }, { id: vid(3), title: "銅章會議", on: "2026-12-05" }];

@@ -5,8 +5,8 @@ import { api, errorText, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Card, confirmDanger, flashText, Icon, type IconName, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
-import { SYNC_KINDS, type SyncDone, type SyncRow, syncEvery, typeLabel } from "@shared/imports.ts";
-import { agoText } from "@shared/time.ts";
+import { SYNC_KINDS, type SyncBatch, type SyncDone, type SyncOutDone, type SyncRow, syncEvery, typeLabel } from "@shared/imports.ts";
+import { agoText, twStamp } from "@shared/time.ts";
 import { SyncSheet } from "./sync-sheet.tsx";
 
 type Props = {
@@ -79,6 +79,7 @@ export function SyncCard({ x, onChanged, showCourse, onStep }: Props) {
           <Button fullWidth size="small" variant="ghost" label="更多" onPress={() => setMenu(true)} />
         </View>
       </View>
+      {x.batches.length && x.course ? <Batches x={x} onDone={done} /> : null}
       {menu ? (
         <BottomSheet title={name} closeLabel="關閉" onClose={() => setMenu(false)}>
           <More x={x} open={showCourse} onStep={onStep} onBack={() => void run(true)} onDone={done} />
@@ -86,6 +87,43 @@ export function SyncCard({ x, onChanged, showCourse, onStep }: Props) {
       ) : null}
       {edit ? <SyncSheet x={x} onClose={() => setEdit(false)} onDone={done} /> : null}
     </Card>
+  );
+}
+/** 每一次加了什麼：加錯了，隨時可以把那一次的整批拿掉（杜杜龍 2026-12-28）。先列最近一次，其他的按了再看。 */
+function Batches({ x, onDone }: { x: SyncRow; onDone: () => void }) {
+  const { c, sp } = useTheme();
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState("");
+  const { unit } = SYNC_KINDS[x.kind];
+  const out = async (b: SyncBatch) => {
+    setBusy(b.at);
+    try {
+      const r = await api<SyncOutDone>("POST", `/imports/syncs/${x.id}/out`, { at: b.at });
+      if (r.undo) undoBar({ ...r.undo, label: `已拿掉 ${r.n} ${unit}` }, onDone);
+    } catch (e) {
+      flashText(errorText(e), "bad");
+    }
+    setBusy("");
+    onDone();
+  };
+  return (
+    <View style={{ borderTopWidth: 1, borderColor: c.border, paddingTop: sp(8), gap: sp(6) }}>
+      {(all ? x.batches : x.batches.slice(0, 1)).map((b) => (
+        <View key={b.at} style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="callout" bold>
+              {twStamp(b.at).slice(5).replace("-", "/")} 加的 {b.n} {unit}
+            </Text>
+            <Text variant="caption" tone="muted" lines={1}>
+              {b.first}
+              {b.n > 1 ? "…" : ""}
+            </Text>
+          </View>
+          <Button size="small" variant="secondary" label="把這次加的拿掉" loading={busy === b.at} disabled={!!busy} onPress={() => void out(b)} />
+        </View>
+      ))}
+      {x.batches.length > 1 ? <Button size="small" variant="ghost" label={all ? "收起" : `看之前的 ${x.batches.length - 1} 次`} onPress={() => setAll(!all)} /> : null}
+    </View>
   );
 }
 function More({ x, open, onStep, onBack, onDone }: { x: SyncRow; open?: boolean; onStep?: (by: -1 | 1) => void; onBack: () => void; onDone: () => void }) {
