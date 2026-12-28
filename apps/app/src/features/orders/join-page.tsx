@@ -60,11 +60,8 @@ export default function JoinPage() {
   const sub = [x.price ? priceText(x.price) : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
-      <PageHead title={x.title} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={tag(x.starts, x.ends)} eager />} />
+      <PageHead title={x.title} from={x.series ? { name: x.series.name, href: `/series/${x.series.id}` } : x.place ? { name: x.place.name, href: x.place.path } : null} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={tag(x.starts, x.ends)} eager />} />
       <Card gap={10}>
-        <Text variant="title" lines={3}>
-          {x.title}
-        </Text>
         <Facts x={x} review={d.review} />
       </Card>
       {mine ? (

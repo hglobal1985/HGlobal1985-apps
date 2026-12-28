@@ -1,14 +1,14 @@
 /** 一個標籤的檔案（/tag/短網址 或 /tag/編號）：可以訂閱，有新檔案會通知。 */
 import { useState } from "react";
-import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
+import { TitleBlock } from "@kit/content";
 import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useViewer } from "@kit/session";
-import { useTheme } from "@kit/theme";
-import { Check, ErrorView, Field, Loading, Screen, shareIcon, Text, TopBarButton } from "@kit/ui";
+import { Check, ErrorView, Field, Loading, Screen, shareIcon, TopBarButton } from "@kit/ui";
 import type { DepotFiles, DepotHome } from "@shared/depot.ts";
 import { canPage } from "@shared/pages/index.ts";
+import { headFacts } from "@shared/title-block.ts";
 import { KIND_WORD } from "../admin/files/part.ts";
 import { TagPic } from "../admin/files/pics.tsx";
 import { FollowButton } from "../find/follow.tsx";
@@ -23,7 +23,6 @@ export default function TagRoute() {
   return <TagPage tag={([] as string[]).concat(path ?? []).join("/")} />;
 }
 export function TagPage({ tag }: { tag: string }) {
-  const { sp } = useTheme();
   const edit = canPage(useViewer(), "files");
   const folders = useApi<DepotHome>(edit ? "/depot" : null, { fresh: 60 }).data?.folders ?? [];
   const [text, setText] = useStay("q", "");
@@ -40,7 +39,8 @@ export function TagPage({ tag }: { tag: string }) {
     );
   return (
     <Screen
-      title={t.name}
+      title="檔案"
+      pageTitle={t.name}
       up="/files"
       width="wide"
       onRefresh={shelf.reload}
@@ -52,16 +52,13 @@ export function TagPage({ tag }: { tag: string }) {
         </>
       }
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14) }}>
-        <TagPic t={t} w={76} />
-        <View style={{ flex: 1, minWidth: 0, gap: sp(2) }}>
-          <Text role="heading" variant="title" lines={2}>
-            {t.name}
-          </Text>
-          <Text tone="muted">{KIND_WORD[t.kind]}</Text>
-        </View>
-        <FollowButton kind={t.sub.kind} id={t.sub.id} follow={t.follow} path={shelf.url} paint={(d: DepotFiles, follow) => ({ ...d, tag: d.tag && { ...d.tag, follow } })} />
-      </View>
+      <TitleBlock
+        leading={<TagPic t={t} w={76} />}
+        from={{ name: KIND_WORD[t.kind] }}
+        title={t.name}
+        facts={headFacts({ fans: t.follow.n })}
+        side={<FollowButton kind={t.sub.kind} id={t.sub.id} follow={t.follow} path={shelf.url} paint={(d: DepotFiles, follow) => ({ ...d, tag: d.tag && { ...d.tag, follow } })} />}
+      />
       <Field kind="search" icon="search" value={text} onChange={setText} placeholder={`在「${t.name}」裡面找`} clearable max={60} />
       {shelf.body}
       {share ? <TagShare t={t} onClose={() => setShare(false)} /> : null}

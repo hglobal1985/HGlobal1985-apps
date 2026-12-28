@@ -1,19 +1,16 @@
 /** 中心頁：封面照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。
  * 每一個分頁右下角都有自己的＋，新增那一頁的東西（杜杜龍 2026-12-28）。 */
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { PageHead, TextCover, useHeadRatio } from "@kit/content";
-import { useTheme } from "@kit/theme";
-import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides, Text } from "@kit/ui";
-import { count } from "@shared/text.ts";
+import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
+import { headFacts } from "@shared/title-block.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { FollowButton } from "../find/follow.tsx";
 import { PhotoViewer } from "../albums/wall.tsx";
-import { AddButton } from "../lists/add.tsx";
-import { ShareButton } from "../share/share-button.tsx";
+import { HeadActs } from "../share/head-acts.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
 import { albumPath, CenterAlbum, Posters } from "./posters.tsx";
@@ -29,7 +26,6 @@ const EditPlace = lazyPart(() => import("./edit-place"));
 const DICE = Math.random();
 
 export default function CenterPage({ id }: ShortProps) {
-  const { sp } = useTheme();
   const url = `/centers/${id}`;
   const { data: d, fail, reload } = useApi<Page>(url);
   const [tab, setTab] = useStay<string | null>("tab", null);
@@ -55,9 +51,9 @@ export default function CenterPage({ id }: ShortProps) {
     : undefined;
   const added = () => setAdding(null);
   return (
-    <Screen title={d.name} up="/find?head=centers" width="wide" onRefresh={reload} right={<ShareButton title={d.name} url={d.path} />} fab={fab}>
-      <PageHead cover={<Covers d={d} />} title={d.name}>
-        <About d={d} url={url} />
+    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab}>
+      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />}>
+        <HeadActs what={{ kind: "center", id: d.id }} title={d.name} path={d.path} />
       </PageHead>
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
@@ -70,28 +66,6 @@ export default function CenterPage({ id }: ShortProps) {
       {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
       {now === "album" ? <CenterAlbum d={d} url={url} /> : null}
     </Screen>
-  );
-}
-/** 同一排：左邊訂閱、中間教材和海報幾個與點閱次數、最右邊收藏（杜杜龍 2026-12-28）。字放很大時往下排，收藏還是靠右。 */
-function About({ d, url }: { d: Page; url: string }) {
-  const { sp } = useTheme();
-  const has = [d.n.lessons ? `${d.n.lessons} 個教材` : "", d.n.posters ? `${d.n.posters} 張海報` : ""].filter(Boolean);
-  const line = (t: string) => (
-    <Text key={t} variant="callout" tone="muted">
-      {t}
-    </Text>
-  );
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(10) }}>
-      <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
-      <View style={{ flexGrow: 1, flexBasis: 80, minWidth: 0 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: sp(10) }}>{has.map(line)}</View>
-        {d.views ? line(`${count(d.views)} 次點閱`) : null}
-      </View>
-      <View style={{ marginLeft: "auto" }}>
-        <AddButton what={{ kind: "center", id: d.id }} title={d.name} />
-      </View>
-    </View>
   );
 }
 /** 封面：好幾張自動輪播，點了放大；一張都沒有就用中心的名字。 */

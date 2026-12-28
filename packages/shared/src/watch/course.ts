@@ -123,12 +123,6 @@ export function longText(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 180 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}`;
 }
-/** 整門課大約幾小時（半小時為單位）。 */
-export function totalText(minutes: number): string {
-  if (minutes < 60) return minutes > 0 ? `約 ${minutes} 分鐘` : "";
-  const h = Math.round(minutes / 30) / 2;
-  return `約 ${h} 小時`;
-}
 /** 教材列下面的小字：看完了・90 分鐘／看到 62%・111 分鐘／170 分鐘。 */
 export function seenText(x: Pick<PageLesson, "my" | "seconds">): string {
   const my = x.my?.done ? "看完了" : x.my?.pct ? `看到 ${x.my.pct}%` : "";

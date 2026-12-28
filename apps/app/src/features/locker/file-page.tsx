@@ -2,6 +2,8 @@
  * 單一檔案（/f/編號、/TW1234567/2026-k7m）：上面固定看檔案，下面是名稱、主人、留言、摘要、逐字稿、資訊。
  * 網址後面：?go=1＝一進來就打開、?tab=speech＝先看逐字稿、?p=3＝文件第幾頁、?focus=留言編號。
  */
+import { ActKey, ActRow, TitleBlock } from "@kit/content";
+import { headFacts } from "@shared/title-block.ts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -111,25 +113,13 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const head = (
     <View style={{ gap: sp(10) }}>
       {note ? <Card><Text>{note}</Text></Card> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
-        <Text variant="headline" bold center lines={2} tone="accent" style={{ flex: 1 }} selectable>
-          {f.name}
-        </Text>
-        {d.views ? (
-          <View aria-label={`看過 ${d.views} 次`} style={{ alignItems: "center", borderRadius: 10, backgroundColor: c.surfaceMuted, paddingHorizontal: 9, paddingVertical: 4 }}>
-            <Icon name="eye-outline" size={16} color={c.textMuted} fixed />
-            <Text fixed bold tone="muted" style={{ fontSize: 12.5, lineHeight: 16 }}>
-              {count(d.views)}
-            </Text>
-          </View>
-        ) : null}
-      </View>
+      <TitleBlock title={f.name} facts={headFacts({ views: d.views })} selectable />
       <OwnerCard who={who} right={<Like on={liked} n={d.likes} onPress={like} />} />
-      <View style={{ flexDirection: "row", gap: sp(8) }}>
-        <Act icon={shareIcon()} label="分享" onPress={() => menu.show(f, "share")} />
-        <Act icon="ph-bookmark-simple-bold" label="收藏" onPress={() => menu.show(f, "list")} />
-        <Act icon="ellipsis-horizontal" label="更多" onPress={() => menu.show(f)} />
-      </View>
+      <ActRow>
+        <ActKey icon={shareIcon()} label="分享" onPress={() => menu.show(f, "share")} />
+        <ActKey icon="ph-bookmark-simple-bold" label="收藏" onPress={() => menu.show(f, "list")} />
+        <ActKey icon="ellipsis-horizontal" label="更多" onPress={() => menu.show(f)} />
+      </ActRow>
       {f.grab ? <Grab d={d} onInfo={() => setTab("info")} /> : null}
     </View>
   );
@@ -209,17 +199,6 @@ function Like({ on, n, onPress }: { on: boolean; n: number; onPress: () => void 
           {count(n)}
         </Text>
       ) : null}
-    </Press>
-  );
-}
-function Act({ icon, label, onPress }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; onPress: () => void }) {
-  const { c, sp } = useTheme();
-  return (
-    <Press label={label} onPress={onPress} style={{ flex: 1, minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(6), borderRadius: 12, backgroundColor: c.accentSoft }}>
-      <Icon name={icon} size={20} color={c.accentText} fixed />
-      <Text bold tone="accent" lines={1}>
-        {label}
-      </Text>
     </Press>
   );
 }

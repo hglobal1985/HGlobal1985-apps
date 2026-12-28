@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { TileLine } from "@kit/content";
+import { TileLine, TitleBlock } from "@kit/content";
 import { useLayout, useRoom, useTheme } from "@kit/theme";
 import { BottomSheet, Button, EmptyState, ErrorView, flashText, lazyPart, List, ListRow, Screen, shareIcon, SkeletonRows, Text, TopBarButton, undoBar, type UndoInfo } from "@kit/ui";
 import { loginSay, useSession } from "@kit/session";
@@ -41,14 +41,7 @@ export function ListView({ id, up }: { id: string; up: string }) {
     <TopBarButton icon={shareIcon()} label="分享" onPress={() => setNeed(true)} />
   );
   const cover = <ListCoverView cover={list.cover} w={large ? 520 : 390} radius={16} eager />;
-  const words = (
-    <View style={{ gap: sp(4) }}>
-      <Text variant="display" role="heading" aria-level={1} lines={3}>
-        {list.title}
-      </Text>
-      {list.sub ? <Text tone="muted">{list.sub}</Text> : null}
-    </View>
-  );
+  const words = <TitleBlock title={list.title} below={list.sub ? <Text tone="muted">{list.sub}</Text> : null} />;
   const card = by ? <NameCard who={by} /> : null;
   return (
     <Screen

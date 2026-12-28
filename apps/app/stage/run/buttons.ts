@@ -1,4 +1,5 @@
 /** 畫面上所有可以按的東西，以及「按了馬上生效」的讚和訂閱（送不出去才退回來）。 */
+import { bellWord } from "../../../../packages/shared/src/title-block.ts";
 import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
 import type { Reel, ReelEntry, ReelStage, ReelTab, StageAction } from "../../../../packages/shared/src/stage.ts";
 import { icon } from "../view/icons.ts";
@@ -69,7 +70,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
       paintLike(page, r);
       text($("[data-a=comments] span", page), nText(r.comments));
       text($(".nm small", page), countLine(r));
-      text($(".sb", page), r.owner.subscribed ? "已訂閱" : "訂閱");
+      text($(".sb small", page), bellWord(r.owner.subscribed));
       for (const sub of page.querySelectorAll("[data-a=sub]")) {
         cls(sub, "on", r.owner.subscribed);
         sub.setAttribute("aria-label", subAria(r));

@@ -104,7 +104,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const head = (
     <>
       <Head page={page} lesson={now} onAdd={() => setSheet({ kind: "add", lesson: null })} />
-      <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} onAdd={() => setSheet({ kind: "add", lesson: null })} />
+      <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} />
     </>
   );
   const talk = quiet ? null : (
