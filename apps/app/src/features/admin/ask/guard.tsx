@@ -71,7 +71,7 @@ function Who({ v, change, busy }: Part) {
   const { data } = useApi<{ ranks: { code: string; name: string }[] }>("/studio/options", { fresh: 300 });
   const options = (data?.ranks ?? []).map((r) => ({ key: r.code, label: r.code === "none" ? "不限" : `${r.name} 以上` }));
   return (
-    <FormBlock title="誰可以被問" hint="獎銜不到的上台者：不列進「問 AI」的名單、不能問他，他講的影片 AI 也不讀">
+    <FormBlock title="誰可以被問" hint="獎銜不到的上台者：不列進寰宇明星和「問 AI」的名單、不能問他，他講的影片 AI 也不讀">
       <Select label="上台者的獎銜" value={v.minRank} options={options} disabled={busy || !data} onChange={(minRank) => void change({ minRank })} />
     </FormBlock>
   );

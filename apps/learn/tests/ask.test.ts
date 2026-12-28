@@ -1,7 +1,7 @@
 /** 問 AI（人、影片、整堂課）和重點卡：誰能問、次數、出處、誰看得到、刪除、關掉、中斷的收尾。AI 是假的，不會真的呼叫。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASK_STARTS, aiOrder, type AskBoard, type Asked, type ChatHome, type FindPerson, type LessonCards } from "../src/shared.ts";
+import { ASK_STARTS, aiOrder, type AskBoard, type Asked, type ChatHome, type FindPage, type FindPerson, type LessonCards } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
 import { joined, makeStarts } from "../src/domains/ask/starts.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -284,15 +284,17 @@ test("問 AI 只收獎銜夠的上台者：不到的名單不列、不能問、�
   const seen = async () => {
     const chat = (await w.as("partner2").get<ChatHome>("/chat")).body.top!.ai;
     const bots = (await w.as("partner2").get<ChatHome>("/chat?tab=ai")).body.bots!.people;
-    const star = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1")!;
-    return [chat.length, bots.length, star.ask];
+    const star = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1");
+    const zone = (await w.as("partner2").get<FindPage>("/find")).body.heads.find((h) => h.key === "people")!.tiles.some((t) => t.id === "p1");
+    return [chat.length, bots.length, star?.ask ?? false, !!star, zone];
   };
   assert.equal((await w.as("super").get<{ value: { minRank: string } }>("/admin/settings/ask")).body.value.minRank, "Percent_21");
-  assert.deepEqual(await seen(), [1, 1, true]);
+  assert.deepEqual(await seen(), [1, 1, true, true, true]);
   // p1 是白金：門檻調到鑽石就不到了。
   await w.as("super").put("/admin/settings/ask", { change: { minRank: "Diamond" } });
   await w.renew();
-  assert.deepEqual(await seen(), [0, 0, false]);
+  // 寰宇明星和問 AI 同一個門檻：整位不列。
+  assert.deepEqual(await seen(), [0, 0, false, false, false]);
   const board = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
   assert.deepEqual([board.open, board.why, board.barred], [false, "獎銜 鑽石 以上的分享者才開放問 AI", "獎銜 鑽石 以上的分享者才開放問 AI"]);
   assert.equal((await w.as("partner2").post("/ask/person/p1", { question: "那第二步呢？" })).status, 403);
@@ -307,7 +309,7 @@ test("問 AI 只收獎銜夠的上台者：不到的名單不列、不能問、�
   // 紀錄沒有刪：門檻回來就看得到。
   await w.as("super").put("/admin/settings/ask", { change: { minRank: "Percent_21" } });
   await w.renew();
-  assert.deepEqual(await seen(), [1, 1, true]);
+  assert.deepEqual(await seen(), [1, 1, true, true, true]);
   assert.equal((await w.as("partner2").get<AskBoard>("/ask/lesson/l-n1")).body.open, true);
   assert.equal((await w.as("partner2").get<AskBoard>("/ask/course/c-night")).body.reads, 1);
 });
