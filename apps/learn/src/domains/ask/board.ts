@@ -69,7 +69,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
         ),
     leftOf(c, user, [on.use]),
     restOf(c, "ask"),
-    startsOf(c, on),
+    startsOf(c, on, key),
   ]);
   // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
   const why = !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest);

@@ -131,8 +131,8 @@ export function tellHome(e: ChatEvent): void {
 export function tellHelper(which: ChatHelper["key"]): void {
   const seen = (list: ChatHelper[]) => list.map((x) => (x.key === which ? { ...x, unread: 0 } : x));
   for (const [key, { h }] of Object.entries(homes.get())) {
-    const n = (h?.bots ?? h?.top)?.helpers.find((x) => x.key === which)?.unread;
-    if (h && n) put(key, { h: { ...h, unread: { ...h.unread, ai: Math.max(0, (h.unread.ai ?? 0) - n) }, top: h.top && { ...h.top, helpers: seen(h.top.helpers) }, bots: h.bots && { ...h.bots, helpers: seen(h.bots.helpers) } } });
+    const n = h?.top?.helpers.find((x) => x.key === which)?.unread;
+    if (h?.top && n) put(key, { h: { ...h, top: { ...h.top, helpers: seen(h.top.helpers) } } });
   }
 }
 /** 剛接上（或斷掉又接回來）：版本不一樣的重抓。 */

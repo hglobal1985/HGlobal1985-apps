@@ -3,37 +3,45 @@
  * 課程頁用的；問人的是聊天視窗（room-page.tsx）。
  */
 import { useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useApi, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Icon, Press, Section, Text } from "@kit/ui";
-import { ASK_STARTS, type AskBoard, type AskRow } from "@shared/asks.ts";
+import { Button, Card, flashText, Icon, Press, Section, Text } from "@kit/ui";
+import { type AskBoard, type AskRow, sameAsk } from "@shared/asks.ts";
 import { whenText } from "@shared/time.ts";
 import { Answer, Question, Waiting } from "./answer.tsx";
 import { type AskAt, askPath, boardPath, sendAsk, talkOf, typeAsk, useDesk } from "./store.ts";
 
-/** 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。 */
-export function Hints({ at, list, onPick }: { at: AskAt; list: readonly string[]; onPick?: () => void }) {
+/**
+ * 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。
+ * 沒問過的一直都在（杜杜龍 2026-12-28）：放進輸入框的那一題亮著，今天問完了也看得到（灰色，按了說原因）。
+ * line＝聊起來以後排成一列左右滑，不擋住對話。
+ */
+export function Hints({ at, list, why, line }: { at: AskAt; list: readonly string[]; /** 現在不能問的原因；空白＝可以問。 */ why?: string; line?: boolean }) {
   const { c, sp, sz } = useTheme();
   const path = askPath(at);
+  const { text } = useDesk(path);
+  const items = list.map((x) => {
+    const on = text === x;
+    return (
+      <Press
+        key={x}
+        label={why ? `${x}（${why}）` : `放進輸入框：${x}`}
+        aria-pressed={on}
+        onPress={() => (why ? flashText(why, "plain") : typeAsk(path, x))}
+        style={{ minHeight: sz(44), maxWidth: line ? undefined : "100%", justifyContent: "center", paddingHorizontal: sp(15), paddingVertical: sp(8), borderRadius: 22, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface }}
+      >
+        <Text variant="callout" bold tone={why ? "muted" : on ? "accent" : undefined} lines={line ? 1 : undefined}>
+          {x}
+        </Text>
+      </Press>
+    );
+  });
+  if (!line) return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>{items}</View>;
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-      {list.map((x) => (
-        <Press
-          key={x}
-          label={`放進輸入框：${x}`}
-          onPress={() => {
-            typeAsk(path, x);
-            onPick?.();
-          }}
-          style={{ minHeight: sz(44), maxWidth: "100%", justifyContent: "center", paddingHorizontal: sp(15), paddingVertical: sp(8), borderRadius: 22, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}
-        >
-          <Text variant="callout" bold>
-            {x}
-          </Text>
-        </Press>
-      ))}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: sp(8), paddingHorizontal: 10 }}>
+      {items}
+    </ScrollView>
   );
 }
 /** 正在回答的自己那一題，十五秒看一次有沒有好（斷線、從別頁回來時用）。 */
@@ -126,9 +134,9 @@ function AskedRow({ at, row, board, here, first, open, onOpen }: { at: AskAt; ro
     </View>
   );
 }
-/** 還沒有人問過時的建議，換成講得通的字。 */
-/** 建議問題：這一位自己講得最多的在前面，至少三題；不夠的（分享還很少、還沒整理好）用一般的補。 */
-export const startsOf = (at: AskAt, board: Pick<AskBoard, "starts">): readonly string[] => {
-  const own = board.starts ?? [];
-  return own.length >= 3 ? own : [...own, ...ASK_STARTS[at.kind]].slice(0, Math.max(3, own.length));
+/** 還沒問過的建議問題；剛送出去的那一題馬上拿掉，不等伺服器。關著的、AI 還沒有內容的不放。 */
+export const startsOf = (board: AskBoard, going: { question: string } | null): string[] => {
+  if (board.off || !board.reads) return [];
+  const asked = new Set([...board.items.filter((x) => x.mine && x.state !== "failed").map((x) => x.question), going?.question ?? ""].map(sameAsk));
+  return (board.starts ?? []).filter((x) => !asked.has(sameAsk(x)));
 };

@@ -109,7 +109,7 @@ export type ChatHome = {
     /** 「中心」那一顆一開始就顯示「會後會」。 */
     amgFirst: boolean;
   };
-  /** 「AI」那一類才有：三位 AI助理，和每一位可以問的「AI 某某」（問過的在前、新的在上；還沒問過的 at 是空的）。 */
+  /** 「AI」那一類才有：每一位可以問的「AI 某某」（問過的在前、新的在上；還沒問過的 at 是空的）。helpers 一律空的，只給舊畫面讀。 */
   bots?: { helpers: ChatHelper[]; people: AskTalk[] };
   /** 「中心」（和會後會）最上面固定的那一列「中心廣播系統」；沒有中心職務、不是小編的人沒有。 */
   desk?: ChatDesk | null;

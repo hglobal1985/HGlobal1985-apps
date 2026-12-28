@@ -103,7 +103,12 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
   };
   const guest = state === "guest" && !!board && !board.open;
   const end = items.at(-1);
-  const hints = !board?.open || going || text ? [] : !last || last !== end?.id ? (items.some((x) => x.mine) ? [] : startsOf(at, board)) : end.state === "done" && end.more ? [end.more] : [];
+  // 「也可以接著問」排最前面，後面是還沒問過的建議問題，一直都在。
+  const next = board?.open && !going && last && last === end?.id && end.state === "done" ? end.more : "";
+  const starts = board ? startsOf(board, going) : [];
+  const hints = next ? [next, ...starts.filter((x) => x !== next)] : starts;
+  // 還沒開始聊，整塊排開；聊起來、或自己在打字，排成一列左右滑。
+  const line = !!items.length || !!going || (!!text && !hints.includes(text));
   let day = "";
   const pill = (when: string) => {
     const d = dayText(when);
@@ -171,8 +176,8 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
         </View>
       )}
       {hints.length ? (
-        <View style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
-          <Hints at={at} list={hints} />
+        <View style={{ paddingHorizontal: line ? 0 : 10, paddingVertical: 8 }}>
+          <Hints at={at} list={hints} line={line} why={board && !board.open ? underBox(board) : ""} />
         </View>
       ) : null}
       {board ? (

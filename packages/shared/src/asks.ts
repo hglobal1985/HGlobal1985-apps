@@ -45,7 +45,7 @@ export type AskBoard = {
   /** 有逐字稿，但這個人還不能看的有幾筆。 */
   more: number;
   left: AiLeft;
-  /** 建議問題：這一位自己講得最多的幾件事（3～5 題）；空的＝還沒整理好，畫面先放 ASK_STARTS。 */
+  /** 建議問題，最多 5 題：他還沒問過的，問過的由後面的補上；空的＝都問過了，或 AI 還沒有內容可以回答。 */
   starts: string[];
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
@@ -60,7 +60,9 @@ export const askRoom = (id: string, all = false): string => `/chat/ai/${encodeUR
 /** 問完了：這一題，和今天還剩幾次。 */
 export type Asked = { row: AskRow; left: AiLeft };
 
-/** 還沒有人問過時的建議：新夥伴最常卡住的幾件事。上台的人有自己的（AskBoard.starts），這裡是還沒整理好時先放的。 */
+/** 是不是同一題：不管空格和最後的標點。 */
+export const sameAsk = (q: string): string => q.replace(/\s+/g, "").replace(/[?？。!！]*$/, "");
+/** 一般的建議：新夥伴最常卡住的幾件事。上台的人有自己的，不夠三題才用這裡的補（伺服器 ask/starts.ts）。 */
 export const ASK_STARTS: Record<AskKind, readonly string[]> = {
   person: ["新人第一步該做什麼？", "被拒絕怎麼辦？", "忙的時候怎麼安排時間？"],
   lesson: ["這一支在講什麼？", "我今天可以先做哪一件事？"],
