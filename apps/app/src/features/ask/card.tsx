@@ -28,7 +28,7 @@ type CardProps = {
   right?: ReactNode;
   /** 標題下面（課程頁選「這一筆／整堂課」）。 */
   top?: ReactNode;
-  /** 最下面右邊（大家問過的 ›）。 */
+  /** 最下面右邊（我問過的 ›）。 */
   end?: ReactNode;
   onSend: (question: string) => void;
 };
@@ -42,9 +42,11 @@ export function AskCard({ at, board, title, sub, placeholder, right, top, end, o
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text variant="title">{title}</Text>
-          <Text variant="callout" tone="muted">
-            {sub}
-          </Text>
+          {sub ? (
+            <Text variant="callout" tone="muted">
+              {sub}
+            </Text>
+          ) : null}
         </View>
         {right}
       </View>

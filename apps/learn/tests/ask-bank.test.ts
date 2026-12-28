@@ -28,7 +28,7 @@ const board = async (w: World, who: string): Promise<AskBoard> => (await w.as(wh
 const bank = async (w: World, f = "hot"): Promise<BankItem[]> => (await w.as("super").get<{ items: BankItem[] }>(`/admin/ask/bank?f=${f}`)).body.items;
 const undo = async (w: World, who: string, r: { body: { undo?: { id: string } } }) => assert.equal((await w.as(who as "super").post(`/undo/${r.body.undo!.id}`, {})).status, 200);
 
-test("一樣的問題：第二個人不問 AI、不扣次數，次數用完也拿得到；大家問過的只列一次", async () => {
+test("一樣的問題：第二個人不問 AI、不扣次數，次數用完也拿得到；上台者看到的只列一次", async () => {
   const w = await start();
   const one = await ask(w, "partner2");
   assert.equal(one.row.note, "本次提問使用 1 次。今日尚可提問0次。");
@@ -40,7 +40,8 @@ test("一樣的問題：第二個人不問 AI、不扣次數，次數用完也�
   // 自己問過的再問一次也不扣；次數已經用完。
   assert.match((await ask(w, "partner2")).row.note!, /^這一題你之前問過，不扣次數/);
   const b = await board(w, "partner2");
-  assert.deepEqual([b.open, b.soft, b.hot, b.free], [true, "今日提問次數已使用完畢，早上 6 點恢復。", [Q], [Q]]);
+  assert.deepEqual([b.open, b.soft, b.starts.includes(Q), b.free], [true, "今日提問次數已使用完畢，早上 6 點恢復。", false, []], "問過的那一題不再建議，也不拿別人的原句出來");
+  assert.deepEqual((await board(w, "consumer")).free, [Q], "建議的問題有存好答案的寫免扣次數");
   assert.deepEqual([(await w.as("partner2").post(at, { question: "沒有人問過的問題？" })).body.error.message], ["今日提問次數已使用完畢，早上 6 點恢復。"]);
   assert.equal((await board(w, "partner")).items.length, 1, "用存好的那幾次，別人不會看到重複的");
   // 只有最新的一題寫還剩幾次。
@@ -81,11 +82,11 @@ test("講師有新的課程才重新回答，要扣一次；不夠次數先給�
   assert.deepEqual([again.status, again.body.item.pinned, w.texts.length], [200, false, 3]);
   await undo(w, "super", again);
   assert.equal((await bank(w))[0]!.answer, "先約一位朋友喝咖啡。");
-  // 刪掉：大家問過的不列，問的人自己還看得到；下一位重新回答。
+  // 刪掉：上台者的清單不列，問的人自己還看得到；下一位重新回答。
   const gone = await w.as("super").del<{ undo: { id: string } }>(`/admin/ask/bank/${x!.id}`);
-  assert.deepEqual([(await board(w, "consumer")).items.length, (await board(w, "partner2")).items.length > 0], [0, true]);
+  assert.deepEqual([(await board(w, "partner")).items.every((r) => r.mine), (await board(w, "partner2")).items.length > 0], [true, true]);
   await undo(w, "super", gone);
-  assert.ok((await board(w, "consumer")).items.length > 0);
+  assert.ok((await board(w, "partner")).items.some((r) => !r.mine));
 });
 
 test("改錯字不重新回答；後台打開才會。關掉「重複使用」就每次都問 AI", async () => {
@@ -101,7 +102,7 @@ test("改錯字不重新回答；後台打開才會。關掉「重複使用」�
   assert.equal(w.texts.length, 2);
   await set(w, { reuse: false });
   const b = await board(w, "partner");
-  assert.deepEqual([b.hot, b.free], [[], []]);
+  assert.deepEqual(b.free, []);
   await ask(w, "super");
   assert.equal(w.texts.length, 3);
 });
@@ -136,7 +137,7 @@ test("敏感話題直接回固定的話；不能問的人一樣不能問；全�
   const w = await start();
   const x = await ask(w, "partner2", "做這個每個月收 入 多少？");
   assert.deepEqual([x.row.answer, x.row.fixed, x.row.note, x.left.left, w.texts.length], [ASK_RULES.fixed, true, "本次為固定回覆，不扣次數。", 1, 0]);
-  assert.equal((await board(w, "newbie")).items.length, 0, "只有自己看得到");
+  assert.equal((await board(w, "partner")).items.length, 0, "固定回覆只有自己看得到，上台者也不列");
   assert.ok((await w.as("guest").post(at, { question: "收入多少？" })).status >= 400);
   await set(w, { on: false, offWhy: "整理中，明天再來" });
   const b = await board(w, "partner2");
@@ -170,10 +171,10 @@ test("有沒有幫助、本人補充、收藏", async () => {
   assert.equal((await w.as("partner2").put(`/ask/add/${id}`, { text: "我來補充" })).status, 403);
   const add = await w.as("partner").put<{ undo: { id: string } }>(`/ask/add/${id}`, { text: "名單先寫最熟的二十位。" });
   assert.equal(add.status, 200, "本人");
-  assert.equal((await board(w, "newbie")).items[0]!.bank!.add, "名單先寫最熟的二十位。");
+  assert.equal((await board(w, "partner2")).items[0]!.bank!.add, "名單先寫最熟的二十位。");
   await undo(w, "partner", add);
-  assert.equal((await board(w, "newbie")).items[0]!.bank!.add, "");
-  const row = (await board(w, "newbie")).items[0]!;
+  assert.equal((await board(w, "partner2")).items[0]!.bank!.add, "");
+  const row = (await ask(w, "newbie")).row;
   assert.deepEqual((await w.as("newbie").put(`/ask/keep/${row.id}`, { on: true, kind: "person", at: "p1" })).body, { kept: true });
   assert.equal((await w.as("newbie").put(`/ask/keep/${row.id}`, { on: true, kind: "course", at: "c-night" })).status, 404, "不是在那裡問的");
   const kept = (await w.as("newbie").get<{ items: KeptAsk[] }>("/ask/kept")).body.items;

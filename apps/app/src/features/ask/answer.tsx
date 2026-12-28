@@ -78,7 +78,7 @@ export type AnswerProps = {
   here?: string;
   /** 沒有成功的：再問一次（不能再問的時候是 undefined）。 */
   onAgain?: () => void;
-  /** 外面已經有卡片了（「大家問過的」展開）。 */
+  /** 外面已經有卡片了（「問過的」清單展開）。 */
   bare?: boolean;
 };
 export function Answer({ at, row, board, face, here, onAgain, bare }: AnswerProps) {

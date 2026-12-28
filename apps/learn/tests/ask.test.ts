@@ -9,7 +9,7 @@ import { net } from "../src/kernel/net.ts";
 import { answer, numberOf, talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
 
-test("問上台的人：讀他看得到的分享、核對出處、扣一次；問題和回答大家看得到", async () => {
+test("問上台的人：讀他看得到的分享、核對出處、扣一次；問過的只有自己、上台者本人、超級管理員看得到", async () => {
   const w = await speechWorld({ words: answer });
   await talk(w, "l-n1", 31);
   await w.renew();
@@ -30,11 +30,12 @@ test("問上台的人：讀他看得到的分享、核對出處、扣一次；�
   assert.match(sent.messages[0].content, /你不是他本人/);
   assert.match(sent.messages[1].content, /■ 第 1 場/);
   assert.deepEqual(sent.chat_template_kwargs, { enable_thinking: false });
-  // 用完了；看得到的人都看得到這一題，寫是誰問的。
+  // 用完了；別的會員看不到這一題，上台者本人看得到、寫是誰問的。
   const again = await w.as("partner2").post("/ask/person/p1", { question: "那被拒絕怎麼辦？" });
   assert.deepEqual([again.status, again.body.error.code], [429, "used_up"]);
-  const other = await w.as("newbie").get<AskBoard>("/ask/person/p1");
-  assert.deepEqual([other.body.items.length, other.body.items[0]!.mine, other.body.items[0]!.drop, !!other.body.items[0]!.who.name], [1, false, false, true]);
+  assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0);
+  const other = await w.as("partner").get<AskBoard>("/ask/person/p1");
+  assert.deepEqual([other.body.items.length, other.body.items[0]!.mine, other.body.items[0]!.drop, !!other.body.items[0]!.who.name], [1, false, true, true]);
   const find = await w.as("partner2").get<{ items: FindPerson[] }>("/find/people");
   assert.equal(find.body.items.find((x) => x.id === "p1")?.ask, true);
   assert.equal(find.body.items.filter((x) => x.ask).length, find.body.items.filter((x) => x.id === "p1").length, "沒有逐字稿的人不會標可以問");
@@ -76,19 +77,33 @@ test("沒有成功不扣次數；額度用完說明天早上 8 點；一次只�
   assert.equal((await w.as("partner2").post("/ask/nobody/p1", { question: "你好嗎" })).status, 404);
 });
 
-test("大家問過的，每個人都看得到，沒登入也是；能不能問、能不能播才照權限；下架的收起來", async () => {
+test("大家問過的只有上台者本人和超級管理員看得到；其他人、沒登入的一題都拿不到，也收藏不走", async () => {
   const w = await speechWorld({ words: answer });
   await talk(w, "l-n1", 31);
   await w.renew();
-  await w.as("partner2").post("/ask/person/p1", { question: "新人第一步該做什麼？" });
-  const seen = async (who: "newbie" | "outsider" | "consumer" | "guest") => (await w.as(who).get<AskBoard>("/ask/person/p1")).body.items.length;
-  for (const who of ["newbie", "outsider", "consumer", "guest"] as const) assert.equal(await seen(who), 1, who);
-  // 那門課改成要更高的獎銜才能看：大家照樣看得到題目，出處寫為什麼還不能播；不能再問新的。
+  const row = (await w.as("partner2").post<Asked>("/ask/person/p1", { question: "新人第一步該做什麼？" })).body.row;
+  type Who = "partner2" | "partner" | "super" | "newbie" | "outsider" | "consumer" | "guest";
+  for (const at of ["/ask/person/p1", "/ask/person/p1?mine=1"]) {
+    for (const who of ["newbie", "outsider", "consumer", "guest"] as Who[]) {
+      const b = (await w.as(who).get<AskBoard>(at)).body;
+      assert.deepEqual([b.items.length, b.next, b.sees], [0, null, undefined], `${who} ${at}`);
+      assert.ok(!JSON.stringify(b).includes(row.answer.slice(0, 8)), `${who} 拿不到回答`);
+    }
+    assert.equal((await w.as("partner2").get<AskBoard>(at)).body.items.length, 1, "自己問的");
+  }
+  for (const who of ["partner", "super"] as Who[]) {
+    const b = (await w.as(who).get<AskBoard>("/ask/person/p1")).body;
+    assert.deepEqual([b.sees, b.items.length, b.items[0]!.mine], [true, 1, false], who);
+    // 他們在聊天視窗裡一樣只有自己的。
+    assert.equal((await w.as(who).get<AskBoard>("/ask/person/p1?mine=1")).body.items.length, 0, who);
+  }
+  assert.equal((await w.as("newbie").put(`/ask/keep/${row.id}`, { on: true, kind: "person", at: "p1" })).status, 404, "別人的收藏不走");
+  assert.equal((await w.as("partner").put(`/ask/keep/${row.id}`, { on: true, kind: "person", at: "p1" })).status, 200);
+  // 那門課改成要更高的獎銜才能看：問的人自己照樣看得到，出處寫為什麼還不能播；不能再問新的。
   w.env.DB.raw.exec("UPDATE courses SET min_rank = 'founders_diamond' WHERE id = (SELECT course_id FROM lessons WHERE id = 'l-n1')");
   await w.renew();
-  for (const who of ["newbie", "outsider", "consumer", "guest"] as const) assert.equal(await seen(who), 1, who);
   const lesson = (await w.as("newbie").get<AskBoard>("/ask/lesson/l-n1")).body;
-  assert.ok(!lesson.open && lesson.why && lesson.reads === 0, "鎖著的那一支：打得開問答，不能問");
+  assert.ok(!lesson.open && lesson.why && lesson.reads === 0, "鎖著的那一支：打得開，不能問");
   assert.equal((await w.as("newbie").post("/ask/lesson/l-n1", { question: "這一支在講什麼？" })).status, 403);
   const mine = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
   assert.deepEqual([mine.items.length, mine.items[0]!.cites.length > 0 && mine.items[0]!.cites.every((x) => !!x.gate && !x.text), mine.reads, mine.more], [1, true, 1, 0], "不能看的也讀；出處寫原因，不寫那一句話");
@@ -98,10 +113,11 @@ test("大家問過的，每個人都看得到，沒登入也是；能不能問�
   await w.renew();
   const only = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
   assert.deepEqual([only.reads, only.more, only.why, !!only.items[0]!.cites[0]!.text], [0, 1, "可以看他的分享以後，就可以問", true]);
-  // 整門課下架：大家都看不到，問的人自己還在。
+  // 整門課下架：上台者的清單不列，問的人自己還在。
   w.env.DB.raw.exec("UPDATE courses SET status = 'draft' WHERE id = (SELECT course_id FROM lessons WHERE id = 'l-n1')");
   await w.renew();
-  assert.equal(await seen("newbie"), 0);
+  assert.equal((await w.as("partner").get<AskBoard>("/ask/person/p1")).body.items.length, 0);
+  assert.equal((await w.as("partner2").get<AskBoard>("/ask/person/p1")).body.items.length, 1);
 });
 
 test("接著問會帶前面聊過的；自己的可以刪、五秒內可以復原；本人可以關掉", async () => {
@@ -118,7 +134,7 @@ test("接著問會帶前面聊過的；自己的可以刪、五秒內可以復�
   assert.equal((await w.as("super").get<AskBoard>("/ask/person/p1")).body.items.length, 1);
   await w.as("super").post(`/undo/${gone.body.undo.id}`, {});
   assert.equal((await w.as("super").get<AskBoard>("/ask/person/p1")).body.items.length, 2);
-  // 別人不能替他關；超級管理員、本人可以。關掉以後大家問過的也收起來。
+  // 別人不能替他關；超級管理員、本人可以。
   assert.equal((await w.as("partner2").put("/ask/person/p1/off", { off: true })).status, 403);
   assert.equal((await w.as("partner").get<AskBoard>("/ask/person/p1")).body.own, true, "本人");
   assert.equal((await w.as("partner").put("/ask/person/p1/off", { off: true })).status, 200);
@@ -193,7 +209,7 @@ test("重點卡：做一次大家都看得到，按的人算一次；犯規的�
   assert.deepEqual([redo.state, redo.points.length, redo.why], ["done", 2, "這次沒有做成功，沒有扣次數，請再試一次"]);
 });
 
-test("同一段影片放在兩門課：問答每個人都看得到；別門課自己的講義不會從重點卡露出來", async () => {
+test("同一段影片放在兩門課：問答共用、只有自己和上台者看得到；別門課自己的講義不會從重點卡露出來", async () => {
   const w = await speechWorld({ words: (i) => (/只回 JSON/.test(i.messages[0].content) ? CARDS(i) : answer(i)) });
   await talk(w, "l-n1", 31);
   // l-n1 只給事業經營者看、另外附了講義；l-g1 是大家都看得到的同一支影片。
@@ -207,13 +223,11 @@ test("同一段影片放在兩門課：問答每個人都看得到；別門課�
   assert.equal((await w.as("partner").post<Asked>("/ask/lesson/l-n1", { question: "這一支在講什麼？" })).body.row.state, "done");
   assert.match(w.texts.at(-1).messages[1].content, /講義裡才有的內容/, "問這一支的時候，附的講義也讀");
   const seen = async (who: string, id: string) => (await w.as(who).get<AskBoard>(`/ask/lesson/${id}`)).body.items.length;
-  assert.deepEqual([await seen("partner2", "l-n1"), await seen("partner2", "l-g1"), await seen("consumer", "l-g1")], [1, 1, 1]);
-  const far = (await w.as("consumer").get<AskBoard>("/ask/lesson/l-g1")).body.items[0]!;
-  assert.ok(far.cites.every((x) => x.lesson === "l-n1" && !!x.gate), "指回原本那一筆，寫他為什麼還不能播");
+  assert.deepEqual([await seen("partner", "l-n1"), await seen("partner", "l-g1"), await seen("partner2", "l-n1"), await seen("consumer", "l-g1")], [1, 1, 0, 0]);
   assert.equal((await w.as("partner").post<LessonCards>("/cards/l-n1", {})).body.state, "done");
   assert.doesNotMatch(w.texts.at(-1).messages[1].content, /講義裡才有的內容/, "重點卡是兩邊共用的，只讀兩邊都有的");
   await w.as("partner2").post<Asked>("/ask/lesson/l-g1", { question: "新人第一步該做什麼？" });
-  assert.deepEqual([await seen("consumer", "l-g1"), await seen("partner", "l-n1")], [2, 2]);
+  assert.deepEqual([await seen("super", "l-g1"), await seen("partner2", "l-n1"), await seen("consumer", "l-g1")], [2, 1, 0]);
 });
 
 test("做到一半中斷：十分鐘內收尾，次數還給他", async () => {
@@ -254,7 +268,7 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   assert.deepEqual([(await bots("partner2")).people[0]!.rank, (await bots("newbie")).people[0]!.rank, (await ai("partner2"))[0]!.rank], [rank, rank, rank]);
   const mine = async (who: "partner2" | "newbie" | "guest") => (await w.as(who).get<AskBoard>("/ask/person/p1?mine=1")).body.items.length;
   assert.deepEqual([await mine("partner2"), await mine("newbie"), await mine("guest")], [1, 0, 0]);
-  assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 1, "從找課按「問 AI」看得到大家問過的");
+  assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0, "不帶 mine=1 也拿不到別人的");
   await w.as("super").put("/ask/person/p1/off", { off: true });
   await w.renew();
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0);

@@ -1,5 +1,5 @@
-/** 問 AI 的那一塊：能不能問、今天還剩幾次、大家問過什麼。 */
-import { type AiLeft, type AskBoard, type AskCite, type AskHow, type AskRow, type Card, SOON, guardWord, howSay, sameAsk, uniq, withHour } from "../../shared.ts";
+/** 問 AI 的那一塊：能不能問、今天還剩幾次、問過什麼。 */
+import { type AiLeft, type AskBoard, type AskCite, type AskHow, type AskRow, type Card, SOON, howSay, uniq, withHour } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, rows } from "../../kernel/db.ts";
 import { restOf } from "../ai/ask.ts";
@@ -67,42 +67,38 @@ async function banksOf(c: Ctx, list: readonly Row[], key: string): Promise<Map<s
   const got = await rows<BankMark>(c.db, "SELECT b.id, b.add_text, v.good AS vote FROM ask_bank b LEFT JOIN ask_votes v ON v.bank_id = b.id AND v.member_id = ?1 WHERE b.id IN (SELECT value FROM json_each(?2))", key, JSON.stringify(ids));
   return new Map(got.map((x) => [x.id, { id: x.id, vote: x.vote === null ? null : !!x.vote, add: x.add_text }]));
 }
-/** GET /ask/:kind/:id?after=&mine=1。mine＝只要自己問過的（主選單的聊天）；別人問的一題都不給。 */
+/** GET /ask/:kind/:id?after=&mine=1。只給自己問過的；上台者本人和超級管理員不加 mine=1 才看得到大家的（杜杜龍 2026-12-28）。 */
 export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   const on = t ?? (await targetOf(c));
   const user = userOf(c);
   const key = keyOf(user);
   const after = c.q("after") ?? "";
-  // 本人關掉以後，大家問過的也收起來；打開又會回來。自己問過的，自己在聊天裡還是看得到。
-  const mine = c.q("mine") === "1";
-  const hide = on.off && !on.own && !mine;
+  // 別人問的一題都不給：在伺服器就擋掉，不是畫面藏起來。
+  const mine = c.q("mine") === "1" || !on.sees;
   const [list, [left], rest, starts, ai, rules] = await Promise.all([
-    hide
-      ? []
-      : mine
-        ? rows<Row>(c.db, `SELECT * FROM asks INDEXED BY asks_by WHERE member_id = ?1 AND at < ?2 AND kind = ?3 AND target_id IN (SELECT value FROM json_each(?4)) ORDER BY at DESC LIMIT ${PAGE + 1}`, key, after || "9", on.kind, JSON.stringify(on.ids))
-        : rows<Row>(
-          // 幾乎都只有一個編號：直接用等於，照索引的順序讀到 20 筆就停。
-          c.db, `SELECT * FROM asks WHERE kind = ?1 AND target_id ${on.ids.length === 1 ? "= ?2" : "IN (SELECT value FROM json_each(?2))"} AND (state = 'done' OR member_id = ?3) AND (how NOT IN ('hit', 'mine', 'old', 'paid', 'fixed') OR member_id = ?3) AND (bank_id IS NULL OR member_id = ?3 OR EXISTS (SELECT 1 FROM ask_bank b WHERE b.id = asks.bank_id)) AND at < ?4 ORDER BY at DESC LIMIT ${PAGE + 1}`,
-          on.kind, on.ids.length === 1 ? on.ids[0] : JSON.stringify(on.ids), key, after || "9",
-        ),
+    mine
+      ? rows<Row>(c.db, `SELECT * FROM asks INDEXED BY asks_by WHERE member_id = ?1 AND at < ?2 AND kind = ?3 AND target_id IN (SELECT value FROM json_each(?4)) ORDER BY at DESC LIMIT ${PAGE + 1}`, key, after || "9", on.kind, JSON.stringify(on.ids))
+      : rows<Row>(
+        // 幾乎都只有一個編號：直接用等於，照索引的順序讀到 20 筆就停。
+        c.db, `SELECT * FROM asks WHERE kind = ?1 AND target_id ${on.ids.length === 1 ? "= ?2" : "IN (SELECT value FROM json_each(?2))"} AND (state = 'done' OR member_id = ?3) AND (how NOT IN ('hit', 'mine', 'old', 'paid', 'fixed') OR member_id = ?3) AND (bank_id IS NULL OR member_id = ?3 OR EXISTS (SELECT 1 FROM ask_bank b WHERE b.id = asks.bank_id)) AND at < ?4 ORDER BY at DESC LIMIT ${PAGE + 1}`,
+        on.kind, on.ids.length === 1 ? on.ids[0] : JSON.stringify(on.ids), key, after || "9",
+      ),
     leftOf(c, user, [on.use]),
     restOf(c, "ask"),
     startsOf(c, on, key),
     c.settings("ai"),
     c.settings("ask"),
   ]);
-  // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
   const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max && !on.barred ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
-  const { hot, ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), starts, rules) : { hot: [], ready: new Set<string>(), some: false };
-  // 次數用完、AI 在休息：問過的照樣拿得到存好的答案，所以還是可以送出。
+  const { ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), starts, rules) : { ready: new Set<string>(), some: false };
+  // 次數用完、AI 在休息：有存好答案的照樣拿得到，所以還是可以送出。
   const soft = no && some && rules.on && rules.spentOk && !rules.chargeHit && !on.lock && !left!.unsure && (left!.max === null || left!.max > 0) ? no : "";
   const why = soft ? "" : no;
-  const free = rules.showFree && !rules.chargeHit ? [...new Set([...hot, ...starts])].filter((q) => ready.has(wordOf(q))) : [];
-  const top = hot.filter((q) => !guardWord(rules, q)).slice(0, 3);
+  const free = rules.showFree && !rules.chargeHit ? starts.filter((q) => ready.has(wordOf(q))) : [];
+  // 上台者看大家的：只有用到草稿、封存、私密連結的那幾題不列。
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return {
-    open: !why, why, soft, hot: top, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts: starts.filter((q) => !top.some((x) => sameAsk(x) === sameAsk(q))),
-    own: on.own, off: on.off, ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
+    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts,
+    own: on.own, off: on.off, ...(on.sees ? { sees: true as const } : {}), ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
   };
 }
