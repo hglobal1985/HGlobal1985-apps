@@ -34,7 +34,7 @@ export async function emergencyPage(c: Ctx, req: Request): Promise<Response> {
   const me = await boss(c, req, q ? withQuery(HERE, { q }) : HERE);
   if (me instanceof Response) return me;
   const number = /^[A-Za-z]{0,3}(\d{3,15})(-\d)?$/.exec(q)?.[1];
-  const cond: Cond[] = [...filters({ state: "all", ...(number ? {} : { text: q }) }), ...(number ? [{ sql: "p.dist IN (SELECT n.dist FROM dist_numbers n WHERE n.number = ?)", args: [number] }] : [])];
+  const cond: Cond[] = [...(await filters(c, { state: "all", ...(number ? {} : { text: q }) })), ...(number ? [{ sql: "p.dist IN (SELECT n.dist FROM dist_numbers n WHERE n.number = ?)", args: [number] }] : [])];
   const list = q ? (await listPeople(c, cond, { limit: 10 })).list : [];
   const button = (id: string, act: string, label: string, look = "plain") => `<button class="btn ${look}" name="do" value="${esc(`${act}|${id}`)}">${esc(label)}</button>`;
   const one = (x: (typeof list)[number]): string => {
@@ -49,7 +49,7 @@ export async function emergencyPage(c: Ctx, req: Request): Promise<Response> {
   return page({
     title: "緊急頁", wide: true, status: 200,
     body: `<h1>緊急頁</h1><p class="dim">行動大學打不開時才用。平常請用行動大學的「管理中心」。</p>${done ? `<p><b>${done}</b></p>` : ""}${err ? `<p class="err">${esc(err.slice(0, 100))}</p>` : ""}
-      <form method="get" action="${HERE}"><label>找會員<input name="q" value="${esc(q)}" placeholder="名字或會員編號" autocomplete="off"></label><button class="btn">找</button></form>
+      <form method="get" action="${HERE}"><label>找會員<input name="q" value="${esc(q)}" placeholder="名字、會員編號或信箱" autocomplete="off"></label><button class="btn">找</button></form>
       <form method="post" action="${HERE}"><input type="hidden" name="q" value="${esc(q)}">${list.map(one).join("") || (q ? "<p>找不到這個人。</p>" : "")}</form>`,
   });
 }

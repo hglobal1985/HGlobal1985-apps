@@ -31,7 +31,7 @@ export function FindMember({ onPick, label = "找一位會員", hint, all, units
   const list = (q ? (data?.list ?? []) : []).filter((p) => !skip.includes(p.id));
   return (
     <View style={{ gap: sp(8) }}>
-      <Field kind="search" label={label} hint={hint} value={text} onChange={setText} placeholder="名字或會員編號" autoFocus={autoFocus} clearable />
+      <Field kind="search" label={label} hint={hint} value={text} onChange={setText} placeholder="名字、會員編號或信箱" autoFocus={autoFocus} clearable />
       <View>
         {list.map((p) => (
           <MemberLine key={p.id} m={p} sub={p.registered ? lineOf(p) : `人名簿・${lineOf(p)}`} onPress={() => onPick(p)} />

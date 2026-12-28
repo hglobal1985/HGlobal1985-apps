@@ -110,7 +110,7 @@ async function scopeCond(c: Ctx, s: MyScope): Promise<Cond[]> {
   return [{ sql: list.map((x) => `(${x.sql})`).join(" OR "), args: list.flatMap((x) => x.args) }];
 }
 /** 我負責的會員（自己不算：不能改自己的），加上畫面上選的篩選。清單和「全選這次篩選出來的」用同一份。 */
-export const assistCond = async (c: Mine, q: Record<string, unknown>): Promise<Cond[]> => [...filters({ ...pick(q), state: "ok", book: false }), ...(await scopeCond(c, await mustAssist(c))), { sql: "p.id <> ?", args: [c.me.id] }];
+export const assistCond = async (c: Mine, q: Record<string, unknown>): Promise<Cond[]> => [...(await filters(c, { ...pick(q), state: "ok", book: false })), ...(await scopeCond(c, await mustAssist(c))), { sql: "p.id <> ?", args: [c.me.id] }];
 export const assistList = async (c: Mine, q: Record<string, unknown>): Promise<ListPage> => listPeople(c, await assistCond(c, q), { after: String(q.after ?? ""), limit: Number(q.limit) || 500 });
 /** 這幾位裡面，哪幾位是我負責的（一次改很多位時用；規則和 mustCover 一樣）。總部＝全部。 */
 export async function covered(c: Mine, s: MyScope, ids: readonly string[]): Promise<Set<string>> {

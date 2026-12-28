@@ -43,7 +43,7 @@ function Mine() {
           {first?.total ? `，共 ${first.total} 位` : ""}
         </Text>
       ) : null}
-      <Field kind="search" value={text} onChange={setText} placeholder="名字、會員編號" clearable />
+      <Field kind="search" value={text} onChange={setText} placeholder="名字、會員編號、信箱" clearable />
       <Select label="" value={sort} options={open} onChange={setSort} />
       {pick.start}
       {loading || !scope.data ? (
