@@ -7,7 +7,7 @@ import { hqMembers, rolesList, unitById } from "../../kernel/org.ts";
 import { type Card, type ChatPeer, HQ_PEER, type RoleCode, isHq } from "../../shared.ts";
 import { bookOf, centersList, coverPics, nameOf } from "../centers/data.ts";
 
-const POSTS: readonly RoleCode[] = ["president", "reviewer", "course", "sound", "ticket", "activity"];
+const POSTS: readonly RoleCode[] = ["president", "chief", "reviewer", "course", "sound", "ticket", "activity"];
 /** 預覽版：正式版還不認得中心的對話，會員的聊天清單會壞掉，所以這裡不開新的中心對話、中心廣播也只先存著。 */
 export const held = (b: Base): boolean => b.env.PREVIEW === "1";
 export const HELD = "這裡是預覽版，還不能用中心的身分聊天；正式上線後就可以";

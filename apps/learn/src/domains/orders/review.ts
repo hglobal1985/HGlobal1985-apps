@@ -161,13 +161,13 @@ export async function review(c: Ctx) {
   if (!canReview(s)) return fail(403, "forbidden", "只有負責審核報名的人可以審");
   return decide(c, s, ids, b.ok ? "ok" : "back", why);
 }
-/** POST /orders/:id/out { why? }：移除資格。審核的人、可以改這門課的人都行。 */
+/** POST /orders/:id/out { why? }：移除資格。審核的人、課程的管理者都行（小編不行）。 */
 export async function takeOut(c: Ctx) {
   const [[o]] = await many<[{ course_id: string }]>(c.db, st(c.db, "SELECT course_id FROM orders WHERE id = ?", c.params.id!));
   if (!o) return notFound("這筆報名");
   const [s, reach, cat] = await Promise.all([scopeOf(c), c.reach(), c.catalog()]);
   const x = cat.courses.get(o.course_id);
-  const boss = !!x && reach.course(x).edit;
+  const boss = !!x && reach.manages(x);
   if (!boss && !canReview(s)) return fail(403, "forbidden", "只有課程的管理者和審核的人可以移除");
   const why = clip(String((await c.body<{ why?: unknown }>()).why ?? "").trim(), 200);
   return decide(c, s, [c.params.id!], "out", why, boss ? { sql: "1 = 1", args: [] } : undefined);

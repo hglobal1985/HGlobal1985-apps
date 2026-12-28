@@ -10,10 +10,10 @@ import type { Block, Catalog, Course, Lesson } from "./types.ts";
 // ───────────── 可以編哪些課 ─────────────
 export type Can = { edit: boolean; remove: boolean; restore: boolean };
 const NONE: Can = { edit: false, remove: false, restore: false };
-/** 這個人在編輯上的範圍（packages 的規則：總部全部；中心的會長、音控管自己中心主辦的；小編看設定；幫手只有那一堂）。 */
+/** 這個人在編輯上的範圍（packages 的規則：總部全部；中心的會長、總編輯、音控管自己中心主辦的；小編看設定；幫手只有那一堂）。 */
 export class Reach {
   readonly all: boolean;
-  /** 以會長、音控身分管的中心。 */
+  /** 以會長、總編輯、音控身分管的中心。 */
   readonly unit: string | null;
   readonly editor: { unit: string; create: boolean; editOthers: boolean; deleteOthers: boolean } | null;
   readonly helps: ReadonlyMap<string, { review: boolean; edit: boolean }>;
@@ -33,6 +33,10 @@ export class Reach {
   }
   get create(): boolean {
     return this.all || !!this.unit || !!this.editor?.create;
+  }
+  /** 這一堂歸不歸他管：看報名和訂閱名單、指定幫手。總部、主辦中心的會長／總編輯／音控；小編沒有（杜杜龍 2026-12-28）。 */
+  manages(c: Course): boolean {
+    return this.all || (!!this.unit && c.hosts.some((h) => h.unit === this.unit));
   }
   course(c: Course): Can {
     if (this.all) return { edit: true, remove: true, restore: true };

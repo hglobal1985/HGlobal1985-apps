@@ -29,6 +29,8 @@ const IDS: Record<string, string> = {
 };
 export const sample = (path: string): string => path.replace(/\/:\w+/g, (_, at: number) => `/${IDS[path.slice(0, at)] ?? "x1"}`).replace("*", "me/x1");
 const [EDITORS, STAFF, HQ] = ["editor chief hq boss", "helper editor chief hq boss", "hq boss"];
+// 名單、幫手只給課程的管理者；小編沒有
+const MANAGERS = "chief hq boss";
 const MEMBERS = "members";
 
 export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
@@ -92,10 +94,10 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
     { to: "/studio/lessons/move", body: { ids: ["l-two"], from: "c-two", to: { course: "c-far", block: "bk-far" }, copy: false }, can: HQ },
   ],
   "PUT /studio/courses/:id/helpers/:member": [
-    { to: "/studio/courses/c-class/helpers/newbie", body: { review: true }, can: EDITORS },
+    { to: "/studio/courses/c-class/helpers/newbie", body: { review: true }, can: MANAGERS },
     { to: "/studio/courses/c-far/helpers/newbie", body: { review: true }, can: HQ },
   ],
-  "DELETE /studio/courses/:id/helpers/:member": [{ to: "/studio/courses/c-class/helpers/helper", can: EDITORS }, { to: "/studio/courses/c-far/helpers/helper", can: HQ }],
+  "DELETE /studio/courses/:id/helpers/:member": [{ to: "/studio/courses/c-class/helpers/helper", can: MANAGERS }, { to: "/studio/courses/c-far/helpers/helper", can: HQ }],
   "POST /studio/trash/:id/back": { to: "/studio/trash/c-invite/back", can: EDITORS },
   "DELETE /studio/trash/:id": { to: "/studio/trash/c-invite", can: HQ },
   "PUT /studio/editors/:member": [
@@ -253,8 +255,8 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
     { to: "/orders/review", body: { ids: [x.order], ok: true }, can: "helper chief hq boss" },
     { to: "/orders/review", body: { ids: [x.farOrder], ok: true }, can: `desk ${HQ}` },
   ],
-  "POST /orders/:id/out": [{ to: `/orders/${x.order}/out`, body: { why: "試" }, can: STAFF }, { to: `/orders/${x.farOrder}/out`, body: { why: "試" }, can: `desk ${HQ}` }],
-  "POST /courses/:id/helper-invites": [{ to: "/courses/c-class/helper-invites", body: { review: true }, can: EDITORS }, { to: "/courses/c-far/helper-invites", body: { review: true }, can: HQ }],
+  "POST /orders/:id/out": [{ to: `/orders/${x.order}/out`, body: { why: "試" }, can: `helper ${MANAGERS}` }, { to: `/orders/${x.farOrder}/out`, body: { why: "試" }, can: `desk ${HQ}` }],
+  "POST /courses/:id/helper-invites": [{ to: "/courses/c-class/helper-invites", body: { review: true }, can: MANAGERS }, { to: "/courses/c-far/helper-invites", body: { review: true }, can: HQ }],
   "POST /helper-invites/:token/accept": [{ to: `/helper-invites/${x.invite}/accept`, can: MEMBERS, also: { helper_invites: "all" } }, { to: "/helper-invites/nothing/accept", can: "nobody" }],
   // ── 清單 ──
   "POST /lists": { to: "/lists", body: { title: "新的" }, can: MEMBERS },

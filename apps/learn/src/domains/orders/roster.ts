@@ -11,11 +11,11 @@ import { canReview, scopeOf, scopeSql } from "./desk.ts";
 
 const PAGE = 60;
 type Access = { x: Course; /** 可以移除資格。 */ remove: boolean; where: { sql: string; args: string[] } };
-/** 可以改這門課的人看全部；其他審核的人只看自己負責的那幾位。訂閱名單只有可以改這門課的人看得到。 */
+/** 課程的管理者看全部；其他審核的人只看自己負責的那幾位。訂閱名單只有管理者看得到。小編不算管理者。 */
 async function access(c: Ctx): Promise<Access> {
   const x = (await c.catalog()).courses.get(c.params.id!) ?? notFound("這門課");
-  if ((await c.reach()).course(x).edit) return { x, remove: true, where: { sql: "1 = 1", args: [] } };
-  if (!x.needsEnroll) return fail(403, "forbidden", "只有可以改這張卡的人看得到訂閱名單");
+  if ((await c.reach()).manages(x)) return { x, remove: true, where: { sql: "1 = 1", args: [] } };
+  if (!x.needsEnroll) return fail(403, "forbidden", "只有課程的管理者看得到訂閱名單");
   const s = await scopeOf(c);
   if (!canReview(s)) return fail(403, "forbidden", "只有課程的管理者和審核的人看得到名單");
   return { x, remove: true, where: scopeSql(s) };

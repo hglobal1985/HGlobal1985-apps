@@ -36,7 +36,7 @@ export default function CenterPage({ id }: ShortProps) {
       </Screen>
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
-  const fab = !d.edit ? undefined : now === "edm" ? <Fab label="海報" say="上傳活動海報" onPress={() => void addPhotos(url, "edm")} /> : now === "album" ? <Fab label="照片" say="上傳中心的照片或短片" onPress={() => void addPhotos(url, "cover", d.clip)} /> : undefined;
+  const fab = !(d.edit || d.add) ? undefined : now === "edm" ? <Fab label="海報" say="上傳活動海報" onPress={() => void addPhotos(url, "edm")} /> : now === "album" ? <Fab label="照片" say="上傳中心的照片或短片" onPress={() => void addPhotos(url, "cover", d.clip)} /> : undefined;
   return (
     <Screen title={d.name} up="/find?head=centers" width="wide" onRefresh={reload} right={<ShareButton title={d.name} url={d.path} />} fab={fab}>
       <PageHead
@@ -54,7 +54,7 @@ export default function CenterPage({ id }: ShortProps) {
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} /> : null}
       {now === "way" ? <PlaceCard d={d} url={url} /> : null}
-      {d.edit && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover")} /> : null}
+      {(d.edit || d.add) && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover")} /> : null}
       {now === "edm" ? <Posters d={d} url={url} /> : null}
       {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} /> : null}
       {now === "album" ? <CenterAlbum d={d} url={url} /> : null}

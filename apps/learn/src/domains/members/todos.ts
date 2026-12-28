@@ -3,7 +3,7 @@ import { type Claim, type Couple, type Dup, type DupSide, type NameAsk, type Rev
 import type { Ctx } from "../../kernel/ctx.ts";
 import { seenKey, unseen } from "../../kernel/seen.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
-import { type Todo, iso, isHq, isSuper } from "../../shared.ts";
+import { type Todo, holds, iso, isHq, isSuper } from "../../shared.ts";
 
 const NONE = { n: 0, items: [] };
 /** 檢視別人的身分時不能替他按；登入串也是自己的，問到的會是自己的事。 */
@@ -45,7 +45,7 @@ const review: TodoSource = {
   mine: async (c) => {
     if (c.viewing || !c.me.roles.length) return NONE;
     // 有職務、但沒有要審核的中心（音控、票券…）：會員中心會說沒有權限，不是壞掉
-    if (!isHq(c.me) && !c.me.roles.some((r) => (r.role === "reviewer" || r.role === "president") && r.unit)) return NONE;
+    if (!isHq(c.me) && !c.me.roles.some((r) => holds(r, ["reviewer", "president"]) && r.unit)) return NONE;
     const items = reviewCards((await ask<{ list: Review[] }>(c, "review/list")).list);
     return { n: items.length, items };
   },

@@ -70,12 +70,12 @@ async function view(c: Ctx): Promise<{ ok: true }> {
   if (kind === "center" || kind === "series") track(c, `${kind}_page`);
   return { ok: true };
 }
-/** 名單誰看得到：會員的頻道大家都可以；課程是可以改那張卡的人；其他的（中心、系列、品牌、標籤）是總部。人數本來就公開。 */
+/** 名單誰看得到：會員的頻道大家都可以；課程是那張卡的管理者；其他的（中心、系列、品牌、標籤）是總部。人數本來就公開。 */
 async function mayList(c: Ctx, kind: FollowKind, id: string): Promise<boolean> {
   if (kind === "channel") return true;
   const [cat, reach] = await Promise.all([c.catalog(), c.reach()]);
   const x = kind === "course" ? cat.courses.get(id) : undefined;
-  return x ? reach.course(x).edit : reach.all;
+  return x ? reach.manages(x) : reach.all;
 }
 /** 訂閱的人：最新的在前面，最多 100 位（人數照實寫全部的）。 */
 async function followers(c: Ctx): Promise<Followers> {

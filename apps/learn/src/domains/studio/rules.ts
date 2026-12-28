@@ -22,10 +22,10 @@ export const unsortedOf = (cat: Catalog): Series | null => [...cat.series.values
 export function canOf(d: Desk, id: string | null): StudioCan {
   const owner = isSuper(d.me);
   const c = id ? d.cat.courses.get(id) : null;
-  if (!c) return { all: d.reach.all, owner, course: d.reach.create, materials: d.reach.create, remove: false, restore: d.reach.create, mine: [] };
+  if (!c) return { all: d.reach.all, owner, manage: false, course: d.reach.create, materials: d.reach.create, remove: false, restore: d.reach.create, mine: [] };
   const can = d.reach.course(c);
   const mine = (d.cat.speakers.get(d.me.id) ?? []).flatMap((p) => p.lessons.filter((l) => l.course === c).map((l) => l.id));
-  return { all: d.reach.all, owner, course: can.edit, materials: d.reach.materials(c), remove: can.remove, restore: can.restore, mine };
+  return { all: d.reach.all, owner, manage: d.reach.manages(c), course: can.edit, materials: d.reach.materials(c), remove: can.remove, restore: can.restore, mine };
 }
 export const canOpen = (x: StudioCan): boolean => x.course || x.materials || x.mine.length > 0;
 
@@ -54,7 +54,7 @@ export function specialsOf(d: Desk, doc: StudioDoc): string[] {
   });
 }
 
-/** 自己中心的人（會長、音控、小編）新增的卡一定是自己中心主辦。 */
+/** 自己中心的人（會長、總編輯、音控、小編）新增的卡一定是自己中心主辦。 */
 const myUnit = (d: Desk): Unit | null => d.units.find((u) => u.id === (d.reach.unit ?? d.reach.editor?.unit)) ?? null;
 
 /** 合好之後順便整理：互相牽動的欄位、系列固定的欄位、主辦單位的正式名稱。 */

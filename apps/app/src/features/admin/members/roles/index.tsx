@@ -1,15 +1,16 @@
-/** 職務：誰是哪個中心的審核員、會長、音控…，和「誰能做什麼」的總表。按了馬上生效。 */
+/** 職務：誰是哪個中心的審核員、會長、總編輯…，和「誰能做什麼」的總表。按了馬上生效。會長、總編輯只看得到、只管得到自己中心。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
+import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, Chips, EmptyState, ErrorView, FormBlock, List, SegmentTabs, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Card, Chips, EmptyState, ErrorView, FormBlock, List, SegmentTabs, Select, SkeletonRows, Text, useSheetDismiss } from "@kit/ui";
 import type { ProfileRole, RoleHolder } from "@shared/id-api.ts";
-import { ROLE_LABEL, type RoleCode } from "@shared/member.ts";
+import { grantable, isSuper, ROLE_LABEL, type RoleCode } from "@shared/member.ts";
 import { canPage, PAGES, ROOMS } from "@shared/pages/index.ts";
 import { AdminScreen } from "../../screen.tsx";
-import { idGet } from "../data.ts";
+import { act, idGet } from "../data.ts";
 import { FindMember } from "../find.tsx";
 import { MemberLine } from "../member-line.tsx";
 import { RoleSheet } from "./role-sheet.tsx";
@@ -23,7 +24,8 @@ export default function Roles() {
   const [role, setRole] = useStay<RoleCode | "" | "missing">("role", "");
   const [find, setFind] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
-  const { data, fail, loading, reload } = useApi<{ list: RoleHolder[]; missing: number }>(idGet("roles/list", {}));
+  const { data, fail, loading, reload } = useApi<{ list: RoleHolder[]; missing: number; chiefMax: number }>(idGet("roles/list", {}));
+  const viewer = useViewer();
   const lacks = (p: RoleHolder): boolean => p.roles.some((r) => !r.unit && !isHqRole(r.role));
   const list = (data?.list ?? []).filter((p) => !role || (role === "missing" ? lacks(p) : p.roles.some((r) => r.role === role)));
   // 面板開著時改了職務：照最新的那一份
@@ -41,6 +43,9 @@ export default function Roles() {
       ) : (
         <View style={{ gap: sp(12) }}>
           <Button fullWidth icon="add" label="給一位會員職務" onPress={() => setFind(true)} />
+          {isSuper(viewer) ? (
+            <Select label="每個中心最多幾位總編輯" value={String(data.chiefMax)} options={[1, 2, 3, 4, 5, 10].map((n) => ({ key: String(n), label: `${n} 位` }))} onChange={(n) => void act("settings/save", { key: "chief_max", value: Number(n) }, "改好了").then(() => reload())} />
+          ) : null}
           {data.missing ? (
             <Card>
               <Text tone="warning" bold>
@@ -66,7 +71,7 @@ export default function Roles() {
       )}
       {find ? (
         <BottomSheet title="給誰職務" tall onClose={() => setFind(false)}>
-          <Pick onPick={(p) => setOpen({ ...p, roles: [] })} />
+          <Pick units={grantable(viewer).units ?? undefined} onPick={(p) => setOpen({ ...p, roles: data?.list.find((x) => x.id === p.id)?.roles ?? [] })} />
         </BottomSheet>
       ) : now ? (
         <RoleSheet who={now} roles={now.roles} onClose={() => setOpen(null)} />
@@ -74,9 +79,9 @@ export default function Roles() {
     </AdminScreen>
   );
 }
-function Pick({ onPick }: { onPick: (p: { id: string; name: string }) => void }) {
+function Pick({ units, onPick }: { units?: string[]; onPick: (p: { id: string; name: string }) => void }) {
   const close = useSheetDismiss();
-  return <FindMember autoFocus onPick={(p) => close(() => onPick({ id: p.id, name: p.name }))} />;
+  return <FindMember autoFocus units={units} onPick={(p) => close(() => onPick({ id: p.id, name: p.name }))} />;
 }
 /** 選一種職務，看他在管理中心打得開哪幾頁。照網站真正在用的那一份列出來，不會和實際不一樣。 */
 function What() {

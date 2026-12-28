@@ -1,6 +1,6 @@
 /** 中心、總部、獎銜階梯：名冊給的，很少改。記憶體留一分鐘；名冊問不到就用 KV 裡最後一次成功的。 */
 import type { RoleRow, Team } from "../../../../packages/member-kit/src/types.ts";
-import type { RankStep, RoleCode, Unit } from "../shared.ts";
+import { holds, type RankStep, type RoleCode, type Unit } from "../shared.ts";
 import type { Base } from "./base.ts";
 import { busy, fail } from "./http.ts";
 
@@ -50,7 +50,7 @@ export async function mustUnit(b: Base, id: string): Promise<Unit> {
 export const rolesList = (b: Base): Promise<RoleRow[]> => kept(b, "roles", () => b.roster.roles());
 /** 有這些職務的會員；給 unit＝那個中心的。 */
 export async function holders(b: Base, roles: readonly RoleCode[], unit?: string): Promise<string[]> {
-  return [...new Set((await rolesList(b)).filter((r) => roles.includes(r.role) && (unit === undefined || r.unit === unit)).map((r) => r.member))];
+  return [...new Set((await rolesList(b)).filter((r) => holds(r, roles) && (unit === undefined || r.unit === unit)).map((r) => r.member))];
 }
 /** 總部＝超級管理員＋總部秘書。 */
 export const hqMembers = (b: Base): Promise<string[]> => holders(b, ["super_admin", "secretary"]);

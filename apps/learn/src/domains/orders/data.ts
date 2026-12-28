@@ -23,9 +23,9 @@ export const event = (b: Base, order: string, what: EventRow["what"], by: { id: 
 export const WAIT = (id: string): string => `order:${id}`;
 export const DONE = (id: string): string => `order:${id}:done`;
 
-/** 審核紀錄上寫的職務：總部、會長照職務；其他是這一堂的幫手或指定的人。 */
+/** 審核紀錄上寫的職務：總部、會長、總編輯照職務；其他是這一堂的幫手或指定的人。 */
 export function dutyOf(c: Ctx): string {
-  const role = c.me.roles.find((r) => r.role === "super_admin") ?? c.me.roles.find((r) => r.role === "secretary") ?? c.me.roles.find((r) => r.role === "president") ?? c.me.roles.find((r) => r.role === "reviewer");
+  const role = c.me.roles.find((r) => r.role === "super_admin") ?? c.me.roles.find((r) => r.role === "secretary") ?? c.me.roles.find((r) => r.role === "president") ?? c.me.roles.find((r) => r.role === "chief") ?? c.me.roles.find((r) => r.role === "reviewer");
   return role ? ROLE_LABEL[role.role] : isHq(c.me) ? "總部" : "審核人員";
 }
 

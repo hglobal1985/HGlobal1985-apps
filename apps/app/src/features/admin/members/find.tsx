@@ -20,13 +20,14 @@ export function useSlow(text: string, ms = 250): string {
 }
 type Props = {
   onPick: (p: PersonRow) => void; label?: string; hint?: string; /** 人名簿裡還沒註冊的也找。 */ all?: boolean; /** 這幾位不列。 */ skip?: readonly string[]; autoFocus?: boolean;
+  /** 只找這幾個中心的人。 */ units?: readonly string[];
   /** 找不到時可以直接新增這個名字。 */ onNew?: (name: string) => void; newLabel?: string;
 };
-export function FindMember({ onPick, label = "找一位會員", hint, all, skip = [], autoFocus, onNew, newLabel = "新增到人名簿" }: Props) {
+export function FindMember({ onPick, label = "找一位會員", hint, all, units, skip = [], autoFocus, onNew, newLabel = "新增到人名簿" }: Props) {
   const { sp } = useTheme();
   const [text, setText] = useState("");
   const q = useSlow(text);
-  const { data, loading } = useApi<PersonPage>(q ? idGet("people/list", { text: q, limit: 8, ...(all ? { book: "all" } : {}) }) : null, { keep: true, fresh: 30 });
+  const { data, loading } = useApi<PersonPage>(q ? idGet("people/list", { text: q, limit: 8, ...(all ? { book: "all" } : {}), ...(units ? { units } : {}) }) : null, { keep: true, fresh: 30 });
   const list = (q ? (data?.list ?? []) : []).filter((p) => !skip.includes(p.id));
   return (
     <View style={{ gap: sp(8) }}>

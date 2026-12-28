@@ -1,4 +1,4 @@
-/** 小編：長期幫一個中心新增、編輯課程的人。總部看得到每個中心；會長、音控只管自己的中心。 */
+/** 小編：長期幫一個中心新增、編輯課程的人。總部看得到每個中心；會長、總編輯、音控只管自己的中心。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, refresh, useApi } from "@kit/data";
@@ -23,7 +23,7 @@ export default function EditorsAdmin() {
         fail ? <ErrorView fail={fail} onRetry={reload} /> : <SkeletonRows />
       ) : (
         <>
-          <Text tone="muted">小編可以長期幫這個中心新增、編輯課程。只想請人幫某一堂課的忙，到那一堂的編輯頁按「這一堂的幫手」。</Text>
+          <Text tone="muted">小編可以長期幫這個中心新增、編輯課程，也可以傳中心的照片和活動海報；看不到報名名單。只想請人幫某一堂課的忙，到那一堂的編輯頁按「這一堂的幫手」。</Text>
           <Button fullWidth icon="add" label="新增小編" onPress={() => setAdd(true)} />
           {units.length > 1 ? <Select label="中心" value={unit || null} placeholder="全部中心" options={units.map((u) => ({ key: u.id, label: u.name }))} onChange={setUnit} onClear={() => setUnit("")} /> : null}
           {list.length ? (

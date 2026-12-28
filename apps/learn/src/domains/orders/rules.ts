@@ -54,7 +54,7 @@ const HOURS = 24;
 export async function makeInvite(c: Ctx) {
   const [cat, reach] = await Promise.all([c.catalog(), c.reach()]);
   const x = cat.courses.get(c.params.id!) ?? notFound("這門課");
-  if (!reach.course(x).edit) return fail(403, "forbidden", "只有可以改這張卡的人可以邀請幫手");
+  if (!reach.manages(x)) return fail(403, "forbidden", "只有課程的管理者可以邀請幫手");
   const b = await c.body<{ review?: unknown; edit?: unknown }>();
   const can = { review: b.review === true, edit: b.edit === true };
   if (!can.review && !can.edit) return fail(400, "bad_input", "請先勾要請他幫忙什麼");

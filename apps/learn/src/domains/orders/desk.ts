@@ -1,12 +1,12 @@
 /**
  * 誰可以審哪些報名、新的報名要通知誰：全站只有這一份。
- * 可以審：總部全部；會長看自己中心的學員；這一堂的幫手（勾了審核）；「誰審核報名」那一頁指定的人；中心審核員可以審自己的報名。
+ * 可以審：總部全部；會長、總編輯看自己中心的學員；這一堂的幫手（勾了審核）；「誰審核報名」那一頁指定的人；中心審核員可以審自己的報名。
  */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { hqMembers, rolesList } from "../../kernel/org.ts";
-import { type ReviewRuleKind, isHq, twDay } from "../../shared.ts";
+import { type ReviewRuleKind, holds, isHq, twDay } from "../../shared.ts";
 import { isOver } from "../catalog/access.ts";
 
 export type RuleRow = { kind: ReviewRuleKind; target_id: string; member_id: string };
@@ -24,7 +24,7 @@ export async function scopeOf(c: Ctx): Promise<Scope> {
   const teams = await Promise.all(mine.filter((r) => r.kind === "team").map((r) => teamOf(c, r.target_id)));
   return {
     all: false,
-    units: [...new Set([...me.roles.flatMap((r) => (r.role === "president" && r.unit ? [r.unit] : [])), ...mine.filter((r) => r.kind === "center").map((r) => r.target_id)])],
+    units: [...new Set([...me.roles.flatMap((r) => (holds(r, ["president"]) && r.unit ? [r.unit] : [])), ...mine.filter((r) => r.kind === "center").map((r) => r.target_id)])],
     courses: [...reach.helps].filter(([, h]) => h.review).map(([id]) => id),
     people: [...new Set(teams.flat())],
     self: me.roles.some((r) => r.role === "reviewer") ? me.id : null,
@@ -36,7 +36,7 @@ export const canReview = (s: Scope): boolean => s.all || !!s.self || s.units.len
 export async function reviews(c: Ctx, course: string): Promise<boolean> {
   const me = c.viewer;
   if (!me) return false;
-  if (isHq(me) || me.roles.some((r) => r.role === "reviewer" || (r.role === "president" && r.unit))) return true;
+  if (isHq(me) || me.roles.some((r) => r.role === "reviewer" || (holds(r, ["president"]) && r.unit))) return true;
   const [reach, rules] = await Promise.all([c.reach(), rulesOf(c)]);
   return !!reach.helps.get(course)?.review || rules.some((r) => r.member_id === me.id);
 }
@@ -68,7 +68,7 @@ export class Desk {
     const [rules, roles, hq, cat] = await Promise.all([rulesOf(b), rolesList(b), hqMembers(b), b.catalog()]);
     const add = (m: Map<string, string[]>, k: string, v: string) => m.set(k, [...(m.get(k) ?? []), v]);
     const presidents = new Map<string, string[]>();
-    for (const r of roles) if (r.role === "president" && r.unit) add(presidents, r.unit, r.member);
+    for (const r of roles) if (holds(r, ["president"]) && r.unit) add(presidents, r.unit, r.member);
     const helpers = new Map<string, string[]>();
     const today = twDay(b.ms);
     for (const h of cat.helpers) if (h.review && !isOver(cat.courses.get(h.course), today)) add(helpers, h.course, h.member);

@@ -45,7 +45,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
     ...where,
     now: nowOf(x, lessons, n.seen),
     done: x.learn.filter((l) => n.seen.get(l.play)?.my.done).length,
-    can: { edit, materials: reach.materials(x), roster: edit || judge, words },
+    can: { edit, materials: reach.materials(x), roster: reach.manages(x) || judge, words },
     moved: movedOf(cat, x),
   };
 }

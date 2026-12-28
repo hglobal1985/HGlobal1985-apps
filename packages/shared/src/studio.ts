@@ -126,7 +126,8 @@ export type StudioCourse = {
   edited: { by: string; at: string } | null;
 };
 /** all 總部；course 可以改課程資料；materials 可以動教材（幫手只有這個）；mine 自己上台分享的那幾筆；owner 只有杜杜龍能改的欄位。 */
-export type StudioCan = { all: boolean; owner: boolean; course: boolean; materials: boolean; remove: boolean; restore: boolean; mine: string[] };
+/** manage＝看名單、指定幫手（總部和主辦中心的會長、總編輯、音控；小編沒有）。 */
+export type StudioCan = { all: boolean; owner: boolean; manage: boolean; course: boolean; materials: boolean; remove: boolean; restore: boolean; mine: string[] };
 /** 上台的人自己可以改自己那一筆的這幾項。 */
 export const SPEAKER_FIELDS: ReadonlySet<string> = new Set(["title", "files", "cover", "thumbSec", "start", "end"]);
 

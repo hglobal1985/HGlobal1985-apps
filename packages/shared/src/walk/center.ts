@@ -96,7 +96,11 @@ export type CenterPage = CenterCard & {
   tabs: { key: CenterTabKey | "way"; label: string }[];
   /** 封面照片幾秒換一張。 */
   photoSec: number;
-  /** 可以換照片的人：短片最長幾秒、最大多少 MB。 */
+  /** 可以傳照片、海報（中心的小編沒勾「改別人的」時，只有這個，沒有 edit）。 */
+  add?: boolean;
+  /** 只能傳的人：他自己傳的那幾張（可以刪）。 */
+  mine?: string[];
+  /** 可以傳照片的人：短片最長幾秒、最大多少 MB。 */
   clip?: { sec: number; mb: number };
   /** 新的月份在前。 */
   schedules: MonthPic[];
