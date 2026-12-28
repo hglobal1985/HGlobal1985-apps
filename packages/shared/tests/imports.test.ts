@@ -1,7 +1,7 @@
 /** 匯入：名稱怎麼取、放在哪裡。例子都是杜杜龍實際用過的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, pickTypes, typeAndSize, typesIn, typesOn, wanted } from "../src/imports.ts";
+import { blankSync, cleanSync, cnNumber, type FoundItem, leadNumber, listLink, type SyncMark, syncName, syncNames, putInto, refsIn, splitOf, takeIn, firstTypes, settledTypes, typeAndSize, typesIn, typesOn, wanted } from "../src/imports.ts";
 import { type DirPick, dirRows, flipDir, flipFile, type FoundDir, isPicked, TOP_DIR } from "../src/import-dirs.ts";
 import { kindOfDrive } from "../src/links.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "../src/studio.ts";
@@ -61,10 +61,18 @@ test("只要這幾種檔案：PPTX 和 PDF 留下來，其他的不加；沒選�
   assert.deepEqual(typesIn(files, ["excel"]).map((x) => `${x.label} ${x.count}`), ["PPTX 簡報 2", "PDF 1", "Google 文件 1", "Word 1", "Excel 0"]);
   const all = ["ppt", "google_docs", "pdf"] as const;
   assert.deepEqual([typesOn(all, []), typesOn(["google_docs"], []), typesOn(all, ["google_docs"])], [["ppt", "pdf"], ["google_docs"], ["google_docs"]], "先勾真的檔案；挑過就照挑的");
-  assert.deepEqual([pickTypes(all, ["pdf", "ppt"]), pickTypes(all, [...all])], [[], [...all]], "和沒挑過一樣存空的；線上文件是自己勾的就記著");
-  assert.deepEqual([pickTypes(["ppt", "pdf"], ["pdf", "ppt"]), pickTypes(["ppt", "pdf"], ["pdf"]), pickTypes(["ppt", "pdf"], [])], [[], ["pdf"], null]);
+  assert.deepEqual([firstTypes(files), firstTypes(online), firstTypes([{}])], [["ppt", "pdf", "word"], ["google_docs"], []], "一開始勾的一定存成清單；影片清單沒有檔案類型");
   assert.deepEqual(cleanSync({ types: ["pdf", "pdf", "亂寫"] }).types, ["pdf"]);
   assert.deepEqual(cleanSync({}).types, [], "以前存的設定：每一種都加");
+});
+
+test("以前沒存檔案類型的：照卡裡已經有的那幾種定下來，不會每一種都加", () => {
+  const f = (ref: string, what: FoundItem["what"]): FoundItem => ({ ref, title: ref, on: null, media: null, file: null, what, people: [], same: "", have: false, gone: false });
+  const items = [f("drive:a", "ppt"), f("drive:b", "pdf"), f("drive:c", "image"), f("drive:d", "word")];
+  const d = doc(["l1", "l2"]);
+  const known = new Map<string, SyncMark>([["drive:a", { ref: "drive:a", lesson: "l1", name: "" }], ["drive:b", { ref: "drive:b", lesson: "l2", name: "" }], ["drive:c", { ref: "drive:c", lesson: "刪掉了", name: "" }]]);
+  assert.deepEqual(settledTypes(items, d, known), ["ppt", "pdf"]);
+  assert.deepEqual(settledTypes(items, d, new Map()), ["ppt", "pdf", "image", "word"], "一個都還沒加過：照現在看到的");
 });
 
 test("放進卡裡：照日期插進去，原本排好的順序不動；放最上面、最下面、照編號", () => {

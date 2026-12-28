@@ -7,7 +7,7 @@ import { iso } from "../../shared.ts";
 import { type Merge, mergePlays, openPairs, scanDups, undoDup } from "./dups.ts";
 import { checkLost, lostTodos } from "./lost.ts";
 import { routes, undoRemove } from "./routes.ts";
-import { BAD, type Raw, nextRun, runSync } from "./sync.ts";
+import { BAD, type Raw, nextRun, runSync, trimSync } from "./sync.ts";
 import { asSystem } from "./system.ts";
 import { tables } from "./tables.ts";
 
@@ -34,6 +34,7 @@ export const imports: Domain = {
         }
       },
     },
+    "imports.trim": { label: "拿掉不是打勾的檔案類型", lane: "heavy", maxTries: 2, minutes: 5, run: async (j, { id }: { id: string }) => ({ note: `拿掉 ${await trimSync(asSystem(j), id)} 筆` }) },
     "imports.dups": { label: "找重複的影片", lane: "heavy", maxTries: 2, minutes: 5, run: async (j) => { const n = await scanDups(j); return { note: `新的 ${n.fresh} 對、等決定 ${n.open} 對` }; } },
     "imports.lost": { label: "看看影片還在不在", lane: "heavy", maxTries: 2, minutes: 5, run: async (j) => ({ note: await checkLost(j) }) },
     "imports.merge": { label: "合併重複影片的讚和留言", lane: "heavy", maxTries: 5, run: (j, p) => mergePlays(j, p as Merge) },

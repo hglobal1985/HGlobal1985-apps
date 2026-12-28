@@ -21,7 +21,7 @@ export type SyncRule = {
   name: string;
   /** 標題裡有這些字（有一個就算）才加；空的＝全部。 */
   only: string[];
-  /** 只加這幾種檔案（雲端資料夾、網頁上的檔案）；空的＝每一種都加。以後自動檢查也照這個。 */
+  /** 只加這幾種檔案（雲端資料夾、網頁上的檔案）；以後自動檢查也照這個；空的＝以前存的，下次檢查時會照已經加進來的那幾種補上。 */
   types: FileKind[];
   /** 不要的資料夾（編號，連同裡面的每一層）；沒有這一項＝全部都要。以後自動檢查也不加。 */
   skipDirs?: string[];
@@ -172,11 +172,19 @@ export function typesIn(items: readonly Pick<FoundItem, "what">[], picked: reado
 }
 /** 畫面上現在勾著哪幾種：挑過照挑的，沒挑過就是「有真的檔案時，線上文件不勾」。 */
 export const typesOn = (all: readonly FileKind[], types: readonly FileKind[]): FileKind[] => (types.length ? [...types] : usual(all.map((what) => ({ what }))).map((x) => x.what));
-/** 畫面上勾著的 → 存起來的：和沒挑過一樣就存空的，以後多了新的檔案種類也會加；一種都沒勾回 null（不可以）。 */
-export const pickTypes = (all: readonly FileKind[], on: readonly FileKind[]): FileKind[] | null => {
-  const first = typesOn(all, []);
-  return !on.length ? null : on.length === first.length && first.every((k) => on.includes(k)) ? [] : [...on];
-};
+/** 這一份裡有哪幾種檔案。 */
+const kindsIn = (items: readonly Pick<FoundItem, "what">[]): FileKind[] => [...new Set(items.flatMap((x) => x.what ?? []))];
+/**
+ * 一開始先勾哪幾種：現在看到的每一種（線上文件除外）。一定存成清單，不可以存空的：
+ * 那時候裡面的資料夾可能還沒讀到，存空的，以後多出來的圖片、Word 會全部自己跑進來（杜杜龍 2026-12-28 遇到過，一次多了 305 個）。
+ */
+export const firstTypes = (items: readonly Pick<FoundItem, "what">[]): FileKind[] => typesOn(kindsIn(items), []);
+/** 以前存成空的那幾份：照這張卡裡已經有的那幾種檔案定下來；一個都還沒加過，才照現在看到的。 */
+export function settledTypes(items: readonly FoundItem[], doc: Pick<StudioDoc, "order" | "lessons">, known: ReadonlyMap<string, SyncMark>): FileKind[] {
+  const here = refsIn(doc);
+  const had = kindsIn(items.filter((x) => here.has(x.ref) || !!doc.lessons[known.get(x.ref)?.lesson ?? ""]));
+  return had.length ? had : firstTypes(items);
+}
 
 // ───────────── 變成教材、放進卡裡 ─────────────
 /** 這種影片可以選「直接在網站上播」或「點了開原本的網站」。 */

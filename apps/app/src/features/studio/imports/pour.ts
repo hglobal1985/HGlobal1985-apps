@@ -1,6 +1,6 @@
 /** 收進來的東西（單筆教材、一整份清單）倒進卡裡，和「發布之後要交代伺服器以後自動檢查」的事。 */
 import type { DirPick } from "@shared/import-dirs.ts";
-import { type FoundItem, type FoundList, blankSync, type SyncRule, takeIn, wanted } from "@shared/imports.ts";
+import { type FoundItem, type FoundList, blankSync, firstTypes, type SyncRule, takeIn, wanted } from "@shared/imports.ts";
 import type { LessonDoc, MediaInfo, StudioDoc } from "@shared/studio.ts";
 import { addLessons } from "../order.ts";
 
@@ -10,12 +10,12 @@ export type ListPlan = { found: FoundList; rule: SyncRule; off: ReadonlySet<stri
 export type After = { url: string; label: string; block: string; rule: SyncRule; every: number; weekday: number | null; skip: string[]; lessons: string[] };
 export type Load = { lessons: LessonDoc[]; media: MediaInfo[]; lists: ListPlan[] };
 
-export const planOf = (found: FoundList): ListPlan => ({ found, rule: { ...blankSync(), place: found.kind === "page" ? "top" : "date" }, off: new Set(found.items.filter((x) => x.gone).map((x) => x.ref)), every: 7, weekday: null });
+export const planOf = (found: FoundList): ListPlan => ({ found, rule: { ...blankSync(), types: firstTypes(found.items), place: found.kind === "page" ? "top" : "date" }, off: new Set(found.items.filter((x) => x.gone).map((x) => x.ref)), every: 7, weekday: null });
 /** 哪些資料夾、哪些檔案不要；改了以後放回去。資料夾記在規則裡（以後自動檢查也照它），單獨的檔案記在 off。 */
 export const pickOf = (p: Pick<ListPlan, "rule" | "off">): DirPick => ({ skip: p.rule.skipDirs ?? [], off: p.off });
 export const withPick = <T extends Pick<ListPlan, "rule" | "off">>(p: T, { skip, off }: DirPick): T => ({ ...p, off, rule: { ...p.rule, skipDirs: skip.length ? [...skip] : undefined } });
-/** 重新讀過：選好的設定照舊，新出現的「之前刪掉過」照樣不勾。 */
-export const reread = (p: ListPlan, found: FoundList): ListPlan => ({ ...p, found, off: new Set([...p.off, ...planOf(found).off]) });
+/** 重新讀過：選好的設定照舊（多出來的檔案類型也不會自己勾），新出現的「之前刪掉過」照樣不勾。 */
+export const reread = (p: ListPlan, found: FoundList): ListPlan => ({ ...p, found, rule: p.rule.types.length ? p.rule : { ...p.rule, types: firstTypes(found.items) }, off: new Set([...p.off, ...planOf(found).off]) });
 /** 這一份裡面真的會加進去的（卡裡已經有的不算）。 */
 export function toAdd(p: Pick<ListPlan, "found" | "rule" | "off">, here: ReadonlyMap<string, string> | null): FoundItem[] {
   return wanted(p.found.items, p.rule).filter((x) => !p.off.has(x.ref) && !(here ? here.has(x.ref) : x.have));

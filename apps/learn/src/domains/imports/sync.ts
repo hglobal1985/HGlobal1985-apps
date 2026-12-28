@@ -4,12 +4,12 @@
  * - 刪掉過的不會再加回來（sync_items 記得）；重複的影片照樣加，另外列給杜杜龍決定（dups.ts）。
  * - 自動加入的不通知訂閱的人；結果寫在這一份設定上，連續三次讀不到才提醒。
  */
-import { type FoundItem, type StudioDoc, type SyncKind, type SyncMark, type SyncRow, type SyncRule, type SyncTaken, type Unit, addDays, cleanSync, iso, putInto, lessonFrom, syncNames, takeIn, twDay, twWeekday, wanted } from "../../shared.ts";
+import { type FoundItem, type StudioDoc, type SyncKind, type SyncMark, type SyncRow, type SyncRule, type SyncTaken, type Unit, addDays, cleanSync, iso, putInto, lessonFrom, settledTypes, syncNames, takeIn, twDay, twWeekday, wanted } from "../../shared.ts";
 import { seriesOf } from "../catalog/where.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
-import { HttpError, notFound } from "../../kernel/http.ts";
+import { HttpError, newId, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
 import { unitsList } from "../../kernel/org.ts";
@@ -65,15 +65,19 @@ export function nextRun(every: number, weekday: number | null, id: string, now =
   return iso(Date.parse(`${day}T02:00:00+08:00`) + minute * 60_000);
 }
 
-export type Ran = { name: string; added: number; total: number; note: string; undo: UndoInfo | null; courses: string[] };
+export type Ran = { name: string; added: number; total: number; note: string; undo: UndoInfo | null; courses: string[]; /** 檔案類型剛定下來：存回去，以後就照這幾種。 */ rule?: SyncRule };
 const listed = (titles: readonly string[]): string => `${titles.slice(0, 8).map((t) => `「${t}」`).join("")}${titles.length > 8 ? `…等 ${titles.length} 筆` : ""}`;
 
-async function fillCard(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, SyncMark>): Promise<Ran> {
+async function fillCard(c: Ctx, r: Raw, asked: SyncRule, known: Map<string, SyncMark>): Promise<Ran> {
   const src = await readSource(c, r, r.course_id, known);
+  const files = src.items.some((x) => x.what);
+  let rule = asked;
   let got: SyncTaken | null = null;
   let noBlock = false;
   const extra: Stmt[] = [];
   const make: Change["make"] = (cur) => {
+    // 沒有存過檔案類型的：先定下來再加，不可以每一種都加。
+    if (files && !asked.types.length) rule = { ...asked, types: settledTypes(src.items, cur!.doc, known) };
     got = takeIn(cur!.doc, src.items, rule, r.block_id, known);
     noBlock = !!r.block_id && !cur!.doc.blocks[r.block_id];
     extra.splice(0, extra.length, ...[marksStmt(c, r.course_id, r.id, got.marks)].filter((x): x is Stmt => !!x));
@@ -82,8 +86,34 @@ async function fillCard(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, SyncM
   const out = await publish(c, [{ id: r.course_id, as: "server", quiet: true, note: `從「${r.label || src.name || "匯入"}」加入`, make }], "已加入", extra);
   if (!out.done[0]!.changed) await write(c.db, extra);
   const { added, renamed } = got as unknown as SyncTaken;
-  const note = [added.length ? listed(added.map((l) => l.title)) : "", renamed ? `${renamed} 筆照新的規則改了名稱` : "", noBlock ? "原本指定的區塊已經不在，放在卡片最上面" : "", src.note].filter(Boolean).join("。");
-  return { name: src.name, added: added.length, total: src.items.length, note, undo: out.undo, courses: [r.course_id] };
+  const other = files ? src.items.filter((x) => !x.what || !rule.types.includes(x.what)).length : 0;
+  const note = [added.length ? listed(added.map((l) => l.title)) : "", renamed ? `${renamed} 筆照新的規則改了名稱` : "", other ? `另外 ${other} 個不是打勾的檔案類型，沒有加` : "", noBlock ? "原本指定的區塊已經不在，放在卡片最上面" : "", src.note].filter(Boolean).join("。");
+  return { name: src.name, added: added.length, total: src.items.length, note, undo: out.undo, courses: [r.course_id], ...(rule === asked ? {} : { rule }) };
+}
+/**
+ * 把這一份加進來、但不是打勾那幾種檔案的教材拿掉（卡片的「舊版本」可以恢復；檔案進回收桶 30 天）。
+ * 只動這一份自己加的；加過的紀錄也一起拿掉，以後再勾那一種才加得回來。回拿掉幾筆。
+ */
+export async function trimSync(c: Ctx, id: string): Promise<number> {
+  const r = await rawOf(c, id);
+  const { types } = cleanSync(parse(r.rule_json, {}));
+  if (!types.length) return 0;
+  const mine = await rows<SyncMark>(c.db, "SELECT ref, lesson_id AS lesson, name FROM sync_items WHERE sync_id = ? AND lesson_id IS NOT NULL", id);
+  const known = new Map(mine.map((m) => [m.ref, m]));
+  const src = await readSource(c, r, r.course_id, known);
+  const bad = src.items.filter((x) => x.what && !types.includes(x.what) && known.has(x.ref));
+  const ids = new Set(bad.map((x) => known.get(x.ref)!.lesson!));
+  let n = 0;
+  if (ids.size)
+    await publish(c, [{
+      id: r.course_id, as: "server", quiet: true, note: "拿掉不是打勾的檔案類型",
+      make: (cur) => {
+        const keep = Object.entries(cur!.doc.lessons).filter(([k]) => !ids.has(k));
+        n = Object.keys(cur!.doc.lessons).length - keep.length;
+        return { doc: { ...cur!.doc, order: cur!.doc.order.filter((k) => !ids.has(k)), lessons: Object.fromEntries(keep) } };
+      },
+    }], "已拿掉", [st(c.db, "DELETE FROM sync_items WHERE sync_id = ? AND ref IN (SELECT value FROM json_each(?))", id, JSON.stringify(bad.map((x) => x.ref)))]);
+  return n;
 }
 
 /** 標題裡寫的是哪個中心：去掉「中心」和結尾的數字來比，剛好一個才算；都沒有再比後兩個字。 */
@@ -141,6 +171,7 @@ export async function runSync(c: Ctx, id: string, o: { back?: boolean } = {}): P
   try {
     const out = await (rule.monthly && r.kind === "list" ? fillMonths : fillCard)(c, r, rule, known);
     await run(c.db, "UPDATE syncs SET label = CASE WHEN label = '' THEN ? ELSE label END, last_at = ?, last_added = ?, last_total = ?, last_note = ?, fails = 0, next_at = ? WHERE id = ?", out.name.slice(0, 60), iso(), out.added, out.total, out.note.slice(0, 600), nextRun(r.every, r.weekday, r.id), id);
+    if (out.rule) await run(c.db, "UPDATE syncs SET rule_json = ?, ver = ? WHERE id = ? AND rule_json = ?", JSON.stringify(out.rule), newId("v"), id, r.rule_json);
     if (out.added && r.kind === "list") c.after(() => enqueue(c, { kind: "imports.dups", key: "imports.dups", delay: 20 }), "找重複的影片");
     return out;
   } catch (e) {

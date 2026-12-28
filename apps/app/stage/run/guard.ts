@@ -2,7 +2,7 @@
  * 正在看的這一支現在怎樣：動了沒、是不是自己按了暫停、要不要請人點一下、是不是正在抓整批新的。
  * 每 0.3 秒看一次，沒有自己動起來就幫它（什麼時候該幫，在 player/watch.ts）；中間的圓鈕照這裡的狀況畫。
  */
-import { now } from "./env.ts";
+import { IOS, now } from "./env.ts";
 import type { Note } from "./note.ts";
 import type { Player } from "./player/types.ts";
 import { autoplayDenied, type Dog, look, newDog, progress } from "./player/watch.ts";
@@ -14,6 +14,9 @@ import { autoplayDenied, type Dog, look, newDog, progress } from "./player/watch
 const ICON_MS = 3900;
 /** 換過去多久還沒動才出現瓢蟲：一下子就好的只看到封面，不要閃一隻出來。 */
 const BUG_MS = 1000;
+
+/** 這麼快又按一次「停、播」＝他覺得不對勁。 */
+const TWICE_MS = 6000;
 
 export type Guard = {
   /** 使用者自己按了暫停。 */
@@ -29,6 +32,11 @@ export type Guard = {
   fresh(): void;
   /** 同一支接著播：從別的地方回來、暫停後繼續。 */
   again(back: boolean): void;
+  /**
+   * 他按了繼續播。同一支很快地連按兩次「停、播」，就把 YouTube 整個重新載、從同一秒接著播：
+   * 安卓偶爾會有聲音、秒數也在走，畫面卻是黑的（杜杜龍 2026-12-28 錄到）；那是 YouTube 裡面的事，我們看不到，只能靠他按。
+   */
+  replay(p: Player | null): void;
   /** 影片往前走了。 */
   moved(): void;
   /** YouTube 自己的圖示要冒出來了（或沒有）。 */
@@ -51,6 +59,7 @@ export type GuardHost = {
 export function guard(nt: Note, h: GuardHost): Guard {
   let since = now();
   let coverTo = 0;
+  let last = { id: "", at: 0 };
   const g: Guard = {
     paused: false,
     asking: false,
@@ -66,6 +75,13 @@ export function guard(nt: Note, h: GuardHost): Guard {
     again(back) {
       g.paused = g.asking = false;
       g.dog = newDog(now(), back);
+    },
+    replay(p) {
+      p?.play();
+      const id = p?.reel?.id ?? "";
+      const twice = id === last.id && now() - last.at < TWICE_MS;
+      last = { id: twice ? "" : id, at: now() };
+      if (twice && id && p?.kind === "yt" && !IOS) p.rebuild();
     },
     moved: () => progress(g.dog, now()),
     cover: (on) => void (coverTo = on ? now() + ICON_MS : 0),

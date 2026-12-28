@@ -39,6 +39,16 @@ test("還不知道要加進哪張卡時，照伺服器說的「已經有了」�
   assert.equal(toAdd(plan, null).length, 1);
   assert.equal(toAdd({ ...plan, rule: { ...plan.rule, only: ["第 9"] } }, null).length, 0);
 });
+test("檔案類型一定存成清單：再讀一次多出來的圖片不會自己加", () => {
+  const f = (n: number, what: FoundItem["what"]) => item(n, { ref: `drive:f${n}`, media: null, what });
+  const found = list([f(1, "ppt"), f(2, "pdf")], "drive");
+  const plan = planOf(found);
+  assert.deepEqual(plan.rule.types, ["ppt", "pdf"]);
+  const again = reread(plan, { ...found, items: [...found.items, f(3, "image"), f(4, "pdf")] });
+  assert.deepEqual(toAdd(again, null).map((x) => x.ref), ["drive:f1", "drive:f2", "drive:f4"]);
+  assert.deepEqual(reread(planOf({ ...found, items: [] }), found).rule.types, ["ppt", "pdf"], "第一次什麼都沒讀到：照再讀到的");
+  assert.deepEqual(planOf(list([item(1)])).rule.types, [], "影片清單沒有檔案類型");
+});
 test("雲端資料夾：整個資料夾不要的記在規則裡、單獨不要的檔案記在這一次；再讀一次，選好的照舊", () => {
   const at = (n: number, ...path: string[]) => item(n, { at: path });
   const found = { ...list([at(1, "."), at(2, "dirAAAAA"), at(3, "dirAAAAA")], "drive"), dirs: [] };
