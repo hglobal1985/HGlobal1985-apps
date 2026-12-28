@@ -85,6 +85,9 @@ export function shapeOf(r: Room, titles: readonly string[]): Shape {
 /** 第一個畫面的封面最高到寬的幾倍（再高就裁掉太多）。 */
 const STAND = 0.82;
 
+/** 棋盤交錯：上下左右相鄰的兩格一定不同（0、1）。照排在第幾格算，換順序、平板多排幾張都不會亂。 */
+export const checker = (row: number, col: number): number => (row + col) % 2;
+
 /** 沒有封面的那一區是一張寬卡。 */
 export const wideCard = (s: Shape): number => Math.max(76, s.cell.note + s.cell.size * 1.3 + 36);
 export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;

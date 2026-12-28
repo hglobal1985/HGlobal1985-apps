@@ -13,9 +13,9 @@ import { Text } from "../ui/text.tsx";
 import { TextCover } from "../ui/text-cover.tsx";
 
 /** 標誌：四周留白，整個放得進去。底色照後台設的（有的標誌是白字）；沒設就是白底，深色模式另外設了才換。 */
-function LogoFace({ pic, w }: { pic: Pic; w: number }) {
+function LogoFace({ pic, w, night }: { pic: Pic; w: number; night?: string }) {
   const { c, dark } = useTheme();
-  const back = (dark && pic.logo?.dark) || pic.logo?.color || c.textOnAccent;
+  const back = (dark && (night || pic.logo?.dark)) || pic.logo?.color || c.textOnAccent;
   return (
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, paddingVertical: "5%", paddingHorizontal: "11%", backgroundColor: back }}>
       <View style={{ flex: 1 }}>
@@ -36,6 +36,8 @@ export type CoverProps = {
   eager?: boolean;
   /** 圖是標誌：整個放進框裡（圖自己帶著 logo 的不用再寫）。 */
   logo?: boolean;
+  /** 標誌在深色畫面固定用這個底色（不給就照後台設的）。 */
+  logoNight?: string;
   /** 右上角的日期標；over＝已經結束（灰色）。 */
   when?: { label: string; over: boolean } | null;
   /** 右下角：時間、幾個教材。 */
@@ -50,7 +52,7 @@ export type CoverProps = {
   doneMark?: Ribbon;
   children?: ReactNode;
 };
-export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
+export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logoNight, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
   const { c } = useTheme();
   const small = w < 190;
   const front = useFront("ribbons")?.done ?? RIBBONS.done;
@@ -58,7 +60,7 @@ export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, when
   const done = progress >= 0.98;
   const face = pic && (logo || pic.logo) ? pic : null;
   return (
-    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} />}>
+    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} night={logoNight} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} />}>
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>
