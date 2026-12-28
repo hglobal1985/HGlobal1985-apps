@@ -92,11 +92,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   });
   const ct = curtain(dk, () => pl);
   const mid = $(".bg", root)!;
-  /** 播放器、中間的圓鈕、靜音提示：照現在的頁碼和影片比例重新擺好。 */
+  /** 播放器、中間的圓鈕照現在的頁碼和影片比例重新擺好；靜音提示只換頁，高度一律照橫式影片。 */
   const place = () => {
     pl.place();
     const r = reelAt(dk.at());
-    for (const el of [mid, $(".um", root)!]) frame(el, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
+    frame(mid, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778); frame($(".um", root)!, dk.slot(dk.at()), 1.7778);
   };
   const g = guard(nt, {
     on: () => live() && !!reelAt(dk.at()),

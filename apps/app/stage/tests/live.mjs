@@ -48,12 +48,15 @@ await check("靜音提示不和中央的播放、暫停鈕疊在一起：大小�
     const p = await go("/?first=h1", { w, h });
     await p.playing();
     await p.until(() => !document.querySelector(".um").hidden);
+    const tops = {};
     for (let n = 0; n < 4; n++) {
       for (const tx of [1, 2.2]) {
         await p.evaluate((x) => document.documentElement.style.setProperty("--tx", x), tx);
         await wait(250);
         const g = await p.evaluate(gap);
         const r = await p.evaluate(() => document.querySelector(".um").getBoundingClientRect().toJSON());
+        tops[tx] ??= r.top;
+        ok(Math.abs(r.top - tops[tx]) <= 1, `${w}x${h} 字 ${tx} 倍第 ${n + 1} 支：提示高度跑掉 ${Math.round(tops[tx])} → ${Math.round(r.top)}`);
         ok(g >= 10 && r.left >= 0 && r.right <= w && r.top >= 0, `${w}x${h} 字 ${tx} 倍第 ${n + 1} 支：相隔 ${g}，位置 ${Math.round(r.left)}～${Math.round(r.right)}／${Math.round(r.top)}`);
       }
       await p.keyboard.press("ArrowDown");
