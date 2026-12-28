@@ -115,7 +115,9 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
         });
         feed.cursor = null;
       }
-      return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0, fest }), assets, "page", viewer?.id);
+      const page = reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0, fest });
+      // 考試考的是「有聲音」的時候順不順（比較難）；EXAM_QUIET=1 改考平常的靜音。
+      return packed(u.searchParams.has("exam") && !process.env.EXAM_QUIET ? page.replace(/("hg":\s*\{)/, '$1"loud":true,') : page, assets, "page", viewer?.id);
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });

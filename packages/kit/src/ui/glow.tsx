@@ -3,11 +3,14 @@ import { setBrightnessAsync, restoreSystemBrightnessAsync, getBrightnessAsync } 
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
-export function Glow() {
+export function useBright(): void {
   useEffect(() => {
     const was = getBrightnessAsync().catch(() => null);
     void was.then(() => setBrightnessAsync(1)).catch(() => undefined);
     return () => void was.then((x) => (Platform.OS === "android" ? restoreSystemBrightnessAsync() : x === null ? undefined : setBrightnessAsync(x))).catch(() => undefined);
   }, []);
+}
+export function Glow() {
+  useBright();
   return null;
 }

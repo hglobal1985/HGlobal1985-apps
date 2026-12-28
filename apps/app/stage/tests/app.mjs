@@ -44,7 +44,7 @@ await check("換分頁：按下去就不見、不播；回來從同一秒接著�
   await press(p, "reels");
   ok(await p.playing(2000), "回來沒有播");
   const c = await st(p);
-  ok(c.id === a.id && c.sec >= a.sec && !c.muted, `回來不是接著看 ${JSON.stringify(c)}`);
+  ok(c.id === a.id && c.sec >= a.sec && c.muted, `回來不是接著看 ${JSON.stringify(c)}`);
   return p;
 });
 await check("再按一次短影音：重新推薦", async (ok, go) => {
@@ -71,7 +71,7 @@ await check("看完整版再按上一頁：回到同一支", async (ok, go) => {
   ok((await st(p)).id === a.id, "回來不是同一支");
   return p;
 });
-await check("先開在首頁：短影音先準備好、不先載影片；按過去就有畫面、有聲音", async (ok, go) => {
+await check("先開在首頁：短影音先準備好、不先載影片；按過去就有畫面、先是靜音", async (ok, go) => {
   const p = await go("/home");
   ok(await p.until(() => window.__stage, 15_000), "沒有先準備");
   ok(await p.evaluate(() => document.getElementById("stage").hidden && document.querySelectorAll(".pg").length === 3 && !document.querySelector("#stage video, #stage iframe")), "還沒進去就載了影片");
@@ -83,7 +83,7 @@ await check("先開在首頁：短影音先準備好、不先載影片；按過�
   }));
   ok(t < 200, `按下去 ${Math.round(t)} 毫秒才有畫面`);
   ok(await p.playing(4000), "沒有播");
-  ok(!(await st(p)).muted, "按了才進來的，應該直接有聲音");
+  ok((await st(p)).muted, "每次進來都要先是靜音");
   return p;
 });
 await check("最上面多一條提示（沒有網路）：短影音往下讓，不會蓋住它", async (ok, go) => {

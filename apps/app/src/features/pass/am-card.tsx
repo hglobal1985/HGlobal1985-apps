@@ -1,38 +1,62 @@
 /** 通行證上的 Am-Card（杜杜龍 2026-12-28）：還沒上傳就在條碼那一格大大地提醒（每次進來都看得到），下面是操作教學和下載連結。訪客（無安麗會員）完全不會出現。 */
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Img, pickFiles, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CropSheet, flashText, Img, ListRow, type Picked, pickFiles, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { AM_CARD_APP, type AmCard, amCardWhy } from "@shared/am-card.ts";
-import { readQr } from "./read-qr";
+import { cutQr, findQr } from "./read-qr";
 
 export const AM_CARD = "/members/am-card";
 type Saved = AmCard & { undo: UndoInfo };
 const fresh = () => refresh(AM_CARD);
 
-/** 選截圖 → 在手機上認出條碼 → 存起來。截圖本身不上傳。 */
-function useUpload(): { busy: boolean; pick: () => void } {
+const FAILED = "這張圖讀不出來，請換一張截圖";
+/** 選截圖 → 在手機上找到條碼在哪裡 → 那一塊原封不動裁下來存。找不到就請他自己框。整張截圖不會上傳。 */
+function useUpload(): { busy: boolean; pick: () => void; sheet: ReactNode } {
   const [busy, setBusy] = useState(false);
+  const [byHand, setByHand] = useState<Picked | null>(null);
+  const save = async (img: string | null) => {
+    if (!img) return void flashText(FAILED, "bad");
+    const { undo } = await api<Saved>("PUT", AM_CARD, { img });
+    await fresh();
+    undoBar(undo, fresh);
+  };
+  const work = async (job: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await job();
+    } catch (e) {
+      flashText(errorText(e), "bad");
+    }
+    setBusy(false);
+  };
   const pick = async () => {
     const [shot] = await pickFiles({ accept: "image/*" });
     if (!shot) return;
-    setBusy(true);
-    try {
-      const text = (await readQr(shot.file)) ?? "";
-      const why = amCardWhy(text);
-      if (why) return void flashText(why, "bad");
-      const { undo } = await api<Saved>("PUT", AM_CARD, { text });
-      await fresh();
-      undoBar(undo, fresh);
-    } catch (e) {
-      flashText(errorText(e), "bad");
-    } finally {
+    await work(async () => {
+      const got = await findQr(shot.file);
+      if (!got) return setByHand(shot);
+      const why = amCardWhy(got.text);
       shot.forget();
-      setBusy(false);
-    }
+      if (why) flashText(why, "bad");
+      else await save(await cutQr(shot.file, got.area));
+    });
   };
-  return { busy, pick: () => void pick() };
+  const close = () => {
+    byHand?.forget();
+    setByHand(null);
+  };
+  const sheet = byHand ? (
+    <CropSheet
+      title="請框出 QR code"
+      uri={byHand.uri}
+      ratio={1}
+      onDone={({ box }) => void work(async () => save(await cutQr(byHand.file, box))).then(close)}
+      onClose={close}
+    />
+  ) : null;
+  return { busy, pick: () => void pick(), sheet };
 }
 const Logo = ({ size }: { size: number }) => (
   <View style={{ width: size, height: size, flexShrink: 0 }}>
@@ -43,7 +67,7 @@ const Logo = ({ size }: { size: number }) => (
 /** 條碼那一格：還沒上傳。 */
 export function AskCard() {
   const { c, sp, sz } = useTheme();
-  const { busy, pick } = useUpload();
+  const { busy, pick, sheet } = useUpload();
   return (
     <View style={{ alignItems: "center", gap: sp(12), padding: sp(18), borderRadius: 16, borderWidth: 2, borderStyle: "dashed", borderColor: c.accent, backgroundColor: c.accentSoft }}>
       <Logo size={sz(64)} />
@@ -54,19 +78,14 @@ export function AskCard() {
         上傳以後，QR code 會自動裁切，顯示在這裡
       </Text>
       <Button fullWidth icon="image-outline" label={busy ? "正在找 QR code" : "上傳截圖"} loading={busy} onPress={pick} />
+      {sheet}
     </View>
   );
 }
 const STEPS = ["打開 Am-Card，用你的直銷商或會員編號登入", "找到你自己的 QR code，讓它完整出現在畫面上，然後截圖", "回到這一頁按「上傳截圖」，選剛剛那一張"];
-/** 操作教學、下載連結；已經上傳過的可以換一張、拿掉。 */
-export function CardHelp({ has }: { has: boolean }) {
+/** 操作教學、下載連結：只有還沒上傳的人看得到（杜杜龍 2026-12-28：上傳以後全部隱藏）。 */
+export function CardHelp() {
   const { c, sp, sz, big } = useTheme();
-  const { busy, pick } = useUpload();
-  const drop = () =>
-    void mutate<AmCard, Saved>(AM_CARD, () => ({ text: null }), () => api<Saved>("DELETE", AM_CARD)).then(
-      (x) => undoBar(x.undo, fresh),
-      (e: unknown) => flashText(errorText(e), "bad"),
-    );
   return (
     <Card gap={12}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
@@ -88,12 +107,6 @@ export function CardHelp({ has }: { has: boolean }) {
           <Text style={{ flex: 1 }}>{s}</Text>
         </View>
       ))}
-      {has ? (
-        <View style={{ flexDirection: big ? "column" : "row", gap: sp(10) }}>
-          <Button variant="secondary" icon="image-outline" label={busy ? "正在找 QR code" : "換一張截圖"} loading={busy} onPress={pick} />
-          <Button variant="ghost" label="拿掉" onPress={drop} />
-        </View>
-      ) : null}
       <Text bold>還沒有 Am-Card？</Text>
       <View style={{ flexDirection: big ? "column" : "row", gap: sp(10) }}>
         <View style={{ flex: big ? undefined : 1 }}>
@@ -104,5 +117,21 @@ export function CardHelp({ has }: { has: boolean }) {
         </View>
       </View>
     </Card>
+  );
+}
+/** 上傳過的人：換一張、拿掉。 */
+export function CardRows() {
+  const { busy, pick, sheet } = useUpload();
+  const drop = () =>
+    void mutate<AmCard, Saved>(AM_CARD, () => ({ img: null }), () => api<Saved>("DELETE", AM_CARD)).then(
+      (x) => undoBar(x.undo, fresh),
+      (e: unknown) => flashText(errorText(e), "bad"),
+    );
+  return (
+    <>
+      <ListRow title={busy ? "正在找 QR code" : "換一張 QR code"} subtitle="重新選一張截圖" icon="image-outline" onPress={pick} />
+      <ListRow title="拿掉 QR code" subtitle="拿掉以後這裡就不顯示" icon="trash-outline" onPress={drop} />
+      {sheet}
+    </>
   );
 }

@@ -5,7 +5,7 @@ import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
 import { Avatar } from "../../ui/avatar.tsx";
 import { Icon } from "../../ui/icon";
-import { QrCode } from "../../ui/qr-code.tsx";
+import { QrCode, QrPhoto } from "../../ui/qr-code.tsx";
 import { RankBadge } from "../../ui/rank-badge.tsx";
 import { Text } from "../../ui/text.tsx";
 import type { PassProps } from "../types.ts";
@@ -14,9 +14,9 @@ export default function Pass(p: PassProps) {
   return <PassView {...p} />;
 }
 /** 別款佈景的裝飾：head 抬頭後面的畫、line 抬頭下面那一條。 */
-export function PassView({ head, line, title, name, avatar, rankName, badge, center, system, kindLabel, code, ask, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
+export function PassView({ head, line, title, name, avatar, rankName, badge, center, system, kindLabel, code, photo, ask, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
   const { c, sp, sz } = useTheme();
-  const qr = Math.min(sz(208), 300);
+  const qr = Math.min(sz(photo ? 240 : 208), 300);
   return (
     <View style={{ borderRadius: 22, overflow: "hidden", backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, boxShadow: shadow.card }}>
       <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(12), flexDirection: "row", alignItems: "center", gap: sp(10), overflow: "hidden" }}>
@@ -48,8 +48,8 @@ export function PassView({ head, line, title, name, avatar, rankName, badge, cen
           </View>
           <RankBadge badge={badge} width={sz(56)} label={rankName ?? undefined} />
         </View>
-        <View style={{ alignItems: ask && !code ? "stretch" : "center", gap: sp(6) }}>
-          {code ? <QrCode text={code} size={qr} /> : ask ? ask : <View style={{ width: qr, height: qr, borderRadius: 14, backgroundColor: c.surfaceMuted }} />}
+        <View style={{ alignItems: ask ? "stretch" : "center", gap: sp(6) }}>
+          {photo ? <QrPhoto src={photo} size={qr} /> : code ? <QrCode text={code} size={qr} /> : ask ? ask : <View style={{ width: qr, height: qr, borderRadius: 14, backgroundColor: c.surfaceMuted }} />}
           {no && !ask ? (
             <Text bold style={{ letterSpacing: 1.5 }}>
               {no}

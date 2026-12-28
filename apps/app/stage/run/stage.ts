@@ -194,7 +194,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     pl.now()?.seek(sec);
     if (g.paused) resume();
   });
-  const snd = sound(root, { each: pl.each, now: pl.now, paint: () => (showSound(), g.center()) });
+  const snd = sound(root, { loud: !!boot.loud, each: pl.each, now: pl.now, paint: () => (showSound(), g.center()) });
   const tk = talk(root, () => dk.page(dk.at()), () => pl.now()?.box ?? null, () => {
     bt.sound(snd.muted());
     bt.mini();
@@ -444,11 +444,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: shown && !g.paused && !g.asking && g.dog.moved, reel: reelAt(dk.at()), sec: (reelAt(dk.at())?.start ?? 0) + (pl.now()?.sec() ?? 0) }),
     show() {
       if (shown) return;
+      if (!behind) snd.renew(); // 自己打開「離開以後聲音繼續播」的，回來不切斷
       shown = true;
       behind = false;
       root.hidden = false;
       cls(root, "bk", false);
-      snd.renew();
       if (!opened) return open();
       aw.wake(), setTimeout(prepare, 600);
     },

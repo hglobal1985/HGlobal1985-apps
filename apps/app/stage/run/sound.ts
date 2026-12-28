@@ -3,16 +3,16 @@
  * 瀏覽器規定「碰過螢幕」才准出聲。碰到的那一刻就向每一個播放器都要好許可，順便打開聲音；那一下不可以又當成暫停。
  * iPhone、iPad 更嚴：每一個播放器各自要許可，而且只有「點一下」算，滑的不算（2026-12-27 在真的 iPad 上，四次突然變靜音都是
  * 點過以後才新開的播放器）。所以播放器要在他點以前就開好（pool.ts），沒拿到許可的不拿來播。
- * 每次進來預設有聲音；自己按的靜音只在這一次有效，下次進短影音又是有聲音（杜杜龍 2026-12-22）。
+ * 每一次進短影音都先是靜音（杜杜龍 2026-12-28，取代 2026-12-22 的「預設有聲音」）：按了右上角的喇叭才有聲音，這一次裡往下滑都有；換到別頁再進來又是靜音。
  */
-import { IOS, now, standalone, touched, touching } from "./env.ts";
+import { IOS, now, standalone, touching } from "./env.ts";
 import type { Player } from "./player/types.ts";
 
 export type Sound = {
   muted(): boolean;
   /** 想要聲音（可能還沒被准許）。 */
   want(): boolean;
-  /** 剛剛那一下就是「第一次碰到、打開聲音」。 */
+  /** 剛剛那一下就是「第一次碰到、打開聲音」（一開始就想要聲音的才有）。 */
   fresh(): boolean;
   set(muted: boolean, byHand: boolean): void;
   /** 換到這一支：要不要有聲音告訴它。 */
@@ -21,11 +21,11 @@ export type Sound = {
   sure(): boolean;
   /** 瀏覽器不准有聲音，播放器已經自己改成靜音了。 */
   refused(): void;
-  /** 從別的分頁回到短影音：回到預設有聲音。 */
+  /** 從別的分頁回到短影音：回到靜音。 */
   renew(): void;
 };
-export function sound(root: HTMLElement, h: { each(f: (p: Player) => void): void; now(): Player | null; paint(): void }): Sound {
-  let want = true;
+export function sound(root: HTMLElement, h: { /** 一開始就想要聲音（只有順不順的考試用）。 */ loud: boolean; each(f: (p: Player) => void): void; now(): Player | null; paint(): void }): Sound {
+  let want = h.loud;
   let allowed = !IOS && standalone();
   let muted = !(want && allowed);
   let at = -1e9;
@@ -55,10 +55,8 @@ export function sound(root: HTMLElement, h: { each(f: (p: Player) => void): void
       h.paint();
     },
     renew() {
-      want = true;
-      // 剛剛按了分頁進來的：這一下就算「碰過」，直接有聲音，不用再點一次。
-      allowed ||= touching() || (!IOS && touched());
-      if (allowed && muted) s.set(false, false);
+      want = h.loud;
+      if (!want && !muted) s.set(true, false);
     },
   };
   let x = 0;

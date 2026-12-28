@@ -14,13 +14,13 @@ await check("第一支：一打開就在播、是靜音、下一頁也畫好了"
   const s = await p.st();
   ok(s.muted && s.i === 0, `狀態不對 ${JSON.stringify(s)}`);
   ok(await p.until(() => document.querySelectorAll(".pg").length >= 3), "後面兩頁沒畫");
-  ok(s.note.includes("點一下開聲音") || (await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"))), "沒提示點一下開聲音");
+  ok(!s.note.includes("點一下開聲音"), "平常就是靜音，不用請他點");
   return p;
 });
-await check("點一下：第一次開聲音不暫停，第二次暫停，第三次繼續", async (ok, go) => {
+await check("按喇叭：開聲音不暫停；點畫面：第一次暫停，第二次繼續", async (ok, go) => {
   const p = await go();
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(500);
   let s = await p.st();
   ok(!s.muted && !s.paused, `第一下應該開聲音而且繼續播 ${JSON.stringify(s)}`);
@@ -37,7 +37,7 @@ await check("點一下：第一次開聲音不暫停，第二次暫停，第三�
 await check("連點兩下按讚，不會暫停；再按右邊的讚收回", async (ok, go) => {
   const p = await go();
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(900);
   const n = () => p.evaluate(() => ({ on: document.querySelector(".cu [data-a=like]").classList.contains("on"), liked: window.__stage.state().reel.liked }));
   await p.tap(180, 320, 30);
@@ -54,7 +54,7 @@ await check("連點兩下按讚，不會暫停；再按右邊的讚收回", asyn
 await check("長按 2 倍速，放開恢復", async (ok, go) => {
   const p = await go();
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(900);
   const t = p.tap(150, 320, 900);
   await wait(650);
@@ -138,18 +138,18 @@ await check("字幕：預設顯示、可以關、下次記得", async (ok, go) =
   const p = await go("/?first=m2");
   await p.playing();
   ok(await p.until(() => document.querySelector(".cu .cp").textContent.length > 2, 4000), "沒有出現字幕");
-  await p.tap();
+  await p.loud();
   await wait(800);
   await p.evaluate(() => document.querySelector("[data-a=cc]").click());
   await wait(400);
   ok(await p.evaluate(() => document.querySelector(".cu .cp").textContent === ""), "關掉後還在");
-  ok(await p.evaluate(() => localStorage.getItem("reels_cc_on") === "0"), "沒有記住");
+  ok(await p.evaluate(() => localStorage.getItem("hg_reels_cc") === "0"), "沒有記住");
   return p;
 });
 await check("App 還沒好就按留言：先記著，接手後馬上打開；之後的動作直接交給它", async (ok, go) => {
   const p = await go();
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(800);
   await p.evaluate(() => document.querySelector(".cu [data-a=comments]").click());
   await wait(100);
@@ -212,12 +212,11 @@ await check("斷網說清楚，連回來就收掉", async (ok, go) => {
   ok(!(await p.st()).note.includes("沒有連上網路"), "連回來還留著");
   return p;
 });
-await check("離開再回來：停住、從同一秒接著播、回到有聲音", async (ok, go) => {
+await check("離開再回來：停住、從同一秒接著播、回到靜音", async (ok, go) => {
   const p = await go();
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(1200);
-  await p.evaluate(() => document.querySelector(".tp .vo").click());
   await p.evaluate(() => window.__stage.hide());
   const a = (await p.st()).sec;
   await wait(600);
@@ -227,14 +226,14 @@ await check("離開再回來：停住、從同一秒接著播、回到有聲音"
   await wait(600);
   const c = await p.st();
   ok(!c.paused && c.sec > b.sec && c.sec < b.sec + 1.5, `沒有接著播 ${b.sec} → ${c.sec}`);
-  ok(!c.muted, "回來沒有回到有聲音");
+  ok(c.muted, "每次進來都要先是靜音");
   return p;
 });
 await check("離開後繼續播聲音（自己打開的）", async (ok, go) => {
   const p = await go();
   await p.evaluate(() => localStorage.setItem("hg_reels_bg_audio", "1"));
   await p.playing();
-  await p.tap();
+  await p.loud();
   await wait(600);
   await p.evaluate(() => window.__stage.hide());
   await wait(500);
