@@ -2,7 +2,8 @@
 import type { AskTalk, Card } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
-import { allOf, nameFor, rosterId } from "../people/who.ts";
+import { allOf, rosterId, saysOf } from "../people/who.ts";
+import { ranksOf } from "../../kernel/org.ts";
 import type { Row } from "./board.ts";
 
 const MOST = 100;
@@ -18,9 +19,10 @@ export async function askTalks(c: Ctx, me: string): Promise<AskTalk[]> {
     const who = allOf(cat, r.target_id)[0];
     if (who && !seen.has(who.id)) seen.set(who.id, { r, who });
   }
-  const cards = await c.roster.cards([...seen.values()].map((x) => rosterId(x.who))).catch(() => new Map<string, Card>());
+  const [cards, ranks] = await Promise.all([c.roster.cards([...seen.values()].map((x) => rosterId(x.who))).catch(() => new Map<string, Card>()), ranksOf(c).catch(() => [])]);
   return [...seen.values()].map(({ r, who }) => {
     const card = cards.get(rosterId(who));
-    return { id: who.id, face: { id: card?.id ?? who.id, name: nameFor(card ?? null, who), avatar: card?.avatar ?? null }, text: (r.state === "done" ? r.answer : r.question).replace(/\s+/g, " ").slice(0, 80), at: r.at, ...(card?.founder ? { first: true as const } : {}) };
+    const says = saysOf(card, who, ranks);
+    return { id: who.id, face: { id: card?.id ?? who.id, name: says.name, avatar: card?.avatar ?? null }, ...(says.rankName ? { rank: says.rankName } : {}), text: (r.state === "done" ? r.answer : r.question).replace(/\s+/g, " ").slice(0, 80), at: r.at, ...(card?.founder ? { first: true as const } : {}) };
   });
 }

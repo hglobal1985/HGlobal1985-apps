@@ -59,5 +59,5 @@ export async function askAll(c: Ctx, mine: readonly AskTalk[]): Promise<AskTalk[
   const [stars, g, ready, how] = await Promise.all([starsOf(c), c.gate(), readySet(c), howOf(c)]);
   const had = new Set(mine.map((x) => x.id));
   const more = stars.filter(({ all }) => !all.some((x) => had.has(x.id) || x.askOff) && saidAloud(g, ready, all, how).open.length > 0);
-  return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, text: "", at: "", ...(card?.founder ? { first: true as const } : {}) }))];
+  return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, ...(says.rankName ? { rank: says.rankName } : {}), text: "", at: "", ...(card?.founder ? { first: true as const } : {}) }))];
 }

@@ -103,7 +103,8 @@ export type BankItem = {
 export const ANSWER_MAX = 2000;
 
 /** 聊天清單上的一列：我和「AI 某某」問過的（杜杜龍 2026-12-27）。text＝最後一次的回答，還沒好就是問題。 */
-export type AskTalk = { id: string; face: AskFace; text: string; at: string } & AskRank;
+/** rank＝他的獎銜（沒有就不帶），名單上寫在名字後面（杜杜龍 2026-12-28）。 */
+export type AskTalk = { id: string; face: AskFace; rank?: string; text: string; at: string } & AskRank;
 /** 「問 AI」的名單怎麼排會用到的兩件事。first＝寰宇系統創辦人；pin＝我釘選的時間（沒釘就沒有）。 */
 export type AskRank = { first?: true; pin?: string };
 /** 「問 AI」的名單最多釘選幾位（杜杜龍 2026-12-28），和聊天的釘選分開算。 */
