@@ -6,9 +6,11 @@ import { fitBlock } from "../src/ui/fit-line.ts";
 
 test("日期標：倒數、明天、今天、進行中、已結束；沒有日期不標", () => {
   const t = "2026-12-25";
-  assert.equal(whenTag("2027-01-10", null, t)?.label, "倒數 16 天");
-  assert.equal(whenTag("2026-12-26", "2026-12-28", t)?.label, "明天");
-  assert.equal(whenTag("2026-12-25", null, t)?.label, "今天");
+  assert.equal(whenTag("2027-01-10", null, t), null, "倒數預設關著（杜杜龍 2026-12-28）");
+  const on = cleanRibbons({ soon: { on: true } });
+  assert.equal(whenTag("2027-01-10", null, t, on)?.label, "倒數 16 天");
+  assert.equal(whenTag("2026-12-26", "2026-12-28", t, on)?.label, "明天");
+  assert.equal(whenTag("2026-12-25", null, t, on)?.label, "今天");
   // 「進行中」「已結束」平常不標，後台打開才標；字也可以改。
   assert.equal(whenTag("2026-12-20", "2026-12-25", t), null);
   assert.equal(whenTag("2026-12-20", null, t), null);
