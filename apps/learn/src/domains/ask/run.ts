@@ -181,7 +181,7 @@ export async function undoDrop(c: Ctx, r: Row): Promise<void> {
     r.id, r.kind, r.target_id, r.member_id, r.follows, r.question, r.state, r.answer, r.cites_json, r.uses_json, r.more, r.why, r.at, r.done_at, r.bank_id ?? null, r.how ?? "",
   );
 }
-/** PUT /ask/person/:id/off {off}：講師本人不想被問，自己關掉；關掉以後大家問過的也收起來。 */
+/** PUT /ask/person/:id/off {off}：講師本人不想被問，自己關掉；關掉以後誰都不能問，自己問過的在聊天裡照樣看得到。 */
 export async function setOff(c: Ctx): Promise<{ off: boolean }> {
   const t = await targetOf(c, "person");
   if (!t.own) return fail(403, "forbidden", "只有本人可以關掉");

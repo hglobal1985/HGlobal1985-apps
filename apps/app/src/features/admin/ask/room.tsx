@@ -7,9 +7,8 @@ import { Cols } from "../setting/cols.tsx";
 import { useAi } from "./answers.tsx";
 import { AskScreen } from "./part.tsx";
 
-type Key = "hot" | "addon" | "course" | "listen" | "keep" | "vote" | "quoteLocked";
+type Key = "addon" | "course" | "listen" | "keep" | "vote" | "quoteLocked";
 const TOOLS: { key: Key; label: string; sub?: string }[] = [
-  { key: "hot", label: "熱門問題", sub: "最多人問的三題放最上面" },
   { key: "addon", label: "講師本人補充", sub: "本人可以在 AI 的回答下面補一句" },
   { key: "course", label: "推薦看完整課程", sub: "回答下面放出處那一堂的連結" },
   { key: "listen", label: "聽回答", sub: "用手機自己的聲音唸出來，不花錢" },

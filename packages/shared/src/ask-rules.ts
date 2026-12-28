@@ -24,8 +24,6 @@ export type AskRules = {
   spentOk: boolean;
   /** 問的問題被別人用滿 GIFT_AT 次，多送他一次。 */
   gift: boolean;
-  /** 聊天室裡的附加功能。 */
-  hot: boolean;
   addon: boolean;
   course: boolean;
   listen: boolean;
@@ -65,7 +63,7 @@ export const ASK_RULES: AskRules = {
   on: true, offWhy: "「問 AI」暫停中，請稍後再回來",
   all: true, reuse: true, reuseCourse: true, typo: false,
   chargeHit: false, chargeNew: true, spentOk: true, gift: false,
-  hot: true, addon: true, course: true, listen: true, keep: true, vote: true, quoteLocked: false,
+  addon: true, course: true, listen: true, keep: true, vote: true, quoteLocked: false,
   showLeft: true, showFree: true,
   says: {
     hit: "此問題先前已有夥伴提問，本次優惠，不扣次數。今日尚可提問【次數】次。",

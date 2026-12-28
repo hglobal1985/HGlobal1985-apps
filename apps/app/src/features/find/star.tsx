@@ -44,13 +44,13 @@ export function Jobs({ list, room, size, center }: { list: readonly string[]; ro
     </Text>
   );
 }
-/** 大頭照下面的「問 AI ○○」：打開和聊天室一樣的視窗，看得到大家問過的（杜杜龍 2026-12-27）；沒有逐字稿的是灰色，下面寫原因。ask 還沒讀到時先佔好位置，下面的清單才不會跳。 */
+/** 大頭照下面的「問 AI ○○」：打開的就是聊天裡的那一個視窗（杜杜龍 2026-12-28）；沒有逐字稿的是灰色，下面寫原因。ask 還沒讀到時先佔好位置，下面的清單才不會跳。 */
 export function AskStar({ name, ask, wait }: { name: string; ask: StarAsk | null; wait: boolean }) {
   const { sp } = useTheme();
   if (!ask && !wait) return null;
   return (
     <View style={{ gap: sp(4) }}>
-      <Button fullWidth variant="secondary" icon="ph-sparkle-fill" label={`問 AI ${name}`} disabled={!ask || !!ask.why} href={ask && !ask.why ? askRoom(ask.id, true) : undefined} />
+      <Button fullWidth variant="secondary" icon="ph-sparkle-fill" label={`問 AI ${name}`} disabled={!ask || !!ask.why} href={ask && !ask.why ? askRoom(ask.id) : undefined} />
       {ask?.why ? (
         <Text variant="callout" tone="muted" center>
           {ask.why}

@@ -27,7 +27,7 @@ function useTools({ at, row, board }: Props) {
   const bank = row.bank;
   const add = t.addon && at.kind === "person" ? (bank?.add ?? "") : "";
   const mine = (act: () => void) => () => (state === "member" ? act() : askLogin("登入以後就可以用", "收藏、按讚，都會記在你的帳號裡。"));
-  const link = at.kind === "person" ? askRoom(at.id, true) : row.cites[0]?.path;
+  const link = at.kind === "person" ? askRoom(at.id) : row.cites[0]?.path;
   if (!row.fixed) {
     if (t.vote && bank) keys.push({ key: "good", icon: bank.vote ? "ph-thumbs-up-fill" : "ph-thumbs-up", label: "讚", say: "這個回答有幫助", on: bank.vote === true, onPress: mine(() => void voteRow(path, row, bank.vote ? null : true)) });
     if (t.listen) keys.push({ key: "read", icon: reading ? "stop" : "volume-high-outline", label: reading ? "停止" : "朗讀", on: reading, off: !canRead(), onPress: () => (!canRead() ? flashText("這支手機不能唸出來", "plain") : reading ? stopReading() : readAloud(row.id, row.answer)) });
