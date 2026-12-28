@@ -5,7 +5,7 @@ import { api, useApi, useMore, withQuery } from "@kit/data";
 import { Cover, TileLine } from "@kit/content";
 import { mix, radius, shadow, useTheme } from "@kit/theme";
 import { Button, EmptyState, ErrorView, Icon, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows, Text } from "@kit/ui";
-import { fitBlock } from "@kit/ui/fit-line.ts";
+import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import { useSession } from "@kit/session";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import { isTileKind, type Tile } from "@shared/walk/tile.ts";
@@ -14,7 +14,7 @@ import { AllButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
 import { focusBack, focusIn, growIn, shrinkOut } from "./grow";
 import type { Opened } from "./memory.ts";
-import type { Shape } from "./menu-shape.ts";
+import { brandLines, type Shape } from "./menu-shape.ts";
 import { AskStar, Jobs, StarFace } from "./star.tsx";
 
 type Props = {
@@ -60,7 +60,10 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const say = (d?.say ?? []).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・");
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
-  const size = fitBlock(title, wide ? inner - w - 16 : inner, fs(20) * 1.25 * (big ? 3 : 2), fs(20), 15);
+  // 安麗品牌：中文一行、英文一行，字級照比較長的那一行算。
+  const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
+  const room = wide ? inner - w - 16 : inner;
+  const size = two ? Math.min(...two.map((line) => fitLine(line, room, fs(20), 12))) : fitBlock(title, room, fs(20) * 1.25 * (big ? 3 : 2), fs(20), 15);
   const soft = mix(c.background, ink, 0.16);
   const side = Math.min(sz(118), Math.max(84, inner * 0.36));
   const list = isTileKind(at.kind) ? { kind: at.kind, id: at.id } : null;
@@ -94,7 +97,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0, gap: sp(6) }, gone]}>
               <Text fixed bold role="heading" aria-level={2} style={{ fontSize: size, lineHeight: size * 1.25 }}>
-                {title}
+                {two ? two.join("\n") : title}
               </Text>
               {who ? <Jobs list={who.jobs} room={inner - w - 18} size={fs(16)} /> : null}
               {say ? (

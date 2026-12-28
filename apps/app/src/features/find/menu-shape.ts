@@ -93,8 +93,15 @@ export const wideCard = (s: Shape): number => Math.max(76, s.cell.note + s.cell.
 export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;
 /** 名稱下面有沒有小字：只有寰宇明星的傳統職業。數量、點閱、訂閱一律不寫，只放名稱（杜杜龍 2026-12-28：畫面要清爽）。 */
 export const hasNote = (t: MenuTile): boolean => !!t.who?.jobs.length;
-/** 名稱一行放得下。中心的名稱固定一行（放不下就改短、縮小）。 */
-export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => t.kind === "center" || cell.one(t.title);
+/** 安麗品牌的名稱固定兩行：第一行中文、第二行英文；希望工場、真食力照原樣（杜杜龍 2026-12-28）。不用分的是 null。 */
+export const brandLines = (title: string): [string, string] | null => {
+  const m = /希望工[場廠]|真食力/.test(title) ? null : /^([\u3400-\u9fff]+)\s*([A-Za-z].*)$/.exec(title.trim());
+  return m ? [m[1]!, m[2]!] : null;
+};
+/** 這一格的名稱要分行的話是哪兩行：只有品牌（安麗品牌的格子、檔案下載的品牌分類）。 */
+export const twoLines = (t: Pick<MenuTile, "kind" | "title" | "brand">): [string, string] | null => (t.kind === "brand" || t.brand ? brandLines(t.title) : null);
+/** 名稱一行放得下。中心的名稱固定一行（放不下就改短、縮小）；分成中英兩行的品牌算兩行。 */
+export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => t.kind === "center" || (!twoLines(t) && cell.one(t.title));
 /** 中心名稱一行放不下就拿掉「中心」兩個字（杜杜龍 2026-12-28）。 */
 export const centerName = (cell: Pick<Shape["cell"], "one">, title: string): string => (cell.one(title) ? title : title.replace("中心", "").trim() || title);
 /** 封面和名稱隔幾點。 */

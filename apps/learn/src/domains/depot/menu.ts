@@ -25,7 +25,7 @@ export async function tagTiles(c: Ctx): Promise<MenuTile[]> {
     return pic;
   };
   const tiles = s.tags.list.filter((t) => n.has(t.no)).sort((a, b) => n.get(b.no)! - n.get(a.no)!).map((t): MenuTile => ({
-    kind: "tag", id: String(t.no), path: t.path, title: t.name, pic: t.pic ?? cover(t.no), logo: !!t.pic, tint: t.pic ? t.bg : "", on: null, note: `${n.get(t.no)} 個檔案`,
+    kind: "tag", id: String(t.no), path: t.path, title: t.name, pic: t.pic ?? cover(t.no), logo: !!t.pic, tint: t.pic ? t.bg : "", on: null, note: `${n.get(t.no)} 個檔案`, ...(t.kind === "brand" ? { brand: true as const } : {}),
   }));
   c.mem.keep("depot.menu", { cat: s.cat, tiles } satisfies Kept, KEEP);
   return tiles;

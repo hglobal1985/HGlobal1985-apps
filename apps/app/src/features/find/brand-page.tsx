@@ -12,6 +12,7 @@ import { ROW_KINDS, type BrandPage as Page, type RowKind } from "@shared/walk/fi
 import type { ShortProps } from "@/shell/short.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { FollowButton } from "./follow.tsx";
+import { brandLines } from "./menu-shape.ts";
 
 export default function BrandPage({ id }: ShortProps) {
   const { c, sz } = useTheme();
@@ -41,7 +42,7 @@ export default function BrandPage({ id }: ShortProps) {
             </View>
           ) : null
         }
-        title={d.name}
+        title={brandLines(d.name)?.join("\n") ?? d.name}
         actions={
           <>
             <AddButton what={{ kind: "brand", id: d.id }} title={d.name} />
