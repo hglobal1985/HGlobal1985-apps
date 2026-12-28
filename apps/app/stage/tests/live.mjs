@@ -143,7 +143,7 @@ await check("字幕：預設顯示、可以關、下次記得", async (ok, go) =
   await p.evaluate(() => document.querySelector("[data-a=cc]").click());
   await wait(400);
   ok(await p.evaluate(() => document.querySelector(".cu .cp").textContent === ""), "關掉後還在");
-  ok(await p.evaluate(() => localStorage.getItem("reels_cc_on") === "0"), "沒有記住");
+  ok(await p.evaluate(() => localStorage.getItem("hg_reels_cc") === "0"), "沒有記住");
   return p;
 });
 await check("App 還沒好就按留言：先記著，接手後馬上打開；之後的動作直接交給它", async (ok, go) => {
