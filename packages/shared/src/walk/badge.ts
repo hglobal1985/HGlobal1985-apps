@@ -60,7 +60,7 @@ export const FEATURES = {
   center_page: { label: "逛中心", about: "打開任何一個中心" },
   series_page: { label: "逛系列", about: "打開任何一個系列" },
   subscribe: { label: "訂閱", about: "在中心或系列按訂閱" },
-  list_create: { label: "建立清單", about: "按「加入清單」再新增一份" },
+  list_create: { label: "建立清單", about: "按「收藏」再新增一份" },
   list_add: { label: "加入我的收藏", about: "把喜歡的內容放進清單" },
   list_share: { label: "分享清單", about: "把自己的清單傳給朋友" },
   list_copy: { label: "複製別人的清單", about: "打開朋友的清單，按複製" },

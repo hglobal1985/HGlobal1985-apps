@@ -161,7 +161,7 @@ export type MenuFor = { file: LockerFile; edit: boolean; /** 可以下載的網�
 /** 「⋯」選單裡這一項不能用的原因（灰色、按了說明）；可以用回 undefined。每一項永遠都在，位置不會變來變去。 */
 export function menuWhy(key: string, { file: f, edit, download, member, fixed, desks }: MenuFor): string | undefined {
   const mine = "只有上傳者本人可以用";
-  if (key === "list") return member ? undefined : "登入後才能加進清單";
+  if (key === "list") return member ? undefined : "登入後才能收藏";
   if (key === "transcript") return isMedia(f) || isDoc(f) ? undefined : f.kind === "ganjing" ? "乾淨世界的影片用它自己的字幕，沒有逐字稿" : "只有影片、聲音和文件才有逐字稿";
   if (key === "download") return download ? undefined : f.link !== undefined ? "連結沒有檔案可以下載" : "照片、影片、聲音只有上傳者本人可以下載";
   if (key === "level") return !edit ? mine : fixed ? "寰宇系統創辦人的檔案固定「寰宇白金以上」" : undefined;

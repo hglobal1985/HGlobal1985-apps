@@ -29,7 +29,7 @@ export type ListHead = { id: string; title: string; sub: string; slug: string; /
 /** 可以建立幾份：基本的份數，加上拿到指定徽章多給的。 */
 export type ListQuota = { max: number; used: number; base: number; more: { badge: string; title: string; about: string; add: number; done: boolean }[] };
 export type MyLists = { items: ListHead[]; quota: ListQuota };
-/** 「加入清單」按鈕全站共用：哪個內容在哪幾份清單裡。 */
+/** 「收藏」按鈕全站共用：哪個內容在哪幾份清單裡。 */
 export type ListMarks = { lists: { id: string; title: string; count: number }[]; marks: Record<string, string[]> };
 export type ListItem = { id: string; kind: TileKind; ref: string; note: string; /** null＝已經下架或刪除。 */ tile: Tile | null };
 export type ListPage = {

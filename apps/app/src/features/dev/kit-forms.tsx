@@ -54,7 +54,7 @@ export default function Forms() {
       </FormBlock>
       {open === "list" ? (
         <BottomSheet title="加到哪個清單" subtitle="可以選很多個" onClose={() => setOpen(null)}>
-          <SheetRow title="我的收藏" subtitle="12 支" icon="heart" selected onPress={() => undefined} />
+          <SheetRow title="我的收藏" subtitle="12 支" icon="ph-bookmark-simple-bold" selected onPress={() => undefined} />
           <SheetRow title="上台練習" icon="mic" count={5} onPress={() => undefined} />
           <SheetRow title="別人的清單" icon="lock-closed" why="只有主人可以加" onPress={() => undefined} />
           <SheetRow title="刪除清單" icon="trash" danger onPress={() => undefined} />

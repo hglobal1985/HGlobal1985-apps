@@ -5,7 +5,7 @@ export type Dial = "wFresh" | "wPop" | "wPersonal" | "wKindMix";
 export const DIALS: { key: Dial; label: string; say: (v: ChannelTune) => string }[] = [
   { key: "wFresh", label: "新的", say: (v) => `剛傳上來的在前面；${v.freshHalfDays} 天前的分數剩一半` },
   { key: "wPop", label: "熱門的", say: () => "讚多、看的人多的在前面" },
-  { key: "wPersonal", label: "他喜歡的", say: () => "他按過讚、加進清單、停下來看的那些人和種類" },
+  { key: "wPersonal", label: "他喜歡的", say: () => "他按過讚、收藏、停下來看的那些人和種類" },
   { key: "wKindMix", label: "比較少的種類", say: () => "照片很多、影片很少的時候，影片往前排" },
 ];
 /** 現成的配法：只動那四個大方向，其他的數字不變。 */
@@ -27,7 +27,7 @@ export const MIX: Fine[] = [
 ];
 export const FINE: Fine[] = [
   { key: "wLike", label: "按讚", hint: "算喜歡幾分", min: 0, max: 20, step: 0.5, unit: "分" },
-  { key: "wSave", label: "加進清單", min: 0, max: 20, step: 0.5, unit: "分" },
+  { key: "wSave", label: "收藏", min: 0, max: 20, step: 0.5, unit: "分" },
   { key: "wDwell", label: "停下來看", hint: "看滿就是滿分", min: 0, max: 20, step: 0.5, unit: "分" },
   { key: "wSkip", label: "很快滑過去，扣", min: 0, max: 20, step: 0.5, unit: "分" },
   { key: "dwellSec", label: "停幾秒才算有在看", min: 1, max: 60, unit: "秒" },

@@ -1,4 +1,4 @@
-/** 挑要聽的：正在播的、聽到一半的、最新的、我的清單。點一下馬上聽，按 ＋ 排到後面。 */
+/** 挑要聽的：正在播的、聽到一半的、最新的、我的收藏。點一下馬上聽，按 ＋ 排到後面。 */
 import { View } from "react-native";
 import type { Heard, ListenMore } from "@shared/watch/listen.ts";
 import type { MyLists } from "@shared/walk/list.ts";
@@ -56,14 +56,14 @@ function Watching({ picked }: { picked: (act: () => void) => () => void }) {
   return <Button label="把正在看的改成只聽聲音" sub={info.title} icon="headset-outline" fullWidth onPress={picked(() => void hearCourse(info.course, info.lesson))} />;
 }
 
-/** 我的清單整份拿來聽。 */
+/** 收藏的一份清單整份拿來聽。 */
 function Lists({ picked }: { picked: (act: () => void) => () => void }) {
   const member = useSession().state === "member";
   const { data } = useApi<MyLists>(member ? "/lists" : null);
   const some = (data?.items ?? []).filter((x) => x.count);
   if (!some.length) return null;
   return (
-    <Section title="我的清單" icon="ph-list-plus" count={some.length}>
+    <Section title="我的收藏" icon="ph-bookmark-simple-bold" count={some.length}>
       {some.map((x) => (
         <ListRow key={x.id} title={x.title} subtitle={`${x.count} 個內容，整份從頭聽`} icon="play-circle-outline" onPress={picked(() => void hearFrom({ list: x.id }))} />
       ))}

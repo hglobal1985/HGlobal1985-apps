@@ -68,7 +68,7 @@ export default function Edit({ page: { list, set, showCard, items }, url }: { pa
           )}
         />
       ) : (
-        <EmptyState compact icon="heart" title="這份清單還是空的" body="在課程、教材、系列、中心或食譜按「＋」，就能放進來。" />
+        <EmptyState compact icon="ph-bookmark-simple-bold" title="這份清單還是空的" body="在課程、教材、系列、中心或食譜按「收藏」，就能放進來。" />
       )}
       {open === "cover" && set ? <CoverSheet id={list.id} title={list.title} set={set} now={list.cover} onClose={() => setOpen(null)} /> : null}
       {open === "stats" ? <StatsSheet id={list.id} title={list.title} onClose={() => setOpen(null)} /> : null}

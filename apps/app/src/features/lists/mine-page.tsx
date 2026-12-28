@@ -22,7 +22,7 @@ export default function MyListsPage() {
   return (
     <Screen title="我的收藏" up="/me" width="wide" onRefresh={viewer ? reload : undefined} right={(data?.items.length ?? 0) > 1 ? <TopBarButton icon="swap-vertical" label="調整順序" onPress={() => setOpen("sort")} /> : undefined}>
       {!viewer ? (
-        <LoginPrompt title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="heart" />
+        <LoginPrompt title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple-bold" />
       ) : loading ? (
         <SkeletonRows count={4} picture />
       ) : !data || !q ? (
@@ -36,7 +36,7 @@ export default function MyListsPage() {
               ))}
             </CardGrid>
           ) : (
-            <EmptyState icon="heart" title="還沒有清單" body="在課程、教材、系列、中心或食譜按「＋」，就能放進自己的清單。" />
+            <EmptyState icon="ph-bookmark-simple-bold" title="還沒有清單" body="在課程、教材、系列、中心或食譜按「收藏」，就能放進自己的清單。" />
           )}
           <Button icon="add" label="新增清單" sub={`已用 ${q.used}／${q.max} 份`} why={full ? `份數用完了${q.more.some((m) => !m.done) ? "，拿到下面的徽章就能多幾份" : ""}` : undefined} onPress={() => setOpen("new")} />
           <More q={q} />

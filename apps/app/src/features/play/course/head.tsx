@@ -1,6 +1,6 @@
 /**
- * 課程名稱、一行說明、四顆並排的按鈕（讚、留言、加清單、分享）。
- * 簡單畫面：只聽聲音、訂閱、加清單、播放速度收進右上角的「更多」。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
+ * 課程名稱、一行說明、四顆並排的按鈕（讚、留言、收藏、分享）。
+ * 簡單畫面：只聽聲音、訂閱、收藏、播放速度收進右上角的「更多」。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
@@ -105,7 +105,7 @@ function More({ on, member, onFollow, onAdd, onHear }: { on: boolean; member: bo
       items={[
         onHear && { label: "只聽聲音", sub: "可以關掉螢幕", icon: "headset-outline", onPress: onHear },
         { label: on ? "不要再通知我" : "有新的教材通知我", icon: on ? "notifications" : "notifications-outline", onPress: onFollow },
-        member && { label: "加到清單", icon: "ph-list-plus", onPress: onAdd },
+        member && { label: "收藏", icon: "ph-bookmark-simple-bold", onPress: onAdd },
         { label: "播放速度", sub: rate === 1 ? "正常" : `${rate} 倍`, icon: "speedometer-outline", onPress: () => void pick() },
       ]}
     />
@@ -122,7 +122,7 @@ export function Acts({ page, lesson, started, onTalk, onAdd }: { page: CoursePag
       {lesson ? <LikeAct course={card.id} lesson={lesson} /> : null}
       {/* 字放很大時一格放不下「12 留言」：旁邊有圖示，只寫數字。 */}
       <Act icon="ph-chat-circle" label={!talks ? "留言" : big ? count(talks) : `${count(talks)} 留言`} say={talks ? `留言，現在 ${talks} 則` : undefined} onPress={onTalk} />
-      {simple ? null : <Act icon="ph-list-plus" label="清單" say="加到清單" onPress={onAdd} />}
+      {simple ? null : <Act icon="ph-bookmark-simple-bold" label="收藏" onPress={onAdd} />}
       <Act icon={shareIcon()} label="分享" onPress={() => void (lesson && started ? shareLesson(lesson, card) : shareCourse(card))} />
     </View>
   );

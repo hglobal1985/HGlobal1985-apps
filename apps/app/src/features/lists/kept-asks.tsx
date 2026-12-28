@@ -53,7 +53,7 @@ function One({ x, first, open, onOpen, onDrop }: { x: KeptAsk; first: boolean; o
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
             {x.path ? <Button size="small" variant="secondary" icon="chatbubbles-outline" label="再去問" onPress={() => go(x.path)} /> : null}
             {x.path ? <Button size="small" variant="secondary" icon={shareIcon()} label="分享" onPress={() => void shareLink({ title: x.question, url: x.path, text: `${x.question}\n\n${x.answer}\n\n（AI 整理的，不是本人回覆）` })} /> : null}
-            <Button size="small" variant="secondary" icon="heart-dislike-outline" label="拿掉" onPress={onDrop} />
+            <Button size="small" variant="secondary" icon="close" label="拿掉" onPress={onDrop} />
           </View>
         </View>
       ) : null}

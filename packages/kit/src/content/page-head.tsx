@@ -13,7 +13,7 @@ export type PageHeadProps = {
   /** 名稱前面的圖（品牌標誌）。 */
   logo?: ReactNode;
   lines?: (string | null | undefined | false)[];
-  /** 訂閱、分享、加入清單那一排。 */
+  /** 訂閱、分享、收藏那一排。 */
   actions?: ReactNode;
   children?: ReactNode;
 };
@@ -52,11 +52,13 @@ export function PageHead({ cover, title, logo, lines = [], actions, children }: 
   return (
     <View style={{ gap: sp(12) }}>
       <View style={{ marginHorizontal: -gutter, marginTop: sp(-14) }}>{cover}</View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(10) }}>
-        {logo}
-        <View style={{ flexGrow: 1, flexBasis: 150, minWidth: 0 }}>{about}</View>
-        {actions}
-      </View>
+      {logo || actions || about.some(Boolean) ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(10) }}>
+          {logo}
+          <View style={{ flexGrow: 1, flexBasis: 150, minWidth: 0 }}>{about}</View>
+          {actions}
+        </View>
+      ) : null}
       {children}
     </View>
   );

@@ -91,7 +91,7 @@ async function draw(c: Ctx, pool: ReadonlyMap<string, Pooled>, tune?: ChannelTun
   // 每個人都看得到全部的清單：打得開的先，打不開的接在後面（寫原因）。
   return [...line(true), ...line(false)].slice(0, ROUND).map((x) => markOf(x.id));
 }
-/** 他喜歡什麼：讚、加進清單、停下來看。訪客沒有，照新的和熱門的排。 */
+/** 他喜歡什麼：讚、收藏、停下來看。訪客沒有，照新的和熱門的排。 */
 async function tastesOf(c: Ctx): Promise<Taste[]> {
   const me = c.viewer?.id;
   if (!me) return [];

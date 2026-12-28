@@ -24,7 +24,7 @@ import { PublishSheet } from "./publish-sheet.tsx";
 
 type Key = keyof typeof LOCKER_MENU_TEXT;
 const ICON: Record<Key, IconName> = {
-  open: "play-circle-outline", page: "document-text-outline", transcript: "reader-outline", share: shareIcon(), list: "add-circle-outline", download: "download-outline", level: "eye-outline", rename: "create-outline", move: "folder-open-outline", delete: "trash-outline",
+  open: "play-circle-outline", page: "document-text-outline", transcript: "reader-outline", share: shareIcon(), list: "ph-bookmark-simple-bold", download: "download-outline", level: "eye-outline", rename: "create-outline", move: "folder-open-outline", delete: "trash-outline",
   edm: "image-outline", schedule: "calendar-outline",
 };
 export type Host = {

@@ -117,7 +117,7 @@ export type LockerTidy = {
 export const LOCKER_MENU = ["open", "page", "transcript", "share", "list", "download", "level", "rename", "move", "delete", "edm", "schedule"] as const;
 /** 每一項的名字（檔案的「⋯」選單和後台的順序頁都用這一份）。 */
 export const LOCKER_MENU_TEXT: Record<(typeof LOCKER_MENU)[number], string> = {
-  open: "開啟", page: "檔案頁", transcript: "AI 逐字稿", share: "分享", list: "加進清單", download: "下載", level: "誰看得到", rename: "重新命名", move: "搬到資料夾", delete: "刪除", edm: "上架成海報", schedule: "上架成課表",
+  open: "開啟", page: "檔案頁", transcript: "AI 逐字稿", share: "分享", list: "收藏", download: "下載", level: "誰看得到", rename: "重新命名", move: "搬到資料夾", delete: "刪除", edm: "上架成海報", schedule: "上架成課表",
 };
 /** 只留認得的、不重複；漏掉的補在最後面：之後多了新的一項，以前存過的設定不會少一個。 */
 export function cleanMenu(v: unknown): string[] {
@@ -355,7 +355,7 @@ export type LockerExceptions = { founders: PersonRow[]; given: { person: PersonR
 // ───────────── LINE頻道（動態牆）─────────────
 /** 推薦的規則（後台「演算法」）。 */
 export type ChannelTune = {
-  /** 按讚、加進清單、停下來看、滑過去，各算幾分。 */
+  /** 按讚、收藏、停下來看、滑過去，各算幾分。 */
   wLike: number; wSave: number; wDwell: number; wSkip: number;
   /** 停幾秒才算「有在看」、停幾秒算滿分、不到幾秒算滑過去。 */
   dwellSec: number; fullSec: number; skipSec: number;
