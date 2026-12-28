@@ -4,6 +4,7 @@ import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type AskTalk, type Card, type FindPerson, inOurSystem, isListed, type StarSays } from "../../shared.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
+import { pinned, pinsOf } from "../ask/pins.ts";
 import { howOf, saidAloud } from "../ask/target.ts";
 import type { CourseGate, Lesson, Person } from "../catalog/index.ts";
 import { pathOf, rosterId, saysOf } from "../people/who.ts";
@@ -44,11 +45,12 @@ export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
     me ? rows<{ t: string }>(c.db, "SELECT target_id AS t FROM follows WHERE member_id = ? AND kind = 'channel'", me.id) : [],
   ]);
   const follow = new Set(mine.map((r) => r.t));
+  const [cat, pins] = await Promise.all([c.catalog(), me ? pinsOf(c, me.id) : new Map<string, string>()]);
   return {
-    items: stars.map(({ p, all, card, says, path, pic, n, ours }) => ({
+    items: pinned(cat, stars.map(({ p, all, card, says, path, pic, n, ours }) => ({
       id: p.id, name: says.name, path, pic: pic ? { src: pic } : null, rank: says.rankName ?? "", badge: says.badge, center: card?.center?.name ?? "", titles: says.titles,
-      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: all.some((x) => !x.askOff && saidAloud(g, ready, [x], how).open.length > 0),
-    })),
+      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: all.some((x) => !x.askOff && saidAloud(g, ready, [x], how).open.length > 0), ...(card?.founder ? { first: true as const } : {}),
+    })), pins),
   };
 }
 
@@ -57,5 +59,5 @@ export async function askAll(c: Ctx, mine: readonly AskTalk[]): Promise<AskTalk[
   const [stars, g, ready, how] = await Promise.all([starsOf(c), c.gate(), readySet(c), howOf(c)]);
   const had = new Set(mine.map((x) => x.id));
   const more = stars.filter(({ all }) => !all.some((x) => had.has(x.id) || x.askOff) && saidAloud(g, ready, all, how).open.length > 0);
-  return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, text: "", at: "" }))];
+  return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, text: "", at: "", ...(card?.founder ? { first: true as const } : {}) }))];
 }

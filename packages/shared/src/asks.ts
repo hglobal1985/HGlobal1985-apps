@@ -103,7 +103,23 @@ export type BankItem = {
 export const ANSWER_MAX = 2000;
 
 /** 聊天清單上的一列：我和「AI 某某」問過的（杜杜龍 2026-12-27）。text＝最後一次的回答，還沒好就是問題。 */
-export type AskTalk = { id: string; face: AskFace; text: string; at: string };
+export type AskTalk = { id: string; face: AskFace; text: string; at: string } & AskRank;
+/** 「問 AI」的名單怎麼排會用到的兩件事。first＝寰宇系統創辦人；pin＝我釘選的時間（沒釘就沒有）。 */
+export type AskRank = { first?: true; pin?: string };
+/** 「問 AI」的名單最多釘選幾位（杜杜龍 2026-12-28），和聊天的釘選分開算。 */
+export const AI_PIN_MAX = 5;
+/** 同一個 seed 每一位的號碼固定：名單重讀（每分鐘一次）時順序才不會一直跳。 */
+function lot(seed: number, id: string): number {
+  let h = seed | 0;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x5bd1e995);
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+/** 名單的順序（杜杜龍 2026-12-28）：我釘選的（新釘的在上）→ 寰宇系統創辦人 → 其他每一位隨機。換一個 seed 就重新洗牌。 */
+export function aiOrder<T extends AskRank & { id: string }>(list: readonly T[], seed: number): T[] {
+  const rank = (x: T): number => (x.pin ? 0 : x.first ? 1 : 2);
+  return [...list].sort((a, b) => rank(a) - rank(b) || (b.pin ?? "").localeCompare(a.pin ?? "") || lot(seed, a.id) - lot(seed, b.id));
+}
 /** 和「AI 某某」聊的那一頁。平常只有自己問過的；all＝從找課、個人頁按「問 AI」進來的，看得到大家問過的，才不會重複問。 */
 export const askRoom = (id: string, all = false): string => `/chat/ai/${encodeURIComponent(id)}${all ? "?all=1" : ""}`;
 /** 問完了：這一題，和今天還剩幾次。 */
