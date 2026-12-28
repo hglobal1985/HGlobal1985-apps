@@ -9,6 +9,7 @@ import { Button, choiceSheet, EmptyState, ErrorView, IconButton, lazyPart, List,
 import { AI_PIN_MAX, aiOrder, askRoom, type AskTalk } from "@shared/asks.ts";
 import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, helperPath, type ChatDesk, type ChatHelper, type ChatRow, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { NOTICE_HELPERS } from "@shared/notice-types/def.ts";
+import { shortRank } from "@shared/rank-short.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
 import { AiFace } from "../ask/ai-face.tsx";
@@ -152,7 +153,7 @@ function HelperRow({ x, last }: { x: ChatHelper; last?: boolean }) {
 function AiRow({ x, full, last }: { x: AskTalk; full?: boolean; last: boolean }) {
   const { sz, sp } = useTheme();
   const tools = full !== undefined;
-  const frame = (open?: () => void) => <RowFrame face={<AiFace face={x.face} size={52} pinned={tools && !!x.pin} />} name={x.rank ? `AI ${x.face.name}・${x.rank}` : `AI ${x.face.name}`} text={x.text || "還沒問過，點進來就可以問"} at={listTime(x.at)} unread={0} href={askRoom(x.id)} onLong={open} last={last} />;
+  const frame = (open?: () => void) => <RowFrame face={<AiFace face={x.face} size={52} pinned={tools && !!x.pin} />} name={x.rank ? `AI ${x.face.name}・${shortRank(x.rank)}` : `AI ${x.face.name}`} text={x.text || "還沒問過，點進來就可以問"} at={listTime(x.at)} unread={0} href={askRoom(x.id)} onLong={open} last={last} />;
   return tools ? (
     <SlideRow name={`AI ${x.face.name}`} count={1} keep={sp(14) + sz(52) + sp(6)} tools={(close) => <PinTool x={x} full={full} done={homeChanged} close={close} />}>
       {frame}

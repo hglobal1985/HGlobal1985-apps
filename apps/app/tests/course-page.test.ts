@@ -41,9 +41,9 @@ test("時間地點寫成一行", () => {
 test("獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時輪流", () => {
   const list = [who("a", "林示範", "全球獎銜創辦人執行專才鑽石", "示範系統創辦人、會長")];
   assert.equal(hasTurns(list), true);
-  assert.equal(speakersOf(list, new Map()), "林示範・GAR F.EDC・示範系統創辦人");
-  assert.equal(speakersOf(list, new Map(), 1), "林示範・GAR F.EDC・會長");
-  assert.equal(speakersOf(list, new Map(), 2), "林示範・GAR F.EDC・示範系統創辦人");
+  assert.equal(speakersOf(list, new Map()), "林示範・GAR.F.EDC・示範系統創辦人");
+  assert.equal(speakersOf(list, new Map(), 1), "林示範・GAR.F.EDC・會長");
+  assert.equal(speakersOf(list, new Map(), 2), "林示範・GAR.F.EDC・示範系統創辦人");
 });
 test("找教材：打字、只看某一位、排序；都沒動就照平常分區塊", () => {
   const rows = [lesson("新人第一步", { on: "2026-01-02", likes: 1, people: [who("a", "林示範")], my: { pct: 100, pos: null, done: true } }), lesson("夢想", { on: "2026-03-02", likes: 9, people: [who("b", "王範例")] }), lesson("團隊", { on: null, likes: 3 })];
