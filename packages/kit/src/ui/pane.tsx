@@ -13,10 +13,12 @@ export type PaneProps = {
   onRefresh?: (() => Promise<unknown>) | false;
   onScroll?: (y: number, left: number) => void;
   scrollRef?: RefObject<ScrollViewInstance | null>;
+  /** 這一塊看得到多高（要把東西剛好排進一個畫面時用）。 */
+  onRoom?: (height: number) => void;
   /** 右下角有別的按鈕：「回到最上面」往上移一格。 */
   lift?: boolean;
 };
-export function Pane({ children, onRefresh = false, onScroll, scrollRef, lift }: PaneProps) {
+export function Pane({ children, onRefresh = false, onScroll, onRoom, scrollRef, lift }: PaneProps) {
   const box = useScrollBox(scrollRef);
   const [way, setWay] = useState<ReturnType<typeof wayOf>>(null);
   return (
@@ -25,6 +27,7 @@ export function Pane({ children, onRefresh = false, onScroll, scrollRef, lift }:
         ref={box.ref}
         {...({ dataSet: { scroll: "main" } } as object)}
         style={{ flex: 1 }}
+        onLayout={onRoom ? (e) => onRoom(e.nativeEvent.layout.height) : undefined}
         contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}

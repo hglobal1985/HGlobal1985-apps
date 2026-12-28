@@ -57,6 +57,8 @@ export type PassProps = {
   /** 條碼多久換一次新的（倒數用）。 */
   secondsLeft?: number;
   actions?: ReactNode;
+  /** 整張卡最多多高：條碼照這個縮放，從最上面到按鈕一個畫面看完（杜杜龍 2026-12-28）。 */
+  room?: number;
 };
 /** 小樹：今天看了多久、有沒有澆水、連續幾天。 */
 export type TreeState = { minutes: number; goal: number; streak: number; watered: boolean; /** 小樹長到第幾階段 0～5。 */ stage: number };
