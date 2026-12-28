@@ -57,8 +57,6 @@ export type AskBoard = {
   left: AiLeft;
   /** 還可以問，但只拿得到問過的答案（次數用完、AI 在休息）：原因。 */
   soft?: string;
-  /** 大家最常問的，最多三題。 */
-  hot?: string[];
   /** 建議的問題裡，已經有存好的答案、不扣次數的那幾題。 */
   free?: string[];
   /** 後台打開的附加功能。 */
@@ -69,6 +67,8 @@ export type AskBoard = {
   starts: string[];
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
+  /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */
+  sees?: boolean;
   off: boolean;
   items: AskRow[];
   next: string | null;
@@ -123,8 +123,8 @@ export function aiOrder<T extends AskRank & { id: string }>(list: readonly T[], 
   const rank = (x: T): number => (x.pin ? 0 : x.first ? 1 : 2);
   return [...list].sort((a, b) => rank(a) - rank(b) || (b.pin ?? "").localeCompare(a.pin ?? "") || lot(seed, a.id) - lot(seed, b.id));
 }
-/** 和「AI 某某」聊的那一頁。平常只有自己問過的；all＝從找課、個人頁按「問 AI」進來的，看得到大家問過的，才不會重複問。 */
-export const askRoom = (id: string, all = false): string => `/chat/ai/${encodeURIComponent(id)}${all ? "?all=1" : ""}`;
+/** 和「AI 某某」聊的那一頁：從哪裡進來都是同一個畫面，只有自己問過的（杜杜龍 2026-12-28）。以前分享出去、帶 ?all=1 的網址照樣打得開。 */
+export const askRoom = (id: string): string => `/chat/ai/${encodeURIComponent(id)}`;
 /** 問完了：這一題，和今天還剩幾次。 */
 export type Asked = { row: AskRow; left: AiLeft };
 

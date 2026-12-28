@@ -41,7 +41,7 @@ function Topics({ v, change, busy }: Part) {
   };
   return (
     <FormBlock title="敏感話題">
-      <SwitchRow label="碰到這些詞，直接固定回覆" sub="不問 AI、不扣次數，也不會列在大家問過的" value={v.guard} disabled={busy} onChange={(guard) => void change({ guard })} />
+      <SwitchRow label="碰到這些詞，直接固定回覆" sub="不問 AI、不扣次數，也不會列給上台者看" value={v.guard} disabled={busy} onChange={(guard) => void change({ guard })} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
         {v.words.map((x) => (
           <View key={x} style={{ flexDirection: "row", alignItems: "center", minHeight: sz(44), paddingLeft: sp(14), borderRadius: 22, borderWidth: 1, borderColor: c.border }}>

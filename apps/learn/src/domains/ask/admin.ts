@@ -22,7 +22,7 @@ async function nowOf(c: Ctx, x: Pick<BankRow, "kind" | "target_id">, how: How): 
     const who = allOf(cat, x.target_id);
     if (!who[0]) return null;
     const card = await c.roster.card(rosterId(who[0])).catch(() => null);
-    return { name: nameFor(card, who[0]), path: askRoom(who[0].id, true), lessons: onePerPlay(allSaid(ready, who, how)) };
+    return { name: nameFor(card, who[0]), path: askRoom(who[0].id), lessons: onePerPlay(allSaid(ready, who, how)) };
   }
   if (x.kind === "course") {
     const course = cat.courses.get(x.target_id);

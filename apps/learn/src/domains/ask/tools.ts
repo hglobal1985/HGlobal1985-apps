@@ -51,7 +51,7 @@ export async function keepAsk(c: Ctx): Promise<{ kept: boolean }> {
   }
   const t = await targetOf(c, String(b.kind ?? ""), String(b.at ?? ""));
   const r = await row<Row>(c.db, "SELECT * FROM asks WHERE id = ? AND state = 'done'", id);
-  if (!r || r.kind !== t.kind || !t.ids.includes(r.target_id) || (t.off && !t.own && r.member_id !== c.me.id)) return notFound("這一題");
+  if (!r || r.kind !== t.kind || !t.ids.includes(r.target_id) || (!t.sees && r.member_id !== c.me.id)) return notFound("這一題");
   const [x] = await rowsOf(c, t, [r]);
   const had = await row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM ask_keeps WHERE member_id = ?", c.me.id);
   if ((had?.n ?? 0) >= MOST) return fail(409, "full", `最多收藏 ${MOST} 個回答，請先拿掉幾個`);

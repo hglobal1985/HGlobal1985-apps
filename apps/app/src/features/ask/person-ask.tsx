@@ -11,7 +11,7 @@ import { Button, Card, flashText, Icon, Menu, Press, Text } from "@kit/ui";
 import { askRoom, SOON } from "@shared/asks.ts";
 import { AskCard } from "./card.tsx";
 import { type AskAt, askPath, newTalk, sendAsk, useDesk } from "./store.ts";
-import { useBoard } from "./talk.tsx";
+import { Asked, useBoard } from "./talk.tsx";
 
 export type PersonAskProps = { /** 上台的人的編號。 */ personId: string; name: string };
 
@@ -35,33 +35,40 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
     await refresh(path, "/find");
     setBusy(false);
   };
+  // 大家問過的只有本人和超級管理員看得到（杜杜龍 2026-12-28）：直接列在這一塊下面；其他人只有自己的，在聊天視窗裡看。
+  const records = board.sees ? <Asked at={at} board={board} /> : null;
+  const mine = !board.sees && board.items.some((x) => x.state === "done");
   if (board.off)
     return (
-      <Quiet title={`問 AI ${name}`} body="現在關著：大家不能問，問過的也收起來了。">
-        <Button size="small" variant="secondary" label="打開" loading={busy} onPress={() => void turn(false)} />
-      </Quiet>
+      <View style={{ gap: sp(12) }}>
+        <Quiet title={`問 AI ${name}`} body="現在關著：大家不能問。">
+          <Button size="small" variant="secondary" label="打開" loading={busy} onPress={() => void turn(false)} />
+        </Quiet>
+        {records}
+      </View>
     );
-  const many = board.items.filter((x) => x.state === "done").length;
-  // 還不能問的人，大家問過的照樣看得到（杜杜龍 2026-12-27）。
   if (!board.reads)
     return (
-      <Quiet title={`問 AI ${name}`} body={board.barred ? `${board.barred}。` : board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : `${SOON}。`}>
-        {many ? <Button size="small" variant="secondary" label={`看大家問過的 ${many}${board.next ? "+" : ""} 題`} href={askRoom(personId, true)} /> : null}
-      </Quiet>
+      <View style={{ gap: sp(12) }}>
+        <Quiet title={`問 AI ${name}`} body={board.barred ? `${board.barred}。` : board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : `${SOON}。`}>
+          {mine ? <Button size="small" variant="secondary" label="看我問過的" href={askRoom(personId)} /> : null}
+        </Quiet>
+        {records}
+      </View>
     );
-  const link = going || last ? (going ? "正在回答你的問題" : "看剛剛的回答") : many ? `大家問過的 ${many}${board.next ? "+" : ""} 題` : "";
+  const link = going ? "正在回答你的問題" : last ? "看剛剛的回答" : mine ? "我問過的" : "";
   return (
-    <View>
+    <View style={{ gap: sp(12) }}>
       <AskCard
         at={at}
         board={board}
         title={`問 AI ${name}`}
-        sub={`AI 讀完他的 ${board.reads} 場分享才回答，問題和回答大家都看得到`}
+        sub={`AI 讀完他的 ${board.reads} 場分享才回答`}
         placeholder={`想問${name}什麼？`}
-        right={board.own ? <Menu label="問 AI 的設定" items={[{ icon: "eye-off-outline", label: "不要讓人問", sub: "大家問過的也會收起來，隨時可以再打開", onPress: () => void turn(true) }]} /> : null}
+        right={board.own ? <Menu label="問 AI 的設定" items={[{ icon: "eye-off-outline", label: "不要讓人問", sub: "隨時可以再打開", onPress: () => void turn(true) }]} /> : null}
         end={
           link ? (
-            <Press label={link} href={askRoom(personId, true)} style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: sp(8) }}>
+            <Press label={link} href={askRoom(personId)} style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingLeft: sp(8) }}>
               <Text variant="callout" bold tone="accent">
                 {link}
               </Text>
@@ -73,9 +80,10 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
           // 從這裡問的是新的話題；要接著聊，在打開的聊天視窗最下面問。
           newTalk(path);
           void sendAsk(at, question, null);
-          go(askRoom(personId, true));
+          go(askRoom(personId));
         }}
       />
+      {records}
     </View>
   );
 }

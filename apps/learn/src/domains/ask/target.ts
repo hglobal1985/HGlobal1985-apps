@@ -2,7 +2,7 @@
  * 問的是誰、哪一支、哪一堂；AI 可以讀哪幾筆，都要整段有逐字稿。
  * 後台「問 AI › 回答方式」決定（杜杜龍 2026-12-28）：包含＝他全部上架的課都讀，大家拿到同一份答案；排除＝只讀提問的人自己看得到的。
  * 草稿、封存、後台「不給 AI 讀」的，兩種都不讀。問人的時候，私密連結的課不算：不可以因為有人知道連結，就在別的地方被引用出來。
- * 「問」照他的權限和次數；「看大家問過的」每個人都一樣，沒登入也是（杜杜龍 2026-12-27）。
+ * 「問」照他的權限和次數；「看大家問過的」只有上台者本人和超級管理員（杜杜龍 2026-12-28），其他人只看得到自己問的。
  */
 import { type AiUse, type AskFace, type AskKind, type Card, SOON, isListed, isSuper, type StarAsk } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -34,6 +34,8 @@ export type Target = {
   more: number;
   /** 本人、超級管理員：可以關掉讓人問。 */
   own: boolean;
+  /** 看得到大家問過的：上台者本人（問影片、問整堂課是在裡面上台的人）和超級管理員。其他人只看得到自己問的。 */
+  sees: boolean;
   off: boolean;
   /** 可以看問答，但他還不能問的原因（這一筆他打不開、這一位的獎銜不到）；空白＝沒有這個問題。 */
   lock: string;
@@ -43,7 +45,7 @@ export type Target = {
   cite(id: string): Cite | null;
 };
 export type Cite = { l: Lesson; gate: string };
-/** 大家問過的，出處指到哪裡：上架的每個人都看得到是哪一筆，能不能播照那一筆的規則。 */
+/** 問答的出處指到哪裡：上架的每個人都看得到是哪一筆，能不能播照那一筆的規則。 */
 function citeOf(g: CourseGate, l: Lesson | undefined, direct: boolean): Cite | null {
   if (!l) return null;
   const at = g.lesson(l, direct);
@@ -64,6 +66,13 @@ export async function howOf(b: Base): Promise<How> {
   const [{ all, skip }, cat, bar] = await Promise.all([b.settings("ask"), b.catalog(), rankBar(b)]);
   return { all, skip: new Set(skip.flatMap((id) => (cat.courses.has(id) ? itemsOf(cat.courses.get(id)!).map((l) => l.play) : []))), low: await lowLessons(b, cat, bar) };
 }
+/** 這一筆教材的上台者；沒寫上台者的看主持人。 */
+const onStage = (l: Lesson): Lesson["people"] => {
+  const speakers = l.people.filter((x) => x.role === "speaker");
+  return speakers.length ? speakers : l.people;
+};
+/** 超級管理員、或在這幾筆裡上台的人本人。 */
+const seesOf = (me: Ctx["viewer"], list: readonly Lesson[]): boolean => !!me && (isSuper(me) || list.some((l) => onStage(l).some((x) => x.person.member === me.id)));
 /** 有寫上台者（只寫主持人的看主持人）、但沒有一位獎銜夠的教材。沒寫是誰的照收；名片暫時讀不到時不知道獎銜，也照收。 */
 async function lowLessons(b: Base, cat: Catalog, bar: RankBar): Promise<Set<string>> {
   const cards = await b.roster.cards([...cat.people.values()].map(rosterId)).catch(() => null);
@@ -71,8 +80,7 @@ async function lowLessons(b: Base, cat: Catalog, bar: RankBar): Promise<Set<stri
   const fits = new Map<Person, boolean>();
   const fit = (p: Person): boolean => fits.get(p) ?? fits.set(p, !bar(cards.get(rosterId(p)), allOf(cat, p.id))).get(p)!;
   return new Set([...cat.lessons.values()].filter((l) => {
-    const speakers = l.people.filter((x) => x.role === "speaker");
-    const on = speakers.length ? speakers : l.people;
+    const on = onStage(l);
     return on.length > 0 && !on.some((x) => fit(x.person));
   }).map((l) => l.id));
 }
@@ -111,7 +119,7 @@ export async function rankBar(b: Base): Promise<RankBar> {
   const need = ranks.find((r) => r.code === minRank);
   return (card, who) => (!need || who.some((p) => saysOf(card, p, ranks).rankLevel >= need.level) ? "" : lowSay(need.name));
 }
-/** 找課的寰宇明星「問 AI」那顆按鈕：有逐字稿的都打得開（大家問過的誰都能看），能不能問進去才寫；本人關掉的，別人看不到。 */
+/** 找課的寰宇明星「問 AI」那顆按鈕：有逐字稿的都打得開（打開是聊天視窗），能不能問進去才寫；本人關掉的，別人看不到。 */
 export async function askStar(c: Ctx, g: CourseGate, who: readonly Person[], card: Card | undefined): Promise<StarAsk | null> {
   const me = c.viewer;
   const id = who[0]!.id;
@@ -142,11 +150,12 @@ async function person(c: Ctx, id: string): Promise<Target> {
   const day = (l: Lesson): string => l.on ?? l.course.starts ?? "";
   const mine = new Set(who.map((x) => x.id));
   const me = c.viewer;
+  const own = !!me && (isSuper(me) || who.some((x) => x.member === me.id));
   return {
     kind: "person", id: p.id, who: [...mine], ids: [...mine, ...[...cat.slugs].filter(([, s]) => s.kind === "person" && mine.has(s.id)).map(([slug]) => slug)],
     name: nameFor(card, p), use: "askPerson", face: { id: card?.id ?? p.id, name: nameFor(card, p), avatar: card?.avatar ?? null },
     lessons: open.sort((a, b) => day(b).localeCompare(day(a))), all: onePerPlay(allSaid(ready, who, how)), more,
-    own: !!me && (isSuper(me) || who.some((x) => x.member === me.id)), off: who.some((x) => x.askOff), lock: low, ...(low ? { barred: low } : {}),
+    own, sees: own, off: who.some((x) => x.askOff), lock: low, ...(low ? { barred: low } : {}),
     cite: (x) => citeOf(g, cat.lessons.get(x), false),
   };
 }
@@ -155,14 +164,14 @@ async function lesson(c: Ctx, id: string): Promise<Target> {
   const l = cat.lessons.get(id) ?? notFound("這一筆教材");
   const at = g.lesson(l, true);
   const lock = at.open ? "" : at.text || "可以看這一筆的人才能問";
-  // 上架的誰都看得到大家問過什麼；草稿、封存、私密連結的照舊。
+  // 上架的打得開（裡面是自己問過的，能不能問另外寫原因）；草稿、封存、私密連結的照舊。
   if (lock && !(isListed(l.course) && at.see)) return fail(403, "locked", lock);
   // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。那一筆另外附的文件這裡沒有的話不行：回答可能用到裡面的字。
   const had = new Set(papers(l).map((f) => f.key));
   const low = how.low.has(l.id) ? await lowWhy(c) : "";
   const reads = !low && !how.skip.has(l.play) && (await canRead(c, ready, l)) ? [l] : [];
   return {
-    kind: "lesson", id: l.play, ids: [l.play], who: [], name: l.title, use: "askCourse", face: null, lessons: lock ? [] : reads, all: reads, more: 0, own: false, off: false, lock: low || lock, ...(low ? { barred: low } : {}),
+    kind: "lesson", id: l.play, ids: [l.play], who: [], name: l.title, use: "askCourse", face: null, lessons: lock ? [] : reads, all: reads, more: 0, own: false, sees: seesOf(c.viewer, [l]), off: false, lock: low || lock, ...(low ? { barred: low } : {}),
     cite: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? { l, gate: lock } : citeOf(g, cat.lessons.get(x), false)),
   };
 }
@@ -177,7 +186,7 @@ async function course(c: Ctx, id: string): Promise<Target> {
   // 有可以讀的內容，但全部是獎銜不到的人講的。
   const low = !whole.length && itemsOf(x).some((l) => how.low.has(l.id) && isWhole(ready, l)) ? await lowWhy(c) : "";
   return {
-    kind: "course", id: x.id, ids: [x.id], who: [], name: x.title, use: "askCourse", face: null, lessons: inRoom(open), all: inRoom(whole), more: whole.length - open.length, own: false, off: false, lock: low, ...(low ? { barred: low } : {}),
+    kind: "course", id: x.id, ids: [x.id], who: [], name: x.title, use: "askCourse", face: null, lessons: inRoom(open), all: inRoom(whole), more: whole.length - open.length, own: false, sees: seesOf(c.viewer, itemsOf(x)), off: false, lock: low, ...(low ? { barred: low } : {}),
     cite: (y) => citeOf(g, cat.lessons.get(y), true),
   };
 }

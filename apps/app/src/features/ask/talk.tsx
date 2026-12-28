@@ -1,5 +1,5 @@
 /**
- * 問答的內容：我這次聊的那一串、可以接著問什麼、大家問過的。
+ * 問答的內容：我這次聊的那一串、可以接著問什麼、問過的。
  * 課程頁用的；問人的是聊天視窗（room-page.tsx）。
  */
 import { useState } from "react";
@@ -17,7 +17,7 @@ import { Arrows } from "./arrows.tsx";
 /**
  * 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。
  * 沒問過的一直都在（杜杜龍 2026-12-28）：放進輸入框的那一題亮著，今天問完了也看得到（灰色，按了說原因）。
- * 大家最常問的排前面；已經有人問過、不扣次數的寫「免扣次數」，次數用完了也可以按。
+ * 已經有存好的答案、不扣次數的寫「免扣次數」，次數用完了也可以按。
  * line＝聊起來以後排成一列左右滑，不擋住對話。
  */
 export function Hints({ at, list, board, line }: { at: AskAt; list: readonly string[]; board: AskBoard; line?: boolean }) {
@@ -27,7 +27,7 @@ export function Hints({ at, list, board, line }: { at: AskAt; list: readonly str
   const items = list.map((x) => {
     const on = text === x;
     const free = has(board.free, x);
-    const tag = [has(board.hot, x) ? "大家最常問" : "", free ? "免扣次數" : ""].filter(Boolean).join("・");
+    const tag = free ? "免扣次數" : "";
     const why = !board.open ? underBox(board) : board.soft && !free ? board.soft : "";
     return (
       <Press
@@ -94,8 +94,8 @@ export function Talk({ at, board, here }: { at: AskAt; board: AskBoard; here?: s
   return <View style={{ gap: sp(14) }}>{[list.at(-1), next, ...list.slice(0, -1).reverse()]}</View>;
 }
 
-/** 大家問過的：點一題就在原地展開回答。 */
-export function Asked({ at, board, here, title = "大家問過的" }: { at: AskAt; board: AskBoard; here?: string; title?: string }) {
+/** 問過的清單：點一題就在原地展開回答。大家的只有上台者本人和超級管理員拿得到（board.sees），其他人只有自己的。 */
+export function Asked({ at, board, here }: { at: AskAt; board: AskBoard; here?: string }) {
   const { sp } = useTheme();
   const { last } = useDesk(askPath(at));
   const [open, setOpen] = useState<string | null>(null);
@@ -107,7 +107,7 @@ export function Asked({ at, board, here, title = "大家問過的" }: { at: AskA
   if (!items.length) return null;
   const more = rest.more ?? (board.next && !deep ? () => setDeep(true) : null);
   return (
-    <Section title={title} icon="ph-chats-circle-fill">
+    <Section title={board.sees ? "大家問過的" : "我問過的"} icon="ph-chats-circle-fill">
       <Card gap={0}>
         {items.map((row, i) => (
           <AskedRow key={row.id} at={at} row={row} board={board} here={here} first={!i} open={open === row.id} onOpen={() => setOpen(open === row.id ? null : row.id)} />
@@ -144,9 +144,9 @@ function AskedRow({ at, row, board, here, first, open, onOpen }: { at: AskAt; ro
     </View>
   );
 }
-/** 大家最常問的、還沒問過的建議問題；剛送出去的那一題馬上拿掉，不等伺服器。關著的、AI 還沒有內容的不放。 */
+/** 還沒問過的建議問題；剛送出去的那一題馬上拿掉，不等伺服器。關著的、AI 還沒有內容的不放。 */
 export const startsOf = (board: AskBoard, going: { question: string } | null): string[] => {
   if (board.off || !board.reads) return [];
   const asked = new Set([...board.items.filter((x) => x.mine && x.state !== "failed").map((x) => x.question), going?.question ?? ""].map(sameAsk));
-  return [...(board.hot ?? []), ...(board.starts ?? [])].filter((x) => !asked.has(sameAsk(x)));
+  return (board.starts ?? []).filter((x) => !asked.has(sameAsk(x)));
 };

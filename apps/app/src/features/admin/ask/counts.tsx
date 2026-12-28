@@ -23,7 +23,7 @@ function HowCount() {
     <FormBlock title="什麼時候扣次數" hint="按了馬上生效">
       <SwitchRow label="拿存好的答案也扣次數" value={v.chargeHit} disabled={busy} why={off} onChange={(chargeHit) => void change({ chargeHit })} />
       <SwitchRow label="講師有新內容、重新回答要扣" value={v.chargeNew} disabled={busy} why={off} onChange={(chargeNew) => void change({ chargeNew })} />
-      <SwitchRow label="次數用完，還可以拿存好的答案" sub="大家問過的問題照樣看得到回答，新的問題等恢復時間" value={v.spentOk && !v.chargeHit} disabled={busy} why={off ?? (v.chargeHit ? "拿存好的也扣次數，用完就不能拿" : undefined)} onChange={(spentOk) => void change({ spentOk })} />
+      <SwitchRow label="次數用完，還可以拿存好的答案" sub="已經有存好答案的問題照樣拿得到，新的問題等恢復時間" value={v.spentOk && !v.chargeHit} disabled={busy} why={off ?? (v.chargeHit ? "拿存好的也扣次數，用完就不能拿" : undefined)} onChange={(spentOk) => void change({ spentOk })} />
       <SwitchRow label="好問題獎勵" sub={`他問的問題被別人用滿 ${GIFT_AT} 次，多送他 1 次，當天的用完才用`} value={v.gift} disabled={busy} why={off} onChange={(gift) => void change({ gift })} />
     </FormBlock>
     </>

@@ -32,7 +32,7 @@ export default function AskAdmin() {
       {(v, change, busy) => (
         <>
           <Card gap={8}>
-            <SwitchRow label={v.on ? "問 AI 開放中" : "問 AI 暫停中"} sub={v.on ? "關掉就全站暫停，大家問過的還是看得到" : `會員看到：${v.offWhy}`} value={v.on} disabled={busy} onChange={(on) => void change({ on })} />
+            <SwitchRow label={v.on ? "問 AI 開放中" : "問 AI 暫停中"} sub={v.on ? "關掉就全站暫停，問過的紀錄還是看得到" : `會員看到：${v.offWhy}`} value={v.on} disabled={busy} onChange={(on) => void change({ on })} />
             {v.on ? null : <Button size="small" variant="secondary" label="改暫停時的說明" onPress={() => setWhy(v.offWhy)} />}
             {data?.rest ? (
               <Text variant="callout" bold tone="danger">

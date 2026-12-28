@@ -73,15 +73,14 @@ export async function usedBank(b: Base, x: BankRow, by: string, gift: boolean): 
   const got = await row<{ used: number }>(b.db, "UPDATE ask_bank SET hits = hits + 1, used = used + ?2 WHERE id = ?1 RETURNING used", x.id, other);
   if (gift && other && got?.used === GIFT_AT && !x.first_id!.startsWith("guest:")) await giveGift(b, x.first_id!);
 }
-/** 最常問的三題，和這幾個建議問題裡哪幾題已經有答案了。 */
-export async function shelf(c: Ctx, s: Slot, starts: readonly string[], r: AskRules): Promise<{ hot: string[]; ready: Set<string>; /** 有沒有存過任何一題。 */ some: boolean }> {
-  if (!reuses(r, s.kind)) return { hot: [], ready: new Set(), some: false };
-  const [some, hot, had] = await Promise.all([
+/** 這幾個建議問題裡哪幾題已經有答案了。不把別人問過的原句拿給人看（杜杜龍 2026-12-28）。 */
+export async function shelf(c: Ctx, s: Slot, starts: readonly string[], r: AskRules): Promise<{ ready: Set<string>; /** 有沒有存過任何一題。 */ some: boolean }> {
+  if (!reuses(r, s.kind)) return { ready: new Set(), some: false };
+  const [some, had] = await Promise.all([
     row(c.db, `SELECT 1 FROM ask_bank WHERE ${WHERE} LIMIT 1`, s.kind, s.target, s.scope),
-    r.hot ? rows<Pick<BankRow, "question" | "word" | "pinned" | "said">>(c.db, `SELECT question, word, pinned, said FROM ask_bank INDEXED BY ask_bank_hot WHERE ${WHERE} AND hits > 1 ORDER BY hits DESC LIMIT 12`, s.kind, s.target, s.scope) : [],
     starts.length ? rows<Pick<BankRow, "word" | "pinned" | "said">>(c.db, `SELECT word, pinned, said FROM ask_bank WHERE ${WHERE} AND word IN (SELECT value FROM json_each(?4))`, s.kind, s.target, s.scope, JSON.stringify(starts.map(wordOf))) : [],
   ]);
-  return { some: !!some, hot: hot.map((x) => x.question), ready: new Set([...hot, ...had].filter((x) => isFresh(x, s)).map((x) => x.word)) };
+  return { some: !!some, ready: new Set(had.filter((x) => isFresh(x, s)).map((x) => x.word)) };
 }
 /** 後台改了答案：已經問過這一題的人，看到的也一起換。 */
 export const spread = (b: Base, id: string, x: Pick<BankRow, "answer" | "cites_json" | "uses_json" | "more">): Stmt => st(b.db, "UPDATE asks SET answer = ?2, cites_json = ?3, uses_json = ?4, more = ?5 WHERE bank_id = ?1 AND state = 'done'", id, x.answer, x.cites_json, x.uses_json, x.more);
