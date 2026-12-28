@@ -5,8 +5,8 @@
 import { UPGRADING_MSG } from "./errors.ts";
 import { KIND_LABEL, KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
 
-/** 找課的每一區，照這個順序排（杜杜龍 2026-12-27 定的）。後台「找課的標題列」可以改名稱和順序；相簿要在那一頁打開才會出現。 */
-export const HEADS = ["courses", "centers", "people", "files", "cloud", "amway", "brands", "recipes", "albums"] as const;
+/** 找課的每一區，照這個順序排（杜杜龍 2026-12-28 定的：寰宇明星最上面，檔案下載、LINE頻道最下面）。後台「找課的標題列」可以改名稱和順序；相簿要在那一頁打開才會出現。 */
+export const HEADS = ["people", "courses", "centers", "amway", "brands", "recipes", "files", "cloud", "albums"] as const;
 export type HeadKey = (typeof HEADS)[number];
 /** 每一區叫什麼：左邊的選單、那一區的整頁、搜尋結果、後台都讀這一份。名稱最多四、五個字，左邊那一欄才窄得下來。 */
 export const HEAD_LABEL: Record<HeadKey, string> = {

@@ -25,7 +25,7 @@ const saved = async (w: World, v: unknown) => {
   await w.as("super").get("/find");
   await w.drain();
 };
-const NAMES = ["寰宇課程", "教育中心", "寰宇明星", "檔案下載", "LINE頻道", "安麗資源", "安麗品牌", "食譜"];
+const NAMES = ["寰宇明星", "寰宇課程", "教育中心", "安麗資源", "安麗品牌", "食譜", "檔案下載", "LINE頻道"];
 const seen = (w: World, who: string, play: string, done = true) => w.env.WATCH.raw.exec(`INSERT OR REPLACE INTO watch (member_id, play_id, lesson_id, course_id, pct, done_at, first_at, last_at) VALUES ('${who}', '${play}', '', '', ${done ? 100 : 0}, ${done ? `'${iso()}'` : "NULL"}, '${iso()}', '${iso()}')`);
 
 test("每一區的格子都有名稱和去處，同一區不重複；只有數字的捷徑（首頁）不帶格子", async () => {

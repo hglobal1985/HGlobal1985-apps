@@ -116,8 +116,8 @@ test("三件小事的挑法：固定的一定在，其他每天輪流；星期�
 test("找課：標題列照設定的順序和名稱；系列兩張以上才是系列卡；每一種身分看到的一樣", async () => {
   const w = await world();
   const f = (await w.as("partner").get<FindPage>("/find")).body;
-  assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["courses", "centers"]);
-  const tiles = f.heads[0]!.tiles;
+  assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["people", "courses"]);
+  const tiles = f.heads[1]!.tiles;
   assert.ok(tiles.some((t) => t.kind === "series" && t.courses! > 1) || tiles.every((t) => t.kind === "course"));
   assert.ok(tiles.every((t) => t.title && t.path.startsWith("/")));
   await w.as("super").put("/admin/settings/heads", { change: { list: [{ key: "recipes", title: "廚房" }, { key: "courses", title: "" }, { key: "people", title: "寰宇明星" }] } });

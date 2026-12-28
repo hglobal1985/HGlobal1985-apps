@@ -18,7 +18,7 @@ const PHONE = room(390, 610);
 const EIGHT = HEADS.filter((k) => k !== "albums").map((k) => HEAD_LABEL[k]);
 
 test("第一個畫面：每一區剛好排滿、不用捲，封面上下只隔幾點", () => {
-  assert.deepEqual(EIGHT, ["寰宇課程", "教育中心", "寰宇明星", "檔案下載", "LINE頻道", "安麗資源", "安麗品牌", "食譜"]);
+  assert.deepEqual(EIGHT, ["寰宇明星", "寰宇課程", "教育中心", "安麗資源", "安麗品牌", "食譜", "檔案下載", "LINE頻道"]);
   for (const r of [room(390, 610), room(360, 540), room(320, 380), room(390, 487), room(430, 700), room(820, 980, 1.6, true), room(1180, 640, 1.1, true), room(1208, 730, 1, true)]) {
     const s = shapeOf(r, EIGHT);
     const say = `${r.width}×${r.height}`;
