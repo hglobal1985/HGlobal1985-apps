@@ -1,5 +1,6 @@
 /** 聊天、群發（負責：5 說）。規則見 docs/old-rules/chat.md；檔案怎麼分見 docs/new/notes/talk.md。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { undoMeet } from "./meet.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { adminRoutes } from "./admin.ts";
 import { backupRooms } from "./backup.ts";
@@ -35,7 +36,7 @@ export const chat: Domain = {
     },
     { name: "chat.backup", label: "每週備份聊天內容", every: "weekly@0-03:20", lane: "heavy", run: (j) => enqueue(j, { kind: "chat.backup", key: "chat.backup" }) },
   ],
-  undos: { "chat.secretaries": undoSecretaries },
+  undos: { "chat.secretaries": undoSecretaries, "chat.meet": undoMeet },
   merged, left, back,
   // 直接永久清除的（沒有先藏起來）：一樣封存。
   gone: left,

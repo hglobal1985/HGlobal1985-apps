@@ -6,7 +6,7 @@ import { EmptyState, Text } from "@kit/ui";
 
 type Detector = { detect: (src: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 const NO_CAMERA = "也可以用手機的相機直接掃對方的行動條碼，或在下面輸入他的會員編號。";
-export default function Scan({ onCode }: { onCode: (text: string) => void }) {
+export default function Scan({ onCode, help = NO_CAMERA }: { onCode: (text: string) => void; /** 相機打不開時的說明。 */ help?: string }) {
   const { c, sp } = useTheme();
   const video = useRef<HTMLVideoElement | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export default function Scan({ onCode }: { onCode: (text: string) => void }) {
       stream?.getTracks().forEach((t) => t.stop());
     };
   }, []);
-  if (err) return <EmptyState compact icon="camera-outline" title={err} body={NO_CAMERA} />;
+  if (err) return <EmptyState compact icon="camera-outline" title={err} body={help} />;
   return (
     <View style={{ alignItems: "center", gap: sp(10) }}>
       <View style={{ width: "100%", maxWidth: 360, aspectRatio: 1, borderRadius: 16, overflow: "hidden", backgroundColor: c.ink }}>

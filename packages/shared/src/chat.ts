@@ -233,6 +233,8 @@ export function friendCodeOf(input: string): FriendCode | null {
 }
 /** 自己的加好友網址：有會員編號就用編號，沒有才用短碼。 */
 export const friendUrl = (site: string, me: { code: string | null; short: string }): string => (me.code ? `${site}/chat/${me.code}` : `${site}/chat/add?c=${me.short}`);
+/** 「掃碼加好友」那一頁給人掃的網址：一律用短碼；s=1＝加好友時也互相訂閱。 */
+export const meetUrl = (site: string, short: string): string => `${site}/chat/add?c=${short}&s=1`;
 
 // ── 群發（廣播） ────────────────────────────────────────────────
 

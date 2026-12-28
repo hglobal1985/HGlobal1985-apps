@@ -8,6 +8,7 @@ import { lineTalk } from "./line-log.ts";
 import { linkCard } from "./links.ts";
 import { hiddenList, setHidden } from "./hide.ts";
 import { home, setPin } from "./list.ts";
+import { meet } from "./meet.ts";
 import { addFriend, lookFriend, myCode, setTag } from "./people.ts";
 import { search } from "./search.ts";
 import { share } from "./share.ts";
@@ -38,6 +39,7 @@ export const routes: Routes = [
   get("/chat/code", "member", myCode),
   get("/chat/friends", "member", lookFriend),
   post("/chat/friends", "ready", addFriend),
+  post("/chat/meet", "ready", meet),
   post("/chat/tag", "ready", setTag),
   post("/chat/open", "ready", talk.open),
   post("/chat/share", "ready", share),
