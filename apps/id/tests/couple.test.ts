@@ -149,3 +149,24 @@ test("編號一樣的兩位：名單先寫好綁定以後誰是 -1、誰是 -2",
   assert.deepEqual([codes(w, "founder").at(-1), codes(w, "newbie").find((x) => x.endsWith(":1"))], ["TW1000006-1:number:1", "TW1000006-2:number:1"]);
   assert.deepEqual((await boss.ok<{ list: unknown[] }>("dups/list")).list, []);
 });
+
+test("人名簿的人有夫妻綁定：併進剛註冊的帳號，綁定、獎銜、編號跟著過去；拆回來恢復原狀", async () => {
+  const w = await world();
+  const boss = await as(w, "super");
+  const a = (await boss.ok<{ id: string }>("book/save", { name: "簿子甲", fields: { rank: "Ruby" } })).id;
+  const b = (await boss.ok<{ id: string }>("book/save", { name: "簿子乙" })).id;
+  w.roster.raw.exec(`INSERT INTO dist_numbers (dist, pos, country, number, updated_at) VALUES ('${a}', 0, 'TW', '1000077', '2026-12-28')`);
+  await boss.ok("couples/bind", { a, b });
+  const state = () => rowsOf<{ id: string; dist: string; state: string }>(w.roster, "SELECT id, dist, state FROM persons WHERE id IN ('newbie', ?, ?) ORDER BY id", a, b);
+  const before = state();
+  const shared = before.find((x) => x.id === b)!.dist;
+  const plan = await boss.ok<{ blocked: string | null; fields: { key: string }[] }>("merge/plan", { a: "newbie", b: a, keep: "newbie" });
+  assert.deepEqual([plan.blocked, plan.fields.some((f) => f.key === "rank")], [null, false]);
+  const { merge } = await boss.ok<{ merge: string }>("merge/do", { kept: "newbie", dropped: a, picks: {}, ok: "ok" });
+  assert.deepEqual(state().map((x) => [x.id, x.dist === shared, x.state]).sort(), [[a, false, "gone"], [b, true, "ok"], ["newbie", true, "ok"]].sort());
+  const { profile: v } = await (await as(w, "newbie")).ok<Got>("me/profile");
+  assert.deepEqual([v.couple?.name, v.fields.rank!.text, v.numbers.map((n) => n.number).sort()], ["簿子乙", "紅寶石", ["1000009", "1000077"]]);
+  await boss.ok("merge/undo", { id: merge, ok: "ok" });
+  assert.deepEqual(state(), before);
+  assert.deepEqual((await (await as(w, "newbie")).ok<Got>("me/profile")).profile.numbers.map((n) => n.number), ["1000009"]);
+});

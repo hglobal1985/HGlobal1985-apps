@@ -11,7 +11,7 @@ import { fail } from "../lib/errors.ts";
 import { type CodeInput, codesWork } from "./codes.ts";
 import { coupleWork, isNoName, partsWork } from "./names.ts";
 import { type NumberEntry, publicCode } from "./number.ts";
-import { type DistRow, type Mate, type Person, rankOf } from "./person.ts";
+import { type DistRow, mustPerson, type Mate, type Person, rankOf } from "./person.ts";
 import { type Book, higherRank } from "./place.ts";
 
 type Side = { id: string; display: string; short: string | null; registered: number; legal_name: string | null };
@@ -92,6 +92,36 @@ export async function bindWork(w: Work, book: Book, a: Person, b: Person, by: "m
   const body = "會員編號和獎銜從現在起一起用。不是你的配偶的話，打開就可以一鍵解除。";
   w.tell(b.p.id, "couple.bound", { title: `${a.p.display}和你綁定為夫妻了`, body, link: BIND_LINK });
   if (by === "staff") w.tell(a.p.id, "couple.bound", { title: `你和${b.p.display}綁定為夫妻了`, body, link: BIND_LINK });
+}
+
+/**
+ * 人名簿的人併進剛註冊的帳號（merge.ts）：夫妻綁定整筆搬到留下的帳號（杜杜龍 2026-12-28「我要合并」）。
+ * 獎銜照綁定的規則取高的；編號兩邊都留；兩邊「自己原本的」併在留下那一筆，以後解除才回得去。
+ */
+export async function moveCouple(w: Work, book: Book, kept: Person, dropped: Person, numbers: NumberEntry[]): Promise<void> {
+  const c = w.c;
+  const [id, gone, shared] = [kept.p.id, dropped.p.id, dropped.dist];
+  const mate = await mustPerson(c, dropped.mate!.id);
+  const rank = higherRank(book, rankOf(kept), rankOf(dropped));
+  w.must("SELECT 1 FROM persons a, persons b WHERE a.id = ? AND a.dist = ? AND b.id = ? AND b.dist = ?", id, kept.p.dist, mate.p.id, shared.id);
+  numbersWork(w, id, kept.own.id, kept.ownNumbers, joined(kept.ownNumbers, dropped.ownNumbers));
+  if (!kept.own.rank && dropped.own.rank) w.set(id, "dists", { id: kept.own.id }, kept.own, { rank: dropped.own.rank });
+  numbersWork(w, id, shared.id, dropped.numbers, numbers);
+  // 併掉的那一筆回到自己的直銷權（沒有就補一筆空的），配偶才不會對到兩個人
+  if (shared.id !== gone) {
+    if (dropped.own.id === gone) numbersWork(w, gone, gone, dropped.ownNumbers, []);
+    else w.add(gone, "dists", { id: gone }, { created_at: c.at, updated_at: c.at });
+    w.set(gone, "persons", { id: gone }, dropped.p, { dist: gone, rank_own: null });
+  }
+  const moved = (x: string | null) => (x === gone ? id : x);
+  const dist: DistRow = { ...shared, first_id: moved(shared.first_id), code_first: moved(shared.code_first) };
+  const patch: Partial<DistRow> = dist.rank_mode === "shared" && rank !== shared.rank ? { rank } : {};
+  if (Object.keys(patch).length) w.set(id, "dists", { id: shared.id }, dist, patch);
+  w.set(id, "persons", { id }, kept.p, { dist: shared.id, rank_own: dist.rank_mode === "separate" ? rank : null });
+  Object.assign(kept, { dist, numbers, mate: mateOf(mate) });
+  Object.assign(mate, { dist, numbers, mate: mateOf(kept) });
+  w.derive(...coupleWork(gone, null), ...relabelWork(dist, kept.p, mate.p), ...(await codesWork(c, [codeInput(numbers, [kept, mate])])));
+  for (const x of [kept, mate]) w.touch(x.p.id, "rank", "member_number", "spouse");
 }
 
 /** 解除：兩個人都回到自己原本那一筆。共用的那一筆拿掉（復原時會放回來）。 */
