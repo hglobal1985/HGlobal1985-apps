@@ -166,9 +166,26 @@ export class Work {
   get members(): string[] {
     return [...this.touched.keys()];
   }
+  /** 換中心：總編輯自動收回（杜杜龍 2026-12-28）。記在同一批，改中心那一下按復原會一起回來。 */
+  private async takeBackChief(): Promise<void> {
+    const moved = this.logs.flatMap((x) => {
+      if (x.t !== "persons" || !x.n) return [];
+      const to = JSON.parse(x.n) as Row;
+      return to.unit === undefined || same(to.unit, (JSON.parse(x.o ?? "{}") as Row).unit) ? [] : [{ id: (JSON.parse(x.k) as { id: string }).id, unit: to.unit }];
+    });
+    if (!moved.length) return;
+    const held = await rows<{ member_id: string; unit: string; at: string; by_id: string | null }>(this.c.roster, "SELECT member_id, unit, at, by_id FROM roles WHERE role = 'chief' AND member_id IN (SELECT value FROM json_each(?))", JSON.stringify(moved.map((x) => x.id)));
+    for (const r of held) {
+      if (moved.some((x) => x.id === r.member_id && same(x.unit, r.unit))) continue;
+      this.drop(r.member_id, "roles", { member_id: r.member_id, role: "chief", unit: r.unit }, { at: r.at, by_id: r.by_id, member_id: r.member_id, role: "chief", unit: r.unit });
+      this.touch(r.member_id);
+      this.tellApps("role", r.member_id);
+    }
+  }
   /** 全部一起寫。沒有任何改變就不寫。回批號（畫面的「復原」用）和改到哪些人（App 清掉手上的名片）。 */
   async save(): Promise<{ batch: string | null; members: string[] }> {
     if (!this.changed) return { batch: null, members: [] };
+    await this.takeBackChief();
     const { c, who } = this;
     // 保險箱會先寫好，名冊那一批就不能再說「不行」：有保險箱的資料時，先單獨檢查一次
     const early = this.checks.length > 0 && this.vault.length > 0;

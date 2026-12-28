@@ -1,11 +1,12 @@
 /** 後台首頁要的數字：「今天」有幾件事等你、會員總覽。只有數量，沒有名字。 */
 import type { TodayCount as Today, Overview, Undecided } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
-import { isHq, isSuper } from "../../../../packages/shared/src/member.ts";
+import { holds, isHq, isSuper, type RoleCode } from "../../../../packages/shared/src/member.ts";
 import { addDays, twDay } from "../../../../packages/shared/src/time.ts";
 import { appsOf } from "../apps.ts";
 import type { Ctx } from "../env.ts";
 import { row, rows } from "../lib/db.ts";
+import { chiefHere } from "../roster/card.ts";
 import type { Mine } from "../route.ts";
 import { waitingCount } from "./reviews.ts";
 export type { Overview };
@@ -34,14 +35,14 @@ export async function today(c: Mine): Promise<Partial<Today>> {
 export async function waitingAll(c: Ctx): Promise<{ kind: "review" | "claim"; id: string; at: string; to: string[] }[]> {
   const [asks, staff, claims] = await Promise.all([
     rows<{ member_id: string; unit: string | null; at: string }>(c.roster, "SELECT member_id, unit, MIN(created_at) AS at FROM requests WHERE state = 'waiting' GROUP BY member_id, unit ORDER BY 3 LIMIT 1000"),
-    rows<{ member_id: string; role: string; unit: string }>(c.roster, "SELECT r.member_id, r.role, r.unit FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role IN ('super_admin', 'secretary', 'reviewer', 'president') AND p.state = 'ok'"),
+    rows<{ member_id: string; role: RoleCode; unit: string }>(c.roster, `SELECT r.member_id, r.role, r.unit FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role IN ('super_admin', 'secretary', 'reviewer', 'president', 'chief') AND p.state = 'ok' AND ${chiefHere("r")}`),
     rows<{ id: string; at: string }>(c.vault, "SELECT id, at FROM claims WHERE state = 'waiting' ORDER BY at LIMIT 200"),
   ]);
   const boss = staff.filter((r) => r.role === "super_admin").map((r) => r.member_id);
   const hq = staff.filter((r) => r.role === "super_admin" || r.role === "secretary").map((r) => r.member_id);
   const list = new Map<string, { kind: "review"; id: string; at: string; to: string[] }>();
   for (const a of asks) {
-    const own = staff.filter((r) => a.unit && r.unit === a.unit && (r.role === "reviewer" || r.role === "president") && r.member_id !== a.member_id).map((r) => r.member_id);
+    const own = staff.filter((r) => a.unit && r.unit === a.unit && holds(r, ["reviewer", "president"]) && r.member_id !== a.member_id).map((r) => r.member_id);
     const to = [...new Set(own.length ? own : hq)].filter((id) => id !== a.member_id);
     const had = list.get(a.member_id);
     if (had) had.to = [...new Set([...had.to, ...to])];

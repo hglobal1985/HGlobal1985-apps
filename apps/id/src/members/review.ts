@@ -4,7 +4,8 @@
  * 誰可以按：總部（超級管理員、總部祕書）看全部；審核員、會長只看自己的中心。不能審自己。
  */
 import type { Card } from "../../../../packages/shared/src/member.ts";
-import { isHq } from "../../../../packages/shared/src/member.ts";
+import { holds, isHq, type RoleCode } from "../../../../packages/shared/src/member.ts";
+import { chiefHere } from "../roster/card.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
@@ -19,14 +20,14 @@ const undecided = (r: RequestRow): RequestRow => Object.assign(r, { decided_at: 
 export const ASK_LABEL: Record<AskField, string> = { center: "中心", rank: "獎銜", consumer: "會員消費者" };
 export type Want = { value: string | null; text: string | null; unit: string | null };
 
-/** 這一件要通知誰：負責這個中心的審核員、會長；沒有人負責就通知總部。一個人只會有一則。 */
+/** 這一件要通知誰：負責這個中心的審核員、會長、總編輯；沒有人負責就通知總部。一個人只會有一則。 */
 export async function reviewersOf(c: Ctx, unit: string | null, except: string): Promise<string[]> {
-  const list = await rows<{ member_id: string; role: string; unit: string }>(
+  const list = await rows<{ member_id: string; role: RoleCode; unit: string }>(
     c.roster,
-    "SELECT r.member_id, r.role, r.unit FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE p.state = 'ok' AND (r.role IN ('super_admin', 'secretary') OR (r.role IN ('reviewer', 'president') AND r.unit = ?))",
+    `SELECT r.member_id, r.role, r.unit FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE p.state = 'ok' AND (r.role IN ('super_admin', 'secretary') OR (r.role IN ('reviewer', 'president', 'chief') AND r.unit = ? AND ${chiefHere("r")}))`,
     unit ?? "",
   );
-  const own = list.filter((r) => unit && r.unit === unit && (r.role === "reviewer" || r.role === "president") && r.member_id !== except);
+  const own = list.filter((r) => unit && r.unit === unit && holds(r, ["reviewer", "president"]) && r.member_id !== except);
   return [...new Set((own.length ? own : list.filter((r) => r.role === "super_admin" || r.role === "secretary")).map((r) => r.member_id))].filter((id) => id !== except);
 }
 /** 這件申請的說明：「中心：示範一中心」。 */
@@ -88,7 +89,7 @@ export type Decider = Pick<Card, "id" | "roles">;
 export function reviewScope(me: Decider): { all: boolean; units: string[] } {
   // 同時是總部又是某個中心審核員的人：看全部就好，不必再列中心
   if (isHq(me)) return { all: true, units: [] };
-  return { all: false, units: [...new Set(me.roles.filter((r) => (r.role === "reviewer" || r.role === "president") && r.unit).map((r) => r.unit!))] };
+  return { all: false, units: [...new Set(me.roles.filter((r) => holds(r, ["reviewer", "president"]) && r.unit).map((r) => r.unit!))] };
 }
 export const canReview = (me: Decider, unit: string | null): boolean => {
   const s = reviewScope(me);

@@ -225,8 +225,8 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `units/order` | 我（總部） | `{ ids }` | `{ batch, members }` |
 | `units/merge` | 我（超級管理員） | `{ from, to, ok: "ok" }` | `{ batch, members }` 會員、職務一起過去 |
 | `units/adopt` | 我（總部） | `{ kind, text, to }` 這個寫法其實是清單上的哪一個 | `{ batch, members }` |
-| `roles/list` | 我（總部） | – | `{ list, missing, can }`；`missing`＝幾個職務沒寫中心；`can`＝八種職務 |
-| `roles/set` | 我（總部） | `{ member, role, unit?, on }`（總部兩種只有超級管理員可以給） | `{ batch, members }` |
+| `roles/list` | 我（總部、會長、總編輯） | – | `{ list, missing, can, units, chiefMax }`；`missing`＝幾個職務沒寫中心；`can`＝他能指派的職務；`units`＝只能管這幾個中心（`null`＝全部）。會長、總編輯只列自己中心的 |
+| `roles/set` | 我（總部、會長、總編輯） | `{ member, role, unit?, on }`（總部兩種只有超級管理員；會長只能給自己中心的人；總編輯不能給總編輯和會長） | `{ batch, members }`；總編輯滿了回 `chief_full` |
 | `ranks/list` | 我（總部） | – | `{ ranks: [{ code, name, short, level, active, members, badges }], sets }` |
 | `ranks/save` | 我（超級管理員） | `{ code, name, level, active, create? }` | `{ batch, members }` |
 | `badges/put` | 我（超級管理員） | 圖檔本身（PNG，4 MB 內），網址帶 `?set=&rank=&art=左,上,右,下&full=左,上,右,下&plate=` | `{ batch, members }` |
@@ -272,7 +272,7 @@ npm run restore -w @hg/id -- 2026-12-25 --all --part org --ok # 只換中心和�
 | `platforms/icon` | 我（總部） | 圖檔本身，網址帶 `?key=` | `{ batch, members }` |
 | `platforms/order` | 我（總部） | `{ keys }` | `{ batch, members }` |
 | `platforms/drop` | 我（總部） | `{ key }` | `{ batch, members }` |
-| `settings/list` | 我（總部） | – | `{ consumer_review, name_rules, keep_days }` 會員消費者要不要先審核、特殊關聯詞、刪除帳號以後幾天內可以恢復（0～180，預設 90） |
+| `settings/list` | 我（總部） | – | `{ consumer_review, name_rules, keep_days, chief_max }` 會員消費者要不要先審核、特殊關聯詞、刪除帳號以後幾天內可以恢復（0～180，預設 90）、每個中心最多幾位總編輯（預設 2） |
 | `settings/save` | 我（超級管理員） | `{ key, value }` | `{ batch, members, settings, released }`，`released`＝放行了幾位 |
 
 ## 後台「系統」

@@ -146,7 +146,7 @@ test("社群平台：新增、改名、排順序；有人在用的收起來不�
 test("設定：會員消費者要不要先審核；特殊關聯詞打一個、其他的也找得到", async () => {
   const w = await world();
   const boss = await as(w, "super");
-  assert.deepEqual(await (await as(w, "secretary")).ok("settings/list"), { consumer_review: false, name_rules: [], keep_days: -1 });
+  assert.deepEqual(await (await as(w, "secretary")).ok("settings/list"), { consumer_review: false, name_rules: [], keep_days: -1, chief_max: 2 });
   await boss.ok("settings/save", { key: "consumer_review", value: true });
   const me = await as(w, "outsider");
   await me.ok("me/save", { identity: "consumer", fields: {}, numbers: [{ country: "TW", number: "1000099" }] });

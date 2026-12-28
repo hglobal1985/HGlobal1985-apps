@@ -3,7 +3,7 @@
  * 誰負責誰只有超級管理員可以指定（中心、上手鑽石、上手白金、會後會小組、個別會員）；審核員自動負責自己的中心，總部可以幫全部的人。
  */
 import type { HelpScope as ScopeKind, HelpGroup as Group, MyScope } from "../../../../packages/shared/src/id-api.ts";
-import { isHq } from "../../../../packages/shared/src/member.ts";
+import { holds, isHq } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, type Who, Work } from "../lib/changes.ts";
@@ -80,7 +80,7 @@ const HELP_LABEL = "CASE WHEN h.scope = 'member' THEN COALESCE((SELECT z.display
 export async function myScope(c: Mine): Promise<MyScope> {
   if (isHq(c.me)) return { all: true, scopes: [] };
   const [mine, b] = await Promise.all([rows<Helper>(c.roster, `SELECT h.member_id, h.scope, h.target, ${HELP_LABEL} AS label, h.at, h.by_id FROM helpers h WHERE h.member_id = ?`, c.me.id), placeBook(c)]);
-  const auto = c.me.roles.flatMap((r) => (r.role === "reviewer" && r.unit ? [{ scope: "center" as const, target: r.unit, label: unitAt(b, r.unit)?.name ?? "", auto: true as const }] : []));
+  const auto = c.me.roles.flatMap((r) => (holds(r, ["reviewer"]) && r.unit ? [{ scope: "center" as const, target: r.unit, label: unitAt(b, r.unit)?.name ?? "", auto: true as const }] : []));
   return { all: false, scopes: [...auto, ...mine.filter((m) => !auto.some((a) => m.scope === "center" && a.target === m.target)).map((m) => ({ scope: m.scope, target: m.target, label: m.scope === "center" ? (unitAt(b, m.target)?.name ?? m.label) : m.label }))] };
 }
 export async function mustAssist(c: Mine): Promise<MyScope> {

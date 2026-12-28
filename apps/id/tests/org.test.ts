@@ -76,7 +76,7 @@ test("職務：總部兩種只有超級管理員可以給；至少留一位超�
   const w = await world();
   const [boss, sec] = [await as(w, "super"), await as(w, "secretary")];
   const list = await sec.ok<{ list: RoleHolder[]; missing: number; can: unknown[] }>("roles/list");
-  assert.deepEqual([list.list.length, list.missing, list.can.length], [5, 0, 8]);
+  assert.deepEqual([list.list.length, list.missing, list.can.length], [5, 0, 7]);
   await sec.no("roles/set", { member: "partner", role: "secretary", on: true }, "forbidden");
   await sec.no("roles/set", { member: "partner", role: "reviewer", on: true }, "invalid_field");
   await sec.ok("roles/set", { member: "partner", role: "reviewer", unit: U1, on: true });

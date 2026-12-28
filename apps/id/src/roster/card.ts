@@ -13,6 +13,8 @@ export type CardRow = {
 
 /** 會員消費者、訪客（無安麗會員）沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
 export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') = 'business')";
+/** 總編輯只在他自己現在的中心算數：換了中心（或不再是事業經營者）就不算。x＝職務那張表、p＝人。 */
+export const chiefHere = (x: string): string => `(${x}.role <> 'chief' OR (${x}.unit = p.unit AND ${HAS_RANK}))`;
 /**
  * 獎銜存在直銷權（dists）那一筆，夫妻天生一樣；「各自維持」的人才有自己的 rank_own。
  * 名字一律用 display（本名；還沒填的是登入帳號的名稱，另外給 noName）；電話、生日、信箱都不在這一句裡，也不可以加進來。
@@ -21,7 +23,7 @@ export const CARD_COLUMNS = `p.id, p.registered, p.state, p.display AS name, ${n
   p.titles_json, p.founder, p.since, p.created_at AS joined, p.ver, r.code AS rank, r.name AS rank_name, r.level AS rank_level,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 LIMIT 1) AS code,
   (SELECT s.id FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state = 'ok' LIMIT 1) AS spouse,
-  (SELECT json_group_array(json_object('role', x.role, 'unit', NULLIF(x.unit, ''))) FROM roles x WHERE x.member_id = p.id) AS roles_json`;
+  (SELECT json_group_array(json_object('role', x.role, 'unit', NULLIF(x.unit, ''))) FROM roles x WHERE x.member_id = p.id AND ${chiefHere("x")}) AS roles_json`;
 export const CARD_FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank) AND ${HAS_RANK}
   LEFT JOIN units u ON u.id = p.unit AND ${HAS_RANK} LEFT JOIN units su ON su.id = p.system`;
 

@@ -8,14 +8,15 @@ export const KINDS = ["partner", "consumer", "outsider"] as const;
 export type MemberKind = (typeof KINDS)[number];
 export const KIND_LABEL: Record<MemberKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "訪客（無安麗會員）" };
 
-/** 職務（八種，照會員中心原本的，2026-12-25 決定不變）。 */
-export const ROLE_CODES = ["super_admin", "secretary", "reviewer", "president", "course", "sound", "ticket", "activity"] as const;
+/** 職務：原本的八種（2026-12-25 決定不變），加上「總編輯」（杜杜龍 2026-12-28）。 */
+export const ROLE_CODES = ["super_admin", "secretary", "reviewer", "president", "chief", "course", "sound", "ticket", "activity"] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 export const ROLE_LABEL: Record<RoleCode, string> = {
   super_admin: "超級管理員",
   secretary: "總部秘書",
   reviewer: "審核員",
   president: "會長",
+  chief: "總編輯",
   course: "課務",
   sound: "音控",
   ticket: "票務",
@@ -119,17 +120,41 @@ type Has = Pick<Card, "roles">;
 export const isSuper = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin");
 /** 總部（超級管理員、總部秘書）：每個中心都管得到。 */
 export const isHq = (v: Has | null | undefined): boolean => !!v?.roles.some((r) => r.role === "super_admin" || r.role === "secretary");
+/** 總部以外、要指定負責哪一個中心的職務。 */
+export const CENTER_ROLES: readonly RoleCode[] = ["president", "chief", "reviewer", "course", "sound", "ticket", "activity"];
+/**
+ * 手上的 have 算不算 want。總編輯＝所屬中心的全部權限：中心的每一種職務能做的，他都能做
+ * （杜杜龍 2026-12-28）。「誰可以指派誰」不看這裡，看 grantable()。
+ */
+export const covers = (have: RoleCode, want: RoleCode): boolean => have === want || (have === "chief" && CENTER_ROLES.includes(want));
+export const holds = (r: Pick<Role, "role">, want: readonly RoleCode[]): boolean => want.some((w) => covers(r.role, w));
 /** 有沒有這個職務；給了 unit 就要剛好是那個中心的（總部的人一律算有）。 */
 export function hasRole(v: Has | null | undefined, roles: RoleCode | readonly RoleCode[], unit?: string | null): boolean {
   if (!v) return false;
   if (isHq(v)) return true;
   const want = typeof roles === "string" ? [roles] : roles;
-  return v.roles.some((r) => want.includes(r.role) && (unit === undefined || (unit !== null && r.unit === unit)));
+  return v.roles.some((r) => holds(r, want) && (unit === undefined || (unit !== null && r.unit === unit)));
 }
 /** 這個人負責的中心編號（總部的人是 null＝全部）。 */
 export function unitsOf(v: Has | null | undefined, roles: readonly RoleCode[] = ["president", "reviewer", "course", "sound", "ticket", "activity"]): string[] | null {
   if (isHq(v)) return null;
-  return [...new Set((v?.roles ?? []).filter((r) => roles.includes(r.role) && r.unit).map((r) => r.unit!))];
+  return [...new Set((v?.roles ?? []).filter((r) => holds(r, roles) && r.unit).map((r) => r.unit!))];
+}
+
+/** 一個人可以指派、拿掉哪些職務；units＝只能動這幾個中心的（null＝不限）。 */
+export type Grant = { roles: readonly RoleCode[]; units: string[] | null };
+/**
+ * 超級管理員：全部。總部秘書：中心的職務。
+ * 會長：自己中心的總編輯和其他中心職務；總編輯：自己中心的其他職務（不能動總編輯和會長）。
+ * 會長、總編輯換了中心就管不到原本那一個。
+ */
+export function grantable(v: (Has & Pick<Card, "center">) | null | undefined): Grant {
+  if (isSuper(v)) return { roles: ROLE_CODES, units: null };
+  if (isHq(v)) return { roles: CENTER_ROLES, units: null };
+  const unit = v?.center?.id;
+  const mine = new Set((v?.roles ?? []).filter((r) => unit && r.unit === unit).map((r) => r.role));
+  const top: readonly RoleCode[] = mine.has("president") ? ["president"] : mine.has("chief") ? ["president", "chief"] : [];
+  return top.length ? { roles: CENTER_ROLES.filter((r) => !top.includes(r)), units: [unit!] } : { roles: [], units: [] };
 }
 /** 身分：還沒登入的人（null）一律算「訪客（無安麗會員）」。 */
 export const kindOf = (v: Pick<Card, "kind"> | null | undefined): MemberKind => v?.kind ?? "outsider";
