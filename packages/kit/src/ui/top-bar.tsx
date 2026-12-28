@@ -1,5 +1,6 @@
 /**
  * 上方工具列。一般不用自己放，Screen 會畫；要自己排版的頁面才直接用。
+ * 高度每一頁都一樣、永遠不變；標題放不下就縮小（theme/bar-fit.ts）。
  * 最右邊一律是靜音鈕（杜杜龍 2026-12-27），其他按鈕用 right 放在它左邊；通知都在聊天的三位 AI助理那裡，工具列不放鈴鐺。
  */
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
@@ -40,39 +41,36 @@ const roomOf = (node: ReactNode, t: Theme): number =>
 
 export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear }: TopBarProps) {
   const t = useTheme();
-  const { c, sz, sp, big } = t;
+  const { c, sz, sp } = t;
   const { width } = useLayout();
   const safe = useSafeAreaInsets();
   const ink = clear ? c.textOnAccent : c.text;
   const back = up !== false || !!onBack;
   const start = back ? sp(4) : sp(16);
   const room = width - start - (back ? sz(48) : 0) - (leading ? roomOf(leading, t) + sp(8) : 0) - roomOf(right, t) - sz(48) - sp(6) - sp(4) * (back && leading ? 3 : 2);
-  const fit = barFit(title, room, t.fit.text, big);
-  const words = (
-    <View style={fit.below ? { paddingHorizontal: sp(16), paddingBottom: sp(10) } : { flex: 1, minWidth: 0, paddingVertical: 6 }}>
-      {/* 標題放不下就縮小、再換行，不用「…」（杜杜龍的規定）。 */}
-      <Text role="heading" aria-level={1} bold lines={title.length < 4 ? 1 : undefined} fixed={fit.fixed} style={{ color: ink, fontSize: fit.size, lineHeight: fit.line }}>
-        {title}
-      </Text>
-      {subtitle ? (
-        <Text variant="caption" tone="muted" lines={big ? 2 : 1} style={clear ? { color: ink } : undefined}>
-          {subtitle}
-        </Text>
-      ) : null}
-    </View>
-  );
+  const high = sz(barHeight);
+  const fit = barFit(title, subtitle ?? "", room, high, t.fit.text);
   return (
     <View {...({ dataSet: { bar: "top" } } as object)} style={{ backgroundColor: clear ? undefined : c.bar, boxShadow: clear ? undefined : shadow.bar, paddingTop: safe.top, zIndex: 2 }}>
-      <View style={{ minHeight: sz(barHeight), flexDirection: "row", alignItems: "center", gap: sp(4), paddingLeft: start, paddingRight: sp(6) }}>
+      <View style={{ height: high, flexDirection: "row", alignItems: "center", gap: sp(4), paddingLeft: start, paddingRight: sp(6) }}>
         {back ? <IconButton icon="chevron-back" label="返回" size={28} color={ink} onPress={onBack ?? (() => pressBack(up || undefined))} /> : null}
         {leading ? <View style={{ marginRight: sp(8) }}>{leading}</View> : null}
-        {fit.below ? <View style={{ flex: 1 }} /> : words}
+        <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
+          {/* 工具列的高度永遠不變：放不下就縮小，不用「…」（杜杜龍 2026-12-28）。 */}
+          <Text role="heading" aria-level={1} bold fixed style={{ color: ink, fontSize: fit.size, lineHeight: fit.line }}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text fixed tone="muted" numberOfLines={fit.subRows} style={[{ fontSize: fit.sub, lineHeight: fit.subLine }, clear ? { color: ink } : null]}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {right}
           <SoundKey color={ink} />
         </View>
       </View>
-      {fit.below ? words : null}
     </View>
   );
 }

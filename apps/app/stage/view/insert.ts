@@ -17,7 +17,7 @@ export function gridHtml(g: ReelInsert & { kind: "grid" }, i: number): string {
     .slice(0, 4)
     .map((c, n) => `<a href="${esc(url(c.href) || "/")}" data-a="card" data-n="${n}" aria-label="${esc(`${c.title} ${c.sub}`)}"><div>${whole(c.image)}${c.image2 ? whole(c.image2) : ""}</div><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></a>`)
     .join("");
-  return `<section class="pg fl gd" data-i="${i}" data-id="${esc(g.id)}" style="--i:${i}" aria-label="${esc(g.title)}"><div>${cards}</div></section>`;
+  return `<section class="pg fl gd" data-i="${i}" data-id="${esc(g.id)}" style="--i:${i}" aria-label="${esc(g.title)}"><div class="n${Math.min(4, g.cards.length)}">${cards}</div></section>`;
 }
 
 export const entryHtml = (e: ReelInsert, i: number): string => (e.kind === "grid" ? gridHtml(e, i) : promoHtml(e.id, i));
@@ -36,5 +36,6 @@ export const INSERT_CSS = `
 .gd .no{display:grid;place-items:center;color:#fff6}.gd .no svg{width:40px;height:40px}
 .gd b,.gd small{display:block;padding:0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gd b{font-size:calc(14px*var(--fs));margin-top:6px}.gd small{font-size:calc(12px*var(--fs));opacity:.72;margin-bottom:7px}
-.w .gd>div{max-width:900px;grid-template:1fr/repeat(4,1fr)}
+.gd>.n1{grid-template:1fr/1fr}.gd>.n2{grid-template:56%/1fr 1fr;align-content:center}.gd>.n3 a:last-child{grid-column:1/3}
+.w .gd>div{max-width:900px;grid-template:1fr/repeat(4,1fr)}.w .gd>.n1{max-width:460px;grid-template:1fr/1fr}.w .gd>.n2{max-width:560px}.w .gd>.n3{grid-template:1fr/repeat(3,1fr)}.w .gd>.n3 a:last-child{grid-column:auto}
 `;

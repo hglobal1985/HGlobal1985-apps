@@ -1,21 +1,23 @@
-/** 聊天上面那一排：全部、好友、中心、上線、下線。一定在同一列，放不下（窄的手機、字放很大）就左右滑，字不縮。「中心」亮著時再按一次＝會後會。 */
+/** 聊天上面那一排：全部、好友、中心、團隊、AI。一定在同一列，放不下（窄的手機、字放很大）就左右滑，字不縮。「中心」亮著時再按一次＝會後會。 */
 import { ScrollView, View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { CountPill, Icon, Press, Text } from "@kit/ui";
 import { CHAT_TAB_LABEL, type ChatTab } from "@shared/chat.ts";
 
-const SHOWN = ["all", "friend", "center", "up", "down"] as const;
+const SHOWN = ["all", "friend", "center", "team", "ai"] as const;
 type Props = {
   value: ChatTab;
   onChange: (t: ChatTab) => void;
   unread?: Partial<Record<ChatTab, number>>;
   /** 這個中心一開始就顯示「會後會」（後台設定）。 */
   amgFirst?: boolean;
+  /** 挑人、總部和中心的信箱：沒有「AI」。 */
+  noAi?: boolean;
 };
-export function Tabs({ value, onChange, unread, amgFirst }: Props) {
+export function Tabs({ value, onChange, unread, amgFirst, noAi }: Props) {
   const { c, fs, sp, sz } = useTheme();
   const box = useRoom("read") - sz(48) - sp(2); // 右邊還有一顆「怎麼排」
-  const slots = SHOWN.map((slot) => {
+  const slots = SHOWN.filter((x) => !(noAi && x === "ai")).map((slot) => {
     const pair = slot === "center";
     const on = value === slot || (pair && value === "amg");
     const t: ChatTab = pair ? (on ? value : amgFirst ? "amg" : "center") : slot;

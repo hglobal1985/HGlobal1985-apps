@@ -8,6 +8,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type Card, type FacePic, type LessonRow, MEMBER_CODE, type PersonPage } from "../../shared.ts";
 import { type CourseGate, type Lesson, type Person, lessonRow, pubUrl } from "../catalog/index.ts";
+import { learnedOf } from "../home/data.ts";
 import { seenCount } from "../locker/count.ts";
 import { isPublic } from "../media/keys.ts";
 import { followOf } from "../social/follow.ts";
@@ -46,16 +47,18 @@ export async function personPage(c: Ctx): Promise<PersonPage | { items: LessonRo
   if (!person && !card) return notFound("這一位");
   const me = c.viewer;
   const joined = !!card?.registered;
-  const [faces, wholes, ranks, follow, cloud, reach] = await Promise.all([
+  const [faces, wholes, ranks, follow, cloud, reach, learn] = await Promise.all([
     facesOf(c), wholesOf(c, who), ranksOf(c),
     joined ? followOf(c, me?.id ?? null, "channel", card.id).then((x) => x.follow) : { on: false, n: 0 },
     joined ? seenCount(c, card.id) : { n: 0, why: "他還沒有加入行動大學" },
     c.reach(),
+    // 數字一時拿不到，個人頁照樣打得開。
+    joined ? learnedOf(c, card.id).catch(() => null) : null,
   ]);
   const all = pics(faces, wholes, card, person);
   return {
     who: { ...(card ? openCard(card) : stranger(person!)), ...saysOf(card, person, ranks), avatar: all[0]?.url ?? null },
-    person: person?.id ?? null, joined, me: joined && me?.id === card.id, faces: all, photos: !!person && mayPhoto(who, me?.id, reach), follow, cloud, total: list.length,
+    person: person?.id ?? null, joined, me: joined && me?.id === card.id, faces: all, photos: !!person && mayPhoto(who, me?.id, reach), follow, cloud, learn, total: list.length,
     path: pathOf(card, person),
     ...pageOf(g, list, ""),
   };

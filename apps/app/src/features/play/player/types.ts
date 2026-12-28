@@ -25,7 +25,9 @@ export type Track = {
   pic: Pic | null;
   /** 分享者的照片，縮成小圓球時輪流出現。 */
   faces: readonly string[];
-  /** 課程的教材才有：記學習時數、字幕、自動接下一筆。 */
+  /** 字幕去哪裡拿；沒有字幕是 null。 */
+  cues: string | null;
+  /** 課程的教材才有：記學習時數、自動接下一筆。 */
   info: PlayInfo | null;
 };
 

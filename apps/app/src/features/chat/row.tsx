@@ -8,7 +8,7 @@ import { isHq, listTime, peerTitle, type Sec } from "./core.ts";
 import { Face } from "./face.tsx";
 import Tools from "./tools.tsx";
 
-/** 釘選、好友、中心、上線、下線、隱藏。 */
+/** 釘選、好友、中心、團隊、隱藏。 */
 const TOOLS = CHAT_OWN_TABS.length + 2;
 export const ROW = 75;
 export function RowFrame({ face, name, tag, gone, text, at, unread, seen, href, onPress, onLong, last }: { face: React.ReactNode; name: string; /** 名字旁邊的小標籤（官方）。 */ tag?: string; /** 已經刪除帳號。 */ gone?: boolean; text: string; at: string; unread: number; /** 對方看過了沒（只有總部、中心的信箱才標）。 */ seen?: boolean; href?: string; onPress?: () => void; onLong?: () => void; last?: boolean }) {

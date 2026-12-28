@@ -28,6 +28,7 @@ test("時間照看的人那裡的時鐘寫；今天寫幾點、昨天、再久�
 });
 test("名字後面接中心，去掉「中心」兩個字；總部不接", () => {
   assert.equal(peerTitle(peer("a", "王示範")), "王示範・示範一");
+  assert.equal(peerTitle({ ...peer("a", "王示範"), center: { id: "c", name: "示範一中心 195" } } as never), "王示範・示範一", "後面的代碼不寫");
   assert.equal(peerTitle(peer("a", "王示範", null)), "王示範");
   assert.equal(peerTitle(HQ_PEER), "寰宇總部");
 });

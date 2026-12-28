@@ -37,7 +37,7 @@ export type Reel = {
   /** 分享網址的「秒數-密碼」（別人打開會看到同一段）。 */
   at: string;
   /** YouTube 備用的那一段：影片開頭半分鐘內。從中間開始要等 2 秒多，從開頭只要 0.9 秒，來不及的時候換播這一段。 */
-  quick?: { start: number; end: number; at: string };
+  quick?: { start: number; end: number; at: string; captions: string | null };
   /** 寬 ÷ 高；null＝還不知道。 */
   ratio: number | null;
   poster: string | null;
@@ -79,8 +79,8 @@ export const readSeen = (cookie: string | null | undefined): string[] => (cookie
 export const REEL_KEYS = {
   /** 離開短影音以後繼續播聲音；沒寫＝關（杜杜龍 2026-12-22：預設離開就暫停）。 */
   back: "hg_reels_bg_audio",
-  /** 有字幕就顯示；沒寫＝開。 */
-  cc: "reels_cc_on",
+  /** 有字幕就顯示；沒寫＝開。2026-12-28 換了名字：以前的短影音沒有字幕，按過沒反應的人不可以變成一直關著。 */
+  cc: "hg_reels_cc",
 } as const;
 /** 依內容分的八類（杜杜龍 2026-12-27）：哪些影片算，看後台「短影音設定」寫的詞。日用品和烹飪分開。 */
 export const REEL_TOPIC_TABS = ["food", "beauty", "tech", "biz", "give", "home", "cook", "demo"] as const;

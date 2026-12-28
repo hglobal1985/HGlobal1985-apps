@@ -9,7 +9,7 @@ import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
 import type { CoursePage, PageLesson } from "../../../../../packages/shared/src/watch/course.ts";
 import { canAsk, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { aiOff, blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
+import { aiOff, blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, numbersIn, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
 import { whenLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { BUG } from "../icons.ts";
 import { esc } from "../text.ts";
@@ -65,12 +65,12 @@ function mask({ card }: CoursePage, d: Look): string {
 }
 function head(page: CoursePage, d: Look): string {
   const { card } = page;
-  const facts = factsOf(page);
+  const facts = factsOf(page).map((x) => `<span>${numbersIn(x).map((t, i) => (i % 2 ? `<b>${esc(t)}</b>` : esc(t))).join("")}</span>`).join("");
   const when = whenLine(card);
   // 沒有系列、中心辦的寫「教育中心・○○中心」，連到中心頁。
   const from = card.series ? { name: card.series.name, path: `/series/${card.series.id}` } : card.place;
   const series = from ? `<a class="ac" style="display:inline-block;margin:-13px -8px;padding:13px 8px;font-weight:700" href="${esc(from.path)}">${esc(from.name)}</a>` : "";
-  return `<div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1><div class="t5 fw">${series}${facts ? `<span class="m">${esc(facts)}</span>` : ""}</div>${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>`;
+  return `<div style="display:flex;flex-direction:column;gap:calc(6px*var(--sp,1))"><div class="f" style="align-items:flex-start;gap:4px"><div class="g" style="display:flex;flex-direction:column;gap:calc(4px*var(--sp,1))"><h1 class="t0">${esc(card.title)}</h1>${series ? `<div class="t5 fw">${series}</div>` : ""}${when ? `<div class="f" style="gap:6px">${ic(d, "calendar-outline", 18, "var(--ac)")}${p("t5", when)}</div>` : ""}</div><span class="sb1 no">${ic(d, page.follow.on ? "notifications" : "notifications-outline", 24, page.follow.on ? "var(--ac)" : "var(--mu)")}</span><span class="sb1 ey">${ic(d, "ellipsis-vertical", 24)}</span></div>${facts ? `<div class="ft"><div class="t5 m">${facts}</div></div>` : ""}</div>`;
 }
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {
   const talks = page.comments + [...new Map(page.lessons.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
@@ -93,11 +93,13 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const at = page.lessons.find((l) => l.id === now);
-  const speech = !!at && at.gate.open && (!!at.media || at.files.some((f) => f.kind === "file" && hasPages(f.type)));
+  const speech = page.can.words && !!at && at.gate.open && (!!at.media || at.files.some((f) => f.kind === "file" && hasPages(f.type)));
+  // 逐字稿只有看得到的人才有那一格。
+  const words = page.can.words ? `<b class="sp0${speech ? "" : " no0 no"}">逐字稿</b>` : "";
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
   const ai = !aiOff(page, at);
   // 簡單畫面四個都有的時候排兩列（App 一列最多三個）。
-  const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件</b><b class="sp0${speech ? "" : " no0 no"}">逐字稿</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
+  const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件</b>${words}<b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
   const open = openAtFirst(blocks, now, ask);
   let left = ROWS;
   const out: string[] = [];

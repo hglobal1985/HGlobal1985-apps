@@ -47,3 +47,19 @@ export const XMAS_WOODS = (dark: boolean): string => {
   const trees = [-250, -196, -120, -58, 6, 60, 118, 178, 240, 306, 352, 420, 486, 560, 622].map((x, i) => pine(x, 74 + (i % 3) * 7, 0.62 + (i % 4) * 0.15)).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-270 0 930 130" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" style="display:block"><path d="M-270 80Q-150 34-20 66T200 58T430 52T660 70V130H-270z" fill="${far}"/><g opacity="${dark ? 0.55 : 0.4}">${trees}</g><path d="M-270 104Q-110 72 60 94T360 86T660 98V130H-270z" fill="${near}"/></svg>`;
 };
+/**
+ * 個人資料卡的背景：和首頁的耶誕小鎮同一個系列，另外畫的一張——紅色的夜空、金色的月亮、亮著燈的小鎮、雪地（杜杜龍 2026-12-28：同系列，但不可以直接套同一張）。
+ * 小鎮靠右，左邊留給中心和職務的字；寬的螢幕左邊多出樹。
+ */
+const cabin = (x: number, w: number, h: number, wall: string, lit: number): string => {
+  const [top, mid] = [116 - h, x + w / 2];
+  const pane = (px: number, n: number) => `<rect x="${px}" y="${top + h * 0.34}" width="7" height="9" rx="1" fill="#FFD66B"${n % 2 ? ` data-x="b${(n % 3) + 1}"` : ""}/>`;
+  return `<rect x="${x}" y="${top}" width="${w}" height="${h + 8}" fill="${wall}"/>${pane(x + 6, lit)}${pane(x + w - 13, lit + 1)}<path d="M${mid - 4} 124v-11q4-5 8 0v11z" fill="#F5C842"/><path d="M${x + w - 12} ${top - 18}h6v14h-6z" fill="${wall}"/><path d="M${x - 6} ${top + 2}L${mid} ${top - w * 0.42}L${x + w + 6} ${top + 2}Q${mid + w * 0.3} ${top - 3} ${mid} ${top + 2}T${x - 6} ${top + 2}z" fill="#FFF6F2"/>`;
+};
+const fir = (x: number, y: number, s: number, ink: string): string => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-42L15 4H-15z" fill="${ink}"/><path d="M0-42L5-28Q0-24-5-28zM-9-14l4-5q5 5 10 0l4 5q-9 5-18 0z" fill="#FFF6F2" opacity=".85"/></g>`;
+export const CARD_TOWN = (dark: boolean): string => {
+  const [far, near, ink, ground, shade] = dark ? ["#6B1520", "#58101A", "#3F0A12", "#A98084", "#8C5F64"] : ["#9A2430", "#7E1822", "#5A0F18", "#FBEFEC", "#EBCFCB"];
+  const firs = [348, 222, 172, -58, -120, -190, -250, -330, -390, -470, -540, -620, -690, -770].map((x, i) => fir(x, 118 + (i % 3) * 3, 0.62 + (i % 4) * 0.14, ink)).join("");
+  const stars = [[24, 22, 1.4], [96, 44, 1], [150, 14, 1.6], [206, 50, 1.1], [-40, 34, 1.3], [-150, 20, 1.6], [-270, 46, 1.1], [-400, 18, 1.4], [-560, 40, 1.2], [-700, 22, 1.5]].map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFE08A"${i % 2 ? ` data-x="b${(i % 3) + 1}"` : ""}/>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-840 0 1200 200" preserveAspectRatio="xMaxYMax slice" width="100%" height="100%" style="display:block">${stars}<circle cx="210" cy="76" r="26" fill="#F5C842" opacity=".1"/><path d="M216 63a14 14 0 1 0 8 19a11.500 11.500 0 0 1-8-19z" fill="#F7D873" opacity=".85"/><path d="M-840 92Q-640 52-440 82T-80 78T150 86T360 62V200H-840z" fill="${far}"/><path d="M-840 108Q-600 82-380 100T0 102T220 102T360 92V200H-840z" fill="${near}"/>${firs}${cabin(246, 34, 23, "#B5533F", 1)}${cabin(290, 42, 30, "#8E2F38", 2)}<path d="M-840 124Q-560 108-300 118T80 118T230 116T360 114V200H-840z" fill="${ground}"/><path d="M-840 138Q-520 122-240 134T120 132T360 128V200H-840z" fill="${shade}" opacity=".55"/></svg>`;
+};

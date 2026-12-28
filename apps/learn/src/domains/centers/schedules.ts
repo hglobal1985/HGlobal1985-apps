@@ -81,20 +81,26 @@ export const scheduleJobs: Jobs = {
   },
 };
 
-/** 還不知道圖的寬高的（舊網站搬來的、復原回來的）：讀檔頭量一次就好，一輪最多 40 張。 */
+/** 圖的寬÷高：讀檔頭就知道；量不出來給 -1，不會一直重量。 */
+async function shapeOf(j: Job, key: string): Promise<number> {
+  const f = await j.env.MEDIA.get(key, { range: { offset: 0, length: 65_536 } });
+  const size = f && imageSize(new Uint8Array(await f.arrayBuffer()));
+  return size ? size.width / size.height : -1;
+}
+/** 還不知道寬高的課表（舊網站搬來的、復原回來的）、系列和課程的海報：量一次就好，一輪各最多 40 張。 */
 async function measure(j: Job): Promise<void> {
-  const list = await rows<{ unit_id: string; ym: string; pic_key: string }>(j.db, "SELECT unit_id, ym, pic_key FROM center_schedules WHERE shape = 0 ORDER BY ym DESC LIMIT 40");
-  if (!list.length) return;
-  const set = await Promise.all(
-    list.map(async (x) => {
-      const f = await j.env.MEDIA.get(x.pic_key, { range: { offset: 0, length: 65_536 } });
-      const size = f && imageSize(new Uint8Array(await f.arrayBuffer()));
-      return st(j.db, "UPDATE center_schedules SET shape = ? WHERE unit_id = ? AND ym = ? AND pic_key = ?", size ? size.width / size.height : -1, x.unit_id, x.ym, x.pic_key);
-    }),
-  );
+  const [list, arts] = await Promise.all([
+    rows<{ unit_id: string; ym: string; pic_key: string }>(j.db, "SELECT unit_id, ym, pic_key FROM center_schedules WHERE shape = 0 ORDER BY ym DESC LIMIT 40"),
+    rows<{ image: string }>(j.db, "SELECT edm_key AS image FROM courses WHERE edm_key IS NOT NULL UNION SELECT edm_key FROM series WHERE edm_key IS NOT NULL EXCEPT SELECT image FROM art_shapes LIMIT 40"),
+  ]);
+  if (!list.length && !arts.length) return;
+  const set = await Promise.all([
+    ...list.map(async (x) => st(j.db, "UPDATE center_schedules SET shape = ? WHERE unit_id = ? AND ym = ? AND pic_key = ?", await shapeOf(j, x.pic_key), x.unit_id, x.ym, x.pic_key)),
+    ...arts.map(async (x) => st(j.db, "INSERT OR REPLACE INTO art_shapes (image, shape) VALUES (?, ?)", x.image, await shapeOf(j, x.image))),
+  ]);
   await write(j.db, [...set, bump(j.db, "centers")]);
 }
-export const scheduleCrons: Crons = [{ name: "centers.measure", label: "量課表圖片的寬高（畫面才不會跳）", every: "10m", run: measure }];
+export const scheduleCrons: Crons = [{ name: "centers.measure", label: "量課表和海報圖片的寬高（畫面才不會跳、四格才會先放直的）", every: "10m", run: measure }];
 
 /** 後台「課表」：每個中心每個月有沒有上傳（month＝看到哪一個月為止，一次一年）。上傳過課表、但中心已經停用的也列出來。 */
 export async function scheduleBoard(c: Ctx): Promise<ScheduleBoard> {

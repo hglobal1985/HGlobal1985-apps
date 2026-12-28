@@ -20,7 +20,7 @@ export const MAIN: Group[] = [
     key: "pages", title: "隔幾支插一頁", sub: "數字越小，出現得越勤；填 0 就不出現",
     rules: [
       { key: "edmEvery", label: "課表和活動海報", hint: "這個月的課表、活動海報", unit: "支", say: none },
-      { key: "picksEvery", label: "為你推薦", hint: "推薦的系列、課程、清單", unit: "支", say: none },
+      { key: "picksEvery", label: "為你推薦", hint: "推薦的系列、課程，直的海報優先", unit: "支", say: none },
       { key: "promoEvery", label: "請訪客登入", hint: "只有還沒登入的人看得到，可以照常滑過去", unit: "支", say: none },
     ],
   },

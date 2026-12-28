@@ -38,6 +38,8 @@ export type ButtonHost = {
   flash(words: string): void;
   /** 訂閱、取消訂閱了：「訂閱」那一類的內容不一樣了。 */
   followed(): void;
+  /** 按了縮小的頭像：左下角的資訊回來。 */
+  info(): void;
   /** 按了讚或收回：記進成效。 */
   liked(r: Reel, on: boolean): void;
 };
@@ -67,11 +69,12 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
       paintLike(page, r);
       text($("[data-a=comments] span", page), nText(r.comments));
       text($(".nm small", page), countLine(r));
-      const sub = $(".sb", page);
-      cls(sub, "on", r.owner.subscribed);
-      text(sub, r.owner.subscribed ? "已訂閱" : "訂閱");
-      sub?.setAttribute("aria-label", subAria(r));
-      sub?.setAttribute("aria-pressed", String(r.owner.subscribed));
+      text($(".sb", page), r.owner.subscribed ? "已訂閱" : "訂閱");
+      for (const sub of page.querySelectorAll("[data-a=sub]")) {
+        cls(sub, "on", r.owner.subscribed);
+        sub.setAttribute("aria-label", subAria(r));
+        sub.setAttribute("aria-pressed", String(r.owner.subscribed));
+      }
       if (c.likers || c.liked !== undefined) {
         const lk = $(".lk", page)!;
         const v = likersHtml(r);
@@ -152,6 +155,7 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     if (!r) return;
     if (a === "like") return like(r, !r.liked);
     if (a === "sub") return follow(r);
+    if (a === "info") return h.info();
     if (a === "owner") return h.act({ type: "open", href: HOME[r.owner.kind] + encodeURIComponent(r.owner.id), reel: r });
     if (a === "full") {
       const to = full(r);

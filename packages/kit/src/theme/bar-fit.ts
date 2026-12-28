@@ -1,29 +1,39 @@
 /**
- * 上方工具列的標題放在哪裡、多大（純計算，測試看 tests/bar-fit.test.ts）。
- * 右邊的按鈕永遠留在最上面那一列、靜音鈕永遠在最右邊；字放很大、按鈕又多，標題會被擠成一個字一行時，標題自己排到下面一行。
+ * 上方工具列的標題多大（純計算，測試看 tests/mute.test.ts）。
+ * 工具列的高度每一頁都一樣、永遠不變（杜杜龍 2026-12-28）：字放不下就自己縮小，再放不下才排成兩行、三行，不用「…」，也不會把工具列撐高。
  * App 的 TopBar 和伺服器先畫的外框（apps/app/stage/run/head.ts）用同一支，換手時才不會跳。
  */
-export type BarFit = {
-  /** 標題自己排一行，放在按鈕下面。 */
-  below: boolean;
-  size: number;
-  line: number;
-  /** 字級不再乘放大倍數（兩三個字的標題，原本的大小放不下時固定 22）。 */
-  fixed: boolean;
-};
+/** 都是螢幕上真正的點數，不再乘放大倍數。 */
+export type BarFit = { size: number; line: number; sub: number; subLine: number; subRows: number };
 /** 幾個全形字寬；英文和數字算半個多一點。 */
 export const wideOf = (text: string): number => [...text].reduce((n, x) => n + (x.charCodeAt(0) < 0x2e80 ? 0.56 : 1), 0);
 
-/** room＝標題和按鈕排同一列時，標題分到多寬；text＝字現在放大幾倍；big＝字放得很大。 */
-export function barFit(title: string, room: number, text: number, big: boolean): BarFit {
-  const n = title.length;
-  const size = n > 16 ? 16 : n > 11 ? 18 : 19;
-  const line = n > 16 ? 21 : 25;
-  const wide = wideOf(title);
-  const each = Math.floor(room / (size * text));
-  // 一行放不到三個字，或要排成三行以上（長標題一行夠長時可以三行），就是擠壞了。
-  const tight = each < Math.min(Math.ceil(wide), 3) || Math.ceil(wide / each) > (each < 8 ? 2 : 3);
-  // 兩三個字的標題（我的、找課）縮小一點就放得下，不為它多佔一行。
-  if (tight && big && n < 4 && room >= wide * 22) return { below: false, size: 22, line, fixed: true };
-  return { below: tight, size, line, fixed: false };
+const half = (n: number): number => Math.floor(n * 2) / 2;
+/** 比原本小到這個比例還放不下一行，才排成兩行。 */
+const SHRINK = 0.7;
+
+/** room＝標題分到多寬；high＝工具列多高；text＝字現在放大幾倍。 */
+export function barFit(title: string, sub: string, room: number, high: number, text: number): BarFit {
+  // 留一點點，字型寬窄不一樣時才不會多換一行。
+  const w = Math.max(room, 30) * 0.97;
+  const h = high - 6;
+  // 第二行也一樣：縮到 9 還放不下一行，就排成兩行。
+  const long = wideOf(sub);
+  const flat = Math.min(13 * text, h * 0.3, w / Math.max(1, long));
+  const subRows = sub ? (flat < 9 ? 2 : 1) : 0;
+  const small = !sub ? 0 : half(subRows === 1 ? flat : Math.max(7.5, Math.min(13 * text, h * 0.21, w / Math.ceil(long / 2 + 0.5))));
+  const subLine = Math.ceil(small * (subRows === 2 ? 1.2 : 1.35));
+  const subHigh = subLine * subRows;
+  const wide = Math.max(1, wideOf(title));
+  const base = 19 * text;
+  const one = Math.min(base, w / wide, (h - subHigh) / 1.25);
+  let size = one;
+  // 排成幾行：每一行放得下整數個字，加起來要裝得下整個標題。
+  if (one < Math.min(base, (h - subHigh) / 1.25) * SHRINK)
+    for (const n of [2, 3]) {
+      const each = Math.ceil(wide / n + 0.5);
+      size = Math.max(size, Math.min(base, w / each, (h - subHigh) / (n * 1.18)));
+    }
+  size = half(size);
+  return { size, line: Math.floor(size * (size === half(one) ? 1.25 : 1.18)), sub: small, subLine, subRows };
 }

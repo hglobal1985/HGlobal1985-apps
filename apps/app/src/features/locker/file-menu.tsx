@@ -121,7 +121,7 @@ function Items({ file: f, host, show }: { file: LockerFile; host: Host; show: (f
       show(f, k);
     });
   };
-  const [first, ...rest] = cleanMenu(host.menu) as Key[];
+  const [first, ...rest] = (cleanMenu(host.menu) as Key[]).filter((k) => k !== "transcript" || host.edit || data?.words);
   const [round, small] = [rest.slice(0, 5), rest.slice(5)];
   const look = (k: Key) => ({ label: LOCKER_MENU_TEXT[k], off: !!why(k), color: why(k) ? c.textMuted : k === "delete" ? c.danger : c.accentText });
   return (

@@ -5,13 +5,13 @@ import { many, rows, st } from "../../kernel/db.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import {
   type HistoryItem, type LikedItem, type MeHistory, type MeLikes, type MePage, type MeStage, type MeTileKey, type Tile, type TileRef, type Viewer,
-  meWho, streakOf, tileKey, twDay,
+  meWho, tileKey, twDay,
 } from "../../shared.ts";
 import { lessonRow, pubUrl } from "../catalog/index.ts";
 import { ownerOf } from "../locker/quota.ts";
 import { saidBy } from "../people/said.ts";
 import { clipsOf } from "../reels/index.ts";
-import { type OpenRow, type Total, cameStmt, daysStmt, openStmt, totalStmt } from "./data.ts";
+import { type OpenRow, type Total, cameStmt, daysStmt, learnedIn, openStmt, totalStmt } from "./data.ts";
 import { resumeOf, spotOf } from "./spot.ts";
 
 /** GET /me：格子訪客也看得到，只是沒有自己的數字。 */
@@ -33,7 +33,7 @@ export async function mePage(c: Ctx): Promise<MePage> {
   ].filter(([, text]) => text));
   return {
     tiles, off, notes, resume: resumeOf(cat, g, open), fans: fans[0]?.n ?? 0,
-    learn: { seconds: totals[0]?.seconds ?? 0, lessons: totals[0]?.lessons ?? 0, streak: streakOf(new Set([...days, ...came].map((x) => x.day)), twDay(c.ms)) },
+    learn: learnedIn(days, came, totals[0], twDay(c.ms)),
   };
 }
 /** 這個人不能用的那幾格，為什麼。 */

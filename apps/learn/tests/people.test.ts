@@ -41,6 +41,7 @@ test("個人頁：人物編號、會員編號、代碼都打得開同一頁；�
   assert.deepEqual([from.items.map((x) => x.id), from.next], [body.items.slice(1).map((x) => x.id), null]);
   // 訪客看得到的比較少，也不會壞
   const guest = (await w.as("guest").get<PersonPage>("/people/p1")).body;
+  assert.deepEqual(guest.learn, (await w.as("partner").get<{ learn: object }>("/me")).body.learn, "學習數字每個人都看得到，沒登入也一樣");
   assert.ok(guest.total <= body.total);
 });
 test("個人頁：還沒加入的人，獎銜、傳統職業用他上台時寫的；聊天、訂閱、儲存櫃都還不能用", async () => {

@@ -14,8 +14,60 @@ const text = (s: Speech): string => s.lines.map((x) => x[2]).join("");
 const speech = async (w: W, who: string, id: string, kind = "lesson"): Promise<Speech> => (await w.as(who).get<Speech>(`/speech/${kind}/${id}`)).body;
 const start = (w: W, id: string, body: object = {}) => w.as("super").post<Speech>(`/speech/lesson/${id}/start`, body);
 
-test("總部按開始：一分鐘一段存好，看得到的人都讀得到，播放器馬上有字幕，額度也記著", async () => {
+/** 讓他看得到逐字稿、幫忙改稿（後台「逐字稿設定」）。 */
+const reader = async (w: W, who: string): Promise<void> => assert.equal((await w.as("super").put(`/admin/speech-readers/${who}`)).status, 200);
+
+test("逐字稿只有超級管理員、他指定的人看得到；雲端檔案的主人看得到自己的；拿掉以後馬上看不到", async () => {
   const w = await speechWorld();
+  await w.sound("l-new1", 60);
+  await start(w, "l-new1");
+  const f = await w.add("partner2", "分享.mp3", { level: "public" }, mp3(60));
+  await w.as("partner2").post(`/speech/file/${f.id}/start`);
+  await w.settle();
+  const lesson = async (who: string) => [(await w.as(who).get("/speech/lesson/l-new1")).status, (await w.as(who).get("/speech/lesson/l-new1/text.txt")).status];
+  const words = async (who: string) => [(await speech(w, who, f.id, "file")).lines.length > 0, (await w.as(who).get(`/locker/files/${f.id}`)).body.words, (await w.as(who).get("/speech/may")).body.on];
+  assert.deepEqual(await lesson("guest"), [401, 401]);
+  for (const who of ["partner", "partner2", "president", "secretary"]) assert.deepEqual(await lesson(who), [403, 403], who);
+  assert.deepEqual(await lesson("super"), [200, 200]);
+  assert.deepEqual([await words("super"), await words("partner2"), await words("partner"), await words("guest")], [[true, true, true], [true, true, false], [false, false, false], [false, false, false]]);
+  assert.equal((await w.as("partner").put("/admin/speech-readers/partner")).status, 403, "不能自己加自己");
+  await reader(w, "partner");
+  assert.deepEqual([await lesson("partner"), await words("partner")], [[200, 200], [true, true, true]]);
+  assert.deepEqual((await w.as("super").get("/admin/speech-readers")).body.items.map((x: { id: string }) => x.id), ["partner"]);
+  const { undo } = (await w.as("super").del("/admin/speech-readers/partner")).body;
+  assert.deepEqual(await lesson("partner"), [403, 403]);
+  assert.ok(undo);
+});
+test("有逐字稿就有字幕，看不到逐字稿的人也有：雲端檔案、短影音（只給那一段，密碼要對）；沒逐字稿、主人關起來的沒有", async () => {
+  const w = await speechWorld({ env: { MEDIA_URL_SECRET: "test-key" } });
+  await w.sound("l-new1", 180);
+  await start(w, "l-new1");
+  const add = async (level: string) => (await w.add("partner2", `${level}.mp3`, { level }, mp3(60))).id as string;
+  const f = await add("public");
+  const file = async (who: string, id = f) => [(await w.as(who).get(`/locker/files/${id}`)).body.captions, ((await w.as(who).get(`/locker/files/${id}/captions`)).body.cues ?? []).length > 0];
+  assert.deepEqual(await file("guest"), [false, false], "還沒有逐字稿");
+  await w.as("partner2").post(`/speech/file/${f}/start`);
+  await w.settle();
+  assert.deepEqual([await file("guest"), await file("partner2")], [[true, true], [true, true]]);
+  await w.as("partner2").put(`/speech/file/${f}`, { on: false });
+  assert.deepEqual([await file("guest"), await file("partner2")], [[false, false], [true, true]], "主人關起來的只有他自己看得到");
+  w.env.DB.raw.exec(`UPDATE locker_files SET level = 'private' WHERE id = '${f}'`);
+  assert.equal((await w.as("partner").get(`/locker/files/${f}/captions`)).status, 403, "檔案打不開的，字幕也拿不到");
+
+  const { items } = (await w.as("guest").get(`/reels/feed?open=${encodeURIComponent("/?reel=l-new1")}`)).body;
+  const r = items.find((x: { lessonId?: string }) => x.lessonId === "l-new1");
+  assert.match(r.captions, /^\/api\/v3\/reels\/captions\/l-new1\?at=\d+-\w{3}$/);
+  assert.ok(items.filter((x: { lessonId?: string }) => x.lessonId && x.lessonId !== "l-new1").every((x: { captions: null }) => x.captions === null));
+  const at = async (q: string) => w.as("guest").get(`/reels/captions/l-new1?at=${q}`);
+  const cues = (await at(r.at)).body.cues as [number, number, string][];
+  const all = (await w.as("super").get<Speech>("/speech/lesson/l-new1")).body.lines;
+  assert.equal(cues.length, all.filter(([s, e]) => e > r.start && s < r.end).length);
+  assert.ok(cues.every(([s, e]) => s >= 0 && e > 0 && s < r.end - r.start), "秒數從這一段的開頭算");
+  assert.equal((await at(`${r.start + 1}-abc`)).status, 404, "不能自己改秒數把整份拿走");
+});
+test("總部按開始：一分鐘一段存好，幫忙改稿的人讀得到，播放器馬上有字幕，額度也記著", async () => {
+  const w = await speechWorld();
+  await reader(w, "partner");
   const src = await w.sound("l-new1", 150);
   assert.equal((await speech(w, "partner", "l-new1")).state, "none");
   assert.equal((await w.as("partner").post("/speech/lesson/l-new1/start")).status, 403, "只有總部能開始");
@@ -50,6 +102,7 @@ test("影片切成一段的教材：只轉用得到的那幾分鐘，也只看�
 
 test("今天的額度用完：停在那裡不算失敗，額度恢復從下一段接著做，不會重轉", async () => {
   const w = await speechWorld();
+  await reader(w, "partner");
   const src = await w.sound("l-new1", 240);
   await start(w, "l-new1");
   w.jobs.sent.length = 0;
@@ -136,6 +189,7 @@ const fixOf = (l: SpeechLine, after: string) => ({ part: l[3], from: l[0], to: l
 
 test("改錯字：總部改了馬上生效、時間不動，可以復原；找到的專有名詞自動放進詞庫", async () => {
   const w = await speechWorld({ words: () => '[{"wrong":"包子份","right":"孢子粉","kind":"product"}]' });
+  await reader(w, "partner");
   const s = await ready(w);
   const first = s.lines[0]!;
   const r = await w.as("super").put<SpeechFixed>("/speech/lesson/l-new1/text", fixOf(first, "這是第1段孢子粉的故事。"));
@@ -162,6 +216,7 @@ test("改錯字：總部改了馬上生效、時間不動，可以復原；找�
 
 test("會員幫忙改：送出去等審核；採用後馬上換掉、進詞庫、通知他；不採用就不動", async () => {
   const w = await speechWorld({ words: () => '[{"wrong":"包子份","right":"孢子粉","kind":"product"}]' });
+  await reader(w, "partner");
   const s = await ready(w);
   assert.deepEqual([s.can.edit, (await speech(w, "partner", "l-new1")).can], [true, { edit: false, suggest: true, run: false, why: "" }]);
   assert.equal((await w.as("guest").put("/speech/lesson/l-new1/text", fixOf(s.lines[0]!, "x"))).status, 401);
@@ -194,7 +249,7 @@ test("會員幫忙改：送出去等審核；採用後馬上換掉、進詞庫�
   assert.equal((await no()).status, 200);
   assert.equal((await w.as("super").post(`/admin/fixes/${bad.id}`, { ok: true })).status, 409, "處理過的不能再按");
   await w.settle();
-  const now = await speech(w, "newbie", "l-new1");
+  const now = await speech(w, "partner", "l-new1");
   assert.equal(now.lines[0]![2], "這是第1段孢子粉的故事。");
   assert.equal(now.lines[1]![2], s.lines[1]![2]);
   assert.equal(now.lines[2]![2], "這是第2段孢子粉的故事。", "同樣的錯字全站一起換");
@@ -231,6 +286,7 @@ test("影片裡講過這句話：找得到哪一筆、第幾秒；改過的字�
 
 test("Claude 校稿：只換有改的句子、時間不動、原始聽稿留著；人改過的不碰；花費記著，到上限就停", async () => {
   const w = await speechWorld({ claude: (p) => (p.includes("<lines>") ? p.split("\n").flatMap((l) => { const m = /^(\d+)\|(.*)包子份(.*)$/.exec(l); return m ? [`${m[1]}|${m[2]}孢子粉${m[3]}`] : []; }).join("\n") || "無" : "[]") });
+  await reader(w, "partner");
   await w.sound("l-new1", 120);
   await start(w, "l-new1");
   await w.settle();
@@ -248,7 +304,7 @@ test("Claude 校稿：只換有改的句子、時間不動、原始聽稿留著�
   assert.deepEqual([d.polish.done, d.changes.length, d.changes[0].by], [2, 2, "ai"]);
   // 切回原始聽稿給大家看，也可以再切回來。
   await w.as("super").put(`/admin/speech/one/view?src=${encodeURIComponent(s.src)}`, { raw: true });
-  assert.match(text(await speech(w, "newbie", "l-new1")), /包子份/);
+  assert.match(text(await speech(w, "partner", "l-new1")), /包子份/);
   await w.as("super").put(`/admin/speech/one/view?src=${encodeURIComponent(s.src)}`, { raw: false });
 
   // 到上限：不再叫 Claude，但關鍵字、搜尋照做。
@@ -261,7 +317,7 @@ test("Claude 校稿：只換有改的句子、時間不動、原始聽稿留著�
   assert.equal(w.one("SELECT told FROM transcripts WHERE src <> ?", s.src).told, 1);
 });
 
-test("雲端檔案：主人開始轉用他今天的分鐘；轉好自動寫重點；關掉以後別人看不到文字、看得到重點", async () => {
+test("雲端檔案：主人開始轉用他今天的分鐘；轉好自動寫重點；別人看不到文字、看得到重點", async () => {
   const w = await speechWorld({ words: (i) => (JSON.stringify(i).includes("transcript") ? "這段錄音講團隊合作的重要，建議新人先跟著夥伴一起走。" : "[]") });
   const f = await w.add("partner", "分享.mp3", { level: "public" }, mp3(130));
   assert.equal((await w.as("partner2").post(`/speech/file/${f.id}/start`)).status, 403);
@@ -273,9 +329,7 @@ test("雲端檔案：主人開始轉用他今天的分鐘；轉好自動寫重�
   assert.deepEqual([s.state, s.ready, s.total], ["done", 3, 3]);
   assert.equal(Math.round((s0.minutes!.left - s.minutes!.left) * 10) / 10, 2.2, "用掉他自己的分鐘，最後一段照實際長度算");
   assert.match(s.summary, /團隊合作/);
-  assert.equal((await speech(w, "partner2", f.id, "file")).lines.length, 6);
 
-  await w.as("partner").put(`/speech/file/${f.id}`, { on: false });
   const shut = await speech(w, "partner2", f.id, "file");
   assert.deepEqual([shut.lines.length, shut.summary !== ""], [0, true]);
   assert.equal((await speech(w, "partner", f.id, "file")).lines.length, 6, "主人自己還是看得到");

@@ -6,6 +6,8 @@ import { base, check, done, pathOf, ready, until, wait } from "./lib.mjs";
 
 /** 記下每一段長的聲音（背景音樂每一段都超過十秒；音效都很短）從什麼時候放到什麼時候。cut＝被叫停的次數（先說好幾秒後接下一段的不算）。 */
 const watch = () => {
+  // 每次進來先是靜音（最後一項另外考）：這裡裝成已經進來過、聲音開著。
+  sessionStorage.setItem("hg:in", "1");
   window.__tunes = [];
   window.__cut = 0;
   const P = AudioBufferSourceNode.prototype;
@@ -104,6 +106,24 @@ await Promise.all([
     await key(true).tap();
     ok(await until(async () => (await on(/背景音樂/)) === "true" && (await on(/按鈕.*音/)) === "true"), "再按一下，兩個開關沒有都回來");
     ok(await until(async () => (await now(p)).on === 1, 15_000), "再按一下，音樂沒有回來");
+  }),
+  check("每次進來先靜音，按一下才有音樂；同一次裡重新整理、換頁不會又靜音；關掉再進來又是靜音", async (ok, open) => {
+    const { ctx, p } = await open({ sw: false });
+    const key = (x, off) => x.getByRole("button", { name: off ? /^現在是靜音/ : /^現在有聲音/ }).first();
+    await p.goto(`${base}/home`);
+    ok(await p.evaluate(() => document.documentElement.classList.contains("q")), "先畫的外框不是靜音");
+    ok(await ready(p), "首頁沒有畫出來");
+    ok(await until(() => key(p, true).isVisible()), "剛進來不是靜音");
+    await key(p, true).tap();
+    ok(await until(() => key(p, false).isVisible()), "按一下沒有打開");
+    await p.reload();
+    ok(!(await p.evaluate(() => document.documentElement.classList.contains("q"))), "重新整理又變靜音");
+    ok(await ready(p), "首頁沒有畫出來");
+    ok(await until(() => key(p, false).isVisible()), "重新整理又變靜音");
+    const q = await ctx.newPage();
+    await q.goto(`${base}/home`);
+    ok(await ready(q), "首頁沒有畫出來");
+    ok(await until(() => key(q, true).isVisible()), "關掉再進來沒有靜音");
   }),
   check("管理中心一直播；試聽時讓開，停掉試聽自己回來", async (ok, open) => {
     const { ctx, p } = await open({ as: "super", sw: false });

@@ -1,6 +1,7 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
 import type { AskTalk } from "@shared/asks.ts";
-import { type ChatAs, type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
+import { type ChatAs, type ChatEvent, type ChatHelper, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatSort, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
+import { centerShort } from "@shared/walk/center.ts";
 
 // ── 時間（一律用看的人那裡的時間，人在國外也對） ───────────────────
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -32,8 +33,8 @@ export function listTime(at: string, now = new Date()): string {
 }
 
 // ── 名字 ─────────────────────────────────────────────────────
-/** 聊天裡的名字後面一律接中心，去掉「中心」兩個字：王示範・新竹（杜杜龍 2026-12-22）。 */
-export const peerTitle = (p: Pick<ChatPeer, "id" | "name" | "center">): string => (p.center && !p.id.startsWith("@") ? `${p.name}・${p.center.name.replace(/中心$/, "")}` : p.name);
+/** 聊天裡的名字後面一律接中心，去掉「中心」兩個字和後面的代碼：王示範・新竹（杜杜龍 2026-12-22）。 */
+export const peerTitle = (p: Pick<ChatPeer, "id" | "name" | "center">): string => (p.center && !p.id.startsWith("@") ? `${p.name}・${centerShort(p.center.name)}` : p.name);
 
 // ── 文字：網址變連結、搜尋的字標出來 ─────────────────────────────
 const URLS = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
@@ -136,7 +137,7 @@ export type Sec = ChatAs | false;
 export const secOf = (as: string | undefined): Sec => (as === "sec" || as?.startsWith("c-") ? (as as ChatAs) : false);
 
 // ── 首頁清單 ───────────────────────────────────────────────────
-export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null } & Pick<ChatHome, "desk" | "self" | "hidden">;
+export type HomeView = Required<Pick<ChatHome, "v" | "items" | "next">> & { pins: ChatRow[]; unread: Partial<Record<ChatTab, number>>; top: ChatHome["top"] | null } & Pick<ChatHome, "bots" | "desk" | "self" | "hidden">;
 /** 版本「隨機代號:次數」差幾次；代號不同（或沒有）回 null＝要重抓。 */
 export function verGap(have: string, got: string): number | null {
   const [a, b] = [have.split(":"), got.split(":")];
@@ -194,6 +195,12 @@ export function withAi(items: readonly ChatRow[], ai: readonly AskTalk[], o: { m
   const end = items.at(-1)?.at;
   const show = o.more && end !== undefined ? ai.filter((x) => early(x.at, end)) : ai;
   return [...items, ...show].sort((a, b) => (a.at === b.at ? 0 : early(a.at, b.at) ? -1 : 1));
+}
+/** 「AI」那一類照「怎麼排」：只看未讀時只剩有新事情的 AI助理；最舊的在上面時，還沒問過的照樣在最後。 */
+export function sortBots(b: NonNullable<ChatHome["bots"]>, sort: ChatSort): { helpers: ChatHelper[]; people: AskTalk[] } {
+  if (sort === "unread") return { helpers: b.helpers.filter((x) => x.unread), people: [] };
+  const asked = b.people.filter((x) => x.at);
+  return { helpers: sort === "read" ? b.helpers.filter((x) => !x.unread) : b.helpers, people: [...(sort === "old" ? asked.reverse() : asked), ...b.people.filter((x) => !x.at)] };
 }
 /** 重抓第一頁以後，已經往下翻到的那幾頁留著，清單才不會忽然變短。 */
 export function keepPages(old: HomeView | null, got: HomeView): HomeView {

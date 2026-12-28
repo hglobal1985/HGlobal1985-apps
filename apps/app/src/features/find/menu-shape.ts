@@ -88,10 +88,12 @@ const STAND = 0.82;
 /** 沒有封面的那一區是一張寬卡。 */
 export const wideCard = (s: Shape): number => Math.max(76, s.cell.note + s.cell.size * 1.3 + 36);
 export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;
+/** 「已訂閱」放在名稱右邊的：人物和中心，名稱下面不寫數字（杜杜龍 2026-12-28 中心也一樣）。 */
+export const beside = (t: MenuTile): boolean => !!t.followed && (!!t.who || t.kind === "center");
 /** 名稱下面有沒有小字（幾門課、訂閱、點閱）。 */
-export const hasNote = (t: MenuTile): boolean => (t.who ? t.who.jobs.length > 0 : !!(t.note || t.followed || t.follows || t.views));
-/** 名稱一行放得下。人物的「已訂閱」和名字同一行，要一起算進去。 */
-export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => cell.one(t.who && t.followed ? `${t.title}已訂閱。` : t.title);
+export const hasNote = (t: MenuTile): boolean => (t.who ? t.who.jobs.length > 0 : !!(t.note || (t.followed && !beside(t)) || t.follows || t.views));
+/** 名稱一行放得下。人物、中心的「已訂閱」和名字同一行，要一起算進去。 */
+export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => cell.one(beside(t) ? `${t.title}已訂閱。` : t.title);
 /** 封面和名稱隔幾點。 */
 export const UNDER = 5;
 /** 獎章比大頭照低一點點，下面多留這幾點才不會壓到名字。 */

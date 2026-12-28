@@ -15,6 +15,8 @@ import { canEditCenter } from "../centers/page.ts";
 import { peer1, peerOf, peersOf } from "../chat/people.ts";
 import { movedFile } from "../depot/at.ts";
 import { mine as myLine } from "../line/bind.ts";
+import { fileHasCues } from "../speech/cues.ts";
+import { mayRead } from "../speech/readers.ts";
 import { type Owner, defaultOf, ownRow, ownerOf } from "./quota.ts";
 import { rawUrl } from "./raw.ts";
 import { FILES, type FileRow, type FolderRow, chatOnly, filesOf, pathTo, refOf, toFile, toFolder } from "./rows.ts";
@@ -116,18 +118,18 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
   await mustSee(c, r, true);
   const edit = mayEdit(c.viewer, r.owner_id);
   const own = !!me && (r.owner_id === me || r.by_id === me);
-  const [file, who, eyes, url, down, play] = await Promise.all([
-    toFile(c.env, r, edit), peer1(c, r.owner_id), folder ? eyesOf(c, [folder]) : null, rawUrl(c.env, r.file_key, { name: r.name }), rawUrl(c.env, r.file_key, { name: r.name, download: true }), playOf(c, r),
+  const [file, who, eyes, url, down, play, words, captions] = await Promise.all([
+    toFile(c.env, r, edit), peer1(c, r.owner_id), folder ? eyesOf(c, [folder]) : null, rawUrl(c.env, r.file_key, { name: r.name }), rawUrl(c.env, r.file_key, { name: r.name, download: true }), playOf(c, r), mayRead(c, r.owner_id), fileHasCues(c, r),
   ]);
   const origin = parse<FileOrigin | null>(more?.origin_json, null);
   const link = r.file_key ? null : linkOf(r.url);
   return {
-    file, who, folder: folder && eyes?.can(folder) ? folder.name : "", edit, mine: r.owner_id === me, url, play, mime: r.mime,
+    file, who, folder: folder && eyes?.can(folder) ? folder.name : "", edit, mine: r.owner_id === me, words, url, play, captions, mime: r.mime,
     // 照片、影片、聲音只有上傳的人可以下載；文件、課程檔案下載的檔案看得到就能下載。
     download: own || !MEDIA.includes(r.kind) || r.owner_id === DEPOT ? down : null,
     ...(r.embed_url ? { embed: r.embed_url } : {}), ...(edit && r.grab_note ? { grabNote: r.grab_note } : {}), ...(edit && link && isSph(link) && r.grab !== "doing" && c.env.CATCHER_API_KEY ? { regrab: true as const } : {}),
     views: n?.views ?? 0, likes: (n?.likes ?? 0) + (n?.guest_likes ?? 0), liked: !!liked, comments: n?.comments ?? 0,
-    ...(more?.text ? { text: more.text } : {}), ...(origin?.caption ? { caption: origin.caption } : {}), tags: parse<string[]>(more?.tags_json, []), hash: r.hash,
+    ...(words && more?.text ? { text: more.text } : {}), ...(origin?.caption ? { caption: origin.caption } : {}), tags: parse<string[]>(more?.tags_json, []), hash: r.hash,
   };
 }
 /** 全站的播放器要用的來源。 */

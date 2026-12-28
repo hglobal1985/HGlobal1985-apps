@@ -17,6 +17,9 @@ const STARS = 400;
 /** 大卡（課程、品牌、中心）→ 找課的一格。 */
 export const toMenu = ({ minutes: _, ...t }: BigTile): MenuTile => ({ ...t, note: t.kind === "course" ? (t.on ? dayText(t.on) : t.lessons ? `${t.lessons} 個教材` : "") : t.courses ? `${t.courses} 門課` : t.lessons ? `${t.lessons} 個教材` : "" });
 
+/** 教育中心的一格：不寫幾門課、幾個人訂閱、看過幾次（杜杜龍 2026-12-28）；自己訂閱過的照樣有「已訂閱」。 */
+export const centerMenu = (t: BigTile): MenuTile => ({ ...toMenu(t), note: "", follows: 0, views: 0 });
+
 export async function albumMenu(c: Ctx): Promise<MenuTile[]> {
   return (await groupsOf(c, await myFolders(c))).map((x) => ({ kind: "album", id: x.key, path: x.path, title: x.title, pic: x.pics[0] ?? null, logo: false, tint: "", on: null, note: `${x.photos} 張` }));
 }

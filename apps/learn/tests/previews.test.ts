@@ -88,9 +88,9 @@ test("教材的簡報：封面、每一頁的字、插圖的字；同一份再�
   assert.ok(thumb(hash)?.startsWith("blob/t/"));
   assert.deepEqual([convert.calls, asked()], [["/text.pptx"], 2], "封面用雲端瀏覽器，字用轉檔服務，兩張不一樣的圖各讀一次");
   assert.equal((await w.env.MEDIA.list({ prefix: "docimg/" })).objects.length, 0, "讀完就刪");
-  const d = (await w.as("partner").get("/docs/lesson/l-new1/f-第八步.pptx")).body as DocText;
+  const d = (await w.as("super").get("/docs/lesson/l-new1/f-第八步.pptx")).body as DocText;
   assert.deepEqual([d.state, d.total, d.left, d.pages.map((p) => [p.n, p.text, p.pics])], ["done", 2, 0, [[1, "成功 八步\n列名單", ["鑽石之夜 倒數三天"]], [2, "簡報甲：邀約的藝術", ["鑽石之夜 倒數三天"]]]]);
-  const txt = await (await w.as("partner").raw("/api/v3/docs/lesson/l-new1/f-第八步.pptx/text.txt")).text();
+  const txt = await (await w.as("super").raw("/api/v3/docs/lesson/l-new1/f-第八步.pptx/text.txt")).text();
   assert.match(txt, /【第 1 頁】\n成功 八步/);
   // 搜尋：字中間有空白也找得到；插圖上的字也算；看不到這堂課的人找不到。
   const deep = async (who: string, q: string) => ((await w.as(who).get(`/search/deep?q=${encodeURIComponent(q)}`)).body as SearchDeep).pages.map((x) => [x.name, x.page]);
@@ -116,7 +116,7 @@ test("一種方法不行，下次換另一種；兩次都不行就停，後台�
   assert.equal(convert.calls.filter((x) => x === "/text.docx").length, 2, "失敗兩次不再試");
   const board = (await w.as("super").get("/admin/previews")).body as DocBoard;
   assert.deepEqual([board.cover, board.text, board.bad.map((x) => [x.name, x.what])], [{ done: 1, queued: 0, failed: 1 }, { done: 1, queued: 0, failed: 1 }, [["壞的.docx", ["cover", "text"]]]]);
-  assert.equal(((await w.as("partner").get("/docs/lesson/l-new1/f-壞的.docx")).body as DocText).state, "failed");
+  assert.equal(((await w.as("super").get("/docs/lesson/l-new1/f-壞的.docx")).body as DocText).state, "failed");
   bad = false;
   await w.as("super").post("/admin/previews/again", { hash: b });
   await w.due();
@@ -218,7 +218,7 @@ test("AI 額度用完：插圖留到明天，不算失敗；一直讀不出來�
   await over.attach("l-new1", "甲.pptx", "甲");
   await over.tick();
   assert.equal(over.asked(), 0);
-  const d = (await over.w.as("partner").get("/docs/lesson/l-new1/f-甲.pptx")).body as DocText;
+  const d = (await over.w.as("super").get("/docs/lesson/l-new1/f-甲.pptx")).body as DocText;
   assert.deepEqual([d.state, d.left], ["done", 2], "字先看得到，插圖還在排隊");
   const bad = await world({ ai: () => { throw new Error("這次沒有回答"); } });
   await bad.attach("l-new1", "乙.pptx", "乙");

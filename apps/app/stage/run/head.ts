@@ -3,12 +3,11 @@
  *  ① 版面：橫著的（html.w）、分頁列放左邊（html.s）、深色（html.d）。
  *  ② 字、按鈕、間距放大幾倍（平板、簡單畫面、跟著手機字體），和 App 用同一支計算，接手時不會跳；簡單畫面另外放 html.e，字很大放 html.b。
  *  ③ 加到主畫面：已登入的人帶上通行證，主畫面 App 第一次打開就是登入的（杜杜龍 2026-12-19）。
- *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
  *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
  *  ⑥ 舊版網站的登入還在、正要換成新的：伺服器還不知道他是誰，記 html.o，先畫的內容就不放「登入」（和 App 的 decide() 同一條規則）。
  *  ⑧ 節日佈景：現在輪到哪一款、他有沒有自己切回去，決定 <html data-skin>；先畫的外框一開始就是那個顏色。
  *  ⑨ 手機最上面那一條（瀏覽器的工具列、桌面 App 的狀態列）換成主選單的顏色。
- *  ⑩ 外框的工具列：最右邊的靜音鈕現在是不是靜音（html.q）；標題放不下時自己排一行（和 App 的 TopBar 同一支計算）。
+ *  ⑩ 外框的工具列：最右邊的靜音鈕現在是不是靜音（html.q）；標題放不下時自己縮小（和 App 的 TopBar 同一支計算）。
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { barFit } from "../../../../packages/kit/src/theme/bar-fit.ts";
@@ -40,13 +39,6 @@ try {
 
 // 主畫面圖示的網址後面永遠帶著第一次的通行證（/?t=…）：已經用過了，網址換乾淨，複製給別人才不會帶出去。
 if (/^\?t=[\w-]{43}$/.test(location.search)) history.replaceState(null, "", location.pathname);
-// ④ 只有「從圖示全新打開首頁」才回去；重新整理、上一頁不算。先留一筆首頁在後面，按上一頁回得來。
-const last = alone && location.pathname === "/" && !location.search ? read<{ href?: string }>("hg-resume-app")?.href : null;
-const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
-if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) {
-  history.pushState({ hgPos: 1 }, "", last);
-  location.reload();
-}
 
 // ① 不可以直接拿寬比高：鍵盤打開時 iPhone 的高度會變矮，直拿會被當成橫拿。
 type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; sound?: boolean; music?: boolean; away?: unknown };
@@ -110,13 +102,21 @@ const menu = navFit(fit, tablet, !touch || matchMedia("(hover: hover) and (point
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space], ["--nb", menu.bar], ["--nt", menu.text], ["--np", menu.pin]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ⑩ 工具列寫進網頁、還沒畫到螢幕上的那一刻，量標題分到多寬。
-root.classList.toggle("q", prefs?.sound === false && prefs.music === false);
+// 每次進來先是靜音（杜杜龍 2026-12-28）：這次打開還沒記過「進來了」的就是剛進來，真正改偏好的是 App（kit 的 store/prefs.ts）。
+let inside = false;
+try {
+  inside = !!sessionStorage.getItem("hg:in");
+} catch {
+  /* 封鎖 Cookie 的手機：每一頁都算剛進來 */
+}
+root.classList.toggle("q", !inside || (prefs?.sound === false && prefs.music === false));
 const bar = () => {
   const h = document.querySelector<HTMLElement>(".sh header h1");
   if (!h) return document.readyState === "loading" ? void requestAnimationFrame(bar) : undefined;
-  const { below, fixed } = barFit(h.firstChild?.textContent ?? "", h.offsetWidth, fit.text, big);
-  h.parentElement!.classList.toggle("tw", below);
-  if (fixed) h.style.cssText = "font-size:22px;line-height:25px";
+  const small = h.querySelector("small");
+  const at = barFit(h.firstChild?.textContent ?? "", small?.textContent ?? "", h.offsetWidth, h.parentElement!.offsetHeight, fit.text);
+  h.style.cssText = `font-size:${at.size}px;line-height:${at.line}px`;
+  if (small) small.style.cssText = `font-size:${at.sub}px;line-height:${at.subLine}px;white-space:${at.subRows > 1 ? "normal" : "nowrap"}`;
 };
 requestAnimationFrame(bar);
 

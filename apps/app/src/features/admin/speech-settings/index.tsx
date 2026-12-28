@@ -3,6 +3,7 @@ import { Field, FormBlock, Stepper, SwitchRow } from "@kit/ui";
 import type { SpeechRules } from "@shared/settings/studio.ts";
 import { SettingPage } from "../setting/page.tsx";
 import { Cols } from "../setting/cols.tsx";
+import { Readers } from "./readers.tsx";
 
 export default function SpeechSettings() {
   return (
@@ -24,6 +25,7 @@ export default function SpeechSettings() {
           }
           right={
             <>
+              <Readers />
               <FormBlock title="影片上的字幕">
                 <SwitchRow label="有逐字稿的影片自動有字幕" sub="看的人可以自己關掉、調大小" value={v.cc} onChange={(cc) => set({ cc })} />
                 <Stepper label="一句最多幾個字" value={v.ccChars} min={10} max={30} say={(n) => `${n} 個字`} hint="照停頓和完整的句子斷，太長才再拆；只影響之後轉的。" onChange={(ccChars) => set({ ccChars })} />

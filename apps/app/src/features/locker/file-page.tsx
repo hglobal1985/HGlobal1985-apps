@@ -79,7 +79,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const up = d.mine ? "/me/space" : lockerPath(who);
 
   const play = (sec?: number) => {
-    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
+    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, cues: d.captions ? `/locker/files/${encodeURIComponent(f.id)}/captions` : null, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
   };
   const open = () => {
     if (main.why) return flashText(main.why);
@@ -133,10 +133,10 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
       {f.grab ? <Grab d={d} onInfo={() => setTab("info")} /> : null}
     </View>
   );
-  const now = tabs.find((t) => t.key === tab)?.off ? "talk" : tab;
+  const now = tabs.some((t) => t.key === tab && !t.off) ? tab : "talk";
   const body = (
     <View style={{ gap: sp(12) }}>
-      <SegmentTabs options={tabs} value={now} onChange={setTab} perRow={4} />
+      <SegmentTabs options={tabs} value={now} onChange={setTab} perRow={tabs.length} />
       {now === "info" ? (
         <Info d={d} onLevel={() => menu.show(f, "level")} onMove={() => menu.show(f, "move")} />
       ) : now === "sum" ? (
@@ -249,7 +249,7 @@ function Summary({ d }: { d: LockerFilePage }) {
 }
 function Words({ d, page, onSeek }: { d: LockerFilePage; page: number; onSeek: (sec: number) => void }) {
   const { file: f } = d;
-  if (isMedia(f)) return <SpeechPanel kind="file" id={f.id} title={f.name} path={filePath(f.id)} track={placeOf(f.id)} onSeek={onSeek} />;
+  if (isMedia(f)) return <SpeechPanel kind="file" id={f.id} title={f.name} track={placeOf(f.id)} onSeek={onSeek} />;
   if (d.text) return <Words2 title="圖片上的字" text={d.text} />;
   return <DocPages at={`/docs/file/${f.id}`} title={f.name} path={filePath(f.id)} first={page} />;
 }

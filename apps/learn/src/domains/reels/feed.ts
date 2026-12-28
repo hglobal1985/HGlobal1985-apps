@@ -12,7 +12,7 @@ import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { apart, clipReel, clipsOf, pickClips, quickFirst, sameVideo } from "./clips.ts";
 import { type Line, readLine, writeLine } from "./cursor.ts";
-import { type Grid, pickGrid, posterGrid } from "./grids.ts";
+import { type Edm, type Grid, edmGrid, pickGrid, posterGrid, saysAny } from "./grids.ts";
 import { type Show, reelsOf } from "./items.ts";
 import { openShared } from "./open.ts";
 import { dayClip, freshClip, quickClip } from "./pass.ts";
@@ -47,7 +47,7 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
     const x = pool.list[now.rest.shift()!];
     if (x && g.reel(x.l) && !had.has(x.l.play)) shows.push({ id: now.round > 1 ? `${x.id}~${now.round}` : x.id, l: x.l, ...cut(c, x.l, s.clipSec, !line && !shows.length && !c.q("keep")) });
   }
-  const [reels, between] = await Promise.all([reelsOf(c, g, shows), weave(c, g, s, now.given, shows.length)]);
+  const [reels, between] = await Promise.all([reelsOf(c, g, shows), weave(c, g, s, tab, now.given, shows.length)]);
   const items = reels.flatMap((r, i): ReelEntry[] => [r, ...(between[i] ? [between[i]] : [])]);
   now.given += reels.length;
   return {
@@ -169,9 +169,18 @@ async function opening(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, line: Li
 }
 
 // ───────────── 穿插 ─────────────
+/** 這個分類可以放哪些海報：營養、美容…看海報上的字；訂閱看是不是他訂閱的。推薦什麼都可以（null）。 */
+async function edmFit(c: Ctx, s: ReelRules, tab: ReelTab): Promise<((x: Edm) => boolean) | null> {
+  if (isTopicTab(tab)) return saysAny(s.topics[tab]);
+  if (tab !== "subs") return null;
+  const mine = c.viewer ? await rows<{ kind: string; id: string }>(c.db, "SELECT kind, target_id AS id FROM follows WHERE member_id = ?", c.viewer.id) : [];
+  const on = new Set(mine.map((f) => `${f.kind}:${f.id}`));
+  return ({ course: x, unit }) => (x ? [`course:${x.id}`, `series:${x.series?.id}`, ...x.hosts.map((h) => `center:${h.unit}`), ...x.brands.map((b) => `brand:${b.id}`)] : [`center:${unit}`]).some((k) => on.has(k));
+}
 /** 這一批的第幾支後面插什麼（前面已經給過 given 支、這一批 size 支）。 */
-function weave(c: Ctx, g: CourseGate, s: ReelRules, given: number, size: number): Promise<(ReelEntry | null)[]> {
+async function weave(c: Ctx, g: CourseGate, s: ReelRules, tab: ReelTab, given: number, size: number): Promise<(ReelEntry | null)[]> {
   const slots = slotsOf(s, !c.viewer && !c.unknown, given + size);
+  const fit = [...slots].some(([n, x]) => n > given && x !== "promo") ? await edmFit(c, s, tab) : null;
   return Promise.all(
     Array.from({ length: size }, async (_, i): Promise<ReelEntry | null> => {
       const n = given + i + 1;
@@ -180,7 +189,9 @@ function weave(c: Ctx, g: CourseGate, s: ReelRules, given: number, size: number)
       if (!slot) return null;
       if (slot === "promo") return { insert: true, kind: "promo", id };
       // 四格湊不出來就少放一頁，不可以連短影音都打不開。
-      const grid: Grid | null = await (slot === "posters" ? posterGrid(c, g, s, id, Math.random) : pickGrid(c, g, id, Math.random)).catch((e) => (c.after(logError(c, "短影音中間的四格", e)), null));
+      // 分類只有一種四格；兩種都開著的時候，不要連著放兩頁一樣的海報。
+      if (fit && slot === "picks" && s.edmEvery) return null;
+      const grid: Grid | null = await (fit ? edmGrid(c, g, s, id, Math.random, fit) : slot === "posters" ? posterGrid(c, g, s, id, Math.random) : pickGrid(c, g, id, Math.random)).catch((e) => (c.after(logError(c, "短影音中間的四格", e)), null));
       return grid && { insert: true, ...grid };
     }),
   );

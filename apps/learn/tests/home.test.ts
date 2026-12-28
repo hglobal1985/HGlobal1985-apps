@@ -8,13 +8,13 @@ import { type World, world } from "./world.ts";
 const home = async (w: World, who: Parameters<World["as"]>[0]) => (await w.as(who).get<HomePage>("/home")).body;
 const setTasks = (w: World, list: Partial<Task>[], n = 3) => w.as("super").put("/admin/settings/tasks", { change: { on: true, n, goal: 20, list: list.map((t, i) => ({ id: `t${i}`, on: true, pin: true, n: 1, ...t })) } });
 
-test("訪客：沒有小樹和三件小事，看得到課和捷徑", async () => {
+test("訪客：沒有小樹和三件小事，也沒有新上架和分類捷徑", async () => {
   const w = await world();
   const h = await home(w, "guest");
   assert.equal(h.tree, null);
   assert.deepEqual([h.tasks, h.resume, h.steps, h.grove], [[], [], [], null]);
-  assert.ok(h.heads.some((x) => x.key === "courses" && x.count! > 0));
-  assert.ok(h.heads.every((x) => x.href.startsWith("/")));
+  // 「新上架」和最下面的分類捷徑杜杜龍 2026-12-28 拿掉了；空的兩格只留給換版時還開著的舊畫面。
+  assert.deepEqual([(h as unknown as { fresh: [] }).fresh, (h as unknown as { heads: [] }).heads], [[], []]);
 });
 
 test("小樹：澆水一天一次，連續天數和累計天數", async () => {

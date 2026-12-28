@@ -2,7 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { type Card, type FindPerson, inOurSystem, isListed, type StarSays } from "../../shared.ts";
+import { type AskTalk, type Card, type FindPerson, inOurSystem, isListed, type StarSays } from "../../shared.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { saidAloud } from "../ask/target.ts";
 import type { CourseGate, Lesson, Person } from "../catalog/index.ts";
@@ -50,4 +50,12 @@ export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
       lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: all.some((x) => !x.askOff && saidAloud(g, ready, [x]).open.length > 0),
     })),
   };
+}
+
+/** 聊天「AI」那一類（杜杜龍 2026-12-28「把所有 AI 的人物都集中放在裡面」）：我問過的在前，再來是其他每一位現在就可以問的，順序和寰宇明星一樣。 */
+export async function askAll(c: Ctx, mine: readonly AskTalk[]): Promise<AskTalk[]> {
+  const [stars, g, ready] = await Promise.all([starsOf(c), c.gate(), readySet(c)]);
+  const had = new Set(mine.map((x) => x.id));
+  const more = stars.filter(({ all }) => !all.some((x) => had.has(x.id) || x.askOff) && saidAloud(g, ready, all).open.length > 0);
+  return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, text: "", at: "" }))];
 }

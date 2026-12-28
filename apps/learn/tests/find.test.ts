@@ -39,11 +39,9 @@ test("每一區的格子都有名稱和去處，同一區不重複；只有數�
   const by = new Map((await heads(w, "partner")).map((h) => [h.key, h]));
   assert.ok(by.get("files")!.tiles.length > 0 && by.get("files")!.tiles.every((t) => t.kind === "tag"));
   assert.deepEqual([...by.values()].map((h) => h.title), NAMES, "名稱和順序照杜杜龍 2026-12-27 定的");
-  const home = (await w.as("partner").get<{ heads: { key: string; href: string }[] }>("/home")).body.heads;
-  assert.deepEqual(home.map((h) => h.href), ["/find?head=courses", "/find?head=centers", "/find?head=people", "/files", "/channel", "/find?head=amway", "/find?head=brands", "/recipes"]);
 });
 
-test("拿掉的三區：格子、搜尋、首頁捷徑都沒有；別人存起來的網址帶去它自己的頁", async () => {
+test("拿掉的三區：格子、搜尋都沒有；別人存起來的網址帶去它自己的頁", async () => {
   const w = await world();
   for (const who of ["super", "partner", "guest"] as const) assert.ok((await heads(w, who)).every((h) => !["mine", "homework", "albums"].includes(h.key)));
   assert.equal(movedPath("/find", "?head=mine"), "/me/stage");
@@ -52,7 +50,7 @@ test("拿掉的三區：格子、搜尋、首頁捷徑都沒有；別人存起�
   for (const q of ["", "?head=courses", "?q=水", "?head=constructor", "?tab=people"]) assert.equal(movedPath("/find", q), null, q);
 });
 
-test("相簿的開關：關著時找課、搜尋、首頁都沒有，相簿自己的網址照舊；打開就全部回來", async () => {
+test("相簿的開關：關著時找課、搜尋都沒有，相簿自己的網址照舊；打開就全部回來", async () => {
   const w = await world();
   const me = w.as("partner");
   w.env.DB.raw.exec("INSERT INTO photos (id, kind, target_id, use, pos, file_key, width, height, bytes, info_json, by_id, created_at) VALUES ('ph1', 'center', 'u1', 'edm', 1, 'edm/u1/a.jpg', 900, 1200, 100, '{}', '', '2026-05-01T00:00:00.000Z'); INSERT INTO image_texts (image, kind, state, text, fields_json, happened_on, scene, at) VALUES ('edm/u1/a.jpg', 'poster', 'done', '母親節烘焙體驗', '[]', '', '', '')");
@@ -66,7 +64,6 @@ test("相簿的開關：關著時找課、搜尋、首頁都沒有，相簿自�
   assert.deepEqual([on.title, on.href], [HEAD_LABEL.albums, "/album"]);
   assert.ok((await q()).zones!.some((z) => z.key === "albums"));
   assert.ok(on.tiles.length > 0 && on.tiles.every((t) => t.kind === "album" && t.note.endsWith("張")));
-  assert.ok((await me.get<{ heads: { key: string }[] }>("/home")).body.heads.some((h) => h.key === "albums"));
   await w.as("super").put("/admin/settings/heads", { change: { albums: false } });
   w.env.MEMORY!.versionsAt = 0;
   assert.ok((await heads(w, "partner")).every((h) => h.key !== "albums"));
@@ -175,6 +172,7 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
     assert.equal(new Set(r.body.items.map(tileKey)).size, r.body.items.length, t.title);
     assert.ok(r.body.items.every((x) => x.title && x.path));
     if (t.kind === "series") assert.equal(r.body.total, t.courses);
+    if (t.kind === "center") assert.deepEqual([t.note, t.follows, t.views, r.body.say], ["", 0, 0, []], "中心不寫幾門課、幾個人訂閱、看過幾次");
     if (t.kind === "tag") assert.match(t.note, /^\d+ 個檔案$/);
     if (t.kind === "brand") assert.ok(t.note.endsWith("門課") || r.body.say.includes(t.note), `${t.title}：外面寫 ${t.note}，裡面寫 ${r.body.say.join("・")}`);
     if (r.body.total <= 60) assert.deepEqual([r.body.items.length, r.body.next], [r.body.total, null]);

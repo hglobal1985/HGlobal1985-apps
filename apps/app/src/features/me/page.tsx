@@ -10,11 +10,10 @@ import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
 import { CardRow, Cover } from "@kit/content";
-import { Card, ErrorView, Fold, lazyPart, LoginPrompt, OutlinePill, Press, Screen, Section, Skeleton, Text } from "@kit/ui";
+import { Card, ErrorView, Fold, lazyPart, LoginPrompt, Press, Screen, Section, Skeleton, Text } from "@kit/ui";
 import { canAdmin } from "@shared/pages/index.ts";
 import { isSuper } from "@shared/member.ts";
 import { clock } from "@shared/time.ts";
-import { centerTitle } from "@shared/walk/center.ts";
 import type { HomeResume } from "@shared/walk/home.ts";
 import { ME_BIG, ME_SIMPLE, type MePage as Page } from "@shared/walk/me.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
@@ -58,16 +57,13 @@ export default still(function MePage() {
   const top = (
     <>
       {viewer ? (
-        <PersonCard who={viewer} learn={data?.learn ?? null} camera={!viewer.avatar} onAvatar={() => setSheet("face")} onName={() => go("/me/settings/profile")}>
-          <OutlinePill icon="people-outline" text={`${data?.fans ?? 0} 位訂閱者`} onPress={() => setSheet("fans")} />
-          <OutlinePill icon="person-circle-outline" text="我的個人頁" href={`/people/${viewer.code ?? viewer.id}`} />
-        </PersonCard>
+        <PersonCard mine who={viewer} learn={data?.learn ?? { seconds: 0, lessons: 0, streak: 0 }} fans={data?.fans ?? 0} onFans={() => setSheet("fans")} camera={!viewer.avatar} onAvatar={() => setSheet("face")} onName={() => go("/me/settings/profile")} />
       ) : guest ? (
         <Card>
           <LoginPrompt compact title="登入後，這裡都是你的" body="看到哪裡、收藏的清單、徽章、通行證，換手機都還在。" />
         </Card>
       ) : (
-        <Skeleton height={120} radius={16} />
+        <Skeleton height={320} radius={22} />
       )}
       {data ? <BigTiles keys={front} {...look} /> : fail ? <ErrorView fail={fail} onRetry={reload} compact /> : <Skeleton height={84} radius={14} />}
       {simple ? (
@@ -79,7 +75,7 @@ export default still(function MePage() {
     </>
   );
   return (
-    <Screen root title="我的" subtitle={viewer?.center ? centerTitle(viewer.center.name) : undefined} right={<MeRight />} width={split ? "wide" : "read"} onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
+    <Screen root title="我的" right={<MeRight />} width={split ? "wide" : "read"} onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
       {split && !simple ? (
         <View style={{ flexDirection: "row", gap: sp(28), alignItems: "flex-start" }}>
           <View style={{ flex: 1, minWidth: 0, gap: sp(16) }}>{top}</View>

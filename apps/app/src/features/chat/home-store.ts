@@ -27,7 +27,7 @@ const watched = new Map<string, number>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 onPerson(() => homes.set({}));
 
-const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, self: a.self, hidden: a.hidden ?? 0 });
+const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, bots: a.bots, self: a.self, hidden: a.hidden ?? 0 });
 /** 第一次看：伺服器畫整頁時一起給的，不然就是手機裡存的。 */
 function first(key: string): Home {
   const got = key === FIRST ? (peek<ChatHome>("/chat") ?? readKept<ChatHome>("home")) : null;
@@ -129,8 +129,10 @@ export function tellHome(e: ChatEvent): void {
 }
 /** 打開過某一位 AI助理：清單上他的紅點先拿掉。 */
 export function tellHelper(which: ChatHelper["key"]): void {
+  const seen = (list: ChatHelper[]) => list.map((x) => (x.key === which ? { ...x, unread: 0 } : x));
   for (const [key, { h }] of Object.entries(homes.get())) {
-    if (h?.top?.helpers.some((x) => x.key === which && x.unread)) put(key, { h: { ...h, top: { ...h.top, helpers: h.top.helpers.map((x) => (x.key === which ? { ...x, unread: 0 } : x)) } } });
+    const n = (h?.bots ?? h?.top)?.helpers.find((x) => x.key === which)?.unread;
+    if (h && n) put(key, { h: { ...h, unread: { ...h.unread, ai: Math.max(0, (h.unread.ai ?? 0) - n) }, top: h.top && { ...h.top, helpers: seen(h.top.helpers) }, bots: h.bots && { ...h.bots, helpers: seen(h.bots.helpers) } } });
   }
 }
 /** 剛接上（或斷掉又接回來）：版本不一樣的重抓。 */

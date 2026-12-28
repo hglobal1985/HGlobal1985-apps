@@ -10,7 +10,7 @@ import type { HeadKey } from "@shared/gate.ts";
 import { count } from "@shared/text.ts";
 import { type MenuTile, opens } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
-import { HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
+import { beside, HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
 import { Jobs, StarCover, StarFace } from "./star.tsx";
 import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
@@ -124,11 +124,11 @@ function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
   // 訂閱一律用字寫（杜杜龍 2026-12-27：看不懂小鈴鐺）。
   const sub = t.followed ? "已訂閱" : t.follows ? `訂閱 ${count(t.follows)}` : "";
   const subbed = sub ? 7 + small * lineWidth(sub) + (t.followed ? 10 : 0) : 0;
-  // 人物的「已訂閱」放在名字右邊：第二行只有傳統職業，長短不一也不會把它推來推去（杜杜龍 2026-12-27）。
-  const beside = t.who && t.followed ? subbed : 0;
-  const size = fitBlock(t.title, w - 2 - beside, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
+  // 人物、中心的「已訂閱」放在名字右邊：第二行只有傳統職業，長短不一也不會把它推來推去（杜杜龍 2026-12-27）。
+  const side = beside(t) ? subbed : 0;
+  const size = fitBlock(t.title, w - 2 - side, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
   const room = w - lineWidth(t.note) * (note / 1.35);
-  const follows = !!sub && !t.who && room > subbed;
+  const follows = !!sub && !t.who && !side && room > subbed;
   const views = !!t.views && !t.who && room > (follows ? subbed : 0) + 10 + small * (1.1 + lineWidth(count(t.views)));
   return (
     <View style={{ marginTop: UNDER }}>
@@ -136,7 +136,7 @@ function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
         <Text fixed bold center lines={size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25, flexShrink: 1 }, { textWrap: "balance" } as object]}>
           {t.title}
         </Text>
-        {beside ? <Subbed text={sub} size={small} /> : null}
+        {side ? <Subbed text={sub} size={small} /> : null}
       </View>
       {hasNote(t) ? (
         <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7, overflow: "hidden" }}>

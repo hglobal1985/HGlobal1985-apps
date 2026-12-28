@@ -252,6 +252,10 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   const ai = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat")).body.top!.ai;
   assert.deepEqual((await ai("partner2")).map((x) => [x.id, x.text.slice(0, 5), !!x.face.name]), [["p1", "先列名單，", true]]);
   assert.deepEqual(await ai("newbie"), []);
+  // 「AI」那一類：三位 AI助理，和每一位可以問的人；沒問過的也列（at 是空的），打不開他的分享的人看不到。
+  const bots = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat?tab=ai")).body.bots!;
+  assert.deepEqual([(await bots("partner2")).helpers.length, (await bots("partner2")).people.map((x) => [x.id, !!x.at])], [3, [["p1", true]]]);
+  assert.deepEqual((await bots("newbie")).people.map((x) => [x.id, x.at, x.text]), [["p1", "", ""]]);
   const mine = async (who: "partner2" | "newbie" | "guest") => (await w.as(who).get<AskBoard>("/ask/person/p1?mine=1")).body.items.length;
   assert.deepEqual([await mine("partner2"), await mine("newbie"), await mine("guest")], [1, 0, 0]);
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 1, "從找課按「問 AI」看得到大家問過的");

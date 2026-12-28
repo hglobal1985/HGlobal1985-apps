@@ -58,7 +58,7 @@ function read(v: Partial<SpeechFix>): SpeechFix {
 export async function fixText(c: Ctx, p: Place): Promise<SpeechFixed> {
   const f = read(await c.body<Partial<SpeechFix>>());
   if (!p.can.edit && !p.can.suggest) return fail(403, "forbidden", p.can.why || "你不能改這份逐字稿");
-  if (p.door !== "open") return fail(403, "shut", "主人還沒有開放這份逐字稿");
+  if (p.door !== "open") return fail(403, "shut", "逐字稿只給幫忙改稿的人看");
   const t = await row<{ raw_view: number }>(c.db, "SELECT raw_view FROM transcripts WHERE src = ?", p.src);
   if (!t) return notFound("這份逐字稿");
   if (t.raw_view) return fail(409, "raw", "現在給大家看的是原始聽稿，要先在後台換回校過的才能改");

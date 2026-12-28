@@ -133,7 +133,7 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
     <>
       {here?.edit && !full ? <IconButton icon="create-outline" label="編輯這門課" color={white} onPress={() => goEdit(here.edit!)} /> : null}
       {track.info && !track.listen && !simple && canHear(track.info) ? <IconButton icon="headset-outline" label="只聽聲音，關掉螢幕也繼續" color={white} onPress={() => (leaveWide(), listenTo(track.info!.course, track.info!.lesson))} /> : null}
-      {track.info?.captions ? <IconButton icon={on ? "ph-closed-captioning-fill" : "ph-closed-captioning"} label={on ? "關掉字幕" : "打開字幕"} color={on ? c.gold : white} onPress={() => (setCc(!on), poke())} /> : null}
+      {track.cues ? <IconButton icon={on ? "ph-closed-captioning-fill" : "ph-closed-captioning"} label={on ? "關掉字幕" : "打開字幕"} color={on ? c.gold : white} onPress={() => (setCc(!on), poke())} /> : null}
       {simple ? null : (
         <Press label={`倍速，現在 ${rate} 倍`} onPress={() => (setPicking(true), poke())} style={{ minWidth: 44, height: 48, alignItems: "center", justifyContent: "center" }}>
           <Text variant="callout" bold fixed style={{ color: white }}>{`${rate}x`}</Text>

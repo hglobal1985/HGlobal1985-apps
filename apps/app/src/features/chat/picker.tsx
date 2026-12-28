@@ -63,7 +63,7 @@ export function Picker({ title, button, most, note, onDone, onClose }: PickerPro
     >
       <View style={{ gap: sp(10) }}>
         <Field kind="search" icon="search" placeholder="搜尋名字或會員編號" value={q} onChange={setQ} />
-        {key ? null : <Tabs value={tab} onChange={setTab} />}
+        {key ? null : <Tabs value={tab} onChange={setTab} noAi />}
         {most > 1 && people.length > 1 ? (
           <Press label="勾選全部" role="checkbox" onPress={() => toggle(people, !all)} squeeze="row" style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: 48 }}>
             <Mark on={all} />

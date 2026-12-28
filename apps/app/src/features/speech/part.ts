@@ -23,4 +23,4 @@ export async function act(p: SpeechOf, how: "POST" | "PUT", sub: string, body: o
   }
 }
 /** 字改過了：播放器上的字幕也要換。 */
-export const again = (p: SpeechOf): void => void refresh(speechPath(p), ...(p.kind === "lesson" ? [`/lessons/${encodeURIComponent(p.id)}/captions`] : []));
+export const again = (p: SpeechOf): void => void refresh(speechPath(p), `/${p.kind === "lesson" ? "lessons" : "locker/files"}/${encodeURIComponent(p.id)}/captions`);

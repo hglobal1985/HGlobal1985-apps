@@ -140,16 +140,16 @@ export type ProfileProps = {
   titles: readonly string[];
   /** 加入滿幾年：頭像右下角的泡泡；不想顯示給 null。 */
   years: number | null;
-  /** 學習數字：一定排在同一列。 */
-  stats: readonly { label: string; value: string; strong?: boolean }[];
+  /** 卡片下面那一條數字：一定排在同一列；有 onPress 的按得下去（訂閱者）。 */
+  stats: readonly { label: string; value: string; unit: string; onPress?: () => void }[];
   /** 職務（會長、審核員…）。 */
   roles: readonly string[];
   /** 頭像左下角的小相機：還沒放過大頭照。 */
   camera?: boolean;
   onAvatar?: () => void;
   onName?: () => void;
-  /** 接在職務後面的按鈕（訂閱人數、加好友）；放不下會換行。 */
-  actions?: ReactNode;
+  /** 卡片最下面的按鈕；main＝金色那一顆（通行證）。 */
+  buttons?: readonly { label: string; icon: IconName; href: string; main?: boolean }[];
 };
 
 export type SkinParts = {
@@ -177,8 +177,6 @@ export type Cheer = (kind: CheerKind, at?: { x: number; y: number }) => void;
 /** 13 文案：每一款可以有自己的說法；沒寫的用經典校園的。 */
 export type Say = {
   hello: (hour: number) => string;
-  /** 首頁工具列第二行。 */
-  slogan: string;
   water: string;
   watered: string;
   lessonDone: string;

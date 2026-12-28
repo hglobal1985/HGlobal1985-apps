@@ -29,6 +29,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/members/scan": plain("?code=TW1000007"), "/members/picks": bare, "/members/:id/picks": whole(`/members/${HOLDER}/picks`),
   // ── 看 ──
   "/reels/feed": mark({ reel: true }, [...plain("", "?tab=for", "?tab=subs", "?tab=food", "?tab=beauty", "?tab=tech"), ...each((k, i) => [`?open=${q(`/reel/903/x${i}/2`)}`, `?open=${q(`/?reel=m-${k}-s`)}`])]),
+  "/reels/captions/:id": each((k) => [`/reels/captions/m-${k}-v?at=0`, `/reels/captions/m-${k}-s?at=0`]),
   "/admin/reel-topics": plain("?words=a"), "/admin/reels-stats": bare, "/admin/reels-stats/never": bare,
   "/courses/:id": [...mark({ mix: true }, whole("/courses/x-mix")), ...each((k) => [`/courses/x-${k}`], true)],
   "/courses/:id/said": each((k) => [`/courses/x-${k}/said?q=${q("記號內字幕")}`], true),
@@ -70,6 +71,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare,
   "/ask/:kind/:id": mark({ open: true }, [...whole("/ask/person/p1"), ...whole("/ask/person/p1?mine=1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))]),
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
+  "/speech/may": bare, "/admin/speech-readers": bare, "/admin/speech-readers/find": plain(`?q=${q("範例")}`),
   "/speech/lesson/:id": each((k) => [`/speech/lesson/m-${k}-v`, `/speech/lesson/m-${k}-s`], true), "/speech/lesson/:id/text.txt": each((k) => [`/speech/lesson/m-${k}-v/text.txt`], true),
   "/speech/file/:id": whole("/speech/file/lkv", "/speech/file/lka"), "/speech/file/:id/text.txt": whole("/speech/file/lkv/text.txt"), "/me/glossary": bare,
   "/admin/speech": bare, "/admin/speech/list": plain("", `?q=${q("記號私")}`, `?q=${q("主人範例")}`), "/admin/speech/groups": bare, "/admin/speech/one": [...plain(`?src=${SPEECH}`), ...each((k) => [`?src=${q(`yt:${ytOf(k)}`)}`])],
@@ -85,7 +87,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/admin/notices": bare, "/admin/notices/weekly": bare, "/admin/watches": bare, "/admin/schedule-remind": bare, "/line/bind": plain("?c=none"), "/line/mine": bare, "/admin/line": bare, "/admin/line/binds": bare,
   // ── 雲端檔案、檔案下載 ──
   "/locker/me": bare, "/locker/of/:member": whole(`/locker/of/${HOLDER}`, `/locker/of/${HOLDER}?folder=fo-private`), "/locker/files/:id": whole("/locker/files/lk1", "/locker/files/lk2", "/locker/files/lkv"),
-  "/locker/files/:id/facts": whole("/locker/files/lk1/facts"), "/locker/files/:id/grab": whole("/locker/files/lk1/grab"), "/locker/wait/:id": whole("/locker/wait/lk1"),
+  "/locker/files/:id/captions": whole("/locker/files/lkv/captions", "/locker/files/lka/captions"), "/locker/files/:id/facts": whole("/locker/files/lk1/facts"), "/locker/files/:id/grab": whole("/locker/files/lk1/grab"), "/locker/wait/:id": whole("/locker/wait/lk1"),
   "/locker/search": plain(`?q=${q("記號私")}`, `?q=${q("記號私")}&scope=all`, `?q=${q("記號私")}&owner=${HOLDER}`), "/locker/rule": plain("", "?folder=fo-private", "?file=lk2"), "/locker/options": bare, "/locker/people": plain(`?q=${q("範例")}`), "/locker/bin": bare, "/locker/tidy": plain("", `?owner=${HOLDER}`),
   "/channel": bare, "/channel/of/:member": whole(`/channel/of/${HOLDER}`), "/admin/locker": bare, "/admin/locker/stats": bare, "/admin/locker/exceptions": bare, "/admin/channel": bare,
   "/depot": plain("", `?q=${q("記號")}`), "/depot/files": plain("", `?q=${q("記號")}`, `?q=${q("記號內文件")}`), "/depot/files/:id": [...whole("/depot/files/lk1"), ...each((k) => [`/depot/files/f-m-${k}-f`], true)], "/depot/tags": bare, "/admin/depot": bare, "/admin/depot/log": bare, "/admin/depot/tags": bare, "/admin/depot/asks": bare,

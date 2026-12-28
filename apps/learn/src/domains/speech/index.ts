@@ -10,6 +10,7 @@ import { canDecide, moreLearn, runLearn, undoFix, waitingFixes, waitingList, wai
 import { undoWord } from "./glossary.ts";
 import { polishStop, roughLeft, runPolish } from "./polish.ts";
 import { runSound, tickSound } from "./pulls.ts";
+import { undoReader } from "./readers.ts";
 import { routes } from "./routes.ts";
 import { moreSums, runSum } from "./sum.ts";
 import { tables } from "./tables.ts";
@@ -66,7 +67,7 @@ export const speech: Domain = {
     { name: "speech.sweep", label: "整理逐字稿的紀錄", every: "daily@04:40", run: sweep },
     { name: "speech.find", label: "檢查「講過的話」的搜尋索引", every: "weekly@0-05:10", run: tidyFind },
   ],
-  undos: { "speech.word": undoWord, "speech.fix": undoFix },
+  undos: { "speech.word": undoWord, "speech.fix": undoFix, "speech.reader": undoReader },
   todos: [
     {
       kind: "speechfix",

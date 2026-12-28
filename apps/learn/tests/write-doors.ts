@@ -128,8 +128,8 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
     { to: "/cards/l-two", body: { ver: 1, points: [{ title: "一", text: "改掉", sec: 1 }], quiz: [] }, can: EDITORS },
     { to: "/cards/l-n1", body: { ver: 1, points: [{ title: "一", text: "改掉", sec: 1 }], quiz: [] }, can: HQ },
   ],
-  "PUT /speech/lesson/:id/text": { to: "/speech/lesson/l-two/text", body: { part: 0, from: 1, to: 4, before: "這是逐字稿的第一句。", after: "這是文字稿的第一句。" }, can: MEMBERS, also: { transcript_parts: "boss" } }, // 其他人改的要等審核
-  "PUT /speech/file/:id/text": { to: `/speech/file/${x.sound}/text`, body: { part: 0, from: 1, to: 4, before: "這是逐字稿的第一句。", after: "這是文字稿的第一句。" }, can: MEMBERS, also: { transcript_parts: "owner boss" } },
+  "PUT /speech/lesson/:id/text": { to: "/speech/lesson/l-two/text", body: { part: 0, from: 1, to: 4, before: "這是逐字稿的第一句。", after: "這是文字稿的第一句。" }, can: "boss" }, // 逐字稿只有超級管理員和他指定的人看得到、改得到
+  "PUT /speech/file/:id/text": { to: `/speech/file/${x.sound}/text`, body: { part: 0, from: 1, to: 4, before: "這是逐字稿的第一句。", after: "這是文字稿的第一句。" }, can: "owner boss" },
   "POST /speech/file/:id/start": { to: `/speech/file/${x.sound}/start`, body: {}, can: "owner boss" },
   "PUT /speech/file/:id": { to: `/speech/file/${x.sound}`, body: { on: false }, can: "owner boss" },
   "PUT /speech/file/:id/summary": { to: `/speech/file/${x.sound}/summary`, body: { text: "改掉" }, can: "owner boss" },

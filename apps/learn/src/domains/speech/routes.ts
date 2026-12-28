@@ -1,12 +1,14 @@
-/** 逐字稿的網址。教材、雲端檔案：看得到內容的人都能看；後台的照各頁的權限。 */
+/** 逐字稿的網址。誰看得到在 readers.ts；後台的照各頁的權限。 */
 import { SPEECH_WORD, type SpeechWord } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
 import { board, detail, groups, listAll, pickView, remove, repolish, start, stop } from "./admin.ts";
+import { fileCaptions } from "./cues.ts";
 import { decideFix, fixText, listFixes, lookAgain } from "./fixes.ts";
 import { dropWord, myWords, pasteWords, saveWord, siteWords, tryWords } from "./glossary.ts";
 import { approve, cancel, quote } from "./paid.ts";
 import { retryPulls } from "./pulls.ts";
+import { mayRead, readerFind, readerList, setReader } from "./readers.ts";
 import { filePlace, fileSpeech, lessonPlace, lessonSpeech, saveSummary, showFile, speechDoc, startFile, startLesson } from "./view.ts";
 import { giveSound, ytBoard, ytTest } from "./yt-admin.ts";
 
@@ -19,6 +21,7 @@ export const routes: Routes = [
   put("/speech/lesson/:id/text", "member", async (c) => fixText(c, await lessonPlace(c))),
   post("/speech/lesson/:id/start", "super", startLesson),
   get("/speech/file/:id", "guest", fileSpeech),
+  get("/locker/files/:id/captions", "guest", fileCaptions, { calm: true }),
   get("/speech/file/:id/text.txt", "guest", async (c) => speechDoc(c, await filePlace(c))),
   put("/speech/file/:id/text", "member", async (c) => fixText(c, await filePlace(c))),
   post("/speech/file/:id/start", "member", startFile),
@@ -29,6 +32,12 @@ export const routes: Routes = [
   post("/me/glossary", "member", (c) => saveWord(c, mine(c), null)),
   put("/me/glossary/:word", "member", (c) => saveWord(c, mine(c), c.params["word"]!)),
   del("/me/glossary/:word", "member", (c) => dropWord(c, mine(c))),
+
+  get("/speech/may", "guest", async (c) => ({ on: await mayRead(c) })),
+  get("/admin/speech-readers", "super", readerList),
+  get("/admin/speech-readers/find", "super", readerFind),
+  put("/admin/speech-readers/:member", "super", (c) => setReader(c, true)),
+  del("/admin/speech-readers/:member", "super", (c) => setReader(c, false)),
 
   get("/admin/speech", "page:speech", board),
   get("/admin/speech/list", "page:speech", listAll),

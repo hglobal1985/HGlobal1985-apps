@@ -2,9 +2,9 @@
  * 停在原本的地方（網頁版）。手機把縮小的網頁收掉又打開、重新整理、退回已經收掉的頁，都放回原樣
  * （杜杜龍：不管縮小過多久，回來都要是同一頁、同位置、同狀態）。
  *  ・每一筆瀏覽紀錄記一份：捲到哪、選了哪個分類（useStay）。放在這個分頁，關掉就沒了。
- *  ・主畫面 App 常常是整個重開、分頁的記憶會不見：縮小時另外記一份長期的，由 apps/app/stage/run/head.ts 先換回那個網址。
+ *  ・整個關掉再打開（手機自己收掉的也算）不回到上次那一頁：每次進來都先看短影音（杜杜龍 2026-12-28，取代 2026-12-20 的「主畫面 App 重開也回去」）。
  *  ・播放器、短影音這種不屬於哪一頁的，用 keepStay／takeStay 自己記一小份。
- * 只記位置和選擇，不記內容；登入、一次性的邀請頁不記進長期那一份。
+ * 只記位置和選擇，不記內容。
  */
 import { usePathname } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -13,9 +13,8 @@ import { MARK, POS } from "./history.ts";
 import { SpotBook, type Anchor, type Spot } from "./stay-book.ts";
 
 const KEY = "hg-resume";
-/** 主畫面 App 長期的那一份；head.ts 讀裡面的 href。 */
-export const APP_KEY = "hg-resume-app";
-const SECRET = /^\/(gate|auth|preview|join|invite|review-invite|line\/bind)(\/|$)/;
+/** 以前記「主畫面 App 上次在哪一頁」的，不用了：看到就清掉。 */
+const OLD_KEY = "hg-resume-app";
 
 let book = new SpotBook();
 /** 上一次離開時各區自己記的（播到第幾秒…）；拿過一次就沒了。 */
@@ -27,7 +26,6 @@ const state = (): Record<string, unknown> => (window.history.state ?? {}) as Rec
 /** 現在是第幾筆（面板開著時多放的那一筆不算）。 */
 const pos = (): number => Number(state()[POS] ?? 0) - (state()[MARK] ? 1 : 0);
 const href = (): string => window.location.pathname + window.location.search;
-const alone = (): boolean => (navigator as { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
 /** 看得到的那一頁、正在捲的那一塊。 */
 const mainBox = (): HTMLElement | null => [...document.querySelectorAll<HTMLElement>('[data-scroll="main"]')].find((e) => e.clientHeight > 0 && !e.closest("[inert]")) ?? null;
 
@@ -77,7 +75,6 @@ function save(): void {
     else mine[name] = v;
   }
   tabKv.set(KEY, JSON.stringify({ spots: book.dump(), parts: mine }));
-  if (alone() && !SECRET.test(window.location.pathname)) kv.set(APP_KEY, JSON.stringify({ ...book.find(pos(), href()), href: href(), parts: mine }));
 }
 const read = (text: string | null): Record<string, unknown> => {
   try {
@@ -168,19 +165,12 @@ export function noteStay(): void {
 
 /** 開機時呼叫一次；要比換頁程式早，才看得出這是新打開的還是回來的。 */
 export function installStay(back: boolean): void {
+  kv.del(OLD_KEY);
   const got = read(tabKv.get(KEY));
   if (back) {
     book = SpotBook.from(got.spots);
     left = (got.parts as Record<string, unknown> | undefined) ?? {};
     const here = pos();
-    if (here > 0 && !book.find(here, href()) && alone()) {
-      // 主畫面 App 整個重開，head.ts 剛換回上次那一頁。
-      const app = read(kv.get(APP_KEY)) as Partial<Spot> & { parts?: Record<string, unknown> };
-      if (app.href === href()) {
-        book.put(here, { href: app.href, y: app.y ?? 0, ...(app.at ? { at: app.at } : {}), ...(app.stay ? { stay: app.stay } : {}) });
-        left = app.parts ?? {};
-      }
-    }
     settle(book.find(here, href()), 20_000);
   } else if (Array.isArray(got.spots)) {
     // 同一個分頁裡整頁換過來的（網站更新、從會員中心回來）：前面幾筆的位置還有用。
@@ -252,5 +242,4 @@ export function forgetStay(all = false): void {
   if (!all) return;
   skip = true;
   tabKv.del(KEY);
-  kv.del(APP_KEY);
 }

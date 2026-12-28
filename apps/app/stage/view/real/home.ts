@@ -59,6 +59,7 @@ export function realHome(page: HomePage, d: Draw & { guest: boolean }): string {
   const small = quote + (page.grove ? grove(page.grove, d) : "") + rank;
   const say = `<div class="cd ev"><span>${ic(d, "mic", 48)}</span><div>${p("t1", "按一下，用說的")}${p("t3", "說錯字不用改，都能找得到")}${p("t4 m", "例如「王老師」「表揚大會」「淨水器」")}</div></div>`;
   // 還沒看完的那一排（好幾列小卡）排在活動前面：有的時候活動已經在畫面外了，留給 App 畫。
-  const shelves = more.length ? "" : shelf(d, { title: "快要開始的活動", icon: "ph-calendar-dots-fill", tint: "red" }, page.soon) + shelf(d, { title: "新上架", icon: "ph-sparkle-fill", tint: "main", cls: "no" }, page.fresh);
-  return `<div class="rl wd" data-real>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${now ? resume(now, d) : small}</div><div>${tasks(d, page.tasks)}${now ? small : ""}</div></div>${shelves}</div>`;
+  const shelves = more.length ? "" : shelf(d, { title: "快要開始的活動", icon: "ph-calendar-dots-fill", tint: "red" }, page.soon);
+  // ch＝佈景的封面（最上面第一列）：有做的那一款在自己的 stage.ts 畫，沒做的這一格不佔位子。
+  return `<div class="rl wd" data-real><div class="ch"></div>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${now ? resume(now, d) : small}</div><div>${tasks(d, page.tasks)}${now ? small : ""}</div></div>${shelves}</div>`;
 }

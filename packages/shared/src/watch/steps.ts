@@ -32,9 +32,11 @@ export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, Pag
   }
   return out.join("、");
 }
-/** 課程名稱下面那一行：「6 堂・約 32 分鐘・1,234 次觀看・12 人訂閱」。 */
-export const factsOf = ({ card, views, follow }: Pick<CoursePage, "card" | "views" | "follow">): string =>
-  [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes), views ? `${count(views)} 次觀看` : "", follow.n ? `${count(follow.n)} 人訂閱` : ""].filter(Boolean).join("・");
+/** 課程名稱下面那一排數字，一項一格，不可以從中間斷開（杜杜龍 2026-12-28）：「6 堂」「約 32 分鐘」「1,234 次觀看」「12 人訂閱」。 */
+export const factsOf = ({ card, views, follow }: Pick<CoursePage, "card" | "views" | "follow">): string[] =>
+  [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes), views ? `${count(views)} 次觀看` : "", follow.n ? `${count(follow.n)} 人訂閱` : ""].filter(Boolean);
+/** 「約 32 分鐘」切成字和數字；單數的是數字（畫粗一點）。 */
+export const numbersIn = (text: string): string[] => text.split(/([\d.,]+)/);
 
 export type Shown = PageBlock & { rows: PageLesson[] };
 /** 照順序分成幾塊；整堂課的完整版影片自己一塊，排在最後。 */

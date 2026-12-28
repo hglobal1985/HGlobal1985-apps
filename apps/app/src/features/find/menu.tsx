@@ -58,7 +58,7 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, t
   const [seed, setSeed] = useState(turn.seed);
   useLayoutEffect(() => setSeed(turnNow()), []);
   // 寰宇明星整區的順序也跟著換，創辦人永遠第一個；別區照伺服器給的順序。
-  const zones = useMemo(() => heads.map((z) => (z.key === "people" ? { ...z, tiles: mixed(z.tiles, z.tiles.length, seed) } : z)), [heads, seed]);
+  const zones = useMemo(() => heads.map((z) => (z.key === "people" || z.key === "centers" ? { ...z, tiles: mixed(z.tiles, z.tiles.length, seed) } : z)), [heads, seed]);
   const keys = useMemo(() => zones.map((z) => z.key), [zones]);
   const [width, height] = [size?.width ?? 0, size?.height ?? 0];
   const shape = useMemo(() => shapeOf({ width, height, large, big, fs, sz, em: lineWidth }, zones.map((z) => z.title)), [width, height, large, big, fs, sz, zones]);

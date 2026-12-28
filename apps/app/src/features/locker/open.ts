@@ -20,7 +20,7 @@ export function mainOf(d: Pick<LockerFilePage, "file" | "play" | "embed" | "url"
 }
 /** 每一個分頁現在能不能用；不能用的灰色，按了說原因。 */
 export type FileTab = "talk" | "sum" | "words" | "info";
-export function tabsOf(d: Pick<LockerFilePage, "file" | "play" | "caption" | "text" | "url">): { key: FileTab; label: string; off?: string }[] {
+export function tabsOf(d: Pick<LockerFilePage, "file" | "play" | "caption" | "text" | "url" | "words">): { key: FileTab; label: string; off?: string }[] {
   const { file: f } = d;
   const ganjing = f.kind === "ganjing";
   const [media, doc] = [isMedia(f), isDoc(f)];
@@ -29,7 +29,7 @@ export function tabsOf(d: Pick<LockerFilePage, "file" | "play" | "caption" | "te
   return [
     { key: "talk", label: "留言" },
     { key: "sum", label: "摘要", ...(sum ? { off: sum } : {}) },
-    { key: "words", label: "逐字稿", ...(words ? { off: words } : {}) },
+    ...(d.words ? [{ key: "words" as const, label: "逐字稿", ...(words ? { off: words } : {}) }] : []),
     { key: "info", label: "資訊" },
   ];
 }

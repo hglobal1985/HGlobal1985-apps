@@ -7,7 +7,7 @@ import { hideChat } from "./hide.ts";
 import { homeChanged } from "./home-store.ts";
 import { tagLook } from "./tag-look.ts";
 
-const ICON = { friend: ["heart-outline", "heart"], center: ["business-outline", "business"], up: ["arrow-up-circle-outline", "arrow-up-circle"], down: ["arrow-down-circle-outline", "arrow-down-circle"] } as const;
+const ICON = { friend: ["heart-outline", "heart"], center: ["business-outline", "business"], team: ["people-outline", "people"] } as const;
 export default function Tools({ row, close }: { row: ChatRow; close: () => void }) {
   const { peer } = row;
   const [own, setOwn] = useState<readonly ChatOwnTab[]>(row.own);

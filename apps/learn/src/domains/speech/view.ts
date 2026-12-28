@@ -1,23 +1,22 @@
 /**
  * 逐字稿給人看：教材的一份、雲端檔案的一份，長得一樣（packages/shared/src/speech.ts 的 Speech）。
- * 教材：打得開的人都看得到，只有超級管理員能開始轉。雲端檔案：主人決定要不要做、要不要給看得到檔案的人看。
+ * 看得到字的只有超級管理員、他指定幫忙改稿的人、雲端檔案的主人（readers.ts）。教材只有超級管理員能開始轉，雲端檔案由主人決定要不要做。
  */
-import { type Cue, type Speech, type SpeechState, SUMMARY_MAX, clock, cueText, isSuper, speechFile } from "../../shared.ts";
-import type { Base } from "../../kernel/base.ts";
+import { type Speech, type SpeechState, SUMMARY_MAX, clock, isSuper, speechFile } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { WAIT_TEXT, hasRoom } from "../ai/gate.ts";
 import { leftOf } from "../ai/uses.ts";
-import type { Lesson } from "../catalog/types.ts";
 import { type FileRow, filesOf } from "../locker/rows.ts";
 import { isShut, mayEdit, mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
 import { fixerFor } from "./glossary.ts";
+import { mayRead, mustRead } from "./readers.ts";
 import { pullOf, pullSay } from "./pull-list.ts";
 import { type Have, PART, hasPart, lessonsBySrc, refOf, srcOf, srcOfFile } from "./src.ts";
-import { type Row, haveOf, lessonLines, linesOf, rowOf, stateOf } from "./store.ts";
+import { type Row, haveOf, linesOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, queueSpeech } from "./work.ts";
 import { soundFiles } from "./youtube.ts";
 
@@ -34,7 +33,7 @@ export type Place = {
   /** 檔案的主人（用他自己的關鍵字）；教材是空白。 */
   owner: string;
   can: Speech["can"];
-  /** open 看得到、shut 主人沒有開放、off 還沒開始做。 */
+  /** open 看得到、shut 不是幫忙改稿的人、off 還沒開始做。 */
   door: "open" | "shut" | "off";
   hidden: boolean;
 };
@@ -43,6 +42,7 @@ const NO_GJ = "乾淨世界的影片用它自己的字幕，不另外做逐字�
 
 export async function lessonPlace(c: Ctx, id = c.params["id"]!): Promise<Place> {
   const l = openLesson(await c.catalog(), await c.gate(), id);
+  await mustRead(c);
   const src = srcOf(l);
   const all = !!c.viewer && isSuper(c.viewer) && !c.viewing;
   return {
@@ -56,15 +56,15 @@ export async function filePlace(c: Ctx, id = c.params["id"]!): Promise<Place & {
   await mustSee(c, f, true);
   const src = srcOfFile(f);
   const mine = mayEdit(c.viewer, f.owner_id) && !c.viewing;
-  const [on, cat] = await Promise.all([row<{ shown: number }>(c.db, "SELECT shown FROM transcript_files WHERE file_id = ? AND src = ?", f.id, src), c.catalog()]);
+  const [on, cat, may] = await Promise.all([row<{ shown: number }>(c.db, "SELECT shown FROM transcript_files WHERE file_id = ? AND src = ?", f.id, src), c.catalog(), mayRead(c, f.owner_id)]);
   // 課程也在用同一支影片：改了大家都會看到，主人不是總部的人就要送審。
   const shared = lessonsBySrc(cat).has(src);
   const own = mine && (isSuper(c.viewer!) || !shared);
   return {
     file: f, src, kind: "file", id: f.id, start: null, end: null, seconds: f.seconds, owner: f.owner_id, hidden: on?.shown === 0,
-    door: on ? (on.shown || mine ? "open" : "shut") : mine ? "off" : "shut",
+    door: !may ? "shut" : on ? "open" : "off",
     // 只給指定的人看的檔案，審的人看不到裡面的字，所以不收「幫忙改」，由主人自己改。
-    can: { edit: own && !!src, suggest: !!c.viewer && !own && !c.viewing && !!src && (shared || !isShut(f)), run: mine && !!src, why: src ? "" : f.kind === "ganjing" ? NO_GJ : NO_SOUND },
+    can: { edit: own && !!src, suggest: may && !own && !c.viewing && !!src && (shared || !isShut(f)), run: mine && !!src, why: src ? "" : f.kind === "ganjing" ? NO_GJ : NO_SOUND },
   };
 }
 /** 這一段一共幾分鐘、有字的幾分鐘。 */
@@ -94,7 +94,7 @@ export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
   const minutes = mine && mine.max !== null ? { left: mine.left ?? 0, limit: mine.max } : null;
   // 摘要跟著檔案走：看得到檔案的人都看得到，不管逐字稿開不開放。
   const summary = p.kind === "file" ? (r?.summary ?? "") : "";
-  if (p.door === "shut") return { ...empty, summary, note: "主人還沒有開放這份逐字稿" };
+  if (p.door === "shut") return { ...empty, summary, note: "逐字稿只給幫忙改稿的人看" };
   if (p.door === "off") return { ...empty, summary, minutes };
   const now = stateIn(p, r, await soundFiles(c));
   const lines = now.ready ? await linesOf(c, p.src, { start: p.start, end: p.end, fix: await fixerFor(c, p.owner) }) : [];
@@ -153,10 +153,4 @@ export async function saveSummary(c: Ctx): Promise<Speech> {
   if ([...text].length > SUMMARY_MAX) return fail(400, "long", `摘要最多 ${SUMMARY_MAX} 個字`);
   if (!(await run(c.db, "UPDATE transcripts SET summary = ? WHERE src = ?", text, p.src))) return notFound("這份逐字稿");
   return speechAt(c, p);
-}
-
-/** 一筆教材的字幕：一句一句，秒數是影片原始的秒數。 */
-export async function lessonCues(b: Base, l: Lesson): Promise<Cue[]> {
-  if (!(await b.settings("speech")).cc) return [];
-  return (await lessonLines(b, l)).flatMap(([s, e, t]) => (cueText(t) ? [{ s, e, t: cueText(t) }] : []));
 }

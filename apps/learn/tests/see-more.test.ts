@@ -105,6 +105,7 @@ test("會員自己刪掉的檔案：後台的回收桶看不到、打不開、�
 });
 
 test("只給指定的人看的錄音：不收「幫忙改錯字」（審的人看不到內容），也不會出現在審核頁", async () => {
+  w.run("INSERT INTO transcript_readers (member_id, by_id, created_at) VALUES ('partner', 'super', '2026-12-28')");
   w.run("UPDATE locker_files SET level = 'custom', rule_json = ? WHERE id = 'lkv'", JSON.stringify({ people: ["partner"] }));
   const open = await w.as("partner").get("/speech/file/lkv");
   assert.equal(open.status, 200, JSON.stringify(open.body));

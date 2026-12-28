@@ -6,7 +6,7 @@ import { useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { count } from "@shared/text.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { factsOf } from "@shared/watch/steps.ts";
+import { factsOf, numbersIn } from "@shared/watch/steps.ts";
 import { whenLine } from "@shared/watch/when.ts";
 import { api, errorText, mutate, peek, put } from "@kit/data";
 import { go } from "@kit/layers";
@@ -34,7 +34,6 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
       (e) => flashText(errorText(e), "bad"),
     );
   };
-  const facts = factsOf(page);
   const when = whenLine(card);
   return (
     <View style={{ gap: sp(6) }}>
@@ -43,7 +42,6 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
           <Text role="heading" style={{ fontSize: 23, lineHeight: 31, fontWeight: "800" }}>
             {card.title}
           </Text>
-          <TurnHint course={card.id}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
               {card.series && page.up === "/find" ? (
                 // 系列只有這一門課：系列頁會自動跳回這裡，按了等於沒動，就只寫名字。
@@ -58,13 +56,7 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
                   </Text>
                 </Press>
               ) : null}
-              {facts ? (
-                <Text variant="callout" tone="muted">
-                  {facts}
-                </Text>
-              ) : null}
             </View>
-          </TurnHint>
           {when ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Icon name="calendar-outline" size={18} color={c.accentText} />
@@ -75,6 +67,28 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
           ) : null}
         </View>
         {simple ? <More on={page.follow.on} member={state !== "guest"} onFollow={follow} onAdd={onAdd} onHear={lesson?.media && lesson.gate.open ? () => listenTo(card.id, lesson.id) : null} /> : <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />}
+      </View>
+      <TurnHint course={card.id}>
+        <Facts list={factsOf(page)} />
+      </TurnHint>
+    </View>
+  );
+}
+/** 幾堂、多久、幾次觀看、幾人訂閱：一整排，中間一條細線；字放很大時整項換到下一行，不會從中間斷開。伺服器先畫的那一份在 stage/view/real/course.ts。 */
+function Facts({ list }: { list: readonly string[] }) {
+  const { c, sp } = useTheme();
+  if (!list.length) return null;
+  return (
+    // 每一項左邊都有細線；整排往左推一格再裁掉，每一行最前面那一條就看不到。
+    <View style={{ overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp(4), marginLeft: -(sp(10) + 1) }}>
+        {list.map((x) => (
+          <View key={x} style={{ paddingHorizontal: sp(10), borderLeftWidth: 1, borderLeftColor: c.border }}>
+            <Text variant="callout" tone="muted" lines={1}>
+              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold>{t}</Text> : t))}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   );

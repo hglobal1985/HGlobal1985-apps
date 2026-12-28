@@ -34,7 +34,7 @@ function mine(line: HTMLElement | null): void {
   }
 }
 
-export type Cc = { to(r: Reel | null, page: HTMLElement | null): void; at(sec: number): void; toggle(): boolean };
+export type Cc = { to(r: Reel | null, page: HTMLElement | null): void; at(sec: number): void; /** 按 CC：回一句要給人看的話。 */ toggle(): string };
 export function captions(root: HTMLElement): Cc {
   const btn = $(".cc", root);
   const got = new Map<string, Cue[]>();
@@ -72,11 +72,12 @@ export function captions(root: HTMLElement): Cc {
     },
     at: (sec) => on && line && text(line, cueAt(cues, sec)),
     toggle() {
+      if (!r?.captions) return "這支影片還沒有字幕";
       on = !on;
       remember(REEL_KEYS.cc, on ? "1" : "0");
       load();
       paint();
-      return on;
+      return on ? "字幕：打開" : "字幕：關掉";
     },
   };
 }

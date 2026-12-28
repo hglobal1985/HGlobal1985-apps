@@ -10,7 +10,7 @@ import type { PersonPage } from "@shared/people.ts";
 import { count } from "@shared/text.ts";
 import { useFollow } from "../find/follow.tsx";
 
-export function Acts({ d, url, onFans }: { d: PersonPage; url: string; onFans: () => void }) {
+export function Acts({ d, url }: { d: PersonPage; url: string }) {
   const { sp, big } = useTheme();
   const { viewer } = useSession();
   const [busy, setBusy] = useState(false);
@@ -46,13 +46,6 @@ export function Acts({ d, url, onFans }: { d: PersonPage; url: string; onFans: (
         <Text variant="callout" tone="muted">
           {why}
         </Text>
-      ) : null}
-      {d.follow.n ? (
-        <Press label="看有誰訂閱" onPress={onFans} style={{ alignSelf: "flex-start", minHeight: 40, justifyContent: "center" }}>
-          <Text variant="callout" bold tone="accent">
-            {count(d.follow.n)} 人訂閱 ›
-          </Text>
-        </Press>
       ) : null}
     </View>
   );

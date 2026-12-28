@@ -89,7 +89,7 @@ test("蘋果手機：串流的網址直接寫好；其他手機等播放程式",
 test("其他頁：這一頁的程式檔先叫瀏覽器下載；分頁第一頁放標誌、裡面的頁放返回", () => {
   const find = frame("/find");
   for (const f of ["/_expo/a.js", "/_expo/find.js", "/_expo/shared.js"]) assert.ok(find.includes(`<link rel="preload" as="script" href="${f}">`), f);
-  assert.ok(!find.includes("/_expo/course.js") && find.includes('class="lg"') && find.includes("<h1>找課</h1>"));
+  assert.ok(!find.includes("/_expo/course.js") && find.includes('class="lg"') && find.includes("<h1>找課<small>寰宇行動大學 H-Global</small></h1>"));
   const c = frame("/course/1");
   assert.ok(c.includes("/_expo/course.js") && c.includes("data-up") && c.includes('class="pv"') && c.includes("<title>如何開一場讀書會</title>"));
   assert.ok(gzipSync(find).length < 20 * 1024);

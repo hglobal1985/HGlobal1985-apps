@@ -223,6 +223,8 @@ export type LockerFilePage = {
   folder: string;
   edit: boolean;
   mine: boolean;
+  /** 看得到逐字稿：主人、超級管理員、他指定幫忙改稿的人。 */
+  words: boolean;
   /** 播放、看圖、看文件用的網址；連結是 null（用 file.link 或 file.ref）。 */
   url: string | null;
   /** 下載用的網址：文件看得到就能下載；照片、影片、聲音只有本人。 */
@@ -230,6 +232,8 @@ export type LockerFilePage = {
   mime: string;
   /** 影片、聲音：全站的播放器要用的；不是影音是 null。 */
   play: PlaySource | null;
+  /** 有沒有字幕（有逐字稿就有，看得到影片的人都看得到）。 */
+  captions: boolean;
   /** Facebook、Instagram 官方的嵌入播放器。 */
   embed?: string;
   grabNote?: string;

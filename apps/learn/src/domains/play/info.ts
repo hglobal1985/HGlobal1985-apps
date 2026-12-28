@@ -12,8 +12,8 @@ import { clipUrl } from "../media/clip.ts";
 import { gjFind } from "../media/ganjing.ts";
 import { muxFile, muxPlay } from "../media/mux.ts";
 import { secretOf } from "../reels/pass.ts";
+import { lessonHasCues } from "../speech/cues.ts";
 import { soundFiles } from "../speech/youtube.ts";
-import { hasCues } from "./captions.ts";
 import { openLesson } from "./page.ts";
 
 /** 簽過的網址可以用多久：看很長的課、暫停去吃飯回來都還能播。 */
@@ -36,7 +36,7 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
   const start = Math.max(0, l.start ?? 0);
   const end = l.end ?? (l.media?.seconds || null);
   const my: Seen | null = seen && { pct: seen.pct, pos: seen.pos, done: seen.done === 1 };
-  const [source, sound, who, key, cues] = await Promise.all([sourceOf(c, l), soundOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", hasCues(c, l)]);
+  const [source, sound, who, key, cues] = await Promise.all([sourceOf(c, l), soundOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", lessonHasCues(c, l)]);
   const no = x.nos.get(l.id);
   return {
     lesson: l.id, play: l.play, course: x.id, title: l.title, sub: x.title, path: `${x.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
