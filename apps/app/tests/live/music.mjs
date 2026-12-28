@@ -125,6 +125,43 @@ await Promise.all([
     await again.goto(`${base}/home`);
     await see(again, true, "自己關掉的沒有記住");
   }),
+  check("離開 App 馬上停：縮小、切到別的 App、來電蓋住；停著的時候怎麼叫都不出聲；回來自己接著放", async (ok, open) => {
+    const { ctx, p } = await open({ sw: false });
+    await ctx.addInitScript(watch);
+    await ctx.addInitScript(() => {
+      window.__hid = false;
+      window.__foc = true;
+      Object.defineProperty(document, "hidden", { get: () => window.__hid });
+      Object.defineProperty(document, "visibilityState", { get: () => (window.__hid ? "hidden" : "visible") });
+      document.hasFocus = () => window.__foc;
+    });
+    const hide = (on) => p.evaluate((x) => { window.__hid = x; document.dispatchEvent(new Event("visibilitychange")); }, on);
+    const state = () => p.evaluate(() => window.__tunes[0].node.context.state);
+    await p.goto(`${base}/home`);
+    ok(await ready(p), "首頁沒有畫出來");
+    await p.touchscreen.tap(195, 26);
+    ok(await until(async () => (await now(p)).on === 1, 15_000), "首頁沒有音樂");
+    await hide(true);
+    ok(await until(async () => (await state()) === "suspended", 700), "縮小以後喇叭沒有馬上關");
+    const n = await p.evaluate(() => window.__tunes.length);
+    await wait(4000);
+    ok((await now(p)).on === 0 && (await p.evaluate(() => window.__tunes.length)) === n, "縮小的時候又開始放了");
+    await hide(false);
+    ok(await until(async () => (await now(p)).on === 1, 8000), "回來沒有接著放");
+    // 剛回來、下一首還在準備，又馬上縮小。
+    await hide(true);
+    await hide(false);
+    await hide(true);
+    await wait(2500);
+    ok((await state()) === "suspended" && (await now(p)).on === 0, "很快縮小、打開、再縮小，音樂還在放");
+    await hide(false);
+    ok(await until(async () => (await now(p)).on === 1, 8000), "第二次回來沒有接著放");
+    // 來電蓋在上面：手機不說「看不到了」，只有離開焦點。
+    await p.evaluate(() => { window.__foc = false; dispatchEvent(new Event("blur")); });
+    ok(await until(async () => (await state()) === "suspended", 700), "來電蓋住，音樂沒有停");
+    await p.evaluate(() => { window.__foc = true; dispatchEvent(new Event("focus")); });
+    ok(await until(async () => (await now(p)).on === 1, 8000), "講完電話沒有接著放");
+  }),
   check("管理中心一直播；試聽時讓開，停掉試聽自己回來", async (ok, open) => {
     const { ctx, p } = await open({ as: "super", sw: false });
     await ctx.addInitScript(watch);
