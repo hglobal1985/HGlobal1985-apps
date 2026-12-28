@@ -25,6 +25,7 @@ import { Scroller } from "../chat/scroll";
 import type { ScrollerHandle } from "../chat/scroll-types.ts";
 import { AiFace } from "./ai-face.tsx";
 import { underBox } from "./box.tsx";
+import { AskNotice } from "./notice.tsx";
 import { AnswerRow, QuestionRow, WaitRow } from "./said.tsx";
 import { type AskAt, askPath, boardPath, dropAsk, followOf, sendAsk, typeAsk, useDesk } from "./store.ts";
 import { Hints, startsOf, useBoard } from "./talk.tsx";
@@ -132,6 +133,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
         }
         right={all ? undefined : <TopBarButton icon="ph-chats-circle-fill" label="看大家問過的" tone="text" onPress={() => go(askRoom(id, true))} />}
       />
+      {board?.notice ? <AskNotice text={board.notice} /> : null}
       {!board || (!items.length && !going) ? (
         <View style={{ flex: 1, justifyContent: "center", padding: sp(20) }}>
           {board ? (

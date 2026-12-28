@@ -167,7 +167,7 @@ test("Claude：能交給它的才用它，花多少記下來；額度用完自�
   assert.deepEqual([sent.length, w.calls.length], [3, 1]);
   await set(w, { askBy: "claude-haiku-5-5", askChars: 150_000 });
   const box = (await w.as("super").get("/admin/ai")).body;
-  assert.deepEqual([box.ask, box.jobs.find((x: { key: string }) => x.key === "ask").now], [{ by: "claude-haiku-5-5", chars: 150_000, rest: "" }, "Claude Haiku 5.5"]);
+  assert.deepEqual([box.ask, box.jobs.find((x: { key: string }) => x.key === "ask").now], [{ by: "claude-haiku-5-5", chars: 150_000, rest: "", notice: "" }, "Claude Haiku 5.5"]);
   w.calls.length = 0;
 
   sent = claudeSays(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } });
