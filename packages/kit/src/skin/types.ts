@@ -35,6 +35,8 @@ export type GateProps = {
 };
 /** 2 通行證：我的行動條碼和身分。 */
 export type PassProps = {
+  /** 抬頭的字：Am-Card條碼；訪客是「我的條碼」。 */
+  title: string;
   name: string;
   avatar: string | null;
   rankName: string | null;
@@ -44,6 +46,8 @@ export type PassProps = {
   kindLabel: string;
   /** 條碼內容；null＝還沒拿到。 */
   code: string | null;
+  /** 還沒有條碼時，放在條碼那一格的東西（請他上傳 Am-Card 的截圖）。 */
+  ask?: ReactNode;
   /** 條碼下面印的字（會員編號）。 */
   no: string | null;
   since: string | null;

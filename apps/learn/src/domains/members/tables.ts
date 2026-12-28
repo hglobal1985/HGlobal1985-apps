@@ -7,5 +7,6 @@ export const tables: Tables = {
   member_devices: { what: "會員用過哪些裝置", members: { member_id: move("delete") }, both: { first_at: "MIN(t.first_at, f.first_at)", last_at: "MAX(t.last_at, f.last_at)" }, backup: true },
   couple_skips: { what: "按過「不是夫妻」「單身」的名字", members: { by_id: stay() }, backup: true },
   member_picks: { what: "個人頁上主推的清單和課程", members: { member_id: move("delete") }, backup: true },
+  am_cards: { what: "會員自己上傳的 Am-Card 行動條碼", members: { member_id: move("delete") }, backup: true },
   invite_clicks: { what: "邀請連結被點了幾次", members: { by_id: move("delete") }, backup: true },
 };

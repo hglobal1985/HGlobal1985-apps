@@ -6,7 +6,7 @@
 import { usePathname } from "expo-router";
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { api, askedSetup } from "@kit/data";
+import { api, askedSetup, warm } from "@kit/data";
 import { go, warmPage } from "@kit/layers";
 import { serverVersion, useSession } from "@kit/session";
 import { herePath } from "@kit/session/old";
@@ -71,6 +71,7 @@ export default function AccountWatch() {
       void warmPage("/me/pass");
       void warmParts("pass");
       void warmQr();
+      void warm("/members/am-card");
     }, WARM_AFTER);
     return () => clearTimeout(t);
   }, [id]);

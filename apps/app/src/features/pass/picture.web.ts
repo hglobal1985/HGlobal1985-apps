@@ -19,7 +19,7 @@ export async function passPicture(p: PassFace): Promise<boolean> {
   g.fillStyle = paper.navPill;
   g.fillRect(0, 150, W, 12);
   g.textBaseline = "middle";
-  line(g, "寰宇行動大學・通行證", 60, 76, FONT(48, true), paper.navText, W - 320);
+  line(g, `寰宇行動大學・${p.title}`, 60, 76, FONT(48, true), paper.navText, W - 320);
   g.textAlign = "right";
   line(g, p.kindLabel, W - 60, 78, FONT(36), paper.navText, 240);
   g.textAlign = "left";
@@ -30,10 +30,10 @@ export async function passPicture(p: PassFace): Promise<boolean> {
   code(g, qr, p.code);
   g.textAlign = "center";
   if (p.no) line(g, p.no, W / 2, 1330, FONT(56, true), paper.text, W - 120);
-  line(g, "用手機相機掃一下，就知道我是誰", W / 2, 1420, FONT(34), paper.textMuted, W - 120);
+  line(g, p.tip, W / 2, 1420, FONT(34), paper.textMuted, W - 120);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
   if (!blob) return flashText("這個瀏覽器不能存圖片，請直接截圖", "bad"), false;
-  return saveMade(blob, `${p.name}的通行證.png`);
+  return saveMade(blob, `${p.name}的條碼.png`);
 }
 function line(g: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, color: string, max: number): void {
   g.font = font;

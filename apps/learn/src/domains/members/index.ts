@@ -1,5 +1,6 @@
 /** 本人的資料、夫妻、上手、審核、職務，和會員中心送來的變動（負責：1 會員中心）。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { amCardRoutes, undoAmCard } from "./am-card.ts";
 import { deviceRoutes } from "./devices.ts";
 import { follow } from "./follow.ts";
 import { inviteCard, inviteRoutes } from "./invite.ts";
@@ -19,9 +20,9 @@ const again = async (j: Parameters<typeof follow>[0]) => {
 export const members: Domain = {
   name: "members",
   tables,
-  routes: [...routes, ...deviceRoutes, ...inviteRoutes, ...pairRoutes, ...passRoutes, ...pickRoutes],
+  routes: [...routes, ...amCardRoutes, ...deviceRoutes, ...inviteRoutes, ...pairRoutes, ...passRoutes, ...pickRoutes],
   card: inviteCard,
-  undos: { "id.batch": undoBatch },
+  undos: { "id.batch": undoBatch, "members.am-card": undoAmCard },
   todos: memberTodos,
   watches: memberWatches,
   crons: [

@@ -60,7 +60,7 @@ export default still(function MePage() {
         <PersonCard mine who={viewer} learn={data?.learn ?? { seconds: 0, lessons: 0, streak: 0 }} fans={data?.fans ?? 0} onFans={() => setSheet("fans")} camera={!viewer.avatar} onAvatar={() => setSheet("face")} onName={() => go("/me/settings/profile")} />
       ) : guest ? (
         <Card>
-          <LoginPrompt compact title="登入後，這裡都是你的" body="看到哪裡、收藏的清單、徽章、通行證，換手機都還在。" />
+          <LoginPrompt compact title="登入後，這裡都是你的" body="看到哪裡、收藏的清單、徽章、條碼，換手機都還在。" />
         </Card>
       ) : (
         <Skeleton height={320} radius={22} />

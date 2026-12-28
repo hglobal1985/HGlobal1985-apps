@@ -10,7 +10,7 @@ import Scan from "../chat/scan";
 
 export default function ScanPage() {
   return (
-    <Screen title="掃描通行證" up="/me/pass">
+    <Screen title="掃描條碼" up="/me/pass">
       <MemberOnly title="登入後就能掃" icon="scan-outline">
         <Look />
       </MemberOnly>
@@ -45,7 +45,7 @@ function Look() {
     return (
       <View style={{ gap: sp(14) }}>
         {"bad" in got ? (
-          <EmptyState icon="alert-circle-outline" title={got.bad} body="請他打開自己的通行證，再掃一次" />
+          <EmptyState icon="alert-circle-outline" title={got.bad} body="請他打開自己的條碼，再掃一次" />
         ) : (
           <Card gap={4}>
             <Text variant="headline">這個編號是夫妻共用的，請選是哪一位</Text>

@@ -34,7 +34,7 @@ export function NumbersSheet({ profile, form, onClose }: { profile: ProfileView;
     }
   };
   return (
-    <EditSheet title="會員編號" subtitle="個人頁的網址和通行證都用它" dirty={pack(filled) !== pack(was) || unknown !== profile.numberUnknown} onSave={save} onClose={onClose}>
+    <EditSheet title="會員編號" subtitle="個人頁的網址用它" dirty={pack(filled) !== pack(was) || unknown !== profile.numberUnknown} onSave={save} onClose={onClose}>
       {unknown
         ? null
         : list.map((x, i) => (
