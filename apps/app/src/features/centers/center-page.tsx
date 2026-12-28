@@ -66,7 +66,7 @@ function Covers({ d }: { d: Page }) {
   const ratio = useHeadRatio();
   const [zoom, setZoom] = useState<number | null>(null);
   const start = useMemo(() => Math.floor(DICE * d.covers.length), [d.covers.length]);
-  if (!d.covers.length) return <Img src={null} ratio={ratio} w={460} fallback={<TextCover title={d.name} tint="rose" w={460} h={460 / ratio} />} />;
+  if (!d.covers.length) return <Img src={null} ratio={ratio} w={460} fallback={<TextCover title={d.name} w={460} h={460 / ratio} />} />;
   return (
     <>
       <Slides

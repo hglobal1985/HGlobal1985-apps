@@ -1,4 +1,4 @@
-/** 雪夜耶誕的小裝飾：提示畫面的帽子、文字封面的雪、成就和排行榜的天空、聊天室的雪夜。放在哪裡看 theme/theme.tsx 的 Trims。 */
+/** 雪夜耶誕的小裝飾：提示畫面的帽子、沒有封面時的小鎮、成就和排行榜的天空、聊天室的雪夜。放在哪裡看 theme/theme.tsx 的 Trims。 */
 import { View } from "react-native";
 import { HAT, SLEIGH } from "../pics.ts";
 import { chatSky, chatWoods, coverArt, crownSky } from "../trims.ts";

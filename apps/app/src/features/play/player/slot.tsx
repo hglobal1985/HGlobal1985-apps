@@ -9,9 +9,10 @@ import type { Pic } from "@shared/content.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { pressBack } from "@kit/layers";
 import { SkinPart } from "@kit/skin";
+import { PLAY_SIZE } from "@kit/skin/types.ts";
 import { through, useLayout, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
-import { fromPic, IconButton, Img } from "@kit/ui";
+import { fromPic, IconButton, Img, TextCover } from "@kit/ui";
 import { useTurn } from "@kit/ui/turn.ts";
 import { needNow } from "@/shell/slots.ts";
 import { goEdit } from "../course/edit.ts";
@@ -24,6 +25,8 @@ export type SlotProps = {
   /** 哪一門課的頁面。 */
   course: string;
   title: string;
+  /** 這門課的名稱：沒有封面時寫在正中間；有大按鈕就寫在按鈕上面。 */
+  name: string;
   up: string;
   edit: string | null;
   pic: Pic | null;
@@ -40,7 +43,7 @@ export type SlotProps = {
   children?: ReactNode;
 };
 
-export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay, more, lock, children }: SlotProps) {
+export function PlayerSlot({ course, title, name, up, edit, pic, ratio, ready, onPlay, more, lock, children }: SlotProps) {
   const { c } = useTheme();
   const safe = useSafeAreaInsets();
   const { width } = useLayout();
@@ -56,11 +59,12 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
     needNow("player");
     return () => spot.set((s) => (s === mine ? null : s));
   }, [course, up, edit]);
+  const tall = stageHeight(width, see, now ?? ratio);
   return (
     <View style={{ backgroundColor: "black", paddingTop: safe.top }}>
-      <View ref={box} collapsable={false} style={{ [lock ? "minHeight" : "height"]: stageHeight(width, see, now ?? ratio), overflow: "hidden", backgroundColor: "black" }}>
+      <View ref={box} collapsable={false} style={{ [lock ? "minHeight" : "height"]: tall, overflow: "hidden", backgroundColor: "black" }}>
         <Blur src={pic?.src ?? null} />
-        <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear />
+        <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear fallback={<TextCover title={lock ? "" : name} w={Math.min(960, width)} h={220} side={44} {...(ready ? { top: 6, bottom: tall / 2 + PLAY_SIZE / 2 + 16 } : { top: 24, bottom: 24 })} />} />
         {more?.list.length && !lock ? <Turning {...more} w={Math.min(960, width)} /> : null}
         {lock}
         {ready && !lock ? (

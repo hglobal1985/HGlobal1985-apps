@@ -34,7 +34,7 @@ export const SLOTS = {
   menu: { n: 28, name: "LINE 圖文選單", rev: 1 },
   title: { n: 29, name: "短影音最上面的標題卡", rev: 1 },
   card: { n: 30, name: "個人資料卡的背景", rev: 1 },
-  cover: { n: 31, name: "沒有封面時的圖", rev: 1 },
+  cover: { n: 31, name: "沒有封面時的風景", rev: 2 },
 } as const satisfies Record<string, { n: number; name: string; rev: number }>;
 export type SlotId = keyof typeof SLOTS;
 /** 哪一樣做到第幾版。 */

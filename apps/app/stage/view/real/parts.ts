@@ -5,7 +5,8 @@
  */
 import type { Pic } from "../../../../../packages/shared/src/content.ts";
 import type { Ribbons } from "../../../../../packages/shared/src/settings/ribbons.ts";
-import { covers, tints, type Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
+import { tints, type Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
+import { coverText } from "../../../../../packages/kit/src/theme/cover-art.ts";
 import { fitBlock } from "../../../../../packages/kit/src/ui/fit-line.ts";
 import { sized, widthFor, ytThumb } from "../../../../../packages/kit/src/ui/media-url.ts";
 import { esc, url } from "../text.ts";
@@ -56,17 +57,15 @@ export function img(pic: Pick<Pic, "src" | "rect" | "y">, w: number, how = ""): 
   const tag = `<img src="${esc(src)}" alt="" decoding="async" style="${at}"${how}>`;
   return pic.rect ? `<div class="rc">${tag}</div>` : tag;
 }
-/** 封面：有圖放圖，沒有圖用名稱做一張文字封面。w＝多寬（還沒放大的）。 */
+/** 封面：有圖放圖，沒有圖用佈景的風景加上名稱（kit 的 ui/text-cover.tsx）。w＝多寬（還沒放大的）。 */
 export function cover(o: { pic: Pic | null; title: string; tint?: string; w: number; when?: { label: string; over: boolean } | null; time?: string; lock?: string | null; progress?: number; radius?: number }, d: Draw): string {
   const small = o.w < 190;
   const h = (o.w * 9) / 16;
-  const pad = Math.max(6, o.w * 0.07);
-  const top = o.when && small ? 18 : 0;
-  // 課程沒有另外挑顏色的，用佈景的（css.ts 的 --ca、--cb）。
-  const own = covers[o.tint ?? ""];
-  const paint = own ? `--a:${own[0][0]};--b:${own[0][1]};--c:${own[1][0]};--e:${own[1][1]};` : "";
-  const size = fitBlock(o.title, o.w - pad * 2, h - pad * 2 - top, Math.min(44, o.w * 0.125), 10);
-  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="${paint}--z:${(size / o.w * 100).toFixed(2)};padding:${top}px 7% 0">${esc(o.title)}</div>`;
+  const pad = Math.max(6, o.w * 0.06);
+  const top = o.when ? (small ? 18 : 26) : 0;
+  const [max, min] = coverText(o.w);
+  const size = fitBlock(o.title, o.w - pad * 2, h - pad - top, max, min);
+  const face = o.pic ? img(o.pic, o.w, ' fetchpriority="low"') : `<div class="tc" style="--z:${(size / o.w * 100).toFixed(2)};padding:${top}px 6% 0">${esc(o.title)}</div>`;
   const when = o.when ? `<b class="wh${small ? " sm" : ""}${o.when.over ? " ov" : ""}">${esc(o.when.label)}</b>` : "";
   const lock = o.lock ? `<div class="lk">${ic(d, "lock-closed", small ? 20 : 34)}${p(small ? "t7 c2" : "t5", o.lock, small ? "" : "font-weight:700")}</div>` : "";
   return `<div class="cv"${o.radius ? ` style="border-radius:${o.radius}px"` : ""}>${face}${when}${lock}${o.time ? `<b class="dk" style="bottom:${o.progress ? 10 : 6}px">${esc(o.time)}</b>` : ""}${o.progress ? bar(o.progress, "position:absolute;left:0;right:0;bottom:0;--pc:var(--go);--z:5") : ""}</div>`;

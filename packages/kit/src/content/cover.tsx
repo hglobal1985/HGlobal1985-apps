@@ -1,40 +1,16 @@
-/** 內容的封面：圖＋四個角落的標示；沒有圖就用課名做一張文字封面（不可以留空白、也不放統一的圖）。 */
-import { useState, type ReactNode } from "react";
+/** 內容的封面：圖＋四個角落的標示；沒有圖就用佈景的風景加上課名（ui/text-cover.tsx），不可以留空白。 */
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { Pic } from "../../../shared/src/content.ts";
 import { type Ribbon, RIBBONS } from "../../../shared/src/settings/ribbons.ts";
 import { useFront } from "../session/session.ts";
 import { useTheme } from "../theme/theme.tsx";
-import { covers } from "../theme/tokens.ts";
-import { fitBlock } from "../ui/fit-line.ts";
 import { Icon } from "../ui/icon";
 import { fromPic, Img } from "../ui/img";
 import { LockMask } from "../ui/lock-mask.tsx";
 import { ProgressBar } from "../ui/progress.tsx";
 import { Text } from "../ui/text.tsx";
-import { Trim } from "../ui/trim.tsx";
-
-/** 文字封面：底色照課程挑的顏色，沒挑過的用佈景的；字放得多大就多大。 */
-export function TextCover({ title, tint, w, h, top = 0 }: { title: string; tint?: string; w: number; h: number; /** 上面讓出多少給日期標。 */ top?: number }) {
-  const { c, dark, look } = useTheme();
-  const [box, setBox] = useState({ w, h });
-  const [bg, ink] = covers[tint ?? ""]?.[dark ? 1 : 0] ?? [c.cover, c.coverInk];
-  const pad = Math.max(6, box.w * 0.07);
-  const size = fitBlock(title, box.w - pad * 2, box.h - pad * 2 - top, Math.min(44, box.w * 0.125), 10);
-  return (
-    <View onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: pad, paddingTop: pad + top, backgroundColor: bg }}>
-      {look.trim ? (
-        <Trim>
-          <look.trim.cover />
-        </Trim>
-      ) : null}
-      {/* 課名長到最小的字也放不下（例如整篇貼文當標題）：放得下幾行就幾行，不可以被外框切掉半個字。 */}
-      <Text fixed bold center lines={Math.max(1, Math.floor((box.h - top - 4) / (size * 1.25)))} style={{ color: ink, fontSize: size, lineHeight: size * 1.25 }}>
-        {title}
-      </Text>
-    </View>
-  );
-}
+import { TextCover } from "../ui/text-cover.tsx";
 
 /** 標誌：四周留白，整個放得進去。底色照後台設的（有的標誌是白字）；沒設就是白底，深色模式另外設了才換。 */
 function LogoFace({ pic, w }: { pic: Pic; w: number }) {
@@ -51,6 +27,7 @@ function LogoFace({ pic, w }: { pic: Pic; w: number }) {
 export type CoverProps = {
   pic: Pic | null;
   title: string;
+  /** 以前每門課自己挑的底色；現在一律用佈景的風景。 */
   tint?: string;
   /** 大約多寬（挑圖片大小用）。 */
   w: number;
@@ -73,7 +50,7 @@ export type CoverProps = {
   doneMark?: Ribbon;
   children?: ReactNode;
 };
-export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
+export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
   const { c } = useTheme();
   const small = w < 190;
   const front = useFront("ribbons")?.done ?? RIBBONS.done;
@@ -81,7 +58,7 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
   const done = progress >= 0.98;
   const face = pic && (logo || pic.logo) ? pic : null;
   return (
-    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>
+    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} />}>
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>

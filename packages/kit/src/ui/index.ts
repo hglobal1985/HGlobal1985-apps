@@ -54,6 +54,7 @@ export { CardGrid } from "./card-grid";
 export { FillGrid } from "./fill-grid.tsx";
 export { fromPic, Img, type ImgProps } from "./img";
 export { ImgFallback } from "./img-fallback";
+export { TextCover } from "./text-cover.tsx";
 export { Avatar, type AvatarProps } from "./avatar.tsx";
 export { RankBadge, wearBadges, type BadgeStyle } from "./rank-badge.tsx";
 export { ShinyBadge } from "./shiny-badge";

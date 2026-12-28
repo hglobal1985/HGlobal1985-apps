@@ -3,12 +3,12 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { EditSheet, Field, fromPic, Icon, Img, Press, Text } from "@kit/ui";
+import { EditSheet, Field, fromPic, Icon, Img, Press, Text, TextCover } from "@kit/ui";
 import { LIST_COLORS, LIST_TITLE_MAX, type ListBackdrop, type ListColor, type ListCover, type ListCoverSet } from "@shared/walk/list.ts";
 import { freshLists } from "./add.tsx";
 import { fill, ListCoverView } from "./cover.tsx";
 
-const NAME: Record<ListColor, string> = { forest: "森林綠", ocean: "深海藍", wine: "酒紅", amber: "琥珀金", lavender: "薰衣草紫", coffee: "咖啡棕", coral: "珊瑚橘", ink: "墨黑", rose: "玫瑰粉", teal: "湖水青" };
+const NAME: Record<ListColor, string> = { forest: "佈景的風景", ocean: "深海藍", wine: "酒紅", amber: "琥珀金", lavender: "薰衣草紫", coffee: "咖啡棕", coral: "珊瑚橘", ink: "墨黑", rose: "玫瑰粉", teal: "湖水青" };
 export function CoverSheet({ id, title, set, now, onClose }: { id: string; title: string; set: ListCoverSet; now: ListCover; onClose: () => void }) {
   const { sp } = useTheme();
   const { data: bgs } = useApi<{ items: ListBackdrop[] }>("/list-backdrops", { fresh: 600 });
@@ -32,10 +32,10 @@ export function CoverSheet({ id, title, set, now, onClose }: { id: string; title
           ))}
         </Group>
       ) : null}
-      <Group title="漸層色">
+      <Group title="佈景的風景、漸層色">
         {LIST_COLORS.map((k) => (
           <Pick key={k} label={NAME[k]} on={v.mode === "text" && !v.bg && v.color === k} onPress={() => put({ color: k, bg: null })}>
-            <View style={[{ flex: 1 }, fill(k) as object]} />
+            {k === LIST_COLORS[0] ? <TextCover title="" w={56} h={56} /> : <View style={[{ flex: 1 }, fill(k) as object]} />}
           </Pick>
         ))}
       </Group>

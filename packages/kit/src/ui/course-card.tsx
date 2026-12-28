@@ -5,6 +5,7 @@ import { useTheme } from "../theme/theme.tsx";
 import { shadow, type Tint } from "../theme/tokens.ts";
 import { Icon, type IconName } from "./icon";
 import { Img } from "./img";
+import { TextCover } from "./text-cover.tsx";
 import { LockMask } from "./lock-mask.tsx";
 import { Pill, type PillTone } from "./pill.tsx";
 import { Press } from "./press";
@@ -34,10 +35,10 @@ export type CourseLook = {
   focus?: string;
 };
 
-const Cover = ({ cover, w, ratio, tag, time, locked, focus, progress, radius }: Pick<CourseLook, "cover" | "tag" | "time" | "locked" | "focus" | "progress"> & { w: number; ratio: number; radius?: number }) => {
+const Cover = ({ title, cover, w, ratio, tag, time, locked, focus, progress, radius }: Pick<CourseLook, "title" | "cover" | "tag" | "time" | "locked" | "focus" | "progress"> & { w: number; ratio: number; radius?: number }) => {
   const { c } = useTheme();
   return (
-    <Img src={cover} w={w} ratio={ratio} radius={radius} focus={focus}>
+    <Img src={cover} w={w} ratio={ratio} radius={radius} focus={focus} fallback={<TextCover title={title} w={w} h={w / ratio} />}>
       {tag ? (
         <View style={{ position: "absolute", top: 8, left: 8 }}>
           <Pill {...tag} tone={tag.tone ?? "solid"} />
@@ -65,7 +66,7 @@ export function CourseCard({ title, sub, meta, href, onPress, action, width = 20
   return (
     <View style={{ flex: 1 }}>
       <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
-        <Cover {...cover} w={width} ratio={16 / 9} />
+        <Cover title={title} {...cover} w={width} ratio={16 / 9} />
         <View style={{ padding: sp(10), gap: 2, paddingRight: action ? sp(40) : sp(10) }}>
           <Text bold lines={2}>
             {title}
@@ -94,7 +95,7 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
     <View style={{ flexDirection: "row", alignItems: "center" }}>
       <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(6), borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
         <View style={{ width: w }}>
-          <Cover {...cover} w={w} ratio={16 / 9} radius={10} />
+          <Cover title={title} {...cover} w={w} ratio={16 / 9} radius={10} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2}>
