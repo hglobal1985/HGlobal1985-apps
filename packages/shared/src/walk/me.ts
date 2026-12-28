@@ -7,7 +7,7 @@ import type { Tile } from "./tile.ts";
 
 /** 每一格：名稱（和那一頁的標題一樣）、圖示、去哪裡。加一格：在這裡加，後台的順序會自動多一列。 */
 export const ME_TILES = {
-  lists: { title: "我的收藏", icon: "ph-list-plus-bold", href: "/me/lists" },
+  lists: { title: "我的收藏", icon: "ph-bookmark-simple-bold", href: "/me/lists" },
   history: { title: "學習紀錄", icon: "play-circle-outline", href: "/me/history" },
   listen: { title: "聽課模式", icon: "headset-outline", href: "/listen" },
   space: { title: "我的雲端", icon: "cloud-outline", href: "/me/space" },

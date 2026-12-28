@@ -63,7 +63,7 @@ function Lists({ picked }: { picked: (act: () => void) => () => void }) {
   const some = (data?.items ?? []).filter((x) => x.count);
   if (!some.length) return null;
   return (
-    <Section title="我的收藏" icon="ph-list-plus-bold" count={some.length}>
+    <Section title="我的收藏" icon="ph-bookmark-simple-bold" count={some.length}>
       {some.map((x) => (
         <ListRow key={x.id} title={x.title} subtitle={`${x.count} 個內容，整份從頭聽`} icon="play-circle-outline" onPress={picked(() => void hearFrom({ list: x.id }))} />
       ))}

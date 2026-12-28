@@ -17,14 +17,14 @@ export function useMarked(what: TileRef): boolean {
   const { data } = useApi<ListMarks>(viewer ? MARKS : null, { fresh: 60 });
   return (data?.marks[tileKey(what)]?.length ?? 0) > 0;
 }
-/** 收藏鈕：全站同一顆（和短影音的一樣），只有圖示；收藏過是金色。 */
+/** 收藏鈕：全站同一顆書籤（和短影音的一樣，杜杜龍 2026-12-28），只有圖示；收藏過是實心金色。 */
 export function AddButton({ what, title }: { what: TileRef; title: string }) {
   const { c } = useTheme();
   const on = useMarked(what);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconButton icon="ph-list-plus-bold" color={on ? c.gold : c.textMuted} size={26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
+      <IconButton icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold"} color={on ? c.gold : c.textMuted} size={26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
       {open ? <AddSheet what={what} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -59,7 +59,7 @@ export function AddSheet({ what, title, onClose }: { what: TileRef; title: strin
   if (!viewer)
     return (
       <BottomSheet title="收藏" onClose={onClose}>
-        {state === "guest" ? <LoginPrompt compact title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-list-plus-bold" /> : <SkeletonRows count={2} picture={false} />}
+        {state === "guest" ? <LoginPrompt compact title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple-bold" /> : <SkeletonRows count={2} picture={false} />}
       </BottomSheet>
     );
   return (

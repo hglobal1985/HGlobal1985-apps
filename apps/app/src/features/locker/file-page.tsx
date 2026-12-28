@@ -127,7 +127,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
       <OwnerCard who={who} right={<Like on={liked} n={d.likes} onPress={like} />} />
       <View style={{ flexDirection: "row", gap: sp(8) }}>
         <Act icon={shareIcon()} label="分享" onPress={() => menu.show(f, "share")} />
-        <Act icon="ph-list-plus-bold" label="收藏" onPress={() => menu.show(f, "list")} />
+        <Act icon="ph-bookmark-simple-bold" label="收藏" onPress={() => menu.show(f, "list")} />
         <Act icon="ellipsis-horizontal" label="更多" onPress={() => menu.show(f)} />
       </View>
       {f.grab ? <Grab d={d} onInfo={() => setTab("info")} /> : null}

@@ -12,7 +12,7 @@ export const groupOf = (k: FileKind | string): string =>
 export type Taste = { id: string; at: number; sec?: number; opened?: boolean; liked?: boolean; saved?: boolean };
 const feats = (x: Cand): string[] => [`o:${x.owner}`, `k:${x.kind}`, ...x.tags.map((t) => `b:${t}`)];
 
-/** 喜好：每一次按讚、加進清單、停下來看加分，滑過去扣分；過越久算越少。 */
+/** 喜好：每一次按讚、收藏、停下來看加分，滑過去扣分；過越久算越少。 */
 export function interestIn(s: ChannelTune, tastes: readonly Taste[], at: ReadonlyMap<string, Cand>, now: number): Map<string, number> {
   const out = new Map<string, number>();
   for (const t of tastes) {

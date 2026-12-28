@@ -31,7 +31,7 @@ function useTools({ at, row, board }: Props) {
   if (!row.fixed) {
     if (t.vote && bank) keys.push({ key: "good", icon: bank.vote ? "ph-thumbs-up-fill" : "ph-thumbs-up", label: "讚", say: "這個回答有幫助", on: bank.vote === true, onPress: mine(() => void voteRow(path, row, bank.vote ? null : true)) });
     if (t.listen) keys.push({ key: "read", icon: reading ? "stop" : "volume-high-outline", label: reading ? "停止" : "朗讀", on: reading, off: !canRead(), onPress: () => (!canRead() ? flashText("這支手機不能唸出來", "plain") : reading ? stopReading() : readAloud(row.id, row.answer)) });
-    if (t.keep) keys.push({ key: "keep", icon: "ph-list-plus-bold", label: row.kept ? "已收藏" : "收藏", on: !!row.kept, onPress: mine(() => void keepRow(at, row)) });
+    if (t.keep) keys.push({ key: "keep", icon: row.kept ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold", label: row.kept ? "已收藏" : "收藏", on: !!row.kept, onPress: mine(() => void keepRow(at, row)) });
     if (t.keep && link) keys.push({ key: "share", icon: shareIcon(), label: "分享", onPress: () => void shareLink({ title: row.question, url: link, text: `${row.question}\n\n${row.answer}\n\n（AI 整理的${name ? `，不是${name}本人回覆` : ""}）` }) });
     if (t.addon && at.kind === "person" && board.own && bank) keys.push({ key: "add", icon: "create-outline", label: add ? "改補充" : "補充", say: add ? "改補充" : "補充一句", onPress: () => setEdit(true) });
   }

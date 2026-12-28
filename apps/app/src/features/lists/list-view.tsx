@@ -93,7 +93,7 @@ export function ListView({ id, up }: { id: string; up: string }) {
             empty={
               <EmptyState
                 compact
-                icon="ph-list-plus-bold"
+                icon="ph-bookmark-simple-bold"
                 title="這份清單還是空的"
                 body={mine ? "在課程、教材、系列、中心或食譜按「收藏」，就能放進來。" : undefined}
                 action={mine ? <Button label="去找課" icon="search" onPress={() => go("/find")} /> : undefined}

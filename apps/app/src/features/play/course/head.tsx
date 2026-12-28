@@ -105,7 +105,7 @@ function More({ on, member, onFollow, onAdd, onHear }: { on: boolean; member: bo
       items={[
         onHear && { label: "只聽聲音", sub: "可以關掉螢幕", icon: "headset-outline", onPress: onHear },
         { label: on ? "不要再通知我" : "有新的教材通知我", icon: on ? "notifications" : "notifications-outline", onPress: onFollow },
-        member && { label: "收藏", icon: "ph-list-plus-bold", onPress: onAdd },
+        member && { label: "收藏", icon: "ph-bookmark-simple-bold", onPress: onAdd },
         { label: "播放速度", sub: rate === 1 ? "正常" : `${rate} 倍`, icon: "speedometer-outline", onPress: () => void pick() },
       ]}
     />
@@ -122,7 +122,7 @@ export function Acts({ page, lesson, started, onTalk, onAdd }: { page: CoursePag
       {lesson ? <LikeAct course={card.id} lesson={lesson} /> : null}
       {/* 字放很大時一格放不下「12 留言」：旁邊有圖示，只寫數字。 */}
       <Act icon="ph-chat-circle" label={!talks ? "留言" : big ? count(talks) : `${count(talks)} 留言`} say={talks ? `留言，現在 ${talks} 則` : undefined} onPress={onTalk} />
-      {simple ? null : <Act icon="ph-list-plus-bold" label="收藏" onPress={onAdd} />}
+      {simple ? null : <Act icon="ph-bookmark-simple-bold" label="收藏" onPress={onAdd} />}
       <Act icon={shareIcon()} label="分享" onPress={() => void (lesson && started ? shareLesson(lesson, card) : shareCourse(card))} />
     </View>
   );
