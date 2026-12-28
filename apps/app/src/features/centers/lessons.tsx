@@ -1,16 +1,17 @@
-/** 重播、附件：這個中心主辦的課，照課程（或課程裡的一塊）分組，新的在前。 */
+/** 重播、附件：這個中心主辦的課，照課程（或課程裡的一塊）分組，新的在前；每一組預設收起，點了展開（杜杜龍 2026-12-28）。 */
 import { View } from "react-native";
 import { useMore, withQuery } from "@kit/data";
+import { useStay } from "@kit/layers";
 import { LessonLine } from "@kit/content";
 import { useTheme } from "@kit/theme";
-import { EmptyState, ErrorView, ListRow, Loading, LoadingRow, Press, Section, Text } from "@kit/ui";
+import { EmptyState, ErrorView, Fold, ListRow, Loading, LoadingRow, Press, Text } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
-import { norm, sizeText } from "@shared/text.ts";
+import { sizeText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
+import type { CenterFile } from "@shared/walk/center.ts";
+import { OwnFiles } from "./own-files.tsx";
 
 type Group = { key: string; title: string; href: string; rows: LessonRow[] };
-/** 只有一支、名稱和課程一樣：標題只要寫一次，不另外放一條課名（杜杜龍 2026-12-27）；那一列按了就進整門課。 */
-const same = (g: Group): boolean => g.rows.length === 1 && norm(g.rows[0]!.title) === norm(g.title);
 /** 相連的同一門課放一起；一塊裡有兩個以上才自己成一組，只有一個的併回課程。 */
 function groupsOf(items: readonly LessonRow[]): Group[] {
   const many = new Map<string, number>();
@@ -39,25 +40,37 @@ function Files({ row }: { row: LessonRow }) {
     />
   ));
 }
-export function CenterLessonsTab({ id, kind }: { id: string; kind: "replay" | "files" }) {
+/** 自己的附件那一組。 */
+const OWN = "own";
+export function CenterLessonsTab({ id, kind, own = [] }: { id: string; kind: "replay" | "files"; /** 中心自己的附件（附件分頁才給）。 */ own?: readonly CenterFile[] }) {
   const { sp } = useTheme();
   const { items, more, loadingMore, loading, fail, reload } = useMore<LessonRow>(withQuery(`/centers/${id}/lessons`, { kind: kind === "files" ? "files" : undefined }));
+  // 打開過哪幾組：返回以後照舊開著。
+  const [open, setOpen] = useStay<string[]>(`fold-${kind}`, []);
+  const fold = (key: string) => ({ open: open.includes(key), onOpen: (on: boolean) => setOpen((was) => (on ? [...was, key] : was.filter((k) => k !== key))) });
+  const mine = own.length ? (
+    <Fold title="中心的附件" count={own.length} {...fold(OWN)}>
+      <OwnFiles list={own} url={`/centers/${id}`} />
+    </Fold>
+  ) : null;
   if (loading) return <Loading />;
   if (fail) return <ErrorView compact fail={fail} onRetry={reload} />;
-  if (!items.length) return <EmptyState icon={kind === "files" ? "document-text-outline" : "videocam-outline"} title={kind === "files" ? "還沒有附件" : "還沒有重播影片"} body="這個中心主辦的課有新內容時會出現在這裡。" />;
+  if (!items.length) return mine ?? <EmptyState icon={kind === "files" ? "document-text-outline" : "videocam-outline"} title={kind === "files" ? "還沒有附件" : "還沒有重播影片"} body="這個中心主辦的課有新內容時會出現在這裡。" />;
   return (
-    <>
-      {groupsOf(items).map((g) =>
-        kind === "replay" && same(g) ? (
-          <LessonLine key={g.key} row={g.rows[0]!} where={false} href={g.href} />
-        ) : (
-          <Section key={g.key} title={g.title} count={g.rows.length} href={g.href} look="plain" gap={8}>
-            <View style={{ gap: sp(8) }}>
-              {g.rows.map((x) => (kind === "files" ? <Files key={x.id} row={x} /> : <LessonLine key={x.id} row={x} where={false} />))}
-            </View>
-          </Section>
-        ),
-      )}
+    <View>
+      {mine}
+      {groupsOf(items).map((g) => (
+        <Fold key={g.key} title={g.title} sub={g.rows[0]!.on ? dayText(g.rows[0]!.on) : undefined} count={g.rows.length} {...fold(g.key)}>
+          <View style={{ gap: sp(8) }}>
+            {g.rows.map((x) => (kind === "files" ? <Files key={x.id} row={x} /> : <LessonLine key={x.id} row={x} where={false} />))}
+          </View>
+          <Press href={g.href} style={{ alignSelf: "flex-end", minHeight: 44, justifyContent: "center" }}>
+            <Text variant="callout" bold tone="accent">
+              看整門課 ›
+            </Text>
+          </Press>
+        </Fold>
+      ))}
       {loadingMore ? <LoadingRow /> : null}
       {more && !loadingMore ? (
         <Press onPress={more} style={{ alignSelf: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: sp(16) }}>
@@ -66,6 +79,6 @@ export function CenterLessonsTab({ id, kind }: { id: string; kind: "replay" | "f
           </Text>
         </Press>
       ) : null}
-    </>
+    </View>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, codeOpen, fits, gate, mustEnroll, openRule, reelAllows } from "../src/gate.ts";
+import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, codeOpen, fits, gate, gateCenterFile, mustEnroll, openRule, reelAllows } from "../src/gate.ts";
 import { UPGRADING_MSG } from "../src/errors.ts";
 import type { Viewer } from "../src/member.ts";
 
@@ -108,4 +108,10 @@ test("邀請碼：沒設過的，指定邀請而且有碼才算開著；設過�
 test("適不適合他：身分和範圍都合才推薦、通知；獎銜和報名不管", () => {
   assert.deepEqual([fits(partner, course({ minLevel: 9, needsEnroll: true }), none, aud()), fits(consumer, course(), none, aud()), fits(guest, course({ scope: "members" }), none, s1on), fits(partner, course({ scope: "link_login" }), none, aud())], [true, false, false, false]);
   assert.equal(gate(consumer, course(), null, none, aud()).text, "只開放給事業經營者觀看");
+});
+test("中心自己的附件：只看放上去時選的那一格；管這個中心的人直接打開", () => {
+  const why = (v: Viewer | null, scope: "hglobal" | "center" | "members", staff = false) => gateCenterFile(v, scope, staff).why;
+  assert.deepEqual([why(guest, "members"), why(consumer, "members"), why(consumer, "hglobal"), why(partner, "hglobal")], ["login", null, "partner", null]);
+  assert.deepEqual([why(partner, "center"), why(consumer, "center", true), why(who({ founder: true, center: null }), "center")], ["center", null, null]);
+  assert.equal(why(who({ kind: "consumer", unsure: true }), "hglobal"), "busy");
 });

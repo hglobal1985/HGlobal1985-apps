@@ -30,6 +30,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
     sql: "SELECT p.kind, p.target_id, p.file_key, p.video_key, b.course_id FROM photos p LEFT JOIN blocks b ON p.kind = 'block' AND b.id = p.target_id",
     to: (r, put, hosts) => [r.file_key, r.video_key].forEach((k) => put(k, { role: "pic", owner: r.kind === "center" ? `u:${r.target_id}` : r.course_id ? (hosts.get(r.course_id) ?? "hq") : "hq", name: r.kind === "center" ? "中心的照片" : r.kind === "recipe" ? "食譜的照片" : "相簿", ...(r.course_id ? { course: r.course_id } : {}) })),
   },
+  center_files: { sql: "SELECT unit_id, name, file_key FROM center_files WHERE file_key IS NOT NULL", to: (r, put) => put(r.file_key, { role: "material", owner: `u:${r.unit_id}`, name: r.name! }) },
   center_schedules: { sql: "SELECT unit_id, ym, pic_key FROM center_schedules", to: (r, put) => put(r.pic_key, { role: "pic", owner: `u:${r.unit_id}`, name: `${r.ym} 課表` }) },
   person_photos: { sql: "SELECT p.orig_key, p.cover_key, n.name FROM person_photos p JOIN people n ON n.id = p.person_id", to: (r, put) => [r.orig_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: `${r.name} 的照片` })) },
   series: { sql: "SELECT name, edm_key, cover_key FROM series", to: (r, put) => [r.edm_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.name! })) },

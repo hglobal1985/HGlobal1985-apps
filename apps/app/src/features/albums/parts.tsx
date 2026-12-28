@@ -55,16 +55,26 @@ type ThumbProps = {
   onLongPress?: () => void;
   /** 正在複選：true＝選了、false＝還沒選。 */
   picked?: boolean;
+  /** 左上角的特別標記（有重播）。 */
+  mark?: string;
 };
-export function Thumb({ x, w, ratio, onPress, onLongPress, picked }: ThumbProps) {
+export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark }: ThumbProps) {
   const { c } = useTheme();
   const picking = picked !== undefined;
   return (
-    <Press squeeze="row" role={picking ? "checkbox" : "button"} aria-checked={picked} label={`${picking ? "選" : "放大"}：${x.title}`} onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={{ borderRadius: 8, overflow: "hidden", borderWidth: picked ? 3 : 0, borderColor: c.gold }}>
+    <Press squeeze="row" role={picking ? "checkbox" : "button"} aria-checked={picked} label={`${picking ? "選" : "放大"}：${x.title}${mark ? `（${mark}）` : ""}`} onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={{ borderRadius: 8, overflow: "hidden", borderWidth: picked ? 3 : 0, borderColor: c.gold }}>
       <Img {...fromPic(x.pic)} w={w} ratio={ratio}>
         <View style={{ position: "absolute", left: 4, right: 4, bottom: 4, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
           {dateOf(x) ? <Dark size={w < 92 ? Math.max(7, (w - 16) / 6.2) : undefined}>{dateOf(x)}</Dark> : null}
         </View>
+        {mark && !picking ? (
+          <View style={{ position: "absolute", top: 6, left: 6, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: c.accent, pointerEvents: "none" }}>
+            <Icon name="play-circle" size={16} color={c.textOnAccent} />
+            <Text variant="caption" bold style={{ color: c.textOnAccent }}>
+              {mark}
+            </Text>
+          </View>
+        ) : null}
         {/* 長度放右上角：手機一排四張很窄，和日期擠在一起會被切掉。 */}
         {x.video && !picking ? (
           <View style={{ position: "absolute", top: 4, right: 4 }}>

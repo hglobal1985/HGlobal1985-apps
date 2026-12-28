@@ -45,7 +45,7 @@ export async function adopt(b: Base, key: string, type: string, by: string): Pro
     return had;
   }
   // 有登記但檔案不見了（不應該發生）：改用剛傳的這一份，用到它的地方一起改。
-  await write(b.db, [st(b.db, "UPDATE blobs SET key = ?, bytes = ? WHERE hash = ?", key, got.bytes, got.hash), st(b.db, "UPDATE attachments SET file_key = ? WHERE hash = ?", key, got.hash), st(b.db, "UPDATE locker_files SET file_key = ? WHERE hash = ?", key, got.hash)]);
+  await write(b.db, [st(b.db, "UPDATE blobs SET key = ?, bytes = ? WHERE hash = ?", key, got.bytes, got.hash), st(b.db, "UPDATE attachments SET file_key = ? WHERE hash = ?", key, got.hash), st(b.db, "UPDATE locker_files SET file_key = ? WHERE hash = ?", key, got.hash), st(b.db, "UPDATE center_files SET file_key = ? WHERE hash = ?", key, got.hash)]);
   return { ...had, key, bytes: got.bytes };
 }
 /** 已經在記憶體裡的內容（小檔案、伺服器自己做出來的）存進來。 */

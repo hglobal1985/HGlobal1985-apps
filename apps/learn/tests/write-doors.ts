@@ -249,6 +249,10 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /centers/:id/photos/:use": [{ to: "/centers/u1/photos/edm", file: "image", can: EDITORS }, { to: "/centers/u2/photos/edm", file: "image", can: HQ }],
   "PUT /centers/:id/photos/:pid": [{ to: `/centers/u1/photos/${x.photo}`, body: { text: "改掉" }, can: EDITORS }, { to: `/centers/u2/photos/${x.photo}`, body: { text: "改掉" }, can: "nobody" }],
   "DELETE /centers/:id/photos/:pid": [{ to: `/centers/u1/photos/${x.photo}`, can: EDITORS }, { to: `/centers/u2/photos/${x.photo}`, can: "nobody" }],
+  "POST /centers/:id/files": [{ to: "/centers/u1/files", body: { links: [{ url: "https://example.com/a" }] }, can: EDITORS }, { to: "/centers/u2/files", body: { links: [{ url: "https://example.com/a" }] }, can: HQ }],
+  "PUT /centers/:id/files/:fid": [{ to: "/centers/u1/files/cf1", body: { name: "改掉" }, can: EDITORS }, { to: "/centers/u2/files/cf2", body: { name: "改掉" }, can: HQ }],
+  "DELETE /centers/:id/files/:fid": [{ to: "/centers/u1/files/cf1", can: EDITORS }, { to: "/centers/u2/files/cf2", can: HQ }],
+  "POST /centers/:id/files/:fid/open": { to: "/centers/u1/files/cf1/open", body: {}, can: MEMBERS },
   // ── 報名、審核、幫手 ──
   "POST /orders": { to: "/orders", body: { course: "c-class" }, can: "other desk owner" },
   "POST /orders/:id/cancel": { to: `/orders/${x.order}/cancel`, can: "owner" },

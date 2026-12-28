@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { CAMPUS_ART, COVER_SHADOW, coverText } from "../theme/cover-art.ts";
-import { useTheme } from "../theme/theme.tsx";
+import { AsMember, useTheme } from "../theme/theme.tsx";
 import { fitBlock } from "./fit-line.ts";
 import { Text } from "./text.tsx";
 import { Trim } from "./trim.tsx";
@@ -18,7 +18,13 @@ type Props = {
   bottom?: number;
   side?: number;
 };
-export function TextCover({ title, w, h, top = 0, bottom = 0, side = 0 }: Props) {
+/** 在管理畫面裡也照會員看到的那一款畫（風景和底色都是）。 */
+export const TextCover = (p: Props) => (
+  <AsMember>
+    <Art {...p} />
+  </AsMember>
+);
+function Art({ title, w, h, top = 0, bottom = 0, side = 0 }: Props) {
   const { c, look } = useTheme();
   const [box, setBox] = useState({ w, h });
   const pad = Math.max(6, box.w * 0.06);

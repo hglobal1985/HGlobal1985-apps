@@ -139,6 +139,8 @@ export async function stage() {
     add("sync_items", { course_id, ref: `yt:${id}`, sync_id: id, lesson_id: `l-${id}`, name: "匯入的", at: NOW });
   }
   const photo = (await must(send("president", "POST", "/centers/u1/photos/edm", pic("edm")))).photo.id as string;
+  // 中心自己的附件：一中心、二中心各一個。
+  for (const [cf, unit] of [["cf1", "u1"], ["cf2", "u2"]] as const) add("center_files", { id: cf, unit_id: unit, name: "講義.pdf", kind: "file", type: "pdf", file_key: "blob/demo-center.pdf", hash: "0".repeat(64), bytes: 10, mime: "application/pdf", scope: "members", by_id: "president", created_at: NOW });
   await must(send("president", "PUT", "/centers/u1/schedules/2026-12", pic("schedule")));
   const shot = (await must(send("president", "POST", "/blocks/bk-class/photos", pic("block")))).photo.id as string;
   const farShot = (await must(send("super", "POST", "/blocks/bk-far/photos", pic("far")))).photo.id as string;

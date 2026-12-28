@@ -1,4 +1,4 @@
-/** 編輯工作室：/studio/<課程編號>（?lesson=、?block= 直接打開那一支、那一塊；?at= 捲到那一堂）、/studio/new?series=&brand=&copy=&kind=。 */
+/** 編輯工作室：/studio/<課程編號>（?lesson=、?block= 直接打開那一支、那一塊；?at= 捲到那一堂）、/studio/new?series=&brand=&copy=&kind=&unit=。 */
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -20,7 +20,7 @@ export default function StudioPage() {
   const p = useLocalSearchParams();
   const id = one(p.id) ?? "";
   const fresh = id === "new";
-  const path = fresh ? withQuery("/studio/new", { series: one(p.series), brand: one(p.brand), copy: one(p.copy), kind: one(p.kind) }) : `/studio/courses/${encodeURIComponent(id)}`;
+  const path = fresh ? withQuery("/studio/new", { series: one(p.series), brand: one(p.brand), copy: one(p.copy), kind: one(p.kind), unit: one(p.unit) }) : `/studio/courses/${encodeURIComponent(id)}`;
   return (
     <AdminTheme>
       <Door key={path} path={path} fresh={fresh} lesson={one(p.lesson)} block={one(p.block)} at={one(p.at)} />

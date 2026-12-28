@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, errorText, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useRoom, useTheme } from "@kit/theme";
-import { EmptyState, Field, flashText, lazyPart, List, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, EmptyState, Field, flashText, lazyPart, List, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { norm, wordsOf } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { albumSlug, type AlbumShot } from "@shared/walk/album.ts";
@@ -23,6 +23,8 @@ export const Posters = ({ d, url }: { d: CenterPage; url: string }) => <PhotoWal
 export const CenterAlbum = ({ d, url }: { d: CenterPage; url: string }) => <PhotoWall list={d.photos} d={d} url={url} group="cover" empty="還沒有照片" />;
 
 const courseOf = (x: Photo): Poster["course"] => ("course" in x ? (x as Poster).course : null);
+/** 這張海報的活動已經有重播。 */
+const replayOf = (x: Photo | undefined): Poster["replay"] => (x && "replay" in x ? (x as Poster).replay : null);
 /** 一面照片牆：有搜尋、點了放大；可以編輯的人在放大後的「⋯」改日期、刪除。 */
 function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Poster)[]; d: CenterPage; url: string; group: "edm" | "cover"; empty: string }) {
   const { sp } = useTheme();
@@ -66,10 +68,14 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
     const course = x && courseOf(x);
     const why = course ? "這是課程的海報，請到課程裡換" : undefined;
     return [
-      ...(course ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
+      ...(course && !replayOf(x) ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
       ...(d.edit ? [{ label: "改日期和文字", icon: "create-outline" as const, why, onPress: () => setFix(x ?? null) }] : []),
       ...(d.edit || d.mine?.includes(s.id) ? [{ label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) }] : []),
     ];
+  };
+  const replay = (s: ViewShot) => {
+    const to = replayOf(list.find((p) => p.id === s.id));
+    return to ? <Button size="small" icon="play-circle" label="看重播" onPress={() => go(to.path)} /> : null;
   };
   if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按右下角的＋上傳。" : undefined} />;
   return (
@@ -103,6 +109,7 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
             x={x}
             w={w}
             ratio={ratio}
+            mark={replayOf(list.find((p) => p.id === x.id)) ? "有重播" : undefined}
             onPress={() => {
               if (group === "edm") did("edm_zoom");
               setOpen(i);
@@ -110,7 +117,7 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
           />
         )}
       />
-      {open !== null && shown.length ? <PhotoViewer shots={shown.map((x) => viewShot(x, w))} start={open} album={album} onClose={() => setOpen(null)} more={more} /> : null}
+      {open !== null && shown.length ? <PhotoViewer shots={shown.map((x) => viewShot(x, w))} start={open} album={album} onClose={() => setOpen(null)} more={more} under={replay} /> : null}
       {fix ? <EditPhoto photo={fix} url={url} onClose={() => setFix(null)} /> : null}
       {order ? <OrderPhotos list={d.photos} url={url} onClose={() => setOrder(false)} /> : null}
     </>

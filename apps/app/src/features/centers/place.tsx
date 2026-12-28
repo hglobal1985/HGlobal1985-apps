@@ -13,13 +13,14 @@ export function PlaceCard({ d, url, inside }: { d: CenterPage; url: string; /** 
   const { c, sz, sp } = useTheme();
   const [edit, setEdit] = useState(false);
   const p = d.place;
-  const editor = d.edit ? <Button variant="ghost" size="small" icon="create-outline" label={p?.address ? "改地址和停車" : "填地址和停車"} onPress={() => setEdit(true)} /> : null;
+  // 交通方式那一頁改地址按右下角的＋；課表卡裡面的才放這顆。
+  const editor = d.edit && inside ? <Button variant="ghost" size="small" icon="create-outline" label={p?.address ? "改地址和停車" : "填地址和停車"} onPress={() => setEdit(true)} /> : null;
   const sheet = edit ? <EditPlace d={d} url={url} onClose={() => setEdit(false)} /> : null;
   if (!p) return inside ? null : <LoginPrompt compact title="登入後看交通方式" body="地址、停車場和走路幾分鐘。" />;
   if (!p.address && !p.parking.length)
     return inside && !d.edit ? null : (
       <>
-        {inside ? null : <EmptyState compact icon="location-outline" title="還沒有地址" />}
+        {inside ? null : <EmptyState compact icon="location-outline" title="還沒有地址" body={d.edit ? "按右下角的＋填地址和停車場。" : undefined} />}
         {editor}
         {sheet}
       </>

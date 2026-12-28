@@ -191,3 +191,45 @@ test("後台「中心頁的資料」：名字、地址、照片、短網址，�
   // 可以改的人才拿得到短片的上限。
   assert.deepEqual([(await page(w, "secretary")).clip, (await later(w, "partner")).clip], [{ sec: 60, mb: 25 }, undefined]);
 });
+
+test("中心自己的附件：中心的人放、按範圍打開、可以改和復原；打不開的只看得到名字", async () => {
+  const w = await worldWithPages();
+  assert.ok(!(await page(w, "partner")).tabs.some((t) => t.key === "files"), "沒有附件，一般會員看不到這一頁");
+  assert.ok((await page(w, "president")).tabs.some((t) => t.key === "files"), "可以放的人一直看得到");
+  const add = await w.as("president").post("/centers/u1/files", { links: [{ url: "https://example.com/a", name: "報名表" }, { url: "https://docs.google.com/presentation/d/x" }] });
+  assert.equal(add.status, 200);
+  assert.equal((await w.as("partner").post("/centers/u1/files", { links: [{ url: "https://example.com/b" }] })).status, 403);
+  assert.equal((await w.as("president").post("/centers/u1/files", { files: [{ hash: "0".repeat(64), name: "x.pdf" }] })).status, 400, "不是自己剛傳的檔案放不進來");
+  const mine = (await page(w, "president")).files;
+  assert.deepEqual([mine.length, mine.every((f) => f.mine && f.open && f.scope === "hglobal")], [2, true]);
+  const form = mine.find((f) => f.name === "報名表")!;
+  assert.equal(form.url, "https://example.com/a");
+  const seen = (await later(w, "partner")).files;
+  assert.ok(seen.every((f) => f.open && !f.mine && f.url));
+  const guest = (await later(w, "guest")).files;
+  assert.deepEqual(guest.map((f) => [f.open, f.url]), [[false, undefined], [false, undefined]], "還沒登入的人只看得到名字");
+  assert.ok(guest.every((f) => f.why));
+  assert.equal((await w.as("president").put(`/centers/u1/files/${form.id}`, { scope: "members", name: "報名表二" })).status, 200);
+  assert.equal((await page(w, "president")).files.find((f) => f.id === form.id)!.name, "報名表二");
+  const del = await w.as("president").del(`/centers/u1/files/${form.id}`);
+  assert.equal((await page(w, "president")).files.length, 1);
+  await w.as("president").post(`/undo/${(del.body as any).undo.id}`);
+  assert.equal((await page(w, "president")).files.length, 2);
+});
+
+test("海報：有重播的標出來；中心自己的海報要同一天、而且海報上寫了課名或分享人才算", async () => {
+  const w = await worldWithPages();
+  const day = "2026-01-05";
+  w.env.DB.raw.exec(`UPDATE lessons SET happened_on = '${day}' WHERE id = 'l-class1'`);
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  const put = async (text: string) => {
+    const id = (await send(w, "president", "POST", `/centers/u1/photos/edm?on=${day}`, png(text.length))).body.photo.id as string;
+    await send(w, "president", "PUT", `/centers/u1/photos/${id}`, JSON.stringify({ text, on: day }));
+    return id;
+  };
+  const hit = await put("示範一中心 領導力課程 歡迎參加");
+  const miss = await put("同一天的匹克球友誼賽");
+  const posters = (await later(w, "partner")).posters;
+  assert.equal(posters.find((p) => p.id === hit)!.replay?.title, "示範一中心 領導力課程");
+  assert.equal(posters.find((p) => p.id === miss)!.replay, undefined);
+});
