@@ -70,7 +70,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .dk{position:absolute;inset:0;will-change:transform}
 .dk.go{transition:transform .19s cubic-bezier(.2,.75,.25,1)}
 .fx{--aw:calc(100*var(--cw) - var(--pw));--fw:min(100*var(--cw),52*var(--ch)*var(--r));--fh:calc(var(--fw)/var(--r));--ft:max(calc(var(--st) + var(--hb) + var(--rt) + var(--tb)),36*var(--ch) - var(--fh)/2)}
-.fx.v{--fw:min(100*var(--cw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
+.fx.v{--fw:min(100*var(--cw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) + var(--st) + var(--hb) - var(--fh))/2)}
 .pg{position:absolute;z-index:3;will-change:transform;left:0;top:calc(var(--i)*100*var(--ch));width:calc(100*var(--cw));height:calc(100*var(--ch))}
 .pl,.ps{position:absolute;left:calc((var(--aw) - var(--fw))/2);width:var(--fw);height:var(--fh);overflow:hidden;background:#0000}
 .pl{z-index:2;top:calc(var(--i)*100*var(--ch) + var(--ft))}
