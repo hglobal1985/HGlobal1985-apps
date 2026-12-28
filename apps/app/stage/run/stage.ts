@@ -444,8 +444,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: shown && !g.paused && !g.asking && g.dog.moved, reel: reelAt(dk.at()), sec: (reelAt(dk.at())?.start ?? 0) + (pl.now()?.sec() ?? 0) }),
     show() {
       if (shown) return;
-      // 自己打開「離開以後聲音繼續播」、聲音還在播的，回來就不要切斷。
-      if (!behind) snd.renew();
+      if (!behind) snd.renew(); // 自己打開「離開以後聲音繼續播」的，回來不切斷
       shown = true;
       behind = false;
       root.hidden = false;
