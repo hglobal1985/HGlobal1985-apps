@@ -48,10 +48,10 @@ test("手機最上面那一條：畫面還沒畫之前就換成那一款的顏�
 });
 
 test("靜音鈕：背景音樂和按鈕的聲音都關著才是靜音，畫面還沒畫之前就要知道", async () => {
-  const q = async (p: object) => (await open({ "hg:in": "1", "hg:prefs:v1": JSON.stringify(p) })).has("q");
+  const q = async (p: object) => (await open({ "hg:prefs:v1": JSON.stringify({ awake: true, ...p }) })).has("q");
   assert.deepEqual([await q({}), await q({ music: false }), await q({ sound: false }), await q({ music: false, sound: false })], [false, false, false, true]);
-  assert.ok(!(await open({ "hg:in": "1" })).has("q"));
-  assert.ok((await open({})).has("q"), "剛進來的一律先靜音");
+  assert.ok(!(await open({})).has("q"), "剛進來的預設有聲音");
+  assert.ok(!(await q({ awake: undefined, music: false, sound: false })), "以前被「進來先靜音」關掉的不算");
 });
 
 test("外框的標題：被按鈕擠到剩一點點時自己縮小，工具列不會變高；放得下就不動", async () => {

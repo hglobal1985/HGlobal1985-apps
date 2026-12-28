@@ -1,7 +1,7 @@
 /** 靜音鈕和工具列標題的規則。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flipMute, isMuted, PREFS_DEFAULT, type Prefs, quietStart, readPrefs, withPatch } from "../src/store/prefs-core.ts";
+import { flipMute, isMuted, PREFS_DEFAULT, type Prefs, readPrefs, withPatch } from "../src/store/prefs-core.ts";
 import { barFit, wideOf } from "../src/theme/bar-fit.ts";
 
 const from = (p: Partial<Prefs>): Prefs => ({ ...PREFS_DEFAULT, ...p });
@@ -34,7 +34,7 @@ test("關掉網站再打開還記得；以前存的偏好沒有這一項，也�
   const off = press(from({ music: false }));
   const again = readPrefs(JSON.stringify(off), null);
   assert.deepEqual(now(press(again)), [false, true]);
-  assert.deepEqual(now(press(readPrefs('{"music":false,"sound":false}', null))), [true, true]);
+  assert.deepEqual(now(readPrefs('{"music":false,"sound":false}', null)), [true, true]);
   assert.deepEqual(readPrefs('{"back":["sound","別的",3]}', null).back, ["sound"]);
 });
 test("後台沒開背景音樂、或這台不能播：這一顆照樣按得動，只看按鈕的聲音", () => {
@@ -64,12 +64,11 @@ test("工具列的高度永遠不變：標題放不下就縮小，再放不下�
       }
 });
 
-test("每次進來先靜音；按一下回到他原本的樣子，在設定裡關掉的那一項不會被打開；字的大小這些不動", () => {
-  for (const own of [{}, { music: false }, { sound: false }]) {
-    const p = from({ ...own, size: 1.4, simple: true });
-    const once = quietStart(p);
-    assert.deepEqual([now(once), once.size, once.simple], [[false, false], 1.4, true]);
-    // 一直沒按、隔天又進來一次也一樣。
-    assert.deepEqual(now(press(quietStart(once))), now(p));
-  }
+test("預設有聲音：那半天被「進來先靜音」存成關著的，打開一次；他自己關掉的一直記得", () => {
+  const old = (back: string[]) => readPrefs(JSON.stringify({ music: false, sound: false, back, size: 1.4 }), null);
+  assert.deepEqual([now(old(["music", "sound"])), old(["music", "sound"]).size], [[true, true], 1.4]);
+  assert.deepEqual([now(old(["sound"])), now(old(["music"]))], [[false, true], [true, false]], "更早在設定關掉的那一項不打開");
+  const again = (p: Prefs) => readPrefs(JSON.stringify(p), null);
+  assert.deepEqual(now(again(again(press(old(["music", "sound"]))))), [false, false]);
+  assert.deepEqual(now(readPrefs(null, null)), [true, true]);
 });

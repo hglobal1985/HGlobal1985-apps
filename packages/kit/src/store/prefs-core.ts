@@ -21,16 +21,19 @@ export type Prefs = {
   music: boolean;
   /** 靜音鈕恢復時要打開哪幾項：兩項都安靜之前，最後還開著的是哪些（withPatch 會記）。 */
   back: readonly Loud[];
+  /**
+   * 兩項都關著，是不是他自己關的。2026-12-28 有半天「每次進來先靜音」，把每個人都存成關著，分不出來：
+   * 沒有這個記號的，照 back 打開一次（stage/run/head.ts 同一條規則）；之後他自己關的就記住。
+   */
+  awake: true;
   /** 過節時自己切回經典校園的那幾檔（shared 的 festival.ts 的 key）。 */
   away: readonly string[];
 };
 export const PREFS_KEY = "hg:prefs:v1";
-/** 這次打開 App 已經進來過了（關掉就忘記）；還沒有這一筆的，就是剛進來。apps/app/stage/run/head.ts 也讀它。 */
-export const IN_KEY = "hg:in";
 /** 舊網站的至尊模式偏好；只讀，不刪。 */
 export const OLD_ELDER_KEY = "elder-mode:v1";
 /** 聲音、震動、音樂預設都開（杜杜龍第 7 題選②）。 */
-export const PREFS_DEFAULT: Prefs = { mode: "auto", simple: false, size: 1, follow: true, bold: false, sound: true, buzz: true, music: true, back: LOUD, away: [] };
+export const PREFS_DEFAULT: Prefs = { mode: "auto", simple: false, size: 1, follow: true, bold: false, sound: true, buzz: true, music: true, back: LOUD, awake: true, away: [] };
 
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 function parse(raw: string | null): Record<string, unknown> | null {
@@ -50,19 +53,23 @@ const sizeOf = (v: unknown, d: number) => {
 /** 讀出偏好：新的有就用新的；沒有就把舊網站的「至尊模式、字體大小」帶過來。 */
 export function readPrefs(raw: string | null, oldElder: string | null): Prefs {
   const v = parse(raw);
-  if (v)
+  if (v) {
+    const back = Array.isArray(v.back) ? LOUD.filter((k) => (v.back as unknown[]).includes(k)) : LOUD;
+    const hushed = v.awake !== true && v.music === false && v.sound === false;
     return {
       mode: v.mode === "light" || v.mode === "dark" ? v.mode : "auto",
       simple: bool(v.simple, false),
       size: sizeOf(v.size, PREFS_DEFAULT.size),
       follow: bool(v.follow, true),
       bold: bool(v.bold, false),
-      sound: bool(v.sound, true),
+      sound: hushed ? back.includes("sound") : bool(v.sound, true),
       buzz: bool(v.buzz, true),
-      music: bool(v.music, true),
-      back: Array.isArray(v.back) ? LOUD.filter((k) => (v.back as unknown[]).includes(k)) : LOUD,
+      music: hushed ? back.includes("music") : bool(v.music, true),
+      back,
+      awake: true,
       away: Array.isArray(v.away) ? v.away.filter((x) => typeof x === "string") : [],
     };
+  }
   const e = parse(oldElder);
   if (!e) return PREFS_DEFAULT;
   // 只有正在用至尊模式的人才帶字的大小；沒在用的人維持一般大小。
@@ -77,8 +84,6 @@ export function withPatch(old: Prefs, patch: Partial<Prefs>): Prefs {
   const was = loudOf(old);
   return was.length && !loudOf(next).length ? { ...next, back: was } : next;
 }
-/** 每次進來先是靜音（杜杜龍 2026-12-28）；按一下靜音鈕，恢復他原本開著的那幾項。 */
-export const quietStart = (p: Prefs): Prefs => withPatch(p, { music: false, sound: false });
 /** 現在是不是靜音。hasMusic＝真的有背景音樂可以放（後台沒開、這台不能播時，只看按鈕的聲音）。 */
 export const isMuted = (p: Pick<Prefs, Loud>, hasMusic: boolean): boolean => !p.sound && !(p.music && hasMusic);
 /** 按一下靜音鈕要改成什麼。恢復只打開靜音之前還開著的；他自己在設定裡關掉的那一項不會被打開。 */
