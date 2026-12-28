@@ -153,6 +153,16 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .bg.on{opacity:1;transform:none}
 .bg.wt{background:#ffffffe0;padding:13px}
 .bg.cv{width:64px;height:64px;margin:-32px;padding:19px;transform:none;transition:opacity .3s}
+/* 靜音中：影片中間大大的提示，叫他按右上角的喇叭（杜杜龍 2026-12-28）。只是提示、點它等於點畫面。
+   下緣固定在中央播放、暫停鈕（.bg，高 78）上方 14 點：不管影片比例、手機大小都不會疊到那顆鈕。穿插頁（.in）、看留言（.tk）時收起來。 */
+.um{position:absolute;z-index:6;left:calc(var(--aw)/2);top:calc(var(--i)*100*var(--ch) + var(--ft) + var(--fh)/2 - 53px);transform:translate(-50%,-100%);display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:22px;background:#F5C842;color:#1F1A00;box-shadow:0 6px 22px #0009;pointer-events:none}
+.um i{flex:none;width:52px;height:52px}
+.um p{margin:0;font-size:min(calc(26px*var(--fs)),7vw);font-weight:900;line-height:1.3;white-space:nowrap;text-align:center}
+.sg .um>svg{flex:none;align-self:flex-start;width:40px;height:40px}
+@media(max-height:760px){.um{gap:9px;padding:8px 14px}.um br{display:none}.um i{width:30px;height:30px}.um p{font-size:min(calc(21px*var(--fs)),5.6vw)}.sg .um>svg{align-self:center;width:26px;height:26px}}
+.um[hidden],.sg.in .um,.sg.tk .um{display:none}
+/* 提示出現時，右上角那一顆喇叭塗黃，一看就知道按哪裡。 */
+.sg.qh:not(.in) .tr .vo{border-radius:50%;background:#F5C842;color:#1F1A00;opacity:1;text-shadow:none}
 .sg.tk .nv,.sg.tk .tp,.sg.tk .br,.sg.tk .ms,.sg.tk .sd,.sg.tk .tx,.sg.tk .cp,.sg.tk .vl{opacity:0;pointer-events:none}
 .sg.tk .tp *{pointer-events:none}
 .sd,.tx,.cp,.vl,.nv,.tp{transition:opacity .15s}
