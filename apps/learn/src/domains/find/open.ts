@@ -84,7 +84,7 @@ async function person(c: Ctx, id: string): Promise<Inside> {
   const pic = facesFor(faces, card, p.id)[0];
   const say = card?.center ? [centerTitle(card.center.name)] : [];
   return {
-    title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say, who: { ...starSays({ card: card ?? undefined, says }), ask: await askStar(c, g, who) },
+    title: says.name, path: pathOf(card, p), pic: pic ? { src: pic, ratio: 1, y: FACE_Y } : null, logo: false, tint: "", edit: null, say, who: { ...starSays({ card: card ?? undefined, says }), ask: await askStar(c, g, who, card ?? undefined) },
     // 還沒加入行動大學的人沒有頻道，不能訂閱。
     follow: card?.registered && card.id !== c.viewer?.id ? { ...(await followOf(c, c.viewer?.id ?? null, "channel", card.id)).follow, kind: "channel", id: card.id } : null,
     ...cut(c, lessons.map((l) => () => ({ ...lessonTile(g, l), pic: talkPic(l) }))),

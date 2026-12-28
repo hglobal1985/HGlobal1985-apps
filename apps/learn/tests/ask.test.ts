@@ -276,6 +276,42 @@ test("「AI」名單的釘選：按了就排得出來、取消就沒有、別人
   assert.equal((await w.as("partner2").put("/ask/pin/nobody", { on: true })).status, 404);
 });
 
+test("問 AI 只收獎銜夠的上台者：不到的名單不列、不能問、按鈕寫原因；預設 21% 以上", async () => {
+  const w = await speechWorld({ words: answer });
+  await talk(w, "l-n1", 31);
+  await w.renew();
+  await w.as("partner2").post("/ask/person/p1", { question: "新人第一步該做什麼？" });
+  const seen = async () => {
+    const chat = (await w.as("partner2").get<ChatHome>("/chat")).body.top!.ai;
+    const bots = (await w.as("partner2").get<ChatHome>("/chat?tab=ai")).body.bots!.people;
+    const star = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1")!;
+    return [chat.length, bots.length, star.ask];
+  };
+  assert.equal((await w.as("super").get<{ value: { minRank: string } }>("/admin/settings/ask")).body.value.minRank, "Percent_21");
+  assert.deepEqual(await seen(), [1, 1, true]);
+  // p1 是白金：門檻調到鑽石就不到了。
+  await w.as("super").put("/admin/settings/ask", { change: { minRank: "Diamond" } });
+  await w.renew();
+  assert.deepEqual(await seen(), [0, 0, false]);
+  const board = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
+  assert.deepEqual([board.open, board.why, board.barred], [false, "獎銜 鑽石 以上的分享者才開放問 AI", "獎銜 鑽石 以上的分享者才開放問 AI"]);
+  assert.equal((await w.as("partner2").post("/ask/person/p1", { question: "那第二步呢？" })).status, 403);
+  // 全站同一個門檻：他講的影片、整堂課也一樣問不到。
+  for (const at of ["/ask/lesson/l-n1", "/ask/course/c-night"]) {
+    const b = (await w.as("partner2").get<AskBoard>(at)).body;
+    assert.deepEqual([b.open, b.reads, b.barred], [false, 0, "獎銜 鑽石 以上的分享者才開放問 AI"], at);
+    assert.equal((await w.as("partner2").post(at, { question: "忙的時候怎麼安排？" })).status, 403, at);
+  }
+  // 沒登入的人看到的是真正的原因，不是叫他去登入。
+  assert.equal((await w.as("guest").get<AskBoard>("/ask/lesson/l-n1")).body.why, "獎銜 鑽石 以上的分享者才開放問 AI");
+  // 紀錄沒有刪：門檻回來就看得到。
+  await w.as("super").put("/admin/settings/ask", { change: { minRank: "Percent_21" } });
+  await w.renew();
+  assert.deepEqual(await seen(), [1, 1, true]);
+  assert.equal((await w.as("partner2").get<AskBoard>("/ask/lesson/l-n1")).body.open, true);
+  assert.equal((await w.as("partner2").get<AskBoard>("/ask/course/c-night")).body.reads, 1);
+});
+
 test("「AI」名單的順序：釘選的在最上面，再來創辦人，其他每一次換一種排法、同一次不亂跳", () => {
   const list = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "boss", first: true as const }, { id: "old", pin: "2026-12-01" }, { id: "new", pin: "2026-12-02" }];
   const at = (seed: number) => aiOrder(list, seed).map((x) => x.id).join();

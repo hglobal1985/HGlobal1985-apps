@@ -93,7 +93,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
     c.settings("ask"),
   ]);
   // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
-  const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
+  const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max && !on.barred ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
   const { hot, ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), starts, rules) : { hot: [], ready: new Set<string>(), some: false };
   // 次數用完、AI 在休息：問過的照樣拿得到存好的答案，所以還是可以送出。
   const soft = no && some && rules.on && rules.spentOk && !rules.chargeHit && !on.lock && !left!.unsure && (left!.max === null || left!.max > 0) ? no : "";
@@ -103,6 +103,6 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return {
     open: !why, why, soft, hot: top, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts: starts.filter((q) => !top.some((x) => sameAsk(x) === sameAsk(q))),
-    own: on.own, off: on.off, items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
+    own: on.own, off: on.off, ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
   };
 }

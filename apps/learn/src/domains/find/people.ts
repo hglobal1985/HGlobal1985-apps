@@ -5,7 +5,7 @@ import { ranksOf } from "../../kernel/org.ts";
 import { type AskTalk, type Card, type FindPerson, inOurSystem, isListed, type StarSays } from "../../shared.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { pinned, pinsOf } from "../ask/pins.ts";
-import { howOf, saidAloud } from "../ask/target.ts";
+import { howOf, rankBar, saidAloud } from "../ask/target.ts";
 import type { CourseGate, Lesson, Person } from "../catalog/index.ts";
 import { pathOf, rosterId, saysOf } from "../people/who.ts";
 import { readySet } from "../speech/store.ts";
@@ -40,8 +40,8 @@ export const starSays = ({ card, says }: Pick<Star, "card" | "says">): StarSays 
 /** GET /find/people */
 export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
   const me = c.viewer;
-  const [stars, g, ready, how, mine] = await Promise.all([
-    starsOf(c), c.gate(), readySet(c), howOf(c),
+  const [stars, g, ready, how, low, mine] = await Promise.all([
+    starsOf(c), c.gate(), readySet(c), howOf(c), rankBar(c),
     me ? rows<{ t: string }>(c.db, "SELECT target_id AS t FROM follows WHERE member_id = ? AND kind = 'channel'", me.id) : [],
   ]);
   const follow = new Set(mine.map((r) => r.t));
@@ -49,15 +49,15 @@ export async function findPeople(c: Ctx): Promise<{ items: FindPerson[] }> {
   return {
     items: pinned(cat, stars.map(({ p, all, card, says, path, pic, n, ours }) => ({
       id: p.id, name: says.name, path, pic: pic ? { src: pic } : null, rank: says.rankName ?? "", badge: says.badge, center: card?.center?.name ?? "", titles: says.titles,
-      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: all.some((x) => !x.askOff && saidAloud(g, ready, [x], how).open.length > 0), ...(card?.founder ? { first: true as const } : {}),
+      lessons: n, followed: !!card && follow.has(card.id), near: !!card?.center && card.center.id === me?.center?.id, outside: !ours, ask: !low(card, all) && all.some((x) => !x.askOff && saidAloud(g, ready, [x], how).open.length > 0), ...(card?.founder ? { first: true as const } : {}),
     })), pins),
   };
 }
 
 /** 聊天「AI」那一類（杜杜龍 2026-12-28「把所有 AI 的人物都集中放在裡面」）：我問過的在前，再來是其他每一位現在就可以問的，順序和寰宇明星一樣。 */
 export async function askAll(c: Ctx, mine: readonly AskTalk[]): Promise<AskTalk[]> {
-  const [stars, g, ready, how] = await Promise.all([starsOf(c), c.gate(), readySet(c), howOf(c)]);
+  const [stars, g, ready, how, low] = await Promise.all([starsOf(c), c.gate(), readySet(c), howOf(c), rankBar(c)]);
   const had = new Set(mine.map((x) => x.id));
-  const more = stars.filter(({ all }) => !all.some((x) => had.has(x.id) || x.askOff) && saidAloud(g, ready, all, how).open.length > 0);
+  const more = stars.filter(({ all, card }) => !all.some((x) => had.has(x.id) || x.askOff) && !low(card, all) && saidAloud(g, ready, all, how).open.length > 0);
   return [...mine, ...more.map(({ p, card, says, pic }): AskTalk => ({ id: p.id, face: { id: card?.id ?? p.id, name: says.name, avatar: card?.avatar ?? pic }, ...(says.rankName ? { rank: says.rankName } : {}), text: "", at: "", ...(card?.founder ? { first: true as const } : {}) }))];
 }

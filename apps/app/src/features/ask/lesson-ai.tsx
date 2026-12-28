@@ -73,7 +73,7 @@ function Board({ at, here, title, top }: { at: AskAt; here: string; title: strin
   const what = at.kind === "course" ? `AI 讀完 ${board.reads} 支影片才回答` : "AI 讀完整份內容才回答";
   return (
     <>
-      <AskCard at={at} board={board} title={title} sub={`${what}，問題和回答大家都看得到`} placeholder="聽不懂的、想知道怎麼做的，都可以問" top={top} onSend={(q) => void sendAsk(at, q, followOf(board.items, last))} />
+      <AskCard at={at} board={board} title={title} sub={board.barred ? "問題和回答大家都看得到" : `${what}，問題和回答大家都看得到`} placeholder="聽不懂的、想知道怎麼做的，都可以問" top={top} onSend={(q) => void sendAsk(at, q, followOf(board.items, last))} />
       <Talk at={at} board={board} here={here} />
       <Asked at={at} board={board} here={here} />
     </>
