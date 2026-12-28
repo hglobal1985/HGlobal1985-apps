@@ -6,8 +6,6 @@ import { base, check, done, pathOf, ready, until, wait } from "./lib.mjs";
 
 /** 記下每一段長的聲音（背景音樂每一段都超過十秒；音效都很短）從什麼時候放到什麼時候。cut＝被叫停的次數（先說好幾秒後接下一段的不算）。 */
 const watch = () => {
-  // 每次進來先是靜音（最後一項另外考）：這裡裝成已經進來過、聲音開著。
-  sessionStorage.setItem("hg:in", "1");
   window.__tunes = [];
   window.__cut = 0;
   const P = AudioBufferSourceNode.prototype;
@@ -107,23 +105,25 @@ await Promise.all([
     ok(await until(async () => (await on(/背景音樂/)) === "true" && (await on(/按鈕.*音/)) === "true"), "再按一下，兩個開關沒有都回來");
     ok(await until(async () => (await now(p)).on === 1, 15_000), "再按一下，音樂沒有回來");
   }),
-  check("每次進來先靜音，按一下才有音樂；同一次裡重新整理、換頁不會又靜音；關掉再進來又是靜音", async (ok, open) => {
+  check("預設有聲音：第一次來、以前被「進來先靜音」存成關著的都是；自己關掉的，關掉網站再進來還是靜音", async (ok, open) => {
     const { ctx, p } = await open({ sw: false });
+    const q = (x) => x.evaluate(() => document.documentElement.classList.contains("q"));
     const key = (x, off) => x.getByRole("button", { name: off ? /^現在是靜音/ : /^現在有聲音/ }).first();
+    const see = async (x, off, why) => {
+      ok((await q(x)) === off, `先畫的外框：${why}`);
+      ok(await ready(x), "首頁沒有畫出來");
+      ok(await until(() => key(x, off).isVisible()), why);
+    };
     await p.goto(`${base}/home`);
-    ok(await p.evaluate(() => document.documentElement.classList.contains("q")), "先畫的外框不是靜音");
-    ok(await ready(p), "首頁沒有畫出來");
-    ok(await until(() => key(p, true).isVisible()), "剛進來不是靜音");
-    await key(p, true).tap();
-    ok(await until(() => key(p, false).isVisible()), "按一下沒有打開");
+    await see(p, false, "第一次來不是有聲音");
+    await p.evaluate(() => localStorage.setItem("hg:prefs:v1", '{"music":false,"sound":false,"back":["music","sound"]}'));
     await p.reload();
-    ok(!(await p.evaluate(() => document.documentElement.classList.contains("q"))), "重新整理又變靜音");
-    ok(await ready(p), "首頁沒有畫出來");
-    ok(await until(() => key(p, false).isVisible()), "重新整理又變靜音");
-    const q = await ctx.newPage();
-    await q.goto(`${base}/home`);
-    ok(await ready(q), "首頁沒有畫出來");
-    ok(await until(() => key(q, true).isVisible()), "關掉再進來沒有靜音");
+    await see(p, false, "以前被存成關著的沒有打開");
+    await key(p, false).tap();
+    ok(await until(() => key(p, true).isVisible()), "按一下沒有靜音");
+    const again = await ctx.newPage();
+    await again.goto(`${base}/home`);
+    await see(again, true, "自己關掉的沒有記住");
   }),
   check("管理中心一直播；試聽時讓開，停掉試聽自己回來", async (ok, open) => {
     const { ctx, p } = await open({ as: "super", sw: false });

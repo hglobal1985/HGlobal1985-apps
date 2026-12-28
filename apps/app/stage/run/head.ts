@@ -41,7 +41,7 @@ try {
 if (/^\?t=[\w-]{43}$/.test(location.search)) history.replaceState(null, "", location.pathname);
 
 // ① 不可以直接拿寬比高：鍵盤打開時 iPhone 的高度會變矮，直拿會被當成橫拿。
-type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; sound?: boolean; music?: boolean; away?: unknown };
+type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean; sound?: boolean; music?: boolean; awake?: boolean; away?: unknown };
 const prefs = read<Prefs>("hg:prefs:v1");
 const night = matchMedia("(prefers-color-scheme: dark)");
 const turn = () => {
@@ -102,14 +102,8 @@ const menu = navFit(fit, tablet, !touch || matchMedia("(hover: hover) and (point
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space], ["--nb", menu.bar], ["--nt", menu.text], ["--np", menu.pin]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ⑩ 工具列寫進網頁、還沒畫到螢幕上的那一刻，量標題分到多寬。
-// 每次進來先是靜音（杜杜龍 2026-12-28）：這次打開還沒記過「進來了」的就是剛進來，真正改偏好的是 App（kit 的 store/prefs.ts）。
-let inside = false;
-try {
-  inside = !!sessionStorage.getItem("hg:in");
-} catch {
-  /* 封鎖 Cookie 的手機：每一頁都算剛進來 */
-}
-root.classList.toggle("q", !inside || (prefs?.sound === false && prefs.music === false));
+// 預設有聲音（杜杜龍 2026-12-28）；兩項都是他自己關的才是靜音（awake：kit 的 store/prefs-core.ts）。
+root.classList.toggle("q", prefs?.awake === true && prefs.sound === false && prefs.music === false);
 const bar = () => {
   const h = document.querySelector<HTMLElement>(".sh header h1");
   if (!h) return document.readyState === "loading" ? void requestAnimationFrame(bar) : undefined;
