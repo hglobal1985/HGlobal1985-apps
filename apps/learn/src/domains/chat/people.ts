@@ -9,6 +9,7 @@ import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, teamOf } from "../../kernel/org.ts";
 import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, DEPOT, DEPOT_NAME, GONE_NAME, HQ_ID, HQ_PEER, KEEP_GONE_NAME, friendCodeOf, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
+import { cardOwners } from "../members/am-card.ts";
 import { tell } from "./reach.ts";
 import { rolePeer } from "./roles.ts";
 
@@ -178,13 +179,20 @@ export async function enlist(b: Base, id: string): Promise<void> {
 }
 
 /** 掃到的條碼、貼上的網址、打的編號是誰。 */
-export async function whoIs(c: Ctx, text: string): Promise<string> {
+export async function whoIs(c: Ctx, text: string, pick = ""): Promise<string> {
   const x = friendCodeOf(text);
-  if (!x) return fail(400, "bad_code", "這不是行動大學的加好友條碼或會員編號");
-  if ("short" in x) return (await row<{ sub: string }>(c.chat, "SELECT sub FROM chat_people WHERE code = ?", x.short))?.sub ?? fail(404, "no_member", "找不到這位會員，請他重新打開自己的條碼給你掃");
-  const { members } = await c.roster.byCode(x.code);
-  if (members.length > 1) return fail(409, "couple", "這是夫妻共用的會員編號，請對方給你他自己的加好友網址（編號後面有 -1 或 -2）");
-  return members[0] ?? fail(404, "no_member", "找不到這位會員，請確認編號有沒有打錯");
+  // 我們自己的條碼、編號先認；認不出來，才看是不是哪一位上傳的 Am-Card。
+  const short = x && "short" in x ? await row<{ sub: string }>(c.chat, "SELECT sub FROM chat_people WHERE code = ?", x.short) : null;
+  const own = short ? [short.sub] : x && "code" in x ? (await c.roster.byCode(x.code)).members : [];
+  const ids = own.length ? own : await cardOwners(c, text);
+  if (ids.includes(pick)) return pick;
+  if (ids.length > 1) {
+    const cards = await c.roster.cards(ids);
+    return fail(409, "couple", "這是夫妻共用的會員編號，請對方給你他自己的加好友網址（編號後面有 -1 或 -2）", { list: ids.flatMap((id) => cards.get(id) ?? []) });
+  }
+  if (ids[0]) return ids[0];
+  if (!x) return fail(400, "bad_code", "認不出這張條碼是誰的，請對方打開自己的「Am-Card條碼」再掃一次");
+  return "short" in x ? fail(404, "no_member", "找不到這位會員，請他重新打開自己的條碼給你掃") : fail(404, "no_member", "找不到這位會員，請確認編號有沒有打錯");
 }
 
 /** 寰宇系統創辦人加好友只限鑽石以上（杜杜龍 2026-12-18 永久特別設定）。只管「主動加好友」，本來就有關係的照常能聊。 */

@@ -6,9 +6,10 @@ import { api, errorText, useApi, withQuery } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, Field, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, Screen, SegmentTabs, shareLink, Text, useSheetDismiss, BottomSheet, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, Field, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, QrPhoto, Screen, SegmentTabs, shareLink, Text, useSheetDismiss, BottomSheet, undoBar, type UndoInfo } from "@kit/ui";
 import { friendCodeOf, friendUrl, type ChatPeer } from "@shared/chat.ts";
 import { useAway } from "@/shell/again.ts";
+import { useMyCode } from "../pass/am-card.tsx";
 import { peerTitle } from "./core.ts";
 import { Face } from "./face.tsx";
 import { homeChanged } from "./home-store.ts";
@@ -48,7 +49,7 @@ export default function AddPage({ code }: { code?: string }) {
         value={mode}
         onChange={setMode}
       />
-      {mode === "mine" ? <Mine /> : <Scan onCode={look} />}
+      {mode === "mine" ? <Mine /> : <Scan onCode={setGot} />}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Field label="輸入會員編號" placeholder="例如 TW1234567" value={typed} onChange={setTyped} onEnter={() => typed.trim() && look(typed)} />
@@ -63,7 +64,8 @@ function Mine() {
   const { sp } = useTheme();
   const { viewer } = useSession();
   const { data, fail, reload } = useApi<Code>("/chat/code", { fresh: 600 });
-  if (!data) return fail ? <ErrorView compact fail={fail} onRetry={() => void reload()} /> : <Loading />;
+  const mine = useMyCode();
+  if (!data || !mine) return fail ? <ErrorView compact fail={fail} onRetry={() => void reload()} /> : <Loading />;
   const url = friendUrl(fullUrl("").replace(/\/$/, ""), data);
   return (
     <Card>
@@ -72,7 +74,7 @@ function Mine() {
         <Text variant="title" center>
           {data.name}
         </Text>
-        <QrCode text={url} size={220} />
+        {mine.photo ? <QrPhoto src={mine.photo} size={220} /> : <QrCode text={url} size={220} />}
         {data.code ? (
           <Text tone="muted">會員編號 {data.code}</Text>
         ) : (

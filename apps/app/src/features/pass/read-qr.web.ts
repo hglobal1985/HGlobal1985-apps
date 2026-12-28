@@ -1,6 +1,6 @@
 /**
  * 從截圖找到行動條碼在哪裡（在手機上找，截圖不會傳出去），再把那一塊原封不動裁下來。
- * 只用它的位置，不可以拿認出來的字重畫一個（杜杜龍 2026-12-28）。text 只拿來看是不是明顯拿錯，不保存。
+ * 只用它的位置，不可以拿認出來的字重畫一個（杜杜龍 2026-12-28）。text 另外存起來，只用來認「掃到這一張是哪一位」。
  * 瀏覽器自己會找就用它的；iPhone 不會，才下載辨識的程式，大小各試一次（太大、太小都會找不到）。一張圖裡有好幾個就選最大的。
  */
 import { AM_CARD_MAX } from "@shared/am-card.ts";
@@ -48,6 +48,12 @@ export async function findQr(file: Blob): Promise<{ text: string; area: Area } |
   } finally {
     bmp.close();
   }
+}
+/** 已經存好的那張圖裡寫什麼；讀不出來回空字串。 */
+export async function textIn(img: string): Promise<string> {
+  const [head = "", body = ""] = img.split(",");
+  const file = new Blob([Uint8Array.from(atob(body), (x) => x.charCodeAt(0))], { type: /^data:([^;]+)/.exec(head)?.[1] });
+  return (await findQr(file).catch(() => null))?.text ?? "";
 }
 /** 照位置裁下來：一點對一點，不縮放，存成不會失真的格式；大到存不下（用相機翻拍的）才壓一點。area＝null 是整張。 */
 export async function cutQr(file: Blob, area: Area | null): Promise<string | null> {

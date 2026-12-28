@@ -1,12 +1,14 @@
 /**
  * 面對面掃碼（杜杜龍 2026-12-28）：掃一下，雙方互為好友，也互相訂閱對方的頻道。按了就生效，可以復原。
- * 替對方訂閱，要掃到他自己打開給人掃的那一張（短碼，猜不到）；只有會員編號的，只幫自己訂閱。
+ * 替對方訂閱，要掃到他自己打開給人掃的那一張（他上傳的 Am-Card，或系統給的短碼）；只有會員編號的，只幫自己訂閱。
+ * 夫妻共用同一張：回 couple 和兩位的名片，請他選（pick）。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { st, write } from "../../kernel/db.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { friendCodeOf } from "../../shared.ts";
 import { track } from "../achieve/uses.ts";
+import { cardOwners } from "../members/am-card.ts";
 import { announceFollow } from "../notices/subs.ts";
 import { followStmt } from "../social/follow.ts";
 import { befriend, type FriendState, whoIs } from "./people.ts";
@@ -17,9 +19,10 @@ export type Met = FriendState & { /** 對方也訂閱我了。 */ both: boolean;
 
 export async function meet(c: Ctx): Promise<Met> {
   const me = c.self;
-  const code = String((await c.body<{ code?: unknown }>()).code ?? "");
-  const id = await whoIs(c, code);
-  const shown = "short" in (friendCodeOf(code) ?? {});
+  const body = await c.body<{ code?: unknown; pick?: unknown }>();
+  const code = String(body.code ?? "");
+  const id = await whoIs(c, code, String(body.pick ?? ""));
+  const shown = "short" in (friendCodeOf(code) ?? {}) || (await cardOwners(c, code)).includes(id);
   const [state, fresh] = await befriend(c, id);
   const pairs: [string, string][] = shown ? [[me.id, id], [id, me.id]] : [[me.id, id]];
   const did = await write(c.db, pairs.map(([who, whom]) => followStmt(c, who, "channel", whom, true)));

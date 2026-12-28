@@ -2,3 +2,4 @@
 export type Area = { x: number; y: number; w: number };
 export const findQr = async (_: Blob): Promise<{ text: string; area: Area } | null> => null;
 export const cutQr = async (_: Blob, __: Area | null): Promise<string | null> => null;
+export const textIn = async (_: string): Promise<string> => "";
