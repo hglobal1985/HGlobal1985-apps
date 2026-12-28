@@ -90,8 +90,9 @@ export async function keepRow(at: AskAt, row: AskRow): Promise<void> {
   set(on);
   try {
     await api("PUT", `/ask/keep/${row.id}`, { on, kind: at.kind, at: at.id });
-    flashText(on ? "收好了，在「我的收藏」最下面" : "拿掉了", "good");
+    flashText(on ? "收好了，在「我的收藏」的「AI 問問題」" : "拿掉了", "good");
     void refresh("/ask/kept");
+    void refresh("/lists");
   } catch (e) {
     set(!on);
     flashText(errorText(e), "bad");

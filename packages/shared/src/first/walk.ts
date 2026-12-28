@@ -37,6 +37,7 @@ export const walkFirst: Firsts = [
   ["/recipes/:id", (p) => (p.id === "new" ? [] : [`/recipes/${p.id}`])],
   ["/recipes/:id/edit", (p) => [`/recipes/${p.id}`, "/recipes"]],
   ["/me/lists", () => ["/lists"]],
+  ["/me/lists/ask", () => ["/ask/kept"]],
   ["/me/lists/:id", (p) => [`/lists/${p.id}`]],
   ["/course/:id/join", (p) => [`/courses/${p.id}/join`]],
 ];

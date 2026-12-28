@@ -1,11 +1,10 @@
-/** 一份清單長什麼樣子：封面怎麼決定、分享網址、可以建立幾份。 */
+/** 一份清單長什麼樣子：封面怎麼決定、分享網址。 */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { many, marks, parse, rows, st } from "../../kernel/db.ts";
+import { marks, parse, rows } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
-import { type ListBackdrop, type ListCover, type ListCoverSet, type ListHead, type ListItem, type ListQuota, type Tile, type TileKind, cleanListCover, tileKey } from "../../shared.ts";
-import { badgeBook } from "../achieve/data.ts";
+import { type ListBackdrop, type ListCover, type ListCoverSet, type ListHead, type ListItem, type Tile, type TileKind, cleanListCover, tileKey } from "../../shared.ts";
 import { pubUrl } from "../catalog/index.ts";
 
 export type ListRow = { id: string; member_id: string; title: string; sub: string; slug: string; pos: number; cover_json: string; show_card: number; clicks: number; people: number; shares: number; copies: number; created_at: string; updated_at: string };
@@ -40,20 +39,6 @@ export async function headsOf(c: Ctx, list: readonly Counted[], code: string | n
   return list.map((r) => headOf(r, code, drawCover(setOf(r), r.title, bgs, shown.filter((x) => of.get(x) === r.id))));
 }
 
-/** 我可以建立幾份。 */
-export async function quotaOf(c: Ctx): Promise<ListQuota> {
-  const [limits, book, [[used], got]] = await Promise.all([
-    c.settings("lists"),
-    badgeBook(c),
-    many<[{ n: number }, { id: string }]>(c.db, st(c.db, "SELECT COUNT(*) AS n FROM lists WHERE member_id = ?", c.me.id), st(c.db, "SELECT badge_id AS id FROM member_badges WHERE member_id = ?", c.me.id)),
-  ]);
-  const mine = new Set(got.map((r) => r.id));
-  const more = limits.more.flatMap((m) => {
-    const b = book.find((x) => x.id === m.badge);
-    return b ? [{ badge: b.id, title: b.title, about: b.about, add: m.add, done: mine.has(b.id) }] : [];
-  });
-  return { base: limits.base, used: used?.n ?? 0, more, max: limits.base + more.reduce((n, m) => n + (m.done ? m.add : 0), 0) };
-}
 /** 網址上的這一份；不是我的就當作沒有。 */
 export async function myList(c: Ctx): Promise<Counted> {
   const [r] = await rows<Counted>(c.db, `${COUNTED} WHERE l.id = ? AND l.member_id = ?`, c.params.id!, c.me.id);

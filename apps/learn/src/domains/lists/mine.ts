@@ -1,20 +1,20 @@
 /** 我的收藏：建立、改名、排序、放東西、備註、成效。按了就生效，都可以馬上復原。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type Stmt, many, run, rows, st, write } from "../../kernel/db.ts";
+import { type Stmt, many, row, run, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound, randomText } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
-import { LIST_ITEMS_MAX, LIST_NOTE_MAX, LIST_SUB_MAX, LIST_TITLE_MAX, type ListHead, type ListMarks, type ListQuota, type ListStats, type MyLists, type TileRef, addDays, cleanListCover, isTileKind, listSlug, tileKey, twDay } from "../../shared.ts";
+import { LIST_ITEMS_MAX, LIST_NOTE_MAX, LIST_SUB_MAX, LIST_TITLE_MAX, type ListHead, type ListMarks, type ListStats, type MyLists, type TileRef, addDays, cleanListCover, isTileKind, listSlug, tileKey, twDay } from "../../shared.ts";
 import { track } from "../achieve/uses.ts";
-import { COUNTED, type Counted, type ItemRow, type ListRow, headsOf, itemsOf, myList, quotaOf } from "./data.ts";
+import { COUNTED, type Counted, type ItemRow, type ListRow, headsOf, itemsOf, myList } from "./data.ts";
 
 const line = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 const mineRows = (c: Ctx): Promise<Counted[]> => rows<Counted>(c.db, `${COUNTED} WHERE l.member_id = ? ORDER BY l.pos, l.created_at`, c.me.id);
 
 /** GET /lists */
 export async function myLists(c: Ctx): Promise<MyLists> {
-  const [list, quota] = await Promise.all([mineRows(c), quotaOf(c)]);
-  return { items: await headsOf(c, list, c.me.code), quota };
+  const [list, kept] = await Promise.all([mineRows(c), row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM ask_keeps WHERE member_id = ?", c.me.id)]);
+  return { items: await headsOf(c, list, c.me.code), asks: kept?.n ?? 0 };
 }
 /** GET /lists/marks：全站的「收藏」按鈕都用這一份。 */
 export async function listMarks(c: Ctx): Promise<ListMarks> {
@@ -28,11 +28,6 @@ export async function listMarks(c: Ctx): Promise<ListMarks> {
   return { lists, marks: out };
 }
 
-/** 額度用完：把還可以怎麼多幾份一起告訴他。 */
-async function room(c: Ctx): Promise<ListQuota> {
-  const q = await quotaOf(c);
-  return q.used >= q.max ? fail(409, "list_full", q.more.some((m) => !m.done) ? `可以建立的 ${q.max} 份都用完了，完成指定的學習成就可以再多幾份` : `可以建立的 ${q.max} 份都用完了`, { quota: q }) : q;
-}
 async function thing(c: Ctx, v: unknown): Promise<TileRef> {
   const r = (v ?? {}) as Partial<TileRef>;
   if (!isTileKind(r.kind) || typeof r.id !== "string") return fail(400, "bad_input", "不知道要加入哪一個內容");
@@ -50,7 +45,7 @@ export const newList = (c: Ctx, o: { id: string; title: string; sub?: string; co
 export async function createList(c: Ctx): Promise<{ list: ListHead; undo: UndoInfo }> {
   const b = await c.body<{ title?: unknown; item?: unknown }>();
   const title = line(b.title, LIST_TITLE_MAX) || fail(400, "need_title", "請幫清單取個名字");
-  const [item] = await Promise.all([b.item ? thing(c, b.item) : null, room(c)]);
+  const item = b.item ? await thing(c, b.item) : null;
   const id = newId("l");
   const back = undoable(c, "lists.new", "已新增清單", { id });
   await write(c.db, [newList(c, { id, title }), ...(item ? [addItem(c, id, item)] : []), back.stmt]);
@@ -127,7 +122,7 @@ export async function noteItem(c: Ctx) {
   if (!(await run(c.db, "UPDATE list_items SET note = ? WHERE id = ? AND list_id = ?", note, c.params.item!, r.id))) return notFound("這個內容");
   return { note };
 }
-const orderOf = (c: Ctx, sql: string, ids: unknown, ...more: string[]): Stmt[] => (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === "string").slice(0, LIST_ITEMS_MAX).map((id, i) => st(c.db, sql, i, id, ...more));
+const orderOf = (c: Ctx, sql: string, ids: unknown, ...more: string[]): Stmt[] => (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === "string").slice(0, 500).map((id, i) => st(c.db, sql, i, id, ...more));
 /** PUT /lists/order { ids } */
 export async function orderLists(c: Ctx) {
   await write(c.db, orderOf(c, "UPDATE lists SET pos = ? WHERE id = ? AND member_id = ?", (await c.body<{ ids?: unknown }>()).ids, c.me.id));

@@ -13,7 +13,7 @@ const TOOLS: { key: Key; label: string; sub?: string }[] = [
   { key: "addon", label: "講師本人補充", sub: "本人可以在 AI 的回答下面補一句" },
   { key: "course", label: "推薦看完整課程", sub: "回答下面放出處那一堂的連結" },
   { key: "listen", label: "聽回答", sub: "用手機自己的聲音唸出來，不花錢" },
-  { key: "keep", label: "分享與收藏", sub: "收藏的放在「我的收藏」最下面" },
+  { key: "keep", label: "分享與收藏", sub: "收藏的放在「我的收藏」的「AI 問問題」" },
   { key: "vote", label: "這個回答有幫助嗎", sub: "說沒有的，會列在「問 AI」首頁等你看" },
   { key: "quoteLocked", label: "不能看的課，出處也顯示原話", sub: "關著的話只寫是哪一堂、為什麼還不能看" },
 ];

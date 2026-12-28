@@ -26,9 +26,8 @@ export function cleanListCover(v: unknown): ListCoverSet {
 export type ListCover = { text: string; color: ListColor; pic: Pic | null };
 
 export type ListHead = { id: string; title: string; sub: string; slug: string; /** 分享網址；主人還沒有會員編號是 null。 */ path: string | null; count: number; cover: ListCover; clicks: number; people: number };
-/** 可以建立幾份：基本的份數，加上拿到指定徽章多給的。 */
-export type ListQuota = { max: number; used: number; base: number; more: { badge: string; title: string; about: string; add: number; done: boolean }[] };
-export type MyLists = { items: ListHead[]; quota: ListQuota };
+/** asks＝收藏了幾個 AI 回答（有的話自動多一份「AI 問問題」清單）。 */
+export type MyLists = { items: ListHead[]; asks: number };
 /** 「收藏」按鈕全站共用：哪個內容在哪幾份清單裡。 */
 export type ListMarks = { lists: { id: string; title: string; count: number }[]; marks: Record<string, string[]> };
 export type ListItem = { id: string; kind: TileKind; ref: string; note: string; /** null＝已經下架或刪除。 */ tile: Tile | null };

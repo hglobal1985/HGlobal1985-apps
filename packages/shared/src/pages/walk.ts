@@ -14,7 +14,6 @@ export const walkPages: AdminPage[] = [
   { code: "reg-stats", room: "data", title: "報名統計", path: "/admin/reg-stats", roles: HQ, words: "報名 人數 統計 中心 課程 月份 系列", hint: "哪個中心、哪門課、哪個月有多少人報名", icon: "ph-ticket" },
   { code: "albums", room: "content", title: "中心照片與相簿", path: "/admin/albums", roles: SUPER, words: "相簿 照片 分類 順序 封面 幾秒 短片 上限", hint: "相簿有哪幾類、照什麼順序；封面照片幾秒換下一張；短片多長多大", icon: "ph-images", old: ["/admin/albums"] },
   { code: "list-backdrops", room: "content", title: "清單封面底圖", path: "/admin/list-backdrops", roles: HQ, words: "我的收藏 清單 封面 底圖 圖片", hint: "會員做清單封面時可以挑的圖", icon: "ph-image", old: ["/admin/list-cover-bgs"] },
-  { code: "list-limits", room: "look", title: "清單份數", path: "/admin/list-limits", roles: SUPER, words: "我的收藏 清單 數量 上限 解鎖 徽章", hint: "每人可以建立幾份清單，拿到哪些徽章可以多幾份", icon: "ph-list-plus", old: ["/admin/list-unlocks"] },
   { code: "center-tabs", room: "look", title: "中心頁分頁", path: "/admin/center-tabs", roles: SUPER, words: "中心 分頁 課表 EDM 重播 附件 相簿 順序 名稱", hint: "中心頁上面幾個分頁的名字、順序、要不要顯示", icon: "ph-rows" },
   { code: "heads", room: "look", title: "找課的標題列", path: "/admin/heads", roles: SUPER, words: "找課 標題 順序 名稱 色帶 分區 首頁 相簿 開關 寰宇明星", hint: "找課頁和首頁捷徑有哪幾區、叫什麼、照什麼順序；相簿要不要放進去", icon: "ph-list" },
   { code: "cards", room: "look", title: "課程卡的標記和順序", path: "/admin/cards", roles: SUPER, words: "緞帶 標記 已聽完 倒數 進行中 已結束 系列 卡片 順序 排序 品牌", hint: "卡片左上角、右上角的小標寫什麼，系列和品牌照什麼順序排", icon: "ph-bookmark-simple", old: ["/admin/list-rules"] },
