@@ -131,7 +131,12 @@ export async function stage() {
 
   // ── 課程、中心的東西 ──
   const invite = String((await must(chief.post("/courses/c-class/helper-invites", { review: true }))).path).split("/").at(-1)!;
-  for (const [id, course_id] of [["sync1", "c-class"], ["sync2", "c-far"]] as const) add("syncs", { id, kind: "list", ref: "PLdemoDemoDemo01", url: LIST, label: "會議", course_id, rule_json: JSON.stringify(blankSync()), by_id: "president", created_at: NOW, ver: "v1" });
+  for (const [id, course_id] of [["sync1", "c-class"], ["sync2", "c-far"]] as const) {
+    add("syncs", { id, kind: "list", ref: "PLdemoDemoDemo01", url: LIST, label: "會議", course_id, rule_json: JSON.stringify(blankSync()), by_id: "president", created_at: NOW, ver: "v1" });
+    // 這一份加進來的一筆教材（整次拿掉用得到）。
+    add("lessons", { id: `l-${id}`, course_id, pos: 90, title: "匯入的", play_id: `l-${id}`, created_at: NOW });
+    add("sync_items", { course_id, ref: `yt:${id}`, sync_id: id, lesson_id: `l-${id}`, name: "匯入的", at: NOW });
+  }
   const photo = (await must(send("president", "POST", "/centers/u1/photos/edm", pic("edm")))).photo.id as string;
   await must(send("president", "PUT", "/centers/u1/schedules/2026-12", pic("schedule")));
   const shot = (await must(send("president", "POST", "/blocks/bk-class/photos", pic("block")))).photo.id as string;
