@@ -89,26 +89,26 @@ function Line({ href, onPress, action, cover, label, children, highlight, side }
 }
 
 /** ratio 3/4＝直式海報（有海報就用海報）；title＝改用別的名稱（系列頁顯示日期、幾月）。 */
-export function CourseTile({ card, width = 200, ratio = 16 / 9, title, brief, href = card.path, ...rest }: Common & { card: CourseCard; width?: number; ratio?: number; title?: string; /** 只要名稱，不要第二、三行。 */ brief?: boolean }) {
+export function CourseTile({ card, width = 200, ratio = 16 / 9, title, plain, href = card.path, ...rest }: Common & { card: CourseCard; width?: number; ratio?: number; title?: string; /** 只要名稱：不要第二、三行，封面上也不寫幾個教材（找課的各分類，杜杜龍 2026-12-28）。 */ plain?: boolean }) {
   const { sp } = useTheme();
   const { sub, meta } = courseLines(card, today());
   const when = useDayTag()(card.starts, card.ends);
   const name = title || card.title;
   return (
     <Frame href={href} label={name} {...rest}>
-      <Cover pic={ratio < 1 ? (card.edm ?? card.pic) : card.pic} title={card.title} tint={card.tint} w={width} ratio={ratio} when={when} time={card.lessons ? `${card.lessons}` : ""} lock={lockText(card.gate)} progress={rest.progress} />
-      <View style={{ flex: 1, padding: sp(brief ? 8 : 10), gap: 2, paddingRight: rest.action ? sp(44) : sp(brief ? 8 : 10) }}>
-        <Words title={name} sub={brief ? "" : sub} meta={brief ? "" : meta} dim={when?.over} />
+      <Cover pic={ratio < 1 ? (card.edm ?? card.pic) : card.pic} title={card.title} tint={card.tint} w={width} ratio={ratio} when={when} time={!plain && card.lessons ? `${card.lessons}` : ""} lock={lockText(card.gate)} progress={rest.progress} />
+      <View style={{ flex: 1, padding: sp(plain ? 8 : 10), gap: 2, paddingRight: rest.action ? sp(44) : sp(plain ? 8 : 10) }}>
+        <Words title={name} sub={plain ? "" : sub} meta={plain ? "" : meta} dim={when?.over} />
       </View>
     </Frame>
   );
 }
-export function CourseLine({ card, href = card.path, highlight, ...rest }: Common & { card: CourseCard; highlight?: boolean }) {
+export function CourseLine({ card, href = card.path, highlight, plain, ...rest }: Common & { card: CourseCard; highlight?: boolean; plain?: boolean }) {
   const side = useSide();
   const tag = useDayTag();
   return (
     <Line side={side} href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={side} radius={10} when={tag(card.starts, card.ends)} lock={lockText(card.gate)} progress={rest.progress} />}>
-      <Words title={card.title} {...courseLines(card, today())} />
+      <Words title={card.title} {...(plain ? {} : courseLines(card, today()))} />
     </Line>
   );
 }

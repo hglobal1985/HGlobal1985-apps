@@ -89,7 +89,7 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
           [0, 1, 2].map((i) => <Skeleton key={i} fixed height={rowH} radius={16} />)
         )}
         <Text fixed center lines={2} style={{ color: c.textOnAccent, opacity: 0.9, fontSize: Math.min(fs(14), 24), lineHeight: Math.min(fs(14), 24) * 1.35 }}>
-          {held ? "滑到想看的那一個，放開就打開" : more > 0 ? `還有 ${more} 個，點封面就看得到全部` : "點一個就打開"}
+          {held ? "滑到想看的那一個，放開就打開" : more > 0 ? "點封面就看得到全部" : "點一個就打開"}
         </Text>
       </View>
     </Overlay>

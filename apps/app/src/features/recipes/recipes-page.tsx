@@ -63,7 +63,7 @@ export default function RecipesPage() {
           scroll
           value={kind}
           onChange={setKind}
-          options={[{ key: "all", label: "全部", count: all.length }, ...data.kinds.map((k) => ({ key: k.id, label: k.name, count: all.filter((x) => x.kind.id === k.id).length }))]}
+          options={[{ key: "all", label: "全部" }, ...data.kinds.map((k) => ({ key: k.id, label: k.name }))]}
         />
       ) : null}
       {loading ? <SkeletonRows count={6} picture /> : null}

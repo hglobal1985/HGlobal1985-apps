@@ -38,6 +38,10 @@ export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | 
   lock?: string;
   /** 寰宇明星才有。 */
   who?: StarSays;
+  /** 教育中心才有：相簿裡的橫式照片（手機從裡面任選三張輪流放）。 */
+  pics?: Pic[];
+  /** 自己的中心，永遠排第一個。 */
+  mine?: true;
 } & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;
 /** 一位寰宇明星：獎銜只給獎章圖和讀螢幕的人用，畫面上不寫字；jobs＝傳統職業；first＝創辦人，永遠排第一個。 */
 export type StarSays = { badge: Badge | null; rank: string; jobs: string[]; first?: true };

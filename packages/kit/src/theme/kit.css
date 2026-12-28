@@ -51,6 +51,12 @@ input, textarea, select { font-family: inherit; }
 @keyframes hg-pill { 0% { transform: scale(.55, .7) } 60% { transform: scale(1.06, 1.04) } }
 [data-in="pill"] { animation: hg-pill .45s cubic-bezier(.3, 1.7, .5, 1) both; }
 [data-img] { transition: opacity .2s ease-out; }
+/* 封面輪流放照片（找課的教育中心）：兩張或三張，一秒換一張。第一張是底下的封面，上面的輪到才出現。 */
+@keyframes hg-turn2 { 0%, 49.99% { opacity: 1 } 50%, 100% { opacity: 0 } }
+@keyframes hg-turn3 { 0%, 33.32% { opacity: 1 } 33.33%, 100% { opacity: 0 } }
+[data-turn="2-1"] { animation: hg-turn2 2s linear 1s infinite; }
+[data-turn="3-1"] { animation: hg-turn3 3s linear 1s infinite; }
+[data-turn="3-2"] { animation: hg-turn3 3s linear 2s infinite; }
 /* 照片、影片不讓人長按另存；可以下載的另外有下載鈕。 */
 img, video { -webkit-touch-callout: none; -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

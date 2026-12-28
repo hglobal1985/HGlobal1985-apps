@@ -58,7 +58,7 @@ export function TagPage({ tag }: { tag: string }) {
           <Text role="heading" variant="title" lines={2}>
             {t.name}
           </Text>
-          <Text tone="muted">{`${KIND_WORD[t.kind]}・${t.n} 個檔案`}</Text>
+          <Text tone="muted">{KIND_WORD[t.kind]}</Text>
         </View>
         <FollowButton kind={t.sub.kind} id={t.sub.id} follow={t.follow} path={shelf.url} paint={(d: DepotFiles, follow) => ({ ...d, tag: d.tag && { ...d.tag, follow } })} />
       </View>

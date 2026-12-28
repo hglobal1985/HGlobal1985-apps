@@ -56,7 +56,7 @@ export const BigCard = memo(function BigCard({ card: x, w, acts }: { card: Chann
             {x.name}
           </Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {[x.who.name, x.views ? `${count(x.views)} 次` : "", agoText(x.at)].filter(Boolean).join("・")}
+            {[x.who.name, agoText(x.at)].filter(Boolean).join("・")}
           </Text>
           {x.lock ? (
             <Text variant="caption" tone="warning">
@@ -88,7 +88,7 @@ export const TallCard = memo(function TallCard({ card: x, w }: { card: ChannelCa
               {x.name}
             </Text>
             <Text variant="caption" lines={1} style={{ color: "white" }}>
-              {[x.who.name, x.views ? `${count(x.views)} 次` : ""].filter(Boolean).join("・")}
+              {x.who.name}
             </Text>
           </View>
           {x.seconds > 0 ? <Long sec={x.seconds} at={{ right: 8, top: 8 }} /> : null}

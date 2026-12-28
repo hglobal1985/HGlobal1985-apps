@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, useMore, withQuery } from "@kit/data";
-import { amountText, CardRow, Cover, CourseTile, LessonLine, PageHead, useHeadRatio } from "@kit/content";
+import { CardRow, Cover, CourseTile, LessonLine, PageHead, useHeadRatio } from "@kit/content";
 import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, ErrorView, fromPic, Img, List, Loading, LoadingRow, Screen, Section, shareIcon, shareLink, TopBarButton } from "@kit/ui";
@@ -30,7 +30,6 @@ export default function BrandPage({ id }: ShortProps) {
         {fail ? <ErrorView fail={fail} onRetry={reload} /> : <Loading />}
       </Screen>
     );
-  const total = d.kinds.reduce((n, k) => n + k.n, 0);
   return (
     <Screen title={d.name} up="/find" width="wide" onRefresh={reload} right={<TopBarButton icon={shareIcon()} label="分享" onPress={() => shareLink({ title: d.name, url: d.path })} />}>
       <PageHead
@@ -43,7 +42,6 @@ export default function BrandPage({ id }: ShortProps) {
           ) : null
         }
         title={d.name}
-        lines={[[d.courses.length ? `${d.courses.length} 門課程` : "", amountText(total, 0)].filter(Boolean).join("・"), d.views ? `${count(d.views)} 次點閱` : null]}
         actions={
           <>
             <AddButton what={{ kind: "brand", id: d.id }} title={d.name} />
@@ -53,16 +51,16 @@ export default function BrandPage({ id }: ShortProps) {
         }
       />
       {d.courses.length ? (
-        <Section title="課程" count={d.courses.length} look="plain">
+        <Section title="課程" look="plain">
           <CardRow>
             {d.courses.map((x) => (
-              <CourseTile key={x.id} card={x} width={232} />
+              <CourseTile plain key={x.id} card={x} width={232} />
             ))}
           </CardRow>
         </Section>
       ) : null}
-      <Section title="教材" count={total} look="plain">
-        {d.kinds.length > 1 ? <Chips scroll value={kind} onChange={setKind} options={[{ key: "all", label: "全部", count: total }, ...d.kinds.map((k) => ({ key: k.kind, label: ROW_KINDS[k.kind], count: k.n }))]} /> : null}
+      <Section title="教材" look="plain">
+        {d.kinds.length > 1 ? <Chips scroll value={kind} onChange={setKind} options={[{ key: "all", label: "全部" }, ...d.kinds.map((k) => ({ key: k.kind, label: ROW_KINDS[k.kind] }))]} /> : null}
         {loading ? (
           <LoadingRow />
         ) : (

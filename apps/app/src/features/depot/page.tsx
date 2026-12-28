@@ -47,7 +47,7 @@ function Home({ loose, folder, all, ask }: { loose: boolean; folder: string; all
     </>
   );
   const up = top ? "/find" : folder ? folderPath(data?.folders.find((d) => d.id === folder)?.parent ?? "") : "/files";
-  const search = <Field kind="search" icon="search" value={text} onChange={setText} placeholder={top ? `找檔名、課程、講師${data ? `（${data.total} 個檔案）` : ""}` : "在這裡面找"} clearable max={60} />;
+  const search = <Field kind="search" icon="search" value={text} onChange={setText} placeholder={top ? "找檔名、課程、講師" : "在這裡面找"} clearable max={60} />;
   if (!data)
     return (
       <Screen title={title} up={up} width="wide">
@@ -116,12 +116,11 @@ function Tiles({ title, tags }: { title: string; tags: readonly DepotTag[] }) {
     <Section title={title} look="plain">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {tags.map((t) => (
-          <Press key={t.no} label={`${t.name}，${t.n} 個檔案`} href={t.path} style={{ width: w, alignItems: "center", gap: sp(6), paddingVertical: sp(12), paddingHorizontal: 6, borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+          <Press key={t.no} label={t.name} href={t.path} style={{ width: w, alignItems: "center", gap: sp(6), paddingVertical: sp(12), paddingHorizontal: 6, borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
             <TagPic t={t} w={58} />
             <Text center bold variant="callout" lines={2}>
               {t.name}
             </Text>
-            <Text center variant="tiny" tone="muted">{`${t.n} 個`}</Text>
           </Press>
         ))}
       </View>
