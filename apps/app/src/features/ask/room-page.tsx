@@ -105,7 +105,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
     if (rest.more) rest.more();
     else if (board?.next && !deep) setDeep(true);
   };
-  const guest = state === "guest" && !!board && !board.open;
+  const guest = state === "guest" && !!board && !board.open && !board.barred;
   const end = items.at(-1);
   // 「也可以接著問」排最前面，後面是還沒問過的建議問題，一直都在。
   const next = board?.open && !going && last && last === end?.id && end.state === "done" ? end.more : "";

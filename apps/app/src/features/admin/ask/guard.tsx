@@ -1,7 +1,7 @@
-/** 問 AI › 安全把關：敏感話題直接固定回覆、哪幾門課不給 AI 讀。 */
+/** 問 AI › 安全把關：誰可以被問、敏感話題直接固定回覆、哪幾門課不給 AI 讀。 */
 import { useState } from "react";
 import { useApi } from "@kit/data";
-import { BottomSheet, Button, Card, EditSheet, EmptyState, Field, FormBlock, IconButton, List, ListRow, SwitchRow, Text } from "@kit/ui";
+import { BottomSheet, Button, Card, EditSheet, EmptyState, Field, FormBlock, IconButton, List, ListRow, Select, SwitchRow, Text } from "@kit/ui";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { ASK_FIXED_MAX, ASK_RULES, type AskRules } from "@shared/ask-rules.ts";
@@ -18,6 +18,7 @@ export default function AskGuard() {
           left={<Topics v={v} change={change} busy={busy} />}
           right={
             <>
+              <Who v={v} change={change} busy={busy} />
               <Skip v={v} change={change} busy={busy} />
               <Text variant="callout" tone="muted">
                 另外，草稿、封存、私密連結的課，AI 一定不讀；接著聊下去的問題不會存進問答庫。
@@ -63,6 +64,15 @@ function Topics({ v, change, busy }: Part) {
           {text !== ASK_RULES.fixed ? <Button variant="secondary" label="恢復建議文字" onPress={() => setText(ASK_RULES.fixed)} /> : null}
         </EditSheet>
       ) : null}
+    </FormBlock>
+  );
+}
+function Who({ v, change, busy }: Part) {
+  const { data } = useApi<{ ranks: { code: string; name: string }[] }>("/studio/options", { fresh: 300 });
+  const options = (data?.ranks ?? []).map((r) => ({ key: r.code, label: r.code === "none" ? "不限" : `${r.name} 以上` }));
+  return (
+    <FormBlock title="誰可以被問" hint="獎銜不到的上台者：不列進「問 AI」的名單、不能問他，他講的影片 AI 也不讀">
+      <Select label="上台者的獎銜" value={v.minRank} options={options} disabled={busy || !data} onChange={(minRank) => void change({ minRank })} />
     </FormBlock>
   );
 }

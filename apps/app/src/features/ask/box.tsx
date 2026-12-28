@@ -19,7 +19,7 @@ export function AskBox({ at, board, placeholder, onSend }: BoxProps) {
   const path = askPath(at);
   const { text, going } = useDesk(path);
   const [on, setOn] = useState(false);
-  const guest = state === "guest" && !board.open;
+  const guest = state === "guest" && !board.open && !board.barred;
   const long = text.length > ASK_MAX;
   const send = () => (guest ? askLogin("登入以後就可以問", "每天都可以問 AI，回答會附上原本是哪一段說的。") : onSend(text.trim()));
   const button = (

@@ -45,7 +45,7 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
   // 還不能問的人，大家問過的照樣看得到（杜杜龍 2026-12-27）。
   if (!board.reads)
     return (
-      <Quiet title={`問 AI ${name}`} body={board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : `${SOON}。`}>
+      <Quiet title={`問 AI ${name}`} body={board.barred ? `${board.barred}。` : board.more ? `他有 ${board.more} 場分享你還不能看，可以看以後就能問。` : `${SOON}。`}>
         {many ? <Button size="small" variant="secondary" label={`看大家問過的 ${many}${board.next ? "+" : ""} 題`} href={askRoom(personId, true)} /> : null}
       </Quiet>
     );

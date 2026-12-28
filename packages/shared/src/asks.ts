@@ -43,6 +43,8 @@ export type AskRow = {
 };
 /** GET /ask/person/:id、/ask/lesson/:id、/ask/course/:id */
 export type AskBoard = {
+  /** 因為上台者獎銜不到、不開放問的原因；沒寫＝沒有這個問題。 */
+  barred?: string;
   /** 現在能不能問；不能的話 why 是原因。 */
   open: boolean;
   why: string;

@@ -37,6 +37,8 @@ export type AskRules = {
   showFree: boolean;
   /** 回答下面的小字；【次數】會換成還剩幾次。 */
   says: AskSays;
+  /** 上台者要這個獎銜以上（獎銜代碼）才可以被問（杜杜龍 2026-12-28）；none＝不限。 */
+  minRank: string;
   /** 敏感話題：問題裡有這些詞就直接回 fixed，不問 AI、不扣次數。 */
   guard: boolean;
   words: string[];
@@ -72,6 +74,7 @@ export const ASK_RULES: AskRules = {
     failed: "本次未能順利回答，不扣次數。",
     done: "今日提問次數已使用完畢，【時間】恢復。",
   },
+  minRank: "Percent_21",
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
   miss: true, hour: 6, skip: [],
 };
@@ -88,6 +91,7 @@ export function askRules(v: unknown): AskRules {
   const says = (s.says ?? {}) as Partial<AskSays>;
   return {
     ...(out as AskRules),
+    minRank: typeof s.minRank === "string" && /^[\w-]{1,40}$/.test(s.minRank) ? s.minRank : ASK_RULES.minRank,
     hour: Number.isInteger(s.hour) && s.hour! >= 0 && s.hour! <= 23 ? s.hour! : ASK_RULES.hour,
     offWhy: line(s.offWhy, ASK_RULES.offWhy, ASK_SAY_MAX),
     says: Object.fromEntries(Object.entries(ASK_RULES.says).map(([k, def]) => [k, line(says[k as keyof AskSays], def, ASK_SAY_MAX)])) as AskSays,

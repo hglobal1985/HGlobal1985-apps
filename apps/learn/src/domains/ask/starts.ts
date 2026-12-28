@@ -14,11 +14,11 @@ import { jsonIn } from "../ai/ask.ts";
 import { callClaude, claudeOn } from "../ai/claude.ts";
 import { AiStopped } from "../ai/gate.ts";
 import type { Lesson, Person } from "../catalog/index.ts";
-import { allOf } from "../people/who.ts";
+import { allOf, rosterId } from "../people/who.ts";
 import { readySet } from "../speech/store.ts";
 import { type Passage, evidence, fit, textOf } from "./read.ts";
 import { readAll } from "./run.ts";
-import { type Target, allSaid, howOf, inRoom, onePerPlay } from "./target.ts";
+import { type Target, allSaid, howOf, inRoom, onePerPlay, rankBar } from "./target.ts";
 import { READ_CHARS, guarded } from "./write.ts";
 
 export type Start = { q: string; play: string };
@@ -99,6 +99,8 @@ type Todo = { id: string; name: string; lessons: Lesson[]; said: string; tries: 
 async function todo(j: Job): Promise<Todo[]> {
   const [cat, ready, how, had] = await Promise.all([j.catalog(), readySet(j), howOf(j), rows<{ person_id: string; said: string; list_json: string | null; tries: number; at: string }>(j.db, "SELECT person_id, said, list_json, tries, at FROM ask_starts")]);
   const old = new Map(had.map((r) => [r.person_id, r]));
+  // 獎銜不到、不開放問的人不整理（省錢）。
+  const [low, cards] = await Promise.all([rankBar(j), j.roster.cards([...cat.people.values()].map(rosterId))]);
   const room = DAILY - had.filter((r) => j.ms - Date.parse(r.at) < AGAIN_MS).length;
   const done = new Set<Person>();
   const out: Todo[] = [];
@@ -107,7 +109,7 @@ async function todo(j: Job): Promise<Todo[]> {
     if (done.has(p)) continue;
     const who = allOf(cat, p.id);
     who.forEach((x) => done.add(x));
-    if (who.some((x) => x.askOff)) continue;
+    if (who.some((x) => x.askOff) || low(cards.get(rosterId(who[0]!)), who)) continue;
     const lessons = inRoom(onePerPlay(allSaid(ready, who, how)));
     if (!lessons.length) continue;
     const id = keyOf(who.map((x) => x.id));
