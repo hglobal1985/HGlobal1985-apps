@@ -21,7 +21,7 @@ export function stopReading(): void {
 export function readAloud(id: string, text: string): void {
   stopReading();
   const mine = ++turn;
-  const says = text.split(/(?<=[。！？!?；])|\n+/).map((x) => x.trim()).filter(Boolean);
+  const says = (text.match(/[^。！？!?；\n]+[。！？!?；]*/g) ?? []).map((x) => x.trim()).filter(Boolean);
   done = takeVoice("read", stopReading);
   saying.set(id);
   const voice = window.speechSynthesis.getVoices().find((v) => /^zh[-_](TW|Hant)/i.test(v.lang));
