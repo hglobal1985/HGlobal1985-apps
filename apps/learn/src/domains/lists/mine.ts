@@ -16,7 +16,7 @@ export async function myLists(c: Ctx): Promise<MyLists> {
   const [list, quota] = await Promise.all([mineRows(c), quotaOf(c)]);
   return { items: await headsOf(c, list, c.me.code), quota };
 }
-/** GET /lists/marks：全站的「加入清單」按鈕都用這一份。 */
+/** GET /lists/marks：全站的「收藏」按鈕都用這一份。 */
 export async function listMarks(c: Ctx): Promise<ListMarks> {
   const [lists, items] = await many<[{ id: string; title: string; count: number }, { list_id: string; kind: string; ref: string }]>(
     c.db,

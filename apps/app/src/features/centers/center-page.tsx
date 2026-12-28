@@ -6,7 +6,7 @@ import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { PageHead, TextCover, useHeadRatio } from "@kit/content";
 import { useTheme } from "@kit/theme";
-import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
+import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides, Text } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
@@ -56,18 +56,9 @@ export default function CenterPage({ id }: ShortProps) {
   const added = () => setAdding(null);
   return (
     <Screen title={d.name} up="/find?head=centers" width="wide" onRefresh={reload} right={<ShareButton title={d.name} url={d.path} />} fab={fab}>
-      <PageHead
-        cover={<Covers d={d} />}
-        title={d.name}
-        lines={[[d.n.lessons ? `${d.n.lessons} 個教材` : "", d.n.posters ? `${d.n.posters} 張海報` : ""].filter(Boolean).join("・"), d.views ? `${count(d.views)} 次點閱` : null]}
-        actions={
-          // 兩顆永遠並排，不會一顆掉到下一行。
-          <View style={{ flexDirection: "row", gap: sp(8) }}>
-            <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
-            <AddButton pill what={{ kind: "center", id: d.id }} title={d.name} />
-          </View>
-        }
-      />
+      <PageHead cover={<Covers d={d} />} title={d.name}>
+        <About d={d} url={url} />
+      </PageHead>
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
       {now === "way" ? <PlaceCard d={d} url={url} /> : null}
@@ -79,6 +70,28 @@ export default function CenterPage({ id }: ShortProps) {
       {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
       {now === "album" ? <CenterAlbum d={d} url={url} /> : null}
     </Screen>
+  );
+}
+/** 一排：左邊訂閱、中間教材和海報幾個與點閱次數、最右邊收藏（杜杜龍 2026-12-28）。字放很大時往下排，收藏還是靠右。 */
+function About({ d, url }: { d: Page; url: string }) {
+  const { sp } = useTheme();
+  const has = [d.n.lessons ? `${d.n.lessons} 個教材` : "", d.n.posters ? `${d.n.posters} 張海報` : ""].filter(Boolean);
+  const line = (t: string) => (
+    <Text key={t} variant="callout" tone="muted">
+      {t}
+    </Text>
+  );
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(10) }}>
+      <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
+      <View style={{ flexGrow: 1, flexBasis: 80, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: sp(10) }}>{has.map(line)}</View>
+        {d.views ? line(`${count(d.views)} 次點閱`) : null}
+      </View>
+      <View style={{ marginLeft: "auto" }}>
+        <AddButton what={{ kind: "center", id: d.id }} title={d.name} />
+      </View>
+    </View>
   );
 }
 /** 封面：好幾張自動輪播，點了放大；一張都沒有就用中心的名字。 */

@@ -25,7 +25,7 @@ function Load() {
   const courses = (from: MyPicks["courses"]): One[] => from.map((t) => ({ id: t.id, title: t.title, sub: t.sub }));
   return (
     <View style={{ gap: sp(20) }}>
-      <Part kind="lists" title="我的清單" now={lists(data.lists)} can={lists(data.can.lists)} data={data} none="你還沒有清單。看到喜歡的課程，按「加入清單」就會有。" />
+      <Part kind="lists" title="我的收藏" now={lists(data.lists)} can={lists(data.can.lists)} data={data} none="你還沒有清單。看到喜歡的課程，按「收藏」就會有。" />
       <Part kind="courses" title="課程" now={courses(data.courses)} can={courses(data.can.courses)} data={data} none="報名過、學過或上過台的課，才會出現在這裡。" />
     </View>
   );

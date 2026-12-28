@@ -76,7 +76,7 @@ function Mine() {
           up="/me"
           reload={again}
           right={<TopBarButton icon={shareIcon()} label="分享我的雲端檔案" onPress={() => setShare(true)} />}
-          foot={<ListRow icon="list-outline" title="我的清單" subtitle="收藏的課程、教材、檔案，自己排成一份一份" href="/me/lists" />}
+          foot={<ListRow icon="ph-list-plus-bold" title="我的收藏" subtitle="收藏的課程、教材、檔案，自己排成一份一份" href="/me/lists" />}
           top={
             <>
               {d.termsOk ? null : <NewTerms minRank={d.minRank} />}

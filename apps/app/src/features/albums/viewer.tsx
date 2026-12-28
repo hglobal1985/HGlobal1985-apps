@@ -78,7 +78,7 @@ function Tools({ shot, more }: { shot: ViewShot; more: (MenuItem | null | false)
         }}
       />
       {shot.path ? <IconButton icon={shareIcon()} label="分享" color={c.textOnAccent} onPress={() => setOpen("share")} /> : null}
-      <Menu items={[{ label: "加入清單", icon: "add-circle-outline", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
+      <Menu items={[{ label: "收藏", icon: "ph-list-plus-bold", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
       {open === "info" ? (
         <BottomSheet title="照片資訊" onClose={() => setOpen(null)}>
           <Info data={data} />

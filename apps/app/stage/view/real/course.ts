@@ -75,7 +75,7 @@ function head(page: CoursePage, d: Look): string {
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {
   const talks = page.comments + [...new Map(page.lessons.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
   const act = (icon: string, words: string, cls = "") => `<div class="ak${cls}">${ic(d, icon, 24)}<p class="t6 c1" style="font-weight:700">${words}</p></div>`;
-  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked ? " on" : "") : ""}${act("ph-chat-circle", talks ? `${count(talks)}<span class="nb"> 留言</span>` : "留言")}${act("ph-list-plus", "清單", " no")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
+  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked ? " on" : "") : ""}${act("ph-chat-circle", talks ? `${count(talks)}<span class="nb"> 留言</span>` : "留言")}${act("ph-list-plus-bold", "收藏", " no")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
 }
 const ICON = { play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const;
 function rows(page: CoursePage, list: readonly PageLesson[], now: string | null, d: Look): string {
