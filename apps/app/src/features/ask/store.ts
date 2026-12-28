@@ -62,6 +62,41 @@ export async function dropAsk(path: string, row: AskRow): Promise<void> {
   }
   void refresh(path);
 }
+type Bank = NonNullable<AskRow["bank"]>;
+/** 同一份答案可能在好幾題裡：一起換。 */
+const patchBank = (path: string, id: string, to: Partial<Bank>): void => both(path, (b) => ({ ...b, items: b.items.map((x) => (x.bank?.id === id ? { ...x, bank: { ...x.bank, ...to } } : x)) }));
+/** 這個回答有沒有幫助；再按一次收回。先改畫面，沒存成功就換回來。 */
+export async function voteRow(path: string, row: AskRow, vote: boolean | null): Promise<void> {
+  const { id, vote: was } = row.bank!;
+  patchBank(path, id, { vote });
+  try {
+    await api("PUT", `/ask/vote/${id}`, { good: vote });
+  } catch (e) {
+    patchBank(path, id, { vote: was });
+    flashText(errorText(e), "bad");
+  }
+}
+/** 本人補充一句，五秒內可以復原。 */
+export async function addSay(path: string, row: AskRow, text: string): Promise<void> {
+  const { undo } = await api<{ undo: UndoInfo }>("PUT", `/ask/add/${row.bank!.id}`, { text });
+  patchBank(path, row.bank!.id, { add: text });
+  undoBar(undo, () => void refresh(path));
+}
+/** 收藏、拿掉。 */
+export async function keepRow(at: AskAt, row: AskRow): Promise<void> {
+  const path = askPath(at);
+  const set = (kept: boolean) => both(path, (b) => ({ ...b, items: b.items.map((x) => (x.id === row.id ? { ...x, kept } : x)) }));
+  const on = !row.kept;
+  set(on);
+  try {
+    await api("PUT", `/ask/keep/${row.id}`, { on, kind: at.kind, at: at.id });
+    flashText(on ? "收好了，在「我的收藏」最下面" : "拿掉了", "good");
+    void refresh("/ask/kept");
+  } catch (e) {
+    set(!on);
+    flashText(errorText(e), "bad");
+  }
+}
 /** 我這次聊的那一串，舊的在前面。 */
 export function talkOf(items: readonly AskRow[], last: string | null): AskRow[] {
   const out: AskRow[] = [];

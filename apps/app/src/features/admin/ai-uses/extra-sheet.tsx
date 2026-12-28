@@ -11,7 +11,6 @@ import { PersonLine, PersonPick } from "../parts/person-pick.tsx";
 import { AI_USES_AT, SHORT } from "./part.ts";
 import { numAt } from "./rules.ts";
 
-const KEYS = Object.keys(AI_USES) as AiUse[];
 /** 他本來一天可以用多少（照獎銜、年資）。 */
 function baseOf(p: PersonRow, use: AiUse, rules: AiUseRules, ranks: AiUsesView["ranks"]): number {
   const r = rules[use];
@@ -19,12 +18,12 @@ function baseOf(p: PersonRow, use: AiUse, rules: AiUseRules, ranks: AiUsesView["
   const n = numAt(r, ranks, Math.max(0, ranks.findIndex((x) => x.code === p.rank)));
   return n ? n + yearsSince(p.since, twDay(Date.now())) * r.perYear : 0;
 }
-export default function ExtraSheet({ view, rules, was, onClose }: { view: AiUsesView; rules: AiUseRules; was: AiExtra | null; onClose: () => void }) {
+export default function ExtraSheet({ view, rules, keys, was, onClose }: { view: AiUsesView; rules: AiUseRules; keys: readonly AiUse[]; was: AiExtra | null; onClose: () => void }) {
   const { sp } = useTheme();
   const [pick, setPick] = useState<PersonRow | null>(null);
   const had = useApi<{ items: PersonRow[] }>(was ? withQuery("/admin/people", { ids: was.member, all: "1" }) : null);
   const who = pick ?? had.data?.items[0] ?? null;
-  const [use, setUse] = useState<AiUse>(was?.use ?? "askCourse");
+  const [use, setUse] = useState<AiUse>(was?.use ?? keys[0]!);
   const [free, setFree] = useState(was?.n === NO_LIMIT);
   const [n, setN] = useState(was && was.n > 0 ? was.n : 5);
   const [note, setNote] = useState(was?.note ?? "");
@@ -51,7 +50,7 @@ export default function ExtraSheet({ view, rules, was, onClose }: { view: AiUses
       {who ? <PersonLine p={who} onChange={was ? undefined : () => setPick(null)} /> : was ? null : <PersonPick onPick={setPick} autoFocus />}
       {who ? (
         <>
-          {was ? <Text variant="headline">{AI_USES[use].label}</Text> : <Chips label="哪一種" options={KEYS.map((key) => ({ key, label: SHORT[key] }))} value={use} onChange={setUse} />}
+          {was ? <Text variant="headline">{AI_USES[use].label}</Text> : <Chips label="哪一種" options={keys.map((key) => ({ key, label: SHORT[key] }))} value={use} onChange={setUse} />}
           <SegmentTabs options={[{ key: "more", label: "每天多給" }, { key: "free", label: "不限" }]} value={free ? "free" : "more"} onChange={(k) => setFree(k === "free")} />
           {free ? null : <Stepper label="每天多給" value={n} min={1} max={1000} step={unit === "分鐘" ? 10 : 1} unit={` ${unit}`} onChange={setN} />}
           <Text variant="callout" tone="muted">

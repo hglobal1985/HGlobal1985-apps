@@ -39,7 +39,7 @@ const SAY: Record<string, string> = {
   "lesson.ai": "請 AI 挑影片封面", "lesson.still": "再抓一次影片封面",
   "file.shrink": "舊照片重新壓縮", "ai.posters": "海報重新整理欄位",
   "file.drop": "把沒人用的檔案丟進回收桶", "file.erase": "永久刪除檔案",
-  "ai.extra": "單獨給 AI 次數", "job.again": "重試背景工作", "job.drop": "背景工作不做了", "cron.now": "現在就做一次", "release.back": "換版本", "backup.restore": "把備份放回去",
+  "ai.extra": "單獨給 AI 次數", "ask.edit": "改問答庫的答案", "ask.again": "請 AI 重新回答", "ask.drop": "刪掉問答庫的一題", "ask.add": "補充 AI 的回答", "job.again": "重試背景工作", "job.drop": "背景工作不做了", "cron.now": "現在就做一次", "release.back": "換版本", "backup.restore": "把備份放回去",
   "cost.resume": "恢復背景工作", "cost.key": "換用量金鑰", "cost.day": "改帳單日", "stats.own": "改我的裝置",
 };
 const KIND: Record<string, string> = { todo: "待辦", badge: "徽章", search: "搜尋", course: "課程", series: "系列", brand: "品牌", block: "區塊", lesson: "教材", media: "影片", file: "檔案", order: "報名", center: "中心", parking: "停車場", recipe: "食譜", list: "清單", photo: "照片", album: "相簿", member: "會員", role: "職務", person: "人物", chat: "聊天", notice: "通知", comment: "留言", line: "LINE", setting: "設定", word: "關鍵字", speech: "逐字稿", glossary: "詞庫的詞", opener: "開場短影音", term: "分類、場地", job: "背景工作", ai: "AI" };

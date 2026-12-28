@@ -119,6 +119,7 @@ export async function stage() {
   for (const k of ["a", "a-all", "b"]) await media.put(`lesson/p1/${k}.jpg`, pic(k));
   const face = (await must(me.put("/people/me/photos", { cover: "lesson/p1/a.jpg", whole: "lesson/p1/a-all.jpg", crop: { x: 0, y: 0, w: 1 } }))).photo.id as string;
   add("asks", { id: "ask1", kind: "person", target_id: "p1", member_id: "partner", question: "怎麼開始？", state: "done", answer: "從一個決定開始。", at: NOW, done_at: NOW });
+  add("ask_bank", { id: "qa1", kind: "person", target_id: "p1", word: "怎麼開始", question: "怎麼開始？", answer: "從一個決定開始。", said: "x", first_id: "partner", at: NOW, updated_at: NOW });
   for (const [id, member_id] of [["note1", "partner"], ["note2", "newbie"]] as const) add("notices", { id, member_id, type: "comment", title: "有人回覆你", created_at: NOW });
   const room = (await must(me.post("/chat/open", { to: "president" }))).id as number;
   await must(me.post(`/chat/${room}/send`, { items: [{ text: "會長好" }] }));

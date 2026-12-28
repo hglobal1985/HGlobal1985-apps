@@ -25,7 +25,7 @@ export type Door = {
 /** 後台的網址只試門擋不擋得住：路徑裡的編號隨便給一個真的有的。 */
 const IDS: Record<string, string> = {
   "/admin/speakers": "p1", "/admin/words/lessons": "l-n1", "/studio/series": "s-new", "/speech/lesson": "l-two", "/imports/lost": "l-n1", "/depot/files": "f-l-n4", "/admin/parking-lists": "u1", "/studio/slugs": "course",
-  "/admin/depot/tags": "1", "/admin/settings": "music", "/admin/health/crons": "daily",
+  "/admin/depot/tags": "1", "/admin/settings": "music", "/admin/health/crons": "daily", "/admin/ask/bank": "qa1",
 };
 export const sample = (path: string): string => path.replace(/\/:\w+/g, (_, at: number) => `/${IDS[path.slice(0, at)] ?? "x1"}`).replace("*", "me/x1");
 const [EDITORS, STAFF, HQ] = ["editor chief hq boss", "helper editor chief hq boss", "hq boss"];
@@ -126,6 +126,9 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   // ── 問 AI 講師、重點卡、逐字稿 ──
   "POST /ask/:kind/:id": { to: "/ask/lesson/l-two", body: { question: "怎麼開始？" }, can: MEMBERS },
   "DELETE /ask/:id": { to: "/ask/ask1", can: "owner boss" },
+  "PUT /ask/vote/:id": { to: "/ask/vote/qa1", body: { good: true }, can: MEMBERS, also: { ask_bank: "all" } },
+  "PUT /ask/add/:id": { to: "/ask/add/qa1", body: { text: "本人補一句" }, can: "owner boss" },
+  "PUT /ask/keep/:id": { to: "/ask/keep/ask1", body: { on: true, kind: "person", at: "p1" }, can: MEMBERS },
   "PUT /ask/person/:id/off": { to: "/ask/person/p1/off", body: { off: true }, can: "owner boss" },
   "POST /cards/:id": { to: "/cards/l-new1", body: {}, can: MEMBERS },
   "PUT /cards/:id": [

@@ -1,16 +1,17 @@
-/** 我的收藏（/me/lists）：自己的每一份清單。順序：清單 → 新增 → 怎麼多幾份。 */
+/** 我的收藏（/me/lists）：自己的每一份清單。順序：清單 → 新增 → 怎麼多幾份 → 收藏的 AI 回答。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, CardGrid, EditSheet, EmptyState, ErrorView, Field, flashText, Icon, LoginPrompt, Press, Screen, SkeletonRows, SortList, Text, TopBarButton } from "@kit/ui";
+import { BottomSheet, Button, Card, CardGrid, EditSheet, EmptyState, ErrorView, Field, flashText, Icon, lazyPart, LoginPrompt, Press, Screen, SkeletonRows, SortList, Text, TopBarButton } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import { LIST_TITLE_MAX, type ListHead, type ListQuota, type MyLists } from "@shared/walk/list.ts";
 import { freshLists } from "./add.tsx";
 import { ListCoverView } from "./cover.tsx";
 
+const KeptAsks = lazyPart(() => import("./kept-asks"));
 const PATH = "/lists";
 export default function MyListsPage() {
   const { viewer } = useSession();
@@ -39,6 +40,7 @@ export default function MyListsPage() {
           )}
           <Button icon="add" label="新增清單" sub={`已用 ${q.used}／${q.max} 份`} why={full ? `份數用完了${q.more.some((m) => !m.done) ? "，拿到下面的徽章就能多幾份" : ""}` : undefined} onPress={() => setOpen("new")} />
           <More q={q} />
+          <KeptAsks />
         </>
       )}
       {open === "new" ? <NewSheet onClose={() => setOpen(null)} /> : null}
