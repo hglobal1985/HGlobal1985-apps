@@ -14,7 +14,7 @@ export type AskKind = "person" | "lesson" | "course";
 
 /** 根據的是哪一段：影片給秒數（影片原始的），文件給第幾頁。 */
 export type AskSpot = { lesson: string; title: string; /** 那一筆教材的網址。 */ path: string; course: string; /** 影片裡的時間（播放器上看到的）。 */ sec: number | null; start: number; doc: { file: string; page: number } | null };
-export type AskCite = AskSpot & { text: string; /** 他還不能播這一筆的原因；null＝可以播。 */ gate: string | null };
+export type AskCite = AskSpot & { /** 那一堂屬於哪個系列（整頁清單分組用）。 */ series: string; text: string; /** 他還不能播這一筆的原因；null＝可以播。 */ gate: string | null };
 export type AskFace = { id: string | null; name: string; avatar: string | null };
 export type AskRow = {
   id: string;

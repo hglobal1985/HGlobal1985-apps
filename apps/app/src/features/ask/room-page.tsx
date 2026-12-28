@@ -11,7 +11,7 @@ import { go } from "@kit/layers";
 import { loginSay, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
-import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, LoginPrompt, Press, Screen, Text, TopBar, usePageTitle, type Anchor } from "@kit/ui";
+import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, LoginPrompt, Press, Screen, Text, TopBar, usePageTitle, type Anchor, shareIcon, shareLink } from "@kit/ui";
 import { ROOT_LINE } from "@shared/routes.ts";
 import { ASK_MAX, type AskBoard, type AskRow, askRoom } from "@shared/asks.ts";
 import { useAway } from "@/shell/again.ts";
@@ -96,6 +96,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
     setMenu({
       at: spot,
       picks: [
+        { key: "share", label: "轉分享", icon: shareIcon(), why: body ? undefined : "這裡沒有可以分享的內容", act: () => void shareLink({ title: row.question, url: askRoom(id, true), text: body }) },
         { key: "copy", label: "複製", icon: "copy-outline", why: body ? undefined : "這裡沒有可以複製的字", act: () => void copyText(body) },
         { key: "drop", label: "刪除", icon: "trash-outline", why: row.drop ? undefined : "只能刪除自己問的", act: () => void dropAsk(path, row) },
       ],
