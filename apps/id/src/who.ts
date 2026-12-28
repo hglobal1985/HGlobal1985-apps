@@ -1,5 +1,5 @@
 /** 誰可以做什麼：每一條後台路徑的第一句。職務剛從名冊拿的（不是抄本），被拿掉職務的人馬上不能用。 */
-import { isHq, isSuper } from "../../../packages/shared/src/member.ts";
+import { type Grant, grantable, isHq, isSuper } from "../../../packages/shared/src/member.ts";
 import { fail } from "./lib/errors.ts";
 import type { Who } from "./lib/changes.ts";
 import type { Mine } from "./route.ts";
@@ -10,6 +10,12 @@ const no = (message: string): never => fail(403, "forbidden", message);
 export const superOnly = (c: Mine): void => void (isSuper(c.me) || no("只有超級管理員可以做這件事"));
 /** 總部：超級管理員、總部祕書。 */
 export const hqOnly = (c: Mine): void => void (isHq(c.me) || no("只有總部可以做這件事"));
+
+/** 可以指派職務的人：總部、會長、主編。回傳他能給哪些職務、哪幾個中心。 */
+export const granter = (c: Mine): Grant => {
+  const g = grantable(c.me);
+  return g.roles.length ? g : no("只有總部、會長和主編可以指派職務");
+};
 
 /** 看得到哪些會員：all 全部；不然只看這幾個中心。沒有職務的人什麼都看不到。 */
 export type Scope = { all: boolean; units: string[] };

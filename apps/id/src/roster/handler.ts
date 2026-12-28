@@ -9,7 +9,7 @@ import { norm } from "../../../../packages/shared/src/text.ts";
 import { safeText } from "../lib/safe.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
-import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
+import { CARD_COLUMNS, CARD_FROM, type CardRow, chiefHere, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
 import { type Ladder, ladderQueries, rankSteps, readLadder } from "./ladder.ts";
 
 export type RosterEnv = { DB: D1Database; ISSUER: string };
@@ -182,7 +182,7 @@ const roles: Fn = async (c, b) => {
   const role = typeof b.role === "string" ? b.role : null;
   const unit = typeof b.unit === "string" ? b.unit : null;
   const r = await c.db
-    .prepare(`SELECT x.member_id AS member, x.role, NULLIF(x.unit, '') AS unit FROM roles x CROSS JOIN persons p ON p.id = x.member_id WHERE p.state = 'ok' AND x.role IN (${role ? "?" : ROLE_CODES.map((k) => `'${k}'`).join(",")})${unit ? " AND x.unit = ?" : ""} ORDER BY x.role, x.unit, x.member_id`)
+    .prepare(`SELECT x.member_id AS member, x.role, NULLIF(x.unit, '') AS unit FROM roles x CROSS JOIN persons p ON p.id = x.member_id WHERE p.state = 'ok' AND ${chiefHere("x")} AND x.role IN (${role ? "?" : ROLE_CODES.map((k) => `'${k}'`).join(",")})${unit ? " AND x.unit = ?" : ""} ORDER BY x.role, x.unit, x.member_id`)
     .bind(...(role ? [role] : []), ...(unit ? [unit] : []))
     .all<{ member: string; role: RoleCode; unit: string | null }>();
   return { roles: r.results, at: c.at };

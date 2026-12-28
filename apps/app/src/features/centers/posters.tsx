@@ -67,15 +67,11 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
     const why = course ? "這是課程的海報，請到課程裡換" : undefined;
     return [
       ...(course ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
-      ...(d.edit
-        ? [
-            { label: "改日期和文字", icon: "create-outline" as const, why, onPress: () => setFix(x ?? null) },
-            { label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) },
-          ]
-        : []),
+      ...(d.edit ? [{ label: "改日期和文字", icon: "create-outline" as const, why, onPress: () => setFix(x ?? null) }] : []),
+      ...(d.edit || d.mine?.includes(s.id) ? [{ label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) }] : []),
     ];
   };
-  if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit ? "按右下角的＋上傳。" : undefined} />;
+  if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按右下角的＋上傳。" : undefined} />;
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>

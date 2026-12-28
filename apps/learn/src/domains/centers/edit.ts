@@ -10,13 +10,13 @@ import { type PhotoRow, type PhotoUse, newPhoto, orderPhotos, photoById, photoOf
 import { fixImage } from "../albums/texts.ts";
 import { dropImages } from "../media/store.ts";
 import { type CenterBook, type CenterInfo, bookOf, centersList, infoOf, nameOf } from "./data.ts";
-import { canEditCenter, centerUnit } from "./page.ts";
+import { canAddPhoto, canEditCenter, centerUnit } from "./page.ts";
 import { type OldSchedule, publishSchedule, removeSchedule, takeBackSchedule } from "./schedules.ts";
 
 const line = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
 export async function mustEdit(c: Ctx): Promise<{ id: string; name: string; hq: boolean }> {
   const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
-  if (!canEditCenter(reach, u.id)) return fail(403, "forbidden", "只有這個中心的會長、音控和總部可以修改");
+  if (!canEditCenter(reach, u.id)) return fail(403, "forbidden", "只有這個中心的會長、主編、音控和總部可以修改");
   return { id: u.id, name: u.name, hq: u.kind === "hq" };
 }
 const putInfo = (c: Ctx, id: string, x: CenterInfo): Stmt =>
@@ -123,7 +123,8 @@ const which = (v: string | undefined): PhotoUse => (USES.includes(v as PhotoUse)
 const COVERS_MAX = 100;
 /** 上傳一張：內容就是圖檔。海報上的日期和字之後由 AI 讀，也可以自己先填（?on=2026-12-30）。 */
 export async function addCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof photoOf>; undo: UndoInfo }> {
-  const u = await mustEdit(c);
+  const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
+  if (!canAddPhoto(reach, u.id)) return fail(403, "forbidden", "只有這個中心的人（會長、主編、音控、小編）和總部可以傳照片");
   const use = which(c.params.use);
   const book = await bookOf(c);
   if (use === "cover" && (book.covers[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `封面照片最多 ${COVERS_MAX} 張，請先刪掉幾張`);
@@ -146,8 +147,15 @@ export async function fixCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof
   c.fresh = true;
   return { photo: photoOf((await photoById(c, p.id))!) };
 }
+/** 刪照片：能改中心頁的人都可以；只能傳的人（小編）刪得掉自己傳的那一張，上傳的「復原」也走這裡。 */
+async function removable(c: Ctx): Promise<PhotoRow> {
+  const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
+  const p = await photoById(c, c.params.pid ?? "");
+  if (!p || p.kind !== "center" || p.target_id !== u.id) return notFound("這張照片");
+  return canEditCenter(reach, u.id) || (p.by_id === c.me.id && canAddPhoto(reach, u.id)) ? p : fail(403, "forbidden", "只能刪自己傳的照片");
+}
 export async function removeCenterPhoto(c: Ctx): Promise<{ undo: UndoInfo }> {
-  const p = await mine(c);
+  const p = await removable(c);
   const list = await wholePhotos(c, [p.id]);
   const back = undoable(c, "centers.photo", "已刪除", { list });
   await write(c.db, [st(c.db, "DELETE FROM photos WHERE id = ?", p.id), audit(c, "photo.remove", "center", p.target_id, p.use), bump(c.db, "centers"), back.stmt]);

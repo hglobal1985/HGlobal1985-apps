@@ -70,7 +70,7 @@ export async function emergencyPost(c: Ctx, req: Request): Promise<Response> {
     if (act === "signout") await signOutAll(c, id, who);
     else if (act === "off") await turnOff(c, id, "緊急頁", who);
     else if (act === "on") await turnOn(c, id, who);
-    else if ((act === "give" || act === "drop") && ROLES.includes(role as RoleCode)) await roleSet(c, { super: true }, { member: id, role, unit: null, on: act === "give" }, who);
+    else if ((act === "give" || act === "drop") && ROLES.includes(role as RoleCode)) await roleSet(c, { roles: ROLES, units: null }, { member: id, role, unit: null, on: act === "give" }, who);
     else return back({});
     return back({ done: act });
   } catch (e) {

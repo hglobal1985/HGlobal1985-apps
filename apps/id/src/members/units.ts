@@ -136,7 +136,7 @@ export async function unitMerge(c: Ctx, fromId: unknown, toId: unknown, who: Who
 /** 職務、協助範圍：負責 from 的，改成負責 to（本來就有的不重複）。 */
 async function staffMoves(w: Work, from: string, to: string): Promise<void> {
   const [roles, helpers] = await Promise.all([
-    rows<{ member_id: string; role: string; unit: string; at: string; by_id: string | null }>(w.c.roster, "SELECT member_id, role, unit, at, by_id FROM roles WHERE role IN ('reviewer', 'president', 'course', 'sound', 'ticket', 'activity') AND unit IN (?, ?)", from, to),
+    rows<{ member_id: string; role: string; unit: string; at: string; by_id: string | null }>(w.c.roster, "SELECT member_id, role, unit, at, by_id FROM roles WHERE role IN ('reviewer', 'president', 'chief', 'course', 'sound', 'ticket', 'activity') AND unit IN (?, ?)", from, to),
     rows<{ member_id: string; scope: string; target: string; label: string | null; at: string; by_id: string | null }>(w.c.roster, "SELECT member_id, scope, target, label, at, by_id FROM helpers WHERE scope = 'center' AND target IN (?, ?)", from, to),
   ]);
   for (const r of roles.filter((x) => x.unit === from)) {

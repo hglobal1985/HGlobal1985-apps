@@ -6,7 +6,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import type { BlockPhotos, Photo } from "../../shared.ts";
 import type { Block } from "../catalog/index.ts";
-import { canEditCenter } from "../centers/page.ts";
+import { canAddPhoto, canEditCenter } from "../centers/page.ts";
 import { newKey } from "../media/keys.ts";
 import { dropImages } from "../media/store.ts";
 import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, wholePhotos } from "./photos.ts";
@@ -70,7 +70,7 @@ export async function addVideo(c: Ctx): Promise<{ photo: Photo }> {
   const [r, s, reach, cat] = await Promise.all([photoById(c, c.params.id!), c.settings("album"), c.reach(), c.catalog()]);
   if (!r || r.kind === "recipe") return notFound("這張照片");
   const course = r.kind === "block" ? cat.blocks.get(r.target_id)?.course : null;
-  if (r.kind === "block" ? !course || !reach.course(course).edit : !canEditCenter(reach, r.target_id)) return fail(403, "forbidden", "你不能改這裡的照片");
+  if (r.kind === "block" ? !course || !reach.course(course).edit : !(canEditCenter(reach, r.target_id) || (r.by_id === c.me.id && canAddPhoto(reach, r.target_id)))) return fail(403, "forbidden", "你不能改這裡的照片");
   const ext = TYPES[(c.req.headers.get("content-type") ?? "").split(";")[0]!.trim()] ?? fail(400, "not_video", "這個檔案不是可以播放的影片");
   const seconds = c.qn("seconds", 0, 0, 3600);
   if (seconds > s.videoSec + 1) return fail(400, "too_long", `短片最長 ${s.videoSec} 秒`);

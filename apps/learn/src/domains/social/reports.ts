@@ -5,7 +5,7 @@ import { many, parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { hqMembers, rolesList } from "../../kernel/org.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
-import type { Todo } from "../../shared.ts";
+import { holds, type Todo } from "../../shared.ts";
 import type { Catalog, Course } from "../catalog/types.ts";
 import { type Raw, guestName, isGuest, lessonOf, short, talkLink } from "./talk.ts";
 import { dropComment } from "./write.ts";
@@ -70,7 +70,7 @@ export const reportTodos: TodoSource = {
     const [cat, list, hq, roles] = await Promise.all([b.catalog(), rows<Open>(b.db, OPEN), hqMembers(b), rolesList(b)]);
     return list.map((r) => {
       const units = new Set(courseOf(cat, r)?.hosts.map((h) => h.unit));
-      const heads = roles.filter((x) => (x.role === "president" || x.role === "sound") && x.unit && units.has(x.unit)).map((x) => x.member);
+      const heads = roles.filter((x) => holds(x, ["president", "sound"]) && x.unit && units.has(x.unit)).map((x) => x.member);
       return { id: r.id, at: r.since, to: heads.length ? heads : hq };
     });
   },

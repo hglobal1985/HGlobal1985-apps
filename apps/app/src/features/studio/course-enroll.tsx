@@ -60,7 +60,7 @@ export function Enroll() {
         </View>
       )}
       {how === "free" ? <Hint>{x.inviteOnly || x.codeOn ? "沒有邀請碼的人報名，要等審核的人同意。" : x.enrollOn ? "符合身分和獎銜的人，報名當下就能看。" : "免費課程不用報名，符合身分和獎銜就能直接看。"}</Hint> : how === "tba" ? <Hint>網站上會寫「費用還沒公布」，先不開放報名。</Hint> : <Hint>報名後由審核的人確認繳費，通過才能看。</Hint>}
-      {can.course && !desk.fresh ? (
+      {can.manage && !desk.fresh ? (
         <>
           <SheetRow icon="ph-users-three-fill" title="名單" subtitle="報名或訂閱的人、匯出試算表" onPress={() => go(`/course/${desk.id}/roster`)} />
           <Helpers id={desk.id} />

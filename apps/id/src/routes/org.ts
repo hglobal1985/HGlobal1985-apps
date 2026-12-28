@@ -13,7 +13,7 @@ import { savePerson } from "../members/save.ts";
 import { unitAdopt, unitList, unitMerge, unitOrder, unitSave } from "../members/units.ts";
 import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
-import { hqOnly, list, obj, self, str, superOnly, sure } from "../who.ts";
+import { granter, hqOnly, list, obj, self, str, superOnly, sure } from "../who.ts";
 
 /** 協助窗口看到的，和後台一個人的頁同一種樣子，畫面共用；編號、電話、生日、信箱、登入方式都不在裡面。 */
 async function assisted(c: Mine, x: Person, b: Book): Promise<PersonOne> {
@@ -32,8 +32,8 @@ export const ORG_ROUTES: Routes = {
   /** 不在清單上的寫法 → 其實是清單上的這一個。 */
   "units/adopt": me(async (c) => (hqOnly(c), unitAdopt(c, c.body.kind, c.body.text, c.body.to, self(c)))),
 
-  "roles/list": me(async (c) => (hqOnly(c), roleList(c))),
-  "roles/set": me(async (c) => (hqOnly(c), roleSet(c, { super: isSuper(c.me) }, { member: c.body.member, role: c.body.role, unit: c.body.unit, on: c.body.on === true }, self(c)))),
+  "roles/list": me(async (c) => roleList(c, granter(c))),
+  "roles/set": me(async (c) => roleSet(c, granter(c), { member: c.body.member, role: c.body.role, unit: c.body.unit, on: c.body.on === true }, self(c))),
 
   "ranks/list": me(async (c) => (hqOnly(c), rankList(c))),
   "ranks/save": me(async (c) => (superOnly(c), rankSave(c, c.body, self(c)))),

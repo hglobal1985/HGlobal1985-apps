@@ -12,7 +12,9 @@ import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
 import { bookOf, centerCard, centersList, coursesOf, coverPics, infoOf, monthPic, nameOf, postersOf } from "./data.ts";
 
-/** 可以換課表、海報、封面、地址：總部全部；會長、音控管自己中心；小編要有「改別人的」。 */
+/** 傳照片、上架活動海報：能改中心頁的人，加上這個中心的每一位小編（杜杜龍 2026-12-28：小編預設就能傳）。 */
+export const canAddPhoto = (r: Reach, unit: string): boolean => canEditCenter(r, unit) || r.editor?.unit === unit;
+/** 可以換課表、海報、封面、地址、刪照片：總部全部；會長、主編、音控管自己中心；小編要有「改別人的」。 */
 export const canEditCenter = (r: Reach, unit: string): boolean => r.all || r.unit === unit || (r.editor?.unit === unit && r.editor.editOthers);
 export async function centerUnit(c: Ctx): Promise<Unit> {
   const u = await unitById(c, c.params.id);
@@ -24,6 +26,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const [book, cat, g, tabs, album, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
   const card = centerCard(book, cat, g, u);
   const edit = canEditCenter(reach, u.id);
+  const add = canAddPhoto(reach, u.id);
   const info = infoOf(book, u.id);
   const today = twDay(c.ms);
   const files = g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
@@ -43,7 +46,10 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     place: c.viewer ? { address: info.address, mapUrl: info.mapUrl, parking: info.parking, listId: info.listId } : null,
     ...state,
     edit,
-    ...(edit ? { clip: { sec: album.videoSec, mb: album.videoMb } } : {}),
+    add,
+    // 只能傳的人（小編沒勾「改別人的」）：自己傳的那幾張他可以刪
+    ...(add && !edit ? { mine: [...(book.covers[u.id] ?? []), ...(book.posters[u.id] ?? [])].filter((p) => p.by_id === c.viewer!.id).map((p) => p.id) } : {}),
+    ...(add ? { clip: { sec: album.videoSec, mb: album.videoMb } } : {}),
   };
 }
 
