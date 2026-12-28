@@ -1,4 +1,5 @@
 /** 找課頁、系列頁、品牌頁的資料。 */
+import type { AskRank } from "../asks.ts";
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
 import type { Badge } from "../member.ts";
@@ -175,7 +176,7 @@ export type FindPerson = {
   outside: boolean;
   /** 可以問 AI：我看得到的分享裡有整段逐字稿，本人也沒有關掉。 */
   ask: boolean;
-};
+} & AskRank;
 
 /** 找課每一區的名稱和順序（誰看得到在「三種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
 export type HeadsSetting = { list: { key: HeadKey; title: string }[]; albums: boolean };

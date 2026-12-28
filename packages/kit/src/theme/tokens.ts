@@ -153,8 +153,8 @@ export const adminLight: Partial<Colors> = {
   track: "#E3E8E2",
 };
 export const adminDark: Partial<Colors> = { background: "#101312", surfaceMuted: "#252A29" };
-/** 管理中心跟著佈景換的只有「主色」這一組；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
-export const ADMIN_FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk"] as const;
+/** 管理中心跟著佈景換的只有「主色」這一組（navBar 是沒有封面時那張文字封面的底色，工作室裡看到的要和網站一樣）；底色、框線、字、危險色都用自己的，大片的地方才會安靜好讀。 */
+export const ADMIN_FOLLOW = ["accent", "accentText", "accentSoft", "heading", "cover", "coverInk", "navBar"] as const;
 
 /** 管理中心八個房間、首頁各區、找課的分區用的顏色（淺色／深色）：靠顏色認地方，每一款佈景都一樣。後台可以換顏色的分區，用伺服器給的值。 */
 export const tints = {

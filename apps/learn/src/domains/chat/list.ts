@@ -8,6 +8,7 @@ import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_TABS, type Card, type ChatHome, type ChatHomeAnswer, type ChatRow, type ChatSort, type ChatDesk, type ChatTab, HQ_ID, centerRole, chatPreview, isChatRole, isSuper, unitOfRole } from "../../shared.ts";
 import { askTalks } from "../ask/mine.ts";
+import { pinned, pinsOf } from "../ask/pins.ts";
 import { askAll } from "../find/people.ts";
 import { pushOn } from "../notices/devices.ts";
 import { catchUp, msgsOf } from "./broadcast-in.ts";
@@ -162,12 +163,14 @@ async function box(c: Ctx, who: string, v: string, sort: ChatSort, after: string
 
 /** 「AI」那一類：每一位可以問的人。人不多，一次給完。三位 AI助理只在「全部」（杜杜龍 2026-12-28）；helpers 留空的給還沒更新的舊畫面讀。 */
 async function bots(c: Ctx, me: Card, v: string): Promise<ChatHome> {
-  const [rel, [unread, hidden], people, desk] = await Promise.all([
+  const [rel, [unread, hidden], all, desk] = await Promise.all([
     relationsOf(c, me),
     c.chat.batch([st(c.chat, UNREAD, me.id), st(c.chat, HIDDEN, me.id)]),
     askTalks(c, me.id).then((mine) => askAll(c, mine)),
     deskLine(c, me),
   ]);
+  const [cat, pins] = await Promise.all([c.catalog(), pinsOf(c, me.id)]);
+  const people = pinned(cat, all, pins);
   return { v, items: [], next: null, pins: [], hidden: (hidden!.results[0] as { n: number } | undefined)?.n ?? 0, unread: withMore(unreadBy(unread!.results as Count[], rel), desk), bots: { helpers: [], people } };
 }
 

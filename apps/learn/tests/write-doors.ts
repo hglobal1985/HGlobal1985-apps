@@ -131,6 +131,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "PUT /ask/vote/:id": { to: "/ask/vote/qa1", body: { good: true }, can: MEMBERS, also: { ask_bank: "all" } },
   "PUT /ask/add/:id": { to: "/ask/add/qa1", body: { text: "本人補一句" }, can: "owner boss" },
   "PUT /ask/keep/:id": { to: "/ask/keep/ask1", body: { on: true, kind: "person", at: "p1" }, can: MEMBERS },
+  "PUT /ask/pin/:id": { to: "/ask/pin/p1", body: { on: true }, can: MEMBERS },
   "PUT /ask/person/:id/off": { to: "/ask/person/p1/off", body: { off: true }, can: "owner boss" },
   "POST /cards/:id": { to: "/cards/l-new1", body: {}, can: MEMBERS },
   "PUT /cards/:id": [

@@ -5,8 +5,10 @@ import { useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { columnsFor, useRoom, useTheme } from "@kit/theme";
 import { Avatar, Card, Chips, EmptyState, ErrorView, Field, List, Pill, Screen, SkeletonRows, Text } from "@kit/ui";
+import { aiOrder } from "@shared/asks.ts";
 import { wordsOf } from "@shared/text.ts";
 import type { FindPerson } from "@shared/walk/find.ts";
+import { reshuffle, useAiOrder } from "../ask/order.ts";
 import { useHeadName } from "./head-name.ts";
 
 type Only = "all" | "ask" | "near" | "mine";
@@ -19,10 +21,13 @@ export default function PeoplePage() {
   const typed = useDeferredValue(q);
   const all = data?.items;
   const cols = columnsFor(useRoom(), 160, 12, 5);
+  const seed = useAiOrder();
   const items = useMemo(() => {
     const words = wordsOf(typed.toLowerCase());
-    return (all ?? []).filter((p) => PASS[only](p) && words.every((w) => [p.name, p.rank, p.center, ...p.titles].some((t) => t.toLowerCase().includes(w))));
-  }, [all, typed, only]);
+    const list = (all ?? []).filter((p) => PASS[only](p) && words.every((w) => [p.name, p.rank, p.center, ...p.titles].some((t) => t.toLowerCase().includes(w))));
+    // 「可以問 AI」也是問 AI 的名單：和聊天「AI」那一類同一種排法。
+    return only === "ask" ? aiOrder(list, seed) : list;
+  }, [all, typed, only, seed]);
   const chips = ([["ask", "可以問 AI"], ["mine", "我訂閱的"], ["near", "同中心"]] as const).flatMap(([key, label]) => {
     const count = all?.filter(PASS[key]).length;
     return count ? [{ key, label, count }] : [];
@@ -36,7 +41,7 @@ export default function PeoplePage() {
       top={
         <>
           <Field kind="search" value={q} onChange={setQ} placeholder="找名字、傳統職業、中心、獎銜" max={40} />
-          {chips.length ? <Chips scroll value={only} onChange={setOnly} options={[{ key: "all" as Only, label: "全部", count: all?.length }, ...chips]} /> : null}
+          {chips.length ? <Chips scroll value={only} onChange={(k) => (k === "ask" && only !== "ask" && reshuffle(), setOnly(k))} options={[{ key: "all" as Only, label: "全部", count: all?.length }, ...chips]} /> : null}
         </>
       }
     >
@@ -59,6 +64,7 @@ function Who({ p }: { p: FindPerson }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: sp(4) }}>
           {p.ask ? <Pill label="AI" tone="accent" icon="sparkles" /> : null}
           {p.followed ? <Pill label="已訂閱" /> : null}
+          {p.ask && p.pin ? <Pill tone="gold" icon="ph-push-pin-fill" label="已釘選" /> : null}
         </View>
       ) : null}
       {p.rank ? (

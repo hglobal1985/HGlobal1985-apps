@@ -21,6 +21,6 @@ export async function askTalks(c: Ctx, me: string): Promise<AskTalk[]> {
   const cards = await c.roster.cards([...seen.values()].map((x) => rosterId(x.who))).catch(() => new Map<string, Card>());
   return [...seen.values()].map(({ r, who }) => {
     const card = cards.get(rosterId(who));
-    return { id: who.id, face: { id: card?.id ?? who.id, name: nameFor(card ?? null, who), avatar: card?.avatar ?? null }, text: (r.state === "done" ? r.answer : r.question).replace(/\s+/g, " ").slice(0, 80), at: r.at };
+    return { id: who.id, face: { id: card?.id ?? who.id, name: nameFor(card ?? null, who), avatar: card?.avatar ?? null }, text: (r.state === "done" ? r.answer : r.question).replace(/\s+/g, " ").slice(0, 80), at: r.at, ...(card?.founder ? { first: true as const } : {}) };
   });
 }
