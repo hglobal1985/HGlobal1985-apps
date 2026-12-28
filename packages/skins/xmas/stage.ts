@@ -2,6 +2,7 @@
  * 「雪夜耶誕」在伺服器先畫的那一層：短影音舞台、其他頁的外框、先畫的首頁、訪客推薦加入會員頁（佈景第⑰⑳㉙樣）。
  * App 裡的長相在 app/，兩邊要一樣，換手時才不會跳。一般的顏色（主選單、底色、框線、主色…）由 ../vars.ts 換，這裡只放耶誕專屬的圖和背景。
  */
+import { sceneCss } from "../../kit/src/theme/cover-art.ts";
 import type { StageSkin } from "../stage.ts";
 import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK } from "./paint.ts";
 import { XMAS_HAT_ON } from "./moves.ts";
@@ -11,12 +12,6 @@ import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "./sky.ts";
 import { treeXmasSvg } from "./tree.ts";
 
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
-const art = (dark: boolean): string => {
-  const a = coverArt(dark);
-  const [src, size, at, how] = [a.backgroundImage.split(/,(?=url)/), a.backgroundSize.split(","), a.backgroundPosition.split(","), a.backgroundRepeat.split(",")];
-  return src.map((x, i) => `${x} ${at[i]}/${size[i]} ${how[i]}`).join(",");
-};
-
 export const STAGE: StageSkin = {
   files: { XTREE: treeXmasSvg(), SLEIGH, TOWN: TOWN(false), TOWNDARK: TOWN(true) },
   css: `
@@ -27,7 +22,7 @@ export const STAGE: StageSkin = {
 .s[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;border-right:0;background:${strip(SNOW, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}.s.d[data-skin=xmas] .nv{--ink:#fff;--ac:#fff;background:${strip(SNOW_DARK, "0 env(safe-area-inset-top,0px)")},${CANDY_EDGE} 100% 0/5px 100% no-repeat,var(--g)}
 ${XMAS_HAT_ON}
 [data-skin=xmas] .cd,[data-skin=xmas] .kc,[data-skin=xmas] .cr>a{border-radius:20px}
-[data-skin=xmas] .tc:before{content:"";position:absolute;inset:0;z-index:-1;background:${art(false)}}.d[data-skin=xmas] .tc:before{background:${art(true)}}[data-skin=xmas] .tc{z-index:0}
+[data-skin=xmas] .tc{--ta:${sceneCss(coverArt(false))}}.d[data-skin=xmas] .tc{--ta:${sceneCss(coverArt(true))}}
 [data-skin=xmas] .pg.gd{background:linear-gradient(#0B1B30,#1B4059 60%,#3A6E92)}[data-skin=xmas] .pg.gd>div{position:relative;z-index:1}[data-skin=xmas] .pg.gd a{border-radius:18px;background:#17324A;box-shadow:0 0 0 2px #ffffff2b}
 [data-skin=xmas] .pg.gd a>div{position:relative}[data-skin=xmas] .pg.gd a>div:after{content:"";position:absolute;left:0;right:0;top:0;height:9px;background:${strip(SNOW)}}
 [data-skin=xmas] .pg.gd a:nth-child(4n+1){box-shadow:0 0 0 2px #C8303B}[data-skin=xmas] .pg.gd a:nth-child(4n+2){box-shadow:0 0 0 2px #2F8A5B}[data-skin=xmas] .pg.gd a:nth-child(4n+3){box-shadow:0 0 0 2px #F5C842}[data-skin=xmas] .pg.gd a:nth-child(4n){box-shadow:0 0 0 2px #4A90C2}

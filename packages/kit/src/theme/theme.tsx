@@ -14,8 +14,8 @@ import { adminDark, ADMIN_FOLLOW, adminLight, type ChatPaint, dark, light, radiu
 export type Trims = {
   /** 提示畫面（還沒有東西、請先登入、升級中）的圓圈上面加的；size＝圓圈多大。 */
   spot: ComponentType<{ size: number }>;
-  /** 沒有封面的文字封面：在底色上面、課名下面。 */
-  cover: ComponentType;
+  /** 沒有封面時的風景：在底色上面、名稱下面；沒畫就是校園的山坡和小樹。 */
+  cover?: ComponentType;
   /** 成就、排行榜、邀請頁最上面的背景。 */
   crown: ComponentType;
   /** 聊天室的顏色和背景。 */

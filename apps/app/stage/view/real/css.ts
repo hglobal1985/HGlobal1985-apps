@@ -2,6 +2,8 @@
  * 先畫的真內容的樣式。數字全部照 packages/kit 的元件；--tx 字、--ui 按鈕圖示、--sp 間距的放大倍數由 run/head.ts 決定，
  * 深色（.d）、橫的（.w）、簡單畫面（.e）也是，所以伺服器不用知道是誰的手機。顏色用 packages/skins/vars.ts 的變數，不寫色碼。
  */
+import { CAMPUS_ART, COVER_SHADOW, sceneCss } from "../../../../../packages/kit/src/theme/cover-art.ts";
+
 const T = (n: number, line: number, weight = 400) => `font-size:calc(${n}px*var(--tx,1));line-height:calc(${line}px*var(--tx,1));font-weight:${weight}`;
 const S = (n: number) => `calc(${n}px*var(--sp,1))`;
 const U = (n: number) => `calc(${n}px*var(--ui,1))`;
@@ -25,7 +27,7 @@ export const REAL_CSS = `
 .rg{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:calc(var(--z)*1px*var(--ui,1));height:calc(var(--z)*1px*var(--ui,1))}.rg>svg:first-child{position:absolute;inset:0;width:100%;height:100%}
 .cv{position:relative;container-type:inline-size;aspect-ratio:16/9;overflow:hidden;background:var(--sm)}.cv>img,.pi>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rc{position:absolute;left:50%;top:50%;min-width:100%;min-height:100%;aspect-ratio:16/9;transform:translate(-50%,-50%);overflow:hidden}
-.tc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;background:var(--a,var(--ca));color:var(--b,var(--cb));font-weight:700;font-size:calc(var(--z)*1px*var(--ui,1));font-size:calc(var(--z)*1cqw);line-height:1.25}.d .tc{background:var(--c,var(--ca));color:var(--e,var(--cb))}
+.tc{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;--ta:${sceneCss(CAMPUS_ART)};background:var(--ta),var(--g);color:#fff;text-shadow:${COVER_SHADOW};text-wrap:balance;font-weight:700;font-size:calc(var(--z)*1px*var(--ui,1));font-size:calc(var(--z)*1cqw);line-height:1.25}
 .wh{position:absolute;top:0;right:0;padding:4px 10px;border-radius:0 0 0 10px;background:var(--rd);color:#fff;font-size:13px;line-height:18px}.wh.sm{padding:2px 7px;font-size:12px;line-height:16px}.wh.ov{background:rgba(0,0,0,.6)}
 .dk{position:absolute;right:6px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.66);color:#fff;font-size:12px;line-height:16px}
 .lk{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;background:rgba(0,0,0,.56);color:#fff;text-align:center}

@@ -11,7 +11,7 @@ import { SkinPart } from "@kit/skin";
 import { createStore } from "@kit/store";
 import { through, useTheme } from "@kit/theme";
 import { video } from "@kit/theme/tokens.ts";
-import { Button, Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { Button, Icon, IconButton, Img, Press, Text, TextCover } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { goEdit } from "../course/edit.ts";
 import { canHear, listenTo } from "../listen/start.ts";
@@ -151,7 +151,7 @@ export function Cover({ track }: { track: Track }) {
   return (
     <View style={[FILL, { backgroundColor: "black", overflow: "hidden", pointerEvents: "none" }]}>
       <Blur src={src} />
-      <Img src={src} fill fit="contain" w={960} clear eager />
+      <Img src={src} fill fit="contain" w={960} clear eager fallback={<TextCover title="" w={390} h={220} />} />
     </View>
   );
 }

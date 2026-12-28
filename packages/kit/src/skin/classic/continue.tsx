@@ -6,6 +6,7 @@ import { useTheme } from "../../theme/theme.tsx";
 import { Card } from "../../ui/card.tsx";
 import { Icon } from "../../ui/icon";
 import { Img } from "../../ui/img";
+import { TextCover } from "../../ui/text-cover.tsx";
 import { ProgressRing } from "../../ui/progress.tsx";
 import { Text } from "../../ui/text.tsx";
 import type { ContinueProps } from "../types.ts";
@@ -21,7 +22,7 @@ export function ContinueView({ title, sub, cover, progress, href, onPlay, ring, 
   return (
     <Card bare href={onPlay ? undefined : href} onPress={onPlay} label={`繼續看，${title}`}>
       <View style={row ? { flexDirection: "row" } : null}>
-        <Img src={cover} w={Math.min(width, 640)} ratio={16 / 9} eager style={row ? { width: "44%" } : null}>
+        <Img src={cover} w={Math.min(width, 640)} ratio={16 / 9} eager fallback={<TextCover title="" w={Math.min(width, 640)} h={200} />} style={row ? { width: "44%" } : null}>
           <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}>
             {ring}
             <View style={{ borderRadius: 999, backgroundColor: c.surface, padding: 3, boxShadow: "0px 2px 10px rgba(0,0,0,0.35)" }}>

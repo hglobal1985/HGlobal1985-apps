@@ -89,6 +89,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     <PlayerSlot
       course={card.id}
       title={now?.title ?? card.title}
+      name={card.title}
       up={page.up}
       edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
       pic={now?.pic ?? card.pic}

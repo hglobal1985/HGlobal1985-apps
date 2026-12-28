@@ -10,5 +10,5 @@ export function autoTrims(x: SkinColors): Trims {
   function Crown() {
     return <View aria-hidden style={[{ position: "absolute", top: 0, left: 0, right: 0, height: 230, pointerEvents: "none" }, sky(useTheme().dark) as object]} />;
   }
-  return { spot: none, cover: none, crown: Crown, chat: { back: none, light: { ...chatLight, back: x.plain.line, side: x.plain.ink }, dark: { ...chatDark, back: x.dark.background } } };
+  return { spot: none, crown: Crown, chat: { back: none, light: { ...chatLight, back: x.plain.line, side: x.plain.ink }, dark: { ...chatDark, back: x.dark.background } } };
 }

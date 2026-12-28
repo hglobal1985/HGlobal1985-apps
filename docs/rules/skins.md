@@ -33,7 +33,7 @@
 - **只填主色**：`packages/skins/<代號>/colors.ts` 寫 `dye({ main: { light, dark } })`，按鈕、按下、淡底、連結、標題、框線、文字封面、進度條的軌、主選單、天空和山坡，全部由 `packages/skins/palette.ts` 算出來。覺得哪一個不夠漂亮，再單獨寫那一個蓋過去，字會照新的底色重新算。
 - **看不看得清楚是算出來的，不用靠眼睛**：一般的字和底至少 4.5、按鈕和圖示至少 3，淺色、深色、管理中心都算。黃、天藍、粉紅、深紫、橘、紅、黑、白十二種主色都試過（`packages/skins/tests/palette.test.ts`）。
 - **每一個地方拿同一份**：App 用 `useTheme()` 的 `c.…`；短影音舞台、先畫的外框用 `var(--…)`（名字對照在 `packages/skins/vars.ts`）；登入頁、升級中、信件、LINE 卡片用那一款的 `plain`。加新的元件只要用這些名字，換佈景就會自己跟著換。
-- **標題和重點用 `c.heading`、`tint="main"`**；填滿的按鈕 `c.accent`；連結、圖示 `c.accentText`；淡底 `c.accentSoft`；沒有圖的文字封面 `c.cover`、`c.coverInk`。
+- **標題和重點用 `c.heading`、`tint="main"`**；填滿的按鈕 `c.accent`；連結、圖示 `c.accentText`；淡底 `c.accentSoft`；沒有圖的課程、清單用佈景的風景加上名稱（`packages/kit/src/ui/text-cover.tsx`，風景是第 31 樣：`look.trim.cover`，伺服器先畫的在那一款 `stage.ts` 的 `--ta`；沒畫就是校園）。
 - **看到顏色就知道意思的不換**：成功和正常是綠的（`c.success`，不可以借用主色）、提醒是橘的、危險是紅的、進度和獎勵是金黃的。
 - **固定不換的**：LINE、Apple、Google 的按鈕、聊天自己的綠泡泡、找課和管理中心靠顏色認地方的分區色（`tints`）、疊在影片上的東西、獎銜徽章、標誌、小樹和花園這些圖。
 - **主色是紅的那一款**（例如耶誕）：刪除、登出這種危險的按鈕自動改成「白底、紅框、驚嘆號」，和填滿的主要按鈕一眼分得出來，不是只靠顏色（`palette.ts` 的 `reddish`、`look.alarm`）。

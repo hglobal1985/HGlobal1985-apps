@@ -1,22 +1,10 @@
-/** 「雪夜耶誕」的小裝飾：文字封面、頁首、聊天室的背景。App（app/trims.tsx）和伺服器先畫的（stage.ts）共用。 */
-import { XMAS_WOODS } from "./pics.ts";
-import { SNOW, SNOW_DARK } from "./paint.ts";
+/** 「雪夜耶誕」的小裝飾：沒有封面時的圖、頁首、聊天室的背景。App（app/trims.tsx）和伺服器先畫的（stage.ts）共用。 */
+import { type SceneArt, sceneArt } from "../../kit/src/theme/cover-art.ts";
+import { CARD_TOWN, XMAS_WOODS } from "./pics.ts";
 
 const uri = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-const arm = '<path d="M0 0V-46M0-30l-13-12M0-30l13-12M0-16l-9-8M0-16l9-8"/>';
-/** 一片很淡的大雪花，墊在課名後面。 */
-const big = (ink: string): string =>
-  uri(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g transform="translate(50 50)" stroke="${ink}" stroke-width="5" stroke-linecap="round" fill="none">${[0, 60, 120, 180, 240, 300].map((d) => `<g transform="rotate(${d})">${arm}</g>`).join("")}</g></svg>`);
-/** 沒有封面的那張文字封面：上緣積雪、兩個角落各一片大雪花。全部是背景圖，一列幾十張也不會慢。 */
-export const coverArt = (dark: boolean) => {
-  const [snow, flake] = dark ? [SNOW_DARK, big("rgba(255,255,255,.13)")] : [SNOW, big("rgba(255,255,255,.62)")];
-  return {
-    backgroundImage: `url("${snow.src}"),${flake},${flake}`,
-    backgroundRepeat: "repeat-x,no-repeat,no-repeat",
-    backgroundSize: `${snow.w}px ${snow.h}px,auto 78%,auto 46%`,
-    backgroundPosition: "0 0,-9% 128%,106% 22%",
-  };
-};
+/** 沒有封面時的那張：紅色夜空下的小鎮，和個人資料卡同一張（底色是 navBar）。 */
+export const coverArt = (dark: boolean): SceneArt => sceneArt(CARD_TOWN(dark));
 /** 成就、排行榜、邀請頁最上面的天空：往下淡掉，字一樣看得清楚。 */
 export const crownSky = (dark: boolean): string => (dark ? "linear-gradient(#1B4059,#12283B 55%,#0D141C00)" : "linear-gradient(#BBD9EE,#DDEBF5 55%,#F2F6FA00)");
 /** 聊天室：下雪的傍晚。對方的名字、時間直接寫在上面，所以顏色要夠淡（深色模式要夠深）。 */
