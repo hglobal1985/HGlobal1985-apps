@@ -18,7 +18,7 @@ function avatar(r: Reel): string {
   const src = url(r.owner.image);
   return `<span class="av">${src ? `<img src="${esc(src)}" alt="" decoding="async">` : esc([...r.owner.name.trim()][0] ?? "寰")}</span>`;
 }
-/** 直式影片縮小以後的樣子：工具列最上面的小頭像（按了資訊回來）＋加號（按了直接訂閱；訂閱過的沒有加號）。平常藏著，run/tuck.ts 決定什麼時候換。 */
+/** 縮小以後的樣子：工具列最上面的小頭像（按了資訊回來）＋加號（按了直接訂閱；訂閱過的沒有加號）。平常藏著，run/tuck.ts 決定什麼時候換。 */
 const small = (r: Reel): string => `<div class="me"><button type="button" data-a="info" aria-label="${esc(`看這支影片的資訊：${r.owner.name}`)}">${avatar(r)}</button><button type="button" class="ad${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}"></button></div>`;
 /** 誰說讚：最多三個小頭像疊在一起。 */
 export function likersHtml(r: Reel): string {

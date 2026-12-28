@@ -46,6 +46,8 @@ export type PassProps = {
   kindLabel: string;
   /** 條碼內容；null＝還沒拿到。 */
   code: string | null;
+  /** 會員自己上傳的條碼原圖；有給就放它，不畫 code。 */
+  photo?: string | null;
   /** 還沒有條碼時，放在條碼那一格的東西（請他上傳 Am-Card 的截圖）。 */
   ask?: ReactNode;
   /** 條碼下面印的字（會員編號）。 */

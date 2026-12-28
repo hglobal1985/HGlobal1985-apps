@@ -161,10 +161,10 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .sd .me .ad{width:22px;height:22px;left:17px;top:33px;border-radius:50%;background:linear-gradient(#1F1A00,#1F1A00) 50%/11px 2.5px no-repeat,linear-gradient(#1F1A00,#1F1A00) 50%/2.5px 11px no-repeat,#F5C842;transition:opacity .25s,transform .25s,visibility .25s}
 .ad:after{content:"";position:absolute;inset:-5px -14px -9px}
 .sd .me .ad.on{background:#F5C842;opacity:0;visibility:hidden;transform:scale(.3);transition-delay:.9s}.ad.on:before{content:"";position:absolute;left:7.5px;top:3.5px;width:7px;height:12px;border:solid #1F1A00;border-width:0 2.5px 2.5px 0;box-sizing:border-box;transform:rotate(42deg)}
-html:not(.w) .v .me{display:block}html:not(.w) .v .vl{background:linear-gradient(#0008,#0002 18%,#0000 48%)}
+html:not(.w) .me{display:block}html:not(.w) .v .vl{background:linear-gradient(#0008,#0002 18%,#0000 48%)}
 html:not(.w) .v .vl:after{content:"";position:absolute;inset:48% 0 0;background:linear-gradient(#0000,#0008 62%,#000b);transition:opacity .3s}
-html:not(.w) .v .tx{transform-origin:calc(100% + 44px) calc(100% - 326px);transition:opacity .3s,transform .35s cubic-bezier(.4,0,.2,1),visibility .3s}
-html:not(.w) .v.mn .tx{opacity:0;visibility:hidden;transform:scale(.12)}html:not(.w) .v.mn .vl:after{opacity:.25}html:not(.w) .v.mn .me{opacity:1;visibility:visible;transform:none}
+html:not(.w) .tx{transform-origin:calc(100% + 44px) calc(100% - 326px);transition:opacity .3s,transform .35s cubic-bezier(.4,0,.2,1),visibility .3s}
+html:not(.w) .mn .tx{opacity:0;visibility:hidden;transform:scale(.12)}html:not(.w) .v.mn .vl:after{opacity:.25}html:not(.w) .mn .me{opacity:1;visibility:visible;transform:none}
 .mi{position:absolute;z-index:9;width:0;height:0}
 .mi button{position:absolute;text-shadow:0 1px 3px #000}
 .mi .vo{right:8px;bottom:8px;width:36px;height:36px;padding:9px;border-radius:50%;background:#000a}
@@ -184,7 +184,7 @@ html:not(.w) .v.mn .tx{opacity:0;visibility:hidden;transform:scale(.12)}html:not
 @media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
 .e .ti br,.e .ti span,.e .lk,.e .gu [data-a=save]{display:none!important}
 .s .sg{--sw:232px;--lf:232px;--nav:0px;--hb:0px;--rt:0px}.s .hd{display:none}.s .tr{top:6px}.sg.up{--sw:0px;--nav:0px}
-@media(prefers-reduced-motion:reduce){.dk.go,html:not(.w) .v .tx,.me{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
+@media(prefers-reduced-motion:reduce){.dk.go,html:not(.w) .tx,.me{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
 `;
 
 /** 橫著拿手機、平板橫放、電腦：左邊影片，右邊一整欄放文字和按鈕（html.w 由開頭的小程式決定，不是直接比寬高：鍵盤打開時會騙人）。 */

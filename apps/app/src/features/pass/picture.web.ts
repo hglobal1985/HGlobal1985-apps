@@ -10,8 +10,8 @@ const FONT = (px: number, bold = false): string => `${bold ? 700 : 400} ${px}px 
 export async function passPicture(p: PassFace): Promise<boolean> {
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const g = canvas.getContext("2d");
-  if (!g || !p.code) return false;
-  const [qr, photo] = await Promise.all([import("qrcode-generator").then((m) => m.default), p.avatar ? load(p.avatar) : null]);
+  if (!g || !(p.code || p.photo)) return false;
+  const [qr, photo, own] = await Promise.all([import("qrcode-generator").then((m) => m.default), p.avatar ? load(p.avatar) : null, p.photo ? load(p.photo) : null]);
   g.fillStyle = paper.surface;
   g.fillRect(0, 0, W, H);
   g.fillStyle = paper.navBar;
@@ -27,7 +27,13 @@ export async function passPicture(p: PassFace): Promise<boolean> {
   line(g, p.name, 330, 270, FONT(76, true), paper.text, W - 390);
   line(g, p.rankName ?? "", 330, 350, FONT(44, true), paper.accentText, W - 390);
   line(g, [p.system, p.center].filter(Boolean).join("・"), 330, 412, FONT(38), paper.textMuted, W - 390);
-  code(g, qr, p.code);
+  if (own) {
+    // 自己上傳的原圖：照比例放進 720 見方，不重畫
+    const k = 720 / Math.max(own.naturalWidth, own.naturalHeight);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(own, (W - own.naturalWidth * k) / 2, 530 + (720 - own.naturalHeight * k) / 2, own.naturalWidth * k, own.naturalHeight * k);
+  } else if (p.code) code(g, qr, p.code);
+  else return false;
   g.textAlign = "center";
   if (p.no) line(g, p.no, W / 2, 1330, FONT(56, true), paper.text, W - 120);
   line(g, p.tip, W / 2, 1420, FONT(34), paper.textMuted, W - 120);

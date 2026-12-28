@@ -3,6 +3,8 @@ import type { ReelFeed, ReelMe, ReelStage } from "../../../../packages/shared/sr
 import { later } from "./env.ts";
 
 export type StageBoot = {
+  /** 一開始就想要聲音：只有順不順的考試（stage/smooth）用，正式站一律先靜音。 */
+  loud?: true;
   /** 版本（git 編號）。 */
   v: string;
   /** 第一批短影音；null＝自己去抓。 */

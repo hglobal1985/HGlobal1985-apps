@@ -50,6 +50,11 @@ export async function open(path = "/", o = {}) {
       await wait(ms);
       await send("touchEnd");
     },
+    /** 按右上角的喇叭打開聲音（每一次進來都先是靜音）。 */
+    async loud() {
+      const b = await p.locator(".tp .vo").boundingBox();
+      await p.tap(b.x + b.width / 2, b.y + b.height / 2);
+    },
     st: () => p.evaluate(() => { const s = window.__stage.state(); const v = document.querySelector(".pl.cu video"); return { i: s.index, id: s.reel?.id ?? null, tab: s.tab, muted: s.muted, playing: s.playing, sec: v?.currentTime, rate: v?.playbackRate, paused: v?.paused, note: document.querySelector(".ms").textContent }; }),
     until: (f, ms = 6000, arg = null) => p.waitForFunction(f, arg, { timeout: ms, polling: 30 }).then(() => true, () => false),
     playing: (ms) => p.waitForFunction(() => window.__stage?.state().playing, null, { timeout: ms ?? 6000, polling: 30 }).then(() => true, () => false),

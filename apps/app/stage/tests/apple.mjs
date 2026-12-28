@@ -93,8 +93,8 @@ const who = async (p) => p.evaluate(() => window.__stage.state().reel.source.id)
 export async function appleChecks() {
   await check("蘋果的 YouTube：點一次以後都用滑的，每一支都有聲音", async (ok) => {
     const p = await apple({});
-    ok(await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音")), "沒有請他點");
-    await p.tap();
+    ok(await p.playing(), "沒有自己播");
+    await p.loud();
     await wait(400);
     for (const way of [1, 1, 1, 1, -1, -1]) {
       await p.swipe(way > 0 ? {} : { from: 250, to: 650 });
@@ -105,8 +105,8 @@ export async function appleChecks() {
   });
   await check("蘋果的 YouTube：左右滑換分類，換過去、換回來都有聲音", async (ok) => {
     const p = await apple({});
-    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
-    await p.tap();
+    await p.playing();
+    await p.loud();
     await wait(400);
     await p.swipe();
     ok(await runs(p, 1500), "第 2 支沒動");
@@ -125,8 +125,8 @@ export async function appleChecks() {
   for (const what of ["不來", "卡死"])
     await check(`蘋果的 YouTube：${what === "不來" ? "影片的資料一直不來" : "說在播卻卡死"}，自己救回來，之後還是有聲音`, async (ok) => {
       const p = await apple({ [await nth(3)]: what });
-      await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
-      await p.tap();
+      await p.playing();
+      await p.loud();
       await wait(300);
       for (const n of [2, 3, 4]) {
         await p.swipe();
@@ -138,8 +138,8 @@ export async function appleChecks() {
     });
   await check("蘋果的 YouTube：每一支都要找快三秒，連續快滑不會支支都等", async (ok) => {
     const p = await apple({}, 2700);
-    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
-    await p.tap();
+    await p.playing();
+    await p.loud();
     await wait(1000);
     // 比他滑的還慢，總有一支要等；但是不可以從那一支開始，後面每一支都要等。
     for (let n = 2, late = 0; n < 9; n++) {
@@ -155,7 +155,7 @@ export async function appleChecks() {
   await check("蘋果的 YouTube：平常從中間播；滑到了卻還沒好，才改播開頭那一段，滑回來還是同一段", async (ok) => {
     const p = await apple({}, 2700, true);
     ok(await runs(p, 6000), "第一支沒動");
-    await p.tap();
+    await p.loud();
     await wait(3500);
     const at = async () => p.evaluate(() => window.__stage.state().reel.start);
     await p.swipe();
@@ -181,7 +181,7 @@ export async function appleChecks() {
     for (const n of [3, 5, 6]) slow[await nth(n)] = 9000;
     const p = await apple(slow);
     ok(await runs(p, 5000), "第一支沒動");
-    await p.tap(); // 他一看到在動就點了，不等請他點的字
+    await p.loud(); // 他一看到在動就按了
     const seen = [(await p.st()).id];
     for (let n = 2; n < 8; n++) {
       await p.swipe();
@@ -202,8 +202,8 @@ export async function appleChecks() {
     ok(ms && ms < 3500, `打開等了 ${ms || "超過 9000"} 毫秒`);
     ok((await who(p)) !== id, "還是在等第一支");
     ok((await p.st()).i === 0, "頁碼跑掉了");
-    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
-    await p.tap();
+    await p.playing();
+    await p.loud();
     await wait(300);
     const seen = [await who(p)];
     for (let n = 2; n < 6; n++) {
@@ -218,8 +218,8 @@ export async function appleChecks() {
   await check("蘋果的 YouTube：下一支找很久就往後排，往回滑順序不變", async (ok) => {
     const [a, b] = [await nth(1), await nth(3)];
     const p = await apple({ [b]: 6000 });
-    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
-    await p.tap();
+    await p.playing();
+    await p.loud();
     await wait(300);
     const seen = [await who(p)];
     for (let n = 2; n < 7; n++) {

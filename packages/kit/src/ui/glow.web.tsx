@@ -10,3 +10,5 @@ export function Glow() {
   const [ok, setOk] = useState(true);
   return ok ? <img aria-hidden alt="" src={WHITE} onError={() => setOk(false)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", borderRadius: 14 }} /> : null;
 }
+/** 網頁不能動手機的亮度。 */
+export const useBright = (): void => undefined;
