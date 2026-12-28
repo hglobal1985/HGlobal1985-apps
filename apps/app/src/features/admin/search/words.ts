@@ -91,6 +91,4 @@ export const GROUPS: KnobGroup[] = [
 /** 這一項和建議值不一樣。 */
 export const moved = (v: SearchSetting, x: Knob): boolean => v[x.k] !== BEST[x.k];
 export const saySame = (x: Knob): string => (isNum(x) ? `建議 ${BEST[x.k]}${x.unit ?? ""}` : `建議${BEST[x.k] ? "打開" : "關掉"}`);
-/** 全部改回建議值；一鍵標籤是自己選的字，不動。 */
-export const allBest = (v: SearchSetting): SearchSetting => ({ ...BEST, tags: v.tags });
 export const isBest = (v: SearchSetting): boolean => GROUPS.every((g) => g.list.every((x) => !moved(v, x))) && JSON.stringify(v.near) === JSON.stringify(BEST.near);

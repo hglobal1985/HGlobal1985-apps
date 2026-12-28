@@ -1,5 +1,5 @@
 /**
- * 找課：上面一個框找全站（左邊外面是「依類別」、右邊外面是「幫我挑一個」），框下面一列大家常找的字；再下面左邊是分區、右邊一條。網址 ?q= 可以分享；?in=series:編號 在原地打開那一格；?head= 跳到那一區；
+ * 找課：上面一個框找全站（左邊外面是「依類別」、右邊外面是「幫我挑一個」）；下面左邊是分區、右邊一條。網址 ?q= 可以分享；?in=series:編號 在原地打開那一格；?head= 跳到那一區；
  * ?by=&value= 依類別，或一整區的「全部」；?tab=people 寰宇明星的全部。
  */
 import { useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
@@ -14,7 +14,6 @@ import { type FindPage as Page, isPickBy } from "@shared/walk/find.ts";
 import type { SearchPage } from "@shared/walk/search.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
-import { HotRow } from "./hot.tsx";
 import { headOf } from "./looks.ts";
 import { keepTyped, lastTyped, type Opened, typed } from "./memory.ts";
 import { Menu } from "./menu.tsx";
@@ -119,7 +118,6 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
       title="找課"
       width="wide"
       top={
-        <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: -8, marginRight: -8 }}>
             <IconButton fixed={!large} icon="ph-funnel-fill" label="依類別" size={26} color={c.accentText} onPress={openPick} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -127,8 +125,6 @@ function Find({ q, type, opened, onShut, hand }: { q: string; type: (v: string) 
             </View>
             <IconButton fixed={!large} icon="ph-gift-fill" label="幫我挑一個" size={26} color={c.accentText} onPress={draw} />
           </View>
-          <HotRow tags={data?.tags ?? null} now={slow} onWord={type} />
-        </>
       }
     >
       <Menu page={page} q={slow} found={found} opened={opened} onShut={onShut} jump={headOf(head)} onJumped={jumped} onWord={type} typing={asking} hand={hand} />

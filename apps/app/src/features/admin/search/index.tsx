@@ -1,4 +1,4 @@
-/** 搜尋：試找一次、大家在找什麼、關聯詞、一鍵標籤，和每一個門檻。門檻改了先試，滿意再發布。 */
+/** 搜尋：試找一次、大家在找什麼、關聯詞，和每一個門檻。門檻改了先試，滿意再發布。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Button, Fold, FormBlock, Pill, Press, Stepper, SwitchRow, Text } from "@kit/ui";
@@ -7,9 +7,8 @@ import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 import { Asked } from "./asked.tsx";
 import { Groups } from "./groups.tsx";
-import { Tags } from "./tags.tsx";
 import { TryBox } from "./try-box.tsx";
-import { allBest, BEST, GROUPS, isBest, isNum, type Knob, moved, NEAR_NOTE, rangeOf, saySame } from "./words.ts";
+import { BEST, GROUPS, isBest, isNum, type Knob, moved, NEAR_NOTE, rangeOf, saySame } from "./words.ts";
 
 type Set = (patch: Partial<SearchSetting>) => void;
 
@@ -23,7 +22,6 @@ export default function SearchSettings() {
               <TryBox set={v} />
               <Asked />
               <Groups />
-              <Tags tags={v.tags} onChange={(tags) => set({ tags })} />
             </>
           }
           right={
@@ -39,7 +37,7 @@ export default function SearchSettings() {
                   </FormBlock>
                 );
               })}
-              <Button fullWidth variant="secondary" icon="refresh" label="門檻全部改回建議值" disabled={isBest(v)} onPress={() => set(allBest(v))} />
+              <Button fullWidth variant="secondary" icon="refresh" label="門檻全部改回建議值" disabled={isBest(v)} onPress={() => set(BEST)} />
             </>
           }
         />

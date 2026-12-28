@@ -12,7 +12,7 @@ import { navHtml } from "./stage.ts";
 import { esc } from "./text.ts";
 
 /**
- * 骨架的樣子：home 首頁（樹＋小卡）、find 找課（搜尋列、大家常找，下面左邊分區、右邊一排排封面）、cards 圖片卡（系列、中心）、list 一列一列、
+ * 骨架的樣子：home 首頁（樹＋小卡）、find 找課（搜尋列，下面左邊分區、右邊一排排封面）、cards 圖片卡（系列、中心）、list 一列一列、
  * play 課程頁（沒有工具列，最上面是黑底的影片格）、course 食譜（工具列下面一張大圖）、
  * chat 對話清單、me 個人頁、text 文字頁（設定、條款）、none 只有底色。
  */
@@ -39,7 +39,7 @@ const under = () => `<div class="kp0">${k("86%", 22)}${k("52%", 15)}</div><div c
 const SKELETONS: Record<Skeleton, () => string> = {
   home: () => `<div class="kc">${k("100%", 210, 16)}</div><div class="kc kp">${k("38%", 18)}${times(3, k("100%", 44, 12))}</div><div class="kg4">${times(4, k("100%", 74, 14))}</div>`,
   // 高度、左右兩欄都和 App 畫的一樣（features/find/page.tsx、menu-shape.ts），換手時不會跳。
-  find: () => `<div class="fb"><div><b>${k("24px", 24, 6)}</b><p></p><b>${k("24px", 24, 6)}</b></div><div class="fh">${["68px", "84px", "60px", "96px", "72px", "88px"].map((w) => k(w, 34, 17)).join("")}</div></div>${times(8, `<div class="fz"><b>${k("30px", 30, 9)}${k("66%", 12, 6)}</b><div>${times(12, k("", 0, 10))}</div></div>`)}`,
+  find: () => `<div class="fb"><div><b>${k("24px", 24, 6)}</b><p></p><b>${k("24px", 24, 6)}</b></div></div>${times(8, `<div class="fz"><b>${k("30px", 30, 9)}${k("66%", 12, 6)}</b><div>${times(12, k("", 0, 10))}</div></div>`)}`,
   cards: () => `${k("100%", 50, 12)}<div class="kh">${times(4, k("23%", 36, 18))}</div><div class="kg3">${times(3, k("100%", 76, 14))}</div>${times(7, k("100%", 50, 8))}`,
   list: () => `<div class="kc kp">${times(8, row(k("96px", 54, 9)))}</div>`,
   play: under,
@@ -88,7 +88,6 @@ export const FRAME_CSS = `
 .kg{display:grid;gap:14px}.kg4,.kg3{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.kg3{grid-template-columns:repeat(3,1fr)}.kh{display:flex;justify-content:space-between}
 .sk.fd{max-width:none;height:100%;padding:0;gap:0}
 .fb{flex:none;position:relative;z-index:1;background:var(--sf);padding:calc(8px*var(--sp,1)) var(--fg,16px);box-shadow:0 1px 0 #2323231a,0 3px 10px #2323230d}.fb>div{display:flex;align-items:center;gap:2px;margin:0 -8px;overflow:hidden}.fb b{flex:none;width:calc(48px*var(--ui,1));display:flex;justify-content:center}.fb p{flex:1;height:calc(48px*var(--ui,1) + 4px);margin:0;border:2px solid var(--ac);border-radius:14px}
-.fb .fh{gap:calc(7px*var(--sp,1));height:calc(max(48px,46px*var(--ui,1)) - 12px*var(--sp,1));margin:calc(8px*var(--sp,1)) calc(-1*var(--fg,16px)) 0 0}.fb .fh i{height:calc(34px*var(--ui,1))!important}
 .fz{flex:0 1 104px;min-height:min(52px,calc(27px + 18.2px*var(--tx,1)));display:flex}.fz b{flex:none;width:clamp(72px,calc(73px*var(--tx,1) + 10px),max(76px,23.5vw));background:var(--kb);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}.fz b i{background:var(--bg)}
 .fz>div{flex:1;min-width:0;display:flex;align-items:center;gap:5px;padding:0 6px;overflow:hidden}.fz>div i{flex:0 0 calc((100% - 10px)/3);height:calc(100% - 5px)!important}
 .sk .kv{width:auto;aspect-ratio:16/9;margin:-14px calc(-16px*var(--sp,1)) 0}

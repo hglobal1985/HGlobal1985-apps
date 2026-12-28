@@ -1,7 +1,7 @@
 /**
  * 頭像輪播（杜杜龍 2026-12-18 永久）：有好幾張人物照的人，全站的頭像都每秒換一張，順序隨機、每張都輪得到。
  * Avatar 照舊只畫第一張；這裡等手機有空才載入，把下一張疊在看得到的頭像上，清單不用重畫。
- * 省流量省電：只換看得到的；滑動中、切到背景就停；下一張先下載好才換，壞掉的跳過；開了「減少動態效果」就不換。
+ * 省流量省電：只換看得到的；放在 data-still 裡面的不換（找課總覽那一排）；滑動中、切到背景就停；下一張先下載好才換，壞掉的跳過；開了「減少動態效果」就不換。
  */
 import { useEffect } from "react";
 import { useApi } from "@kit/data";
@@ -78,7 +78,7 @@ function turn(groups: ReadonlyMap<string, readonly string[]>): () => void {
   /** 每秒找一次新出現的頭像；不在畫面上的收掉。 */
   const find = () => {
     for (const s of spins.values()) if (!s.el.isConnected) drop(s);
-    for (const el of document.querySelectorAll<HTMLImageElement>('img[data-img="face"]')) {
+    for (const el of document.querySelectorAll<HTMLImageElement>('img[data-img="face"]:not([data-still] *)')) {
       const box = el.parentElement;
       const group = box && !spins.has(box) ? groups.get(keyOf(el.src)) : undefined;
       if (!box || !group || group.length < 2) continue;
