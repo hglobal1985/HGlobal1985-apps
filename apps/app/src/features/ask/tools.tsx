@@ -30,7 +30,7 @@ export function AnswerTools({ at, row, board, here }: Props) {
   const mine = (act: () => void) => () => (state === "member" ? act() : askLogin("登入以後就可以用", "收藏、說有沒有幫助，都會記在你的帳號裡。"));
   const link = at.kind === "person" ? askRoom(at.id, true) : row.cites[0]?.path;
   return (
-    <View style={{ gap: sp(8), alignSelf: "stretch" }}>
+    <View style={{ gap: sp(6), alignSelf: "stretch" }}>
       {add ? (
         <View style={{ borderRadius: 12, borderWidth: 1, borderColor: c.gold, backgroundColor: c.surface, padding: sp(12), gap: 2 }}>
           <Text variant="callout" bold tone="accent">
@@ -40,7 +40,7 @@ export function AnswerTools({ at, row, board, here }: Props) {
         </View>
       ) : null}
       {full ? (
-        <Press label={`看完整課程：${full.title}`} squeeze="row" onPress={() => close(() => go(full.path))} style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 44 }}>
+        <Press label={`看完整課程：${full.title}`} squeeze="row" onPress={() => close(() => go(full.path))} style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 34 }} hitSlop={5}>
           <Icon name="play-circle-outline" size={22} color={c.accent} />
           <Text variant="callout" bold tone="accent" lines={2} style={{ flex: 1 }}>
             {`看完整課程：${full.title}`}
@@ -49,11 +49,11 @@ export function AnswerTools({ at, row, board, here }: Props) {
         </Press>
       ) : null}
       {row.fixed ? null : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-          {t.listen ? <Key icon={reading ? "stop" : "volume-high-outline"} label={reading ? "停止" : "聽回答"} on={reading} off={!canRead()} onPress={() => (!canRead() ? flashText("這支手機不能唸出來", "plain") : reading ? stopReading() : readAloud(row.id, row.answer))} /> : null}
-          {t.keep ? <Key icon={row.kept ? "heart" : "heart-outline"} label={row.kept ? "已收藏" : "收藏"} on={!!row.kept} onPress={mine(() => void keepRow(at, row))} /> : null}
-          {t.keep && link ? <Key icon={shareIcon()} label="分享" onPress={() => void shareLink({ title: row.question, url: link, text: `${row.question}\n\n${row.answer}\n\n（AI 整理的${name ? `，不是${name}本人回覆` : ""}）` })} /> : null}
-          {t.addon && at.kind === "person" && board.own && bank ? <Key icon="create-outline" label={add ? "改補充" : "補充一句"} onPress={() => setEdit(true)} /> : null}
+        <View style={{ flexDirection: "row", alignSelf: "stretch", gap: sp(6) }}>
+          {t.listen ? <Key stack icon={reading ? "stop" : "volume-high-outline"} label={reading ? "停止" : "聽回答"} on={reading} off={!canRead()} onPress={() => (!canRead() ? flashText("這支手機不能唸出來", "plain") : reading ? stopReading() : readAloud(row.id, row.answer))} /> : null}
+          {t.keep ? <Key stack icon={row.kept ? "heart" : "heart-outline"} label={row.kept ? "已收藏" : "收藏"} on={!!row.kept} onPress={mine(() => void keepRow(at, row))} /> : null}
+          {t.keep && link ? <Key stack icon={shareIcon()} label="分享" onPress={() => void shareLink({ title: row.question, url: link, text: `${row.question}\n\n${row.answer}\n\n（AI 整理的${name ? `，不是${name}本人回覆` : ""}）` })} /> : null}
+          {t.addon && at.kind === "person" && board.own && bank ? <Key stack icon="create-outline" label={add ? "改補充" : "補充一句"} onPress={() => setEdit(true)} /> : null}
         </View>
       )}
       {t.vote && bank && !row.fixed ? (
@@ -75,12 +75,13 @@ export function AnswerTools({ at, row, board, here }: Props) {
     </View>
   );
 }
-function Key({ icon, label, say, on, off, onPress }: { icon?: IconName; label: string; say?: string; on?: boolean; off?: boolean; onPress: () => void }) {
+/** stack＝圖示在上、小字在下，幾顆平分同一排（杜杜龍 2026-12-28）。 */
+function Key({ icon, label, say, on, off, stack, onPress }: { stack?: boolean; icon?: IconName; label: string; say?: string; on?: boolean; off?: boolean; onPress: () => void }) {
   const { c, sp, sz } = useTheme();
   return (
-    <Press label={say ?? label} aria-pressed={on} aria-disabled={off} onPress={onPress} hitSlop={4} style={{ minHeight: sz(38), flexDirection: "row", alignItems: "center", gap: sp(5), paddingHorizontal: sp(12), borderRadius: 19, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface, opacity: off ? 0.5 : 1 }}>
+    <Press label={say ?? label} aria-pressed={on} aria-disabled={off} onPress={onPress} hitSlop={4} style={{ minHeight: sz(stack ? 46 : 38), flexDirection: stack ? "column" : "row", flexGrow: stack ? 1 : 0, flexShrink: 1, minWidth: 0, justifyContent: "center", alignItems: "center", gap: sp(stack ? 2 : 5), paddingHorizontal: sp(stack ? 4 : 12), paddingVertical: sp(stack ? 5 : 0), borderRadius: stack ? 14 : 19, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface, opacity: off ? 0.5 : 1 }}>
       {icon ? <Icon name={icon} size={17} color={on ? c.accent : c.text} /> : null}
-      <Text variant="caption" bold tone={on ? "accent" : undefined}>
+      <Text variant="caption" bold lines={1} tone={on ? "accent" : undefined}>
         {label}
       </Text>
     </Press>

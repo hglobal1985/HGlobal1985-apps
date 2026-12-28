@@ -41,9 +41,12 @@ export function readAloud(id: string, text: string): void {
 onAway((away) => {
   if (away) stopReading();
 });
+/** 有沒有哪一則正在唸（聊天室固定放一顆「停止唸」）。 */
+export const useAnyReading = (): boolean => saying.use((x) => x !== null);
 /** 這一則正在唸嗎；離開這個畫面就停。 */
 export function useReading(id: string): boolean {
   const on = saying.use((x) => x === id);
-  useEffect(() => (on ? stopReading : undefined), [on]);
+  // 只停自己那一則：換去唸另一則時，舊的那一列不可以把新的也停掉。
+  useEffect(() => () => void (saying.get() === id && stopReading()), [id]);
   return on;
 }

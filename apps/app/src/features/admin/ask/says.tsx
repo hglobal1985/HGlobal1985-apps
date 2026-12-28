@@ -1,7 +1,7 @@
 /** 問 AI › 聊天室 › 提示文字：回答下面那一句、建議問題上的標籤。 */
 import { useState } from "react";
 import { Button, Card, EditSheet, Field, FormBlock, ListRow, SwitchRow, Text } from "@kit/ui";
-import { ASK_RULES, ASK_SAY_MAX, ASK_SAYS, type AskSays, LEFT_MARK } from "@shared/ask-rules.ts";
+import { ASK_RULES, ASK_SAY_MAX, ASK_SAYS, type AskSays, HOUR_MARK, LEFT_MARK } from "@shared/ask-rules.ts";
 import { AskScreen } from "./part.tsx";
 
 const KEYS = Object.keys(ASK_SAYS) as (keyof AskSays)[];
@@ -27,7 +27,7 @@ export default function AskSaysPage() {
             </Text>
             {edit ? (
               <EditSheet title={ASK_SAYS[edit.key]} dirty={edit.text.trim() !== v.says[edit.key]} why={edit.text.trim() ? undefined : "請寫一句話，或按「恢復建議文字」"} onSave={() => change({ says: { ...v.says, [edit.key]: edit.text.trim() } })} onClose={() => setEdit(null)}>
-                <Field label="會員看到這一句" multiline rows={3} max={ASK_SAY_MAX} value={edit.text} hint={edit.key === "failed" || edit.key === "done" ? undefined : `想顯示還剩幾次，就寫${LEFT_MARK}`} onChange={(text) => setEdit({ ...edit, text })} />
+                <Field label="會員看到這一句" multiline rows={3} max={ASK_SAY_MAX} value={edit.text} hint={edit.key === "failed" ? undefined : edit.key === "done" ? `${HOUR_MARK}會換成幾點恢復` : `想顯示還剩幾次，就寫${LEFT_MARK}`} onChange={(text) => setEdit({ ...edit, text })} />
                 {edit.text !== base ? <Button variant="secondary" label="恢復建議文字" onPress={() => setEdit({ ...edit, text: base })} /> : null}
               </EditSheet>
             ) : null}

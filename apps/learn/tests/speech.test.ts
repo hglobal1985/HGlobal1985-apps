@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Speech, SpeechFixRow, SpeechFixed, SpeechLine, TodayPage } from "../src/shared.ts";
+import { aiDay } from "../src/shared.ts";
 import { runWatches } from "../src/domains/notices/owner.ts";
 import { batchRest, batchShare, dropForFiles, runSpeech } from "../src/domains/speech/work.ts";
 import { net } from "../src/kernel/net.ts";
@@ -341,7 +342,7 @@ test("雲端檔案：今天的分鐘用完就停，明天接著轉；主人改�
   const w = await speechWorld({ words: () => '[{"wrong":"包子份","right":"孢子粉","kind":"product"}]' });
   const f = await w.add("partner", "長的.mp3", { level: "public" }, mp3(180, 5));
   const left = (await speech(w, "partner", f.id, "file")).minutes!.left;
-  const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  const day = aiDay(Date.now(), 6); // 次數早上六點恢復
   w.env.DB.raw.prepare("INSERT INTO ai_uses (day, member_id, kind, n) VALUES (?, 'partner', 'transcribe', ?)").run(day, left - 1);
   await w.as("partner").post(`/speech/file/${f.id}/start`);
   w.jobs.sent.length = 0;
