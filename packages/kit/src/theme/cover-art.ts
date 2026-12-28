@@ -4,11 +4,12 @@
  * 風景是背景圖、不是一個個畫出來的，一次出現幾十張也不會慢。底色是那一款的主選單顏色（navBar），上面一律白字。
  */
 import { CAMPUS } from "../skin/bits.ts";
+import { dark } from "./tokens.ts";
 
 /** 風景上面壓一層淡淡的深色，白字才看得清楚。 */
 const SCRIM = "linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.34))";
 /** 一張風景變成背景圖；gold＝圖裡沒寫死的那個顏色（果子）。 */
-export const sceneArt = (svg: string, gold = "#F2C94C") => ({
+export const sceneArt = (svg: string, gold = dark.gold) => ({
   backgroundImage: `${SCRIM},url("data:image/svg+xml,${encodeURIComponent(svg.replace(/ (?:style|class|data-x)="[^"]*"/g, "").replace(/currentColor/g, gold))}")`,
   backgroundSize: "100% 100%",
   backgroundRepeat: "no-repeat",
