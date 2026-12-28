@@ -1,4 +1,4 @@
-/** 寰宇明星的「全部」（/find?tab=people）：所有上台分享的人。上面一個框只找人；可以只看可以問 AI 的、我訂閱的、同中心的；可以問 AI 的有「AI」標示。 */
+/** 寰宇明星的「全部」（/find?tab=people）：獎銜到「問 AI」門檻的上台者。上面一個框只找人；可以只看可以問 AI 的、我訂閱的、同中心的；可以問 AI 的有「AI」標示。 */
 import { useDeferredValue, useMemo } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";

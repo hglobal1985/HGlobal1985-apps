@@ -7,7 +7,8 @@ import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, ty
 import { canSee, findShot, myFolders, shotOf } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
-import { rosterId } from "../people/who.ts";
+import { rankBar } from "../ask/target.ts";
+import { allOf, rosterId } from "../people/who.ts";
 import { type Doc, docsOf } from "./docs.ts";
 import { type Hit, search } from "./match.ts";
 import { type Close, closest, nearest } from "./near.ts";
@@ -104,11 +105,16 @@ async function find(c: Ctx, only?: FoundKind) {
   const hits = who ? [...who.hits, ...found.hits.filter((h) => h.d.kind !== "lesson" && h.score >= 3)] : found.hits;
   return { q, words, whole, g, see, docs, groups, who, how: found.how, hits: hits.map((h) => h.d) };
 }
-/** 寰宇明星那一區只放寰宇的人；其他上過台的人（和名冊這一刻沒有回答的）照舊列在「人物」。 */
+/** 寰宇明星那一區只放寰宇、獎銜到「問 AI」門檻的人；其他上過台的人（和名冊這一刻沒有回答的）照舊列在「人物」。 */
 async function starIn(c: Ctx, hits: readonly Doc[]): Promise<See> {
   const who = c.knows(2) ? hits.flatMap((d) => (d.kind === "person" ? [rosterId(d.x)] : [])) : [];
   const cards = who.length ? await c.roster.cards(who).catch(() => null) : null;
-  return (d) => d.kind === "person" && inOurSystem(cards?.get(rosterId(d.x)));
+  const [cat, low] = await Promise.all([c.catalog(), rankBar(c)]);
+  return (d) => {
+    if (d.kind !== "person") return false;
+    const card = cards?.get(rosterId(d.x));
+    return inOurSystem(card) && !low(card, allOf(cat, d.x.id));
+  };
 }
 /** 這一筆算在找課的哪一區。 */
 function zonesOf(d: Doc, star: See): HeadKey[] {
