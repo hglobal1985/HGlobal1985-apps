@@ -14,7 +14,7 @@ export default function Pass(p: PassProps) {
   return <PassView {...p} />;
 }
 /** 別款佈景的裝飾：head 抬頭後面的畫、line 抬頭下面那一條。 */
-export function PassView({ head, line, name, avatar, rankName, badge, center, system, kindLabel, code, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
+export function PassView({ head, line, title, name, avatar, rankName, badge, center, system, kindLabel, code, ask, no, since, stats, secondsLeft, actions }: PassProps & { head?: ReactNode; line?: ReactNode }) {
   const { c, sp, sz } = useTheme();
   const qr = Math.min(sz(208), 300);
   return (
@@ -22,12 +22,14 @@ export function PassView({ head, line, name, avatar, rankName, badge, center, sy
       <View style={{ backgroundColor: c.navBar, paddingHorizontal: sp(16), paddingVertical: sp(12), flexDirection: "row", alignItems: "center", gap: sp(10), overflow: "hidden" }}>
         {head}
         <Icon name="hg-seedling" size={26} color={c.navPill} />
-        <Text variant="headline" style={{ color: c.navText, flex: 1 }}>
-          寰宇行動大學・通行證
-        </Text>
-        <Text variant="caption" style={{ color: c.navText }}>
-          {kindLabel}
-        </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="headline" style={{ color: c.navText }}>
+            寰宇行動大學・{title}
+          </Text>
+          <Text variant="caption" style={{ color: c.navText }}>
+            {kindLabel}
+          </Text>
+        </View>
       </View>
       {line ?? <View style={{ height: 4, backgroundColor: c.navPill }} />}
       <View style={{ padding: sp(16), gap: sp(14) }}>
@@ -46,9 +48,9 @@ export function PassView({ head, line, name, avatar, rankName, badge, center, sy
           </View>
           <RankBadge badge={badge} width={sz(56)} label={rankName ?? undefined} />
         </View>
-        <View style={{ alignItems: "center", gap: sp(6) }}>
-          {code ? <QrCode text={code} size={qr} /> : <View style={{ width: qr, height: qr, borderRadius: 14, backgroundColor: c.surfaceMuted }} />}
-          {no ? (
+        <View style={{ alignItems: ask && !code ? "stretch" : "center", gap: sp(6) }}>
+          {code ? <QrCode text={code} size={qr} /> : ask ? ask : <View style={{ width: qr, height: qr, borderRadius: 14, backgroundColor: c.surfaceMuted }} />}
+          {no && !ask ? (
             <Text bold style={{ letterSpacing: 1.5 }}>
               {no}
             </Text>

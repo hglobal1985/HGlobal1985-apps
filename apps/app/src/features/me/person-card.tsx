@@ -9,6 +9,7 @@ import { type Card, ROLE_LABEL } from "@shared/member.ts";
 import { count } from "@shared/text.ts";
 import { twDay } from "@shared/time.ts";
 import { placeText } from "@shared/walk/center.ts";
+import { barcodeName } from "@shared/am-card.ts";
 import type { MePage } from "@shared/walk/me.ts";
 
 type Props = { who: Card; learn: MePage["learn"]; fans: number; onFans: () => void; camera?: boolean; onAvatar?: () => void; onName?: () => void; /** 自己的那一張：下面有「通行證」「我的個人頁」。 */ mine?: boolean };
@@ -42,7 +43,7 @@ export function PersonCard({ who, learn, fans, onFans, camera, onAvatar, onName,
       buttons={
         mine
           ? [
-              { label: "通行證", icon: "qr-code", href: "/me/pass", main: true },
+              { label: barcodeName(who.kind), icon: "qr-code", href: "/me/pass", main: true },
               { label: "我的個人頁", icon: "person-circle-outline", href: `/people/${who.code ?? who.id}` },
             ]
           : undefined

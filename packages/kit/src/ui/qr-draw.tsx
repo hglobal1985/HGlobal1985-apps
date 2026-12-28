@@ -2,6 +2,7 @@
 import qrcode from "qrcode-generator";
 import { useMemo } from "react";
 import { View } from "react-native";
+import { Glow } from "./glow";
 import { Path, Svg } from "./svg";
 
 export type QrProps = { text: string; size?: number; label?: string };
@@ -24,7 +25,8 @@ export default function QrDraw({ text, size = 220, label = "行動條碼" }: QrP
   }, [text]);
   return (
     <View role="img" aria-label={label} style={{ width: size, height: size, padding: size * 0.05, borderRadius: 14, backgroundColor: "white" }}>
-      <Svg width="100%" height="100%" viewBox={`0 0 ${n} ${n}`} {...({ shapeRendering: "crispEdges" } as object)}>
+      <Glow />
+      <Svg width="100%" height="100%" viewBox={`0 0 ${n} ${n}`} style={{ position: "relative" }} {...({ shapeRendering: "crispEdges" } as object)}>
         <Path d={d} fill="black" />
       </Svg>
     </View>

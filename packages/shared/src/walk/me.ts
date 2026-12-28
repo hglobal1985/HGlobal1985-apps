@@ -12,7 +12,7 @@ export const ME_TILES = {
   listen: { title: "聽課模式", icon: "headset-outline", href: "/listen" },
   space: { title: "我的雲端", icon: "cloud-outline", href: "/me/space" },
   badges: { title: "成就", icon: "trophy-outline", href: "/me/achievements" },
-  pass: { title: "通行證", icon: "id-card-outline", href: "/me/pass" },
+  pass: { title: "Am-Card條碼", icon: "id-card-outline", href: "/me/pass" },
   orders: { title: "報名紀錄", icon: "receipt-outline", href: "/me/orders" },
   invite: { title: "邀請夥伴", icon: "person-add-outline", href: "/me/invite" },
   likes: { title: "按讚的內容", icon: "thumbs-up-outline", href: "/me/likes" },

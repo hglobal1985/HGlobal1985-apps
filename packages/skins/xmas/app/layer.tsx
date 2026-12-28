@@ -1,6 +1,6 @@
 /**
  * 整個畫面的下雪、偶爾飛過去的雪橇、手指按到按鈕時濺出來的小雪花。
- * 只在逛的那幾頁下（首頁、找課、我的、大門、通行證）；有影片或聲音在播就停，短影音、看課、聊天室、管理中心完全沒有。
+ * 只在逛的那幾頁下（首頁、找課、我的、大門）；條碼那一頁不下，雪花蓋到會掃不到；有影片或聲音在播就停，短影音、看課、聊天室、管理中心完全沒有。
  */
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -15,7 +15,7 @@ import { act, FILL } from "./marks.ts";
 import { SLEIGH } from "../pics.ts";
 import { sparkle } from "./sparkle";
 
-const SNOWY = /^\/(?:home|find|me|gate|me\/pass)\/?$/;
+const SNOWY = /^\/(?:home|find|me|gate)\/?$/;
 /** 這幾種頁連按鈕的小雪花都不放。 */
 const PLAIN = /^\/(?:$|reel(?:\/|$)|admin(?:\/|$)|studio(?:\/|$)|chat\/[^/])/;
 

@@ -34,7 +34,7 @@ export default function SkinDemo() {
           ]}
         />
         <SkinPart part="profile" name="林示範" avatar={null} rankName="紅寶石" badge={null} place="寰宇中正" titles={["會長", "大學講師"]} years={7} stats={[{ label: "學習", value: "86", unit: "時" }, { label: "看完", value: "24", unit: "堂" }, { label: "連續", value: "12", unit: "天" }, { label: "訂閱者", value: "5", unit: "位" }]} buttons={[{ label: "通行證", icon: "qr-code", href: "/me/pass", main: true }, { label: "我的個人頁", icon: "person-circle-outline", href: "/me" }]} roles={["會長"]} />
-        <SkinPart part="pass" name="林示範" avatar={null} rankName="紅寶石" badge={null} center="中正中心" system="寰宇" kindLabel="事業經營者" code="https://learn.hglobal1985.com/" no="TW1000001" since="2015-06-01" stats={[{ label: "年資", value: "10 年" }]} secondsLeft={42} />
+        <SkinPart part="pass" title="Am-Card條碼" name="林示範" avatar={null} rankName="紅寶石" badge={null} center="中正中心" system="寰宇" kindLabel="事業經營者" code="https://learn.hglobal1985.com/" no="TW1000001" since="2015-06-01" stats={[{ label: "年資", value: "10 年" }]} secondsLeft={42} />
       </Section>
       <Section title="聲音、震動、慶祝" icon="musical-notes" tint="orange">
         <Card>
