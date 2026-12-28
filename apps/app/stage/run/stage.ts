@@ -364,7 +364,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     mute() {
       if (!snd.fresh()) snd.set(!snd.muted(), true); // 這一下剛好就是「第一次碰到」：已經打開了
     },
-    cc: () => nt.flash(cc.toggle() ? "字幕：打開" : "字幕：關掉", 1200),
+    cc: () => nt.flash(cc.toggle(), 1200),
     tab: (t) => sd.moving() || turn(t),
     followed: () => fd.drop("subs"),
     info: tu.open,

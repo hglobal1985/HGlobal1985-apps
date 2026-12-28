@@ -6,6 +6,7 @@ import { type CourseGate, brandPath, coverOf, lessonPic, pubUrl, seriesOf, serie
 import type { Brand, Catalog, Course, Lesson } from "../catalog/types.ts";
 import { clipUrl } from "../media/clip.ts";
 import { muxPlay } from "../media/mux.ts";
+import { lessonHasCues } from "../speech/cues.ts";
 import type { Clip } from "./clips.ts";
 import { atOf } from "./pass.ts";
 import { dayOf } from "./pool.ts";
@@ -55,7 +56,7 @@ export async function reelsOf(c: Ctx, g: CourseGate, shows: readonly Show[]): Pr
       const common = { id: x.id, target: targets[i]!, owner, ...n[i]! };
       if (!("l" in x)) return { ...common, ...clipPart(x.clip, o.href) };
       const source = await sourceOf(c, x.l, x.start, x.end);
-      const quick = x.quick && x.start > 40 ? { quick: { ...x.quick, at: await atOf(c.env, x.l.id, x.quick.start) } } : {};
+      const quick = x.quick && x.start > 40 ? { quick: { ...x.quick, ...(await saidAt(c, x.l, x.quick)) } } : {};
       return source && { ...common, ...(await lessonPart(c, g, x.l, x.start, x.end)), ...quick, source };
     }),
   );
@@ -75,8 +76,13 @@ async function lessonPart(c: Ctx, g: CourseGate, l: Lesson, start: number, end: 
     kind: "lesson", lessonId: l.id, courseId: l.course.id, title: l.title, courseTitle: l.course.title,
     who: l.people.map((p) => [p.person.name, whoOf(g, p).rank].filter(Boolean).join(" ")).join("、"),
     desc: l.course.about.slice(0, 300), date: dayOf(l), href: `${l.course.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
-    start, end, at: await atOf(c.env, l.id, start), ratio: l.media?.ratio ?? null, poster: posterOf(l), captions: null,
+    start, end, ...(await saidAt(c, l, { start, end })), ratio: l.media?.ratio ?? null, poster: posterOf(l),
   };
+}
+/** 這一段的分享密碼，和有逐字稿才有的字幕網址（密碼對才拿得到那一段，不能拿來看整份）。 */
+async function saidAt(c: Ctx, l: Lesson, r: { start: number; end: number }): Promise<{ at: string; captions: string | null }> {
+  const at = await atOf(c.env, l.id, r.start);
+  return { at, captions: (await lessonHasCues(c, l, r)) ? `/api/v3/reels/captions/${encodeURIComponent(l.id)}?at=${at}` : null };
 }
 /** 從哪裡播。串流的網址只開放這一段、可以用七天（離線程式會先存起來等下次打開）。 */
 async function sourceOf(c: Ctx, l: Lesson, from: number, to: number): Promise<Reel["source"] | null> {

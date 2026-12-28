@@ -3,6 +3,7 @@ import { SPEECH_WORD, type SpeechWord } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
 import { board, detail, groups, listAll, pickView, remove, repolish, start, stop } from "./admin.ts";
+import { fileCaptions } from "./cues.ts";
 import { decideFix, fixText, listFixes, lookAgain } from "./fixes.ts";
 import { dropWord, myWords, pasteWords, saveWord, siteWords, tryWords } from "./glossary.ts";
 import { approve, cancel, quote } from "./paid.ts";
@@ -20,6 +21,7 @@ export const routes: Routes = [
   put("/speech/lesson/:id/text", "member", async (c) => fixText(c, await lessonPlace(c))),
   post("/speech/lesson/:id/start", "super", startLesson),
   get("/speech/file/:id", "guest", fileSpeech),
+  get("/locker/files/:id/captions", "guest", fileCaptions, { calm: true }),
   get("/speech/file/:id/text.txt", "guest", async (c) => speechDoc(c, await filePlace(c))),
   put("/speech/file/:id/text", "member", async (c) => fixText(c, await filePlace(c))),
   post("/speech/file/:id/start", "member", startFile),

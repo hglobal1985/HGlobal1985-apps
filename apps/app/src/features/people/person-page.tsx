@@ -62,10 +62,13 @@ export default function PersonPage({ id }: ShortProps) {
       ) : null}
       <PersonCard
         who={who}
+        learn={d.learn}
+        fans={d.follow.n}
+        onFans={() => setOpen("fans")}
         onAvatar={d.photos ? () => setOpen("photos") : d.faces.length ? () => setOpen("face") : undefined}
         onName={isSuper(viewer) && d.person ? () => go(`/admin/speakers?id=${d.person}`) : undefined}
       />
-      <Acts d={d} url={url} onFans={() => setOpen("fans")} />
+      <Acts d={d} url={url} />
       {d.joined ? <About id={who.id} /> : null}
       {d.person ? <PersonAsk personId={d.person} name={who.name} /> : null}
     </View>

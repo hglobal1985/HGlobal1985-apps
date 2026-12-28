@@ -1,6 +1,7 @@
 /**
- * 首頁：小樹、接著看、今天三件小事、快要開始的活動、新上架、分色的捷徑。資料一次拿齊，不會一塊一塊跳出來。
- * 開了「簡單畫面」：最上面多一顆大麥克風，金句、一起種樹、排行榜、還沒看完的、新上架收起來。
+ * 首頁：小樹、接著看、今天三件小事、快要開始的活動。資料一次拿齊，不會一塊一塊跳出來。
+ * 最上面第一列是佈景主題的封面（有做的那幾款）。「新上架」和最下面的分類捷徑杜杜龍 2026-12-28 拿掉了，不要加回來。
+ * 開了「簡單畫面」：封面下面多一顆大麥克風，金句、一起種樹、排行榜、還沒看完的收起來。
  */
 import { useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
@@ -18,7 +19,7 @@ import { TabRight } from "@/shell/tab-right.tsx";
 import { still } from "@/shell/still.ts";
 import { useTopFirst } from "@/shell/top-first.ts";
 import { NameCard } from "../me/name-card.tsx";
-import { Grove, Heads, Quote, Steps, TreeSheet } from "./parts.tsx";
+import { Grove, Quote, Steps, TreeSheet } from "./parts.tsx";
 import { SayCard } from "./say-card.tsx";
 
 const PATH = "/home";
@@ -82,11 +83,8 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
   const shelves = [
     ...(more.length && !simple ? [{ ...shelf("more", "還沒看完的", "ph-play-circle-fill", "main", "/me/history", more.slice(0, 3).map((r) => <TileLine key={r.tile.id} tile={r.tile} kind={false} progress={r.pct / 100} />)) }] : []),
     ...(d.soon.length ? [shelf("soon", "快要開始的活動", "ph-calendar-dots-fill", "red", "/find?head=courses", cards(d.soon))] : []),
-    ...(d.fresh.length && !simple ? [shelf("fresh", "新上架", "ph-sparkle-fill", "main", "/find?head=courses", cards(d.fresh))] : []),
   ];
   return (
-    <>
-      {simple ? <SayCard /> : null}
       <SkinPart
         part="home"
         name={null}
@@ -94,13 +92,16 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
         onWater={onWater}
         onTree={onTree}
         extra={
-          guest ? (
+          <>
+          {simple ? <SayCard /> : null}
+          {guest ? (
             <Card>
               <LoginPrompt compact title="登入後，這裡有你的小樹" body="看課就會長大，也會記得你看到哪裡、今天可以做哪三件小事。" icon="hg-seedling" />
             </Card>
           ) : d.steps.length ? (
             <Steps steps={d.steps} />
-          ) : null
+          ) : null}
+          </>
         }
         now={first ? <SkinPart part="continue" title={first.tile.title} sub={leftText(first)} cover={first.tile.pic?.src ?? null} progress={first.pct / 100} href={first.tile.path} /> : null}
         today={<SkinPart part="today" items={d.tasks.map(itemOf)} />}
@@ -120,8 +121,6 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
         }
         shelves={all ? shelves : []}
       />
-      {all ? <Heads heads={d.heads} /> : null}
-    </>
   );
 }
 const Wait = () => (

@@ -7,10 +7,12 @@
 import type { CardHook, CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
+import { notFound } from "../../kernel/http.ts";
 import { isListed } from "../../shared.ts";
 import type { Course, Lesson } from "../catalog/types.ts";
 import { lessonAt, lessonCard, ogImage } from "../share/cards.ts";
 import { partsOf, resolveAt } from "../share/at.ts";
+import { lessonCues } from "../speech/cues.ts";
 import { type Clip, clipsOf } from "./clips.ts";
 import { clipPoster, posterOf, type Show } from "./items.ts";
 import { atOf, checkAt, clipFrom, dayClip } from "./pass.ts";
@@ -73,6 +75,18 @@ export async function openShared(c: Ctx, href: string): Promise<{ show: Show } |
   if (!ok.ok && ok.why !== "none") return { lost: WHY[ok.why] };
   const part = ok.ok ? clipFrom(hit.l, ok.start, len) : dayClip(hit.l, len, c.ms);
   return { show: { id: hit.l.id, l: hit.l, ...part } };
+}
+
+/** GET /reels/captions/:id?at=秒-密碼：這一段的字幕，秒數從這一段的開頭算（舞台 run/captions.ts 的格式）。 */
+export async function reelCaptions(c: Ctx): Promise<Response> {
+  const l = (await c.catalog()).lessons.get(c.params["id"]!);
+  if (!l || !canShow(l)) return notFound("這支短影音");
+  const { clipSec: len } = await c.settings("reels");
+  const ok = await checkAt(c, l, c.q("at") ?? null, len);
+  if (!ok.ok) return notFound("這一段字幕");
+  const part = clipFrom(l, ok.start, len);
+  const cues = (await lessonCues(c, l, part)).map((x) => [Math.max(0, x.s - part.start), x.e - part.start, x.t]);
+  return Response.json({ cues }, { headers: { "cache-control": "private, max-age=3600" } });
 }
 
 /** 短影音分享出去的預覽卡：和教材同一張，圖換成那一段的畫面。 */

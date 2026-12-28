@@ -79,7 +79,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const up = d.mine ? "/me/space" : lockerPath(who);
 
   const play = (sec?: number) => {
-    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
+    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, cues: d.captions ? `/locker/files/${encodeURIComponent(f.id)}/captions` : null, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
   };
   const open = () => {
     if (main.why) return flashText(main.why);

@@ -1,4 +1,4 @@
-/** 主畫面：小樹卡 → 接著看 → 今天三件事 → 一排一排的分色捷徑。平板和電腦分兩欄。 */
+/** 主畫面：佈景的封面（有的話，一定在最上面第一列，杜杜龍 2026-12-28）→ 小樹卡 → 接著看 → 今天三件事 → 一排一排的課。平板和電腦分兩欄。 */
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout } from "../../theme/layout.ts";
@@ -16,9 +16,9 @@ import { Tree } from "../tree.tsx";
 export default function Home(p: HomeProps) {
   return <HomeView {...p} />;
 }
-/** 別款佈景可以加的裝飾：scene 小樹卡的背景、ink 背景上的字什麼顏色、end 最下面。 */
-export type HomeDeco = { scene?: ReactNode; ink?: string; end?: ReactNode };
-export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, ink, end }: HomeProps & HomeDeco) {
+/** 別款佈景可以加的裝飾：scene 小樹卡的背景、ink 背景上的字什麼顏色、cover 這一款的封面（最上面第一列）。 */
+export type HomeDeco = { scene?: ReactNode; ink?: string; cover?: ReactNode };
+export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, ink, cover }: HomeProps & HomeDeco) {
   const { sp } = useTheme();
   const { split } = useLayout();
   const first = (
@@ -29,6 +29,7 @@ export function HomeView({ tree, onWater, onTree, now, today, more, shelves, ext
   );
   return (
     <View style={{ gap: sp(14) }}>
+      {cover}
       {extra}
       {split ? (
         <View style={{ flexDirection: "row", gap: sp(16), alignItems: "flex-start" }}>
@@ -54,7 +55,6 @@ export function HomeView({ tree, onWater, onTree, now, today, more, shelves, ext
           {s.children}
         </Section>
       ))}
-      {end}
     </View>
   );
 }

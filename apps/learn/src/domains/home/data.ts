@@ -29,6 +29,15 @@ export const openStmt = (c: Ctx, me: string, startPct: number): Stmt =>
     me, startPct,
   );
 export const totalStmt = (c: Ctx, me: string): Stmt => st(c.watch, "SELECT seconds, lessons FROM learn_totals WHERE member_id = ?", me);
+export type Learned = { seconds: number; lessons: number; streak: number };
+/** 學習數字（學了多久、看完幾堂、連續幾天）：每個人的個人頁都有，沒登入也看得到（杜杜龍 2026-12-28）。看了哪些課不在這裡，只有本人和他同意的人看得到。 */
+export async function learnedOf(c: Ctx, id: string): Promise<Learned> {
+  const [[days, totals], came] = await Promise.all([many<[{ day: string }, Total]>(c.watch, daysStmt(c, id), totalStmt(c, id)), rows<{ day: string }>(c.db, "SELECT day FROM day_done WHERE member_id = ? AND what = 'water'", id)]);
+  return learnedIn(days, came, totals[0], twDay(c.ms));
+}
+export const learnedIn = (days: readonly { day: string }[], came: readonly { day: string }[], t: Total | undefined, today: string): Learned => ({
+  seconds: t?.seconds ?? 0, lessons: t?.lessons ?? 0, streak: streakOf(new Set([...days, ...came].map((x) => x.day)), today),
+});
 export async function mineOf(c: Ctx, me: string): Promise<Mine> {
   const today = twDay(c.ms);
   const { startPct } = await c.settings("learn");

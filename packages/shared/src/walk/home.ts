@@ -1,6 +1,5 @@
 /** 首頁的資料：一次全部拿到，打開不會一塊一塊跳出來。 */
 import type { CourseCard } from "../content.ts";
-import type { HeadKey } from "../gate.ts";
 import type { TaskDo } from "./task.ts";
 import type { Tile } from "./tile.ts";
 
@@ -36,11 +35,8 @@ export type HomePage = {
   steps: HomeStep[];
   grove: HomeGrove | null;
   quote: string;
-  /** 快要開始的活動；沒有就放最新的課。 */
+  /** 快要開始的活動（後台可以打開）。 */
   soon: CourseCard[];
-  fresh: CourseCard[];
-  /** 分色的捷徑：看得到的標題列。 */
-  heads: { key: HeadKey; title: string; count: number | null; href: string }[];
   /** 排行榜有沒有開。 */
   rank: boolean;
 };

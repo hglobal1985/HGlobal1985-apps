@@ -5,7 +5,6 @@ import { myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
-import { recipesOn } from "../recipes/data.ts";
 import { UNSORTED } from "../studio/rules.ts";
 import { albumMenu, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, centerMenu, toMenu } from "./menu.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
@@ -57,8 +56,8 @@ export async function needOf(c: Ctx): Promise<Need> {
   const [g, tally, mine] = await Promise.all([c.gate(), tallyOf(c), myFollows(c)]);
   return { g, today: twDay(c.ms), tally, mine };
 }
-/** 找課的每一區，照設定的順序：有沒有登入、什麼身分，看到的都一樣（杜杜龍 2026-12-27），打不打得開到最後一層才看；相簿要後台打開才有。brief＝首頁的捷徑只要數字，不用封面。 */
-export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
+/** 找課的每一區，照設定的順序：有沒有登入、什麼身分，看到的都一樣（杜杜龍 2026-12-27），打不打得開到最後一層才看；相簿要後台打開才有。 */
+export async function headsOf(c: Ctx): Promise<FindHead[]> {
   const [cat, n, set] = await Promise.all([c.catalog(), needOf(c), c.settings("heads")]);
   const { list: order } = await c.settings("tiles");
   const { g, today } = n;
@@ -70,7 +69,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
       case "courses":
       case "amway": {
         const mine = list.filter((x) => x.head === key);
-        return mine.length ? { count: count(mine), tiles: brief ? [] : inOrder(bandTiles(n, mine, all), order).map(toMenu) } : null;
+        return mine.length ? { count: count(mine), tiles: inOrder(bandTiles(n, mine, all), order).map(toMenu) } : null;
       }
       case "brands": {
         const mine = list.filter((x) => x.head === "brands");
@@ -78,7 +77,7 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
         // 品牌還沒有標誌、還沒選品牌的課也要找得到：放在品牌後面。
         const loose = mine.filter((x) => ![...books.values()].some((l) => l.includes(x)));
         // 寫教材數，和打開以後的一樣；門數會把「只有一段掛這個品牌」的課也算進去，裡外對不起來。
-        const tiles = brief ? [] : [...[...books].map(([b, l]) => {
+        const tiles = [...[...books].map(([b, l]) => {
           const t = toMenu(brandTile(n, b, l));
           const inside = lessonsOfBrand(cat, g, b).length;
           return inside ? { ...t, note: `${inside} 個教材` } : t;
@@ -94,13 +93,13 @@ export async function headsOf(c: Ctx, brief = false): Promise<FindHead[]> {
           const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
           return { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
         });
-        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: brief ? [] : cards.map(centerMenu) };
+        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: cards.map(centerMenu) };
       }
-      case "people": return { count: null, tiles: brief ? [] : await peopleMenu(c, n.mine) };
-      case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), tiles: brief ? [] : await albumMenu(c) };
-      case "recipes": return brief ? { count: (await recipesOn(c)).length, tiles: [] } : recipeMenu(c);
-      case "files": return { count: await filesTotal(c), tiles: brief ? [] : await fileMenu(c) };
-      case "cloud": return { count: null, tiles: brief ? [] : await cloudMenu(c) };
+      case "people": return { count: null, tiles: await peopleMenu(c, n.mine) };
+      case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), tiles: await albumMenu(c) };
+      case "recipes": return recipeMenu(c);
+      case "files": return { count: await filesTotal(c), tiles: await fileMenu(c) };
+      case "cloud": return { count: null, tiles: await cloudMenu(c) };
     }
   };
   const on = (key: HeadKey): boolean => (key !== "albums" || set.albums) && (key !== "people" || c.knows(2));

@@ -165,7 +165,7 @@ async function ask(id: string, on?: string, listen = false): Promise<PlayInfo> {
 const soundOnly = ({ source, sound }: PlayInfo): PlayInfo["source"] => (sound ? { type: "file", url: sound, sound: true } : source.type === "yt" ? source : { ...source, sound: true });
 export const fromInfo = (i: PlayInfo, sec: number | null = i.from, listen = false): Track => ({
   key: `lesson:${i.lesson}`, title: i.title, sub: i.sub, href: listen ? "/listen" : i.path, place: listen ? "listen" : i.course, listen,
-  source: listen ? soundOnly(i) : i.source, start: i.start, end: i.end, from: sec, ratio: i.ratio, pic: i.pic, faces: i.faces, info: i,
+  source: listen ? soundOnly(i) : i.source, start: i.start, end: i.end, from: sec, ratio: i.ratio, pic: i.pic, faces: i.faces, info: i, cues: i.captions ? `/lessons/${encodeURIComponent(i.lesson)}/captions` : null,
 });
 
 /** 接著上次的地方看：說一聲從哪裡開始。 */
@@ -215,8 +215,8 @@ function count(): void {
 
 /** 離開時播到哪裡。 */
 export type Left = { id: string; on: string; sec: number; listen: boolean };
-/** place＝在哪一頁的播放位置出現（課程編號、file:檔案編號）；沒有就縮在角落播。sec＝從第幾秒開始。自己的檔案給 url，YouTube 和串流給 source。 */
-export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
+/** place＝在哪一頁的播放位置出現（課程編號、file:檔案編號）；沒有就縮在角落播。sec＝從第幾秒開始。cues＝字幕去哪裡拿。自己的檔案給 url，YouTube 和串流給 source。 */
+export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; cues?: string | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
   async ready(id: string, on?: string, sec?: number): Promise<void> {
@@ -286,7 +286,7 @@ export const player = {
       return driver.play();
     }
     const source: PlaySource = "source" in f ? f.source : { type: "file", url: f.url, sound: f.sound };
-    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", listen: false, source, start: 0, end: null, from: f.sec ?? null, ratio: f.ratio ?? null, pic: f.pic ?? null, faces: [], info: null }, true);
+    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", listen: false, source, start: 0, end: null, from: f.sec ?? null, ratio: f.ratio ?? null, pic: f.pic ?? null, faces: [], cues: f.cues ?? null, info: null }, true);
   },
   play(): void {
     const now = playing.get();

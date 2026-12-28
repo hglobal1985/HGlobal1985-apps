@@ -1,26 +1,29 @@
 /**
  * 個人資訊卡：「我的」和每個人的個人頁共用這一份。長相是佈景的插座（profile），這裡只負責把會員資料變成它要的字。
- *   <PersonCard who={card} learn={{ seconds, lessons, streak }}>按鈕…</PersonCard>
+ * 學習數字每個人的都看得到，沒登入也一樣（杜杜龍 2026-12-28）；看了哪些課只有本人和他同意的人看得到。
+ *   <PersonCard who={card} learn={{ seconds, lessons, streak }} fans={5} onFans={…} />
  */
-import type { ReactNode } from "react";
 import { SkinPart } from "@kit/skin";
 import { yearsSince } from "@shared/ai.ts";
 import { type Card, ROLE_LABEL } from "@shared/member.ts";
+import { count } from "@shared/text.ts";
 import { twDay } from "@shared/time.ts";
 import { placeText } from "@shared/walk/center.ts";
 import type { MePage } from "@shared/walk/me.ts";
 
-/** 「86 小時」「45 分鐘」。 */
-const longText = (sec: number): string => (sec >= 3600 ? `${Math.floor(sec / 3600)} 小時` : `${Math.floor(sec / 60)} 分鐘`);
-
-export function PersonCard({ who, learn, camera, onAvatar, onName, children }: { who: Card; learn?: MePage["learn"]; camera?: boolean; onAvatar?: () => void; onName?: () => void; children?: ReactNode }) {
-  const stats = learn && (learn.seconds || learn.lessons || learn.streak)
-    ? [
-        { label: "學了", value: longText(learn.seconds) },
-        { label: "看完", value: `${learn.lessons} 堂` },
-        ...(learn.streak ? [{ label: "連續", value: `${learn.streak} 天`, strong: true }] : []),
-      ]
-    : [];
+type Props = { who: Card; learn: MePage["learn"]; fans: number; onFans: () => void; camera?: boolean; onAvatar?: () => void; onName?: () => void; /** 自己的那一張：下面有「通行證」「我的個人頁」。 */ mine?: boolean };
+export function PersonCard({ who, learn, fans, onFans, camera, onAvatar, onName, mine }: Props) {
+  const hours = !!learn && learn.seconds >= 3600;
+  const stats = [
+    ...(learn
+      ? [
+          { label: "學習", value: count(Math.floor(learn.seconds / (hours ? 3600 : 60))), unit: hours ? "時" : "分" },
+          { label: "看完", value: count(learn.lessons), unit: "堂" },
+          { label: "連續", value: count(learn.streak), unit: "天" },
+        ]
+      : []),
+    ...(learn || fans ? [{ label: "訂閱者", value: count(fans), unit: "位", onPress: onFans }] : []),
+  ];
   return (
     <SkinPart
       part="profile"
@@ -36,7 +39,14 @@ export function PersonCard({ who, learn, camera, onAvatar, onName, children }: {
       camera={camera}
       onAvatar={onAvatar}
       onName={onName}
-      actions={children}
+      buttons={
+        mine
+          ? [
+              { label: "通行證", icon: "qr-code", href: "/me/pass", main: true },
+              { label: "我的個人頁", icon: "person-circle-outline", href: `/people/${who.code ?? who.id}` },
+            ]
+          : undefined
+      }
     />
   );
 }

@@ -2,15 +2,13 @@
  * 逐字稿給人看：教材的一份、雲端檔案的一份，長得一樣（packages/shared/src/speech.ts 的 Speech）。
  * 看得到字的只有超級管理員、他指定幫忙改稿的人、雲端檔案的主人（readers.ts）。教材只有超級管理員能開始轉，雲端檔案由主人決定要不要做。
  */
-import { type Cue, type Speech, type SpeechState, SUMMARY_MAX, clock, cueText, isSuper, speechFile } from "../../shared.ts";
-import type { Base } from "../../kernel/base.ts";
+import { type Speech, type SpeechState, SUMMARY_MAX, clock, isSuper, speechFile } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { WAIT_TEXT, hasRoom } from "../ai/gate.ts";
 import { leftOf } from "../ai/uses.ts";
-import type { Lesson } from "../catalog/types.ts";
 import { type FileRow, filesOf } from "../locker/rows.ts";
 import { isShut, mayEdit, mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
@@ -18,7 +16,7 @@ import { fixerFor } from "./glossary.ts";
 import { mayRead, mustRead } from "./readers.ts";
 import { pullOf, pullSay } from "./pull-list.ts";
 import { type Have, PART, hasPart, lessonsBySrc, refOf, srcOf, srcOfFile } from "./src.ts";
-import { type Row, haveOf, lessonLines, linesOf, rowOf, stateOf } from "./store.ts";
+import { type Row, haveOf, linesOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, queueSpeech } from "./work.ts";
 import { soundFiles } from "./youtube.ts";
 
@@ -155,10 +153,4 @@ export async function saveSummary(c: Ctx): Promise<Speech> {
   if ([...text].length > SUMMARY_MAX) return fail(400, "long", `摘要最多 ${SUMMARY_MAX} 個字`);
   if (!(await run(c.db, "UPDATE transcripts SET summary = ? WHERE src = ?", text, p.src))) return notFound("這份逐字稿");
   return speechAt(c, p);
-}
-
-/** 一筆教材的字幕：一句一句，秒數是影片原始的秒數。 */
-export async function lessonCues(b: Base, l: Lesson): Promise<Cue[]> {
-  if (!(await b.settings("speech")).cc) return [];
-  return (await lessonLines(b, l)).flatMap(([s, e, t]) => (cueText(t) ? [{ s, e, t: cueText(t) }] : []));
 }

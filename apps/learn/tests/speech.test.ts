@@ -38,6 +38,33 @@ test("逐字稿只有超級管理員、他指定的人看得到；雲端檔案�
   assert.deepEqual(await lesson("partner"), [403, 403]);
   assert.ok(undo);
 });
+test("有逐字稿就有字幕，看不到逐字稿的人也有：雲端檔案、短影音（只給那一段，密碼要對）；沒逐字稿、主人關起來的沒有", async () => {
+  const w = await speechWorld({ env: { MEDIA_URL_SECRET: "test-key" } });
+  await w.sound("l-new1", 180);
+  await start(w, "l-new1");
+  const add = async (level: string) => (await w.add("partner2", `${level}.mp3`, { level }, mp3(60))).id as string;
+  const f = await add("public");
+  const file = async (who: string, id = f) => [(await w.as(who).get(`/locker/files/${id}`)).body.captions, ((await w.as(who).get(`/locker/files/${id}/captions`)).body.cues ?? []).length > 0];
+  assert.deepEqual(await file("guest"), [false, false], "還沒有逐字稿");
+  await w.as("partner2").post(`/speech/file/${f}/start`);
+  await w.settle();
+  assert.deepEqual([await file("guest"), await file("partner2")], [[true, true], [true, true]]);
+  await w.as("partner2").put(`/speech/file/${f}`, { on: false });
+  assert.deepEqual([await file("guest"), await file("partner2")], [[false, false], [true, true]], "主人關起來的只有他自己看得到");
+  w.env.DB.raw.exec(`UPDATE locker_files SET level = 'private' WHERE id = '${f}'`);
+  assert.equal((await w.as("partner").get(`/locker/files/${f}/captions`)).status, 403, "檔案打不開的，字幕也拿不到");
+
+  const { items } = (await w.as("guest").get(`/reels/feed?open=${encodeURIComponent("/?reel=l-new1")}`)).body;
+  const r = items.find((x: { lessonId?: string }) => x.lessonId === "l-new1");
+  assert.match(r.captions, /^\/api\/v3\/reels\/captions\/l-new1\?at=\d+-\w{3}$/);
+  assert.ok(items.filter((x: { lessonId?: string }) => x.lessonId && x.lessonId !== "l-new1").every((x: { captions: null }) => x.captions === null));
+  const at = async (q: string) => w.as("guest").get(`/reels/captions/l-new1?at=${q}`);
+  const cues = (await at(r.at)).body.cues as [number, number, string][];
+  const all = (await w.as("super").get<Speech>("/speech/lesson/l-new1")).body.lines;
+  assert.equal(cues.length, all.filter(([s, e]) => e > r.start && s < r.end).length);
+  assert.ok(cues.every(([s, e]) => s >= 0 && e > 0 && s < r.end - r.start), "秒數從這一段的開頭算");
+  assert.equal((await at(`${r.start + 1}-abc`)).status, 404, "不能自己改秒數把整份拿走");
+});
 test("總部按開始：一分鐘一段存好，幫忙改稿的人讀得到，播放器馬上有字幕，額度也記著", async () => {
   const w = await speechWorld();
   await reader(w, "partner");

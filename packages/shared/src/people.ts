@@ -2,6 +2,7 @@
 import type { LessonRow } from "./content.ts";
 import type { Card } from "./member.ts";
 import type { Follow } from "./walk/find.ts";
+import type { MePage } from "./walk/me.ts";
 
 // ───────────── 個人頁 ─────────────
 /** 一張大頭照；big＝沒有裁切的整張（沒有留就是同一張）。 */
@@ -21,6 +22,8 @@ export type PersonPage = {
   /** 我可以管他的人物照（本人、能編課程的人）。 */
   photos: boolean;
   follow: Follow;
+  /** 學了多久、看完幾堂、連續幾天：每個人都看得到，沒登入也一樣；還沒加入的是 null。 */
+  learn: MePage["learn"];
   /** 我看得到他幾個雲端檔案；一個都看不到時 why 說明原因。 */
   cloud: { n: number; why?: string };
   /** 他的分享：我看得到的教材，最近的在前面。 */

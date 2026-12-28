@@ -5,7 +5,7 @@
 import type { StageSkin } from "../stage.ts";
 import { CANDY_EDGE, LIGHTS, SNOW, SNOW_DARK } from "./paint.ts";
 import { XMAS_HAT_ON } from "./moves.ts";
-import { HAT, SLEIGH } from "./pics.ts";
+import { HAT, SLEIGH, TOWN } from "./pics.ts";
 import { coverArt, picUrl as pic, snowy } from "./trims.ts";
 import { XMAS_HILLS, XMAS_MOON, XMAS_NIGHT, XMAS_STARS } from "./sky.ts";
 import { treeXmasSvg } from "./tree.ts";
@@ -18,7 +18,7 @@ const art = (dark: boolean): string => {
 };
 
 export const STAGE: StageSkin = {
-  files: { XTREE: treeXmasSvg(), SLEIGH },
+  files: { XTREE: treeXmasSvg(), SLEIGH, TOWN: TOWN(false), TOWNDARK: TOWN(true) },
   css: `
 [data-skin=xmas]:not(.s) .nv{background:${strip(SNOW)},var(--g)}.d[data-skin=xmas]:not(.s) .nv{background:${strip(SNOW_DARK)},var(--g)}
 [data-skin=xmas] .nv u{background:#fff;color:#A31D28}
@@ -36,6 +36,8 @@ ${XMAS_HAT_ON}
 svg.xt.xt{display:none}[data-skin=xmas] svg.xt.xt{display:block}[data-skin=xmas] .tr>svg:first-child:not(:last-child),[data-skin=xmas] .tg>svg:first-child:not(:last-child){display:none}
 [data-skin=xmas] .nt{--pc:#F5C842;position:relative;overflow:hidden;background:${XMAS_NIGHT};color:#fff}[data-skin=xmas] .nt>*{position:relative}[data-skin=xmas] .nt .m{color:#fff}
 [data-skin=xmas] .nt:before{content:"";position:absolute;inset:0;background:${strip(LIGHTS)},${pic(XMAS_MOON)} 8px 12px/36px 36px no-repeat,${pic(XMAS_STARS)} 0 0/100% 90px no-repeat,${pic(XMAS_HILLS)} 0 100%/100% 40px no-repeat}
+[data-skin=xmas] .ch{display:block;position:relative;box-sizing:border-box;height:196px;border:1px solid var(--ln);border-radius:20px;background:${strip(LIGHTS)},url(__TOWN__) 0 100%/100% 160px no-repeat,linear-gradient(#D9EAF7,#F6FAFD)}.d[data-skin=xmas] .ch{background:${strip(LIGHTS)},url(__TOWNDARK__) 0 100%/100% 160px no-repeat,linear-gradient(#10273F,#1B4059)}
+[data-skin=xmas] .ch:after{content:"耶誕快樂";position:absolute;top:calc(${LIGHTS.h}px + 4px);left:calc(14px*var(--sp,1));font-weight:700;font-size:calc(16px*var(--tx,1));line-height:calc(24px*var(--tx,1));color:#A31D28}.d[data-skin=xmas] .ch:after{color:#F5C842}
 [data-skin=xmas] .pm{background:linear-gradient(#10273F,#1B4059 46%,#3A6E92);color:#fff}
 [data-skin=xmas] .pm u{background:#FFEDB5;box-shadow:0 0 0 calc(18*var(--s)) #FFEDB524}[data-skin=xmas] .pm .cl{display:none}
 [data-skin=xmas] .pm .hl path{fill:#7FA9C4}[data-skin=xmas] .pm .hl path+path{fill:#F4F9FD}

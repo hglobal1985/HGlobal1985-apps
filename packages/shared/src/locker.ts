@@ -232,6 +232,8 @@ export type LockerFilePage = {
   mime: string;
   /** 影片、聲音：全站的播放器要用的；不是影音是 null。 */
   play: PlaySource | null;
+  /** 有沒有字幕（有逐字稿就有，看得到影片的人都看得到）。 */
+  captions: boolean;
   /** Facebook、Instagram 官方的嵌入播放器。 */
   embed?: string;
   grabNote?: string;

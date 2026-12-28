@@ -18,8 +18,8 @@ export const setCc = (on: boolean): void => cc.set({ on });
 
 const NONE: readonly Cue[] = [];
 export function useCues(): readonly Cue[] {
-  const id = playing.use((n) => (n.track?.info?.captions ? n.track.info.lesson : null));
-  return useApi<{ cues: Cue[] }>(id ? `/lessons/${encodeURIComponent(id)}/captions` : null, { fresh: 3600 }).data?.cues ?? NONE;
+  const path = playing.use((n) => n.track?.cues ?? null);
+  return useApi<{ cues: Cue[] }>(path, { fresh: 3600 }).data?.cues ?? NONE;
 }
 
 /** w、h＝播放器多大；gap＝影片上下留黑多高；lift＝控制列出現時讓開。 */

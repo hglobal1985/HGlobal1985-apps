@@ -34,7 +34,7 @@ export const REAL_CSS = `
 @media ${WIDE}{.rl{--gu:${S(32)};max-width:calc(880px + 2*var(--gu))}}
 `;
 export const HOME_CSS = `
-.rl.wd{max-width:calc(720px + 2*var(--gu))}
+.rl.wd{max-width:calc(720px + 2*var(--gu))}.ch{display:none}
 .two,.two>div{display:flex;flex-direction:column;gap:${S(14)}}.two>div{display:contents}.o1{order:1}.o2{order:2}
 .tr{flex:none;width:${U(88)};height:calc(107.36px*var(--ui,1))}.tr svg,.tg svg{display:block;width:100%;height:100%}.tg{flex:none;width:${U(66)};height:calc(80.52px*var(--ui,1))}
 .wt{flex-shrink:1;padding:0 ${S(13)}}.wt.on{background:var(--as);color:var(--ac)}
