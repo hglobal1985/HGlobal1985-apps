@@ -199,6 +199,20 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
   if (c.needsEnroll && !f.enrolled && !manages && !keeps(v, c)) return lock(f.pending ? "pending" : "enroll", listed);
   return manages || listed ? OPEN : { ...OPEN, see: false };
 }
+/** 中心自己的附件（放在中心頁、不屬於任何課程）可以選的範圍；不寫就是寰宇夥伴。 */
+export const CENTER_FILE_SCOPES = ["hglobal", "center", "members"] as const satisfies readonly ViewScope[];
+export type CenterFileScope = (typeof CENTER_FILE_SCOPES)[number];
+/**
+ * 中心自己的附件打不打得開（杜杜龍 2026-12-28）：只看上傳時選的「誰可以打開」，不看三種身分那張表（那是管課程的）。
+ * 管這個中心的人（staff）、總部、寰宇系統創辦人直接打開。名稱每個人都看得到，打不開的寫原因。
+ */
+export function gateCenterFile(v: Who | null, scope: CenterFileScope, staff: boolean): GateResult {
+  if (staff || v?.founder || (v && isHq(v))) return OPEN;
+  const r = scopeCheck(v, scope, {}, true);
+  if (!r) return OPEN;
+  return v?.unsure && r.why !== "login" ? { ...r, why: "busy", text: GATE_TEXT.busy } : r;
+}
+
 const isLink = (s: ViewScope): boolean => s === "link_login" || s === "link_guest";
 /** 上架了，而且不是「只給網址」的：清單、搜尋、短影音只放這些。 */
 export const isListed = (c: { status: string; scope: ViewScope }): boolean => c.status === "published" && !isLink(c.scope);

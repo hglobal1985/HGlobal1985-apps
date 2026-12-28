@@ -51,7 +51,7 @@ export const routes: Routes = [
   get("/studio/options", "ready", options),
   get("/studio/people", "ready", findPeople),
   get("/studio/cards", "ready", cardPicks),
-  get("/studio/new", "ready", (c) => blankCourse(c, { series: c.q("series") ?? "", brand: c.q("brand") ?? "", copy: c.q("copy") ?? "", kind: c.q("kind") ?? "" })),
+  get("/studio/new", "ready", (c) => blankCourse(c, { series: c.q("series") ?? "", brand: c.q("brand") ?? "", copy: c.q("copy") ?? "", kind: c.q("kind") ?? "", unit: c.q("unit") ?? "" })),
   /** 網址打一個字就看得到完整的：這一區用掉哪些、不自己取會是什麼。 */
   get("/studio/urls", "ready", urlInfo),
   post("/studio/probe", "ready", probe),

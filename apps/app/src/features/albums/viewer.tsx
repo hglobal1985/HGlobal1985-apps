@@ -2,7 +2,7 @@
  * 放大看照片（全站共用）：左右換張、縮圖檢視、照片資訊、存到手機、分享、喜歡。短片直接播。
  * 工具列的順序照杜杜龍 2026-12-09 定案：左上角關閉，右邊縮圖檢視、資訊、下載、分享。
  */
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
@@ -26,10 +26,12 @@ export type PhotoViewerProps = {
   onIndex?: (i: number) => void;
   /** 有權限的人多出來的「⋯」（改日期、刪除）。 */
   more?: (shot: ViewShot) => (MenuItem | null | false)[];
+  /** 下面「喜歡」左邊多放的東西（看重播）。 */
+  under?: (shot: ViewShot) => ReactNode;
   /** 「縮圖檢視」打開哪一本相簿；"here"＝後面那一頁就是這一本，關掉就好。沒給就在原地排成一格一格。 */
   album?: string;
 };
-export default function PhotoViewer({ shots, start, onClose, onIndex, more, album }: PhotoViewerProps) {
+export default function PhotoViewer({ shots, start, onClose, onIndex, more, under, album }: PhotoViewerProps) {
   const [at, setAt] = useState(start ?? 0);
   const video = !!shots[at]?.video;
   // 全站同時只有一個在播：看短片時，正在播的課先停。
@@ -47,7 +49,14 @@ export default function PhotoViewer({ shots, start, onClose, onIndex, more, albu
       }}
       onGrid={album === "here" ? onClose : album ? () => go(album) : undefined}
       actions={(_, i) => (shots[i] ? <Tools key={shots[i].id} shot={shots[i]} more={more?.(shots[i]) ?? []} /> : null)}
-      foot={(_, i) => (shots[i] ? <Like key={shots[i].id} id={shots[i].id} /> : null)}
+      foot={(_, i) =>
+        shots[i] ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {under?.(shots[i])}
+            <Like key={shots[i].id} id={shots[i].id} />
+          </View>
+        ) : null
+      }
     />
   );
 }

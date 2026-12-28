@@ -114,9 +114,21 @@ export function ThemeProvider({ look: own, mode, children }: { look?: Look; /** 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useTheme = (): Theme => useContext(Ctx);
+/** 管理畫面裡記著「會員看到的是哪一款」。 */
+const Member = createContext<Look | null>(null);
 /** 管理中心、編輯工作室包這一層。 */
 export function AdminTheme({ children }: { children: ReactNode }) {
-  const site = useTheme().look;
+  const now = useTheme().look;
+  const site = useContext(Member) ?? now;
   const look = useMemo(() => adminLook(site), [site]);
-  return <ThemeProvider look={look}>{children}</ThemeProvider>;
+  return (
+    <Member.Provider value={site}>
+      <ThemeProvider look={look}>{children}</ThemeProvider>
+    </Member.Provider>
+  );
+}
+/** 管理畫面裡要給人看「會員看到的樣子」（例如預設封面）的那一塊，包這一層；在會員的畫面包了沒有差。 */
+export function AsMember({ children }: { children: ReactNode }) {
+  const site = useContext(Member);
+  return site ? <ThemeProvider look={site}>{children}</ThemeProvider> : <>{children}</>;
 }

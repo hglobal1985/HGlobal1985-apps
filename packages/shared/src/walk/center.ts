@@ -1,5 +1,6 @@
 /** 中心頁、每月課表、活動海報、停車資訊的格式。 */
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
+import type { CenterFileScope } from "../gate.ts";
 import { norm } from "../text.ts";
 
 /** 會員中心的中心名字後面常帶一組數字代碼（「示範中心 288」），畫面上不顯示它。 */
@@ -86,7 +87,29 @@ export type CenterFacts = { id: string; path: string; name: string; unitName: st
 /** 課程一個區塊的活動照片和短片；clip＝短片最長幾秒、最大多少 MB。 */
 export type BlockPhotos = { items: Photo[]; edit: boolean; clip: { sec: number; mb: number } };
 /** 活動海報；course＝它是這一門課的海報（日期照課程的，只能在課程裡換）。 */
-export type Poster = Photo & { course: { id: string; title: string; path: string } | null };
+export type Poster = Photo & {
+  course: { id: string; title: string; path: string } | null;
+  /** 這張海報的活動已經有重播可以看：按了去哪裡。 */
+  replay?: { path: string; title: string } | null;
+};
+/** 中心自己的附件（不屬於任何課程）。 */
+export type CenterFile = {
+  id: string;
+  name: string;
+  kind: "file" | "link";
+  /** 哪一種（pdf、ppt、web…）。 */
+  type: string;
+  size: number;
+  at: string;
+  scope: CenterFileScope;
+  /** 打不開的照樣列出來，寫原因。 */
+  open: boolean;
+  why: string;
+  /** 連結：打得開的人才給。 */
+  url?: string;
+  /** 我可以改名稱、改誰可以打開、刪除。 */
+  mine?: boolean;
+};
 export type MonthPic = { ym: string; pic: Pic };
 
 export type CenterCard = { id: string; name: string; path: string; covers: Pic[]; /** 課表、海報、教材各有幾份。 */ n: { schedules: number; posters: number; lessons: number }; hq: boolean };
@@ -107,6 +130,10 @@ export type CenterPage = CenterCard & {
   posters: Poster[];
   /** 封面照片（相簿分頁）。 */
   photos: Photo[];
+  /** 中心自己的附件（附件分頁），新的在前。 */
+  files: CenterFile[];
+  /** 可以在「重播」按＋放影片進來的人才有；create＝可以開新的一張清單。 */
+  replay?: { create: boolean };
   /** 還沒結束、可以報名的課（最近要開的在前）。 */
   soon: CourseCard[];
   /** 地址、停車：登入的人才有。 */

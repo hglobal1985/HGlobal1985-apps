@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { CardRow, CourseTile } from "@kit/content";
-import { Button, Card, EmptyState, fromPic, IconButton, Img, lazyPart, Press, Section, Text, today, useSwipe } from "@kit/ui";
+import { Card, EmptyState, fromPic, IconButton, Img, lazyPart, Press, Section, Text, today, useSwipe } from "@kit/ui";
 import { monthText, type CenterPage } from "@shared/walk/center.ts";
 import { did } from "../achieve/did.ts";
 import { PhotoViewer } from "../albums/wall.tsx";
@@ -13,7 +13,7 @@ import { PlaceCard } from "./place.tsx";
 const Years = lazyPart(() => import("./years"));
 const EditMonth = lazyPart(() => import("./edit-month"));
 
-export function Schedule({ d, url }: { d: CenterPage; url: string }) {
+export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: string; /** 按了右下角的＋。 */ adding: boolean; onAdded: () => void }) {
   const { sp } = useTheme();
   const wide = useRoom("wide") >= 860;
   const list = d.schedules; // 新的月份在前
@@ -24,7 +24,7 @@ export function Schedule({ d, url }: { d: CenterPage; url: string }) {
   const [zoom, setZoom] = useState(false);
   /** 伺服器還沒量過寬高的圖：載好以後照真正的比例。 */
   const [shape, setShape] = useState<Record<string, number>>({});
-  const [sheet, setSheet] = useState<"years" | "edit" | null>(null);
+  const [sheet, setSheet] = useState<"years" | null>(null);
   const picked = list.findIndex((x) => x.ym === ym);
   const at = picked >= 0 ? picked : first;
   const shown = list[at];
@@ -67,9 +67,8 @@ export function Schedule({ d, url }: { d: CenterPage; url: string }) {
                 </View>
               </>
             ) : (
-              <EmptyState compact icon="calendar-outline" title="還沒有課表" body={d.edit ? "按下面的按鈕上傳這個月的課表。" : "中心上傳以後會出現在這裡，也會通知訂閱的人。"} />
+              <EmptyState compact icon="calendar-outline" title="還沒有課表" body={d.edit ? "按右下角的＋上傳這個月的課表。" : "中心上傳以後會出現在這裡，也會通知訂閱的人。"} />
             )}
-            {d.edit ? <Button variant="secondary" icon="add" label={shown ? "上傳或換課表" : "上傳課表"} onPress={() => setSheet("edit")} /> : null}
           </View>
           <View style={two ? { flex: 1, gap: sp(10) } : { gap: sp(10) }}>
             <PlaceCard d={d} url={url} inside />
@@ -102,7 +101,7 @@ export function Schedule({ d, url }: { d: CenterPage; url: string }) {
         />
       ) : null}
       {sheet === "years" ? <Years list={list} now={shown?.ym ?? null} onPick={setYm} onClose={() => setSheet(null)} /> : null}
-      {sheet === "edit" ? <EditMonth id={d.id} list={list} url={url} start={shown?.ym ?? now} onDone={setYm} onClose={() => setSheet(null)} /> : null}
+      {adding ? <EditMonth id={d.id} list={list} url={url} start={shown?.ym ?? now} onDone={setYm} onClose={onAdded} /> : null}
     </>
   );
 }

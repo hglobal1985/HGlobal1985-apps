@@ -1,12 +1,12 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed } from "../../shared.ts";
+import { type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
 import { PHOTOS, type PhotoRow, photoOf } from "../albums/photos.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import { centerPath, pubUrl } from "../catalog/index.ts";
-import type { Catalog, Course } from "../catalog/types.ts";
+import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 
 export type CenterInfo = { shown: string; address: string; mapUrl: string; parking: Parking[]; listId: string | null };
 type Month = { ym: string; key: string; ver: number; shape: number; at: string; by: string };
@@ -59,12 +59,45 @@ export const coursesOf = (cat: Catalog, u: Unit): Course[] => cat.list.filter((x
 export const monthPic = (m: Month): MonthPic => ({ ym: m.ym, pic: { src: pubUrl(m.key, m.ver), ...(m.shape > 0 ? { ratio: m.shape } : {}) } });
 export const coverPics = (book: CenterBook, unit: string): Pic[] => (book.covers[unit] ?? []).map((r) => photoOf(r).pic);
 
-/** 活動海報：自己上傳還沒有日期的放最前面（剛傳的在前），接著是沒有日期的課程海報，最後照活動日期新到舊。 */
-export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): Poster[] {
-  const own: Poster[] = (book.posters[u.id] ?? []).map((r) => ({ ...photoOf(r), course: null }));
-  const theirs: Poster[] = g
-    .visible(coursesOf(cat, u).filter((x) => x.art.edm && isListed(x)))
-    .map((x) => ({ id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path } }));
+/** 這一筆教材是哪一天的：自己的日期，沒有就用課程的。 */
+export const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
+/** 算不算「重播」：有影片、聲音，或寫了片長。 */
+export const isReplay = (l: Lesson): boolean => !!l.media || l.minutes > 0;
+
+/**
+ * 中心自己傳的海報沒有綁課程：同一天、這個中心主辦的重播裡，課名、區塊名或分享人有寫在海報上，才算是這一場。
+ * 只看日期會配錯（同一天常有別的活動），所以兩個都要對上。
+ */
+function replayByWords(p: Poster, sameDay: ReadonlyMap<string, Lesson[]>): Poster["replay"] {
+  const list = p.on ? sameDay.get(p.on) : undefined;
+  if (!list) return null;
+  const text = norm(p.text).replace(/\s+/g, "");
+  const has = (w: string): boolean => {
+    const x = norm(w).replace(/\s+/g, "");
+    return x.length >= 2 && text.includes(x);
+  };
+  const hit = list.find((l) => has(l.course.title) || (!!l.block && has(l.block.title)) || l.people.some((s) => has(s.person.name)));
+  return hit ? { path: hit.course.path, title: hit.course.title } : null;
+}
+
+/** 活動海報：自己上傳還沒有日期的放最前面（剛傳的在前），接著是沒有日期的課程海報，最後照活動日期新到舊。已經有重播的另外標出來。 */
+export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit, today = ""): Poster[] {
+  const hosted = g.visible(coursesOf(cat, u));
+  // 看得到的重播（還沒到那一天的不算，預告片不是重播）。
+  const replays = new Map(hosted.map((x) => [x.id, x.lessons.filter((l) => isReplay(l) && dayOf(l) <= today && g.lesson(l).see)]));
+  const sameDay = new Map<string, Lesson[]>();
+  for (const l of [...replays.values()].flat()) sameDay.set(dayOf(l), [...(sameDay.get(dayOf(l)) ?? []), l]);
+  const own: Poster[] = (book.posters[u.id] ?? []).map((r) => {
+    const p: Poster = { ...photoOf(r), course: null };
+    const replay = replayByWords(p, sameDay);
+    return replay ? { ...p, replay } : p;
+  });
+  const theirs: Poster[] = hosted
+    .filter((x) => x.art.edm && isListed(x))
+    .map((x) => ({
+      id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path },
+      ...(replays.get(x.id)?.length ? { replay: { path: x.path, title: x.title } } : {}),
+    }));
   const rank = (p: Poster) => (p.on ? 2 : p.course ? 1 : 0);
   return [...own, ...theirs].sort((a, b) => rank(a) - rank(b) || (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
 }

@@ -7,10 +7,10 @@ import { unitById } from "../../kernel/org.ts";
 import { photoOf } from "../albums/photos.ts";
 import type { Reach } from "../catalog/access.ts";
 import { centerPath, courseCard, lessonRow } from "../catalog/index.ts";
-import type { Lesson } from "../catalog/types.ts";
 import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
-import { bookOf, centerCard, centersList, coursesOf, coverPics, infoOf, monthPic, nameOf, postersOf } from "./data.ts";
+import { bookOf, centerCard, centersList, coursesOf, coverPics, dayOf, infoOf, isReplay, monthPic, nameOf, postersOf } from "./data.ts";
+import { centerFiles } from "./files.ts";
 
 /** 傳照片、上架活動海報：能改中心頁的人，加上這個中心的每一位小編（杜杜龍 2026-12-28：小編預設就能傳）。 */
 export const canAddPhoto = (r: Reach, unit: string): boolean => canEditCenter(r, unit) || r.editor?.unit === unit;
@@ -29,15 +29,21 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const add = canAddPhoto(reach, u.id);
   const info = infoOf(book, u.id);
   const today = twDay(c.ms);
-  const files = g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
+  const own = u.kind === "hq" ? [] : await centerFiles(c, u.id);
+  // 附件那一頁：有東西才出現；可以放的人一直看得到（不然沒有地方按＋）。
+  const files = add || own.length > 0 || g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
   const show = (k: CenterTabKey) => (u.kind === "hq" ? k === "edm" || k === "album" : k !== "files" || files);
+  // 放重播＝放教材進這個中心的課：總部、會長、主編、音控、小編。
+  const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
   return {
     ...card, unitName: u.name,
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
     photoSec: album.photoSec,
     photos: (book.covers[u.id] ?? []).map(photoOf),
     schedules: (book.months[u.id] ?? []).map(monthPic),
-    posters: postersOf(book, cat, g, u),
+    posters: postersOf(book, cat, g, u, today),
+    files: own,
+    ...(makes && u.kind !== "hq" ? { replay: { create: reach.create } } : {}),
     soon: g
       .visible(coursesOf(cat, u).filter((x) => x.kind === "course" && isListed(x) && (x.ends ?? x.starts ?? "9") >= today))
       .sort((a, b) => (a.starts ?? "9").localeCompare(b.starts ?? "9") || a.no - b.no)
@@ -72,7 +78,6 @@ export async function centerFacts(c: Ctx): Promise<{ items: CenterFacts[] }> {
 }
 
 const PAGE = 40;
-const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
 /** 這個中心主辦的教材：kind=files 只列有附件的，不寫＝有影片聲音的（重播）。日期新的在前；同一天的照課程裡的順序。 */
 export async function centerLessons(c: Ctx): Promise<CenterLessons> {
   const u = await centerUnit(c);
@@ -81,7 +86,7 @@ export async function centerLessons(c: Ctx): Promise<CenterLessons> {
   const list = g
     .visible(coursesOf(cat, u))
     .flatMap((x) => x.lessons)
-    .filter((l) => (files ? l.files.length > 0 : !!l.media || l.minutes > 0) && g.lesson(l).see)
+    .filter((l) => (files ? l.files.length > 0 : isReplay(l)) && g.lesson(l).see)
     .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || b.course.no - a.course.no || (a.block?.pos ?? -1) - (b.block?.pos ?? -1) || a.pos - b.pos);
   const from = c.qn("after", 0, 0, 100_000);
   return { items: list.slice(from, from + PAGE).map((l) => lessonRow(g, l)), next: from + PAGE < list.length ? String(from + PAGE) : null };

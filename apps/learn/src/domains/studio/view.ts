@@ -41,7 +41,7 @@ export async function openCourse(c: Ctx, id: string): Promise<{ d: Desk; cur: Lo
 }
 
 /** 新增一張卡：先帶好預設值（系列範本、自己的中心）；copy＝從這一張複製（建立下一梯次）。還沒按發布前不會存。 */
-export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; copy?: string; kind?: string }): Promise<StudioCourse> {
+export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; copy?: string; kind?: string; /** 從哪一個中心頁按的＋：主辦單位先帶它。 */ unit?: string }): Promise<StudioCourse> {
   const d = await deskOf(c);
   const can = canOf(d, null);
   if (!can.course) return fail(403, "forbidden", "你沒有新增課程的權限");
@@ -60,6 +60,9 @@ export async function blankCourse(c: Ctx, o: { series?: string; brand?: string; 
     }
     const b = d.cat.brands.get(o.brand ?? "");
     if (b) doc.course = { ...doc.course, brands: [b.id] };
+    const u = d.units.find((x) => x.id === o.unit);
+    // 總部從中心頁按的：主辦單位是那個中心（其他人 settle 本來就帶自己的中心）。
+    if (u) doc.course = { ...doc.course, hosts: [{ unit: u.id, name: u.name }] };
   }
   if (!can.owner) doc.course = { ...doc.course, series: unsortedOf(d.cat)?.id ?? "", head: "courses", url: "" };
   doc = settle(d, null, doc);

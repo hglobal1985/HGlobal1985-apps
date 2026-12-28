@@ -53,7 +53,9 @@ export async function findPeople(c: Ctx): Promise<{ items: PersonPick[] }> {
 export async function cardPicks(c: Ctx): Promise<{ items: CardPick[] }> {
   const [{ cat, reach }, g] = await Promise.all([deskOf(c), c.gate()]);
   const link = c.q("for") === "link";
+  // 從中心頁按「重播」的＋：只列這個中心主辦的。
+  const unit = c.q("unit");
   // 連結只能連上架的；別人的卡要自己看得到才列（只給別的中心看的、私密連結的，不把名稱說出去）。
-  const list = cat.list.filter((x) => x.status !== "archived" && (link ? reach.any && x.status === "published" && (reach.materials(x) || g.course(x).see) : reach.materials(x)));
+  const list = cat.list.filter((x) => x.status !== "archived" && (!unit || x.hosts.some((h) => h.unit === unit)) && (link ? reach.any && x.status === "published" && (reach.materials(x) || g.course(x).see) : reach.materials(x)));
   return { items: list.map((x): CardPick => ({ id: x.id, title: x.title, path: x.path, series: belongOf(x), starts: x.starts, blocks: x.blocks.map((b) => ({ id: b.id, title: b.title, count: b.lessons.length, linked: !!b.link })) })) };
 }
