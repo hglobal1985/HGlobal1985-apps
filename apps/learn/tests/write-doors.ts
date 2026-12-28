@@ -120,6 +120,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /imports/syncs": { to: "/imports/syncs", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo02", course: "c-class", rule: {} }, can: STAFF },
   "PUT /imports/syncs/:id": [{ to: "/imports/syncs/sync1", body: { ver: "v1", label: "改掉", rule: {} }, can: STAFF }, { to: "/imports/syncs/sync2", body: { ver: "v1", label: "改掉", rule: {} }, can: HQ }],
   "POST /imports/syncs/:id/run": [{ to: "/imports/syncs/sync1/run", body: {}, can: STAFF }, { to: "/imports/syncs/sync2/run", body: {}, can: HQ }],
+  "POST /imports/syncs/:id/out": [{ to: "/imports/syncs/sync1/out", body: { at: "2026-01-01T00:00:00.000Z" }, can: STAFF }, { to: "/imports/syncs/sync2/out", body: { at: "2026-01-01T00:00:00.000Z" }, can: HQ }],
   "DELETE /imports/syncs/:id": [{ to: "/imports/syncs/sync1", can: STAFF }, { to: "/imports/syncs/sync2", can: HQ }],
   // ── 問 AI 講師、重點卡、逐字稿 ──
   "POST /ask/:kind/:id": { to: "/ask/lesson/l-two", body: { question: "怎麼開始？" }, can: MEMBERS },
