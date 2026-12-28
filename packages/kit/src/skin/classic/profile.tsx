@@ -19,10 +19,16 @@ import { Pic } from "../pic";
 import type { ProfileProps } from "../types.ts";
 
 const FACE = 88;
-const BADGE = 82;
+const BADGE = 68;
 /** 名字最大、最小用多大的字；放不下先縮小，還是放不下才換行，不出現「…」。 */
 const NAME = [27, 18] as const;
-const RANK = [18, 14] as const;
+const RANK = [18, 12] as const;
+/** 按鈕上的字：兩顆一樣大，一行放得下。 */
+const LABEL = [16, 12] as const;
+/** 背景是一張風景，字後面要有深色陰影才看得清楚（杜杜龍 2026-12-28）。 */
+const SHADOW = { textShadow: "0px 1px 2px rgba(0,0,0,.95), 0px 0px 6px rgba(0,0,0,.75)" } as object;
+/** 有些手機的字型字和字之間比較開，留一點空間才不會掉到第二行。 */
+const fit = (text: string, room: number | null, size: number, min: number): number => fitLine(text, room && room * 0.92, size, min);
 /** 主色由左上往右下慢慢變深。 */
 const SHADE = { backgroundImage: "linear-gradient(135deg, rgba(0,0,0,0), rgba(0,0,0,.28) 55%, rgba(0,0,0,.5))" } as object;
 
@@ -40,11 +46,11 @@ export function ProfileView({ top, face, back, name, avatar, rankName, badge, pl
   const white = c.textOnAccent;
   const words = (
     <View style={{ gap: 2 }}>
-      <Text fixed bold style={{ fontSize: fitLine(name, room, fs(NAME[0]), fs(NAME[1])), color: white }}>
+      <Text fixed bold style={[{ fontSize: fit(name, room, fs(NAME[0]), NAME[1]), color: white }, SHADOW]}>
         {name}
       </Text>
       {rankName ? (
-        <Text fixed bold style={{ fontSize: fitLine(rankName, room, fs(RANK[0]), fs(RANK[1])), color: c.gold }}>
+        <Text fixed bold style={[{ fontSize: fit(rankName, room, fs(RANK[0]), RANK[1]), color: c.gold }, SHADOW]}>
           {rankName}
         </Text>
       ) : null}
@@ -90,25 +96,36 @@ export function ProfileView({ top, face, back, name, avatar, rankName, badge, pl
         <View style={{ gap: 2, paddingBottom: buttons?.length ? 0 : sz(36) }}>
           <Where place={place} titles={titles} />
           {roles.length ? (
-            <Text variant="callout" style={{ color: white, opacity: 0.85 }}>
+            <Text variant="callout" style={[{ color: white, opacity: 0.85 }, SHADOW]}>
               {roles.join("・")}
             </Text>
           ) : null}
         </View>
         {buttons?.length ? (
-          <View style={{ flexDirection: big ? "column" : "row", gap: sp(10), paddingTop: sp(20) }}>
-            {buttons.map((b) => (
-              <Press key={b.label} href={b.href} label={b.label} style={{ flex: big ? undefined : 1, minHeight: sz(48), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(7), borderRadius: 14, borderWidth: 1.5, borderColor: c.gold, backgroundColor: b.main ? c.gold : c.navBar }}>
-                <Icon name={b.icon} size={21} color={b.main ? c.goldText : white} />
-                <Text bold style={{ color: b.main ? c.goldText : white }}>
-                  {b.label}
-                </Text>
-              </Press>
-            ))}
-          </View>
+          <Buttons buttons={buttons} />
         ) : null}
       </View>
       {stats.length ? <Stats stats={stats} /> : null}
+    </View>
+  );
+}
+/** 「Am-Card條碼」「我的個人頁」：一樣高、一樣大的字，都只有一行。 */
+function Buttons({ buttons }: { buttons: NonNullable<ProfileProps["buttons"]> }) {
+  const { c, sp, sz, fs, big } = useTheme();
+  const [wide, setWide] = useState<number | null>(null);
+  const [icon, gap, edge] = [sz(19), sp(6), sp(8)];
+  const each = wide && (big ? wide : (wide - sp(10) * (buttons.length - 1)) / buttons.length);
+  const size = Math.min(...buttons.map((b) => fit(b.label, each && each - icon - gap - edge * 2 - 3, fs(LABEL[0]), LABEL[1])));
+  return (
+    <View onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ flexDirection: big ? "column" : "row", gap: sp(10), paddingTop: sp(20) }}>
+      {buttons.map((b) => (
+        <Press key={b.label} href={b.href} label={b.label} style={{ flex: big ? undefined : 1, minHeight: sz(48), flexDirection: "row", alignItems: "center", justifyContent: "center", gap, paddingHorizontal: edge, borderRadius: 14, borderWidth: 1.5, borderColor: c.gold, backgroundColor: b.main ? c.gold : c.navBar }}>
+          <Icon name={b.icon} size={icon} color={b.main ? c.goldText : c.textOnAccent} />
+          <Text fixed bold style={{ fontSize: size, color: b.main ? c.goldText : c.textOnAccent }}>
+            {b.label}
+          </Text>
+        </Press>
+      ))}
     </View>
   );
 }
@@ -126,7 +143,7 @@ function Where({ place, titles }: { place: string; titles: readonly string[] }) 
   }, [turn]);
   const text = [place, turn ? titles[at % titles.length] : titles.join("、")].filter(Boolean).join("・");
   return text ? (
-    <Text style={{ color: c.textOnAccent }} lines={turn ? 1 : 2}>
+    <Text style={[{ color: c.textOnAccent }, SHADOW]} lines={turn ? 1 : 2}>
       {text}
     </Text>
   ) : null;
