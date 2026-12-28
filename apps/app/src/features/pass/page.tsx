@@ -14,7 +14,7 @@ import { type AmCard, barcodeName, needsAmCard } from "@shared/am-card.ts";
 import { KIND_LABEL, type Viewer } from "@shared/member.ts";
 import { isAutoCode, passUrl } from "@shared/pass.ts";
 import { ShareSheet } from "../share/share-button.tsx";
-import { AM_CARD, AskCard, CardHelp, CardRows } from "./am-card.tsx";
+import { AM_CARD, AskCard, CardHelp, CardRows, useBind } from "./am-card.tsx";
 import { passPicture } from "./picture";
 
 const GAP = 10;
@@ -38,6 +38,7 @@ function Mine({ room }: { room: number }) {
   const left = room && top ? room - top - sp(14 + GAP + 10) : 0;
   const amway = needsAmCard(me.kind);
   const card = useApi<AmCard>(amway ? AM_CARD : null);
+  useBind(card.data);
   const own = passOf(me);
   const photo = card.data?.img ?? null;
   const p = amway ? { ...own, code: null, photo, tip: "Am-Card 的 QR code" } : own;
@@ -71,7 +72,7 @@ function Mine({ room }: { room: number }) {
       <Card>
         <ListRow title="別人看到的我" subtitle="我的個人頁長什麼樣子" icon="eye-outline" href={personHref(me)} />
         <ListRow title="名片上要給人看什麼" subtitle="每一格都可以公開或隱藏" icon="options-outline" href="/me/settings/profile" />
-        {photo ? <CardRows /> : null}
+        {photo ? <CardRows shared={!!card.data?.shared} /> : null}
         <ListRow title="掃別人的條碼" subtitle="對照片和名字，看是不是本人" icon="scan-outline" href="/me/pass/scan" line={false} />
       </Card>
       {share ? <ShareSheet title={`${me.name}的名片`} url={own.code!} onClose={() => setShare(false)} /> : null}

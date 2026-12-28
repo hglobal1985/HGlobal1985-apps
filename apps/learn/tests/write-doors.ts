@@ -44,6 +44,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /members/device": { to: "/members/device", body: { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", w: 390, h: 844, dpr: 3 }, can: MEMBERS },
   "POST /members/picks": { to: "/members/picks", body: { lists: [x.list], courses: ["c-new"] }, can: MEMBERS },
   "PUT /members/am-card": { to: "/members/am-card", body: { img: "data:image/png;base64,iVBORw0KGgoAAAA=" }, can: MEMBERS },
+  "PUT /members/am-card/text": { to: "/members/am-card/text", body: { text: "DEMO" }, can: MEMBERS, quiet: true },
   "DELETE /members/am-card": { to: "/members/am-card", can: MEMBERS },
   "POST /track": { to: "/track", body: { open: 1, list: [["course", "c-new", 1]] }, can: "all" },
   // ── 看影片、短影音、留言、讚、訂閱 ──
