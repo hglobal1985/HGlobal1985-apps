@@ -1,7 +1,7 @@
 /** 問 AI（人、影片、整堂課）和重點卡：誰能問、次數、出處、誰看得到、刪除、關掉、中斷的收尾。AI 是假的，不會真的呼叫。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASK_STARTS, type AskBoard, type Asked, type ChatHome, type FindPerson, type LessonCards } from "../src/shared.ts";
+import { ASK_STARTS, aiOrder, type AskBoard, type Asked, type ChatHome, type FindPerson, type LessonCards } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
 import { joined, makeStarts } from "../src/domains/ask/starts.ts";
 import { Job } from "../src/kernel/jobs.ts";
@@ -255,6 +255,29 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   await w.renew();
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0);
   assert.equal(await mine("partner2"), 1);
+});
+
+test("「AI」名單的釘選：按了就排得出來、取消就沒有、別人看不到我的；最多五位", async () => {
+  const w = await speechWorld({ words: answer });
+  await talk(w, "l-n1", 31);
+  await w.renew();
+  const bots = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat?tab=ai")).body.bots!.people;
+  assert.equal((await w.as("partner2").put("/ask/pin/p1", { on: true })).status, 200);
+  assert.deepEqual((await bots("partner2")).map((x) => [x.id, !!x.pin]), [["p1", true]]);
+  assert.deepEqual((await bots("newbie")).map((x) => [x.id, !!x.pin]), [["p1", false]]);
+  const star = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1")!;
+  assert.ok(star.pin);
+  assert.equal((await w.as("partner2").put("/ask/pin/p1", { on: false })).status, 200);
+  assert.equal((await bots("partner2"))[0]!.pin, undefined);
+  assert.equal((await w.as("partner2").put("/ask/pin/nobody", { on: true })).status, 404);
+});
+
+test("「AI」名單的順序：釘選的在最上面，再來創辦人，其他每一次換一種排法、同一次不亂跳", () => {
+  const list = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "boss", first: true as const }, { id: "old", pin: "2026-12-01" }, { id: "new", pin: "2026-12-02" }];
+  const at = (seed: number) => aiOrder(list, seed).map((x) => x.id).join();
+  for (let seed = 1; seed < 40; seed++) assert.deepEqual(at(seed).split(",").slice(0, 3), ["new", "old", "boss"]);
+  assert.equal(at(7), at(7));
+  assert.ok(new Set(Array.from({ length: 40 }, (_, i) => at(i + 1))).size > 10);
 });
 
 test("建議問題：照他自己講得最多的排、至少三題；別人看不到的那幾場不露出來；內容沒變不重做、失敗最多三次", async () => {

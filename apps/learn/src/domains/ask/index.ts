@@ -4,6 +4,7 @@ import { del, get, post, put } from "../../kernel/router.ts";
 import { askHome, bankAgain, bankList, dropBank, editBank, undoBank } from "./admin.ts";
 import { askBoard } from "./board.ts";
 import { cardsOf, makeCards, saveCards, sweepCards, undoCards } from "./cards.ts";
+import { pinAsk } from "./pins.ts";
 import { askNow, dropAsk, setOff, sweepAsks, undoDrop } from "./run.ts";
 import { makeStarts } from "./starts.ts";
 import { tables } from "./tables.ts";
@@ -20,6 +21,7 @@ export const ask: Domain = {
     put("/ask/vote/:id", "ready", voteBank),
     put("/ask/add/:id", "ready", addBank),
     put("/ask/keep/:id", "ready", keepAsk),
+    put("/ask/pin/:id", "ready", pinAsk),
     get("/ask/kept", "ready", keptAsks),
     get("/admin/ask/home", "page:ask", askHome),
     get("/admin/ask/bank", "page:ask", bankList),
