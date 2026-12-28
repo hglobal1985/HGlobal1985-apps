@@ -3,7 +3,7 @@
  * 自己問的在右邊；別人問的在左邊、上面寫名字；AI 回的旁邊一定有紅色的「AI」標籤和金框，一看就知道不是本人。
  * 超過五行先收起來，按「顯示全部」才展開——只有這個視窗這樣，一般的聊天不收（杜杜龍 2026-12-27）。
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type HostInstance } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { Button, Press, Spinner, Text, type Anchor } from "@kit/ui";
@@ -13,6 +13,7 @@ import { Face } from "../chat/face.tsx";
 import type { ChatColors } from "../chat/look.ts";
 import { AiFace } from "./ai-face.tsx";
 import { Cites, useWaitSay } from "./answer.tsx";
+import { useReading } from "./read-aloud";
 import type { AskAt } from "./store.ts";
 import { AnswerTools } from "./tools.tsx";
 
@@ -22,10 +23,11 @@ const SIZE = 18;
 const LEAD = 24;
 type Colors = { colors: ChatColors };
 
-/** 一段字；太長先收起來。children＝展開以後才看得到的（不長的一直都在）。 */
-function Long({ text, ink, link, children }: { text: string; ink: string; link: string; children?: ReactNode }) {
+/** 一段字；太長先收起來。children＝展開以後才看得到的（不長的一直都在）。show＝現在要打開（開始唸的時候，邊聽邊看）。 */
+function Long({ text, ink, link, show, children }: { text: string; ink: string; link: string; show?: boolean; children?: ReactNode }) {
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
+  useEffect(() => void (show && setOpen(true)), [show]);
   const { fs, big } = useTheme();
   const [size, lead] = [fs(SIZE), fs(LEAD)];
   const shut = !open;
@@ -43,7 +45,7 @@ function Long({ text, ink, link, children }: { text: string; ink: string; link: 
       </View>
       {long && shut ? null : children}
       {long ? (
-        <Press label={open ? "收起" : "顯示全部"} aria-expanded={open} onPress={() => setOpen(!open)} hitSlop={6} style={{ alignSelf: "flex-start", minHeight: 40, justifyContent: "center" }}>
+        <Press label={open ? "收起" : "顯示全部"} aria-expanded={open} onPress={() => setOpen(!open)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: 30, justifyContent: "center" }}>
           <Text bold style={{ color: link, fontSize: 16 }}>
             {open ? "收起" : "顯示全部"}
           </Text>
@@ -118,6 +120,7 @@ function AiTag({ name, colors, fixed }: Colors & { name: string; fixed?: boolean
 type AiProps = Colors & { at: AskAt; face: AskFace | null };
 export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiProps & { row: AskRow; board: AskBoard; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
   const { c, sp } = useTheme();
+  const reading = useReading(row.id);
   return (
     <Row wide at={row.at} colors={colors} edge={c.gold} onMenu={onMenu} face={<AiFace face={face} size={36} />} who={<AiTag name={at.name} colors={colors} fixed={row.fixed} />}>
       {row.state === "failed" ? (
@@ -127,7 +130,7 @@ export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiP
         </View>
       ) : (
         <>
-          <Long text={row.answer} ink={colors.theirsText} link={colors.link}>
+          <Long text={row.answer} ink={colors.theirsText} link={colors.link} show={reading}>
             {row.cites.length ? <Cites row={row} person one={false} /> : null}
           </Long>
           <AnswerTools at={at} row={row} board={board} />

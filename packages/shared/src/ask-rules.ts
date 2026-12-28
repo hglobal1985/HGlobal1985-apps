@@ -2,6 +2,7 @@
  * 後台「問 AI」那一頁的全部設定（杜杜龍 2026-12-28：問 AI 的功能集中在同一個地方，每一項都可以自己改）。
  * 用哪一個 AI、一題讀幾個字、公告在 ai 設定；每一級獎銜一天幾次在 aiUses。
  */
+import { twDay } from "./time.ts";
 
 /** 這一題的次數怎麼算的：每一種在回答下面寫一句。空白＝以前問的，不寫。 */
 export type AskHow = "" | "ai" | "new" | "gift" | "hit" | "paid" | "mine" | "old" | "fixed";
@@ -42,6 +43,8 @@ export type AskRules = {
   fixed: string;
   /** 收集「課裡沒講到」的問題。 */
   miss: boolean;
+  /** 每天幾點（台灣時間）恢復次數，四種 AI 次數都照這個。 */
+  hour: number;
   /** 不給 AI 讀的課（課程編號）。 */
   skip: string[];
 };
@@ -50,6 +53,12 @@ export const ASK_SAY_MAX = 80;
 export const ASK_FIXED_MAX = 200;
 export const ASK_WORDS_MAX = 100;
 export const LEFT_MARK = "【次數】";
+export const HOUR_MARK = "【時間】";
+/** 次數算在哪一天：恢復的時間以前，還算前一天的。 */
+export const aiDay = (ms: number, hour: number): string => twDay(ms - hour * 3600_000);
+export const clockText = (h: number): string => (h === 0 ? "半夜 12 點" : h === 12 ? "中午 12 點" : h < 5 ? `凌晨 ${h} 點` : h < 12 ? `早上 ${h} 點` : h < 18 ? `下午 ${h - 12} 點` : `晚上 ${h - 12} 點`);
+/** 句子裡的【時間】換成幾點恢復。 */
+export const withHour = (text: string, hour: number): string => text.replaceAll(HOUR_MARK, clockText(hour));
 export const ASK_RULES: AskRules = {
   on: true, offWhy: "「問 AI」暫停中，請稍後再回來",
   all: true, reuse: true, reuseCourse: true, typo: false,
@@ -61,10 +70,10 @@ export const ASK_RULES: AskRules = {
     paid: "本次提問使用 1 次。今日尚可提問【次數】次。",
     fresh: "講師有新的分享，本次重新整理回答，使用 1 次。今日尚可提問【次數】次。",
     failed: "本次未能順利回答，不扣次數。",
-    done: "今日提問次數已使用完畢，明日恢復。",
+    done: "今日提問次數已使用完畢，【時間】恢復。",
   },
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
-  miss: true, skip: [],
+  miss: true, hour: 6, skip: [],
 };
 /** 後台可以改的五句：名稱照這裡，順序也是。 */
 export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };
@@ -79,6 +88,7 @@ export function askRules(v: unknown): AskRules {
   const says = (s.says ?? {}) as Partial<AskSays>;
   return {
     ...(out as AskRules),
+    hour: Number.isInteger(s.hour) && s.hour! >= 0 && s.hour! <= 23 ? s.hour! : ASK_RULES.hour,
     offWhy: line(s.offWhy, ASK_RULES.offWhy, ASK_SAY_MAX),
     says: Object.fromEntries(Object.entries(ASK_RULES.says).map(([k, def]) => [k, line(says[k as keyof AskSays], def, ASK_SAY_MAX)])) as AskSays,
     fixed: line(s.fixed, ASK_RULES.fixed, ASK_FIXED_MAX),
@@ -101,7 +111,7 @@ export function howSay(how: AskHow, says: AskSays, left: number | null | undefin
     "": "", ai: says.paid, paid: says.paid, hit: says.hit, new: says.fresh,
     gift: `講師有新的分享，本次重新整理回答，不扣次數。${tail}`,
     mine: `這一題你之前問過，不扣次數。${tail}`,
-    old: "這是之前整理的回答，不扣次數。講師已有新的分享，明日可取得更新版本。",
+    old: "這是之前整理的回答，不扣次數。講師已有新的分享，次數恢復後可取得更新版本。",
     fixed: "本次為固定回覆，不扣次數。",
   };
   const parts = said[how].split(/(?<=[。！？!?])/);

@@ -3,3 +3,4 @@ export const canRead = (): boolean => false;
 export const stopReading = (): void => undefined;
 export const readAloud = (_id: string, _text: string): void => undefined;
 export const useReading = (_id: string): boolean => false;
+export const useAnyReading = (): boolean => false;

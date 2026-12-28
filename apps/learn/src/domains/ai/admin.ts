@@ -1,5 +1,5 @@
 /** 後台：「AI 中心」（用哪一種、今天用了多少、上限）和「AI 使用次數」（每一級獎銜一天幾次、單獨給某一位）。 */
-import { AI_FREE_DAILY, AI_JOBS, AI_MODELS, AI_USES, type AiExtra, type AiJob, type AiUse, type AiUseRules, type AiUsesView, type AiView, CLAUDE_FREE_USD, NO_LIMIT, aiModel, extraUsd, isAiJob, isAiUse, ASK_NOTICE_MAX, isAskBy, neuronsUsd, twDay } from "../../shared.ts";
+import { AI_FREE_DAILY, AI_JOBS, AI_MODELS, AI_USES, type AiExtra, type AiJob, type AiUse, type AiUseRules, type AiUsesView, type AiView, CLAUDE_FREE_USD, NO_LIMIT, aiModel, extraUsd, isAiJob, isAiUse, ASK_NOTICE_MAX, isAskBy, neuronsUsd } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st, write } from "../../kernel/db.ts";
@@ -23,11 +23,13 @@ async function extrasOf(c: Ctx): Promise<AiExtra[]> {
     return { member: r.member_id, name: x?.name ?? "（找不到這位會員）", avatar: x?.avatar ?? null, rank: x?.rankName ?? "", center: x?.center?.name ?? "", use: r.kind as AiUse, n: r.n, note: r.note };
   });
 }
+import { countDay } from "./uses.ts";
+
 export async function usesView(c: Ctx): Promise<AiUsesView> {
   const [{ value, ver }, steps, sums, extras] = await Promise.all([
     loadSetting(c, "aiUses"),
     ranksOf(c),
-    rows<{ kind: string; n: number; people: number }>(c.db, "SELECT kind, SUM(n) n, COUNT(*) people FROM ai_uses WHERE day = ? AND n > 0 GROUP BY kind", twDay(c.ms)),
+    rows<{ kind: string; n: number; people: number }>(c.db, "SELECT kind, SUM(n) n, COUNT(*) people FROM ai_uses WHERE day = ? AND n > 0 GROUP BY kind", await countDay(c)),
     extrasOf(c),
   ]);
   const sum = (k: AiUse) => sums.find((x) => x.kind === k);

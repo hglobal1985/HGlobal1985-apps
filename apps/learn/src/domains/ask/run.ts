@@ -2,7 +2,7 @@
  * 問一題：先扣次數，讀完內容再回答，核對出處，存下來；一樣的問題有人問過就用問答庫（bank.ts），不問 AI。沒有成功就把次數還給他。
  * 手機切到別的 App 會斷線，回答還是會做完，回來就看得到。
  */
-import { ASK_BACK, ASK_MAX, type AskRules, type Asked, SOON, guardWord, isSuper, sameAsk, uniq } from "../../shared.ts";
+import { ASK_BACK, ASK_MAX, type AskRules, type Asked, SOON, guardWord, isSuper, sameAsk, uniq, withHour } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
@@ -100,7 +100,7 @@ export async function askNow(c: Ctx): Promise<Asked> {
   const saved = (x: BankRow): Partial<Row> => ({ follows: null, bank_id: x.id, answer: x.answer, cites_json: x.cites_json, uses_json: x.uses_json, more: x.more });
   if (had && isFresh(had, slot)) {
     const mine = had.first_id === key && !rules.chargeHit;
-    if (rules.chargeHit) await takeUse(c, user, t.use, 1, rules.says.done);
+    if (rules.chargeHit) await takeUse(c, user, t.use, 1, withHour(rules.says.done, rules.hour));
     await usedBank(c, had, key, rules.gift);
     return now({ ...saved(had), how: rules.chargeHit ? "paid" : mine ? "mine" : "hit" });
   }
@@ -120,7 +120,7 @@ export async function askNow(c: Ctx): Promise<Asked> {
   if (!put) return fail(409, "busy", "上一題還在回答，請等一下再問");
   let back: () => Promise<unknown> = async () => undefined;
   try {
-    if (r.how !== "gift") back = await takeUse(c, user, t.use, 1, rules.says.done);
+    if (r.how !== "gift") back = await takeUse(c, user, t.use, 1, withHour(rules.says.done, rules.hour));
   } catch (e) {
     await run(c.db, "DELETE FROM asks WHERE id = ?", r.id);
     throw e;

@@ -1,5 +1,5 @@
 /** 問 AI 的那一塊：能不能問、今天還剩幾次、大家問過什麼。 */
-import { type AiLeft, type AskBoard, type AskCite, type AskHow, type AskRow, type Card, SOON, guardWord, howSay, sameAsk, uniq } from "../../shared.ts";
+import { type AiLeft, type AskBoard, type AskCite, type AskHow, type AskRow, type Card, SOON, guardWord, howSay, sameAsk, uniq, withHour } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, rows } from "../../kernel/db.ts";
 import { restOf } from "../ai/ask.ts";
@@ -93,7 +93,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
     c.settings("ask"),
   ]);
   // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
-  const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest, rules.says.done);
+  const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
   const { hot, ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), starts, rules) : { hot: [], ready: new Set<string>(), some: false };
   // 次數用完、AI 在休息：問過的照樣拿得到存好的答案，所以還是可以送出。
   const soft = no && some && rules.on && rules.spentOk && !rules.chargeHit && !on.lock && !left!.unsure && (left!.max === null || left!.max > 0) ? no : "";

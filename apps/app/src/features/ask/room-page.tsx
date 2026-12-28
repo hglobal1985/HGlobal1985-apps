@@ -26,6 +26,7 @@ import type { ScrollerHandle } from "../chat/scroll-types.ts";
 import { AiFace } from "./ai-face.tsx";
 import { underBox } from "./box.tsx";
 import { AskNotice } from "./notice.tsx";
+import { StopReading } from "./stop-reading.tsx";
 import { AnswerRow, QuestionRow, WaitRow } from "./said.tsx";
 import { type AskAt, askPath, boardPath, dropAsk, followOf, sendAsk, typeAsk, useDesk } from "./store.ts";
 import { Hints, startsOf, useBoard } from "./talk.tsx";
@@ -131,7 +132,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
             </Press>
           ) : undefined
         }
-        right={all ? undefined : <TopBarButton icon="ph-chats-circle-fill" label="看大家問過的" tone="text" onPress={() => go(askRoom(id, true))} />}
+        right={all ? undefined : <TopBarButton label="大家問過的" tone="text" onPress={() => go(askRoom(id, true))} />}
       />
       {board?.notice ? <AskNotice text={board.notice} /> : null}
       {!board || (!items.length && !going) ? (
@@ -170,6 +171,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
               </View>
             ) : null}
           </Scroller>
+          <StopReading />
           {away ? (
             <Press label="到最新的訊息" onPress={() => box.current?.toEnd()} style={{ position: "absolute", right: 12, bottom: 12, width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: c.surface, boxShadow: shadow.float }}>
               <Icon name="chevron-down" size={24} color={c.text} />

@@ -40,8 +40,8 @@ test("一樣的問題：第二個人不問 AI、不扣次數，次數用完也�
   // 自己問過的再問一次也不扣；次數已經用完。
   assert.match((await ask(w, "partner2")).row.note!, /^這一題你之前問過，不扣次數/);
   const b = await board(w, "partner2");
-  assert.deepEqual([b.open, b.soft, b.hot, b.free], [true, "今日提問次數已使用完畢，明日恢復。", [Q], [Q]]);
-  assert.deepEqual([(await w.as("partner2").post(at, { question: "沒有人問過的問題？" })).body.error.message], ["今日提問次數已使用完畢，明日恢復。"]);
+  assert.deepEqual([b.open, b.soft, b.hot, b.free], [true, "今日提問次數已使用完畢，早上 6 點恢復。", [Q], [Q]]);
+  assert.deepEqual([(await w.as("partner2").post(at, { question: "沒有人問過的問題？" })).body.error.message], ["今日提問次數已使用完畢，早上 6 點恢復。"]);
   assert.equal((await board(w, "partner")).items.length, 1, "用存好的那幾次，別人不會看到重複的");
   // 只有最新的一題寫還剩幾次。
   await ask(w, "super", "另外一個問題是什麼？");
