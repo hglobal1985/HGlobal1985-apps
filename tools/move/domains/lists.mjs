@@ -58,10 +58,6 @@ export default {
       return { id: r.id, no: r.number, title: r.title, kind_id: r.category_id ?? "", body: r.body ?? "", state, told: state, by_id: m.member(r.author_sub) ?? "", created_at: m.iso(r.created_at) ?? m.now, updated_at: m.iso(r.updated_at) ?? m.now };
     }));
 
-    // ── 每人可以建立幾份清單 ──
-    const badges = new Set(learn.rows("achievements").map((r) => r.id));
-    const more = m.setting("ui_config.app.listUnlocks", []).filter((x) => badges.has(x.achievementId) && x.extra > 0);
-    m.putSetting("lists", { base: m.setting("ui_config.app.listBaseQuota", 1), more: more.map((x) => ({ badge: x.achievementId, add: x.extra })) });
   },
   check(m) {
     const { learn } = m.old;

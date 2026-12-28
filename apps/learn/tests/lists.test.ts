@@ -1,4 +1,4 @@
-/** 我的收藏：建立、加入、分享網址、點閱、複製、份數、封面、舊網址。 */
+/** 我的收藏：建立、加入、分享網址、點閱、複製、不限份數、封面、舊網址。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ListMarks, type ListPage, type ListStats, type MyLists, LIST_COLORS, cleanListCover, clickSource, listSlug } from "../src/shared.ts";
@@ -50,18 +50,13 @@ test("建立一份、放各種內容、備註、排順序；新加的在最上�
   assert.equal((await page(w, "super", id)).items.find((x) => x.kind === "course")!.tile, null);
 });
 
-test("份數：基本幾份，拿到指定的徽章多幾份；用完會說怎麼多拿", async () => {
+test("清單不限幾份；收藏的 AI 回答算成一份「AI 問問題」", async () => {
   const w = await world();
-  w.env.DB.raw.exec("INSERT INTO badges (id, title, about, kind, goal, created_at) VALUES ('b1', '會訂閱', '訂閱一個中心', 'centers', 1, '')");
-  await put(w, "super", "/admin/settings/list-limits", { change: { base: 1, more: [{ badge: "b1", add: 2 }, { badge: "nothing", add: 9 }] } });
-  await make(w, "第一份");
-  const no = await post(w, "partner", "/lists", { title: "第二份" });
-  assert.deepEqual([no.status, no.body.error.code], [409, "list_full"]);
-  assert.match(no.body.error.message, /完成指定的學習成就/);
-  assert.deepEqual((await mine(w)).quota, { base: 1, used: 1, max: 1, more: [{ badge: "b1", title: "會訂閱", about: "訂閱一個中心", add: 2, done: false }] });
-  w.env.DB.raw.exec("INSERT INTO member_badges (member_id, badge_id, at) VALUES ('partner', 'b1', '')");
-  assert.equal((await post(w, "partner", "/lists", { title: "第二份" })).status, 200);
-  assert.equal((await mine(w)).quota.max, 3);
+  for (let i = 1; i <= 7; i++) assert.equal((await post(w, "partner", "/lists", { title: `第 ${i} 份` })).status, 200);
+  const before = await mine(w);
+  assert.deepEqual([before.items.length, before.asks], [7, 0]);
+  w.env.DB.raw.exec("INSERT INTO ask_keeps (member_id, ask_id, kind, target_id, question, answer, at) VALUES ('partner', 'a1', 'person', 'p1', '問', '答', ''), ('partner', 'a2', 'person', 'p1', '問二', '答', '')");
+  assert.equal((await mine(w)).asks, 2);
 });
 
 test("分享網址：訪客看得到、點閱算人數、主人不算；改網址名稱；沒有會員編號先請他填", async () => {

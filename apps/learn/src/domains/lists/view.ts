@@ -9,7 +9,7 @@ import { type ListHead, type ListPage, NOWHERE, clickSource, twDay } from "../..
 import { openCard } from "../people/who.ts";
 import { track } from "../achieve/uses.ts";
 import { ogImage } from "../share/cards.ts";
-import { COUNTED, type Counted, type ItemRow, backdrops, drawCover, headOf, headsOf, itemsOf, quotaOf, setOf } from "./data.ts";
+import { COUNTED, type Counted, type ItemRow, backdrops, drawCover, headOf, headsOf, itemsOf, setOf } from "./data.ts";
 import { newList } from "./mine.ts";
 
 const whole = async (c: Ctx): Promise<{ r: Counted; items: ItemRow[] }> => {
@@ -55,8 +55,7 @@ export async function shareList(c: Ctx): Promise<{ path: string }> {
 }
 /** POST /lists/:id/copy：複製成自己的一份。 */
 export async function copyList(c: Ctx) {
-  const [{ r, items }, q] = await Promise.all([whole(c), quotaOf(c)]);
-  if (q.used >= q.max) return fail(409, "list_full", `可以建立的 ${q.max} 份都用完了`, { quota: q });
+  const { r, items } = await whole(c);
   const id = newId("l");
   const back = undoable(c, "lists.new", "已複製到我的收藏", { id });
   // 封面指定的那一個，換成新的一份裡的編號。

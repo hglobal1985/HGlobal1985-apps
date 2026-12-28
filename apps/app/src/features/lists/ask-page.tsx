@@ -1,32 +1,47 @@
-/** 我收藏的 AI 回答：放在「我的收藏」最下面，按一題在原地展開。 */
+/** 「AI 問問題」（/me/lists/ask）：我收藏的 AI 回答自動集中在這一份，按一題在原地展開。只有自己看得到。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
+import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Icon, Press, Section, shareIcon, shareLink, Text } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashText, Icon, LoginPrompt, Press, Screen, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import type { KeptAsk } from "@shared/asks.ts";
 import { whenText } from "@shared/time.ts";
+import { freshLists } from "./add.tsx";
 
 const PATH = "/ask/kept";
 type Kept = { items: KeptAsk[] };
-export default function KeptAsks() {
-  const { data } = useApi<Kept>(PATH, { fresh: 20 });
+export default function AskListPage() {
+  const { viewer } = useSession();
+  const { data, fail, loading, reload } = useApi<Kept>(viewer ? PATH : null, { fresh: 20 });
   const [open, setOpen] = useState<string | null>(null);
-  if (!data?.items.length) return null;
   const drop = (x: KeptAsk) =>
     void mutate<Kept>(PATH, (d) => ({ items: d.items.filter((y) => y.id !== x.id) }), () => api("PUT", `/ask/keep/${x.id}`, { on: false })).then(
-      () => flashText("拿掉了", "good"),
+      () => {
+        flashText("拿掉了", "good");
+        void freshLists();
+      },
       (e) => flashText(errorText(e), "bad"),
     );
   return (
-    <Section title="AI 的回答" icon="ph-sparkle" count={data.items.length}>
-      <Card gap={0}>
-        {data.items.map((x, i) => (
-          <One key={x.id} x={x} first={!i} open={open === x.id} onOpen={() => setOpen(open === x.id ? null : x.id)} onDrop={() => drop(x)} />
-        ))}
-      </Card>
-    </Section>
+    <Screen title="AI 問問題" up="/me/lists" onRefresh={viewer ? reload : undefined}>
+      {!viewer ? (
+        <LoginPrompt title="登入後就能收藏" body="收藏的 AI 回答會集中在這裡。" icon="ph-bookmark-simple-bold" />
+      ) : loading ? (
+        <SkeletonRows count={6} picture={false} />
+      ) : !data ? (
+        <ErrorView fail={fail!} onRetry={reload} />
+      ) : data.items.length ? (
+        <Card gap={0}>
+          {data.items.map((x, i) => (
+            <One key={x.id} x={x} first={!i} open={open === x.id} onOpen={() => setOpen(open === x.id ? null : x.id)} onDrop={() => drop(x)} />
+          ))}
+        </Card>
+      ) : (
+        <EmptyState icon="ph-sparkle" title="還沒有收藏的回答" body="問 AI 之後，在回答下面按「收藏」，就會放到這裡。" />
+      )}
+    </Screen>
   );
 }
 function One({ x, first, open, onOpen, onDrop }: { x: KeptAsk; first: boolean; open: boolean; onOpen: () => void; onDrop: () => void }) {
