@@ -41,7 +41,7 @@ export function skinsMap(entry, chunks, ids, own) {
   };
   return Object.fromEntries(ids.map((id) => {
     const parts = own.includes(id) ? partsIn(chunks, new RegExp(`\\bid:"${id}",name:[^}]{1,120}slogan:`)) : partsIn([entry], /\bid:"classic"/);
-    return [id, [...new Set([...line(own.includes(id) ? id : "auto"), ...(parts.home ?? []), ...(parts.today ?? []), ...(parts.continue ?? [])])]];
+    return [id, [...new Set([...line(own.includes(id) ? id : "auto"), ...(parts.home ?? []), ...(parts.today ?? [])])]];
   }));
 }
 /** 回傳 [網址的比對式, 檔案網址[]][]，越明確的越前面。entry＝第一包；chunks＝其他每一包（後台的頁登記在其中一包，見 features/admin/pages.tsx）。 */
@@ -54,6 +54,6 @@ export function pagesMap(entry, chunks) {
   const inside = entries([...admin.keys()]).map(({ key, re }) => [re.source.replace("^\\/", "^\\/admin\\/").replace("^\\/admin\\/\\/?$", "^\\/admin\\/?$"), [...new Set([...door, ...admin.get(key)])]]);
   // 首頁的這三塊由佈景畫，另外下載。
   const skin = partsIn([entry], /\bid:"classic"/);
-  main.set("./(tabs)/home.tsx", [...new Set([...(main.get("./(tabs)/home.tsx") ?? []), ...skin.home, ...skin.today, ...skin.continue])]);
+  main.set("./(tabs)/home.tsx", [...new Set([...(main.get("./(tabs)/home.tsx") ?? []), ...skin.home, ...skin.today])]);
   return [...inside, ...entries([...main.keys()]).map(({ key, re }) => [re.source, main.get(key)])];
 }

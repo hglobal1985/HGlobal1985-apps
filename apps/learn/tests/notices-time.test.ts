@@ -194,7 +194,6 @@ test("每週學習報告：一人一週一封；數字來自學習紀錄；關�
   for (const d of ["2026-11-08", "2026-11-09", "2026-11-10", "2026-11-16"]) watch.prepare("INSERT INTO watch_days (day, member_id, unit_id, seconds, lessons) VALUES (?, 'partner', 'u1', 600, 1)").run(d);
   const r = (await weeklyReports(w.job(), "2026-11-09", ["partner"])).get("partner")!;
   assert.deepEqual([r.mine.days, r.mine.lessons, r.mine.minutes, r.mine.reels], [2, 1, 20, 4]);
-  assert.deepEqual([r.resume?.percent, r.resume?.title], [40, "堅持的理由"]);
   assert.deepEqual([r.picks.length, r.hot.map((x) => x.title)], [1, ["從一個決定開始", "認識寰宇"]], "熱門一門課最多一支");
   await w.as("partner").put("/notices/settings", { weekly: false });
   await w.as("consumer").put("/notices/settings", { mail: false });

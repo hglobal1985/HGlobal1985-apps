@@ -1,7 +1,6 @@
 /** 首頁的資料：一次全部拿到，打開不會一塊一塊跳出來。 */
 import type { CourseCard } from "../content.ts";
 import type { TaskDo } from "./task.ts";
-import type { Tile } from "./tile.ts";
 
 /** 小樹：minutes＝今天看了幾分鐘；stage 0～5＝看課時數越多長得越大。 */
 export type HomeTree = {
@@ -19,19 +18,16 @@ export type HomeTree = {
 };
 /** sub＝做到多少（「還差 12 分鐘」）；做完就打勾，不用自己按。 */
 export type HomeTask = { id: string; do: TaskDo; icon: string; title: string; now: number; n: number; unit: string; done: boolean; href: string };
-/** 接著看：上次停在幾秒、看了百分之幾。 */
-export type HomeResume = { tile: Tile; pos: number; pct: number };
 /** 新會員三步上手；全部做完（或加入滿一個月）就不再出現。 */
 export type HomeStep = { key: "profile" | "video" | "friend"; title: string; href: string; done: boolean };
 /** 中心一起種的樹：這個月大家一共看了幾秒、幾個人一起；next＝長到下一階還差幾秒（長滿是 0）；grown＝以前種成的有幾棵。 */
 export type HomeGrove = { unit: string; name: string; path: string; seconds: number; people: number; stage: number; next: number; grown: number };
-/** GET /home：沒登入的人沒有小樹、三件小事、接著看。 */
+/** GET /home：沒登入的人沒有小樹、三件小事。 */
 export type HomePage = {
   /** 台灣的今天。 */
   today: string;
   tree: HomeTree | null;
   tasks: HomeTask[];
-  resume: HomeResume[];
   steps: HomeStep[];
   grove: HomeGrove | null;
   quote: string;

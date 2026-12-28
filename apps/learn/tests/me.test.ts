@@ -14,7 +14,7 @@ const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T01:00:00.000Z`
 test("格子：訪客也看得到；每種身分照總部排的順序，沒排到的接在後面、一格都不會少", async () => {
   const w = await world();
   const g = await me(w, "guest");
-  assert.deepEqual([g.learn, g.resume, g.notes, g.off], [null, [], {}, {}]);
+  assert.deepEqual([g.learn, g.notes, g.off], [null, {}, {}]);
   assert.equal(g.tiles.length, ME_TILE_KEYS.length);
   const next = { ...cleanMeTiles(null), partner: ["orders", "pass", "沒有這格"] };
   assert.equal((await w.as("super").put("/admin/settings/me-tiles", { change: next })).status, 200);
@@ -54,11 +54,9 @@ test("學習紀錄：學習中和已看完；只打開沒看的、下架的不�
   let h = await at();
   assert.deepEqual([h.items.map((x) => [x.tile.id, x.pct]), h.open, h.done], [[["l-n2", 20], ["l-n1", 40], ["l-k1", 50]], 3, 1]);
   assert.deepEqual((await at("?tab=done")).items.map((x) => x.tile.id), ["l-g1"]);
-  assert.deepEqual((await me(w, "partner")).resume.map((x) => x.tile.id), ["l-n2", "l-n1", "l-k1"]);
   await w.as("partner").post("/courses/c-night/hide", {});
   h = await at();
   assert.deepEqual([h.items.map((x) => x.tile.id), h.open], [["l-k1"], 1]);
-  assert.deepEqual((await me(w, "partner")).resume.map((x) => x.tile.id), ["l-k1"]);
   await w.as("partner").post("/courses/c-night/hide", { on: false });
   assert.equal((await at()).open, 3);
   assert.equal((await w.as("guest").get("/me/history")).status, 401);

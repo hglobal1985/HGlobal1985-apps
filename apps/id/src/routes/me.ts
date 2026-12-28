@@ -17,7 +17,6 @@ import { linksOf, platformIcon, platformsOf, saveLinkIcon, saveLinks } from "../
 import { erase } from "../members/leave.ts";
 import { settingsOf } from "../members/settings.ts";
 import { undoBatch } from "../members/undo.ts";
-import { refuse } from "../members/uplines.ts";
 import { profileView } from "../members/view.ts";
 import { warmUp } from "../roster/handler.ts";
 import { badgeSets } from "../roster/ladder.ts";
@@ -62,13 +61,6 @@ export const ME_ROUTES: Routes = {
   "me/undo": me(async (c) => {
     const r = await undoBatch(c, String(c.body.batch ?? ""), self(c), null);
     return { back: r.back, kept: r.kept, members: r.members, profile: await myProfile(c) };
-  }),
-  /** 把填我當上手、但不是我團隊的人拿掉。 */
-  "me/not-mine": me(async (c) => {
-    const w = new Work(c, "me.team.refuse", self(c));
-    const x = await mustPerson(c, c.me.id);
-    await refuse(w, x.p, String(c.body.member ?? ""));
-    return w.save();
   }),
   /** 換頭像：直接把圖送上來（不是 JSON）；{ use: "login" } 用登入帶來的、{ use: "none" } 拿掉。 */
   "me/avatar": me(async (c) => {

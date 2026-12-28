@@ -16,7 +16,7 @@ export async function gift(c: Ctx): Promise<FindGift> {
   const [cat, g, { startPct }] = await Promise.all([c.catalog(), c.gate(), c.settings("learn")]);
   const open = only(shown(g, cat.list, twDay(c.ms)).map((x) => [x, x.learn] as const), (l) => !!l.media && !l.media.dead && g.lesson(l).open);
   if (!open.length) return { tile: null, head: null, why: "none" };
-  // 打開就關掉的不算看過，和首頁「接著看」同一個標準。
+  // 打開就關掉的不算看過，和學習紀錄同一個標準。
   const had = new Set(me ? (await rows<{ play_id: string }>(c.watch, "SELECT play_id FROM watch WHERE member_id = ? AND (done_at IS NOT NULL OR pct >= ?)", me, startPct)).map((r) => r.play_id) : []);
   const left = only(open, (l) => !had.has(l.play));
   // 沒看過的優先；全部看過了就從看過的裡面挑，畫面會說「都看過了」。

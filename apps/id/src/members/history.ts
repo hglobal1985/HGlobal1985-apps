@@ -25,7 +25,7 @@ const COLUMN: Record<string, string> = {
 };
 const WORDS: Record<string, Record<string, string>> = {
   "persons.identity": IDENTITY_LABEL, "persons.state": { ok: "正常", off: "停用", gone: "已刪除" }, "dists.rank_mode": { shared: "一起用較高的", separate: "各自維持" }, "requests.state": { waiting: "等待審核", approved: "通過", rejected: "退回", replaced: "被新的取代", withdrawn: "收回" },
-  "uplines.state": { linked: "已接上", text: "只有名字", none: "無", unknown: "不知道", varies: "不固定", refused: "本人說不是" }, "apps.state": { on: "開著", paused: "暫停登入", off: "停用" }, "name_links.state": { waiting: "等你決定", yes: "是", no: "不是" },
+  "uplines.state": { linked: "已接上", text: "只有名字", none: "無", unknown: "不知道", varies: "不固定" }, "apps.state": { on: "開著", paused: "暫停登入", off: "停用" }, "name_links.state": { waiting: "等你決定", yes: "是", no: "不是" },
 };
 const ONOFF = new Set(["persons.passed", "persons.founder", "persons.number_unknown", "persons.indexable", "persons.registered", "units.active", "units.hglobal", "ranks.active", "fields.active", "fields.shown", "badge_sets.is_default", "feature_apps.joined"]);
 const PERSON = new Set(["uplines.target_id", "dists.first_id", "dists.code_first", "name_links.target_id"]);

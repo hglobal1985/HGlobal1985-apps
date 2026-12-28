@@ -1,4 +1,4 @@
-/** 主畫面：佈景的封面（有的話，一定在最上面第一列，杜杜龍 2026-12-28）→ 小樹卡 → 接著看 → 今天三件事 → 一排一排的課。平板和電腦分兩欄。 */
+/** 主畫面：佈景的封面（有的話，一定在最上面第一列，杜杜龍 2026-12-28）→ 小樹卡 → 今天三件事 → 一排一排的課。平板和電腦分兩欄。 */
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout } from "../../theme/layout.ts";
@@ -18,30 +18,21 @@ export default function Home(p: HomeProps) {
 }
 /** 別款佈景可以加的裝飾：scene 小樹卡的背景、ink 背景上的字什麼顏色、cover 這一款的封面（最上面第一列）。 */
 export type HomeDeco = { scene?: ReactNode; ink?: string; cover?: ReactNode };
-export function HomeView({ tree, onWater, onTree, now, today, more, shelves, extra, scene, ink, cover }: HomeProps & HomeDeco) {
+export function HomeView({ tree, onWater, onTree, today, more, shelves, extra, scene, ink, cover }: HomeProps & HomeDeco) {
   const { sp } = useTheme();
   const { split } = useLayout();
-  const first = (
-    <>
-      {tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} scene={scene} ink={ink} /> : null}
-      {now}
-    </>
-  );
+  const first = tree ? <TreeCard tree={tree} onWater={onWater} onTree={onTree} scene={scene} ink={ink} /> : null;
   return (
     <View style={{ gap: sp(14) }}>
       {cover}
       {extra}
       {split ? (
         <View style={{ flexDirection: "row", gap: sp(16), alignItems: "flex-start" }}>
-          {/* 沒有「接著看」時左邊會空一大塊：把其他小卡放過去。 */}
           <View style={{ flex: 1.15, gap: sp(14) }}>
             {first}
-            {now ? null : more}
+            {more}
           </View>
-          <View style={{ flex: 1, gap: sp(14) }}>
-            {today}
-            {now ? more : null}
-          </View>
+          <View style={{ flex: 1, gap: sp(14) }}>{today}</View>
         </View>
       ) : (
         <>

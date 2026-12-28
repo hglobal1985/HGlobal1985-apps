@@ -1,5 +1,5 @@
 /**
- * 我的：個人資訊卡、四格大的、一列一列的入口、接著看。每一種身分的格子順序在後台「我的」的格子」排。
+ * 我的：個人資訊卡、四格大的、一列一列的入口。每一種身分的格子順序在後台「我的」的格子」排。
  * 名片用登入時拿到的資料，一打開就在；數字等 /me 回來再填。
  * 開了「簡單畫面」：只留通行證、報名紀錄、我的收藏、學習紀錄、設定，其他收進「更多」。
  */
@@ -9,12 +9,9 @@ import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
-import { CardRow, Cover } from "@kit/content";
-import { Card, ErrorView, Fold, lazyPart, LoginPrompt, Press, Screen, Section, Skeleton, Text } from "@kit/ui";
+import { Card, ErrorView, Fold, lazyPart, LoginPrompt, Screen, Skeleton } from "@kit/ui";
 import { canAdmin } from "@shared/pages/index.ts";
 import { isSuper } from "@shared/member.ts";
-import { clock } from "@shared/time.ts";
-import type { HomeResume } from "@shared/walk/home.ts";
 import { ME_BIG, ME_SIMPLE, type MePage as Page } from "@shared/walk/me.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
@@ -71,7 +68,6 @@ export default still(function MePage() {
           <Row icon="settings-outline" title="設定" href="/me/settings" line={false} />
         </Card>
       ) : null}
-      {data?.resume.length && !simple ? <Resume list={data.resume} column={split} /> : null}
     </>
   );
   return (
@@ -93,21 +89,3 @@ export default still(function MePage() {
     </Screen>
   );
 });
-/** 接著看：左右滑，按了從上次停的地方繼續。 */
-function Resume({ list, column }: { list: HomeResume[]; column: boolean }) {
-  const { sp } = useTheme();
-  return (
-    <Section title="接著看" look="plain" gap={6} more="全部" href="/me/history">
-      <CardRow width={168} column={column}>
-        {list.map(({ tile, pct }) => (
-          <Press key={tile.id} href={tile.path} label={`${tile.title}，看了 ${pct}%`} style={{ gap: sp(6) }}>
-            <Cover pic={tile.pic} title={tile.title} tint={tile.tint} w={168} radius={12} time={tile.seconds ? clock(tile.seconds) : ""} progress={pct / 100} />
-            <Text variant="callout" bold lines={2}>
-              {tile.title}
-            </Text>
-          </Press>
-        ))}
-      </CardRow>
-    </Section>
-  );
-}

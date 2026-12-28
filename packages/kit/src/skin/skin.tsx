@@ -1,7 +1,7 @@
 /**
  * 佈景。
  *   const { say, look } = useSkin();            // 文案、名稱
- *   <SkinPart part="continue" {...props} />     // 畫某一個插座；壞掉會自動換成經典校園的
+ *   <SkinPart part="today" {...props} />     // 畫某一個插座；壞掉會自動換成經典校園的
  */
 import { Component, createElement, type ComponentType, type ReactNode } from "react";
 import { createStore } from "../store/store.ts";
@@ -22,7 +22,7 @@ export async function wearSkin(id: string, calm = false): Promise<void> {
   if (!load) return now.set(classic);
   try {
     const next = await load();
-    if (calm) await loadParts(next, ["home", "today", "continue", "route", "profile", "player"]);
+    if (calm) await loadParts(next, ["home", "today", "route", "profile", "player"]);
     if (want === id) now.set(next);
   } catch (e) {
     reportCrash(e, `skin:${id}`);
@@ -54,7 +54,7 @@ export function SkinPart<K extends PartName>({ part, ...props }: { part: K } & S
   );
 }
 /** 頁面裡的一小塊：壞了只有這一塊說「暫時打不開」。其他的（分頁列、短影音、大門）少了就不能用，交給整頁的錯誤畫面。 */
-const INLINE = new Set<PartName>(["home", "today", "continue", "profile", "pass"]);
+const INLINE = new Set<PartName>(["home", "today", "profile", "pass"]);
 /** 某一款的某一塊畫壞了：換成經典校園的，不讓整頁跟著壞。 */
 class Guard extends Component<{ name: string; safe: ReactNode; inline: boolean; children: ReactNode }, { bad: unknown }> {
   override state = { bad: null as unknown };
