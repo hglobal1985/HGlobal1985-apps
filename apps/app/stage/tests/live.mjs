@@ -367,6 +367,34 @@ await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣�
   ok(await p.until(() => document.querySelector(".og-help button")?.textContent === "複製網址", 5000), "沒打開時沒有說怎麼辦");
   return p;
 });
+await check("左下角的資訊：直式三秒後縮、自己按開就一直開著、換一支又照三秒；橫式一直展開", async (ok, go) => {
+  const p = await go("/", { as: "member" });
+  const look = () => p.evaluate(() => { const g = document.querySelector(`.pg[data-id="${window.__stage.state().reel?.id}"]`); return g && { tall: g.classList.contains("v"), small: g.classList.contains("mn") }; });
+  const seen = { tall: 0, wide: 0 };
+  for (let n = 0; n < 9 && !(seen.tall && seen.wide); n++) {
+    if (n) await p.keyboard.press("ArrowDown"), await wait(500);
+    const a = await look();
+    if (!a || seen[a.tall ? "tall" : "wide"] || !(await p.playing(4000))) continue;
+    ok(!a.small, "一換過來就是縮的");
+    await wait(3700);
+    ok((await look()).small === a.tall, a.tall ? "直式沒有縮" : "橫式不可以縮");
+    if (a.tall) {
+      await p.evaluate(() => document.querySelector(".pg.mn [data-a=info]").click());
+      await wait(3700);
+      ok(!(await look()).small, "自己按開的又縮回去了");
+      await p.keyboard.press("ArrowDown");
+      await wait(700);
+      await p.keyboard.press("ArrowUp");
+      await p.playing(4000);
+      ok(!(await look()).small, "滑回來一開始要是展開的");
+      await wait(3900);
+      ok((await look()).small, "換過一支以後，沒有恢復三秒自動縮");
+    }
+    seen[a.tall ? "tall" : "wide"]++;
+  }
+  ok(seen.tall && seen.wide, `沒有都試到 ${JSON.stringify(seen)}`);
+  return p;
+});
 await appleChecks();
 await sideChecks();
 await finish();
