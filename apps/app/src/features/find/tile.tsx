@@ -116,7 +116,7 @@ function Shine({ y, x, soft }: { y: number; x: number; soft: boolean }) {
   return <View ref={box as never} aria-hidden {...({ dataSet: { shine: "" } } as object)} style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: "45%", opacity: 0, pointerEvents: "none" }, { backgroundImage: `linear-gradient(90deg, ${stops.join(", ")})` } as object]} />;
 }
 /** 封面下面：名稱最多兩行，放不下先縮小（一排都只有一行、都沒有小字的，那幾行不留空位：menu-shape.ts 的 rowTops）；接著是幾門課、幾個人訂閱、看過幾次（放不下就先不寫點閱、再不寫訂閱，不用「…」）。 */
-function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
+export function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
   const { c, dark } = useTheme();
   const { shape } = useMenu();
   const { name, size: most, note } = shape.cell;

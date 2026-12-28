@@ -276,7 +276,14 @@ test("搜尋照分區分：每一區的數量和「看全部」一樣；沒帶 z
     const all = (await me.get<SearchMore>(`/search/more?q=${q}&zone=${z.key}`)).body;
     assert.equal(all.total, z.total);
     assert.deepEqual(all.items.slice(0, z.items.length).map(tileKey), z.items.map(tileKey));
+    // 那一區裡只看一種：數量和標籤上寫的一樣，加起來就是全部。
+    assert.equal(z.kinds.reduce((n, k) => n + k.total, 0), z.total);
+    for (const k of z.kinds) {
+      const only = (await me.get<SearchMore>(`/search/more?q=${q}&zone=${z.key}&kind=${k.kind}`)).body;
+      assert.ok(only.total === k.total && only.items.every((t) => t.kind === k.kind));
+    }
   }
+  assert.equal((await me.get(`/search/more?q=${q}&zone=courses&kind=xx`)).status, 400);
 });
 
 test("寰宇明星演講的縮圖：課程的優先，再來系列的，都沒有才用影片的", () => {
