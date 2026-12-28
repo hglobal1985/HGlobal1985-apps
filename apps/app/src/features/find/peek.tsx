@@ -12,7 +12,7 @@ import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { followFinger } from "./finger";
 import { useMenu, type PeekAt } from "./menu-context.ts";
-import { rowUnder } from "./menu-shape.ts";
+import { rowUnder, twoLines } from "./menu-shape.ts";
 import { StarFace } from "./star.tsx";
 import { hrefOf, insideUrl } from "./tile.tsx";
 
@@ -77,7 +77,7 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
           </Press>
         ) : null}
         <Text fixed bold center lines={2} style={{ color: c.textOnAccent, fontSize: Math.min(fs(18), 30), lineHeight: Math.min(fs(18), 30) * 1.25 }}>
-          {t.title}
+          {twoLines(t)?.join("\n") ?? t.title}
         </Text>
         {items ? (
           items.map((x, i) => <Row key={`${x.kind}:${x.id}`} tile={x} height={rowH} width={wide} on={on === i} held={held} first={i === 0} onPress={onClose} keep={(el) => void (rows.current[i] = el)} />)

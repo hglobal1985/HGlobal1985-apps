@@ -9,7 +9,7 @@ import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import type { HeadKey } from "@shared/gate.ts";
 import { type MenuTile, opens } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
-import { centerName, HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
+import { centerName, HANG, hasNote, oneLine, twoLines, UNDER } from "./menu-shape.ts";
 import { Jobs, StarCover, StarFace } from "./star.tsx";
 import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
@@ -125,11 +125,24 @@ export function Words({ t, w, ink, sub }: { t: MenuTile; w: number; ink: string;
   const center = t.kind === "center";
   const title = center ? centerName(shape.cell, t.title) : t.title;
   const size = center ? fitLine(title, w - 4, most, 9) : fitBlock(title, w - 2, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
+  // 安麗品牌：中文一行、英文一行，各自放不下才縮小。
+  const two = twoLines(t);
   return (
     <View style={{ marginTop: UNDER }}>
-      <Text fixed bold center lines={center ? 1 : size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25 }, { textWrap: "balance" } as object]}>
-        {title}
-      </Text>
+      {two ? (
+        two.map((line) => {
+          const fit = fitLine(line, w - 4, most, 9);
+          return (
+            <Text key={line} fixed bold center lines={1} style={{ color: ink, fontSize: fit, lineHeight: name }}>
+              {line}
+            </Text>
+          );
+        })
+      ) : (
+        <Text fixed bold center lines={center ? 1 : size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25 }, { textWrap: "balance" } as object]}>
+          {title}
+        </Text>
+      )}
       {hasNote(t) || sub ? (
         <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
           {t.who ? (

@@ -8,7 +8,7 @@ import { dark, light, tints } from "../../../packages/kit/src/theme/tokens.ts";
 import { insideOf } from "../../../packages/shared/src/first/walk.ts";
 import { HEAD_LABEL, HEADS } from "../../../packages/shared/src/gate.ts";
 import { HEAD_LOOK, headOf } from "../src/features/find/looks.ts";
-import { centerName, chaptersOf, checker, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, threeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
+import { brandLines, centerName, chaptersOf, checker, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, threeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
 
 const tile = (i: number, more: Partial<MenuTile> = {}): MenuTile => ({ kind: "series", id: String(i), path: "/x", title: "示範", pic: null, logo: false, tint: "", on: null, note: "", ...more });
 const zone = (n: number) => ({ tiles: Array.from({ length: n }, (_, i) => tile(i)) });
@@ -261,4 +261,15 @@ test("安麗品牌的兩種紫色照棋盤交錯：上下左右一定不同", ()
     if (q + 1 < cols) assert.notEqual(checker(r, q), checker(r, q + 1));
     assert.notEqual(checker(r, q), checker(r + 1, q));
   }
+});
+
+test("安麗品牌：名稱分兩行，第一行中文、第二行英文；希望工場、真食力照原樣", () => {
+  assert.deepEqual(brandLines("紐崔萊 Nutrilite"), ["紐崔萊", "Nutrilite"]);
+  assert.deepEqual(brandLines("鍋具 iCook & Amway Queen"), ["鍋具", "iCook & Amway Queen"]);
+  assert.deepEqual(brandLines("運動營養 XS ENERGY"), ["運動營養", "XS ENERGY"]);
+  for (const x of ["R&J 真食力", "安麗希望工場慈善基金會 HOPE MAKER", "只有中文", "English Only"]) assert.equal(brandLines(x), null);
+  const s = shapeOf(PHONE, EIGHT);
+  assert.equal(oneLine(s.cell, tile(1, { kind: "brand", title: "雅姿 Artistry" })), false);
+  assert.equal(oneLine(s.cell, tile(1, { kind: "series", title: "雅姿 Artistry" })), s.cell.one("雅姿 Artistry"));
+  assert.equal(oneLine(s.cell, tile(1, { kind: "tag", brand: true, title: "雅姿 Artistry" })), false, "檔案下載的品牌分類也分兩行");
 });

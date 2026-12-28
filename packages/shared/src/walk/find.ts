@@ -42,6 +42,8 @@ export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | 
   pics?: Pic[];
   /** 自己的中心，永遠排第一個。 */
   mine?: true;
+  /** 檔案下載的分類是安麗品牌：名稱和品牌一樣分兩行。 */
+  brand?: true;
 } & Partial<Pick<BigTile, "courses" | "lessons" | "follows" | "views" | "followed">>;
 /** 一位寰宇明星：獎銜只給獎章圖和讀螢幕的人用，畫面上不寫字；jobs＝傳統職業；first＝創辦人，永遠排第一個。 */
 export type StarSays = { badge: Badge | null; rank: string; jobs: string[]; first?: true };
