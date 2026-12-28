@@ -70,7 +70,7 @@ export type AiView = {
   offWhy: string;
   claudeReady: boolean;
   /** 會員問 AI：用哪一個、一題最多讀幾個字；rest＝現在問不了的原因（空白＝可以問）。 */
-  ask: { by: AskBy; chars: number; rest: string };
+  ask: { by: AskBy; chars: number; rest: string; notice: string };
   daily: { cap: number; used: number; paid: number; free: number; full: boolean; /** 讀不到額度＝全部停下來。 */ readable: boolean; resumesAt: string };
   /** off＝免費額度以外的 AI 關著的原因（空白＝打開了）：關著就不會多花錢，上限是打開以後才用到。 */
   month: { usd: number; capUsd: number; off: string };

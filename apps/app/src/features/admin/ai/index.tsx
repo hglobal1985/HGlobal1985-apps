@@ -20,11 +20,14 @@ export default function AiCenter() {
       const { undo } = await api<{ undo: UndoInfo }>("PUT", AI_AT, { ver: v?.ver, change: x });
       await refresh(AI_AT);
       undoBar(undo, () => refresh(AI_AT));
+      setBusy(false);
+      return true;
     } catch (e) {
       flashText(errorText(e), "bad");
       void refresh(AI_AT);
     }
     setBusy(false);
+    return false;
   };
   const part = v && { v, change: (x: AiChange) => void change(x), busy };
   return (
@@ -40,7 +43,7 @@ export default function AiCenter() {
           }
           right={
             <>
-              <AskBox {...part} />
+              <AskBox {...part} save={change} />
               <Jobs {...part} />
             </>
           }

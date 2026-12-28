@@ -57,7 +57,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   // 本人關掉以後，大家問過的也收起來；打開又會回來。自己問過的，自己在聊天裡還是看得到。
   const mine = c.q("mine") === "1";
   const hide = on.off && !on.own && !mine;
-  const [list, [left], rest, starts] = await Promise.all([
+  const [list, [left], rest, starts, ai] = await Promise.all([
     hide
       ? []
       : mine
@@ -70,9 +70,10 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
     leftOf(c, user, [on.use]),
     restOf(c, "ask"),
     startsOf(c, on, key),
+    c.settings("ai"),
   ]);
   // 大家問過的，每個人看到的都一樣（杜杜龍 2026-12-27）；只有用到草稿、封存、私密連結的那幾題不列。
   const why = !c.viewer && !left!.max ? "登入以後就可以問" : whyNot(on, left!, rest);
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
-  return { open: !why, why, face: on.face, reads: on.lessons.length, more: on.more, left: left!, starts, own: on.own, off: on.off, items: await rowsOf(c, on, shown), next: list.length > PAGE ? list[PAGE - 1]!.at : null };
+  return { open: !why, why, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, own: on.own, off: on.off, items: await rowsOf(c, on, shown), next: list.length > PAGE ? list[PAGE - 1]!.at : null };
 }

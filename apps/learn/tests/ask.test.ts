@@ -307,3 +307,16 @@ test("建議問題：照他自己講得最多的排、至少三題；別人看�
     net.fetch = real;
   }
 });
+
+test("後台寫的公告：每一個問 AI 聊天室都拿得到；太長不收；清空就沒有", async () => {
+  const w = await speechWorld({ words: answer });
+  const board = async (as: "partner2" | "guest") => (await w.as(as).get<AskBoard>("/ask/person/p1")).body.notice;
+  assert.equal(await board("partner2"), "");
+  const put = await w.as("super").put("/admin/ai", { change: { askNotice: "  AI 整理的內容，重要的事請再問本人  " } });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.deepEqual([await board("partner2"), await board("guest")], ["AI 整理的內容，重要的事請再問本人", "AI 整理的內容，重要的事請再問本人"]);
+  assert.equal((await w.as("super").put("/admin/ai", { change: { askNotice: "字".repeat(201) } })).status, 400);
+  assert.equal((await w.as("partner2").put("/admin/ai", { change: { askNotice: "亂改" } })).status, 403);
+  await w.as("super").put("/admin/ai", { change: { askNotice: "" } });
+  assert.equal(await board("partner2"), "");
+});

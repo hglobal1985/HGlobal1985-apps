@@ -1,12 +1,14 @@
 /** 會員問 AI：用哪一個、一題最多讀幾個字，旁邊寫大約多少錢。按了馬上生效。 */
-import { Card, Chips, Section, Text } from "@kit/ui";
-import { ASK_BY, ASK_CHARS, askUsd, USD_TWD } from "@shared/ai-models.ts";
-import type { Part } from "./part.ts";
+import { useState } from "react";
+import { Button, Card, Chips, EditSheet, Field, Section, Text } from "@kit/ui";
+import { ASK_BY, ASK_CHARS, ASK_NOTICE_MAX, askUsd, USD_TWD } from "@shared/ai-models.ts";
+import type { AiChange, Part } from "./part.ts";
 
 const BY = ASK_BY.map((x) => ({ key: x.key, label: x.name }));
 const CHARS = ASK_CHARS.map((n) => ({ key: String(n), label: `${n / 10_000} 萬字` }));
-export function AskBox({ v, change, busy }: Part) {
-  const { by, chars, rest } = v.ask;
+export function AskBox({ v, change, busy, save }: Part & { save: (x: AiChange) => Promise<boolean> }) {
+  const { by, chars, rest, notice } = v.ask;
+  const [draft, setDraft] = useState<string | null>(null);
   const cost = askUsd(by, chars) * USD_TWD;
   return (
     <Section title="會員問 AI" look="plain">
@@ -26,6 +28,18 @@ export function AskBox({ v, change, busy }: Part) {
           </Text>
         ) : null}
       </Card>
+      <Card gap={10}>
+        <Text bold>AI 聊天室公告</Text>
+        <Text variant="callout" tone={notice ? undefined : "muted"}>
+          {notice || "現在沒有公告。寫了以後，會固定在每一個「問 AI」聊天室的最上面。"}
+        </Text>
+        <Button variant="secondary" label={notice ? "修改公告" : "寫公告"} onPress={() => setDraft(notice)} />
+      </Card>
+      {draft !== null ? (
+        <EditSheet title="AI 聊天室公告" subtitle="清空再按發布，就是拿掉公告" dirty={draft.trim() !== notice} onSave={() => save({ askNotice: draft })} onClose={() => setDraft(null)}>
+          <Field label="公告文字" multiline rows={5} max={ASK_NOTICE_MAX} value={draft} onChange={setDraft} />
+        </EditSheet>
+      ) : null}
     </Section>
   );
 }

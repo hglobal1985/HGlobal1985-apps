@@ -50,6 +50,8 @@ export const CLAUDE_MODEL = "claude-sonnet-5-6";
 export const CLAUDE_PROBE = "claude-haiku-5-5";
 /** 背景整理、量很多的小事一律用最便宜的。 */
 export const CLAUDE_CHEAP = "claude-haiku-5-5";
+/** 「AI 聊天室公告」最多幾個字。 */
+export const ASK_NOTICE_MAX = 200;
 export const isClaude = (id: string): boolean => id.startsWith("claude-");
 
 /**
