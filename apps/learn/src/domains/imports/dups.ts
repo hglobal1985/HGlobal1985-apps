@@ -207,7 +207,7 @@ export async function undoDup(c: Ctx, x: Undo): Promise<void> {
 
 type Spot = { lesson: string; play: string; course: string };
 export type Merge = { id: string; from: Spot; to: Spot };
-/** 合併定案後，把移除那一支的讚、留言、看到哪裡、我的清單、舊的分享網址都接到留下的那一支。 */
+/** 合併定案後，把移除那一支的讚、留言、看到哪裡、我的收藏、舊的分享網址都接到留下的那一支。 */
 export async function mergePlays(j: Job, x: Merge): Promise<{ note: string }> {
   const cat = await j.catalog();
   if (cat.lessons.has(x.from.lesson) || !cat.lessons.has(x.to.lesson)) return { note: "已經復原，不用搬" };

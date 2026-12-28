@@ -1,6 +1,6 @@
 /**
  * 搜尋結果：左邊沒找到東西的那幾區變淡，右邊和平常點左邊看到的一模一樣，一區一區的封面，沒有標籤也沒有分類（杜杜龍 2026-12-28）。
- * 按那一區右上角的「全部」才有：只看一種、換一個詞、一列一列的完整清單、加入清單。打字就跳，停下來再補「意思相近」和「影片裡講過的話」。沒權限的也列，寫原因。
+ * 按那一區右上角的「全部」才有：只看一種、換一個詞、一列一列的完整清單、收藏。打字就跳，停下來再補「意思相近」和「影片裡講過的話」。沒權限的也列，寫原因。
  */
 import { type ReactNode, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
@@ -192,7 +192,7 @@ export function Results({ q, found, keys, onWord, to }: Props) {
 const withTail = (path: string, tail: string): string => `${path}${path.includes("?") ? "&" : "?"}${tail}`;
 
 /** 一列。這一欄比較窄：封面小一點，字才不會一行只剩幾個。 */
-function Row({ tile: t, kind = false, plain, href, note }: { tile: Tile; kind?: boolean; /** 不放「加入清單」。 */ plain?: boolean; href?: string; note?: string }) {
+function Row({ tile: t, kind = false, plain, href, note }: { tile: Tile; kind?: boolean; /** 不放「收藏」。 */ plain?: boolean; href?: string; note?: string }) {
   const { sz } = useTheme();
   const { shape } = useMenu();
   const side = Math.min(sz(118), Math.max(80, (shape.pane - shape.cell.pad * 2) * 0.33));

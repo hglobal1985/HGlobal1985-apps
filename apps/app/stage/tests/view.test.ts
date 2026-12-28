@@ -25,7 +25,7 @@ function balanced(html: string) {
   }
   assert.deepEqual(open, []);
 }
-test("一支影片該有的都在：讚、留言、清單、分享、訂閱、看完整版", () => {
+test("一支影片該有的都在：讚、留言、收藏、分享、訂閱、看完整版", () => {
   const h = reelHtml(demoReel(3), 0);
   for (const a of ["like", "comments", "save", "share", "owner", "info", "desc", "likers", "full"]) assert.equal(count(h, `data-a="${a}"`), 1, a);
   assert.equal(count(h, `data-a="sub"`), 2, "完整資訊的訂閱鈕、縮小以後的加號");
@@ -56,7 +56,7 @@ test("整個舞台：第一支連播放器一起畫；YouTube、短片、串流�
   assert.match(one(3, true), /<video [^>]*src="\/api\/v2\/media\/demo\/hls\/h1\.m3u8"/);
   for (const n of [0, 3, 6]) balanced(one(n));
 });
-test("沒有登入的人：舞台上有記號，簡單畫面就不放「清單」", () => {
+test("沒有登入的人：舞台上有記號，簡單畫面就不放「收藏」", () => {
   const feed = { items: [demoReel(0)], cursor: null, tab: "for" } as const;
   assert.match(stageHtml({ feed: { ...feed, items: [...feed.items] }, origin: "https://x", ios: false, guest: true }), /^<div id="stage" class="sg gu"/);
   assert.match(stageHtml({ feed: { ...feed, items: [...feed.items] }, origin: "https://x", ios: false }), /^<div id="stage" class="sg"/);

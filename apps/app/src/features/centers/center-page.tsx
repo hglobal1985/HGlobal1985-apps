@@ -55,17 +55,15 @@ export default function CenterPage({ id }: ShortProps) {
   const added = () => setAdding(null);
   return (
     <Screen title={d.name} up="/find?head=centers" width="wide" onRefresh={reload} right={<ShareButton title={d.name} url={d.path} />} fab={fab}>
-      <PageHead
-        cover={<Covers d={d} />}
-        title={d.name}
-        actions={
-          // 兩顆永遠並排，不會一顆掉到下一行。
-          <View style={{ flexDirection: "row", gap: sp(8) }}>
-            <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
-            <AddButton pill what={{ kind: "center", id: d.id }} title={d.name} />
+      <PageHead cover={<Covers d={d} />} title={d.name}>
+        {/* 同一排：訂閱在左，收藏在最右邊（杜杜龍 2026-12-28）。 */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: sp(10) }}>
+          <FollowButton kind="center" id={d.id} follow={d.follow} path={url} />
+          <View style={{ marginLeft: "auto" }}>
+            <AddButton what={{ kind: "center", id: d.id }} title={d.name} />
           </View>
-        }
-      />
+        </View>
+      </PageHead>
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
       {now === "way" ? <PlaceCard d={d} url={url} /> : null}

@@ -23,7 +23,7 @@ const topHtml = ({ tab, tabs = [...REEL_TABS] }: ReelFeed) => `<div class="tp"><
 export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));
 
 /** origin＝本站網址（YouTube 要核對）；ios＝這台是不是蘋果手機平板（串流可以直接寫網址）。 */
-export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?: number; /** 先不要放播放器（App 在別的分頁先準備好、藏著的）。 */ still?: boolean; /** 沒有登入：簡單畫面就不放「清單」。 */ guest?: boolean };
+export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?: number; /** 先不要放播放器（App 在別的分頁先準備好、藏著的）。 */ still?: boolean; /** 沒有登入：簡單畫面就不放「收藏」。 */ guest?: boolean };
 export function stageHtml(v: StageView): string {
   const { lost } = v.feed;
   const one = lost ? undefined : v.feed.items[0];

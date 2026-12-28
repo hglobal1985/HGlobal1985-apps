@@ -1,4 +1,4 @@
-/** 短影音按了才打開的面板：留言和完整說明（影片縮到上面繼續播）、誰說讚、加到清單。 */
+/** 短影音按了才打開的面板：留言和完整說明（影片縮到上面繼續播）、誰說讚、收藏。 */
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import type { Reel, ReelStage } from "@shared/stage.ts";

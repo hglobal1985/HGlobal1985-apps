@@ -90,7 +90,7 @@ export default function Cards() {
           <LoadingRow />
           <SkeletonRows count={2} />
           <ErrorLine message="讀不到，請再試一次" onRetry={() => undefined} />
-          <EmptyState compact title="還沒有清單" body="看到喜歡的課，按「加清單」就會放在這裡。" action={<Button size="small" label="去找課" href="/find" />} />
+          <EmptyState compact title="還沒有清單" body="看到喜歡的課，按「收藏」就會放在這裡。" action={<Button size="small" label="去找課" href="/find" />} />
           <LoginPrompt compact body="登入後就能留言、按讚。" />
           <UpgradingView compact onRetry={() => undefined} />
         </Card>
