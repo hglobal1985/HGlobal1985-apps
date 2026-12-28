@@ -4,6 +4,7 @@
  */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
+import { ActKey } from "@kit/content";
 import { frontStore, useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, copyText, fullUrl, QrCode, shareIcon, shareLink, Text, TopBarButton } from "@kit/ui";
@@ -20,11 +21,12 @@ export type ShareWhat = {
   /** 真的分享或複製了（清單的成效要算）。 */
   onShare?: () => void;
 };
-export function ShareButton(what: ShareWhat) {
+/** inRow＝放在名稱下面那一排（有字的那一顆）；不給就是上面工具列的圖示。 */
+export function ShareButton({ inRow, ...what }: ShareWhat & { inRow?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <TopBarButton icon={shareIcon()} label="分享" onPress={() => setOpen(true)} />
+      {inRow ? <ActKey icon={shareIcon()} label="分享" onPress={() => setOpen(true)} /> : <TopBarButton icon={shareIcon()} label="分享" onPress={() => setOpen(true)} />}
       {open ? <ShareSheet {...what} onClose={() => setOpen(false)} /> : null}
     </>
   );

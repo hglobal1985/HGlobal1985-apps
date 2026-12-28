@@ -2,11 +2,12 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { api, useApi, useMore, withQuery } from "@kit/data";
-import { Cover, TileLine } from "@kit/content";
+import { Cover, TileLine, TitleBlock } from "@kit/content";
 import { mix, radius, shadow, useTheme } from "@kit/theme";
 import { Button, EmptyState, ErrorView, Icon, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows, Text } from "@kit/ui";
 import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import { useSession } from "@kit/session";
+import { BELL, headFacts, TITLE } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import { isTileKind, type Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
@@ -57,13 +58,17 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const inner = shape.pane - pad * 2;
   // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物是圓形的大頭照，每一種螢幕都放左邊。
   const person = at.kind === "person";
-  const say = (d?.say ?? []).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・");
+  // 名稱下面那一排：他的小字（幾門課…）＋幾人訂閱；中心不寫數字（杜杜龍 2026-12-28）。
+  const facts = [...(d?.say ?? []), ...headFacts({ fans: d?.follow?.kind === "center" ? 0 : d?.follow?.n })].filter(Boolean);
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
   // 安麗品牌：中文一行、英文一行，字級照比較長的那一行算。
   const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
-  const room = wide ? inner - w - 16 : inner;
-  const size = two ? Math.min(...two.map((line) => fitLine(line, room, fs(20), 12))) : fitBlock(title, room, fs(20) * 1.25 * (big ? 3 : 2), fs(20), 15);
+  // 右邊要留給訂閱的鈴鐺（資料還沒到之前先留著，名稱的字才不會跳）。
+  const bell = !d || d.follow ? sz(BELL.box) + sp(8) : 0;
+  const room = (wide ? inner - w - 16 : inner) - bell;
+  const top = fs(TITLE.size);
+  const size = two ? Math.min(...two.map((line) => fitLine(line, room, top, 12))) : fitBlock(title, room, top * 1.25 * (big ? 3 : 2), top, 15);
   const soft = mix(c.background, ink, 0.16);
   const side = Math.min(sz(118), Math.max(84, inner * 0.36));
   const list = isTileKind(at.kind) ? { kind: at.kind, id: at.id } : null;
@@ -95,22 +100,24 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
             <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
               {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
             </View>
-            <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0, gap: sp(6) }, gone]}>
-              <Text fixed bold role="heading" aria-level={2} style={{ fontSize: size, lineHeight: size * 1.25 }}>
-                {two ? two.join("\n") : title}
-              </Text>
-              {who ? <Jobs list={who.jobs} room={inner - w - 18} size={fs(16)} /> : null}
-              {say ? (
-                <Text variant="callout" tone="muted" style={{ wordBreak: "keep-all", overflowWrap: "anywhere" } as object}>
-                  {say}
-                </Text>
-              ) : null}
-              {d?.follow || d?.edit ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-                  {d.follow ? <FollowButton kind={d.follow.kind} id={d.follow.id} follow={d.follow} path={url} /> : null}
-                  {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯" href={d.edit} /> : null}
-                </View>
-              ) : null}
+            <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0 }, gone]}>
+              <TitleBlock
+                title={two ? two.join("\n") : title}
+                fit={size}
+                level={2}
+                below={
+                  <>
+                    {who ? <Jobs list={who.jobs} room={room - 18} size={fs(16)} /> : null}
+                    {d?.edit ? (
+                      <View style={{ flexDirection: "row" }}>
+                        <Button size="small" variant="secondary" icon="create-outline" label="編輯" href={d.edit} />
+                      </View>
+                    ) : null}
+                  </>
+                }
+                facts={facts}
+                side={d?.follow ? <FollowButton kind={d.follow.kind} id={d.follow.id} follow={d.follow} path={url} /> : null}
+              />
             </View>
           </View>
           {person ? (

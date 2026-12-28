@@ -92,16 +92,16 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 @keyframes pop{0%{transform:scale(.6)}55%{transform:scale(1.28)}}
 .sd .wt i{animation:wt .7s ease-in-out infinite alternate}@keyframes wt{to{opacity:.35}}
 .tx{position:absolute;left:16px;right:80px;bottom:34px;display:flex;flex-direction:column;align-items:flex-start;gap:9px;text-shadow:0 1px 4px #000c}
-.ow{display:flex;align-items:center;gap:10px;max-width:100%}
+.ow{display:flex;align-items:center;gap:10px;align-self:stretch;max-width:100%}
 .av{flex:none;width:38px;height:38px;border-radius:50%;overflow:hidden;background:var(--m);box-shadow:0 0 0 1.5px #fffc;display:grid;place-items:center;font-weight:700}
 .av img{width:100%;height:100%;object-fit:cover;display:block}
 .nm{min-width:0}
 .nm b,.nm small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nm b{font-size:calc(15px*var(--fs));font-weight:700;line-height:1.3}
 .nm small{font-size:calc(12px*var(--fs));opacity:.86;line-height:1.35}
-.sb{flex:none;height:32px;padding:0 13px!important;border-radius:16px;background:#F5C842!important;color:#1F1A00!important;font-size:calc(13px*var(--fs))!important;font-weight:700!important;text-shadow:none;position:relative}
+.sb{flex:none;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:48px;margin-left:auto!important;color:var(--go)!important;font-size:calc(12px*var(--fs))!important;font-weight:700!important;line-height:1.3;position:relative}
+.sb svg{width:28px;height:28px;filter:drop-shadow(0 1px 3px #0009)}.sb svg+svg,.sb.on svg{display:none}.sb.on svg+svg{display:block}
 .sb:after,.fu:after{content:"";position:absolute;inset:-7px}
-.sb.on{background:#ffffff2e!important;color:#fff!important;box-shadow:inset 0 0 0 1px #fff6}
 .ti{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%}
 .ti b{font-size:calc(18px*var(--fs));font-weight:800;line-height:1.35}
 .ti span{font-size:calc(14px*var(--fs));opacity:.9}
@@ -211,5 +211,5 @@ export const WIDE_CSS = `
 .w .cp{left:0;right:var(--pw);top:auto;bottom:34px;padding:0 24px;text-align:center}
 .w .tp{right:var(--pw)}
 .w .tr{right:calc(6px - var(--pw))}
-@media(max-height:480px){.w .tx{gap:7px;bottom:78px;top:44px}.w .ti{-webkit-line-clamp:3}.w .sd{bottom:4px}.w .sd i{height:38px}.w .ow .sb{height:28px}}
+@media(max-height:480px){.w .tx{gap:7px;bottom:78px;top:44px}.w .ti{-webkit-line-clamp:3}.w .sd{bottom:4px}.w .sd i{height:38px}.w .ow .sb svg{width:22px;height:22px}}
 `;

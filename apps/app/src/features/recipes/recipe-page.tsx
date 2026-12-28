@@ -3,9 +3,10 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
+import { TitleBlock } from "@kit/content";
 import { go, leavePage } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, copyText, EditSheet, ErrorView, Field, flashText, fromPic, fullUrl, Img, lazyPart, Menu, PersonRow, Pill, Press, Screen, SkeletonRows, Slides, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, copyText, EditSheet, ErrorView, Field, flashText, fromPic, fullUrl, Img, lazyPart, Menu, PersonRow, Press, Screen, SkeletonRows, Slides, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { DEFAULT_SHARE, recipeText } from "@shared/share.ts";
 import { centerTitle } from "@shared/walk/center.ts";
 import type { RecipePage as Page } from "@shared/walk/recipe.ts";
@@ -61,14 +62,7 @@ export default function RecipePage({ id: given }: Partial<ShortProps>) {
   const words = (
     <View style={{ gap: sp(12) }}>
       <State d={d} url={url} onBack={() => setOpen("back")} />
-      <Text variant="display" role="heading" aria-level={1} lines={3} selectable>
-        {d.title}
-      </Text>
-      {d.kind.name ? (
-        <View style={{ flexDirection: "row" }}>
-          <Pill label={d.kind.name} tone="accent" />
-        </View>
-      ) : null}
+      <TitleBlock title={d.title} from={d.kind.name ? { name: d.kind.name } : null} selectable />
       {d.author ? <PersonRow person={{ id: d.author.id, code: d.author.code, name: d.author.name, avatar: d.author.avatar }} size={40} sub={["上傳", centerTitle(d.author.center)].filter(Boolean).join("・")} /> : null}
       <RecipeBody parts={d.parts} title={d.title} />
     </View>

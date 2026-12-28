@@ -5,11 +5,12 @@ import { go } from "@kit/layers";
 import { Cover, CourseLine, CourseTile, PageHead, useHeadRatio } from "@kit/content";
 import { useSession } from "@kit/session";
 import { portraitColumns, tileColumns, useRoom } from "@kit/theme";
-import { Button, EmptyState, ErrorView, List, Loading, LoginPrompt, Screen, SegmentTabs, shareIcon, shareLink, TopBarButton } from "@kit/ui";
-import { count } from "@shared/text.ts";
+import { EmptyState, ErrorView, List, Loading, LoginPrompt, Screen, SegmentTabs } from "@kit/ui";
 import type { SeriesPage as Page } from "@shared/walk/find.ts";
+import { factsOf } from "@shared/watch/steps.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { AddButton } from "../lists/add.tsx";
+import { HeadActs } from "../share/head-acts.tsx";
 import { FollowButton } from "./follow.tsx";
 import { useLook } from "./look-pick.ts";
 
@@ -34,19 +35,16 @@ export default function SeriesPage({ id }: ShortProps) {
   // 活動（有日期）放直式海報，一列比較多張；整理好的教材卡放橫的。
   const posters = d.courses.filter((x) => x.kind === "course").length * 2 > d.courses.length;
   return (
-    <Screen title={d.title} up="/find" width="wide" onRefresh={reload} right={<TopBarButton icon={shareIcon()} label="分享" onPress={() => shareLink({ title: d.title, url: d.path })} />}>
+    <Screen title="系列" pageTitle={d.title} up="/find" width="wide" onRefresh={reload}>
       <PageHead
         cover={<Cover pic={d.pic} title={d.title} w={460} ratio={ratio} eager />}
         title={d.title}
-        lines={[d.host && `主辦：${d.host}`]}
-        actions={
-          <>
-            <AddButton what={{ kind: "series", id: d.id }} title={d.title} />
-            <FollowButton kind="series" id={d.id} follow={d.follow} path={url} />
-            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯系列" href={`/admin/series/${d.id}`} /> : null}
-          </>
-        }
-      />
+        note={d.host ? { icon: "business-outline", text: `主辦：${d.host}` } : null}
+        facts={factsOf({ card: d, views: d.views, follow: d.follow })}
+        side={<FollowButton kind="series" id={d.id} follow={d.follow} path={url} />}
+      >
+        <HeadActs what={{ kind: "series", id: d.id }} title={d.title} path={d.path} edit={d.edit ? `/admin/series/${d.id}` : null} />
+      </PageHead>
       <SegmentTabs value={look} onChange={setLook} options={[{ key: "grid", label: "縮圖", icon: "grid-outline" }, { key: "rows", label: "列表", icon: "list-outline" }]} />
       {look === "rows" ? (
         <List items={d.courses} keyOf={(x) => x.id} rowHeight={84} empty={<EmptyState title="這個系列還沒有課程" />} render={(x) => <CourseLine plain card={x} action={<AddButton what={{ kind: "course", id: x.id }} title={x.title} />} />} />

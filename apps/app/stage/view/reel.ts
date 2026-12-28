@@ -1,4 +1,5 @@
 /** 一支短影音的畫面。伺服器先畫的第一支、手機自己畫的下一支，都是這一支函式產生的同一段網頁碼。 */
+import { BELL, bellWord } from "../../../../packages/shared/src/title-block.ts";
 import type { Reel } from "../../../../packages/shared/src/stage.ts";
 import { icon } from "./icons.ts";
 import { countLine, cssUrl, esc, lengthOf, likedBy, nText, titleOf, url } from "./text.ts";
@@ -42,7 +43,7 @@ export function reelHtml(r: Reel, i: number, first = false): string {
   const likers = likersHtml(r);
   return `<section class="pg fx${isTall(r) ? " v" : ""}" data-i="${i}" data-id="${esc(r.id)}" ${frameAttr(r, i)} aria-label="${esc(titleOf(r))}">${posterHtml(r, first)}<div class="vl"></div><div class="cp" aria-hidden="true"><span></span></div>
 <div class="sd">${small(r)}${side("like", "like", nText(r.likes), likeAria(r), r.liked)}${side("comments", "talk", nText(r.comments), `留言（${r.comments}）`)}${side("save", "save", "收藏", "收藏")}${side("share", "share", "分享", "分享")}</div>
-<div class="tx"><div class="ow"><button type="button" data-a="owner" aria-label="${esc(r.owner.name)}">${avatar(r)}</button><div class="nm"><b>${esc(r.owner.name)}</b><small>${countLine(r)}</small></div><button type="button" class="sb${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}">${r.owner.subscribed ? "已訂閱" : "訂閱"}</button></div>
+<div class="tx"><div class="ow"><button type="button" data-a="owner" aria-label="${esc(r.owner.name)}">${avatar(r)}</button><div class="nm"><b>${esc(r.owner.name)}</b><small>${countLine(r)}</small></div><button type="button" class="sb${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}">${icon(BELL.off)}${icon(BELL.on)}<small>${bellWord(r.owner.subscribed)}</small></button></div>
 <button type="button" class="ti" data-a="desc" aria-label="${esc(`看說明：${r.title}`)}"><b>${esc(titleOf(r))}</b>${line ? `<br><span>${esc(line)}</span>` : ""}</button>
 <button type="button" class="lk" data-a="likers"${likers ? "" : " hidden"}>${likers}</button>
 <a class="fu" data-a="full" href="${esc(url(r.href) || "/")}">${icon("play")}${fullText(r)}<i></i></a></div></section>`;

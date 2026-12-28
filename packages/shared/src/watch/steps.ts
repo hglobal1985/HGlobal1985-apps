@@ -4,10 +4,11 @@ import type { Who } from "../content.ts";
 import { hasPages } from "../docs.ts";
 import { FILE_KINDS, type FileKind } from "../links.ts";
 import { shortRank, titlesOf } from "../rank-short.ts";
-import { count, sizeText } from "../text.ts";
+import { sizeText } from "../text.ts";
 import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
-import { longText, seenText, totalText } from "./course.ts";
+import { headFacts } from "../title-block.ts";
+import { longText, seenText } from "./course.ts";
 
 /** 第幾次輪到的傳統職業。 */
 const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
@@ -32,11 +33,9 @@ export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, Pag
   }
   return out.join("、");
 }
-/** 課程名稱下面那一排數字，一項一格，不可以從中間斷開（杜杜龍 2026-12-28）：「6 堂」「約 32 分鐘」「1,234 次觀看」「12 人訂閱」。 */
-export const factsOf = ({ card, views, follow }: Pick<CoursePage, "card" | "views" | "follow">): string[] =>
-  [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes), views ? `${count(views)} 次觀看` : "", follow.n ? `${count(follow.n)} 人訂閱` : ""].filter(Boolean);
-/** 「約 32 分鐘」切成字和數字；單數的是數字（畫粗一點）。 */
-export const numbersIn = (text: string): string[] => text.split(/([\d.,]+)/);
+/** 課程、系列名稱下面那一排數字（寫法、順序在 ../title-block.ts）。 */
+export const factsOf = ({ card, views, follow }: { card: { lessons: number; minutes: number }; views: number; follow: { n: number } }): string[] =>
+  headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
 
 export type Shown = PageBlock & { rows: PageLesson[] };
 /** 照順序分成幾塊；整堂課的完整版影片自己一塊，排在最後。 */

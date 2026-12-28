@@ -5,12 +5,13 @@ import { api, useMore, withQuery } from "@kit/data";
 import { CardRow, Cover, CourseTile, LessonLine, PageHead, useHeadRatio } from "@kit/content";
 import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, EmptyState, ErrorView, fromPic, Img, List, Loading, LoadingRow, Screen, Section, shareIcon, shareLink, TopBarButton } from "@kit/ui";
+import { Chips, EmptyState, ErrorView, fromPic, Img, List, Loading, LoadingRow, Screen, Section } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
-import { count } from "@shared/text.ts";
+import { headFacts } from "@shared/title-block.ts";
 import { ROW_KINDS, type BrandPage as Page, type RowKind } from "@shared/walk/find.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { AddButton } from "../lists/add.tsx";
+import { HeadActs } from "../share/head-acts.tsx";
 import { FollowButton } from "./follow.tsx";
 import { brandLines } from "./menu-shape.ts";
 
@@ -32,10 +33,10 @@ export default function BrandPage({ id }: ShortProps) {
       </Screen>
     );
   return (
-    <Screen title={d.name} up="/find" width="wide" onRefresh={reload} right={<TopBarButton icon={shareIcon()} label="分享" onPress={() => shareLink({ title: d.name, url: d.path })} />}>
+    <Screen title="品牌" pageTitle={d.name} up="/find" width="wide" onRefresh={reload}>
       <PageHead
         cover={<Cover pic={d.pic ?? d.logo} logo={!d.pic} title={d.name} tint="blue" w={460} ratio={ratio} eager />}
-        logo={
+        leading={
           d.logo && d.pic ? (
             <View style={{ width: sz(64), height: sz(64), borderRadius: 14, padding: 6, backgroundColor: d.logo.logo?.color || c.surface, borderWidth: 1, borderColor: c.border }}>
               <Img {...fromPic(d.logo)} w={64} fill fit="contain" />
@@ -43,14 +44,11 @@ export default function BrandPage({ id }: ShortProps) {
           ) : null
         }
         title={brandLines(d.name)?.join("\n") ?? d.name}
-        actions={
-          <>
-            <AddButton what={{ kind: "brand", id: d.id }} title={d.name} />
-            <FollowButton kind="brand" id={d.id} follow={d.follow} path={url} />
-            {d.edit ? <Button size="small" variant="secondary" icon="create-outline" label="編輯品牌" href={`/admin/brands?id=${d.id}`} /> : null}
-          </>
-        }
-      />
+        facts={headFacts({ courses: d.courses.length, materials: d.kinds.reduce((n, k) => n + k.n, 0), views: d.views, fans: d.follow.n })}
+        side={<FollowButton kind="brand" id={d.id} follow={d.follow} path={url} />}
+      >
+        <HeadActs what={{ kind: "brand", id: d.id }} title={d.name} path={d.path} edit={d.edit ? `/admin/brands?id=${d.id}` : null} />
+      </PageHead>
       {d.courses.length ? (
         <Section title="課程" look="plain">
           <CardRow>
