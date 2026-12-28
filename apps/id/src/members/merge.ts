@@ -14,7 +14,7 @@ import { both, event, note, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { KEYS, TABLES } from "../tables.ts";
 import { codesWork } from "./codes.ts";
-import { codeInput, numbersWork } from "./couples.ts";
+import { codeInput, moveCouple, numbersWork } from "./couples.ts";
 import { type FieldBook, fieldBook } from "./fields.ts";
 import { hookWork } from "./hooks.ts";
 import { isNoName, namesWork, noNameMark } from "./names.ts";
@@ -38,7 +38,9 @@ function whyNot(me: string | null, kept: Person, dropped: Person): string | null
   if (kept.p.state !== "ok" || dropped.p.state !== "ok") return "有一個帳號停用中，請先恢復再合併。";
   if (dropped.p.id === me) return "不能把正在操作的管理員帳號併掉，請改成保留這個帳號。";
   if (kept.mate && dropped.mate) return "兩個帳號都有夫妻綁定：請先解除其中一個的綁定，再合併。";
-  if (dropped.mate) return "要併掉的帳號有夫妻綁定：請改成保留這個帳號（夫妻關係才會留著），或先解除綁定。";
+  if (dropped.mate?.id === kept.p.id) return "這兩位是夫妻，是兩個人，不能合併。";
+  // 人名簿的人（還沒註冊）的綁定會跟著搬到留下的帳號（couples.ts moveCouple）
+  if (dropped.mate && dropped.p.registered) return "要併掉的帳號有夫妻綁定：請改成保留這個帳號（夫妻關係才會留著），或先解除綁定。";
   if (twoMembers(kept, dropped)) return "兩位的會員編號一樣、本名不一樣：是兩位會員，不能合併。是夫妻的話，請到「夫妻」綁定。";
   if (!kept.p.registered && dropped.p.registered) return "人名簿的人不能當主帳號：請改成保留已經註冊的這個帳號。";
   return null;
@@ -57,6 +59,7 @@ export async function mergePlan(c: Ctx, a: string, b: string, keep: string | nul
   const small = (p: Person): Small => ({ id: p.p.id, name: p.p.display, ...noNameMark(isNoName(p.p)), avatar: p.p.avatar, registered: p.p.registered === 1, code: p.code?.code ?? null, since: p.p.created_at, logins: logins.filter((l) => l.member_id === p.p.id).map((l) => l.provider), roles: p.roles.length, couple: p.mate?.display ?? null });
   const notes = [
     ...(dropped.roles.length ? [`${dropped.p.display}的 ${dropped.roles.length} 個職務會拿掉。需要的話，合併後再指派給保留的帳號。`] : []),
+    ...(dropped.mate ? [`${dropped.p.display}和${dropped.mate.display}的夫妻綁定會一起搬到留下的帳號，獎銜照夫妻取高的。`] : []),
     ...(Object.keys(dropped.waiting).length ? ["要併掉的帳號有等待中的審核，合併後會取消，請本人用保留的帳號再送一次。"] : []),
   ];
   return { kept: small(kept), dropped: small(dropped), blocked: whyNot(me, kept, dropped), fields: differences(book, f, kept, dropped), notes };
@@ -71,7 +74,8 @@ function differences(b: Book, f: FieldBook, kept: Person, dropped: Person): Merg
   add("identity", "身分", kept.p.identity, dropped.p.identity);
   add("member_number", "會員編號（兩邊的都會留，選的排第一）", numbersText(kept.numbers), numbersText(dropped.numbers));
   for (const d of f.list) {
-    if (!d.active) continue;
+    // 綁定要搬過去時，獎銜照夫妻的規則自己取高的，不用人選
+    if (!d.active || (d.key === "rank" && dropped.mate)) continue;
     const text = (x: Person) => (d.key === "legal_name" && x.p.registered === 1 ? x.p.legal_name : valueOf(d, x, b).text);
     add(d.key, d.label, text(kept), text(dropped), d.key === "rank" && kept.mate ? "保留的帳號和配偶共用獎銜，不能用另一邊的" : undefined);
   }
@@ -214,8 +218,11 @@ async function personWork(c: Ctx, w: Work, v: Work, kept: Person, dropped: Perso
   // 以前併到 dropped 的，直接改指到 kept，不留一長串
   const chained = await rows<{ id: string; merged_into: string }>(c.roster, "SELECT id, merged_into FROM persons WHERE merged_into = ?", gone);
   w.setAll("persons", "id", chained, { merged_into: id }, () => null);
-  numbersWork(w, gone, dropped.dist.id, dropped.numbers, []);
-  numbersWork(w, id, kept.dist.id, kept.numbers, numbers);
+  if (dropped.mate) await moveCouple(w, await placeBook(c), kept, dropped, numbers);
+  else {
+    numbersWork(w, gone, dropped.dist.id, dropped.numbers, []);
+    numbersWork(w, id, kept.dist.id, kept.numbers, numbers);
+  }
   if (kept.own.id !== kept.dist.id) numbersWork(w, id, kept.own.id, kept.ownNumbers, joined([kept.ownNumbers, dropped.numbers]));
   if (take("rank") && !kept.mate) w.set(id, "dists", { id: kept.dist.id }, kept.dist, { rank: dropped.p.rank_own ?? dropped.dist.rank });
   for (const [key, value] of dropped.secret) if (take(key)) kept.secret.set(key, value);
@@ -229,7 +236,8 @@ async function personWork(c: Ctx, w: Work, v: Work, kept: Person, dropped: Perso
     w.add(null, "person_names", { norm: n.norm, member_id: id, kind: d.registered || n.kind === "old" ? "old" : "alias" }, { name: n.name });
   }
   const mate = kept.mate ? [await mustPerson(c, kept.mate.id)] : [];
-  w.derive(...namesWork(kept.p), ...(await codesWork(c, [codeInput(numbers, [kept, ...mate])])));
+  // 剛搬過來的綁定，代碼 moveCouple 算過了
+  w.derive(...namesWork(kept.p), ...(dropped.mate ? [] : await codesWork(c, [codeInput(numbers, [kept, ...mate])])));
 }
 const joined = (lists: NumberEntry[][]): NumberEntry[] => [...new Map(lists.flat().map((x) => [publicCode(x), x])).values()].slice(0, 50);
 
