@@ -1,9 +1,8 @@
-/** 找課：每一區都有封面、每一區的「全部」都打得開、寰宇明星、相簿的開關、大家常找、在原地打開每一種、幫我挑一個、搜尋照分區。 */
+/** 找課：每一區都有封面、每一區的「全部」都打得開、寰宇明星、相簿的開關、在原地打開每一種、幫我挑一個、搜尋照分區。 */
 import { talkPic } from "../src/domains/find/open.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, type SearchMore, type SearchPage, type Tile, addDays, iso, movedPath, opens, tileKey, twDay } from "../src/shared.ts";
-import { HOT, pickHot } from "../src/domains/find/hot.ts";
+import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, type SearchMore, type SearchPage, type Tile, iso, movedPath, opens, tileKey } from "../src/shared.ts";
 import { bump } from "../src/kernel/versions.ts";
 import { type World, world } from "./world.ts";
 
@@ -134,29 +133,10 @@ test("手機裡還開著改版以前的網頁：不給他寰宇明星（舊的�
   assert.ok((await ask({ "x-client-platform": "web", "x-client-level": "2" })).includes("people"));
 });
 
-test("大家常找：後台設的在前面，不夠的用真的常找的補；不雅的字、人名、編號、找不到東西的、只找過一次的都不出現", async () => {
+test("熱門關鍵字那一排拿掉了：給舊畫面的是空的，後台也沒有這一項", async () => {
   const w = await world();
-  const word = "成功之夜";
-  const day = twDay();
-  const put = (q: string, n: number, found = 3, d = day) => w.env.DB.raw.prepare("INSERT OR REPLACE INTO search_log (day, q, n, found) VALUES (?, ?, ?, ?)").run(d, q, n, found);
-  put(word, 9);
-  put("笨蛋", 99);
-  put("林示範", 50);
-  put("TW1234567", 40);
-  put("沒有這種東西", 30, 0);
-  put("食", 20);
-  put("新人教室", 80, 3, addDays(day, -90));
-  const set = (await w.as("super").get<{ value: { tags: string[] } }>("/admin/settings/search")).body.value.tags;
-  const { tags } = (await w.as("partner").get<FindPage>("/find")).body;
-  assert.deepEqual(tags.slice(0, set.length), set);
-  assert.deepEqual(tags.slice(set.length), [word]);
-});
-test("大家常找：最多二十個；一樣的、包在裡面的只留一個；大小寫照正式的名稱", () => {
-  const titles = ["Nutrilite 紐崔萊蛋白素", "淨水器的一天", "成功之夜 2026"];
-  assert.deepEqual(pickHot(["淨水器"], ["淨水", "nutrilite", "蛋白素", "蛋白", "成功之夜", "2026", "王小明"], [...titles, "王小明的故事"], ["王小明"]), ["淨水器", "Nutrilite", "蛋白素", "成功之夜"]);
-  const many = Array.from({ length: 40 }, (_, i) => `詞${String.fromCharCode(0x4e00 + i * 7)}`);
-  assert.equal(pickHot(["標籤"], many, many, []).length, HOT);
-  assert.equal(pickHot(many, [], [], []).length, HOT);
+  assert.deepEqual((await w.as("partner").get<FindPage>("/find")).body.tags, []);
+  assert.ok(!("tags" in (await w.as("super").get<{ value: object }>("/admin/settings/search")).body.value));
 });
 
 test("原地打開：每一種可以打開的格子都打得開，內容和格子上寫的一樣多", async () => {

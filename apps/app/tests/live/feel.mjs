@@ -67,7 +67,7 @@ const LIST = [
     await tab(p, "我的").click();
     ok(await until(async () => (await topOf(p)) === 0), "再點一次沒有回到最上面");
   }],
-  ["找課：第一個畫面每次進來、重新整理換一批封面；按返回停在同一個地方、同一批；大家常找只有一列", async (ok, open) => {
+  ["找課：第一個畫面每次進來、重新整理換一批封面；按返回停在同一個地方、同一批", async (ok, open) => {
     const { p } = await open();
     const RAIL = '[role="navigation"][aria-label="找課的分區"]';
     const rail = (name) => p.locator(`${RAIL} button:visible`).filter({ hasText: name }).last();
@@ -105,8 +105,6 @@ const LIST = [
     await wait(600);
     await p.goBack();
     ok(await until(async () => pathOf(p) === "/find" && (await zone()) === "安麗資源"), "從整頁回來沒有停在同一區");
-    const tags = await p.evaluate(() => { const l = [...document.querySelectorAll('[role="group"][aria-label="大家常找"] button')].map((e) => Math.round(e.getBoundingClientRect().top)); return [l.length, new Set(l).size]; });
-    ok(tags[0] > 0 && tags[0] <= 20 && tags[1] === 1, `大家常找應該只有一列、最多二十個，現在 ${tags[0]} 個、${tags[1]} 列`);
     await tab(p, "首頁").click();
     for (let i = 0; i < 2; i++) {
       await until(async () => pathOf(p) === "/home");

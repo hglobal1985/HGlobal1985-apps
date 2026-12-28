@@ -21,13 +21,10 @@ export type SearchNumber = keyof typeof NUMBERS;
 export type SearchSwitch = keyof typeof SWITCHES;
 export type SearchSetting = Record<SearchNumber, number> & Record<SearchSwitch, boolean> & {
   near: Record<NearKind, { on: boolean; boost: number; prio: number }>;
-  /** 搜尋框下面的一鍵標籤。 */
-  tags: string[];
 };
 export const searchRange = (k: SearchNumber): readonly [number, number, number] => NUMBERS[k];
 export const SEARCH_NUMBERS = Object.keys(NUMBERS) as SearchNumber[];
 export const SEARCH_SWITCHES = Object.keys(SWITCHES) as SearchSwitch[];
-const TAGS = ["表揚大會", "淨水器", "空氣清淨機", "保養", "營養", "開場"];
 const fit = (v: unknown, def: number, lo: number, hi: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
 export function cleanSearch(v: unknown): SearchSetting {
   const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown> & Partial<SearchSetting>;
@@ -37,8 +34,7 @@ export function cleanSearch(v: unknown): SearchSetting {
     const x = s.near?.[k];
     return [k, { on: typeof x?.on === "boolean" ? x.on : true, boost: fit(x?.boost, 0, 0, 0.4), prio: fit(x?.prio, PRIO[k], 1, 9) }];
   })) as SearchSetting["near"];
-  const tags = Array.isArray(s.tags) ? [...new Set(s.tags.filter((t): t is string => typeof t === "string").map((t) => t.trim().slice(0, 12)).filter(Boolean))].slice(0, 20) : TAGS;
-  return { ...nums, ...flags, near, tags };
+  return { ...nums, ...flags, near };
 }
 
 /** 搜尋結果分成哪幾組；第一組「教材」是主要的結果。 */

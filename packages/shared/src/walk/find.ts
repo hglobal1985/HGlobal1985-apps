@@ -91,7 +91,7 @@ export function badCards(v: CardsDoc): string {
   if (bad) return `「${RIBBONS[bad].text}」要寫字，不想顯示就關掉`;
   return v.ribbons.soon.on && !v.ribbons.soon.text.includes("{n}") ? "倒數的文字要有 {n}，會換成還有幾天" : "";
 }
-export type FindPage = { heads: FindHead[]; /** 搜尋框下面的一鍵標籤。 */ tags: string[]; /** 離開以後，剛剛打的字留幾分鐘。 */ minutes: number };
+export type FindPage = { heads: FindHead[]; /** 一律空的，只給還沒更新的舊畫面讀（熱門關鍵字那一排 2026-12-28 拿掉了）。 */ tags: string[]; /** 離開以後，剛剛打的字留幾分鐘。 */ minutes: number };
 
 /** 依分類、品牌、獎銜、傳統職業、哪裡辦的挑：每一種有哪些選項、各有幾筆（哪裡辦的算課程，其他的算教材）。place 的值：hq 總部、centers 全部教育中心、其他＝中心編號。 */
 export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", title: "傳統職業", place: "哪裡辦的" } as const;

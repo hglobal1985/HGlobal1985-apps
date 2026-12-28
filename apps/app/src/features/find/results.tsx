@@ -16,7 +16,6 @@ import type { Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
 import { AllButton } from "./all-button.tsx";
 import { softOf } from "./chapters.tsx";
-import { Tag } from "./hot.tsx";
 import { HEAD_LOOK } from "./looks.ts";
 import { SEED } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
@@ -288,3 +287,17 @@ const Photo = ({ t }: { t: Tile }) => (
     <Img {...fromPic(t.pic)} w={130} ratio={3 / 4} radius={8} />
   </Press>
 );
+/** 「全部」裡面「換一個詞」的一顆。 */
+function Tag({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c, sz, sp } = useTheme();
+  // 看起來小小一顆，按得到的範圍一樣有 48。
+  return (
+    <Press onPress={onPress} label={label} style={{ minHeight: Math.max(48, sz(46)), justifyContent: "center" }}>
+      <View style={{ minHeight: sz(34), justifyContent: "center", paddingHorizontal: sp(13), borderRadius: 999, backgroundColor: c.accentSoft }}>
+        <Text variant="callout" bold lines={1} style={{ color: c.accentText }}>
+          {label}
+        </Text>
+      </View>
+    </Press>
+  );
+}

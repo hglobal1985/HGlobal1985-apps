@@ -32,7 +32,7 @@ export const walkSettings = {
   heads: setting(cleanHeads(null), cleanHeads, true),
   /** 課程活動、安麗產品這兩列的大卡照什麼順序。 */
   tiles: setting(cleanTileOrder(null), cleanTileOrder),
-  /** 搜尋的每一個門檻、一鍵標籤。 */
+  /** 搜尋的每一個門檻。 */
   search: setting(cleanSearch(null), cleanSearch),
   /** 排行榜：要不要開、列前幾名、平均榜最少幾人。 */
   rank: setting(RANK_SETTING, shape(RANK_SETTING, { top: [3, 100], minPeople: [1, 100] })),

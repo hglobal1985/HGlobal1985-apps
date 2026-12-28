@@ -16,9 +16,10 @@ export function StarFace({ name, pic, who, size }: { name: string; pic: Pic | nu
     </View>
   );
 }
-/** 第一個畫面那一排：和其他區一樣的圓角矩形，臉對在中間偏上；好幾張照片照樣每秒換一張，獎章在右下角。 */
+/** 第一個畫面那一排：和其他區一樣的圓角矩形，臉對在中間偏上；獎章在右下角。照片不輪播，只放第一張，總覽才不會亂（杜杜龍 2026-12-28；圓形的 StarFace 照樣每秒換一張）。 */
 export function StarCover({ pic, who, w, h, radius, children }: { pic: Pic; who: StarSays; w: number; h: number; radius: number; children?: ReactNode }) {
   return (
+    <View {...({ dataSet: { still: "" } } as object)}>
     <Img {...fromPic(pic)} avatar w={w} ratio={w / h} radius={radius}>
       {who.badge ? (
         <View style={{ position: "absolute", right: 2, bottom: 2 }}>
@@ -27,6 +28,7 @@ export function StarCover({ pic, who, w, h, radius, children }: { pic: Pic; who:
       ) : null}
       {children}
     </Img>
+    </View>
   );
 }
 /** 傳統職業，一行；字太長就縮小，不會折成兩行、也不會跳動。 */
