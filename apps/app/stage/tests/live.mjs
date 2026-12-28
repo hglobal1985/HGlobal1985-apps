@@ -14,8 +14,53 @@ await check("第一支：一打開就在播、是靜音、下一頁也畫好了"
   const s = await p.st();
   ok(s.muted && s.i === 0, `狀態不對 ${JSON.stringify(s)}`);
   ok(await p.until(() => document.querySelectorAll(".pg").length >= 3), "後面兩頁沒畫");
-  ok(!s.note.includes("點一下開聲音"), "平常就是靜音，不用請他點");
+  ok(await p.until(() => !document.querySelector(".um").hidden && document.querySelector(".um").getBoundingClientRect().height > 50), "靜音時中間沒有「按右上角喇叭開聲音」的大提示");
   return p;
+});
+/** 提示和中央播放、暫停鈕（高 78）中間隔幾點；負的＝疊在一起。 */
+const gap = () => {
+  const [a, b] = [".um", ".bg"].map((s) => document.querySelector(s).getBoundingClientRect());
+  return Math.round(b.top + b.height / 2 - 39 - a.bottom);
+};
+await check("靜音的大提示：只是提示，點它還是暫停和播放；按右上角喇叭才開聲音、提示收起來", async (ok, go) => {
+  const p = await go();
+  await p.playing();
+  const shown = () => p.evaluate(() => document.querySelector(".um").getBoundingClientRect().height > 0);
+  ok(await p.until(() => !document.querySelector(".um").hidden), "沒有出現");
+  const b = await p.locator(".um p").boundingBox();
+  const mid = () => p.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await mid();
+  await wait(500);
+  let s = await p.st();
+  ok(s.muted && s.paused && (await shown()) && (await p.evaluate(gap)) >= 10, `點提示應該是暫停、還是靜音、提示和播放鈕分開 ${JSON.stringify(s)}`);
+  await mid();
+  await wait(500);
+  s = await p.st();
+  ok(s.muted && !s.paused && (await shown()), `再點一下應該繼續播 ${JSON.stringify(s)}`);
+  await p.loud();
+  await wait(500);
+  s = await p.st();
+  ok(!s.muted && !s.paused && !(await shown()), `按喇叭應該開聲音、提示收起來 ${JSON.stringify(s)}`);
+  return p;
+});
+await check("靜音提示不和中央的播放、暫停鈕疊在一起：大小手機、橫放、電腦、橫直影片、字放大", async (ok, go) => {
+  for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932], [844, 390], [1440, 900]]) {
+    const p = await go("/?first=h1", { w, h });
+    await p.playing();
+    await p.until(() => !document.querySelector(".um").hidden);
+    for (let n = 0; n < 4; n++) {
+      for (const tx of [1, 2.2]) {
+        await p.evaluate((x) => document.documentElement.style.setProperty("--tx", x), tx);
+        await wait(250);
+        const g = await p.evaluate(gap);
+        const r = await p.evaluate(() => document.querySelector(".um").getBoundingClientRect().toJSON());
+        ok(g >= 10 && r.left >= 0 && r.right <= w && r.top >= 0, `${w}x${h} 字 ${tx} 倍第 ${n + 1} 支：相隔 ${g}，位置 ${Math.round(r.left)}～${Math.round(r.right)}／${Math.round(r.top)}`);
+      }
+      await p.keyboard.press("ArrowDown");
+      await wait(600);
+    }
+    await p.context().close();
+  }
 });
 await check("按喇叭：開聲音不暫停；點畫面：第一次暫停，第二次繼續", async (ok, go) => {
   const p = await go();
