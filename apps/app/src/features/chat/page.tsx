@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { choiceSheet, EmptyState, ErrorView, IconButton, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
+import { Button, choiceSheet, EmptyState, ErrorView, IconButton, lazyPart, List, LoadingRow, LoginPrompt, Screen, SkeletonRows, TopBarButton } from "@kit/ui";
 import { askRoom, type AskTalk } from "@shared/asks.ts";
 import { CENTER_BOX_NAME, HELPER_NAME, HQ_BOX_NAME, asOfUnit, helperPath, type ChatDesk, type ChatHelper, type ChatRow, type ChatSort, type ChatTab } from "@shared/chat.ts";
 import { NOTICE_HELPERS } from "@shared/notice-types/def.ts";
@@ -47,9 +47,11 @@ const SORTS: { key: ChatSort; label: string }[] = [
 /** 總部、中心的信箱：每一列還會標「對方已讀、未讀」，這裡說清楚是「我們」看過了沒。 */
 const SEC: Partial<Record<ChatSort, string>> = { unread: "只看寫來還沒看的", read: "只看不用處理的" };
 function Home({ sec }: { sec: Sec }) {
-  const { big, c, sp } = useTheme();
+  const { c, sp } = useTheme();
   const [tab, setTab] = useStay<ChatTab>("tab", "all");
-  const [sort, setSort] = useStay<ChatSort>("sort", "new");
+  // 「怎麼排」只留在總部、中心的信箱；自己的聊天一律新的在上面（杜杜龍 2026-12-28 拿掉）。
+  const [picked, setSort] = useStay<ChatSort>("sort", "new");
+  const sort = sec ? picked : "new";
   const [finding, setFinding] = useState(false);
   const key = homeKey(sec, tab, sort);
   const { h, fail, more } = useHome(key);
@@ -60,14 +62,8 @@ function Home({ sec }: { sec: Sec }) {
   const bots = h?.bots ? sortBots(h.bots, sort) : null;
   const items: (ChatRow | AskTalk)[] = bots ? bots.people : h ? [...pins, ...withAi(h.items, ai, { more: !!h.next, old: sort === "old" })] : [];
   const pickSort = async () => {
-    const sorts = SORTS.map((s) => ({ ...s, label: (sec && SEC[s.key]) || s.label, selected: s.key === sort }));
-    const k = await choiceSheet({ title: "怎麼排", options: sec ? sorts : [...sorts, { key: HIDDEN, label: `已隱藏的對話（${h?.hidden ?? 0} 個）`, icon: "eye-off-outline" }] });
-    if (k === HIDDEN) return go(HIDDEN);
+    const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, label: SEC[s.key] ?? s.label, selected: s.key === sort })) });
     if (k) setSort(k as ChatSort);
-  };
-  const menu = async () => {
-    const k = await choiceSheet({ title: "聊天", options: [{ key: "/chat/broadcast", label: "群發訊息", icon: "megaphone-outline" }, { key: "/chat/add", label: "加好友", icon: "person-add-outline" }] });
-    if (k) go(k);
   };
   return (
     <Screen
@@ -78,15 +74,7 @@ function Home({ sec }: { sec: Sec }) {
       gap={12}
       right={
         <>
-          {/* 字放很大時一排放不下四顆，群發和加好友收成一顆。 */}
-          {big && !sec ? (
-            <TopBarButton icon="add-circle-outline" label="群發訊息、加好友" tone="text" onPress={() => void menu()} />
-          ) : (
-            <>
-              <TopBarButton icon="megaphone-outline" label="群發訊息" tone="text" href={`/chat/broadcast${sec ? `?as=${sec === "sec" ? "hq" : sec}` : ""}`} />
-              {sec ? null : <TopBarButton icon="person-add-outline" label="加好友" tone="text" href="/chat/add" />}
-            </>
-          )}
+          <TopBarButton icon="megaphone-outline" label="群發訊息" tone="text" href={`/chat/broadcast${sec ? `?as=${sec === "sec" ? "hq" : sec}` : ""}`} />
           {/* 搜尋的位置要和伺服器先畫的外框（stage/view/frame.ts）一樣，換手時才不會跳。 */}
           <TopBarButton icon="search" label="搜尋聊天" tone="text" onPress={() => setFinding(true)} />
         </>
@@ -94,9 +82,9 @@ function Home({ sec }: { sec: Sec }) {
       top={
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(2) }}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Tabs value={tab} onChange={setTab} unread={h?.unread} amgFirst={h?.top?.amgFirst} noAi={!!sec} />
+            <Tabs value={tab} onChange={setTab} unread={h?.unread} amgFirst={h?.top?.amgFirst} noAi={!!sec} side={!!sec} />
           </View>
-          <IconButton icon="funnel-outline" label="怎麼排" size={22} color={sort === "new" ? c.textMuted : c.accent} onPress={() => void pickSort()} />
+          {sec ? <IconButton icon="funnel-outline" label="怎麼排" size={22} color={sort === "new" ? c.textMuted : c.accent} onPress={() => void pickSort()} /> : null}
         </View>
       }
     >
@@ -127,12 +115,13 @@ function Home({ sec }: { sec: Sec }) {
                 <DeskRow desk={h.desk} last={!items.length} />
               ) : null
             }
-            empty={top || h.desk || bots?.helpers.length ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "按右上角「加好友」，掃對方的條碼就可以開始聊" : undefined} />}
+            empty={top || h.desk || bots?.helpers.length ? null : <EmptyState compact icon="chatbubbles-outline" title={sort === "unread" ? "都看完了" : tab === "friend" ? "還沒有好友" : "這裡還沒有人"} body={tab === "friend" ? "到「我的」打開條碼，按「掃碼加好友」就可以開始聊" : undefined} />}
             footer={more ? <LoadingRow /> : null}
             render={(r, i) => ("peer" in r ? <ConvRow row={r} sec={sec} tools={!sec} last={i === items.length - 1} /> : <AiRow x={r} last={i === items.length - 1} />)}
           />
         </View>
       )}
+      {!sec && tab === "all" && h?.hidden ? <Button variant="ghost" icon="eye-off-outline" label={`已隱藏的對話（${h.hidden} 個）`} href={HIDDEN} /> : null}
       {finding ? <Search sec={sec} onClose={() => setFinding(false)} /> : null}
     </Screen>
   );

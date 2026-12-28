@@ -178,7 +178,7 @@ export async function enlist(b: Base, id: string): Promise<void> {
 }
 
 /** 掃到的條碼、貼上的網址、打的編號是誰。 */
-async function whoIs(c: Ctx, text: string): Promise<string> {
+export async function whoIs(c: Ctx, text: string): Promise<string> {
   const x = friendCodeOf(text);
   if (!x) return fail(400, "bad_code", "這不是行動大學的加好友條碼或會員編號");
   if ("short" in x) return (await row<{ sub: string }>(c.chat, "SELECT sub FROM chat_people WHERE code = ?", x.short))?.sub ?? fail(404, "no_member", "找不到這位會員，請他重新打開自己的條碼給你掃");
@@ -208,9 +208,12 @@ export async function lookFriend(c: Ctx): Promise<FriendState> {
 }
 /** 加好友：按了就生效，雙方互為好友。 */
 export async function addFriend(c: Ctx): Promise<FriendState> {
-  const me = c.self;
   const b = await c.body<{ id?: string; code?: string }>();
-  const id = b.id ? String(b.id) : await whoIs(c, String(b.code ?? ""));
+  return (await befriend(c, b.id ? String(b.id) : await whoIs(c, String(b.code ?? ""))))[0];
+}
+/** 雙方互為好友；第二個值＝這一次才成為好友。 */
+export async function befriend(c: Ctx, id: string): Promise<[FriendState, boolean]> {
+  const me = c.self;
   if (id === me.id) return fail(400, "self", "這是你自己的條碼");
   if (isChatRole(id)) return fail(400, "bad_code", "這不是行動大學的加好友條碼或會員編號");
   const him = await mustMember(c, id);
@@ -218,7 +221,7 @@ export async function addFriend(c: Ctx): Promise<FriendState> {
   const add = "INSERT OR IGNORE INTO chat_friends (sub, friend_sub, at) VALUES (?, ?, ?)";
   const n = await write(c.chat, [st(c.chat, add, me.id, id, c.now), st(c.chat, add, id, me.id, c.now)]);
   if (n.some(Boolean)) c.after(Promise.all([tell(c, me.id), tell(c, id)]), "聊天清單");
-  return { peer: peerOf(him), friend: true, can: true, me: false };
+  return [{ peer: peerOf(him), friend: true, can: true, me: false }, n.some(Boolean)];
 }
 /** 我能不能和這一位聊：有關係、聊過，或是總部。中心的對話只有那個中心的會員。 */
 export async function mayTalk(b: Base, me: Pick<Card, "id" | "center">, id: string): Promise<boolean> {

@@ -13,10 +13,12 @@ type Props = {
   amgFirst?: boolean;
   /** 挑人、總部和中心的信箱：沒有「AI」。 */
   noAi?: boolean;
+  /** 右邊還有一顆「怎麼排」（總部、中心的信箱）。 */
+  side?: boolean;
 };
-export function Tabs({ value, onChange, unread, amgFirst, noAi }: Props) {
+export function Tabs({ value, onChange, unread, amgFirst, noAi, side }: Props) {
   const { c, fs, sp, sz } = useTheme();
-  const box = useRoom("read") - sz(48) - sp(2); // 右邊還有一顆「怎麼排」
+  const box = useRoom("read") - (side ? sz(48) + sp(2) : 0);
   const slots = SHOWN.filter((x) => !(noAi && x === "ai")).map((slot) => {
     const pair = slot === "center";
     const on = value === slot || (pair && value === "amg");

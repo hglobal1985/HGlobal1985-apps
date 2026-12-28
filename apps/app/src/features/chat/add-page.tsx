@@ -6,7 +6,7 @@ import { api, errorText, useApi, withQuery } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, Field, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, Screen, SegmentTabs, shareLink, Text, useSheetDismiss, BottomSheet } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, Field, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, Screen, SegmentTabs, shareLink, Text, useSheetDismiss, BottomSheet, undoBar, type UndoInfo } from "@kit/ui";
 import { friendCodeOf, friendUrl, type ChatPeer } from "@shared/chat.ts";
 import { useAway } from "@/shell/again.ts";
 import { peerTitle } from "./core.ts";
@@ -55,7 +55,7 @@ export default function AddPage({ code }: { code?: string }) {
         </View>
         <Button label="找" disabled={!typed.trim()} onPress={() => look(typed)} />
       </View>
-      {got ? <Found key={got} text={got} onClose={() => setGot("")} /> : null}
+      {got ? <Found key={got} text={got} meet={q.s === "1" && got === fromLink} onClose={() => setGot("")} /> : null}
     </>,
   );
 }
@@ -88,15 +88,15 @@ function Mine() {
     </Card>
   );
 }
-/** 掃到、打對以後：先看是誰，按「加好友」才加。 */
-function Found({ text, onClose }: { text: string; onClose: () => void }) {
+/** 掃到、打對以後：先看是誰，按「加好友」才加。meet＝掃的是「掃碼加好友」那一張：同時互相訂閱。 */
+function Found({ text, meet, onClose }: { text: string; meet: boolean; onClose: () => void }) {
   return (
     <BottomSheet title="加好友" onClose={onClose} closeLabel={false}>
-      <Who text={text} />
+      <Who text={text} meet={meet} />
     </BottomSheet>
   );
 }
-function Who({ text }: { text: string }) {
+function Who({ text, meet }: { text: string; meet: boolean }) {
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const { data, fail, reload } = useApi<State>(withQuery("/chat/friends", { code: text }));
@@ -106,7 +106,11 @@ function Who({ text }: { text: string }) {
   const add = async () => {
     setBusy(true);
     try {
-      if (!data.friend) {
+      if (meet) {
+        const { undo } = await api<{ undo: UndoInfo | null }>("POST", "/chat/meet", { code: text });
+        homeChanged();
+        if (undo) undoBar(undo, homeChanged);
+      } else if (!data.friend) {
         await api("POST", "/chat/friends", { id: peer.id });
         homeChanged();
         flashText(`已經和${peer.name}成為好友`, "good");
@@ -124,7 +128,7 @@ function Who({ text }: { text: string }) {
         {peerTitle(peer)}
       </Text>
       {peer.rankName ? <Text tone="muted">{peer.rankName}</Text> : null}
-      {data.me ? <Text tone="muted">這是你自己的條碼</Text> : <Button fullWidth loading={busy} icon={data.friend ? "chatbubble-outline" : "person-add-outline"} label={data.friend ? "已經是好友，去聊天" : "加好友"} onPress={() => void add()} />}
+      {data.me ? <Text tone="muted">這是你自己的條碼</Text> : <Button fullWidth loading={busy} icon={data.friend ? "chatbubble-outline" : "person-add-outline"} label={data.friend ? "已經是好友，去聊天" : meet ? "互加好友、互相訂閱" : "加好友"} onPress={() => void add()} />}
     </View>
   );
 }

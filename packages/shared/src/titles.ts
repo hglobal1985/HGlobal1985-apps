@@ -22,6 +22,7 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/me", "我的"],
   ["/me/pass", "Am-Card條碼"],
   ["/me/pass/scan", "掃描條碼"],
+  ["/me/pass/friend", "掃碼加好友"],
   ["/me/achievements", "成就"],
   ["/me/history", "學習紀錄"],
   ["/me/likes", "按讚的內容"],

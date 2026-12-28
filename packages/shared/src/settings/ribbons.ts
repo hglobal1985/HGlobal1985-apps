@@ -2,10 +2,10 @@
 export type Ribbon = { on: boolean; text: string };
 export type RibbonKey = "done" | "soon" | "now" | "over";
 export type Ribbons = Record<RibbonKey, Ribbon>;
-/** 「進行中」「已結束」是杜杜龍自己關掉的：每一張都標只會變成雜訊。 */
+/** 「進行中」「已結束」「倒數」（2026-12-28）都是杜杜龍自己關掉的：每一張都標只會變成雜訊。要用再到後台「課程卡的標記」打開。 */
 export const RIBBONS: Ribbons = {
   done: { on: true, text: "已聽完" },
-  soon: { on: true, text: "倒數 {n} 天" },
+  soon: { on: false, text: "倒數 {n} 天" },
   now: { on: false, text: "進行中" },
   over: { on: false, text: "已結束" },
 };

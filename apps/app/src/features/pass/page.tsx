@@ -39,6 +39,7 @@ function Mine() {
   const ask = !amway || photo ? undefined : card.data ? <AskCard /> : card.error ? <ErrorView fail={card.fail} onRetry={() => void card.reload()} /> : undefined;
   return (
     <>
+      <Button fullWidth icon="scan-outline" label="掃碼加好友" href="/me/pass/friend" />
       {/* 第一次打開要下載這一塊：先留好位置，下面的東西才不會跳一下 */}
       <View style={{ minHeight: sz(500) }}>
         <SkinPart
