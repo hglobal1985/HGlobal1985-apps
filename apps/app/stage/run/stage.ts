@@ -32,7 +32,7 @@ import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
 import { sides } from "./sides.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
-import { sound } from "./sound.ts";
+import { sound, tip } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
 import { tuck } from "./tuck.ts";
@@ -92,11 +92,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   });
   const ct = curtain(dk, () => pl);
   const mid = $(".bg", root)!;
-  /** 播放器、中間的圓鈕：照現在的頁碼和影片比例重新擺好。 */
+  /** 播放器、中間的圓鈕、靜音提示：照現在的頁碼和影片比例重新擺好。 */
   const place = () => {
     pl.place();
     const r = reelAt(dk.at());
-    frame(mid, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
+    for (const el of [mid, $(".um", root)!]) frame(el, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
   };
   const g = guard(nt, {
     on: () => live() && !!reelAt(dk.at()),
@@ -204,7 +204,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const left = (r: Reel, sec: number) => text($(".fu i", dk.page(dk.at()) ?? undefined), `${Math.max(0, Math.ceil(lengthOf(r) - sec))} 秒`);
   const showSound = () => {
     bt.sound(snd.muted());
-    nt.stay("sound", snd.muted() && snd.want() && began && (hinted ||= pl.primed()) && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
+    tip(root, snd.muted() && began && (hinted ||= pl.primed()) && !!reelAt(dk.at()));
   };
   const more = () => {
     calm = false;
