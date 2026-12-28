@@ -122,6 +122,17 @@ test("會把內容回給他的動作（打開附件、問 AI、貼網址、放�
       if (r.status >= 500) bad.push(`${who} ${at}：壞掉了 ${r.status} ${text.slice(0, 160)}`);
       if (r.status < 400) ok.add(type(a));
     }
+  // 後台改成「排除，不用」：每個人只拿得到他看得到的那幾堂講過的話，別人問過、存起來的答案也不可以拿給他。
+  assert.equal((await w.as("super").put("/admin/settings/ask", { change: { all: false } })).status, 200);
+  w.run("UPDATE versions SET n = n + 1");
+  Object.assign(w.env, { MEMORY: new Memory() });
+  for (const who of ["super", "partner", "newbie", "consumer"])
+    for (const a of ACTS.filter((x) => x.s.said)) {
+      w.run("DELETE FROM ai_uses");
+      const r = await w.as(who).post(a.s.url, a.body);
+      const found = leaks(who, { ...a.s, said: undefined }, JSON.stringify({ ...(r.body as { row?: object }).row, cites: [] }));
+      if (found.length) bad.push(`排除 ${who} ${a.s.url}：出現 ${found.join("、")}`);
+    }
   // 權限大的人問過、留過言、放進清單以後，後面的人再讀一次。
   const after = ["/ask/:kind/:id", "/cards/:id", "/comments", "/lists", "/lists/:id", "/people/:id", "/members/:id/picks", "/me", "/home", "/boot"];
   for await (const h of shoot(w, ["partner", "consumer", "guest"], (_, path) => after.includes(path))) {

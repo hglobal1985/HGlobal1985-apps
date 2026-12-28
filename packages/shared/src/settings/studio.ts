@@ -1,3 +1,4 @@
+import { ASK_RULES, type AskRules, askRules } from "../ask-rules.ts";
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, type AskBy, aiModel, isAiJob, isAskBy, isClaude } from "../ai-models.ts";
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
@@ -167,6 +168,8 @@ export const studioSettings = {
     const models = Object.fromEntries(Object.entries(r.models).filter(([k, id]) => isAiJob(k) && typeof id === "string" && !isClaude(id) && aiModel(id)?.kind === AI_JOBS[k].kind && id !== AI_JOBS[k].model));
     return { ...r, mode: r.mode === "claude" ? r.mode : "cloudflare", askBy: isAskBy(r.askBy) ? r.askBy : AI.askBy, effort: ["low", "medium", "high", "xhigh"].includes(r.effort) ? r.effort : AI.effort, askNotice: r.askNotice.slice(0, ASK_NOTICE_MAX), models };
   }),
+  /** 後台「問 AI」那一頁（用哪一個 AI、公告在 ai，一天幾次在 aiUses）。 */
+  ask: setting<AskRules>(ASK_RULES, askRules),
   /** 海報上的字要整理成哪些欄位（日期、時間、主題…），hint 是告訴 AI 這一欄放什麼。 */
   posterFields: setting<{ list: PosterField[] }>({ list: POSTER_FIELDS }, (v) => {
     const seen = new Set<string>(["其他內容"]);

@@ -11,7 +11,7 @@ import { type AskAt, askPath, typeAsk, useDesk } from "./store.ts";
 /** 今天還可以問幾題；不限的、暫時不知道的不寫。 */
 const leftText = (b: AskBoard): string => (b.left.max === null || b.left.unsure || b.left.left === null ? "" : `今天還可以問 ${b.left.left} 題`);
 /** 輸入框下面那一句：還可以問幾題，或現在為什麼不能問。 */
-export const underBox = (b: AskBoard): string => (b.open ? leftText(b) : loginSay(b.why));
+export const underBox = (b: AskBoard): string => (!b.open ? loginSay(b.why) : b.soft ? `${b.soft}${b.free?.length ? "標「免扣次數」的還可以問。" : "大家問過的問題，還是拿得到答案。"}` : leftText(b));
 type BoxProps = { at: AskAt; board: AskBoard; placeholder: string; onSend: (question: string) => void };
 export function AskBox({ at, board, placeholder, onSend }: BoxProps) {
   const { c, sp, big } = useTheme();

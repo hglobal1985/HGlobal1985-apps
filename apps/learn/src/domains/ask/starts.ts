@@ -3,7 +3,7 @@
  * 排程自己整理，一個人一天最多一次，有新的分享才重做；一律用最便宜的 Claude，不用 Cloudflare 的額度（留給聲音轉文字）。
  * 「講得多」不是聽 AI 說的：它標出每一題是哪幾段在講，由這裡數字數、排順序。
  */
-import { ASK_STARTS, CLAUDE_CHEAP, isListed, sameAsk } from "../../shared.ts";
+import { ASK_STARTS, CLAUDE_CHEAP, guardWord, sameAsk } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, row, rows, run } from "../../kernel/db.ts";
 import { sha256 } from "../../kernel/http.ts";
@@ -14,12 +14,11 @@ import { jsonIn } from "../ai/ask.ts";
 import { callClaude, claudeOn } from "../ai/claude.ts";
 import { AiStopped } from "../ai/gate.ts";
 import type { Lesson, Person } from "../catalog/index.ts";
-import { secondsOf } from "../catalog/index.ts";
 import { allOf } from "../people/who.ts";
-import { isWhole, readySet } from "../speech/store.ts";
+import { readySet } from "../speech/store.ts";
 import { type Passage, evidence, fit, textOf } from "./read.ts";
 import { readAll } from "./run.ts";
-import { MINUTES, type Target, onePerPlay } from "./target.ts";
+import { type Target, allSaid, howOf, inRoom, onePerPlay } from "./target.ts";
 import { READ_CHARS, guarded } from "./write.ts";
 
 export type Start = { q: string; play: string };
@@ -70,20 +69,23 @@ export function startsFrom(raw: unknown, passages: readonly Passage[], playOf: (
 }
 
 /** 同一個人固定用同一個編號存。 */
-const keyOf = (ids: readonly string[]): string => [...ids].sort()[0] ?? "";
+export const keyOf = (ids: readonly string[]): string => [...ids].sort()[0] ?? "";
 /**
  * 給這個人看的。沒問過的一直都在，問過的才拿掉、由後面的補上（杜杜龍 2026-12-28）；沒回答成功的不算問過。
  * 問人的只挑他自己打得開的那幾場講的（問了才答得出來），不到三題的用一般的補。
  */
 export async function startsOf(c: Ctx, t: Target, key: string): Promise<string[]> {
   if (!t.lessons.length) return [];
-  const [own, had] = await Promise.all([
+  const [own, rules, had] = await Promise.all([
     ownOf(c, t),
+    c.settings("ask"),
     rows<{ question: string }>(c.db, "SELECT question FROM asks INDEXED BY asks_by WHERE member_id = ?1 AND kind = ?2 AND target_id IN (SELECT value FROM json_each(?3)) AND state <> 'failed' ORDER BY at DESC LIMIT 300", key, t.kind, JSON.stringify(t.ids)).catch(() => []),
   ]);
   const asked = new Set(had.map((r) => sameAsk(r.question)));
-  return (own.length >= 3 ? own : [...own, ...ASK_STARTS[t.kind]].slice(0, Math.max(3, own.length))).filter((q) => !asked.has(sameAsk(q))).slice(0, SHOW);
+  return (own.length >= 3 ? own : [...own, ...ASK_STARTS[t.kind]].slice(0, Math.max(3, own.length))).filter((q) => !asked.has(sameAsk(q)) && !guardWord(rules, q)).slice(0, SHOW);
 }
+/** 建議過的那幾題：自己就說得清楚，接在別的問題後面問也算一題新的。 */
+export const suggested = async (c: Ctx, t: Target): Promise<Set<string>> => new Set([...(await ownOf(c, t)), ...ASK_STARTS[t.kind]].map(sameAsk));
 async function ownOf(c: Ctx, t: Target): Promise<string[]> {
   if (t.kind !== "person") return [];
   const plays = new Set(t.lessons.map((l) => l.play));
@@ -95,7 +97,7 @@ async function ownOf(c: Ctx, t: Target): Promise<string[]> {
 type Todo = { id: string; name: string; lessons: Lesson[]; said: string; tries: number; /** 以前整理過的：留著，新的接在後面。 */ had: Start[] };
 /** 誰有新的分享還沒整理。 */
 async function todo(j: Job): Promise<Todo[]> {
-  const [cat, ready, had] = await Promise.all([j.catalog(), readySet(j), rows<{ person_id: string; said: string; list_json: string | null; tries: number; at: string }>(j.db, "SELECT person_id, said, list_json, tries, at FROM ask_starts")]);
+  const [cat, ready, how, had] = await Promise.all([j.catalog(), readySet(j), howOf(j), rows<{ person_id: string; said: string; list_json: string | null; tries: number; at: string }>(j.db, "SELECT person_id, said, list_json, tries, at FROM ask_starts")]);
   const old = new Map(had.map((r) => [r.person_id, r]));
   const room = DAILY - had.filter((r) => j.ms - Date.parse(r.at) < AGAIN_MS).length;
   const done = new Set<Person>();
@@ -106,8 +108,7 @@ async function todo(j: Job): Promise<Todo[]> {
     const who = allOf(cat, p.id);
     who.forEach((x) => done.add(x));
     if (who.some((x) => x.askOff)) continue;
-    let left = MINUTES * 60;
-    const lessons = onePerPlay([...new Set(who.flatMap((x) => x.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l))).filter((l) => (left -= secondsOf(l)) >= 0);
+    const lessons = inRoom(onePerPlay(allSaid(ready, who, how)));
     if (!lessons.length) continue;
     const id = keyOf(who.map((x) => x.id));
     const said = (await sha256(lessons.map((l) => l.play).sort().join())).slice(0, 24);

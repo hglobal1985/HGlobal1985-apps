@@ -6,21 +6,8 @@ import { ask as domain } from "../src/domains/ask/index.ts";
 import { joined, makeStarts } from "../src/domains/ask/starts.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { net } from "../src/kernel/net.ts";
+import { answer, numberOf, talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
-
-type World = Awaited<ReturnType<typeof speechWorld>>;
-const NIGHT = ["今天要跟大家分享忙碌的時候怎麼安排時間", "我每天固定留三十分鐘給最重要的一件事，先做完再看手機", "被拒絕的時候，我會先謝謝他的時間，然後約下一次見面的日子", "新人第一步就是列名單，把認識的人都寫下來，至少寫一百個"];
-/** 直接放一份轉好的逐字稿：每一分鐘四句，內容是那一分鐘的第幾句輪流講。 */
-async function talk(w: World, lesson: string, parts: number, say: readonly string[] = NIGHT): Promise<void> {
-  const src = w.one<{ m: string }>("SELECT media_id AS m FROM lessons WHERE id = ?", lesson).m;
-  w.env.DB.raw.prepare("INSERT OR REPLACE INTO transcripts (src, state, lane, parts, have_json, created_at, updated_at) VALUES (?, 'done', 'batch', ?, ?, ?, ?)").run(src, parts, JSON.stringify([[0, parts - 1]]), "2026-12-01", "2026-12-01");
-  const put = w.env.DB.raw.prepare("INSERT OR REPLACE INTO transcript_parts (src, part, lines_json) VALUES (?, ?, ?)");
-  for (let p = 0; p < parts; p++) put.run(src, p, JSON.stringify([[2, 12, say[p % say.length]], [20, 30, `這是第${p}分鐘接著講的一般內容`]]));
-}
-/** AI 讀到的內容裡，哪一段講到這句話：回答時就標那一段。 */
-const numberOf = (input: { messages: { content: string }[] }, words: string): string => /\[(\d+)\]/.exec(input.messages.at(-1)!.content.split("\n").find((x) => x.includes(words)) ?? "")?.[1] ?? "999";
-const answer = (input: { messages: { content: string }[] }): string =>
-  `先列名單，把認識的人都寫下來，至少寫一百個 [${numberOf(input, "列名單")}]。\n\n被拒絕的時候先謝謝他的時間。[${numberOf(input, "謝謝他的時間")}]\n\n你想先約誰呢？\n接著問：名单要怎么排`;
 
 test("問上台的人：讀他看得到的分享、核對出處、扣一次；問題和回答大家看得到", async () => {
   const w = await speechWorld({ words: answer });
@@ -64,7 +51,7 @@ test("沒有成功不扣次數；額度用完說明天早上 8 點；一次只�
   await talk(w, "l-n1", 31);
   await w.renew();
   const bad = await w.as("partner2").post<Asked>("/ask/person/p1", { question: "新人第一步該做什麼？" });
-  assert.deepEqual([bad.status, bad.body.row.state, bad.body.row.why, bad.body.left.left], [200, "failed", "這次沒有回答成功，沒有扣次數", 1]);
+  assert.deepEqual([bad.status, bad.body.row.state, bad.body.row.why, bad.body.left.left], [200, "failed", "本次未能順利回答，不扣次數。", 1]);
   assert.equal((await w.as("newbie").get<AskBoard>("/ask/person/p1")).body.items.length, 0, "沒成功的只有自己看得到");
   mode = "empty";
   assert.equal((await w.as("partner2").post<Asked>("/ask/person/p1", { question: "新人第一步該做什麼？", again: bad.body.row.id })).body.row.state, "failed");
@@ -104,8 +91,13 @@ test("大家問過的，每個人都看得到，沒登入也是；能不能問�
   assert.ok(!lesson.open && lesson.why && lesson.reads === 0, "鎖著的那一支：打得開問答，不能問");
   assert.equal((await w.as("newbie").post("/ask/lesson/l-n1", { question: "這一支在講什麼？" })).status, 403);
   const mine = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
-  assert.deepEqual([mine.items.length, mine.items[0]!.cites.length > 0 && mine.items[0]!.cites.every((x) => !!x.gate), mine.reads, mine.more], [1, true, 0, 1]);
-  assert.equal(mine.why, "可以看他的分享以後，就可以問");
+  assert.deepEqual([mine.items.length, mine.items[0]!.cites.length > 0 && mine.items[0]!.cites.every((x) => !!x.gate && !x.text), mine.reads, mine.more], [1, true, 1, 0], "不能看的也讀；出處寫原因，不寫那一句話");
+  // 後台改成「排除，不用」：只讀他看得到的。
+  const saved = await w.as("super").put("/admin/settings/ask", { change: { all: false, quoteLocked: true } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  await w.renew();
+  const only = (await w.as("partner2").get<AskBoard>("/ask/person/p1")).body;
+  assert.deepEqual([only.reads, only.more, only.why, !!only.items[0]!.cites[0]!.text], [0, 1, "可以看他的分享以後，就可以問", true]);
   // 整門課下架：大家都看不到，問的人自己還在。
   w.env.DB.raw.exec("UPDATE courses SET status = 'draft' WHERE id = (SELECT course_id FROM lessons WHERE id = 'l-n1')");
   await w.renew();
@@ -289,7 +281,12 @@ test("建議問題：照他自己講得最多的排、至少三題；別人看�
     ] });
     await go();
     assert.deepEqual(await starts("partner2"), ["時間要怎麼安排？", "名單要寫幾個？", "怎麼開口約朋友？"]);
-    assert.deepEqual(await starts("guest"), [], "他打不開的那一場講的不給");
+    assert.equal((await starts("guest")).length, 3, "不能看的也讀：建議問題每個人一樣");
+    await w.as("super").put("/admin/settings/ask", { change: { all: false } });
+    await w.renew();
+    assert.deepEqual(await starts("guest"), [], "後台改成「排除」：他打不開的那一場講的不給");
+    await w.as("super").put("/admin/settings/ask", { change: { all: true } });
+    await w.renew();
     const was = n;
     await go(3);
     assert.equal(n, was, "內容沒有變就不重做");

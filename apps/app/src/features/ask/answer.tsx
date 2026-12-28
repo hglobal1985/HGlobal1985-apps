@@ -4,12 +4,13 @@ import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Card, copyText, Icon, type IconName, Menu, Press, Spinner, Text, useSheetDismiss } from "@kit/ui";
-import type { AskCite, AskFace, AskRow } from "@shared/asks.ts";
+import type { AskBoard, AskCite, AskFace, AskRow } from "@shared/asks.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { clock, player, playing } from "@/features/play/player/store";
 import { atSec } from "../admin/fixes/part.ts";
 import { AiFace } from "./ai-face.tsx";
 import { type AskAt, askPath, dropAsk } from "./store.ts";
+import { AnswerTools } from "./tools.tsx";
 
 export function Question({ text }: { text: string }) {
   const { c, sp } = useTheme();
@@ -74,6 +75,7 @@ export function Waiting({ at, face, reads, since }: { at: AskAt; face: AskFace |
 export type AnswerProps = {
   at: AskAt;
   row: AskRow;
+  board: AskBoard;
   face: AskFace | null;
   /** 這一頁就在看的那一門課：在這裡播，不用離開。 */
   here?: string;
@@ -82,7 +84,7 @@ export type AnswerProps = {
   /** 外面已經有卡片了（「大家問過的」展開）。 */
   bare?: boolean;
 };
-export function Answer({ at, row, face, here, onAgain, bare }: AnswerProps) {
+export function Answer({ at, row, board, face, here, onAgain, bare }: AnswerProps) {
   const { sp } = useTheme();
   const menu = [
     ...(row.answer ? [{ icon: "copy-outline" as IconName, label: "複製回答", onPress: () => void copyText(`${row.question}\n\n${row.answer}\n\n（AI 整理的${face ? "，不是本人回覆" : ""}）`, "已複製回答") }] : []),
@@ -110,8 +112,9 @@ export function Answer({ at, row, face, here, onAgain, bare }: AnswerProps) {
           ))}
           {row.cites.length ? <Cites row={row} person={!!face} one={at.kind === "lesson"} here={here} /> : null}
           <Text variant="callout" bold tone="warning">
-            {face ? "AI 整理的，不是本人回覆" : "AI 整理的，以影片講的為準"}
+            {row.fixed ? "這是固定的回覆，不是 AI 寫的" : face ? "AI 整理的，不是本人回覆" : "AI 整理的，以影片講的為準"}
           </Text>
+          <AnswerTools at={at} row={row} board={board} here={here} />
         </>
       )}
     </>
@@ -164,9 +167,11 @@ export function CiteRow({ x, one, here }: { x: AskCite; /** 只有一支影片�
               {x.title}
             </Text>
           )}
-          <Text variant={one ? "callout" : "caption"} tone={one ? "default" : "muted"} lines={one ? 2 : 1}>
-            「{x.text}」
-          </Text>
+          {x.text ? (
+            <Text variant={one ? "callout" : "caption"} tone={one ? "default" : "muted"} lines={one ? 2 : 1}>
+              「{x.text}」
+            </Text>
+          ) : null}
           {x.gate ? (
             <Text variant="caption" tone="muted">
               {x.gate}

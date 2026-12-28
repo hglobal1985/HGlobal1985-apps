@@ -32,6 +32,14 @@ export type AskRow = {
   cites: AskCite[];
   /** 也可以接著問。 */
   more: string;
+  /** 回答下面的小字：這一題扣了沒有、為什麼、還剩幾次。只有自己問的有。 */
+  note?: string;
+  /** 固定回覆（敏感話題）：不是 AI 回的。 */
+  fixed?: boolean;
+  /** 存在問答庫裡的那一份：可以說有沒有幫助、本人可以補充。 */
+  bank?: { id: string; /** 我說有幫助（true）、沒有（false）、還沒說（null）。 */ vote: boolean | null; /** 本人補充的話。 */ add: string } | null;
+  /** 我收藏了。 */
+  kept?: boolean;
 };
 /** GET /ask/person/:id、/ask/lesson/:id、/ask/course/:id */
 export type AskBoard = {
@@ -45,6 +53,14 @@ export type AskBoard = {
   /** 有逐字稿，但這個人還不能看的有幾筆。 */
   more: number;
   left: AiLeft;
+  /** 還可以問，但只拿得到問過的答案（次數用完、AI 在休息）：原因。 */
+  soft?: string;
+  /** 大家最常問的，最多三題。 */
+  hot?: string[];
+  /** 建議的問題裡，已經有存好的答案、不扣次數的那幾題。 */
+  free?: string[];
+  /** 後台打開的附加功能。 */
+  tools?: AskTools;
   /** 後台寫的公告，置頂在聊天室最上面；空白＝沒有。 */
   notice?: string;
   /** 建議問題，最多 5 題：他還沒問過的，問過的由後面的補上；空的＝都問過了，或 AI 還沒有內容可以回答。 */
@@ -55,6 +71,37 @@ export type AskBoard = {
   items: AskRow[];
   next: string | null;
 };
+export type AskTools = { addon: boolean; course: boolean; listen: boolean; keep: boolean; vote: boolean };
+/** GET /ask/kept：我收藏的 AI 回答。 */
+export type KeptAsk = { id: string; kind: AskKind; /** AI 某某、課名。 */ name: string; path: string; question: string; answer: string; at: string };
+/** 本人補充最多幾個字。 */
+export const ASK_ADD_MAX = 300;
+
+// ───────────── 後台「問 AI」 ─────────────
+export type BankFilter = "hot" | "fresh" | "bad" | "none";
+/** GET /admin/ask/home */
+export type AskHome = {
+  /** 現在不能問 AI 的原因（額度用完…）；空白＝可以。 */
+  rest: string;
+  today: { all: number; free: number; ai: number };
+  todo: Record<Exclude<BankFilter, "hot">, number>;
+};
+/** 問答庫的一題。 */
+export type BankItem = {
+  id: string; kind: AskKind; /** 問誰、哪一堂。 */ name: string; path: string; question: string; answer: string; add: string;
+  hits: number; good: number; bad: number;
+  /** 固定：人看過的標準答案，講師有新內容也不會自動換掉。 */
+  pinned: boolean;
+  /** 講師有新的內容（或拿掉了），這一份還沒更新。 */
+  fresh: boolean;
+  /** 課裡沒有講到。 */
+  none: boolean;
+  /** 依權限分開存的那一份。 */
+  apart: boolean;
+  at: string;
+};
+export const ANSWER_MAX = 2000;
+
 /** 聊天清單上的一列：我和「AI 某某」問過的（杜杜龍 2026-12-27）。text＝最後一次的回答，還沒好就是問題。 */
 export type AskTalk = { id: string; face: AskFace; text: string; at: string };
 /** 和「AI 某某」聊的那一頁。平常只有自己問過的；all＝從找課、個人頁按「問 AI」進來的，看得到大家問過的，才不會重複問。 */

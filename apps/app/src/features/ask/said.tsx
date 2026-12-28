@@ -7,13 +7,14 @@ import { useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type HostInstance } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
 import { Button, Press, Spinner, Text, type Anchor } from "@kit/ui";
-import type { AskFace, AskRow } from "@shared/asks.ts";
+import type { AskBoard, AskFace, AskRow } from "@shared/asks.ts";
 import { clockText } from "../chat/core.ts";
 import { Face } from "../chat/face.tsx";
 import type { ChatColors } from "../chat/look.ts";
 import { AiFace } from "./ai-face.tsx";
 import { Cites, useWaitSay } from "./answer.tsx";
 import type { AskAt } from "./store.ts";
+import { AnswerTools } from "./tools.tsx";
 
 /** 幾行以上先收起來。 */
 const LINES = 5;
@@ -101,33 +102,36 @@ export function QuestionRow({ text, who, mine, at, colors, onMenu }: Colors & { 
   );
 }
 /** AI 專屬的標籤：紅底白字，後面寫清楚不是本人。 */
-function AiTag({ name, colors }: Colors & { name: string }) {
+function AiTag({ name, colors, fixed }: Colors & { name: string; fixed?: boolean }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
       <View style={{ borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1, backgroundColor: c.dangerFill }}>
         <Text bold style={{ color: c.textOnAccent, fontSize: 14, lineHeight: 20 }}>
-          AI 回答
+          {fixed ? "固定回覆" : "AI 回答"}
         </Text>
       </View>
-      <Text style={{ color: colors.side, fontSize: 13, lineHeight: 18 }}>{`模擬${name}，不是本人`}</Text>
+      <Text style={{ color: colors.side, fontSize: 13, lineHeight: 18 }}>{fixed ? "不是 AI，也不是本人" : `模擬${name}，不是本人`}</Text>
     </View>
   );
 }
 type AiProps = Colors & { at: AskAt; face: AskFace | null };
-export function AnswerRow({ at, row, face, colors, onAgain, onMenu }: AiProps & { row: AskRow; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
+export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiProps & { row: AskRow; board: AskBoard; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
   const { c, sp } = useTheme();
   return (
-    <Row wide at={row.at} colors={colors} edge={c.gold} onMenu={onMenu} face={<AiFace face={face} size={36} />} who={<AiTag name={at.name} colors={colors} />}>
+    <Row wide at={row.at} colors={colors} edge={c.gold} onMenu={onMenu} face={<AiFace face={face} size={36} />} who={<AiTag name={at.name} colors={colors} fixed={row.fixed} />}>
       {row.state === "failed" ? (
         <View style={{ gap: sp(8) }}>
           <Text tone="danger">{row.why}</Text>
           {onAgain ? <Button size="small" variant="secondary" icon="refresh" label="再問一次" onPress={onAgain} /> : null}
         </View>
       ) : (
-        <Long text={row.answer} ink={colors.theirsText} link={colors.link}>
-          {row.cites.length ? <Cites row={row} person one={false} /> : null}
-        </Long>
+        <>
+          <Long text={row.answer} ink={colors.theirsText} link={colors.link}>
+            {row.cites.length ? <Cites row={row} person one={false} /> : null}
+          </Long>
+          <AnswerTools at={at} row={row} board={board} />
+        </>
       )}
     </Row>
   );

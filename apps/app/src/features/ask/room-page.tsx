@@ -158,7 +158,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
                 {row.state === "work" ? (
                   <WaitRow at={at} face={board.face} colors={colors} reads={board.reads} since={Date.parse(row.at)} />
                 ) : (
-                  <AnswerRow at={at} row={row} face={board.face} colors={colors} onMenu={open(row, row.answer && `${row.question}\n\n${row.answer}\n\n（AI 整理的，不是本人回覆）`)} onAgain={row.mine && board.open && !going ? () => void sendAsk(at, row.question, row.follows, row.id) : undefined} />
+                  <AnswerRow at={at} row={row} board={board} face={board.face} colors={colors} onMenu={open(row, row.answer && `${row.question}\n\n${row.answer}\n\n（AI 整理的，不是本人回覆）`)} onAgain={row.mine && board.open && !going ? () => void sendAsk(at, row.question, row.follows, row.id) : undefined} />
                 )}
               </View>
             ))}
@@ -179,7 +179,7 @@ function AskRoom({ id, all }: { id: string; all: boolean }) {
       )}
       {hints.length ? (
         <View style={{ paddingHorizontal: line ? 0 : 10, paddingVertical: 8 }}>
-          <Hints at={at} list={hints} line={line} why={board && !board.open ? underBox(board) : ""} />
+          <Hints at={at} list={hints} line={line} board={board!} />
         </View>
       ) : null}
       {board ? (

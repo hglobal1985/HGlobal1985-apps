@@ -1,6 +1,7 @@
 /**
- * 問的是誰、哪一支、哪一堂；AI 可以讀哪幾筆。只讀「提問的人自己看得到、而且整段都有逐字稿」的。
- * 問人的時候，私密連結的課不算：不可以因為有人知道連結，就在別的地方被引用出來。
+ * 問的是誰、哪一支、哪一堂；AI 可以讀哪幾筆，都要整段有逐字稿。
+ * 後台「問 AI › 回答方式」決定（杜杜龍 2026-12-28）：包含＝他全部上架的課都讀，大家拿到同一份答案；排除＝只讀提問的人自己看得到的。
+ * 草稿、封存、後台「不給 AI 讀」的，兩種都不讀。問人的時候，私密連結的課不算：不可以因為有人知道連結，就在別的地方被引用出來。
  * 「問」照他的權限和次數；「看大家問過的」每個人都一樣，沒登入也是（杜杜龍 2026-12-27）。
  */
 import { type AiUse, type AskFace, type AskKind, SOON, isListed, isSuper, type StarAsk } from "../../shared.ts";
@@ -26,6 +27,8 @@ export type Target = {
   use: AiUse;
   face: AskFace | null;
   lessons: readonly Lesson[];
+  /** 不看權限的話，總共讀哪幾筆：和 lessons 一樣＝大家共用的那一份答案。 */
+  all: readonly Lesson[];
   /** 有逐字稿，但他還不能看的有幾筆。 */
   more: number;
   /** 本人、超級管理員：可以關掉讓人問。 */
@@ -52,9 +55,27 @@ export function onePerPlay(list: readonly Lesson[]): Lesson[] {
   const seen = new Set<string>();
   return list.filter((l) => !seen.has(l.play) && seen.add(l.play));
 }
-/** 一個人上台分享過、整段都有逐字稿的：open＝他看得到的、more＝還看不到的。人物清單的「AI」標示也用這一份。 */
-export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly Person[]): { open: Lesson[]; more: number } {
-  const whole = [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l));
+/** 後台決定的讀法：全部都讀、還是只讀他看得到的；哪幾段影片不給 AI 讀（那一門課裡的，放在別門課也不讀）。 */
+export type How = { all: boolean; skip: ReadonlySet<string> };
+export async function howOf(b: Base): Promise<How> {
+  const [{ all, skip }, cat] = await Promise.all([b.settings("ask"), b.catalog()]);
+  return { all, skip: new Set(skip.flatMap((id) => (cat.courses.has(id) ? itemsOf(cat.courses.get(id)!).map((l) => l.play) : []))) };
+}
+const itemsOf = (x: Course): Lesson[] => [...x.items, ...x.full];
+/** 一個人上台分享過、可以給 AI 讀的全部（不看是誰在問）。 */
+export const allSaid = (ready: Map<string, Have>, who: readonly Person[], how: How): Lesson[] =>
+  [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l) && !how.skip.has(l.play));
+/** 整堂課可以給 AI 讀的全部。 */
+export const allIn = (ready: Map<string, Have>, x: Course, how: How): Lesson[] => onePerPlay(itemsOf(x).filter((l) => isWhole(ready, l) && !how.skip.has(l.play)));
+/** 太長的只拿前面這麼多分鐘。 */
+export function inRoom(list: readonly Lesson[]): Lesson[] {
+  let room = MINUTES * 60;
+  return list.filter((l) => (room -= secondsOf(l)) >= 0);
+}
+/** open＝這個人問的時候讀哪幾筆、more＝他還看不到的。人物清單的「AI」標示也用這一份。 */
+export function saidAloud(g: CourseGate, ready: Map<string, Have>, who: readonly Person[], how: How): { open: Lesson[]; more: number } {
+  const whole = allSaid(ready, who, how);
+  if (how.all) return { open: onePerPlay(whole), more: 0 };
   const open = onePerPlay(whole.filter((l) => g.lesson(l).open));
   const plays = new Set(open.map((l) => l.play));
   return { open, more: onePerPlay(whole.filter((l) => !plays.has(l.play) && g.lesson(l).see)).length };
@@ -64,7 +85,7 @@ export async function askStar(c: Ctx, g: CourseGate, who: readonly Person[]): Pr
   const me = c.viewer;
   const id = who[0]!.id;
   if (who.some((x) => x.askOff)) return me && (isSuper(me) || who.some((x) => x.member === me.id)) ? { id, why: "現在關著，到個人頁可以打開" } : null;
-  const { open, more } = saidAloud(g, await readySet(c), who);
+  const { open, more } = saidAloud(g, await readySet(c), who, await howOf(c));
   return { id, why: open.length || more ? "" : SOON };
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
@@ -79,24 +100,24 @@ async function hasPages(b: Base, files: readonly Attach[]): Promise<boolean> {
 export const canRead = async (b: Base, ready: Map<string, Have>, l: Lesson, files = papers(l)): Promise<boolean> => isWhole(ready, l) || (await hasPages(b, files));
 
 async function person(c: Ctx, id: string): Promise<Target> {
-  const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
+  const [cat, g, ready, how] = await Promise.all([c.catalog(), c.gate(), readySet(c), howOf(c)]);
   const who = allOf(cat, id);
   const p = who[0] ?? notFound("這一位");
   const card = await c.roster.card(rosterId(p));
-  const { open, more } = saidAloud(g, ready, who);
+  const { open, more } = saidAloud(g, ready, who, how);
   const day = (l: Lesson): string => l.on ?? l.course.starts ?? "";
   const mine = new Set(who.map((x) => x.id));
   const me = c.viewer;
   return {
     kind: "person", id: p.id, who: [...mine], ids: [...mine, ...[...cat.slugs].filter(([, s]) => s.kind === "person" && mine.has(s.id)).map(([slug]) => slug)],
     name: nameFor(card, p), use: "askPerson", face: { id: card?.id ?? p.id, name: nameFor(card, p), avatar: card?.avatar ?? null },
-    lessons: open.sort((a, b) => day(b).localeCompare(day(a))), more,
+    lessons: open.sort((a, b) => day(b).localeCompare(day(a))), all: onePerPlay(allSaid(ready, who, how)), more,
     own: !!me && (isSuper(me) || who.some((x) => x.member === me.id)), off: who.some((x) => x.askOff), lock: "",
     cite: (x) => citeOf(g, cat.lessons.get(x), false),
   };
 }
 async function lesson(c: Ctx, id: string): Promise<Target> {
-  const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
+  const [cat, g, ready, how] = await Promise.all([c.catalog(), c.gate(), readySet(c), howOf(c)]);
   const l = cat.lessons.get(id) ?? notFound("這一筆教材");
   const at = g.lesson(l, true);
   const lock = at.open ? "" : at.text || "可以看這一筆的人才能問";
@@ -104,20 +125,22 @@ async function lesson(c: Ctx, id: string): Promise<Target> {
   if (lock && !(isListed(l.course) && at.see)) return fail(403, "locked", lock);
   // 同一段影片放在別門課裡的那一筆問過的，在這裡也看得到：出處一律指到現在這一筆。那一筆另外附的文件這裡沒有的話不行：回答可能用到裡面的字。
   const had = new Set(papers(l).map((f) => f.key));
+  const reads = !how.skip.has(l.play) && (await canRead(c, ready, l)) ? [l] : [];
   return {
-    kind: "lesson", id: l.play, ids: [l.play], who: [], name: l.title, use: "askCourse", face: null, lessons: !lock && (await canRead(c, ready, l)) ? [l] : [], more: 0, own: false, off: false, lock,
+    kind: "lesson", id: l.play, ids: [l.play], who: [], name: l.title, use: "askCourse", face: null, lessons: lock ? [] : reads, all: reads, more: 0, own: false, off: false, lock,
     cite: (x) => (papers(cat.lessons.get(x) ?? l).every((f) => had.has(f.key)) ? { l, gate: lock } : citeOf(g, cat.lessons.get(x), false)),
   };
 }
 async function course(c: Ctx, id: string): Promise<Target> {
-  const [cat, g, ready] = await Promise.all([c.catalog(), c.gate(), readySet(c)]);
+  const [cat, g, ready, how] = await Promise.all([c.catalog(), c.gate(), readySet(c), howOf(c)]);
   const x: Course = cat.courses.get(id) ?? notFound("這門課");
   if (g.course(x, true).why === "draft") return notFound("這門課"); // 還沒上架、已經封存的，連有幾支都不說
-  const whole = onePerPlay([...x.items, ...x.full].filter((l) => isWhole(ready, l)));
-  const open = whole.filter((l) => g.lesson(l, true).open);
-  let room = MINUTES * 60;
+  const whole = allIn(ready, x, how);
+  const mine = whole.filter((l) => g.lesson(l, true).open);
+  // 整堂都還打不開的人不能問；打得開一部分的，照後台的設定決定要不要連其他幾支一起讀。
+  const open = how.all && mine.length ? whole : mine;
   return {
-    kind: "course", id: x.id, ids: [x.id], who: [], name: x.title, use: "askCourse", face: null, lessons: open.filter((l) => (room -= secondsOf(l)) >= 0), more: whole.length - open.length, own: false, off: false, lock: "",
+    kind: "course", id: x.id, ids: [x.id], who: [], name: x.title, use: "askCourse", face: null, lessons: inRoom(open), all: inRoom(whole), more: whole.length - open.length, own: false, off: false, lock: "",
     cite: (y) => citeOf(g, cat.lessons.get(y), true),
   };
 }

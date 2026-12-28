@@ -1,0 +1,112 @@
+/**
+ * 後台「問 AI」那一頁的全部設定（杜杜龍 2026-12-28：問 AI 的功能集中在同一個地方，每一項都可以自己改）。
+ * 用哪一個 AI、一題讀幾個字、公告在 ai 設定；每一級獎銜一天幾次在 aiUses。
+ */
+
+/** 這一題的次數怎麼算的：每一種在回答下面寫一句。空白＝以前問的，不寫。 */
+export type AskHow = "" | "ai" | "new" | "gift" | "hit" | "paid" | "mine" | "old" | "fixed";
+export type AskSays = { hit: string; paid: string; fresh: string; failed: string; done: string };
+export type AskRules = {
+  /** 全站可不可以問；關掉時會員看到 offWhy。 */
+  on: boolean;
+  offWhy: string;
+  /** AI 讀哪些課：true＝提問的人不能看的也讀（大家拿到同一份答案）；false＝只讀他看得到的，答案依權限分開存。 */
+  all: boolean;
+  /** 一樣的問題用存好的答案；問影片、問整堂課也一樣。 */
+  reuse: boolean;
+  reuseCourse: boolean;
+  /** 逐字稿改過字以後要重新回答。 */
+  typo: boolean;
+  /** 拿存好的答案也扣次數；有新內容重新回答要扣；次數用完還可以拿存好的。 */
+  chargeHit: boolean;
+  chargeNew: boolean;
+  spentOk: boolean;
+  /** 問的問題被別人用滿 GIFT_AT 次，多送他一次。 */
+  gift: boolean;
+  /** 聊天室裡的附加功能。 */
+  hot: boolean;
+  addon: boolean;
+  course: boolean;
+  listen: boolean;
+  keep: boolean;
+  vote: boolean;
+  /** 他不能看的課，出處也寫出那一句話。 */
+  quoteLocked: boolean;
+  showLeft: boolean;
+  showFree: boolean;
+  /** 回答下面的小字；【次數】會換成還剩幾次。 */
+  says: AskSays;
+  /** 敏感話題：問題裡有這些詞就直接回 fixed，不問 AI、不扣次數。 */
+  guard: boolean;
+  words: string[];
+  fixed: string;
+  /** 收集「課裡沒講到」的問題。 */
+  miss: boolean;
+  /** 不給 AI 讀的課（課程編號）。 */
+  skip: string[];
+};
+export const GIFT_AT = 5;
+export const ASK_SAY_MAX = 80;
+export const ASK_FIXED_MAX = 200;
+export const ASK_WORDS_MAX = 100;
+export const LEFT_MARK = "【次數】";
+export const ASK_RULES: AskRules = {
+  on: true, offWhy: "「問 AI」暫停中，請稍後再回來",
+  all: true, reuse: true, reuseCourse: true, typo: false,
+  chargeHit: false, chargeNew: true, spentOk: true, gift: false,
+  hot: true, addon: true, course: true, listen: true, keep: true, vote: true, quoteLocked: false,
+  showLeft: true, showFree: true,
+  says: {
+    hit: "此問題先前已有夥伴提問，本次優惠，不扣次數。今日尚可提問【次數】次。",
+    paid: "本次提問使用 1 次。今日尚可提問【次數】次。",
+    fresh: "講師有新的分享，本次重新整理回答，使用 1 次。今日尚可提問【次數】次。",
+    failed: "本次未能順利回答，不扣次數。",
+    done: "今日提問次數已使用完畢，明日恢復。",
+  },
+  guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
+  miss: true, skip: [],
+};
+/** 後台可以改的五句：名稱照這裡，順序也是。 */
+export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };
+
+const line = (v: unknown, def: string, max: number): string => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def);
+const words = (v: unknown, def: string[], max: number, size: number): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, size)).filter(Boolean))].slice(0, max) : def);
+/** 整理成合法的值：空白的句子回到建議的那一句。 */
+export function askRules(v: unknown): AskRules {
+  const s = (v && typeof v === "object" ? v : {}) as Partial<AskRules>;
+  const out = { ...ASK_RULES } as Record<string, unknown>;
+  for (const [k, def] of Object.entries(ASK_RULES)) if (typeof def === "boolean" && typeof s[k as keyof AskRules] === "boolean") out[k] = s[k as keyof AskRules];
+  const says = (s.says ?? {}) as Partial<AskSays>;
+  return {
+    ...(out as AskRules),
+    offWhy: line(s.offWhy, ASK_RULES.offWhy, ASK_SAY_MAX),
+    says: Object.fromEntries(Object.entries(ASK_RULES.says).map(([k, def]) => [k, line(says[k as keyof AskSays], def, ASK_SAY_MAX)])) as AskSays,
+    fixed: line(s.fixed, ASK_RULES.fixed, ASK_FIXED_MAX),
+    words: words(s.words, ASK_RULES.words, ASK_WORDS_MAX, 20),
+    skip: words(s.skip, ASK_RULES.skip, 500, 60),
+  };
+}
+/** 這個問題碰到哪一個敏感的詞；沒有就空白。 */
+export const guardWord = (r: Pick<AskRules, "guard" | "words">, question: string): string => {
+  const q = question.replace(/\s+/g, "").toLowerCase();
+  return r.guard ? (r.words.find((w) => q.includes(w.replace(/\s+/g, "").toLowerCase())) ?? "") : "";
+};
+/**
+ * 回答下面那一句。left：還剩幾次（null＝不限）；undefined＝不寫次數（不是最新的那一題、暫時查不到、後台關掉）。
+ * 有【次數】的那一句，不寫次數時整句拿掉。
+ */
+export function howSay(how: AskHow, says: AskSays, left: number | null | undefined): string {
+  const tail = `今日尚可提問${LEFT_MARK}次。`;
+  const said: Record<AskHow, string> = {
+    "": "", ai: says.paid, paid: says.paid, hit: says.hit, new: says.fresh,
+    gift: `講師有新的分享，本次重新整理回答，不扣次數。${tail}`,
+    mine: `這一題你之前問過，不扣次數。${tail}`,
+    old: "這是之前整理的回答，不扣次數。講師已有新的分享，明日可取得更新版本。",
+    fixed: "本次為固定回覆，不扣次數。",
+  };
+  const parts = said[how].split(/(?<=[。！？!?])/);
+  return parts
+    .flatMap((x) => (!x.includes(LEFT_MARK) ? [x] : left === undefined ? [] : left === null ? ["今日提問不限次數。"] : [x.replaceAll(LEFT_MARK, String(left))]))
+    .join("")
+    .trim();
+}

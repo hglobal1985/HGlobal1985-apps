@@ -4,7 +4,7 @@
  */
 import { AI_USES, type AiLeft, type AiUse, type Card, type Viewer, aiAllowance, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { rows, run } from "../../kernel/db.ts";
+import { row, rows, run } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 
@@ -12,9 +12,15 @@ import { ranksOf } from "../../kernel/org.ts";
 export type User = { card: Card | Viewer | null; guest?: string | null };
 export const keyOf = (u: User): string => u.card?.id ?? `guest:${u.guest ?? ""}`;
 
+/** 好問題獎勵送的次數，兩種「問 AI」共用；當天的用完才用。 */
+const hasGift = (use: AiUse): boolean => use === "askPerson" || use === "askCourse";
+export const giveGift = (b: Base, member: string): Promise<unknown> => run(b.db, "INSERT INTO ai_gifts (member_id, n) VALUES (?, 1) ON CONFLICT(member_id) DO UPDATE SET n = n + 1", member);
+
 export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<AiLeft[]> {
   const today = twDay(b.ms);
-  const [rules, steps, used, extra] = await Promise.all([
+  const gifts = !!u.card && uses.some(hasGift) && (await b.settings("ask")).gift;
+  const [gift, rules, steps, used, extra] = await Promise.all([
+    gifts ? row<{ n: number }>(b.db, "SELECT n FROM ai_gifts WHERE member_id = ?", keyOf(u)) : null,
     b.settings("aiUses"),
     ranksOf(b),
     rows<{ kind: string; n: number }>(b.db, "SELECT kind, n FROM ai_uses WHERE day = ? AND member_id = ?", today, keyOf(u)),
@@ -23,7 +29,7 @@ export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<
   return uses.map((use) => {
     const max = aiAllowance(rules[use], u.card, steps, extra.find((x) => x.kind === use)?.n ?? 0, today);
     const n = Math.round((used.find((x) => x.kind === use)?.n ?? 0) * 10) / 10;
-    return { use, label: AI_USES[use].label, unit: AI_USES[use].unit, max, used: n, left: max === null ? null : Math.max(0, Math.round((max - n) * 10) / 10), unsure: !!(u.card && "unsure" in u.card && u.card.unsure) };
+    return { use, label: AI_USES[use].label, unit: AI_USES[use].unit, max, used: n, left: max === null ? null : Math.max(0, Math.round((max - n) * 10) / 10) + (max > 0 && hasGift(use) ? (gift?.n ?? 0) : 0), unsure: !!(u.card && "unsure" in u.card && u.card.unsure) };
   });
 }
 /** 直接記上去（一邊做一邊算的，例如轉了幾分鐘）。 */
@@ -34,15 +40,16 @@ export const addUse = (b: Base, u: User, use: AiUse, n: number): Promise<unknown
 export const giveBack = (b: Base, key: string, use: AiUse, at: string): Promise<unknown> =>
   run(b.db, "UPDATE ai_uses SET n = MAX(0, n - 1) WHERE day = ? AND member_id = ? AND kind = ?", twDay(Date.parse(at)), key, use);
 
-/** 用一次：扣成功回「退回」的函式（AI 沒有回答成功時要叫它）；今天用完、不能用就直接說明。 */
-export async function takeUse(b: Base, u: User, use: AiUse, n = 1): Promise<() => Promise<unknown>> {
+/** 用一次：扣成功回「退回」的函式（AI 沒有回答成功時要叫它）；今天用完、不能用就直接說明。done＝用完了要說的話。 */
+export async function takeUse(b: Base, u: User, use: AiUse, n = 1, done = ""): Promise<() => Promise<unknown>> {
   const [x] = await leftOf(b, u, [use]);
-  const { max, unit, label, unsure } = x!;
+  const { max, unit, label, unsure, left } = x!;
   if (max !== null) {
     const got = max >= n && (await run(b.db, "INSERT INTO ai_uses (day, member_id, kind, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(day, member_id, kind) DO UPDATE SET n = n + ?4 WHERE n + ?4 <= ?5", twDay(b.ms), keyOf(u), use, n, max));
+    if (!got && max > 0 && (left ?? 0) >= 1 && (await run(b.db, "UPDATE ai_gifts SET n = n - 1 WHERE member_id = ? AND n > 0", keyOf(u)))) return () => giveGift(b, keyOf(u));
     if (!got && unsure) return fail(503, "busy", "暫時查不到今天還有幾次，請稍後再試一次");
     if (!got && !u.card && !max) return fail(401, "login", "登入以後就可以用");
-    if (!got) return max ? fail(429, "used_up", `今天的 ${max} ${unit}用完了，明天就會恢復`) : fail(403, "no_ai", `你現在的獎銜還不能用「${label}」`);
+    if (!got) return max ? fail(429, "used_up", done || `今天的 ${max} ${unit}用完了，明天就會恢復`) : fail(403, "no_ai", `你現在的獎銜還不能用「${label}」`);
   } else await addUse(b, u, use, n);
   return () => addUse(b, u, use, -n);
 }

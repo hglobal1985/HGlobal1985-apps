@@ -68,7 +68,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/media/clip": plain("?k=clip/see/a.mp4"), "/admin/openers": bare, "/admin/covers": plain("", "?kind=person"), "/admin/loose": plain("", "?tab=file", "?tab=trash"), "/admin/loose/open": Object.values(LOOSE).map((x) => ({ url: `?key=${q(x)}` })), "/admin/cover-ai": bare, "/admin/cover-rules": bare, "/admin/mux": bare, "/admin/shrink": bare,
   "/imports/picker": bare, "/imports/courses/:id": each((k) => [`/imports/courses/x-${k}`], true), "/imports/syncs": bare, "/imports/syncs/:id/found": whole("/imports/syncs/sy-1/found"), "/imports/dups": bare,
   // ── AI、逐字稿、文件 ──
-  "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare,
+  "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare, "/ask/kept": bare, "/admin/ask/home": bare, "/admin/ask/bank": plain("", "?f=fresh", "?f=bad", `?f=none&q=${q("記號")}`),
   "/ask/:kind/:id": mark({ open: true }, [...whole("/ask/person/p1"), ...whole("/ask/person/p1?mine=1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))]),
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
   "/speech/may": bare, "/admin/speech-readers": bare, "/admin/speech-readers/find": plain(`?q=${q("範例")}`),
@@ -120,8 +120,8 @@ const by = (f: (k: Kind) => [url: string, body: Record<string, unknown>], put?: 
 const QUESTION = "重點是什麼？";
 export const ACTS: Act[] = [
   ...by((k) => [`/materials/f-m-${k}-f/open`, {}]), ...by((k) => [`/materials/f-m-${k}-f/open`, { play: true }]), ...by((k) => [`/depot/files/f-m-${k}-f/open`, {}]), ...act(whole("/depot/files/lk1/open", "/depot/files/f-lk1/open"), {}),
-  ...by((k) => [`/ask/lesson/m-${k}-v`, { question: QUESTION }]), ...by((k) => [`/ask/course/x-${k}`, { question: QUESTION }]), ...act(mark({ mix: true }, whole("/ask/course/x-mix")), { question: QUESTION }),
-  ...KINDS.flatMap((k) => act([{ url: `/ask/person/q-${k}`, k, person: true }], { question: QUESTION })), ...by((k) => [`/cards/m-${k}-v`, {}]),
+  ...by((k) => [`/ask/lesson/m-${k}-v`, { question: QUESTION }]), ...by((k) => [`/ask/course/x-${k}`, { question: QUESTION }]), ...act(mark({ mix: true, said: true }, whole("/ask/course/x-mix")), { question: QUESTION }),
+  ...KINDS.flatMap((k) => act([{ url: `/ask/person/q-${k}`, k, person: true, said: true }], { question: QUESTION })), ...by((k) => [`/cards/m-${k}-v`, {}]),
   ...by((k) => ["/comments", { kind: "play", id: `m-${k}-v`, body: "@記 謝謝" }]), ...by((k) => ["/comments", { kind: "course", id: `x-${k}`, body: "謝謝" }]), ...by((k) => ["/like", { kind: "play", id: `m-${k}-v` }]), ...by((k) => ["/follow", { kind: "course", id: `x-${k}` }]),
   ...by((k) => ["/lists/li-{who}/items", { kind: "course", id: `x-${k}`, put: false }], true), ...by((k) => ["/lists/li-{who}/items", { kind: "course", id: `x-${k}`, put: true }], true), ...act(mark({ mine: true }, whole("/lists/li-partner/copy")), {}), ...act(whole("/members/picks"), { lists: ["li-{who}"], courses: KINDS.map((k) => `x-${k}`) }),
   ...by((k) => [`/studio/lessons/m-${k}-v/picks`, {}]), ...[...by((k) => ["/studio/probe", { url: `https://youtu.be/${ytOf(k)}` }]), ...act(whole("/imports/read"), { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01" })].map((x): Act => ({ ...x, typed: true })), ...act(mark({ mix: true }, whole("/imports/read")), { url: "https://files.example.com/", course: "x-mix" }),

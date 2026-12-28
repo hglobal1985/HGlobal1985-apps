@@ -1,11 +1,11 @@
 /**
- * 問一題：先扣次數，讀完他看得到的全部內容再回答，核對出處，存下來。沒有成功就把次數還給他。
+ * 問一題：先扣次數，讀完內容再回答，核對出處，存下來；一樣的問題有人問過就用問答庫（bank.ts），不問 AI。沒有成功就把次數還給他。
  * 手機切到別的 App 會斷線，回答還是會做完，回來就看得到。
  */
-import { ASK_BACK, ASK_MAX, type Asked, SOON, isSuper, uniq } from "../../shared.ts";
+import { ASK_BACK, ASK_MAX, type AskRules, type Asked, SOON, guardWord, isSuper, sameAsk, uniq } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
+import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
@@ -19,12 +19,12 @@ import type { Attach, Lesson } from "../catalog/index.ts";
 import { docsOf } from "../previews/view.ts";
 import { linesOfMany } from "../speech/store.ts";
 import { commit } from "../studio/bulk.ts";
+import { type BankRow, type Slot, findBank, isFresh, keepBank, reuses, slotOf, stillFine, usedBank } from "./bank.ts";
 import { CUT, type Row, STUCK_MS, rowsOf, userOf } from "./board.ts";
 import { type Reading, evidence, fit, guess, linesToPassages, pagesToPassages, readMarks } from "./read.ts";
+import { suggested } from "./starts.ts";
 import { type Target, papers, targetOf } from "./target.ts";
 import { ANSWER_TOKENS, type Turn, askPrompt, guarded, guide, takeMore, tidy } from "./write.ts";
-
-const FAILED = "這次沒有回答成功，沒有扣次數";
 
 /** 誰在什麼時候講的：AI 才分得清楚是誰的故事。 */
 function noteOf(l: Lesson, me: string): string {
@@ -47,7 +47,7 @@ export async function readAll(b: Base, lessons: readonly Lesson[], o: { papers?:
 /** 前面聊過的那一題，和它用到的教材。 */
 type Past = Turn & { uses: string[] };
 /** 讀、問、核對。純粹回一份結果，不碰資料庫裡的那一題。 */
-async function answerOf(b: Base, t: Target, question: string, before: readonly Past[]): Promise<Pick<Row, "answer" | "cites_json" | "uses_json" | "more">> {
+export async function answerOf(b: Base, t: Pick<Target, "kind" | "name" | "lessons">, question: string, before: readonly Past[] = []): Promise<Pick<Row, "answer" | "cites_json" | "uses_json" | "more"> & { none: boolean }> {
   const reading = await readAll(b, t.lessons, { papers: t.kind === "lesson" ? papers : undefined, me: t.kind === "person" ? t.name : "" });
   if (!reading.passages.length) throw new Error("逐字稿讀不到內容");
   const { askChars } = await b.settings("ai");
@@ -61,58 +61,96 @@ async function answerOf(b: Base, t: Target, question: string, before: readonly P
   const cites = got.cites.length || got.none ? got.cites : guess(answer, reading.passages);
   // 這一題用到哪幾筆（接著問的，前面那幾題用到的也算）：其中有一筆下架了、改成私密連結，這一題就跟著收起來。
   const uses = uniq([...(got.uses.length ? got.uses : t.lessons.map((l) => l.id)), ...before.flatMap((x) => x.uses)]);
-  return { answer, cites_json: JSON.stringify(cites), uses_json: JSON.stringify(uses), more };
+  return { answer, cites_json: JSON.stringify(cites), uses_json: JSON.stringify(uses), more, none: got.none };
 }
 
-/** POST /ask/:kind/:id {question, follows?, again?}：again＝重問沒成功的那一題。 */
+/** POST /ask/:kind/:id {question, follows?, again?}：again＝重問沒成功的那一題。先看問答庫有沒有，沒有才問 AI。 */
 export async function askNow(c: Ctx): Promise<Asked> {
-  const t = await targetOf(c);
+  const [t, rules] = await Promise.all([targetOf(c), c.settings("ask")]);
   const body = await c.body<{ question?: unknown; follows?: unknown; again?: unknown }>();
   const question = String(body.question ?? "").replace(/\s+/g, " ").trim();
   if (question.length < 2) return fail(400, "empty", "請先寫下想問的問題");
   if (question.length > ASK_MAX) return fail(400, "long", `問題最多 ${ASK_MAX} 個字`);
+  if (!rules.on) return fail(503, "paused", rules.offWhy);
   if (t.off) return fail(403, "off", "他沒有開放大家問");
   if (t.lock) return fail(403, "locked", t.lock);
   if (!t.lessons.length) return fail(409, "no_text", SOON);
   const user = userOf(c);
   const key = keyOf(user);
   if (!c.viewer && !c.guest) return fail(401, "login", "登入以後就可以問");
-  const before = typeof body.follows === "string" ? await turns(c, t, key, body.follows) : [];
-  const rest = await restOf(c, "ask");
+  const slot = await slotOf(c, t, rules);
+  const [[left], talked, rest] = await Promise.all([leftOf(c, user, [t.use]), typeof body.follows === "string" ? turns(c, t, key, body.follows) : [], restOf(c, "ask")]);
+  const row: Row = { id: newId("ask"), kind: t.kind, target_id: t.id, member_id: key, follows: talked.length ? String(body.follows) : null, question, state: "work", answer: "", cites_json: "[]", uses_json: "[]", more: "", why: "", at: c.now, done_at: null, bank_id: null, how: "ai" };
+  const again = st(c.db, "DELETE FROM asks WHERE id = ? AND member_id = ? AND state = 'failed'", String(body.again ?? ""), key);
+  const show = async (r: Row): Promise<Asked> => {
+    const [now] = await leftOf(c, user, [t.use]);
+    return { row: (await rowsOf(c, t, [r], now!))[0]!, left: now! };
+  };
+  /** 不用問 AI 的：直接存好、給他看。 */
+  const now = async (x: Partial<Row>): Promise<Asked> => {
+    const r: Row = { ...row, state: "done", done_at: c.now, ...x };
+    await write(c.db, [again, insert(c, r)]);
+    return show(r);
+  };
+  const may = left!.unsure || left!.max === null || left!.max > 0; // 他的獎銜可以問：敏感話題、存好的答案才給
+  if (may && guardWord(rules, question)) return now({ how: "fixed", answer: rules.fixed });
+
+  // 有存好的就用：不問 AI。
+  const had = may && reuses(rules, t.kind) ? await findBank(c, slot, question, talked.length > 0) : null;
+  const saved = (x: BankRow): Partial<Row> => ({ follows: null, bank_id: x.id, answer: x.answer, cites_json: x.cites_json, uses_json: x.uses_json, more: x.more });
+  if (had && isFresh(had, slot)) {
+    const mine = had.first_id === key && !rules.chargeHit;
+    if (rules.chargeHit) await takeUse(c, user, t.use, 1, rules.says.done);
+    await usedBank(c, had, key, rules.gift);
+    return now({ ...saved(had), how: rules.chargeHit ? "paid" : mine ? "mine" : "hit" });
+  }
+  const spent = left!.left !== null && left!.left < 1 && !left!.unsure && rules.chargeNew;
+  if (had && rules.spentOk && (rest || spent) && stillFine(had, t)) {
+    await usedBank(c, had, key, rules.gift);
+    return now({ ...saved(had), how: "old" });
+  }
   if (rest) return fail(429, "ai_rest", rest);
-  const r: Row = { id: newId("ask"), kind: t.kind, target_id: t.id, member_id: key, follows: before.length ? String(body.follows) : null, question, state: "work", answer: "", cites_json: "[]", uses_json: "[]", more: "", why: "", at: c.now, done_at: null };
+
+  // 建議的問題自己就說得清楚：聊到一半按的也當成新的一題，回答才能存起來給大家用。
+  const alone = !talked.length || (await suggested(c, t)).has(sameAsk(question));
+  const before = alone ? [] : talked;
+  const r: Row = { ...row, follows: alone ? null : row.follows, how: !had ? "ai" : rules.chargeNew ? "new" : "gift" };
   // 同一個人一次問一題：連按兩下、開兩個分頁都只會有一題。
-  const [, put] = await write(c.db, [
-    st(c.db, "DELETE FROM asks WHERE id = ? AND member_id = ? AND state = 'failed'", String(body.again ?? ""), key),
-    st(
-      c.db, "INSERT INTO asks (id, kind, target_id, member_id, follows, question, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM asks WHERE member_id = ?4 AND at > ?8 AND state = 'work')",
-      r.id, r.kind, r.target_id, key, r.follows, question, r.at, new Date(c.ms - STUCK_MS).toISOString(),
-    ),
-  ]);
+  const [, put] = await write(c.db, [again, insert(c, r, new Date(c.ms - STUCK_MS).toISOString())]);
   if (!put) return fail(409, "busy", "上一題還在回答，請等一下再問");
-  let back: () => Promise<unknown>;
+  let back: () => Promise<unknown> = async () => undefined;
   try {
-    back = await takeUse(c, user, t.use);
+    if (r.how !== "gift") back = await takeUse(c, user, t.use, 1, rules.says.done);
   } catch (e) {
     await run(c.db, "DELETE FROM asks WHERE id = ?", r.id);
     throw e;
   }
-  const work = finish(c, t, r, before, back);
+  const work = finish(c, t, r, before, back, { slot: alone && reuses(rules, t.kind) ? slot : null, rules });
   c.after(work, "問 AI");
-  const done = await work;
-  const [[left], [shown]] = await Promise.all([leftOf(c, user, [t.use]), rowsOf(c, t, [done])]);
-  return { row: shown!, left: left! };
+  return show(await work);
 }
-async function finish(b: Base, t: Target, r: Row, before: readonly Past[], back: () => Promise<unknown>): Promise<Row> {
+/** busy＝這個時間以後還有一題在回答的話就不放。 */
+const insert = (c: Ctx, r: Row, busy = "9"): Stmt =>
+  st(
+    c.db,
+    `INSERT INTO asks (id, kind, target_id, member_id, follows, question, state, answer, cites_json, uses_json, more, at, done_at, bank_id, how) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
+     WHERE NOT EXISTS (SELECT 1 FROM asks WHERE member_id = ?4 AND at > ?16 AND state = 'work')`,
+    r.id, r.kind, r.target_id, r.member_id, r.follows, r.question, r.state, r.answer, r.cites_json, r.uses_json, r.more, r.at, r.done_at, r.bank_id, r.how, busy,
+  );
+type Keep = { /** 存進問答庫的哪一格；null＝不存（接著聊的、後台關掉）。 */ slot: Slot | null; rules: AskRules };
+async function finish(b: Base, t: Target, r: Row, before: readonly Past[], back: () => Promise<unknown>, { slot, rules }: Keep): Promise<Row> {
   let out: Row;
   try {
-    out = { ...r, state: "done", ...(await answerOf(b, t, r.question, before)), done_at: new Date().toISOString() };
+    const { none, ...said } = await answerOf(b, t, r.question, before);
+    out = { ...r, state: "done", ...said, done_at: new Date().toISOString() };
+    // 存不進問答庫不可以讓他拿不到回答。
+    if (slot) out.bank_id = (await keepBank(b, slot, r.question, { ...said, none }, r.member_id, rules.miss).catch((e: unknown) => logError(b, "ask bank", e).then(() => ""))) || null;
   } catch (e) {
     if (!(e instanceof AiStopped)) await logError(b, "ask", e, { kind: t.kind, id: t.id });
-    out = { ...r, state: "failed", why: !(e instanceof AiStopped) ? FAILED : e.reason === "mode" ? CLAUDE_REST : REST, done_at: new Date().toISOString() };
+    out = { ...r, state: "failed", why: !(e instanceof AiStopped) ? rules.says.failed : e.reason === "mode" ? CLAUDE_REST : REST, done_at: new Date().toISOString() };
   }
   // 太久沒有結果時排程已經收掉、次數也還了：不可以再還第二次。
-  const got = await run(b.db, "UPDATE asks SET state = ?, answer = ?, cites_json = ?, uses_json = ?, more = ?, why = ?, done_at = ? WHERE id = ? AND state = 'work'", out.state, out.answer, out.cites_json, out.uses_json, out.more, out.why, out.done_at, r.id);
+  const got = await run(b.db, "UPDATE asks SET state = ?, answer = ?, cites_json = ?, uses_json = ?, more = ?, why = ?, done_at = ?, bank_id = ? WHERE id = ? AND state = 'work'", out.state, out.answer, out.cites_json, out.uses_json, out.more, out.why, out.done_at, out.bank_id, r.id);
   if (got && out.state === "failed") await back();
   return out;
 }
@@ -139,8 +177,8 @@ export async function dropAsk(c: Ctx): Promise<{ undo: { id: string; label: stri
 }
 export async function undoDrop(c: Ctx, r: Row): Promise<void> {
   await run(
-    c.db, "INSERT OR IGNORE INTO asks (id, kind, target_id, member_id, follows, question, state, answer, cites_json, uses_json, more, why, at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    r.id, r.kind, r.target_id, r.member_id, r.follows, r.question, r.state, r.answer, r.cites_json, r.uses_json, r.more, r.why, r.at, r.done_at,
+    c.db, "INSERT OR IGNORE INTO asks (id, kind, target_id, member_id, follows, question, state, answer, cites_json, uses_json, more, why, at, done_at, bank_id, how) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    r.id, r.kind, r.target_id, r.member_id, r.follows, r.question, r.state, r.answer, r.cites_json, r.uses_json, r.more, r.why, r.at, r.done_at, r.bank_id ?? null, r.how ?? "",
   );
 }
 /** PUT /ask/person/:id/off {off}：講師本人不想被問，自己關掉；關掉以後大家問過的也收起來。 */
@@ -158,7 +196,7 @@ export async function sweepAsks(j: Job): Promise<JobOut> {
   let n = 0;
   for (const r of old) {
     if (!(await run(j.db, "UPDATE asks SET state = 'failed', why = ?, done_at = ? WHERE id = ? AND state = 'work'", CUT, j.now, r.id))) continue;
-    await giveBack(j, r.member_id, r.kind === "person" ? "askPerson" : "askCourse", r.at);
+    if (r.how !== "gift") await giveBack(j, r.member_id, r.kind === "person" ? "askPerson" : "askCourse", r.at);
     n++;
   }
   await run(j.db, "DELETE FROM asks WHERE state <> 'done' AND state = 'failed' AND at < ?", new Date(j.ms - 3 * 86_400_000).toISOString());
