@@ -36,6 +36,9 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/admin/assist-members", "/me/assist"],
   ["/admin/orders/:id", "/me/orders?tab=wait"],
   ["/invite", "/me/invite"],
+  // 陪伴夥伴永久移除（杜杜龍 2026-12-28）：舊通知裡的連結回「我的」。
+  ["/me/team", "/me"],
+  ["/me/team/:id", "/me"],
   ["/space", "/channel"],
   // 某一位的頻道就是他的雲端檔案：/locker/編號 會再換成 /TW1234567/LINE。
   ["/channel/:id", "/locker/:id"],

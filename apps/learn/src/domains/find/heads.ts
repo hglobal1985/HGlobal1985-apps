@@ -1,12 +1,12 @@
 /** 找課的每一區：左邊的名稱，右邊每一格封面。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type BigTile, type FindHead, HEAD_PAGE, type HeadKey, inOrder, isListed, isSuper, twDay } from "../../shared.ts";
-import { myFolders } from "../albums/book.ts";
+import { blockRows, myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
 import { filesTotal } from "../depot/count.ts";
 import { UNSORTED } from "../studio/rules.ts";
-import { albumMenu, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, centerMenu, toMenu } from "./menu.ts";
+import { albumMenu, albumPics, cloudMenu, fileMenu, lately, peopleMenu, recipeMenu, centerMenu, toMenu } from "./menu.ts";
 import { type Tally, myFollows, tallyOf } from "./tally.ts";
 
 /** 有東西可以看，或是還沒開始的活動，才放出來；空的卡只有能編的人看得到。 */
@@ -85,15 +85,24 @@ export async function headsOf(c: Ctx): Promise<FindHead[]> {
         return mine.length || tiles.length ? { count: count(mine), tiles } : null;
       }
       case "centers": {
-        const [book, units] = await Promise.all([bookOf(c), centersList(c)]);
+        const [book, units, shots] = await Promise.all([bookOf(c), centersList(c), blockRows(c)]);
+        // 活動照片：這個中心主辦的課，打得開那個區塊的人才看得到（和相簿同一個判斷）。
+        const shotsOf = (l: readonly Course[]) => {
+          const ids = new Set(l.map((x) => x.id));
+          return shots.filter((p) => {
+            const k = cat.blocks.get(p.target_id);
+            return !!k && ids.has(k.course.id) && isListed(k.course) && g.block(k).open;
+          });
+        };
         const cards = units.map((u) => {
           const x = centerCard(book, cat, g, u);
           const l = shown(g, coursesOf(cat, u), today);
           // 還沒放封面照片的中心：用最近一門課的封面。
           const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
-          return { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
+          const tile = { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
+          return { tile, pics: albumPics(book.covers[u.id] ?? [], shotsOf(coursesOf(cat, u))), mine: u.id === c.viewer?.center?.id };
         });
-        return { count: cards.reduce((s, x) => s + x.lessons, 0), tiles: cards.map(centerMenu) };
+        return { count: cards.reduce((s, x) => s + x.tile.lessons, 0), tiles: cards.map((x) => centerMenu(x.tile, x.pics, x.mine)) };
       }
       case "people": return { count: null, tiles: await peopleMenu(c, n.mine) };
       case "albums": return { count: (await myFolders(c)).reduce((s, f) => s + f.shots.length, 0), tiles: await albumMenu(c) };

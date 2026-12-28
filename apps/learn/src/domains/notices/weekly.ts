@@ -116,12 +116,11 @@ export async function weeklyReports(b: Base, week: string, members: string[], ki
     const eff = effortOf(mine.days, mine.done);
     const less = all.people - all.effort.length + all.effort.filter((x) => x < eff).length;
     const beats = eff > 0 && all.people >= 10 ? Math.floor((less / all.people) * 100) : 0;
-    const half = mineAll.map((x) => ({ x, l: cat.lessons.get(x.lesson) })).find(({ x, l }) => l?.media && l.course.status === "published" && x.pct >= 5 && x.pct < 90 && g.lesson(l, true).open);
     const picks = (reels?.get(m)?.picks ?? []).flatMap((p) => {
       const l = cat.lessons.get(p.lesson);
       return l ? [{ l, why: p.why }] : [];
     });
-    const seen = new Set([...mineAll.filter((x) => x.pct >= 50).map((x) => x.lesson), ...picks.map((p) => p.l.id), half?.x.lesson]);
+    const seen = new Set([...mineAll.filter((x) => x.pct >= 50).map((x) => x.lesson), ...picks.map((p) => p.l.id)]);
     const taken = new Set<string>();
     const hot = all.hot[kind ?? card.kind].flatMap((id) => {
       const l = cat.lessons.get(id);
@@ -134,7 +133,6 @@ export async function weeklyReports(b: Base, week: string, members: string[], ki
     out.set(m, {
       week, name: card.name, mine, last: typeof prev?.lessons === "number" ? { days: 0, lessons: 0, minutes: 0, done: 0, reels: 0, badges: 0, ...prev } : null,
       beats: beats >= 50 ? Math.min(99, beats) : 0, badgeNames: got.slice(0, 3),
-      resume: half ? { title: half.l!.title.replace(/\n/g, ""), from: cardOf(half.l!).from, percent: half.x.pct, link: linkOf(half.l!) } : null,
       site: { ...all.site, newCourses: news.slice(0, 3).map((x) => ({ title: x.title.replace(/\n/g, ""), link: x.path })), newCourseN: news.length }, picks: picks.map((p) => cardOf(p.l, p.why)), hot: hot.slice(0, SHOW), quote: all.quote,
     });
   }

@@ -7,7 +7,6 @@ import { groveOf } from "../achieve/rank.ts";
 import { type Catalog, type CourseGate, courseCard } from "../catalog/index.ts";
 import { shown } from "../find/heads.ts";
 import { type Mine, mineOf } from "./data.ts";
-import { resumeOf } from "./spot.ts";
 import { tasksFor } from "./tasks.ts";
 
 /** 每天換一句，全站同一句。 */
@@ -32,8 +31,7 @@ export async function homePage(c: Ctx): Promise<HomePage> {
   const me = c.viewer?.id ?? null;
   const today = twDay(c.ms);
   const [cat, g, quotes, set, rank, flags, mine, grove] = await Promise.all([c.catalog(), c.gate(), c.settings("quotes"), c.settings("tasks"), c.settings("rank"), c.settings("flags"), me ? mineOf(c, me) : null, me ? groveOf(c).catch(() => null) : null]);
-  const resume = mine ? resumeOf(cat, g, mine.open) : [];
-  const [tasks, steps] = mine ? await Promise.all([tasksFor(c, set, mine.today, resume[0]?.tile.path ?? null), stepsOf(c, cat, g, mine)]) : [[], []];
+  const [tasks, steps] = mine ? await Promise.all([tasksFor(c, set, mine.today), stepsOf(c, cat, g, mine)]) : [[], []];
   const tree: HomeTree | null = mine && { ...mine.tree, goal: set.goal };
   // 三件都做完：今天結一顆果實。
   if (tree && mine && tasks.length && tasks.every((t) => t.done) && !mine.fruit) {
@@ -43,11 +41,11 @@ export async function homePage(c: Ctx): Promise<HomePage> {
   const list = shown(g, cat.list, today).filter((x) => x.head === "courses" && g.fits(x));
   const soon = list.filter((x) => x.starts && (x.ends ?? x.starts) >= today).sort((a, b) => a.starts!.localeCompare(b.starts!));
   return {
-    today, tree, tasks, resume, steps, grove, quote: quoteOf(quotes.list, today),
+    today, tree, tasks, steps, grove, quote: quoteOf(quotes.list, today),
     // 後台「開關和數字」可以打開；平常關著。
     soon: (flagOn(flags, "homeSoon", c.viewer) ? soon : []).slice(0, 10).map((x) => courseCard(c, g, x)),
-    // 換版的那一刻還開著舊畫面的手機要有這兩格，不然會壞掉；新的畫面沒有「新上架」和分類捷徑了。
-    ...{ fresh: [], heads: [] }, rank: rank.on,
+    // 換版的那一刻還開著舊畫面的手機要有這三格，不然會壞掉；新的畫面沒有「接著看」「新上架」和分類捷徑了。
+    ...{ resume: [], fresh: [], heads: [] }, rank: rank.on,
   };
 }
 /** POST /home/water：澆水簽到，一天一次；重複按不會多算。 */

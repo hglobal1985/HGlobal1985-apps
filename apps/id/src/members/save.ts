@@ -320,7 +320,7 @@ export const missingFor = (b: Book, x: Person): string[] => {
   const w = x.waiting;
   return missingOf({
     identity: x.p.identity, name: x.p.registered === 1 ? x.p.legal_name : x.p.name, system: systemOf(x.p), ours: isOurs(b, systemOf(x.p)), center: w.center ? { id: w.center.value, text: w.center.text } : centerOf(x.p),
-    rank: w.rank?.value ?? x.p.rank_own ?? x.dist.rank, uplines: Object.keys(x.uplines).filter((k) => x.uplines[k as UplineKind]!.state !== "refused") as UplineKind[],
+    rank: w.rank?.value ?? x.p.rank_own ?? x.dist.rank, uplines: Object.keys(x.uplines) as UplineKind[],
   });
 };
 function wholeWork(j: Job): void {

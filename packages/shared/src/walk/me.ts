@@ -2,7 +2,6 @@
 import type { LessonRow } from "../content.ts";
 import { HEAD_LABEL } from "../gate.ts";
 import { type Card, KIND_LABEL, type MemberKind } from "../member.ts";
-import type { HomeResume } from "./home.ts";
 import type { Tile } from "./tile.ts";
 
 /** 每一格：名稱（和那一頁的標題一樣）、圖示、去哪裡。加一格：在這裡加，後台的順序會自動多一列。 */
@@ -17,7 +16,6 @@ export const ME_TILES = {
   invite: { title: "邀請夥伴", icon: "person-add-outline", href: "/me/invite" },
   likes: { title: "按讚的內容", icon: "thumbs-up-outline", href: "/me/likes" },
   stage: { title: "上台紀錄", icon: "mic-outline", href: "/me/stage" },
-  team: { title: "陪伴夥伴", icon: "people-outline", href: "/me/team" },
   channel: { title: HEAD_LABEL.cloud, icon: "albums-outline", href: "/channel" },
   rank: { title: "排行榜", icon: "podium-outline", href: "/rank" },
   apps: { title: "我的 App", icon: "apps-outline", href: "/me/apps" },
@@ -61,13 +59,11 @@ export type MePage = {
   notes: Partial<Record<MeTileKey, string>>;
   /** 學習數字；沒登入是 null。 */
   learn: { seconds: number; lessons: number; streak: number } | null;
-  /** 接著看：沒看完的，最近的在前面。 */
-  resume: HomeResume[];
   /** 有幾個人訂閱我。 */
   fans: number;
 };
 /** 學習紀錄的一列：一支教材一列，最近看的在前面。pos＝停在第幾秒。 */
-export type HistoryItem = HomeResume & { course: string };
+export type HistoryItem = { tile: Tile; pos: number; pct: number; course: string };
 /** GET /me/history?tab=open|done&after=：open＝學習中、done＝已看完，各有幾支。 */
 export type MeHistory = { items: HistoryItem[]; next: string | null; open: number; done: number };
 /** 按過讚的一列；like＝收回讚時要送的（POST /like）。 */

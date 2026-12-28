@@ -5,12 +5,11 @@ import { warm, withQuery } from "@kit/data";
 import { fade, isDesk, radius, shadow, useTheme } from "@kit/theme";
 import { Cover, useDayTag } from "@kit/content";
 import { Icon, Press, Text } from "@kit/ui";
-import { fitBlock, lineWidth } from "@kit/ui/fit-line.ts";
+import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import type { HeadKey } from "@shared/gate.ts";
-import { count } from "@shared/text.ts";
 import { type MenuTile, opens } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
-import { beside, HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
+import { centerName, HANG, hasNote, oneLine, UNDER } from "./menu-shape.ts";
 import { Jobs, StarCover, StarFace } from "./star.tsx";
 import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
@@ -56,7 +55,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, night,
       <Press
         squeeze="row"
         href={hrefOf(t)}
-        label={[t.title, t.who?.rank, t.note, t.lock, t.followed ? "已訂閱" : ""].filter(Boolean).join("，")}
+        label={[t.title, t.who?.rank, t.lock].filter(Boolean).join("，")}
         delayLongPress={HOLD_MS}
         onPress={() => {
           Object.assign(from, { key: `${t.kind}:${t.id}`, head });
@@ -87,7 +86,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, night,
               <Shine y={y} x={x} soft={false} />
             </StarCover>
           ) : (
-          <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} logoNight={night} when={bare || tag?.over ? null : tag}>
+          <Cover pic={t.pic} turns={t.pics?.slice(1)} title={t.title} tint={t.tint} w={w} ratio={w / h} radius={bare ? 10 : radius.md} logo={t.logo} logoNight={night} when={bare || tag?.over ? null : tag}>
             {t.lock ? <Locked size={bare ? 11 : 14} /> : null}
             <Shine y={y} x={x} soft={t.logo} />
           </Cover>
@@ -117,73 +116,31 @@ function Shine({ y, x, soft }: { y: number; x: number; soft: boolean }) {
   const stops = soft ? [fade(c.gold, 0), fade(c.gold, 0.34), white(0.9), fade(c.gold, 0.34), fade(c.gold, 0)] : [white(0), white(0.62), white(0)];
   return <View ref={box as never} aria-hidden {...({ dataSet: { shine: "" } } as object)} style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: "45%", opacity: 0, pointerEvents: "none" }, { backgroundImage: `linear-gradient(90deg, ${stops.join(", ")})` } as object]} />;
 }
-/** 封面下面：名稱最多兩行，放不下先縮小（一排都只有一行、都沒有小字的，那幾行不留空位：menu-shape.ts 的 rowTops）；接著是幾門課、幾個人訂閱、看過幾次（放不下就先不寫點閱、再不寫訂閱，不用「…」）。 */
-export function Words({ t, w, ink }: { t: MenuTile; w: number; ink: string }) {
+/** 封面下面：名稱最多兩行，放不下先縮小（一排都只有一行、都沒有小字的，那幾行不留空位：menu-shape.ts 的 rowTops）。數量、點閱、訂閱一律不寫（杜杜龍 2026-12-28）。sub＝搜尋結果的那一行小字（哪一門課）。 */
+export function Words({ t, w, ink, sub }: { t: MenuTile; w: number; ink: string; sub?: string }) {
   const { c, dark } = useTheme();
   const { shape } = useMenu();
   const { name, size: most, note } = shape.cell;
-  const small = note / 1.45;
-  // 訂閱一律用字寫（杜杜龍 2026-12-27：看不懂小鈴鐺）。
-  const sub = t.followed ? "已訂閱" : t.follows ? `訂閱 ${count(t.follows)}` : "";
-  const subbed = sub ? 7 + small * lineWidth(sub) + (t.followed ? 10 : 0) : 0;
-  // 人物、中心的「已訂閱」放在名字右邊：第二行只有傳統職業，長短不一也不會把它推來推去（杜杜龍 2026-12-27）。
-  const side = beside(t) ? subbed : 0;
-  const size = fitBlock(t.title, w - 2 - side, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
-  const room = w - lineWidth(t.note) * (note / 1.35);
-  const follows = !!sub && !t.who && !side && room > subbed;
-  const views = !!t.views && !t.who && room > (follows ? subbed : 0) + 10 + small * (1.1 + lineWidth(count(t.views)));
+  // 中心名稱固定一行：放不下先拿掉「中心」，再放不下才縮小（杜杜龍 2026-12-28）。
+  const center = t.kind === "center";
+  const title = center ? centerName(shape.cell, t.title) : t.title;
+  const size = center ? fitLine(title, w - 4, most, 9) : fitBlock(title, w - 2, oneLine(shape.cell, t) ? name : name * 2, most, Math.min(most, 11));
   return (
     <View style={{ marginTop: UNDER }}>
-      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 }}>
-        <Text fixed bold center lines={size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25, flexShrink: 1 }, { textWrap: "balance" } as object]}>
-          {t.title}
-        </Text>
-        {side ? <Subbed text={sub} size={small} /> : null}
-      </View>
-      {hasNote(t) ? (
-        <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7, overflow: "hidden" }}>
+      <Text fixed bold center lines={center ? 1 : size <= 11 ? 3 : 2} style={[{ color: ink, fontSize: size, lineHeight: size * 1.25 }, { textWrap: "balance" } as object]}>
+        {title}
+      </Text>
+      {hasNote(t) || sub ? (
+        <View style={{ height: note, flexDirection: "row", justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
           {t.who ? (
             <Jobs center list={t.who.jobs} room={w - 2} size={note / 1.35} />
-          ) : t.note ? (
+          ) : (
             <Text fixed lines={1} style={{ color: dark ? c.textMuted : c.text, opacity: dark ? 1 : 0.72, fontSize: note / 1.35, lineHeight: note, flexShrink: 1 }}>
-              {t.note}
+              {sub}
             </Text>
-          ) : null}
-          {follows ? (
-            t.followed ? (
-              <Subbed text={sub} size={small} />
-            ) : (
-              <Text fixed lines={1} style={{ color: dark ? c.textMuted : c.text, opacity: dark ? 1 : 0.72, fontSize: small, lineHeight: small * 1.35 }}>
-                {sub}
-              </Text>
-            )
-          ) : null}
-          {views ? <Views n={t.views!} size={small} /> : null}
+          )}
         </View>
       ) : null}
-    </View>
-  );
-}
-/** 「已訂閱」小標籤。 */
-function Subbed({ text, size }: { text: string; size: number }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ paddingHorizontal: 5, borderRadius: 999, backgroundColor: c.accentSoft, flexShrink: 0 }}>
-      <Text fixed lines={1} bold style={{ color: c.accentText, fontSize: size, lineHeight: size * 1.35 }}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-function Views({ n, size }: { n: number; size: number }) {
-  const { c, dark } = useTheme();
-  const ink = dark ? c.textMuted : c.text;
-  return (
-    <View aria-label={`點閱 ${n}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, opacity: dark ? 1 : 0.72 }}>
-      <Icon name="eye-outline" size={size + 1} fixed color={ink} />
-      <Text fixed style={{ color: ink, fontSize: size, lineHeight: size * 1.35 }}>
-        {count(n)}
-      </Text>
     </View>
   );
 }

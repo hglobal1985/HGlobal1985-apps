@@ -8,7 +8,7 @@ import { dark, light, tints } from "../../../packages/kit/src/theme/tokens.ts";
 import { insideOf } from "../../../packages/shared/src/first/walk.ts";
 import { HEAD_LABEL, HEADS } from "../../../packages/shared/src/gate.ts";
 import { HEAD_LOOK, headOf } from "../src/features/find/looks.ts";
-import { chaptersOf, checker, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
+import { centerName, chaptersOf, checker, hasNote, isWide, lampSteps, mixed, oneLine, railAt, rowTops, rowsNear, rowUnder, sameSpot, shelfOf, shapeOf, threeOf, windowAt, zoneAt, type Placed, type Room } from "../src/features/find/menu-shape.ts";
 
 const tile = (i: number, more: Partial<MenuTile> = {}): MenuTile => ({ kind: "series", id: String(i), path: "/x", title: "示範", pic: null, logo: false, tint: "", on: null, note: "", ...more });
 const zone = (n: number) => ({ tiles: Array.from({ length: n }, (_, i) => tile(i)) });
@@ -116,8 +116,8 @@ test("往下滑的格子：一排都只有一行名稱、都沒有小字，就�
   const { cover, name, note, down } = s.cell;
   const tall = (list: MenuTile[]) => rowTops(s, list).at(-1)!;
   assert.equal(tall([tile(0), tile(1)]), cover + 5 + name + down);
-  assert.equal(tall([tile(0), tile(1, { note: "3 門課" })]), cover + 5 + name + note + down);
-  assert.equal(tall([tile(0, { title: long }), tile(1, { note: "3 門課" })]), cover + 5 + name * 2 + note + down);
+  assert.equal(tall([tile(0), tile(1, { kind: "person", who: { badge: null, rank: "", jobs: ["室內設計師"] } })]), cover + 5 + name + note + down);
+  assert.equal(tall([tile(0, { title: long }), tile(1, { kind: "person", who: { badge: null, rank: "", jobs: ["室內設計師"] } })]), cover + 5 + name * 2 + note + down);
   assert.ok(down <= 12, "兩排之間只留必要的距離");
   assert.deepEqual(rowTops(s, []), [0]);
 });
@@ -216,13 +216,11 @@ test("寰宇明星：每次進來順序都換，創辦人永遠第一個；圓�
   }
 });
 
-test("寰宇明星：第二行只有傳統職業；只有「已訂閱」的不多留一行，因為它在名字右邊", () => {
-  const s = shapeOf(PHONE, EIGHT);
-  const star = (jobs: string[], followed = false, title = "王示範"): MenuTile => tile(1, { kind: "person", title, followed, who: { badge: null, rank: "", jobs } });
-  assert.equal(hasNote(star([], true)), false);
-  assert.equal(hasNote(star(["室內設計師"])), true);
-  assert.equal(rowTops(s, [star([], true)]).at(-1), rowTops(s, [star([])]).at(-1), "名字加「已訂閱」還是一行");
-  assert.ok(!oneLine(s.cell, star([], true, "示範示範示範示範")), "名字太長的換成兩行，不會擠到「已訂閱」");
+test("找課的格子只寫名稱：數量、點閱、訂閱都不寫；只有寰宇明星多一行傳統職業", () => {
+  const who = (jobs: string[]) => ({ badge: null, rank: "", jobs });
+  assert.equal(hasNote(tile(1, { note: "3 門課", follows: 3, views: 99, followed: true })), false);
+  assert.equal(hasNote(tile(1, { kind: "person", who: who([]), followed: true })), false);
+  assert.equal(hasNote(tile(1, { kind: "person", who: who(["室內設計師"]) })), true);
 });
 
 test("寰宇明星：沒有大頭照的排最後面，第一個畫面那一排不放", () => {
@@ -233,6 +231,29 @@ test("寰宇明星：沒有大頭照的排最後面，第一個畫面那一排�
   assert.ok(shelfOf(tiles).every((t) => t.pic));
   const books = [tile(1), tile(2)];
   assert.equal(shelfOf(books), books, "課程沒有封面照樣放");
+});
+
+test("教育中心：自己的中心永遠第一個，其他每次進來換順序；名稱固定一行，放不下拿掉「中心」", () => {
+  const centers = Array.from({ length: 12 }, (_, i) => tile(i, { kind: "center", ...(i === 7 ? { mine: true as const } : {}) }));
+  const orders = [1, 2, 3, 4, 5].map((seed) => mixed(centers, centers.length, seed).map((t) => t.id));
+  assert.ok(orders.every((x) => x[0] === "7"));
+  assert.equal(new Set(orders.map((x) => x.join())).size, 5);
+  assert.equal(mixed(centers, 3, 3)[0]!.id, "7", "第一個畫面那一排也是");
+  const s = shapeOf(PHONE, EIGHT);
+  assert.equal(centerName(s.cell, "示範中心"), "示範中心");
+  assert.equal(centerName(s.cell, "示範示範示範示範中心"), "示範示範示範示範");
+  assert.ok(oneLine(s.cell, tile(1, { kind: "center", title: "示範示範示範示範中心", followed: true })), "固定一行");
+});
+
+test("教育中心的封面：相簿照片任選三張輪流放，同一次瀏覽固定同三張", () => {
+  const pics = Array.from({ length: 8 }, (_, i) => ({ src: `/p${i}.jpg`, ratio: 1.5 }));
+  const t = tile(1, { kind: "center", pics, pic: pics[0]! });
+  const a = threeOf(t, 3);
+  assert.equal(a.pics!.length, 3);
+  assert.equal(a.pic, a.pics![0]);
+  assert.deepEqual(threeOf(t, 3), a);
+  assert.ok(new Set(Array.from({ length: 20 }, (_, seed) => threeOf(t, seed).pics!.map((p) => p.src).join())).size > 1);
+  assert.equal(threeOf(tile(2), 3).pics, undefined);
 });
 
 test("安麗品牌的兩種紫色照棋盤交錯：上下左右一定不同", () => {

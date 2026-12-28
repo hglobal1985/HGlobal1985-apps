@@ -38,6 +38,8 @@ export type CoverProps = {
   logo?: boolean;
   /** 標誌在深色畫面固定用這個底色（不給就照後台設的）。 */
   logoNight?: string;
+  /** 和封面輪流放的其他照片（最多兩張），一秒換一張。 */
+  turns?: readonly Pic[];
   /** 右上角的日期標；over＝已經結束（灰色）。 */
   when?: { label: string; over: boolean } | null;
   /** 右下角：時間、幾個教材。 */
@@ -52,7 +54,7 @@ export type CoverProps = {
   doneMark?: Ribbon;
   children?: ReactNode;
 };
-export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logoNight, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
+export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logoNight, turns, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
   const { c } = useTheme();
   const small = w < 190;
   const front = useFront("ribbons")?.done ?? RIBBONS.done;
@@ -61,6 +63,7 @@ export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logo
   const face = pic && (logo || pic.logo) ? pic : null;
   return (
     <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} night={logoNight} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} />}>
+      {turns?.length ? <Turns pics={turns.slice(0, 2)} w={w} /> : null}
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>
@@ -92,6 +95,19 @@ export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logo
     </Img>
   );
 }
+/**
+ * 輪流放的照片疊在封面上，換哪一張全部交給樣式（theme/kit.css 的 data-turn）：不用計時器，畫面沒在看就不花力氣。
+ * 平常是透明的，所以手機 App、開了「減少動態效果」時就停在封面那一張；還沒下載好的也是透明的，不會閃一塊灰。
+ */
+const Turns = ({ pics, w }: { pics: readonly Pic[]; w: number }) => (
+  <>
+    {pics.map((p, i) => (
+      <View key={p.src} aria-hidden {...({ dataSet: { turn: `${pics.length + 1}-${i + 1}` } } as object)} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, opacity: 0, pointerEvents: "none" }}>
+        <Img {...fromPic(p)} w={w} fill fallback="none" clear />
+      </View>
+    ))}
+  </>
+);
 /** 疊在封面上的小黑底字；size＝縮圖很小時自己給字多大。 */
 export function Dark({ children, size }: { children: string; size?: number }) {
   const { c } = useTheme();

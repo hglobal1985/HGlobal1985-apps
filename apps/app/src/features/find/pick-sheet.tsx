@@ -1,4 +1,4 @@
-/** 依類別找：分類、品牌、獎銜、傳統職業、哪裡辦的，一次挑一種。數字是有幾個教材；「哪裡辦的」是有幾門課。 */
+/** 依類別找：分類、品牌、獎銜、傳統職業、哪裡辦的，一次挑一種。不寫數量（杜杜龍 2026-12-28）。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -24,7 +24,7 @@ function Body() {
   if (!data) return <ErrorView fail={fail} onRetry={reload} />;
   const now = data.groups.find((g) => g.kind === kind) ?? data.groups[0];
   if (!now) return <EmptyState title="還沒有可以挑的類別" />;
-  const chips = (items: PickGroup["items"]) => <Chips value={null} onChange={(v) => close(() => go(pickHref(now.kind, v)))} options={items.map((x) => ({ key: x.value, label: x.label, count: x.n }))} />;
+  const chips = (items: PickGroup["items"]) => <Chips value={null} onChange={(v) => close(() => go(pickHref(now.kind, v)))} options={items.map((x) => ({ key: x.value, label: x.label }))} />;
   const big = (x: PickGroup["items"][number]) => now.kind === "place" && (x.value === HQ_UNIT || x.value === ALL_CENTERS);
   const [first, rest] = [now.items.filter(big), now.items.filter((x) => !big(x))];
   return (

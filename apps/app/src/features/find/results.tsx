@@ -258,7 +258,7 @@ function Cell({ t }: { t: Tile }) {
           <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} radius={radius.md} time={t.seconds ? clock(t.seconds) : ""} lock={lock} />
         </View>
       )}
-      <Words t={{ ...t, kind: "lesson", logo: false, note: t.sub }} w={w} ink={c.text} />
+      <Words t={{ ...t, kind: "lesson", logo: false, note: "" }} w={w} ink={c.text} sub={t.kind === "series" || t.kind === "center" || t.kind === "brand" ? "" : t.sub} />
     </Press>
   );
 }

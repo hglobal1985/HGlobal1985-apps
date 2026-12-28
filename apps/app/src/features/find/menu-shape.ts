@@ -91,12 +91,12 @@ export const checker = (row: number, col: number): number => (row + col) % 2;
 /** 沒有封面的那一區是一張寬卡。 */
 export const wideCard = (s: Shape): number => Math.max(76, s.cell.note + s.cell.size * 1.3 + 36);
 export const isWide = (tiles: readonly MenuTile[]): boolean => !tiles.length;
-/** 「已訂閱」放在名稱右邊的：人物和中心，名稱下面不寫數字（杜杜龍 2026-12-28 中心也一樣）。 */
-export const beside = (t: MenuTile): boolean => !!t.followed && (!!t.who || t.kind === "center");
-/** 名稱下面有沒有小字（幾門課、訂閱、點閱）。 */
-export const hasNote = (t: MenuTile): boolean => (t.who ? t.who.jobs.length > 0 : !!(t.note || (t.followed && !beside(t)) || t.follows || t.views));
-/** 名稱一行放得下。人物、中心的「已訂閱」和名字同一行，要一起算進去。 */
-export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => cell.one(beside(t) ? `${t.title}已訂閱。` : t.title);
+/** 名稱下面有沒有小字：只有寰宇明星的傳統職業。數量、點閱、訂閱一律不寫，只放名稱（杜杜龍 2026-12-28：畫面要清爽）。 */
+export const hasNote = (t: MenuTile): boolean => !!t.who?.jobs.length;
+/** 名稱一行放得下。中心的名稱固定一行（放不下就改短、縮小）。 */
+export const oneLine = (cell: Pick<Shape["cell"], "one">, t: MenuTile): boolean => t.kind === "center" || cell.one(t.title);
+/** 中心名稱一行放不下就拿掉「中心」兩個字（杜杜龍 2026-12-28）。 */
+export const centerName = (cell: Pick<Shape["cell"], "one">, title: string): string => (cell.one(title) ? title : title.replace("中心", "").trim() || title);
 /** 封面和名稱隔幾點。 */
 export const UNDER = 5;
 /** 獎章比大頭照低一點點，下面多留這幾點才不會壓到名字。 */
@@ -143,10 +143,16 @@ function dice(text: string): number {
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
 }
-/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先；沒有大頭照的人排最後面。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。創辦人永遠第一個（杜杜龍 2026-12-27）。 */
+/** 第一個畫面的一排：從這一區全部的格子裡隨機挑 n 張，有真的封面的優先；沒有大頭照的人排最後面。自己的中心永遠第一個（杜杜龍 2026-12-28）。在手機上挑，不用多問伺服器；同一個種子挑到的一樣，資料更新時不會跳。創辦人永遠第一個（杜杜龍 2026-12-27）。 */
 export function mixed(tiles: readonly MenuTile[], n: number, seed: number): MenuTile[] {
-  const at = new Map(tiles.map((t) => [t, dice(`${seed}:${t.kind}:${t.id}`) + (t.who?.first ? -2 : t.pic ? 0 : 1)]));
+  const at = new Map(tiles.map((t) => [t, dice(`${seed}:${t.kind}:${t.id}`) + (t.who?.first || t.mine ? -2 : t.pic ? 0 : 1)]));
   return [...tiles].sort((a, b) => at.get(a)! - at.get(b)!).slice(0, n);
+}
+/** 中心的封面：從相簿的橫式照片任選三張輪流放（全部都輪太吃手機資源，杜杜龍 2026-12-28）。同一次瀏覽固定同三張。 */
+export function threeOf(t: MenuTile, seed: number): MenuTile {
+  if (!t.pics) return t;
+  const pics = [...t.pics].sort((a, b) => dice(`${seed}:${a.src}`) - dice(`${seed}:${b.src}`)).slice(0, 3);
+  return { ...t, pic: pics[0]!, pics };
 }
 /** 第一個畫面那一排可以放哪些：沒有大頭照的人不放（杜杜龍 2026-12-27）。 */
 export const shelfOf = (tiles: readonly MenuTile[]): readonly MenuTile[] => (tiles.some((t) => t.who && !t.pic) ? tiles.filter((t) => !t.who || t.pic) : tiles);

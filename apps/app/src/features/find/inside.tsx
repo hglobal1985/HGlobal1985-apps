@@ -57,7 +57,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const inner = shape.pane - pad * 2;
   // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物是圓形的大頭照，每一種螢幕都放左邊。
   const person = at.kind === "person";
-  const say = (d?.say ?? [person ? "" : (tile?.note ?? "")]).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・");
+  const say = (d?.say ?? []).filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join("・");
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
   const size = fitBlock(title, wide ? inner - w - 16 : inner, fs(20) * 1.25 * (big ? 3 : 2), fs(20), 15);
@@ -97,7 +97,6 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
                 {title}
               </Text>
               {who ? <Jobs list={who.jobs} room={inner - w - 18} size={fs(16)} /> : null}
-              {/* 只在「・」後面換行，不會把「次點閱」切成兩半。 */}
               {say ? (
                 <Text variant="callout" tone="muted" style={{ wordBreak: "keep-all", overflowWrap: "anywhere" } as object}>
                   {say}

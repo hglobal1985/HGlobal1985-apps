@@ -20,7 +20,7 @@ import { Inside } from "./inside.tsx";
 import { HEAD_LOOK, headOf } from "./looks.ts";
 import { cameFrom, type Opened, turn, turnNow } from "./memory.ts";
 import { MenuContext, type PeekAt } from "./menu-context.ts";
-import { mixed, chaptersOf, type Placed, railAt, sameSpot, shapeOf, zoneAt } from "./menu-shape.ts";
+import { mixed, chaptersOf, type Placed, railAt, sameSpot, shapeOf, threeOf, zoneAt } from "./menu-shape.ts";
 import { Peek } from "./peek.tsx";
 import { type Found, Rail } from "./rail.tsx";
 import { Results, type ToZone } from "./results.tsx";
@@ -57,8 +57,8 @@ export function Menu({ page, q, found, opened, onShut, jump, onJumped, onWord, t
   // 第一個畫面的封面：進到找課就換一批，返回不換。畫出來以前就換好，不會看到它換。
   const [seed, setSeed] = useState(turn.seed);
   useLayoutEffect(() => setSeed(turnNow()), []);
-  // 寰宇明星整區的順序也跟著換，創辦人永遠第一個；別區照伺服器給的順序。
-  const zones = useMemo(() => heads.map((z) => (z.key === "people" || z.key === "centers" ? { ...z, tiles: mixed(z.tiles, z.tiles.length, seed) } : z)), [heads, seed]);
+  // 寰宇明星、教育中心整區的順序也跟著換（創辦人、自己的中心永遠第一個），中心輪流放哪三張照片一起換；別區照伺服器給的順序。
+  const zones = useMemo(() => heads.map((z) => (z.key === "people" || z.key === "centers" ? { ...z, tiles: mixed(z.tiles, z.tiles.length, seed).map((t) => threeOf(t, seed)) } : z)), [heads, seed]);
   const keys = useMemo(() => zones.map((z) => z.key), [zones]);
   const [width, height] = [size?.width ?? 0, size?.height ?? 0];
   const shape = useMemo(() => shapeOf({ width, height, large, big, fs, sz, em: lineWidth }, zones.map((z) => z.title)), [width, height, large, big, fs, sz, zones]);

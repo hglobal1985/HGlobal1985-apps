@@ -43,12 +43,11 @@ export const HOME_CSS = `
 .gd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:${U(58)};padding:0 ${S(8)};border-radius:12px;background:var(--go);color:var(--gt)}.gd b{${T(20, 23, 700)}}
 .hd{display:flex;align-items:center;gap:${S(8)};min-height:${U(56)};border-bottom:3px solid var(--ti);color:var(--ti)}.d .hd{border-color:var(--tn);color:var(--tn)}.hd>a{display:flex;align-items:center;min-height:${U(44)};margin-left:auto;padding-left:${S(8)};color:var(--mu)}
 .cr{display:flex;gap:${S(12)};margin:0 calc(-1*var(--gu));padding:${S(12)} var(--gu) 6px;overflow:hidden}.cr>a{flex:none;width:${U(232)};border:1px solid var(--ln);border-radius:16px;background:var(--sf);overflow:hidden}.cr>a>div:last-child{display:flex;flex-direction:column;gap:2px;padding:${S(10)}}
-.go{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.go>div{padding:3px;border-radius:99px;background:var(--sf);box-shadow:0 2px 10px rgba(0,0,0,.35);color:var(--ac)}
 .em0{display:flex;flex-direction:column;align-items:center;gap:${S(10)};padding:${S(18)} ${S(20)};text-align:center}.em0>span{display:flex;align-items:center;justify-content:center;width:${U(52)};height:${U(52)};border-radius:99px;background:var(--as);color:var(--ac)}.em0 .bn{min-height:${U(48)};margin-top:${S(6)}}
 .ev{display:none}.e .ev{display:flex;align-items:center;gap:${S(10)};padding:${S(20)} ${S(14)};text-align:center}.ev>span{display:flex;align-items:center;justify-content:center;width:${U(96)};height:${U(96)};border-radius:99px;background:var(--bt);color:#fff}
 .e .rl .no,.ey{display:none!important}.e .ey{display:flex!important}
-@media(min-width:600px){.rl.wd{max-width:calc(960px + 2*var(--gu))}html:not(.b) .kw{flex-direction:row}html:not(.b) .kw>.cv{width:44%}html:not(.b) .kw>.f{flex:1;min-width:0;flex-direction:column;align-items:stretch;justify-content:center;gap:${S(10)}!important}html:not(.b) .kw .g{flex:none}}
-@media ${WIDE}{.rl.wd{max-width:calc(1280px + 2*var(--gu))}.w .two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:${S(16)};align-items:start}.w .two>div{display:flex}html.w:not(.b) .kw{flex-direction:column}html.w:not(.b) .kw>.cv{width:auto}html.w:not(.b) .kw>.f{flex:none;flex-direction:row;align-items:center;gap:${S(12)}!important}html.w:not(.b) .kw .g{flex:1}}
+@media(min-width:600px){.rl.wd{max-width:calc(960px + 2*var(--gu))}}
+@media ${WIDE}{.rl.wd{max-width:calc(1280px + 2*var(--gu))}.w .two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:${S(16)};align-items:start}.w .two>div{display:flex}}
 @media(hover:hover) and (pointer:fine){.cr{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));margin:0;padding:${S(12)} 0 0}.cr>a{width:auto}}
 `;
 /** 播放器那一格的大小（前半的黑底和後半的封面共用；和 features/play/player/place.ts 的 stageHeight 一樣）。 */
