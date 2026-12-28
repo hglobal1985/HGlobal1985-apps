@@ -129,9 +129,9 @@ async function zonesFor(c: Ctx, g: CourseGate, hits: readonly Doc[], star: See):
   const { list } = await c.settings("heads");
   const by = new Map<HeadKey, Doc[]>();
   for (const d of hits) for (const k of zonesOf(d, star)) by.set(k, [...(by.get(k) ?? []), d]);
-  const took = list.flatMap((h) => (by.has(h.key) ? [{ key: h.key, title: h.title, total: by.get(h.key)!.length, take: by.get(h.key)!.slice(0, ZONE) }] : []));
+  const took = list.flatMap((h) => (by.has(h.key) ? [{ key: h.key, title: h.title, all: by.get(h.key)!, take: by.get(h.key)!.slice(0, ZONE) }] : []));
   const at = new Map((await tilesFor(c, g, [...new Set(took.flatMap((z) => z.take))])).map((t) => [tileKey(t), t]));
-  return took.map((z) => ({ key: z.key, title: z.title, total: z.total, items: z.take.flatMap((d) => at.get(tileKey(d)) ?? []) }));
+  return took.map((z) => ({ key: z.key, title: z.title, total: z.all.length, items: z.take.flatMap((d) => at.get(tileKey(d)) ?? []), kinds: (Object.keys(FOUND) as FoundKind[]).flatMap((kind) => { const total = z.all.filter((d) => d.kind === kind).length; return total ? [{ kind, total }] : []; }) }));
 }
 /** GET /search?q=&seed=&zones=1（zones＝找課頁：照每一區分，groups 只留不在寰宇明星裡的那幾位和每一種的數量） */
 export async function searchPage(c: Ctx): Promise<SearchPage> {
@@ -150,15 +150,16 @@ export async function searchPage(c: Ctx): Promise<SearchPage> {
   const person = ref ? ((await tilesOf(c, [ref])).get(tileKey(ref)) ?? null) : null;
   return { q: r.q, how: r.who ? "exact" : groups.length ? r.how : "none", groups, person, terms: termsOf(r.docs, r.see, r.words.at(-1)!, r.groups, r.whole), ...(zones ? { zones } : {}) };
 }
-/** GET /search/more?q=&kind=&after=；或 &zone=（找課的那一區全部） */
+/** GET /search/more?q=&kind=&after=；或 &zone=（找課的那一區全部，可以再加 &kind= 只看一種） */
 export async function searchMore(c: Ctx): Promise<SearchMore> {
   const zone = c.q("zone") as HeadKey | null;
+  const kind = c.q("kind") as FoundKind;
   if (zone) {
+    if (kind && !(kind in FOUND)) return fail(400, "bad_kind", "請先選要看哪一種");
     const r = await find(c);
     const star = await starIn(c, r?.hits ?? []);
-    return part(c, r?.g, (r?.hits ?? []).filter((d) => zonesOf(d, star).includes(zone)));
+    return part(c, r?.g, (r?.hits ?? []).filter((d) => (!kind || d.kind === kind) && zonesOf(d, star).includes(zone)));
   }
-  const kind = c.q("kind") as FoundKind;
   if (!(kind in FOUND)) return fail(400, "bad_kind", "請先選要看哪一種");
   const r = await find(c, kind);
   return part(c, r?.g, r?.hits.filter((d) => d.kind === kind) ?? []);

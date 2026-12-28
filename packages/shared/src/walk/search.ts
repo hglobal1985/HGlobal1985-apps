@@ -59,7 +59,7 @@ export type SearchPage = {
   zones?: SearchZone[];
 };
 /** 找課的一區找到幾個。左邊沒有的那一區（這種身分不列）找到了也照樣給。 */
-export type SearchZone = { key: HeadKey; title: string; total: number; items: Tile[] };
+export type SearchZone = { key: HeadKey; title: string; total: number; items: Tile[]; /** 這一區找到的有哪幾種、各幾個。 */ kinds: { kind: FoundKind; total: number }[] };
 /** 影片裡講到這句話：從那一秒開始播。 */
 export type FoundLine = { tile: Tile; sec: number; text: string };
 /** 檔案裡寫到這句話：第幾頁；file＝附件的編號，name＝檔名。 */
