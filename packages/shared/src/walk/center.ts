@@ -1,6 +1,7 @@
 /** 中心頁、每月課表、活動海報、停車資訊的格式。 */
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import type { CenterFileScope } from "../gate.ts";
+import type { DownloadGate } from "../gate-download.ts";
 import { norm } from "../text.ts";
 
 /** 會員中心的中心名字後面常帶一組數字代碼（「示範中心 288」），畫面上不顯示它。 */
@@ -105,6 +106,8 @@ export type CenterFile = {
   /** 打不開的照樣列出來，寫原因。 */
   open: boolean;
   why: string;
+  /** 他不能下載：原因（可以下載的沒有這一欄；打開來看不受影響）。 */
+  save?: DownloadGate;
   /** 連結：打得開的人才給。 */
   url?: string;
   /** 我可以改名稱、改誰可以打開、刪除。 */

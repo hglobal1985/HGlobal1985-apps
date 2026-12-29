@@ -4,15 +4,16 @@ import { View } from "react-native";
 import type { LessonFile } from "@shared/content.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
-import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
+import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
 import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
 import { go } from "@kit/layers";
 import { whyShut } from "@kit/session";
 import { type RouteStep, SkinPart } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
-import { Card, CourseCard, fromPic, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
+import { Card, CourseCard, type FaceRingProps, type FileMark, fromPic, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { fileIcon } from "@/features/files/icons.ts";
+import { maySave, SaveKey } from "@/features/files/save-gate.tsx";
 import { shareLesson } from "@/features/social/share.ts";
 import { addLesson } from "../listen/queue.ts";
 import { walked } from "../player/progress.ts";
@@ -36,20 +37,28 @@ export type RowsProps = {
 };
 /** 整門課都鎖著時原因已經寫在最上面，每一列只畫鎖頭；只鎖這一筆的才寫原因。 */
 const lockOf = (page: CoursePage, l: PageLesson): string | boolean | null => (l.gate.open ? null : page.card.gate.open ? whyShut(l.gate) : true);
+/** 附件有哪幾種：一種一個圖示，順序照附件；只有檔案的那一堂，第一種已經畫在圓圈裡就不重複。 */
+const marksOf = (l: PageLesson, inRing: boolean): FileMark[] => [...new Set(l.files.map((f) => f.type))].slice(inRing ? 1 : 0).map((t) => ({ icon: fileIcon(t), label: typeLabel(t) }));
+/** 左邊的圓圈放上台的人；沒有寫是誰的，才放三角形或檔案的圖示。 */
+const facesOf = (l: PageLesson, names: ReadonlyMap<string, PagePerson>) => l.people.map((w) => ({ name: w.name, src: names.get(w.id)?.avatar ?? null }));
 const useNames = (page: CoursePage) => useMemo(() => new Map(page.people.map((p) => [p.id, p])), [page.people]);
 
+/** 正在播的是哪一堂。 */
+const useGoing = (page: CoursePage): string | null => playing.use((n) => (n.on && n.phase === "playing" && n.track?.place === page.card.id ? (n.track.info?.lesson ?? null) : null));
+/** 看到哪裡：正在看的那一堂跟著走。 */
+const progressOf = (l: PageLesson, live: { lesson: string; pct: number } | null): number => Math.max(l.my?.pct ?? 0, live?.lesson === l.id ? live.pct : 0) / 100;
 /** 這一列是哪一堂（seen.web.ts 用來量現在看到哪裡）。 */
 const Mark = ({ id, children }: { id: string; children: ReactNode }) => <View {...({ dataSet: { lesson: id } } as object)}>{children}</View>;
 
 export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const names = useNames(page);
   const live = walked.use();
-  const going = playing.use((n) => (n.on && n.phase === "playing" && n.track?.place === page.card.id ? (n.track.info?.lesson ?? null) : null));
+  const going = useGoing(page);
   const steps = rows.map((l): RouteStep => {
     const pct = live && live.lesson === l.id ? live.pct : null;
     return {
-      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l), icon: iconOf(l),
-      progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
+      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, faces: facesOf(l, names), files: marksOf(l, !l.media && !l.people.length), sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l), icon: iconOf(l),
+      progress: progressOf(l, live), done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>,
     };
   });
@@ -60,6 +69,8 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
   const { sp } = useTheme();
   const { cardCols } = useLayout();
   const names = useNames(page);
+  const live = walked.use();
+  const going = useGoing(page);
   return (
     <List
       items={rows}
@@ -74,7 +85,8 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
           sub={speakersOf(l.people, names)}
           meta={noteOf(l, { date: page.dates })}
           time={l.seconds ? clock(l.seconds) : undefined}
-          progress={(l.my?.pct ?? 0) / 100}
+          files={marksOf(l, !l.media && !l.people.length)}
+          ring={{ people: facesOf(l, names), ...ringIcon(l), progress: progressOf(l, live), done: !!l.my?.done, going: l.id === going, locked: !l.gate.open }}
           tag={l.id === now ? { label: "現在這一堂", tone: "gold" } : undefined}
           locked={l.gate.open ? null : whyShut(l.gate)}
           onPress={() => onPick(l)}
@@ -88,6 +100,11 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
 /** 只有檔案的那一堂：第一個檔案是哪一種。有影片、聲音的照原本。 */
 const iconOf = (l: PageLesson) => (l.media || !l.files[0] ? undefined : fileIcon(l.files[0].type));
 
+/** 縮圖的圓圈沒有人可以放的時候畫什麼。 */
+function ringIcon(l: PageLesson): Pick<FaceRingProps, "icon" | "tint"> {
+  const own = iconOf(l);
+  return own ? { icon: own[0], tint: own[1] } : { icon: kindOf(l) === "sound" ? "headset-outline" : "play" };
+}
 export function FileList({ page, rows }: { page: CoursePage; rows: readonly PageLesson[] }) {
   const { sp } = useTheme();
   const files = rows.flatMap((l) => l.files.map((f) => ({ l, f })));
@@ -100,12 +117,12 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
         render={({ l, f }) => (
           <MaterialRow
             title={f.name || typeLabel(f.type)}
-            sub={[l.title === f.name ? "" : l.title, typeLabel(f.type), isMedia(f) ? "" : sizeText(f.size)].filter(Boolean).join("・")}
+            sub={[l.title === f.name ? "" : l.title, isMedia(f) ? "" : sizeText(f.size)].filter(Boolean).join("・")}
             kind={f.type === "image" ? "image" : isMedia(f) ? (f.type === "audio" ? "sound" : "play") : "file"}
             icon={fileIcon(f.type)}
             locked={lockOf(page, l)}
             onPress={() => void openFile(page, l, f)}
-            action={<Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
+            action={f.kind === "file" ? <SaveKey name={f.name || typeLabel(f.type)} gate={f.save} onPress={() => void saveFile(page, l, f)} /> : <Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
           />
         )}
       />
@@ -116,12 +133,14 @@ function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
   const why = l.gate.open ? undefined : whyShut(l.gate);
   return [
     { label: f.kind === "link" ? "打開連結" : isMedia(f) ? "播放" : "打開來看", icon: fileIcon(f.type)[0], why, onPress: () => void openFile(page, l, f) },
-    ...(f.kind === "file" ? [{ label: "下載", sub: sizeText(f.size), icon: "download-outline" as const, why, onPress: () => void saveFile(page, f) }] : []),
+    ...(f.kind === "file" ? [{ label: "下載", sub: sizeText(f.size), icon: "download-outline" as const, why, onPress: () => void saveFile(page, l, f) }] : []),
     { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
   ];
 }
 /** 下載原始檔：先在這一下按的時候開好位置，手機才不會擋。 */
-async function saveFile(page: CoursePage, f: LessonFile): Promise<void> {
+async function saveFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise<void> {
+  if (!l.gate.open) return denied(page, l.gate);
+  if (!(await maySave(f.save, () => void openFile(page, l, f)))) return;
   try {
     const { saveUrl } = await import("@/features/files/save");
     await saveUrl(await askFile(f.id, false));

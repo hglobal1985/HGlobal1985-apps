@@ -9,6 +9,7 @@ import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
 import { headFacts } from "../title-block.ts";
 import { longText, seenText } from "./course.ts";
+import { isAhead } from "./when.ts";
 
 /** 第幾次輪到的傳統職業。 */
 const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
@@ -33,9 +34,9 @@ export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, Pag
   }
   return out.join("、");
 }
-/** 課程、系列名稱下面那一排數字（寫法、順序在 ../title-block.ts）。 */
-export const factsOf = ({ card, views, follow }: { card: { lessons: number; minutes: number }; views: number; follow: { n: number } }): string[] =>
-  headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
+/** 課程、系列最上面那一排數字（寫法、順序在 ../title-block.ts）。活動還沒開始、或一筆教材都沒有的，整排不寫（杜杜龍 2026-12-29）。 */
+export const factsOf = ({ card, views, follow }: { card: { lessons: number; minutes: number; starts?: string | null }; views: number; follow: { n: number } }): string[] =>
+  !card.lessons || isAhead({ starts: card.starts ?? null }) ? [] : headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
 
 export type Shown = PageBlock & { rows: PageLesson[] };
 /** 照順序分成幾塊；整堂課的完整版影片自己一塊，排在最後。 */
@@ -63,10 +64,10 @@ export function openAtFirst(blocks: readonly Shown[], now: string | null, asked:
 export const kindOf = (l: PageLesson): "play" | "sound" | "file" | "image" => (l.media === "audio" ? "sound" : l.media ? "play" : l.files[0]?.type === "image" ? "image" : "file");
 export const typeLabel = (t: string): string => (FILE_KINDS as Record<string, { label: string }>)[t as FileKind]?.label ?? "檔案";
 const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"], ["full", "完整版"]];
-/** 教材列的小字：「主題・看到 62%・111 分鐘」；只有檔案的寫是哪一種、多大。pct＝正在看的那一筆現在到第幾成。 */
+/** 教材列的小字：「主題・看到 62%・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）。pct＝正在看的那一筆現在到第幾成。 */
 export function noteOf(l: PageLesson, { pct = null, date = false }: { pct?: number | null; date?: boolean } = {}): string {
   const live = pct !== null && !l.my?.done && pct > (l.my?.pct ?? 0) ? { ...l, my: { pct, pos: null, done: false } } : l;
-  const files = l.files.length ? (l.files.length === 1 ? [typeLabel(l.files[0]!.type), l.media ? "" : sizeText(l.files[0]!.size)].filter(Boolean).join("・") : `${l.files.length} 個檔案`) : "";
+  const files = l.media || !l.files.length ? "" : l.files.length === 1 ? sizeText(l.files[0]!.size) : `${l.files.length} 個檔案`;
   return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(live) : "", files].filter(Boolean).join("・");
 }
 

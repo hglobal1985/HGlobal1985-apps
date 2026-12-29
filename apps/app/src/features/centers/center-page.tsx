@@ -60,7 +60,7 @@ export default function CenterPage({ id }: ShortProps) {
   );
   return (
     <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab} right={tools}>
-      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} oneRow />
+      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} />
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
       {now === "way" ? <PlaceCard d={d} url={url} /> : null}

@@ -18,6 +18,7 @@ import { useReplace } from "../locker/replace.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 import { AboutSheet } from "./about-sheet.tsx";
 import { dropFiles, moveFiles, openFile, rename, saveFile, setLevel, setNote, setTags, shut } from "./acts.ts";
+import { maySave } from "../files/save-gate.tsx";
 import { commonTags, type DeskKey, deskWhy, diffTags } from "./core.ts";
 import { DEPOT_LEVELS } from "./put-sheet.tsx";
 import { TagPicker } from "./tag-picker.tsx";
@@ -79,7 +80,7 @@ function Rows({ f, edit, show }: { f: DepotFile; edit: boolean; show: (w: What) 
         <SheetRow icon="open-outline" title="打開" subtitle={f.lock ? whyShut(f.lock) : undefined} onPress={later(() => openFile(f))} />
         {f.lesson ? <SheetRow icon="school-outline" title="去這一堂" subtitle={`《${f.lesson.course}》${f.lesson.title}`} href={f.lesson.path} /> : null}
         <SheetRow icon={shareIcon()} title="分享" onPress={() => show("share")} />
-        {pdf ? <SheetRow icon="download-outline" title={googleFile(f.link!)?.kind === "file" ? "下載" : "下載 PDF"} onPress={later(() => openOutside(pdf))} /> : <SheetRow icon="download-outline" title="下載" disabled={f.link !== undefined} why={f.link !== undefined ? "這是連結，打開就看得到" : undefined} onPress={() => (shut(f) ? undefined : close(() => void saveFile(f)))} />}
+        {pdf ? <SheetRow icon="download-outline" title={googleFile(f.link!)?.kind === "file" ? "下載" : "下載 PDF"} onPress={later(() => void maySave(f.save, () => openFile(f)).then((ok) => ok && openOutside(pdf)))} /> : <SheetRow icon="download-outline" title="下載" disabled={f.link !== undefined} why={f.link !== undefined ? "這是連結，打開就看得到" : undefined} onPress={() => (shut(f) ? undefined : close(() => void saveFile(f)))} />}
         <SheetRow icon="ph-bookmark-simple-bold" title="收藏" disabled={!member} why={member ? undefined : loginSay("登入後就能收藏")} onPress={() => show("list")} />
       </View>
       {edit ? (

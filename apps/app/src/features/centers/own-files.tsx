@@ -6,25 +6,26 @@ import { go, openOutside } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { askLogin, BottomSheet, Button, Chips, Field, flashText, Icon, ListRow, Menu, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
-import { CENTER_FILE_SCOPES, type CenterFileScope, VIEW_SCOPE_LABEL } from "@shared/gate.ts";
+import { CENTER_FILE_SCOPES, type CenterFileScope, type GateWhy, VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import { SITES } from "@shared/sites.ts";
 import { sizeText } from "@shared/text.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import type { CenterFile } from "@shared/walk/center.ts";
 import { fileIcon } from "../files/icons.ts";
+import { explainShut } from "../share/explain.ts";
 import { type FileUrl, viewFile } from "../files/view.ts";
 
 export function ScopePick({ value, onChange }: { value: CenterFileScope; onChange: (v: CenterFileScope) => void }) {
   return <Chips label="誰可以打開" value={value} onChange={onChange} options={CENTER_FILE_SCOPES.map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k] }))} />;
 }
 
+/** 這個範圍打不開是哪一種原因（gate.ts 的 scopeCheck）；所有會員都能開的只差登入。 */
+const WHY: Record<CenterFileScope, GateWhy | null> = { hglobal: "partner", center: "center", members: null };
 function open(url: string, f: CenterFile, signedIn: boolean): void {
-  if (!f.open) return void (signedIn ? flashText(f.why, "plain") : askLogin("登入後才能打開"));
+  if (!f.open) return void (!signedIn ? askLogin("登入後才能打開") : explainShut({ why: WHY[f.scope], text: f.why }) || flashText(f.why, "plain"));
   if (f.kind === "link") return f.url!.startsWith(`${SITES.learn}/`) ? go(f.url!.slice(SITES.learn.length)) : openOutside(f.url!);
-  // 下載要登入（和課程的附件一樣）。
-  if (!signedIn) return void askLogin("登入後才能打開");
   const ask = (play: boolean) => api<FileUrl>("POST", `${url}/files/${f.id}/open`, play ? { play } : {});
-  viewFile({ id: f.id, name: f.name, type: f.type, size: f.size, ask: () => ask(true), save: () => ask(false) });
+  viewFile({ id: f.id, name: f.name, type: f.type, size: f.size, ask: () => ask(true), save: () => ask(false), gate: f.save });
 }
 
 export function OwnFiles({ list, url }: { list: readonly CenterFile[]; url: string }) {

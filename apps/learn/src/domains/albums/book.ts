@@ -2,6 +2,7 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
+import { fullName } from "../../kernel/unit-names.ts";
 import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug, isListed } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
@@ -35,7 +36,7 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
   for (const u of units) {
     const name = nameOf(book, u);
     // 舊網站的資料夾用會員中心登記的全名（「示範中心 288」）。
-    const base = { key: u.id, title: name, slug: albumSlug(u.name), also: [albumSlug(name), u.id], from: { title: name, path: centerPath(cat, u.id) } };
+    const base = { key: u.id, title: name, slug: albumSlug(fullName(u)), also: [albumSlug(name), u.id], from: { title: name, path: centerPath(cat, u.id) } };
     add({ ...base, group: "edm", shots: (book.posters[u.id] ?? []).map(ofRow) });
     add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
     add({ ...base, group: "cover", shots: (book.covers[u.id] ?? []).map(ofRow) });

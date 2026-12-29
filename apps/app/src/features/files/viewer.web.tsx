@@ -6,6 +6,7 @@ import { useLayer } from "@kit/layers";
 import { ThemeProvider, useDeviceInsets, useTheme } from "@kit/theme";
 import { Button, flashText, IconButton, Img, Overlay, Text, ZoomBox } from "@kit/ui";
 import { saveUrl } from "./save";
+import { maySave } from "./save-gate.tsx";
 import { type ViewFile, viewing } from "./view.ts";
 import { lookOf } from "./viewer/kind.ts";
 import { OfficeView } from "./viewer/office.web.tsx";
@@ -34,6 +35,7 @@ function Page({ file }: { file: ViewFile }) {
   const safe = useDeviceInsets();
   const [busy, setBusy] = useState(false);
   const save = async () => {
+    if (!(await maySave(file.gate))) return;
     setBusy(true);
     try {
       await saveUrl(await file.save!());

@@ -13,7 +13,9 @@ import { Button, Card, ErrorView, Field, flashText, Icon, type IconName, Pill, S
 import { useSession } from "@kit/session";
 import type { CourseCard } from "@shared/content.ts";
 import { priceText } from "@shared/text.ts";
+import { hostLine } from "@shared/title-block.ts";
 import { maskTitle } from "@shared/watch/mask.ts";
+import { dayLine, placeLine } from "@shared/watch/when.ts";
 import { type JoinPage as Page, type JoinResult, ORDER_LABEL } from "@shared/walk/order.ts";
 import { cancelOrder } from "./mine.tsx";
 import { TONE, TOUCHED } from "./say.ts";
@@ -60,7 +62,7 @@ export default function JoinPage() {
   const sub = [x.price ? priceText(x.price) : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
-      <PageHead title={x.title} from={x.series ? { name: x.series.name, href: `/series/${x.series.id}` } : x.place ? { name: x.place.name, href: x.place.path } : null} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={tag(x.starts, x.ends)} eager />} />
+      <PageHead title={x.title} from={x.series ? { name: x.series.name, href: `/series/${x.series.id}` } : x.place ? { name: x.place.name, href: x.place.path } : null} when={dayLine(x)} host={hostLine(x.hosts.map((h) => h.name), placeLine(x))} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={tag(x.starts, x.ends)} eager />} />
       <Card gap={10}>
         <Facts x={x} review={d.review} />
       </Card>

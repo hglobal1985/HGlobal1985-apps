@@ -5,7 +5,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail, newId, randomText } from "../../kernel/http.ts";
-import { iso, isHq } from "../../shared.ts";
+import { type DownloadGate, iso, isHq } from "../../shared.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
 import { checkBadges } from "../achieve/uses.ts";
 import { countUp } from "../depot/count.ts";
@@ -14,19 +14,23 @@ import { sendFile } from "./range.ts";
 export type Openable = { id: string; key: string; name: string; size: number; type: string; course?: string };
 export type OpenedFile = { url: string; name: string; type: string; size: number };
 
-/** 已經確認過權限的檔案 → 網址。 */
+/**
+ * 已經確認過權限的檔案 → 網址。沒有登入的人也可以拿（開放給訪客看的課、管理員開放訪客下載的），
+ * 沒有會員可以記名，一天幾次也就不算；同一個網路按太快的由網站入口擋。
+ */
 export async function openFile(c: Ctx, f: Openable, play: boolean): Promise<OpenedFile> {
+  const me = c.viewer?.id ?? "";
   const id = (play ? "pl-" : "") + randomText(32);
   const rules = await c.settings("downloads");
-  if (!play && !isHq(c.me) && (rules.dailyCount || rules.dailyMb)) {
-    const use = await row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) n, COALESCE(SUM(size), 0) bytes FROM downloads WHERE member_id = ? AND at > ?", c.me.id, iso(c.ms - 86_400_000));
+  if (!play && me && !isHq(c.viewer) && (rules.dailyCount || rules.dailyMb)) {
+    const use = await row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) n, COALESCE(SUM(size), 0) bytes FROM downloads WHERE member_id = ? AND at > ?", me, iso(c.ms - 86_400_000));
     if (rules.dailyCount && (use?.n ?? 0) >= rules.dailyCount) return fail(429, "download_limit", "你今天下載的次數已達上限，請明天再試");
     if (rules.dailyMb && (use?.bytes ?? 0) + f.size > rules.dailyMb * 1024 * 1024) return fail(429, "download_limit", "你今天下載的流量已達上限，請明天再試");
   }
   await run(
     c.db,
     "INSERT INTO download_tickets (id, file_id, course_id, member_id, r2, name, size, type, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    id, f.id, f.course ?? "", c.me.id, f.key, f.name, f.size, f.type, iso(c.ms + (play ? 3 * 3600 : rules.ticketSec) * 1000),
+    id, f.id, f.course ?? "", me, f.key, f.name, f.size, f.type, iso(c.ms + (play ? 3 * 3600 : rules.ticketSec) * 1000),
   );
   return { url: `/api/v2/media/dl?t=${id}`, name: f.name, type: f.type, size: f.size };
 }
@@ -71,14 +75,20 @@ export function fileOf(cat: Catalog, id: string): { lesson: Lesson; file: Attach
   }
   return m.get(id) ?? null;
 }
-/** 教材的檔案（本身或另外附的）：權限和「這筆教材能不能打開」完全一樣。 */
+/** 不能下載：沒登入 401，其他 403；原因給畫面說明（App 平常按之前就知道了，這裡擋的是直接叫網址的）。 */
+export function mustSave(gate: DownloadGate): void {
+  if (!gate.open) fail(gate.why === "login" ? 401 : gate.why === "busy" ? 503 : 403, "no_download", `${gate.title}。${gate.note}`, { gate });
+}
+/** 教材的檔案（本身或另外附的）。在畫面裡看（play）和「這筆教材能不能打開」完全一樣，沒登入也可以；下載另外看這門課設給誰。 */
 export async function openAttachment(c: Ctx): Promise<OpenedFile> {
   const hit = fileOf(await c.catalog(), c.params.id!);
   if (!hit?.file.key) return fail(404, "not_found", "找不到這個檔案");
   const { lesson, file } = hit;
-  const gate = (await c.gate()).lesson(lesson, true);
-  if (!gate.open) return fail(403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
+  const g = await c.gate();
+  const gate = g.lesson(lesson, true);
+  if (!gate.open) return fail(gate.why === "login" ? 401 : 403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
   const { play } = await c.body<{ play?: boolean }>();
+  if (play !== true) mustSave(g.download(lesson.course));
   if (play === true) c.after(countUp(c.db, file.id, "views"), "看過次數");
   return openFile(c, { id: file.id, key: file.key!, name: file.name, size: file.size, type: file.contentType, course: lesson.course.id }, play === true);
 }

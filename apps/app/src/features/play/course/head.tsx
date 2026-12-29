@@ -8,7 +8,8 @@ import { ActKey, ActRow, TitleBlock } from "@kit/content";
 import { count } from "@shared/text.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
 import { factsOf } from "@shared/watch/steps.ts";
-import { whenLine } from "@shared/watch/when.ts";
+import { dayLine, placeLine } from "@shared/watch/when.ts";
+import { hostLine } from "@shared/title-block.ts";
 import { peek, put } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
@@ -27,13 +28,13 @@ export function Head({ page, lesson, onAdd }: { page: CoursePage; lesson: PageLe
   const { simple } = useTheme();
   const { card } = page;
   const { state } = useSession();
-  const when = whenLine(card);
   return (
     <TitleBlock
       // 系列只有這一門課：系列頁會自動跳回這裡，按了等於沒動，就只寫名字。
       from={card.series ? { name: card.series.name, href: page.up === "/find" ? undefined : `/series/${card.series.id}` } : card.place ? { name: card.place.name, href: card.place.path } : null}
       title={card.title}
-      note={when ? { icon: "calendar-outline", text: when } : null}
+      when={dayLine(card)}
+      host={hostLine(card.hosts.map((h) => h.name), placeLine(card))}
       facts={factsOf(page)}
       wrapFacts={(x) => <TurnHint course={card.id}>{x}</TurnHint>}
       side={

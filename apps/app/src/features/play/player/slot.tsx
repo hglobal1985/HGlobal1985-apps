@@ -1,5 +1,5 @@
 /**
- * 頁面最上面留給播放器的那一格（課程頁）。還沒按播放時是封面和大按鈕，不用等播放器下載；
+ * 頁面最上面留給播放器的那一格（課程頁）。剛打開是課程的封面（沒有大按鈕、沒有時間），選了哪一堂才是那一堂的畫面和大按鈕（杜杜龍 2026-12-29）；
  * 按了以後，待在 App 最外層的播放器會剛好蓋在這一格上面（host.web.tsx）。
  */
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -12,10 +12,10 @@ import { SkinPart } from "@kit/skin";
 import { PLAY_SIZE } from "@kit/skin/types.ts";
 import { through, useLayout, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
-import { fromPic, IconButton, Img, TextCover } from "@kit/ui";
+import { fromPic, Icon, IconButton, Img, Press, Text, TextCover } from "@kit/ui";
 import { useTurn } from "@kit/ui/turn.ts";
 import { needNow } from "@/shell/slots.ts";
-import { goEdit } from "../course/edit.ts";
+import { EditKey } from "../course/edit-key.tsx";
 import { Blur, useClock } from "./controls.tsx";
 import { spot } from "./look.ts";
 import { stageHeight } from "./place.ts";
@@ -39,11 +39,11 @@ export type SlotProps = {
   more?: { list: readonly Pic[]; sec: number };
   /** 不能看：蓋上半透明的鎖、原因和按鈕。 */
   lock?: ReactNode;
-  /** 封面上面另外放的東西（看海報）。 */
-  children?: ReactNode;
+  /** 剛打開、還沒選哪一堂：整張封面可以按，放大看海報（沒有海報就放大封面）。 */
+  zoom?: { label: string; onPress: () => void } | null;
 };
 
-export function PlayerSlot({ course, title, name, up, edit, pic, ratio, ready, onPlay, more, lock, children }: SlotProps) {
+export function PlayerSlot({ course, title, name, up, edit, pic, ratio, ready, onPlay, more, lock, zoom }: SlotProps) {
   const { c } = useTheme();
   const safe = useSafeAreaInsets();
   const { width } = useLayout();
@@ -67,23 +67,33 @@ export function PlayerSlot({ course, title, name, up, edit, pic, ratio, ready, o
         <Img {...fromPic(pic)} fill fit={pic?.rect ? "cover" : "contain"} w={Math.min(960, width)} eager clear fallback={<TextCover title={lock ? "" : name} w={Math.min(960, width)} h={220} side={44} {...(ready ? { top: 6, bottom: tall / 2 + PLAY_SIZE / 2 + 16 } : { top: 24, bottom: 24 })} />} />
         {more?.list.length && !lock ? <Turning {...more} w={Math.min(960, width)} /> : null}
         {lock}
+        {zoom && !lock && !ready ? <Zoom {...zoom} /> : null}
         {ready && !lock ? (
-          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} /> : null} />
+          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <EditKey href={edit} /> : null} />
         ) : (
           <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
             <Round>
               <IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />
             </Round>
-            {edit ? (
-              <Round>
-                <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} onPress={() => goEdit(edit)} />
-              </Round>
-            ) : null}
+            {edit ? <EditKey href={edit} /> : null}
           </View>
         )}
-        {children}
       </View>
     </View>
+  );
+}
+/** 蓋滿封面的按鈕，右下角一顆小膠囊告訴他可以按。放在返回、編輯的下面一層，不會擋住它們。 */
+function Zoom({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Press label={label} squeeze="none" onPress={onPress} style={{ position: "absolute", inset: 0, alignItems: "flex-end", justifyContent: "flex-end", padding: 10 }}>
+      <View style={{ height: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, borderRadius: 99, backgroundColor: "rgba(0,0,0,.66)" }}>
+        <Icon name="expand" size={16} fixed color={c.textOnAccent} />
+        <Text bold fixed lines={1} style={{ fontSize: 14, lineHeight: 20, color: c.textOnAccent }}>
+          {label}
+        </Text>
+      </View>
+    </Press>
   );
 }
 /** 每 sec 秒慢慢換一張；第一輪先看到的是底下的封面。前後兩張才畫，照片多也不重。 */

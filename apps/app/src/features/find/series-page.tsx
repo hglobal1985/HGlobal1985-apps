@@ -39,7 +39,7 @@ export default function SeriesPage({ id }: ShortProps) {
       <PageHead
         cover={<Cover pic={d.pic} title={d.title} w={460} ratio={ratio} eager />}
         title={d.title}
-        note={d.host ? { icon: "business-outline", text: `主辦：${d.host}` } : null}
+        host={d.host}
         facts={factsOf({ card: d, views: d.views, follow: d.follow })}
         side={<FollowButton kind="series" id={d.id} follow={d.follow} path={url} />}
       >

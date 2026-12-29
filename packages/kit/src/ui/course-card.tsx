@@ -9,7 +9,8 @@ import { TextCover } from "./text-cover.tsx";
 import { LockMask } from "./lock-mask.tsx";
 import { Pill, type PillTone } from "./pill.tsx";
 import { Press } from "./press";
-import { ProgressBar, ProgressRing } from "./progress.tsx";
+import { FaceRing, type FaceRingProps } from "./face-ring.tsx";
+import { ProgressBar } from "./progress.tsx";
 import { Text } from "./text.tsx";
 
 export type Tag = { label: string; tone?: PillTone; icon?: IconName };
@@ -33,7 +34,27 @@ export type CourseLook = {
   /** 右上角的按鈕（⋯、加到清單）。 */
   action?: ReactNode;
   focus?: string;
+  /** 附件有哪幾種：第三行最後面一種放一個圖示。 */
+  files?: readonly FileMark[];
 };
+export type FileMark = { icon: readonly [IconName, Tint]; label: string };
+/** 小字和附件的圖示排同一行：字太長先「…」，圖示一定看得到。 */
+function SmallLine({ text, files = [], lines = 1 }: { text?: string | undefined; files?: readonly FileMark[] | undefined; lines?: number }) {
+  const { sp, tint } = useTheme();
+  if (!text && !files.length) return null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
+      {text ? (
+        <Text variant="caption" tone="muted" lines={lines} style={{ flexShrink: 1 }}>
+          {text}
+        </Text>
+      ) : null}
+      {files.map((f) => (
+        <Icon key={f.label} name={f.icon[0]} size={20} color={tint(f.icon[1])} label={f.label} />
+      ))}
+    </View>
+  );
+}
 
 const Cover = ({ title, cover, w, ratio, tag, time, locked, focus, progress, radius }: Pick<CourseLook, "title" | "cover" | "tag" | "time" | "locked" | "focus" | "progress"> & { w: number; ratio: number; radius?: number }) => {
   const { c } = useTheme();
@@ -61,26 +82,25 @@ const Cover = ({ title, cover, w, ratio, tag, time, locked, focus, progress, rad
   );
 };
 
-export function CourseCard({ title, sub, meta, href, onPress, action, width = 200, ...cover }: CourseLook & { /** 大約多寬（挑圖片大小用）。 */ width?: number }) {
+export function CourseCard({ title, sub, meta, files, ring, href, onPress, action, width = 200, ...cover }: CourseLook & { /** 大約多寬（挑圖片大小用）。 */ width?: number; /** 字的左邊放上台的人和看到哪裡（課程頁的縮圖）。 */ ring?: FaceRingProps }) {
   const { c, look, sp } = useTheme();
   return (
     <View style={{ flex: 1 }}>
       <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
         <Cover title={title} {...cover} w={width} ratio={16 / 9} />
-        <View style={{ padding: sp(10), gap: 2, paddingRight: action ? sp(40) : sp(10) }}>
-          <Text bold lines={2}>
-            {title}
-          </Text>
-          {sub ? (
-            <Text variant="callout" tone="muted" lines={1}>
-              {sub}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(10), paddingRight: action ? sp(40) : sp(10) }}>
+          {ring ? <FaceRing {...ring} /> : null}
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text bold lines={2}>
+              {title}
             </Text>
-          ) : null}
-          {meta ? (
-            <Text variant="caption" tone="muted" lines={1}>
-              {meta}
-            </Text>
-          ) : null}
+            {sub ? (
+              <Text variant="callout" tone="muted" lines={1}>
+                {sub}
+              </Text>
+            ) : null}
+            <SmallLine text={meta} files={files} />
+          </View>
         </View>
       </Press>
       {action ? <View style={{ position: "absolute", right: 0, bottom: 2 }}>{action}</View> : null}
@@ -118,11 +138,15 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
   );
 }
 
-/** 課程路線上的一堂：左邊環形進度（看完變打勾、鎖住變鎖頭）＋標題＋小字。現在這一堂是淡綠底。 */
+/** 課程路線上的一堂：左邊進度大頭照（FaceRing；沒有上台的人就是圖示）＋標題＋小字。現在這一堂是淡色底。 */
 export type MaterialLook = {
   title: string;
   /** 上台的人，排在標題和小字中間（一行字；可以是會自己換字的小元件）。 */
   who?: ReactNode;
+  /** 上台的人的照片，放在左邊的圓圈裡。 */
+  faces?: FaceRingProps["people"];
+  /** 附件有哪幾種：小字後面一種放一個圖示。 */
+  files?: readonly FileMark[] | undefined;
   sub?: string;
   /** 看到哪裡 0～1。 */
   progress?: number;
@@ -143,16 +167,14 @@ export type MaterialLook = {
   /** 第幾堂。 */
   no?: number;
 };
-export function MaterialRow({ title, who, sub, progress = 0, done, now, going, locked, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
-  const { c, sp, tint } = useTheme();
+export function MaterialRow({ title, who, faces, files, sub, progress, done, now, going, locked, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
+  const { c, sp } = useTheme();
   const small = typeof locked === "string" && locked ? locked : sub;
-  const icon: IconName = locked ? "lock-closed" : going ? "pause" : done ? "checkmark" : own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
+  const icon: IconName = own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>
-        <ProgressRing value={done ? 1 : progress} color={done ? c.success : c.accent}>
-          <Icon name={icon} size={22} color={locked ? c.textMuted : done ? c.success : own && !going ? tint(own[1]) : c.accentText} />
-        </ProgressRing>
+        <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
             {no ? `${no}. ${title}` : title}
@@ -162,11 +184,7 @@ export function MaterialRow({ title, who, sub, progress = 0, done, now, going, l
               {who}
             </Text>
           ) : null}
-          {small ? (
-            <Text variant="caption" tone="muted" lines={2}>
-              {small}
-            </Text>
-          ) : null}
+          <SmallLine text={small} files={files} lines={2} />
         </View>
       </Press>
       {action}

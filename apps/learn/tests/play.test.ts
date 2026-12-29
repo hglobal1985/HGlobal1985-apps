@@ -237,7 +237,7 @@ test("課程頁：主辦的中心、怎麼去——還沒辦完、不是線上�
   };
   await set("starts_on = '2099-01-02', ends_on = NULL, online = 0, location = '示範會館三樓'");
   const at = async (who: string) => (await page(w, who, "c-good")).place;
-  assert.deepEqual(await at("partner"), { address: "示範會館三樓", mapUrl: "" });
+  assert.deepEqual(await at("partner"), { address: "示範會館三樓" });
   assert.equal(await at("guest"), null, "沒登入不給");
   await set("online = 1");
   assert.equal(await at("partner"), null, "線上的不用去");

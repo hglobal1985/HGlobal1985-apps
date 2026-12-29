@@ -16,7 +16,7 @@ const FIXED = [
   [/stage\/run\/fx\.ts$/, null, "按讚飄出來的葉子是圖"],
   [/stage\/view\/promo\.ts$/, ["#F2545B", "#E07F0C", "#8E5BD0", "#2F80ED", "#E23D88", "#7CC576", "#3E9B57", "#BFE8F7", "#EAF7E1", "#14532D", "#FFD75E", "#2F9BEF"], "訪客推薦加入頁的天空、山坡、果實是圖；別款佈景在 stage.ts 整片換掉"],
   [/stage\/view\/css\.ts$/, ["#F5C842", "#1F1A00", "#E53935", "#202824", "#0B120E"], "疊在影片上的進度、讚、訂閱、字幕記號和半透明黑：影片每一支顏色都不同，固定用最看得清楚的"],
-  [/stage\/view\/real\/css\.ts$/, ["#01481A", "#F5C842"], "App 圖示的底色、影片上的進度條"],
+  [/stage\/view\/real\/css\.ts$/, ["#01481A"], "App 圖示的底色"],
   [/id\/src\/lib\/page\.ts$/, ["#06C755", "#4285F4", "#34A853", "#FBBC05", "#EA4335"], "LINE、Google 規定的標誌和按鈕顏色"],
   [/id\/src\/members\/icons\.ts$/, null, "各家社群的標誌"],
 ];

@@ -219,7 +219,7 @@ test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定�
   assert.equal(stillSrc({ ...x, type: "gj" }), null);
   assert.ok(sameStill("youtube:v@20.0", "youtube:v@20") && !sameStill("youtube:v@20", "youtube:v@21") && !sameStill(null, null));
   const w = await start();
-  const { dueStills } = await import("../src/domains/media/stills.ts");
+  const { dueStills, stillNow } = await import("../src/domains/media/stills.ts");
   const { Job } = await import("../src/kernel/jobs.ts");
   const job = () => new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
   const real = camera.shoot;
@@ -232,6 +232,13 @@ test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定�
     await dueStills(job());
     assert.deepEqual(w.one("SELECT still_tries, still_due FROM lessons WHERE id = 'l-n1'"), { still_tries: 5, still_due: null }, "第五次失敗就停");
     w.env.DB.raw.exec("UPDATE lessons SET still_due = '2020-01-01T00:00:00.000Z', still_tries = 0 WHERE id = 'l-n1'");
+    // 人指定的那一格：他正在等，一分鐘後就再抓。
+    w.env.DB.raw.exec("UPDATE lessons SET thumb_sec = 33 WHERE id = 'l-n1'");
+    await dueStills(job());
+    assert.deepEqual(await stillNow(job(), "l-n1"), { state: "wait", tries: 1 });
+    assert.ok(Date.parse(w.one("SELECT still_due FROM lessons WHERE id = 'l-n1'").still_due) - Date.now() < 61_000);
+    assert.equal(w.one("SELECT kind FROM jobs WHERE key = 'still:l-n1:1'").kind, "media.still");
+    w.env.DB.raw.exec("UPDATE lessons SET thumb_sec = NULL, still_due = '2020-01-01T00:00:00.000Z', still_tries = 0 WHERE id = 'l-n1'");
     camera.shoot = async () => { throw new NoBrowser("免費時數快用完了"); };
     assert.equal((await dueStills(job())).note, "抓到 0 張、失敗 0 張");
     assert.deepEqual(w.one("SELECT still_tries, still_due < '2021' due FROM lessons WHERE id = 'l-n1'"), { still_tries: 0, due: 1 }, "瀏覽器停了不算失敗，留著下次抓");

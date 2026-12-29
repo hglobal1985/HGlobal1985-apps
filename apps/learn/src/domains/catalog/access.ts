@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, GATE_TEXT, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, kindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -100,10 +100,12 @@ export class CourseGate {
   private readonly shapes: Shapes;
   private readonly ranks: Map<string, RankStep>;
   private readonly audience: Audience;
+  /** 全站預設給誰下載。 */
+  private readonly downloads: DownloadWho;
   private readonly topics: TopicDoc;
   private readonly memo = new Map<string, GateResult>();
 
-  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; noPrice?: boolean; unknown?: boolean }) {
+  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string>; downloads: DownloadWho; noPrice?: boolean; unknown?: boolean }) {
     this.viewer = o.viewer;
     this.reach = o.reach;
     this.cat = o.cat;
@@ -113,6 +115,7 @@ export class CourseGate {
     this.noPrice = !!o.noPrice;
     this.unknown = !!o.unknown;
     this.audience = o.audience;
+    this.downloads = o.downloads;
     this.topics = o.topics;
     this.shapes = shapesOf(o.cat, o.topics, o.ranks);
     this.ranks = new Map(o.ranks.map((r) => [r.code, r]));
@@ -168,6 +171,20 @@ export class CourseGate {
     const l: GateLesson = { id: "", blockId: from.id, brands: from.brands.map((x) => x.id), topics: topicsOf(this.topics, [...courseTags(from.course), ...from.brands.map((x) => `brand:${x.id}`), ...from.cats.map((x) => `cat:${x}`)]) };
     return this.honest(gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience));
   }
+  /** 這門課開給誰：哪幾種身分，和寫成一句話的「誰可以看」。 */
+  openTo(c: Course): { kinds: MemberKind[]; who: string } {
+    return { kinds: kindsOf(this.shape(c), null, this.audience), who: openText(this.shape(c), this.audience) };
+  }
+  /** 附件給誰下載。c 是 null＝不屬於任何課程的檔案（檔案下載專區、中心的附件），照全站預設。 */
+  downloadRule(c: Course | null): DownloadRule {
+    return downloadRule(c?.download ?? "", this.downloads, [...this.ranks.values()], c?.downloadEnrolled);
+  }
+  /** 他能不能下載。manages＝這個檔案歸他管（課程的由這裡判斷）。看不看得到檔案本身由上面幾個先擋。 */
+  download(c: Course | null, manages = false): DownloadGate {
+    const f = c ? { manages: manages || this.reach.staffs(c) || this.mineC.has(c.id), enrolled: this.enrolled.has(c.id) } : { manages };
+    const r = gateDownload(this.viewer, this.downloadRule(c), f, c ? "這門課的附件" : undefined);
+    return !r.open && this.unknown ? { ...r, why: "busy", title: GATE_TEXT.busy, note: "" } : r;
+  }
   /** 是不是開給他這種人的（推薦給他、通知他之前問這個；清單用 course().see）。 */
   fits(c: Course): boolean {
     return fits(this.viewer, this.shape(c), this.facts(c), this.audience, this.insideOf(c));
@@ -184,18 +201,19 @@ export class CourseGate {
 
 /** v 不給＝正在用的這個人；給了就是替別人看（後台「為什麼看不到」）。 */
 export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<CourseGate> {
-  const [cat, audience, topics, ranks, flags, reach, mine, seen] = await Promise.all([
+  const [cat, audience, topics, ranks, flags, downloads, reach, mine, seen] = await Promise.all([
     c.catalog(),
     c.settings("audience"),
     c.settings("topics"),
     ranksOf(c),
     c.settings("flags"),
+    c.settings("downloads"),
     v === c.viewer ? c.reach() : c.catalog().then((x) => reachOf(x, v, c.now)),
     v ? many<[{ course_id: string; state: string }]>(c.db, st(c.db, "SELECT course_id, state FROM enrollments WHERE member_id = ?", v.id)).then((r) => r[0]) : [],
     v ? many<[{ course_id: string }]>(c.watch, st(c.watch, "SELECT course_id FROM course_state WHERE member_id = ? AND started_at IS NOT NULL", v.id)).then((r) => r[0]) : [],
   ]);
   return new CourseGate({
-    viewer: v, reach, cat, audience, topics, ranks,
+    viewer: v, reach, cat, audience, topics, ranks, downloads: downloads.who,
     enrolled: new Set(mine.filter((r) => r.state === "ok").map((r) => r.course_id)),
     pending: new Set(mine.filter((r) => r.state === "pending").map((r) => r.course_id)),
     started: new Set(seen.map((r) => r.course_id)),
@@ -205,8 +223,8 @@ export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<Cour
 }
 /** 一次替很多人看（發通知、寄報告以前用）。查不到名片的人不在裡面：當作看不到，不發給他。as＝假裝是這種身分的一般會員（後台預覽）。 */
 export async function gatesOf(b: Base, members: readonly string[], as?: MemberKind): Promise<Map<string, CourseGate>> {
-  const [cat, cards, audience, topics, ranks, joined] = await Promise.all([
-    b.catalog(), b.roster.cards(members), b.settings("audience"), b.settings("topics"), ranksOf(b),
+  const [cat, cards, audience, topics, ranks, downloads, joined] = await Promise.all([
+    b.catalog(), b.roster.cards(members), b.settings("audience"), b.settings("topics"), ranksOf(b), b.settings("downloads"),
     rows<{ m: string; c: string }>(b.db, "SELECT e.member_id AS m, e.course_id AS c FROM json_each(?) j CROSS JOIN enrollments e ON e.member_id = j.value WHERE e.state = 'ok'", JSON.stringify(members)),
   ]);
   const enrolled = new Map<string, Set<string>>();
@@ -217,7 +235,7 @@ export async function gatesOf(b: Base, members: readonly string[], as?: MemberKi
     const card = cards.get(m);
     if (!card) continue;
     const viewer = viewerOf("tell", { card: as ? { ...card, kind: as, roles: [] } : card, needsSetup: false, waiting: [], badgeSet: null });
-    out.set(m, new CourseGate({ viewer, reach: reachOf(cat, viewer, b.now), cat, audience, topics, ranks, enrolled: enrolled.get(m) ?? none, pending: none, started: none }));
+    out.set(m, new CourseGate({ viewer, reach: reachOf(cat, viewer, b.now), cat, audience, topics, ranks, downloads: downloads.who, enrolled: enrolled.get(m) ?? none, pending: none, started: none }));
   }
   return out;
 }

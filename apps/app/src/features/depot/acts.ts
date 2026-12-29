@@ -5,8 +5,10 @@ import { askLogin, confirmAsk, flashText, type Picked, undoBar, type UndoInfo } 
 import { DEPOT, type DepotAbout, type DepotAdded, type DepotFile, type DepotTag } from "@shared/depot.ts";
 import type { LevelChoice } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
+import { maySave } from "../files/save-gate.tsx";
 import { uploadLater } from "../files/uploads.ts";
 import { type FileUrl, viewFile } from "../files/view.ts";
+import { explainShut } from "../share/explain.ts";
 import { goOf, hintsOf, ownOnly } from "./core.ts";
 
 /** 改了東西以後要重新拿的：檔案庫、後台那一頁、檔案頁。 */
@@ -30,7 +32,7 @@ const ask = (f: DepotFile, play?: boolean) => (): Promise<FileUrl> => api<FileUr
 export function shut(f: DepotFile): boolean {
   if (!f.lock) return false;
   if (f.lock.why === "login") void askLogin("登入後就能打開檔案", "課程的檔案登入以後就可以看和下載。");
-  else flashText(f.lock.text);
+  else if (f.lock.why === "level" || !explainShut({ why: f.lock.why, text: f.lock.text })) flashText(f.lock.text);
   return true;
 }
 export function openFile(f: DepotFile): void {
@@ -39,10 +41,10 @@ export function openFile(f: DepotFile): void {
   if (to) return go(to);
   // 課程清單裡的雲端文件：直接打開原本的網址，順便記一次點閱。
   if (f.link) return openOutside(f.link), void ask(f, true)().catch(() => undefined);
-  viewFile({ name: f.name, type: f.kind, size: f.size, ask: ask(f, true), save: ask(f) });
+  viewFile({ name: f.name, type: f.kind, size: f.size, ask: ask(f, true), save: ask(f), gate: f.save });
 }
 export async function saveFile(f: DepotFile): Promise<void> {
-  if (shut(f)) return;
+  if (shut(f) || !(await maySave(f.save, () => openFile(f)))) return;
   try {
     await saveUrl(await ask(f)());
   } catch (e) {

@@ -7,6 +7,7 @@
  */
 import type { ChatPeer } from "./chat.ts";
 import type { Pic } from "./content.ts";
+import type { DownloadGate } from "./gate-download.ts";
 import { type GateWhy, HEAD_LABEL } from "./gate.ts";
 import type { FileKind } from "./links.ts";
 import type { LockerFolder, LockerLevel, LockerRule } from "./locker.ts";
@@ -90,6 +91,8 @@ export type DepotFile = {
   link?: string;
   /** 打不開的原因；可以打開就沒有。 */
   lock?: { why: GateWhy | "level"; text: string };
+  /** 他不能下載：原因（可以下載的沒有這一欄；打開來看不受影響）。 */
+  save?: DownloadGate;
   /** 直接放進來的：誰看得到。 */
   level?: LockerLevel;
   all?: true;

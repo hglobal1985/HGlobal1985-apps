@@ -156,6 +156,29 @@ export function bandsOf(c: GateCourse, l: GateLesson | null): string[] {
   const brands = (l?.brands.length ? l.brands : c.brands).map((b) => `brand:${b}`);
   return c.head === "brands" && brands.length ? brands : c.series ? [`series:${c.series}`] : brands;
 }
+/** 某一堂自己的設定：另外開放、另外不給看、照平常（系列卡、專區的開關）。 */
+export type KindTo = "show" | "hide" | "plain";
+export type KindPick = Partial<Record<MemberKind, KindTo>>;
+export const KIND_TO_SAY: Record<KindTo, string> = { show: "給看", hide: "不給看", plain: "照平常" };
+export const KIND_LIST_MAX = 2000;
+/** 把這幾個內容（`course:編號`…）放進或移出「另外開放」「另外不給看」。後台「內容」和課程設定改的是同一份。 */
+export function pointKinds(a: Audience, keys: readonly string[], pick: KindPick): Audience {
+  const on = new Set(keys);
+  const rest = (list: readonly string[]) => list.filter((x) => !on.has(x));
+  const next = { ...a };
+  for (const k of KINDS) {
+    const to = pick[k];
+    if (to) next[k] = { ...a[k], extra: [...rest(a[k].extra), ...(to === "show" ? keys : [])], deny: [...rest(a[k].deny), ...(to === "hide" ? keys : [])] };
+  }
+  return next;
+}
+/** 課程設定的「三種身分」：現在看不看得到、是不是自己另外設的、照平常會是怎樣。 */
+export type KindState = { on: boolean; own: boolean; plain: boolean };
+export function kindStates(c: GateCourse, a: Audience): Record<MemberKind, KindState> {
+  const key = `course:${c.id}`;
+  const usual = pointKinds(a, [key], { partner: "plain", consumer: "plain", outsider: "plain" });
+  return Object.fromEntries(KINDS.map((k) => [k, { on: audienceAllows(k, c, null, a), own: a[k].extra.includes(key) || a[k].deny.includes(key), plain: audienceAllows(k, c, null, usual) }])) as Record<MemberKind, KindState>;
+}
 /** 只開了某個區塊或某一支教材時（額外可看），課程本身也要出現，不然沒有地方可以點。 */
 export function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
   return !!inside && a[kind].extra.some((k) => inside.has(k)) && !a[kind].deny.includes(`course:${c.id}`);
@@ -221,9 +244,25 @@ export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): b
 
 /** 這門課改成收費以前，他就已經有帳號了（還不知道哪天建立的，先當作有：不知道不等於沒有權限）。 */
 export const keeps = (v: Pick<Viewer, "joined"> | null, c: Pick<GateCourse, "freeTo">): boolean => !!v && !!c.freeTo && (!v.joined || v.joined <= c.freeTo);
+/** 這一堂開給哪幾種身分。 */
+export const kindsOf = (c: GateCourse, l: GateLesson | null, a: Audience): MemberKind[] => KINDS.filter((k) => audienceAllows(k, c, l, a));
+/**
+ * 「誰可以看」寫成一句話（課程頁的活動資訊）：身分、範圍、獎銜、報名合在一起，不會這一行說所有人、鎖頭又說只給事業經營者。
+ * 沒登入的人算「訪客（無安麗會員）」。
+ */
+export function openText(c: GateCourse, a: Audience): string {
+  const kinds = kindsOf(c, null, a).filter((k) => c.scope !== "hglobal" || k === "partner");
+  if (!kinds.length) return "目前沒有開放";
+  const every = kinds.length === KINDS.length;
+  const only = `只開放給${kinds.map((k) => KIND_LABEL[k]).join("、")}`;
+  const link = c.scope === "link_login" || c.scope === "link_guest" ? "，要有私密連結" : "";
+  const who = c.scope === "hglobal" ? VIEW_SCOPE_LABEL.hglobal : c.scope === "center" ? (every ? VIEW_SCOPE_LABEL.center : `${only}，而且要有中心`) : every ? (link ? "拿到私密連結的人" : c.scope === "all" ? "所有人，沒登入也可以" : VIEW_SCOPE_LABEL.members) : `${only}${link}`;
+  const rank = c.minLevel > 0 ? `${c.minRankName ?? "指定獎銜"}以上${c.presidentOk ? "（會長也可以）" : ""}` : "";
+  return [who, rank, c.needsEnroll ? "要報名通過" : ""].filter(Boolean).join("，");
+}
 /** 身分不合時寫清楚是開給誰的：「只開放給事業經營者觀看」。 */
 function audienceText(c: GateCourse, l: GateLesson | null, a: Audience): string {
-  const ok = KINDS.filter((k) => audienceAllows(k, c, l, a)).map((k) => KIND_LABEL[k]);
+  const ok = kindsOf(c, l, a).map((k) => KIND_LABEL[k]);
   return ok.length ? `只開放給${ok.join("、")}觀看` : GATE_TEXT.audience;
 }
 /**

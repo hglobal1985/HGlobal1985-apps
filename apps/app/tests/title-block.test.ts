@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { bellWord, headFacts } from "../../../packages/shared/src/title-block.ts";
+import { bellWord, headFacts, hostLine } from "../../../packages/shared/src/title-block.ts";
 import { titleBlock } from "../stage/view/real/title.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url).href);
@@ -31,13 +31,19 @@ test("訂閱鈕只有一顆：樣子在 kit、按下去做的事在 find/follow.
   assert.deepEqual(having(/["'`]\/follow["'`]/), [app("find/follow.tsx")]);
   assert.deepEqual(having(/["'`>]已訂閱["'`<]/), [], "「已訂閱」只寫在 packages/shared/src/title-block.ts");
 });
-test("打開第一眼先畫的那一塊：順序和 App 一樣（系列 → 名稱 → 時間地點 → 鈴鐺 → 數字），字從同一份設定來", () => {
+test("打開第一眼先畫的那一塊：順序和 App 一樣（數字 → 系列＋日期 → 名稱 → 主辦＋地點 → 鈴鐺），字從同一份設定來", () => {
   const facts = headFacts({ lessons: 10, minutes: 480, views: 1504, fans: 1 });
   assert.deepEqual(facts, ["10 堂", "約 8 小時", "1,504 次觀看", "1 人訂閱"]);
   assert.deepEqual(headFacts({ materials: 0, posters: 2, views: 3, viewWord: "點閱", fans: 0 }), ["2 張海報", "3 次點閱"]);
   for (const on of [false, true]) {
-    const h = titleBlock({ icons: {} } as never, { from: { name: "示範系列", href: "/series/x" }, title: "示範課", note: "示範地點", facts, follow: on });
-    const at = ["示範系列", "示範課", "示範地點", `<b>${bellWord(on)}</b>`, "次觀看"].map((x) => h.indexOf(x));
+    const h = titleBlock({ icons: {} } as never, { from: { name: "示範系列", href: "/series/x" }, when: "2026年10月12日", title: "示範課", host: "示範中心・示範地點", facts, follow: on });
+    const at = ["次觀看", "示範系列", "2026年10月12日", "示範課", "示範中心・示範地點", `<b>${bellWord(on)}</b>`].map((x) => h.indexOf(x));
     assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), h);
   }
+});
+test("主辦＋地點：好幾個中心合成一句，沒有的不留點", () => {
+  assert.equal(hostLine(["新竹中心"], "線上"), "新竹中心・線上");
+  assert.equal(hostLine(["新竹中心", "台中中心", "高雄中心", "新竹中心"], "示範地點"), "新竹中心等 3 個中心・示範地點");
+  assert.equal(hostLine(["新竹中心", "寰宇總部"]), "新竹中心等 2 個單位");
+  assert.equal(hostLine([], ""), "");
 });

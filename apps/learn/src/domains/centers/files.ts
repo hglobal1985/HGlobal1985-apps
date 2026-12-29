@@ -12,7 +12,7 @@ import { bump } from "../../kernel/versions.ts";
 import type { Reach } from "../catalog/access.ts";
 import { uploadedBy } from "../files/upload.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
-import { type OpenedFile, openFile } from "../media/dl.ts";
+import { mustSave, type OpenedFile, openFile } from "../media/dl.ts";
 import { countUp } from "../depot/count.ts";
 import { canAddPhoto, canEditCenter, centerUnit } from "./page.ts";
 
@@ -30,10 +30,12 @@ const mayTouch = (r: Reach, unit: string, by: string, me: string): boolean => ca
 export async function centerFiles(c: Ctx, unit: string): Promise<CenterFile[]> {
   const [list, reach] = await Promise.all([rows<Row>(c.db, `SELECT ${COLS.join(", ")} FROM center_files WHERE unit_id = ? ORDER BY created_at DESC, id LIMIT ${MAX}`, unit), c.reach()]);
   const staff = canAddPhoto(reach, unit);
+  const save = list.some((f) => f.file_key) ? (await c.gate()).download(null, staff) : null;
   return list.map((f) => {
     const gate = gateCenterFile(c.viewer, f.scope, staff);
     return {
       id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.bytes, at: f.created_at, scope: f.scope, open: gate.open, why: gate.text,
+      ...(f.kind === "file" && save && !save.open ? { save } : {}),
       ...(f.kind === "link" && gate.open ? { url: f.url! } : {}),
       ...(c.viewer && mayTouch(reach, unit, f.by_id, c.viewer.id) ? { mine: true } : {}),
     };
@@ -112,8 +114,9 @@ export async function openCenterFile(c: Ctx): Promise<OpenedFile> {
   const f = await row<Row>(c.db, `SELECT ${COLS.join(", ")} FROM center_files WHERE id = ? AND unit_id = ?`, c.params.fid ?? "", u.id);
   if (!f?.file_key) return notFound("這個檔案");
   const gate = gateCenterFile(c.viewer, f.scope, canAddPhoto(reach, u.id));
-  if (!gate.open) return fail(403, "locked", gate.text || "你目前沒有打開這個檔案的權限");
+  if (!gate.open) return fail(gate.why === "login" ? 401 : 403, "locked", gate.text || "你目前沒有打開這個檔案的權限");
   const { play } = await c.body<{ play?: boolean }>();
+  if (play !== true) mustSave((await c.gate()).download(null, canAddPhoto(reach, u.id)));
   if (play === true) c.after(countUp(c.db, f.id, "views"), "看過次數");
   return openFile(c, { id: f.id, key: f.file_key, name: f.name, size: f.bytes, type: f.mime }, play === true);
 }

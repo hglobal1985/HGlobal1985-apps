@@ -10,8 +10,8 @@ import { spendStop } from "../../kernel/spend.ts";
 import { SITES } from "../../shared.ts";
 
 export type Shot = { sec: number; bytes: Uint8Array<ArrayBuffer> };
-/** at＝要哪一秒；spread＝在 lo～hi 之間平均抓 n 格（hi 空白＝到影片結尾），頭尾各跳過 edge %。 */
-export type Plan = { at: number } | { lo: number; hi: number | null; n: number; edge: number };
+/** at＝要哪一秒（exact＝人指定的：影片沒有那麼長就算失敗，不可以拿別的畫面充數）；spread＝在 lo～hi 之間平均抓 n 格（hi 空白＝到影片結尾），頭尾各跳過 edge %。 */
+export type Plan = { at: number; exact?: boolean } | { lo: number; hi: number | null; n: number; edge: number };
 export type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
 /** 雲端瀏覽器現在不能用：不是這一支的問題，留著以後再做。 */
 export class NoBrowser extends Error {}
@@ -39,7 +39,7 @@ export class Shooter {
       await page.setExtraHTTPHeaders({ Referer: `${SITES.learn}/` }); // 沒寫來源網站，YouTube 會顯示錯誤 153
       const from = Math.max(0, Math.floor("at" in plan ? plan.at : plan.lo));
       await page.goto(`https://www.youtube.com/watch?v=${encodeURIComponent(video)}&t=${from}s`, { waitUntil: "domcontentloaded", timeout: 20_000 });
-      const out = (await page.evaluate(inPage, "at" in plan ? { lo: plan.at, hi: 0, n: 0, edge: 0 } : { ...plan, hi: plan.hi ?? 0 })) as string | { sec: number; data: string }[];
+      const out = (await page.evaluate(inPage, "at" in plan ? { lo: plan.at, hi: 0, n: 0, edge: 0, exact: plan.exact } : { ...plan, hi: plan.hi ?? 0 })) as string | { sec: number; data: string }[];
       if (typeof out === "string") throw new Error(out);
       return out.map((f) => ({ sec: f.sec, bytes: Uint8Array.from(atob(f.data.slice(f.data.indexOf(",") + 1)), (c) => c.charCodeAt(0)) }));
     } finally {
@@ -97,7 +97,7 @@ export async function firstReady(): Promise<{ state: string; pages?: number; mes
 }
 
 /** 在 YouTube 那一頁裡面跑的：不可以用外面的變數，裡面也不可以幫函式取名字（打包時會多叫一個外面的小工具，瀏覽器裡沒有）。n＝0：只要 lo 那一秒；直式影片放中間、兩邊用同一格模糊填滿。 */
-export async function inPage(o: { lo: number; hi: number; n: number; edge: number }): Promise<string | { sec: number; data: string }[]> {
+export async function inPage(o: { lo: number; hi: number; n: number; edge: number; exact?: boolean | undefined }): Promise<string | { sec: number; data: string }[]> {
   let v: HTMLVideoElement | null = null;
   for (let i = 0; i < 150 && !(v = document.querySelector("video")); i++) await new Promise((r) => setTimeout(r, 100));
   if (!v) return "找不到播放器（影片可能下架，或不允許在別的網站播放）";
@@ -106,10 +106,14 @@ export async function inPage(o: { lo: number; hi: number; n: number; edge: numbe
   if (video.paused) void video.play().catch(() => undefined);
   for (let i = 0; i < 200 && video.readyState < 2; i++) await new Promise((r) => setTimeout(r, 100));
   if (video.readyState < 2) return "影片載入太久";
+  // 前面在播廣告：畫面和長度都是廣告的，等它播完，不然會存到廣告的畫面。
+  for (let i = 0; i < 300 && document.querySelector(".ad-showing"); i++) await new Promise((r) => setTimeout(r, 100));
+  if (document.querySelector(".ad-showing")) return "前面的廣告太長，等一下再抓";
   video.pause();
   const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
   const times: number[] = [];
-  if (!o.n) times.push(dur && o.lo >= dur - 0.5 ? dur / 2 : o.lo);
+  if (o.exact && dur && o.lo > dur) return "影片沒有這麼長";
+  if (!o.n) times.push(dur && o.lo >= dur - 0.5 ? (o.exact ? Math.max(0, dur - 0.5) : dur / 2) : o.lo);
   else {
     const end = dur ? Math.min(o.hi > o.lo ? o.hi : dur, dur) : o.hi > o.lo ? o.hi : o.lo + 300;
     const skip = (Math.max(0, end - o.lo) * o.edge) / 100;
@@ -124,7 +128,11 @@ export async function inPage(o: { lo: number; hi: number; n: number; edge: numbe
         video.onseeked = () => r(true);
         setTimeout(() => r(false), 8000);
       });
-      if (!ok && o.n) continue; // 直播回放偶爾跳不過去：略過這一格
+      // 沒有真的跳到那一秒：畫面還是別的地方的。好幾格的略過這一格；只要一格的算失敗、等一下再抓，不可以存錯的（杜杜龍 2026-12-29）。
+      if (!ok || Math.abs(video.currentTime - t) > 1.5) {
+        if (o.n) continue;
+        return "跳不到那一秒";
+      }
     }
     for (let i = 0; i < 80 && video.readyState < 2; i++) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 200));

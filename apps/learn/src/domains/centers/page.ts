@@ -4,6 +4,7 @@ import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
+import { fullName } from "../../kernel/unit-names.ts";
 import { photoOf } from "../albums/photos.ts";
 import type { Reach } from "../catalog/access.ts";
 import { centerPath, courseCard, lessonRow } from "../catalog/index.ts";
@@ -36,7 +37,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   // 放重播＝放教材進這個中心的課：總部、會長、主編、音控、小編。
   const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
   return {
-    ...card, unitName: u.name,
+    ...card, unitName: fullName(u),
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
     photoSec: album.photoSec,
     photos: (book.covers[u.id] ?? []).map(photoOf),
@@ -72,7 +73,7 @@ export async function centerFacts(c: Ctx): Promise<{ items: CenterFacts[] }> {
       const info = infoOf(book, u.id);
       const pics = coverPics(book, u.id);
       const path = centerPath(cat, u.id);
-      return { id: u.id, path, name: nameOf(book, u), unitName: u.name, address: info.address, parking: info.parking.length, photos: pics.length, pic: pics[0] ?? null, slug: path.startsWith("/center/") ? "" : path.slice(1) };
+      return { id: u.id, path, name: nameOf(book, u), unitName: fullName(u), address: info.address, parking: info.parking.length, photos: pics.length, pic: pics[0] ?? null, slug: path.startsWith("/center/") ? "" : path.slice(1) };
     }),
   };
 }
