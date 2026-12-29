@@ -18,7 +18,7 @@ import { PinTool } from "../ask/pin-tool.tsx";
 import { listTime, type Sec, secOf, withAi } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
 import { HIDDEN } from "./hide.ts";
-import { homeChanged, homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
+import { firstTab, homeChanged, homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
 import { ConvRow, ROW, RowFrame } from "./row.tsx";
 import { Tabs } from "./tabs.tsx";
 
@@ -51,7 +51,8 @@ const SORTS: { key: ChatSort; label: string }[] = [
 const SEC: Partial<Record<ChatSort, string>> = { unread: "只看寫來還沒看的", read: "只看不用處理的" };
 function Home({ sec }: { sec: Sec }) {
   const { c, sp } = useTheme();
-  const [tab, setTab] = useStay<ChatTab>("tab", "all");
+  // 自己的聊天一打開是「AI」（杜杜龍 2026-12-29）；總部、中心的信箱沒有「AI」。
+  const [tab, setTab] = useStay<ChatTab>("tab", firstTab(sec));
   // 「怎麼排」只留在總部、中心的信箱；自己的聊天一律新的在上面（杜杜龍 2026-12-28 拿掉）。
   const [picked, setSort] = useStay<ChatSort>("sort", "new");
   const sort = sec ? picked : "new";
