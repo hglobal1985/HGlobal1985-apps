@@ -3,7 +3,7 @@
  *   <Screen title="我的收藏" up="/me" right={<TopBarButton … />} onRefresh={reload}>…</Screen>
  * 分頁的第一頁（首頁、找課、聊天、我的）給 root。
  */
-import type { ReactNode, RefObject } from "react";
+import { isValidElement, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ROOT_LINE } from "../../../shared/src/routes.ts";
@@ -14,9 +14,10 @@ import { through } from "../theme/through.ts";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
+import { Fab } from "./fab.tsx";
 import { usePageTitle } from "./page-title";
 import { Pane } from "./pane.tsx";
-import { TopBar, type TopBarProps } from "./top-bar.tsx";
+import { TopBar, TopBarButton, type TopBarProps } from "./top-bar.tsx";
 import { Trim } from "./trim.tsx";
 
 export type ScreenProps = {
@@ -38,7 +39,7 @@ export type ScreenProps = {
   hero?: ReactNode;
   /** 固定在最下面（主要按鈕、輸入框）；鍵盤打開時貼著鍵盤。 */
   footer?: ReactNode;
-  /** 右下角的 ＋ 之類。 */
+  /** 右下角的 ＋ 之類。給 <Fab> 的話，工具列也會自動多一顆做同一件事的 ＋（杜杜龍 2026-12-29）。 */
   fab?: ReactNode;
   /** 浮在內容上面的一條（勾了很多個時的深色長條）：沒有白底；內容最下面會多留位置，不會被蓋住。 */
   float?: ReactNode;
@@ -76,6 +77,15 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   /** 固定在上面、下面的那一條，裡面的東西和內容對齊。 */
   const inner = { width: "100%", maxWidth: max, alignSelf: "center", gap: sp(8) } as const;
   const asideRight = !!aside && l.aside;
+  const add = isValidElement<ComponentProps<typeof Fab>>(fab) && fab.type === Fab ? fab.props : null;
+  const tools = add ? (
+    <>
+      {right}
+      <TopBarButton icon="add" label={add.say ?? `新增${add.label}`} onPress={add.onPress} href={add.href} />
+    </>
+  ) : (
+    right
+  );
   const body = (
     <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom) + (float ? sz(76) : 0), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>
       {children}
@@ -84,7 +94,7 @@ export function Screen({ title, subtitle, pageTitle = title, up, root, leading, 
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.background, minHeight: 0 }}>
-      {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle ?? (root ? ROOT_LINE : undefined)} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={right} />)}
+      {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle ?? (root ? ROOT_LINE : undefined)} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={tools} />)}
       {top ? (
         <View style={{ backgroundColor: c.bar, paddingHorizontal: l.gutter, paddingVertical: sp(8), boxShadow: shadow.bar, zIndex: 1 }}>
           <View style={inner}>{top}</View>

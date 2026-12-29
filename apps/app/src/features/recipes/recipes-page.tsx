@@ -43,7 +43,7 @@ export default function RecipesPage() {
       width="wide"
       onRefresh={reload}
       right={<ShareButton title={name} url="/recipes" />}
-      fab={viewer ? <Fab label="新增食譜" onPress={() => go("/recipes/new")} /> : undefined}
+      fab={viewer ? <Fab label="食譜" onPress={() => go("/recipes/new")} /> : undefined}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
         <View style={{ flex: 1 }}>
