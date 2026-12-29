@@ -207,10 +207,12 @@ function Zone({ title, head, onAll, onSize, open, children }: { title: string; h
   return (
     <View role="region" aria-label={title} onLayout={onSize && ((e) => onSize(e.nativeEvent.layout.height))}>
       <View style={[{ top: 0, zIndex: 2, minHeight: shape.head, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingRight: 4, backgroundColor: softOf(c.background, ink) }, { position: "sticky" } as object]}>
-        <ZoneMark icon={icon} ink={ink} size={Math.min(sz(28), 40)} />
-        <Text variant="headline" role="heading" aria-level={2} style={{ flex: 1, color: ink }}>
-          {title}
-        </Text>
+        <Press onPress={onAll} disabled={!onAll} squeeze="row" label={open ? `${title}，收起` : `打開${title}`} style={{ flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ZoneMark icon={icon} ink={ink} size={Math.min(sz(28), 40)} />
+          <Text variant="headline" role="heading" aria-level={2} style={{ flex: 1, color: ink }}>
+            {title}
+          </Text>
+        </Press>
         {open ? (
           <Press onPress={onAll} label={`${title}，收起`} style={{ flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 6 }}>
             <Text variant="callout" bold style={{ color: ink }}>

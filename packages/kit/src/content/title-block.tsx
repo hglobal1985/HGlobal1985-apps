@@ -13,6 +13,8 @@ import { Text } from "../ui/text.tsx";
 
 export type TitleBlockProps = {
   title: string;
+  /** 名稱也可以按（找課打開一格以後：按名稱去它的整頁）。 */
+  href?: string;
   /** 名稱上面那一行：系列、中心、分類。有 href 的可以按。 */
   from?: { name: string; href?: string } | null;
   /** 名稱左邊的圖（品牌標誌、標籤的圖）。 */
@@ -33,8 +35,13 @@ export type TitleBlockProps = {
   /** 名稱、檔名可以長按複製。 */
   selectable?: boolean;
 };
-export function TitleBlock({ title, from, leading, note, below, facts = [], side, wrapFacts = (x) => x, fit, level = 1, selectable }: TitleBlockProps) {
+export function TitleBlock({ title, href, from, leading, note, below, facts = [], side, wrapFacts = (x) => x, fit, level = 1, selectable }: TitleBlockProps) {
   const { c, sp } = useTheme();
+  const name = (
+    <Text role="heading" aria-level={level} bold fixed={fit !== undefined} selectable={selectable} style={{ fontSize: fit ?? TITLE.size, lineHeight: fit ? fit * 1.25 : TITLE.line, fontWeight: `${TITLE.weight}` }}>
+      {title}
+    </Text>
+  );
   return (
     <View style={{ gap: sp(TITLE.gap) }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: sp(8) }}>
@@ -56,9 +63,13 @@ export function TitleBlock({ title, from, leading, note, below, facts = [], side
               )}
             </View>
           ) : null}
-          <Text role="heading" aria-level={level} bold fixed={fit !== undefined} selectable={selectable} style={{ fontSize: fit ?? TITLE.size, lineHeight: fit ? fit * 1.25 : TITLE.line, fontWeight: `${TITLE.weight}` }}>
-            {title}
-          </Text>
+          {href ? (
+            <Press href={href} squeeze="row" label={`打開「${title}」`}>
+              {name}
+            </Press>
+          ) : (
+            name
+          )}
           {note ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Icon name={note.icon} size={TITLE.noteIcon} color={c.accentText} />
