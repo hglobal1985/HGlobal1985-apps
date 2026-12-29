@@ -1,4 +1,4 @@
-/** 後台「問 AI」首頁：開關、今天問了多少、等你處理的，下面五個分頁各管一種設定（杜杜龍 2026-12-28）。 */
+/** 後台「問 AI」首頁：開關、今天問了多少、等你處理的，下面六個分頁各管一種設定（杜杜龍 2026-12-28）。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -14,6 +14,7 @@ const PAGES: { to: string; icon: IconName; title: string; sub: string }[] = [
   { to: "counts", icon: "time-outline", title: "次數", sub: "每天可以問幾次、什麼時候不扣" },
   { to: "room", icon: "ph-chats-circle-fill", title: "聊天室", sub: "公告、附加功能、提示文字" },
   { to: "guard", icon: "shield-checkmark-outline", title: "安全把關", sub: "敏感話題、不給 AI 讀的課" },
+  { to: "qs", icon: "ph-magic-wand", title: "AI 出題", sub: "扭蛋裡的題目：每一堂至少幾題，查、改、加" },
   { to: "bank", icon: "book-outline", title: "問答庫", sub: "大家問過的，看、改、固定、重新回答" },
 ];
 const TODO = [
@@ -59,7 +60,7 @@ export default function AskAdmin() {
           <Section title="設定" look="plain">
             <Card gap={0}>
               {PAGES.map((x, i) => (
-                <ListRow key={x.to} line={i < PAGES.length - 1} icon={x.icon} title={x.title} subtitle={x.sub} href={`/admin/ask/${x.to}`} />
+                <ListRow key={x.to} line={i < PAGES.length - 1} icon={x.icon} title={x.title} subtitle={x.to === "qs" && !v.makes ? "還沒開始出題，按進去看要花多少" : x.sub} href={`/admin/ask/${x.to}`} />
               ))}
             </Card>
           </Section>

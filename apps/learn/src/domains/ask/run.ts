@@ -22,7 +22,7 @@ import { commit } from "../studio/bulk.ts";
 import { type BankRow, type Slot, findBank, isFresh, keepBank, reuses, slotOf, stillFine, usedBank } from "./bank.ts";
 import { CUT, type Row, STUCK_MS, rowsOf, userOf } from "./board.ts";
 import { type Reading, evidence, fit, guess, linesToPassages, pagesToPassages, readMarks } from "./read.ts";
-import { suggested } from "./starts.ts";
+import { suggested } from "./qs.ts";
 import { type Target, papers, targetOf } from "./target.ts";
 import { ANSWER_TOKENS, type Turn, askPrompt, guarded, guide, takeMore, tidy } from "./write.ts";
 

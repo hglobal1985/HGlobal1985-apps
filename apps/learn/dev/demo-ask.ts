@@ -19,6 +19,9 @@ const QUIZ: { q: string; options: string[]; why: string; words: string }[] = [
   { q: "講者覺得第一次分享最重要的是什麼？", options: ["真心，不怕講錯", "把數字全部背起來", "講得越快越好"], why: "講錯了對方笑一笑，反而聊開了。", words: "不要怕講錯" },
   { q: "團隊讀書的時候，怎麼分工？", options: ["一個人讀完再教大家", "十個人分著讀、輪流上台", "請老師全部講完"], why: "一個人讀不完的，十個人分著讀。", words: "十個人分著讀" },
 ];
+/** 示範的題目（AI 出題）：第一位講師的那一堂十題，和自己加的兩題。 */
+const QS = ["怎麼知道自己為什麼要做？", "第一次分享緊張怎麼辦？", "被拒絕以後還要聯絡嗎？", "讀書會要怎麼開始？", "沒有人想上台怎麼辦？", "工作很忙怎麼擠出時間？", "先改變哪一個習慣最好？", "講錯話了要怎麼補救？", "要隔多久再關心他？", "一個人讀不完書怎麼辦？"];
+const OWN = ["剛加入的第一個月要做什麼？", "家人不支持的時候怎麼溝通？"];
 /** 假的回答：問 AI 等五秒（看得到「正在讀」的樣子），重點卡等三秒。不是問這兩種就回 null。 */
 export async function demoSay(input: Chat): Promise<string | null> {
   const [guide, text] = [String(input.messages?.[0]?.content ?? ""), String(input.messages?.at(-1)?.content ?? "")];
@@ -49,7 +52,9 @@ export async function seedAsk(env: Env): Promise<void> {
     st(db, "INSERT INTO asks (id, kind, target_id, member_id, question, state, answer, cites_json, uses_json, more, at, done_at) VALUES (?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?)", id, kind, target, by, question, answer, JSON.stringify(words.map(cite)), JSON.stringify(["l-n1"]), more, ago(min), ago(min));
   const points = POINTS.map(([title, text, words]): KeyPoint => ({ title, text, sec: find(words).sec }));
   const quiz = QUIZ.map((x, i): QuizItem => ({ q: x.q, options: [...x.options.slice(i), ...x.options.slice(0, i)], right: (3 - i) % 3, why: x.why, sec: find(x.words).sec }));
+  const at = ago(500);
   await write(db, [
+    ...[...QS, ...OWN].map((q, i) => st(db, "INSERT INTO ask_qs (id, person_id, play, q, word, ai, size, at) VALUES (?, 'p1', ?, ?, ?, ?, ?, ?)", `aq-${i}`, i < QS.length ? l.play_id : "", q, q.replace(/？$/, ""), Number(i < QS.length), 900 - i, at)),
     ask("ask-1", "person", "p1", "newbie", 60 * 26, "剛開始沒有人要上台分享，怎麼辦？", "我那時候就自己先上去。講得不好沒關係，大家反而覺得自己也可以。\n\n三個月以後，連最害羞的那一位都舉手了。你可以先從五分鐘的小分享開始，下次讀書會要不要試試看？", ["我就先上去", "最害羞的那一位"], "五分鐘的分享可以講什麼？"),
     ask("ask-2", "person", "p1", "partner2", 60 * 5, "工作很忙的時候，怎麼開始改變？", "我是從早餐開始改的，每天多喝一杯水，先把自己照顧好。\n\n小小的一件事，每天都做得到，才會一直做下去。你明天早上想先改哪一件？", ["我從早餐開始改"], "怎麼讓自己不會忘記？"),
     ask("ask-3", "lesson", l.play_id, "newbie", 90, "「關心在前面，事情在後面」是什麼意思？", "他的意思是：被拒絕以後，不要急著再講一次同一件事，先問對方最近好不好。\n\n隔兩個禮拜再關心他，讓他知道你在意的是他這個人。", ["隔兩個禮拜", "關心在前面"], "要隔多久再聯絡比較好？"),

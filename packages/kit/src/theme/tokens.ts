@@ -140,6 +140,19 @@ export const chatDark: ChatPaint = {
 /** 聊天裡固定的幾個顏色：送出鈕、長按選單、釘選記號、搜尋到的字、傳不出去的驚嘆號。 */
 export const chatMark = { /** 官方標誌自己的白底，每一款佈景都一樣。 */ logo: "#FFFFFF", send: "#3478F6", menu: "#2B2B2B", /** 長按選單的格線、小字。 */ menuLine: "rgba(255,255,255,0.09)", menuText: "#C9C9C9", /** 截圖：綠色大按鈕、「重設」、筆外面那一圈彩色。 */ shot: "#4CC764", reset: "#4270ED", ring: "conic-gradient(#E8577E, #F08A4B, #E9C645, #6CC04A, #3FB6A8, #5B8DEF, #A86BD1, #E8577E)", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
 
+/**
+ * 問 AI 的扭蛋（杜杜龍 2026-12-29 選的「搖一搖」）：整個畫面是一台亮黃色的玩具機，和聊天室的藍底綠泡泡一樣，每一款佈景、深淺都用同一套。
+ * caps＝每一堂課一種顏色：[亮、本色、暗]。
+ */
+export const gacha = {
+  wall: ["#FFF0A8", "#FFD84A", "#F7A90A"], floor: ["#FFC93A", "#E88C00"], edge: "#B86400", /** 抽到的時候後面暗下來的顏色：暖的，黃色蓋上去才不會變灰綠。 */ dusk: "#B04A00", white: "#FFFFFF", cream: "#FFF9E8", ink: "#3A2500", soft: "#7A5A1E", glow: "#FFF3B8", tip: "#F5C842",
+  caps: [
+    ["#FF9A8B", "#F0453E", "#A81420"], ["#7CC4FF", "#1F8AF0", "#0A4C9E"], ["#8FE39A", "#25A650", "#0B6430"], ["#D9A8FF", "#9446E0", "#561A94"],
+    ["#FFB877", "#F2701D", "#A33E00"], ["#7DE8E0", "#0FA5A5", "#04625F"], ["#FF9CCB", "#E83E8C", "#951253"], ["#A9B5FF", "#4C5BE6", "#232E9A"],
+    ["#D3E46E", "#86A812", "#4B6400"], ["#E3B695", "#A65F32", "#633012"],
+  ],
+} as const;
+
 /** 管理中心的底色固定一套，安靜好讀（樣品 admin.css）；按鈕、膠囊、開關、連結跟著佈景的主色換（theme.tsx 的 adminLook，杜杜龍 2026-12-27）。 */
 export const adminLight: Partial<Colors> = {
   background: "#F2F4F0",

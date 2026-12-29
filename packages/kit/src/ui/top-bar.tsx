@@ -29,6 +29,8 @@ export type TopBarProps = {
   right?: ReactNode;
   /** 透明底（疊在封面上）。 */
   clear?: boolean;
+  /** 靜音時把靜音鈕塗黃（畫面中間有「按右上角喇叭」的大提示時）。 */
+  litSound?: boolean;
 };
 /** 工具列上的東西大概多寬：一顆圖示一格，寫字的照字數。用來算標題還剩多少位置。 */
 const roomOf = (node: ReactNode, t: Theme): number =>
@@ -40,7 +42,7 @@ const roomOf = (node: ReactNode, t: Theme): number =>
     return n + (label && !icon && !children ? wideOf(label) * t.fs(17) + t.sp(24) : t.sz(48));
   }, 0);
 
-export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear }: TopBarProps) {
+export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, clear, litSound }: TopBarProps) {
   const t = useTheme();
   const { c, sz, sp } = t;
   const { width } = useLayout();
@@ -69,7 +71,7 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
         </View>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {right}
-          <SoundKey color={ink} />
+          <SoundKey color={ink} lit={litSound} />
         </View>
       </View>
     </View>

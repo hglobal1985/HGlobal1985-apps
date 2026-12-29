@@ -11,7 +11,7 @@ import { giveGift } from "../ai/uses.ts";
 import type { Lesson } from "../catalog/index.ts";
 import { srcOf } from "../speech/src.ts";
 import type { Row } from "./board.ts";
-import { keyOf } from "./starts.ts";
+import { keyOf } from "./qs.ts";
 import { type Target, papers } from "./target.ts";
 
 export type BankRow = {

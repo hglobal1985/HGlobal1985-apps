@@ -50,6 +50,9 @@ input, textarea, select { font-family: inherit; }
 [data-in="rise"] { animation: hg-rise .32s cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes hg-pill { 0% { transform: scale(.55, .7) } 60% { transform: scale(1.06, 1.04) } }
 [data-in="pill"] { animation: hg-pill .45s cubic-bezier(.3, 1.7, .5, 1) both; }
+/* 扭蛋抽到的題目飛進下面的輸入框（features/ask/gacha）。 */
+@keyframes hg-drop { 25% { transform: translateY(-14px) scale(1.03) } to { opacity: .2; transform: translateY(62vh) scale(.3) } }
+[data-in="drop"] { animation: hg-drop .42s cubic-bezier(.5, 0, .8, .5) both; }
 [data-img] { transition: opacity .2s ease-out; }
 /* 封面輪流放照片（找課的教育中心）：兩張或三張，一秒換一張。第一張是底下的封面，上面的輪到才出現。 */
 @keyframes hg-turn2 { 0%, 49.99% { opacity: 1 } 50%, 100% { opacity: 0 } }

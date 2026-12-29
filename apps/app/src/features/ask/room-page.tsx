@@ -6,12 +6,13 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useMore } from "@kit/data";
+import { useLayer } from "@kit/layers";
 import { loginSay, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
 import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, Press, Screen, TopBar, usePageTitle, type Anchor, shareLink } from "@kit/ui";
 import { ROOT_LINE } from "@shared/routes.ts";
-import { ASK_MAX, type AskBoard, type AskRow, askRoom } from "@shared/asks.ts";
+import { ASK_MAX, SOON, type AskBoard, type AskRow, askRoom } from "@shared/asks.ts";
 import { useAway } from "@/shell/again.ts";
 import { Backdrop } from "../chat/backdrop.tsx";
 import { DayPill } from "../chat/bubble.tsx";
@@ -30,10 +31,15 @@ import { AskNotice } from "./notice.tsx";
 import { StopReading } from "./stop-reading.tsx";
 import { AnswerRow, QuestionRow, shotKey, WaitRow } from "./said.tsx";
 import { type AskAt, askPath, boardPath, dropAsk, followOf, sendAsk, typeAsk, useDesk } from "./store.ts";
+import { leftOf } from "./gacha/core.ts";
+import type { GachaView } from "./gacha/index.tsx";
+import { GachaKey } from "./gacha/key.tsx";
 import { Hints, startsOf, useBoard } from "./talk.tsx";
 
 const MsgMenu = lazyPart(() => import("../chat/msg-menu"));
 const Shot = lazyPart(() => import("../chat/shot"));
+/** 扭蛋要的程式比較多：進了聊天室、手機有空才先下載。 */
+const Gacha = lazyPart(() => import("./gacha/index.tsx"), <Loading />);
 
 export default function AskRoomPage() {
   const q = useLocalSearchParams<{ id: string }>();
@@ -50,7 +56,7 @@ export default function AskRoomPage() {
 }
 
 function AskRoom({ id }: { id: string }) {
-  const { c, sp } = useTheme();
+  const { c, sp, big } = useTheme();
   const colors = useChatColors();
   const { state } = useSession();
   const box = useRef<ScrollerHandle>(null);
@@ -59,6 +65,14 @@ function AskRoom({ id }: { id: string }) {
   const [menu, setMenu] = useState<{ at: Anchor; picks: MenuPick[] } | null>(null);
   /** 正在選截圖範圍；undefined＝沒有在截圖。 */
   const [shot, setShot] = useState<Range | undefined>(undefined);
+  /** 扭蛋打開了：draw＝搖一搖，list＝全部題目；null＝在聊天。按返回先回扭蛋、再回聊天。 */
+  const [play, setPlay] = useState<GachaView | null>(null);
+  useLayer(play !== null, () => setPlay(null));
+  useLayer(play === "list", () => setPlay("draw"));
+  useEffect(() => {
+    const wait = setTimeout(() => void Gacha.load(), 1500);
+    return () => clearTimeout(wait);
+  }, []);
   const key = useMemo<AskAt>(() => ({ kind: "person", id, name: "", mine: true }), [id]);
   const { data: board, fail, reload } = useBoard(key);
   const name = board?.face?.name ?? "";
@@ -86,7 +100,9 @@ function AskRoom({ id }: { id: string }) {
   }, [since]);
 
   const send = (t: string) => {
-    if (board) void sendAsk(at, t.trim(), followOf(board.items, last));
+    if (!board) return;
+    setPlay(null);
+    void sendAsk(at, t.trim(), followOf(board.items, last));
   };
   const open = (row: AskRow, body: string, part: "q" | "a") => (spot: Anchor) =>
     setMenu({
@@ -107,12 +123,13 @@ function AskRoom({ id }: { id: string }) {
   };
   const guest = state === "guest" && !!board && !board.open && !board.barred;
   const end = items.at(-1);
-  // 「也可以接著問」排最前面，後面是還沒問過的建議問題，一直都在。
+  // 還沒開始聊：先放幾題當例子。聊起來以後只留「也可以接著問」那一題，其他全部在扭蛋裡（杜杜龍 2026-12-29：左右滑很不方便）。
   const next = board?.open && !going && last && last === end?.id && end.state === "done" ? end.more : "";
-  const starts = board ? startsOf(board, going) : [];
-  const hints = next ? [next, ...starts.filter((x) => x !== next)] : starts;
-  // 還沒開始聊，整塊排開；聊起來、或自己在打字，排成一列左右滑。
-  const line = !!items.length || !!going || (!!text && !hints.includes(text));
+  const starts = board && !items.length && !going ? startsOf(board, going).slice(0, big ? 2 : 5) : [];
+  // 自己在打字的時候收起來，不要擋住。
+  const hints = (next ? [next] : starts).filter((_, __, all) => !text || all.includes(text));
+  const bag = useMemo(() => (board ? leftOf(board, going) : { groups: [], list: [] }), [board, going]);
+  const flip = () => (play ? setPlay(null) : bag.list.length ? setPlay("draw") : flashText(board?.reads ? "題目都問過了，他有新的分享就會有新的題目" : SOON, "plain"));
   let day = "";
   const pill = (when: string) => {
     const d = dayText(when);
@@ -127,6 +144,7 @@ function AskRoom({ id }: { id: string }) {
         title={title}
         subtitle={ROOT_LINE}
         up="/chat"
+        litSound={play === "draw"}
         leading={
           board?.face ? (
             <Press label={`看${name}的個人頁`} href={`/people/${board.face.id ?? id}`}>
@@ -135,8 +153,10 @@ function AskRoom({ id }: { id: string }) {
           ) : undefined
         }
       />}
-      {board?.notice && shot === undefined ? <AskNotice text={board.notice} /> : null}
-      {!board || (!items.length && !going) ? (
+      {board?.notice && shot === undefined && !play ? <AskNotice text={board.notice} /> : null}
+      {board && play ? (
+        <Gacha path={path} board={board} bag={bag} view={play} onView={setPlay} />
+      ) : !board || (!items.length && !going) ? (
         <View style={{ flex: 1, justifyContent: "center", padding: sp(20) }}>
           {board ? (
             <View style={{ alignSelf: "center", borderRadius: 20, backgroundColor: c.surface, padding: sp(8) }}>
@@ -181,9 +201,9 @@ function AskRoom({ id }: { id: string }) {
         </View>
       )}
       {shot !== undefined ? <Shot part="bottom" {...shots} /> : null}
-      {hints.length && shot === undefined ? (
-        <View style={{ paddingHorizontal: line ? 0 : 10, paddingVertical: 8 }}>
-          <Hints at={at} list={hints} line={line} board={board!} />
+      {hints.length && shot === undefined && !play ? (
+        <View style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
+          <Hints at={at} list={hints} board={board!} />
         </View>
       ) : null}
       {board && shot === undefined ? (
@@ -193,11 +213,12 @@ function AskRoom({ id }: { id: string }) {
           reply={null}
           onDropReply={() => undefined}
           onSend={send}
-          plusOn={false}
-          onPlus={() => flashText("問 AI 只能打字，不能傳照片、影片、檔案", "plain")}
           ask={{
+            left: <GachaKey count={bag.list.length} on={play !== null} colors={colors} onPress={flip} />,
             text, max: ASK_MAX, change: (t) => typeAsk(path, t), off: !board.open || !!going,
-            hint: going ? "AI 正在回答上一題…" : "輸入想問的問題",
+            rows: play ? 2 : undefined,
+            // 扭蛋打開時不寫提示：字放得很大時，這一句自己就會佔掉半個畫面。
+            hint: going ? "AI 正在回答上一題…" : play ? (big ? "" : "抽到的題目放這裡") : "輸入想問的問題",
             note: underBox(board),
             press: guest ? () => askLogin(loginSay(board.why) || "登入以後就可以問", "每天都可以問 AI，回答會附上原本是哪一段說的。") : undefined,
           }}

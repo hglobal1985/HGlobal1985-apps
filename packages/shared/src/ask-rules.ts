@@ -47,7 +47,13 @@ export type AskRules = {
   hour: number;
   /** 不給 AI 讀的課（課程編號）。 */
   skip: string[];
+  /** AI 出題（扭蛋和「全部題目」用的）：開了才自己出。要花 Claude 的額度，所以一開始是關的，杜杜龍看過估計多少錢自己打開。 */
+  makes: boolean;
+  /** 每一堂課的逐字稿至少出幾題。 */
+  least: number;
 };
+/** 每一堂可以設成最少幾題、最多幾題。 */
+export const ASK_LEAST = [3, 30] as const;
 export const GIFT_AT = 5;
 export const ASK_SAY_MAX = 80;
 export const ASK_FIXED_MAX = 200;
@@ -74,7 +80,7 @@ export const ASK_RULES: AskRules = {
   },
   minRank: "Percent_21",
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
-  miss: true, hour: 6, skip: [],
+  miss: true, hour: 6, skip: [], makes: false, least: 10,
 };
 /** 後台可以改的五句：名稱照這裡，順序也是。 */
 export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };
@@ -96,6 +102,7 @@ export function askRules(v: unknown): AskRules {
     fixed: line(s.fixed, ASK_RULES.fixed, ASK_FIXED_MAX),
     words: words(s.words, ASK_RULES.words, ASK_WORDS_MAX, 20),
     skip: words(s.skip, ASK_RULES.skip, 500, 60),
+    least: Number.isInteger(s.least) ? Math.min(ASK_LEAST[1], Math.max(ASK_LEAST[0], s.least!)) : ASK_RULES.least,
   };
 }
 /** 這個問題碰到哪一個敏感的詞；沒有就空白。 */

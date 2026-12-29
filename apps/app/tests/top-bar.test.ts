@@ -23,7 +23,7 @@ test("自己畫工具列的頁也要有靜音鈕：用 TopBar 就有，自己排
 test("靜音鈕在共用的工具列裡只有一顆，排在所有按鈕後面", () => {
   const bar = files.find((f) => f.name === "packages/kit/src/ui/top-bar.tsx")!.text;
   assert.equal(bar.split("<SoundKey").length - 1, 1);
-  assert.match(bar, /\{right\}\s*<SoundKey color=\{ink\} \/>\s*<\/View>/);
+  assert.match(bar, /\{right\}\s*<SoundKey color=\{ink\} lit=\{litSound\} \/>\s*<\/View>/);
 });
 test("鈴鐺和它那一頁永久移除：沒有鈴鐺的按鈕，也沒有人再帶到舊網址（通知都在聊天的三位 AI助理那裡）", () => {
   assert.deepEqual(files.filter((f) => /<Bell\b|<TopBarButton[^>]*icon="notifications|tab=notices|["'`]\/notices["'`]/.test(f.text)).map((f) => f.name), []);

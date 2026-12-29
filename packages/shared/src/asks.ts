@@ -65,6 +65,8 @@ export type AskBoard = {
   notice?: string;
   /** 建議問題，最多 5 題：他還沒問過的，問過的由後面的補上；空的＝都問過了，或 AI 還沒有內容可以回答。 */
   starts: string[];
+  /** 問人的才有：他全部還沒問過的題目，照哪一堂課分好（扭蛋、全部題目）。 */
+  bag?: AskBag;
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
   /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */
@@ -73,6 +75,11 @@ export type AskBoard = {
   items: AskRow[];
   next: string | null;
 };
+/** 一位上台者的題目。groups＝哪幾堂課（新的在前面）；list 的 g 是第幾個 group。 */
+export type AskBag = { groups: AskGroup[]; list: { q: string; g: number }[] };
+export type AskGroup = { /** 哪一段影片；空白＝不分哪一堂。 */ id: string; title: string; /** 屬於哪一門課。 */ sub: string };
+/** 不分哪一堂的那一組叫什麼。 */
+export const ASK_ANY = "精選問題";
 export type AskTools = { addon: boolean; course: boolean; listen: boolean; keep: boolean; vote: boolean };
 /** GET /ask/kept：我收藏的 AI 回答。 */
 export type KeptAsk = { id: string; kind: AskKind; /** AI 某某、課名。 */ name: string; path: string; question: string; answer: string; at: string };
@@ -103,6 +110,28 @@ export type BankItem = {
   at: string;
 };
 export const ANSWER_MAX = 2000;
+
+/** 一題題目最多、最少幾個字（扭蛋的紙條、清單的一列放得下）。 */
+export const ASK_Q = [4, 40] as const;
+/** GET /admin/ask/qs?q=&least= ：AI 出題的總覽。q＝找題目；least＝先看看改成至少幾題要花多少。 */
+export type AskQHome = {
+  people: { id: string; name: string; avatar: string | null; talks: number; qs: number; /** 還有幾堂不到最少的題數。 */ lack: number }[];
+  /** 還差的那幾堂全部出完，大概要多少美元。 */
+  usd: number;
+  /** 幾堂還沒出夠、總共差幾題；done＝內容太短，AI 試過了還是不夠。 */
+  lack: { talks: number; qs: number; done: number };
+  /** 總共幾堂、幾題。 */
+  all: { talks: number; qs: number };
+  /** 現在不能出題的原因；空白＝可以。 */
+  rest: string;
+  /** 用字找的時候：每一位的題目裡有這幾個字的。 */
+  found?: { id: string; q: string; person: string; name: string }[];
+};
+/** wait＝排隊等 AI 出；short＝內容太短，AI 試過了還是不夠；gone＝課下架了、或還沒有逐字稿，會員看不到。 */
+export type AskTalkAt = AskGroup & { qs: number; state: "ok" | "wait" | "short" | "gone" };
+export type AskQ = { id: string; q: string; /** 哪一段影片；空白＝不分哪一堂。 */ play: string; /** AI 出的，沒有人改過。 */ ai: boolean; /** 自己加的。 */ own: boolean; at: string };
+/** GET /admin/ask/qs/person/:id */
+export type AskQPerson = { id: string; name: string; path: string; talks: AskTalkAt[]; items: AskQ[] };
 
 /** 聊天清單上的一列：我和「AI 某某」問過的（杜杜龍 2026-12-27）。text＝最後一次的回答，還沒好就是問題。 */
 /** rank＝他的獎銜（沒有就不帶），名單上寫在名字後面（杜杜龍 2026-12-28）。 */
