@@ -12,15 +12,14 @@ import { whenText } from "@shared/time.ts";
 import { Answer, Question, Waiting } from "./answer.tsx";
 import { underBox } from "./box.tsx";
 import { type AskAt, askPath, boardPath, sendAsk, talkOf, typeAsk, useDesk } from "./store.ts";
-import { Arrows } from "./arrows.tsx";
 
 /**
  * 建議的問題：按了放進輸入框，再按「送出」才真的問（一天只能問幾題，不要一碰就用掉）。
  * 沒問過的一直都在（杜杜龍 2026-12-28）：放進輸入框的那一題亮著，今天問完了也看得到（灰色，按了說原因）。
  * 已經有存好的答案、不扣次數的寫「免扣次數」，次數用完了也可以按。
- * line＝聊起來以後排成一列左右滑，不擋住對話。
+ * 聊起來以後不放在這裡：全部的題目在輸入框左邊那一顆扭蛋裡（杜杜龍 2026-12-29）。
  */
-export function Hints({ at, list, board, line }: { at: AskAt; list: readonly string[]; board: AskBoard; line?: boolean }) {
+export function Hints({ at, list, board }: { at: AskAt; list: readonly string[]; board: AskBoard }) {
   const { c, sp, sz } = useTheme();
   const path = askPath(at);
   const { text } = useDesk(path);
@@ -35,9 +34,9 @@ export function Hints({ at, list, board, line }: { at: AskAt; list: readonly str
         label={`${why ? `${x}（${why}）` : `放進輸入框：${x}`}${tag ? `，${tag}` : ""}`}
         aria-pressed={on}
         onPress={() => (why ? flashText(why, "plain") : typeAsk(path, x))}
-        style={{ minHeight: sz(44), maxWidth: line ? undefined : "100%", justifyContent: "center", paddingHorizontal: sp(15), paddingVertical: sp(tag ? 5 : 8), borderRadius: 22, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface }}
+        style={{ minHeight: sz(44), maxWidth: "100%", justifyContent: "center", paddingHorizontal: sp(15), paddingVertical: sp(tag ? 5 : 8), borderRadius: 22, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: c.surface }}
       >
-        <Text variant="callout" bold tone={why ? "muted" : on ? "accent" : undefined} lines={line ? 1 : undefined}>
+        <Text variant="callout" bold tone={why ? "muted" : on ? "accent" : undefined}>
           {x}
         </Text>
         {tag ? (
@@ -48,10 +47,7 @@ export function Hints({ at, list, board, line }: { at: AskAt; list: readonly str
       </Press>
     );
   });
-  if (!line) return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>{items}</View>;
-  return (
-    <Arrows edge={10}>{items}</Arrows>
-  );
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>{items}</View>;
 }
 const has = (list: readonly string[] | undefined, q: string): boolean => (list ?? []).some((x) => sameAsk(x) === sameAsk(q));
 /** 正在回答的自己那一題，十五秒看一次有沒有好（斷線、從別頁回來時用）。 */

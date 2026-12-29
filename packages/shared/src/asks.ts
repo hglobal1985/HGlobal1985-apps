@@ -113,7 +113,7 @@ export const ANSWER_MAX = 2000;
 
 /** 一題題目最多、最少幾個字（扭蛋的紙條、清單的一列放得下）。 */
 export const ASK_Q = [4, 40] as const;
-/** GET /admin/ask/qs：AI 出題的總覽。 */
+/** GET /admin/ask/qs?q=&least= ：AI 出題的總覽。q＝找題目；least＝先看看改成至少幾題要花多少。 */
 export type AskQHome = {
   people: { id: string; name: string; avatar: string | null; talks: number; qs: number; /** 還有幾堂不到最少的題數。 */ lack: number }[];
   /** 還差的那幾堂全部出完，大概要多少美元。 */
@@ -124,6 +124,8 @@ export type AskQHome = {
   all: { talks: number; qs: number };
   /** 現在不能出題的原因；空白＝可以。 */
   rest: string;
+  /** 用字找的時候：每一位的題目裡有這幾個字的。 */
+  found?: { id: string; q: string; person: string; name: string }[];
 };
 /** wait＝排隊等 AI 出；short＝內容太短，AI 試過了還是不夠；gone＝課下架了、或還沒有逐字稿，會員看不到。 */
 export type AskTalkAt = AskGroup & { qs: number; state: "ok" | "wait" | "short" | "gone" };

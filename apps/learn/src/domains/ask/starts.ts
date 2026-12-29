@@ -63,12 +63,13 @@ export function startsFrom(raw: unknown, passages: readonly Passage[]): Start[] 
 /** 一位上台者的一堂。n＝現在有幾題；tries＝出過幾次還不夠。 */
 export type Unit = { person: string; ids: string[]; who: Person; lesson: Lesson; n: number; tries: number; at: string };
 /** 每一位可以問 AI 的上台者的每一堂。獎銜不到、自己關掉的人不出（省錢）。 */
-export async function units(b: Base): Promise<Unit[]> {
-  const [{ least }, cat, ready, how, counts, made] = await Promise.all([
+export async function units(b: Base, want?: number): Promise<Unit[]> {
+  const [rules, cat, ready, how, counts, made] = await Promise.all([
     b.settings("ask"), b.catalog(), readySet(b), howOf(b),
     rows<{ person_id: string; play: string; n: number }>(b.db, "SELECT person_id, play, COUNT(*) AS n FROM ask_qs WHERE off = 0 GROUP BY person_id, play"),
     rows<{ person_id: string; play: string; want: number; tries: number; at: string }>(b.db, "SELECT person_id, play, want, tries, at FROM ask_made"),
   ]);
+  const least = want ?? rules.least;
   const [low, cards] = await Promise.all([rankBar(b), b.roster.cards([...cat.people.values()].map(rosterId))]);
   const has = new Map(counts.map((x) => [`${x.person_id}/${x.play}`, x.n]));
   const did = new Map(made.map((x) => [`${x.person_id}/${x.play}`, x]));

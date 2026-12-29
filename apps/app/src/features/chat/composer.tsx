@@ -1,5 +1,5 @@
 /** 聊天室最下面的輸入列：＋、輸入框（最高長到六行）、用說的、送出。打到一半的字會記著，下次進來還在。 */
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { View, type TextInput, type TextInputKeyPressEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLayout, useTheme } from "@kit/theme";
@@ -13,9 +13,9 @@ import { keepSoon, readKept } from "./keep.ts";
 import type { ChatColors } from "./look.ts";
 
 /** 問 AI 用同一條輸入列：字放在外面（關掉再回來還在）、字數不一樣、不能傳檔案；off＝現在不能問，原因寫在 note。 */
-export type AskLine = { text: string; change: (t: string) => void; max: number; hint: string; note: string; off: boolean; /** 按了也要有反應（還沒登入的帶他去登入）。 */ press?: () => void };
+export type AskLine = { text: string; change: (t: string) => void; max: number; hint: string; note: string; off: boolean; /** 按了也要有反應（還沒登入的帶他去登入）。 */ press?: () => void; /** 最高幾行（不寫＝六行）。 */ rows?: number; /** 最左邊放什麼（問 AI 不能傳檔案，沒有「＋」）。 */ left: ReactNode };
 export type ComposerHandle = { focus: () => void };
-export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus, plusOn, ask }: { ask?: AskLine; ref?: Ref<ComposerHandle>; room: string; colors: ChatColors; reply: ChatReply | null; onDropReply: () => void; onSend: (text: string) => void; onPlus: () => void; plusOn: boolean }) {
+export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus, plusOn, ask }: { ask?: AskLine; ref?: Ref<ComposerHandle>; room: string; colors: ChatColors; reply: ChatReply | null; onDropReply: () => void; onSend: (text: string) => void; onPlus?: () => void; plusOn?: boolean }) {
   const { sz, sp, c } = useTheme();
   const { desk, gutter } = useLayout();
   const safe = useSafeAreaInsets();
@@ -63,7 +63,7 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
         </Text>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
-        <IconButton icon={plusOn ? "close-circle" : "add-circle"} label={plusOn ? "收起" : "傳照片、影片、檔案"} size={30} color={plusOn || ask ? colors.hint : c.accent} onPress={onPlus} />
+        {ask ? ask.left : <IconButton icon={plusOn ? "close-circle" : "add-circle"} label={plusOn ? "收起" : "傳照片、影片、檔案"} size={30} color={plusOn ? colors.hint : c.accent} onPress={onPlus} />}
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-end", borderRadius: 22, backgroundColor: colors.field, marginVertical: 2 }}>
           <GrowInput
             ref={box}
@@ -83,6 +83,7 @@ export function Composer({ ref, room, colors, reply, onDropReply, onSend, onPlus
               send();
             }}
             size={17}
+            rows={ask?.rows}
             color={colors.text}
           />
           <IconButton

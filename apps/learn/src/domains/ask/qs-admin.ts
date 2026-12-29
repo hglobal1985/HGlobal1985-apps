@@ -1,8 +1,8 @@
 /** 後台「問 AI › AI 出題」：每一位講師有哪些題目，找、改、加、刪，請 AI 再出幾題。開關和最少幾題走 /admin/settings/ask。 */
-import { ASK_Q, type AskQ, type AskQHome, type AskQPerson, askRoom, guardWord } from "../../shared.ts";
+import { ASK_Q, type AskQ, type AskQHome, type AskQPerson, askRoom, askRules, guardWord } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { inserts, row, st, write } from "../../kernel/db.ts";
+import { inserts, likeText, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { claudeOn } from "../ai/claude.ts";
@@ -14,7 +14,12 @@ import { costOf, isLack, makeOne, TRIES, units } from "./starts.ts";
 const restOf = async (c: Ctx): Promise<string> => ((await claudeOn(c)) ? "" : "現在沒有用 Claude，暫時不能出題");
 /** GET /admin/ask/qs */
 export async function qsHome(c: Ctx): Promise<AskQHome> {
-  const [all, { least }, rest] = await Promise.all([units(c), c.settings("ask"), restOf(c)]);
+  const least = askRules({ ...(await c.settings("ask")), ...(c.q("least") ? { least: Number(c.q("least")) } : {}) }).least;
+  const word = (c.q("q") ?? "").trim().slice(0, 40);
+  const [all, rest, hits] = await Promise.all([
+    units(c, least), restOf(c),
+    word ? rows<Pick<QRow, "id" | "q" | "person_id">>(c.db, "SELECT id, q, person_id FROM ask_qs WHERE off = 0 AND q LIKE ? ESCAPE '\\' ORDER BY at DESC LIMIT 60", `%${likeText(word)}%`) : [],
+  ]);
   const cards = await c.roster.cards([...new Set(all.map((x) => rosterId(x.who)))]);
   const by = new Map<string, AskQHome["people"][number]>();
   for (const x of all) {
@@ -28,6 +33,7 @@ export async function qsHome(c: Ctx): Promise<AskQHome> {
     usd: lack.reduce((n, x) => n + costOf(x.lesson), 0) / 1e6,
     lack: { talks: lack.length, qs: lack.reduce((n, x) => n + least - x.n, 0), done: all.filter((x) => x.n < least && x.tries >= TRIES).length },
     all: { talks: all.length, qs: all.reduce((n, x) => n + x.n, 0) },
+    ...(word ? { found: hits.map((x) => ({ id: x.id, q: x.q, person: x.person_id, name: by.get(x.person_id)?.name ?? "" })) } : {}),
   };
 }
 const shown = (x: QRow): AskQ => ({ id: x.id, q: x.q, play: x.play, ai: !!x.ai && !x.edit_id, own: !x.ai, at: x.at });
