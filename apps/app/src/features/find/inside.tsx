@@ -9,7 +9,7 @@ import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import { useSession } from "@kit/session";
 import { BELL, headFacts, TITLE } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
-import { isTileKind, type Tile } from "@shared/walk/tile.ts";
+import type { Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
 import { AllButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
@@ -71,7 +71,6 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const size = two ? Math.min(...two.map((line) => fitLine(line, room, top, 12))) : fitBlock(title, room, top * 1.25 * (big ? 3 : 2), top, 15);
   const soft = mix(c.background, ink, 0.16);
   const side = Math.min(sz(118), Math.max(84, inner * 0.36));
-  const list = isTileKind(at.kind) ? { kind: at.kind, id: at.id } : null;
   // 正在縮回去：只留封面，其他馬上收掉，才不會兩層字疊在一起。
   const gone = leaving ? { opacity: 0 } : null;
   const come = { dataSet: { in: "rise" } } as object;
@@ -92,17 +91,20 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
             </Text>
           </Press>
           <View style={{ flex: 1 }} />
-          {list ? <AddButton what={list} title={title} /> : null}
           {face?.path ? <AllButton name={title} ink={ink} href={face.path} /> : null}
         </View>
         <View style={{ paddingHorizontal: pad, paddingBottom: sp(28), gap: sp(12) }}>
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
             <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
-              {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
+              {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）。 */}
+              <Press href={face?.path || undefined} disabled={!face?.path} squeeze="row" label={`打開「${title}」`} style={{ borderRadius: person ? w : radius.lg }}>
+                {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
+              </Press>
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0 }, gone]}>
               <TitleBlock
                 title={two ? two.join("\n") : title}
+                href={face?.path || undefined}
                 fit={size}
                 level={2}
                 below={

@@ -87,10 +87,13 @@ function ChapterHead({ zone: z, width, ink }: { zone: FindHead; width: number; i
   const size = fitLine(z.title, width - mark - 28 - Math.min(sz(88), 120), fs(20), 13);
   return (
     <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingRight: 4 }}>
-      <ZoneMark icon={HEAD_LOOK[z.key].icon} ink={ink} size={mark} />
-      <Text fixed bold role="heading" aria-level={2} lines={2} style={{ flex: 1, color: ink, fontSize: size, lineHeight: size * 1.25 }}>
-        {z.title}
-      </Text>
+      {/* 按章名＝按右邊的箭頭。 */}
+      <Press href={z.href} squeeze="row" label={`打開${z.title}`} style={{ flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <ZoneMark icon={HEAD_LOOK[z.key].icon} ink={ink} size={mark} />
+        <Text fixed bold role="heading" aria-level={2} lines={2} style={{ flex: 1, color: ink, fontSize: size, lineHeight: size * 1.25 }}>
+          {z.title}
+        </Text>
+      </Press>
       <AllButton name={z.title} ink={ink} href={z.href} />
     </View>
   );
