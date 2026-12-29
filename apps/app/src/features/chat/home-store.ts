@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { api, peek, usePoll, withQuery, type RequestError } from "@kit/data";
 import { createStore } from "@kit/store";
 import type { ChatEvent, ChatHelper, ChatHome, ChatHomeAnswer, ChatPacket, ChatSort, ChatTab } from "@shared/chat.ts";
+import { aiOrder } from "@shared/asks.ts";
 import { keepPages, putHome, secOf, verGap, type HomeView, type Sec } from "./core.ts";
 import { keepSoon, onPerson, readKept } from "./keep.ts";
 import { linked } from "./live";
@@ -17,8 +18,10 @@ const FULL = 60_000;
 export const homeKey = (sec: Sec, tab: ChatTab = "all", sort: ChatSort = "new"): string => `${sec || "me"}:${tab}:${sort}`;
 /** 這一份是用哪個身分看的。 */
 const secIn = (key: string): Sec => secOf(key.split(":")[0]);
+/** 一打開停在哪一類：自己的是「AI」，總部、中心的信箱是「全部」。 */
+export const firstTab = (sec: Sec): ChatTab => (sec ? "all" : "ai");
 /** 打開聊天看到的那一份，手機裡會先存著。 */
-const FIRST = homeKey(false);
+const FIRST = homeKey(false, firstTab(false));
 
 const homes = createStore<Record<string, Home>>({});
 const running = new Map<string, Promise<void>>();
@@ -30,15 +33,18 @@ onPerson(() => homes.set({}));
 const viewOf = (a: ChatHome): HomeView => ({ v: a.v, items: a.items, next: a.next, pins: a.pins ?? [], unread: a.unread ?? {}, top: a.top ?? null, desk: a.desk, bots: a.bots, self: a.self, hidden: a.hidden ?? 0 });
 /** 第一次看：伺服器畫整頁時一起給的，不然就是手機裡存的。 */
 function first(key: string): Home {
-  const got = key === FIRST ? (peek<ChatHome>("/chat") ?? readKept<ChatHome>("home")) : null;
+  const got = key === FIRST ? (peek<ChatHome>(pathOf(FIRST)) ?? readKept<ChatHome>(KEPT)) : null;
   return got?.items ? { ...BLANK, h: viewOf(got) } : BLANK;
 }
 const of = (key: string): Home => homes.get()[key] ?? first(key);
 function put(key: string, next: Partial<Home>): void {
   homes.set((all) => ({ ...all, [key]: { ...(all[key] ?? first(key)), ...next } }));
-  if (key === FIRST && next.h) keepSoon("home", () => trimmed(of(FIRST).h));
+  if (key === FIRST && next.h) keepSoon(KEPT, () => trimmed(of(FIRST).h));
 }
-const trimmed = (h: HomeView | null) => h && { ...h, items: h.items.slice(0, 30), next: h.items.length > 30 ? null : h.next };
+/** 手機裡存的名字：換了第一頁就換名字，才不會把舊的「全部」當成「AI」拿出來畫。 */
+const KEPT = "home-ai";
+/** 名單很長時只存前面一百位（釘選的、創辦人一定在裡面），太長會整份存不進去。 */
+const trimmed = (h: HomeView | null) => h && { ...h, bots: h.bots && { ...h.bots, people: aiOrder(h.bots.people, 0).slice(0, 100) } };
 const pathOf = (key: string, more: Record<string, string | undefined> = {}): string => {
   const [, tab, sort] = key.split(":");
   return withQuery("/chat", { as: secIn(key) || undefined, tab: tab === "all" ? undefined : tab, sort: sort === "new" ? undefined : sort, ...more });
