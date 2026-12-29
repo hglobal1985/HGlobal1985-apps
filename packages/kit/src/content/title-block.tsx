@@ -3,12 +3,13 @@
  * 大小、字、順序、數字怎麼寫都在 @shared/title-block.ts；打開第一眼先畫的那一份在 apps/app/stage/view/real/title.ts。
  * 顏色一律用佈景的主色。
  */
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { BELL, bellSay, bellWord, numbersIn, TITLE } from "@shared/title-block.ts";
 import { useTheme } from "../theme/index.ts";
 import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
+import { fitLine } from "../ui/fit-line.ts";
 import { Text } from "../ui/text.tsx";
 
 export type TitleBlockProps = {
@@ -27,6 +28,8 @@ export type TitleBlockProps = {
   facts?: readonly string[];
   /** 最右邊那一顆（訂閱的鈴鐺）。 */
   side?: ReactNode;
+  /** 數字那一排固定一行，放不下就縮小字（中心頁）。 */
+  oneRow?: boolean;
   /** 數字那一排外面要包東西的（課程頁的轉向提示）。 */
   wrapFacts?: (facts: ReactNode) => ReactNode;
   /** 在小格子裡打開的（找課）：名稱要照寬度縮小，算好給這裡。 */
@@ -35,7 +38,7 @@ export type TitleBlockProps = {
   /** 名稱、檔名可以長按複製。 */
   selectable?: boolean;
 };
-export function TitleBlock({ title, href, from, leading, note, below, facts = [], side, wrapFacts = (x) => x, fit, level = 1, selectable }: TitleBlockProps) {
+export function TitleBlock({ title, href, from, leading, note, below, facts = [], oneRow, side, wrapFacts = (x) => x, fit, level = 1, selectable }: TitleBlockProps) {
   const { c, sp } = useTheme();
   const name = (
     <Text role="heading" aria-level={level} bold fixed={fit !== undefined} selectable={selectable} style={{ fontSize: fit ?? TITLE.size, lineHeight: fit ? fit * 1.25 : TITLE.line, fontWeight: `${TITLE.weight}` }}>
@@ -82,21 +85,26 @@ export function TitleBlock({ title, href, from, leading, note, below, facts = []
         </View>
         {side}
       </View>
-      {facts.length ? wrapFacts(<Facts list={facts} />) : null}
+      {facts.length ? wrapFacts(<Facts list={facts} oneRow={oneRow} />) : null}
     </View>
   );
 }
-/** 一整排，中間一條細線；字放很大時整項換到下一行，不會從中間斷開。 */
-function Facts({ list }: { list: readonly string[] }) {
-  const { c, sp } = useTheme();
+/** 一整排，中間一條細線；字放很大時整項換到下一行，不會從中間斷開。oneRow＝不換行，照寬度縮小字。 */
+function Facts({ list, oneRow }: { list: readonly string[]; oneRow?: boolean }) {
+  const { c, fs, sp } = useTheme();
+  const [wide, setWide] = useState(0);
+  // 左右留白和細線佔掉的不算；數字是粗體，多留一點。
+  const pad = oneRow ? Math.min(sp(TITLE.fact), 6) : sp(TITLE.fact);
+  const need = list.join("");
+  const size = oneRow ? fitLine(need, wide ? (wide - (list.length - 1) * (pad * 2 + 1)) / 1.04 : null, fs(14), 8) : undefined;
   return (
     // 每一項左邊都有細線；整排往左推一格再裁掉，每一行最前面那一條就看不到。
-    <View style={{ overflow: "hidden" }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp(TITLE.inner), marginLeft: -(sp(TITLE.fact) + 1) }}>
+    <View style={{ overflow: "hidden" }} onLayout={oneRow ? (e) => setWide(e.nativeEvent.layout.width) : undefined}>
+      <View style={{ flexDirection: "row", flexWrap: oneRow ? "nowrap" : "wrap", rowGap: sp(TITLE.inner), marginLeft: -(pad + 1) }}>
         {list.map((x) => (
-          <View key={x} style={{ paddingHorizontal: sp(TITLE.fact), borderLeftWidth: 1, borderLeftColor: c.border }}>
-            <Text variant="callout" tone="muted" lines={1}>
-              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold>{t}</Text> : t))}
+          <View key={x} style={{ paddingHorizontal: pad, borderLeftWidth: 1, borderLeftColor: c.border }}>
+            <Text variant="callout" tone="muted" lines={1} fixed={oneRow} style={size ? { fontSize: size } : undefined}>
+              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold fixed={oneRow} style={size ? { fontSize: size } : undefined}>{t}</Text> : t))}
             </Text>
           </View>
         ))}

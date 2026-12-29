@@ -10,7 +10,8 @@ import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { FollowButton } from "../find/follow.tsx";
 import { PhotoViewer } from "../albums/wall.tsx";
-import { HeadActs } from "../share/head-acts.tsx";
+import { AddButton } from "../lists/add.tsx";
+import { ShareButton } from "../share/share-button.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
 import { albumPath, CenterAlbum, Posters } from "./posters.tsx";
@@ -50,11 +51,16 @@ export default function CenterPage({ id }: ShortProps) {
     : now === "album" && d.add ? plus("照片", "上傳中心的照片或短片", () => void addPhotos(url, "cover", d.clip))
     : undefined;
   const added = () => setAdding(null);
+  // 中心頁的收藏、分享在上面的工具列（杜杜龍 2026-12-29）；別的頁照舊在名稱下面。
+  const tools = (
+    <>
+      <AddButton bar what={{ kind: "center", id: d.id }} title={d.name} />
+      <ShareButton title={d.name} url={d.path} />
+    </>
+  );
   return (
-    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab}>
-      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />}>
-        <HeadActs what={{ kind: "center", id: d.id }} title={d.name} path={d.path} />
-      </PageHead>
+    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab} right={tools}>
+      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} oneRow />
       {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
       {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
       {now === "way" ? <PlaceCard d={d} url={url} /> : null}
