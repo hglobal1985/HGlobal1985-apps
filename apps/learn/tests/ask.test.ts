@@ -1,11 +1,8 @@
 /** 問 AI（人、影片、整堂課）和重點卡：誰能問、次數、出處、誰看得到、刪除、關掉、中斷的收尾。AI 是假的，不會真的呼叫。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASK_STARTS, aiOrder, type AskBoard, type Asked, type ChatHome, type FindPage, type FindPerson, type LessonCards } from "../src/shared.ts";
+import { aiOrder, type AskBoard, type Asked, type ChatHome, type FindPage, type FindPerson, type LessonCards } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
-import { joined, makeStarts } from "../src/domains/ask/starts.ts";
-import { Job } from "../src/kernel/jobs.ts";
-import { net } from "../src/kernel/net.ts";
 import { answer, numberOf, talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
 
@@ -334,54 +331,6 @@ test("「AI」名單的順序：釘選的在最上面，再來創辦人，其他
   for (let seed = 1; seed < 40; seed++) assert.deepEqual(at(seed).split(",").slice(0, 3), ["new", "old", "boss"]);
   assert.equal(at(7), at(7));
   assert.ok(new Set(Array.from({ length: 40 }, (_, i) => at(i + 1))).size > 10);
-});
-
-test("建議問題：照他自己講得最多的排、至少三題；別人看不到的那幾場不露出來；內容沒變不重做、失敗最多三次", async () => {
-  const real = net.fetch;
-  let say = (_: string): string => "看不懂";
-  let n = 0;
-  const w = await speechWorld({ claude: (p) => (n++, say(p)) });
-  try {
-    await talk(w, "l-n1", 31);
-    await w.renew();
-    const go = async (days = 0) => makeStarts(Object.assign(new Job({ ...w.env }, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5), days ? { ms: Date.now() + days * 86_400_000, now: new Date(Date.now() + days * 86_400_000).toISOString() } : {}));
-    const starts = async (who: "partner2" | "guest" | "super"): Promise<string[]> => (await w.as(who).get<AskBoard>("/ask/person/p1")).body.starts;
-    // AI 一直回看不懂的：隔天才再試，三次就停。
-    await go();
-    await go();
-    assert.deepEqual([n, await starts("partner2")], [1, [...ASK_STARTS.person]]);
-    for (const d of [2, 4, 6, 8]) await go(d);
-    assert.equal(n, 3);
-    // 整理好：講得多的在前面；太短的、重複的、會犯規的、編號不存在的都不要。
-    w.env.DB.raw.exec("DELETE FROM ask_starts");
-    say = () => JSON.stringify({ list: [
-      { q: "怎么开口约朋友？", at: [[1, 6]] }, { q: "時間要怎麼安排", at: [[1, 20]] }, { q: "怎麼開口約朋友？", at: [[1, 3]] }, { q: "名單要寫幾個？", at: [[2, 11]] },
-      { q: "產品能治療糖尿病嗎？", at: [[1, 20]] }, { q: "一下就講完的事？", at: [[1, 1]] }, { q: "根本沒有講的事？", at: [[900, 999]] }, { q: 5 },
-    ] });
-    await go();
-    assert.deepEqual(await starts("partner2"), ["時間要怎麼安排？", "名單要寫幾個？", "怎麼開口約朋友？"]);
-    assert.equal((await starts("guest")).length, 3, "不能看的也讀：建議問題每個人一樣");
-    await w.as("super").put("/admin/settings/ask", { change: { all: false } });
-    await w.renew();
-    assert.deepEqual(await starts("guest"), [], "後台改成「排除」：他打不開的那一場講的不給");
-    await w.as("super").put("/admin/settings/ask", { change: { all: true } });
-    await w.renew();
-    const was = n;
-    await go(3);
-    assert.equal(n, was, "內容沒有變就不重做");
-    assert.equal((await w.as("partner2").get<AskBoard>("/ask/lesson/l-n1")).body.starts.length, 2, "問影片的用一般的");
-    // 問過的才拿掉，沒問過的一直都在；沒回答成功的不算問過；別人問的不影響我。
-    const put = w.env.DB.raw.prepare("INSERT INTO asks (id, kind, target_id, member_id, question, state, at) VALUES (?, 'person', 'p1', ?, ?, ?, ?)");
-    put.run("s1", "partner2", "時間要怎麼安排", "done", "2026-12-01T00:00:00Z");
-    put.run("s2", "partner2", "名單要寫幾個？", "failed", "2026-12-01T00:00:01Z");
-    put.run("s3", "newbie", "怎麼開口約朋友？", "done", "2026-12-01T00:00:02Z");
-    assert.deepEqual(await starts("partner2"), ["名單要寫幾個？", "怎麼開口約朋友？"]);
-    // 他又上台：以前的留在原位，新的接在後面，一樣的不重複。
-    const [a, b, c] = ["甲？", "乙？", "丙？"].map((q) => ({ q, play: "x" }));
-    assert.deepEqual(joined([a!, b!], [{ q: "乙", play: "y" }, c!]).map((x) => x.q), ["甲？", "乙？", "丙？"]);
-  } finally {
-    net.fetch = real;
-  }
 });
 
 test("後台寫的公告：每一個問 AI 聊天室都拿得到；太長不收；清空就沒有", async () => {

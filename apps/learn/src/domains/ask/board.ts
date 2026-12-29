@@ -6,8 +6,8 @@ import { restOf } from "../ai/ask.ts";
 import { keyOf, leftOf, type User } from "../ai/uses.ts";
 import { lessonPath } from "../social/talk.ts";
 import { shelf, slotOf, wordOf } from "./bank.ts";
+import { bagFor, sampleOf } from "./qs.ts";
 import type { Mark } from "./read.ts";
-import { startsOf } from "./starts.ts";
 import { type Target, targetOf } from "./target.ts";
 
 export type Row = {
@@ -16,6 +16,8 @@ export type Row = {
   bank_id: string | null; how: AskHow;
 };
 const PAGE = 20;
+/** 還沒開始聊時，先放幾題當例子。 */
+const SHOW = 5;
 /** 超過這麼久還沒回答完＝中斷了（正式的收尾在 index.ts 的排程）。 */
 export const STUCK_MS = 3 * 60_000;
 export const CUT = "回答到一半中斷了，沒有扣次數";
@@ -75,7 +77,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   const after = c.q("after") ?? "";
   // 別人問的一題都不給：在伺服器就擋掉，不是畫面藏起來。
   const mine = c.q("mine") === "1" || !on.sees;
-  const [list, [left], rest, starts, ai, rules] = await Promise.all([
+  const [list, [left], rest, bag, ai, rules] = await Promise.all([
     mine
       ? rows<Row>(c.db, `SELECT * FROM asks INDEXED BY asks_by WHERE member_id = ?1 AND at < ?2 AND kind = ?3 AND target_id IN (SELECT value FROM json_each(?4)) ORDER BY at DESC LIMIT ${PAGE + 1}`, key, after || "9", on.kind, JSON.stringify(on.ids))
       : rows<Row>(
@@ -85,20 +87,23 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
       ),
     leftOf(c, user, [on.use]),
     restOf(c, "ask"),
-    startsOf(c, on, key),
+    // 看更早的那幾頁不用再給一次。
+    after ? { groups: [], list: [] } : bagFor(c, on, key),
     c.settings("ai"),
     c.settings("ask"),
   ]);
+  const all = bag.list.map((x) => x.q);
+  const starts = sampleOf(bag, SHOW);
   const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max && !on.barred ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
-  const { ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), starts, rules) : { ready: new Set<string>(), some: false };
+  const { ready, some } = on.lessons.length && !on.off ? await shelf(c, await slotOf(c, on, rules), all, rules) : { ready: new Set<string>(), some: false };
   // 次數用完、AI 在休息：有存好答案的照樣拿得到，所以還是可以送出。
   const soft = no && some && rules.on && rules.spentOk && !rules.chargeHit && !on.lock && !left!.unsure && (left!.max === null || left!.max > 0) ? no : "";
   const why = soft ? "" : no;
-  const free = rules.showFree && !rules.chargeHit ? starts.filter((q) => ready.has(wordOf(q))) : [];
+  const free = rules.showFree && !rules.chargeHit ? all.filter((q) => ready.has(wordOf(q))) : [];
   // 上台者看大家的：只有用到草稿、封存、私密連結的那幾題不列。
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return {
-    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts,
+    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, ...(on.kind === "person" && !after ? { bag } : {}),
     own: on.own, off: on.off, ...(on.sees ? { sees: true as const } : {}), ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
   };
 }

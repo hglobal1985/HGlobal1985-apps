@@ -5,6 +5,7 @@ import { askHome, bankAgain, bankList, dropBank, editBank, undoBank } from "./ad
 import { askBoard } from "./board.ts";
 import { cardsOf, makeCards, saveCards, sweepCards, undoCards } from "./cards.ts";
 import { pinAsk } from "./pins.ts";
+import { addQ, dropQ, editQ, makeQ, qsHome, qsPerson, undoQ } from "./qs-admin.ts";
 import { askNow, dropAsk, setOff, sweepAsks, undoDrop } from "./run.ts";
 import { makeStarts } from "./starts.ts";
 import { tables } from "./tables.ts";
@@ -28,12 +29,18 @@ export const ask: Domain = {
     put("/admin/ask/bank/:id", "page:ask", editBank),
     post("/admin/ask/bank/:id/again", "page:ask", bankAgain),
     del("/admin/ask/bank/:id", "page:ask", dropBank),
+    get("/admin/ask/qs", "page:ask", qsHome),
+    get("/admin/ask/qs/person/:id", "page:ask", qsPerson),
+    post("/admin/ask/qs/person/:id", "page:ask", addQ),
+    post("/admin/ask/qs/make", "page:ask", makeQ),
+    put("/admin/ask/qs/:id", "page:ask", editQ),
+    del("/admin/ask/qs/:id", "page:ask", dropQ),
     get("/cards/:id", "guest", cardsOf),
     post("/cards/:id", "ready", makeCards),
     put("/cards/:id", "ready", saveCards),
   ],
   crons: [
-    { name: "ask.starts", label: "照每一位上台的人講過的內容，整理「問 AI」的建議問題", every: "10m", minutes: 8, run: makeStarts },
+    { name: "ask.starts", label: "讀每一堂的逐字稿，出「問 AI」的題目（後台打開才做）", every: "10m", minutes: 8, run: makeStarts },
     {
       name: "ask.sweep", label: "問 AI、重點卡做到一半中斷的收尾，把次數還給他", every: "10m",
       run: async (j) => {
@@ -42,5 +49,5 @@ export const ask: Domain = {
       },
     },
   ],
-  undos: { "ask.drop": undoDrop, "cards.back": undoCards, "ask.bank": undoBank, "ask.add": undoAdd },
+  undos: { "ask.drop": undoDrop, "cards.back": undoCards, "ask.bank": undoBank, "ask.add": undoAdd, "ask.q": undoQ },
 };
