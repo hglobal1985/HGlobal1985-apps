@@ -19,13 +19,13 @@ export function useMarked(what: TileRef): boolean {
   return (data?.marks[tileKey(what)]?.length ?? 0) > 0;
 }
 /** 收藏鈕：全站同一顆書籤（和短影音的一樣，杜杜龍 2026-12-28），只有圖示；收藏過是實心金色。 */
-export function AddButton({ what, title }: { what: TileRef; title: string }) {
+export function AddButton({ what, title, bar }: { what: TileRef; title: string; /** 放在上面工具列：和旁邊的分享、＋同一個顏色和大小。 */ bar?: boolean }) {
   const { c } = useTheme();
   const on = useMarked(what);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconButton icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold"} color={on ? c.gold : c.textMuted} size={26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
+      <IconButton icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold"} color={on ? c.gold : bar ? c.accentText : c.textMuted} size={bar ? undefined : 26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
       {open ? <AddSheet what={what} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );
