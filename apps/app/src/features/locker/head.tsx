@@ -51,7 +51,8 @@ export const BoardHead = memo(function BoardHead({ sort, onSort, tab, onTab, fin
           <Round size={round} icon="search" label="搜尋" onPress={() => onFind({ text: "", scope: "mine" })} />
           <Round size={round} icon="refresh" label="重新整理" onPress={onReload} />
           <Round size={round} icon="settings-outline" label="設定" onPress={onSettings} />
-          <Round size={round} icon="add" label="放檔案進來" onPress={onAdd} why={whyAdd} solid />
+          {/* 可以放的人，＋ 在上面的工具列；不能放的照樣看得到，灰色。 */}
+          {whyAdd ? <Round size={round} icon="add" label="放檔案進來" onPress={onAdd} why={whyAdd} solid /> : null}
         </View>
       )}
       <SegmentTabs options={TABS.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={(k) => onTab(k as Tab)} perRow={6} />

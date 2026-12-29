@@ -6,7 +6,7 @@ import { go, useLayer, useStay } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { kv } from "@kit/store";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, EmptyState, flashText, Icon, List, Press, Screen, Text } from "@kit/ui";
+import { Button, EmptyState, flashText, Icon, List, Press, Screen, TopBarButton, Text } from "@kit/ui";
 import { atUrl } from "@shared/routes.ts";
 import { NOWHERE } from "@shared/boot.ts";
 import type { LockerFile, LockerFolder, LockerView } from "@shared/locker.ts";
@@ -103,7 +103,7 @@ export function LockerBoard({ view, folder, title, up, own, top, foot, right, re
     <BoardHead sort={sort} onSort={setSort} tab={tab} onTab={setTab} find={find} onFind={setFind} here={info.mine ? "我的" : "這一櫃"} everywhere={member} whyAdd={whyAdd} onAdd={() => (whyAdd ? flashText(whyAdd) : add.open())} onSettings={() => setSettings(true)} onReload={() => void again()} />
   );
   return (
-    <Screen title={title} up={up} width="wide" gap={12} right={right} top={head} onRefresh={again} footer={picked ? <SelectBar info={info} folders={folders} files={chosen} onDone={() => setPicked(null)} /> : cutting ? <PasteBar owner={who.id} folder={folder} /> : undefined}>
+    <Screen title={title} up={up} width="wide" gap={12} right={edit ? <>{right}<TopBarButton icon="add" label="放檔案進來" onPress={add.open} /></> : right} top={head} onRefresh={again} footer={picked ? <SelectBar info={info} folders={folders} files={chosen} onDone={() => setPicked(null)} /> : cutting ? <PasteBar owner={who.id} folder={folder} /> : undefined}>
       {find?.text.trim() ? (
         <SearchView text={find.text} scope={find.scope} owner={who.id} by={sort.by} tab={tab} info={info} hrefOf={own ? hrefOf : undefined} />
       ) : (
