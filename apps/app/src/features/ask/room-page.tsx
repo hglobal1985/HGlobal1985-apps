@@ -9,7 +9,7 @@ import { useMore } from "@kit/data";
 import { loginSay, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
-import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, Press, Screen, Text, TopBar, usePageTitle, type Anchor, shareIcon, shareLink } from "@kit/ui";
+import { askLogin, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Loading, Press, Screen, TopBar, usePageTitle, type Anchor, shareLink } from "@kit/ui";
 import { ROOT_LINE } from "@shared/routes.ts";
 import { ASK_MAX, type AskBoard, type AskRow, askRoom } from "@shared/asks.ts";
 import { useAway } from "@/shell/again.ts";
@@ -19,18 +19,21 @@ import { Composer } from "../chat/composer.tsx";
 import { dayText } from "../chat/core.ts";
 import { homeChanged } from "../chat/home-store.ts";
 import { useChatColors } from "../chat/look.ts";
-import type { MenuPick } from "../chat/msg-menu.tsx";
+import { type MenuPick, shotPick } from "../chat/menu-pick.ts";
+import { type Shot as Range, spanOf, tapped } from "../chat/shot-core.ts";
+import { ShotLayer } from "../chat/shot-layer";
 import { Scroller } from "../chat/scroll";
 import type { ScrollerHandle } from "../chat/scroll-types.ts";
 import { AiFace } from "./ai-face.tsx";
 import { underBox } from "./box.tsx";
 import { AskNotice } from "./notice.tsx";
 import { StopReading } from "./stop-reading.tsx";
-import { AnswerRow, QuestionRow, WaitRow } from "./said.tsx";
+import { AnswerRow, QuestionRow, shotKey, WaitRow } from "./said.tsx";
 import { type AskAt, askPath, boardPath, dropAsk, followOf, sendAsk, typeAsk, useDesk } from "./store.ts";
 import { Hints, startsOf, useBoard } from "./talk.tsx";
 
 const MsgMenu = lazyPart(() => import("../chat/msg-menu"));
+const Shot = lazyPart(() => import("../chat/shot"));
 
 export default function AskRoomPage() {
   const q = useLocalSearchParams<{ id: string }>();
@@ -54,6 +57,8 @@ function AskRoom({ id }: { id: string }) {
   const [away, setAway] = useState(false);
   const [deep, setDeep] = useState(false);
   const [menu, setMenu] = useState<{ at: Anchor; picks: MenuPick[] } | null>(null);
+  /** 正在選截圖範圍；undefined＝沒有在截圖。 */
+  const [shot, setShot] = useState<Range | undefined>(undefined);
   const key = useMemo<AskAt>(() => ({ kind: "person", id, name: "", mine: true }), [id]);
   const { data: board, fail, reload } = useBoard(key);
   const name = board?.face?.name ?? "";
@@ -83,15 +88,19 @@ function AskRoom({ id }: { id: string }) {
   const send = (t: string) => {
     if (board) void sendAsk(at, t.trim(), followOf(board.items, last));
   };
-  const open = (row: AskRow, body: string) => (spot: Anchor) =>
+  const open = (row: AskRow, body: string, part: "q" | "a") => (spot: Anchor) =>
     setMenu({
       at: spot,
       picks: [
-        { key: "share", label: "轉分享", icon: shareIcon(), why: body ? undefined : "這裡沒有可以分享的內容", act: () => void shareLink({ title: row.question, url: askRoom(id), text: body }) },
-        { key: "copy", label: "複製", icon: "copy-outline", why: body ? undefined : "這裡沒有可以複製的字", act: () => void copyText(body) },
-        { key: "drop", label: "刪除", icon: "trash-outline", why: row.drop ? undefined : "只能刪除自己問的", act: () => void dropAsk(path, row) },
+        { key: "share", label: "轉分享", icon: "hg-share-dots", why: body ? undefined : "這裡沒有可以分享的內容", act: () => void shareLink({ title: row.question, url: askRoom(id), text: body }) },
+        { key: "copy", label: "複製", icon: "hg-copy", why: body ? undefined : "這裡沒有可以複製的字", act: () => void copyText(body) },
+        { key: "drop", label: "刪除", icon: "hg-trash", why: row.drop ? undefined : "只能刪除自己問的", act: () => void dropAsk(path, row) },
+        shotPick(() => setShot({ a: shotKey(row.id, part), b: shotKey(row.id, part) })),
       ],
     });
+  const keys = [...items.map((x) => x.id), ...(going ? ["going"] : [])].flatMap((x) => [shotKey(x, "q"), shotKey(x, "a")]);
+  const span = spanOf(keys, shot ?? null);
+  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined) };
   const older = () => {
     if (rest.more) rest.more();
     else if (board?.next && !deep) setDeep(true);
@@ -114,7 +123,7 @@ function AskRoom({ id }: { id: string }) {
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
       <Backdrop />
-      <TopBar
+      {shot !== undefined ? <Shot part="top" {...shots} /> : <TopBar
         title={title}
         subtitle={ROOT_LINE}
         up="/chat"
@@ -125,8 +134,8 @@ function AskRoom({ id }: { id: string }) {
             </Press>
           ) : undefined
         }
-      />
-      {board?.notice ? <AskNotice text={board.notice} /> : null}
+      />}
+      {board?.notice && shot === undefined ? <AskNotice text={board.notice} /> : null}
       {!board || (!items.length && !going) ? (
         <View style={{ flex: 1, justifyContent: "center", padding: sp(20) }}>
           {board ? (
@@ -143,40 +152,41 @@ function AskRoom({ id }: { id: string }) {
         </View>
       ) : (
         <View style={{ flex: 1, minHeight: 0 }}>
-          <Scroller ref={box} turn={1} start={null} onTop={older} onAway={setAway} label={`和 ${title} 的問答`}>
+          <Scroller ref={box} turn={1} start={null} onTop={older} onAway={setAway} label={`和 ${title} 的問答`} over={shot === undefined ? null : <ShotLayer ends={span ? [keys[span[0]]!, keys[span[1]]!] : null} onTap={(k) => setShot(tapped(keys, shot, k))} />}>
             {items.map((row) => (
               <View key={row.id} {...({ dataSet: { k: row.id } } as object)}>
                 {pill(row.at)}
-                <QuestionRow text={row.question} who={row.who} mine={row.mine} at={row.at} colors={colors} onMenu={open(row, row.question)} />
+                <QuestionRow id={row.id} text={row.question} who={row.who} mine={row.mine} at={row.at} colors={colors} onMenu={open(row, row.question, "q")} />
                 {row.state === "work" ? (
-                  <WaitRow at={at} face={board.face} colors={colors} reads={board.reads} since={Date.parse(row.at)} />
+                  <WaitRow id={row.id} at={at} face={board.face} colors={colors} reads={board.reads} since={Date.parse(row.at)} />
                 ) : (
-                  <AnswerRow at={at} row={row} board={board} face={board.face} colors={colors} onMenu={open(row, row.answer && `${row.question}\n\n${row.answer}\n\n（AI 整理的，不是本人回覆）`)} onAgain={row.mine && board.open && !going ? () => void sendAsk(at, row.question, row.follows, row.id) : undefined} />
+                  <AnswerRow at={at} row={row} board={board} face={board.face} colors={colors} onMenu={open(row, row.answer && `${row.question}\n\n${row.answer}\n\n（AI 整理的，不是本人回覆）`, "a")} bare={shot !== undefined} onAgain={row.mine && board.open && !going ? () => void sendAsk(at, row.question, row.follows, row.id) : undefined} />
                 )}
               </View>
             ))}
             {going ? (
               <View key="going" {...({ dataSet: { k: "going" } } as object)}>
                 {pill(new Date(going.since).toISOString())}
-                <QuestionRow text={going.question} mine at={new Date(going.since).toISOString()} colors={colors} />
-                <WaitRow at={at} face={board.face} colors={colors} reads={board.reads} since={going.since} />
+                <QuestionRow id="going" text={going.question} mine at={new Date(going.since).toISOString()} colors={colors} />
+                <WaitRow id="going" at={at} face={board.face} colors={colors} reads={board.reads} since={going.since} />
               </View>
             ) : null}
           </Scroller>
           <StopReading />
-          {away ? (
+          {away && shot === undefined ? (
             <Press label="到最新的訊息" onPress={() => box.current?.toEnd()} style={{ position: "absolute", right: 12, bottom: 12, width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: c.surface, boxShadow: shadow.float }}>
               <Icon name="chevron-down" size={24} color={c.text} />
             </Press>
           ) : null}
         </View>
       )}
-      {hints.length ? (
+      {shot !== undefined ? <Shot part="bottom" {...shots} /> : null}
+      {hints.length && shot === undefined ? (
         <View style={{ paddingHorizontal: line ? 0 : 10, paddingVertical: 8 }}>
           <Hints at={at} list={hints} line={line} board={board!} />
         </View>
       ) : null}
-      {board ? (
+      {board && shot === undefined ? (
         <Composer
           room={`ask:${id}`}
           colors={colors}

@@ -14,7 +14,7 @@ const TOP = 900;
 /** 正在看哪裡：end＝最下面；不然記住畫面最上面那一列：off＝它在內容裡多高、top＝它離畫面頂端多遠。 */
 type Spot = { end: boolean; k: string; off: number; top: number };
 
-export function Scroller({ ref, children, turn, start, onTop, onAway, label }: ScrollerProps) {
+export function Scroller({ ref, children, turn, start, onTop, onAway, label, over }: ScrollerProps) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const spot = useRef<Spot>({ end: true, k: "", off: 0, top: 0 });
@@ -112,6 +112,7 @@ export function Scroller({ ref, children, turn, start, onTop, onAway, label }: S
       <div ref={inner} style={{ display: "flex", flexDirection: "column", minHeight: "100%", justifyContent: "flex-end", boxSizing: "border-box", padding: "10px 0 14px" }}>
         {children}
       </div>
+      {over}
     </div>
   );
 }

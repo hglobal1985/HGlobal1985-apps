@@ -8,11 +8,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const line = (d) => `<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 /** 自己畫的圖示（24×24）。 */
 const OWN = {
   "hg-crown": '<path d="M2.5 6.5 7.6 11 12 3.5 16.4 11l5.1-4.5-1.8 11.5H4.3zM4.5 19.5h15V22h-15z"/>',
   "hg-university": '<path d="M12 2.5 2.5 7v2h19V7zM5 11v6h3v-6zm5.5 0v6h3v-6zm5.5 0v6h3v-6zM2.5 19v2.5h19V19z"/>',
   "hg-seedling": '<path d="M12 21v-9M12 14c-5 .4-8-2-8-6.500 5 0 8 2 8 6.500zM12 11.500C12 7 15 4.500 20 4.500c0 4.700-3 7.200-8 7z" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>',
+  // 聊天室長按選單和截圖用的細線圖示，照 LINE 的樣子畫（杜杜龍 2026-12-29）。
+  "hg-copy": line('<rect x="8.2" y="8.2" width="12.8" height="12.8" rx="2.4"/><path d="M5 15.6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8.6a2 2 0 0 1 2 2"/>'),
+  "hg-recall": line('<path d="M3.8 4.5v5.2H9"/><path d="M4.3 9.7a8.3 8.3 0 1 1-.4 4.8"/>'),
+  "hg-reply": line('<path d="M8.5 7.8h3a9 9 0 0 1 9 9v2.4"/><path d="M2.8 7.8 8.7 4.2v7.2z" fill="currentColor"/>'),
+  "hg-share-dots": line('<circle cx="5.5" cy="12" r="2.6"/><circle cx="18.2" cy="5" r="2.6"/><circle cx="18.2" cy="19" r="2.6"/><path d="M7.8 10.7 15.9 6.3M7.8 13.3l8.1 4.4"/>'),
+  "hg-trash": line('<path d="M3 6.3h18M8.5 6V4.5A1.5 1.5 0 0 1 10 3h4a1.5 1.5 0 0 1 1.5 1.5V6M5 6.5l.8 12.7A2 2 0 0 0 7.8 21h8.4a2 2 0 0 0 2-1.8L19 6.5M10 10.5v6M14 10.5v6"/>'),
+  "hg-shot": line('<path d="M3 7.5V5.2A2.2 2.2 0 0 1 5.2 3h2.3M16.5 3h2.3A2.2 2.2 0 0 1 21 5.2v2.3M21 16.5v2.3a2.2 2.2 0 0 1-2.2 2.2h-2.3M7.5 21H5.2A2.2 2.2 0 0 1 3 18.8v-2.3"/><rect x="7.8" y="7.8" width="8.4" height="8.4" rx="1.4"/>'),
+  "hg-save-down": line('<path d="M12 3v11.5M7.3 10l4.7 4.7 4.7-4.7M3 15.5V21h18v-5.5"/>'),
+  "hg-pen": '<path d="M4 20l1.3-5L16.2 4.1a1.6 1.6 0 0 1 2.3 0l1.4 1.4a1.6 1.6 0 0 1 0 2.3L9 18.7z"/>',
   "hg-line": '<path d="M12 3C6.500 3 2 6.600 2 11.100c0 4 3.600 7.400 8.400 8 .300.100.800.200.900.500.100.300.100.600 0 .900l-.100.900c0 .300-.200 1 .900.500s5.800-3.400 7.900-5.800c1.500-1.600 2.200-3.200 2.200-5C22 6.600 17.500 3 12 3z"/>',
 };
 /** 第一包就要有的圖示：分頁列、上方工具列、共用元件自己用到的。越少越好。 */

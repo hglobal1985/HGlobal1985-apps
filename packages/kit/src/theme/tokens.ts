@@ -138,7 +138,7 @@ export const chatDark: ChatPaint = {
   pill: "rgba(255,255,255,0.14)",
 };
 /** 聊天裡固定的幾個顏色：送出鈕、長按選單、釘選記號、搜尋到的字、傳不出去的驚嘆號。 */
-export const chatMark = { /** 官方標誌自己的白底，每一款佈景都一樣。 */ logo: "#FFFFFF", send: "#3478F6", menu: "#2B2B2B", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
+export const chatMark = { /** 官方標誌自己的白底，每一款佈景都一樣。 */ logo: "#FFFFFF", send: "#3478F6", menu: "#2B2B2B", /** 長按選單的格線、小字。 */ menuLine: "rgba(255,255,255,0.09)", menuText: "#C9C9C9", /** 截圖：綠色大按鈕、「重設」、筆外面那一圈彩色。 */ shot: "#4CC764", reset: "#4270ED", ring: "conic-gradient(#E8577E, #F08A4B, #E9C645, #6CC04A, #3FB6A8, #5B8DEF, #A86BD1, #E8577E)", pin: "#4C7BF4", hit: "#FFF27A", now: "#FF9F1C", bad: "#FF334B", ok: "#06C755" } as const;
 
 /** 管理中心的底色固定一套，安靜好讀（樣品 admin.css）；按鈕、膠囊、開關、連結跟著佈景的主色換（theme.tsx 的 adminLook，杜杜龍 2026-12-27）。 */
 export const adminLight: Partial<Colors> = {

@@ -34,8 +34,8 @@ export type BubbleProps = {
   /** 正在搜尋的字；now＝目前停在這一則的第幾個。 */
   q: string;
   now: number;
-  /** 勾選模式：off＝沒有在勾、yes、no。 */
-  pick: "off" | "yes" | "no";
+  /** 勾選模式：off＝沒有在勾、yes、no；bare＝正在選截圖範圍，旁邊的分享圓鈕先收起來。 */
+  pick: "off" | "yes" | "no" | "bare";
   /** 剛跳過來的那一則閃一下。 */
   flash: boolean;
 };
@@ -79,10 +79,10 @@ export const Bubble = memo(function Bubble({ m, k, first, out, read, peer, color
   ) : (
     <Text style={{ color: ink, fontSize: size }}>{m.body}</Text>
   );
-  const picking = pick !== "off" && !m.recalled && !out;
+  const picking = (pick === "yes" || pick === "no") && !m.recalled && !out;
   return (
     <View
-      {...({ dataSet: { k }, onContextMenu: (e: { preventDefault: () => void }) => (e.preventDefault(), picking || menu()) } as object)}
+      {...({ dataSet: { k, shot: k }, onContextMenu: (e: { preventDefault: () => void }) => (e.preventDefault(), picking || menu()) } as object)}
       style={[{ flexDirection: mine ? "row-reverse" : "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: first ? 12 : 3 }, flash ? { backgroundColor: "rgba(0,0,0,0.12)" } : null, noSelect(desk) as object]}
     >
       {mine ? null : <View style={{ width: sz(38), flexShrink: 0, alignSelf: "flex-start" }}>{first ? <Face peer={peer} size={36} href={peer.id.startsWith("@") ? undefined : `/people/${peer.id}`} /> : null}</View>}
