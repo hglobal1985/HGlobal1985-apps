@@ -54,8 +54,8 @@ function Long({ text, ink, link, show }: { text: string; ink: string; link: stri
     </>
   );
 }
-type RowProps = Colors & { mine?: boolean; face?: ReactNode; /** 泡泡上面那一行：誰說的。 */ who?: ReactNode; at: string; onMenu?: (at: Anchor) => void; children: ReactNode };
-function Row({ mine, face, who, at, onMenu, colors, children }: RowProps) {
+type RowProps = Colors & { /** 截圖時認這一則用的名字。 */ shot: string; mine?: boolean; face?: ReactNode; /** 泡泡上面那一行：誰說的。 */ who?: ReactNode; at: string; onMenu?: (at: Anchor) => void; children: ReactNode };
+function Row({ shot, mine, face, who, at, onMenu, colors, children }: RowProps) {
   const { sz, big } = useTheme();
   const { desk } = useLayout();
   const box = useRef<HostInstance>(null);
@@ -63,7 +63,7 @@ function Row({ mine, face, who, at, onMenu, colors, children }: RowProps) {
   const calm = desk ? {} : { userSelect: "none", WebkitTouchCallout: "none" };
   return (
     <View
-      {...({ onContextMenu: menu ? (e: { preventDefault: () => void }) => (e.preventDefault(), menu()) : undefined } as object)}
+      {...({ dataSet: { shot }, onContextMenu: menu ? (e: { preventDefault: () => void }) => (e.preventDefault(), menu()) : undefined } as object)}
       style={[{ flexDirection: mine ? "row-reverse" : "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, paddingTop: 12 }, calm as object]}
     >
       {mine ? null : <View style={{ width: sz(42), flexShrink: 0, alignSelf: "flex-start" }}>{face}</View>}
@@ -86,10 +86,13 @@ function Row({ mine, face, who, at, onMenu, colors, children }: RowProps) {
 function Side({ children, color }: { children: string; color: string }) {
   return <Text style={{ color, fontSize: 11, lineHeight: 15, flexShrink: 0 }}>{children}</Text>;
 }
+/** 一題有問和答兩則，截圖時各算一則。 */
+export const shotKey = (id: string, part: "q" | "a"): string => `${id}:${part}`;
 /** 問題：自己的在右邊；別人的在左邊，頭像點了到他的個人頁。 */
-export function QuestionRow({ text, who, mine, at, colors, onMenu }: Colors & { text: string; who?: AskFace; mine: boolean; at: string; onMenu?: (at: Anchor) => void }) {
+export function QuestionRow({ id, text, who, mine, at, colors, onMenu }: Colors & { id: string; text: string; who?: AskFace; mine: boolean; at: string; onMenu?: (at: Anchor) => void }) {
   return (
     <Row
+      shot={shotKey(id, "q")}
       mine={mine}
       at={at}
       colors={colors}
@@ -101,8 +104,8 @@ export function QuestionRow({ text, who, mine, at, colors, onMenu }: Colors & { 
     </Row>
   );
 }
-/** AI 專屬的標籤：紅底白字，後面寫清楚不是本人。 */
-function AiTag({ name, colors, fixed }: Colors & { name: string; fixed?: boolean }) {
+/** AI 專屬的標籤：紅底白字，後面寫「不是本人」（杜杜龍 2026-12-29：只拿掉「模擬某某，」，這四個字要留）。 */
+function AiTag({ colors, fixed }: Colors & { fixed?: boolean }) {
   const { c } = useTheme();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
@@ -111,17 +114,17 @@ function AiTag({ name, colors, fixed }: Colors & { name: string; fixed?: boolean
           {fixed ? "固定回覆" : "AI 回答"}
         </Text>
       </View>
-      <Text style={{ color: colors.side, fontSize: 13, lineHeight: 18 }}>{fixed ? "不是 AI，也不是本人" : `模擬${name}，不是本人`}</Text>
+      <Text style={{ color: colors.side, fontSize: 13, lineHeight: 18 }}>{fixed ? "不是 AI，也不是本人" : "不是本人"}</Text>
     </View>
   );
 }
 type AiProps = Colors & { at: AskAt; face: AskFace | null };
-export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiProps & { row: AskRow; board: AskBoard; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
+export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu, bare }: AiProps & { /** 正在選截圖範圍：大頭照下面那一排按鈕先收起來。 */ bare?: boolean; row: AskRow; board: AskBoard; onAgain?: () => void; onMenu?: (at: Anchor) => void }) {
   const { sp } = useTheme();
   const reading = useReading(row.id);
   const add = board.tools?.addon && at.kind === "person" ? (row.bank?.add ?? "") : "";
   return (
-    <AiRow at={row.at} colors={colors} onMenu={onMenu} face={face} name={at.name} fixed={row.fixed} side={<SideKeys at={at} row={row} board={board} />}>
+    <AiRow shot={shotKey(row.id, "a")} at={row.at} colors={colors} onMenu={onMenu} face={face} fixed={row.fixed} side={bare ? null : <SideKeys at={at} row={row} board={board} />}>
       {row.state === "failed" ? (
         <View style={{ gap: sp(8), paddingHorizontal: 13, paddingVertical: 10 }}>
           <Text tone="danger">{row.why}</Text>
@@ -138,7 +141,7 @@ export function AnswerRow({ at, row, board, face, colors, onAgain, onMenu }: AiP
   );
 }
 /** AI 那一邊：大頭照在左、功能鈕直排在它下面；泡泡紅框貼著大頭照右邊，幾點放在下面。 */
-function AiRow({ face, name, fixed, at, onMenu, side, colors, children }: Colors & { face: AskFace | null; name: string; fixed?: boolean; at: string; onMenu?: (at: Anchor) => void; side?: ReactNode; children: ReactNode }) {
+function AiRow({ shot, face, fixed, at, onMenu, side, colors, children }: Colors & { shot: string; face: AskFace | null; fixed?: boolean; at: string; onMenu?: (at: Anchor) => void; side?: ReactNode; children: ReactNode }) {
   const { c, sp, sz } = useTheme();
   const { desk } = useLayout();
   const box = useRef<HostInstance>(null);
@@ -146,7 +149,7 @@ function AiRow({ face, name, fixed, at, onMenu, side, colors, children }: Colors
   const calm = desk ? {} : { userSelect: "none", WebkitTouchCallout: "none" };
   return (
     <View
-      {...({ onContextMenu: menu ? (e: { preventDefault: () => void }) => (e.preventDefault(), menu()) : undefined } as object)}
+      {...({ dataSet: { shot }, onContextMenu: menu ? (e: { preventDefault: () => void }) => (e.preventDefault(), menu()) : undefined } as object)}
       style={[{ flexDirection: "row", alignItems: "flex-start", gap: 6, paddingHorizontal: 10, paddingTop: 12 }, calm as object]}
     >
       <View style={{ width: sz(42), flexShrink: 0, gap: sp(8) }}>
@@ -154,7 +157,7 @@ function AiRow({ face, name, fixed, at, onMenu, side, colors, children }: Colors
         {side}
       </View>
       <View style={{ flex: 1, minWidth: 0, maxWidth: desk ? 560 : undefined, gap: 3 }}>
-        <AiTag name={name} colors={colors} fixed={fixed} />
+        <AiTag colors={colors} fixed={fixed} />
         <Pressable
           ref={box}
           onLongPress={menu}
@@ -170,11 +173,11 @@ function AiRow({ face, name, fixed, at, onMenu, side, colors, children }: Colors
   );
 }
 /** 正在回答。 */
-export function WaitRow({ at, face, colors, reads, since }: AiProps & { reads: number; since: number }) {
+export function WaitRow({ id, at, face, colors, reads, since }: AiProps & { id: string; reads: number; since: number }) {
   const { sp } = useTheme();
   const say = useWaitSay(at, reads, since);
   return (
-    <AiRow at={new Date(since).toISOString()} colors={colors} face={face} name={at.name}>
+    <AiRow at={new Date(since).toISOString()} colors={colors} face={face} shot={shotKey(id, "a")}>
       <View aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: sp(8), paddingHorizontal: 13, paddingVertical: 10 }}>
         <Spinner size={18} color={colors.theirsText} />
         <Text style={{ color: colors.theirsText, flexShrink: 1 }}>{say}</Text>

@@ -39,14 +39,14 @@ export function Tabbed({ row, colors, reading, children }: { row: AskRow; colors
           {tabs.map(([label, n], i) => (
             <Press
               key={label}
-              label={n === null ? label : `${label} ${n}`}
+              label={n === null ? label : `${label}（${n}）`}
               aria-pressed={tab === i}
               aria-disabled={n === 0}
               onPress={() => (n === 0 ? flashText("這一題沒有相關的原聲和課程", "plain") : setTab(i))}
               style={{ flex: 1, minHeight: sz(40), alignItems: "center", justifyContent: "center", backgroundColor: tab === i ? c.dangerFill : "transparent", opacity: n === 0 ? 0.4 : 1 }}
             >
               <Text bold={tab === i} lines={1} style={{ color: tab === i ? c.textOnAccent : colors.theirsText, fontSize: 15 }}>
-                {n === null ? label : `${label} ${n}`}
+                {n === null ? label : `${label}（${n}）`}
               </Text>
             </Press>
           ))}

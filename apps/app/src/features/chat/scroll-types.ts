@@ -19,4 +19,6 @@ export type ScrollerProps = {
   /** 有沒有離開最下面。 */
   onAway: (away: boolean) => void;
   label: string;
+  /** 疊在訊息上面、跟著一起捲的一層（選截圖範圍）。 */
+  over?: ReactNode;
 };

@@ -20,7 +20,7 @@ import { hideChat } from "./hide.ts";
 import { tellHome } from "./home-store.ts";
 import { useChatColors } from "./look.ts";
 import { isPic } from "./media.tsx";
-import type { MenuPick } from "./msg-menu.tsx";
+import { type MenuPick, shotPick } from "./menu-pick.ts";
 import { openUrl } from "./open-url.ts";
 import { dropOut, retry, sendText } from "./outbox.ts";
 import { chatSink } from "./sink.ts";
@@ -28,6 +28,9 @@ import { blanked, olderRoom, putHidden, putMsgs, reach, syncRoom } from "./room-
 import { Scroller } from "./scroll";
 import type { ScrollerHandle } from "./scroll-types.ts";
 import { Sealed } from "./sealed.tsx";
+import type { Shot as Range } from "./shot-core.ts";
+import { spanOf, tapped } from "./shot-core.ts";
+import { ShotLayer } from "./shot-layer";
 import { useRoom } from "./use-room.ts";
 
 const MsgMenu = lazyPart(() => import("./msg-menu"));
@@ -35,6 +38,7 @@ const FindBar = lazyPart(() => import("./find-bar"));
 const Plus = lazyPart(() => import("./plus"));
 const Forward = lazyPart(() => import("./forward"));
 const ShareBar = lazyPart(() => import("./share-bar"));
+const Shot = lazyPart(() => import("./shot"));
 const NO_FIND: FindState = { q: "", seqs: [], at: 0 };
 /** 沒網路又沒存過這一間：先不知道對方是誰，自己還沒傳出去的照樣看得到。 */
 const NOBODY: ChatPeer = { id: "", name: "", avatar: null, code: null, rankName: null, badge: null, center: null, registered: true };
@@ -54,6 +58,8 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   const [flash, setFlash] = useState(0);
   const [plus, setPlus] = useState(false);
   const sink = useMemo(() => chatSink({ conv, sec }), [conv, sec]);
+  /** 正在選截圖範圍；undefined＝沒有在截圖。 */
+  const [shot, setShot] = useState<Range | undefined>(undefined);
   const [picked, setPicked] = useState<number[] | null>(null);
   const [send, setSend] = useState<number[] | null>(null);
   const [big, setBig] = useState<number | null>(null);
@@ -141,21 +147,27 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
         if (m.recalled) return;
         const hq = sec || m.bc !== undefined;
         const picks: MenuPick[] = [
-          { key: "copy", label: "複製", icon: "copy-outline", why: m.kind === "text" ? undefined : "照片、影片、檔案不能複製文字", act: () => void copyText(m.body) },
+          { key: "copy", label: "複製", icon: "hg-copy", why: m.kind === "text" ? undefined : "照片、影片、檔案不能複製文字", act: () => void copyText(m.body) },
           hq && m.mine && m.bc
-            ? { key: "erase", label: "收回廣播訊息", icon: "arrow-undo-outline", act: () => void eraseBc(m.bc!) }
-            : { key: "recall", label: "收回", icon: "arrow-undo-outline", why: m.mine ? undefined : "只能收回自己傳的訊息", act: () => void recall(m) },
+            ? { key: "erase", label: "收回廣播", icon: "hg-recall", act: () => void eraseBc(m.bc!) }
+            : { key: "recall", label: "收回", icon: "hg-recall", why: m.mine ? undefined : "只能收回自己傳的訊息", act: () => void recall(m) },
           {
             key: "reply",
             label: "回覆",
-            icon: "chatbox-ellipses-outline",
+            icon: "hg-reply",
             why: gone ? "他已經刪除帳號，不能再回覆" : undefined,
             act: () => {
               setReply(quoteOf(m, names));
               input.current?.focus();
             },
           },
-          { key: "share", label: "分享", icon: "arrow-redo-outline", why: m.file?.gone ? "這個檔案已經刪除了" : undefined, act: () => setPicked([m.seq]) },
+          { key: "share", label: "分享", icon: "hg-share-dots", why: m.file?.gone ? "這個檔案已經刪除了" : undefined, act: () => setPicked([m.seq]) },
+          shotPick(() => {
+            const k = m.mine && m.cid ? m.cid : `s${m.seq}`;
+            setPlus(false);
+            setFind(null);
+            setShot({ a: k, b: k });
+          }),
         ];
         setMenu({ at: spot, picks });
       },
@@ -181,11 +193,16 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   const nth = find && hit !== undefined ? find.at - find.seqs.indexOf(hit) : -1;
   const pics = big === null ? [] : room.items.filter((m) => isPic(m) || m.seq === big);
   const last = room.items.at(-1);
+  const keys = useMemo(() => lines.flatMap((l) => (l.t === "msg" ? [l.key] : [])), [lines]);
+  const span = spanOf(keys, shot ?? null);
+  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined) };
 
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
       <Backdrop />
-      {find ? (
+      {shot !== undefined ? (
+        <Shot part="top" {...shots} />
+      ) : find ? (
         <FindBar conv={conv} sec={sec} find={find} onFind={setFind} onJump={(seq) => void jump(seq, false)} part="top" />
       ) : (
         <TopBar
@@ -217,7 +234,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
         </View>
       ) : (
         <View style={{ flex: 1, minHeight: 0 }}>
-          <Scroller ref={box} turn={room.turn} start={room.newFrom && !target ? "new" : null} onTop={() => void olderRoom(store)} onAway={setAway} label={`和${peerName}的對話`}>
+          <Scroller ref={box} turn={room.turn} start={room.newFrom && !target ? "new" : null} onTop={() => void olderRoom(store)} onAway={setAway} label={`和${peerName}的對話`} over={shot === undefined ? null : <ShotLayer ends={span ? [keys[span[0]]!, keys[span[1]]!] : null} onTap={(k) => setShot(tapped(keys, shot, k))} />}>
             {lines.map((l) =>
               l.t === "day" ? (
                 <View key={l.key} {...({ dataSet: { k: l.key } } as object)}>
@@ -226,11 +243,11 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
               ) : l.t === "new" ? (
                 <NewLine key="new" colors={colors} />
               ) : (
-                <Bubble key={l.key} k={l.key} m={l.m} first={l.first} out={l.out} read={l.m.mine && l.m.seq > 0 && l.m.seq <= read} peer={info?.peer ?? NOBODY} colors={colors} acts={acts} q={q && countWord(l.m.body, q) ? q : ""} now={l.m.seq === hit ? nth : -1} pick={picked ? (picked.includes(l.m.seq) ? "yes" : "no") : "off"} flash={flash === l.m.seq && flash > 0} />
+                <Bubble key={l.key} k={l.key} m={l.m} first={l.first} out={l.out} read={l.m.mine && l.m.seq > 0 && l.m.seq <= read} peer={info?.peer ?? NOBODY} colors={colors} acts={acts} q={q && countWord(l.m.body, q) ? q : ""} now={l.m.seq === hit ? nth : -1} pick={shot !== undefined ? "bare" : picked ? (picked.includes(l.m.seq) ? "yes" : "no") : "off"} flash={flash === l.m.seq && flash > 0} />
               ),
             )}
           </Scroller>
-          {away ? (
+          {away && shot === undefined ? (
             <Press label="到最新的訊息" onPress={() => box.current?.toEnd()} style={{ position: "absolute", right: 12, bottom: 12, minHeight: 44, maxWidth: "80%", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 22, paddingHorizontal: 12, backgroundColor: c.surface, boxShadow: shadow.float }}>
               {last && !last.mine && last.seq > (info?.read ?? 0) - 1 && room.newFrom && last.seq >= room.newFrom ? (
                 <Text variant="caption" lines={1} style={{ flexShrink: 1 }}>
@@ -242,7 +259,9 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
           ) : null}
         </View>
       )}
-      {picked ? (
+      {shot !== undefined ? (
+        <Shot part="bottom" {...shots} />
+      ) : picked ? (
         <ShareBar msgs={room.items.filter((m) => picked.includes(m.seq))} onClose={() => setPicked(null)} onInside={() => setSend(picked)} />
       ) : find ? (
         <FindBar conv={conv} sec={sec} find={find} onFind={setFind} onJump={(seq) => void jump(seq, false)} part="bottom" />
