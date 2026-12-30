@@ -61,14 +61,16 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
   // 播放器載好才開始聽；它自己的程式可能晚一點才好，隔一下再說一次。
   const listen = () => [0, 600, 1800].forEach((ms) => setTimeout(() => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "studio", channel: "widget" }), HOST), ms));
   const q = new URLSearchParams({ enablejsapi: "1", playsinline: "1", rel: "0", start: String(Math.floor(at)), origin: location.origin, ...(still ? { controls: "0", mute: "1", autoplay: "1", disablekb: "1" } : {}) });
-  return <iframe ref={box} onLoad={listen} title="影片預覽" src={`${HOST}/embed/${media.ref}?${q}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 14, display: "block", pointerEvents: still ? "none" : undefined }} />;
+  return <iframe ref={box} onLoad={listen} title="影片預覽" src={`${HOST}/embed/${media.ref}?${q}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", ...(still ? FIT : {}), aspectRatio: "16 / 9", border: 0, borderRadius: 14, display: "block", pointerEvents: still ? "none" : undefined }} />;
 }
 
+/** 放大影格的面板下面還有尺和按鈕：平板、電腦上影片不要高到把按鈕擠出去。 */
+const FIT = { maxWidth: "calc(36vh * 16 / 9)", margin: "0 auto" };
 function Shot({ media, at, handle, onTime }: Inner) {
   const { c } = useTheme();
   const [sec, setSec] = useState(at);
   useImperativeHandle(handle, () => ({ seek: (v) => (setSec(v), onTime?.(v)), play: () => undefined, pause: () => undefined }));
-  return <img alt="影片的這一秒" src={peekUrl(media.id, sec)} style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "contain", borderRadius: 14, background: c.ink, display: "block" }} />;
+  return <img alt="影片的這一秒" src={peekUrl(media.id, sec)} style={{ width: "100%", ...FIT, aspectRatio: "16 / 9", objectFit: "contain", borderRadius: 14, background: c.ink, display: "block" }} />;
 }
 function Sound({ media, at, onTime, onLong, handle }: Inner) {
   const box = useRef<HTMLAudioElement>(null);

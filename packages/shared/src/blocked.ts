@@ -20,7 +20,7 @@ const SELF: Blocked = { title: "你現在是用別人的身分在看", steps: ["
 const RANK: Blocked = { steps: ["到「基本資料」看你的獎銜", "已經晉升的話，按獎銜送出更新", "審核通過就能用"], act: { label: "看我的獎銜", href: "/me/settings/profile" } };
 
 const WAYS: Record<string, Blocked> = {
-  needs_setup: { title: "還差一步：填好你的基本資料", steps: ["按「去填寫」，把空的格子填好", "按最下面的「完成」", "會自動回到這一頁，再按一次就可以"], act: { label: "去填寫", href: "/me/join", back: true } },
+  needs_setup: { title: "還差一步：填好你的基本資料", steps: ["按「去填寫」，把空的格子填好", "按最下面的「完成」", "回到這一頁再按一次"], act: { label: "去填寫", href: "/me/join", back: true } },
   forbidden: RIGHTS,
   not_editable: RIGHTS,
   no_sender: RIGHTS,

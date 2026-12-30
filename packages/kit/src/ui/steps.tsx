@@ -1,6 +1,6 @@
 /**
  * 三步以內的「怎麼做」（杜杜龍 2026-12-30）：號碼在上、字在下，橫的排一列；字放很大時改成一步一列。
- * `<Steps list={["登入", "填獎銜", "審核通過就能看"]} />`；dark＝放在深色的底上（封面的遮罩）。
+ * `<Steps list={["登入", "填獎銜", "審核通過就能看"]} />`；dark＝放在深色的底上（封面的遮罩），那裡高度固定，最多兩行。
  */
 import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
@@ -18,7 +18,7 @@ export function Steps({ list, dark }: { list: readonly string[]; dark?: boolean 
               {i + 1}
             </Text>
           </View>
-          <Text variant="caption" bold center={!big} lines={2} style={{ color: ink, flexShrink: 1 }}>
+          <Text variant="caption" bold center={!big} lines={dark ? 2 : undefined} style={{ color: ink, flexShrink: 1 }}>
             {x}
           </Text>
         </View>

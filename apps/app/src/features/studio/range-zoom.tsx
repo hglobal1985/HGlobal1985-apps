@@ -76,7 +76,7 @@ function Body({ media, from, to, long: known, onPick }: Props) {
       <View style={{ flexDirection: "row", gap: sp(8) }}>
         {[-1, -0.1, 0.1, 1].map((n) => (
           <View key={n} style={{ flex: 1 }}>
-            <Button fullWidth size="small" variant="secondary" label={`${n > 0 ? "＋" : "−"}${Math.abs(n)} 秒`} onPress={() => go(sec + n)} />
+            <Button fullWidth size="small" variant="secondary" label={`${n > 0 ? "+" : "−"}${Math.abs(n)} 秒`} onPress={() => go(sec + n)} />
           </View>
         ))}
       </View>
