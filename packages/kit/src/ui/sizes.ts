@@ -5,6 +5,6 @@ export const RING = { size: 60, stroke: 5, gap: 2, badge: 22 } as const;
 /** 收合卡片（fold-card.tsx）標題那一列的高度、圖示大小。 */
 export const FOLD = { height: 64, icon: 24 } as const;
 /** 一列最右邊那顆按鈕：左右的空白各往外推多少（row-end.tsx、先畫的那一份 stage/view/real/css.ts）。 */
-export const TAIL = { left: 10, right: 8 } as const;
+export const TAIL = { left: 10, right: 14 } as const;
 /** 列表每一列標題下面的小字（上台的人、分鐘數）：比一般小字再小一點，獎銜和傳統職業才寫得完（杜杜龍 2026-12-30）。 */
 export const ROW_NOTE = { fontSize: 12.5, lineHeight: 17 } as const;

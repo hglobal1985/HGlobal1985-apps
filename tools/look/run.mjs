@@ -6,7 +6,7 @@
  *   … --as partner                   用哪個身分（預設前台用 partner、後台用 super；guest＝沒登入）
  *   … --set front|admin|all          看哪一批（預設 all）　--full 整頁長圖　--simple 簡單畫面　--font 1.5 字放大　--dark 深色
  *   … /home /course/c-night          只看這幾頁
- *   … "/studio/c-night?lesson=l-n1>>人"  打開以後再照順序按幾下（按鈕上的字或名稱，沒有完全一樣的就找包含它的；「長按」＝長按最後一則訊息），看面板、分頁裡面
+ *   … "/studio/c-night?lesson=l-n1>>人"  打開以後再照順序按幾下（按鈕上的字或名稱，沒有完全一樣的就找包含它的；「長按」＝長按正在放大看的圖、或最後一則訊息），看面板、分頁裡面
  *   … outsider@/course/c-hg          這一頁換一個身分看
  *   … --base https://… --who 檔.json  看雲端的站（演練站、上線後）；檔案＝{ 身分: { token } }，放在程式庫外面
  * 找得到的毛病：打不開、程式出錯、一直轉圈、東西超出畫面、字被切掉、按鈕太小或沒有名字、被底部分頁擋住、出現奇怪的字。
@@ -74,9 +74,11 @@ async function look(full, i) {
   await wait(700);
   if (path !== "/no-such-page" && (await page.evaluate(() => document.body.innerText.includes("找不到這一頁")).catch(() => false))) bad.push("找不到這一頁");
   for (const t of taps) {
-    // 「長按」＝在最後一則訊息上長按（電腦是右鍵），看訊息選單和截圖
+    // 「長按」＝在正在放大看的圖、或最後一則訊息上長按（電腦是右鍵），看功能表和截圖
     if (t === "長按") {
-      await page.locator("[data-shot]").locator("visible=true").last().click({ button: "right", timeout: 4000 }).catch(() => bad.push("沒有訊息可以長按"));
+      const zoomed = page.locator('[aria-label="放大看圖"] div[style*="zoom-in"]');
+      const on = (await zoomed.count()) ? zoomed.last() : page.locator("[data-shot]").locator("visible=true").last();
+      await on.click({ button: "right", timeout: 4000 }).catch(() => bad.push("沒有東西可以長按"));
       await wait(800);
       continue;
     }
