@@ -466,6 +466,13 @@ test("繼承系列卡的設定：打勾的照系列、取消打勾回到自己�
   await s.put(at, { change: { host: { unit: "u3" } } });
   assert.equal(w.one("SELECT COUNT(*) n FROM course_hosts WHERE course_id = 'c-new'").n, 0);
   assert.equal((await undo(s, off.body.undo.id)).status, 200);
+  // 內容種類把這種身分擋掉了：系列卡上自己按開的還是整份都開；總表把系列關掉就一起關。
+  const { cleanAudience, audienceAllows, pointBand } = await import("../src/shared.ts");
+  const c = { id: "x", head: "courses", series: "s-new", brands: [], topics: ["biz"], follows: true } as never;
+  const shut = cleanAudience({ guest: { topics: { biz: false }, bands: { "series:s-new": true } } });
+  const wide = pointBand(shut, "series:s-new", { guest: "show" });
+  assert.deepEqual([shut, wide, { ...wide, guest: { ...wide.guest, bands: { "series:s-new": false } } }].map((a) => audienceAllows("guest", c, null, a)), [false, true, false]);
+  assert.equal(audienceAllows("guest", { ...(c as object), follows: false } as never, null, wide), false, "沒有繼承的不受影響");
   assert.equal(w.one("SELECT inherit FROM courses WHERE id = 'c-rank'").inherit, 1);
   await see("consumer"); // 會員先看到一分鐘內的舊目錄，下一次就是新的
   assert.equal((await see("consumer")).open, true, "打勾繼承以後，單獨不給看的那一筆先不算");

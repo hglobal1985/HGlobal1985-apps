@@ -32,7 +32,7 @@ export type AudienceRule = {
   bands: Record<string, boolean>;
   /** 內容種類（topics.ts 的分色：公益、品牌產品、培訓事業…）→ false＝看不到。沒寫過＝看得到。 */
   topics: Record<string, boolean>;
-  /** 額外可看：`course:編號`、`block:編號`、`lesson:編號`。 */
+  /** 額外可看：`course:編號`、`block:編號`、`lesson:編號`；`series:編號`＝在系列卡上按開的，只管繼承它的清單。 */
   extra: string[];
   /** 排除（最優先）。 */
   deny: string[];
@@ -149,6 +149,9 @@ export function audienceAllows(kind: WatchKind, c: GateCourse, l: GateLesson | n
   const keys = [...(c.follows ? [] : [`course:${c.id}`]), ...(l?.blockId ? [`block:${l.blockId}`] : []), ...(l ? [`lesson:${l.id}`] : [])];
   if (keys.some((k) => r.deny.includes(k))) return false;
   if (keys.some((k) => r.extra.includes(k))) return true;
+  // 系列卡自己按開的（pointBand）：繼承它的清單整份跟著開，不再被那一區、內容種類擋掉；總表把系列關掉就一起關。
+  const series = c.follows && c.series ? `series:${c.series}` : null;
+  if (series && r.bands[series] && r.extra.includes(series)) return true;
   if (!r.heads[c.head]) return false;
   if ([...c.topics, ...(l?.topics ?? [])].some((t) => r.topics[t] === false)) return false;
   const bands = bandsOf(c, l);
@@ -183,9 +186,9 @@ export function kindStates(c: GateCourse, a: Audience): Record<WatchKind, KindSt
   const usual = pointKinds(a, [key], { partner: "plain", consumer: "plain", outsider: "plain", guest: "plain" });
   return Object.fromEntries(WATCH_KINDS.map((k) => [k, { on: audienceAllows(k, c, null, a), own: a[k].extra.includes(key) || a[k].deny.includes(key), plain: audienceAllows(k, c, null, usual) }])) as Record<WatchKind, KindState>;
 }
-/** 一張系列卡的四種身分：沒設過的只有事業經營者看得到。改的時候寫進 bands。 */
+/** 一張系列卡的四種身分：沒設過的只有事業經營者看得到。改的時候寫進 bands；打開的同時記進 extra，底下繼承的清單才會真的都開。 */
 export const bandStates = (key: string, a: Audience): Record<WatchKind, KindState> => Object.fromEntries(WATCH_KINDS.map((k) => [k, ((on) => ({ on, own: false, plain: on }))(a[k].bands[key] ?? k === "partner")])) as Record<WatchKind, KindState>;
-export const pointBand = (a: Audience, key: string, pick: KindPick): Audience => Object.fromEntries(WATCH_KINDS.map((k) => [k, pick[k] === "show" || pick[k] === "hide" ? { ...a[k], bands: { ...a[k].bands, [key]: pick[k] === "show" } } : a[k]])) as Audience;
+export const pointBand = (a: Audience, key: string, pick: KindPick): Audience => Object.fromEntries(WATCH_KINDS.map((k) => [k, pick[k] === "show" || pick[k] === "hide" ? { ...a[k], bands: { ...a[k].bands, [key]: pick[k] === "show" }, extra: [...a[k].extra.filter((x) => x !== key), ...(pick[k] === "show" ? [key] : [])] } : a[k]])) as Audience;
 /** 這兩種範圍沒登入也打得開；其他的都要先登入，「公開免登入」開著也沒有用。 */
 export const scopeNoLogin = (scope: ViewScope): boolean => scope === "all" || scope === "link_guest";
 /**
