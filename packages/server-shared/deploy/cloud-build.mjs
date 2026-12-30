@@ -25,7 +25,8 @@ import { die, sh } from "./guard.mjs";
 /** 和每晚總檢查（.github/workflows/checks.yml）用同一版。 */
 const PLAYWRIGHT = "playwright@1.63.0";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const SIZES = ["phone", "pad", "desk"];
+/** 看哪幾種大小：HG_SIZES 沒寫就三種都看。 */
+const SIZES = (process.env.HG_SIZES || "phone pad desk").split(" ").filter(Boolean);
 
 /** 給部署指令用的環境：拿掉會改名字的變數；標明是全新取出的程式（guard.mjs 的 DEPLOY_CI）。 */
 export function deployEnv(env, modules) {
