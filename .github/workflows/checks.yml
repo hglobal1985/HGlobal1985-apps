@@ -6,7 +6,7 @@ name: 每晚總檢查
 on:
   schedule:
     - cron: "37 18 * * *" # 台灣時間凌晨 2:37
-  # 手動跑時寫了「看哪幾頁」，就只看那幾頁的畫面（示範資料），圖放在這一次的附件「畫面」裡，一天後自動刪掉。
+  # 手動跑時寫了「看哪幾頁」，就只看那幾頁的畫面（示範資料），圖印在紀錄裡。
   workflow_dispatch:
     inputs:
       pages:
@@ -46,12 +46,11 @@ jobs:
           for i in $(seq 100); do curl -sf http://localhost:8802/api/v3/version > /dev/null && break; sleep 0.5; done
           read -ra list <<< "$PAGES"
           NODE_PATH="$(npm root -g)" node --no-warnings tools/look/run.mjs --out "$RUNNER_TEMP/look" --size "$SIZE" "${list[@]}"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: 畫面
-          path: ${{ runner.temp }}/look
-          retention-days: 1
+      - name: 把畫面印在紀錄裡（和 cloud-build.mjs 的 look 一樣，開發的地方讀紀錄就拿得到圖）
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/look"
+          for f in [0-9]*.png; do base64 -w 4000 "$f" | sed "s/^/畫面 ${f%.png} /"; done
   fresh:
     if: inputs.pages == ''
     runs-on: ubuntu-latest
