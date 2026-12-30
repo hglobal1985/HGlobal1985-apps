@@ -139,7 +139,7 @@ async function main() {
     const cli = join(modules, "playwright/cli.js");
     go(process.execPath, [cli, "install", "chromium"], env);
     env = browserParts(env, cli);
-    Object.assign(process.env, { LD_LIBRARY_PATH: env.LD_LIBRARY_PATH, FONTCONFIG_FILE: env.FONTCONFIG_FILE });
+    Object.assign(process.env, env); // 下面自己開瀏覽器也要找得到
     const b = await createRequire(join(modules, "x.js"))("playwright").chromium.launch();
     console.log(`✓ 瀏覽器 ${b.version()}`);
     await b.close();
