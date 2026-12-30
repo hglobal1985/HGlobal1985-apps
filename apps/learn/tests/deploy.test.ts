@@ -77,11 +77,13 @@ test("文件教的指令（部署、緊急換回上一版、還原）都會經�
 });
 
 test("請 Cloudflare 自己部署：不可以讓它把每一支程式都改成同一個名字；要做什麼不認得就停", async () => {
-  type Build = { deployEnv(env: Record<string, string>, modules: string): Record<string, string>; jobOf(env: Record<string, string>): string };
-  const { deployEnv, jobOf } = (await tool("../../../packages/server-shared/deploy/cloud-build.mjs")) as Build;
+  type Build = { deployEnv(env: Record<string, string>, modules: string): Record<string, string>; jobOf(env: Record<string, string>): string; partsOf(said: string): string[] };
+  const { deployEnv, jobOf, partsOf } = (await tool("../../../packages/server-shared/deploy/cloud-build.mjs")) as Build;
   const env = { WRANGLER_CI_OVERRIDE_NAME: "learn-deploy", WRANGLER_CI_MATCH_TAG: "x", PATH: "/bin" };
   assert.deepEqual(deployEnv(env, "/global"), { PATH: "/bin", DEPLOY_CI: "1", NODE_PATH: "/global" });
   assert.equal(env.WRANGLER_CI_OVERRIDE_NAME, "learn-deploy", "不改到原本的");
   assert.equal(jobOf({}), "check", "沒寫就只看，不部署");
   assert.throws(() => jobOf({ HG_BUILD: "Learn" }), /不認得/);
+  assert.deepEqual(partsOf('sudo -- sh -c "apt-get update&& apt-get install -y --no-install-recommends libnss3 fonts-wqy-zenhei"'), ["libnss3", "fonts-wqy-zenhei"]);
+  assert.throws(() => partsOf("Error"), /看不懂/);
 });

@@ -11,9 +11,10 @@
  *
  * 踩過的坑：Cloudflare 會用 WRANGLER_CI_OVERRIDE_NAME 把每一次上傳都改成「連著 GitHub 的那一支」的名字。
  * 這裡一次要換好幾支，每一支的名字以自己的設定檔為準，所以要先拿掉。
+ * 建置機器沒有管理員權限，瀏覽器要用的系統元件不能直接裝：從 Ubuntu 官方下載，解開放在自己的資料夾（browserParts）。
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,6 +44,31 @@ const go = (cmd, args, env) => {
   const { status } = spawnSync(cmd, args, { cwd: ROOT, stdio: "inherit", env });
   if (status !== 0) process.exit(status ?? 1);
 };
+
+/** Playwright 說它要哪些系統元件：「… apt-get install -y --no-install-recommends a b c」→ [a, b, c]。 */
+export function partsOf(said) {
+  const list = /apt-get install -y --no-install-recommends ([^"\n]+)/.exec(said)?.[1].trim().split(/\s+/) ?? [];
+  if (!list.length) throw new Error(`看不懂 Playwright 要哪些系統元件：${said.slice(0, 300)}`);
+  return list;
+}
+/** 把瀏覽器要用的系統元件放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
+function browserParts(env, cli) {
+  const at = mkdtempSync(join(tmpdir(), "parts-"));
+  for (const d of ["lists/partial", "debs/partial", "root"]) mkdirSync(join(at, d), { recursive: true });
+  const apt = ["-q", "-o", `Dir::State::lists=${at}/lists`, "-o", `Dir::Cache::archives=${at}/debs`, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=", "-o", "Debug::NoLocking=1"];
+  const parts = partsOf(execFileSync(process.execPath, [cli, "install-deps", "--dry-run", "chromium"], { encoding: "utf8", env }));
+  go("apt-get", [...apt, "update"], env);
+  go("apt-get", [...apt, "install", "-y", "--no-install-recommends", "--download-only", ...parts], env);
+  const root = join(at, "root");
+  const debs = readdirSync(join(at, "debs")).filter((f) => f.endsWith(".deb"));
+  for (const f of debs) go("dpkg", ["-x", join(at, "debs", f), root], env);
+  console.log(`✓ 瀏覽器要用的系統元件 ${debs.length} 個`);
+  const libs = ["usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu"].map((d) => join(root, d));
+  // 中文字型也在裡面：畫面檢查要看得到真的字。
+  const fonts = join(at, "fonts.conf");
+  writeFileSync(fonts, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts</dir><dir>${root}/usr/share/fonts</dir><cachedir>${at}/font-cache</cachedir></fontconfig>`);
+  return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(":"), FONTCONFIG_FILE: fonts };
+}
 
 /** 只問、不改：部署會用到的每一種東西，這把金鑰看不看得到。 */
 async function permissions(env) {
@@ -96,14 +122,17 @@ async function main() {
   if (process.env.WORKERS_CI !== "1") die("這支程式只在 Cloudflare 的建置機器上跑。平常請直接用 npm run deploy。");
   const job = jobOf(process.env);
   const modules = execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
-  const env = deployEnv(process.env, modules);
+  let env = deployEnv(process.env, modules);
   console.log(`要做：${job}；提交 ${sh("git rev-parse HEAD").slice(0, 7)}；Node ${process.version}`);
   if (!env.CLOUDFLARE_API_TOKEN) die("建置機器上沒有 Cloudflare 金鑰。");
   await permissions(env);
   // 會員中心的部署不用瀏覽器。
   if (job !== "id") {
     go("npm", ["install", "-g", "--no-audit", "--no-fund", PLAYWRIGHT], env);
-    go(process.execPath, [join(modules, "playwright/cli.js"), "install", "--with-deps", "chromium"], env);
+    const cli = join(modules, "playwright/cli.js");
+    go(process.execPath, [cli, "install", "chromium"], env);
+    env = browserParts(env, cli);
+    Object.assign(process.env, { LD_LIBRARY_PATH: env.LD_LIBRARY_PATH, FONTCONFIG_FILE: env.FONTCONFIG_FILE });
     const b = await createRequire(join(modules, "x.js"))("playwright").chromium.launch();
     console.log(`✓ 瀏覽器 ${b.version()}`);
     await b.close();
