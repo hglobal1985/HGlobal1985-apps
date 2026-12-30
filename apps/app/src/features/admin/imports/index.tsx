@@ -1,8 +1,8 @@
 /** 匯入：全站每一份播放清單、雲端資料夾、網頁檔案，自動加進哪張卡、上次的結果。 */
 import { useState } from "react";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useLayout } from "@kit/theme";
-import { Button, CardGrid, EmptyState, ErrorView, Field, flashText, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
+import { Button, CardGrid, EmptyState, ErrorView, Field, flashFail, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
 import { SYNC_KINDS, type SyncKind, type SyncRow } from "@shared/imports.ts";
 import { norm } from "@shared/text.ts";
 import { SyncCard } from "../../studio/imports/sync-card.tsx";
@@ -28,7 +28,7 @@ export default function Imports() {
     const ids = all.map((x) => x.id).filter((x) => x !== id);
     ids.splice(ids.indexOf(other.id) + (by > 0 ? 1 : 0), 0, id);
     const at = new Map(ids.map((x, i) => [x, i]));
-    void mutate<{ items: SyncRow[] }>(PATH, (d) => ({ items: [...d.items].sort((a, b) => at.get(a.id)! - at.get(b.id)!) }), () => api("PUT", `${PATH}/order`, { ids })).catch((e) => flashText(errorText(e), "bad"));
+    void mutate<{ items: SyncRow[] }>(PATH, (d) => ({ items: [...d.items].sort((a, b) => at.get(a.id)! - at.get(b.id)!) }), () => api("PUT", `${PATH}/order`, { ids })).catch(flashFail);
   };
   const plus = <Button fullWidth={!large} icon="ph-plus-bold" label="新增匯入" onPress={() => setAdd(true)} />;
   const tabs = [{ key: "all" as Tab, label: "全部", n: all.length }, { key: "bad" as Tab, label: "讀不到", n: bad.length }, ...(Object.keys(SYNC_KINDS) as SyncKind[]).map((k) => ({ key: k as Tab, label: SYNC_KINDS[k].label, n: all.filter((x) => x.kind === k).length }))].filter((t) => t.key === "all" || t.n);

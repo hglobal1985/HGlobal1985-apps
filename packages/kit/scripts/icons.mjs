@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ISHARE = fs.readFileSync(path.join(KIT, "assets/ishare.png")).toString("base64");
 const line = (d) => `<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
 /** 自己畫的圖示（24×24）。 */
 const OWN = {
@@ -25,6 +26,8 @@ const OWN = {
   "hg-pen": '<path d="M4 20l1.3-5L16.2 4.1a1.6 1.6 0 0 1 2.3 0l1.4 1.4a1.6 1.6 0 0 1 0 2.3L9 18.7z"/>',
   "hg-line": '<path d="M12 3C6.500 3 2 6.600 2 11.100c0 4 3.600 7.400 8.400 8 .300.100.800.200.900.500.100.300.100.600 0 .900l-.100.900c0 .300-.200 1 .900.500s5.800-3.400 7.900-5.800c1.500-1.600 2.200-3.200 2.200-5C22 6.600 17.500 3 12 3z"/>',
 };
+/** 官方的彩色標誌（和會員中心 apps/id/src/members/icons.ts 的 amway_ishare 同一張，杜杜龍給的）：不跟著文字變色，底是白的。 */
+OWN["hg-ishare"] = `<rect width="24" height="24" rx="5" fill="#fff"/><image x="1" y="1" width="22" height="22" href="data:image/png;base64,${ISHARE}"/>`;
 /** 第一包就要有的圖示：分頁列、上方工具列、共用元件自己用到的。越少越好。 */
 const CORE = [
   "home", "search", "play-circle", "chatbubble-ellipses", "person-circle",

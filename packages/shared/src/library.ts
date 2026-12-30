@@ -4,7 +4,7 @@
  */
 import type { Pic } from "./content.ts";
 import type { CourseHead, KindTo, ViewScope } from "./gate.ts";
-import type { MemberKind } from "./member.ts";
+import type { WatchKind } from "./member.ts";
 
 export const LIB_KINDS = [
   { key: "course", label: "課程" },
@@ -80,15 +80,15 @@ export type LibLook = {
   /** 影片自己的關鍵字。 */
   words: LibTag[];
   shorts: number;
-  /** 換系列、換專區／三種身分、關鍵字，只有超級管理員可以。 */
+  /** 換系列、換專區／四種身分、關鍵字，只有超級管理員可以。 */
   owner: boolean;
 };
 
-/** 三種身分：一定給看、不給看、照平常的規則。 */
+/** 四種身分：一定給看、不給看、照平常的規則。 */
 export type LibShow = KindTo;
 export type LibDo =
   | { do: "who"; scope?: ViewScope; minRank?: string; presidentOk?: boolean }
-  | { do: "kinds"; kinds: Partial<Record<MemberKind, LibShow>> }
+  | { do: "kinds"; kinds: Partial<Record<WatchKind, LibShow>> }
   | { do: "tags"; add: string[]; drop: string[] }
   | { do: "words"; add: string[]; drop: string[] }
   | { do: "short"; short: boolean | null }

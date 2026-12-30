@@ -1,9 +1,9 @@
 /** 這一堂的幫手：審核報名、或上傳和編輯教材。課程結束自動收回。改了馬上生效，不用按「發布」。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Button, Check, Field, flashText, SheetRow, SheetScroll, shareLink, undoBar, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, Button, Check, Field, flashFail, shareLink, SheetRow, SheetScroll, undoBar, useSheetDismiss } from "@kit/ui";
 import type { HelperRow } from "@shared/studio-api.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { Group, Hint } from "./parts.tsx";
@@ -22,7 +22,7 @@ export function Helpers({ id }: { id: string }) {
       undoBar(r.undo, reload);
       await reload();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (
@@ -102,7 +102,7 @@ function Invite({ id, onClose }: { id: string; onClose: () => void }) {
             const r = await api<{ path: string }>("POST", `/courses/${id}/helper-invites`, w);
             await shareLink({ title: `請你當《${title}》的幫手`, url: r.path });
           } catch (e) {
-            flashText(errorText(e), "bad");
+            flashFail(e);
           }
         }}
       />

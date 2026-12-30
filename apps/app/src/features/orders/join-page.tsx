@@ -6,10 +6,10 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { Cover, PageHead, dayRange, useDayTag, useHeadRatio } from "@kit/content";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, Field, flashText, Icon, type IconName, Pill, Screen, SkeletonRows, Text, today, undoBar } from "@kit/ui";
+import { Button, Card, ErrorView, Field, flashFail, flashText, Icon, type IconName, Pill, Screen, SkeletonRows, Text, today, undoBar } from "@kit/ui";
 import { useSession } from "@kit/session";
 import type { CourseCard } from "@shared/content.ts";
 import { priceText } from "@shared/text.ts";
@@ -50,7 +50,7 @@ export default function JoinPage() {
       else flashText("已經報名了");
       if (r.order.state === "ok") go(x.path, "replace");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       await reload();
     } finally {
       setBusy(false);

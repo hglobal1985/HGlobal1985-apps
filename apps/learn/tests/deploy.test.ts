@@ -83,6 +83,7 @@ test("請 Cloudflare 自己部署：不可以讓它把每一支程式都改成�
   assert.deepEqual(deployEnv(env, "/global"), { PATH: "/bin", DEPLOY_CI: "1", NODE_PATH: "/global" });
   assert.equal(env.WRANGLER_CI_OVERRIDE_NAME, "learn-deploy", "不改到原本的");
   assert.equal(jobOf({}), "check", "沒寫就只看，不部署");
+  assert.equal(jobOf({ HG_BUILD: "smooth" }), "smooth");
   assert.throws(() => jobOf({ HG_BUILD: "Learn" }), /不認得/);
   assert.deepEqual(partsOf("Missing system dependencies (2):\n  fonts-wqy-zenhei\n  libnss3\n"), ["fonts-wqy-zenhei", "libnss3"]);
   assert.deepEqual(partsOf("All system dependencies are installed.\n"), []);

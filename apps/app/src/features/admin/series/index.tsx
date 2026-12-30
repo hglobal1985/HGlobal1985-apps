@@ -1,11 +1,11 @@
 /** 系列：找課頁上每一張系列卡。按一個進去改名稱、封面、清單長相、主辦單位、網址。順序在「課程卡的標記和順序」排。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { Cover } from "@kit/content";
 import { go, useStay } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Chips, EditSheet, EmptyState, ErrorView, Field, flashText, List, ListRow, SkeletonRows } from "@kit/ui";
+import { Button, Chips, EditSheet, EmptyState, ErrorView, Field, flashFail, flashText, List, ListRow, SkeletonRows } from "@kit/ui";
 import type { SeriesRow } from "@shared/studio-api.ts";
 import { norm } from "@shared/text.ts";
 import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
@@ -77,7 +77,7 @@ function AddSheet({ onClose }: { onClose: () => void }) {
       go(`/admin/series/${id}`);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

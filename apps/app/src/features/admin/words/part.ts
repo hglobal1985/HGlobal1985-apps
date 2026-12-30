@@ -1,6 +1,6 @@
 /** 關鍵字這幾個畫面共用的：網址、送出一個決定（先改畫面、五秒內可以復原）。 */
-import { api, errorText, mutate, refresh } from "@kit/data";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api, mutate, refresh } from "@kit/data";
+import { flashFail, undoBar, type UndoInfo } from "@kit/ui";
 import type { WordRow, WordsPage } from "@shared/words.ts";
 
 export const WORDS = "/admin/words";
@@ -22,7 +22,7 @@ export async function decide(a: Act): Promise<boolean> {
     void all();
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

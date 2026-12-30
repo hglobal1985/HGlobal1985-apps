@@ -1,9 +1,9 @@
 /** 課表上傳提醒：每個月幾號起，自動提醒還沒上傳課表的中心（會長、音控）；下面看得到現在還差哪幾個，也可以馬上提醒一次。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi, withQuery } from "@kit/data";
+import { api, useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, EmptyState, flashText, FormBlock, ListRow, SegmentTabs, SkeletonRows, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Button, EmptyState, flashFail, flashText, FormBlock, ListRow, SegmentTabs, SkeletonRows, Stepper, SwitchRow, Text } from "@kit/ui";
 import type { ScheduleRemind, ScheduleRemindAdmin } from "@shared/talk.ts";
 import { shiftMonth } from "@shared/time.ts";
 import { Cols } from "../setting/cols.tsx";
@@ -50,7 +50,7 @@ function Missing() {
       flashText(r.centers ? `已經提醒 ${r.centers} 個中心、${r.people} 位` : "沒有人可以提醒");
       if (pick) void reload();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

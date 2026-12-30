@@ -4,10 +4,10 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
+import { api, put, useApi } from "@kit/data";
 import { loginSay } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Menu, Press, SkeletonRows, Spinner, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, copyText, EmptyState, ErrorView, flashFail, flashText, Icon, lazyPart, Menu, Press, SkeletonRows, Spinner, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { LessonCards } from "@shared/asks.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { clock, player, playing } from "@/features/play/player/store";
@@ -38,7 +38,7 @@ export function CardsPart({ at, part, onPart }: { at: CardsOf; part: "points" | 
       else if (next.state === "done" && !next.why) flashText("做好了，大家都看得到", "good");
       else if (next.why) flashText(next.why, "bad");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       void reload();
     }
     setBusy(false);

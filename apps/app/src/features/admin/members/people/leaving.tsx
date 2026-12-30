@@ -1,10 +1,10 @@
 /** 刪除了、還沒永久清除的會員：還剩幾天（或不限天數）、馬上永久清除；超級管理員可以改「留多久可以恢復」。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, confirmDanger, EditSheet, ErrorLine, flashText, FormBlock, ListRow, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Avatar, Button, confirmDanger, EditSheet, ErrorLine, flashFail, flashText, FormBlock, ListRow, Stepper, SwitchRow, Text } from "@kit/ui";
 import type { GonePerson, Saved } from "@shared/id-api.ts";
 import { isSuper, KEEP_DAYS } from "@shared/member.ts";
 import { act, freshId } from "../data.ts";
@@ -57,7 +57,7 @@ function DaysSheet({ days, onClose }: { days: number; onClose: () => void }) {
       flashText("存好了，之後刪除的人照新的天數");
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

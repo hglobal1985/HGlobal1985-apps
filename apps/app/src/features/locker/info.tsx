@@ -1,10 +1,10 @@
 /** 檔案頁的「資訊」：誰看得到、位置、標籤（主人可以改），下面是系統讀出來的；讀不到的不寫。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { openOutside } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, copyText, EditSheet, Field, flashText, Icon, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, copyText, EditSheet, Field, flashFail, flashText, Icon, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { levelWord, type LockerFacts, type LockerFilePage } from "@shared/locker.ts";
 import { pagePath } from "./acts.ts";
 import { lockerPath } from "./core.ts";
@@ -26,7 +26,7 @@ export default function Info({ d, onLevel, onMove }: Props) {
       await refresh(pagePath(f.id));
       flashText("開始重新下載，好了這一頁會自己更新", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };
@@ -86,7 +86,7 @@ function TagsSheet({ d, onClose }: { d: LockerFilePage; onClose: () => void }) {
       if (undo) undoBar(undo, () => refresh(pagePath(d.file.id)));
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

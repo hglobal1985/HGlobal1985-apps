@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, flashText, SegmentTabs, Text } from "@kit/ui";
+import { Button, flashFail, SegmentTabs, Text } from "@kit/ui";
 import { twdText } from "@shared/cost.ts";
 import { googleFile } from "@shared/links.ts";
 import type { OriginalsGuess, OriginalsState } from "@shared/studio-api.ts";
@@ -83,7 +83,7 @@ function Moved({ id }: { id: string }) {
       await api("POST", path);
       await refresh(path);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

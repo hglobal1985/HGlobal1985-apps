@@ -5,7 +5,7 @@ import { useFlag } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Button, FormBlock, Icon, lazyPart, Pill, Press, Text } from "@kit/ui";
 import { reelPlan, whyNone } from "@shared/audience.ts";
-import { KIND_LABEL } from "@shared/member.ts";
+import { WATCH_LABEL } from "@shared/member.ts";
 import { TOPIC_STEPS, type TopicRow, type TopicWant } from "@shared/topics.ts";
 import type { Part } from "./part.ts";
 import { Say } from "./say.tsx";
@@ -28,7 +28,7 @@ export function Reels({ dirty, ...p }: Part & { dirty: boolean }) {
   const rows = plan.rows.filter((r) => r.videos || r.set || r.group.id !== "oth");
   return (
     <>
-      <FormBlock title={`${KIND_LABEL[p.kind]}滑 100 支，大約看到`} hint="一格就是一支。只會從他看得到的課裡面挑。">
+      <FormBlock title={`${WATCH_LABEL[p.kind]}滑 100 支，大約看到`} hint="一格就是一支。只會從他看得到的課裡面挑。">
         <Grid rows={rows} onPick={setOpen} />
         <View>
           {rows.map((r) => (

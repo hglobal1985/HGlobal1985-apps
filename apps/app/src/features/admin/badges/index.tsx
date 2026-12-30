@@ -1,10 +1,10 @@
 /** 學習成就與徽章：三組篩選、一枚一列，右邊三顆星直接點；按一列打開分四步的面板。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Chips, EmptyState, ErrorView, flashText, Fold, Icon, lazyPart, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, Chips, EmptyState, ErrorView, flashFail, flashText, Fold, Icon, lazyPart, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { BADGE_GROUPS, badgeKind, badgeLine, type AdminBadge, type BadgeGroup } from "@shared/walk/badge.ts";
 import { BadgeMark } from "@/features/achieve/badge-mark";
 import { byLevel } from "@/features/achieve/badges";
@@ -37,13 +37,13 @@ export default function Badges() {
       if (r.undo) undoBar(r.undo, again);
       else flashText("每一段都已經有了，沒有新增");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }
   };
   const star = (b: AdminBadge, level: 1 | 2 | 3) => {
-    if (b.level !== level) void mutate<Data>(PATH, (old) => ({ ...old, items: old.items.map((x) => (x.id === b.id ? { ...x, level } : x)) }), () => api("PUT", `${PATH}/${b.id}`, { level })).catch((e) => flashText(errorText(e), "bad"));
+    if (b.level !== level) void mutate<Data>(PATH, (old) => ({ ...old, items: old.items.map((x) => (x.id === b.id ? { ...x, level } : x)) }), () => api("PUT", `${PATH}/${b.id}`, { level })).catch(flashFail);
   };
   const on = items.filter((b) => b.active).length;
   return (

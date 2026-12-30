@@ -1,9 +1,9 @@
 /** 重複的影片：左右兩邊擺在一起，決定留哪一邊，或兩邊都留。沒決定之前兩邊都照樣看得到。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, flashText, Fold, Press, SkeletonRows, Text, undoBar } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, ErrorView, flashFail, flashText, Fold, Press, SkeletonRows, Text, undoBar } from "@kit/ui";
 import type { DupPair, DupSide, DupView } from "@shared/imports.ts";
 import { blankLesson } from "@shared/studio.ts";
 import { agoText, clock, dayText } from "@shared/time.ts";
@@ -22,7 +22,7 @@ export default function Dups() {
       const r = await api<{ fresh: number; left: number }>("POST", `${PATH}/scan`);
       flashText(r.fresh ? `又找到 ${r.fresh} 對` : r.left ? `還有 ${r.left} 支影片沒比完，每天會自動接著比` : "沒有新的", r.fresh ? "good" : "plain");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
     void refresh(PATH);
@@ -57,7 +57,7 @@ async function decide(id: string, keep: string): Promise<void> {
     if (r.undo) undoBar(r.undo, () => void refresh(PATH, "/today", "/courses"));
     else flashText("好了");
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   void refresh(PATH, "/today", "/courses");
 }

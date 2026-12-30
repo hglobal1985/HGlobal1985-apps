@@ -1,7 +1,7 @@
 /** 課程頁清單上的字：上台者、分塊、要展開哪一塊、小字、日期。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, speakersOf } from "@shared/watch/steps.ts";
+import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, speakerLines, speakersOf } from "@shared/watch/steps.ts";
 import { infoRows, infoSay } from "@shared/watch/info.ts";
 import { solveShut } from "@shared/watch/mask.ts";
 import { dayLine, isAhead, placeLine } from "@shared/watch/when.ts";
@@ -13,11 +13,16 @@ const lesson = (id: string, x: Partial<PageLesson> = {}): PageLesson =>
 
 test("上台者：名字、獎銜、傳統職業；夫妻合成一行；主持人寫清楚", () => {
   const people = new Map<string, PagePerson>([["a", { spouse: "b" } as PagePerson], ["b", { spouse: "a" } as PagePerson]]);
-  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範♥王範例・鑽石");
+  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範 & 王範例・鑽石");
   assert.equal(speakersOf([who("a", "林示範", "鑽石", "創辦人"), who("c", "陳測試", "", "", "host")], people), "林示範・鑽石・創辦人、主持 陳測試");
   assert.equal(speakersOf([], people), "");
+  // 列表：一位一行；夫妻兩個人的傳統職業輪流出現
+  const pair = [who("a", "林示範", "鑽石", "護理師"), who("b", "王範例", "鑽石", "工程師"), who("c", "陳測試", "", "", "host")];
+  assert.equal(hasTurns(pair, people), true);
+  assert.deepEqual(speakerLines(pair, people), ["林示範 & 王範例・鑽石・護理師", "主持 陳測試"]);
+  assert.equal(speakerLines(pair, people, 1)[0], "林示範 & 王範例・鑽石・工程師");
 });
-test("分塊：完整版影片排最後；很多堂時只展開現在這一筆的那一塊", () => {
+test("分塊：完整版影片排最後；有分區塊的一進來全部收起，只打開網址指定的", () => {
   const all = Array.from({ length: 20 }, (_, i) => lesson(`l${i}`));
   const page = {
     lessons: [...all, lesson("whole", { seconds: 7200 })], full: ["whole"],
@@ -25,13 +30,15 @@ test("分塊：完整版影片排最後；很多堂時只展開現在這一筆�
   } as unknown as CoursePage;
   const blocks = blocksOf(page);
   assert.deepEqual(blocks.map((b) => [b.title, b.rows.length]), [["上集", 10], ["下集", 10], ["完整版", 1]]);
-  assert.deepEqual([...openAtFirst(blocks, "l12", null)], ["y"]);
-  assert.deepEqual([...openAtFirst(blocks, "l12", "1")], ["x", "y"], "網址指定的那一塊也要展開");
+  assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: null })], []);
+  assert.deepEqual([...openAtFirst(blocks, { lesson: "l12", block: null })], ["y"], "網址指定的那一堂要看得到");
+  assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: "1" })], ["x"], "網址指定的那一塊");
+  assert.deepEqual([...openAtFirst([{ ...blocks[0]!, id: "" }, blocks[2]!], { lesson: null, block: null })], ["", "full"], "沒有分區塊的直接全部列出來");
   assert.equal(blockNote(blocks[0]!), "10 堂・100 分鐘");
 });
 test("教材列的小字", () => {
-  assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "看到 62%・111 分鐘");
-  assert.equal(noteOf(lesson("a", { my: { pct: 10, pos: 10, done: false } }), { pct: 30 }), "看到 30%・10 分鐘", "正在看的要跟著變");
+  assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "111 分鐘", "看到第幾成看大頭照的外框，不寫字");
+  assert.equal(noteOf(lesson("a", { my: { pct: 100, pos: null, done: true } })), "看完了・10 分鐘");
   assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 12_582_912 }] })), "12.0 MB", "是哪一種檔案用圖示表示，不寫字");
 });
 test("日期：同一年的結束日不寫年份；活動資訊加上星期；還沒開始的看得出來", () => {
@@ -60,22 +67,24 @@ test("活動資訊：沒有資料的不出現，收起來時寫裡面有什麼",
 test("看不到的都要寫怎麼辦：照他真正的情形說，改了也沒有用的不叫他改", () => {
   const v = { kind: "consumer", rankName: "", center: "", system: "", waiting: [] } as unknown as NonNullable<Parameters<typeof solveShut>[0]>;
   const shut = solveShut(v, "audience", ["partner"])!;
-  assert.match(shut.say, /你現在的身分是「.+」/);
-  assert.equal(shut.key!.href, "/me/settings/profile?open=who");
-  assert.match(shut.where!, /我的 › 設定/);
-  assert.match(solveShut({ ...v, waiting: ["center"] } as typeof v, "audience", ["partner"])!.say, /正在等中心審核/);
+  assert.deepEqual([shut.steps.length, shut.key!.href], [3, "/me/settings/profile?open=who"]);
+  assert.match(shut.steps[1]!, /安麗事業經營者/);
+  assert.match(solveShut({ ...v, waiting: ["center"] } as typeof v, "audience", ["partner"])!.steps.join(), /已經送出.*審核中/);
   assert.equal(solveShut({ ...v, kind: "partner", system: "別的系統" } as typeof v, "audience", ["consumer"])!.key, undefined);
-  assert.match(solveShut(v, "rank")!.say, /還沒有獎銜/);
+  assert.match(solveShut(v, "rank")!.steps[0]!, /更新我的獎銜/);
+  // 每一步都要一眼看完
+  for (const why of ["audience", "partner", "center", "rank", "link"] as const) for (const x of solveShut(v, why, ["partner"])!.steps) assert.ok([...x].length <= 14, x);
+  assert.deepEqual(solveShut(null, "login", ["partner"])!.steps[0], "登入或註冊");
   assert.equal(solveShut(v, "enroll"), null, "報名的畫面上本來就有按鈕");
   assert.equal(solveShut(null, "login"), null);
 });
 
 test("獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時輪流", () => {
   const list = [who("a", "林示範", "全球獎銜創辦人執行專才鑽石", "示範系統創辦人、會長")];
-  assert.equal(hasTurns(list), true);
+  assert.equal(hasTurns(list, new Map()), true);
   assert.equal(speakersOf(list, new Map()), "林示範・GAR.F.EDC・示範系統創辦人");
-  assert.equal(speakersOf(list, new Map(), 1), "林示範・GAR.F.EDC・會長");
-  assert.equal(speakersOf(list, new Map(), 2), "林示範・GAR.F.EDC・示範系統創辦人");
+  assert.equal(speakerLines(list, new Map(), 1)[0], "林示範・GAR.F.EDC・會長");
+  assert.equal(speakerLines(list, new Map(), 2)[0], "林示範・GAR.F.EDC・示範系統創辦人");
 });
 test("找教材：打字、只看某一位、排序；都沒動就照平常分區塊", () => {
   const rows = [lesson("新人第一步", { on: "2026-01-02", likes: 1, people: [who("a", "林示範")], my: { pct: 100, pos: null, done: true } }), lesson("夢想", { on: "2026-03-02", likes: 9, people: [who("b", "王範例")] }), lesson("團隊", { on: null, likes: 3 })];

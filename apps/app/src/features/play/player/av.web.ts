@@ -56,7 +56,7 @@ export function av(box: HTMLElement, out: Report): Engine {
     h.on("hlsError", (_e, d) => {
       if (!d.fatal || me !== job) return;
       const code = d.response?.code ?? 0;
-      if (++retry > 3 || (code >= 400 && code < 500)) return el === main && out.bad({ why: "net", text: "影片讀不到，請再試一次" });
+      if (++retry > 3 || (code >= 400 && code < 500)) return el === main && out.bad({ why: "net", text: "影片讀不到" });
       if (d.type === "mediaError") h.recoverMediaError();
       else h.startLoad();
     });
@@ -182,7 +182,7 @@ export function av(box: HTMLElement, out: Report): Engine {
       if (moved) out.time(at);
     });
     on("progress", () => el.buffered.length && out.buffered(el.buffered.end(el.buffered.length - 1) + shift));
-    on("error", () => el.error && el.getAttribute("src") && out.bad(el.error.code === 4 ? { why: "gone", text: "這個檔案播不出來" } : { why: "net", text: "影片讀不到，請再試一次" }));
+    on("error", () => el.error && el.getAttribute("src") && out.bad(el.error.code === 4 ? { why: "gone", text: "這個檔案播不出來" } : { why: "net", text: "影片讀不到" }));
   }
   v.addEventListener("resize", () => v.videoWidth && out.shape(v.videoWidth / v.videoHeight));
   v.addEventListener("loadedmetadata", () => v.videoWidth && out.shape(v.videoWidth / v.videoHeight));

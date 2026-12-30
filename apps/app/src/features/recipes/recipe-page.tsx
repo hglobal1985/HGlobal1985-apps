@@ -2,11 +2,11 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { TitleBlock } from "@kit/content";
 import { go, leavePage } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, copyText, EditSheet, ErrorView, Field, flashText, fromPic, fullUrl, Img, lazyPart, Menu, PersonRow, Press, Screen, SkeletonRows, Slides, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, copyText, EditSheet, ErrorView, Field, flashFail, fromPic, fullUrl, Img, lazyPart, Menu, PersonRow, Press, Screen, SkeletonRows, Slides, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { DEFAULT_SHARE, recipeText } from "@shared/share.ts";
 import { centerTitle } from "@shared/walk/center.ts";
 import type { RecipePage as Page } from "@shared/walk/recipe.ts";
@@ -44,7 +44,7 @@ export default function RecipePage({ id: given }: Partial<ShortProps>) {
       void freshRecipes();
       undoBar(r.undo, freshRecipes);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const photos = d.pics.length ? (
@@ -120,7 +120,7 @@ function State({ d, url, onBack }: { d: Page; url: string; onBack: () => void })
       await freshRecipes();
       undoBar(r.undo, freshRecipes);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

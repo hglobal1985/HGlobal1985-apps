@@ -5,13 +5,13 @@
  */
 import { useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { SkinPart, useSkin, warmParts, type HomeShelf, type TodayItem } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
 import { CardRow, CourseTile } from "@kit/content";
-import { Card, ErrorView, flashText, ListRow, LoginPrompt, Screen, Skeleton, type IconName } from "@kit/ui";
+import { Card, ErrorView, flashFail, type IconName, ListRow, LoginPrompt, Screen, Skeleton } from "@kit/ui";
 import { twHour } from "@shared/time.ts";
 import type { HomePage as Page, HomeTask } from "@shared/walk/home.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
@@ -50,7 +50,7 @@ export default still(function HomePage() {
 
   const water = () => {
     cheer("water");
-    void mutate<Page, { tree: Partial<Page["tree"]> }>(PATH, (d) => ({ ...d, tree: d.tree && { ...d.tree, watered: true, streak: d.tree.streak + (d.tree.week.at(-1) ? 0 : 1) } }), () => api("POST", "/home/water")).catch((e) => flashText(errorText(e), "bad"));
+    void mutate<Page, { tree: Partial<Page["tree"]> }>(PATH, (d) => ({ ...d, tree: d.tree && { ...d.tree, watered: true, streak: d.tree.streak + (d.tree.week.at(-1) ? 0 : 1) } }), () => api("POST", "/home/water")).catch(flashFail);
   };
   const hi = say.hello(twHour());
   return (

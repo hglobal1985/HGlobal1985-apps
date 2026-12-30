@@ -1,9 +1,9 @@
 /** 社群連結：加、改、拿掉、排順序，每一步馬上生效、可以復原。清單上的順序就是個人頁上圖示的順序。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, refresh, useApi } from "@kit/data";
+import { api, put, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, cropImage, EditSheet, ErrorView, Field, flashText, Img, ListRow, pickImages, Press, SkeletonRows, SortList, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, cropImage, EditSheet, ErrorView, Field, flashFail, flashText, Img, ListRow, pickImages, Press, SkeletonRows, SortList, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { LinkView, Saved } from "@shared/id-api.ts";
 
 const LINKS = "/id/me/links";
@@ -40,7 +40,7 @@ function List() {
     try {
       await save(data, next.map(sent), "順序換好了");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setMoved(null);
   };
@@ -116,7 +116,7 @@ function More({ data, link, platform }: { data: Data; link: LinkView; platform: 
       await how();
       close();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

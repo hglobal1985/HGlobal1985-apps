@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, codeOpen, fits, gate, gateCenterFile, mustEnroll, openRule, reelAllows } from "../src/gate.ts";
+import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, cleanAudience, codeOpen, fits, gate, gateCenterFile, type KindState, kindSwitch, mustEnroll, openRule, reelAllows, scopeNoLogin } from "../src/gate.ts";
 import { UPGRADING_MSG } from "../src/errors.ts";
-import type { Viewer } from "../src/member.ts";
+import { type Viewer, WATCH_KINDS, type WatchKind } from "../src/member.ts";
 
 const who = (o: Partial<Viewer> = {}): Viewer => ({ id: "m1", code: null, name: "林示範", avatar: null, kind: "partner", rank: null, rankName: null, rankLevel: 0, badge: null, center: null, system: null, titles: [], roles: [], founder: false, spouse: null, since: null, registered: true, state: "ok", ver: 1, sid: "s", unsure: false, needsSetup: false, waiting: [], badgeSet: null, ...o });
 const course = (o: Partial<GateCourse> = {}): GateCourse => ({ id: "c1", status: "published", head: "courses", series: "s1", brands: [], topics: [], scope: "all", minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false, ...o });
 const lesson = (o: Partial<GateLesson> = {}): GateLesson => ({ id: "l1", blockId: "b1", brands: [], topics: [], ...o });
 const aud = (o: Partial<Audience> = {}): Audience => ({ ...structuredClone(DEFAULT_AUDIENCE), ...o });
-const s1on = aud({ consumer: { ...openRule(), bands: { "series:s1": true } }, outsider: { ...openRule(), bands: { "series:s1": true } } });
+const s1on = aud({ consumer: { ...openRule(), bands: { "series:s1": true } }, outsider: { ...openRule(), bands: { "series:s1": true } }, guest: { ...openRule(), bands: { "series:s1": true } } });
+/** 會員三種都開，沒有打開「公開免登入」。 */
+const members: Audience = { ...s1on, guest: openRule() };
 const guest = null;
 const consumer = who({ kind: "consumer" });
 const outsider = who({ kind: "outsider" });
@@ -21,7 +23,9 @@ const table: [string, Viewer | null, GateCourse, GateLesson | null, GateFacts, A
   ["新的系列：會員消費者看得到標題，打不開", consumer, course(), null, none, aud(), true, false, "audience"],
   ["新的系列：訪客看得到標題，說請先登入", guest, course(), null, none, aud(), true, false, "login"],
   ["開給會員消費者的系列", consumer, course(), null, none, s1on, true, true, null],
-  ["開給訪客（無安麗會員）的系列，訪客也看得到", guest, course(), null, none, s1on, true, true, null],
+  ["打開公開免登入的系列，沒登入也看得到", guest, course(), null, none, s1on, true, true, null],
+  ["只開給無安麗會員的系列：登入了看得到", outsider, course(), null, none, members, true, true, null],
+  ["只開給無安麗會員的系列：沒登入的要先登入", guest, course(), null, none, members, true, false, "login"],
   ["整列關掉：看得到標題，打不開", outsider, course(), null, none, aud({ outsider: { ...openRule(), heads: { ...openRule().heads, courses: false }, bands: { "series:s1": true } } }), true, false, "audience"],
   ["沒有系列也沒有品牌：看那一列有沒有開", consumer, course({ series: null }), null, none, aud(), true, true, null],
   ["品牌館看品牌", consumer, course({ head: "brands", brands: ["b9"], series: "s1" }), null, none, aud({ consumer: { ...openRule(), bands: { "brand:b9": true } } }), true, true, null],
@@ -88,6 +92,22 @@ test("後台送來的設定會整理乾淨", () => {
   assert.deepEqual(a.consumer.deny, []);
   assert.equal(a.partner.heads.courses, true);
 });
+test("以前存的三種身分，換成四種以後看到的不變：沒登入的照抄「無安麗會員」", () => {
+  const old = cleanAudience({ outsider: { bands: { "series:s1": true }, deny: ["course:c9"] } });
+  assert.deepEqual(old.guest, old.outsider);
+  assert.equal(gate(guest, course(), null, none, old).open, true);
+  const split = cleanAudience({ ...old, guest: openRule() });
+  assert.deepEqual([gate(guest, course(), null, none, split).open, gate(outsider, course(), null, none, split).open], [false, true], "分開設過的，各照各的");
+});
+test("公開免登入和其他三種連動：打開就全部打開；關掉任何一種就不算公開", () => {
+  const at = (on: string[], own: string[] = []) => Object.fromEntries(WATCH_KINDS.map((k) => [k, { on: on.includes(k), own: own.includes(k), plain: k === "partner" }])) as Record<WatchKind, KindState>;
+  assert.deepEqual(kindSwitch(at(["partner"]), "guest", true), { consumer: "show", outsider: "show", guest: "show" });
+  assert.deepEqual(kindSwitch(at([...WATCH_KINDS]), "consumer", false), { consumer: "plain", guest: "plain" });
+  assert.deepEqual(kindSwitch(at([...WATCH_KINDS]), "guest", false), { guest: "plain" });
+  assert.deepEqual(kindSwitch(at(["partner"]), "consumer", true), { consumer: "show" });
+  assert.deepEqual(kindSwitch(at(["partner"]), "partner", false), { partner: "hide" });
+  assert.deepEqual([scopeNoLogin("all"), scopeNoLogin("link_guest"), scopeNoLogin("members")], [true, true, false]);
+});
 test("短影音只看身分和上架，不看獎銜和報名", () => {
   assert.equal(reelAllows("consumer", course({ minLevel: 9, needsEnroll: true }), lesson(), s1on), true);
   assert.equal(reelAllows("consumer", course({ scope: "link_guest" }), lesson(), s1on), false);
@@ -107,7 +127,7 @@ test("邀請碼：沒設過的，指定邀請而且有碼才算開著；設過�
 });
 test("適不適合他：身分和範圍都合才推薦、通知；獎銜和報名不管", () => {
   assert.deepEqual([fits(partner, course({ minLevel: 9, needsEnroll: true }), none, aud()), fits(consumer, course(), none, aud()), fits(guest, course({ scope: "members" }), none, s1on), fits(partner, course({ scope: "link_login" }), none, aud())], [true, false, false, false]);
-  assert.equal(gate(consumer, course(), null, none, aud()).text, "只開放給事業經營者觀看");
+  assert.equal(gate(consumer, course(), null, none, aud()).text, "限安麗事業經營者觀看");
 });
 test("中心自己的附件：只看放上去時選的那一格；管這個中心的人直接打開", () => {
   const why = (v: Viewer | null, scope: "hglobal" | "center" | "members", staff = false) => gateCenterFile(v, scope, staff).why;

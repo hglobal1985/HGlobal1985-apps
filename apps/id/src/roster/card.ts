@@ -11,7 +11,7 @@ export type CardRow = {
   code: string | null; spouse: string | null; roles_json: string;
 };
 
-/** 會員消費者、訪客（無安麗會員）沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
+/** 安麗會員消費者、無安麗會員沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
 export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') = 'business')";
 /** 主編只在他自己現在的中心算數：換了中心（或不再是事業經營者）就不算。x＝職務那張表、p＝人。 */
 export const chiefHere = (x: string): string => `(${x}.role <> 'chief' OR (${x}.unit = p.unit AND ${HAS_RANK}))`;

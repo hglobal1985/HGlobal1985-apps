@@ -9,10 +9,9 @@
  *   undoBar("已刪除留言", { undo: 把畫面放回去, commit: () => api("DELETE", …) });
  */
 import { api } from "../data/client.ts";
-import { errorText } from "../data/errors.ts";
 import { feel } from "../feel/feel.ts";
 import { createStore } from "../store/store.ts";
-import { flashText } from "./flash.ts";
+import { flashFail } from "./blocked.ts";
 
 /** 伺服器給的復原券（apps/learn 的 kernel/undo.ts）。 */
 export type UndoInfo = { id: string; label: string };
@@ -26,7 +25,7 @@ async function run(job: (() => unknown) | undefined): Promise<void> {
   try {
     await job?.();
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 /** 時間到、又做了別的事、離開網頁：這一件就算定了。 */

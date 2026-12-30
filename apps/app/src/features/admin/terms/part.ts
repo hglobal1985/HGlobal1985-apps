@@ -1,6 +1,6 @@
 /** 「分類、系列、場地」：網址、存檔。系列用編輯那一區的網址（只改前台顯示的名稱，舊網址照樣能用）。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, undoBar, type UndoInfo } from "@kit/ui";
 import type { TermKind } from "@shared/terms.ts";
 
 export const TERMS = "/admin/terms";
@@ -26,7 +26,7 @@ export async function saveName(x: Item, to: string): Promise<boolean> {
     undoBar(undo, () => void refresh(TERMS));
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

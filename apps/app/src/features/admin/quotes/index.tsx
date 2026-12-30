@@ -1,7 +1,7 @@
 /** 學習金句：按了就生效、五秒內可以復原。可以一次貼很多句，一行一句。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
-import { BottomSheet, Button, EditSheet, EmptyState, ErrorView, Field, flashText, IconButton, lazyPart, List, ListRow, SkeletonRows, Text, undoBar, useSheetDismiss, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi } from "@kit/data";
+import { BottomSheet, Button, EditSheet, EmptyState, ErrorView, Field, flashFail, IconButton, lazyPart, List, ListRow, SkeletonRows, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { Quote } from "@shared/settings/lead.ts";
 import { norm } from "@shared/text.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -20,7 +20,7 @@ export default function Quotes() {
     await refresh(PATH);
     undoBar(undo, () => refresh(PATH));
   };
-  const drop = (x: Quote) => void save(list.filter((y) => y.id !== x.id), `刪掉「${x.text}」`).catch((e) => flashText(errorText(e), "bad"));
+  const drop = (x: Quote) => void save(list.filter((y) => y.id !== x.id), `刪掉「${x.text}」`).catch(flashFail);
   const hit = q ? list.filter((x) => norm(x.text).includes(norm(q))) : list;
   return (
     <AdminScreen code="quotes" sub={list.length ? `一共 ${list.length} 句` : undefined} width="read" onRefresh={reload} right={<IconButton icon="time-outline" label="修改紀錄" onPress={() => setOpen("log")} />}>
@@ -63,7 +63,7 @@ function Add({ list, save }: { list: Quote[]; save: (next: Quote[], text: string
       await save([...fresh.map((t, i) => ({ id: `q${at}${i}`, text: t })), ...list], fresh.length === 1 ? `新增「${fresh[0]}」` : `新增 ${fresh.length} 句`);
       close();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

@@ -6,6 +6,7 @@
  * 建置變數 HG_BUILD 決定做什麼（沒寫＝check，什麼都不會改到）：
  *   check   看環境、金鑰的權限、真的瀏覽器開不開得起來
  *   look    打包以後用真的瀏覽器看 HG_PAGES 那幾頁（手機、平板、電腦），畫面印在紀錄裡
+ *   smooth  短影音順不順的考試（畫面改過、還沒考過的時候）；過了把要記進 seal.json 的那一段印在紀錄裡，抄回去一起提交
  *   id      npm run deploy -w @hg/id
  *   learn   npm run deploy -w @hg/learn
  *
@@ -36,7 +37,7 @@ export function deployEnv(env, modules) {
 /** 要做哪一件：不認得的字一律停下來，不可以猜。 */
 export function jobOf(env) {
   const job = env.HG_BUILD || "check";
-  if (!["check", "look", "id", "learn"].includes(job)) throw new Error(`HG_BUILD 不認得「${job}」，只能是 check、look、id、learn`);
+  if (!["check", "look", "smooth", "id", "learn"].includes(job)) throw new Error(`HG_BUILD 不認得「${job}」，只能是 check、look、smooth、id、learn`);
   return job;
 }
 
@@ -125,6 +126,12 @@ async function show(browser, name, file) {
   lines.forEach((l, i) => console.log(`畫面 ${name} ${i + 1}/${lines.length} ${l}`));
 }
 
+/** 考短影音順不順。這台機器用完就丟，考過的記錄要印出來才帶得回去。 */
+function smooth(env) {
+  go(process.execPath, ["--no-warnings", "apps/app/stage/smooth/smooth.mjs"], env);
+  console.log(`考過的記錄 ${JSON.stringify(JSON.parse(readFileSync(join(ROOT, "apps/app/stage/smooth/seal.json"), "utf8")).考過)}`);
+}
+
 async function main() {
   if (process.env.WORKERS_CI !== "1") die("這支程式只在 Cloudflare 的建置機器上跑。平常請直接用 npm run deploy。");
   const job = jobOf(process.env);
@@ -145,6 +152,7 @@ async function main() {
     await b.close();
   }
   if (job === "look") await look(env);
+  if (job === "smooth") smooth(env);
   if (job === "id" || job === "learn") go("npm", ["run", "deploy", "-w", `@hg/${job}`], env);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

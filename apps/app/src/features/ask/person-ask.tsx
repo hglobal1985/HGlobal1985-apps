@@ -5,9 +5,9 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { go } from "@kit/layers";
-import { api, errorText, put, refresh } from "@kit/data";
+import { api, put, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Icon, Menu, Press, Text } from "@kit/ui";
+import { Button, Card, flashFail, flashText, Icon, Menu, Press, Text } from "@kit/ui";
 import { askRoom, SOON } from "@shared/asks.ts";
 import { AskCard } from "./card.tsx";
 import { type AskAt, askPath, newTalk, sendAsk, useDesk } from "./store.ts";
@@ -30,7 +30,7 @@ export default function PersonAsk({ personId, name }: PersonAskProps) {
       put(path, { ...board, off, open: false });
       flashText(off ? "關掉了，大家現在不能問" : "打開了，大家可以問了", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     await refresh(path, "/find");
     setBusy(false);

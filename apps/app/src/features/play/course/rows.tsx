@@ -21,7 +21,7 @@ import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
 import { askFile, isMedia, openFile } from "./open.ts";
 import { denied } from "./denied.ts";
-import { WhoLine } from "./who.tsx";
+import { WhoLines } from "./who.tsx";
 
 export type RowsProps = {
   page: CoursePage;
@@ -55,9 +55,8 @@ export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const live = walked.use();
   const going = useGoing(page);
   const steps = rows.map((l): RouteStep => {
-    const pct = live && live.lesson === l.id ? live.pct : null;
     return {
-      key: l.id, title: l.title, who: l.people.length ? <WhoLine list={l.people} names={names} /> : undefined, faces: facesOf(l, names), files: marksOf(l, !l.media && !l.people.length), sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l), icon: iconOf(l),
+      key: l.id, title: l.title, who: l.people.length ? <WhoLines list={l.people} names={names} locked={!l.gate.open} /> : undefined, faces: facesOf(l, names), files: marksOf(l, !l.media && !l.people.length), sub: noteOf(l, { date: page.dates }), kind: kindOf(l), icon: iconOf(l),
       progress: progressOf(l, live), done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>,
     };
@@ -164,7 +163,7 @@ function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend }: { page: CoursePag
         { label: on ? "收回讚" : "說讚", sub: l.likes ? `${l.likes} 個讚` : undefined, icon: on ? "ph-thumbs-up-fill" : "ph-thumbs-up", onPress: () => void setLike("play", l.play, !on, (yes, n) => paintLike(page.card.id, l.play, yes, n)) },
         l.likes && !simple ? { label: "誰說讚", icon: "people-outline", onPress: () => onLikers(l) } : null,
         { label: l.comments ? `看 ${l.comments} 則留言` : "留言", icon: "ph-chat-circle", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => onTalk(l) },
-        { label: "收藏", icon: "ph-bookmark-simple-bold", onPress: () => onAdd(l) },
+        { label: "收藏", icon: "ph-bookmark-simple", onPress: () => onAdd(l) },
         l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
         onSend && !simple ? { label: "傳給聊天的好友", icon: "ph-chat-circle-dots", onPress: () => onSend(l) } : null,

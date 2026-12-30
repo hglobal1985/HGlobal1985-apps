@@ -1,10 +1,10 @@
 /** 我的 → 設定 → 通知：這一台要不要響、哪幾台會收到、要不要寄信、每一種通知怎麼提醒。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, flashText, FormBlock, ListRow, LoginPrompt, Screen, SkeletonRows, SwitchRow, Text } from "@kit/ui";
+import { Button, Card, ErrorView, flashFail, FormBlock, ListRow, LoginPrompt, Screen, SkeletonRows, SwitchRow, Text } from "@kit/ui";
 import { canPage } from "@shared/pages/index.ts";
 import type { NoticePrefs, PushDevice, PushTest } from "@shared/talk.ts";
 import { agoText } from "@shared/time.ts";
@@ -28,7 +28,7 @@ function Body() {
   const { sp } = useTheme();
   const { data, error, reload } = useApi<NoticePrefs>(PATH);
   if (!data) return error ? <ErrorView message={error} onRetry={() => void reload()} /> : <SkeletonRows count={6} />;
-  const save = (x: Partial<Pick<NoticePrefs, "mail" | "weekly">>) => void mutate<NoticePrefs>(PATH, (p) => ({ ...p, ...x }), () => api("PUT", PATH, x)).catch((e) => flashText(errorText(e), "bad"));
+  const save = (x: Partial<Pick<NoticePrefs, "mail" | "weekly">>) => void mutate<NoticePrefs>(PATH, (p) => ({ ...p, ...x }), () => api("PUT", PATH, x)).catch(flashFail);
   const { kinds: k, quietFrom, quietTo } = data;
   const when = [
     { title: "馬上響", note: "聊天訊息隨時都會響。", list: k.ring },
@@ -91,7 +91,7 @@ function ThisDevice({ onChange }: { onChange: () => void }) {
       setTest(await api<PushTest>("POST", "/push/test"));
       onChange();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setTesting(false);
   };
@@ -139,7 +139,7 @@ function Devices({ list }: { list: PushDevice[] }) {
   const [mine, setMine] = useState<string | null>(null);
   useEffect(() => void thisDevice().then(setMine), [list]);
   const drop = (d: PushDevice) =>
-    void mutate<NoticePrefs>(PATH, (p) => ({ ...p, devices: p.devices.filter((x) => x.id !== d.id) }), () => api("DELETE", `/push/devices/${d.id}`)).catch((e) => flashText(errorText(e), "bad"));
+    void mutate<NoticePrefs>(PATH, (p) => ({ ...p, devices: p.devices.filter((x) => x.id !== d.id) }), () => api("DELETE", `/push/devices/${d.id}`)).catch(flashFail);
   return (
     <FormBlock title={`會收到通知的裝置（${list.length}）`}>
       <View>

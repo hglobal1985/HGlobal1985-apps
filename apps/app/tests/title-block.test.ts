@@ -31,13 +31,13 @@ test("訂閱鈕只有一顆：樣子在 kit、按下去做的事在 find/follow.
   assert.deepEqual(having(/["'`]\/follow["'`]/), [app("find/follow.tsx")]);
   assert.deepEqual(having(/["'`>]已訂閱["'`<]/), [], "「已訂閱」只寫在 packages/shared/src/title-block.ts");
 });
-test("打開第一眼先畫的那一塊：順序和 App 一樣（數字 → 系列＋日期 → 名稱 → 主辦＋地點 → 鈴鐺），字從同一份設定來", () => {
+test("打開第一眼先畫的那一塊：順序和 App 一樣（數字 → 系列＋日期 → 右邊的鈴鐺 → 名稱 → 主辦＋地點），字從同一份設定來", () => {
   const facts = headFacts({ lessons: 10, minutes: 480, views: 1504, fans: 1 });
   assert.deepEqual(facts, ["10 堂", "約 8 小時", "1,504 次觀看", "1 人訂閱"]);
   assert.deepEqual(headFacts({ materials: 0, posters: 2, views: 3, viewWord: "點閱", fans: 0 }), ["2 張海報", "3 次點閱"]);
   for (const on of [false, true]) {
     const h = titleBlock({ icons: {} } as never, { from: { name: "示範系列", href: "/series/x" }, when: "2026年10月12日", title: "示範課", host: "示範中心・示範地點", facts, follow: on });
-    const at = ["次觀看", "示範系列", "2026年10月12日", "示範課", "示範中心・示範地點", `<b>${bellWord(on)}</b>`].map((x) => h.indexOf(x));
+    const at = ["次觀看", "示範系列", "2026年10月12日", `<b>${bellWord(on)}</b>`, "示範課", "示範中心・示範地點"].map((x) => h.indexOf(x));
     assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), h);
   }
 });

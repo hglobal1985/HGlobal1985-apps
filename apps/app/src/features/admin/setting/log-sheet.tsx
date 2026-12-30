@@ -1,7 +1,7 @@
 /** 修改紀錄：誰在什麼時候改了什麼，可以還原到任何一次。設定頁共用（伺服器：/admin/settings/:group/log）。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
-import { BottomSheet, Button, EmptyState, ErrorView, flashText, ListRow, Pill, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi } from "@kit/data";
+import { BottomSheet, Button, EmptyState, ErrorView, flashFail, ListRow, Pill, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { SettingChange } from "@shared/audience.ts";
 import { agoText } from "@shared/time.ts";
 
@@ -17,7 +17,7 @@ export default function LogSheet({ group, path, onClose }: { group: string; /** 
       onClose();
       undoBar(undo, () => refresh(path, url));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(null);
     }

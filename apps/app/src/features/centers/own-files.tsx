@@ -1,11 +1,11 @@
 /** 中心自己的附件（不屬於任何課程）：列出來、打開；放的人可以改名稱、改誰可以打開、刪除（五秒內可以復原）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go, openOutside } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { askLogin, BottomSheet, Button, Chips, Field, flashText, Icon, ListRow, Menu, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { askLogin, BottomSheet, Button, Chips, Field, flashFail, flashText, Icon, ListRow, Menu, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { CENTER_FILE_SCOPES, type CenterFileScope, type GateWhy, VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import { SITES } from "@shared/sites.ts";
 import { sizeText } from "@shared/text.ts";
@@ -39,7 +39,7 @@ export function OwnFiles({ list, url }: { list: readonly CenterFile[]; url: stri
         void fresh();
         undoBar(undo, fresh);
       })
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   return (
     <View style={{ gap: sp(4) }}>
       {list.map((f) => {
@@ -92,7 +92,7 @@ function FixBody({ file, url }: { file: CenterFile; url: string }) {
       void fresh();
       close(() => undoBar(undo, fresh));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

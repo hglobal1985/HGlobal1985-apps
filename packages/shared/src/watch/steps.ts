@@ -13,27 +13,32 @@ import { isAhead } from "./when.ts";
 
 /** 第幾次輪到的傳統職業。 */
 const nth = (titles: readonly string[], turn: number): string => titles[turn % Math.max(1, titles.length)] ?? "";
-/** 要輪播嗎：有人的傳統職業不只一個。 */
-export const hasTurns = (list: readonly Who[]): boolean => list.some((w) => titlesOf(w.title).length > 1);
-/**
- * 一筆教材的上台者：每位「姓名・獎銜・傳統職業」；夫妻一起上台合成一行「甲♥乙」。主持人前面加「主持」。
- * 獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時 turn 每秒加一，輪流出現。
- */
-export function speakersOf(list: readonly Who[], people: ReadonlyMap<string, PagePerson>, turn = 0): string {
+type Names = ReadonlyMap<string, PagePerson>;
+type Line = { host: boolean; names: string[]; rank: string; titles: string[] };
+/** 一位一行；夫妻一起上台合成一行。順序照後台排的。 */
+function linesOf(list: readonly Who[], people: Names): Line[] {
   const used = new Set<string>();
-  const out: string[] = [];
+  const out: Line[] = [];
   for (const w of list) {
     if (used.has(w.id)) continue;
     used.add(w.id);
     const mate = list.find((x) => x.id !== w.id && x.id === people.get(w.id)?.spouse && x.role === w.role && !used.has(x.id));
     if (mate) used.add(mate.id);
     const both = mate ? [w, mate] : [w];
-    const ranks = [...new Set(both.map((x) => shortRank(x.rank)).filter(Boolean))].join("／");
-    const title = nth([...new Set(both.flatMap((x) => titlesOf(x.title)))], turn);
-    out.push(`${w.role === "host" ? "主持 " : ""}${[both.map((x) => x.name).join("♥"), ranks, title].filter(Boolean).join("・")}`);
+    out.push({ host: w.role === "host", names: both.map((x) => x.name), rank: [...new Set(both.map((x) => shortRank(x.rank)).filter(Boolean))].join("／"), titles: [...new Set(both.flatMap((x) => titlesOf(x.title)))] });
   }
-  return out.join("、");
+  return out;
 }
+/** 要輪播嗎：有哪一行的傳統職業不只一個（自己有好幾個、或夫妻兩個人的）。 */
+export const hasTurns = (list: readonly Who[], people: Names): boolean => linesOf(list, people).some((x) => x.titles.length > 1);
+/**
+ * 一筆教材的上台者，一位一行（杜杜龍 2026-12-30）：「姓名・獎銜・傳統職業」；夫妻合成一行「甲 & 乙」。主持人前面加「主持」。
+ * 獎銜寫簡稱、傳統職業照原文；一行有好幾個傳統職業時（包括夫妻兩個人的）turn 每秒加一，輪流出現。
+ */
+export const speakerLines = (list: readonly Who[], people: Names, turn = 0): string[] =>
+  linesOf(list, people).map((x) => `${x.host ? "主持 " : ""}${[x.names.join(" & "), x.rank, nth(x.titles, turn)].filter(Boolean).join("・")}`);
+/** 排成一行（縮圖的卡片）。 */
+export const speakersOf = (list: readonly Who[], people: Names): string => speakerLines(list, people).join("、");
 /** 課程、系列最上面那一排數字（寫法、順序在 ../title-block.ts）。活動還沒開始、或一筆教材都沒有的，整排不寫（杜杜龍 2026-12-29）。 */
 export const factsOf = ({ card, views, follow }: { card: { lessons: number; minutes: number; starts?: string | null }; views: number; follow: { n: number } }): string[] =>
   !card.lessons || isAhead({ starts: card.starts ?? null }) ? [] : headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
@@ -52,23 +57,24 @@ export function blockNote(b: Shown): string {
   const done = media.filter((l) => l.my?.done).length;
   return [`${b.rows.length} ${media.length ? "堂" : "份"}`, longText(b.seconds), done ? (done === media.length ? "都看完了" : `看完 ${done} 堂`) : ""].filter(Boolean).join("・");
 }
-/** 一開始要展開哪幾塊：不多就全部展開；多的話只展開「現在這一筆」在的那一塊（還有網址指定的）。 */
-export function openAtFirst(blocks: readonly Shown[], now: string | null, asked: string | null): Set<string> {
-  const total = blocks.reduce((n, b) => n + b.rows.length, 0);
-  if (blocks.length <= 1 || total <= 12) return new Set(blocks.map((b) => b.id));
-  const hit = blocks.filter((b) => b.rows.some((l) => l.id === now) || (asked !== null && (String(b.no) === asked || b.id === asked)));
-  return new Set((hit.length ? hit : blocks.slice(0, 1)).map((b) => b.id));
+/**
+ * 一開始要展開哪幾塊（杜杜龍 2026-12-30）：有分區塊的課全部收起來，每次進來都一樣；只有網址指定的那一塊、指定的那一堂所在的那一塊打開。
+ * 沒有分區塊的（只有「其他教材」和「完整版」）直接全部列出來。
+ */
+export function openAtFirst(blocks: readonly Shown[], asked: { block: string | null; lesson: string | null }): Set<string> {
+  const split = blocks.some((b) => b.id !== "" && b.id !== "full");
+  const hit = split ? blocks.filter((b) => (asked.lesson !== null && b.rows.some((l) => l.id === asked.lesson)) || (asked.block !== null && (String(b.no) === asked.block || b.id === asked.block))) : blocks;
+  return new Set(hit.map((b) => b.id));
 }
 
 /** 沒有影音的教材，看第一個檔案是什麼。 */
 export const kindOf = (l: PageLesson): "play" | "sound" | "file" | "image" => (l.media === "audio" ? "sound" : l.media ? "play" : l.files[0]?.type === "image" ? "image" : "file");
 export const typeLabel = (t: string): string => (FILE_KINDS as Record<string, { label: string }>)[t as FileKind]?.label ?? "檔案";
 const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"], ["full", "完整版"]];
-/** 教材列的小字：「主題・看到 62%・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）。pct＝正在看的那一筆現在到第幾成。 */
-export function noteOf(l: PageLesson, { pct = null, date = false }: { pct?: number | null; date?: boolean } = {}): string {
-  const live = pct !== null && !l.my?.done && pct > (l.my?.pct ?? 0) ? { ...l, my: { pct, pos: null, done: false } } : l;
+/** 教材列的小字：「主題・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）；看到第幾成看大頭照的外框就知道，也不寫（2026-12-30）。 */
+export function noteOf(l: PageLesson, { date = false }: { date?: boolean } = {}): string {
   const files = l.media || !l.files.length ? "" : l.files.length === 1 ? sizeText(l.files[0]!.size) : `${l.files.length} 個檔案`;
-  return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(live) : "", files].filter(Boolean).join("・");
+  return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(l) : "", files].filter(Boolean).join("・");
 }
 
 /** 課程頁的教材可以怎麼排。照順序時分區塊，其他排成一整串。 */

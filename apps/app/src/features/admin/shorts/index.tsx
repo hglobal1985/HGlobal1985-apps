@@ -1,7 +1,7 @@
 /** 短片規則：幾分鐘以內的影片自動算短片。改之前先看哪幾支會變，人指定過的不動（要不要一起改自己勾）。 */
 import { useEffect, useState } from "react";
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
-import { Button, Check, ErrorView, flashText, Fold, FormBlock, ListRow, SkeletonRows, Stepper, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi, withQuery } from "@kit/data";
+import { Button, Check, ErrorView, flashFail, flashText, Fold, FormBlock, ListRow, SkeletonRows, Stepper, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { ShortRow, ShortsPage } from "@shared/studio-api.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
@@ -40,7 +40,7 @@ function Rule({ data, max, setMax, wait }: Props) {
       if (undo) undoBar(undo, fresh);
       else flashText(changed ? `改了 ${changed} 支` : "存好了");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

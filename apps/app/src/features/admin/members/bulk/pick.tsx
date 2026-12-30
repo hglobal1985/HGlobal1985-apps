@@ -7,10 +7,10 @@
  */
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useLayer } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, CheckBox, flashText, Icon, lazyPart, Press, Text } from "@kit/ui";
+import { Button, CheckBox, flashFail, Icon, lazyPart, Press, Text } from "@kit/ui";
 import type { BulkPick } from "@shared/bulk.ts";
 
 const Sheet = lazyPart(() => import("./sheet.tsx"));
@@ -43,7 +43,7 @@ export function usePick({ where, from, items, total, can }: { /** 現在的篩�
       const r = await api<BulkPick>("POST", "/id/people/bulk/pick", { where, ...(from ? { from } : {}) });
       setOn(new Set([...on, ...r.ids]));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

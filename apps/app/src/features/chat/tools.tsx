@@ -1,7 +1,7 @@
 /** 名單條上的工具列（左右滑、長按、「⋯」都是這一種）：釘選、把他加到自己的分類、隱藏。按了就生效，五秒內可以復原；系統自動分的不能移出。 */
 import { useState } from "react";
-import { api, errorText } from "@kit/data";
-import { flashText, SlideTools, undoBar, type SlideAct } from "@kit/ui";
+import { api } from "@kit/data";
+import { flashFail, type SlideAct, SlideTools, undoBar } from "@kit/ui";
 import { CHAT_OWN_TABS, CHAT_TAB_LABEL, type ChatOwnTab, type ChatRow } from "@shared/chat.ts";
 import { hideChat } from "./hide.ts";
 import { homeChanged } from "./home-store.ts";
@@ -30,7 +30,7 @@ export default function Tools({ row, close }: { row: ChatRow; close: () => void 
       undoBar(say, undo);
     } catch (e) {
       back();
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const acts: SlideAct[] = [

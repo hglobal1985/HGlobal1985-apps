@@ -1,8 +1,8 @@
 /** 舊照片重新壓縮：以前存的大張圖照現在的畫質壓小。先寫清楚幾張、大約省多少，打 ok 才開始；可以中途停。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
-import { Button, Card, confirmDanger, flashText, ProgressBar, Text } from "@kit/ui";
+import { api, put, useApi } from "@kit/data";
+import { Button, Card, confirmDanger, flashFail, flashText, ProgressBar, Text } from "@kit/ui";
 import type { ShrinkBoard } from "@shared/covers.ts";
 import { sizeText } from "@shared/text.ts";
 
@@ -20,7 +20,7 @@ export default function Shrink() {
       put(PATH, await api<ShrinkBoard>("POST", PATH, { on }));
       flashText(on ? "開始了，可以離開這一頁" : "停下來了，壓好的不會變", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       void reload();
     } finally {
       setBusy(false);

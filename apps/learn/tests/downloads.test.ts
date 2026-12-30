@@ -41,13 +41,13 @@ test("全站預設在「開關和數字」改，沒有另外設的課跟著變�
   const log = (await boss.get("/admin/settings/switches/log")).body.items;
   assert.match(JSON.stringify(log), /檔案預設給誰下載：白金以上 → 登入的會員/);
 });
-test("課程設定的三種身分：超級管理員改了馬上生效、可以復原；其他能編輯的人只能看", async () => {
+test("課程設定的四種身分：超級管理員改了馬上生效、可以復原；其他能編輯的人只能看", async () => {
   const w = await world();
   const at = "/studio/courses/c-night/kinds";
   const boss = w.as("super");
   const was = (await boss.get<CourseKinds>(at)).body;
   assert.ok(was.can && !was.kinds!.consumer.on && !was.kinds!.consumer.own);
-  assert.match((await page(w.as("consumer"))).solve!.say, /你現在的身分是/);
+  assert.match((await page(w.as("consumer"))).solve!.steps.join(), /改我的身分.*安麗事業經營者.*審核通過就能看/);
   assert.equal((await w.as("secretary").get<CourseKinds>(at)).body.can, false);
   assert.equal((await w.as("secretary").post(at, { kinds: { consumer: "show" }, ver: was.ver })).status, 403);
   const r = await boss.post(at, { kinds: { consumer: "show" }, ver: was.ver });

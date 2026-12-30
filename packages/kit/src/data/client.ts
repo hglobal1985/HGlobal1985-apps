@@ -50,8 +50,16 @@ const shaky = new Set<string>();
 export const isSure = (path: string): boolean => !shaky.has(path);
 export const checkAllowed = (method: Method): void => wires.allow(method);
 
-/** 伺服器說「要先填好基本資料」的次數：會員那一區看到就帶他去填（features/account/watch.tsx）。 */
-export const askedSetup = createStore(0);
+/**
+ * 伺服器說「要先填好基本資料」的那一刻：會員那一區看到就跳出怎麼解決（features/account/watch.tsx）。
+ * 寫在這裡，每一種送法（一般的、上傳檔案的）都會說到；以前上傳檔案的沒有接到，只看得到一句「請先填好基本資料」。
+ */
+export const askedSetup = createStore<RequestError | null>(null);
+export function noteSetup(e: RequestError, method: Method): RequestError {
+  // 只有「按了要做什麼」才問；打開頁面讀資料的，那一頁自己會寫清楚
+  if (e.code === "needs_setup" && method !== "GET") askedSetup.set(e);
+  return e;
+}
 
 const wait = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((ok, no) => {
@@ -104,9 +112,7 @@ async function open(method: Method, path: string, body: unknown, opt: ApiOptions
     }
     const asking = res.status === 401 ? wires.needLogin() : null;
     if (asking) throw new RequestError(asking, 401, err.code);
-    // 只有「按了要做什麼」才帶走；打開頁面讀資料的不帶，不然一直繞圈
-    if (err.code === "needs_setup" && method !== "GET") askedSetup.set((n) => n + 1);
-    throw err;
+    throw noteSetup(err, method);
   }
 }
 

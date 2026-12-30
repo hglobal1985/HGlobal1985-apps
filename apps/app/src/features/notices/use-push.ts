@@ -1,8 +1,8 @@
 /** 這一台的手機通知：現在的狀態、打開、關掉。畫面按了馬上變，登記失敗才退回來。 */
 import { useCallback, useEffect, useState } from "react";
-import { errorText } from "@kit/data";
+
 import { useViewer } from "@kit/session";
-import { flashText } from "@kit/ui";
+import { flashFail, flashText } from "@kit/ui";
 import { disablePush, enablePush, onBack, PUSH_SAY, pushState, type PushState } from "./push";
 
 export function usePush(): { state: PushState | null; busy: boolean; turn: (on: boolean) => Promise<boolean> } {
@@ -33,7 +33,7 @@ export function usePush(): { state: PushState | null; busy: boolean; turn: (on: 
         return next === "on";
       } catch (e) {
         setState(was);
-        flashText(errorText(e), "bad");
+        flashFail(e);
         return false;
       } finally {
         setBusy(false);

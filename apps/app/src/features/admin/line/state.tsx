@@ -1,9 +1,9 @@
 /** 官方 LINE 現在的狀況：能不能收、有沒有存不成的、下方選單長怎樣、可以收回幾天。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put } from "@kit/data";
+import { api, put } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, copyText, flashText, FormBlock, Img, Text } from "@kit/ui";
+import { Button, Chips, copyText, flashFail, flashText, FormBlock, Img, Text } from "@kit/ui";
 import type { LineAdmin } from "@shared/line.ts";
 import type { Light } from "@shared/ops.ts";
 import { agoText } from "@shared/time.ts";
@@ -70,7 +70,7 @@ function Menus({ x }: { x: LineAdmin }) {
       put<LineAdmin>("/admin/line", await api<LineAdmin>("POST", "/admin/line/menu"));
       flashText("排進去了，十分鐘內會換上新的");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

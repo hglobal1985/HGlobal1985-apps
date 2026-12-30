@@ -1,10 +1,10 @@
 /** 人名關聯規則：上面是系統自己怎麼判斷（只能看），下面是自己加的特殊關聯詞（同一個人的中文名、英文名、稱呼）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, ErrorView, Field, flashText, FormBlock, SkeletonRows, Text, undoBar } from "@kit/ui";
+import { Button, ErrorView, Field, flashFail, flashText, FormBlock, SkeletonRows, Text, undoBar } from "@kit/ui";
 import type { Saved } from "@shared/id-api.ts";
 import { AdminScreen } from "../../screen.tsx";
 import { Cols } from "../../setting/cols.tsx";
@@ -29,7 +29,7 @@ export default function NameRules() {
       else flashText(`存好 ${groups.length} 組`);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     } finally {
       setBusy(false);

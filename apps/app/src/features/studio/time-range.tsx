@@ -1,4 +1,4 @@
-/** 播放範圍：只播影片的某一段。長條兩邊的黃色把手可以拖；要很準就先播，到了那一秒按「從這裡開始」「到這裡結束」。 */
+/** 播放範圍：只播影片的某一段。長條兩邊的黃色把手可以拖；要很準就按「放大影格」（range-zoom，準到 0.1 秒），或先播，到了那一秒按「從這裡開始」「到這裡結束」。 */
 import { useMemo, useRef, useState } from "react";
 import { PanResponder, View } from "react-native";
 import { useTheme } from "@kit/theme";
@@ -8,7 +8,9 @@ import { clock } from "@shared/time.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { Group } from "./parts.tsx";
 import { Peek } from "./peek";
+import { RangeZoom } from "./range-zoom.tsx";
 import { TimeField } from "./time-field.tsx";
+import { fineClock, tenth } from "./zoom-line.ts";
 
 export function TimeRange({ id }: { id: string }) {
   const desk = useDesk();
@@ -18,29 +20,33 @@ export function TimeRange({ id }: { id: string }) {
   const [play, setPlay] = useState(false);
   const [sec, setSec] = useState(0);
   const [found, setFound] = useState(0);
+  const [zoom, setZoom] = useState(false);
   if (!l || !m) return null;
   const why = desk.whyLesson(id, "start");
   const long = m.seconds || found;
   const [from, to] = [l.start ?? 0, l.end ?? long];
   const put = (a: number, b: number) => {
-    const start = a > 0 ? Math.floor(a) : null;
-    const end = b > 0 && (!long || b < long) ? Math.min(LIMITS.seconds, Math.ceil(b)) : null;
+    const start = a > 0 ? tenth(a) : null;
+    const end = b > 0 && (!long || b < long) ? Math.min(LIMITS.seconds, tenth(b)) : null;
     desk.lesson(id, { start, end, minutes: minutesOf({ media: l.media, start, end, minutes: l.minutes }, long) }, `l:${id}.range`);
   };
   const cut = l.start !== null || l.end !== null;
-  const hint = why ?? (cut ? `只播 ${clock(from)}～${to ? clock(to) : "最後"}${to ? `，共 ${clock(to - from)}` : ""}` : long ? `整支播完，${clock(long)}` : "整支播完");
+  const hint = why ?? (cut ? `只播 ${fineClock(from)}～${to ? fineClock(to) : "最後"}${to ? `，共 ${clock(to - from)}` : ""}` : long ? `整支播完，${clock(long)}` : "整支播完");
   return (
     <Group title="播放範圍" hint={hint} right={cut && !why ? <Button size="small" variant="ghost" label="整支播" onPress={() => put(0, 0)} /> : null}>
-      {long ? <Strip src={m.type === "youtube" ? `https://i.ytimg.com/vi/${m.ref}/` : null} poster={m.poster} long={long} from={from} to={to || long} now={play ? sec : null} off={!!why} onChange={put} /> : null}
+      {long ? <Strip src={m.type === "youtube" ? `https://i.ytimg.com/vi/${m.ref}/` : null} poster={m.poster} long={long} from={from} to={to || long} now={play ? sec : null} off={!!why} onChange={(a, b) => put(Math.floor(a), Math.ceil(b))} /> : null}
+      {why ? null : (
+        <Button size="small" variant="secondary" icon="ph-magnifying-glass-bold" label={m.type === "audio" ? "放大來對時間" : "放大影格，對準開始和結束"} onPress={() => (setPlay(false), setZoom(true))} />
+      )}
       {why ? null : play ? (
         <>
           <Peek media={m} at={from} onTime={setSec} onLong={setFound} />
           <View style={{ flexDirection: "row", gap: sp(8) }}>
             <View style={{ flex: 1 }}>
-              <Button fullWidth size="small" variant="secondary" label={`從 ${clock(sec)} 開始`} onPress={() => put(sec, to > sec ? to : 0)} />
+              <Button fullWidth size="small" variant="secondary" label={`從 ${clock(sec)} 開始`} onPress={() => put(Math.floor(sec), to > sec ? to : 0)} />
             </View>
             <View style={{ flex: 1 }}>
-              <Button fullWidth size="small" variant="secondary" label={`到 ${clock(sec)} 結束`} disabled={sec <= from} onPress={() => put(from, sec)} />
+              <Button fullWidth size="small" variant="secondary" label={`到 ${clock(sec)} 結束`} disabled={sec <= from} onPress={() => put(from, Math.ceil(sec))} />
             </View>
           </View>
         </>
@@ -53,6 +59,7 @@ export function TimeRange({ id }: { id: string }) {
           <TimeField label="結束" value={l.end} blank="最後面" max={long} onChange={(n) => put(from < n ? from : 0, n)} />
         </View>
       )}
+      {zoom ? <RangeZoom media={m} from={from} to={to} long={long} onPick={put} onClose={() => setZoom(false)} /> : null}
     </Group>
   );
 }

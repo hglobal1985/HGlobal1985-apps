@@ -1,9 +1,9 @@
 /** 整理食譜分類（總部）：拖順序、改名字、新增、刪除。按了就生效。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, EditSheet, Field, flashText, Menu, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, EditSheet, Field, flashFail, Menu, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { RecipeKind } from "@shared/walk/recipe.ts";
 import { freshRecipes } from "./say.ts";
 
@@ -24,7 +24,7 @@ export default function KindsSheet({ kinds, onClose }: { kinds: RecipeKind[]; on
       })
       .catch((e) => {
         setList(kinds);
-        flashText(errorText(e), "bad");
+        flashFail(e);
       });
   const sort = (next: RecipeKind[]) => {
     setList(next);

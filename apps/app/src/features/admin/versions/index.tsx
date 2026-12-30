@@ -1,10 +1,10 @@
 /** 換回上一版：新版有問題時按一下，全部的人就回到上一版；資料不會不見。預覽版的入口也在這裡。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { goAway } from "@kit/session/old";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, Icon, Pill, Section, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashFail, Icon, Pill, Section, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { Release, VersionsPage } from "@shared/ops.ts";
 import { agoText, whenText } from "@shared/time.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -72,7 +72,7 @@ function useSwap(reload: () => void) {
       reload();
       undoBar(undo, reload);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

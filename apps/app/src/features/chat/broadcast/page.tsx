@@ -2,10 +2,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi, withQuery } from "@kit/data";
+import { api, useApi, withQuery } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, DateSelect, EmptyState, ErrorView, Field, flashText, FormBlock, Icon, IconButton, lazyPart, Loading, Screen, SegmentTabs, Select, SheetRow, Text, today } from "@kit/ui";
+import { Button, DateSelect, EmptyState, ErrorView, Field, flashFail, flashText, FormBlock, Icon, IconButton, lazyPart, Loading, Screen, SegmentTabs, Select, SheetRow, Text, today } from "@kit/ui";
 import { asOfUnit, BC_ANY, BC_FILTER_LABEL, BC_FILTERS, type BcAccess, type BcDraft, type BcFilter, type BcFilterKey, type BcOptions, type BcSender, CHAT_TEXT_MAX, noFilter, unitOfAs } from "@shared/chat.ts";
 import { fileIcon } from "../../studio/pics.ts";
 import { useLate } from "../late.ts";
@@ -81,7 +81,7 @@ function Desk({ can, first }: { can: BcAccess; first: BcSender | null }) {
       flashText(item.state === "hold" ? "已經存好，正式上線後才會發" : item.state === "sched" ? "已經預約好了" : `已發給 ${item.total} 位`, "good");
       void again();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(null);
   };
@@ -91,7 +91,7 @@ function Desk({ can, first }: { can: BcAccess; first: BcSender | null }) {
       const { id } = await api<{ id: number }>("POST", "/chat/broadcast/test", body());
       go(`/chat/${id}`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(null);
   };

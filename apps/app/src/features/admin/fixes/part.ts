@@ -1,6 +1,6 @@
 /** 改錯字審核共用的：網址、按下去以後做什麼。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, flashText, undoBar, type UndoInfo } from "@kit/ui";
 import type { SpeechFixRow, SpeechTerm } from "@shared/speech.ts";
 
 export const FIXES = "/admin/fixes";
@@ -12,7 +12,7 @@ export async function decide(id: string, body: { ok: boolean; after?: string; te
     if (undo) undoBar(undo, again);
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     void again();
     return false;
   }
@@ -23,7 +23,7 @@ export async function look(id: string): Promise<void> {
     await api("POST", `${FIXES}/${id}/again`);
     flashText("AI 再看一次了，等一下回來看");
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   void refresh(FIXES);
 }

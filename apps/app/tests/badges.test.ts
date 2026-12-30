@@ -71,7 +71,7 @@ test("三件小事：給誰看、什麼時候出現，用一句話說清楚", ()
   const o = { ranks: [{ code: "R1", name: "銅章", level: 1 }, { code: "R9", name: "鑽石", level: 9 }], units: [{ id: "u1", name: "示範中心" }, { id: "u2", name: "第二中心" }, { id: "u3", name: "第三中心" }] };
   const who = (x: Partial<TaskWho> = {}): TaskWho => ({ ...ANYONE, ...x });
   assert.equal(whoSay(who(), o), "每一位會員");
-  assert.equal(whoSay(who({ kinds: ["partner"], min: "R1" }), o), "事業經營者・銅章以上");
+  assert.equal(whoSay(who({ kinds: ["partner"], min: "R1" }), o), "安麗事業經營者・銅章以上");
   assert.equal(whoSay(who({ min: "R1", max: "R9", units: ["u1", "u2"] }), o), "銅章到鑽石・示範中心、第二中心");
   assert.equal(whoSay(who({ min: "R9", max: "R9", units: ["u1", "u2", "u3"] }), o), "鑽石・3 個中心");
   assert.equal(whoSay(who({ units: ["gone"] }), o), "（已停用的中心）");

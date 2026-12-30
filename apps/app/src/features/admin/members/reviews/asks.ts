@@ -2,7 +2,7 @@
 import type { Review } from "@shared/id-api.ts";
 
 export type Ask = { member: Review["member"]; items: Review[]; since: string; hints: Review["hints"] };
-export const FIELD_SAY: Record<string, string> = { center: "中心", rank: "獎銜", consumer: "會員消費者" };
+export const FIELD_SAY: Record<string, string> = { center: "中心", rank: "獎銜", consumer: "安麗會員消費者" };
 
 /** 等最久的排最前面。 */
 export function byMember(list: readonly Review[]): Ask[] {

@@ -10,7 +10,7 @@ import { loadPeople } from "./person.ts";
 import { placeBook } from "./place.ts";
 import { releaseConsumer } from "./review.ts";
 
-/** consumer_review：會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）；keep_days：刪除帳號以後，幾天內回來可以全部恢復（-1＝不限天數、0＝馬上清除）；chief_max：每個中心最多幾位主編。 */
+/** consumer_review：安麗會員消費者也要有人按過才算；name_rules：特殊關聯詞，同一組的名字算同一個人（打一個，其他的也列出來）；keep_days：刪除帳號以後，幾天內回來可以全部恢復（-1＝不限天數、0＝馬上清除）；chief_max：每個中心最多幾位主編。 */
 export type Settings = { consumer_review: boolean; name_rules: string[][]; keep_days: number; chief_max: number };
 const DEFAULTS: Settings = { consumer_review: false, name_rules: [], keep_days: KEEP_DAYS.normal, chief_max: 2 };
 const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];
@@ -44,7 +44,7 @@ export async function saveSetting(c: Ctx, key: unknown, value: unknown, who: Who
   if ((now?.value_json ?? JSON.stringify(DEFAULTS[k])) !== next) w.put(null, "settings", { key: k }, now, { value_json: next, updated_at: c.at, by_id: who.by });
   const r = await w.save();
   kept.delete(c.roster);
-  // 關掉「會員消費者要先審核」：還在等的一起放行
+  // 關掉「安麗會員消費者要先審核」：還在等的一起放行
   const released = k === "consumer_review" && next === "false" ? await releaseAll(c, who) : 0;
   return { ...r, settings: await settingsOf(c), released };
 }

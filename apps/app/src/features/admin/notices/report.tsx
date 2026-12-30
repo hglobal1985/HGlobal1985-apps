@@ -1,9 +1,9 @@
 /** 每週學習報告：星期幾幾點寄、寄得怎麼樣、信長什麼樣子（用自己的資料做一封看看）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi, withQuery } from "@kit/data";
+import { api, useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, ErrorView, flashText, FormBlock, LoadingRow, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Button, ErrorView, flashFail, flashText, FormBlock, LoadingRow, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { KIND_LABEL, KINDS, type MemberKind } from "@shared/member.ts";
 import type { WeeklyState, NoticeRules } from "@shared/talk.ts";
 import { addDays, twHour, twStamp } from "@shared/time.ts";
@@ -72,13 +72,13 @@ function Look() {
       await api("POST", url);
       flashText("寄到你的信箱了");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <FormBlock title="信長這樣" hint="用你自己最近七天的資料做的；三種身分推薦的內容不一樣。">
+    <FormBlock title="信長這樣" hint="用你自己最近七天的資料做的；每一種身分推薦的內容不一樣。">
       <SegmentTabs options={KINDS.map((key) => ({ key, label: KIND_LABEL[key] }))} value={kind} onChange={setKind} />
       {data ? (
         <>

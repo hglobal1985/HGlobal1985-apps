@@ -1,7 +1,7 @@
 /** 個別指定某一位的容量：先選人，再填多大、為什麼。存了馬上生效，五秒內可以復原。 */
 import { useState } from "react";
-import { api, errorText, refresh } from "@kit/data";
-import { Button, EditSheet, Field, flashText, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { Button, EditSheet, Field, flashFail, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { PersonRow } from "@shared/admin.ts";
 import { gbText } from "@shared/locker.ts";
 import { PersonLine, PersonPick } from "../parts/person-pick.tsx";
@@ -24,7 +24,7 @@ export default function QuotaSheet({ was, onClose }: { was: Given | null; onClos
       await send(null);
       onClose();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

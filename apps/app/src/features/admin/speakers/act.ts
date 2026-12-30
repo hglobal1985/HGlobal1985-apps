@@ -1,6 +1,6 @@
 /** 改完一位：重抓名單、個人頁、全站的頭像，下面給「復原」。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, flashText, undoBar, type UndoInfo } from "@kit/ui";
 
 export const PATH = "/admin/speakers";
 export const fresh = () => refresh(PATH, "/people", "/faces", "/find/people");
@@ -13,7 +13,7 @@ export async function send(method: "PUT" | "POST", path: string, body: object): 
     if (note) flashText(note, "bad");
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

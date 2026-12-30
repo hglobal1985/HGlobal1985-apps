@@ -1,26 +1,26 @@
-/** AI 挑封面：現在做到哪、最近挑好的（五張選一張）、怎麼挑的設定。 */
+/** AI 挑封面：總覽（每一支影片的幾張候選，點了就指定）、做到哪裡、怎麼挑的設定。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { useApi } from "@kit/data";
+import { refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Check, Field, FormBlock, SegmentTabs, Stepper } from "@kit/ui";
 import { COVER_MARK_KEYS, COVER_MARKS, type CoverAiBoard, type CoverAiRules } from "@shared/cover-ai.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
+import { All } from "./all.tsx";
 import { Now } from "./now.tsx";
-import { BASE } from "./part.ts";
-import { Recent } from "./recent.tsx";
+import { BASE, LIST } from "./part.ts";
 
 export default function CoverAi() {
   const { sp } = useTheme();
   const { data: b, reload } = useApi<CoverAiBoard>(BASE, { fresh: 0, poll: 20 });
-  const [tab, setTab] = useState<"now" | "set">("now");
+  const [tab, setTab] = useState<"all" | "now" | "set">("all");
   return (
-    <SettingPage<CoverAiRules> code="cover-ai" onRefresh={() => void reload()}>
+    <SettingPage<CoverAiRules> code="cover-ai" onRefresh={() => Promise.all([reload(), refresh(LIST)])}>
       {(v, set, live) => (
         <View style={{ gap: sp(14) }}>
-          <SegmentTabs options={[{ key: "now", label: "挑好的" }, { key: "set", label: "怎麼挑" }]} value={tab} onChange={(k) => setTab(k as typeof tab)} />
-          {tab === "now" ? <Cols left={<Now b={b} on={live.on} onDone={reload} />} right={<Recent list={b?.recent} />} /> : <Rules v={v} set={set} />}
+          <SegmentTabs options={[{ key: "all", label: "總覽" }, { key: "now", label: "進度" }, { key: "set", label: "怎麼挑" }]} value={tab} onChange={(k) => setTab(k as typeof tab)} />
+          {tab === "all" ? <All on={live.on} /> : tab === "now" ? <Now b={b} on={live.on} onDone={reload} /> : <Rules v={v} set={set} />}
         </View>
       )}
     </SettingPage>

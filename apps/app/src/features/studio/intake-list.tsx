@@ -1,10 +1,10 @@
 /** 新增內容的上半部：貼網址、選檔案、照片、錄音，和下面認出來的每一個。編輯畫面和管理中心的「＋」共用。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { errorText, useApi } from "@kit/data";
+import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
-import { Field, flashText, Icon, IconButton, type IconName, Img, lazyPart, pickFiles, pickImages, Press, SwitchRow, Text, undoBar } from "@kit/ui";
+import { Field, flashFail, Icon, IconButton, type IconName, Img, lazyPart, pickFiles, pickImages, Press, SwitchRow, Text, undoBar } from "@kit/ui";
 import { canLeave } from "@shared/imports.ts";
 import { fileKind } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
@@ -46,7 +46,7 @@ export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; au
           <Way icon="ph-file-text-fill" label="選檔案" onPress={async () => box.files(await pickFiles({ many: true }))} />
           <Way icon="ph-image-bold" label="照片" onPress={async () => box.files(await pickImages({ many: true, max: 2560 }))} />
           <Way icon="ph-folder-open-fill" label="檔案庫" onPress={() => setDepot(true)} />
-          {drive ? <Way icon="ph-google-logo-bold" label="雲端硬碟" onPress={() => void pickDrive(drive).then((l) => box.cloud(l), (e) => flashText(errorText(e), "bad"))} /> : null}
+          {drive ? <Way icon="ph-google-logo-bold" label="雲端硬碟" onPress={() => void pickDrive(drive).then((l) => box.cloud(l), flashFail)} /> : null}
           {canRecord() ? <Way icon="ph-microphone-fill" label="錄音" onPress={() => setRec(true)} /> : null}
           {viewer && isSuper(viewer) ? <Way icon="ph-film-strip-fill" label="Mux" onPress={() => setMux(true)} /> : null}
         </View>

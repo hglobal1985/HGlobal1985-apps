@@ -1,9 +1,9 @@
 /** 儲存空間：全部的檔案多大、哪一種最佔、哪個中心最多、長大得快不快。每天半夜數一次，打開不用等。 */
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, lazyPart, ListRow, Section, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashFail, flashText, lazyPart, ListRow, Section, SkeletonRows, Text } from "@kit/ui";
 import { twdText } from "@shared/cost.ts";
 import { movedAdmin } from "@shared/pages/index.ts";
 import { type FileRole, grewOf, monthUsd, type StoragePage, yearLater } from "@shared/storage.ts";
@@ -29,7 +29,7 @@ export default function Storage() {
       await reload();
     } catch (e) {
       setAsked(false);
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   if (!p) return <AdminScreen code="storage" onRefresh={reload}>{loading ? <SkeletonRows /> : <ErrorView fail={fail!} onRetry={reload} />}</AdminScreen>;

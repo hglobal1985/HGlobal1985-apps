@@ -1,9 +1,9 @@
 /** 編輯食譜的照片：第一張就是封面。加了、刪了、換順序都馬上生效。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, peek, put, upload, withQuery } from "@kit/data";
+import { api, mutate, peek, put, upload, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { CardGrid, flashText, fromPic, Icon, Img, LoadingRow, Menu, pickImages, Pill, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { CardGrid, flashFail, fromPic, Icon, Img, LoadingRow, Menu, pickImages, Pill, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { RECIPE_PHOTOS_MAX, type RecipePage, type RecipePhoto } from "@shared/walk/recipe.ts";
 import { shotInfo } from "../albums/shot.ts";
 import { freshRecipes } from "./say.ts";
@@ -11,7 +11,7 @@ import { freshRecipes } from "./say.ts";
 export default function Photos({ url, pics }: { url: string; pics: readonly RecipePhoto[] }) {
   const { c, sp } = useTheme();
   const [busy, setBusy] = useState("");
-  const say = (e: unknown) => flashText(errorText(e), "bad");
+  const say = flashFail;
   const add = async () => {
     const list = await pickImages({ many: true, max: 2000 });
     for (const [i, p] of list.entries()) {

@@ -1,7 +1,7 @@
 /** 四個面板共用：勾起來的是什麼、選單的內容。 */
 import { useEffect, useState } from "react";
-import { api, errorText, useApi } from "@kit/data";
-import { flashText } from "@kit/ui";
+import { api, useApi } from "@kit/data";
+import { flashFail } from "@kit/ui";
 import type { LibDo, LibLook } from "@shared/library.ts";
 import type { StudioOptions } from "@shared/studio-api.ts";
 import { CONTENT } from "./run.ts";
@@ -16,7 +16,7 @@ export function useLook(ids: readonly string[]): LibLook | null {
     let alive = true;
     api<LibLook>("POST", `${CONTENT}/look`, { ids })
       .then((x) => alive && setLook(x))
-      .catch((e: unknown) => alive && flashText(errorText(e), "bad"));
+      .catch((e: unknown) => alive && flashFail(e));
     return () => {
       alive = false;
     };

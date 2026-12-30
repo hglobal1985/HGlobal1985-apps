@@ -1,13 +1,14 @@
 /** 一間聊天室的畫面：上面是對方、中間是訊息、下面是輸入列。大的東西（長按選單、搜尋、＋、分享）用到才下載。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { shadow } from "@kit/theme/tokens.ts";
-import { choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashText, Icon, lazyPart, Lightbox, Loading, Press, Text, TopBar, TopBarButton, usePageTitle, type Anchor } from "@kit/ui";
+import { type Anchor, choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashFail, flashText, Icon, lazyPart, Lightbox, Loading, Press, shareIcon, Text, TopBar, TopBarButton, usePageTitle } from "@kit/ui";
 import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply, HQ_ID } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
+import { ROOT_LINE } from "@shared/routes.ts";
 import { centerShort } from "@shared/walk/center.ts";
 import { viewFile } from "@/features/files/view.ts";
 import { Backdrop } from "./backdrop.tsx";
@@ -105,7 +106,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
       } catch (e) {
         putMsgs(store, [m]);
         tellHome({ t: "fix", c: conv, m, ...as });
-        flashText(errorText(e), "bad");
+        flashFail(e);
       }
     },
     [store, conv, sec],
@@ -117,7 +118,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
       await api("POST", `/chat/broadcast/${bc}/erase`);
       flashText("已收回", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   }, []);
   const names = useMemo(() => ({ me: sec ? (info?.self ?? "寰宇總部") : (viewer?.name ?? "我"), peer: peerName }), [sec, info?.self, viewer?.name, peerName]);
@@ -161,7 +162,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
               input.current?.focus();
             },
           },
-          { key: "share", label: "分享", icon: "hg-share-dots", why: m.file?.gone ? "這個檔案已經刪除了" : undefined, act: () => setPicked([m.seq]) },
+          { key: "share", label: "分享", icon: shareIcon("thin"), why: m.file?.gone ? "這個檔案已經刪除了" : undefined, act: () => setPicked([m.seq]) },
           shotPick(() => {
             const k = m.mine && m.cid ? m.cid : `s${m.seq}`;
             setPlus(false);
@@ -195,7 +196,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   const last = room.items.at(-1);
   const keys = useMemo(() => lines.flatMap((l) => (l.t === "msg" ? [l.key] : [])), [lines]);
   const span = spanOf(keys, shot ?? null);
-  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined) };
+  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined), head: { face: <Face peer={info?.peer ?? NOBODY} size={40} />, title, line: from ?? ROOT_LINE } };
 
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>

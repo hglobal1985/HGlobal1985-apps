@@ -1,10 +1,10 @@
 /** 「收藏」：每一種內容右邊的那一顆。按了選要放進哪一份清單，再按一次拿掉。 */
 import { useState } from "react";
 import { ActKey } from "@kit/content";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Check, Field, flashText, IconButton, LoginPrompt, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, Check, Field, flashFail, flashText, IconButton, LoginPrompt, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import { LIST_TITLE_MAX, type ListMarks } from "@shared/walk/list.ts";
 import { tileKey, type TileRef } from "@shared/walk/tile.ts";
 
@@ -25,7 +25,7 @@ export function AddButton({ what, title, bar }: { what: TileRef; title: string; 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <IconButton icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold"} color={on ? c.gold : bar ? c.accentText : c.textMuted} size={bar ? undefined : 26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
+      <IconButton icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple"} color={on ? c.gold : bar ? c.accentText : c.textMuted} size={bar ? undefined : 26} label={on ? `${title}，已收藏` : `收藏${title}`} onPress={() => setOpen(true)} />
       {open ? <AddSheet what={what} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -36,7 +36,7 @@ export function AddKey({ what, title }: { what: TileRef; title: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <ActKey icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple-bold"} label={on ? "已收藏" : "收藏"} on={on} onPress={() => setOpen(true)} />
+      <ActKey icon={on ? "ph-bookmark-simple-fill" : "ph-bookmark-simple"} label={on ? "已收藏" : "收藏"} on={on} onPress={() => setOpen(true)} />
       {open ? <AddSheet what={what} title={title} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -54,7 +54,7 @@ export function AddSheet({ what, title, onClose }: { what: TileRef; title: strin
       () => api("PUT", `/lists/${id}/items`, { ...what, put }),
     )
       .then((r) => undoBar(r.undo, freshLists))
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   const create = async () => {
     setBusy(true);
     try {
@@ -63,7 +63,7 @@ export function AddSheet({ what, title, onClose }: { what: TileRef; title: strin
       flashText("收藏好了");
       onClose();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }
@@ -71,7 +71,7 @@ export function AddSheet({ what, title, onClose }: { what: TileRef; title: strin
   if (!viewer)
     return (
       <BottomSheet title="收藏" onClose={onClose}>
-        {state === "guest" ? <LoginPrompt compact title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple-bold" /> : <SkeletonRows count={2} picture={false} />}
+        {state === "guest" ? <LoginPrompt compact title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple" /> : <SkeletonRows count={2} picture={false} />}
       </BottomSheet>
     );
   return (

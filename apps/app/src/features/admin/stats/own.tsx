@@ -1,9 +1,9 @@
 /** 杜杜龍自己的操作不算進統計：認得出哪幾台裝置是他的，也可以自己加上、拿掉；要看連自己的一起算，開關在這裡。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorLine, flashText, Icon, IconButton, Section, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, ErrorLine, flashFail, flashText, Icon, IconButton, Section, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { OwnDevice } from "@shared/stats.ts";
 import { agoText } from "@shared/time.ts";
 import { deviceFp } from "@/features/stats/track";
@@ -20,7 +20,7 @@ export function Own({ self, setSelf }: { self: boolean; setSelf: (v: boolean) =>
     try {
       await work();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

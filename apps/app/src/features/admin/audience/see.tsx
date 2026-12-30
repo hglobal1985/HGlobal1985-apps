@@ -5,7 +5,7 @@ import { useTheme } from "@kit/theme";
 import { Button, Field, Fold, FormBlock, Icon, lazyPart, Press, Switch, SwitchRow, Text } from "@kit/ui";
 import { bandOn, isNewBand, topicVideos, type BookBand } from "@shared/audience.ts";
 import { COURSE_HEADS, HEAD_LABEL, type CourseHead } from "@shared/gate.ts";
-import { KIND_LABEL } from "@shared/member.ts";
+import { WATCH_LABEL } from "@shared/member.ts";
 import { norm } from "@shared/text.ts";
 import type { Topic } from "@shared/topics.ts";
 import { editRule, type Part } from "./part.ts";
@@ -23,7 +23,7 @@ export function See(p: Part) {
       <Topics {...p} />
       <Picks {...p} side="extra" />
       <Picks {...p} side="deny" />
-      <Button variant="secondary" fullWidth icon="list-outline" label={`${KIND_LABEL[p.kind]}可以看、不能看哪幾堂`} onPress={() => setList(true)} />
+      <Button variant="secondary" fullWidth icon="list-outline" label={`${WATCH_LABEL[p.kind]}可以看、不能看哪幾堂`} onPress={() => setList(true)} />
       {list ? <CoursesSheet {...p} onClose={() => setList(false)} /> : null}
     </>
   );

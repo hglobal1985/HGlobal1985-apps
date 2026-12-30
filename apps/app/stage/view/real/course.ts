@@ -10,8 +10,8 @@ import { hostLine } from "../../../../../packages/shared/src/title-block.ts";
 import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
 import type { CoursePage, PageLesson } from "../../../../../packages/shared/src/watch/course.ts";
-import { canAsk, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { aiOff, blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, openAtFirst, type Shown, speakersOf } from "../../../../../packages/shared/src/watch/steps.ts";
+import { canAsk, joinSteps, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
+import { aiOff, blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, openAtFirst, type Shown, speakerLines } from "../../../../../packages/shared/src/watch/steps.ts";
 import { infoRows, infoSay, PEEK } from "../../../../../packages/shared/src/watch/info.ts";
 import { dayLine, placeLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { RING } from "../../../../../packages/kit/src/ui/sizes.ts";
@@ -23,12 +23,14 @@ type Look = Draw & { /** 能不能報名、誰審核（要報名的課才有）�
 /** 打開時最多先畫幾列教材：畫面放不下那麼多，其他的等 App。 */
 const ROWS = 12;
 
-/** 網址指定的那一筆；沒指定就是上次看到的、還沒看的第一筆。 */
-function nowOf(page: CoursePage, ask: URLSearchParams): PageLesson | null {
+/** 網址指定的那一筆。 */
+function askedOf(page: CoursePage, ask: URLSearchParams): PageLesson | null {
   const no = shareNoOf(ask);
   const id = ask.get("lesson");
-  return page.lessons.find((x) => (no !== null && x.no === no) || x.id === id) ?? page.lessons.find((x) => x.id === page.now) ?? page.lessons[0] ?? null;
+  return page.lessons.find((x) => (no !== null && x.no === no) || x.id === id) ?? null;
 }
+/** 沒指定就是上次看到的、還沒看的第一筆。 */
+const nowOf = (page: CoursePage, asked: PageLesson | null): PageLesson | null => asked ?? page.lessons.find((x) => x.id === page.now) ?? page.lessons[0] ?? null;
 const key = (d: Draw, href: string, label: string, icon: string, up = false): string => `<a class="sb0" href="${esc(href)}"${up ? " data-up" : ""} aria-label="${label}">${ic(d, icon, 24)}</a>`;
 /** 最上面那一格：課程的封面（沒有大按鈕、沒有時間；選了哪一堂才變成播放器），按了放大看海報；還不能看的蓋上原因（杜杜龍 2026-12-29）。 */
 function stage(page: CoursePage, d: Look): string {
@@ -41,7 +43,7 @@ function stage(page: CoursePage, d: Look): string {
   const zoom = shut || !(card.edm ?? pic) ? "" : box("zo", `<span>${ic(d, "expand", 16)}${card.edm ? "看海報" : "放大看"}</span>`, card.edm ? `/album/course/${card.id}/c-${card.id}-edm` : "");
   return `<div class="pv${shut ? " lo" : ""}"><div class="pi">${face}${shut ? mask(page, d) : zoom}${bar}</div></div>`;
 }
-/** 還不能看：鎖頭和原因 → 費用、資格 → 兩顆按鈕。真正的報名在 App 裡按；App 還沒好就先到報名頁。 */
+/** 還不能看：鎖頭和原因 → 費用、資格 → 1、2、3 步 → 兩顆按鈕。真正的報名在 App 裡按；App 還沒好就先到報名頁。 */
 function mask({ card, solve }: CoursePage, d: Look): string {
   const { why } = card.gate;
   const terms = maskTerms(card);
@@ -55,9 +57,11 @@ function mask({ card, solve }: CoursePage, d: Look): string {
   // 還不知道是誰（會員中心忙）的不畫按鈕：不可以叫他登入。
   const code = d.join?.code ? button("se", "輸入邀請碼", d.guest ? login : page) : `<div class="bn se of"><span>${p("t2", "輸入邀請碼", "line-height:20px")}${d.join ? p("t7", "這門課沒有邀請碼", "font-weight:400") : ""}</span></div>`;
   const second = why === "pending" ? (d.join?.order?.cancel ? button("se", "取消報名", page) : "") : join && card.codeOn ? code : "";
-  const desk = join && why !== "pending" && card.needsReview && d.join && !d.guest && !off ? say(`審核窗口：${d.join.desk.join("、") || "寰宇總部"}`) : "";
+  // 三步以內怎麼做（kit 的 Steps）。
+  const steps = (list: readonly string[]) => (list.length ? `<div class="sts${d.guest ? " gs" : ""}">${list.map((x, i) => `<div><b>${i + 1}</b>${p("t6 c2", x, "font-weight:700")}</div>`).join("")}</div>` : "");
+  const how = steps(!join ? (solve?.steps ?? []) : d.guest || off || !d.join ? [] : joinSteps(card, d.join.desk));
   const note = join && !d.guest && off && d.join?.text && why === "enroll" && !card.priceTba ? say(d.join.text) : "";
-  const two = !d.unknown && (join || why === "login") ? `${desk}<div class="bs${d.guest ? " gs" : ""}">${main}${second}</div>${note}` : solve && !d.unknown ? `${say(solve.say, "c3")}${solve.key ? `<div class="bs">${button("re", solve.key.label, solve.key.href)}</div>` : ""}${say(solve.where ?? "")}` : "";
+  const two = !d.unknown && (join || why === "login") ? `${how}<div class="bs${d.guest ? " gs" : ""}">${main}${second}</div>${note}` : solve && !d.unknown ? `${how}${solve.say ? say(solve.say, "c3") : ""}${solve.key ? `<div class="bs">${button("re", solve.key.label, solve.key.href)}</div>` : ""}` : "";
   const ask = d.guest && why === "login" ? " gs" : ""; // 有 gs 的：舊版網站的登入正要換成新的人（html.o）看不到
   return `<div class="jm"><div class="jt${ask}">${ic(d, "lock-closed", 24)}${p("t2 c2", maskTitle(card))}</div>${terms.length ? `<div class="pr">${terms.map((t, i) => `<b class="t7 c1${i ? "" : " go2"}">${esc(t)}</b>`).join("")}</div>` : ""}${two}</div>`;
 }
@@ -70,7 +74,7 @@ function head(page: CoursePage, d: Look): string {
 function acts(page: CoursePage, now: PageLesson | null, d: Look): string {
   const talks = page.comments + [...new Map(page.lessons.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
   const act = (icon: string, words: string, cls = "") => `<div class="ak${cls}">${ic(d, icon, 24)}<p class="t6 c1" style="font-weight:700">${words}</p></div>`;
-  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked ? " on" : "") : ""}${act("ph-chat-circle", talks ? `${count(talks)}<span class="nb"> 留言</span>` : "留言")}${act("ph-bookmark-simple-bold", "收藏", " no")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
+  return `<div class="as">${now ? act(now.liked ? "ph-thumbs-up-fill" : "ph-thumbs-up", now.likes ? count(now.likes) : "讚", now.liked ? " on" : "") : ""}${act("ph-chat-circle", talks ? `${count(talks)}<span class="nb"> 留言</span>` : "留言")}${act("ph-bookmark-simple", "收藏", " no")}${act(d.ios ? "share-outline" : "share-social-outline", "分享")}</div>`;
 }
 const ICON = { play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const;
 /** 頭像：沒有照片用名字的第一個字（kit 的 Avatar）。 */
@@ -99,11 +103,11 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
     const small = shut && page.card.gate.open ? l.gate.text : noteOf(l, { date: page.dates });
     const kinds = [...new Set(l.files.map((f) => f.type))].slice(!l.media && !l.people.length ? 1 : 0).map((t) => mark(d, t, 20)).join("");
     const line = small || kinds ? `<div class="f fl">${p(`t6 m c2${shut && d.guest ? " gs" : ""}`, small)}${kinds}</div>` : "";
-    return box(`rw${l.id === now ? " on" : ""}`, `${faceRing(l, names, d)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${p(`t6 c1${shut ? " m" : ""}`, speakersOf(l.people, names))}${line}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
+    return box(`rw${l.id === now ? " on" : ""}`, `${faceRing(l, names, d)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${speakerLines(l.people, names).map((x) => p(`t6 c1${shut ? " m" : ""}`, x)).join("")}${line}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
   };
   return `<div class="cd" style="gap:0;padding:calc(6px*var(--sp,1))">${list.map(one).join("")}</div>`;
 }
-function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, ask: string | null, d: Look): string {
+function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, ask: { block: string | null; lesson: string | null }, d: Look): string {
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const at = page.lessons.find((l) => l.id === now);
@@ -114,7 +118,7 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   const ai = !aiOff(page, at);
   // 簡單畫面四個都有的時候排兩列（App 一列最多三個）。
   const seg = `<div class="sg0${files || speech || ai ? "" : " no"}${files && speech && ai ? " w2" : ""}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件</b>${words}<b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
-  const open = openAtFirst(blocks, now, ask);
+  const open = openAtFirst(blocks, ask);
   let left = ROWS;
   const out: string[] = [];
   for (const b of blocks) {
@@ -139,6 +143,7 @@ function below(page: CoursePage, d: Look): string {
 }
 export function realCourse(page: CoursePage, d: Look): string {
   const ask = new URLSearchParams(d.search);
-  const now = nowOf(page, ask);
-  return `${stage(page, d)}<div class="rl" data-real><div class="hz">${head(page, d)}${acts(page, now, d)}</div><div class="lz">${tabs(page, blocksOf(page), now?.id ?? null, ask.get("b"), d)}</div>${below(page, d)}</div>`;
+  const asked = askedOf(page, ask);
+  const now = nowOf(page, asked);
+  return `${stage(page, d)}<div class="rl" data-real><div class="hz">${head(page, d)}${acts(page, now, d)}</div><div class="lz">${tabs(page, blocksOf(page), now?.id ?? null, { block: ask.get("b"), lesson: asked?.id ?? null }, d)}</div>${below(page, d)}</div>`;
 }

@@ -1,10 +1,10 @@
 /** 審核中心和獎銜：總部看全部，審核員和會長看自己中心的。只有「退回」和「通過」，系統不會自己按。 */
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useViewer } from "@kit/session";
-import { ErrorView, flashText, SegmentTabs, SkeletonRows, SwitchRow } from "@kit/ui";
+import { ErrorView, flashFail, flashText, SegmentTabs, SkeletonRows, SwitchRow } from "@kit/ui";
 import type { Review, TodayCount } from "@shared/id-api.ts";
 import { isHq, isSuper } from "@shared/member.ts";
 import { AdminScreen } from "../../screen.tsx";
@@ -38,7 +38,7 @@ export default function Reviews() {
     </AdminScreen>
   );
 }
-/** 會員消費者平常不用審（杜杜龍定的）；想先看過再開，就打開這個。 */
+/** 安麗會員消費者平常不用審（杜杜龍定的）；想先看過再開，就打開這個。 */
 function Consumers() {
   const { data, reload } = useApi<{ consumer_review: boolean }>("/id/settings/list");
   const [now, setNow] = useState<boolean | null>(null);
@@ -48,13 +48,13 @@ function Consumers() {
     setNow(value);
     try {
       const r = await api<{ released?: number }>("POST", "/id/settings/save", { key: "consumer_review", value });
-      flashText(value ? "之後的會員消費者要先審核" : r.released ? `不用審了，等著的 ${r.released} 位也放行了` : "會員消費者不用審了");
+      flashText(value ? "之後的安麗會員消費者要先審核" : r.released ? `不用審了，等著的 ${r.released} 位也放行了` : "安麗會員消費者不用審了");
       freshId();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     await reload();
     setNow(null);
   };
-  return <SwitchRow icon="cart-outline" label="會員消費者要先審核" sub={on ? "開著：選「安麗會員消費者」的人，要你按通過才能用" : "關著：選「安麗會員消費者」的人，馬上就能用"} value={on} onChange={(v) => void set(v)} />;
+  return <SwitchRow icon="cart-outline" label="安麗會員消費者要先審核" sub={on ? "開著：選「安麗會員消費者」的人，要你按通過才能用" : "關著：選「安麗會員消費者」的人，馬上就能用"} value={on} onChange={(v) => void set(v)} />;
 }

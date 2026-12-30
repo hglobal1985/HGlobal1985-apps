@@ -1,8 +1,8 @@
 /** 區塊的活動照片和短片：上傳、排順序、刪除。按了就生效，不用等「發布」。 */
 import { View } from "react-native";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, EmptyState, ErrorView, flashText, fromPic, IconButton, Img, SkeletonRows, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, EmptyState, ErrorView, flashFail, fromPic, IconButton, Img, SkeletonRows, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { clock, dayText } from "@shared/time.ts";
 import type { BlockPhotos as Data, Photo } from "@shared/walk/center.ts";
 import { sendShots, useSending } from "./send.ts";
@@ -14,7 +14,7 @@ export default function BlockPhotos({ id, title, onClose }: { id: string; title:
   const { data: d, fail, reload } = useApi<Data>(url, { fresh: 0 });
   const busy = !!useSending(url);
   const fresh = () => refresh(url, "/courses", "/albums");
-  const say = (e: unknown) => flashText(errorText(e), "bad");
+  const say = flashFail;
   const order = (items: Photo[]) => void mutate<Data>(url, (v) => ({ ...v, items }), () => api("PUT", `${url}/order`, { ids: items.map((x) => x.id) })).catch(say);
   const drop = (x: Photo) =>
     void mutate<Data, { undo: UndoInfo }>(url, (v) => ({ ...v, items: v.items.filter((p) => p.id !== x.id) }), () => api("DELETE", `${url}/${x.id}`))

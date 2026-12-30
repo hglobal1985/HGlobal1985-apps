@@ -1,9 +1,9 @@
 /** 備份與還原：上次什麼時候備份、有哪幾份、每月演練、放回去過的。點一份進去看內容、和現在比、放回去。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, flashText, Fold, Icon, ListRow, Pill, Section, SkeletonRows, Spinner, Text } from "@kit/ui";
+import { Button, Card, ErrorView, flashFail, flashText, Fold, Icon, ListRow, Pill, Section, SkeletonRows, Spinner, Text } from "@kit/ui";
 import { type BackupRow, type BackupsPage, KEEP, type MembersBackup, type RestoreRow, SCRUB_DAYS } from "@shared/backup.ts";
 import type { Light } from "@shared/ops.ts";
 import { sizeText } from "@shared/text.ts";
@@ -54,7 +54,7 @@ function useStart(path: string, say: string, reload: () => void) {
       flashText(say);
       reload();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

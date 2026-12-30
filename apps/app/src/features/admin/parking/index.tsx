@@ -1,9 +1,9 @@
 /** 停車場清單：附近好幾個中心共用同一批停車場，改一次大家一起變；走路幾分鐘由每個中心自己填。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EditSheet, EmptyState, ErrorView, Field, flashText, Icon, SkeletonRows, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { Button, Card, CardGrid, EditSheet, EmptyState, ErrorView, Field, flashFail, Icon, SkeletonRows, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { PARKING_MAX, type ParkingList } from "@shared/walk/center.ts";
 import { badUrl, ParkingRows, type ParkRow, rowOf, spotsOf } from "@/features/centers/parking-rows.tsx";
 import { AdminScreen } from "../screen.tsx";
@@ -83,7 +83,7 @@ function Drop({ was }: { was: ParkingList }) {
   const drop = () =>
     void api<{ undo: UndoInfo }>("DELETE", `${EDIT}/${was.id}`)
       .then((r) => (void fresh(), undoBar(r.undo, fresh)))
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   return (
     <>
       <Button variant="danger" icon="trash-outline" label="刪除這份清單" onPress={() => close(drop)} />

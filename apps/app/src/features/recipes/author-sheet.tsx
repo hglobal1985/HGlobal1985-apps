@@ -1,6 +1,6 @@
 /** 更換上傳者（總部）：找一位會員，按了就換。 */
-import { api, errorText } from "@kit/data";
-import { BottomSheet, flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api } from "@kit/data";
+import { BottomSheet, flashFail, undoBar, type UndoInfo } from "@kit/ui";
 import { PersonPick } from "@/features/admin/parts/person-pick.tsx";
 import { freshRecipes } from "./say.ts";
 
@@ -12,7 +12,7 @@ export default function AuthorSheet({ url, onClose }: { url: string; onClose: ()
       await freshRecipes();
       undoBar(r.undo, freshRecipes);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

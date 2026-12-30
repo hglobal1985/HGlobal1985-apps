@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { apiUrl, errorText, keepDoc, keptDoc, mine, RequestError } from "@kit/data";
 import { useLayer } from "@kit/layers";
 import { ThemeProvider, useDeviceInsets, useTheme } from "@kit/theme";
-import { Button, flashText, IconButton, Img, Overlay, Text, ZoomBox } from "@kit/ui";
+import { Button, flashFail, flashText, IconButton, Img, Overlay, Text, ZoomBox } from "@kit/ui";
 import { saveUrl } from "./save";
 import { maySave } from "./save-gate.tsx";
 import { type ViewFile, viewing } from "./view.ts";
@@ -40,7 +40,7 @@ function Page({ file }: { file: ViewFile }) {
     try {
       await saveUrl(await file.save!());
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

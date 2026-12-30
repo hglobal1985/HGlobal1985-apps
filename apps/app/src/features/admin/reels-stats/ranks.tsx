@@ -1,10 +1,10 @@
 /** 影片排行：六種看法，「最常滑走」永遠第一個；每一支可以直接按「少出現」「不要出現」。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate } from "@kit/data";
+import { api, mutate } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Chips, EmptyState, flashText, Img, Press, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, Chips, EmptyState, flashFail, Img, Press, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { type RankKey, RANKS, rateOf, type ReelStatsPage, type StatLine } from "@shared/reel-stats.ts";
 import { numText } from "@shared/stats.ts";
 import { REELS_STATS } from "./part.ts";
@@ -23,7 +23,7 @@ export function Ranks({ p, path }: { p: ReelStatsPage; path: string }) {
       const { undo } = await mutate<ReelStatsPage, { undo: UndoInfo }>(path, set(w), () => api("POST", `${REELS_STATS}/weight`, { id, w }));
       undoBar(undo, () => void mutate<ReelStatsPage>(path, set(p.tune[id]), async () => undefined));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, EmptyState, Field, Img, List, ListRow, SegmentTabs } from "@kit/ui";
 import { seenBy, whyHidden } from "@shared/audience.ts";
-import { KIND_LABEL } from "@shared/member.ts";
+import { WATCH_LABEL } from "@shared/member.ts";
 import { norm } from "@shared/text.ts";
 import { editRule, type Part } from "./part.ts";
 
@@ -21,7 +21,7 @@ export default function CoursesSheet({ onClose, ...p }: Part & { onClose: () => 
     editRule(p, (r) => (show ? { deny: less(r.deny), extra: [...less(r.extra), key] } : { extra: less(r.extra), deny: [...less(r.deny), key] }));
   };
   return (
-    <BottomSheet title={KIND_LABEL[p.kind]} subtitle="改了要按發布才會生效" tall onClose={onClose}>
+    <BottomSheet title={WATCH_LABEL[p.kind]} subtitle="改了要按發布才會生效" tall onClose={onClose}>
       <SegmentTabs options={[{ key: "yes", label: "可以看", count: seen.size }, { key: "no", label: "還不能看", count: all.length - seen.size }]} value={tab} onChange={setTab} />
       <Field kind="search" value={q} onChange={setQ} placeholder="找課名" />
       <List

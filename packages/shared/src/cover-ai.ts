@@ -50,7 +50,35 @@ export type CoverCand = { key: string; sec: number; score: number; why?: string 
 export type CandView = { sec: number; score: number; why: string; pic: string };
 export type PickState = "none" | "wait" | "done" | "fail";
 /** 一支影片挑的結果。 */
-export type CoverPick = { target: string; title: string; sub: string; path: string | null; state: PickState; note: string; at: string; /** 選中第幾張。 */ chosen: number; manual: boolean; items: CandView[] };
+export type CoverPick = {
+  target: string;
+  title: string;
+  sub: string;
+  path: string | null;
+  /** 編輯這一堂的網址；雲端檔案沒有。 */
+  edit: string | null;
+  state: PickState;
+  note: string;
+  at: string;
+  /** 選中第幾張；0＝AI 覺得最好的那一張。 */
+  chosen: number;
+  manual: boolean;
+  /** 在編輯課程時自己放了封面（或自己選了某一秒）：網站上用的是這一張，AI 挑的先放著。 */
+  own: { pic: string | null } | null;
+  items: CandView[];
+};
+/** 後台「AI 挑封面 › 總覽」分成哪幾種看。 */
+export const COVER_SHOWS = [
+  { key: "all", label: "全部" },
+  { key: "ai", label: "AI 自動選的" },
+  { key: "mine", label: "手動指定的" },
+  { key: "none", label: "還沒挑" },
+  { key: "fail", label: "抓不到畫面" },
+  { key: "files", label: "雲端檔案" },
+] as const;
+export type CoverShow = (typeof COVER_SHOWS)[number]["key"];
+/** n＝每一種各有幾支（照現在找的字算）。 */
+export type CoverList = { items: CoverPick[]; next: string | null; n: Record<CoverShow, number> };
 export type CoverAiBoard = {
   lessons: { all: number; done: number; wait: number; fail: number; /** 新加的，下一輪會自動挑。 */ next: number; /** 要有人按才會挑的（以前的、試過沒成功的）。 */ rest: number };
   files: { done: number; wait: number; fail: number };
@@ -60,10 +88,7 @@ export type CoverAiBoard = {
   /** 現在由誰看圖；一支大約多少美元（免費的是 0）。 */
   by: string;
   usd: number;
-  recent: CoverPick[];
 };
-/** 編輯教材時看的：這支影片 AI 挑了哪幾張。off＝為什麼現在不能請 AI 挑。 */
-export type LessonPicks = { state: PickState; items: CandView[]; note: string; off?: string };
 /** Mux 影片庫的一支。why＝為什麼不能選；used＝已經放在哪幾堂。 */
 export type MuxItem = { ref: string | null; title: string; seconds: number; at: string | null; pic: string | null; why?: string; used: { title: string; path: string }[] };
 /** ready＝鑰匙設定好了沒。 */

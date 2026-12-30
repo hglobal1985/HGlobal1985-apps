@@ -1,5 +1,5 @@
 /**
- * 還不能看的課，蓋在封面上的那一塊。由上往下：鎖頭＋標題 → 費用、資格、報名以後會怎樣（一列膠囊）→ 審核窗口 → 並排兩顆按鈕。
+ * 還不能看的課，蓋在封面上的那一塊。由上往下：鎖頭＋標題 → 費用、資格（一列膠囊）→ 1、2、3 步（杜杜龍 2026-12-30：越短越好）→ 並排兩顆按鈕。
  * 杜杜龍定的（docs/old-rules/registration-access.md）：按鈕一律寫「免費報名」，金額只當「原價」；
  * 獎銜、身分不合的不放按鈕，只寫原因；有開邀請碼的課才多一顆「輸入邀請碼」（杜杜龍 2026-12-27）；按了就送出，可以復原。
  */
@@ -9,13 +9,13 @@ import type { CourseCard } from "@shared/content.ts";
 import { UPGRADING_HINT, UPGRADING_TITLE } from "@shared/errors.ts";
 import { priceText } from "@shared/text.ts";
 import type { CoursePage } from "@shared/watch/course.ts";
-import { canAsk, maskTerms, maskTitle, type Solve } from "@shared/watch/mask.ts";
+import { canAsk, joinSteps, maskTerms, maskTitle, type Solve } from "@shared/watch/mask.ts";
 import type { JoinPage, JoinResult } from "@shared/walk/order.ts";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go, useLayer } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Pill, PillRow, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashFail, flashText, Icon, lazyPart, Pill, PillRow, SheetRow, Steps, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 
 export function JoinMask({ page: { card, solve } }: { page: CoursePage }) {
   const { c, sp, sz } = useTheme();
@@ -40,17 +40,22 @@ export function JoinMask({ page: { card, solve } }: { page: CoursePage }) {
           ))}
         </PillRow>
       ) : null}
-      {who ? null : card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : solve ? <HowTo solve={solve} /> : null}
+      {who ? null : card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? (
+        <>
+          {solve ? <Steps dark list={solve.steps} /> : null}
+          <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} />
+        </>
+      ) : solve ? <HowTo solve={solve} /> : null}
     </View>
   );
 }
-/** 看不到的時候可以怎麼辦：說明、去修改的按鈕、那一頁在哪裡（杜杜龍 2026-12-29）。 */
-function HowTo({ solve: { say, key, where } }: { solve: Solve }) {
+/** 看不到的時候可以怎麼辦：1、2、3，和一顆直接帶他去的按鈕。 */
+function HowTo({ solve: { steps, say, key } }: { solve: Solve }) {
   return (
     <>
-      <Line text={say} lines={4} />
+      {steps.length ? <Steps dark list={steps} /> : null}
+      {say ? <Line text={say} lines={3} /> : null}
       {key ? <Two left={<Button variant="register" fullWidth label={key.label} onPress={() => go(key.href)} />} /> : null}
-      {where ? <Line text={where} /> : null}
     </>
   );
 }
@@ -86,7 +91,7 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
       else flashText(said);
     } catch (e) {
       if (what === "code") setError(errorText(e));
-      else flashText(errorText(e), "bad");
+      else flashFail(e);
     } finally {
       setDoing("");
     }
@@ -97,6 +102,7 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
   if (card.gate.why === "pending")
     return (
       <>
+        <Steps dark list={joinSteps(card, join?.desk ?? [])} />
         <Two
           left={<Button variant="cancel" fullWidth icon="time-outline" label="報名審核中" sub="（點擊查看）" onPress={() => setSee(true)} />}
           right={order?.cancel ? <Button variant="secondary" fullWidth loading={doing === "cancel"} disabled={!!doing} label="取消報名" onPress={() => void run("cancel", () => api("POST", `/orders/${order.id}/cancel`), "已取消報名")} /> : undefined}
@@ -117,9 +123,10 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
   ) : (
     <Button variant="register" fullWidth loading={doing === "join"} disabled={!!doing} label="免費報名" onPress={() => void send()} />
   );
+  const steps = guest || unknown || shut || !join ? [] : joinSteps(card, join.desk);
   return (
     <>
-      {card.needsReview && join && !guest && !shut ? <Line text={`審核窗口：${join.desk.join("、") || "寰宇總部"}`} /> : null}
+      {steps.length ? <Steps dark list={steps} /> : null}
       <Two left={left} right={card.codeOn ? <Button variant="secondary" fullWidth label="輸入邀請碼" sub={none} disabled={!!none || !!doing || unknown || !join?.code} onPress={guest ? onLogin : () => setAsking((v) => !v)} /> : undefined} />
       {!guest && !unknown && shut && join?.text && card.gate.why === "enroll" && !card.priceTba ? <Line text={join.text} /> : null}
       {code}

@@ -1,9 +1,9 @@
 /** 想推薦給大家的：挑自己的幾份清單、幾門課放在個人頁。加、拿掉、換順序都馬上生效、可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
+import { api, put, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, ErrorView, flashText, ListRow, Select, SkeletonRows, SortList, Text, undoBar } from "@kit/ui";
+import { BottomSheet, Button, ErrorView, flashFail, flashText, ListRow, Select, SkeletonRows, SortList, Text, undoBar } from "@kit/ui";
 import { type MyPicks, PICK_MAX } from "@shared/picks.ts";
 
 const PICKS = "/members/picks";
@@ -48,7 +48,7 @@ function Part({ kind, title, now, can, data, none }: { kind: Kind; title: string
       await save(data, kind, next.map((x) => x.id));
       after();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setMoved(null);
   };

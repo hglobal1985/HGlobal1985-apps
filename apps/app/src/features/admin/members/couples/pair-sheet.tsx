@@ -1,9 +1,9 @@
 /** 後台的夫妻：綁在一起、誰寫在前面、獎銜一起用還是各自維持、解除。改了馬上生效，兩位都收到通知。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Chips, EditSheet, Field, flashText, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Chips, EditSheet, Field, flashFail, flashText, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { Saved } from "@shared/id-api.ts";
 import { ONE_NOTE } from "../../../account/profile/couple-sheet.tsx";
 import { act, freshId } from "../data.ts";
@@ -88,7 +88,7 @@ function Other({ a }: { a: One }) {
       else flashText(`${a.name}和${name}綁在一起了`);
       freshId();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

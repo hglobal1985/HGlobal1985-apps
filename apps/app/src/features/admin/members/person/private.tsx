@@ -1,8 +1,8 @@
 /** 電話、生日、信箱：按了才拿，看一次留一筆紀錄。只能看，要改請他自己改。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
-import { Button, flashText, FormBlock, ListRow } from "@kit/ui";
+import { api } from "@kit/data";
+import { Button, flashFail, FormBlock, ListRow } from "@kit/ui";
 import { dayText } from "@shared/time.ts";
 
 type Private = { phone: string | null; birthday: string | null; email: string | null; logins: { provider: string; name: string; email: string | null }[] };
@@ -14,7 +14,7 @@ export function Contact({ id }: { id: string }) {
     try {
       setD(await api<Private>("POST", "/id/people/private", { id }));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

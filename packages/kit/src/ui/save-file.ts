@@ -2,8 +2,7 @@
 import { File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { apiHeaders, apiUrl } from "../data/client.ts";
-import { errorText } from "../data/errors.ts";
-import { flashText } from "./flash.ts";
+import { flashFail } from "./blocked.ts";
 
 export const safeName = (name: string, none = "檔案"): string => name.replace(/[\\/:*?"<>|\n]+/g, " ").trim().slice(0, 80) || none;
 export async function saveFile(path: string, name: string): Promise<boolean> {
@@ -14,7 +13,7 @@ export async function saveFile(path: string, name: string): Promise<boolean> {
     await shareAsync(got.uri);
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }
@@ -28,7 +27,7 @@ export async function saveMade(what: Blob | string, name: string, _type?: string
     await shareAsync(to.uri);
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

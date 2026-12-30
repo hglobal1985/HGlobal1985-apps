@@ -1,4 +1,4 @@
-/** 一堂（一筆教材）的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。 */
+/** 一堂（一筆教材）的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。每一項設定只放在一個分頁，不重複（杜杜龍 2026-12-30）。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
@@ -10,7 +10,7 @@ import { LessonCover } from "./lesson-cover.tsx";
 import { LessonFiles } from "./lesson-files.tsx";
 import { blockOf } from "./order.ts";
 import { Group, type Tab } from "./parts.tsx";
-import { PeopleChips, PeopleForm } from "./people.tsx";
+import { PeopleForm } from "./people.tsx";
 import { lessonTab } from "./publish.ts";
 import { TimeRange } from "./time-range.tsx";
 import { LessonUrl } from "./url-live.tsx";
@@ -45,7 +45,6 @@ function Base({ l }: { l: LessonDoc }) {
       <View style={{ marginTop: -sp(12) }}>
         <LessonUrl id={l.id} />
       </View>
-      <PeopleChips id={l.id} onDetail={() => desk.open.set({ on: "lesson", id: l.id, tab: "people" })} />
       <LessonCover id={l.id} />
       {m ? <TimeRange id={l.id} /> : <Field label="大約幾分鐘" kind="number" value={l.minutes ? String(l.minutes) : ""} onChange={(v) => desk.lesson(l.id, { minutes: Math.min(1440, Number(v.replace(/\D/g, "")) || 0) })} placeholder="不寫也可以" disabled={!!desk.whyLesson(l.id, "minutes")} />}
       <DateSelect label="日期" value={l.on} onChange={(on) => desk.lesson(l.id, { on })} clearable placeholder={day ? `和課程同一天（${dayText(day)}）` : "選日期"} disabled={!!desk.whyLesson(l.id, "on")} />

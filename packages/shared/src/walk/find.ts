@@ -184,7 +184,7 @@ export type FindPerson = {
   ask: boolean;
 } & AskRank;
 
-/** 找課每一區的名稱和順序（誰看得到在「三種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
+/** 找課每一區的名稱和順序（誰看得到在「四種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
 export type HeadsSetting = { list: { key: HeadKey; title: string }[]; albums: boolean };
 export function cleanHeads(v: unknown): HeadsSetting {
   const s = v as Partial<HeadsSetting> | null | undefined;

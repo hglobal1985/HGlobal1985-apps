@@ -1,14 +1,14 @@
 /** 我的 → 設定。上面三塊按了馬上生效、存在這支手機；下面是去別頁的入口（settings-menu.ts）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText } from "@kit/data";
+
 import { canBuzz } from "@kit/feel";
 import { useSession, signOut } from "@kit/session";
 import { setPrefs, usePrefs } from "@kit/store";
 import { festNow, likeFest } from "@kit/skin";
 import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_MIN, SIZE_STEP } from "@kit/theme/fit.ts";
-import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Button, Card, flashFail, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/sound-key.tsx";
 import { skinName } from "@shared/festival.ts";
 import { hasRole } from "@shared/member.ts";
@@ -28,7 +28,7 @@ export default function SettingsPage() {
       await signOut();
       flashText("已經登出這台裝置");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setOut(false);
   };

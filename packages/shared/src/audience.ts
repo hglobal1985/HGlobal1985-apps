@@ -1,12 +1,12 @@
 /**
- * 「三種身分看得到什麼」後台頁的計算（杜杜龍 2026-12-25：五塊＋短影音多推什麼放在同一頁）。
+ * 「四種身分看得到什麼」後台頁的計算（杜杜龍 2026-12-25：五塊＋短影音多推什麼放在同一頁）。
  * 全部是純計算：畫面邊改邊算「看得到幾堂、會多幾堂少幾堂」，儲存時伺服器用同一份再算一次，不會對不上。
  * 誰看得到的規則本身在 gate.ts，短影音的比例在 topics.ts，這裡不可以另外寫一套。
  */
 import type { Pic } from "./content.ts";
 import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, COURSE_HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, fits, reelAllows } from "./gate.ts";
 import { whyAudience } from "./gate-why.ts";
-import { KINDS, KIND_LABEL, type MemberKind, type Viewer } from "./member.ts";
+import { type Viewer, WATCH_KINDS, WATCH_LABEL, type WatchKind } from "./member.ts";
 import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicOf, topicsOf } from "./topics.ts";
 
 /** 一堂上架的課（私密連結的不在這裡：它不會出現在任何清單）。 */
@@ -44,10 +44,10 @@ export type AudienceBook = { courses: BookCourse[]; lessons: BookLesson[]; block
 /** 這一頁要決定的兩份設定。 */
 export type AudienceDoc = { audience: Audience; topics: TopicDoc };
 
-/** 一種身分的代表：事業經營者＝有中心、獎銜最高的夥伴（獎銜不夠的課照樣看得到，只是鎖著）；其他兩種＝登入的一般會員。 */
-const typical = (kind: MemberKind): Viewer =>
+/** 一種身分的代表：事業經營者＝有中心、獎銜最高的夥伴（獎銜不夠的課照樣看得到，只是鎖著）；另外兩種會員＝登入的一般會員；公開免登入＝沒有人。 */
+const typical = (kind: WatchKind): Viewer =>
   ({ kind, rankLevel: kind === "partner" ? 999 : 0, center: kind === "partner" ? { id: "*", name: "" } : null, roles: [], unsure: false, founder: false }) as unknown as Viewer;
-const WHO: Record<MemberKind, Viewer> = { partner: typical("partner"), consumer: typical("consumer"), outsider: typical("outsider") };
+const WHO: Record<WatchKind, Viewer | null> = { partner: typical("partner"), consumer: typical("consumer"), outsider: typical("outsider"), guest: null };
 
 type Shape = { courses: GateCourse[]; inside: Set<string>[]; lessons: GateLesson[]; tags: string[][] };
 const shapes = new WeakMap<AudienceBook, WeakMap<TopicDoc["groups"], Shape>>();
@@ -74,14 +74,14 @@ function shapeOf(book: AudienceBook, topics: TopicDoc): Shape {
 }
 
 /** 這種身分可以看（播放）哪幾堂（第幾堂的號碼）；清單上每個人都看得到全部的課。 */
-export function seenBy(book: AudienceBook, d: AudienceDoc, kind: MemberKind): Set<number> {
+export function seenBy(book: AudienceBook, d: AudienceDoc, kind: WatchKind): Set<number> {
   const s = shapeOf(book, d.topics);
   const out = new Set<number>();
   s.courses.forEach((c, i) => fits(WHO[kind], c, {}, d.audience, s.inside[i]!) && out.add(i));
   return out;
 }
 /** 短影音可以抽的影片：這種身分看得到的課裡的（看不到的課，影片也不會推給他）。 */
-export function reelItems(book: AudienceBook, d: AudienceDoc, kind: MemberKind): (TopicItem & { i: number })[] {
+export function reelItems(book: AudienceBook, d: AudienceDoc, kind: WatchKind): (TopicItem & { i: number })[] {
   const s = shapeOf(book, d.topics);
   const out: (TopicItem & { i: number })[] = [];
   book.lessons.forEach((l, i) => {
@@ -90,7 +90,7 @@ export function reelItems(book: AudienceBook, d: AudienceDoc, kind: MemberKind):
   return out;
 }
 /** 這一堂為什麼看不到（給後台看的一句話）；看得到＝空字串。 */
-export function whyHidden(book: AudienceBook, d: AudienceDoc, kind: MemberKind, i: number): string {
+export function whyHidden(book: AudienceBook, d: AudienceDoc, kind: WatchKind, i: number): string {
   const s = shapeOf(book, d.topics);
   const c = s.courses[i]!;
   if (fits(WHO[kind], c, {}, d.audience, s.inside[i]!)) return "";
@@ -107,14 +107,14 @@ export function topicVideos(book: AudienceBook, topics: TopicDoc): Map<string, n
   return out;
 }
 export type KindCount = { /** 看得到幾堂。 */ courses: number; /** 短影音有幾支可以推。 */ videos: number };
-export const countKinds = (book: AudienceBook, d: AudienceDoc): Record<MemberKind, KindCount> =>
-  Object.fromEntries(KINDS.map((k) => [k, { courses: seenBy(book, d, k).size, videos: reelItems(book, d, k).filter((x) => !blockedBy(d.topics, k, x.tags)).length }])) as Record<MemberKind, KindCount>;
+export const countKinds = (book: AudienceBook, d: AudienceDoc): Record<WatchKind, KindCount> =>
+  Object.fromEntries(WATCH_KINDS.map((k) => [k, { courses: seenBy(book, d, k).size, videos: reelItems(book, d, k).filter((x) => !blockedBy(d.topics, k, x.tags)).length }])) as Record<WatchKind, KindCount>;
 
 /** 改了以後，每一種身分多看得到哪幾堂、少看得到哪幾堂（第幾堂的號碼）。 */
-export type Impact = Record<MemberKind, { more: number[]; less: number[] }>;
+export type Impact = Record<WatchKind, { more: number[]; less: number[] }>;
 export function impactOf(book: AudienceBook, from: AudienceDoc, to: AudienceDoc): Impact {
   return Object.fromEntries(
-    KINDS.map((k) => {
+    WATCH_KINDS.map((k) => {
       const a = seenBy(book, from, k);
       const b = seenBy(book, to, k);
       return [k, { more: [...b].filter((i) => !a.has(i)), less: [...a].filter((i) => !b.has(i)) }];
@@ -122,12 +122,12 @@ export function impactOf(book: AudienceBook, from: AudienceDoc, to: AudienceDoc)
   ) as Impact;
 }
 /** 一共影響幾堂（同一堂對兩種身分都有影響只算一次）。 */
-export const impactCount = (x: Impact): number => new Set(KINDS.flatMap((k) => [...x[k].more, ...x[k].less])).size;
+export const impactCount = (x: Impact): number => new Set(WATCH_KINDS.flatMap((k) => [...x[k].more, ...x[k].less])).size;
 
 /** 100 支的組成：只從看得到的課裡抽。 */
-export const reelPlan = (book: AudienceBook, d: AudienceDoc, kind: MemberKind): TopicPlan => planOf(d.topics, kind, reelItems(book, d, kind));
+export const reelPlan = (book: AudienceBook, d: AudienceDoc, kind: WatchKind): TopicPlan => planOf(d.topics, kind, reelItems(book, d, kind));
 /** 這一色現在是 0 支：說得出原因（畫面變灰、下面寫一句）。有支數就回空字串。 */
-export function whyNone(book: AudienceBook, d: AudienceDoc, kind: MemberKind, topic: string): string {
+export function whyNone(book: AudienceBook, d: AudienceDoc, kind: WatchKind, topic: string): string {
   const row = reelPlan(book, d, kind).rows.find((r) => r.group.id === topic);
   if (!row || row.n > 0) return "";
   const s = shapeOf(book, d.topics);
@@ -139,11 +139,11 @@ export function whyNone(book: AudienceBook, d: AudienceDoc, kind: MemberKind, to
   if (!row.videos) return `有 ${all} 支影片，但是所屬的課這種身分都看不到`;
   return row.videos && blockedAll(book, d, kind, topic) ? "這一類的影片同時屬於另一個設成不出現的種類" : "其他種類已經佔滿 100 支";
 }
-const blockedAll = (book: AudienceBook, d: AudienceDoc, kind: MemberKind, topic: string): boolean =>
+const blockedAll = (book: AudienceBook, d: AudienceDoc, kind: WatchKind, topic: string): boolean =>
   reelItems(book, d, kind).filter((x) => topicOf(d.topics, x.tags).id === topic).every((x) => blockedBy(d.topics, kind, x.tags));
 
 /** 試滑看看：照現在的設定抽 n 支（rnd＝0～1 的亂數，測試時換成固定的）。同一門課不會連著出現。 */
-export function trySlide(book: AudienceBook, d: AudienceDoc, kind: MemberKind, n: number, rnd: () => number = Math.random): { i: number; topic: string }[] {
+export function trySlide(book: AudienceBook, d: AudienceDoc, kind: WatchKind, n: number, rnd: () => number = Math.random): { i: number; topic: string }[] {
   const plan = reelPlan(book, d, kind);
   const pools = new Map<string, { i: number; w: number }[]>();
   for (const x of reelItems(book, d, kind)) {
@@ -172,7 +172,7 @@ export function trySlide(book: AudienceBook, d: AudienceDoc, kind: MemberKind, n
 /** 還沒有人決定過的卡片：這種身分的設定裡沒寫過（事業經營者一律看得到，不用標）。 */
 export const isNewBand = (rule: AudienceRule, key: string): boolean => rule.bands[key] === undefined;
 /** 這張卡對這種身分開著嗎。 */
-export const bandOn = (kind: MemberKind, rule: AudienceRule, key: string): boolean => rule.bands[key] ?? kind === "partner";
+export const bandOn = (kind: WatchKind, rule: AudienceRule, key: string): boolean => rule.bands[key] ?? kind === "partner";
 
 /** `course:編號`、`block:編號`、`lesson:編號` → 名字；已經刪掉的回空字串。 */
 export function nameOf(book: AudienceBook, key: string): string {
@@ -182,7 +182,7 @@ export function nameOf(book: AudienceBook, key: string): string {
   return book.lessons.find((l) => l.id === id)?.title ?? "";
 }
 /** 照抄另一種身分：看得到什麼、短影音的比例都照抄（只改這一種身分自己）。 */
-export const copyKind = (d: AudienceDoc, from: MemberKind, to: MemberKind): AudienceDoc => ({
+export const copyKind = (d: AudienceDoc, from: WatchKind, to: WatchKind): AudienceDoc => ({
   audience: { ...d.audience, [to]: structuredClone(d.audience[from]) },
   topics: { ...d.topics, set: { ...d.topics.set, [to]: structuredClone(d.topics.set[from]) } },
 });
@@ -192,10 +192,10 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
   const out: string[] = [];
   const topicName = (id: string) => allTopics(to.topics).find((t) => t.id === id)?.name ?? allTopics(from.topics).find((t) => t.id === id)?.name ?? "這一類";
   const band = (key: string) => book.bands.find((b) => b.key === key)?.title ?? "已刪除的卡片";
-  for (const k of KINDS) {
+  for (const k of WATCH_KINDS) {
     const a = from.audience[k];
     const b = to.audience[k];
-    const say = (words: string) => out.push(`${KIND_LABEL[k]}：${words}`);
+    const say = (words: string) => out.push(`${WATCH_LABEL[k]}：${words}`);
     const onOff = (on: boolean, name: string) => say(`${on ? "看得到" : "看不到"}「${name}」`);
     for (const h of COURSE_HEADS) if (a.heads[h] !== b.heads[h]) onOff(b.heads[h], HEAD_LABEL[h]);
     for (const key of new Set([...Object.keys(a.bands), ...Object.keys(b.bands)])) if (bandOn(k, a, key) !== bandOn(k, b, key)) onOff(bandOn(k, b, key), band(key));
@@ -206,11 +206,11 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
     }
   }
   // 短影音：每一種身分看得到的課不一樣，所以用他自己的影片算支數。
-  for (const k of KINDS) {
+  for (const k of WATCH_KINDS) {
     const was = reelPlan(book, from, k).rows;
     for (const r of reelPlan(book, to, k).rows) {
       if (JSON.stringify(from.topics.set[k][r.group.id] ?? null) === JSON.stringify(to.topics.set[k][r.group.id] ?? null)) continue;
-      out.push(`${KIND_LABEL[k]}短影音「${r.group.name}」${was.find((x) => x.group.id === r.group.id)?.n ?? r.base} 支 → ${r.n} 支`);
+      out.push(`${WATCH_LABEL[k]}短影音「${r.group.name}」${was.find((x) => x.group.id === r.group.id)?.n ?? r.base} 支 → ${r.n} 支`);
     }
   }
   const [a, b] = [from, to].map((d) => new Map(d.topics.groups.map((g) => [g.id, g])));

@@ -5,11 +5,12 @@ import { setViewAs } from "@kit/session";
 import { goAway } from "@kit/session/old";
 import { useTheme } from "@kit/theme";
 import { Icon, Press, Text, type IconName } from "@kit/ui";
+import { KIND_LABEL, KINDS } from "@shared/member.ts";
 import type { PreviewInfo } from "@shared/ops.ts";
 import { later, skipPreview } from "./bars.tsx";
 import { updateNow } from "./watch";
 
-const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:consumer": "會員消費者", "kind:outsider": "訪客（無安麗會員）", "kind:guest": "還沒登入的人" };
+const KIND: Record<string, string> = { ...Object.fromEntries(KINDS.map((k) => [`kind:${k}`, KIND_LABEL[k]])), "kind:guest": "還沒登入的人" };
 
 export default function BarRows({ viewAs, name, offline, newer, pre, look }: { viewAs: string | null; name: string | null; offline: boolean; newer: boolean; pre: PreviewInfo | null; look: { id: string; note: string } | null }) {
   const { c } = useTheme();

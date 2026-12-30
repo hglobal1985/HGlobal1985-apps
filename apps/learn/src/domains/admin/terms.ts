@@ -32,7 +32,7 @@ export async function termsPage(c: Ctx): Promise<TermsPage> {
   return {
     cat: count(
       (x) => [...x.cats, ...x.blocks.flatMap((b) => b.cats)],
-      (name) => [...brands.filter((b) => b.cats.includes(name)).map((b) => `品牌「${b.name}」`), ...topics.groups.filter((g) => g.tags.includes(`cat:${name}`)).map((g) => `三種身分的「${g.name}」`)],
+      (name) => [...brands.filter((b) => b.cats.includes(name)).map((b) => `品牌「${b.name}」`), ...topics.groups.filter((g) => g.tags.includes(`cat:${name}`)).map((g) => `四種身分的「${g.name}」`)],
     ),
     place: count((x) => [x.location], () => []),
     series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, n: s.courses.length, fixed: s.name === UNSORTED })),

@@ -2,9 +2,9 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EditSheet, EmptyState, ErrorView, Field, flashText, IconButton, Pill, type PillTone, Select, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, EditSheet, EmptyState, ErrorView, Field, flashFail, flashText, IconButton, Pill, type PillTone, Select, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { ASK_ANY, ASK_Q, type AskQ, type AskQPerson, type AskTalkAt } from "@shared/asks.ts";
 import { norm } from "@shared/text.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -29,7 +29,7 @@ export function QsPerson({ id }: { id: string }) {
       await done();
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

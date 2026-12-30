@@ -1,9 +1,9 @@
 /** 編輯用的小播放器（網頁版）：看影片的某一格、播來對時間。YouTube 用它自己的播放器；Mux 看某一秒的畫面；聲音檔用瀏覽器的。 */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { apiUrl } from "@kit/data";
 import { useQuiet } from "@kit/feel";
 import { useTheme } from "@kit/theme";
 import { wakeFrame } from "@shared/watch/yt-poke.ts";
+import { peekUrl } from "./frame-url.ts";
 import type { PeekHandle, PeekProps } from "./peek-types.ts";
 
 export type { PeekHandle, PeekProps };
@@ -18,18 +18,25 @@ const HOST = "https://www.youtube.com";
 function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
   const box = useRef<HTMLIFrameElement>(null);
   const [loud, setLoud] = useState(false);
-  useQuiet(loud && !still);
-  const live = useRef({ onTime, onLong, still, want: at, held: false });
+  useQuiet(loud);
+  const live = useRef({ onTime, onLong, still, want: at, held: false, /** 只看一格的，也可以播一小段來聽。 */ run: false });
   Object.assign(live.current, { onTime, onLong, still });
   const send = (func: string, ...args: unknown[]) => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), HOST);
   useImperativeHandle(handle, () => ({
     seek: (sec) => {
       live.current.want = sec;
       send("seekTo", sec, true);
-      if (live.current.still) send("pauseVideo");
+      if (live.current.still && !live.current.run) send("pauseVideo");
     },
-    play: () => send("playVideo"),
-    pause: () => send("pauseVideo"),
+    play: () => {
+      live.current.run = true;
+      if (live.current.still) [send("unMute"), send("setVolume", 100)];
+      send("playVideo");
+    },
+    pause: () => {
+      live.current.run = false;
+      send("pauseVideo");
+    },
   }));
   useEffect(() => {
     const hear = (e: MessageEvent) => {
@@ -38,14 +45,14 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
       const s = live.current;
       if (d.info?.duration) s.onLong?.(Math.round(d.info.duration));
       // 1＝在播、3＝在等網路。
-      if (d.info?.playerState !== undefined) setLoud(d.info.playerState === 1 || d.info.playerState === 3);
+      if (d.info?.playerState !== undefined) setLoud((!s.still || s.run) && (d.info.playerState === 1 || d.info.playerState === 3));
       // 只看一格：一開始播就停住、跳到要看的那一秒（YouTube 要播過才肯換畫面）。
-      if (s.still && d.info?.playerState === 1) {
+      if (s.still && !s.run && d.info?.playerState === 1) {
         send("pauseVideo");
         if (!s.held) send("seekTo", s.want, true);
         s.held = true;
       }
-      if (d.info?.currentTime !== undefined && !s.still) s.onTime?.(d.info.currentTime);
+      if (d.info?.currentTime !== undefined && (!s.still || s.run)) s.onTime?.(d.info.currentTime);
     };
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
@@ -56,7 +63,6 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
   const q = new URLSearchParams({ enablejsapi: "1", playsinline: "1", rel: "0", start: String(Math.floor(at)), origin: location.origin, ...(still ? { controls: "0", mute: "1", autoplay: "1", disablekb: "1" } : {}) });
   return <iframe ref={box} onLoad={listen} title="影片預覽" src={`${HOST}/embed/${media.ref}?${q}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 14, display: "block", pointerEvents: still ? "none" : undefined }} />;
 }
-const peekUrl = (media: string, at?: number) => apiUrl(`/studio/peek?media=${encodeURIComponent(media)}${at === undefined ? "" : `&at=${Math.floor(at)}`}`);
 
 function Shot({ media, at, handle, onTime }: Inner) {
   const { c } = useTheme();

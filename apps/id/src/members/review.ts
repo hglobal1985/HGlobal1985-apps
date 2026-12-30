@@ -17,7 +17,7 @@ import { type Book, pickName, rankName, samePick, systemOfOurs, unitAt } from ".
 export type AskField = RequestRow["field"];
 /** 還在等的申請，這幾欄一定是空的（復原時要放回空的）。 */
 const undecided = (r: RequestRow): RequestRow => Object.assign(r, { decided_at: null, decided_by: null, why: null });
-export const ASK_LABEL: Record<AskField, string> = { center: "中心", rank: "獎銜", consumer: "會員消費者" };
+export const ASK_LABEL: Record<AskField, string> = { center: "中心", rank: "獎銜", consumer: "安麗會員消費者" };
 export type Want = { value: string | null; text: string | null; unit: string | null };
 
 /** 這一件要通知誰：負責這個中心的審核員、會長、主編；沒有人負責就通知總部。一個人只會有一則。 */
@@ -32,7 +32,7 @@ export async function reviewersOf(c: Ctx, unit: string | null, except: string): 
 }
 /** 這件申請的說明：「中心：示範一中心」。 */
 export const askText = (b: Book, field: AskField, v: { value: string | null; text: string | null }): string =>
-  field === "consumer" ? "會員消費者" : `${ASK_LABEL[field]}：${(field === "rank" ? rankName(b, v.value) : pickName(b, { id: v.value, text: v.text })) ?? "無"}`;
+  field === "consumer" ? "安麗會員消費者" : `${ASK_LABEL[field]}：${(field === "rank" ? rankName(b, v.value) : pickName(b, { id: v.value, text: v.text })) ?? "無"}`;
 
 const LINK = "/admin/reviews";
 /** 送審（want＝要改成什麼）；同樣的內容已經在等就不重送。 */
@@ -112,7 +112,7 @@ export function decideWork(w: Work, b: Book, x: Person, me: Decider, r: RequestR
   w.tell(x.p.id, "review.done", { title: ok ? "資料審核通過了" : "資料沒有通過審核", body: ok ? what : `${what}${why ? `（${why}）` : ""}，已經維持原本的資料。可以改好再送一次。`, link: "/me/settings/profile", group: `asked:${x.p.id}:${ok ? "ok" : "no"}` });
   settled(w, x, r.id);
 }
-/** 關掉「會員消費者要先審核」：還在等的直接算數。 */
+/** 關掉「安麗會員消費者要先審核」：還在等的直接算數。 */
 export function releaseConsumer(w: Work, b: Book, x: Person): void {
   const r = x.waiting.consumer;
   if (!r) return;

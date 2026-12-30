@@ -1,7 +1,7 @@
 /** 會多花錢的功能：預設全部關著，要用才自己打開；按了就生效，五秒內可以復原。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
-import { Card, ErrorView, flashText, Section, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi } from "@kit/data";
+import { Card, ErrorView, flashFail, Section, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { amountText, type CostItem } from "@shared/cost.ts";
 import { SPEND_KEYS, SPENDS, type SpendKey, type SpendRules } from "@shared/spend.ts";
 import { COST } from "./part.ts";
@@ -24,7 +24,7 @@ export function Spend({ items }: { items: readonly CostItem[] }) {
       await refresh(AT);
       undoBar(undo, () => refresh(AT, COST));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setNow({});
   };

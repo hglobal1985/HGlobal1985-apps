@@ -1,6 +1,6 @@
 /** 把伺服器給的檔案存到手機或電腦（網頁版）。手機跳出分享選單（存到檔案、傳到 LINE），電腦直接下載。 */
 import { apiBlob } from "../data/client.ts";
-import { errorText } from "../data/errors.ts";
+import { flashFail } from "./blocked.ts";
 import { flashText } from "./flash.ts";
 import { shareNow } from "./share.web.ts";
 
@@ -32,7 +32,7 @@ export async function saveFile(path: string, name: string): Promise<boolean> {
     const blob = await apiBlob(path);
     return await handOver(new File([blob], safeName(name), { type: blob.type }));
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

@@ -1,9 +1,9 @@
 /** 順序：課程活動、安麗產品的大卡（和標記一起按「發布」才生效）；品牌放開就生效。 */
 import { View } from "react-native";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { Cover } from "@kit/content";
 import { useTheme } from "@kit/theme";
-import { ErrorView, flashText, FormBlock, ListRow, SkeletonRows, SortList, Text, undoBar } from "@kit/ui";
+import { ErrorView, flashFail, FormBlock, ListRow, SkeletonRows, SortList, Text, undoBar } from "@kit/ui";
 import { type CardsTiles, inOrder, reordered, type TileLine } from "@shared/walk/find.ts";
 import { Cols } from "../setting/cols.tsx";
 
@@ -67,7 +67,7 @@ function Brands({ title, all }: { title: string; all: readonly TileLine[] }) {
       const { undo } = await mutate<CardsTiles, { undo: Parameters<typeof undoBar>[0] }>(PATH, (d) => ({ ...d, brands: full }), () => api("PUT", "/studio/brands/order", { ids: full.map((x) => x.id) }));
       undoBar(undo, () => refresh(PATH, "/find"));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     refresh(PATH, "/find");
   };

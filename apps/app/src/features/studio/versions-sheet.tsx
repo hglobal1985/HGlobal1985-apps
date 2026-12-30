@@ -1,9 +1,9 @@
 /** 舊版本：每一次發布都留著（90 天）。點一版先看長什麼樣子，再決定要不要恢復；恢復是存成新的一版，不會蓋掉歷史。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi, useMore } from "@kit/data";
+import { api, useApi, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, ErrorView, flashText, fromPic, Img, SheetRow, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, ErrorView, flashFail, flashText, fromPic, Img, SheetRow, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { OldVersion, Published, Version } from "@shared/studio-api.ts";
 import { groupsOf } from "@shared/studio.ts";
 import { agoText, twStamp } from "@shared/time.ts";
@@ -90,7 +90,7 @@ function Restore({ ver, onDone }: { ver: number; onDone: () => void }) {
       if (r.undo) undoBar(r.undo, () => (stale(desk.id), desk.reload()));
       else flashText("和現在一樣，不用恢復", "plain");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

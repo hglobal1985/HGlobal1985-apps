@@ -27,5 +27,8 @@ export function titleBlock(d: Draw, { facts, from, when, title, host, follow, si
   const name = from ? (from.href ? `<a class="ac hf c1" href="${esc(url(from.href))}">${esc(from.name)}</a>` : `<span class="c1">${esc(from.name)}</span>`) : "";
   const row2 = name || when ? `<div class="f fw ln1 m" style="${wide([from?.name, when].filter(Boolean).join("・"))}">${name}${when ? `<span class="c1">${esc(from ? `・${when}` : when)}</span>` : ""}</div>` : "";
   const bell = `<span class="bel">${ic(d, follow ? BELL.on : BELL.off, BELL.icon)}<b>${bellWord(follow)}</b></span>`;
-  return `<div class="hb">${row1}${row2}<div class="f hr"><div class="g hw"><h1 class="th c1" style="${wide(title)}">${esc(title)}</h1>${p("t5 m c1", host)}</div>${bell}${side}</div></div>`;
+  const main = `<div class="hw"><h1 class="th c1" style="${wide(title)}">${esc(title)}</h1>${p("t5 m c1", host)}</div>`;
+  // 鈴鐺在最上面兩排的右邊；上面不到兩排的，在整塊的右邊（和 App 一樣）。
+  const beside = (inner: string) => `<div class="f hr"><div class="g hb">${inner}</div><div class="f">${bell}${side}</div></div>`;
+  return row1 && row2 ? `<div class="hb">${beside(row1 + row2)}${main}</div>` : beside(row1 + row2 + main);
 }

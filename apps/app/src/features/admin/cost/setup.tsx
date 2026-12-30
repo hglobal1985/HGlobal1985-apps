@@ -1,7 +1,7 @@
 /** 設定：帳單從每月幾號開始、換一把用量金鑰。 */
 import { useState } from "react";
-import { api, errorText, refresh } from "@kit/data";
-import { Button, Card, Fold, flashText, lazyPart, Select, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { Button, Card, flashFail, Fold, lazyPart, Select, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CostPage } from "@shared/cost.ts";
 import { COST } from "./part.ts";
 
@@ -19,7 +19,7 @@ export function Setup({ p }: { p: CostPage }) {
       undoBar(undo, () => (setDay(p.cycle.day), refresh(COST)));
     } catch (e) {
       setDay(was);
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   if (p.problem === "off") return null;

@@ -1,9 +1,9 @@
 /** 自動做的事：沒做成的在最上面，一鍵重試；全部的時間表收在下面。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Fold, ListRow, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, flashFail, flashText, Fold, ListRow, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CronState, JobState } from "@shared/ops.ts";
 import { agoText } from "@shared/time.ts";
 import { Lamp } from "../parts/lamp.tsx";
@@ -49,7 +49,7 @@ function Cron({ c, line }: { c: CronState; line: boolean }) {
       flashText("開始做了，等一下再看");
       setTimeout(() => void again(), 4000);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };
@@ -77,7 +77,7 @@ function JobCard({ j }: { j: JobState }) {
       if (r.undo) undoBar(r.undo, again);
       else flashText(`${r.n} 件重新排隊，一分鐘內會開始做`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
   };

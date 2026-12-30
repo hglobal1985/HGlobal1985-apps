@@ -1,9 +1,9 @@
 /** 上傳、換、刪除每個月的課表。上傳完馬上看得到；訂閱這個中心的人一分鐘後收到通知（五秒內復原就不會通知）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, upload } from "@kit/data";
+import { api, refresh, upload } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, Chips, flashText, fromPic, Img, pickImages, ProgressBar, Text, today, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, Card, Chips, flashFail, fromPic, Img, pickImages, ProgressBar, Text, today, undoBar, type UndoInfo } from "@kit/ui";
 import { type MonthPic, monthText } from "@shared/walk/center.ts";
 
 const step = (ym: string, by: number): string => {
@@ -31,7 +31,7 @@ export default function EditMonth({ list, url, start, name, onDone, onClose }: {
       onDone(ym);
       after(undo);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setPart(null);
       p.forget();
@@ -40,7 +40,7 @@ export default function EditMonth({ list, url, start, name, onDone, onClose }: {
   const drop = () =>
     void api<{ undo: UndoInfo }>("DELETE", `${url}/schedules/${ym}`)
       .then((r) => after(r.undo))
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   return (
     <BottomSheet title="上傳課表" subtitle={name ? `${name}：選月份，再選課表的照片` : "選月份，再選課表的照片"} onClose={onClose}>
       <Chips label="哪一個月" value={ym} onChange={setYm} options={months.map((m) => ({ key: m, label: m === now ? "本月" : m.slice(0, 4) === now.slice(0, 4) ? `${Number(m.slice(5))} 月` : monthText(m), icon: list.some((x) => x.ym === m) ? "checkmark-circle" : undefined }))} />

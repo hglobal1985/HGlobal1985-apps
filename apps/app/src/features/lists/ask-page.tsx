@@ -1,11 +1,11 @@
 /** 「AI 問問題」（/me/lists/ask）：我收藏的 AI 回答自動集中在這一份，按一題在原地展開。只有自己看得到。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, Icon, LoginPrompt, Press, Screen, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashFail, flashText, Icon, LoginPrompt, Press, Screen, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import type { KeptAsk } from "@shared/asks.ts";
 import { whenText } from "@shared/time.ts";
 import { freshLists } from "./add.tsx";
@@ -22,12 +22,12 @@ export default function AskListPage() {
         flashText("拿掉了", "good");
         void freshLists();
       },
-      (e) => flashText(errorText(e), "bad"),
+      flashFail,
     );
   return (
     <Screen title="AI 問問題" up="/me/lists" onRefresh={viewer ? reload : undefined}>
       {!viewer ? (
-        <LoginPrompt title="登入後就能收藏" body="收藏的 AI 回答會集中在這裡。" icon="ph-bookmark-simple-bold" />
+        <LoginPrompt title="登入後就能收藏" body="收藏的 AI 回答會集中在這裡。" icon="ph-bookmark-simple" />
       ) : loading ? (
         <SkeletonRows count={6} picture={false} />
       ) : !data ? (

@@ -440,6 +440,7 @@ export type IconName =
   | "help-outline"
   | "hg-copy"
   | "hg-crown"
+  | "hg-ishare"
   | "hg-line"
   | "hg-pen"
   | "hg-recall"

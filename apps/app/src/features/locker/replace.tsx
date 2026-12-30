@@ -1,7 +1,7 @@
 /** 換成新的內容：編號、網址、留言、讚、資料夾、誰看得到都不變；名稱留著，只換副檔名。五秒內可以復原。 */
 import { type ReactNode, useState } from "react";
-import { api, errorText, refresh, RequestError } from "@kit/data";
-import { EditSheet, Field, flashText, pickFiles, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, RequestError } from "@kit/data";
+import { EditSheet, Field, flashFail, flashText, pickFiles, undoBar, type UndoInfo } from "@kit/ui";
 import { httpsUrl } from "@shared/links.ts";
 import type { LockerFile } from "@shared/locker.ts";
 import { uploadLater } from "../files/uploads.ts";
@@ -22,7 +22,7 @@ export function useReplace(f: Which): { label: string; start: () => void; node: 
     try {
       said(f, await uploadLater(p, (file) => api<Done>("POST", `${pagePath(f.id)}/replace`, { hash: file.hash, name: p.name })));
     } catch (e) {
-      if (!(e instanceof RequestError && e.cancelled)) flashText(errorText(e), "bad");
+      if (!(e instanceof RequestError && e.cancelled)) flashFail(e);
     } finally {
       p.forget();
     }
@@ -37,7 +37,7 @@ function LinkSheet({ file: f, onClose }: { file: Which; onClose: () => void }) {
       said(f, await api<Done>("POST", `${pagePath(f.id)}/replace`, { url: url.trim() }));
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

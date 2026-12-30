@@ -1,9 +1,9 @@
 /** 上線後的六件大事：要做、先不要；要做的給他一句話，貼給 AI 就會開始。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, copyText, flashText, Icon, type IconName, Pill, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, copyText, flashFail, Icon, type IconName, Pill, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { type AfterPage, BIG, BIG_SAY, type BigState } from "@shared/after.ts";
 import { AFTER } from "./part.ts";
 
@@ -31,7 +31,7 @@ function One({ b, state }: { b: (typeof BIG)[number]; state: BigState }) {
       await refresh(AFTER);
       undoBar(undo, () => void refresh(AFTER));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(null);
   };

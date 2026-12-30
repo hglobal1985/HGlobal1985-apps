@@ -1,9 +1,9 @@
 /** 後台「溝通 › 聊天」：誰代表寰宇總部（看和回覆、群發兩個開關）、個人群發的門檻、哪些中心一開始就顯示「會後會」、群發的入口。按了就生效，五秒內可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Button, ErrorView, flashText, FormBlock, IconButton, lazyPart, ListRow, Pill, Select, SkeletonRows, Stepper, SwitchRow, Text, undoBar, useSheetDismiss, type UndoInfo } from "@kit/ui";
+import { Avatar, BottomSheet, Button, ErrorView, flashFail, flashText, FormBlock, IconButton, lazyPart, ListRow, Pill, Select, SkeletonRows, Stepper, SwitchRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { ChatAdmin, ChatPeer } from "@shared/chat.ts";
 import { PersonPick } from "../parts/person-pick.tsx";
 import { AdminScreen } from "../screen.tsx";
@@ -20,7 +20,7 @@ async function send(path: string, body: object): Promise<boolean> {
     undoBar(undo, () => refresh(AT));
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }

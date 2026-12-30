@@ -1,9 +1,9 @@
 /** 人名簿的試算表：匯出全部、匯入改好的檔。一次送 100 列，邊送邊告訴他做到哪；結果一列一列看得到。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, FormBlock, flashText, pickFiles, saveMade, Text } from "@kit/ui";
+import { BottomSheet, Button, flashFail, flashText, FormBlock, pickFiles, saveMade, Text } from "@kit/ui";
 import type { BookResult, PersonPage, PersonRow } from "@shared/id-api.ts";
 import { twDay } from "@shared/time.ts";
 import { freshId } from "../data.ts";
@@ -29,7 +29,7 @@ export function Tools({ onClose }: { onClose: () => void }) {
     try {
       await fn();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
   };

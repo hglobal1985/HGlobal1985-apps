@@ -1,6 +1,6 @@
 /** 課程頁、播放、學習進度：前後端共用的格式（伺服器 domains/play，畫面 features/play）。 */
 import type { CourseCard, LessonRow, Pic, Who } from "../content.ts";
-import type { MemberKind } from "../member.ts";
+import type { WatchKind } from "../member.ts";
 import type { AlbumFolder } from "../walk/album.ts";
 import type { Solve } from "./mask.ts";
 
@@ -46,7 +46,7 @@ export type CoursePage = {
   /** 還不能看（不是報名、登入那幾種）：可以怎麼辦。 */
   solve: Solve | null;
   /** 活動資訊：分類、品牌、最近更新、誰可以看、誰可以下載（沒有附件是空白）。kinds＝開給哪幾種身分。 */
-  info: { cats: string[]; brands: { name: string; path: string }[]; updated: string; who: string; download: string; kinds: MemberKind[] };
+  info: { cats: string[]; brands: { name: string; path: string }[]; updated: string; who: string; download: string; kinds: WatchKind[] };
   /** 主辦的中心；path 是 null＝不是會員中心裡的單位（安麗公司…）。 */
   hosts: { name: string; path: string | null }[];
   /** 還沒辦完的實體活動在哪裡：點地址複製。線上的、沒登入的、辦過的是 null。 */
@@ -129,8 +129,7 @@ export function longText(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 180 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}`;
 }
-/** 教材列下面的小字：看完了・90 分鐘／看到 62%・111 分鐘／170 分鐘。 */
+/** 教材列下面的小字：看完了・90 分鐘／170 分鐘。看到一半的不寫第幾成（大頭照的外框看得出來）。 */
 export function seenText(x: Pick<PageLesson, "my" | "seconds">): string {
-  const my = x.my?.done ? "看完了" : x.my?.pct ? `看到 ${x.my.pct}%` : "";
-  return [my, longText(x.seconds)].filter(Boolean).join("・");
+  return [x.my?.done ? "看完了" : "", longText(x.seconds)].filter(Boolean).join("・");
 }

@@ -4,9 +4,9 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText, useApi } from "@kit/data";
+import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, CropSheet, flashText, lazyPart, Lightbox, pickImages, type Picked, SheetRow, shrinkImage, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, CropSheet, flashFail, flashText, lazyPart, Lightbox, type Picked, pickImages, SheetRow, shrinkImage, useSheetDismiss } from "@kit/ui";
 import type { Card } from "@shared/member.ts";
 import type { PersonPhotos as Photos } from "@shared/people.ts";
 import { useWhose } from "./whose.tsx";
@@ -34,7 +34,7 @@ export default function AvatarSheet({ who: mine, onClose }: { who: Who; onClose:
     try {
       await whose.avatar((await shrinkImage(file, { max: SIDE })).file, "換好了");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   if (job) return <CropSheet uri={job.uri} ratio={1} title="剪大頭照" onDone={({ file }) => void send(file)} onClose={end} />;
@@ -55,7 +55,7 @@ function Choices({ who, said, onPicked, onBig }: { who: Who; /** 上台的人物
     if (p) onPicked(p);
   };
   const use = (what: "login" | "none", say: string) =>
-    close(() => void whose.avatar(what, say).catch((e: unknown) => flashText(errorText(e), "bad")));
+    close(() => void whose.avatar(what, say).catch(flashFail));
   const over = said && !who.own ? `${whose.name ?? "你"}有人物照，頭像會先用下面的人物照` : undefined;
   const now = over ?? (who.avatar && !who.own ? "現在用的就是這一張" : undefined);
   return (

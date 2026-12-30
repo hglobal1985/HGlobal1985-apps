@@ -1,9 +1,9 @@
 /** 發過的群發：多少人看過、誰還沒看、修改、收回。總部、中心的紀錄，可以用那個身分發的人都看得到。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
+import { api, refresh, useMore, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, confirmDanger, EditSheet, EmptyState, ErrorView, Field, flashText, List, LoadingRow, PersonRow, Section, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { BottomSheet, Button, Card, confirmDanger, EditSheet, EmptyState, ErrorView, Field, flashFail, flashText, List, LoadingRow, PersonRow, Section, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
 import { type BcReaders, type BcRow, type BcSender, CHAT_TEXT_MAX } from "@shared/chat.ts";
 import { whenText } from "@shared/time.ts";
 
@@ -24,7 +24,7 @@ export function History({ sender, title, hold }: { sender: BcSender; title: stri
       await api("POST", path);
       flashText(say, "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     void again();
   };
@@ -107,7 +107,7 @@ function Edit({ r, onClose }: { r: BcRow; onClose: () => void }) {
       void again();
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

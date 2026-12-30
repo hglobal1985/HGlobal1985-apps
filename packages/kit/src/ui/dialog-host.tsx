@@ -1,8 +1,9 @@
-/** confirm.tsx 排隊的詢問，畫在這裡。只由 hosts.tsx 載入。 */
+/** confirm.tsx 排隊的詢問、blocked.ts 的「這樣解決」，畫在這裡。只由 hosts.tsx 載入。 */
 import { useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
 import { BottomSheet, useSheetDismiss } from "./bottom-sheet.tsx";
+import { BlockedSheet } from "./blocked-sheet.tsx";
 import { Button } from "./button.tsx";
 import { asks, type Ask } from "./confirm.tsx";
 import { SheetRow } from "./sheet-row.tsx";
@@ -10,7 +11,14 @@ import { Text } from "./text.tsx";
 
 export default function DialogHost() {
   const list = asks.use();
-  return list.map((a) => <Dialog key={a.id} ask={a} />);
+  return (
+    <>
+      {list.map((a) => (
+        <Dialog key={a.id} ask={a} />
+      ))}
+      <BlockedSheet />
+    </>
+  );
 }
 
 function Dialog({ ask }: { ask: Ask }) {

@@ -1,6 +1,6 @@
 /** 上傳獎章圖：先在手機上量好範圍再送；一次換整組時，一個復原把整組換回去。 */
 import { api, errorText, upload } from "@kit/data";
-import { flashText, type Picked, readPixels, undoBar } from "@kit/ui";
+import { flashFail, type Picked, readPixels, undoBar } from "@kit/ui";
 import type { RankView, Saved } from "@shared/id-api.ts";
 import { freshId } from "../data.ts";
 import { measure, rankOfFile } from "./measure.ts";
@@ -40,7 +40,7 @@ export async function putWhole(set: string, list: readonly { rank: RankView; fil
     try {
       for (const batch of batches.reverse()) await api("POST", "/id/changes/undo", { batch });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     freshId();
   };

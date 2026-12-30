@@ -1,10 +1,10 @@
 /** 管理這個帳號：職務、停用、強制登出、合併、刪除。停用和登出沒辦法還原他的登入，等五秒沒按復原才真的做。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
-import { Button, confirmDanger, EditSheet, Field, flashText, FormBlock, ListRow, Text, undoBar } from "@kit/ui";
+import { Button, confirmDanger, EditSheet, Field, flashFail, flashText, FormBlock, ListRow, Text, undoBar } from "@kit/ui";
 import type { PersonOne, Saved } from "@shared/id-api.ts";
 import { isSuper, ROLE_LABEL } from "@shared/member.ts";
 import { whenText } from "@shared/time.ts";
@@ -13,7 +13,7 @@ import { RoleSheet } from "../roles/role-sheet.tsx";
 
 /** 五秒內沒按復原才送出。 */
 function later(label: string, path: string, body: object, say: string): void {
-  undoBar(label, { undo: () => undefined, commit: () => api<Saved>("POST", `/id/${path}`, body).then(() => flashText(say)).catch((e: unknown) => flashText(errorText(e), "bad")).finally(freshId) });
+  undoBar(label, { undo: () => undefined, commit: () => api<Saved>("POST", `/id/${path}`, body).then(() => flashText(say)).catch(flashFail).finally(freshId) });
 }
 export function Acts({ d }: { d: PersonOne }) {
   const boss = isSuper(useViewer());

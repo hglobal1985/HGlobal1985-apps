@@ -1,9 +1,9 @@
 /** 接好了沒有：系統自己一項一項試（打得開嗎、轉得回來嗎、收得到通知嗎、有人登入過嗎）。 */
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, flashText, FormBlock, Icon, Text } from "@kit/ui";
+import { Button, flashFail, FormBlock, Icon, Text } from "@kit/ui";
 import type { AppCheck } from "@shared/id-api.ts";
 
 /** auto＝剛接上的，打開就先檢查一次。 */
@@ -14,7 +14,7 @@ export function CheckCard({ id, auto }: { id: string; auto: boolean }) {
     try {
       setList((await api<{ checks: AppCheck[] }>("POST", "/id/apps/check", { id })).checks);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   }, [id]);

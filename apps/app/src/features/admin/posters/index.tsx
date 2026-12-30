@@ -1,9 +1,9 @@
 /** 海報要抓的欄位：AI 讀完海報上的字，照這裡的欄位分好；改好以後可以把以前的也重新整理。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Field, flashText, FormBlock, Menu, Text } from "@kit/ui";
+import { Button, Card, Field, flashFail, flashText, FormBlock, Menu, Text } from "@kit/ui";
 import type { PosterField } from "@shared/settings/studio.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
@@ -59,7 +59,7 @@ function Old({ changed }: { changed: boolean }) {
       flashText(`開始重新整理 ${n} 張`, "good");
       void reload();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

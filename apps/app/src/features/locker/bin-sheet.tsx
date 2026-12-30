@@ -1,6 +1,6 @@
 /** 回收桶：刪掉的檔案留 30 天，一個一個拿回來。 */
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
-import { BottomSheet, Button, EmptyState, ErrorView, flashText, List, ListRow, SkeletonRows } from "@kit/ui";
+import { api, refresh, useApi, withQuery } from "@kit/data";
+import { BottomSheet, Button, EmptyState, ErrorView, flashFail, flashText, List, ListRow, SkeletonRows } from "@kit/ui";
 import type { LockerFile } from "@shared/locker.ts";
 import { dayDiff, twDay } from "@shared/time.ts";
 import { Pic } from "./parts.tsx";
@@ -16,7 +16,7 @@ export function BinSheet({ owner, onClose }: { owner: string; onClose: () => voi
       refresh("/locker/");
       flashText(`「${f.name}」拿回來了`, "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const left = (f: Gone) => Math.max(1, DAYS - dayDiff(twDay(Date.parse(f.gone)), twDay(Date.now())));

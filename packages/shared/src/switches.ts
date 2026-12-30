@@ -14,7 +14,7 @@ export const FLAG_MODES: { key: FlagMode; label: string }[] = [
 /** 每一個功能開關叫什麼、做什麼；mine＝本來就只有超級管理員看得到的，只分開和關。 */
 export const FLAG_SAY: Record<FlagKey, { label: string; desc: string; mine?: boolean }> = {
   noPrice: { label: "手機 App 裡不寫金額", desc: "上架 App Store 要用的：蘋果規定線上課程收費要用蘋果自己的付款，所以 App 裡先不出現任何金額。只影響手機 App，網站照舊寫「原價」。" },
-  say: { label: "短影音比例：說一句話就能改", desc: "「三種身分看得到什麼」裡面那一條。關掉整條會消失，自己動手調整不受影響。", mine: true },
+  say: { label: "短影音比例：說一句話就能改", desc: "「四種身分看得到什麼」裡面那一條。關掉整條會消失，自己動手調整不受影響。", mine: true },
   homeSoon: { label: "首頁：快要開始的活動", desc: "首頁下面那一排接下來要辦的活動。現在關著；要用的時候打開就會出現。關掉只是首頁不列，課程本身照樣在找課和中心頁裡。" },
 };
 /** 一個數字：名稱、白話說明、範圍；per＝畫面上的 1 等於存的多少（下載流量用 GB 調、用 MB 存）。 */

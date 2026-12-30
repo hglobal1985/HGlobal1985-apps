@@ -1,7 +1,7 @@
 /** 錯誤：同一種合成一列，處理過的收起來。 */
 import { useState } from "react";
-import { api, errorText, mutate } from "@kit/data";
-import { Button, Card, flashText, Fold, lazyPart, ListRow, Pill, Section, Text } from "@kit/ui";
+import { api, mutate } from "@kit/data";
+import { Button, Card, flashFail, Fold, lazyPart, ListRow, Pill, Section, Text } from "@kit/ui";
 import type { HealthPage, SiteError } from "@shared/ops.ts";
 import { agoText } from "@shared/time.ts";
 import { HEALTH } from "./part.ts";
@@ -11,7 +11,7 @@ const SHOW = 6;
 /** 標示處理過（或還沒）：畫面先換，伺服器說不行再換回來。 */
 export async function mark(sig: string, done: boolean): Promise<void> {
   const same = (e: SiteError) => sig === "all" || e.sig === sig;
-  await mutate<HealthPage>(HEALTH, (p) => ({ ...p, errors: p.errors.map((e) => (same(e) ? { ...e, done } : e)) }), () => api("POST", `${HEALTH}/errors/${sig}`, { done })).catch((e) => flashText(errorText(e), "bad"));
+  await mutate<HealthPage>(HEALTH, (p) => ({ ...p, errors: p.errors.map((e) => (same(e) ? { ...e, done } : e)) }), () => api("POST", `${HEALTH}/errors/${sig}`, { done })).catch(flashFail);
 }
 export function Errors({ list }: { list: SiteError[] }) {
   const [open, setOpen] = useState<SiteError | null>(null);

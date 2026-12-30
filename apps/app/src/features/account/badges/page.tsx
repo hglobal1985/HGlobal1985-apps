@@ -1,10 +1,10 @@
 /** 獎章樣式：同一個獎銜有好幾版的圖，挑自己喜歡的。只有自己看得到，別人看到的一律是預設的。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText, useApi } from "@kit/data";
+import { useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { ErrorView, flashText, Icon, MemberOnly, Press, RankBadge, Screen, SkeletonRows, Text } from "@kit/ui";
+import { ErrorView, flashFail, Icon, MemberOnly, Press, RankBadge, Screen, SkeletonRows, Text } from "@kit/ui";
 import type { BadgeSet } from "@shared/id-api.ts";
 import { saveMine, useProfile } from "../data.ts";
 import { BADGE_SETS } from "./sets.ts";
@@ -41,7 +41,7 @@ function Sets({ sets, now, rank }: { sets: BadgeSet[]; now: string | null; rank:
     try {
       await saveMine("me/badge", { set: s.main ? null : s.id }, `換成${s.name}了`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setPicked(null);
   };

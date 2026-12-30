@@ -1,6 +1,6 @@
 /** 編輯工作室各個網址回什麼（伺服器和畫面共用；一張卡的內容在 studio.ts）。 */
 import type { CourseHead, KindState } from "./gate.ts";
-import type { MemberKind } from "./member.ts";
+import type { WatchKind } from "./member.ts";
 import type { Pic } from "./content.ts";
 import type { CourseFields, FileDoc, HostDoc, MediaInfo, PersonDoc, RectDoc, StudioCourse, StudioDoc } from "./studio.ts";
 
@@ -41,7 +41,7 @@ export type StudioOptions = {
 export type CardPick = { id: string; title: string; path: string; series: string; starts: string | null; blocks: { id: string; title: string; count: number; linked: boolean }[] };
 
 /** GET、POST /studio/courses/:id/kinds：這一門課給哪幾種身分看。kinds 是 null＝還沒發布過；can＝他能不能改（超級管理員）。 */
-export type CourseKinds = { kinds: Record<MemberKind, KindState> | null; ver: number; can: boolean };
+export type CourseKinds = { kinds: Record<WatchKind, KindState> | null; ver: number; can: boolean };
 /** GET /studio/courses/:id/impact：刪除之前先看會影響什麼。 */
 export type DeleteImpact = { ok: number; pending: number; comments: number; lessons: number; usedBy: { title: string; path: string }[] };
 export type TrashRow = { id: string; title: string; at: string; /** 哪一天會永久刪除。 */ until: string; lessons: number; canDelete: boolean };

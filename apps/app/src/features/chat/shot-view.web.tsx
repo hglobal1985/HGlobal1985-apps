@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useLayer } from "@kit/layers";
 import { captionColors, chatMark } from "@kit/theme/tokens.ts";
 import { useDeviceInsets, useTheme } from "@kit/theme";
-import { flashText, Icon, IconButton, Overlay, Press, Text, ZoomBox } from "@kit/ui";
+import { flashText, Icon, IconButton, Overlay, Press, shareIcon, Text, ZoomBox } from "@kit/ui";
 import { shareNow } from "@kit/ui/share.web.ts";
 import type { Drawn } from "./shot-paint.ts";
 import type { ShotViewProps } from "./shot-view.tsx";
@@ -126,7 +126,7 @@ export function ShotView({ pages, onClose }: ShotViewProps) {
               </Press>
             </View>
             <View style={{ minHeight: 60, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
-              <IconButton fixed icon="hg-share-dots" label="分享" size={26} color={c.textOnAccent} onPress={out(share)} />
+              <IconButton fixed icon={shareIcon("thin")} label="分享" size={26} color={c.textOnAccent} onPress={out(share)} />
               <IconButton fixed icon="hg-save-down" label="下載" size={26} color={c.textOnAccent} onPress={out(keep)} />
             </View>
           </>

@@ -1,10 +1,10 @@
-/** 通行證上的 Am-Card（杜杜龍 2026-12-28）：還沒上傳就在條碼那一格大大地提醒（每次進來都看得到），下面是操作教學和下載連結。訪客（無安麗會員）完全不會出現。 */
+/** 通行證上的 Am-Card（杜杜龍 2026-12-28）：還沒上傳就在條碼那一格大大地提醒（每次進來都看得到），下面是操作教學和下載連結。無安麗會員完全不會出現。 */
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CropSheet, flashText, Img, ListRow, type Picked, pickFiles, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CropSheet, flashFail, flashText, Img, ListRow, type Picked, pickFiles, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { AM_CARD_APP, type AmCard, amCardWhy, needsAmCard } from "@shared/am-card.ts";
 import { cutQr, findQr, textIn } from "./read-qr";
 
@@ -49,7 +49,7 @@ function useUpload(): { busy: boolean; pick: () => void; sheet: ReactNode } {
     try {
       await job();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };
@@ -147,7 +147,7 @@ export function CardRows({ shared }: { shared: boolean }) {
   const drop = () =>
     void mutate<AmCard, Saved>(AM_CARD, () => ({ img: null, bound: false }), () => api<Saved>("DELETE", AM_CARD)).then(
       (x) => undoBar(x.undo, fresh),
-      (e: unknown) => flashText(errorText(e), "bad"),
+      flashFail,
     );
   return (
     <>

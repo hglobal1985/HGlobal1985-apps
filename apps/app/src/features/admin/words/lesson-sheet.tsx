@@ -1,9 +1,9 @@
 /** 某一支影片的標籤：看 AI 從哪一句讀到的，加一個、拿掉一個、請 AI 重新讀。按了就生效，五秒內可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, refresh, useApi } from "@kit/data";
+import { api, put, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, ErrorLine, Field, flashText, IconButton, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, ErrorLine, Field, flashFail, IconButton, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { clock } from "@shared/time.ts";
 import { cleanWord, type LessonWords } from "@shared/words.ts";
 import { WORDS } from "./part.ts";
@@ -26,7 +26,7 @@ export default function LessonSheet({ id, onClose }: { id: string; onClose: () =
       void refresh(WORDS, "/admin/audience");
       setText("");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
   };

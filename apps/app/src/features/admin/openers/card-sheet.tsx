@@ -1,9 +1,9 @@
 /** 一張大卡的短片：最多 10 格。點短片試播；「⋯」可以改名稱、換掉、收起、換順序、刪除。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { BottomSheet, Button, EditSheet, Field, flashText, Icon, Img, ListRow, Menu, Press, Text, undoBar } from "@kit/ui";
+import { BottomSheet, Button, EditSheet, Field, flashFail, Icon, Img, ListRow, Menu, Press, Text, undoBar } from "@kit/ui";
 import { HEAD_LABEL } from "@shared/gate.ts";
 import { OPENER_MAX, type OpenerCard, type OpenerClip, openerRoom } from "@shared/openers.ts";
 import { dayText } from "@shared/time.ts";
@@ -13,7 +13,7 @@ const PATH = "/admin/openers";
 export const reloadOpeners = (): void => void refresh(PATH, "/reels");
 const tell = (run: Promise<unknown>) =>
   void run.then(reloadOpeners, (e: unknown) => {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     reloadOpeners();
   });
 export const kindText = (x: OpenerCard): string => `${x.kind === "brand" ? "品牌" : "系列"}・${HEAD_LABEL[x.head]}`;

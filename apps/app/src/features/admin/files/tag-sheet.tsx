@@ -1,10 +1,10 @@
 /** 改一個標籤的樣子：短網址、圖示；分類還可以換圖和底色（品牌的圖跟著品牌走）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, EditSheet, Field, flashText, Loading, pickImages, Press, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
+import { Button, EditSheet, Field, flashFail, Loading, pickImages, Press, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { type DepotTagEdit, TAG_COLORS, TAG_SLUG, tagPath } from "@shared/depot.ts";
 import { canPage, pageOf } from "@shared/pages/index.ts";
 import { sendImage } from "../../studio/art.tsx";
@@ -100,7 +100,7 @@ function Picture({ no, place, title, sub, art, bg, onChange }: { no: number; pla
       const got = await sendImage(place, `tag-${no}`, p.file);
       onChange({ key: got.key, url: got.url });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       p.forget();
       setBusy(false);

@@ -2,10 +2,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, Icon, LoginPrompt, Screen, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashFail, flashText, Icon, LoginPrompt, Screen, SkeletonRows, Text } from "@kit/ui";
 import { whenText } from "@shared/time.ts";
 import { type HelperInvite, helperWork } from "@shared/walk/order.ts";
 
@@ -22,7 +22,7 @@ export default function HelperPage() {
       flashText("接受了，謝謝你幫忙");
       await refresh("/helper-invites", "/me", "/courses", "/orders", "/todos");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       await reload();
     } finally {
       setBusy(false);

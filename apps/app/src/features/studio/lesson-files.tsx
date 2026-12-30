@@ -1,10 +1,10 @@
 /** 這一堂的內容：影片、聲音、檔案或連結是哪一個（可以換）；另外附的檔案和連結（改名、排順序、拿掉）。 */
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { errorText } from "@kit/data";
+
 import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
-import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashFail, flashText, Icon, lazyPart, Menu, pickFiles, Press, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import { canLeave, outside } from "@shared/imports.ts";
 import { fileKind, googleFile, httpsUrl, linksIn } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
@@ -13,9 +13,10 @@ import { type FileDoc, LIMITS, studioId, type LessonDoc } from "@shared/studio.t
 import { clock } from "@shared/time.ts";
 import { sendFile, sizeText } from "../files/send.ts";
 import { useDesk, useDoc } from "./desk.ts";
-import { badExtra, depotDoc, depotProbe, fileDoc, readFile, readLink, swapInto } from "./intake.ts";
+import { badExtra, depotDoc, depotProbe, fileDoc, readFile, readLink } from "./intake.ts";
 import { Group, Hint } from "./parts.tsx";
 import { fileIcon } from "./pics.ts";
+import { swapInto, swapSay } from "./swap.ts";
 import { Thumb } from "./thumb.tsx";
 
 const MuxSheet = lazyPart(() => import("./mux-sheet"));
@@ -55,8 +56,15 @@ export function LessonFiles({ id }: { id: string }) {
       desk.know(x.media);
       desk.lesson(id, swapInto(l, x), "");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
+  };
+  const swapped = (x: Probe) => {
+    const next = swapInto(l, x);
+    const say = swapSay(l, next);
+    desk.know(x.media);
+    desk.lesson(id, next, "");
+    if (say) flashText(say, "plain");
   };
   const put = (files: FileDoc[], key = "") => desk.lesson(id, { files: [...(main ? [main] : []), ...files] }, key);
   const move = (i: number, by: number) => {
@@ -92,7 +100,7 @@ export function LessonFiles({ id }: { id: string }) {
         ))}
         {why ? null : <Button size="small" variant="secondary" icon="ph-plus-bold" label="加檔案或連結" why={extras.length >= LIMITS.extras ? `最多附 ${LIMITS.extras} 個` : undefined} onPress={() => setAdd(true)} />}
       </Group>
-      {swap ? <Source title="換成哪一個" onClose={() => setSwap(false)} onGot={(x) => (desk.know(x.media), desk.lesson(id, swapInto(l, x), ""))} /> : null}
+      {swap ? <Source title="換成哪一個" onClose={() => setSwap(false)} onGot={swapped} /> : null}
       {add ? <ExtraSource left={LIMITS.extras - extras.length} onClose={() => setAdd(false)} onGot={(list) => put([...extras, ...list])} /> : null}
     </View>
   );
@@ -153,7 +161,7 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
       if (x.list) throw new Error("這是整份播放清單，請到「匯入」");
       close(() => onGot(x));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(null);
     }
   };
@@ -175,7 +183,7 @@ function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
       <SheetRow icon="ph-folder-open-bold" title="從檔案庫挑" disabled={!!busy} onPress={() => setDepot(true)} />
       {depot ? <DepotSheet onPick={(f) => close(() => onGot(depotProbe(f)))} onClose={() => setDepot(false)} /> : null}
       {mux ? <MuxSheet onPick={read} onClose={() => setMux(false)} /> : null}
-      <Hint>標題、日期、分享人已經填好的不會變。換了影片，讚和留言會跟著影片走。</Hint>
+      <Hint>標題、日期、分享人、開始和結束的時間都會留著。換了影片，讚和留言會跟著影片走。</Hint>
     </View>
   );
 }
@@ -198,7 +206,7 @@ function ExtraBody({ left, onGot }: { left: number; onGot: (list: FileDoc[]) => 
       const list = (await get()).slice(0, left);
       if (list.length) close(() => onGot(list));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(null);
     }

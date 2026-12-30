@@ -1,9 +1,9 @@
 /** 現在做到哪、停下來的原因、總開關；今天的額度、付費、校稿花多少；正在轉的那幾支。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Icon, Press, ProgressBar, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, flashFail, flashText, Icon, Press, ProgressBar, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
 import type { SpeechBoard, SpeechRow } from "@shared/speech.ts";
 import { whenText } from "@shared/time.ts";
@@ -22,7 +22,7 @@ export function Now({ b, onPay }: { b: SpeechBoard; onPay: () => void }) {
       void again();
       undoBar(undo, again);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (
@@ -77,7 +77,7 @@ export function Used({ b }: { b: SpeechBoard }) {
       await api("POST", `${BASE}/cancel`);
       flashText("不再付費了，剩下的用免費額度慢慢轉");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     void again();
   };

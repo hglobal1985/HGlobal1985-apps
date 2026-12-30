@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, errorText, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, flashText, SegmentTabs, SheetRow, Skeleton, SwitchRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashFail, flashText, SegmentTabs, SheetRow, Skeleton, SwitchRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import { DEPOT_NAME } from "@shared/depot.ts";
 import type { DeleteImpact } from "@shared/studio-api.ts";
 import { LIMITS } from "@shared/studio.ts";
@@ -101,7 +101,7 @@ function Buttons({ id, blocked }: { id: string; blocked: boolean }) {
         undoBar(r.undo, () => stale(id));
       });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

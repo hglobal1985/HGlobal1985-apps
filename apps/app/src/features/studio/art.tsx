@@ -1,9 +1,9 @@
 /** 海報（EDM）和封面：課程、系列共用。傳一張海報 → 框出一塊當封面；也可以只換封面、重新框一次。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText, upload } from "@kit/data";
+import { upload } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { choiceSheet, CropSheet, type CropBox, flashText, fromPic, Img, Lightbox, Loading, pickImages, Press, SheetRow } from "@kit/ui";
+import { choiceSheet, type CropBox, CropSheet, flashFail, flashText, fromPic, Img, Lightbox, Loading, pickImages, Press, SheetRow } from "@kit/ui";
 import type { Pic } from "@shared/content.ts";
 import type { CoverItem } from "@shared/covers.ts";
 import type { RectDoc } from "@shared/studio.ts";
@@ -49,7 +49,7 @@ export function ArtField({ id, place, art, now, why, none = now ? "沒有自己�
       else if (j.again) onChange({ ...art, cover: cover.key, rect: box, viewY: box?.y ?? 0 });
       else onChange({ ...art, cover: cover.key, rect: null });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

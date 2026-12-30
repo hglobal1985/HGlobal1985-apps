@@ -90,7 +90,7 @@ export type SpreadOptions = {
   limit: number;
   /** 專區（或顏色）的倍數；沒寫＝1。 */
   zones?: ReadonlyMap<string, number>;
-  /** 每 100 支幾支要嚴格照倍數分配（三種身分的分色用）。 */
+  /** 每 100 支幾支要嚴格照倍數分配（四種身分的分色用）。 */
   exact?: boolean;
 };
 /**
@@ -200,7 +200,7 @@ class Turns {
 }
 
 /**
- * 平常（沒有任何身分設定）每 100 支，每一支會出現幾次：模擬 24 輪平均。後台「三種身分」頁的格子、各色自動分配的比例都用它。
+ * 平常（沒有任何身分設定）每 100 支，每一支會出現幾次：模擬 24 輪平均。後台「四種身分」頁的格子、各色自動分配的比例都用它。
  * 沒被抽到的也給一點點，新分出來的一色才不會是 0。
  */
 export function naturalOf(items: readonly MixItem[], s: SpreadRules, zones: ReadonlyMap<string, number>): Map<string, number> {

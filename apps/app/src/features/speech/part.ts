@@ -1,6 +1,6 @@
 /** 逐字稿畫面共用的：網址、狀態、改好以後把新的放回畫面。 */
-import { api, errorText, put, refresh } from "@kit/data";
-import { flashText } from "@kit/ui";
+import { api, put, refresh } from "@kit/data";
+import { flashFail, flashText } from "@kit/ui";
 import type { Speech } from "@shared/speech.ts";
 import { clock } from "@shared/time.ts";
 
@@ -17,7 +17,7 @@ export async function act(p: SpeechOf, how: "POST" | "PUT", sub: string, body: o
     if (said) flashText(said);
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     void refresh(speechPath(p));
     return false;
   }

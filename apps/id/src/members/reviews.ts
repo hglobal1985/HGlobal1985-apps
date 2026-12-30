@@ -100,7 +100,7 @@ export async function history(c: Ctx, me: Decider, q: { before?: string; member?
   );
   return list.map((r) => ({
     id: r.id, member: { id: r.member_id, name: r.name }, field: r.field, to: askText(b, r.field, r), ok: r.state === "approved",
-    by: r.by_name ?? (r.why === "invite" ? "和邀請人同中心，自動通過" : r.why === "release" ? "關掉「會員消費者要先審核」，自動通過" : "系統"), at: r.decided_at ?? r.created_at, asked: r.created_at, why: r.why === "invite" || r.why === "release" ? null : r.why,
+    by: r.by_name ?? (r.why === "invite" ? "和邀請人同中心，自動通過" : r.why === "release" ? "關掉「安麗會員消費者要先審核」，自動通過" : "系統"), at: r.decided_at ?? r.created_at, asked: r.created_at, why: r.why === "invite" || r.why === "release" ? null : r.why,
   }));
 }
 

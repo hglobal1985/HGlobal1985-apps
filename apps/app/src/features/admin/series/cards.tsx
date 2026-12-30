@@ -1,9 +1,9 @@
 /** 系列裡的卡：照會員看到的順序；拖一下就變成「自己排」，放開就生效。整個系列要搬到哪一區也在這裡。 */
 import { View } from "react-native";
-import { api, errorText, mutate, refresh } from "@kit/data";
+import { api, mutate, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { flashText, FormBlock, Pill, Press, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { flashFail, FormBlock, Pill, Press, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CourseHead } from "@shared/gate.ts";
 import type { SeriesCard, SeriesEdit } from "@shared/studio-api.ts";
 import { dayText } from "@shared/time.ts";
@@ -19,7 +19,7 @@ export function Cards({ data, path }: { data: SeriesEdit; path: string }) {
       const { undo } = await mutate<SeriesEdit, { undo: UndoInfo }>(path, () => now, run);
       undoBar(undo, () => fresh(path));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     void fresh(path);
   };

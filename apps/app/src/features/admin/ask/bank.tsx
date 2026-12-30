@@ -2,10 +2,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
+import { api, refresh, useApi, withQuery } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Chips, EditSheet, EmptyState, ErrorView, Field, flashText, Icon, Pill, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, Chips, EditSheet, EmptyState, ErrorView, Field, flashFail, Icon, Pill, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { ANSWER_MAX, type AskHome, type BankFilter, type BankItem } from "@shared/asks.ts";
 import { whenText } from "@shared/time.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -63,7 +63,7 @@ function Row({ x, first, open, onOpen, done }: { x: BankItem; first: boolean; op
       await done();
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     } finally {
       setBusy(false);

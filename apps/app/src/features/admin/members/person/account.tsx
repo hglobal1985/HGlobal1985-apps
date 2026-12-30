@@ -1,9 +1,9 @@
 /** 他的帳號：用哪幾種登入、哪幾台裝置、用過哪幾款 App、誰邀請來的。拿掉登入方式只有超級管理員可以。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
-import { Button, ErrorLine, flashText, Fold, FormBlock, ListRow, LoginMark, SkeletonRows, Text, undoBar } from "@kit/ui";
+import { Button, ErrorLine, flashFail, Fold, FormBlock, ListRow, LoginMark, SkeletonRows, Text, undoBar } from "@kit/ui";
 import type { Device, PersonOne, Saved } from "@shared/id-api.ts";
 import type { MemberDevice } from "@shared/device.ts";
 import { isSuper } from "@shared/member.ts";
@@ -23,7 +23,7 @@ export function Account({ d }: { d: PersonOne }) {
   const unlink = (provider: string, name: string) => {
     setGone((x) => [...x, provider]);
     const back = () => setGone((x) => x.filter((y) => y !== provider));
-    undoBar(`拿掉 ${name} 登入`, { undo: back, commit: () => api<Saved & PersonOne>("POST", "/id/people/unlink", { id, provider }).then((r) => (kept(oneUrl(id), r, "拿掉了"), back())).catch((e) => (back(), flashText(errorText(e), "bad"))) });
+    undoBar(`拿掉 ${name} 登入`, { undo: back, commit: () => api<Saved & PersonOne>("POST", "/id/people/unlink", { id, provider }).then((r) => (kept(oneUrl(id), r, "拿掉了"), back())).catch((e) => (back(), flashFail(e))) });
   };
   return (
     <FormBlock title="帳號">

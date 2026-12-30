@@ -3,7 +3,7 @@
  * 速度是這裡最重要的事：第一批先同時問「他報名了什麼、喜歡什麼、看過什麼」，再問一次這幾支的數字，一共兩趟；下一批只要一趟。
  * 可以同時問的一定要寫在同一個 Promise.all 裡：機器剛開的時候每一份資料都要去拿，一個等一個就會超過一秒。
  */
-import { REEL_TABS, SEEN_COOKIE, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, readSeen, seenMark, seeded, spread, tabsOn } from "../../shared.ts";
+import { REEL_TABS, SEEN_COOKIE, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, readSeen, seenMark, seeded, spread, tabsOn, watchKindOf } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import { cookies } from "../../kernel/http.ts";
@@ -115,7 +115,7 @@ async function sorted(c: Ctx, pool: Pool, s: ReelRules, list: Choice[], mine: Mi
   const ranked = rankOf(s, list, { interest: interestOf(s, mine.tastes, pool.at, c.ms), pop: popOf(c, pool), seen, now: c.ms, rand: seeded(seed) }) as Choice[];
   // 營養、美容…這八類：已經照內容挑過了，不再照身分的比例分。
   if (isTopicTab(tab)) return spread(ranked, { ...s, zoneRotate: false }, { seen, rand, limit }).map((x) => x.id);
-  const shares = await sharesOf(c, ranked, await c.settings("topics"), c.viewer?.kind ?? "outsider");
+  const shares = await sharesOf(c, ranked, await c.settings("topics"), watchKindOf(c.viewer));
   return (shares ? spread(shares.list, { ...s, zoneRotate: true }, { seen, rand, limit, zones: shares.zones, exact: true }) : spread(ranked, s, { seen, rand, limit, zones: pool.zones })).map((x) => x.id);
 }
 /** 這個分頁、這個人看得到的影片；同一支影片放在好幾門課裡只留一支。 */

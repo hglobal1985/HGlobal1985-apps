@@ -1,9 +1,9 @@
 /** 修改重點和小測驗：只有可以編這門課的人看得到。存了大家馬上看到新的，五秒內可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, refresh } from "@kit/data";
+import { api, put, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Check, EditSheet, Field, flashText, Fold, IconButton, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Check, EditSheet, Field, flashFail, Fold, IconButton, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { CARDS, checkCards, type KeyPoint, type LessonCards, type QuizItem } from "@shared/asks.ts";
 import { TimeField } from "../studio/time-field.tsx";
 import { type CardsOf, cardsPath } from "./cards.tsx";
@@ -27,7 +27,7 @@ export default function EditCards({ at, d, onClose }: { at: CardsOf; d: LessonCa
       put(path, next);
       undoBar(undo, () => void refresh(path));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

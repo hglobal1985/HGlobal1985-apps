@@ -3,9 +3,9 @@ import { View } from "react-native";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson, SaidLine } from "@shared/watch/course.ts";
 import { NO_PICK, ONLY, onlyIn, type OnlyKey, type Picking, type SortKey, SORTS } from "@shared/watch/steps.ts";
-import { errorText, useApi, withQuery } from "@kit/data";
+import { useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, choiceSheet, Field, flashText, Icon, ListRow, Text } from "@kit/ui";
+import { Button, Card, choiceSheet, Field, flashFail, Icon, ListRow, Text } from "@kit/ui";
 import { useSettled } from "@/features/find/settled.ts";
 import { player } from "../player/store.ts";
 
@@ -67,7 +67,7 @@ export function SaidHere({ page, q }: { page: CoursePage; q: string }) {
           leading={<Icon name="play-circle" size={24} color={c.accentText} />}
           title={x.text}
           subtitle={`${clock(x.sec)}・${by.get(x.lesson)?.title ?? ""}`}
-          onPress={() => void player.openLesson(x.lesson, { on: page.card.id, sec: x.sec }).catch((e: unknown) => flashText(errorText(e), "bad"))}
+          onPress={() => void player.openLesson(x.lesson, { on: page.card.id, sec: x.sec }).catch(flashFail)}
         />
       ))}
     </Card>

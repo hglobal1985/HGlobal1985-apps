@@ -3,9 +3,9 @@
  * 按了就生效，再按一次取消；幾人訂閱寫在名稱下面那一排數字。要多一種可以訂閱的頁，用 FollowButton，不可以自己另寫。
  */
 import { FollowBell } from "@kit/content";
-import { api, errorText, mutate, refresh } from "@kit/data";
+import { api, mutate, refresh } from "@kit/data";
 import { useSession } from "@kit/session";
-import { askLogin, flashText } from "@kit/ui";
+import { askLogin, flashFail, flashText } from "@kit/ui";
 import type { Follow } from "@shared/walk/find.ts";
 
 /** path＝這一頁的資料網址（裡面有 follow 這一欄）：按了先改畫面，再送出去。 */
@@ -32,7 +32,7 @@ export function FollowButton({ kind, id, follow, path, paint, off }: FollowProps
         void refresh("/find", "/me", "/people", path);
         flashText(on ? "已取消訂閱" : "已訂閱，有新內容會通知你");
       })
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   };
   return <FollowBell on={on} off={!!off} onPress={press} />;
 }

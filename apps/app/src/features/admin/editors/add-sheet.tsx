@@ -1,7 +1,7 @@
 /** 新增小編：先選中心，再從那個中心的人裡面找；選了人、開好權限按「加入」。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
-import { Avatar, EditSheet, Field, flashText, FormBlock, ListRow, Select, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi, withQuery } from "@kit/data";
+import { Avatar, EditSheet, Field, flashFail, FormBlock, ListRow, Select, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { EditorRow, EditorsPage } from "@shared/studio-api.ts";
 import { EDITORS, RIGHTS } from "./part.ts";
 
@@ -21,7 +21,7 @@ export default function AddSheet({ units, unit: first, has, onClose }: { units: 
       undoBar(undo, fresh);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };
