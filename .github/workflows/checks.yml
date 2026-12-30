@@ -6,7 +6,15 @@ name: 每晚總檢查
 on:
   schedule:
     - cron: "37 18 * * *" # 台灣時間凌晨 2:37
+  # 手動跑時寫了「看哪幾頁」，就只看那幾頁的畫面（示範資料），圖放在這一次的附件「畫面」裡，一天後自動刪掉。
   workflow_dispatch:
+    inputs:
+      pages:
+        description: 只看這幾頁的畫面（空白＝總檢查），例如 /home /studio/c-night?lesson=l-n1>>人
+        default: ""
+      size:
+        description: phone、pad、desk
+        default: phone
   pull_request:
     paths: ["**/package.json", "package-lock.json", ".github/workflows/**"]
 
@@ -14,11 +22,38 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.ref }}-${{ inputs.size }}
   cancel-in-progress: true
 
 jobs:
+  look:
+    if: inputs.pages != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm install -g playwright@1.63.0 && playwright install --with-deps chromium
+      - run: npm run build -w @hg/app
+      - env:
+          PAGES: ${{ inputs.pages }}
+          SIZE: ${{ inputs.size }}
+        run: |
+          node --no-warnings apps/learn/dev/serve.mjs --port 8802 --no-live > /dev/null 2>&1 &
+          for i in $(seq 100); do curl -sf http://localhost:8802/api/v3/version > /dev/null && break; sleep 0.5; done
+          read -ra list <<< "$PAGES"
+          NODE_PATH="$(npm root -g)" node --no-warnings tools/look/run.mjs --out "$RUNNER_TEMP/look" --size "$SIZE" "${list[@]}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 畫面
+          path: ${{ runner.temp }}/look
+          retention-days: 1
   fresh:
+    if: inputs.pages == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
