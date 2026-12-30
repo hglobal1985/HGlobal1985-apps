@@ -84,6 +84,7 @@ test("請 Cloudflare 自己部署：不可以讓它把每一支程式都改成�
   assert.equal(env.WRANGLER_CI_OVERRIDE_NAME, "learn-deploy", "不改到原本的");
   assert.equal(jobOf({}), "check", "沒寫就只看，不部署");
   assert.throws(() => jobOf({ HG_BUILD: "Learn" }), /不認得/);
-  assert.deepEqual(partsOf('sudo -- sh -c "apt-get update&& apt-get install -y --no-install-recommends libnss3 fonts-wqy-zenhei"'), ["libnss3", "fonts-wqy-zenhei"]);
+  assert.deepEqual(partsOf("Missing system dependencies (2):\n  fonts-wqy-zenhei\n  libnss3\n"), ["fonts-wqy-zenhei", "libnss3"]);
+  assert.deepEqual(partsOf("All system dependencies are installed.\n"), []);
   assert.throws(() => partsOf("Error"), /看不懂/);
 });

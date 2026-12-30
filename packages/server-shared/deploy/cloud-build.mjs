@@ -45,20 +45,27 @@ const go = (cmd, args, env) => {
   if (status !== 0) process.exit(status ?? 1);
 };
 
-/** Playwright 說它要哪些系統元件：「… apt-get install -y --no-install-recommends a b c」→ [a, b, c]。 */
+/** Playwright 說還缺哪些系統元件（install-deps --dry-run）：每行一個；都有了是空的。 */
 export function partsOf(said) {
-  const list = /apt-get install -y --no-install-recommends ([^"\n]+)/.exec(said)?.[1].trim().split(/\s+/) ?? [];
-  if (!list.length) throw new Error(`看不懂 Playwright 要哪些系統元件：${said.slice(0, 300)}`);
+  if (said.includes("All system dependencies are installed")) return [];
+  const list = /Missing system dependencies \(\d+\):\n((?: {2}\S+(?:\n|$))+)/.exec(said)?.[1].trim().split(/\s+/);
+  if (!list) throw new Error(`看不懂 Playwright 還缺哪些系統元件：${said.slice(0, 300)}`);
   return list;
 }
 /** 把瀏覽器要用的系統元件放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
 function browserParts(env, cli) {
   const at = mkdtempSync(join(tmpdir(), "parts-"));
   for (const d of ["lists/partial", "debs/partial", "root"]) mkdirSync(join(at, d), { recursive: true });
-  const apt = ["-q", "-o", `Dir::State::lists=${at}/lists`, "-o", `Dir::Cache::archives=${at}/debs`, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=", "-o", "Debug::NoLocking=1"];
-  const parts = partsOf(execFileSync(process.execPath, [cli, "install-deps", "--dry-run", "chromium"], { encoding: "utf8", env }));
-  go("apt-get", [...apt, "update"], env);
-  go("apt-get", [...apt, "install", "-y", "--no-install-recommends", "--download-only", ...parts], env);
+  // apt 的清單和下載的檔放自己的資料夾；Playwright 自己叫 apt 時也要看同一份，所以用設定檔。
+  const conf = join(at, "apt.conf");
+  writeFileSync(conf, `Dir::State::lists "${at}/lists";\nDir::Cache::archives "${at}/debs";\nDir::Cache::pkgcache "";\nDir::Cache::srcpkgcache "";\nDebug::NoLocking "1";\n`);
+  const mine = { ...env, APT_CONFIG: conf };
+  go("apt-get", ["-qq", "update"], mine);
+  // 有缺的時候它會回 1，不是出錯。
+  const { stdout, stderr } = spawnSync(process.execPath, [cli, "install-deps", "--dry-run", "chromium"], { encoding: "utf8", env: mine });
+  const parts = partsOf(`${stdout}${stderr}`);
+  if (!parts.length) return env;
+  go("apt-get", ["-qq", "install", "-y", "--no-install-recommends", "--download-only", ...parts], mine);
   const root = join(at, "root");
   const debs = readdirSync(join(at, "debs")).filter((f) => f.endsWith(".deb"));
   for (const f of debs) go("dpkg", ["-x", join(at, "debs", f), root], env);
