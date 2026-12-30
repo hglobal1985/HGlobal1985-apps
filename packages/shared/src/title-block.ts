@@ -2,6 +2,7 @@
  * 「名稱那一塊」唯一的設定（杜杜龍 2026-12-29，每一頁都一樣）：
  *   第一排 一整排數字 → 第二排 系列＋日期時間→ 第三排 名稱 → 第四排 主辦＋地點；訂閱的鈴鐺在最上面兩排的右邊（杜杜龍 2026-12-30：往上移），名稱和主辦用滿整個寬度。
  * 每一排固定只有一行，放不下就寫「…」（名稱先縮小一點再「…」）；沒有資料的那一排不出現。指導單位不寫。
+ * 第一排的數字例外：一定要寫完整，縮到底還放不下就換到下一行，不可以「…」（杜杜龍 2026-12-30）。
  * 要改字的大小、鈴鐺、訂閱的寫法、數字的順序，只改這一個檔，下面三個地方一起變：
  *   App 的畫面（packages/kit/src/content/title-block.tsx）
  *   打開第一眼先畫的畫面（apps/app/stage/view/real/title.ts）
@@ -13,8 +14,12 @@ import { count } from "./text.ts";
 export const TITLE = { size: 23, line: 31, weight: 800, gap: 4, inner: 3, fact: 7 } as const;
 /** 名稱太長時最多縮到原本的幾成；再放不下才「…」。 */
 export const TITLE_SHRINK = 0.8;
+/** 第一排的數字最多縮到幾成；再放不下就換行。 */
+export const FACT_SHRINK = 0.78;
 /** 訂閱鈕：鈴鐺多大、整顆最小多大、訂閱了（實心）和還沒（空心）各用哪一個圖。 */
 export const BELL = { icon: 28, box: 52, on: "notifications", off: "notifications-outline" } as const;
+/** 鈴鐺比左邊那兩排字高：上下各往外推多少，名稱才不會被它往下頂開（杜杜龍 2026-12-30：行高間距太大）。 */
+export const BELL_TUCK = { up: 5, down: 7 } as const;
 /** 鈴鐺下面的小字。 */
 export const bellWord = (on: boolean): string => (on ? "已訂閱" : "訂閱");
 /** 念給看不到的人聽的：按下去會怎樣。 */

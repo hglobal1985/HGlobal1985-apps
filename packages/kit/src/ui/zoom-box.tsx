@@ -10,12 +10,14 @@ export type ZoomBoxProps = {
   onDown?: () => void;
   /** 點一下（點兩下是放大，不算）。 */
   onTap?: () => void;
+  /** 按住不動（電腦是按右鍵）：打開功能表。 */
+  onHold?: () => void;
   /** 剛換到這一張：從哪一邊滑進來（1 從右邊、-1 從左邊、0 不用動）。 */
   enter?: number;
 };
-export function ZoomBox({ children, onTap }: ZoomBoxProps) {
+export function ZoomBox({ children, onTap, onHold }: ZoomBoxProps) {
   return (
-    <Pressable onPress={onTap} style={{ flex: 1 }}>
+    <Pressable onPress={onTap} onLongPress={onHold} style={{ flex: 1 }}>
       {children}
     </Pressable>
   );

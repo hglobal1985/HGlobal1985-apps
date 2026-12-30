@@ -19,6 +19,7 @@ import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
 import { seedMe } from "./demo-me.ts";
 import { seedAsk } from "./demo-ask.ts";
+import { seedCenter } from "./demo-center.ts";
 import { seedCovers } from "./demo-covers.ts";
 import { seedDepot } from "./demo-depot.ts";
 import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
@@ -86,7 +87,7 @@ export async function startDev(o: DevOptions) {
   if (!o.data && !(await env.DB.prepare("SELECT 1 FROM series WHERE id = 's-none'").first())) await seedWhere(env.DB);
   if (!o.data) await seedOps(env, app.crons);
   if (!o.data) await seedWords(env);
-  if (!o.data) await seedSpeech(env), await seedPreviews(env), await seedAsk(env), await seedCovers(env);
+  if (!o.data) await seedSpeech(env), await seedPreviews(env), await seedAsk(env), await seedCovers(env), await seedCenter(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);

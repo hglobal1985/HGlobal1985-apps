@@ -11,6 +11,8 @@ import { dayText } from "@shared/time.ts";
 import type { CenterFile } from "@shared/walk/center.ts";
 import { OwnFiles } from "./own-files.tsx";
 
+/** 這一筆在哪個區塊（沒有區塊的照課程）：重播和附件用它對起來。 */
+const spotOf = (x: LessonRow): string => x.block?.id ?? x.course.id;
 type Group = { key: string; title: string; href: string; rows: LessonRow[] };
 /** 相連的同一門課放一起；一塊裡有兩個以上才自己成一組，只有一個的併回課程。 */
 function groupsOf(items: readonly LessonRow[]): Group[] {
@@ -45,9 +47,10 @@ const OWN = "own";
 export function CenterLessonsTab({ id, kind, own = [] }: { id: string; kind: "replay" | "files"; /** 中心自己的附件（附件分頁才給）。 */ own?: readonly CenterFile[] }) {
   const { sp } = useTheme();
   const { items, more, loadingMore, loading, fail, reload } = useMore<LessonRow>(withQuery(`/centers/${id}/lessons`, { kind: kind === "files" ? "files" : undefined }));
-  // 打開過哪幾組：返回以後照舊開著。
-  const [open, setOpen] = useStay<string[]>(`fold-${kind}`, []);
-  const fold = (key: string) => ({ open: open.includes(key), onOpen: (on: boolean) => setOpen((was) => (on ? [...was, key] : was.filter((k) => k !== key))) });
+  // 打開過哪幾組：重播和附件共用同一份，在重播打開的那一組，換到附件也是開著的（杜杜龍 2026-12-30）；返回以後照舊。
+  const [open, setOpen] = useStay<string[]>("fold", []);
+  // 同一個區塊在重播自己一組、在附件可能併回整門課：照裡面有哪些區塊對，不照組名對。
+  const fold = (...keys: string[]) => ({ open: keys.some((k) => open.includes(k)), onOpen: (on: boolean) => setOpen((was) => [...was.filter((k) => !keys.includes(k)), ...(on ? keys : [])]) });
   const mine = own.length ? (
     <Fold title="中心的附件" count={own.length} {...fold(OWN)}>
       <OwnFiles list={own} url={`/centers/${id}`} />
@@ -60,7 +63,7 @@ export function CenterLessonsTab({ id, kind, own = [] }: { id: string; kind: "re
     <View>
       {mine}
       {groupsOf(items).map((g) => (
-        <Fold key={g.key} title={g.title} sub={g.rows[0]!.on ? dayText(g.rows[0]!.on) : undefined} count={g.rows.length} {...fold(g.key)}>
+        <Fold key={g.key} title={g.title} sub={g.rows[0]!.on ? dayText(g.rows[0]!.on) : undefined} count={g.rows.length} {...fold(...new Set(g.rows.map(spotOf)))}>
           <View style={{ gap: sp(8) }}>
             {g.rows.map((x) => (kind === "files" ? <Files key={x.id} row={x} /> : <LessonLine key={x.id} row={x} where={false} />))}
           </View>

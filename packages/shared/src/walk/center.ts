@@ -1,8 +1,9 @@
 /** 中心頁、每月課表、活動海報、停車資訊的格式。 */
-import type { CourseCard, LessonRow, Pic } from "../content.ts";
+import type { LessonRow, Pic } from "../content.ts";
 import type { CenterFileScope } from "../gate.ts";
 import type { DownloadGate } from "../gate-download.ts";
 import { norm } from "../text.ts";
+import type { AlbumShot } from "./album.ts";
 
 /** 會員中心的中心名字後面常帶一組數字代碼（「示範中心 288」），畫面上不顯示它。 */
 export const centerTitle = (name: string): string => name.replace(/\s*\d+\s*$/, "").trim() || name;
@@ -120,7 +121,9 @@ export type CenterPage = CenterCard & {
   /** 會員中心登記的名字；name 是畫面上顯示的。 */
   unitName: string;
   tabs: { key: CenterTabKey | "way"; label: string }[];
-  /** 封面照片幾秒換一張。 */
+  /** 最上面輪播的：這個中心的相簿（中心照片＋主辦的課的活動照片）；海報不算、短片不算（杜杜龍 2026-12-30）。 */
+  reel: AlbumShot[];
+  /** 輪播幾秒換一張。 */
   photoSec: number;
   /** 可以傳照片、海報（中心的小編沒勾「改別人的」時，只有這個，沒有 edit）。 */
   add?: boolean;
@@ -137,8 +140,6 @@ export type CenterPage = CenterCard & {
   files: CenterFile[];
   /** 可以在「重播」按＋放影片進來的人才有；create＝可以開新的一張清單。 */
   replay?: { create: boolean };
-  /** 還沒結束、可以報名的課（最近要開的在前）。 */
-  soon: CourseCard[];
   /** 地址、停車：登入的人才有。 */
   place: { address: string; mapUrl: string; parking: Parking[]; listId: string | null } | null;
   follow: { on: boolean; n: number };

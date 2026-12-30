@@ -11,10 +11,10 @@ import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
-import { ErrorView, lazyPart, Lightbox, Screen, Section, SkeletonRows } from "@kit/ui";
+import { BottomSheet, ErrorView, lazyPart, Lightbox, Screen, Section, SkeletonRows, Stick } from "@kit/ui";
 import { AddSheet } from "@/features/lists/add.tsx";
 import { scrollTo } from "@/features/social/talk/scroll-to";
-import { lessonWords } from "@/features/social/share.ts";
+import { lessonPath, lessonWords } from "@/features/social/share.ts";
 import { LikersSheet } from "@/features/social/talk/likers.tsx";
 import { TalkSheet } from "@/features/social/talk/sheet.tsx";
 import { Talk } from "@/features/social/talk/talk.tsx";
@@ -28,9 +28,11 @@ import { JoinMask } from "./course/join.tsx";
 import { openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
 import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
-import { useTabs } from "./course/tabs.tsx";
+import { type DocAsk, useTabs } from "./course/tabs.tsx";
 import { player, playing } from "./player/store.ts";
 import { PlayerSlot } from "./player/slot.tsx";
+
+const LessonWords = lazyPart(() => import("@/features/speech/lesson-words"), <SkeletonRows count={4} />);
 
 export default function CoursePage({ id, path }: ShortProps) {
   const { data, fail, reload } = useApi<Page>(`/courses/${id}`);
@@ -47,15 +49,21 @@ export default function CoursePage({ id, path }: ShortProps) {
 /** 傳給站內聊天的好友。 */
 const Forward = lazyPart(() => import("@/features/chat/forward"));
 const Viewer = lazyPart(() => import("@/features/albums/viewer.tsx"));
-type Sheet = { kind: "add" | "talk" | "likers" | "send"; lesson: PageLesson | null };
+type Sheet = { kind: "add" | "talk" | "likers" | "send" | "words"; lesson: PageLesson | null };
 function Course({ page, search }: { page: Page; search: string }) {
   const { card } = page;
   const { sp, simple } = useTheme();
   const l = useLayout();
   const member = useSession().state === "member";
   const box = useRef<ScrollViewInstance>(null);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
   const ask = useMemo(() => new URLSearchParams(search), [search]);
+  /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁。 */
+  const doc = useMemo(() => (ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null), [ask]);
+  // 看得到字的人直接翻到那一頁；其他人停在「附件」。
+  const [sheet, setSheet] = useState<Sheet | null>(() => {
+    const hit = doc && page.can.words ? page.lessons.find((x) => x.gate.open && x.files.some((f) => f.id === doc.file)) : null;
+    return hit ? { kind: "words", lesson: hit } : null;
+  });
   const [picked, setPicked] = useState<string | null>(null);
   const asked = useAsked(page, ask);
   const live = playing.use((n) => (n.on && n.track?.place === card.id ? (n.track.info?.lesson ?? null) : null));
@@ -107,8 +115,8 @@ function Course({ page, search }: { page: Page; search: string }) {
     />
   );
   const tabs = useTabs({
-    page, blocks, now: now?.id ?? null, ask: { block: ask.get("b"), lesson: asked }, doc: ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null, onPick: play,
-    onTalk: (x) => setSheet({ kind: "talk", lesson: x }), onAdd: (x) => setSheet({ kind: "add", lesson: x }), onLikers: (x) => setSheet({ kind: "likers", lesson: x }), onSend: member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined,
+    page, blocks, now: now?.id ?? null, ask: { block: ask.get("b"), lesson: asked }, doc, onPick: play,
+    onTalk: (x) => setSheet({ kind: "talk", lesson: x }), onAdd: (x) => setSheet({ kind: "add", lesson: x }), onLikers: (x) => setSheet({ kind: "likers", lesson: x }), onWords: page.can.words && !page.can.edit && !page.can.materials ? (x) => setSheet({ kind: "words", lesson: x }) : undefined, onSend: member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined,
   });
   const head = (
     <>
@@ -135,7 +143,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const side = l.width >= 1240 ? 440 : 380;
   const sheets = (
     <>
-      {sheet ? <Sheets page={page} sheet={sheet} onClose={() => setSheet(null)} /> : null}
+      {sheet ? <Sheets page={page} sheet={sheet} doc={doc} onClose={() => setSheet(null)} /> : null}
       {zoom ? <Poster card={card} onClose={() => setZoom(false)} /> : null}
     </>
   );
@@ -153,7 +161,7 @@ function Course({ page, search }: { page: Page; search: string }) {
           </Pane>
           <ScrollView style={{ width: side, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ padding: sp(12), gap: sp(12), paddingBottom: sp(40) }}>
             <BoxWidth.Provider value={side}>
-              {tabs.bar ? <StickyBar edge={sp(12)}>{tabs.bar}</StickyBar> : null}
+              {tabs.bar ? <Stick edge={sp(12)}>{tabs.bar}</Stick> : null}
               {tabs.body}
             </BoxWidth.Provider>
           </ScrollView>
@@ -164,21 +172,13 @@ function Course({ page, search }: { page: Page; search: string }) {
   return (
     <Screen title={card.title} bar={slot} scrollRef={box} onRefresh={() => refresh(`/courses/${card.id}`, "/comments")}>
       {head}
-      {tabs.bar ? <StickyBar edge={l.gutter}>{tabs.bar}</StickyBar> : null}
+      {tabs.bar ? <Stick edge={l.gutter}>{tabs.bar}</Stick> : null}
       {tabs.body}
       {more}
       {talk}
       {sheets}
     </Screen>
   );
-}
-/**
- * 「列表、縮圖、附件…」那一排：捲到哪裡都貼在影片下面（杜杜龍 2026-12-29）。
- * 一定要直接放在捲動的那一層底下，才會整頁都貼著；edge＝兩邊的留白，底色要蓋到邊，後面的字才不會露出來。
- */
-function StickyBar({ edge, children }: { edge: number; children: ReactNode }) {
-  const { c, sp } = useTheme();
-  return <View style={[{ top: 0, zIndex: 3, marginHorizontal: -edge, marginVertical: -sp(7), paddingHorizontal: edge, paddingVertical: sp(7), backgroundColor: c.background }, { position: "sticky" } as object]}>{children}</View>;
 }
 /** 放大：有海報就是整張海報（可以下載、分享），沒有就放大封面。 */
 function Poster({ card, onClose }: { card: Page["card"]; onClose: () => void }) {
@@ -195,10 +195,16 @@ function Pane({ children }: { children: ReactNode }) {
   );
 }
 
-function Sheets({ page, sheet: { kind, lesson }, onClose }: { page: Page; sheet: Sheet; onClose: () => void }) {
+function Sheets({ page, sheet: { kind, lesson }, doc, onClose }: { page: Page; sheet: Sheet; doc: DocAsk; onClose: () => void }) {
   const { card } = page;
   if (kind === "add") return <AddSheet what={lesson ? { kind: "lesson", id: lesson.id, on: card.id } : { kind: "course", id: card.id }} title={lesson?.title ?? card.title} onClose={onClose} />;
   if (!lesson) return null;
+  if (kind === "words")
+    return (
+      <BottomSheet title="逐字稿" subtitle={lesson.title} tall onClose={onClose}>
+        <LessonWords lesson={lesson} course={card.id} path={lessonPath(lesson, card)} doc={doc} onOpenFile={(id) => void openFile(page, lesson, lesson.files.find((f) => f.id === id)!)} />
+      </BottomSheet>
+    );
   if (kind === "send") return <Forward items={[{ text: lessonWords(lesson, card) }]} onClose={onClose} />;
   if (kind === "likers") return <LikersSheet kind="play" id={lesson.play} onClose={onClose} />;
   const at = { kind: "play" as const, id: lesson.play, lesson: lesson.id };

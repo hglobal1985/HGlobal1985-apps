@@ -55,43 +55,50 @@ type ThumbProps = {
   onLongPress?: () => void;
   /** 正在複選：true＝選了、false＝還沒選。 */
   picked?: boolean;
-  /** 左上角的特別標記（有重播）。 */
-  mark?: string;
+  /** 圖下面那一條大按鈕（有重播）：和圖一樣寬，按了直接去，不是放大（杜杜龍 2026-12-30）。 */
+  mark?: { label: string; href: string };
 };
-export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark }: ThumbProps) {
+/** 那一條有多高：手指點得準。 */
+const BAR = 44;
+export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark: asked }: ThumbProps) {
   const { c } = useTheme();
   const picking = picked !== undefined;
+  // 正在選照片時整張都是「選」，不可以跳走。
+  const mark = picking ? undefined : asked;
   return (
-    <Press squeeze="row" role={picking ? "checkbox" : "button"} aria-checked={picked} label={`${picking ? "選" : "放大"}：${x.title}${mark ? `（${mark}）` : ""}`} onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={{ borderRadius: 8, overflow: "hidden", borderWidth: picked ? 3 : 0, borderColor: c.gold }}>
-      <Img {...fromPic(x.pic)} w={w} ratio={ratio}>
-        <View style={{ position: "absolute", left: 4, right: 4, bottom: 4, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-          {dateOf(x) ? <Dark size={w < 92 ? Math.max(7, (w - 16) / 6.2) : undefined}>{dateOf(x)}</Dark> : null}
-        </View>
-        {mark && !picking ? (
-          <View style={{ position: "absolute", top: 6, left: 6, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: c.accent, pointerEvents: "none" }}>
-            <Icon name="play-circle" size={16} color={c.textOnAccent} />
-            <Text variant="caption" bold style={{ color: c.textOnAccent }}>
-              {mark}
-            </Text>
+    <View>
+      <Press squeeze="row" role={picking ? "checkbox" : "button"} aria-checked={picked} label={`${picking ? "選" : "放大"}：${x.title}`} onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={{ borderRadius: 8, overflow: "hidden", borderWidth: picked ? 3 : 0, borderColor: c.gold }}>
+        <Img {...fromPic(x.pic)} w={w} ratio={ratio}>
+          <View style={{ position: "absolute", left: 4, right: 4, bottom: mark ? BAR + 4 : 4, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+            {dateOf(x) ? <Dark size={w < 92 ? Math.max(7, (w - 16) / 6.2) : undefined}>{dateOf(x)}</Dark> : null}
           </View>
-        ) : null}
-        {/* 長度放右上角：手機一排四張很窄，和日期擠在一起會被切掉。 */}
-        {x.video && !picking ? (
-          <View style={{ position: "absolute", top: 4, right: 4 }}>
-            <Dark>{x.seconds ? clock(x.seconds) : "影片"}</Dark>
-          </View>
-        ) : null}
-        {x.video && !picking ? (
-          <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-            <Icon name="play-circle" size={36} color="white" />
-          </View>
-        ) : null}
-        {picking ? (
-          <View style={{ position: "absolute", top: 6, right: 6, borderRadius: 99, backgroundColor: picked ? c.gold : "rgba(0,0,0,0.45)" }}>
-            <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={26} color={picked ? c.ink : "white"} />
-          </View>
-        ) : null}
-      </Img>
-    </Press>
+          {/* 長度放右上角：手機一排四張很窄，和日期擠在一起會被切掉。 */}
+          {x.video && !picking ? (
+            <View style={{ position: "absolute", top: 4, right: 4 }}>
+              <Dark>{x.seconds ? clock(x.seconds) : "影片"}</Dark>
+            </View>
+          ) : null}
+          {x.video && !picking ? (
+            <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+              <Icon name="play-circle" size={36} color="white" />
+            </View>
+          ) : null}
+          {picking ? (
+            <View style={{ position: "absolute", top: 6, right: 6, borderRadius: 99, backgroundColor: picked ? c.gold : "rgba(0,0,0,0.45)" }}>
+              <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={26} color={picked ? c.ink : "white"} />
+            </View>
+          ) : null}
+        </Img>
+      </Press>
+      {/* 放在照片那顆的外面：按鈕包按鈕會兩個一起動。 */}
+      {mark ? (
+        <Press squeeze="row" href={mark.href} label={`${mark.label}：${x.title}`} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: BAR, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: c.accent }}>
+          <Icon name="play-circle" size={Math.min(24, w * 0.18)} fixed color={c.textOnAccent} />
+          <Text bold fixed lines={1} style={{ color: c.textOnAccent, fontSize: Math.min(17, Math.max(10, w * 0.11)) }}>
+            {mark.label}
+          </Text>
+        </Press>
+      ) : null}
+    </View>
   );
 }

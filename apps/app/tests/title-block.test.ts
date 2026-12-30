@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { bellWord, headFacts, hostLine } from "../../../packages/shared/src/title-block.ts";
+import { thinDot } from "../../../packages/shared/src/text.ts";
 import { titleBlock } from "../stage/view/real/title.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url).href);
@@ -37,9 +38,21 @@ test("打開第一眼先畫的那一塊：順序和 App 一樣（數字 → 系�
   assert.deepEqual(headFacts({ materials: 0, posters: 2, views: 3, viewWord: "點閱", fans: 0 }), ["2 張海報", "3 次點閱"]);
   for (const on of [false, true]) {
     const h = titleBlock({ icons: {} } as never, { from: { name: "示範系列", href: "/series/x" }, when: "2026年10月12日", title: "示範課", host: "示範中心・示範地點", facts, follow: on });
-    const at = ["次觀看", "示範系列", "2026年10月12日", `<b>${bellWord(on)}</b>`, "示範課", "示範中心・示範地點"].map((x) => h.indexOf(x));
+    const at = ["次觀看", "示範系列", "2026年10月12日", `<b>${bellWord(on)}</b>`, "示範課", "示範中心･示範地點"].map((x) => h.indexOf(x));
     assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), h);
   }
+});
+test("第一排的數字每一項都寫完整：放不下換行，不可以「…」（杜杜龍 2026-12-30）", () => {
+  const css = readFileSync(`${root}apps/app/stage/view/real/css.ts`, "utf8");
+  assert.match(css, /\.ft\{[^}]*flex-wrap:wrap/);
+  assert.doesNotMatch(/\.ft[ {][^\n]*/.exec(css)![0], /ellipsis/);
+  const kit = files.find((f) => f.name === "packages/kit/src/content/title-block.tsx")!.text;
+  assert.match(kit.slice(kit.indexOf("function Facts(")), /flexWrap: "wrap"/);
+});
+test("畫面上的連接點一律半形；資料裡照舊", () => {
+  assert.equal(thinDot("林示範・鑽石・護理師"), "林示範･鑽石･護理師");
+  assert.equal(thinDot("沒有點"), "沒有點");
+  assert.match(files.find((f) => f.name === "packages/kit/src/ui/text.tsx")!.text, /thinDot/);
 });
 test("主辦＋地點：好幾個中心合成一句，沒有的不留點", () => {
   assert.equal(hostLine(["新竹中心"], "線上"), "新竹中心・線上");

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, fromPic, Img, RankBadge, Text } from "@kit/ui";
+import { Avatar, Button, fromPic, Img, RankBadge, Silhouette, Text } from "@kit/ui";
 import { fitLine } from "@kit/ui/fit-line.ts";
 import { useTurn } from "@kit/ui/turn.ts";
 import { askRoom } from "@shared/asks.ts";
@@ -12,15 +12,15 @@ import type { StarAsk, StarSays } from "@shared/walk/find.ts";
 export function StarFace({ name, pic, who, size }: { name: string; pic: Pic | null; who?: StarSays; size: number }) {
   return (
     <View role="img" aria-label={[name, who?.rank].filter(Boolean).join("，")} style={{ width: size, height: size }}>
-      <Avatar fixed name={name} src={pic?.src} size={size} badge={who?.badge} />
+      <Avatar fixed shape name={name} src={pic?.src} size={size} badge={who?.badge} />
     </View>
   );
 }
-/** 第一個畫面那一排：和其他區一樣的圓角矩形，臉對在中間偏上；獎章在右下角。照片不輪播，只放第一張，總覽才不會亂（杜杜龍 2026-12-28；圓形的 StarFace 照樣每秒換一張）。 */
-export function StarCover({ pic, who, w, h, radius, children }: { pic: Pic; who: StarSays; w: number; h: number; radius: number; children?: ReactNode }) {
+/** 第一個畫面那一排：和其他區一樣的圓角矩形，臉對在中間偏上；獎章在右下角。照片不輪播，只放第一張，總覽才不會亂（杜杜龍 2026-12-28；圓形的 StarFace 照樣每秒換一張）。沒有照片的畫剪影。 */
+export function StarCover({ pic, who, w, h, radius, children }: { pic: Pic | null; who: StarSays; w: number; h: number; radius: number; children?: ReactNode }) {
   return (
     <View {...({ dataSet: { still: "" } } as object)}>
-    <Img {...fromPic(pic)} avatar w={w} ratio={w / h} radius={radius}>
+    <Img {...fromPic(pic)} avatar w={w} ratio={w / h} radius={radius} fallback={<Silhouette w={w} h={h} />}>
       {who.badge ? (
         <View style={{ position: "absolute", right: 2, bottom: 2 }}>
           <RankBadge badge={who.badge} width={Math.min(w, h) * 0.4} />

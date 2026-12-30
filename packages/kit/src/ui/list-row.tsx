@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
 import { Icon, type IconName } from "./icon";
 import { Press } from "./press";
+import { RowEnd } from "./row-end.tsx";
 import { Text } from "./text.tsx";
 
 export type ListRowProps = {
@@ -65,7 +66,7 @@ export function ListRow({ title, subtitle, note, icon, iconColor, leading, right
         <View style={{ flex: 1, minWidth: 0 }}>
           <ListRow {...{ title, subtitle, note, icon, iconColor, leading, right: right ?? <View />, onPress, href, unread, highlight, dense, titleLines, line }} />
         </View>
-        {action}
+        <RowEnd>{action}</RowEnd>
       </View>
     );
   return href || onPress ? (

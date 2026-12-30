@@ -1,4 +1,4 @@
-/** 中心封面照片的順序：排第一的就是封面第一張。 */
+/** 中心照片的順序：相簿分頁、分享出去的那張圖、找課的小圖照這個排（最上面的輪播是隨機的）。只有能管理這個中心的人有。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { api, refresh } from "@kit/data";
@@ -16,7 +16,7 @@ export default function OrderPhotos({ list, url, onClose }: { list: readonly Pho
     flashText("已儲存");
   };
   return (
-    <EditSheet title="照片的順序" subtitle="拖左邊的把手，排第一的是封面第一張" tall dirty={now.some((x, i) => x !== list[i])} onSave={save} onClose={onClose}>
+    <EditSheet title="照片的順序（管理員專用）" subtitle="拖左邊的把手排順序；相簿分頁照這個排，最上面的輪播是隨機的" tall dirty={now.some((x, i) => x !== list[i])} onSave={save} onClose={onClose}>
       <SortList
         items={now}
         keyOf={(x) => x.id}

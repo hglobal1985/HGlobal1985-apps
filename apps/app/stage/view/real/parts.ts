@@ -9,6 +9,7 @@ import { tints, type Tint } from "../../../../../packages/kit/src/theme/tokens.t
 import { coverText } from "../../../../../packages/kit/src/theme/cover-art.ts";
 import { fitBlock } from "../../../../../packages/kit/src/ui/fit-line.ts";
 import { sized, widthFor, ytThumb } from "../../../../../packages/kit/src/ui/media-url.ts";
+import { thinDot } from "../../../../../packages/shared/src/text.ts";
 import { esc, url } from "../text.ts";
 
 export type Draw = {
@@ -27,7 +28,7 @@ const BOX = (name: string) => (name.startsWith("ph-") ? 256 : name.startsWith("h
 /** 圖示：size 會跟著平板、簡單畫面放大；color 不給就跟旁邊的字一樣。 */
 export const ic = (o: Draw, name: string, size: number, color = ""): string => `<svg class="i" viewBox="0 0 ${BOX(name)} ${BOX(name)}" style="--z:${size}${color ? `;color:${color}` : ""}">${o.icons[name] ?? ""}</svg>`;
 /** 一段字。cls：t0 大標題 23、t1 20、t2 17、t3 16 粗、t4 16、t5 14、t6 13、t7 12 粗；m 灰字；c1～c3 最多幾行。 */
-export const p = (cls: string, words: string, css = ""): string => (words ? `<p class="${cls}"${css ? ` style="${css}"` : ""}>${esc(words)}</p>` : "");
+export const p = (cls: string, words: string, css = ""): string => (words ? `<p class="${cls}"${css ? ` style="${css}"` : ""}>${esc(thinDot(words))}</p>` : "");
 /** 有網址的整塊可以按：App 還沒好也到得了那一頁。 */
 export const box = (cls: string, inner: string, href = "", css = ""): string => {
   const at = `class="${cls}"${css ? ` style="${css}"` : ""}`;

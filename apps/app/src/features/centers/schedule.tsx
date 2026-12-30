@@ -1,9 +1,9 @@
-/** 每月課表：一進來就是最新上傳的那個月（不管現在幾月，杜杜龍 2026-12-30），左右滑或按箭頭換月；點一下放大。下面是交通、停車，再下面是快要開始的活動。 */
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+/** 每月課表：一進來就是最新上傳的那個月（不管現在幾月，杜杜龍 2026-12-30），左右滑或按箭頭換月；點一下放大。
+ * 整張課表和換月份的箭頭一定在第一個畫面裡，不用捲（杜杜龍 2026-12-30）；下面是地址、停車。「快要開始的活動」拿掉了，不要加回來（X-039）。 */
+import { useEffect, useRef, useState } from "react";
+import { type HostInstance, View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
-import { CardRow, CourseTile } from "@kit/content";
-import { Card, EmptyState, fromPic, IconButton, Img, lazyPart, Press, Section, Text, today, useSwipe } from "@kit/ui";
+import { Card, EmptyState, fromPic, IconButton, Img, lazyPart, Press, Text, today, useRoomBelow, useSwipe } from "@kit/ui";
 import { monthText, type CenterPage } from "@shared/walk/center.ts";
 import { did } from "../achieve/did.ts";
 import { PhotoViewer } from "../albums/wall.tsx";
@@ -13,8 +13,10 @@ import { PlaceCard } from "./place.tsx";
 const Years = lazyPart(() => import("./years"));
 const EditMonth = lazyPart(() => import("./edit-month"));
 
-export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: string; /** 按了右下角的＋。 */ adding: boolean; onAdded: () => void }) {
-  const { sp } = useTheme();
+export function Schedule({ d, url, adding = false, onAdded = () => undefined }: { d: CenterPage; url: string; /** 按了右下角的＋（找課裡只看，沒有這顆）。 */ adding?: boolean; onAdded?: () => void }) {
+  const { sp, sz } = useTheme();
+  const pic = useRef<HostInstance>(null);
+  const below = useRoomBelow(pic);
   const wide = useRoom("wide") >= 860;
   const list = d.schedules; // 新的月份在前
   const now = today().slice(0, 7);
@@ -34,6 +36,9 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
   };
   // 往左滑看比較舊的，和按右邊的箭頭一樣。
   const swipe = useSwipe((by) => move(by));
+  const ratio = shown ? (shown.pic.ratio ?? shape[shown.ym] ?? 1.41) : 1.41;
+  // 圖最高到哪裡：看得到的高度扣掉下面換月份那一排。非常矮的畫面也至少留這麼高，再小就看不出是課表了。
+  const tall = below === null ? null : Math.max(180, below - sz(48) - sp(10) - sp(18));
   const seen = !!shown;
   useEffect(() => {
     if (seen) did("schedule");
@@ -46,9 +51,9 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
           <View style={two ? { flex: 2, gap: sp(10) } : { gap: sp(10) }}>
             {shown ? (
               <>
-                <View {...swipe}>
+                <View ref={pic} {...swipe} style={tall ? { width: "100%", maxWidth: Math.round(tall * ratio), alignSelf: "center" } : undefined}>
                   <Press squeeze="none" label={`${monthText(shown.ym)}課表，點一下放大`} onPress={() => setZoom(true)}>
-                    <Img key={shown.pic.src} {...fromPic(shown.pic)} w={760} ratio={shown.pic.ratio ?? shape[shown.ym] ?? 1.41} radius={10} fit="contain" eager onRatio={(r) => shown.pic.ratio || setShape((s) => ({ ...s, [shown.ym]: r }))} />
+                    <Img key={shown.pic.src} {...fromPic(shown.pic)} w={760} ratio={ratio} radius={10} fit="contain" eager onRatio={(r) => shown.pic.ratio || setShape((s) => ({ ...s, [shown.ym]: r }))} />
                   </Press>
                 </View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
@@ -80,15 +85,6 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
           </View>
         </View>
       </Card>
-      {d.soon.length ? (
-        <Section title="快要開始的活動" icon="ph-calendar-dots-fill" tint="red" count={d.soon.length}>
-          <CardRow width={168}>
-            {d.soon.map((x) => (
-              <CourseTile key={x.id} card={x} width={168} ratio={3 / 4} />
-            ))}
-          </CardRow>
-        </Section>
-      ) : null}
       {zoom && shown ? (
         <PhotoViewer
           shots={list.map((x) => ({ id: `m-${d.id}-${x.ym}`, src: x.pic.src, title: `${d.name}　${monthText(x.ym)}課表`, w: 760, path: `${albumPath(d, "schedule")}/m-${d.id}-${x.ym}` }))}

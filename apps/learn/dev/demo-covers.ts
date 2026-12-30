@@ -2,9 +2,9 @@
 import { crc32, deflateSync } from "node:zlib";
 import type { Env } from "../src/kernel/env.ts";
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 /** 一張 PNG：左上到右下的漸層，中間一個圓，看得出裁切有沒有歪。 */
-function pic(width: number, height: number, from: Rgb, to: Rgb): Uint8Array {
+export function pic(width: number, height: number, from: Rgb, to: Rgb): Uint8Array {
   const rows = Buffer.alloc((width * 3 + 1) * height);
   const r = Math.min(width, height) / 4;
   for (let y = 0; y < height; y++)

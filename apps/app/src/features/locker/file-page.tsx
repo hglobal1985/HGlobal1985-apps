@@ -148,7 +148,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const more = (
     <>
       {menu.node}
-      {big && d.url ? <Lightbox items={[{ url: d.url, caption: f.name }]} onClose={() => setBig(false)} /> : null}
+      {big && d.url ? <Lightbox items={[{ url: d.url, caption: f.name }]} onHold={() => menu.show(f)} onClose={() => setBig(false)} /> : null}
     </>
   );
   if (l.split) {

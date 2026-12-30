@@ -1,20 +1,24 @@
-/** 中心頁：封面照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。
+/** 中心頁：照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。
+ * 往上滑只有照片會走，名稱、數字、分類一直貼在上面（杜杜龍 2026-12-30）。
  * 每一個分頁右下角都有自己的＋，新增那一頁的東西（杜杜龍 2026-12-28）。 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
-import { PageHead, TextCover, useHeadRatio } from "@kit/content";
-import { ErrorView, Fab, fromPic, Img, lazyPart, Lightbox, Loading, Press, Screen, SegmentTabs, Slides } from "@kit/ui";
+import { TitleBlock } from "@kit/content";
+import { useLayout, useRoom, useTheme } from "@kit/theme";
+import { ErrorView, Fab, lazyPart, Loading, Screen, SegmentTabs, Stick } from "@kit/ui";
 import { headFacts } from "@shared/title-block.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { FollowButton } from "../find/follow.tsx";
-import { PhotoViewer } from "../albums/wall.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { ShareButton } from "../share/share-button.tsx";
+import { toTop } from "../social/talk/scroll-to";
+import { Covers } from "./covers.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
-import { albumPath, CenterAlbum, Posters } from "./posters.tsx";
+import { CenterAlbum, Posters } from "./posters.tsx";
 import { Schedule } from "./schedule.tsx";
 import { SendingBar } from "../albums/sending.tsx";
 import { addPhotos, photosUrl } from "./upload.ts";
@@ -23,12 +27,15 @@ const AddFile = lazyPart(() => import("./add-file"));
 const AddReplay = lazyPart(() => import("../studio/add-sheet"));
 const EditPlace = lazyPart(() => import("./edit-place"));
 
-/** 同一次打開 App，同一個中心都從同一張照片開始；不同次打開不一樣。 */
-const DICE = Math.random();
+/** 換分頁時捲回這一塊的最前面。 */
+const BODY = "center-body";
 
 export default function CenterPage({ id }: ShortProps) {
   const url = `/centers/${id}`;
   const { data: d, fail, reload } = useApi<Page>(url);
+  const { sp } = useTheme();
+  const { gutter, large } = useLayout();
+  const room = useRoom("wide");
   const [tab, setTab] = useStay<string | null>("tab", null);
   /** 按了＋、正在開哪一頁的新增視窗。 */
   const [adding, setAdding] = useState<string | null>(null);
@@ -60,45 +67,34 @@ export default function CenterPage({ id }: ShortProps) {
   );
   return (
     <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab} right={tools}>
-      <PageHead cover={<Covers d={d} />} title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} />
-      {d.tabs.length > 1 ? <SegmentTabs value={now!} onChange={setTab} perRow={5} options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))} /> : null}
-      {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
-      {now === "way" ? <PlaceCard d={d} url={url} /> : null}
-      {adding === "way" ? <EditPlace d={d} url={url} onClose={added} /> : null}
-      {adding === "replay" && d.replay ? <AddReplay center={{ id: d.id, create: d.replay.create }} onClose={added} /> : null}
-      {adding === "files" ? <AddFile url={url} onClose={added} /> : null}
-      {(d.edit || d.add) && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover")} /> : null}
-      {now === "edm" ? <Posters d={d} url={url} /> : null}
-      {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
-      {now === "album" ? <CenterAlbum d={d} url={url} /> : null}
+      <View style={large ? { borderRadius: 18, overflow: "hidden" } : { marginHorizontal: -gutter, marginTop: -sp(14) }}>
+        <Covers d={d} w={large ? room : room + gutter * 2} ratio={large ? 16 / 9 : 2.4} />
+      </View>
+      <Stick edge={gutter} gap={8}>
+        <TitleBlock title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} />
+        {d.tabs.length > 1 ? (
+          <SegmentTabs
+            value={now!}
+            onChange={(k) => {
+              setTab(k);
+              toTop(BODY);
+            }}
+            perRow={5}
+            options={d.tabs.map((t) => ({ key: t.key as string, label: t.label }))}
+          />
+        ) : null}
+      </Stick>
+      <View id={BODY} style={{ gap: sp(14) }}>
+        {now === "schedule" ? <Schedule d={d} url={url} adding={adding === "schedule"} onAdded={added} /> : null}
+        {now === "way" ? <PlaceCard d={d} url={url} /> : null}
+        {adding === "way" ? <EditPlace d={d} url={url} onClose={added} /> : null}
+        {adding === "replay" && d.replay ? <AddReplay center={{ id: d.id, create: d.replay.create }} onClose={added} /> : null}
+        {adding === "files" ? <AddFile url={url} onClose={added} /> : null}
+        {(d.edit || d.add) && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover")} /> : null}
+        {now === "edm" ? <Posters d={d} url={url} /> : null}
+        {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
+        {now === "album" ? <CenterAlbum d={d} url={url} /> : null}
+      </View>
     </Screen>
-  );
-}
-/** 封面：好幾張自動輪播，點了放大；一張都沒有就用中心的名字。 */
-function Covers({ d }: { d: Page }) {
-  const ratio = useHeadRatio();
-  const [zoom, setZoom] = useState<number | null>(null);
-  const start = useMemo(() => Math.floor(DICE * d.covers.length), [d.covers.length]);
-  if (!d.covers.length) return <Img src={null} ratio={ratio} w={460} fallback={<TextCover title={d.name} w={460} h={460 / ratio} />} />;
-  return (
-    <>
-      <Slides
-        count={d.covers.length}
-        ratio={ratio}
-        start={start}
-        seconds={d.photoSec}
-        label={`${d.name}的照片`}
-        render={(i) => (
-          <Press squeeze="none" label="放大看" onPress={() => setZoom(i)} style={{ flex: 1 }}>
-            <Img {...fromPic(d.covers[i]!)} w={800} fill eager={i === start} />
-          </Press>
-        )}
-      />
-      {zoom === null ? null : d.photos.length === d.covers.length ? (
-        <PhotoViewer shots={d.photos.map((x) => ({ id: x.id, src: x.pic.src, title: d.name, video: x.video, w: 800, path: `${albumPath(d, "cover")}/${x.id}` }))} start={zoom} album={albumPath(d, "cover")} onClose={() => setZoom(null)} />
-      ) : (
-        <Lightbox items={d.covers.map((p) => ({ url: p.src, w: 800 }))} start={zoom} onClose={() => setZoom(null)} />
-      )}
-    </>
   );
 }

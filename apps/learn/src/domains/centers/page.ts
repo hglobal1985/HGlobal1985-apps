@@ -1,13 +1,14 @@
 /** 中心頁、中心清單、中心主辦的教材（重播和附件）。 */
-import { type CenterCard, type CenterFacts, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, isListed, twDay } from "../../shared.ts";
+import { type CenterCard, type CenterFacts, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, twDay } from "../../shared.ts";
 import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
 import { fullName } from "../../kernel/unit-names.ts";
+import { centerReel } from "../albums/book.ts";
 import { photoOf } from "../albums/photos.ts";
 import type { Reach } from "../catalog/access.ts";
-import { centerPath, courseCard, lessonRow } from "../catalog/index.ts";
+import { centerPath, lessonRow } from "../catalog/index.ts";
 import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
 import { bookOf, centerCard, centersList, coursesOf, coverPics, dayOf, infoOf, isReplay, monthPic, nameOf, postersOf } from "./data.ts";
@@ -24,7 +25,7 @@ export async function centerUnit(c: Ctx): Promise<Unit> {
 
 export async function centerPage(c: Ctx): Promise<CenterPage> {
   const u = await centerUnit(c);
-  const [book, cat, g, tabs, album, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
+  const [book, cat, g, tabs, album, state, reach, reel] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach(), centerReel(c, u)]);
   const card = centerCard(book, cat, g, u);
   const edit = canEditCenter(reach, u.id);
   const add = canAddPhoto(reach, u.id);
@@ -39,17 +40,15 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   return {
     ...card, unitName: fullName(u),
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
+    reel,
     photoSec: album.photoSec,
     photos: (book.covers[u.id] ?? []).map(photoOf),
     schedules: (book.months[u.id] ?? []).map(monthPic),
     posters: postersOf(book, cat, g, u, today),
     files: own,
     ...(makes && u.kind !== "hq" ? { replay: { create: reach.create } } : {}),
-    soon: g
-      .visible(coursesOf(cat, u).filter((x) => x.kind === "course" && isListed(x) && (x.ends ?? x.starts ?? "9") >= today))
-      .sort((a, b) => (a.starts ?? "9").localeCompare(b.starts ?? "9") || a.no - b.no)
-      .slice(0, 20)
-      .map((x) => courseCard(c, g, x)),
+    // 換版的那一刻還開著舊畫面的手機要有這一格，不然會壞掉；新的畫面沒有「快要開始的活動」了（X-039）。
+    ...{ soon: [] },
     place: c.viewer ? { address: info.address, mapUrl: info.mapUrl, parking: info.parking, listId: info.listId } : null,
     ...state,
     edit,

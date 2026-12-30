@@ -1,5 +1,5 @@
 /**
- * 放大看圖：滿版黑底，左右換張、點兩下放大、點一下把按鈕藏起來（再點一下回來）、按返回或 × 關掉。
+ * 放大看圖：滿版黑底，左右換張、點兩下或兩指放大、長按（電腦按右鍵）打開功能表、點一下把按鈕藏起來（再點一下回來）、按返回或 × 關掉。
  *   {open ? <Lightbox items={photos} start={2} onClose={close} /> : null}
  * 右上角固定有「縮圖檢視」；其他按鈕（資訊、下載、分享）由 actions 給。長相是杜杜龍 2026-12-09 定案的。
  */
@@ -9,13 +9,17 @@ import { useLayer } from "../layers/use-layer.ts";
 import { useDeviceInsets } from "../theme/safe-area";
 import { ThemeProvider, useTheme } from "../theme/theme.tsx";
 import { through } from "../theme/through.ts";
+import { kv } from "../store";
 import { CardGrid } from "./card-grid";
 import { Clip } from "./clip";
+import { flashText } from "./flash.ts";
+import { type HoldItem, HoldMenu } from "./hold-menu.tsx";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button.tsx";
 import { Img } from "./img";
 import { Overlay } from "./overlay";
 import { Press } from "./press";
+import { saveImage } from "./save-image";
 import { Text } from "./text.tsx";
 import { ZoomBox } from "./zoom-box";
 
@@ -29,6 +33,10 @@ export type LightboxProps = {
   actions?: (item: LightboxItem, index: number) => ReactNode;
   /** 最下面說明文字的右邊（喜歡）。 */
   foot?: (item: LightboxItem, index: number) => ReactNode;
+  /** 長按的功能表多放哪些；「存到手機」「縮圖檢視」本來就有，給了 key 是 save 的就用你的。 */
+  menu?: (item: LightboxItem, index: number) => HoldItem[];
+  /** 已經有自己的功能表（雲端檔案）：長按改成打開它。 */
+  onHold?: (item: LightboxItem, index: number) => void;
   /** 按「縮圖檢視」要做什麼（例如打開相簿的同一本）；沒給就在原地排成一格一格。 */
   onGrid?: () => void;
 };
@@ -42,16 +50,24 @@ export function Lightbox(props: LightboxProps) {
     </Overlay>
   );
 }
+/** 第一次放大看圖時說一次：長按有功能表。 */
+const TOLD = "hg:hold-told";
 /** 兩邊的箭頭墊一塊半透明黑底，白色的圖上才看得到。 */
 const SIDE = { borderRadius: 99, backgroundColor: "rgba(0,0,0,0.4)" } as const;
 const cover = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
-function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: LightboxProps) {
+function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid, menu, onHold }: LightboxProps) {
   const { c } = useTheme();
   const safe = useDeviceInsets();
   const [{ i, by }, setAt] = useState({ i: Math.min(start, items.length - 1), by: 0 });
   const [bars, setBars] = useState(true);
   const [grid, setGrid] = useState(false);
   const [stop, setStop] = useState(false);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (kv.get(TOLD)) return;
+    kv.set(TOLD, "1");
+    flashText("長按照片有更多功能，兩指可以放大", "plain");
+  }, []);
   // 停在這一張一下下，再先抓好前後兩張：往旁邊滑馬上就有。
   const [calm, setCalm] = useState(-1);
   useEffect(() => {
@@ -69,6 +85,14 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: L
   };
   const go = (step: number) => turn(i + step, step);
   if (!item) return null;
+  const toGrid = onGrid ?? (() => setGrid(!grid));
+  const hold = () => (onHold ? onHold(item, i) : setHeld(true));
+  const own = held ? (menu?.(item, i) ?? []) : [];
+  const picks: HoldItem[] = [
+    ...(own.some((x) => x.key === "save") ? [] : [{ key: "save", label: "存到手機", icon: "download-outline" as const, stay: true, act: () => void saveImage(item.video ?? item.url, item.caption || "照片") }]),
+    ...own,
+    ...(items.length > 1 || onGrid ? [{ key: "grid", label: "縮圖檢視", icon: "grid-outline" as const, act: toGrid }] : []),
+  ];
   const show = { opacity: bars ? 1 : 0, transition: "opacity .18s" } as object;
   const hit = bars ? through : ({ pointerEvents: "none" } as const);
   return (
@@ -84,7 +108,7 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: L
           </CardGrid>
         </ScrollView>
       ) : (
-        <ZoomBox key={i} enter={by} onSwipe={go} onDown={onClose} onTap={() => (item.video ? setStop(!stop) : setBars(!bars))}>
+        <ZoomBox key={i} enter={by} onSwipe={go} onDown={onClose} onHold={hold} onTap={() => (item.video ? setStop(!stop) : setBars(!bars))}>
           {item.video ? (
             <>
               <Clip src={item.video} poster={item.url} label={item.caption} stop={stop} />
@@ -112,7 +136,7 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: L
         <Text center bold lines={1} style={{ flex: 1, color: c.textOnAccent }}>
           {grid ? `${items.length} 張` : items.length > 1 ? `${i + 1}/${items.length}` : ""}
         </Text>
-        <IconButton icon="grid-outline" label="縮圖檢視" color={grid ? c.gold : c.textOnAccent} onPress={onGrid ?? (() => setGrid(!grid))} />
+        <IconButton icon="grid-outline" label="縮圖檢視" color={grid ? c.gold : c.textOnAccent} onPress={toGrid} />
         {grid ? null : actions?.(item, i)}
       </View>
       {!grid && (item.caption || foot) ? (
@@ -135,6 +159,7 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid }: L
           ) : null}
         </>
       ) : null}
+      {held ? <HoldMenu title={item.caption || "這張照片"} subtitle={items.length > 1 ? `第 ${i + 1} 張，共 ${items.length} 張` : undefined} items={picks} onClose={() => setHeld(false)} /> : null}
     </View>
   );
 }

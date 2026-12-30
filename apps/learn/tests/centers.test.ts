@@ -33,7 +33,6 @@ test("中心頁：分頁照設定、總部只有交通方式和照片；地址�
   assert.deepEqual([a.name, a.path, a.tabs.map((t) => t.label)], ["示範一中心", "/901", ["課表", "EDM", "重播", "相簿"]], "沒有附件就不放附件那一頁");
   assert.deepEqual(a.place, { address: "示範市一路 1 號", mapUrl: "", parking: [{ name: "示範停車場", url: "https://maps.example/1", min: 3 }], listId: null });
   assert.equal((await page(w, "guest")).place, null);
-  assert.deepEqual(a.soon.map((x) => x.id), ["c-class", "c-invite"], "快到的在前");
   assert.deepEqual((await page(w, "partner", "hq")).tabs.map((t) => t.key), ["way", "edm", "album"]);
   assert.equal((await w.as("partner").get("/centers/u9")).status, 404);
   assert.deepEqual((await w.as("guest").get("/centers")).body.centers.map((x: any) => x.id), ["hq", "u1", "u2", "u3"]);
@@ -41,6 +40,19 @@ test("中心頁：分頁照設定、總部只有交通方式和照片；地址�
   assert.deepEqual(tabs.map((t) => `${t.key}:${t.label}:${t.hidden}`), ["edm:海報:false", "schedule:課表:true", "replay:重播:false", "files:附件:false", "album:相簿:false"]);
   const card = await cardOf(w, "/901");
   assert.deepEqual([card.title, card.about], ["示範一中心 | 寰宇行動大學 🎓", "📍 示範市一路 1 號"]);
+});
+
+test("最上面輪播：中心的照片＋主辦的課的活動照片；海報、短片、別的中心、打不開的區塊都不放", async () => {
+  const w = await worldWithPages();
+  const db = w.env.DB.raw;
+  const block = db.prepare("SELECT b.id FROM blocks b JOIN course_hosts h ON h.course_id = b.course_id WHERE h.unit_id = 'u1' LIMIT 1").get() as { id: string } | undefined;
+  const put = (id: string, kind: string, target: string, use: string, video: string | null = null) =>
+    db.prepare("INSERT INTO photos (id, kind, target_id, use, pos, file_key, video_key, width, height, created_at) VALUES (?, ?, ?, ?, 1, ?, ?, 1600, 900, '2026-05-01')").run(id, kind, target, use, `center/${id}.jpg`, video);
+  put("r1", "center", "u1", "cover"), put("r2", "center", "u1", "cover", "clip/r2.mp4"), put("r3", "center", "u1", "edm"), put("r4", "center", "u2", "cover");
+  if (block) put("r5", "block", block.id, "photo");
+  const reel = (await page(w, "super")).reel;
+  assert.deepEqual(reel.map((x) => x.id).sort(), block ? ["r1", "r5"] : ["r1"]);
+  assert.ok(reel.every((x) => x.path.startsWith("/album/")), "放大以後才能分享");
 });
 
 test("重播、附件：這個中心主辦的教材，新的在前；看不到的不列", async () => {

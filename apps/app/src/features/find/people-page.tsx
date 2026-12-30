@@ -55,7 +55,7 @@ function Who({ p }: { p: FindPerson }) {
   return (
     <Card href={p.path} label={p.name} gap={4} style={{ flex: 1, alignItems: "center" }}>
       <View style={{ paddingBottom: sp(4) }}>
-        <Avatar name={p.name} src={p.pic?.src} size={84} badge={p.badge} />
+        <Avatar shape name={p.name} src={p.pic?.src} size={84} badge={p.badge} />
       </View>
       <Text bold center lines={2}>
         {p.name}

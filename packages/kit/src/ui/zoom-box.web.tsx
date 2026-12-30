@@ -1,15 +1,17 @@
-/** 兩指放大、點兩下放大、拖著看、左右滑換張、往下甩關掉（網頁版）。直接改樣式，不經過 React，手指跟得上。 */
+/** 兩指放大、點兩下放大、拖著看、左右滑換張、往下甩關掉、按住不動打開功能表（網頁版）。直接改樣式，不經過 React，手指跟得上。 */
 import { useEffect, useRef } from "react";
 import type { ZoomBoxProps } from "./zoom-box.tsx";
 
 const MAX = 5;
-export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBoxProps) {
+/** 按住多久算長按。 */
+const HOLD = 450;
+export function ZoomBox({ children, onSwipe, onDown, onTap, onHold, enter = 0 }: ZoomBoxProps) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  const act = useRef({ onSwipe, onDown, onTap });
+  const act = useRef({ onSwipe, onDown, onTap, onHold });
   useEffect(() => {
-    act.current = { onSwipe, onDown, onTap };
-  }, [onSwipe, onDown, onTap]);
+    act.current = { onSwipe, onDown, onTap, onHold };
+  }, [onSwipe, onDown, onTap, onHold]);
   useEffect(() => {
     if (enter && !matchMedia("(prefers-reduced-motion: reduce)").matches) inner.current?.animate([{ transform: `translateX(${enter * 22}%)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 190, easing: "cubic-bezier(.2,.9,.3,1)" });
   }, [enter]);
@@ -22,6 +24,9 @@ export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBox
     let from = { k: 1, x: 0, y: 0, gap: 0, cx: 0, cy: 0, at: 0 };
     let tapAt = 0;
     let single = 0;
+    let press = 0;
+    /** 這一次已經算長按了：放開手不再當成點一下。 */
+    let held = false;
     const paint = (ease = "") => Object.assign(pic.style, { transition: ease, transform: `translate(${x}px,${y}px) scale(${k})` });
     const hold = () => {
       const [mx, my] = [(box.clientWidth * (k - 1)) / 2, (box.clientHeight * (k - 1)) / 2];
@@ -46,11 +51,17 @@ export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBox
       box.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       mark();
+      clearTimeout(press);
+      held = false;
+      if (fingers.size === 1 && e.button === 0) press = window.setTimeout(() => ((held = true), act.current.onHold?.()), HOLD);
     };
     const move = (e: PointerEvent) => {
       if (!fingers.has(e.pointerId)) return;
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (held) return;
       const p = [...fingers.values()];
+      // 手指稍微晃一下還算按住；真的移動、放第二隻手指就不是長按。
+      if (p.length > 1 || Math.hypot(e.clientX - from.cx, e.clientY - from.cy) > 8) clearTimeout(press);
       if (p.length >= 2) {
         const [a, b] = [p[0]!, p[1]!];
         [k, x, y] = [from.k, from.x, from.y];
@@ -65,7 +76,12 @@ export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBox
       paint();
     };
     const up = (e: PointerEvent) => {
+      clearTimeout(press);
       if (!fingers.delete(e.pointerId)) return;
+      if (held) {
+        if (k === 1) x = y = 0;
+        return void paint();
+      }
       if (fingers.size) return mark();
       const [dx, dy, ms] = [e.clientX - from.cx, e.clientY - from.cy, performance.now() - from.at];
       if (Math.hypot(dx, dy) < 8 && ms < 300) {
@@ -82,6 +98,11 @@ export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBox
       hold();
       paint("transform .2s cubic-bezier(.2,.9,.3,1)");
     };
+    const menu = (e: MouseEvent) => {
+      if (!act.current.onHold) return;
+      e.preventDefault();
+      if ((e as PointerEvent).pointerType === "mouse") act.current.onHold();
+    };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       zoomAt(k * Math.exp(-e.deltaY / 300), e.clientX, e.clientY);
@@ -92,10 +113,13 @@ export function ZoomBox({ children, onSwipe, onDown, onTap, enter = 0 }: ZoomBox
     box.addEventListener("pointermove", move);
     box.addEventListener("pointerup", up);
     box.addEventListener("pointercancel", up);
+    box.addEventListener("contextmenu", menu);
     box.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", key);
     return () => {
       clearTimeout(single);
+      clearTimeout(press);
+      box.removeEventListener("contextmenu", menu);
       box.removeEventListener("pointerdown", down);
       box.removeEventListener("pointermove", move);
       box.removeEventListener("pointerup", up);
