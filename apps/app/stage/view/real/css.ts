@@ -4,7 +4,7 @@
  */
 import { FOLD, RING, ROW_NOTE, TAIL } from "../../../../../packages/kit/src/ui/sizes.ts";
 import { PEEK } from "../../../../../packages/shared/src/watch/info.ts";
-import { BELL, BELL_TUCK, FACT_SHRINK, TITLE, TITLE_SHRINK } from "../../../../../packages/shared/src/title-block.ts";
+import { BELL, BELL_TUCK, FACT_SHRINK, NUMBER_FONT, TITLE, TITLE_SHRINK } from "../../../../../packages/shared/src/title-block.ts";
 import { CAMPUS_ART, COVER_SHADOW, sceneCss } from "../../../../../packages/kit/src/theme/cover-art.ts";
 
 const T = (n: number, line: number, weight = 400) => `font-size:calc(${n}px*var(--tx,1));line-height:calc(${line}px*var(--tx,1));font-weight:${weight}`;
@@ -28,7 +28,7 @@ export const REAL_CSS = `
 .th{${T(TITLE.size, TITLE.line, TITLE.weight)};font-size:clamp(calc(${TITLE.size * TITLE_SHRINK}px*var(--tx,1)),calc(var(--lw)/var(--n)),calc(${TITLE.size}px*var(--tx,1)))}
 .hf{flex:0 1 auto;min-width:0;margin:-13px ${S(-8)};padding:13px ${S(8)};font-weight:700}.fw>span{flex:0 1 auto;min-width:0}
 .bel{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:${U(BELL.box)};min-height:${U(BELL.box)};color:var(--ac)}.bel b{${T(12, 16, 700)}}
-.fts{overflow:hidden}.ft{display:flex;flex-wrap:wrap;row-gap:2px;margin-left:-${TITLE.fact + 1}px;font-size:clamp(calc(${14 * FACT_SHRINK}px*var(--tx,1)),calc((var(--lw) - var(--x,0px))/var(--n)/1.06),calc(14px*var(--tx,1)))}.ft span{flex:none;max-width:100%;padding:0 ${TITLE.fact}px;border-left:1px solid var(--ln)}.ft b{color:var(--ink)}
+.fts{overflow:hidden}.ft{display:flex;white-space:nowrap;margin-left:-${TITLE.fact + 1}px;font-size:clamp(calc(${14 * FACT_SHRINK}px*var(--tx,1)),calc((var(--lw) - var(--x,0px))/var(--n)),calc(14px*var(--tx,1)))}.ft span{flex:none;padding:0 ${TITLE.fact}px;border-left:1px solid var(--ln)}.ft b{color:var(--ink);font-family:${NUMBER_FONT}}
 .tk .bel,.tk .bel+.sb1{margin:${U(-BELL_TUCK.up)} 0 ${U(-BELL_TUCK.down)}!important}
 .b .nb{display:none}.c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c2,.c3,.c5{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.c3{-webkit-line-clamp:3}.c5{-webkit-line-clamp:5;white-space:pre-wrap}.b .c2{-webkit-line-clamp:4}.b .c3{-webkit-line-clamp:5}.b .c5{-webkit-line-clamp:7}
 .i{flex:none;display:block;width:calc(var(--z)*1px*var(--ui,1));height:calc(var(--z)*1px*var(--ui,1));fill:currentColor}

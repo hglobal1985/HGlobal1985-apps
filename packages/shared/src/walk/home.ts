@@ -31,8 +31,6 @@ export type HomePage = {
   steps: HomeStep[];
   grove: HomeGrove | null;
   quote: string;
-  /** 快要開始的活動（後台可以打開）。 */
-  soon: CourseCard[];
   /** 排行榜有沒有開。 */
   rank: boolean;
 };

@@ -73,7 +73,8 @@ export async function historyPage(c: Ctx): Promise<MeHistory> {
   ]);
   const seen = all.flatMap((w) => {
     const at = spotOf(cat, g, w.play_id, w.course_id);
-    return at?.l.media ? [{ w, at }] : [];
+    // 完整版不算學習進度：看過的留在「看完了」，但是不列進「看到一半」。
+    return at?.l.media && (w.done || at.l.counts) ? [{ w, at }] : [];
   });
   const done = c.q("tab") === "done";
   const mine = seen.filter((x) => !!x.w.done === done);

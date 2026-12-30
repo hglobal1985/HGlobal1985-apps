@@ -42,12 +42,15 @@ test("打開第一眼先畫的那一塊：順序和 App 一樣（數字 → 系�
     assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), h);
   }
 });
-test("第一排的數字每一項都寫完整：放不下換行，不可以「…」（杜杜龍 2026-12-30）", () => {
+test("第一排的數字每一項都寫完整：固定一列，放不下就縮小，不可以「…」（杜杜龍 2026-12-30）", () => {
   const css = readFileSync(`${root}apps/app/stage/view/real/css.ts`, "utf8");
-  assert.match(css, /\.ft\{[^}]*flex-wrap:wrap/);
+  assert.match(css, /\.ft\{[^}]*white-space:nowrap/);
+  assert.doesNotMatch(css, /\.ft\{[^}]*flex-wrap:wrap/);
   assert.doesNotMatch(/\.ft[ {][^\n]*/.exec(css)![0], /ellipsis/);
   const kit = files.find((f) => f.name === "packages/kit/src/content/title-block.tsx")!.text;
-  assert.match(kit.slice(kit.indexOf("function Facts(")), /flexWrap: "wrap"/);
+  const facts = kit.slice(kit.indexOf("function Facts("), kit.indexOf("function FollowBell("));
+  assert.doesNotMatch(facts, /flexWrap/);
+  assert.match(facts, /flexShrink: 0/);
 });
 test("畫面上的連接點一律半形；資料裡照舊", () => {
   assert.equal(thinDot("林示範・鑽石・護理師"), "林示範･鑽石･護理師");

@@ -8,7 +8,7 @@ import { sizeText } from "../text.ts";
 import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
 import { headFacts } from "../title-block.ts";
-import { longText, seenText } from "./course.ts";
+import { longText } from "./course.ts";
 import { isAhead } from "./when.ts";
 
 /** 第幾次輪到的傳統職業。 */
@@ -73,7 +73,7 @@ const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主�
 /** 教材列的小字：「主題・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）；看到第幾成看大頭照的外框就知道，也不寫（2026-12-30）。 */
 export function noteOf(l: PageLesson, { date = false }: { date?: boolean } = {}): string {
   const files = l.media || !l.files.length ? "" : l.files.length === 1 ? sizeText(l.files[0]!.size) : `${l.files.length} 個檔案`;
-  return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? seenText(l) : "", files].filter(Boolean).join("・");
+  return [...MARKS.filter(([k]) => l.marks[k]).map(([, label]) => label), date ? dayText(l.on) : "", l.media ? longText(l.seconds) : "", files].filter(Boolean).join("・");
 }
 
 /** 課程頁的教材可以怎麼排。照順序時分區塊，其他排成一整串。 */

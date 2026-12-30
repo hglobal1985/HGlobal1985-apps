@@ -66,8 +66,6 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const facts = [...(d?.say ?? []), ...headFacts({ fans: d?.follow?.kind === "center" ? 0 : d?.follow?.n })].filter(Boolean);
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
-  // 中心的照片矮一點：下面整張課表和換月份的箭頭要在同一個畫面裡。
-  const flat = wide ? 16 / 9 : 2.4;
   // 安麗品牌：中文一行、英文一行。
   const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
   // 右邊要留給訂閱的鈴鐺（資料還沒到之前先留著，名稱的字才不會跳）。
@@ -100,14 +98,14 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
         <View style={{ paddingHorizontal: pad, paddingBottom: sp(28), gap: sp(12) }}>
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
             <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
-              {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）；中心的照片會輪播，按了是放大。 */}
+              {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）；中心的照片會輪播，按了一樣進中心頁（杜杜龍 2026-12-30）。 */}
               {center.data?.reel.length ? (
                 <View style={{ borderRadius: radius.lg, overflow: "hidden" }}>
-                  <Covers d={center.data} w={w} ratio={flat} />
+                  <Covers d={center.data} w={w} ratio={16 / 9} href={face?.path || undefined} />
                 </View>
               ) : (
                 <Press href={face?.path || undefined} disabled={!face?.path} squeeze="row" label={`打開「${title}」`} style={{ borderRadius: person ? w : radius.lg }}>
-                  {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} ratio={at.kind === "center" ? flat : undefined} radius={radius.lg} logo={face?.logo} eager />}
+                  {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
                 </Press>
               )}
             </View>
@@ -139,7 +137,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
           ) : null}
           <View {...come} style={gone}>
             {at.kind === "center" ? (
-              center.data ? <Schedule d={{ ...center.data, edit: false }} url={home} /> : center.fail ? <ErrorView fail={center.fail} onRetry={center.reload} /> : <SkeletonRows count={4} />
+              center.data ? <Schedule tight d={{ ...center.data, edit: false }} url={home} /> : center.fail ? <ErrorView fail={center.fail} onRetry={center.reload} /> : <SkeletonRows count={4} />
             ) : loading ? (
               <SkeletonRows count={4} />
             ) : !d ? (

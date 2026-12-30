@@ -92,24 +92,26 @@ export const FileCard = memo(function FileCard(p: Props) {
 export const FileLine = memo(function FileLine(p: Props) {
   const { c, sp } = useTheme();
   const { f, picked } = p;
+  // 手機一列兩欄：小圖小一點、只寫檔名和一行小字；「⋯」在縮圖和檔案自己那一頁都有。
+  const slim = p.w < 280;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Press squeeze="row" {...tap(p)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(9) }}>
+      <Press squeeze="row" {...tap(p)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(slim ? 8 : 12), paddingVertical: sp(slim ? 7 : 9) }}>
         {picked !== undefined ? <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={24} color={picked ? c.accent : c.textMuted} /> : null}
-        <FilePic f={f} w={76} />
+        <FilePic f={f} w={slim ? 48 : 76} />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text bold variant="callout" lines={2}>
             {f.name}
           </Text>
-          <Text variant="caption" tone="muted" lines={1}>
+          {slim ? null : <Text variant="caption" tone="muted" lines={1}>
             {f.lesson ? `《${f.lesson.course}》${f.lesson.title === f.lesson.course ? "" : f.lesson.title}` : "直接放進來的"}
-          </Text>
+          </Text>}
           <Text variant="tiny" tone={f.lock ? "warning" : "muted"} lines={f.inText ? 2 : 1}>
             {f.lock ? whyShut(f.lock) : f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
           </Text>
         </View>
       </Press>
-      {picked === undefined ? <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={22} /> : null}
+      {picked === undefined && !slim ? <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={22} /> : null}
     </View>
   );
 });

@@ -77,6 +77,7 @@ export * from "./words.ts";
 export * from "./walk/badge.ts";
 export * from "./walk/center.ts";
 export * from "./walk/find.ts";
+export * from "./walk/region.ts";
 export * from "./walk/home.ts";
 export * from "./walk/list.ts";
 export * from "./walk/me.ts";

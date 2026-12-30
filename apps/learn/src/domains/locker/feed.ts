@@ -1,5 +1,5 @@
 /** Line雲端頻道（找課的一列）：全站會員分享的檔案，照他的喜好排成一條往下滑的動態牆。 */
-import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, type ChannelTune, type Tile, seeded } from "../../shared.ts";
+import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, type ChannelTune, type Tile, seeded, wordsOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, rows, st, write } from "../../kernel/db.ts";
@@ -16,7 +16,7 @@ import { fileTile } from "./tiles.ts";
 const POOL = 3000;
 const ROUND = 500;
 const KEEP = 60_000;
-type Pooled = Cand & Lock;
+type Pooled = Cand & Lock & { /** 找的時候比對的字。 */ name: string };
 /** 可以進頻道的：私密的、聊天傳的、還沒選要給誰看的都不算。 */
 const OPEN = "f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' AND f.owner_id <> 'depot'";
 
@@ -27,13 +27,13 @@ const OPEN = "f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AN
 async function poolOf(b: Base): Promise<Map<string, Pooled>> {
   const had = b.mem.note<Map<string, Pooled>>("channel:pool");
   if (had) return had;
-  const list = await rows<{ id: string; owner_id: string; kind: string; tags_json: string | null; level: string; rule_json: string | null; created_at: string; pop: number }>(
+  const list = await rows<{ id: string; name: string; owner_id: string; kind: string; tags_json: string | null; level: string; rule_json: string | null; created_at: string; pop: number }>(
     b.db,
-    `SELECT f.id, f.owner_id, f.kind, f.tags_json, f.level, f.rule_json, f.created_at, COALESCE(n.likes + n.guest_likes + n.views, 0) AS pop
+    `SELECT f.id, f.name, f.owner_id, f.kind, f.tags_json, f.level, f.rule_json, f.created_at, COALESCE(n.likes + n.guest_likes + n.views, 0) AS pop
      FROM locker_files f INDEXED BY locker_files_new LEFT JOIN counts n ON n.kind = 'file' AND n.target_id = f.id
      WHERE ${OPEN} ORDER BY f.created_at DESC LIMIT ${POOL}`,
   );
-  const out = new Map(list.map((r) => [markOf(r.id), { id: r.id, owner: r.owner_id, owner_id: r.owner_id, level: r.level, rule_json: r.rule_json, kind: groupOf(r.kind), tags: parse<string[]>(r.tags_json, []), at: Date.parse(r.created_at), pop: r.pop }]));
+  const out = new Map(list.map((r) => [markOf(r.id), { id: r.id, name: r.name.toLowerCase(), owner: r.owner_id, owner_id: r.owner_id, level: r.level, rule_json: r.rule_json, kind: groupOf(r.kind), tags: parse<string[]>(r.tags_json, []), at: Date.parse(r.created_at), pop: r.pop }]));
   b.mem.keep("channel:pool", out, KEEP);
   return out;
 }
@@ -60,11 +60,17 @@ export async function newestFiles(c: Ctx, n: number): Promise<Tile[]> {
   return Promise.all(show.filter((r) => eyes.listed(r)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => fileTile(c.env, r, who.get(r.owner_id)!.name, lockText(c, eyes, r))));
 }
 
-/** GET /channel?after= */
+/** 只看哪一種、只找哪些字：照同一個喜好的順序，不符合的先拿掉。 */
+function only(c: Ctx, pool: ReadonlyMap<string, Pooled>): ReadonlyMap<string, Pooled> {
+  const [kind, words] = [c.q("kind"), wordsOf((c.q("q") ?? "").slice(0, 60).toLowerCase())];
+  if (!kind && !words.length) return pool;
+  return new Map([...pool].filter(([, x]) => (!kind || x.kind === kind) && words.every((w) => x.name.includes(w))));
+}
+/** GET /channel?kind=&q=&after=：kind＝CHANNEL_KINDS 的一種。 */
 export async function feed(c: Ctx): Promise<ChannelPage> {
   const [pool, s] = await Promise.all([poolOf(c), c.settings("channel")]);
   const after = /^(?:[\w-]{5}){1,600}$/.exec(c.q("after") ?? "")?.[0];
-  const marks = after ? after.match(/.{5}/g)! : await draw(c, pool);
+  const marks = after ? after.match(/.{5}/g)! : await draw(c, only(c, pool));
   const out: ChannelCard[] = [];
   let rest = marks;
   // 這段時間被刪掉、改成看不到的會少幾張，補滿一頁；最多補三次。

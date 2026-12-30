@@ -94,4 +94,3 @@ export { ROW_NOTE } from "./sizes.ts";
 export { SlideRow, type SlideAct, type SlideRowProps } from "./slide-row";
 export { SlideTools } from "./slide-tools.tsx";
 export { usePinch } from "./use-pinch.ts";
-export { Fab } from "./fab.tsx";

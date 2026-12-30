@@ -13,7 +13,6 @@ const DEF = {
   /** 短影音比例「說一句話就能改」。 */
   say: "all",
   /** 首頁「快要開始的活動」那一排：現在用不到，先關著（杜杜龍 2026-12-27：「此功能關閉，但不要移除」）。 */
-  homeSoon: "off",
 } satisfies Record<string, FlagMode>;
 export type FlagKey = keyof typeof DEF;
 export type FlagSet = Record<FlagKey, FlagMode>;

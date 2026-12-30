@@ -55,7 +55,8 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
   if (!l) return null;
   const title = lessonTitle(l);
   // 有哪幾種檔案就排哪幾種圖示，和網站上一樣（杜杜龍 2026-12-30：不用迴紋針）。
-  const files = [...Map.groupBy(l.files.filter((f) => !f.main), (f) => f.type)].map(([type, list]) => ({ type, n: list.length }));
+  const kinds = l.files.flatMap((f) => (f.main ? [] : [f.type]));
+  const files = [...new Set(kinds)].map((type) => ({ type, n: kinds.filter((k) => k === type).length }));
   const tap = () => {
     if (picked === null) return desk.open.set({ on: "lesson", id });
     desk.picked.set((p) => {

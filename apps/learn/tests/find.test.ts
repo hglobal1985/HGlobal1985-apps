@@ -2,7 +2,7 @@
 import { talkPic } from "../src/domains/find/open.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, type SearchMore, type SearchPage, type Tile, iso, movedPath, opens, tileKey } from "../src/shared.ts";
+import { type FindGift, type FindInside, type FindPage, type FindPerson, HEAD_LABEL, HEAD_PAGE, type HeadsSetting, type MenuTile, type PickPage, REGION_NAMES, type SearchMore, type SearchPage, type Tile, iso, movedPath, opens, tileKey } from "../src/shared.ts";
 import { bump } from "../src/kernel/versions.ts";
 import { type World, world } from "./world.ts";
 
@@ -108,8 +108,11 @@ test("每一區標題右邊的「全部」都打得開；一整區的那一頁�
     if (!by) continue;
     const r = await me.get<PickPage>(`/find/pick?kind=head&value=${by}`);
     assert.deepEqual([r.status, r.body.label, r.body.path], [200, h.title, h.href]);
-    if (by !== "centers") assert.ok(r.body.total >= h.count!, h.title);
-    assert.ok(r.body.courses.length > 0, h.title);
+    const { tiles, tags } = r.body.wall!;
+    assert.ok(tiles.length > 0 && tiles.length === r.body.total, h.title);
+    assert.ok(tiles.every((t) => t.tags.length > 0 && t.tags.every((k) => tags.includes(k))), `${h.title}：每一格都挑得到`);
+    if (by === "centers") assert.ok(tags.every((k) => REGION_NAMES.includes(k)));
+    if (by === "centers" || by === "brands") assert.deepEqual(new Set(tiles.map((t) => t.id)), new Set(h.tiles.map((t) => t.id)), h.title);
   }
   for (const bad of ["recipes", "people", "nope", "constructor"]) assert.equal((await me.get(`/find/pick?kind=head&value=${bad}`)).status, 404, bad);
 });

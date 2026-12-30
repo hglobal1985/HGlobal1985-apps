@@ -10,7 +10,7 @@ import { go, useLayer } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
 import { Field, IconButton, lazyPart, Pane, Screen } from "@kit/ui";
 import { useVoice } from "@kit/voice";
-import { type FindPage as Page, isPickBy } from "@shared/walk/find.ts";
+import { type FindPage as Page, isPickKind } from "@shared/walk/find.ts";
 import type { SearchPage } from "@shared/walk/search.ts";
 import { useAgain, useAway } from "@/shell/again.ts";
 import { still } from "@/shell/still.ts";
@@ -23,11 +23,13 @@ import { useOpened } from "./use-opened.ts";
 
 const PickSheet = lazyPart(() => import("./pick-sheet"));
 const PickPage = lazyPart(() => import("./pick-page"));
+const HeadPage = lazyPart(() => import("./head-page"));
 const PeoplePage = lazyPart(() => import("./people-page"));
 
 export default still(function FindPage() {
   const p = useLocalSearchParams<{ tab?: string; by?: string; value?: string; q?: string }>();
-  const over = p.tab === "people" ? <PeoplePage /> : isPickBy(p.by) && p.value ? <PickPage key={`${p.by}:${p.value}`} kind={p.by} value={p.value} /> : null;
+  const whole = p.by === "head" ? headOf(p.value) : undefined;
+  const over = p.tab === "people" ? <PeoplePage /> : whole ? <HeadPage key={whole} head={whole} /> : isPickKind(p.by) && p.value ? <PickPage key={`${p.by}:${p.value}`} kind={p.by} value={p.value} /> : null;
   const hand = useRef<{ top: () => void; draw: () => void }>(null);
   const [q, setQ] = useState(() => {
     if (p.q) keepTyped(p.q);

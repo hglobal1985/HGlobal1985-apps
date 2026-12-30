@@ -375,6 +375,9 @@ export type ChannelTune = {
 };
 export const CHANNEL_TUNE: ChannelTune = { wLike: 3, wSave: 4, wDwell: 2, wSkip: 0.5, dwellSec: 5, fullSec: 30, skipSec: 1.5, halfLifeDays: 30, wPersonal: 1, wFresh: 3, freshHalfDays: 7, wPop: 0.5, explorePct: 10, seenHours: 24, maxSameOwner: 2, maxSameKind: 2, wKindMix: 1, pageSize: 12 };
 /** 動態牆的一張卡片。 */
+/** 頻道的標籤：檔案分成這幾種（伺服器的 groupOf 分的）。 */
+export const CHANNEL_KINDS = { video: "影片", image: "照片", file: "文件", audio: "聲音", link: "連結" } as const;
+export type ChannelKind = keyof typeof CHANNEL_KINDS;
 export type ChannelCard = {
   id: string;
   name: string;

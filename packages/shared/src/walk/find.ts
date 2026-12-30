@@ -105,7 +105,8 @@ export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", titl
 export type PickKind = keyof typeof PICK_KINDS;
 /** 還有一種不在「依類別」的面板裡：找課的一整區（那一區標題右邊的「全部」）。 */
 export type PickBy = PickKind | "head";
-export const isPickBy = (v: string | null | undefined): v is PickBy => v === "head" || (!!v && Object.hasOwn(PICK_KINDS, v));
+export const isPickKind = (v: string | null | undefined): v is PickKind => !!v && Object.hasOwn(PICK_KINDS, v);
+export const isPickBy = (v: string | null | undefined): v is PickBy => v === "head" || isPickKind(v);
 export const pickHref = (kind: PickBy, value: string): string => `/find?by=${kind}&value=${encodeURIComponent(value)}`;
 /** 每一區自己的完整頁面：每一區標題右邊的「全部」都打得開，動作才會一樣。課程這幾區是「依類別」的那種頁，新的在上面。 */
 export const HEAD_PAGE: Record<HeadKey, string> = {
@@ -115,7 +116,10 @@ export const HEAD_PAGE: Record<HeadKey, string> = {
 export type PickGroup = { kind: PickKind; items: { value: string; label: string; n: number }[] };
 /** GET /find/pick?cat=…：那一種的課和教材，新的在上面。 */
 /** path＝分享出去的網址：分類有短網址就用短的。 */
-export type PickPage = { kind: PickBy; value: string; label: string; path: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
+export type PickPage = { kind: PickBy; value: string; label: string; path: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null; /** 一整區（kind＝head）才有：那一頁是一面牆，courses 和 items 是空的。 */ wall?: Wall };
+/** 一整區的牆：每一格一張；tags＝可以挑的標籤，照這個順序（課程用系列、品牌用分類、教育中心用地區）。 */
+export type WallTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | "tint" | "on"> & { kind: BigTile["kind"]; /** 名稱下面的一行小字。 */ note: string; tags: string[]; /** 找的時候也比對這些字，畫面上不寫。 */ words: string; mine?: true; gate?: CourseCard["gate"] };
+export type Wall = { tags: string[]; tiles: WallTile[] };
 
 /** 內容照種類分：品牌頁、課程頁的標籤。 */
 export const ROW_KINDS = { video: "影片", audio: "聲音", pdf: "PDF", image: "圖片", file: "檔案", link: "連結" } as const;

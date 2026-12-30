@@ -1,15 +1,15 @@
-/** 食譜（/recipes）：分類、搜尋、排序；登入的人可以投稿，總部可以整理分類。 */
+/** 食譜（/recipes）：版面是找課每一區共用的那一頁（find/gallery.tsx），多了排序；登入的人可以投稿，總部可以整理分類。 */
 import { useDeferredValue, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
-import { go, useStay } from "@kit/layers";
+import { useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
-import { useRoom, useTheme } from "@kit/theme";
-import { Chips, EmptyState, ErrorView, Fab, Field, fromPic, Img, lazyPart, List, Menu, Pill, Press, Screen, SkeletonRows, Text } from "@kit/ui";
+import { useTheme } from "@kit/theme";
+import { lazyPart, Menu, Text } from "@kit/ui";
 import { centerTitle } from "@shared/walk/center.ts";
 import type { RecipeCard, RecipesPage as Page } from "@shared/walk/recipe.ts";
 import { useHeadName } from "@/features/find/head-name.ts";
-import { ShareButton } from "@/features/share/share-button.tsx";
+import { Gallery, type GalleryItem } from "@/features/find/gallery.tsx";
 
 const Kinds = lazyPart(() => import("./kinds-sheet.tsx"));
 type Sort = "any" | "new" | "old";
@@ -23,105 +23,69 @@ export default function RecipesPage() {
   const { sp } = useTheme();
   const name = useHeadName("recipes");
   const [q, setQ] = useStay("q", "");
-  const [kind, setKind] = useStay("kind", "all");
   const [sort, setSort] = useStay<Sort>("sort", "any");
   const [open, setOpen] = useState(false);
-  const cols = Math.max(2, Math.floor(useRoom("wide") / sp(196)));
   const find = useDeferredValue(q.trim());
-  const { data, fail, loading, reload } = useApi<Page>(withQuery("/recipes", { q: find || undefined }), { fresh: 60, keep: true });
-  const all = useMemo(() => (data?.items ?? []).filter((x) => x.state === "on"), [data]);
+  const { data, fail, reload } = useApi<Page>(withQuery("/recipes", { q: find || undefined }), { fresh: 60, keep: true });
   const on = useMemo(() => {
-    const list = all.filter((x) => kind === "all" || x.kind.id === kind);
-    if (sort === "any") return list.sort((a, b) => shuffle(a.id) - shuffle(b.id));
-    return list.sort((a, b) => (sort === "new" ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at)));
-  }, [all, kind, sort]);
+    const list = (data?.items ?? []).filter((x) => x.state === "on");
+    if (sort === "any") list.sort((a, b) => shuffle(a.id) - shuffle(b.id));
+    else list.sort((a, b) => (sort === "new" ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at)));
+    return list.map(itemOf);
+  }, [data, sort]);
+  const ask = useMemo(() => ({ q, setQ }), [q, setQ]);
   const hold = (data?.items ?? []).filter((x) => x.state !== "on");
   return (
-    <Screen
-      title={name}
-      up="/find"
-      width="wide"
-      onRefresh={reload}
-      right={<ShareButton title={name} url="/recipes" />}
-      fab={viewer ? <Fab label="食譜" onPress={() => go("/recipes/new")} /> : undefined}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
-        <View style={{ flex: 1 }}>
-          <Field kind="search" value={q} onChange={setQ} placeholder="找食譜名稱、食材" clearable />
-        </View>
-        <Menu
-          icon="time-outline"
-          label="排序"
-          items={[
-            ...(Object.keys(SORT) as Sort[]).map((k) => ({ label: SORT[k], icon: sort === k ? ("checkmark" as const) : ("ellipse-outline" as const), onPress: () => setSort(k) })),
-            data?.manage ? { label: "整理分類", icon: "pricetags-outline" as const, onPress: () => setOpen(true) } : null,
-          ]}
-        />
-      </View>
-      {data ? (
-        <Chips
-          scroll
-          value={kind}
-          onChange={setKind}
-          options={[{ key: "all", label: "全部" }, ...data.kinds.map((k) => ({ key: k.id, label: k.name }))]}
-        />
-      ) : null}
-      {loading ? <SkeletonRows count={6} picture /> : null}
-      {fail && !data ? <ErrorView fail={fail} onRetry={reload} /> : null}
-      {hold.length ? (
-        <View style={{ gap: sp(8) }}>
-          <Text variant="headline">{data?.manage ? "等你處理" : "還沒上線"}</Text>
-          <List items={hold} keyOf={(x) => x.id} columns={cols} gap={sp(12)} rowHeight={230} render={(x) => <Tile r={x} />} />
-          <Text variant="headline">全部食譜</Text>
-        </View>
-      ) : null}
-      {data ? (
-        <List
-          items={on}
-          keyOf={(x) => x.id}
-          columns={cols}
-          gap={sp(12)}
-          rowHeight={230}
-          empty={<EmptyState compact icon="restaurant-outline" title={find ? `找不到「${find}」` : "這裡還沒有食譜"} body={find ? "換個食材或菜名試試。" : viewer ? "按右下角的＋，寫下你的拿手菜。" : undefined} />}
-          render={(x) => <Tile r={x} />}
-        />
-      ) : null}
+    <>
+      <Gallery
+        where="recipes"
+        title={name}
+        url="/recipes"
+        hint="找食譜名稱、食材"
+        items={data ? on : undefined}
+        tags={(data?.kinds ?? []).map((k) => ({ key: k.id, label: k.name }))}
+        ratio={1}
+        fail={fail}
+        reload={reload}
+        ask={ask}
+        add={viewer ? { label: "寫一份食譜", href: "/recipes/new" } : undefined}
+        tool={
+          <Menu
+            icon="time-outline"
+            label="排序"
+            items={[
+              ...(Object.keys(SORT) as Sort[]).map((k) => ({ label: SORT[k], icon: sort === k ? ("checkmark" as const) : ("ellipse-outline" as const), onPress: () => setSort(k) })),
+              data?.manage ? { label: "整理分類", icon: "pricetags-outline" as const, onPress: () => setOpen(true) } : null,
+            ]}
+          />
+        }
+        head={
+          hold.length
+            ? (wall) => (
+                <View style={{ gap: sp(8) }}>
+                  <Text variant="headline">{data?.manage ? "等你處理" : "還沒上線"}</Text>
+                  {wall(hold.map(itemOf))}
+                  <Text variant="headline">全部食譜</Text>
+                </View>
+              )
+            : undefined
+        }
+        empty={{ icon: "restaurant-outline", title: "這裡還沒有食譜", body: viewer ? "按上面的＋，寫下你的拿手菜。" : undefined }}
+      />
       {open && data ? <Kinds kinds={data.kinds} onClose={() => setOpen(false)} /> : null}
-    </Screen>
+    </>
   );
 }
-const HOLD = { draft: ["還沒送出", "warning"], wait: ["等審核", "warning"], on: ["", "muted"] } as const;
+const HOLD = { draft: "還沒送出", wait: "等審核", on: "" } as const;
 /** 一張：封面、名稱，最下面左邊是上傳的人、右邊是中心（杜杜龍 2026-11-26）。 */
-function Tile({ r }: { r: RecipeCard }) {
-  const { c, sp, look } = useTheme();
-  const [say, tone] = HOLD[r.state];
-  return (
-    <Press squeeze="row" href={r.path} label={r.title} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, overflow: "hidden" }}>
-      <Img {...fromPic(r.pic)} w={220} ratio={1}>
-        {say ? (
-          <View style={{ position: "absolute", left: 8, top: 8 }}>
-            <Pill label={say} tone={tone} />
-          </View>
-        ) : null}
-        {r.videos ? (
-          <View style={{ position: "absolute", right: 8, bottom: 8 }}>
-            <Pill label={`${r.videos} 影片`} tone="solid" icon="play" />
-          </View>
-        ) : null}
-      </Img>
-      <View style={{ flex: 1, padding: sp(10), gap: sp(4), justifyContent: "space-between" }}>
-        <Text bold lines={2}>
-          {r.title}
-        </Text>
-        <View style={{ flexDirection: "row", gap: sp(6), justifyContent: "space-between" }}>
-          <Text variant="caption" tone="muted" lines={1} style={{ flexShrink: 1 }}>
-            {r.by}
-          </Text>
-          <Text variant="caption" tone="accent" lines={1} style={{ flexShrink: 0, maxWidth: "62%" }}>
-            {centerTitle(r.center)}
-          </Text>
-        </View>
-      </View>
-    </Press>
-  );
-}
+const itemOf = (r: RecipeCard): GalleryItem => ({
+  id: r.id,
+  path: r.path,
+  title: r.title,
+  sub: r.by,
+  end: centerTitle(r.center),
+  pic: r.pic,
+  mark: HOLD[r.state] ? { label: HOLD[r.state], tone: "warning" } : undefined,
+  corner: r.videos ? { label: `${r.videos} 影片`, icon: "play", tone: "solid" } : undefined,
+  tags: [r.kind.id],
+});
