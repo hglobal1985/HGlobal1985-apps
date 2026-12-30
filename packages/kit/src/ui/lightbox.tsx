@@ -66,7 +66,7 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid, men
   useEffect(() => {
     if (kv.get(TOLD)) return;
     kv.set(TOLD, "1");
-    flashText("長按照片有更多功能，兩指可以放大");
+    flashText("長按照片有更多功能，兩指可以放大", "plain");
   }, []);
   // 停在這一張一下下，再先抓好前後兩張：往旁邊滑馬上就有。
   const [calm, setCalm] = useState(-1);
