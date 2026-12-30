@@ -1,8 +1,8 @@
 /** 名片上要給人看什麼：一欄一個開關，按了就生效。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put } from "@kit/data";
-import { BottomSheet, FormBlock, flashText, SwitchRow, Text } from "@kit/ui";
+import { api, put } from "@kit/data";
+import { BottomSheet, flashFail, FormBlock, SwitchRow, Text } from "@kit/ui";
 import type { FormView, ProfileView, Saved } from "@shared/id-api.ts";
 import { PROFILE } from "../data.ts";
 import { fieldsFor } from "../form.ts";
@@ -18,7 +18,7 @@ export function ShownSheet({ profile, form, onClose }: Props) {
       const r = await api<Saved & { profile: ProfileView }>("POST", "/id/me/shown", { shown: { [key]: shown } });
       put(PROFILE, { profile: r.profile });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setNow(({ [key]: _, ...rest }) => rest);
     }
   };

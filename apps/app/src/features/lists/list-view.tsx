@@ -4,11 +4,11 @@
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { TileLine, TitleBlock } from "@kit/content";
 import { useLayout, useRoom, useTheme } from "@kit/theme";
-import { BottomSheet, Button, EmptyState, ErrorView, flashText, lazyPart, List, ListRow, Screen, shareIcon, SkeletonRows, Text, TopBarButton, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, EmptyState, ErrorView, flashFail, lazyPart, List, ListRow, Screen, shareIcon, SkeletonRows, Text, TopBarButton, undoBar, type UndoInfo } from "@kit/ui";
 import { loginSay, useSession } from "@kit/session";
 import type { ListHead, ListItem, ListPage } from "@shared/walk/list.ts";
 import { NameCard } from "@/features/me/name-card.tsx";
@@ -86,7 +86,7 @@ export function ListView({ id, up }: { id: string; up: string }) {
             empty={
               <EmptyState
                 compact
-                icon="ph-bookmark-simple-bold"
+                icon="ph-bookmark-simple"
                 title="這份清單還是空的"
                 body={mine ? "在課程、教材、系列、中心或食譜按「收藏」，就能放進來。" : undefined}
                 action={mine ? <Button label="去找課" icon="search" onPress={() => go("/find")} /> : undefined}
@@ -117,7 +117,7 @@ function Copy({ url }: { url: string }) {
       undoBar(r.undo, freshLists);
       go(`/me/lists/${r.list.id}`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

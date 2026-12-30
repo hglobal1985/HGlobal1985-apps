@@ -30,9 +30,9 @@ export const candsOf = (r: Pick<PickRow, "picks_json"> | null | undefined): Cove
 /** 影片和起訖：變了就要重挑。舊網站的秒數有的寫成 12.0，比的時候當成一樣。 */
 export const basisOf = (l: Pick<Lesson, "media" | "start" | "end">): string => `${l.media!.type}:${l.media!.ref}:${l.start ?? ""}:${l.end ?? ""}`;
 const same = (a: string, b: string): boolean => a.replace(/\.0+(?=:|$)/g, "") === b;
-const isVideo = (l: Lesson): boolean => l.media?.type === "youtube" || l.media?.type === "mux";
+export const isVideo = (l: Lesson): boolean => l.media?.type === "youtube" || l.media?.type === "mux";
 /** 沒有自己傳封面、也沒有自己選哪一秒的，才用 AI 挑的。 */
-const wants = (l: Lesson): boolean => isVideo(l) && !l.cover && l.thumbSec === null;
+export const wants = (l: Lesson): boolean => isVideo(l) && !l.cover && l.thumbSec === null;
 /** 同一段影片放在好幾張卡，只挑一次、一起換。 */
 export type Group = { target: string; lessons: Lesson[] };
 export const nameOf = (l: Pick<Lesson, "id">): string => `lesson:${l.id}`;
@@ -40,11 +40,6 @@ export function groupsOf(cat: Catalog, had: ReadonlySet<string>): Group[] {
   const plays = new Map<string, Lesson[]>();
   for (const x of cat.list) if (x.status !== "archived") for (const l of [...x.lessons, ...x.full]) if (wants(l)) plays.set(l.play, [...(plays.get(l.play) ?? []), l]);
   return [...plays.values()].map((lessons) => ({ target: nameOf(lessons.find((l) => had.has(nameOf(l))) ?? lessons[0]!), lessons }));
-}
-/** 這一筆教材的紀錄：可能記在同一段影片的另一張卡上。 */
-export async function rowOf(b: Base, cat: Catalog, l: Lesson): Promise<PickRow | null> {
-  const all = JSON.stringify((cat.plays.get(l.play) ?? [l]).map(nameOf));
-  return row<PickRow>(b.db, "SELECT * FROM cover_picks WHERE target IN (SELECT value FROM json_each(?)) ORDER BY status = 'done' DESC LIMIT 1", all);
 }
 const waitStmts = (b: Base, list: readonly { target: string; basis: string }[], at = b.now): Stmt[] =>
   list.length ? [st(b.db, "INSERT INTO cover_picks (target, basis, status, at) SELECT value ->> 0, value ->> 1, 'wait', ?2 FROM json_each(?1) WHERE 1 ON CONFLICT(target) DO UPDATE SET status = 'wait', basis = excluded.basis, at = excluded.at", JSON.stringify(list.map((x) => [x.target, x.basis])), at)] : [];

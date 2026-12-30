@@ -1,7 +1,7 @@
 /** 試試看：貼一段逐字稿，看詞庫會改成什麼樣子。不會存任何東西。 */
 import { useState } from "react";
-import { api, errorText } from "@kit/data";
-import { BottomSheet, Button, Card, Field, flashText, Text } from "@kit/ui";
+import { api } from "@kit/data";
+import { BottomSheet, Button, Card, Field, flashFail, Text } from "@kit/ui";
 
 export default function TrySheet({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
@@ -12,7 +12,7 @@ export default function TrySheet({ onClose }: { onClose: () => void }) {
     try {
       setR(await api("POST", "/admin/glossary/try", { text }));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

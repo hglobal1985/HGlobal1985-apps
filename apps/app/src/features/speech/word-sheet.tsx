@@ -1,7 +1,7 @@
 /** 新增或改一個詞。 */
 import { useState } from "react";
-import { api, errorText, refresh } from "@kit/data";
-import { Button, EditSheet, Field, flashText, Select, SwitchRow, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { Button, EditSheet, Field, flashFail, Select, SwitchRow, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { SPEECH_WORD, type SpeechWord, type SpeechWordSaved, WORD_KIND, type WordKind } from "@shared/speech.ts";
 import type { GlossaryPath } from "./glossary.tsx";
 
@@ -36,7 +36,7 @@ function Drop({ path, word }: { path: GlossaryPath; word: SpeechWord }) {
       void refresh(path);
       undoBar(undo, () => refresh(path));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return <Button fullWidth variant="danger" icon="trash-outline" label="刪除這個詞" onPress={() => void drop()} />;

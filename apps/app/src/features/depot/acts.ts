@@ -1,7 +1,7 @@
 /** 檔案庫的動作：打開、下載、放檔案進來、整理。按了就生效，能復原的最下面會有「復原」。 */
 import { api, errorText, refresh, RequestError } from "@kit/data";
 import { go, openOutside } from "@kit/layers";
-import { askLogin, confirmAsk, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
+import { askLogin, confirmAsk, flashFail, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT, type DepotAbout, type DepotAdded, type DepotFile, type DepotTag } from "@shared/depot.ts";
 import type { LevelChoice } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
@@ -21,7 +21,7 @@ export async function act<T extends Done>(method: "POST" | "PUT" | "DELETE", pat
     void again();
     return done;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return null;
   }
 }
@@ -48,7 +48,7 @@ export async function saveFile(f: DepotFile): Promise<void> {
   try {
     await saveUrl(await ask(f)());
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 

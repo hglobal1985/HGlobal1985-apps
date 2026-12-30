@@ -6,6 +6,7 @@
  * 建置變數 HG_BUILD 決定做什麼（沒寫＝check，什麼都不會改到）：
  *   check   看環境、金鑰的權限、真的瀏覽器開不開得起來
  *   look    打包以後用真的瀏覽器看 HG_PAGES 那幾頁（手機、平板、電腦），畫面印在紀錄裡
+ *   smooth  短影音順不順的考試（畫面改過、還沒考過的時候）；過了把要記進 seal.json 的那一段印在紀錄裡，抄回去一起提交
  *   id      npm run deploy -w @hg/id
  *   learn   npm run deploy -w @hg/learn
  *
@@ -24,7 +25,8 @@ import { die, sh } from "./guard.mjs";
 /** 和每晚總檢查（.github/workflows/checks.yml）用同一版。 */
 const PLAYWRIGHT = "playwright@1.63.0";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const SIZES = ["phone", "pad", "desk"];
+/** 看哪幾種大小：HG_SIZES 沒寫就三種都看。 */
+const SIZES = (process.env.HG_SIZES || "phone pad desk").split(" ").filter(Boolean);
 
 /** 給部署指令用的環境：拿掉會改名字的變數；標明是全新取出的程式（guard.mjs 的 DEPLOY_CI）。 */
 export function deployEnv(env, modules) {
@@ -36,7 +38,7 @@ export function deployEnv(env, modules) {
 /** 要做哪一件：不認得的字一律停下來，不可以猜。 */
 export function jobOf(env) {
   const job = env.HG_BUILD || "check";
-  if (!["check", "look", "id", "learn"].includes(job)) throw new Error(`HG_BUILD 不認得「${job}」，只能是 check、look、id、learn`);
+  if (!["check", "look", "smooth", "id", "learn"].includes(job)) throw new Error(`HG_BUILD 不認得「${job}」，只能是 check、look、smooth、id、learn`);
   return job;
 }
 
@@ -52,8 +54,8 @@ export function partsOf(said) {
   if (!list) throw new Error(`看不懂 Playwright 還缺哪些系統元件：${said.slice(0, 300)}`);
   return list;
 }
-/** 把瀏覽器要用的系統元件放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
-function browserParts(env, cli) {
+/** 把瀏覽器要用的系統元件（和 more 寫的其他程式）放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
+function browserParts(env, cli, more = []) {
   const at = mkdtempSync(join(tmpdir(), "parts-"));
   for (const d of ["lists/partial", "debs/partial", "root"]) mkdirSync(join(at, d), { recursive: true });
   // apt 的清單和下載的檔放自己的資料夾；Playwright 自己叫 apt 時也要看同一份，所以用設定檔。
@@ -63,18 +65,19 @@ function browserParts(env, cli) {
   go("apt-get", ["-qq", "update"], mine);
   // 有缺的時候它會回 1，不是出錯。
   const { stdout, stderr } = spawnSync(process.execPath, [cli, "install-deps", "--dry-run", "chromium"], { encoding: "utf8", env: mine });
-  const parts = partsOf(`${stdout}${stderr}`);
+  const parts = [...partsOf(`${stdout}${stderr}`), ...more];
   if (!parts.length) return env;
   go("apt-get", ["-qq", "install", "-y", "--no-install-recommends", "--download-only", ...parts], mine);
   const root = join(at, "root");
   const debs = readdirSync(join(at, "debs")).filter((f) => f.endsWith(".deb"));
   for (const f of debs) go("dpkg", ["-x", join(at, "debs", f), root], env);
-  console.log(`✓ 瀏覽器要用的系統元件 ${debs.length} 個`);
-  const libs = ["usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu"].map((d) => join(root, d));
+  console.log(`✓ 系統元件 ${debs.length} 個`);
+  // 後面三個是 ffmpeg 用的：正式安裝時系統會幫忙連過去，只解開的要自己指。
+  const libs = ["usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu", "usr/lib/x86_64-linux-gnu/blas", "usr/lib/x86_64-linux-gnu/lapack", "usr/lib/x86_64-linux-gnu/pulseaudio"].map((d) => join(root, d));
   // 中文字型也在裡面：畫面檢查要看得到真的字。
   const fonts = join(at, "fonts.conf");
   writeFileSync(fonts, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts</dir><dir>${root}/usr/share/fonts</dir><cachedir>${at}/font-cache</cachedir></fontconfig>`);
-  return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(":"), FONTCONFIG_FILE: fonts };
+  return { ...env, PATH: `${env.PATH}:${join(root, "usr/bin")}`, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(":"), FONTCONFIG_FILE: fonts };
 }
 
 /** 只問、不改：部署會用到的每一種東西，這把金鑰看不看得到。 */
@@ -125,6 +128,12 @@ async function show(browser, name, file) {
   lines.forEach((l, i) => console.log(`畫面 ${name} ${i + 1}/${lines.length} ${l}`));
 }
 
+/** 考短影音順不順。這台機器用完就丟，考過的記錄要印出來才帶得回去。 */
+function smooth(env) {
+  go(process.execPath, ["--no-warnings", "apps/app/stage/smooth/smooth.mjs"], env);
+  console.log(`考過的記錄 ${JSON.stringify(JSON.parse(readFileSync(join(ROOT, "apps/app/stage/smooth/seal.json"), "utf8")).考過)}`);
+}
+
 async function main() {
   if (process.env.WORKERS_CI !== "1") die("這支程式只在 Cloudflare 的建置機器上跑。平常請直接用 npm run deploy。");
   const job = jobOf(process.env);
@@ -138,13 +147,15 @@ async function main() {
     go("npm", ["install", "-g", "--no-audit", "--no-fund", PLAYWRIGHT], env);
     const cli = join(modules, "playwright/cli.js");
     go(process.execPath, [cli, "install", "chromium"], env);
-    env = browserParts(env, cli);
+    // 考順暢度的示範影片是當場用 ffmpeg 做的。
+    env = browserParts(env, cli, job === "smooth" ? ["ffmpeg"] : []);
     Object.assign(process.env, env); // 下面自己開瀏覽器也要找得到
     const b = await createRequire(join(modules, "x.js"))("playwright").chromium.launch();
     console.log(`✓ 瀏覽器 ${b.version()}`);
     await b.close();
   }
   if (job === "look") await look(env);
+  if (job === "smooth") smooth(env);
   if (job === "id" || job === "learn") go("npm", ["run", "deploy", "-w", `@hg/${job}`], env);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

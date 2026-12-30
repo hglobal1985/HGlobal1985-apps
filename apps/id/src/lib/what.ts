@@ -3,7 +3,7 @@ export const WHAT = {
   // 本人
   "me.save": "改自己的資料", "me.setup": "填好第一次的資料", "me.identity": "切換身分", "me.numbers": "改會員編號", "me.avatar": "換頭像", "me.shown": "改公開或隱藏", "me.couple": "綁定夫妻", "me.uncouple": "解除夫妻", "me.couple.set": "改夫妻的設定", "me.social": "改社群連結", "me.notice": "看過個資說明", "me.export": "下載自己的資料", "me.gone": "刪除自己的帳號", "me.card": "邀請卡",
   // 審核
-  "review.approve": "審核通過", "review.reject": "審核退回", "review.auto": "自動通過審核", "review.release": "放行等待中的會員消費者",
+  "review.approve": "審核通過", "review.reject": "審核退回", "review.auto": "自動通過審核", "review.release": "放行等待中的安麗會員消費者",
   // 後台、協助
   "person.save": "改會員資料", "person.bulk": "批次修改會員資料", "person.assist": "協助會員改資料", "person.add": "新增人名簿", "person.gone": "刪除會員", "person.off": "停用帳號", "person.on": "恢復帳號", "person.signout": "強制登出", "person.founder": "設定創辦人（舊的開關，已移除）", "person.import": "匯入人名簿",
   "merge": "合併帳號", "split": "拆回合併的帳號", "dup.different": "確認不是同一個人", "claim.done": "幫人接回帳號", "claim.no": "不接回帳號",

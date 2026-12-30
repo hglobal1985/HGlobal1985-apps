@@ -16,7 +16,6 @@ import { type Move, moveLessons } from "./move.ts";
 import { knownSeries } from "./new-series.ts";
 import { cardPicks, findPeople, options } from "./options.ts";
 import { guessOriginals, originalsOf, retryOriginals } from "./originals.ts";
-import { lessonPicks, pickLesson } from "../media/pick-admin.ts";
 import { stillNow } from "../media/stills.ts";
 import { peek, pickable } from "./peek.ts";
 import { probe } from "./probe.ts";
@@ -59,10 +58,8 @@ export const routes: Routes = [
   post("/studio/probe", "ready", probe),
   /** 編輯時先看、先聽：?media=影片編號&at=第幾秒 → 轉到圖片或聲音。 */
   get("/studio/peek", "ready", peek),
-  /** 這支影片 AI 挑的五張；POST＝請 AI（再）挑一次。 */
+  /** 自己選的那一格抓好了沒。 */
   get("/studio/lessons/:id/still", "ready", async (c) => stillNow(c, (await pickable(c)).id)),
-  get("/studio/lessons/:id/picks", "ready", async (c) => lessonPicks(c, await pickable(c))),
-  post("/studio/lessons/:id/picks", "ready", async (c) => pickLesson(c, await pickable(c))),
   post("/studio/courses", "ready", (c) => publishing(c, null)),
   get("/studio/courses/:id", "ready", (c) => now(c, id(c))),
   post("/studio/courses/:id/publish", "ready", (c) => publishing(c, id(c))),

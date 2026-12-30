@@ -1,7 +1,7 @@
 /** 解除 LINE 綁定：之後可以再綁，所以不用打字確認，按了先說清楚會怎樣。 */
 import { useCallback } from "react";
-import { api, errorText, refresh } from "@kit/data";
-import { confirmAsk, flashText } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { confirmAsk, flashFail, flashText } from "@kit/ui";
 
 export function useUnbind(): () => Promise<void> {
   return useCallback(async () => {
@@ -12,7 +12,7 @@ export function useUnbind(): () => Promise<void> {
       refresh("/locker/me", "/chat/line", "/line/");
       flashText("已解除 LINE 綁定", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   }, []);
 }

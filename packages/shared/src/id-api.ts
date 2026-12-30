@@ -15,7 +15,7 @@ export type IdProblem = { field?: string; fields?: string[]; choices?: NamePerso
 
 // ───────────── 欄位 ─────────────
 export type Identity = "business" | "consumer" | "non_amway";
-export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "訪客（無安麗會員）" };
+export const IDENTITY_LABEL: Record<Identity, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "無安麗會員" };
 export type UplineKind = "referrer" | "platinum" | "diamond" | "crown" | "meeting";
 export type FieldGroup = "basic" | "education" | "contact" | "birthday" | "amway" | "custom";
 export type FieldType = "text" | "textarea" | "tags" | "select" | "country" | "email" | "phone" | "date" | "url" | "system" | "center" | "rank" | "person";

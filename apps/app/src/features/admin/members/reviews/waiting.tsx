@@ -114,7 +114,7 @@ function Item({ r, on, onFlip }: { r: Review; on: boolean; onFlip?: () => void }
         {FIELD_SAY[r.field]}
       </Text>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text bold>{r.field === "consumer" ? "想用會員消費者的身分" : r.to}</Text>
+        <Text bold>{r.field === "consumer" ? "想用安麗會員消費者的身分" : r.to}</Text>
         {r.from ? (
           <Text variant="callout" tone="muted">
             原本是 {r.from}

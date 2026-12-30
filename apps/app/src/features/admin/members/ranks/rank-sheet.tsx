@@ -1,9 +1,9 @@
 /** 一個獎銜：名字、高低、停用，和這一套樣式的獎章圖（換一張、先借別人的、拿掉）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, EditSheet, Field, flashText, FormBlock, pickFiles, Select, SwitchRow, Text, undoBar } from "@kit/ui";
+import { Button, EditSheet, Field, flashFail, flashText, FormBlock, pickFiles, Select, SwitchRow, Text, undoBar } from "@kit/ui";
 import type { RankView, Saved } from "@shared/id-api.ts";
 import { act, freshId } from "../data.ts";
 import { Two } from "../two.tsx";
@@ -46,7 +46,7 @@ function Pic({ r, set, all }: { r: RankView; set: SetView; all: readonly RankVie
       else flashText("換好了");
       freshId();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

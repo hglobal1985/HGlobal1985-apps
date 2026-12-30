@@ -1,7 +1,7 @@
 /** 後台「溝通 › 官方 LINE」：設定好了沒、下方選單、可以收回幾天；自動回覆的文字；誰綁了。按了就生效，五秒內可以復原。 */
 import { useState } from "react";
-import { api, errorText, put, refresh, useApi } from "@kit/data";
-import { ErrorView, flashText, IconButton, lazyPart, SegmentTabs, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { api, put, refresh, useApi } from "@kit/data";
+import { ErrorView, flashFail, IconButton, lazyPart, SegmentTabs, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { LineAdmin } from "@shared/line.ts";
 import { AdminScreen } from "../screen.tsx";
 import { State } from "./state.tsx";
@@ -28,7 +28,7 @@ export default function LineAdminPage() {
       undoBar(undo, () => refresh(AT));
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

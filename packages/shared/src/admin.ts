@@ -1,4 +1,4 @@
-/** 管理中心：今天、設定的修改紀錄、操作紀錄（前後端共用的格式）。三種身分在 audience.ts、花費與備份在 ops.ts。 */
+/** 管理中心：今天、設定的修改紀錄、操作紀錄（前後端共用的格式）。四種身分在 audience.ts、花費與備份在 ops.ts。 */
 import type { Pic } from "./content.ts";
 import type { WhyRow } from "./gate-why.ts";
 import type { MemberKind } from "./member.ts";

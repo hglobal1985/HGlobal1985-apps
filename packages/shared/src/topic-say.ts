@@ -2,15 +2,15 @@
  * 「說一句話就能改」短影音比例（杜杜龍 2026-12-22）：「消費者公益多一點」「培訓 10 支」「訪客不要出現事業」。
  * 先用這裡的規則讀懂（免費、馬上有結果），讀不懂才問 AI。讀懂了也只是放進草稿，按「儲存」才生效。
  */
-import { KINDS, type MemberKind } from "./member.ts";
+import { WATCH_KINDS, type WatchKind } from "./member.ts";
 import { TOPICS_MAX, TOPIC_COLORS, type TopicDoc, type TopicItem, type TopicWant, maxOf, planOf, setWant, tagName } from "./topics.ts";
 
 type Tag = { key: string; label: string };
 /** 要怎麼改：固定倍數、固定支數、比現在多或少幾倍、比現在加減幾支、恢復平常。 */
 export type SayDo = { x: number } | { n: number } | { rel: number } | { add: number } | { normal: true };
 /** target＝某一色的編號，或「tag:」開頭的標籤（還沒有自己一色的話會新分一色）；"*"＝全部。 */
-export type SayOp = { who: MemberKind[]; target: string; do: SayDo };
-export type SayChange = { who: MemberKind; id: string; name: string; color: string; from: number; to: number };
+export type SayOp = { who: WatchKind[]; target: string; do: SayDo };
+export type SayChange = { who: WatchKind; id: string; name: string; color: string; from: number; to: number };
 export type SayAnswer = { ops: SayOp[]; /** AI 說它會怎麼改，或請他換個說法。 */ reply: string };
 
 /** 常打的簡體字換成繁體，讀得懂就好。 */
@@ -40,9 +40,12 @@ const ACTS: [RegExp, (m: RegExpExecArray) => SayDo][] = [
   [/(?:再)?(?:多|增加|提高|加強|常)(?:一?(?:點|些))?(?:出現)?/, () => ({ rel: 1.5 })],
   [/(?:再)?(?:少|減少|降低|下降)(?:一?(?:點|些))?(?:出現)?/, () => ({ rel: 0.6 })],
 ];
-const WHOS: [RegExp, MemberKind[]][] = [
-  [/(?:三種|所有|全部|每種|每一種)(?:的)?(?:身分|身份|會員|人)|大家|每個人|所有人/g, ["outsider", "consumer", "partner"]],
-  [/(?:訪客)?[（(]?(?:非|無|沒有|不是)安麗(?:的)?(?:會員|人)?[）)]?|訪客|(?:還)?沒(?:有)?登入(?:的人?)?/g, ["outsider"]],
+const WHOS: [RegExp, WatchKind[]][] = [
+  [/(?:三種|四種|所有|全部|每種|每一種)(?:的)?(?:身分|身份|會員|人)|大家|每個人|所有人/g, ["guest", "outsider", "consumer", "partner"]],
+  [/(?:訪客)?[（(]?(?:非|無|沒有|不是)安麗(?:的)?(?:會員|人)?[）)]?/g, ["outsider"]],
+  [/公開(?:免登入)?|免登入|(?:還)?沒(?:有)?登入(?:的人?)?/g, ["guest"]],
+  // 以前「訪客」包含這兩種。
+  [/訪客/g, ["outsider", "guest"]],
   [/(?:安麗)?(?:事業)?經營者|直銷商|事業夥伴/g, ["partner"]],
   [/(?:安麗)?會員消費者|安麗會員|(?:安麗)?消費者/g, ["consumer"]],
 ];
@@ -60,17 +63,17 @@ function namesOf(doc: TopicDoc, tags: readonly Tag[]): { name: string; target: s
 }
 
 /** 用規則讀一句話；有任何一小句讀不懂就回 null（交給 AI）。who＝畫面上正在看的那一種身分。 */
-export function parseSay(text: string, doc: TopicDoc, tags: readonly Tag[], who: MemberKind): SayAnswer | null {
+export function parseSay(text: string, doc: TopicDoc, tags: readonly Tag[], who: WatchKind): SayAnswer | null {
   const names = namesOf(doc, tags);
   const parts = toTrad(text).replace(/\s+/g, " ").split(/[，,。；;！!？?\n]|然後|並且|而且|另外|接著/).map((s) => s.trim()).filter(Boolean);
   const ops: SayOp[] = [];
-  let whos: MemberKind[] = [who];
+  let whos: WatchKind[] = [who];
   let last: string[] = [];
   for (const part of parts) {
     let s = part;
-    const got = new Set<MemberKind>();
+    const got = new Set<WatchKind>();
     for (const [re, w] of WHOS) s = s.replace(re, () => (w.forEach((x) => got.add(x)), "｜"));
-    if (got.size) whos = KINDS.filter((k) => got.has(k));
+    if (got.size) whos = WATCH_KINDS.filter((k) => got.has(k));
     const targets: string[] = [];
     for (const { name, target } of names) {
       if (!s.includes(name)) continue;
@@ -105,10 +108,10 @@ export function parseSay(text: string, doc: TopicDoc, tags: readonly Tag[], who:
 }
 
 /** 把一句話套到草稿上（標籤還沒有自己一色的，新分一色排在最前面）。itemsOf＝這種身分的短影音可以抽哪些影片。 */
-export function applySay(doc: TopicDoc, ops: readonly SayOp[], itemsOf: (k: MemberKind) => TopicItem[], tags: readonly Tag[]): { doc: TopicDoc; changes: SayChange[]; /** 找不到、放不下的。 */ miss: string[] } {
+export function applySay(doc: TopicDoc, ops: readonly SayOp[], itemsOf: (k: WatchKind) => TopicItem[], tags: readonly Tag[]): { doc: TopicDoc; changes: SayChange[]; /** 找不到、放不下的。 */ miss: string[] } {
   let d = doc;
   const miss: string[] = [];
-  const pool = Object.fromEntries(KINDS.map((k) => [k, itemsOf(k)])) as Record<MemberKind, TopicItem[]>;
+  const pool = Object.fromEntries(WATCH_KINDS.map((k) => [k, itemsOf(k)])) as Record<WatchKind, TopicItem[]>;
   for (const op of ops) {
     if (op.target === "*") {
       for (const w of op.who) d = { ...d, set: { ...d.set, [w]: {} } };
@@ -121,7 +124,7 @@ export function applySay(doc: TopicDoc, ops: readonly SayOp[], itemsOf: (k: Memb
       if (own) id = own.id;
       else {
         const label = tags.find((t) => t.key === key)?.label ?? tagName(key);
-        if (d.groups.length >= TOPICS_MAX || !KINDS.some((k) => pool[k].some((v) => v.tags.includes(key)))) {
+        if (d.groups.length >= TOPICS_MAX || !WATCH_KINDS.some((k) => pool[k].some((v) => v.tags.includes(key)))) {
           miss.push(label);
           continue;
         }
@@ -143,7 +146,7 @@ export function newTopicId(d: TopicDoc): string {
   return `u${i}`;
 }
 export const newColor = (d: TopicDoc): string => TOPIC_COLORS.find((c) => !d.groups.some((g) => g.color === c)) ?? TOPIC_COLORS[d.groups.length % TOPIC_COLORS.length]!;
-function wantOf(d: TopicDoc, w: MemberKind, id: string, act: SayDo, items: TopicItem[]): TopicWant | null {
+function wantOf(d: TopicDoc, w: WatchKind, id: string, act: SayDo, items: TopicItem[]): TopicWant | null {
   if ("normal" in act) return null;
   if ("x" in act) return { x: Math.min(20, act.x) };
   const most = maxOf(d, w, items, id);
@@ -153,9 +156,9 @@ function wantOf(d: TopicDoc, w: MemberKind, id: string, act: SayDo, items: Topic
   return { n: Math.max(0, Math.min(next, most)) };
 }
 /** 哪些數字真的變了（只列講到的：設定不同的那幾色）。 */
-function changesOf(a: TopicDoc, b: TopicDoc, pool: Record<MemberKind, TopicItem[]>): SayChange[] {
+function changesOf(a: TopicDoc, b: TopicDoc, pool: Record<WatchKind, TopicItem[]>): SayChange[] {
   const out: SayChange[] = [];
-  for (const who of KINDS) {
+  for (const who of WATCH_KINDS) {
     const from = new Map(planOf(a, who, pool[who]).rows.map((r) => [r.group.id, r.n]));
     for (const r of planOf(b, who, pool[who]).rows) {
       if (JSON.stringify(a.set[who][r.group.id] ?? null) === JSON.stringify(b.set[who][r.group.id] ?? null)) continue;
@@ -172,7 +175,7 @@ export function cleanSay(v: unknown, doc: TopicDoc, tags: readonly Tag[]): SayAn
   const ok = new Set(["*", "oth", ...doc.groups.map((g) => g.id), ...tags.map((t) => sayTag(t.key))]);
   const ops: SayOp[] = [];
   for (const x of (Array.isArray(o.ops) ? o.ops : []).slice(0, 12) as { who?: unknown; target?: unknown; do?: unknown; n?: unknown }[]) {
-    const who = KINDS.filter((k) => (Array.isArray(x?.who) ? x.who : [x?.who]).includes(k));
+    const who = WATCH_KINDS.filter((k) => (Array.isArray(x?.who) ? x.who : [x?.who]).includes(k));
     const n = Number(x?.n);
     const act: SayDo | null =
       x?.do === "off" ? { x: 0 }

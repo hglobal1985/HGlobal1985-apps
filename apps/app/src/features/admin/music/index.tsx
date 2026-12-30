@@ -1,11 +1,11 @@
 /** 背景音樂：開關、大小聲、每一款佈景各放哪幾首、順序。試聽當場就播，按「發布」會員才會聽到。 */
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { errorText, upload } from "@kit/data";
+import { upload } from "@kit/data";
 import { canMusic, useQuiet } from "@kit/feel";
 import { music } from "@kit/feel/music";
 import { useTheme } from "@kit/theme";
-import { Button, Field, flashText, FormBlock, Icon, IconButton, pickFiles, Slider, SegmentTabs, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
+import { Button, Field, flashFail, flashText, FormBlock, Icon, IconButton, pickFiles, SegmentTabs, Slider, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
 import { skinName } from "@shared/festival.ts";
 import { MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
 import { Cols } from "../setting/cols.tsx";
@@ -63,7 +63,7 @@ function List({ v, set: put }: P) {
       const title = [...f.name.replace(/\.\w+$/, "").trim()].slice(0, MUSIC_TITLE).join("") || "新的音樂";
       set([{ id: key, key, title, on: true }, ...list]);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setSending(null);
     }

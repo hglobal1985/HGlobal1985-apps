@@ -1,9 +1,9 @@
 /** 搬教材：移到這張卡的別的區塊、搬（或複製）到別張卡、挑教材搬進某個區塊、排區塊的順序。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, choiceSheet, Field, flashText, Icon, IconButton, type IconName, Press, SheetRow, SheetScroll, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, choiceSheet, Field, flashFail, Icon, IconButton, type IconName, Press, SheetRow, SheetScroll, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
 import { FULL, groupsOf } from "@shared/studio.ts";
 import { act, blockName, moveLessons } from "./actions.ts";
@@ -45,7 +45,7 @@ export function MoveSheet() {
         await desk.reload();
       });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   }
 }

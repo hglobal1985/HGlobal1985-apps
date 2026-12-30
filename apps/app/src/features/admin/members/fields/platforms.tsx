@@ -1,9 +1,9 @@
 /** 社群平台：會員在基本資料可以加哪幾種連結。拖了換順序，點一個可以改名、換圖示、停用。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, upload, useApi } from "@kit/data";
+import { api, put, upload, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, EditSheet, ErrorView, Field, flashText, Img, ListRow, Pill, pickImages, SkeletonRows, SortList, SwitchRow, undoBar } from "@kit/ui";
+import { Button, EditSheet, ErrorView, Field, flashFail, flashText, Img, ListRow, pickImages, Pill, SkeletonRows, SortList, SwitchRow, undoBar } from "@kit/ui";
 import type { Saved } from "@shared/id-api.ts";
 import { act, freshId, idGet } from "../data.ts";
 
@@ -53,7 +53,7 @@ function PlatformSheet({ p, onClose }: { p: Platform | null; onClose: () => void
       else flashText("換好了");
       freshId();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

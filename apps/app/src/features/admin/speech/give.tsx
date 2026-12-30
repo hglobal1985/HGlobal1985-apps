@@ -1,8 +1,8 @@
 /** 從手機選原始影片、只把聲音傳上去：「逐字稿」的一支、「YouTube 聲音」拿不到的那幾支都用這一份。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText } from "@kit/data";
-import { flashText, pickFiles, ProgressBar, SheetRow, Text } from "@kit/ui";
+
+import { flashFail, flashText, pickFiles, ProgressBar, SheetRow, Text } from "@kit/ui";
 
 /** 用到才下載：取出聲音那一段程式不小。 */
 const giveIt = async (...a: Parameters<typeof import("./give-sound").giveSound>): Promise<void> => (await import("./give-sound")).giveSound(...a);
@@ -19,7 +19,7 @@ export function useGive(src: string, onDone: () => void): { sent: number | null;
       flashText("聲音收到了，馬上開始轉");
       onDone();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setSent(null);
     }
     f.forget();

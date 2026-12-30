@@ -46,7 +46,7 @@ export function numbersWork(w: Work, member: string, dist: string, before: Numbe
     w.put(member, "dist_numbers", { dist, pos }, was, b ? { country: b.country, number: b.number, updated_at: w.c.at } : null);
   }
 }
-/** 重算公開代碼要的東西。人名簿的人沒有個人頁，不給代碼；訪客（無安麗會員）用系統配的，以前填的編號留著不用。 */
+/** 重算公開代碼要的東西。人名簿的人沒有個人頁，不給代碼；無安麗會員用系統配的，以前填的編號留著不用。 */
 export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput => ({ first: people.every((x) => x.p.identity === "non_amway") ? null : (numbers[0] ?? null), members: people.filter((x) => x.p.registered === 1).map((x) => x.p.id).sort(), country: people[0]?.p.country ?? "TW", one: people.length > 1 ? people[0]!.dist.code_first : null });
 
 const single = (x: Person): void => {

@@ -1,18 +1,37 @@
 /**
  * 讀不到資料時的畫面。把 useApi 的 fail 交給它，它自己判斷該說什麼：
  *   網站部署中、伺服器忙、會員中心沒回答 → 「網站正在升級中，請3分鐘後再試」
+ *   會員自己可以解決的（資料沒填、沒有權限…）→ 1、2、3 步驟和帶他過去的按鈕
  *   手機沒有網路 → 請檢查網路；其他 → 伺服器說的原因。
  */
 import { View } from "react-native";
 import { OFFLINE_MSG, UPGRADING_HINT, UPGRADING_TITLE } from "../../../shared/src/errors.ts";
 import type { RequestError } from "../data/errors.ts";
 import { useTheme } from "../theme/theme.tsx";
+import { stuckOf } from "./blocked.ts";
 import { Button } from "./button.tsx";
 import { EmptyState } from "./empty-state.tsx";
+import { Steps } from "./steps.tsx";
+import { takeWay } from "./take-way.ts";
 import { Text } from "./text.tsx";
 
 export function ErrorView({ fail, message, onRetry, compact }: { fail?: RequestError | null; message?: string | null; onRetry?: () => void; compact?: boolean }) {
   if (fail?.upgrading) return <UpgradingView onRetry={onRetry} compact={compact} />;
+  const stuck = stuckOf(fail);
+  if (stuck)
+    return (
+      <EmptyState
+        compact={compact}
+        icon="information-circle"
+        title={stuck.title}
+        action={
+          <View style={{ alignSelf: "stretch", gap: 14 }}>
+            <Steps list={stuck.steps} />
+            <Button label={stuck.act.label} onPress={() => takeWay(stuck)} />
+          </View>
+        }
+      />
+    );
   // 已經沒有了的東西，再試幾次都一樣：不放「再試一次」
   const over = fail?.code === "gone";
   const offline = fail?.offline || message === OFFLINE_MSG;

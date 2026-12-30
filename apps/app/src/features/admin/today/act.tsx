@@ -1,7 +1,7 @@
 /** 按下去：畫面先拿掉那一件再送出，失敗就放回來。要先說一句話的（例如不通過的原因）先打開小面板。同一種很多件可以勾好一起按。 */
 import { useState, type ReactNode } from "react";
 import { api, errorText, mutate, refresh } from "@kit/data";
-import { BottomSheet, Button, Field, flashText, undoBar, useSheetDismiss, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, Field, flashFail, flashText, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { TodayPage as Whole } from "@shared/admin.ts";
 import type { TodoButton } from "@shared/talk.ts";
 import { callsOf, without, type Task } from "./model.ts";
@@ -53,7 +53,7 @@ async function send(from: string, list: Press, extra?: Record<string, string>): 
 /** from＝畫面上這一疊是哪一支查詢來的：管理中心的「今天」，或 AI助理(報名與審核) 的「要你處理的事」（/todos）。 */
 export function useAct(from = TODAY): { press: (t: What, b: TodoButton) => void; pressAll: (list: Press) => void; sheet: ReactNode } {
   const [ask, setAsk] = useState<Press | null>(null);
-  const pressAll = (list: Press) => (list[0]?.b.ask ? setAsk(list) : void send(from, list).catch((e) => flashText(errorText(e), "bad")));
+  const pressAll = (list: Press) => (list[0]?.b.ask ? setAsk(list) : void send(from, list).catch(flashFail));
   return { press: (t, b) => pressAll([{ t, b }]), pressAll, sheet: ask ? <Ask from={from} list={ask} onClose={() => setAsk(null)} /> : null };
 }
 function Ask({ from, list, onClose }: { from: string; list: Press; onClose: () => void }) {
@@ -68,6 +68,6 @@ function Ask({ from, list, onClose }: { from: string; list: Press; onClose: () =
 function Send({ from, list, words }: { from: string; list: Press; words: string }) {
   const close = useSheetDismiss();
   const { b } = list[0]!;
-  const go = () => close(() => void send(from, list, { [b.ask!.field]: words.trim() }).catch((e) => flashText(errorText(e), "bad")));
+  const go = () => close(() => void send(from, list, { [b.ask!.field]: words.trim() }).catch(flashFail));
   return <Button fullWidth label={list.length > 1 ? `${b.label} ${list.length} 件` : b.label} onPress={go} />;
 }

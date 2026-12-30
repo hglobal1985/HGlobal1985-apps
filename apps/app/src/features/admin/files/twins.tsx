@@ -1,10 +1,10 @@
 /** 可能重複的檔案：一組一張卡。只提醒，不會自動刪；看過不是重複的按一下，以後就不列。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, flashText, IconButton, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, flashFail, IconButton, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT, type DepotFile, type DepotTwins } from "@shared/depot.ts";
 import { agoText } from "@shared/time.ts";
 import { DEPOT_API, factsOf, pathOf, times, TOUCHED, whereOf } from "./part.ts";
@@ -17,7 +17,7 @@ export async function act(path: string, body: Record<string, unknown>): Promise<
     const { undo } = await api<{ undo: UndoInfo | null }>("POST", path, body);
     if (undo) undoBar(undo, again);
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   again();
 }

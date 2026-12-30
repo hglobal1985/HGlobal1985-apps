@@ -1,8 +1,8 @@
 /** 問 AI › 回答方式：AI 讀哪些課、答案重複使用、用哪一個 AI。按了馬上生效。 */
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Chips, flashText, FormBlock, Icon, Press, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Chips, flashFail, FormBlock, Icon, Press, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { ASK_BY, ASK_CHARS, askUsd, USD_TWD } from "@shared/ai-models.ts";
 import type { AiView } from "@shared/ai.ts";
 import { Cols } from "../setting/cols.tsx";
@@ -60,7 +60,7 @@ export function useAi() {
       undoBar(undo, () => refresh(AI_AT));
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       void refresh(AI_AT);
       return false;
     }

@@ -30,10 +30,3 @@ export const depotProbe = (f: DepotFile): Probe => ({ media: null, file: depotDo
 
 /** 認出來的東西 → 一筆教材。 */
 export const lessonOf = (f: Probe): LessonDoc => blankLesson(studioId("l"), { title: f.title.trim().slice(0, LIMITS.title), media: f.media?.id ?? null, minutes: f.minutes, on: f.on, people: f.people, files: f.file ? [f.file] : [] });
-/** 換掉這一筆的影片或檔案：標題、日期、分享人自己填過的留著，起訖和封面秒數從頭來。 */
-export function swapInto(l: LessonDoc, f: Probe): Partial<LessonDoc> {
-  return {
-    media: f.media?.id ?? null, start: null, end: null, thumbSec: null, minutes: f.minutes, files: [...(f.file ? [f.file] : []), ...l.files.filter((x) => !x.main)],
-    ...(l.title.trim() ? {} : { title: f.title.slice(0, LIMITS.title) }), ...(l.on ? {} : { on: f.on }), ...(l.people.length ? {} : { people: f.people }),
-  };
-}

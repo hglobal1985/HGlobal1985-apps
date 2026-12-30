@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Check, SegmentTabs, Stepper, Text } from "@kit/ui";
 import { reelItems, reelPlan } from "@shared/audience.ts";
-import { KIND_LABEL } from "@shared/member.ts";
+import { WATCH_LABEL } from "@shared/member.ts";
 import { giveWay, maxOf, setWant, TOPIC_STEPS, type TopicWant } from "@shared/topics.ts";
 import type { Part } from "./part.ts";
 
@@ -18,7 +18,7 @@ export default function StepSheet({ book, doc, kind, edit, id, onClose }: Part &
   const put = (w: TopicWant | null) => edit((d) => ({ ...d, topics: setWant(d.topics, kind, id, w) }));
   const fixed = !!want && "n" in want && want.n > 0;
   return (
-    <BottomSheet title={row.group.name} subtitle={`給「${KIND_LABEL[kind]}」看的短影音`} closeLabel="好" onClose={onClose}>
+    <BottomSheet title={row.group.name} subtitle={`給「${WATCH_LABEL[kind]}」看的短影音`} closeLabel="好" onClose={onClose}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14), backgroundColor: c.surfaceMuted, borderRadius: 18, padding: sp(14) }}>
         <View style={{ width: sz(22), height: sz(22), borderRadius: 7, backgroundColor: row.group.color }} />
         <View style={{ flex: 1 }}>

@@ -1,7 +1,7 @@
 /** 把一門課已經開通的學員，加進同系列的其他課：選從哪一門、加到哪幾門 → 先看各加幾位 → 加入。 */
 import { useState } from "react";
-import { api, errorText, refresh } from "@kit/data";
-import { BottomSheet, Button, Check, flashText, FormBlock, Select, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { BottomSheet, Button, Check, flashFail, flashText, FormBlock, Select, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { RosterPlan, SeriesEdit } from "@shared/studio-api.ts";
 
 type Props = { data: SeriesEdit; path: string; onClose: () => void };
@@ -35,7 +35,7 @@ function Body({ data, path }: Props) {
         return close(() => (r.undo ? undoBar(r.undo, fresh) : flashText("他們本來就都在裡面了")));
       }
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

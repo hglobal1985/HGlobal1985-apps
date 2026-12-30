@@ -1,11 +1,11 @@
 /** 主人按「編輯」以後：名稱、副標題點進去就能改（離開那一格自動存），換封面、成效、網址，內容可以拖順序。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { Cover } from "@kit/content";
 import { leavePage, useUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EditSheet, EmptyState, Field, flashText, Menu, SortList, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
+import { Button, Card, EditSheet, EmptyState, Field, flashFail, Menu, SortList, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import { LIST_NOTE_MAX, LIST_SUB_MAX, LIST_TITLE_MAX, type ListItem, type ListPage, listSlug, type MyLists } from "@shared/walk/list.ts";
 import { TILE_LABEL } from "@shared/walk/tile.ts";
@@ -23,7 +23,7 @@ export default function Edit({ page: { list, set, showCard, items }, url }: { pa
     await freshLists();
     undoBar(r.undo, freshLists);
   };
-  const say = (e: unknown) => flashText(errorText(e), "bad");
+  const say = flashFail;
   const sort = (next: ListItem[]) => void mutate<ListPage>(url, (d) => ({ ...d, items: next }), () => api("PUT", `${url}/items/order`, { ids: next.map((x) => x.id) })).catch(say);
   const drop = (x: ListItem) =>
     void mutate<ListPage, { undo: UndoInfo | null }>(url, (d) => ({ ...d, items: d.items.filter((y) => y.id !== x.id) }), () => api("PUT", `${url}/items`, { kind: x.kind, id: x.ref, put: false }))
@@ -68,7 +68,7 @@ export default function Edit({ page: { list, set, showCard, items }, url }: { pa
           )}
         />
       ) : (
-        <EmptyState compact icon="ph-bookmark-simple-bold" title="這份清單還是空的" body="在課程、教材、系列、中心或食譜按「收藏」，就能放進來。" />
+        <EmptyState compact icon="ph-bookmark-simple" title="這份清單還是空的" body="在課程、教材、系列、中心或食譜按「收藏」，就能放進來。" />
       )}
       {open === "cover" && set ? <CoverSheet id={list.id} title={list.title} set={set} now={list.cover} onClose={() => setOpen(null)} /> : null}
       {open === "stats" ? <StatsSheet id={list.id} title={list.title} onClose={() => setOpen(null)} /> : null}
@@ -119,7 +119,7 @@ function Auto({ label, value, max, hint, need, save }: { label: string; value: s
       await save(next);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     } finally {
       setBusy(false);
@@ -143,7 +143,7 @@ function LinkSheet({ url, slug, id, code, put, onClose }: { url: string; slug: s
       void freshLists();
       undoBar(r.undo, freshLists);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

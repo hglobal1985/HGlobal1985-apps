@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, kindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type WatchKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, watchKindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -172,7 +172,7 @@ export class CourseGate {
     return this.honest(gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience));
   }
   /** 這門課開給誰：哪幾種身分，和寫成一句話的「誰可以看」。 */
-  openTo(c: Course): { kinds: MemberKind[]; who: string } {
+  openTo(c: Course): { kinds: WatchKind[]; who: string } {
     return { kinds: kindsOf(this.shape(c), null, this.audience), who: openText(this.shape(c), this.audience) };
   }
   /** 附件給誰下載。c 是 null＝不屬於任何課程的檔案（檔案下載專區、中心的附件），照全站預設。 */
@@ -191,7 +191,7 @@ export class CourseGate {
   }
   /** 可不可以出現在他的短影音（試看不看獎銜和報名，只看身分）。 */
   reel(l: Lesson): boolean {
-    return reelAllows(kindOf(this.viewer), this.shape(l.course), this.lessonShape(l), this.audience);
+    return reelAllows(watchKindOf(this.viewer), this.shape(l.course), this.lessonShape(l), this.audience);
   }
   /** 他看得到的課程，照順序。 */
   visible(list: readonly Course[]): Course[] {

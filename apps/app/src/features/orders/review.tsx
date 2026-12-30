@@ -1,10 +1,10 @@
 /** 要我審核的報名：一筆一筆按，或勾好幾筆一起按。審過的在另一個分頁。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
+import { api, refresh, useMore, withQuery } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashText, Icon, PersonRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashFail, Icon, PersonRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { agoText, whenText } from "@shared/time.ts";
 import { type ReviewPage, type ReviewRow, viaLabel } from "@shared/walk/order.ts";
 import { BackSheet } from "./back-sheet.tsx";
@@ -19,7 +19,7 @@ export async function pass(ids: string[]): Promise<void> {
     await fresh();
     undoBar(undo, fresh);
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     await fresh();
   }
 }

@@ -1,9 +1,9 @@
 /** 沒有人在用的照片、檔案，和回收桶。丟進回收桶 30 天內都救得回來；在回收桶裡才能永久刪除。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useMore } from "@kit/data";
+import { api, refresh, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, confirmDanger, EmptyState, ErrorView, flashText, Icon, IconButton, Img, Lightbox, Press, saveFile, SegmentTabs, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, confirmDanger, EmptyState, ErrorView, flashFail, flashText, Icon, IconButton, Img, Lightbox, Press, saveFile, SegmentTabs, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { LooseDone, LooseItem, LooseKind, LoosePage } from "@shared/covers.ts";
 import { sizeText } from "@shared/text.ts";
 import { agoText, dayDiff, twDay } from "@shared/time.ts";
@@ -38,7 +38,7 @@ export default function Loose() {
     try {
       await job();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
     void refresh(PATH, "/admin/storage");

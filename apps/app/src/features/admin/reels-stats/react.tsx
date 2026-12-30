@@ -10,7 +10,7 @@ import { ENOUGH } from "./part.ts";
 
 type By = "full" | "skip";
 const BY = [{ key: "full" as const, label: "看完一整段" }, { key: "skip" as const, label: "3 秒內滑走" }];
-/** 顏色和「三種身分看得到什麼」設的一樣。 */
+/** 顏色和「四種身分看得到什麼」設的一樣。 */
 const dot = (color: string, size: number) => <View style={{ width: size, height: size, borderRadius: size / 3, backgroundColor: color }} />;
 const sorted = (list: readonly StatBar[], by: By) => [...list].sort((a, b) => b[by] - a[by] || b.n.shows - a.n.shows);
 export function Topics({ p }: { p: ReelStatsPage }) {

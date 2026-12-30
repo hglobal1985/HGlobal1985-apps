@@ -1,7 +1,7 @@
 /** 詞庫整批貼上：一行一個，「正確寫法=錯字1、錯字2」。已經有的把錯字併進去，不會重複。 */
 import { useState } from "react";
-import { api, errorText } from "@kit/data";
-import { BottomSheet, Button, Field, flashText, Select, SwitchRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { api } from "@kit/data";
+import { BottomSheet, Button, Field, flashFail, flashText, Select, SwitchRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { WordKind } from "@shared/speech.ts";
 import { KIND_OPTIONS } from "./word-sheet.tsx";
 
@@ -28,7 +28,7 @@ function Body({ onDone }: { onDone: () => void }) {
       if (r.skipped.length) flashText(`只有一個字的沒有收：${r.skipped.slice(0, 5).join("、")}`, "plain");
       undoBar(r.undo, onDone);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

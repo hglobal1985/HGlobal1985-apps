@@ -1,7 +1,7 @@
-/** AI 挑封面：後台「AI 挑封面」那一頁，和編輯教材時的「AI 挑的五張」。 */
+/** 後台「AI 挑封面」：總覽（每一支影片 AI 挑的幾張、手動指定、改回自動）、做到哪裡、重挑。 */
 import {
-  type CandView, type CoverAiBoard, type CoverAll, type CoverCand, type CoverPick, type LessonPicks, type PickState,
-  COVER_AI_OFF, aiModel, claudeMicro, isClaude, sayError,
+  type CandView, type CoverAiBoard, type CoverAll, type CoverCand, type CoverList, type CoverPick, type CoverShow, type PickState,
+  COVER_AI_OFF, COVER_SHOWS, aiModel, claudeMicro, isClaude, norm, sayError,
 } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -13,9 +13,10 @@ import { type Routes, del, get, post } from "../../kernel/router.ts";
 import { pubUrl } from "../catalog/cards.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { SHUT_NAME, shutSql } from "../locker/see.ts";
-import { type PickRow, basisOf, candsOf, lookerOf, nameOf, pickedToday, putWait, rowOf, seenRows, shotOf, sortOut, putCand, ytRest } from "./pick.ts";
+import { type PickRow, basisOf, candsOf, isVideo, lookerOf, nameOf, pickedToday, putWait, seenRows, shotOf, sortOut, putCand, wants, ytRest } from "./pick.ts";
 
-const PAGE = 30;
+/** 總覽一次給幾支：一支有五張圖，太多手機會慢。 */
+const PAGE = 24;
 const view = (x: CoverCand): CandView => ({ sec: x.sec, score: Math.round(x.score), why: x.why ?? "", pic: pubUrl(x.key, 0) });
 const stateOf = (r: Pick<PickRow, "status"> | null | undefined): PickState => (r ? (r.status as PickState) : "none");
 
@@ -24,26 +25,54 @@ function costOf(model: string, look: number): number {
   const one = { input: 1100, output: 120 };
   return isClaude(model) ? (claudeMicro(model, one.input, one.output) * look) / 1e6 : 0;
 }
-async function names(b: Base, cat: Catalog, list: readonly PickRow[]): Promise<CoverPick[]> {
-  const hashes = list.filter((r) => r.target.startsWith("blob:")).map((r) => r.target.slice(5));
+/** 總覽的一列還沒帶圖以前：哪一支、標題、屬於哪一種。 */
+type Line = Omit<CoverPick, "items"> & { show: CoverShow; order: string };
+/** 每一支影片一列（同一段影片放在好幾張卡只算一支），雲端檔案有挑過的也在。最近挑好的在前，還沒挑的照加進來的時間。 */
+async function lines(b: Base): Promise<Line[]> {
+  const [cat, seen] = await Promise.all([b.catalog(), rows<Omit<PickRow, "picks_json" | "basis">>(b.db, "SELECT target, status, chosen, manual, tries, note, at FROM cover_picks")]);
+  const by = new Map(seen.map((r) => [r.target, r]));
+  const out: Line[] = [];
+  for (const all of cat.plays.values()) {
+    const list = all.filter((l) => isVideo(l) && l.course.status !== "archived");
+    if (!list.length) continue;
+    const r = list.map((l) => by.get(nameOf(l))).find((x) => x);
+    const l = list.find((x) => r?.target === nameOf(x)) ?? list[0]!;
+    const free = list.some(wants);
+    const state = stateOf(r);
+    const own = free ? null : { pic: l.cover ? pubUrl(l.cover, l.ver) : l.still ? pubUrl(l.still, l.ver) : null };
+    const card = l.course;
+    out.push({
+      target: r?.target ?? nameOf(l), title: l.title || card.title, sub: card.title, path: l.no ? `${card.path}?${l.no}` : card.path, edit: `/studio/${card.id}?lesson=${l.id}`,
+      state, note: sayError(r?.note ?? ""), at: r?.at ?? "", chosen: r?.chosen ?? 0, manual: !!r?.manual, own,
+      show: own || r?.manual ? "mine" : state === "done" ? "ai" : state === "fail" ? "fail" : "none", order: state === "done" ? r!.at : "",
+    });
+  }
+  const files = seen.filter((r) => r.target.startsWith("blob:"));
   // 同一份內容只要有一個不是私密的，就照那一個寫（排在後面，蓋過前面的）。
-  const found = hashes.length ? await rows<{ hash: string; name: string; shut: number }>(b.db, `SELECT f.hash, f.name, ${shutSql("f")} AS shut FROM locker_files f WHERE f.hash IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL ORDER BY shut DESC`, JSON.stringify(hashes)) : [];
-  const files = new Map(found.map((f) => [f.hash, f]));
-  return list.flatMap((r): CoverPick[] => {
-    const l = r.target.startsWith("lesson:") ? cat.lessons.get(r.target.slice(7)) : null;
-    const card = l?.course;
-    const f = files.get(r.target.slice(5));
-    const title = l ? l.title : f?.shut ? SHUT_NAME : f?.name;
-    if (title === undefined) return [];
-    return [{ target: r.target, title, sub: card ? card.title : "雲端檔案", path: card ? (l!.no ? `${card.path}?${l!.no}` : card.path) : null, state: stateOf(r), note: sayError(r.note), at: r.at, chosen: r.chosen, manual: !!r.manual, items: !l && f?.shut ? [] : candsOf(r).map(view) }];
-  });
+  const found = files.length ? await rows<{ hash: string; name: string; shut: number }>(b.db, `SELECT f.hash, f.name, ${shutSql("f")} AS shut FROM locker_files f WHERE f.hash IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL ORDER BY shut DESC`, JSON.stringify(files.map((r) => r.target.slice(5)))) : [];
+  const named = new Map(found.map((f) => [f.hash, f]));
+  for (const r of files) {
+    const f = named.get(r.target.slice(5));
+    if (f) out.push({ target: r.target, title: f.shut ? SHUT_NAME : f.name, sub: "雲端檔案", path: null, edit: null, state: stateOf(r), note: sayError(r.note), at: r.at, chosen: r.chosen, manual: !!r.manual, own: null, show: "files", order: r.at });
+  }
+  return out.sort((x, y) => y.order.localeCompare(x.order));
+}
+/** GET /admin/cover-ai/list?show=&q=&after= */
+async function list(c: Ctx): Promise<CoverList> {
+  const show = COVER_SHOWS.find((x) => x.key === c.q("show"))?.key ?? "all";
+  const word = norm(c.q("q") ?? "");
+  const found = (await lines(c)).filter((x) => !word || norm(`${x.title} ${x.sub}`).includes(word));
+  const n = Object.fromEntries(COVER_SHOWS.map(({ key }) => [key, key === "all" ? found.length : found.filter((x) => x.show === key).length])) as Record<CoverShow, number>;
+  const mine = show === "all" ? found : found.filter((x) => x.show === show);
+  const from = c.qn("after", 0, 0, 100_000);
+  const page = mine.slice(from, from + PAGE);
+  const cands = new Map((await rows<Pick<PickRow, "target" | "picks_json">>(c.db, "SELECT target, picks_json FROM cover_picks WHERE target IN (SELECT value FROM json_each(?))", JSON.stringify(page.map((x) => x.target)))).map((r) => [r.target, r]));
+  // 私密的雲端檔案：連候選圖都不給看。
+  return { items: page.map(({ show: _s, order: _o, ...x }) => ({ ...x, items: x.title === SHUT_NAME ? [] : candsOf(cands.get(x.target)).map(view) })), next: from + PAGE < mine.length ? String(from + PAGE) : null, n };
 }
 /** GET /admin/cover-ai */
 async function board(c: Ctx): Promise<CoverAiBoard> {
-  const [cat, seen, set, by, today, recent] = await Promise.all([
-    c.catalog(), seenRows(c), c.settings("coverAi"), lookerOf(c), pickedToday(c),
-    rows<PickRow>(c.db, "SELECT * FROM (SELECT * FROM cover_picks WHERE status = 'done' ORDER BY at DESC LIMIT ?1) UNION ALL SELECT * FROM (SELECT * FROM cover_picks WHERE status = 'fail' ORDER BY at DESC LIMIT ?1)", PAGE),
-  ]);
+  const [cat, seen, set, by, today] = await Promise.all([c.catalog(), seenRows(c), c.settings("coverAi"), lookerOf(c), pickedToday(c)]);
   const { groups, auto, rest } = sortOut(c, cat, seen);
   const at = new Map(seen.map((r) => [r.target, r.status]));
   const n = (list: readonly (string | undefined)[], s: string) => list.filter((x) => x === s).length;
@@ -53,7 +82,6 @@ async function board(c: Ctx): Promise<CoverAiBoard> {
     lessons: { all: groups.length, done: n(mine, "done"), wait: n(mine, "wait"), fail: n(mine, "fail"), next: set.on && set.lessons ? auto.length : 0, rest: rest.length },
     files: { done: n(files, "done"), wait: n(files, "wait"), fail: n(files, "fail") },
     today, restUntil: await ytRest(c, cat), by: aiModel(by)?.name ?? by, usd: costOf(by, set.look),
-    recent: await names(c, cat, recent.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PAGE)),
   };
 }
 async function mustOn(c: Ctx) {
@@ -92,17 +120,23 @@ async function stop(c: Ctx): Promise<{ n: number }> {
   ]);
   return { n };
 }
-/** POST /admin/cover-ai/use { target, at }：換成第幾張，之後不再自動換。 */
-async function use(c: Ctx): Promise<{ ok: true }> {
-  const { target, at } = await c.body<{ target?: string; at?: number }>();
-  const r = (await row<PickRow>(c.db, "SELECT * FROM cover_picks WHERE target = ?", String(target ?? ""))) ?? notFound("這支影片");
-  const cand = candsOf(r)[Number(at)] ?? notFound("這一張");
+/** 把第幾張換上去。manual＝人指定的，之後不再自動換。 */
+async function puton(c: Ctx, target: string, at: number, manual: boolean): Promise<{ ok: true }> {
+  const r = (await row<PickRow>(c.db, "SELECT * FROM cover_picks WHERE target = ?", target)) ?? notFound("這支影片");
+  const cand = candsOf(r)[at] ?? notFound("這一張");
   const x = (await shotOf(c, await c.catalog(), r.target)) ?? notFound("這支影片");
   if (x.group && !x.group.lessons.length) return fail(409, "own", "這支影片已經自己選了封面，要換請到編輯課程");
   if (!(await putCand(c, x, cand))) return fail(404, "gone", "這一張圖已經不在了，請再挑一次");
-  await run(c.db, "UPDATE cover_picks SET chosen = ?, manual = 1 WHERE target = ?", Number(at), r.target);
+  await run(c.db, "UPDATE cover_picks SET chosen = ?, manual = ? WHERE target = ?", at, manual ? 1 : 0, r.target);
   return { ok: true };
 }
+/** POST /admin/cover-ai/use { target, at }：手動指定第幾張。 */
+async function use(c: Ctx): Promise<{ ok: true }> {
+  const { target, at } = await c.body<{ target?: string; at?: number }>();
+  return puton(c, String(target ?? ""), Number(at), true);
+}
+/** POST /admin/cover-ai/auto { target }：不指定了，換回 AI 覺得最好的那一張；之後影片有變又會自動重挑。 */
+const auto = async (c: Ctx): Promise<{ ok: true }> => puton(c, String((await c.body<{ target?: string }>()).target ?? ""), 0, false);
 /** 再挑這一支。 */
 async function again(c: Ctx, target: string): Promise<{ ok: true }> {
   await mustOn(c);
@@ -113,6 +147,7 @@ async function again(c: Ctx, target: string): Promise<{ ok: true }> {
 }
 export const pickRoutes: Routes = [
   get("/admin/cover-ai", "page:cover-ai", board),
+  get("/admin/cover-ai/list", "page:cover-ai", list),
   post("/admin/cover-ai/run", "page:cover-ai", async (c) => {
     await mustOn(c);
     if (!(await row(c.db, "SELECT 1 x FROM cover_picks WHERE status = 'wait' LIMIT 1"))) return fail(409, "none", "沒有在排隊的");
@@ -122,19 +157,6 @@ export const pickRoutes: Routes = [
   post("/admin/cover-ai/all", "page:cover-ai", all),
   del("/admin/cover-ai/wait", "page:cover-ai", stop),
   post("/admin/cover-ai/use", "page:cover-ai", use),
+  post("/admin/cover-ai/auto", "page:cover-ai", auto),
   post("/admin/cover-ai/again", "page:cover-ai", async (c) => again(c, String((await c.body<{ target?: string }>()).target ?? ""))),
 ];
-
-// ───────────── 編輯教材 ─────────────
-/** 這支影片 AI 挑了哪幾張（誰可以看由 studio 檢查）。 */
-export async function lessonPicks(c: Ctx, l: Lesson): Promise<LessonPicks> {
-  const [r, set, cat] = await Promise.all([rowOf(c, await c.catalog(), l), c.settings("coverAi"), c.catalog()]);
-  const x = await shotOf(c, cat, nameOf(l));
-  return { state: stateOf(r), items: x ? candsOf(r).map(view) : [], note: sayError(r?.note ?? ""), ...(set.on ? {} : { off: "AI 挑封面目前關著" }) };
-}
-export async function pickLesson(c: Ctx, l: Lesson): Promise<LessonPicks> {
-  const cat = await c.catalog();
-  const r = await rowOf(c, cat, l);
-  if (r?.status !== "wait") await again(c, r?.target ?? nameOf(l));
-  return { state: "wait", items: candsOf(r).map(view), note: "" };
-}

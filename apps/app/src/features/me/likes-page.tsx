@@ -1,9 +1,9 @@
 /** 按讚的內容（/me/likes）：影片、短影音、照片、檔案，最近按的在前面；按大拇指收回，可以復原。 */
 import { TileLine } from "@kit/content";
-import { api, errorText, refresh, useMore } from "@kit/data";
+import { api, refresh, useMore } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, EmptyState, ErrorView, flashText, IconButton, List, LoginPrompt, Screen, SkeletonRows, undoBar } from "@kit/ui";
+import { Button, EmptyState, ErrorView, flashFail, IconButton, List, LoginPrompt, Screen, SkeletonRows, undoBar } from "@kit/ui";
 import type { LikedItem } from "@shared/walk/me.ts";
 
 const PATH = "/me/likes";
@@ -13,7 +13,7 @@ export default function LikesPage() {
   const { items, first, more, fail, reload } = useMore<LikedItem>(viewer ? PATH : null);
   const set = (x: LikedItem, on: boolean) => api("POST", "/like", { ...x.like, on }).then(() => refresh(PATH));
   const drop = (x: LikedItem) =>
-    set(x, false).then(() => undoBar("已經收回讚", () => set(x, true)), (e: unknown) => flashText(errorText(e), "bad"));
+    set(x, false).then(() => undoBar("已經收回讚", () => set(x, true)), flashFail);
   return (
     <Screen title="按讚的內容" up="/me" onRefresh={reload}>
       {state === "guest" ? (

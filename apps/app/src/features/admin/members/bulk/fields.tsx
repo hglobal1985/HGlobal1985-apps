@@ -9,7 +9,7 @@ import { WhoCards } from "../../../account/join/who.tsx";
 import { bulkFields, canClear, type Draft, nameOf, offWhy, type Row, valuesOf, WHO, whoOf } from "./plan.ts";
 
 export type Trouble = ({ text: string } & IdProblem) | null;
-type Props = { form: FormView; d: Draft; onChange: (next: Draft) => void; can: (keys: readonly string[]) => boolean; /** 總部才能把人改成「訪客（無安麗會員）」。 */ hq: boolean; bad: Trouble };
+type Props = { form: FormView; d: Draft; onChange: (next: Draft) => void; can: (keys: readonly string[]) => boolean; /** 總部才能把人改成「無安麗會員」。 */ hq: boolean; bad: Trouble };
 
 export function Fields({ form, d, onChange, can, hq, bad }: Props) {
   const { main, more } = bulkFields(form, can);

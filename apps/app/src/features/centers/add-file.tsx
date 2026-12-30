@@ -1,9 +1,9 @@
 /** 中心頁「附件」的＋：選檔案（可以很多個）或貼網址，直接放在這個中心，不用開課。按了就放上去，五秒內可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, flashText, pickFiles, SheetRow, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, flashFail, flashText, pickFiles, SheetRow, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { CenterFileScope } from "@shared/gate.ts";
 import { httpsUrl, kindOfFile, linksIn } from "@shared/links.ts";
 import { sendFile } from "../files/send.ts";
@@ -32,7 +32,7 @@ function Body({ url }: { url: string }) {
       void fresh();
       close(() => undoBar(undo, fresh));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(null);
     }
   };

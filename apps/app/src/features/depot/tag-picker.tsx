@@ -1,10 +1,10 @@
 /** 挑標籤：已經選的一顆一顆列出來（點一下拿掉），打字找，找不到的可以新增或申請。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Field, flashText, Icon, LoadingRow, Press, Text } from "@kit/ui";
+import { Button, Field, flashFail, flashText, Icon, LoadingRow, Press, Text } from "@kit/ui";
 import type { DepotTag } from "@shared/depot.ts";
 import { isSuper } from "@shared/member.ts";
 import { KIND_WORD } from "../admin/files/part.ts";
@@ -47,7 +47,7 @@ export function TagPicker({ value, onChange, fixed = [], hints, file }: Props) {
       setText("");
       flashText(r.state === "waiting" ? `「${name}」已經有人申請了，等管理員通過` : `已送出申請，通過以後${file ? "會自動貼上" : "會通知你"}`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const pill = (t: DepotTag, on: boolean, stuck = false) => (

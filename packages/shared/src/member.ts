@@ -3,10 +3,19 @@
  * 電話、生日、信箱不在這裡；那些只有會員中心拿得到，App 用完就丟。
  */
 
-/** 三種身分。訪客、還沒通過中心審核的、其他團隊的事業經營者，都算「訪客（無安麗會員）」這一組。 */
+/** 會員的三種身分。沒有安麗會員的、還沒通過中心審核的、其他團隊的事業經營者，都算「無安麗會員」這一組。 */
 export const KINDS = ["partner", "consumer", "outsider"] as const;
 export type MemberKind = (typeof KINDS)[number];
-export const KIND_LABEL: Record<MemberKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "訪客（無安麗會員）" };
+export const KIND_LABEL: Record<MemberKind, string> = { partner: "安麗事業經營者", consumer: "安麗會員消費者", outsider: "無安麗會員" };
+/**
+ * 「誰能看」分四種（杜杜龍 2026-12-30）：會員的三種，加上還沒登入的人。
+ * 只有「看得到什麼」用這四種；名片、審核、群發的對象是會員，照舊三種。
+ */
+export const WATCH_KINDS = [...KINDS, "guest"] as const;
+export type WatchKind = (typeof WATCH_KINDS)[number];
+export const WATCH_LABEL: Record<WatchKind, string> = { ...KIND_LABEL, guest: "公開免登入" };
+/** 這個人看東西時算哪一種；null＝還沒登入。 */
+export const watchKindOf = (v: Pick<Card, "kind"> | null | undefined): WatchKind => v?.kind ?? "guest";
 
 /** 職務：原本的八種（2026-12-25 決定不變），加上「主編」（杜杜龍 2026-12-28；12-29 改名，原本叫總編輯）。 */
 export const ROLE_CODES = ["super_admin", "secretary", "reviewer", "president", "chief", "course", "sound", "ticket", "activity"] as const;
@@ -158,5 +167,3 @@ export function grantable(v: (Has & Pick<Card, "center">) | null | undefined): G
   const top: readonly RoleCode[] = mine.has("president") ? ["president"] : mine.has("chief") ? ["president", "chief"] : [];
   return top.length ? { roles: CENTER_ROLES.filter((r) => !top.includes(r)), units: [unit!] } : { roles: [], units: [] };
 }
-/** 身分：還沒登入的人（null）一律算「訪客（無安麗會員）」。 */
-export const kindOf = (v: Pick<Card, "kind"> | null | undefined): MemberKind => v?.kind ?? "outsider";

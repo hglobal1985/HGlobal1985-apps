@@ -14,7 +14,7 @@ export type Book = {
   units: Map<string, UnitRow>;
   names: Map<string, string>;
   ranks: Map<string, RankRow>;
-  /** 開關「會員消費者要先審核」。 */
+  /** 開關「安麗會員消費者要先審核」。 */
   consumerReview: boolean;
 };
 

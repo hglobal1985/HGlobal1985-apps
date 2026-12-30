@@ -1,8 +1,8 @@
 /** 一個系列：名稱、封面、清單長相、主辦單位、網址（按「發布」才生效）；裡面的卡排順序、整個系列一次套用、帶報名名單。 */
 import { useMemo, useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
-import { Button, ErrorView, Field, flashText, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
+import { Button, ErrorView, Field, flashFail, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
 import { ArtField } from "../../studio/art.tsx";
@@ -111,7 +111,7 @@ function Inside({ v, set, data, path }: Part & { path: string }) {
       go("/admin/series", "back");
       undoBar(undo, fresh);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

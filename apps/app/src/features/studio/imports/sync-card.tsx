@@ -1,10 +1,10 @@
 /** 一份設好的匯入：放在哪張卡、多久檢查一次、上次的結果；現在檢查、改設定、拿掉都在這裡。課程設定和管理中心共用。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, confirmDanger, flashText, Icon, type IconName, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Card, confirmDanger, flashFail, flashText, Icon, type IconName, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import { SYNC_KINDS, type SyncBatch, type SyncDone, type SyncOutDone, type SyncRow, syncEvery, typeLabel } from "@shared/imports.ts";
 import { agoText, twStamp } from "@shared/time.ts";
 import { SyncSheet } from "./sync-sheet.tsx";
@@ -36,7 +36,7 @@ export function SyncCard({ x, onChanged, showCourse, onStep }: Props) {
       if (r.undo) undoBar({ ...r.undo, label: `加了 ${r.added} ${kind.unit}` }, done);
       else flashText(r.added ? `加了 ${r.added} ${kind.unit}` : "檢查過了，沒有新的", r.added ? "good" : "plain");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
     done();
@@ -101,7 +101,7 @@ function Batches({ x, onDone }: { x: SyncRow; onDone: () => void }) {
       const r = await api<SyncOutDone>("POST", `/imports/syncs/${x.id}/out`, { at: b.at });
       if (r.undo) undoBar({ ...r.undo, label: `已拿掉 ${r.n} ${unit}` }, onDone);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
     onDone();
@@ -136,7 +136,7 @@ function More({ x, open, onStep, onBack, onDone }: { x: SyncRow; open?: boolean;
       close(() => undoBar(r.undo, onDone));
       onDone();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

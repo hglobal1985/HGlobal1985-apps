@@ -364,6 +364,15 @@ test("影片失效：當天列在「今天」、按略過不再列、又看得�
   assert.equal(await lost(), undefined);
   await me.post(`/undo/${r.body.undo.id}`);
   assert.equal((await lost())!.n, 1);
+  // 看課的人按「通知網站管理員」：馬上問影片網站，超級管理員收到一則；再按一次還是同一則
+  const lesson = w.one<{ id: string }>("SELECT l.id FROM lessons l JOIN media m ON m.id = l.media_id WHERE m.ref = ?", gone!.id).id;
+  for (const who of ["guest", "partner"]) assert.equal((await w.as(who).post(`/lessons/${lesson}/broken`)).status, 200, who);
+  const told = w.all<any>("SELECT member_id, title, body, link, n FROM notices WHERE type = 'video_down'");
+  assert.deepEqual(told.map((x) => [x.member_id, x.n]), [["super", 2]]);
+  assert.match(told[0].title, /^影片播不出來：/);
+  assert.match(told[0].body, /找不到這支影片/);
+  assert.match(told[0].link, /^\/studio\/.+\?lesson=/);
+  assert.equal((await w.as("guest").post("/lessons/nope/broken")).status, 404);
   // 沒問到（對方壞了）不會改；又看得到就消失
   down = 500;
   await cron(w, "imports.lost");

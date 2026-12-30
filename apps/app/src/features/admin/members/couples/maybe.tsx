@@ -1,9 +1,9 @@
 /** 看起來像夫妻的：表揚影片裡名字連在一起的兩位。按「是」就綁在一起；按「不是」「單身」以後不再問。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, refresh, useApi } from "@kit/data";
+import { api, put, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, flashText, Fold, ListRow, SkeletonRows, Text, undoBar } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, ErrorView, flashFail, flashText, Fold, ListRow, SkeletonRows, Text, undoBar } from "@kit/ui";
 import type { Saved } from "@shared/id-api.ts";
 import type { CouplePair, PairPage, PairSide } from "@shared/pairs.ts";
 import { freshId } from "../data.ts";
@@ -19,7 +19,7 @@ export function Maybe() {
     try {
       put(PATH, await api<PairPage>("POST", `${PATH}/back`, { key }));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (
@@ -52,7 +52,7 @@ function Pair({ p, onBack }: { p: CouplePair; onBack: (key: string) => Promise<v
     try {
       await fn();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
   };

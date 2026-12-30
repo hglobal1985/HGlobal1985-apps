@@ -1,9 +1,9 @@
 /** 照一張卡的設定，套用到系列裡的其他卡：挑哪一張、勾哪些設定 → 先看每一張會改什麼 → 套用。之後新增的卡也會自動帶好這些設定。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Check, flashText, FormBlock, Select, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Check, flashFail, flashText, FormBlock, Select, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import { downloadPicks } from "@shared/gate-download.ts";
 import { APPLY_GROUPS, type ApplyPlan, type SeriesEdit } from "@shared/studio-api.ts";
 import { COURSE_LABEL, type CourseFields, sayValue, type StudioCourse } from "@shared/studio.ts";
@@ -50,7 +50,7 @@ function Choose({ src, onSrc, cards, card, keys, onKeys, next }: ChooseProps) {
   const flip = (list: readonly string[], on: boolean) => onKeys(on ? [...new Set([...keys, ...list])] : keys.filter((k) => !list.includes(k)));
   const go = async () => {
     setBusy(true);
-    await next().catch((e) => flashText(errorText(e), "bad"));
+    await next().catch(flashFail);
     setBusy(false);
   };
   return (
@@ -97,7 +97,7 @@ function Plan({ plan, back, send, path }: { plan: ApplyPlan; back: () => void; s
       void fresh();
       close(() => (r.undo ? undoBar(r.undo, fresh) : flashText("本來就都一樣，沒有要改的")));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

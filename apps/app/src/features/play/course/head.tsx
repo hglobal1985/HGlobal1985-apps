@@ -57,7 +57,7 @@ function More({ member, onAdd, onHear }: { member: boolean; onAdd: () => void; o
     <Menu
       items={[
         onHear && { label: "只聽聲音", sub: "可以關掉螢幕", icon: "headset-outline", onPress: onHear },
-        member && { label: "收藏", icon: "ph-bookmark-simple-bold", onPress: onAdd },
+        member && { label: "收藏", icon: "ph-bookmark-simple", onPress: onAdd },
         { label: "播放速度", sub: rate === 1 ? "正常" : `${rate} 倍`, icon: "speedometer-outline", onPress: () => void pick() },
       ]}
     />

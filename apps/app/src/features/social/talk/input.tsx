@@ -2,12 +2,12 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { type TextInputInstance, View } from "react-native";
 import { COMMENT_MAX, GUEST_NAME_MAX, type MarkHint } from "@shared/watch/comments.ts";
-import { errorText, useApi, withQuery } from "@kit/data";
+import { useApi, withQuery } from "@kit/data";
 import { askUnsaved, type Unsaved, useUnsaved } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Avatar, Field, flashText, Icon, IconButton, Press, Spinner, Text } from "@kit/ui";
+import { Avatar, Field, flashFail, flashText, Icon, IconButton, Press, Spinner, Text } from "@kit/ui";
 import { GrowInput } from "@kit/ui/grow-input.tsx";
 import { LeaveGuard } from "./guard.ts";
 import type { TalkAt } from "./use-talk.ts";
@@ -51,7 +51,7 @@ export function TalkInput({ at, first = "", placeholder, autoFocus, onStart, onS
       setText("");
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     } finally {
       setBusy(false);

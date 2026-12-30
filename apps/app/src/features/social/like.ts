@@ -1,10 +1,10 @@
 /** 讚：按了馬上變，送不出去才退回來。訪客也可以按，「我按過了」記在他自己的手機。 */
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { feel } from "@kit/feel";
 import { sessionStore } from "@kit/session";
 import { currentSkin } from "@kit/skin";
 import { createStore, kv } from "@kit/store";
-import { flashText } from "@kit/ui";
+import { flashFail } from "@kit/ui";
 
 export type LikeKind = "play" | "clip" | "comment" | "photo" | "file";
 const KEY = "hg:guest-likes";
@@ -43,6 +43,6 @@ export async function setLike(kind: LikeKind, id: string, on: boolean, paint: (o
   } catch (e) {
     if (guest) mark(`${kind}:${id}`, !on);
     paint(!on);
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }

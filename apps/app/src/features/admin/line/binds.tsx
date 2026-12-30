@@ -1,8 +1,8 @@
 /** 誰綁了官方 LINE：新的在前，打名字找。解除以後他存過的檔案都還在，只是 LINE 傳來的不會再存進去；按錯了五秒內可以復原。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
-import { Avatar, Button, Card, EmptyState, ErrorView, Field, flashText, ListRow, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useMore, withQuery } from "@kit/data";
+import { Avatar, Button, Card, EmptyState, ErrorView, Field, flashFail, ListRow, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { LineBindRow } from "@shared/line.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import { whoText } from "../parts/person-pick.tsx";
@@ -25,7 +25,7 @@ export default function Binds({ total }: { total: number }) {
       await refresh("/admin/line");
       if (undo) undoBar(undo, () => refresh("/admin/line"));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(null);
     }

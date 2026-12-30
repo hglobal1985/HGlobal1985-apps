@@ -1,11 +1,11 @@
 /** 兩個帳號並排：上面是要留下來的，每一項不一樣的選用哪一邊，最後打 ok 合併。兩邊的登入都會留著。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { PROVIDERS } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
-import { Avatar, Button, Card, CheckBox, confirmDanger, ErrorView, flashText, FormBlock, NoNameTag, Press, SkeletonRows, Text } from "@kit/ui";
+import { Avatar, Button, Card, CheckBox, confirmDanger, ErrorView, flashFail, flashText, FormBlock, NoNameTag, Press, SkeletonRows, Text } from "@kit/ui";
 import { type Identity, IDENTITY_LABEL, type MergeField, type MergePerson, type MergePlan, type MergeSide } from "@shared/id-api.ts";
 import { dayText, twDay } from "@shared/time.ts";
 import { act, freshId, idGet } from "../data.ts";
@@ -34,7 +34,7 @@ export function Compare({ a, b }: { a: string; b: string }) {
       freshId();
       go(`/admin/people/${kept.id}`, "replace");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy("");
     }
   };

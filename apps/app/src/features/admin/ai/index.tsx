@@ -1,7 +1,7 @@
 /** AI 中心：現在用哪一種 AI、今天用了多少、每一項工作用哪個模型。按了馬上生效，五秒內可以復原。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
-import { Card, ErrorView, flashText, ListRow, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi } from "@kit/data";
+import { Card, ErrorView, flashFail, ListRow, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { AiView } from "@shared/ai.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Cols } from "../setting/cols.tsx";
@@ -20,7 +20,7 @@ export default function AiCenter() {
       await refresh(AI_AT);
       undoBar(undo, () => refresh(AI_AT));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       void refresh(AI_AT);
     }
     setBusy(false);

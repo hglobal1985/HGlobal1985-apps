@@ -1,11 +1,11 @@
 /** 登入方式：加一種、拿掉一種。至少要留一種，不然以後進不來。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, refresh, useApi } from "@kit/data";
+import { api, put, refresh, useApi } from "@kit/data";
 import { type Provider, startUrl } from "@kit/session/core.ts";
 import { fromHomeIcon, goAway } from "@kit/session/old";
 import { useTheme } from "@kit/theme";
-import { Button, ErrorView, flashText, FormBlock, ListRow, LoginMark, SkeletonRows, undoBar } from "@kit/ui";
+import { Button, ErrorView, flashFail, FormBlock, ListRow, LoginMark, SkeletonRows, undoBar } from "@kit/ui";
 import type { MyLogin } from "@shared/id-api.ts";
 import { agoText } from "@shared/time.ts";
 import { askAgain } from "../../line/auto.ts";
@@ -34,7 +34,7 @@ export function Ways() {
     try {
       await addWay(via);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(null);
     }
   };

@@ -2,10 +2,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { go, pressBack, useUnsaved } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, EditSheet, ErrorView, Field, flashText, lazyPart, pasteText, Screen, SkeletonRows, Text, TopBar, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Chips, EditSheet, ErrorView, Field, flashFail, flashText, lazyPart, pasteText, Screen, SkeletonRows, Text, TopBar, undoBar, type UndoInfo } from "@kit/ui";
 import { videoLink } from "@shared/links.ts";
 import { RECIPE_BODY_MAX, RECIPE_TITLE_MAX, type RecipePage, type RecipesPage, type RecipeState } from "@shared/walk/recipe.ts";
 import { freshRecipes } from "./say.ts";
@@ -46,7 +46,7 @@ function Editor({ d }: { d: RecipePage }) {
       undoBar(r.undo, freshRecipes);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     } finally {
       setBusy(false);

@@ -4,10 +4,10 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, put, useApi } from "@kit/data";
+import { api, mutate, put, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CountPill, ErrorView, flashText, FormBlock, Press, SkeletonRows, Switch, Text } from "@kit/ui";
+import { Button, Card, CountPill, ErrorView, flashFail, flashText, FormBlock, Press, SkeletonRows, Switch, Text } from "@kit/ui";
 import type { WatchItem } from "@shared/talk.ts";
 import { agoText } from "@shared/time.ts";
 import { Lamp } from "../parts/lamp.tsx";
@@ -36,13 +36,13 @@ export default function WatchesPage() {
       put<Got>(AT, { items: r.items });
       flashText(r.told ? `有 ${r.told} 件新的，已經傳通知給你` : "檢查好了，沒有新的狀況");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }
   };
   const flip = (x: WatchItem, on: boolean) =>
-    void mutate<Got>(AT, (old) => ({ items: old.items.map((y) => (y.kind === x.kind ? { ...y, off: !on } : y)) }), () => api("PUT", AT, { kind: x.kind, off: !on })).catch((e) => flashText(errorText(e), "bad"));
+    void mutate<Got>(AT, (old) => ({ items: old.items.map((y) => (y.kind === x.kind ? { ...y, off: !on } : y)) }), () => api("PUT", AT, { kind: x.kind, off: !on })).catch(flashFail);
   const block = (key: WatchItem["group"]) => {
     const g = GROUPS.find((x) => x.key === key)!;
     const mine = list.filter((x) => x.group === key).sort((a, b) => Number(b.n > 0) - Number(a.n > 0));

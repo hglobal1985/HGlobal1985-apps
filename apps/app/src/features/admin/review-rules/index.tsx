@@ -1,9 +1,9 @@
 /** 誰審核報名：這個中心的人由誰審、這位上手的整個團隊由誰審；一組可以好幾位。按了就生效。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useLayout } from "@kit/theme";
-import { Avatar, Button, Card, CardGrid, EmptyState, ErrorView, flashText, IconButton, lazyPart, ListRow, PersonRow, SegmentTabs, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Avatar, Button, Card, CardGrid, EmptyState, ErrorView, flashFail, IconButton, lazyPart, ListRow, PersonRow, SegmentTabs, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { type ReviewRule, type ReviewRuleKind, RULE_LABEL } from "@shared/walk/order.ts";
 import { personOf } from "@/features/orders/say.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -17,7 +17,7 @@ export async function putRule(kind: ReviewRuleKind, target: string, member: stri
     await fresh();
     undoBar(undo, fresh);
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 export default function ReviewRulesPage() {

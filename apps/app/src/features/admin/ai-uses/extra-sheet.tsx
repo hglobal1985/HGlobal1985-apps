@@ -1,9 +1,9 @@
 /** 給某一位：先選人，再選哪一種、每天多幾次。存了馬上生效，五秒內可以復原。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
+import { api, refresh, useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, EditSheet, Field, flashText, SegmentTabs, Stepper, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Chips, EditSheet, Field, flashFail, SegmentTabs, Stepper, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { PersonRow } from "@shared/admin.ts";
 import { AI_USES, type AiExtra, type AiUse, type AiUseRules, type AiUsesView, NO_LIMIT, yearsSince } from "@shared/ai.ts";
 import { twDay } from "@shared/time.ts";
@@ -42,7 +42,7 @@ export default function ExtraSheet({ view, rules, keys, was, onClose }: { view: 
       await send(null);
       onClose();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

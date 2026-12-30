@@ -1,10 +1,10 @@
 /** 一類資料：和現在差多少、差在哪裡、放回去。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, Check, confirmDanger, ErrorLine, flashText, Fold, Icon, ProgressBar, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Card, Check, confirmDanger, ErrorLine, flashFail, flashText, Fold, Icon, ProgressBar, Text, useSheetDismiss } from "@kit/ui";
 import type { BackupPart, RestoreMode } from "@shared/backup.ts";
 import { BACKUPS, num } from "./part.ts";
 import { type DiffSum, useDiff } from "./use-diff.ts";
@@ -99,7 +99,7 @@ function Back({ path, name, part, only, sum }: { path: string; name: string; par
       flashText("開始放回去了，做到哪裡看這一頁");
       close(() => go(BACKUPS));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy("");
     }
   };

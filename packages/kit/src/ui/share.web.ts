@@ -53,4 +53,5 @@ export async function copyText(text: string, said = "已複製", again = true): 
 /** 剛剛在別的地方複製的文字；瀏覽器不給看是 null（請他自己長按貼上）。 */
 export const pasteText = async (): Promise<string | null> => navigator.clipboard?.readText?.().catch(() => null) ?? null;
 const APPLE = /Mac|iPad|iPhone|iPod/.test(navigator.userAgent);
-export const shareIcon = (): IconName => (APPLE ? "share-outline" : "share-social-outline");
+/** 分享的圖示：蘋果的手機、平板、電腦用蘋果自己的（方框加箭頭），其他用三個點。全站都用這一支，不可以在畫面裡直接寫圖示名稱。thin＝聊天室選單那種細線的。 */
+export const shareIcon = (thin?: "thin"): IconName => (APPLE ? "share-outline" : thin ? "hg-share-dots" : "share-social-outline");

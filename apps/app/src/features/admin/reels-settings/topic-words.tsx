@@ -9,7 +9,7 @@ import { REEL_TAB_NAMES, REEL_TOPIC_TABS, type ReelTopicTab } from "@shared/stag
 
 export function TopicWords({ value, set }: { value: ReelRules["topics"]; set: (topics: ReelRules["topics"]) => void }) {
   return (
-    <FormBlock title="每一個分類放哪些影片" hint="影片的品牌、分類、關鍵字、名稱，或課程的名稱裡，有下面任何一個詞就會放進來；一支影片可以同時在好幾類。誰看得到，照「三種身分看得到什麼」。">
+    <FormBlock title="每一個分類放哪些影片" hint="影片的品牌、分類、關鍵字、名稱，或課程的名稱裡，有下面任何一個詞就會放進來；一支影片可以同時在好幾類。誰看得到，照「四種身分看得到什麼」。">
       {REEL_TOPIC_TABS.map((k) => (
         <One key={k} tab={k} words={value[k]} onChange={(words) => set({ ...value, [k]: words })} />
       ))}

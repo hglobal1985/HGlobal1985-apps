@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, flashText, Loading, Press, Icon, ListRow, Screen, SkeletonRows, Text, TopBarButton, shareIcon } from "@kit/ui";
+import { Button, Card, EmptyState, ErrorView, flashFail, Icon, ListRow, Loading, Press, Screen, shareIcon, SkeletonRows, Text, TopBarButton } from "@kit/ui";
 import { MemberOnly } from "@kit/ui";
 import type { LockerMine, LockerOptions } from "@shared/locker.ts";
 import { still } from "@/shell/still.ts";
@@ -76,7 +76,7 @@ function Mine() {
           up="/me"
           reload={again}
           right={<TopBarButton icon={shareIcon()} label="分享我的雲端檔案" onPress={() => setShare(true)} />}
-          foot={<ListRow icon="ph-bookmark-simple-bold" title="我的收藏" subtitle="收藏的課程、教材、檔案，自己排成一份一份" href="/me/lists" />}
+          foot={<ListRow icon="ph-bookmark-simple" title="我的收藏" subtitle="收藏的課程、教材、檔案，自己排成一份一份" href="/me/lists" />}
           top={
             <>
               {d.termsOk ? null : <NewTerms minRank={d.minRank} />}
@@ -169,7 +169,7 @@ function CodeCheck({ code }: { code: string | null }) {
     try {
       await mutate<LockerMine>(MINE, (d) => ({ ...d, codeOk: true }), () => api("PUT", "/locker/settings", { codeOk: true }));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

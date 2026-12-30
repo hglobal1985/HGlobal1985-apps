@@ -1,4 +1,4 @@
-/** 管理中心：今天、三種身分、設定、修改紀錄（負責：3 後台）。 */
+/** 管理中心：今天、四種身分、設定、修改紀錄（負責：3 後台）。 */
 import type { Domain } from "../../kernel/domain.ts";
 import { type Routes, get, post, put } from "../../kernel/router.ts";
 import { audiencePage, saveAudience } from "./audience.ts";

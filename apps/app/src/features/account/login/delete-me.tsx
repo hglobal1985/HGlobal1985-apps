@@ -4,12 +4,12 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { signOut } from "@kit/session";
 import { createStore } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Button, confirmDanger, EmptyState, ErrorLine, flashText, FormBlock, Icon, Loading, Press, Screen, Text } from "@kit/ui";
+import { Button, confirmDanger, EmptyState, ErrorLine, flashFail, FormBlock, Icon, Loading, Press, Screen, Text } from "@kit/ui";
 import { doneText, optionsOf, stayText, type LeaveKind } from "./leave-say.ts";
 
 /** 剛剛刪掉了：什麼時候永久清除（null＝已經清掉了）。登出以後這一頁改成顯示它。 */
@@ -40,7 +40,7 @@ function Ask() {
       const r = await api<{ until?: string | null }>("POST", "/id/me/delete", { ok: "ok", ...(kind === "now" ? { now: true } : {}) });
       deleted.set({ until: r.until ?? null });
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return setBusy(false);
     }
     // 帳號已經沒有了：這台的登入也清掉。清不乾淨沒關係，憑證早就失效了

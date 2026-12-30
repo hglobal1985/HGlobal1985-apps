@@ -20,6 +20,7 @@ import { canFloat, float } from "./float";
 import { bars, spot, wide } from "./look.ts";
 import { Mask } from "./mask.tsx";
 import { clock, player, playing } from "./store.ts";
+import { BadKeys } from "./tell.tsx";
 import { MARK_MS } from "./tube.ts";
 import { isSound, isYt, RATES, type Track } from "./types.ts";
 import { goWide, leaveWide } from "./wide";
@@ -219,11 +220,9 @@ function Broken({ track }: { track: Track }) {
   return (
     <Middle>
       <Text variant="callout" center style={{ color: c.textOnAccent }}>
-        {bad?.text ?? "影片打不開，請再試一次"}
+        {bad?.text ?? "影片打不開"}
       </Text>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        {bad?.why === "embed" && yt ? <Button label="到 YouTube 看" icon="logo-youtube" onPress={() => openOutside(`https://www.youtube.com/watch?v=${yt}`)} /> : <Button label="再試一次" icon="refresh" onPress={player.play} />}
-      </View>
+      <BadKeys>{bad?.why === "embed" && yt ? <Button label="到 YouTube 看" icon="logo-youtube" onPress={() => openOutside(`https://www.youtube.com/watch?v=${yt}`)} /> : null}</BadKeys>
     </Middle>
   );
 }

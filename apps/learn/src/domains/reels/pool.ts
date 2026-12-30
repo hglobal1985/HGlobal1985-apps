@@ -2,7 +2,7 @@
  * 短影音會挑的影片，和它們平常多常出現：全部從記憶體裡的目錄算，不花資料庫。
  * 這裡不管誰看得到（每個人不一樣，挑的時候再用 gate 濾）。
  */
-import { type MemberKind, type MixItem, type ReelTune, type ReelZone, type TopicDoc, type TopicItem, type Viewer, blockedBy, hasRules, isListed, naturalOf, planOf, topicOf, tuneOf } from "../../shared.ts";
+import { type MemberKind, type MixItem, type ReelTune, type ReelZone, type TopicDoc, type TopicItem, type Viewer, type WatchKind, blockedBy, hasRules, isListed, naturalOf, planOf, topicOf, tuneOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { CourseGate, lessonTags, reachOf } from "../catalog/access.ts";
@@ -57,7 +57,7 @@ function build(cat: Catalog, tune: ReelTune): Pool {
 }
 
 /**
- * 平常（沒有身分設定）每 100 支，每一支影片出現幾次。後台「三種身分」頁的格子讀它，真的推薦也讀它，兩邊才會一致。
+ * 平常（沒有身分設定）每 100 支，每一支影片出現幾次。後台「四種身分」頁的格子讀它，真的推薦也讀它，兩邊才會一致。
  * 要模擬很多輪，所以存起來，內容或設定改過才在背後重算。
  */
 export async function usualOf(b: Base): Promise<Record<string, number>> {
@@ -69,7 +69,7 @@ export async function usualOf(b: Base): Promise<Record<string, number>> {
 
 /** 依身分分色：每一色每 100 支幾支、這位可以看到的影片。沒有任何設定＝null（照原本的四大專區輪流）。 */
 export type Shares = { list: MixItem[]; zones: Map<string, number> };
-export async function sharesOf(b: Base, list: readonly Choice[], doc: TopicDoc, kind: MemberKind): Promise<Shares | null> {
+export async function sharesOf(b: Base, list: readonly Choice[], doc: TopicDoc, kind: WatchKind): Promise<Shares | null> {
   if (!hasRules(doc, kind)) return null;
   const [usual, pool] = await Promise.all([usualOf(b), poolOf(b)]);
   const all: TopicItem[] = pool.list.map((x) => ({ id: x.id, tags: x.tags, w: usual[x.id] ?? 0.002 }));

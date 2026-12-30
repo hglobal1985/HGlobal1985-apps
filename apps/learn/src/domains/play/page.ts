@@ -44,7 +44,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
     views: n.views, dates: x.showDates,
     comments: n.comments,
     ...where,
-    solve: at.open ? null : solveShut(c.viewer, at.why, info.kinds),
+    solve: at.open ? null : solveShut(c.viewer, at.why, info.kinds, g.shape(x).minRankName ?? undefined),
     info,
     now: nowOf(x, lessons, n.seen),
     done: x.learn.filter((l) => n.seen.get(l.play)?.my.done).length,

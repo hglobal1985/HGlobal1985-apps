@@ -7,7 +7,7 @@ import { useTheme } from "@kit/theme";
 import { Button, Chips, Field, FormBlock, Text } from "@kit/ui";
 import { VoiceButton } from "@kit/voice";
 import { reelItems, type AudienceDoc } from "@shared/audience.ts";
-import { KIND_LABEL } from "@shared/member.ts";
+import { WATCH_LABEL } from "@shared/member.ts";
 import { applySay, parseSay, type SayAnswer, type SayChange } from "@shared/topic-say.ts";
 import type { Part } from "./part.ts";
 
@@ -59,7 +59,7 @@ export function Say({ book, doc, kind, edit, dirty }: Part & { dirty: boolean })
             <View key={`${x.who}${x.id}`} style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
               <View style={{ width: sz(14), height: sz(14), borderRadius: 5, backgroundColor: x.color }} />
               <Text variant="callout" style={{ flex: 1 }}>
-                {KIND_LABEL[x.who]}「{x.name}」{x.from} 支 → {x.to} 支
+                {WATCH_LABEL[x.who]}「{x.name}」{x.from} 支 → {x.to} 支
               </Text>
             </View>
           ))}

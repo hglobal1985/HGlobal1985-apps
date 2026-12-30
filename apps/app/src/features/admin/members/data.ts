@@ -1,6 +1,6 @@
 /** 後台「人」的頁共用：讀會員中心、做一件事（可以復原）、把讀過的換新。路徑和回答的樣子在 apps/id/README.md。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, undoBar } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, flashText, undoBar } from "@kit/ui";
 import type { Saved } from "@shared/id-api.ts";
 import { idGet } from "../../account/data.ts";
 
@@ -19,7 +19,7 @@ export async function act<T extends object = object>(path: string, body: object,
     freshId();
     return r;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return null;
   }
 }

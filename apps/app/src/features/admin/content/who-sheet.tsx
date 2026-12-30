@@ -1,11 +1,11 @@
-/** 「誰能看」：課程自己的範圍和獎銜；三種身分另外指定給看、不給看（課程、影片、相簿都可以）。 */
+/** 「誰能看」：課程自己的範圍和獎銜；四種身分另外指定給看、不給看（課程、影片、相簿都可以）。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { EditSheet, FormBlock, LoadingRow, SegmentTabs, Select, SwitchRow, Text } from "@kit/ui";
 import { VIEW_SCOPE_LABEL, VIEW_SCOPES, type ViewScope } from "@shared/gate.ts";
 import type { LibDo, LibShow } from "@shared/library.ts";
-import { KIND_LABEL, KINDS, type MemberKind } from "@shared/member.ts";
+import { WATCH_LABEL, WATCH_KINDS, type WatchKind } from "@shared/member.ts";
 import { sayLook, type SheetProps, useLook, useOptions } from "./look.ts";
 
 const SAME = "same";
@@ -22,7 +22,7 @@ export default function WhoSheet({ ids, onDo, onClose }: SheetProps) {
   const [scope, setScope] = useState<ViewScope | typeof SAME>(SAME);
   const [rank, setRank] = useState<string>(SAME);
   const [president, setPresident] = useState(false);
-  const [kinds, setKinds] = useState<Partial<Record<MemberKind, LibShow>>>({});
+  const [kinds, setKinds] = useState<Partial<Record<WatchKind, LibShow>>>({});
   const card = scope !== SAME || rank !== SAME;
   const some = Object.keys(kinds).length > 0;
   const save = () => {
@@ -44,11 +44,11 @@ export default function WhoSheet({ ids, onDo, onClose }: SheetProps) {
             {rank !== SAME && rank !== "none" ? <SwitchRow label="會長不受獎銜限制" value={president} onChange={setPresident} /> : null}
           </FormBlock>
           {look.owner ? (
-            <FormBlock title="三種身分" hint="只改勾起來的這幾個；平常的規則在「三種身分看得到什麼」。">
-              {KINDS.map((k) => (
+            <FormBlock title="四種身分" hint="只改勾起來的這幾個；平常的規則在「四種身分看得到什麼」。">
+              {WATCH_KINDS.map((k) => (
                 <View key={k} style={{ gap: sp(6) }}>
                   <Text variant="callout" bold>
-                    {KIND_LABEL[k]}
+                    {WATCH_LABEL[k]}
                   </Text>
                   <SegmentTabs
                     perRow={4}

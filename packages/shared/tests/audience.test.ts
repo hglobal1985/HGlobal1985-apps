@@ -48,11 +48,11 @@ test("影響幾堂：多了哪幾堂、少了哪幾堂；同一堂只算一次�
   const x = impactOf(BOOK, a, b);
   assert.deepEqual([x.consumer, x.outsider, x.partner], [{ more: [2], less: [1] }, { more: [], less: [1] }, { more: [], less: [] }]);
   assert.equal(impactCount(x), 2);
-  assert.equal(audienceDiff(BOOK, a, b), "會員消費者：看不到「公益系列」、會員消費者：看得到「紐崔萊」、訪客（無安麗會員）：看不到「公益系列」…等 4 項");
+  assert.equal(audienceDiff(BOOK, a, b), "安麗會員消費者：看不到「公益系列」、安麗會員消費者：看得到「紐崔萊」、無安麗會員：看不到「公益系列」…等 6 項");
   assert.equal(audienceDiff(BOOK, a, a), "");
   // 短影音的支數用「他自己看得到的影片」算：消費者只看得到公益系列，所以固定 10 支也還是只有公益。
   const reel = { ...a, topics: setWant(a.topics, "partner", "char", { n: 40 }) };
-  assert.equal(audienceDiff(BOOK, a, reel), "事業經營者短影音「公益」25 支 → 40 支");
+  assert.equal(audienceDiff(BOOK, a, reel), "安麗事業經營者短影音「公益」25 支 → 40 支");
   assert.equal(audienceDiff(BOOK, a, { ...a, topics: { ...a.topics, groups: a.topics.groups.slice(1) } }), "刪掉內容種類「培訓・事業」");
 });
 test("短影音只從看得到的課裡抽；0 支的說得出原因", () => {

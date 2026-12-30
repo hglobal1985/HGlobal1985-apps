@@ -55,6 +55,8 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "PUT /me/cc-style": { to: "/me/cc-style", body: { style: { size: 2 } }, can: MEMBERS },
   "POST /courses/:id/open": { to: "/courses/c-new/open", can: "all" },
   "POST /lessons/:id/played": { to: "/lessons/l-n1/played", can: "all" },
+  // 影片播不出來：每個人都可以按；只會多一則給超級管理員的通知，和記下這支影片還在不在（問影片網站的結果，不是他說了算）
+  "POST /lessons/:id/broken": { to: "/lessons/l-n1/broken", can: "all", also: { notices: "all", media: "all" } },
   "POST /reels/events": { to: "/reels/events", body: { events: [{ reel: "l-s1", kind: "show", sec: 3 }] }, can: "all" },
   "POST /reels/frame": { to: "/reels/frame", body: { id: "l-s1", at: "0" }, can: "all" },
   // 分享人、被回覆的人收到的那一則會接著加
@@ -71,7 +73,6 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /follow": { to: "/follow", body: { kind: "series", id: "s-new", on: true }, can: MEMBERS },
   // ── 編課：幫手只有那一堂的教材；小編、會長只有自己中心；總部全部 ──
   "POST /studio/probe": { to: "/studio/probe", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01" }, can: `${STAFF} owner`, quiet: true },
-  "POST /studio/lessons/:id/picks": { to: "/studio/lessons/l-class1/picks", can: STAFF },
   "POST /studio/courses": { to: "/studio/courses", body: { edits: { "c.title": ["", "新的課"] } }, can: EDITORS },
   "POST /studio/courses/:id/publish": [
     { to: "/studio/courses/c-class/publish", body: { edits: { "c.title": ["示範一中心 領導力課程", "改掉"] } }, can: EDITORS },

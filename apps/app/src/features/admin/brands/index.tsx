@@ -2,10 +2,10 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EditSheet, ErrorView, Field, flashText, lazyPart, ListRow, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, CardGrid, EditSheet, ErrorView, Field, flashFail, lazyPart, ListRow, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
 import type { BrandEdit } from "@shared/studio-api.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Icons } from "./icons.tsx";
@@ -64,7 +64,7 @@ function AddSheet({ onClose, onDone }: { onClose: () => void; onDone: (id: strin
       onDone(id);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };

@@ -1,8 +1,8 @@
 /** 短網址：中心、分類、系列在網址第一段的名稱。改了以後，以前分享出去的照樣打得開。每一張卡自己的網址在編輯工作室改。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
-import { Button, EditSheet, EmptyState, ErrorView, Field, flashText, List, ListRow, Pill, SegmentTabs, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, EditSheet, EmptyState, ErrorView, Field, flashFail, flashText, List, ListRow, Pill, SegmentTabs, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import type { CardPick, SlugRow } from "@shared/studio-api.ts";
 import { norm } from "@shared/text.ts";
 import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
@@ -61,7 +61,7 @@ export function SlugSheet({ x, onClose }: { x: SlugRow; onClose: () => void }) {
       flashText(`網址改成 /${r.slug} 了`);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };
@@ -73,7 +73,7 @@ export function SlugSheet({ x, onClose }: { x: SlugRow; onClose: () => void }) {
       <SlugBox kind={x.kind} id={x.id} slug={slug} was={x.slug} />
       {x.old.length ? <Text tone="muted">以前叫 {x.old.map((o) => `/${o}`).join("、")}，分享出去的還是打得開。</Text> : null}
       {x.slug ? (
-        <Button fullWidth variant="secondary" icon="share-outline" label="分享" onPress={() => void shareLink({ title: x.name, url: `/${x.slug}` })} />
+        <Button fullWidth variant="secondary" icon={shareIcon()} label="分享" onPress={() => void shareLink({ title: x.name, url: `/${x.slug}` })} />
       ) : null}
     </EditSheet>
   );

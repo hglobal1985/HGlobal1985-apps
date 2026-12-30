@@ -1,9 +1,9 @@
 /** 拿不到聲音的影片：為什麼、再試一次、從手機傳聲音。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, flashText, FormBlock, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, flashFail, flashText, FormBlock, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
 import type { YtBad } from "@shared/speech.ts";
 import { agoText } from "@shared/time.ts";
 import { Giving, useGive } from "../speech/give.tsx";
@@ -15,7 +15,7 @@ async function retry(video?: string): Promise<void> {
     const { n } = await api<{ n: number }>("POST", `${PATH}/again`, video ? { video } : {});
     flashText(n ? `${n > 1 ? `${n} 支` : ""}排到最前面了，會照今天剩下的次數再拿一次` : "正在拿了，等一下再看");
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   await refresh(PATH);
 }

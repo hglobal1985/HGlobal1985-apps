@@ -2,9 +2,9 @@
  * 問 AI 共用的：打到一半的字、正在等的那一題、這次聊到哪一題，都放在畫面外面——
  * 面板關掉、換到別頁再回來都還在，不會弄丟，也不用跳出來問要不要離開。
  */
-import { api, errorText, peek, put, refresh } from "@kit/data";
+import { api, peek, put, refresh } from "@kit/data";
 import { createStore } from "@kit/store";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { flashFail, flashText, undoBar, type UndoInfo } from "@kit/ui";
 import type { AskBoard, Asked, AskKind, AskRow } from "@shared/asks.ts";
 
 /** 問誰：人（名字）、這一筆教材、整堂課。 */
@@ -48,7 +48,7 @@ export async function sendAsk(at: AskAt, question: string, follows: string | nul
     await refresh(path).catch(() => undefined);
     const mine = [path, `${path}?mine=1`].flatMap((p) => peek<AskBoard>(p)?.items ?? []).find((x) => x.mine && x.question === question.trim() && Date.now() - Date.parse(x.at) < 5 * 60_000);
     change(path, mine ? { going: null, last: mine.id } : { going: null, text: question });
-    if (!mine) flashText(errorText(e), "bad");
+    if (!mine) flashFail(e);
   }
 }
 /** 刪掉一題，五秒內可以復原。 */
@@ -58,7 +58,7 @@ export async function dropAsk(path: string, row: AskRow): Promise<void> {
     const { undo } = await api<{ undo: UndoInfo }>("DELETE", `/ask/${row.id}`);
     undoBar(undo, () => void refresh(path));
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   void refresh(path);
 }
@@ -73,7 +73,7 @@ export async function voteRow(path: string, row: AskRow, vote: boolean | null): 
     await api("PUT", `/ask/vote/${id}`, { good: vote });
   } catch (e) {
     patchBank(path, id, { vote: was });
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 /** 本人補充一句，五秒內可以復原。 */
@@ -95,7 +95,7 @@ export async function keepRow(at: AskAt, row: AskRow): Promise<void> {
     void refresh("/lists");
   } catch (e) {
     set(!on);
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 /** 我這次聊的那一串，舊的在前面。 */

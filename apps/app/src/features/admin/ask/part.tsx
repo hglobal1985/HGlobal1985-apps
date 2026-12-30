@@ -1,7 +1,7 @@
 /** 後台「問 AI」各分頁共用：讀設定、改一項馬上生效（五秒內可以復原）、分頁的底。 */
 import { useState, type ReactNode } from "react";
-import { api, errorText, refresh, useApi } from "@kit/data";
-import { ErrorView, flashText, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi } from "@kit/data";
+import { ErrorView, flashFail, SkeletonRows, undoBar, type UndoInfo } from "@kit/ui";
 import type { AskRules } from "@shared/ask-rules.ts";
 import { AdminScreen } from "../screen.tsx";
 
@@ -21,7 +21,7 @@ export function useRules() {
       if (undo) undoBar(undo, () => refresh(ASK_AT));
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       void refresh(ASK_AT);
       return false;
     } finally {

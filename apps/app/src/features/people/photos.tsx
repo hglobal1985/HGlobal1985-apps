@@ -7,7 +7,7 @@ import { Image, View } from "react-native";
 import { api, errorText, refresh, upload, useApi } from "@kit/data";
 import { reloadSession, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, type CropBox, CropSheet, ErrorLine, flashText, IconButton, Img, Lightbox, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, type CropBox, CropSheet, ErrorLine, flashFail, flashText, IconButton, Img, Lightbox, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CoverItem } from "@shared/covers.ts";
 import { boxOf, PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos as Photos, type PhotoSave } from "@shared/people.ts";
 import { CoverFrom } from "../studio/cover-from.tsx";
@@ -40,7 +40,7 @@ export default function PersonPhotos({ person }: { person: string }) {
       // 好幾張接著剪時不出現「復原」：會蓋住下一張要拉的地方；放錯的，每一張下面都有移除。
       if (all === 1) undoBar(undo, again);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy((n) => n - 1);
     }
@@ -77,7 +77,7 @@ export default function PersonPhotos({ person }: { person: string }) {
       await again();
       undoBar(undo, again);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   /** 這一張剪好或不要了，換下一張。 */

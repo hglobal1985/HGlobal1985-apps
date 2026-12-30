@@ -3,7 +3,7 @@
  * 不要在別的地方自己判斷「能不能看」。
  */
 import { UPGRADING_MSG } from "./errors.ts";
-import { KIND_LABEL, KINDS, type MemberKind, type Viewer, isHq, kindOf } from "./member.ts";
+import { KINDS, type Viewer, isHq, WATCH_KINDS, WATCH_LABEL, type WatchKind, watchKindOf } from "./member.ts";
 
 /** 找課的每一區，照這個順序排（杜杜龍 2026-12-28 定的：寰宇明星最上面，檔案下載、LINE頻道最下面）。後台「找課的標題列」可以改名稱和順序；相簿要在那一頁打開才會出現。 */
 export const HEADS = ["people", "courses", "centers", "amway", "brands", "recipes", "files", "cloud", "albums"] as const;
@@ -37,26 +37,27 @@ export type AudienceRule = {
   /** 排除（最優先）。 */
   deny: string[];
 };
-export type Audience = Record<MemberKind, AudienceRule>;
+export type Audience = Record<WatchKind, AudienceRule>;
 
 const all = <K extends string>(keys: readonly K[], v: boolean): Record<K, boolean> => Object.fromEntries(keys.map((k) => [k, v])) as Record<K, boolean>;
 export const openRule = (): AudienceRule => ({ heads: all(HEADS, true), bands: {}, topics: {}, extra: [], deny: [] });
-/** 還沒設定過時用的：事業經營者全部；其他兩種的系列與品牌一律先關著。 */
+/** 還沒設定過時用的：事業經營者全部；其他幾種的系列與品牌一律先關著。 */
 export const DEFAULT_AUDIENCE: Audience = {
   partner: openRule(),
   consumer: openRule(),
   outsider: openRule(),
+  guest: openRule(),
 };
 
-/** 整理後台送來的設定：缺的補預設、認不得的丟掉。 */
+/** 整理後台送來的設定：缺的補預設、認不得的丟掉。2026-12-30 以前存的沒有「公開免登入」這一份：那時候還沒登入的人和「無安麗會員」看到的一樣，照抄過來，誰看得到什麼不會變。 */
 export function cleanAudience(v: unknown): Audience {
   const src = (v && typeof v === "object" ? v : {}) as Record<string, Partial<AudienceRule> | undefined>;
   const strs = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === "string" && /^(course|block|lesson):.{1,80}$/.test(s)))].slice(0, 2000) : []);
   const flags = (x: unknown, ok: RegExp): Record<string, boolean> => Object.fromEntries(Object.entries((x ?? {}) as Record<string, unknown>).filter((e): e is [string, boolean] => ok.test(e[0]) && typeof e[1] === "boolean").slice(0, 2000));
   return Object.fromEntries(
-    KINDS.map((k) => {
+    WATCH_KINDS.map((k) => {
       const d = DEFAULT_AUDIENCE[k];
-      const s = src[k] ?? {};
+      const s = src[k] ?? (k === "guest" ? src["outsider"] : undefined) ?? {};
       const heads = Object.fromEntries(HEADS.map((h) => [h, typeof s.heads?.[h] === "boolean" ? s.heads[h] : d.heads[h]])) as Record<HeadKey, boolean>;
       return [k, { heads, bands: flags(s.bands, /^(series|brand):.{1,80}$/), topics: flags(s.topics, /^[\w-]{1,24}$/), extra: strs(s.extra), deny: strs(s.deny) } satisfies AudienceRule];
     }),
@@ -66,7 +67,7 @@ export function cleanAudience(v: unknown): Audience {
 /** 這一堂自己的設定：誰可以看。link_＝私密連結，不出現在清單，有連結的人才打得開。 */
 export const VIEW_SCOPES = ["all", "members", "hglobal", "center", "link_login", "link_guest"] as const;
 export type ViewScope = (typeof VIEW_SCOPES)[number];
-export const VIEW_SCOPE_LABEL: Record<ViewScope, string> = { all: "所有人含訪客", members: "所有會員", hglobal: "寰宇夥伴", center: "中心會員", link_login: "私密連結（需登入）", link_guest: "私密連結（訪客可）" };
+export const VIEW_SCOPE_LABEL: Record<ViewScope, string> = { all: "所有人（免登入）", members: "所有會員", hglobal: "寰宇夥伴", center: "中心會員", link_login: "私密連結（需登入）", link_guest: "私密連結（免登入）" };
 
 /** 判斷一堂課要用到的資料（目錄裡的課程就有這些欄位）。 */
 export type GateCourse = {
@@ -130,18 +131,18 @@ export const GATE_TEXT: Record<GateWhy, string> = {
   draft: "這份內容還沒有上架",
   audience: "這份內容目前沒有開放給你的身分",
   login: "請先登入",
-  partner: "本內容只限寰宇夥伴瀏覽",
-  center: "本內容只限中心會員瀏覽",
+  partner: "限寰宇夥伴觀看",
+  center: "限中心會員觀看",
   link: "要有私密連結才能打開",
   rank: "你的獎銜還不能觀看",
-  enroll: "報名後才能觀看，請按下方報名按鈕",
-  pending: "報名審核中，通過後就能觀看",
+  enroll: "報名後才能觀看",
+  pending: "報名審核中",
   busy: UPGRADING_MSG,
 };
 const lock = (why: GateWhy, see: boolean, text = GATE_TEXT[why]): GateResult => ({ see, open: false, why, text });
 
-/** 這種身分看不看得到這一堂（後台「三種身分看得到什麼」）。短影音只看這一關（試看不看獎銜和報名）。 */
-export function audienceAllows(kind: MemberKind, c: GateCourse, l: GateLesson | null, a: Audience): boolean {
+/** 這種身分看不看得到這一堂（後台「四種身分看得到什麼」）。短影音只看這一關（試看不看獎銜和報名）。 */
+export function audienceAllows(kind: WatchKind, c: GateCourse, l: GateLesson | null, a: Audience): boolean {
   const r = a[kind];
   const keys = [`course:${c.id}`, ...(l?.blockId ? [`block:${l.blockId}`] : []), ...(l ? [`lesson:${l.id}`] : [])];
   if (keys.some((k) => r.deny.includes(k))) return false;
@@ -158,7 +159,7 @@ export function bandsOf(c: GateCourse, l: GateLesson | null): string[] {
 }
 /** 某一堂自己的設定：另外開放、另外不給看、照平常（系列卡、專區的開關）。 */
 export type KindTo = "show" | "hide" | "plain";
-export type KindPick = Partial<Record<MemberKind, KindTo>>;
+export type KindPick = Partial<Record<WatchKind, KindTo>>;
 export const KIND_TO_SAY: Record<KindTo, string> = { show: "給看", hide: "不給看", plain: "照平常" };
 export const KIND_LIST_MAX = 2000;
 /** 把這幾個內容（`course:編號`…）放進或移出「另外開放」「另外不給看」。後台「內容」和課程設定改的是同一份。 */
@@ -166,25 +167,35 @@ export function pointKinds(a: Audience, keys: readonly string[], pick: KindPick)
   const on = new Set(keys);
   const rest = (list: readonly string[]) => list.filter((x) => !on.has(x));
   const next = { ...a };
-  for (const k of KINDS) {
+  for (const k of WATCH_KINDS) {
     const to = pick[k];
     if (to) next[k] = { ...a[k], extra: [...rest(a[k].extra), ...(to === "show" ? keys : [])], deny: [...rest(a[k].deny), ...(to === "hide" ? keys : [])] };
   }
   return next;
 }
-/** 課程設定的「三種身分」：現在看不看得到、是不是自己另外設的、照平常會是怎樣。 */
+/** 課程設定的「四種身分」：現在看不看得到、是不是自己另外設的、照平常會是怎樣。 */
 export type KindState = { on: boolean; own: boolean; plain: boolean };
-export function kindStates(c: GateCourse, a: Audience): Record<MemberKind, KindState> {
+export function kindStates(c: GateCourse, a: Audience): Record<WatchKind, KindState> {
   const key = `course:${c.id}`;
-  const usual = pointKinds(a, [key], { partner: "plain", consumer: "plain", outsider: "plain" });
-  return Object.fromEntries(KINDS.map((k) => [k, { on: audienceAllows(k, c, null, a), own: a[k].extra.includes(key) || a[k].deny.includes(key), plain: audienceAllows(k, c, null, usual) }])) as Record<MemberKind, KindState>;
+  const usual = pointKinds(a, [key], { partner: "plain", consumer: "plain", outsider: "plain", guest: "plain" });
+  return Object.fromEntries(WATCH_KINDS.map((k) => [k, { on: audienceAllows(k, c, null, a), own: a[k].extra.includes(key) || a[k].deny.includes(key), plain: audienceAllows(k, c, null, usual) }])) as Record<WatchKind, KindState>;
+}
+/** 這兩種範圍沒登入也打得開；其他的都要先登入，「公開免登入」開著也沒有用。 */
+export const scopeNoLogin = (scope: ViewScope): boolean => scope === "all" || scope === "link_guest";
+/**
+ * 按了其中一個身分的開關，實際要改哪幾個：打開「公開免登入」＝每個人都看得到，其他三種一起打開；關掉任何一種身分，就不算公開了，「公開免登入」一起關。
+ * 不連動的話，會變成沒登入看得到、登入以後反而看不到。改回和系列一樣的寫 plain，不用另外記一筆。
+ */
+export function kindSwitch(now: Record<WatchKind, KindState>, k: WatchKind, on: boolean): KindPick {
+  const also = WATCH_KINDS.filter((x) => x === k || (now[x].on !== on && (k === "guest" ? on : x === "guest" && !on)));
+  return Object.fromEntries(also.map((x) => [x, on === now[x].plain ? "plain" : on ? "show" : "hide"]));
 }
 /** 只開了某個區塊或某一支教材時（額外可看），課程本身也要出現，不然沒有地方可以點。 */
-export function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
+export function extraInside(kind: WatchKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
   return !!inside && a[kind].extra.some((k) => inside.has(k)) && !a[kind].deny.includes(`course:${c.id}`);
 }
 /** 可不可以出現在短影音：上架的、不是私密連結、這種身分看得到。 */
-export const reelAllows = (kind: MemberKind, c: GateCourse, l: GateLesson, a: Audience): boolean => c.status === "published" && !isLink(c.scope) && audienceAllows(kind, c, l, a);
+export const reelAllows = (kind: WatchKind, c: GateCourse, l: GateLesson, a: Audience): boolean => c.status === "published" && !isLink(c.scope) && audienceAllows(kind, c, l, a);
 
 type Who = Pick<Viewer, "kind" | "rankLevel" | "center" | "roles" | "unsure" | "founder" | "joined">;
 
@@ -208,7 +219,7 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
     if (c.status === "draft" || (c.status === "archived" && !known)) return lock("draft", false);
     // 付費課的報名是審核換來的：身分、瀏覽範圍、獎銜之後怎麼改都照樣保留。
     if (!(c.paid && f.enrolled)) {
-      const kind = kindOf(v);
+      const kind = watchKindOf(v);
       if (!audienceAllows(kind, c, l, a) && !(l === null && extraInside(kind, c, a, inside))) return lock(v ? "audience" : "login", listed, v ? audienceText(c, l, a) : GATE_TEXT.login);
       const scoped = c.paid && known ? null : scopeCheck(v, c.scope, f, listed);
       if (scoped) return scoped;
@@ -226,7 +237,7 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
 export const CENTER_FILE_SCOPES = ["hglobal", "center", "members"] as const satisfies readonly ViewScope[];
 export type CenterFileScope = (typeof CENTER_FILE_SCOPES)[number];
 /**
- * 中心自己的附件打不打得開（杜杜龍 2026-12-28）：只看上傳時選的「誰可以打開」，不看三種身分那張表（那是管課程的）。
+ * 中心自己的附件打不打得開（杜杜龍 2026-12-28）：只看上傳時選的「誰可以打開」，不看四種身分那張表（那是管課程的）。
  * 管這個中心的人（staff）、總部、寰宇系統創辦人直接打開。名稱每個人都看得到，打不開的寫原因。
  */
 export function gateCenterFile(v: Who | null, scope: CenterFileScope, staff: boolean): GateResult {
@@ -245,25 +256,28 @@ export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): b
 /** 這門課改成收費以前，他就已經有帳號了（還不知道哪天建立的，先當作有：不知道不等於沒有權限）。 */
 export const keeps = (v: Pick<Viewer, "joined"> | null, c: Pick<GateCourse, "freeTo">): boolean => !!v && !!c.freeTo && (!v.joined || v.joined <= c.freeTo);
 /** 這一堂開給哪幾種身分。 */
-export const kindsOf = (c: GateCourse, l: GateLesson | null, a: Audience): MemberKind[] => KINDS.filter((k) => audienceAllows(k, c, l, a));
+export const kindsOf = (c: GateCourse, l: GateLesson | null, a: Audience): WatchKind[] => WATCH_KINDS.filter((k) => audienceAllows(k, c, l, a));
 /**
  * 「誰可以看」寫成一句話（課程頁的活動資訊）：身分、範圍、獎銜、報名合在一起，不會這一行說所有人、鎖頭又說只給事業經營者。
- * 沒登入的人算「訪客（無安麗會員）」。
+ * 四種都開＝所有人；沒有開「公開免登入」而會員三種都開＝登入的會員都可以。
  */
 export function openText(c: GateCourse, a: Audience): string {
-  const kinds = kindsOf(c, null, a).filter((k) => c.scope !== "hglobal" || k === "partner");
+  const guest = c.scope === "all" || c.scope === "link_guest";
+  const kinds = kindsOf(c, null, a).filter((k) => (c.scope !== "hglobal" || k === "partner") && (guest || k !== "guest"));
   if (!kinds.length) return "目前沒有開放";
-  const every = kinds.length === KINDS.length;
-  const only = `只開放給${kinds.map((k) => KIND_LABEL[k]).join("、")}`;
-  const link = c.scope === "link_login" || c.scope === "link_guest" ? "，要有私密連結" : "";
-  const who = c.scope === "hglobal" ? VIEW_SCOPE_LABEL.hglobal : c.scope === "center" ? (every ? VIEW_SCOPE_LABEL.center : `${only}，而且要有中心`) : every ? (link ? "拿到私密連結的人" : c.scope === "all" ? "所有人，沒登入也可以" : VIEW_SCOPE_LABEL.members) : `${only}${link}`;
+  const members = KINDS.every((k) => kinds.includes(k));
+  const every = members && kinds.includes("guest");
+  const only = `只開放給${kinds.map((k) => (k === "guest" ? "還沒登入的人" : WATCH_LABEL[k])).join("、")}`;
+  const link = isLink(c.scope) ? "，要有私密連結" : "";
+  const who = c.scope === "hglobal" ? VIEW_SCOPE_LABEL.hglobal : c.scope === "center" ? (members ? VIEW_SCOPE_LABEL.center : `${only}，而且要有中心`) : every ? (link ? "拿到私密連結的人" : "所有人，沒登入也可以") : members ? `${VIEW_SCOPE_LABEL.members}${link}` : `${only}${link}`;
   const rank = c.minLevel > 0 ? `${c.minRankName ?? "指定獎銜"}以上${c.presidentOk ? "（會長也可以）" : ""}` : "";
   return [who, rank, c.needsEnroll ? "要報名通過" : ""].filter(Boolean).join("，");
 }
-/** 身分不合時寫清楚是開給誰的：「只開放給事業經營者觀看」。 */
+/** 身分不合時寫清楚是開給誰的，越短越好（杜杜龍 2026-12-30）：「限安麗會員觀看」。說的對象已經登入，所以不提「公開免登入」。 */
 function audienceText(c: GateCourse, l: GateLesson | null, a: Audience): string {
-  const ok = kindsOf(c, l, a).map((k) => KIND_LABEL[k]);
-  return ok.length ? `只開放給${ok.join("、")}觀看` : GATE_TEXT.audience;
+  const ok = kindsOf(c, l, a).filter((k) => k !== "guest");
+  const amway = ok.length === 2 && !ok.includes("outsider");
+  return ok.length ? `限${amway ? "安麗會員" : ok.map((k) => WATCH_LABEL[k]).join("、")}觀看` : GATE_TEXT.audience;
 }
 /**
  * 這一堂是不是開給他這種人的（身分、範圍都合；獎銜和報名不管）。
@@ -271,7 +285,7 @@ function audienceText(c: GateCourse, l: GateLesson | null, a: Audience): string 
  */
 export function fits(v: Who | null, c: GateCourse, f: GateFacts, a: Audience, inside: ReadonlySet<string> | null = null): boolean {
   if (f.mine || v?.founder || f.staff || (v && isHq(v)) || (c.paid && f.enrolled)) return true;
-  const kind = kindOf(v);
+  const kind = watchKindOf(v);
   return isListed(c) && (audienceAllows(kind, c, null, a) || extraInside(kind, c, a, inside)) && !scopeCheck(v, c.scope, f, true);
 }
 

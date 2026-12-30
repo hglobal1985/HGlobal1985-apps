@@ -1,9 +1,9 @@
 /** 邀請卡：先幫朋友把名字、中心、獎銜填好，他打開登入就能用。中心和獎銜一樣要有人按過才算。 */
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
+import { api, put, useApi } from "@kit/data";
 import { useViewer } from "@kit/session";
-import { Avatar, Button, ErrorView, flashText, Fold, FormBlock, ListRow, personHref, SkeletonRows } from "@kit/ui";
+import { Avatar, Button, ErrorView, flashFail, flashText, Fold, FormBlock, ListRow, personHref, SkeletonRows } from "@kit/ui";
 import type { InviteCard } from "@shared/id-api.ts";
 import { joinPath } from "@shared/invite.ts";
 import { agoText } from "@shared/time.ts";
@@ -67,7 +67,7 @@ function CardView({ card, onClose }: { card: InviteCard; onClose: () => void }) 
       put(PATH, await api<{ cards: InviteCard[] }>("POST", "/id/me/cards/end", { id: card.id }));
       flashText("這張邀請卡不能再用了");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const people = (card.people ?? []).map((p, i, all) => (

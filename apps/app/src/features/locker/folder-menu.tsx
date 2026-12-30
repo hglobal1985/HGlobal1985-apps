@@ -1,6 +1,6 @@
 /** 資料夾的「⋯」：加一層、誰看得到、改名、網址名稱、搬移、分享、刪除。 */
 import { useState } from "react";
-import { BottomSheet, SheetRow, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, shareIcon, SheetRow, useSheetDismiss } from "@kit/ui";
 import { FOLDER_DEPTH, FOLDER_NAME, levelWord, type LockerFolder, type LockerLevel, type LockerWho } from "@shared/locker.ts";
 import { ShareSheet } from "../share/share-button.tsx";
 import { addFolder, dropFolder, editFolder, setFolderLevel } from "./acts.ts";
@@ -31,7 +31,7 @@ function Rows({ folder: d, depth, owner, next }: { folder: LockerFolder; depth: 
   const no = chat ? "「聊天檔案」固定是私密，不能改也不能刪；裡面的檔案可以單獨改權限、分享或搬出來。" : undefined;
   return (
     <>
-      <SheetRow icon="share-social-outline" title="分享" onPress={() => next("share")} />
+      <SheetRow icon={shareIcon()} title="分享" onPress={() => next("share")} />
       <SheetRow icon="add-circle-outline" title="裡面再開一個資料夾" onPress={() => next("child")} disabled={chat || depth >= FOLDER_DEPTH} why={chat ? no : `最多 ${FOLDER_DEPTH} 層`} />
       <SheetRow icon="eye-outline" title="誰看得到" subtitle={no ?? "裡面的每一層、每一個檔案一起改"} onPress={() => next("level")} disabled={chat} why={no} />
       <SheetRow icon="create-outline" title="重新命名" onPress={() => next("name")} disabled={chat} why={no} />

@@ -1,4 +1,4 @@
-/** 內容種類（三種身分那一頁）裡的標籤跟著換名字：關鍵字併成同一個、分類改名時用。 */
+/** 內容種類（四種身分那一頁）裡的標籤跟著換名字：關鍵字併成同一個、分類改名時用。 */
 import type { TopicDoc } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";

@@ -46,7 +46,7 @@ test("上架的課每個人都看得到，能不能看照身分；草稿、封�
   assert.deepEqual(guest.filter((x) => ["c-good", "c-short"].includes(x)), ["c-good", "c-short"]);
   assert.deepEqual(guest, partner);
   const night = async (who: string) => ask(w, who, async (c) => { const g = await c.gate(); const x = (await c.catalog()).courses.get("c-night")!; return [g.course(x).open, g.course(x).text, g.fits(x)]; });
-  assert.deepEqual([await night("partner"), await night("consumer"), await night("guest")], [[true, "", true], [false, "只開放給事業經營者觀看", false], [false, "請先登入", false]]);
+  assert.deepEqual([await night("partner"), await night("consumer"), await night("guest")], [[true, "", true], [false, "限安麗事業經營者觀看", false], [false, "請先登入", false]]);
   assert.ok((await visible(w, "super")).includes("c-draft"));
 });
 test("要不要報名、獎銜、自己上台、會長可以", async () => {

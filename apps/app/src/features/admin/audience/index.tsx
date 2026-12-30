@@ -1,5 +1,5 @@
 /**
- * 三種身分看得到什麼（杜杜龍 2026-12-25）：先選一種身分，左邊決定看得到哪些、右邊決定短影音多推什麼；一次發布。
+ * 四種身分看得到什麼（杜杜龍 2026-12-25）：先選一種身分，左邊決定看得到哪些、右邊決定短影音多推什麼；一次發布。
  * 計算全部在 packages/shared/src/audience.ts、topics.ts，伺服器用同一份。
  */
 import { useLocalSearchParams } from "expo-router";
@@ -9,7 +9,7 @@ import { api, useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
 import { ErrorView, lazyPart, SegmentTabs, SkeletonRows } from "@kit/ui";
 import { countKinds, impactCount, impactOf, type AudienceBook, type AudienceDoc, type AudiencePage } from "@shared/audience.ts";
-import { KINDS, type MemberKind } from "@shared/member.ts";
+import { WATCH_KINDS, type WatchKind } from "@shared/member.ts";
 import { AdminScreen } from "../screen.tsx";
 import { useDraft, type Draft } from "../setting/draft.ts";
 import { SaveBar } from "../setting/save-bar.tsx";
@@ -38,15 +38,15 @@ function Editor({ book, draft, reload }: { book: AudienceBook; draft: Draft<Audi
   const { sp } = useTheme();
   const { width } = useLayout();
   // 「為什麼看不到」會直接帶到那一種身分
-  const start = useLocalSearchParams<{ kind?: MemberKind }>().kind;
-  const [kind, setKind] = useState<MemberKind>(start && KINDS.includes(start) ? start : "consumer");
+  const start = useLocalSearchParams<{ kind?: WatchKind }>().kind;
+  const [kind, setKind] = useState<WatchKind>(start && WATCH_KINDS.includes(start) ? start : "consumer");
   const [tab, setTab] = useState<"see" | "reels">("see");
   const [list, setList] = useState(false);
   const doc = draft.value;
   const counts = useMemo(() => countKinds(book, doc), [book, doc]);
   const impact = useMemo(() => (draft.dirty ? impactOf(book, draft.live, doc) : null), [book, doc, draft.live, draft.dirty]);
   const n = impact ? impactCount(impact) : 0;
-  const sum = (side: "more" | "less") => (impact ? new Set(KINDS.flatMap((k) => impact[k][side])).size : 0);
+  const sum = (side: "more" | "less") => (impact ? new Set(WATCH_KINDS.flatMap((k) => impact[k][side])).size : 0);
   const note = n ? [sum("more") ? `會多可以看 ${sum("more")} 堂` : "", sum("less") ? `會少 ${sum("less")} 堂` : ""].filter(Boolean).join("、") : "看得到的課沒有變，只改了短影音或還沒用到的設定";
   const part: Part = { book, doc, kind, edit: draft.set };
   const side = width >= SIDE;

@@ -4,7 +4,7 @@
  * 大小、字、順序、數字怎麼寫都在 @shared/title-block.ts；打開第一眼先畫的那一份在 apps/app/stage/view/real/title.ts。
  * 顏色一律用佈景的主色。
  */
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { BELL, bellSay, bellWord, numbersIn, TITLE, TITLE_SHRINK } from "@shared/title-block.ts";
 import { useTheme } from "../theme/index.ts";
@@ -58,31 +58,37 @@ export function TitleBlock({ title, href, from, when, leading, host, below, fact
       ))}
     </View>
   );
-  return (
-    <View style={{ gap: sp(TITLE.gap) }}>
-      {facts.length ? wrapFacts(<Facts list={facts} />) : null}
-      {from || when ? <Where from={from} when={when} /> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
-        {leading}
-        <View style={{ flex: 1, minWidth: 0, gap: sp(TITLE.inner) }} onLayout={wideOf(setWide)}>
-          {href ? (
-            <Press href={href} squeeze="row" label={`打開「${title}」`}>
-              {name}
-            </Press>
-          ) : (
-            name
-          )}
-          {host ? (
-            <Text variant="callout" tone="muted" lines={1}>
-              {host}
-            </Text>
-          ) : null}
-          {below}
-        </View>
-        {side}
+  const tops = [facts.length ? wrapFacts(<Facts list={facts} />) : null, from || when ? <Where from={from} when={when} /> : null].filter(Boolean);
+  const main = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+      {leading}
+      <View style={{ flex: 1, minWidth: 0, gap: sp(TITLE.inner) }} onLayout={wideOf(setWide)}>
+        {href ? (
+          <Press href={href} squeeze="row" label={`打開「${title}」`}>
+            {name}
+          </Press>
+        ) : (
+          name
+        )}
+        {host ? (
+          <Text variant="callout" tone="muted" lines={1}>
+            {host}
+          </Text>
+        ) : null}
+        {below}
       </View>
     </View>
   );
+  // 上面兩排都有：鈴鐺放在它們右邊，名稱用滿整個寬度。只有一排或都沒有：鈴鐺從最上面開始，在整塊的右邊。
+  const beside = (inner: ReactNode) => (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: sp(8) }}>
+      <View style={{ flex: 1, minWidth: 0, gap: sp(TITLE.gap) }}>{inner}</View>
+      {side}
+    </View>
+  );
+  const top2 = tops.map((x, i) => <Fragment key={i}>{x}</Fragment>);
+  if (!side) return <View style={{ gap: sp(TITLE.gap) }}>{top2}{main}</View>;
+  return tops.length > 1 ? <View style={{ gap: sp(TITLE.gap) }}>{beside(top2)}{main}</View> : beside(<>{top2}{main}</>);
 }
 /** 第二排：系列＋日期時間，固定一行。先縮小一點，再放不下就從日期那一頭「…」；系列自己就很長的，兩邊都看得到一段。 */
 function Where({ from, when }: Pick<TitleBlockProps, "from" | "when">) {

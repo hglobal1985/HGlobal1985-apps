@@ -1,10 +1,10 @@
 /** 活動海報、中心的照片：照活動日期排，打字就能找圖上的字。課程的海報要到課程裡換。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, EmptyState, Field, flashText, lazyPart, List, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, EmptyState, Field, flashFail, lazyPart, List, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { norm, wordsOf } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { albumSlug, type AlbumShot } from "@shared/walk/album.ts";
@@ -62,7 +62,7 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
         void refresh(url, "/albums");
         undoBar(undo, () => refresh(url, "/albums"));
       })
-      .catch((e) => flashText(errorText(e), "bad"));
+      .catch(flashFail);
   const more = (s: ViewShot): MenuItem[] => {
     const x = list.find((p) => p.id === s.id);
     const course = x && courseOf(x);

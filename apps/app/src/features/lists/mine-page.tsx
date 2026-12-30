@@ -1,11 +1,11 @@
 /** 我的收藏（/me/lists）：一列一份清單。第一列是「新增清單」；收藏過 AI 回答的，自動多一份「AI 問問題」。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Card, EditSheet, ErrorView, Field, flashText, ListRow, LoginPrompt, Screen, SkeletonRows, SortList, Text, TopBarButton } from "@kit/ui";
+import { BottomSheet, Card, EditSheet, ErrorView, Field, flashFail, ListRow, LoginPrompt, Screen, SkeletonRows, SortList, Text, TopBarButton } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import { LIST_TITLE_MAX, type ListHead, type MyLists } from "@shared/walk/list.ts";
 import { freshLists } from "./add.tsx";
@@ -25,7 +25,7 @@ export default function MyListsPage() {
   return (
     <Screen title="我的收藏" up="/me" onRefresh={viewer ? reload : undefined} right={tools}>
       {!viewer ? (
-        <LoginPrompt title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple-bold" />
+        <LoginPrompt title="登入後就能收藏" body="把喜歡的課收進自己的清單，還可以整份分享給朋友。" icon="ph-bookmark-simple" />
       ) : loading ? (
         <SkeletonRows count={8} picture />
       ) : !data ? (
@@ -97,7 +97,7 @@ function SortSheet({ items, onClose }: { items: ListHead[]; onClose: () => void 
     setList(next);
     void mutate<MyLists>(PATH, (d) => ({ ...d, items: next }), () => api("PUT", "/lists/order", { ids: next.map((l) => l.id) })).catch((e) => {
       setList(items);
-      flashText(errorText(e), "bad");
+      flashFail(e);
     });
   };
   return (

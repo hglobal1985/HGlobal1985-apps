@@ -1,9 +1,9 @@
 /** 一個品牌：名稱、標誌、淺色和深色畫面的底色、封面照片、搜尋時的其他說法。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, EditSheet, Field, flashText, FormBlock, fromPic, Img, ListRow, pickImages, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { Button, EditSheet, Field, flashFail, FormBlock, fromPic, Img, ListRow, pickImages, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { BrandDoc, BrandEdit } from "@shared/studio-api.ts";
 import { type Place, sendImage } from "../../studio/art.tsx";
 import { Many } from "../../studio/many.tsx";
@@ -28,7 +28,7 @@ export default function BrandSheet({ x, onClose }: { x: BrandEdit; onClose: () =
       if (undo) undoBar(undo, fresh);
       return true;
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       return false;
     }
   };
@@ -54,7 +54,7 @@ function useSend(place: Place, id: string, done: (key: string) => void): [busy: 
     try {
       done((await sendImage(place, id, p.file)).key);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
       p.forget();
@@ -122,7 +122,7 @@ function Remove({ x }: { x: BrandEdit }) {
       void fresh();
       close(() => undoBar(undo, fresh));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

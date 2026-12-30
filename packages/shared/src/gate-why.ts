@@ -3,7 +3,7 @@
  * 能不能看只由 gate() 決定，這裡只負責說明；兩邊不一致時 tests/gate-why.test.ts 會失敗。
  */
 import { type Audience, audienceAllows, bandsOf, extraInside, keeps, type GateCourse, type GateFacts, type GateLesson, type GateWhy, HEAD_LABEL, presidentPass } from "./gate.ts";
-import { type MemberKind, type Viewer, isHq, KIND_LABEL, kindOf } from "./member.ts";
+import { type Viewer, isHq, KIND_LABEL, WATCH_LABEL, type WatchKind, watchKindOf } from "./member.ts";
 
 export type WhyKey = "free" | "status" | "audience" | "scope" | "rank" | "enroll";
 export type WhyRow = { key: WhyKey; ok: boolean; title: string; say: string };
@@ -12,8 +12,8 @@ export type WhyNames = { band: (key: string) => string; topic: (id: string) => s
 /** gate() 的原因落在哪一列。 */
 export const WHY_KEY: Partial<Record<GateWhy, WhyKey>> = { draft: "status", audience: "audience", partner: "scope", center: "scope", link: "scope", rank: "rank", enroll: "enroll", pending: "enroll" };
 
-/** 這種身分為什麼看不到這一堂（「三種身分看得到什麼」）；看得到＝空字串。 */
-export function whyAudience(kind: MemberKind, c: GateCourse, l: GateLesson | null, a: Audience, n: WhyNames): string {
+/** 這種身分為什麼看不到這一堂（「四種身分看得到什麼」）；看得到＝空字串。 */
+export function whyAudience(kind: WatchKind, c: GateCourse, l: GateLesson | null, a: Audience, n: WhyNames): string {
   if (audienceAllows(kind, c, l, a)) return "";
   const r = a[kind];
   if (r.deny.includes(`course:${c.id}`)) return "這一堂放在「排除」裡";
@@ -58,8 +58,8 @@ export function explainGate(v: Who | null, c: GateCourse, l: GateLesson | null, 
 }
 type Add = (key: WhyKey, ok: boolean, title: string, say: string) => void;
 function audienceRow(v: Who | null, c: GateCourse, l: GateLesson | null, a: Audience, n: WhyNames, inside: ReadonlySet<string> | null, add: Add): void {
-  const kind = kindOf(v);
-  const who = v ? KIND_LABEL[kind] : `還沒登入的人（和「${KIND_LABEL[kind]}」一樣）`;
+  const kind = watchKindOf(v);
+  const who = v ? WATCH_LABEL[kind] : "還沒登入的人";
   const why = whyAudience(kind, c, l, a, n);
   if (!why) return add("audience", true, "他的身分", `${who}看得到這一堂。`);
   if (l === null && extraInside(kind, c, a, inside)) return add("audience", true, "他的身分", `這一堂沒有開給${who}，不過裡面有幾筆放在「額外可看」，所以課程會出現。`);

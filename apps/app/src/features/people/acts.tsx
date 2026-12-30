@@ -1,11 +1,11 @@
 /** 個人頁的按鈕：聊天、Line 儲存櫃，最右邊是全站同一顆訂閱鈴鐺（幾人訂閱在上面的資訊卡）。用不了的照樣顯示、變灰色，下面一行寫原因。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, withQuery } from "@kit/data";
+import { api, withQuery } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { askLogin, flashText, Icon, type IconName, Press, Spinner, Text } from "@kit/ui";
+import { askLogin, flashFail, flashText, Icon, type IconName, Press, Spinner, Text } from "@kit/ui";
 import type { PersonPage } from "@shared/people.ts";
 import { count } from "@shared/text.ts";
 import { FollowButton } from "../find/follow.tsx";
@@ -27,7 +27,7 @@ export function Acts({ d, url }: { d: PersonPage; url: string }) {
       }
       go(`/chat/${id}`);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy(false);
     }

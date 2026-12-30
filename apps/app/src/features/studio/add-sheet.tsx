@@ -1,10 +1,10 @@
 /** 管理中心的「＋」，和中心頁「重播」的「＋」：貼網址、選檔案、錄音，放進哪一張卡都可以；也從這裡開一門新的課、一張新的清單。 */
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, confirmAsk, flashText, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, confirmAsk, flashFail, flashText, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { CardPick, Published } from "@shared/studio-api.ts";
 import { diff, type StudioCourse } from "@shared/studio.ts";
 import { CardBlocks } from "./block-form.tsx";
@@ -73,7 +73,7 @@ function Foot({ box, center }: { box: IntakeBox; center?: ForCenter }) {
       box.clear();
       close(() => (r?.undo ? undoBar({ ...r.undo, label: `加了 ${got.added.length} 筆到《${to.card.title}》` }, () => (stale(to.card.id), reload(), void stopSyncs(syncs))) : flashText(got.after.length ? "設好了，之後有新的會自動加進來" : "這張卡都已經有了")));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

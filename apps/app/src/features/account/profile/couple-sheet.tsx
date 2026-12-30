@@ -1,9 +1,9 @@
 /** 夫妻：獎銜一起用還是各自維持、誰寫在前面、寫在一起怎麼稱呼、解除。改了馬上生效，不用對方同意。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText } from "@kit/data";
+
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Chips, EditSheet, Field, flashText, ListRow, Avatar, personHref, Text, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, Button, Chips, EditSheet, Field, flashFail, ListRow, personHref, Text, useSheetDismiss } from "@kit/ui";
 import type { ProfileView } from "@shared/id-api.ts";
 import { saveMine } from "../data.ts";
 
@@ -91,7 +91,7 @@ function End() {
       await saveMine("me/couple", { end: true });
       close();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
       setBusy(false);
     }
   };

@@ -1,10 +1,10 @@
 /** 小編：長期幫一個中心新增、編輯課程的人。總部看得到每個中心；會長、主編、音控只管自己的中心。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, refresh, useApi } from "@kit/data";
+import { api, mutate, refresh, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, flashText, lazyPart, PersonRow, Pill, Select, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, ErrorView, flashFail, lazyPart, PersonRow, Pill, Select, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { EditorRow, EditorsPage } from "@shared/studio-api.ts";
 import { AdminScreen } from "../screen.tsx";
 import { EDITORS, RIGHTS } from "./part.ts";
@@ -50,7 +50,7 @@ function One({ x }: { x: EditorRow }) {
       const { undo } = await mutate<EditorsPage, { undo: UndoInfo }>(EDITORS, edit, send);
       undoBar(undo, fresh);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     void fresh();
   };

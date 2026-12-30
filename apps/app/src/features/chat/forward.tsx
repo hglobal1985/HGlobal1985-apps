@@ -1,7 +1,7 @@
 /** 站內分享：把選的訊息（或別頁給的一段文字、檔案、名片）送給聊天的人。人多的在背景送完。 */
 import { useState } from "react";
-import { api, errorText } from "@kit/data";
-import { flashText } from "@kit/ui";
+import { api } from "@kit/data";
+import { flashFail, flashText } from "@kit/ui";
 import { CHAT_SHARE_MAX, type ChatAs, type ChatDraft } from "@shared/chat.ts";
 import { homeChanged } from "./home-store.ts";
 import { Picker } from "./picker.tsx";
@@ -26,7 +26,7 @@ export default function Forward({ from, items, as, onClose }: ForwardProps) {
           onClose(true);
           return true;
         } catch (e) {
-          flashText(errorText(e), "bad");
+          flashFail(e);
           return false;
         }
       }}

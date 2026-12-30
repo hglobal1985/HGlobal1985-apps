@@ -117,7 +117,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
       <OwnerCard who={who} right={<Like on={liked} n={d.likes} onPress={like} />} />
       <ActRow>
         <ActKey icon={shareIcon()} label="分享" onPress={() => menu.show(f, "share")} />
-        <ActKey icon="ph-bookmark-simple-bold" label="收藏" onPress={() => menu.show(f, "list")} />
+        <ActKey icon="ph-bookmark-simple" label="收藏" onPress={() => menu.show(f, "list")} />
         <ActKey icon="ellipsis-horizontal" label="更多" onPress={() => menu.show(f)} />
       </ActRow>
       {f.grab ? <Grab d={d} onInfo={() => setTab("info")} /> : null}

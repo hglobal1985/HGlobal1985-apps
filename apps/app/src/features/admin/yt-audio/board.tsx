@@ -1,9 +1,9 @@
 /** 先拿好的進度、拿不到的、每一款服務現在能不能用、存了多少、測一支、最近四十次的紀錄。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, Field, flashText, Fold, FormBlock, Pill, SegmentTabs, SkeletonRows, SwitchRow, Text } from "@kit/ui";
+import { Button, Card, ErrorView, Field, flashFail, flashText, Fold, FormBlock, Pill, SegmentTabs, SkeletonRows, SwitchRow, Text } from "@kit/ui";
 import { YT_WAYS, type YtBoard, type YtTry, type YtWay, type YtWayState } from "@shared/speech.ts";
 import { sizeText } from "@shared/text.ts";
 import { agoText } from "@shared/time.ts";
@@ -83,7 +83,7 @@ function Test({ first }: { first: YtWay }) {
       flashText("開始試了，幾分鐘後看下面的紀錄");
       void refresh(PATH);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

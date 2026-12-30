@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Field, Fold, Icon, IconButton, lazyPart, Press, Select, SheetRow, SheetScroll, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, Field, Fold, Icon, lazyPart, Menu, Press, Select, SheetRow, SheetScroll, SortList, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { PersonPick } from "@shared/studio-api.ts";
 import { LIMITS, type PersonDoc } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
@@ -15,46 +15,6 @@ const PersonPhotos = lazyPart(() => import("../people/photos"));
 const MAX_SHOW = 40;
 const docOf = ({ pic: _p, center: _c, count: _n, linked: _l, ...p }: PersonPick): PersonDoc => p;
 const keyOf = (p: Pick<PersonDoc, "id" | "name" | "member">): string => p.id || p.member || p.name;
-
-/** 名字一顆一顆；點了看細節、最後一顆是「加分享人」。 */
-export function PeopleChips({ id, onDetail }: { id: string; onDetail: () => void }) {
-  const desk = useDesk();
-  const { c, sz, sp } = useTheme();
-  const people = useDoc((d) => d.lessons[id]?.people) ?? [];
-  const pics = useOptions()?.people;
-  const [open, setOpen] = useState(false);
-  const why = desk.whyLesson(id, "people");
-  const pill = { minHeight: sz(44), borderRadius: 22, flexDirection: "row", alignItems: "center", gap: sp(7) } as const;
-  return (
-    <Group title="分享人" hint={why}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-        {people.map((p) => (
-          <View key={keyOf(p)} style={{ ...pill, backgroundColor: c.surfaceMuted, paddingLeft: sp(5) }}>
-            <Press squeeze="row" label={`${p.name}的細節`} onPress={onDetail} style={{ flexDirection: "row", alignItems: "center", gap: sp(7), paddingRight: why ? sp(12) : 0 }}>
-              <Avatar name={p.name} src={pics?.find((x) => x.id && x.id === p.id)?.pic} size={32} />
-              <Text bold>{p.name}</Text>
-              {p.role === "host" ? (
-                <Text variant="caption" tone="muted">
-                  主持
-                </Text>
-              ) : null}
-            </Press>
-            {why ? null : <IconButton icon="ph-x-bold" size={15} color={c.textMuted} label={`拿掉${p.name}`} onPress={() => desk.lesson(id, { people: people.filter((x) => x !== p) }, "")} />}
-          </View>
-        ))}
-        {why ? null : (
-          <Press onPress={() => setOpen(true)} style={{ ...pill, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.accent, paddingHorizontal: sp(14) }}>
-            <Icon name="ph-user-plus-bold" size={18} color={c.accentText} />
-            <Text bold tone="accent">
-              加分享人
-            </Text>
-          </Press>
-        )}
-      </View>
-      {open ? <PeoplePicker had={people} onClose={() => setOpen(false)} onPick={(p) => desk.lesson(id, { people: [...people, p] }, "")} /> : null}
-    </Group>
-  );
-}
 
 export function PeoplePicker({ had, onPick, onClose }: { had: readonly PersonDoc[]; onPick: (p: PersonDoc) => void; onClose: () => void }) {
   return (
@@ -101,7 +61,7 @@ function Finder({ had, onPick }: { had: readonly PersonDoc[]; onPick: (p: Person
 }
 
 /** 他的照片：頭像、聲音教材的封面都用這幾張，換了全站一起換。第一次上台、還沒發布的人，發布後才能放。 */
-export function FacePhotos({ p }: { p: PersonDoc }) {
+function FacePhotos({ p }: { p: PersonDoc }) {
   return (
     <Fold nest title={`${p.name}的照片`} sub="頭像、聲音檔的封面會用到，可以放很多張">
       {p.id ? <PersonPhotos person={p.id} /> : <Hint>先發布這門課，之後就可以在這裡放他的照片</Hint>}
@@ -109,43 +69,99 @@ export function FacePhotos({ p }: { p: PersonDoc }) {
   );
 }
 
-/** 每一位的細節：獎銜、傳統職業、是不是主持人、用他的照片當封面。 */
+/**
+ * 「分享人」分頁：一人一列，拖左邊的把手（或選單的往上、往下）換順序，網站上就照這個順序；點名字打開他的細節。
+ * 加人、拿掉、換順序、獎銜、傳統職業、照片都只在這一頁。
+ */
 export function PeopleForm({ id }: { id: string }) {
   const desk = useDesk();
-  const { c, sp } = useTheme();
-  const people = useDoc((d) => d.lessons[id]?.people) ?? [];
-  const options = useOptions();
+  const { c, sz, sp } = useTheme();
+  const people = useDoc((d) => d.lessons[id]?.people) ?? NOBODY;
+  const [add, setAdd] = useState(false);
+  /** 打開細節的那一位；只有一位的時候直接打開。 */
+  const [open, setOpen] = useState<string | null>(people.length === 1 ? keyOf(people[0]!) : null);
   const why = desk.whyLesson(id, "people");
-  const put = (i: number, patch: Partial<PersonDoc>) => desk.lesson(id, { people: people.map((p, k) => (k === i ? { ...p, ...patch } : patch.face ? { ...p, face: false } : p)) }, `l:${id}.people.${i}.${Object.keys(patch).join()}`);
+  const save = (next: PersonDoc[]) => desk.lesson(id, { people: next }, "");
   const move = (i: number, by: number) => {
     const next = [...people];
     [next[i], next[i + by]] = [next[i + by]!, next[i]!];
-    desk.lesson(id, { people: next }, "");
+    save(next);
   };
+  const put = (i: number, patch: Partial<PersonDoc>) => desk.lesson(id, { people: people.map((p, k) => (k === i ? { ...p, ...patch } : patch.face ? { ...p, face: false } : p)) }, `l:${id}.people.${i}.${Object.keys(patch).join()}`);
   return (
-    <View style={{ gap: sp(14) }}>
-      <PeopleChips id={id} onDetail={() => undefined} />
-      {people.map((p, i) => {
-        const known = options?.people.find((x) => x.id && x.id === p.id);
-        const member = !!(known?.linked || p.member);
-        return (
-          <View key={keyOf(p)} style={{ gap: sp(12), padding: sp(14), borderRadius: 18, borderWidth: 1, borderColor: c.border }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
-              <Avatar name={p.name} src={known?.pic} size={44} />
-              <View style={{ flex: 1 }}>
-                <Text variant="headline">{p.name}</Text>
-                <Hint>{member ? "會員：獎銜會跟著會員中心更新" : "名冊上沒有這個人"}</Hint>
-              </View>
-              {people.length > 1 && !why ? <IconButton icon="ph-arrow-up-bold" size={18} label={`${p.name}往前`} disabled={i === 0} onPress={() => move(i, -1)} /> : null}
-            </View>
-            <Select label="上台時的獎銜" value={p.rank || null} options={(options?.ranks ?? []).map((r) => ({ key: r.code, label: r.name }))} placeholder={member ? "照會員中心現在的" : "沒有獎銜"} onChange={(rank) => put(i, { rank })} onClear={() => put(i, { rank: "" })} disabled={!!why} />
-            <Field label="上台時的傳統職業" value={p.title} onChange={(title) => put(i, { title })} max={LIMITS.personTitle} placeholder="例如：國小老師、護理師" disabled={!!why} />
-            <SwitchRow label="這位是主持人" value={p.role === "host"} onChange={(v) => put(i, { role: v ? "host" : "speaker" })} disabled={!!why} />
-            <SwitchRow label="用他的照片當封面" sub="沒有影片畫面的時候（例如聲音檔）用得到" value={p.face} onChange={(face) => put(i, { face })} disabled={!!why} />
-            <FacePhotos p={p} />
+    <Group title="分享人" hint={why ?? (people.length > 1 ? "拖左邊的點點就能換順序，網站照這個順序排" : undefined)}>
+      <SortList
+        items={people}
+        keyOf={keyOf}
+        label={(p) => p.name}
+        onChange={save}
+        disabled={!!why}
+        render={(p, i) => (
+          <One
+            p={p}
+            why={why}
+            open={open === keyOf(p)}
+            first={i === 0}
+            last={i === people.length - 1}
+            onOpen={() => setOpen((k) => (k === keyOf(p) ? null : keyOf(p)))}
+            onMove={(by) => move(i, by)}
+            onDrop={() => save(people.filter((x) => x !== p))}
+            onPut={(patch) => put(i, patch)}
+          />
+        )}
+      />
+      {why ? null : (
+        <Press onPress={() => setAdd(true)} style={{ minHeight: sz(48), borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(7), borderWidth: 1.5, borderStyle: "dashed", borderColor: c.accent }}>
+          <Icon name="ph-user-plus-bold" size={18} color={c.accentText} />
+          <Text bold tone="accent">
+            加分享人
+          </Text>
+        </Press>
+      )}
+      {add ? <PeoplePicker had={people} onClose={() => setAdd(false)} onPick={(p) => save([...people, p])} /> : null}
+    </Group>
+  );
+}
+const NOBODY: PersonDoc[] = [];
+type OneProps = { p: PersonDoc; why?: string | undefined; open: boolean; first: boolean; last: boolean; onOpen: () => void; onMove: (by: number) => void; onDrop: () => void; onPut: (patch: Partial<PersonDoc>) => void };
+/** 一位分享人：名字那一列，和打開以後的獎銜、傳統職業、主持人、照片。 */
+function One({ p, why, open, first, last, onOpen, onMove, onDrop, onPut }: OneProps) {
+  const { c, sz, sp } = useTheme();
+  const options = useOptions();
+  const known = options?.people.find((x) => x.id && x.id === p.id);
+  const member = !!(known?.linked || p.member);
+  const rank = options?.ranks.find((r) => r.code === p.rank)?.name ?? "";
+  return (
+    <View style={{ paddingVertical: sp(6) }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Press squeeze="row" label={`${p.name}的細節`} aria-expanded={open} onPress={onOpen} style={{ flex: 1, minWidth: 0, minHeight: sz(52), flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+          <Avatar name={p.name} src={known?.pic} size={42} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text bold lines={1}>
+              {p.name}
+            </Text>
+            <Text variant="caption" tone="muted" lines={1}>
+              {[p.role === "host" ? "主持人" : "", rank, p.title].filter(Boolean).join("・") || (member ? "會員" : "名冊上沒有這個人")}
+            </Text>
           </View>
-        );
-      })}
+          <Icon name={open ? "ph-caret-up-bold" : "ph-caret-down-bold"} size={16} color={c.textMuted} />
+        </Press>
+        {why ? null : (
+          <Menu
+            label={`「${p.name}」的更多動作`}
+            items={[!first && { label: "往上移", icon: "ph-arrow-up-bold", onPress: () => onMove(-1) }, !last && { label: "往下移", icon: "ph-arrow-down-bold", onPress: () => onMove(1) }, { label: "拿掉", icon: "ph-trash-bold", danger: true, onPress: onDrop }]}
+          />
+        )}
+      </View>
+      {open ? (
+        <View style={{ gap: sp(12), paddingTop: sp(10), paddingBottom: sp(12), paddingRight: sp(4) }}>
+          <Select label="上台時的獎銜" value={p.rank || null} options={(options?.ranks ?? []).map((r) => ({ key: r.code, label: r.name }))} placeholder={member ? "照會員中心現在的" : "沒有獎銜"} hint={member ? "不選的話，會跟著會員中心更新" : undefined} onChange={(v) => onPut({ rank: v })} onClear={() => onPut({ rank: "" })} disabled={!!why} />
+          <Field label="上台時的傳統職業" value={p.title} onChange={(title) => onPut({ title })} max={LIMITS.personTitle} placeholder="例如：國小老師、護理師" disabled={!!why} />
+          <SwitchRow label="這位是主持人" value={p.role === "host"} onChange={(v) => onPut({ role: v ? "host" : "speaker" })} disabled={!!why} />
+          <SwitchRow label="用他的照片當封面" sub="沒有影片畫面的時候（例如聲音檔）用得到" value={p.face} onChange={(face) => onPut({ face })} disabled={!!why} />
+          <FacePhotos p={p} />
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -1,5 +1,5 @@
 /** 上傳檔案（網頁版）：可以看進度、可以取消。fetch 看不到上傳進度，所以用 XMLHttpRequest。 */
-import { apiHeaders, apiUrl, checkAllowed } from "./client.ts";
+import { apiHeaders, apiUrl, checkAllowed, noteSetup } from "./client.ts";
 import { cancelledError, errorFrom, networkError } from "./errors.ts";
 import type { UploadOptions } from "./upload-types.ts";
 
@@ -24,7 +24,7 @@ export function upload<T = void>(path: string, body: Blob | FormData, opt: Uploa
         data = null;
       }
       if (x.status >= 200 && x.status < 300 && data !== null) ok(data as T);
-      else no(errorFrom(x.status, data));
+      else no(noteSetup(errorFrom(x.status, data), method));
     };
     x.onerror = () => (end(), no(networkError()));
     x.onabort = () => (end(), no(cancelledError()));

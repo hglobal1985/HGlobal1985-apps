@@ -1,9 +1,9 @@
 /** 沒有搬過去的資料：同一種、同一個原因的放一張卡片，處理好一筆按一下打勾。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, refresh } from "@kit/data";
+import { api, mutate, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, Fold, Icon, ListRow, Press, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, flashFail, Fold, Icon, ListRow, Press, Section, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { type AfterPage, type LeftGroup, leftCount } from "@shared/after.ts";
 import { AFTER, OLD_SITE } from "./part.ts";
 
@@ -20,7 +20,7 @@ async function mark(ids: number[], done: boolean): Promise<void> {
     );
     if (undo) undoBar(undo, () => void refresh(AFTER));
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 export function Left({ p }: { p: AfterPage }) {

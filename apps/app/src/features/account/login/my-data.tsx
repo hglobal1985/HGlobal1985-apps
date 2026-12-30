@@ -1,9 +1,9 @@
 /** 我的資料：搜尋引擎找不找得到、下載一份、隱私權政策。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { flashText, FormBlock, ListRow, saveMade, Spinner, SwitchRow } from "@kit/ui";
+import { flashFail, FormBlock, ListRow, saveMade, Spinner, SwitchRow } from "@kit/ui";
 import { saveMine, useProfile } from "../data.ts";
 
 export function MyData() {
@@ -16,7 +16,7 @@ export function MyData() {
     try {
       await saveMine("me/save", { indexable }, indexable ? "搜尋引擎可以找到你的個人頁了" : "搜尋引擎不會再收錄你的個人頁");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setWant(null);
   };
@@ -26,7 +26,7 @@ export function MyData() {
       const { name, html } = await api<{ name: string; html: string }>("POST", "/id/me/export", {});
       await saveMade(html, name);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

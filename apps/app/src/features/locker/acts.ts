@@ -3,7 +3,7 @@
  * 先改畫面再送出，失敗自動退回並說明；「我的雲端檔案」「某某的頻道」「檔案頁」三邊存的同一份一起改。
  */
 import { api, errorText, mutate, RequestError, refresh } from "@kit/data";
-import { flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
+import { flashFail, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT } from "@shared/depot.ts";
 import { justMembers, type LevelChoice, levelWord, type LockerFile, type LockerFilePage, type LockerFolder, type LockerMine, type LockerView } from "@shared/locker.ts";
 import { uploadLater } from "../files/uploads.ts";
@@ -32,7 +32,7 @@ async function act<T extends Done>(owner: string, paint: Paint, run: () => Promi
     if (done.undo) undoBar(done.undo, () => (void depot?.(), refresh("/locker/")));
     return done;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return null;
   }
 }
@@ -72,7 +72,7 @@ export async function addFolder(owner: string, name: string, parent: string): Pr
     void act(owner, (v) => ({ ...v, folders: [...v.folders.filter((d) => d.id !== folder.id), folder] }), () => Promise.resolve({}));
     return folder;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return null;
   }
 }
@@ -121,7 +121,7 @@ export async function addLink(owner: string, url: string, name: string, folder: 
     flashText(done.items.length ? "已存好" : `這個連結以前就存過了（「${done.had[0]?.name ?? ""}」）`, done.items.length ? "good" : "plain");
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
 }
@@ -131,6 +131,6 @@ export async function setDefault(use: "line" | "upload", to: LevelChoice | null)
     const { defaults } = await api<Pick<LockerView["locker"], "defaults">>("PUT", "/locker/settings", { new: { [use]: to } });
     await mutate<LockerMine>(MINE, (d) => (d.view ? { ...d, view: { ...d.view, locker: { ...d.view.locker, defaults } } } : d), () => Promise.resolve());
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }

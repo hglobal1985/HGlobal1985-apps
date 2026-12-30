@@ -1,7 +1,7 @@
 /** 誰看得到逐字稿：超級管理員指定來幫忙改稿的人（杜杜龍 2026-12-28）。加進來、拿掉都是按了就生效，可以復原。 */
 import { useState } from "react";
-import { api, errorText, refresh, useApi, withQuery } from "@kit/data";
-import { Avatar, BottomSheet, Button, EmptyState, ErrorView, Field, flashText, FormBlock, ListRow, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useApi, withQuery } from "@kit/data";
+import { Avatar, BottomSheet, Button, EmptyState, ErrorView, Field, flashFail, FormBlock, ListRow, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { SpeechReader } from "@shared/speech.ts";
 
 const PATH = "/admin/speech-readers";
@@ -11,7 +11,7 @@ async function set(who: SpeechReader, on: boolean): Promise<void> {
     const { undo } = await api<{ undo: UndoInfo }>(on ? "PUT" : "DELETE", `${PATH}/${encodeURIComponent(who.id)}`);
     undoBar(undo, fresh);
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   void fresh();
 }

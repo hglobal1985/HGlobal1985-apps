@@ -1,9 +1,9 @@
 /** 現在做到哪、總開關、馬上挑、把以前沒挑過的也挑一挑、全部重挑。會花額度的先寫清楚幾支、多少錢。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, confirmAsk, confirmDanger, flashText, Icon, ProgressBar, Skeleton, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, confirmAsk, confirmDanger, flashFail, flashText, Icon, ProgressBar, Skeleton, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
 import type { CoverAiBoard, CoverAll } from "@shared/cover-ai.ts";
 import { whenText } from "@shared/time.ts";
@@ -19,7 +19,7 @@ export function Now({ b, on, onDone }: { b: CoverAiBoard | undefined; on: boolea
       flashText(await job(), "good");
       void onDone();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy("");
     }
@@ -31,7 +31,7 @@ export function Now({ b, on, onDone }: { b: CoverAiBoard | undefined; on: boolea
       again();
       undoBar(undo, again);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   if (!b) return <Skeleton height={220} />;

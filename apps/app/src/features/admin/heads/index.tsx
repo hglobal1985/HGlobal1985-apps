@@ -1,4 +1,4 @@
-/** 找課的標題列：每一區叫什麼、照什麼順序、相簿要不要放進去。誰看得到哪幾區，在「三種身分看得到什麼」設。 */
+/** 找課的標題列：每一區叫什麼、照什麼順序、相簿要不要放進去。誰看得到哪幾區，在「四種身分看得到什麼」設。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Field, FormBlock, ListRow, SortList, SwitchRow, Text } from "@kit/ui";
@@ -30,7 +30,7 @@ export default function HeadsPage() {
             <ListRow icon="ph-images" title="打開相簿自己的頁" href="/album" />
           </FormBlock>
           <FormBlock>
-            <ListRow icon="ph-users-three" title="誰看得到哪幾區" subtitle="三種身分分開設定" href="/admin/audience" />
+            <ListRow icon="ph-users-three" title="誰看得到哪幾區" subtitle="四種身分分開設定" href="/admin/audience" />
           </FormBlock>
         </>
       )}

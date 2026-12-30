@@ -4,12 +4,12 @@
  */
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, RequestError, useApi } from "@kit/data";
+import { api, RequestError, useApi } from "@kit/data";
 import { feel } from "@kit/feel";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Card, EmptyState, ErrorView, flashText, fullUrl, Loading, LoadingRow, MemberOnly, PersonRow, QrCode, QrPhoto, Screen, Text, useSheetDismiss, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Card, EmptyState, ErrorView, flashFail, flashText, fullUrl, Loading, LoadingRow, MemberOnly, PersonRow, QrCode, QrPhoto, Screen, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { type ChatPeer, meetUrl } from "@shared/chat.ts";
 import type { Card as Person } from "@shared/member.ts";
 import { homeChanged } from "../chat/home-store.ts";
@@ -51,7 +51,7 @@ function Both() {
         return setTwo({ code: text, list });
       }
       feel("error");
-      flashText(errorText(e), "bad");
+      flashFail(e);
       busy.current = false;
       setWait(false);
     }

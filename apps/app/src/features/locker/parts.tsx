@@ -2,7 +2,7 @@
 import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 import { useLayout, useTheme } from "@kit/theme";
-import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
+import { Icon, IconButton, type IconName, Img, Press, shareIcon, Text } from "@kit/ui";
 import { type LockerFile, type LockerFolder, type LockerLevel, levelText, levelWord } from "@shared/locker.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
@@ -146,7 +146,7 @@ export const FileRow = memo(function FileRow({ file: f, by, picked, onPick, hold
       {picking ? null : (
         <View style={{ flexDirection: "row" }}>
           <AddButton what={{ kind: "file", id: f.id }} title={f.name} />
-          {wide ? <IconButton icon="share-social-outline" label={`分享「${f.name}」`} onPress={() => onShare(f)} /> : null}
+          {wide ? <IconButton icon={shareIcon()} label={`分享「${f.name}」`} onPress={() => onShare(f)} /> : null}
           <IconButton icon="ellipsis-horizontal" label={`「${f.name}」更多`} onPress={() => onMenu(f)} />
         </View>
       )}

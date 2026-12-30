@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { CourseLine } from "@kit/content";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, flashText, ListRow, Pill, Section, Text, today, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, flashFail, ListRow, Pill, Section, Text, today, undoBar, type UndoInfo } from "@kit/ui";
 import { whenText } from "@shared/time.ts";
 import { type MyOrder, ORDER_LABEL } from "@shared/walk/order.ts";
 import { TONE, TOUCHED } from "./say.ts";
@@ -74,7 +74,7 @@ export async function cancelOrder(id: string, busy: (v: boolean) => void): Promi
     undoBar(undo, () => refresh(...TOUCHED));
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   } finally {
     busy(false);

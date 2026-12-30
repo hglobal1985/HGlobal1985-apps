@@ -9,7 +9,7 @@ export type TermRow = {
   name: string;
   /** 幾門課在用。 */
   n: number;
-  /** 還有哪裡用到它：哪個品牌會自動帶這個分類、三種身分的哪一色。 */
+  /** 還有哪裡用到它：哪個品牌會自動帶這個分類、四種身分的哪一色。 */
   also: string[];
 };
 export type TermSeries = { id: string; name: string; /** 前台顯示的名稱（有另外取的才不一樣）。 */ title: string; n: number; fixed: boolean };

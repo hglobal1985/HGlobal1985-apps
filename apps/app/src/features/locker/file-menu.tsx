@@ -5,11 +5,11 @@
  */
 import { type ReactNode, useCallback, useState } from "react";
 import { View } from "react-native";
-import { errorText, useApi } from "@kit/data";
+import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, flashText, Icon, type IconName, Press, shareIcon, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, flashFail, flashText, Icon, type IconName, Press, shareIcon, Text, useSheetDismiss } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { cleanMenu, FILE_NAME, LOCKER_MENU_TEXT, levelWord, type LockerFile, type LockerFilePage, type LockerFolder, type LockerLevel, type LockerOptions, type LockerView, type LockerWho } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
@@ -24,7 +24,7 @@ import { PublishSheet } from "./publish-sheet.tsx";
 
 type Key = keyof typeof LOCKER_MENU_TEXT;
 const ICON: Record<Key, IconName> = {
-  open: "play-circle-outline", page: "document-text-outline", transcript: "reader-outline", share: shareIcon(), list: "ph-bookmark-simple-bold", download: "download-outline", level: "eye-outline", rename: "create-outline", move: "folder-open-outline", delete: "trash-outline",
+  open: "play-circle-outline", page: "document-text-outline", transcript: "reader-outline", share: shareIcon(), list: "ph-bookmark-simple", download: "download-outline", level: "eye-outline", rename: "create-outline", move: "folder-open-outline", delete: "trash-outline",
   edm: "image-outline", schedule: "calendar-outline",
 };
 export type Host = {
@@ -112,7 +112,7 @@ function Items({ file: f, host, show }: { file: LockerFile; host: Host; show: (f
   const run = (k: Key) => {
     const no = why(k);
     if (no) return flashText(no);
-    if (k === "download") return void saveUrl({ url: data!.download!, name: f.name, type: data!.mime, size: f.bytes }).catch((e) => flashText(errorText(e), "bad"));
+    if (k === "download") return void saveUrl({ url: data!.download!, name: f.name, type: data!.mime, size: f.bytes }).catch(flashFail);
     close(() => {
       if (k === "open") return host.onOpen ? host.onOpen() : go(`${filePath(f.id)}?go=1`);
       if (k === "page") return go(filePath(f.id));

@@ -33,7 +33,7 @@ export default function Why() {
     <AdminScreen code="why" width="read" onRefresh={ready ? reload : undefined}>
       <FormBlock title="誰">
         {ask.who === "guest" ? (
-          <ListRow title="還沒登入的人" subtitle={`和「${KIND_LABEL.outsider}」看到的一樣`} leading={<Icon name="person-circle-outline" size={44} />} right={<Change />} onPress={() => setAsk((a) => ({ ...a, who: undefined }))} />
+          <ListRow title="還沒登入的人" subtitle="照「公開免登入」的設定" leading={<Icon name="person-circle-outline" size={44} />} right={<Change />} onPress={() => setAsk((a) => ({ ...a, who: undefined }))} />
         ) : ask.who && shownWho ? (
           <PersonLine p={shownWho} onChange={() => (setWho(null), setAsk((a) => ({ ...a, who: undefined })))} />
         ) : ask.who && loading ? (
@@ -92,7 +92,7 @@ function ItemPick({ onPick }: { onPick: (x: WhyItem) => void }) {
 
 /** 去哪裡改：每一關各自的地方；沒有權限去的就不出現。 */
 function fixOf(key: WhyKey, d: WhyPage, boss: boolean): { label: string; href: string } | null {
-  if (key === "audience") return boss ? { label: "去改這種身分看得到什麼", href: `/admin/audience?kind=${d.who?.kind ?? "outsider"}` } : null;
+  if (key === "audience") return boss ? { label: "去改這種身分看得到什麼", href: `/admin/audience?kind=${d.who?.kind ?? "guest"}` } : null;
   if (key === "enroll") return { label: "看報名和待辦", href: "/admin" };
   return d.edit && key !== "free" ? { label: "去改這一堂的設定", href: `/studio/${d.edit}` } : null;
 }

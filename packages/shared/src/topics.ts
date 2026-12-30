@@ -6,7 +6,7 @@
  * - 沒設定的色＝平常（自動）：把剩下的位置照平常的比例分。
  * 這裡全部是純計算（前後台共用同一份，畫面上的格子和伺服器真正推的才會一致）。
  */
-import { KINDS, type MemberKind } from "./member.ts";
+import { WATCH_KINDS, type WatchKind } from "./member.ts";
 
 export type TopicTagKind = "brand" | "cat" | "series" | "kw";
 export const TOPIC_TAG_KINDS: { key: TopicTagKind; label: string }[] = [
@@ -26,7 +26,7 @@ export const isTopicTag = (t: unknown): t is string => typeof t === "string" && 
 export type Topic = { id: string; name: string; color: string; tags: string[] };
 /** 一種身分對一色的設定：x＝平常的幾倍（0＝不出現）；n＝每 100 支固定幾支。兩個擇一；沒有這一筆＝平常。 */
 export type TopicWant = { x: number } | { n: number };
-export type TopicDoc = { groups: Topic[]; set: Record<MemberKind, Record<string, TopicWant>> };
+export type TopicDoc = { groups: Topic[]; set: Record<WatchKind, Record<string, TopicWant>> };
 /** 沒有對到任何一色的影片。 */
 export const TOPIC_OTHER: Topic = { id: "oth", name: "其他", color: "#C6CBC4", tags: [] };
 export const allTopics = (d: TopicDoc): Topic[] => [...d.groups, TOPIC_OTHER];
@@ -53,13 +53,13 @@ export const topicsOf = (d: TopicDoc, tags: readonly string[]): string[] => d.gr
 export const topicOf = (d: TopicDoc, tags: string[]): Topic => d.groups.find((g) => topicHas(g, tags)) ?? TOPIC_OTHER;
 const isOff = (w: TopicWant | undefined): boolean => !!w && ("x" in w ? w.x <= 0 : w.n <= 0);
 /** 對這種身分不出現：回傳是哪一色擋掉的（沒擋＝null）。 */
-export function blockedBy(d: TopicDoc, who: MemberKind, tags: string[]): Topic | null {
+export function blockedBy(d: TopicDoc, who: WatchKind, tags: string[]): Topic | null {
   const set = d.set[who];
   for (const g of d.groups) if (isOff(set[g.id]) && topicHas(g, tags)) return g;
   return isOff(set[TOPIC_OTHER.id]) && topicOf(d, tags) === TOPIC_OTHER ? TOPIC_OTHER : null;
 }
 /** 這種身分有沒有任何設定（沒有＝照原本的推薦，不分色）。 */
-export const hasRules = (d: TopicDoc, who: MemberKind): boolean => Object.values(d.set[who]).some((w) => !("x" in w) || w.x !== 1);
+export const hasRules = (d: TopicDoc, who: WatchKind): boolean => Object.values(d.set[who]).some((w) => !("x" in w) || w.x !== 1);
 
 /** 把小數分配成整數、總和剛好是 total（最大餘數法）。 */
 export function roundTo(total: number, parts: number[]): number[] {
@@ -83,7 +83,7 @@ export type TopicPlan = { rows: TopicRow[]; /** 對這種身分完全擋掉的�
  * 一種身分的「100 支的組成」：①不出現的先拿掉；②指定幾支的（n）先拿走固定位置；③其餘照「平常的量 × 倍數」分剩下的位置。
  * 倍數是和其他色相比：「多一半」一定比沒調的多——不能只乘平常的支數，不然擋掉一大色之後，沒調的反而長得更多（杜杜龍 2026-12-22）。
  */
-export function planOf(d: TopicDoc, who: MemberKind, videos: TopicItem[], withBase = true): TopicPlan {
+export function planOf(d: TopicDoc, who: WatchKind, videos: TopicItem[], withBase = true): TopicPlan {
   const groups = allTopics(d);
   const at = new Map(groups.map((g, i) => [g.id, i]));
   const live = groups.map(() => 0);
@@ -111,18 +111,18 @@ export function planOf(d: TopicDoc, who: MemberKind, videos: TopicItem[], withBa
 }
 
 /** 改一色的設定（want＝null 或平常＝拿掉設定）。 */
-export function setWant(d: TopicDoc, who: MemberKind, id: string, want: TopicWant | null): TopicDoc {
+export function setWant(d: TopicDoc, who: WatchKind, id: string, want: TopicWant | null): TopicDoc {
   const mine = { ...d.set[who] };
   if (!want || ("x" in want && want.x === 1)) delete mine[id];
   else mine[id] = want;
   return { ...d, set: { ...d.set, [who]: mine } };
 }
 /** 這一色最多能設到幾支（別的「固定」設定已經佔走的不能再拿）。 */
-export function maxOf(d: TopicDoc, who: MemberKind, videos: TopicItem[], id: string): number {
+export function maxOf(d: TopicDoc, who: WatchKind, videos: TopicItem[], id: string): number {
   return Math.max(0, 100 - planOf(d, who, videos, false).rows.reduce((a, r) => a + (r.group.id !== id && "n" in (d.set[who][r.group.id] ?? {}) ? r.n : 0), 0));
 }
 /** 多出來（或讓出去）的位置是誰的：和「這一色照平常」比較，回傳讓位最多的兩色名稱。 */
-export function giveWay(d: TopicDoc, who: MemberKind, videos: TopicItem[], id: string): { dir: "from" | "to"; names: string[] } | null {
+export function giveWay(d: TopicDoc, who: WatchKind, videos: TopicItem[], id: string): { dir: "from" | "to"; names: string[] } | null {
   const now = planOf(d, who, videos, false).rows;
   const was = planOf(setWant(d, who, id, null), who, videos, false).rows;
   const me = now.findIndex((r) => r.group.id === id);
@@ -140,7 +140,7 @@ export function giveWay(d: TopicDoc, who: MemberKind, videos: TopicItem[], id: s
 const G = (id: string, name: string, color: string, tags: string[]): Topic => ({ id, name, color, tags });
 /**
  * 還沒設定過時用的（杜杜龍 2026-12-22 指定的初步模型；品牌和系列的編號由搬資料時帶進來）：
- * 訪客（無安麗會員）＝不推培訓、事業，公益與寰宇文化多一半；消費者＝培訓、事業只留兩成，品牌與寰宇文化多一半；經營者＝全部平常。
+ * 無安麗會員、還沒登入的人＝不推培訓、事業，公益與寰宇文化多一半；消費者＝培訓、事業只留兩成，品牌與寰宇文化多一半；經營者＝全部平常。
  */
 export const DEFAULT_TOPICS: TopicDoc = {
   groups: [
@@ -152,6 +152,7 @@ export const DEFAULT_TOPICS: TopicDoc = {
   ],
   set: {
     outsider: { biz: { x: 0 }, char: { x: 1.5 }, cult: { x: 1.5 } },
+    guest: { biz: { x: 0 }, char: { x: 1.5 }, cult: { x: 1.5 } },
     consumer: { biz: { x: 0.2 }, brand: { x: 1.5 }, cult: { x: 1.5 } },
     partner: {},
   },
@@ -172,8 +173,8 @@ export function cleanTopics(v: unknown): TopicDoc {
     groups.push({ id, name, tags, color: typeof g.color === "string" && /^#[0-9a-f]{6}$/i.test(g.color) ? g.color : TOPIC_COLORS[groups.length % TOPIC_COLORS.length]! });
   }
   const set = Object.fromEntries(
-    KINDS.map((key) => {
-      const src = ((o.set as Record<string, unknown> | undefined)?.[key] ?? {}) as Record<string, { x?: unknown; n?: unknown }>;
+    WATCH_KINDS.map((key) => {
+      const src = ((o.set as Record<string, unknown> | undefined)?.[key] ?? (key === "guest" ? (o.set as Record<string, unknown> | undefined)?.["outsider"] : undefined) ?? {}) as Record<string, { x?: unknown; n?: unknown }>;
       let room = 100;
       const out: Record<string, TopicWant> = {};
       for (const id of seen) {

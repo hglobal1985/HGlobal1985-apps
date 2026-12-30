@@ -1,6 +1,6 @@
 /** 「全部內容」：網址、把勾起來的一次改好（伺服器一次做一批，沒輪到的接著送）。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, undoBar } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, flashText, undoBar } from "@kit/ui";
 import type { LibDo, LibDone } from "@shared/library.ts";
 import { stale } from "@/features/studio/publish.ts";
 
@@ -34,7 +34,7 @@ export async function change(ids: readonly string[], steps: readonly LibDo[], sa
     }
   } catch (e) {
     ok = false;
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
   await fresh();
   if (undo.length)

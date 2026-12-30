@@ -8,7 +8,7 @@ import { memo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, copyText, EmptyState, ErrorView, Field, Icon, List, Menu, saveFile, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, copyText, EmptyState, ErrorView, Field, Icon, List, Menu, saveFile, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import { type DocPage, type DocText, docFile, pageText } from "@shared/docs.ts";
 import { speechMark } from "@shared/speech.ts";
 
@@ -55,7 +55,7 @@ function Reader({ d, at, title, path, first, onOpen }: DocPagesProps & { d: DocT
             !!onOpen && { label: "打開檔案", icon: "ph-file-text-fill", onPress: onOpen! },
             { label: "複製全部的字", icon: "copy-outline", onPress: () => void copyText(docFile(d.pages), "已複製全部的字") },
             { label: "下載文字檔", icon: "download-outline", onPress: () => void saveFile(`${at}/text.txt`, `${title}－文字.txt`) },
-            { label: "分享", icon: "share-outline", onPress: () => void shareLink({ title, url: path }) },
+            { label: "分享", icon: shareIcon(), onPress: () => void shareLink({ title, url: path }) },
           ]}
         />
       </View>

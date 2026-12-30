@@ -11,6 +11,7 @@ import { Blur, useClock } from "../player/controls.tsx";
 import { spot } from "../player/look.ts";
 import { sleep } from "../player/sleep.ts";
 import { player, playing } from "../player/store.ts";
+import { BadKeys } from "../player/tell.tsx";
 import { isSound, RATES, type Track } from "../player/types.ts";
 import { hearAt } from "./queue.ts";
 import { darkSay } from "./start.ts";
@@ -65,7 +66,7 @@ export function NowPlaying({ h, last }: { h: Heard; last: boolean }) {
           <Text variant="callout" center>
             {n.bad?.text ?? "這一筆播不出來"}
           </Text>
-          <Button label="再試一次" icon="refresh" onPress={player.play} />
+          <BadKeys />
         </View>
       ) : null}
       <View style={{ flexDirection: "row", gap: sp(8) }}>

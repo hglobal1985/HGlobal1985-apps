@@ -1,9 +1,9 @@
 /** 檔案庫的回收桶：直接放進來的檔案刪掉以後先放這裡 30 天。課程裡的檔案不會在這裡（在課程裡刪）。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, confirmDanger, EmptyState, ErrorView, flashText, SkeletonRows, Text } from "@kit/ui";
+import { BottomSheet, Button, confirmDanger, EmptyState, ErrorView, flashFail, flashText, SkeletonRows, Text } from "@kit/ui";
 import { DEPOT } from "@shared/depot.ts";
 import type { LockerFile } from "@shared/locker.ts";
 import { dayDiff, twDay } from "@shared/time.ts";
@@ -21,7 +21,7 @@ export default function BinSheet({ onClose }: { onClose: () => void }) {
       await api("POST", path, { files, owner: DEPOT });
       flashText(said);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
     void refresh(...TOUCHED);

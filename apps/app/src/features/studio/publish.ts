@@ -1,9 +1,9 @@
 /** 發布：檢查 → 送出 → 換成網站上最新的 → 五秒內可以復原。撞到別人的修改會停下來問要用誰的。 */
 import { lessonDay } from "./lesson-day.ts";
-import { api, errorText, refresh, RequestError } from "@kit/data";
+import { api, refresh, RequestError } from "@kit/data";
 import { feel } from "@kit/feel";
 import { leavePage } from "@kit/layers";
-import { flashText, undoBar } from "@kit/ui";
+import { flashFail, flashText, undoBar } from "@kit/ui";
 import type { Published } from "@shared/studio-api.ts";
 import { blankDoc, checkDoc, type Clash, diff, merge, type Problem, readPath, type StudioCourse } from "@shared/studio.ts";
 import type { Desk } from "./desk.ts";
@@ -71,7 +71,7 @@ export async function publish(desk: Desk, how: { quiet?: boolean; onMade?: (cour
   } catch (e) {
     if (e instanceof RequestError && e.code === "clash") desk.clashes.set(e.more.clashes as Clash[]);
     else if (e instanceof RequestError && e.code === "check") tellProblems(desk, e.more.problems as Problem[]);
-    else flashText(errorText(e), "bad");
+    else flashFail(e);
     return false;
   } finally {
     desk.busy.set(false);
@@ -85,7 +85,7 @@ export async function settleClash(desk: Desk, mine: ReadonlySet<string>): Promis
     desk.settle(now, merge(now.doc, edits, mine).doc);
     desk.clashes.set(null);
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     return false;
   }
   if (!Object.keys(desk.edits()).length) flashText("都用他的，沒有別的要發布了", "plain");

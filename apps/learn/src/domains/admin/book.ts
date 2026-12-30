@@ -1,4 +1,4 @@
-/** 「三種身分看得到什麼」要用的目錄：上架的課、教材、系列卡、品牌卡、標籤。同一份目錄只算一次。 */
+/** 「四種身分看得到什麼」要用的目錄：上架的課、教材、系列卡、品牌卡、標籤。同一份目錄只算一次。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type AudienceBook, type BookBand, type BookLesson, isListed } from "../../shared.ts";
 import { courseTags, lessonTags } from "../catalog/access.ts";

@@ -1,4 +1,4 @@
-/** 每月課表：預設本月，左右滑或按箭頭換月；點一下放大。下面是交通、停車，再下面是快要開始的活動。 */
+/** 每月課表：一進來就是最新上傳的那個月（不管現在幾月，杜杜龍 2026-12-30），左右滑或按箭頭換月；點一下放大。下面是交通、停車，再下面是快要開始的活動。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
@@ -18,15 +18,13 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
   const wide = useRoom("wide") >= 860;
   const list = d.schedules; // 新的月份在前
   const now = today().slice(0, 7);
-  // 本月；本月還沒有就用不晚於本月、最新的一張。
-  const first = Math.max(0, list.findIndex((x) => x.ym <= now));
   const [ym, setYm] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
   /** 伺服器還沒量過寬高的圖：載好以後照真正的比例。 */
   const [shape, setShape] = useState<Record<string, number>>({});
   const [sheet, setSheet] = useState<"years" | null>(null);
   const picked = list.findIndex((x) => x.ym === ym);
-  const at = picked >= 0 ? picked : first;
+  const at = Math.max(0, picked);
   const shown = list[at];
   // 右邊有東西放才分左右兩欄：還沒有課表、還沒填地址時分兩欄，左邊那塊看起來會歪掉。
   const two = wide && !!shown && (list.length > 1 || !!d.place?.address || !!d.place?.parking.length);
@@ -55,7 +53,7 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
                 </View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
                   <Arrow icon="chevron-back" label="比較新的月份" off={at === 0} onPress={() => move(-1)} />
-                  <Press label="回到本月" onPress={() => setYm(null)} style={{ flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center" }}>
+                  <Press label="回到最新的課表" onPress={() => setYm(null)} style={{ flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center" }}>
                     <Text variant="title" center>
                       {Number(shown.ym.slice(5))} 月課表
                     </Text>
@@ -101,9 +99,14 @@ export function Schedule({ d, url, adding, onAdded }: { d: CenterPage; url: stri
         />
       ) : null}
       {sheet === "years" ? <Years list={list} now={shown?.ym ?? null} onPick={setYm} onClose={() => setSheet(null)} /> : null}
-      {adding ? <EditMonth id={d.id} list={list} url={url} start={shown?.ym ?? now} onDone={setYm} onClose={onAdded} /> : null}
+      {adding ? <EditMonth id={d.id} list={list} url={url} start={ym ?? nextMonth(list, now)} onDone={setYm} onClose={onAdded} /> : null}
     </>
   );
+}
+/** 按＋上傳時先選好哪一個月：從本月往後，第一個還沒有課表的；都有了就是最新的那個月（多半是要換圖）。 */
+function nextMonth(list: CenterPage["schedules"], now: string): string {
+  const next = [0, 1, 2].map((n) => new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7));
+  return next.find((m) => !list.some((x) => x.ym === m)) ?? list[0]!.ym;
 }
 function Arrow({ icon, label, off, onPress }: { icon: "chevron-back" | "chevron-forward"; label: string; off: boolean; onPress: () => void }) {
   const { c, sz } = useTheme();

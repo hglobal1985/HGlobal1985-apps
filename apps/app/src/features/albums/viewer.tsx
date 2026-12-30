@@ -4,11 +4,11 @@
  */
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, mutate, useApi } from "@kit/data";
+import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { askLogin, BottomSheet, flashText, IconButton, lazyPart, Lightbox, Menu, type MenuItem, saveImage, shareIcon, Text } from "@kit/ui";
+import { askLogin, BottomSheet, flashFail, IconButton, lazyPart, Lightbox, Menu, type MenuItem, saveImage, shareIcon, Text } from "@kit/ui";
 import { count } from "@shared/text.ts";
 import type { ShotInfo } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
@@ -78,7 +78,7 @@ function Tools({ shot, more }: { shot: ViewShot; more: (MenuItem | null | false)
         }}
       />
       {shot.path ? <IconButton icon={shareIcon()} label="分享" color={c.textOnAccent} onPress={() => setOpen("share")} /> : null}
-      <Menu items={[{ label: "收藏", icon: "ph-bookmark-simple-bold", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
+      <Menu items={[{ label: "收藏", icon: "ph-bookmark-simple", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
       {open === "info" ? (
         <BottomSheet title="照片資訊" onClose={() => setOpen(null)}>
           <Info data={data} />
@@ -97,7 +97,7 @@ function Like({ id }: { id: string }) {
   const like = () => {
     if (!viewer) return void askLogin("登入後就能按喜歡");
     const on = !data?.liked;
-    void mutate<ShotInfo, unknown>(url, (d) => ({ ...d, liked: on, likes: Math.max(0, d.likes + (on ? 1 : -1)) }), () => api("POST", "/like", { kind: "photo", id, on })).catch((e) => flashText(errorText(e), "bad"));
+    void mutate<ShotInfo, unknown>(url, (d) => ({ ...d, liked: on, likes: Math.max(0, d.likes + (on ? 1 : -1)) }), () => api("POST", "/like", { kind: "photo", id, on })).catch(flashFail);
   };
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }}>

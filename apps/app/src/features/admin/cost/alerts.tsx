@@ -1,9 +1,9 @@
 /** 要馬上知道的事：自動暫停了、查不到用量。平常什麼都沒有。 */
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, flashText, Icon, Text } from "@kit/ui";
+import { Button, flashFail, flashText, Icon, Text } from "@kit/ui";
 import type { CostPage, CostPause } from "@shared/cost.ts";
 import { agoText } from "@shared/time.ts";
 import { COST } from "./part.ts";
@@ -49,7 +49,7 @@ function Paused({ x }: { x: CostPause }) {
       await refresh(COST, "/admin/today", "/admin/health");
       flashText("已經恢復");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

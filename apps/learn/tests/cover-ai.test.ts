@@ -7,7 +7,7 @@ import { best, dropBlank, marksOf, personMark, sampleTimes, totalOf } from "../s
 import { encodePng } from "../src/domains/media/image.ts";
 import { dueStills, camera } from "../src/domains/media/stills.ts";
 import { Job } from "../src/kernel/jobs.ts";
-import { COVER_AI, type CoverAiBoard, type LessonPicks } from "../src/shared.ts";
+import { COVER_AI, type CoverAiBoard, type CoverList } from "../src/shared.ts";
 import { type World, world } from "./world.ts";
 
 const png = (n: number): Uint8Array => encodePng({ data: new Uint8ClampedArray(48 * 27 * 4).fill(40 + n), width: 48, height: 27 });
@@ -38,6 +38,8 @@ async function start(): Promise<Made> {
 }
 const video = (w: World) => w.one<{ id: string; play_id: string }>("SELECT l.id, l.play_id FROM lessons l JOIN media m ON m.id = l.media_id WHERE m.type = 'youtube' AND l.cover_key IS NULL AND l.thumb_sec IS NULL AND l.id = 'l-n1'");
 const board = async (w: World) => (await w.as("super").get("/api/v3/admin/cover-ai")).body as CoverAiBoard;
+const list = async (w: World, q = "") => (await w.as("super").get(`/api/v3/admin/cover-ai/list${q}`)).body as CoverList;
+const again = (w: World, id: string) => w.as("super").post("/api/v3/admin/cover-ai/again", { target: `lesson:${id}` });
 
 test("算分：抽格、淘汰全黑的、人站的位置、照比重加總、相近的只留一張", () => {
   assert.deepEqual(sampleTimes(0, 100, 2, 0), [25, 75]);
@@ -72,7 +74,7 @@ test("以前搬來的影片不會自己挑；有人按才排進去；挑好就�
   assert.equal(new Set(shots).size, shots.length, "同一段影片只挑一次");
   assert.ok(shots.length <= COVER_AI.perRun, "一批不超過設定的支數");
   w.env.DB.raw.exec("DELETE FROM cover_picks");
-  assert.equal((await w.as("super").post(`/api/v3/studio/lessons/${id}/picks`)).status, 200);
+  assert.equal((await again(w, id)).status, 200);
   await w.drain(true);
   const l = w.one<any>("SELECT ai_sec, still_key, still_src FROM lessons WHERE id = ?", id);
   const p = w.one<any>("SELECT * FROM cover_picks WHERE target LIKE 'lesson:%'");
@@ -83,12 +85,27 @@ test("以前搬來的影片不會自己挑；有人按才排進去；挑好就�
   assert.equal(w.all("SELECT DISTINCT ai_sec FROM lessons WHERE play_id = ? AND thumb_sec IS NULL AND cover_key IS NULL", play_id).length, 1);
   // 後台換成第二張：之後全部重挑也不動它
   const me = w.as("super");
-  const shown = (await board(w)).recent[0]!;
+  const all = await list(w);
+  const shown = all.items[0]!;
+  assert.deepEqual([all.n.ai, all.n.mine, shown.target, shown.chosen, shown.manual, shown.own], [1, 0, p.target, 0, false, null], "挑好的排最前面，先用 AI 分數最高的那一張");
+  assert.ok(all.n.none > 0 && all.n.all === all.n.ai + all.n.none, "還沒挑過的也看得到");
   assert.equal(shown.items[0]!.why, "臉很清楚");
   assert.equal((await me.post("/api/v3/admin/cover-ai/use", { target: p.target, at: 1 })).status, 200);
   assert.equal(w.one<any>("SELECT ai_sec FROM lessons WHERE id = ?", id).ai_sec, shown.items[1]!.sec);
+  assert.deepEqual((await list(w, "?show=mine")).items.map((x) => [x.target, x.chosen]), [[p.target, 1]]);
+  assert.equal((await list(w, `?q=${encodeURIComponent("沒有這種名字")}`)).n.all, 0);
+  assert.equal((await w.as("president").get("/api/v3/admin/cover-ai/list")).status, 403);
   await me.post("/api/v3/admin/cover-ai/all", { what: "lessons" });
   assert.equal(w.one<any>("SELECT status FROM cover_picks WHERE target = ?", p.target).status, "done");
+  // 改回自動：回到分數最高的那一張
+  assert.equal((await me.post("/api/v3/admin/cover-ai/auto", { target: p.target })).status, 200);
+  assert.equal(w.one<any>("SELECT ai_sec FROM lessons WHERE id = ?", id).ai_sec, shown.items[0]!.sec);
+  assert.equal((await list(w, "?show=ai")).items[0]!.manual, false);
+  // 編輯課程時自己選了封面的：看得到用哪一張，但不能在這裡換掉
+  w.env.DB.raw.exec(`UPDATE lessons SET thumb_sec = 33 WHERE play_id = '${play_id}'`);
+  renew(w);
+  assert.ok((await list(w, "?show=mine")).items[0]!.own);
+  assert.equal((await me.post("/api/v3/admin/cover-ai/use", { target: p.target, at: 1 })).status, 409);
   // 取消排隊
   await me.del("/api/v3/admin/cover-ai/wait");
   assert.equal(w.one<any>("SELECT COUNT(*) n FROM cover_picks WHERE status = 'wait'").n, 0);
@@ -110,8 +127,7 @@ test("新加的影片自動挑；換了起訖重挑；關掉總開關就停", as
   assert.equal(shots.length, 2);
   assert.equal((await w.as("super").put("/api/v3/admin/settings/cover-ai", { change: { on: false } })).status, 200);
   assert.equal((await w.as("super").post("/api/v3/admin/cover-ai/all", { what: "rest" })).status, 409);
-  assert.equal(((await w.as("super").get(`/api/v3/studio/lessons/${id}/picks`)).body as LessonPicks).items.length > 1, true, "挑好的照樣看得到");
-  assert.equal((await w.as("outsider").get(`/api/v3/studio/lessons/${id}/picks`)).status, 403);
+  assert.equal((await list(w)).items.find((x) => x.target === `lesson:${id}`)!.items.length > 1, true, "挑好的照樣看得到");
 });
 
 test("YouTube 連續失敗兩支就休息；AI 額度用完就停，不算那一支失敗", async () => {
@@ -145,7 +161,7 @@ test("YouTube 連續失敗兩支就休息；AI 額度用完就停，不算那一
 test("自己選的那一秒是 AI 挑過的：直接用現成的那一張；抓不到的可以再試一次", async () => {
   const { w } = await start();
   const { id } = video(w);
-  await w.as("super").post(`/api/v3/studio/lessons/${id}/picks`);
+  await again(w, id);
   await w.drain(true);
   const sec = JSON.parse(w.one<any>("SELECT picks_json FROM cover_picks WHERE target LIKE 'lesson:%'").picks_json)[1].sec;
   const real = camera.shoot;

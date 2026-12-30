@@ -1,6 +1,6 @@
 /** 後台逐字稿共用的：網址、狀態的樣子、按了就生效的動作。 */
-import { api, errorText, refresh } from "@kit/data";
-import { flashText, type PillTone } from "@kit/ui";
+import { api, refresh } from "@kit/data";
+import { flashFail, flashText, type PillTone } from "@kit/ui";
 import { SPEECH_STATE, type SpeechRow, type SpeechState } from "@shared/speech.ts";
 
 export const BASE = "/admin/speech";
@@ -20,7 +20,7 @@ async function send(sub: string, body: object, say: (n: number) => string): Prom
     void again();
     return true;
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
     void again();
     return false;
   }

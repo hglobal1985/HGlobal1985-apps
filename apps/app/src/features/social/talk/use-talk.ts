@@ -1,8 +1,8 @@
 /** 一個地方的留言：讀、送出、改、刪、置頂、讚。改完馬上看得到，背後再和伺服器對一次。 */
 import { useCallback, useMemo, useState } from "react";
 import type { CommentPage, CommentRow, CommentSend, CommentSort, TalkKind } from "@shared/watch/comments.ts";
-import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
-import { flashText, undoBar, type UndoInfo } from "@kit/ui";
+import { api, refresh, useMore, withQuery } from "@kit/data";
+import { flashFail, flashText, undoBar, type UndoInfo } from "@kit/ui";
 
 export type TalkAt = { kind: TalkKind; id: string; lesson?: string | null };
 /** 看哪裡的：整門課（每一筆教材的都在裡面），或其中一個地方。 */
@@ -51,7 +51,7 @@ export function useTalk(of: TalkOf, more: { sort?: CommentSort; size?: number; f
       else flashText("已刪除");
     } catch (e) {
       setChanges(({ [r.id]: _gone, ...rest }) => rest);
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   }, [change]);
   const pin = useCallback(async (r: CommentRow) => {
@@ -60,7 +60,7 @@ export function useTalk(of: TalkOf, more: { sort?: CommentSort; size?: number; f
       change(r.id, { pinned: on });
       flashText(on ? "已置頂" : "已取消置頂");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   }, [change]);
 

@@ -1,9 +1,9 @@
 /** 一支影片的逐字稿：開始、先做、停下來、重做、付費馬上轉、從手機給聲音；看內容、看改了哪些、請 Claude 再校。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
+import { api, put, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, confirmAsk, confirmDanger, copyText, flashText, lazyPart, List, ProgressBar, SegmentTabs, SheetRow, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, confirmAsk, confirmDanger, copyText, flashFail, flashText, lazyPart, List, ProgressBar, SegmentTabs, SheetRow, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
 import { MUX_KEY_NOTE, type SpeechDetail, speechBusy, speechParagraphs, type SpeechRow, speechText } from "@shared/speech.ts";
 import { clock } from "@shared/time.ts";
@@ -95,7 +95,7 @@ function Acts({ r, d, noPay, onPay }: { r: SpeechRow; d: SpeechDetail | undefine
       flashText("刪掉了");
       close();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     void again();
   };
@@ -122,7 +122,7 @@ function Content({ d, at }: { d: SpeechDetail; at: string }) {
     try {
       put(at, await api<SpeechDetail>("PUT", at.replace("/one?", "/one/view?"), { raw }));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const polish = async () => {
@@ -130,7 +130,7 @@ function Content({ d, at }: { d: SpeechDetail; at: string }) {
     try {
       flashText((await api<{ note: string }>("POST", at.replace("/one?", "/one/polish?"))).note);
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

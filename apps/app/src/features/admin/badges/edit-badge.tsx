@@ -1,9 +1,9 @@
 /** 新增、修改一枚徽章：①做什麼 ②時段 ③多少 ④外觀，全部用點的；最上面隨時看得到這一句話。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Chips, EditSheet, Field, flashText, Press, SegmentTabs, Stepper, SwitchRow, Text, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { Button, Chips, EditSheet, Field, flashFail, Press, SegmentTabs, Stepper, SwitchRow, Text, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { BADGE_KINDS, BADGE_UNITS, FEATURES, type AdminBadge, type Feature } from "@shared/walk/badge.ts";
 import { BadgeMark } from "@/features/achieve/badge-mark";
 import { TargetPick, type TargetKind } from "../parts/target-pick.tsx";
@@ -26,7 +26,7 @@ export default function EditBadge({ badge, onDone, onClose }: { badge: AdminBadg
   const drop = () =>
     void api<{ undo: UndoInfo }>("DELETE", `/admin/badges/${badge!.id}`).then(
       (r) => onDone(r.undo),
-      (e) => flashText(errorText(e), "bad"),
+      flashFail,
     );
   const at = STEPS.findIndex((s) => s.key === step);
   return (

@@ -2,11 +2,11 @@
 import { useGlobalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi, withQuery } from "@kit/data";
+import { api, useApi, withQuery } from "@kit/data";
 import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, EmptyState, ErrorView, Field, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, QrPhoto, Screen, SegmentTabs, shareLink, Text, useSheetDismiss, BottomSheet, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, Card, EmptyState, ErrorView, Field, flashFail, flashText, fullUrl, lazyPart, Loading, LoginPrompt, QrCode, QrPhoto, Screen, SegmentTabs, shareIcon, shareLink, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { friendCodeOf, friendUrl, type ChatPeer } from "@shared/chat.ts";
 import { useAway } from "@/shell/again.ts";
 import { useMyCode } from "../pass/am-card.tsx";
@@ -85,7 +85,7 @@ function Mine() {
             <Button size="small" variant="secondary" label="填會員編號" href="/me/settings/profile" />
           </>
         )}
-        <Button variant="secondary" icon="share-outline" label="分享我的條碼" onPress={() => void shareLink({ title: `加${data.name}為好友`, url })} />
+        <Button variant="secondary" icon={shareIcon()} label="分享我的條碼" onPress={() => void shareLink({ title: `加${data.name}為好友`, url })} />
       </View>
     </Card>
   );
@@ -120,7 +120,7 @@ function Who({ text, meet }: { text: string; meet: boolean }) {
       close(() => go(`/chat/${peer.id}`, "replace"));
     } catch (e) {
       setBusy(false);
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   return (

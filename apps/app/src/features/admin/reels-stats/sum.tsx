@@ -1,9 +1,9 @@
 /** 最上面：一句話的結論、六個數字、一個可以直接照做的建議。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh } from "@kit/data";
+import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, flashText, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Card, CardGrid, flashFail, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { KIND_LABEL } from "@shared/member.ts";
 import { rateOf, type ReelStatsPage, type StatDays, type StatTip } from "@shared/reel-stats.ts";
 import { numText } from "@shared/stats.ts";
@@ -50,7 +50,7 @@ export function Tip({ tip, days }: { tip: StatTip; days: StatDays }) {
       await refresh(REELS_STATS);
       undoBar(undo, () => void refresh(REELS_STATS));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy("");
     }

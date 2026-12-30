@@ -1,9 +1,9 @@
 /** 文件封面和文字：系統在背景做到哪裡、哪幾份沒做成；要不要請 AI 讀插圖上的字。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, put, useApi } from "@kit/data";
+import { api, put, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, flashText, FormBlock, ListRow, Section, SkeletonRows, SwitchRow, Text } from "@kit/ui";
+import { Button, Card, ErrorView, flashFail, flashText, FormBlock, ListRow, Section, SkeletonRows, SwitchRow, Text } from "@kit/ui";
 import type { DocBoard, DocCount } from "@shared/docs.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
@@ -47,7 +47,7 @@ function Board() {
       put(PATH, await api<DocBoard>("POST", `${PATH}/${what}`, hash ? { hash } : {}));
       flashText(what === "run" ? "開始做了，幾分鐘後看得到" : "再試一次，幾分鐘後看得到", "good");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy("");
   };

@@ -1,5 +1,5 @@
 /**
- * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
+ * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；有分區塊的一進來全部收起，哪幾塊打開三種看法共用。
  * 逐字稿只有超級管理員和他指定幫忙改稿的人看得到（page.can.words，杜杜龍 2026-12-28），其他人連分頁都沒有。
  * 那一排看法捲到哪裡都貼在影片下面，由 course-page.tsx 的 StickyBar 放。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
@@ -30,15 +30,16 @@ type Look = "list" | "grid" | "files" | "speech" | "ai";
 const KEY = "hg:course-look";
 /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
 export type DocAsk = { file: string; page: number } | null;
-type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
+type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）、指定的那一堂。 */ ask: { block: string | null; lesson: string | null }; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
 /** 清單最前面：捲到很下面換看法時，回到這裡。 */
 const TOP = "course-list";
 /** bar＝那一排看法（頁面把它貼在影片下面）、body＝下面的內容。教材還沒準備好的課沒有 bar。 */
 export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: ReactNode; body: ReactNode } {
   const { sp, simple } = useTheme();
-  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? (page.can.words ? "speech" : "files") : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
+  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? (page.can.words ? "speech" : "files") : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, ask)] }));
   const [picked, setLook] = useStay<Look>("look", first.look);
-  const [open, setOpen] = useStay("open", first.open);
+  // 不記在手機裡：每次重新進來都回到收起來的樣子（杜杜龍 2026-12-30）。
+  const [open, setOpen] = useState(first.open);
   const [find, setFind] = useStay<Picking>("find", NO_PICK);
   const many = page.lessons.length >= MANY_LESSONS && !simple;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);

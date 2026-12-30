@@ -1,6 +1,7 @@
 /**
  * 把聊天室裡的一段畫成圖片（網頁版）。
  * 瀏覽器沒有「把畫面存成圖」的功能，所以照著畫面上每一塊的位置自己畫一次：底色、圓角、框線、字、圖片、圖示。
+ * 每一張最上面先畫對方的大頭照和名字那一列（shot.tsx 排在畫面外面的 data-shot-head），下面接著訊息。
  * 分三步：①當場量好每一塊在哪裡（量完才開始等圖片，捲動、來新訊息都不會畫歪）②把圖片拿齊 ③一張一張畫出來。
  */
 import { cutPages, MAX_PAGES } from "./shot-core.ts";
@@ -42,7 +43,8 @@ export async function drawShot(from: string, to: string): Promise<Drawn[]> {
   }
   const edges = rows.slice(a, b + 1).map((e) => e.getBoundingClientRect().top - 1);
   const k = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
-  const pages = cutPages(top, bottom, edges, Math.floor(Math.min(MOST_TALL / k, MOST_DOTS / (width * k * k))));
+  const bar = headOf(wants);
+  const pages = cutPages(top, bottom, edges, Math.floor(Math.min(MOST_TALL / k, MOST_DOTS / (width * k * k))) - bar.h);
   if (pages.length > MAX_PAGES) throw new Error("選的範圍太長，請少選幾則");
   const back = backOf(first);
 
@@ -52,12 +54,18 @@ export async function drawShot(from: string, to: string): Promise<Drawn[]> {
   const day = [stamp.getFullYear(), stamp.getMonth() + 1, stamp.getDate(), stamp.getHours(), stamp.getMinutes(), stamp.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
   const out: Drawn[] = [];
   for (const [i, [y0, y1]] of pages.entries()) {
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(width * k), height: Math.round((y1 - y0) * k) });
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(width * k), height: Math.round((bar.h + y1 - y0) * k) });
     const g = canvas.getContext("2d")!;
     g.scale(k, k);
-    paintBack(g, back, width, y1 - y0);
-    g.translate(-left, -y0);
+    paintBack(g, back, width, bar.h + y1 - y0);
+    g.save();
+    // 字比框高一點點的那幾筆會跨過邊界：訊息只畫在自己那一塊，不會疊到最上面那一列。
+    round(g, { x: 0, y: bar.h, w: width, h: y1 - y0 }, [0]);
+    g.clip();
+    g.translate(-left, bar.h - y0);
     run(g, steps, y0, y1, pics);
+    g.restore();
+    bar.draw(g, width, pics);
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
     if (!blob) throw new Error("這支手機的記憶體不夠，請少選幾則");
     out.push({ file: new File([blob], `聊天截圖${day}${pages.length > 1 ? `-${i + 1}` : ""}.png`, { type: "image/png" }), w: canvas.width, h: canvas.height });
@@ -67,6 +75,26 @@ export async function drawShot(from: string, to: string): Promise<Drawn[]> {
   return out;
 }
 
+/** 最上面那一列：對方的大頭照、名字、第二行。找不到就不畫，截圖照樣做得出來。 */
+function headOf(wants: Wants): { h: number; draw: (g: G, width: number, pics: Pics) => void } {
+  const e = [...document.querySelectorAll<HTMLElement>("[data-shot-head]")].find((x) => !x.closest("[inert]") && x.offsetHeight);
+  if (!e) return { h: 0, draw: () => undefined };
+  const r = e.getBoundingClientRect();
+  const steps: Step[] = [];
+  walk(e, steps, wants, [r.top - 1, r.bottom + 1]);
+  const color = getComputedStyle(e).backgroundColor;
+  return {
+    h: r.height,
+    draw(g, width, pics) {
+      g.fillStyle = color;
+      g.fillRect(0, 0, width, r.height);
+      g.save();
+      g.translate(-r.left, -r.top);
+      run(g, steps, r.top - 1, r.bottom + 1, pics);
+      g.restore();
+    },
+  };
+}
 function run(g: G, steps: readonly Step[], y0: number, y1: number, pics: Pics): void {
   for (const s of steps) {
     if (s === "push") g.save();

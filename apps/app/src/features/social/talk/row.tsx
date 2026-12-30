@@ -4,10 +4,10 @@ import { View } from "react-native";
 import { count } from "@shared/text.ts";
 import { agoText, clock } from "@shared/time.ts";
 import type { CommentRow } from "@shared/watch/comments.ts";
-import { api, errorText } from "@kit/data";
+import { api } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Avatar, choiceSheet, flashText, Icon, type IconName, Pill, Press, RankBadge, Text } from "@kit/ui";
+import { Avatar, choiceSheet, flashFail, flashText, Icon, type IconName, Pill, Press, RankBadge, Text } from "@kit/ui";
 import { setLike, useLiked } from "../like.ts";
 import { Linked } from "../linked.tsx";
 import { TalkInput } from "./input.tsx";
@@ -215,7 +215,7 @@ async function warn(r: CommentRow): Promise<void> {
     await api("POST", `/comments/${r.id}/${pick}`, pick === "block" ? { on: true } : {});
     flashText(pick === "block" ? "已封鎖，之後看不到這個人的留言" : "已送出檢舉，謝謝你");
   } catch (e) {
-    flashText(errorText(e), "bad");
+    flashFail(e);
   }
 }
 /** 通知點進來：那一則捲到畫面中間。 */

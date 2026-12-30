@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Audience, DEFAULT_AUDIENCE, type GateCourse, type GateFacts, type GateLesson, gate, VIEW_SCOPES } from "../src/gate.ts";
 import { explainGate, WHY_KEY, whyAudience } from "../src/gate-why.ts";
-import { KINDS, kindOf, type Viewer } from "../src/member.ts";
+import { KINDS, type Viewer, WATCH_KINDS, watchKindOf } from "../src/member.ts";
 
 const names = { band: (k: string) => (k === "series:s1" ? "示範系列" : k === "brand:b9" ? "示範品牌" : ""), topic: (id: string) => (id === "biz" ? "培訓" : id) };
 
@@ -20,7 +20,7 @@ test("攤開來的每一關，和真正的判斷一定一樣（三萬種組合�
     const l: GateLesson | null = maybe(0.5) ? { id: "l1", blockId: maybe(0.5) ? "b1" : null, brands: maybe(0.2) ? ["b9"] : [], topics: maybe(0.2) ? ["biz"] : [] } : null;
     const f: GateFacts = { staff: maybe(0.05), mine: maybe(0.03), enrolled: maybe(0.3), pending: maybe(0.1), started: maybe(0.2), byLink: maybe(0.3) };
     const a: Audience = structuredClone(DEFAULT_AUDIENCE);
-    for (const k of KINDS) {
+    for (const k of WATCH_KINDS) {
       if (maybe(0.5)) a[k].bands["series:s1"] = maybe(0.7);
       if (maybe(0.5)) a[k].bands["brand:b9"] = maybe(0.7);
       if (maybe(0.3)) a[k].topics.biz = false;
@@ -36,7 +36,7 @@ test("攤開來的每一關，和真正的判斷一定一樣（三萬種組合�
     assert.equal(!first, r.open, at);
     // 沒登入的人，gate 一律說「請先登入」，所以只核對登入的人
     if (first && r.why !== "login") assert.equal(first.key, WHY_KEY[r.why!], at);
-    assert.equal(whyAudience(kindOf(v), c, l, a, names) === "", !(rows.some((x) => x.key === "audience" && !x.ok) || whyAudience(kindOf(v), c, l, a, names) !== ""), at);
+    assert.equal(whyAudience(watchKindOf(v), c, l, a, names) === "", !(rows.some((x) => x.key === "audience" && !x.ok) || whyAudience(watchKindOf(v), c, l, a, names) !== ""), at);
     for (const x of rows) assert.ok(!/undefined|null|「」/.test(x.say), x.say);
   }
 });
@@ -46,8 +46,8 @@ test("說的話看得懂：差哪一條、現在是什麼", () => {
   const say = explainGate(v, c, null, {}, DEFAULT_AUDIENCE, names).map((r) => `${r.ok ? "○" : "✕"}${r.title}：${r.say}`);
   assert.deepEqual(say, [
     "○上架：已經上架。",
-    "✕他的身分：他是會員消費者，「示範系列」這張卡是新的，還沒有設定要不要開。",
-    "✕這一堂給誰看：只給寰宇夥伴看，他現在算「會員消費者」。",
+    "✕他的身分：他是安麗會員消費者，「示範系列」這張卡是新的，還沒有設定要不要開。",
+    "✕這一堂給誰看：只給寰宇夥伴看，他現在算「安麗會員消費者」。",
     "✕獎銜：要白金以上（會長也可以），他還沒有獎銜。",
     "✕報名：要先報名，他還沒有報名。",
   ]);

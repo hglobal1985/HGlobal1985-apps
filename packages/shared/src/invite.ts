@@ -19,7 +19,7 @@ export function withInvite(url: string, code: string | null): string {
 
 /** 點的人當時的身分；guest＝還沒登入，空＝不知道。 */
 export type ClickKind = MemberKind | "guest" | "";
-export const CLICK_LABEL: Record<ClickKind, string> = { partner: "事業經營者", consumer: "會員消費者", outsider: "訪客（無安麗會員）", guest: "還沒登入", "": "不知道" };
+export const CLICK_LABEL: Record<ClickKind, string> = { partner: "安麗事業經營者", consumer: "安麗會員消費者", outsider: "無安麗會員", guest: "還沒登入", "": "不知道" };
 
 /** 只留本站的路徑（最長 200 字）；邀請碼、時間、版本這些參數拿掉，同一個連結才會算在一起。 */
 export function cleanInvitePath(raw: unknown): string {

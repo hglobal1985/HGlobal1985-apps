@@ -41,7 +41,7 @@ test("今天：要決定的事、壞掉的那一種只少那一段、主動提�
   assert.equal((await w.as("super").get("/admin/today")).status, 503, "會員中心沒回答時是「暫時不知道」，不是沒有權限");
 });
 
-test("三種身分：打開就有整份目錄，存了全站生效；別人先改過會擋；修改紀錄看得到改了什麼、還原得回去", async () => {
+test("四種身分：打開就有整份目錄，存了全站生效；別人先改過會擋；修改紀錄看得到改了什麼、還原得回去", async () => {
   const w = await world();
   const me = w.as("super");
   const a = (await me.get("/admin/audience")).body;
@@ -59,7 +59,7 @@ test("三種身分：打開就有整份目錄，存了全站生效；別人先�
   assert.deepEqual([now.audience.consumer.bands[band.key], now.audience.consumer.topics], [true, {}], "已經沒有的內容種類不留著");
   assert.equal((await me.put("/admin/audience", { audience: next, topics: a.topics, ver: a.ver })).status, 409, "拿舊的版本來存會擋");
   const log = (await me.get("/admin/settings/audience/log")).body.items;
-  assert.deepEqual(log.map((x: any) => [x.text, x.now]), [[`會員消費者：看得到「${band.title}」`, true], ["原本的設定", false]]);
+  assert.deepEqual(log.map((x: any) => [x.text, x.now]), [[`安麗會員消費者：看得到「${band.title}」`, true], ["原本的設定", false]]);
   assert.equal((await me.post("/admin/settings/audience/back", { id: log[1].id })).status, 200);
   assert.equal((await me.get("/admin/audience")).body.audience.consumer.bands[band.key], undefined);
   // 還原本身也可以復原

@@ -5,7 +5,7 @@
  * ・分類（營養、美容…、訂閱）：只放和那一類有關的活動海報，看的是海報上辨識出來的字（杜杜龍 2026-12-27）。
  * 都從記憶體裡的資料挑，不花資料庫。
  */
-import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, norm, shuffled, twDay } from "../../shared.ts";
+import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, norm, shuffled, twDay, watchKindOf } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type CourseGate, centerPath, courseTags, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import type { Art, Course, Series } from "../catalog/types.ts";
@@ -90,7 +90,7 @@ const fromOf = (c: Course): From => ({ zone: zoneOf(c), series: c.series?.id ?? 
 
 export async function pickGrid(c: Ctx, g: CourseGate, id: string, rand: () => number): Promise<Grid | null> {
   const [cat, topics, book] = await Promise.all([c.catalog(), c.settings("topics"), bookOf(c)]);
-  const kind = c.viewer?.kind ?? "outsider";
+  const kind = watchKindOf(c.viewer);
   const listed = cat.list.filter(isListed);
   const newest = (s: Series) => listed.filter((x) => x.series === s).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? ""));
   const tall = (list: readonly (Art | null | undefined)[]): string | null => {

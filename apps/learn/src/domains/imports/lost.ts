@@ -1,11 +1,13 @@
 /**
  * 影片失效：每天把用到的 YouTube、乾淨世界影片問一次還在不在（YouTube 50 支只花 1 點免費額度）。
  * 被刪、改成私人、不准放在別的網站的，當天就出現在「今天」；又看得到了會自己消失。沒問到的不算失效。
+ * 會員先看到的，按「通知網站管理員」：馬上再問一次，真的失效了立刻放進「今天」，並通知超級管理員（杜杜龍 2026-12-30）。
  */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
+import { notify } from "../../kernel/notify.ts";
 import { holders } from "../../kernel/org.ts";
 import { seenKey, unseen } from "../../kernel/seen.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
@@ -64,6 +66,22 @@ export async function lookAgain(c: Ctx): Promise<{ ok: true }> {
   if (!got.size) return fail(502, "video_down", "現在問不到，請稍後再試");
   if (got.get(list[0].id)) return fail(409, "still_lost", "還是看不到，請換一支影片，或到原本的網站把它打開");
   await mark(c, [list[0]], got);
+  return { ok: true };
+}
+
+/** POST /lessons/:id/broken：看課的人說這一支播不出來。同一支影片一天只留一則，不會洗版。 */
+export async function tellBroken(c: Ctx): Promise<{ ok: true }> {
+  const l = (await c.catalog()).lessons.get(c.params["id"] ?? "");
+  if (!l?.media) return notFound("這支影片");
+  const [r] = await rows<Row>(c.db, `${LIST} AND id = ?`, l.media.id);
+  // 影片網站這一刻問不到，也要讓管理員知道有人播不出來。
+  const got = r ? await ask(c, [r]).catch(() => new Map<string, string | null>()) : new Map<string, string | null>();
+  if (r && got.size) await mark(c, [r], got);
+  const why = got.get(l.media.id) || r?.dead_why || "";
+  await notify(c, {
+    type: "video_down", to: await holders(c, ["super_admin"]), group: `video:${l.media.id}`, title: `影片播不出來：${l.title || l.course.title}`,
+    body: `${c.viewer?.name ?? "沒登入的人"}在「${l.course.title}」按了通知。${why ? `原因：${why}` : "影片網站說影片還在，可能是他的網路，請打開看看。"}`, link: `/studio/${l.course.id}?lesson=${l.id}`,
+  });
   return { ok: true };
 }
 

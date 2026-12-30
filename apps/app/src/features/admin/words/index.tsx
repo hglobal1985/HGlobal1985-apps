@@ -1,9 +1,9 @@
 /** 影片的關鍵字：新的詞留用、不要、併在一起。不看也照樣用，所以沒有「一定要處理」的壓力。 */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, refresh, useApi } from "@kit/data";
+import { api, refresh, useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashText, Icon, lazyPart, Press, ProgressBar, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashFail, flashText, Icon, lazyPart, Press, ProgressBar, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
 import { norm } from "@shared/text.ts";
 import { nearWord, type WordRow, type WordsPage, type WordsRead, type WordState } from "@shared/words.ts";
 import { AdminScreen } from "../screen.tsx";
@@ -64,7 +64,7 @@ function Read({ r }: { r: WordsRead }) {
       await api("POST", `${WORDS}/read`);
       flashText("開始讀了，幾分鐘後回來看");
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
     void refresh(WORDS);

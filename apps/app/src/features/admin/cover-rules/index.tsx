@@ -1,10 +1,10 @@
 /** 影片封面：抓好了幾支、哪幾支抓不到（可以再試）；縮圖的格式、畫質和每月上限。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useApi } from "@kit/data";
+import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, flashText, FormBlock, IconButton, Press, ProgressBar, SegmentTabs, Skeleton, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Button, Card, flashFail, flashText, FormBlock, IconButton, Press, ProgressBar, SegmentTabs, Skeleton, Stepper, SwitchRow, Text } from "@kit/ui";
 import type { CoverRulesBoard } from "@shared/cover-ai.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
@@ -75,7 +75,7 @@ function Stills({ b, onDone }: { b: CoverRulesBoard; onDone: () => unknown }) {
       flashText(id ? "開始抓了，約一分鐘" : `${n} 支重新排隊，大約 ${Math.max(10, Math.ceil(n / 20) * 10)} 分鐘`, "good");
       void onDone();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     } finally {
       setBusy("");
     }

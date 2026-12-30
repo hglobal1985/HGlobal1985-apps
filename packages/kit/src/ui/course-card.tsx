@@ -141,7 +141,7 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
 /** 課程路線上的一堂：左邊進度大頭照（FaceRing；沒有上台的人就是圖示）＋標題＋小字。現在這一堂是淡色底。 */
 export type MaterialLook = {
   title: string;
-  /** 上台的人，排在標題和小字中間（一行字；可以是會自己換字的小元件）。 */
+  /** 上台的人，排在標題和小字中間：一位一行的 <Text>（可以是會自己換字的小元件）。 */
   who?: ReactNode;
   /** 上台的人的照片，放在左邊的圓圈裡。 */
   faces?: FaceRingProps["people"];
@@ -179,11 +179,7 @@ export function MaterialRow({ title, who, faces, files, sub, progress, done, now
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
             {no ? `${no}. ${title}` : title}
           </Text>
-          {who ? (
-            <Text variant="caption" lines={1} tone={locked ? "muted" : "default"}>
-              {who}
-            </Text>
-          ) : null}
+          {who}
           <SmallLine text={small} files={files} lines={2} />
         </View>
       </Press>

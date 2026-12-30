@@ -107,7 +107,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     />
   );
   const tabs = useTabs({
-    page, blocks, now: now?.id ?? null, ask: ask.get("b"), doc: ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null, onPick: play,
+    page, blocks, now: now?.id ?? null, ask: { block: ask.get("b"), lesson: asked }, doc: ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null, onPick: play,
     onTalk: (x) => setSheet({ kind: "talk", lesson: x }), onAdd: (x) => setSheet({ kind: "add", lesson: x }), onLikers: (x) => setSheet({ kind: "likers", lesson: x }), onSend: member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined,
   });
   const head = (

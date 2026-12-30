@@ -42,7 +42,7 @@ const none = (bad: readonly string[]) => assert.equal(bad.length, 0, `\n${bad.sl
 /** 不用登入就能送的只有這些。要多一個，請先想清楚會不會被拿來洗資料、花錢，再加進來。 */
 const NO_LOGIN = [
   "DELETE /comments/:id", "POST /ask/:kind/:id", "POST /centers/:id/files/:fid/open", "POST /channel/events", "POST /client-errors", "POST /comments", "POST /courses/:id/open", "POST /depot/files/:id/open", "POST /id/*",
-  "POST /invite/click", "POST /lessons/:id/played", "POST /like", "POST /lists/:id/hit", "POST /materials/:id/open", "POST /push/renew", "POST /reels/events", "POST /reels/frame", "POST /session/end", "POST /session/redeem",
+  "POST /invite/click", "POST /lessons/:id/broken", "POST /lessons/:id/played", "POST /like", "POST /lists/:id/hit", "POST /materials/:id/open", "POST /push/renew", "POST /reels/events", "POST /reels/frame", "POST /session/end", "POST /session/redeem",
   "POST /session/upgrade", "POST /shared", "POST /speed", "POST /track", "POST /view", "PUT /comments/:id",
   "v2 POST /client-errors", "v2 POST /internal/notices", "v2 POST /line/webhook", "v2 POST /mail/unsub", "v2 POST /push/renew",
 ];

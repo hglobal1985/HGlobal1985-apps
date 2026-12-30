@@ -2,9 +2,9 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { api, errorText, useMore, withQuery } from "@kit/data";
+import { api, useMore, withQuery } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
-import { Card, Chips, choiceSheet, EmptyState, ErrorView, Field, flashText, Icon, IconButton, type IconName, lazyPart, List, Press, SkeletonRows, Text } from "@kit/ui";
+import { Card, Chips, choiceSheet, EmptyState, ErrorView, Field, flashFail, Icon, IconButton, type IconName, lazyPart, List, Press, SkeletonRows, Text } from "@kit/ui";
 import { LIB_KINDS, LIB_SORT, type LibDo, type LibDone, type LibKind, type LibPage, type LibRow, type LibSort } from "@shared/library.ts";
 import { AdminScreen } from "../screen.tsx";
 import type { Filter } from "./filter-sheet.tsx";
@@ -58,7 +58,7 @@ function Room({ kind: kind0, filter: filter0 }: { kind: LibKind | ""; filter: Fi
       const r = await api<{ ids: string[] }>("GET", withQuery(`${CONTENT}/ids`, where));
       setOn(new Set([...on, ...r.ids]));
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
   };
   const run = async (steps: LibDo[], say: string) => {

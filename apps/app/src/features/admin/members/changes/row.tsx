@@ -1,9 +1,9 @@
 /** 一筆紀錄：誰、什麼時候、改了什麼（從什麼變成什麼）。十分鐘內做的、或還沒有人再改過的可以退回。 */
 import { useState } from "react";
 import { View } from "react-native";
-import { errorText, api } from "@kit/data";
+import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, flashText, Press, Text } from "@kit/ui";
+import { Button, flashFail, flashText, Press, Text } from "@kit/ui";
 import type { Change } from "@shared/id-api.ts";
 import { whenText } from "@shared/time.ts";
 import { freshId } from "../data.ts";
@@ -20,7 +20,7 @@ export function ChangeRow({ x, who = true, member, line = true }: { x: Change; /
       flashText(backSay(await api<{ back: number; kept: number }>("POST", "/id/changes/undo", { batch: x.batch, ...one })));
       freshId();
     } catch (e) {
-      flashText(errorText(e), "bad");
+      flashFail(e);
     }
     setBusy(false);
   };

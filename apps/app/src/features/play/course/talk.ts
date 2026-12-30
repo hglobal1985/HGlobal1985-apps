@@ -2,9 +2,9 @@
 import type { CourseCard } from "@shared/content.ts";
 import type { CommentRow } from "@shared/watch/comments.ts";
 import type { PageLesson } from "@shared/watch/course.ts";
-import { errorText } from "@kit/data";
+
 import { loginSay } from "@kit/session";
-import { flashText } from "@kit/ui";
+import { flashFail } from "@kit/ui";
 import type { TalkAt } from "@/features/social/talk/use-talk.ts";
 import { clock, player, playing } from "../player/store.ts";
 import { paint } from "./head.tsx";
@@ -18,7 +18,7 @@ export function secondNow(lesson: string): { raw: number; shown: number } | null
 }
 export const seekTo = (course: string | undefined) => (r: CommentRow): void => {
   if (!r.on || !r.sec) return;
-  void player.openLesson(r.on.lesson, { on: course, sec: r.sec.raw, say: "跳到留言的時間點" }).catch((e: unknown) => flashText(errorText(e), "bad"));
+  void player.openLesson(r.on.lesson, { on: course, sec: r.sec.raw, say: "跳到留言的時間點" }).catch(flashFail);
 };
 /** 送出以後，課程頁上的留言數直接改成伺服器數好的。 */
 export const paintCount = (course: string) => (n: number, at: TalkAt): void =>
