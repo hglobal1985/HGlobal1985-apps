@@ -52,6 +52,7 @@ export { Fold, type FoldProps } from "./fold.tsx";
 export { FoldCard, type FoldCardProps } from "./fold-card.tsx";
 export { FormBlock } from "./form-block.tsx";
 export { List, type ListProps } from "./list";
+export { ChipSort } from "./chip-sort.tsx";
 export { SortList, type SortListProps } from "./sort-list.tsx";
 export { CardGrid } from "./card-grid";
 export { FillGrid } from "./fill-grid.tsx";

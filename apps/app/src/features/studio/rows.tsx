@@ -3,11 +3,13 @@ import { memo, useRef } from "react";
 import { View, type HostInstance } from "react-native";
 import { useTheme, shadow } from "@kit/theme";
 import { Icon, Menu, Press, Text, type IconName } from "@kit/ui";
-import { FULL, groupsOf } from "@shared/studio.ts";
+import { fileKind } from "@shared/links.ts";
+import { FULL, groupsOf, lessonTitle } from "@shared/studio.ts";
 import { blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { useDrag } from "./drag";
 import { dropAt, hasAdd, type Slot } from "./order.ts";
+import { fileIcon } from "./pics.ts";
 import { Thumb } from "./thumb.tsx";
 
 const readSlot = (s: string | null): Slot | null => (s ? { kind: s[0] === "l" ? "lesson" : s[0] === "b" ? "block" : "add", id: s.slice(2) } : null);
@@ -51,7 +53,9 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
   const bad = desk.problems.use((list) => list.some((p) => p.path.startsWith(`l:${id}.`)));
   const picked = desk.picked.use((p) => (p ? p.has(id) : null));
   if (!l) return null;
-  const files = l.files.filter((f) => !f.main).length;
+  const title = lessonTitle(l);
+  // 有哪幾種檔案就排哪幾種圖示，和網站上一樣（杜杜龍 2026-12-30：不用迴紋針）。
+  const files = [...Map.groupBy(l.files.filter((f) => !f.main), (f) => f.type)].map(([type, list]) => ({ type, n: list.length }));
   const tap = () => {
     if (picked === null) return desk.open.set({ on: "lesson", id });
     desk.picked.set((p) => {
@@ -78,12 +82,18 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
         <Press squeeze="row" onPress={tap} label={`${no ? `第 ${no} 堂，` : ""}${l.title || "沒有標題"}`} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(11), paddingVertical: sp(9), paddingRight: sp(10) }}>
           <Thumb lesson={l} media={media} />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <Text bold lines={2} tone={l.title || l.isSummary ? "default" : "danger"} style={{ lineHeight: 21 }}>
-              {l.title || (l.isSummary ? "總結" : "還沒有標題")}
+            <Text bold lines={2} tone={title || l.isSummary ? "default" : "danger"} style={{ lineHeight: 21 }}>
+              {title || (l.isSummary ? "總結" : "還沒有標題")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: sp(10), rowGap: 1 }}>
               {l.people.length ? <Bit icon="ph-user-fill" text={l.people.length > 2 ? `${l.people[0]!.name} 等 ${l.people.length} 位` : l.people.map((p) => p.name).join("、")} /> : null}
-              {files ? <Bit icon="ph-paperclip-bold" text={String(files)} /> : null}
+              {files.length ? (
+                <View role="img" aria-label={`附件：${files.map((f) => `${fileKind(f.type).label} ${f.n} 份`).join("、")}`} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 }}>
+                  {files.map((f) => (
+                    <FileBit key={f.type} {...f} />
+                  ))}
+                </View>
+              ) : null}
               {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={l.on.replaceAll("-", "/")} whole /> : null}
               {(l.short ?? l.sys?.short) ? <Bit icon="ph-lightning-fill" text="短片" /> : null}
               {l.fullMark ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
@@ -108,6 +118,21 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
     </View>
   );
 });
+/** 一種檔案的圖示；同一種有好幾份才寫數字。 */
+function FileBit({ type, n }: { type: string; n: number }) {
+  const { tint } = useTheme();
+  const [icon, color] = fileIcon(type);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+      <Icon name={icon} size={17} color={tint(color)} />
+      {n > 1 ? (
+        <Text variant="caption" tone="muted">
+          {n}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 function Bit({ icon, text, whole }: { icon: IconName; text: string; /** 一定要看得到全部，不可以切掉（日期）。 */ whole?: boolean }) {
   const { c } = useTheme();
   return (

@@ -142,6 +142,8 @@ export type Lesson = {
   on: string | null;
   isFull: boolean;
   fullMark: boolean;
+  /** 算不算學習進度：標示「完整版」的不算（內容和同一門課的其他幾堂重複）。 */
+  counts: boolean;
   isLead: boolean;
   isTopic: boolean;
   isSummary: boolean;

@@ -440,7 +440,7 @@ test("繼承系列卡的設定：打勾的照系列、取消打勾回到自己�
   const own = () => w.one("SELECT scope, min_rank FROM courses WHERE id = 'c-rank'");
   const was = own();
   const see = async (who: string) => (await w.as(who).get("/courses/c-new")).body.card?.gate;
-  assert.equal((await w.as().get("/courses/c-new")).body.card.gate.open, false);
+  assert.equal((await w.as("guest").get("/courses/c-new")).body.card.gate.open, false);
   const one = await s.get(at);
   assert.ok(one.body.courses.every((x: { inherit: boolean }) => x.inherit), "預設都打勾");
   // 沒有固定的組別：每張卡照自己的
@@ -467,6 +467,7 @@ test("繼承系列卡的設定：打勾的照系列、取消打勾回到自己�
   assert.equal(w.one("SELECT COUNT(*) n FROM course_hosts WHERE course_id = 'c-new'").n, 0);
   assert.equal((await undo(s, off.body.undo.id)).status, 200);
   assert.equal(w.one("SELECT inherit FROM courses WHERE id = 'c-rank'").inherit, 1);
+  await see("consumer"); // 會員先看到一分鐘內的舊目錄，下一次就是新的
   assert.equal((await see("consumer")).open, true, "打勾繼承以後，單獨不給看的那一筆先不算");
 });
 

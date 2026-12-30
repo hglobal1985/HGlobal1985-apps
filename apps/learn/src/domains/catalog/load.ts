@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { centerTitle, codeOpen, followsSeries, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
+import { centerTitle, codeOpen, followsSeries, lessonTitle, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -153,7 +153,7 @@ export function build(raw: Raw): Catalog {
     const id = S(r.id);
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
-      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
+      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: lessonTitle({ title: S(r.title), fullMark: yes(r.full_mark) }), counts: true, made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
       isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));
@@ -171,10 +171,14 @@ export function build(raw: Raw): Catalog {
     else {
       course.lessons.push(l);
       block?.lessons.push(l);
-      if (l.media || l.minutes > 0) course.learn.push(l);
     }
   }
   for (const c of list) {
+    // 標示「完整版」的和其他幾堂重複，不算進度；整門課只有完整版的照樣算，不然永遠學不完。
+    const can = c.lessons.filter((l) => l.media || l.minutes > 0);
+    const parts = can.filter((l) => !l.fullMark);
+    c.learn.push(...(parts.length ? parts : can));
+    if (parts.length) for (const l of can) l.counts = !l.fullMark;
     c.minutes = c.learn.reduce((n, l) => n + l.minutes, 0);
     c.lead = c.lessons.find((l) => l.isLead && l.people.length) ?? c.lessons.find((l) => l.people.length) ?? null;
   }

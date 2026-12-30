@@ -20,8 +20,10 @@ export type SortListProps<T> = {
   onChange: (next: T[]) => void;
   render: (item: T, index: number) => ReactNode;
   disabled?: boolean;
+  /** 把手固定在最上面、對齊第一行多高（一列可以展開很長的時候用）；不給＝上下置中。 */
+  gripTop?: number;
 };
-export function SortList<T>({ items, keyOf, label, onChange, render, disabled }: SortListProps<T>) {
+export function SortList<T>({ items, keyOf, label, onChange, render, disabled, gripTop }: SortListProps<T>) {
   const { c, sz } = useTheme();
   const box = useRef<DragBox>(null);
   const keys = items.map(keyOf);
@@ -45,7 +47,7 @@ export function SortList<T>({ items, keyOf, label, onChange, render, disabled }:
         <View key={keyOf(x)} {...({ dataSet: { slot: keyOf(x) } } as object)}>
           <View style={{ flexDirection: "row", alignItems: "center", minHeight: sz(48), backgroundColor: c.surface, borderRadius: 12, borderBottomWidth: i < items.length - 1 ? 1 : 0, borderBottomColor: c.border }}>
             {disabled || items.length < 2 ? null : web ? (
-              <View {...({ dataSet: { grip: "" }, tabIndex: 0 } as object)} role="button" aria-label={`移動「${label(x)}」，可以拖，也可以按上下鍵`} style={[{ width: sz(40), alignSelf: "stretch", alignItems: "center", justifyContent: "center" }, { touchAction: "none", cursor: "grab", userSelect: "none" } as object]}>
+              <View {...({ dataSet: { grip: "" }, tabIndex: 0 } as object)} role="button" aria-label={`移動「${label(x)}」，可以拖，也可以按上下鍵`} style={[{ width: sz(40), ...(gripTop ? { alignSelf: "flex-start", height: gripTop } : { alignSelf: "stretch" }), alignItems: "center", justifyContent: "center" }, { touchAction: "none", cursor: "grab", userSelect: "none" } as object]}>
                 <Icon name="ph-dots-six-vertical-bold" size={22} color={c.textMuted} />
               </View>
             ) : (

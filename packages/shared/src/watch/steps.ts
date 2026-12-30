@@ -51,11 +51,10 @@ export function blocksOf(page: CoursePage): Shown[] {
   const full = page.full.flatMap((id) => by.get(id) ?? []);
   return full.length ? [...list, { id: "full", no: null, title: "完整版", seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
 }
-/** 區塊標題下面：「8 堂・約 3 小時・看完 2 堂」。 */
+/** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
 export function blockNote(b: Shown): string {
   const media = b.rows.filter((l) => l.media);
-  const done = media.filter((l) => l.my?.done).length;
-  return [`${b.rows.length} ${media.length ? "堂" : "份"}`, longText(b.seconds), done ? (done === media.length ? "都看完了" : `看完 ${done} 堂`) : ""].filter(Boolean).join("・");
+  return [`${b.rows.length} ${media.length ? "堂" : "份"}`, longText(b.seconds)].filter(Boolean).join("・");
 }
 /**
  * 一開始要展開哪幾塊（杜杜龍 2026-12-30）：有分區塊的課全部收起來，每次進來都一樣；只有網址指定的那一塊、指定的那一堂所在的那一塊打開。

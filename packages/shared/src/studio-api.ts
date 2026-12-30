@@ -24,7 +24,7 @@ export type Probe = {
   same: { title: string; path: string }[];
 };
 
-export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number; /** 會員中心認得這個人（獎銜照會員中心）。 */ linked: boolean };
+export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number; /** 會員中心認得這個人（獎銜照會員中心）。 */ linked: boolean; /** 他的會員編號；不是會員＝null。 */ who: string | null; /** 會員資料現在的傳統職業。 */ jobs: string[] };
 /** GET /studio/options：編輯畫面的選單，一次拿齊，打字馬上篩。 */
 export type StudioOptions = {
   series: { id: string; name: string; title: string; /** 系列的英文網址；還沒有取的是空白。 */ slug: string; head: CourseHead; lists: boolean; count: number; /** 最近一次放新課是哪一天（排「常用的」）。 */ last: string | null; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null; /** 往下帶給「繼承」的卡的設定。 */ rules: SeriesRules }[];
@@ -33,7 +33,7 @@ export type StudioOptions = {
   cats: string[];
   locations: string[];
   units: { id: string; name: string }[];
-  ranks: { code: string; name: string }[];
+  ranks: { code: string; name: string; level: number }[];
   /** 檔案預設給誰下載：「白金以上」（後台「開關和數字」）。 */
   download: string;
   people: PersonPick[];

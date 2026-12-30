@@ -424,7 +424,7 @@ export function checkDoc(d: StudioDoc): Problem[] {
   for (const g of groupsOf(d.order)) no(`b:${g.block}.link`, d.blocks[g.block]?.link && g.lessons.length, "連到別張卡的區塊不能再放自己的教材，請先把教材移到別的區塊");
   for (const l of Object.values(d.lessons)) {
     const at = `l:${l.id}`;
-    no(`${at}.title`, !l.title.trim() && !l.isSummary, "請輸入教材標題");
+    no(`${at}.title`, !l.title.trim() && !l.isSummary && !l.fullMark, "請輸入教材標題");
     no(`${at}.title`, l.title.length > LIMITS.title, `標題最多 ${LIMITS.title} 個字`);
     no(`${at}.on`, l.on && !isDay(l.on), "日期不正確");
     const bad = (s: number | null) => s !== null && !(s >= 0 && s <= LIMITS.seconds);
@@ -482,5 +482,8 @@ export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => (
   url: "", edm: null, cover: null, rect: null, viewY: 0, ...more,
 });
 export const blankDoc = (course: Partial<CourseFields> = {}): StudioDoc => ({ course: blankCourse(course), blocks: {}, lessons: {}, order: [] });
+/** 標示「完整版」的那一支：標題一律寫這一句，也不算進學習進度（內容和其他幾堂重複，杜杜龍 2026-12-30）。自己原本填的標題還留著，取消標示就用回來。 */
+export const FULL_TITLE = "完整版(含主持串場影片)";
+export const lessonTitle = (l: Pick<LessonDoc, "title" | "fullMark">): string => (l.fullMark ? FULL_TITLE : l.title);
 /** 只有杜杜龍（超級管理員）能改的欄位。 */
 export const OWNER_FIELDS: ReadonlySet<string> = new Set(["head", "series", "seriesHidden", "inherit", "url", "blockPhotos", "inDepot", "ownFiles"]);

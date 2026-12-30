@@ -1,5 +1,5 @@
 /** 編輯畫面的選單：系列、品牌、分類、中心、獎銜、上台的人。一次拿齊，打字時在畫面上直接篩。 */
-import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, norm } from "../../shared.ts";
+import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, fitJobs, norm } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
@@ -25,7 +25,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
     cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats), ...tags.list.flatMap((t) => (t.kind === "cat" ? t.name : []))], 200),
     locations: common(cat.list.map((x) => x.place), 100),
     units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
-    ranks: ranks.map((r) => ({ code: r.code, name: r.name })),
+    ranks: ranks.map((r) => ({ code: r.code, name: r.name, level: r.level })),
     download: downloadLabel(downloadRule("", who, ranks)),
     people: await speakersOf(c, cat),
   };
@@ -38,7 +38,9 @@ async function speakersOf(c: Ctx, cat: Catalog): Promise<PersonPick[]> {
   return list
     .map((p): PersonPick => {
       const card = cards.get(rosterId(p));
-      return { id: p.id, name: p.name, role: "speaker", rank: card?.rank ?? p.rank, title: p.title, face: false, pic: faceOf(faces, card, p.id), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
+      // 是會員的：獎銜、傳統職業都帶會員中心現在的（杜杜龍 2026-12-30）；沒有填的才用上次上台填的。
+      const jobs = p.member ? (card?.titles ?? []) : [];
+      return { id: p.id, name: p.name, role: "speaker", who: p.member, jobs, rank: card?.rank ?? p.rank, title: fitJobs(jobs) || p.title, face: false, pic: faceOf(faces, card, p.id), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
     })
     .sort((a, b) => b.count - a.count);
 }
@@ -48,7 +50,7 @@ export async function findPeople(c: Ctx): Promise<{ items: PersonPick[] }> {
   const text = (c.q("q") ?? "").trim();
   if ([...norm(text)].length < 2) return { items: [] };
   const [cat, list] = await Promise.all([c.catalog(), c.roster.people({ text, limit: 20 })]);
-  return { items: list.filter((x) => !cat.speakers.has(x.id) && !cat.people.has(x.id)).map((x): PersonPick => ({ id: "", name: x.name, member: x.id, role: "speaker", rank: x.rank ?? "", title: x.titles[0] ?? "", face: false, pic: x.avatar, center: x.center?.name ?? "", count: 0, linked: true })) };
+  return { items: list.filter((x) => !cat.speakers.has(x.id) && !cat.people.has(x.id)).map((x): PersonPick => ({ id: "", name: x.name, member: x.id, role: "speaker", who: x.id, jobs: x.titles, rank: x.rank ?? "", title: fitJobs(x.titles), face: false, pic: x.avatar, center: x.center?.name ?? "", count: 0, linked: true })) };
 }
 /** 挑別張卡：把區塊連過來（for=link），或把教材搬過去。 */
 export async function cardPicks(c: Ctx): Promise<{ items: CardPick[] }> {
