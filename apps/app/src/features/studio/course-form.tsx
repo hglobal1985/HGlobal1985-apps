@@ -1,7 +1,8 @@
 /** 整張卡的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。被系列固定、或沒有權限改的欄位是灰色，下面寫原因。 */
 import { View } from "react-native";
+import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Check, Chips, DateSelect, Field, SegmentTabs, Select, SpecialRules, SwitchRow } from "@kit/ui";
+import { Button, Check, Chips, DateSelect, Field, lazyPart, SegmentTabs, Select, SpecialRules, SwitchRow } from "@kit/ui";
 import { HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
 import { newSeries, readNewSeries, SERIES_NAME } from "@shared/new-series.ts";
 import { seriesInOrder } from "@shared/series-order.ts";
@@ -22,6 +23,7 @@ import { SeriesNew } from "./series-new.tsx";
 import { CourseUrl } from "./url-live.tsx";
 import { WhereTo } from "./where-to.tsx";
 
+const CourseWords = lazyPart(() => import("./course-words"));
 const TABS = [
   { key: "base", label: "基本" },
   { key: "time", label: "時間地點" },
@@ -29,12 +31,14 @@ const TABS = [
   { key: "enroll", label: "報名" },
   { key: "look", label: "外觀" },
   { key: "more", label: "進階" },
+  { key: "words", label: "逐字稿" },
 ] as const;
-/** 清單直接看，不用報名；時間地點和課程一樣可以填（杜杜龍 2026-12-29）。 */
+/** 清單直接看，不用報名；時間地點和課程一樣可以填（杜杜龍 2026-12-29）。逐字稿從課程頁搬到這裡（2026-12-30），看得到逐字稿的人才有。 */
 export function useCourseTabs(): Tab[] {
   const list = useDoc((d) => d.course.kind === "list");
+  const { data: may } = useApi<{ on: boolean }>("/speech/may", { fresh: 600 });
   const bad = useDesk().problems.use((l) => l.filter((p) => p.path.startsWith("c.")).map((p) => courseTab(p.path.slice(2))).join());
-  return TABS.filter((t) => !list || t.key !== "enroll").map((t) => ({ ...t, bad: bad.split(",").includes(t.key) }));
+  return TABS.filter((t) => (t.key === "enroll" ? !list : t.key !== "words" || !!may?.on)).map((t) => ({ ...t, bad: bad.split(",").includes(t.key) }));
 }
 /** 一個欄位的錯誤、不能改的原因。 */
 export function useField(k: keyof CourseFields): { why?: string; error?: string } {
@@ -47,7 +51,7 @@ export function useField(k: keyof CourseFields): { why?: string; error?: string 
 export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則、網址已經寫在旁邊那一欄了。 */ bare?: boolean }) {
   const { sp } = useTheme();
   const special = useDesk().course.use((x) => x.special);
-  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : <Base bare={bare} />}</View>;
+  return <View style={{ gap: sp(20) }}>{bare ? null : <SpecialRules rules={special} />}{tab === "time" ? <Time /> : tab === "who" ? <Who /> : tab === "enroll" ? <Enroll /> : tab === "look" ? <Look /> : tab === "more" ? <CourseMore /> : tab === "words" ? <CourseWords /> : <Base bare={bare} />}</View>;
 }
 
 function Base({ bare }: { bare?: boolean }) {

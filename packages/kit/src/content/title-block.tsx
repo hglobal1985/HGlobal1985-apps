@@ -1,12 +1,12 @@
 /**
  * 課程、系列、品牌、中心、標籤、清單、食譜、檔案…每一頁名稱那一塊，和那顆訂閱鈴鐺。全站只有這一個元件，不可以在頁面裡自己另排。
- * 每一排固定一行，放不下先縮小一點再「…」；沒有的那一排不出現（杜杜龍 2026-12-29）。
+ * 每一排固定一行，放不下先縮小一點再「…」（第一排的數字不可以「…」，換到下一行）；沒有的那一排不出現（杜杜龍 2026-12-29）。
  * 大小、字、順序、數字怎麼寫都在 @shared/title-block.ts；打開第一眼先畫的那一份在 apps/app/stage/view/real/title.ts。
  * 顏色一律用佈景的主色。
  */
 import { Fragment, type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { BELL, bellSay, bellWord, numbersIn, TITLE, TITLE_SHRINK } from "@shared/title-block.ts";
+import { BELL, BELL_TUCK, bellSay, bellWord, FACT_SHRINK, numbersIn, TITLE, TITLE_SHRINK } from "@shared/title-block.ts";
 import { useTheme } from "../theme/index.ts";
 import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
@@ -43,7 +43,7 @@ export type TitleBlockProps = {
 const wideOf = (set: (w: number) => void) => (e: { nativeEvent: { layout: { width: number } } }) => set(e.nativeEvent.layout.width);
 
 export function TitleBlock({ title, href, from, when, leading, host, below, facts = [], side, wrapFacts = (x) => x, room, level = 1, selectable }: TitleBlockProps) {
-  const { fs, sp } = useTheme();
+  const { fs, sp, sz } = useTheme();
   const [wide, setWide] = useState(0);
   const top = fs(TITLE.size);
   const lines = title.split("\n");
@@ -80,15 +80,15 @@ export function TitleBlock({ title, href, from, when, leading, host, below, fact
     </View>
   );
   // 上面兩排都有：鈴鐺放在它們右邊，名稱用滿整個寬度。只有一排或都沒有：鈴鐺從最上面開始，在整塊的右邊。
-  const beside = (inner: ReactNode) => (
+  const beside = (inner: ReactNode, two = false) => (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: sp(8) }}>
       <View style={{ flex: 1, minWidth: 0, gap: sp(TITLE.gap) }}>{inner}</View>
-      {side}
+      {two ? <View style={{ marginTop: -sz(BELL_TUCK.up), marginBottom: -sz(BELL_TUCK.down) }}>{side}</View> : side}
     </View>
   );
   const top2 = tops.map((x, i) => <Fragment key={i}>{x}</Fragment>);
   if (!side) return <View style={{ gap: sp(TITLE.gap) }}>{top2}{main}</View>;
-  return tops.length > 1 ? <View style={{ gap: sp(TITLE.gap) }}>{beside(top2)}{main}</View> : beside(<>{top2}{main}</>);
+  return tops.length > 1 ? <View style={{ gap: sp(TITLE.gap) }}>{beside(top2, true)}{main}</View> : beside(<>{top2}{main}</>);
 }
 /** 第二排：系列＋日期時間，固定一行。先縮小一點，再放不下就從日期那一頭「…」；系列自己就很長的，兩邊都看得到一段。 */
 function Where({ from, when }: Pick<TitleBlockProps, "from" | "when">) {
@@ -118,22 +118,25 @@ function Where({ from, when }: Pick<TitleBlockProps, "from" | "when">) {
     </View>
   );
 }
-/** 第一排：中間一條細線，固定一行。先照寬度縮小字，再放不下就從最後一項「…」。 */
+/** 第一排：中間一條細線。先照寬度縮小字；再放不下就換到下一行，每一項都要看得到完整的（杜杜龍 2026-12-30）。 */
 function Facts({ list }: { list: readonly string[] }) {
   const { c, fs, sp } = useTheme();
   const [wide, setWide] = useState(0);
   // 左右留白和細線佔掉的不算；數字是粗體，多留一點。
   const pad = Math.min(sp(TITLE.fact), TITLE.fact);
-  const type = { fontSize: fitLine(list.join(""), wide ? (wide - (list.length - 1) * (pad * 2 + 1)) / 1.04 : null, fs(14), fs(14) * TITLE_SHRINK) };
+  const type = { fontSize: fitLine(list.join(""), wide ? (wide - (list.length - 1) * (pad * 2 + 1)) / 1.06 : null, fs(14), fs(14) * FACT_SHRINK) };
   return (
-    <View style={{ flexDirection: "row", overflow: "hidden" }} onLayout={wideOf(setWide)}>
-      {list.map((x, n) => (
-        <View key={x} style={{ flexShrink: n === list.length - 1 ? 1 : 0, minWidth: 0, paddingLeft: n ? pad : 0, paddingRight: pad, ...(n ? { borderLeftWidth: 1, borderLeftColor: c.border } : null) }}>
-          <Text variant="callout" tone="muted" fixed lines={1} style={type}>
-            {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold fixed style={type}>{t}</Text> : t))}
-          </Text>
-        </View>
-      ))}
+    <View style={{ overflow: "hidden" }} onLayout={wideOf(setWide)}>
+      {/* 整排往左推一格：每一行第一項左邊的細線剛好在外面，看不到。 */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 2, marginLeft: -(pad + 1) }}>
+        {list.map((x) => (
+          <View key={x} style={{ flexShrink: 0, maxWidth: "100%", paddingHorizontal: pad, borderLeftWidth: 1, borderLeftColor: c.border }}>
+            <Text variant="callout" tone="muted" fixed style={type}>
+              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold fixed style={type}>{t}</Text> : t))}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

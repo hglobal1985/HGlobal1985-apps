@@ -66,7 +66,8 @@ async function center(c: Ctx, id: string): Promise<Inside> {
   const list = lately(shown(g, coursesOf(cat, u), twDay(c.ms)));
   return {
     title: nameOf(book, u), path: centerPath(cat, u.id), pic: coverPics(book, u.id)[0] ?? list.map((x) => courseCover(x)).find((p) => p) ?? null, logo: false, tint: "", edit: null, ...(await subs(c, "center", u.id)),
-    ...cut(c, list.map((x) => () => courseTile(g, x))),
+    // 畫面只放課表和地址（杜杜龍 2026-12-30），資料另外跟中心頁拿，這裡不列課程。
+    ...cut(c, []),
   };
 }
 /** 演講的縮圖：課程的（課程自己的 → 系列的）優先，都沒有才用影片的（杜杜龍 2026-12-27）。只有人物這裡這樣排，別的清單照舊先用影片的。 */

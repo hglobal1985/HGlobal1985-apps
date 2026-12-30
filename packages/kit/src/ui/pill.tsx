@@ -29,3 +29,5 @@ export function Pill({ label, tone = "muted", icon }: { label: string; tone?: Pi
     </View>
   );
 }
+/** 「管理員專用」：會員看不到、只有管理的人才有的功能，標題旁邊一律放這一個（杜杜龍 2026-12-30）。 */
+export const AdminTag = () => <Pill label="管理員專用" tone="gold" icon="ph-shield-check-fill" />;

@@ -8,8 +8,7 @@ import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
-import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, flashFail, flashText, Icon, type IconName, Press, shareIcon, Text, useSheetDismiss } from "@kit/ui";
+import { Button, flashFail, HoldMenu, type IconName, shareIcon, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { cleanMenu, FILE_NAME, LOCKER_MENU_TEXT, levelWord, type LockerFile, type LockerFilePage, type LockerFolder, type LockerLevel, type LockerOptions, type LockerView, type LockerWho } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
@@ -89,16 +88,7 @@ export function ShareFile({ file: f, code, edit, owner, onClose }: { file: Locke
   );
 }
 
-function Menu({ file, host, show, onClose }: { file: LockerFile; host: Host; show: (file: LockerFile, what: What) => void; onClose: () => void }) {
-  return (
-    <BottomSheet title={file.name} subtitle={`${fileKind(file.kind).label}・${levelWord(file).title}`} closeLabel={false} onClose={onClose}>
-      <Items file={file} host={host} show={show} />
-    </BottomSheet>
-  );
-}
-function Items({ file: f, host, show }: { file: LockerFile; host: Host; show: (file: LockerFile, what: What) => void }) {
-  const { c, sp } = useTheme();
-  const close = useSheetDismiss();
+function Menu({ file: f, host, show, onClose }: { file: LockerFile; host: Host; show: (file: LockerFile, what: What) => void; onClose: () => void }) {
   const viewer = useViewer();
   const { data } = useApi<LockerFilePage>(pagePath(f.id), { fresh: 60 });
   const image = f.kind === "image";
@@ -110,51 +100,20 @@ function Items({ file: f, host, show }: { file: LockerFile; host: Host; show: (f
     return menuWhy(k, { file: f, edit: host.edit, download: data?.download ?? null, member: !!viewer, fixed: !!host.fixed, desks: more?.desks.length ?? 0 });
   };
   const run = (k: Key) => {
-    const no = why(k);
-    if (no) return flashText(no);
     if (k === "download") return void saveUrl({ url: data!.download!, name: f.name, type: data!.mime, size: f.bytes }).catch(flashFail);
-    close(() => {
-      if (k === "open") return host.onOpen ? host.onOpen() : go(`${filePath(f.id)}?go=1`);
-      if (k === "page") return go(filePath(f.id));
-      if (k === "transcript") return go(`${filePath(f.id)}?tab=speech`, host.onOpen ? "replace" : "push");
-      if (k === "delete") return void remove(f.owner || host.who.id, [f]).then(host.onGone);
-      show(f, k);
-    });
+    if (k === "open") return host.onOpen ? host.onOpen() : go(`${filePath(f.id)}?go=1`);
+    if (k === "page") return go(filePath(f.id));
+    if (k === "transcript") return go(`${filePath(f.id)}?tab=speech`, host.onOpen ? "replace" : "push");
+    if (k === "delete") return void remove(f.owner || host.who.id, [f]).then(host.onGone);
+    show(f, k);
   };
-  const [first, ...rest] = (cleanMenu(host.menu) as Key[]).filter((k) => k !== "transcript" || host.edit || data?.words);
-  const [round, small] = [rest.slice(0, 5), rest.slice(5)];
-  const look = (k: Key) => ({ label: LOCKER_MENU_TEXT[k], off: !!why(k), color: why(k) ? c.textMuted : k === "delete" ? c.danger : c.accentText });
+  const keys = (cleanMenu(host.menu) as Key[]).filter((k) => k !== "transcript" || host.edit || data?.words);
   return (
-    <View style={{ gap: sp(14) }}>
-      <Button fullWidth icon={ICON[first!]} label={LOCKER_MENU_TEXT[first!]} onPress={() => run(first!)} />
-      <View style={{ flexDirection: "row" }}>
-        {round.map((k) => {
-          const x = look(k);
-          return (
-            <Press key={k} label={x.label} aria-disabled={x.off} onPress={() => run(k)} style={{ flex: 1, minWidth: 0, alignItems: "center", gap: sp(5), opacity: x.off ? 0.5 : 1 }}>
-              <View style={{ width: 50, height: 50, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
-                <Icon name={ICON[k]} size={24} color={x.color} fixed />
-              </View>
-              <Text center fixed lines={2} style={{ fontSize: 12.5, lineHeight: 16, color: x.off ? c.textMuted : c.text }}>
-                {x.label}
-              </Text>
-            </Press>
-          );
-        })}
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-        {small.map((k) => {
-          const x = look(k);
-          return (
-            <Press key={k} label={x.label} aria-disabled={x.off} onPress={() => run(k)} style={{ flexBasis: "30%", flexGrow: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 6, opacity: x.off ? 0.5 : 1 }}>
-              <Icon name={ICON[k]} size={18} color={x.color} fixed />
-              <Text fixed lines={1} style={{ fontSize: 13.5, lineHeight: 20, color: x.off ? c.textMuted : k === "delete" ? c.danger : c.text }}>
-                {x.label}
-              </Text>
-            </Press>
-          );
-        })}
-      </View>
-    </View>
+    <HoldMenu
+      title={f.name}
+      subtitle={`${fileKind(f.kind).label}・${levelWord(f).title}`}
+      items={keys.map((k) => ({ key: k, label: LOCKER_MENU_TEXT[k], icon: ICON[k], why: why(k), danger: k === "delete", stay: k === "download", act: () => run(k) }))}
+      onClose={onClose}
+    />
   );
 }

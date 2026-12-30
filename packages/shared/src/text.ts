@@ -7,6 +7,8 @@ export const splitList = (s: string | null | undefined): string[] => (s ?? "").s
 export const uniq = <T,>(a: Iterable<T>): T[] => [...new Set(a)];
 /** 每 n 個切成一份。 */
 export const chunk = <T,>(a: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n));
+/** 畫在畫面上的連接點一律用半形的「･」，左右才不會空一大塊（杜杜龍 2026-12-30）。資料、分享出去的字照舊存「・」；全站的字由 kit 的 Text 和先畫的 parts.ts 換，畫面不用自己管。 */
+export const thinDot = (s: string): string => (s.includes("・") ? s.replaceAll("・", "･") : s);
 /** 超過就截斷並加「…」。 */
 export const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** 1234 → 1,234；一萬以上 → 1.2萬。 */

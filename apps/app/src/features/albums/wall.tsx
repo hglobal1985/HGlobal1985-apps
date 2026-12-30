@@ -1,5 +1,5 @@
 /**
- * 照片牆：點了放大、長按開始複選、兩指打開或捏起來換一列幾張（選單裡也可以）。
+ * 照片牆（相簿、中心的海報和照片同一個）：點了放大、長按開始複選、兩指打開或捏起來換一列幾張（選單裡也可以）。
  *   const wall = useWall({ shots, ratio, album: "here", more });
  *   <Screen footer={wall.footer}>{wall.view}</Screen>
  * also＝接在下面、另外有標題的一批（搜尋的「意思相近的」）；放大時左右滑、複選，兩批算在一起。
@@ -9,11 +9,12 @@ import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { useLayer } from "@kit/layers";
 import { kv } from "@kit/store";
-import { Button, lazyPart, List, type MenuItem, saveImages, Section, Text, usePinch } from "@kit/ui";
+import { Button, fullUrl, HoldBar, lazyPart, List, type MenuItem, saveImages, Section, shareIcon, shareLink, Text, usePinch } from "@kit/ui";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
+import { AddSheet } from "../lists/add.tsx";
 import { Thumb } from "./parts.tsx";
-import type { ViewShot } from "./viewer.tsx";
+import type { PhotoViewerProps, ViewShot } from "./viewer.tsx";
 
 export const PhotoViewer = lazyPart(() => import("./viewer.tsx"));
 /** 這張照片在哪一本相簿。 */
@@ -21,22 +22,32 @@ export const albumOf = (x: AlbumShot): string => x.path.split("/").slice(0, 4).j
 /** w＝縮圖用多寬顯示：放大時先墊著那一張。 */
 export const viewShot = (x: AlbumShot, w: number): ViewShot => ({ id: x.id, src: x.pic.src, title: [x.title, x.on?.replaceAll("-", "/")].filter(Boolean).join("　"), video: x.video, w, path: x.path });
 const KEY = "album:size";
+/** 一次最多傳幾張的網址。 */
+const SHARE_MAX = 20;
 const NONE: readonly AlbumShot[] = [];
 type WallProps = {
   shots: readonly AlbumShot[];
   ratio: number;
-  /** 放大後按「縮圖檢視」：here＝就是這一頁；沒給＝打開那一張所在的相簿。 */
-  album?: "here";
+  /** 放大後按「縮圖檢視」：here＝就是這一頁，也可以給一本相簿的網址；沒給＝打開那一張所在的相簿。 */
+  album?: string;
+  /** 一張縮圖至少多寬（決定預設一列幾張）；不給照形狀。 */
+  cell?: number;
+  /** 縮圖下面那一條大按鈕（有重播）。 */
+  mark?: (x: AlbumShot) => { label: string; href: string } | undefined;
+  /** 放大以後「⋯」和長按多放的、下面多放的。 */
+  extra?: Pick<PhotoViewerProps, "more" | "under">;
+  /** 放大看了一張。 */
+  onZoom?: () => void;
   /** 網址指到的那一張：一進來就放大。 */
   open?: string | null;
   more?: (() => void) | null;
   empty?: ReactNode;
   also?: { title: string; shots: readonly AlbumShot[] };
 };
-export function useWall({ shots: first, ratio, album, open, more, empty, also }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, extra, onZoom }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
-  const base = Math.max(3, Math.floor(room / sp(ratio < 1 ? 122 : 116)));
+  const base = Math.max(cell && cell > 130 ? 2 : 3, Math.floor(room / sp(cell ?? (ratio < 1 ? 122 : 116))));
   // 比預設多幾張、少幾張；記在這台裝置。
   const [step, setStep] = useState(() => Number(kv.get(KEY)) || 0);
   const cols = Math.min(base + 3, Math.max(1, base + step));
@@ -55,6 +66,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also }:
   // undefined＝還沒動過：網址有指到某一張就先放大那一張。
   const [zoom, setZoom] = useState<string | null>();
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [list, setList] = useState(false);
   useLayer(!!picked, () => setPicked(null));
   const toggle = (id: string) =>
     setPicked((old) => {
@@ -74,7 +86,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also }:
       rowHeight={w / ratio}
       more={last ? more : undefined}
       empty={last ? empty : undefined}
-      render={(x) => <Thumb x={x} w={w} ratio={ratio} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : setZoom(x.id))} onLongPress={() => toggle(x.id)} />}
+      render={(x) => <Thumb x={x} w={w} ratio={ratio} mark={mark?.(x)} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} onLongPress={() => toggle(x.id)} />}
     />
   );
   const tools: MenuItem[] = [
@@ -82,6 +94,19 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also }:
     { label: "照片小一點", icon: "remove-circle-outline", why: cols >= base + 3 ? "已經最小了" : undefined, onPress: () => resize(-1) },
     { label: "選好幾張來下載", sub: "也可以長按一張照片", icon: "checkmark-circle-outline", why: shots.length ? undefined : "這裡沒有照片", onPress: () => setPicked(new Set()) },
   ];
+  const none = chosen.length ? undefined : "先點要的照片";
+  const one = none ?? (chosen.length > 1 ? "一次只能收藏一張" : undefined);
+  const save = () => {
+    did("download_image");
+    void saveImages(chosen.map((x) => ({ url: x.video ?? x.pic.src, name: x.title }))).then((ok) => ok && setPicked(null));
+  };
+  const share = () => {
+    did("share");
+    // 一張一張「名稱＋網址」；最後一張的網址由分享那邊接上去。
+    const say = chosen.map((x) => [x.title, fullUrl(x.path)] as const);
+    const text = say.map(([name, url], i) => (i < say.length - 1 ? `${name}\n${url}\n` : name)).join("\n");
+    void shareLink({ title: chosen.length > 1 ? `${chosen.length} 張照片（寰宇行動大學）` : chosen[0]!.title, text, url: say.at(-1)![1] }).then((ok) => ok && setPicked(null));
+  };
   return {
     tools,
     view: (
@@ -96,6 +121,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also }:
           <PhotoViewer
             shots={shots.map((x) => viewShot(x, w))}
             start={at}
+            {...extra}
             album={album ?? albumOf(shots[at]!)}
             onIndex={(i) => {
               setZoom(shots[i]!.id);
@@ -107,20 +133,20 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also }:
       </View>
     ),
     footer: picked ? (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
-        <Button size="small" variant="cancel" label="取消" onPress={() => setPicked(null)} />
-        <Text center bold style={{ flex: 1 }}>{`已選 ${chosen.length} 張`}</Text>
-        <Button size="small" variant="secondary" label={chosen.length === shots.length ? "全不選" : "全選"} onPress={() => setPicked(new Set(chosen.length === shots.length ? [] : shots.map((x) => x.id)))} />
-        <Button
-          size="small"
-          icon="download-outline"
-          label="下載"
-          disabled={!chosen.length}
-          onPress={() => {
-            did("download_image");
-            void saveImages(chosen.map((x) => ({ url: x.video ?? x.pic.src, name: x.title }))).then((ok) => ok && setPicked(null));
-          }}
+      <View style={{ gap: sp(4) }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+          <Button size="small" variant="cancel" label="取消" onPress={() => setPicked(null)} />
+          <Text center bold style={{ flex: 1 }}>{`已選 ${chosen.length} 張`}</Text>
+          <Button size="small" variant="secondary" label={chosen.length === shots.length ? "全不選" : "全選"} onPress={() => setPicked(new Set(chosen.length === shots.length ? [] : shots.map((x) => x.id)))} />
+        </View>
+        <HoldBar
+          items={[
+            { key: "save", label: "下載", icon: "download-outline", why: none, act: save },
+            { key: "share", label: "分享", icon: shareIcon(), why: none ?? (chosen.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 張` : undefined), act: share },
+            { key: "list", label: "收藏", icon: "ph-bookmark-simple", why: one, act: () => setList(true) },
+          ]}
         />
+        {list && chosen[0] ? <AddSheet what={{ kind: "photo", id: chosen[0].id }} title={chosen[0].title} onClose={() => (setList(false), setPicked(null))} /> : null}
       </View>
     ) : null,
   };

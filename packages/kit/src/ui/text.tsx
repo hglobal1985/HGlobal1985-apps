@@ -1,6 +1,7 @@
 /** 文字：`<Text variant="title">標題</Text>`。字級、行高會自動跟著平板和「簡單畫面」放大，不要自己乘。 */
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { StyleSheet, Text as RNText, type StyleProp, type TextProps as RNTextProps, type TextStyle } from "react-native";
+import { thinDot } from "../../../shared/src/text.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { type, type Colors, type TypeName } from "../theme/tokens.ts";
 
@@ -21,7 +22,9 @@ export type TextProps = Omit<RNTextProps, "style"> & {
   children?: ReactNode;
 };
 
-export function Text({ variant = "body", tone = "default", bold, lines, center, fixed, style, numberOfLines, ...rest }: TextProps) {
+const dots = (x: ReactNode): ReactNode => (typeof x === "string" ? thinDot(x) : Array.isArray(x) ? x.map(dots) : x);
+
+export function Text({ variant = "body", tone = "default", bold, lines, center, fixed, style, numberOfLines, children, ...rest }: TextProps) {
   const { c, fs, big, heavy } = useTheme();
   const max = lines ?? numberOfLines;
   const base = type[variant];
@@ -36,7 +39,9 @@ export function Text({ variant = "body", tone = "default", bold, lines, center, 
       {...rest}
       numberOfLines={big && max && max > 1 ? max + 2 : max}
       style={[{ color: c[TONE[tone]], fontWeight: !heavy ? weight : Number(weight) >= 600 ? "900" : "700", textAlign: center ? "center" : undefined }, own, { fontSize: k(size), lineHeight: k(line) }]}
-    />
+    >
+      {Array.isArray(children) ? Children.map(children, dots) : dots(children)}
+    </RNText>
   );
 }
 /** 舊名稱（搬舊畫面時不用改）。 */

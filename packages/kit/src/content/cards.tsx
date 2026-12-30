@@ -16,6 +16,8 @@ import { Avatar } from "../ui/avatar.tsx";
 import { today } from "../ui/date-core.ts";
 import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
+import { RowEnd } from "../ui/row-end.tsx";
+import { ROW_NOTE, TAIL } from "../ui/sizes.ts";
 import { Text } from "../ui/text.tsx";
 import { Cover } from "./cover.tsx";
 import { courseLines, lessonLines, lessonTime, lockText, stepText } from "./say.ts";
@@ -36,12 +38,12 @@ function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: stri
         {title}
       </Text>
       {sub ? (
-        <Text variant="callout" tone="muted" lines={big ? 3 : 1}>
+        <Text variant="caption" tone="muted" lines={big ? 3 : 1}>
           {sub}
         </Text>
       ) : null}
       {meta ? (
-        <Text variant="caption" tone="muted" lines={big ? 3 : 1}>
+        <Text variant="caption" tone="muted" lines={big ? 3 : 1} style={ROW_NOTE}>
           {meta}
         </Text>
       ) : null}
@@ -70,7 +72,7 @@ function Frame({ href, onPress, label, children, action }: Omit<Common, "progres
       <Press squeeze="row" href={href} onPress={onPress} label={label} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
         {children}
       </Press>
-      {action ? <View style={{ position: "absolute", right: 0, bottom: 0 }}>{action}</View> : null}
+      {action ? <View style={{ position: "absolute", right: -TAIL.right, bottom: 0 }}>{action}</View> : null}
     </View>
   );
 }
@@ -79,11 +81,11 @@ function Line({ href, onPress, action, cover, label, children, highlight, side }
   const { c, sp } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
-      <Press squeeze="row" href={href} onPress={onPress} label={label} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(7) }}>
+      <Press squeeze="row" href={href} onPress={onPress} label={label} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10), paddingVertical: sp(7) }}>
         <View style={{ width: side }}>{cover}</View>
         <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
       </Press>
-      {action}
+      <RowEnd>{action}</RowEnd>
     </View>
   );
 }
@@ -97,7 +99,7 @@ export function CourseTile({ card, width = 200, ratio = 16 / 9, title, plain, hr
   return (
     <Frame href={href} label={name} {...rest}>
       <Cover pic={ratio < 1 ? (card.edm ?? card.pic) : card.pic} title={card.title} tint={card.tint} w={width} ratio={ratio} when={when} time={!plain && card.lessons ? `${card.lessons}` : ""} lock={lockText(card.gate)} progress={rest.progress} />
-      <View style={{ flex: 1, padding: sp(plain ? 8 : 10), gap: 2, paddingRight: rest.action ? sp(44) : sp(plain ? 8 : 10) }}>
+      <View style={{ flex: 1, padding: sp(plain ? 8 : 10), gap: 2, paddingRight: rest.action ? sp(36) : sp(plain ? 8 : 10) }}>
         <Words title={name} sub={plain ? "" : sub} meta={plain ? "" : meta} dim={when?.over} />
       </View>
     </Frame>
@@ -144,7 +146,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
         round ? (
           <View style={{ alignItems: "center" }}>
             <View style={{ width: sz(64), maxWidth: "100%" }}>
-              {t.pic ? <Cover pic={t.pic} title={t.title.slice(0, 1)} tint={t.tint} w={sz(64)} ratio={1} radius={999} /> : <Avatar name={t.title} src={null} size={64} />}
+              {t.pic ? <Cover pic={t.pic} title={t.title.slice(0, 1)} tint={t.tint} w={sz(64)} ratio={1} radius={999} /> : <Avatar shape name={t.title} src={null} size={64} />}
             </View>
           </View>
         ) : (

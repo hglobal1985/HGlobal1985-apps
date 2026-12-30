@@ -11,6 +11,8 @@ import { Pill, type PillTone } from "./pill.tsx";
 import { Press } from "./press";
 import { FaceRing, type FaceRingProps } from "./face-ring.tsx";
 import { ProgressBar } from "./progress.tsx";
+import { RowEnd } from "./row-end.tsx";
+import { ROW_NOTE, TAIL } from "./sizes.ts";
 import { Text } from "./text.tsx";
 
 export type Tag = { label: string; tone?: PillTone; icon?: IconName };
@@ -45,7 +47,7 @@ function SmallLine({ text, files = [], lines = 1 }: { text?: string | undefined;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
       {text ? (
-        <Text variant="caption" tone="muted" lines={lines} style={{ flexShrink: 1 }}>
+        <Text variant="caption" tone="muted" lines={lines} style={{ ...ROW_NOTE, flexShrink: 1 }}>
           {text}
         </Text>
       ) : null}
@@ -88,14 +90,14 @@ export function CourseCard({ title, sub, meta, files, ring, href, onPress, actio
     <View style={{ flex: 1 }}>
       <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
         <Cover title={title} {...cover} w={width} ratio={16 / 9} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(10), paddingRight: action ? sp(40) : sp(10) }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(10), paddingRight: action ? sp(32) : sp(10) }}>
           {ring ? <FaceRing {...ring} /> : null}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text bold lines={2}>
               {title}
             </Text>
             {sub ? (
-              <Text variant="callout" tone="muted" lines={1}>
+              <Text variant="caption" tone="muted" lines={1}>
                 {sub}
               </Text>
             ) : null}
@@ -103,7 +105,7 @@ export function CourseCard({ title, sub, meta, files, ring, href, onPress, actio
           </View>
         </View>
       </Press>
-      {action ? <View style={{ position: "absolute", right: 0, bottom: 2 }}>{action}</View> : null}
+      {action ? <View style={{ position: "absolute", right: -TAIL.right, bottom: 2 }}>{action}</View> : null}
     </View>
   );
 }
@@ -113,7 +115,7 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
   const w = sz(116);
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(6), borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
+      <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10), paddingVertical: sp(6), borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
         <View style={{ width: w }}>
           <Cover title={title} {...cover} w={w} ratio={16 / 9} radius={10} />
         </View>
@@ -122,18 +124,18 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
             {title}
           </Text>
           {sub ? (
-            <Text variant="callout" tone="muted" lines={1}>
+            <Text variant="caption" tone="muted" lines={1}>
               {sub}
             </Text>
           ) : null}
           {meta ? (
-            <Text variant="caption" tone="muted" lines={1}>
+            <Text variant="caption" tone="muted" lines={1} style={ROW_NOTE}>
               {meta}
             </Text>
           ) : null}
         </View>
       </Press>
-      {action}
+      <RowEnd>{action}</RowEnd>
     </View>
   );
 }
@@ -173,7 +175,7 @@ export function MaterialRow({ title, who, faces, files, sub, progress, done, now
   const icon: IconName = own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
-      <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>
+      <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), paddingRight: action ? 0 : sp(8) }}>
         <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
@@ -183,7 +185,7 @@ export function MaterialRow({ title, who, faces, files, sub, progress, done, now
           <SmallLine text={small} files={files} lines={2} />
         </View>
       </Press>
-      {action}
+      <RowEnd>{action}</RowEnd>
     </View>
   );
 }

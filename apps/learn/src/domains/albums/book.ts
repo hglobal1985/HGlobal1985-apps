@@ -3,9 +3,9 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { fullName } from "../../kernel/unit-names.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, albumSlug, isListed } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type Unit, albumSlug, isListed, twDay } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
-import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
+import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf } from "../centers/data.ts";
 import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
 
 /** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
@@ -91,6 +91,19 @@ export async function groupsOf(c: Ctx, mine: readonly Folder[]): Promise<AlbumGr
     const list = mine.filter((f) => f.group === s.key);
     return list.length && !s.hidden ? [{ key: s.key, title: s.title, path: `/album/${s.key}`, folders: list.length, photos: list.reduce((n, f) => n + f.shots.length, 0), pics: list.slice(0, 4).map((f) => sorted(f.shots)[0]!.pic) }] : [];
   });
+}
+/** 輪播一次最多給幾張：再多手機也看不完，每天換一批，照片很多的中心每一張都輪得到。 */
+const REEL = 240;
+/** 中心頁最上面輪播的：中心的照片＋它主辦的課的活動照片，只留他打得開的；海報、課表、短片不放。順序由畫面打散。 */
+export async function centerReel(c: Ctx, u: Unit): Promise<AlbumShot[]> {
+  const [cat, folders, g] = await Promise.all([c.catalog(), foldersOf(c), c.gate()]);
+  const hosted = new Set(coursesOf(cat, u));
+  const all = folders
+    .filter((f) => (f.group === "cover" ? f.key === u.id : f.group === "block" && !!f.course && hosted.has(f.course) && canSee(g, f)))
+    .flatMap((f) => f.shots.filter((s) => !s.video).map((s) => shotOf(f, s)));
+  if (all.length <= REEL) return all;
+  const from = (Math.floor(Date.parse(twDay(c.ms)) / 86_400_000) * REEL) % all.length;
+  return [...all.slice(from), ...all.slice(0, from)].slice(0, REEL);
 }
 /** 照片編號 → 它在哪個資料夾。 */
 export function findShot(list: readonly Folder[], id: string): { f: Folder; s: Shot } | null {

@@ -289,6 +289,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
           items={pics.map((m) => (m.kind === "image" ? { url: m.file!.url ?? m.file!.thumb!, w: 220 } : { url: m.file!.thumb ?? "/icon-512.png", video: m.file!.url, caption: m.kind === "video" ? undefined : m.file!.name, w: 220 }))}
           start={Math.max(0, pics.findIndex((m) => m.seq === big))}
           onClose={() => setBig(null)}
+          menu={(_, i) => [{ key: "send", label: "分享給別人", icon: "arrow-redo-outline", act: () => (setBig(null), setSend([pics[i]!.seq])) }]}
           actions={(_, i) => <TopBarButton icon="arrow-redo-outline" label="分享給別人" tone="white" onPress={() => (setBig(null), setSend([pics[i]!.seq]))} />}
         />
       ) : null}

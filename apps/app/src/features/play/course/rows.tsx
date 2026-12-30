@@ -15,6 +15,7 @@ import { setLike, useLiked } from "@/features/social/like.ts";
 import { fileIcon } from "@/features/files/icons.ts";
 import { maySave, SaveKey } from "@/features/files/save-gate.tsx";
 import { shareLesson } from "@/features/social/share.ts";
+import { hasWords } from "@/features/speech/lesson-words.tsx";
 import { addLesson } from "../listen/queue.ts";
 import { walked } from "../player/progress.ts";
 import { playing } from "../player/store.ts";
@@ -32,6 +33,8 @@ export type RowsProps = {
   onTalk: (l: PageLesson) => void;
   onAdd: (l: PageLesson) => void;
   onLikers: (l: PageLesson) => void;
+  /** 看這一堂的逐字稿：只幫忙改稿、進不了編輯畫面的人才有。 */
+  onWords?: (l: PageLesson) => void;
   /** 傳給站內聊天的好友；沒登入就沒有。 */
   onSend?: (l: PageLesson) => void;
 };
@@ -148,7 +151,7 @@ async function saveFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise
   }
 }
 
-function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers" | "onSend">) {
+function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend, onWords }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers" | "onSend" | "onWords">) {
   const on = useLiked("play", l.play, l.liked, l.id);
   const { simple } = useTheme();
   const files = l.files.flatMap((f) => fileItems(page, l, f).slice(0, -1).map((x) => ({ ...x, label: l.files.length > 1 || l.media ? `${x.label}：${f.name || typeLabel(f.type)}` : x.label })));
@@ -167,6 +170,7 @@ function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend }: { page: CoursePag
         l.media ? { label: "加到聽課清單", sub: "只聽聲音，可以關掉螢幕", icon: "headset-outline", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => void addLesson(l.id, page.card.id, l.title) } : null,
         { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
         onSend && !simple ? { label: "傳給聊天的好友", icon: "ph-chat-circle-dots", onPress: () => onSend(l) } : null,
+        onWords && hasWords(l) ? { label: "逐字稿", sub: "找一句話、幫忙改錯字", icon: "ph-closed-captioning", why: l.gate.open ? undefined : whyShut(l.gate), onPress: () => onWords(l) } : null,
         ...known,
         ...files,
       ]}

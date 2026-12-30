@@ -81,7 +81,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, night,
           </View>
         ) : (
         <View ref={cover} style={{ borderRadius: bare ? 10 : radius.md, boxShadow: shadow.card }}>
-          {t.who && t.pic ? (
+          {t.who ? (
             <StarCover pic={t.pic} who={t.who} w={w} h={h} radius={10}>
               <Shine y={y} x={x} soft={false} />
             </StarCover>

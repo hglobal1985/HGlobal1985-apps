@@ -3,16 +3,15 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
-import { useRoom, useTheme } from "@kit/theme";
-import { Button, EmptyState, Field, flashFail, lazyPart, List, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { shadow, useLayout, useTheme } from "@kit/theme";
+import { AdminTag, Button, EmptyState, Field, flashFail, Icon, lazyPart, Menu, type MenuItem, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { norm, wordsOf } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { albumSlug, type AlbumShot } from "@shared/walk/album.ts";
 import type { CenterPage, Photo, Poster } from "@shared/walk/center.ts";
 import { did } from "../achieve/did.ts";
-import { Thumb } from "../albums/parts.tsx";
 import type { ViewShot } from "../albums/viewer.tsx";
-import { PhotoViewer, viewShot } from "../albums/wall.tsx";
+import { useWall } from "../albums/wall.tsx";
 
 const EditPhoto = lazyPart(() => import("./edit-photo"));
 const OrderPhotos = lazyPart(() => import("./order-photos"));
@@ -25,18 +24,16 @@ export const CenterAlbum = ({ d, url }: { d: CenterPage; url: string }) => <Phot
 const courseOf = (x: Photo): Poster["course"] => ("course" in x ? (x as Poster).course : null);
 /** 這張海報的活動已經有重播。 */
 const replayOf = (x: Photo | undefined): Poster["replay"] => (x && "replay" in x ? (x as Poster).replay : null);
-/** 一面照片牆：有搜尋、點了放大；可以編輯的人在放大後的「⋯」改日期、刪除。 */
+/** 一面照片牆：和相簿同一個（點了放大、長按開始選、兩指換大小）；多了搜尋，可以編輯的人在放大後的「⋯」或長按改日期、刪除。 */
 function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Poster)[]; d: CenterPage; url: string; group: "edm" | "cover"; empty: string }) {
-  const { sp } = useTheme();
+  const { c, sz, sp } = useTheme();
+  const { gutter } = useLayout();
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<number | null>(null);
   const [fix, setFix] = useState<Photo | null>(null);
   const [order, setOrder] = useState(false);
   const album = albumPath(d, group);
   const ratio = group === "edm" ? 3 / 4 : 1;
-  const room = useRoom("wide");
-  const cols = Math.max(ratio < 1 ? 2 : 3, Math.floor(room / sp(ratio < 1 ? 158 : 118)));
-  const w = Math.round(room / cols);
+  const byId = useMemo(() => new Map(list.map((x) => [x.id, x])), [list]);
   const shown = useMemo(() => {
     const ask = wordsOf(q);
     const shots = list.map((x): AlbumShot & { find: string } => {
@@ -58,66 +55,64 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
   const remove = (id: string) =>
     void api<{ undo: UndoInfo }>("DELETE", `${url}/photos/${id}`)
       .then(({ undo }) => {
-        setOpen(null);
         void refresh(url, "/albums");
         undoBar(undo, () => refresh(url, "/albums"));
       })
       .catch(flashFail);
   const more = (s: ViewShot): MenuItem[] => {
-    const x = list.find((p) => p.id === s.id);
-    const course = x && courseOf(x);
+    const x = byId.get(s.id);
+    const [course, to] = [x && courseOf(x), replayOf(x)];
     const why = course ? "這是課程的海報，請到課程裡換" : undefined;
     return [
-      ...(course && !replayOf(x) ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
+      ...(to ? [{ label: "看重播", icon: "play-circle-outline" as const, onPress: () => go(to.path) }] : course ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
       ...(d.edit ? [{ label: "改日期和文字", icon: "create-outline" as const, why, onPress: () => setFix(x ?? null) }] : []),
       ...(d.edit || d.mine?.includes(s.id) ? [{ label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) }] : []),
     ];
   };
-  const replay = (s: ViewShot) => {
-    const to = replayOf(list.find((p) => p.id === s.id));
+  const under = (s: ViewShot) => {
+    const to = replayOf(byId.get(s.id));
     return to ? <Button size="small" icon="play-circle" label="看重播" onPress={() => go(to.path)} /> : null;
   };
+  const wall = useWall({
+    shots: shown,
+    ratio,
+    album,
+    cell: ratio < 1 ? 158 : 118,
+    mark: (x) => {
+      const to = replayOf(byId.get(x.id));
+      return to ? { label: "有重播", href: to.path } : undefined;
+    },
+    extra: { more, under },
+    onZoom: group === "edm" ? () => did("edm_zoom") : undefined,
+    empty: <EmptyState compact icon="search-outline" title={`找不到「${q.trim()}」`} body="換一個詞，或把字清掉看全部。" />,
+  });
   if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按右下角的＋上傳。" : undefined} />;
   return (
     <>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
         <View style={{ flex: 1 }}>
           <Field kind="search" value={q} onChange={setQ} placeholder={`找 ${list.length} 張裡的字、日期`} clearable />
         </View>
-        <Press href={album} style={{ minHeight: 48, justifyContent: "center" }}>
-          <Text bold tone="accent">
-            完整版 ›
-          </Text>
-        </Press>
+        <Menu items={[...wall.tools, { label: "打開完整的相簿", icon: "images-outline", onPress: () => go(album) }]} />
       </View>
       {d.edit && group === "cover" && list.length > 1 ? (
-        <Press onPress={() => setOrder(true)} style={{ alignSelf: "flex-start", minHeight: 40, justifyContent: "center" }}>
-          <Text variant="callout" bold tone="accent">
-            排照片的順序 ›
-          </Text>
+        // 只有能管理這個中心的人看得到：標出來，才知道會員那邊沒有這一顆（杜杜龍 2026-12-30）。
+        <Press onPress={() => setOrder(true)} label="排照片的順序（管理員專用）" style={{ flexDirection: "row", alignItems: "center", gap: sp(10), minHeight: sz(56), paddingHorizontal: sp(12), paddingVertical: sp(8), borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.gold, backgroundColor: c.surface }}>
+          <Icon name="swap-vertical" size={22} color={c.accentText} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(6) }}>
+              <Text bold>排照片的順序</Text>
+              <AdminTag />
+            </View>
+            <Text variant="caption" tone="muted">
+              會員看不到這一格
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color={c.textMuted} />
         </Press>
       ) : null}
-      <List
-        items={shown}
-        keyOf={(x) => x.id}
-        columns={cols}
-        gap={ratio < 1 ? 10 : 6}
-        rowHeight={w / ratio}
-        empty={<EmptyState compact icon="search-outline" title={`找不到「${q.trim()}」`} body="換一個詞，或把字清掉看全部。" />}
-        render={(x, i) => (
-          <Thumb
-            x={x}
-            w={w}
-            ratio={ratio}
-            mark={replayOf(list.find((p) => p.id === x.id)) ? "有重播" : undefined}
-            onPress={() => {
-              if (group === "edm") did("edm_zoom");
-              setOpen(i);
-            }}
-          />
-        )}
-      />
-      {open !== null && shown.length ? <PhotoViewer shots={shown.map((x) => viewShot(x, w))} start={open} album={album} onClose={() => setOpen(null)} more={more} under={replay} /> : null}
+      {wall.view}
+      {wall.footer ? <View style={[{ bottom: 0, zIndex: 4, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: sp(8), backgroundColor: c.bar, boxShadow: shadow.nav }, { position: "sticky" } as object]}>{wall.footer}</View> : null}
       {fix ? <EditPhoto photo={fix} url={url} onClose={() => setFix(null)} /> : null}
       {order ? <OrderPhotos list={d.photos} url={url} onClose={() => setOrder(false)} /> : null}
     </>

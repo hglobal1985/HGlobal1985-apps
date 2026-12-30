@@ -1,13 +1,14 @@
-/** 按住封面先看一眼：裡面最多三堂課，手指滑到哪一堂亮哪一堂，放開就去看，放在外面就取消。按一下就放開（或用滑鼠打開）的會留著，直接點。 */
+/** 按住封面先看一眼：裡面最多三堂課（中心是最新的課表，杜杜龍 2026-12-30），手指滑到哪一堂亮哪一堂，放開就去看，放在外面就取消。按一下就放開（或用滑鼠打開）的會留著，直接點。 */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type HostInstance, useWindowDimensions, View } from "react-native";
 import { useApi } from "@kit/data";
 import { Cover, lockText, stepText } from "@kit/content";
 import { go, useLayer } from "@kit/layers";
 import { radius, shadow, through, useLayout, useTheme } from "@kit/theme";
-import { ErrorView, Icon, Overlay, Press, Skeleton, Text } from "@kit/ui";
+import { ErrorView, fromPic, Icon, Img, Overlay, Press, Skeleton, Text } from "@kit/ui";
 import { fitBlock } from "@kit/ui/fit-line.ts";
 import { clock } from "@shared/time.ts";
+import { type CenterPage, monthText } from "@shared/walk/center.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { followFinger } from "./finger";
@@ -28,6 +29,9 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
   const { tile: t } = at;
   const url = insideUrl(t);
   const { data, fail, reload } = useApi<FindInside>(url);
+  // 中心：裡面只有課表，先看最新的那一張。
+  const center = useApi<CenterPage>(t.kind === "center" ? `/centers/${t.id}` : null);
+  const plan = center.data?.schedules[0];
   const items = url ? data?.items.slice(0, MOST) : [itself(t)];
   const rows = useRef<(HostInstance | null)[]>([]);
   const [on, setOn] = useState(-1);
@@ -65,7 +69,7 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
   // 橫著拿的手機很矮：不放上面那張大封面，三堂課才放得下。
   const tall = win.height > 560;
   const rowH = big ? fs(16) * 1.3 * 2 + 34 : Math.min(96, (win.height - 330) / 3 > 76 ? 88 : 76);
-  const cover = tall ? Math.min(wide * 0.5, win.height - rowH * MOST - 170) : 0;
+  const cover = tall && t.kind !== "center" ? Math.min(wide * 0.5, win.height - rowH * MOST - 170) : 0;
   const more = (data?.total ?? 0) - (items?.length ?? 0);
   return (
     <Overlay label={`先看「${t.title}」裡面`}>
@@ -79,7 +83,15 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
         <Text fixed bold center lines={2} style={{ color: c.textOnAccent, fontSize: Math.min(fs(18), 30), lineHeight: Math.min(fs(18), 30) * 1.25 }}>
           {twoLines(t)?.join("\n") ?? t.title}
         </Text>
-        {items ? (
+        {t.kind === "center" && !center.fail ? (
+          center.data ? (
+            <Press squeeze="row" href={hrefOf(t)} onPress={onClose} label={plan ? `${monthText(plan.ym)}課表` : "還沒有課表"} style={{ borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.surface }}>
+              {plan ? <Img {...fromPic(plan.pic)} w={760} ratio={Math.max(plan.pic.ratio ?? 1.41, wide / (win.height * 0.6))} fit="contain" eager /> : <Text center style={{ padding: sp(24) }}>還沒有課表</Text>}
+            </Press>
+          ) : (
+            <Skeleton fixed height={wide / 1.41} radius={16} />
+          )
+        ) : items ? (
           items.map((x, i) => <Row key={`${x.kind}:${x.id}`} tile={x} height={rowH} width={wide} on={on === i} held={held} first={i === 0} onPress={onClose} keep={(el) => void (rows.current[i] = el)} />)
         ) : fail ? (
           <View style={{ borderRadius: radius.lg, backgroundColor: c.surface }}>
@@ -89,7 +101,7 @@ export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
           [0, 1, 2].map((i) => <Skeleton key={i} fixed height={rowH} radius={16} />)
         )}
         <Text fixed center lines={2} style={{ color: c.textOnAccent, opacity: 0.9, fontSize: Math.min(fs(14), 24), lineHeight: Math.min(fs(14), 24) * 1.35 }}>
-          {held ? "滑到想看的那一個，放開就打開" : more > 0 ? "點封面就看得到全部" : "點一個就打開"}
+          {t.kind === "center" ? "點一下看課表和地址停車" : held ? "滑到想看的那一個，放開就打開" : more > 0 ? "點封面就看得到全部" : "點一個就打開"}
         </Text>
       </View>
     </Overlay>

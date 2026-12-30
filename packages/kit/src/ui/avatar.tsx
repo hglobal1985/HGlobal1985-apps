@@ -5,6 +5,7 @@ import { useTheme } from "../theme/theme.tsx";
 import { Img } from "./img";
 import { Press } from "./press";
 import { RankBadge } from "./rank-badge.tsx";
+import { Silhouette } from "./silhouette.tsx";
 import { Text } from "./text.tsx";
 
 export type AvatarProps = {
@@ -19,8 +20,10 @@ export type AvatarProps = {
   onPress?: () => void;
   /** 大小固定，不跟著平板、簡單畫面放大。 */
   fixed?: boolean;
+  /** 沒有照片時畫人物剪影，不寫名字的第一個字（寰宇明星）。 */
+  shape?: boolean;
 };
-export function Avatar({ name, src, size = 44, badge, ring, href, onPress, fixed }: AvatarProps) {
+export function Avatar({ name, src, size = 44, badge, ring, href, onPress, fixed, shape }: AvatarProps) {
   const { c, sz } = useTheme();
   const px = fixed ? size : sz(size);
   const first = [...name.trim()][0] ?? "人";
@@ -35,7 +38,7 @@ export function Avatar({ name, src, size = 44, badge, ring, href, onPress, fixed
             avatar
             clear
             fallback={
-              <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              shape ? <Silhouette w={px} /> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                 <Text fixed bold style={{ fontSize: px * 0.42, lineHeight: px * 0.56, color: c.accentText }}>
                   {first}
                 </Text>

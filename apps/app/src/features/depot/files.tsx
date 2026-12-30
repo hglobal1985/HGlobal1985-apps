@@ -5,11 +5,10 @@ import { useMore, withQuery } from "@kit/data";
 import { useLayer, useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, IconButton, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, HoldBar, IconButton, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import { DEPOT_SORTS, DEPOT_TYPES, type DepotFile, type DepotFiles, type DepotSort, type DepotType } from "@shared/depot.ts";
 import type { LockerFolder } from "@shared/locker.ts";
 import { pathOf } from "../admin/files/part.ts";
-import { Act } from "../locker/select.tsx";
 import { dropFiles } from "./acts.ts";
 import { FileCard, FileLine } from "./cards.tsx";
 import { deskWhy, MANY } from "./core.ts";
@@ -125,12 +124,14 @@ function Bar({ files, show, onDone }: { files: readonly DepotFile[]; show: (what
     if (await shareLink({ title: `${files.length} 個檔案（寰宇行動大學）`, text, url: say.at(-1)![1] })) onDone();
   };
   return (
-    <View style={{ flexDirection: "row" }}>
-      <Act icon="pricetag-outline" label="標籤" why={none} run={() => show("tags")} />
-      <Act icon="folder-open-outline" label="搬移" why={none} run={() => show("move")} />
-      <Act icon="eye-outline" label="誰看得到" why={none ?? deskWhy("level", files)} run={() => show("level")} />
-      <Act icon={shareIcon()} label="分享" why={none ?? (files.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined)} run={() => void share()} />
-      <Act icon="trash-outline" label="刪除" danger why={none ?? deskWhy("delete", files)} run={() => void dropFiles(files).then((ok) => ok && onDone())} />
-    </View>
+    <HoldBar
+      items={[
+        { key: "tags", icon: "pricetag-outline", label: "標籤", why: none, act: () => show("tags") },
+        { key: "move", icon: "folder-open-outline", label: "搬移", why: none, act: () => show("move") },
+        { key: "level", icon: "eye-outline", label: "誰看得到", why: none ?? deskWhy("level", files), act: () => show("level") },
+        { key: "share", icon: shareIcon(), label: "分享", why: none ?? (files.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined), act: () => void share() },
+        { key: "delete", icon: "trash-outline", label: "刪除", danger: true, why: none ?? deskWhy("delete", files), act: () => void dropFiles(files).then((ok) => ok && onDone()) },
+      ]}
+    />
   );
 }

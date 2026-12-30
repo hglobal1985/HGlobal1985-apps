@@ -1,4 +1,4 @@
-/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課（點一位人物也一樣：他是誰、講過哪些）；左邊不動。右上角的「全部」去它自己的整頁。返回鈕和手機的上一頁都回到剛剛那一格。 */
+/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課（點一位人物也一樣：他是誰、講過哪些）；左邊不動。中心只放課表和地址停車（杜杜龍 2026-12-30）。右上角的「全部」去它自己的整頁。返回鈕和手機的上一頁都回到剛剛那一格。 */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { api, useApi, useMore, withQuery } from "@kit/data";
@@ -8,7 +8,10 @@ import { Button, EmptyState, ErrorView, Icon, List, LoadingRow, LoginPrompt, Pan
 import { useSession } from "@kit/session";
 import { BELL, headFacts } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
+import type { CenterPage } from "@shared/walk/center.ts";
 import type { Tile } from "@shared/walk/tile.ts";
+import { Covers } from "../centers/covers.tsx";
+import { Schedule } from "../centers/schedule.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { AllButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
@@ -33,6 +36,8 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const { viewer } = useSession();
   const url = withQuery("/find/in", { kind: at.kind, id: at.id });
   const { data: d, fail, loading, reload } = useApi<FindInside>(url);
+  const home = `/centers/${at.id}`;
+  const center = useApi<CenterPage>(at.kind === "center" ? home : null);
   // 一次給 60 筆，幾乎都一次就有；還有下一頁的才一頁一頁拿。
   const rest = useMore<Tile>(d?.next ? url : null);
   const items = rest.items.length ? rest.items : (d?.items ?? []);
@@ -61,6 +66,8 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const facts = [...(d?.say ?? []), ...headFacts({ fans: d?.follow?.kind === "center" ? 0 : d?.follow?.n })].filter(Boolean);
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
+  // 中心的照片矮一點：下面整張課表和換月份的箭頭要在同一個畫面裡。
+  const flat = wide ? 16 / 9 : 2.4;
   // 安麗品牌：中文一行、英文一行。
   const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
   // 右邊要留給訂閱的鈴鐺（資料還沒到之前先留著，名稱的字才不會跳）。
@@ -79,7 +86,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
       {...({ inert: leaving } as object)}
       style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 }, leaving ? null : ({ backgroundColor: c.background, backgroundImage: `linear-gradient(${soft}, ${mix(c.background, ink, 0.04)} 420px)` } as object)]}
     >
-      <Pane onRefresh={reload}>
+      <Pane onRefresh={() => Promise.all([reload(), at.kind === "center" ? center.reload() : null])}>
         <View style={[{ top: 0, zIndex: 2, backgroundColor: soft, height: shape.head, flexDirection: "row", alignItems: "center", paddingRight: 2 }, { position: "sticky" } as object, gone]}>
           <Press label="返回" onPress={onBack} style={{ flexDirection: "row", alignItems: "center", minHeight: Math.min(sz(48), shape.head), paddingLeft: 6, paddingRight: 12 }}>
             <Icon name="chevron-back" size={26} color={ink} />
@@ -93,10 +100,16 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
         <View style={{ paddingHorizontal: pad, paddingBottom: sp(28), gap: sp(12) }}>
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
             <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
-              {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）。 */}
-              <Press href={face?.path || undefined} disabled={!face?.path} squeeze="row" label={`打開「${title}」`} style={{ borderRadius: person ? w : radius.lg }}>
-                {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
-              </Press>
+              {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）；中心的照片會輪播，按了是放大。 */}
+              {center.data?.reel.length ? (
+                <View style={{ borderRadius: radius.lg, overflow: "hidden" }}>
+                  <Covers d={center.data} w={w} ratio={flat} />
+                </View>
+              ) : (
+                <Press href={face?.path || undefined} disabled={!face?.path} squeeze="row" label={`打開「${title}」`} style={{ borderRadius: person ? w : radius.lg }}>
+                  {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} ratio={at.kind === "center" ? flat : undefined} radius={radius.lg} logo={face?.logo} eager />}
+                </Press>
+              )}
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0 }, gone]}>
               <TitleBlock
@@ -125,7 +138,9 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
             </View>
           ) : null}
           <View {...come} style={gone}>
-            {loading ? (
+            {at.kind === "center" ? (
+              center.data ? <Schedule d={{ ...center.data, edit: false }} url={home} /> : center.fail ? <ErrorView fail={center.fail} onRetry={center.reload} /> : <SkeletonRows count={4} />
+            ) : loading ? (
               <SkeletonRows count={4} />
             ) : !d ? (
               fail?.code === "closed" && !viewer ? <LoginPrompt title="登入以後才看得到這裡" /> : <ErrorView fail={fail} onRetry={reload} />
