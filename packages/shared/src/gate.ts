@@ -90,6 +90,8 @@ export type GateCourse = {
   paid: boolean;
   /** 免費改成收費的那一天：那天（含）以前就加入的會員，之後一樣直接看，不用報名。 */
   freeTo?: string | null;
+  /** 勾了「繼承系列卡的設定」：四種身分只看系列的開關，這門課另外指定的先不算（取消打勾就回來）。 */
+  follows?: boolean;
 };
 /** 有沒有開邀請碼：自己設過的照設的；沒設過的，指定邀請而且有一組碼的才算（以前就是這樣）。 */
 export const codeOpen = (x: { on: boolean | null; inviteOnly: boolean; code: string }): boolean => x.on ?? (x.inviteOnly && !!x.code.trim());
@@ -144,7 +146,7 @@ const lock = (why: GateWhy, see: boolean, text = GATE_TEXT[why]): GateResult => 
 /** 這種身分看不看得到這一堂（後台「四種身分看得到什麼」）。短影音只看這一關（試看不看獎銜和報名）。 */
 export function audienceAllows(kind: WatchKind, c: GateCourse, l: GateLesson | null, a: Audience): boolean {
   const r = a[kind];
-  const keys = [`course:${c.id}`, ...(l?.blockId ? [`block:${l.blockId}`] : []), ...(l ? [`lesson:${l.id}`] : [])];
+  const keys = [...(c.follows ? [] : [`course:${c.id}`]), ...(l?.blockId ? [`block:${l.blockId}`] : []), ...(l ? [`lesson:${l.id}`] : [])];
   if (keys.some((k) => r.deny.includes(k))) return false;
   if (keys.some((k) => r.extra.includes(k))) return true;
   if (!r.heads[c.head]) return false;
@@ -177,9 +179,13 @@ export function pointKinds(a: Audience, keys: readonly string[], pick: KindPick)
 export type KindState = { on: boolean; own: boolean; plain: boolean };
 export function kindStates(c: GateCourse, a: Audience): Record<WatchKind, KindState> {
   const key = `course:${c.id}`;
+  if (c.follows) return Object.fromEntries(WATCH_KINDS.map((k) => [k, ((on) => ({ on, own: false, plain: on }))(audienceAllows(k, c, null, a))])) as Record<WatchKind, KindState>;
   const usual = pointKinds(a, [key], { partner: "plain", consumer: "plain", outsider: "plain", guest: "plain" });
   return Object.fromEntries(WATCH_KINDS.map((k) => [k, { on: audienceAllows(k, c, null, a), own: a[k].extra.includes(key) || a[k].deny.includes(key), plain: audienceAllows(k, c, null, usual) }])) as Record<WatchKind, KindState>;
 }
+/** 一張系列卡的四種身分：沒設過的只有事業經營者看得到。改的時候寫進 bands。 */
+export const bandStates = (key: string, a: Audience): Record<WatchKind, KindState> => Object.fromEntries(WATCH_KINDS.map((k) => [k, ((on) => ({ on, own: false, plain: on }))(a[k].bands[key] ?? k === "partner")])) as Record<WatchKind, KindState>;
+export const pointBand = (a: Audience, key: string, pick: KindPick): Audience => Object.fromEntries(WATCH_KINDS.map((k) => [k, pick[k] === "show" || pick[k] === "hide" ? { ...a[k], bands: { ...a[k].bands, [key]: pick[k] === "show" } } : a[k]])) as Audience;
 /** 這兩種範圍沒登入也打得開；其他的都要先登入，「公開免登入」開著也沒有用。 */
 export const scopeNoLogin = (scope: ViewScope): boolean => scope === "all" || scope === "link_guest";
 /**
@@ -192,7 +198,7 @@ export function kindSwitch(now: Record<WatchKind, KindState>, k: WatchKind, on: 
 }
 /** 只開了某個區塊或某一支教材時（額外可看），課程本身也要出現，不然沒有地方可以點。 */
 export function extraInside(kind: WatchKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
-  return !!inside && a[kind].extra.some((k) => inside.has(k)) && !a[kind].deny.includes(`course:${c.id}`);
+  return !!inside && a[kind].extra.some((k) => inside.has(k)) && (!!c.follows || !a[kind].deny.includes(`course:${c.id}`));
 }
 /** 可不可以出現在短影音：上架的、不是私密連結、這種身分看得到。 */
 export const reelAllows = (kind: WatchKind, c: GateCourse, l: GateLesson, a: Audience): boolean => c.status === "published" && !isLink(c.scope) && audienceAllows(kind, c, l, a);

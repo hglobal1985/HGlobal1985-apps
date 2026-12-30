@@ -155,7 +155,7 @@ export class Desk {
   /** 這一格不能改的原因；可以改回 undefined。 */
   whyCourse(k: keyof CourseFields): string | undefined {
     const { can, locked } = this.course.get();
-    if (locked[k]) return locked[k];
+    if (locked[k] && this.doc.course.inherit) return locked[k];
     if (!can.course) return "這張卡的資料由總部或主辦中心編輯";
     return OWNER_FIELDS.has(k) && !can.owner ? "只有超級管理員可以改" : undefined;
   }

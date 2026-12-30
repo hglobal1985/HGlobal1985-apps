@@ -42,7 +42,7 @@ function build(cat: Catalog, usual: Usual): AudienceBook {
   const cats = list.flatMap((c) => [...c.cats, ...c.blocks.flatMap((b) => b.cats)]).map((x) => `cat:${x}`);
   const keys = new Set([...cats, ...bands.map((b) => b.key), ...count.keys()]);
   return {
-    courses: list.map((c) => ({ id: c.id, title: c.title, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), tags: courseTags(c), scope: c.scope, n: c.learn.length, pic: coverOf(c.art, c.series?.art ?? null) })),
+    courses: list.map((c) => ({ id: c.id, title: c.title, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), tags: courseTags(c), scope: c.scope, follows: c.follows, n: c.learn.length, pic: coverOf(c.art, c.series?.art ?? null) })),
     lessons,
     blocks: list.flatMap((c, i) => c.blocks.filter((b) => b.title).map((b) => ({ id: b.id, c: i, title: b.title }))),
     bands: bands.sort((a, b) => a.head.localeCompare(b.head)),

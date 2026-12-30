@@ -46,7 +46,7 @@ export function makeSeries(c: Ctx, d: Desk, doc: StudioDoc): { doc: StudioDoc; s
   const s = blankSeries(want.name);
   const born: Series = {
     id, name: s.name, title: s.name, pos: 0, listType: s.listType, sheetTitle: s.sheetTitle, sheetOrder: s.sheetOrder, sheetStrip: s.sheetStrip, urlMode: s.urlMode, showInAll: s.showInAll, guidanceUnit: "", host: null,
-    art: { edm: null, cover: null, rect: null, viewY: 0, ver: 0 }, slug: want.slug || null, courses: [],
+    art: { edm: null, cover: null, rect: null, viewY: 0, ver: 0 }, slug: want.slug || null, rules: s.rules, courses: [],
   };
   // 目錄是大家共用的一份，不可以直接改：換一份只有這一批看得到的。
   d.cat = {

@@ -132,7 +132,7 @@ export class CourseGate {
       const rank = c.minRank === "none" || c.inviteOnly ? null : this.ranks.get(c.minRank);
       // 獎銜階梯裡找不到的代碼：寧可鎖住，也不要不小心開給所有人。
       const level = c.minRank === "none" || c.inviteOnly ? 0 : (rank?.level ?? Number.MAX_SAFE_INTEGER);
-      x = { id: c.id, status: c.status, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), topics: topicsOf(this.topics, courseTags(c)), scope: c.scope, minLevel: level, minRankName: rank?.name ?? null, presidentOk: c.presidentOk, freeTo: c.freeTo, needsEnroll: c.needsEnroll, paid: c.paid };
+      x = { id: c.id, status: c.status, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), topics: topicsOf(this.topics, courseTags(c)), scope: c.scope, minLevel: level, minRankName: rank?.name ?? null, presidentOk: c.presidentOk, freeTo: c.freeTo, needsEnroll: c.needsEnroll, paid: c.paid, follows: c.follows };
       this.shapes.course.set(c.id, x);
     }
     return x;

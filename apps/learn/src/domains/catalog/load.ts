@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { centerTitle, codeOpen, googleFile, isDownloadWho, mustEnroll, type ViewScope, urlNames } from "../../shared.ts";
+import { centerTitle, codeOpen, followsSeries, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -8,7 +8,7 @@ type Raw = Record<string, Record<string, string | number | null>[]>;
 /** 讀哪些表、哪些欄位（只讀目錄要用的；課程說明的長文字也在裡面，全部加起來不到 1 MB）。 */
 const READ: Record<string, string> = {
   brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, bg_color_dark, art_ver FROM brands ORDER BY pos, id",
-  series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver FROM series ORDER BY pos, name",
+  series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver, rules_json FROM series ORDER BY pos, name",
   courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at, rowid",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
@@ -65,7 +65,7 @@ export function build(raw: Raw): Catalog {
       S(r.id),
       {
         id: S(r.id), name: S(r.name), title: S(r.shown_name) || S(r.name), pos: N(r.pos), listType: S(r.list_type), sheetTitle: S(r.sheet_title), sheetOrder: S(r.sheet_order), sheetStrip: S(r.sheet_strip), urlMode: S(r.url_mode), showInAll: yes(r.show_in_all),
-        guidanceUnit: S(r.guidance_unit), host: r.host_name ? { unit: orNull(r.host_unit_id), name: centerTitle(S(r.host_name)) } : null, art: art(r), slug: slugOf.get(`series:${S(r.id)}`) ?? null, courses: [],
+        guidanceUnit: S(r.guidance_unit), host: r.host_name ? { unit: orNull(r.host_unit_id), name: centerTitle(S(r.host_name)) } : null, art: art(r), slug: slugOf.get(`series:${S(r.id)}`) ?? null, rules: parse<SeriesRules>(S(r.rules_json) || "{}", {}), courses: [],
       },
     ]),
   );
@@ -98,13 +98,15 @@ export function build(raw: Raw): Catalog {
     const ends = orNull(r.ends_on);
     const kind = S(r.kind) as Course["kind"];
     const hostSlug = hosts[0]?.unit && r.url_name ? slugOf.get(`center:${hosts[0].unit}`) : undefined;
+    const follows = followsSeries(yes(r.inherit), s);
+    const own = { scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), download: isDownloadWho(r.download_who) ? r.download_who : ("" as const), downloadEnrolled: yes(r.download_enrolled), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), showDates: yes(r.show_dates) };
+    const at = withRules(own, follows ? s?.rules : null);
     const c: Course = {
-      id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), inDepot: yes(r.in_depot), listType: S(r.list_type), pos: N(r.pos),
-      scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, codeOn, freeTo: paid && !inviteOnly ? orNull(r.free_to) : null, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
-      download: isDownloadWho(r.download_who) ? r.download_who : "", downloadEnrolled: yes(r.download_enrolled),
+      ...at, id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), follows, inDepot: yes(r.in_depot), listType: S(r.list_type), pos: N(r.pos),
+      inviteOnly, codeOn, freeTo: paid && !inviteOnly ? orNull(r.free_to) : null, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
       needsEnroll: mustEnroll({ kind, paid, inviteOnly, codeOn, enrollOn: yes(r.enroll_on) }), paid,
-      starts, ends, location: S(r.location), noLocation: yes(r.no_location), place: yes(r.online) || yes(r.no_location) ? "" : S(r.location), online: yes(r.online), guidanceUnit: S(r.guidance_unit),
-      chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
+      starts, ends, place: at.online || at.noLocation ? "" : at.location, guidanceUnit: S(r.guidance_unit),
+      chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
       hosts, brands: pickBrands(brandsOf(id)),
       path: hostSlug ? `/${hostSlug}/${S(r.url_name)}` : s?.slug && r.mat_url ? `/${s.slug}/${S(r.mat_url)}` : `/course/${N(r.no)}`,
       blocks: [], lessons: [], items: [], nos: new Map(), byNo: new Map(), full: [], learn: [], minutes: 0, lead: null,

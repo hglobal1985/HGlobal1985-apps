@@ -4,10 +4,9 @@ import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
 import { LIMITS } from "@shared/studio.ts";
-import { useField } from "./course-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { Helpers } from "./helpers.tsx";
-import { Hint } from "./parts.tsx";
+import { Hint, useField } from "./parts.tsx";
 
 const digits = (v: string, max = 10_000_000): number => Math.min(max, Number(v.replace(/\D/g, "")) || 0);
 export function Enroll() {

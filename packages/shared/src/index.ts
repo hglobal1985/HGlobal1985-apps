@@ -24,6 +24,7 @@ export * from "./flags.ts";
 export * from "./gate.ts";
 export * from "./gate-why.ts";
 export * from "./gate-download.ts";
+export * from "./inherit.ts";
 export * from "./line.ts";
 export * from "./import-dirs.ts";
 export * from "./imports.ts";

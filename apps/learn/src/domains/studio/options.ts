@@ -20,7 +20,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
   const [{ cat, reach, units, ranks }, tags, { who }] = await Promise.all([deskOf(c), allTags(c), c.settings("downloads")]);
   if (!reach.any && !cat.speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
   return {
-    series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, slug: s.slug ?? "", head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, last: s.courses.reduce((a, x) => (x.createdAt > a ? x.createdAt : a), "").slice(0, 10) || null, pic: coverOf(s.art) })),
+    series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, slug: s.slug ?? "", head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, last: s.courses.reduce((a, x) => (x.createdAt > a ? x.createdAt : a), "").slice(0, 10) || null, pic: coverOf(s.art), rules: s.rules })),
     brands: [...cat.brands.values()].map((b) => ({ id: b.id, name: b.name, cats: b.cats })),
     cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats), ...tags.list.flatMap((t) => (t.kind === "cat" ? t.name : []))], 200),
     locations: common(cat.list.map((x) => x.place), 100),

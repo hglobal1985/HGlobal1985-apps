@@ -19,6 +19,8 @@ export type BookCourse = {
   /** 標籤：brand:編號、cat:名稱、series:編號、kw:詞。 */
   tags: string[];
   scope: ViewScope;
+  /** 跟著系列的卡不能單獨開關。 */
+  follows?: boolean;
   /** 幾筆教材。 */
   n: number;
   pic: Pic | null;
@@ -66,7 +68,7 @@ function shapeOf(book: AudienceBook, topics: TopicDoc): Shape {
   const out: Shape = {
     inside,
     tags,
-    courses: book.courses.map((c) => ({ id: c.id, status: "published", head: c.head, series: c.series, brands: c.brands, topics: topicsOf(topics, c.tags), scope: c.scope, minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false })),
+    courses: book.courses.map((c) => ({ id: c.id, status: "published", head: c.head, series: c.series, brands: c.brands, topics: topicsOf(topics, c.tags), scope: c.scope, follows: !!c.follows, minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false })),
     lessons: book.lessons.map((l, i) => ({ id: l.id, blockId: l.block, brands: l.brands, topics: topicsOf(topics, tags[i]!) })),
   };
   by.set(topics.groups, out);

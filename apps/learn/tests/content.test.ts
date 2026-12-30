@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AudienceDoc, LibDone, LibLook, LibPage, LibRow } from "../src/shared.ts";
-import { type Client, type World, world } from "./world.ts";
+import { type Client, type World, world as whole } from "./world.ts";
+
+/** 這裡試的是一張一張自己的設定，先都不跟著系列（繼承的在 studio.test.ts）。 */
+const world = async (): Promise<World> => {
+  const w = await whole();
+  w.env.DB.raw.exec("UPDATE courses SET inherit = 0");
+  return w;
+};
 
 const URL = "/admin/content";
 const list = async (me: Client, q = ""): Promise<LibRow[]> => (await me.get<LibPage>(`${URL}${q}`)).body.items;
@@ -156,7 +163,7 @@ test("三種身分：不給看、一定給看、照平常", async () => {
 test("超過一批（40 張卡）會分批，復原也全部回來", async () => {
   const w = await world();
   const me = w.as("super");
-  const add = w.env.DB.raw.prepare("INSERT INTO courses (id, no, kind, head, title, series_id, created_at, updated_at) VALUES (?, ?, 'list', 'courses', ?, 's-new', '2026-01-01', '2026-01-01')");
+  const add = w.env.DB.raw.prepare("INSERT INTO courses (id, no, kind, head, title, series_id, inherit, created_at, updated_at) VALUES (?, ?, 'list', 'courses', ?, 's-new', 0, '2026-01-01', '2026-01-01')");
   for (let i = 0; i < 90; i++) add.run(`t${i}`, 900 + i, `大量測試 ${i}`);
   w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
   const pick = await ids(me, `?q=${encodeURIComponent("大量測試")}`);

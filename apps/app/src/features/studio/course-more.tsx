@@ -8,11 +8,10 @@ import { BottomSheet, Button, Field, flashFail, flashText, SegmentTabs, SheetRow
 import { DEPOT_NAME } from "@shared/depot.ts";
 import type { DeleteImpact } from "@shared/studio-api.ts";
 import { LIMITS } from "@shared/studio.ts";
-import { useField } from "./course-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { CourseSyncs } from "./imports/course-syncs.tsx";
 import { Many } from "./many.tsx";
-import { Group, Hint, useOptions } from "./parts.tsx";
+import { Group, Hint, useOptions, useField } from "./parts.tsx";
 import { OwnFiles } from "./own-files.tsx";
 import { stale } from "./publish.ts";
 import { UrlFields } from "./url-live.tsx";

@@ -5,7 +5,7 @@
 import type { Ctx } from "../../../kernel/ctx.ts";
 import { fail, HttpError, notFound } from "../../../kernel/http.ts";
 import { loadSetting, saveSetting } from "../../../kernel/setting.ts";
-import { chunk, cleanWord, isSuper, WATCH_LABEL, KIND_LIST_MAX, KIND_TO_SAY, WATCH_KINDS, type KindPick, LIB_STATE, type LibDo, type LibDone, LIMITS, type StudioDoc, pointKinds, VIEW_SCOPE_LABEL } from "../../../shared.ts";
+import { chunk, cleanWord, FOLLOWS_WHY, isSuper, WATCH_LABEL, KIND_LIST_MAX, KIND_TO_SAY, WATCH_KINDS, type KindPick, LIB_STATE, type LibDo, type LibDone, LIMITS, type StudioDoc, pointKinds, VIEW_SCOPE_LABEL } from "../../../shared.ts";
 import { moveZone } from "../../studio/apply.ts";
 import { gather, without } from "../../studio/move.ts";
 import { publish, PUBLISH_MAX } from "../../studio/publish.ts";
@@ -68,7 +68,10 @@ export async function changeContent(c: Ctx): Promise<LibDone> {
       if (b.scope !== undefined && !Object.hasOwn(VIEW_SCOPE_LABEL, b.scope)) return fail(400, "bad_input", "請選誰能看");
       const put = { ...(b.scope ? { scope: b.scope } : {}), ...(typeof b.minRank === "string" ? { minRank: b.minRank, presidentOk: !!b.presidentOk } : {}) };
       if (!Object.keys(put).length) return none();
-      return eachCard(c, list, "改誰能看", (g) => onCard(g, () => put));
+      // 跟著系列的卡：單獨改了也不會變，說清楚要去哪裡改。
+      const [follow, own] = [list.filter((x) => x.course.follows && !x.lesson && !x.album), list.filter((x) => !x.course.follows || x.lesson || x.album)];
+      const out = await eachCard(c, own, "改誰能看", (g) => onCard(g, () => put));
+      return { ...out, skip: [...follow.map((x) => ({ title: x.title, why: FOLLOWS_WHY })), ...out.skip] };
     }
     case "state": {
       if (!Object.hasOwn(LIB_STATE, b.state)) return fail(400, "bad_input", "請選上架、下架或封存");
@@ -144,13 +147,15 @@ async function moveTo(c: Ctx, list: readonly Item[], b: Extract<LibDo, { do: "to
 /** 四種身分：把勾起來的放進（或移出）「另外開放」「另外不給看」這兩份名單。 */
 async function showTo(c: Ctx, list: readonly Item[], kinds: Extract<LibDo, { do: "kinds" }>["kinds"]): Promise<LibDone> {
   superOnly(c);
-  const keys = list.map((x) => (x.lesson ? `lesson:${x.lesson.id}` : x.album ? `block:${x.album.key}` : `course:${x.course.id}`));
+  const follow = list.filter((x) => x.course.follows && !x.lesson && !x.album);
+  const skip = follow.map((x) => ({ title: x.title, why: FOLLOWS_WHY }));
+  const keys = list.filter((x) => !follow.includes(x)).map((x) => (x.lesson ? `lesson:${x.lesson.id}` : x.album ? `block:${x.album.key}` : `course:${x.course.id}`));
   const had = await loadSetting(c, "audience");
   const pick = Object.fromEntries(WATCH_KINDS.flatMap((k) => (kinds?.[k] === "show" || kinds?.[k] === "hide" || kinds?.[k] === "plain" ? [[k, kinds[k]]] : []))) as KindPick;
   const next = pointKinds(had.value, keys, pick);
   if (WATCH_KINDS.some((k) => next[k].extra.length > KIND_LIST_MAX || next[k].deny.length > KIND_LIST_MAX)) return fail(400, "too_many", "另外指定的最多 2,000 個；要改整個專區、整個系列，請到「四種身分看得到什麼」");
   const say = WATCH_KINDS.flatMap((k) => (pick[k] ? [`${WATCH_LABEL[k]}${KIND_TO_SAY[pick[k]]}`] : []));
-  if (!say.length || !keys.length) return none();
+  if (!say.length || !keys.length) return { ...none(), skip };
   const { undo } = await saveSetting(c, "audience", next, had.ver, "已改誰能看", `${keys.length} 個內容：${say.join("、")}`);
-  return { ...none(), done: keys.length, undo: [undo] };
+  return { ...none(), done: keys.length, skip, undo: [undo] };
 }

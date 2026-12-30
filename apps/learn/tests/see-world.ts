@@ -203,7 +203,7 @@ export async function seeWorld(more: WorldOptions = {}) {
   for (const [t, r] of GONE) put(t, r);
   await makeBackup(job, { id: BACKUP, only: GONE.map(([t]) => t) });
   for (const [t, r] of GONE) run(`DELETE FROM ${t} WHERE ${Object.keys(r)[0]} = ?`, Object.values(r)[0]);
-  db.raw.exec("UPDATE versions SET n = n + 1; INSERT INTO versions (k, n) VALUES ('speech', 2), ('words', 2) ON CONFLICT(k) DO UPDATE SET n = n + 1");
+  db.raw.exec("UPDATE courses SET inherit = 0; UPDATE versions SET n = n + 1; INSERT INTO versions (k, n) VALUES ('speech', 2), ('words', 2) ON CONFLICT(k) DO UPDATE SET n = n + 1");
   w.env.MEMORY!.versionsAt = 0;
   await w.as(HOLDER).post("/chat/friends", { id: "partner2" });
   const room = await w.open(HOLDER, "partner2");

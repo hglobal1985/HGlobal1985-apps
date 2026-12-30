@@ -1,4 +1,5 @@
 /** 編輯工作室各個網址回什麼（伺服器和畫面共用；一張卡的內容在 studio.ts）。 */
+import type { SeriesRules } from "./inherit.ts";
 import type { CourseHead, KindState } from "./gate.ts";
 import type { WatchKind } from "./member.ts";
 import type { Pic } from "./content.ts";
@@ -26,7 +27,7 @@ export type Probe = {
 export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number; /** 會員中心認得這個人（獎銜照會員中心）。 */ linked: boolean };
 /** GET /studio/options：編輯畫面的選單，一次拿齊，打字馬上篩。 */
 export type StudioOptions = {
-  series: { id: string; name: string; title: string; /** 系列的英文網址；還沒有取的是空白。 */ slug: string; head: CourseHead; lists: boolean; count: number; /** 最近一次放新課是哪一天（排「常用的」）。 */ last: string | null; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null }[];
+  series: { id: string; name: string; title: string; /** 系列的英文網址；還沒有取的是空白。 */ slug: string; head: CourseHead; lists: boolean; count: number; /** 最近一次放新課是哪一天（排「常用的」）。 */ last: string | null; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null; /** 往下帶給「繼承」的卡的設定。 */ rules: SeriesRules }[];
   brands: { id: string; name: string; cats: string[] }[];
   /** 用過的分類、地點，常用的在前。 */
   cats: string[];
@@ -67,18 +68,17 @@ export type SeriesDoc = {
   rect: RectDoc | null;
   viewY: number;
   slug: string;
+  /** 底下打勾「繼承」的卡都照這些；沒寫的那一組＝每張卡自己設。 */
+  rules: SeriesRules;
 };
-export type SeriesCard = { id: string; title: string; /** 系列清單上這一列寫的字。 */ row: string; path: string; status: CourseFields["status"]; starts: string | null; hidden: boolean; enrolled: number };
+export type SeriesCard = { id: string; title: string; /** 系列清單上這一列寫的字。 */ row: string; path: string; status: CourseFields["status"]; starts: string | null; hidden: boolean; enrolled: number; /** 繼承系列卡的設定。 */ inherit: boolean };
 export type SeriesEdit = { id: string; path: string; head: CourseHead; ver: string; doc: SeriesDoc; template: Partial<CourseFields>; courses: SeriesCard[] };
 export type SeriesRow = { id: string; name: string; title: string; count: number; head: CourseHead; slug: string; pic: Pic | null };
-/** 可以一次套用的欄位（名稱、日期、上台的人是每一張自己的，不在裡面）。 */
+/** 可以一次套用的欄位（名稱、日期、上台的人是每一張自己的，不在裡面）。誰能看、獎銜、下載、地點、主辦單位不在這裡：放在系列的設定，打勾繼承的卡自動跟著（inherit.ts）。 */
 export const APPLY_GROUPS = [
   { key: "basics", label: "基本資料", fields: ["cats", "brands"] },
-  { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
-  { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "enrollOn", "codeOn", "inviteCode"] },
-  { key: "download", label: "誰可以下載附件", fields: ["download", "downloadEnrolled"] },
-  { key: "more", label: "其他", fields: ["hosts", "guidance", "showDates"] },
+  { key: "enroll", label: "怎麼報名", fields: ["inviteOnly", "enrollOn", "codeOn", "inviteCode"] },
   { key: "status", label: "上架", fields: ["status"] },
 ] as const;
 /** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */

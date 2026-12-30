@@ -3,11 +3,11 @@ import { View } from "react-native";
 import { api, mutate, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { flashFail, FormBlock, Pill, Press, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, Check, flashFail, FormBlock, Pill, Press, SortList, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CourseHead } from "@shared/gate.ts";
 import type { SeriesCard, SeriesEdit } from "@shared/studio-api.ts";
 import { dayText } from "@shared/time.ts";
-import { HEAD_ASK } from "@shared/where.ts";
+import { HEAD_ASK, UNSORTED } from "@shared/where.ts";
 import { WhoMade } from "../../studio/who-made.tsx";
 
 const fresh = (path: string) => refresh(path, "/studio/series", "/find", "/series");
@@ -25,6 +25,22 @@ export function Cards({ data, path }: { data: SeriesEdit; path: string }) {
   };
   const order = (next: SeriesCard[]) => void act({ ...data, courses: next }, () => api("PUT", `${path}/order`, { ids: next.map((x) => x.id) }));
   const zone = (head: CourseHead) => void act({ ...data, head }, () => api("POST", "/studio/zone", { head, ids: list.slice(0, 1).map((x) => x.id) }));
+  const can = data.doc.name !== UNSORTED;
+  const rest = list.filter((x) => !x.inherit).map((x) => x.id);
+  /** 一次最多 40 張，多的分批送。 */
+  const inherit = async (ids: string[], on: boolean) => {
+    const parts = Array.from({ length: Math.ceil(ids.length / 40) }, (_, i) => ids.slice(i * 40, i * 40 + 40));
+    const now = { ...data, courses: list.map((x) => (ids.includes(x.id) ? { ...x, inherit: on } : x)) };
+    try {
+      for (const part of parts) {
+        const { undo } = await mutate<SeriesEdit, { undo: UndoInfo | null }>(path, () => now, () => api("POST", `${path}/inherit`, { ids: part, on }));
+        if (undo) undoBar(undo, () => fresh(path));
+      }
+    } catch (e) {
+      flashFail(e);
+    }
+    void fresh(path);
+  };
   if (!list.length)
     return (
       <FormBlock title="裡面的卡">
@@ -33,7 +49,8 @@ export function Cards({ data, path }: { data: SeriesEdit; path: string }) {
     );
   return (
     <FormBlock title={`裡面的卡（${list.length}）`} hint="按住左邊的點可以拖，放開就生效，順序會變成「自己排」。按名稱可以編輯那一張。">
-      <SortList items={list} keyOf={(x) => x.id} label={(x) => x.title} onChange={order} render={(x) => <Row x={x} />} />
+      {can && rest.length ? <Button size="small" variant="secondary" icon="ph-check-square-bold" label={`底下 ${list.length} 張全部繼承系列的設定`} onPress={() => void inherit(rest, true)} /> : null}
+      <SortList items={list} keyOf={(x) => x.id} label={(x) => x.title} onChange={order} render={(x) => <Row x={x} onInherit={can ? (on) => void inherit([x.id], on) : undefined} />} />
       <Text variant="callout" bold>
         {HEAD_ASK}
       </Text>
@@ -41,10 +58,11 @@ export function Cards({ data, path }: { data: SeriesEdit; path: string }) {
     </FormBlock>
   );
 }
-function Row({ x }: { x: SeriesCard }) {
+function Row({ x, onInherit }: { x: SeriesCard; onInherit: ((on: boolean) => void) | undefined }) {
   const { sp, sz } = useTheme();
   const marks = [STATE[x.status], x.hidden ? "系列頁不顯示" : undefined].filter((t): t is string => !!t);
   return (
+    <View style={{ paddingVertical: sp(2) }}>
     <Press squeeze="row" label={`編輯「${x.title}」`} onPress={() => go(`/studio/${x.id}`)} style={{ minHeight: sz(48), justifyContent: "center", paddingVertical: sp(6), gap: 2 }}>
       <Text bold lines={2}>
         {x.title}
@@ -58,5 +76,7 @@ function Row({ x }: { x: SeriesCard }) {
         ))}
       </View>
     </Press>
+    {onInherit ? <Check label="繼承系列卡的設定" value={x.inherit} onChange={onInherit} /> : null}
+    </View>
   );
 }

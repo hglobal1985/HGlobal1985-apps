@@ -20,11 +20,11 @@ import { stillNow } from "../media/stills.ts";
 import { peek, pickable } from "./peek.ts";
 import { probe } from "./probe.ts";
 import { fromEdits, madeBefore, publish } from "./publish.ts";
-import { addSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
+import { addSeries, inheritSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
 import { shortsPage, shortsStmt } from "./shorts.ts";
 import { saveSlug, slugList, slugTaken } from "./slugs.ts";
 import { editorFind, editorList, helperFind, helperList, removeEditor, removeHelper, saveEditor, saveHelper } from "./staff.ts";
-import { courseKinds, saveKinds } from "./kinds.ts";
+import { courseKinds, saveKinds, saveSeriesKinds, seriesKinds } from "./kinds.ts";
 import { eraseCourse, impactOf, putBack, removeCourse, trashList } from "./trash.ts";
 import { restore, versionAt, versionsOf } from "./versions.ts";
 import { urlInfo } from "./url-info.ts";
@@ -108,6 +108,9 @@ export const routes: Routes = [
   put("/studio/series/:id", "super", async (c) => saveSeries(c, id(c), await body(c))),
   del("/studio/series/:id", "super", (c) => removeSeries(c, id(c))),
   put("/studio/series/:id/order", "super", async (c) => orderSeries(c, id(c), (await body(c)).ids)),
+  post("/studio/series/:id/inherit", "super", async (c) => inheritSeries(c, id(c), await body(c))),
+  get("/studio/series/:id/kinds", "super", seriesKinds),
+  post("/studio/series/:id/kinds", "super", saveSeriesKinds),
   post("/studio/series/:id/apply", "super", async (c) => applySeries(c, id(c), await body(c))),
   post("/studio/series/:id/roster", "super", async (c) => joinRoster(c, id(c), await body(c))),
   post("/studio/zone", "super", async (c) => moveZone(c, await body(c))),

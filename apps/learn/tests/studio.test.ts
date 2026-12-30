@@ -413,14 +413,14 @@ test("系列：固定主辦一改全系列跟著變；改名、短網址、編�
   assert.equal((await s.get<StudioCourse>("/studio/courses/c-class")).body.path, "/901/9");
   assert.equal((await s.get<StudioCourse>("/studio/courses/c-new")).body.path, "/new/1");
 
-  const dry = await s.post("/studio/series/s-new/apply", { fields: { price: 1200, scope: "members" }, dry: true });
+  const dry = await s.post("/studio/series/s-new/apply", { fields: { price: 1200, cats: ["帶領"] }, dry: true });
   assert.equal(dry.body.done, 0);
   assert.equal(dry.body.courses.find((x: { id: string }) => x.id === "c-old").skip, "已經封存，不套用");
   w.env.DB.raw.exec("INSERT INTO enrollments (member_id, course_id, state, at) VALUES ('partner', 'c-class', 'ok', '2026-12-01')");
-  const go = await s.post("/studio/series/s-new/apply", { fields: { price: 1200, scope: "members" }, courses: ["c-class", "c-draft"] });
+  const go = await s.post("/studio/series/s-new/apply", { fields: { price: 1200, cats: ["帶領"] }, courses: ["c-class", "c-draft"] });
   assert.equal(go.status, 200, JSON.stringify(go.body));
   assert.equal(go.body.done, 2);
-  assert.deepEqual(w.all("SELECT id, price_twd, scope FROM courses WHERE id IN ('c-class', 'c-draft') ORDER BY id"), [{ id: "c-class", price_twd: 800, scope: "members" }, { id: "c-draft", price_twd: 1200, scope: "members" }], "有人報名的不改費用");
+  assert.deepEqual(w.all("SELECT id, price_twd, cats_json FROM courses WHERE id IN ('c-class', 'c-draft') ORDER BY id"), [{ id: "c-class", price_twd: 800, cats_json: '["帶領"]' }, { id: "c-draft", price_twd: 1200, cats_json: '["帶領"]' }], "有人報名的不改費用");
   assert.equal(JSON.parse(w.one("SELECT template_json FROM series WHERE id = 's-new'").template_json).price, 1200, "記成範本");
 
   const made = await s.post("/studio/series", { name: "未分類" });
@@ -431,6 +431,43 @@ test("系列：固定主辦一改全系列跟著變；改名、短網址、編�
   assert.equal((await undo(s, gone.body.undo.id)).status, 200);
   assert.equal(w.one("SELECT series_id FROM courses WHERE id = 'c-good'").series_id, "s-good");
   assert.equal((await s.get<StudioCourse>("/studio/courses/c-good")).body.path, "/good/1");
+});
+
+test("繼承系列卡的設定：打勾的照系列、取消打勾回到自己的；四種身分也一樣；可以復原", async () => {
+  const w = await world();
+  const s = w.as("super");
+  const at = "/studio/series/s-new";
+  const own = () => w.one("SELECT scope, min_rank FROM courses WHERE id = 'c-rank'");
+  const was = own();
+  const see = async (who: string) => (await w.as(who).get("/courses/c-new")).body.card?.gate;
+  assert.equal((await w.as().get("/courses/c-new")).body.card.gate.open, false);
+  const one = await s.get(at);
+  assert.ok(one.body.courses.every((x: { inherit: boolean }) => x.inherit), "預設都打勾");
+  // 沒有固定的組別：每張卡照自己的
+  const r = await s.put(at, { ver: one.body.ver, change: { rules: { scope: "members", minRank: "none", presidentOk: true, download: "none", nobody: 1 } } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.series.doc.rules, { scope: "members", minRank: "none", presidentOk: true }, "不完整的一組、不認得的欄位不收");
+  assert.deepEqual(own(), was, "自己原本填的還留著");
+  assert.equal((await see("partner")).open, true);
+  // 四種身分：系列一開，底下打勾的都開；自己另外設的先不算
+  const k = await s.get(`${at}/kinds`);
+  assert.equal((await w.as("consumer").post(`${at}/kinds`, { kinds: { consumer: "show" } })).status, 403);
+  assert.equal((await s.post(`${at}/kinds`, { kinds: { consumer: "show" }, ver: k.body.ver })).status, 200);
+  assert.equal((await see("consumer")).open, true);
+  assert.equal((await s.post("/studio/courses/c-new/kinds", { kinds: { consumer: "hide" } })).status, 409, "跟著系列的不能單獨改");
+  // 取消打勾：回到自己的，也可以單獨改身分
+  const off = await s.post(`${at}/inherit`, { ids: ["c-rank", "c-new"], on: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.deepEqual((await s.get(at)).body.courses.filter((x: { inherit: boolean }) => !x.inherit).map((x: { id: string }) => x.id).sort(), ["c-new", "c-rank"]);
+  assert.equal((await s.get<StudioCourse>("/studio/courses/c-rank")).body.doc.course.minRank, was.min_rank);
+  assert.equal((await s.post("/studio/courses/c-new/kinds", { kinds: { consumer: "hide" } })).status, 200);
+  assert.equal((await see("consumer")).open, false);
+  // 主辦單位只改打勾的
+  await s.put(at, { change: { host: { unit: "u3" } } });
+  assert.equal(w.one("SELECT COUNT(*) n FROM course_hosts WHERE course_id = 'c-new'").n, 0);
+  assert.equal((await undo(s, off.body.undo.id)).status, 200);
+  assert.equal(w.one("SELECT inherit FROM courses WHERE id = 'c-rank'").inherit, 1);
+  assert.equal((await see("consumer")).open, true, "打勾繼承以後，單獨不給看的那一筆先不算");
 });
 
 test("第一次取短網址：底下的卡一起補上名稱；按復原時短網址留著，其他放回去", async () => {
