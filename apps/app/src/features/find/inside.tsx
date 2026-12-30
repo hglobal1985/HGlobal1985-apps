@@ -5,9 +5,8 @@ import { api, useApi, useMore, withQuery } from "@kit/data";
 import { Cover, TileLine, TitleBlock } from "@kit/content";
 import { mix, radius, shadow, useTheme } from "@kit/theme";
 import { Button, EmptyState, ErrorView, Icon, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows, Text } from "@kit/ui";
-import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import { useSession } from "@kit/session";
-import { BELL, headFacts, TITLE } from "@shared/title-block.ts";
+import { BELL, headFacts } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { AddButton } from "../lists/add.tsx";
@@ -62,13 +61,11 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const facts = [...(d?.say ?? []), ...headFacts({ fans: d?.follow?.kind === "center" ? 0 : d?.follow?.n })].filter(Boolean);
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
-  // 安麗品牌：中文一行、英文一行，字級照比較長的那一行算。
+  // 安麗品牌：中文一行、英文一行。
   const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
   // 右邊要留給訂閱的鈴鐺（資料還沒到之前先留著，名稱的字才不會跳）。
   const bell = !d || d.follow ? sz(BELL.box) + sp(8) : 0;
   const room = (wide ? inner - w - 16 : inner) - bell;
-  const top = fs(TITLE.size);
-  const size = two ? Math.min(...two.map((line) => fitLine(line, room, top, 12))) : fitBlock(title, room, top * 1.25 * (big ? 3 : 2), top, 15);
   const soft = mix(c.background, ink, 0.16);
   const side = Math.min(sz(118), Math.max(84, inner * 0.36));
   // 正在縮回去：只留封面，其他馬上收掉，才不會兩層字疊在一起。
@@ -105,7 +102,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
               <TitleBlock
                 title={two ? two.join("\n") : title}
                 href={face?.path || undefined}
-                fit={size}
+                room={room}
                 level={2}
                 below={
                   <>

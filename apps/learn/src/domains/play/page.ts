@@ -1,5 +1,5 @@
 /** 課程頁：介紹、教材、上台的人、我看到哪裡、讚和留言的數字，一次全部給（GET /courses/:id）。 */
-import { type CoursePage, type PageBlock, type PageLesson, type PagePerson, type Seen, twDay } from "../../shared.ts";
+import { type CoursePage, type PageBlock, type PageLesson, type PagePerson, type Seen, solveShut, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
@@ -9,7 +9,7 @@ import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { shownIn } from "../find/series.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
-import { aroundOf } from "./around.ts";
+import { aroundOf, factsOn } from "./around.ts";
 import { mayRead } from "../speech/readers.ts";
 import { isWhole, readySet } from "../speech/store.ts";
 
@@ -27,6 +27,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const [n, people, reach, judge, ready, where, words] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all), c.reach(), x.needsEnroll && reviews(c, x.id), readySet(c), aroundOf(c, cat, g, x), mayRead(c)]);
   const edit = reach.course(x).edit;
   const series = seriesOf(x);
+  const info = factsOn(g, x);
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
     return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null, said: isWhole(ready, l) };
@@ -43,6 +44,8 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
     views: n.views, dates: x.showDates,
     comments: n.comments,
     ...where,
+    solve: at.open ? null : solveShut(c.viewer, at.why, info.kinds),
+    info,
     now: nowOf(x, lessons, n.seen),
     done: x.learn.filter((l) => n.seen.get(l.play)?.my.done).length,
     can: { edit, materials: reach.materials(x), roster: reach.manages(x) || judge, words },

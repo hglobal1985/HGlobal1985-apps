@@ -1,6 +1,6 @@
 /**
  * 課程頁：打開 → 播 → 記時數 → 留言 → 報名，會員每天走最多的一頁。
- * 手機：影片固定在最上面，內容從下面捲過；平板橫的和電腦：左邊影片和留言、右邊教材清單，各自捲。
+ * 手機：封面（選了哪一堂就是影片）固定在最上面，內容從下面捲過；平板橫的和電腦：左邊影片和留言、右邊教材清單，各自捲。
  */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
@@ -11,7 +11,7 @@ import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
-import { ErrorView, lazyPart, Screen, Section, SkeletonRows } from "@kit/ui";
+import { ErrorView, lazyPart, Lightbox, Screen, Section, SkeletonRows } from "@kit/ui";
 import { AddSheet } from "@/features/lists/add.tsx";
 import { scrollTo } from "@/features/social/talk/scroll-to";
 import { lessonWords } from "@/features/social/share.ts";
@@ -21,14 +21,14 @@ import { Talk } from "@/features/social/talk/talk.tsx";
 import { goOn } from "@/shell/go-on.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { useSearch } from "@/shell/search.ts";
-import { Around, Photos } from "./course/about.tsx";
+import { Info, Photos } from "./course/about.tsx";
 import { denied } from "./course/denied.ts";
 import { Acts, Head, talksOf } from "./course/head.tsx";
 import { JoinMask } from "./course/join.tsx";
 import { openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
 import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
-import { Tabs } from "./course/tabs.tsx";
+import { useTabs } from "./course/tabs.tsx";
 import { player, playing } from "./player/store.ts";
 import { PlayerSlot } from "./player/slot.tsx";
 
@@ -46,6 +46,7 @@ export default function CoursePage({ id, path }: ShortProps) {
 
 /** 傳給站內聊天的好友。 */
 const Forward = lazyPart(() => import("@/features/chat/forward"));
+const Viewer = lazyPart(() => import("@/features/albums/viewer.tsx"));
 type Sheet = { kind: "add" | "talk" | "likers" | "send"; lesson: PageLesson | null };
 function Course({ page, search }: { page: Page; search: string }) {
   const { card } = page;
@@ -60,6 +61,8 @@ function Course({ page, search }: { page: Page; search: string }) {
   const live = playing.use((n) => (n.on && n.track?.place === card.id ? (n.track.info?.lesson ?? null) : null));
   const by = useMemo(() => new Map(page.lessons.map((x) => [x.id, x])), [page.lessons]);
   const now = by.get(live ?? picked ?? asked ?? page.now ?? "") ?? page.lessons[0] ?? null;
+  /** 他自己選來看的那一堂；沒有＝上面放課程的封面。網址指定的只在清單上標出來，按了才播。 */
+  const chosen = live || (picked && by.get(picked)?.media) ? now : null;
   const blocks = useMemo(() => blocksOf(page), [page]);
   useOpened(card.id);
   const from = useFrom(ask, asked);
@@ -84,23 +87,29 @@ function Course({ page, search }: { page: Page; search: string }) {
   /** 簡單畫面：還沒有人留言就不放空的那一塊，按「留言」直接到留言頁。 */
   const quiet = simple && !talksOf(page);
   const toTalk = () => (quiet ? allTalk() : scrollTo(`talk-of-${card.id}`, "top"));
-  const can = now?.gate.open && now.media ? now : null;
+  const can = chosen?.gate.open && chosen.media ? chosen : null;
+  const [zoom, setZoom] = useState(false);
+  const big = card.edm ?? card.pic;
   const slot = (
     <PlayerSlot
       course={card.id}
-      title={now?.title ?? card.title}
+      title={chosen?.title ?? card.title}
       name={card.title}
       up={page.up}
       edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
-      pic={now?.pic ?? card.pic}
-      ratio={now?.media ? (now.pic?.ratio ?? null) : null}
+      pic={(chosen ? chosen.pic : null) ?? card.pic}
+      ratio={chosen?.pic?.ratio ?? null}
+      zoom={!chosen && big ? { label: card.edm ? "看海報" : "放大看", onPress: () => setZoom(true) } : null}
       ready={can && { lesson: can.id, seconds: can.seconds, pct: can.my?.done ? 0 : (can.my?.pct ?? 0) }}
       onPlay={() => can && play(can)}
       more={page.lessons.some((x) => x.media) ? undefined : { list: page.photos.flatMap((x) => x.pics).slice(0, 8), sec: page.photoSec }}
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
-  const list = <Tabs page={page} blocks={blocks} now={now?.id ?? null} ask={ask.get("b")} doc={ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null} onPick={play} onTalk={(x) => setSheet({ kind: "talk", lesson: x })} onAdd={(x) => setSheet({ kind: "add", lesson: x })} onLikers={(x) => setSheet({ kind: "likers", lesson: x })} onSend={member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined} />;
+  const tabs = useTabs({
+    page, blocks, now: now?.id ?? null, ask: ask.get("b"), doc: ask.get("d") ? { file: ask.get("d")!, page: Number(ask.get("p")) || 1 } : null, onPick: play,
+    onTalk: (x) => setSheet({ kind: "talk", lesson: x }), onAdd: (x) => setSheet({ kind: "add", lesson: x }), onLikers: (x) => setSheet({ kind: "likers", lesson: x }), onSend: member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined,
+  });
   const head = (
     <>
       <Head page={page} lesson={now} onAdd={() => setSheet({ kind: "add", lesson: null })} />
@@ -118,13 +127,18 @@ function Course({ page, search }: { page: Page; search: string }) {
     <>
       <About text={page.about} />
       <People page={page} />
-      <Around page={page} />
+      <Info page={page} onPoster={() => setZoom(true)} />
       <Photos list={page.photos} />
     </>
   );
   /** 分兩邊時右邊教材清單多寬。 */
   const side = l.width >= 1240 ? 440 : 380;
-  const sheets = sheet ? <Sheets page={page} sheet={sheet} onClose={() => setSheet(null)} /> : null;
+  const sheets = (
+    <>
+      {sheet ? <Sheets page={page} sheet={sheet} onClose={() => setSheet(null)} /> : null}
+      {zoom ? <Poster card={card} onClose={() => setZoom(false)} /> : null}
+    </>
+  );
   if (l.split)
     return (
       <Screen title={card.title} bar={false} scroll={false} bare width="full">
@@ -138,7 +152,10 @@ function Course({ page, search }: { page: Page; search: string }) {
             </ScrollView>
           </Pane>
           <ScrollView style={{ width: side, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ padding: sp(12), gap: sp(12), paddingBottom: sp(40) }}>
-            <BoxWidth.Provider value={side}>{list}</BoxWidth.Provider>
+            <BoxWidth.Provider value={side}>
+              {tabs.bar ? <StickyBar edge={sp(12)}>{tabs.bar}</StickyBar> : null}
+              {tabs.body}
+            </BoxWidth.Provider>
           </ScrollView>
         </View>
         {sheets}
@@ -147,12 +164,26 @@ function Course({ page, search }: { page: Page; search: string }) {
   return (
     <Screen title={card.title} bar={slot} scrollRef={box} onRefresh={() => refresh(`/courses/${card.id}`, "/comments")}>
       {head}
-      {list}
+      {tabs.bar ? <StickyBar edge={l.gutter}>{tabs.bar}</StickyBar> : null}
+      {tabs.body}
       {more}
       {talk}
       {sheets}
     </Screen>
   );
+}
+/**
+ * 「列表、縮圖、附件…」那一排：捲到哪裡都貼在影片下面（杜杜龍 2026-12-29）。
+ * 一定要直接放在捲動的那一層底下，才會整頁都貼著；edge＝兩邊的留白，底色要蓋到邊，後面的字才不會露出來。
+ */
+function StickyBar({ edge, children }: { edge: number; children: ReactNode }) {
+  const { c, sp } = useTheme();
+  return <View style={[{ top: 0, zIndex: 3, marginHorizontal: -edge, marginVertical: -sp(7), paddingHorizontal: edge, paddingVertical: sp(7), backgroundColor: c.background }, { position: "sticky" } as object]}>{children}</View>;
+}
+/** 放大：有海報就是整張海報（可以下載、分享），沒有就放大封面。 */
+function Poster({ card, onClose }: { card: Page["card"]; onClose: () => void }) {
+  const id = `c-${card.id}-edm`;
+  return card.edm ? <Viewer shots={[{ id, src: card.edm.src, title: card.title, path: `/album/course/${card.id}/${id}` }]} onClose={onClose} /> : <Lightbox items={[{ url: card.pic!.src, w: 1200 }]} onClose={onClose} />;
 }
 /** 左邊那一塊：告訴裡面的元件自己只有這麼寬。 */
 function Pane({ children }: { children: ReactNode }) {

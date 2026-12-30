@@ -1,5 +1,5 @@
 /** 目錄：全站上架內容的樣子。都在記憶體裡、互相指得到（course.blocks、lesson.course…），讀它不花資料庫。不可以改它的內容。 */
-import type { CourseHead, ViewScope } from "../../shared.ts";
+import type { CourseHead, DownloadWho, ViewScope } from "../../shared.ts";
 
 export type Art = { edm: string | null; cover: string | null; rect: Rect | null; viewY: number; ver: number };
 export type Rect = { x: number; y: number; w: number };
@@ -53,6 +53,9 @@ export type Course = {
   priceTba: boolean;
   early: { price: number; until: string } | null;
   diamondFree: boolean;
+  /** 附件給誰下載（空白＝照全站預設）；報名通過的人是不是也可以。 */
+  download: DownloadWho;
+  downloadEnrolled: boolean;
   /** 要報名通過才打得開。 */
   needsEnroll: boolean;
   /** 有原價、費用待定：報名要審核。 */

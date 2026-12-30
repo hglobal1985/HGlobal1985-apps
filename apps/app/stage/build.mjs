@@ -21,6 +21,7 @@ import { DOWN_SCRIPTS, offlinePage } from "../../learn/src/shell/down.ts";
 import { CSS, ROOT_CSS } from "./view/all-css.ts";
 import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
+import { FILE_ICON } from "../../../packages/shared/src/file-icon.ts";
 import { BELL } from "../../../packages/shared/src/title-block.ts";
 import { bootEntry } from "../../../packages/skins/boot.mjs";
 import { STAGE_SKINS } from "../../../packages/skins/stage.ts";
@@ -77,8 +78,8 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   writeFileSync(join(out, "sw-off.js"), await pack("../sw/off.ts", {}, { minify }));
   const hashes = [head, js, frameJs, guide, ...Object.values(skins).map((x) => x.guide), TELEGRAM_BOOT, ROW_BOOT, ...DOWN_SCRIPTS].map(csp);
   // 先畫的真內容（view/real）用到的圖示；小事、徽章的圖示名稱寫在 packages/shared。
-  // 鈴鐺的圖名寫在 packages/shared/src/title-block.ts，掃描不到，直接列。
-  const icons = iconMap([...usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]), BELL.on, BELL.off]);
+  // 鈴鐺（title-block.ts）、附件（file-icon.ts）的圖名寫在 packages/shared，掃描不到，直接列。
+  const icons = iconMap([...usedIcons([join(here, "view/real"), join(here, "../../../packages/shared/src/walk")]), BELL.on, BELL.off, ...Object.values(FILE_ICON).map(([name]) => name)]);
   const shell = { v, css, js, frameCss, frameJs, head, guide, look, skins, hashes, icons, stage: save("stage", alone), hls, app };
   writeFileSync(join(out, "shell.json"), JSON.stringify(shell));
   return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "離線程式": kb(readFileSync(join(out, "sw.js"))), "串流播放程式": kb(readFileSync(join(out, hls))) } };

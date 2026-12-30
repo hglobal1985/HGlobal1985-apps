@@ -1,5 +1,7 @@
 /** 教材的固定縮圖是影片的哪一格（伺服器抓圖、編輯畫面判斷「這張還是不是現在要的」共用）。 */
 export type StillFrom = { type: string; ref: string; start: number | null; end: number | null; thumbSec: number | null; aiSec: number | null };
+/** 人指定的那一格抓好了沒：none＝沒有指定（或還沒發布）、wait＝正在抓、done＝好了、fail＝試了五次都抓不到。tries＝失敗過幾次。 */
+export type LessonStill = { state: "none" | "wait" | "done" | "fail"; tries: number };
 /** 要抓哪一格；不是這兩種影片（乾淨世界用它自己的封面）回 null。 */
 export function stillSec(x: StillFrom): number | null {
   if (x.type !== "youtube" && x.type !== "mux") return null;

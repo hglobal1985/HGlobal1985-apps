@@ -141,7 +141,7 @@ export async function trimSync(c: Ctx, id: string): Promise<number> {
 /** 標題裡寫的是哪個中心：去掉「中心」和結尾的數字來比，剛好一個才算；都沒有再比後兩個字。 */
 export function centerIn(title: string, units: readonly Unit[]): Unit | null {
   const t = title.replace(/\s+/g, "");
-  const list = units.filter((u) => u.kind === "center" && u.active).map((u) => ({ u, core: u.name.replace(/\s*\d+\s*$/, "").replace(/中心$/, "").replace(/\s+/g, "") }));
+  const list = units.filter((u) => u.kind === "center" && u.active).map((u) => ({ u, core: u.name.replace(/中心$/, "").replace(/\s+/g, "") }));
   const only = (hits: typeof list) => (hits.length === 1 ? hits[0]!.u : null);
   const full = list.filter((x) => x.core.length >= 2 && t.includes(x.core));
   const most = Math.max(...full.map((x) => x.core.length));

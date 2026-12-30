@@ -105,6 +105,7 @@ export function badRefs(d: Desk, cur: StudioDoc | null, next: StudioDoc): Proble
   bad("c.series", c.series && c.series !== was?.series && !d.cat.series.has(c.series), "找不到這個系列，可能剛被刪掉，請重新選");
   bad("c.brands", c.brands.some((x) => !was?.brands.includes(x) && !d.cat.brands.has(x)), "找不到這個品牌，可能剛被刪掉，請重新選");
   bad("c.minRank", c.minRank !== "none" && c.minRank !== was?.minRank && !d.ranks.some((r) => r.code === c.minRank), "這個獎銜不在會員中心的選單裡");
+  bad("c.download", c.download.startsWith("rank:") && c.download !== was?.download && !d.ranks.some((r) => r.code === c.download.slice(5)), "這個獎銜不在會員中心的選單裡");
   bad("c.hosts", c.hosts.some((h) => !was?.hosts.some((x) => x.unit === h.unit && x.name === h.name) && !d.units.some((u) => u.id === h.unit && u.active)), "主辦單位只能選會員中心有的中心");
   for (const b of Object.values(next.blocks)) {
     const old = cur?.blocks[b.id];

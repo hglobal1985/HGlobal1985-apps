@@ -22,7 +22,13 @@ test("課程裡的檔案自動列進來：連結和聲音不列；標籤帶課�
   assert.deepEqual(mine.items.map((f) => f.name).sort(), ["活動簡章.pdf", "十一月講義.pdf"].sort());
   // 每個人看到的清單一樣（杜杜龍 2026-12-27）；訪客打不開的寫原因。
   assert.deepEqual(guest.items.map((f) => f.name).sort(), mine.items.map((f) => f.name).sort());
-  assert.ok(guest.items.every((f) => f.lock?.text));
+  // 看得到課的就打得開（沒登入也是）；「下載」照樣看得到，寫著原因。
+  const free = guest.items.find((f) => f.name === "活動簡章.pdf")!;
+  assert.deepEqual([free.lock, free.save!.why], [undefined, "login"]);
+  assert.match(free.save!.title, /以上才能下載/);
+  assert.equal((await w.as("guest").post(`/depot/files/${free.id}/open`, { play: true })).status, 200);
+  assert.equal((await w.as("guest").post(`/depot/files/${free.id}/open`, {})).status, 401);
+  assert.equal(guest.items.find((f) => f.name === "十一月講義.pdf")!.lock!.why, "login");
   assert.equal((await w.as("guest").get("/depot")).body.total, 2);
   const nov = mine.items.find((f) => f.name === "十一月講義.pdf")!;
   assert.deepEqual([nov.from, nov.kind, nov.lock, nov.lesson!.course], ["course", "pdf", undefined, "成功之夜 2026"]);
@@ -41,7 +47,6 @@ test("課程裡的檔案自動列進來：連結和聲音不列；標籤帶課�
   assert.match(got.body.url, /\/api\/v2\/media\/dl\?t=pl-/);
   await w.drain(true);
   assert.equal((await w.shelf("partner")).items.find((f) => f.id === nov.id)!.views, 1);
-  assert.equal((await w.as("guest").post(`/depot/files/${guest.items[0]!.id}/open`, {})).status, 401);
   assert.equal((await w.as("guest").post(`/depot/files/${nov.id}/open`, {})).status, 401);
   assert.equal((await w.as("partner").get(`/depot/files/${nov.id}`)).status, 403, "紀錄只有管理員能看");
 });
@@ -108,7 +113,8 @@ test("直接放進來：沒選就是全部會員；一樣的不存兩份；訪�
   assert.equal((await w.as("super").get("/depot")).body.total, 3);
   assert.equal((await level("super", { level: "link" })).status, 400, "檔案庫沒有「有連結的人」");
   await level("super", { level: "public" });
-  assert.match((await w.as("guest").post(`/depot/files/${f!.id}/open`, {})).body.url, /locker\/raw/);
+  assert.match((await w.as("guest").post(`/depot/files/${f!.id}/open`, { play: true })).body.url, /locker\/raw/);
+  assert.equal((await w.as("guest").post(`/depot/files/${f!.id}/open`, {})).status, 401, "下載照全站的預設：白金以上");
   // 資料夾：課程的和直接放進來的一起搬；刪資料夾不刪檔案。
   const dir = (await w.as("super").post("/locker/folders", { name: "講義", owner: "depot" })).body.folder;
   const nov = (await w.shelf("super")).items.find((x) => x.name === "十一月講義.pdf")!;

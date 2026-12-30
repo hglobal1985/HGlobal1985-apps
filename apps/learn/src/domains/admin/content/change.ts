@@ -5,7 +5,7 @@
 import type { Ctx } from "../../../kernel/ctx.ts";
 import { fail, HttpError, notFound } from "../../../kernel/http.ts";
 import { loadSetting, saveSetting } from "../../../kernel/setting.ts";
-import { type Audience, chunk, cleanWord, isSuper, KIND_LABEL, KINDS, LIB_STATE, type LibDo, type LibDone, LIMITS, type StudioDoc, VIEW_SCOPE_LABEL } from "../../../shared.ts";
+import { chunk, cleanWord, isSuper, KIND_LABEL, KIND_LIST_MAX, KIND_TO_SAY, KINDS, type KindPick, LIB_STATE, type LibDo, type LibDone, LIMITS, type StudioDoc, pointKinds, VIEW_SCOPE_LABEL } from "../../../shared.ts";
 import { moveZone } from "../../studio/apply.ts";
 import { gather, without } from "../../studio/move.ts";
 import { publish, PUBLISH_MAX } from "../../studio/publish.ts";
@@ -145,17 +145,11 @@ async function moveTo(c: Ctx, list: readonly Item[], b: Extract<LibDo, { do: "to
 async function showTo(c: Ctx, list: readonly Item[], kinds: Extract<LibDo, { do: "kinds" }>["kinds"]): Promise<LibDone> {
   superOnly(c);
   const keys = list.map((x) => (x.lesson ? `lesson:${x.lesson.id}` : x.album ? `block:${x.album.key}` : `course:${x.course.id}`));
-  const [on, had] = [new Set(keys), await loadSetting(c, "audience")];
-  const next: Audience = { ...had.value };
-  const say: string[] = [];
-  for (const k of KINDS) {
-    const to = kinds?.[k];
-    if (to !== "show" && to !== "hide" && to !== "plain") continue;
-    const rest = (a: readonly string[]) => a.filter((x) => !on.has(x));
-    next[k] = { ...next[k], extra: [...rest(next[k].extra), ...(to === "show" ? keys : [])], deny: [...rest(next[k].deny), ...(to === "hide" ? keys : [])] };
-    if (next[k].extra.length > 2000 || next[k].deny.length > 2000) return fail(400, "too_many", "另外指定的最多 2,000 個；要改整個專區、整個系列，請到「三種身分看得到什麼」");
-    say.push(`${KIND_LABEL[k]}${{ show: "給看", hide: "不給看", plain: "照平常" }[to]}`);
-  }
+  const had = await loadSetting(c, "audience");
+  const pick = Object.fromEntries(KINDS.flatMap((k) => (kinds?.[k] === "show" || kinds?.[k] === "hide" || kinds?.[k] === "plain" ? [[k, kinds[k]]] : []))) as KindPick;
+  const next = pointKinds(had.value, keys, pick);
+  if (KINDS.some((k) => next[k].extra.length > KIND_LIST_MAX || next[k].deny.length > KIND_LIST_MAX)) return fail(400, "too_many", "另外指定的最多 2,000 個；要改整個專區、整個系列，請到「三種身分看得到什麼」");
+  const say = KINDS.flatMap((k) => (pick[k] ? [`${KIND_LABEL[k]}${KIND_TO_SAY[pick[k]]}`] : []));
   if (!say.length || !keys.length) return none();
   const { undo } = await saveSetting(c, "audience", next, had.ver, "已改誰能看", `${keys.length} 個內容：${say.join("、")}`);
   return { ...none(), done: keys.length, undo: [undo] };

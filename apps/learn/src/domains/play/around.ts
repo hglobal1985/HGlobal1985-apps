@@ -1,19 +1,24 @@
 /** 課程頁旁邊的東西：主辦的中心、在哪裡上課、各區塊的活動照片。 */
-import { type CoursePage, twDay } from "../../shared.ts";
+import { type CoursePage, downloadLabel, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { blockRows } from "../albums/book.ts";
 import { photoOf } from "../albums/photos.ts";
 import type { CourseGate } from "../catalog/index.ts";
-import { centerPath } from "../catalog/index.ts";
+import { brandPath, centerPath } from "../catalog/index.ts";
 import type { Catalog, Course } from "../catalog/types.ts";
 import { bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
 
+/** 活動資訊裡從目錄就知道的：分類、品牌、誰可以看、誰可以下載。 */
+export const factsOn = (g: CourseGate, x: Course): CoursePage["info"] => ({
+  cats: x.cats, brands: x.brands.map((b) => ({ name: b.name, path: brandPath(b) })), updated: twDay(Date.parse(x.updatedAt)), ...g.openTo(x),
+  download: [...x.items, ...x.full].some((l) => l.files.some((f) => f.kind === "file")) ? `${downloadLabel(g.downloadRule(x))}${x.downloadEnrolled ? "，報名通過的也可以" : ""}` : "",
+});
 type Around = Pick<CoursePage, "hosts" | "place" | "photos" | "photoSec">;
 export async function aroundOf(c: Ctx, cat: Catalog, g: CourseGate, x: Course): Promise<Around> {
   const [place, photos, { photoSec }] = await Promise.all([placeOf(c, x), photosOf(c, g, x), c.settings("album")]);
   return { hosts: x.hosts.map((h) => ({ name: h.name, path: h.unit ? centerPath(cat, h.unit) : null })), place, photos, photoSec };
 }
-/** 在自己的中心辦的，用中心填好的地址和地圖；借別的場地就用課程寫的地點。設定成不顯示地點的就都不寫。 */
+/** 在自己的中心辦的，用中心填好的地址；借別的場地就用課程寫的地點。設定成不顯示地點的就都不寫。 */
 async function placeOf(c: Ctx, x: Course): Promise<Around["place"]> {
   const last = x.ends ?? x.starts;
   if (!c.viewer || x.online || x.noLocation || !last || twDay(Date.parse(last)) < twDay(c.ms)) return null;
@@ -22,9 +27,9 @@ async function placeOf(c: Ctx, x: Course): Promise<Around["place"]> {
     const u = units.find((y) => y.id === h.unit);
     if (!u) continue;
     const info = infoOf(book, u.id);
-    if (info.address && (!x.place || [u.name, nameOf(book, u), h.name, info.address].some((s) => s && (s.includes(x.place) || x.place.includes(s))))) return { address: info.address, mapUrl: info.mapUrl };
+    if (info.address && (!x.place || [u.name, nameOf(book, u), h.name, info.address].some((s) => s && (s.includes(x.place) || x.place.includes(s))))) return { address: info.address };
   }
-  return x.place ? { address: x.place, mapUrl: "" } : null;
+  return x.place ? { address: x.place } : null;
 }
 async function photosOf(c: Ctx, g: CourseGate, x: Course): Promise<Around["photos"]> {
   if (!x.blocks.length) return [];

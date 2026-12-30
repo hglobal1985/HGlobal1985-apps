@@ -58,6 +58,7 @@ export const SHOTS: Record<string, Shot[]> = {
   // ── 編輯 ──
   "/studio/options": mark({ person: true }, bare), "/studio/people": plain(`?q=${q("記號外人")}`), "/studio/cards": plain("", `?q=${q("記號外題")}`, `?for=link&q=${q("記號外題")}`), "/studio/new": [...plain("?series=s-good"), ...each((k) => [`?copy=x-${k}`])],
   "/studio/peek": each((k) => [`?media=${q(`mux:${secret(k)}`)}&at=1`, `?media=${q(`yt:${ytOf(k)}`)}`]),
+  "/studio/lessons/:id/still": each((k) => [`/studio/lessons/m-${k}-v/still`], true), "/studio/courses/:id/kinds": each((k) => [`/studio/courses/x-${k}/kinds`], true),
   "/studio/lessons/:id/picks": each((k) => [`/studio/lessons/m-${k}-v/picks`], true),
   "/studio/courses/:id": each((k) => [`/studio/courses/x-${k}`], true), "/studio/courses/:id/impact": each((k) => [`/studio/courses/x-${k}/impact`], true),
   "/studio/urls": [...plain("?series=s-good"), ...each((k) => [`?id=x-${k}`])], "/studio/courses/:id/originals": each((k) => [`/studio/courses/x-${k}/originals`], true),

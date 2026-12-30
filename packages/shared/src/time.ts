@@ -35,6 +35,8 @@ export function dayText(day: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? "");
   return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : "";
 }
+/** 這一天是星期幾：「六」。 */
+export const weekWord = (day: string): string => "日一二三四五六"[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "";
 /** 「12 月 25 日・星期五」。 */
 export function dateLine(ms: number = Date.now()): string {
   const d = new Date(ms + 8 * 3600_000);

@@ -1,6 +1,7 @@
 /** 系統和中心：會員打的字、選的編號，對到清單上的哪一個。中心只能從清單選（資料正本在這裡，不收清單以外的）。 */
 import type { D1PreparedStatement } from "../../../../packages/shared/src/cloud.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
+import { centerTitle } from "../../../../packages/shared/src/walk/center.ts";
 import type { Ctx } from "../env.ts";
 import { fail } from "../lib/errors.ts";
 import { cleanText, must } from "./check.ts";
@@ -44,7 +45,12 @@ export const findUnit = (b: Book, kind: UnitRow["kind"], text: string): UnitRow 
   return unitAt(b, direct?.kind === kind ? direct.id : (b.names.get(`${kind} ${norm(text)}`) ?? null));
 };
 /** 中心：清單上的中心，或寰宇總部（在總部上班的人選這個）。 */
-export const findCenter = (b: Book, text: string): UnitRow | null => findUnit(b, "center", text) ?? findUnit(b, "hq", text);
+export const findCenter = (b: Book, text: string): UnitRow | null => findUnit(b, "center", text) ?? findUnit(b, "hq", text) ?? plainCenter(b, text);
+/** 畫面和匯出的試算表都不寫名字後面的數字代碼（杜杜龍 2026-12-29）：只寫「示範中心」時，剛好一個中心對得上才算。 */
+function plainCenter(b: Book, text: string): UnitRow | null {
+  const hits = [...b.units.values()].filter((u) => u.kind === "center" && !u.merged_into && norm(centerTitle(u.name)) === norm(text));
+  return hits.length === 1 ? hits[0]! : null;
+}
 /** 寰宇自己的那個系統：新開的中心、選了寰宇總部的人都算這個系統。 */
 export const systemOfOurs = (b: Book): string | null => [...b.units.values()].find((u) => u.kind === "system" && u.hglobal === 1 && !u.merged_into)?.id ?? null;
 export const unitName = (b: Book, id: string | null): string | null => unitAt(b, id)?.name ?? null;

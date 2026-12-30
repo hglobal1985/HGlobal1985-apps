@@ -84,9 +84,9 @@ export async function sharesOf(b: Base, list: readonly Choice[], doc: TopicDoc, 
 
 /** 只知道身分、不是某一個人的時候，哪些影片可以推給他（每月報告、熱門）。 */
 export async function kindChoices(b: Base, kind: MemberKind): Promise<Choice[]> {
-  const [pool, cat, audience, topics, ranks] = await Promise.all([poolOf(b), b.catalog(), b.settings("audience"), b.settings("topics"), ranksOf(b)]);
+  const [pool, cat, audience, topics, ranks, downloads] = await Promise.all([poolOf(b), b.catalog(), b.settings("audience"), b.settings("topics"), ranksOf(b), b.settings("downloads")]);
   const none = new Set<string>();
-  const g = new CourseGate({ viewer: { kind } as Viewer, reach: reachOf(cat, null, b.now), cat, audience, topics, ranks, enrolled: none, pending: none, started: none });
+  const g = new CourseGate({ viewer: { kind } as Viewer, reach: reachOf(cat, null, b.now), cat, audience, topics, ranks, downloads: downloads.who, enrolled: none, pending: none, started: none });
   const had = new Set<string>();
   return pool.list.filter((x) => !had.has(x.l.play) && g.reel(x.l) && !!had.add(x.l.play));
 }

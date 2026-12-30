@@ -1,6 +1,7 @@
 /**
- * 「名稱那一塊」唯一的設定（杜杜龍 2026-12-29，照「安麗表揚大會」那一頁）：
- * 上面一行（系列、中心、分類）→ 名稱 → 時間地點 → 一整排數字；訂閱的鈴鐺在最右邊，下面寫「訂閱／已訂閱」。
+ * 「名稱那一塊」唯一的設定（杜杜龍 2026-12-29，每一頁都一樣）：
+ *   第一排 一整排數字 → 第二排 系列＋日期時間（同一排，用滿整個寬度）→ 第三排 名稱 → 第四排 主辦＋地點；訂閱的鈴鐺在三、四排的右邊。
+ * 每一排固定只有一行，放不下就寫「…」（名稱先縮小一點再「…」）；沒有資料的那一排不出現。指導單位不寫。
  * 要改字的大小、鈴鐺、訂閱的寫法、數字的順序，只改這一個檔，下面三個地方一起變：
  *   App 的畫面（packages/kit/src/content/title-block.tsx）
  *   打開第一眼先畫的畫面（apps/app/stage/view/real/title.ts）
@@ -9,7 +10,9 @@
 import { count } from "./text.ts";
 
 /** 名稱的字（大小、行高、粗細）和那一塊的間距。 */
-export const TITLE = { size: 23, line: 31, weight: 800, gap: 6, inner: 4, fact: 7, noteIcon: 18 } as const;
+export const TITLE = { size: 23, line: 31, weight: 800, gap: 4, inner: 3, fact: 7 } as const;
+/** 名稱太長時最多縮到原本的幾成；再放不下才「…」。 */
+export const TITLE_SHRINK = 0.8;
 /** 訂閱鈕：鈴鐺多大、整顆最小多大、訂閱了（實心）和還沒（空心）各用哪一個圖。 */
 export const BELL = { icon: 28, box: 52, on: "notifications", off: "notifications-outline" } as const;
 /** 鈴鐺下面的小字。 */
@@ -42,8 +45,14 @@ export type HeadFacts = {
   /** 幾人訂閱。 */
   fans?: number;
 };
-/** 名稱下面那一排數字：固定這個順序、這個寫法，一項一格；沒有的、0 的不寫。 */
+/** 最上面那一排數字：固定這個順序、這個寫法，一項一格；沒有的、0 的不寫。 */
 export function headFacts({ courses, lessons, materials, posters, minutes, views, viewWord = "觀看", fans }: HeadFacts): string[] {
   const n = (v: number | undefined, unit: string): string => (v ? `${count(v)} ${unit}` : "");
   return [n(courses, "門課"), n(lessons, "堂"), n(materials, "個教材"), n(posters, "張海報"), totalText(minutes ?? 0), n(views, `次${viewWord}`), n(fans, "人訂閱")].filter(Boolean);
+}
+/** 第四排「主辦＋地點」：主辦兩個以上寫「新竹中心等 3 個中心」（不都是中心的寫「等 3 個單位」）。hosts 是已經去掉數字代碼的名字。 */
+export function hostLine(hosts: readonly string[], place = ""): string {
+  const names = [...new Set(hosts.filter(Boolean))];
+  const who = names.length > 1 ? `${names[0]}等 ${names.length} 個${names.every((n) => n.endsWith("中心")) ? "中心" : "單位"}` : (names[0] ?? "");
+  return [who, place].filter(Boolean).join("・");
 }

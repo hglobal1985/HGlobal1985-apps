@@ -27,6 +27,6 @@ export const routes: Routes = [
   /** 上傳一張圖：內容就是圖檔本身。 */
   post("/images/:place", "member", upload),
   /** 打開教材的檔案：{ play: true }＝在畫面裡看或播；不給＝下載。 */
-  post("/materials/:id/open", "member", openAttachment, { calm: true }),
+  post("/materials/:id/open", "guest", openAttachment, { calm: true }),
   get("/media/clip", "open", (c) => playSmall(c, /^clip\/[\w-]+\/[\w.-]+$/)),
 ];

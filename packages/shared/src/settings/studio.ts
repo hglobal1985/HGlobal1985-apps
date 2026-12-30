@@ -4,6 +4,7 @@ import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, typ
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
 import { YT_WAYS, type YtWay } from "../speech.ts";
 import { SPEND_OFF, type SpendRules } from "../spend.ts";
+import { DOWNLOAD_FIRST, type DownloadWho, isDownloadWho } from "../gate-download.ts";
 import { setting, shape } from "./def.ts";
 
 /** 縮圖的格式與每月上限。寬度固定在伺服器程式裡（domains/media/thumbs.ts），不開放設定。 */
@@ -29,8 +30,11 @@ export type DownloadRules = {
   dailyMb: number;
   /** 從網址或雲端硬碟匯入的檔案，一個最大多少 MB。 */
   importMb: number;
+  /** 檔案預設給誰下載；每一門課可以自己改（gate-download.ts）。 */
+  who: Exclude<DownloadWho, "">;
 };
-const DOWNLOADS: DownloadRules = { ticketSec: 120, dailyCount: 30, dailyMb: 10240, importMb: 300 };
+const DOWNLOADS: DownloadRules = { ticketSec: 120, dailyCount: 30, dailyMb: 10240, importMb: 300, who: DOWNLOAD_FIRST as Exclude<DownloadWho, ""> };
+const downloadRules = shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] });
 
 /** 短片：沒有切開始結束的影片，多少分鐘以內自動算短片（人指定過的不動）。改了要重算全部教材，所以從編輯工作室的「短片規則」頁改。 */
 export type ShortRule = { maxMinutes: number };
@@ -160,7 +164,10 @@ export const studioSettings = {
     return { ...r, weights, extra: r.extra.slice(0, 300) };
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
-  downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),
+  downloads: setting<DownloadRules>(DOWNLOADS, (v) => {
+    const r = downloadRules(v);
+    return { ...r, who: r.who && isDownloadWho(r.who) ? r.who : DOWNLOADS.who };
+  }),
   /** 會多花錢的功能：預設全部關著（後台「雲端花費」）。 */
   spend: setting<SpendRules>(SPEND_OFF, shape(SPEND_OFF)),
   ai: setting<AiRules>(AI, (v) => {

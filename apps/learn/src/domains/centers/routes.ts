@@ -21,7 +21,7 @@ export const routes: Routes = [
   post("/centers/:id/files", "editor", addCenterFiles),
   put("/centers/:id/files/:fid", "editor", fixCenterFile),
   del("/centers/:id/files/:fid", "editor", removeCenterFile),
-  post("/centers/:id/files/:fid/open", "member", openCenterFile, { calm: true }),
+  post("/centers/:id/files/:fid/open", "guest", openCenterFile, { calm: true }),
   /** 中心編輯停車時也要看得到有哪些清單，所以不限後台。 */
   get("/parking-lists", "editor", parkingLists),
   post("/admin/parking-lists", "page:parking", saveParkingList),

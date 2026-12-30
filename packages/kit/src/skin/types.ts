@@ -13,6 +13,8 @@ import type { Feel } from "../feel/feel.ts";
 import type { Provider } from "../session/core.ts";
 import type { Look } from "../theme/theme.tsx";
 import type { Tint } from "../theme/tokens.ts";
+import type { FileMark } from "../ui/course-card.tsx";
+import type { FaceRingProps } from "../ui/face-ring.tsx";
 import type { IconName } from "../ui/icon-types.ts";
 
 /* ───────── 十個「畫面」插座：收資料、畫出來 ───────── */
@@ -82,7 +84,7 @@ export type HomeProps = {
 export type TodayItem = { key: string; icon: IconName; title: string; sub: string; tag?: { label: string; tone: "danger" | "warning" | "accent" }; href?: string; onPress?: () => void; done?: boolean };
 export type TodayProps = { items: readonly TodayItem[] };
 /** 6 課程路線：一堂一堂往下走。 */
-export type RouteStep = { key: string; title: string; /** 上台的人。 */ who?: ReactNode; sub?: string; progress: number; done: boolean; now?: boolean; /** 正在播。 */ going?: boolean; /** 不能看：寫原因；true＝只畫鎖（原因上面已經寫了）。 */ locked?: string | boolean | null; kind?: "play" | "sound" | "file" | "image"; /** 檔案是哪一種（PDF、簡報…）的圖示和顏色。 */ icon?: readonly [IconName, Tint] | undefined; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
+export type RouteStep = { key: string; title: string; /** 上台的人。 */ who?: ReactNode; /** 他們的照片（左邊的圓圈，好幾位每秒換一位）。 */ faces?: FaceRingProps["people"]; /** 附件有哪幾種。 */ files?: readonly FileMark[]; sub?: string; progress: number; done: boolean; now?: boolean; /** 正在播。 */ going?: boolean; /** 不能看：寫原因；true＝只畫鎖（原因上面已經寫了）。 */ locked?: string | boolean | null; kind?: "play" | "sound" | "file" | "image"; /** 檔案是哪一種（PDF、簡報…）的圖示和顏色。 */ icon?: readonly [IconName, Tint] | undefined; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
 export type RouteProps = { steps: readonly RouteStep[] };
 /**
  * 7 播放器外框：封面和影片上面的控制鈕、進度條長什麼樣子。影片本身和操作由播放器負責（features/play/player）。

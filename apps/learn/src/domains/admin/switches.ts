@@ -2,6 +2,7 @@
 import { badSwitches, cleanFlags, saySwitches, SETTINGS, type SwitchDoc, type SwitchVer } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
+import { ranksOf } from "../../kernel/org.ts";
 import { loadSetting, saveSettings } from "../../kernel/setting.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 
@@ -23,9 +24,12 @@ export async function saveSwitches(c: Ctx): Promise<Page & { undo: UndoInfo | nu
   };
   const bad = badSwitches(next);
   if (bad) return fail(400, "check", bad);
+  const ranks = await ranksOf(c);
+  const { who } = next.downloads;
+  if (who !== was.value.downloads.who && who.startsWith("rank:") && !ranks.some((r) => r.code === who.slice(5))) return fail(400, "check", "這個獎銜不在會員中心的選單裡");
   const edits = KEYS.filter((k) => JSON.stringify(next[k]) !== JSON.stringify(was.value[k])).map((k) => ({ key: k, change: next[k], ver: b.ver?.[k] }));
   if (!edits.length) return { ...was, undo: null };
-  const say = saySwitches(was.value, next) || "已改開關和數字";
+  const say = saySwitches(was.value, next, ranks) || "已改開關和數字";
   const [list, undo] = await saveSettings(c, edits, "已改開關和數字", () => say);
   return { value: next, ver: { ...was.ver, ...Object.fromEntries(edits.map((e, i) => [e.key, list[i]!.ver])) }, undo };
 }

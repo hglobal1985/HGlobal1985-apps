@@ -6,6 +6,7 @@ import { get, post, type Routes } from "../../kernel/router.ts";
 import { forgetSession } from "../../kernel/session.ts";
 import { facesIn } from "./faces.ts";
 import { follow } from "./follow.ts";
+import { plainAnswer, plainIn } from "./unit-names.ts";
 
 /** 通知要等幾秒才拿得到：會員中心留十秒給人按「復原」。 */
 const SOON = 12;
@@ -35,7 +36,7 @@ const bodyIn = (b: string): object => {
 async function paged(c: Ctx, path: string): Promise<object> {
   const after = c.q("after");
   const said = await c.id.call<{ list?: unknown[]; next?: string | null }>(path, { ...bodyIn(c.q("b") ?? ""), ...(after ? { after, before: after } : {}) }, c.token);
-  const { list = [], next = null, ...rest } = await facesIn(c, path, said);
+  const { list = [], next = null, ...rest } = await plainIn(c, path, await facesIn(c, path, said));
   return { ...rest, items: list, next };
 }
 
@@ -53,7 +54,7 @@ export const routes: Routes = [
   get("/id/*", "guest", async (c: Ctx) => {
     const path = c.params.rest ?? "";
     if (!READS.has(path)) return fail(404, "not_found", "沒有這個功能");
-    return c.q("more") ? paged(c, path) : facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token));
+    return c.q("more") ? paged(c, path) : plainIn(c, path, await facesIn(c, path, await c.id.call<object>(path, bodyIn(c.q("b") ?? ""), c.token)));
   }, { calm: true }),
   post("/id/*", "guest", async (c: Ctx) => {
     // 會員中心收的最大是獎章圖（4 MB）；再大的不讀進來
@@ -65,6 +66,6 @@ export const routes: Routes = [
     const news = res.headers.get("x-hg-news") ?? "";
     if (news.includes("now")) c.after(() => follow(c), "跟上會員中心");
     if (news.includes("soon")) c.after(enqueue(c, { kind: "members.follow", key: "members.follow", delay: SOON }), "拿會員中心的通知");
-    return res;
+    return plainAnswer(c, c.params.rest ?? "", res);
   }, { calm: true }),
 ];

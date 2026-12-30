@@ -1,5 +1,5 @@
 /** 編輯畫面的選單：系列、品牌、分類、中心、獎銜、上台的人。一次拿齊，打字時在畫面上直接篩。 */
-import { type CardPick, type PersonPick, type StudioOptions, norm } from "../../shared.ts";
+import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, norm } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
@@ -17,7 +17,7 @@ const common = (list: readonly string[], max: number): string[] => {
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).slice(0, max).map(([x]) => x);
 };
 export async function options(c: Ctx): Promise<StudioOptions> {
-  const [{ cat, reach, units, ranks }, tags] = await Promise.all([deskOf(c), allTags(c)]);
+  const [{ cat, reach, units, ranks }, tags, { who }] = await Promise.all([deskOf(c), allTags(c), c.settings("downloads")]);
   if (!reach.any && !cat.speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
   return {
     series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, slug: s.slug ?? "", head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, last: s.courses.reduce((a, x) => (x.createdAt > a ? x.createdAt : a), "").slice(0, 10) || null, pic: coverOf(s.art) })),
@@ -26,6 +26,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
     locations: common(cat.list.map((x) => x.place), 100),
     units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
     ranks: ranks.map((r) => ({ code: r.code, name: r.name })),
+    download: downloadLabel(downloadRule("", who, ranks)),
     people: await speakersOf(c, cat),
   };
 }

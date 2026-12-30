@@ -2,7 +2,7 @@
  * 檔案庫裡有哪些檔案：課程裡的（直接從記憶體的目錄列）加上直接放進來的（locker_files，主人寫 depot）。
  * 同一份內容放在好幾堂課只列一個。誰看得到：課程的問課程那一套（gate），直接放進來的問雲端檔案那一套（see.ts）。
  */
-import { DEPOT, type DepotFile, type DepotType, type FileKind, GATE_TEXT, depotType, isListed, kindOfFile } from "../../shared.ts";
+import { DEPOT, type DepotFile, type DepotType, type DownloadGate, type FileKind, depotType, isListed, kindOfFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -117,7 +117,6 @@ export type Look = { lock?: DepotFile["lock"]; use?: Use };
 export type Looks = (x: Item) => Look | null;
 export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g: CourseGate; edit: boolean }> {
   const [g, eyes] = await Promise.all([c.gate(), eyesOf(c, [...s.items.flatMap((x) => x.own ?? []), ...s.folders])]);
-  const ask: DepotFile["lock"] = c.unknown ? { why: "busy", text: GATE_TEXT.busy } : { why: "login", text: "登入就可以打開這個檔案" };
   const look = (x: Item): Look | null => {
     if (x.own) {
       // 打不開的也列出來、寫原因；只有管理員看得到的不列。
@@ -127,8 +126,8 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
     let shut: Look | null = null;
     for (const use of x.uses) {
       const gate = g.lesson(use.l);
-      // 教材的檔案都要登入才打得開（下載要記名）。
-      if (gate.open) return c.viewer ? { use } : { use, lock: ask };
+      // 看得到這門課就能打開來看，沒登入的也一樣；能不能下載另外看（toFiles 的 save）。
+      if (gate.open) return { use };
       // 打不開的人也看得到有這些檔案，寫原因（杜杜龍 2026-12-27：每個人看到的清單一樣）。
       if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
@@ -137,8 +136,10 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
   return Object.assign(look, { eyes, g, edit: mayEdit(c.viewer, DEPOT) });
 }
 
+/** 能不能下載：課程帶來的看那一門課的設定；直接放進來的照全站預設。可以整理檔案的人都可以。 */
+export const saveOf = (look: { g: CourseGate; edit: boolean }, x: Item, use: Use | undefined): DownloadGate => look.g.download(x.own ? null : (use?.l.course ?? null), look.edit);
 /** 給畫面的樣子。打不開的不給檔案自己的縮圖（第一頁也是內容），用課程的封面。 */
-export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
+export async function toFiles(c: Ctx, s: Shelf, look: Looks & { g: CourseGate; edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
   // 課程檔案的第一頁縮圖，和文件一共幾頁。
   const keys = list.flatMap((x) => (x.key ? [x.key] : []));
   type Look = { key: string; thumb_key: string | null; pages: number | null };
@@ -150,11 +151,12 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { edit: boolean },
       const { lock, use } = look(x) ?? { lock: { why: "level" as const, text: "你目前看不到這個檔案" }, use: x.uses[0] };
       const own = lock ? null : x.own ? await thumbOf(c.env, x.own) : await rawUrl(c.env, facts.get(x.key ?? "")?.thumb_key ?? null);
       const cover = use ? (lessonPic(use.l) ?? coverOf(use.l.course.art, use.l.course.series?.art ?? null)) : null;
+      const save = !lock ? saveOf(look, x, use) : null;
       const pages = x.kind === "image" || x.kind === "video" ? 0 : (facts.get(x.key ?? "")?.pages ?? 0);
       return {
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
-        ...(x.url && !lock ? { link: x.url } : {}), ...(lock ? { lock } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
+        ...(x.url && !lock ? { link: x.url } : {}), ...(lock ? { lock } : {}), ...(save && !save.open ? { save } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
         views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),

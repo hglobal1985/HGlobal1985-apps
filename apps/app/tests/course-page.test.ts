@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, speakersOf } from "@shared/watch/steps.ts";
-import { whenLine } from "@shared/watch/when.ts";
+import { infoRows, infoSay } from "@shared/watch/info.ts";
+import { solveShut } from "@shared/watch/mask.ts";
+import { dayLine, isAhead, placeLine } from "@shared/watch/when.ts";
 import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
 
 const who = (id: string, name: string, rank = "", title = "", role = "speaker") => ({ id, name, rank, title, role }) as PageLesson["people"][number];
@@ -30,12 +32,42 @@ test("分塊：完整版影片排最後；很多堂時只展開現在這一筆�
 test("教材列的小字", () => {
   assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "看到 62%・111 分鐘");
   assert.equal(noteOf(lesson("a", { my: { pct: 10, pos: 10, done: false } }), { pct: 30 }), "看到 30%・10 分鐘", "正在看的要跟著變");
-  assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 12_582_912 }] })), "PowerPoint・12.0 MB");
+  assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 12_582_912 }] })), "12.0 MB", "是哪一種檔案用圖示表示，不寫字");
 });
-test("時間地點寫成一行", () => {
-  assert.equal(whenLine({ starts: null, ends: null, location: "", online: false }), "");
-  assert.equal(whenLine({ starts: "2026-10-12", ends: "2026-10-13", location: "中正中心", online: false }), "2026年10月12日～2026年10月13日・中正中心");
-  assert.equal(whenLine({ starts: "2026-10-12T11:00:00Z", ends: "2026-10-12T13:00:00Z", location: "", online: true }), "2026年10月12日 19:00～21:00・線上");
+test("日期：同一年的結束日不寫年份；活動資訊加上星期；還沒開始的看得出來", () => {
+  assert.equal(dayLine({ starts: null, ends: null }), "");
+  assert.equal(dayLine({ starts: "2026-10-12", ends: "2026-10-13" }), "2026年10月12日～10月13日");
+  assert.equal(dayLine({ starts: "2026-12-31", ends: "2027-01-01" }), "2026年12月31日～2027年1月1日");
+  assert.equal(dayLine({ starts: "2026-10-12T11:00:00Z", ends: "2026-10-12T13:00:00Z" }), "2026年10月12日 19:00～21:00");
+  assert.equal(dayLine({ starts: "2026-10-12", ends: null }, true), "2026年10月12日（一）");
+  assert.equal(placeLine({ location: "示範地點", online: true }), "線上");
+  assert.equal(isAhead({ starts: "2026-10-12T11:00:00Z" }, Date.parse("2026-10-12T10:00:00Z")), true);
+  assert.equal(isAhead({ starts: "2026-10-12T11:00:00Z" }, Date.parse("2026-10-12T12:00:00Z")), false);
+});
+test("活動資訊：沒有資料的不出現，收起來時寫裡面有什麼", () => {
+  const page = {
+    card: { id: "88", edm: null, starts: "2026-10-12", ends: null, online: false, location: "", series: { id: "1", name: "示範系列" }, lessons: 6, minutes: 510, price: null, priceTba: false, needsEnroll: true },
+    hosts: [{ name: "新竹中心", path: "/center/a" }, { name: "台中中心", path: "/center/b" }], place: null, can: { edit: false, materials: false, roster: false, words: false },
+    info: { cats: ["分享"], brands: [], updated: "2026-12-01", who: "所有會員", download: "", kinds: [] },
+  } as unknown as CoursePage;
+  const rows = infoRows(page);
+  assert.deepEqual(rows.map((r) => r.key), ["date", "hosts", "series", "cats", "lessons", "who", "updated"]);
+  assert.equal(rows.find((r) => r.key === "hosts")!.text, "新竹中心、台中中心");
+  assert.equal(rows.find((r) => r.key === "lessons")!.text, "6 堂・約 8.5 小時");
+  assert.equal(infoSay(rows), "日期、主辦、系列等");
+  assert.deepEqual(infoRows({ ...page, can: { ...page.can, roster: true } }).at(-1), { key: "roster", label: "名單", text: "報名名單", href: "/course/88/roster" });
+});
+test("看不到的都要寫怎麼辦：照他真正的情形說，改了也沒有用的不叫他改", () => {
+  const v = { kind: "consumer", rankName: "", center: "", system: "", waiting: [] } as unknown as NonNullable<Parameters<typeof solveShut>[0]>;
+  const shut = solveShut(v, "audience", ["partner"])!;
+  assert.match(shut.say, /你現在的身分是「.+」/);
+  assert.equal(shut.key!.href, "/me/settings/profile?open=who");
+  assert.match(shut.where!, /我的 › 設定/);
+  assert.match(solveShut({ ...v, waiting: ["center"] } as typeof v, "audience", ["partner"])!.say, /正在等中心審核/);
+  assert.equal(solveShut({ ...v, kind: "partner", system: "別的系統" } as typeof v, "audience", ["consumer"])!.key, undefined);
+  assert.match(solveShut(v, "rank")!.say, /還沒有獎銜/);
+  assert.equal(solveShut(v, "enroll"), null, "報名的畫面上本來就有按鈕");
+  assert.equal(solveShut(null, "login"), null);
 });
 
 test("獎銜寫簡稱、傳統職業照原文；傳統職業有好幾個時輪流", () => {

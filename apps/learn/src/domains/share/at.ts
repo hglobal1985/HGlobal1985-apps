@@ -5,6 +5,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { pickOwner } from "../../kernel/at.ts";
 import { unitById, unitsList } from "../../kernel/org.ts";
+import { fullName } from "../../kernel/unit-names.ts";
 import { type At, MEMBER_CODE, NOWHERE, type Unit, pickHref, plain } from "../../shared.ts";
 import { brandPath, centerPath, courseAt, seriesPath, slugKey } from "../catalog/index.ts";
 import type { Catalog, Course, Series } from "../catalog/types.ts";
@@ -121,5 +122,5 @@ async function unitBy(c: Ctx, cat: Catalog, key: string): Promise<Unit | null> {
   const slug = cat.slugs.get(slugKey(no ?? key));
   // 併掉的中心，舊編號要帶到併進去的那一個
   const byId = (id: string) => list.find((u) => u.id === id || u.was?.includes(id));
-  return byId(key) ?? list.find((u) => loose(u.name) === name) ?? list.find((u) => !!no && loose(u.name) === name.slice(0, -no.length)) ?? (slug?.kind === "center" ? byId(slug.id) : null) ?? null;
+  return byId(key) ?? list.find((u) => loose(fullName(u)) === name || loose(u.name) === name) ?? list.find((u) => !!no && loose(u.name) === name.slice(0, -no.length)) ?? (slug?.kind === "center" ? byId(slug.id) : null) ?? null;
 }

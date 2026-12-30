@@ -1,35 +1,59 @@
-/** 課程旁邊的東西：活動海報、主辦的中心、怎麼去、名單、活動照片。 */
-import { useState } from "react";
+/** 課程頁下面：活動資訊（平常收起來）、活動照片。有哪幾項、寫什麼在 @shared/watch/info.ts。 */
 import { View } from "react-native";
 import type { CoursePage } from "@shared/watch/course.ts";
-import { openOutside } from "@kit/layers";
+import { type InfoKey, type InfoRow, infoRows, infoSay } from "@shared/watch/info.ts";
 import { useTheme } from "@kit/theme";
-import { Button, Card, copyText, fromPic, Img, lazyPart, Section, SheetRow } from "@kit/ui";
+import { copyText, FoldCard, fromPic, Icon, type IconName, Img, Press, Section, Text } from "@kit/ui";
 import { Shelf } from "@/features/albums/parts.tsx";
-import { mapOf } from "@/features/centers/map.ts";
 
-const Viewer = lazyPart(() => import("@/features/albums/viewer.tsx"));
-
-export function Around({ page }: { page: CoursePage }) {
-  const { sp } = useTheme();
-  const { card, hosts, place } = page;
-  const [poster, setPoster] = useState(false);
-  const shot = `c-${card.id}-edm`;
-  if (!card.edm && !hosts.length && !place && !page.can.roster) return null;
+const ICON: Record<InfoKey, IconName> = {
+  poster: "image-outline", date: "calendar-outline", place: "location-outline", hosts: "business-outline", series: "albums-outline", brands: "pricetag-outline", cats: "grid-outline",
+  lessons: "school-outline", price: "cash-outline", who: "eye-outline", download: "download-outline", updated: "time-outline", roster: "people-outline",
+};
+export function Info({ page, onPoster }: { page: CoursePage; onPoster: () => void }) {
+  const rows = infoRows(page);
+  if (!rows.length) return null;
+  const address = page.place?.address;
+  const act = (r: InfoRow) => (r.key === "poster" ? { onPress: onPoster, tip: "expand" as const } : r.key === "place" && address ? { onPress: () => void copyText(address, "已複製地址"), tip: "copy-outline" as const } : r.href ? { href: r.href, tip: "chevron-forward" as const } : {});
   return (
-    <Card bare>
-      {card.edm ? (
-        <SheetRow title="看活動海報" subtitle="可以放大、下載" onPress={() => setPoster(true)} chevron leading={<View style={{ width: sp(44), height: sp(58), borderRadius: 6, overflow: "hidden" }}><Img {...fromPic(card.edm)} w={95} fill /></View>} />
-      ) : null}
-      {hosts.map((h) => (
-        <SheetRow key={h.name} icon="business-outline" title={h.name} subtitle="主辦" href={h.path ?? undefined} />
+    <FoldCard title="活動資訊" icon="information-circle-outline" sub={infoSay(rows)}>
+      {rows.map((r) => (
+        <Row key={r.key} row={r} pic={r.key === "poster" ? page.card.edm : null} {...act(r)} />
       ))}
-      {place ? (
-        <SheetRow icon="location-outline" title={place.address} subtitle="點一下複製地址" onPress={() => void copyText(place.address, "已複製地址")} action={<Button size="small" variant="secondary" label="導航" onPress={() => openOutside(mapOf(place.mapUrl, place.address))} />} />
-      ) : null}
-      {page.can.roster ? <SheetRow icon="people-outline" title={card.needsEnroll ? "報名名單" : "訂閱名單"} href={`/course/${card.id}/roster`} /> : null}
-      {poster ? <Viewer shots={[{ id: shot, src: card.edm!.src, title: card.title, path: `/album/course/${card.id}/${shot}` }]} onClose={() => setPoster(false)} /> : null}
-    </Card>
+    </FoldCard>
+  );
+}
+/** 上面小字是什麼、下面大字是內容；點得動的右邊有圖示。 */
+function Row({ row, pic, onPress, href, tip }: { row: InfoRow; pic: CoursePage["card"]["edm"]; onPress?: () => void; href?: string; tip?: IconName }) {
+  const { c, sz, sp } = useTheme();
+  const style = { flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(56), paddingVertical: sp(8), paddingHorizontal: sp(8) } as const;
+  const inner = (
+    <>
+      <View style={{ width: sz(28), alignItems: "center" }}>
+        {pic ? (
+          <View style={{ width: sz(28), height: sz(38), borderRadius: 4, overflow: "hidden" }}>
+            <Img {...fromPic(pic)} w={60} fill />
+          </View>
+        ) : (
+          <Icon name={ICON[row.key]} size={22} color={c.accentText} />
+        )}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="caption" tone="muted">
+          {row.label}
+        </Text>
+        <Text bold selectable={!onPress && !href}>
+          {row.text}
+        </Text>
+      </View>
+      {tip ? <Icon name={tip} size={20} color={c.textMuted} /> : null}
+    </>
+  );
+  if (!onPress && !href) return <View style={style}>{inner}</View>;
+  return (
+    <Press squeeze="row" onPress={onPress} href={href} label={`${row.label}：${row.text}${row.key === "place" ? "，點一下複製" : ""}`} style={style}>
+      {inner}
+    </Press>
   );
 }
 export function Photos({ list }: { list: CoursePage["photos"] }) {

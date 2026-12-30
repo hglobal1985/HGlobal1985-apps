@@ -1,7 +1,7 @@
 /** 問 AI（人、影片、整堂課）和重點卡：誰能問、次數、出處、誰看得到、刪除、關掉、中斷的收尾。AI 是假的，不會真的呼叫。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiOrder, type AskBoard, type Asked, type ChatHome, type FindPage, type FindPerson, type LessonCards } from "../src/shared.ts";
+import { aiDay, aiOrder, type AskBoard, type Asked, type ChatHome, type FindPage, type FindPerson, type LessonCards, SETTINGS } from "../src/shared.ts";
 import { ask as domain } from "../src/domains/ask/index.ts";
 import { answer, numberOf, talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
@@ -237,6 +237,8 @@ test("做到一半中斷：十分鐘內收尾，次數還給他", async () => {
   const old = new Date(Date.now() - 5 * 60_000).toISOString();
   w.env.DB.raw.prepare("UPDATE asks SET state = 'work', at = ?").run(old);
   w.env.DB.raw.prepare("INSERT INTO lesson_cards (play_id, state, by_id, at) VALUES ('yt:demoVideo01', 'work', ?, ?)").run(key, old);
+  // 問的時間往前推了五分鐘，次數也要算在那個時間的那一天：每天早上 6 點歸零，剛過 6 點跑的時候會差一天。
+  w.env.DB.raw.prepare("UPDATE ai_uses SET day = ? WHERE member_id = ?").run(aiDay(Date.parse(old), SETTINGS.ask.clean(undefined).hour), key);
   w.env.DB.raw.prepare("INSERT OR REPLACE INTO ai_uses (day, member_id, kind, n) SELECT day, member_id, 'cards', 1 FROM ai_uses WHERE member_id = ?").run(key);
   const shown = (await w.as("partner").get<AskBoard>("/ask/person/p1")).body;
   assert.deepEqual([shown.items[0]!.state, shown.items[0]!.why], ["failed", "回答到一半中斷了，沒有扣次數"]);

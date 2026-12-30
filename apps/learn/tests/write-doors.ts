@@ -118,7 +118,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /admin/settings/:group/back": { to: "/admin/settings/music/back", body: { id: "first" }, can: "boss" },
   // ── 圖片、匯入 ──
   "POST /images/:place": { to: "/images/cover", file: "image", can: `${STAFF} owner` },
-  "POST /materials/:id/open": { to: "/materials/f-l-n4/open", body: {}, can: MEMBERS },
+  "POST /materials/:id/open": { to: "/materials/f-l-n4/open", body: { play: true }, can: MEMBERS },
   "POST /imports/read": { to: "/imports/read", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01", course: "c-class" }, can: STAFF },
   "POST /imports/syncs": { to: "/imports/syncs", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo02", course: "c-class", rule: {} }, can: STAFF },
   "PUT /imports/syncs/:id": [{ to: "/imports/syncs/sync1", body: { ver: "v1", label: "改掉", rule: {} }, can: STAFF }, { to: "/imports/syncs/sync2", body: { ver: "v1", label: "改掉", rule: {} }, can: HQ }],
@@ -235,7 +235,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "DELETE /locker/folders/:id": { to: `/locker/folders/${x.folder}`, can: "owner boss" },
   "PUT /locker/settings": { to: "/locker/settings", body: { terms: 1 }, can: MEMBERS },
   "POST /channel/events": { to: "/channel/events", body: { events: [{ id: x.open, kind: "show" }] }, can: "all" },
-  "POST /depot/files/:id/open": { to: "/depot/files/f-l-n4/open", body: {}, can: MEMBERS },
+  "POST /depot/files/:id/open": { to: "/depot/files/f-l-n4/open", body: { play: true }, can: MEMBERS },
   // ── 我的夥伴、澆水 ──
   "POST /home/water": { to: "/home/water", can: MEMBERS },
   // ── 中心：自己中心的會長、小編，和總部 ──
@@ -249,7 +249,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /centers/:id/files": [{ to: "/centers/u1/files", body: { links: [{ url: "https://example.com/a" }] }, can: EDITORS }, { to: "/centers/u2/files", body: { links: [{ url: "https://example.com/a" }] }, can: HQ }],
   "PUT /centers/:id/files/:fid": [{ to: "/centers/u1/files/cf1", body: { name: "改掉" }, can: EDITORS }, { to: "/centers/u2/files/cf2", body: { name: "改掉" }, can: HQ }],
   "DELETE /centers/:id/files/:fid": [{ to: "/centers/u1/files/cf1", can: EDITORS }, { to: "/centers/u2/files/cf2", can: HQ }],
-  "POST /centers/:id/files/:fid/open": { to: "/centers/u1/files/cf1/open", body: {}, can: MEMBERS },
+  "POST /centers/:id/files/:fid/open": { to: "/centers/u1/files/cf1/open", body: { play: true }, can: MEMBERS },
   // ── 報名、審核、幫手 ──
   "POST /orders": { to: "/orders", body: { course: "c-class" }, can: "other desk owner" },
   "POST /orders/:id/cancel": { to: `/orders/${x.order}/cancel`, can: "owner" },

@@ -1,24 +1,30 @@
 /** 開關和數字：新功能先開給自己、沒問題再開給全部的人；還沒有自己一頁的全站數字也放在這裡。 */
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { FormBlock, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { FormBlock, SegmentTabs, Select, Stepper, SwitchRow, Text } from "@kit/ui";
 import { FLAG_KEYS, type FlagKey, type FlagMode } from "@shared/flags.ts";
-import { badSwitches, FLAG_MODES, FLAG_SAY, NUM_ROWS, type NumRow, sayNum, saySwitches, type SwitchDoc } from "@shared/switches.ts";
+import { downloadPicks } from "@shared/gate-download.ts";
+import { badSwitches, DOWNLOAD_WHO, FLAG_MODES, FLAG_SAY, NUM_ROWS, type NumRow, sayNum, saySwitches, type SwitchDoc } from "@shared/switches.ts";
+import { useOptions } from "../../studio/parts.tsx";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 
 type P = { v: SwitchDoc; set: (patch: Partial<SwitchDoc>) => void };
 
 export default function Switches() {
+  const ranks = useOptions()?.ranks ?? [];
   return (
-    <SettingPage<SwitchDoc> code="switches" path="/admin/switches" note={(v, live) => saySwitches(live, v)} why={(v) => badSwitches(v) || undefined}>
+    <SettingPage<SwitchDoc> code="switches" path="/admin/switches" note={(v, live) => saySwitches(live, v, ranks)} why={(v) => badSwitches(v) || undefined}>
       {(v, set) => (
         <Cols
           left={<Flags v={v} set={set} />}
           right={
             <>
               <Nums v={v} set={set} part="learn" />
-              <Nums v={v} set={set} part="downloads" />
+              <Nums v={v} set={set} part="downloads">
+                <Select label={DOWNLOAD_WHO} hint="沒有另外設定的檔案都照這個，每一門課可以自己改。沒有資格的人還是看得到「下載」，按了會說明原因；看得到課的人都可以直接打開來看。" value={v.downloads.who} options={downloadPicks(ranks)} onChange={(who) => set({ downloads: { ...v.downloads, who } })} />
+              </Nums>
             </>
           }
         />
@@ -48,13 +54,14 @@ function Flags({ v, set }: P) {
     </FormBlock>
   );
 }
-function Nums<K extends keyof typeof NUM_ROWS>({ v, set, part }: P & { part: K }) {
+function Nums<K extends keyof typeof NUM_ROWS>({ v, set, part, children }: P & { part: K; children?: ReactNode }) {
   const { sp } = useTheme();
   const { title, rows } = NUM_ROWS[part];
-  const now = v[part] as Record<string, number>;
+  const now = v[part] as unknown as Record<string, number>;
   return (
     <FormBlock title={title}>
       <View style={{ gap: sp(16) }}>
+        {children}
         {(Object.entries(rows) as [string, NumRow][]).map(([k, r]) => {
           const per = r.per ?? 1;
           return (

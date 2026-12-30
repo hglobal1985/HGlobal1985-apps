@@ -148,7 +148,8 @@ export function Title() {
     ...(course.status === "published" ? [] : [{ tab: "more", icon: "ph-archive-bold" as const, text: course.status === "archived" ? "已封存，網站上看不到" : "已下架，網站上看不到", hot: true }]),
     { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || readNewSeries(course.series)?.name || (course.head === "brands" ? HEAD_LABEL.brands : centerBelong(course.hosts) || "還沒有系列") },
     { tab: "who", icon: "ph-eye-fill", text: VIEW_SCOPE_LABEL[course.scope] },
-    ...(list ? [] : [{ tab: "time", icon: "ph-calendar-dots-fill" as const, text: course.starts ? `${dayText(course.starts)}${course.ends ? " 起" : ""}` : filmed ? lessonDayText(filmed) : "還沒選日期" }, { tab: "enroll", icon: "ph-ticket-fill" as const, text: price }]),
+    { tab: "time", icon: "ph-calendar-dots-fill", text: course.starts ? `${dayText(course.starts)}${course.ends ? " 起" : ""}` : filmed ? lessonDayText(filmed) : "還沒選日期" },
+    ...(list ? [] : [{ tab: "enroll", icon: "ph-ticket-fill" as const, text: price }]),
   ];
   return (
     <View style={{ paddingHorizontal: sp(16), gap: sp(8), paddingBottom: sp(4) }}>

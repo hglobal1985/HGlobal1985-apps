@@ -1,5 +1,6 @@
 /** 內容的卡片和列：清單、搜尋、首頁、中心頁、系列頁都用同一種格式（伺服器的 domains/catalog/cards.ts 做出來）。 */
 import type { CourseHead, GateResult, ViewScope } from "./gate.ts";
+import type { DownloadGate } from "./gate-download.ts";
 
 /** 一張圖。src 已經帶版本號，可以放心長期快取；要小圖時 Img 自己加寬度。 */
 export type Pic = {
@@ -68,7 +69,7 @@ export type CourseCard = {
   updatedAt: string;
 };
 
-export type LessonFile = { id: string; name: string; kind: "file" | "link"; type: string; size: number; url?: string };
+export type LessonFile = { id: string; name: string; kind: "file" | "link"; type: string; size: number; url?: string; /** 他不能下載：原因（可以下載的沒有這一欄；打開來看不受影響）。 */ save?: DownloadGate };
 export type LessonRow = {
   id: string;
   /** 播放編號：讚、留言、進度都記在它上面。 */

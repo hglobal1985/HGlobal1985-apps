@@ -1,4 +1,5 @@
 /** 後台「開關和數字」：功能開關，和還沒有自己一頁的全站數字。前後端共用（畫面、檢查、修改紀錄寫的那一句）。 */
+import { downloadLabel, downloadRule } from "./gate-download.ts";
 import { FLAG_KEYS, type FlagKey, type FlagMode, type FlagSet } from "./flags.ts";
 import type { DownloadRules } from "./settings/studio.ts";
 import type { LearnRules } from "./settings/watch.ts";
@@ -19,6 +20,8 @@ export const FLAG_SAY: Record<FlagKey, { label: string; desc: string; mine?: boo
 /** 一個數字：名稱、白話說明、範圍；per＝畫面上的 1 等於存的多少（下載流量用 GB 調、用 MB 存）。 */
 export type NumRow = { label: string; hint: string; unit: string; min: number; max: number; step?: number; per?: number; /** 0 要寫成什麼。 */ zero?: string };
 type Part = Exclude<keyof SwitchDoc, "flags">;
+/** 檔案預設給誰下載：這一格是選單，不是數字。 */
+export const DOWNLOAD_WHO = "檔案預設給誰下載";
 /** 有登記在這裡的才會出現在畫面上。 */
 export const NUM_ROWS: { [P in Part]: { title: string; rows: Partial<Record<keyof SwitchDoc[P], NumRow>> } } = {
   learn: {
@@ -45,8 +48,8 @@ export const sayNum = (r: NumRow, stored: number): string => {
 /** 還不能發布的原因；可以就是空字串。 */
 export const badSwitches = (d: SwitchDoc): string => (d.learn.startPct >= d.learn.donePct ? "「算開始學」要比「算看完」小" : "");
 const modeLabel = (d: SwitchDoc, k: FlagKey): string => (FLAG_SAY[k].mine ? (d.flags[k] === "off" ? "關著" : "開著") : FLAG_MODES.find((m) => m.key === d.flags[k])!.label);
-/** 這次改了什麼，一句話。 */
-export function saySwitches(was: SwitchDoc, now: SwitchDoc): string {
+/** 這次改了什麼，一句話。ranks＝獎銜階梯，用來寫「白金以上」。 */
+export function saySwitches(was: SwitchDoc, now: SwitchDoc, ranks: readonly { code: string; name: string }[] = []): string {
   const flags = FLAG_KEYS.filter((k) => modeLabel(was, k) !== modeLabel(now, k)).map((k) => `${FLAG_SAY[k].label}：${modeLabel(now, k)}`);
   const nums = (Object.keys(NUM_ROWS) as Part[]).flatMap((p) =>
     (Object.entries(NUM_ROWS[p].rows) as [string, NumRow][]).flatMap(([k, r]) => {
@@ -54,5 +57,7 @@ export function saySwitches(was: SwitchDoc, now: SwitchDoc): string {
       return a === b ? [] : [`${r.label}：${a} → ${b}`];
     }),
   );
-  return [...flags, ...nums].join("、");
+  const who = (d: SwitchDoc) => downloadLabel(downloadRule("", d.downloads.who, ranks.map((r) => ({ ...r, level: 0 }))));
+  const files = was.downloads.who === now.downloads.who ? [] : [`${DOWNLOAD_WHO}：${who(was)} → ${who(now)}`];
+  return [...flags, ...files, ...nums].join("、");
 }

@@ -17,7 +17,7 @@ export async function openFile(page: CoursePage, l: PageLesson, f: LessonFile): 
   if (!l.gate.open) return denied(page, l.gate);
   try {
     if (f.kind === "link") return !f.url ? flashText("這個連結沒有網址", "bad") : f.url.startsWith(`${SITES.learn}/`) ? go(f.url.slice(SITES.learn.length)) : openOutside(f.url);
-    if (!isMedia(f)) return viewFile({ id: f.id, name: f.name, type: f.type, size: f.size, ask: () => askFile(f.id, true), save: () => askFile(f.id, false) });
+    if (!isMedia(f)) return viewFile({ id: f.id, name: f.name, type: f.type, size: f.size, ask: () => askFile(f.id, true), save: () => askFile(f.id, false), gate: f.save });
     const got = await askFile(f.id, true);
     player.openFile({ key: `file:${f.id}`, title: f.name, sub: l.title, href: page.card.path, place: page.card.id, url: got.url, sound: f.type === "audio", pic: l.pic });
   } catch (e) {

@@ -11,12 +11,12 @@ import { search } from "../find/match.ts";
 import { wordGroups } from "../find/words.ts";
 import { rawUrl } from "../locker/raw.ts";
 import { pathTo, toFolder } from "../locker/rows.ts";
-import { type OpenedFile, openFile } from "../media/dl.ts";
+import { mustSave, type OpenedFile, openFile } from "../media/dl.ts";
 import { followOf } from "../social/follow.ts";
 import { lessonPath } from "../social/talk.ts";
 import { countUp } from "./count.ts";
 import { insideOf } from "./inside.ts";
-import { type Item, type Looks, type Shelf, looksOf, shelfOf, toFiles } from "./items.ts";
+import { type Item, type Looks, type Shelf, looksOf, saveOf, shelfOf, toFiles } from "./items.ts";
 import type { Tag, TagBook } from "./tags.ts";
 import { versionsOf } from "./versions.ts";
 import { belongOf } from "../catalog/where.ts";
@@ -177,6 +177,7 @@ export async function open(c: Ctx): Promise<OpenedFile> {
   const { lock, use } = look(x)!;
   if (lock) return fail(c.viewer ? 403 : 401, "locked", lock.text, { why: lock.why });
   const play = (await c.body<{ play?: boolean }>()).play === true;
+  if (!play && x.key) mustSave(saveOf(look, x, use));
   if (x.own) {
     if (!x.own.file_key) return { url: x.own.url!, name: x.name, type: "", size: 0 };
     // 公開的檔案訪客也打得開：沒有會員可以記名，直接給有期限的網址。

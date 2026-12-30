@@ -3,7 +3,7 @@
  * GET /admin/content 清單、GET /admin/content/ids 照條件全選、POST /admin/content/look 勾起來的是什麼、POST /admin/content 一次改。
  */
 import type { Pic } from "./content.ts";
-import type { CourseHead, ViewScope } from "./gate.ts";
+import type { CourseHead, KindTo, ViewScope } from "./gate.ts";
 import type { MemberKind } from "./member.ts";
 
 export const LIB_KINDS = [
@@ -85,7 +85,7 @@ export type LibLook = {
 };
 
 /** 三種身分：一定給看、不給看、照平常的規則。 */
-export type LibShow = "show" | "hide" | "plain";
+export type LibShow = KindTo;
 export type LibDo =
   | { do: "who"; scope?: ViewScope; minRank?: string; presidentOk?: boolean }
   | { do: "kinds"; kinds: Partial<Record<MemberKind, LibShow>> }

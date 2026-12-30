@@ -8,6 +8,7 @@ import { seriesInOrder } from "@shared/series-order.ts";
 import { type CourseFields, LIMITS } from "@shared/studio.ts";
 import { twDay } from "@shared/time.ts";
 import { AMWAY, centerBelong, UNSORTED } from "@shared/where.ts";
+import { Downloads, Kinds } from "./who.tsx";
 import { ArtField } from "./art.tsx";
 import { CourseMore } from "./course-more.tsx";
 import { Enroll } from "./course-enroll.tsx";
@@ -29,11 +30,11 @@ const TABS = [
   { key: "look", label: "外觀" },
   { key: "more", label: "進階" },
 ] as const;
-/** 清單直接看，沒有時間地點、不用報名。 */
+/** 清單直接看，不用報名；時間地點和課程一樣可以填（杜杜龍 2026-12-29）。 */
 export function useCourseTabs(): Tab[] {
   const list = useDoc((d) => d.course.kind === "list");
   const bad = useDesk().problems.use((l) => l.filter((p) => p.path.startsWith("c.")).map((p) => courseTab(p.path.slice(2))).join());
-  return TABS.filter((t) => !list || (t.key !== "time" && t.key !== "enroll")).map((t) => ({ ...t, bad: bad.split(",").includes(t.key) }));
+  return TABS.filter((t) => !list || t.key !== "enroll").map((t) => ({ ...t, bad: bad.split(",").includes(t.key) }));
 }
 /** 一個欄位的錯誤、不能改的原因。 */
 export function useField(k: keyof CourseFields): { why?: string; error?: string } {
@@ -130,12 +131,14 @@ function Who() {
   const ranked = x.minRank !== "none";
   return (
     <>
+      <Kinds />
       <Select label="誰可以看" value={x.scope} options={(Object.keys(VIEW_SCOPE_LABEL) as ViewScope[]).map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k], sub: SCOPE_SUB[k] }))} hint={why ?? SCOPE_SUB[x.scope]} disabled={!!why} onChange={(v) => desk.field("scope", v)} />
       <Select label="最低獎銜" value={ranked ? x.minRank : null} options={ranks.map((r) => ({ key: r.code, label: `${r.name}以上` }))} placeholder="不限" hint={rank.error} disabled={!!why} onChange={(v) => desk.field("minRank", v)} onClear={() => desk.field("minRank", "none")} />
       {ranked ? <SwitchRow label="會長不受獎銜限制" value={x.presidentOk} onChange={(v) => desk.field("presidentOk", v)} disabled={!!why} /> : null}
       {x.kind === "list" ? null : (
         <SwitchRow label="指定邀請" sub="不看獎銜，要有邀請碼、或審核的人同意才能看" value={x.inviteOnly} onChange={(v) => desk.field("inviteOnly", v)} disabled={!!why} />
       )}
+      <Downloads />
     </>
   );
 }

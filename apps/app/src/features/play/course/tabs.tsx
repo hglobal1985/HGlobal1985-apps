@@ -1,6 +1,7 @@
 /**
  * 列表／縮圖／附件／逐字稿／AI 五種看法，教材照區塊分好；區塊多的時候可以收合，換看法時展開的狀態不變。
  * 逐字稿只有超級管理員和他指定幫忙改稿的人看得到（page.can.words，杜杜龍 2026-12-28），其他人連分頁都沒有。
+ * 那一排看法捲到哪裡都貼在影片下面，由 course-page.tsx 的 StickyBar 放。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
  */
 import { type ReactNode, useState } from "react";
@@ -14,6 +15,7 @@ import { useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, Fold, lazyPart, type SegmentOption, SegmentTabs, Text } from "@kit/ui";
+import { toTop } from "@/features/social/talk/scroll-to";
 import { Finder, SaidHere } from "./finder.tsx";
 import { openFile } from "./open.ts";
 import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
@@ -29,7 +31,10 @@ const KEY = "hg:course-look";
 /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
 export type DocAsk = { file: string; page: number } | null;
 type TabsProps = { page: CoursePage; blocks: readonly Shown[]; /** 網址指定要展開的區塊（?b=3）。 */ ask: string | null; doc: DocAsk } & Omit<RowsProps, "page" | "rows">;
-export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
+/** 清單最前面：捲到很下面換看法時，回到這裡。 */
+const TOP = "course-list";
+/** bar＝那一排看法（頁面把它貼在影片下面）、body＝下面的內容。教材還沒準備好的課沒有 bar。 */
+export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: ReactNode; body: ReactNode } {
   const { sp, simple } = useTheme();
   const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? (page.can.words ? "speech" : "files") : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, rows.now, ask)] }));
   const [picked, setLook] = useStay<Look>("look", first.look);
@@ -40,9 +45,10 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const pick = (k: Look) => {
     setLook(k);
     if (k === "list" || k === "grid") kv.set(KEY, k);
+    toTop(TOP);
   };
   const flip = (id: string, on: boolean) => setOpen((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
-  if (!page.lessons.length) return <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" />;
+  if (!page.lessons.length) return { bar: null, body: <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" /> };
   const at = page.lessons.find((l) => l.id === rows.now);
   const docs = at?.files.filter((f) => f.kind === "file" && hasPages(f.type)) ?? [];
   const all: SegmentOption<Look>[] = [
@@ -59,9 +65,9 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
   const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
   const listing = look !== "speech" && look !== "ai";
   const found = many && listing ? pickRows(show, find) : null;
-  return (
-    <View style={{ gap: sp(12) }}>
-      {tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : tabs.length} value={look} onChange={pick} /> : null}
+  const bar = tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : tabs.length} value={look} onChange={pick} /> : null;
+  const body = (
+    <View id={TOP} style={{ gap: sp(12) }}>
       {many && listing ? <Finder page={page} v={find} set={setFind} /> : null}
       {look === "speech" ? (
         at ? <Words key={at.id} page={page} l={at} docs={docs} doc={doc} /> : null
@@ -83,6 +89,7 @@ export function Tabs({ page, blocks, ask, doc, ...rows }: TabsProps) {
       ))}
     </View>
   );
+  return { bar, body };
 }
 /** 影片講的話、文件每一頁的字；這一筆兩種都有，上面就多一排可以選。 */
 function Words({ page, l, docs, doc }: { page: CoursePage; l: PageLesson; docs: readonly LessonFile[]; doc: DocAsk }) {

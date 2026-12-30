@@ -9,7 +9,7 @@ import type { CourseCard } from "@shared/content.ts";
 import { UPGRADING_HINT, UPGRADING_TITLE } from "@shared/errors.ts";
 import { priceText } from "@shared/text.ts";
 import type { CoursePage } from "@shared/watch/course.ts";
-import { canAsk, maskTerms, maskTitle } from "@shared/watch/mask.ts";
+import { canAsk, maskTerms, maskTitle, type Solve } from "@shared/watch/mask.ts";
 import type { JoinPage, JoinResult } from "@shared/walk/order.ts";
 import { api, errorText, refresh, useApi } from "@kit/data";
 import { go, useLayer } from "@kit/layers";
@@ -17,7 +17,7 @@ import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Field, flashText, Icon, lazyPart, Pill, PillRow, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 
-export function JoinMask({ page: { card } }: { page: CoursePage }) {
+export function JoinMask({ page: { card, solve } }: { page: CoursePage }) {
   const { c, sp, sz } = useTheme();
   const { state } = useSession();
   const { why } = card.gate;
@@ -40,8 +40,18 @@ export function JoinMask({ page: { card } }: { page: CoursePage }) {
           ))}
         </PillRow>
       ) : null}
-      {who ? null : card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : null}
+      {who ? null : card.needsEnroll && (why === "pending" || canAsk(card)) ? <Join card={card} guest={state === "guest"} unknown={state === "unknown"} onLogin={login} /> : why === "login" ? <Two left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後免費報名" : "登入後觀看"} onPress={login} />} /> : solve ? <HowTo solve={solve} /> : null}
     </View>
+  );
+}
+/** 看不到的時候可以怎麼辦：說明、去修改的按鈕、那一頁在哪裡（杜杜龍 2026-12-29）。 */
+function HowTo({ solve: { say, key, where } }: { solve: Solve }) {
+  return (
+    <>
+      <Line text={say} lines={4} />
+      {key ? <Two left={<Button variant="register" fullWidth label={key.label} onPress={() => go(key.href)} />} /> : null}
+      {where ? <Line text={where} /> : null}
+    </>
   );
 }
 const Two = ({ left, right }: { left: ReactNode; right?: ReactNode }) => (
@@ -116,10 +126,10 @@ function Join({ card, guest, unknown, onLogin }: { card: CourseCard; guest: bool
     </>
   );
 }
-function Line({ text }: { text: string }) {
+function Line({ text, lines = 2 }: { text: string; lines?: number }) {
   const { c } = useTheme();
   return (
-    <Text variant="caption" center lines={2} style={{ color: c.textOnAccent }}>
+    <Text variant="caption" center lines={lines} style={{ color: c.textOnAccent }}>
       {text}
     </Text>
   );

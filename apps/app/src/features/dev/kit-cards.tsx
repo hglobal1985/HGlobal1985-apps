@@ -2,10 +2,14 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, CardGrid, CompactRow, CourseCard, EmptyState, ErrorLine, Fold, IconButton, Img, Lightbox, List, ListRow, LoadingRow, LoginPrompt, MaterialRow, PersonName, PersonRow, ProgressBar, ProgressRing, QrCode, Section, SkeletonRows, Text, UpgradingView } from "@kit/ui";
+import { Avatar, Button, Card, CardGrid, CompactRow, CourseCard, EmptyState, ErrorLine, Fold, IconButton, Img, Lightbox, List, ListRow, FaceRing, FoldCard, LoadingRow, LoginPrompt, MaterialRow, PersonName, PersonRow, ProgressBar, ProgressRing, QrCode, Section, SkeletonRows, Text, UpgradingView } from "@kit/ui";
 import { COVER, PEOPLE, TALL } from "./demo.ts";
+import { fileIcon } from "@shared/file-icon.ts";
+import { fileKind } from "@shared/links.ts";
 import { SITES } from "@shared/sites.ts";
 
+const FACES = PEOPLE.slice(0, 2).map((p) => ({ name: p.name, src: COVER }));
+const FILES = ["ppt", "pdf"].map((t) => ({ icon: fileIcon(t), label: fileKind(t).label }));
 const ROWS = Array.from({ length: 300 }, (_, i) => ({ id: i, title: `第 ${i + 1} 筆` }));
 
 export default function Cards() {
@@ -36,6 +40,7 @@ export default function Cards() {
           <MaterialRow no={2} title="現在這一堂" sub="12:05・看到 4:10" progress={0.35} now href="/013/2" action={more} />
           <MaterialRow no={3} title="聲音檔" sub="32:00" kind="sound" href="/013/3" />
           <MaterialRow no={4} title="講義" sub="PDF 2.3 MB" kind="file" href="/013/4" />
+          <MaterialRow title="兩位輪流，看完了" sub="看完了・12 分鐘" done faces={FACES} files={FILES} href="/013/5" action={more} />
           <MaterialRow no={5} title="還不能看" locked="看完上一堂就會打開" />
         </Card>
       </Section>
@@ -44,6 +49,16 @@ export default function Cards() {
           {PEOPLE.map((p) => (
             <PersonRow key={p.id} person={p} sub={p.id === "p1" ? "上台 12 次" : undefined} />
           ))}
+          <View style={row}>
+            <FaceRing people={FACES} />
+            <FaceRing people={FACES.slice(0, 1)} progress={0.6} />
+            <FaceRing people={[{ name: "王範例", src: null }]} done />
+            <FaceRing people={FACES} locked />
+            <FaceRing icon="document-text-outline" size={44} />
+          </View>
+          <FoldCard title="收合卡片" icon="people-outline" count={2} sub="點一下展開" peek={<Avatar name="林示範" src={COVER} size={32} />}>
+            <Text>展開以後看得到的東西</Text>
+          </FoldCard>
           <View style={row}>
             <Avatar name="林示範" src={null} size={64} ring={c.gold} />
             <Avatar name="王" src={COVER} size={64} />
