@@ -7,6 +7,7 @@
  *   … --set front|admin|all          看哪一批（預設 all）　--full 整頁長圖　--simple 簡單畫面　--font 1.5 字放大　--dark 深色
  *   … /home /course/c-night          只看這幾頁
  *   … "/studio/c-night?lesson=l-n1>>人"  打開以後再照順序按幾下（按鈕上的字或名稱，沒有完全一樣的就找包含它的；「長按」＝長按最後一則訊息），看面板、分頁裡面
+ *   … outsider@/course/c-hg          這一頁換一個身分看
  *   … --base https://… --who 檔.json  看雲端的站（演練站、上線後）；檔案＝{ 身分: { token } }，放在程式庫外面
  * 找得到的毛病：打不開、程式出錯、一直轉圈、東西超出畫面、字被切掉、按鈕太小或沒有名字、被底部分頁擋住、出現奇怪的字。
  */
@@ -55,8 +56,9 @@ async function roomOf(as) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function look(full, i) {
-  const [path, ...taps] = full.split(">>");
-  const as = o.as || (path.startsWith("/admin") || path.startsWith("/studio") || path.endsWith("/roster") ? "super" : "partner");
+  const [at0, ...taps] = full.split(">>");
+  const [who, path] = at0.includes("@/") ? [at0.slice(0, at0.indexOf("@/")), at0.slice(at0.indexOf("@/") + 1)] : ["", at0];
+  const as = who || o.as || (path.startsWith("/admin") || path.startsWith("/studio") || path.endsWith("/roster") ? "super" : "partner");
   const page = await (await roomOf(as)).newPage();
   const bad = [];
   page.on("pageerror", (e) => bad.push(`程式出錯：${e.message.slice(0, 160)}`));

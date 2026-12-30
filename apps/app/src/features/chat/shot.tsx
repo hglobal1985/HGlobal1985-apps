@@ -10,12 +10,13 @@ import { useLayer } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { barHeight, chatMark, shadow } from "@kit/theme/tokens.ts";
 import { flashText, IconButton, Press, Spinner, Text } from "@kit/ui";
+import { ROOT_LINE } from "@shared/routes.ts";
 import { countOf, type Shot, spanOf } from "./shot-core.ts";
 import { drawShot, type Drawn } from "./shot-paint";
 import { ShotView } from "./shot-view";
 
 /** 成品最上面那一列：大頭照（問 AI 的連紅圈和「AI」標籤）、名字、第二行。 */
-export type ShotHead = { face: ReactNode; title: string; line: string };
+export type ShotHead = { face: ReactNode; title: string };
 export type ShotProps = { part: "top" | "bottom"; head: ShotHead; keys: readonly string[]; shot: Shot; onShot: (s: Shot) => void; onClose: () => void };
 export default function ShotBars(props: ShotProps) {
   return props.part === "top" ? <Top {...props} /> : <Bottom {...props} />;
@@ -41,7 +42,7 @@ function Top({ onShot, onClose }: ShotProps) {
   );
 }
 /** 先照真的樣子排在畫面外面，截圖的時候照著它畫（shot-paint.web.ts 找 data-shot-head）。 */
-function HeadForShot({ face, title, line }: ShotHead) {
+function HeadForShot({ face, title }: ShotHead) {
   const { c, sz, sp } = useTheme();
   return (
     <View aria-hidden {...({ dataSet: { shotHead: "" } } as object)} style={{ pointerEvents: "none", position: "absolute", left: 0, right: 0, top: -10_000, minHeight: sz(barHeight) + sp(8), flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(14), paddingVertical: sp(8), backgroundColor: c.bar }}>
@@ -51,7 +52,7 @@ function HeadForShot({ face, title, line }: ShotHead) {
           {title}
         </Text>
         <Text tone="muted" fixed lines={1} style={{ fontSize: sz(13), lineHeight: sz(18) }}>
-          {line}
+          {ROOT_LINE}
         </Text>
       </View>
     </View>

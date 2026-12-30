@@ -1,7 +1,8 @@
 /** 展示：文字、按鈕、小標籤、提示。 */
 import { View } from "react-native";
+import { RequestError } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { AppMark, Button, Card, choiceSheet, confirmAsk, confirmDanger, CountPill, flashText, IconButton, LoginMark, Menu, OutlinePill, PageHeader, Pill, PillRow, Section, showFlash, Text, TopBarButton, undoBar, type ButtonVariant, type PillTone, type TextProps } from "@kit/ui";
+import { AppMark, Button, Card, choiceSheet, confirmAsk, confirmDanger, CountPill, flashFail, flashText, IconButton, LoginMark, Menu, OutlinePill, PageHeader, Pill, PillRow, Section, showFlash, Text, TopBarButton, undoBar, type ButtonVariant, type PillTone, type TextProps } from "@kit/ui";
 
 const VARIANTS: [ButtonVariant, string][] = [["primary", "主要"], ["secondary", "次要"], ["ghost", "只有字"], ["danger", "淡紅"], ["cancel", "取消"], ["dangerSolid", "刪除"], ["register", "報名"], ["alertOutline", "審核中"]];
 const TEXTS: [NonNullable<TextProps["variant"]>, string][] = [["display", "大標題 28"], ["title", "標題 20"], ["headline", "小標題 17"], ["body", "內文 16，一般說明都用這個"], ["callout", "次要說明 14"], ["caption", "小字 13"], ["tiny", "標籤 12"]];
@@ -80,6 +81,7 @@ export default function Basic() {
           <View style={row}>
             <Button size="small" variant="secondary" label="一句話" onPress={() => flashText("已複製")} />
             <Button size="small" variant="secondary" label="出錯了" onPress={() => flashText("沒有網路，請再試一次", "bad")} />
+            <Button size="small" variant="secondary" label="做不到，教他怎麼解決" onPress={() => flashFail(new RequestError("請先填好基本資料", 403, "needs_setup"))} />
             <Button size="small" variant="secondary" label="兩行說明" onPress={() => showFlash({ title: "已經幫你訂閱", body: "有新課程會通知你", icon: "notifications" })} />
             <Button size="small" variant="secondary" label="可以復原" onPress={() => undoBar("已移出清單", () => flashText("放回來了"))} />
             <Button size="small" variant="secondary" label="選一個" onPress={() => void choiceSheet({ title: "要放哪裡？", options: [{ key: "a", label: "放最前面", icon: "arrow-up" }, { key: "b", label: "放最後面", icon: "arrow-down" }] }).then((x) => x && flashText(`選了 ${x}`))} />

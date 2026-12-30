@@ -116,7 +116,7 @@ function AskRoom({ id }: { id: string }) {
     });
   const keys = [...items.map((x) => x.id), ...(going ? ["going"] : [])].flatMap((x) => [shotKey(x, "q"), shotKey(x, "a")]);
   const span = spanOf(keys, shot ?? null);
-  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined), head: { face: <AiFace face={board?.face ?? null} size={40} />, title, line: ROOT_LINE } };
+  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined), head: { face: <AiFace face={board?.face ?? null} size={40} />, title } };
   const older = () => {
     if (rest.more) rest.more();
     else if (board?.next && !deep) setDeep(true);

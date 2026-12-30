@@ -8,7 +8,6 @@ import { shadow } from "@kit/theme/tokens.ts";
 import { type Anchor, choiceSheet, confirmDanger, copyText, EmptyState, ErrorView, flashFail, flashText, Icon, lazyPart, Lightbox, Loading, Press, shareIcon, Text, TopBar, TopBarButton, usePageTitle } from "@kit/ui";
 import { chatPreview, type ChatMsg, type ChatPeer, type ChatReply, HQ_ID } from "@shared/chat.ts";
 import { kindOfFile } from "@shared/links.ts";
-import { ROOT_LINE } from "@shared/routes.ts";
 import { centerShort } from "@shared/walk/center.ts";
 import { viewFile } from "@/features/files/view.ts";
 import { Backdrop } from "./backdrop.tsx";
@@ -196,7 +195,7 @@ export function Room({ conv, sec, find: firstFind, at }: { conv: number; sec: Se
   const last = room.items.at(-1);
   const keys = useMemo(() => lines.flatMap((l) => (l.t === "msg" ? [l.key] : [])), [lines]);
   const span = spanOf(keys, shot ?? null);
-  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined), head: { face: <Face peer={info?.peer ?? NOBODY} size={40} />, title, line: from ?? ROOT_LINE } };
+  const shots = { keys, shot: shot ?? null, onShot: setShot, onClose: () => setShot(undefined), head: { face: <Face peer={info?.peer ?? NOBODY} size={40} />, title } };
 
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.back }}>
