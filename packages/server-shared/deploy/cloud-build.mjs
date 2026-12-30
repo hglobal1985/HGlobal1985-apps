@@ -54,8 +54,8 @@ export function partsOf(said) {
   if (!list) throw new Error(`看不懂 Playwright 還缺哪些系統元件：${said.slice(0, 300)}`);
   return list;
 }
-/** 把瀏覽器要用的系統元件放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
-function browserParts(env, cli) {
+/** 把瀏覽器要用的系統元件（和 more 寫的其他程式）放進自己的資料夾，回傳找得到它們的環境。機器上已經有的不會再抓。 */
+function browserParts(env, cli, more = []) {
   const at = mkdtempSync(join(tmpdir(), "parts-"));
   for (const d of ["lists/partial", "debs/partial", "root"]) mkdirSync(join(at, d), { recursive: true });
   // apt 的清單和下載的檔放自己的資料夾；Playwright 自己叫 apt 時也要看同一份，所以用設定檔。
@@ -65,18 +65,19 @@ function browserParts(env, cli) {
   go("apt-get", ["-qq", "update"], mine);
   // 有缺的時候它會回 1，不是出錯。
   const { stdout, stderr } = spawnSync(process.execPath, [cli, "install-deps", "--dry-run", "chromium"], { encoding: "utf8", env: mine });
-  const parts = partsOf(`${stdout}${stderr}`);
+  const parts = [...partsOf(`${stdout}${stderr}`), ...more];
   if (!parts.length) return env;
   go("apt-get", ["-qq", "install", "-y", "--no-install-recommends", "--download-only", ...parts], mine);
   const root = join(at, "root");
   const debs = readdirSync(join(at, "debs")).filter((f) => f.endsWith(".deb"));
   for (const f of debs) go("dpkg", ["-x", join(at, "debs", f), root], env);
-  console.log(`✓ 瀏覽器要用的系統元件 ${debs.length} 個`);
-  const libs = ["usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu"].map((d) => join(root, d));
+  console.log(`✓ 系統元件 ${debs.length} 個`);
+  // 後面三個是 ffmpeg 用的：正式安裝時系統會幫忙連過去，只解開的要自己指。
+  const libs = ["usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu", "usr/lib/x86_64-linux-gnu/blas", "usr/lib/x86_64-linux-gnu/lapack", "usr/lib/x86_64-linux-gnu/pulseaudio"].map((d) => join(root, d));
   // 中文字型也在裡面：畫面檢查要看得到真的字。
   const fonts = join(at, "fonts.conf");
   writeFileSync(fonts, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts</dir><dir>${root}/usr/share/fonts</dir><cachedir>${at}/font-cache</cachedir></fontconfig>`);
-  return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(":"), FONTCONFIG_FILE: fonts };
+  return { ...env, PATH: `${env.PATH}:${join(root, "usr/bin")}`, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(":"), FONTCONFIG_FILE: fonts };
 }
 
 /** 只問、不改：部署會用到的每一種東西，這把金鑰看不看得到。 */
@@ -146,7 +147,8 @@ async function main() {
     go("npm", ["install", "-g", "--no-audit", "--no-fund", PLAYWRIGHT], env);
     const cli = join(modules, "playwright/cli.js");
     go(process.execPath, [cli, "install", "chromium"], env);
-    env = browserParts(env, cli);
+    // 考順暢度的示範影片是當場用 ffmpeg 做的。
+    env = browserParts(env, cli, job === "smooth" ? ["ffmpeg"] : []);
     Object.assign(process.env, env); // 下面自己開瀏覽器也要找得到
     const b = await createRequire(join(modules, "x.js"))("playwright").chromium.launch();
     console.log(`✓ 瀏覽器 ${b.version()}`);
