@@ -38,14 +38,10 @@ export async function homePage(c: Ctx): Promise<HomePage> {
     tree.fruits += 1;
     if (!c.viewing) c.after(write(c.db, [didStmt(c, me!, "fruit")]), "今天的果實");
   }
-  const list = shown(g, cat.list, today).filter((x) => x.head === "courses" && g.fits(x));
-  const soon = list.filter((x) => x.starts && (x.ends ?? x.starts) >= today).sort((a, b) => a.starts!.localeCompare(b.starts!));
   return {
     today, tree, tasks, steps, grove, quote: quoteOf(quotes.list, today),
-    // 後台「開關和數字」可以打開；平常關著。
-    soon: (flagOn(flags, "homeSoon", c.viewer) ? soon : []).slice(0, 10).map((x) => courseCard(c, g, x)),
-    // 換版的那一刻還開著舊畫面的手機要有這三格，不然會壞掉；新的畫面沒有「接著看」「新上架」和分類捷徑了。
-    ...{ resume: [], fresh: [], heads: [] }, rank: rank.on,
+    // 換版的那一刻還開著舊畫面的手機要有這四格，不然會壞掉；新的畫面沒有「接著看」「新上架」「快要開始的活動」和分類捷徑了。
+    ...{ soon: [], resume: [], fresh: [], heads: [] }, rank: rank.on,
   };
 }
 /** POST /home/water：澆水簽到，一天一次；重複按不會多算。 */

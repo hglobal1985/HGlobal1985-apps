@@ -1,6 +1,6 @@
 /** 找課的每一區：左邊的名稱，右邊每一格封面。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, HEAD_PAGE, type HeadKey, inOrder, isListed, isSuper, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, HEAD_PAGE, type HeadKey, inOrder, isListed, isSuper, regionOf, twDay } from "../../shared.ts";
 import { blockRows, myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
@@ -56,6 +56,27 @@ export async function needOf(c: Ctx): Promise<Need> {
   const [g, tally, mine] = await Promise.all([c.gate(), tallyOf(c), myFollows(c)]);
   return { g, today: twDay(c.ms), tally, mine };
 }
+/** 每一個教育中心的大卡：找課那一區、教育中心整頁共用。 */
+export async function centerCards(c: Ctx, n: Need, cat: Catalog) {
+  const { g, today } = n;
+  const [book, units, shots] = await Promise.all([bookOf(c), centersList(c), blockRows(c)]);
+  // 活動照片：這個中心主辦的課，打得開那個區塊的人才看得到（和相簿同一個判斷）。
+  const shotsOf = (l: readonly Course[]) => {
+    const ids = new Set(l.map((x) => x.id));
+    return shots.filter((p) => {
+      const k = cat.blocks.get(p.target_id);
+      return !!k && ids.has(k.course.id) && isListed(k.course) && g.block(k).open;
+    });
+  };
+  return units.map((u) => {
+    const x = centerCard(book, cat, g, u);
+    const l = shown(g, coursesOf(cat, u), today);
+    // 還沒放封面照片的中心：用最近一門課的封面。
+    const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
+    const tile = { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
+    return { tile, pics: albumPics(book.covers[u.id] ?? [], shotsOf(coursesOf(cat, u))), mine: u.id === c.viewer?.center?.id, region: regionOf(book.info[u.id]?.address ?? "", x.name) };
+  });
+}
 /** 找課的每一區，照設定的順序：有沒有登入、什麼身分，看到的都一樣（杜杜龍 2026-12-27），打不打得開到最後一層才看；相簿要後台打開才有。 */
 export async function headsOf(c: Ctx): Promise<FindHead[]> {
   const [cat, n, set] = await Promise.all([c.catalog(), needOf(c), c.settings("heads")]);
@@ -85,23 +106,7 @@ export async function headsOf(c: Ctx): Promise<FindHead[]> {
         return mine.length || tiles.length ? { count: count(mine), tiles } : null;
       }
       case "centers": {
-        const [book, units, shots] = await Promise.all([bookOf(c), centersList(c), blockRows(c)]);
-        // 活動照片：這個中心主辦的課，打得開那個區塊的人才看得到（和相簿同一個判斷）。
-        const shotsOf = (l: readonly Course[]) => {
-          const ids = new Set(l.map((x) => x.id));
-          return shots.filter((p) => {
-            const k = cat.blocks.get(p.target_id);
-            return !!k && ids.has(k.course.id) && isListed(k.course) && g.block(k).open;
-          });
-        };
-        const cards = units.map((u) => {
-          const x = centerCard(book, cat, g, u);
-          const l = shown(g, coursesOf(cat, u), today);
-          // 還沒放封面照片的中心：用最近一門課的封面。
-          const pic = x.covers[0] ?? lately(l).map((k) => courseCover(k)).find((p) => p) ?? null;
-          const tile = { kind: "center", id: x.id, path: x.path, title: x.name, pic, logo: false, tint: "", courses: l.length, ...stuff(l), on: nearest(l, today), ...num(n, `center:${x.id}`) } satisfies BigTile;
-          return { tile, pics: albumPics(book.covers[u.id] ?? [], shotsOf(coursesOf(cat, u))), mine: u.id === c.viewer?.center?.id };
-        });
+        const cards = await centerCards(c, n, cat);
         return { count: cards.reduce((s, x) => s + x.tile.lessons, 0), tiles: cards.map((x) => centerMenu(x.tile, x.pics, x.mine)) };
       }
       case "people": return { count: null, tiles: await peopleMenu(c, n.mine) };

@@ -4,10 +4,36 @@ import { ScrollView, View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Press, Text } from "@kit/ui";
+import { followsSeries, RULE_FIELDS, ruleWhy, type SeriesRules, withRules } from "@shared/inherit.ts";
 import type { StudioOptions } from "@shared/studio-api.ts";
+import type { CourseFields } from "@shared/studio.ts";
+import { UNSORTED } from "@shared/where.ts";
+import { useDesk, useDoc } from "./desk.ts";
 
 /** 系列、品牌、分類、地點、中心、獎銜、上台的人：一次拿齊，整個編輯畫面共用。 */
 export const useOptions = (): StudioOptions | undefined => useApi<StudioOptions>("/studio/options", { fresh: 300 }).data;
+
+/** 這張卡放在哪個系列、有沒有跟著它（inherit.ts）。「未分類」、還沒建立的系列沒有東西可以繼承＝null。 */
+export function useFollow(): { name: string; rules: SeriesRules; on: boolean } | null {
+  const id = useDoc((d) => d.course.series);
+  const inherit = useDoc((d) => d.course.inherit);
+  const s = useOptions()?.series.find((x) => x.id === id);
+  return s && s.name !== UNSORTED ? { name: s.title || s.name, rules: s.rules, on: followsSeries(inherit, s) } : null;
+}
+/** 課程設定現在算數的樣子：跟著系列的那幾項已經換成系列的。只拿來顯示；改的是自己那一份。 */
+export function useCourse(): CourseFields {
+  const own = useDoc((d) => d.course);
+  const f = useFollow();
+  return withRules(own, f?.on ? f.rules : null);
+}
+/** 一個欄位的錯誤、不能改的原因。 */
+export function useField(k: keyof CourseFields): { why?: string | undefined; error?: string | undefined } {
+  const desk = useDesk();
+  desk.course.use();
+  const f = useFollow();
+  const error = desk.problems.use((l) => l.find((p) => p.path === `c.${k}`)?.text);
+  return { why: f?.on && RULE_FIELDS.has(k) && Object.hasOwn(f.rules, k) ? ruleWhy(f.name) : desk.whyCourse(k), error };
+}
 
 export type Tab = { key: string; label: string; /** 這一頁有填錯的地方。 */ bad?: boolean };
 /** 底線式分頁：放得下就平分，放不下可以左右滑。 */

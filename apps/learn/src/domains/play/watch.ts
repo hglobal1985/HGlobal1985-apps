@@ -69,7 +69,8 @@ function next(c: Ctx, x: Item, had: Had | undefined, donePct: number): Next {
   const room = Math.ceil((((c.ms - since) / 1000) * FASTEST + SLACK) / (long / 100)) + 1;
   const cells = addCells(had?.cells ?? "", String(x.sent.cells ?? ""), Math.max(0, room));
   const pct = countCells(cells);
-  const done = !!had?.done || pct >= donePct;
+  // 不算進度的（標示「完整版」）：只記看到哪裡，不會變成「看完」。
+  const done = !!had?.done || (x.l.counts && pct >= donePct);
   return { ...x, cells, pct, seconds: Math.max(had?.seconds ?? 0, Math.round((pct * long) / 100)), done, fresh: done && !had?.done, more: pct > countCells(had?.cells ?? ""), pos: Math.round(num(x.sent.pos, 0, LONGEST * 3) * 10) / 10 };
 }
 

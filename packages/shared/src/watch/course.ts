@@ -129,7 +129,3 @@ export function longText(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 180 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}`;
 }
-/** 教材列下面的小字：看完了・90 分鐘／170 分鐘。看到一半的不寫第幾成（大頭照的外框看得出來）。 */
-export function seenText(x: Pick<PageLesson, "my" | "seconds">): string {
-  return [x.my?.done ? "看完了" : "", longText(x.seconds)].filter(Boolean).join("・");
-}

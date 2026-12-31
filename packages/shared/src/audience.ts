@@ -19,6 +19,8 @@ export type BookCourse = {
   /** 標籤：brand:編號、cat:名稱、series:編號、kw:詞。 */
   tags: string[];
   scope: ViewScope;
+  /** 跟著系列的卡不能單獨開關。 */
+  follows?: boolean;
   /** 幾筆教材。 */
   n: number;
   pic: Pic | null;
@@ -66,7 +68,7 @@ function shapeOf(book: AudienceBook, topics: TopicDoc): Shape {
   const out: Shape = {
     inside,
     tags,
-    courses: book.courses.map((c) => ({ id: c.id, status: "published", head: c.head, series: c.series, brands: c.brands, topics: topicsOf(topics, c.tags), scope: c.scope, minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false })),
+    courses: book.courses.map((c) => ({ id: c.id, status: "published", head: c.head, series: c.series, brands: c.brands, topics: topicsOf(topics, c.tags), scope: c.scope, follows: !!c.follows, minLevel: 0, minRankName: null, presidentOk: false, needsEnroll: false, paid: false })),
     lessons: book.lessons.map((l, i) => ({ id: l.id, blockId: l.block, brands: l.brands, topics: topicsOf(topics, tags[i]!) })),
   };
   by.set(topics.groups, out);
@@ -201,8 +203,8 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
     for (const key of new Set([...Object.keys(a.bands), ...Object.keys(b.bands)])) if (bandOn(k, a, key) !== bandOn(k, b, key)) onOff(bandOn(k, b, key), band(key));
     for (const id of new Set([...Object.keys(a.topics), ...Object.keys(b.topics)])) if ((a.topics[id] ?? true) !== (b.topics[id] ?? true)) onOff(b.topics[id] ?? true, topicName(id));
     for (const [list, word] of [["extra", "額外可看"], ["deny", "排除"]] as const) {
-      for (const key of b[list]) if (!a[list].includes(key)) say(`${word}加上「${nameOf(book, key) || "一筆內容"}」`);
-      for (const key of a[list]) if (!b[list].includes(key)) say(`${word}拿掉「${nameOf(book, key) || "一筆內容"}」`);
+      for (const key of b[list]) if (!a[list].includes(key)) say(`${word}加上「${(key.startsWith("series:") ? band(key) : nameOf(book, key)) || "一筆內容"}」`);
+      for (const key of a[list]) if (!b[list].includes(key)) say(`${word}拿掉「${(key.startsWith("series:") ? band(key) : nameOf(book, key)) || "一筆內容"}」`);
     }
   }
   // 短影音：每一種身分看得到的課不一樣，所以用他自己的影片算支數。

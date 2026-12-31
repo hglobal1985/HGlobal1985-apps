@@ -1,6 +1,6 @@
 /**
- * 首頁：小樹、今天三件小事、快要開始的活動。資料一次拿齊，不會一塊一塊跳出來。
- * 最上面第一列是佈景主題的封面（有做的那幾款）。「新上架」和最下面的分類捷徑杜杜龍 2026-12-28 拿掉了，不要加回來。
+ * 首頁：小樹、今天三件小事。資料一次拿齊，不會一塊一塊跳出來。
+ * 最上面第一列是佈景主題的封面（有做的那幾款）。「新上架」和最下面的分類捷徑（2026-12-28）、「快要開始的活動」（2026-12-30，X-040）杜杜龍拿掉了，不要加回來。
  * 開了「簡單畫面」：封面下面多一顆大麥克風，金句、一起種樹、排行榜收起來。
  */
 import { useRef, useState } from "react";
@@ -8,9 +8,8 @@ import type { ScrollViewInstance } from "react-native";
 import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
-import { SkinPart, useSkin, warmParts, type HomeShelf, type TodayItem } from "@kit/skin";
+import { SkinPart, useSkin, warmParts, type TodayItem } from "@kit/skin";
 import { useLayout, useTheme } from "@kit/theme";
-import { CardRow, CourseTile } from "@kit/content";
 import { Card, ErrorView, flashFail, type IconName, ListRow, LoginPrompt, Screen, Skeleton } from "@kit/ui";
 import { twHour } from "@shared/time.ts";
 import type { HomePage as Page, HomeTask } from "@shared/walk/home.ts";
@@ -66,17 +65,6 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
   // 名片放在這一段的最後：一打開先看到的還是小樹和三件小事，伺服器先畫好的那一份也不會跳。
   const card = viewer ? <NameCard who={viewer} /> : null;
   const all = useTopFirst(useLayout().size === "compact");
-  const shelf = (key: string, title: string, icon: IconName, tint: string, href: string, children: HomeShelf["children"]): HomeShelf => ({ key, title, icon, tint, href, children });
-  const cards = (list: Page["soon"]) => (
-    <CardRow>
-      {list.map((x) => (
-        <CourseTile key={x.id} card={x} width={240} />
-      ))}
-    </CardRow>
-  );
-  const shelves = [
-    ...(d.soon.length ? [shelf("soon", "快要開始的活動", "ph-calendar-dots-fill", "red", "/find?head=courses", cards(d.soon))] : []),
-  ];
   return (
       <SkinPart
         part="home"
@@ -111,7 +99,7 @@ function Body({ d, guest, onWater, onTree }: { d: Page; guest: boolean; onWater:
             </>
           )
         }
-        shelves={all ? shelves : []}
+        shelves={[]}
       />
   );
 }

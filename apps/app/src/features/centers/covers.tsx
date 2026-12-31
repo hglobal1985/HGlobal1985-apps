@@ -1,6 +1,5 @@
 /**
- * 中心最上面的照片輪播：這個中心相簿裡的每一張（海報不算），每次打開 App 重新打散；點了放大（杜杜龍 2026-12-30）。
- * 中心頁和找課裡打開的那一格都用這一個。寬的螢幕一次並排兩三張，才不會把人的頭裁掉。
+ * 中心最上面的照片輪播：這個中心相簿裡的每一張（海報不算），每次打開 App 重新打散；中心頁裡點了放大，找課裡打開的那一格點了直接進中心頁（href，杜杜龍 2026-12-30）。寬的螢幕一次並排兩三張，才不會把人的頭裁掉。
  */
 import { useMemo, useState } from "react";
 import { View } from "react-native";
@@ -21,7 +20,7 @@ function mixed<T>(list: readonly T[]): T[] {
   }
   return out;
 }
-export function Covers({ d, w, ratio }: { d: CenterPage; /** 有多寬可以用。 */ w: number; /** 一張照片的寬÷高。 */ ratio: number }) {
+export function Covers({ d, w, ratio, href }: { d: CenterPage; /** 有多寬可以用。 */ w: number; /** 一張照片的寬÷高。 */ ratio: number; /** 點了去哪一頁；不給就是放大看。 */ href?: string }) {
   const [zoom, setZoom] = useState<number | null>(null);
   const shots = useMemo(() => mixed(d.reel), [d.reel]);
   const per = Math.max(1, Math.min(shots.length, w >= 1000 ? 3 : w >= 640 ? 2 : 1));
@@ -41,7 +40,7 @@ export function Covers({ d, w, ratio }: { d: CenterPage; /** 有多寬可以用�
               // 最後一頁不夠排滿的，接著從第一張補。
               const i = (page * per + k) % shots.length;
               return (
-                <Press key={k} squeeze="none" label="放大看" onPress={() => setZoom(i)} style={{ flex: 1 }}>
+                <Press key={k} squeeze="none" label={href ? `打開「${d.name}」` : "放大看"} href={href} onPress={href ? undefined : () => setZoom(i)} style={{ flex: 1 }}>
                   <Img {...fromPic(shots[i]!.pic)} w={Math.round(w / per)} fill eager={page === 0} />
                 </Press>
               );

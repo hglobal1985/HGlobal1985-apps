@@ -1,19 +1,21 @@
 /** 分享人：打字馬上找（上台過的排前面，名冊上的會員也找得到），獎銜、傳統職業自動帶；不是會員的直接打名字。 */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { useApi } from "@kit/data";
+import { refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, BottomSheet, Field, Fold, Icon, lazyPart, Menu, Press, Select, SheetRow, SheetScroll, SortList, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { Avatar, BottomSheet, confirmAsk, Field, Fold, Icon, lazyPart, Menu, Press, Select, SheetRow, SheetScroll, SortList, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { PersonPick } from "@shared/studio-api.ts";
 import { LIMITS, type PersonDoc } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
 import { useDesk, useDoc } from "./desk.ts";
+import { Jobs } from "./jobs.tsx";
+import { higher, useMemberSync } from "./member-sync.ts";
 import { Group, Hint, useOptions } from "./parts.tsx";
 
 /** 一個人的照片（全站同一份，管理的畫面在 features/people）。 */
 const PersonPhotos = lazyPart(() => import("../people/photos"));
 const MAX_SHOW = 40;
-const docOf = ({ pic: _p, center: _c, count: _n, linked: _l, ...p }: PersonPick): PersonDoc => p;
+const docOf = ({ pic: _p, center: _c, count: _n, linked: _l, who: _w, jobs: _j, ...p }: PersonPick): PersonDoc => p;
 const keyOf = (p: Pick<PersonDoc, "id" | "name" | "member">): string => p.id || p.member || p.name;
 
 export function PeoplePicker({ had, onPick, onClose }: { had: readonly PersonDoc[]; onPick: (p: PersonDoc) => void; onClose: () => void }) {
@@ -27,6 +29,8 @@ function Finder({ had, onPick }: { had: readonly PersonDoc[]; onPick: (p: Person
   const { sp } = useTheme();
   const close = useSheetDismiss();
   const [q, setQ] = useState("");
+  // 獎銜、傳統職業要帶他現在最新的：每次打開都重新拿一次。
+  useEffect(() => void refresh("/studio/options"), []);
   const word = norm(q);
   const ranks = useOptions()?.ranks;
   const all = useOptions()?.people;
@@ -96,6 +100,7 @@ export function PeopleForm({ id }: { id: string }) {
         label={(p) => p.name}
         onChange={save}
         disabled={!!why}
+        gripTop={sz(52) + sp(12)}
         render={(p, i) => (
           <One
             p={p}
@@ -131,6 +136,19 @@ function One({ p, why, open, first, last, onOpen, onMove, onDrop, onPut }: OnePr
   const known = options?.people.find((x) => x.id && x.id === p.id);
   const member = !!(known?.linked || p.member);
   const rank = options?.ranks.find((r) => r.code === p.rank)?.name ?? "";
+  const now = options?.ranks.find((r) => r.code === known?.rank)?.name;
+  const sync = useMemberSync(known?.who ?? p.member ?? null, p.name);
+  /** 和會員資料不一樣才問（杜杜龍 2026-12-30）：比較低＝只改這一場；比較高＝問要不要一起更新會員的最高獎銜。 */
+  const pickRank = async (v: string) => {
+    const at = (code: string | undefined) => options?.ranks.findIndex((r) => r.code === code) ?? -1;
+    const [to, had] = [options?.ranks.find((r) => r.code === v)?.name ?? "", known?.linked ? known.rank : ""];
+    if (!member || !known || v === had) return onPut({ rank: v });
+    const up = !had || higher(options?.ranks ?? [], at(v), at(had));
+    if (!up) return (await confirmAsk(`目前最高獎銜是「${now}」，這場要顯示「${to}」嗎？`, "只改這一場，會員資料不變。", `顯示${to}`)) ? onPut({ rank: v }) : undefined;
+    if (!sync.can) return (await confirmAsk(`「${to}」比會員資料的「${now ?? "沒有獎銜"}」高，這場要這樣顯示嗎？`, "會員資料要由總部更新，這裡只改這一場。", `顯示${to}`)) ? onPut({ rank: v }) : undefined;
+    if (!(await confirmAsk(`「${to}」高於會員資料的「${now ?? "沒有獎銜"}」，要更新對方的最高獎銜嗎？`, `按確定，${p.name}的會員資料會一起更新。`, "更新"))) return;
+    if (await sync.save({ rank: v }, `已更新${p.name}的最高獎銜`)) onPut({ rank: v });
+  };
   return (
     <View style={{ paddingVertical: sp(6) }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -155,8 +173,8 @@ function One({ p, why, open, first, last, onOpen, onMove, onDrop, onPut }: OnePr
       </View>
       {open ? (
         <View style={{ gap: sp(12), paddingTop: sp(10), paddingBottom: sp(12), paddingRight: sp(4) }}>
-          <Select label="上台時的獎銜" value={p.rank || null} options={(options?.ranks ?? []).map((r) => ({ key: r.code, label: r.name }))} placeholder={member ? "照會員中心現在的" : "沒有獎銜"} hint={member ? "不選的話，會跟著會員中心更新" : undefined} onChange={(v) => onPut({ rank: v })} onClear={() => onPut({ rank: "" })} disabled={!!why} />
-          <Field label="上台時的傳統職業" value={p.title} onChange={(title) => onPut({ title })} max={LIMITS.personTitle} placeholder="例如：國小老師、護理師" disabled={!!why} />
+          <Select label="上台時的獎銜" value={p.rank || null} options={(options?.ranks ?? []).map((r) => ({ key: r.code, label: r.name }))} placeholder={member ? "照會員中心現在的" : "沒有獎銜"} hint={member ? `會員資料現在是「${now ?? "沒有獎銜"}」；不選的話，會跟著會員中心更新` : undefined} onChange={(v) => void pickRank(v)} onClear={() => onPut({ rank: "" })} disabled={!!why} />
+          <Jobs p={p} known={known} why={why} onPut={onPut} />
           <SwitchRow label="這位是主持人" value={p.role === "host"} onChange={(v) => onPut({ role: v ? "host" : "speaker" })} disabled={!!why} />
           <SwitchRow label="用他的照片當封面" sub="沒有影片畫面的時候（例如聲音檔）用得到" value={p.face} onChange={(face) => onPut({ face })} disabled={!!why} />
           <FacePhotos p={p} />

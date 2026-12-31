@@ -1,12 +1,12 @@
 /**
  * 課程、系列、品牌、中心、標籤、清單、食譜、檔案…每一頁名稱那一塊，和那顆訂閱鈴鐺。全站只有這一個元件，不可以在頁面裡自己另排。
- * 每一排固定一行，放不下先縮小一點再「…」（第一排的數字不可以「…」，換到下一行）；沒有的那一排不出現（杜杜龍 2026-12-29）。
+ * 每一排固定一行，放不下先縮小一點再「…」（第一排的數字一定同一列、寫完整，不可以「…」）；沒有的那一排不出現（杜杜龍 2026-12-29）。
  * 大小、字、順序、數字怎麼寫都在 @shared/title-block.ts；打開第一眼先畫的那一份在 apps/app/stage/view/real/title.ts。
  * 顏色一律用佈景的主色。
  */
 import { Fragment, type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { BELL, BELL_TUCK, bellSay, bellWord, FACT_SHRINK, numbersIn, TITLE, TITLE_SHRINK } from "@shared/title-block.ts";
+import { BELL, BELL_TUCK, bellSay, bellWord, FACT_SHRINK, factWidth, NUMBER_FONT, numbersIn, TITLE, TITLE_SHRINK } from "@shared/title-block.ts";
 import { useTheme } from "../theme/index.ts";
 import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
@@ -118,21 +118,23 @@ function Where({ from, when }: Pick<TitleBlockProps, "from" | "when">) {
     </View>
   );
 }
-/** 第一排：中間一條細線。先照寬度縮小字；再放不下就換到下一行，每一項都要看得到完整的（杜杜龍 2026-12-30）。 */
+const NUMBERS = { fontFamily: NUMBER_FONT };
+/** 第一排：中間一條細線，固定一列。照寬度縮小字，每一項都要看得到完整的（杜杜龍 2026-12-30）。 */
 function Facts({ list }: { list: readonly string[] }) {
   const { c, fs, sp } = useTheme();
   const [wide, setWide] = useState(0);
   // 左右留白和細線佔掉的不算；數字是粗體，多留一點。
   const pad = Math.min(sp(TITLE.fact), TITLE.fact);
-  const type = { fontSize: fitLine(list.join(""), wide ? (wide - (list.length - 1) * (pad * 2 + 1)) / 1.06 : null, fs(14), fs(14) * FACT_SHRINK) };
+  const room = wide - (list.length - 1) * (pad * 2 + 1);
+  const type = { fontSize: wide ? Math.max(14 * FACT_SHRINK, Math.min(fs(14), Math.floor((room / factWidth(list)) * 2) / 2)) : fs(14) };
   return (
     <View style={{ overflow: "hidden" }} onLayout={wideOf(setWide)}>
       {/* 整排往左推一格：每一行第一項左邊的細線剛好在外面，看不到。 */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 2, marginLeft: -(pad + 1) }}>
+      <View style={{ flexDirection: "row", marginLeft: -(pad + 1) }}>
         {list.map((x) => (
-          <View key={x} style={{ flexShrink: 0, maxWidth: "100%", paddingHorizontal: pad, borderLeftWidth: 1, borderLeftColor: c.border }}>
-            <Text variant="callout" tone="muted" fixed style={type}>
-              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold fixed style={type}>{t}</Text> : t))}
+          <View key={x} style={{ flexShrink: 0, paddingHorizontal: pad, borderLeftWidth: 1, borderLeftColor: c.border }}>
+            <Text variant="callout" tone="muted" fixed lines={1} style={type}>
+              {numbersIn(x).map((t, i) => (i % 2 ? <Text key={i} variant="callout" bold fixed style={[type, NUMBERS]}>{t}</Text> : t))}
             </Text>
           </View>
         ))}

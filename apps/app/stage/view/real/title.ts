@@ -3,7 +3,7 @@
  * 改了排法，兩邊要一起改（apps/app/tests/title-block.test.ts 會檢查順序）。
  */
 import { lineWidth } from "../../../../../packages/kit/src/ui/fit-line.ts";
-import { BELL, bellWord, numbersIn, TITLE } from "../../../../../packages/shared/src/title-block.ts";
+import { BELL, bellWord, factWidth, numbersIn, TITLE } from "../../../../../packages/shared/src/title-block.ts";
 import { thinDot } from "../../../../../packages/shared/src/text.ts";
 import { esc, url } from "../text.ts";
 import { type Draw, ic, p } from "./parts.ts";
@@ -24,7 +24,7 @@ type Head = {
 const wide = (text: string): string => `--n:${lineWidth(text).toFixed(1)}`;
 export function titleBlock(d: Draw, { facts, from, when, title, host, follow, side = "" }: Head): string {
   const cells = facts.map((x) => `<span>${numbersIn(x).map((t, i) => (i % 2 ? `<b>${esc(t)}</b>` : esc(t))).join("")}</span>`).join("");
-  const row1 = cells ? `<div class="fts"><div class="ft ln1 m" style="${wide(facts.join(""))};--x:${(facts.length - 1) * (TITLE.fact * 2 + 1)}px">${cells}</div></div>` : "";
+  const row1 = cells ? `<div class="fts"><div class="ft ln1 m" style="--n:${factWidth(facts).toFixed(1)};--x:${(facts.length - 1) * (TITLE.fact * 2 + 1)}px">${cells}</div></div>` : "";
   const name = from ? (from.href ? `<a class="ac hf c1" href="${esc(url(from.href))}">${esc(thinDot(from.name))}</a>` : `<span class="c1">${esc(thinDot(from.name))}</span>`) : "";
   const row2 = name || when ? `<div class="f fw ln1 m" style="${wide([from?.name, when].filter(Boolean).join("・"))}">${name}${when ? `<span class="c1">${esc(thinDot(from ? `・${when}` : when))}</span>` : ""}</div>` : "";
   const bell = `<span class="bel">${ic(d, follow ? BELL.on : BELL.off, BELL.icon)}<b>${bellWord(follow)}</b></span>`;

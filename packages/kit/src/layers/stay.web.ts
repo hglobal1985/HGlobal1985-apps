@@ -10,7 +10,7 @@ import { usePathname } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { kv, tabKv } from "../store/kv.web.ts";
 import { MARK, POS } from "./history.ts";
-import { SpotBook, type Anchor, type Spot } from "./stay-book.ts";
+import { pathOf, SpotBook, type Anchor, type Spot } from "./stay-book.ts";
 
 const KEY = "hg-resume";
 /** 以前記「主畫面 App 上次在哪一頁」的，不用了：看到就清掉。 */
@@ -112,9 +112,8 @@ let stop: (() => void) | null = null;
  * 把那一頁捲回原位。內容是一塊一塊出來的：邊等邊靠過去，最多六秒；手指一碰就停，不跟人搶。
  * wait＝等那一頁出現最多幾毫秒（剛開機要等程式下載，退回上一頁馬上就有）。
  */
-function settle(want: Spot | null, wait: number): void {
+function settle(want: Spot | null, wait: number, from = mainBox()): void {
   stop?.();
-  const from = mainBox();
   if (from) seen.add(from);
   if (!want || (!want.y && !want.at)) return;
   const begin = Date.now();
@@ -188,12 +187,40 @@ export function installStay(back: boolean): void {
     settle(book.find(pos(), href()), 1200);
   });
 }
+/** 正在看的這一頁記了什麼（捲到哪、選了什麼）：切到別的分頁以前拿一份，回來時交給 reopen。 */
+export function spotNow(): Spot {
+  note();
+  return { ...book.here(pos(), href()) };
+}
+/** 正要打開、而且要放回原樣的那一頁；from＝換頁以前看得到的那一塊。 */
+let due: { spot: Spot; from: HTMLElement | null } | null = null;
+const dueAt = (path: string): Spot | null => (due && pathOf(due.spot.href) === path ? due.spot : null);
+/** 打開一頁，照上次記的放回原樣（和按返回一樣）。after＝先等這一頁出現才打開，兩頁才各是一筆紀錄。 */
+export function reopen(spot: Spot, open: (href: string) => void, after?: string): void {
+  const begin = Date.now();
+  const tick = () => {
+    if (after && window.location.pathname !== after && Date.now() - begin < 1500) return void setTimeout(tick, 30);
+    const mine = { spot, from: mainBox() };
+    due = mine;
+    open(spot.href);
+    // 沒有真的換過去（那一頁不讓進、中途按了別的）：不要留給之後不相干的一頁。
+    setTimeout(() => due === mine && (due = null), 3000);
+  };
+  tick();
+}
 /** 換頁程式放了新的一筆（platform.web.ts 通知）。 */
 export function pushed(): void {
   // 剛退回分頁、接著換到別的分頁：上一頁還在放回原位，不可以把新的這一頁也捲下去。
   stop?.();
   note();
   book.pushed(pos() + (state()[MARK] ? 1 : 0));
+  const back = dueAt(window.location.pathname);
+  if (back) {
+    const { from } = due!;
+    due = null;
+    book.put(pos(), { ...back });
+    return settle(back, 3000, from);
+  }
   // 等新的一頁畫出來再看是哪一塊：現在就量，會逼瀏覽器多排一次版，換頁會變慢。
   requestAnimationFrame(() =>
     setTimeout(() => {
@@ -208,7 +235,7 @@ export function useStay<T>(name: string, first: T): [T, (v: T | ((old: T) => T))
   const path = usePathname();
   const [value, set] = useState<T>(() => {
     // 剛按進來的新頁，網址還沒換過去：不可以拿到上一頁記的。
-    const had = path === window.location.pathname ? book.find(pos(), href())?.stay?.[name] : undefined;
+    const had = (path === window.location.pathname ? book.find(pos(), href()) : dueAt(path))?.stay?.[name];
     return had === undefined ? first : (had as T);
   });
   const now = useRef(value);

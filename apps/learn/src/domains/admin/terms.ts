@@ -48,7 +48,7 @@ export async function termCourses(c: Ctx): Promise<{ items: TermCourse[] }> {
 
 type Old = { id: string; v: string };
 /** 原本的樣子整份記著，復原就放回去。 */
-type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; topics?: { from: string; to: string; ids: string[] }; /** 分類的短網址跟著換過去，分享出去的照樣打得開。 */ slugs?: { slug: string; moved: number }[]; /** 檔案下載的標籤跟著改名。 */ tag?: { from: string; to: string } };
+type Was = { cats: Record<"courses" | "blocks" | "brands", Old[]>; places: Old[]; templates: Old[]; /** 系列往下帶的地點。 */ rules?: Old[]; topics?: { from: string; to: string; ids: string[] }; /** 分類的短網址跟著換過去，分享出去的照樣打得開。 */ slugs?: { slug: string; moved: number }[]; /** 檔案下載的標籤跟著改名。 */ tag?: { from: string; to: string } };
 type Template = { cats?: string[]; location?: string };
 const WITH_CATS = ["courses", "blocks", "brands"] as const;
 
@@ -58,8 +58,8 @@ async function wasNow(c: Ctx, kind: TermKind, name: string): Promise<Was> {
   const templates = st(c.db, "SELECT id, template_json AS v FROM series WHERE template_json <> '{}'");
   const mine = (list: Old[]) => list.filter((r) => ((t) => (kind === "cat" ? !!t.cats?.includes(name) : t.location === name))(parse<Template>(r.v, {})));
   if (kind === "place") {
-    const [places, t] = await many<[Old, Old]>(c.db, st(c.db, "SELECT id, location AS v FROM courses WHERE location = ?", name), templates);
-    return { cats: none, places, templates: mine(t) };
+    const [places, t, rules] = await many<[Old, Old, Old]>(c.db, st(c.db, "SELECT id, location AS v FROM courses WHERE location = ?", name), templates, st(c.db, "SELECT id, rules_json AS v FROM series WHERE rules_json ->> 'location' = ?", name));
+    return { cats: none, places, templates: mine(t), rules };
   }
   const [courses, blocks, brands, t] = await many<[Old, Old, Old, Old]>(c.db, ...WITH_CATS.map((x) => st(c.db, `SELECT id, cats_json AS v FROM ${x} WHERE EXISTS (SELECT 1 FROM json_each(cats_json) WHERE value = ?)`, name)), templates);
   return { cats: { courses, blocks, brands }, places: [], templates: mine(t) };
@@ -75,12 +75,14 @@ function changed(c: Ctx, kind: TermKind, was: Was, from: string, to: string | nu
     cats: { courses: was.cats.courses.map((r) => ({ ...r, v: cats(r.v) })), blocks: was.cats.blocks.map((r) => ({ ...r, v: cats(r.v) })), brands: was.cats.brands.map((r) => ({ ...r, v: cats(r.v) })) },
     places: was.places.map((r) => ({ ...r, v: to ?? "" })),
     templates: was.templates.map((r) => ({ ...r, v: template(r.v) })),
+    rules: (was.rules ?? []).map((r) => ({ ...r, v: template(r.v) })),
   });
 }
 const put = (c: Ctx, d: Was) => [
   ...WITH_CATS.map((t) => updateAll(c.db, t, d.cats[t].map((r) => ({ id: r.id, cats_json: r.v })))),
   updateAll(c.db, "courses", d.places.map((r) => ({ id: r.id, location: r.v }))),
   updateAll(c.db, "series", d.templates.map((r) => ({ id: r.id, template_json: r.v }))),
+  updateAll(c.db, "series", (d.rules ?? []).map((r) => ({ id: r.id, rules_json: r.v }))),
 ];
 
 /** POST /admin/terms { kind, from, to }：改名；to 已經有了就是合在一起。to 是空的＝全站拿掉。 */

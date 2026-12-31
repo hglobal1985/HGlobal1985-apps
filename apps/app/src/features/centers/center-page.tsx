@@ -1,13 +1,13 @@
 /** 中心頁：照片輪播、課表、活動海報、重播、附件、相簿。總部多一個「交通方式」。
  * 往上滑只有照片會走，名稱、數字、分類一直貼在上面（杜杜龍 2026-12-30）。
- * 每一個分頁右下角都有自己的＋，新增那一頁的東西（杜杜龍 2026-12-28）。 */
+ * 上方工具列的＋新增現在這一個分頁的東西；右下角不放按鈕，不可以擋到內容（杜杜龍 2026-12-30）。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { TitleBlock } from "@kit/content";
 import { useLayout, useRoom, useTheme } from "@kit/theme";
-import { ErrorView, Fab, lazyPart, Loading, Screen, SegmentTabs, Stick } from "@kit/ui";
+import { ErrorView, lazyPart, Loading, Screen, SegmentTabs, Stick } from "@kit/ui";
 import { headFacts } from "@shared/title-block.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
@@ -47,15 +47,15 @@ export default function CenterPage({ id }: ShortProps) {
       </Screen>
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
-  const plus = (label: string, say: string, on: () => void) => <Fab label={label} say={say} onPress={on} />;
+  const plus = (label: string, onPress: () => void) => ({ label, onPress });
   const sheet = () => setAdding(now ?? null);
-  const fab =
-    now === "schedule" && d.edit ? plus("課表", "上傳或換每月課表", sheet)
-    : now === "way" && d.edit ? plus("地址停車", "新增或修改地址和停車場", sheet)
-    : now === "edm" && d.add ? plus("海報", "上傳活動海報", () => void addPhotos(url, "edm"))
-    : now === "replay" && d.replay ? plus("重播", "新增重播影片", sheet)
-    : now === "files" && d.add ? plus("附件", "新增附件", sheet)
-    : now === "album" && d.add ? plus("照片", "上傳中心的照片或短片", () => void addPhotos(url, "cover", d.clip))
+  const add =
+    now === "schedule" && d.edit ? plus("上傳或換每月課表", sheet)
+    : now === "way" && d.edit ? plus("新增或修改地址和停車場", sheet)
+    : now === "edm" && d.add ? plus("上傳活動海報", () => void addPhotos(url, "edm"))
+    : now === "replay" && d.replay ? plus("新增重播影片", sheet)
+    : now === "files" && d.add ? plus("新增附件", sheet)
+    : now === "album" && d.add ? plus("上傳中心的照片或短片", () => void addPhotos(url, "cover", d.clip))
     : undefined;
   const added = () => setAdding(null);
   // 中心頁的收藏、分享在上面的工具列（杜杜龍 2026-12-29）；別的頁照舊在名稱下面。
@@ -66,7 +66,7 @@ export default function CenterPage({ id }: ShortProps) {
     </>
   );
   return (
-    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} fab={fab} right={tools}>
+    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} add={add} right={tools}>
       <View style={large ? { borderRadius: 18, overflow: "hidden" } : { marginHorizontal: -gutter, marginTop: -sp(14) }}>
         <Covers d={d} w={large ? room : room + gutter * 2} ratio={large ? 16 / 9 : 2.4} />
       </View>

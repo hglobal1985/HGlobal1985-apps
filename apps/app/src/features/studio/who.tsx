@@ -9,37 +9,42 @@ import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, flashFail, Select, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { downloadPicks } from "@shared/gate-download.ts";
-import { type KindPick, kindSwitch, scopeNoLogin } from "@shared/gate.ts";
+import { type KindPick, kindSwitch, scopeNoLogin, type ViewScope } from "@shared/gate.ts";
 import { WATCH_KINDS, WATCH_LABEL } from "@shared/member.ts";
 import type { CourseKinds } from "@shared/studio-api.ts";
-import { useField } from "./course-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
-import { Hint, useOptions } from "./parts.tsx";
+import { Hint, useCourse, useField, useFollow, useOptions } from "./parts.tsx";
 import { stale } from "./publish.ts";
 
 const NEW = "這門課還沒發布，會先照系列的設定；發布以後就可以在這裡單獨改。";
 export function Kinds() {
   const { sp } = useTheme();
   const desk = useDesk();
+  const follow = useFollow();
+  const inherit = useDoc((d) => d.course.inherit);
+  const had = desk.course.use((x) => x.doc.course.inherit);
   return (
     <View style={{ gap: sp(8) }}>
       <Text variant="callout" bold>
         四種身分
       </Text>
-      {desk.fresh ? <Hint>{NEW}</Hint> : <KindSwitches id={desk.id} />}
+      {desk.fresh ? <Hint>{NEW}</Hint> : follow?.on ? <Hint>{`跟著系列「${follow.name}」的四種身分。要單獨改，先把上面的「繼承系列卡的設定」取消打勾；要整個系列一起改，請到系列設定。`}</Hint> : inherit !== had ? <Hint>發布以後，就可以在這裡單獨改四種身分。</Hint> : <CourseSwitches id={desk.id} />}
     </View>
   );
 }
-function KindSwitches({ id }: { id: string }) {
+function CourseSwitches({ id }: { id: string }) {
+  const { scope } = useCourse();
+  return <KindSwitches path={`/studio/courses/${id}/kinds`} scope={scope} onDone={() => stale(id)} />;
+}
+/** 四種身分的開關：一門課的、一張系列卡的是同一套，按了馬上生效。 */
+export function KindSwitches({ path, scope, onDone, series }: { path: string; scope: ViewScope; onDone?: () => unknown; /** 系列卡自己的。 */ series?: boolean }) {
   const { sp } = useTheme();
-  const path = `/studio/courses/${id}/kinds`;
   const { data, fail } = useApi<CourseKinds>(path, { fresh: 0 });
-  const scope = useDoc((d) => d.course.scope);
   const [busy, setBusy] = useState(false);
   if (!data) return fail ? <Hint>{fail.message}</Hint> : <SkeletonRows count={3} />;
   const { kinds, can } = data;
   if (!kinds) return <Hint>{NEW}</Hint>;
-  const fresh = () => (stale(id), refresh(path));
+  const fresh = () => (onDone?.(), refresh(path));
   const send = async (pick: KindPick) => {
     setBusy(true);
     try {
@@ -64,7 +69,7 @@ function KindSwitches({ id }: { id: string }) {
             <SwitchRow
               key={k}
               label={WATCH_LABEL[k]}
-              sub={mine ? `這門課自己設的（系列是「${plain ? "看得到" : "看不到"}」）` : "照系列的設定"}
+              sub={mine ? `這門課自己設的（系列是「${plain ? "看得到" : "看不到"}」）` : series ? undefined : "照系列的設定"}
               value={on && !shut}
               disabled={busy || !can}
               why={shut ? "下面的「誰可以看」要登入，改成「所有人（免登入）」就可以打開" : undefined}
@@ -79,7 +84,7 @@ function KindSwitches({ id }: { id: string }) {
         </View>
       ) : null}
       <View style={{ gap: sp(4) }}>
-        <Hint>{can ? "一開始照系列的設定。在這裡改了，就只改這一門課，馬上生效。打開「公開免登入」，其他三種會一起打開。" : "只有超級管理員可以改四種身分。"}</Hint>
+        <Hint>{can ? `${series ? "底下打勾繼承的卡全部一起改，馬上生效。" : "一開始照系列的設定。在這裡改了，就只改這一門課，馬上生效。"}打開「公開免登入」，其他三種會一起打開。` : "只有超級管理員可以改四種身分。"}</Hint>
         <Hint>身分和下面的「誰可以看」都符合，才看得到。</Hint>
       </View>
     </Card>
@@ -89,7 +94,7 @@ function KindSwitches({ id }: { id: string }) {
 const SITE = "site";
 export function Downloads() {
   const desk = useDesk();
-  const x = useDoc((d) => d.course);
+  const x = useCourse();
   const o = useOptions();
   const { why, error } = useField("download");
   const site = `照全站的設定${o ? `（${o.download}）` : ""}`;

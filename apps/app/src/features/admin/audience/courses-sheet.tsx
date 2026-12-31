@@ -32,10 +32,10 @@ export default function CoursesSheet({ onClose, ...p }: Part & { onClose: () => 
         render={({ c, i }) => (
           <ListRow
             title={c.title}
-            subtitle={tab === "no" ? whyHidden(p.book, p.doc, p.kind, i) : `${c.n} 筆教材`}
+            subtitle={c.follows ? `${c.n} 筆教材・跟著系列的設定` : tab === "no" ? whyHidden(p.book, p.doc, p.kind, i) : `${c.n} 筆教材`}
             leading={<Img src={c.pic?.src} w={96} ratio={16 / 9} radius={8} style={{ width: sz(72) }} />}
-            // 這一堂自己設定只給夥伴看的，放進「額外可看」也沒有用。
-            right={tab === "no" && p.kind !== "partner" && (c.scope === "hglobal" || c.scope === "center") ? undefined : <Button size="small" variant="ghost" label={tab === "yes" ? "不要給他看" : "給他看"} onPress={() => flip(c.id, tab === "no")} />}
+            // 跟著系列的卡在系列設定一起改；這一堂自己設定只給夥伴看的，放進「額外可看」也沒有用。
+            right={c.follows || (tab === "no" && p.kind !== "partner" && (c.scope === "hglobal" || c.scope === "center")) ? undefined : <Button size="small" variant="ghost" label={tab === "yes" ? "不要給他看" : "給他看"} onPress={() => flip(c.id, tab === "no")} />}
           />
         )}
       />

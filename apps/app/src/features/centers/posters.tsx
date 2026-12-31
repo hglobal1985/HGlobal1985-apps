@@ -86,7 +86,7 @@ function PhotoWall({ list, d, url, group, empty }: { list: readonly (Photo | Pos
     onZoom: group === "edm" ? () => did("edm_zoom") : undefined,
     empty: <EmptyState compact icon="search-outline" title={`找不到「${q.trim()}」`} body="換一個詞，或把字清掉看全部。" />,
   });
-  if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按右下角的＋上傳。" : undefined} />;
+  if (!list.length) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按上面的＋上傳。" : undefined} />;
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>

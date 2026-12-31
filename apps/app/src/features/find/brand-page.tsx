@@ -11,7 +11,8 @@ import { headFacts } from "@shared/title-block.ts";
 import { ROW_KINDS, type BrandPage as Page, type RowKind } from "@shared/walk/find.ts";
 import type { ShortProps } from "@/shell/short.tsx";
 import { AddButton } from "../lists/add.tsx";
-import { HeadActs } from "../share/head-acts.tsx";
+import { EditKey } from "../share/edit-key.tsx";
+import { ShareButton } from "../share/share-button.tsx";
 import { FollowButton } from "./follow.tsx";
 import { brandLines } from "./menu-shape.ts";
 
@@ -33,9 +34,10 @@ export default function BrandPage({ id }: ShortProps) {
       </Screen>
     );
   return (
-    <Screen title="品牌" pageTitle={d.name} up="/find" width="wide" onRefresh={reload}>
+    <Screen title="品牌" pageTitle={d.name} up="/find" width="wide" onRefresh={reload} right={<><AddButton bar what={{ kind: "brand", id: d.id }} title={d.name} /><ShareButton title={d.name} url={d.path} /></>}>
       <PageHead
         cover={<Cover pic={d.pic ?? d.logo} logo={!d.pic} title={d.name} tint="blue" w={460} ratio={ratio} eager />}
+        corner={d.edit ? <EditKey label="編輯這個品牌" href={`/admin/brands?id=${d.id}`} /> : null}
         leading={
           d.logo && d.pic ? (
             <View style={{ width: sz(64), height: sz(64), borderRadius: 14, padding: 6, backgroundColor: d.logo.logo?.color || c.surface, borderWidth: 1, borderColor: c.border }}>
@@ -46,9 +48,7 @@ export default function BrandPage({ id }: ShortProps) {
         title={brandLines(d.name)?.join("\n") ?? d.name}
         facts={headFacts({ courses: d.courses.length, materials: d.kinds.reduce((n, k) => n + k.n, 0), views: d.views, fans: d.follow.n })}
         side={<FollowButton kind="brand" id={d.id} follow={d.follow} path={url} />}
-      >
-        <HeadActs what={{ kind: "brand", id: d.id }} title={d.name} path={d.path} edit={d.edit ? `/admin/brands?id=${d.id}` : null} />
-      </PageHead>
+      />
       {d.courses.length ? (
         <Section title="課程" look="plain">
           <CardRow>

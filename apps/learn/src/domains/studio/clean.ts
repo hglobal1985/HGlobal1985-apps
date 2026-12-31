@@ -42,7 +42,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   status: (v) => oneOf(v, ["draft", "published", "archived"], "published"),
   title: (v) => line(v), about: (v) => text(v, 20_000), cats: cleanCats, brands: ids,
   // 還沒建立的新系列（new:網址/名稱）原樣留著，按下發布才建立。
-  series: (v) => ((n) => (n ? newSeries(n.name, n.slug) : code(v)))(typeof v === "string" ? readNewSeries(v) : null), seriesHidden: flag, inDepot: flag, ownFiles: flag, download: (v) => (isDownloadWho(v) ? v : ""), downloadEnrolled: flag,
+  series: (v) => ((n) => (n ? newSeries(n.name, n.slug) : code(v)))(typeof v === "string" ? readNewSeries(v) : null), seriesHidden: flag, inherit: (v) => v !== false, inDepot: flag, ownFiles: flag, download: (v) => (isDownloadWho(v) ? v : ""), downloadEnrolled: flag,
   listType: (v) => oneOf(v, ["mixed", "shorts", "theme"], "mixed"),
   hosts, guidance: (v) => line(v, 60),
   scope: (v) => oneOf(v, ["all", "members", "hglobal", "center", "link_login", "link_guest"], "all"),

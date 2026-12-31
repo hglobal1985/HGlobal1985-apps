@@ -171,19 +171,9 @@ test("人物：看得到的課裡上過台的寰宇的人；非寰宇的只有�
   assert.ok((await ask("guest")).every((p) => !p.near && !p.followed));
 });
 
-test("首頁「快要開始的活動」：平常不出現，後台打開才有；先開給自己時別人看不到", async () => {
+test("首頁「快要開始的活動」整個拿掉了：有快開始的課也不出現，後台也沒有開關", async () => {
   const w = await world();
-  const day = twDay(Date.now() + 5 * 86_400_000);
-  w.env.DB.raw.exec(`UPDATE courses SET starts_on = '${day}' WHERE status = 'published' AND head = 'courses'`);
-  assert.deepEqual((await home(w, "partner")).soon, []);
-  const put = async (homeSoon: string) => {
-    await w.as("super").put("/admin/switches", { change: { flags: { homeSoon } } });
-    // 別人那邊隔幾秒才會看有沒有新的設定，這裡不等。
-    w.env.MEMORY!.versionsAt = 0;
-  };
-  await put("me");
-  assert.ok((await home(w, "super")).soon.length > 0);
-  assert.deepEqual((await home(w, "partner")).soon, []);
-  await put("all");
-  assert.ok((await home(w, "partner")).soon.length > 0);
+  w.env.DB.raw.exec(`UPDATE courses SET starts_on = '${twDay(Date.now() + 5 * 86_400_000)}' WHERE status = 'published' AND head = 'courses'`);
+  assert.deepEqual((await w.as("partner").get("/home")).body.soon, []);
+  assert.ok(!JSON.stringify((await w.as("super").get("/admin/switches")).body).includes("homeSoon"));
 });

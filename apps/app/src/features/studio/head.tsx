@@ -13,7 +13,7 @@ import { dayText } from "@shared/time.ts";
 import { centerBelong, UNSORTED } from "@shared/where.ts";
 import { useChanges, useDesk, useDoc } from "./desk.ts";
 import { lessonDay, lessonDayText } from "./lesson-day.ts";
-import { Hint, useOptions } from "./parts.tsx";
+import { Hint, useCourse, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { CourseUrl } from "./url-live.tsx";
 
@@ -136,7 +136,7 @@ function Made({ onClose }: { onClose: () => void }) {
 export function Title() {
   const desk = useDesk();
   const { c, sz, sp } = useTheme();
-  const course = useDoc((d) => d.course);
+  const course = useCourse();
   const options = useOptions();
   const bad = desk.problems.use((l) => l.some((p) => p.path === "c.title"));
   const can = desk.course.use((x) => x.can.course);

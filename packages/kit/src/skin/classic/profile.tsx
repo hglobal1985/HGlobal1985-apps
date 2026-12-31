@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
+import { NUMBER_FONT } from "@shared/title-block.ts";
 import { useReducedMotion } from "../../theme/reduced.ts";
 import { useTheme } from "../../theme/theme.tsx";
 import { through } from "../../theme/through.ts";
@@ -156,7 +157,7 @@ function Stats({ stats }: Pick<ProfileProps, "stats">) {
       {stats.map((s, i) => (
         <Press key={s.label} onPress={s.onPress} disabled={!s.onPress} label={`${s.label} ${s.value} ${s.unit}`} style={{ flex: big ? undefined : 1, width: big ? "50%" : undefined, minWidth: 0, minHeight: 44, alignItems: "center", justifyContent: "center", borderLeftWidth: i && !big ? 1 : 0, borderColor: c.border }}>
           <Text bold lines={1}>
-            <Text variant="title" bold>
+            <Text variant="title" bold style={{ fontFamily: NUMBER_FONT }}>
               {s.value}
             </Text>
             <Text variant="caption" bold>{` ${s.unit}`}</Text>

@@ -43,6 +43,7 @@ test("全站預設在「開關和數字」改，沒有另外設的課跟著變�
 });
 test("課程設定的四種身分：超級管理員改了馬上生效、可以復原；其他能編輯的人只能看", async () => {
   const w = await world();
+  w.env.DB.raw.exec("UPDATE courses SET inherit = 0"); // 不跟著系列的才能單獨改
   const at = "/studio/courses/c-night/kinds";
   const boss = w.as("super");
   const was = (await boss.get<CourseKinds>(at)).body;

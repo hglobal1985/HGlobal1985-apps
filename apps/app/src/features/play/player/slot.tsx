@@ -15,7 +15,7 @@ import { useVisible } from "@kit/theme/visible";
 import { fromPic, Icon, IconButton, Img, Press, Text, TextCover } from "@kit/ui";
 import { useTurn } from "@kit/ui/turn.ts";
 import { needNow } from "@/shell/slots.ts";
-import { EditKey } from "../course/edit-key.tsx";
+import { EditCourse } from "../course/edit-key.tsx";
 import { Blur, useClock } from "./controls.tsx";
 import { spot } from "./look.ts";
 import { stageHeight } from "./place.ts";
@@ -69,13 +69,13 @@ export function PlayerSlot({ course, title, name, up, edit, pic, ratio, ready, o
         {lock}
         {zoom && !lock && !ready ? <Zoom {...zoom} /> : null}
         {ready && !lock ? (
-          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <EditKey href={edit} /> : null} />
+          <Ready {...ready} under={under} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <EditCourse href={edit} /> : null} />
         ) : (
           <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
             <Round>
               <IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />
             </Round>
-            {edit ? <EditKey href={edit} /> : null}
+            {edit ? <EditCourse href={edit} /> : null}
           </View>
         )}
       </View>

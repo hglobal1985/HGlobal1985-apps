@@ -29,7 +29,7 @@ export function canOf(d: Desk, id: string | null): StudioCan {
 }
 export const canOpen = (x: StudioCan): boolean => x.course || x.materials || x.mine.length > 0;
 
-/** 系列固定住的欄位：為什麼不能改、一定要是什麼。 */
+/** 系列固定的主辦、指導單位：打勾「繼承」的卡不能改、一定要是什麼（其他往下帶的設定在 inherit.ts，讀的時候才換）。 */
 export function locksOf(cat: Catalog, series: string): { why: Record<string, string>; must: Partial<CourseFields> } {
   const s = cat.series.get(series);
   const why: Record<string, string> = {};
@@ -49,7 +49,7 @@ export function locksOf(cat: Catalog, series: string): { why: Record<string, str
 export function specialsOf(d: Desk, doc: StudioDoc): string[] {
   const s = d.cat.series.get(doc.course.series);
   return courseSpecials(doc.course, {
-    series: s && { name: s.name, host: s.host?.name, guidance: s.guidanceUnit },
+    series: s && doc.course.inherit ? { name: s.name, host: s.host?.name, guidance: s.guidanceUnit } : null,
     amway: Object.values(doc.lessons).filter((l) => l.files.some((f) => f.type === "amway_learn")).length,
   });
 }
@@ -67,7 +67,7 @@ export function settle(d: Desk, cur: StudioDoc | null, next: StudioDoc): StudioD
   if (c.series && c.series !== cur?.course.series && d.cat.series.get(c.series)?.name !== UNSORTED) c.head = d.cat.series.get(c.series)?.courses.find((x) => x.status !== "archived")?.head ?? c.head;
   const unit = d.reach.all ? null : myUnit(d);
   if (!cur && unit) c.hosts = [{ unit: unit.id, name: unit.name }];
-  Object.assign(c, locksOf(d.cat, c.series).must);
+  if (c.inherit) Object.assign(c, locksOf(d.cat, c.series).must);
   c.hosts = c.hosts.map((h) => ({ unit: h.unit, name: d.units.find((u) => u.id === h.unit)?.name ?? h.name }));
   return { ...next, course: c };
 }
@@ -90,7 +90,7 @@ export function mayEdit(d: Desk, can: StudioCan, cur: StudioDoc | null, next: St
       no(now === "archived" ? "你沒有把這張卡下架封存的權限" : was === "archived" ? "還原封存的卡，只有總部、會長和音控可以做" : "你沒有改這張卡的權限");
     }
     if (!can.course) no("你可以改這一堂的教材，但不能改課程資料");
-    if (OWNER_FIELDS.has(p.field) && !can.owner && (cur || (p.field !== "series" && p.field !== "head") || (now && now !== unsortedOf(d.cat)?.id && now !== "courses"))) no(p.field === "blockPhotos" ? "「區塊可以放照片」只有超級管理員可以打開" : "系列、專區和網址只有超級管理員可以設定");
+    if (OWNER_FIELDS.has(p.field) && !can.owner && (cur || (p.field !== "series" && p.field !== "head") || (now && now !== unsortedOf(d.cat)?.id && now !== "courses"))) no(p.field === "blockPhotos" ? "「區塊可以放照片」只有超級管理員可以打開" : p.field === "inherit" ? "「繼承系列卡的設定」只有超級管理員可以改" : "系列、專區和網址只有超級管理員可以設定");
     if (p.field === "blockPhotos" && now && c.head !== "brands") no("「區塊可以放照片」只有品牌館的品牌卡可以打開");
     if (p.field === "guidance" && now === HQ_GUIDANCE && !can.all) no("指導單位「寰宇總部」只有總部可以設定");
     if (p.field === "hosts" && !can.all && !c.hosts.every((h) => h.unit === myUnit(d)?.id)) no("主辦單位只能是你自己的中心");

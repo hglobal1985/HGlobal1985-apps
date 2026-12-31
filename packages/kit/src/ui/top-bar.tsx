@@ -11,11 +11,12 @@ import { barFit, wideOf } from "../theme/bar-fit.ts";
 import { useLayout } from "../theme/layout.ts";
 import { useTheme, type Theme } from "../theme/theme.tsx";
 import { barHeight, shadow } from "../theme/tokens.ts";
-import type { IconName } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { IconButton } from "./icon-button.tsx";
 import { Press } from "./press";
 import { SoundKey } from "./sound-key.tsx";
 import { Text } from "./text.tsx";
+import { useToTop } from "./to-top.ts";
 
 export type TopBarProps = {
   title: string;
@@ -48,9 +49,10 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
   const { width } = useLayout();
   const safe = useSafeAreaInsets();
   const ink = clear ? c.textOnAccent : c.text;
+  const toTop = useToTop();
   const back = up !== false || !!onBack;
   const start = back ? sp(4) : sp(16);
-  const room = width - start - (back ? sz(48) : 0) - (leading ? roomOf(leading, t) + sp(8) : 0) - roomOf(right, t) - sz(48) - sp(6) - sp(4) * (back && leading ? 3 : 2);
+  const room = width - start - (back ? sz(48) : 0) - (leading ? roomOf(leading, t) + sp(8) : 0) - roomOf(right, t) - sz(48) - (toTop ? sz(20) : 0) - sp(6) - sp(4) * (back && leading ? 3 : 2);
   const high = sz(barHeight);
   const fit = barFit(title, subtitle ?? "", room, high, t.fit.text);
   return (
@@ -58,7 +60,8 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
       <View style={{ height: high, flexDirection: "row", alignItems: "center", gap: sp(4), paddingLeft: start, paddingRight: sp(6) }}>
         {back ? <IconButton icon="chevron-back" label="返回" size={28} color={ink} onPress={onBack ?? (() => pressBack(up || undefined))} /> : null}
         {leading ? <View style={{ marginRight: sp(8) }}>{leading}</View> : null}
-        <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
+        <Press squeeze="none" disabled={!toTop} label={toTop ? "回到最上面" : title} onPress={toTop ?? undefined} style={{ flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 2 }}>
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
           {/* 工具列的高度永遠不變：放不下就縮小，不用「…」（杜杜龍 2026-12-28）。 */}
           <Text role="heading" aria-level={1} bold fixed style={{ color: ink, fontSize: fit.size, lineHeight: fit.line }}>
             {title}
@@ -69,6 +72,8 @@ export function TopBar({ title, subtitle, up = "/home", onBack, leading, right, 
             </Text>
           ) : null}
         </View>
+          {toTop ? <Icon name="arrow-up" size={18} color={clear ? ink : c.accentText} /> : null}
+        </Press>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {right}
           <SoundKey color={ink} lit={litSound} />

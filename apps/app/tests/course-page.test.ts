@@ -38,7 +38,7 @@ test("分塊：完整版影片排最後；有分區塊的一進來全部收起�
 });
 test("教材列的小字", () => {
   assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "111 分鐘", "看到第幾成看大頭照的外框，不寫字");
-  assert.equal(noteOf(lesson("a", { my: { pct: 100, pos: null, done: true } })), "看完了・10 分鐘");
+  assert.equal(noteOf(lesson("a", { my: { pct: 100, pos: null, done: true } })), "10 分鐘");
   assert.equal(noteOf(lesson("a", { media: null, seconds: 0, files: [{ id: "f", name: "講義", kind: "file", type: "ppt", size: 12_582_912 }] })), "12.0 MB", "是哪一種檔案用圖示表示，不寫字");
 });
 test("日期：同一年的結束日不寫年份；活動資訊加上星期；還沒開始的看得出來", () => {

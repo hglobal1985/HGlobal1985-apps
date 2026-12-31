@@ -97,6 +97,50 @@ export const TallCard = memo(function TallCard({ card: x, w }: { card: ChannelCa
     </View>
   );
 });
+/** 縮圖的一格：和其他區的「全部」一樣大小、一樣的字（find/gallery.tsx）；種類寫在照片上。 */
+export const SmallCard = memo(function SmallCard({ card: x, w }: { card: ChannelCard; w: number }) {
+  const { c, sp, look } = useTheme();
+  const box = useRef<HostInstance>(null);
+  useSeen(box, x.id, false);
+  return (
+    <View ref={box} collapsable={false} style={{ flex: 1, minWidth: 0 }}>
+      <Press squeeze="row" label={`${fileKind(x.kind).label}：${x.name}`} href={filePath(x.id)} onPress={() => opened(x)} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, overflow: "hidden" }}>
+        <Pic card={x} w={w} ratio={4 / 3} tall>
+          {x.seconds > 0 && !x.lock ? <Long sec={x.seconds} at={{ right: 8, bottom: 8 }} /> : null}
+        </Pic>
+        <View style={{ padding: sp(w < 130 ? 7 : 10), gap: sp(4) }}>
+          <Text bold variant={w < 130 ? "callout" : "body"} lines={2}>
+            {x.name}
+          </Text>
+          <Text variant="caption" tone={x.lock ? "warning" : "muted"} lines={1}>
+            {x.lock || x.who.name}
+          </Text>
+        </View>
+      </Press>
+    </View>
+  );
+});
+export const SmallLine = memo(function SmallLine({ card: x }: { card: ChannelCard }) {
+  const { c, sp, sz, tint } = useTheme();
+  const box = useRef<HostInstance>(null);
+  useSeen(box, x.id, false);
+  const [icon, color] = fileIcon(x.kind);
+  return (
+    <View ref={box} collapsable={false} style={{ flex: 1, minWidth: 0 }}>
+      <Press squeeze="row" label={`${fileKind(x.kind).label}：${x.name}`} href={filePath(x.id)} onPress={() => opened(x)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sp(70), padding: sp(6), borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+        <Img src={x.image} w={sz(56)} ratio={1} radius={9} style={{ width: sz(56) }} fallback={<View style={{ width: sz(56), height: sz(56), alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}><Icon name={x.lock ? "lock-closed" : icon} size={26} color={x.lock ? c.textMuted : tint(color)} fixed /></View>} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text bold variant="callout" lines={2}>
+            {x.name}
+          </Text>
+          <Text variant="tiny" tone={x.lock ? "warning" : "muted"} lines={1}>
+            {x.lock || x.who.name}
+          </Text>
+        </View>
+      </Press>
+    </View>
+  );
+});
 /** 大卡完整顯示（直的照片兩邊是霧掉的底圖），直的小格填滿。 */
 function Pic({ card: x, w, ratio, tall, children }: { card: ChannelCard; w: number; ratio: number; tall?: boolean; children?: React.ReactNode }) {
   const { c, tint } = useTheme();

@@ -6,10 +6,7 @@ import { hoursText } from "../../../../../packages/shared/src/walk/rank.ts";
 import { GROVE_HOURS, type HomeGrove, type HomePage, type HomeStep, type HomeTree } from "../../../../../packages/shared/src/walk/home.ts";
 import { TREE_BOX, TREE_SOIL, TREE_TRUNK, treeGrow, treeParts } from "../../../../../packages/shared/src/walk/tree-shape.ts";
 import { HOME_TREES } from "../../../../../packages/skins/stage.ts";
-import type { CourseCard } from "../../../../../packages/shared/src/content.ts";
-import { courseLines, lockText, minutesText, whenTag } from "../../../../../packages/kit/src/content/say.ts";
-import type { Tint } from "../../../../../packages/kit/src/theme/tokens.ts";
-import { bar, box, cover, type Draw, ic, listRow, p, ring, tint } from "./parts.ts";
+import { bar, box, type Draw, ic, listRow, p } from "./parts.ts";
 
 /** 有自己的樹的佈景（packages/skins/stage.ts 的 HOME_TREES）多畫一棵；平常的那棵也留著，會員自己換回經典校園時看得到。 */
 const tree = (cls: string, stage: number, skin?: string): string =>
@@ -34,15 +31,6 @@ function grove(g: HomeGrove, d: Draw): string {
   const words = `${g.people ? `這個月 ${g.people} 位夥伴一起看了 ${hoursText(g.seconds)}` : "這個月還沒有人開始，看一支就會發芽"}${g.next && g.people ? `，再 ${hoursText(g.next)}就長大` : ""}${g.grown ? `。已經種成 ${g.grown} 棵` : ""}`;
   return box("cd o2 no f", `${tree("tg", g.stage, d.skin)}<div class="g" style="display:flex;flex-direction:column;gap:calc(5px*var(--sp,1))">${p("t2 c2", `${g.name}一起種的樹`)}${bar(g.next ? g.seconds / top : 1)}${p("t6 m", words)}</div>`, g.path, "flex-direction:row;gap:calc(12px*var(--sp,1))");
 }
-function shelf(d: Draw, o: { title: string; icon: string; tint: Tint; cls?: string }, list: CourseCard[]): string {
-  if (!list.length) return "";
-  const cards = list.slice(0, 5).map((x) => {
-    const { sub, meta } = courseLines(x, d.today);
-    const when = whenTag(x.starts, x.ends, d.today, d.tags);
-    return box("", `${cover({ pic: x.pic, title: x.title, tint: x.tint, w: 230, when, time: x.lessons ? String(x.lessons) : "", lock: lockText(x.gate) }, d)}<div>${p(`t3 c3${when?.over ? " m" : ""}`, x.title)}${p("t5 m c1", sub)}${p("t6 m c1", meta)}</div>`, x.path);
-  });
-  return `<div class="${o.cls ?? ""}"><div class="hd" style="${tint(o.tint)}">${ic(d, o.icon, 27)}${p("t1 c2", o.title)}<a href="/find?head=courses">${p("t5 m", "看全部", "font-weight:700")}${ic(d, "chevron-forward", 16)}</a></div><div class="cr">${cards.join("")}</div></div>`;
-}
 /** guest＝沒登入（不是「還不知道是誰」）。 */
 export function realHome(page: HomePage, d: Draw & { guest: boolean }): string {
   const extra = d.guest ? login(d) : page.steps.length ? steps(page.steps, d) : "";
@@ -50,7 +38,6 @@ export function realHome(page: HomePage, d: Draw & { guest: boolean }): string {
   const rank = page.rank ? `<div class="cd pc o2 no">${listRow(d, { icon: "ph-trophy-fill", title: "排行榜", sub: "看看這個星期誰最用功", href: "/rank" })}</div>` : "";
   const small = quote + (page.grove ? grove(page.grove, d) : "") + rank;
   const say = `<div class="cd ev"><span>${ic(d, "mic", 48)}</span><div>${p("t1", "按一下，用說的")}${p("t3", "說錯字不用改，都能找得到")}${p("t4 m", "例如「王老師」「表揚大會」「淨水器」")}</div></div>`;
-  const shelves = shelf(d, { title: "快要開始的活動", icon: "ph-calendar-dots-fill", tint: "red" }, page.soon);
   // ch＝佈景的封面（最上面第一列）：有做的那一款在自己的 stage.ts 畫，沒做的這一格不佔位子。
-  return `<div class="rl wd" data-real><div class="ch"></div>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${small}</div><div>${tasks(d, page.tasks)}</div></div>${shelves}</div>`;
+  return `<div class="rl wd" data-real><div class="ch"></div>${say}${extra}<div class="two"><div>${page.tree ? treeCard(page.tree, d) : ""}${small}</div><div>${tasks(d, page.tasks)}</div></div></div>`;
 }

@@ -4,7 +4,7 @@
 export type Anchor = [list: number, group: number, item: number, top: number];
 export type Spot = { href: string; y: number; at?: Anchor; stay?: Record<string, unknown> };
 
-const pathOf = (href: string): string => href.split("?")[0]!;
+export const pathOf = (href: string): string => href.split("?")[0]!;
 const MOST = 40;
 
 export class SpotBook {

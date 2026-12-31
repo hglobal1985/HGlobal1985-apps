@@ -21,7 +21,7 @@ export const centerSpecials = (hq: boolean): string[] =>
     : [];
 export function seriesSpecials(s: { host?: string | null; guidance?: string | null }): string[] {
   const out: string[] = [];
-  if (s.host) out.push(`整個系列固定由「${s.host}」主辦：底下每一張卡都會跟著，不能單獨改。`);
-  if (s.guidance) out.push(`整個系列固定的指導單位是「${s.guidance}」：底下每一張卡都會跟著，不能單獨改。`);
+  if (s.host) out.push(`整個系列固定由「${s.host}」主辦：底下打勾「繼承」的卡都會跟著。`);
+  if (s.guidance) out.push(`整個系列固定的指導單位是「${s.guidance}」：底下打勾「繼承」的卡都會跟著。`);
   return out;
 }

@@ -6,7 +6,7 @@ import { Button, Check, Chips, DateSelect, Field, lazyPart, SegmentTabs, Select,
 import { HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
 import { newSeries, readNewSeries, SERIES_NAME } from "@shared/new-series.ts";
 import { seriesInOrder } from "@shared/series-order.ts";
-import { type CourseFields, LIMITS } from "@shared/studio.ts";
+import { LIMITS } from "@shared/studio.ts";
 import { twDay } from "@shared/time.ts";
 import { AMWAY, centerBelong, UNSORTED } from "@shared/where.ts";
 import { Downloads, Kinds } from "./who.tsx";
@@ -16,7 +16,7 @@ import { Enroll } from "./course-enroll.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { lessonDay, lessonDayText } from "./lesson-day.ts";
 import { Many } from "./many.tsx";
-import { Hint, type Tab, useOptions } from "./parts.tsx";
+import { Hint, type Tab, useCourse, useField, useFollow, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { courseTab } from "./publish.ts";
 import { SeriesNew } from "./series-new.tsx";
@@ -40,12 +40,14 @@ export function useCourseTabs(): Tab[] {
   const bad = useDesk().problems.use((l) => l.filter((p) => p.path.startsWith("c.")).map((p) => courseTab(p.path.slice(2))).join());
   return TABS.filter((t) => (t.key === "enroll" ? !list : t.key !== "words" || !!may?.on)).map((t) => ({ ...t, bad: bad.split(",").includes(t.key) }));
 }
-/** 一個欄位的錯誤、不能改的原因。 */
-export function useField(k: keyof CourseFields): { why?: string; error?: string } {
+/** 「繼承系列卡的設定」：預設打勾（杜杜龍 2026-12-30）。放在選系列的下面、和「誰能看」最上面，是同一個開關。 */
+export function Inherit() {
   const desk = useDesk();
-  desk.course.use();
-  const error = desk.problems.use((l) => l.find((p) => p.path === `c.${k}`)?.text);
-  return { why: desk.whyCourse(k), error };
+  const f = useFollow();
+  const on = useDoc((d) => d.course.inherit);
+  if (!f) return null;
+  const why = desk.whyCourse("inherit");
+  return <Check label="繼承系列卡的設定" sub={why ?? (on ? `誰能看、獎銜、下載這些都跟著「${f.name}」；取消打勾就能單獨設定` : "現在用這張卡自己的設定；打勾就會跟著系列")} value={on} onChange={(v) => desk.field("inherit", v)} disabled={!!why} />;
 }
 
 export function CourseForm({ tab, bare }: { tab: string; /** 特殊規則、網址已經寫在旁邊那一欄了。 */ bare?: boolean }) {
@@ -76,6 +78,7 @@ function Base({ bare }: { bare?: boolean }) {
       {bare ? null : <View style={{ marginTop: -sp(12) }}><CourseUrl /></View>}
       <SegmentTabs options={[{ key: "course", label: "要報名的課程" }, { key: "list", label: "直接看的清單" }]} value={x.kind} onChange={(kind) => (title.why ? undefined : desk.field("kind", kind))} />
       <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? `${HEAD_LABEL.brands}的卡不用選系列` : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
+      <Inherit />
       <SeriesNew />
       <WhereTo />
       <Many title="分類" why={cats.why} hint={cats.error} free picked={x.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.field("cats", l.map((o) => o.key))} />
@@ -88,7 +91,7 @@ function Base({ bare }: { bare?: boolean }) {
 function Time() {
   const desk = useDesk();
   const { sp } = useTheme();
-  const x = useDoc((d) => d.course);
+  const x = useCourse();
   const places = useOptions()?.locations ?? [];
   const enrolled = desk.course.use((c) => c.enrolled);
   const [starts, ends, where] = [useField("starts"), useField("ends"), useField("location")];
@@ -106,12 +109,12 @@ function Time() {
       ) : null}
       <DateSelect label="到哪一天（超過一天才填）" value={x.ends} onChange={(v) => desk.field("ends", v)} clearable min={x.starts ?? undefined} placeholder="只有一天" hint={ends.error} disabled={!!why || !x.starts} />
       {enrolled ? <Hint>已經有 {enrolled} 個人報名：改了日期或地點，發布後會通知他們。</Hint> : null}
-      <SwitchRow label="線上" sub="用網路上課，沒有地點" value={x.online} onChange={(online) => desk.field("online", online)} disabled={!!why} />
+      <SwitchRow label="線上" sub="用網路上課，沒有地點" value={x.online} onChange={(online) => desk.field("online", online)} why={where.why} />
       {x.online ? null : (
         <>
-          <Field label="地點" value={x.location} onChange={(v) => desk.field("location", v)} max={LIMITS.location} error={where.error} disabled={!!why} clearable placeholder="例如：台北總部 5 樓" />
-          {near.length && !why ? <Chips options={near.map((p) => ({ key: p, label: p }))} value={null} onChange={(p) => desk.field("location", p)} scroll /> : null}
-          <SwitchRow label="網站上不顯示地點" value={x.noLocation} onChange={(v) => desk.field("noLocation", v)} disabled={!!why} />
+          <Field label="地點" value={x.location} onChange={(v) => desk.field("location", v)} max={LIMITS.location} error={where.error} disabled={!!where.why} clearable placeholder="例如：台北總部 5 樓" />
+          {near.length && !where.why ? <Chips options={near.map((p) => ({ key: p, label: p }))} value={null} onChange={(p) => desk.field("location", p)} scroll /> : null}
+          <SwitchRow label="網站上不顯示地點" value={x.noLocation} onChange={(v) => desk.field("noLocation", v)} disabled={!!where.why} />
         </>
       )}
     </>
@@ -128,19 +131,20 @@ const SCOPE_SUB: Record<ViewScope, string> = {
 };
 function Who() {
   const desk = useDesk();
-  const x = useDoc((d) => d.course);
+  const x = useCourse();
   const ranks = useOptions()?.ranks ?? [];
-  const [scope, rank] = [useField("scope"), useField("minRank")];
+  const [scope, rank, invite] = [useField("scope"), useField("minRank"), useField("inviteOnly")];
   const why = scope.why;
   const ranked = x.minRank !== "none";
   return (
     <>
+      <Inherit />
       <Kinds />
       <Select label="誰可以看" value={x.scope} options={(Object.keys(VIEW_SCOPE_LABEL) as ViewScope[]).map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k], sub: SCOPE_SUB[k] }))} hint={why ?? SCOPE_SUB[x.scope]} disabled={!!why} onChange={(v) => desk.field("scope", v)} />
-      <Select label="最低獎銜" value={ranked ? x.minRank : null} options={ranks.map((r) => ({ key: r.code, label: `${r.name}以上` }))} placeholder="不限" hint={rank.error} disabled={!!why} onChange={(v) => desk.field("minRank", v)} onClear={() => desk.field("minRank", "none")} />
-      {ranked ? <SwitchRow label="會長不受獎銜限制" value={x.presidentOk} onChange={(v) => desk.field("presidentOk", v)} disabled={!!why} /> : null}
+      <Select label="最低獎銜" value={ranked ? x.minRank : null} options={ranks.map((r) => ({ key: r.code, label: `${r.name}以上` }))} placeholder="不限" hint={rank.error ?? rank.why} disabled={!!rank.why} onChange={(v) => desk.field("minRank", v)} onClear={() => desk.field("minRank", "none")} />
+      {ranked ? <SwitchRow label="會長不受獎銜限制" value={x.presidentOk} onChange={(v) => desk.field("presidentOk", v)} disabled={!!rank.why} /> : null}
       {x.kind === "list" ? null : (
-        <SwitchRow label="指定邀請" sub="不看獎銜，要有邀請碼、或審核的人同意才能看" value={x.inviteOnly} onChange={(v) => desk.field("inviteOnly", v)} disabled={!!why} />
+        <SwitchRow label="指定邀請" sub="不看獎銜，要有邀請碼、或審核的人同意才能看" value={x.inviteOnly} onChange={(v) => desk.field("inviteOnly", v)} disabled={!!invite.why} />
       )}
       <Downloads />
     </>
@@ -149,7 +153,8 @@ function Who() {
 
 function Look() {
   const desk = useDesk();
-  const x = useDoc((d) => d.course);
+  const x = useCourse();
+  const days = useField("showDates");
   const series = useOptions()?.series.find((s) => s.id === x.series)?.pic ?? null;
   const { why } = useField("cover");
   const { why: notMe } = useField("blockPhotos");
@@ -158,7 +163,7 @@ function Look() {
     <>
       <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
       <View>
-        <Check label="教材顯示日期" sub="每一筆寫是哪一天的" value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!why} />
+        <Check label="教材顯示日期" sub={days.why ?? "每一筆寫是哪一天的"} value={x.showDates} onChange={(v) => desk.field("showDates", v)} disabled={!!(days.why ?? why)} />
         <Check label="區塊可以放照片" sub={noPhotos ?? "打開並發布以後，每個區塊都能放活動照片和短片"} value={x.blockPhotos} onChange={(v) => desk.field("blockPhotos", v)} disabled={!!noPhotos} />
       </View>
     </>

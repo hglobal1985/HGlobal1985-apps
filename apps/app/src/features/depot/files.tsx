@@ -5,16 +5,17 @@ import { useMore, withQuery } from "@kit/data";
 import { useLayer, useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, HoldBar, IconButton, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, HoldBar, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
 import { DEPOT_SORTS, DEPOT_TYPES, type DepotFile, type DepotFiles, type DepotSort, type DepotType } from "@shared/depot.ts";
 import type { LockerFolder } from "@shared/locker.ts";
 import { pathOf } from "../admin/files/part.ts";
 import { dropFiles } from "./acts.ts";
 import { FileCard, FileLine } from "./cards.tsx";
+import { LookBar } from "../find/gallery.tsx";
+import { type Look, rowColumns, useLook, useZoom } from "../find/look-pick.ts";
 import { deskWhy, MANY } from "./core.ts";
 import { useDesk, type What } from "./file-sheet.tsx";
 
-const LOOK = "depot:look";
 const SORT = "depot:sort";
 const firstSort = (): DepotSort => DEPOT_SORTS.find((s) => s.key === kv.get(SORT))?.key ?? "new";
 const SHARE_MAX = 20;
@@ -28,7 +29,9 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
   const [type, setType] = useStay<DepotType>("type", born);
   const [sort, setSortNow] = useState(firstSort);
   const [sorted, setSorted] = useState(false);
-  const [list, setList] = useState(() => kv.get(LOOK) === "list");
+  const [look, setLook] = useLook<Look>("files", "grid");
+  const list = look === "rows";
+  const zoom = useZoom("files", room, sp(178));
   const [picked, setPicked] = useState<ReadonlyMap<string, DepotFile> | null>(null);
   const stop = useCallback(() => setPicked(null), []);
   useLayer(!!picked, stop);
@@ -58,12 +61,8 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
     setSortNow(s);
     setSorted(true);
   };
-  const flip = () => {
-    kv.set(LOOK, list ? "grid" : "list");
-    setList(!list);
-  };
   const types = DEPOT_TYPES.filter((t) => t.key === type || (first?.types[t.key] ?? 0) > 0);
-  const per = list ? (room >= 1000 ? 2 : 1) : Math.max(2, Math.min(6, Math.round(room / 215)));
+  const per = list ? rowColumns(room) : zoom.per;
   const gap = list ? 14 : room < 600 ? 10 : 14;
   const w = Math.floor((room - gap * (per - 1)) / per);
   const chosen = picked ? [...picked.values()] : [];
@@ -81,12 +80,12 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
       </Text>
       {edit ? <Button size="small" variant="ghost" label="選取" onPress={() => setPicked(new Map())} /> : null}
       <Menu icon="swap-vertical" label="排序" items={DEPOT_SORTS.map((s) => ({ label: s.label, icon: s.key === sort ? "checkmark" : undefined, onPress: () => setSort(s.key) }))} />
-      <IconButton icon={list ? "grid-outline" : "list-outline"} label={list ? "改成圖片" : "改成清單"} onPress={flip} />
     </View>
   );
   const body = (
     <View style={{ gap: sp(10) }}>
       {types.length > 2 ? <Chips scroll value={type} onChange={setType} options={types.map((t) => ({ key: t.key, label: t.label, count: first?.types[t.key] ?? 0 }))} /> : null}
+      <LookBar look={look} setLook={setLook} zoom={zoom} />
       {first ? bar : null}
       {loading ? (
         <SkeletonRows count={5} picture />
@@ -98,7 +97,7 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
           items={items}
           keyOf={(f) => f.id}
           columns={per}
-          gap={list && per === 1 ? 0 : gap}
+          gap={gap}
           rowHeight={list ? 82 : Math.round(w * 0.75) + 100}
           more={more}
           empty={empty ?? <EmptyState compact icon="folder-open-outline" title={of.q ? `找不到「${of.q}」` : "這裡還沒有檔案"} body={of.q ? "換個說法，或只打一兩個字試試看。" : undefined} />}

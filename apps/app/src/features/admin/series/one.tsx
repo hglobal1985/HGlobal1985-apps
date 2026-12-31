@@ -15,6 +15,7 @@ import { Cols } from "../setting/cols.tsx";
 import { useDraft } from "../setting/draft.ts";
 import { SaveBar } from "../setting/save-bar.tsx";
 import { Cards } from "./cards.tsx";
+import { Rules } from "./rules.tsx";
 import { HEADS, HQ, LIST, ORDERS, ROW_SAYS, URLS } from "./part.ts";
 
 const ApplySheet = lazyPart(() => import("./apply-sheet"));
@@ -82,9 +83,9 @@ function Look({ id, v, set, data }: Part & { id: string }) {
           options={units.map((u) => ({ key: u.id, label: u.name }))}
           onChange={(unit) => set({ host: { unit, name: units.find((u) => u.id === unit)?.name ?? "" } })}
           onClear={() => set({ host: null })}
-          hint="選了以後，裡面每一張卡（新的、舊的）都改成這個單位主辦。"
+          hint="選了以後，裡面打勾「繼承」的卡（新的、舊的）都改成這個單位主辦。"
         />
-        <SwitchRow label={`由${HQ}指導`} sub="打開以後，裡面每一張卡都加上；報名由總部審核" value={!!v.guidance} onChange={(on) => set({ guidance: on ? HQ : "" })} />
+        <SwitchRow label={`由${HQ}指導`} sub="打開以後，裡面打勾「繼承」的卡都加上；報名由總部審核" value={!!v.guidance} onChange={(on) => set({ guidance: on ? HQ : "" })} />
       </FormBlock>
       <FormBlock title="短網址">
         <Field value={v.slug} onChange={(slug) => set({ slug: slug.trim() })} max={30} placeholder="英文、數字、-，例如 U40" hint={v.slug ? "改了以後，舊的還是打得開。" : "給一個好記的名稱，分享出去的網址會變短。"} />
@@ -128,6 +129,7 @@ function Inside({ v, set, data, path }: Part & { path: string }) {
         <Field label="課名裡要去掉的字" value={v.sheetStrip} onChange={(sheetStrip) => set({ sheetStrip })} max={100} placeholder="例如：寰宇、直播回放" hint="每一列都一樣的字拿掉，清單比較好讀。好幾個用「、」分開。" />
         <SwitchRow label="出現在找課頁" sub="關掉以後，要有網址、或是搜尋才找得到" value={v.showInAll} onChange={(showInAll) => set({ showInAll })} />
       </FormBlock>
+      {data.doc.name === "未分類" ? null : <Rules rules={v.rules} set={(rules) => set({ rules })} path={path} n={data.courses.filter((x) => x.inherit).length} />}
       <Cards data={data} path={path} />
       <FormBlock title="整個系列一起做">
         <ListRow icon="ph-copy" title="照一張卡的設定，套用到其他卡" subtitle="先看會改哪些，再決定要不要套用" onPress={() => setOpen("apply")} />

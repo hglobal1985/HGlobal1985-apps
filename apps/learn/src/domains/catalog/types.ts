@@ -1,5 +1,5 @@
 /** 目錄：全站上架內容的樣子。都在記憶體裡、互相指得到（course.blocks、lesson.course…），讀它不花資料庫。不可以改它的內容。 */
-import type { CourseHead, DownloadWho, ViewScope } from "../../shared.ts";
+import type { CourseHead, DownloadWho, SeriesRules, ViewScope } from "../../shared.ts";
 
 export type Art = { edm: string | null; cover: string | null; rect: Rect | null; viewY: number; ver: number };
 export type Rect = { x: number; y: number; w: number };
@@ -21,6 +21,8 @@ export type Series = {
   host: { unit: string | null; name: string } | null;
   art: Art;
   slug: string | null;
+  /** 往下帶給「繼承」的卡的設定。 */
+  rules: SeriesRules;
   courses: Course[];
 };
 export type Host = { unit: string | null; name: string };
@@ -36,6 +38,8 @@ export type Course = {
   series: Series | null;
   /** 系列頁上單獨藏起這一張。 */
   seriesHidden: boolean;
+  /** 跟著系列的設定（勾了繼承，而且不是「未分類」）：下面的範圍、獎銜、下載、地點已經換成系列的。 */
+  follows: boolean;
   /** 裡面的檔案和文件連結也列在「課程檔案下載」。 */
   inDepot: boolean;
   listType: string;
@@ -138,6 +142,8 @@ export type Lesson = {
   on: string | null;
   isFull: boolean;
   fullMark: boolean;
+  /** 算不算學習進度：標示「完整版」的不算（內容和同一門課的其他幾堂重複）。 */
+  counts: boolean;
   isLead: boolean;
   isTopic: boolean;
   isSummary: boolean;
