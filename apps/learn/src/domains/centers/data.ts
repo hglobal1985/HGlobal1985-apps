@@ -1,9 +1,10 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm } from "../../shared.ts";
+import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type PhotoScope, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
-import { PHOTOS, type PhotoRow, photoOf } from "../albums/photos.ts";
+import { PHOTOS, type PhotoRow, photoOf, sortPhotos } from "../albums/photos.ts";
+import { newestFirst } from "../albums/order.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import { centerPath, pubUrl } from "../catalog/index.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
@@ -29,28 +30,29 @@ export type CenterBook = {
 const NONE: CenterInfo = { shown: "", address: "", mapUrl: "", parking: [], listId: null };
 
 export const bookOf = (b: Base): Promise<CenterBook> =>
-  b.snapshot<CenterBook>("centers2", ["centers"], async () => {
-    const [info, lists, months, photos, texts, shapes, albums] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }, CenterAlbum & { unit_id: string }]>(
+  b.snapshot<CenterBook>("centers3", ["centers"], async () => {
+    const [info, lists, months, pics, texts, shapes, albums] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }, { id: string; unit_id: string; title: string; scope: PhotoScope; use: string }]>(
       b.db,
       st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id FROM center_info"),
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
       st(b.db, "SELECT unit_id, ym, pic_key, ver, shape, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
-      st(b.db, `${PHOTOS} WHERE p.kind = 'center' ORDER BY p.target_id, p.use, p.pos, p.created_at`),
+      st(b.db, `${PHOTOS} WHERE p.kind = 'center'`),
       st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
       st(b.db, "SELECT image, shape FROM art_shapes WHERE shape > 0"),
-      st(b.db, "SELECT id, unit_id, title, scope FROM center_albums ORDER BY unit_id, pos, created_at"),
+      st(b.db, "SELECT id, unit_id, title, scope, use FROM center_albums ORDER BY unit_id, pos, created_at"),
     );
     const group = <T, R>(list: T[], key: (x: T) => string, to: (x: T) => R): Record<string, R[]> => {
       const out: Record<string, R[]> = {};
       for (const x of list) (out[key(x)] ??= []).push(to(x));
       return out;
     };
+    const photos = sortPhotos(pics);
     return {
       info: Object.fromEntries(info.map((r) => [r.unit_id!, { shown: r.shown_name!, address: r.address!, mapUrl: r.map_url!, parking: cleanParking(parse(r.parking_json, [])), listId: r.parking_list_id ?? null }])),
       lists: lists.map((r) => ({ id: r.id!, name: r.name!, spots: cleanParking(parse(r.spots_json, [])) })),
       months: group(months, (r) => r.unit_id, (r) => ({ ym: r.ym, key: r.pic_key, ver: r.ver, shape: r.shape, at: r.at, by: r.by_id })),
       shots: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
-      albums: group(albums, (r) => r.unit_id, ({ unit_id: _, ...r }) => r),
+      albums: group(albums, (r) => r.unit_id, ({ unit_id: _, use, ...r }): CenterAlbum => ({ ...r, ...(use === "edm" ? { use } : {}) })),
       covers: group(photos.filter((p) => p.use === "cover" && p.scope === "all"), (r) => r.target_id, (r) => r),
       posters: group(photos.filter((p) => p.use === "edm"), (r) => r.target_id, (r) => r),
       texts: Object.fromEntries(texts.map((r) => [r.image, r.text])),
@@ -75,7 +77,7 @@ export const isReplay = (l: Lesson): boolean => !!l.media || l.minutes > 0;
  * 中心自己傳的海報沒有綁課程：同一天、這個中心主辦的重播裡，課名、區塊名或分享人有寫在海報上，才算是這一場。
  * 只看日期會配錯（同一天常有別的活動），所以兩個都要對上。
  */
-function replayByWords(p: Poster, sameDay: ReadonlyMap<string, Lesson[]>): Poster["replay"] {
+function replayByWords(p: Pick<Poster, "on" | "text">, sameDay: ReadonlyMap<string, Lesson[]>): Poster["replay"] {
   const list = p.on ? sameDay.get(p.on) : undefined;
   if (!list) return null;
   const text = norm(p.text).replace(/\s+/g, "");
@@ -87,16 +89,20 @@ function replayByWords(p: Poster, sameDay: ReadonlyMap<string, Lesson[]>): Poste
   return hit ? { path: hit.course.path, title: hit.course.title } : null;
 }
 
-/** 活動海報：自己上傳還沒有日期的放最前面（剛傳的在前），接著是沒有日期的課程海報，最後照活動日期新到舊。已經有重播的另外標出來。 */
-export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit, today = ""): Poster[] {
+/**
+ * 活動海報：自己傳的（own＝他看得到的那幾張）和這個中心主辦的課的海報，照日期新到舊；自己拖過順序的那一本照拖的。已經有重播的另外標出來。
+ * 配重播看圖上寫的活動日期，不看拍攝、上傳那一天。
+ */
+export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit, today: string, rows: readonly PhotoRow[]): Poster[] {
   const hosted = g.visible(coursesOf(cat, u));
   // 看得到的重播（還沒到那一天的不算，預告片不是重播）。
   const replays = new Map(hosted.map((x) => [x.id, x.lessons.filter((l) => isReplay(l) && dayOf(l) <= today && g.lesson(l).see)]));
   const sameDay = new Map<string, Lesson[]>();
   for (const l of [...replays.values()].flat()) sameDay.set(dayOf(l), [...(sameDay.get(dayOf(l)) ?? []), l]);
-  const own: Poster[] = (book.posters[u.id] ?? []).map((r) => {
+  const hand = new Map(rows.map((r) => [r.id, r.by_hand ? r.pos : null]));
+  const own: Poster[] = rows.map((r) => {
     const p: Poster = { ...photoOf(r), course: null };
-    const replay = replayByWords(p, sameDay);
+    const replay = replayByWords({ on: r.day ?? r.happened_on, text: r.text ?? "" }, sameDay);
     return replay ? { ...p, replay } : p;
   });
   const theirs: Poster[] = hosted
@@ -105,14 +111,18 @@ export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit
       id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path },
       ...(replays.get(x.id)?.length ? { replay: { path: x.path, title: x.title } } : {}),
     }));
-  const rank = (p: Poster) => (p.on ? 2 : p.course ? 1 : 0);
-  return [...own, ...theirs].sort((a, b) => rank(a) - rank(b) || (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
+  return newestFirst([...own, ...theirs], { day: (p) => p.on ?? twDay(Date.parse(p.at) || 0), at: (p) => p.at, place: (p) => (p.course ? "course" : `/${p.album ?? ""}`), hand: (p) => hand.get(p.id) ?? null });
 }
+
+/** 大家都看得到的海報（短影音的活動卡用）。 */
+export const openPosters = (book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): Poster[] => postersOf(book, cat, g, u, "", (book.posters[u.id] ?? []).filter((p) => p.scope === "all"));
+/** 真的是活動那一天的日期；只知道拍攝、上傳那一天的不算。 */
+export const eventOn = (p: Poster): string | null => (p.course || p.dayBy === "set" || p.dayBy === "read" ? p.on : null);
 
 /** 在用的中心（總部也在），照會員中心的順序。 */
 export const centersList = async (b: Base): Promise<Unit[]> => (await unitsList(b)).filter((u) => u.active && (u.kind === "center" || u.kind === "hq")).sort((a, b) => a.pos - b.pos);
 export function centerCard(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): CenterCard {
   const list = g.visible(coursesOf(cat, u));
-  const posters = (book.posters[u.id]?.length ?? 0) + list.filter((x) => x.art.edm && isListed(x)).length;
+  const posters = (book.posters[u.id] ?? []).filter((p) => p.scope === "all").length + list.filter((x) => x.art.edm && isListed(x)).length;
   return { id: u.id, name: nameOf(book, u), path: centerPath(cat, u.id), covers: coverPics(book, u.id), n: { schedules: book.months[u.id]?.length ?? 0, posters, lessons: list.reduce((n, x) => n + x.learn.length, 0) }, hq: u.kind === "hq" };
 }

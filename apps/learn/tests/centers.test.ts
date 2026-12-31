@@ -115,15 +115,16 @@ test("課表：會長、音控、總部可以上傳；新月份等一分鐘通�
   assert.equal((await w.as("president").get("/admin/schedules")).status, 403);
 });
 
-test("海報：沒有日期的剛傳的在前，課程海報日期照課程；可以改日期、刪除、復原", async () => {
+test("海報：最新的在前，找不到日期的照上傳那天，課程海報日期照課程；可以改日期、刪除、復原", async () => {
   const w = await world();
   w.env.DB.raw.exec("UPDATE courses SET edm_key = 'edm/c/x.jpg' WHERE id = 'c-class'; UPDATE versions SET n = n + 1");
   w.env.MEMORY!.versionsAt = 0;
+  const today = twDay(Date.now());
   const a = await send(w, "president", "POST", "/centers/u1/photos/edm?on=2027-03-01", png(1));
   const b = await send(w, "president", "POST", "/centers/u1/photos/edm", png(2));
-  assert.deepEqual([a.status, a.body.photo.on, b.body.photo.on], [200, "2027-03-01", null]);
-  assert.deepEqual((await page(w, "president")).posters.map((p) => [p.id, p.on]), [[b.body.photo.id, null], [a.body.photo.id, "2027-03-01"], ["c-c-class-edm", "2027-01-10"]]);
-  assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-31", text: "春季說明會" })).body.photo.on, null, "沒有這一天就不收");
+  assert.deepEqual([a.status, a.body.photo.on, b.body.photo.on], [200, "2027-03-01", today]);
+  assert.deepEqual((await page(w, "president")).posters.map((p) => [p.id, p.on]), [[a.body.photo.id, "2027-03-01"], ["c-c-class-edm", "2027-01-10"], [b.body.photo.id, today]]);
+  assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-31", text: "春季說明會" })).body.photo.on, today, "沒有這一天就不收");
   assert.equal((await w.as("president").put(`/centers/u1/photos/${b.body.photo.id}`, { on: "2027-04-30" })).body.photo.on, "2027-04-30");
   assert.equal((await page(w, "president")).posters[0]!.text, "春季說明會");
   assert.equal((await w.as("sound").put(`/centers/u2/photos/${b.body.photo.id}`, { on: null })).status, 403);
@@ -287,4 +288,45 @@ test("相簿：開一本、傳進去、搬移、改名、誰看得到、一次�
   await undo(drop);
   assert.equal((await see("president")).length, 4);
   assert.equal((await w.as("sound").put("/centers/u2/photos/many", { ids: [a.id], album: "" })).status, 403);
+});
+
+test("EDM 和相簿同一套：資料夾、限管理員、自己排順序再恢復；限管理員的照片用網址也打不開", async () => {
+  const w = await world();
+  const boss = w.as("president");
+  const add = async (use: string, n: number, more = "") => (await send(w, "president", "POST", `/centers/u1/photos/${use}${more}`, png(n))).body.photo as { id: string; pic: { src: string } };
+  const [a, b, c] = [await add("edm", 1, "?on=2026-12-01"), await add("edm", 2, "?on=2026-12-02"), await add("edm", 3, "?on=2026-12-03")];
+  const ids = async (who: Parameters<typeof later>[1] = "president") => (await later(w, who)).posters.filter((p) => !p.course).map((p) => p.id);
+  assert.deepEqual(await ids(), [c.id, b.id, a.id], "最新的在前");
+  // 自己排：之後新傳的放最前面；恢復就照日期；復原又回到自己排的。
+  assert.equal((await boss.put("/centers/u1/photos/order", { ids: [a.id, c.id, b.id], use: "edm" })).status, 200);
+  assert.deepEqual(await ids("guest"), [a.id, c.id, b.id]);
+  const d = await add("edm", 4, "?on=2026-11-01");
+  assert.deepEqual(await ids(), [d.id, a.id, c.id, b.id]);
+  const back = await boss.put<{ undo: { id: string } }>("/centers/u1/photos/order", { ids: [], use: "edm" });
+  assert.deepEqual(await ids(), [c.id, b.id, a.id, d.id]);
+  await boss.post(`/undo/${back.body.undo.id}`);
+  assert.deepEqual(await ids(), [d.id, a.id, c.id, b.id]);
+  // 資料夾：選好的直接放進去；和相簿那邊可以同名，也不會搬錯邊。
+  const made = (await boss.post<{ album: { id: string; use?: string } }>("/centers/u1/albums", { title: "年會", use: "edm", ids: [a.id, b.id] })).body.album;
+  assert.equal(made.use, "edm");
+  assert.equal((await boss.post("/centers/u1/albums", { title: "年會" })).status, 200);
+  const shot = await add("cover", 5);
+  assert.equal((await boss.put("/centers/u1/photos/many", { ids: [shot.id], album: made.id })).status, 404, "相簿的照片不能搬進 EDM");
+  assert.deepEqual((await later(w, "guest")).posters.filter((p) => p.album === made.id).map((p) => p.id), [b.id, a.id], "換了地方就照日期");
+  // 限管理員：別人看不到，公開的網址打不開；管的人從另一個網址看得到；改回來原來的網址又可以用。
+  // 剛改完的第一次可能還是舊的、背後更新：等更新好再看。
+  const open = async (who: "guest" | "partner" | "president", url: string) => {
+    w.env.MEMORY!.versionsAt = 0;
+    await w.as(who).raw(url);
+    await w.drain();
+    return (await w.as(who).raw(url)).status;
+  };
+  assert.equal(await open("guest", a.pic.src), 200);
+  assert.equal((await boss.put("/centers/u1/albums/" + made.id, { scope: "staff" })).status, 200);
+  assert.deepEqual([...(await ids("partner"))].sort(), [c.id, d.id].sort());
+  const own = (await later(w, "president")).posters.find((p) => p.id === a.id)!;
+  assert.equal(own.scope, "staff");
+  assert.deepEqual([await open("guest", a.pic.src), await open("guest", own.pic.src), await open("partner", own.pic.src), await open("president", own.pic.src)], [404, 404, 404, 200]);
+  await boss.put("/centers/u1/albums/" + made.id, { scope: "all" });
+  assert.equal(await open("guest", a.pic.src), 200);
 });

@@ -1,5 +1,5 @@
 /**
- * 請 AI 看圖：海報（上面的字、活動日期、照欄位整理）、照片（上面的字、是什麼場面）。
+ * 請 AI 看圖：海報和照片都讀上面的字、活動日期、場景和行為的關鍵字；海報另外照欄位整理。
  * 排隊的圖在 albums/texts.ts；每 10 分鐘讀幾張，今天的額度用完就停，明天接著讀，不算失敗。
  */
 import type { Base } from "../../kernel/base.ts";
@@ -19,22 +19,23 @@ export async function forAi(b: Base, data: ArrayBuffer, type: string, width: num
 }
 /** 讀一張海報。整理欄位那一步沒成功也沒關係，字和日期先留下來。 */
 export async function readPoster(b: Base, image: Image, uploaded: Date): Promise<ImageRead> {
-  const { text, on } = readPosterReply(await ask(b, { job: "poster", prompt: POSTER_PROMPT, maxTokens: 1200, images: [image] }), uploaded);
-  if (!text) return { text, on };
-  return { text, on, ...((await posterFields(b, text).catch(() => null)) ?? {}) };
+  const { text, on, scene } = readPosterReply(await ask(b, { job: "poster", prompt: POSTER_PROMPT, maxTokens: 1500, images: [image] }), uploaded);
+  if (!text) return { text, on, scene };
+  return { text, on, scene, ...((await posterFields(b, text).catch(() => null)) ?? {}) };
 }
 /** 海報上的字照後台設定的欄位分好；看不懂它的回答是 null。 */
 export async function posterFields(b: Base, text: string, share = 100): Promise<ReturnType<typeof readFieldsReply>> {
   const { list } = await b.settings("posterFields");
   return readFieldsReply(await ask(b, { job: "posterFields", system: FIELDS_SYSTEM, prompt: fieldsPrompt(text, list), maxTokens: 1500, share }), list);
 }
-export const readPhoto = async (b: Base, image: Image): Promise<ImageRead> => readPhotoReply(await ask(b, { job: "photoScene", prompt: PHOTO_PROMPT, maxTokens: 800, images: [image] }));
+export const readPhoto = async (b: Base, image: Image, uploaded: Date): Promise<ImageRead> => readPhotoReply(await ask(b, { job: "photoScene", prompt: PHOTO_PROMPT, maxTokens: 900, images: [image] }), uploaded);
 
 async function readOne(b: Base, x: ImageToRead): Promise<void> {
   const obj = await readTwice(b.env, x.image);
   if (!obj) throw new Error("找不到這張圖");
   const image = await forAi(b, await obj.arrayBuffer(), obj.httpMetadata?.contentType ?? "image/jpeg", x.kind === "poster" ? 1600 : 1024);
-  await saveImageRead(b, x.image, x.kind === "poster" ? await readPoster(b, image, obj.uploaded ?? new Date(b.ms)) : await readPhoto(b, image));
+  const at = obj.uploaded ?? new Date(b.ms);
+  await saveImageRead(b, x.image, await (x.kind === "poster" ? readPoster : readPhoto)(b, image, at));
 }
 export async function readImages(j: Job, max = 6): Promise<{ note: string }> {
   let n = 0;

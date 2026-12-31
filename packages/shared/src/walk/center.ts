@@ -74,7 +74,7 @@ export function cleanCenterTabs(v: unknown): { list: CenterTab[] } {
 export type Photo = {
   id: string;
   pic: Pic;
-  /** 活動日期（海報）。 */
+  /** 哪一天的（dayBy 說怎麼來的）；課程的海報是課程的日期，可能沒有。 */
   on: string | null;
   /** 圖上的字，搜尋用。 */
   text: string;
@@ -89,9 +89,14 @@ export type Photo = {
   album?: string;
   /** 誰看得到；沒有＝所有人。 */
   scope?: Exclude<PhotoScope, "all">;
+  /** 日期哪來的：自己填的、照片的拍攝時間、圖上寫的活動日期、上傳那天（前面的優先）。 */
+  dayBy?: PhotoDayBy;
+  /** 管理員自己拖過順序；沒有＝照日期，最新的在前。 */
+  hand?: true;
 };
-/** 中心相簿裡的一本（杜杜龍 2026-12-31）；照片編號在 Photo.album。scope＝之後放進來的照片給誰看。 */
-export type CenterAlbum = { id: string; title: string; scope: PhotoScope };
+export type PhotoDayBy = "set" | "exif" | "read" | "upload";
+/** 中心相簿裡的一本（杜杜龍 2026-12-31）；照片編號在 Photo.album。scope＝之後放進來的照片給誰看；use＝活動海報那一邊的（沒有＝相簿）。 */
+export type CenterAlbum = { id: string; title: string; scope: PhotoScope; use?: "edm" };
 export const CENTER_ALBUM_NAME = 30;
 export const CENTER_ALBUMS_MAX = 100;
 /** 後台「中心資料」的一列。 */

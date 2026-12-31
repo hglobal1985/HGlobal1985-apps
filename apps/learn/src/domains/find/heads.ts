@@ -1,6 +1,6 @@
 /** 找課的每一區：左邊的名稱，右邊每一格封面。 */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { type BigTile, type FindHead, HEAD_PAGE, type HeadKey, inOrder, isListed, isSuper, regionOf, twDay } from "../../shared.ts";
+import { type BigTile, type FindHead, HEAD_PAGE, headOn, type HeadKey, inOrder, isListed, isSuper, regionOf, twDay } from "../../shared.ts";
 import { blockRows, myFolders } from "../albums/book.ts";
 import { type Brand, type Course, type Lesson, type Catalog, type CourseGate, type Series, brandPath, courseCover, coverOf, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centerCard, centersList, coursesOf } from "../centers/data.ts";
@@ -116,7 +116,7 @@ export async function headsOf(c: Ctx): Promise<FindHead[]> {
       case "cloud": return { count: null, tiles: await cloudMenu(c) };
     }
   };
-  const on = (key: HeadKey): boolean => (key !== "albums" || set.albums) && (key !== "people" || c.knows(2));
+  const on = (key: HeadKey): boolean => headOn(set, key) && (key !== "people" || c.knows(2));
   const made = await Promise.all(set.list.filter((h) => on(h.key)).map(async (h) => ({ h, x: await make(h.key) })));
   return made.flatMap(({ h, x }) => (x ? [{ key: h.key, title: h.title, href: HEAD_PAGE[h.key], ...x, ...(h.whole ? { tiles: x.tiles.map((t) => ({ ...t, whole: true as const })) } : {}) }] : []));
 }

@@ -1,10 +1,11 @@
 /** 後台「開關和數字」：功能開關，和還沒有自己一頁的全站數字。前後端共用（畫面、檢查、修改紀錄寫的那一句）。 */
 import { downloadLabel, downloadRule } from "./gate-download.ts";
 import { FLAG_KEYS, type FlagKey, type FlagMode, type FlagSet } from "./flags.ts";
+import type { ScreenRules } from "./settings/admin.ts";
 import type { DownloadRules } from "./settings/studio.ts";
 import type { LearnRules } from "./settings/watch.ts";
 
-export type SwitchDoc = { flags: FlagSet; learn: LearnRules; downloads: DownloadRules };
+export type SwitchDoc = { flags: FlagSet; learn: LearnRules; downloads: DownloadRules; screen: ScreenRules };
 export type SwitchVer = Record<keyof SwitchDoc, number>;
 export const FLAG_MODES: { key: FlagMode; label: string }[] = [
   { key: "off", label: "關著" },
@@ -23,6 +24,10 @@ type Part = Exclude<keyof SwitchDoc, "flags">;
 export const DOWNLOAD_WHO = "檔案預設給誰下載";
 /** 有登記在這裡的才會出現在畫面上。 */
 export const NUM_ROWS: { [P in Part]: { title: string; rows: Partial<Record<keyof SwitchDoc[P], NumRow>> } } = {
+  screen: {
+    title: "畫面大小",
+    rows: { desk: { label: "電腦網頁版的字", hint: "100% 是手機的大小。按鈕和間距會跟著長大一點。只影響用滑鼠的電腦；手機、平板不變。會員在「顯示設定」自己調的，會照這個大小再加減。改完重新整理就看得到。", unit: "%", min: 100, max: 160, step: 5 } },
+  },
   learn: {
     title: "學習進度",
     rows: {

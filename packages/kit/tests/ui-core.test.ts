@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fitLine, lineWidth } from "../src/ui/fit-line.ts";
 import { test } from "node:test";
 import { columnsFor, fillRows, layoutOf } from "../src/theme/layout-core.ts";
-import { fitOf, scaled } from "../src/theme/fit.ts";
+import { DESK_TEXT, fitOf, isBig, scaled } from "../src/theme/fit.ts";
 import { fade, mix } from "../src/theme/mix.ts";
 import { addMonths, dateLabel, daysIn, monthCells, today } from "../src/ui/date-core.ts";
 import { badgeBox } from "../src/ui/badge-box.ts";
@@ -57,6 +57,12 @@ test("字體：簡單畫面最大 220%，平板比手機大", () => {
   assert.deepEqual([small.text, small.ui, small.space], [0.7, 1, 1]);
   assert.equal(fitOf({ tablet: false, simple: false, size: 0.7, follow: true, system: 1.2 }).text, 1.2);
   assert.equal(scaled(16, 1), 16);
+  // 電腦：字三成、按鈕和間距少一點；自己再放大只加一半；手機那一份一點都不變。
+  const desk = fitOf({ tablet: false, desk: DESK_TEXT / 100, simple: false, size: 1, follow: false, system: 1 });
+  assert.deepEqual(desk, { text: 1.3, ui: 1.15, space: 1.12 });
+  assert.equal(isBig(desk, false, 1.3), false);
+  assert.equal(fitOf({ tablet: false, desk: 1.3, simple: false, size: 1.5, follow: false, system: 1 }).text, 1.63);
+  assert.deepEqual(fitOf({ tablet: false, desk: 1, simple: false, size: 1, follow: false, system: 1 }), phone);
 });
 test("版面：手機一欄、平板兩欄、電腦有側欄", () => {
   assert.equal(layoutOf(390, 844, false, false).side, false);

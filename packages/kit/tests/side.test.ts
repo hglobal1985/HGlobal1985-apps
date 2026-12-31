@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { STAGE_SKINS } from "../../skins/stage.ts";
-import { navFit, TABLET } from "../src/theme/fit.ts";
+import { DESK_TEXT, fitOf, navFit, TABLET } from "../src/theme/fit.ts";
 import { SKIN_LIST } from "../../shared/src/festival.ts";
 
 test("每一款佈景：左邊那一整條選單也有自己的底色和字的顏色，伺服器先畫的也是", () => {
@@ -24,7 +24,7 @@ test("每一款佈景：左邊那一整條選單也有自己的底色和字的�
 test("主選單放大幾倍：手機照舊；平板兩側的小東西、電腦整排都要比較大", () => {
   const phone = { text: 1, ui: 1, space: 1 };
   assert.deepEqual(navFit(phone, false, false), { bar: 1, text: 1, pin: 1 });
-  const desk = navFit(phone, false, true);
+  const desk = navFit(fitOf({ tablet: false, desk: DESK_TEXT / 100, simple: false, size: 1, follow: false, system: 1 }), false, true);
   assert.ok(desk.bar >= 1.25 && desk.text >= 1.25 && desk.pin >= 1.5);
   const pad = navFit(TABLET, true, false);
   assert.deepEqual([pad.bar, pad.text], [TABLET.ui, TABLET.text]);

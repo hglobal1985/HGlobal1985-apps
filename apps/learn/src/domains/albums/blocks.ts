@@ -9,7 +9,7 @@ import type { Block } from "../catalog/index.ts";
 import { canAddPhoto, canEditCenter } from "../centers/may.ts";
 import { newKey } from "../media/keys.ts";
 import { dropImages } from "../media/store.ts";
-import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, wholePhotos } from "./photos.ts";
+import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, sortPhotos, wholePhotos } from "./photos.ts";
 
 const MAX = 200;
 const blockOf = async (c: Ctx): Promise<Block> => (await c.catalog()).blocks.get(c.params.id!) ?? notFound("這一段");
@@ -22,7 +22,7 @@ export async function blockPhotos(c: Ctx): Promise<BlockPhotos> {
   const [b, g, reach, s] = await Promise.all([blockOf(c), c.gate(), c.reach(), c.settings("album")]);
   const edit = reach.course(b.course).edit;
   if (!edit && !g.block(b, true).open) return fail(403, "locked", g.block(b, true).text || "這一段還不能看");
-  return { items: (await photosOf(c, "block", [b.id])).map(photoOf), edit, clip: { sec: s.videoSec, mb: s.videoMb } };
+  return { items: sortPhotos(await photosOf(c, "block", [b.id])).map(photoOf), edit, clip: { sec: s.videoSec, mb: s.videoMb } };
 }
 /** POST /blocks/:id/photos?info=：內容就是照片本身。 */
 export async function addBlockPhoto(c: Ctx): Promise<{ photo: Photo; undo: UndoInfo }> {

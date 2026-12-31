@@ -11,7 +11,7 @@
  *  ⑦ 舊手機少的功能先補上（patch.ts），後面的舞台和 App 才跑得動。
  */
 import { barFit } from "../../../../packages/kit/src/theme/bar-fit.ts";
-import { fitOf, isBig, navFit } from "../../../../packages/kit/src/theme/fit.ts";
+import { DESK_TEXT, fitOf, isBig, navFit } from "../../../../packages/kit/src/theme/fit.ts";
 import { type Run, skinFor } from "../../../../packages/shared/src/festival.ts";
 import { hearLook } from "./look.ts";
 import { patch } from "./patch.ts";
@@ -94,11 +94,13 @@ const system = (): number => {
 const simple = (prefs?.simple ?? elder?.on) === true;
 root.classList.toggle("e", simple);
 const tablet = touch && Math.min(screen.width, screen.height) >= 600;
-const fit = fitOf({ tablet, simple, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
-const big = isBig(fit, tablet);
+const mouse = !touch || matchMedia("(hover: hover) and (pointer: fine)").matches;
+const desk = mouse && !tablet ? (Number(root.dataset.desk) || DESK_TEXT) / 100 : 1;
+const fit = fitOf({ tablet, desk, simple, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
+const big = isBig(fit, tablet, desk);
 root.classList.toggle("b", big);
 // 主選單自己的倍數：電腦整排放大，平板和電腦上的小東西（帽子、返回箭頭、數字）再大一點。和 App 的 theme/nav-fit.ts 同一支計算。
-const menu = navFit(fit, tablet, !touch || matchMedia("(hover: hover) and (pointer: fine)").matches);
+const menu = navFit(fit, tablet, mouse);
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space], ["--nb", menu.bar], ["--nt", menu.text], ["--np", menu.pin]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ⑩ 工具列寫進網頁、還沒畫到螢幕上的那一刻，量標題分到多寬。

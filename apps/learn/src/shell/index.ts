@@ -17,7 +17,7 @@ import { tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
-import { festAttr, festNow, festOf, lookNow } from "./fest.ts";
+import { deskNow, festAttr, festNow, festOf, lookNow } from "./fest.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { frameRest, frameTop } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
@@ -86,8 +86,8 @@ const NONE: At = { kind: "none", id: "", to: null, first: [] };
 
 async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
   const ua = c.req.headers.get("user-agent") ?? "";
-  const [assets, card, runs] = await Promise.all([shellAssets(c), metaOf(c, path, search, at), festNow(c)]);
-  const fest = festOf(runs, assets, c.ms);
+  const [assets, card, runs, desk] = await Promise.all([shellAssets(c), metaOf(c, path, search, at), festNow(c), deskNow(c)]);
+  const fest = festOf(runs, assets, c.ms, desk);
   const reels = path === "/" || path.startsWith("/reel/");
   const zone = await headTitle(c, path, search);
   const title = (path.startsWith("/album/") ? card.name : null) ?? zone ?? titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);

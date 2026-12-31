@@ -25,7 +25,7 @@ const saved = async (w: World, v: unknown) => {
   await w.as("super").get("/find");
   await w.drain();
 };
-const NAMES = ["寰宇明星", "寰宇課程", "教育中心", "安麗資源", "安麗品牌", "食譜", "檔案下載", "LINE頻道"];
+const NAMES = ["寰宇明星", "寰宇課程", "教育中心", "安麗資源", "安麗品牌", "食譜", "檔案下載"];
 const seen = (w: World, who: string, play: string, done = true) => w.env.WATCH.raw.exec(`INSERT OR REPLACE INTO watch (member_id, play_id, lesson_id, course_id, pct, done_at, first_at, last_at) VALUES ('${who}', '${play}', '', '', ${done ? 100 : 0}, ${done ? `'${iso()}'` : "NULL"}, '${iso()}', '${iso()}')`);
 
 test("每一區的格子都有名稱和去處，同一區不重複；只有數字的捷徑（首頁）不帶格子", async () => {
@@ -78,9 +78,12 @@ test("相簿的開關：關著時找課、搜尋都沒有，相簿自己的網�
   assert.deepEqual([on.title, on.href], [HEAD_LABEL.albums, "/album"]);
   assert.ok((await q()).zones!.some((z) => z.key === "albums"));
   assert.ok(on.tiles.length > 0 && on.tiles.every((t) => t.kind === "album" && t.note.endsWith("張")));
-  await w.as("super").put("/admin/settings/heads", { change: { albums: false } });
+  // LINE頻道也是平常關著（杜杜龍 2026-12-31）：打開才出現，它自己的頁一直都在。
+  assert.ok((await heads(w, "partner")).every((h) => h.key !== "cloud"));
+  await w.as("super").put("/admin/settings/heads", { change: { albums: false, cloud: true } });
   w.env.MEMORY!.versionsAt = 0;
   assert.ok((await heads(w, "partner")).every((h) => h.key !== "albums"));
+  assert.ok((await heads(w, "partner")).some((h) => h.key === "cloud"));
   assert.equal((await inside(w, "partner", "album", on.tiles[0]!.id)).status, 200, "分享出去的 ?in=album:… 照樣打得開");
   assert.ok((await me.get<{ groups: unknown[] }>("/albums")).body.groups.length > 0);
 });
@@ -210,7 +213,7 @@ test("檔案：每個人看到的清單一樣多；打不開的寫原因", async
 test("八區每個人都看得到，順序也一樣：沒登入、訪客、消費者、經營者", async () => {
   const w = await world();
   const all = (await heads(w, "partner")).map((h) => h.key);
-  assert.ok(all.includes("centers") && all.includes("cloud"));
+  assert.ok(all.includes("centers") && all.includes("files"));
   for (const who of ["guest", "outsider", "consumer", "super"] as const) assert.deepEqual((await heads(w, who)).map((h) => h.key), all, who);
 });
 

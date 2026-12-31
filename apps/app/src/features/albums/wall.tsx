@@ -10,6 +10,7 @@ import { useRoom, useTheme } from "@kit/theme";
 import { useLayer } from "@kit/layers";
 import { kv } from "@kit/store";
 import { Button, fullUrl, HoldBar, type HoldItem, lazyPart, List, type MenuItem, saveImages, Section, shareIcon, shareLink, Text, usePinch } from "@kit/ui";
+import type { PhotoScope } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { AddSheet } from "../lists/add.tsx";
@@ -34,6 +35,8 @@ type WallProps = {
   cell?: number;
   /** 縮圖下面那一條大按鈕（有重播）。 */
   mark?: (x: AlbumShot) => { label: string; href: string } | undefined;
+  /** 縮圖左上角「誰看得到」的記號；不給就不放。 */
+  who?: (x: AlbumShot) => PhotoScope | undefined;
   /** 放大以後「⋯」和長按多放的、下面多放的。 */
   extra?: Pick<PhotoViewerProps, "more" | "under">;
   /** 放大看了一張。 */
@@ -46,7 +49,7 @@ type WallProps = {
   /** 選了照片以後下面那一排：平常是下載、分享、收藏；能整理的地方（中心相簿）在這裡多放、換順序。放不下的自動收進「更多」。 */
   acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void) => HoldItem[];
 };
-export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
   const base = Math.max(cell && cell > 130 ? 2 : 3, Math.floor(room / sp(cell ?? (ratio < 1 ? 122 : 116))));
@@ -88,7 +91,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
       rowHeight={w / ratio}
       more={last ? more : undefined}
       empty={last ? empty : undefined}
-      render={(x) => <Thumb x={x} w={w} ratio={ratio} mark={mark?.(x)} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} onLongPress={() => toggle(x.id)} />}
+      render={(x) => <Thumb x={x} w={w} ratio={ratio} mark={mark?.(x)} who={who?.(x)} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} onLongPress={() => toggle(x.id)} />}
     />
   );
   const tools: MenuItem[] = [

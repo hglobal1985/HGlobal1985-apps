@@ -5,7 +5,7 @@
  */
 import { runsAt } from "../domains/core/festivals.ts";
 import type { Ctx } from "../kernel/ctx.ts";
-import { lookMark, type Run, runNow, type SkinId } from "../shared.ts";
+import { lookMark, type Run, runNow, SETTINGS, type SkinId } from "../shared.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { shellAssets } from "./files.ts";
 import type { ShellAssets } from "./types.ts";
@@ -21,8 +21,8 @@ export function festAttr(runs: readonly Run[], now: number): string {
   return near.length ? ` data-fest="${esc(JSON.stringify(near.map(({ key, skin, from, to }) => ({ key, skin, from, to }))))}"` : "";
 }
 
-export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app" | "look">, now: number): Fest {
-  const look = a.look ? ` data-look="${esc(lookMark(a.look, runNow(runs, now)))}"` : "";
+export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app" | "look">, now: number, desk = ""): Fest {
+  const look = desk + (a.look ? ` data-look="${esc(lookMark(a.look, runNow(runs, now)))}"` : "");
   const near = soon(runs, now).filter((r) => a.skins?.[r.skin]);
   if (!near.length) return { ...NO_FEST, attr: look };
   const skin = runNow(near, now)?.skin ?? "classic";
@@ -37,5 +37,7 @@ export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app
 /** 現在的佈景記號。查不到、太慢就說不知道（空白），手機不會因此亂換。 */
 export const lookNow = (c: Ctx): Promise<string> =>
   Promise.race([Promise.all([shellAssets(c), runsAt(c)]).then(([a, runs]) => lookMark(a.look ?? "", runNow(runs, c.ms))), new Promise<string>((ok) => setTimeout(() => ok(""), 400))]).catch(() => "");
+/** 電腦的字要放大多少，後台改過才寫在 <html data-desk>；平常那個大小寫在程式裡（packages/kit/src/theme/fit.ts），一個字都不多送。 */
+export const deskNow = (c: Ctx): Promise<string> => c.settings("screen").then((x) => (x.desk === SETTINGS.screen.def.desk ? "" : ` data-desk="${x.desk}"`)).catch(() => "");
 /** 讀不到設定就照平常的畫，不可以讓整頁打不開。 */
 export const festNow = (c: Ctx): Promise<Run[]> => runsAt(c).catch(() => []);

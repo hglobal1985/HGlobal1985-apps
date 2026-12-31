@@ -208,6 +208,9 @@ export const gradients: Record<string, readonly [string, string]> = {
   coffee: ["#6B4A2F", "#B5835A"], coral: ["#D4623A", "#F28C4E"], ink: ["#2B2B2E", "#6B6F78"], rose: ["#C2517A", "#E57AA0"], teal: ["#137C83", "#3FB5AE"],
 };
 
+/** 「AI」的漸層（左 → 右），上面一律白字；每一款佈景都一樣，一眼認得出來（杜杜龍 2026-12-31）。 */
+export const aiWash = { from: "#6B4FA0", to: "#2F6FC2", ink: "#FFFFFF" } as const;
+
 /** 找課「安麗品牌」卡片在深色畫面的兩種紫色，照棋盤交錯（杜杜龍 2026-12-28）。 */
 export const brandBacks = ["#4B4780", "#6B67A8"] as const;
 

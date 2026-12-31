@@ -8,7 +8,7 @@ import { type Art, type Block, type Catalog, type Course, type CourseGate, type 
 import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf } from "../centers/data.ts";
 import type { Reach } from "../catalog/access.ts";
 import { canAddPhoto } from "../centers/may.ts";
-import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
+import { PHOTOS, type PhotoRow, photoOf, sortPhotos } from "./photos.ts";
 
 /** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
 export type Shot = Omit<AlbumShot, "path" | "title"> & { note: string; text: string; row: PhotoRow | null; /** 中心的照片設了只給誰看；沒有＝所有人。 */ scope?: PhotoRow["scope"] };
@@ -23,7 +23,7 @@ const ofRow = (r: PhotoRow, album = ""): Shot => {
 export const shotsFor = <T extends { scope?: PhotoRow["scope"] }>(list: readonly T[] | undefined, v: Viewer | null, staff: boolean): T[] => (list ?? []).filter((x) => gateCenterFile(v, x.scope ?? "all", staff).open);
 /** 中心的相簿：只留他看得到的那幾張；一張都沒有就不列。別種相簿照原樣。 */
 const openFor = (f: Folder, v: Viewer | null, reach: Reach | null): Folder[] => {
-  if (f.group !== "cover" || !f.shots.some((s) => s.scope)) return [f];
+  if ((f.group !== "cover" && f.group !== "edm") || !f.shots.some((s) => s.scope)) return [f];
   const shots = shotsFor(f.shots, v, !!reach && canAddPhoto(reach, f.key));
   return shots.length ? [{ ...f, shots }] : [];
 };
@@ -33,7 +33,7 @@ const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] =>
 const monthName = (ym: string): string => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
 
 /** 課程區塊的照片；改了要 bump("centers")。 */
-export const blockRows = (b: Base): Promise<PhotoRow[]> => b.snapshot("block-photos", ["centers"], () => rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'block' ORDER BY p.target_id, p.pos, p.id`));
+export const blockRows = (b: Base): Promise<PhotoRow[]> => b.snapshot("block-photos", ["centers"], async () => sortPhotos(await rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'block'`)));
 
 type Kept = { cat: Catalog; book: CenterBook; blocks: PhotoRow[]; list: Folder[] };
 /** 全部的資料夾（還沒照身分過濾）；目錄、中心、照片都沒變就用上次算好的。 */
@@ -47,9 +47,9 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     const name = nameOf(book, u);
     // 舊網站的資料夾用會員中心登記的全名（「示範中心 288」）。
     const base = { key: u.id, title: name, slug: albumSlug(fullName(u)), also: [albumSlug(name), u.id], from: { title: name, path: centerPath(cat, u.id) } };
-    add({ ...base, group: "edm", shots: (book.posters[u.id] ?? []).map((r) => ofRow(r)) });
-    add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
     const named = new Map((book.albums[u.id] ?? []).map((a) => [a.id, a.title]));
+    add({ ...base, group: "edm", shots: (book.posters[u.id] ?? []).map((r) => ofRow(r, named.get(r.album_id ?? ""))) });
+    add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
     add({ ...base, group: "cover", shots: (book.shots[u.id] ?? []).map((r) => ofRow(r, named.get(r.album_id ?? ""))) });
   }
   for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), sees: (g) => s.courses.some((x) => isListed(x) && g.course(x).see) });

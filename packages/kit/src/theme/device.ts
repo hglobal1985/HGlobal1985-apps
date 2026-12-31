@@ -9,6 +9,7 @@ export function useTablet(): boolean {
 }
 /** 用滑鼠的電腦。 */
 export const isDesk = (): boolean => false;
+export const deskText = (): number => 1;
 export function useLandscape(): boolean {
   const { width, height } = useWindowDimensions();
   return width > height;

@@ -175,8 +175,8 @@ function Two({ kept, onBack, onMade, onVersions, width }: Part & { width: number
           <Steps />
           <More onVersions={onVersions} />
           <Send onMade={onMade} small />
-          <SoundKey />
           <LeaveKey label="退出編輯，回到網頁" onPress={onBack} />
+          <SoundKey />
         </View>
       </View>
       <View style={{ ...col, flexDirection: "row" }}>

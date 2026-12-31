@@ -7,11 +7,11 @@ import { loadSetting, saveSettings } from "../../kernel/setting.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 
 type Page = { value: SwitchDoc; ver: SwitchVer };
-const KEYS = ["flags", "learn", "downloads"] as const;
+const KEYS = ["flags", "learn", "downloads", "screen"] as const;
 
 export async function switchesPage(c: Ctx): Promise<Page> {
-  const [flags, learn, downloads] = await Promise.all([loadSetting(c, "flags"), loadSetting(c, "learn"), loadSetting(c, "downloads")]);
-  return { value: { flags: flags.value, learn: learn.value, downloads: downloads.value }, ver: { flags: flags.ver, learn: learn.ver, downloads: downloads.ver } };
+  const [flags, learn, downloads, screen] = await Promise.all([loadSetting(c, "flags"), loadSetting(c, "learn"), loadSetting(c, "downloads"), loadSetting(c, "screen")]);
+  return { value: { flags: flags.value, learn: learn.value, downloads: downloads.value, screen: screen.value }, ver: { flags: flags.ver, learn: learn.ver, downloads: downloads.ver, screen: screen.ver } };
 }
 /** PUT /admin/switches { change, ver } */
 export async function saveSwitches(c: Ctx): Promise<Page & { undo: UndoInfo | null }> {
@@ -21,6 +21,7 @@ export async function saveSwitches(c: Ctx): Promise<Page & { undo: UndoInfo | nu
     flags: cleanFlags({ ...was.value.flags, ...b.change?.flags }),
     learn: SETTINGS.learn.clean({ ...was.value.learn, ...b.change?.learn }),
     downloads: SETTINGS.downloads.clean({ ...was.value.downloads, ...b.change?.downloads }),
+    screen: SETTINGS.screen.clean({ ...was.value.screen, ...b.change?.screen }),
   };
   const bad = badSwitches(next);
   if (bad) return fail(400, "check", bad);

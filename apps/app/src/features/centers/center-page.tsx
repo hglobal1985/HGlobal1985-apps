@@ -8,7 +8,7 @@ import { api, useApi } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { TitleBlock } from "@kit/content";
 import { useLayout, useRoom, useTheme } from "@kit/theme";
-import { ErrorView, lazyPart, Loading, Screen, SegmentTabs, Stick, TopBarButton } from "@kit/ui";
+import { ErrorView, lazyPart, Loading, Screen, SegmentTabs, Stick } from "@kit/ui";
 import { headFacts } from "@shared/title-block.ts";
 import type { CenterPage as Page } from "@shared/walk/center.ts";
 import type { ShortProps } from "@/shell/short.tsx";
@@ -16,11 +16,10 @@ import { FollowButton } from "../find/follow.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { ShareButton } from "../share/share-button.tsx";
 import { toTop } from "../social/talk/scroll-to";
-import { CenterAlbum, NewAlbum } from "./album.tsx";
+import { CenterAlbum } from "./album.tsx";
 import { Covers } from "./covers.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
-import { Posters } from "./posters.tsx";
 import { Schedule } from "./schedule.tsx";
 import { SendingBar } from "../albums/sending.tsx";
 import { addPhotos, photosUrl } from "./upload.ts";
@@ -52,14 +51,14 @@ export default function CenterPage({ id }: ShortProps) {
       </Screen>
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
-  /** 照片傳到哪裡：打開一本相簿時，直接放進那一本。 */
-  const inBook = now === "album" && d.albums?.some((a) => a.id === book) ? book : null;
+  /** 傳到哪裡：打開一個資料夾時，直接放進去。 */
+  const inBook = d.albums?.some((a) => a.id === book && (a.use ?? "album") === now) ? book : null;
   const plus = (label: string, onPress: () => void) => ({ label, onPress });
   const sheet = () => setAdding(now ?? null);
   const add =
     now === "schedule" && d.edit ? plus("上傳或換每月課表", sheet)
     : now === "way" && d.edit ? plus("新增或修改地址和停車場", sheet)
-    : now === "edm" && d.add ? plus("上傳活動海報", () => void addPhotos(url, "edm"))
+    : now === "edm" && d.add ? plus("上傳活動海報", () => void addPhotos(url, "edm", undefined, inBook))
     : now === "replay" && d.replay ? plus("新增重播影片", sheet)
     : now === "files" && d.add ? plus("新增附件", sheet)
     : now === "album" && d.add ? plus("上傳中心的照片或短片", () => void addPhotos(url, "cover", d.clip, inBook))
@@ -68,7 +67,6 @@ export default function CenterPage({ id }: ShortProps) {
   // 中心頁的收藏、分享在上面的工具列（杜杜龍 2026-12-29）；別的頁照舊在名稱下面。
   const tools = (
     <>
-      {now === "album" && d.edit ? <TopBarButton icon="ph-folder-plus" label="新增相簿" tone="text" onPress={() => setAdding("album")} /> : null}
       <AddButton bar what={{ kind: "center", id: d.id }} title={d.name} />
       <ShareButton title={d.name} url={d.path} />
     </>
@@ -97,12 +95,10 @@ export default function CenterPage({ id }: ShortProps) {
         {now === "way" ? <PlaceCard d={d} url={url} /> : null}
         {adding === "way" ? <EditPlace d={d} url={url} onClose={added} /> : null}
         {adding === "replay" && d.replay ? <AddReplay center={{ id: d.id, create: d.replay.create }} onClose={added} /> : null}
-        {adding === "album" ? <NewAlbum url={url} onMade={(a) => setBook(a.id)} onClose={added} /> : null}
         {adding === "files" ? <AddFile url={url} onClose={added} /> : null}
         {(d.edit || d.add) && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover", inBook)} /> : null}
-        {now === "edm" ? <Posters d={d} url={url} /> : null}
         {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
-        {now === "album" ? <CenterAlbum d={d} url={url} book={book} onBook={setBook} /> : null}
+        {now === "edm" || now === "album" ? <CenterAlbum key={now} d={d} url={url} use={now === "edm" ? "edm" : "cover"} book={book} onBook={setBook} /> : null}
       </View>
     </Screen>
   );

@@ -1,12 +1,12 @@
 /** 改中心頁：地址和停車、另外顯示的名字、封面照片、活動海報。按了就生效，刪掉的五秒內可以復原。 */
-import { type Parking, addressKey, cleanParking, isHq, mapUrl, norm, parkingFrom } from "../../shared.ts";
+import { type Parking, addressKey, cleanParking, isHq, mapUrl, norm, parkingFrom, realDay } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, type Undos, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { type PhotoRow, type PhotoUse, newPhoto, orderPhotos, photoById, photoOf, putBackPhotos, wholePhotos } from "../albums/photos.ts";
+import { type PhotoRow, type PhotoUse, newPhoto, photoById, photoOf, putBackPhotos, wholePhotos } from "../albums/photos.ts";
 import { fixImage } from "../albums/texts.ts";
 import { dropImages } from "../media/store.ts";
 import { type CenterBook, type CenterInfo, bookOf, centersList, infoOf, nameOf } from "./data.ts";
@@ -130,11 +130,11 @@ export async function addCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof
   const book = await bookOf(c);
   if (use === "cover" && (book.shots[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `一個中心的相簿最多 ${COVERS_MAX} 張，請先刪掉幾張`);
   // ?album=：直接傳進那一本；那一本給誰看，傳進去的就給誰看。
-  const want = use === "cover" ? c.q("album") : null;
-  const album = want ? ((book.albums[u.id] ?? []).find((a) => a.id === want) ?? notFound("這一本相簿")) : null;
+  const want = c.q("album");
+  const album = want ? ((book.albums[u.id] ?? []).find((a) => a.id === want && (a.use ?? "cover") === use) ?? notFound("這一本相簿")) : null;
   const x = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "center", target: u.id, use, info: c.q("info"), album });
   const back = undoable(c, "centers.photo.add", use === "edm" ? "海報已上架" : "照片已上架", { id: x.id });
-  await write(c.db, [...x.stmts, ...(c.q("on") ? fixImage(c, x.key, "poster", { on: c.q("on") }) : []), bump(c.db, "centers"), back.stmt]);
+  await write(c.db, [...x.stmts, ...(c.q("on") ? [st(c.db, "UPDATE photos SET day = ? WHERE id = ?", realDay(c.q("on")), x.id)] : []), bump(c.db, "centers"), back.stmt]);
   c.fresh = true;
   return { photo: photoOf((await photoById(c, x.id))!), undo: back.undo };
 }
@@ -143,12 +143,13 @@ async function mine(c: Ctx): Promise<PhotoRow> {
   const p = await photoById(c, c.params.pid ?? "");
   return p && p.kind === "center" && p.target_id === u.id ? p : notFound("這張照片");
 }
-/** { on, text, title }＝改活動日期、圖上的字、名稱。 */
+/** { on, text, title }＝改日期（空的＝回到自動找的那一天）、圖上的字、名稱。 */
 export async function fixCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof photoOf> }> {
   const p = await mine(c);
   const b = await c.body<{ on?: string | null; text?: string; title?: string }>();
   const title = b.title === undefined ? null : line(b.title, 60);
-  await write(c.db, [title === null ? null : st(c.db, "UPDATE photos SET title = ? WHERE id = ?", title, p.id), ...fixImage(c, p.file_key, p.use === "edm" ? "poster" : "photo", b), audit(c, "photo.fix", "center", p.target_id, p.id), bump(c.db, "centers")]);
+  const day = b.on === undefined ? [] : [st(c.db, "UPDATE photos SET day = ? WHERE id = ?", realDay(b.on), p.id)];
+  await write(c.db, [title === null ? null : st(c.db, "UPDATE photos SET title = ? WHERE id = ?", title, p.id), ...day, ...fixImage(c, p.file_key, p.use === "edm" ? "poster" : "photo", { text: b.text }), audit(c, "photo.fix", "center", p.target_id, p.id), bump(c.db, "centers")]);
   c.fresh = true;
   return { photo: photoOf((await photoById(c, p.id))!) };
 }
@@ -167,15 +168,6 @@ export async function removeCenterPhoto(c: Ctx): Promise<{ undo: UndoInfo }> {
   c.fresh = true;
   c.after(dropImages(c, [p.file_key, p.video_key], "deleted", c.me.id), "收舊圖");
   return { undo: back.undo };
-}
-/** { ids }＝封面照片照這個順序（第一張是分享出去的預覽圖）。 */
-export async function orderCenterPhotos(c: Ctx): Promise<{ ok: true }> {
-  const u = await mustEdit(c);
-  const { ids } = await c.body<{ ids?: unknown }>();
-  if (!Array.isArray(ids)) return fail(400, "bad_ids", "少了順序");
-  await write(c.db, [...orderPhotos(c, "center", u.id, "cover", ids.map(String)), bump(c.db, "centers")]);
-  c.fresh = true;
-  return { ok: true };
 }
 
 export const centerUndos: Undos = {

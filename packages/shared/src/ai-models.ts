@@ -67,7 +67,7 @@ export const AI_JOBS = {
   poster: { label: "讀海報和 EDM 上的字", desc: "中心 EDM、LINE 傳來的活動海報、照片上的日期", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   posterFields: { label: "把 EDM 的字排進欄位", desc: "日期、時間、主題、講師…", kind: "text", model: "@cf/google/gemma-4-26b-a4b-it", claude: true },
   photoText: { label: "讀文件裡的圖", desc: "掃描的文件、簡報截圖上的字，搜尋用", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
-  photoScene: { label: "看照片", desc: "相簿照片上的字、是什麼場面，搜尋用", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
+  photoScene: { label: "看照片", desc: "相簿照片上的字、活動日期、場景和行為，搜尋用", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   cover: { label: "挑影片封面", desc: "抽幾格畫面打分數，挑最好的一格", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   faces: { label: "找出畫面裡的人", desc: "挑封面之前先看人有沒有被切掉", kind: "detect", model: "@cf/facebook/detr-resnet-50", claude: false },
   meaning: { label: "照意思找", desc: "搜尋時找得到意思相近的內容", kind: "embedding", model: "@cf/baai/bge-m3", claude: false },
