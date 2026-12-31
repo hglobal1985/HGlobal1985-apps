@@ -92,6 +92,7 @@ export async function seeWorld(more: WorldOptions = {}) {
     run("INSERT INTO person_names (key, person_id, name) VALUES (?, ?, ?)", out("人", k), person, out("人", k));
     run("INSERT INTO slugs (slug, kind, target_id, created_at) VALUES (?, 'person', ?, ?)", `speaker9${i}`, person, AT);
     put("person_photos", { id: `pf-${k}`, person_id: person, cover_key: `cover/people/outer-face-${k}.jpg`, updated_at: AT });
+    await w.env.MEDIA.put(`cover/people/outer-face-${k}.jpg`, new Uint8Array([1])); // 不公開的照片也走同一支網址拿
     await db.batch(
       courseRows(db, {
         id: `x-${k}`, no: 900 + i, title: out("題", k), kind: k === "pay" ? "course" : "list", series: SERIES[k], host: { unit: "u3", name: "示範三中心" }, url: `x${i}`, cats: ["示範分類"],
