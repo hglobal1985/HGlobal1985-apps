@@ -11,7 +11,7 @@ import type { AlbumShot } from "@shared/walk/album.ts";
 const dateOf = (x: AlbumShot): string => (x.on ?? (x.at ? twDay(Date.parse(x.at)) : "")).replaceAll("-", "/");
 
 /** 四張拼成一張；不到四張就只放第一張。 */
-function Mosaic({ pics, ratio }: { pics: readonly Pic[]; ratio: number }) {
+export function Mosaic({ pics, ratio }: { pics: readonly Pic[]; ratio: number }) {
   if (pics.length < 4) return <Img {...fromPic(pics[0] ?? null)} w={190} ratio={ratio} />;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2, aspectRatio: ratio, overflow: "hidden" }}>

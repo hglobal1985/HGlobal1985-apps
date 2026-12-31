@@ -90,8 +90,10 @@ export async function flushWatch(lap: Lap | null = null): Promise<void> {
     else kv.del(TODO_KEY);
     for (const b of list) {
       lap?.take(b);
-      tell(b, sent.find((x) => x.lesson === b.lesson));
+      tell(b, sent.find((x) => x.lesson === b.lesson)?.pos ?? null);
     }
+    // 看完整版可能一次看完好幾堂：只慶祝一次。
+    cheerOnce(list.filter((b) => b.fresh));
   } catch {
     // 沒有網路、會員中心忙：留著，下一分鐘再送。
   } finally {
@@ -99,18 +101,21 @@ export async function flushWatch(lap: Lap | null = null): Promise<void> {
   }
 }
 
-/** 伺服器算好了：課程頁上那一筆的進度跟著變；剛看完就慶祝一次。 */
-function tell(b: WatchBack, sent: WatchSend | undefined): void {
-  const path = `/courses/${sent?.on ?? ""}`;
+/** 伺服器算好了：課程頁上那一筆的進度跟著變（完整版和分段會一起回來）。 */
+function tell(b: WatchBack, pos: number | null): void {
+  const path = `/courses/${b.on}`;
   const page = peek<CoursePage>(path);
   if (page) {
-    const lessons = page.lessons.map((l) => (l.play === b.play ? { ...l, my: { pct: b.pct, pos: sent?.pos ?? null, done: b.done } } : l));
+    const lessons = page.lessons.map((l) => (l.play === b.play ? { ...l, my: { pct: b.pct, pos: pos ?? l.my?.pos ?? null, done: b.done } } : l));
     put(path, { ...page, lessons, done: page.done + (b.fresh && !page.full.includes(b.lesson) ? 1 : 0) });
   }
-  if (!b.fresh) return;
+}
+function cheerOnce(fresh: readonly WatchBack[]): void {
+  if (!fresh.length) return;
   void refresh("/home");
   if (hidden()) return;
   const { cheer, say } = currentSkin();
-  cheer(b.course ? "course" : "lesson");
-  flashText(b.course ? say.courseDone : say.lessonDone);
+  const whole = fresh.some((b) => b.course);
+  cheer(whole ? "course" : "lesson");
+  flashText(whole ? say.courseDone : say.lessonDone);
 }

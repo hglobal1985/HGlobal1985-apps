@@ -1,11 +1,14 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type WatchKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, watchKindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, gateLook, lookRule, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type WatchKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, watchKindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import type { Block, Catalog, Course, Lesson } from "./types.ts";
+import type { Attach, Block, Catalog, Course, Lesson } from "./types.ts";
+
+/** 只想知道「不算下載資格，能不能預覽」時用的。 */
+const SHUT_SAVE: DownloadGate = { open: false, why: "none", title: "", note: "" };
 
 // ───────────── 可以編哪些課 ─────────────
 export type Can = { edit: boolean; remove: boolean; restore: boolean };
@@ -175,15 +178,29 @@ export class CourseGate {
   openTo(c: Course): { kinds: WatchKind[]; who: string } {
     return { kinds: kindsOf(this.shape(c), null, this.audience), who: openText(this.shape(c), this.audience) };
   }
+  /** 附件給誰預覽；file＝那個檔案自己另外設的。 */
+  lookRule(c: Course, file?: Attach): DownloadRule {
+    return lookRule(file?.look ?? "", c.look, [...this.ranks.values()]);
+  }
+  /** 他能不能在網站上打開這個附件（看不看得到這門課由 lesson() 先擋）。 */
+  look(c: Course, file: Attach): DownloadGate {
+    return this.honestly(gateLook(this.viewer, this.lookRule(c, file), this.fileFacts(c, false), this.download(c, false, file)));
+  }
+  private fileFacts(c: Course | null, manages: boolean): { manages: boolean; enrolled?: boolean } {
+    return c ? { manages: manages || this.reach.staffs(c) || this.mineC.has(c.id), enrolled: this.enrolled.has(c.id) } : { manages };
+  }
+  private honestly(r: DownloadGate): DownloadGate {
+    return !r.open && this.unknown ? { ...r, why: "busy", title: GATE_TEXT.busy, note: "" } : r;
+  }
   /** 附件給誰下載。c 是 null＝不屬於任何課程的檔案（檔案下載專區、中心的附件），照全站預設。 */
-  downloadRule(c: Course | null): DownloadRule {
-    return downloadRule(c?.download ?? "", this.downloads, [...this.ranks.values()], c?.downloadEnrolled);
+  downloadRule(c: Course | null, file?: Attach): DownloadRule {
+    return downloadRule(file?.save || (c?.download ?? ""), this.downloads, [...this.ranks.values()], c?.downloadEnrolled);
   }
   /** 他能不能下載。manages＝這個檔案歸他管（課程的由這裡判斷）。看不看得到檔案本身由上面幾個先擋。 */
-  download(c: Course | null, manages = false): DownloadGate {
-    const f = c ? { manages: manages || this.reach.staffs(c) || this.mineC.has(c.id), enrolled: this.enrolled.has(c.id) } : { manages };
-    const r = gateDownload(this.viewer, this.downloadRule(c), f, c ? "這門課的附件" : undefined);
-    return !r.open && this.unknown ? { ...r, why: "busy", title: GATE_TEXT.busy, note: "" } : r;
+  download(c: Course | null, manages = false, file?: Attach): DownloadGate {
+    const f = this.fileFacts(c, manages);
+    const look = !c || gateLook(this.viewer, this.lookRule(c, file), f, SHUT_SAVE).open;
+    return this.honestly(gateDownload(this.viewer, this.downloadRule(c, file), f, c && !file?.save ? "這門課的附件" : undefined, look));
   }
   /** 是不是開給他這種人的（推薦給他、通知他之前問這個；清單用 course().see）。 */
   fits(c: Course): boolean {

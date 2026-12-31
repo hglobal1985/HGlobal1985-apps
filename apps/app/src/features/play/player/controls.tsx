@@ -13,6 +13,7 @@ import { through, useTheme } from "@kit/theme";
 import { video } from "@kit/theme/tokens.ts";
 import { Button, Icon, IconButton, Img, Press, Text, TextCover } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
+import { useFace } from "@/shell/use-face.ts";
 import { EditCourse } from "../course/edit-key.tsx";
 import { canHear, listenTo } from "../listen/start.ts";
 import { cc, setCc } from "./captions.tsx";
@@ -146,9 +147,11 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
   );
 }
 
+const NONE: readonly string[] = [];
 /** 還沒開始播、播完、只有聲音：放封面（只有聲音的優先放分享者的照片）。整張看得到，旁邊用同一張模糊的補滿。 */
 export function Cover({ track }: { track: Track }) {
-  const src = (isSound(track.source) ? track.faces[0] : null) ?? track.pic?.src ?? null;
+  const face = useFace(isSound(track.source) ? track.faces : NONE);
+  const src = face ?? track.pic?.src ?? null;
   return (
     <View style={[FILL, { backgroundColor: "black", overflow: "hidden", pointerEvents: "none" }]}>
       <Blur src={src} />

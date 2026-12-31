@@ -15,7 +15,7 @@ import { still } from "@/shell/still.ts";
 import { AiFace } from "../ask/ai-face.tsx";
 import { reshuffle, useAiOrder } from "../ask/order.ts";
 import { PinTool } from "../ask/pin-tool.tsx";
-import { listTime, type Sec, secOf, withAi } from "./core.ts";
+import { listTime, type Sec, secOf } from "./core.ts";
 import { Helper, HqMark } from "./face.tsx";
 import { HIDDEN } from "./hide.ts";
 import { firstTab, homeChanged, homeKey, loadHome, moreHome, useHome } from "./home-store.ts";
@@ -61,13 +61,11 @@ function Home({ sec }: { sec: Sec }) {
   const { h, fail, more } = useHome(key);
   const top = tab === "all" && sort === "new" ? h?.top : null;
   const pins = h?.pins ?? [];
-  // 我問過的「AI 某某」和其他對話排在一起（杜杜龍 2026-12-27）；AI 沒有「還沒讀」，只看未讀的時候不列。
-  const ai = tab === "all" && sort !== "unread" ? (h?.top?.ai ?? []) : [];
   const seed = useAiOrder();
-  // 「AI」那一類：釘選的、創辦人、其他隨機。
+  // 「AI」那一類：釘選的、創辦人、其他隨機。AI 分身只在這一類，「全部」不列（杜杜龍 2026-12-31）。
   const bots = h?.bots ? aiOrder(h.bots.people, seed) : null;
   const full = (bots?.filter((x) => x.pin).length ?? 0) >= AI_PIN_MAX;
-  const items: (ChatRow | AskTalk)[] = bots ? bots : h ? [...pins, ...withAi(h.items, ai, { more: !!h.next, old: sort === "old" })] : [];
+  const items: (ChatRow | AskTalk)[] = bots ? bots : h ? [...pins, ...h.items] : [];
   const pickSort = async () => {
     const k = await choiceSheet({ title: "怎麼排", options: SORTS.map((s) => ({ ...s, label: SEC[s.key] ?? s.label, selected: s.key === sort })) });
     if (k) setSort(k as ChatSort);

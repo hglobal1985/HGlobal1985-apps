@@ -13,14 +13,14 @@ const lesson = (id: string, x: Partial<PageLesson> = {}): PageLesson =>
 
 test("上台者：名字、獎銜、傳統職業；夫妻合成一行；主持人寫清楚", () => {
   const people = new Map<string, PagePerson>([["a", { spouse: "b" } as PagePerson], ["b", { spouse: "a" } as PagePerson]]);
-  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範 & 王範例・鑽石");
+  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範❤王範例・鑽石");
   assert.equal(speakersOf([who("a", "林示範", "鑽石", "創辦人"), who("c", "陳測試", "", "", "host")], people), "林示範・鑽石・創辦人、主持 陳測試");
   assert.equal(speakersOf([], people), "");
   // 列表：一位一行；夫妻兩個人的傳統職業輪流出現
   const pair = [who("a", "林示範", "鑽石", "護理師"), who("b", "王範例", "鑽石", "工程師"), who("c", "陳測試", "", "", "host")];
   assert.equal(hasTurns(pair, people), true);
-  assert.deepEqual(speakerLines(pair, people), ["林示範 & 王範例・鑽石・護理師", "主持 陳測試"]);
-  assert.equal(speakerLines(pair, people, 1)[0], "林示範 & 王範例・鑽石・工程師");
+  assert.deepEqual(speakerLines(pair, people), ["林示範❤王範例・鑽石・護理師", "主持 陳測試"]);
+  assert.equal(speakerLines(pair, people, 1)[0], "林示範❤王範例・鑽石・工程師");
 });
 test("分塊：完整版影片排最後；有分區塊的一進來全部收起，只打開網址指定的", () => {
   const all = Array.from({ length: 20 }, (_, i) => lesson(`l${i}`));
@@ -29,7 +29,7 @@ test("分塊：完整版影片排最後；有分區塊的一進來全部收起�
     blocks: [{ id: "x", no: 1, title: "上集", seconds: 6000, from: null, lessons: all.slice(0, 10).map((l) => l.id) }, { id: "y", no: 2, title: "下集", seconds: 6000, from: null, lessons: all.slice(10).map((l) => l.id) }],
   } as unknown as CoursePage;
   const blocks = blocksOf(page);
-  assert.deepEqual(blocks.map((b) => [b.title, b.rows.length]), [["上集", 10], ["下集", 10], ["完整版", 1]]);
+  assert.deepEqual(blocks.map((b) => [b.title, b.rows.length]), [["上集", 10], ["下集", 10], ["完整主持與串場影片", 1]]);
   assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: null })], []);
   assert.deepEqual([...openAtFirst(blocks, { lesson: "l12", block: null })], ["y"], "網址指定的那一堂要看得到");
   assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: "1" })], ["x"], "網址指定的那一塊");

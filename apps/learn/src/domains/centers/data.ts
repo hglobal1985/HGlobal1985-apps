@@ -1,5 +1,5 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm } from "../../shared.ts";
+import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
@@ -15,7 +15,11 @@ export type CenterBook = {
   lists: { id: string; name: string; spots: Parking[] }[];
   /** 新的月份在前。 */
   months: Record<string, Month[]>;
+  /** 相簿裡所有人都看得到的照片：輪播、找課的小圖、分享出去的預覽圖只用這些。 */
   covers: Record<string, PhotoRow[]>;
+  /** 相簿裡全部的照片，要給人看以前先照 scope 挑。 */
+  shots: Record<string, PhotoRow[]>;
+  albums: Record<string, CenterAlbum[]>;
   posters: Record<string, PhotoRow[]>;
   /** 課程海報上的字：圖 → 字（搜尋用）。 */
   texts: Record<string, string>;
@@ -25,8 +29,8 @@ export type CenterBook = {
 const NONE: CenterInfo = { shown: "", address: "", mapUrl: "", parking: [], listId: null };
 
 export const bookOf = (b: Base): Promise<CenterBook> =>
-  b.snapshot<CenterBook>("centers", ["centers"], async () => {
-    const [info, lists, months, photos, texts, shapes] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }]>(
+  b.snapshot<CenterBook>("centers2", ["centers"], async () => {
+    const [info, lists, months, photos, texts, shapes, albums] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }, CenterAlbum & { unit_id: string }]>(
       b.db,
       st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id FROM center_info"),
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
@@ -34,6 +38,7 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
       st(b.db, `${PHOTOS} WHERE p.kind = 'center' ORDER BY p.target_id, p.use, p.pos, p.created_at`),
       st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
       st(b.db, "SELECT image, shape FROM art_shapes WHERE shape > 0"),
+      st(b.db, "SELECT id, unit_id, title, scope FROM center_albums ORDER BY unit_id, pos, created_at"),
     );
     const group = <T, R>(list: T[], key: (x: T) => string, to: (x: T) => R): Record<string, R[]> => {
       const out: Record<string, R[]> = {};
@@ -44,7 +49,9 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
       info: Object.fromEntries(info.map((r) => [r.unit_id!, { shown: r.shown_name!, address: r.address!, mapUrl: r.map_url!, parking: cleanParking(parse(r.parking_json, [])), listId: r.parking_list_id ?? null }])),
       lists: lists.map((r) => ({ id: r.id!, name: r.name!, spots: cleanParking(parse(r.spots_json, [])) })),
       months: group(months, (r) => r.unit_id, (r) => ({ ym: r.ym, key: r.pic_key, ver: r.ver, shape: r.shape, at: r.at, by: r.by_id })),
-      covers: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
+      shots: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
+      albums: group(albums, (r) => r.unit_id, ({ unit_id: _, ...r }) => r),
+      covers: group(photos.filter((p) => p.use === "cover" && p.scope === "all"), (r) => r.target_id, (r) => r),
       posters: group(photos.filter((p) => p.use === "edm"), (r) => r.target_id, (r) => r),
       texts: Object.fromEntries(texts.map((r) => [r.image, r.text])),
       shapes: Object.fromEntries(shapes.map((r) => [r.image, r.shape])),

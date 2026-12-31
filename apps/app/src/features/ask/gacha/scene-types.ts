@@ -12,11 +12,9 @@ export type SceneHandle = {
 };
 export type SceneProps = {
   ref?: Ref<SceneHandle>;
-  /** 每一顆是第幾堂。 */
+  /** 每一顆是第幾種顏色（gacha.caps）。 */
   balls: readonly number[];
-  /** 每一堂貼紙上寫什麼。 */
-  labels: readonly (readonly string[])[];
-  /** 抽出來的是第幾堂；開始抽的那一刻才問。 */
+  /** 抽出來的是第幾種顏色；開始抽的那一刻才問。 */
   pick: () => number;
   /** 從下面往上多高是放按鈕的地板。 */
   floor: number;

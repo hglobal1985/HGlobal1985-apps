@@ -6,7 +6,7 @@ import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import type { BlockPhotos, Photo } from "../../shared.ts";
 import type { Block } from "../catalog/index.ts";
-import { canAddPhoto, canEditCenter } from "../centers/page.ts";
+import { canAddPhoto, canEditCenter } from "../centers/may.ts";
 import { newKey } from "../media/keys.ts";
 import { dropImages } from "../media/store.ts";
 import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, wholePhotos } from "./photos.ts";

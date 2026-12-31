@@ -40,7 +40,7 @@ export default function Profile(p: ProfileProps) {
 const SCENE_H = 200;
 const GROUND = 50;
 /** 別款佈景的裝飾：back 背景、top 卡片最上面一條、face 掛在頭像左上角的東西（按不到，不擋頭像）。 */
-export function ProfileView({ top, face, back, name, avatar, rankName, badge, place, titles, years, stats, roles, camera, onAvatar, onName, buttons }: ProfileProps & { top?: ReactNode; face?: ReactNode; back?: ReactNode }) {
+export function ProfileView({ top, face, back, name, avatar, rankName, badge, place, titles, years, stats, roles, camera, onCamera, onAvatar, onName, buttons }: ProfileProps & { top?: ReactNode; face?: ReactNode; back?: ReactNode }) {
   const { c, sp, sz, fs, big } = useTheme();
   const [room, setRoom] = useState<number | null>(null);
   const dot = sz(28);
@@ -84,7 +84,13 @@ export function ProfileView({ top, face, back, name, avatar, rankName, badge, pl
                 </Text>
               </View>
             ) : null}
-            {camera ? (
+            {onCamera ? (
+              <Press label="管理人物照" onPress={onCamera} style={{ position: "absolute", left: -10, bottom: -10, width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: sz(32), height: sz(32), borderRadius: sz(32), borderWidth: 2, borderColor: c.navBar, backgroundColor: c.gold, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="camera" size={17} color={c.goldText} />
+                </View>
+              </Press>
+            ) : camera ? (
               <View style={{ position: "absolute", left: -4, bottom: -4, width: dot, height: dot, borderRadius: dot, borderWidth: 2, borderColor: c.navBar, backgroundColor: c.gold, alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
                 <Icon name="camera" size={15} color={c.goldText} />
               </View>

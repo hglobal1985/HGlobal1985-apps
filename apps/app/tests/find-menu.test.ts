@@ -199,9 +199,10 @@ test("按住偷看：手指在哪一列", () => {
 });
 test("網址上打開的那一格：一打開頁面就先拿，亂寫的不拿", () => {
   assert.equal(insideOf("series:s-1"), "/find/in?kind=series&id=s-1");
+  assert.equal(insideOf("course:1"), "/find/in?kind=course&id=1", "課程也在原地打開");
   assert.equal(insideOf("person:abc"), "/find/in?kind=person&id=abc");
   assert.equal(insideOf("album:活動 照片"), `/find/in?kind=album&id=${encodeURIComponent("活動 照片")}`);
-  for (const bad of [null, "", "series", "series:", ":x", "course:1", "constructor:1"]) assert.equal(insideOf(bad), null);
+  for (const bad of [null, "", "series", "series:", ":x", "constructor:1"]) assert.equal(insideOf(bad), null);
 });
 test("寰宇明星：每次進來順序都換，創辦人永遠第一個；圓形大頭照整個放得下", () => {
   const who = { badge: null, rank: "", jobs: [] };

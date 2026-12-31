@@ -14,7 +14,6 @@ import { AddButton } from "../lists/add.tsx";
 import { EditKey } from "../share/edit-key.tsx";
 import { ShareButton } from "../share/share-button.tsx";
 import { FollowButton } from "./follow.tsx";
-import { brandLines } from "./menu-shape.ts";
 
 export default function BrandPage({ id }: ShortProps) {
   const { c, sz } = useTheme();
@@ -45,7 +44,7 @@ export default function BrandPage({ id }: ShortProps) {
             </View>
           ) : null
         }
-        title={brandLines(d.name)?.join("\n") ?? d.name}
+        title={d.name}
         facts={headFacts({ courses: d.courses.length, materials: d.kinds.reduce((n, k) => n + k.n, 0), views: d.views, fans: d.follow.n })}
         side={<FollowButton kind="brand" id={d.id} follow={d.follow} path={url} />}
       />

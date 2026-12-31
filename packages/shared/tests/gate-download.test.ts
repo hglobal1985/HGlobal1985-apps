@@ -1,7 +1,7 @@
 /** 誰可以下載檔案（gate-download.ts）、每一門課自己的三種身分（gate.ts 的 pointKinds、kindStates）。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DOWNLOAD_FIRST, type DownloadWho, downloadLabel, downloadPicks, downloadRule, gateDownload, isDownloadWho } from "../src/gate-download.ts";
+import { DOWNLOAD_FIRST, type DownloadWho, downloadLabel, downloadPicks, downloadRule, gateDownload, gateLook, isDownloadWho, LOOK_ALL, lookLabel, lookRule } from "../src/gate-download.ts";
 import { pointKinds } from "../src/gate.ts";
 import { SETTINGS } from "../src/index.ts";
 
@@ -47,4 +47,14 @@ test("三種身分：在課程裡改的和後台是同一份；改回平常就�
   assert.deepEqual(shut.outsider, a.outsider, "沒說到的身分不動");
   const back = pointKinds(pointKinds(shut, [key], { consumer: "show" }), [key], { consumer: "plain", partner: "plain" });
   assert.deepEqual(back, a);
+});
+test("預覽和下載分開：預覽平常看得到課就可以；單一檔案設的先算；能下載的一定能預覽", () => {
+  const no = gateDownload(who(), rule(""), {});
+  const look = (own: DownloadWho, course: DownloadWho = "") => lookRule(own, course, RANKS);
+  assert.equal(lookLabel(look("")), LOOK_ALL);
+  assert.equal(gateLook(null, look(""), {}, no).open, true, "沒有設的，沒登入也看得到課就能看");
+  assert.equal(gateLook(who(), look("", "rank:Platinum"), {}, no).why, "rank", "照課程的");
+  assert.equal(gateLook(who(), look("member", "rank:Platinum"), {}, no).open, true, "檔案自己的先算");
+  assert.equal(gateLook(who({ rankLevel: 10 }), look("none"), {}, gateDownload(who({ rankLevel: 10 }), rule(""), {})).open, true);
+  assert.equal(gateLook(who(), look("none"), {}, no).open, false);
 });

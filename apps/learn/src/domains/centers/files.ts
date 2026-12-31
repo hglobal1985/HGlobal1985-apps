@@ -14,7 +14,8 @@ import { uploadedBy } from "../files/upload.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { mustSave, type OpenedFile, openFile } from "../media/dl.ts";
 import { countUp } from "../depot/count.ts";
-import { canAddPhoto, canEditCenter, centerUnit } from "./page.ts";
+import { canAddPhoto, canEditCenter } from "./may.ts";
+import { centerUnit } from "./page.ts";
 
 type Row = { id: string; unit_id: string; name: string; kind: "file" | "link"; type: string; file_key: string | null; hash: string | null; url: string | null; bytes: number; mime: string; scope: CenterFileScope; by_id: string; created_at: string };
 const COLS = ["id", "unit_id", "name", "kind", "type", "file_key", "hash", "url", "bytes", "mime", "scope", "by_id", "created_at"] as const;

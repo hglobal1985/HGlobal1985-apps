@@ -1,5 +1,8 @@
 /** 頭像輪播的小計算（畫面在 faces.web.tsx，測試看 tests/faces.test.ts）。 */
 
+/** 全站每張人物照停多久（杜杜龍 2026-12-31：全部統一 1 秒）。 */
+export const FACE_MS = 1000;
+
 /** 同一張照片會有好幾種寬度的網址：用照片自己的鑰匙認。 */
 export const keyOf = (url: string): string => /[?&]k=([^&]+)/.exec(url)?.[1] ?? url.split("?")[0]!;
 

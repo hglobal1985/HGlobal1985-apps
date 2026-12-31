@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Check, flashFail, flashText, FormBlock, Select, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
-import { downloadPicks } from "@shared/gate-download.ts";
+import { downloadPicks, lookPicks } from "@shared/gate-download.ts";
 import { APPLY_GROUPS, type ApplyPlan, type SeriesEdit } from "@shared/studio-api.ts";
 import { COURSE_LABEL, type CourseFields, sayValue, type StudioCourse } from "@shared/studio.ts";
 import { useOptions } from "../../studio/parts.tsx";
@@ -78,6 +78,7 @@ function useSay(): (f: keyof CourseFields, v: unknown) => string {
   return (f, v) => {
     if (f === "brands") return (v as string[]).map((id) => o?.brands.find((b) => b.id === id)?.name ?? "").filter(Boolean).join("、") || "（空白）";
     if (f === "minRank") return v ? (o?.ranks.find((r) => r.code === v)?.name ?? "有限制") : "不限";
+    if (f === "look") return lookPicks(o?.ranks ?? []).find((x) => x.key === (v || "guest"))?.label ?? "指定獎銜以上";
     if (f === "download") return v ? (downloadPicks(o?.ranks ?? []).find((x) => x.key === v)?.label ?? "指定獎銜以上") : `照全站的設定${o ? `（${o.download}）` : ""}`;
     if (f === "guidance") return v ? String(v) : "沒有";
     return sayValue(`c.${f}`, v);

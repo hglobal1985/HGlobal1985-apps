@@ -104,8 +104,6 @@ export type ChatHome = {
     /** 擔任秘書的人才有：會員寫給總部的。 */
     box: { text: string; at: string; unread: number } | null;
     helpers: ChatHelper[];
-    /** 我問過的「AI 某某」，新的在前；畫面上照時間和其他對話排在一起。 */
-    ai: AskTalk[];
     /** 「中心」那一顆一開始就顯示「會後會」。 */
     amgFirst: boolean;
   };

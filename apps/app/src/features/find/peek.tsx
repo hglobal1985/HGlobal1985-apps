@@ -18,8 +18,8 @@ import { StarFace } from "./star.tsx";
 import { hrefOf, insideUrl } from "./tile.tsx";
 
 const MOST = 3;
-/** 沒有裡面可以看的（一堂教材、一道食譜、一個檔案）：看的就是它自己。 */
-const itself = (t: MenuTile): Tile => ({ kind: t.kind === "recipe" || t.kind === "file" ? t.kind : "lesson", id: t.id, path: t.path, title: t.title, sub: t.note, pic: t.pic, tint: t.tint, on: t.on, seconds: 0, gate: null });
+/** 沒有裡面可以看的（一道食譜、一個檔案）：看的就是它自己。 */
+const itself = (t: MenuTile): Tile => ({ kind: t.kind === "file" ? "file" : "recipe", id: t.id, path: hrefOf(t), title: t.title, sub: t.note, pic: t.pic, tint: t.tint, on: t.on, seconds: 0, gate: null });
 
 export function Peek({ at, onClose }: { at: PeekAt; onClose: () => void }) {
   const { c, fs, sp, big } = useTheme();

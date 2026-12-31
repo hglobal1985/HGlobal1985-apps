@@ -151,8 +151,9 @@ export type ProfileProps = {
   stats: readonly { label: string; value: string; unit: string; onPress?: () => void }[];
   /** 職務（會長、審核員…）。 */
   roles: readonly string[];
-  /** 頭像左下角的小相機：還沒放過大頭照。 */
+  /** 頭像左下角的小相機：還沒放過大頭照（按不到，按頭像就是換）；給 onCamera 就是一顆按鈕，管理照片用，按頭像留給看大張照片。 */
   camera?: boolean;
+  onCamera?: () => void;
   onAvatar?: () => void;
   onName?: () => void;
   /** 卡片最下面的按鈕；main＝金色那一顆（通行證）。 */

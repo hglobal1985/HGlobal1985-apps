@@ -3,12 +3,14 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
-import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, sizeText, twDay } from "../../shared.ts";
+import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, dayText, sizeText, twDay } from "../../shared.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
-import { type Brand, type Course, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Brand, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
 import { askStar } from "../ask/target.ts";
+import { fileOne } from "../locker/tiles.ts";
+import { recipesOn } from "../recipes/data.ts";
 import { followOf } from "../social/follow.ts";
 import { newest } from "./brand.ts";
 import { lessonsOfBrand, shown } from "./heads.ts";
@@ -119,14 +121,24 @@ async function tag(c: Ctx, id: string): Promise<Inside> {
     })),
   };
 }
-/** 只給「按住先看一眼」用：課程按了是直接進課程頁，不在原地打開。 */
+/** 單獨一門課：日期，下面是教材，完整版接在最後。介紹、報名在它的整頁。 */
 async function course(c: Ctx, id: string): Promise<Inside> {
   const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
   const x = cat.courses.get(id);
   if (!x || !shown(g, [x], twDay(c.ms)).length) return notFound("這門課");
-  return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: [], edit: null, follow: null, ...cut(c, x.learn.map((l) => () => lessonTile(g, l, x))) };
+  return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: x.starts ? [dayText(x.starts)] : [], edit: null, follow: null, ...cut(c, [...new Set([...x.learn, ...x.full])].map((l) => () => lessonTile(g, l, x))) };
 }
-const BY: Record<Kind, (c: Ctx, id: string) => Promise<Inside>> = { series, brand, center, person, album, tag, course };
+/** 食譜、檔案：裡面沒有清單，內容由畫面照它自己那一頁的資料放（權限也照那一頁）。 */
+const alone = (t: Tile, say: string[]): Inside => ({ title: t.title, path: t.path, pic: t.pic, logo: false, tint: t.tint, say, edit: null, follow: null, items: [], total: 0, next: null });
+async function recipe(c: Ctx, id: string): Promise<Inside> {
+  const r = (await recipesOn(c, [id]))[0] ?? notFound("這道食譜");
+  return alone({ kind: "recipe", id, path: r.path, title: r.title, sub: "", pic: r.pic, tint: "", on: null, seconds: 0, gate: null }, [r.kind.name].filter(Boolean));
+}
+async function file(c: Ctx, id: string): Promise<Inside> {
+  const t = (await fileOne(c, id)) ?? notFound("這個檔案");
+  return alone(t, [t.sub]);
+}
+const BY: Record<Kind, (c: Ctx, id: string) => Promise<Inside>> = { series, brand, center, person, album, tag, course, recipe, file };
 
 /** GET /find/in?kind=&id=&after= */
 export async function findInside(c: Ctx): Promise<FindInside> {

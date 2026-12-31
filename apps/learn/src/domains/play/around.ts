@@ -1,5 +1,5 @@
 /** 課程頁旁邊的東西：主辦的中心、在哪裡上課、各區塊的活動照片。 */
-import { type CoursePage, downloadLabel, twDay } from "../../shared.ts";
+import { type CoursePage, downloadLabel, lookLabel, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { blockRows } from "../albums/book.ts";
 import { photoOf } from "../albums/photos.ts";
@@ -11,6 +11,7 @@ import { bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
 /** 活動資訊裡從目錄就知道的：分類、品牌、誰可以看、誰可以下載。 */
 export const factsOn = (g: CourseGate, x: Course): CoursePage["info"] => ({
   cats: x.cats, brands: x.brands.map((b) => ({ name: b.name, path: brandPath(b) })), updated: twDay(Date.parse(x.updatedAt)), ...g.openTo(x),
+  look: [...x.items, ...x.full].some((l) => l.files.length) && g.lookRule(x).who !== "guest" ? lookLabel(g.lookRule(x)) : "",
   download: [...x.items, ...x.full].some((l) => l.files.some((f) => f.kind === "file")) ? `${downloadLabel(g.downloadRule(x))}${x.downloadEnrolled ? "，報名通過的也可以" : ""}` : "",
 });
 type Around = Pick<CoursePage, "hosts" | "place" | "photos" | "photoSec">;

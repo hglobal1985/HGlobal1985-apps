@@ -12,8 +12,8 @@ import { placeText } from "@shared/walk/center.ts";
 import { barcodeName } from "@shared/am-card.ts";
 import type { MePage } from "@shared/walk/me.ts";
 
-type Props = { who: Card; learn: MePage["learn"]; fans: number; onFans: () => void; camera?: boolean; onAvatar?: () => void; onName?: () => void; /** 自己的那一張：下面有「通行證」「我的個人頁」。 */ mine?: boolean };
-export function PersonCard({ who, learn, fans, onFans, camera, onAvatar, onName, mine }: Props) {
+type Props = { who: Card; learn: MePage["learn"]; fans: number; onFans: () => void; camera?: boolean; /** 管理他的人物照（按頭像是看大張）。 */ onCamera?: () => void; onAvatar?: () => void; onName?: () => void; /** 自己的那一張：下面有「通行證」「我的個人頁」。 */ mine?: boolean };
+export function PersonCard({ who, learn, fans, onFans, camera, onCamera, onAvatar, onName, mine }: Props) {
   const hours = !!learn && learn.seconds >= 3600;
   const stats = [
     ...(learn
@@ -38,6 +38,7 @@ export function PersonCard({ who, learn, fans, onFans, camera, onAvatar, onName,
       stats={stats}
       roles={who.founder ? [] : [...new Set(who.roles.map((r) => ROLE_LABEL[r.role]))]}
       camera={camera}
+      onCamera={onCamera}
       onAvatar={onAvatar}
       onName={onName}
       buttons={

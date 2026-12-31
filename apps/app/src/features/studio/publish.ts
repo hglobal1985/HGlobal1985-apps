@@ -21,7 +21,7 @@ export function goTo(desk: Desk, path: string): void {
 /** 課程的哪一格在哪一個分頁（跟 course-form 的分頁一致）。 */
 export function courseTab(field: string): string {
   if (/^(starts|ends|location|noLocation|online)$/.test(field)) return "time";
-  if (/^(scope|minRank|presidentOk|inviteOnly|download|downloadEnrolled)$/.test(field)) return "who";
+  if (/^(scope|minRank|presidentOk|inviteOnly|look|download|downloadEnrolled)$/.test(field)) return "who";
   if (/^(price|priceTba|early|diamondFree|payNote|enrollOn|codeOn|inviteCode)$/.test(field)) return "enroll";
   if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|showDates|tint|listType)$/.test(field)) return "look";
   return /^(hosts|guidance|url|seriesHidden|sheetStrip|status|inDepot|ownFiles)$/.test(field) ? "more" : "base";

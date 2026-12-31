@@ -14,7 +14,7 @@ import { fitLine } from "../ui/fit-line.ts";
 import { Text } from "../ui/text.tsx";
 
 export type TitleBlockProps = {
-  /** 名稱。安麗品牌固定中文一行、英文一行：中間放換行（brandLines），兩行用同一個大小。 */
+  /** 名稱，一律一行；安麗品牌的中文、英文也在同一行（杜杜龍 2026-12-31，只有找課的格子才分兩行）。 */
   title: string;
   /** 名稱也可以按（找課打開一格以後：按名稱去它的整頁）。 */
   href?: string;
@@ -46,16 +46,13 @@ export function TitleBlock({ title, href, from, when, leading, host, below, fact
   const { fs, sp, sz } = useTheme();
   const [wide, setWide] = useState(0);
   const top = fs(TITLE.size);
-  const lines = title.split("\n");
   // 先縮小一點；縮到底還放不下才「…」。
-  const size = Math.min(...lines.map((t) => fitLine(t, room ?? wide, top, top * TITLE_SHRINK)));
+  const size = fitLine(title, room ?? wide, top, top * TITLE_SHRINK);
   const name = (
     <View role="heading" aria-level={level}>
-      {lines.map((t) => (
-        <Text key={t} bold fixed lines={1} selectable={selectable} style={{ fontSize: size, lineHeight: (size * TITLE.line) / TITLE.size, fontWeight: `${TITLE.weight}` }}>
-          {t}
-        </Text>
-      ))}
+      <Text bold fixed lines={1} selectable={selectable} style={{ fontSize: size, lineHeight: (size * TITLE.line) / TITLE.size, fontWeight: `${TITLE.weight}` }}>
+        {title}
+      </Text>
     </View>
   );
   const tops = [facts.length ? wrapFacts(<Facts list={facts} />) : null, from || when ? <Where from={from} when={when} /> : null].filter(Boolean);

@@ -4,6 +4,7 @@
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { audit } from "../../kernel/audit.ts";
+import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { type Stmt, parse, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
@@ -13,7 +14,7 @@ import { PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos, type PhotoCrop, 
 import { type Person, type Reach, pubUrl } from "../catalog/index.ts";
 import { isPublic } from "../media/keys.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
-import { allOf } from "./who.ts";
+import { allOf, rosterId } from "./who.ts";
 
 type Row = { id: string; person_id: string; orig_key: string | null; crop_json: string | null; cover_key: string; art_ver: number; by_id: string; updated_at: string };
 const COLS = ["id", "person_id", "orig_key", "crop_json", "cover_key", "art_ver", "by_id", "updated_at"] as const;
@@ -40,7 +41,13 @@ const listOf = (c: Ctx, who: readonly Person[]): Promise<Row[]> =>
 /** GET /people/:id/photos */
 export async function photoList(c: Ctx): Promise<PersonPhotos> {
   const who = await whose(c);
-  return { person: who[0] ? { id: who[0].id, name: who[0].name } : null, items: who.length ? (await listOf(c, who)).map(show) : [] };
+  const [first] = who;
+  if (!first) return { person: null, items: [] };
+  const [mine, faces, card] = await Promise.all([listOf(c, who), facesOf(c), c.roster.card(rosterId(first)).catch(() => null)]);
+  const items = mine.map(show);
+  const here = new Set(items.map((x) => x.url));
+  const more = facesFor(faces, card, first.id).filter((u) => !here.has(u)).map((u) => ({ url: u, from: card?.own && u === card.avatar ? ("own" as const) : ("lesson" as const) }));
+  return { person: { id: first.id, name: first.name }, items, ...(more.length ? { more } : {}) };
 }
 const okCrop = (v: unknown): PhotoCrop | null => {
   const x = v as PhotoCrop | null;

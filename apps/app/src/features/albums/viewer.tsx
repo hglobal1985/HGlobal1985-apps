@@ -20,8 +20,11 @@ const Info = lazyPart(() => import("./info"));
 const Forward = lazyPart(() => import("../chat/forward.tsx"));
 
 export type ViewShot = { id: string; src: string; title: string; video?: string | null; /** 剛剛用多寬顯示它（先墊著，不會黑一下）。 */ w?: number; /** 這一張自己的網址（相簿裡的位置）；有給才能分享。 */ path?: string };
+/** 不在相簿裡的照片（人物照）沒有編號：能放大、存、分享，沒有照片資訊、收藏、喜歡。 */
+export type LooseShot = Omit<ViewShot, "id"> & { id?: string };
+const inAlbum = (s: LooseShot): s is ViewShot => !!s.id;
 export type PhotoViewerProps = {
-  shots: readonly ViewShot[];
+  shots: readonly LooseShot[];
   start?: number;
   onClose: () => void;
   onIndex?: (i: number) => void;
@@ -58,17 +61,16 @@ export default function PhotoViewer({ shots, start, onClose, onIndex, more, unde
           { key: "save", label: "存到手機", icon: "download-outline", stay: true, act: () => save(s) },
           { key: "share", label: "分享", icon: shareIcon(), why: alone, act: () => setOpen("share") },
           { key: "send", label: "傳給好友", icon: "arrow-redo-outline", why: alone, act: () => (viewer ? setOpen("send") : void askLogin("登入後就能傳給好友")) },
-          { key: "list", label: "收藏", icon: "ph-bookmark-simple", act: () => setOpen("list") },
-          { key: "info", label: "照片資訊", icon: "information-circle-outline", act: () => setOpen("info") },
-          ...(more?.(s) ?? []).flatMap((x): HoldItem[] => (x ? [{ key: x.label, label: x.label, icon: x.icon ?? "ellipsis-horizontal", why: x.why, danger: x.danger, act: () => x.onPress?.() }] : [])),
+          ...(s.id ? ([{ key: "list", label: "收藏", icon: "ph-bookmark-simple", act: () => setOpen("list") }, { key: "info", label: "照片資訊", icon: "information-circle-outline", act: () => setOpen("info") }] as const) : []),
+          ...((inAlbum(s) && more?.(s)) || []).flatMap((x): HoldItem[] => (x ? [{ key: x.label, label: x.label, icon: x.icon ?? "ellipsis-horizontal", why: x.why, danger: x.danger, act: () => x.onPress?.() }] : [])),
         ];
       }}
-      actions={(_, i) => (shots[i] ? <Tools key={shots[i].id} shot={shots[i]} more={more?.(shots[i]) ?? []} open={open} setOpen={setOpen} /> : null)}
+      actions={(_, i) => (shots[i] ? <Tools key={shots[i].id ?? shots[i].src} shot={shots[i]} more={(inAlbum(shots[i]) && more?.(shots[i])) || []} open={open} setOpen={setOpen} /> : null)}
       foot={(_, i) =>
         shots[i] ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            {under?.(shots[i])}
-            <Like key={shots[i].id} id={shots[i].id} />
+            {inAlbum(shots[i]) ? under?.(shots[i]) : null}
+            {inAlbum(shots[i]) ? <Like key={shots[i].id} id={shots[i].id} /> : null}
           </View>
         ) : null
       }
@@ -76,27 +78,30 @@ export default function PhotoViewer({ shots, start, onClose, onIndex, more, unde
   );
 }
 type Open = "info" | "share" | "send" | "list" | null;
-function save(s: ViewShot): void {
+function save(s: LooseShot): void {
   did("download_image");
   void saveImage(s.video ?? s.src, s.title);
 }
 /** 右上角那幾顆，和它們（長按的功能表也是）打開的小面板。 */
-function Tools({ shot, more, open, setOpen }: { shot: ViewShot; more: (MenuItem | null | false)[]; open: Open; setOpen: (x: Open) => void }) {
+function Tools({ shot, more, open, setOpen }: { shot: LooseShot; more: (MenuItem | null | false)[]; open: Open; setOpen: (x: Open) => void }) {
   const { c } = useTheme();
-  const { data } = useApi<ShotInfo>(`/photos/${shot.id}`);
-  useEffect(() => void api("POST", "/view", { kind: "photo", id: shot.id }).catch(() => undefined), [shot.id]);
+  const { data } = useApi<ShotInfo>(shot.id ? `/photos/${shot.id}` : null);
+  useEffect(() => {
+    if (shot.id) void api("POST", "/view", { kind: "photo", id: shot.id }).catch(() => undefined);
+  }, [shot.id]);
+  const items = [shot.id ? { label: "收藏", icon: "ph-bookmark-simple" as const, onPress: () => setOpen("list") } : null, ...more].filter(Boolean);
   return (
     <View style={{ flexDirection: "row" }}>
-      <IconButton icon="information-circle-outline" label="照片資訊" color={c.textOnAccent} onPress={() => setOpen("info")} />
+      {shot.id ? <IconButton icon="information-circle-outline" label="照片資訊" color={c.textOnAccent} onPress={() => setOpen("info")} /> : null}
       <IconButton icon="download-outline" label="存到手機" color={c.textOnAccent} onPress={() => save(shot)} />
       {shot.path ? <IconButton icon={shareIcon()} label="分享" color={c.textOnAccent} onPress={() => setOpen("share")} /> : null}
-      <Menu items={[{ label: "收藏", icon: "ph-bookmark-simple", onPress: () => setOpen("list") }, ...more]} color={c.textOnAccent} />
+      {items.length ? <Menu items={items} color={c.textOnAccent} /> : null}
       {open === "info" ? (
         <BottomSheet title="照片資訊" onClose={() => setOpen(null)}>
           <Info data={data} />
         </BottomSheet>
       ) : null}
-      {open === "list" ? <AddSheet what={{ kind: "photo", id: shot.id }} title={shot.title} onClose={() => setOpen(null)} /> : null}
+      {open === "list" && shot.id ? <AddSheet what={{ kind: "photo", id: shot.id }} title={shot.title} onClose={() => setOpen(null)} /> : null}
       {open === "send" && shot.path ? <Forward items={[{ text: `${shot.title}\n${fullUrl(shot.path)}` }]} onClose={() => setOpen(null)} /> : null}
       {open === "share" && shot.path ? <ShareSheet title={shot.title} url={shot.path} onClose={() => setOpen(null)} /> : null}
     </View>

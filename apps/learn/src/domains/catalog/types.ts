@@ -57,6 +57,8 @@ export type Course = {
   priceTba: boolean;
   early: { price: number; until: string } | null;
   diamondFree: boolean;
+  /** 附件給誰預覽（空白＝看得到課就可以）。 */
+  look: DownloadWho;
   /** 附件給誰下載（空白＝照全站預設）；報名通過的人是不是也可以。 */
   download: DownloadWho;
   downloadEnrolled: boolean;
@@ -122,7 +124,7 @@ export type Block = {
   lessons: Lesson[];
 };
 export type Speaker = { person: Person; role: "speaker" | "host"; /** 上台當時的獎銜、傳統職業。 */ rank: string; title: string; face: boolean };
-export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string; /** 什麼時候放進來的。 */ at: string };
+export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string; /** 什麼時候放進來的。 */ at: string; /** 自己另外設的（空白＝照課程）。 */ look: DownloadWho; save: DownloadWho };
 export type Lesson = {
   id: string;
   course: Course;
@@ -140,9 +142,11 @@ export type Lesson = {
   end: number | null;
   minutes: number;
   on: string | null;
+  /** 完整版影片（標示的、放在完整版那一塊的都是）：排在課程最後那一塊，不算在堂數裡。 */
   isFull: boolean;
+  /** 在編輯畫面標示「完整版」（還留在原本的區塊裡，所以知道是哪一塊的完整版）。 */
   fullMark: boolean;
-  /** 算不算學習進度：標示「完整版」的不算（內容和同一門課的其他幾堂重複）。 */
+  /** 算不算「看完幾堂」：有分段的課，完整版不算（內容重複）；看到哪裡照樣記，也會算進分段（play/twins.ts）。 */
   counts: boolean;
   isLead: boolean;
   isTopic: boolean;

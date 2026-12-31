@@ -31,7 +31,7 @@ export function People({ page }: { page: CoursePage }) {
             <Avatar name={p.name} src={p.avatar} size={48} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text bold lines={1}>
-                {two.length > 1 && p === two[0] ? `${p.name} &` : p.name}
+                {two.length > 1 && p === two[0] ? `${p.name}❤` : p.name}
               </Text>
               <Text variant="caption" tone="muted" lines={2}>
                 {[p.rank, p.title, p.center].filter(Boolean).join("・")}

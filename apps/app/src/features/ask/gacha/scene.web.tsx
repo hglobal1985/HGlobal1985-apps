@@ -6,7 +6,6 @@ import { type Ball, Balls } from "./balls.ts";
 import { type Capsule, drawCapsule, drawGlass, drawRoom } from "./capsule.web.ts";
 import type { SceneProps } from "./scene-types.ts";
 
-const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 /** 抽一顆的每一段到第幾毫秒：搖完、彈到中間、晃完、打開、紙條出來。 */
 const T = { mix: 1250, lift: 1900, wobble: 2620, card: 2900, end: 6200 } as const;
 const CALM = { mix: 0, lift: 0, wobble: 0, card: 60, end: 80 } as const;
@@ -74,7 +73,7 @@ class Stage {
   private cap(g: number, r: number): Capsule {
     const had = this.caps.get(g);
     if (had) return had;
-    const made = drawCapsule(r, this.dpr, g, this.props.labels[g] ?? [], FONT);
+    const made = drawCapsule(r, this.dpr, g);
     this.caps.set(g, made);
     return made;
   }
@@ -86,7 +85,7 @@ class Stage {
     const { b, i } = same.sort((p, q) => p.b.y - q.b.y)[0] ?? { b: this.world.list[0]!, i: 0 };
     this.kinds[i] = g;
     const r = Math.max(24, Math.min(this.w * 0.33, this.floor * 0.3, 170));
-    this.show = { at: performance.now(), ball: b, g, big: drawCapsule(r, this.dpr, g, this.props.labels[g] ?? [], FONT), r, from: { x: b.x, y: b.y }, beats: new Set(), bits: [], kicks: 0 };
+    this.show = { at: performance.now(), ball: b, g, big: drawCapsule(r, this.dpr, g), r, from: { x: b.x, y: b.y }, beats: new Set(), bits: [], kicks: 0 };
     this.beat("mix");
     this.wake();
   }
@@ -213,7 +212,7 @@ class Stage {
     x.translate(px, py);
     x.save();
     x.rotate(a);
-    for (const pic of [c.cup, c.lid, c.tag]) x.drawImage(pic, -s, -s, s * 2, s * 2);
+    for (const pic of [c.cup, c.lid]) x.drawImage(pic, -s, -s, s * 2, s * 2);
     x.restore();
     if (light) x.drawImage(c.light, -s, -s, s * 2, s * 2);
     x.restore();
@@ -309,7 +308,7 @@ export function Scene(props: SceneProps) {
   // 按鈕那一塊的高度量好了、變了。
   useEffect(() => stage.current?.size(true), [props.floor]);
   // 題目變了（問過一題、換了一位）：換一批蛋。
-  const kinds = `${props.balls.join()}|${props.labels.join("/")}`;
+  const kinds = props.balls.join();
   const was = useRef(kinds);
   useEffect(() => {
     if (was.current !== kinds) stage.current?.fill();

@@ -161,7 +161,7 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
   const w = await world();
   await change(w, "UPDATE brands SET logo_key = 'pub/brand/a.png'; UPDATE courses SET cover_key = 'pub/course/a.jpg'");
   const all: MenuTile[] = (await heads(w, "partner")).flatMap((h) => h.tiles).filter((t) => opens(t.kind));
-  assert.deepEqual([...new Set(all.map((t) => t.kind))].sort(), ["brand", "center", "person", "series", "tag"]);
+  assert.deepEqual([...new Set(all.map((t) => t.kind))].sort(), ["brand", "center", "course", "person", "series", "tag"]);
   for (const t of all) {
     const r = await inside(w, "partner", t.kind, t.id);
     assert.equal(r.status, 200, `${t.kind} ${t.id}`);
@@ -170,11 +170,17 @@ test("原地打開：每一種可以打開的格子都打得開，內容和格�
     assert.equal(new Set(r.body.items.map(tileKey)).size, r.body.items.length, t.title);
     assert.ok(r.body.items.every((x) => x.title && x.path));
     if (t.kind === "series") assert.equal(r.body.total, t.courses);
-    if (t.kind !== "person") assert.deepEqual(r.body.say, [], `${t.title}：打開以後不寫幾門課、幾個教材、幾次點閱`);
+    if (t.kind !== "person" && t.kind !== "course") assert.deepEqual(r.body.say, [], `${t.title}：打開以後不寫幾門課、幾個教材、幾次點閱`);
     if (t.kind === "tag") assert.match(t.note, /^\d+ 個檔案$/);
     if (r.body.total <= 60) assert.deepEqual([r.body.items.length, r.body.next], [r.body.total, null]);
   }
-  // 課程：按住先看一眼用的，一樣拿得到裡面的教材。
+  // 每一區可以自己選：設成直接進整頁的，那一區每一格都帶著記號，別區照舊（杜杜龍 2026-12-31）。
+  const list = (await w.as("super").get<{ value: HeadsSetting }>("/admin/settings/heads")).body.value.list;
+  await w.as("super").put("/admin/settings/heads", { change: { list: list.map((x) => (x.key === "brands" ? { ...x, whole: true } : x)) } });
+  w.env.MEMORY!.versionsAt = 0;
+  const after = await heads(w, "partner");
+  assert.ok(after.every((h) => h.tiles.every((t) => !!t.whole === (h.key === "brands"))));
+  // 課程：打開看得到裡面的教材。
   const course = all.length && (await heads(w, "partner")).flatMap((h) => h.tiles).find((t) => t.kind === "course" && t.lessons)!;
   assert.ok(course && (await inside(w, "partner", "course", course.id)).body.items.every((x) => x.kind === "lesson"));
 });

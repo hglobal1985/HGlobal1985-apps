@@ -88,6 +88,10 @@ test("人物照：本人和能編課程的人可以放；放好全站的頭像�
   assert.equal((await w.as("guest").get("/faces")).body.list[0].length, 2);
   Object.assign(card, { own: true });
   assert.deepEqual((await w.as("guest").get("/faces")).body.list, [["https://x.test/google.jpg", url("lesson/p1/a.jpg"), url("lesson/p1/b.jpg")]]);
+  // 後台換的那一張也在清單裡（杜杜龍 2026-12-31）：前台輪得到的，清單一定看得到；沒登入的人看得到全部的大張
+  const list = (await boss.get<PersonPhotos>("/people/p1/photos")).body;
+  assert.deepEqual([list.items.length, list.more], [2, [{ url: "https://x.test/google.jpg", from: "own" }]]);
+  assert.deepEqual((await w.as("guest").get<PersonPage>("/people/p1")).body.faces.map((x) => x.big), ["https://x.test/google.jpg", url("lesson/p1/a-all.jpg"), url("lesson/p1/b.jpg")]);
 });
 test("人物照：重新裁切順序不變、舊檔收走；拿掉可以復原；別人不能動、檔案不存在不收", async () => {
   const w = await world();

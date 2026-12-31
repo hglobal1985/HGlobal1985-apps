@@ -161,7 +161,7 @@ async function box(c: Ctx, who: string, v: string, sort: ChatSort, after: string
   return { v, self: (await peer1(c, who)).name, items: rest, next: page.next, ...(more ? { pins: top, unread: unreadBy(more[1]!.results as Count[], null) } : {}) };
 }
 
-/** 「AI」那一類：每一位可以問的人。人不多，一次給完。三位 AI助理只在「全部」（杜杜龍 2026-12-28）；helpers 留空的給還沒更新的舊畫面讀。 */
+/** 「AI」那一類：每一位可以問的人，我問過的也都在這裡；「全部」不列 AI 分身（杜杜龍 2026-12-31）。人不多，一次給完。三位 AI助理只在「全部」（杜杜龍 2026-12-28）；helpers 留空的給還沒更新的舊畫面讀。 */
 async function bots(c: Ctx, me: Card, v: string): Promise<ChatHome> {
   const [rel, [unread, hidden], all, desk] = await Promise.all([
     relationsOf(c, me),
@@ -179,11 +179,10 @@ async function mine(c: Ctx, me: Card, v: string, tab: Exclude<ChatTab, "ai">, so
   const top = first && tab === "all";
   const lists = tab !== "all" ? [] : sort === "unread" || sort === "read" ? [talked(c, me.id, sort, after)] : [talked(c, me.id, sort, after), newFriends(c, me.id, sort, after)];
   const heads = first ? [st(c.chat, PINS, me.id), st(c.chat, UNREAD, me.id), st(c.chat, `SELECT ${LINE} FROM chat_members WHERE sub = ? AND peer_sub = '${HQ_ID}'`, me.id), st(c.chat, HIDDEN, me.id)] : [];
-  const [rel, got, help, ai, hqBox, amg, desk] = await Promise.all([
+  const [rel, got, help, hqBox, amg, desk] = await Promise.all([
     relationsOf(c, me),
     lists.length + heads.length ? c.chat.batch([...lists, ...heads]) : [],
     top ? helpers(c, me) : [],
-    top ? askTalks(c, me.id) : [],
     top ? boxLine(c, me) : null,
     top ? amgFirst(c, me) : false,
     first ? deskLine(c, me) : null,
@@ -197,7 +196,7 @@ async function mine(c: Ctx, me: Card, v: string, tab: Exclude<ChatTab, "ai">, so
   return {
     v, items, next: page.next,
     ...(first ? { pins: head, hidden: hidden![0]?.n ?? 0, unread: withMore(unreadBy(unread!, rel), desk) } : {}),
-    ...(total ? { top: { hq: total, box: hqBox, helpers: help, ai, amgFirst: amg } } : {}),
+    ...(total ? { top: { hq: total, box: hqBox, helpers: help, amgFirst: amg } } : {}),
     ...(first && (tab === "center" || tab === "amg") ? { desk } : {}),
   };
 }

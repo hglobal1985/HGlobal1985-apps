@@ -245,11 +245,14 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
 /** 中心自己的附件（放在中心頁、不屬於任何課程）可以選的範圍；不寫就是寰宇夥伴。 */
 export const CENTER_FILE_SCOPES = ["hglobal", "center", "members"] as const satisfies readonly ViewScope[];
 export type CenterFileScope = (typeof CENTER_FILE_SCOPES)[number];
+/** 中心相簿的一張照片可以選給誰看：多一個「所有人」，平常就是它。 */
+export const PHOTO_SCOPES = ["all", "members", "hglobal", "center"] as const satisfies readonly ViewScope[];
+export type PhotoScope = (typeof PHOTO_SCOPES)[number];
 /**
  * 中心自己的附件打不打得開（杜杜龍 2026-12-28）：只看上傳時選的「誰可以打開」，不看四種身分那張表（那是管課程的）。
  * 管這個中心的人（staff）、總部、寰宇系統創辦人直接打開。名稱每個人都看得到，打不開的寫原因。
  */
-export function gateCenterFile(v: Who | null, scope: CenterFileScope, staff: boolean): GateResult {
+export function gateCenterFile(v: Who | null, scope: CenterFileScope | "all", staff: boolean): GateResult {
   if (staff || v?.founder || (v && isHq(v))) return OPEN;
   const r = scopeCheck(v, scope, {}, true);
   if (!r) return OPEN;

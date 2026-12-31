@@ -5,8 +5,9 @@ import type { Heard } from "@shared/watch/listen.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, choiceSheet, Icon, IconButton, type IconName, Img, Pill, Press, Slider, Text } from "@kit/ui";
+import { Card, choiceSheet, Icon, IconButton, type IconName, Img, Pill, Press, Slider, Text } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
+import { useFace } from "@/shell/use-face.ts";
 import { Blur, useClock } from "../player/controls.tsx";
 import { spot } from "../player/look.ts";
 import { sleep } from "../player/sleep.ts";
@@ -84,6 +85,7 @@ function watch(h: Heard, on: boolean): void {
   go(h.tile.path);
 }
 
+const NONE: readonly string[] = [];
 /** 照片整張看得到，旁邊用同一張模糊的補滿，播放時慢慢呼吸。沒有聲音檔的 YouTube 不可以藏起來播：影片就放在這一格。 */
 function Stage({ h, track, going }: { h: Heard; track: Track | null; going: boolean }) {
   const { simple } = useTheme();
@@ -95,7 +97,8 @@ function Stage({ h, track, going }: { h: Heard; track: Track | null; going: bool
     spot.set(mine);
     return () => spot.set((s) => (s === mine ? null : s));
   }, [see]);
-  const src = track?.faces[0] ?? h.tile.pic?.src ?? null;
+  const face = useFace(track?.faces ?? NONE);
+  const src = face ?? h.tile.pic?.src ?? null;
   return (
     <View ref={box} collapsable={false} style={{ aspectRatio: simple ? 2 : 16 / 9, borderRadius: 14, overflow: "hidden", backgroundColor: "black" }}>
       <Blur src={src} />

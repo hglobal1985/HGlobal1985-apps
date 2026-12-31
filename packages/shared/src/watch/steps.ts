@@ -7,6 +7,7 @@ import { shortRank, titlesOf } from "../rank-short.ts";
 import { sizeText } from "../text.ts";
 import { dayText } from "../time.ts";
 import type { CoursePage, PageBlock, PageLesson, PagePerson } from "./course.ts";
+import { FULL_BLOCK } from "../full.ts";
 import { headFacts } from "../title-block.ts";
 import { longText } from "./course.ts";
 import { isAhead } from "./when.ts";
@@ -32,11 +33,11 @@ function linesOf(list: readonly Who[], people: Names): Line[] {
 /** 要輪播嗎：有哪一行的傳統職業不只一個（自己有好幾個、或夫妻兩個人的）。 */
 export const hasTurns = (list: readonly Who[], people: Names): boolean => linesOf(list, people).some((x) => x.titles.length > 1);
 /**
- * 一筆教材的上台者，一位一行（杜杜龍 2026-12-30）：「姓名・獎銜・傳統職業」；夫妻合成一行「甲 & 乙」。主持人前面加「主持」。
+ * 一筆教材的上台者，一位一行（杜杜龍 2026-12-30）：「姓名・獎銜・傳統職業」；夫妻合成一行「甲❤乙」（杜杜龍 2026-12-31）。主持人前面加「主持」。
  * 獎銜寫簡稱、傳統職業照原文；一行有好幾個傳統職業時（包括夫妻兩個人的）turn 每秒加一，輪流出現。
  */
 export const speakerLines = (list: readonly Who[], people: Names, turn = 0): string[] =>
-  linesOf(list, people).map((x) => `${x.host ? "主持 " : ""}${[x.names.join(" & "), x.rank, nth(x.titles, turn)].filter(Boolean).join("・")}`);
+  linesOf(list, people).map((x) => `${x.host ? "主持 " : ""}${[x.names.join("❤"), x.rank, nth(x.titles, turn)].filter(Boolean).join("・")}`);
 /** 排成一行（縮圖的卡片）。 */
 export const speakersOf = (list: readonly Who[], people: Names): string => speakerLines(list, people).join("、");
 /** 課程、系列最上面那一排數字（寫法、順序在 ../title-block.ts）。活動還沒開始、或一筆教材都沒有的，整排不寫（杜杜龍 2026-12-29）。 */
@@ -44,12 +45,12 @@ export const factsOf = ({ card, views, follow }: { card: { lessons: number; minu
   !card.lessons || isAhead({ starts: card.starts ?? null }) ? [] : headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
 
 export type Shown = PageBlock & { rows: PageLesson[] };
-/** 照順序分成幾塊；整堂課的完整版影片自己一塊，排在最後。 */
+/** 照順序分成幾塊；完整版影片全部集中成一塊，排在最後。沒有區塊的（title 空白）直接列，不寫標題（杜杜龍 2026-12-31）。 */
 export function blocksOf(page: CoursePage): Shown[] {
   const by = new Map(page.lessons.map((l) => [l.id, l]));
   const list = page.blocks.map((b): Shown => ({ ...b, rows: b.lessons.flatMap((id) => by.get(id) ?? []) }));
   const full = page.full.flatMap((id) => by.get(id) ?? []);
-  return full.length ? [...list, { id: "full", no: null, title: "完整版", seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
+  return full.length ? [...list, { id: "full", no: null, title: FULL_BLOCK, seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
 }
 /** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
 export function blockNote(b: Shown): string {
@@ -58,7 +59,7 @@ export function blockNote(b: Shown): string {
 }
 /**
  * 一開始要展開哪幾塊（杜杜龍 2026-12-30）：有分區塊的課全部收起來，每次進來都一樣；只有網址指定的那一塊、指定的那一堂所在的那一塊打開。
- * 沒有分區塊的（只有「其他教材」和「完整版」）直接全部列出來。
+ * 沒有分區塊的（只有沒有區塊的和完整版）直接全部列出來。
  */
 export function openAtFirst(blocks: readonly Shown[], asked: { block: string | null; lesson: string | null }): Set<string> {
   const split = blocks.some((b) => b.id !== "" && b.id !== "full");
@@ -69,7 +70,7 @@ export function openAtFirst(blocks: readonly Shown[], asked: { block: string | n
 /** 沒有影音的教材，看第一個檔案是什麼。 */
 export const kindOf = (l: PageLesson): "play" | "sound" | "file" | "image" => (l.media === "audio" ? "sound" : l.media ? "play" : l.files[0]?.type === "image" ? "image" : "file");
 export const typeLabel = (t: string): string => (FILE_KINDS as Record<string, { label: string }>)[t as FileKind]?.label ?? "檔案";
-const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"], ["full", "完整版"]];
+const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"]];
 /** 教材列的小字：「主題・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）；看到第幾成看大頭照的外框就知道，也不寫（2026-12-30）。 */
 export function noteOf(l: PageLesson, { date = false }: { date?: boolean } = {}): string {
   const files = l.media || !l.files.length ? "" : l.files.length === 1 ? sizeText(l.files[0]!.size) : `${l.files.length} 個檔案`;

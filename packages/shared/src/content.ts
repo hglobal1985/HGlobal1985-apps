@@ -69,7 +69,7 @@ export type CourseCard = {
   updatedAt: string;
 };
 
-export type LessonFile = { id: string; name: string; kind: "file" | "link"; type: string; size: number; url?: string; /** 他不能下載：原因（可以下載的沒有這一欄；打開來看不受影響）。 */ save?: DownloadGate };
+export type LessonFile = { id: string; name: string; kind: "file" | "link"; type: string; size: number; url?: string; /** 他不能在網站上打開：原因（可以打開的沒有這一欄；連結也不給網址）。 */ look?: DownloadGate; /** 他不能下載：原因（可以下載的沒有這一欄；打開來看不受影響）。 */ save?: DownloadGate };
 export type LessonRow = {
   id: string;
   /** 播放編號：讚、留言、進度都記在它上面。 */

@@ -5,7 +5,7 @@ import { headFacts } from "../title-block.ts";
 import type { CoursePage } from "./course.ts";
 import { dayLine } from "./when.ts";
 
-export type InfoKey = "poster" | "date" | "place" | "hosts" | "series" | "brands" | "cats" | "lessons" | "price" | "who" | "download" | "updated" | "roster";
+export type InfoKey = "poster" | "date" | "place" | "hosts" | "series" | "brands" | "cats" | "lessons" | "price" | "who" | "look" | "download" | "updated" | "roster";
 /** href＝點了去哪裡。海報（放大）、地點（複製）點了做什麼由畫面決定。 */
 export type InfoRow = { key: InfoKey; label: string; text: string; href?: string };
 
@@ -22,6 +22,7 @@ export function infoRows({ card, hosts, place, info, can }: Of): InfoRow[] {
     { key: "lessons", label: "教材", text: headFacts({ lessons: card.lessons, minutes: card.minutes }).join("・") },
     { key: "price", label: "費用", text: card.priceTba ? "還沒公布" : priceText(card.price) },
     { key: "who", label: "誰可以看", text: info.who },
+    { key: "look", label: "誰可以預覽附件", text: info.look },
     { key: "download", label: "誰可以下載附件", text: info.download },
     { key: "updated", label: "最近更新", text: info.updated ? dayText(info.updated) : "" },
     can.roster && { key: "roster", label: "名單", text: card.needsEnroll ? "報名名單" : "訂閱名單", href: `/course/${card.id}/roster` },

@@ -244,3 +244,50 @@ test("課程頁：主辦的中心、怎麼去——還沒辦完、不是線上�
   await set("online = 0, starts_on = '2020-01-02'");
   assert.equal(await at("partner"), null, "辦過了");
 });
+
+/** 一支影片切成兩段，另外一筆標示完整版（同一支、從頭到尾）；第二門課只有完整版。 */
+async function twins(w: World) {
+  await w.env.DB.batch(courseRows(w.env.DB, {
+    id: "c-pair", no: 93, title: "銅章會議", kind: "course", series: "s-new", url: "pair", blocks: [{ id: "bk-p1", title: "上半場" }],
+    lessons: [
+      { id: "y1", title: "第一段", media: "yt:samefilm001", seconds: 1000, start: 0, end: 500, who: ["p1", "p2"] }, { id: "y2", title: "第二段", media: "yt:samefilm001", seconds: 1000, start: 500, end: 1000 },
+      { id: "yf", block: "bk-p1", title: "原本的標題", media: "yt:samefilm001", seconds: 1000, row: { is_full: 1 } },
+    ],
+  }));
+  await w.env.DB.batch(courseRows(w.env.DB, { id: "c-only", no: 94, title: "只有完整版", kind: "course", series: "s-new", url: "only", lessons: [{ id: "z1", title: "原本", media: "yt:onlyfull0001", seconds: 600, row: { is_full: 1 } }] }));
+  await fresh(w);
+}
+test("完整版集中到最後一塊、標題寫「區塊名稱 完整版」，沒有區塊就省略；沒有區塊的教材不會自己長出「其他教材」", async () => {
+  const w = await world(secret);
+  await twins(w);
+  const p = await page(w, "partner", "c-pair");
+  const full = p.lessons.find((l) => l.id === "yf")!;
+  assert.equal(full.title, "上半場 完整版");
+  assert.ok(!JSON.stringify(p).includes("其他教材"));
+  assert.equal((await page(w, "partner", "c-only")).lessons[0]!.title, "完整版");
+});
+test("看分段或完整版，進度互相算；同一段影片只算一次學習時間", async () => {
+  const w = await world(secret);
+  await twins(w);
+  await send(w, "partner", "y1", 100, 3600, { long: 500 });
+  let p = await page(w, "partner", "c-pair");
+  const pct = (id: string) => p.lessons.find((l) => l.id === id)!.my?.pct ?? 0;
+  assert.deepEqual([pct("y1"), pct("y2"), pct("yf")], [100, 0, 50], "看完第一段，完整版就是一半");
+  const seconds = () => one(w.env.WATCH, "SELECT seconds FROM learn_totals WHERE member_id = 'partner'").seconds as number;
+  assert.equal(seconds(), 500);
+  later(w, "partner", 60);
+  await send(w, "partner", "yf", 100, 3600);
+  p = await page(w, "partner", "c-pair");
+  assert.deepEqual([pct("y1"), pct("y2"), pct("yf")], [100, 100, 100], "看完完整版，每一段都算看完");
+  assert.equal(p.done, 2, "看完幾堂只數分段");
+  assert.ok(seconds() <= 1000, `重複看的不多算（${seconds()}）`);
+});
+test("夫妻照會員中心綁的自動排成一列，還沒註冊的人也一樣", async () => {
+  const w = await world(secret);
+  await twins(w);
+  const card = (id: string) => w.cards.find((c) => c.id === id)!;
+  Object.assign(card("partner"), { spouse: "president" });
+  Object.assign(card("president"), { spouse: "partner" });
+  const who = (await page(w, "partner", "c-pair")).people;
+  assert.deepEqual(["p1", "p2"].map((id) => who.find((x) => x.id === id)?.spouse), ["p2", "p1"]);
+});

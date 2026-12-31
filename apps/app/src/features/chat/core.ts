@@ -1,5 +1,4 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
-import type { AskTalk } from "@shared/asks.ts";
 import { type ChatAs, type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
 import { centerShort } from "@shared/walk/center.ts";
 
@@ -188,13 +187,6 @@ function next(r: ChatRow, e: Exclude<ChatEvent, { t: "list" }>): ChatRow | null 
   if (e.t === "fix") return m.at === r.at ? { ...r, text } : r;
   if (m.at < r.at) return r;
   return { ...r, id: e.c, text, mine: m.mine, at: m.at, unread: m.mine ? 0 : r.unread + 1, ...(r.seen === undefined ? {} : { seen: !m.mine }) };
-}
-/** 我問過的「AI 某某」照時間排進對話裡；還沒往下翻到的那幾位先不列，翻到了才出現，順序才不會跳。 */
-export function withAi(items: readonly ChatRow[], ai: readonly AskTalk[], o: { more: boolean; old: boolean }): (ChatRow | AskTalk)[] {
-  const early = (a: string, b: string): boolean => (o.old ? a <= b : a >= b);
-  const end = items.at(-1)?.at;
-  const show = o.more && end !== undefined ? ai.filter((x) => early(x.at, end)) : ai;
-  return [...items, ...show].sort((a, b) => (a.at === b.at ? 0 : early(a.at, b.at) ? -1 : 1));
 }
 /** 重抓第一頁以後，已經往下翻到的那幾頁留著，清單才不會忽然變短。 */
 export function keepPages(old: HomeView | null, got: HomeView): HomeView {

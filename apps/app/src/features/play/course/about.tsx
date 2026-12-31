@@ -8,7 +8,7 @@ import { Shelf } from "@/features/albums/parts.tsx";
 
 const ICON: Record<InfoKey, IconName> = {
   poster: "image-outline", date: "calendar-outline", place: "location-outline", hosts: "business-outline", series: "albums-outline", brands: "pricetag-outline", cats: "grid-outline",
-  lessons: "school-outline", price: "cash-outline", who: "eye-outline", download: "download-outline", updated: "time-outline", roster: "people-outline",
+  lessons: "school-outline", price: "cash-outline", who: "eye-outline", look: "eye-outline", download: "download-outline", updated: "time-outline", roster: "people-outline",
 };
 export function Info({ page, onPoster }: { page: CoursePage; onPoster: () => void }) {
   const rows = infoRows(page);

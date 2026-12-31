@@ -10,6 +10,7 @@ import { shownIn } from "../find/series.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
 import { aroundOf, factsOn } from "./around.ts";
+import { matesOf } from "../people/mates.ts";
 import { mayRead } from "../speech/readers.ts";
 import { isWhole, readySet } from "../speech/store.ts";
 
@@ -24,13 +25,14 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const at = g.course(x, true);
   if (at.why === "draft") return fail(404, "not_found", x.status === "archived" ? "這門課已經下架" : "找不到這門課");
   const all = [...x.items, ...x.full];
-  const [n, people, reach, judge, ready, where, words] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all), c.reach(), x.needsEnroll && reviews(c, x.id), readySet(c), aroundOf(c, cat, g, x), mayRead(c)]);
+  const [n, people, reach, judge, ready, where, words, rules] = await Promise.all([numbers(c, x, all), peopleOf(c, cat, g, all), c.reach(), x.needsEnroll && reviews(c, x.id), readySet(c), aroundOf(c, cat, g, x), mayRead(c), c.settings("learn")]);
   const edit = reach.course(x).edit;
   const series = seriesOf(x);
   const info = factsOn(g, x);
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
-    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null, said: isWhole(ready, l) };
+    const my = n.seen.get(l.play)?.my ?? null;
+    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: my && { ...my, done: my.done || (!l.counts && my.pct >= rules.donePct) }, said: isWhole(ready, l) };
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
@@ -92,12 +94,13 @@ function movedOf(cat: Catalog, x: Course): Record<string, string> {
   return out;
 }
 
-type SeenRow = { my: Seen; at: string };
+/** shared＝看完整版（或分段）算進來的，沒有直接打開過。 */
+type SeenRow = { my: Seen; at: string; shared: boolean };
 /** 打開時先準備好哪一筆：最近看到一半的 > 還沒看的第一筆 > 第一筆。打不開、沒有影音的不算。 */
 function nowOf(x: Course, lessons: readonly PageLesson[], seen: ReadonlyMap<string, SeenRow>): string | null {
   const full = new Set(x.full.map((l) => l.id));
   const can = lessons.filter((l) => l.media && l.gate.open);
-  const half = can.filter((l) => l.my && !l.my.done && l.my.pct > 0).sort((a, b) => (seen.get(b.play)!.at > seen.get(a.play)!.at ? 1 : -1));
+  const half = can.filter((l) => l.my && !l.my.done && l.my.pct > 0 && !seen.get(l.play)!.shared).sort((a, b) => (seen.get(b.play)!.at > seen.get(a.play)!.at ? 1 : -1));
   const list = can.filter((l) => !full.has(l.id));
   return (half[0] ?? list.find((l) => !l.my?.done) ?? list[0] ?? can[0])?.id ?? null;
 }
@@ -122,28 +125,26 @@ async function numbers(c: Ctx, x: Course, all: readonly Lesson[]) {
   };
 }
 async function seenOf(c: Ctx, me: string, plays: string): Promise<Map<string, SeenRow>> {
-  const [r] = await many<[{ id: string; pct: number; pos: number | null; done: number; at: string }]>(
+  const [r] = await many<[{ id: string; pct: number; pos: number | null; done: number; at: string; shared: number }]>(
     c.watch,
-    st(c.watch, "SELECT w.play_id AS id, w.pct, w.pos_sec AS pos, w.done_at IS NOT NULL AS done, w.last_at AS at FROM json_each(?) j CROSS JOIN watch w ON w.member_id = ? AND w.play_id = j.value", plays, me),
+    st(c.watch, "SELECT w.play_id AS id, w.pct, w.pos_sec AS pos, w.done_at IS NOT NULL AS done, w.last_at AS at, w.shared FROM json_each(?) j CROSS JOIN watch w ON w.member_id = ? AND w.play_id = j.value", plays, me),
   );
-  return new Map(r.map((x) => [x.id, { my: { pct: x.pct, pos: x.pos, done: x.done === 1 }, at: x.at }]));
+  return new Map(r.map((x) => [x.id, { my: { pct: x.pct, pos: x.pos, done: x.done === 1 }, at: x.at, shared: x.shared === 1 }]));
 }
 
 /** 上台的人：獎銜寫當時的，沒記的補現在的；照片全站同一種挑法（kernel/faces.ts）。會員中心沒回答時照樣出來，只是少了頭像和中心。 */
-async function peopleOf(c: Ctx, g: CourseGate, all: readonly Lesson[]) {
+async function peopleOf(c: Ctx, cat: Catalog, g: CourseGate, all: readonly Lesson[]) {
   const every = all.flatMap((l) => l.people);
   const persons = new Map(every.map((p) => [p.person.id, p.person]));
-  const members = [...persons.values()].flatMap((p) => (p.member ? [p.member] : []));
-  const [who, faces, cards] = await Promise.all([whosOf(c, g, every), facesOf(c), members.length ? c.roster.cards(members).catch(() => null) : null]);
-  const byMember = new Map([...persons.values()].flatMap((p) => (p.member ? [[p.member, p.id] as const] : [])));
+  const [who, faces, mates] = await Promise.all([whosOf(c, g, every), facesOf(c), matesOf(c, cat, [...persons.values()])]);
   let i = 0;
   const rows = all.map((l) => l.people.map(() => who[i++]!));
   const list = [...persons.values()].map((p): PagePerson => {
-    const card = p.member ? cards?.get(p.member) : undefined;
+    const card = mates.cards.get(p.id);
     const first = who[every.findIndex((s) => s.person === p)]!;
     return {
-      ...first, avatar: faceOf(faces, card, p.id), center: card?.center?.name ?? "",
-      href: card?.code ? `/${card.code}` : p.code ? `/${p.code}` : `/person/${p.id}`, spouse: (card?.spouse && byMember.get(card.spouse)) || null,
+      ...first, avatar: faceOf(faces, card, p.id), center: (p.member && card?.center?.name) || "",
+      href: card?.code ? `/${card.code}` : p.code ? `/${p.code}` : `/person/${p.id}`, spouse: mates.spouse.get(p.id) ?? null,
     };
   });
   return { rows, list, lead: (l: Lesson | null) => (l && rows[all.indexOf(l)]?.[0]) ?? null };

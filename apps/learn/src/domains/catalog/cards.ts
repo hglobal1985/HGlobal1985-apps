@@ -83,7 +83,6 @@ export const secondsOf = (l: Lesson): number => Math.max(0, (l.end ?? l.media?.s
 
 /** on＝顯示在哪一門課的頁面上：連結區塊帶進來的教材，分享編號要用那一頁自己的。 */
 export function lessonRow(g: CourseGate, l: Lesson, on: Course = l.course, gate: GateResult = g.lesson(l)): LessonRow {
-  const save = l.files.length ? g.download(l.course) : null;
   return {
     id: l.id, play: l.play, no: on.nos.get(l.id) ?? null, title: l.title,
     course: { id: l.course.id, title: l.course.title, path: l.course.path },
@@ -91,8 +90,11 @@ export function lessonRow(g: CourseGate, l: Lesson, on: Course = l.course, gate:
     // 沒有自己的日期＝跟著課程的日期。
     on: l.on ?? l.course.starts,
     people: l.people.map((p) => whoOf(g, p)), pic: lessonPic(l), media: l.media?.type ?? null, seconds: secondsOf(l),
-    marks: { lead: l.isLead, topic: l.isTopic, summary: l.isSummary, full: l.isFull || l.fullMark, short: l.isShort },
-    files: l.files.map((f) => ({ id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.size, ...(f.kind === "link" && f.url && gate.open ? { url: f.url } : {}), ...(f.kind === "file" && save && !save.open ? { save } : {}) })),
+    marks: { lead: l.isLead, topic: l.isTopic, summary: l.isSummary, full: l.isFull, short: l.isShort },
+    files: l.files.map((f) => {
+      const [look, save] = [g.look(l.course, f), g.download(l.course, false, f)];
+      return { id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.size, ...(f.kind === "link" && f.url && gate.open && look.open ? { url: f.url } : {}), ...(look.open ? {} : { look }), ...(f.kind === "file" && !save.open ? { save } : {}) };
+    }),
     gate,
   };
 }

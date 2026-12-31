@@ -1,12 +1,12 @@
 /**
- * 扭蛋長什麼樣子（網頁版，畫在 canvas 上）：上半透明、看得到裡面捲著的紙條，下半是這一堂的顏色，中間貼著寫課名的貼紙。
+ * 扭蛋長什麼樣子（網頁版，畫在 canvas 上）：上半透明、看得到裡面捲著的紙條，下半是隨機的顏色，上面不寫字。
  * 光不跟著滾：每一顆先畫好「會轉的」和「光影」兩張小圖，動的時候只是貼上去，手機才跑得順。
  */
 import { fade, mix } from "@kit/theme";
 import { gacha } from "@kit/theme/tokens.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export type Capsule = { /** 圖的一半有多大（比蛋大一點，留給光暈）。 */ half: number; lid: HTMLCanvasElement; cup: HTMLCanvasElement; tag: HTMLCanvasElement; light: HTMLCanvasElement };
+export type Capsule = { /** 圖的一半有多大（比蛋大一點，留給光暈）。 */ half: number; lid: HTMLCanvasElement; cup: HTMLCanvasElement; light: HTMLCanvasElement };
 const FULL = Math.PI * 2;
 /** 接縫看起來有多彎：像從斜上方看。 */
 const BEND = 0.2;
@@ -43,10 +43,10 @@ const ball = (x: Ctx, cx: number, cy: number, r: number, stops: readonly [number
   for (const [at, color] of stops) g.addColorStop(at, color);
   return g;
 };
-export function drawCapsule(r: number, dpr: number, g: number, label: readonly string[], font: string): Capsule {
+export function drawCapsule(r: number, dpr: number, g: number): Capsule {
   const [hi, base, low] = capsOf(g);
   const half = r * 1.12;
-  const { white, cream, ink } = gacha;
+  const { white, cream } = gacha;
   const lid = sheet(half, dpr, (x) => {
     shape(x, r, true);
     x.save();
@@ -102,27 +102,6 @@ export function drawCapsule(r: number, dpr: number, g: number, label: readonly s
       x.stroke();
     }
   });
-  const tag = sheet(half, dpr, (x) => {
-    if (!label.length) return;
-    const size = r * (label.length > 1 ? 0.35 : 0.42);
-    x.font = `900 ${size}px ${font}`;
-    const wide = Math.max(...label.map((t) => x.measureText(t).width));
-    const k = Math.min(1, (r * 1.5) / wide);
-    const [w, h] = [wide * k + r * 0.26, size * k * 1.14 * label.length + r * 0.2];
-    x.rotate(-0.05);
-    x.shadowColor = fade(low, 0.55);
-    x.shadowBlur = r * 0.1 * dpr;
-    x.shadowOffsetY = r * 0.04 * dpr;
-    x.fillStyle = ramp(x, -h / 2, h / 2, [[0, white], [1, cream]]);
-    round(x, -w / 2, r * 0.1 - h / 2, w, h, r * 0.17);
-    x.fill();
-    x.shadowColor = "transparent";
-    x.fillStyle = mix6(low, ink, 0.35);
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.font = `900 ${size * k}px ${font}`;
-    label.forEach((t, i) => x.fillText(t, 0, r * 0.115 + (i - (label.length - 1) / 2) * size * k * 1.14));
-  });
   const light = sheet(half, dpr, (x) => {
     x.beginPath();
     x.arc(0, 0, r, 0, FULL);
@@ -156,7 +135,7 @@ export function drawCapsule(r: number, dpr: number, g: number, label: readonly s
     x.fill();
     x.filter = "none";
   });
-  return { half, lid, cup, tag, light };
+  return { half, lid, cup, light };
 }
 /** mix() 回的是 rgb(…)，漸層裡還要再調半透明，這裡一律回 #。 */
 function mix6(a: string, b: string, t: number): string {

@@ -85,7 +85,7 @@ export async function wroteLines(c: Ctx, q: string, n: number): Promise<DocHit[]
   if (!hits.length) return [];
   const keys = new Set(hits.map((h) => h.key));
   const at = new Map<string, { lesson: string; file: string }>();
-  for (const l of cat.lessons.values()) for (const f of l.files) if (f.key && keys.has(f.key) && !at.has(f.key) && g.course(l.course).see && g.lesson(l).open) at.set(f.key, { lesson: l.id, file: f.id });
+  for (const l of cat.lessons.values()) for (const f of l.files) if (f.key && keys.has(f.key) && !at.has(f.key) && g.course(l.course).see && g.lesson(l).open && g.look(l.course, f).open) at.set(f.key, { lesson: l.id, file: f.id });
   const per = new Map<string, number>();
   return hits.flatMap((h): DocHit[] => {
     const to = at.get(h.key);

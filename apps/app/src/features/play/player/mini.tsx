@@ -1,11 +1,11 @@
 /** 縮在角落的樣子。小圓球：分享者的照片轉圈圈，按一下展開成小視窗。小視窗：黃＝縮成圓球、綠＝回到那一頁、紅＝關掉，點畫面＝播放或暫停。 */
-import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { video } from "@kit/theme/tokens.ts";
 import { Icon, type IconName, Img, Press, ProgressRing } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
+import { useFace } from "@/shell/use-face.ts";
 import { Cover, useClock } from "./controls.tsx";
 import { setSmall } from "./look.ts";
 import { Mask, SMALL_MASK } from "./mask.tsx";
@@ -80,20 +80,12 @@ function Round() {
     </View>
   );
 }
-const TURN_MS = 4000;
-/** 圓球裡面：分享者的照片輪流；沒有照片放封面。播放時慢慢轉圈。 */
+/** 圓球裡面：分享者的人物照（和全站的頭像同一套輪播）；沒有照片放封面。播放時慢慢轉圈。 */
 function Face({ track, going }: { track: Track; going: boolean }) {
-  const list = track.faces.length ? track.faces : track.pic ? [track.pic.src] : [];
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    if (list.length < 2 || !going) return;
-    const t = setTimeout(() => setI(i + 1), TURN_MS);
-    return () => clearTimeout(t);
-  }, [list.length, going, i]);
-  const src = list[i % (list.length || 1)] ?? null;
+  const face = useFace(track.faces);
   return (
     <View {...({ dataSet: { spin: going ? "on" : "off" } } as object)} style={FILL}>
-      <Img src={src} fill w={160} eager />
+      <Img src={face ?? track.pic?.src ?? null} fill w={160} eager />
     </View>
   );
 }

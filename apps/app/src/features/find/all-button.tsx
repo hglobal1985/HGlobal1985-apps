@@ -4,10 +4,28 @@
  */
 import { View } from "react-native";
 import { shadow, useTheme } from "@kit/theme";
-import { Icon, Press } from "@kit/ui";
+import { Icon, Press, Text } from "@kit/ui";
 
 /** 三張小卡片由後到前：[往右幾點, 轉幾度, 多清楚, 攤開時往哪邊]。 */
 const CARDS = [[0, -14, 0.5, "l"], [7, 0, 0.78, "m"], [14, 14, 1, "r"]] as const;
+/** 左上角的「返回」：和右邊那一顆同一種膠囊、同一個顏色、一樣高，圓圈在左邊（杜杜龍 2026-12-31：兩邊要統一）。 */
+export function BackButton({ ink, onPress }: { ink: string; onPress: () => void }) {
+  const { c, dark, sz } = useTheme();
+  const paper = dark ? c.background : c.textOnAccent;
+  const k = Math.min(sz(10) / 10, 1.3);
+  return (
+    <Press onPress={onPress} label="返回" style={{ minWidth: 48, minHeight: Math.max(48, sz(46)), alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+      <View style={{ height: 36 * k, flexDirection: "row", alignItems: "center", gap: 6 * k, paddingLeft: 4 * k, paddingRight: 12 * k, borderRadius: 13 * k, backgroundColor: ink, boxShadow: shadow.float }}>
+        <View style={{ width: 28 * k, height: 28 * k, borderRadius: 14 * k, alignItems: "center", justifyContent: "center", backgroundColor: paper }}>
+          <Icon name="ph-arrow-left-bold" size={18 * k} fixed color={ink} />
+        </View>
+        <Text bold fixed style={{ color: paper, fontSize: 16 * k, lineHeight: 22 * k }}>
+          返回
+        </Text>
+      </View>
+    </Press>
+  );
+}
 type Props = { /** 哪一區、哪一格的全部：讀給看不到畫面的人聽。 */ name: string; /** 那一區的顏色。 */ ink: string; href?: string; onPress?: () => void };
 export function AllButton({ name, ink, href, onPress }: Props) {
   const { c, dark, sz } = useTheme();

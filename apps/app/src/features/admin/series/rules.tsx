@@ -2,7 +2,7 @@
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Check, Field, FormBlock, Select, SwitchRow, Text } from "@kit/ui";
-import { downloadPicks } from "@shared/gate-download.ts";
+import { downloadPicks, lookPicks } from "@shared/gate-download.ts";
 import { VIEW_SCOPE_LABEL, type ViewScope } from "@shared/gate.ts";
 import { type RuleGroup, RULE_GROUPS, type SeriesRules } from "@shared/inherit.ts";
 import { LIMITS } from "@shared/studio.ts";
@@ -13,6 +13,7 @@ import { KindSwitches } from "../../studio/who.tsx";
 const START: Record<RuleGroup, SeriesRules> = {
   scope: { scope: "all" },
   rank: { minRank: "none", presidentOk: true },
+  look: { look: "" },
   download: { download: "", downloadEnrolled: false },
   place: { location: "", noLocation: false, online: false },
   dates: { showDates: true },
@@ -32,6 +33,7 @@ export function Rules({ rules, set, path, n }: { rules: SeriesRules; set: (r: Se
         {rules.minRank && rules.minRank !== "none" ? <SwitchRow label="會長不受獎銜限制" value={!!rules.presidentOk} onChange={(presidentOk) => put({ presidentOk })} /> : null}
       </>
     ),
+    look: <Select label="誰可以預覽附件" value={rules.look || "guest"} options={lookPicks(o?.ranks ?? [])} onChange={(v) => put({ look: v === "guest" ? "" : v })} />,
     download: (
       <>
         <Select label="誰可以下載附件" value={rules.download || SITE} options={[{ key: SITE, label: `照全站的設定${o ? `（${o.download}）` : ""}` }, ...downloadPicks(o?.ranks ?? [])]} onChange={(v) => put({ download: (v === SITE ? "" : v) as NonNullable<SeriesRules["download"]> })} />

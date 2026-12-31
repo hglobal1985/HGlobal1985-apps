@@ -21,7 +21,7 @@ export const cameStmt = (c: Ctx, me: string): Stmt => st(c.db, "SELECT day FROM 
 export const openStmt = (c: Ctx, me: string, startPct: number): Stmt =>
   st(
     c.watch,
-    `SELECT play_id, course_id, pos_sec, pct FROM watch w WHERE member_id = ?1 AND done_at IS NULL AND pct >= ?2
+    `SELECT play_id, course_id, pos_sec, pct FROM watch w WHERE member_id = ?1 AND done_at IS NULL AND pct >= ?2 AND shared = 0
        AND NOT EXISTS (SELECT 1 FROM course_state s WHERE s.member_id = ?1 AND s.course_id = w.course_id AND s.hidden = 1)
      ORDER BY last_at DESC LIMIT 30`,
     me, startPct,

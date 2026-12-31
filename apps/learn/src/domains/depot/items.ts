@@ -127,9 +127,11 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
     for (const use of x.uses) {
       const gate = g.lesson(use.l);
       // 看得到這門課就能打開來看，沒登入的也一樣；能不能下載另外看（toFiles 的 save）。
-      if (gate.open) return { use };
+      const can = gate.open ? g.look(use.l.course, use.f) : null;
+      if (can?.open) return { use };
+      if (can) shut ??= { use, lock: { why: can.why === "login" || can.why === "busy" ? can.why : "level", text: can.title } };
       // 打不開的人也看得到有這些檔案，寫原因（杜杜龍 2026-12-27：每個人看到的清單一樣）。
-      if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
+      else if (gate.see) shut ??= { use, lock: { why: gate.why ?? "busy", text: gate.text } };
     }
     return shut;
   };
@@ -137,7 +139,7 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
 }
 
 /** 能不能下載：課程帶來的看那一門課的設定；直接放進來的照全站預設。可以整理檔案的人都可以。 */
-export const saveOf = (look: { g: CourseGate; edit: boolean }, x: Item, use: Use | undefined): DownloadGate => look.g.download(x.own ? null : (use?.l.course ?? null), look.edit);
+export const saveOf = (look: { g: CourseGate; edit: boolean }, x: Item, use: Use | undefined): DownloadGate => look.g.download(x.own ? null : (use?.l.course ?? null), look.edit, x.own ? undefined : use?.f);
 /** 給畫面的樣子。打不開的不給檔案自己的縮圖（第一頁也是內容），用課程的封面。 */
 export async function toFiles(c: Ctx, s: Shelf, look: Looks & { g: CourseGate; edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
   // 課程檔案的第一頁縮圖，和文件一共幾頁。

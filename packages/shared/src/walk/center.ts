@@ -1,6 +1,6 @@
 /** 中心頁、每月課表、活動海報、停車資訊的格式。 */
 import type { LessonRow, Pic } from "../content.ts";
-import type { CenterFileScope } from "../gate.ts";
+import type { CenterFileScope, PhotoScope } from "../gate.ts";
 import type { DownloadGate } from "../gate-download.ts";
 import { norm } from "../text.ts";
 import type { AlbumShot } from "./album.ts";
@@ -83,7 +83,17 @@ export type Photo = {
   /** 短片：播放網址、幾秒（pic 是它的封面）。 */
   video?: string;
   seconds?: number;
+  /** 自己取的名稱。 */
+  title?: string;
+  /** 放在中心的哪一本相簿；沒有＝還沒放進去。 */
+  album?: string;
+  /** 誰看得到；沒有＝所有人。 */
+  scope?: Exclude<PhotoScope, "all">;
 };
+/** 中心相簿裡的一本（杜杜龍 2026-12-31）；照片編號在 Photo.album。scope＝之後放進來的照片給誰看。 */
+export type CenterAlbum = { id: string; title: string; scope: PhotoScope };
+export const CENTER_ALBUM_NAME = 30;
+export const CENTER_ALBUMS_MAX = 100;
 /** 後台「中心資料」的一列。 */
 export type CenterFacts = { id: string; path: string; name: string; unitName: string; address: string; parking: number; photos: number; pic: Pic | null; slug: string };
 /** 課程一個區塊的活動照片和短片；clip＝短片最長幾秒、最大多少 MB。 */
@@ -134,8 +144,10 @@ export type CenterPage = CenterCard & {
   /** 新的月份在前。 */
   schedules: MonthPic[];
   posters: Poster[];
-  /** 封面照片（相簿分頁）。 */
+  /** 相簿分頁的照片（他看得到的）。 */
   photos: Photo[];
+  /** 開了哪幾本相簿：管的人全部都有，其他人只有裡面有照片看得到的。 */
+  albums?: CenterAlbum[];
   /** 中心自己的附件（附件分頁），新的在前。 */
   files: CenterFile[];
   /** 可以在「重播」按＋放影片進來的人才有；create＝可以開新的一張清單。 */

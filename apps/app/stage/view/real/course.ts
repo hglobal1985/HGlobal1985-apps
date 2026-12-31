@@ -118,11 +118,11 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   const out: string[] = [];
   for (const b of blocks) {
     if (left <= 0) break;
-    const show = blocks.length === 1 && !b.title ? "bare" : open.has(b.id);
+    const show = !b.title ? "bare" : open.has(b.id);
     const inner = show ? rows(page, b.rows.slice(0, left), now, d) : "";
     left -= show ? b.rows.length : 1;
     const note = [blockNote(b), b.from ? `來自「${b.from.title}」` : ""].filter(Boolean).join("・");
-    out.push(show === "bare" ? inner : `<div class="fo"><div class="f fh">${ic(d, show ? "chevron-down" : "chevron-forward", 20, "var(--ac)")}<div class="g">${p("t2", b.title || "其他教材")}${p("t6 m", note)}</div></div>${inner}</div>`);
+    out.push(show === "bare" ? inner : `<div class="fo"><div class="f fh">${ic(d, show ? "chevron-down" : "chevron-forward", 20, "var(--ac)")}<div class="g">${p("t2", b.title)}${p("t6 m", note)}</div></div>${inner}</div>`);
   }
   // 教材很多才有的「找教材」那一列，打字的框和按鈕先畫出來佔好位置。
   const find = page.lessons.length >= MANY_LESSONS ? `<div class="fz no"><div>${ic(d, "search", 22, "var(--mu)")}<span class="t4 m c1 g">找教材、找講過的話</span></div><b class="t4">${ic(d, "swap-vertical-outline", 20)}排序</b></div>` : "";

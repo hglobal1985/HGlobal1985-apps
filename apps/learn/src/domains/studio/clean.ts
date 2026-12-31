@@ -3,12 +3,15 @@
  * 只整理這次改到的，資料庫裡原本的舊資料不順便動（不然會變成「他改了沒改過的東西」）。
  */
 import {
-  type BlockDoc, type CourseFields, type Edits, type FileDoc, type HostDoc, type LessonDoc, LIMITS, type PersonDoc, type RectDoc, SITES, SUMMARY_TITLE, blankBlock, blankCourse, blankLesson, clip, googleFile, httpsUrl, isDownloadWho, isFileKind, isStudioId, kindOfFile, kindOfLink, newSeries, readNewSeries, readPath, splitList, uniq,
+  type BlockDoc, type CourseFields, type DownloadWho, type Edits, type FileDoc, type HostDoc, type LessonDoc, LIMITS, type PersonDoc, type RectDoc, SITES, SUMMARY_TITLE, blankBlock, blankCourse, blankLesson, clip, googleFile, httpsUrl, isDownloadWho, isFileKind, isStudioId, kindOfFile, kindOfLink, newSeries, readNewSeries, readPath, splitList, uniq,
 } from "../../shared.ts";
 import { fail } from "../../kernel/http.ts";
 
 const line = (v: unknown, max = 1000): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\s]+/g, " ").trim().slice(0, max) : "");
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[^\S\n]+$/gm, "").trim().slice(0, max) : "");
+const who = (v: unknown): DownloadWho => (isDownloadWho(v) ? v : "");
+/** 檔案自己另外設的資格：沒有設就不寫這一欄。 */
+const own = (f: Record<string, unknown>): Pick<FileDoc, "look" | "save"> => ({ ...(who(f.look) ? { look: who(f.look) } : {}), ...(who(f.save) ? { save: who(f.save) } : {}) });
 const flag = (v: unknown): boolean => v === true;
 const orNull = (s: string): string | null => s || null;
 const day = (v: unknown): string | null => orNull(line(v, 10));
@@ -42,7 +45,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   status: (v) => oneOf(v, ["draft", "published", "archived"], "published"),
   title: (v) => line(v), about: (v) => text(v, 20_000), cats: cleanCats, brands: ids,
   // 還沒建立的新系列（new:網址/名稱）原樣留著，按下發布才建立。
-  series: (v) => ((n) => (n ? newSeries(n.name, n.slug) : code(v)))(typeof v === "string" ? readNewSeries(v) : null), seriesHidden: flag, inherit: (v) => v !== false, inDepot: flag, ownFiles: flag, download: (v) => (isDownloadWho(v) ? v : ""), downloadEnrolled: flag,
+  series: (v) => ((n) => (n ? newSeries(n.name, n.slug) : code(v)))(typeof v === "string" ? readNewSeries(v) : null), seriesHidden: flag, inherit: (v) => v !== false, inDepot: flag, ownFiles: flag, look: who, download: (v) => (isDownloadWho(v) ? v : ""), downloadEnrolled: flag,
   listType: (v) => oneOf(v, ["mixed", "shorts", "theme"], "mixed"),
   hosts, guidance: (v) => line(v, 60),
   scope: (v) => oneOf(v, ["all", "members", "hglobal", "center", "link_login", "link_guest"], "all"),
@@ -71,11 +74,11 @@ function file(v: unknown): FileDoc {
   const main = f.main !== false;
   if (f.kind === "link") {
     const u = httpsUrl(f.url) ?? fail(400, "bad_url", "連結要是 https:// 開頭的網址");
-    return { id, main, name: line(f.name, 200), kind: "link", type: u.origin === SITES.learn && isFileKind(f.type) ? f.type : kindOfLink(u, line(f.name, 200), f.type), key: null, hash: null, url: u.toString(), size: 0, mime: "" };
+    return { id, main, name: line(f.name, 200), kind: "link", type: u.origin === SITES.learn && isFileKind(f.type) ? f.type : kindOfLink(u, line(f.name, 200), f.type), key: null, hash: null, url: u.toString(), size: 0, mime: "", ...own(f) };
   }
   const name = line(f.name, 200);
   const { kind, mime } = kindOfFile(name, line(f.mime, 100));
-  return { id, main, name, kind: "file", type: kind, key: orNull(typeof f.key === "string" ? f.key.slice(0, 300) : ""), hash: orNull(code(f.hash)), url: typeof f.url === "string" && googleFile(f.url) ? f.url.slice(0, 500) : null, size: num(f.size, 0, 1e13), mime };
+  return { id, main, name, kind: "file", type: kind, key: orNull(typeof f.key === "string" ? f.key.slice(0, 300) : ""), hash: orNull(code(f.hash)), url: typeof f.url === "string" && googleFile(f.url) ? f.url.slice(0, 500) : null, size: num(f.size, 0, 1e13), mime, ...own(f) };
 }
 const LESSON: { [K in Exclude<keyof LessonDoc, "id" | "sys">]: (v: unknown) => LessonDoc[K] } = {
   title: (v) => line(v),
