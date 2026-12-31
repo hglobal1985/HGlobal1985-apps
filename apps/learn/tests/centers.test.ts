@@ -290,7 +290,7 @@ test("相簿：開一本、傳進去、搬移、改名、誰看得到、一次�
   assert.equal((await w.as("sound").put("/centers/u2/photos/many", { ids: [a.id], album: "" })).status, 403);
 });
 
-test("EDM 和相簿同一套：資料夾、限管理員、自己排順序再恢復；限管理員的照片用網址也打不開", async () => {
+test("EDM 和相簿同一套：一本一本的相簿、限管理員、自己排順序再恢復；限管理員的照片用網址也打不開", async () => {
   const w = await world();
   const boss = w.as("president");
   const add = async (use: string, n: number, more = "") => (await send(w, "president", "POST", `/centers/u1/photos/${use}${more}`, png(n))).body.photo as { id: string; pic: { src: string } };
@@ -306,7 +306,7 @@ test("EDM 和相簿同一套：資料夾、限管理員、自己排順序再恢�
   assert.deepEqual(await ids(), [c.id, b.id, a.id, d.id]);
   await boss.post(`/undo/${back.body.undo.id}`);
   assert.deepEqual(await ids(), [d.id, a.id, c.id, b.id]);
-  // 資料夾：選好的直接放進去；和相簿那邊可以同名，也不會搬錯邊。
+  // 相簿：選好的直接放進去；和相簿那邊可以同名，也不會搬錯邊。
   const made = (await boss.post<{ album: { id: string; use?: string } }>("/centers/u1/albums", { title: "年會", use: "edm", ids: [a.id, b.id] })).body.album;
   assert.equal(made.use, "edm");
   assert.equal((await boss.post("/centers/u1/albums", { title: "年會" })).status, 200);
@@ -329,4 +329,49 @@ test("EDM 和相簿同一套：資料夾、限管理員、自己排順序再恢�
   assert.deepEqual([await open("guest", a.pic.src), await open("guest", own.pic.src), await open("partner", own.pic.src), await open("president", own.pic.src)], [404, 404, 404, 200]);
   await boss.put("/centers/u1/albums/" + made.id, { scope: "all" });
   assert.equal(await open("guest", a.pic.src), 200);
+});
+
+test("相簿和照片一起選：一起改誰看得到、一起刪、相簿排順序，都可以復原；相簿裡不能再放相簿", async () => {
+  const w = await world();
+  const boss = w.as("president");
+  const add = async (n: number) => (await send(w, "president", "POST", "/centers/u1/photos/cover", png(n))).body.photo as { id: string };
+  const [a, b, c] = [await add(1), await add(2), await add(3)];
+  const album = async (title: string, ids: string[] = []) => (await boss.post<{ album: { id: string } }>("/centers/u1/albums", { title, ids: ids.length ? ids : undefined })).body.album.id;
+  const [one, two] = [await album("外賓", [a.id]), await album("聚餐")];
+  const now = async () => {
+    const d = await later(w, "president");
+    return { albums: (d.albums ?? []).map((x) => [x.id, x.title, x.scope]), photos: new Map(d.photos.map((p) => [p.id, p])) };
+  };
+  const undo = (r: { body: { undo: { id: string } } }) => boss.post(`/undo/${r.body.undo.id}`);
+  const many = (body: object) => boss.put<{ undo: { id: string }; n: number }>("/centers/u1/photos/many", body);
+
+  const shut = await many({ ids: [b.id], albums: [one], scope: "members" });
+  assert.equal(shut.body.n, 2);
+  let d = await now();
+  assert.deepEqual([d.photos.get(a.id)!.scope, d.photos.get(b.id)!.scope, d.photos.get(c.id)!.scope], ["members", "members", undefined], "相簿裡的那一張一起改");
+  assert.equal(d.albums.find((x) => x[0] === one)![2], "members");
+  await undo(shut);
+  d = await now();
+  assert.deepEqual([d.photos.get(a.id)!.scope, d.photos.get(b.id)!.scope, d.albums.find((x) => x[0] === one)![2]], [undefined, undefined, "all"]);
+
+  assert.equal((await many({ albums: [one], album: two })).status, 400, "相簿裡不能再放相簿");
+  assert.equal((await many({ ids: [b.id], albums: [one], title: "兩個" })).status, 400);
+  assert.equal((await many({ albums: [one], title: "聚餐" })).status, 409);
+  assert.equal((await many({ albums: [one], title: " " })).status, 400);
+  assert.equal((await many({ albums: [one], title: "貴賓" })).status, 200);
+  assert.equal((await many({ ids: [], albums: ["ca2"], scope: "staff" })).status, 404, "別的中心的動不到");
+
+  const order = await boss.put<{ undo: { id: string } }>("/centers/u1/albums/order", { ids: [one, two] });
+  assert.deepEqual((await now()).albums.map((x) => x[0]), [one, two]);
+  await undo(order);
+  assert.deepEqual((await now()).albums.map((x) => x[0]), [two, one]);
+
+  const drop = await boss.post<{ undo: { id: string }; n: number }>("/centers/u1/photos/drop", { ids: [b.id], albums: [one] });
+  assert.equal(drop.body.n, 2);
+  d = await now();
+  assert.deepEqual([d.albums.length, d.photos.has(b.id), d.photos.get(a.id)!.album], [1, false, undefined], "相簿裡的照片回到最外面");
+  await undo(drop);
+  d = await now();
+  assert.deepEqual([d.albums.length, d.photos.has(b.id), d.photos.get(a.id)!.album], [2, true, one]);
+  assert.equal((await w.as("sound").post("/centers/u2/photos/drop", { albums: ["ca2"] })).status, 403);
 });

@@ -32,6 +32,7 @@ import { StopReading } from "./stop-reading.tsx";
 import { AnswerRow, QuestionRow, shotKey, WaitRow } from "./said.tsx";
 import { type AskAt, askPath, boardPath, dropAsk, followOf, sendAsk, typeAsk, useDesk } from "./store.ts";
 import { leftOf } from "./gacha/core.ts";
+import { wakeShake } from "./gacha/motion";
 import type { GachaView } from "./gacha/index.tsx";
 import { GachaKey } from "./gacha/key.tsx";
 import { Hints, startsOf, useBoard } from "./talk.tsx";
@@ -67,7 +68,9 @@ function AskRoom({ id }: { id: string }) {
   const [shot, setShot] = useState<Range | undefined>(undefined);
   /** 扭蛋打開了：draw＝搖一搖，list＝全部題目；null＝在聊天。按返回先回扭蛋、再回聊天。 */
   const [play, setPlay] = useState<GachaView | null>(null);
-  useLayer(play !== null, () => setPlay(null));
+  /** 一進來就是扭蛋（從來沒問過，杜杜龍 2027-01-01）：undefined＝還沒看到他問過沒有。這時候按返回直接離開，不用多按一次。 */
+  const [first, setFirst] = useState<boolean>();
+  useLayer(play !== null && !first, () => setPlay(null));
   useLayer(play === "list", () => setPlay("draw"));
   useEffect(() => {
     const wait = setTimeout(() => void Gacha.load(), 1500);
@@ -102,6 +105,7 @@ function AskRoom({ id }: { id: string }) {
   const send = (t: string) => {
     if (!board) return;
     setPlay(null);
+    setFirst(false);
     void sendAsk(at, t.trim(), followOf(board.items, last));
   };
   const open = (row: AskRow, body: string, part: "q" | "a") => (spot: Anchor) =>
@@ -129,7 +133,18 @@ function AskRoom({ id }: { id: string }) {
   // 自己在打字的時候收起來，不要擋住。
   const hints = (next ? [next] : starts).filter((_, __, all) => !text || all.includes(text));
   const bag = useMemo(() => (board ? leftOf(board, going) : { groups: [], list: [] }), [board, going]);
-  const flip = () => (play ? setPlay(null) : bag.list.length ? setPlay("draw") : flashText(board?.reads ? "題目都問過了，他有新的分享就會有新的題目" : SOON, "plain"));
+  if (board && first === undefined) {
+    const fresh = !board.items.length && !going && !text && bag.list.length > 0;
+    setFirst(fresh);
+    if (fresh) setPlay("draw");
+  }
+  const flip = () => {
+    setFirst(false);
+    if (play) return setPlay(null);
+    if (!bag.list.length) return flashText(board?.reads ? "題目都問過了，他有新的分享就會有新的題目" : SOON, "plain");
+    wakeShake();
+    setPlay("draw");
+  };
   let day = "";
   const pill = (when: string) => {
     const d = dayText(when);
@@ -153,7 +168,7 @@ function AskRoom({ id }: { id: string }) {
           ) : undefined
         }
       />}
-      {board?.notice && shot === undefined && !play ? <AskNotice text={board.notice} /> : null}
+      {board?.notice && shot === undefined && (!play || first) ? <AskNotice text={board.notice} /> : null}
       {board && play ? (
         <Gacha path={path} board={board} bag={bag} view={play} onView={setPlay} />
       ) : !board || (!items.length && !going) ? (

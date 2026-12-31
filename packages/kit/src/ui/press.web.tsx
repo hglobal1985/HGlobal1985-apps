@@ -18,6 +18,10 @@ const CALM_MS = 350;
 const slid = { at: -1e4, by: -1e4, box: null as Node | null };
 if (typeof window !== "undefined") {
   const how = { capture: true, passive: true } as const;
+  // 正在用鍵盤走（按過 Tab）才畫焦點的黃框；手指、滑鼠一按就收起來（theme/kit.css）。
+  const root = document.documentElement;
+  window.addEventListener("keydown", (e) => e.key === "Tab" && root.setAttribute("data-keys", ""), how);
+  window.addEventListener("pointerdown", () => root.removeAttribute("data-keys"), how);
   window.addEventListener("touchmove", () => (slid.by = performance.now()), how);
   // 只算手指滑出來的：程式自己捲的、輸入框裡的字太長自己捲的都不算。
   window.addEventListener("scroll", (e) => performance.now() - slid.by < 3000 && !/^(INPUT|TEXTAREA)$/.test((e.target as Element).tagName) && Object.assign(slid, { at: performance.now(), box: e.target }), how);

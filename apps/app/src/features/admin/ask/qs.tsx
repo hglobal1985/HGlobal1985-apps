@@ -1,15 +1,18 @@
 /** 問 AI › AI 出題：扭蛋和「全部題目」裡的題目。總開關、每一堂至少幾題、每一位講師有哪些；點一位進去改（qs-person.tsx）。 */
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 import { useApi, withQuery } from "@kit/data";
+import { useQuiet } from "@kit/feel";
+import { usePrefs } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, EmptyState, ErrorView, Field, ListRow, Pill, Section, SkeletonRows, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Avatar, Button, Card, EmptyState, ErrorView, Field, ListRow, Pill, Section, SkeletonRows, Slider, Stepper, SwitchRow, Text } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
-import { ASK_LEAST, SHAKE_SAY, SHAKE_SEC } from "@shared/ask-rules.ts";
+import { ASK_LEAST, ASK_RULES, SHAKE_SAY, SHAKE_SEC, VOLUME } from "@shared/ask-rules.ts";
 import type { AskQHome } from "@shared/asks.ts";
 import { norm } from "@shared/text.ts";
 import { useLate } from "../../chat/late.ts";
+import { createSound } from "../../ask/gacha/sound";
 import { AskScreen, type Change } from "./part.tsx";
 import { QsPerson } from "./qs-person.tsx";
 
@@ -50,6 +53,7 @@ function All() {
             </Card>
             <Least key={v.least} least={v.least} on={v.makes} change={change} done={reload} />
             <Shake key={`${v.shakeHard}-${v.shakeSec}`} hard={v.shakeHard} sec={v.shakeSec} change={change} />
+            <Loud key={`${v.songVol}-${v.sfxVol}`} song={v.songVol} sfx={v.sfxVol} change={change} />
             <Field kind="search" placeholder="找講師、題目" value={q} onChange={setQ} />
             {data.found?.length ? (
               <Section title={`題目裡有「${late}」`} look="plain">
@@ -89,6 +93,45 @@ function Shake({ hard, sec, change }: { hard: number; sec: number; change: Chang
       <Stepper label="搖一搖要多用力" hint="太容易抽到就調高，搖很久都沒反應就調低" value={now.hard} min={1} max={SHAKE_SAY.length} say={(n) => SHAKE_SAY[n - 1]!} onChange={(x) => setNow({ ...now, hard: x })} />
       <Stepper label="要連續搖幾秒才抽" hint="中間停下來會重新算，不小心碰到不會抽" value={now.sec} min={SHAKE_SEC[0]} max={SHAKE_SEC[1]} step={0.5} unit=" 秒" onChange={(x) => setNow({ ...now, sec: x })} />
       {other ? <Button size="small" label="儲存" onPress={() => void change({ shakeHard: now.hard, shakeSec: now.sec })} /> : null}
+    </Card>
+  );
+}
+/** 扭蛋的音樂、音效預設多大聲：兩個分開，邊拉邊聽，按儲存才生效。 */
+function Loud({ song, sfx, change }: { song: number; sfx: number; change: Change }) {
+  const { sp } = useTheme();
+  const [now, setNow] = useState({ song, sfx });
+  const [sound] = useState(createSound);
+  const [on, setOn] = useState(false);
+  // 試聽時網站自己的背景音樂先讓開。
+  useQuiet(on);
+  useEffect(() => sound.volume({ song: now.song / 100, sfx: now.sfx / 100 }), [sound, now]);
+  useEffect(() => sound.music(on), [sound, on]);
+  useEffect(() => () => sound.stop(), [sound]);
+  const other = now.song !== song || now.sfx !== sfx;
+  const toStep = (x: number): number => Math.round((x * VOLUME.max) / VOLUME.step) * VOLUME.step;
+  const mute = !usePrefs().sound;
+  const row = (key: "song" | "sfx", label: string, button: ReactNode) => (
+    <View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+        <Text variant="callout" bold style={{ flex: 1 }}>{`${label}　${now[key] ? `${now[key]}%` : "沒有聲音"}`}</Text>
+        {button}
+      </View>
+      <Slider label={label} value={now[key] / VOLUME.max} valueText={`${now[key]}%`} step={VOLUME.step / VOLUME.max} onDrag={(x) => setNow({ ...now, [key]: toStep(x) })} onChange={(x) => setNow({ ...now, [key]: toStep(x) })} />
+    </View>
+  );
+  return (
+    <Card gap={10}>
+      {row("song", "扭蛋音樂的音量", <Button size="small" variant="secondary" icon={on ? "stop" : "play"} label={on ? "停止" : "試聽"} onPress={() => setOn(!on)} />)}
+      {row("sfx", "扭蛋音效的音量", <Button size="small" variant="secondary" icon="play" label="試聽" disabled={mute} why={mute ? "現在是靜音，先按右上角的喇叭打開聲音" : undefined} onPress={() => sound.play("open")} />)}
+      <Text variant="caption" tone="muted">
+        {`大家進扭蛋時的音量。音效 100% 是現在的大小；建議音樂 ${ASK_RULES.songVol}%、音效 ${ASK_RULES.sfxVol}%。`}
+      </Text>
+      {other ? (
+        <View style={{ flexDirection: "row", gap: sp(8) }}>
+          <Button size="small" variant="secondary" label="不改了" onPress={() => setNow({ song, sfx })} />
+          <Button size="small" label="儲存" onPress={() => void change({ songVol: now.song, sfxVol: now.sfx })} />
+        </View>
+      ) : null}
     </Card>
   );
 }

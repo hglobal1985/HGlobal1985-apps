@@ -2,4 +2,4 @@
 import type { GachaSound } from "./sound-types.ts";
 
 const none = (): void => undefined;
-export const createSound = (): GachaSound => ({ music: none, play: none, hit: none, tick: none, stop: none });
+export const createSound = (): GachaSound => ({ volume: none, music: none, play: none, hit: none, tick: none, stop: none });

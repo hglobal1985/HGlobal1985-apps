@@ -2,6 +2,7 @@
  * 照片牆（相簿、中心的海報和照片同一個）：點了放大、長按開始複選、兩指打開或捏起來換一列幾張（選單裡也可以）。
  *   const wall = useWall({ shots, ratio, album: "here", more });
  *   <Screen footer={wall.footer}>{wall.view}</Screen>
+ * books＝排在照片前面的相簿：和照片同一個格子、同樣大小、一起縮放、一起選（杜杜龍 2027-01-01）。
  * also＝接在下面、另外有標題的一批（搜尋的「意思相近的」）；放大時左右滑、複選，兩批算在一起。
  */
 import { useCallback, useState, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import type { PhotoScope } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { AddSheet } from "../lists/add.tsx";
-import { Thumb } from "./parts.tsx";
+import { BookThumb, Thumb } from "./parts.tsx";
 import type { PhotoViewerProps, ViewShot } from "./viewer.tsx";
 
 export const PhotoViewer = lazyPart(() => import("./viewer.tsx"));
@@ -26,8 +27,15 @@ const KEY = "album:size";
 /** 一次最多傳幾張的網址。 */
 const SHARE_MAX = 20;
 const NONE: readonly AlbumShot[] = [];
+/** 照片牆上的一本相簿。 */
+export type WallBook = { id: string; title: string; /** 這一本自己的網址，分享用。 */ path: string; shots: readonly AlbumShot[]; /** 左上角「誰看得到」的記號；不給就不放。 */ who?: PhotoScope; onOpen: () => void };
+const NO_BOOKS: readonly WallBook[] = [];
+type Cell = { id: string; book: WallBook } | { id: string; shot: AlbumShot };
+/** 「2 張、1 本相簿」。 */
+export const pickedText = (photos: number, books: number): string => [photos || !books ? `${photos} 張` : "", books ? `${books} 本相簿` : ""].filter(Boolean).join("、");
 type WallProps = {
   shots: readonly AlbumShot[];
+  books?: readonly WallBook[];
   ratio: number;
   /** 放大後按「縮圖檢視」：here＝就是這一頁，也可以給一本相簿的網址；沒給＝打開那一張所在的相簿。 */
   album?: string;
@@ -47,9 +55,9 @@ type WallProps = {
   empty?: ReactNode;
   also?: { title: string; shots: readonly AlbumShot[] };
   /** 選了照片以後下面那一排：平常是下載、分享、收藏；能整理的地方（中心相簿）在這裡多放、換順序。放不下的自動收進「更多」。 */
-  acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void) => HoldItem[];
+  acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void, books: readonly WallBook[]) => HoldItem[];
 };
-export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, more, empty, also, cell, mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
   const base = Math.max(cell && cell > 130 ? 2 : 3, Math.floor(room / sp(cell ?? (ratio < 1 ? 122 : 116))));
@@ -81,48 +89,60 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
     });
   const at = shots.findIndex((x) => x.id === (zoom === undefined ? open : zoom));
   const chosen = picked ? shots.filter((x) => picked.has(x.id)) : [];
+  const taken = picked ? books.filter((x) => picked.has(x.id)) : [];
+  const every = [...books, ...shots];
+  const hold = (id: string) => ({ picked: picked ? picked.has(id) : undefined, onLongPress: () => toggle(id) });
   const w = Math.round(room / cols);
-  const wall = (items: readonly AlbumShot[], last: boolean) => (
+  const wall = (items: readonly AlbumShot[], last: boolean, front: readonly WallBook[] = NO_BOOKS) => (
     <List
-      items={items}
+      items={[...front.map((book): Cell => ({ id: book.id, book })), ...items.map((shot): Cell => ({ id: shot.id, shot }))]}
       keyOf={(x) => x.id}
       columns={cols}
       gap={4}
       rowHeight={w / ratio}
       more={last ? more : undefined}
       empty={last ? empty : undefined}
-      render={(x) => <Thumb x={x} w={w} ratio={ratio} mark={mark?.(x)} who={who?.(x)} picked={picked ? picked.has(x.id) : undefined} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} onLongPress={() => toggle(x.id)} />}
+      render={(x) =>
+        "book" in x ? (
+          <BookThumb title={x.book.title} pic={x.book.shots[0]?.pic ?? null} count={x.book.shots.length} w={w} ratio={ratio} who={x.book.who} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : x.book.onOpen())} />
+        ) : (
+          <Thumb x={x.shot} w={w} ratio={ratio} mark={mark?.(x.shot)} who={who?.(x.shot)} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} />
+        )
+      }
     />
   );
   const tools: MenuItem[] = [
     { label: "照片大一點", icon: "add-circle-outline", why: cols <= 1 ? "已經最大了" : undefined, onPress: () => resize(1) },
     { label: "照片小一點", icon: "remove-circle-outline", why: cols >= base + 3 ? "已經最小了" : undefined, onPress: () => resize(-1) },
-    { label: acts ? "選好幾張來整理" : "選好幾張來下載", sub: "也可以長按一張照片", icon: "checkmark-circle-outline", why: shots.length ? undefined : "這裡沒有照片", onPress: () => setPicked(new Set()) },
+    { label: acts ? "選好幾張來整理" : "選好幾張來下載", sub: books.length ? "也可以長按一張照片、一本相簿" : "也可以長按一張照片", icon: "checkmark-circle-outline", why: every.length ? undefined : "這裡沒有照片", onPress: () => setPicked(new Set()) },
   ];
-  const none = chosen.length ? undefined : "先點要的照片";
-  const one = none ?? (chosen.length > 1 ? "一次只能收藏一張" : undefined);
+  const count = chosen.length + taken.length;
+  const none = count ? undefined : "先點要的照片";
+  const one = none ?? (taken.length ? "相簿不能整本收藏，打開以後收藏裡面的照片" : chosen.length > 1 ? "一次只能收藏一張" : undefined);
+  /** 要下載的：選的照片，加上選的相簿裡面全部的照片。 */
+  const files = [...new Map([...chosen, ...taken.flatMap((x) => x.shots)].map((x) => [x.id, x])).values()];
   const save = () => {
     did("download_image");
-    void saveImages(chosen.map((x) => ({ url: x.video ?? x.pic.src, name: x.title }))).then((ok) => ok && setPicked(null));
+    void saveImages(files.map((x) => ({ url: x.video ?? x.pic.src, name: x.title }))).then((ok) => ok && setPicked(null));
   };
   const share = () => {
     did("share");
     // 一張一張「名稱＋網址」；最後一張的網址由分享那邊接上去。
-    const say = chosen.map((x) => [x.title, fullUrl(x.path)] as const);
+    const say = [...taken, ...chosen].map((x) => [x.title, fullUrl(x.path)] as const);
     const text = say.map(([name, url], i) => (i < say.length - 1 ? `${name}\n${url}\n` : name)).join("\n");
-    void shareLink({ title: chosen.length > 1 ? `${chosen.length} 張照片（寰宇行動大學）` : chosen[0]!.title, text, url: say.at(-1)![1] }).then((ok) => ok && setPicked(null));
+    void shareLink({ title: count > 1 ? `${pickedText(chosen.length, taken.length)}（寰宇行動大學）` : say[0]![0], text, url: say.at(-1)![1] }).then((ok) => ok && setPicked(null));
   };
   const done = () => setPicked(null);
   const keys = {
-    save: { key: "save", label: "下載", icon: "download-outline", why: none, act: save },
-    share: { key: "share", label: "分享", icon: shareIcon(), why: none ?? (chosen.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 張` : undefined), act: share },
+    save: { key: "save", label: "下載", icon: "download-outline", why: none ?? (files.length ? undefined : "這本相簿還沒有照片"), act: save },
+    share: { key: "share", label: "分享", icon: shareIcon(), why: none ?? (count > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 張` : undefined), act: share },
     list: { key: "list", label: "收藏", icon: "ph-bookmark-simple", why: one, act: () => setList(true) },
   } satisfies Record<string, HoldItem>;
   return {
     tools,
     view: (
       <View {...pinch} style={{ gap: sp(14) }}>
-        {first.length || !next.length ? wall(first, !next.length) : null}
+        {first.length || books.length || !next.length ? wall(first, !next.length, books) : null}
         {also && next.length ? (
           <Section title={also.title} icon="ph-sparkle-fill" look="plain" gap={6}>
             {wall(next, true)}
@@ -147,10 +167,10 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
       <View style={{ gap: sp(4) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
           <Button size="small" variant="cancel" label="取消" onPress={() => setPicked(null)} />
-          <Text center bold style={{ flex: 1 }}>{`已選 ${chosen.length} 張`}</Text>
-          <Button size="small" variant="secondary" label={chosen.length === shots.length ? "全不選" : "全選"} onPress={() => setPicked(new Set(chosen.length === shots.length ? [] : shots.map((x) => x.id)))} />
+          <Text center bold style={{ flex: 1 }}>{`已選 ${pickedText(chosen.length, taken.length)}`}</Text>
+          <Button size="small" variant="secondary" label={count === every.length ? "全不選" : "全選"} onPress={() => setPicked(new Set(count === every.length ? [] : every.map((x) => x.id)))} />
         </View>
-        <HoldBar items={acts?.(keys, chosen, done) ?? [keys.save, keys.share, keys.list]} />
+        <HoldBar items={acts?.(keys, chosen, done, taken) ?? [keys.save, keys.share, keys.list]} />
         {list && chosen[0] ? <AddSheet what={{ kind: "photo", id: chosen[0].id }} title={chosen[0].title} onClose={() => (setList(false), setPicked(null))} /> : null}
       </View>
     ) : null,

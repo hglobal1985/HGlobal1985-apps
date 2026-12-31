@@ -51,7 +51,7 @@ export default function CenterPage({ id }: ShortProps) {
       </Screen>
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
-  /** 傳到哪裡：打開一個資料夾時，直接放進去。 */
+  /** 傳到哪裡：打開一本相簿時，直接放進去。 */
   const inBook = d.albums?.some((a) => a.id === book && (a.use ?? "album") === now) ? book : null;
   const plus = (label: string, onPress: () => void) => ({ label, onPress });
   const sheet = () => setAdding(now ?? null);

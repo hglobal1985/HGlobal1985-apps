@@ -17,14 +17,14 @@ import { underBox } from "../box.tsx";
 import { typeAsk } from "../store.ts";
 import { ballsOf, drawOne, type Item } from "./core.ts";
 import { GachaList } from "./list.tsx";
-import { askShake, buzz, canShake, listenShake } from "./motion";
+import { buzz, canShake, listenShake, readyShake } from "./motion";
 import { Scene } from "./scene";
 import type { Beat, SceneHandle } from "./scene-types.ts";
 import { createSound } from "./sound";
 import { MuteTip } from "./tip.tsx";
 
 /** 畫面上最多放幾顆。 */
-const MAX = 16;
+const MAX = 20;
 /** 紙條出來以後，看得到字了才飛進輸入框。 */
 const READ_MS = 950;
 const FLY_MS = 420;
@@ -42,6 +42,8 @@ export default function Gacha({ path, board, bag, view, onView }: Props) {
   const music = prefs.music && !muted && !voice;
   // 平常的背景音樂讓開，換扭蛋自己的。
   useQuiet(true);
+  const { song, sfx } = board.volume ?? { song: ASK_RULES.songVol, sfx: ASK_RULES.sfxVol };
+  useEffect(() => sound.volume({ song: song / 100, sfx: sfx / 100 }), [sound, song, sfx]);
   useEffect(() => sound.music(music), [sound, music]);
   useEffect(() => () => sound.stop(), [sound]);
   // 進「全部題目」再回來，剛剛抽過的還是先不要出現。
@@ -76,7 +78,7 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   const [fly, setFly] = useState(false);
   const [floor, setFloor] = useState(0);
   const [high, setHigh] = useState(600);
-  // 這一塊很矮（鍵盤打開、字放得很大）：按鈕小一點、說明收起來，紙條才有地方。
+  // 這一塊很矮（鍵盤打開、字放得很大）：按鈕小一點，紙條才有地方。
   const tight = high < 430;
   /** 按鈕上的字最多放大到一倍半：再大就把蛋擠不見了。題目那張紙條照他的設定放大。 */
   const cap = (n: number) => Math.round(Math.min(fs(n), n * (tight ? 1 : 1.5)));
@@ -135,6 +137,8 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   useEffect(() => {
     act.current = { draw };
   });
+  // 每次進來都自己開始感測，不用再按（杜杜龍 2027-01-01）。
+  useEffect(() => readyShake(setCan), []);
   useEffect(() => {
     if (can !== "on") return;
     return listenShake({ rule: { hard, sec }, onDone: (x) => setDone(Math.round(x * 20) / 20), onShake: () => (setDone(0), act.current.draw()), onNudge: (p, x, y) => scene.current?.nudge(p * 0.5, x, y), onLean: (x, y) => scene.current?.lean(x, y) });
@@ -143,13 +147,11 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   const none = !bag.list.length;
   const press = () => {
     sound.play("press");
-    // iPhone 以前允許過的，順便拿回來（一定要在按下去的這一刻）。
-    if (can === "ask") void askShake(true).then(setCan);
     draw();
   };
   const why = got ? whyNot(board, got.q) : "";
   return (
-    <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
+    <View {...({ dataSet: { gacha: "" } } as object)} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
       {floor ? <Scene ref={scene} balls={balls}
           pick={() => {
             const next = Math.floor(Math.random() * gacha.caps.length);
@@ -158,15 +160,15 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
           }}
           floor={floor} calm={calm} onBeat={beat} /> : null}
       <View style={{ flexDirection: "row", padding: tight ? 8 : sp(12), pointerEvents: "box-none" }}>
-        <Press label={`全部 ${bag.list.length} 題`} onPress={onList} sound={false} style={{ minHeight: tight ? 46 : sz(46), flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, borderRadius: 40, borderWidth: 2.5, borderColor: gacha.ink, backgroundColor: gacha.white, boxShadow: `0px 4px 0px ${fade(gacha.edge, 0.9)}` }}>
-          <Icon name="list" size={cap(21)} fixed color={gacha.ink} />
-          <Text bold fixed style={{ color: gacha.ink, fontSize: cap(17), lineHeight: cap(24) }}>{`全部 ${bag.list.length} 題`}</Text>
+        <Press label={`全部 ${bag.list.length} 題`} onPress={onList} sound={false} style={{ minHeight: tight ? 50 : sz(62), flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: tight ? 18 : 24, borderRadius: 40, borderWidth: 3, borderColor: gacha.ink, backgroundColor: gacha.white, boxShadow: `0px 4px 0px ${fade(gacha.edge, 0.9)}` }}>
+          <Icon name="list" size={cap(tight ? 23 : 28)} fixed color={gacha.ink} />
+          <Text bold fixed style={{ color: gacha.ink, fontSize: cap(tight ? 19 : 23), lineHeight: cap(tight ? 26 : 31) }}>{`全部 ${bag.list.length} 題`}</Text>
         </Press>
       </View>
       <View role="status" style={{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center", pointerEvents: "box-none" }}>
         {got && phase === "shown" ? <Note key={got.q} item={got} hue={hue} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
       </View>
-      <View onLayout={(e) => setFloor(Math.round(e.nativeEvent.layout.height))} style={{ alignItems: "center", gap: tight ? 0 : 8, paddingHorizontal: tight ? 10 : 20, paddingTop: tight ? 8 : 18, paddingBottom: tight ? 6 : 12, pointerEvents: "box-none" }}>
+      <View onLayout={(e) => setFloor(Math.round(e.nativeEvent.layout.height))} style={{ alignItems: "center", paddingHorizontal: tight ? 10 : 20, paddingTop: tight ? 8 : 18, paddingBottom: tight ? 6 : 16, pointerEvents: "box-none" }}>
         <View {...({ dataSet: phase === "rest" && !none ? { breathe: "" } : undefined } as object)} style={{ width: "100%", maxWidth: 420 }}>
           <Press
             label={got ? "再抽一顆扭蛋" : "搖一搖抽扭蛋"} onPress={press} sound={false} disabled={none || phase === "busy"}
@@ -179,17 +181,6 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
             </Text>
           </Press>
         </View>
-        {can === "ask" && !(tight && got) ? (
-          <Press label="開啟搖一搖" onPress={() => void askShake().then(setCan)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
-            <Text bold center fixed style={{ color: gacha.ink, fontSize: cap(16), lineHeight: cap(23), textDecorationLine: "underline" }}>
-              想用搖的？按這裡允許一次
-            </Text>
-          </Press>
-        ) : tight ? null : (
-          <Text center bold fixed style={{ color: gacha.ink, fontSize: cap(16), lineHeight: cap(23) }}>
-            {none ? "" : can === "on" ? "按一下，或拿起手機用力搖一陣子。蛋可以敲、可以抓起來丟" : can === "no" ? "這支手機沒有允許用搖的，按一下也能抽" : "按一下抽一個問題。蛋可以敲、可以抓起來丟"}
-          </Text>
-        )}
       </View>
     </View>
   );

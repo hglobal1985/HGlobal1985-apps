@@ -1,11 +1,12 @@
 /** 扭蛋：抽題不重複、問過的拿掉、顏色隨機、清單照字找、蛋不會跑出去也停得下來。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { askRules } from "@shared/ask-rules.ts";
 import type { AskBag, AskBoard } from "@shared/asks.ts";
 import { Balls } from "../src/features/ask/gacha/balls.ts";
 import { createShake, pullOf } from "../src/features/ask/gacha/motion-core.ts";
 import { LOOP, tuneAt } from "../src/features/ask/gacha/tune.ts";
-import { ballsOf, drawOne, findIn, leftOf } from "../src/features/ask/gacha/core.ts";
+import { ballsOf, drawOne, eggSize, findIn, leftOf } from "../src/features/ask/gacha/core.ts";
 
 const bag: AskBag = {
   groups: [{ id: "a", title: "從一個決定開始", sub: "成功之夜" }, { id: "b", title: "名單怎麼排", sub: "新人課" }],
@@ -132,4 +133,33 @@ test("手機怎麼拿，蛋就往真的下面滾：直拿、右邊朝下、倒�
   near(pullOf(9.8, 0), 1, 0);
   near(pullOf(0, 9.8), 0, -1);
   assert.ok(pullOf(0, 0).y > 0.2, "平放在桌上也慢慢沉下去");
+});
+test("蛋的大小：最大是畫面寬的一成、題目越多越小；縮小以後照樣敲得到、抓得到、丟得出去、停得下來", () => {
+  assert.equal(eggSize(390, 480, 8), 39);
+  assert.equal(eggSize(500, 700, 5), 46, "寬的畫面也不會變很大顆");
+  assert.ok(eggSize(390, 480, 20) < eggSize(390, 480, 12) && eggSize(390, 480, 20) >= 26);
+  assert.ok(eggSize(390, 80, 8) >= 18, "鍵盤打開也還在");
+  const b = new Balls();
+  const r = eggSize(390, 480, 20);
+  b.box = { w: 390, top: 0, floor: 480 };
+  b.fill(20, r, rolls(11));
+  const run = (sec: number) => {
+    for (let i = 0; i < sec * 60; i++) b.move(1 / 60);
+  };
+  run(8);
+  assert.ok(b.still, "停得下來");
+  for (const x of b.list) for (const y of b.list) if (x !== y) assert.ok(Math.hypot(x.x - y.x, x.y - y.y) > r * 2 * 0.86, "疊在一起了");
+  const top = [...b.list].sort((x, y) => x.y - y.y)[0]!;
+  assert.equal(b.at(top.x, top.y - r - 5), top, "手指有寬度，差一點點也抓得到");
+  assert.ok(b.knock(top.x, top.y) > 0.5);
+  run(0.1);
+  b.touch(top.x, top.y);
+  for (let i = 0; i < 6; i++) b.drag(top.x + 30, top.y - 30, 1 / 60), run(1 / 60);
+  b.letGo();
+  for (let i = 0; i < 20; i++) b.kick(1.4, rolls(i + 1)), run(0.08);
+  assert.ok(b.list.every((q) => q.x >= q.r - 1 && q.x <= 390 - q.r + 1 && q.y <= 480 - q.r + 1), "再怎麼搖都不會跑出去");
+});
+test("扭蛋的音量：音樂預設小聲、音效照舊；存的怪數字會回到範圍裡，舊的設定沒有這兩個也可以", () => {
+  assert.deepEqual([askRules({}).songVol, askRules({}).sfxVol], [25, 100]);
+  assert.deepEqual([askRules({ songVol: 0 }).songVol, askRules({ songVol: 999 }).songVol, askRules({ sfxVol: -3 }).sfxVol, askRules({ sfxVol: "大聲" }).sfxVol], [0, 150, 0, 100]);
 });

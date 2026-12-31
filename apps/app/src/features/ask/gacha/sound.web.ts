@@ -4,16 +4,35 @@
  */
 import { audio } from "@kit/feel/audio";
 import { getPrefs } from "@kit/store";
-import type { GachaSound, Sfx } from "./sound-types.ts";
+import type { GachaSound, Sfx, Volume } from "./sound-types.ts";
 import { BEAT, LOOP, tuneAt } from "./tune.ts";
 
-type Net = { ctx: AudioContext; out: GainNode; wet: GainNode; song: GainNode; noise: AudioBuffer };
-/** 整體多大聲：音效清楚、音樂在後面。 */
+/** 一條聲音：dry＝直接出去的、wet＝有回音的，都經過 vol 才出去，調大小聲時回音跟著一起變。 */
+type Bus = { dry: GainNode; wet: GainNode; vol: GainNode };
+type Net = { ctx: AudioContext; out: GainNode; fx: Bus; song: Bus; noise: AudioBuffer };
+/** 整體多大聲；SONG＝音樂 100% 時再乘多少。各自幾成由後台調（ask-rules.ts 的 songVol、sfxVol）。 */
 const [LOUD, SONG] = [0.8, 0.8];
 /** 音樂一次先排好這麼久以後的，隔這麼久再來排。 */
 const [AHEAD, AGAIN] = [0.35, 120];
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
+function bus(ctx: AudioContext, out: AudioNode, loud: number): Bus {
+  const [dry, wet, vol] = [ctx.createGain(), ctx.createGain(), ctx.createGain()];
+  vol.gain.value = loud;
+  dry.connect(vol).connect(out);
+  for (const [time, back] of [[0.097, 0.34], [0.163, 0.3]] as const) {
+    const d = ctx.createDelay(0.4);
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    d.delayTime.value = time;
+    f.type = "lowpass";
+    f.frequency.value = 3400;
+    g.gain.value = back;
+    wet.connect(d).connect(f).connect(g).connect(d);
+    f.connect(vol);
+  }
+  return { dry, wet, vol };
+}
 export function createSound(): GachaSound {
   let net: Net | null = null;
   let playing = false;
@@ -22,6 +41,7 @@ export function createSound(): GachaSound {
   let slot = 0;
   let from = 0;
   let lastHit = 0;
+  let level: Volume = { song: 1, sfx: 1 };
 
   function on(): Net | null {
     const ctx = audio();
@@ -34,29 +54,16 @@ export function createSound(): GachaSound {
     tame.threshold.value = -14;
     tame.ratio.value = 5;
     out.connect(tame).connect(ctx.destination);
-    const wet = ctx.createGain();
-    for (const [time, back] of [[0.097, 0.34], [0.163, 0.3]] as const) {
-      const d = ctx.createDelay(0.4);
-      const f = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      d.delayTime.value = time;
-      f.type = "lowpass";
-      f.frequency.value = 3400;
-      g.gain.value = back;
-      wet.connect(d).connect(f).connect(g).connect(d);
-      f.connect(out);
-    }
-    const song = ctx.createGain();
-    song.gain.value = 0;
-    song.connect(out);
+    const fx = bus(ctx, out, level.sfx);
+    const song = bus(ctx, out, 0);
     const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    return (net = { ctx, out, wet, song, noise });
+    return (net = { ctx, out, fx, song, noise });
   }
-  type ToneHow = { to?: number; type?: OscillatorType; rise?: number; wet?: number; into?: AudioNode };
+  type ToneHow = { to?: number; type?: OscillatorType; rise?: number; wet?: number; into?: Bus };
   /** 一個音：從 f 滑到 to，gain 多大聲，len 幾秒聽不見。 */
-  function tone(n: Net, t: number, f: number, len: number, gain: number, { to, type = "sine", rise = 0.004, wet = 0, into = n.out }: ToneHow = {}): void {
+  function tone(n: Net, t: number, f: number, len: number, gain: number, { to, type = "sine", rise = 0.004, wet = 0, into = n.fx }: ToneHow = {}): void {
     const osc = n.ctx.createOscillator();
     const amp = n.ctx.createGain();
     osc.type = type;
@@ -65,17 +72,17 @@ export function createSound(): GachaSound {
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain, t + rise);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    osc.connect(amp).connect(into);
+    osc.connect(amp).connect(into.dry);
     if (wet) {
       const send = n.ctx.createGain();
       send.gain.value = wet;
-      amp.connect(send).connect(n.wet);
+      amp.connect(send).connect(into.wet);
     }
     osc.start(t);
     osc.stop(t + len + 0.02);
   }
   /** 沙沙聲：從 f 掃到 to。 */
-  function hiss(n: Net, t: number, f: number, len: number, gain: number, { to, q = 1, type = "bandpass", rise = 0.003, into = n.out }: { to?: number; q?: number; type?: BiquadFilterType; rise?: number; into?: AudioNode } = {}): void {
+  function hiss(n: Net, t: number, f: number, len: number, gain: number, { to, q = 1, type = "bandpass", rise = 0.003, into = n.fx }: { to?: number; q?: number; type?: BiquadFilterType; rise?: number; into?: Bus } = {}): void {
     const src = n.ctx.createBufferSource();
     const band = n.ctx.createBiquadFilter();
     const amp = n.ctx.createGain();
@@ -88,12 +95,12 @@ export function createSound(): GachaSound {
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain, t + rise);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(band).connect(amp).connect(into);
+    src.connect(band).connect(amp).connect(into.dry);
     src.start(t, Math.random() * 0.6);
     src.stop(t + len + 0.02);
   }
   /** 木琴：敲一下，上面有一點點高音。 */
-  function mallet(n: Net, t: number, f: number, gain: number, into?: AudioNode): void {
+  function mallet(n: Net, t: number, f: number, gain: number, into?: Bus): void {
     tone(n, t, f, 0.55, gain, { wet: 0.3, into });
     tone(n, t, f * 3.98, 0.12, gain * 0.28, { into });
   }
@@ -158,7 +165,7 @@ export function createSound(): GachaSound {
     if (name === "open") swell(n, 1, 1.4);
   };
   function swell(n: Net, k: number, slow: number): void {
-    if (playing) n.song.gain.setTargetAtTime(SONG * k, n.ctx.currentTime, slow / 3);
+    if (playing) n.song.vol.gain.setTargetAtTime(SONG * level.song * k, n.ctx.currentTime, slow / 3);
   }
   /** 排接下來那一小段的音。 */
   function plan(): void {
@@ -182,13 +189,19 @@ export function createSound(): GachaSound {
     }
   }
   const sound: GachaSound = {
+    volume(to) {
+      level = to;
+      if (!net) return;
+      net.fx.vol.gain.setTargetAtTime(to.sfx, net.ctx.currentTime, 0.03);
+      swell(net, 1, 0.1);
+    },
     music(want) {
       if (want === playing) return;
       playing = want;
       clearTimeout(timer);
-      if (!want) return void net?.song.gain.setTargetAtTime(0, net.ctx.currentTime, 0.06);
+      if (!want) return void net?.song.vol.gain.setTargetAtTime(0, net.ctx.currentTime, 0.06);
       const n = on();
-      if (n) n.song.gain.setTargetAtTime(SONG, n.ctx.currentTime, 0.2);
+      if (n) n.song.vol.gain.setTargetAtTime(SONG * level.song, n.ctx.currentTime, 0.2);
       from = 0;
       plan();
     },
