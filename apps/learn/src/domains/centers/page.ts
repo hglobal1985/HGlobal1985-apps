@@ -35,7 +35,8 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
   const photos = shotsFor(book.shots[u.id], c.viewer, add).map(photoOf);
   // 空的、裡面都不給他看的相簿，只有管的人看得到。
-  const albums = (book.albums[u.id] ?? []).filter((a) => edit || photos.some((p) => p.album === a.id));
+  const posters = postersOf(book, cat, g, u, today, shotsFor(book.posters[u.id], c.viewer, add));
+  const albums = (book.albums[u.id] ?? []).filter((a) => edit || [...photos, ...posters].some((p) => p.album === a.id));
   return {
     ...card, unitName: fullName(u),
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
@@ -44,7 +45,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     photos,
     ...(albums.length ? { albums } : {}),
     schedules: (book.months[u.id] ?? []).map(monthPic),
-    posters: postersOf(book, cat, g, u, today),
+    posters,
     files: own,
     ...(makes && u.kind !== "hq" ? { replay: { create: reach.create } } : {}),
     // 換版的那一刻還開著舊畫面的手機要有這一格，不然會壞掉；新的畫面沒有「快要開始的活動」了（X-039）。

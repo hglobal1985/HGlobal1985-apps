@@ -102,7 +102,7 @@ export function Downloads() {
   return (
     <>
       <Select
-        label="誰可以預覽附件"
+        label="誰可以打開附件"
         value={x.look || "guest"}
         options={lookPicks(o?.ranks ?? [])}
         hint={look.why ?? `預覽＝直接在網站上打開來看，影片可以直接播。平常是「${LOOK_ALL}」。`}

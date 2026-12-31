@@ -6,6 +6,7 @@ import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import { ALBUM_FLAT, ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, albumSorts, canPage, norm, twDay, wordsOf } from "../../shared.ts";
 import { ogImage } from "../share/cards.ts";
+import { dayOfPhoto } from "./photos.ts";
 import { type Folder, type Shot, findShot, folderOf, groupsOf, myFolders, publicFolders, resolve, shotOf, sorted } from "./book.ts";
 
 const LATEST = 24;
@@ -68,7 +69,7 @@ export async function albumSearch(c: Ctx): Promise<AlbumSearch> {
     const name = norm(`${f.title} ${f.sub}`);
     for (const s of f.shots) {
       const own = has(norm(`${s.note} ${s.text}`));
-      if ((day && s.on && day.test(s.on)) || own || has(`${name} ${norm(`${s.note} ${s.text}`)}`)) hits.push({ f, s, at: own || day ? 0 : 1 });
+      if ((day && [s.on, s.row?.happened_on].some((d) => d && day.test(d))) || own || has(`${name} ${norm(`${s.note} ${s.text}`)}`)) hits.push({ f, s, at: own || day ? 0 : 1 });
     }
   }
   hits.sort((a, b) => a.at - b.at || (b.s.on ?? "").localeCompare(a.s.on ?? "") || b.s.at.localeCompare(a.s.at));
@@ -92,8 +93,12 @@ export async function shotInfo(c: Ctx): Promise<ShotInfo> {
   const x = parse<Record<string, string | number>>(p?.info_json ?? null, {});
   const lines: [string, string][] = [["類別", ALBUM_GROUPS[hit.f.group]]];
   const line = (label: string, v: unknown) => void (v && lines.push([label, String(v)]));
-  line("活動日期", hit.s.on && hit.f.group !== "schedule" ? hit.s.on.replaceAll("-", "/") : "");
+  // 照片：拍攝、上傳那一天下面本來就有，只寫自己填的、圖上寫的。
+  const by = r && dayOfPhoto(r).by;
+  line(by === "set" ? "日期" : "活動日期", hit.s.on && hit.f.group !== "schedule" && by !== "exif" && by !== "upload" ? hit.s.on.replaceAll("-", "/") : "");
+  if (by === "exif") line("活動日期", r!.happened_on?.replaceAll("-", "/"));
   line("拍攝時間", x.taken);
+  line("存檔時間", x.saved);
   line("相機", [x.make, x.model].filter(Boolean).join(" "));
   line("尺寸", r?.width ? `${r.width} × ${r.height}` : "");
   line("大小", p?.bytes ? kb(p.bytes) : "");

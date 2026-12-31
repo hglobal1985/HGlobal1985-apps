@@ -37,6 +37,8 @@ export type AskRules = {
   says: AskSays;
   /** 上台者要這個獎銜以上（獎銜代碼）才可以被問（杜杜龍 2026-12-28）；none＝不限。 */
   minRank: string;
+  /** 問一位上台者時，他只是「主持」的教材也讀（杜杜龍 2026-12-31：平常不讀，主持串場不是他的分享）。 */
+  host: boolean;
   /** 敏感話題：問題裡有這些詞就直接回 fixed，不問 AI、不扣次數。 */
   guard: boolean;
   words: string[];
@@ -51,7 +53,14 @@ export type AskRules = {
   makes: boolean;
   /** 每一堂課的逐字稿至少出幾題。 */
   least: number;
+  /** 搖一搖抽扭蛋：要搖多用力（1～5）、連續搖幾秒才抽，免得不小心就抽了（杜杜龍 2026-12-31）。 */
+  shakeHard: number;
+  shakeSec: number;
 };
+/** 扭蛋搖多用力：第幾級要搖到每秒平方幾公尺（拿著走路大約 3～6，用力甩 20 以上）。 */
+export const SHAKE_FORCE = [12, 15, 18, 22, 27] as const;
+export const SHAKE_SAY = ["輕輕搖", "一般", "用力", "很用力", "使盡全力"] as const;
+export const SHAKE_SEC = [0.5, 5] as const;
 /** 每一堂可以設成最少幾題、最多幾題。 */
 export const ASK_LEAST = [3, 30] as const;
 export const GIFT_AT = 5;
@@ -78,9 +87,9 @@ export const ASK_RULES: AskRules = {
     failed: "本次未能順利回答，不扣次數。",
     done: "今日提問次數已使用完畢，【時間】恢復。",
   },
-  minRank: "Percent_21",
+  minRank: "Percent_21", host: false,
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
-  miss: true, hour: 6, skip: [], makes: false, least: 10,
+  miss: true, hour: 6, skip: [], makes: false, least: 10, shakeHard: 3, shakeSec: 1.5,
 };
 /** 後台可以改的五句：名稱照這裡，順序也是。 */
 export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };
@@ -102,6 +111,8 @@ export function askRules(v: unknown): AskRules {
     fixed: line(s.fixed, ASK_RULES.fixed, ASK_FIXED_MAX),
     words: words(s.words, ASK_RULES.words, ASK_WORDS_MAX, 20),
     skip: words(s.skip, ASK_RULES.skip, 500, 60),
+    shakeHard: Number.isInteger(s.shakeHard) && s.shakeHard! >= 1 && s.shakeHard! <= SHAKE_FORCE.length ? s.shakeHard! : ASK_RULES.shakeHard,
+    shakeSec: typeof s.shakeSec === "number" && Number.isFinite(s.shakeSec) ? Math.min(SHAKE_SEC[1], Math.max(SHAKE_SEC[0], s.shakeSec)) : ASK_RULES.shakeSec,
     least: Number.isInteger(s.least) ? Math.min(ASK_LEAST[1], Math.max(ASK_LEAST[0], s.least!)) : ASK_RULES.least,
   };
 }

@@ -3,13 +3,33 @@
  * 順序只有一份 doc.order：「#區塊」後面跟著它的教材；最前面的沒有區塊；「#full」後面是整堂課的完整版影片（固定在最後，不能拖）。
  */
 import { type BlockDoc, blankBlock, FULL, groupsOf, type LessonDoc, type LessonSys, orderOf, type StudioDoc, studioId } from "@shared/studio.ts";
-import { lessonTitle } from "@shared/full.ts";
+import { lessonTitle, numberFulls } from "@shared/full.ts";
+
+type Marks = Pick<StudioDoc, "order" | "lessons">;
+type Shown = ReturnType<typeof groupsOf>;
+/** 這一筆前台放在最後面的完整版那一塊：標示了「完整版」，或本來就放在那一塊裡。 */
+export const isFull = (d: Marks, id: string): boolean => !!d.lessons[id]?.fullMark || blockOf(d.order, id) === FULL;
+/**
+ * 畫面上的分組，和前台一模一樣（杜杜龍 2026-12-31：所見即所得）：標示「完整版」的不管放在哪一區、是影片還是檔案，都集中在最後一塊。
+ * 它在 doc.order 裡還留在原本那一區（標題「區塊名稱 完整版」要用），只是不列在那裡。
+ */
+export function shownGroups(d: Marks): Shown {
+  const groups = groupsOf(d.order);
+  const rest = groups.filter((g) => g.block !== FULL).map((g) => ({ ...g, lessons: g.lessons.filter((id) => !d.lessons[id]?.fullMark) }));
+  const full = d.order.filter((id) => !id.startsWith("#") && isFull(d, id));
+  return full.length || groups.length > rest.length ? [...rest, { block: FULL, lessons: full }] : rest;
+}
+/** 畫面上的分組換回 doc.order：標示完整版的接在自己那一區的最後面。 */
+function toOrder(doc: StudioDoc, shown: Shown): string[] {
+  const own = new Map(groupsOf(doc.order).map((g) => [g.block, g.lessons.filter((id) => g.block === FULL || doc.lessons[id]?.fullMark)]));
+  return orderOf(shown.flatMap((g) => (g.block === FULL ? (own.has(FULL) ? [{ block: FULL, lessons: own.get(FULL)! }] : []) : [{ block: g.block, lessons: [...g.lessons, ...(own.get(g.block) ?? [])] }])));
+}
 
 export type Slot = { kind: "lesson" | "block" | "add"; id: string };
 /** 畫面上由上到下的每一列（可以放在它前面的位置）。 */
 export function slotsOf(doc: StudioDoc): Slot[] {
   const out: Slot[] = [];
-  const groups = groupsOf(doc.order);
+  const groups = shownGroups(doc);
   for (const g of groups) {
     if (g.block) out.push({ kind: "block", id: g.block });
     out.push(...g.lessons.map((id): Slot => ({ kind: "lesson", id })));
@@ -25,8 +45,8 @@ export const blockOf = (order: readonly string[], id: string): string => groupsO
 
 /** 把一筆放到某一列的前面（before 空白＝最後）。放不下去（連到別張卡的區塊、完整版影片）回 null。 */
 export function dropAt(doc: StudioDoc, id: string, before: Slot | null): string[] | null {
-  const groups = groupsOf(doc.order).map((g) => ({ ...g, lessons: g.lessons.filter((x) => x !== id) }));
-  if (blockOf(doc.order, id) === FULL) return null;
+  if (isFull(doc, id)) return null;
+  const groups = shownGroups(doc).map((g) => ({ ...g, lessons: g.lessons.filter((x) => x !== id) }));
   const last = groups.filter((g) => g.block !== FULL).length - 1;
   let [at, to] = [last, groups[last]?.lessons.length ?? 0];
   if (before?.kind === "lesson") {
@@ -44,11 +64,11 @@ export function dropAt(doc: StudioDoc, id: string, before: Slot | null): string[
   const g = groups[at];
   if (!g || !canHold(doc, g.block)) return null;
   g.lessons.splice(to, 0, id);
-  return orderOf(groups);
+  return toOrder(doc, groups);
 }
 /** 上移、下移一格，走到區塊的頭尾就換到隔壁的區塊；已經到頂到底回 null。 */
 export function step(doc: StudioDoc, id: string, by: -1 | 1): string[] | null {
-  const groups = groupsOf(doc.order).map((g) => ({ ...g, lessons: [...g.lessons] }));
+  const groups = shownGroups(doc).map((g) => ({ ...g, lessons: [...g.lessons] }));
   const at = groups.findIndex((g) => g.lessons.includes(id));
   const g = groups[at];
   if (!g || g.block === FULL) return null;
@@ -62,7 +82,7 @@ export function step(doc: StudioDoc, id: string, by: -1 | 1): string[] | null {
     if (!next) return null;
     next.lessons.splice(by < 0 ? next.lessons.length : 0, 0, id);
   }
-  return orderOf(groups);
+  return toOrder(doc, groups);
 }
 /** 好幾筆一起搬到某一區，保持原本的先後；預設接在最後面。 */
 export function moveTo(doc: StudioDoc, ids: readonly string[], block: string, where: "top" | "end" = "end"): string[] {
@@ -127,11 +147,13 @@ export function sortByDate(doc: StudioDoc, how: "new" | "old"): string[] {
   return orderOf(groupsOf(doc.order).map((g) => (g.block === FULL ? g : { ...g, lessons: g.lessons.map((id, i) => ({ id, i })).sort((a, b) => sign * day(a.id).localeCompare(day(b.id)) || a.i - b.i).map((x) => x.id) })));
 }
 /** 「第 4 堂」：整張卡從上往下數，不含完整版影片。 */
-export const listed = (order: readonly string[]): string[] => groupsOf(order).flatMap((g) => (g.block === FULL ? [] : g.lessons));
-export const isFull = (order: readonly string[], id: string): boolean => blockOf(order, id) === FULL;
+export const listed = (d: Marks): string[] => shownGroups(d).flatMap((g) => (g.block === FULL ? [] : g.lessons));
+/** 最後那一塊完整版裡的每一筆。 */
+export const fulls = (d: Marks): string[] => shownGroups(d).find((g) => g.block === FULL)?.lessons ?? [];
 export type { LessonSys };
-/** 前台會寫的標題：完整版自動寫成「區塊名稱 完整版」，其他照填的。 */
-export function shownTitle(d: Pick<StudioDoc, "order" | "blocks">, l: LessonDoc): string {
-  const at = blockOf(d.order, l.id);
-  return lessonTitle(l, l.fullMark || at === FULL, d.blocks[at]?.title);
+/** 前台會寫的標題：完整版自動寫成「區塊名稱 完整版」（一樣的後面加號碼），其他照填的。 */
+export function shownTitle(d: Pick<StudioDoc, "order" | "blocks" | "lessons">, l: LessonDoc): string {
+  if (!isFull(d, l.id)) return l.title;
+  const list = fulls(d);
+  return numberFulls(list.map((id) => lessonTitle(d.lessons[id]!, true, d.blocks[blockOf(d.order, id)]?.title)))[list.indexOf(l.id)] ?? l.title;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addBlock, addLessons, blockIds, blockOf, copyLesson, dropAt, dropBlock, dropLessons, listed, moveTo, slotsOf, sortBlocks, sortByDate, step } from "@/features/studio/order.ts";
+import { addBlock, addLessons, blockIds, blockOf, copyLesson, dropAt, dropBlock, dropLessons, fulls, listed, moveTo, shownGroups, shownTitle, slotsOf, sortBlocks, sortByDate, step } from "@/features/studio/order.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "@shared/studio.ts";
 
 /** 「a #1 b c #2 d #full z」這樣寫就好。 */
@@ -67,7 +67,7 @@ test("新增放在那一區最上面；完整版影片那一區會自動出現�
   const f = addLessons(d, [blankLesson("z")], "full");
   assert.equal(s(f.order), "#1 n1 n2 a #full z");
   assert.equal(s(dropLessons(f, ["z", "a"]).order), "#1 n1 n2");
-  assert.deepEqual(listed(f.order), ["n1", "n2", "a"]);
+  assert.deepEqual(listed(f), ["n1", "n2", "a"]);
 });
 test("複製一筆放在原本後面、標題加上（複製）、附件換新編號", () => {
   const d = make("#1 a b");
@@ -101,4 +101,16 @@ test("照日期排：沒寫日期的用課程的日期，同一天保持原本�
   d.lessons.c!.on = "2026-05-03";
   assert.equal(s(sortByDate(d, "new")), "#1 c b a #2 e");
   assert.equal(s(sortByDate(d, "old")), "#1 a b c #2 e");
+});
+test("標示「完整版」的和前台一樣集中在最後一塊，拖曳不會把它弄丟；標題跟著原本的區塊", () => {
+  const d = make("p #1 a m b #2 c");
+  for (const id of ["p", "m"]) d.lessons[id] = { ...d.lessons[id]!, fullMark: true };
+  assert.deepEqual(shownGroups(d).map((g) => [g.block, ...g.lessons]), [[""], ["1", "a", "b"], ["2", "c"], ["full", "p", "m"]]);
+  assert.deepEqual(slotsOf(d).map((x) => `${x.kind[0]}:${x.id}`), ["b:1", "l:a", "l:b", "a:1", "b:2", "l:c", "a:2", "b:full", "l:p", "l:m"], "最上面空出來就不放＋");
+  assert.deepEqual([listed(d), fulls(d)], [["a", "b", "c"], ["p", "m"]]);
+  assert.deepEqual([shownTitle(d, d.lessons.p!), shownTitle(d, d.lessons.m!), shownTitle(d, d.lessons.a!)], ["完整版", "1 完整版", "a"]);
+  assert.equal(s(dropAt(d, "c", L("b"))), "p #1 a c b m #2");
+  assert.equal(s(step(d, "a", 1)), "p #1 b a m #2 c", "下一格是完整版也只算一格");
+  assert.equal(dropAt(d, "m", L("a")), null);
+  assert.equal(s(dropAt(d, "a", L("p"))), "p #1 b m #2 c a");
 });

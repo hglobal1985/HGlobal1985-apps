@@ -1,7 +1,8 @@
 /** 課程頁清單上的字：上台者、分塊、要展開哪一塊、小字、日期。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockNote, blocksOf, hasTurns, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, speakerLines, speakersOf } from "@shared/watch/steps.ts";
+import { blockNote, blocksOf, canPlay, fileBlocks, hasTurns, HEART, NO_PICK, noteOf, onlyIn, openAtFirst, pickRows, playBlocks, speakerLines, speakersOf } from "@shared/watch/steps.ts";
+import { FULL_BLOCK } from "@shared/full.ts";
 import { infoRows, infoSay } from "@shared/watch/info.ts";
 import { solveShut } from "@shared/watch/mask.ts";
 import { dayLine, isAhead, placeLine } from "@shared/watch/when.ts";
@@ -13,14 +14,14 @@ const lesson = (id: string, x: Partial<PageLesson> = {}): PageLesson =>
 
 test("上台者：名字、獎銜、傳統職業；夫妻合成一行；主持人寫清楚", () => {
   const people = new Map<string, PagePerson>([["a", { spouse: "b" } as PagePerson], ["b", { spouse: "a" } as PagePerson]]);
-  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), "林示範❤王範例・鑽石");
+  assert.equal(speakersOf([who("a", "林示範", "鑽石"), who("b", "王範例", "鑽石")], people), `林示範${HEART}王範例・鑽石`);
   assert.equal(speakersOf([who("a", "林示範", "鑽石", "創辦人"), who("c", "陳測試", "", "", "host")], people), "林示範・鑽石・創辦人、主持 陳測試");
   assert.equal(speakersOf([], people), "");
   // 列表：一位一行；夫妻兩個人的傳統職業輪流出現
   const pair = [who("a", "林示範", "鑽石", "護理師"), who("b", "王範例", "鑽石", "工程師"), who("c", "陳測試", "", "", "host")];
   assert.equal(hasTurns(pair, people), true);
-  assert.deepEqual(speakerLines(pair, people), ["林示範❤王範例・鑽石・護理師", "主持 陳測試"]);
-  assert.equal(speakerLines(pair, people, 1)[0], "林示範❤王範例・鑽石・工程師");
+  assert.deepEqual(speakerLines(pair, people), [`林示範${HEART}王範例・鑽石・護理師`, "主持 陳測試"]);
+  assert.equal(speakerLines(pair, people, 1)[0], `林示範${HEART}王範例・鑽石・工程師`);
 });
 test("分塊：完整版影片排最後；有分區塊的一進來全部收起，只打開網址指定的", () => {
   const all = Array.from({ length: 20 }, (_, i) => lesson(`l${i}`));
@@ -29,12 +30,21 @@ test("分塊：完整版影片排最後；有分區塊的一進來全部收起�
     blocks: [{ id: "x", no: 1, title: "上集", seconds: 6000, from: null, lessons: all.slice(0, 10).map((l) => l.id) }, { id: "y", no: 2, title: "下集", seconds: 6000, from: null, lessons: all.slice(10).map((l) => l.id) }],
   } as unknown as CoursePage;
   const blocks = blocksOf(page);
-  assert.deepEqual(blocks.map((b) => [b.title, b.rows.length]), [["上集", 10], ["下集", 10], ["完整主持與串場影片", 1]]);
+  assert.deepEqual(blocks.map((b) => [b.title, b.rows.length]), [["上集", 10], ["下集", 10], [FULL_BLOCK, 1]]);
   assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: null })], []);
   assert.deepEqual([...openAtFirst(blocks, { lesson: "l12", block: null })], ["y"], "網址指定的那一堂要看得到");
   assert.deepEqual([...openAtFirst(blocks, { lesson: null, block: "1" })], ["x"], "網址指定的那一塊");
   assert.deepEqual([...openAtFirst([{ ...blocks[0]!, id: "" }, blocks[2]!], { lesson: null, block: null })], ["", "full"], "沒有分區塊的直接全部列出來");
   assert.equal(blockNote(blocks[0]!), "10 堂・100 分鐘");
+});
+test("列表、縮圖只列能播的；PDF、簡報、連結只在附件；整塊都是檔案的那一塊不出現", () => {
+  const file = (id: string, type: string, x: Partial<PageLesson> = {}) => lesson(id, { media: null, seconds: 0, files: [{ id: `f-${id}`, name: id, kind: "file", type, size: 1 }] as PageLesson["files"], ...x });
+  const lessons = [lesson("v"), file("pdf", "pdf"), file("mp4", "video"), lesson("talk", { media: null }), file("only", "ppt"), file("fullpdf", "pdf"), lesson("whole")];
+  const page = { lessons, full: ["fullpdf", "whole"], blocks: [{ id: "x", no: 1, title: "上集", seconds: 0, from: null, lessons: ["v", "pdf", "mp4", "talk"] }, { id: "y", no: 2, title: "講義", seconds: 0, from: null, lessons: ["only"] }] } as unknown as CoursePage;
+  const blocks = blocksOf(page);
+  assert.deepEqual(playBlocks(blocks).map((b) => b.rows.map((l) => l.id)), [["v", "mp4", "talk"], ["whole"]]);
+  assert.deepEqual(fileBlocks(blocks).map((b) => b.rows.map((l) => l.id)), [["pdf", "mp4"], ["only"], ["fullpdf"]]);
+  assert.deepEqual(lessons.filter(canPlay).map((l) => l.id), ["v", "mp4", "whole"], "大頭照上疊播放鈕的");
 });
 test("教材列的小字", () => {
   assert.equal(noteOf(lesson("a", { my: { pct: 62, pos: 10, done: false }, seconds: 6660 })), "111 分鐘", "看到第幾成看大頭照的外框，不寫字");

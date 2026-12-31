@@ -2,9 +2,12 @@
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useApi } from "@kit/data";
+import { go } from "@kit/layers";
+import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Press, Text } from "@kit/ui";
+import { Press, SheetRow, Text } from "@kit/ui";
 import { followsSeries, RULE_FIELDS, ruleWhy, type SeriesRules, withRules } from "@shared/inherit.ts";
+import { canPage } from "@shared/pages/index.ts";
 import type { StudioOptions } from "@shared/studio-api.ts";
 import type { CourseFields } from "@shared/studio.ts";
 import { UNSORTED } from "@shared/where.ts";
@@ -19,6 +22,17 @@ export function useFollow(): { name: string; rules: SeriesRules; on: boolean } |
   const inherit = useDoc((d) => d.course.inherit);
   const s = useOptions()?.series.find((x) => x.id === id);
   return s && s.name !== UNSORTED ? { name: s.title || s.name, rules: s.rules, on: followsSeries(inherit, s) } : null;
+}
+/** 直接去改系列卡的設定（杜杜龍 2026-12-31）：系列只有一門課時，點系列會跳進課程，從這裡才走得到。只有能改系列的人有。 */
+export function useSeriesDoor(): { name: string; href: string } | null {
+  const id = useDoc((d) => d.course.series);
+  const s = useOptions()?.series.find((x) => x.id === id);
+  const may = canPage(useViewer(), "series");
+  return s && may && s.name !== UNSORTED ? { name: s.title || s.name, href: `/admin/series/${s.id}` } : null;
+}
+export function SeriesDoor() {
+  const x = useSeriesDoor();
+  return x && <SheetRow icon="ph-folder-open-fill" title={`系列卡「${x.name}」的設定`} subtitle="誰能看、獎銜、誰可以下載，整個系列一起改" chevron onPress={() => go(x.href)} />;
 }
 /** 課程設定現在算數的樣子：跟著系列的那幾項已經換成系列的。只拿來顯示；改的是自己那一份。 */
 export function useCourse(): CourseFields {

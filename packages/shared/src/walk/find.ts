@@ -189,14 +189,16 @@ export type FindPerson = {
   ask: boolean;
 } & AskRank;
 
-/** 找課每一區的名稱和順序（誰看得到在「四種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
+/** 找課每一區的名稱和順序（誰看得到在「四種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）；cloud＝LINE頻道要不要放進找課，也是平常關著（杜杜龍 2026-12-31）。 */
 /** whole＝按這一區的封面直接進整頁；沒有就是在原地打開（杜杜龍 2026-12-31：每一區都可以自己選）。 */
-export type HeadsSetting = { list: { key: HeadKey; title: string; whole?: true }[]; albums: boolean };
+export type HeadsSetting = { list: { key: HeadKey; title: string; whole?: true }[]; albums: boolean; cloud: boolean };
+/** 這一區現在有沒有放進找課（左邊的選單、右邊、搜尋、首頁的捷徑）。 */
+export const headOn = (set: HeadsSetting, key: HeadKey): boolean => (key === "albums" || key === "cloud" ? set[key] : true);
 export function cleanHeads(v: unknown): HeadsSetting {
   const s = v as Partial<HeadsSetting> | null | undefined;
   const list = (Array.isArray(s?.list) ? s.list : []).filter((x) => x && HEADS.includes(x.key));
   // 沒有「寰宇明星」的是 2026-12-27 改版以前存的：名稱和順序整份換成新的，不用到後台一格一格改。
   const had = list.some((x) => x.key === "people") ? list : [];
   const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key], ...(x.whole === true ? { whole: true as const } : {}) }));
-  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))], albums: s?.albums === true };
+  return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))], albums: s?.albums === true, cloud: s?.cloud === true };
 }

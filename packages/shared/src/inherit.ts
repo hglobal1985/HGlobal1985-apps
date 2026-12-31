@@ -10,7 +10,7 @@ import { UNSORTED } from "./where.ts";
 export const RULE_GROUPS = [
   { key: "scope", label: "誰可以看", fields: ["scope"] },
   { key: "rank", label: "最低獎銜", fields: ["minRank", "presidentOk"] },
-  { key: "look", label: "誰可以預覽附件", fields: ["look"] },
+  { key: "look", label: "誰可以打開附件", fields: ["look"] },
   { key: "download", label: "誰可以下載附件", fields: ["download", "downloadEnrolled"] },
   { key: "place", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "dates", label: "教材顯示日期", fields: ["showDates"] },

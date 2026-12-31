@@ -1,4 +1,4 @@
-/** 扭蛋的畫面（網頁版）：一堆蛋、搖、彈出一顆、打開。題目那張紙條是真的字，在 index.tsx，放得很大也看得清楚。 */
+/** 扭蛋的畫面（網頁版）：一堆蛋、搖、彈出一顆、打開；手指可以敲、抓起來丟、推。題目那張紙條是真的字，在 index.tsx，放得很大也看得清楚。 */
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { fade } from "@kit/theme";
 import { gacha } from "@kit/theme/tokens.ts";
@@ -25,6 +25,7 @@ class Stage {
   private h = 0;
   private dpr = 1;
   private room: HTMLCanvasElement | null = null;
+  private hand: { id: number; x: number; y: number; at: number; far: number; last: number } | null = null;
   private caps = new Map<number, Capsule>();
   private kinds: number[] = [];
   private show: Show | null = null;
@@ -104,6 +105,31 @@ class Stage {
     s.beats.add(name);
     this.props.onBeat(name);
     return true;
+  }
+  /** 手指在畫面上：很快放開＝敲一下，拖著走＝抓著它（或推開），放開就飛出去。正在演抽出來那一段時不接。 */
+  hands(e: PointerEvent): void {
+    const box = this.el.getBoundingClientRect();
+    const [x, y, now] = [e.clientX - box.left, e.clientY - box.top, performance.now()];
+    if (e.type === "pointerdown") {
+      if (this.hand || this.show) return;
+      this.el.setPointerCapture(e.pointerId);
+      this.hand = { id: e.pointerId, x, y, at: now, far: 0, last: now };
+      this.world.touch(x, y);
+    } else if (this.hand?.id === e.pointerId) {
+      const h = this.hand;
+      h.far = Math.max(h.far, Math.hypot(x - h.x, y - h.y));
+      if (e.type === "pointermove") {
+        this.world.drag(x, y, (now - h.last) / 1000);
+        h.last = now;
+      } else {
+        // 停住才放開的不會飛走。
+        if (now - h.last > 90) this.world.drag(x, y, 1);
+        this.world.letGo();
+        this.hand = null;
+        if (h.far < 10 && now - h.at < 350) this.props.onBeat("knock", this.world.knock(h.x, h.y));
+      }
+    }
+    this.wake();
   }
   wake(): void {
     if (this.raf) return;
@@ -294,11 +320,16 @@ export function Scene(props: SceneProps) {
   });
   useEffect(() => {
     const s = (stage.current = new Stage(el.current!, props));
+    const node = el.current!;
+    const hands = (e: PointerEvent) => s.hands(e);
+    const kinds = ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const;
+    for (const k of kinds) node.addEventListener(k, hands);
     const look = new ResizeObserver(() => s.size());
     look.observe(el.current!);
     s.size();
     return () => {
       look.disconnect();
+      for (const k of kinds) node.removeEventListener(k, hands);
       s.end();
       stage.current = null;
     };
@@ -327,5 +358,5 @@ export function Scene(props: SceneProps) {
       if (s && !s.world.still) s.wake();
     },
   }));
-  return <canvas ref={el} aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }} />;
+  return <canvas ref={el} aria-hidden style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "none", cursor: "grab" }} />;
 }

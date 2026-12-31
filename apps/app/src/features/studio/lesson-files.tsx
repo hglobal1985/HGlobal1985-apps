@@ -4,18 +4,23 @@ import { View } from "react-native";
 
 import { useTheme } from "@kit/theme";
 import { useViewer } from "@kit/session";
-import { BottomSheet, Button, Field, flashFail, flashText, Icon, lazyPart, Menu, pickFiles, Press, Select, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
-import { downloadPicks, type DownloadWho, lookPicks } from "@shared/gate-download.ts";
+import { openOutside } from "@kit/layers";
+import { BottomSheet, Button, copyText, Field, fullUrl, flashFail, flashText, Icon, lazyPart, Menu, pickFiles, Press, Select, SheetRow, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { downloadPicks, type DownloadWho, LOOK_ALL, lookPicks } from "@shared/gate-download.ts";
+import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import { canLeave, outside } from "@shared/imports.ts";
-import { fileKind, googleFile, httpsUrl, linksIn } from "@shared/links.ts";
+import { fileKind, googleFile, httpsUrl, linksIn, watchUrl } from "@shared/links.ts";
 import { isSuper } from "@shared/member.ts";
 import type { Probe } from "@shared/studio-api.ts";
 import { type FileDoc, LIMITS, studioId, type LessonDoc } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
+import { openTab } from "../files/save";
 import { sendFile, sizeText } from "../files/send.ts";
+import { askFile } from "../play/course/open.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { badExtra, depotDoc, depotProbe, fileDoc, readFile, readLink } from "./intake.ts";
-import { Group, Hint, useOptions } from "./parts.tsx";
+import { shownTitle } from "./order.ts";
+import { Group, Hint, useCourse, useOptions } from "./parts.tsx";
 import { fileIcon } from "./pics.ts";
 import { swapInto, swapSay } from "./swap.ts";
 import { Thumb } from "./thumb.tsx";
@@ -31,6 +36,8 @@ export function LessonFiles({ id }: { id: string }) {
   const m = desk.media.use((x) => (l?.media ? x[l.media] : undefined));
   /** 連到 Google 雲端的檔案，大小另外記著（連結本身沒有）。 */
   const sizes = desk.course.use((x) => x.sizes);
+  const title = useDoc((d) => (d.lessons[id] ? shownTitle(d, d.lessons[id]) : ""));
+  const here = useHere();
   const [swap, setSwap] = useState(false);
   const [add, setAdd] = useState(false);
   /** 剛剛才改成「開原本的網站」的那一堂，原本的樣子。 */
@@ -93,12 +100,13 @@ export function LessonFiles({ id }: { id: string }) {
           </View>
         </View>
         {whyMain ? null : <Button size="small" variant="secondary" icon="ph-swap-bold" label={m || main ? "換成別的影片或檔案" : "放進影片或檔案"} onPress={() => setSwap(true)} />}
-        {main && !m ? <RightsRow file={main} off={!!why} onChange={(x) => desk.lesson(id, { files: [x, ...extras] }, "")} /> : null}
+        {m ? <UseKeys url={watchUrl(m.type, m.ref) ?? here(id)} name={title || TYPE[m.type]!} site={!watchUrl(m.type, m.ref)} /> : main ? <FileKeys file={main} lesson={id} /> : null}
+        {m ? <WhoWatches /> : main ? <Rights file={main} off={!!why} onChange={(x) => desk.lesson(id, { files: [x, ...extras] }, "")} /> : null}
         {whyMain || !(away || canLeave(m)) ? null : <SwitchRow label="直接在網站上播" sub="關掉的話，點了會開原本的網站" value={!away} onChange={(v) => void inApp(v)} />}
       </Group>
       <Group title="附件" hint={why ?? (extras.length ? `${extras.length} 個` : "講義、簡報、連結；影片和聲音請另外新增一筆")}>
         {extras.map((f, i) => (
-          <Extra key={f.id} file={f} bytes={bytes(f)} first={i === 0} last={i === extras.length - 1} off={!!why} onName={(name) => put(extras.map((x) => (x.id === f.id ? { ...x, name } : x)), `l:${id}.files.${f.id}`)} onRights={(x) => put(extras.map((y) => (y.id === x.id ? x : y)))} onMove={(by) => move(i, by)} onDrop={() => put(extras.filter((x) => x.id !== f.id))} />
+          <Extra key={f.id} lesson={id} file={f} bytes={bytes(f)} first={i === 0} last={i === extras.length - 1} off={!!why} onName={(name) => put(extras.map((x) => (x.id === f.id ? { ...x, name } : x)), `l:${id}.files.${f.id}`)} onRights={(x) => put(extras.map((y) => (y.id === x.id ? x : y)))} onMove={(by) => move(i, by)} onDrop={() => put(extras.filter((x) => x.id !== f.id))} />
         ))}
         {why ? null : <Button size="small" variant="secondary" icon="ph-plus-bold" label="加檔案或連結" why={extras.length >= LIMITS.extras ? `最多附 ${LIMITS.extras} 個` : undefined} onPress={() => setAdd(true)} />}
       </Group>
@@ -108,11 +116,10 @@ export function LessonFiles({ id }: { id: string }) {
   );
 }
 
-function Extra({ file, bytes, first, last, off, onName, onRights, onMove, onDrop }: { onRights: (f: FileDoc) => void; file: FileDoc; bytes: number; first: boolean; last: boolean; off: boolean; onName: (name: string) => void; onMove: (by: number) => void; onDrop: () => void }) {
+function Extra({ lesson, file, bytes, first, last, off, onName, onRights, onMove, onDrop }: { lesson: string; onRights: (f: FileDoc) => void; file: FileDoc; bytes: number; first: boolean; last: boolean; off: boolean; onName: (name: string) => void; onMove: (by: number) => void; onDrop: () => void }) {
   const { c, sp, tint } = useTheme();
   const [icon, color] = fileIcon(file.type);
   const [edit, setEdit] = useState(false);
-  const [rights, setRights] = useState(false);
   return (
     <View style={{ borderRadius: 16, backgroundColor: c.background, paddingLeft: sp(12), paddingRight: sp(2), gap: sp(6) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
@@ -120,7 +127,7 @@ function Extra({ file, bytes, first, last, off, onName, onRights, onMove, onDrop
         <Press squeeze="row" disabled={off} label={`改「${file.name}」的名稱`} onPress={() => setEdit(true)} style={{ flex: 1, minWidth: 0, minHeight: 56, justifyContent: "center" }}>
           <Text lines={2}>{file.name}</Text>
           <Text variant="caption" tone="muted" lines={1}>
-            {[fileKind(file.type).label, sizeText(bytes), file.look || file.save ? "資格另外設" : ""].filter(Boolean).join("・")}
+            {[fileKind(file.type).label, sizeText(bytes)].filter(Boolean).join("・")}
           </Text>
         </Press>
         {off ? null : (
@@ -128,7 +135,6 @@ function Extra({ file, bytes, first, last, off, onName, onRights, onMove, onDrop
             label={`「${file.name}」的更多動作`}
             items={[
               { label: "改名稱", icon: "ph-pencil-simple-bold", onPress: () => setEdit(true) },
-              { label: "誰可以預覽、下載", icon: "lock-closed-outline", onPress: () => setRights(true) },
               !first && { label: "往上移", icon: "ph-arrow-up-bold", onPress: () => onMove(-1) },
               !last && { label: "往下移", icon: "ph-arrow-down-bold", onPress: () => onMove(1) },
               { label: "拿掉", icon: "ph-trash-bold", danger: true, onPress: onDrop },
@@ -141,37 +147,80 @@ function Extra({ file, bytes, first, last, off, onName, onRights, onMove, onDrop
           <Field label="名稱" value={file.name} onChange={onName} autoFocus max={LIMITS.title} onEnter={() => setEdit(false)} onBlur={() => setEdit(false)} />
         </View>
       ) : null}
-      {rights ? <RightsSheet file={file} onChange={onRights} onClose={() => setRights(false)} /> : null}
+      <View style={{ gap: sp(10), paddingRight: sp(10), paddingBottom: sp(12) }}>
+        <FileKeys file={file} lesson={lesson} />
+        <Rights file={file} off={off} onChange={onRights} />
+      </View>
     </View>
   );
 }
 
-const COURSE = "course";
-/** 這個檔案自己的資格（杜杜龍 2026-12-31）：沒有另外設就照這門課的「誰能看」。連結沒有下載，只有預覽。 */
-function RightsRow({ file, off, onChange }: { file: FileDoc; off: boolean; onChange: (f: FileDoc) => void }) {
-  const [open, setOpen] = useState(false);
+/** 這一堂在網站上的網址；還沒發布的是 null。 */
+function useHere(): (lesson: string) => string | null {
+  const desk = useDesk();
+  const { path, doc } = desk.course.use();
+  return (lesson) => (!desk.fresh && doc.lessons[lesson] ? fullUrl(`${path}?lesson=${encodeURIComponent(lesson)}`) : null);
+}
+/** 「複製」「開啟」（杜杜龍 2026-12-31）：現在用的是哪一個，複製它的網址、或開新視窗看。site＝原本就沒有外面的網址，用的是這一堂在網站上的網址。 */
+function UseKeys({ url, name, site, onOpen }: { url: string | null; name: string; site?: boolean; onOpen?: () => void }) {
+  const { sp } = useTheme();
+  const why = url || onOpen ? undefined : "發布以後才有網址";
   return (
-    <>
-      <SheetRow icon="lock-closed-outline" title="誰可以預覽、下載" subtitle={file.look || file.save ? "這個檔案另外設" : "照這門課的設定"} disabled={off} onPress={() => setOpen(true)} />
-      {open ? <RightsSheet file={file} onChange={onChange} onClose={() => setOpen(false)} /> : null}
-    </>
+    <View style={{ gap: sp(4) }}>
+      <View style={{ flexDirection: "row", gap: sp(8) }}>
+        <View style={{ flex: 1 }}>
+          <Button fullWidth size="small" variant="secondary" icon="ph-copy-bold" label="複製" disabled={!url} onPress={() => url && void copyText(url, `已複製「${name}」的網址`)} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button fullWidth size="small" variant="secondary" icon="ph-arrow-square-out-bold" label="開啟" disabled={!!why} onPress={onOpen ?? (() => url && openOutside(url))} />
+        </View>
+      </View>
+      {why || site ? <Hint>{why ?? "這個檔案沒有自己的網址，複製的是這一堂在網站上的網址"}</Hint> : null}
+    </View>
   );
 }
-function RightsSheet({ file, onChange, onClose }: { file: FileDoc; onChange: (f: FileDoc) => void; onClose: () => void }) {
+/** 一個檔案或連結的「複製」「開啟」：連結用它自己的網址；檔案開新視窗直接看，複製的是這一堂的網址（檔案自己的網址三小時就失效）。 */
+function FileKeys({ file, lesson }: { file: FileDoc; lesson: string }) {
+  const here = useHere()(lesson);
+  const saved = useDesk().course.use((x) => !!x.doc.lessons[lesson]?.files.some((f) => f.id === file.id));
+  if (file.kind === "link") return <UseKeys url={file.url} name={file.name} />;
+  return <UseKeys url={saved ? here : null} name={file.name} site={saved} onOpen={saved ? () => void openTab(async () => (await askFile(file.id, true)).url).catch(flashFail) : undefined} />;
+}
+/** 影片、聲音誰可以看，是整張卡一起設的：放一個入口直接過去。 */
+function WhoWatches() {
+  const desk = useDesk();
+  const can = desk.course.use((x) => x.can.course);
+  const scope = useCourse().scope;
+  return <SheetRow icon="ph-eye-fill" title="誰可以看這支影片" subtitle={`跟著這張卡的「誰能看」：${VIEW_SCOPE_LABEL[scope]}`} chevron disabled={!can} onPress={() => desk.open.set({ on: "course", tab: "who" })} />;
+}
+
+const COURSE = "course";
+/**
+ * 這個檔案自己的資格：「誰可以打開」「誰可以下載」是兩個設定，直接放在這一頁（杜杜龍 2026-12-31：常用，不要藏在「⋯」）。
+ * 沒有另外設就照這門課的「誰能看」。連結沒有檔案可以下載，那一格是灰色的。
+ */
+function Rights({ file, off, onChange }: { file: FileDoc; off: boolean; onChange: (f: FileDoc) => void }) {
   const { sp } = useTheme();
-  const o = useOptions();
+  const ranks = useOptions()?.ranks ?? [];
+  const x = useCourse();
+  const site = useOptions()?.download;
   const set = (k: "look" | "save", v: DownloadWho | typeof COURSE) => {
     const { [k]: _, ...rest } = file;
     onChange(v === COURSE || !v ? rest : { ...rest, [k]: v });
   };
-  const same = { key: COURSE, label: "照這門課的設定" } as const;
+  const link = file.kind === "link";
+  const now = (list: readonly { key: string; label: string }[], v: string, none: string) => ({ key: COURSE, label: `照這門課（${list.find((o) => o.key === v)?.label ?? none}）` }) as const;
+  const [looks, saves] = [lookPicks(ranks), downloadPicks(ranks)];
+  const cell = { flexGrow: 1, flexBasis: 210, minWidth: 0 } as const;
   return (
-    <BottomSheet title={file.name || "這個檔案"} subtitle="只改這一個檔案；按「發布」才生效" onClose={onClose}>
-      <View style={{ gap: sp(14) }}>
-        <Select label={file.kind === "link" ? "誰可以打開" : "誰可以預覽"} hint="直接在網站上打開來看" value={file.look ?? COURSE} options={[same, ...lookPicks(o?.ranks ?? [])]} onChange={(v) => set("look", v)} />
-        {file.kind === "link" ? null : <Select label="誰可以下載" hint="拿走原始檔；能下載的人一定能預覽" value={file.save ?? COURSE} options={[same, ...downloadPicks(o?.ranks ?? [])]} onChange={(v) => set("save", v)} />}
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(10) }}>
+      <View style={cell}>
+        <Select label="誰可以打開" value={file.look ?? COURSE} options={[now(looks, x.look || "guest", LOOK_ALL), ...looks]} disabled={off} onChange={(v) => set("look", v)} />
       </View>
-    </BottomSheet>
+      <View style={cell}>
+        <Select label="誰可以下載" value={link ? null : (file.save ?? COURSE)} placeholder="連結沒有檔案可以下載" options={[now(saves, x.download, site ?? "全站的設定"), ...saves]} disabled={off || link} onChange={(v) => set("save", v)} />
+      </View>
+    </View>
   );
 }
 

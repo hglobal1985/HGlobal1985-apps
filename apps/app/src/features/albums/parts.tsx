@@ -5,9 +5,11 @@ import { Dark } from "@kit/content";
 import { fromPic, Icon, Img, Press, Text } from "@kit/ui";
 import type { Pic } from "@shared/content.ts";
 import { clock, twDay } from "@shared/time.ts";
+import type { PhotoScope } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
+import { markSize, ScopeMark } from "../share/scope-mark.tsx";
 
-/** 縮圖上的日期：活動日期，沒有就用上傳日期；一律「2026/12/12」。 */
+/** 縮圖上的日期：哪一天的，沒有就用上傳日期；一律「2026/12/12」。 */
 const dateOf = (x: AlbumShot): string => (x.on ?? (x.at ? twDay(Date.parse(x.at)) : "")).replaceAll("-", "/");
 
 /** 四張拼成一張；不到四張就只放第一張。 */
@@ -57,10 +59,12 @@ type ThumbProps = {
   picked?: boolean;
   /** 圖下面那一條大按鈕（有重播）：和圖一樣寬，按了直接去，不是放大（杜杜龍 2026-12-30）。 */
   mark?: { label: string; href: string };
+  /** 左上角：誰看得到（只給可以改的人看）。 */
+  who?: PhotoScope;
 };
 /** 那一條有多高：手指點得準。 */
 const BAR = 44;
-export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark: asked }: ThumbProps) {
+export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark: asked, who }: ThumbProps) {
   const { c } = useTheme();
   const picking = picked !== undefined;
   // 正在選照片時整張都是「選」，不可以跳走。
@@ -72,6 +76,11 @@ export function Thumb({ x, w, ratio, onPress, onLongPress, picked, mark: asked }
           <View style={{ position: "absolute", left: 4, right: 4, bottom: mark ? BAR + 4 : 4, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
             {dateOf(x) ? <Dark size={w < 92 ? Math.max(7, (w - 16) / 6.2) : undefined}>{dateOf(x)}</Dark> : null}
           </View>
+          {who ? (
+            <View style={{ position: "absolute", top: 4, left: 4 }}>
+              <ScopeMark scope={who} size={markSize(w)} />
+            </View>
+          ) : null}
           {/* 長度放右上角：手機一排四張很窄，和日期擠在一起會被切掉。 */}
           {x.video && !picking ? (
             <View style={{ position: "absolute", top: 4, right: 4 }}>

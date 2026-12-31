@@ -6,7 +6,7 @@ import { useApi, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Avatar, Button, Card, EmptyState, ErrorView, Field, ListRow, Pill, Section, SkeletonRows, Stepper, SwitchRow, Text } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
-import { ASK_LEAST } from "@shared/ask-rules.ts";
+import { ASK_LEAST, SHAKE_SAY, SHAKE_SEC } from "@shared/ask-rules.ts";
 import type { AskQHome } from "@shared/asks.ts";
 import { norm } from "@shared/text.ts";
 import { useLate } from "../../chat/late.ts";
@@ -49,6 +49,7 @@ function All() {
               </Text>
             </Card>
             <Least key={v.least} least={v.least} on={v.makes} change={change} done={reload} />
+            <Shake key={`${v.shakeHard}-${v.shakeSec}`} hard={v.shakeHard} sec={v.shakeSec} change={change} />
             <Field kind="search" placeholder="找講師、題目" value={q} onChange={setQ} />
             {data.found?.length ? (
               <Section title={`題目裡有「${late}」`} look="plain">
@@ -77,6 +78,18 @@ function All() {
         )
       }
     </AskScreen>
+  );
+}
+/** 搖一搖抽扭蛋：多用力、搖多久才抽。拿真的手機試過再調。 */
+function Shake({ hard, sec, change }: { hard: number; sec: number; change: Change }) {
+  const [now, setNow] = useState({ hard, sec });
+  const other = now.hard !== hard || now.sec !== sec;
+  return (
+    <Card gap={10}>
+      <Stepper label="搖一搖要多用力" hint="太容易抽到就調高，搖很久都沒反應就調低" value={now.hard} min={1} max={SHAKE_SAY.length} say={(n) => SHAKE_SAY[n - 1]!} onChange={(x) => setNow({ ...now, hard: x })} />
+      <Stepper label="要連續搖幾秒才抽" hint="中間停下來會重新算，不小心碰到不會抽" value={now.sec} min={SHAKE_SEC[0]} max={SHAKE_SEC[1]} step={0.5} unit=" 秒" onChange={(x) => setNow({ ...now, sec: x })} />
+      {other ? <Button size="small" label="儲存" onPress={() => void change({ shakeHard: now.hard, shakeSec: now.sec })} /> : null}
+    </Card>
   );
 }
 /** 每一堂至少幾題：先看改了要多花多少，按儲存才生效。 */

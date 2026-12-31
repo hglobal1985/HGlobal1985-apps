@@ -9,7 +9,7 @@ import { type ReelInsert, type ReelRules, type Unit, blockedBy, isListed, norm, 
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type CourseGate, centerPath, courseTags, coverOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import type { Art, Course, Series } from "../catalog/types.ts";
-import { type CenterBook, bookOf, centersList, nameOf, postersOf } from "../centers/data.ts";
+import { type CenterBook, bookOf, centersList, nameOf, eventOn, openPosters } from "../centers/data.ts";
 import { zoneOf } from "./pool.ts";
 
 export type Grid = ReelInsert & { kind: "grid" };
@@ -35,18 +35,20 @@ export async function posterGrid(c: Ctx, g: CourseGate, s: Pick<ReelRules, "edmB
   // 四格要來自不同的中心，課表那一格的也算；湊不滿才用同一個中心的。
   const used = new Set(months.map((u) => u.id));
   const found = shuffled(units, rand).flatMap((u) =>
-    shuffled(postersOf(book, cat, g, u), rand)
+    shuffled(openPosters(book, cat, g, u), rand)
       .filter((p) => {
-        const on = (p.course && cat.courses.get(p.course.id)?.ends) || p.on;
+        const on = (p.course && cat.courses.get(p.course.id)?.ends) || eventOn(p);
         return on ? on >= from && on <= to : s.edmUndated;
       })
       .map((p) => ({ u, p })),
   );
   const first = found.filter(({ u }) => !used.has(u.id) && used.add(u.id));
   for (const { u, p } of [...first, ...shuffled(found.filter((x) => !first.includes(x)), rand)].slice(0, 4 - cards.length))
-    cards.push({ key: p.id, title: p.course?.title ?? nameOf(book, u), sub: p.on ? `${nameOf(book, u)} ${Number(p.on.slice(5, 7))}/${Number(p.on.slice(8))}` : nameOf(book, u), image: p.pic.src + SIZED, href: p.course?.path ?? centerPath(cat, u.id), zoom: true });
+    cards.push({ key: p.id, title: p.course?.title ?? nameOf(book, u), sub: [nameOf(book, u), md(eventOn(p))].filter(Boolean).join(" "), image: p.pic.src + SIZED, href: p.course?.path ?? centerPath(cat, u.id), zoom: true });
   return cards.length ? { kind: "grid", id, title: "本月課表與活動", cards } : null;
 }
+/** 2026-12-05 → 12/5。 */
+const md = (on: string | null): string => (on ? `${Number(on.slice(5, 7))}/${Number(on.slice(8))}` : "");
 function monthOf(book: CenterBook, u: Unit, ym: string): string {
   const m = book.months[u.id]!.find((x) => x.ym === ym)!;
   return pubUrl(m.key, m.ver) + SIZED;
@@ -65,9 +67,10 @@ export async function edmGrid(c: Ctx, g: CourseGate, s: Pick<ReelRules, "edmBack
   const { from, to } = posterDays(s.edmBack, s.edmAhead, c.ms);
   const found: { card: Card; unit: string; tall: boolean }[] = [];
   for (const u of units)
-    for (const p of postersOf(book, cat, g, u)) {
-      if (p.course || !(p.on ? p.on >= from && p.on <= to : s.edmUndated) || !fit({ says: p.text, unit: u.id })) continue;
-      found.push({ card: { key: p.id, title: nameOf(book, u), sub: p.on ? `活動 ${Number(p.on.slice(5, 7))}/${Number(p.on.slice(8))}` : "活動", image: p.pic.src + SIZED, href: centerPath(cat, u.id), zoom: true }, unit: u.id, tall: (p.pic.ratio ?? 0) < WIDE });
+    for (const p of openPosters(book, cat, g, u)) {
+      const on = eventOn(p);
+      if (p.course || !(on ? on >= from && on <= to : s.edmUndated) || !fit({ says: p.text, unit: u.id })) continue;
+      found.push({ card: { key: p.id, title: nameOf(book, u), sub: ["活動", md(on)].filter(Boolean).join(" "), image: p.pic.src + SIZED, href: centerPath(cat, u.id), zoom: true }, unit: u.id, tall: (p.pic.ratio ?? 0) < WIDE });
     }
   for (const x of g.visible(cat.list.filter((x) => x.art.edm && isListed(x))))
     if (fit({ says: `${x.title}\n${book.texts[x.art.edm!] ?? ""}`, course: x }))

@@ -18,7 +18,12 @@ export default function Switches() {
     <SettingPage<SwitchDoc> code="switches" path="/admin/switches" note={(v, live) => saySwitches(live, v, ranks)} why={(v) => badSwitches(v) || undefined}>
       {(v, set) => (
         <Cols
-          left={<Flags v={v} set={set} />}
+          left={
+            <>
+              <Nums v={v} set={set} part="screen" />
+              <Flags v={v} set={set} />
+            </>
+          }
           right={
             <>
               <Nums v={v} set={set} part="learn" />

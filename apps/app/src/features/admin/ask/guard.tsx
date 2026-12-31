@@ -73,6 +73,7 @@ function Who({ v, change, busy }: Part) {
   return (
     <FormBlock title="誰可以被問" hint="獎銜不到的上台者：不列進寰宇明星和「問 AI」的名單、不能問他，他講的影片 AI 也不讀">
       <Select label="上台者的獎銜" value={v.minRank} options={options} disabled={busy || !data} onChange={(minRank) => void change({ minRank })} />
+      <SwitchRow label="他主持的教材也讀" sub="平常關著：問某一位的時候，他勾了「主持」的那幾筆，逐字稿不列入" value={v.host} disabled={busy} onChange={(host) => void change({ host })} />
     </FormBlock>
   );
 }

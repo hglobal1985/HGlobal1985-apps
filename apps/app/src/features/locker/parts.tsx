@@ -7,6 +7,7 @@ import { type LockerFile, type LockerFolder, type LockerLevel, levelText, levelW
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
 import { AddButton } from "../lists/add.tsx";
+import { markSize, WhoMark } from "../share/scope-mark.tsx";
 import { fileIcon } from "../studio/pics.ts";
 import { filePath, isTile, lineOf, type SortBy, tabOf } from "./core.ts";
 
@@ -16,13 +17,7 @@ export const levelIcon = (l: LockerLevel): IconName => levelText(l).icon as Icon
 const cap = (min: number, v: number, max: number): number => Math.round(Math.max(min, Math.min(max, v)));
 
 /** 縮圖左上角：誰看得到。每一種大小都看得到這個記號。 */
-export function LevelMark({ level, size }: { level: LockerLevel; size: number }) {
-  return (
-    <View aria-label={levelText(level).title} style={{ width: size, height: size, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" }}>
-      <Icon name={levelIcon(level)} size={size * 0.64} color="white" fixed />
-    </View>
-  );
-}
+const LevelMark = ({ level, size }: { level: LockerLevel; size: number }) => <WhoMark icon={levelIcon(level)} label={levelText(level).title} size={size} />;
 
 export type TileProps = {
   file: LockerFile;
@@ -40,7 +35,7 @@ export const Tile = memo(function Tile({ file: f, w, whole, picked, onPick, hold
   const { c } = useTheme();
   const picking = picked !== undefined;
   const video = tabOf(f) === "video";
-  const mark = cap(11, w * 0.22, 22);
+  const mark = markSize(w);
   const small = w < 84;
   const own = f.width && f.height ? Math.max(0.55, Math.min(2.4, f.width / f.height)) : video ? 16 / 9 : 1;
   return (

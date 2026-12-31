@@ -159,6 +159,8 @@ export type MaterialLook = {
   going?: boolean;
   /** 不能看：寫原因；true＝只畫鎖（原因已經寫在別的地方）。 */
   locked?: string | boolean | null;
+  /** 可以直接播：大頭照中間疊播放／暫停。 */
+  play?: boolean;
   /** 圖示：影片、聲音、檔案、圖片。 */
   kind?: "play" | "sound" | "file" | "image";
   /** 檔案是哪一種（PDF、簡報…）的圖示和顏色；給了就不用上面那幾個。 */
@@ -169,14 +171,14 @@ export type MaterialLook = {
   /** 第幾堂。 */
   no?: number;
 };
-export function MaterialRow({ title, who, faces, files, sub, progress, done, now, going, locked, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
+export function MaterialRow({ title, who, faces, files, sub, progress, done, now, going, locked, play, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
   const { c, sp } = useTheme();
   const small = typeof locked === "string" && locked ? locked : sub;
   const icon: IconName = own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), paddingRight: action ? 0 : sp(8) }}>
-        <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} />
+        <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} play={play} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
             {no ? `${no}. ${title}` : title}

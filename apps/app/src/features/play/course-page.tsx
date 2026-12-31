@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { shareNoOf } from "@shared/share.ts";
 import type { CoursePage as Page, PageLesson } from "@shared/watch/course.ts";
-import { blocksOf } from "@shared/watch/steps.ts";
+import { blocksOf, onlyFiles } from "@shared/watch/steps.ts";
 import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
@@ -25,7 +25,7 @@ import { Info, Photos } from "./course/about.tsx";
 import { denied } from "./course/denied.ts";
 import { Acts, Head, talksOf } from "./course/head.tsx";
 import { JoinMask } from "./course/join.tsx";
-import { openFile } from "./course/open.ts";
+import { isMedia, openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
 import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
 import { type DocAsk, useTabs } from "./course/tabs.tsx";
@@ -68,7 +68,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const asked = useAsked(page, ask);
   const live = playing.use((n) => (n.on && n.track?.place === card.id ? (n.track.info?.lesson ?? null) : null));
   const by = useMemo(() => new Map(page.lessons.map((x) => [x.id, x])), [page.lessons]);
-  const now = by.get(live ?? picked ?? asked ?? page.now ?? "") ?? page.lessons[0] ?? null;
+  const now = by.get(live ?? picked ?? asked ?? page.now ?? "") ?? page.lessons.find((x) => !onlyFiles(x)) ?? page.lessons[0] ?? null;
   /** 他自己選來看的那一堂；沒有＝上面放課程的封面。網址指定的只在清單上標出來，按了才播。 */
   const chosen = live || (picked && by.get(picked)?.media) ? now : null;
   const blocks = useMemo(() => blocksOf(page), [page]);
@@ -80,7 +80,8 @@ function Course({ page, search }: { page: Page; search: string }) {
     if (!x.gate.open) return denied(page, x.gate);
     if (x.id === live) return player.toggle(); // 正在播的那一列再按一次：暫停、繼續
     setPicked(x.id);
-    if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
+    const file = x.files.find(isMedia) ?? x.files[0];
+    if (!x.media) return file ? void openFile(page, x, file) : undefined;
     const sec = x.id === asked && from.current !== null ? { sec: from.current, say: "從剛才那裡接著看" } : {};
     from.current = null;
     player.openLesson(x.id, { on: card.id, ...sec }).catch((e: unknown) => denied(page, e));

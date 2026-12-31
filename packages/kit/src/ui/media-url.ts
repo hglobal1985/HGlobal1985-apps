@@ -4,8 +4,8 @@
 export const WIDTHS = [160, 320, 960, 1280, 1600] as const;
 /** 縮圖改版時加一，避開手機裡舊的快取。 */
 const VERSION = 3;
-/** 只有放在我們自己主機的圖可以縮；YouTube、外面的圖原樣。 */
-export const canResize = (url: string): boolean => url.includes("/media/pub") && !/[?&]w=/.test(url);
+/** 只有放在我們自己主機的圖可以縮（設了只給誰看的照片走另一個網址，也可以縮）；YouTube、外面的圖原樣。 */
+export const canResize = (url: string): boolean => (url.includes("/media/pub") || /\/photos\/[\w-]+\/pic\?/.test(url)) && !/[?&]w=/.test(url);
 export const sized = (url: string, w: number): string => (canResize(url) ? `${url}${url.includes("?") ? "&" : "?"}w=${w}&r=${VERSION}` : url);
 
 /** 畫面上寬 css 點的圖，該拿多寬的。差兩成看不出來，就不多抓一級（大手機兩欄的封面還是拿 320 那一張）。 */

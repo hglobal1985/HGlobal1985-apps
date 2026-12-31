@@ -9,25 +9,39 @@ import { skinAt } from "../core/festivals.ts";
 import { FACE, MAX_BYTES, WIDTHS, makeJpeg, makeThumb, readTwice, rulesOf, takeThumb, thumbKey } from "./thumbs.ts";
 import { fromEdge, toEdge } from "./edge.ts";
 import { isPublic } from "./keys.ts";
+import { shutKeys } from "../albums/shut.ts";
 
 const YEAR = "public, max-age=31536000, immutable";
+export const OWN = "private, max-age=600";
 export const noFile = (): Response => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 const send = (body: BodyInit | null, type: string, cache = YEAR, note = ""): Response =>
   new Response(body, { headers: { "content-type": type, "cache-control": cache, "x-content-type-options": "nosniff", "content-security-policy": "sandbox", "access-control-allow-origin": "*", ...(note ? { "x-thumb": note } : {}) } });
 
+/** 中心的照片、海報放在這兩個資料夾：可能設了只給誰看。 */
+export const mayShut = async (c: Ctx, key: string): Promise<boolean> => /^(center|album)\//.test(key) && (await shutKeys(c)).has(key);
 export async function pub(c: Ctx): Promise<Response> {
+  const key = c.q("k") ?? "";
+  return !isPublic(key) || (await mayShut(c, key)) ? noFile() : picture(c, key);
+}
+/** 已經看過身分的那一張（albums/shut.ts）：一樣給縮圖，但是機房不留，手機只留十分鐘。 */
+export async function ownPic(c: Ctx, key: string): Promise<Response> {
+  const res = await picture(c, key, true);
+  const headers = new Headers(res.headers);
+  headers.set("cache-control", res.ok ? OWN : "no-store");
+  headers.delete("access-control-allow-origin");
+  return new Response(res.body, { status: res.status, headers });
+}
+async function picture(c: Ctx, key: string, own = false): Promise<Response> {
   const q = c.url.searchParams;
-  const key = q.get("k") ?? "";
-  if (!isPublic(key)) return noFile();
   const ver = q.get("v") ?? "";
   const og = q.get("og") === "1";
   const want = Number(q.get("w"));
   const w = !og && c.env.IMAGES && WIDTHS.includes(want) ? want : 0;
   const name = `${og ? "og" : w || "full"}/${encodeURIComponent(key)}?v=${encodeURIComponent(ver)}&r=${encodeURIComponent(q.get("r") ?? "")}`;
-  const hit = await fromEdge(c, name);
+  const hit = own ? null : await fromEdge(c, name);
   if (hit) return hit;
   const keep = (res: Response): Response => {
-    toEdge(c, name, res.clone());
+    if (!own) toEdge(c, name, res.clone());
     return res;
   };
 

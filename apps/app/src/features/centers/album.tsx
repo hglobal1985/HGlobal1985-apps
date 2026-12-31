@@ -1,7 +1,7 @@
 /**
- * 中心的「相簿」分頁（杜杜龍 2026-12-31：比照 LINE 雲頻道）：上面一本一本的相簿，下面是還沒放進相簿的照片；點一本進去看。
- * 長按照片選好幾張，下面那一排：誰看得到、搬移、剪下、分享、改名、刪除、下載、收藏，放不下的自動收進「更多」。長按一本相簿有它自己的選單。
- * 新增相簿的圖示在最上面的工具列（center-page.tsx），＋傳的照片會放進現在打開的這一本。
+ * 中心的「相簿」和「EDM」分頁，同一個（杜杜龍 2026-12-31：比照 LINE 雲頻道，兩邊同一套）：上面一本一本的資料夾，下面是還沒放進去的；點一本進去看。
+ * 長按照片選好幾張，下面那一排：誰看得到、搬移、新資料夾、排序、剪下、分享、改名、刪除、下載、收藏，放不下的自動收進「更多」。長按一本有它自己的選單。
+ * 縮圖左上角的記號（誰看得到）、整理的那幾顆，只有可以改這個中心的人看得到。＋傳的會放進現在打開的這一本。
  */
 import { useState } from "react";
 import { View } from "react-native";
@@ -9,20 +9,22 @@ import { api, refresh } from "@kit/data";
 import { useLayer } from "@kit/layers";
 import { tileColumns, useRoom, useTheme } from "@kit/theme";
 import { createStore } from "@kit/store";
-import { BottomSheet, Button, CardGrid, flashFail, flashText, type HoldItem, Icon, IconButton, Press, shareIcon, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
-import { PHOTO_SCOPES, type PhotoScope, VIEW_SCOPE_LABEL } from "@shared/gate.ts";
+import { BottomSheet, Button, CardGrid, flashFail, flashText, type HoldItem, IconButton, lazyPart, Press, shareIcon, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { PHOTO_SCOPE_TEXT, PHOTO_SCOPES, type PhotoScope } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
-import { CENTER_ALBUM_NAME, type CenterAlbum as Album, type CenterPage, type Photo } from "@shared/walk/center.ts";
+import { CENTER_ALBUM_NAME, type CenterAlbum as Album, type CenterPage, type Photo, type Poster } from "@shared/walk/center.ts";
 import { Mosaic } from "../albums/parts.tsx";
 import { NameSheet } from "../locker/name-sheet.tsx";
+import { ScopeMark, scopeIcon } from "../share/scope-mark.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
-import { dropMany, PhotoWall } from "./posters.tsx";
+import { courseOf, dropMany, PhotoWall } from "./posters.tsx";
+
+const OrderPhotos = lazyPart(() => import("./order-photos"));
 
 /** 打開的是哪一本，寫在網址上才分享得出去。 */
-export const albumHref = (d: Pick<CenterPage, "path">, id: string): string => `${d.path}?tab=album&book=${encodeURIComponent(id)}`;
+export const albumHref = (d: Pick<CenterPage, "path">, a: Album): string => `${d.path}?tab=${a.use ?? "album"}&book=${encodeURIComponent(a.id)}`;
 /** 剪下來、等著貼到別本的照片。 */
 const cut = createStore<{ url: string; ids: string[] } | null>(null);
-const SCOPE_ICON = { all: "globe-outline", members: "people-outline", hglobal: "ribbon-outline", center: "business-outline" } as const;
 
 /** 改一件事，存好就重讀、可以復原。 */
 async function put(url: string, method: "POST" | "PUT" | "DELETE", path: string, body?: object): Promise<boolean> {
@@ -39,30 +41,38 @@ async function put(url: string, method: "POST" | "PUT" | "DELETE", path: string,
 }
 const many = (url: string, ids: readonly string[], to: { album?: string; scope?: PhotoScope; title?: string }): Promise<boolean> => put(url, "PUT", "/photos/many", { ids, ...to });
 
-type Props = { d: CenterPage; url: string; /** 打開的那一本；null＝最外面。 */ book: string | null; onBook: (id: string | null) => void };
-export function CenterAlbum({ d, url, book, onBook }: Props) {
+type What = "level" | "move" | "name" | "new" | "sort";
+type Props = { d: CenterPage; url: string; /** cover＝相簿、edm＝活動海報。 */ use: "cover" | "edm"; /** 打開的那一本；null＝最外面。 */ book: string | null; onBook: (id: string | null) => void };
+export function CenterAlbum({ d, url, use, book, onBook }: Props) {
   const { sp } = useTheme();
   const cols = tileColumns(useRoom("wide"));
-  const albums = d.albums ?? [];
+  const edm = use === "edm";
+  const all: readonly (Photo | Poster)[] = edm ? d.posters : d.photos;
+  const albums = (d.albums ?? []).filter((a) => (a.use ?? "cover") === use);
   const now = albums.find((a) => a.id === book) ?? null;
   const [menu, setMenu] = useState<Album | null>(null);
-  const [act, setAct] = useState<{ what: "level" | "move" | "name"; ids: string[]; done: () => void } | null>(null);
+  const [act, setAct] = useState<{ what: What; ids: string[]; done: () => void } | null>(null);
   const held = cut.use();
   useLayer(!!now, () => onBook(null), { inside: true });
-  const inside = (id: string | null) => d.photos.filter((p) => (id === null ? !p.album || !albums.some((a) => a.id === p.album) : p.album === id));
+  const inside = (id: string | null) => all.filter((p) => (id === null ? !p.album || !albums.some((a) => a.id === p.album) : p.album === id));
   const list = inside(now?.id ?? null);
-  const byId = new Map(d.photos.map((p) => [p.id, p]));
+  /** 排得動的：課程的海報跟著課程的日期。 */
+  const mine = list.filter((p) => !courseOf(p));
+  const byId = new Map(all.map((p) => [p.id, p]));
 
   const acts = (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void): HoldItem[] => {
     const ids = chosen.map((x) => x.id);
-    const none = base.save.why;
-    const open = (what: "level" | "move" | "name") => () => setAct({ what, ids, done });
+    const none = base.save.why ?? (chosen.some((x) => byId.has(x.id) && courseOf(byId.get(x.id)!)) ? "選到課程的海報了，那幾張要到課程裡換" : undefined);
+    const open = (what: What) => () => setAct({ what, ids, done });
     const drop: HoldItem = { key: "drop", label: "刪除", icon: "trash-outline", danger: true, why: none ?? (!d.edit && ids.some((id) => !d.mine?.includes(id)) ? "只能刪自己傳的" : undefined), act: () => (dropMany(url, ids), done()) };
     if (!d.edit) return d.add ? [base.save, base.share, base.list, drop] : [base.save, base.share, base.list];
     return [
       { key: "level", label: "誰看得到", icon: "eye-outline", why: none, act: open("level") },
       { key: "move", label: "搬移", icon: "folder-open-outline", why: none, act: open("move") },
-      { key: "cut", label: "剪下", icon: "cut-outline", why: none, act: () => (cut.set({ url, ids }), done(), flashText(`已剪下 ${ids.length} 張，打開要放的相簿再按「貼到這裡」`)) },
+      // 沒有先選照片也可以開一個空的。
+      { key: "new", label: "新資料夾", icon: "ph-folder-plus", why: ids.length ? none : undefined, act: open("new") },
+      { key: "sort", label: "排序", icon: "swap-vertical", why: mine.length > 1 ? undefined : "這裡只有一張，不用排", act: open("sort") },
+      { key: "cut", label: "剪下", icon: "cut-outline", why: none, act: () => (cut.set({ url, ids }), done(), flashText(`已剪下 ${ids.length} 張，打開要放的資料夾再按「貼到這裡」`)) },
       base.share,
       { key: "name", label: "改名", icon: "create-outline", why: none ?? (ids.length > 1 ? "一次只能改一張照片的名稱" : undefined), act: open("name") },
       drop,
@@ -72,13 +82,13 @@ export function CenterAlbum({ d, url, book, onBook }: Props) {
   };
   const head = now ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
-      <IconButton icon="chevron-back" label="回到全部相簿" onPress={() => onBook(null)} />
+      <IconButton icon="chevron-back" label="回到最外面" onPress={() => onBook(null)} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="headline" role="heading" aria-level={2} lines={2}>
           {now.title}
         </Text>
         <Text variant="caption" tone="muted">
-          {[`${list.length} 張`, d.edit ? VIEW_SCOPE_LABEL[now.scope] : ""].filter(Boolean).join("・")}
+          {[`${list.length} 張`, d.edit ? PHOTO_SCOPE_TEXT[now.scope].title : ""].filter(Boolean).join("・")}
         </Text>
       </View>
       <IconButton icon="ellipsis-vertical" label={`「${now.title}」的更多動作`} onPress={() => setMenu(now)} />
@@ -86,7 +96,7 @@ export function CenterAlbum({ d, url, book, onBook }: Props) {
   ) : albums.length ? (
     <CardGrid cols={cols}>
       {albums.map((a) => (
-        <Card key={a.id} a={a} list={inside(a.id)} edit={d.edit} onPress={() => onBook(a.id)} onLongPress={() => setMenu(a)} />
+        <Card key={a.id} a={a} ratio={edm ? 3 / 4 : 1} list={inside(a.id)} edit={d.edit} onPress={() => onBook(a.id)} onLongPress={() => setMenu(a)} />
       ))}
     </CardGrid>
   ) : null;
@@ -96,23 +106,25 @@ export function CenterAlbum({ d, url, book, onBook }: Props) {
     <>
       <PhotoWall
         list={list}
-        pool={d.photos}
+        pool={all}
         d={d}
         url={url}
-        group="cover"
+        group={use}
         head={head || paste ? (
           <View style={{ gap: sp(12) }}>
             {head}
             {paste}
           </View>
         ) : undefined}
-        empty={now ? "這一本還沒有照片" : albums.length ? "照片都放進相簿了" : "還沒有照片"}
-        menu={d.edit && now ? [{ label: "這一本相簿的設定", icon: "settings-outline", onPress: () => setMenu(now) }] : []}
+        empty={now ? "這個資料夾還是空的" : albums.length ? "都放進資料夾了" : edm ? "還沒有活動海報" : "還沒有照片"}
+        menu={d.edit ? [{ label: "新資料夾", icon: "ph-folder-plus", onPress: () => setAct({ what: "new", ids: [], done: () => undefined }) }, ...(now ? [{ label: "這個資料夾的設定", icon: "settings-outline" as const, onPress: () => setMenu(now) }] : [])] : []}
         acts={acts}
       />
       {menu ? <AlbumMenu a={menu} n={inside(menu.id).length} d={d} url={url} onGone={() => onBook(null)} onClose={() => setMenu(null)} /> : null}
       {act?.what === "level" ? <ScopeSheet title={`這 ${act.ids.length} 張照片誰看得到？`} now={sameScope(act.ids.map((id) => byId.get(id)))} onPick={(scope) => void many(url, act.ids, { scope }).then((ok) => ok && act.done())} onClose={() => setAct(null)} /> : null}
-      {act?.what === "move" ? <MoveSheet albums={albums} at={now?.id ?? null} n={act.ids.length} url={url} onPick={(album) => void many(url, act.ids, { album }).then((ok) => ok && act.done())} onClose={() => setAct(null)} /> : null}
+      {act?.what === "new" ? <NewAlbum url={url} use={use} ids={act.ids} onMade={(a) => (act.done(), act.ids.length || onBook(a.id))} onClose={() => setAct(null)} /> : null}
+      {act?.what === "sort" ? <OrderPhotos list={mine} url={url} use={use} album={now?.id ?? null} onClose={() => (act.done(), setAct(null))} /> : null}
+      {act?.what === "move" ? <MoveSheet use={use} albums={albums} at={now?.id ?? null} n={act.ids.length} url={url} onPick={(album) => void many(url, act.ids, { album }).then((ok) => ok && act.done())} onClose={() => setAct(null)} /> : null}
       {act?.what === "name" && first ? <NameSheet blank title="照片的名稱" label="名稱" first={first.title ?? ""} max={60} hint="空白＝用中心的名稱" onSave={(title) => many(url, act.ids, { title }).then((ok) => (ok && act.done(), ok))} onClose={() => setAct(null)} /> : null}
     </>
   );
@@ -122,11 +134,18 @@ const sameScope = (list: readonly (Photo | undefined)[]): PhotoScope | null => {
   const all = new Set(list.map((p) => p?.scope ?? "all"));
   return all.size === 1 ? [...all][0]! : null;
 };
-function Card({ a, list, edit, onPress, onLongPress }: { a: Album; list: readonly Photo[]; edit: boolean; onPress: () => void; onLongPress: () => void }) {
+function Card({ a, ratio, list, edit, onPress, onLongPress }: { a: Album; ratio: number; list: readonly Photo[]; edit: boolean; onPress: () => void; onLongPress: () => void }) {
   const { c, sp, look } = useTheme();
   return (
     <Press squeeze="row" label={`打開「${a.title}」，${list.length} 張`} onPress={onPress} onLongPress={onLongPress} delayLongPress={420} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, overflow: "hidden" }}>
-      <Mosaic pics={list.map((p) => p.pic)} ratio={1} />
+      <View>
+        <Mosaic pics={list.map((p) => p.pic)} ratio={ratio} />
+        {edit ? (
+          <View style={{ position: "absolute", top: 5, left: 5 }}>
+            <ScopeMark scope={a.scope} size={22} />
+          </View>
+        ) : null}
+      </View>
       <View style={{ paddingHorizontal: sp(10), paddingVertical: sp(8), gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: sp(6) }}>
           <Text bold lines={2} style={{ flex: 1 }}>
@@ -136,14 +155,6 @@ function Card({ a, list, edit, onPress, onLongPress }: { a: Album; list: readonl
             {String(list.length)}
           </Text>
         </View>
-        {edit && a.scope !== "all" ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Icon name="lock-closed" size={13} color={c.textMuted} />
-            <Text variant="caption" tone="muted" lines={1}>
-              {VIEW_SCOPE_LABEL[a.scope]}
-            </Text>
-          </View>
-        ) : null}
       </View>
     </Press>
   );
@@ -153,17 +164,18 @@ function Paste({ ids, here, onPaste }: { ids: readonly string[]; here: boolean; 
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button variant="cancel" label="取消" onPress={() => cut.set(null)} />
       <View style={{ flex: 1 }}>
-        <Button fullWidth icon="clipboard-outline" label={`把 ${ids.length} 張貼到這裡`} disabled={here} why={here ? "這些照片本來就在這裡，先打開要放的相簿" : undefined} onPress={onPaste} />
+        <Button fullWidth icon="clipboard-outline" label={`把 ${ids.length} 張貼到這裡`} disabled={here} why={here ? "這些照片本來就在這裡，先打開要放的資料夾" : undefined} onPress={onPaste} />
       </View>
     </View>
   );
 }
-/** 新增相簿：工具列的圖示、搬移的面板都用這一個。 */
-export function NewAlbum({ url, onMade, onClose }: { url: string; onMade?: (a: Album) => void; onClose: () => void }) {
+/** 新資料夾：長按後的工具列、搬移的面板都用這一個；ids＝選好的這幾張直接放進去。 */
+function NewAlbum({ url, use, ids, onMade, onClose }: { url: string; use: "cover" | "edm"; ids?: readonly string[]; onMade?: (a: Album) => void; onClose: () => void }) {
   const save = async (title: string) => {
     try {
-      const { album } = await api<{ album: Album }>("POST", `${url}/albums`, { title });
-      await refresh(url);
+      const { album, undo } = await api<{ album: Album; undo: UndoInfo }>("POST", `${url}/albums`, { title, use, ...(ids?.length ? { ids } : {}) });
+      await refresh(url, "/albums");
+      if (ids?.length) undoBar(undo, () => refresh(url, "/albums"));
       onMade?.(album);
       return true;
     } catch (e) {
@@ -171,7 +183,7 @@ export function NewAlbum({ url, onMade, onClose }: { url: string; onMade?: (a: A
       return false;
     }
   };
-  return <NameSheet title="新增相簿" label="相簿名稱" max={CENTER_ALBUM_NAME} onSave={save} onClose={onClose} />;
+  return <NameSheet title={ids?.length ? `把 ${ids.length} 張放進新資料夾` : "新資料夾"} label="資料夾名稱" max={CENTER_ALBUM_NAME} onSave={save} onClose={onClose} />;
 }
 function ScopeSheet({ title, sub, now, onPick, onClose }: { title: string; sub?: string; now: PhotoScope | null; onPick: (s: PhotoScope) => void; onClose: () => void }) {
   return (
@@ -182,9 +194,9 @@ function ScopeSheet({ title, sub, now, onPick, onClose }: { title: string; sub?:
 }
 function Scopes({ now, onPick }: { now: PhotoScope | null; onPick: (s: PhotoScope) => void }) {
   const close = useSheetDismiss();
-  return PHOTO_SCOPES.map((k) => <SheetRow key={k} icon={SCOPE_ICON[k]} title={VIEW_SCOPE_LABEL[k]} subtitle={k === "all" ? "最上面的輪播、找課的小圖只用這一種" : undefined} selected={now === k} onPress={() => close(() => onPick(k))} />);
+  return PHOTO_SCOPES.map((k) => <SheetRow key={k} icon={scopeIcon(k)} title={PHOTO_SCOPE_TEXT[k].title} subtitle={PHOTO_SCOPE_TEXT[k].sub} selected={now === k} onPress={() => close(() => onPick(k))} />);
 }
-type MoveProps = { albums: readonly Album[]; at: string | null; n: number; url: string; onPick: (album: string) => void; onClose: () => void };
+type MoveProps = { use: "cover" | "edm"; albums: readonly Album[]; at: string | null; n: number; url: string; onPick: (album: string) => void; onClose: () => void };
 function MoveSheet(p: MoveProps) {
   return (
     <BottomSheet title={`把 ${p.n} 張照片搬到`} onClose={p.onClose}>
@@ -192,29 +204,29 @@ function MoveSheet(p: MoveProps) {
     </BottomSheet>
   );
 }
-function Places({ albums, at, url, onPick }: MoveProps) {
+function Places({ use, albums, at, url, onPick }: MoveProps) {
   const close = useSheetDismiss();
   const [naming, setNaming] = useState(false);
   const pick = (id: string) => close(() => id !== (at ?? "") && onPick(id));
   return (
     <>
-      <SheetRow icon="home-outline" title="最外面（不放相簿）" selected={at === null} onPress={() => pick("")} />
+      <SheetRow icon="home-outline" title="最外面（不放資料夾）" selected={at === null} onPress={() => pick("")} />
       {albums.map((a) => (
-        <SheetRow key={a.id} icon="folder-outline" title={a.title} subtitle={VIEW_SCOPE_LABEL[a.scope]} selected={at === a.id} onPress={() => pick(a.id)} />
+        <SheetRow key={a.id} icon="folder-outline" title={a.title} subtitle={PHOTO_SCOPE_TEXT[a.scope].title} selected={at === a.id} onPress={() => pick(a.id)} />
       ))}
-      <SheetRow icon="ph-folder-plus" title="新增相簿" onPress={() => setNaming(true)} />
-      {naming ? <NewAlbum url={url} onMade={(a) => pick(a.id)} onClose={() => setNaming(false)} /> : null}
+      <SheetRow icon="ph-folder-plus" title="新資料夾" onPress={() => setNaming(true)} />
+      {naming ? <NewAlbum url={url} use={use} onMade={(a) => pick(a.id)} onClose={() => setNaming(false)} /> : null}
     </>
   );
 }
-type What = "menu" | "name" | "level" | "share";
+type MenuWhat = "menu" | "name" | "level" | "share";
 function AlbumMenu({ a, n, d, url, onGone, onClose }: { a: Album; n: number; d: CenterPage; url: string; onGone: () => void; onClose: () => void }) {
-  const [what, setWhat] = useState<What>("menu");
+  const [what, setWhat] = useState<MenuWhat>("menu");
   const path = `/albums/${a.id}`;
-  if (what === "name") return <NameSheet title="重新命名" label="相簿名稱" first={a.title} max={CENTER_ALBUM_NAME} onSave={(title) => put(url, "PUT", path, { title })} onClose={onClose} />;
+  if (what === "name") return <NameSheet title="重新命名" label="資料夾名稱" first={a.title} max={CENTER_ALBUM_NAME} onSave={(title) => put(url, "PUT", path, { title })} onClose={onClose} />;
   if (what === "level") return <ScopeSheet title="誰看得到" sub={`「${a.title}」裡的照片一起改，之後放進來的也一樣`} now={a.scope} onPick={(scope) => void put(url, "PUT", path, { scope })} onClose={onClose} />;
-  if (what === "share") return <ShareSheet title={`${d.name}・${a.title}`} url={albumHref(d, a.id)} onClose={onClose} />;
-  const ids = (d.albums ?? []).map((x) => x.id);
+  if (what === "share") return <ShareSheet title={`${d.name}・${a.title}`} url={albumHref(d, a)} onClose={onClose} />;
+  const ids = (d.albums ?? []).filter((x) => x.use === a.use).map((x) => x.id);
   const at = ids.indexOf(a.id);
   const move = (by: 1 | -1) => {
     const next = ids.filter((x) => x !== a.id);
@@ -227,7 +239,7 @@ function AlbumMenu({ a, n, d, url, onGone, onClose }: { a: Album; n: number; d: 
     </BottomSheet>
   );
 }
-function Rows({ edit, first, last, next, onMove, onDrop }: { edit: boolean; first: boolean; last: boolean; next: (w: What) => void; onMove: (by: 1 | -1) => void; onDrop: () => void }) {
+function Rows({ edit, first, last, next, onMove, onDrop }: { edit: boolean; first: boolean; last: boolean; next: (w: MenuWhat) => void; onMove: (by: 1 | -1) => void; onDrop: () => void }) {
   const close = useSheetDismiss();
   return (
     <>
@@ -238,7 +250,7 @@ function Rows({ edit, first, last, next, onMove, onDrop }: { edit: boolean; firs
           <SheetRow icon="create-outline" title="重新命名" onPress={() => next("name")} />
           <SheetRow icon="arrow-up-outline" title="往前移" disabled={first} why={first ? "已經是第一本" : undefined} onPress={() => close(() => onMove(-1))} />
           <SheetRow icon="arrow-down-outline" title="往後移" disabled={last} why={last ? "已經是最後一本" : undefined} onPress={() => close(() => onMove(1))} />
-          <SheetRow icon="trash-outline" title="刪除相簿" subtitle="照片不會刪掉，會回到最外面" danger onPress={() => close(onDrop)} />
+          <SheetRow icon="trash-outline" title="刪除資料夾" subtitle="照片不會刪掉，會回到最外面" danger onPress={() => close(onDrop)} />
         </>
       ) : null}
     </>

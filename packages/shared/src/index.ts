@@ -93,4 +93,4 @@ export * from "./watch/comments.ts";
 export * from "./watch/course.ts";
 export * from "./watch/listen.ts";
 export * from "./watch/mask.ts";
-export { fitJobs } from "./rank-short.ts";
+export { fitJobs, titlesOf } from "./rank-short.ts";

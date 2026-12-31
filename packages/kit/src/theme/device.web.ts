@@ -1,5 +1,6 @@
 /** 這台裝置的樣子（網頁版）。 */
 import { useSyncExternalStore } from "react";
+import { DESK_TEXT } from "./fit.ts";
 
 export const isWeb = true;
 
@@ -10,6 +11,8 @@ const tablet = (): boolean => (tabletCache ??= touch() && Math.min(screen.width,
 export const useTablet = (): boolean => tablet();
 /** 用滑鼠的電腦。 */
 export const isDesk = (): boolean => !touch() || window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+/** 電腦的字放大幾倍（伺服器寫在 <html data-desk>，後台可以改）；手機、平板是 1。 */
+export const deskText = (): number => (isDesk() && !tablet() ? (Number(document.documentElement.dataset.desk) || DESK_TEXT) / 100 : 1);
 
 /**
  * 手機是不是橫著拿。不可以用「寬比高大」判斷：鍵盤打開時 iPhone 只把看得到的高度變矮，直拿會被誤認成橫拿、版面整個跳掉

@@ -1,5 +1,5 @@
 /**
- * 中心相簿的整理（杜杜龍 2026-12-31：比照 LINE 雲頻道長按後的工具列）：開相簿、改名、誰看得到、搬移、一次刪很多張。
+ * 中心相簿和活動海報的整理（杜杜龍 2026-12-31：兩邊同一套，比照 LINE 雲頻道長按後的工具列）：開資料夾、改名、誰看得到、搬移、排順序、一次刪很多張。
  * 按了就生效，都可以復原。能改中心頁的人才能整理；只能傳的人（小編）刪得掉自己傳的。
  */
 import { CENTER_ALBUM_NAME, CENTER_ALBUMS_MAX, type CenterAlbum, PHOTO_SCOPES, type PhotoScope } from "../../shared.ts";
@@ -9,16 +9,18 @@ import { type Stmt, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, type Undos, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { putBackPhotos, wholePhotos } from "../albums/photos.ts";
+import { orderPhotos, putBackPhotos, unorderPhotos, wholePhotos } from "../albums/photos.ts";
 import { dropImages } from "../media/store.ts";
 import { bookOf } from "./data.ts";
 import { mustEdit } from "./edit.ts";
 import { canAddPhoto, canEditCenter } from "./may.ts";
 import { centerUnit } from "./page.ts";
 
-type Row = { id: string; unit_id: string; title: string; scope: PhotoScope; pos: number; by_id: string; created_at: string };
-/** 改以前的樣子：相簿整列、照片放在哪一本、叫什麼、給誰看。 */
-type Was = { albums: Row[]; gone: string[]; photos: { id: string; album_id: string | null; title: string; scope: PhotoScope }[] };
+type Use = "cover" | "edm";
+type Row = { id: string; unit_id: string; title: string; scope: PhotoScope; use: Use; pos: number; by_id: string; created_at: string };
+/** 改以前的樣子：相簿整列、照片放在哪一本、叫什麼、給誰看、排第幾。 */
+type Was = { albums: Row[]; gone: string[]; photos: { id: string; album_id: string | null; title: string; scope: PhotoScope; pos: number; by_hand: number }[] };
+const WAS = "id, album_id, title, scope, pos, by_hand";
 /** 一次最多動幾張：和手機上全選一次能選的一樣多。 */
 const AT_ONCE = 500;
 
@@ -26,8 +28,8 @@ const titleOf = (v: unknown, n: number): string => (typeof v === "string" ? v.re
 const scopeOf = (v: unknown): PhotoScope => (PHOTO_SCOPES.includes(v as PhotoScope) ? (v as PhotoScope) : fail(400, "bad_scope", "請選誰看得到"));
 const IN = "IN (SELECT value FROM json_each(?))";
 const albumRow = (c: Ctx, unit: string, id: string | undefined): Promise<Row> =>
-  rows<Row>(c.db, "SELECT id, unit_id, title, scope, pos, by_id, created_at FROM center_albums WHERE id = ? AND unit_id = ?", id ?? "", unit).then((r) => r[0] ?? notFound("這一本相簿"));
-const inAlbum = (c: Ctx, id: string): Promise<Was["photos"]> => rows(c.db, "SELECT id, album_id, title, scope FROM photos WHERE kind = 'center' AND album_id = ?", id);
+  rows<Row>(c.db, "SELECT id, unit_id, title, scope, use, pos, by_id, created_at FROM center_albums WHERE id = ? AND unit_id = ?", id ?? "", unit).then((r) => r[0] ?? notFound("這一本相簿"));
+const inAlbum = (c: Ctx, id: string): Promise<Was["photos"]> => rows(c.db, `SELECT ${WAS} FROM photos WHERE kind = 'center' AND album_id = ?`, id);
 /** 存好、留下復原。 */
 async function save(c: Ctx, unit: string, what: string, label: string, was: Partial<Was>, list: Stmt[]): Promise<UndoInfo> {
   const back = undoable(c, "centers.album", label, { albums: [], gone: [], photos: [], ...was } satisfies Was);
@@ -35,19 +37,23 @@ async function save(c: Ctx, unit: string, what: string, label: string, was: Part
   c.fresh = true;
   return back.undo;
 }
-const same = (list: readonly CenterAlbum[], title: string, not = ""): boolean => list.some((a) => a.id !== not && a.title === title);
+const same = (list: readonly CenterAlbum[], use: Use, title: string, not = ""): boolean => list.some((a) => a.id !== not && (a.use ?? "cover") === use && a.title === title);
+const sideOf = (v: unknown): Use => (v === "edm" ? "edm" : "cover");
 
-/** { title, scope? }＝開一本。 */
+/** { title, scope?, use?, ids? }＝開一本；use＝edm 是活動海報那一邊的；ids＝選好的這幾張直接放進去。 */
 export async function addAlbum(c: Ctx): Promise<{ album: CenterAlbum; undo: UndoInfo }> {
   const u = await mustEdit(c);
-  const b = await c.body<{ title?: unknown; scope?: unknown }>();
+  const b = await c.body<{ title?: unknown; scope?: unknown; use?: unknown; ids?: unknown }>();
+  const use = sideOf(b.use);
   const title = titleOf(b.title, CENTER_ALBUM_NAME) || fail(400, "no_name", "請填相簿的名稱");
   const had = (await bookOf(c)).albums[u.id] ?? [];
   if (had.length >= CENTER_ALBUMS_MAX) return fail(400, "too_many", `一個中心最多 ${CENTER_ALBUMS_MAX} 本相簿`);
-  if (same(had, title)) return fail(409, "same_name", "已經有一本同名的相簿");
-  const album: CenterAlbum = { id: newId("ca"), title, scope: b.scope === undefined ? "all" : scopeOf(b.scope) };
-  const undo = await save(c, u.id, "center.album.add", `已新增「${title}」`, { gone: [album.id] }, [
-    st(c.db, "INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT MIN(pos) FROM center_albums WHERE unit_id = ?2), 1) - 1, ?5, ?6)", album.id, u.id, title, album.scope, c.me.id, c.now),
+  if (same(had, use, title)) return fail(409, "same_name", "已經有一本同名的相簿");
+  const album: CenterAlbum = { id: newId("ca"), title, scope: b.scope === undefined ? "all" : scopeOf(b.scope), ...(use === "edm" ? { use } : {}) };
+  const photos = b.ids === undefined ? [] : await photosIn(c, u.id, idsOf(b.ids), use);
+  const undo = await save(c, u.id, "center.album.add", photos.length ? `已把 ${photos.length} 張放進「${title}」` : `已新增「${title}」`, { gone: [album.id], photos }, [
+    st(c.db, "INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at, use) VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT MIN(pos) FROM center_albums WHERE unit_id = ?2), 1) - 1, ?5, ?6, ?7)", album.id, u.id, title, album.scope, c.me.id, c.now, use),
+    ...(photos.length ? [st(c.db, `UPDATE photos SET album_id = ?, by_hand = 0 WHERE id ${IN}`, album.id, JSON.stringify(photos.map((p) => p.id)))] : []),
   ]);
   return { album, undo };
 }
@@ -56,7 +62,7 @@ export async function fixAlbum(c: Ctx): Promise<{ undo: UndoInfo }> {
   const u = await mustEdit(c);
   const [b, a] = await Promise.all([c.body<{ title?: unknown; scope?: unknown }>(), albumRow(c, u.id, c.params.aid)]);
   const title = b.title === undefined ? a.title : titleOf(b.title, CENTER_ALBUM_NAME) || fail(400, "no_name", "請填相簿的名稱");
-  if (title !== a.title && same((await bookOf(c)).albums[u.id] ?? [], title, a.id)) return fail(409, "same_name", "已經有一本同名的相簿");
+  if (title !== a.title && same((await bookOf(c)).albums[u.id] ?? [], a.use, title, a.id)) return fail(409, "same_name", "已經有一本同名的相簿");
   const scope = b.scope === undefined ? null : scopeOf(b.scope);
   const undo = await save(c, u.id, "center.album.fix", "已儲存", { albums: [a], photos: scope ? await inAlbum(c, a.id) : [] }, [
     st(c.db, "UPDATE center_albums SET title = ?, scope = ? WHERE id = ?", title, scope ?? a.scope, a.id),
@@ -70,7 +76,7 @@ export async function removeAlbum(c: Ctx): Promise<{ undo: UndoInfo }> {
   const a = await albumRow(c, u.id, c.params.aid);
   return {
     undo: await save(c, u.id, "center.album.remove", `已刪除「${a.title}」，照片都還在`, { albums: [a], photos: await inAlbum(c, a.id) }, [
-      st(c.db, "DELETE FROM center_albums WHERE id = ?", a.id), st(c.db, "UPDATE photos SET album_id = NULL WHERE kind = 'center' AND album_id = ?", a.id),
+      st(c.db, "DELETE FROM center_albums WHERE id = ?", a.id), st(c.db, "UPDATE photos SET album_id = NULL, by_hand = 0 WHERE kind = 'center' AND album_id = ?", a.id),
     ]),
   };
 }
@@ -88,18 +94,32 @@ const idsOf = (v: unknown): string[] => {
   const ids = [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && !!x))];
   return ids.length && ids.length <= AT_ONCE ? ids : fail(400, "bad_ids", ids.length ? `一次最多 ${AT_ONCE} 張` : "請先選照片");
 };
-/** { ids, album?, title?, scope? }＝搬到哪一本（空的＝最外面）、改名、誰看得到。只動這個中心相簿裡的。 */
+const photosIn = (c: Ctx, unit: string, ids: readonly string[], use?: Use): Promise<Was["photos"]> =>
+  rows(c.db, `SELECT ${WAS} FROM photos WHERE kind = 'center' AND target_id = ? AND use IN (?, ?) AND id ${IN}`, unit, use ?? "cover", use ?? "edm", JSON.stringify(ids));
+/** { ids, use?, album? }＝這一本（沒給 album＝最外面）照這個順序；ids 是空的＝恢復成最新的在前。 */
+export async function orderPlace(c: Ctx): Promise<{ undo: UndoInfo }> {
+  const u = await mustEdit(c);
+  const b = await c.body<{ ids?: unknown; use?: unknown; album?: unknown }>();
+  if (!Array.isArray(b.ids)) return fail(400, "bad_ids", "少了順序");
+  const use = sideOf(b.use);
+  const album = b.album ? (await albumRow(c, u.id, String(b.album))).id : null;
+  const was = await rows<Was["photos"][number]>(c.db, `SELECT ${WAS} FROM photos WHERE kind = 'center' AND target_id = ? AND use = ? AND album_id IS ?`, u.id, use, album);
+  const here = new Set(was.map((x) => x.id));
+  const ids = b.ids.map(String).filter((id) => here.has(id));
+  return { undo: await save(c, u.id, "photo.order", ids.length ? "已照你排的順序" : "已恢復成最新的在前", { photos: was }, [unorderPhotos(c, "center", u.id, use, album), ...(ids.length ? orderPhotos(c, "center", u.id, use, ids) : [])]) };
+}
+/** { ids, album?, title?, scope? }＝搬到哪一本（空的＝最外面）、改名、誰看得到。只動這個中心的；相簿的照片和活動海報不互相搬。 */
 export async function fixPhotos(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
   const u = await mustEdit(c);
   const b = await c.body<{ ids?: unknown; album?: unknown; title?: unknown; scope?: unknown }>();
   const ids = idsOf(b.ids);
-  const was = await rows<Was["photos"][number]>(c.db, `SELECT id, album_id, title, scope FROM photos WHERE kind = 'center' AND target_id = ? AND use = 'cover' AND id ${IN}`, u.id, JSON.stringify(ids));
-  if (!was.length) return notFound("這些照片");
   const to = b.album === undefined ? undefined : b.album ? await albumRow(c, u.id, String(b.album)) : null;
+  const was = await photosIn(c, u.id, ids, to?.use);
+  if (!was.length) return notFound("這些照片");
   const scope = b.scope === undefined ? undefined : scopeOf(b.scope);
   if (b.title !== undefined && was.length > 1) return fail(400, "one_name", "一次只能改一張照片的名稱");
-  const set: [string, string | null][] = [
-    ...(to === undefined ? [] : [["album_id", to?.id ?? null] as [string, string | null]]),
+  const set: [string, string | number | null][] = [
+    ...(to === undefined ? [] : [["album_id", to?.id ?? null], ["by_hand", 0]] as [string, string | number | null][]),
     ...(b.title === undefined ? [] : [["title", titleOf(b.title, 60)] as [string, string]]),
     ...(scope ? [["scope", scope] as [string, string]] : []),
   ];
@@ -129,8 +149,8 @@ export const centerAlbumUndos: Undos = {
       st(c.db, `DELETE FROM center_albums WHERE id ${IN}`, JSON.stringify(d.gone)),
       // 剛開的那一本已經放了照片：照片回到最外面，不會跟著不見。
       st(c.db, `UPDATE photos SET album_id = NULL WHERE kind = 'center' AND album_id ${IN}`, JSON.stringify(d.gone)),
-      ...d.albums.map((a) => st(c.db, "INSERT OR REPLACE INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", a.id, a.unit_id, a.title, a.scope, a.pos, a.by_id, a.created_at)),
-      st(c.db, "UPDATE photos SET (album_id, title, scope) = (SELECT value ->> 'album_id', value ->> 'title', value ->> 'scope' FROM json_each(?1) WHERE value ->> 'id' = photos.id) WHERE id IN (SELECT value ->> 'id' FROM json_each(?1))", JSON.stringify(d.photos)),
+      ...d.albums.map((a) => st(c.db, "INSERT OR REPLACE INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at, use) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", a.id, a.unit_id, a.title, a.scope, a.pos, a.by_id, a.created_at, a.use ?? "cover")),
+      st(c.db, "UPDATE photos SET (album_id, title, scope, pos, by_hand) = (SELECT value ->> 'album_id', value ->> 'title', value ->> 'scope', COALESCE(value ->> 'pos', photos.pos), COALESCE(value ->> 'by_hand', photos.by_hand) FROM json_each(?1) WHERE value ->> 'id' = photos.id) WHERE id IN (SELECT value ->> 'id' FROM json_each(?1))", JSON.stringify(d.photos)),
       bump(c.db, "centers"),
     ]);
   },

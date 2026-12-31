@@ -26,3 +26,16 @@ export async function saveUrl(f: FileUrl): Promise<void> {
   if (pick !== "save") return;
   await navigator.share({ files: [file] }).catch(() => undefined);
 }
+/** 開新視窗看：網址要先問伺服器，所以在按下去的那一刻先開好空白的視窗，瀏覽器才不會擋。 */
+export async function openTab(ask: () => Promise<string>): Promise<void> {
+  const tab = window.open("", "_blank");
+  try {
+    const url = new URL(apiUrl(await ask()), window.location.origin).href;
+    if (!tab) return void window.open(url, "_blank", "noopener");
+    tab.opener = null;
+    tab.location.replace(url);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

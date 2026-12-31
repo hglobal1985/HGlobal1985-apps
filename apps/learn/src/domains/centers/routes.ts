@@ -1,6 +1,6 @@
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { addCenterPhoto, delSchedule, fixCenterPhoto, orderCenterPhotos, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList } from "./edit.ts";
-import { addAlbum, dropPhotos, fixAlbum, fixPhotos, orderAlbums, removeAlbum } from "./albums.ts";
+import { addCenterPhoto, delSchedule, fixCenterPhoto, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList } from "./edit.ts";
+import { addAlbum, dropPhotos, fixAlbum, fixPhotos, orderAlbums, orderPlace, removeAlbum } from "./albums.ts";
 import { addCenterFiles, fixCenterFile, openCenterFile, removeCenterFile } from "./files.ts";
 import { centerFacts, centerLessons, centerPage, centersPage } from "./page.ts";
 import { scheduleBoard } from "./schedules.ts";
@@ -21,7 +21,7 @@ export const routes: Routes = [
   del("/centers/:id/albums/:aid", "editor", removeAlbum),
   put("/centers/:id/photos/many", "editor", fixPhotos),
   post("/centers/:id/photos/drop", "editor", dropPhotos),
-  put("/centers/:id/photos/order", "editor", orderCenterPhotos),
+  put("/centers/:id/photos/order", "editor", orderPlace),
   post("/centers/:id/photos/:use", "editor", addCenterPhoto),
   put("/centers/:id/photos/:pid", "editor", fixCenterPhoto),
   del("/centers/:id/photos/:pid", "editor", removeCenterPhoto),

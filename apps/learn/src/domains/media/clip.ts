@@ -1,7 +1,7 @@
 /** 播放放在我們自己主機的短影片：開場短影音、相簿裡的短片。檔案小，整支放進機房快取，拖時間軸、重播都很快。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fromEdge, hasEdge, toEdge } from "./edge.ts";
-import { noFile } from "./pub.ts";
+import { mayShut, noFile, OWN } from "./pub.ts";
 import { sendFile, typed } from "./range.ts";
 
 const YEAR = "public, max-age=31536000, immutable";
@@ -9,7 +9,7 @@ const SMALL = 40 * 1024 * 1024;
 
 export async function playSmall(c: Ctx, ok: RegExp): Promise<Response> {
   const key = c.url.searchParams.get("k") ?? "";
-  if (!ok.test(key)) return noFile();
+  if (!ok.test(key) || (await mayShut(c, key))) return noFile();
   const name = `file/${encodeURIComponent(key)}`;
   const range = c.req.headers.get("range");
   const hit = await fromEdge(c, name, range);
@@ -25,5 +25,7 @@ export async function playSmall(c: Ctx, ok: RegExp): Promise<Response> {
   }
   return res;
 }
+/** 設了只給誰看的短片（albums/shut.ts 先看過身分）：不進機房快取。 */
+export const ownClip = async (c: Ctx, key: string): Promise<Response> => (key && (await sendFile(c, key, { "cache-control": OWN }))) || noFile();
 /** 開場短影音的播放網址。 */
 export const clipUrl = (key: string): string => `/api/v3/media/clip?k=${encodeURIComponent(key)}`;

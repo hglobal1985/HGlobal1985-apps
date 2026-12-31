@@ -16,7 +16,7 @@ import { Enroll } from "./course-enroll.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { lessonDay, lessonDayText } from "./lesson-day.ts";
 import { Many } from "./many.tsx";
-import { Hint, type Tab, useCourse, useField, useFollow, useOptions } from "./parts.tsx";
+import { Hint, SeriesDoor, type Tab, useCourse, useField, useFollow, useOptions } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { courseTab } from "./publish.ts";
 import { SeriesNew } from "./series-new.tsx";
@@ -79,6 +79,7 @@ function Base({ bare }: { bare?: boolean }) {
       <SegmentTabs options={[{ key: "course", label: "要報名的課程" }, { key: "list", label: "直接看的清單" }]} value={x.kind} onChange={(kind) => (title.why ? undefined : desk.field("kind", kind))} />
       <Select label="系列" value={now} disabled={!!series.why} hint={series.why ?? (born ? "新的系列，按「發布」的時候一起建立" : now ? undefined : free)} error={series.error} placeholder={card ? `${HEAD_LABEL.brands}的卡不用選系列` : center || "選系列"} options={[...(born ? [{ key: x.series, label: born.name, group: "目前選的" }] : []), ...seriesInOrder(list, now, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))]} onChange={(id) => desk.field("series", id, { head: list.find((s) => s.id === id)?.head ?? x.head })} add={owner && !card ? { what: "系列", max: SERIES_NAME, onAdd: (name) => desk.field("series", list.find((s) => s.name === name || s.title === name)?.id ?? newSeries(name), x.hosts.some((h) => h.name === AMWAY) ? { head: "amway" } : {}) } : undefined} onClear={card ? undefined : () => desk.field("series", none?.id ?? "")} />
       <Inherit />
+      <SeriesDoor />
       <SeriesNew />
       <WhereTo />
       <Many title="分類" why={cats.why} hint={cats.error} free picked={x.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.field("cats", l.map((o) => o.key))} />
@@ -139,6 +140,7 @@ function Who() {
   return (
     <>
       <Inherit />
+      <SeriesDoor />
       <Kinds />
       <Select label="誰可以看" value={x.scope} options={(Object.keys(VIEW_SCOPE_LABEL) as ViewScope[]).map((k) => ({ key: k, label: VIEW_SCOPE_LABEL[k], sub: SCOPE_SUB[k] }))} hint={why ?? SCOPE_SUB[x.scope]} disabled={!!why} onChange={(v) => desk.field("scope", v)} />
       <Select label="最低獎銜" value={ranked ? x.minRank : null} options={ranks.map((r) => ({ key: r.code, label: `${r.name}以上` }))} placeholder="不限" hint={rank.error ?? rank.why} disabled={!!rank.why} onChange={(v) => desk.field("minRank", v)} onClear={() => desk.field("minRank", "none")} />

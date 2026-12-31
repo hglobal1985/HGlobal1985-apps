@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanFlags, flagOn, saySwitches, type SwitchDoc, type SwitchVer, type Viewer } from "../src/shared.ts";
+import { SHELL } from "./cards.ts";
 import { world } from "./world.ts";
 
 type Page = { value: SwitchDoc; ver: SwitchVer; undo: { id: string } | null };
@@ -56,4 +57,15 @@ test("手機 App 裡不寫金額：預設不寫；開給自己時只有超級管
   assert.ok((await price("secretary", true))! > 0);
   await me.put("/admin/switches", { change: { flags: { noPrice: "off" } } });
   assert.ok((await price("super", true))! > 0);
+});
+
+test("電腦網頁版的字：平常不寫在網頁上，後台改過才寫", async () => {
+  const w = await world({ files: { "/shell.json": SHELL } });
+  const me = w.as("super");
+  const html = async () => (await w.as("guest").raw("/find", { headers: { accept: "text/html" } })).text();
+  assert.doesNotMatch(await html(), /data-desk/);
+  const { ver } = (await me.get<{ ver: SwitchVer }>("/admin/switches")).body;
+  assert.equal((await me.put("/admin/switches", { change: { screen: { desk: 145 } }, ver })).status, 200);
+  w.env.MEMORY!.versionsAt = 0;
+  assert.match(await html(), /<html[^>]* data-desk="145"/);
 });

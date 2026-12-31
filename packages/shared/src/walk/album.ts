@@ -14,11 +14,11 @@ export function cleanAlbumGroups(v: unknown): AlbumGroupSet[] {
 }
 /** 這兩類一個資料夾只有一張：直接把照片排出來，不用多點一次。 */
 export const ALBUM_FLAT: ReadonlySet<AlbumGroupKey> = new Set(["series", "course"]);
-/** 怎麼排：set＝管理的人排好的順序、on＝活動日期、at＝上傳時間；-old＝舊的在前面。 */
-export const ALBUM_SORTS = { set: "照排好的順序", on: "活動日期，新的在前面", "on-old": "活動日期，舊的在前面", at: "上傳時間，新的在前面", "at-old": "上傳時間，舊的在前面" } as const;
+/** 怎麼排：set＝最新的在前，管理的人自己排過的那一本照他排的（domains/albums/order.ts）、on＝哪一天的、at＝上傳時間；-old＝舊的在前面。 */
+export const ALBUM_SORTS = { set: "最新的在前面（自己排過的照排的）", on: "日期，新的在前面", "on-old": "日期，舊的在前面", at: "上傳時間，新的在前面", "at-old": "上傳時間，舊的在前面" } as const;
 export type AlbumSort = keyof typeof ALBUM_SORTS;
 /** 每一類可以選的排法，第一個是一開始的樣子。 */
-export const albumSorts = (key: AlbumGroupKey): AlbumSort[] => (key === "edm" ? ["on", "on-old", "at", "at-old"] : key === "schedule" ? ["on", "on-old"] : key === "course" ? ["on", "at", "at-old"] : key === "block" || key === "cover" ? ["set", "at", "at-old"] : ["at", "at-old"]);
+export const albumSorts = (key: AlbumGroupKey): AlbumSort[] => (key === "edm" ? ["set", "on", "on-old", "at", "at-old"] : key === "schedule" ? ["on", "on-old"] : key === "course" ? ["on", "at", "at-old"] : key === "block" || key === "cover" ? ["set", "on", "on-old", "at", "at-old"] : ["at", "at-old"]);
 /** 資料夾的網址名稱：中文、英文、數字、連字號；空白和會讓網址壞掉的符號換成連字號。和舊網站同一套，舊連結才打得開。 */
 export const albumSlug = (name: string): string =>
   name.normalize("NFKC").trim().replace(/[\s/\\?#%&=+:;,.'"`<>|*[\]{}()！？、，。：；「」『』（）]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");

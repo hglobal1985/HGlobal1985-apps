@@ -1,5 +1,5 @@
 /** 編輯畫面的選單：系列、品牌、分類、中心、獎銜、上台的人。一次拿齊，打字時在畫面上直接篩。 */
-import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, fitJobs, norm } from "../../shared.ts";
+import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, fitJobs, titlesOf, norm } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
@@ -39,7 +39,8 @@ async function speakersOf(c: Ctx, cat: Catalog): Promise<PersonPick[]> {
     .map((p): PersonPick => {
       const card = cards.get(rosterId(p));
       // 是會員的：獎銜、傳統職業都帶會員中心現在的（杜杜龍 2026-12-30）；沒有填的才用上次上台填的。
-      const jobs = p.member ? (card?.titles ?? []) : [];
+      // 還沒註冊的人沒有會員資料，登記的是「上台的人」那一份：一樣要認得，拿掉時才會先問（杜杜龍 2026-12-31）。
+      const jobs = p.member ? (card?.titles ?? []) : titlesOf(p.title);
       return { id: p.id, name: p.name, role: "speaker", who: p.member, jobs, rank: card?.rank ?? p.rank, title: fitJobs(jobs) || p.title, face: false, pic: faceOf(faces, card, p.id), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
     })
     .sort((a, b) => b.count - a.count);

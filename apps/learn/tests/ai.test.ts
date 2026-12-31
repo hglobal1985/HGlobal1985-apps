@@ -241,13 +241,15 @@ test("海報上的字：只留圖上的、日期自己推年份、照欄位整�
   assert.equal(dayIn("12/20（六）晚上七點", new Date("2027-01-05T00:00:00Z")), "2026-12-20", "一月上傳十二月的海報是去年");
   assert.equal(dayIn("1月3日", new Date("2026-12-28T00:00:00Z")), "2027-01-03");
   assert.equal(dayIn("2025年2月30日", new Date("2026-01-01T00:00:00Z")), null);
-  assert.deepEqual(readPhotoReply('{"text":"無","scene":["室內","講師","講師","1. 白板"]}'), { text: "", scene: "室內，講師，白板" });
+  assert.deepEqual(readPhotoReply('{"text":"無","scene":["室內","講師","講師","1. 白板"]}', new Date("2026-12-28T00:00:00Z")), { text: "", scene: "室內，講師，白板", on: null });
+  assert.equal(readPhotoReply('{"text":"春酒 1月3日","scene":["舞台"],"event_date":"1月3日"}', new Date("2026-12-28T00:00:00Z")).on, "2027-01-03");
+  assert.equal(readPhotoReply('{"text":"有效日期 2028/01/03","scene":[]}', new Date("2026-12-28T00:00:00Z")).on, null, "照片裡的字不自己推日期");
 
   let quota = false;
   const w = await aiWorld(({ input }) => {
     if (quota) throw new Error("3036: you have used up your daily free allocation");
     const said = JSON.stringify(input.messages);
-    return { response: said.includes("欄位：") ? '{"日期":"1/3","主題":"夢想日","其他內容":"請準時"}' : said.includes("event_date") ? { text: "夢想日\n1/3 晚上七點\n請準時", event_date: null } : '{"text":"教室","scene":["室內"]}' };
+    return { response: said.includes("欄位：") ? '{"日期":"1/3","主題":"夢想日","其他內容":"請準時"}' : said.includes("EDM") ? { text: "夢想日\n1/3 晚上七點\n請準時", event_date: null, scene: ["舞台", "合照"] } : '{"text":"教室","scene":["室內"]}' };
   });
   const png = new Uint8Array([137, 80, 78, 71]);
   for (const k of ["edm/a.png", "album/b/c.png", "edm/bad.png"]) await w.env.MEDIA.put(k, png, { httpMetadata: { contentType: "image/png" } });
@@ -259,6 +261,7 @@ test("海報上的字：只留圖上的、日期自己推年份、照欄位整�
   const a = w.one("SELECT * FROM image_texts WHERE image = 'edm/a.png'");
   assert.deepEqual([a.state, a.text, JSON.parse(a.fields_json), a.more], ["done", "夢想日\n1/3 晚上七點\n請準時", [["日期", "1/3"], ["主題", "夢想日"]], "請準時"]);
   assert.match(a.happened_on, /^\d{4}-01-03$/);
+  assert.equal(a.scene, "舞台，合照", "海報和照片一樣有關鍵字");
   assert.deepEqual([w.one("SELECT text, scene FROM image_texts WHERE image = 'album/b/c.png'").scene, w.one("SELECT tries FROM image_texts WHERE image = 'edm/none.png'").tries], ["室內", 1]);
   quota = true;
   wait("edm/bad.png", "poster");

@@ -97,6 +97,8 @@ export const dark: Colors = {
 export const video = {
   /** 影片沒鋪滿的地方。 */
   black: "#000000",
+  /** 疊在照片上的小播放鈕底下。 */
+  cover: "rgba(0,0,0,0.5)",
   /** 縮到角落的小視窗，上面那一條。 */
   strip: "rgba(24,24,24,0.88)",
   /** 小視窗的三顆圓鈕，和電腦視窗一樣的紅黃綠。 */
@@ -205,6 +207,9 @@ export const gradients: Record<string, readonly [string, string]> = {
   forest: ["#0C603C", "#3FA66B"], ocean: ["#1F4E79", "#4A90C2"], wine: ["#8E2A3A", "#D4586A"], amber: ["#B7791F", "#E0A62E"], lavender: ["#6B4FA0", "#B08CE0"],
   coffee: ["#6B4A2F", "#B5835A"], coral: ["#D4623A", "#F28C4E"], ink: ["#2B2B2E", "#6B6F78"], rose: ["#C2517A", "#E57AA0"], teal: ["#137C83", "#3FB5AE"],
 };
+
+/** 「AI」的漸層（左 → 右），上面一律白字；每一款佈景都一樣，一眼認得出來（杜杜龍 2026-12-31）。 */
+export const aiWash = { from: "#6B4FA0", to: "#2F6FC2", ink: "#FFFFFF" } as const;
 
 /** 找課「安麗品牌」卡片在深色畫面的兩種紫色，照棋盤交錯（杜杜龍 2026-12-28）。 */
 export const brandBacks = ["#4B4780", "#6B67A8"] as const;

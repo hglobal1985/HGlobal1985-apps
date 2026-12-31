@@ -2,7 +2,7 @@
  * 逐頁看畫面：用真的瀏覽器把每一頁打開，自動找出跑版的地方，並拼成一張張總圖給人看。
  * 先開著本機網站（npm run dev:learn -- --port 8802 --no-live）和最新的前台（npm run build -w @hg/app）。
  *   node --no-warnings tools/look/run.mjs --out <資料夾>                 示範資料的每一頁，手機寬度
- *   … --size pad|wide|desk|390x844   平板直放、平板橫放、電腦、自己寫寬高（預設 phone）
+ *   … --size pad|wide|desk|app|390x844   平板直放、平板橫放、電腦、電腦上裝成 App 的窄視窗（用滑鼠）、自己寫寬高（預設 phone）
  *   … --as partner                   用哪個身分（預設前台用 partner、後台用 super；guest＝沒登入）
  *   … --set front|admin|all          看哪一批（預設 all）　--full 整頁長圖　--simple 簡單畫面　--font 1.5 字放大　--dark 深色
  *   … /home /course/c-night          只看這幾頁
@@ -18,7 +18,7 @@ import { PAGES } from "../../packages/shared/src/pages/index.ts";
 import { check } from "./check.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const SIZES = { phone: "390x844", small: "360x640", pad: "820x1180", wide: "1180x820", desk: "1440x900" };
+const SIZES = { phone: "390x844", small: "360x640", pad: "820x1180", wide: "1180x820", desk: "1440x900", app: "500x900" };
 /** 示範資料裡有內容的前台頁。 */
 const FRONT = ["/", "/home", "/find", "/find?q=成功", "/find?tab=people", "/chat", "/chat/comment", "/chat/task", "/chat/line", "/chat/add", "/me", "/me/achievements", "/me/lists", "/me/orders", "/me/settings", "/me/history", "/me/likes", "/me/stage", "/me/space", "/me/apps", "/me/invite", "/me/pass", "/me/join", "/me/settings/profile", "/me/settings/account", "/me/settings/captions", "/me/settings/badges", "/me/settings/reels", "/me/settings/notices", "/rank", "/listen", "/album", "/recipes", "/files", "/channel", "/night/2026", "/course/c-night/join", "/course/c-night/comments", "/course/c-night/roster", "/course/c-rank", "/course/c-class", "/course/c-invite", "/901/9", "/night", "/901", "/speaker001", "/studio/c-night", "/studio/new", "/gate", "/line/bind", "/no-such-page"];
 
@@ -29,6 +29,7 @@ const o = { base: opt("--base", ""), who: opt("--who", ""), port: opt("--port", 
 if (!o.out) throw new Error("要寫 --out 資料夾（放截圖，不要放在程式庫裡）");
 mkdirSync(o.out, { recursive: true });
 const [width, height] = (SIZES[o.size] ?? o.size).split("x").map(Number);
+const mouse = o.size === "app" || width >= 1200;
 const phone = width < 700;
 const list = args.length ? args : [...(o.set === "admin" ? [] : FRONT), ...(o.set === "front" ? [] : PAGES.map((p) => p.path))];
 const base = o.base || `http://localhost:${o.port}`;
@@ -40,7 +41,7 @@ const ctx = {};
 /** 每個身分一個瀏覽器環境：登入一次，後面都用它。 */
 async function roomOf(as) {
   return (ctx[as] ??= (async () => {
-    const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 1000, hasTouch: width < 1200, locale: "zh-TW", serviceWorkers: "block", ignoreHTTPSErrors: !!proxy, colorScheme: o.dark ? "dark" : "light" });
+    const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: !mouse && width < 1000, hasTouch: !mouse, locale: "zh-TW", serviceWorkers: "block", ignoreHTTPSErrors: !!proxy, colorScheme: o.dark ? "dark" : "light" });
     const prefs = { ...(o.simple ? { simple: true } : {}), ...(o.font ? { size: o.font, follow: false } : {}), ...(o.dark ? { mode: "dark" } : {}) };
     if (Object.keys(prefs).length) await c.addInitScript((p) => localStorage.setItem("hg:prefs:v1", p), JSON.stringify(prefs));
     if (o.base && tokens[as]) {

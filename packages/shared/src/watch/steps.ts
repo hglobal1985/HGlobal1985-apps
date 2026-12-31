@@ -30,14 +30,16 @@ function linesOf(list: readonly Who[], people: Names): Line[] {
   }
   return out;
 }
+/** 夫妻中間的愛心：小的、照字的顏色（後面那個看不見的字是「不要變成彩色大顆的」，杜杜龍 2026-12-31）。 */
+export const HEART = "♥\uFE0E";
 /** 要輪播嗎：有哪一行的傳統職業不只一個（自己有好幾個、或夫妻兩個人的）。 */
 export const hasTurns = (list: readonly Who[], people: Names): boolean => linesOf(list, people).some((x) => x.titles.length > 1);
 /**
- * 一筆教材的上台者，一位一行（杜杜龍 2026-12-30）：「姓名・獎銜・傳統職業」；夫妻合成一行「甲❤乙」（杜杜龍 2026-12-31）。主持人前面加「主持」。
+ * 一筆教材的上台者，一位一行（杜杜龍 2026-12-30）：「姓名・獎銜・傳統職業」；夫妻合成一行「甲♥乙」（愛心用小的那一種，杜杜龍 2026-12-31）。主持人前面加「主持」。
  * 獎銜寫簡稱、傳統職業照原文；一行有好幾個傳統職業時（包括夫妻兩個人的）turn 每秒加一，輪流出現。
  */
 export const speakerLines = (list: readonly Who[], people: Names, turn = 0): string[] =>
-  linesOf(list, people).map((x) => `${x.host ? "主持 " : ""}${[x.names.join("❤"), x.rank, nth(x.titles, turn)].filter(Boolean).join("・")}`);
+  linesOf(list, people).map((x) => `${x.host ? "主持 " : ""}${[x.names.join(HEART), x.rank, nth(x.titles, turn)].filter(Boolean).join("・")}`);
 /** 排成一行（縮圖的卡片）。 */
 export const speakersOf = (list: readonly Who[], people: Names): string => speakerLines(list, people).join("、");
 /** 課程、系列最上面那一排數字（寫法、順序在 ../title-block.ts）。活動還沒開始、或一筆教材都沒有的，整排不寫（杜杜龍 2026-12-29）。 */
@@ -52,6 +54,14 @@ export function blocksOf(page: CoursePage): Shown[] {
   const full = page.full.flatMap((id) => by.get(id) ?? []);
   return full.length ? [...list, { id: "full", no: null, title: FULL_BLOCK, seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
 }
+/** 只有檔案、不能直接播的那幾筆（PDF、簡報、連結…）：列在「附件」，不列在「列表」「縮圖」。 */
+export const onlyFiles = (l: PageLesson): boolean => !l.media && l.files.length > 0 && !l.files.some((f) => f.type === "video" || f.type === "audio");
+/** 「列表」「縮圖」要列的：只放影片和聲音，附檔一律不列（杜杜龍 2026-12-31）；整塊都是檔案的那一塊也不出現。 */
+export const playBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => (b.rows.some(onlyFiles) ? { ...b, rows: b.rows.filter((l) => !onlyFiles(l)) } : b)).filter((b, i) => b.rows.length > 0 || !blocks[i]!.rows.length);
+/** 「附件」要列的：有檔案的那幾筆。 */
+export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length);
+/** 這一列可以直接播：大頭照中間疊播放鈕。 */
+export const canPlay = (l: PageLesson): boolean => ["play", "sound"].includes(kindOf(l)) && l.gate.open;
 /** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
 export function blockNote(b: Shown): string {
   const media = b.rows.filter((l) => l.media);
@@ -68,7 +78,10 @@ export function openAtFirst(blocks: readonly Shown[], asked: { block: string | n
 }
 
 /** 沒有影音的教材，看第一個檔案是什麼。 */
-export const kindOf = (l: PageLesson): "play" | "sound" | "file" | "image" => (l.media === "audio" ? "sound" : l.media ? "play" : l.files[0]?.type === "image" ? "image" : "file");
+export function kindOf(l: PageLesson): "play" | "sound" | "file" | "image" {
+  const own = l.media ? null : l.files.find((f) => f.type === "video" || f.type === "audio")?.type;
+  return l.media === "audio" || own === "audio" ? "sound" : l.media || own ? "play" : l.files[0]?.type === "image" ? "image" : "file";
+}
 export const typeLabel = (t: string): string => (FILE_KINDS as Record<string, { label: string }>)[t as FileKind]?.label ?? "檔案";
 const MARKS: [key: keyof PageLesson["marks"], label: string][] = [["lead", "主講"], ["topic", "主題"], ["summary", "總結"], ["short", "短片"]];
 /** 教材列的小字：「主題・111 分鐘」；只有檔案的寫多大。附件是哪一種用圖示表示，不寫字（杜杜龍 2026-12-29）；看到第幾成看大頭照的外框就知道，也不寫（2026-12-30）。 */
