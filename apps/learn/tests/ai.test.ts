@@ -263,9 +263,14 @@ test("海報上的字：只留圖上的、日期自己推年份、照欄位整�
   assert.match(a.happened_on, /^\d{4}-01-03$/);
   assert.equal(a.scene, "舞台，合照", "海報和照片一樣有關鍵字");
   assert.deepEqual([w.one("SELECT text, scene FROM image_texts WHERE image = 'album/b/c.png'").scene, w.one("SELECT tries FROM image_texts WHERE image = 'edm/none.png'").tries], ["室內", 1]);
+  // 以前讀過、欄位也整理好了，只補場景：不再花一次整理欄位，人改過的字、整理好的欄位都留著。
+  w.env.DB.raw.exec("UPDATE image_texts SET state = 'wait', text = '人改過的字', scene = '' WHERE image = 'edm/a.png'; DELETE FROM image_texts WHERE image = 'edm/none.png'");
+  const before = w.calls.length;
+  assert.equal((await readImages(w.job())).note, "讀了 1 張");
+  const again = w.one("SELECT * FROM image_texts WHERE image = 'edm/a.png'");
+  assert.deepEqual([w.calls.length - before, again.text, again.scene, again.fields_json, again.more], [1, "人改過的字", "舞台，合照", a.fields_json, a.more]);
   quota = true;
   wait("edm/bad.png", "poster");
-  w.env.DB.raw.exec("DELETE FROM image_texts WHERE image = 'edm/none.png'");
   assert.match((await readImages(w.job())).note, /讀了 0 張；/);
   assert.deepEqual(w.one("SELECT state, tries FROM image_texts WHERE image = 'edm/bad.png'"), { state: "wait", tries: 0 }, "額度用完不算失敗，明天接著讀");
 });
