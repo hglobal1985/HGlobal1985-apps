@@ -5,9 +5,9 @@ export type SceneHandle = {
   draw: () => void;
   /** 收起打開的那一顆，回到一堆蛋。 */
   reset: () => void;
-  /** 手機在晃（還不到「搖一搖」）：蛋跟著動一下。 */
+  /** 手機在晃（還沒搖夠）：蛋跟著動一下。 */
   nudge: (power: number, dx: number, dy: number) => void;
-  /** 手機歪了：蛋往那邊滾。 */
+  /** 手機歪了、轉過來：蛋往真的下面滾。 */
   lean: (x: number, y: number) => void;
 };
 export type SceneProps = {
@@ -22,5 +22,5 @@ export type SceneProps = {
   calm: boolean;
   onBeat: (beat: Beat, power?: number) => void;
 };
-/** hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
-export type Beat = "hit" | "mix" | "lift" | "tick" | "open" | "done";
+/** knock 手指敲了一下；hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
+export type Beat = "knock" | "hit" | "mix" | "lift" | "tick" | "open" | "done";

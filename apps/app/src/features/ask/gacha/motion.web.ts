@@ -4,7 +4,7 @@
  */
 import { getPrefs, kv } from "@kit/store";
 import type { CanShake, Listen } from "./motion-types.ts";
-import { createShake } from "./motion-core.ts";
+import { createShake, pullOf } from "./motion-core.ts";
 
 type Asks = { requestPermission?: () => Promise<"granted" | "denied"> };
 const KEY = "hg:shake:v1";
@@ -27,8 +27,9 @@ export async function askShake(quiet = false): Promise<CanShake> {
   kv.set(KEY, now);
   return now;
 }
-export function listenShake({ onShake, onNudge, onLean }: Listen): () => void {
-  const feel = createShake();
+export function listenShake({ rule, onShake, onDone, onNudge, onLean }: Listen): () => void {
+  const feel = createShake(rule);
+  let said = 0;
   let calm = { x: 0, y: 0, z: 0 };
   // 蘋果和安卓的方向相反。
   const flip = /iPhone|iPad|iPod|Mac/.test(navigator.userAgent) ? 1 : -1;
@@ -41,10 +42,12 @@ export function listenShake({ onShake, onNudge, onLean }: Listen): () => void {
     const a = e.acceleration;
     const [x, y, z] = a && a.x !== null && a.y !== null && a.z !== null ? [a.x * flip, a.y * flip, a.z * flip] : [gx - calm.x, gy - calm.y, gz - calm.z];
     const got = feel(performance.now(), x, y, z);
+    if (got.done !== said) onDone((said = got.done));
     if (got.shake) onShake();
     else if (got.nudge) onNudge(got.nudge.power, got.nudge.x, got.nudge.y);
-    // 只取左右歪多少；手機平放、倒著拿的時候蛋還是要在下面，不然按鈕上面會空空的。
-    onLean(Math.max(-0.75, Math.min(0.75, calm.x / 9.8)), 1);
+    // 歪著、轉過來、倒過來拿，蛋就往真的下面滾（杜杜龍 2026-12-31）。
+    const to = pullOf(calm.x, calm.y, screen.orientation?.angle ?? 0);
+    onLean(to.x, to.y);
   };
   window.addEventListener("devicemotion", read);
   return () => window.removeEventListener("devicemotion", read);

@@ -67,6 +67,8 @@ export type AskBoard = {
   starts: string[];
   /** 問人的才有：他全部還沒問過的題目，照哪一堂課分好（扭蛋、全部題目）。 */
   bag?: AskBag;
+  /** 扭蛋要搖多用力（SHAKE_FORCE 第幾級）、連續幾秒才抽；後台可以改。 */
+  shake?: { hard: number; sec: number };
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
   /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */
