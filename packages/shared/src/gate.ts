@@ -52,14 +52,14 @@ export const DEFAULT_AUDIENCE: Audience = {
 /** 整理後台送來的設定：缺的補預設、認不得的丟掉。2026-12-30 以前存的沒有「公開免登入」這一份：那時候還沒登入的人和「無安麗會員」看到的一樣，照抄過來，誰看得到什麼不會變。 */
 export function cleanAudience(v: unknown): Audience {
   const src = (v && typeof v === "object" ? v : {}) as Record<string, Partial<AudienceRule> | undefined>;
-  const strs = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === "string" && /^(course|block|lesson):.{1,80}$/.test(s)))].slice(0, 2000) : []);
+  const strs = (x: unknown, ok: RegExp) => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === "string" && ok.test(s)))].slice(0, 2000) : []);
   const flags = (x: unknown, ok: RegExp): Record<string, boolean> => Object.fromEntries(Object.entries((x ?? {}) as Record<string, unknown>).filter((e): e is [string, boolean] => ok.test(e[0]) && typeof e[1] === "boolean").slice(0, 2000));
   return Object.fromEntries(
     WATCH_KINDS.map((k) => {
       const d = DEFAULT_AUDIENCE[k];
       const s = src[k] ?? (k === "guest" ? src["outsider"] : undefined) ?? {};
       const heads = Object.fromEntries(HEADS.map((h) => [h, typeof s.heads?.[h] === "boolean" ? s.heads[h] : d.heads[h]])) as Record<HeadKey, boolean>;
-      return [k, { heads, bands: flags(s.bands, /^(series|brand):.{1,80}$/), topics: flags(s.topics, /^[\w-]{1,24}$/), extra: strs(s.extra), deny: strs(s.deny) } satisfies AudienceRule];
+      return [k, { heads, bands: flags(s.bands, /^(series|brand):.{1,80}$/), topics: flags(s.topics, /^[\w-]{1,24}$/), extra: strs(s.extra, /^(series|course|block|lesson):.{1,80}$/), deny: strs(s.deny, /^(course|block|lesson):.{1,80}$/) } satisfies AudienceRule];
     }),
   ) as Audience;
 }
