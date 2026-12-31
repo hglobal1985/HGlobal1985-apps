@@ -82,10 +82,14 @@ async function look(full, i) {
       await wait(800);
       continue;
     }
-    const all = [page.getByRole("tab", { name: t, exact: true }), page.getByRole("button", { name: t, exact: true }), page.getByText(t, { exact: true }), page.getByLabel(t), page.getByText(t)];
+    const all = [page.getByRole("tab", { name: t, exact: true }), page.getByRole("button", { name: t, exact: true, disabled: false }), page.getByText(t, { exact: true }), page.getByLabel(t), page.getByText(t)];
     let hit = null;
     for (const l of all) if ((hit = l.locator("visible=true").first()) && (await hit.count())) break;
-    await hit.click({ timeout: 4000 }).catch(() => bad.push(`按不到「${t}」`));
+    await hit.click({ timeout: 4000 }).catch((e) => {
+      // 說出是被什麼擋住，不用再猜。
+      const by = /<([^\n]{1,160})> (?:from [^\n]* )?intercepts pointer events/.exec(e.message)?.[1];
+      bad.push(`按不到「${t}」${by ? `，被 <${by}> 擋住` : `：${e.message.split("\n").slice(0, 6).join(" ").slice(0, 300)}`}`);
+    });
     await wait(1200);
   }
   const file = join(o.out, `${String(i + 1).padStart(3, "0")}.png`);
