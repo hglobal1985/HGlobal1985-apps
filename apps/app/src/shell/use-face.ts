@@ -16,18 +16,21 @@ export function useFace(list: readonly string[]): string | null {
     if (all.length < 2 || still) return;
     const bag: number[] = [];
     let live = true;
+    let timer: ReturnType<typeof setTimeout>;
     // 下一張先載好才換，畫面不會黑一下；載不到的跳過。
-    const timer = setInterval(() => {
+    const turn = () => {
+      timer = setTimeout(turn, FACE_MS);
       const i = nextOf(bag, all.length, at.current);
       void Image.prefetch(all[i]!).then(() => {
         if (!live) return;
         at.current = i;
         setNow({ key, i });
       }, () => undefined);
-    }, FACE_MS);
+    };
+    timer = setTimeout(turn, FACE_MS);
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [key, still]);
   // 剛換成別人的那一瞬間，編號還是上一組的。

@@ -46,7 +46,7 @@ const ball = (x: Ctx, cx: number, cy: number, r: number, stops: readonly [number
 export function drawCapsule(r: number, dpr: number, g: number): Capsule {
   const [hi, base, low] = capsOf(g);
   const half = r * 1.12;
-  const { white, cream, ink } = gacha;
+  const { white, cream } = gacha;
   const lid = sheet(half, dpr, (x) => {
     shape(x, r, true);
     x.save();

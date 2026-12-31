@@ -5,7 +5,7 @@ import type { Heard } from "@shared/watch/listen.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Button, Card, choiceSheet, Icon, IconButton, type IconName, Img, Pill, Press, Slider, Text } from "@kit/ui";
+import { Card, choiceSheet, Icon, IconButton, type IconName, Img, Pill, Press, Slider, Text } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { useFace } from "@/shell/use-face.ts";
 import { Blur, useClock } from "../player/controls.tsx";

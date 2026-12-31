@@ -138,6 +138,8 @@ export async function stage() {
     add("sync_items", { course_id, ref: `yt:${id}`, sync_id: id, lesson_id: `l-${id}`, name: "匯入的", at: NOW });
   }
   const photo = (await must(send("president", "POST", "/centers/u1/photos/edm", pic("edm")))).photo.id as string;
+  const flat = (await must(send("president", "POST", "/centers/u1/photos/cover", pic("cover")))).photo.id as string;
+  for (const [ca, unit] of [["ca1", "u1"], ["ca2", "u2"]] as const) add("center_albums", { id: ca, unit_id: unit, title: "聚會", scope: "all", pos: 0, by_id: "president", created_at: NOW });
   // 中心自己的附件：一中心、二中心各一個。
   for (const [cf, unit] of [["cf1", "u1"], ["cf2", "u2"]] as const) add("center_files", { id: cf, unit_id: unit, name: "講義.pdf", kind: "file", type: "pdf", file_key: "blob/demo-center.pdf", hash: "0".repeat(64), bytes: 10, mime: "application/pdf", scope: "members", by_id: "president", created_at: NOW });
   await must(send("president", "PUT", "/centers/u1/schedules/2026-12", pic("schedule")));
@@ -164,7 +166,7 @@ export async function stage() {
   const id = {
     order: key("orders WHERE member_id = 'partner'"), farOrder: key("orders WHERE member_id = 'newbie'"), comment, talk: key("comments WHERE member_id = 'newbie'"), list, tile: key("list_items WHERE pos = (SELECT MIN(pos) FROM list_items)"), tile2: key("list_items WHERE pos = (SELECT MAX(pos) FROM list_items)"), recipe, food, kind: key("recipe_kinds"), file, open, gone, sound,
     folder: key("locker_folders WHERE owner_id = 'partner' AND name = '我的資料夾'"), full, upload: key(`uploads WHERE done_at IS NULL AND id <> '${full}'`), spare, sph: key("locker_files WHERE url LIKE '%/sph/%'"), ticket: await ticketOf(w.env, "partner", "l-n1", Date.now() - 100_000), word: key("glossary WHERE owner_id = 'partner'"), phone: key("push_devices"),
-    mine, face, room, invite, photo, shot, farShot, device: device.endpoint, phone2: await w.o.device(2),
+    mine, face, room, invite, photo, flat, shot, farShot, device: device.endpoint, phone2: await w.o.device(2),
   };
   return Object.assign(w, { id, center: w.id, once: onceIn(w.env.MEDIA as ReturnType<typeof fakeR2>, shared, w, await copyOf(media)) });
 }

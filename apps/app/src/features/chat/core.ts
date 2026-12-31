@@ -1,5 +1,4 @@
 /** 聊天畫面的純計算：時間怎麼寫、網址怎麼認、新舊訊息怎麼合在一起、一列一列怎麼排。測試看 tests/chat-core.test.ts。 */
-import type { AskTalk } from "@shared/asks.ts";
 import { type ChatAs, type ChatEvent, type ChatHome, type ChatMsg, type ChatPeer, type ChatReply, type ChatRow, type ChatTab, chatPreview, friendCodeOf, isChatRole } from "@shared/chat.ts";
 import { centerShort } from "@shared/walk/center.ts";
 

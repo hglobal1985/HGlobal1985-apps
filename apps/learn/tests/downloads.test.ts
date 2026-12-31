@@ -29,6 +29,19 @@ test("看得到就能打開來看；下載預設白金以上，每門課可以�
   const bad = await w.as("super").post("/studio/courses/c-night/publish", { edits: { "c.download": ["member", "rank:Nobody"] } });
   assert.equal(bad.status, 400);
 });
+test("預覽和下載分開設：課程可以設、單一檔案也可以；不能預覽的打不開、寫原因", async () => {
+  const w = await world();
+  const me = w.as("newbie");
+  await put(w, { "c.look": ["", "rank:Platinum"] });
+  assert.match(fileOf(await page(me)).look!.title, /白金以上/);
+  assert.equal((await open(me, true)).status, 403);
+  w.env.DB.raw.exec("UPDATE attachments SET look_who = 'member', save_who = 'member' WHERE id = 'f-l-n4'; UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  await page(me);
+  await w.drain();
+  assert.deepEqual([fileOf(await page(me)).look, fileOf(await page(me)).save], [undefined, undefined], "檔案自己的先算");
+  assert.deepEqual([(await open(me, true)).status, (await open(me, false)).status], [200, 200]);
+});
 test("全站預設在「開關和數字」改，沒有另外設的課跟著變；修改紀錄寫得出是誰", async () => {
   const w = await world();
   const boss = w.as("super");

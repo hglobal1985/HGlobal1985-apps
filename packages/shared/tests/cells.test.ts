@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addCells, CELLS, countCells, firstCells, NO_CELLS, readCells, Walk, writeCells } from "../src/watch/cells.ts";
+import { addCells, CELLS, countCells, firstCells, NO_CELLS, readCells, shareCells, Walk, writeCells } from "../src/watch/cells.ts";
 
 test("100 格：存進去、讀出來一樣；亂寫的當成沒看過", () => {
   const on = Array.from({ length: CELLS }, (_, i) => i % 3 === 0);
@@ -43,4 +43,11 @@ test("100 格：伺服器只收「來得及看」的格數", () => {
   assert.equal(countCells(addCells(NO_CELLS, firstCells(60), 10)), 10);
   assert.equal(countCells(addCells(firstCells(50), firstCells(60), 10)), 60);
   assert.equal(addCells(firstCells(50), firstCells(20)), firstCells(50), "少送的不會把以前的拿掉");
+});
+test("完整版和分段互相算：看過哪一段，另一種就打勾哪幾格；沒看到的不會多算", () => {
+  const all = firstCells(CELLS);
+  assert.equal(countCells(shareCells({ start: 0, long: 500, cells: all }, { start: 0, long: 1000 })), 50);
+  assert.equal(countCells(shareCells({ start: 0, long: 1000, cells: firstCells(50) }, { start: 0, long: 500 })), 100);
+  assert.equal(countCells(shareCells({ start: 0, long: 1000, cells: firstCells(50) }, { start: 500, long: 500 })), 0);
+  assert.equal(countCells(shareCells({ start: 0, long: 0, cells: all }, { start: 0, long: 100 })), 0, "不知道多長的不算");
 });

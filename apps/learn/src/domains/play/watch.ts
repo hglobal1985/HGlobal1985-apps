@@ -71,7 +71,6 @@ function next(c: Ctx, x: Item, had: Had | undefined, donePct: number): Next {
   const since = Math.max(x.got, had ? Date.parse(had.at) : 0);
   const room = Math.ceil((((c.ms - since) / 1000) * FASTEST + SLACK) / (long / 100)) + 1;
   const cells = addCells(had?.cells ?? "", String(x.sent.cells ?? ""), Math.max(0, room));
-  const pct = countCells(cells);
   return { ...rated(x.l, had, cells, long, donePct), on: x.on, pos: Math.round(num(x.sent.pos, 0, LONGEST * 3) * 10) / 10, shared: false };
 }
 /** 看過這幾格＝幾成、幾秒、看完了沒。 */

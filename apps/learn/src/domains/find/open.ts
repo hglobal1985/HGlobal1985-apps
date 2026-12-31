@@ -5,7 +5,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, dayText, sizeText, twDay } from "../../shared.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
-import { type Brand, type Course, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type Brand, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
 import { allOf, pathOf, rosterId, saysOf } from "../people/who.ts";
 import { askStar } from "../ask/target.ts";

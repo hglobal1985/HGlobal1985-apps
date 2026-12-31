@@ -9,7 +9,7 @@ import { api, refresh } from "@kit/data";
 import { useLayer } from "@kit/layers";
 import { tileColumns, useRoom, useTheme } from "@kit/theme";
 import { createStore } from "@kit/store";
-import { BottomSheet, Button, CardGrid, EmptyState, flashFail, flashText, type HoldItem, Icon, IconButton, Press, shareIcon, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, CardGrid, flashFail, flashText, type HoldItem, Icon, IconButton, Press, shareIcon, SheetRow, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import { PHOTO_SCOPES, type PhotoScope, VIEW_SCOPE_LABEL } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { CENTER_ALBUM_NAME, type CenterAlbum as Album, type CenterPage, type Photo } from "@shared/walk/center.ts";
