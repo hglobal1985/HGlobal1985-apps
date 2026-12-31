@@ -11,17 +11,17 @@ export type ImageKind = "poster" | "photo";
 /** 有新的圖要讀：放在存照片的同一個 batch。讀過的、排過隊的不會再排一次。 */
 export const readLater = (b: Base, image: string, kind: ImageKind): Stmt => st(b.db, "INSERT OR IGNORE INTO image_texts (image, kind, at) VALUES (?, ?, ?)", image, kind, b.now);
 
-export type ImageToRead = { image: string; kind: ImageKind; tries: number };
+export type ImageToRead = { image: string; kind: ImageKind; tries: number; /** 1＝以前已經照欄位整理好了，補讀場景和日期時不用再整理一次。 */ sorted: number };
 /** 還沒讀的圖，先來的先讀（AI 那一區的背景工作用）。 */
-export const imagesToRead = (b: Base, n: number): Promise<ImageToRead[]> => rows(b.db, "SELECT image, kind, tries FROM image_texts WHERE state = 'wait' ORDER BY at LIMIT ?", n);
+export const imagesToRead = (b: Base, n: number): Promise<ImageToRead[]> => rows(b.db, "SELECT image, kind, tries, fields_json IS NOT NULL AS sorted FROM image_texts WHERE state = 'wait' ORDER BY at LIMIT ?", n);
 
 export type ImageRead = { text: string; fields?: [name: string, value: string][] | null; more?: string; scene?: string; on?: string | null; note?: string };
-/** AI 讀好了：人自己填過的日期和文字不蓋掉。 */
+/** AI 讀好了：人自己填過的日期和文字不蓋掉；這次沒有整理欄位的，留著以前整理好的。 */
 export async function saveImageRead(b: Base, image: string, r: ImageRead): Promise<void> {
   await write(b.db, [
     st(
       b.db,
-      `UPDATE image_texts SET state = 'done', text = CASE WHEN text = '' THEN ?2 ELSE text END, fields_json = ?3, more = ?4, scene = CASE WHEN ?5 = '' THEN scene ELSE ?5 END,
+      `UPDATE image_texts SET state = 'done', text = CASE WHEN text = '' THEN ?2 ELSE text END, fields_json = COALESCE(?3, fields_json), more = CASE WHEN ?3 IS NULL AND ?4 = '' THEN more ELSE ?4 END, scene = CASE WHEN ?5 = '' THEN scene ELSE ?5 END,
         happened_on = COALESCE(happened_on, ?6), note = ?7, at = ?8 WHERE image = ?1`,
       image, r.text.slice(0, 4000), r.fields?.length ? JSON.stringify(r.fields) : null, (r.more ?? "").slice(0, 2000), (r.scene ?? "").slice(0, 500), realDay(r.on), (r.note ?? "").slice(0, 200), b.now,
     ),

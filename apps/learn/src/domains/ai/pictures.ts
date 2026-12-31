@@ -17,10 +17,10 @@ export async function forAi(b: Base, data: ArrayBuffer, type: string, width: num
   if (/^image\/(jpeg|png)$/.test(type) && data.byteLength <= 1024 * 1024) return { bytes: new Uint8Array(data), type };
   return { bytes: new Uint8Array(await makeJpeg(b.env, data, width)), type: "image/jpeg" };
 }
-/** 讀一張海報。整理欄位那一步沒成功也沒關係，字和日期先留下來。 */
-export async function readPoster(b: Base, image: Image, uploaded: Date): Promise<ImageRead> {
+/** 讀一張海報。整理欄位那一步沒成功也沒關係，字和日期先留下來；以前整理過的（sorted）不再花一次。 */
+export async function readPoster(b: Base, image: Image, uploaded: Date, sorted = false): Promise<ImageRead> {
   const { text, on, scene } = readPosterReply(await ask(b, { job: "poster", prompt: POSTER_PROMPT, maxTokens: 1500, images: [image] }), uploaded);
-  if (!text) return { text, on, scene };
+  if (!text || sorted) return { text, on, scene };
   return { text, on, scene, ...((await posterFields(b, text).catch(() => null)) ?? {}) };
 }
 /** 海報上的字照後台設定的欄位分好；看不懂它的回答是 null。 */
@@ -35,7 +35,7 @@ async function readOne(b: Base, x: ImageToRead): Promise<void> {
   if (!obj) throw new Error("找不到這張圖");
   const image = await forAi(b, await obj.arrayBuffer(), obj.httpMetadata?.contentType ?? "image/jpeg", x.kind === "poster" ? 1600 : 1024);
   const at = obj.uploaded ?? new Date(b.ms);
-  await saveImageRead(b, x.image, await (x.kind === "poster" ? readPoster : readPhoto)(b, image, at));
+  await saveImageRead(b, x.image, x.kind === "poster" ? await readPoster(b, image, at, x.sorted === 1) : await readPhoto(b, image, at));
 }
 export async function readImages(j: Job, max = 6): Promise<{ note: string }> {
   let n = 0;
