@@ -118,5 +118,5 @@ export async function headsOf(c: Ctx): Promise<FindHead[]> {
   };
   const on = (key: HeadKey): boolean => (key !== "albums" || set.albums) && (key !== "people" || c.knows(2));
   const made = await Promise.all(set.list.filter((h) => on(h.key)).map(async (h) => ({ h, x: await make(h.key) })));
-  return made.flatMap(({ h, x }) => (x ? [{ key: h.key, title: h.title, href: HEAD_PAGE[h.key], ...x }] : []));
+  return made.flatMap(({ h, x }) => (x ? [{ key: h.key, title: h.title, href: HEAD_PAGE[h.key], ...x, ...(h.whole ? { tiles: x.tiles.map((t) => ({ ...t, whole: true as const })) } : {}) }] : []));
 }

@@ -1,21 +1,25 @@
 /**
  * 一個人的人物照：可以放很多張，全站的頭像每秒輪流換。三張一列，每張下面兩顆小按鈕（裁切、移除）。
- * 換大頭照的面板、後台「上台的人」、編輯聲音教材都放這一份；person＝人物編號，或 "me"（沒有上過台就什麼都不顯示）。
+ * 換大頭照的面板、後台「上台的人」、編輯聲音教材、個人頁都放這一份，換大頭照也是放進這裡（杜杜龍 2026-12-31）：看到的和清單永遠一樣、整張原圖都留著。
+ * person＝人物編號，或 "me"（沒有上過台就什麼都不顯示）。
  */
 import { useState } from "react";
 import { Image, View } from "react-native";
 import { api, errorText, refresh, upload, useApi } from "@kit/data";
 import { reloadSession, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, type CropBox, CropSheet, ErrorLine, flashFail, flashText, IconButton, Img, Lightbox, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, type CropBox, CropSheet, ErrorLine, flashFail, flashText, IconButton, Img, lazyPart, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CoverItem } from "@shared/covers.ts";
 import { boxOf, PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos as Photos, type PhotoSave } from "@shared/people.ts";
 import { CoverFrom } from "../studio/cover-from.tsx";
 
+const PhotoViewer = lazyPart(() => import("../albums/viewer.tsx"));
+
 /** 要剪的一張。whole＝剛選的整張（要一起上傳）；id＝重新裁切哪一張。 */
 type Job = { id?: string; uri: string; start: CropBox | null; whole?: Blob; forget?: () => void };
 
-export default function PersonPhotos({ person }: { person: string }) {
+type Props = { person: string; /** 多一顆「拍一張」（換大頭照用）。 */ camera?: boolean; /** 拿掉他自己換的那一張大頭照；沒給就只能看。 */ onDropOwn?: () => Promise<unknown> };
+export default function PersonPhotos({ person, camera, onDropOwn }: Props) {
   const { c, sp } = useTheme();
   const { viewer } = useSession();
   const path = `/people/${person}/photos`;
@@ -28,7 +32,10 @@ export default function PersonPhotos({ person }: { person: string }) {
   const who = data.person;
   if (!who) return null;
   const list = data.items;
-  const again = () => Promise.all([refresh(path, "/faces", "/people", "/admin/speakers", "/find"), person === "me" || viewer?.avatar?.includes("/media/pub") ? reloadSession() : null]);
+  const more = data.more ?? [];
+  /** 放大看：清單裡的在前面，不是從這裡放的接在後面。 */
+  const views = [...list.map((x) => x.whole ?? x.url), ...more.map((x) => x.url)];
+  const again = () => Promise.all([refresh(path, "/faces", "/people", "/admin/speakers", "/admin/members", "/find"), person === "me" || viewer?.avatar?.includes("/media/pub") ? reloadSession() : null]);
   const send = (file: Blob) => upload<{ key: string }>(`/images/person?for=${encodeURIComponent(who.id)}`, file, { headers: { "content-type": file.type || "image/jpeg" } });
   const save = async (j: Job, file: Blob, crop: CropBox | null) => {
     setBusy((n) => n + 1);
@@ -45,8 +52,8 @@ export default function PersonPhotos({ person }: { person: string }) {
       setBusy((n) => n - 1);
     }
   };
-  const pick = async () => {
-    const got = await pickImages({ many: true, max: 2400 });
+  const pick = async (front?: "front") => {
+    const got = await pickImages({ many: !front, camera: front, max: 2400 });
     const room = PERSON_PHOTO_MAX - list.length;
     if (got.length > room) flashText(`一個人最多 ${PERSON_PHOTO_MAX} 張，這次先放 ${Math.max(0, room)} 張`, "plain");
     const use = got.slice(0, Math.max(0, room));
@@ -89,8 +96,8 @@ export default function PersonPhotos({ person }: { person: string }) {
   const job = jobs[0];
   return (
     <View style={{ gap: sp(12) }}>
-      <Text bold>人物照{list.length ? `（${list.length} 張）` : ""}</Text>
-      {list.length || busy ? (
+      <Text bold>人物照{views.length ? `（${views.length} 張）` : ""}</Text>
+      {views.length || busy ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp(8) }}>
           {list.map((x, i) => (
             <View key={x.id} style={{ width: "33.33%", alignItems: "center" }}>
@@ -103,6 +110,20 @@ export default function PersonPhotos({ person }: { person: string }) {
               </View>
             </View>
           ))}
+          {more.map((x, i) => (
+            <View key={x.url} style={{ width: "33.33%", alignItems: "center" }}>
+              <Press label={`第 ${list.length + i + 1} 張，放大看`} onPress={() => setBig(list.length + i)} style={{ width: "86%" }}>
+                <Img src={x.url} w={110} ratio={1} radius={999} alt="" />
+              </Press>
+              {x.from === "own" && onDropOwn ? (
+                <IconButton icon="trash-outline" size={20} label="移除自己換的大頭照" onPress={() => void onDropOwn().then(again).catch(flashFail)} />
+              ) : (
+                <Text variant="caption" tone="muted" center>
+                  {x.from === "own" ? "他換的大頭照" : "教材封面"}
+                </Text>
+              )}
+            </View>
+          ))}
           {busy ? (
             <View style={{ width: "33.33%", alignItems: "center" }}>
               <View style={{ width: "86%", aspectRatio: 1, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}>
@@ -112,10 +133,11 @@ export default function PersonPhotos({ person }: { person: string }) {
           ) : null}
         </View>
       ) : null}
-      <Button variant="secondary" icon="add" label={list.length ? "新增" : "上傳"} onPress={() => void pick()} />
+      <Button variant="secondary" icon="add" label={views.length ? "新增" : "上傳"} onPress={() => void pick()} />
+      {camera ? <Button variant="secondary" icon="camera-outline" label="拍一張" onPress={() => void pick("front")} /> : null}
       <CoverFrom look="button" label="從封面照選" start="person" onPick={(x) => void take(x)} />
       {job ? <CropSheet key={job.uri} ratio={1} title={all > 1 ? `剪人物照（第 ${all - jobs.length + 1} 張，共 ${all} 張）` : "剪人物照"} uri={job.uri} start={job.start} onDone={({ file, box }) => void save(job, file, box)} onClose={next} /> : null}
-      {big !== null && list[big] ? <Lightbox items={list.map((x) => ({ url: x.whole ?? x.url, caption: who.name }))} start={big} onClose={() => setBig(null)} /> : null}
+      {big !== null && views[big] ? <PhotoViewer shots={views.map((src) => ({ src, title: who.name }))} start={big} onClose={() => setBig(null)} /> : null}
     </View>
   );
 }

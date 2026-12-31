@@ -14,7 +14,7 @@ import { isMuted } from "@kit/store/prefs-core.ts";
 import { type AskBag, type AskBoard, sameAsk } from "@shared/asks.ts";
 import { underBox } from "../box.tsx";
 import { typeAsk } from "../store.ts";
-import { ballsOf, drawOne, type Item, labelOf } from "./core.ts";
+import { ballsOf, drawOne, type Item } from "./core.ts";
 import { GachaList } from "./list.tsx";
 import { askShake, buzz, canShake, listenShake } from "./motion";
 import { Scene } from "./scene";
@@ -22,7 +22,7 @@ import type { Beat, SceneHandle } from "./scene-types.ts";
 import { createSound } from "./sound";
 import { MuteTip } from "./tip.tsx";
 
-/** 畫面上最多放幾顆：太多顆字就看不清楚了。 */
+/** 畫面上最多放幾顆。 */
 const MAX = 16;
 /** 紙條出來以後，看得到字了才飛進輸入框。 */
 const READ_MS = 950;
@@ -87,8 +87,10 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   // 抽到的那一題送出去以後題目會少一題：這一輪的蛋先不要換，免得抽到一半整堆重來。
   const [held, setHeld] = useState(bag);
   if (phase === "rest" && held !== bag) setHeld(bag);
-  const balls = useMemo(() => ballsOf(held, MAX), [held]);
-  const labels = useMemo(() => held.groups.map((g) => labelOf(g.title)), [held]);
+  const left = Math.min(MAX, held.list.length);
+  const balls = useMemo(() => ballsOf(left, MAX, gacha.caps.length, Math.random), [left]);
+  /** 這一次抽出來的蛋是什麼顏色，紙條的框跟著它。 */
+  const [hue, setHue] = useState(0);
 
   const draw = () => {
     if (phase === "busy") return;
@@ -143,7 +145,13 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   const why = got ? whyNot(board, got.q) : "";
   return (
     <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
-      {floor ? <Scene ref={scene} balls={balls} labels={labels} pick={() => now.current?.g ?? 0} floor={floor} calm={calm} onBeat={beat} /> : null}
+      {floor ? <Scene ref={scene} balls={balls}
+          pick={() => {
+            const next = Math.floor(Math.random() * gacha.caps.length);
+            setHue(next);
+            return next;
+          }}
+          floor={floor} calm={calm} onBeat={beat} /> : null}
       <View style={{ flexDirection: "row", padding: tight ? 8 : sp(12) }}>
         <Press label={`全部 ${bag.list.length} 題`} onPress={onList} sound={false} style={{ minHeight: tight ? 46 : sz(46), flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, borderRadius: 40, borderWidth: 2.5, borderColor: gacha.ink, backgroundColor: gacha.white, boxShadow: `0px 4px 0px ${fade(gacha.edge, 0.9)}` }}>
           <Icon name="list" size={cap(21)} fixed color={gacha.ink} />
@@ -151,7 +159,7 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
         </Press>
       </View>
       <View role="status" style={{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center", pointerEvents: "box-none" }}>
-        {got && phase === "shown" ? <Note key={got.q} item={got} bag={held} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
+        {got && phase === "shown" ? <Note key={got.q} item={got} hue={hue} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
       </View>
       <View onLayout={(e) => setFloor(Math.round(e.nativeEvent.layout.height))} style={{ alignItems: "center", gap: tight ? 0 : 8, paddingHorizontal: tight ? 10 : 20, paddingTop: tight ? 8 : 18, paddingBottom: tight ? 6 : 12 }}>
         <View {...({ dataSet: phase === "rest" && !none ? { breathe: "" } : undefined } as object)} style={{ width: "100%", maxWidth: 420 }}>
@@ -181,12 +189,11 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   );
 }
 /** 打開以後的紙條。 */
-function Note({ item, bag, why, free, fly, tight }: { item: Item; bag: AskBag; why: string; free: boolean; fly: boolean; tight: boolean }) {
+function Note({ item, hue, why, free, fly, tight }: { item: Item; hue: number; why: string; free: boolean; fly: boolean; tight: boolean }) {
   const { fs, sp } = useTheme();
-  // 地方很小的時候，題目最重要：課名、說明先收起來，字也不要放到一個畫面只剩兩個字。
+  // 地方很小的時候，題目最重要：說明先收起來，字也不要放到一個畫面只剩兩個字。
   const size = Math.round(tight ? Math.min(fs(24), 34) : Math.min(fs(26), 48));
-  const [, base, low] = gacha.caps[item.g % gacha.caps.length]!;
-  const group = bag.groups[item.g];
+  const [, base, low] = gacha.caps[hue]!;
   const text = (
     <Text center bold fixed style={{ color: gacha.ink, fontSize: size, lineHeight: Math.round(size * 1.42), fontWeight: "900" }}>
       {item.q}
@@ -195,13 +202,6 @@ function Note({ item, bag, why, free, fly, tight }: { item: Item; bag: AskBag; w
   return (
     <View {...({ dataSet: { in: "pill" } } as object)} style={{ width: "100%", maxWidth: 440, maxHeight: "100%", borderRadius: 30, borderWidth: 5, borderColor: base, backgroundColor: gacha.white, boxShadow: `0px 10px 0px ${low}, 0px 24px 44px ${fade(gacha.ink, 0.45)}` }}>
       <ScrollView {...({ dataSet: { scroll: "" } } as object)} style={{ flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: tight ? 6 : sp(14), paddingHorizontal: tight ? 14 : sp(20), paddingTop: tight ? 10 : sp(20), paddingBottom: tight ? 10 : sp(18) }}>
-        {group && !tight ? (
-          <View style={{ maxWidth: "100%", borderRadius: 20, paddingHorizontal: sp(14), paddingVertical: sp(5), backgroundColor: base }}>
-            <Text variant="callout" bold center lines={2} style={{ color: gacha.white }}>
-              {group.title}
-            </Text>
-          </View>
-        ) : null}
         {text}
         {free ? <Pill tone="success" label="免扣次數" /> : null}
         {why || !tight ? (

@@ -260,7 +260,7 @@ function Cell({ t }: { t: Tile }) {
           <Cover pic={t.pic} title={t.title} tint={t.tint} w={w} radius={radius.md} time={t.seconds ? clock(t.seconds) : ""} lock={lock} />
         </View>
       )}
-      <Words t={{ ...t, kind: t.kind === "brand" ? "brand" : "lesson", logo: false, note: "" }} w={w} ink={c.text} sub={t.kind === "series" || t.kind === "center" || t.kind === "brand" ? "" : t.sub} />
+      <Words t={{ ...t, kind: t.kind === "brand" ? "brand" : "course", logo: false, note: "" }} w={w} ink={c.text} sub={t.kind === "series" || t.kind === "center" || t.kind === "brand" ? "" : t.sub} />
     </Press>
   );
 }

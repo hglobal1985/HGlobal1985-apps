@@ -9,7 +9,7 @@ import { api, useApi, useMore } from "@kit/data";
 import { go } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { useLayout, useTheme } from "@kit/theme";
-import { BottomSheet, Button, Card, EmptyState, ErrorView, lazyPart, Lightbox, List, Loading, Screen, Section, Text } from "@kit/ui";
+import { BottomSheet, Button, Card, EmptyState, ErrorView, lazyPart, List, Loading, Screen, Section, Text } from "@kit/ui";
 import type { LessonRow } from "@shared/content.ts";
 import { isSuper } from "@shared/member.ts";
 import type { PersonPage as Page } from "@shared/people.ts";
@@ -24,6 +24,7 @@ const About = lazyPart(() => import("./about"));
 const FansSheet = lazyPart(() => import("../me/fans-sheet"));
 const PersonAsk = lazyPart(() => import("../ask/person-ask"));
 const PersonPhotos = lazyPart(() => import("./photos"));
+const PhotoViewer = lazyPart(() => import("../albums/viewer.tsx"));
 const Picks = lazyPart(() => import("./picks"));
 
 export default function PersonPage({ id }: ShortProps) {
@@ -65,7 +66,8 @@ export default function PersonPage({ id }: ShortProps) {
         learn={d.learn}
         fans={d.follow.n}
         onFans={() => setOpen("fans")}
-        onAvatar={d.photos ? () => setOpen("photos") : d.faces.length ? () => setOpen("face") : undefined}
+        onAvatar={d.faces.length ? () => setOpen("face") : undefined}
+        onCamera={d.photos ? () => setOpen("photos") : undefined}
         onName={isSuper(viewer) && d.person ? () => go(`/admin/speakers?id=${d.person}`) : undefined}
       />
       <Acts d={d} url={url} />
@@ -115,7 +117,10 @@ export default function PersonPage({ id }: ShortProps) {
         </>
       )}
       {open === "fans" ? <FansSheet id={who.id} title={`訂閱${who.name}的人`} onClose={close} /> : null}
-      {open === "face" ? <Lightbox items={d.faces.map((f) => ({ url: f.big, caption: who.name }))} start={faceNow.get(keyOf(d.faces[0]!.url)) ?? 0} onClose={close} /> : null}
+      {open === "face" ? (
+        // 每個人（沒登入也一樣）都看得到、存得下他全部的原始大張照片；從頭像正在播的那一張開始看（杜杜龍 2026-12-31）。
+        <PhotoViewer shots={d.faces.map((f, i) => ({ src: f.big, title: d.faces.length > 1 ? `${who.name}（${i + 1}/${d.faces.length}）` : who.name, path: d.path }))} start={faceNow.get(keyOf(d.faces[0]!.url)) ?? 0} onClose={close} />
+      ) : null}
       {open === "photos" && d.person ? (
         <BottomSheet title={who.name} onClose={close}>
           <PersonPhotos person={d.person} />

@@ -1,4 +1,4 @@
-/** 找課的一格封面。點：系列、品牌、中心、人物、相簿、檔案分類在原地打開，其他的直接過去。按住（滑鼠按右鍵也可以）：先看裡面三堂。 */
+/** 找課的一格封面。點：每一種都在原地打開；後台把那一區設成「直接進整頁」的才直接過去。按住（滑鼠按右鍵也可以）：先看裡面三堂。 */
 import { memo, useCallback, useRef } from "react";
 import { type HostInstance, type StyleProp, View, type ViewStyle } from "react-native";
 import { warm, withQuery } from "@kit/data";
@@ -7,7 +7,7 @@ import { Cover, useDayTag } from "@kit/content";
 import { Icon, Press, Text } from "@kit/ui";
 import { fitBlock, fitLine } from "@kit/ui/fit-line.ts";
 import type { HeadKey } from "@shared/gate.ts";
-import { type MenuTile, opens } from "@shared/walk/find.ts";
+import { isAlone, type MenuTile } from "@shared/walk/find.ts";
 import { pressed } from "./grow";
 import { centerName, HANG, hasNote, oneLine, twoLines, UNDER } from "./menu-shape.ts";
 import { Jobs, StarCover, StarFace } from "./star.tsx";
@@ -15,11 +15,11 @@ import { from, openHref } from "./memory.ts";
 import { useMenu } from "./menu-context.ts";
 
 const HOLD_MS = 420;
-/** 按住先看一眼要抓的資料；沒有裡面可以看的（一堂教材、一道食譜、一個檔案）是 null。 */
-export const insideUrl = (t: Pick<MenuTile, "kind" | "id">): string | null => (opens(t.kind) || t.kind === "course" ? withQuery("/find/in", { kind: t.kind, id: t.id }) : null);
+/** 按住先看一眼要抓的資料；沒有裡面可以看的（一道食譜、一個檔案）是 null。 */
+export const insideUrl = (t: Pick<MenuTile, "kind" | "id">): string | null => (isAlone(t.kind) ? null : withQuery("/find/in", { kind: t.kind, id: t.id }));
 
 /** 按下去到哪裡：在原地打開，或它自己的網址。 */
-export const hrefOf = (t: Pick<MenuTile, "kind" | "id" | "path">): string => (opens(t.kind) ? openHref({ kind: t.kind, id: t.id }) : t.path);
+export const hrefOf = (t: Pick<MenuTile, "kind" | "id" | "path" | "whole">): string => (t.whole ? t.path : openHref({ kind: t.kind, id: t.id }));
 
 type Props = {
   tile: MenuTile;
@@ -42,7 +42,7 @@ export const Tile = memo(function Tile({ tile: t, head, w, h, y, x, bare, night,
   const cover = useRef<HostInstance>(null);
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tag = useDayTag()(t.on, t.on);
-  const inside = opens(t.kind);
+  const inside = !t.whole;
   // 人物：往下滑的那一區是圓形，不裁到臉；第一個畫面和其他區一樣是圓角矩形，才整齊（杜杜龍 2026-12-27）。
   const face = t.kind === "person" && !bare ? Math.min(w, h) - HANG : 0;
   const calm = () => clearTimeout(soon.current);

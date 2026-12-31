@@ -1,11 +1,11 @@
-/** 扭蛋：抽題不重複、問過的拿掉、蛋上的字、清單分組、蛋不會跑出去也停得下來。 */
+/** 扭蛋：抽題不重複、問過的拿掉、顏色隨機、清單照字找、蛋不會跑出去也停得下來。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskBag, AskBoard } from "@shared/asks.ts";
 import { Balls } from "../src/features/ask/gacha/balls.ts";
 import { createShake } from "../src/features/ask/gacha/motion-core.ts";
 import { LOOP, tuneAt } from "../src/features/ask/gacha/tune.ts";
-import { ballsOf, drawOne, labelOf, leftOf, sections } from "../src/features/ask/gacha/core.ts";
+import { ballsOf, drawOne, findIn, leftOf } from "../src/features/ask/gacha/core.ts";
 
 const bag: AskBag = {
   groups: [{ id: "a", title: "從一個決定開始", sub: "成功之夜" }, { id: "b", title: "名單怎麼排", sub: "新人課" }],
@@ -39,16 +39,14 @@ test("剩下幾題：問過的、剛送出去的拿掉；沒回答成功的還�
   assert.equal(leftOf({ ...board, bag: undefined }, null).list.length, 0);
 });
 
-test("蛋上的字最多兩行；每一堂都有蛋；清單照課名、題目找得到", () => {
-  assert.deepEqual(labelOf("從一個決定開始"), ["從一個決", "定開始"]);
-  assert.deepEqual(labelOf("【成功之夜】第 12 場：帶人的藝術"), ["成功之夜", "第12場"]);
-  assert.deepEqual([labelOf("帶線"), labelOf("！？"), labelOf("Success Night")], [["帶線"], [], ["Success", "Night"]]);
-  assert.deepEqual(ballsOf(bag, 14), [0, 1, 0]);
-  assert.deepEqual(sections(bag, null, "").map((x) => x.items.length), [2, 1]);
-  assert.deepEqual(sections(bag, 1, "").map((x) => x.g), [1]);
-  assert.deepEqual(sections(bag, null, "新人").map((x) => x.g), [1], "用課名找，整堂都列");
-  assert.deepEqual(sections(bag, null, "拒 絕").flatMap((x) => x.items.map((y) => y.q)), ["被拒絕怎麼辦？"]);
-  assert.deepEqual(sections(bag, null, "沒有的字"), []);
+test("蛋的顏色全部隨機、題目少就少放幾顆；清單不分課程，照題目的字找", () => {
+  const balls = ballsOf(400, 16, 10, rolls(3));
+  assert.equal(balls.length, 16);
+  assert.ok(balls.every((x) => Number.isInteger(x) && x >= 0 && x < 10) && new Set(balls).size > 4);
+  assert.equal(ballsOf(3, 16, 10, Math.random).length, 3);
+  assert.equal(findIn(bag.list, "").length, 3);
+  assert.deepEqual(findIn(bag.list, "拒 絕").map((x) => x.q), ["被拒絕怎麼辦？"]);
+  assert.deepEqual(findIn(bag.list, "新人課"), [], "課名不拿來分，也不拿來找");
 });
 
 test("蛋：再怎麼搖都不會跑出去、不會疊在一起，幾秒內停下來；歪著會滾到那一邊", () => {

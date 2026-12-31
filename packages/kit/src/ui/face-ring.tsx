@@ -42,8 +42,8 @@ export function FaceRing({ people = [], icon = "play", tint: hue, size = RING.si
     <View>
       <ProgressRing value={done ? 1 : locked ? 0 : progress} size={size} stroke={RING.stroke} color={done ? c.success : c.accent}>
         {people.length ? (
-          // 輪到誰、下一個是誰才畫：下一張先載好，換的時候不會閃。好幾個人的不讓頭像輪播再換一次（data-still）。
-          <View {...({ dataSet: many ? { still: "" } : {} } as object)} style={{ width: face, height: face }}>
+          // 輪到誰、下一個是誰才畫：下一張先載好，換的時候不會閃。好幾個人的，頭像輪播只在他沒輪到時換照片（data-turn）。
+          <View {...({ dataSet: many ? { turn: "" } : {} } as object)} style={{ width: face, height: face }}>
             {people.map((p, i) =>
               i === at || (many && i === (at + 1) % people.length) ? (
                 <View key={`${i}-${p.name}`} aria-hidden={i !== at} style={[{ position: "absolute", inset: 0, opacity: i === at ? 1 : 0 }, { transitionProperty: "opacity", transitionDuration: "250ms" } as object]}>

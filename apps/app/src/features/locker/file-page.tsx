@@ -8,24 +8,23 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { api, mutate, refresh, type RequestError, useApi } from "@kit/data";
-import { go, openOutside, useStay } from "@kit/layers";
+import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
-import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, IconButton, lazyPart, Lightbox, LoginPrompt, Press, Screen, SegmentTabs, shareIcon, SkeletonRows, Text } from "@kit/ui";
+import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, IconButton, lazyPart, LoginPrompt, Press, Screen, SegmentTabs, shareIcon, SkeletonRows, Text } from "@kit/ui";
 import type { LockerFilePage } from "@shared/locker.ts";
 import { count } from "@shared/text.ts";
 import { saveUrl } from "../files/save";
-import { viewFile } from "../files/view.ts";
-import { clock as playClock, player, playing } from "../play/player/store.ts";
+import { clock as playClock, playing } from "../play/player/store.ts";
 import { setLike, useLiked } from "../social/like.ts";
 import { Talk } from "../social/talk/talk.tsx";
 import { pagePath } from "./acts.ts";
 import { filePath, isMedia, lockerPath } from "./core.ts";
-import { canEmbed } from "./embed";
 import { useFileMenu } from "./file-menu.tsx";
-import { type FileTab, mainOf, tabsOf } from "./open.ts";
+import { type FileTab, tabsOf } from "./open.ts";
 import { OwnerCard } from "./owner-card.tsx";
 import { FileStage, placeOf } from "./stage.tsx";
+import { fileUrl, useFileOpen } from "./use-open.tsx";
 
 const Info = lazyPart(() => import("./info.tsx"), <SkeletonRows count={6} />);
 const SpeechPanel = lazyPart(() => import("../speech/panel.tsx"), <SkeletonRows count={4} />);
@@ -73,24 +72,11 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const q = useLocalSearchParams<{ go?: string; tab?: string; p?: string; focus?: string }>();
   const { file: f, who } = d;
   const path = pagePath(f.id);
-  const main = mainOf(d, canEmbed);
   const tabs = tabsOf(d);
   const [tab, setTab] = useStay<FileTab>("tab", one(q.tab) === "speech" ? "words" : "talk");
-  const [big, setBig] = useState(false);
-  const [embedded, setEmbedded] = useState(false);
   const up = d.mine ? "/me/space" : lockerPath(who);
 
-  const play = (sec?: number) => {
-    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, cues: d.captions ? `/locker/files/${encodeURIComponent(f.id)}/captions` : null, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
-  };
-  const open = () => {
-    if (main.why) return flashText(main.why);
-    if (main.key === "play") return play();
-    if (main.key === "embed") return (player.pause(), setEmbedded(true));
-    if (main.key === "image") return setBig(true);
-    if (main.key === "link") return openOutside(f.link!);
-    viewFile({ id: f.id, name: f.name, type: f.kind, size: f.bytes, ask: () => Promise.resolve(fileUrl(d, d.url!)), save: d.download ? () => Promise.resolve(fileUrl(d, d.download!)) : undefined });
-  };
+  const { main, embedded, open, play, big } = useFileOpen(d, () => menu.show(f));
   const menu = useFileMenu({ who, edit: d.edit, onOpen: open, onGone: () => go(up, "back") });
 
   // 每打開一次就算一次觀看。
@@ -148,7 +134,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   const more = (
     <>
       {menu.node}
-      {big && d.url ? <Lightbox items={[{ url: d.url, caption: f.name }]} onHold={() => menu.show(f)} onClose={() => setBig(false)} /> : null}
+      {big}
     </>
   );
   if (l.split) {
@@ -178,8 +164,6 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
     </Screen>
   );
 }
-const fileUrl = (d: LockerFilePage, url: string) => ({ url, name: d.file.name, type: d.mime, size: d.file.bytes });
-
 /** 左邊那一塊：告訴裡面的元件自己只有這麼寬。 */
 function Pane({ children }: { children: ReactNode }) {
   const [w, setW] = useState(0);

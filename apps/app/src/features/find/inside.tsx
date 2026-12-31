@@ -1,24 +1,27 @@
-/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課（點一位人物也一樣：他是誰、講過哪些）；左邊不動。中心只放課表和地址停車（杜杜龍 2026-12-30）。右上角的「全部」去它自己的整頁。返回鈕和手機的上一頁都回到剛剛那一格。 */
+/** 在原地打開的一格：封面長大變成上面的標題，下面列出裡面的每一堂課（點一位人物也一樣：他是誰、講過哪些）；左邊不動。中心只放課表和地址停車（杜杜龍 2026-12-30）；食譜、檔案直接把內容放在下面。右上角的「全部」去它自己的整頁。返回鈕和手機的上一頁都回到剛剛那一格。 */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { api, useApi, useMore, withQuery } from "@kit/data";
 import { Cover, TileLine, TitleBlock } from "@kit/content";
 import { mix, radius, shadow, useTheme } from "@kit/theme";
-import { Button, EmptyState, ErrorView, Icon, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows, Text } from "@kit/ui";
+import { Button, EmptyState, ErrorView, lazyPart, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows } from "@kit/ui";
 import { useSession } from "@kit/session";
-import { BELL, headFacts } from "@shared/title-block.ts";
+import { BELL } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import type { CenterPage } from "@shared/walk/center.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { Covers } from "../centers/covers.tsx";
 import { Schedule } from "../centers/schedule.tsx";
 import { AddButton } from "../lists/add.tsx";
-import { AllButton } from "./all-button.tsx";
+import { AllButton, BackButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
 import { focusBack, focusIn, growIn, shrinkOut } from "./grow";
 import type { Opened } from "./memory.ts";
-import { brandLines, type Shape } from "./menu-shape.ts";
+import type { Shape } from "./menu-shape.ts";
 import { AskStar, Jobs, StarFace } from "./star.tsx";
+
+const RecipeLook = lazyPart(() => import("../recipes/look.tsx"), <SkeletonRows count={4} />);
+const FileLook = lazyPart(() => import("../locker/look.tsx"), <SkeletonRows count={2} picture />);
 
 type Props = {
   at: Opened;
@@ -32,7 +35,7 @@ type Props = {
   onBack: () => void;
 };
 export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
-  const { c, fs, sp, sz, big } = useTheme();
+  const { c, fs, sp, sz } = useTheme();
   const { viewer } = useSession();
   const url = withQuery("/find/in", { kind: at.kind, id: at.id });
   const { data: d, fail, loading, reload } = useApi<FindInside>(url);
@@ -53,7 +56,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
     focusBack(box.current);
   }, [leaving]);
   useEffect(() => {
-    if (at.kind !== "album" && at.kind !== "person") void api("POST", "/view", { kind: at.kind, id: at.id }).catch(() => undefined);
+    if (!["album", "person", "recipe", "file"].includes(at.kind)) void api("POST", "/view", { kind: at.kind, id: at.id }).catch(() => undefined);
   }, [at.kind, at.id]);
   const face = d ?? tile;
   const title = face?.title ?? "";
@@ -62,12 +65,10 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
   const inner = shape.pane - pad * 2;
   // 平板、電腦：封面放左邊、字放右邊，下面的課才露得出來。人物是圓形的大頭照，每一種螢幕都放左邊。
   const person = at.kind === "person";
-  // 名稱下面那一排：他的小字（幾門課…）＋幾人訂閱；中心不寫數字（杜杜龍 2026-12-28）。
-  const facts = [...(d?.say ?? []), ...headFacts({ fans: d?.follow?.kind === "center" ? 0 : d?.follow?.n })].filter(Boolean);
+  // 名稱上面那一排只有它自己的小字；這裡每一種都不寫幾人訂閱（杜杜龍 2026-12-31）。
+  const facts = (d?.say ?? []).filter(Boolean);
   const wide = person || inner >= 460;
   const w = person ? Math.min(sz(150), 220, inner * 0.42) : wide ? Math.min(300, inner * 0.42) : inner;
-  // 安麗品牌：中文一行、英文一行。
-  const two = at.kind === "brand" || tile?.brand || d?.follow?.kind === "brand" ? brandLines(title) : null;
   // 右邊要留給訂閱的鈴鐺（資料還沒到之前先留著，名稱的字才不會跳）。
   const bell = !d || d.follow ? sz(BELL.box) + sp(8) : 0;
   const room = (wide ? inner - w - 16 : inner) - bell;
@@ -85,13 +86,8 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
       style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 }, leaving ? null : ({ backgroundColor: c.background, backgroundImage: `linear-gradient(${soft}, ${mix(c.background, ink, 0.04)} 420px)` } as object)]}
     >
       <Pane onRefresh={() => Promise.all([reload(), at.kind === "center" ? center.reload() : null])}>
-        <View style={[{ top: 0, zIndex: 2, backgroundColor: soft, height: shape.head, flexDirection: "row", alignItems: "center", paddingRight: 2 }, { position: "sticky" } as object, gone]}>
-          <Press label="返回" onPress={onBack} style={{ flexDirection: "row", alignItems: "center", minHeight: Math.min(sz(48), shape.head), paddingLeft: 6, paddingRight: 12 }}>
-            <Icon name="chevron-back" size={26} color={ink} />
-            <Text variant="headline" fixed={big} style={{ color: ink }}>
-              返回
-            </Text>
-          </Press>
+        <View style={[{ top: 0, zIndex: 2, backgroundColor: soft, height: shape.head, flexDirection: "row", alignItems: "center", paddingHorizontal: 2 }, { position: "sticky" } as object, gone]}>
+          <BackButton ink={ink} onPress={onBack} />
           <View style={{ flex: 1 }} />
           {face?.path ? <AllButton name={title} ink={ink} href={face.path} /> : null}
         </View>
@@ -111,7 +107,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0 }, gone]}>
               <TitleBlock
-                title={two ? two.join("\n") : title}
+                title={title}
                 href={face?.path || undefined}
                 room={room}
                 level={2}
@@ -138,6 +134,10 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
           <View {...come} style={gone}>
             {at.kind === "center" ? (
               center.data ? <Schedule tight d={{ ...center.data, edit: false }} url={home} /> : center.fail ? <ErrorView fail={center.fail} onRetry={center.reload} /> : <SkeletonRows count={4} />
+            ) : at.kind === "recipe" && d ? (
+              <RecipeLook id={at.id} />
+            ) : at.kind === "file" && d ? (
+              <FileLook id={at.id} />
             ) : loading ? (
               <SkeletonRows count={4} />
             ) : !d ? (
@@ -150,7 +150,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
                 gap={4}
                 rowHeight={84}
                 more={rest.more}
-                empty={<EmptyState title="這裡還沒有內容" />}
+                empty={at.kind === "course" ? <EmptyState title="還沒有教材" body="按右上角的箭頭，看完整的介紹。" /> : <EmptyState title="這裡還沒有內容" />}
                 render={(x) => <TileLine tile={x} kind={false} side={side} action={inner >= 380 && x.kind !== "file" && x.kind !== "photo" ? <AddButton what={{ kind: x.kind, id: x.id }} title={x.title} /> : undefined} />}
               />
             )}

@@ -32,8 +32,10 @@ type Props = {
   /** 能不能下載；不能就灰色，按了說原因。 */
   save: { why?: string; onPress: () => void } | null;
   onLevel: () => void;
+  /** 放在別的畫面裡（找課的原地預覽）：沒有返回，橫的 16:9。 */
+  within?: boolean;
 };
-export function FileStage({ d, main, up, embedded, onOpen, save, onLevel }: Props) {
+export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within }: Props) {
   const { c } = useTheme();
   const { file: f } = d;
   const safe = useSafeAreaInsets();
@@ -48,11 +50,11 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel }: Prop
     needNow("player");
     return () => spot.set((s) => (s === mine ? null : s));
   }, [media, f.id, up]);
-  const wide = split ? width * 0.62 : width;
-  const h = Math.round(split ? Math.min((wide * 9) / 16, see * 0.62) : see / 2);
+  const wide = split && !within ? width * 0.62 : width;
+  const h = within ? Math.round((width * 9) / 16) : Math.round(split ? Math.min((wide * 9) / 16, see * 0.62) : see / 2);
   const pic = f.kind === "image" ? (d.url ?? f.thumb) : f.thumb;
   return (
-    <View style={{ backgroundColor: "black", paddingTop: safe.top }}>
+    <View style={{ backgroundColor: "black", paddingTop: within ? 0 : safe.top }}>
       <View ref={box} collapsable={false} style={{ height: h, overflow: "hidden", backgroundColor: "black" }}>
         {embedded && d.embed ? (
           <Embed url={d.embed} title={f.name} />
@@ -75,10 +77,12 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel }: Prop
           </>
         )}
         <View style={[{ position: "absolute", top: 4, left: 4, right: 8, flexDirection: "row", alignItems: "center", gap: 6 }, through]}>
-          <Dark>
-            <IconButton icon="chevron-back" label="返回" color="white" onPress={() => pressBack(up)} />
-          </Dark>
-          {d.edit ? (
+          {within ? null : (
+            <Dark>
+              <IconButton icon="chevron-back" label="返回" color="white" onPress={() => pressBack(up)} />
+            </Dark>
+          )}
+          {d.edit && !within ? (
             <Press label={`誰看得到：${levelWord(f).title}，按了可以改`} onPress={onLevel} hitSlop={6}>
               <Dark style={{ flexDirection: "row", gap: 5, height: 34, paddingHorizontal: 12 }}>
                 <Icon name={levelIcon(f.level)} size={16} color="white" fixed />

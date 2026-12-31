@@ -7,7 +7,7 @@ import { type Ribbons, RIBBONS } from "../settings/ribbons.ts";
 import type { OpenKind } from "./opens.ts";
 import type { Tile } from "./tile.ts";
 
-export { OPENS, opens, type OpenKind } from "./opens.ts";
+export { isAlone, OPENS, opens, type OpenKind } from "./opens.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -29,9 +29,10 @@ export type BigTile = {
   views: number;
   followed: boolean;
 };
-/** 找課的一格封面：OPENS 的在原地打開，其他的按了直接過去（path）。 */
+/** 找課的一格封面：在原地打開（OPENS）；whole＝後台把這一區設成直接進整頁（path）。 */
 export type MenuTile = Pick<BigTile, "id" | "path" | "title" | "pic" | "logo" | "tint" | "on"> & {
-  kind: OpenKind | "course" | "lesson" | "recipe" | "file";
+  kind: OpenKind;
+  whole?: true;
   /** 名稱下面的一行小字：「3 門課」「12 張」。 */
   note: string;
   /** 打不開的原因（LINE頻道的檔案）：照樣列出來，加鎖。 */
@@ -51,9 +52,9 @@ export type StarSays = { badge: Badge | null; rank: string; jobs: string[]; firs
 export type StarAsk = { id: string; why: string };
 /** 找課的一區。count＝首頁捷徑上的數字，null＝沒有數字（找課自己不寫數量）；href＝標題右邊的「全部」打開的完整頁面（HEAD_PAGE）。 */
 export type FindHead = { key: HeadKey; title: string; count: number | null; href: string; tiles: MenuTile[] };
-/** GET /find/in?kind=&id=&after=：打開一格，裡面有什麼（課、教材、相簿、檔案）。按住先看一眼用的也是這一份的前三筆（多一種 course）。 */
+/** GET /find/in?kind=&id=&after=：打開一格，裡面有什麼（課、教材、相簿、檔案）。按住先看一眼用的也是這一份的前三筆。 */
 export type FindInside = {
-  kind: OpenKind | "course";
+  kind: OpenKind;
   id: string;
   title: string;
   /** 它自己的完整頁面。 */
@@ -63,7 +64,7 @@ export type FindInside = {
   tint: string;
   /** 人物才有。ask＝null：本人不讓人問，不放按鈕。 */
   who?: StarSays & { ask: StarAsk | null };
-  /** 名稱下面的小字，一件一個：「3 門課」「42 個教材」。 */
+  /** 名稱下面的小字：課程的日期、人物的中心、食譜的分類。訂閱、點閱、幾門課一律不寫（杜杜龍 2026-12-28、2026-12-31）。 */
   say: string[];
   /** 不能訂閱的是 null；kind、id＝送給 POST /follow 的（channel＝人）。 */
   follow: (Follow & { kind: "series" | "brand" | "center" | "channel" | "tag"; id: string }) | null;
@@ -189,12 +190,13 @@ export type FindPerson = {
 } & AskRank;
 
 /** 找課每一區的名稱和順序（誰看得到在「四種身分看得到什麼」）。albums＝相簿要不要放進找課：平常關著，看使用率再決定（杜杜龍 2026-12-27）。 */
-export type HeadsSetting = { list: { key: HeadKey; title: string }[]; albums: boolean };
+/** whole＝按這一區的封面直接進整頁；沒有就是在原地打開（杜杜龍 2026-12-31：每一區都可以自己選）。 */
+export type HeadsSetting = { list: { key: HeadKey; title: string; whole?: true }[]; albums: boolean };
 export function cleanHeads(v: unknown): HeadsSetting {
   const s = v as Partial<HeadsSetting> | null | undefined;
   const list = (Array.isArray(s?.list) ? s.list : []).filter((x) => x && HEADS.includes(x.key));
   // 沒有「寰宇明星」的是 2026-12-27 改版以前存的：名稱和順序整份換成新的，不用到後台一格一格改。
   const had = list.some((x) => x.key === "people") ? list : [];
-  const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key] }));
+  const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key], ...(x.whole === true ? { whole: true as const } : {}) }));
   return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))], albums: s?.albums === true };
 }

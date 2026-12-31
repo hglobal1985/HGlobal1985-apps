@@ -254,7 +254,8 @@ test("主選單的聊天：只有自己問過的「AI 某某」，別人的問�
   await talk(w, "l-n1", 31);
   await w.renew();
   await w.as("partner2").post("/ask/person/p1", { question: "新人第一步該做什麼？" });
-  const ai = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat")).body.top!.ai;
+  const ai = async (who: "partner2" | "newbie") => (await w.as(who).get<ChatHome>("/chat?tab=ai")).body.bots!.people.filter((x) => x.at);
+  assert.ok(!("ai" in (await w.as("partner2").get<ChatHome>("/chat")).body.top!), "「全部」不列 AI 分身");
   assert.deepEqual((await ai("partner2")).map((x) => [x.id, x.text.slice(0, 5), !!x.face.name]), [["p1", "先列名單，", true]]);
   assert.deepEqual(await ai("newbie"), []);
   // 「AI」那一類：每一位可以問的人（三位 AI助理只在「全部」）；沒問過的也列（at 是空的），打不開他的分享的人看不到。
@@ -295,7 +296,7 @@ test("問 AI 只收獎銜夠的上台者：不到的名單不列、不能問、�
   await w.renew();
   await w.as("partner2").post("/ask/person/p1", { question: "新人第一步該做什麼？" });
   const seen = async () => {
-    const chat = (await w.as("partner2").get<ChatHome>("/chat")).body.top!.ai;
+    const chat = (await w.as("partner2").get<ChatHome>("/chat?tab=ai")).body.bots!.people.filter((x) => x.at);
     const bots = (await w.as("partner2").get<ChatHome>("/chat?tab=ai")).body.bots!.people;
     const star = (await w.as("partner2").get<{ items: FindPerson[] }>("/find/people")).body.items.find((x) => x.id === "p1");
     const zone = (await w.as("partner2").get<FindPage>("/find")).body.heads.find((h) => h.key === "people")!.tiles.some((t) => t.id === "p1");
