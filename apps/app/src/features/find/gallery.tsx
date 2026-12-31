@@ -169,7 +169,9 @@ function Row({ x, ratio }: { x: GalleryItem; ratio: number }) {
   const w = sz(ratio > 1.2 ? 64 : 52);
   return (
     <Press squeeze="row" href={x.path} label={x.title} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sp(70), padding: sp(6), borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
-      <Face x={{ ...x, gate: undefined }} w={w} ratio={ratio} radius={9} />
+      <View style={{ width: w }}>
+        <Face x={{ ...x, gate: undefined }} w={w} ratio={ratio} radius={9} />
+      </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text bold variant="callout" lines={2}>
           {x.title}
