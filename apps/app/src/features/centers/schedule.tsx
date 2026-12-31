@@ -63,13 +63,15 @@ export function Schedule({ d, url, tight, adding = false, onAdded = () => undefi
             <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
               <Arrow icon="chevron-back" label="比較新的月份" off={at === 0} onPress={() => move(-1)} />
               {/* 一定一行：放不下就把字縮小，不可以把「課表」擠到下一行（杜杜龍 2026-12-30）。 */}
-              <Press label={`${monthText(shown.ym)}課表，回到最新的`} onPress={() => setYm(null)} onLayout={(e) => setBar(e.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", minHeight: sz(44), justifyContent: "center", gap: sp(6) }}>
+              <Press label={`${monthText(shown.ym)}課表，回到最新的`} onPress={() => setYm(null)} onLayout={(e) => setBar(e.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 0, minHeight: sz(44), alignItems: "center", justifyContent: "center" }}>
+                <View style={{ flexDirection: "row", alignItems: "baseline", gap: sp(6) }}>
                 <Text variant="headline" lines={1} style={{ fontSize: big, lineHeight: big * 1.4 }}>
                   {month}
                 </Text>
                 <Text variant="caption" tone="muted" lines={1} style={{ fontSize: big * 0.72, lineHeight: big * 1.4 }}>
                   {year}
                 </Text>
+                </View>
               </Press>
               <Arrow icon="chevron-forward" label="比較舊的月份" off={at === list.length - 1} onPress={() => move(1)} />
             </View>
