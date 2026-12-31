@@ -108,6 +108,20 @@ export async function dropFiles(b: Base, keys: (string | null | undefined)[], re
 }
 /** 一樣的東西，圖片用這兩個名字也可以（中心、相簿那幾區在用）。 */
 export { dropFiles as dropImages, keepFiles as keepImages };
+/** 換一個地方放（公開、不公開之間）：先抄一份過去；舊的等資料改好了再叫 eraseOld。 */
+export async function copyTo(b: Base, key: string, to: string): Promise<string> {
+  const from = (await b.env.MEDIA.get(key)) ?? fail(404, "no_file", "這張照片的檔案不見了，請拿掉再重新上傳");
+  await b.env.MEDIA.put(to, await from.arrayBuffer(), { httpMetadata: { contentType: from.httpMetadata?.contentType ?? "image/jpeg" } });
+  return to;
+}
+/** 收起來的照片，原來的網址要馬上打不開：不進回收桶，沒有別的地方在用就直接刪（連縮圖）。 */
+export async function eraseOld(b: Base, keys: (string | null)[]): Promise<void> {
+  const list = [...new Set(keys)].filter((k): k is string => !!k);
+  const used = await usedKeys(b, list);
+  const gone = list.filter((k) => !used.has(k));
+  for (const k of gone) await eraseFile(b, k);
+  if (gone.length) await write(b.db, forgetFiles(b, gone));
+}
 /** 真的刪掉一個檔案；圖片連它的縮圖一起。 */
 export async function eraseFile(b: Base, key: string): Promise<void> {
   const small = isPublic(key) ? (await b.env.MEDIA.list({ prefix: thumbsOf(key), limit: 100 })).objects.map((o) => o.key) : [];

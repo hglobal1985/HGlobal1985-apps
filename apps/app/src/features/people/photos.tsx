@@ -1,5 +1,5 @@
 /**
- * 一個人的人物照：可以放很多張，全站的頭像每秒輪流換。三張一列，每張下面兩顆小按鈕（裁切、移除）。
+ * 一個人的人物照：可以放很多張，全站的頭像每秒輪流換。三張一列，每張下面兩顆小按鈕（裁切、移除），再下面切換公開、不公開（不公開的前台全部不出現，杜杜龍 2026-12-31）。
  * 換大頭照的面板、後台「上台的人」、編輯聲音教材、個人頁都放這一份，換大頭照也是放進這裡（杜杜龍 2026-12-31）：看到的和清單永遠一樣、整張原圖都留著。
  * person＝人物編號，或 "me"（沒有上過台就什麼都不顯示）。
  */
@@ -8,7 +8,7 @@ import { Image, View } from "react-native";
 import { api, errorText, refresh, upload, useApi } from "@kit/data";
 import { reloadSession, useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, type CropBox, CropSheet, ErrorLine, flashFail, flashText, IconButton, Img, lazyPart, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { Button, type CropBox, CropSheet, ErrorLine, flashFail, flashText, Icon, IconButton, Img, lazyPart, Loading, pickImages, Press, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { CoverItem } from "@shared/covers.ts";
 import { boxOf, PERSON_PHOTO_MAX, type PersonPhoto, type PersonPhotos as Photos, type PhotoSave } from "@shared/people.ts";
 import { CoverFrom } from "../studio/cover-from.tsx";
@@ -27,6 +27,8 @@ export default function PersonPhotos({ person, camera, onDropOwn }: Props) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [all, setAll] = useState(0);
   const [busy, setBusy] = useState(0);
+  /** 正在換公開、不公開的那幾張（檔案要搬一下，別連按）。 */
+  const [moving, setMoving] = useState<string[]>([]);
   const [big, setBig] = useState<number | null>(null);
   if (!data) return fail ? <ErrorLine message={errorText(fail)} onRetry={reload} /> : null;
   const who = data.person;
@@ -78,6 +80,18 @@ export default function PersonPhotos({ person, camera, onDropOwn }: Props) {
     // 舊網站記的是「原圖的第幾點」，要先知道原圖多大才換算得出來。
     Image.getSize(uri, (w, h) => setJobs([{ id: x.id, uri, start: x.whole ? boxOf(x.crop, w, h) : null }]), () => flashText("這張照片打不開，請拿掉再重新上傳", "bad"));
   };
+  const hide = async (x: PersonPhoto) => {
+    setMoving((s) => [...s, x.id]);
+    try {
+      await api("PUT", `${path}/${x.id}`, { hidden: !x.hidden });
+      await again();
+      flashText(x.hidden ? "已公開，前台看得到這一張" : "已設為不公開，只有管理照片的人看得到");
+    } catch (e) {
+      flashFail(e);
+    } finally {
+      setMoving((s) => s.filter((id) => id !== x.id));
+    }
+  };
   const drop = async (x: PersonPhoto) => {
     try {
       const { undo } = await api<{ undo: UndoInfo }>("DELETE", `${path}/${x.id}`);
@@ -101,13 +115,19 @@ export default function PersonPhotos({ person, camera, onDropOwn }: Props) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp(8) }}>
           {list.map((x, i) => (
             <View key={x.id} style={{ width: "33.33%", alignItems: "center" }}>
-              <Press label={`第 ${i + 1} 張，放大看`} onPress={() => setBig(i)} style={{ width: "86%" }}>
+              <Press label={`第 ${i + 1} 張${x.hidden ? "（不公開）" : ""}，放大看`} onPress={() => setBig(i)} style={{ width: "86%", opacity: x.hidden ? 0.45 : 1 }}>
                 <Img src={x.url} w={110} ratio={1} radius={999} alt="" />
               </Press>
               <View style={{ flexDirection: "row" }}>
                 <IconButton icon="ph-crop-bold" size={20} label={`裁切第 ${i + 1} 張`} onPress={() => crop(x)} />
                 <IconButton icon="trash-outline" size={20} label={`移除第 ${i + 1} 張`} onPress={() => void drop(x)} />
               </View>
+              <Press role="switch" aria-checked={!x.hidden} label={`公開第 ${i + 1} 張`} disabled={moving.includes(x.id)} onPress={() => void hide(x)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: sp(4), paddingHorizontal: sp(8) }}>
+                <Icon name={x.hidden ? "eye-off-outline" : "eye-outline"} size={18} color={x.hidden ? c.textMuted : c.accentText} />
+                <Text variant="caption" bold style={{ color: x.hidden ? c.textMuted : c.accentText }}>
+                  {x.hidden ? "不公開" : "公開"}
+                </Text>
+              </Press>
             </View>
           ))}
           {more.map((x, i) => (

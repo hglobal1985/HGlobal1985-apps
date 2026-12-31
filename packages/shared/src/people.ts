@@ -35,7 +35,7 @@ export type PersonPage = {
 // ───────────── 人物照 ─────────────
 /** 上次在整張照片上框了哪一塊。舊網站存的是原圖的幾點到幾點（有 h），現在存的是 0～1。 */
 export type PhotoCrop = { x: number; y: number; w: number; h?: number };
-export type PersonPhoto = { id: string; url: string; /** 上傳時的整張，重新裁切用；沒有留是 null。 */ whole: string | null; crop: PhotoCrop | null };
+export type PersonPhoto = { id: string; url: string; /** 上傳時的整張，重新裁切用；沒有留是 null。 */ whole: string | null; crop: PhotoCrop | null; /** 不公開：前台全部不出現、不能下載，只有管理照片的人看得到。 */ hidden?: true };
 export type PersonPhotos = { /** 沒有上過台是 null。 */ person: { id: string; name: string } | null; items: PersonPhoto[]; /** 前台也在輪播、但不是從這裡放的：他自己換的大頭照、聲音教材的封面。列出來才和看到的一樣；沒有就不給。 */ more?: { url: string; from: "own" | "lesson" }[] };
 /** 存一張：id＝改哪一張（不給就是新增）；cover、whole 是 POST /images/… 回的鑰匙。 */
 export type PhotoSave = { id?: string; cover: string; whole?: string | null; crop: PhotoCrop | null };
