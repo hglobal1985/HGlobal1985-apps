@@ -18,7 +18,7 @@ const NONE: Faces = { list: [], plain: new Set(), member: new Map(), person: new
 const made = new WeakMap<Kept, Faces>();
 
 const SQL = `SELECT x.person_id AS p, p.member_id AS m, x.key, x.ver FROM (
-    SELECT person_id, cover_key AS key, art_ver AS ver, 0 AS part, updated_at AS at FROM person_photos
+    SELECT person_id, cover_key AS key, art_ver AS ver, 0 AS part, updated_at AS at FROM person_photos WHERE hidden = 0
     UNION ALL
     SELECT s.person_id, l.cover_key, l.art_ver, 1, l.created_at FROM lessons l JOIN media d ON d.id = l.media_id AND d.type = 'audio' JOIN courses c ON c.id = l.course_id AND c.status = 'published' JOIN lesson_people s ON s.lesson_id = l.id AND s.pos = 0
       WHERE l.cover_key IS NOT NULL

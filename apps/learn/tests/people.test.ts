@@ -282,3 +282,51 @@ test("Google 自動產生的「底色加名字」不算大頭照：看過以後�
   Object.assign(card, { own: true });
   assert.equal((await w.as("newbie").get<PersonPage>("/people/p1")).body.who.avatar, at, "自己上傳的照樣用");
 });
+test("人物照單張不公開：前台全部不出現、舊網址打不開；管理照片的人看得到、可以再打開", async () => {
+  const w = await world();
+  const [me, boss, guest] = [w.as("partner"), w.as("super"), w.as("guest")];
+  await file(w, "lesson/p1/a.jpg", "lesson/p1/a-all.jpg", "lesson/p1/b.jpg", "lesson/p1/c.jpg");
+  const a = (await me.put("/people/me/photos", { cover: "lesson/p1/a.jpg", whole: "lesson/p1/a-all.jpg", crop: { x: 0, y: 0, w: 1 } })).body.photo.id as string;
+  await me.put("/people/me/photos", { cover: "lesson/p1/b.jpg", crop: null });
+  const at = `/people/p1/photos/${a}`;
+  // 別人的畫面最多慢一次：先回手上那一份、背景換新的。
+  const seen = async () => {
+    w.env.MEMORY!.versionsAt = 0;
+    await guest.get("/people/p1");
+    await w.drain();
+    return (await guest.get<PersonPage>("/people/p1")).body;
+  };
+  assert.equal((await seen()).faces.length, 2);
+  assert.deepEqual([(await w.as("newbie").put(at, { hidden: true })).status, (await guest.put(at, { hidden: true })).status, (await me.put(at, {})).status], [403, 401, 400]);
+
+  const hid = await boss.put(at, { hidden: true });
+  assert.equal(hid.status, 200, JSON.stringify(hid.body));
+  await w.drain();
+  const page = await seen();
+  assert.deepEqual([page.faces.map((x) => x.big), page.who.avatar], [[url("lesson/p1/b.jpg")], url("lesson/p1/b.jpg")]);
+  assert.deepEqual((await guest.get("/faces")).body.list, [], "只剩一張，不用輪流換");
+  assert.ok(!JSON.stringify((await boss.get("/admin/covers?kind=person")).body).includes("hide/"));
+  assert.deepEqual(await Promise.all(["lesson/p1/a.jpg", "lesson/p1/a-all.jpg"].map((k) => w.env.MEDIA.head(k))), [null, null], "舊網址要馬上失效");
+  // 管理的人：清單還在，圖從有檢查身分的網址拿
+  const list = async () => (await me.get<PersonPhotos>("/people/me/photos")).body.items;
+  const [x] = await list();
+  assert.deepEqual([x!.id, x!.hidden, (await list()).length], [a, true, 2]);
+  const pic = x!.url.replace("/api/v3", "");
+  const got = async (who: string, p: string) => (await w.as(who).raw(`/api/v3${p}`)).status;
+  assert.deepEqual([await got("partner", pic), await got("super", x!.whole!.replace("/api/v3", "")), await got("newbie", pic), await got("guest", pic)], [200, 200, 403, 401]);
+  const key = w.all(`SELECT cover_key FROM person_photos WHERE id = '${a}'`)[0]!.cover_key as string;
+  assert.equal((await guest.raw(`/api/v2/media/pub?k=${encodeURIComponent(key)}`)).status, 404);
+  // 重新裁切還是不公開，剛傳的那一份也不留在公開的地方；拿掉、復原都一樣
+  assert.equal((await me.put("/people/me/photos", { id: a, cover: "lesson/p1/c.jpg", crop: { x: 0.1, y: 0.1, w: 0.5 } })).body.photo.hidden, true);
+  await w.drain();
+  assert.equal(await w.env.MEDIA.head("lesson/p1/c.jpg"), null);
+  const gone = await me.del(at);
+  await undo(w, gone.body.undo.id, "partner");
+  assert.deepEqual([(await list()).find((p) => p.id === a)?.hidden, (await seen()).faces.length], [true, 1]);
+  // 再打開：前台又看得到，整張也在
+  const open = await me.put(at, { hidden: false });
+  assert.deepEqual([open.body.photo.hidden, open.body.photo.url.startsWith("/api/v2/media/pub")], [undefined, true]);
+  await w.drain();
+  assert.equal((await seen()).faces.length, 2);
+  assert.equal((await guest.raw((await seen()).faces.find((f) => f.big !== f.url)!.big)).status, 200);
+});

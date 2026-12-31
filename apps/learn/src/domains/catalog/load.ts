@@ -21,7 +21,7 @@ const READ: Record<string, string> = {
   drive: "SELECT id, bytes FROM drive_files WHERE bytes > 0",
   people: "SELECT id, name, code, member_id, rank, title, ask_off FROM people",
   names: "SELECT key, person_id FROM person_names",
-  photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos ORDER BY person_id, updated_at",
+  photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos WHERE hidden = 0 ORDER BY person_id, updated_at",
   speakers: "SELECT lesson_id, person_id, role, rank, title, face FROM lesson_people ORDER BY lesson_id, pos",
   // 併過的詞換成主要的寫法，不要的不拿；同一支影片放在好幾門課共用（照播放編號）。
   words: "SELECT p.play_id, group_concat(COALESCE(w.into_word, p.word), '|') AS words FROM (SELECT play_id, word, src, pos FROM play_words ORDER BY play_id, src DESC, pos) p LEFT JOIN words w ON w.word = p.word LEFT JOIN words m ON m.word = w.into_word WHERE COALESCE(m.state, w.state, 'new') <> 'off' GROUP BY p.play_id",

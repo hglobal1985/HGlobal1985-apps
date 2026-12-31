@@ -5,7 +5,7 @@ import { del, get, post, put } from "../../kernel/router.ts";
 import { speakerEdit, speakerLink, speakerList, speakerMerge, speakerSkip, undoEdit, undoLink, undoMerge } from "./admin.ts";
 import { faceGroups } from "./faces.ts";
 import { personCard, personPage } from "./page.ts";
-import { photoDrop, photoList, photoSave, undoPhoto } from "./photos.ts";
+import { photoDrop, photoHide, photoList, photoPic, photoSave, undoPhoto } from "./photos.ts";
 import { checkAvatars } from "./plain.ts";
 import { tables } from "./tables.ts";
 import { speakerTodo } from "./todo.ts";
@@ -21,6 +21,9 @@ export const people: Domain = {
     get("/people/:id", "guest", personPage),
     get("/people/:id/photos", "member", photoList),
     put("/people/:id/photos", "member", photoSave),
+    put("/people/:id/photos/:photo", "member", photoHide),
+    /** 不公開的那一張：只有管理照片的人拿得到。?whole=1＝整張。 */
+    get("/people/:id/photos/:photo/pic", "member", photoPic),
     del("/people/:id/photos/:photo", "member", photoDrop),
     get("/admin/speakers", "page:speakers", speakerList),
     put("/admin/speakers/:id", "page:speakers", speakerEdit),

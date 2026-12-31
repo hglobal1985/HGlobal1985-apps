@@ -159,6 +159,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
     { to: "/people/p2/photos", body: { id: x.face, cover: "lesson/p1/b.jpg", crop: null }, can: "nobody" }, // 別人的照片編號
     { to: "/people/me/photos", body: { id: x.face, cover: "lesson/p1/b.jpg", crop: null }, can: "owner" },
   ],
+  "PUT /people/:id/photos/:photo": [{ to: `/people/p1/photos/${x.face}`, body: { hidden: true }, can: `${EDITORS} owner` }, { to: `/people/p2/photos/${x.face}`, body: { hidden: true }, can: "nobody" }, { to: `/people/me/photos/${x.face}`, body: { hidden: true }, can: "owner" }],
   "DELETE /people/:id/photos/:photo": [{ to: `/people/p1/photos/${x.face}`, can: `${EDITORS} owner` }, { to: `/people/p2/photos/${x.face}`, can: "nobody" }, { to: `/people/me/photos/${x.face}`, can: "owner" }],
   // ── 聊天：只有聊天室裡的人；群發只有有職務的人 ──
   "POST /chat/meet": { to: "/chat/meet", body: { code: "TW1000007" }, can: "other helper editor desk chief hq boss" },

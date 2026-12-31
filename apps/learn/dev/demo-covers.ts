@@ -39,6 +39,7 @@ export async function seedCovers(env: Env): Promise<void> {
   await run("UPDATE courses SET edm_key = ?, cover_key = ? WHERE id = 'c-free'", await put("edm/c-free/demo1.png", pic(600, 900, GREEN!, GOLD!)), await put("cover/c-free/demo1.png", pic(640, 360, GREEN!, GOLD!)));
   await run("UPDATE lessons SET cover_key = ? WHERE id = 'l-n4'", await put("lesson/c-night/demo2.png", pic(640, 360, SEA!, GREEN!)));
   await run("INSERT INTO person_photos (id, person_id, cover_key, orig_key, updated_at) VALUES ('demo-face', 'p3', ?, ?, ?)", await put("lesson/p3/demo3.png", pic(400, 400, WINE!, SAND!)), await put("lesson/p3/demo4.png", pic(600, 800, WINE!, SAND!)), ago(3));
+  await run("INSERT INTO person_photos (id, person_id, cover_key, updated_at, hidden) VALUES ('demo-shy', 'p3', ?, ?, 1)", await put("hide/p3/demo5.png", pic(400, 400, SEA!, GOLD!)), ago(2));
   const loose: [string, string, number, Uint8Array?][] = [
     ["cover/c-old/demo5.png", "pic", 12, pic(640, 360, WINE!, GOLD!)], ["edm/c-old/demo6.png", "pic", 20, pic(500, 700, SEA!, GOLD!)], ["album/demo/demo7.png", "pic", 41, pic(480, 480, SAND!, GREEN!)],
     ["file/c-old/demo8.pdf", "file", 33], ["audio/c-old/demo9.mp3", "file", 60],
