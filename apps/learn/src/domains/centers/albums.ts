@@ -38,13 +38,13 @@ async function save(c: Ctx, unit: string, what: string, label: string, was: Part
   return back.undo;
 }
 const same = (list: readonly CenterAlbum[], use: Use, title: string, not = ""): boolean => list.some((a) => a.id !== not && (a.use ?? "cover") === use && a.title === title);
-const useOf = (v: unknown): Use => (v === "edm" ? "edm" : "cover");
+const sideOf = (v: unknown): Use => (v === "edm" ? "edm" : "cover");
 
 /** { title, scope?, use?, ids? }＝開一本；use＝edm 是活動海報那一邊的；ids＝選好的這幾張直接放進去。 */
 export async function addAlbum(c: Ctx): Promise<{ album: CenterAlbum; undo: UndoInfo }> {
   const u = await mustEdit(c);
   const b = await c.body<{ title?: unknown; scope?: unknown; use?: unknown; ids?: unknown }>();
-  const use = useOf(b.use);
+  const use = sideOf(b.use);
   const title = titleOf(b.title, CENTER_ALBUM_NAME) || fail(400, "no_name", "請填相簿的名稱");
   const had = (await bookOf(c)).albums[u.id] ?? [];
   if (had.length >= CENTER_ALBUMS_MAX) return fail(400, "too_many", `一個中心最多 ${CENTER_ALBUMS_MAX} 本相簿`);
@@ -101,7 +101,7 @@ export async function orderPlace(c: Ctx): Promise<{ undo: UndoInfo }> {
   const u = await mustEdit(c);
   const b = await c.body<{ ids?: unknown; use?: unknown; album?: unknown }>();
   if (!Array.isArray(b.ids)) return fail(400, "bad_ids", "少了順序");
-  const use = useOf(b.use);
+  const use = sideOf(b.use);
   const album = b.album ? (await albumRow(c, u.id, String(b.album))).id : null;
   const was = await rows<Was["photos"][number]>(c.db, `SELECT ${WAS} FROM photos WHERE kind = 'center' AND target_id = ? AND use = ? AND album_id IS ?`, u.id, use, album);
   const here = new Set(was.map((x) => x.id));

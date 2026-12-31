@@ -111,6 +111,9 @@ export const SHOTS: Record<string, Shot[]> = {
   "/admin/words": bare, "/admin/words/lessons": bare, "/admin/words/lessons/:id": each((k) => [`/admin/words/lessons/m-${k}-v`], true),
 };
 SHOTS["/photos/:id"] = each((k) => [`/photos/ph-${k}`, `/photos/c-x-${k}-edm`], true);
+// 中心設了「限會員」的那一張：圖和短片都要先看身分。
+SHOTS["/photos/:id/pic"] = whole("/photos/ph-shut/pic");
+SHOTS["/photos/:id/clip"] = whole("/photos/ph-shut/clip");
 
 /** 不是「讀」的網址，但會把內容回給他的動作（打開附件、問 AI、貼網址、放進清單…）：一樣要過「誰看得到」。{who}＝他自己的編號；typed＝影片編號是他自己貼的，不算漏。 */
 export type Act = { s: Shot; body: Record<string, unknown>; put?: true; typed?: true };

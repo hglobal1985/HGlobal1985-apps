@@ -145,6 +145,8 @@ test("動態牆：公開的才進來、看過的排後面、往下滑不重複�
 
 test("LINE頻道：每個人看到的清單一樣，打不開的寫原因、不給圖和網址；私密、只給連結、只給指定的人的不列", async () => {
   const w = await start();
+  // 找課平常不放這一區，後台打開才有。
+  await w.as("super").put("/admin/settings/heads", { change: { cloud: true } });
   await w.add("partner", "公開.pdf");
   await w.add("partner", "團隊.pdf", { level: "team" });
   await w.add("founder", "白金.pdf");

@@ -66,7 +66,8 @@ test("課程頁：課名、教材、網址指定的那一筆；整頁的資料�
   if (!split) for (const l of page.lessons.slice(0, 5)) assert.ok(words(x).includes(l.title), l.title);
   assert.equal(x.split('class="rw').length - 1, split ? 0 : Math.min(12, page.lessons.length));
   const nth = (h: string) => /<a class="rw on"[^>]*href="([^"]*)"/.exec(h)?.[1];
-  const last = page.lessons.filter((l) => l.no).at(-1)!;
+  // 只有文件的不在「列表」裡（杜杜龍 2026-12-31），在「附件」。
+  const last = page.lessons.filter((l) => l.no && l.media).at(-1)!;
   assert.equal(nth(real(await open(w, `/night/2026?${last.no}`, "partner"))), `/night/2026?${last.no}`);
 });
 test("還不能看的課：訪客請他登入；會員中心忙的時候不可以叫他登入", async () => {

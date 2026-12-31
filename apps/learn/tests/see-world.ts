@@ -185,6 +185,8 @@ export async function seeWorld(more: WorldOptions = {}) {
     put("file_trash", { key, bytes: 3, reason: who === "own" ? "own" : "unused", by_id: HOLDER, at: AT, purge_at: "2099-01-01T00:00:00.000Z" });
     await w.env.MEDIA.put(key, "abc");
   }
+  put("photos", { id: "ph-shut", kind: "center", target_id: "u3", use: "cover", pos: 0, file_key: "center/u3/shut.jpg", video_key: "album/u3/shut.mp4", seconds: 3, width: 10, height: 10, bytes: 1, info_json: "{}", by_id: "super", created_at: AT, scope: "members" });
+  for (const key of ["center/u3/shut.jpg", "album/u3/shut.mp4"]) await w.env.MEDIA.put(key, "abc");
   for (const key of ["clip/see/a.mp4", "old-site/1.jpg", "yt-audio/see.m4a", `file/see/${secret("pay")}.pdf`, `audio/see/${secret("pay")}.mp3`, `locker/${HOLDER}/lk1.pdf`]) await w.env.MEDIA.put(key, "abc");
   w.env.CHAT.raw.prepare("INSERT INTO chat_broadcasts (id, by_sub, sender, parts_json, filter_json, everyone, state, total, created_at, send_at) VALUES (1, 'super', 'super', '[]', '{}', 0, 'live', 0, ?, ?)").run(AT, AT);
 
