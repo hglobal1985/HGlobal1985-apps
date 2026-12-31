@@ -64,7 +64,9 @@ async function itemsOf(c: Ctx): Promise<Item[]> {
   return [...out.values()];
 }
 /** 這一段多長：伺服器知道的為準；還不知道長度的影片先用前台量到的。 */
-const longOf = (l: Lesson, sent: WatchSend): number => secondsOf(l) || (num(sent.long, 0, LONGEST) >= 5 ? num(sent.long, 0, LONGEST) : 0);
+const longOf = (l: Lesson, sent: WatchSend): number => exactOf(l) || (num(sent.long, 0, LONGEST) >= 5 ? num(sent.long, 0, LONGEST) : secondsOf(l));
+/** 真的量過的長度；只有人填的「幾分鐘」不夠準，不拿來對應完整版和分段（0＝還不知道，先不算）。 */
+const exactOf = (l: Lesson): number => Math.max(0, (l.end ?? l.media?.seconds ?? 0) - (l.start ?? 0));
 
 function next(c: Ctx, x: Item, had: Had | undefined, donePct: number): Next {
   const long = longOf(x.l, x.sent);
@@ -87,7 +89,7 @@ function withTwins(cat: Catalog, sent: readonly Next[], old: ReadonlyMap<string,
     for (const t of twinsOf(cat, x.l)) {
       const at = out.get(t.l.play);
       const had = old.get(t.l.play);
-      const long = at?.long ?? secondsOf(t.l);
+      const long = at?.long ?? exactOf(t.l);
       const before = at?.cells ?? had?.cells ?? "";
       const cells = addCells(before, shareCells({ start: x.l.start ?? 0, long: x.long, cells: x.cells }, { start: t.l.start ?? 0, long }));
       if (countCells(cells) === countCells(before)) continue;
