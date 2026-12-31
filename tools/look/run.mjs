@@ -82,7 +82,7 @@ async function look(full, i) {
       await wait(800);
       continue;
     }
-    const all = [page.getByRole("tab", { name: t, exact: true }), page.getByRole("button", { name: t, exact: true }), page.getByText(t, { exact: true }), page.getByLabel(t), page.getByText(t)];
+    const all = [page.getByRole("tab", { name: t, exact: true }), page.getByRole("button", { name: t, exact: true, disabled: false }), page.getByText(t, { exact: true }), page.getByLabel(t), page.getByText(t)];
     let hit = null;
     for (const l of all) if ((hit = l.locator("visible=true").first()) && (await hit.count())) break;
     await hit.click({ timeout: 4000 }).catch((e) => {
