@@ -13,7 +13,7 @@ on:
         description: 只看這幾頁的畫面（空白＝總檢查），例如 /home /studio/c-night?lesson=l-n1>>人
         default: ""
       size:
-        description: phone、pad、desk
+        description: phone、pad、desk、app（電腦上的窄視窗）
         default: phone
   pull_request:
     paths: ["**/package.json", "package-lock.json", ".github/workflows/**"]
