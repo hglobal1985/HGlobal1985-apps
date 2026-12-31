@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { centerTitle, codeOpen, followsSeries, lessonTitle, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
+import { centerTitle, codeOpen, type DownloadWho, followsSeries, lessonTitle, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -17,7 +17,7 @@ const READ: Record<string, string> = {
   lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
-  attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at FROM attachments ORDER BY lesson_id, main DESC, pos",
+  attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at, look_who, save_who FROM attachments ORDER BY lesson_id, main DESC, pos",
   drive: "SELECT id, bytes FROM drive_files WHERE bytes > 0",
   people: "SELECT id, name, code, member_id, rank, title, ask_off FROM people",
   names: "SELECT key, person_id FROM person_names",
@@ -47,6 +47,7 @@ const S = (v: unknown): string => (v == null ? "" : String(v));
 const N = (v: unknown): number => Number(v ?? 0);
 const orNull = (v: unknown): string | null => (v == null || v === "" ? null : String(v));
 const numOrNull = (v: unknown): number | null => (v == null ? null : Number(v));
+const whoIs = (v: unknown): DownloadWho => (isDownloadWho(v) ? v : "");
 const yes = (v: unknown): boolean => v === 1;
 const art = (r: Raw[string][number]) => ({ edm: orNull(r.edm_key), cover: orNull(r.cover_key), rect: parse<Rect | null>(r.cover_rect_json, null), viewY: N(r.edm_view_y), ver: N(r.art_ver) });
 /** 網址比對不分大小寫。 */
@@ -99,7 +100,7 @@ export function build(raw: Raw): Catalog {
     const kind = S(r.kind) as Course["kind"];
     const hostSlug = hosts[0]?.unit && r.url_name ? slugOf.get(`center:${hosts[0].unit}`) : undefined;
     const follows = followsSeries(yes(r.inherit), s);
-    const own = { scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), download: isDownloadWho(r.download_who) ? r.download_who : ("" as const), downloadEnrolled: yes(r.download_enrolled), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), showDates: yes(r.show_dates) };
+    const own = { scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), look: whoIs(r.look_who), download: whoIs(r.download_who), downloadEnrolled: yes(r.download_enrolled), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), showDates: yes(r.show_dates) };
     const at = withRules(own, follows ? s?.rules : null);
     const c: Course = {
       ...at, id, no: N(r.no), kind, head: S(r.head) as Course["head"], status: S(r.status) as Course["status"], title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), series: s, seriesHidden: yes(r.series_hidden), follows, inDepot: yes(r.in_depot), listType: S(r.list_type), pos: N(r.pos),
@@ -153,13 +154,13 @@ export function build(raw: Raw): Catalog {
     const id = S(r.id);
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
-      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: lessonTitle({ title: S(r.title), fullMark: yes(r.full_mark) }), counts: true, made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
-      isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
+      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), counts: true, made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
+      isFull: yes(r.is_full) || yes(r.full_mark), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
       }),
-      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: sizeOf(a), contentType: S(a.content_type), at: S(a.created_at) })),
+      files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: sizeOf(a), contentType: S(a.content_type), at: S(a.created_at), look: whoIs(a.look_who), save: whoIs(a.save_who) })),
       words: wordsOf.get(S(r.play_id)) ?? [],
     };
     lessons.set(id, l);
@@ -173,12 +174,13 @@ export function build(raw: Raw): Catalog {
       block?.lessons.push(l);
     }
   }
+  for (const c of list) nameFulls(c.full);
   for (const c of list) {
-    // 標示「完整版」的和其他幾堂重複，不算進度；整門課只有完整版的照樣算，不然永遠學不完。
-    const can = c.lessons.filter((l) => l.media || l.minutes > 0);
-    const parts = can.filter((l) => !l.fullMark);
-    c.learn.push(...(parts.length ? parts : can));
-    if (parts.length) for (const l of can) l.counts = !l.fullMark;
+    // 完整版和其他幾堂重複，不算堂數；整門課只有完整版的照樣算，不然永遠學不完。
+    const can = (l: Lesson): boolean => !!l.media || l.minutes > 0;
+    const parts = c.lessons.filter(can);
+    c.learn.push(...(parts.length ? parts : c.full.filter(can)));
+    if (parts.length) for (const l of c.full) l.counts = false;
     c.minutes = c.learn.reduce((n, l) => n + l.minutes, 0);
     c.lead = c.lessons.find((l) => l.isLead && l.people.length) ?? c.lessons.find((l) => l.people.length) ?? null;
   }
@@ -188,6 +190,9 @@ export function build(raw: Raw): Catalog {
     const inBlocks = c.blocks.flatMap((b) => (b.link ? b.lessons : []));
     c.items = inBlocks.length ? [...c.lessons, ...inBlocks] : c.lessons;
   }
+  // 連過來的那一塊有完整版的，也跟著來（先算好每一門自己的，再加別門的，才不會一層帶一層）。
+  const linked = list.map((c) => c.blocks.flatMap((b) => (b.link?.course.status === "published" && b.link.course !== c ? b.link.course.full.filter((l) => l.block === b.link) : [])));
+  for (const [i, c] of list.entries()) c.full.push(...linked[i]!);
 
   const speakers = new Map<string, Person[]>();
   for (const p of people.values()) if (p.member) speakers.set(p.member, [...(speakers.get(p.member) ?? []), p]);
@@ -199,6 +204,15 @@ export function build(raw: Raw): Catalog {
     courseSlugs: new Map(raw.courseSlugs!.flatMap((r) => (courses.has(S(r.course_id)) ? [[`${S(r.scope_id)}/${slugKey(S(r.name))}`, { course: courses.get(S(r.course_id))!, moved: yes(r.moved) }] as const] : []))),
     heldSlugs: new Set(raw.courseSlugs!.filter((r) => !courses.has(S(r.course_id))).map((r) => `${S(r.scope_id)}/${slugKey(S(r.name))}`)),
   };
+}
+/** 完整版影片的標題：「區塊名稱 完整版」；同一門課有兩支一樣的，後面加號碼才分得出來。 */
+function nameFulls(list: readonly Lesson[]): void {
+  const by = new Map<string, Lesson[]>();
+  for (const l of list) {
+    const title = lessonTitle(l, true, l.block?.title);
+    by.set(title, [...(by.get(title) ?? []), l]);
+  }
+  for (const [title, same] of by) for (const [i, l] of same.entries()) l.title = same.length > 1 ? `${title} ${i + 1}` : title;
 }
 /** 網址 /中心或系列/名稱 是哪一門課。 */
 export function courseAt(cat: Catalog, first: string, second: string): { course: Course; moved: boolean } | null {

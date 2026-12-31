@@ -8,7 +8,7 @@ import { View } from "react-native";
 import { api, refresh, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, flashFail, Select, SkeletonRows, SwitchRow, Text, undoBar, type UndoInfo } from "@kit/ui";
-import { downloadPicks } from "@shared/gate-download.ts";
+import { downloadPicks, LOOK_ALL, lookPicks } from "@shared/gate-download.ts";
 import { type KindPick, kindSwitch, scopeNoLogin, type ViewScope } from "@shared/gate.ts";
 import { WATCH_KINDS, WATCH_LABEL } from "@shared/member.ts";
 import type { CourseKinds } from "@shared/studio-api.ts";
@@ -97,14 +97,24 @@ export function Downloads() {
   const x = useCourse();
   const o = useOptions();
   const { why, error } = useField("download");
+  const look = useField("look");
   const site = `照全站的設定${o ? `（${o.download}）` : ""}`;
   return (
     <>
       <Select
+        label="誰可以預覽附件"
+        value={x.look || "guest"}
+        options={lookPicks(o?.ranks ?? [])}
+        hint={look.why ?? `預覽＝直接在網站上打開來看，影片可以直接播。平常是「${LOOK_ALL}」。`}
+        error={look.error}
+        disabled={!!look.why}
+        onChange={(v) => desk.field("look", v === "guest" ? "" : v)}
+      />
+      <Select
         label="誰可以下載附件"
         value={x.download || SITE}
         options={[{ key: SITE, label: site }, ...downloadPicks(o?.ranks ?? [])]}
-        hint={why ?? "看得到這門課的人都可以直接打開來看，這裡只管下載。沒有資格的人還是看得到「下載」，按了會說明原因。"}
+        hint={why ?? "下載＝拿走原始檔。能下載的人一定能預覽；沒有資格的人還是看得到「下載」，按了會說明原因。單一個檔案可以在那一堂的「內容」另外設。"}
         error={error}
         disabled={!!why}
         onChange={(v) => desk.field("download", v === SITE ? "" : v)}

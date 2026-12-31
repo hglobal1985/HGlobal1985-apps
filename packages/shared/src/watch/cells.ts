@@ -29,6 +29,17 @@ export function addCells(had: string, sent: string, room = CELLS): string {
   return writeCells(a);
 }
 
+/** 一段影片：從原始影片的第幾秒開始、多長、看過哪幾格。 */
+export type Span = { start: number; long: number; cells: string };
+/**
+ * 同一支影片的兩段（完整版和分段）：from 看過的，換算成 to 的哪幾格也算看過。
+ * 看 to 每一格的正中間落在 from 的哪一格，那一格有打勾就算。
+ */
+export function shareCells(from: Span, to: Pick<Span, "start" | "long">): string {
+  const seen = readCells(from.cells);
+  return writeCells(Array.from({ length: CELLS }, (_, i) => from.long > 0 && to.long > 0 && (seen[Math.floor(((to.start + ((i + 0.5) * to.long) / CELLS - from.start) / from.long) * CELLS)] ?? false)));
+}
+
 /** 一格播過一半就打勾：看到一半離開、下次從那裡接著看，才不會兩次都不算。 */
 const ENOUGH = 0.5;
 /** 邊播邊算打勾了哪幾格。秒數都是「這一段裡的第幾秒」。 */

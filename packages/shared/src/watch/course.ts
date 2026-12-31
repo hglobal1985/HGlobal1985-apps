@@ -45,8 +45,8 @@ export type CoursePage = {
   can: { edit: boolean; materials: boolean; roster: boolean; words: boolean };
   /** 還不能看（不是報名、登入那幾種）：可以怎麼辦。 */
   solve: Solve | null;
-  /** 活動資訊：分類、品牌、最近更新、誰可以看、誰可以下載（沒有附件是空白）。kinds＝開給哪幾種身分。 */
-  info: { cats: string[]; brands: { name: string; path: string }[]; updated: string; who: string; download: string; kinds: WatchKind[] };
+  /** 活動資訊：分類、品牌、最近更新、誰可以看、誰可以預覽（和看課一樣的不寫）、誰可以下載（沒有附件是空白）。kinds＝開給哪幾種身分。 */
+  info: { cats: string[]; brands: { name: string; path: string }[]; updated: string; who: string; look: string; download: string; kinds: WatchKind[] };
   /** 主辦的中心；path 是 null＝不是會員中心裡的單位（安麗公司…）。 */
   hosts: { name: string; path: string | null }[];
   /** 還沒辦完的實體活動在哪裡：點地址複製。線上的、沒登入的、辦過的是 null。 */
@@ -107,7 +107,7 @@ export type PlayInfo = {
  */
 export type WatchSend = { lesson: string; key: string; cells: string; pos: number; long: number; sec: number; on?: string };
 /** fresh＝剛剛看完這一筆；course＝連整門課都看完了。 */
-export type WatchBack = { lesson: string; play: string; cells: string; pct: number; done: boolean; fresh: boolean; course: boolean };
+export type WatchBack = { lesson: string; play: string; cells: string; pct: number; done: boolean; fresh: boolean; course: boolean; /** 在哪一門課（完整版和分段會一起回來）。 */ on: string };
 
 /** 在這門課裡講到這句話（GET /courses/:id/said?q=）：哪一筆、影片原始的第幾秒。 */
 export type SaidLine = { lesson: string; sec: number; text: string };

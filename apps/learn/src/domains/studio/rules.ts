@@ -1,5 +1,5 @@
 /** 誰可以改什麼、系列固定住什麼、合好之後還要順便整理的。畫面上看到的權限（StudioCan）和存檔時的檢查都從這裡來。 */
-import { type CourseFields, type Edits, HQ_GUIDANCE, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type StudioDoc, type Unit, type Viewer, UNSORTED, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
+import { type CourseFields, type Edits, HQ_GUIDANCE, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type DownloadWho, type StudioDoc, type Unit, type Viewer, UNSORTED, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
@@ -105,7 +105,12 @@ export function badRefs(d: Desk, cur: StudioDoc | null, next: StudioDoc): Proble
   bad("c.series", c.series && c.series !== was?.series && !d.cat.series.has(c.series), "找不到這個系列，可能剛被刪掉，請重新選");
   bad("c.brands", c.brands.some((x) => !was?.brands.includes(x) && !d.cat.brands.has(x)), "找不到這個品牌，可能剛被刪掉，請重新選");
   bad("c.minRank", c.minRank !== "none" && c.minRank !== was?.minRank && !d.ranks.some((r) => r.code === c.minRank), "這個獎銜不在會員中心的選單裡");
-  bad("c.download", c.download.startsWith("rank:") && c.download !== was?.download && !d.ranks.some((r) => r.code === c.download.slice(5)), "這個獎銜不在會員中心的選單裡");
+  const noRank = (who: DownloadWho | undefined, old: DownloadWho | undefined) => !!who?.startsWith("rank:") && who !== old && !d.ranks.some((r) => r.code === who.slice(5));
+  for (const k of ["look", "download"] as const) bad(`c.${k}`, noRank(c[k], was?.[k]), "這個獎銜不在會員中心的選單裡");
+  for (const l of Object.values(next.lessons)) {
+    const old = new Map(cur?.lessons[l.id]?.files.map((f) => [f.id, f]));
+    bad(`l:${l.id}.files`, l.files.some((f) => noRank(f.look, old.get(f.id)?.look) || noRank(f.save, old.get(f.id)?.save)), "檔案選的獎銜不在會員中心的選單裡");
+  }
   bad("c.hosts", c.hosts.some((h) => !was?.hosts.some((x) => x.unit === h.unit && x.name === h.name) && !d.units.some((u) => u.id === h.unit && u.active)), "主辦單位只能選會員中心有的中心");
   for (const b of Object.values(next.blocks)) {
     const old = cur?.blocks[b.id];

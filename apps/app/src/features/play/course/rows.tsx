@@ -122,7 +122,7 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
             sub={[l.title === f.name ? "" : l.title, isMedia(f) ? "" : sizeText(f.size)].filter(Boolean).join("・")}
             kind={f.type === "image" ? "image" : isMedia(f) ? (f.type === "audio" ? "sound" : "play") : "file"}
             icon={fileIcon(f.type)}
-            locked={lockOf(page, l)}
+            locked={lockOf(page, l) ?? (f.look?.title || null)}
             onPress={() => void openFile(page, l, f)}
             action={f.kind === "file" ? <SaveKey name={f.name || typeLabel(f.type)} gate={f.save} onPress={() => void saveFile(page, l, f)} /> : <Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
           />
@@ -142,7 +142,7 @@ function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
 /** 下載原始檔：先在這一下按的時候開好位置，手機才不會擋。 */
 async function saveFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise<void> {
   if (!l.gate.open) return denied(page, l.gate);
-  if (!(await maySave(f.save, () => void openFile(page, l, f)))) return;
+  if (!(await maySave(f.save, f.look ? undefined : () => void openFile(page, l, f)))) return;
   try {
     const { saveUrl } = await import("@/features/files/save");
     await saveUrl(await askFile(f.id, false));

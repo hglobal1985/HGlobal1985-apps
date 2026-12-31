@@ -77,9 +77,13 @@ export function fileOf(cat: Catalog, id: string): { lesson: Lesson; file: Attach
 }
 /** 不能下載：沒登入 401，其他 403；原因給畫面說明（App 平常按之前就知道了，這裡擋的是直接叫網址的）。 */
 export function mustSave(gate: DownloadGate): void {
-  if (!gate.open) fail(gate.why === "login" ? 401 : gate.why === "busy" ? 503 : 403, "no_download", `${gate.title}。${gate.note}`, { gate });
+  if (!gate.open) fail(gate.why === "login" ? 401 : gate.why === "busy" ? 503 : 403, "no_download", [gate.title, gate.note].filter(Boolean).join("。"), { gate });
 }
-/** 教材的檔案（本身或另外附的）。在畫面裡看（play）和「這筆教材能不能打開」完全一樣，沒登入也可以；下載另外看這門課設給誰。 */
+/** 不能在網站上打開（這門課或這個檔案另外設了預覽資格）。 */
+export function mustLook(gate: DownloadGate): void {
+  if (!gate.open) fail(gate.why === "login" ? 401 : gate.why === "busy" ? 503 : 403, "no_look", [gate.title, gate.note].filter(Boolean).join("。"), { gate });
+}
+/** 教材的檔案（本身或另外附的）。先看這筆教材打不打得開，再看這個檔案的資格：在畫面裡看（play）和下載分開設。 */
 export async function openAttachment(c: Ctx): Promise<OpenedFile> {
   const hit = fileOf(await c.catalog(), c.params.id!);
   if (!hit?.file.key) return fail(404, "not_found", "找不到這個檔案");
@@ -88,7 +92,8 @@ export async function openAttachment(c: Ctx): Promise<OpenedFile> {
   const gate = g.lesson(lesson, true);
   if (!gate.open) return fail(gate.why === "login" ? 401 : 403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
   const { play } = await c.body<{ play?: boolean }>();
-  if (play !== true) mustSave(g.download(lesson.course));
+  if (play === true) mustLook(g.look(lesson.course, file));
+  else mustSave(g.download(lesson.course, false, file));
   if (play === true) c.after(countUp(c.db, file.id, "views"), "看過次數");
   return openFile(c, { id: file.id, key: file.key!, name: file.name, size: file.size, type: file.contentType, course: lesson.course.id }, play === true);
 }

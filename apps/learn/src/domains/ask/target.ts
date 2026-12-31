@@ -130,7 +130,9 @@ export async function askStar(c: Ctx, g: CourseGate, who: readonly Person[], car
   return { id, why: open.length || more ? "" : SOON };
 }
 /** 可以讀字的附件（簡報、PDF、Word…）。 */
-export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && !!readsAs(extFor(f.name, f.contentType)));
+/** 另外設了預覽資格的檔案，AI 不讀：答案大家都看得到，不可以把裡面的內容講出去。 */
+const openToSee = (l: Lesson, f: Attach): boolean => ["", "guest"].includes(f.look || l.course.look);
+export const papers = (l: Lesson): Attach[] => l.files.filter((f) => f.kind === "file" && !!f.key && openToSee(l, f) && !!readsAs(extFor(f.name, f.contentType)));
 /** 重點卡跟著影片走，同一段影片放在好幾門課共用一張：每一筆都有附的文件才能讀，別門課自己的講義不可以從這裡露出來。 */
 export const papersOfAll = (cat: Catalog, l: Lesson): Attach[] => papers(l).filter((f) => (cat.plays.get(l.play) ?? []).every((x) => x.files.some((y) => y.key === f.key)));
 /** 只有文件、沒有影片逐字稿的：字真的讀好了才算可以問。 */

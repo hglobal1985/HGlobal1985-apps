@@ -1,5 +1,6 @@
 /** 清單上的動作：拿掉、複製、搬移、排序。都先在畫面上生效，下面五秒內可以按「復原」；按「發布」網站才會變。 */
 import { flashText, undoBar } from "@kit/ui";
+import { FULL_BLOCK } from "@shared/full.ts";
 import { apply, diff, FULL, groupsOf, type StudioDoc } from "@shared/studio.ts";
 import type { Desk } from "./desk.ts";
 import { blockIds, copyLesson, dropBlock, dropLessons, moveTo, sortBlocks, sortByDate, step } from "./order.ts";
@@ -12,7 +13,7 @@ export function act(desk: Desk, label: string, make: (d: StudioDoc) => StudioDoc
   if (after !== before) undoBar(label, () => desk.set((d) => apply(d, diff(after, before))));
 }
 const nameOf = (d: StudioDoc, id: string): string => `「${d.lessons[id]?.title.trim() || "沒有標題的教材"}」`;
-export const blockName = (d: StudioDoc, id: string): string => (id === FULL ? "整堂課的完整版影片" : id ? d.blocks[id]?.title.trim() || "沒有名稱的區塊" : "沒有分區塊的教材");
+export const blockName = (d: StudioDoc, id: string): string => (id === FULL ? FULL_BLOCK : id ? d.blocks[id]?.title.trim() || "沒有名稱的區塊" : "沒有分區塊的教材");
 
 export function removeLessons(desk: Desk, ids: readonly string[]): void {
   if (!ids.length) return;

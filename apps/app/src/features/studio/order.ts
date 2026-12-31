@@ -3,6 +3,7 @@
  * 順序只有一份 doc.order：「#區塊」後面跟著它的教材；最前面的沒有區塊；「#full」後面是整堂課的完整版影片（固定在最後，不能拖）。
  */
 import { type BlockDoc, blankBlock, FULL, groupsOf, type LessonDoc, type LessonSys, orderOf, type StudioDoc, studioId } from "@shared/studio.ts";
+import { lessonTitle } from "@shared/full.ts";
 
 export type Slot = { kind: "lesson" | "block" | "add"; id: string };
 /** 畫面上由上到下的每一列（可以放在它前面的位置）。 */
@@ -129,3 +130,8 @@ export function sortByDate(doc: StudioDoc, how: "new" | "old"): string[] {
 export const listed = (order: readonly string[]): string[] => groupsOf(order).flatMap((g) => (g.block === FULL ? [] : g.lessons));
 export const isFull = (order: readonly string[], id: string): boolean => blockOf(order, id) === FULL;
 export type { LessonSys };
+/** 前台會寫的標題：完整版自動寫成「區塊名稱 完整版」，其他照填的。 */
+export function shownTitle(d: Pick<StudioDoc, "order" | "blocks">, l: LessonDoc): string {
+  const at = blockOf(d.order, l.id);
+  return lessonTitle(l, l.fullMark || at === FULL, d.blocks[at]?.title);
+}

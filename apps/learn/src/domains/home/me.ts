@@ -66,14 +66,14 @@ export async function historyPage(c: Ctx): Promise<MeHistory> {
     rows<Seen>(
       c.watch,
       `SELECT play_id, course_id, pos_sec, pct, done_at IS NOT NULL AS done, last_at FROM watch w WHERE member_id = ?1
-         AND (done_at IS NOT NULL OR (pct >= ?2 AND NOT EXISTS (SELECT 1 FROM course_state s WHERE s.member_id = ?1 AND s.course_id = w.course_id AND s.hidden = 1)))
+         AND (done_at IS NOT NULL OR (pct >= ?2 AND shared = 0 AND NOT EXISTS (SELECT 1 FROM course_state s WHERE s.member_id = ?1 AND s.course_id = w.course_id AND s.hidden = 1)))
        ORDER BY last_at DESC, play_id DESC LIMIT 3000`,
       c.me.id, startPct,
     ),
   ]);
   const seen = all.flatMap((w) => {
     const at = spotOf(cat, g, w.play_id, w.course_id);
-    // 完整版不算學習進度：看過的留在「看完了」，但是不列進「看到一半」。
+    // 完整版不算一堂：以前看完的留在「看完了」，但是不列進「看到一半」。
     return at?.l.media && (w.done || at.l.counts) ? [{ w, at }] : [];
   });
   const done = c.q("tab") === "done";

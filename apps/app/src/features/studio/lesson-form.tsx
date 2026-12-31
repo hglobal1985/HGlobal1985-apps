@@ -2,13 +2,14 @@
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
-import { FULL, type LessonDoc, lessonTitle, LIMITS } from "@shared/studio.ts";
+import { FULL_BLOCK } from "@shared/full.ts";
+import { FULL, type LessonDoc, LIMITS } from "@shared/studio.ts";
 import { dayText } from "@shared/time.ts";
 import { duplicate, removeLessons } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { LessonCover } from "./lesson-cover.tsx";
 import { LessonFiles } from "./lesson-files.tsx";
-import { blockOf } from "./order.ts";
+import { blockOf, shownTitle } from "./order.ts";
 import { Group, type Tab } from "./parts.tsx";
 import { PeopleForm } from "./people.tsx";
 import { lessonTab } from "./publish.ts";
@@ -39,9 +40,12 @@ function Base({ l }: { l: LessonDoc }) {
   const day = useDoc((d) => d.course.starts);
   const bad = desk.problems.use((list) => list.find((p) => p.path === `l:${l.id}.title`)?.text);
   const m = desk.media.use((x) => (l.media ? x[l.media] : undefined));
+  const title = useDoc((d) => shownTitle(d, l));
+  const auto = useDoc((d) => l.fullMark || blockOf(d.order, l.id) === FULL);
+  const why = desk.whyLesson(l.id, "title");
   return (
     <>
-      <Field label="標題" multiline rows={2} value={lessonTitle(l)} onChange={(title) => desk.lesson(l.id, { title: title.replace(/\s*\n\s*/g, " ") })} max={LIMITS.title} error={bad} hint={desk.whyLesson(l.id, "title") ?? (l.fullMark ? "標示「完整版」的標題固定這樣寫；到「進階」取消標示，就會回到原本的標題" : undefined)} disabled={!!desk.whyLesson(l.id, "title") || l.fullMark} placeholder={l.isSummary ? "總結" : "例如：王示範－夢想從這裡開始"} />
+      <Field label="標題" multiline rows={2} value={title} onChange={(title) => desk.lesson(l.id, { title: title.replace(/\s*\n\s*/g, " ") })} max={LIMITS.title} error={bad} hint={why ?? (auto ? `完整版的標題自動寫成「區塊名稱 完整版」${l.fullMark ? "；到「進階」取消標示，就會回到原本的標題" : ""}` : undefined)} disabled={!!why || auto} placeholder={l.isSummary ? "總結" : "例如：王示範－夢想從這裡開始"} />
       <View style={{ marginTop: -sp(12) }}>
         <LessonUrl id={l.id} />
       </View>
@@ -68,7 +72,7 @@ function More({ l }: { l: LessonDoc }) {
         <SwitchRow label="主講" sub="整堂課只有一位；課程卡片上會寫他的名字" value={l.isLead} onChange={(isLead) => mark("isLead", isLead)} why={why} />
         {theme ? null : <SwitchRow label="主題" sub="這個區塊的主題，一個區塊一筆" value={l.isTopic} onChange={(isTopic) => mark("isTopic", isTopic)} why={why} />}
         <SwitchRow label="總結" sub="一個區塊一筆；標題空白時寫「總結」" value={l.isSummary} onChange={(isSummary) => mark("isSummary", isSummary)} why={why} />
-        <SwitchRow label="標示「完整版」" sub="標題自動寫成「完整版(含主持串場影片)」，也不算進學習進度" value={l.fullMark} onChange={(fullMark) => put({ fullMark })} why={why} />
+        <SwitchRow label="標示「完整版」" sub={`前台自動放進最後一塊「${FULL_BLOCK}」；看完整版或看分段，進度會互相算`} value={l.fullMark} onChange={(fullMark) => put({ fullMark })} why={why} />
       </View>
       {l.media ? (
         <Group title="是不是短片" hint={l.short === null ? `系統判斷：${l.sys?.short ? "是" : "不是"}` : "你指定的"}>

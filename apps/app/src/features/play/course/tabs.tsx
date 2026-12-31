@@ -72,7 +72,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
           {find.q ? <SaidHere page={page} q={find.q} /> : null}
         </>
       ) : show.map((b) => (
-        <Block key={b.id} b={b} many={blocks.length > 1} open={open.includes(b.id)} onOpen={(on) => flip(b.id, on)}>
+        <Block key={b.id} b={b} open={open.includes(b.id)} onOpen={(on) => flip(b.id, on)}>
           {rowsOf(b.rows)}
         </Block>
       ))}
@@ -80,13 +80,13 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
   );
   return { bar, body };
 }
-function Block({ b, many, open, onOpen, children }: { b: Shown; many: boolean; open: boolean; onOpen: (on: boolean) => void; children: ReactNode }) {
+function Block({ b, open, onOpen, children }: { b: Shown; open: boolean; onOpen: (on: boolean) => void; children: ReactNode }) {
   const { c } = useTheme();
-  // 沒有名字又只有一塊：不用標題，直接列。
-  if (!many && !b.title) return children;
+  // 沒有放進區塊的教材：不用標題，直接列（杜杜龍 2026-12-31：不要自己跑出「其他教材」）。
+  if (!b.title) return children;
   const note = [blockNote(b), b.from ? `來自「${b.from.title}」` : ""].filter(Boolean).join("・");
   return (
-    <Fold title={b.title || "其他教材"} sub={note} open={open} onOpen={onOpen}>
+    <Fold title={b.title} sub={note} open={open} onOpen={onOpen}>
       {children}
       {b.rows.length > 8 ? <Button variant="ghost" icon="chevron-up" label="收合這一塊" onPress={() => onOpen(false)} /> : null}
       {b.rows.length ? null : <Text style={{ color: c.textMuted }}>這一塊還沒有教材</Text>}

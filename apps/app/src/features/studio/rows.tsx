@@ -4,11 +4,12 @@ import { View, type HostInstance } from "react-native";
 import { useTheme, shadow } from "@kit/theme";
 import { Icon, Menu, Press, Text, type IconName } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
-import { FULL, groupsOf, lessonTitle } from "@shared/studio.ts";
+import { FULL_BLOCK } from "@shared/full.ts";
+import { FULL, groupsOf } from "@shared/studio.ts";
 import { blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { useDrag } from "./drag";
-import { dropAt, hasAdd, type Slot } from "./order.ts";
+import { dropAt, hasAdd, shownTitle, type Slot } from "./order.ts";
 import { fileIcon } from "./pics.ts";
 import { Thumb } from "./thumb.tsx";
 
@@ -52,8 +53,8 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
   const now = desk.open.use((o) => o?.on === "lesson" && o.id === id);
   const bad = desk.problems.use((list) => list.some((p) => p.path.startsWith(`l:${id}.`)));
   const picked = desk.picked.use((p) => (p ? p.has(id) : null));
+  const title = useDoc((d) => (d.lessons[id] ? shownTitle(d, d.lessons[id]) : ""));
   if (!l) return null;
-  const title = lessonTitle(l);
   // 有哪幾種檔案就排哪幾種圖示，和網站上一樣（杜杜龍 2026-12-30：不用迴紋針）。
   const kinds = l.files.flatMap((f) => (f.main ? [] : [f.type]));
   const files = [...new Set(kinds)].map((type) => ({ type, n: kinds.filter((k) => k === type).length }));
@@ -154,7 +155,7 @@ const BlockHead = memo(function BlockHead({ id, n }: { id: string; n: number }) 
   const all = desk.course.use((x) => x.can.materials);
   const now = desk.open.use((o) => o?.on === "block" && o.id === id);
   const full = id === FULL;
-  const name = full ? "整堂課的完整版影片" : b?.title.trim() || "沒有名稱的區塊";
+  const name = full ? FULL_BLOCK : b?.title.trim() || "沒有名稱的區塊";
   return (
     <View {...({ dataSet: { slot: `b:${id}` } } as object)} style={{ paddingTop: sp(14), paddingBottom: sp(2) }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: sp(10) }}>

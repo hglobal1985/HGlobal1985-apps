@@ -4,7 +4,7 @@ import { type Tables, move } from "../../kernel/tables.ts";
 /** 兩個帳號都看過同一支影片：看到哪裡用比較新的那次，看過哪幾格用看得比較多的那次。 */
 const watched = {
   cells: "CASE WHEN f.pct > t.pct THEN f.cells ELSE t.cells END", pct: "MAX(t.pct, f.pct)", seconds: "MAX(t.seconds, f.seconds)", pos_sec: "CASE WHEN f.last_at > t.last_at THEN f.pos_sec ELSE t.pos_sec END",
-  done_at: "COALESCE(t.done_at, f.done_at)", first_at: "MIN(t.first_at, f.first_at)", last_at: "MAX(t.last_at, f.last_at)",
+  done_at: "COALESCE(t.done_at, f.done_at)", first_at: "MIN(t.first_at, f.first_at)", last_at: "MAX(t.last_at, f.last_at)", shared: "MIN(t.shared, f.shared)",
 };
 const add = { seconds: "t.seconds + f.seconds", lessons: "t.lessons + f.lessons" };
 const less = { seconds: "MAX(0, t.seconds - f.seconds)", lessons: "MAX(0, t.lessons - f.lessons)" };

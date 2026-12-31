@@ -10,6 +10,7 @@ import { moveZone } from "../../studio/apply.ts";
 import { gather, without } from "../../studio/move.ts";
 import { publish, PUBLISH_MAX } from "../../studio/publish.ts";
 import { editManyWords } from "../../words/one.ts";
+import type { Lesson } from "../../catalog/types.ts";
 import type { Item } from "./items.ts";
 import { pickedOf } from "./list.ts";
 
@@ -127,13 +128,15 @@ export async function changeContent(c: Ctx): Promise<LibDone> {
   }
 }
 
+/** 放在完整版那一塊的，只屬於原本那張卡；在區塊裡標示「完整版」的可以跟著搬。 */
+const shut = (l: Lesson): boolean => l.isFull && !l.fullMark;
 /** 影片、檔案搬到（或複製到）別張卡。 */
 async function moveTo(c: Ctx, list: readonly Item[], b: Extract<LibDo, { do: "to" }>): Promise<LibDone> {
   const to = (await c.catalog()).courses.get(String(b.course)) ?? notFound("要放的那張卡");
   const out = none();
   const from = byCourse(list).flatMap((g) => {
-    const mine = g.lessons.filter((x) => !x.lesson!.isFull);
-    for (const x of g.lessons) if (x.lesson!.isFull) out.skip.push({ title: x.title, why: "完整版影片只屬於原本那張卡，不能搬" });
+    const mine = g.lessons.filter((x) => !shut(x.lesson!));
+    for (const x of g.lessons) if (shut(x.lesson!)) out.skip.push({ title: x.title, why: "完整版影片只屬於原本那張卡，不能搬" });
     if (g.course !== to) return mine.length ? [{ course: g.course.id, title: g.course.title, ids: mine.map((x) => x.lesson!.id) }] : [];
     for (const x of mine) out.skip.push({ title: x.title, why: "已經在這張卡裡" });
     return [];

@@ -27,6 +27,8 @@ export async function maySave(gate: DownloadGate | undefined, onLook?: () => voi
   if (pick === "rank") go("/me/settings/profile?open=rank");
   return false;
 }
+/** 按了附件要打開來看：可以回 true；不行就說明原因和怎麼辦（杜杜龍 2026-12-31：預覽和下載是兩種資格）。 */
+export const mayLook = (gate: DownloadGate | undefined): Promise<boolean> => maySave(gate);
 /** 檔案那一列右邊的「下載」。沒有資格的是灰色加一個小鎖頭，但是按得到。 */
 export function SaveKey({ name, gate, onPress }: { name: string; gate: DownloadGate | undefined; onPress: () => void }) {
   const { c, sz } = useTheme();
