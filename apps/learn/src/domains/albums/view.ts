@@ -6,7 +6,7 @@ import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
 import { ALBUM_FLAT, ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, albumSorts, canPage, norm, twDay, wordsOf } from "../../shared.ts";
 import { ogImage } from "../share/cards.ts";
-import { type Folder, type Shot, findShot, folderOf, foldersOf, groupsOf, myFolders, resolve, shotOf, sorted } from "./book.ts";
+import { type Folder, type Shot, findShot, folderOf, groupsOf, myFolders, publicFolders, resolve, shotOf, sorted } from "./book.ts";
 
 const LATEST = 24;
 /** GET /albums */
@@ -128,7 +128,7 @@ export const albumCard: CardHook = async (c, { path }) => {
   } catch {
     /* 網址壞掉就用原樣 */
   }
-  const at = resolve((await foldersOf(c)).filter((f) => !f.block), rest);
+  const at = resolve(await publicFolders(c), rest);
   if (!at) return null;
   const name = at.f ? at.f.title : ((await c.settings("album")).groups.find((g) => g.key === at.group)?.title ?? "相簿");
   const shot = at.s ?? (at.f && sorted(at.f.shots)[0]);

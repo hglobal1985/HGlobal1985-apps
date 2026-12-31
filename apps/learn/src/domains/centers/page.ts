@@ -5,19 +5,15 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
 import { fullName } from "../../kernel/unit-names.ts";
-import { centerReel } from "../albums/book.ts";
+import { centerReel, shotsFor } from "../albums/book.ts";
 import { photoOf } from "../albums/photos.ts";
-import type { Reach } from "../catalog/access.ts";
 import { centerPath, lessonRow } from "../catalog/index.ts";
 import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
 import { bookOf, centerCard, centersList, coursesOf, coverPics, dayOf, infoOf, isReplay, monthPic, nameOf, postersOf } from "./data.ts";
 import { centerFiles } from "./files.ts";
+import { canAddPhoto, canEditCenter } from "./may.ts";
 
-/** 傳照片、上架活動海報：能改中心頁的人，加上這個中心的每一位小編（杜杜龍 2026-12-28：小編預設就能傳）。 */
-export const canAddPhoto = (r: Reach, unit: string): boolean => canEditCenter(r, unit) || r.editor?.unit === unit;
-/** 可以換課表、海報、封面、地址、刪照片：總部全部；會長、主編、音控管自己中心；小編要有「改別人的」。 */
-export const canEditCenter = (r: Reach, unit: string): boolean => r.all || r.unit === unit || (r.editor?.unit === unit && r.editor.editOthers);
 export async function centerUnit(c: Ctx): Promise<Unit> {
   const u = await unitById(c, c.params.id);
   return u?.active && (u.kind === "center" || u.kind === "hq") ? u : notFound("這個中心");
@@ -37,12 +33,16 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const show = (k: CenterTabKey) => (u.kind === "hq" ? k === "edm" || k === "album" : k !== "files" || files);
   // 放重播＝放教材進這個中心的課：總部、會長、主編、音控、小編。
   const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
+  const photos = shotsFor(book.shots[u.id], c.viewer, add).map(photoOf);
+  // 空的、裡面都不給他看的相簿，只有管的人看得到。
+  const albums = (book.albums[u.id] ?? []).filter((a) => edit || photos.some((p) => p.album === a.id));
   return {
     ...card, unitName: fullName(u),
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
     reel,
     photoSec: album.photoSec,
-    photos: (book.covers[u.id] ?? []).map(photoOf),
+    photos,
+    ...(albums.length ? { albums } : {}),
     schedules: (book.months[u.id] ?? []).map(monthPic),
     posters: postersOf(book, cat, g, u, today),
     files: own,
@@ -54,7 +54,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     edit,
     add,
     // 只能傳的人（小編沒勾「改別人的」）：自己傳的那幾張他可以刪
-    ...(add && !edit ? { mine: [...(book.covers[u.id] ?? []), ...(book.posters[u.id] ?? [])].filter((p) => p.by_id === c.viewer!.id).map((p) => p.id) } : {}),
+    ...(add && !edit ? { mine: [...(book.shots[u.id] ?? []), ...(book.posters[u.id] ?? [])].filter((p) => p.by_id === c.viewer!.id).map((p) => p.id) } : {}),
     ...(add ? { clip: { sec: album.videoSec, mb: album.videoMb } } : {}),
   };
 }

@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { useLayer } from "@kit/layers";
 import { kv } from "@kit/store";
-import { Button, fullUrl, HoldBar, lazyPart, List, type MenuItem, saveImages, Section, shareIcon, shareLink, Text, usePinch } from "@kit/ui";
+import { Button, fullUrl, HoldBar, type HoldItem, lazyPart, List, type MenuItem, saveImages, Section, shareIcon, shareLink, Text, usePinch } from "@kit/ui";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { AddSheet } from "../lists/add.tsx";
@@ -43,8 +43,10 @@ type WallProps = {
   more?: (() => void) | null;
   empty?: ReactNode;
   also?: { title: string; shots: readonly AlbumShot[] };
+  /** 選了照片以後下面那一排：平常是下載、分享、收藏；能整理的地方（中心相簿）在這裡多放、換順序。放不下的自動收進「更多」。 */
+  acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void) => HoldItem[];
 };
-export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, extra, onZoom }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, ratio, album, open, more, empty, also, cell, mark, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
   const base = Math.max(cell && cell > 130 ? 2 : 3, Math.floor(room / sp(cell ?? (ratio < 1 ? 122 : 116))));
@@ -92,7 +94,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
   const tools: MenuItem[] = [
     { label: "照片大一點", icon: "add-circle-outline", why: cols <= 1 ? "已經最大了" : undefined, onPress: () => resize(1) },
     { label: "照片小一點", icon: "remove-circle-outline", why: cols >= base + 3 ? "已經最小了" : undefined, onPress: () => resize(-1) },
-    { label: "選好幾張來下載", sub: "也可以長按一張照片", icon: "checkmark-circle-outline", why: shots.length ? undefined : "這裡沒有照片", onPress: () => setPicked(new Set()) },
+    { label: acts ? "選好幾張來整理" : "選好幾張來下載", sub: "也可以長按一張照片", icon: "checkmark-circle-outline", why: shots.length ? undefined : "這裡沒有照片", onPress: () => setPicked(new Set()) },
   ];
   const none = chosen.length ? undefined : "先點要的照片";
   const one = none ?? (chosen.length > 1 ? "一次只能收藏一張" : undefined);
@@ -107,6 +109,12 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
     const text = say.map(([name, url], i) => (i < say.length - 1 ? `${name}\n${url}\n` : name)).join("\n");
     void shareLink({ title: chosen.length > 1 ? `${chosen.length} 張照片（寰宇行動大學）` : chosen[0]!.title, text, url: say.at(-1)![1] }).then((ok) => ok && setPicked(null));
   };
+  const done = () => setPicked(null);
+  const keys = {
+    save: { key: "save", label: "下載", icon: "download-outline", why: none, act: save },
+    share: { key: "share", label: "分享", icon: shareIcon(), why: none ?? (chosen.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 張` : undefined), act: share },
+    list: { key: "list", label: "收藏", icon: "ph-bookmark-simple", why: one, act: () => setList(true) },
+  } satisfies Record<string, HoldItem>;
   return {
     tools,
     view: (
@@ -139,13 +147,7 @@ export function useWall({ shots: first, ratio, album, open, more, empty, also, c
           <Text center bold style={{ flex: 1 }}>{`已選 ${chosen.length} 張`}</Text>
           <Button size="small" variant="secondary" label={chosen.length === shots.length ? "全不選" : "全選"} onPress={() => setPicked(new Set(chosen.length === shots.length ? [] : shots.map((x) => x.id)))} />
         </View>
-        <HoldBar
-          items={[
-            { key: "save", label: "下載", icon: "download-outline", why: none, act: save },
-            { key: "share", label: "分享", icon: shareIcon(), why: none ?? (chosen.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 張` : undefined), act: share },
-            { key: "list", label: "收藏", icon: "ph-bookmark-simple", why: one, act: () => setList(true) },
-          ]}
-        />
+        <HoldBar items={acts?.(keys, chosen, done) ?? [keys.save, keys.share, keys.list]} />
         {list && chosen[0] ? <AddSheet what={{ kind: "photo", id: chosen[0].id }} title={chosen[0].title} onClose={() => (setList(false), setPicked(null))} /> : null}
       </View>
     ) : null,

@@ -1,5 +1,6 @@
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
 import { addCenterPhoto, delSchedule, fixCenterPhoto, orderCenterPhotos, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList } from "./edit.ts";
+import { addAlbum, dropPhotos, fixAlbum, fixPhotos, orderAlbums, removeAlbum } from "./albums.ts";
 import { addCenterFiles, fixCenterFile, openCenterFile, removeCenterFile } from "./files.ts";
 import { centerFacts, centerLessons, centerPage, centersPage } from "./page.ts";
 import { scheduleBoard } from "./schedules.ts";
@@ -13,6 +14,13 @@ export const routes: Routes = [
   /** 課表、照片：內容就是圖檔本身。 */
   put("/centers/:id/schedules/:ym", "editor", putSchedule),
   del("/centers/:id/schedules/:ym", "editor", delSchedule),
+  /** 相簿裡再開一本一本的；照片一次改很多張。 */
+  post("/centers/:id/albums", "editor", addAlbum),
+  put("/centers/:id/albums/order", "editor", orderAlbums),
+  put("/centers/:id/albums/:aid", "editor", fixAlbum),
+  del("/centers/:id/albums/:aid", "editor", removeAlbum),
+  put("/centers/:id/photos/many", "editor", fixPhotos),
+  post("/centers/:id/photos/drop", "editor", dropPhotos),
   put("/centers/:id/photos/order", "editor", orderCenterPhotos),
   post("/centers/:id/photos/:use", "editor", addCenterPhoto),
   put("/centers/:id/photos/:pid", "editor", fixCenterPhoto),

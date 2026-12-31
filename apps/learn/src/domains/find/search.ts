@@ -3,7 +3,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
-import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
+import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, norm, tileKey, twDay, wordsOf, gateCenterFile } from "../../shared.ts";
 import { canSee, findShot, myFolders, shotOf } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
@@ -38,7 +38,7 @@ async function seeing(c: Ctx, g: CourseGate, set: SearchSetting): Promise<See> {
       case "center":
       case "recipe": return true;
       // 找課沒有放相簿的時候，照片也不會出現在找課的搜尋裡（相簿自己的頁有自己的搜尋：/search/photos）。
-      case "photo": return menu.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f);
+      case "photo": return menu.albums && !hidden.has(d.x.f.group) && canSee(g, d.x.f) && gateCenterFile(c.viewer, d.x.s.scope ?? "all", false).open;
     }
   };
 }

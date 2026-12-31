@@ -10,7 +10,8 @@ import { type PhotoRow, type PhotoUse, newPhoto, orderPhotos, photoById, photoOf
 import { fixImage } from "../albums/texts.ts";
 import { dropImages } from "../media/store.ts";
 import { type CenterBook, type CenterInfo, bookOf, centersList, infoOf, nameOf } from "./data.ts";
-import { canAddPhoto, canEditCenter, centerUnit } from "./page.ts";
+import { canAddPhoto, canEditCenter } from "./may.ts";
+import { centerUnit } from "./page.ts";
 import { type OldSchedule, publishSchedule, removeSchedule, takeBackSchedule } from "./schedules.ts";
 
 const line = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
@@ -120,15 +121,18 @@ export const delSchedule = async (c: Ctx): Promise<{ undo: UndoInfo }> => ({ und
 // ───────────── 封面照片、活動海報 ─────────────
 const USES: readonly PhotoUse[] = ["cover", "edm"];
 const which = (v: string | undefined): PhotoUse => (USES.includes(v as PhotoUse) ? (v as PhotoUse) : notFound("這個網址"));
-const COVERS_MAX = 100;
+const COVERS_MAX = 1000;
 /** 上傳一張：內容就是圖檔。海報上的日期和字之後由 AI 讀，也可以自己先填（?on=2026-12-30）。 */
 export async function addCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof photoOf>; undo: UndoInfo }> {
   const [u, reach] = await Promise.all([centerUnit(c), c.reach()]);
   if (!canAddPhoto(reach, u.id)) return fail(403, "forbidden", "只有這個中心的人（會長、主編、音控、小編）和總部可以傳照片");
   const use = which(c.params.use);
   const book = await bookOf(c);
-  if (use === "cover" && (book.covers[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `封面照片最多 ${COVERS_MAX} 張，請先刪掉幾張`);
-  const x = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "center", target: u.id, use, info: c.q("info") });
+  if (use === "cover" && (book.shots[u.id]?.length ?? 0) >= COVERS_MAX) return fail(400, "too_many", `一個中心的相簿最多 ${COVERS_MAX} 張，請先刪掉幾張`);
+  // ?album=：直接傳進那一本；那一本給誰看，傳進去的就給誰看。
+  const want = use === "cover" ? c.q("album") : null;
+  const album = want ? ((book.albums[u.id] ?? []).find((a) => a.id === want) ?? notFound("這一本相簿")) : null;
+  const x = await newPhoto(c, c.me.id, await c.bytes(25), { kind: "center", target: u.id, use, info: c.q("info"), album });
   const back = undoable(c, "centers.photo.add", use === "edm" ? "海報已上架" : "照片已上架", { id: x.id });
   await write(c.db, [...x.stmts, ...(c.q("on") ? fixImage(c, x.key, "poster", { on: c.q("on") }) : []), bump(c.db, "centers"), back.stmt]);
   c.fresh = true;
@@ -139,11 +143,12 @@ async function mine(c: Ctx): Promise<PhotoRow> {
   const p = await photoById(c, c.params.pid ?? "");
   return p && p.kind === "center" && p.target_id === u.id ? p : notFound("這張照片");
 }
-/** { on, text }＝改活動日期、改圖上的字。 */
+/** { on, text, title }＝改活動日期、圖上的字、名稱。 */
 export async function fixCenterPhoto(c: Ctx): Promise<{ photo: ReturnType<typeof photoOf> }> {
   const p = await mine(c);
-  const b = await c.body<{ on?: string | null; text?: string }>();
-  await write(c.db, [...fixImage(c, p.file_key, p.use === "edm" ? "poster" : "photo", b), audit(c, "photo.fix", "center", p.target_id, p.id), bump(c.db, "centers")]);
+  const b = await c.body<{ on?: string | null; text?: string; title?: string }>();
+  const title = b.title === undefined ? null : line(b.title, 60);
+  await write(c.db, [title === null ? null : st(c.db, "UPDATE photos SET title = ? WHERE id = ?", title, p.id), ...fixImage(c, p.file_key, p.use === "edm" ? "poster" : "photo", b), audit(c, "photo.fix", "center", p.target_id, p.id), bump(c.db, "centers")]);
   c.fresh = true;
   return { photo: photoOf((await photoById(c, p.id))!) };
 }

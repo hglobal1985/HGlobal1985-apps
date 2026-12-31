@@ -11,7 +11,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
 import { reachOf } from "../catalog/access.ts";
 import { bookOf, centersList, nameOf } from "../centers/data.ts";
-import { canEditCenter } from "../centers/page.ts";
+import { canEditCenter } from "../centers/may.ts";
 import { peer1, peerOf, peersOf } from "../chat/people.ts";
 import { movedFile } from "../depot/at.ts";
 import { mine as myLine } from "../line/bind.ts";

@@ -8,7 +8,7 @@ import { readPoster, forAi } from "../ai/pictures.ts";
 import { saveImageRead } from "../albums/texts.ts";
 import { reachOf } from "../catalog/access.ts";
 import { bookOf, nameOf } from "../centers/data.ts";
-import { canEditCenter } from "../centers/page.ts";
+import { canEditCenter } from "../centers/may.ts";
 import { POSTER_TEXT } from "../locker/rows.ts";
 
 const SCHEDULE = /課\s*程\s*表|課\s*表|行\s*事\s*曆|課\s*程\s*安\s*排|月\s*份\s*課\s*程/;

@@ -245,3 +245,46 @@ test("海報：有重播的標出來；中心自己的海報要同一天、而�
   assert.equal(posters.find((p) => p.id === hit)!.replay?.title, "示範一中心 領導力課程");
   assert.equal(posters.find((p) => p.id === miss)!.replay, undefined);
 });
+
+test("相簿：開一本、傳進去、搬移、改名、誰看得到、一次刪很多張，都可以復原；設了範圍的照片不會出現在輪播和找課", async () => {
+  const w = await world();
+  const boss = w.as("president");
+  const add = async (n: number, album = "") => (await send(w, "president", "POST", `/centers/u1/photos/cover${album && `?album=${album}`}`, png(n))).body.photo as { id: string; album?: string; pic: { src: string } };
+  const undo = (r: { body: any }) => boss.post(`/undo/${r.body.undo.id}`);
+  const see = async (who: Parameters<typeof later>[1]) => (await later(w, who)).photos.map((p) => p.id);
+  const [a, b] = [await add(1), await add(2)];
+  const made = await boss.post("/centers/u1/albums", { title: " 春酒  2026 " });
+  assert.deepEqual([made.status, (made.body as any).album.title], [200, "春酒 2026"]);
+  const id = (made.body as any).album.id as string;
+  assert.equal((await boss.post("/centers/u1/albums", { title: "春酒 2026" })).status, 409, "同名的不收");
+  assert.equal((await w.as("partner").post("/centers/u1/albums", { title: "別人" })).status, 403);
+  // 空的相簿只有管的人看得到
+  assert.deepEqual([(await later(w, "president")).albums?.length, (await later(w, "guest")).albums], [1, undefined]);
+  const c = await add(3, id);
+  assert.equal(c.album, id, "打開一本再傳，直接放進那一本");
+  assert.equal((await boss.put("/centers/u1/photos/many", { ids: [a.id], album: id })).status, 200);
+  assert.deepEqual((await later(w, "guest")).albums!.map((x) => x.title), ["春酒 2026"]);
+  assert.equal((await boss.put("/centers/u1/photos/many", { ids: [a.id, b.id], title: "合照" })).status, 400, "一次只能改一張的名稱");
+  assert.equal((await boss.put("/centers/u1/photos/many", { ids: [a.id], title: "合照" })).status, 200);
+  // 誰看得到：整本一起改；沒登入的人看不到，封面和輪播也不放
+  const shut = await boss.put(`/centers/u1/albums/${id}`, { scope: "members" });
+  assert.deepEqual(await see("guest"), [b.id]);
+  assert.deepEqual((await later(w, "guest")).covers.map((x) => x.src), [b.pic.src]);
+  assert.deepEqual((await later(w, "guest")).reel.map((x) => x.id), [b.id]);
+  assert.equal((await see("newbie")).length, 3);
+  assert.equal((await w.as("guest").get(`/photos/${a.id}`)).status, 404);
+  assert.equal((await add(4, id)).album, id);
+  assert.equal((await see("guest")).length, 1, "之後放進來的也照這一本的範圍");
+  await undo(shut);
+  assert.equal((await see("guest")).length, 3);
+  // 刪掉一本：照片都還在；復原就回到裡面
+  const gone = await boss.del(`/centers/u1/albums/${id}`);
+  assert.ok((await later(w, "president")).photos.every((p) => !p.album));
+  await undo(gone);
+  assert.equal((await later(w, "president")).photos.filter((p) => p.album === id).length, 3);
+  const drop = await boss.post("/centers/u1/photos/drop", { ids: [a.id, c.id] });
+  assert.equal((await see("president")).length, 2);
+  await undo(drop);
+  assert.equal((await see("president")).length, 4);
+  assert.equal((await w.as("sound").put("/centers/u2/photos/many", { ids: [a.id], album: "" })).status, 403);
+});

@@ -1,0 +1,141 @@
+/**
+ * 中心相簿的整理（杜杜龍 2026-12-31：比照 LINE 雲頻道長按後的工具列）：開相簿、改名、誰看得到、搬移、一次刪很多張。
+ * 按了就生效，都可以復原。能改中心頁的人才能整理；只能傳的人（小編）刪得掉自己傳的。
+ */
+import { CENTER_ALBUM_NAME, CENTER_ALBUMS_MAX, type CenterAlbum, PHOTO_SCOPES, type PhotoScope } from "../../shared.ts";
+import { audit } from "../../kernel/audit.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { type Stmt, rows, st, write } from "../../kernel/db.ts";
+import { fail, newId, notFound } from "../../kernel/http.ts";
+import { type UndoInfo, type Undos, undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
+import { putBackPhotos, wholePhotos } from "../albums/photos.ts";
+import { dropImages } from "../media/store.ts";
+import { bookOf } from "./data.ts";
+import { mustEdit } from "./edit.ts";
+import { canAddPhoto, canEditCenter } from "./may.ts";
+import { centerUnit } from "./page.ts";
+
+type Row = { id: string; unit_id: string; title: string; scope: PhotoScope; pos: number; by_id: string; created_at: string };
+/** 改以前的樣子：相簿整列、照片放在哪一本、叫什麼、給誰看。 */
+type Was = { albums: Row[]; gone: string[]; photos: { id: string; album_id: string | null; title: string; scope: PhotoScope }[] };
+/** 一次最多動幾張：和手機上全選一次能選的一樣多。 */
+const AT_ONCE = 500;
+
+const titleOf = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "");
+const scopeOf = (v: unknown): PhotoScope => (PHOTO_SCOPES.includes(v as PhotoScope) ? (v as PhotoScope) : fail(400, "bad_scope", "請選誰看得到"));
+const IN = "IN (SELECT value FROM json_each(?))";
+const albumRow = (c: Ctx, unit: string, id: string | undefined): Promise<Row> =>
+  rows<Row>(c.db, "SELECT id, unit_id, title, scope, pos, by_id, created_at FROM center_albums WHERE id = ? AND unit_id = ?", id ?? "", unit).then((r) => r[0] ?? notFound("這一本相簿"));
+const inAlbum = (c: Ctx, id: string): Promise<Was["photos"]> => rows(c.db, "SELECT id, album_id, title, scope FROM photos WHERE kind = 'center' AND album_id = ?", id);
+/** 存好、留下復原。 */
+async function save(c: Ctx, unit: string, what: string, label: string, was: Partial<Was>, list: Stmt[]): Promise<UndoInfo> {
+  const back = undoable(c, "centers.album", label, { albums: [], gone: [], photos: [], ...was } satisfies Was);
+  await write(c.db, [...list, audit(c, what, "center", unit, label), bump(c.db, "centers"), back.stmt]);
+  c.fresh = true;
+  return back.undo;
+}
+const same = (list: readonly CenterAlbum[], title: string, not = ""): boolean => list.some((a) => a.id !== not && a.title === title);
+
+/** { title, scope? }＝開一本。 */
+export async function addAlbum(c: Ctx): Promise<{ album: CenterAlbum; undo: UndoInfo }> {
+  const u = await mustEdit(c);
+  const b = await c.body<{ title?: unknown; scope?: unknown }>();
+  const title = titleOf(b.title, CENTER_ALBUM_NAME) || fail(400, "no_name", "請填相簿的名稱");
+  const had = (await bookOf(c)).albums[u.id] ?? [];
+  if (had.length >= CENTER_ALBUMS_MAX) return fail(400, "too_many", `一個中心最多 ${CENTER_ALBUMS_MAX} 本相簿`);
+  if (same(had, title)) return fail(409, "same_name", "已經有一本同名的相簿");
+  const album: CenterAlbum = { id: newId("ca"), title, scope: b.scope === undefined ? "all" : scopeOf(b.scope) };
+  const undo = await save(c, u.id, "center.album.add", `已新增「${title}」`, { gone: [album.id] }, [
+    st(c.db, "INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT MIN(pos) FROM center_albums WHERE unit_id = ?2), 1) - 1, ?5, ?6)", album.id, u.id, title, album.scope, c.me.id, c.now),
+  ]);
+  return { album, undo };
+}
+/** { title }＝改名；{ scope }＝誰看得到，裡面的照片一起改。 */
+export async function fixAlbum(c: Ctx): Promise<{ undo: UndoInfo }> {
+  const u = await mustEdit(c);
+  const [b, a] = await Promise.all([c.body<{ title?: unknown; scope?: unknown }>(), albumRow(c, u.id, c.params.aid)]);
+  const title = b.title === undefined ? a.title : titleOf(b.title, CENTER_ALBUM_NAME) || fail(400, "no_name", "請填相簿的名稱");
+  if (title !== a.title && same((await bookOf(c)).albums[u.id] ?? [], title, a.id)) return fail(409, "same_name", "已經有一本同名的相簿");
+  const scope = b.scope === undefined ? null : scopeOf(b.scope);
+  const undo = await save(c, u.id, "center.album.fix", "已儲存", { albums: [a], photos: scope ? await inAlbum(c, a.id) : [] }, [
+    st(c.db, "UPDATE center_albums SET title = ?, scope = ? WHERE id = ?", title, scope ?? a.scope, a.id),
+    ...(scope ? [st(c.db, "UPDATE photos SET scope = ? WHERE kind = 'center' AND album_id = ?", scope, a.id)] : []),
+  ]);
+  return { undo };
+}
+/** 刪掉一本：裡面的照片不會刪，回到最外面。 */
+export async function removeAlbum(c: Ctx): Promise<{ undo: UndoInfo }> {
+  const u = await mustEdit(c);
+  const a = await albumRow(c, u.id, c.params.aid);
+  return {
+    undo: await save(c, u.id, "center.album.remove", `已刪除「${a.title}」，照片都還在`, { albums: [a], photos: await inAlbum(c, a.id) }, [
+      st(c.db, "DELETE FROM center_albums WHERE id = ?", a.id), st(c.db, "UPDATE photos SET album_id = NULL WHERE kind = 'center' AND album_id = ?", a.id),
+    ]),
+  };
+}
+/** { ids }＝相簿照這個順序。 */
+export async function orderAlbums(c: Ctx): Promise<{ ok: true }> {
+  const u = await mustEdit(c);
+  const { ids } = await c.body<{ ids?: unknown }>();
+  if (!Array.isArray(ids)) return fail(400, "bad_ids", "少了順序");
+  await write(c.db, [st(c.db, "UPDATE center_albums SET pos = (SELECT key FROM json_each(?1) WHERE value = center_albums.id) WHERE unit_id = ?2 AND id IN (SELECT value FROM json_each(?1))", JSON.stringify(ids.map(String)), u.id), bump(c.db, "centers")]);
+  c.fresh = true;
+  return { ok: true };
+}
+
+const idsOf = (v: unknown): string[] => {
+  const ids = [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && !!x))];
+  return ids.length && ids.length <= AT_ONCE ? ids : fail(400, "bad_ids", ids.length ? `一次最多 ${AT_ONCE} 張` : "請先選照片");
+};
+/** { ids, album?, title?, scope? }＝搬到哪一本（空的＝最外面）、改名、誰看得到。只動這個中心相簿裡的。 */
+export async function fixPhotos(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
+  const u = await mustEdit(c);
+  const b = await c.body<{ ids?: unknown; album?: unknown; title?: unknown; scope?: unknown }>();
+  const ids = idsOf(b.ids);
+  const was = await rows<Was["photos"][number]>(c.db, `SELECT id, album_id, title, scope FROM photos WHERE kind = 'center' AND target_id = ? AND use = 'cover' AND id ${IN}`, u.id, JSON.stringify(ids));
+  if (!was.length) return notFound("這些照片");
+  const to = b.album === undefined ? undefined : b.album ? await albumRow(c, u.id, String(b.album)) : null;
+  const scope = b.scope === undefined ? undefined : scopeOf(b.scope);
+  if (b.title !== undefined && was.length > 1) return fail(400, "one_name", "一次只能改一張照片的名稱");
+  const set: [string, string | null][] = [
+    ...(to === undefined ? [] : [["album_id", to?.id ?? null] as [string, string | null]]),
+    ...(b.title === undefined ? [] : [["title", titleOf(b.title, 60)] as [string, string]]),
+    ...(scope ? [["scope", scope] as [string, string]] : []),
+  ];
+  if (!set.length) return fail(400, "nothing", "沒有要改的");
+  const label = to !== undefined ? `已把 ${was.length} 張搬到${to ? `「${to.title}」` : "最外面"}` : "已儲存";
+  const undo = await save(c, u.id, "photo.fix", label, { photos: was }, [st(c.db, `UPDATE photos SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE id ${IN}`, ...set.map(([, v]) => v), JSON.stringify(was.map((x) => x.id)))]);
+  return { undo, n: was.length };
+}
+/** { ids }＝一次刪很多張（照片、海報都可以）。 */
+export async function dropPhotos(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
+  const [u, reach, b] = await Promise.all([centerUnit(c), c.reach(), c.body<{ ids?: unknown }>()]);
+  const list = (await rows<{ id: string; by_id: string; file_key: string; video_key: string | null }>(c.db, `SELECT id, by_id, file_key, video_key FROM photos WHERE kind = 'center' AND target_id = ? AND id ${IN}`, u.id, JSON.stringify(idsOf(b.ids))));
+  if (!list.length) return notFound("這些照片");
+  if (!canEditCenter(reach, u.id) && !(canAddPhoto(reach, u.id) && list.every((p) => p.by_id === c.me.id))) return fail(403, "forbidden", "只能刪自己傳的照片");
+  const whole = [];
+  for (let i = 0; i < list.length; i += 90) whole.push(...(await wholePhotos(c, list.slice(i, i + 90).map((p) => p.id))));
+  const back = undoable(c, "centers.photos", `已刪除 ${list.length} 張`, { list: whole });
+  await write(c.db, [st(c.db, `DELETE FROM photos WHERE id ${IN}`, JSON.stringify(list.map((p) => p.id))), audit(c, "photo.remove", "center", u.id, `${list.length} 張`), bump(c.db, "centers"), back.stmt]);
+  c.fresh = true;
+  c.after(dropImages(c, list.flatMap((p) => [p.file_key, p.video_key]), "deleted", c.me.id), "收舊圖");
+  return { undo: back.undo, n: list.length };
+}
+
+export const centerAlbumUndos: Undos = {
+  "centers.album": async (c, d: Was) => {
+    await write(c.db, [
+      st(c.db, `DELETE FROM center_albums WHERE id ${IN}`, JSON.stringify(d.gone)),
+      // 剛開的那一本已經放了照片：照片回到最外面，不會跟著不見。
+      st(c.db, `UPDATE photos SET album_id = NULL WHERE kind = 'center' AND album_id ${IN}`, JSON.stringify(d.gone)),
+      ...d.albums.map((a) => st(c.db, "INSERT OR REPLACE INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", a.id, a.unit_id, a.title, a.scope, a.pos, a.by_id, a.created_at)),
+      st(c.db, "UPDATE photos SET (album_id, title, scope) = (SELECT value ->> 'album_id', value ->> 'title', value ->> 'scope' FROM json_each(?1) WHERE value ->> 'id' = photos.id) WHERE id IN (SELECT value ->> 'id' FROM json_each(?1))", JSON.stringify(d.photos)),
+      bump(c.db, "centers"),
+    ]);
+  },
+  "centers.photos": async (c, d: { list: Record<string, string | number | null>[] }) => {
+    // 一次刪幾百張的，分幾批放回去。
+    for (let i = 0; i < d.list.length; i += 60) await write(c.db, [...putBackPhotos(c, d.list.slice(i, i + 60)), bump(c.db, "centers")]);
+  },
+};
