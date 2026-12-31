@@ -37,6 +37,8 @@ export type AskRules = {
   says: AskSays;
   /** 上台者要這個獎銜以上（獎銜代碼）才可以被問（杜杜龍 2026-12-28）；none＝不限。 */
   minRank: string;
+  /** 問一位上台者時，他只是「主持」的教材也讀（杜杜龍 2026-12-31：平常不讀，主持串場不是他的分享）。 */
+  host: boolean;
   /** 敏感話題：問題裡有這些詞就直接回 fixed，不問 AI、不扣次數。 */
   guard: boolean;
   words: string[];
@@ -78,7 +80,7 @@ export const ASK_RULES: AskRules = {
     failed: "本次未能順利回答，不扣次數。",
     done: "今日提問次數已使用完畢，【時間】恢復。",
   },
-  minRank: "Percent_21",
+  minRank: "Percent_21", host: false,
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
   miss: true, hour: 6, skip: [], makes: false, least: 10,
 };

@@ -22,7 +22,7 @@ export function infoRows({ card, hosts, place, info, can }: Of): InfoRow[] {
     { key: "lessons", label: "教材", text: headFacts({ lessons: card.lessons, minutes: card.minutes }).join("・") },
     { key: "price", label: "費用", text: card.priceTba ? "還沒公布" : priceText(card.price) },
     { key: "who", label: "誰可以看", text: info.who },
-    { key: "look", label: "誰可以預覽附件", text: info.look },
+    { key: "look", label: "誰可以打開附件", text: info.look },
     { key: "download", label: "誰可以下載附件", text: info.download },
     { key: "updated", label: "最近更新", text: info.updated ? dayText(info.updated) : "" },
     can.roster && { key: "roster", label: "名單", text: card.needsEnroll ? "報名名單" : "訂閱名單", href: `/course/${card.id}/roster` },

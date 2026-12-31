@@ -5,10 +5,10 @@ import { api, useApi, useMore } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, ErrorView, flashFail, flashText, fromPic, Img, SheetRow, SkeletonRows, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { OldVersion, Published, Version } from "@shared/studio-api.ts";
-import { groupsOf } from "@shared/studio.ts";
 import { agoText, twStamp } from "@shared/time.ts";
 import { blockName } from "./actions.ts";
 import { useDesk } from "./desk.ts";
+import { shownGroups, shownTitle } from "./order.ts";
 import { TextCover } from "./head.tsx";
 import { Hint } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
@@ -50,7 +50,7 @@ function Old({ x }: { x: OldVersion }) {
       <Img {...fromPic(coursePic(doc.course, null))} w={420} ratio={16 / 9} radius={16} fallback={<TextCover title={doc.course.title} w={420} />} />
       <Text variant="title">{doc.course.title}</Text>
       {x.missing ? <Hint>有 {x.missing} 個圖片或檔案已經永久刪除，恢復之後那幾個會是空的。</Hint> : null}
-      {groupsOf(doc.order).map((g) => (
+      {shownGroups(doc).map((g) => (
         <View key={g.block} style={{ gap: sp(6) }}>
           {g.block ? <Text variant="headline">{blockName(doc, g.block)}</Text> : null}
           {g.lessons.map((id) => {
@@ -59,7 +59,7 @@ function Old({ x }: { x: OldVersion }) {
               <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), borderRadius: 14, backgroundColor: c.background }}>
                 <Thumb lesson={l} media={l.media ? media[l.media] : undefined} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text lines={2}>{l.title || "沒有標題"}</Text>
+                  <Text lines={2}>{shownTitle(doc, l) || "沒有標題"}</Text>
                   {l.people.length ? (
                     <Text variant="caption" tone="muted" lines={1}>
                       {l.people.map((p) => p.name).join("、")}

@@ -7,7 +7,7 @@ import { BlockForm } from "./block-form.tsx";
 import { CourseForm, useCourseTabs } from "./course-form.tsx";
 import { type Open, useDesk, useDoc } from "./desk.ts";
 import { LessonForm, useLessonTabs } from "./lesson-form.tsx";
-import { isFull, listed } from "./order.ts";
+import { fulls, isFull, listed } from "./order.ts";
 import { type Tab, Tabs } from "./parts.tsx";
 
 type Now = NonNullable<Open>;
@@ -69,15 +69,16 @@ export function PanelAside() {
 function useHead(open: Open): { title: string; right: ReactNode } {
   const desk = useDesk();
   const order = useDoc((d) => d.order);
+  const lessons = useDoc((d) => d.lessons);
   const list = useDoc((d) => d.course.kind === "list");
   if (open?.on !== "lesson") return { title: open?.on === "block" ? "區塊" : list ? "這張清單的設定" : "這門課的設定", right: null };
-  if (isFull(order, open.id)) return { title: "完整版影片", right: null };
-  const ids = listed(order);
+  const full = isFull({ order, lessons }, open.id);
+  const ids = full ? fulls({ order, lessons }) : listed({ order, lessons });
   const at = ids.indexOf(open.id);
   const to = (by: number) => ids[at + by] && desk.open.set({ on: "lesson", id: ids[at + by]!, tab: open.tab });
   const unit = list ? "筆" : "堂";
   return {
-    title: `第 ${at + 1} ${unit}`,
+    title: full ? "完整版" : `第 ${at + 1} ${unit}`,
     right: (
       <>
         <IconButton icon="ph-caret-left-bold" size={20} label={`上一${unit}`} disabled={at <= 0} onPress={() => to(-1)} />

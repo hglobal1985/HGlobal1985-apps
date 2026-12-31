@@ -10,7 +10,7 @@ import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
 import type { CoursePage, PageLesson } from "../../../../../packages/shared/src/watch/course.ts";
 import { canAsk, joinSteps, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { aiOff, blockNote, blocksOf, factsOf, kindOf, MANY_LESSONS, noteOf, openAtFirst, type Shown, speakerLines } from "../../../../../packages/shared/src/watch/steps.ts";
+import { aiOff, blockNote, blocksOf, factsOf, canPlay, fileBlocks, kindOf, MANY_LESSONS, noteOf, onlyFiles, openAtFirst, playBlocks, type Shown, speakerLines } from "../../../../../packages/shared/src/watch/steps.ts";
 import { infoRows, infoSay, PEEK } from "../../../../../packages/shared/src/watch/info.ts";
 import { dayLine, placeLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { RING } from "../../../../../packages/kit/src/ui/sizes.ts";
@@ -29,7 +29,7 @@ function askedOf(page: CoursePage, ask: URLSearchParams): PageLesson | null {
   return page.lessons.find((x) => (no !== null && x.no === no) || x.id === id) ?? null;
 }
 /** 沒指定就是上次看到的、還沒看的第一筆。 */
-const nowOf = (page: CoursePage, asked: PageLesson | null): PageLesson | null => asked ?? page.lessons.find((x) => x.id === page.now) ?? page.lessons[0] ?? null;
+const nowOf = (page: CoursePage, asked: PageLesson | null): PageLesson | null => asked ?? page.lessons.find((x) => x.id === page.now) ?? page.lessons.find((x) => !onlyFiles(x)) ?? page.lessons[0] ?? null;
 const key = (d: Draw, href: string, label: string, icon: string, up = false): string => `<a class="sb0" href="${esc(href)}"${up ? " data-up" : ""} aria-label="${label}">${ic(d, icon, 24)}</a>`;
 /** 最上面那一格：課程的封面（沒有大按鈕、沒有時間；選了哪一堂才變成播放器），按了放大看海報；還不能看的蓋上原因（杜杜龍 2026-12-29）。 */
 function stage(page: CoursePage, d: Look): string {
@@ -92,8 +92,8 @@ function faceRing(l: PageLesson, names: ReadonlyMap<string, CoursePage["people"]
   const at = shut ? 0 : done ? 1 : (l.my?.pct ?? 0) / 100;
   const inner = who
     ? face({ name: who.name, avatar: names.get(who.id)?.avatar ?? null }, RING.size - 2 * (RING.stroke + RING.gap))
-    : badge ? ic(d, badge[0]!, 22, badge[1]) : l.media || !l.files.length ? ic(d, ICON[kindOf(l)], 22, "var(--ac)") : mark(d, l.files[0]!.type, 22);
-  return `<div class="fcr">${ring(at, RING.size, RING.stroke, done ? "var(--ok)" : "var(--bt)", inner)}${who && badge ? `<i style="background:${badge[1]}">${ic(d, badge[0]!, 12)}</i>` : ""}</div>`;
+    : badge ? ic(d, badge[0]!, 22, badge[1]) : l.media || canPlay(l) || !l.files.length ? ic(d, ICON[kindOf(l)], 22, "var(--ac)") : mark(d, l.files[0]!.type, 22);
+  return `<div class="fcr">${ring(at, RING.size, RING.stroke, done ? "var(--ok)" : "var(--bt)", inner)}${who && canPlay(l) ? `<u>${ic(d, "play", RING.play * 0.6)}</u>` : ""}${who && badge ? `<i style="background:${badge[1]}">${ic(d, badge[0]!, 12)}</i>` : ""}</div>`;
 }
 function rows(page: CoursePage, list: readonly PageLesson[], now: string | null, d: Look): string {
   const names = new Map(page.people.map((x) => [x.id, x]));
@@ -102,7 +102,7 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
     const small = shut && page.card.gate.open ? l.gate.text : noteOf(l, { date: page.dates });
     const kinds = [...new Set(l.files.map((f) => f.type))].slice(!l.media && !l.people.length ? 1 : 0).map((t) => mark(d, t, 20)).join("");
     const line = small || kinds ? `<div class="f fl">${p(`t6 m c2${shut && d.guest ? " gs" : ""}`, small)}${kinds}</div>` : "";
-    return box(`rw${l.id === now ? " on" : ""}`, `${faceRing(l, names, d)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${speakerLines(l.people, names).map((x) => p(`t6 c1${shut ? " m" : ""}`, x)).join("")}${line}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
+    return box(`rw${l.id === now ? " on" : ""}`, `${faceRing(l, names, d)}<div class="g">${p(`t3 c2${shut ? " m" : ""}`, l.title)}${speakerLines(l.people, names).map((x) => p("t6 m c1", x)).join("")}${line}</div><span class="sb1">${ic(d, "ellipsis-vertical", 24)}</span>`, l.no ? `${page.card.path}?${l.no}` : "");
   };
   return `<div class="cd" style="gap:0;padding:calc(6px*var(--sp,1))">${list.map(one).join("")}</div>`;
 }
@@ -110,13 +110,15 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
   const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
   const at = page.lessons.find((l) => l.id === now);
+  const plays = playBlocks(blocks);
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
   const ai = !aiOff(page, at);
-  const seg = `<div class="sg0${files || ai ? "" : " no"}"><b class="li">列表</b><b class="gi no">縮圖</b><b class="fi0${files ? "" : " no0 no"}">附件</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
+  const seg = `<div class="sg0${files || ai ? "" : " no"}"><b class="${plays.length ? "li" : "no0 no"}">列表</b><b class="gi no${plays.length ? "" : " no0"}">縮圖</b><b class="${plays.length ? "" : "li "}fi0${files ? "" : " no0 no"}">附件</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
   const open = openAtFirst(blocks, ask);
+  const show0 = plays.length ? plays : fileBlocks(blocks);
   let left = ROWS;
   const out: string[] = [];
-  for (const b of blocks) {
+  for (const b of show0) {
     if (left <= 0) break;
     const show = !b.title ? "bare" : open.has(b.id);
     const inner = show ? rows(page, b.rows.slice(0, left), now, d) : "";

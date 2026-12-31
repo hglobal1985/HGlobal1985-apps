@@ -30,7 +30,7 @@ export function courseTab(field: string): string {
 export function lessonTab(field: string): string {
   if (/^(files|media)$/.test(field)) return "files";
   if (field === "people") return "people";
-  return /^(isLead|isTopic|isSummary|short|fullMark|openNew)$/.test(field) ? "more" : "base";
+  return /^(isLead|isTopic|isSummary|short|fullMark)$/.test(field) ? "more" : "base";
 }
 export function tellProblems(desk: Desk, list: Problem[]): void {
   const first = list[0];

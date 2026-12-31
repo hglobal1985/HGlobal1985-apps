@@ -1,15 +1,15 @@
 /** 一列一列的教材：可以拖、點了打開設定；每個區塊最下面都有「＋」。每一列只看自己那一筆，200 多筆也不會卡。 */
-import { memo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { View, type HostInstance } from "react-native";
 import { useTheme, shadow } from "@kit/theme";
 import { Icon, Menu, Press, Text, type IconName } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { FULL_BLOCK } from "@shared/full.ts";
-import { FULL, groupsOf } from "@shared/studio.ts";
-import { blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
+import { FULL } from "@shared/studio.ts";
+import { act, blockName, duplicate, orderByDate, removeBlock, removeLessons, stepBlock, stepLesson } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { useDrag } from "./drag";
-import { dropAt, hasAdd, shownTitle, type Slot } from "./order.ts";
+import { dropAt, hasAdd, isFull, shownGroups, shownTitle, type Slot } from "./order.ts";
 import { fileIcon } from "./pics.ts";
 import { Thumb } from "./thumb.tsx";
 
@@ -21,7 +21,9 @@ export function Rows() {
   const desk = useDesk();
   const { c, sp } = useTheme();
   const box = useRef<HostInstance>(null);
-  const order = useDoc((d) => d.order);
+  // 分組和前台一樣；只有分組真的變了才重畫整份清單。
+  const shape = useDoc((d) => JSON.stringify(shownGroups(d)));
+  const groups = useMemo(() => JSON.parse(shape) as ReturnType<typeof shownGroups>, [shape]);
   const blocks = useDoc((d) => d.blocks);
   const all = desk.course.use((x) => x.can.materials);
   useDrag(box, {
@@ -31,7 +33,6 @@ export function Rows() {
     drop: (slot, before) => desk.sort(dropAt(desk.doc, slot.slice(2), readSlot(before))),
     step: (slot, by) => stepLesson(desk, slot.slice(2), by),
   });
-  const groups = groupsOf(order);
   let no = 0;
   return (
     <View ref={box} style={{ paddingHorizontal: sp(8) }}>
@@ -53,7 +54,10 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
   const now = desk.open.use((o) => o?.on === "lesson" && o.id === id);
   const bad = desk.problems.use((list) => list.some((p) => p.path.startsWith(`l:${id}.`)));
   const picked = desk.picked.use((p) => (p ? p.has(id) : null));
+  const all = desk.course.use((x) => x.can.materials);
   const title = useDoc((d) => (d.lessons[id] ? shownTitle(d, d.lessons[id]) : ""));
+  /** 放在最後那一塊的完整版：不能拖，順序跟著它原本的區塊。 */
+  const full = useDoc((d) => isFull(d, id));
   if (!l) return null;
   // 有哪幾種檔案就排哪幾種圖示，和網站上一樣（杜杜龍 2026-12-30：不用迴紋針）。
   const kinds = l.files.flatMap((f) => (f.main ? [] : [f.type]));
@@ -98,11 +102,22 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
               ) : null}
               {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={l.on.replaceAll("-", "/")} whole /> : null}
               {(l.short ?? l.sys?.short) ? <Bit icon="ph-lightning-fill" text="短片" /> : null}
-              {l.fullMark ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
+              {full ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
             </View>
           </View>
-          {picked === null && !drag ? <Icon name="ph-caret-right-bold" size={16} color={c.textMuted} /> : null}
+          {picked === null && !drag && !l.fullMark ? <Icon name="ph-caret-right-bold" size={16} color={c.textMuted} /> : null}
         </Press>
+        {picked === null && full && l.fullMark && all ? (
+          <Menu
+            label={`「${title}」的更多動作`}
+            items={[
+              { label: "取消「完整版」標示", sub: "回到原本的區塊和標題", icon: "ph-film-strip-bold", onPress: () => act(desk, "已取消「完整版」標示", (d) => ({ ...d, lessons: { ...d.lessons, [id]: { ...d.lessons[id]!, fullMark: false } } })) },
+              { label: "換成別的區塊的完整版", sub: "標題會跟著那個區塊改", icon: "ph-arrow-square-out-bold", onPress: () => desk.moving.set([id]) },
+              { label: "選取好幾筆", icon: "ph-check-square-bold", onPress: () => desk.picked.set(new Set([id])) },
+              { label: "刪除", icon: "ph-trash-bold", danger: true, onPress: () => removeLessons(desk, [id]) },
+            ]}
+          />
+        ) : null}
         {picked === null && drag ? (
           <Menu
             label={`「${l.title || "沒有標題"}」的更多動作`}
@@ -164,7 +179,7 @@ const BlockHead = memo(function BlockHead({ id, n }: { id: string; n: number }) 
             {name}
           </Text>
           <Text variant="caption" tone="muted">
-            {b?.link ? "內容來自別張卡" : `${n} 筆`}
+            {b?.link ? "內容來自別張卡" : full ? `${n} 筆・標示「完整版」的自動放在這裡，和網站上一樣` : `${n} 筆`}
           </Text>
         </Press>
         {full || !all ? null : (

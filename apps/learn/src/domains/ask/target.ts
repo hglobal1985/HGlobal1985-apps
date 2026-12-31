@@ -61,10 +61,10 @@ export function onePerPlay(list: readonly Lesson[]): Lesson[] {
   return list.filter((l) => !seen.has(l.play) && seen.add(l.play));
 }
 /** 後台決定的讀法：全部都讀、還是只讀他看得到的；哪幾段影片不給 AI 讀（那一門課裡的，放在別門課也不讀）；low＝上台者獎銜都不到、不收的教材。 */
-export type How = { all: boolean; skip: ReadonlySet<string>; low: ReadonlySet<string> };
+export type How = { all: boolean; /** 他只是主持的教材，問他的時候也讀。 */ host: boolean; skip: ReadonlySet<string>; low: ReadonlySet<string> };
 export async function howOf(b: Base): Promise<How> {
-  const [{ all, skip }, cat, bar] = await Promise.all([b.settings("ask"), b.catalog(), rankBar(b)]);
-  return { all, skip: new Set(skip.flatMap((id) => (cat.courses.has(id) ? itemsOf(cat.courses.get(id)!).map((l) => l.play) : []))), low: await lowLessons(b, cat, bar) };
+  const [{ all, skip, host }, cat, bar] = await Promise.all([b.settings("ask"), b.catalog(), rankBar(b)]);
+  return { all, host, skip: new Set(skip.flatMap((id) => (cat.courses.has(id) ? itemsOf(cat.courses.get(id)!).map((l) => l.play) : []))), low: await lowLessons(b, cat, bar) };
 }
 /** 這一筆教材的上台者；沒寫上台者的看主持人。 */
 const onStage = (l: Lesson): Lesson["people"] => {
@@ -85,9 +85,11 @@ async function lowLessons(b: Base, cat: Catalog, bar: RankBar): Promise<Set<stri
   }).map((l) => l.id));
 }
 const itemsOf = (x: Course): Lesson[] => [...x.items, ...x.full];
-/** 一個人上台分享過、可以給 AI 讀的全部（不看是誰在問）。 */
+/** 這幾位在這一筆裡是分享的人，不是只有主持。 */
+const spokeIn = (who: readonly Person[], l: Lesson): boolean => l.people.some((x) => x.role !== "host" && who.includes(x.person));
+/** 一個人上台分享過、可以給 AI 讀的全部（不看是誰在問）。勾了「主持」的那幾筆不算他講的，不列入（杜杜龍 2026-12-31；後台「問 AI › 安全把關」可以改）。 */
 export const allSaid = (ready: Map<string, Have>, who: readonly Person[], how: How): Lesson[] =>
-  [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l) && !how.skip.has(l.play) && !how.low.has(l.id));
+  [...new Set(who.flatMap((p) => p.lessons))].filter((l) => isListed(l.course) && isWhole(ready, l) && !how.skip.has(l.play) && !how.low.has(l.id) && (how.host || spokeIn(who, l)));
 /** 整堂課可以給 AI 讀的全部。 */
 export const allIn = (ready: Map<string, Have>, x: Course, how: How): Lesson[] => onePerPlay(itemsOf(x).filter((l) => isWhole(ready, l) && !how.skip.has(l.play) && !how.low.has(l.id)));
 /** 太長的只拿前面這麼多分鐘。 */

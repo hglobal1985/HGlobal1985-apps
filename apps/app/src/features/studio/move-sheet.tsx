@@ -5,11 +5,11 @@ import { api } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, choiceSheet, Field, flashFail, Icon, IconButton, type IconName, Press, SheetRow, SheetScroll, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
-import { FULL, groupsOf } from "@shared/studio.ts";
+import { FULL } from "@shared/studio.ts";
 import { act, blockName, moveLessons } from "./actions.ts";
 import { CardBlocks } from "./block-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
-import { addBlock, blockIds, blockOf, listed, moveTo, sortBlocks } from "./order.ts";
+import { addBlock, blockIds, blockOf, fulls, listed, moveTo, shownGroups, sortBlocks } from "./order.ts";
 import { publish, stale } from "./publish.ts";
 
 // ───────────── 這幾筆要移到哪裡 ─────────────
@@ -60,7 +60,7 @@ function Blocks({ ids, onAway }: { ids: readonly string[]; onAway: (how: "move" 
       moveLessons(desk, ids, block);
       desk.picked.set(null);
     });
-  const list = groupsOf(d.order).filter((g) => g.block !== FULL && (g.block || g.lessons.length || same !== ""));
+  const list = shownGroups(d).filter((g) => g.block !== FULL && (g.block || g.lessons.length || same !== ""));
   const saved = !desk.fresh;
   return (
     <View>
@@ -107,7 +107,7 @@ function Gather({ to }: { to: string }) {
   const [q, setQ] = useState("");
   const [on, setOn] = useState<ReadonlySet<string>>(new Set());
   const word = q.trim().toLowerCase();
-  const groups = useMemo(() => groupsOf(d.order).filter((g) => g.block !== FULL && g.lessons.length).map((g) => ({ ...g, lessons: g.lessons.filter((id) => !word || (d.lessons[id]?.title ?? "").toLowerCase().includes(word)) })).filter((g) => g.lessons.length), [d, word]);
+  const groups = useMemo(() => shownGroups(d).filter((g) => g.block !== FULL && g.lessons.length).map((g) => ({ ...g, lessons: g.lessons.filter((id) => !word || (d.lessons[id]?.title ?? "").toLowerCase().includes(word)) })).filter((g) => g.lessons.length), [d, word]);
   const flip = (ids: readonly string[]) => {
     const next = new Set(on);
     const all = ids.every((id) => next.has(id));
@@ -143,10 +143,11 @@ export function OrderSheet() {
   const desk = useDesk();
   const on = desk.ordering.use();
   const order = useDoc((d) => d.order);
+  const lessons = useDoc((d) => d.lessons);
   const blocks = useDoc((d) => d.blocks);
   if (!on) return null;
   const ids = blockIds(order);
-  const n = new Map(groupsOf(order).map((g) => [g.block, g.lessons.length]));
+  const n = new Map(shownGroups({ order, lessons }).map((g) => [g.block, g.lessons.length]));
   const move = (i: number, by: number) => {
     const next = [...ids];
     [next[i], next[i + by]] = [next[i + by]!, next[i]!];
@@ -185,7 +186,7 @@ export function PickBar({ onDrop }: { onDrop: (ids: readonly string[]) => void }
   const lessons = useDoc((d) => d.lessons);
   if (!on) return null;
   const ids = order.filter((x) => on.has(x) && lessons[x]);
-  const all = listed(order);
+  const all = [...listed({ order, lessons }), ...fulls({ order, lessons })];
   const each = (patch: object) => act(desk, `改了 ${ids.length} 筆`, (d) => ({ ...d, lessons: Object.fromEntries(Object.entries(d.lessons).map(([id, l]) => [id, on.has(id) ? { ...l, ...patch } : l])) }));
   const more = async () => {
     const pick = await choiceSheet({

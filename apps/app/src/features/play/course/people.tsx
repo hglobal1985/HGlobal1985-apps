@@ -4,6 +4,7 @@ import { View } from "react-native";
 import type { CoursePage, PagePerson } from "@shared/watch/course.ts";
 import { useTheme } from "@kit/theme";
 import { PEEK } from "@shared/watch/info.ts";
+import { HEART } from "@shared/watch/steps.ts";
 import { Avatar, Button, Card, FoldCard, Icon, Press, Section, Text } from "@kit/ui";
 import { Linked } from "@/features/social/linked.tsx";
 
@@ -31,7 +32,7 @@ export function People({ page }: { page: CoursePage }) {
             <Avatar name={p.name} src={p.avatar} size={48} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text bold lines={1}>
-                {two.length > 1 && p === two[0] ? `${p.name}❤` : p.name}
+                {two.length > 1 && p === two[0] ? `${p.name}${HEART}` : p.name}
               </Text>
               <Text variant="caption" tone="muted" lines={2}>
                 {[p.rank, p.title, p.center].filter(Boolean).join("・")}

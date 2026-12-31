@@ -33,7 +33,7 @@ export function Rules({ rules, set, path, n }: { rules: SeriesRules; set: (r: Se
         {rules.minRank && rules.minRank !== "none" ? <SwitchRow label="會長不受獎銜限制" value={!!rules.presidentOk} onChange={(presidentOk) => put({ presidentOk })} /> : null}
       </>
     ),
-    look: <Select label="誰可以預覽附件" value={rules.look || "guest"} options={lookPicks(o?.ranks ?? [])} onChange={(v) => put({ look: v === "guest" ? "" : v })} />,
+    look: <Select label="誰可以打開附件" value={rules.look || "guest"} options={lookPicks(o?.ranks ?? [])} onChange={(v) => put({ look: v === "guest" ? "" : v })} />,
     download: (
       <>
         <Select label="誰可以下載附件" value={rules.download || SITE} options={[{ key: SITE, label: `照全站的設定${o ? `（${o.download}）` : ""}` }, ...downloadPicks(o?.ranks ?? [])]} onChange={(v) => put({ download: (v === SITE ? "" : v) as NonNullable<SeriesRules["download"]> })} />

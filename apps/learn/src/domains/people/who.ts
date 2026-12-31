@@ -1,5 +1,5 @@
 /** 上台的人和名冊怎麼對：認過的用會員編號；還沒加入的，上台的人和人名簿用同一個編號。 */
-import type { Card, RankStep } from "../../shared.ts";
+import { type Card, type RankStep, titlesOf } from "../../shared.ts";
 import { type Catalog, type Person, slugKey } from "../catalog/index.ts";
 
 /** 去名冊問這一位要用哪個編號。名冊沒有這個人就查不到，照教材上寫的顯示。 */
@@ -31,12 +31,12 @@ export const nameFor = (card: Pick<Card, "name" | "noName"> | null | undefined, 
 
 /** 給大家看的名片：只有名字，不說那是不是本名。 */
 export const openCard = ({ noName: _, ...card }: Card): Card => card;
-/** 這個人怎麼寫：會員照名冊；還沒加入的，名冊沒有寫的獎銜、傳統職業補上他最近一次上台時寫的。 */
+/** 這個人怎麼寫：會員照名冊；還沒加入的，名冊沒有寫的獎銜、傳統職業補上他最近一次上台時寫的，再沒有就用「上台的人」登記的（只拿掉那一場的職業，別的地方照舊）。 */
 export function saysOf(card: Card | null | undefined, p: Person | null, ranks: readonly RankStep[]): Pick<Card, "name" | "rank" | "rankName" | "rankLevel" | "badge" | "titles"> {
   const said = p && !card?.registered ? lastSaid(p) : null;
   const at = said && !card?.rank ? ranks.find((r) => r.code === said.rank) : undefined;
   return {
-    name: nameFor(card, p), titles: said && !card?.titles.length ? said.titles : (card?.titles ?? []),
+    name: nameFor(card, p), titles: said && !card?.titles.length ? (said.titles.length ? said.titles : titlesOf(p!.title)) : (card?.titles ?? []),
     ...(at ? { rank: at.code, rankName: at.name, rankLevel: at.level, badge: at.badge } : { rank: card?.rank ?? null, rankName: card?.rankName ?? null, rankLevel: card?.rankLevel ?? 0, badge: card?.badge ?? null }),
   };
 }

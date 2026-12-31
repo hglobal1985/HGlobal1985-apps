@@ -11,9 +11,10 @@ import { readNewSeries } from "@shared/new-series.ts";
 import { priceText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { centerBelong, UNSORTED } from "@shared/where.ts";
+import { LeaveKey } from "../share/edit-key.tsx";
 import { useChanges, useDesk, useDoc } from "./desk.ts";
 import { lessonDay, lessonDayText } from "./lesson-day.ts";
-import { Hint, useCourse, useOptions } from "./parts.tsx";
+import { Hint, useCourse, useOptions, useSeriesDoor } from "./parts.tsx";
 import { coursePic } from "./pics.ts";
 import { CourseUrl } from "./url-live.tsx";
 
@@ -30,11 +31,11 @@ export function Cover({ onBack }: { onBack?: () => void }) {
       <Img {...fromPic(pic)} w={760} fill eager fallback={<TextCover title={course.title} w={760} />} />
       <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderColor: c.gold, pointerEvents: "none" }} />
       {onBack ? (
-        <View {...({ dataSet: { bar: "top" } } as object)} style={{ position: "absolute", left: sp(10), right: sp(6), top: safe.top + sp(8), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Round icon="ph-x-bold" label="離開編輯" onPress={onBack} />
+        <View {...({ dataSet: { bar: "top" } } as object)} style={{ position: "absolute", left: 8, right: 4, top: safe.top + 2, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <View style={{ borderRadius: 99, backgroundColor: c.surface, boxShadow: shadow.float }}>
             <SoundKey />
           </View>
+          <LeaveKey label="退出編輯，回到網頁" onPress={onBack} />
         </View>
       ) : null}
       <Press disabled={!!why} label="換封面" onPress={() => desk.open.set({ on: "course", tab: "look" })} style={{ position: "absolute", right: sp(12), bottom: sp(12), minHeight: sz(40), borderRadius: 20, paddingHorizontal: sp(14), backgroundColor: c.surface, boxShadow: shadow.float, flexDirection: "row", alignItems: "center", gap: 6, opacity: why ? 0.6 : 1 }}>
@@ -48,15 +49,6 @@ export function Cover({ onBack }: { onBack?: () => void }) {
 }
 /** 沒有封面時網站上顯示的樣子：就是網站那一張（跟著佈景主題、字放到最大），不另外畫。 */
 export const TextCover = ({ title, w }: { title: string; w: number }) => <SiteCover title={title.trim() || "還沒有名稱"} w={w} h={(w * 9) / 16} />;
-function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const { c, sz } = useTheme();
-  return (
-    <Press label={label} onPress={onPress} style={{ width: sz(44), height: sz(44), borderRadius: 99, backgroundColor: c.surface, boxShadow: shadow.float, alignItems: "center", justifyContent: "center" }}>
-      <Icon name={icon} size={20} />
-    </Press>
-  );
-}
-
 /** 「3 項修改・還沒發布」；點了看改了哪些。 */
 export function Status({ inline }: { /** 跟別的按鈕排在同一列，不要把空間佔滿。 */ inline?: boolean }) {
   const { c, sp } = useTheme();
@@ -103,12 +95,14 @@ export function More({ onVersions }: { onVersions: () => void }) {
   const desk = useDesk();
   const can = desk.course.use((x) => x.can);
   const [made, setMade] = useState(false);
+  const door = useSeriesDoor();
   return (
     <>
       <Menu
         label="這張卡的更多動作"
         items={[
           can.course && { label: "這張卡的設定", icon: "ph-sliders-horizontal-bold", onPress: () => desk.open.set({ on: "course" }) },
+          door && { label: "系列卡的設定", sub: door.name, icon: "ph-folder-open-fill", onPress: () => go(door.href) },
           can.materials && { label: "選取好幾筆教材", icon: "ph-check-square-bold", onPress: () => desk.picked.set(new Set()) },
           can.materials && { label: "調整區塊順序", icon: "ph-sort-ascending-bold", onPress: () => desk.ordering.set(true) },
           !desk.fresh && can.manage && { label: "名單", sub: "報名或訂閱的人、匯出試算表", icon: "ph-users-three-fill", onPress: () => go(`/course/${desk.id}/roster`) },

@@ -5,7 +5,7 @@ import type { LessonFile } from "@shared/content.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson, PagePerson } from "@shared/watch/course.ts";
-import { kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
+import { canPlay, kindOf, noteOf, speakersOf, typeLabel } from "@shared/watch/steps.ts";
 import { go } from "@kit/layers";
 import { whyShut } from "@kit/session";
 import { type RouteStep, SkinPart } from "@kit/skin";
@@ -59,7 +59,7 @@ export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const going = useGoing(page);
   const steps = rows.map((l): RouteStep => {
     return {
-      key: l.id, title: l.title, who: l.people.length ? <WhoLines list={l.people} names={names} locked={!l.gate.open} /> : undefined, faces: facesOf(l, names), files: marksOf(l, !l.media && !l.people.length), sub: noteOf(l, { date: page.dates }), kind: kindOf(l), icon: iconOf(l),
+      key: l.id, title: l.title, who: l.people.length ? <WhoLines list={l.people} names={names} /> : undefined, faces: facesOf(l, names), files: marksOf(l, !l.media && !l.people.length), sub: noteOf(l, { date: page.dates }), kind: kindOf(l), icon: iconOf(l), play: canPlay(l),
       progress: progressOf(l, live), done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <Mark id={l.id}><RowMenu page={page} l={l} {...more} /></Mark>,
     };
@@ -88,7 +88,7 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
           meta={noteOf(l, { date: page.dates })}
           time={l.seconds ? clock(l.seconds) : undefined}
           files={marksOf(l, !l.media && !l.people.length)}
-          ring={{ people: facesOf(l, names), ...ringIcon(l), progress: progressOf(l, live), done: !!l.my?.done, going: l.id === going, locked: !l.gate.open }}
+          ring={{ people: facesOf(l, names), ...ringIcon(l), progress: progressOf(l, live), done: !!l.my?.done, going: l.id === going, locked: !l.gate.open, play: canPlay(l) }}
           tag={l.id === now ? { label: "現在這一堂", tone: "gold" } : undefined}
           locked={l.gate.open ? null : whyShut(l.gate)}
           onPress={() => onPick(l)}
@@ -100,7 +100,7 @@ export function RowGrid({ page, rows, now, onPick, ...more }: RowsProps) {
 }
 
 /** 只有檔案的那一堂：第一個檔案是哪一種。有影片、聲音的照原本。 */
-const iconOf = (l: PageLesson) => (l.media || !l.files[0] ? undefined : fileIcon(l.files[0].type));
+const iconOf = (l: PageLesson) => (l.media || canPlay(l) || !l.files[0] ? undefined : fileIcon(l.files[0].type));
 
 /** 縮圖的圓圈沒有人可以放的時候畫什麼。 */
 function ringIcon(l: PageLesson): Pick<FaceRingProps, "icon" | "tint"> {

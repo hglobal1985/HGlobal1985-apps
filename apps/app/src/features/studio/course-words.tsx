@@ -3,16 +3,17 @@ import { useState } from "react";
 import { useDesk, useDoc } from "./desk.ts";
 import { EmptyState, Select } from "@kit/ui";
 import LessonWords, { hasWords } from "../speech/lesson-words.tsx";
-import { isFull, listed } from "./order.ts";
+import { fulls, listed, shownTitle } from "./order.ts";
 import { Hint } from "./parts.tsx";
 
 export default function CourseWords() {
   const desk = useDesk();
-  const { order, lessons } = useDoc((d) => d);
+  const doc = useDoc((d) => d);
+  const { lessons } = doc;
   // 剛加、還沒發布的，伺服器還不認得，不列。
   const saved = desk.course.use((x) => x.doc.lessons);
-  const ids = [...listed(order), ...order.filter((id) => isFull(order, id))];
-  const list = [...new Set(ids)].flatMap((id) => (saved[id] && lessons[id] && hasWords(saved[id]) ? [saved[id]] : []));
+  const ids = [...listed(doc), ...fulls(doc)];
+  const list = [...new Set(ids)].flatMap((id) => (saved[id] && lessons[id] && hasWords(saved[id]) ? [{ ...saved[id], title: shownTitle(doc, lessons[id]) }] : []));
   const [at, setAt] = useState<string | null>(null);
   const l = list.find((x) => x.id === at) ?? list[0];
   if (!l) return <EmptyState compact icon="ph-closed-captioning" title="還沒有可以看字的教材" body="放了影片、聲音或文件，發布以後，逐字稿會在這裡。" />;

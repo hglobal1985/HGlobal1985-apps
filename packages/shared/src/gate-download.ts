@@ -26,7 +26,7 @@ export const downloadPicks = (ranks: readonly { code: string; name: string }[]):
 
 /** 誰可以預覽的選單：第一項是「看得到這門課的人」，其他和下載一樣。 */
 export const LOOK_ALL = "看得到這門課的人都可以";
-export const lookPicks = (ranks: readonly { code: string; name: string }[]): ReturnType<typeof downloadPicks> => downloadPicks(ranks).map((x) => (x.key === "guest" ? { ...x, label: LOOK_ALL } : x.key === "none" ? { ...x, label: "不開放預覽" } : x));
+export const lookPicks = (ranks: readonly { code: string; name: string }[]): ReturnType<typeof downloadPicks> => downloadPicks(ranks).map((x) => (x.key === "guest" ? { ...x, label: LOOK_ALL } : x.key === "none" ? { ...x, label: "不開放打開" } : x));
 
 /** 判斷要用的：找好名字和高度的規則。 */
 export type DownloadRule = {
@@ -53,7 +53,7 @@ const OPEN: DownloadGate = { open: true, why: null, title: "", note: "" };
 const LOOK = "不下載也可以直接在這裡打開來看。";
 /** 誰可以預覽：檔案自己的 → 這門課的 → 看得到課就可以。 */
 export const lookRule = (file: DownloadWho, course: DownloadWho, ranks: readonly { code: string; name: string; level: number }[]): DownloadRule => downloadRule(file, course || "guest", ranks);
-export const lookLabel = (r: Pick<DownloadRule, "who" | "rankName">): string => (r.who === "guest" ? LOOK_ALL : r.who === "none" ? "不開放預覽" : downloadLabel(r));
+export const lookLabel = (r: Pick<DownloadRule, "who" | "rankName">): string => (r.who === "guest" ? LOOK_ALL : r.who === "none" ? "不開放打開" : downloadLabel(r));
 
 type Who = Pick<Viewer, "kind" | "rankLevel" | "rankName" | "roles" | "founder" | "unsure">;
 type Facts = { manages?: boolean; enrolled?: boolean };

@@ -7,7 +7,7 @@
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { aiOff, blockNote, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, type Shown } from "@shared/watch/steps.ts";
+import { aiOff, blockNote, fileBlocks, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, playBlocks, type Shown } from "@shared/watch/steps.ts";
 import { useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
@@ -42,17 +42,19 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
   };
   const flip = (id: string, on: boolean) => setOpen((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
   if (!page.lessons.length) return { bar: null, body: <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" /> };
+  const plays = playBlocks(blocks);
+  const none = plays.length ? undefined : "這門課只有附件，沒有影片或聲音";
   const at = page.lessons.find((l) => l.id === rows.now);
   const all: SegmentOption<Look>[] = [
-    { key: "list", label: "列表" },
-    { key: "grid", label: "縮圖" },
+    { key: "list", label: "列表", off: none },
+    { key: "grid", label: "縮圖", off: none },
     { key: "files", label: "附件", off: files ? undefined : "這門課沒有附件" },
     { key: "ai", label: "AI", off: aiOff(page, at) },
   ];
   const tabs = all.filter((x) => !simple || (x.key !== "grid" && !x.off));
-  // 換到沒有 AI 的那一筆時，回到列表。
-  const look = tabs.some((x) => x.key === picked && !x.off) ? picked : "list";
-  const show = look === "files" ? blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length) : blocks;
+  // 換到沒有 AI 的那一筆時，回到列表；整門課只有檔案的，直接看附件。
+  const look = tabs.some((x) => x.key === picked && !x.off) ? picked : none ? "files" : "list";
+  const show = look === "files" ? fileBlocks(blocks) : look === "ai" ? blocks : plays;
   const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
   const listing = look !== "ai";
   const found = many && listing ? pickRows(show, find) : null;

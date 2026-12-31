@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { centerTitle, codeOpen, type DownloadWho, followsSeries, lessonTitle, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
+import { centerTitle, codeOpen, type DownloadWho, followsSeries, lessonTitle, numberFulls, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -205,14 +205,10 @@ export function build(raw: Raw): Catalog {
     heldSlugs: new Set(raw.courseSlugs!.filter((r) => !courses.has(S(r.course_id))).map((r) => `${S(r.scope_id)}/${slugKey(S(r.name))}`)),
   };
 }
-/** 完整版影片的標題：「區塊名稱 完整版」；同一門課有兩支一樣的，後面加號碼才分得出來。 */
+/** 完整版影片的標題：「區塊名稱 完整版」。 */
 function nameFulls(list: readonly Lesson[]): void {
-  const by = new Map<string, Lesson[]>();
-  for (const l of list) {
-    const title = lessonTitle(l, true, l.block?.title);
-    by.set(title, [...(by.get(title) ?? []), l]);
-  }
-  for (const [title, same] of by) for (const [i, l] of same.entries()) l.title = same.length > 1 ? `${title} ${i + 1}` : title;
+  const titles = numberFulls(list.map((l) => lessonTitle(l, true, l.block?.title)));
+  for (const [i, l] of list.entries()) l.title = titles[i]!;
 }
 /** 網址 /中心或系列/名稱 是哪一門課。 */
 export function courseAt(cat: Catalog, first: string, second: string): { course: Course; moved: boolean } | null {

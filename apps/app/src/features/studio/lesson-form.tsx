@@ -9,7 +9,7 @@ import { duplicate, removeLessons } from "./actions.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { LessonCover } from "./lesson-cover.tsx";
 import { LessonFiles } from "./lesson-files.tsx";
-import { blockOf, shownTitle } from "./order.ts";
+import { blockOf, isFull, shownTitle } from "./order.ts";
 import { Group, type Tab } from "./parts.tsx";
 import { PeopleForm } from "./people.tsx";
 import { lessonTab } from "./publish.ts";
@@ -41,7 +41,7 @@ function Base({ l }: { l: LessonDoc }) {
   const bad = desk.problems.use((list) => list.find((p) => p.path === `l:${l.id}.title`)?.text);
   const m = desk.media.use((x) => (l.media ? x[l.media] : undefined));
   const title = useDoc((d) => shownTitle(d, l));
-  const auto = useDoc((d) => l.fullMark || blockOf(d.order, l.id) === FULL);
+  const auto = useDoc((d) => isFull(d, l.id));
   const why = desk.whyLesson(l.id, "title");
   return (
     <>
@@ -79,9 +79,6 @@ function More({ l }: { l: LessonDoc }) {
           <SegmentTabs options={[{ key: "auto", label: "自動" }, { key: "yes", label: "是短片" }, { key: "no", label: "不是" }]} value={three(l.short)} onChange={(k) => (why ? undefined : put({ short: read(k) }))} />
         </Group>
       ) : null}
-      <Group title="顯示在" hint={l.openNew === null ? "自動：影片和聲音放列表，檔案和連結放附件" : undefined}>
-        <SegmentTabs options={[{ key: "auto", label: "自動" }, { key: "no", label: "列表" }, { key: "yes", label: "附件" }]} value={three(l.openNew)} onChange={(k) => (why ? undefined : put({ openNew: read(k) }))} />
-      </Group>
       {all ? (
         <View>
           {full ? null : <SheetRow icon="ph-arrow-square-out-bold" title="移到別的地方" subtitle="別的區塊、別張卡" onPress={() => desk.moving.set([l.id])} />}

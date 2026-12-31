@@ -133,7 +133,10 @@ type OneProps = { p: PersonDoc; why?: string | undefined; open: boolean; first: 
 function One({ p, why, open, first, last, onOpen, onMove, onDrop, onPut }: OneProps) {
   const { c, sz, sp } = useTheme();
   const options = useOptions();
-  const known = options?.people.find((x) => x.id && x.id === p.id);
+  const said = options?.people.find((x) => x.id && x.id === p.id);
+  // 從名冊挑的會員、還沒上台過：登記的獎銜和傳統職業另外問，不然改的時候會以為他什麼都沒登記。
+  const book = useApi<{ items: PersonPick[] }>(options && !said && p.member ? `/studio/people?q=${encodeURIComponent(p.name)}` : null, { fresh: 60 });
+  const known = said ?? book.data?.items.find((x) => x.member === p.member);
   const member = !!(known?.linked || p.member);
   const rank = options?.ranks.find((r) => r.code === p.rank)?.name ?? "";
   const now = options?.ranks.find((r) => r.code === known?.rank)?.name;
