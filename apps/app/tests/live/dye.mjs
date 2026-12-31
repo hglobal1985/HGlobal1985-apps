@@ -29,7 +29,7 @@ const STAY = {
   "#01481A": "App 圖示自己的底色（沒有圖的時候放圖示）", "#06C755": "LINE 規定的綠", "#34A853": "Google 的標誌", "#28C840": "小視窗的綠燈",
   [chatLight.mine]: "聊天自己的泡泡", [chatDark.mine]: "聊天自己的泡泡",
 };
-/** 找課、管理中心靠顏色認地方的那幾種，只有這幾頁可以有；標題（h1～h3）還是要跟著佈景，只有找課的分區標題不用。 */
+/** 找課、管理中心靠顏色認地方、檔案靠顏色認種類（影片是藍綠色）的那幾種，只有這幾頁可以有；標題（h1～h3）還是要跟著佈景，只有找課的分區標題不用。 */
 const AREAS = Object.values(tints).flat().map((x) => x.toUpperCase());
 
 const PHONE = [390, 844, true], DESK = [1440, 900, false];
@@ -38,7 +38,7 @@ const PAGES = [
   ["*reel", "partner", "/", PHONE], ["*home", "partner", "/home", PHONE, { areas: true }], ["home-desk", "partner", "/home", DESK, { areas: true }], ["*find", "partner", "/find", PHONE, { areas: "標題也是" }], ["find-star", "partner", "/find?head=people", PHONE, { areas: "標題也是" }], ["find-people", "partner", "/find?tab=people", PHONE], ["find-all", "partner", "/find?by=head&value=courses", PHONE], ["find-search", "partner", "/find?q=示範", PHONE, { areas: "標題也是" }], ["*course", "partner", "/course/12", PHONE], ["course-night", "partner", "/night/2026", PHONE],
   ["*chat", "partner", "/chat", PHONE], ["room", "partner", "/chat/@secretary", PHONE], ["said", "partner", "/chat/comment", PHONE], ["tasks", "super", "/chat/task", PHONE, { areas: true }], ["line", "partner", "/chat/line", PHONE], ["*me", "partner", "/me", PHONE], ["me-desk", "partner", "/me", DESK], ["*set", "partner", "/me/settings", PHONE],
   ["pass", "partner", "/me/pass", PHONE], ["badges", "partner", "/me/achievements", PHONE], ["rank", "partner", "/rank", PHONE], ["invite", "partner", "/me/invite", PHONE], ["join", "partner", "/me/join", PHONE], ["orders", "partner", "/me/orders", PHONE],
-  ["space", "partner", "/me/space", PHONE], ["lists", "partner", "/me/lists", PHONE], ["apps", "partner", "/me/apps", PHONE], ["listen", "partner", "/listen", PHONE], ["files", "partner", "/files", PHONE], ["recipes", "partner", "/recipes", PHONE],
+  ["space", "partner", "/me/space", PHONE], ["lists", "partner", "/me/lists", PHONE], ["apps", "partner", "/me/apps", PHONE], ["listen", "partner", "/listen", PHONE], ["files", "partner", "/files", PHONE, { areas: true }], ["recipes", "partner", "/recipes", PHONE],
   ["*admin", "super", "/admin", PHONE, { admin: true }], ["admin-desk", "super", "/admin", DESK, { admin: true }], ["admin-people", "super", "/admin/people", PHONE, { admin: true }], ["admin-content", "super", "/admin/content", PHONE, { admin: true }], ["*admin-fest", "super", "/admin/festivals", PHONE, { admin: true }], ["admin-cost", "super", "/admin/cost", PHONE, { admin: true }], ["admin-health", "super", "/admin/health", PHONE, { admin: true }],
   ["studio", "super", "/studio/c-night", PHONE, { admin: true }], ["*gate", "guest", "/gate", PHONE], ["home-guest", "guest", "/home", PHONE, { areas: true }], ["me-guest", "guest", "/me", PHONE], ["*door", "", `http://localhost:${Number(port) + 1000}/login`, PHONE],
 ].filter(([name]) => (only === "快" ? name.startsWith("*") : !only || name.includes(only)));
