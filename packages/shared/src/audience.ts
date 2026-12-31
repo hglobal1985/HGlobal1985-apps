@@ -176,9 +176,10 @@ export const isNewBand = (rule: AudienceRule, key: string): boolean => rule.band
 /** 這張卡對這種身分開著嗎。 */
 export const bandOn = (kind: WatchKind, rule: AudienceRule, key: string): boolean => rule.bands[key] ?? kind === "partner";
 
-/** `course:編號`、`block:編號`、`lesson:編號` → 名字；已經刪掉的回空字串。 */
+/** `series:編號`、`course:編號`、`block:編號`、`lesson:編號` → 名字；已經刪掉的回空字串。 */
 export function nameOf(book: AudienceBook, key: string): string {
   const id = key.slice(key.indexOf(":") + 1);
+  if (key.startsWith("series:")) return book.bands.find((b) => b.key === key)?.title ?? "";
   if (key.startsWith("course:")) return book.courses.find((c) => c.id === id)?.title ?? "";
   if (key.startsWith("block:")) return book.blocks.find((b) => b.id === id)?.title ?? "";
   return book.lessons.find((l) => l.id === id)?.title ?? "";
@@ -203,8 +204,8 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
     for (const key of new Set([...Object.keys(a.bands), ...Object.keys(b.bands)])) if (bandOn(k, a, key) !== bandOn(k, b, key)) onOff(bandOn(k, b, key), band(key));
     for (const id of new Set([...Object.keys(a.topics), ...Object.keys(b.topics)])) if ((a.topics[id] ?? true) !== (b.topics[id] ?? true)) onOff(b.topics[id] ?? true, topicName(id));
     for (const [list, word] of [["extra", "額外可看"], ["deny", "排除"]] as const) {
-      for (const key of b[list]) if (!a[list].includes(key)) say(`${word}加上「${(key.startsWith("series:") ? band(key) : nameOf(book, key)) || "一筆內容"}」`);
-      for (const key of a[list]) if (!b[list].includes(key)) say(`${word}拿掉「${(key.startsWith("series:") ? band(key) : nameOf(book, key)) || "一筆內容"}」`);
+      for (const key of b[list]) if (!a[list].includes(key)) say(`${word}加上「${nameOf(book, key) || "一筆內容"}」`);
+      for (const key of a[list]) if (!b[list].includes(key)) say(`${word}拿掉「${nameOf(book, key) || "一筆內容"}」`);
     }
   }
   // 短影音：每一種身分看得到的課不一樣，所以用他自己的影片算支數。

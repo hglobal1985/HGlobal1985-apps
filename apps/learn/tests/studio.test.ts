@@ -470,7 +470,7 @@ test("繼承系列卡的設定：打勾的照系列、取消打勾回到自己�
   const { cleanAudience, audienceAllows, pointBand } = await import("../src/shared.ts");
   const c = { id: "x", head: "courses", series: "s-new", brands: [], topics: ["biz"], follows: true } as never;
   const shut = cleanAudience({ guest: { topics: { biz: false }, bands: { "series:s-new": true } } });
-  const wide = pointBand(shut, "series:s-new", { guest: "show" });
+  const wide = cleanAudience(JSON.parse(JSON.stringify(pointBand(shut, "series:s-new", { guest: "show" })))); // 存起來再讀回來也要在
   assert.deepEqual([shut, wide, { ...wide, guest: { ...wide.guest, bands: { "series:s-new": false } } }].map((a) => audienceAllows("guest", c, null, a)), [false, true, false]);
   assert.equal(audienceAllows("guest", { ...(c as object), follows: false } as never, null, wide), false, "沒有繼承的不受影響");
   assert.equal(w.one("SELECT inherit FROM courses WHERE id = 'c-rank'").inherit, 1);

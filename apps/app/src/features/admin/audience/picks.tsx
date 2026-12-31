@@ -7,7 +7,7 @@ import { nameOf, type AudienceBook } from "@shared/audience.ts";
 import { norm } from "@shared/text.ts";
 import { editRule, type Part } from "./part.ts";
 
-const WORD = { course: "整堂課", block: "一章", lesson: "一支影片" } as const;
+const WORD = { series: "整個系列", course: "整堂課", block: "一章", lesson: "一支影片" } as const;
 const wordOf = (key: string): string => WORD[key.slice(0, key.indexOf(":")) as keyof typeof WORD] ?? "";
 const LOOK = {
   extra: { title: "額外可看", hint: "上面都關掉了，還是想給他看的那幾筆放這裡。", add: "加一筆額外可看" },
