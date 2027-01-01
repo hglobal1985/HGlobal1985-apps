@@ -83,6 +83,18 @@ async function look(full, i) {
       await wait(800);
       continue;
     }
+    // 「點@0.5,0.6」＝手指點畫面的那個位置（寬、高的幾成；canvas 裡的東西只能這樣點），馬上拍，看得到點下去的動畫；「等@3000」＝多等幾毫秒。
+    const spot = /^點@([\d.]+),([\d.]+)$/.exec(t);
+    if (spot) {
+      const [x, y] = [Number(spot[1]) * width, Number(spot[2]) * height];
+      await (mouse ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+      await wait(160);
+      continue;
+    }
+    if (t.startsWith("等@")) {
+      await wait(Number(t.slice(2)));
+      continue;
+    }
     const all = [page.getByRole("tab", { name: t, exact: true }), page.getByRole("button", { name: t, exact: true, disabled: false }), page.getByText(t, { exact: true }), page.getByLabel(t), page.getByText(t)];
     let hit = null;
     for (const l of all) if ((hit = l.locator("visible=true").first()) && (await hit.count())) break;

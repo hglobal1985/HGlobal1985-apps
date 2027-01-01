@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, View } from "react-native";
 import { feel } from "../feel/feel.ts";
 import { useReducedMotion } from "../theme/device";
+import { through } from "../theme/through.ts";
 import { Press } from "./press";
 import { useScrollBoxValue } from "./scroll-box.ts";
 import { EDGE, goesOn, isSlide, slideFit, type SlideRowProps } from "./slide-row-types.ts";
@@ -77,7 +78,7 @@ export function SlideRow({ name, count, keep = 0, tools, children }: SlideRowPro
       {side ? (
         <View style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
           <Press label="收起工具" squeeze="none" onPress={m.shut} style={{ position: "absolute", inset: 0 }} />
-          <View style={{ position: "absolute", left, right: 0, top: 0, bottom: 0, overflow: "hidden", pointerEvents: "box-none" }}>
+          <View style={[{ position: "absolute", left, right: 0, top: 0, bottom: 0, overflow: "hidden" }, through]}>
             <Animated.View aria-label={`${name}的工具`} style={{ position: "absolute", inset: 0, transform: [{ translateX: x }] }}>
               <SlideCell value={cell}>{tools(m.shut)}</SlideCell>
             </Animated.View>

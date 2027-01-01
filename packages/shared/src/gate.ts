@@ -250,11 +250,11 @@ export const PHOTO_SCOPES = ["all", "members", "hglobal", "center", "staff"] as 
 export type PhotoScope = (typeof PHOTO_SCOPES)[number];
 /** 名稱和圖示：縮圖左上角的記號、選「誰看得到」的面板都用這一份；圖示和 LINE 雲頻道是同一套（locker.ts 的 LEVEL_TEXT）。 */
 export const PHOTO_SCOPE_TEXT: Record<PhotoScope, { title: string; sub: string; icon: string }> = {
-  all: { title: VIEW_SCOPE_LABEL.all, sub: "最上面的輪播、找課的小圖只用這一種", icon: "earth" },
+  all: { title: VIEW_SCOPE_LABEL.all, sub: "不用登入就看得到", icon: "earth" },
   members: { title: VIEW_SCOPE_LABEL.members, sub: "登入的會員都看得到", icon: "people-circle" },
   hglobal: { title: VIEW_SCOPE_LABEL.hglobal, sub: "寰宇系統的夥伴", icon: "people" },
   center: { title: VIEW_SCOPE_LABEL.center, sub: "有加入中心的會員", icon: "business" },
-  staff: { title: "限管理員", sub: "這個中心的會長、主編、音控、小編，和總部", icon: "lock-closed" },
+  staff: { title: "限管理員", sub: "中心的管理員和總部", icon: "lock-closed" },
 };
 /**
  * 中心自己的附件打不打得開（杜杜龍 2026-12-28）：只看上傳時選的「誰可以打開」，不看四種身分那張表（那是管課程的）。

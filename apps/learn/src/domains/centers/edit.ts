@@ -1,5 +1,5 @@
 /** 改中心頁：地址和停車、另外顯示的名字、封面照片、活動海報。按了就生效，刪掉的五秒內可以復原。 */
-import { type Parking, addressKey, cleanParking, isHq, mapUrl, norm, parkingFrom, realDay } from "../../shared.ts";
+import { type Parking, type ReelShow, addressKey, cleanParking, cleanReel, isHq, mapUrl, norm, parkingFrom, realDay } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, st, write } from "../../kernel/db.ts";
@@ -108,6 +108,19 @@ export const parkingLists = async (c: Ctx) => {
   return { lists: book.lists.map((l) => ({ ...l, used: units.filter((u) => infoOf(book, u.id).listId === l.id).map((u) => nameOf(book, u)) })) };
 };
 
+// ───────────── 最上面的封面怎麼放 ─────────────
+const putReel = (c: Ctx, unit: string, x: Partial<ReelShow>): Stmt =>
+  st(c.db, "INSERT INTO center_info (unit_id, reel_json, by_id, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(unit_id) DO UPDATE SET reel_json = ?2, by_id = ?3, updated_at = ?4", unit, JSON.stringify(x), c.me.id, c.now);
+/** 整份換掉；沒有寫的那幾項跟著後台全站的。 */
+export async function saveReel(c: Ctx): Promise<{ undo: UndoInfo }> {
+  const u = await mustEdit(c);
+  const next = cleanReel(await c.body<unknown>());
+  const back = undoable(c, "centers.reel", "已儲存封面的設定", { unit: u.id, was: (await bookOf(c)).reels[u.id] ?? {} });
+  await write(c.db, [putReel(c, u.id, next), audit(c, "center.reel", "center", u.id, "封面的設定"), bump(c.db, "centers"), back.stmt]);
+  c.fresh = true;
+  return { undo: back.undo };
+}
+
 // ───────────── 課表 ─────────────
 export async function putSchedule(c: Ctx): Promise<{ url: string; undo: UndoInfo }> {
   const u = await mustEdit(c);
@@ -173,6 +186,9 @@ export async function removeCenterPhoto(c: Ctx): Promise<{ undo: UndoInfo }> {
 export const centerUndos: Undos = {
   "centers.info": async (c, d: { was: Record<string, CenterInfo> }) => {
     await write(c.db, [...Object.entries(d.was).map(([id, x]) => putInfo(c, id, x)), bump(c.db, "centers")]);
+  },
+  "centers.reel": async (c, d: { unit: string; was: Partial<ReelShow> }) => {
+    await write(c.db, [putReel(c, d.unit, d.was), bump(c.db, "centers")]);
   },
   "centers.parking": async (c, d: { id: string; list: { name: string; spots: Parking[] } | null; was: Record<string, CenterInfo> }) => {
     await write(c.db, [

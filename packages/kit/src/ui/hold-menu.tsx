@@ -10,7 +10,7 @@ import { Button } from "./button.tsx";
 import { flashText } from "./flash.ts";
 import { Icon, type IconName } from "./icon";
 import { Press } from "./press";
-import { SheetRow } from "./sheet-row.tsx";
+import { SheetGrid } from "./sheet-grid.tsx";
 import { Text } from "./text.tsx";
 
 export type HoldItem = {
@@ -71,8 +71,8 @@ function Items({ items }: { items: readonly HoldItem[] }) {
   );
 }
 /** 一顆最少這麼寬，字才放得下、手指才點得準。 */
-const KEY_W = 54;
-/** 長按選了好幾個以後，畫面最下面那一排可以做的事（雲端檔案、照片牆共用）。放不下的自動收進最右邊的「更多」（杜杜龍 2026-12-31）。 */
+const KEY_W = 50;
+/** 長按選了好幾個以後，畫面最下面那一排可以做的事（雲端檔案、照片牆共用）。放不下的自動收進最右邊的「更多」（杜杜龍 2026-12-31），打開是一格一格的，一列三個（2027-01-01）。 */
 export function HoldBar({ items }: { items: readonly HoldItem[] }) {
   const [wide, setWide] = useState(0);
   const [open, setOpen] = useState(false);
@@ -87,15 +87,11 @@ export function HoldBar({ items }: { items: readonly HoldItem[] }) {
       {rest.length ? <HoldKey icon="ellipsis-horizontal" label="更多" act={() => setOpen(true)} /> : null}
       {open ? (
         <BottomSheet title="更多" onClose={() => setOpen(false)}>
-          <Rest items={rest} />
+          <SheetGrid items={rest} />
         </BottomSheet>
       ) : null}
     </View>
   );
-}
-function Rest({ items }: { items: readonly HoldItem[] }) {
-  const close = useSheetDismiss();
-  return items.map((x) => <SheetRow key={x.key} icon={x.icon} title={x.label} danger={x.danger} disabled={!!x.why} why={x.why} onPress={() => (x.stay ? x.act() : close(x.act))} />);
 }
 export function HoldKey({ icon, label, act, why, danger }: Omit<HoldItem, "key">) {
   const { c } = useTheme();

@@ -9,6 +9,8 @@ export type GachaSound = {
   play(name: Sfx): void;
   /** 兩顆撞在一起，power 0～1。 */
   hit(power: number): void;
+  /** 手指點了蛋，連續第幾下（0＝沒點到蛋）：越來越高。 */
+  tap(n: number): void;
   /** 抽出來的那一顆晃第幾下。 */
   tick(i: number): void;
   /** 離開扭蛋：全部停掉。 */

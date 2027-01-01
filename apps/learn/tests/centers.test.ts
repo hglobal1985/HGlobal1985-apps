@@ -42,17 +42,93 @@ test("中心頁：分頁照設定、總部只有交通方式和照片；地址�
   assert.deepEqual([card.title, card.about], ["示範一中心 | 寰宇行動大學 🎓", "📍 示範市一路 1 號"]);
 });
 
-test("最上面輪播：中心的照片＋主辦的課的活動照片；海報、短片、別的中心、打不開的區塊都不放", async () => {
+test("最上面的封面：每一本相簿的照片和海報、主辦的課的都混在一起；短片、別的中心、設了不顯示的不放；寫得出活動名稱", async () => {
   const w = await worldWithPages();
   const db = w.env.DB.raw;
   const block = db.prepare("SELECT b.id FROM blocks b JOIN course_hosts h ON h.course_id = b.course_id WHERE h.unit_id = 'u1' LIMIT 1").get() as { id: string } | undefined;
   const put = (id: string, kind: string, target: string, use: string, video: string | null = null) =>
     db.prepare("INSERT INTO photos (id, kind, target_id, use, pos, file_key, video_key, width, height, created_at) VALUES (?, ?, ?, ?, 1, ?, ?, 1600, 900, '2026-05-01')").run(id, kind, target, use, `center/${id}.jpg`, video);
-  put("r1", "center", "u1", "cover"), put("r2", "center", "u1", "cover", "clip/r2.mp4"), put("r3", "center", "u1", "edm"), put("r4", "center", "u2", "cover");
+  put("r1", "center", "u1", "cover"), put("r2", "center", "u1", "cover", "clip/r2.mp4"), put("r3", "center", "u1", "edm"), put("r4", "center", "u2", "cover"), put("r6", "center", "u1", "cover");
   if (block) put("r5", "block", block.id, "photo");
-  const reel = (await page(w, "super")).reel;
-  assert.deepEqual(reel.map((x) => x.id).sort(), block ? ["r1", "r5"] : ["r1"]);
-  assert.ok(reel.every((x) => x.path.startsWith("/album/")), "放大以後才能分享");
+  db.exec("INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES ('ca9', 'u1', '耶誕變裝', 'all', 0, '', ''); UPDATE photos SET album_id = 'ca9' WHERE id = 'r6'");
+  const boss = w.as("super");
+  const ids = async () => (await page(w, "super")).reel.map((x) => x.id).sort();
+  const mine = block ? ["r5"] : [];
+  const first = await page(w, "super");
+  assert.deepEqual(first.reel.map((x) => x.id).sort(), ["r1", "r3", ...mine, "r6"]);
+  assert.ok(first.reel.every((x) => x.path.startsWith("/album/")), "放大以後才能分享");
+  assert.equal(first.reel.find((x) => x.id === "r6")!.tag, "耶誕變裝");
+  assert.deepEqual([first.show.from, first.reelSet!.own], ["both", {}]);
+  assert.equal((await page(w, "partner")).reelSet, undefined, "不能改的人不用知道");
+  // 這個中心自己改：只放照片、不放課程的；別的中心不受影響；可以復原。
+  const set = await boss.put<{ undo: { id: string } }>("/centers/u1/reel", { from: "photo", course: false, sec: 99, move: "亂寫" });
+  assert.deepEqual(await ids(), ["r1", "r6"]);
+  assert.deepEqual((await page(w, "super")).reelSet!.own, { from: "photo", course: false, sec: 15 });
+  assert.equal((await page(w, "super", "u2")).show.from, "both");
+  // 地址改了不可以把封面的設定洗掉。
+  await boss.put("/centers/u1/info", { address: "某市二路 2 號" });
+  assert.equal((await page(w, "super")).show.sec, 15);
+  await boss.post(`/undo/${set.body.undo.id}`);
+  assert.deepEqual(await ids(), ["r1", "r3", ...mine, "r6"]);
+  // 中心封面不顯示：相簿裡還在；整本設的，之後傳進去的也一樣。
+  await boss.put("/centers/u1/photos/many", { ids: ["r1"], off: true });
+  const off = await boss.put<{ undo: { id: string } }>("/centers/u1/albums/ca9", { off: true });
+  const now = await page(w, "super");
+  assert.deepEqual(now.reel.map((x) => x.id).sort(), ["r3", ...mine]);
+  assert.deepEqual(now.photos.filter((p) => p.off).map((p) => p.id).sort(), ["r1", "r6"]);
+  assert.equal(now.albums!.find((a) => a.id === "ca9")!.off, true);
+  assert.equal(now.covers.length, 1, "找課的小圖也不放（剩下那支短片的封面）");
+  const up = await send(w, "super", "POST", "/centers/u1/photos/cover?album=ca9", png(4));
+  assert.equal(up.body.photo.off, true);
+  await boss.post(`/undo/${off.body.undo.id}`);
+  assert.ok((await ids()).includes("r6"));
+});
+
+test("相簿自己挑封面、改活動日期（很多張、整本一起）；都可以復原，照片檔案本身不動", async () => {
+  const w = await worldWithPages();
+  const boss = w.as("president");
+  w.env.DB.raw.exec(`INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES ('ca9', 'u1', '耶誕變裝', 'all', 0, '', '');
+    INSERT INTO photos (id, kind, target_id, use, pos, file_key, width, height, created_at, album_id, info_json) VALUES ('a1', 'center', 'u1', 'cover', 1, 'center/a1.jpg', 9, 9, '2026-05-01', 'ca9', '{"taken":"2026/04/03 10:00"}'), ('a2', 'center', 'u1', 'cover', 2, 'center/a2.jpg', 9, 9, '2026-05-02', 'ca9', '{}'), ('a3', 'center', 'u1', 'cover', 3, 'center/a3.jpg', 9, 9, '2026-05-03', NULL, '{}')`);
+  const see = async () => {
+    const d = await page(w, "president");
+    return { cover: d.albums!.find((a) => a.id === "ca9")!.cover, on: Object.fromEntries(d.photos.map((p) => [p.id, p.on])) };
+  };
+  assert.equal((await boss.put("/centers/u1/albums/ca9", { cover: "a3" })).status, 404, "不在這一本的不可以");
+  const pick = await boss.put<{ undo: { id: string } }>("/centers/u1/albums/ca9", { cover: "a1" });
+  assert.equal((await see()).cover, "a1");
+  await boss.post(`/undo/${pick.body.undo.id}`);
+  assert.equal((await see()).cover, undefined);
+  await boss.put("/centers/u1/albums/ca9", { cover: "a2" });
+  await boss.put("/centers/u1/albums/ca9", { title: "耶誕" });
+  assert.equal((await see()).cover, "a2", "改名不會把封面洗掉");
+  await boss.put("/centers/u1/albums/ca9", { cover: "" });
+  assert.equal((await see()).cover, undefined);
+  const was = (await see()).on;
+  assert.equal(was.a1, "2026-04-03");
+  const day = await boss.put<{ undo: { id: string } }>("/centers/u1/photos/many", { ids: ["a3"], albums: ["ca9"], on: "2026-12-24" });
+  assert.deepEqual((await see()).on, { a1: "2026-12-24", a2: "2026-12-24", a3: "2026-12-24" });
+  assert.equal((await boss.put("/centers/u1/photos/many", { ids: ["a3"], on: "2026-02-31" })).status, 400);
+  await boss.post(`/undo/${day.body.undo.id}`);
+  assert.deepEqual((await see()).on, was);
+  await boss.put("/centers/u1/photos/many", { ids: ["a1"], on: "2026-12-25" });
+  await boss.put("/centers/u1/photos/many", { ids: ["a1"], on: "" });
+  assert.equal((await see()).on.a1, "2026-04-03", "清空就回到拍攝時間");
+});
+
+test("重播、附件可以搜尋：課名、教材、分享者、日期、檔名，每個詞都要對到", async () => {
+  const w = await world();
+  const as = w.as("super");
+  const all = (await as.get("/centers/u1/lessons")).body.items as { id: string; title: string; on: string; course: { title: string } }[];
+  const find = async (q: string, more = "") => ((await as.get(`/centers/u1/lessons?q=${encodeURIComponent(q)}${more}`)).body.items as { id: string }[]).map((x) => x.id);
+  const x = all[0]!;
+  assert.ok((await find(x.course.title)).includes(x.id));
+  assert.ok((await find(`${x.course.title} ${x.title}`)).includes(x.id));
+  assert.deepEqual(await find("不會有這個詞"), []);
+  w.env.DB.raw.exec("INSERT INTO attachments (id, lesson_id, name, kind, type, url, by_id, created_at) VALUES ('f9', 'l-class1', '特別講義', 'link', 'url', 'https://example.com/a', 'super', ''); UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  await as.get("/centers/u1/lessons");
+  assert.deepEqual(await find("特別講義", "&kind=files"), ["l-class1"]);
+  assert.deepEqual(await find("特別講義"), [], "重播不找檔名");
 });
 
 test("重播、附件：這個中心主辦的教材，新的在前；看不到的不列", async () => {

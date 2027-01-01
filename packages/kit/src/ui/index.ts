@@ -74,6 +74,7 @@ export { Loading, LoadingRow, Skeleton, SkeletonRows } from "./loading.tsx";
 export { Spinner } from "./spinner";
 export { LoginPrompt, MemberOnly } from "./login-prompt.tsx";
 export { Lightbox, type LightboxItem, type LightboxProps } from "./lightbox.tsx";
+export { type GridItem, SheetGrid } from "./sheet-grid.tsx";
 export { HoldBar, type HoldItem, HoldKey, HoldMenu } from "./hold-menu.tsx";
 export { ZoomBox } from "./zoom-box";
 export { QrCode, QrPhoto, warmQr } from "./qr-code.tsx";
@@ -85,6 +86,7 @@ export { cropImage, pickFiles, pickImages, readPixels, shrinkImage, type CropBox
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveFile, saveMade } from "./save-file";
 export { saveImage, saveImages } from "./save-image";
+export { PhotoShow } from "./photo-show.tsx";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { Stick } from "./stick.tsx";
 export { useRoomBelow } from "./room-below";
