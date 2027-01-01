@@ -45,7 +45,7 @@ export async function seedCovers(env: Env): Promise<void> {
     put("cover/c-class/demo10.png", pic(640, 360, GOLD!, WINE!)),
     ...[[GREEN, SAND], [SEA, GOLD], [WINE, SAND], [GOLD, GREEN], [SAND, SEA]].map(([a, b], i) => put(`edm/c-class/demo1${i + 1}.png`, pic(500, 707, a!, b!))),
   ]);
-  await run("UPDATE courses SET cover_key = ?, edm_key = ?, posters_json = ? WHERE id = 'c-class'", wide!, tall!, JSON.stringify(more));
+  await run("UPDATE courses SET cover_key = ?, edm_key = ?, posters_json = ?, about = '兩天一夜，從怎麼帶人開始，一步一步練習。' WHERE id = 'c-class'", wide!, tall!, JSON.stringify(more));
   await run("UPDATE series SET edm_key = ?, posters_json = ? WHERE id = 's-new'", tall!, JSON.stringify(more.slice(0, 2)));
   await run("INSERT INTO lessons (id, course_id, block_id, pos, title, play_id, media_id, minutes, as_file, created_at) SELECT 'l-new3', 'c-new', 'bk-new', 9, '器材示範短片', 'l-new3', 'yt:demoVideo09', 4, 1, created_at FROM courses WHERE id = 'c-new'");
   const loose: [string, string, number, Uint8Array?][] = [
