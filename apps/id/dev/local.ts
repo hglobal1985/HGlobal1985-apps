@@ -16,7 +16,7 @@ import { esc, page, redirect } from "../src/lib/page.ts";
 import { rosterFetch } from "../src/roster/handler.ts";
 import { medalPng } from "./medal.ts";
 import { codeOf, fakeProviders, newApplePem, newSigningKey } from "./providers.ts";
-import { APPS, PEOPLE, type SeedPerson, renameUnits, seedExtras, seedLogins, seedRoster, seedWork } from "./seed.ts";
+import { APPS, PEOPLE, type SeedPerson, renameUnits, seedAmway, seedExtras, seedLogins, seedRoster, seedWork } from "./seed.ts";
 
 export type LocalOptions = {
   port: number;
@@ -65,7 +65,7 @@ export async function localId(o: LocalOptions): Promise<LocalId> {
       await files.put(b.image_key, medalPng(b.width, b.height, inks[b.rank]), { httpMetadata: { contentType: "image/png" } });
     renameUnits(roster.raw, o.units ?? {});
     seedLogins(vault.raw, people.filter((p) => p.registered !== false).flatMap((p) => [{ member: p.id, provider: "line" as const }, { member: p.id, provider: "google" as const, email: `${p.id}@example.com` }]));
-    if (o.busy) seedWork(roster.raw, vault.raw);
+    if (o.busy) seedWork(roster.raw, vault.raw), seedAmway(roster.raw);
   }
   const learn = o.learn ?? "http://localhost:8800";
   roster.raw.prepare("UPDATE apps SET url = ?, callback = ?, origins_json = ? WHERE id = 'learn'").run(learn, `${learn}/api/v3/session/callback`, JSON.stringify([learn]));
