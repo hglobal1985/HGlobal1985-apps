@@ -4,8 +4,8 @@
  * 要拿的＝課程教材用到的 YouTube 影片（回收桶不算），加上會員自己的檔案裡等著轉文字的；已經有聲音的不算。
  * 順序（改順序只改 rankOf）：
  *   1. 有人在等的：剛按了「再試」、按了「優先轉」的（後按的先）、會員自己的檔案（先排的先）
- *   2. 放在大家清單裡、最近兩個星期常被看的：清單數加上觀看次數，多的先（這些最可能有人想「用聽的」）
- *   3. 其他照課程日期，新的先；還沒上架的課排最後
+ *   2. 新上架的教材先（杜杜龍 2027-01-02）；舊網站搬來的沒有上架時間，排在後面、照課程日期新的先；還沒上架的課排最後
+ *   3. 一樣新的，放在大家清單裡、最近兩個星期常被看的先（清單數加上觀看次數）
  * 目錄和已經有的聲音都在記憶體裡；清單、觀看次數真的要去拿的那一次才讀，不是每十分鐘都讀。
  */
 import { type YtPull, addDays, sayError, twDay, whenText } from "../../shared.ts";
@@ -119,10 +119,12 @@ export async function sorted(b: Base, list: readonly Item[]): Promise<Want[]> {
   if (list.length < 2) return [...list];
   const heat = await heatOf(b);
   const dated = (x: Item): string => x.lessons.reduce((max, { course: k }) => (k.status === "published" ? [max, k.starts ?? k.createdAt].sort()[1]! : max), "");
+  /** 最近一次上架的時間；還沒上架的課不算。 */
+  const added = (x: Item): string => x.lessons.reduce((max, l) => (l.course.status === "published" && l.made > max ? l.made : max), "");
   /** 數字大的先；一樣才比下一個。 */
   const rankOf = (x: Item): (number | string)[] => [
     x.pull?.first ?? 0, x.open?.prio ?? 0, x.open?.lane === "file" ? 1 : 0, x.open?.lane === "file" ? -Date.parse(x.open.created_at) : 0,
-    x.lessons.reduce((s, l) => s + heat(l), 0), dated(x), x.video,
+    added(x), dated(x), x.lessons.reduce((s, l) => s + heat(l), 0), x.video,
   ];
   const ranks = new Map(list.map((x) => [x, rankOf(x)]));
   return [...list].sort((a, z) => {
