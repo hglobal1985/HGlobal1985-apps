@@ -1,3 +1,4 @@
+import { VDA_KBPS, VDA_KEEP, VDA_LANGS, VDA_MIN, type VdaKeep } from "../vda.ts";
 import { ASK_RULES, type AskRules, askRules } from "../ask-rules.ts";
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, type AskBy, aiModel, isAiJob, isAskBy, isClaude } from "../ai-models.ts";
@@ -127,9 +128,17 @@ export type YtAudioRules = {
   /** 一天、一個月最多幾次（超過三小時的影片一支算好幾次）。 */
   vdaDay: number;
   vdaMonth: number;
+  /** 存成哪一種檔、音質、哪一種語言的聲音（空白＝原本的）。 */
+  format: VdaKeep;
+  kbps: number;
+  lang: string;
+  /** 收不收超過三小時的（至少扣三倍的錢）、最長幾分鐘、一次最多等對方幾秒。 */
+  long: boolean;
+  maxMin: number;
+  wait: number;
 };
-const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, vdaDay: 200, vdaMonth: 1500 };
-const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], vdaDay: [1, 1000], vdaMonth: [1, 5000] });
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, vdaDay: 200, vdaMonth: 1500, format: "mp3", kbps: 128, lang: "", long: true, maxMin: 360, wait: 25 };
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], vdaDay: [1, 1000], vdaMonth: [1, 5000], maxMin: [VDA_MIN.lo, VDA_MIN.hi], wait: [0, 30] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });
@@ -140,7 +149,10 @@ export const studioSettings = {
     const r = speechRules(v);
     return { ...r, words: r.words.trim().slice(0, 300) };
   }),
-  ytAudio: setting<YtAudioRules>(YT_AUDIO, ytAudioRules),
+  ytAudio: setting<YtAudioRules>(YT_AUDIO, (v) => {
+    const r = ytAudioRules(v);
+    return { ...r, format: Object.hasOwn(VDA_KEEP, r.format) ? r.format : YT_AUDIO.format, kbps: (VDA_KBPS as readonly number[]).includes(r.kbps) ? r.kbps : YT_AUDIO.kbps, lang: Object.hasOwn(VDA_LANGS, r.lang) ? r.lang : "" };
+  }),
   /** 文件的封面和文字（後台「文件封面和文字」）：要不要請 AI 讀插圖上的字。 */
   docs: setting({ pics: true }, shape({ pics: true }, {})),
   thumbs: setting(THUMBS, (v) => {

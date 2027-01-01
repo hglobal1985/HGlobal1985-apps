@@ -39,7 +39,7 @@ async function soundWorld(lessons: string[], o: Fake & { rules?: object; ai?: ob
     const u = new URL(url);
     if (u.hostname === "p.savenow.to" && u.pathname === "/api/progress") return (await o.step?.(u.searchParams.get("id")!)) ?? Response.json({ success: 1, progress: 1000, download_url: `https://sound.test/${u.searchParams.get("id")}` });
     if (u.hostname === "p.savenow.to") {
-      assert.deepEqual([u.pathname, u.searchParams.get("format"), u.searchParams.get("apikey")], ["/api/v2/download", "mp3", "secret-key"]);
+      assert.deepEqual([u.pathname, u.searchParams.get("apikey")], ["/api/v2/download", "secret-key"]);
       const video = new URL(u.searchParams.get("url")!).searchParams.get("v")!;
       asked.push(video);
       return (await o.ask?.(video)) ?? Response.json({ success: true, status: "ready", progress: 1000, download_url: `https://sound.test/${video}` });
@@ -320,4 +320,50 @@ test("YouTube 擋住對方：先休息，不算影片的錯；連不上的時候
   const x = await soundWorld(["l-n1"], { ask: () => Promise.reject(new Error("https://p.savenow.to/api/v2/download?apikey=secret-key")) });
   await x.sound();
   assert.doesNotMatch(JSON.stringify([x.all("SELECT * FROM yt_audio_log"), x.all("SELECT * FROM yt_pulls"), await x.board()]), /secret-key/);
+});
+
+test("自動拿的參數照後台的設定送；M4A 存成 M4A；亂填的用預設", async () => {
+  const sent: URLSearchParams[] = [];
+  const spy = (w: Awaited<ReturnType<typeof soundWorld>>) => {
+    const go = net.fetch;
+    net.fetch = (async (url: string, o: RequestInit) => {
+      if (url.startsWith("https://p.savenow.to/api/v2/")) sent.push(new URL(url).searchParams);
+      return go(url, o);
+    }) as typeof net.fetch;
+    return w;
+  };
+  const w = spy(await soundWorld(["l-n1"], { rules: { format: "m4a", kbps: 64, lang: "zh-TW", long: false, maxMin: 90, wait: 10 } }));
+  await w.sound();
+  assert.deepEqual(Object.fromEntries(sent[0]!), { format: "m4a", url: "https://www.youtube.com/watch?v=sound000000", wait: "10", audio_quality: "64", audio_language: "zh-TW", max_duration: "90", apikey: "secret-key" });
+  assert.equal(w.one<{ audio_key: string }>("SELECT audio_key FROM yt_audio").audio_key, "yt-audio/sound000000.m4a");
+  const x = spy(await soundWorld(["l-n1"], { rules: { format: "exe", kbps: 999, lang: "xx" } }));
+  await x.sound();
+  assert.deepEqual([sent[1]!.get("format"), sent[1]!.get("audio_quality"), sent[1]!.get("audio_language"), sent[1]!.get("allow_extended_duration")], ["mp3", "128", null, "1"]);
+});
+
+test("自己下載一支：參數照選的送、沒有用的不送；等得到下載網址；算在上限裡；只有杜杜龍能用", async () => {
+  const w = await soundWorld(["l-n1"], { rules: { vdaDay: 2 } });
+  const sent: URL[] = [];
+  let n = 0;
+  net.fetch = (async (url: string) => {
+    sent.push(new URL(url));
+    if (url.includes("/progress")) return Response.json(++n < 2 ? { success: 0, progress: 400 } : { success: 1, progress: 1000, download_url: "https://file.test/a.mp4" });
+    return Response.json({ success: true, status: "processing", progress: 0, title: "示範", progress_url: "https://p.savenow.to/api/progress?id=v2_stream_1" });
+  }) as typeof net.fetch;
+  const me = w.as("super");
+  const ask = { url: "https://youtu.be/abc", format: "1440", kbps: 320, lang: "ja", from: 30, to: 90, long: true, maxMin: 60, exact: true, split: true };
+  const a = (await me.post("/admin/yt-audio/grab", ask)).body;
+  assert.deepEqual([a.done, a.title, a.job], [false, "示範", "/api/progress?id=v2_stream_1"]);
+  assert.equal(sent[0]!.pathname, "/ajax/download.php", "分開兩個檔要走另一個入口");
+  const q = Object.fromEntries(sent[0]!.searchParams);
+  assert.deepEqual([q.start_time, q.end_time, q.no_merge, q.audio_quality, q.require_quality, q.allow_extended_duration, q.max_duration, q.audio_language], ["30", "90", "1", undefined, undefined, "1", "60", "ja"]);
+  const b = (await me.post("/admin/yt-audio/grab/step", { id: a.id, job: a.job })).body;
+  assert.deepEqual([b.done, b.link, n], [true, "https://file.test/a.mp4", 2]);
+  assert.deepEqual([w.used(), w.kept().length], [2, 0], "1440p 比較貴，算兩次；不存在我們的空間");
+  assert.equal((await me.post("/admin/yt-audio/grab/step", { id: a.id, job: a.job })).status, 400, "做完的不再問");
+  assert.equal((await me.post("/admin/yt-audio/grab", ask)).status, 429, "到了上限就停");
+  assert.equal((await me.post("/admin/yt-audio/grab", { ...ask, url: "abc" })).status, 400);
+  assert.equal((await me.post("/admin/yt-audio/grab", { ...ask, to: 10 })).status, 400);
+  assert.equal((await w.as("partner").post("/admin/yt-audio/grab", ask)).status, 403);
+  assert.equal(JSON.stringify([a, b]).includes("secret-key"), false);
 });
