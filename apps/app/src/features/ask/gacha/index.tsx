@@ -169,34 +169,34 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   const why = got ? whyNot(board, got.q) : "";
   return (
     <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0 }}>
-    {board.ranks && high >= STRIP_FROM ? <RankStrip /> : null}
-    <View {...({ dataSet: { gacha: "" } } as object)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
-      {floor ? <Scene ref={scene} balls={balls}
-          pick={() => {
-            const next = Math.floor(Math.random() * gacha.caps.length);
-            setHue(next);
-            return next;
-          }}
-          floor={floor} calm={calm} taps={combo.how} onBeat={beat} /> : null}
-      <View role="status" style={[{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center" }, through]}>
-        {got && phase === "shown" ? <Note key={got.q} item={got} hue={hue} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
-      </View>
-      <Foot tight={tight} onFloor={setFloor} onWide={setWide}>
-        <View {...({ dataSet: phase === "rest" && !none ? { breathe: "" } : undefined } as object)} style={{ flex: 1, minWidth: 0 }}>
-          <Press
-            label={got ? "再抽一顆扭蛋" : "搖一搖抽扭蛋"} onPress={press} sound={false} disabled={none || phase === "busy"}
-            style={{ minHeight: tight ? 58 : 82, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 10, paddingVertical: tight ? 2 : 8, borderRadius: 60, borderWidth: 5, borderColor: gacha.ink, backgroundColor: gacha.white, backgroundImage: `linear-gradient(${gacha.white}, ${gacha.cream} 55%, ${gacha.glow})`, boxShadow: `0px 9px 0px ${gacha.edge}, 0px 18px 26px ${fade(gacha.ink, 0.35)}, inset 0px -7px 0px ${fade(gacha.tip, 0.55)}`, opacity: none ? 0.55 : 1 } as object}
-          >
-            {done && phase !== "busy" ? <View aria-hidden style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.round(done * 100)}%`, borderRadius: 60, backgroundColor: fade(gacha.tip, 0.6) }} /> : null}
-            <Shaky size={pic} />
-            <Text bold center fixed lines={1} style={{ color: gacha.ink, fontSize: size, lineHeight: size * 1.35, fontWeight: "900", flexShrink: 1 }}>
-              {phase === "busy" ? "搖搖搖…" : done ? "再用力搖…" : got ? "再抽一顆" : "搖一搖抽扭蛋"}
-            </Text>
-          </Press>
+      {board.ranks && high >= STRIP_FROM ? <RankStrip /> : null}
+      <View {...({ dataSet: { gacha: "" } } as object)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
+        {floor ? <Scene ref={scene} balls={balls}
+            pick={() => {
+              const next = Math.floor(Math.random() * gacha.caps.length);
+              setHue(next);
+              return next;
+            }}
+            floor={floor} calm={calm} taps={combo.how} onBeat={beat} /> : null}
+        <View role="status" style={[{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center" }, through]}>
+          {got && phase === "shown" ? <Note key={got.q} item={got} hue={hue} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
         </View>
-        <SideKey tight={tight} label={`全部題目，${bag.list.length} 題`} text="全部" icon={<Icon name="list" size={tight ? 22 : 28} fixed color={gacha.ink} />} onPress={onList} />
-      </Foot>
-    </View>
+        <Foot tight={tight} onFloor={setFloor} onWide={setWide}>
+          <View {...({ dataSet: phase === "rest" && !none ? { breathe: "" } : undefined } as object)} style={{ flex: 1, minWidth: 0 }}>
+            <Press
+              label={got ? "再抽一顆扭蛋" : "搖一搖抽扭蛋"} onPress={press} sound={false} disabled={none || phase === "busy"}
+              style={{ minHeight: tight ? 58 : 82, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 10, paddingVertical: tight ? 2 : 8, borderRadius: 60, borderWidth: 5, borderColor: gacha.ink, backgroundColor: gacha.white, backgroundImage: `linear-gradient(${gacha.white}, ${gacha.cream} 55%, ${gacha.glow})`, boxShadow: `0px 9px 0px ${gacha.edge}, 0px 18px 26px ${fade(gacha.ink, 0.35)}, inset 0px -7px 0px ${fade(gacha.tip, 0.55)}`, opacity: none ? 0.55 : 1 } as object}
+            >
+              {done && phase !== "busy" ? <View aria-hidden style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.round(done * 100)}%`, borderRadius: 60, backgroundColor: fade(gacha.tip, 0.6) }} /> : null}
+              <Shaky size={pic} />
+              <Text bold center fixed lines={1} style={{ color: gacha.ink, fontSize: size, lineHeight: size * 1.35, fontWeight: "900", flexShrink: 1 }}>
+                {phase === "busy" ? "搖搖搖…" : done ? "再用力搖…" : got ? "再抽一顆" : "搖一搖抽扭蛋"}
+              </Text>
+            </Press>
+          </View>
+          <SideKey tight={tight} label={`全部題目，${bag.list.length} 題`} text="全部" icon={<Icon name="list" size={tight ? 22 : 28} fixed color={gacha.ink} />} onPress={onList} />
+        </Foot>
+      </View>
     </View>
   );
 }
