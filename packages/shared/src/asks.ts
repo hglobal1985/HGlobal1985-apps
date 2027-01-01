@@ -69,6 +69,8 @@ export type AskBoard = {
   bag?: AskBag;
   /** 扭蛋要搖多用力（SHAKE_FORCE 第幾級）、連續幾秒才抽；後台可以改。 */
   shake?: { hard: number; sec: number };
+  /** 扭蛋的音樂、音效多大聲（百分比）；後台可以改。 */
+  volume?: { song: number; sfx: number };
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
   /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */

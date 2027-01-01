@@ -46,9 +46,9 @@ export class Balls {
       b.w += (roll() - 0.5) * 16 * power;
     }
   }
-  /** 手指碰到哪一顆（最上面那一層、最近的）。 */
+  /** 手指碰到哪一顆（最近的）；手指有寬度，碰到邊邊、差一點點也算。 */
   at(x: number, y: number): Ball | null {
-    const near = this.list.filter((b) => !b.out && Math.hypot(b.x - x, b.y - y) < b.r * 1.08);
+    const near = this.list.filter((b) => !b.out && Math.hypot(b.x - x, b.y - y) < b.r + 8);
     return near.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? null;
   }
   /** 敲一下：敲到的那一顆從手指的反方向彈開、轉起來，旁邊的被震一下；敲在空的地方只震旁邊的。回敲得多響（0～1）。 */

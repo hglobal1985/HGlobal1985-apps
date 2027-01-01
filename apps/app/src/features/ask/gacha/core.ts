@@ -23,3 +23,6 @@ export function findIn(list: readonly Item[], word: string): readonly Item[] {
   const w = plain(word);
   return w ? list.filter((x) => plain(x.q).includes(w)) : list;
 }
+/** 一顆蛋多大（半徑）：最大是畫面寬的一成，題目多就再小一點，整堆大約佔畫面的三分之一（杜杜龍 2027-01-01：原本太大顆）；再小手指就抓不準。 */
+export const eggSize = (w: number, floor: number, n: number): number =>
+  Math.max(18, Math.min(w * 0.1, 46, floor * 0.28, Math.max(26, Math.sqrt((w * Math.max(160, floor) * 0.3) / (Math.max(1, n) * Math.PI)))));

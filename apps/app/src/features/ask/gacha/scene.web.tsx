@@ -3,6 +3,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { fade } from "@kit/theme";
 import { gacha } from "@kit/theme/tokens.ts";
 import { type Ball, Balls } from "./balls.ts";
+import { eggSize } from "./core.ts";
 import { type Capsule, drawCapsule, drawGlass, drawRoom } from "./capsule.web.ts";
 import type { SceneProps } from "./scene-types.ts";
 
@@ -62,8 +63,7 @@ class Stage {
   fill(): void {
     if (!this.w) return;
     this.kinds = [...this.props.balls];
-    const n = Math.max(1, this.kinds.length);
-    const r = Math.max(18, Math.min(this.w * 0.16, 74, this.floor * 0.42, Math.max(26, Math.sqrt((this.w * Math.max(160, this.floor) * 0.48) / (n * Math.PI)))));
+    const r = eggSize(this.w, this.floor, this.kinds.length);
     this.caps.clear();
     this.show = null;
     this.world.fill(this.kinds.length, r, Math.random);

@@ -29,8 +29,9 @@ type Props = {
 /** 左邊的一格和右邊第一個畫面的那一排，底色是同一條顏色：一眼看得出是同一區。上下兩區要看得出差很多（杜杜龍 2026-12-27），不可以再調淡。 */
 export const bandOf = (background: string, ink: string): string => mix(background, ink, 0.17);
 
-/** 沒輪到的那幾區：淡灰的圖示、灰字、灰底。 */
-const dimOf = (c: { surfaceMuted: string; textMuted: string }): string => mix(c.surfaceMuted, c.textMuted, 0.42);
+/** 沒輪到的那幾區：很淡的灰圖示、灰字、灰底（杜杜龍 2027-01-01：還要再更淡）；字比圖示深一點，才看得懂。 */
+const dimOf = (c: { surfaceMuted: string; textMuted: string }, k: number): string => mix(c.surfaceMuted, c.textMuted, k);
+const DIM = { icon: 0.26, text: 0.64 } as const;
 const SOFTLY = { transitionProperty: "background-color, color", transitionDuration: "200ms" } as object;
 
 export const Rail = memo(function Rail({ zones, shape, found, lamp, glide, onPick, onSlide }: Props) {
@@ -96,7 +97,7 @@ const Item = memo(function Item({ zone: z, i, shape, on, dim, none, onPick }: { 
   const { c, tint } = useTheme();
   const { w, row, look, name, chip, lines } = shape.rail;
   const { icon, tint: hue } = HEAD_LOOK[z.key];
-  const ink = dim ? dimOf(c) : tint(hue);
+  const ink = dim ? dimOf(c, DIM.icon) : tint(hue);
   const side = look === "side";
   const room = side ? w - chip - 34 : w - 6;
   const size = lines > 1 ? fitBlock(z.title, room, name * 1.25 * lines + 0.5, name, 10) : fitLine(z.title, room, name, 10);
@@ -110,7 +111,7 @@ const Item = memo(function Item({ zone: z, i, shape, on, dim, none, onPick }: { 
       style={{ height: row, width: w, alignItems: "center", justifyContent: "center", gap: side ? 9 : 3, flexDirection: side ? "row" : "column", paddingLeft: side ? 14 : 4, paddingRight: side ? 8 : 2, opacity: none ? 0.34 : 1 }}
     >
       <ZoneMark icon={icon} ink={ink} size={chip} />
-      <Text fixed bold lines={2} center={!side} style={{ fontSize: size, lineHeight: size * 1.25, color: on ? ink : dim ? c.textMuted : c.text, ...(side ? { flex: 1, minWidth: 0 } : {}) }}>
+      <Text fixed bold lines={2} center={!side} style={{ fontSize: size, lineHeight: size * 1.25, color: on ? ink : dim ? dimOf(c, DIM.text) : c.text, ...(side ? { flex: 1, minWidth: 0 } : {}) }}>
         {z.title}
       </Text>
     </Press>

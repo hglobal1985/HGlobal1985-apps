@@ -22,7 +22,7 @@ const SAY: Record<string, string> = {
   "badge.add": "新增徽章", "badge.edit": "改徽章", "badge.remove": "刪掉徽章", "badge.draw": "重新抽選影片徽章", "search.words": "改搜尋的關聯詞",
   "recipe.send": "投稿食譜", "recipe.ok": "通過食譜", "recipe.back": "退回食譜", "recipe.author": "換食譜的作者",
   "backdrop.add": "新增清單底圖", "backdrop.remove": "刪掉清單底圖",
-  "photo.add": "上傳照片", "photo.fix": "修照片", "photo.remove": "刪掉照片",
+  "photo.add": "上傳照片", "photo.fix": "修照片", "photo.remove": "刪掉照片", "photo.order": "排照片的順序", "center.album.add": "新增中心的相簿", "center.album.fix": "改中心的相簿", "center.album.remove": "刪掉中心的相簿", "center.album.order": "排中心相簿的順序",
   "center.schedule": "上傳課表", "center.schedule.remove": "刪掉課表", "center.info": "改中心的資料", "parking.save": "改停車場", "parking.remove": "刪掉停車場",
   "todo.seen": "在「今天」按確認沒問題、略過", "depot.add": "放檔案進檔案庫", "depot.tags": "改檔案的標籤", "depot.move": "把檔案搬到別的資料夾", "depot.note": "寫檔案的備註", "depot.name": "改檔案的名稱", "depot.swap": "更換檔案的內容", "depot.level": "改檔案給誰看", "depot.bin": "把檔案丟進回收桶", "depot.restore": "救回檔案", "depot.purge": "永久刪除檔案", "depot.fine": "看過，不是重複的檔案",
   "depot.folder.add": "新增檔案庫的資料夾", "depot.folder.edit": "改檔案庫的資料夾", "depot.folder.remove": "刪掉檔案庫的資料夾", "depot.tag.new": "新增檔案的分類標籤", "depot.tag.edit": "改標籤的圖示、短網址", "depot.ask": "申請新標籤", "depot.ask.ok": "通過新標籤", "depot.ask.no": "不新增申請的標籤",

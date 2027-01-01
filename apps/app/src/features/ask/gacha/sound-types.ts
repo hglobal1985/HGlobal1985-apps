@@ -1,5 +1,9 @@
 export type Sfx = "press" | "mix" | "lift" | "open" | "card" | "fly" | "list";
+/** 音樂、音效各多大聲：1＝100%。 */
+export type Volume = { song: number; sfx: number };
 export type GachaSound = {
+  /** 改大小聲：正在放的馬上跟著變。 */
+  volume(to: Volume): void;
   /** 放扭蛋的音樂；再叫一次不會重來。 */
   music(on: boolean): void;
   play(name: Sfx): void;

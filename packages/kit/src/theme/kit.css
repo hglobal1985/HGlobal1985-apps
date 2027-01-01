@@ -14,6 +14,8 @@ input, textarea, select { font-family: inherit; }
 [data-press="row"]:active:not(:has([data-press]:active)) { transform: scale(.985); }
 :focus-visible { outline: 3px solid #F5C842; outline-offset: 2px; }
 :focus:not(:focus-visible) { outline: none; }
+/* 用滑鼠、手指按的不留黃框：關掉一層把焦點還給原本那顆時，瀏覽器會當成鍵盤走到的。按 Tab 走的時候才畫（data-keys 由 ui/press.web.tsx 記）。 */
+html:not([data-keys]) :focus-visible:not(input, textarea, select) { outline: none; }
 /* 可以左右滑的一列（ui/slide-row.web.tsx）的「⋯」：手機上只給讀螢幕的人用；電腦滑鼠移上去、鍵盤走到才出現，字往左讓開。 */
 [data-slide] > [data-dots] { position: absolute; right: 0; top: 0; bottom: 1px; width: 1px; overflow: hidden; opacity: 0; display: flex; align-items: center; justify-content: center; }
 @media (hover: hover) and (pointer: fine) {
