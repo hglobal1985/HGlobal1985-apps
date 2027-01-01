@@ -112,7 +112,7 @@ export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, mo
   ];
   const count = chosen.length + taken.length;
   const none = count ? undefined : "先點要的照片";
-  const one = none ?? (taken.length ? "相簿不能整本收藏，打開以後收藏裡面的照片" : chosen.length > 1 ? "一次只能收藏一張" : undefined);
+  const one = none ?? (taken.length ? "打開相簿再收藏照片" : chosen.length > 1 ? "一次只能收藏一張" : undefined);
   /** 要下載的：選的照片，加上選的相簿裡面全部的照片。 */
   const files = [...new Map([...chosen, ...taken.flatMap((x) => x.shots)].map((x) => [x.id, x])).values()];
   const save = () => {

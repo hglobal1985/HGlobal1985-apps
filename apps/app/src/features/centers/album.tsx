@@ -69,14 +69,14 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
   const acts: WallActs = (base, shots, done, books) => {
     const on: Chosen = { ids: shots.map((x) => x.id), albums: books.map((x) => x.id) };
     const n = on.ids.length + on.albums.length;
-    const none = (n ? undefined : "先點要的照片") ?? (shots.some((x) => byId.has(x.id) && courseOf(byId.get(x.id)!)) ? "選到課程的海報了，那幾張要到課程裡換" : undefined);
+    const none = (n ? undefined : "先點要的照片") ?? (shots.some((x) => byId.has(x.id) && courseOf(byId.get(x.id)!)) ? "課程的海報要到課程裡換" : undefined);
     /** 只有照片做得到的。 */
-    const flat = none ?? (on.albums.length ? "選到相簿了；相簿裡面不能再放相簿，請只選照片" : undefined);
+    const flat = none ?? (on.albums.length ? "相簿不行，請只選照片" : undefined);
     const open = (what: What) => () => setAct({ what, on, done });
     const inBook = albums.find((a) => a.id === on.albums[0]);
     const coverWhy = now
       ? (none ?? (n > 1 ? "一次只能選一張當封面" : undefined))
-      : n !== 1 || !inBook ? "先選一本相簿；要用哪一張當封面，也可以打開相簿再選" : inside(inBook.id).length ? undefined : "這本相簿還沒有照片";
+      : n !== 1 || !inBook ? "先選一本相簿" : inside(inBook.id).length ? undefined : "這本相簿還沒有照片";
     const mayDrop = d.edit || (!on.albums.length && on.ids.every((id) => d.mine?.includes(id)));
     const drop: HoldItem = { key: "drop", label: "刪除", icon: "trash-outline", danger: true, why: none ?? (mayDrop ? undefined : "只能刪自己傳的照片"), act: () => (dropMany(url, on.ids, on.albums), done()) };
     if (!d.edit) return d.add ? [base.save, base.share, base.list, drop] : [base.save, base.share, base.list];

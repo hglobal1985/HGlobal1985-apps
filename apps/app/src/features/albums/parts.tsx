@@ -106,7 +106,8 @@ function Strip({ icon, label, w, high }: { icon: IconName; label: string; w: num
   const pad = w < 100 ? 3 : 8;
   const pic = Math.round(Math.min(24, high * 0.56));
   const gap = w < 100 ? 3 : 6;
-  const [max, room] = [Math.min(20, Math.max(11, high * 0.46)), w - pad * 2];
+  // 每一格之間有縫、字也不會剛好是整數寬，留一點點才不會變成「…」。
+  const [max, room] = [Math.min(20, Math.max(11, high * 0.46)), w - pad * 2 - 7];
   const one = fitLine(label, room - pic - gap, max, 1);
   // 一行放得下、字也夠大才放圖示；不然整條都給名稱，可以兩行。
   const roomy = one >= Math.min(max, 12);
@@ -120,6 +121,8 @@ function Strip({ icon, label, w, high }: { icon: IconName; label: string; w: num
     </View>
   );
 }
+/** 橫幅縮得很矮時，按得到的地方還是至少這麼高。 */
+const REACH = 32;
 const LOW = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
 type Cell = Pick<FrameProps, "w" | "ratio" | "onPress" | "onLongPress" | "picked" | "who">;
 /** mark＝圖下面那一條大按鈕（有重播）：和圖一樣寬，按了直接去，不是放大（杜杜龍 2026-12-30）。 */
@@ -147,7 +150,7 @@ export function Thumb({ x, mark: asked, ...cell }: Cell & { x: AlbumShot; mark?:
       </Frame>
       {/* 放在照片那顆的外面：按鈕包按鈕會兩個一起動。 */}
       {mark ? (
-        <Press squeeze="row" href={mark.href} label={`${mark.label}：${x.title}`} style={LOW}>
+        <Press squeeze="row" href={mark.href} label={`${mark.label}：${x.title}`} style={[LOW, { minHeight: REACH, justifyContent: "flex-end" }]}>
           <Strip icon="play-circle" label={mark.label} w={cell.w} high={high} />
         </Press>
       ) : null}
