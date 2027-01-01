@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useQuiet, useVoice } from "@kit/feel";
 import { fade, useReducedMotion, useTheme } from "@kit/theme";
+import { through } from "@kit/theme/through.ts";
 import { gacha, z } from "@kit/theme/tokens.ts";
 import { Icon, Pill, Press, Text } from "@kit/ui";
 import { fitLine } from "@kit/ui/fit-line.ts";
@@ -165,10 +166,10 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
             return next;
           }}
           floor={floor} calm={calm} onBeat={beat} /> : null}
-      <View role="status" style={{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center", pointerEvents: "box-none" }}>
+      <View role="status" style={[{ flex: 1, minHeight: 0, zIndex: z.raised, paddingHorizontal: tight ? 10 : sp(20), justifyContent: !got && !none && !tight ? "flex-start" : "center", alignItems: "center" }, through]}>
         {got && phase === "shown" ? <Note key={got.q} item={got} hue={hue} why={why} free={isFree(board, got.q)} fly={fly} tight={tight} /> : phase === "rest" && muted && !none ? <MuteTip small={tight} /> : none ? <Empty /> : null}
       </View>
-      <View onLayout={(e) => setFloor(Math.round(e.nativeEvent.layout.height))} style={{ alignItems: "center", paddingHorizontal: tight ? 10 : 14, paddingTop: tight ? 8 : 18, paddingBottom: tight ? 6 : 16, pointerEvents: "box-none" }}>
+      <View onLayout={(e) => setFloor(Math.round(e.nativeEvent.layout.height))} style={[{ alignItems: "center", paddingHorizontal: tight ? 10 : 14, paddingTop: tight ? 8 : 18, paddingBottom: tight ? 6 : 16 }, through]}>
         <View onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ width: "100%", maxWidth: 480, flexDirection: "row", alignItems: "stretch", gap: tight ? 8 : 10, marginBottom: 9 }}>
           <View {...({ dataSet: phase === "rest" && !none ? { breathe: "" } : undefined } as object)} style={{ flex: 1, minWidth: 0 }}>
             <Press

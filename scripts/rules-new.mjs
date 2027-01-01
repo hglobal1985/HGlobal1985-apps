@@ -31,6 +31,7 @@ const LINES = [
   { say: "一律說「報名」，不說「購買」", only: NEW, skip: /scripts\/rules-new|tools\/|domains\/.*import/, bad: /購買/, noTest: true },
   { say: "擁有者一律寫「杜杜龍」", only: NEW, skip: /scripts\/rules-new/, bad: /業主/, noTest: true, raw: true },
   { say: "只有網頁才有的東西要放在 *.web.ts(x)，旁邊給手機版同名的檔", only: FRONT, skip: /\.web\.tsx?$|theme\/kit\.css$/, bad: /(^|[^.\w"'`/-])(window|document|localStorage|sessionStorage|navigator|location|matchMedia|IntersectionObserver)\b\.?\w*\s*[.([]/ },
+  { say: "外層不擋手指用 @kit/theme/through.ts 的 through：直接寫 box-none 在網頁上沒有作用，會把底下整片擋住（扭蛋點不到就是這樣）", only: FRONT, skip: /theme\/through\.ts$/, bad: /["']box-none["']/ },
   { say: "疊放順序用 theme 的 z.…，不要寫數字", only: FRONT, skip: /theme\/(tokens\.ts|kit\.css)$/, bad: /zIndex:\s*\d{2,}/ },
   { say: "資料庫、檔案庫只有伺服器碰得到，前台用 api()", only: FRONT, bad: /from\s+["'].*apps\/(learn|id)\// },
   {
