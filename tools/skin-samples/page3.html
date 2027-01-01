@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=fonts.css><style>body{margin:0;background:#888}canvas{display:block}</style><canvas id=c></canvas><script src=lib.js></script><script src=s1.js></script><script src=s2.js></script><script src=s3.js></script><script>
+async function ready(){await Promise.all([["Serif9","新年快樂羊"],["Serif7","新"],["Sans9","2027"],["Round9","新"],["Round7","新"],["Baloo7","2027"],["Cinzel6","2027"],["Brush","春福羊吉"]].map(([f,s])=>document.fonts.load(`20px ${f}`,s)))}
+function shot(id,w,h,t,o,dpr=1){globalThis.NYE_DPR=dpr;const c=document.getElementById("c");c.width=w*dpr;c.height=h*dpr;c.style.width=w+"px";c.style.height=h+"px";const g=c.getContext("2d");g.scale(dpr,dpr);NYE.SCENES[id].paint(g,w,h,t,o)}
+</script>

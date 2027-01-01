@@ -42,8 +42,8 @@ function Canvas({ draw, press, style }: { draw: (g: G, w: number, h: number, t: 
   }, [draw, press]);
   return <View ref={box} style={[FILL, { overflow: "hidden" }, style]} />;
 }
-const INK: Record<string, [string, string]> = { nya: ["#D9D4F2", "#B9F0C8"], nyb: ["#F8DCCB", "#BDEBD8"], nyc: ["#E6D5F7", "#C9F2A8"], cna: ["#F3CDB8", "#BFE9A0"], cnb: ["#F7DFC4", "#CBEBA8"], cnc: ["#CFEBD8", "#FFE29A"] };
-const SAY: Record<string, [string, string, string]> = { nya: ["澆水，放煙火", "煙火放好了", "新年快樂"], nyb: ["澆水，迎曙光", "曙光看過了", "新年快樂"], nyc: ["澆水，拉彩炮", "慶祝過了", "新年快樂"], cna: ["澆水，放鞭炮", "鞭炮放好了", "恭賀新禧"], cnb: ["澆水，剪窗花", "窗花剪好了", "新春快樂"], cnc: ["澆水，領紅包", "紅包領到了", "新春大吉"] };
+const INK: Record<string, [string, string]> = { na1: ["#D9D4F2", "#B9F0C8"], na2: ["#CFE3EC", "#FFE0A8"], nb1: ["#F3CDB8", "#BFE9A0"], nb2: ["#FFE7AE", "#C9F0A0"], nya: ["#D9D4F2", "#B9F0C8"], nyb: ["#F8DCCB", "#BDEBD8"], nyc: ["#E6D5F7", "#C9F2A8"], cna: ["#F3CDB8", "#BFE9A0"], cnb: ["#F7DFC4", "#CBEBA8"], cnc: ["#CFEBD8", "#FFE29A"] };
+const SAY: Record<string, [string, string, string]> = { na1: ["澆水，放煙火", "煙火放好了", "新年快樂"], na2: ["澆水，放天燈", "天燈放好了", "新年快樂"], nb1: ["澆水，舞龍舞獅", "恭喜發財", "恭喜發財"], nb2: ["澆水，領紅包", "紅包領到了", "恭喜發財"], nya: ["澆水，放煙火", "煙火放好了", "新年快樂"], nyb: ["澆水，迎曙光", "曙光看過了", "新年快樂"], nyc: ["澆水，拉彩炮", "慶祝過了", "新年快樂"], cna: ["澆水，放鞭炮", "鞭炮放好了", "恭賀新禧"], cnb: ["澆水，剪窗花", "窗花剪好了", "新春快樂"], cnc: ["澆水，領紅包", "紅包領到了", "新春大吉"] };
 export default function proto(id: string): Skin {
   const card = CARDS.find((x) => x.id === id)!;
   const x = COLORS[id as OtherSkin];
