@@ -18,5 +18,5 @@ export const tables: Tables = {
   yt_audio: { what: "取回來的 YouTube 聲音（永遠不刪）", files: ["audio_key"], backup: true },
   yt_audio_log: { what: "每一次請外面的服務取 YouTube 聲音", backup: { skip: "只看最近幾次成功或失敗" } },
   yt_pulls: { what: "正在拿、試過沒拿到聲音的 YouTube 影片", backup: { skip: "掉了只是重新試一次；拿到的聲音在 yt_audio" } },
-  yt_ways: { what: "三款取聲音的服務現在能不能用", backup: { skip: "幾小時內的狀態" } },
+  yt_ways: { what: "取聲音的服務現在能不能用", backup: { skip: "幾小時內的狀態" } },
 };

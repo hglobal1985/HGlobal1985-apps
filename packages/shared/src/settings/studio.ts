@@ -2,7 +2,6 @@ import { ASK_RULES, type AskRules, askRules } from "../ask-rules.ts";
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, type AskBy, aiModel, isAiJob, isAskBy, isClaude } from "../ai-models.ts";
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
-import { YT_WAYS, type YtWay } from "../speech.ts";
 import { SPEND_OFF, type SpendRules } from "../spend.ts";
 import { DOWNLOAD_FIRST, type DownloadWho, isDownloadWho } from "../gate-download.ts";
 import { setting, shape } from "./def.ts";
@@ -118,25 +117,19 @@ export type SpeechRules = {
 const SPEECH: SpeechRules = { on: true, share: 90, dayShare: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
 const speechRules = shape(SPEECH, { share: [10, 100], dayShare: [0, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
 
-/** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：每一款都停在免費額度以內。 */
+/** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：要付費的服務，所以一定有上限，不可以設成不限。 */
 export type YtAudioRules = {
   on: boolean;
   /** 不等 AI：先把課程用到的影片一支一支拿好。關掉＝輪到要轉文字的那一支才去拿。 */
   ahead: boolean;
-  /** 「先拿好」一天最多用幾次（全部的服務加起來），0＝不限；有人在等的不算在內。 */
+  /** 「先拿好」一天最多用幾次，0＝不限；有人在等的不算在內。 */
   aheadDay: number;
-  /** 只用哪一款；空白＝一款不行就換下一款。 */
-  only: YtWay | "";
-  /** 一天、一個月最多幾次（YouTube MP3 是照影片長度算的點數）；0＝不限。 */
-  catcherDay: number;
-  mp36Month: number;
-  gapiDay: number;
-  gapiMonth: number;
-  /** YouTube MP3 的 RapidAPI 使用者名稱：下載時要報上名字才放行；空白＝從下載網址讀。 */
-  user: string;
+  /** 一天、一個月最多幾次（超過三小時的影片一支算好幾次）。 */
+  vdaDay: number;
+  vdaMonth: number;
 };
-const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 60, only: "", catcherDay: 50, mp36Month: 300, gapiDay: 10, gapiMonth: 150, user: "" };
-const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], catcherDay: [0, 1000], mp36Month: [0, 100_000], gapiDay: [0, 1000], gapiMonth: [0, 100_000] });
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, vdaDay: 200, vdaMonth: 1500 };
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], vdaDay: [1, 1000], vdaMonth: [1, 5000] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });
@@ -147,10 +140,7 @@ export const studioSettings = {
     const r = speechRules(v);
     return { ...r, words: r.words.trim().slice(0, 300) };
   }),
-  ytAudio: setting<YtAudioRules>(YT_AUDIO, (v) => {
-    const r = ytAudioRules(v);
-    return { ...r, only: r.only in YT_WAYS ? r.only : "", user: r.user.trim().slice(0, 60) };
-  }),
+  ytAudio: setting<YtAudioRules>(YT_AUDIO, ytAudioRules),
   /** 文件的封面和文字（後台「文件封面和文字」）：要不要請 AI 讀插圖上的字。 */
   docs: setting({ pics: true }, shape({ pics: true }, {})),
   thumbs: setting(THUMBS, (v) => {

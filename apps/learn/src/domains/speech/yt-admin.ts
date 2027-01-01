@@ -1,5 +1,5 @@
-/** 後台「YouTube 聲音」：三款服務現在能不能用、最近試的結果、存了多少聲音檔、測試一支。 */
-import { type SpeechRow, YT_WAYS, type YtBoard, type YtWay, sayError, videoLink } from "../../shared.ts";
+/** 後台「YouTube 聲音」：服務現在能不能用、最近試的結果、存了多少聲音檔、測試一支。 */
+import { type SpeechRow, type YtBoard, sayError, videoLink } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
@@ -11,7 +11,7 @@ import { queueSpeech } from "./work.ts";
 import { holding, pullBoard } from "./pulls.ts";
 import { keepUploaded, testWay } from "./youtube.ts";
 
-type Log = { id: number; video: string; way: YtWay; ok: number; note: string; ms: number; bytes: number; at: string };
+type Log = { id: number; video: string; way: string; ok: number; note: string; ms: number; bytes: number; at: string };
 export async function ytBoard(c: Ctx): Promise<YtBoard> {
   const [{ pull, bad, ways }, tries, kept, cat] = await Promise.all([
     // 剛開始拿、還沒有結果的不列（上面寫著正在拿哪一支）；過了一刻鐘還沒有結果＝拿到一半斷掉了，照列。
@@ -28,18 +28,17 @@ export async function ytBoard(c: Ctx): Promise<YtBoard> {
 }
 /** 拿一支影片真的試一次（在背景做，長影片要好幾分鐘）：結果出現在「最近試的」。 */
 export async function ytTest(c: Ctx): Promise<{ ok: true }> {
-  const b = await c.body<{ url?: unknown; way?: unknown }>();
+  const b = await c.body<{ url?: unknown }>();
   const v = videoLink(String(b.url ?? "").trim());
   if (v?.type !== "youtube") return fail(400, "url", "請貼一支 YouTube 影片的網址");
-  if (typeof b.way !== "string" || !Object.hasOwn(YT_WAYS, b.way)) return fail(400, "way", "請選要測試哪一款");
-  await enqueue(c, { kind: "speech.yttest", key: "speech.yttest", payload: { video: v.ref, way: b.way } });
+  await enqueue(c, { kind: "speech.yttest", key: "speech.yttest", payload: { video: v.ref } });
   return { ok: true };
 }
-export async function runTest(j: Job, p: { video: string; way: YtWay }): Promise<JobOut> {
-  const r = await holding(j, p.video, () => testWay(j, p.way, p.video, Date.now() + j.left() - 20_000));
+export async function runTest(j: Job, p: { video: string }): Promise<JobOut> {
+  const r = await holding(j, p.video, () => testWay(j, "vda", p.video, Date.now() + j.left() - 20_000));
   return { note: r?.note ?? "背景正在拿這一支，等它拿完再試" };
 }
-/** 三款都拿不到聲音的影片：總部自己選原始影片，只上傳聲音，接著馬上轉。 */
+/** 拿不到聲音的影片：總部自己選原始影片，只上傳聲音，接著馬上轉。 */
 export async function giveSound(c: Ctx): Promise<{ row: SpeechRow }> {
   const { src, hash } = await c.body<{ src?: unknown; hash?: unknown }>();
   if (typeof src !== "string" || !src.startsWith("yt:") || typeof hash !== "string") return fail(400, "bad", "沒有收到是哪一支影片");

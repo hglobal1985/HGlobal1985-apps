@@ -9,6 +9,7 @@ import { PART, srcOfFile, toHave } from "../../../apps/learn/src/domains/speech/
 const srcFrom = (s) => String(s ?? "").replace(/^audio:/, "r2:").replace(/^youtube:/, "yt:");
 /** 舊的狀態 → 新的：在等明天額度的回到排隊，順序不變。 */
 const STATE = { done: "done", failed: "failed", stopped: "stopped" };
+/** 以前取聲音的三款：只用來搬舊的紀錄。 */
 const WAYS = new Set(["catcher", "mp36", "gapi"]);
 const plain = (s) => String(s ?? "").replace(/[^\p{L}\p{N}]/gu, "");
 
@@ -49,11 +50,9 @@ export default {
       on: s.running !== false, share: s.freeShare ?? 90, parallel: s.parallel ?? 3, words: s.glossary ?? "", cc: s.cc !== false, ccChars: s.ccChars ?? 18,
       polish: s.review !== false && Number(polishFiles) !== 0, polishUsd: s.reviewUsd ?? 50,
     });
-    // 一天、一個月最多幾次照新網站的預設（免費額度以內）；用哪一款照杜杜龍原本指定的。
+    // 一天、一個月最多幾次照新網站的預設；以前的三款服務都不用了（2027-01-01），它們的狀態不搬。
     const y = m.setting("ui_config.app.ytAudio", {});
-    m.putSetting("ytAudio", { on: y.enabled !== false, only: WAYS.has(y.only) ? y.only : "", user: String(m.setting("yt_audio_user", "") ?? "") });
-    const ways = Object.entries(m.setting("yt_audio_state", {}) ?? {}).filter(([way, x]) => WAYS.has(way) && x?.until && x.until > m.now);
-    m.put("learn", "yt_ways", ways.map(([way, x]) => ({ way, rest_until: m.iso(x.until), why: x.why ?? "" })));
+    m.putSetting("ytAudio", { on: y.enabled !== false });
 
     // ── 課程的影片和聲音檔 ──
     const byOld = Map.groupBy(learn.rows("media_tr_parts"), (r) => r.src);

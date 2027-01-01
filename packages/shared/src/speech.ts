@@ -199,22 +199,20 @@ export const SPEECH_WORD = { term: 40, wrongs: 30, note: 200, mine: 500, all: 30
 export type SpeechWordSaved = { word: SpeechWord; undo: { id: string; label: string } | null };
 
 // ---------- YouTube 的聲音 ----------
-/** 三款接力：前一款不能用就換下一款。 */
-export const YT_WAYS = { catcher: "繁星捕手", mp36: "YouTube MP3（RapidAPI）", gapi: "第三款（RapidAPI）" } as const;
+/** 取得 YouTube 聲音的服務：只有這一款（杜杜龍 2027-01-01，要付費；以前的三款都拿掉了，不可以加回來）。 */
+export const YT_WAYS = { vda: "Video Download API" } as const;
 export type YtWay = keyof typeof YT_WAYS;
-/** 每一款從哪裡來：正式名稱、作者、網頁、主機（RapidAPI 上同名的很多，以主機為準）、免費多少。後台「YouTube 聲音」照這份顯示，換一款就一起改。 */
-export const YT_SOURCE: Record<YtWay, { name: string; by: string; url: string; host: string; free: string }> = {
-  catcher: { name: "繁星捕手", by: "繁星生態系", url: "https://download.starry.phd", host: "download.starry.phd", free: "自己的服務，沒有次數限制；一個檔案最大 512 MB" },
-  mp36: { name: "YouTube MP3", by: "niketagup", url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground", host: "youtube-mp36.p.rapidapi.com", free: "每個月免費 300 點；拿到才扣，一支照長度扣 1～10 點" },
-  gapi: {
-    name: "YouTube Downloader — Video & MP3", by: "GAPI Social Media APIs", host: "youtube-downloader-video-mp3-one-ready-file.p.rapidapi.com",
-    url: "https://rapidapi.com/gapi-social-media-apis-gapi-social-media-apis/api/youtube-downloader-video-mp3-one-ready-file", free: "每個月免費 150 次；拿到才扣 1 次，不管影片多長",
-  },
-};
+/** 以前用過的：只用來顯示舊的紀錄。 */
+const YT_OLD: Record<string, string> = { catcher: "繁星捕手（已停用）", mp36: "YouTube MP3（已停用）", gapi: "第三款（已停用）" };
+export const ytWayName = (way: string): string => (YT_WAYS as Record<string, string>)[way] ?? YT_OLD[way] ?? way;
+/** 這款服務從哪裡來、怎麼算錢。後台「YouTube 聲音」照這份顯示，換一款就一起改。 */
+export const YT_SOURCE = {
+  name: "Video Download API", url: "https://video-download-api.com/dashboard", pay: "https://video-download-api.com/dashboard/billing", host: "p.savenow.to",
+  price: "拿到才扣錢：一支 0.0002 美元，一千支大約 6 元台幣；超過三小時的影片至少三倍。先儲值再用，沒有月費，不會自己扣款。",
+} as const;
 export type YtWayState = {
   way: YtWay;
-  on: boolean;
-  /** 今天、這個月用了幾次；0＝沒有上限。 */
+  /** 今天、這個月用了幾次。 */
   today: number;
   dayCap: number;
   month: number;
@@ -225,7 +223,7 @@ export type YtWayState = {
   /** 缺什麼（金鑰、帳號名稱）。空白＝可以用。 */
   missing: string;
 };
-export type YtTry = { id: string; video: string; title: string; way: YtWay; ok: boolean; note: string; seconds: number; bytes: number; at: string };
+export type YtTry = { id: string; video: string; title: string; way: string; ok: boolean; note: string; seconds: number; bytes: number; at: string };
 /** 「先把聲音拿好」做到哪裡：課程用到的 YouTube 影片，一支一支先存成聲音檔。 */
 export type YtPull = {
   /** 已經有聲音的、一共要拿的（課程用到的 YouTube 影片，回收桶不算）。 */
