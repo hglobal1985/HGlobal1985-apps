@@ -1,13 +1,12 @@
 /**
  * 選了一個附件，課程頁最上面那一格就換成它（杜杜龍 2027-01-01，照 LINE 雲頻道）：大大的縮圖，正中間是大按鈕。
- * 影片、聲音是「播放」加「下載」或「開啟影片連結」；簡報、PDF、圖片是「打開來看」加「下載」；連結是「開啟連結」。
+ * 影片、聲音是「播放」加「下載」或「開啟連結」；簡報、PDF、圖片是「打開來看」加「下載」；連結是「開啟連結」。
  * 沒有資格的按鈕照樣在，灰色，按了說原因。正在播的影片會先縮成小視窗，不會中斷。
  */
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { LessonFile } from "@shared/content.ts";
 import { fileKind } from "@shared/links.ts";
-import { VIDEO_KINDS } from "@shared/locker.ts";
 import { sizeText } from "@shared/text.ts";
 import { clock } from "@shared/time.ts";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
@@ -31,11 +30,11 @@ type Key = { icon: IconName; label: string; off?: boolean; onPress: () => void }
 function keysOf(page: CoursePage, { l, f }: Filed, onPlay: () => void): [main: Key, more: Key | null] {
   if (!f) {
     const own = l.own;
-    const more = own && (own.kind === "open" ? { icon: "open-outline" as const, label: "開啟影片連結", off: !!own.gate, onPress: () => void openOwn(l) } : { icon: "download-outline" as const, label: "下載", off: !!own.gate, onPress: () => void saveOwn(page, l) });
+    const more = own && (own.kind === "open" ? { icon: "open-outline" as const, label: "開啟連結", off: !!own.gate, onPress: () => void openOwn(l) } : { icon: "download-outline" as const, label: "下載", off: !!own.gate, onPress: () => void saveOwn(page, l) });
     return [{ icon: "play", label: kindOf(l) === "sound" ? "播放聲音" : "播放影片", onPress: onPlay }, more ?? null];
   }
   const open = () => void openFile(page, l, f);
-  if (f.kind === "link") return [{ icon: "open-outline", label: VIDEO_KINDS.includes(f.type) ? "開啟影片連結" : "開啟連結", off: !!f.look, onPress: open }, null];
+  if (f.kind === "link") return [{ icon: "open-outline", label: "開啟連結", off: !!f.look, onPress: open }, null];
   const main: Key = isMedia(f) ? { icon: "play", label: f.type === "audio" ? "播放聲音" : "播放影片", onPress: () => (open(), onPlay()) } : f.type === "image" ? { icon: "expand-outline", label: "放大看", onPress: open } : { icon: "document-text-outline", label: "打開來看", onPress: open };
   return [{ ...main, off: !!f.look }, { icon: "download-outline", label: "下載", off: !!f.save, onPress: () => void saveFile(page, l, f) }];
 }
@@ -55,7 +54,7 @@ export function FileStage({ page, at, up, edit, onPlay }: { page: CoursePage; at
     <View style={{ backgroundColor: "black", paddingTop: safe.top }}>
       <View style={{ height: stageHeight(width, see, null), overflow: "hidden", backgroundColor: "black" }}>
         <Blur src={pic ?? null} />
-        {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(width))} eager clear alt={name} fallback="none" /> : <BlankPic icon={fileIcon(type)[0]} label={fileKind(type).label} />}
+        {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(width))} eager clear alt={name} fallback="none" /> : <BlankPic icon={fileIcon(type)[0]} />}
         {/* 按圖的任何地方都一樣是正中間那一顆。 */}
         <Press squeeze="none" label={main.label} onPress={main.onPress} style={{ position: "absolute", inset: 0 }} aria-hidden tabIndex={-1} />
         <BigKeys>

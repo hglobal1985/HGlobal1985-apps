@@ -62,7 +62,7 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within
         ) : (
           <>
             <Blur src={f.thumb} />
-            {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(wide))} eager clear alt={f.name} fallback="none" /> : <BlankPic icon={fileIcon(f.kind)[0]} label={fileKind(f.kind).label} />}
+            {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(wide))} eager clear alt={f.name} fallback="none" /> : <BlankPic icon={fileIcon(f.kind)[0]} />}
             <Press squeeze="none" label={main.label} onPress={onOpen} style={{ position: "absolute", inset: 0 }} aria-hidden tabIndex={-1} />
             <BigKeys>
               <BigKey icon={main.icon} label={main.label} off={!!main.why} onPress={onOpen} main />

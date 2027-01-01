@@ -155,7 +155,7 @@ export function FileList({ page, rows, now, filed, onFile }: Pick<RowsProps, "pa
 function ownItems(page: CoursePage, l: PageLesson): MenuItem[] {
   if (!l.own) return [];
   const sub = l.own.gate?.title;
-  return [l.own.kind === "open" ? { label: "開啟影片連結", sub, icon: "open-outline", onPress: () => void openOwn(l) } : { label: "下載", sub, icon: "download-outline", onPress: () => void saveOwn(page, l) }];
+  return [l.own.kind === "open" ? { label: "開啟連結", sub, icon: "open-outline", onPress: () => void openOwn(l) } : { label: "下載", sub, icon: "download-outline", onPress: () => void saveOwn(page, l) }];
 }
 function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
   const why = l.gate.open ? undefined : whyShut(l.gate);

@@ -45,6 +45,7 @@ test("列表、縮圖只列能播的；PDF、簡報、連結只在附件；整�
   const blocks = blocksOf(page);
   assert.deepEqual(playBlocks(blocks).map((b) => b.rows.map((l) => l.id)), [["v", "mp4", "talk"], ["whole"]]);
   assert.deepEqual(fileBlocks(blocks).map((b) => b.rows.map((l) => l.id)), [["pdf", "mp4"], ["only"], ["fullpdf"]]);
+  assert.equal(blockNote(fileBlocks(blocks)[0]!), "2 份");
   assert.deepEqual(lessons.filter(canPlay).map((l) => l.id), ["v", "mp4", "whole"], "大頭照上疊播放鈕的");
 });
 test("教材列的小字", () => {

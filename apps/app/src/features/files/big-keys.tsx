@@ -10,9 +10,9 @@ export const BigKeys = ({ children }: { children: ReactNode }) => <View style={[
 export function BigKey({ icon, label, off, main, onPress }: { icon: IconName; label: string; off?: boolean; main?: boolean; onPress: () => void }) {
   const { c, sz, sp } = useTheme();
   return (
-    <Press label={label} aria-disabled={off} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(7), minHeight: sz(48), paddingHorizontal: sp(20), borderRadius: 99, backgroundColor: off ? "rgba(0,0,0,.6)" : main ? c.accent : c.surface, borderWidth: main ? 0 : 1.5, borderColor: c.accent, opacity: off ? 0.75 : 0.97 }}>
-      <Icon name={off ? "lock-closed" : icon} size={22} color={off || main ? "white" : c.accentText} />
-      <Text bold style={{ color: off || main ? "white" : c.accentText }}>
+    <Press label={label} aria-disabled={off} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(7), minHeight: sz(60), paddingHorizontal: sp(22), borderRadius: 99, backgroundColor: off ? "rgba(0,0,0,.6)" : main ? c.accent : c.surface, borderWidth: main ? 0 : 1.5, borderColor: c.accent, opacity: off ? 0.75 : 0.97 }}>
+      <Icon name={off ? "lock-closed" : icon} size={28} color={off || main ? "white" : c.accentText} />
+      <Text variant="title" bold style={{ color: off || main ? "white" : c.accentText }}>
         {label}
       </Text>
     </Press>
@@ -20,12 +20,11 @@ export function BigKey({ icon, label, off, main, onPress }: { icon: IconName; la
 }
 /** 底圖是淺色的時候，白色的字和箭頭也要看得到。 */
 export const Dark = ({ children, style }: { children: ReactNode; style?: object }) => <View style={[{ borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,.5)" }, style]}>{children}</View>;
-/** 沒有圖可以看的（聲音、壓縮檔…）：大大的圖示。 */
-export function BlankPic({ icon, label }: { icon: IconName; label: string }) {
+/** 沒有圖可以看的（聲音、壓縮檔…）：淡淡的大圖示墊在按鈕後面，名稱寫在下面那一條。 */
+export function BlankPic({ icon }: { icon: IconName }) {
   return (
-    <View style={{ position: "absolute", inset: 0, alignItems: "center", paddingTop: "12%", gap: 6, opacity: 0.8 }}>
-      <Icon name={icon} size={56} color="white" fixed />
-      <Text style={{ color: "white" }}>{label}</Text>
+    <View aria-hidden style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", opacity: 0.22 }}>
+      <Icon name={icon} size={150} color="white" fixed />
     </View>
   );
 }
