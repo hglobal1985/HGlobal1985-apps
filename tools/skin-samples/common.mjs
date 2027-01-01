@@ -1,6 +1,6 @@
 import { createRequire } from "node:module"; import { readFileSync } from "node:fs";
 export const { chromium } = createRequire("/home/user/HGlobal1985-apps/apps/app/tests/live/lib.mjs")("playwright");
-export const IDS = ["na1", "na2", "nb1", "nb2"]; export const base = (id) => `http://localhost:${8971 + IDS.indexOf(id)}`;
+export const IDS = ["pa", "pb"]; export const base = (id) => `http://localhost:${8971 + IDS.indexOf(id)}`;
 const js = ["lib.js", "s1.js", "s2.js", "s3.js"].map((f) => readFileSync(f, "utf8")).join("\n");
 const fonts = readFileSync("fonts.css", "utf8").replaceAll("url(f/", "url(/__f/");
 export async function wear(b, id) { const c = await b.newContext({ serviceWorkers: "block" }); const p = await c.newPage(); await p.goto(`${base(id)}/dev/login?as=super&back=/me`); const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); const s = await p.evaluate(async (change) => (await fetch("/api/v3/admin/settings/festivals", { method: "PUT", headers: { "content-type": "application/json", "x-hg": "1" }, body: JSON.stringify({ change }) })).status, { list: [{ id: "look", title: "試穿", skin: id, on: true, when: { how: "once", from: day(-2), to: day(2) } }] }); await c.close(); if (s !== 200) throw new Error("排不上 " + s); await new Promise((r) => setTimeout(r, 6000)); }
