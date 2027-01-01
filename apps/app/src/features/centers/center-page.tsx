@@ -81,7 +81,7 @@ export default function CenterPage({ id }: ShortProps) {
         <Covers d={d} w={large ? room : room + gutter * 2} ratio={large ? 16 / 9 : 2.4}
           more={(s) => {
             const p = d.edit ? cardOf.get(s.id) : undefined;
-            return p && !("course" in p && p.course) ? [{ label: "中心封面不顯示", icon: "eye-off-outline", onPress: () => void put(url, "PUT", "/photos/many", { ids: [p.id], off: true }) }] : [];
+            return p && !("course" in p && p.course) ? [{ label: "不放封面", icon: "eye-off-outline", onPress: () => void put(url, "PUT", "/photos/many", { ids: [p.id], off: true }) }] : [];
           }}
         />
       </View>

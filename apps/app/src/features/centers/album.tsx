@@ -124,7 +124,7 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
     const home = albums.find((a) => a.id === x.album);
     return [
       ...(home && home.cover !== x.id ? [{ label: "設成相簿封面", icon: "image-outline" as const, onPress: () => void put(url, "PUT", `/albums/${home.id}`, { cover: x.id }) }] : []),
-      { label: x.off ? "恢復放在中心封面" : "中心封面不顯示", icon: "eye-off-outline" as const, onPress: () => void many(url, { ids: [x.id], albums: [] }, { off: !x.off }) },
+      { label: x.off ? "放回封面" : "不放封面", icon: "eye-off-outline" as const, onPress: () => void many(url, { ids: [x.id], albums: [] }, { off: !x.off }) },
     ];
   };
   const save = (to: Parameters<typeof many>[2]) => many(url, act?.on ?? NOBODY, to).then((ok) => (ok && act?.done(), ok));
