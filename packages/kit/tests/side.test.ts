@@ -9,7 +9,9 @@ import { SKIN_LIST } from "../../shared/src/festival.ts";
 
 test("每一款佈景：左邊那一整條選單也有自己的底色和字的顏色，伺服器先畫的也是", () => {
   for (const { id } of SKIN_LIST.filter((x) => x.id !== "classic")) {
-    const nav = readFileSync([id, "auto"].map((x) => join(import.meta.dirname, `../../skins/${x}/app/nav.tsx`)).find(existsSync)!, "utf8");
+    const own = readFileSync([id, "auto"].map((x) => join(import.meta.dirname, `../../skins/${x}/app/nav.tsx`)).find(existsSync)!, "utf8");
+    // 三月到十一月的主選單是共用的工廠做的（packages/skins/scenic），看工廠那一份。
+    const nav = /scenic\/app\/make/.test(own) ? readFileSync(join(import.meta.dirname, "../../skins/scenic/app/make.tsx"), "utf8") : own;
     assert.match(nav, /side:[^\n]*backgroundColor/, `${id}：左邊選單沒有換底色（docs/rules/skins.md）`);
     assert.match(nav, /\bink:/, `${id}：左邊選單沒有換字的顏色`);
     // 掛在按鈕上的小東西要跟著平板、電腦放大：App 收到倍數 k，先畫的那一份用 --np（杜杜龍 2026-12-27）。

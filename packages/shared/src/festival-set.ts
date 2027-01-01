@@ -17,7 +17,22 @@ export const FESTIVAL_MAX = 30;
 export const FESTIVAL_TITLE = 12;
 /** 前後最多各多幾天。 */
 export const AROUND_MAX = 40;
-const BUILT_IN: Festival[] = [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }, { id: "cny", title: "賀新年", skin: "cny", on: true, when: { how: "solar", from: "02-01", to: "02-29" } }];
+/** 一個月一款，整年接在一起：代號（也是佈景的名字）、檔期名稱、從哪一天、到哪一天。 */
+const YEAR: readonly (readonly [SkinId, string, string, string])[] = [
+  ["xmas", "耶誕節", "12-01", "12-31"],
+  ["nye", "元旦跨年", "01-01", "01-31"],
+  ["cny", "賀新年", "02-01", "02-29"],
+  ["sakura", "櫻花春遊", "03-01", "03-31"],
+  ["kids", "兒童節快樂", "04-01", "04-30"],
+  ["carnation", "溫馨五月", "05-01", "05-31"],
+  ["dragonboat", "龍舟端午", "06-01", "06-30"],
+  ["ocean", "夏日海洋", "07-01", "07-31"],
+  ["camping", "爸爸節快樂", "08-01", "08-31"],
+  ["moon", "月圓中秋", "09-01", "09-30"],
+  ["national", "雙十國慶", "10-01", "10-31"],
+  ["maple", "楓紅時節", "11-01", "11-30"],
+];
+const BUILT_IN: Festival[] = YEAR.map(([id, title, from, to]) => ({ id, title, skin: id, on: true, when: { how: "solar", from, to } }));
 const KNOWN = BUILT_IN.map((x) => x.id);
 export const DEFAULT_FESTIVALS: FestivalSettings = { list: BUILT_IN, known: KNOWN };
 /** 還沒有記 known 以前存的（或舊的預覽版存的），那時候只有這兩檔。 */

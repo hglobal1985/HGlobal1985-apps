@@ -88,7 +88,9 @@ export async function build({ out = join(HERE, "../learn/dist"), v = sha(), mini
   const chunks = [...code.files].filter(([f]) => f !== entry).map(([, text]) => text);
   const pages = pagesMap(code.files.get(entry), chunks).map(([re, list]) => [re, list.map(tidy)]);
   const kinds = Object.fromEntries(Object.entries(kindsMap(chunks)).map(([k, list]) => [k, list.map(tidy)]));
-  const skins = Object.fromEntries(Object.entries(skinsMap(code.files.get(entry), chunks, Object.keys(STAGE_SKINS), Object.keys(STAGE_SKINS).filter((id) => existsSync(new URL(`../../../packages/skins/${id}/app`, import.meta.url))))).map(([k, list]) => [k, list.map(tidy)]));
+  /** 哪幾款的資料夾裡有這個檔。 */
+  const having = (file) => Object.keys(STAGE_SKINS).filter((id) => existsSync(new URL(`../../../packages/skins/${id}/${file}`, import.meta.url)));
+  const skins = Object.fromEntries(Object.entries(skinsMap(code.files.get(entry), chunks, Object.keys(STAGE_SKINS), having("app"), having("spec.ts"))).map(([k, list]) => [k, list.map(tidy)]));
   const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages, kinds, skins } });
   const all = walk(out);
   const total = all.reduce((n, f) => n + statSync(f).size, 0) / 1024 / 1024;
