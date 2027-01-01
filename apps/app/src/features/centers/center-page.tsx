@@ -16,7 +16,7 @@ import { FollowButton } from "../find/follow.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { ShareButton } from "../share/share-button.tsx";
 import { toTop } from "../social/talk/scroll-to";
-import { CenterAlbum } from "./album.tsx";
+import { albumHref, CenterAlbum, put } from "./album.tsx";
 import { Covers } from "./covers.tsx";
 import { CenterLessonsTab } from "./lessons.tsx";
 import { PlaceCard } from "./place.tsx";
@@ -52,29 +52,38 @@ export default function CenterPage({ id }: ShortProps) {
     );
   const now = d.tabs.find((t) => t.key === tab)?.key ?? d.tabs[0]?.key;
   /** 傳到哪裡：打開一本相簿時，直接放進去。 */
-  const inBook = d.albums?.some((a) => a.id === book && (a.use ?? "album") === now) ? book : null;
+  const open = d.albums?.find((a) => a.id === book && (a.use ?? "album") === now) ?? null;
+  const inBook = open?.id ?? null;
   const plus = (label: string, onPress: () => void) => ({ label, onPress });
   const sheet = () => setAdding(now ?? null);
+  const send = () => void (now === "edm" ? addPhotos(url, "edm", undefined, inBook) : addPhotos(url, "cover", d.clip, inBook));
+  const cardOf = new Map([...d.photos, ...d.posters].map((p) => [p.id, p]));
   const add =
     now === "schedule" && d.edit ? plus("上傳或換每月課表", sheet)
     : now === "way" && d.edit ? plus("新增或修改地址和停車場", sheet)
-    : now === "edm" && d.add ? plus("上傳活動海報", () => void addPhotos(url, "edm", undefined, inBook))
+    : (now === "edm" || now === "album") && d.edit ? plus(now === "edm" ? "上傳和整理活動海報" : "上傳和整理中心的照片", sheet)
+    : now === "edm" && d.add ? plus("上傳活動海報", send)
     : now === "replay" && d.replay ? plus("新增重播影片", sheet)
     : now === "files" && d.add ? plus("新增附件", sheet)
-    : now === "album" && d.add ? plus("上傳中心的照片或短片", () => void addPhotos(url, "cover", d.clip, inBook))
+    : now === "album" && d.add ? plus("上傳中心的照片或短片", send)
     : undefined;
   const added = () => setAdding(null);
   // 中心頁的收藏、分享在上面的工具列（杜杜龍 2026-12-29）；別的頁照舊在名稱下面。
   const tools = (
     <>
       <AddButton bar what={{ kind: "center", id: d.id }} title={d.name} />
-      <ShareButton title={d.name} url={d.path} />
+      <ShareButton title={open ? `${d.name}・${open.title}` : d.name} url={open ? albumHref(d, open) : d.path} />
     </>
   );
   return (
-    <Screen title="教育中心" pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} add={add} right={tools}>
+    <Screen title={open?.title ?? "教育中心"} pageTitle={d.name} up="/find?head=centers" width="wide" onRefresh={reload} add={add} right={tools}>
       <View style={large ? { borderRadius: 18, overflow: "hidden" } : { marginHorizontal: -gutter, marginTop: -sp(14) }}>
-        <Covers d={d} w={large ? room : room + gutter * 2} ratio={large ? 16 / 9 : 2.4} />
+        <Covers d={d} w={large ? room : room + gutter * 2} ratio={large ? 16 / 9 : 2.4}
+          more={(s) => {
+            const p = d.edit ? cardOf.get(s.id) : undefined;
+            return p && !("course" in p && p.course) ? [{ label: "中心封面不顯示", icon: "eye-off-outline", onPress: () => void put(url, "PUT", "/photos/many", { ids: [p.id], off: true }) }] : [];
+          }}
+        />
       </View>
       <Stick edge={gutter} gap={8}>
         <TitleBlock title={d.name} facts={headFacts({ materials: d.n.lessons, posters: d.n.posters, views: d.views, viewWord: "點閱", fans: d.follow.n })} side={<FollowButton kind="center" id={d.id} follow={d.follow} path={url} />} />
@@ -98,7 +107,7 @@ export default function CenterPage({ id }: ShortProps) {
         {adding === "files" ? <AddFile url={url} onClose={added} /> : null}
         {(d.edit || d.add) && (now === "edm" || now === "album") ? <SendingBar to={photosUrl(url, now === "edm" ? "edm" : "cover", inBook)} /> : null}
         {now === "replay" || now === "files" ? <CenterLessonsTab key={now} id={d.id} kind={now} own={now === "files" ? d.files : undefined} /> : null}
-        {now === "edm" || now === "album" ? <CenterAlbum key={now} d={d} url={url} use={now === "edm" ? "edm" : "cover"} book={book} onBook={setBook} /> : null}
+        {now === "edm" || now === "album" ? <CenterAlbum key={now} d={d} url={url} use={now === "edm" ? "edm" : "cover"} book={book} onBook={setBook} plus={adding === now} onPlus={(on) => setAdding(on ? now : null)} onUpload={send} /> : null}
       </View>
     </Screen>
   );

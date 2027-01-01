@@ -9,13 +9,13 @@ import { useCallback, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRoom, useTheme } from "@kit/theme";
 import { useLayer } from "@kit/layers";
-import { kv } from "@kit/store";
 import { Button, fullUrl, HoldBar, type HoldItem, lazyPart, List, type MenuItem, saveImages, Section, shareIcon, shareLink, Text, usePinch } from "@kit/ui";
 import type { PhotoScope } from "@shared/gate.ts";
 import type { AlbumShot } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { AddSheet } from "../lists/add.tsx";
 import { BookThumb, Thumb } from "./parts.tsx";
+import { CELL, setSteps, useSteps, type WallSize } from "./size.ts";
 import type { PhotoViewerProps, ViewShot } from "./viewer.tsx";
 
 export const PhotoViewer = lazyPart(() => import("./viewer.tsx"));
@@ -23,12 +23,11 @@ export const PhotoViewer = lazyPart(() => import("./viewer.tsx"));
 export const albumOf = (x: AlbumShot): string => x.path.split("/").slice(0, 4).join("/");
 /** w＝縮圖用多寬顯示：放大時先墊著那一張。 */
 export const viewShot = (x: AlbumShot, w: number): ViewShot => ({ id: x.id, src: x.pic.src, title: [x.title, x.on?.replaceAll("-", "/")].filter(Boolean).join("　"), video: x.video, w, path: x.path });
-const KEY = "album:size";
 /** 一次最多傳幾張的網址。 */
 const SHARE_MAX = 20;
 const NONE: readonly AlbumShot[] = [];
 /** 照片牆上的一本相簿。 */
-export type WallBook = { id: string; title: string; /** 這一本自己的網址，分享用。 */ path: string; shots: readonly AlbumShot[]; /** 左上角「誰看得到」的記號；不給就不放。 */ who?: PhotoScope; onOpen: () => void };
+export type WallBook = { id: string; title: string; /** 這一本自己的網址，分享用。 */ path: string; /** 封面。 */ pic: AlbumShot["pic"] | null; shots: readonly AlbumShot[]; /** 左上角「誰看得到」的記號；不給就不放。 */ who?: PhotoScope; onOpen: () => void };
 const NO_BOOKS: readonly WallBook[] = [];
 type Cell = { id: string; book: WallBook } | { id: string; shot: AlbumShot };
 /** 「2 張、1 本相簿」。 */
@@ -39,8 +38,8 @@ type WallProps = {
   ratio: number;
   /** 放大後按「縮圖檢視」：here＝就是這一頁，也可以給一本相簿的網址；沒給＝打開那一張所在的相簿。 */
   album?: string;
-  /** 一張縮圖至少多寬（決定預設一列幾張）；不給照形狀。 */
-  cell?: number;
+  /** 一列幾張跟誰一起記（size.ts）：相簿和 EDM 各記各的；不給照形狀，直的算 EDM。 */
+  size?: WallSize;
   /** 縮圖下面那一條大按鈕（有重播）。 */
   mark?: (x: AlbumShot) => { label: string; href: string } | undefined;
   /** 縮圖左上角「誰看得到」的記號；不給就不放。 */
@@ -57,21 +56,16 @@ type WallProps = {
   /** 選了照片以後下面那一排：平常是下載、分享、收藏；能整理的地方（中心相簿）在這裡多放、換順序。放不下的自動收進「更多」。 */
   acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void, books: readonly WallBook[]) => HoldItem[];
 };
-export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, more, empty, also, cell, mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, more, empty, also, size = ratio < 1 ? "edm" : "album", mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
-  const base = Math.max(cell && cell > 130 ? 2 : 3, Math.floor(room / sp(cell ?? (ratio < 1 ? 122 : 116))));
-  // 比預設多幾張、少幾張；記在這台裝置。
-  const [step, setStep] = useState(() => Number(kv.get(KEY)) || 0);
+  const base = Math.max(size === "edm" ? 2 : 3, Math.floor(room / sp(CELL[size])));
+  const step = useSteps(size);
   const cols = Math.min(base + 3, Math.max(1, base + step));
   const resize = useCallback(
-    (by: 1 | -1) =>
-      setStep((old) => {
-        const next = Math.min(3, Math.max(1 - base, old - by));
-        kv.set(KEY, String(next));
-        return next;
-      }),
-    [base],
+    // 從現在真的看到的張數開始算：換過螢幕大小，也是按一下就動一格。
+    (by: 1 | -1) => setSteps(size, Math.min(3, Math.max(1 - base, cols - base - by))),
+    [base, cols, size],
   );
   const pinch = usePinch(resize);
   const next = also?.shots ?? NONE;
@@ -104,7 +98,7 @@ export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, mo
       empty={last ? empty : undefined}
       render={(x) =>
         "book" in x ? (
-          <BookThumb title={x.book.title} pic={x.book.shots[0]?.pic ?? null} count={x.book.shots.length} w={w} ratio={ratio} who={x.book.who} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : x.book.onOpen())} />
+          <BookThumb title={x.book.title} pic={x.book.pic} count={x.book.shots.length} w={w} ratio={ratio} who={x.book.who} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : x.book.onOpen())} />
         ) : (
           <Thumb x={x.shot} w={w} ratio={ratio} mark={mark?.(x.shot)} who={who?.(x.shot)} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} />
         )

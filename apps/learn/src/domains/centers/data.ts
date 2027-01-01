@@ -1,5 +1,5 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type PhotoScope, type Pic, type Poster, type Unit, centerTitle, cleanParking, isListed, norm, twDay } from "../../shared.ts";
+import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type PhotoScope, type Pic, type Poster, type ReelShow, type Unit, centerTitle, cleanParking, cleanReel, isListed, norm, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
@@ -13,10 +13,12 @@ export type CenterInfo = { shown: string; address: string; mapUrl: string; parki
 type Month = { ym: string; key: string; ver: number; shape: number; at: string; by: string };
 export type CenterBook = {
   info: Record<string, CenterInfo>;
+  /** 每個中心自己改的封面設定；沒改過的沒有。 */
+  reels: Record<string, Partial<ReelShow>>;
   lists: { id: string; name: string; spots: Parking[] }[];
   /** 新的月份在前。 */
   months: Record<string, Month[]>;
-  /** 相簿裡所有人都看得到的照片：輪播、找課的小圖、分享出去的預覽圖只用這些。 */
+  /** 相簿裡所有人都看得到、沒有設「中心封面不顯示」的照片：輪播、找課的小圖、分享出去的預覽圖只用這些。 */
   covers: Record<string, PhotoRow[]>;
   /** 相簿裡全部的照片，要給人看以前先照 scope 挑。 */
   shots: Record<string, PhotoRow[]>;
@@ -30,16 +32,16 @@ export type CenterBook = {
 const NONE: CenterInfo = { shown: "", address: "", mapUrl: "", parking: [], listId: null };
 
 export const bookOf = (b: Base): Promise<CenterBook> =>
-  b.snapshot<CenterBook>("centers3", ["centers"], async () => {
-    const [info, lists, months, pics, texts, shapes, albums] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }, { id: string; unit_id: string; title: string; scope: PhotoScope; use: string }]>(
+  b.snapshot<CenterBook>("centers4", ["centers"], async () => {
+    const [info, lists, months, pics, texts, shapes, albums] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }, { image: string; shape: number }, { id: string; unit_id: string; title: string; scope: PhotoScope; use: string; cover_id: string | null; off_cover: number }]>(
       b.db,
-      st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id FROM center_info"),
+      st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id, reel_json FROM center_info"),
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
       st(b.db, "SELECT unit_id, ym, pic_key, ver, shape, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
       st(b.db, `${PHOTOS} WHERE p.kind = 'center'`),
       st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
       st(b.db, "SELECT image, shape FROM art_shapes WHERE shape > 0"),
-      st(b.db, "SELECT id, unit_id, title, scope, use FROM center_albums ORDER BY unit_id, pos, created_at"),
+      st(b.db, "SELECT id, unit_id, title, scope, use, cover_id, off_cover FROM center_albums ORDER BY unit_id, pos, created_at"),
     );
     const group = <T, R>(list: T[], key: (x: T) => string, to: (x: T) => R): Record<string, R[]> => {
       const out: Record<string, R[]> = {};
@@ -49,11 +51,12 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
     const photos = sortPhotos(pics);
     return {
       info: Object.fromEntries(info.map((r) => [r.unit_id!, { shown: r.shown_name!, address: r.address!, mapUrl: r.map_url!, parking: cleanParking(parse(r.parking_json, [])), listId: r.parking_list_id ?? null }])),
+      reels: Object.fromEntries(info.flatMap((r) => (r.reel_json && r.reel_json !== "{}" ? [[r.unit_id!, cleanReel(parse(r.reel_json, {}))]] : []))),
       lists: lists.map((r) => ({ id: r.id!, name: r.name!, spots: cleanParking(parse(r.spots_json, [])) })),
       months: group(months, (r) => r.unit_id, (r) => ({ ym: r.ym, key: r.pic_key, ver: r.ver, shape: r.shape, at: r.at, by: r.by_id })),
       shots: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
-      albums: group(albums, (r) => r.unit_id, ({ unit_id: _, use, ...r }): CenterAlbum => ({ ...r, ...(use === "edm" ? { use } : {}) })),
-      covers: group(photos.filter((p) => p.use === "cover" && p.scope === "all"), (r) => r.target_id, (r) => r),
+      albums: group(albums, (r) => r.unit_id, ({ id, title, scope, use, cover_id, off_cover }): CenterAlbum => ({ id, title, scope, ...(use === "edm" ? { use } : {}), ...(cover_id ? { cover: cover_id } : {}), ...(off_cover ? { off: true } : {}) })),
+      covers: group(photos.filter((p) => p.use === "cover" && p.scope === "all" && !p.off_cover), (r) => r.target_id, (r) => r),
       posters: group(photos.filter((p) => p.use === "edm"), (r) => r.target_id, (r) => r),
       texts: Object.fromEntries(texts.map((r) => [r.image, r.text])),
       shapes: Object.fromEntries(shapes.map((r) => [r.image, r.shape])),

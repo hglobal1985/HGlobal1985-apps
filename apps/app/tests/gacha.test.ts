@@ -40,11 +40,12 @@ test("剩下幾題：問過的、剛送出去的拿掉；沒回答成功的還�
   assert.equal(leftOf({ ...board, bag: undefined }, null).list.length, 0);
 });
 
-test("蛋的顏色全部隨機、題目少就少放幾顆；清單不分課程，照題目的字找", () => {
-  const balls = ballsOf(400, 16, 10, rolls(3));
-  assert.equal(balls.length, 16);
+test("蛋的顏色全部隨機、不管幾題都是 12 顆、沒有題目才是空的；清單不分課程，照題目的字找", () => {
+  const balls = ballsOf(400, 10, rolls(3));
+  assert.equal(balls.length, 12);
   assert.ok(balls.every((x) => Number.isInteger(x) && x >= 0 && x < 10) && new Set(balls).size > 4);
-  assert.equal(ballsOf(3, 16, 10, Math.random).length, 3);
+  assert.equal(ballsOf(3, 10, Math.random).length, 12);
+  assert.equal(ballsOf(0, 10, Math.random).length, 0);
   assert.equal(findIn(bag.list, "").length, 3);
   assert.deepEqual(findIn(bag.list, "拒 絕").map((x) => x.q), ["被拒絕怎麼辦？"]);
   assert.deepEqual(findIn(bag.list, "新人課"), [], "課名不拿來分，也不拿來找");

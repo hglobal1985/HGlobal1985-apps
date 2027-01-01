@@ -17,7 +17,9 @@ export async function seedPair(env: Env): Promise<void> {
       ],
     }),
     put(db, "center_albums", { id: "ca-demo", unit_id: "u1", title: "十二月聚會", scope: "all", pos: 0, by_id: "president", created_at: AT }),
+    put(db, "center_albums", { id: "ca-demo2", unit_id: "u1", title: "耶誕變裝派對暨歲末聯歡", scope: "all", pos: 1, by_id: "president", created_at: AT }),
     st(db, "UPDATE photos SET album_id = 'ca-demo', title = '大合照' WHERE id = 'dc3'"),
+    st(db, "UPDATE photos SET album_id = 'ca-demo2' WHERE id IN ('dc20', 'dc21', 'dc22')"),
     st(db, "UPDATE versions SET n = n + 1"),
   ]);
 }

@@ -7,6 +7,7 @@ import { api, errorText, upload, withQuery } from "@kit/data";
 import { warnUnload } from "@kit/layers";
 import { createStore } from "@kit/store";
 import { flashText, pickFiles, type Picked, shrinkImage, undoBar, type UndoInfo } from "@kit/ui";
+import { rawExif, withExif } from "@shared/exif.ts";
 import { type ClipMax, clipOf } from "./clip";
 import { shotInfo } from "./shot";
 
@@ -29,8 +30,15 @@ const say = (to: string, s: Sending | null) =>
     return s ? { ...rest, [to]: s } : rest;
   });
 
+/** 縮小以後 EXIF 會不見：先把原檔整段抄出來，縮好再原封不動接回去（拍攝時間、相機、地點…，杜杜龍 2027-01-01：下載的也要有）。 */
+async function small(p: Picked): Promise<Blob> {
+  const { file } = await shrinkImage(p.file, { max: 2400 });
+  if (file === p.file || file.type !== "image/jpeg") return file;
+  const exif = rawExif(await p.file.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  return exif ? new Blob([withExif(await file.arrayBuffer(), exif, true)], { type: "image/jpeg" }) : file;
+}
 async function one(p: Picked, w: Way, tick: (part: number, clip: boolean) => void): Promise<Got> {
-  if (!p.type.startsWith("video/")) return upload<Got>(withQuery(w.to, { info: await shotInfo(p) }), (await shrinkImage(p.file, { max: 2400 })).file, { onProgress: (r) => tick(r, false) });
+  if (!p.type.startsWith("video/")) return upload<Got>(withQuery(w.to, { info: await shotInfo(p) }), await small(p), { onProgress: (r) => tick(r, false) });
   if (!w.clip) throw new Error("這裡只能放照片");
   // 壓影片佔大半，剩下的是上傳。
   const c = await clipOf(p.file, w.clip, (r) => tick(r * 0.8, true));

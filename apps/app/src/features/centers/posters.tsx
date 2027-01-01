@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { shadow, useLayout, useTheme } from "@kit/theme";
-import { Button, EmptyState, Field, flashFail, lazyPart, Menu, type MenuItem, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, Button, EmptyState, Field, flashFail, type GridItem, Icon, IconButton, lazyPart, type MenuItem, Press, SheetGrid, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { norm, wordsOf } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { albumSlug, type AlbumShot } from "@shared/walk/album.ts";
@@ -31,7 +31,11 @@ export const courseOf = (x: Photo): Poster["course"] => ("course" in x ? (x as P
 /** 這張海報的活動已經有重播。 */
 const replayOf = (x: Photo | undefined): Poster["replay"] => (x && "replay" in x ? (x as Poster).replay : null);
 /** 排在照片前面的一本相簿。 */
-export type Book = Pick<WallBook, "id" | "title" | "path" | "who" | "onOpen"> & { list: readonly (Photo | Poster)[] };
+export type Book = Pick<WallBook, "id" | "title" | "path" | "who" | "onOpen"> & { list: readonly (Photo | Poster)[]; /** 自己挑的封面是哪一張。 */ cover?: string };
+/** 這一本的封面：自己挑的那一張；沒挑過、那一張不在了就是最前面的。 */
+export const coverOf = (list: readonly Photo[], cover?: string): Photo | null => list.find((p) => p.id === cover) ?? list[0] ?? null;
+/** 相簿和 EDM 搜尋框裡的提示（杜杜龍 2027-01-01 定的字）。 */
+const HINT = "搜圖文/日期/場景/物品/行為";
 /** 長按選好以後下面那一排。 */
 export type WallActs = NonNullable<Parameters<typeof useWall>[0]["acts"]>;
 type WallProps = {
@@ -44,16 +48,20 @@ type WallProps = {
   url: string;
   group: "edm" | "cover";
   empty: string;
-  /** 搜尋那一排下面、照片上面放的（打開的相簿叫什麼）；正在找字的時候收起來。 */
-  head?: ReactNode;
-  /** 「⋯」多放的。 */
-  menu?: MenuItem[];
+  /** 打開了一本相簿：搜尋框左邊放「返回」，照片的位置不動（杜杜龍 2027-01-01：不可以跳來跳去）。 */
+  onBack?: () => void;
+  /** 貼在最下面的一條（貼上剪下來的照片）；正在選的時候讓給工具列。 */
+  foot?: ReactNode;
+  /** 上方工具列的＋打開的面板：base＝選好幾張、放大、縮小。 */
+  plus?: { title: string; items: (base: Record<"pick" | "bigger" | "smaller", GridItem>) => GridItem[]; onClose: () => void } | null;
+  /** 放大看一張時「⋯」多放的。 */
+  one?: (x: Photo) => MenuItem[];
   acts?: WallActs;
 };
 const NO_BOOKS: readonly Book[] = [];
-/** 一面照片牆：和相簿同一個（點了放大、長按開始選、兩指換大小）；多了搜尋，可以編輯的人在放大後的「⋯」改日期、刪除，長按選好幾張一起整理。 */
-export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, empty, head, menu = [], acts }: WallProps) {
-  const { c, sp } = useTheme();
+/** 一面照片牆：和相簿同一個（點了放大、長按開始選、兩指換大小）；多了搜尋，右邊直接進完整相簿；可以編輯的人在放大後的「⋯」改日期、刪除，長按選好幾張一起整理，其他的在上方工具列的＋。 */
+export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, empty, onBack, foot, plus, one, acts }: WallProps) {
+  const { c, sp, sz } = useTheme();
   const { gutter } = useLayout();
   const [q, setQ] = useState("");
   const [fix, setFix] = useState<Photo | null>(null);
@@ -80,7 +88,7 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
     const hit = (find: string) => ask.every((word) => find.includes(word));
     return {
       shown: (ask.length ? pool : list).map(shot).filter((x) => hit(x.find)),
-      shelf: books.filter((b) => hit(norm(b.title))).map(({ list: inside, ...b }): WallBook => ({ ...b, shots: inside.map(shot) })),
+      shelf: books.filter((b) => hit(norm(b.title))).map(({ list: inside, cover, ...b }): WallBook => ({ ...b, pic: coverOf(inside, cover)?.pic ?? null, shots: inside.map(shot) })),
     };
   }, [list, books, pool, q, album, d.name]);
   const remove = (id: string) =>
@@ -97,6 +105,7 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
     return [
       ...(to ? [{ label: "看重播", icon: "play-circle-outline" as const, onPress: () => go(to.path) }] : course ? [{ label: "看這門課", icon: "book-outline" as const, onPress: () => go(course.path) }] : []),
       ...(d.edit ? [{ label: "改名稱、日期和文字", icon: "create-outline" as const, why, onPress: () => setFix(x ?? null) }] : []),
+      ...(d.edit && x && !course ? (one?.(x) ?? []) : []),
       ...(d.edit || d.mine?.includes(s.id) ? [{ label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) }] : []),
     ];
   };
@@ -109,7 +118,7 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
     books: shelf,
     ratio,
     album,
-    cell: ratio < 1 ? 158 : 118,
+    size: group === "edm" ? "edm" : "album",
     mark: (x) => {
       const to = replayOf(byId.get(x.id));
       return to ? { label: "有重播", href: to.path } : undefined;
@@ -121,19 +130,41 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
     who: d.edit ? (x) => (byId.has(x.id) && !courseOf(byId.get(x.id)!) ? (byId.get(x.id)!.scope ?? "all") : undefined) : undefined,
     empty: asking ? <EmptyState compact icon="search-outline" title={`找不到「${q.trim()}」`} body="換一個詞，或把字清掉看全部。" /> : <EmptyState compact icon="images-outline" title={empty} />,
   });
-  if (!pool.length && !books.length && !head) return <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按上面的＋上傳。" : undefined} />;
+  const [bigger, smaller, pick] = wall.tools as [MenuItem, MenuItem, MenuItem];
+  const grid = (key: string, x: MenuItem, label: string, stay?: boolean): GridItem => ({ key, label, icon: x.icon!, why: x.why, stay, act: () => x.onPress?.() });
+  const sheet = plus ? (
+    <BottomSheet title={plus.title} onClose={plus.onClose}>
+      <SheetGrid items={plus.items({ pick: grid("pick", pick, "選取整理"), bigger: grid("bigger", bigger, "照片大一點", true), smaller: grid("smaller", smaller, "照片小一點", true) })} />
+    </BottomSheet>
+  ) : null;
+  if (!pool.length && !books.length)
+    return (
+      <>
+        <EmptyState icon="images-outline" title={empty} body={d.edit || d.add ? "按上面的＋上傳。" : undefined} />
+        {sheet}
+      </>
+    );
+  const low = wall.footer ?? foot;
   return (
     <>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6) }}>
-        <View style={{ flex: 1 }}>
-          <Field kind="search" value={q} onChange={setQ} placeholder={`找 ${pool.length} 張裡的字、日期、場景`} clearable />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
+        {onBack ? (
+          <Press label="返回，回到最外面" onPress={onBack} style={{ minHeight: sz(50), flexDirection: "row", alignItems: "center", gap: 1, marginLeft: -sp(6), paddingRight: sp(6) }}>
+            <Icon name="chevron-back" size={24} color={c.accentText} />
+            <Text bold tone="accent" lines={1}>
+              返回
+            </Text>
+          </Press>
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Field kind="search" value={q} onChange={setQ} placeholder={HINT} fitHint clearable />
         </View>
-        <Menu items={[...menu, ...wall.tools, { label: "打開完整的相簿", icon: "images-outline", onPress: () => go(album) }]} />
+        <IconButton icon="albums-outline" label="打開完整相簿" size={28} color={c.accentText} href={album} />
       </View>
-      {asking ? null : head}
       {wall.view}
-      {wall.footer ? <View style={[{ bottom: 0, zIndex: 4, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: sp(8), backgroundColor: c.bar, boxShadow: shadow.nav }, { position: "sticky" } as object]}>{wall.footer}</View> : null}
+      {low ? <View style={[{ bottom: 0, zIndex: 4, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: sp(8), backgroundColor: c.bar, boxShadow: shadow.nav }, { position: "sticky" } as object]}>{low}</View> : null}
       {fix ? <EditPhoto photo={fix} url={url} onClose={() => setFix(null)} /> : null}
+      {sheet}
     </>
   );
 }

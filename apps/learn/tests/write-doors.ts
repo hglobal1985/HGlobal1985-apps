@@ -241,6 +241,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   // ── 我的夥伴、澆水 ──
   "POST /home/water": { to: "/home/water", can: MEMBERS },
   // ── 中心：自己中心的會長、小編，和總部 ──
+  "PUT /centers/:id/reel": [{ to: "/centers/u1/reel", body: { sec: 4 }, can: EDITORS }, { to: "/centers/u2/reel", body: { sec: 4 }, can: HQ }],
   "PUT /centers/:id/info": [{ to: "/centers/u1/info", body: { note: "改掉" }, can: EDITORS }, { to: "/centers/u2/info", body: { note: "改掉" }, can: HQ }],
   "PUT /centers/:id/schedules/:ym": [{ to: "/centers/u1/schedules/2026-12", file: "image", can: EDITORS }, { to: "/centers/u2/schedules/2026-12", file: "image", can: HQ }],
   "DELETE /centers/:id/schedules/:ym": { to: "/centers/u1/schedules/2026-12", can: EDITORS },

@@ -1,5 +1,5 @@
 import { type AlbumGroupSet, cleanAlbumGroups } from "../walk/album.ts";
-import { cleanCenterTabs } from "../walk/center.ts";
+import { cleanCenterTabs, cleanReel, type ReelShow } from "../walk/center.ts";
 import { cleanHeads, cleanTileOrder } from "../walk/find.ts";
 import { cleanMeTiles } from "../walk/me.ts";
 import { RANK_SETTING } from "../walk/rank.ts";
@@ -9,9 +9,14 @@ import { setting, shape } from "./def.ts";
 
 /** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB；相簿有哪幾類、叫什麼、照什麼順序。 */
 const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25 };
-const albumNumbers = shape(ALBUM, { photoSec: [1, 10], videoSec: [5, 60], videoMb: [2, 60] });
-export type AlbumSetting = typeof ALBUM & { groups: AlbumGroupSet[] };
-const cleanAlbum = (v: unknown): AlbumSetting => ({ ...albumNumbers(v), groups: cleanAlbumGroups((v as Partial<AlbumSetting> | null)?.groups) });
+const albumNumbers = shape(ALBUM, { photoSec: [1, 15], videoSec: [5, 60], videoMb: [2, 60] });
+/** 中心最上面的封面：幾秒換一張就是 photoSec，其他的在 reel。每個中心可以改自己的。 */
+const REEL: Omit<ReelShow, "sec"> = { from: "both", course: true, text: true, whole: false, move: "random" };
+export type AlbumSetting = typeof ALBUM & { groups: AlbumGroupSet[]; reel: Omit<ReelShow, "sec"> };
+const cleanAlbum = (v: unknown): AlbumSetting => {
+  const { sec: _, ...reel } = cleanReel((v as Partial<AlbumSetting> | null)?.reel);
+  return { ...albumNumbers(v), groups: cleanAlbumGroups((v as Partial<AlbumSetting> | null)?.groups), reel: { ...REEL, ...reel } };
+};
 
 /** 「walk」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const walkSettings = {

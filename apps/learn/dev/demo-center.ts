@@ -17,6 +17,8 @@ export async function seedCenter(env: Env): Promise<void> {
   await photo("dc2", "center", "u1", "cover", 960, 540, SEA!, SAND!);
   await photo("dc3", "center", "u1", "cover", 540, 960, WINE!, GOLD!);
   await photo("dc4", "center", "u1", "edm", 600, 800, WINE!, SEA!);
+  for (let i = 0; i < 5; i++) await photo(`dc2${i}`, "center", "u1", "cover", i % 2 ? 960 : 600, i % 2 ? 720 : 800, [GREEN, SEA, WINE, GOLD, SAND][i]!, [GOLD, WINE, SAND, SEA, GREEN][i]!);
+  for (let i = 0; i < 3; i++) await photo(`dc3${i}`, "center", "u1", "edm", 600, 800, [SEA, GOLD, GREEN][i]!, [SAND, WINE, GOLD][i]!);
   await run("UPDATE courses SET edm_key = ? WHERE id = 'w-two'", await put("edm/w-two/demo.png", 600, 800, GREEN!, SEA!));
   await run("INSERT INTO center_info (unit_id, address, parking_json, updated_at) VALUES ('u1', '示範市一路 1 號 3 樓', ?, '') ON CONFLICT DO NOTHING", JSON.stringify([{ name: "示範停車場", url: "https://maps.example/1", min: 3 }, { name: "大樓停車場", url: "https://maps.example/2", min: 1 }]));
   await run("UPDATE versions SET n = n + 1");

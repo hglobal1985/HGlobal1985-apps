@@ -100,6 +100,8 @@ export async function shotInfo(c: Ctx): Promise<ShotInfo> {
   line("拍攝時間", x.taken);
   line("存檔時間", x.saved);
   line("相機", [x.make, x.model].filter(Boolean).join(" "));
+  line("鏡頭", x.lens);
+  line("拍攝設定", [x.f, x.speed, x.iso ? `ISO ${x.iso}` : "", x.mm].filter(Boolean).join("・"));
   line("尺寸", r?.width ? `${r.width} × ${r.height}` : "");
   line("大小", p?.bytes ? kb(p.bytes) : "");
   line("檔名", x.name);

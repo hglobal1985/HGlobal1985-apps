@@ -1,5 +1,5 @@
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
-import { addCenterPhoto, delSchedule, fixCenterPhoto, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList } from "./edit.ts";
+import { addCenterPhoto, delSchedule, fixCenterPhoto, parkingLists, putSchedule, removeCenterPhoto, removeParkingList, saveCenterInfo, saveParkingList, saveReel } from "./edit.ts";
 import { addAlbum, dropPhotos, fixAlbum, fixPhotos, orderAlbums, orderPlace, removeAlbum } from "./albums.ts";
 import { addCenterFiles, fixCenterFile, openCenterFile, removeCenterFile } from "./files.ts";
 import { centerFacts, centerLessons, centerPage, centersPage } from "./page.ts";
@@ -11,6 +11,8 @@ export const routes: Routes = [
   /** 主辦的教材：?kind=files 只列附件；?after=上一頁給的 next。 */
   get("/centers/:id/lessons", "guest", centerLessons),
   put("/centers/:id/info", "editor", saveCenterInfo),
+  /** 最上面的封面怎麼放。 */
+  put("/centers/:id/reel", "editor", saveReel),
   /** 課表、照片：內容就是圖檔本身。 */
   put("/centers/:id/schedules/:ym", "editor", putSchedule),
   del("/centers/:id/schedules/:ym", "editor", delSchedule),

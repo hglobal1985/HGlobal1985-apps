@@ -93,10 +93,44 @@ export type Photo = {
   dayBy?: PhotoDayBy;
   /** 管理員自己拖過順序；沒有＝照日期，最新的在前。 */
   hand?: true;
+  /** 不放進中心最上面的封面（杜杜龍 2027-01-01）；相簿裡照樣看得到。 */
+  off?: true;
 };
 export type PhotoDayBy = "set" | "exif" | "read" | "upload";
 /** 中心相簿裡的一本（杜杜龍 2026-12-31）；照片編號在 Photo.album。scope＝之後放進來的照片給誰看；use＝活動海報那一邊的（沒有＝相簿）。 */
-export type CenterAlbum = { id: string; title: string; scope: PhotoScope; use?: "edm" };
+export type CenterAlbum = { id: string; title: string; scope: PhotoScope; use?: "edm"; /** 自己挑的封面是哪一張；沒有＝最前面那一張。 */ cover?: string; /** 整本都不放進中心最上面的封面；之後放進來的也一樣。 */ off?: true };
+/** 中心最上面的封面放什麼：相簿的照片和海報、只放照片、只放海報。 */
+export const REEL_FROM = { both: "相簿和 EDM 混著放", photo: "只放相簿的照片", edm: "只放 EDM" } as const;
+/** 換下一張的動畫：random＝每一張自己隨機挑一種。 */
+export const REEL_MOVE = { random: "每次隨機", fade: "只用淡入", none: "直接換" } as const;
+/** 封面怎麼放：後台有一份全站的，每個中心可以改自己的（沒改的那幾項跟著全站）。 */
+export type ReelShow = {
+  /** 幾秒換一張。 */
+  sec: number;
+  from: keyof typeof REEL_FROM;
+  /** 這個中心主辦的課的活動照片、海報也放。 */
+  course: boolean;
+  /** 左下角寫活動名稱和日期。 */
+  text: boolean;
+  /** 橫的照片也整張放進去，不裁邊（旁邊用模糊的同一張墊著）。 */
+  whole: boolean;
+  move: keyof typeof REEL_MOVE;
+};
+export const REEL_SEC: readonly [number, number] = [1, 15];
+/** 只留看得懂的那幾項；沒給、給錯的不留。 */
+export function cleanReel(v: unknown): Partial<ReelShow> {
+  const x = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof ReelShow, unknown>>;
+  const sec = Number(x.sec);
+  const yes = (k: "course" | "text" | "whole") => (typeof x[k] === "boolean" ? { [k]: x[k] } : {});
+  return {
+    ...(x.sec !== undefined && x.sec !== null && Number.isFinite(sec) ? { sec: Math.min(REEL_SEC[1], Math.max(REEL_SEC[0], Math.round(sec))) } : {}),
+    ...(typeof x.from === "string" && x.from in REEL_FROM ? { from: x.from as ReelShow["from"] } : {}),
+    ...(typeof x.move === "string" && x.move in REEL_MOVE ? { move: x.move as ReelShow["move"] } : {}),
+    ...yes("course"), ...yes("text"), ...yes("whole"),
+  };
+}
+/** 封面上的一張：tag＝左下角寫的活動名稱（相簿的名稱；沒放進相簿的用照片自己的名稱）。 */
+export type ReelShot = AlbumShot & { tag: string };
 export const CENTER_ALBUM_NAME = 30;
 export const CENTER_ALBUMS_MAX = 100;
 /** 後台「中心資料」的一列。 */
@@ -136,10 +170,12 @@ export type CenterPage = CenterCard & {
   /** 會員中心登記的名字；name 是畫面上顯示的。 */
   unitName: string;
   tabs: { key: CenterTabKey | "way"; label: string }[];
-  /** 最上面輪播的：這個中心的相簿（中心照片＋主辦的課的活動照片）；海報不算、短片不算（杜杜龍 2026-12-30）。 */
-  reel: AlbumShot[];
-  /** 輪播幾秒換一張。 */
-  photoSec: number;
+  /** 最上面輪播的：這個中心每一本相簿的照片和海報、主辦的課的活動照片和海報，設了不放的拿掉；短片不算（杜杜龍 2027-01-01）。 */
+  reel: ReelShot[];
+  /** 封面怎麼放（全站的加上這個中心自己改的）。 */
+  show: ReelShow;
+  /** 可以改的人：全站的是什麼、這個中心自己改了哪幾項。 */
+  reelSet?: { all: ReelShow; own: Partial<ReelShow> };
   /** 可以傳照片、海報（中心的小編沒勾「改別人的」時，只有這個，沒有 edit）。 */
   add?: boolean;
   /** 只能傳的人：他自己傳的那幾張（可以刪）。 */

@@ -22,5 +22,5 @@ export type SceneProps = {
   calm: boolean;
   onBeat: (beat: Beat, power?: number) => void;
 };
-/** knock 手指敲了一下；hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
-export type Beat = "knock" | "hit" | "mix" | "lift" | "tick" | "open" | "done";
+/** tap 手指碰到畫面的那一刻（power＝連續點到蛋第幾下，0＝沒點到）；knock 放開，蛋彈出去；hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
+export type Beat = "tap" | "knock" | "hit" | "mix" | "lift" | "tick" | "open" | "done";

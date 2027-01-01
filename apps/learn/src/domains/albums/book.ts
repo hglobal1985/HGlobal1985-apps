@@ -3,7 +3,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { fullName } from "../../kernel/unit-names.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type Unit, type Viewer, albumSlug, gateCenterFile, isListed, twDay } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type ReelShot, type ReelShow, type Unit, type Viewer, albumSlug, gateCenterFile, isListed } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf } from "../centers/data.ts";
 import type { Reach } from "../catalog/access.ts";
@@ -11,13 +11,13 @@ import { canAddPhoto } from "../centers/may.ts";
 import { PHOTOS, type PhotoRow, photoOf, sortPhotos } from "./photos.ts";
 
 /** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
-export type Shot = Omit<AlbumShot, "path" | "title"> & { note: string; text: string; row: PhotoRow | null; /** 中心的照片設了只給誰看；沒有＝所有人。 */ scope?: PhotoRow["scope"] };
+export type Shot = Omit<AlbumShot, "path" | "title"> & { note: string; /** 它自己叫什麼（在哪一本相簿、照片的名稱）；沒有就是空的。 */ name?: string; text: string; row: PhotoRow | null; /** 中心的照片設了只給誰看；沒有＝所有人。 */ scope?: PhotoRow["scope"] };
 export type Folder = { group: AlbumGroupKey; key: string; slug: string; /** 舊網址可能用過的名字。 */ also: string[]; title: string; sub: string; from: { title: string; path: string } | null; course: Course | null; block: Block | null; /** 系列、人物：裡面至少有一門課、一堂分享是他看得到的才列出來。 */ sees?: (g: CourseGate) => boolean; shots: Shot[] };
 
 const plain = (id: string, pic: Pic | null, at: string, note = "", on: string | null = null): Shot[] => (pic ? [{ id, pic, video: null, seconds: 0, on, at, note, text: "", row: null }] : []);
 const ofRow = (r: PhotoRow, album = ""): Shot => {
   const p = photoOf(r);
-  return { id: r.id, pic: p.pic, video: p.video ?? null, seconds: p.seconds ?? 0, on: p.on, at: p.at, note: [album, r.title].filter(Boolean).join("・"), text: p.text, row: r, ...(r.scope !== "all" ? { scope: r.scope } : {}) };
+  return { id: r.id, pic: p.pic, video: p.video ?? null, seconds: p.seconds ?? 0, on: p.on, at: p.at, note: [album, r.title].filter(Boolean).join("・"), name: album || r.title, text: p.text, row: r, ...(r.scope !== "all" ? { scope: r.scope } : {}) };
 };
 /** 這幾張照片裡他看得到的；staff＝能在這個中心傳照片的人，全部看得到。 */
 export const shotsFor = <T extends { scope?: PhotoRow["scope"] }>(list: readonly T[] | undefined, v: Viewer | null, staff: boolean): T[] => (list ?? []).filter((x) => gateCenterFile(v, x.scope ?? "all", staff).open);
@@ -105,19 +105,42 @@ export async function groupsOf(c: Ctx, mine: readonly Folder[]): Promise<AlbumGr
     return list.length && !s.hidden ? [{ key: s.key, title: s.title, path: `/album/${s.key}`, folders: list.length, photos: list.reduce((n, f) => n + f.shots.length, 0), pics: list.slice(0, 4).map((f) => sorted(f.shots)[0]!.pic) }] : [];
   });
 }
-/** 輪播一次最多給幾張：再多手機也看不完，每天換一批，照片很多的中心每一張都輪得到。 */
+/** 封面一次最多給幾張：再多手機也看不完，每隔十分鐘換一批，照片很多的中心每一張都輪得到。 */
 const REEL = 240;
-/** 中心頁最上面輪播的：中心的照片＋它主辦的課的活動照片，只留他打得開的；海報、課表、短片不放。順序由畫面打散。 */
-export async function centerReel(c: Ctx, u: Unit): Promise<AlbumShot[]> {
-  const [cat, folders, g] = await Promise.all([c.catalog(), foldersOf(c), c.gate()]);
-  const hosted = new Set(coursesOf(cat, u));
+/** 沒量過大小的海報當成一般的直式。 */
+const TALL = 0.71;
+/** 同一批裡面每一張固定一個亂數：十分鐘內重讀的是同一批，不會看到一半整組換掉。 */
+function dice(id: string, turn: number): number {
+  let n = turn | 0;
+  for (const ch of id) n = Math.imul(n ^ ch.charCodeAt(0), 16_777_619);
+  return (n ^ (n >>> 13)) >>> 0;
+}
+/**
+ * 中心頁最上面輪播的（杜杜龍 2027-01-01）：這個中心每一本相簿的照片和海報、它主辦的課的活動照片和海報全部混在一起，只留他打得開的。
+ * 設了「中心封面不顯示」的、短片、課表不放。順序由畫面打散。
+ */
+export async function centerReel(c: Ctx, u: Unit, show: ReelShow): Promise<ReelShot[]> {
+  const [cat, folders, g, book] = await Promise.all([c.catalog(), foldersOf(c), c.gate(), bookOf(c)]);
+  const hosted = show.course ? new Set(coursesOf(cat, u)) : new Set<Course>();
+  const wants = (f: Folder): boolean => {
+    const poster = f.group === "edm" || f.group === "course";
+    if (show.from !== "both" && poster !== (show.from === "edm")) return false;
+    return f.group === "cover" || f.group === "edm" ? f.key === u.id : (f.group === "block" || (f.group === "course" && !!f.course?.art.edm)) && !!f.course && hosted.has(f.course) && canSee(g, f);
+  };
   const all = folders
-    .filter((f) => (f.group === "cover" ? f.key === u.id : f.group === "block" && !!f.course && hosted.has(f.course) && canSee(g, f)))
+    .filter(wants)
     .flatMap((f) => openFor(f, c.viewer, null))
-    .flatMap((f) => f.shots.filter((s) => !s.video).map((s) => shotOf(f, s)));
+    .flatMap((f) =>
+      f.shots
+        .filter((s) => !s.video && !s.row?.off_cover)
+        .map((s): ReelShot => {
+          const ratio = s.pic.ratio ?? (f.group === "course" ? book.shapes[f.course!.art.edm!] : undefined) ?? (f.group === "course" || f.group === "edm" ? TALL : undefined);
+          return { ...shotOf(f, s), pic: ratio ? { ...s.pic, ratio } : s.pic, tag: s.name || (f.course ? f.title || f.course.title : "") };
+        }),
+    );
   if (all.length <= REEL) return all;
-  const from = (Math.floor(Date.parse(twDay(c.ms)) / 86_400_000) * REEL) % all.length;
-  return [...all.slice(from), ...all.slice(0, from)].slice(0, REEL);
+  const turn = Math.floor(c.ms / 600_000);
+  return all.map((x) => [dice(x.id, turn), x] as const).sort((a, b) => a[0] - b[0]).slice(0, REEL).map(([, x]) => x);
 }
 /** 照片編號 → 它在哪個資料夾。 */
 export function findShot(list: readonly Folder[], id: string): { f: Folder; s: Shot } | null {

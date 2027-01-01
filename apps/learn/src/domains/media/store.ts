@@ -1,6 +1,6 @@
 /** 存圖、收檔案：同一張圖只存一份；有人用就絕對不刪，沒人用的進回收桶 30 天（圖片、教材檔案、聲音都是同一個回收桶）。 */
 import { DEFAULT_SHARED_UPLOAD, type SharedUploadSettings, readSharedUpload } from "../../../../../packages/server-shared/src/upload-settings.ts";
-import { iso } from "../../shared.ts";
+import { iso, rawExif, withExif } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, inChunks, inserts, many, marks, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, sha256 } from "../../kernel/http.ts";
@@ -24,8 +24,8 @@ export async function uploadRules(b: Base): Promise<SharedUploadSettings> {
   return r;
 }
 
-/** 壓縮成要存的樣子；壓不了、沒有變小就用原本的，不擋上傳。 */
-export async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promise<{ data: ArrayBuffer; ext: string }> {
+/** 壓縮成要存的樣子；壓不了、沒有變小就用原本的，不擋上傳。exif＝壓好以後接回去（只有 JPEG 放得進去，所以相簿的照片有 EXIF 就存 JPEG）。 */
+export async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind, exif: Uint8Array | null = null): Promise<{ data: ArrayBuffer; ext: string }> {
   const real = realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength)))!;
   const same = { data, ext: extOf(real) };
   if (real === "gif" || !b.env.IMAGES) return same;
@@ -34,14 +34,14 @@ export async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promis
   const side = kind === "photo" ? 4096 : kind === "center" ? r.centerMaxSide : kind === "edm" ? r.edmMaxSide : r.imageMaxSide;
   const quality = kind === "center" ? r.centerQuality : kind === "edm" ? r.edmQuality : r.imageQuality;
   const long = size ? Math.max(size.width, size.height) : Infinity;
-  const format = kind === "logo" ? (real === "avif" ? "webp" : real) : kind === "album" ? "avif" : "jpeg";
+  const format = kind === "logo" ? (real === "avif" ? "webp" : real) : kind === "album" && !exif ? "avif" : "jpeg";
   // 手機已經壓好的（夠小、格式對）就不用再壓一次：又快，又不佔每月的縮圖張數。
   if (real === format && long <= side && data.byteLength <= (kind === "logo" ? 1024 : 400) * 1024) return same;
   try {
     const input = await readable(data, side);
     if (!input) return same;
     const out = await (await b.env.IMAGES.input(input.body).transform({ width: side, height: side, fit: "scale-down", ...(format === "png" || kind === "logo" ? {} : { background: "#ffffff" }) }).output({ format: `image/${format}`, ...(format === "png" ? {} : { quality }) })).response().arrayBuffer();
-    return out.byteLength && (format !== real || long > side || out.byteLength < data.byteLength) ? { data: out, ext: extOf(format as "jpeg") } : same;
+    return out.byteLength && (format !== real || long > side || out.byteLength < data.byteLength) ? { data: withExif(out, exif, true), ext: extOf(format as "jpeg") } : same;
   } catch (e) {
     console.error("壓縮圖片失敗，照原樣存：", e instanceof Error ? e.message : e);
     return same;
@@ -49,7 +49,7 @@ export async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promis
 }
 
 /** 存一張圖，回它的鑰匙和網址。同一張圖、同一種規格已經有了就直接沿用。 */
-export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder; id: string; kind: PicKind; by?: string }): Promise<SavedImage> {
+export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder; id: string; kind: PicKind; by?: string; /** 相簿的照片：原檔的 EXIF 整段留著，下載也有（杜杜龍 2027-01-01）。 */ exif?: boolean }): Promise<SavedImage> {
   if (!data.byteLength) return fail(400, "empty", "沒有收到圖片，請再選一次");
   if (data.byteLength > MAX) return fail(413, "too_big", "圖片太大了，請選 25 MB 以內的");
   const real = realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength)));
@@ -60,7 +60,7 @@ export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder;
     await write(b.db, [keepFiles(b, [had.key]), st(b.db, "UPDATE images SET checked = 0, at = ? WHERE key = ?", b.now, had.key)]);
     return { ...had, url: pubUrl(had.key) };
   }
-  const x = await squeeze(b, data, o.kind);
+  const x = await squeeze(b, data, o.kind, o.exif ? rawExif(data) : null);
   const size = imageSize(new Uint8Array(x.data)) ?? { width: 0, height: 0 };
   const key = newKey(o.folder, o.id, x.ext);
   await b.env.MEDIA.put(key, x.data, { httpMetadata: { contentType: `image/${x.ext === "jpg" ? "jpeg" : x.ext}` } });

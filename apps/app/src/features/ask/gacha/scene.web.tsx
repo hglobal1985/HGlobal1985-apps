@@ -6,6 +6,7 @@ import { type Ball, Balls } from "./balls.ts";
 import { eggSize } from "./core.ts";
 import { type Capsule, drawCapsule, drawGlass, drawRoom } from "./capsule.web.ts";
 import type { SceneProps } from "./scene-types.ts";
+import { Taps } from "./taps.web.ts";
 
 /** 抽一顆的每一段到第幾毫秒：搖完、彈到中間、晃完、打開、紙條出來。 */
 const T = { mix: 1250, lift: 1900, wobble: 2620, card: 2900, end: 6200 } as const;
@@ -30,6 +31,7 @@ class Stage {
   private caps = new Map<number, Capsule>();
   private kinds: number[] = [];
   private show: Show | null = null;
+  private taps = new Taps();
   private raf = 0;
   private last = 0;
   private idle = 0;
@@ -115,6 +117,9 @@ class Stage {
       this.el.setPointerCapture(e.pointerId);
       this.hand = { id: e.pointerId, x, y, at: now, far: 0, last: now };
       this.world.touch(x, y);
+      // 碰到的那一刻就要有反應，不等放開。
+      const ball = this.world.at(x, y);
+      this.props.onBeat("tap", this.taps.hit(x, y, ball, ball ? this.kinds[this.world.list.indexOf(ball)]! : 0, now));
     } else if (this.hand?.id === e.pointerId) {
       const h = this.hand;
       h.far = Math.max(h.far, Math.hypot(x - h.x, y - h.y));
@@ -126,7 +131,7 @@ class Stage {
         if (now - h.last > 90) this.world.drag(x, y, 1);
         this.world.letGo();
         this.hand = null;
-        if (h.far < 10 && now - h.at < 350) this.props.onBeat("knock", this.world.knock(h.x, h.y));
+        if (h.far < 10 && now - h.at < 350) this.props.onBeat("knock", this.world.knock(h.x, h.y, 1 + this.taps.combo * 0.16));
       }
     }
     this.wake();
@@ -145,8 +150,8 @@ class Stage {
     this.last = now;
     const moving = this.world.move(dt);
     const showing = this.show ? this.act(now, dt) : false;
-    this.paint(now);
-    this.idle = moving || showing ? 0 : this.idle + 1;
+    this.paint(now, dt);
+    this.idle = moving || showing || this.taps.busy ? 0 : this.idle + 1;
     this.raf = this.idle > 2 ? 0 : requestAnimationFrame(this.tick);
   };
   /** 演到哪裡了；回還要不要繼續畫。 */
@@ -194,7 +199,7 @@ class Stage {
       return { x: this.w / 2 + (Math.random() - 0.5) * s.r, y: this.floor * HIGH, vx: Math.cos(at) * v, vy: Math.sin(at) * v, a: Math.random() * FULL, w: (Math.random() - 0.5) * 16, size: 5 + Math.random() * 7, color: colors[i % colors.length]!, round: i % 4 === 0 };
     });
   }
-  private paint(now: number): void {
+  private paint(now: number, dt: number): void {
     const { x, w, h, dpr, floor } = this;
     const s = this.show;
     const t = this.props.calm ? CALM : T;
@@ -209,8 +214,20 @@ class Stage {
     this.world.list.forEach((b, i) => {
       if (b.out) return;
       const c = this.cap(this.kinds[i]!, b.r);
-      this.stamp(c, b.x, b.y, 1, b.a);
+      const jelly = this.taps.shape(b, now);
+      if (!jelly) return this.stamp(c, b.x, b.y, 1, b.a);
+      const g = x.createRadialGradient(b.x, b.y, b.r * 0.6, b.x, b.y, b.r * 2);
+      g.addColorStop(0, fade(gacha.white, 0.85 * jelly.lit));
+      g.addColorStop(1, fade(gacha.glow, 0));
+      x.fillStyle = g;
+      x.fillRect(b.x - b.r * 2, b.y - b.r * 2, b.r * 4, b.r * 4);
+      x.save();
+      x.translate(b.x, b.y);
+      x.scale(jelly.sx, jelly.sy);
+      this.stamp(c, 0, 0, 1, b.a);
+      x.restore();
     });
+    if (!this.props.calm) this.taps.paint(x, now, dt);
     x.restore();
     drawGlass(x, w, floor);
     if (s && at >= t.mix) this.star(s, at, t);

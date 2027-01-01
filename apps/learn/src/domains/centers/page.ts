@@ -1,5 +1,5 @@
 /** 中心頁、中心清單、中心主辦的教材（重播和附件）。 */
-import { type CenterCard, type CenterFacts, type CenterLessons, type CenterPage, type CenterTabKey, type Unit, twDay } from "../../shared.ts";
+import { type CenterCard, type CenterFacts, type CenterLessons, type CenterPage, type CenterTabKey, type ReelShow, type Unit, dayText, norm, twDay, wordsOf } from "../../shared.ts";
 import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
@@ -8,6 +8,7 @@ import { fullName } from "../../kernel/unit-names.ts";
 import { centerReel, shotsFor } from "../albums/book.ts";
 import { photoOf } from "../albums/photos.ts";
 import { centerPath, lessonRow } from "../catalog/index.ts";
+import type { Lesson } from "../catalog/types.ts";
 import { ogImage } from "../share/index.ts";
 import { followOf } from "../social/follow.ts";
 import { bookOf, centerCard, centersList, coursesOf, coverPics, dayOf, infoOf, isReplay, monthPic, nameOf, postersOf } from "./data.ts";
@@ -21,7 +22,11 @@ export async function centerUnit(c: Ctx): Promise<Unit> {
 
 export async function centerPage(c: Ctx): Promise<CenterPage> {
   const u = await centerUnit(c);
-  const [book, cat, g, tabs, album, state, reach, reel] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach(), centerReel(c, u)]);
+  const [book, cat, g, tabs, album, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
+  const every: ReelShow = { sec: album.photoSec, ...album.reel };
+  const ownReel = book.reels[u.id] ?? {};
+  const show: ReelShow = { ...every, ...ownReel };
+  const reel = await centerReel(c, u, show);
   const card = centerCard(book, cat, g, u);
   const edit = canEditCenter(reach, u.id);
   const add = canAddPhoto(reach, u.id);
@@ -30,7 +35,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const own = u.kind === "hq" ? [] : await centerFiles(c, u.id);
   // 附件那一頁：有東西才出現；可以放的人一直看得到（不然沒有地方按＋）。
   const files = add || own.length > 0 || g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
-  const show = (k: CenterTabKey) => (u.kind === "hq" ? k === "edm" || k === "album" : k !== "files" || files);
+  const shown = (k: CenterTabKey) => (u.kind === "hq" ? k === "edm" || k === "album" : k !== "files" || files);
   // 放重播＝放教材進這個中心的課：總部、會長、主編、音控、小編。
   const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
   const photos = shotsFor(book.shots[u.id], c.viewer, add).map(photoOf);
@@ -39,9 +44,10 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const albums = (book.albums[u.id] ?? []).filter((a) => edit || [...photos, ...posters].some((p) => p.album === a.id));
   return {
     ...card, unitName: fullName(u),
-    tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
+    tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && shown(t.key)).map((t) => ({ key: t.key, label: t.label }))],
     reel,
-    photoSec: album.photoSec,
+    show,
+    ...(edit ? { reelSet: { all: every, own: ownReel } } : {}),
     photos,
     ...(albums.length ? { albums } : {}),
     schedules: (book.months[u.id] ?? []).map(monthPic),
@@ -49,7 +55,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     files: own,
     ...(makes && u.kind !== "hq" ? { replay: { create: reach.create } } : {}),
     // 換版的那一刻還開著舊畫面的手機要有這一格，不然會壞掉；新的畫面沒有「快要開始的活動」了（X-039）。
-    ...{ soon: [] },
+    ...{ soon: [], photoSec: show.sec },
     place: c.viewer ? { address: info.address, mapUrl: info.mapUrl, parking: info.parking, listId: info.listId } : null,
     ...state,
     edit,
@@ -79,15 +85,22 @@ export async function centerFacts(c: Ctx): Promise<{ items: CenterFacts[] }> {
 }
 
 const PAGE = 40;
-/** 這個中心主辦的教材：kind=files 只列有附件的，不寫＝有影片聲音的（重播）。日期新的在前；同一天的照課程裡的順序。 */
+/** 這個中心主辦的教材：kind=files 只列有附件的，不寫＝有影片聲音的（重播）；q=找課名、區塊、教材、分享者、日期、檔名。日期新的在前；同一天的照課程裡的順序。 */
 export async function centerLessons(c: Ctx): Promise<CenterLessons> {
   const u = await centerUnit(c);
   const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
   const files = c.q("kind") === "files";
+  const ask = wordsOf((c.q("q") ?? "").slice(0, 60)).map(norm);
+  const hit = (l: Lesson): boolean => {
+    if (!ask.length) return true;
+    const on = dayOf(l);
+    const text = norm([l.title, l.course.title, l.block?.title, ...l.people.map((s) => s.person.name), ...(files ? l.files.map((f) => f.name) : []), on, on.replaceAll("-", "/"), dayText(on)].join("\n"));
+    return ask.every((w) => text.includes(w));
+  };
   const list = g
     .visible(coursesOf(cat, u))
     .flatMap((x) => x.lessons)
-    .filter((l) => (files ? l.files.length > 0 : isReplay(l)) && g.lesson(l).see)
+    .filter((l) => (files ? l.files.length > 0 : isReplay(l)) && g.lesson(l).see && hit(l))
     .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || b.course.no - a.course.no || (a.block?.pos ?? -1) - (b.block?.pos ?? -1) || a.pos - b.pos);
   const from = c.qn("after", 0, 0, 100_000);
   return { items: list.slice(from, from + PAGE).map((l) => lessonRow(g, l)), next: from + PAGE < list.length ? String(from + PAGE) : null };

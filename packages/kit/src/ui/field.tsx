@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TextInput, type TextInputInstance, View, type TextInputProps } from "react-native";
 import { isWeb } from "../theme/device";
 import { useTheme } from "../theme/theme.tsx";
+import { fitLine } from "./fit-line.ts";
 import { Icon, type IconName } from "./icon";
 import { PasteButton, type Taken } from "./paste-button.tsx";
 import { Press } from "./press";
@@ -13,6 +14,8 @@ export type FieldProps = {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  /** 提示的字放不下就自動縮小，整句看得完（打進去的字照原本的大小）。 */
+  fitHint?: boolean;
   /** 小字說明。 */
   hint?: string;
   /** 填錯了：紅框＋這句話，取代說明。 */
@@ -40,13 +43,14 @@ export type FieldProps = {
 };
 const KEYBOARD: Record<NonNullable<FieldProps["kind"]>, TextInputProps["inputMode"]> = { text: "text", number: "numeric", tel: "tel", email: "email", url: "url", search: "search", password: "text" };
 
-export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", paste = kind === "url", taken, disabled, autoFocus, onEnter, onFocus, onBlur }: FieldProps) {
+export function Field({ label, value, onChange, placeholder, fitHint, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", paste = kind === "url", taken, disabled, autoFocus, onEnter, onFocus, onBlur }: FieldProps) {
   const { c, look, fs, sz, sp } = useTheme();
   const [on, setOn] = useState(false);
   const fill = look.field.kind === "fill";
   const lead = icon === undefined && kind === "search" ? "search" : icon;
   const under = error || hint;
   const box = useRef<TextInputInstance>(null);
+  const [wide, setWide] = useState<number | null>(null);
   // iPhone（iOS 26.1 以前）不會讓輸入框自己跟著內容長高（fieldSizing）：照裡面的字撐開，清空才縮回去。
   useEffect(() => {
     const el = multiline && isWeb && !CSS.supports("field-sizing", "content") ? (box.current as unknown as HTMLElement | null) : null;
@@ -86,6 +90,8 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
         {lead ? <Icon name={lead} size={22} color={c.textMuted} /> : null}
         <TextInput
           ref={box}
+          onLayout={fitHint ? (e) => setWide(e.nativeEvent.layout.width) : undefined}
+          {...({ dataSet: fitHint ? { hint: "" } : undefined } as object)}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
@@ -114,6 +120,7 @@ export function Field({ label, value, onChange, placeholder, hint, error, multil
           style={[
             { flex: 1, minWidth: 0, minHeight: sz(46), paddingVertical: multiline ? sp(11) : 0, fontSize: Math.max(16, fs(16)), lineHeight: multiline ? fs(24) : undefined, color: c.text, textAlignVertical: multiline ? "top" : "center" },
             { outlineStyle: "none", resize: "none" } as object,
+            fitHint && ({ "--hg-hint": `${fitLine(placeholder ?? "", wide && wide - 2, Math.max(16, fs(16)), 9)}px` } as object),
             // 多行的：跟著內容長高（最少 rows 行、最多 14 行），不用在小框裡面捲。
             multiline && ({ fieldSizing: "content", minHeight: fs(24) * rows + sp(22), maxHeight: fs(24) * 14 + sp(22) } as object),
           ]}

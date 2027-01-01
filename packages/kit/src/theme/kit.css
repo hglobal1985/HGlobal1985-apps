@@ -8,6 +8,8 @@ a { color: inherit; text-decoration: none; }
 html { touch-action: pan-x pan-y; }
 button, a, [role="button"], [role="link"], [role="tab"] { touch-action: manipulation; }
 input, textarea, select { font-family: inherit; }
+/* 提示的字放不下時自動縮小（ui/field.tsx 的 fitHint）。 */
+[data-hint]::placeholder { font-size: var(--hg-hint, inherit); }
 /* 按下去縮一下：只縮手指碰到的那一個，外面那層不跟著縮。 */
 [data-press] { transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); -webkit-touch-callout: none; }
 [data-press]:active:not(:has([data-press]:active)) { transform: scale(.955); transition-duration: .06s; }
@@ -53,9 +55,39 @@ html:not([data-keys]) :focus-visible:not(input, textarea, select) { outline: non
 @keyframes hg-pill { 0% { transform: scale(.55, .7) } 60% { transform: scale(1.06, 1.04) } }
 [data-in="pill"] { animation: hg-pill .45s cubic-bezier(.3, 1.7, .5, 1) both; }
 /* 扭蛋抽到的題目飛進下面的輸入框（features/ask/gacha）。 */
+/* 扭蛋按鈕上那支手機：左右搖、停一下、再搖，旁邊的震動線跟著出來。 */
+@keyframes hg-rock { 0%, 56%, 100% { transform: rotate(0) } 7%, 21%, 35% { transform: translateX(-2px) rotate(-17deg) } 14%, 28%, 42% { transform: translateX(2px) rotate(17deg) } 49% { transform: rotate(-6deg) } }
+@keyframes hg-rock-line { 0%, 52%, 100% { opacity: .18 } 10%, 38% { opacity: 1 } 24% { opacity: .5 } }
+[data-rock="body"] { animation: hg-rock 1.7s ease-in-out infinite; }
+[data-rock="line"] { animation: hg-rock-line 1.7s ease-in-out infinite; }
+[data-rock="far"] { animation: hg-rock-line 1.7s ease-in-out .08s infinite; }
 @keyframes hg-drop { 25% { transform: translateY(-14px) scale(1.03) } to { opacity: .2; transform: translateY(62vh) scale(.3) } }
 [data-in="drop"] { animation: hg-drop .42s cubic-bezier(.5, 0, .8, .5) both; }
 [data-img] { transition: opacity .2s ease-out; }
+/* 中心封面換照片（ui/photo-show.tsx）：每一格隨機挑一種漸變。全部只動透明度、位置、遮罩，不會牽動版面。 */
+[data-show] { animation: hg-fade .9s cubic-bezier(.3, .7, .3, 1) both; will-change: opacity, transform; }
+[data-show^="soft"] { -webkit-mask-size: 320% 320%; mask-size: 320% 320%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation-name: hg-soft; animation-duration: 1.1s; animation-timing-function: ease-in-out; }
+[data-show="soft-l"] { -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 60%); mask-image: linear-gradient(90deg, #000 40%, transparent 60%); }
+[data-show="soft-r"] { -webkit-mask-image: linear-gradient(270deg, #000 40%, transparent 60%); mask-image: linear-gradient(270deg, #000 40%, transparent 60%); animation-name: hg-soft-back; }
+[data-show="soft-t"] { -webkit-mask-image: linear-gradient(160deg, #000 40%, transparent 60%); mask-image: linear-gradient(160deg, #000 40%, transparent 60%); }
+@keyframes hg-soft { from { -webkit-mask-position: 100% 100%; mask-position: 100% 100% } to { -webkit-mask-position: 0 0; mask-position: 0 0 } }
+@keyframes hg-soft-back { from { -webkit-mask-position: 0 0; mask-position: 0 0 } to { -webkit-mask-position: 100% 0; mask-position: 100% 0 } }
+@keyframes hg-iris { from { clip-path: circle(0% at 50% 45%) } to { clip-path: circle(80% at 50% 45%) } }
+[data-show="iris"] { animation-name: hg-iris; }
+@keyframes hg-zoom { from { opacity: 0; transform: scale(1.22) } }
+[data-show="zoom"] { animation-name: hg-zoom; }
+@keyframes hg-far { from { opacity: 0; transform: scale(.82) } }
+[data-show="far"] { animation-name: hg-far; }
+@keyframes hg-from-l { from { opacity: 0; transform: translateX(-34%) } }
+@keyframes hg-from-r { from { opacity: 0; transform: translateX(34%) } }
+@keyframes hg-from-b { from { opacity: 0; transform: translateY(40%) } }
+[data-show="left"] { animation-name: hg-from-l; }
+[data-show="right"] { animation-name: hg-from-r; }
+[data-show="up"] { animation-name: hg-from-b; }
+@keyframes hg-mist { from { opacity: 0; filter: blur(16px) saturate(1.6) } }
+[data-show="mist"] { animation-name: hg-mist; }
+@keyframes hg-turn-in { from { opacity: 0; transform: perspective(700px) rotateY(70deg) } }
+[data-show="turn"] { animation-name: hg-turn-in; }
 /* 封面輪流放照片（找課的教育中心）：兩張或三張，一秒換一張。第一張是底下的封面，上面的輪到才出現。 */
 @keyframes hg-turn2 { 0%, 49.99% { opacity: 1 } 50%, 100% { opacity: 0 } }
 @keyframes hg-turn3 { 0%, 33.32% { opacity: 1 } 33.33%, 100% { opacity: 0 } }
