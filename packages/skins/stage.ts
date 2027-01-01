@@ -10,11 +10,14 @@ import { skinVars } from "./vars.ts";
 import { STAGE as CNY } from "./cny/stage.ts";
 import { STAGE as NYE } from "./nye/stage.ts";
 import { homeTree } from "./xmas/home-tree.ts";
+import { scenicTree } from "./scenic/spec.ts";
 import { STAGE as XMAS } from "./xmas/stage.ts";
+import { STAGE as SAKURA } from "./sakura/stage.ts";
+import { SPEC as SAKURA_SPEC } from "./sakura/spec.ts";
 
 /** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
 export type StageSkin = { css: string; files: Record<string, string> };
-const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS, nye: NYE, cny: CNY };
+const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS, nye: NYE, cny: CNY, sakura: SAKURA };
 export const STAGE_SKINS: Record<string, StageSkin> = Object.fromEntries(
   (Object.keys(COLORS) as OtherSkin[]).map((id) => [id, stageOf(id, COLORS[id], OWN[id])]),
 );
@@ -23,4 +26,4 @@ export function stageOf(id: string, x: SkinColors, own: StageSkin = autoStage(id
   return { ...own, css: skinVars(id, x) + own.css + stripRule(`html[data-skin=${id}]`, { light: x.light.navBar, dark: x.dark.navBar }) };
 }
 /** 首頁的小樹有自己樣子的：第幾階 → 一張向量圖（class 要叫 xt，那一款的 css 負責把平常的那棵收起來）。 */
-export const HOME_TREES: Record<string, (stage: number) => string> = { xmas: homeTree } satisfies Partial<Record<OtherSkin, unknown>>;
+export const HOME_TREES: Record<string, (stage: number) => string> = { xmas: homeTree, sakura: scenicTree(SAKURA_SPEC) } satisfies Partial<Record<OtherSkin, unknown>>;

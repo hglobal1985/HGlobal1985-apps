@@ -24,7 +24,7 @@ export function ScenicHome({ x, ...p }: Own<HomeProps>) {
 }
 /** Am-Card 條碼：抬頭右邊是風景，下面一條亮邊。條碼、內容都一樣。 */
 export function ScenicPass({ x, ...p }: Own<PassProps>) {
-  return <PassView {...p} head={<View aria-hidden style={[FILL, { pointerEvents: "none", opacity: 0.75 }, photo(x, "card", "100% 62%", "420px auto")]} />} line={<View style={[{ height: 7 }, lace(x.hang), { backgroundSize: `auto 7px` } as object]} />} />;
+  return <PassView {...p} head={<View aria-hidden style={[FILL, { pointerEvents: "none", opacity: 0.5 }, photo(x, "card", "100% 30%", "420px auto")]} />} line={<View style={[{ height: 7 }, lace(x.hang), { backgroundSize: `auto 7px` } as object]} />} />;
 }
 /** 今天三件事：卡片上緣掛一串。 */
 export function ScenicToday({ x, ...p }: Own<TodayProps>) {

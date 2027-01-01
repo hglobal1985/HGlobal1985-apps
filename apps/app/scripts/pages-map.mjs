@@ -30,8 +30,18 @@ function partsIn(texts, mark) {
 }
 /** 短網址（/013/5、/TW1234567…）要伺服器查過才知道是哪一種頁：每一種各要哪些檔（src/shell/short.tsx）。 */
 export const kindsMap = (chunks) => partsIn(chunks, /\blocker:\w+\(\(\)=>r\(d\[/);
-/** 別款佈景要先抓的檔：那一款自己的，加上首頁先看到的三塊。own＝自己有做 App 畫面的；其他的自動套色，三塊用經典校園的。 */
-export function skinsMap(entry, chunks, ids, own) {
+/** 風景款（packages/skins/scenic/app/make.tsx）的每一塊畫面放在同一包：那一段裡，短影音外框以外要下載的就是它。 */
+function scenicView(chunks) {
+  const mark = /\bid:\w+\.id,name:\w+,kind:"holiday"/;
+  const text = chunks.find((x) => mark.test(x));
+  if (!text) throw new Error(CHANGED);
+  const { part, files } = segment(text, text.search(mark));
+  const list = [...part.replace(/\breels:[^{}]*?d\.paths\)/g, "").matchAll(/r\(d\[\d+\]\)\(d\[(\d+)\],d\.paths\)/g)].flatMap(([, n]) => files(n));
+  if (!list.length) throw new Error(CHANGED);
+  return { home: list };
+}
+/** 別款佈景要先抓的檔：那一款自己的，加上首頁先看到的三塊。own＝自己有做 App 畫面的；其他的自動套色，三塊用經典校園的。scenic＝照風景款做的。 */
+export function skinsMap(entry, chunks, ids, own, scenic = []) {
   /** 佈景名單（packages/kit/src/skin/registry.ts）裡的那一行：只有一款時，壓縮過的寫法會多包一層。 */
   const line = (key) => {
     const mark = new RegExp(`\\b${key}:[^,;]{0,12}\\(\\)=>r\\(d\\[\\d+\\]\\)\\(d\\[(\\d+)\\],d\\.paths\\)`);
@@ -40,7 +50,7 @@ export function skinsMap(entry, chunks, ids, own) {
     return segment(entry, at).files(Number(mark.exec(entry)[1]));
   };
   return Object.fromEntries(ids.map((id) => {
-    const parts = own.includes(id) ? partsIn(chunks, new RegExp(`\\bid:"${id}",name:[^}]{1,120}slogan:`)) : partsIn([entry], /\bid:"classic"/);
+    const parts = scenic.includes(id) ? scenicView(chunks) : own.includes(id) ? partsIn(chunks, new RegExp(`\\bid:"${id}",name:[^}]{1,120}slogan:`)) : partsIn([entry], /\bid:"classic"/);
     return [id, [...new Set([...line(own.includes(id) ? id : "auto"), ...(parts.home ?? []), ...(parts.today ?? [])])]];
   }));
 }

@@ -1,12 +1,12 @@
 /** 把一款風景款組起來：填好 spec（../spec.ts）、顏色、文案、樂器，其他都在這裡。版面、功能和經典校園一樣，只換長相、動畫、聲音。 */
+import { type ComponentType, useMemo } from "react";
 import { hello } from "../../../shared/src/hello.ts";
 import { musicUrl, ownMusic } from "../../../shared/src/music.ts";
-import type { NavProps, PageMotion, Skin, SkinSay } from "../../../kit/src/skin/types.ts";
+import type { NavProps, PageMotion, Skin } from "../../../kit/src/skin/types.ts";
 import { Nav, type NavDeco } from "../../../kit/src/skin/classic/nav.tsx";
 import { Pic } from "../../../kit/src/skin/pic";
 import { SITE_LOOK, useTheme } from "../../../kit/src/theme/theme.tsx";
 import { lazyPart } from "../../../kit/src/ui/lazy.tsx";
-import { useMemo } from "react";
 import type { SkinColors } from "../../palette.ts";
 import type { Scenic } from "../spec.ts";
 import { cheerOf } from "./cheer.ts";
@@ -34,14 +34,17 @@ export const navOf = (x: Scenic) =>
     return <Nav {...props} deco={deco} />;
   };
 
-export type Words = Pick<SkinSay, "watered" | "lessonDone" | "courseDone" | "emptyList">;
+export type Words = Pick<Skin["say"], "watered" | "lessonDone" | "courseDone" | "emptyList">;
 type Seed = { name: string; slogan: string; colors: SkinColors; say: Words; voice: VoiceName; song: string; nav: Skin["parts"]["nav"]; motion?: PageMotion };
 /** 換頁：輕輕往上浮。 */
 const FLOAT: PageMotion = { push: { from: { y: 44, scale: 0.96, opacity: 0 } }, tab: (dir) => ({ from: { x: 52 * dir, scale: 0.98, opacity: 0 } }), ms: 440, ease: "cubic-bezier(.2,1.1,.35,1)" };
 export function makeScenic(x: Scenic, { name, slogan, colors, say, voice, song, nav, motion = FLOAT }: Seed): Skin {
   const notes = tune(song);
-  const own = <P extends object>(load: () => Promise<{ default: React.ComponentType<P & { x: Scenic }> }>) =>
-    lazyPart(() => load().then(({ default: Part }) => ({ default: (p: P) => <Part {...p} x={x} /> })));
+  const own = <P extends object>(pick: (m: typeof import("./views")) => ComponentType<P & { x: Scenic }>) =>
+    lazyPart<P>(async () => {
+      const Part = pick(await import("./views"));
+      return { default: (p: P) => <Part {...p} x={x} /> };
+    });
   return {
     id: x.id,
     name,
@@ -50,15 +53,15 @@ export function makeScenic(x: Scenic, { name, slogan, colors, say, voice, song, 
     look: { ...SITE_LOOK, key: x.id, light: colors.light, dark: colors.dark, alarm: colors.alarm, card: { ...SITE_LOOK.card, radius: 20 }, trim: trimsOf(x, colors) },
     parts: {
       nav,
-      gate: own(() => import("./views").then((m) => ({ default: m.ScenicGate }))),
-      pass: own(() => import("./views").then((m) => ({ default: m.ScenicPass }))),
-      home: own(() => import("./views").then((m) => ({ default: m.ScenicHome }))),
-      today: own(() => import("./views").then((m) => ({ default: m.ScenicToday }))),
-      route: own(() => import("./views").then((m) => ({ default: m.ScenicRoute }))),
-      player: own(() => import("./views").then((m) => ({ default: m.ScenicPlayer }))),
+      gate: own((m) => m.ScenicGate),
+      pass: own((m) => m.ScenicPass),
+      home: own((m) => m.ScenicHome),
+      today: own((m) => m.ScenicToday),
+      route: own((m) => m.ScenicRoute),
+      player: own((m) => m.ScenicPlayer),
       // 短影音以順暢為第一：四周不放東西，只有主選單和標題卡換裝（../stage.ts）。
       reels: lazyPart(() => import("../../../kit/src/skin/classic/reels")),
-      profile: own(() => import("./views").then((m) => ({ default: m.ScenicProfile }))),
+      profile: own((m) => m.ScenicProfile),
     },
     page: motion,
     cheer: cheerOf(x),

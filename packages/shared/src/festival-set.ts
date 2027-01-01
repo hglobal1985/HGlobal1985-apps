@@ -17,7 +17,7 @@ export const FESTIVAL_MAX = 30;
 export const FESTIVAL_TITLE = 12;
 /** 前後最多各多幾天。 */
 export const AROUND_MAX = 40;
-const BUILT_IN: Festival[] = [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }, { id: "cny", title: "賀新年", skin: "cny", on: true, when: { how: "solar", from: "02-01", to: "02-29" } }];
+const BUILT_IN: Festival[] = [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }, { id: "cny", title: "賀新年", skin: "cny", on: true, when: { how: "solar", from: "02-01", to: "02-29" } }, { id: "sakura", title: "櫻花春遊", skin: "sakura", on: true, when: { how: "solar", from: "03-01", to: "03-31" } }];
 const KNOWN = BUILT_IN.map((x) => x.id);
 export const DEFAULT_FESTIVALS: FestivalSettings = { list: BUILT_IN, known: KNOWN };
 /** 還沒有記 known 以前存的（或舊的預覽版存的），那時候只有這兩檔。 */

@@ -5,7 +5,7 @@ import { rain } from "../../../kit/src/skin/burst";
 import { GateView } from "../../../kit/src/skin/classic/gate.tsx";
 import type { GateProps } from "../../../kit/src/skin/types.ts";
 import type { Scenic } from "../spec.ts";
-import { Drift, FILL, photo } from "./parts.tsx";
+import { Drift, FILL, photo, wash } from "./parts.tsx";
 
 export function ScenicGate({ x, ...p }: GateProps & { x: Scenic }) {
   const { width, height } = useWindowDimensions();
@@ -13,11 +13,13 @@ export function ScenicGate({ x, ...p }: GateProps & { x: Scenic }) {
   useEffect(() => {
     if (going) rain({ bits: x.bits.map((svg, i) => ({ svg, size: i % 2 ? 18 : 26 })), n: 40, ms: 2400 });
   }, [going, x]);
-  // 下面白色面板大約 260 高；手機橫放時面板在右邊（396 寬），風景只畫左邊。
+  // 下面白色面板大約 260 高；手機橫放時面板在右邊（396 寬），風景的主角放在左邊那一半。
   const flat = height < 520 && width > height;
   const wide = width >= 600;
   const low = flat ? 0 : wide ? 210 : Math.min(236, height * 0.36);
-  const box = { left: 0, right: flat ? 380 : 0, top: 0, bottom: low };
+  /** 手機橫放：往左多伸出去一塊，主角才會在看得到的那一半的正中間。 */
+  const box = { left: flat ? -380 : 0, right: 0, top: 0, bottom: low };
+  const name = (flat ? width + 380 : width) > (height - low) * 1.02 ? "gate-wide" : "gate";
   return (
     <GateView
       {...p}
@@ -25,8 +27,9 @@ export function ScenicGate({ x, ...p }: GateProps & { x: Scenic }) {
       shade={x.shade}
       back={
         <View aria-hidden style={[FILL, { overflow: "hidden", pointerEvents: "none", backgroundColor: x.ground }]}>
-          <View style={[{ position: "absolute", ...box }, photo(x, width - (flat ? 380 : 0) > (height - low) * 1.02 ? "gate-wide" : "gate"), { transition: "transform 2.2s ease-in", transform: going ? "scale(1.16)" : "scale(1)", transformOrigin: "50% 70%" } as object]} />
-          <View style={[{ position: "absolute", ...box }]}>
+          <View style={[{ position: "absolute", ...box }, photo(x, name), { transition: "transform 2.2s ease-in", transform: going ? "scale(1.16)" : "scale(1)", transformOrigin: "50% 70%" } as object]} />
+          {wide && !flat ? <View style={[{ position: "absolute", left: 0, right: 0, bottom: low - 1, height: 90 }, wash(`linear-gradient(${x.ground}00, ${x.ground})`)]} /> : null}
+          <View style={{ position: "absolute", ...box }}>
             <Drift x={x} n={wide ? 20 : 13} opacity={0.95} />
           </View>
         </View>
