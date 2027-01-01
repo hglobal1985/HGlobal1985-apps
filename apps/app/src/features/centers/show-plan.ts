@@ -15,9 +15,17 @@ export function shuffled<T>(list: readonly T[], roll: () => number): T[] {
   }
   return out;
 }
+/** 指定必播的（must）先排：一頁必播、一頁隨機輪流，直到必播的都播過，一打開很快就看得到；每一輪都一樣。 */
+function mustFirst(pages: number[][], must: ReadonlySet<number>): number[][] {
+  const front = pages.filter((p) => p.some((i) => must.has(i)));
+  const rest = pages.filter((p) => !p.some((i) => must.has(i)));
+  return [...front.flatMap((p, n) => [p, ...rest.slice(n, n + 1)]), ...rest.slice(front.length)];
+}
+const NONE: ReadonlySet<number> = new Set();
 /** 排一輪：每一張至少出現一次；直的湊不滿一頁時拿同一種的補，整個中心就是不夠的才少放。 */
-export function planRound(ratios: readonly (number | undefined)[], box: number, roll: () => number): number[][] {
-  const order = shuffled(ratios.map((_, i) => i), roll);
+export function planRound(ratios: readonly (number | undefined)[], box: number, roll: () => number, must = NONE): number[][] {
+  const mixed = shuffled(ratios.map((_, i) => i), roll);
+  const order = must.size ? [...mixed.filter((i) => must.has(i)), ...mixed.filter((i) => !must.has(i))] : mixed;
   const kinds = [order.filter((i) => isTall(ratios[i])), order.filter((i) => !isTall(ratios[i]))] as const;
   const per = [tallPer(box), widePer(box)] as const;
   const used = new Set<number>();
@@ -30,7 +38,7 @@ export function planRound(ratios: readonly (number | undefined)[], box: number, 
     if (page.length < per[k]) page.push(...shuffled(kinds[k].filter((x) => !page.includes(x)), roll).slice(0, per[k] - page.length));
     pages.push(page);
   }
-  return pages;
+  return must.size ? mustFirst(pages, must) : pages;
 }
 /**
  * 直的要不要裁邊填滿這一格：兩張以上並排就一定填滿，再窄長的海報也一樣，不留空白（杜杜龍 2027-01-01）；
@@ -38,12 +46,12 @@ export function planRound(ratios: readonly (number | undefined)[], box: number, 
  */
 export const fillsCell = (of: number): boolean => of >= 2;
 /** 一直給下一頁：一輪排完再重新打散一輪，接縫的地方不會馬上又是同一頁。first＝一打開先看到哪一張（課程的橫式封面）。 */
-export function endless(ratios: readonly (number | undefined)[], box: number, roll: () => number = Math.random, first?: number): () => readonly number[] {
+export function endless(ratios: readonly (number | undefined)[], box: number, roll: () => number = Math.random, first?: number, must = NONE): () => readonly number[] {
   let left: number[][] = first === undefined ? [] : [[first]];
   let last: readonly number[] = [];
   return () => {
     if (!left.length) {
-      left = planRound(ratios, box, roll);
+      left = planRound(ratios, box, roll, must);
       if (left.length > 1 && left[0]!.some((i) => last.includes(i))) left.push(left.shift()!);
     }
     return (last = left.shift() ?? []);

@@ -95,6 +95,8 @@ export type Photo = {
   hand?: true;
   /** 不放進中心最上面的封面（杜杜龍 2027-01-01）；相簿裡照樣看得到。 */
   off?: true;
+  /** 指定必播：中心最上面的封面每一輪都先播到。 */
+  must?: true;
 };
 export type PhotoDayBy = "set" | "exif" | "read" | "upload";
 /** 中心相簿裡的一本（杜杜龍 2026-12-31）；照片編號在 Photo.album。scope＝之後放進來的照片給誰看；use＝活動海報那一邊的（沒有＝相簿）。 */
@@ -132,7 +134,7 @@ export function cleanReel(v: unknown): Partial<ReelShow> {
   };
 }
 /** 封面上的一張：tag＝左下角寫的活動名稱（相簿的名稱；沒放進相簿的用照片自己的名稱）。 */
-export type ReelShot = AlbumShot & { tag: string; /** 是海報（不是照片）。 */ poster?: true };
+export type ReelShot = AlbumShot & { tag: string; /** 是海報（不是照片）。 */ poster?: true; /** 指定必播。 */ must?: true };
 /** 課程、系列的封面：好幾張海報一起輪播，規則和中心封面同一份（features/centers/reel.tsx）。 */
 export type ArtReel = { shots: ReelShot[]; show: ReelShow };
 export const CENTER_ALBUM_NAME = 30;
@@ -179,7 +181,7 @@ export type CenterPage = CenterCard & {
   /** 封面怎麼放（全站的加上這個中心自己改的）。 */
   show: ReelShow;
   /** 可以改的人：全站的是什麼、這個中心自己改了哪幾項。 */
-  reelSet?: { all: ReelShow; own: Partial<ReelShow> };
+  reelSet?: { all: ReelShow; own: Partial<ReelShow>; /** 最多可以指定幾張必播。 */ most: number };
   /** 可以傳照片、海報（中心的小編沒勾「改別人的」時，只有這個，沒有 edit）。 */
   add?: boolean;
   /** 只能傳的人：他自己傳的那幾張（可以刪）。 */

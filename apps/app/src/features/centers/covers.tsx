@@ -20,11 +20,12 @@ export function Covers({ d, w, ratio, href, more }: Props) {
   // 寬的螢幕不要高到把下面的課表擠出畫面。
   const box = w >= 1000 ? 4 : w >= 640 ? 3 : ratio;
   const { show } = d;
+  const replays = new Map(d.posters.flatMap((p) => (p.replay ? [[p.id, p.replay.path] as const] : [])));
   if (!shots.length) return <Img src={null} ratio={box} w={w} fallback={<TextCover title={d.name} w={w} h={w / box} />} />;
   return (
     <>
       <Reel shots={shots} show={show} ratio={box} w={w} label={`${d.name}的照片`} href={href} press={href ? `打開「${d.name}」` : undefined} onPress={setZoom} over={(x, of) => (show.text && (x.tag || x.on) ? <Caption x={x} small={of > 1 && w < 640} /> : null)} />
-      {zoom === null ? null : <PhotoViewer shots={shots.map((x) => viewShot(x, w))} start={zoom} more={more} onClose={() => setZoom(null)} />}
+      {zoom === null ? null : <PhotoViewer shots={shots.map((x) => viewShot({ ...x, replay: replays.get(x.id) }, w))} start={zoom} more={more} onClose={() => setZoom(null)} />}
     </>
   );
 }

@@ -28,10 +28,11 @@ export type ReelProps = {
 export function Reel({ shots, show, ratio, w, label, lead = false, href, onPress, press, over }: ReelProps) {
   // 內容一樣就照原本的播下去：背後重讀資料不會整組重來，所以只看「哪幾張、什麼形狀」有沒有變。
   const key = shots.map((x) => `${x.id}:${x.pic.ratio ?? ""}`).join();
-  const next = useMemo(() => endless(key ? key.split(",").map((x) => Number(x.slice(x.lastIndexOf(":") + 1)) || undefined) : [], ratio, Math.random, lead ? 0 : undefined), [key, ratio, lead]);
+  const pins = shots.flatMap((x, i) => (x.must ? [i] : [])).join();
+  const next = useMemo(() => endless(key ? key.split(",").map((x) => Number(x.slice(x.lastIndexOf(":") + 1)) || undefined) : [], ratio, Math.random, lead ? 0 : undefined, new Set(pins ? pins.split(",").map(Number) : [])), [key, pins, ratio, lead]);
   return (
     <PhotoShow
-      key={`${ratio}:${show.move}:${key}`}
+      key={`${ratio}:${show.move}:${key}:${pins}`}
       next={next}
       ratio={ratio}
       seconds={shots.length > 1 ? show.sec : 0}

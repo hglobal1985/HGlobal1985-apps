@@ -93,14 +93,16 @@ function replayByWords(p: Pick<Poster, "on" | "text">, sameDay: ReadonlyMap<stri
   return hit ? { path: hit.course.path, title: hit.course.title } : null;
 }
 
+/** 這門課他看得到的重播（還沒到那一天的不算，預告片不是重播）。 */
+export const replaysOf = (g: CourseGate, x: Course, today: string): Lesson[] => x.lessons.filter((l) => isReplay(l) && dayOf(l) <= today && g.lesson(l).see);
+
 /**
  * 活動海報：自己傳的（own＝他看得到的那幾張）和這個中心主辦的課的海報，照日期新到舊；自己拖過順序的那一本照拖的。已經有重播的另外標出來。
  * 配重播看圖上寫的活動日期，不看拍攝、上傳那一天。
  */
 export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit, today: string, rows: readonly PhotoRow[]): Poster[] {
   const hosted = g.visible(coursesOf(cat, u));
-  // 看得到的重播（還沒到那一天的不算，預告片不是重播）。
-  const replays = new Map(hosted.map((x) => [x.id, x.lessons.filter((l) => isReplay(l) && dayOf(l) <= today && g.lesson(l).see)]));
+  const replays = new Map(hosted.map((x) => [x.id, replaysOf(g, x, today)]));
   const sameDay = new Map<string, Lesson[]>();
   for (const l of [...replays.values()].flat()) sameDay.set(dayOf(l), [...(sameDay.get(dayOf(l)) ?? []), l]);
   const hand = new Map(rows.map((r) => [r.id, r.by_hand ? r.pos : null]));

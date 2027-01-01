@@ -84,6 +84,33 @@ test("最上面的封面：每一本相簿的照片和海報、主辦的課的�
   assert.ok((await ids()).includes("r6"));
 });
 
+test("指定必播：一定在中心封面裡；和不放封面互相取消；短片、相簿、超過上限不行；可以復原", async () => {
+  const w = await worldWithPages();
+  w.env.DB.raw.exec(`INSERT INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at) VALUES ('ca9', 'u1', '耶誕變裝', 'all', 0, '', '');
+    INSERT INTO photos (id, kind, target_id, use, pos, file_key, video_key, width, height, created_at) VALUES ('m1', 'center', 'u1', 'cover', 1, 'center/m1.jpg', NULL, 9, 9, '2026-05-01'), ('m2', 'center', 'u1', 'edm', 2, 'center/m2.jpg', NULL, 9, 9, '2026-05-02'), ('m3', 'center', 'u1', 'cover', 3, 'center/m3.jpg', 'clip/m3.mp4', 9, 9, '2026-05-03')`);
+  const boss = w.as("super");
+  const many = (body: object) => boss.put<{ undo: { id: string } }>("/centers/u1/photos/many", body);
+  const pins = async () => (await page(w, "super")).reel.filter((x) => x.must).map((x) => x.id).sort();
+  await boss.put("/centers/u1/reel", { from: "photo", course: false });
+  assert.equal((await many({ ids: ["m1", "m2"], must: true })).status, 200);
+  assert.deepEqual(await pins(), ["m1", "m2"], "只放照片的時候，指定的海報也要播");
+  assert.equal((await many({ ids: ["m3"], must: true })).status, 400, "短片");
+  assert.equal((await many({ ids: [], albums: ["ca9"], must: true })).status, 400, "整本相簿");
+  const off = await many({ ids: ["m1"], off: true });
+  assert.deepEqual(await pins(), ["m2"]);
+  await boss.post(`/undo/${off.body.undo.id}`);
+  assert.deepEqual(await pins(), ["m1", "m2"]);
+  await many({ ids: ["m1"], off: true });
+  await many({ ids: ["m1"], must: true });
+  const now = (await page(w, "super")).photos.find((p) => p.id === "m1")!;
+  assert.deepEqual([now.must, now.off], [true, undefined]);
+  const set = await boss.put("/admin/settings/albums", { change: { mustMax: 1 } });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  w.env.MEMORY?.notes.clear();
+  assert.equal((await many({ ids: ["m1"], must: true })).status, 400, "超過上限");
+  assert.equal((await w.as("partner").put("/centers/u1/photos/many", { ids: ["m1"], must: true })).status, 403);
+});
+
 test("相簿自己挑封面、改活動日期（很多張、整本一起）；都可以復原，照片檔案本身不動", async () => {
   const w = await worldWithPages();
   const boss = w.as("president");

@@ -33,6 +33,8 @@ export type LightboxProps = {
   actions?: (item: LightboxItem, index: number) => ReactNode;
   /** 最下面說明文字的右邊（喜歡）。 */
   foot?: (item: LightboxItem, index: number) => ReactNode;
+  /** 說明文字上面整條的大按鈕（有重播）。 */
+  band?: (item: LightboxItem, index: number) => ReactNode;
   /** 長按的功能表多放哪些；「存到手機」「縮圖檢視」本來就有，給了 key 是 save 的就用你的。 */
   menu?: (item: LightboxItem, index: number) => HoldItem[];
   /** 已經有自己的功能表（雲端檔案）：長按改成打開它。 */
@@ -55,7 +57,7 @@ const TOLD = "hg:hold-told";
 /** 兩邊的箭頭墊一塊半透明黑底，白色的圖上才看得到。 */
 const SIDE = { borderRadius: 99, backgroundColor: "rgba(0,0,0,0.4)" } as const;
 const cover = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
-function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid, menu, onHold }: LightboxProps) {
+function Viewer({ items, start = 0, onClose, actions, foot, band, onIndex, onGrid, menu, onHold }: LightboxProps) {
   const { c } = useTheme();
   const safe = useDeviceInsets();
   const [{ i, by }, setAt] = useState({ i: Math.min(start, items.length - 1), by: 0 });
@@ -140,9 +142,12 @@ function Viewer({ items, start = 0, onClose, actions, foot, onIndex, onGrid, men
         {grid ? null : actions?.(item, i)}
       </View>
       {!grid && (item.caption || foot) ? (
-        <View style={[{ position: "absolute", left: 0, right: 0, bottom: 0, paddingLeft: 16, paddingRight: 8, paddingTop: 6, paddingBottom: safe.bottom + 6, minHeight: 60, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(0,0,0,0.5)" }, show, hit]}>
-          <Text style={{ flex: 1, color: c.textOnAccent, pointerEvents: "none" } as object}>{item.caption}</Text>
-          {foot?.(item, i)}
+        <View style={[{ position: "absolute", left: 0, right: 0, bottom: 0, paddingLeft: 16, paddingRight: 8, paddingTop: 6, paddingBottom: safe.bottom + 6, gap: 4, backgroundColor: "rgba(0,0,0,0.5)" }, show, hit]}>
+          {band?.(item, i)}
+          <View style={[{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 }, through]}>
+            <Text style={{ flex: 1, color: c.textOnAccent, pointerEvents: "none" } as object}>{item.caption}</Text>
+            {foot?.(item, i)}
+          </View>
         </View>
       ) : null}
       {!grid && items.length > 1 ? (

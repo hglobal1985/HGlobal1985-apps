@@ -9,7 +9,7 @@ import { addQ, dropQ, editQ, makeQ, qsHome, qsPerson, undoQ } from "./qs-admin.t
 import { askNow, dropAsk, setOff, sweepAsks, undoDrop } from "./run.ts";
 import { makeStarts } from "./starts.ts";
 import { tables } from "./tables.ts";
-import { addTaps, showTaps, sweepTaps, tapBoard } from "./tap-board.ts";
+import { addTaps, givePrizes, sweepTaps, tapBoard } from "./tap-board.ts";
 import { tapGift } from "./taps.ts";
 import { addBank, keepAsk, keptAsks, undoAdd, voteBank } from "./tools.ts";
 
@@ -22,7 +22,6 @@ export const ask: Domain = {
     post("/ask/taps", "ready", tapGift),
     get("/tap-board", "member", tapBoard),
     post("/tap-board", "ready", addTaps),
-    put("/tap-board", "ready", showTaps),
     del("/ask/:id", "ready", dropAsk),
     put("/ask/person/:id/off", "ready", setOff),
     put("/ask/vote/:id", "ready", voteBank),
@@ -46,6 +45,7 @@ export const ask: Domain = {
     put("/cards/:id", "ready", saveCards),
   ],
   crons: [
+    { name: "ask.prizes", label: "扭蛋排行榜：上週前三名送問 AI 次數", every: "daily@00:10", run: givePrizes },
     { name: "ask.taps", label: "清掉三個月前的扭蛋排行榜", every: "daily@04:20", run: sweepTaps },
     { name: "ask.starts", label: "讀每一堂的逐字稿，出「問 AI」的題目（後台打開才做）", every: "10m", minutes: 8, run: makeStarts },
     {

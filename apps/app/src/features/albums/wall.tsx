@@ -22,7 +22,7 @@ export const PhotoViewer = lazyPart(() => import("./viewer.tsx"));
 /** 這張照片在哪一本相簿。 */
 export const albumOf = (x: AlbumShot): string => x.path.split("/").slice(0, 4).join("/");
 /** w＝縮圖用多寬顯示：放大時先墊著那一張。 */
-export const viewShot = (x: AlbumShot, w: number): ViewShot => ({ id: x.id, src: x.pic.src, title: [x.title, x.on?.replaceAll("-", "/")].filter(Boolean).join("　"), video: x.video, w, path: x.path });
+export const viewShot = (x: AlbumShot, w: number): ViewShot => ({ id: x.id, src: x.pic.src, title: [x.title, x.on?.replaceAll("-", "/")].filter(Boolean).join("　"), video: x.video, w, path: x.path, ...(x.replay ? { replay: x.replay } : {}) });
 /** 一次最多傳幾張的網址。 */
 const SHARE_MAX = 20;
 const NONE: readonly AlbumShot[] = [];
@@ -40,12 +40,10 @@ type WallProps = {
   album?: string;
   /** 一列幾張跟誰一起記（size.ts）：相簿和 EDM 各記各的；不給照形狀，直的算 EDM。 */
   size?: WallSize;
-  /** 縮圖下面那一條大按鈕（有重播）。 */
-  mark?: (x: AlbumShot) => { label: string; href: string } | undefined;
   /** 縮圖左上角「誰看得到」的記號；不給就不放。 */
   who?: (x: AlbumShot) => PhotoScope | undefined;
-  /** 放大以後「⋯」和長按多放的、下面多放的。 */
-  extra?: Pick<PhotoViewerProps, "more" | "under">;
+  /** 放大以後「⋯」和長按多放的。 */
+  extra?: Pick<PhotoViewerProps, "more">;
   /** 放大看了一張。 */
   onZoom?: () => void;
   /** 網址指到的那一張：一進來就放大。 */
@@ -56,7 +54,7 @@ type WallProps = {
   /** 選了照片以後下面那一排：平常是下載、分享、收藏；能整理的地方（中心相簿）在這裡多放、換順序。放不下的自動收進「更多」。 */
   acts?: (base: Record<"save" | "share" | "list", HoldItem>, chosen: readonly AlbumShot[], done: () => void, books: readonly WallBook[]) => HoldItem[];
 };
-export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, more, empty, also, size = ratio < 1 ? "edm" : "album", mark, who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
+export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, more, empty, also, size = ratio < 1 ? "edm" : "album", who, extra, onZoom, acts }: WallProps): { view: ReactNode; footer: ReactNode; tools: MenuItem[] } {
   const { sp } = useTheme();
   const room = useRoom("wide");
   const base = Math.max(size === "edm" ? 2 : 3, Math.floor(room / sp(CELL[size])));
@@ -100,7 +98,7 @@ export function useWall({ shots: first, books = NO_BOOKS, ratio, album, open, mo
         "book" in x ? (
           <BookThumb title={x.book.title} pic={x.book.pic} count={x.book.shots.length} w={w} ratio={ratio} who={x.book.who} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : x.book.onOpen())} />
         ) : (
-          <Thumb x={x.shot} w={w} ratio={ratio} mark={mark?.(x.shot)} who={who?.(x.shot)} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} />
+          <Thumb x={x.shot} w={w} ratio={ratio} who={who?.(x.shot)} {...hold(x.id)} onPress={() => (picked ? toggle(x.id) : (onZoom?.(), setZoom(x.id)))} />
         )
       }
     />

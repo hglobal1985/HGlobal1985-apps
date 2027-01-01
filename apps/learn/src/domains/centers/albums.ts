@@ -20,8 +20,8 @@ type Use = "cover" | "edm";
 type Row = { id: string; unit_id: string; title: string; scope: PhotoScope; use: Use; pos: number; by_id: string; created_at: string; cover_id: string | null; off_cover: number };
 const ROW = "id, unit_id, title, scope, use, pos, by_id, created_at, cover_id, off_cover";
 /** 改以前的樣子：相簿整列、照片放在哪一本、叫什麼、給誰看、排第幾、哪一天、放不放進中心封面。 */
-type Was = { albums: Row[]; gone: string[]; photos: { id: string; album_id: string | null; title: string; scope: PhotoScope; pos: number; by_hand: number; day: string | null; off_cover: number }[] };
-const WAS = "id, album_id, title, scope, pos, by_hand, day, off_cover";
+type Was = { albums: Row[]; gone: string[]; photos: { id: string; album_id: string | null; title: string; scope: PhotoScope; pos: number; by_hand: number; day: string | null; off_cover: number; must_cover: number }[] };
+const WAS = "id, album_id, title, scope, pos, by_hand, day, off_cover, must_cover";
 /** 一次最多動幾張：和手機上全選一次能選的一樣多。 */
 const AT_ONCE = 500;
 
@@ -76,7 +76,7 @@ export async function fixAlbum(c: Ctx): Promise<{ undo: UndoInfo }> {
   const undo = await save(c, u.id, "center.album.fix", b.cover ? `已換「${title}」的封面` : "已儲存", { albums: [a], photos: scope || off !== undefined ? inner : [] }, [
     st(c.db, "UPDATE center_albums SET title = ?, scope = ?, off_cover = ?, cover_id = ? WHERE id = ?", title, scope ?? a.scope, off ?? a.off_cover, cover, a.id),
     ...(scope ? [st(c.db, "UPDATE photos SET scope = ? WHERE kind = 'center' AND album_id = ?", scope, a.id)] : []),
-    ...(off !== undefined ? [st(c.db, "UPDATE photos SET off_cover = ? WHERE kind = 'center' AND album_id = ?", off, a.id)] : []),
+    ...(off !== undefined ? [st(c.db, `UPDATE photos SET off_cover = ?${off ? ", must_cover = 0" : ""} WHERE kind = 'center' AND album_id = ?`, off, a.id)] : []),
   ]);
   return { undo };
 }
@@ -123,13 +123,23 @@ export async function orderPlace(c: Ctx): Promise<{ undo: UndoInfo }> {
   const ids = b.ids.map(String).filter((id) => here.has(id));
   return { undo: await save(c, u.id, "photo.order", ids.length ? "已照你排的順序" : "已恢復成最新的在前", { photos: was }, [unorderPhotos(c, "center", u.id, use, album), ...(ids.length ? orderPhotos(c, "center", u.id, use, ids) : [])]) };
 }
+/** 可以設成必播嗎：短片不會在封面播；加上原本的不可以超過上限。 */
+async function mayMust(c: Ctx, unit: string, ids: readonly string[]): Promise<void> {
+  const [most, list] = await Promise.all([
+    c.settings("album").then((x) => x.mustMax),
+    rows<{ id: string; clip: number; must: number }>(c.db, `SELECT id, video_key IS NOT NULL AS clip, must_cover AS must FROM photos WHERE kind = 'center' AND target_id = ?1 AND (must_cover = 1 OR id IN (SELECT value FROM json_each(?2)))`, unit, JSON.stringify(ids)),
+  ]);
+  if (list.some((x) => x.clip && ids.includes(x.id))) return fail(400, "clip", "短片不會在中心封面播，請只選照片");
+  if (list.length > most) return fail(400, "too_many", `一個中心最多指定 ${most} 張必播，現在已經有 ${list.filter((x) => x.must).length} 張`);
+}
 /**
- * { ids, albums?, album?, title?, scope?, off?, on? }＝搬到哪一本（空的＝最外面）、改名、誰看得到、放不放進中心封面、活動日期（空的＝回到自動找的那一天）。只動這個中心的；相簿的照片和活動海報不互相搬。
+ * { ids, albums?, album?, title?, scope?, off?, must?, on? }＝搬到哪一本（空的＝最外面）、改名、誰看得到、放不放進中心封面、活動日期（空的＝回到自動找的那一天）。只動這個中心的；相簿的照片和活動海報不互相搬。
+ * must＝指定必播（只有照片可以；每個中心最多幾張在後台），和「不放進封面」只能選一個，選了這個就取消那個。
  * albums＝一起選的那幾本相簿：可以改名，也可以改誰看得到、放不放進封面、日期（裡面的照片一起改）；相簿裡不能再放相簿，所以不能搬。
  */
 export async function fixPhotos(c: Ctx): Promise<{ undo: UndoInfo; n: number }> {
   const u = await mustEdit(c);
-  const b = await c.body<{ ids?: unknown; albums?: unknown; album?: unknown; title?: unknown; scope?: unknown; off?: unknown; on?: unknown }>();
+  const b = await c.body<{ ids?: unknown; albums?: unknown; album?: unknown; title?: unknown; scope?: unknown; off?: unknown; must?: unknown; on?: unknown }>();
   const asked = listOf(b.albums);
   const ids = idsOf(b.ids, asked.length);
   if (asked.length && b.album !== undefined) return fail(400, "album_in_album", "相簿裡面不能再放相簿");
@@ -143,24 +153,29 @@ export async function fixPhotos(c: Ctx): Promise<{ undo: UndoInfo; n: number }> 
   if (book && name === "") return fail(400, "no_name", "請填相簿的名稱");
   if (book && name && same((await bookOf(c)).albums[u.id] ?? [], book.use, name, book.id)) return fail(409, "same_name", "已經有一本同名的相簿");
   const off = offOf(b.off);
+  const must = offOf(b.must);
+  if (must !== undefined && asked.length) return fail(400, "only_photos", "請直接選照片，不能選整本相簿");
+  if (must) await mayMust(c, u.id, was.map((x) => x.id));
   const day = b.on === undefined ? undefined : b.on ? (realDay(b.on) ?? fail(400, "bad_day", "請選正確的日期")) : null;
   type Put = [col: string, to: string | number | null];
   /** 相簿和裡面的照片都要改的；日期只有照片有。 */
   const both: Put[] = [...(scope ? [["scope", scope] as Put] : []), ...(off === undefined ? [] : [["off_cover", off] as Put])];
   const days: Put[] = day === undefined ? [] : [["day", day]];
   const text: Put[] = [...(name === undefined ? [] : [["title", name] as Put]), ...both];
-  const set: Put[] = [...(to === undefined ? [] : ([["album_id", to?.id ?? null], ["by_hand", 0]] as Put[])), ...text, ...days];
+  /** 必播和不放進封面互相取消。 */
+  const pin: Put[] = must !== undefined ? [["must_cover", must], ...(must ? [["off_cover", 0] as Put] : [])] : off ? [["must_cover", 0]] : [];
+  const set: Put[] = [...(to === undefined ? [] : ([["album_id", to?.id ?? null], ["by_hand", 0]] as Put[])), ...text, ...days, ...pin];
   if (!set.length) return fail(400, "nothing", "沒有要改的");
   const change = (table: string, how: typeof set, list: readonly { id: string }[]): Stmt[] =>
     list.length && how.length ? [st(c.db, `UPDATE ${table} SET ${how.map(([k]) => `${k} = ?`).join(", ")} WHERE id ${IN}`, ...how.map(([, v]) => v), JSON.stringify(list.map((x) => x.id)))] : [];
   const books = albums.map((a) => a.id);
   const inner = both.length || days.length ? await inAlbums(c, books) : [];
   const moved = new Set([...was, ...inner].map((p) => p.id)).size;
-  const label = day !== undefined ? (day ? `已把 ${moved} 張改成 ${day.replaceAll("-", "/")}` : `${moved} 張的日期改回自動找的`) : to !== undefined ? `已把 ${was.length} 張搬到${to ? `「${to.title}」` : "最外面"}` : "已儲存";
+  const label = day !== undefined ? (day ? `已把 ${moved} 張改成 ${day.replaceAll("-", "/")}` : `${moved} 張的日期改回自動找的`) : to !== undefined ? `已把 ${was.length} 張搬到${to ? `「${to.title}」` : "最外面"}` : must !== undefined ? (must ? `已把 ${was.length} 張設成必播` : `已取消 ${was.length} 張必播`) : "已儲存";
   const undo = await save(c, u.id, albums.length ? "center.album.fix" : "photo.fix", label, { albums, photos: [...new Map([...was, ...inner].map((p) => [p.id, p])).values()] }, [
     ...change("photos", set, was),
     ...change("center_albums", text, albums),
-    ...change("photos", [...both, ...days], inner),
+    ...change("photos", [...both, ...days, ...pin], inner),
   ]);
   return { undo, n: was.length + albums.length };
 }
@@ -200,7 +215,7 @@ const putBack = (c: Ctx, d: Was): Stmt[] => [
   // 剛開的那一本已經放了照片：照片回到最外面，不會跟著不見。
   st(c.db, `UPDATE photos SET album_id = NULL WHERE kind = 'center' AND album_id ${IN}`, JSON.stringify(d.gone)),
   ...d.albums.map((a) => st(c.db, "INSERT OR REPLACE INTO center_albums (id, unit_id, title, scope, pos, by_id, created_at, use, cover_id, off_cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", a.id, a.unit_id, a.title, a.scope, a.pos, a.by_id, a.created_at, a.use ?? "cover", a.cover_id ?? null, a.off_cover ?? 0)),
-  st(c.db, "UPDATE photos SET (album_id, title, scope, pos, by_hand, off_cover, day) = (SELECT value ->> 'album_id', value ->> 'title', value ->> 'scope', COALESCE(value ->> 'pos', photos.pos), COALESCE(value ->> 'by_hand', photos.by_hand), COALESCE(value ->> 'off_cover', photos.off_cover), CASE WHEN json_type(value, '$.day') IS NULL THEN photos.day ELSE value ->> 'day' END FROM json_each(?1) WHERE value ->> 'id' = photos.id) WHERE id IN (SELECT value ->> 'id' FROM json_each(?1))", JSON.stringify(d.photos)),
+  st(c.db, "UPDATE photos SET (album_id, title, scope, pos, by_hand, off_cover, must_cover, day) = (SELECT value ->> 'album_id', value ->> 'title', value ->> 'scope', COALESCE(value ->> 'pos', photos.pos), COALESCE(value ->> 'by_hand', photos.by_hand), COALESCE(value ->> 'off_cover', photos.off_cover), COALESCE(value ->> 'must_cover', photos.must_cover), CASE WHEN json_type(value, '$.day') IS NULL THEN photos.day ELSE value ->> 'day' END FROM json_each(?1) WHERE value ->> 'id' = photos.id) WHERE id IN (SELECT value ->> 'id' FROM json_each(?1))", JSON.stringify(d.photos)),
 ];
 export const centerAlbumUndos: Undos = {
   "centers.album": async (c, d: Was) => {

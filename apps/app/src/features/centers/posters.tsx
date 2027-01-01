@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, refresh } from "@kit/data";
 import { go } from "@kit/layers";
 import { shadow, useLayout, useTheme } from "@kit/theme";
-import { BottomSheet, Button, EmptyState, Field, flashFail, type GridItem, Icon, IconButton, lazyPart, type MenuItem, Press, SheetGrid, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { BottomSheet, EmptyState, Field, flashFail, type GridItem, Icon, IconButton, lazyPart, type MenuItem, Press, SheetGrid, Text, undoBar, type UndoInfo } from "@kit/ui";
 import { norm, wordsOf } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { albumSlug, type AlbumShot } from "@shared/walk/album.ts";
@@ -82,6 +82,7 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
         title: course?.title ?? (x.title || d.name),
         on: x.on,
         at: x.at,
+        ...(replayOf(x) ? { replay: replayOf(x)!.path } : {}),
         find: norm([course?.title ?? "", x.title ?? "", x.on ? `${x.on} ${dayText(x.on)}` : "", x.text].join(" ")),
       };
     };
@@ -109,21 +110,13 @@ export function PhotoWall({ list, books = NO_BOOKS, pool = list, d, url, group, 
       ...(d.edit || d.mine?.includes(s.id) ? [{ label: "刪除", icon: "trash-outline" as const, danger: true, why, onPress: () => remove(s.id) }] : []),
     ];
   };
-  const under = (s: ViewShot) => {
-    const to = replayOf(byId.get(s.id));
-    return to ? <Button size="small" icon="play-circle" label="看重播" onPress={() => go(to.path)} /> : null;
-  };
   const wall = useWall({
     shots: shown,
     books: shelf,
     ratio,
     album,
     size: group === "edm" ? "edm" : "album",
-    mark: (x) => {
-      const to = replayOf(byId.get(x.id));
-      return to ? { label: "有重播", href: to.path } : undefined;
-    },
-    extra: { more, under },
+    extra: { more },
     onZoom: group === "edm" ? () => did("edm_zoom") : undefined,
     acts,
     // 只有可以改的人看得到這個記號；課程的海報照課程的設定，不放。

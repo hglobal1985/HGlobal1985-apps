@@ -1,6 +1,6 @@
 /**
  * 中心的「相簿」和「EDM」分頁，同一個（杜杜龍 2026-12-31：比照 LINE 雲頻道，兩邊同一套）：一本一本的相簿和還沒放進去的照片排在同一面牆上，大小、記號、長按選取都一樣，相簿只多了寫名稱的橫幅（2027-01-01）；點一本進去看。
- * 長按照片或相簿選好幾個，下面那一排：誰看得到、搬移、新相簿、排序、改日期、換封面、剪下、分享、改名、刪除、下載、收藏，放不下的自動收進「更多」；相簿做不到的按了說原因。
+ * 長按照片或相簿選好幾個，下面那一排：誰看得到、搬移、新相簿、排序、改日期、換封面、必播、剪下、分享、改名、刪除、下載、收藏，放不下的自動收進「更多」；相簿做不到的按了說原因。
  * 打開一本以後，版面一點都不動（杜杜龍 2027-01-01：跳來跳去會暈）：返回在搜尋框左邊、相簿的名稱在上方工具列，這一本的功能在＋裡面。
  * 縮圖左上角的記號（誰看得到）、整理的那幾顆，只有可以改這個中心的人看得到。＋：只能傳的人直接選照片，能改的人打開一格一格的功能。傳的會放進現在打開的這一本。
  */
@@ -41,7 +41,7 @@ export async function put(url: string, method: "POST" | "PUT" | "DELETE", path: 
 }
 /** 選好的照片和相簿。 */
 type Chosen = { ids: string[]; albums: string[] };
-const many = (url: string, { ids, albums }: Chosen, to: { album?: string; scope?: PhotoScope; title?: string; off?: boolean; on?: string }): Promise<boolean> => put(url, "PUT", "/photos/many", { ids, ...(albums.length ? { albums } : {}), ...to });
+const many = (url: string, { ids, albums }: Chosen, to: { album?: string; scope?: PhotoScope; title?: string; off?: boolean; must?: boolean; on?: string }): Promise<boolean> => put(url, "PUT", "/photos/many", { ids, ...(albums.length ? { albums } : {}), ...to });
 const NOBODY: Chosen = { ids: [], albums: [] };
 
 type What = "level" | "move" | "name" | "new" | "sort" | "day" | "cover";
@@ -73,6 +73,8 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
     /** 只有照片做得到的。 */
     const flat = none ?? (on.albums.length ? "相簿不行，請只選照片" : undefined);
     const open = (what: What) => () => setAct({ what, on, done });
+    /** 選的每一張都已經是必播：這一顆變成取消。 */
+    const pinned = n > 0 && on.ids.every((id) => byId.get(id)?.must);
     const inBook = albums.find((a) => a.id === on.albums[0]);
     const coverWhy = now
       ? (none ?? (n > 1 ? "一次只能選一張當封面" : undefined))
@@ -88,6 +90,7 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
       { key: "sort", label: "排序", icon: "swap-vertical", why: mine.length > 1 || shelf.length > 1 ? undefined : "這裡只有一張，不用排", act: open("sort") },
       { key: "day", label: "改日期", icon: "calendar-outline", why: none, act: open("day") },
       { key: "cover", label: now ? "設封面" : "換封面", icon: "image-outline", why: coverWhy, act: now ? () => void put(url, "PUT", `/albums/${now.id}`, { cover: on.ids[0] }).then((ok) => ok && done()) : open("cover") },
+      { key: "must", label: pinned ? "取消必播" : "必播", icon: pinned ? "ph-push-pin-slash" : "ph-push-pin", why: flat ?? (on.ids.some((id) => byId.get(id)?.video) ? "短片不會在中心封面播" : undefined), act: () => void many(url, on, { must: !pinned }).then((ok) => ok && done()) },
       { key: "cut", label: "剪下", icon: "cut-outline", why: flat, act: () => (cut.set({ url, ids: on.ids }), done(), flashText(`已剪下 ${on.ids.length} 張，打開要放的相簿再按「貼到這裡」`)) },
       base.share,
       { key: "name", label: "改名", icon: "create-outline", why: none ?? (n > 1 ? "一次只能改一個名稱" : undefined), act: open("name") },
@@ -115,7 +118,7 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
     { key: "up", label: edm ? "上傳海報" : d.clip ? "上傳照片短片" : "上傳照片", sub: now ? "放進這一本" : undefined, icon: "cloud-upload-outline", stay: true, act: () => (onUpload(), onPlus(false)) },
     now ? { key: "set", label: "這本的設定", sub: "封面、名稱、誰看得到", icon: "settings-outline", act: () => setSide("menu") } : { key: "new", label: "新相簿", icon: "ph-folder-plus", act: () => setAct({ what: "new", on: NOBODY, done: () => undefined }) },
     { ...base.pick, sub: "也可以長按照片" },
-    { key: "reel", label: "中心封面", sub: "幾秒換、放什麼", icon: "ph-slideshow", act: () => setSide("reel") },
+    { key: "reel", label: "中心封面", sub: "幾秒換、放什麼、必播", icon: "ph-slideshow", act: () => setSide("reel") },
     base.bigger,
     base.smaller,
   ];
@@ -124,6 +127,7 @@ export function CenterAlbum({ d, url, use, book, onBook, plus, onPlus, onUpload 
     const home = albums.find((a) => a.id === x.album);
     return [
       ...(home && home.cover !== x.id ? [{ label: "設為封面", icon: "image-outline" as const, onPress: () => void put(url, "PUT", `/albums/${home.id}`, { cover: x.id }) }] : []),
+      ...(x.video ? [] : [{ label: x.must ? "取消必播" : "指定必播", icon: x.must ? ("ph-push-pin-slash" as const) : ("ph-push-pin" as const), onPress: () => void many(url, { ids: [x.id], albums: [] }, { must: !x.must }) }]),
       { label: x.off ? "放回封面" : "不放封面", icon: "eye-off-outline" as const, onPress: () => void many(url, { ids: [x.id], albums: [] }, { off: !x.off }) },
     ];
   };

@@ -7,9 +7,9 @@ import { cleanSearch } from "../walk/search.ts";
 import { cleanTasks } from "../walk/task.ts";
 import { setting, shape } from "./def.ts";
 
-/** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB；相簿有哪幾類、叫什麼、照什麼順序。 */
-const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25 };
-const albumNumbers = shape(ALBUM, { photoSec: [1, 15], videoSec: [5, 60], videoMb: [2, 60] });
+/** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB；每個中心最多指定幾張必播；相簿有哪幾類、叫什麼、照什麼順序。 */
+const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25, mustMax: 12 };
+const albumNumbers = shape(ALBUM, { photoSec: [1, 15], videoSec: [5, 60], videoMb: [2, 60], mustMax: [1, 60] });
 /** 中心最上面的封面：幾秒換一張就是 photoSec，其他的在 reel。每個中心可以改自己的。 */
 const REEL: Omit<ReelShow, "sec"> = { from: "both", course: true, text: true, whole: false, fill: true, move: "random" };
 export type AlbumSetting = typeof ALBUM & { groups: AlbumGroupSet[]; reel: Omit<ReelShow, "sec"> };

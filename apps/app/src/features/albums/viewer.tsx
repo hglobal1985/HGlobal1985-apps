@@ -2,7 +2,7 @@
  * 放大看照片（全站共用）：左右換張、縮圖檢視、照片資訊、存到手機、分享、喜歡、長按的功能表。短片直接播。
  * 工具列的順序照杜杜龍 2026-12-09 定案：左上角關閉，右邊縮圖檢視、資訊、下載、分享。
  */
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { api, mutate, useApi } from "@kit/data";
 import { go } from "@kit/layers";
@@ -14,12 +14,13 @@ import type { ShotInfo } from "@shared/walk/album.ts";
 import { did } from "../achieve/did.ts";
 import { player } from "../play/player/store.ts";
 import { AddSheet } from "../lists/add.tsx";
+import { ReplayBand } from "./parts.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 
 const Info = lazyPart(() => import("./info"));
 const Forward = lazyPart(() => import("../chat/forward.tsx"));
 
-export type ViewShot = { id: string; src: string; title: string; video?: string | null; /** 剛剛用多寬顯示它（先墊著，不會黑一下）。 */ w?: number; /** 這一張自己的網址（相簿裡的位置）；有給才能分享。 */ path?: string };
+export type ViewShot = { /** 有重播：下面放一條大按鈕，按了去這裡。 */ replay?: string; id: string; src: string; title: string; video?: string | null; /** 剛剛用多寬顯示它（先墊著，不會黑一下）。 */ w?: number; /** 這一張自己的網址（相簿裡的位置）；有給才能分享。 */ path?: string };
 /** 不在相簿裡的照片（人物照）沒有編號：能放大、存、分享，沒有照片資訊、收藏、喜歡。 */
 export type LooseShot = Omit<ViewShot, "id"> & { id?: string };
 const inAlbum = (s: LooseShot): s is ViewShot => !!s.id;
@@ -30,12 +31,10 @@ export type PhotoViewerProps = {
   onIndex?: (i: number) => void;
   /** 有權限的人多出來的「⋯」（改日期、刪除）。 */
   more?: (shot: ViewShot) => (MenuItem | null | false)[];
-  /** 下面「喜歡」左邊多放的東西（看重播）。 */
-  under?: (shot: ViewShot) => ReactNode;
   /** 「縮圖檢視」打開哪一本相簿；"here"＝後面那一頁就是這一本，關掉就好。沒給就在原地排成一格一格。 */
   album?: string;
 };
-export default function PhotoViewer({ shots, start, onClose, onIndex, more, under, album }: PhotoViewerProps) {
+export default function PhotoViewer({ shots, start, onClose, onIndex, more, album }: PhotoViewerProps) {
   const [at, setAt] = useState(start ?? 0);
   const [open, setOpen] = useState<Open>(null);
   const { viewer } = useSession();
@@ -68,12 +67,10 @@ export default function PhotoViewer({ shots, start, onClose, onIndex, more, unde
       actions={(_, i) => (shots[i] ? <Tools key={shots[i].id ?? shots[i].src} shot={shots[i]} more={(inAlbum(shots[i]) && more?.(shots[i])) || []} open={open} setOpen={setOpen} /> : null)}
       foot={(_, i) =>
         shots[i] ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            {inAlbum(shots[i]) ? under?.(shots[i]) : null}
-            {inAlbum(shots[i]) ? <Like key={shots[i].id} id={shots[i].id} /> : null}
-          </View>
+          inAlbum(shots[i]) ? <Like key={shots[i].id} id={shots[i].id} /> : null
         ) : null
       }
+      band={(_, i) => (shots[i]?.replay ? <ReplayBand title={shots[i].title} href={shots[i].replay} /> : null)}
     />
   );
 }
