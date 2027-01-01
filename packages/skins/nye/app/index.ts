@@ -1,4 +1,4 @@
-/** 台北 101 煙火夜：元旦跨年專用。山坡上的人一起看 101 放煙火，按鈕會奏「清晨」。版面、功能和經典校園一樣，只換長相、動畫、聲音。 */
+/** 煙火跨年：元旦跨年專用。山坡上的人一起看 101 放煙火，按鈕會奏「清晨」。版面、功能和經典校園一樣，只換長相、動畫、聲音。 */
 import { hello } from "../../../shared/src/hello.ts";
 import { musicUrl, ownMusic } from "../../../shared/src/music.ts";
 import { NYE_COLORS as X } from "../colors.ts";
@@ -14,7 +14,7 @@ import { TRIMS } from "./trims.tsx";
 
 const nye: Skin = {
   id: "nye",
-  name: "台北 101 煙火夜",
+  name: "煙火跨年",
   kind: "holiday",
   slogan: "在山坡上看 101 放煙火：點一下天空就多一朵，按鈕會奏「清晨」。",
   look: { ...SITE_LOOK, key: "nye", light: X.light, dark: X.dark, alarm: X.alarm, card: { ...SITE_LOOK.card, radius: 20 }, trim: TRIMS },

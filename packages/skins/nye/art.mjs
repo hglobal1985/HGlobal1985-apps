@@ -1,6 +1,6 @@
 /* global document */
 /**
- * 產生「台北 101 煙火夜」要用圖檔的那幾樣：桌面圖示、分享預覽圖、LINE 官方帳號的選單底圖。
+ * 產生「煙火跨年」要用圖檔的那幾樣：桌面圖示、分享預覽圖、LINE 官方帳號的選單底圖。
  *   node --no-warnings packages/skins/nye/art.mjs          存到 apps/app/public/skins/nye/
  * 圖示一定留著原本的書本幼苗，只加小裝飾：蘋果手機加到桌面以後就不會再變，過完節也要認得出來（杜杜龍 2026-12-27）。
  */

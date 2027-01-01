@@ -1,4 +1,4 @@
-/** 「台北 101 煙火夜」的小裝飾：沒有封面時的圖、頁首、聊天室的背景。App（app/trims.tsx）和伺服器先畫的（stage.ts）共用。 */
+/** 「煙火跨年」的小裝飾：沒有封面時的圖、頁首、聊天室的背景。App（app/trims.tsx）和伺服器先畫的（stage.ts）共用。 */
 import { type SceneArt, sceneArt } from "../../kit/src/theme/cover-art.ts";
 import { CARD_CITY } from "./pics.ts";
 

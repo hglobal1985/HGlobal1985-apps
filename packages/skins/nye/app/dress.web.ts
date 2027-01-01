@@ -1,4 +1,4 @@
-/** 把「台北 101 煙火夜」會動的樣式放進網頁（只放一次）。怎麼動寫在 ../moves.ts。 */
+/** 把「煙火跨年」會動的樣式放進網頁（只放一次）。怎麼動寫在 ../moves.ts。 */
 import { NYE_MOVES } from "../moves.ts";
 
 if (typeof document !== "undefined" && !document.getElementById("hg-nye")) {

@@ -46,7 +46,7 @@ test("欠的自動記帳：沒做的、版面改過還沒跟上的都會列出�
   assert.deepEqual(debtOf(XMAS, raised).map((x) => [x.id, x.why]), [["nav", "版面改過，要重新精修"]]);
   assert.deepEqual((await debts()).map((x) => x.id), SKIN_LIST.filter((x) => x.id !== "classic").map((x) => x.id));
   // 第 5 樣「接著看」2026-12-28 拿掉了，號碼留空。
-  assert.deepEqual(Object.values(SLOTS).map((x) => x.n), Array.from({ length: 31 }, (_, i) => i + 1).filter((n) => n !== 5));
+  assert.deepEqual(Object.values(SLOTS).map((x) => x.n), Array.from({ length: 32 }, (_, i) => i + 1).filter((n) => n !== 5));
 });
 test("說做好的真的有檔案", async () => {
   const at: Record<string, string> = { guide: "guide.ts", promo: "stage.ts", grid: "stage.ts", title: "stage.ts", door: "door.ts", down: "down.ts", nav: "app/nav.tsx", icon: "art.mjs", share: "art.mjs", menu: "art.mjs" };
