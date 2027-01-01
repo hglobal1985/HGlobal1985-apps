@@ -11,8 +11,8 @@ import type { Engine, Report, Start } from "./types.ts";
 const notAllowed = (e: unknown) => (e as { name?: string } | null)?.name === "NotAllowedError";
 /** 畫面和聲音差超過這麼多才校正；太勤會一頓一頓。 */
 const DRIFT = 0.35;
-/** 往後至少要先有幾秒，不夠就再下載。 */
-const NEAR_SEC = 10;
+/** 先下載附近的聲音：影片又往前走了幾秒才再跳一次。不看 buffered：Chrome 對這種檔回報的範圍不準，會一直重跳。 */
+const NEAR_SEC = 20;
 /** 蘋果的瀏覽器自己會播串流；新版安卓 Chrome 也說會，實際上剪好的一段會卡住，所以不算。 */
 const NATIVE = /iPad|iPhone|iPod/.test(navigator.userAgent) || /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
 
@@ -243,9 +243,8 @@ export function av(box: HTMLElement, out: Report): Engine {
     },
     near(sec) {
       if (want || !a.paused || a.seeking || a.readyState < 1 || a.error) return;
-      const b = a.buffered;
-      for (let i = 0; i < b.length; i++) if (b.start(i) <= sec && b.end(i) >= Math.min(sec + NEAR_SEC, a.duration - 1)) return;
       a.preload = "auto";
+      if (sec >= a.currentTime && sec - a.currentTime < NEAR_SEC) return;
       a.currentTime = sec;
     },
     stop() {
