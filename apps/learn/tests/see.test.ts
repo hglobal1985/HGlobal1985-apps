@@ -17,6 +17,7 @@ const GETS = (w.app.v3.routes as { method: string; path: string; need: string }[
 const NEVER_OK: Record<string, string> = {
   "/learning/boards/:board": "只有自己的另一款 App 從內部連得到",
   "/reels/captions/:id": "要有那一段的密碼才給；給得對、看不到的拿不到，在 speech.test.ts 考",
+  "/sound-test": "只有預覽版才有的測試頁", "/sound-test/file": "只有預覽版才有的測試頁",
   "/chat/live": "即時連線，一般的請求一律不收",
 };
 /** 給大家的東西，本來就放在共用快取。 */

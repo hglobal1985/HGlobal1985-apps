@@ -20,7 +20,7 @@ export const SHOTS: Record<string, Shot[]> = {
     ...each((_, i) => [`?path=/903/x${i}`, `?path=/903/x${i}&search=?1`, `?path=/903/x${i}&search=?3`, `?path=/course/90${i}`]), ...mark({ person: true }, each((_, i) => [`?path=/speaker9${i}`])),
   ],
   "/at": [...plain(...HIS_PATHS.map((x) => `?path=${x}`)), ...mark({ person: true }, each((_, i) => [`?path=/903/x${i}`, `?path=/course/90${i}`, `?path=/speaker9${i}`]))],
-  "/version": bare, "/skins/now": bare,
+  "/version": bare, "/skins/now": bare, "/sound-test": bare, "/sound-test/file": bare,
   // ── 會員 ──
   "/session/ways": bare, "/session/start": bare, "/session/callback": bare, "/session/list": bare,
   "/id/*": whole("/id/card/page?b=%7B%22id%22%3A%22holder%22%7D"),
