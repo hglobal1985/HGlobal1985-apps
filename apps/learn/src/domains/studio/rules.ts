@@ -1,5 +1,5 @@
 /** 誰可以改什麼、系列固定住什麼、合好之後還要順便整理的。畫面上看到的權限（StudioCan）和存檔時的檢查都從這裡來。 */
-import { type CourseFields, type Edits, HQ_GUIDANCE, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type DownloadWho, type StudioDoc, type Unit, type Viewer, UNSORTED, checkDoc, courseSpecials, isSuper, readPath } from "../../shared.ts";
+import { autoParts, hostUnder, outerOf, type CourseFields, type Edits, HQ_GUIDANCE, OWNER_FIELDS, type Problem, type RankStep, SPEAKER_FIELDS, type StudioCan, type DownloadWho, type StudioDoc, type Unit, type Viewer, UNSORTED, checkDoc, courseSpecials, isSuper, tidyArt, readPath } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail } from "../../kernel/http.ts";
 import { ranksOf, unitsList } from "../../kernel/org.ts";
@@ -29,12 +29,14 @@ export function canOf(d: Desk, id: string | null): StudioCan {
 }
 export const canOpen = (x: StudioCan): boolean => x.course || x.materials || x.mine.length > 0;
 
+/** 系列固定的是「整個系統」（安麗公司）：底下每張卡自己選是哪一個中心，不會被蓋掉（杜杜龍 2027-01-01）。 */
+export const wholeSystem = (host: { name: string } | null | undefined): string => (host && outerOf(host.name) === host.name ? host.name : "");
 /** 系列固定的主辦、指導單位：打勾「繼承」的卡不能改、一定要是什麼（其他往下帶的設定在 inherit.ts，讀的時候才換）。 */
 export function locksOf(cat: Catalog, series: string): { why: Record<string, string>; must: Partial<CourseFields> } {
   const s = cat.series.get(series);
   const why: Record<string, string> = {};
   const must: Partial<CourseFields> = {};
-  if (s?.host) {
+  if (s?.host && !wholeSystem(s.host)) {
     must.hosts = [{ unit: s.host.unit, name: s.host.name }];
     why.hosts = `系列「${s.name}」固定由${s.host.name}主辦，要改請到系列設定`;
   }
@@ -67,9 +69,16 @@ export function settle(d: Desk, cur: StudioDoc | null, next: StudioDoc): StudioD
   if (c.series && c.series !== cur?.course.series && d.cat.series.get(c.series)?.name !== UNSORTED) c.head = d.cat.series.get(c.series)?.courses.find((x) => x.status !== "archived")?.head ?? c.head;
   const unit = d.reach.all ? null : myUnit(d);
   if (!cur && unit) c.hosts = [{ unit: unit.id, name: unit.name }];
-  if (c.inherit) Object.assign(c, locksOf(d.cat, c.series).must);
+  if (c.inherit) {
+    Object.assign(c, locksOf(d.cat, c.series).must);
+    // 系列固定整個安麗公司：卡上沒有選底下的中心（剛搬進這個系列、新增的）就先寫整個系統；他自己改成別的單位由 badRefs 說明
+    const host = d.cat.series.get(c.series)?.host;
+    const whole = wholeSystem(host);
+    const moved = !cur || cur.course.series !== c.series || !cur.course.inherit || !c.hosts.length;
+    if (whole && moved && !(c.hosts.length && c.hosts.every((h) => hostUnder(h, whole)))) c.hosts = [{ unit: host!.unit, name: host!.name }];
+  }
   c.hosts = c.hosts.map((h) => ({ unit: h.unit, name: d.units.find((u) => u.id === h.unit)?.name ?? h.name }));
-  return { ...next, course: c };
+  return autoParts({ ...next, course: tidyArt(c) });
 }
 
 const no = (text: string): never => fail(403, "forbidden", text);
@@ -112,6 +121,8 @@ export function badRefs(d: Desk, cur: StudioDoc | null, next: StudioDoc): Proble
     bad(`l:${l.id}.files`, l.files.some((f) => noRank(f.look, old.get(f.id)?.look) || noRank(f.save, old.get(f.id)?.save)), "檔案選的獎銜不在會員中心的選單裡");
   }
   bad("c.hosts", c.hosts.some((h) => !was?.hosts.some((x) => x.unit === h.unit && x.name === h.name) && !d.units.some((u) => u.id === h.unit && u.active)), "主辦單位只能選會員中心有的中心");
+  const whole = c.inherit ? wholeSystem(d.cat.series.get(c.series)?.host) : "";
+  bad("c.hosts", whole && !c.hosts.every((h) => hostUnder(h, whole)), `這個系列固定由「${whole}」主辦，請選它底下的中心`);
   for (const b of Object.values(next.blocks)) {
     const old = cur?.blocks[b.id];
     bad(`b:${b.id}.brands`, b.brands.some((x) => !old?.brands.includes(x) && !d.cat.brands.has(x)), "找不到這個品牌，可能剛被刪掉，請重新選");

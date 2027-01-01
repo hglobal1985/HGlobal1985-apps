@@ -16,7 +16,8 @@ import { type Field, type FieldBook, fieldBook, type Identity, IDENTITY_LABEL, N
 import { nameWork, namesWork } from "./names.ts";
 import { cleanNumbers, type NumberEntry, publicCode, sameNumbers } from "./number.ts";
 import { mustPerson, type Person } from "./person.ts";
-import { type Book, centerOf, EMPTY, isOurs, pickCenter, pickRank, pickSystem, type Pick, placeBook, samePick, systemOf } from "./place.ts";
+import { type Book, centerOf, EMPTY, findUnit, isOurs, isUnder, pickCenter, pickRank, pickSystem, type Pick, placeBook, samePick, systemOf } from "./place.ts";
+import { AMWAY_SYSTEM, homePlace } from "./home-place.ts";
 import { askWork, closeWork, moveRank, passCenter, passRank, sameCenter } from "./review.ts";
 import { missingOf } from "./rules.ts";
 import { knownTerms, type Use, usedTerms } from "./terms.ts";
@@ -46,7 +47,10 @@ const mine = (j: Job): boolean => j.o.mode === "self" || j.o.mode === "old";
 
 export async function savePerson(c: Ctx, id: string | Person, v: Input, o: SaveOpts): Promise<Saved & { person: Person }> {
   const secret = Object.keys(v.fields ?? {}).some((k) => ["phone", "birthday", "contact_email"].includes(k));
-  const [x, b, f] = await Promise.all([typeof id === "string" ? mustPerson(c, id, { secret }) : id, placeBook(c), fieldBook(c)]);
+  const buys = v.identity === "consumer";
+  const [x, b0, f] = await Promise.all([typeof id === "string" ? mustPerson(c, id, { secret: secret || buys }) : id, placeBook(c), fieldBook(c)]);
+  // 消費者的中心是他的國家；清單上還沒有這個國家就先建好（不在這一次的批號裡，復原時中心留著）
+  const b = buys && (!x.p.setup_at || (x.p.identity !== "consumer" && !isOurs(b0, systemOf(x.p)))) ? await homePlace(c, b0, x) : b0;
   const j = await changeWork(new Work(c, o.what ?? "me.save", o.who, o.batch), x, b, f, v, o);
   if (j.codes) await codeWork(j);
   told(j);
@@ -90,7 +94,7 @@ async function identityWork(j: Job, raw: unknown): Promise<void> {
   const { w, x, b } = j;
   const next = typeof raw === "string" && Object.hasOwn(IDENTITY_LABEL, raw) ? (raw as Identity) : fail(422, "invalid_field", "請選一種身分", { field: "identity" });
   const was = x.p.identity;
-  if (next === was) return;
+  if (next === was) return x.p.setup_at || !mine(j) ? undefined : autoPlace(j, next);
   j.changed.add("identity").add("hglobal");
   // 無安麗會員沒有會員編號，個人頁網址改用系統配的
   if (next === "non_amway" || was === "non_amway") j.codes = true;
@@ -98,10 +102,28 @@ async function identityWork(j: Job, raw: unknown): Promise<void> {
   if (next !== "consumer") closeWork(w, x, "consumer", "withdrawn");
   const wait = next === "consumer" && b.consumerReview && mine(j);
   // 事業經營者：以前有人按過的中心還在，換回來就直接算；沒有的看 backWork
-  const passed = next === "business" ? x.p.unit !== null : !wait;
+  const passed = next === "business" ? x.p.unit !== null && isOurs(b, systemOf(x.p)) : !wait;
   w.set(x.p.id, "persons", { id: x.p.id }, x.p, { identity: next, passed: passed ? 1 : 0, passed_by: !passed ? null : next === "business" ? "review" : mine(j) ? "auto" : "staff" });
   if (wait) await askWork(w, b, x, "consumer", { value: null, text: null, unit: null });
   j.back = next === "business" && !passed && was !== null;
+  autoPlace(j, next);
+}
+/**
+ * 不是事業經營者的，系統和中心自動帶（杜杜龍 2027-01-01）：無安麗會員＝「無」；安麗會員消費者＝「安麗公司」加他的國家。
+ * 第一次填資料一律帶；之後自己改身分的，寰宇的中心留著（換回事業經營者還在）。換成事業經營者時，自動帶的那一份拿掉，請他自己選。
+ */
+function autoPlace(j: Job, next: Identity): void {
+  const { w, x, b } = j;
+  const was = systemOf(x.p);
+  if (next !== "business" && x.p.setup_at && isOurs(b, was)) return;
+  const amway = findUnit(b, "system", AMWAY_SYSTEM);
+  const home = next === "consumer" && amway ? (b.home ?? null) : null;
+  const to =
+    next === "non_amway" ? { system: null, system_text: NONE, unit: null, unit_text: NONE }
+    : next === "consumer" && amway ? { system: amway.id, system_text: null, unit: home, unit_text: home ? null : NONE }
+    : next === "business" && amway && was.id === amway.id ? { system: null, system_text: null, unit: null, unit_text: null }
+    : null;
+  if (to && w.set(x.p.id, "persons", { id: x.p.id }, x.p, to)) j.changed.add("education_system").add("education_center");
 }
 /** 換回事業經營者，中心填的是「無」「不知道」：以前有人按過就直接算，沒有就送總部審。 */
 async function backWork(j: Job): Promise<void> {
@@ -193,7 +215,7 @@ async function placeWork(j: Job, fields: Record<string, unknown>): Promise<void>
     w.set(x.p.id, "persons", { id: x.p.id }, x.p, { system: system.id, system_text: system.text });
     j.changed.add("education_system").add("hglobal");
   }
-  if (isOutside(b, system)) return outsideWork(j);
+  if (isOutside(b, system)) return outsideWork(j, isUnder(b, system.id, center.id) ? center.id : null);
   // 從別的系統換回寰宇、還沒選中心：原本自動填的「無」拿掉，請他選
   if (!gaveCenter) return void (wasOut && w.set(x.p.id, "persons", { id: x.p.id }, x.p, { unit_text: null }));
   if (samePick(center, EMPTY)) return fail(422, "invalid_field", "請選中心", { field: "education_center", reason: "required" });
@@ -215,13 +237,13 @@ async function placeWork(j: Job, fields: Record<string, unknown>): Promise<void>
 }
 /** 清楚寫了是別的系統（不是寰宇、也不是還沒填或不知道）。 */
 const isOutside = (b: Book, s: Pick): boolean => !!(s.id || s.text) && !isOurs(b, s) && s.text !== UNKNOWN;
-/** 別的系統：沒有寰宇的中心、不算寰宇夥伴；獎銜改由總部看。 */
-function outsideWork(j: Job): void {
+/** 別的系統：不算寰宇夥伴，獎銜改由總部看；那個系統自己有中心的可以選（不用審），沒有選就是「無」。 */
+function outsideWork(j: Job, unit: string | null): void {
   const { w, x } = j;
   closeWork(w, x, "center", "withdrawn");
   moveRank(w, x, null);
   const business = (x.p.identity ?? "business") === "business";
-  if (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { unit: null, unit_text: NONE, ...(business ? { passed: 0, passed_by: null } : {}) })) j.changed.add("education_center");
+  if (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { unit, unit_text: unit ? null : NONE, ...(business ? { passed: 0, passed_by: null } : {}) })) j.changed.add("education_center");
 }
 /** 第一次填、中心又和邀請他的人一樣：自動通過（邀請人自己要是通過審核、還在的事業經營者）。 */
 async function sameAsInviter(j: Job, center: Pick): Promise<boolean> {

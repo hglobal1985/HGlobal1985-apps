@@ -2,11 +2,11 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, Icon, IconButton, Press, SheetRow, SheetScroll, Text, useSheetDismiss } from "@kit/ui";
+import { BottomSheet, Button, Field, FoldRows, Icon, IconButton, Press, SheetRow, SheetScroll, Text, useSheetDismiss } from "@kit/ui";
 import { norm } from "@shared/text.ts";
 import { Group } from "./parts.tsx";
 
-export type ManyOption = { key: string; label: string; sub?: string };
+export type ManyOption = { key: string; label: string; sub?: string; /** 有分組的照組收合。 */ group?: string };
 type Props = { title: string; hint?: string; why?: string; picked: readonly ManyOption[]; options: readonly ManyOption[]; onChange: (list: ManyOption[]) => void; /** 清單裡沒有的可以直接打新的。 */ free?: boolean; max?: number };
 export function Many({ title, hint, why, picked, options, onChange, free, max = 30 }: Props) {
   const { c, sz, sp } = useTheme();
@@ -66,9 +66,7 @@ function Pick({ picked, options, free, max, onChange }: Pick<Props, "picked" | "
             }}
           />
         ) : null}
-        {list.map((o) => (
-          <SheetRow key={o.key} title={o.label} subtitle={o.sub} selected={has(o.key)} onPress={() => flip(o)} />
-        ))}
+        <FoldRows items={list} flat={!!word} render={(o) => <SheetRow title={o.label} subtitle={o.sub} selected={has(o.key)} onPress={() => flip(o)} />} />
       </SheetScroll>
       <Button fullWidth label={picked.length ? `選好了，共 ${picked.length} 個` : "選好了"} onPress={() => close()} />
     </View>

@@ -11,7 +11,7 @@ import { setting, shape } from "./def.ts";
 const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25 };
 const albumNumbers = shape(ALBUM, { photoSec: [1, 15], videoSec: [5, 60], videoMb: [2, 60] });
 /** 中心最上面的封面：幾秒換一張就是 photoSec，其他的在 reel。每個中心可以改自己的。 */
-const REEL: Omit<ReelShow, "sec"> = { from: "both", course: true, text: true, whole: false, move: "random" };
+const REEL: Omit<ReelShow, "sec"> = { from: "both", course: true, text: true, whole: false, fill: true, move: "random" };
 export type AlbumSetting = typeof ALBUM & { groups: AlbumGroupSet[]; reel: Omit<ReelShow, "sec"> };
 const cleanAlbum = (v: unknown): AlbumSetting => {
   const { sec: _, ...reel } = cleanReel((v as Partial<AlbumSetting> | null)?.reel);

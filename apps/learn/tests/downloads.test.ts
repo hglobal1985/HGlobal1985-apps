@@ -75,6 +75,6 @@ test("課程設定的四種身分：超級管理員改了馬上生效、可以�
   assert.equal((await boss.post(at, { kinds: { nobody: "show" } })).status, 400);
 });
 test("中心名字後面的數字代碼：會員中心直接回來的內容也拿掉，別的字不碰", () => {
-  const units = [{ name: "示範中心", full: "示範中心 288" }];
+  const units = [{ kind: "center" as const, name: "示範中心", full: "示範中心 288" }];
   assert.deepEqual(plainNames({ a: "示範中心 288", b: ["示範中心 288", "示範中心 288 號"], n: 288 }, units), { a: "示範中心", b: ["示範中心", "示範中心 288 號"], n: 288 });
 });

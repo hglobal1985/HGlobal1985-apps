@@ -23,7 +23,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
     to: (r, put, hosts) => put(r.file_key, { role: typeOfFile(r.file_key ?? "") === "sound" ? "sound" : "material", owner: hosts.get(r.course_id!) ?? "hq", name: r.name!, course: r.course_id! }),
   },
   locker_files: { sql: "SELECT file_key, thumb_key, owner_id FROM locker_files WHERE file_key IS NOT NULL OR thumb_key IS NOT NULL", to: (r, put) => [r.file_key, r.thumb_key].forEach((k) => put(k, r.owner_id === DEPOT ? { role: "material", owner: "hq", name: "課程檔案下載" } : { role: "cloud", owner: "member", member: r.owner_id! })) },
-  courses: { sql: "SELECT id, title, edm_key, cover_key FROM courses WHERE edm_key IS NOT NULL OR cover_key IS NOT NULL", to: (r, put, hosts) => [r.edm_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.id!) ?? "hq", name: r.title!, course: r.id! })) },
+  courses: { sql: "SELECT id, title, edm_key, cover_key, posters_json FROM courses WHERE edm_key IS NOT NULL OR cover_key IS NOT NULL OR posters_json <> '[]'", to: (r, put, hosts) => [r.edm_key, r.cover_key, ...parse<string[]>(r.posters_json, [])].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.id!) ?? "hq", name: r.title!, course: r.id! })) },
   lessons: { sql: "SELECT course_id, title, cover_key, still_key FROM lessons WHERE cover_key IS NOT NULL OR still_key IS NOT NULL", to: (r, put, hosts) => [r.cover_key, r.still_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.course_id!) ?? "hq", name: r.title!, course: r.course_id! })) },
   blocks: { sql: "SELECT course_id, title, cover_key, poster_key FROM blocks WHERE cover_key IS NOT NULL OR poster_key IS NOT NULL", to: (r, put, hosts) => [r.cover_key, r.poster_key].forEach((k) => put(k, { role: "pic", owner: hosts.get(r.course_id!) ?? "hq", name: r.title!, course: r.course_id! })) },
   photos: {
@@ -33,7 +33,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
   center_files: { sql: "SELECT unit_id, name, file_key FROM center_files WHERE file_key IS NOT NULL", to: (r, put) => put(r.file_key, { role: "material", owner: `u:${r.unit_id}`, name: r.name! }) },
   center_schedules: { sql: "SELECT unit_id, ym, pic_key FROM center_schedules", to: (r, put) => put(r.pic_key, { role: "pic", owner: `u:${r.unit_id}`, name: `${r.ym} 課表` }) },
   person_photos: { sql: "SELECT p.orig_key, p.cover_key, n.name FROM person_photos p JOIN people n ON n.id = p.person_id", to: (r, put) => [r.orig_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: `${r.name} 的照片` })) },
-  series: { sql: "SELECT name, edm_key, cover_key FROM series", to: (r, put) => [r.edm_key, r.cover_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.name! })) },
+  series: { sql: "SELECT name, edm_key, cover_key, posters_json FROM series", to: (r, put) => [r.edm_key, r.cover_key, ...parse<string[]>(r.posters_json, [])].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.name! })) },
   brands: { sql: "SELECT name, logo_key, bg_key FROM brands", to: (r, put) => [r.logo_key, r.bg_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.name! })) },
   list_backdrops: { sql: "SELECT name, pic_key FROM list_backdrops", to: (r, put) => put(r.pic_key, { role: "pic", owner: "hq", name: r.name! }) },
   clips: { sql: "SELECT title, file_key, cover_key FROM clips", to: (r, put) => [r.file_key, r.cover_key].forEach((k) => put(k, { role: "clip", owner: "hq", name: r.title || "開場短影音" })) },

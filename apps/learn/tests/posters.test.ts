@@ -1,0 +1,120 @@
+/** 第九批（杜杜龍 2027-01-01）：很多張海報一起輪播、有完整版自動收進「分段」、影片只放附件、扭蛋連點送次數。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type AskBoard, type CenterPage, type CoursePage, type SeriesPage, type StudioCourse, type StudioDoc, type TapGift, diff } from "../../../packages/shared/src/index.ts";
+import { usedKeys } from "../src/domains/media/store.ts";
+import { Job } from "../src/kernel/jobs.ts";
+import { talk } from "./ask-world.ts";
+import { speechWorld } from "./speech-world.ts";
+import { type Client, world } from "./world.ts";
+
+async function publish(as: Client, id: string, change: (d: StudioDoc) => void) {
+  const { doc } = (await as.get<StudioCourse>(`/studio/courses/${id}`)).body;
+  const next = structuredClone(doc);
+  change(next);
+  const r = await as.post(`/studio/courses/${id}/publish`, { edits: diff(doc, next) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.course as StudioCourse;
+}
+/** 換版本以後重新讀（測試裡直接改資料庫的時候）。 */
+const fresh = <W extends { env: { MEMORY?: { notes: Map<string, unknown> } } }>(w: W) => Object.assign(w, { renew: async () => void w.env.MEMORY!.notes.clear() });
+const key = (n: number) => `edm/c-night/poster${n}.jpg`;
+
+test("海報很多張：課程頁先放橫式封面再接每一張；沒指定直式封面就用第一張；中心的封面、EDM 也都放；還在用的不會被當成沒人要", async () => {
+  const w = fresh(await world());
+  const s = w.as("super");
+  w.one("INSERT OR REPLACE INTO art_shapes (image, shape) VALUES (?, 1.6)", key(3));
+  const one = await publish(s, "c-class", (d) => void (d.course.posters = [key(1)]));
+  assert.deepEqual([one.doc.course.edm, one.doc.course.posters], [key(1), []], "只有一張：它就是直式封面");
+  assert.equal((await w.as("partner").get<CoursePage>("/courses/c-class")).body.reel, undefined, "一張不用輪播");
+  await publish(s, "c-class", (d) => void Object.assign(d.course, { cover: "cover/c-class/wide.jpg", posters: [key(2), key(1), key(3), key(2)] }));
+  await w.renew();
+  const page = (await w.as("partner").get<CoursePage>("/courses/c-class")).body;
+  assert.deepEqual(page.reel!.shots.map((x) => x.id), ["c-c-class-cover", "c-c-class-edm", "c-c-class-pposter2", "c-c-class-pposter3"]);
+  assert.deepEqual(page.reel!.shots.map((x) => [x.pic.ratio, x.poster]), [[undefined, undefined], [0.71, true], [0.71, true], [1.6, true]]);
+  assert.equal(page.reel!.shots[2]!.path, "/album/course/c-class/c-c-class-pposter2");
+  assert.equal(page.reel!.show.fill, true);
+  // 相簿裡打得開每一張（分享、下載用的是同一張）
+  assert.equal((await w.as("partner").get(`/albums/shot/c-c-class-pposter3`)).status === 500, false);
+  const center = (await w.as("partner").get<CenterPage>("/centers/u1")).body;
+  assert.equal(center.posters.filter((x) => x.course?.id === "c-class").length, 3);
+  assert.ok(center.reel.filter((x) => x.id.startsWith("c-c-class-")).every((x) => x.poster) && center.reel.some((x) => x.id === "c-c-class-pposter2"));
+  const b = new Job({ ...w.env }, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
+  assert.deepEqual([...(await usedKeys(b, [key(2), key(3), key(9)]))].sort(), [key(2), key(3)]);
+});
+
+test("系列也可以放很多張海報，系列頁一起輪播", async () => {
+  const w = fresh(await world());
+  const s = w.as("super");
+  const was = (await s.get<{ ver: string }>("/studio/series/s-night")).body;
+  const r = await s.put("/studio/series/s-night", { ver: was.ver, change: { posters: ["series/s-night/a.jpg", "series/s-night/b.jpg"] } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await w.renew();
+  const page = (await w.as("partner").get<SeriesPage>("/series/s-night")).body;
+  assert.deepEqual(page.reel!.shots.filter((x) => x.poster).map((x) => x.id), ["s-s-night-edm", "s-s-night-pb"]);
+});
+
+test("標了完整版：還沒分區塊的自動收進「分段」，再發布一次不會多建一個；沒有完整版的不動", async () => {
+  const w = fresh(await world());
+  const s = w.as("super");
+  const loose = (d: StudioDoc) => void (d.order = ["l-n1", "l-n2", "#bk-n1", "#bk-n2", "l-n3", "l-n4"]);
+  assert.deepEqual((await publish(s, "c-night", loose)).doc.order.slice(0, 2), ["l-n1", "l-n2"], "沒有完整版：照他排的");
+  const done = (await publish(s, "c-night", (d) => void (d.lessons["l-n4"]!.fullMark = true))).doc;
+  const id = done.order[0]!.slice(1);
+  assert.equal(done.blocks[id]!.title, "分段");
+  assert.deepEqual(done.order, [`#${id}`, "l-n1", "l-n2", "#bk-n1", "#bk-n2", "l-n3", "l-n4"]);
+  const again = (await publish(s, "c-night", (d) => void (d.order = ["l-n3", ...d.order.filter((x) => x !== "l-n3")]))).doc;
+  assert.deepEqual(again.order, [`#${id}`, "l-n3", "l-n1", "l-n2", "#bk-n1", "#bk-n2", "l-n4"]);
+  assert.equal(Object.values(again.blocks).filter((b) => b.title === "分段").length, 1);
+});
+
+test("影片只放附件：不算堂數和時數、不會當成接著看的那一支；課程頁有標記；放回來就照舊", async () => {
+  const w = fresh(await world());
+  const s = w.as("super");
+  const had = (await w.as("partner").get<CoursePage>("/courses/c-night")).body;
+  await publish(s, "c-night", (d) => void (d.lessons[had.now ?? "l-n1"]!.asFile = true));
+  await w.renew();
+  const now = (await w.as("partner").get<CoursePage>("/courses/c-night")).body;
+  assert.equal(now.card.lessons, had.card.lessons - 1);
+  assert.ok(now.card.minutes < had.card.minutes);
+  assert.notEqual(now.now, had.now);
+  assert.deepEqual(now.lessons.filter((l) => l.asFile).map((l) => l.id), [had.now ?? "l-n1"]);
+  await publish(s, "c-night", (d) => void (d.lessons[had.now ?? "l-n1"]!.asFile = false));
+  await w.renew();
+  assert.equal((await w.as("partner").get<CoursePage>("/courses/c-night")).body.card.lessons, had.card.lessons);
+});
+
+test("扭蛋連點：滿 20 下送一次；同一次不能領兩回、太快的不算、每天有上限；後台關掉就不送", async () => {
+  const w = await speechWorld({ claude: () => "看不懂" });
+  await talk(w, "l-n1", 31);
+  await w.renew();
+  const p = w.as("partner2");
+  const board = async () => (await p.get<AskBoard>("/ask/person/p1")).body;
+  const first = await board();
+  assert.deepEqual([first.eggs, first.taps], [25, { per: 20, gap: 1, boom: 5, give: 1, rest: 3 }]);
+  const back = (ms: number) => w.one("UPDATE ask_taps SET at_ms = at_ms - ?", ms);
+  const start = async () => (await p.post<TapGift>("/ask/taps", { start: true })).body.run;
+  const claim = (run: string, step: number) => p.post<TapGift>("/ask/taps", { run, step });
+  let run = await start();
+  assert.equal((await claim(run, 1)).body.got, 0, "一瞬間點完二十下：不是手點的");
+  run = await start();
+  back(5000);
+  assert.deepEqual((await claim(run, 1)).body, { run, got: 1, rest: 2 });
+  assert.equal((await claim(run, 1)).status, 409, "同一次再領");
+  assert.equal((await claim(run, 3)).status, 409, "跳過一次");
+  assert.equal((await board()).left.left, first.left.left! + 1);
+  back(5000);
+  assert.equal((await claim(run, 2)).body.got, 1);
+  back(600_000);
+  assert.equal((await claim(run, 3)).body.got, 0, "隔太久就不是連續點");
+  run = await start();
+  back(5000);
+  assert.deepEqual((await claim(run, 1)).body, { run, got: 1, rest: 0 });
+  back(5000);
+  assert.equal((await claim(run, 2)).body.got, 0, "今天送滿了");
+  assert.equal((await board()).taps!.rest, 0);
+  assert.equal((await w.as("guest").post("/ask/taps", { start: true })).status, 401);
+  assert.equal((await w.as("super").put("/admin/settings/ask", { change: { tapGift: false } })).status, 200);
+  await w.renew();
+  assert.equal((await p.post("/ask/taps", { start: true })).status, 409);
+});

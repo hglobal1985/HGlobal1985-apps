@@ -1,5 +1,5 @@
 /** 編輯畫面的選單：系列、品牌、分類、中心、獎銜、上台的人。一次拿齊，打字時在畫面上直接篩。 */
-import { type CardPick, type PersonPick, type StudioOptions, downloadLabel, downloadRule, fitJobs, titlesOf, norm } from "../../shared.ts";
+import { type CardPick, type HostUnit, inOurSystem, type Unit, type PersonPick, type StudioOptions, downloadLabel, downloadRule, fitJobs, titlesOf, norm } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
 import { fail } from "../../kernel/http.ts";
@@ -16,6 +16,16 @@ const common = (list: readonly string[], max: number): string[] => {
   for (const x of list) if (x) n.set(x, (n.get(x) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).slice(0, max).map(([x]) => x);
 };
+/** 主辦單位可以選的，照系統分組；系統自己也可以選（整個系統）。 */
+function hostUnits(units: readonly Unit[]): HostUnit[] {
+  const live = units.filter((u) => u.active && u.kind !== "group");
+  const systems = live.filter((u) => u.kind === "system");
+  const ours = systems.find((s) => inOurSystem({ system: s.name }));
+  const of = (u: Unit): string => systems.find((s) => s.id === u.parent)?.name ?? ours?.name ?? "";
+  const groups = [...new Set([...(ours ? [ours] : []), ...systems])];
+  const rest = live.filter((u) => u.kind !== "system");
+  return [...groups.flatMap((s) => [{ id: s.id, name: s.name, group: s.name, whole: true as const }, ...rest.filter((u) => of(u) === s.name).map((u) => ({ id: u.id, name: u.name, group: s.name }))]), ...rest.filter((u) => !of(u)).map((u) => ({ id: u.id, name: u.name }))];
+}
 export async function options(c: Ctx): Promise<StudioOptions> {
   const [{ cat, reach, units, ranks }, tags, { who }] = await Promise.all([deskOf(c), allTags(c), c.settings("downloads")]);
   if (!reach.any && !cat.speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
@@ -24,7 +34,7 @@ export async function options(c: Ctx): Promise<StudioOptions> {
     brands: [...cat.brands.values()].map((b) => ({ id: b.id, name: b.name, cats: b.cats })),
     cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats), ...tags.list.flatMap((t) => (t.kind === "cat" ? t.name : []))], 200),
     locations: common(cat.list.map((x) => x.place), 100),
-    units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
+    units: hostUnits(units),
     ranks: ranks.map((r) => ({ code: r.code, name: r.name, level: r.level })),
     download: downloadLabel(downloadRule("", who, ranks)),
     people: await speakersOf(c, cat),

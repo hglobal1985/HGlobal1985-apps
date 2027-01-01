@@ -5,7 +5,9 @@ import { go } from "@kit/layers";
 import { Button, ErrorView, Field, flashFail, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
+import { outerOf } from "@shared/where.ts";
 import { ArtField } from "../../studio/art.tsx";
+import { hostOptions } from "../../studio/hosts.ts";
 import { useOptions } from "../../studio/parts.tsx";
 import { coursePic } from "../../studio/pics.ts";
 import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
@@ -67,27 +69,28 @@ function Look({ id, v, set, data }: Part & { id: string }) {
   const bad = useSlugWhy({ kind: "series", id, slug: v.slug, was: data.doc.slug });
   return (
     <>
-      <FormBlock title="名稱">
+      <FormBlock title="名稱" say={v.shown || v.name}>
         <Field label="系列名稱" value={v.name} onChange={(name) => set({ name })} max={60} disabled={kept} hint={kept ? "放還沒歸類的卡用的，不能改名。" : undefined} />
         <Field label="前台顯示的名稱" value={v.shown} onChange={(shown) => set({ shown })} max={60} placeholder={v.name} hint="空白＝用上面的名稱。" />
         <UrlBox line path={v.slug ? `/${v.slug}` : data.path} live={v.slug === data.doc.slug} bad={bad || undefined} />
       </FormBlock>
-      <FormBlock title="封面" hint="找課頁的大卡、系列頁最上面，還有裡面沒有自己封面的卡，都用這一張。">
+      <FormBlock title="封面" say={v.edm || v.cover ? "已經放了" : "還沒有"} hint="找課頁的大卡、系列頁最上面，還有裡面沒有自己封面的卡，都用這一張。">
         <ArtField id={id} place="series" art={v} now={coursePic(v, null)} name={v.shown || v.name} none="還沒有封面：找課頁會借用最新那一堂的封面。" onChange={(a) => set(a)} />
       </FormBlock>
-      <FormBlock title="主辦單位">
+      <FormBlock title="主辦單位" say={[v.host?.name || "不固定，每一張卡自己填", v.guidance ? `${v.guidance}指導` : ""].filter(Boolean).join("，")}>
         <Select
           label="整個系列都由誰主辦"
           value={v.host?.unit ?? null}
           placeholder={v.host?.name || "不固定，每一張卡自己填"}
-          options={units.map((u) => ({ key: u.id, label: u.name }))}
+          options={hostOptions(units)}
+          folds
           onChange={(unit) => set({ host: { unit, name: units.find((u) => u.id === unit)?.name ?? "" } })}
           onClear={() => set({ host: null })}
-          hint="選了以後，裡面打勾「繼承」的卡（新的、舊的）都改成這個單位主辦。"
+          hint={v.host && outerOf(v.host.name) === v.host.name ? `整個系列都是「${v.host.name}」；每張卡在「進階」自己選是哪一個中心。` : "選了以後，裡面打勾「繼承」的卡（新的、舊的）都改成這個單位主辦。"}
         />
         <SwitchRow label={`由${HQ}指導`} sub="打開以後，裡面打勾「繼承」的卡都加上；報名由總部審核" value={!!v.guidance} onChange={(on) => set({ guidance: on ? HQ : "" })} />
       </FormBlock>
-      <FormBlock title="短網址">
+      <FormBlock title="短網址" say={v.slug ? `/${v.slug}` : "還沒有"}>
         <Field value={v.slug} onChange={(slug) => set({ slug: slug.trim() })} max={30} placeholder="英文、數字、-，例如 U40" hint={v.slug ? "改了以後，舊的還是打得開。" : "給一個好記的名稱，分享出去的網址會變短。"} />
         <SlugBox kind="series" id={id} slug={v.slug} was={data.doc.slug} plain={data.path} when="發布" say={`裡面的卡接在後面，例如 /${v.slug}/1`} />
         <Text variant="callout" bold>
@@ -117,7 +120,7 @@ function Inside({ v, set, data, path }: Part & { path: string }) {
   };
   return (
     <>
-      <FormBlock title="系列頁的清單">
+      <FormBlock title="系列頁的清單" say={[ROW_SAYS, ORDERS].map((o, i) => o.find((x) => x.key === [v.sheetTitle, v.sheetOrder][i])?.label).filter(Boolean).join("，")}>
         <Text variant="callout" bold>
           每一列寫什麼
         </Text>

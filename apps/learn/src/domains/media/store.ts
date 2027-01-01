@@ -71,8 +71,8 @@ export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder;
 /** 這些檔案裡，現在還有人在用的（讀每一區 tables.ts 登記的 files 欄位，一欄都不會漏；聲音檔記在 media，有教材在用才算）。 */
 export async function usedKeys(b: Base, keys: readonly string[]): Promise<Set<string>> {
   const { domains } = await import("../index.ts"); // 用的時候才載入：每一區也會用到這支，先載入會繞成一圈
-  const cols = new Map<DbName, [table: string, col: string][]>();
-  for (const d of domains) for (const [t, r] of Object.entries(d.tables)) for (const c of r.files ?? []) cols.set(r.db ?? "db", [...(cols.get(r.db ?? "db") ?? []), [t, c]]);
+  const cols = new Map<DbName, [from: string, col: string][]>();
+  for (const d of domains) for (const [t, r] of Object.entries(d.tables)) for (const one of [...(r.files ?? []).map((c): [string, string] => [t, c]), ...(r.fileLists ?? []).map((c): [string, string] => [`${t} x, json_each(x.${c}) j`, "j.value"])]) cols.set(r.db ?? "db", [...(cols.get(r.db ?? "db") ?? []), one]);
   const found = await inChunks([...new Set(keys)], 90, async (part) => {
     const out: string[] = [];
     for (const [name, list] of cols) {

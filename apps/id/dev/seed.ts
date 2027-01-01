@@ -59,6 +59,15 @@ export function renameUnits(raw: DatabaseSync, to: Record<string, string>): void
   const cols: [string, string][] = [["units", "id"], ["units", "parent"], ["unit_names", "unit"], ["persons", "system"], ["persons", "unit"], ["roles", "unit"], ["requests", "unit"], ["requests", "value"]];
   for (const [from, id] of Object.entries(to)) for (const [t, col] of cols) raw.prepare(`UPDATE ${t} SET ${col} = ? WHERE ${col} = ?`).run(id, from);
 }
+/** 寰宇以外的系統：安麗公司，下面一個國家一個中心（只給本機示範看，測試用的名冊沒有）。 */
+export function seedAmway(raw: DatabaseSync): void {
+  const top = unitId("system", "安麗公司");
+  const all: [string, string, string, string][] = [[top, "system", "安麗公司", "hq"], ...["台灣", "中國", "香港", "馬來西亞", "美國", "韓國", "日本"].map((n): [string, string, string, string] => [unitId("center", n), "center", n, top])];
+  all.forEach(([id, kind, name, parent], i) => {
+    raw.prepare("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").run(id, kind, name, parent, 10 + i, AT, AT);
+    raw.prepare("INSERT OR IGNORE INTO unit_names (norm, kind, unit, name) VALUES (?, ?, ?, ?)").run(norm(name), kind, id, name);
+  });
+}
 export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): void {
   const run = (sql: string, ...v: (string | number | null)[]) => raw.prepare(sql).run(...v);
   RANKS.forEach(([code, name], i) => run("INSERT INTO ranks (code, name, level) VALUES (?, ?, ?)", code, name, i * 10));

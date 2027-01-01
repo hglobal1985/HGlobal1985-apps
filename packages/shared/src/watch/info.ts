@@ -1,5 +1,5 @@
 /** 課程頁的「活動資訊」有哪幾項、寫什麼（杜杜龍 2026-12-29）。沒有資料的不出現；指導單位不寫。收起來時的小字，App 和伺服器先畫的用同一份。 */
-import { priceText } from "../text.ts";
+import { clip, priceText } from "../text.ts";
 import { dayText } from "../time.ts";
 import { headFacts } from "../title-block.ts";
 import type { CoursePage } from "./course.ts";
@@ -38,3 +38,6 @@ export function infoSay(rows: readonly InfoRow[]): string {
 }
 /** 「上台的人」收起來時的小頭像：最多幾個、多大、疊多少。App 和伺服器先畫的用同一份。 */
 export const PEEK = { max: 4, size: 32, over: 10 } as const;
+/** 「課程介紹」收起來時的圖示和那一行小字：第一行寫了什麼。 */
+export const ABOUT_ICON = "ph-note";
+export const aboutSay = (text: string): string => clip(text.split("\n").map((x) => x.trim()).find(Boolean) ?? "", 60);

@@ -1,8 +1,9 @@
 /** 全部中心的地址、課表、照片：一起讀進記憶體（幾百列），照版本號 centers 更新；改過要 bump("centers")。 */
-import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type PhotoScope, type Pic, type Poster, type ReelShow, type Unit, centerTitle, cleanParking, cleanReel, isListed, norm, twDay } from "../../shared.ts";
+import { type CenterAlbum, type CenterCard, type MonthPic, type Parking, type PhotoScope, type Pic, type Poster, type ReelShow, type Unit, artKeys, centerTitle, cleanParking, cleanReel, isListed, norm, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { unitsList } from "../../kernel/org.ts";
+import { COURSE_ART, posterPics } from "../albums/art.ts";
 import { PHOTOS, type PhotoRow, photoOf, sortPhotos } from "../albums/photos.ts";
 import { newestFirst } from "../albums/order.ts";
 import type { CourseGate } from "../catalog/access.ts";
@@ -39,7 +40,7 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
       st(b.db, "SELECT unit_id, ym, pic_key, ver, shape, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
       st(b.db, `${PHOTOS} WHERE p.kind = 'center'`),
-      st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
+      st(b.db, `SELECT t.image, t.text FROM (${COURSE_ART}) a JOIN image_texts t ON t.image = a.image WHERE t.text <> ''`),
       st(b.db, "SELECT image, shape FROM art_shapes WHERE shape > 0"),
       st(b.db, "SELECT id, unit_id, title, scope, use, cover_id, off_cover FROM center_albums ORDER BY unit_id, pos, created_at"),
     );
@@ -74,7 +75,7 @@ export const coverPics = (book: CenterBook, unit: string): Pic[] => (book.covers
 /** 這一筆教材是哪一天的：自己的日期，沒有就用課程的。 */
 export const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
 /** 算不算「重播」：有影片、聲音，或寫了片長。 */
-export const isReplay = (l: Lesson): boolean => !!l.media || l.minutes > 0;
+export const isReplay = (l: Lesson): boolean => !l.asFile && (!!l.media || l.minutes > 0);
 
 /**
  * 中心自己傳的海報沒有綁課程：同一天、這個中心主辦的重播裡，課名、區塊名或分享人有寫在海報上，才算是這一場。
@@ -109,11 +110,11 @@ export function postersOf(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit
     return replay ? { ...p, replay } : p;
   });
   const theirs: Poster[] = hosted
-    .filter((x) => x.art.edm && isListed(x))
-    .map((x) => ({
-      id: `c-${x.id}-edm`, pic: { src: pubUrl(x.art.edm!, x.art.ver), y: x.art.viewY }, on: x.starts, text: [x.title, book.texts[x.art.edm!]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path },
+    .filter(isListed)
+    .flatMap((x) => posterPics(`c-${x.id}`, x.art).map(({ id, key, pic }) => ({
+      id, pic: key === x.art.edm ? { ...pic, y: x.art.viewY } : pic, on: x.starts, text: [x.title, book.texts[key]].filter(Boolean).join("\n"), at: x.createdAt, course: { id: x.id, title: x.title, path: x.path },
       ...(replays.get(x.id)?.length ? { replay: { path: x.path, title: x.title } } : {}),
-    }));
+    })));
   return newestFirst([...own, ...theirs], { day: (p) => p.on ?? twDay(Date.parse(p.at) || 0), at: (p) => p.at, place: (p) => (p.course ? "course" : `/${p.album ?? ""}`), hand: (p) => hand.get(p.id) ?? null });
 }
 
@@ -126,6 +127,6 @@ export const eventOn = (p: Poster): string | null => (p.course || p.dayBy === "s
 export const centersList = async (b: Base): Promise<Unit[]> => (await unitsList(b)).filter((u) => u.active && (u.kind === "center" || u.kind === "hq")).sort((a, b) => a.pos - b.pos);
 export function centerCard(book: CenterBook, cat: Catalog, g: CourseGate, u: Unit): CenterCard {
   const list = g.visible(coursesOf(cat, u));
-  const posters = (book.posters[u.id] ?? []).filter((p) => p.scope === "all").length + list.filter((x) => x.art.edm && isListed(x)).length;
+  const posters = (book.posters[u.id] ?? []).filter((p) => p.scope === "all").length + list.filter(isListed).reduce((n, x) => n + artKeys(x.art).length, 0);
   return { id: u.id, name: nameOf(book, u), path: centerPath(cat, u.id), covers: coverPics(book, u.id), n: { schedules: book.months[u.id]?.length ?? 0, posters, lessons: list.reduce((n, x) => n + x.learn.length, 0) }, hq: u.kind === "hq" };
 }

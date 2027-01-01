@@ -9,6 +9,7 @@ import { addQ, dropQ, editQ, makeQ, qsHome, qsPerson, undoQ } from "./qs-admin.t
 import { askNow, dropAsk, setOff, sweepAsks, undoDrop } from "./run.ts";
 import { makeStarts } from "./starts.ts";
 import { tables } from "./tables.ts";
+import { tapGift } from "./taps.ts";
 import { addBank, keepAsk, keptAsks, undoAdd, voteBank } from "./tools.ts";
 
 export const ask: Domain = {
@@ -17,6 +18,7 @@ export const ask: Domain = {
   routes: [
     get("/ask/:kind/:id", "guest", (c) => askBoard(c)),
     post("/ask/:kind/:id", "guest", askNow),
+    post("/ask/taps", "ready", tapGift),
     del("/ask/:id", "ready", dropAsk),
     put("/ask/person/:id/off", "ready", setOff),
     put("/ask/vote/:id", "ready", voteBank),

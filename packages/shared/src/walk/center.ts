@@ -114,6 +114,8 @@ export type ReelShow = {
   text: boolean;
   /** 橫的照片也整張放進去，不裁邊（旁邊用模糊的同一張墊著）。 */
   whole: boolean;
+  /** 直式海報並排的時候填滿整格、不留空白，可以裁掉一點邊（杜杜龍 2027-01-01）；關掉就整張放進去。 */
+  fill: boolean;
   move: keyof typeof REEL_MOVE;
 };
 export const REEL_SEC: readonly [number, number] = [1, 15];
@@ -121,16 +123,18 @@ export const REEL_SEC: readonly [number, number] = [1, 15];
 export function cleanReel(v: unknown): Partial<ReelShow> {
   const x = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof ReelShow, unknown>>;
   const sec = Number(x.sec);
-  const yes = (k: "course" | "text" | "whole") => (typeof x[k] === "boolean" ? { [k]: x[k] } : {});
+  const yes = (k: "course" | "text" | "whole" | "fill") => (typeof x[k] === "boolean" ? { [k]: x[k] } : {});
   return {
     ...(x.sec !== undefined && x.sec !== null && Number.isFinite(sec) ? { sec: Math.min(REEL_SEC[1], Math.max(REEL_SEC[0], Math.round(sec))) } : {}),
     ...(typeof x.from === "string" && x.from in REEL_FROM ? { from: x.from as ReelShow["from"] } : {}),
     ...(typeof x.move === "string" && x.move in REEL_MOVE ? { move: x.move as ReelShow["move"] } : {}),
-    ...yes("course"), ...yes("text"), ...yes("whole"),
+    ...yes("course"), ...yes("text"), ...yes("whole"), ...yes("fill"),
   };
 }
 /** 封面上的一張：tag＝左下角寫的活動名稱（相簿的名稱；沒放進相簿的用照片自己的名稱）。 */
-export type ReelShot = AlbumShot & { tag: string };
+export type ReelShot = AlbumShot & { tag: string; /** 是海報（不是照片）：並排時可以裁邊填滿。 */ poster?: true };
+/** 課程、系列的封面：好幾張海報一起輪播，規則和中心封面同一份（features/centers/reel.tsx）。 */
+export type ArtReel = { shots: ReelShot[]; show: ReelShow };
 export const CENTER_ALBUM_NAME = 30;
 export const CENTER_ALBUMS_MAX = 100;
 /** 後台「中心資料」的一列。 */

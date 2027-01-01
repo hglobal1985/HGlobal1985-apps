@@ -15,10 +15,8 @@ export function drawOne(list: readonly Item[], seen: ReadonlySet<string>, last: 
   const from = pool.length ? pool : list;
   return from[Math.min(from.length - 1, Math.floor(roll * from.length))] ?? null;
 }
-/** 畫面上永遠放幾顆：不管題庫有幾題（杜杜龍 2027-01-01）；一題都沒有才是空的。 */
-export const EGGS = 12;
-/** 每一顆什麼顏色：全部隨機，和是哪一堂課沒有關係（杜杜龍 2026-12-31）。 */
-export const ballsOf = (left: number, colors: number, roll: () => number): number[] => Array.from({ length: left ? EGGS : 0 }, () => Math.floor(roll() * colors));
+/** 畫面上的每一顆什麼顏色：全部隨機，和是哪一堂課沒有關係（杜杜龍 2026-12-31）。放幾顆由後台設（eggs），不管題庫有幾題；一題都沒有才是空的。 */
+export const ballsOf = (left: number, colors: number, roll: () => number, eggs: number): number[] => Array.from({ length: left ? eggs : 0 }, () => Math.floor(roll() * colors));
 /** 清單：全部題目一路排下來，照字找。 */
 export function findIn(list: readonly Item[], word: string): readonly Item[] {
   const plain = (x: string): string => x.replace(/\s+/g, "").toLowerCase();
@@ -28,3 +26,8 @@ export function findIn(list: readonly Item[], word: string): readonly Item[] {
 /** 一顆蛋多大（半徑）：最大是畫面寬的一成，題目多就再小一點，整堆大約佔畫面的三分之一（杜杜龍 2027-01-01：原本太大顆）；再小手指就抓不準。 */
 export const eggSize = (w: number, floor: number, n: number): number =>
   Math.max(18, Math.min(w * 0.1, 46, floor * 0.28, Math.max(26, Math.sqrt((w * Math.max(160, floor) * 0.3) / (Math.max(1, n) * Math.PI)))));
+/** 「×幾」下面那一行：快到了才寫，剩幾下送幾次。 */
+export const comboTip = (n: number, { per, give, rest }: { per: number; give: number; rest: number }): string => {
+  const left = per - (n % per);
+  return rest > 0 && n % per && left * 2 <= per ? `再 ${left} 下，送 ${give} 次` : "";
+};

@@ -97,7 +97,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const quiet = simple && !talksOf(page);
   const toTalk = () => (quiet ? allTalk() : scrollTo(`talk-of-${card.id}`, "top"));
   const can = chosen?.gate.open && chosen.media ? chosen : null;
-  const [zoom, setZoom] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
   const big = card.edm ?? card.pic;
   const slot = (
     <PlayerSlot
@@ -108,10 +108,10 @@ function Course({ page, search }: { page: Page; search: string }) {
       edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
       pic={(chosen ? chosen.pic : null) ?? card.pic}
       ratio={chosen?.pic?.ratio ?? null}
-      zoom={!chosen && big ? { label: card.edm ? "看海報" : "放大看", onPress: () => setZoom(true) } : null}
+      zoom={!chosen && big ? { label: page.reel ? `海報 ${postersOf(page).length} 張` : card.edm ? "看海報" : "放大看", onPress: setZoom } : null}
       ready={can && { lesson: can.id, seconds: can.seconds, pct: can.my?.done ? 0 : (can.my?.pct ?? 0) }}
       onPlay={() => can && play(can)}
-      more={page.lessons.some((x) => x.media) ? undefined : { list: page.photos.flatMap((x) => x.pics).slice(0, 8), sec: page.photoSec }}
+      reel={chosen ? null : page.reel}
       lock={card.gate.open ? null : <JoinMask page={page} />}
     />
   );
@@ -136,7 +136,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     <>
       <About text={page.about} />
       <People page={page} />
-      <Info page={page} onPoster={() => setZoom(true)} />
+      <Info page={page} onPoster={() => setZoom(0)} />
       <Photos list={page.photos} />
     </>
   );
@@ -145,7 +145,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const sheets = (
     <>
       {sheet ? <Sheets page={page} sheet={sheet} doc={doc} onClose={() => setSheet(null)} /> : null}
-      {zoom ? <Poster card={card} onClose={() => setZoom(false)} /> : null}
+      {zoom === null ? null : <Poster page={page} at={zoom} onClose={() => setZoom(null)} />}
     </>
   );
   if (l.split)
@@ -181,9 +181,14 @@ function Course({ page, search }: { page: Page; search: string }) {
     </Screen>
   );
 }
-/** 放大：有海報就是整張海報（可以下載、分享），沒有就放大封面。 */
-function Poster({ card, onClose }: { card: Page["card"]; onClose: () => void }) {
+/** 放大看得到的每一張：輪播裡的海報和照片；最前面那張橫式封面是從海報裁的，不用再放一次。 */
+const postersOf = (page: Page) => page.reel?.shots.filter((x) => x.path) ?? [];
+/** 放大：有海報就是整張海報（可以下載、分享，好幾張可以左右換），沒有就放大封面。at＝按了輪播的第幾張。 */
+function Poster({ page, at, onClose }: { page: Page; at: number; onClose: () => void }) {
+  const { card } = page;
   const id = `c-${card.id}-edm`;
+  const list = postersOf(page);
+  if (list.length) return <Viewer shots={list.map((x) => ({ id: x.id, src: x.pic.src, title: x.title, path: x.path }))} start={Math.max(0, list.findIndex((x) => x.id === page.reel!.shots[at]?.id))} onClose={onClose} />;
   return card.edm ? <Viewer shots={[{ id, src: card.edm.src, title: card.title, path: `/album/course/${card.id}/${id}` }]} onClose={onClose} /> : <Lightbox items={[{ url: card.pic!.src, w: 1200 }]} onClose={onClose} />;
 }
 /** 左邊那一塊：告訴裡面的元件自己只有這麼寬。 */

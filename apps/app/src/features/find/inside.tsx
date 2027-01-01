@@ -4,15 +4,17 @@ import { type HostInstance, View } from "react-native";
 import { api, useApi, useMore, withQuery } from "@kit/data";
 import { Cover, TileLine, TitleBlock } from "@kit/content";
 import { mix, radius, shadow, useTheme } from "@kit/theme";
-import { Button, EmptyState, ErrorView, lazyPart, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows } from "@kit/ui";
+import { EmptyState, ErrorView, lazyPart, List, LoadingRow, LoginPrompt, Pane, Press, SkeletonRows } from "@kit/ui";
 import { useSession } from "@kit/session";
 import { BELL } from "@shared/title-block.ts";
 import type { FindInside, MenuTile } from "@shared/walk/find.ts";
 import type { CenterPage } from "@shared/walk/center.ts";
 import type { Tile } from "@shared/walk/tile.ts";
 import { Covers } from "../centers/covers.tsx";
+import { Reel } from "../centers/reel.tsx";
 import { Schedule } from "../centers/schedule.tsx";
 import { AddButton } from "../lists/add.tsx";
+import { EditKey } from "../share/edit-key.tsx";
 import { AllButton, BackButton } from "./all-button.tsx";
 import { FollowButton } from "./follow.tsx";
 import { focusBack, focusIn, growIn, shrinkOut } from "./grow";
@@ -95,15 +97,21 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
           <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : sp(10), alignItems: wide ? "center" : "stretch" }}>
             <View ref={cover} style={{ width: w, borderRadius: person ? w : radius.lg, boxShadow: shadow.float }}>
               {/* 按封面或名稱＝按右上角那顆箭頭（杜杜龍 2026-12-29）；中心的照片會輪播，按了一樣進中心頁（杜杜龍 2026-12-30）。 */}
-              {center.data?.reel.length ? (
+              {center.data?.reel.length || d?.reel ? (
                 <View style={{ borderRadius: radius.lg, overflow: "hidden" }}>
-                  <Covers d={center.data} w={w} ratio={16 / 9} href={face?.path || undefined} />
+                  {d?.reel ? <Reel {...d.reel} lead w={w} ratio={16 / 9} label={`${title}的海報`} href={face?.path || undefined} press={`打開「${title}」`} /> : <Covers d={center.data!} w={w} ratio={16 / 9} href={face?.path || undefined} />}
                 </View>
               ) : (
                 <Press href={face?.path || undefined} disabled={!face?.path} squeeze="row" label={`打開「${title}」`} style={{ borderRadius: person ? w : radius.lg }}>
                   {person ? <StarFace name={title} pic={face?.pic ?? null} who={who} size={w} /> : <Cover pic={face?.pic ?? null} title={title} tint={face?.tint} w={w} radius={radius.lg} logo={face?.logo} eager />}
                 </Press>
               )}
+              {/* 和課程頁、系列頁的封面同一顆、同一個位置（杜杜龍 2027-01-01）。 */}
+              {d?.edit && !leaving ? (
+                <View style={{ position: "absolute", top: 2, right: 4 }}>
+                  <EditKey label={`編輯「${title}」`} href={d.edit} />
+                </View>
+              ) : null}
             </View>
             <View {...come} style={[{ flex: wide ? 1 : undefined, minWidth: 0 }, gone]}>
               <TitleBlock
@@ -114,11 +122,6 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
                 below={
                   <>
                     {who ? <Jobs list={who.jobs} room={room - 18} size={fs(16)} /> : null}
-                    {d?.edit ? (
-                      <View style={{ flexDirection: "row" }}>
-                        <Button size="small" variant="secondary" icon="create-outline" label="編輯" href={d.edit} />
-                      </View>
-                    ) : null}
                   </>
                 }
                 facts={facts}

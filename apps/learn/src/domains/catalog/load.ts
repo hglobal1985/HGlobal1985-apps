@@ -8,13 +8,13 @@ type Raw = Record<string, Record<string, string | number | null>[]>;
 /** 讀哪些表、哪些欄位（只讀目錄要用的；課程說明的長文字也在裡面，全部加起來不到 1 MB）。 */
 const READ: Record<string, string> = {
   brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, bg_color_dark, art_ver FROM brands ORDER BY pos, id",
-  series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver, rules_json FROM series ORDER BY pos, name",
+  series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, posters_json, cover_rect_json, edm_view_y, art_ver, rules_json FROM series ORDER BY pos, name",
   courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at, rowid",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
   blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
   blockBrands: "SELECT block_id, brand_id FROM block_brands ORDER BY block_id, pos",
-  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
+  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, as_file, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
   attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at, look_who, save_who FROM attachments ORDER BY lesson_id, main DESC, pos",
@@ -49,7 +49,7 @@ const orNull = (v: unknown): string | null => (v == null || v === "" ? null : St
 const numOrNull = (v: unknown): number | null => (v == null ? null : Number(v));
 const whoIs = (v: unknown): DownloadWho => (isDownloadWho(v) ? v : "");
 const yes = (v: unknown): boolean => v === 1;
-const art = (r: Raw[string][number]) => ({ edm: orNull(r.edm_key), cover: orNull(r.cover_key), rect: parse<Rect | null>(r.cover_rect_json, null), viewY: N(r.edm_view_y), ver: N(r.art_ver) });
+const art = (r: Raw[string][number]) => ({ edm: orNull(r.edm_key), cover: orNull(r.cover_key), posters: parse<string[]>(r.posters_json ?? null, []), rect: parse<Rect | null>(r.cover_rect_json, null), viewY: N(r.edm_view_y), ver: N(r.art_ver) });
 /** 網址比對不分大小寫。 */
 export const slugKey = (s: string): string => s.toLowerCase();
 
@@ -155,7 +155,7 @@ export function build(raw: Raw): Catalog {
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
       id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), counts: true, made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
-      isFull: yes(r.is_full) || yes(r.full_mark), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
+      isFull: yes(r.is_full) || yes(r.full_mark), fullMark: yes(r.full_mark), asFile: yes(r.as_file), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
@@ -177,7 +177,9 @@ export function build(raw: Raw): Catalog {
   for (const c of list) nameFulls(c.full);
   for (const c of list) {
     // 完整版和其他幾堂重複，不算堂數；整門課只有完整版的照樣算，不然永遠學不完。
-    const can = (l: Lesson): boolean => !!l.media || l.minutes > 0;
+    // 放在「附件」的影片是補充，不算堂數也不算時數（杜杜龍 2027-01-01）。
+    const can = (l: Lesson): boolean => !l.asFile && (!!l.media || l.minutes > 0);
+    for (const l of c.lessons) if (l.asFile) l.counts = false;
     const parts = c.lessons.filter(can);
     c.learn.push(...(parts.length ? parts : c.full.filter(can)));
     if (parts.length) for (const l of c.full) l.counts = false;

@@ -7,7 +7,7 @@ import { type Field, type FieldBook, fits, type Identity, IDENTITY_LABEL, NONE, 
 import { isNoName, noNameMark } from "./names.ts";
 import type { NumberEntry } from "./number.ts";
 import { type Person, titlesOf } from "./person.ts";
-import { type Book, centerOf, pickName, rankName, systemOf, unitAt } from "./place.ts";
+import { isOurs, type Book, centerOf, pickName, rankName, systemOf, unitAt } from "./place.ts";
 import { REQUIRED } from "./rules.ts";
 import { missingFor } from "./save.ts";
 import { shortRank } from "./rank-names.ts";
@@ -89,6 +89,7 @@ export function pageView(x: Person, b: Book, f: FieldBook): PageView {
 export function formView(b: Book, f: FieldBook, occupations: string[]): FormView {
   const units = (kind: string) => [...b.units.values()].filter((u) => u.kind === kind && u.active && !u.merged_into);
   const systems = units("system");
+  const outer = (u: { parent: string | null }): boolean => b.units.get(u.parent ?? "")?.kind === "system" && !isOurs(b, { id: u.parent, text: null });
   return {
     identities: (Object.keys(IDENTITY_LABEL) as Identity[]).map((value) => ({ value, label: IDENTITY_LABEL[value], required: REQUIRED[value] })),
     blocks: f.blocks,
@@ -96,8 +97,8 @@ export function formView(b: Book, f: FieldBook, occupations: string[]): FormView
       key: d.key, group: d.group, label: d.label, type: d.type, help: d.help ?? null, max: d.max ?? null, items: d.items ?? null, pool: d.pool ?? null, closed: !!d.closed, canHide: !d.fixed && !d.mine, who: d.who ?? null,
       options: d.key === "occupation" ? occupations.map((v) => ({ value: v, label: v })) : (d.options ?? null),
     })),
-    /** 系統、中心、獎銜的選單。別的系統沒有寰宇的中心，中心自動算「無」。 */
-    systems: systems.map((u) => ({ id: u.id, name: u.name, ours: u.hglobal === 1 })), centers: units("center").map((u) => ({ id: u.id, name: u.name })),
+    /** 系統、中心、獎銜的選單。centers＝寰宇的中心；別的系統自己的中心（安麗公司的各個國家）在 branches，沒有的自動算「無」。 */
+    systems: systems.map((u) => ({ id: u.id, name: u.name, ours: u.hglobal === 1 })), centers: units("center").filter((u) => !outer(u)).map((u) => ({ id: u.id, name: u.name })), branches: units("center").filter(outer).map((u) => ({ id: u.id, name: u.name, system: u.parent! })),
     ranks: [...b.ranks.values()].filter((r) => r.active).map((r) => ({ code: r.code, name: r.name, short: shortRank(r.name), level: r.level })), answers: { none: NONE, unknown: UNKNOWN }, referrals: REFERRALS.map((o) => ({ ...o, detail: REFERRAL_DETAIL[o.value] ?? null })), countries: countryOptions(), numberCountries: numberCountries(),
   };
 }

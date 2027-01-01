@@ -38,7 +38,19 @@ export async function followUnits(b: Base): Promise<number> {
     n++;
   }
   if (n) b.mem.slots.delete("units");
-  return n;
+  return n + (await sameNames(b));
+}
+/** 主辦單位、系列固定的主辦存著的名字跟著會員中心的改（改名、換到別的系統底下）：不然要一張一張重新發布才會變。 */
+async function sameNames(b: Base): Promise<number> {
+  const names = JSON.stringify((await b.roster.units()).map((u) => [u.id, u.name]));
+  const now = (col: string) => `(SELECT j.value ->> 1 FROM json_each(?1) j WHERE j.value ->> 0 = ${col})`;
+  const res = await b.db.batch([
+    b.db.prepare(`UPDATE course_hosts SET name = ${now("unit_id")} WHERE unit_id IS NOT NULL AND name <> ${now("unit_id")}`).bind(names),
+    b.db.prepare(`UPDATE series SET host_name = ${now("host_unit_id")} WHERE host_unit_id IS NOT NULL AND host_name <> ${now("host_unit_id")}`).bind(names),
+  ]);
+  const n = res.reduce((a, r) => a + (r.meta?.changes ?? 0), 0);
+  if (n) await commit(b, [bump(b.db, "catalog")]);
+  return n ? 1 : 0;
 }
 /** 主辦中心從 was 換成 now 的課：原本的號碼留著轉過去，在新的中心底下重新取號碼（以前在這裡用過的拿回來）。 */
 async function renumber(b: Base, was: string, now: string): Promise<void> {

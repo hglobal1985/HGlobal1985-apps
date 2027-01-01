@@ -107,16 +107,17 @@ function ringIcon(l: PageLesson): Pick<FaceRingProps, "icon" | "tint"> {
   const own = iconOf(l);
   return own ? { icon: own[0], tint: own[1] } : { icon: kindOf(l) === "sound" ? "headset-outline" : "play" };
 }
-export function FileList({ page, rows }: { page: CoursePage; rows: readonly PageLesson[] }) {
+/** 附件：每一個檔案一列；放在附件的影片自己也是一列，按了一樣在上面播（杜杜龍 2027-01-01）。 */
+export function FileList({ page, rows, now, onPick }: Pick<RowsProps, "page" | "rows" | "now" | "onPick">) {
   const { sp } = useTheme();
-  const files = rows.flatMap((l) => l.files.map((f) => ({ l, f })));
+  const files = rows.flatMap((l): { l: PageLesson; f: LessonFile | null }[] => [...(l.asFile && l.media ? [{ l, f: null }] : []), ...l.files.map((f) => ({ l, f }))]);
   return (
     <Card gap={0} style={{ padding: sp(6) }}>
       <List
         items={files}
-        keyOf={({ f }) => f.id}
+        keyOf={({ l, f }) => f?.id ?? l.id}
         rowHeight={76}
-        render={({ l, f }) => (
+        render={({ l, f }) => f ? (
           <MaterialRow
             title={f.name || typeLabel(f.type)}
             sub={[l.title === f.name ? "" : l.title, isMedia(f) ? "" : sizeText(f.size)].filter(Boolean).join("・")}
@@ -125,6 +126,16 @@ export function FileList({ page, rows }: { page: CoursePage; rows: readonly Page
             locked={lockOf(page, l) ?? (f.look?.title || null)}
             onPress={() => void openFile(page, l, f)}
             action={f.kind === "file" ? <SaveKey name={f.name || typeLabel(f.type)} gate={f.save} onPress={() => void saveFile(page, l, f)} /> : <Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
+          />
+        ) : (
+          <MaterialRow
+            title={l.title}
+            sub={[l.id === now ? "現在這一支" : "", noteOf(l, { date: page.dates })].filter(Boolean).join("・")}
+            kind={kindOf(l) === "sound" ? "sound" : "play"}
+            icon={fileIcon(kindOf(l) === "sound" ? "audio" : "video")}
+            locked={lockOf(page, l)}
+            onPress={() => onPick(l)}
+            action={<Menu label={`${l.title}的選項`} items={[{ label: "分享這一支", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) }]} />}
           />
         )}
       />

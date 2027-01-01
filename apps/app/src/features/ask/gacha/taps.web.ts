@@ -1,15 +1,14 @@
 /**
  * 手指點蛋的效果（杜杜龍 2027-01-01：點了要有酷炫的反應）：蛋像果凍一樣壓扁再彈開、發光，光圈往外擴、噴出同色的星星和彩色小點。
- * 連續點會越來越大、聲音越來越高，第三下開始寫「×3」，第五下整片放煙火。只管畫；蛋怎麼飛在 balls.ts。
+ * 連續點會越來越大、聲音越來越高，第三下開始寫「×3」，一直數下去；每幾下整片放一次煙火（後台設，平常五下）。沒點到蛋不算，也不會斷掉。只管畫；蛋怎麼飛在 balls.ts。
  */
 import { fade } from "@kit/theme";
 import { gacha } from "@kit/theme/tokens.ts";
 import type { Ball } from "./balls.ts";
 
 const FULL = Math.PI * 2;
-/** 隔多久以內再點一下算連續。 */
-const CHAIN = 900;
-export const COMBO = 5;
+/** 點到第幾下以後，光圈和彩色小點就不再變大、變多：再多手機會卡。 */
+const TOP = 5;
 type Bit = { x: number; y: number; vx: number; vy: number; a: number; w: number; size: number; color: string; star: boolean; at: number; life: number };
 type Ring = { x: number; y: number; r: number; to: number; color: string; at: number; life: number; line: number };
 type Jelly = { at: number; power: number };
@@ -27,15 +26,20 @@ export class Taps {
   private bits: Bit[] = [];
   private rings: Ring[] = [];
   private jelly = new Map<Ball, Jelly>();
-  private said: { x: number; y: number; n: number; at: number } | null = null;
-  private last = -CHAIN;
+  private said: { x: number; y: number; n: number; at: number; boom: boolean; tip: string } | null = null;
+  private last = -Infinity;
+  /** 現在是連續第幾下。 */
   combo = 0;
 
-  /** 點了一下；ball＝點到的那一顆，沒點到是 null。回現在是連續第幾下。 */
-  hit(x: number, y: number, ball: Ball | null, kind: number, now: number): number {
-    this.combo = ball ? (now - this.last < CHAIN ? Math.min(COMBO, this.combo + 1) : 1) : 0;
-    if (ball) this.last = now;
-    const n = this.combo;
+  /** 點了一下；ball＝點到的那一顆，沒點到是 null。回現在是連續第幾下（沒點到回 0）。how＝隔多久以內算連續（毫秒）、每幾下放煙火；tip＝「×幾」下面多寫的一行。 */
+  hit(x: number, y: number, ball: Ball | null, kind: number, now: number, how: { chain: number; boom: number; tip: (n: number) => string }): number {
+    if (ball) {
+      this.combo = now - this.last < how.chain ? this.combo + 1 : 1;
+      this.last = now;
+    }
+    const all = this.combo;
+    const n = Math.min(TOP, all);
+    const boom = all % how.boom === 0;
     const [hi, base] = gacha.caps[kind] ?? gacha.caps[0];
     const r = ball?.r ?? 24;
     const ring = (to: number, color: string, wait: number, line: number, life = 520) => this.rings.push({ x, y, r: r * 0.5, to, color, at: now + wait, life, line });
@@ -44,12 +48,12 @@ export class Taps {
     ring(r * (2.2 + n * 0.35), gacha.white, 0, 6);
     ring(r * (2.9 + n * 0.5), base, 70, 5);
     this.spray(x, y, 14 + n * 6, 260 + n * 55, [hi, base, gacha.white, gacha.glow], now);
-    if (n >= COMBO) {
+    if (boom) {
       ring(r * 9, gacha.glow, 120, 10, 800);
       for (let i = 0; i < 3; i++) this.spray(x + (i - 1) * r * 1.6, y - r, 22, 620, gacha.caps.map((c) => c[1]), now + i * 90);
     }
-    this.said = n >= 3 ? { x, y: y - r * 1.4, n, at: now } : null;
-    return n;
+    this.said = all >= 3 ? { x, y: y - r * 1.4, n: all, at: now, boom, tip: how.tip(all) } : null;
+    return all;
   }
   private spray(x: number, y: number, n: number, v: number, colors: readonly string[], at: number): void {
     for (let i = 0; i < n; i++) {
@@ -105,7 +109,7 @@ export class Taps {
     if (!s) return;
     const t = (now - s.at) / 700;
     if (t >= 1) return void (this.said = null);
-    const size = (26 + s.n * 5) * Math.min(1, 0.4 + t * 5);
+    const size = (26 + Math.min(TOP + (s.boom ? 2 : 0), s.n) * 5) * Math.min(1, 0.4 + t * 5);
     x.save();
     x.globalAlpha = Math.min(1, (1 - t) * 2);
     x.font = `900 ${size}px system-ui, sans-serif`;
@@ -113,9 +117,16 @@ export class Taps {
     x.lineJoin = "round";
     x.lineWidth = size * 0.24;
     x.strokeStyle = gacha.ink;
-    x.fillStyle = s.n >= COMBO ? gacha.tip : gacha.white;
+    x.fillStyle = s.boom ? gacha.tip : gacha.white;
     x.strokeText(`×${s.n}`, s.x, s.y - t * 46);
     x.fillText(`×${s.n}`, s.x, s.y - t * 46);
+    if (s.tip) {
+      x.font = "900 17px system-ui, sans-serif";
+      x.lineWidth = 5;
+      x.fillStyle = gacha.white;
+      x.strokeText(s.tip, s.x, s.y - t * 46 + 24);
+      x.fillText(s.tip, s.x, s.y - t * 46 + 24);
+    }
     x.restore();
   }
 }

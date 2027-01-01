@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { BottomSheet, Button, Field, lazyPart, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
+import { AutoFold, BottomSheet, Button, Field, lazyPart, SheetRow, SheetScroll, SkeletonRows, SwitchRow, Text, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
 import { FULL, groupsOf, LIMITS } from "@shared/studio.ts";
 import { norm } from "@shared/text.ts";
@@ -32,16 +32,18 @@ export function BlockForm({ id }: { id: string }) {
   const from = b.link ? linked[b.link] : undefined;
   const noPhotos = b.link ? "內容來自別張卡，照片請到那張卡放" : can ? undefined : "這張卡沒有開放（超級管理員在「外觀」打開「區塊可以放照片」）";
   return (
-    <View style={{ gap: sp(20) }}>
+    <AutoFold gap={sp(16)}>
       <Field label="區塊名稱" value={b.title} onChange={(title) => desk.block(id, { title })} max={LIMITS.title} placeholder="例如：第一天、產品示範（可以空白）" autoFocus={!b.title && !n} />
       {theme ? <SwitchRow label="出現在系列清單" sub="從系列頁可以直接點進這個區塊" value={b.inSheet} onChange={(inSheet) => desk.block(id, { inSheet })} /> : null}
-      <Many title="分類" free picked={b.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.block(id, { cats: l.map((o) => o.key) })} />
-      <Many title="品牌" picked={b.brands.map((k) => ({ key: k, label: options?.brands.find((x) => x.id === k)?.name ?? "…" }))} options={(options?.brands ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(l) => desk.block(id, { brands: l.map((o) => o.key) })} />
-      <Group title="區塊的海報和封面">
-        <ArtField id={desk.id} place="cover" art={{ edm: b.poster, cover: b.cover, rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
+      <Group title="分類和品牌" say={[...b.cats, ...b.brands.map((k) => options?.brands.find((x) => x.id === k)?.name ?? "")].filter(Boolean).join("、") || "還沒選"}>
+        <Many title="分類" free picked={b.cats.map((k) => ({ key: k, label: k }))} options={(options?.cats ?? []).map((k) => ({ key: k, label: k }))} onChange={(l) => desk.block(id, { cats: l.map((o) => o.key) })} />
+        <Many title="品牌" picked={b.brands.map((k) => ({ key: k, label: options?.brands.find((x) => x.id === k)?.name ?? "…" }))} options={(options?.brands ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(l) => desk.block(id, { brands: l.map((o) => o.key) })} />
+      </Group>
+      <Group title="區塊的海報和封面" say={b.cover || b.poster ? "已經放了" : "還沒有放"}>
+        <ArtField id={desk.id} place="cover" single art={{ edm: b.poster, cover: b.cover, posters: [], rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
       </Group>
       <SheetRow icon="ph-images-bold" title="活動照片和短片" subtitle={noPhotos ? undefined : "放了就會出現在課程頁，不用等發布"} chevron disabled={!!noPhotos} why={noPhotos} onPress={() => setPhotos(true)} />
-      <Group title="內容來自別張卡" hint={bad}>
+      <Group title="內容來自別張卡" hint={bad} bad={!!bad}>
         {b.link ? (
           <>
             <SheetRow icon="ph-link-bold" title={from ? `《${from.course.title}》的「${from.title || "沒有名稱的區塊"}」` : "已經選好，發布後會帶出內容"} subtitle={from ? `${from.lessons.length} 筆；那邊改了，這裡會跟著變` : undefined} chevron onPress={() => setPick(true)} />
@@ -52,19 +54,21 @@ export function BlockForm({ id }: { id: string }) {
         )}
       </Group>
       {usedBy[id]?.length ? <Hint>{usedBy[id].map((x) => `《${x.title}》`).join("、")}連著這個區塊：這裡改了，那邊也會變。</Hint> : null}
-      <View>
-        {b.link ? null : <SheetRow icon="ph-swap-bold" title="移動教材到這裡" subtitle="從這張卡的其他區塊挑" onPress={() => desk.gather.set(id)} />}
-        <SheetRow icon="ph-arrow-up-bold" title="整個區塊往上移" onPress={() => stepBlock(desk, id, -1)} />
-        <SheetRow icon="ph-arrow-down-bold" title="整個區塊往下移" onPress={() => stepBlock(desk, id, 1)} />
-        <SheetRow icon="ph-trash-bold" title="刪除區塊" danger onPress={() => (n ? desk.dropping.set(id) : removeBlock(desk, id, null))} />
-      </View>
+      <Group title="移動和刪除">
+        <View>
+          {b.link ? null : <SheetRow icon="ph-swap-bold" title="移動教材到這裡" subtitle="從這張卡的其他區塊挑" onPress={() => desk.gather.set(id)} />}
+          <SheetRow icon="ph-arrow-up-bold" title="整個區塊往上移" onPress={() => stepBlock(desk, id, -1)} />
+          <SheetRow icon="ph-arrow-down-bold" title="整個區塊往下移" onPress={() => stepBlock(desk, id, 1)} />
+          <SheetRow icon="ph-trash-bold" title="刪除區塊" danger onPress={() => (n ? desk.dropping.set(id) : removeBlock(desk, id, null))} />
+        </View>
+      </Group>
       {photos ? <BlockPhotos id={id} title={b.title} onClose={() => setPhotos(false)} /> : null}
       {pick ? (
         <BottomSheet title="連到哪一個區塊" tall scroll={false} onClose={() => setPick(false)}>
           <CardBlocks path="/studio/cards?for=link" skip={desk.id} linkable onPick={(_, block) => desk.block(id, { link: block })} />
         </BottomSheet>
       ) : null}
-    </View>
+    </AutoFold>
   );
 }
 

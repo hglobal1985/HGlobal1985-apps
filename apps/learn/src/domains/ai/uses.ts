@@ -12,15 +12,16 @@ import { ranksOf } from "../../kernel/org.ts";
 export type User = { card: Card | Viewer | null; guest?: string | null };
 export const keyOf = (u: User): string => u.card?.id ?? `guest:${u.guest ?? ""}`;
 
-/** 好問題獎勵送的次數，兩種「問 AI」共用；當天的用完才用。 */
+/** 另外送的次數（好問題獎勵、扭蛋連點），兩種「問 AI」共用；當天的用完才用。 */
 const hasGift = (use: AiUse): boolean => use === "askPerson" || use === "askCourse";
-export const giveGift = (b: Base, member: string): Promise<unknown> => run(b.db, "INSERT INTO ai_gifts (member_id, n) VALUES (?, 1) ON CONFLICT(member_id) DO UPDATE SET n = n + 1", member);
+export const giveGift = (b: Base, member: string, n = 1): Promise<unknown> => run(b.db, "INSERT INTO ai_gifts (member_id, n) VALUES (?1, ?2) ON CONFLICT(member_id) DO UPDATE SET n = n + ?2", member, n);
 
 /** 今天是哪一天的次數：照後台設定幾點恢復（杜杜龍 2026-12-28：早上六點）。 */
 export const countDay = async (b: Base, ms = b.ms): Promise<string> => aiDay(ms, (await b.settings("ask")).hour);
 export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<AiLeft[]> {
   const today = await countDay(b);
-  const gifts = !!u.card && uses.some(hasGift) && (await b.settings("ask")).gift;
+  const ask = await b.settings("ask");
+  const gifts = !!u.card && uses.some(hasGift) && (ask.gift || ask.tapGift);
   const [gift, rules, steps, used, extra] = await Promise.all([
     gifts ? row<{ n: number }>(b.db, "SELECT n FROM ai_gifts WHERE member_id = ?", keyOf(u)) : null,
     b.settings("aiUses"),

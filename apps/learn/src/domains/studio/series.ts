@@ -1,5 +1,5 @@
 /** 系列：名稱、封面、清單長相、短網址、固定的主辦和指導單位。只有超級管理員能改；改了整個系列馬上跟著變。 */
-import { cleanRules, FIRST_RULES, RULE_FIELDS, type SeriesCard, type SeriesDoc, type SeriesEdit, type SeriesRow, type SeriesRules, clip, norm } from "../../shared.ts";
+import { artKeys, cleanRules, FIRST_RULES, RULE_FIELDS, type SeriesCard, type SeriesDoc, type SeriesEdit, type SeriesRow, type SeriesRules, clip, norm, tidyArt, UNIT_SEP } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
@@ -10,11 +10,12 @@ import { bump } from "../../kernel/versions.ts";
 import { coverOf, seriesPath } from "../catalog/cards.ts";
 import { rowNames, seriesOrder } from "../find/series.ts";
 import type { Catalog, Series } from "../catalog/types.ts";
+import { readLater } from "../albums/texts.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { commit, insertAll, updateAll } from "./bulk.ts";
 import { cleanCourse } from "./clean.ts";
 import { publish, PUBLISH_MAX } from "./publish.ts";
-import { HQ_GUIDANCE, UNSORTED, unsortedOf } from "./rules.ts";
+import { HQ_GUIDANCE, UNSORTED, unsortedOf, wholeSystem } from "./rules.ts";
 import { setSlug } from "./slugs.ts";
 import { type Template, fromTemplate } from "./template.ts";
 import { fillScope, renameAll } from "./urls.ts";
@@ -28,7 +29,7 @@ const find = async (c: Ctx, id: string): Promise<{ cat: Catalog; s: Series; r: R
 const S = (v: unknown): string => (v == null ? "" : String(v));
 const docOf = (s: Series, r: Row): SeriesDoc => ({
   name: s.name, shown: S(r.shown_name), listType: s.listType as "mixed", sheetTitle: s.sheetTitle as "date", sheetOrder: s.sheetOrder as "desc", sheetStrip: s.sheetStrip, urlMode: s.urlMode as "number", showInAll: s.showInAll, guidance: s.guidanceUnit,
-  host: s.host, edm: s.art.edm, cover: s.art.cover, rect: s.art.rect, viewY: s.art.viewY, slug: s.slug ?? "", rules: s.rules,
+  host: s.host, edm: s.art.edm, cover: s.art.cover, posters: s.art.posters, rect: s.art.rect, viewY: s.art.viewY, slug: s.slug ?? "", rules: s.rules,
 });
 const headOf = (s: Series) => s.courses.find((x) => x.status !== "archived")?.head ?? "courses";
 export async function seriesList(c: Ctx): Promise<{ items: SeriesRow[] }> {
@@ -55,12 +56,12 @@ const readRules = (v: unknown): SeriesRules => {
 async function clean(c: Ctx, id: string | null, now: SeriesDoc, v: Partial<Record<keyof SeriesDoc, unknown>>): Promise<SeriesDoc> {
   const has = (k: keyof SeriesDoc) => v[k] !== undefined;
   const text = (k: "name" | "shown" | "sheetStrip", max: number) => (has(k) ? clip(String(v[k] ?? "").replace(/\s+/g, " ").trim(), max) : now[k]);
-  const art = cleanCourse({ edm: v.edm, cover: v.cover, rect: v.rect, viewY: v.viewY });
+  const art = cleanCourse({ edm: v.edm, cover: v.cover, posters: v.posters, rect: v.rect, viewY: v.viewY });
   const next: SeriesDoc = {
     ...now, name: text("name", 60), shown: text("shown", 60), sheetStrip: text("sheetStrip", 100),
     listType: oneOf(v.listType, ["mixed", "shorts", "theme"], now.listType), sheetTitle: oneOf(v.sheetTitle, ["date", "number", "year", "month", "name"], now.sheetTitle), sheetOrder: oneOf(v.sheetOrder, ["desc", "asc", "manual"], now.sheetOrder), urlMode: oneOf(v.urlMode, ["number", "year", "month", "day"], now.urlMode),
     showInAll: typeof v.showInAll === "boolean" ? v.showInAll : now.showInAll, guidance: has("guidance") ? (v.guidance === HQ_GUIDANCE ? HQ_GUIDANCE : "") : now.guidance,
-    edm: has("edm") ? art.edm : now.edm, cover: has("cover") ? art.cover : now.cover, rect: has("rect") ? art.rect : now.rect, viewY: has("viewY") ? art.viewY : now.viewY, slug: has("slug") ? String(v.slug ?? "").trim().toLowerCase() : now.slug, rules: has("rules") ? readRules(v.rules) : now.rules,
+    edm: has("edm") ? art.edm : now.edm, cover: has("cover") ? art.cover : now.cover, posters: has("posters") ? art.posters : now.posters, rect: has("rect") ? art.rect : now.rect, viewY: has("viewY") ? art.viewY : now.viewY, slug: has("slug") ? String(v.slug ?? "").trim().toLowerCase() : now.slug, rules: has("rules") ? readRules(v.rules) : now.rules,
   };
   if (has("host")) {
     const want = (v.host ?? null) as { unit?: string } | null;
@@ -71,13 +72,15 @@ async function clean(c: Ctx, id: string | null, now: SeriesDoc, v: Partial<Recor
   const cat = await c.catalog();
   if ([...cat.series.values()].some((s) => s.id !== id && norm(s.name) === norm(next.name))) return fail(409, "same_name", `已經有「${next.name}」這個系列了`);
   if (now.name === UNSORTED && next.name !== UNSORTED) return fail(400, "kept", "「未分類」是放還沒歸類的卡用的，不能改名");
-  return next;
+  return tidyArt(next);
 }
+/** 這個系列用到的圖：直式封面、其他海報、橫式封面。 */
+const artFiles = (d: Pick<SeriesDoc, "edm" | "cover" | "posters">): string[] => [...artKeys(d), ...(d.cover ? [d.cover] : [])];
 const columns = (d: SeriesDoc) => ({
   name: d.name, shown_name: d.shown, list_type: d.listType, sheet_title: d.sheetTitle, sheet_order: d.sheetOrder, sheet_strip: d.sheetStrip, url_mode: d.urlMode, show_in_all: d.showInAll ? 1 : 0, guidance_unit: d.guidance, host_name: d.host?.name ?? "", host_unit_id: d.host?.unit ?? null,
-  edm_key: d.edm, cover_key: d.cover, cover_rect_json: d.rect && JSON.stringify(d.rect), edm_view_y: d.viewY, rules_json: JSON.stringify(d.rules),
+  edm_key: d.edm, cover_key: d.cover, posters_json: JSON.stringify(d.posters), cover_rect_json: d.rect && JSON.stringify(d.rect), edm_view_y: d.viewY, rules_json: JSON.stringify(d.rules),
 });
-const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "每一筆的小標籤", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置", slug: "短網址", rules: "底下的卡繼承的設定" };
+const WORDS: Record<keyof SeriesDoc, string> = { name: "名稱", shown: "顯示名稱", listType: "每一筆的小標籤", sheetTitle: "清單每列寫什麼", sheetOrder: "清單排序", sheetStrip: "標題要去掉的字", urlMode: "網址編號方式", showInAll: "顯示在所有系列", guidance: "指導單位", host: "主辦單位", edm: "直式封面", cover: "橫式封面", posters: "海報", rect: "封面位置", viewY: "封面位置", slug: "短網址", rules: "底下的卡繼承的設定" };
 
 export async function saveSeries(c: Ctx, id: string, b: { ver?: unknown; change?: Partial<Record<keyof SeriesDoc, unknown>> }, by = "已儲存"): Promise<{ series: SeriesEdit; undo: UndoInfo | null }> {
   const { cat, s, r } = await find(c, id);
@@ -98,18 +101,20 @@ export async function saveSeries(c: Ctx, id: string, b: { ver?: unknown; change?
   const cols = columns(next);
   const had = columns(now) as Record<string, unknown>;
   const set = Object.entries(cols).filter(([k, v]) => had[k] !== v);
+  const was = new Set(artFiles(now));
   const list: (Stmt | null)[] = [
     st(c.db, `UPDATE series SET ${[...set.map(([k]) => `${k} = ?`), "updated_at = ?"].join(", ")} WHERE id = ?`, ...set.map(([, v]) => v as string), c.now, id),
     ...(changed.includes("host") && next.host ? hostAll(c, id, next.host) : []),
     ...(changed.includes("guidance") && next.guidance ? [st(c.db, "UPDATE courses SET guidance_unit = ? WHERE series_id = ? AND inherit = 1", next.guidance, id)] : []),
     ...(changed.includes("slug") ? setSlug(c, cat, "series", id, next.slug) : []),
-    keepFiles(c, [next.edm, next.cover].filter((k): k is string => !!k && k !== now.edm && k !== now.cover)),
+    keepFiles(c, artFiles(next).filter((k) => !was.has(k))),
+    ...artKeys(next).filter((k) => !was.has(k)).map((k) => readLater(c, k, "poster")),
     audit(c, "series.settings", "series", id, `「${next.name}」改了${[...new Set(changed.map((k) => WORDS[k]))].join("、")}`),
     back.stmt,
     bump(c.db, "catalog"),
   ];
   await commit(c, list);
-  c.after(() => dropFiles(c, [now.edm, now.cover].filter((k): k is string => !!k && k !== next.edm && k !== next.cover), "replaced", c.me.id), "收舊圖");
+  c.after(() => dropFiles(c, artFiles(now).filter((k) => !artFiles(next).includes(k)), "replaced", c.me.id), "收舊圖");
   await tidyUrls(c, id, { slug: changed.includes("slug") && !now.slug, mode: changed.includes("urlMode") ? next.urlMode : null, center: changed.includes("host") ? (next.host?.unit ?? null) : null });
   return { series: await seriesOne(c, id), undo: back.undo };
 }
@@ -117,12 +122,18 @@ export async function saveSeries(c: Ctx, id: string, b: { ver?: unknown; change?
 const centerNames = (c: Ctx, moved: 0 | 1, where: string, ...v: (string | null)[]): Stmt =>
   st(c.db, `UPDATE course_slugs SET moved = ${moved} WHERE (scope_id, name) IN (SELECT h.unit_id, k.url_name FROM courses k JOIN course_hosts h ON h.course_id = k.id AND h.pos = 0 WHERE k.url_name IS NOT NULL AND ${where})`, ...v);
 /** 系列設了主辦：新舊的卡一律跟著換。網址跟著中心走：原本中心的號碼留著轉過去，新中心的號碼存好後再補（tidyUrls）。 */
-const hostAll = (c: Ctx, id: string, h: { unit: string | null; name: string }): Stmt[] => [
-  centerNames(c, 1, "k.series_id = ? AND k.inherit = 1 AND h.unit_id IS NOT ?", id, h.unit),
-  st(c.db, "UPDATE courses SET url_name = NULL WHERE series_id = ? AND inherit = 1 AND EXISTS (SELECT 1 FROM course_hosts h WHERE h.course_id = courses.id AND h.pos = 0 AND h.unit_id IS NOT ?)", id, h.unit),
-  st(c.db, "DELETE FROM course_hosts WHERE course_id IN (SELECT id FROM courses WHERE series_id = ? AND inherit = 1)", id),
-  st(c.db, "INSERT INTO course_hosts (course_id, pos, unit_id, name) SELECT id, 0, ?, ? FROM courses WHERE series_id = ? AND inherit = 1", h.unit, h.name, id),
-];
+const hostAll = (c: Ctx, id: string, h: { unit: string | null; name: string }): Stmt[] => {
+  // 系列設成整個系統（安麗公司）時，已經選了它底下中心的卡不動。
+  const whole = wholeSystem(h);
+  const mine = `SELECT k.id FROM courses k WHERE k.series_id = ?1 AND k.inherit = 1${whole ? " AND NOT EXISTS (SELECT 1 FROM course_hosts w WHERE w.course_id = k.id AND w.pos = 0 AND substr(w.name, 1, length(?2)) = ?2)" : " AND ?2 IS NOT NULL"}`;
+  const head = whole ? whole + UNIT_SEP : "";
+  return [
+    st(c.db, `UPDATE course_slugs SET moved = 1 WHERE (scope_id, name) IN (SELECT h.unit_id, k.url_name FROM courses k JOIN course_hosts h ON h.course_id = k.id AND h.pos = 0 WHERE k.url_name IS NOT NULL AND k.id IN (${mine}) AND h.unit_id IS NOT ?3)`, id, head, h.unit),
+    st(c.db, `UPDATE courses SET url_name = NULL WHERE id IN (${mine}) AND EXISTS (SELECT 1 FROM course_hosts h WHERE h.course_id = courses.id AND h.pos = 0 AND h.unit_id IS NOT ?3)`, id, head, h.unit),
+    st(c.db, `INSERT OR REPLACE INTO course_hosts (course_id, pos, unit_id, name) SELECT x.id, 0, ?3, ?4 FROM (${mine}) x`, id, head, h.unit, h.name),
+    st(c.db, `DELETE FROM course_hosts WHERE pos > 0 AND course_id IN (${mine})`, id, head),
+  ];
+};
 /** 系列第一次有短網址、換了主辦中心：底下的卡補上名稱；換編號方式：重排（舊網址照樣能開）。 */
 async function tidyUrls(c: Ctx, id: string, x: { slug: boolean; mode: string | null; center: string | null }): Promise<void> {
   if (!x.slug && !x.mode && !x.center) return;
@@ -131,7 +142,7 @@ async function tidyUrls(c: Ctx, id: string, x: { slug: boolean; mode: string | n
   if (!list.length) return;
   await commit(c, [...list, bump(c.db, "catalog")]);
 }
-const blank: SeriesDoc = { name: "", shown: "", listType: "mixed", sheetTitle: "date", sheetOrder: "desc", sheetStrip: "", urlMode: "number", showInAll: true, guidance: "", host: null, edm: null, cover: null, rect: null, viewY: 0, slug: "", rules: FIRST_RULES };
+const blank: SeriesDoc = { name: "", shown: "", listType: "mixed", sheetTitle: "date", sheetOrder: "desc", sheetStrip: "", urlMode: "number", showInAll: true, guidance: "", host: null, edm: null, cover: null, posters: [], rect: null, viewY: 0, slug: "", rules: FIRST_RULES };
 /** 建一個新系列要寫的（排在最後面）。 */
 export const newSeriesStmts = (c: Ctx, id: string, d: SeriesDoc): Stmt[] => {
   const cols = Object.entries({ id, ...columns(d), created_at: c.now, updated_at: c.now });

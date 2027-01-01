@@ -3,8 +3,8 @@ import { type Tables, drop, move, stay } from "../../kernel/tables.ts";
 
 export const tables: Tables = {
   brands: { what: "品牌", files: ["logo_key", "bg_key"], backup: true },
-  series: { what: "系列", units: { host_unit_id: "" }, files: ["edm_key", "cover_key"], backup: true },
-  courses: { what: "課程和教材清單", members: { by_id: move("stay"), edited_by: stay() }, files: ["edm_key", "cover_key"], backup: true },
+  series: { what: "系列", units: { host_unit_id: "" }, files: ["edm_key", "cover_key"], fileLists: ["posters_json"], backup: true },
+  courses: { what: "課程和教材清單", members: { by_id: move("stay"), edited_by: stay() }, files: ["edm_key", "cover_key"], fileLists: ["posters_json"], backup: true },
   course_hosts: { what: "主辦單位", units: { unit_id: "" }, backup: true },
   course_brands: { what: "課程的品牌", backup: true },
   blocks: { what: "課程裡的區塊", files: ["cover_key", "poster_key"], backup: true },

@@ -3,7 +3,7 @@
  * 前台送「改了什麼」，這裡重新讀一次最新的樣子再合進去；別人同時改了別的地方就一起留著，改到同一項才回 409 請他選。
  * 復原、恢復舊版本、從別張卡搬教材過來，走的都是同一條路。
  */
-import { type Clash, type Edits, type StudioDoc, blankDoc, diff, googleFile, merge, tidyMarks, tidyOrder } from "../../shared.ts";
+import { type Clash, type Edits, type StudioDoc, artKeys, blankDoc, diff, googleFile, merge, tidyMarks, tidyOrder } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
@@ -87,8 +87,8 @@ async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promis
   const titles = await rememberTitles(c, d.ranks, base, got.doc);
   if (titles) out.list.push(titles);
   // 換了海報：請 AI 讀上面的字和日期（搜尋、排活動日期用）；同一張圖只讀一次。
-  const poster = got.doc.course.edm;
-  if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
+  const had = new Set(base ? artKeys(base.course) : []);
+  for (const poster of artKeys(got.doc.course)) if (!had.has(poster)) out.list.push(readLater(c, poster, "poster"));
   // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區；沒有系列的（「未分類」）只換這一張。
   if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series && got.doc.course.series !== unsortedOf(d.cat)?.id) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
   const links = (doc: StudioDoc | undefined) => new Set(doc ? movable(doc).map((f) => googleFile(f.url)!.id) : []);

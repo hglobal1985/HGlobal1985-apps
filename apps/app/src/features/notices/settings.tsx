@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, mutate, useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Button, Card, ErrorView, flashFail, FormBlock, ListRow, LoginPrompt, Screen, SkeletonRows, SwitchRow, Text } from "@kit/ui";
+import { AutoFold, Button, Card, ErrorView, flashFail, FormBlock, ListRow, LoginPrompt, Screen, SkeletonRows, SwitchRow, Text } from "@kit/ui";
 import { canPage } from "@shared/pages/index.ts";
 import type { NoticePrefs, PushDevice, PushTest } from "@shared/talk.ts";
 import { agoText } from "@shared/time.ts";
@@ -19,7 +19,9 @@ export default function NoticeSettings() {
   const { state } = useSession();
   return (
     <Screen title="通知設定" up="/me/settings">
-      {state === "guest" ? <LoginPrompt title="登入後就能設定通知" /> : <Body />}
+      <AutoFold>
+        {state === "guest" ? <LoginPrompt title="登入後就能設定通知" /> : <Body />}
+      </AutoFold>
     </Screen>
   );
 }

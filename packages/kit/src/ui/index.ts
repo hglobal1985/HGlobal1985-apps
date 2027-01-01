@@ -50,6 +50,7 @@ export { Section, type SectionProps } from "./section.tsx";
 export { ListRow, type ListRowProps } from "./list-row.tsx";
 export { Fold, type FoldProps } from "./fold.tsx";
 export { FoldCard, type FoldCardProps } from "./fold-card.tsx";
+export { FoldRows } from "./fold-rows.tsx";
 export { FormBlock } from "./form-block.tsx";
 export { List, type ListProps } from "./list";
 export { ChipSort } from "./chip-sort.tsx";
@@ -86,6 +87,7 @@ export { cropImage, pickFiles, pickImages, readPixels, shrinkImage, type CropBox
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveFile, saveMade } from "./save-file";
 export { saveImage, saveImages } from "./save-image";
+export { AutoFold, AutoFoldOff, useAutoFold } from "./auto-fold.tsx";
 export { PhotoShow } from "./photo-show.tsx";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { Stick } from "./stick.tsx";

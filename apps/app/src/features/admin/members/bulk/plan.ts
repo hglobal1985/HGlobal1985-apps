@@ -24,7 +24,7 @@ export const valuesOf = (d: Draft): Values => Object.fromEntries(Object.entries(
 export function offWhy(f: FormField, d: Draft, form: FormView): string | null {
   const who = whoOf(d);
   if (who && f.who && !f.who.includes(who)) return `${form.identities.find((x) => x.value === who)?.label ?? ""}沒有這一欄`;
-  if (f.key === "education_center" && !isOurs(form, asPerson(d.education_system?.value))) return `選的系統沒有寰宇的中心，會變成「${form.answers.none}」`;
+  if (f.key === "education_center" && !isOurs(form, asPerson(d.education_system?.value)) && !(form.branches ?? []).some((u) => u.system === asPerson(d.education_system?.value)?.id)) return `選的系統沒有中心，會變成「${form.answers.none}」`;
   return null;
 }
 /** 真的要改的那幾欄（打開了、現在也能改的）。 */

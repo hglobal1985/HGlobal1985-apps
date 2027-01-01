@@ -7,8 +7,9 @@ import type { Unit } from "../../shared.ts";
 const REAL = /^units\//;
 
 /** 把內容裡「剛好等於登記全名」的字換成不帶代碼的。 */
-export function plainNames<T>(body: T, units: readonly Pick<Unit, "name" | "full">[]): T {
-  const to = new Map(units.flatMap((u) => (u.full ? [[u.full, u.name] as const] : [])));
+export function plainNames<T>(body: T, units: readonly Pick<Unit, "name" | "full" | "kind">[]): T {
+  // 別的系統的中心（「台灣」「日本」）和國家名稱一樣，不可以整份內容跟著換
+  const to = new Map(units.flatMap((u) => (u.full && u.kind === "center" ? [[u.full, u.name] as const] : [])));
   if (!to.size) return body;
   const walk = (x: unknown): unknown => {
     if (typeof x === "string") return to.get(x) ?? x;
@@ -24,7 +25,7 @@ export async function plainAnswer(c: Ctx, path: string, res: Response): Promise<
   if (!res.ok || REAL.test(path) || !res.headers.get("content-type")?.includes("json")) return res;
   const text = await res.text();
   const units = await unitsList(c).catch(() => []);
-  const same = !units.some((u) => u.full && text.includes(u.full));
+  const same = !units.some((u) => u.full && u.kind === "center" && text.includes(u.full));
   const headers = new Headers(res.headers);
   headers.delete("content-length");
   return new Response(same ? text : JSON.stringify(plainNames(JSON.parse(text) as unknown, units)), { status: res.status, headers });

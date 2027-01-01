@@ -71,8 +71,12 @@ export type CourseFields = {
   tint: string;
   /** 自己取的網址最後一段（系列底下）；空白＝自動。 */
   url: string;
+  /** 直式海報（EDM）的封面：課程頁、活動海報先看到的那一張。 */
   edm: string | null;
+  /** 橫式封面：找課、卡片、分享用的。 */
   cover: string | null;
+  /** 其他的海報（直的、橫的都可以），接在封面後面一起輪播。 */
+  posters: string[];
   rect: RectDoc | null;
   viewY: number;
 };
@@ -89,6 +93,8 @@ export type LessonDoc = {
   minutes: number;
   on: string | null;
   fullMark: boolean;
+  /** 只放在「附件」，課程頁的列表、縮圖和堂數都不算它（杜杜龍 2027-01-01）。 */
+  asFile: boolean;
   isLead: boolean;
   isTopic: boolean;
   isSummary: boolean;
@@ -316,11 +322,11 @@ export const COURSE_LABEL: Record<keyof CourseFields, string> = {
   kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", inherit: "繼承系列卡的設定", listType: "每一筆的小標籤", hosts: "主辦單位", guidance: "指導單位",
   scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", enrollOn: "一定要報名", codeOn: "開放邀請碼", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
   starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", chapterCovers: "教材顯示封面", blockPhotos: "區塊可以放照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
-  url: "網址", inDepot: `也放進${HEAD_LABEL.files}`, ownFiles: "把原始檔案搬進來", look: "誰可以打開附件", download: "誰可以下載附件", downloadEnrolled: "報名通過也可以下載", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
+  url: "網址", inDepot: `也放進${HEAD_LABEL.files}`, ownFiles: "把原始檔案搬進來", look: "誰可以打開附件", download: "誰可以下載附件", downloadEnrolled: "報名通過也可以下載", edm: "直式封面", cover: "橫式封面", posters: "海報", rect: "封面位置", viewY: "封面位置",
 };
 export const BLOCK_LABEL: Record<Exclude<keyof BlockDoc, "id">, string> = { title: "區塊名稱", inSheet: "出現在系列清單", cats: "分類", brands: "品牌", link: "連到別的清單", cover: "區塊封面", poster: "區塊海報" };
 export const LESSON_LABEL: Record<Exclude<keyof LessonDoc, "id" | "sys">, string> = {
-  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "放在附件", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結",
+  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", asFile: "放在附件", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "打開方式", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結",
 };
 const labelOf = (p: Path): string => (p.on === "order" ? "順序" : p.on === "course" ? (COURSE_LABEL as Record<string, string>)[p.field] : p.on === "block" ? (p.field ? (BLOCK_LABEL as Record<string, string>)[p.field] : "整個區塊") : p.field ? (LESSON_LABEL as Record<string, string>)[p.field] : "整筆教材") ?? p.field;
 const oneLine = (s: unknown): string => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -388,7 +394,7 @@ export function describe(edits: Edits, doc: StudioDoc): string[] {
 
 // ───────────── 檢查 ─────────────
 export type Problem = { path: string; text: string };
-export const LIMITS = { title: 120, about: 5000, cat: 20, cats: 30, brands: 30, location: 100, strip: 100, payNote: 500, inviteCode: 40, extras: 20, person: 60, personTitle: 50, people: 20, seconds: 86_400 } as const;
+export const LIMITS = { title: 120, about: 5000, cat: 20, cats: 30, brands: 30, location: 100, strip: 100, payNote: 500, posters: 30, inviteCode: 40, extras: 20, person: 60, personTitle: 50, people: 20, seconds: 86_400 } as const;
 export const SUMMARY_TITLE = "總結";
 const isDay = (s: string): boolean => {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00Z`) : NaN;
@@ -421,6 +427,7 @@ export function checkDoc(d: StudioDoc): Problem[] {
   no("c.ends", c.ends && !c.starts, "請先選開始日期");
   no("c.ends", c.ends && c.starts && c.ends < c.starts, "結束日期不可以早於開始日期");
   no("c.url", c.url && (!URL_RE.test(c.url) || URL_KEPT.has(c.url)), "網址只能用小寫英文、數字和「-」，最多 60 個字");
+  no("c.posters", c.posters.length > LIMITS.posters, `海報最多 ${LIMITS.posters} 張`);
   no("c.rect", c.rect && ![c.rect.x, c.rect.y, c.rect.w].every((n) => n >= 0 && n <= 1), "封面位置不正確，請重新調整");
   for (const b of Object.values(d.blocks)) no(`b:${b.id}.title`, b.title.length > LIMITS.title, `區塊名稱最多 ${LIMITS.title} 個字`);
   for (const g of groupsOf(d.order)) no(`b:${g.block}.link`, d.blocks[g.block]?.link && g.lessons.length, "連到別張卡的區塊不能再放自己的教材，請先把教材移到別的區塊");
@@ -475,13 +482,13 @@ export function studioId(kind: "b" | "l" | "f" | "c"): string {
 }
 export const isStudioId = (kind: "b" | "l" | "f" | "c", id: string): boolean => new RegExp(`^${kind}[a-z2-9]{13}$`).test(id);
 export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDoc => ({
-  id, title: "", media: null, start: null, end: null, minutes: 0, on: null, fullMark: false, isLead: false, isTopic: false, isSummary: false, short: null, openNew: null, cover: null, thumbSec: null, people: [], files: [], ...more,
+  id, title: "", media: null, start: null, end: null, minutes: 0, on: null, fullMark: false, asFile: false, isLead: false, isTopic: false, isSummary: false, short: null, openNew: null, cover: null, thumbSec: null, people: [], files: [], ...more,
 });
 export const blankBlock = (id: string, more: Partial<BlockDoc> = {}): BlockDoc => ({ id, title: "", inSheet: true, cats: [], brands: [], link: null, cover: null, poster: null, ...more });
 export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => ({
   kind: "course", head: "courses", status: "published", title: "", about: "", cats: [], brands: [], series: "", seriesHidden: false, inherit: true, listType: "mixed", hosts: [], guidance: "", scope: "all", minRank: "none", presidentOk: true, inviteOnly: false, enrollOn: false, codeOn: false, inviteCode: "",
   price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", starts: null, ends: null, location: "", noLocation: false, online: false, inDepot: false, ownFiles: false, look: "", download: "", downloadEnrolled: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
-  url: "", edm: null, cover: null, rect: null, viewY: 0, ...more,
+  url: "", edm: null, cover: null, posters: [], rect: null, viewY: 0, ...more,
 });
 export const blankDoc = (course: Partial<CourseFields> = {}): StudioDoc => ({ course: blankCourse(course), blocks: {}, lessons: {}, order: [] });
 /** 只有杜杜龍（超級管理員）能改的欄位。 */

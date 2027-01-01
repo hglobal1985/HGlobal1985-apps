@@ -6,9 +6,9 @@ import { useApi, withQuery } from "@kit/data";
 import { useQuiet } from "@kit/feel";
 import { usePrefs } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Avatar, Button, Card, EmptyState, ErrorView, Field, ListRow, Pill, Section, SkeletonRows, Slider, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Avatar, Button, Card, EmptyState, ErrorView, Field, FormBlock, ListRow, Pill, Section, SkeletonRows, Slider, Stepper, SwitchRow, Text } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
-import { ASK_LEAST, ASK_RULES, SHAKE_SAY, SHAKE_SEC, VOLUME } from "@shared/ask-rules.ts";
+import { ASK_LEAST, ASK_RULES, type AskRules, GACHA_RANGE, SHAKE_SAY, SHAKE_SEC, VOLUME } from "@shared/ask-rules.ts";
 import type { AskQHome } from "@shared/asks.ts";
 import { norm } from "@shared/text.ts";
 import { useLate } from "../../chat/late.ts";
@@ -53,6 +53,7 @@ function All() {
             </Card>
             <Least key={v.least} least={v.least} on={v.makes} change={change} done={reload} />
             <Shake key={`${v.shakeHard}-${v.shakeSec}`} hard={v.shakeHard} sec={v.shakeSec} change={change} />
+            <Eggs key={GACHA_KEYS.map((k) => v[k]).join("-")} v={v} change={change} />
             <Loud key={`${v.songVol}-${v.sfxVol}`} song={v.songVol} sfx={v.sfxVol} change={change} />
             <Field kind="search" placeholder="找講師、題目" value={q} onChange={setQ} />
             {data.found?.length ? (
@@ -89,11 +90,43 @@ function Shake({ hard, sec, change }: { hard: number; sec: number; change: Chang
   const [now, setNow] = useState({ hard, sec });
   const other = now.hard !== hard || now.sec !== sec;
   return (
-    <Card gap={10}>
+    <FormBlock title="搖一搖" say={`${SHAKE_SAY[now.hard - 1]}，連續搖 ${now.sec} 秒`}>
       <Stepper label="搖一搖要多用力" hint="太容易抽到就調高，搖很久都沒反應就調低" value={now.hard} min={1} max={SHAKE_SAY.length} say={(n) => SHAKE_SAY[n - 1]!} onChange={(x) => setNow({ ...now, hard: x })} />
       <Stepper label="要連續搖幾秒才抽" hint="中間停下來會重新算，不小心碰到不會抽" value={now.sec} min={SHAKE_SEC[0]} max={SHAKE_SEC[1]} step={0.5} unit=" 秒" onChange={(x) => setNow({ ...now, sec: x })} />
       {other ? <Button size="small" label="儲存" onPress={() => void change({ shakeHard: now.hard, shakeSec: now.sec })} /> : null}
-    </Card>
+    </FormBlock>
+  );
+}
+const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay"] as const;
+type Eggy = Pick<AskRules, (typeof GACHA_KEYS)[number]>;
+/** 放幾顆蛋、連點怎麼算、送幾次問 AI（杜杜龍 2027-01-01）：改好按儲存才生效。 */
+function Eggs({ v, change }: { v: AskRules; change: Change }) {
+  const { sp } = useTheme();
+  const was = Object.fromEntries(GACHA_KEYS.map((k) => [k, v[k]])) as Eggy;
+  const [now, setNow] = useState(was);
+  const put = (x: Partial<Eggy>) => setNow({ ...now, ...x });
+  const row = (key: keyof typeof GACHA_RANGE, label: string, unit: string, hint?: string, step = 1) => <Stepper label={label} hint={hint} value={now[key]} min={GACHA_RANGE[key][0]} max={GACHA_RANGE[key][1]} step={step} unit={unit} onChange={(n) => put({ [key]: n })} />;
+  const other = GACHA_KEYS.some((k) => now[k] !== was[k]);
+  return (
+    <FormBlock title="扭蛋顆數和連點送次數" say={`${now.eggs} 顆；${now.tapGift ? `連點 ${now.tapPer} 下送 ${now.tapGive} 次，一天最多 ${now.tapDay} 次` : "連點不送次數"}`}>
+      {row("eggs", "畫面上放幾顆扭蛋", "顆", "越多顆，每一顆會小一點")}
+      {row("tapBoom", "連點幾下放一次煙火", "下")}
+      {row("tapGap", "隔幾秒以內算連續點", "秒", "點得慢的人容易斷掉，就調高一點", 0.1)}
+      <SwitchRow label="連點送問 AI 次數" sub={now.tapGift ? `連點 ${now.tapPer} 下送 ${now.tapGive} 次，${now.tapPer * 2} 下一共送 ${now.tapGive * 2} 次，這樣一直加；一個人一天最多送 ${now.tapDay} 次` : "關著：連點只有好玩的效果，不送次數"} value={now.tapGift} onChange={(tapGift) => put({ tapGift })} />
+      {now.tapGift ? (
+        <>
+          {row("tapPer", "連點幾下送一次", "下")}
+          {row("tapGive", "一次送幾次", "次")}
+          {row("tapDay", "一個人一天最多送", "次", "送的次數當天用完才會用到，沒用完的會留著")}
+        </>
+      ) : null}
+      {other ? (
+        <View style={{ flexDirection: "row", gap: sp(8) }}>
+          <Button size="small" variant="secondary" label="不改了" onPress={() => setNow(was)} />
+          <Button size="small" label="儲存" onPress={() => void change(now)} />
+        </View>
+      ) : null}
+    </FormBlock>
   );
 }
 /** 扭蛋的音樂、音效預設多大聲：兩個分開，邊拉邊聽，按儲存才生效。 */
@@ -120,7 +153,7 @@ function Loud({ song, sfx, change }: { song: number; sfx: number; change: Change
     </View>
   );
   return (
-    <Card gap={10}>
+    <FormBlock title="扭蛋的音量" say={`音樂 ${now.song}%、音效 ${now.sfx}%`}>
       {row("song", "扭蛋音樂的音量", <Button size="small" variant="secondary" icon={on ? "stop" : "play"} label={on ? "停止" : "試聽"} onPress={() => setOn(!on)} />)}
       {row("sfx", "扭蛋音效的音量", <Button size="small" variant="secondary" icon="play" label="試聽" disabled={mute} why={mute ? "現在是靜音，先按右上角的喇叭打開聲音" : undefined} onPress={() => sound.play("open")} />)}
       <Text variant="caption" tone="muted">
@@ -132,7 +165,7 @@ function Loud({ song, sfx, change }: { song: number; sfx: number; change: Change
           <Button size="small" label="儲存" onPress={() => void change({ songVol: now.song, sfxVol: now.sfx })} />
         </View>
       ) : null}
-    </Card>
+    </FormBlock>
   );
 }
 /** 每一堂至少幾題：先看改了要多花多少，按儲存才生效。 */
@@ -143,7 +176,7 @@ function Least({ least, on, change, done }: { least: number; on: boolean; change
   const other = n !== least;
   const { data } = useApi<AskQHome>(other ? withQuery(QS_AT, { least: late }) : null, { fresh: 0 });
   return (
-    <Card gap={10}>
+    <FormBlock title="出幾題" say={`每一堂至少 ${n} 題`}>
       <Stepper label="每一堂至少幾題" hint="內容比較短的課，AI 試過還是不夠就停，不會硬湊" value={n} min={ASK_LEAST[0]} max={ASK_LEAST[1]} unit="題" onChange={setN} />
       {other ? (
         <View style={{ gap: sp(8) }}>
@@ -154,6 +187,6 @@ function Least({ least, on, change, done }: { least: number; on: boolean; change
           </View>
         </View>
       ) : null}
-    </Card>
+    </FormBlock>
   );
 }

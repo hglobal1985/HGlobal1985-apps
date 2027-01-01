@@ -218,16 +218,16 @@ export function createSound(): GachaSound {
       hiss(n, t, f * 1.5, 0.028, 0.1 + power * 0.34, { q: 1.5 });
       tone(n, t, f * 0.62, 0.045, 0.05 + power * 0.15, { to: f * 0.4, type: "triangle" });
     },
-    tap(n) {
+    tap(n, boom) {
       const at = getPrefs().sound ? on() : null;
       if (!at) return;
       const t = at.ctx.currentTime;
       if (!n) return tone(at, t, 300, 0.09, 0.14, { to: 180 });
       // 啵！再接一個木琴，連續點就一路往上爬。
-      const m = [72, 76, 79, 84, 88][n - 1] ?? 88;
-      tone(at, t, 240 + n * 40, 0.1, 0.34, { to: 900 + n * 160, wet: 0.15 });
+      const m = [72, 76, 79, 84, 88][n - 1] ?? [84, 88, 91][n % 3]!;
+      tone(at, t, 240 + Math.min(n, 8) * 40, 0.1, 0.34, { to: 900 + Math.min(n, 8) * 160, wet: 0.15 });
       mallet(at, t + 0.03, hz(m), 0.2);
-      if (n < 5) return;
+      if (!boom) return;
       for (let i = 0; i < 6; i++) bell(at, t + 0.06 + i * 0.05, hz([88, 91, 96, 100, 103, 108][i]!), 0.06);
       hiss(at, t, 900, 0.5, 0.14, { to: 6000, q: 0.9, rise: 0.05 });
     },

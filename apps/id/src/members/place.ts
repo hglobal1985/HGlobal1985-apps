@@ -16,6 +16,8 @@ export type Book = {
   ranks: Map<string, RankRow>;
   /** 開關「安麗會員消費者要先審核」。 */
   consumerReview: boolean;
+  /** 這個人的國家在「安麗公司」底下是哪一個中心（home-place.ts 算好）。 */
+  home?: string | null;
 };
 
 /** 整份組織、獎銜階梯和審核開關：幾十筆而已，改資料時都拿最新的。 */
@@ -53,6 +55,8 @@ function plainCenter(b: Book, text: string): UnitRow | null {
 }
 /** 寰宇自己的那個系統：新開的中心、選了寰宇總部的人都算這個系統。 */
 export const systemOfOurs = (b: Book): string | null => [...b.units.values()].find((u) => u.kind === "system" && u.hglobal === 1 && !u.merged_into)?.id ?? null;
+/** 這個中心是不是這個系統底下的（別的系統也可以有自己的中心，例如「安麗公司」底下的各個國家；杜杜龍 2027-01-01）。 */
+export const isUnder = (b: Book, system: string | null, unit: string | null): boolean => !!system && !!unit && unitAt(b, unitAt(b, unit)?.parent ?? null)?.id === unitAt(b, system)?.id;
 export const unitName = (b: Book, id: string | null): string | null => unitAt(b, id)?.name ?? null;
 
 /** 這幾個字是寰宇的中心，不是別的系統：請他改選寰宇，再選中心。 */

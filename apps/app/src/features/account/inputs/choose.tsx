@@ -28,15 +28,18 @@ export function SystemInput({ form, value, onChange, ...x }: Common & { form: Fo
 
 export function CenterInput({ form, system, value, onChange, ...x }: Common & { form: FormView; system: PersonValue | null; value: PersonValue | null; onChange: (v: PersonValue | null) => void }) {
   const ours = isOurs(form, system);
+  // 別的系統自己有中心的（安麗公司的各個國家）也可以選
+  const list = ours ? form.centers : (form.branches ?? []).filter((u) => u.system === system?.id);
+  const can = ours || list.length > 0;
   return (
     <Select
       {...x}
-      hint={ours ? x.hint : "別的系統沒有寰宇的中心，不用選"}
-      disabled={!ours}
+      hint={ours ? x.hint : can ? undefined : "這個系統沒有中心，不用選"}
+      disabled={!can}
       placeholder={ours ? "請選擇" : form.answers.none}
-      value={ours && value ? (value.id ?? value.text) : null}
-      options={[...form.centers.map((u) => ({ key: u.id, label: u.name })), { key: form.answers.none, label: form.answers.none }, { key: form.answers.unknown, label: form.answers.unknown }]}
-      onChange={(k) => onChange(form.centers.some((u) => u.id === k) ? { id: k, text: form.centers.find((u) => u.id === k)!.name } : { id: null, text: k })}
+      value={can && value ? (value.id ?? value.text) : null}
+      options={[...list.map((u) => ({ key: u.id, label: u.name })), { key: form.answers.none, label: form.answers.none }, { key: form.answers.unknown, label: form.answers.unknown }]}
+      onChange={(k) => onChange(list.some((u) => u.id === k) ? { id: k, text: list.find((u) => u.id === k)!.name } : { id: null, text: k })}
     />
   );
 }

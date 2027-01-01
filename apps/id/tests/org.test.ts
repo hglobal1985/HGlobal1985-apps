@@ -176,3 +176,39 @@ test("協助窗口用上手分：夫妻算同一組；不同寫法可以合併�
   await (await as(w, "secretary")).no("assist/groups", { kind: "platinum" }, "forbidden");
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
+
+test("別的系統的中心：消費者註冊自動帶安麗公司和他的國家、清單沒有就自己建；無安麗會員是「無」；換成事業經營者要重新選", async () => {
+  const w = await world();
+  const boss = await as(w, "secretary");
+  const amway = await boss.ok<Saved>("units/save", { kind: "system", name: "安麗公司" });
+  const tw = await boss.ok<Saved>("units/save", { kind: "center", name: "台灣", parent: amway.id });
+  const at = (id: string) => rowsOf<{ system: string | null; system_text: string | null; unit: string | null; unit_text: string | null; passed: number }>(w.roster, "SELECT system, system_text, unit, unit_text, passed FROM persons WHERE id = ?", id)[0]!;
+  const clear = (country: string) => w.roster.raw.prepare("UPDATE persons SET identity = NULL, system = NULL, system_text = NULL, unit = NULL, unit_text = NULL, passed = 0, setup_at = NULL, country = ? WHERE id = 'fresh'").run(country);
+  const me = await as(w, "fresh");
+  clear("TW");
+  await me.ok("me/setup", { identity: "consumer", fields: { legal_name: "李範例" }, numberUnknown: true });
+  assert.deepEqual(at("fresh"), { system: amway.id, system_text: null, unit: tw.id, unit_text: null, passed: 1 });
+  // 清單上沒有的國家：自動建在安麗公司底下；國碼比登入的地方優先
+  clear("SG");
+  await me.ok("me/setup", { identity: "consumer", fields: { legal_name: "李範例" }, numberUnknown: true });
+  const sg = (await boss.ok<Units>("units/list")).units.find((u) => u.name === "新加坡")!;
+  assert.deepEqual([sg.parent, at("fresh").unit], [amway.id, sg.id]);
+  clear("SG");
+  await me.ok("me/save", { fields: { phone: "+82 10-1234-5678" } });
+  await me.ok("me/setup", { identity: "consumer", fields: { legal_name: "李範例" }, numberUnknown: true });
+  assert.equal((await boss.ok<Units>("units/list")).units.find((u) => u.id === at("fresh").unit)!.name, "韓國");
+  // 安麗公司的中心不是寰宇的中心：換成事業經營者不可以自動通過
+  await me.no("me/setup", { identity: "business", fields: {} }, "missing");
+  await boss.ok("people/save", { id: "fresh", identity: "business" });
+  assert.deepEqual([at("fresh").system, at("fresh").unit, at("fresh").passed], [null, null, 0]);
+  await me.ok("me/save", { identity: "non_amway" });
+  assert.deepEqual([at("fresh").system_text, at("fresh").unit_text], ["無", "無"]);
+  // 寰宇的事業經營者改成消費者：原本的系統、中心留著
+  await (await as(w, "partner")).ok("me/save", { identity: "consumer" });
+  assert.deepEqual([at("partner").system, at("partner").unit], [SYSTEM, U1]);
+  // 後台替上台的人選安麗公司的中心：直接生效，不算寰宇夥伴
+  await boss.ok("people/save", { id: "newbie", fields: { education_system: { id: amway.id }, education_center: { id: tw.id } } });
+  assert.deepEqual([at("newbie").system, at("newbie").unit, at("newbie").passed], [amway.id, tw.id, 0]);
+  const form = await me.ok<{ centers: { id: string }[]; branches: { id: string; system: string }[] }>("fields/list");
+  assert.ok(!form.centers.some((x) => x.id === tw.id) && form.branches.some((x) => x.id === tw.id && x.system === amway.id));
+});

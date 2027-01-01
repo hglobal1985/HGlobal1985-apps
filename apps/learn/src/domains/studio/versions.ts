@@ -51,7 +51,7 @@ function withoutKeys(doc: StudioDoc, gone: ReadonlySet<string>): StudioDoc {
   const ok = (k: string | null) => (k && gone.has(k) ? null : k);
   return {
     ...doc,
-    course: { ...doc.course, edm: ok(doc.course.edm), cover: ok(doc.course.cover) },
+    course: { ...doc.course, edm: ok(doc.course.edm), cover: ok(doc.course.cover), posters: doc.course.posters.filter((k) => !gone.has(k)) },
     blocks: Object.fromEntries(Object.entries(doc.blocks).map(([k, b]) => [k, { ...b, cover: ok(b.cover), poster: ok(b.poster) }])),
     lessons: Object.fromEntries(
       Object.entries(doc.lessons).map(([k, l]): [string, LessonDoc] => {

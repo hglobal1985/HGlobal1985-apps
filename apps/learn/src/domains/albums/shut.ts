@@ -18,7 +18,7 @@ export const shutKeys = async (b: Base): Promise<ReadonlySet<string>> =>
         await rows<{ k: string }>(
           b.db,
           `SELECT k FROM (SELECT file_key AS k, scope, kind FROM photos UNION ALL SELECT video_key, scope, kind FROM photos WHERE video_key IS NOT NULL)
-           GROUP BY k HAVING SUM(scope = 'all' OR kind <> 'center') = 0 AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = k OR c.cover_key = k)`,
+           GROUP BY k HAVING SUM(scope = 'all' OR kind <> 'center') = 0 AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = k OR c.cover_key = k OR EXISTS (SELECT 1 FROM json_each(c.posters_json) j WHERE j.value = k))`,
         )
       ).map((r) => r.k),
     ),
