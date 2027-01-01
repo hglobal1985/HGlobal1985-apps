@@ -1,5 +1,5 @@
 import json,subprocess,sys
-id=sys.argv[1]; names={'pa':'一月1_台北101煙火夜','pb':'一月2_山頂看台北跨年','na1':'一月1_101煙火和媽祖','na2':'一月2_天燈祈福夜','nb1':'二月1_醒獅鬧新春','nb2':'二月2_小羊鬧新春','nya':'一月A_跨年煙火夜','nyb':'一月B_新年第一道曙光','nyc':'一月C_倒數派對','cna':'二月A_紅燈籠年街','cnb':'二月B_春梅剪紙','cnc':'二月C_小羊迎春'}
+id=sys.argv[1]; names={'pa':'一月_台北101煙火夜_山上看煙火','pb':'一月2_山頂看台北跨年','na1':'一月1_101煙火和媽祖','na2':'一月2_天燈祈福夜','nb1':'二月1_醒獅鬧新春','nb2':'二月2_小羊鬧新春','nya':'一月A_跨年煙火夜','nyb':'一月B_新年第一道曙光','nyc':'一月C_倒數派對','cna':'二月A_紅燈籠年街','cnb':'二月B_春梅剪紙','cnc':'二月C_小羊迎春'}
 d=json.load(open(f'fr/{id}/list.json')); L=d['list']; M=d['marks']; end=M[-1][1]
 with open(f'fr/{id}/in.txt','w') as f:
     j=0
@@ -16,7 +16,7 @@ ev={'pa':[['boom',x] for x in(4.1,5.0,6.0)]+[['boom',h] for h in H]+[['boom',C+x
 'cna':[['crack',1.8],['door',3.0],['bell',4.8],['crack',H[0]],['crack',H[1]],['crack',C]],
 'cnb':[['paper',1.8],['paper',2.4],['paper',3.6],['bell',4.7],['paper',H[0]],['paper',H[1]],['paper',C],['bell',C+.8]],
 'cnc':[['pop',1.9],['paper',2.3],['bell',2.7],['bell',4.0],['bell',H[0]],['bell',H[1]],['bell',C],['bell',C+.9]]}[id]
-src,ss={'pa':('song/新年音樂1_友誼萬歲_管樂團.mp3',0),'pb':('song/新年音樂2_清晨_交響樂團.mp3',0),'na1':('mu/handel.mp3',.9),'na2':('mu/shenyang.mp3',.3),'nb1':('mu/cnyA.wav',0),'nb2':('mu/cnyB.wav',0)}[id]
+src,ss={'pa':('song/新年音樂2_清晨_交響樂團.mp3',0),'pb':('song/新年音樂2_清晨_交響樂團.mp3',0),'na1':('mu/handel.mp3',.9),'na2':('mu/shenyang.mp3',.3),'nb1':('mu/cnyA.wav',0),'nb2':('mu/cnyB.wav',0)}[id]
 import music,numpy as np,wave
 music.song=lambda *_:None
 fx=np.zeros(int(44100*T)); [music.sfx(fx,k,a) for k,a in ev]; fx=np.tanh(fx)*(.14 if id[0]=='p' else .34); w=wave.open(f'cd/{id}-fx.wav','wb'); w.setparams((1,2,44100,0,'NONE','')); w.writeframes((fx*32767).astype('<i2').tobytes()); w.close()
