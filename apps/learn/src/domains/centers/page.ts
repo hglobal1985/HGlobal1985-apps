@@ -47,7 +47,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && shown(t.key)).map((t) => ({ key: t.key, label: t.label }))],
     reel,
     show,
-    ...(edit ? { reelSet: { all: every, own: ownReel } } : {}),
+    ...(edit ? { reelSet: { all: every, own: ownReel, most: album.mustMax } } : {}),
     photos,
     ...(albums.length ? { albums } : {}),
     schedules: (book.months[u.id] ?? []).map(monthPic),

@@ -71,9 +71,16 @@ export type AskRules = {
   /** 扭蛋連點排行榜要不要開、列前幾名（杜杜龍 2027-01-01）。 */
   tapRank: boolean;
   tapTop: number;
+  /** 每週前三名各送幾次問 AI（杜杜龍 2027-01-01）；0＝那一名不送。 */
+  rankGift: boolean;
+  rank1: number;
+  rank2: number;
+  rank3: number;
 };
+/** 第一、二、三名各送幾次；沒開就是空的。 */
+export const rankPrizes = (r: Pick<AskRules, "tapRank" | "rankGift" | "rank1" | "rank2" | "rank3">): number[] => (r.tapRank && r.rankGift ? [r.rank1, r.rank2, r.rank3] : []);
 /** 扭蛋那幾項可以調的範圍。 */
-export const GACHA_RANGE = { eggs: [5, 40], tapPer: [5, 200], tapGive: [1, 10], tapDay: [1, 50], tapGap: [0.5, 3], tapBoom: [3, 50], tapTop: [3, 50] } as const;
+export const GACHA_RANGE = { eggs: [5, 40], tapPer: [5, 200], tapGive: [1, 10], tapDay: [1, 50], tapGap: [0.5, 3], tapBoom: [3, 50], tapTop: [3, 50], rank1: [0, 50], rank2: [0, 50], rank3: [0, 50] } as const;
 /** 扭蛋聲音可以調的範圍、一格多少。 */
 export const VOLUME = { max: 150, step: 5 } as const;
 /** 扭蛋搖多用力：第幾級要搖到每秒平方幾公尺（拿著走路大約 3～6，用力甩 20 以上）。 */
@@ -109,7 +116,7 @@ export const ASK_RULES: AskRules = {
   minRank: "Percent_21", host: false,
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
   miss: true, hour: 6, skip: [], makes: false, least: 10, shakeHard: 3, shakeSec: 1.5, songVol: 25, sfxVol: 100,
-  eggs: 25, tapGift: true, tapPer: 20, tapGive: 1, tapDay: 3, tapGap: 1, tapBoom: 5, tapRank: true, tapTop: 10,
+  eggs: 25, tapGift: true, tapPer: 20, tapGive: 1, tapDay: 3, tapGap: 1, tapBoom: 5, tapRank: true, tapTop: 10, rankGift: true, rank1: 10, rank2: 5, rank3: 3,
 };
 /** 後台可以改的五句：名稱照這裡，順序也是。 */
 export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };

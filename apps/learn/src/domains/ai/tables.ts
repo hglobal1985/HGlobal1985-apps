@@ -10,6 +10,6 @@ export const tables: Tables = {
   ai_grant_items: { what: "那一次同意包含哪些檔案", backup: true },
   ai_speech: { what: "哪一段聲音轉過了、文字在哪裡", backup: true },
   ai_uses: { what: "會員今天用了幾次 AI", members: { member_id: drop("delete") }, backup: { skip: "只看今天的計數" } },
-  ai_gifts: { what: "另外送的問 AI 次數：好問題獎勵、扭蛋連點", members: { member_id: drop("delete") }, backup: true },
+  ai_gifts: { what: "另外送的問 AI 次數：好問題獎勵、扭蛋連點、扭蛋排行榜前三名", members: { member_id: drop("delete") }, backup: true },
   ai_extras: { what: "單獨多給某一位的 AI 次數", members: { member_id: move("delete"), by_id: stay() }, backup: true },
 };

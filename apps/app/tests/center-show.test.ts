@@ -36,3 +36,19 @@ test("課程的封面：一打開先看到現在的橫式封面，之後每一�
   assert.deepEqual(new Set(Array.from({ length: 3 }, () => [...next()]).flat()), new Set([0, 1, 2, 3, 4]));
   assert.deepEqual([1, 2, 3, 5].map(fillsCell), [false, true, true, true], "一張直的放滿橫的框，會裁掉大半張");
 });
+
+test("指定必播：一打開就是必播的，和隨機的一頁一頁輪流；每一輪都播得到，其他的也不會少", () => {
+  const ratios = Array.from({ length: 40 }, () => 1.5);
+  const must = new Set([7, 21, 33]);
+  for (let s = 1; s < 20; s++) {
+    const next = endless(ratios, 2.4, rolls(s), undefined, must);
+    for (let turn = 0; turn < 3; turn++) {
+      const pages = Array.from({ length: 40 }, () => next()[0]!);
+      assert.equal(new Set(pages).size, 40);
+      assert.deepEqual(pages.slice(0, 5).filter((i) => must.has(i)).length, 3);
+    }
+  }
+  // 直的：必播的排在同一頁，湊不滿的拿別張補。
+  const first = endless([0.7, 0.7, 0.7, 0.7, 0.7, 0.7], 2.4, rolls(5), undefined, new Set([4, 5]))();
+  assert.ok(first.includes(4) && first.includes(5) && first.length === 3);
+});

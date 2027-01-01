@@ -1,12 +1,12 @@
-/** 扭蛋連點排行榜（杜杜龍 2027-01-01）：上面那一條寫自己這週點了幾下、第幾名；按了看這一週的前幾名、上週前三名，也可以選不上榜。 */
+/** 扭蛋連點排行榜（杜杜龍 2027-01-01）：上面那一條寫自己這週點了幾下、第幾名；按了看這一週的前幾名、上週前三名和他們得到的問 AI 次數。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { api, mutate, useApi } from "@kit/data";
+import { useApi } from "@kit/data";
 import { useSession } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { gacha } from "@kit/theme/tokens.ts";
-import { BottomSheet, Card, EmptyState, ErrorView, flashFail, Icon, MemberOnly, Press, SkeletonRows, SwitchRow, Text } from "@kit/ui";
-import { type TapBoard, tapLine, type TapRow } from "@shared/tap-board.ts";
+import { BottomSheet, Card, EmptyState, ErrorView, Icon, MemberOnly, Press, SkeletonRows, Text } from "@kit/ui";
+import { prizeLine, type TapBoard, tapLine, type TapRow } from "@shared/tap-board.ts";
 import { PlaceRow } from "../../achieve/place-row.tsx";
 import { sendTaps, TAP_BOARD, tally } from "./tally.ts";
 
@@ -19,7 +19,7 @@ export function RankStrip() {
   const more = tally.use();
   useEffect(() => () => void sendTaps(), []);
   if (d && !d.on) return null;
-  const say = d ? tapLine(d.me, more, d.hidden) : "登入後點扭蛋，比這週誰點最多";
+  const say = d ? tapLine(d.me, more, d.won) : "登入後點扭蛋，比這週誰點最多";
   return (
     <>
       <Press
@@ -60,17 +60,10 @@ function Board() {
   if (loading) return <SkeletonRows count={6} />;
   if (!d) return <ErrorView fail={fail} onRetry={reload} />;
   if (!d.on) return <EmptyState compact icon="trophy" title="排行榜暫時沒有開放" />;
-  const show = async (on: boolean) => {
-    try {
-      await mutate<TapBoard>(TAP_BOARD, (x) => ({ ...x, hidden: !on }), () => api("PUT", TAP_BOARD, { show: on }));
-      await reload();
-    } catch (e) {
-      flashFail(e);
-    }
-  };
   return (
     <View style={{ gap: sp(14) }}>
-      <Text bold>{tapLine(d.me, 0, d.hidden)}{d.me.best > 1 ? `；最長連點 ${d.me.best} 下` : ""}</Text>
+      <Text bold>{tapLine(d.me, 0, d.won)}{d.me.best > 1 ? `；最長連點 ${d.me.best} 下` : ""}</Text>
+      {prizeLine(d.prizes) ? <Gift say={`每週${prizeLine(d.prizes)}`} /> : null}
       {d.rows.length ? <Rows list={d.rows} /> : <EmptyState compact icon="trophy" title="這週還沒有人上榜" body="點扭蛋，你就是第一名。" />}
       {d.last.length ? (
         <View style={{ gap: sp(6) }}>
@@ -78,14 +71,25 @@ function Board() {
           <Rows list={d.last} />
         </View>
       ) : null}
-      <SwitchRow label="我要上榜" sub={d.hidden ? "關著：大家看不到你的名字和次數，你自己還是看得到" : "大家會看到你的名字和點了幾下"} value={!d.hidden} onChange={(on) => void show(on)} />
+    </View>
+  );
+}
+/** 這週會送什麼：一行，前面一個禮物。 */
+function Gift({ say }: { say: string }) {
+  const { c, sp } = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), paddingHorizontal: sp(12), paddingVertical: sp(8), borderRadius: 12, backgroundColor: c.accentSoft }}>
+      <Icon name="gift" size={22} color={c.accentText} />
+      <Text bold tone="accent" lines={1} style={{ flex: 1 }}>
+        {say}
+      </Text>
     </View>
   );
 }
 const Rows = ({ list }: { list: readonly TapRow[] }) => (
   <Card gap={0}>
     {list.map((r) => (
-      <PlaceRow key={r.id} r={r} say={`${r.n.toLocaleString("en-US")} 下`} />
+      <PlaceRow key={r.id} r={r} say={r.prize ? `送 ${r.prize} 次` : `${r.n.toLocaleString("en-US")} 下`} />
     ))}
   </Card>
 );

@@ -4,7 +4,7 @@ import { st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
 import { FOUND, type FoundGroup, type FoundKind, type HeadKey, type NearKind, type SearchDeep, type SearchMore, type SearchPage, type SearchPhotos, type SearchSetting, type SearchTry, type SearchZone, type Tile, type TileKind, type TileRef, cleanSearch, clip, dropFillers, inOurSystem, isListed, norm, tileKey, twDay, wordsOf, gateCenterFile } from "../../shared.ts";
-import { canSee, findShot, myFolders, shotOf } from "../albums/book.ts";
+import { canSee, findShot, myFolders, shotsOut } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
 import { rankBar } from "../ask/target.ts";
@@ -240,10 +240,7 @@ export async function searchPhotos(c: Ctx): Promise<SearchPhotos> {
   const q = asked(c);
   if (!q) return { items: [] };
   const [mine, close] = await Promise.all([myFolders(c), c.settings("search").then((set) => quiet(nearest(c, q, set, ["edm", "photo"])))]);
-  return { items: close.flatMap((x) => {
-    const hit = findShot(mine, x.id);
-    return hit ? [shotOf(hit.f, hit.s)] : [];
-  }).slice(0, 60) };
+  return { items: await shotsOut(c, close.flatMap((x) => findShot(mine, x.id) ?? []).slice(0, 60)) };
 }
 /** POST /admin/search/try { q, set }：後台調門檻時，用還沒發布的設定試找一次。 */
 export async function trySearch(c: Ctx): Promise<SearchTry> {

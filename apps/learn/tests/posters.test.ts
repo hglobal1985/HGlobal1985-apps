@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type AskBoard, type CenterPage, type CoursePage, type SeriesPage, type StudioCourse, type StudioDoc, type TapBoard, type TapGift, type TapMe, diff } from "../../../packages/shared/src/index.ts";
 import { usedKeys } from "../src/domains/media/store.ts";
+import { givePrizes } from "../src/domains/ask/tap-board.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
@@ -120,13 +121,13 @@ test("扭蛋連點：滿 20 下送一次；同一次不能領兩回、太快的�
   assert.equal((await p.post("/ask/taps", { start: true })).status, 409);
 });
 
-test("扭蛋連點排行榜：每週一重新開始；比手指快的不算；自己可以不上榜；後台可以關、可以改列幾名", async () => {
+test("扭蛋連點排行榜：每週一重新開始；比手指快的不算；點過的都上榜；前三名送問 AI 次數，只送一次；後台可以關、可以改列幾名", async () => {
   const w = fresh(await world());
   const [a, b] = [w.as("partner"), w.as("partner2")];
   const add = (p: typeof a, n: unknown, best: unknown = n) => p.post<TapMe>("/tap-board", { n, best });
   const look = async (p: typeof a) => (await p.get<TapBoard>("/tap-board")).body;
   const later = (ms: number) => w.env.DB.prepare("UPDATE ask_tap_weeks SET at = strftime('%Y-%m-%dT%H:%M:%fZ', at, ?)").bind(`-${ms / 1000} seconds`).run();
-  assert.deepEqual(await look(a), { on: true, rows: [], last: [], me: { n: 0, best: 0, place: 0, gap: 0 }, hidden: false, top: 10 });
+  assert.deepEqual(await look(a), { on: true, rows: [], last: [], me: { n: 0, best: 0, place: 0, gap: 0 }, top: 10, prizes: [10, 5, 3], won: null });
   assert.deepEqual((await add(a, 50, 30)).body, { n: 50, best: 30, place: 1, gap: 0 });
   assert.equal((await add(a, 500)).body.n <= 70, true, "一瞬間又五百下：不是手點的");
   for (const bad of [-5, 1.5, "abc", null]) assert.equal((await add(b, bad)).body.n, 0);
@@ -136,16 +137,18 @@ test("扭蛋連點排行榜：每週一重新開始；比手指快的不算；�
   assert.deepEqual([me.place, me.gap], [2, 600 - me.n]);
   let d = await look(a);
   assert.deepEqual(d.rows.map((x) => [x.place, x.n, x.me]), [[1, 600, false], [2, me.n, true]]);
-  assert.equal((await b.put("/tap-board", { show: false })).status, 200);
-  d = await look(a);
-  assert.deepEqual([d.rows.length, d.me.place], [1, 1]);
-  const off = await look(b);
-  assert.deepEqual([off.hidden, off.me.n, off.me.place, off.rows.length], [true, 600, 0, 1]);
-  await b.put("/tap-board", { show: true });
   // 換了一週：從零開始，上週的前三名另外列。
   await w.env.DB.prepare("UPDATE ask_tap_weeks SET week = date(week, '-7 days')").run();
   d = await look(a);
   assert.deepEqual([d.rows.length, d.last.map((x) => x.place), d.me.n], [0, [1, 2], 0]);
+  // 星期一自動送：第一名 10 次、第二名 5 次；再跑一次不會多送。
+  const gifts = () => w.env.DB.raw.prepare("SELECT member_id AS id, n FROM ai_gifts ORDER BY n DESC").all().map((x) => ({ ...x }));
+  assert.deepEqual(gifts(), []);
+  for (let i = 0; i < 2; i++) await givePrizes(new Job({ ...w.env }, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5));
+  assert.deepEqual(gifts(), [{ id: "partner2", n: 10 }, { id: "partner", n: 5 }]);
+  d = await look(a);
+  assert.deepEqual([d.last.map((x) => x.prize), d.won], [[10, 5], { place: 2, n: 5 }]);
+  assert.equal((await look(b)).won!.n, 10);
   assert.equal((await w.as("guest").get("/tap-board")).status, 401);
   await w.as("super").put("/admin/settings/ask", { change: { tapRank: false } });
   await w.renew();

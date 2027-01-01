@@ -3,9 +3,9 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { fullName } from "../../kernel/unit-names.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type ReelShot, type ReelShow, type Unit, type Viewer, albumSlug, artKeys, gateCenterFile, isListed } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type ReelShot, type ReelShow, type Unit, type Viewer, albumSlug, artKeys, gateCenterFile, isListed, twDay } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
-import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf } from "../centers/data.ts";
+import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf, postersOf, replaysOf } from "../centers/data.ts";
 import type { Reach } from "../catalog/access.ts";
 import { canAddPhoto } from "../centers/may.ts";
 import { type Ratios, TALL, posterPics } from "./art.ts";
@@ -116,14 +116,12 @@ function dice(id: string, turn: number): number {
 }
 /**
  * 中心頁最上面輪播的（杜杜龍 2027-01-01）：這個中心每一本相簿的照片和海報、它主辦的課的活動照片和海報全部混在一起，只留他打得開的。
- * 設了「中心封面不顯示」的、短片、課表不放。順序由畫面打散。
+ * 設了「中心封面不顯示」的、短片、課表不放；「指定必播」的一定在裡面。順序由畫面打散。
  */
 export async function centerReel(c: Ctx, u: Unit, show: ReelShow): Promise<ReelShot[]> {
   const [cat, folders, g] = await Promise.all([c.catalog(), foldersOf(c), c.gate()]);
   const hosted = show.course ? new Set(coursesOf(cat, u)) : new Set<Course>();
   const wants = (f: Folder): boolean => {
-    const poster = f.group === "edm" || f.group === "course";
-    if (show.from !== "both" && poster !== (show.from === "edm")) return false;
     return f.group === "cover" || f.group === "edm" ? f.key === u.id : (f.group === "block" || (f.group === "course" && !!f.course && artKeys(f.course.art).length > 0)) && !!f.course && hosted.has(f.course) && canSee(g, f);
   };
   const all = folders
@@ -131,16 +129,31 @@ export async function centerReel(c: Ctx, u: Unit, show: ReelShow): Promise<ReelS
     .flatMap((f) => openFor(f, c.viewer, null))
     .flatMap((f) =>
       f.shots
-        .filter((s) => !s.video && !s.row?.off_cover)
+        // 指定必播的不管「放什麼」選哪一種，一定放。
+        .filter((s) => !s.video && !s.row?.off_cover && (s.row?.must_cover || show.from === "both" || (f.group === "edm" || f.group === "course") === (show.from === "edm")))
         .map((s): ReelShot => {
           const poster = f.group === "course" || f.group === "edm";
           const ratio = s.pic.ratio ?? (poster ? TALL : undefined);
-          return { ...shotOf(f, s), pic: ratio ? { ...s.pic, ratio } : s.pic, tag: s.name || (f.course ? f.title || f.course.title : ""), ...(poster ? { poster: true as const } : {}) };
+          return { ...shotOf(f, s), pic: ratio ? { ...s.pic, ratio } : s.pic, tag: s.name || (f.course ? f.title || f.course.title : ""), ...(poster ? { poster: true as const } : {}), ...(s.row?.must_cover ? { must: true as const } : {}) };
         }),
     );
   if (all.length <= REEL) return all;
   const turn = Math.floor(c.ms / 600_000);
-  return all.map((x) => [dice(x.id, turn), x] as const).sort((a, b) => a[0] - b[0]).slice(0, REEL).map(([, x]) => x);
+  return all.map((x) => [x.must ? -1 : dice(x.id, turn), x] as const).sort((a, b) => a[0] - b[0]).slice(0, REEL).map(([, x]) => x);
+}
+/** 要給人看的這幾張：海報的那一場有重播就標上去，和中心的 EDM 同一個算法。 */
+export async function shotsOut(c: Ctx, list: readonly { f: Folder; s: Shot }[]): Promise<AlbumShot[]> {
+  const out = list.map(({ f, s }) => shotOf(f, s));
+  if (!list.some(({ f }) => f.group === "edm" || f.group === "course")) return out;
+  const [cat, book, g, units] = await Promise.all([c.catalog(), bookOf(c), c.gate(), centersList(c)]);
+  const today = twDay(c.ms);
+  const to = new Map<string, string>();
+  for (const u of units) {
+    const mine = list.flatMap(({ f, s }) => (f.group === "edm" && f.key === u.id && s.row ? [s.row] : []));
+    if (mine.length) for (const p of postersOf(book, cat, g, u, today, mine)) if (p.replay) to.set(p.id, p.replay.path);
+  }
+  for (const { f, s } of list) if (f.group === "course" && f.course && replaysOf(g, f.course, today).length) to.set(s.id, f.course.path);
+  return out.map((x) => (to.has(x.id) ? { ...x, replay: to.get(x.id)! } : x));
 }
 /** 照片編號 → 它在哪個資料夾。 */
 export function findShot(list: readonly Folder[], id: string): { f: Folder; s: Shot } | null {

@@ -21,7 +21,7 @@ export const countDay = async (b: Base, ms = b.ms): Promise<string> => aiDay(ms,
 export async function leftOf(b: Base, u: User, uses: readonly AiUse[]): Promise<AiLeft[]> {
   const today = await countDay(b);
   const ask = await b.settings("ask");
-  const gifts = !!u.card && uses.some(hasGift) && (ask.gift || ask.tapGift);
+  const gifts = !!u.card && uses.some(hasGift) && (ask.gift || ask.tapGift || (ask.tapRank && ask.rankGift));
   const [gift, rules, steps, used, extra] = await Promise.all([
     gifts ? row<{ n: number }>(b.db, "SELECT n FROM ai_gifts WHERE member_id = ?", keyOf(u)) : null,
     b.settings("aiUses"),

@@ -21,6 +21,7 @@ export default function AlbumsPage() {
             <>
               <FormBlock title="中心最上面的封面" hint="全部中心的預設。每個中心的管理員可以在「相簿」或「EDM」的＋裡面改自己的；沒改的跟著這裡。秒數課程頁的封面也用。">
                 <ReelFields value={{ sec: v.photoSec, ...v.reel }} onChange={({ sec, ...x }) => set({ ...(sec === undefined ? {} : { photoSec: sec }), ...(Object.keys(x).length ? { reel: { ...v.reel, ...x } } : {}) })} />
+                <Stepper label="每個中心最多指定幾張必播" value={v.mustMax} min={1} max={60} unit="張" onChange={(mustMax) => set({ mustMax })} />
               </FormBlock>
               <FormBlock title="短片" hint="中心和課程的活動照片都可以放短片，太長會自動取前面那一段。">
                 <Stepper label="最長幾秒" value={v.videoSec} min={5} max={60} step={5} unit="秒" onChange={(videoSec) => set({ videoSec })} />

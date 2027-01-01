@@ -7,7 +7,7 @@ import type { TileSource } from "../../kernel/tiles.ts";
 import { ALBUM_FLAT, ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, albumSorts, canPage, norm, twDay, wordsOf } from "../../shared.ts";
 import { ogImage } from "../share/cards.ts";
 import { dayOfPhoto } from "./photos.ts";
-import { type Folder, type Shot, findShot, folderOf, groupsOf, myFolders, publicFolders, resolve, shotOf, sorted } from "./book.ts";
+import { type Folder, type Shot, findShot, folderOf, groupsOf, myFolders, publicFolders, resolve, shotOf, shotsOut, sorted } from "./book.ts";
 
 const LATEST = 24;
 /** GET /albums */
@@ -17,9 +17,8 @@ export async function albumHome(c: Ctx): Promise<AlbumHome> {
     .filter((f) => f.group !== "person" && f.group !== "series")
     .flatMap((f) => f.shots.map((s) => ({ f, s })))
     .sort((a, b) => b.s.at.localeCompare(a.s.at))
-    .slice(0, LATEST)
-    .map(({ f, s }) => shotOf(f, s));
-  return { groups: await groupsOf(c, mine), latest };
+    .slice(0, LATEST);
+  return { groups: await groupsOf(c, mine), latest: await shotsOut(c, latest) };
 }
 const PAGE = 60;
 /** GET /albums/at?path=edm/示範中心/照片編號&sort=&after= */
@@ -39,7 +38,7 @@ export async function albumAt(c: Ctx): Promise<AlbumPage> {
     group,
     folders: at.f || flat ? [] : inside.map(folderOf).sort((a, b) => b.count - a.count),
     folder: at.f ? folderOf(at.f) : null,
-    items: all.slice(from, to).map((x) => shotOf(x.f, x.s)),
+    items: await shotsOut(c, all.slice(from, to)),
     open: at.s?.id ?? null,
     next: to < all.length ? String(to) : null,
   };
@@ -73,7 +72,7 @@ export async function albumSearch(c: Ctx): Promise<AlbumSearch> {
     }
   }
   hits.sort((a, b) => a.at - b.at || (b.s.on ?? "").localeCompare(a.s.on ?? "") || b.s.at.localeCompare(a.s.at));
-  return { folders: mine.filter((f) => has(norm(`${f.title} ${f.sub}`))).slice(0, 12).map(folderOf), items: hits.slice(0, MOST).map(({ f, s }) => shotOf(f, s)), more: hits.length > MOST };
+  return { folders: mine.filter((f) => has(norm(`${f.title} ${f.sub}`))).slice(0, 12).map(folderOf), items: await shotsOut(c, hits.slice(0, MOST)), more: hits.length > MOST };
 }
 
 const kb = (n: number): string => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

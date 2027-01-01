@@ -97,7 +97,7 @@ function Shake({ hard, sec, change }: { hard: number; sec: number; change: Chang
     </FormBlock>
   );
 }
-const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay", "tapRank", "tapTop"] as const;
+const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay", "tapRank", "tapTop", "rankGift", "rank1", "rank2", "rank3"] as const;
 type Eggy = Pick<AskRules, (typeof GACHA_KEYS)[number]>;
 /** 放幾顆蛋、連點怎麼算、送幾次問 AI（杜杜龍 2027-01-01）：改好按儲存才生效。 */
 function Eggs({ v, change }: { v: AskRules; change: Change }) {
@@ -120,8 +120,20 @@ function Eggs({ v, change }: { v: AskRules; change: Change }) {
           {row("tapDay", "一個人一天最多送", "次", "送的次數當天用完才會用到，沒用完的會留著")}
         </>
       ) : null}
-      <SwitchRow label="連點排行榜" sub={now.tapRank ? "扭蛋上面看得到這一週誰點最多，每週一重新開始；會員可以自己選不上榜" : "關著：扭蛋上面不會出現排行榜"} value={now.tapRank} onChange={(tapRank) => put({ tapRank })} />
-      {now.tapRank ? row("tapTop", "排行榜列前幾名", "名") : null}
+      <SwitchRow label="連點排行榜" sub={now.tapRank ? "扭蛋上面看得到這一週誰點最多，每週一重新開始；點過的人都會上榜" : "關著：扭蛋上面不會出現排行榜"} value={now.tapRank} onChange={(tapRank) => put({ tapRank })} />
+      {now.tapRank ? (
+        <>
+          {row("tapTop", "排行榜列前幾名", "名")}
+          <SwitchRow label="每週前三名送問 AI 次數" sub={now.rankGift ? `每週一自動送，沒用完的會留著；一週一共最多送 ${now.rank1 + now.rank2 + now.rank3} 次` : "關著：只有名次，不送次數"} value={now.rankGift} onChange={(rankGift) => put({ rankGift })} />
+          {now.rankGift ? (
+            <>
+              {row("rank1", "第一名送幾次", "次")}
+              {row("rank2", "第二名送幾次", "次")}
+              {row("rank3", "第三名送幾次", "次")}
+            </>
+          ) : null}
+        </>
+      ) : null}
       {other ? (
         <View style={{ flexDirection: "row", gap: sp(8) }}>
           <Button size="small" variant="secondary" label="不改了" onPress={() => setNow(was)} />

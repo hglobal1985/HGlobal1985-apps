@@ -36,6 +36,8 @@ export type AlbumShot = {
   title: string;
   on: string | null;
   at: string;
+  /** 海報：這一場有重播可以看，按了去這裡。 */
+  replay?: string;
 };
 /** GET /albums：latest＝最新上架的 24 張。 */
 export type AlbumHome = { groups: AlbumGroup[]; latest: AlbumShot[] };

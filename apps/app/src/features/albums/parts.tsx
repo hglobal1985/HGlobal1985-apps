@@ -1,6 +1,7 @@
 /** 相簿的零件：一本相簿的卡片、照片牆上的一格（照片、相簿同一個外框；照片左下角有日期）。 */
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Dark } from "@kit/content";
 import { fromPic, Icon, type IconName, Img, Press, Text } from "@kit/ui";
@@ -125,11 +126,22 @@ function Strip({ icon, label, w, high }: { icon: IconName; label: string; w: num
 const REACH = 32;
 const LOW = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
 type Cell = Pick<FrameProps, "w" | "ratio" | "onPress" | "onLongPress" | "picked" | "who">;
-/** mark＝圖下面那一條大按鈕（有重播）：和圖一樣寬，按了直接去，不是放大（杜杜龍 2026-12-30）。 */
-export function Thumb({ x, mark: asked, ...cell }: Cell & { x: AlbumShot; mark?: { label: string; href: string } }) {
+/** 海報那一場有重播：縮圖和放大以後都是同一條（杜杜龍 2027-01-01）。 */
+const REPLAY = "有重播";
+/** 放大看圖時，最下面那一條：和縮圖同一個樣子，只是比較大。 */
+export function ReplayBand({ title, href }: { title: string; href: string }) {
+  const w = Math.min(useWindowDimensions().width - 24, 560);
+  return (
+    <Press squeeze="row" label={`${REPLAY}：${title}`} onPress={() => go(href)} style={{ alignSelf: "center", width: w, borderRadius: 12, overflow: "hidden" }}>
+      <Strip icon="play-circle" label={REPLAY} w={w} high={56} />
+    </Press>
+  );
+}
+/** 有重播的海報，圖下面那一條大按鈕和圖一樣寬，按了直接去，不是放大（杜杜龍 2026-12-30）。 */
+export function Thumb({ x, ...cell }: Cell & { x: AlbumShot }) {
   const picking = cell.picked !== undefined;
   // 正在選照片時整張都是「選」，不可以跳走。
-  const mark = picking ? undefined : asked;
+  const mark = picking || !x.replay ? undefined : { label: REPLAY, href: x.replay };
   const high = barOf(cell.w);
   return (
     <View>
