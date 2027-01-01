@@ -5,14 +5,15 @@
  * 一款只要填這一張表（<代號>/spec.ts），大門、首頁、會員卡、聊天室、登入頁…就都有自己的樣子；要更特別的地方再自己寫一份蓋過去。
  */
 import { SITES } from "../../shared/src/sites.ts";
-import type { SoundNote } from "../../kit/src/skin/types.ts";
 
 /** 可以一直往旁邊接的小圖（主選單上緣、卡片上緣）。 */
 export type Tile = { w: number; h: number; src: string };
 /** 首頁那張圖上面會動的一個東西。box＝在設計圖上的位置（中間那一塊是 0～358 寬、0～194 高）；圖檔是 act-<name>.webp，沒有 name 就畫 svg。 */
 export type Actor = { name?: string; svg?: string; box: readonly [x: number, y: number, w: number, h: number]; move: string; secs?: number; late?: number };
+/** 一個音：和 packages/kit 的 SoundNote 一樣（伺服器也會讀這個檔，不能引用畫面那邊的型別）。 */
+type Note = { from: number; to?: number; at?: number; len: number; type?: "sine" | "triangle" | "square" | "sawtooth"; gain?: number };
 /** 首頁那張圖可以按的地方：唸給看不見的人聽的名字、位置、聲音、灑什麼。 */
-export type Toy = { label: string; box: readonly [x: number, y: number, w: number, h: number]; sound: readonly SoundNote[]; act: "burst" | "rain" | "jump"; /** jump：哪一個會動的東西跳一下。 */ who?: number };
+export type Toy = { label: string; box: readonly [x: number, y: number, w: number, h: number]; sound: readonly Note[]; act: "burst" | "rain" | "jump"; /** jump：哪一個會動的東西跳一下。 */ who?: number };
 export type Scenic = {
   id: string;
   /** 大門的標題，也是首頁那張圖左上角的字。 */

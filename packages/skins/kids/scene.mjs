@@ -1,7 +1,6 @@
 /** 四月「兒童節快樂」的風景（杜杜龍 2027-01-01 指定的主題）：彩虹下的小樂園，小熊拿氣球、小兔子拿風車、小貓吃冰淇淋，後面是摩天輪、旋轉木馬和熱氣球。由 art.mjs 拍成圖檔，不會送到手機。 */
-import { f, rep, lin, rad, g, rng } from "../scenic/lib.mjs";
+import { f, rep, lin, rad, rng } from "../scenic/lib.mjs";
 const T = (x, y, s, r, c, o = "") => `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(r)}) scale(${Array.isArray(s) ? s.join(" ") : s})" ${o}>${c}</g>`;
-const lg = (id, st, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a ?? 1}"/>`).join("")}</linearGradient>`;
 const rg = (id, st, e = "") => `<radialGradient id="${id}" ${e}>${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a ?? 1}"/>`).join("")}</radialGradient>`;
 const FUR = { white: ["#FFFFFF", "#FFF8F3", "#EBD8D8", "#FFBFC9", "#FFFFFF"], black: ["#5A5560", "#35313B", "#1D1A22", "#8A6F78", "#E9CDB0"], brown: ["#D99A62", "#BC7740", "#93562A", "#F3BE96", "#FCE6C8"], cream: ["#FFEBCB", "#F6CF9C", "#DBA468", "#FFC4B4", "#FFF9EE"], deer: ["#E3A265", "#C67E42", "#9D5B2B", "#FFD0B5", "#FFF3DF"], grey: ["#E0DDEA", "#BFB9D0", "#9A93B2", "#FFC4CE", "#F8F5FC"] };
 function critter(k, o) {
@@ -26,7 +25,6 @@ function critter(k, o) {
 // 吊帶褲、背心
 const overalls = (c, d, btn = "#FFE08A") => `<path d="M-31 62C-31 88 -16 90 0 86C16 90 31 88 31 62C20 56 16 54 15 46H-15C-16 54 -20 56 -31 62Z" fill="${c}"/><path d="M-15 48L-20 26M15 48L20 26" stroke="${c}" stroke-width="6" stroke-linecap="round"/><path d="M-15 46H15M-8 58H8V67Q0 71 -8 67Z" stroke="${d}" stroke-width="1.800" fill="none"/><circle cx="-14" cy="49" r="2.600" fill="${btn}"/><circle cx="14" cy="49" r="2.600" fill="${btn}"/>`;
 const scarf = (c, d, t = "#fff") => `<path d="M-25 22Q0 38 25 22L27 32Q0 48 -27 32Z" fill="${c}"/><path d="M8 36L20 62L8 66L-1 40Z" fill="${c}"/><path d="M8 36L14 50" stroke="${d}" stroke-width="1.500"/><path d="M-24 27Q0 42 26 27M10 58L18 55" stroke="${t}" stroke-width="1.800" fill="none" opacity=".8"/>`;
-const bow = (x, y, s, c, d) => T(x, y, s, 0, `<path d="M0 0C-8 -10 -18 -8 -17 0S-8 10 0 0C8 -10 18 -8 17 0S8 10 0 0Z" fill="${c}"/><path d="M-4 0Q-9 -3 -13 -2M4 0Q9 -3 13 -2" stroke="${d}" stroke-width="1.500" fill="none"/><circle r="4" fill="${d}"/>`);
 const cloud = (x, y, s, c = "#fff", o = 1, sh = "#DCE9F5") => T(x, y, s, 0, `<path d="M-62 14C-80 14 -84 -6 -66 -11 -68 -30 -44 -38 -33 -26 -28 -50 8 -54 16 -32 30 -44 54 -34 50 -15 72 -18 80 12 60 14Z" fill="${c}"/><path d="M-62 14C-76 14 -80 4 -74 -3 -60 6 -30 4 -10 2S50 4 70 -3C72 6 68 14 60 14Z" fill="${sh}" opacity=".6"/>`, `opacity="${o}"`);
 const CC = ["#F4717F", "#FFA552", "#FFD452", "#7CCB86", "#5FB4EC", "#A58BE0"];
 const defs = (k) => `<defs>${lin(k + "sky", [[0, "#3D97DF"], [.45, "#86C9F3"], [.8, "#CFEBFA"], [1, "#FFF7E2"]])}${lin(k + "g1", [[0, "#C6E99A"], [1, "#8FD080"]])}${lin(k + "g2", [[0, "#A5DC7D"], [1, "#5FB464"]])}${lin(k + "g3", [[0, "#8FD272"], [1, "#4FA65B"]])}${rad(k + "sun", [[0, "#FFF9CF"], [.4, "#FFF3B4", .7], [1, "#FFF2B0", 0]])}${lin(k + "roof", [[0, "#FF8C98"], [1, "#E4566C"]])}</defs>`;

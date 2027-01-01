@@ -90,10 +90,9 @@ const splash=(x,y,s,r0,sd)=>{const R=rng(sd);let o="";for(let i=0;i<9;i++){const
  return g(x,y,s,r0,o+`<path d="M-30 4C-20-6-8-4 0-7C10-4 22-6 32 4C20 9-18 10-30 4Z" fill="#fff"/><path d="M-22 5C-10 1 10 1 24 5" stroke="#A9E1EC" stroke-width="2" fill="none"/>`)};
 // ── 龍船：尾 p0、頭 p1，大小從 s0 到 s1 ──
 function boat(id,p0,p1,s0,s1,N,pal,hd,opt={}){const P=(t,dy=0)=>{const s=s0+(s1-s0)*t;return[p0[0]+(p1[0]-p0[0])*t,p0[1]+(p1[1]-p0[1])*t+dy*s,s]};
- const ts=[];{let t=0;for(let i=0;i<=40;i++)ts.push(i/40)}
+ const ts=[];{for(let i=0;i<=40;i++)ts.push(i/40)}
  const line=(dy,rev)=>(rev?[...ts].reverse():ts).map(t=>P(t,typeof dy=="function"?dy(t):dy)).map(a=>`${n(a[0])} ${n(a[1])}`).join("L");
  const sag=(t)=>7*Math.sin(Math.PI*t),top=(t)=>sag(t)-2,bot=(t)=>34+sag(t)-26*Math.pow(Math.max(0,.18-t)/.18,2);
- const seat=(i)=>.1+(i/(N-1))*.6; // 透視：前面間隔大
  const tt=(i)=>{const k=s1/s0,u=i/(N-1);return .1+(opt.span??.5)*(k===1?u:(Math.pow(k,u)-1)/(k-1))};
  let s=`<defs>${grad(id+"hu",[[0,pal.hull[0]],[1,pal.hull[1]]])}<clipPath id="${id}cl"><path d="M${line(top)}L${line(bot,1)}Z"/></clipPath></defs>`;
  // 尾巴
@@ -108,7 +107,7 @@ function boat(id,p0,p1,s0,s1,N,pal,hd,opt={}){const P=(t,dy=0)=>{const s=s0+(s1-
  // 船身
  s+=`<path d="M${line(top)}L${line(bot,1)}Z" fill="url(#${id}hu)"/><g clip-path="url(#${id}cl)">`;
  let sc="";for(let r=3;r>=0;r--)for(let t=-.02,k=0;t<1.03;k++){const st=14/Math.hypot(p1[0]-p0[0],p1[1]-p0[1]);const q=P(t+(r%2?st*.5*(s0+(s1-s0)*t):0),13+r*7+sag(t));const z=q[2];sc+=`<path d="M${n(q[0]-7*z)} ${n(q[1]-4*z)}a${n(7*z)} ${n(8*z)} 0 0 0 ${n(14*z)} 0Z" fill="${(k+r)%2?pal.sc[0]:pal.sc[1]}" stroke="${pal.gold}" stroke-width="${n(.9*z)}"/>`;t+=st*z}
- s+=sc+`<path d="M${line(t=>29+sag(t))}L${line(t=>60,1)}Z" fill="${pal.hull[1]}" opacity=".55"/></g>`;
+ s+=sc+`<path d="M${line(t=>29+sag(t))}L${line(()=>60,1)}Z" fill="${pal.hull[1]}" opacity=".55"/></g>`;
  s+=`<path d="M${line(top)}L${line(t=>sag(t)+5,1)}Z" fill="${pal.gold}"/><path d="M${line(t=>sag(t)-1)}L${line(t=>sag(t)+.8,1)}Z" fill="#FFF2B8"/><path d="M${line(t=>sag(t)+5)}L${line(t=>sag(t)+6.5,1)}Z" fill="${pal.hull[1]}" opacity=".5"/>`;
  // 龍頭
  const H=P(1),hs=H[2]*(hd.s??.74);s+=g(H[0]-46*hs,H[1]-206*hs+18*H[2],hs,hd.r??0,head(id+"h",hd.pal));
@@ -124,9 +123,6 @@ const GH={...RED,line:"#0A4A38",skin:["#4CC58A","#1F9C68","#0E6848"],mane:["#F59
 // 水面波光
 const water=(id,W,y0,y1,sd)=>{const R=rng(sd);let s=`<defs>${grad(id,[[0,"#9FE3E6"],[.18,"#4FC0D2"],[.6,"#1C93B8"],[1,"#0C6C98"]])}</defs><rect y="${y0}" width="${W}" height="${y1-y0}" fill="url(#${id})"/>`;for(let i=0;i<46;i++){const k=Math.pow(R(),1.3),y=y0+4+k*(y1-y0),w=10+k*52,x=R()*W;s+=`<path d="M${n(x-w/2)} ${n(y)}q${n(w/4)} ${n(-1-3.500*k)} ${n(w/2)} 0t${n(w/2)} 0" stroke="${R()>.4?"#fff":"#0B6790"}" stroke-width="${n(.8+1.8*k)}" fill="none" stroke-linecap="round" opacity="${n(.22+R()*.3)}"/>`}return s};
 const sky=(id,W,H)=>`<defs>${grad(id+"sk",[[0,"#1676C2"],[.35,"#3FA2DF"],[.75,"#A6DDF3"],[1,"#FFF3CF"]])}${rad(id+"su",[[0,"#FFFBE0"],[.25,"#FFF0A8",.8],[1,"#FFE58a",0]])}${grad(id+"cl",[[0,"#ffffff"],[1,"#D6EEFA"]])}</defs><rect width="${W}" height="${H}" fill="url(#${id}sk)"/>`;
-// 第二張卡：河邊的野薑花／菖蒲
-const reed=(id)=>{let s=`<defs>${grad(id+"l",[[0,"#8FD06a"],[1,"#2F8A4a"]])}${grad(id+"p",[[0,"#ffffff"],[1,"#FFF0C0"]])}</defs>`;for(const[x,r,L,w]of[[-8,-28,74,9],[8,26,78,9],[-3,-12,98,10],[5,11,92,10],[-12,-46,54,8],[12,45,58,8]])s+=g(x,0,1,r,`<path d="M${-w/2} 0C${-w} ${-L*.5} ${-w*.3} ${-L*.85} 0 ${-L}C${w*.5} ${-L*.8} ${w*.9} ${-L*.45} ${w/2} 0Z" fill="url(#${id}l)"/><path d="M0-4V${-L+10}" stroke="#DDF4C0" stroke-width="1.100" opacity=".8"/>`);
- const fl=(x,y,z)=>g(x,y,z,0,`<path d="M0 2C-16 4-20-10-12-16C-4-16 0-8 0 2C0-8 4-16 12-16C20-10 16 4 0 2Z" fill="url(#${id}p)" stroke="#E6D9A0" stroke-width=".8"/><path d="M0 2C-9 8-9 18 0 20C9 18 9 8 0 2Z" fill="#fff" stroke="#E6D9A0" stroke-width=".8"/><path d="M0 2C-2-8 0-14 3-18" stroke="#F2A93a" stroke-width="2" fill="none" stroke-linecap="round"/><circle cy="3" r="3.200" fill="#FFD65a"/>`);return s+`<path d="M0 0C-2-30-2-60 0-84" stroke="#3C8C46" stroke-width="4" fill="none"/>`+fl(-15,-68,1)+fl(15,-76,1.05)+fl(0,-96,1.15)};
 /**
  * 淡江大橋：全世界單塔不對稱斜張橋裡跨最長的一座。一根細細的白色橋塔，下面分成兩隻腳、往上合起來，兩邊的鋼索不一樣長。
  * (x,y)＝橋塔和橋面相交的地方；h＝橋塔高；長的那一邊（主跨）往左 a，短的那一邊往右 b；W0～W1＝橋面畫到哪裡。

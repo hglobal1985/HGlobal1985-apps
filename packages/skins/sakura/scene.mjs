@@ -1,5 +1,5 @@
 /** 三月「櫻花春遊」的風景（杜杜龍 2027-01-01 選的 A 款）：大白天，紅色的阿里山小火車從櫻花隧道開過來。由 art.mjs 拍成圖檔，不會送到手機。 */
-import { f, rng, mix, rep, lin, rad, g, limb, puff, canopy, flower, floret, fall } from "../scenic/lib.mjs";
+import { f, rng, mix, rep, lin, rad, g, limb, canopy, flower, floret, fall } from "../scenic/lib.mjs";
 
 const P = ["#DE7F9F", "#F2A6BF", "#FBD0DE", "#FFF1F5"], FAR = ["#E9A9BF", "#F4C3D2", "#FBDDE6", "#FFF3F6"];
 const defs = (k) => `<defs>${floret(k + "f1", "#F08FB0", "#D65F88")}${floret(k + "f2", "#FBC3D5", "#E07A9B")}${floret(k + "f3", "#FFF0F4", "#EE9BB5")}<g id="${k}fl">${flower("#FFE3EB", "#F08FAE", "#D4507C", 3)}</g>${lin(k + "sky", [[0, "#5FB4E2"], [.35, "#9AD4EE"], [.75, "#DDF1F5"], [1, "#FFF2EA"]])}${lin(k + "riv", [[0, "#DDF0F1"], [.3, "#9AD0DC"], [1, "#4C9DB8"]])}${lin(k + "gr", [[0, "#CFE3A0"], [.4, "#A3CB74"], [1, "#6FA853"]])}${rad(k + "sun", [[0, "#FFF8E0", 1], [.25, "#FFF3D2", .8], [1, "#FFF3D2", 0]])}${lin(k + "m1", [[0, "#8FB9D6"], [1, "#D5E8EE"]])}${lin(k + "m2", [[0, "#7FB3B4"], [1, "#C6E0D2"]])}${lin(k + "hull", [[0, "#C98A4E"], [1, "#8A5228"]])}${lin(k + "pk", [[0, "#F7A9C2", 0], [1, "#F7A9C2", .75]], 'x1="0" y1="0" x2="1" y2="0"')}${lin(k + "pk2", [[0, "#F7A9C2", .75], [1, "#F7A9C2", 0]], 'x1="0" y1="0" x2="1" y2="0"')}<filter id="${k}bl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>`;

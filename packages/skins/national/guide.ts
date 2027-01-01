@@ -26,7 +26,7 @@ export const GUIDE: GuideSkin = {
       tall: (k, i) => (i % 3 === 1 ? k.grass() : TREE(k.W, k.F, i, 0.62)),
       side: (k) => k.pot(TREE(k.W, k.F, 1, 0.5)),
       main: (k, i) => (i % 2 ? k.grass() : on(k, 0, 18, 3, 5)),
-      small: (k, i) => on(k, 0, 13),
+      small: (k) => on(k, 0, 13),
       low: (k, i) => on(k, i % 2 ? 3 : 1, 24 + (i % 3) * 4, 14, 22),
     },
     "雙十國慶",

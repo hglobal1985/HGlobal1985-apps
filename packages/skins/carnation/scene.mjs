@@ -6,11 +6,6 @@ const lin = (id, stops, d = "0 0 0 1", u = "") => { const [a, b, c, e] = d.split
 const rad = (id, stops, d = ".5 .5 .5", u = "") => { const [a, b, r] = d.split(" "); return `<radialGradient id="${id}" cx="${a}" cy="${b}" r="${r}" ${u ? 'gradientUnits="userSpaceOnUse"' : ""}>${st(stops)}</radialGradient>`; };
 const st = (s) => s.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}"${a === undefined ? "" : ` stop-opacity="${a}"`}/>`).join("");
 // 平滑曲線
-function curve(p, close = false) {
-  const n = p.length, g = (i) => close ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]; let s = `M${f(p[0][0])} ${f(p[0][1])}`;
-  for (let i = 0; i < (close ? n : n - 1); i++) { const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2); s += `C${f(b[0] + (c[0] - a[0]) / 6)} ${f(b[1] + (c[1] - a[1]) / 6)} ${f(c[0] - (d[0] - b[0]) / 6)} ${f(c[1] - (d[1] - b[1]) / 6)} ${f(c[0])} ${f(c[1])}`; }
-  return s + (close ? "Z" : "");
-}
 const blob = (id) => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>`;
 const heart = (r) => `M0 ${f(r)}C${f(-r * .5)} ${f(r * .6)} ${f(-r * 1.05)} ${f(r * .15)} ${f(-r * 1.02)} ${f(-r * .35)}C${f(-r)} ${f(-r * .95)} ${f(-r * .25)} ${f(-r * 1.05)} 0 ${f(-r * .45)}C${f(r * .25)} ${f(-r * 1.05)} ${f(r)} ${f(-r * .95)} ${f(r * 1.02)} ${f(-r * .35)}C${f(r * 1.05)} ${f(r * .15)} ${f(r * .5)} ${f(r * .6)} 0 ${f(r)}Z`;
 // 康乃馨的一片花瓣：外緣是鋸齒
@@ -70,7 +65,6 @@ function curtain(k, x0, w, y0, ty, y1, tie) {
   for (let i = n - 1; i >= 0; i--) { const a = i / n, b = (i + 1.25) / n, X = (t) => x0 + w * t, T = (t) => x0 + tie * (.25 + t * .75), B = (t) => x0 + tie * 1.350 * t; s += `<path d="M${f(X(a))} ${y0}C${f(X(a) + 2)} ${f(y0 + (ty - y0) * .6)} ${f(T(a) + 6)} ${f(ty - 34)} ${f(T(a))} ${ty}C${f(T(a))} ${ty + 24} ${f(B(a))} ${ty + 40} ${f(B(a))} ${y1}H${f(B(b))}C${f(B(b))} ${ty + 40} ${f(T(b))} ${ty + 24} ${f(T(b))} ${ty}C${f(T(b) + 6)} ${f(ty - 34)} ${f(X(b) + 2)} ${f(y0 + (ty - y0) * .6)} ${f(X(b))} ${y0}Z" fill="${i % 2 ? "#FFF9F1" : "#F8D9CD"}" opacity="${i % 2 ? .93 : .9}"/>`; }
   return s + `<path d="M${x0 - 4} ${ty - 7}Q${x0 + tie * .5} ${ty + 5} ${x0 + tie * 1.120} ${ty - 7}V${ty + 4}Q${x0 + tie * .5} ${ty + 16} ${x0 - 4} ${ty + 4}Z" fill="#D9647E"/><path d="M${x0 - 4} ${ty - 7}Q${x0 + tie * .5} ${ty + 5} ${x0 + tie * 1.120} ${ty - 7}V${ty - 4}Q${x0 + tie * .5} ${ty + 8} ${x0 - 4} ${ty - 4}Z" fill="#F2A0B0"/>`;
 }
-const drift = (seed, W, H, n, o, y0 = 0) => { const r = rng(seed); let s = ""; for (let i = 0; i < n; i++) { const R = 7 + r() * 5, x = ((i * .618) % 1) * W, y = y0 + (i + r() * .8) / n * (H - y0), c = ["#F29BB0", "#F7B9A3", "#E8708C", "#FFC9D3"][i % 4]; s += `<path d="${petal(R, .62, r)}" fill="${c}" opacity="${o}" transform="translate(${f(x)} ${f(y)}) rotate(${f(r() * 360)}) scale(1 ${f(.6 + r() * .4)})"/>`; } return s; };
 const G = "c5g";
 const stripes = Array.from({ length: 14 }, (_, i) => `<rect x="${i * 28 + 6}" width="12" height="470" fill="#fff" opacity=".28"/>`).join("");
 const arch = "M64 452V252A131 131 0 0 1 326 252V452Z", archIn = "M76 444V252A119 119 0 0 1 314 252V444Z";

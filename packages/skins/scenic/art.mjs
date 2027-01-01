@@ -1,4 +1,4 @@
-/* global document */
+/* global document, Image */
 /**
  * 風景款的圖檔：每一款把風景畫在自己的 scene.mjs（向量圖），這裡拍成圖檔存到 apps/app/public/skins/<代號>/。
  *   node --no-warnings packages/skins/<代號>/art.mjs            全部重做

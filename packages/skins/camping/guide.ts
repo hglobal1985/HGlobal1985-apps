@@ -18,7 +18,7 @@ export const GUIDE: GuideSkin = {
       frame: "#7A4A30",
       door: "#D2691E",
       path: "#D9BE94",
-      vine: { step: 2, draw: (_, i) => planted(SPEC.bits[0]!, 15, -7) },
+      vine: { step: 2, draw: () => planted(SPEC.bits[0]!, 15, -7) },
       petals: ["#FFE08A", "#FFD77A", "#FFF3BE"],
       far: (k, i) => TREE(k.W, k.F, i, 0.5),
       big: (k, i) => TREE(k.W, k.F, i, 1.25),
