@@ -16,3 +16,4 @@
 - `pa` 台北 101 煙火夜（河邊看）、`pb` 山頂看台北跨年（山上看整片燈海）；都在 `s3.js`。
 - 音樂都是真人演奏、公有領域（archive.org）：友誼萬歲（美國海軍陸戰隊樂團，`Holiday_Music_Selections-10648`）、葛利格《清晨》（Musopen 交響樂團，`MusopenCollectionAsFlac`）、蕭邦《夜曲》作品 9 之 2（Musopen 鋼琴，`musopen-chopin`）。
 - 二月還沒選（第二輪 `nb1`、`nb2` 等他回）。
+- ✅ 2027-01-02 杜杜龍：「音樂2.3首OK 驪歌再給我一首輕快的版本」→《清晨》《夜曲》定了；驪歌換成輕快的，兩個版本等他挑：A 樂團（Static Yaks，CC BY 3.0，用的話網站上要寫出樂團名字，`AuldLangSyne_961`）、B 吉他獨奏（Frank Mitman，CC0，`AuldLangSyne_471`）。
