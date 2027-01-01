@@ -8,6 +8,7 @@ import { useSession } from "@kit/session";
 import { AdminTheme, useTheme } from "@kit/theme";
 import { ErrorView, flashText, Loading, LoginPrompt } from "@kit/ui";
 import type { StudioCourse } from "@shared/studio.ts";
+import { dropSending } from "./art-send.ts";
 import { carry } from "./carry.ts";
 import { Desk, DeskProvider, useChanges } from "./desk.ts";
 import { Editor, type Kept } from "./editor.tsx";
@@ -58,6 +59,10 @@ function Room({ now, fresh, me, lesson, block, at }: { now: StudioCourse; fresh:
     return d;
   });
   useEffect(() => carry.set(null), []);
+  useEffect(() => {
+    desk.live = true;
+    return () => void (desk.live = false);
+  }, [desk]);
   useEffect(() => void (at && lookAt(at)), [at]);
   // 別人（或自己在另一台）發布了新的：接上去，自己還沒發布的修改留著。
   useEffect(() => {
@@ -80,7 +85,7 @@ function Work({ desk }: { desk: Desk }) {
     put(`/studio/courses/${made.id}`, made);
     go(`/studio/${made.id}`, "replace");
   }, [made, dirty]);
-  useUnsaved(dirty, { save: () => publish(desk, { onMade: () => undefined }), discard: () => desk.drop(), saveLabel: "發布", up });
+  useUnsaved(dirty, { save: () => publish(desk, { onMade: () => undefined }), discard: () => (dropSending(desk.id), desk.drop()), saveLabel: "發布", up });
   const kept = useMemo((): Kept | null => {
     if (!had) return null;
     return {

@@ -1,11 +1,12 @@
 /** 第九批（杜杜龍 2027-01-01）：很多張海報一起輪播、有完整版自動收進「分段」、影片只放附件、扭蛋連點送次數。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AskBoard, type CenterPage, type CoursePage, type SeriesPage, type StudioCourse, type StudioDoc, type TapGift, diff } from "../../../packages/shared/src/index.ts";
+import { type AskBoard, type CenterPage, type CoursePage, type SeriesPage, type StudioCourse, type StudioDoc, type TapBoard, type TapGift, type TapMe, diff } from "../../../packages/shared/src/index.ts";
 import { usedKeys } from "../src/domains/media/store.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { talk } from "./ask-world.ts";
 import { speechWorld } from "./speech-world.ts";
+import { courseRows } from "../dev/seed.ts";
 import { type Client, world } from "./world.ts";
 
 async function publish(as: Client, id: string, change: (d: StudioDoc) => void) {
@@ -117,4 +118,67 @@ test("扭蛋連點：滿 20 下送一次；同一次不能領兩回、太快的�
   assert.equal((await w.as("super").put("/admin/settings/ask", { change: { tapGift: false } })).status, 200);
   await w.renew();
   assert.equal((await p.post("/ask/taps", { start: true })).status, 409);
+});
+
+test("扭蛋連點排行榜：每週一重新開始；比手指快的不算；自己可以不上榜；後台可以關、可以改列幾名", async () => {
+  const w = fresh(await world());
+  const [a, b] = [w.as("partner"), w.as("partner2")];
+  const add = (p: typeof a, n: unknown, best: unknown = n) => p.post<TapMe>("/tap-board", { n, best });
+  const look = async (p: typeof a) => (await p.get<TapBoard>("/tap-board")).body;
+  const later = (ms: number) => w.env.DB.prepare("UPDATE ask_tap_weeks SET at = strftime('%Y-%m-%dT%H:%M:%fZ', at, ?)").bind(`-${ms / 1000} seconds`).run();
+  assert.deepEqual(await look(a), { on: true, rows: [], last: [], me: { n: 0, best: 0, place: 0, gap: 0 }, hidden: false, top: 10 });
+  assert.deepEqual((await add(a, 50, 30)).body, { n: 50, best: 30, place: 1, gap: 0 });
+  assert.equal((await add(a, 500)).body.n <= 70, true, "一瞬間又五百下：不是手點的");
+  for (const bad of [-5, 1.5, "abc", null]) assert.equal((await add(b, bad)).body.n, 0);
+  assert.equal((await add(b, 9999, 9999)).body.n, 600, "一次最多算這麼多");
+  await later(60_000);
+  const me = (await add(a, 100, 100)).body;
+  assert.deepEqual([me.place, me.gap], [2, 600 - me.n]);
+  let d = await look(a);
+  assert.deepEqual(d.rows.map((x) => [x.place, x.n, x.me]), [[1, 600, false], [2, me.n, true]]);
+  assert.equal((await b.put("/tap-board", { show: false })).status, 200);
+  d = await look(a);
+  assert.deepEqual([d.rows.length, d.me.place], [1, 1]);
+  const off = await look(b);
+  assert.deepEqual([off.hidden, off.me.n, off.me.place, off.rows.length], [true, 600, 0, 1]);
+  await b.put("/tap-board", { show: true });
+  // 換了一週：從零開始，上週的前三名另外列。
+  await w.env.DB.prepare("UPDATE ask_tap_weeks SET week = date(week, '-7 days')").run();
+  d = await look(a);
+  assert.deepEqual([d.rows.length, d.last.map((x) => x.place), d.me.n], [0, [1, 2], 0]);
+  assert.equal((await w.as("guest").get("/tap-board")).status, 401);
+  await w.as("super").put("/admin/settings/ask", { change: { tapRank: false } });
+  await w.renew();
+  assert.equal((await look(a)).on, false);
+  assert.equal((await add(a, 5)).status, 409);
+});
+
+test("放在附件的影片、聲音：可以設誰能下載、誰能打開外部連結；不能的說原因，網址也不給；網頁直接擋也擋得住", async () => {
+  const w = fresh(await world());
+  const s = w.as("super");
+  await w.env.DB.batch(courseRows(w.env.DB, { id: "c-own", no: 90, title: "附件", kind: "list", series: "s-new", url: "own", lessons: [{ id: "l-snd", title: "有聲書", media: "r2:audio/demo.mp3", seconds: 900 }, { id: "l-yt", title: "影片", media: "yt:DEMOown0001", seconds: 900 }] }));
+  await w.env.MEDIA.put("audio/demo.mp3", "demo", { httpMetadata: { contentType: "audio/mpeg" } });
+  await w.renew();
+  const rule = (save: "guest" | "none") => publish(s, "c-own", (d) => void Object.values(d.lessons).forEach((l) => Object.assign(l, { asFile: true, save })));
+  const own = async (who: string) => Object.fromEntries((await w.as(who).get<CoursePage>("/courses/c-own")).body.lessons.map((l) => [l.id, l.own!]));
+  await rule("guest");
+  await w.renew();
+  let x = await own("partner");
+  assert.deepEqual([x["l-snd"]!.kind, x["l-snd"]!.gate], ["save", undefined]);
+  assert.equal(x["l-yt"]!.kind, "open");
+  assert.match(x["l-yt"]!.url!, /DEMOown0001/);
+  const got = await w.as("partner").post<{ url: string }>("/lessons/l-snd/save", {});
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  assert.equal((await w.as("partner").post("/lessons/l-yt/save", {})).status, 404, "外面的影片沒有檔案");
+  await rule("none");
+  await w.renew();
+  x = await own("partner");
+  assert.ok(x["l-snd"]!.gate && x["l-yt"]!.gate);
+  assert.equal(x["l-yt"]!.url, undefined, "不能打開的，網址不可以給");
+  assert.equal((await w.as("partner").post("/lessons/l-snd/save", {})).status, 403);
+  // 放回列表：就是一般的教材，不給下載。
+  await publish(s, "c-own", (d) => void Object.values(d.lessons).forEach((l) => Object.assign(l, { asFile: false, save: "guest" })));
+  await w.renew();
+  assert.equal((await own("partner"))["l-snd"], undefined);
+  assert.equal((await w.as("partner").post("/lessons/l-snd/save", {})).status, 404);
 });

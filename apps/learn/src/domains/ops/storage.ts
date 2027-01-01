@@ -37,6 +37,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
   brands: { sql: "SELECT name, logo_key, bg_key FROM brands", to: (r, put) => [r.logo_key, r.bg_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.name! })) },
   list_backdrops: { sql: "SELECT name, pic_key FROM list_backdrops", to: (r, put) => put(r.pic_key, { role: "pic", owner: "hq", name: r.name! }) },
   clips: { sql: "SELECT title, file_key, cover_key FROM clips", to: (r, put) => [r.file_key, r.cover_key].forEach((k) => put(k, { role: "clip", owner: "hq", name: r.title || "開場短影音" })) },
+  frames: { sql: "SELECT file_key FROM frames WHERE file_key IS NOT NULL", to: (r, put) => put(r.file_key, { role: "small", owner: "auto" }) },
   reel_frames: { sql: "SELECT image_key FROM reel_frames WHERE image_key IS NOT NULL", to: (r, put) => put(r.image_key, { role: "small", owner: "auto" }) },
   // 逐字稿用的聲音：看位置就知道（下面的 byPlace）。
   transcripts: { sql: "SELECT audio_key FROM transcripts WHERE audio_key IS NOT NULL", to: () => undefined },

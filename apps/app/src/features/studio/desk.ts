@@ -24,6 +24,8 @@ export class Desk {
   readonly fresh: boolean;
   /** 誰在改（會員編號）：留在手機的那一份只給他自己接著改。 */
   private readonly me: string;
+  /** 編輯畫面還開著：離開以後才傳好的海報要直接放上去（art-send.ts）。 */
+  live = true;
   readonly steps: Store<Steps>;
   /** 伺服器給的其他資料：可以改什麼、哪些被系列固定、連過來的區塊。 */
   readonly course: Store<StudioCourse>;

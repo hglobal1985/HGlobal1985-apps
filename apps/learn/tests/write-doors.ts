@@ -120,6 +120,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /admin/settings/:group/back": { to: "/admin/settings/music/back", body: { id: "first" }, can: "boss" },
   // ── 圖片、匯入 ──
   "POST /images/:place": { to: "/images/cover", file: "image", can: `${STAFF} owner` },
+  "POST /lessons/:id/save": { to: "/lessons/l-n1/save", body: {}, can: "nobody" }, // 這一段不是放在附件的檔案，誰都沒得下載（posters.test.ts 試能下載的）
   "POST /materials/:id/open": { to: "/materials/f-l-n4/open", body: { play: true }, can: MEMBERS },
   "POST /imports/read": { to: "/imports/read", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01", course: "c-class" }, can: STAFF },
   "POST /imports/syncs": { to: "/imports/syncs", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo02", course: "c-class", rule: {} }, can: STAFF },
@@ -130,6 +131,8 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   // ── 問 AI 講師、重點卡、逐字稿 ──
   "POST /ask/:kind/:id": { to: "/ask/lesson/l-two", body: { question: "怎麼開始？" }, can: MEMBERS },
   "POST /ask/taps": { to: "/ask/taps", body: { start: true }, can: MEMBERS },
+  "POST /tap-board": { to: "/tap-board", body: { n: 5, best: 5 }, can: MEMBERS },
+  "PUT /tap-board": { to: "/tap-board", body: { show: false }, can: MEMBERS },
   "DELETE /ask/:id": { to: "/ask/ask1", can: "owner boss" },
   "PUT /ask/vote/:id": { to: "/ask/vote/qa1", body: { good: true }, can: MEMBERS, also: { ask_bank: "all" } },
   "PUT /ask/add/:id": { to: "/ask/add/qa1", body: { text: "本人補一句" }, can: "owner boss" },

@@ -5,7 +5,6 @@ import { useTheme } from "@kit/theme";
 import { Button, CropSheet, flashFail, Icon, pickImages, Text } from "@kit/ui";
 import type { LessonDoc, MediaInfo } from "@shared/studio.ts";
 import { clock } from "@shared/time.ts";
-import { sendImage } from "./art.tsx";
 import { CoverFrom } from "./cover-from.tsx";
 import { Center, Tile } from "./cover-tile.tsx";
 import { useDesk, useDoc } from "./desk.ts";
@@ -13,6 +12,7 @@ import { askFrame, useLessonPic } from "./frame-pics.ts";
 import { FramePicker } from "./frame-picker.tsx";
 import { Group, Hint } from "./parts.tsx";
 import { lessonIcon, lessonPic, picOf } from "./pics.ts";
+import { sendImage } from "./send-image.ts";
 
 /** YouTube 自己就有四分之一、一半、四分之三的三張畫面：不用等，馬上看得到。 */
 const QUARTERS = [1, 2, 3] as const;

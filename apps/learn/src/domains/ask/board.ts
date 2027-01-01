@@ -106,7 +106,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   // 上台者看大家的：只有用到草稿、封存、私密連結的那幾題不列。
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return {
-    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, shake: { hard: rules.shakeHard, sec: rules.shakeSec }, volume: { song: rules.songVol, sfx: rules.sfxVol }, eggs: rules.eggs, taps: { per: rules.tapPer, gap: rules.tapGap, boom: rules.tapBoom, give: rules.tapGive, rest: taps }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, ...(on.kind === "person" && !after ? { bag } : {}),
+    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, shake: { hard: rules.shakeHard, sec: rules.shakeSec }, volume: { song: rules.songVol, sfx: rules.sfxVol }, eggs: rules.eggs, ranks: rules.tapRank, taps: { per: rules.tapPer, gap: rules.tapGap, boom: rules.tapBoom, give: rules.tapGive, rest: taps }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, ...(on.kind === "person" && !after ? { bag } : {}),
     own: on.own, off: on.off, ...(on.sees ? { sees: true as const } : {}), ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
   };
 }

@@ -1,5 +1,5 @@
 /** 一個系列：名稱、封面、清單長相、主辦單位、網址（按「發布」才生效）；裡面的卡排順序、整個系列一次套用、帶報名名單。 */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { Button, ErrorView, Field, flashFail, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
@@ -7,6 +7,8 @@ import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
 import { outerOf } from "@shared/where.ts";
 import { ArtField } from "../../studio/art.tsx";
+import type { Art } from "../../studio/art-list.ts";
+import { seriesHome } from "../../studio/art-send.ts";
 import { hostOptions } from "../../studio/hosts.ts";
 import { useOptions } from "../../studio/parts.tsx";
 import { coursePic } from "../../studio/pics.ts";
@@ -40,6 +42,7 @@ export default function SeriesOne() {
   });
   const v = d.value;
   const set = (patch: Partial<SeriesDoc>) => d.set((old) => ({ ...old, ...patch }));
+  const art = (make: (a: Art) => Art) => d.set((old) => ({ ...old, ...make(old) }));
   const why = v && !v.name.trim() ? "系列名稱不可以空白" : undefined;
   return (
     <AdminScreen
@@ -52,7 +55,7 @@ export default function SeriesOne() {
       {v && data ? (
         <>
           <SpecialRules rules={seriesSpecials({ host: v.host?.name, guidance: v.guidance })} />
-          <Cols left={<Look id={id} v={v} set={set} data={data} />} right={<Inside v={v} set={set} data={data} path={path} />} />
+          <Cols left={<Look id={id} v={v} set={set} art={art} data={data} />} right={<Inside v={v} set={set} data={data} path={path} />} />
         </>
       ) : loading ? (
         <SkeletonRows picture />
@@ -63,7 +66,14 @@ export default function SeriesOne() {
   );
 }
 type Part = { v: SeriesDoc; set: (patch: Partial<SeriesDoc>) => void; data: SeriesEdit };
-function Look({ id, v, set, data }: Part & { id: string }) {
+function Look({ id, v, set, art, data }: Part & { id: string; art: (make: (a: Art) => Art) => void }) {
+  // 離開這一頁以後才傳好的海報，直接存到系列上。
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  const home = seriesHome(id, () => live.current, art);
   const units = useOptions()?.units ?? [];
   const kept = v.name === "未分類";
   const bad = useSlugWhy({ kind: "series", id, slug: v.slug, was: data.doc.slug });
@@ -75,7 +85,7 @@ function Look({ id, v, set, data }: Part & { id: string }) {
         <UrlBox line path={v.slug ? `/${v.slug}` : data.path} live={v.slug === data.doc.slug} bad={bad || undefined} />
       </FormBlock>
       <FormBlock title="封面" say={v.edm || v.cover ? "已經放了" : "還沒有"} hint="找課頁的大卡、系列頁最上面，還有裡面沒有自己封面的卡，都用這一張。">
-        <ArtField id={id} place="series" art={v} now={coursePic(v, null)} name={v.shown || v.name} none="還沒有封面：找課頁會借用最新那一堂的封面。" onChange={(a) => set(a)} />
+        <ArtField id={id} place="series" art={v} now={coursePic(v, null)} name={v.shown || v.name} none="還沒有封面：找課頁會借用最新那一堂的封面。" home={home} onChange={home.put} />
       </FormBlock>
       <FormBlock title="主辦單位" say={[v.host?.name || "不固定，每一張卡自己填", v.guidance ? `${v.guidance}指導` : ""].filter(Boolean).join("，")}>
         <Select

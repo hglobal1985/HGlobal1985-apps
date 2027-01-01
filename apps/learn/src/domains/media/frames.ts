@@ -1,6 +1,6 @@
 /**
  * 人指定的那一格畫面：編輯的人一選好就先抓，不用等發布（以前發布後四十秒才換，會以為沒有同步；杜杜龍 2027-01-01）。
- * 同一支影片的同一秒只抓一次、只存一張；發布時已經抓好的直接用（useFrames），還在抓的抓好就自己換上去。
+ * 同一支影片的同一秒只抓一次、只存一張；發布時已經抓好的直接用（applyFrames），還在抓的抓好就自己換上去。
  * 自動挑的那一格（AI、開始後 20 秒）不走這裡，在 stills.ts。
  */
 import { type FrameAnswer, iso } from "../../shared.ts";
@@ -61,7 +61,7 @@ async function putFrame(b: Base, list: readonly Want[], key: string): Promise<nu
   return done.reduce((a, n) => a + n, 0);
 }
 /** 剛發布的這幾筆（不給＝全部在等的）：那一格抓好了就馬上換上去，還沒有的排進去，抓不到的記下來。回換好幾張。 */
-export async function useFrames(b: Base, ids?: readonly string[], max = 60): Promise<number> {
+export async function applyFrames(b: Base, ids?: readonly string[], max = 60): Promise<number> {
   const want = await rows<Want>(b.db, `${WANT}${ids ? " AND l.id IN (SELECT value FROM json_each(?1))" : ""} ORDER BY l.still_due LIMIT ${max}`, ...(ids ? [JSON.stringify(ids)] : []));
   let ok = 0;
   for (const l of want) {

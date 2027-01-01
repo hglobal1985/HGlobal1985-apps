@@ -1,4 +1,5 @@
 /** 整張卡的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。被系列固定、或沒有權限改的欄位是灰色，下面寫原因。 */
+import { useMemo } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
@@ -11,6 +12,7 @@ import { twDay } from "@shared/time.ts";
 import { centerBelong, isAmway, UNSORTED } from "@shared/where.ts";
 import { Downloads, Kinds } from "./who.tsx";
 import { ArtField } from "./art.tsx";
+import { courseHome } from "./art-send.ts";
 import { CourseMore } from "./course-more.tsx";
 import { Enroll } from "./course-enroll.tsx";
 import { useDesk, useDoc } from "./desk.ts";
@@ -173,6 +175,7 @@ function Who() {
 
 function Look() {
   const desk = useDesk();
+  const home = useMemo(() => courseHome(desk), [desk]);
   const x = useCourse();
   const days = useField("showDates");
   const series = useOptions()?.series.find((s) => s.id === x.series)?.pic ?? null;
@@ -182,7 +185,7 @@ function Look() {
   return (
     <>
       <Group title="封面和海報" say={x.edm || x.cover ? `${[x.cover ? "橫式" : "", x.edm ? "直式" : ""].filter(Boolean).join("、")}封面${x.posters.length ? `，另外 ${x.posters.length} 張海報` : ""}` : "還沒有放"}>
-        <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} onChange={(a) => desk.set((d) => ({ ...d, course: { ...d.course, ...a } }))} />
+        <ArtField id={desk.id} place="cover" art={x} now={coursePic(x, series)} name={x.title} why={why} home={home} onChange={home.put} />
       </Group>
       <Group title="教材怎麼顯示">
         <View>

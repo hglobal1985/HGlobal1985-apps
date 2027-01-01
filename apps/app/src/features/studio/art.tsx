@@ -1,42 +1,54 @@
 /**
  * 封面和海報：課程、系列、區塊共用（杜杜龍 2027-01-01）。橫式封面、直式封面各一張：橫的可以自己傳，也可以從任何一張海報框一塊出來。
  * 課程和系列還可以放很多張海報，前台最上面會一起輪播（features/centers/reel.tsx）；順序就是這裡排的，第一張＝直式封面。
+ * 海報那一區的操作和中心相簿一樣：點了放大、長按選起來、下面一排可以做的事（同一個 HoldBar）；上傳在背後做，可以離開（art-send.ts）。
  */
-import { type ReactNode, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { View } from "react-native";
-import { upload } from "@kit/data";
+import { useLayer } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { type Choice, choiceSheet, type CropBox, CropSheet, flashFail, flashText, fromPic, Icon, Img, Lightbox, Loading, pickImages, Press, SheetRow, Text } from "@kit/ui";
+import { type Choice, choiceSheet, type CropBox, CropSheet, flashFail, flashText, fromPic, HoldBar, type HoldItem, Icon, Img, Lightbox, Loading, pickImages, Press, saveImages, SheetRow, Text } from "@kit/ui";
 import type { Pic } from "@shared/content.ts";
 import type { CoverItem } from "@shared/covers.ts";
-import { LIMITS, type RectDoc } from "@shared/studio.ts";
+import { LIMITS } from "@shared/studio.ts";
+import { Frame } from "../albums/parts.tsx";
+import { uploads } from "../files/uploads.ts";
+import { type Art, dropPosters, leadPoster, postersIn, setPosters, shiftPosters } from "./art-list.ts";
+import { type ArtHome, sendPosters } from "./art-send.ts";
 import { CoverFrom } from "./cover-from.tsx";
 import { TextCover } from "./head.tsx";
 import { Hint } from "./parts.tsx";
 import { picOf } from "./pics.ts";
+import { sendImage } from "./send-image.ts";
 
-export type Place = "cover" | "edm" | "lesson" | "series" | "logo" | "brand" | "person";
-type Saved = { key: string; url: string; width: number; height: number; bytes: number };
-/** 傳一張圖，回它的鑰匙。id＝放在誰底下（課程、系列編號）；新的還沒有編號就不給。 */
-export const sendImage = (place: Place, id: string, file: Blob): Promise<Saved> => upload<Saved>(`/images/${place}${id ? `?for=${encodeURIComponent(id)}` : ""}`, file, { headers: { "content-type": file.type || "image/jpeg" } });
-
-export type Art = { edm: string | null; cover: string | null; posters: string[]; rect: RectDoc | null; viewY: number };
+const OrderPosters = lazy(() => import("./art-order.tsx"));
 /** 正在框橫式封面的那一張：from＝從哪一張海報框的（沒有＝另外選的照片）。 */
 type Job = { uri: string; start: CropBox | null; from?: string };
-/** 一次最多選幾張：一張一張傳，太多會等很久。 */
-const ONCE = 12;
+/** 一次最多選幾張：手機要先一張一張縮小，太多會等很久。 */
+const ONCE = 20;
 
-type ArtFieldProps = { id: string; place: "cover" | "series"; art: Art; /** 網站上現在會顯示的橫式封面。 */ now: Pic | null; /** 區塊只有一張海報，不輪播。 */ single?: boolean; why?: string; /** 什麼都沒有時，網站上會怎麼顯示。 */ none?: string; /** 沒有圖時寫在封面上的字。 */ name?: string; onChange: (a: Art) => void };
-export function ArtField({ id, place, art, now, single = false, why, none = now ? "沒有自己的封面時，用系列的封面。" : "沒有封面時，網站上顯示課名。", name, onChange }: ArtFieldProps) {
+type ArtFieldProps = {
+  id: string;
+  place: "cover" | "series";
+  art: Art;
+  /** 網站上現在會顯示的橫式封面。 */
+  now: Pic | null;
+  /** 海報可以好幾張、在背後上傳；不給＝區塊只有一張，不輪播。 */
+  home?: ArtHome;
+  why?: string;
+  /** 什麼都沒有時，網站上會怎麼顯示。 */
+  none?: string;
+  /** 沒有圖時寫在封面上的字。 */
+  name?: string;
+  /** 一律從最新的改：在背後傳好的隨時會加進來。 */
+  onChange: (make: (a: Art) => Art) => void;
+};
+export function ArtField({ id, place, art, now, home, why, none = now ? "沒有自己的封面時，用系列的封面。" : "沒有封面時，網站上顯示課名。", name, onChange: put }: ArtFieldProps) {
   const { c, sp } = useTheme();
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
   const [big, setBig] = useState<number | null>(null);
-  // 一張一張傳的時候，他可能又改了別的：每次都接在最新的後面。
-  const last = useRef(art);
-  last.current = art;
-  const put = (patch: Partial<Art>) => onChange((last.current = { ...last.current, ...patch }));
-  const all = art.edm ? [art.edm, ...art.posters] : [];
+  const all = postersIn(art);
   const off = busy || !!why;
   const crop = (key: string) => setJob({ uri: picOf(key), start: key === art.edm ? art.rect : null, from: key });
   const work = async (run: () => Promise<void>) => {
@@ -50,24 +62,20 @@ export function ArtField({ id, place, art, now, single = false, why, none = now 
     }
   };
   /** 放進新的直式封面：原本那張留在輪播裡。還沒有橫式封面的，馬上從這一張框。 */
-  const lead = (key: string) => {
-    const now = last.current;
-    const old = now.edm;
-    put({ edm: key, posters: [...(old && old !== key && !single ? [old] : []), ...now.posters.filter((k) => k !== key)], rect: null, viewY: 0 });
-    if (!now.cover) setJob({ uri: picOf(key), start: null, from: key });
+  const lead = (key: string, ask = !art.cover) => {
+    put((a) => leadPoster(a, key, !home));
+    if (ask) setJob({ uri: picOf(key), start: null, from: key });
   };
   const add = async (as: "lead" | "more") => {
-    const room = single ? 1 : LIMITS.posters - all.length;
+    const room = home ? LIMITS.posters - all.length : 1;
     if (room <= 0) return flashText(`海報最多放 ${LIMITS.posters} 張`, "bad");
     const got = (await pickImages({ max: 2400, many: as === "more" })).slice(0, Math.min(room, ONCE));
     if (!got.length) return;
+    if (as === "more" && home) return sendPosters(home, got, !art.cover && !all.length ? (key) => setJob({ uri: picOf(key), start: null, from: key }) : undefined);
     await work(async () => {
-      for (const p of got) {
-        const { key } = await sendImage("edm", id, p.file);
-        p.forget();
-        if (as === "lead" || !last.current.edm) lead(key);
-        else if (key !== last.current.edm && !last.current.posters.includes(key)) put({ posters: [...last.current.posters, key] });
-      }
+      const { key } = await sendImage("edm", id, got[0]!.file);
+      got[0]!.forget();
+      lead(key);
     });
   };
   const pickWide = async () => {
@@ -83,14 +91,14 @@ export function ArtField({ id, place, art, now, single = false, why, none = now 
       const file = await fetch(x.whole!).then((r) => r.blob(), () => null);
       if (!file) return flashText("這張圖打不開，請換一張", "bad");
       const { key } = await sendImage("edm", id, file);
-      put({ cover: null });
-      lead(key);
+      put((a) => ({ ...a, cover: null }));
+      lead(key, true);
     });
   };
   const save = (j: Job, file: Blob, box: CropBox | null) =>
     work(async () => {
       const cover = await sendImage(place, id, file);
-      put({ cover: cover.key, ...(j.from && j.from === last.current.edm ? { rect: box, viewY: box?.y ?? 0 } : { rect: null }) });
+      put((a) => ({ ...a, cover: cover.key, ...(j.from && j.from === a.edm ? { rect: box, viewY: box?.y ?? 0 } : { rect: null }) }));
     });
   const wide = async () => {
     const way = await choiceSheet({
@@ -103,36 +111,22 @@ export function ArtField({ id, place, art, now, single = false, why, none = now 
     });
     if (way === "pick") await pickWide();
     else if (way === "crop") crop(art.edm!);
-    else if (way === "drop") put({ cover: null, rect: null, viewY: 0 });
+    else if (way === "drop") put((a) => ({ ...a, cover: null, rect: null, viewY: 0 }));
   };
-  const poster = async (key: string) => {
-    const i = all.indexOf(key);
-    const swap = (by: -1 | 1) => {
-      const next = [...all];
-      [next[i], next[i + by]] = [next[i + by]!, next[i]!];
-      put({ edm: next[0]!, posters: next.slice(1), ...(next[0] === art.edm ? {} : { rect: null, viewY: 0 }) });
-    };
+  const tall = async (key: string) => {
     const way = await choiceSheet({
-      title: i ? `第 ${i + 1} 張海報` : "直式封面",
+      title: "直式封面",
       options: [
         { key: "see", label: "放大看", icon: "expand" },
-        ...(i ? [{ key: "lead", label: "設成直式封面", sub: "排到最前面", icon: "ph-star-bold" } as Choice] : [{ key: "swap", label: "換一張", sub: single ? undefined : "原本這一張留在後面一起輪播", icon: "ph-upload-simple-bold" } as Choice]),
+        { key: "swap", label: "換一張", sub: home ? "原本這一張留在後面一起輪播" : undefined, icon: "ph-upload-simple-bold" },
         { key: "crop", label: "框一塊當橫式封面", icon: "ph-crop-bold" },
-        ...(i > 1 ? [{ key: "up", label: "往前移", icon: "ph-arrow-left-bold" } as Choice] : []),
-        ...(i && i < all.length - 1 ? [{ key: "down", label: "往後移", icon: "ph-arrow-right-bold" } as Choice] : []),
         { key: "drop", label: "拿掉這一張", tone: "danger", icon: "ph-trash-bold" },
       ],
     });
-    if (way === "see") setBig(i);
-    else if (way === "lead") put({ edm: key, posters: all.filter((k) => k !== key), rect: null, viewY: 0 });
+    if (way === "see") setBig(0);
     else if (way === "swap") await add("lead");
     else if (way === "crop") crop(key);
-    else if (way === "up") swap(-1);
-    else if (way === "down") swap(1);
-    else if (way === "drop") {
-      const rest = all.filter((k) => k !== key);
-      put({ edm: rest[0] ?? null, posters: rest.slice(1), ...(i ? {} : { rect: null, viewY: 0 }) });
-    }
+    else if (way === "drop") put((a) => dropPosters(a, new Set([key])));
   };
   return (
     <View style={{ gap: sp(10) }}>
@@ -146,37 +140,99 @@ export function ArtField({ id, place, art, now, single = false, why, none = now 
             ) : null}
           </Img>
         </Slot>
-        <Slot label="直式封面" flex={3 / 4} why={why} disabled={off} onPress={() => void (art.edm ? poster(art.edm) : add("lead"))}>
+        <Slot label="直式封面" flex={3 / 4} why={why} disabled={off} onPress={() => void (art.edm ? tall(art.edm) : add("lead"))}>
           {art.edm ? <Img src={picOf(art.edm)} w={160} ratio={3 / 4} radius={14} eager /> : <Plus ratio={3 / 4} />}
         </Slot>
       </View>
-      {single ? null : (
-        <View style={{ gap: sp(6) }}>
-          <Text variant="callout" bold>
-            {art.posters.length ? `其他海報（${art.posters.length} 張）` : "其他海報"}
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-            {art.posters.map((key, i) => (
-              <Press key={key} label={`第 ${i + 2} 張海報：打開可以做什麼`} disabled={off} onPress={() => void poster(key)} style={{ width: "22%" }}>
-                <Img src={picOf(key)} w={120} ratio={3 / 4} radius={12} />
-              </Press>
-            ))}
-            <Press label={why ? `新增海報（${why}）` : "新增海報"} disabled={off} onPress={() => void add("more")} style={{ width: "22%" }}>
-              <Plus ratio={3 / 4} />
-            </Press>
-          </View>
-          <Hint>{art.edm && art.posters.length ? "網站上會從封面開始，和這些海報一起自動輪播。" : "一次可以選很多張，直的、橫的都可以；有兩張以上就會自動輪播。"}</Hint>
-        </View>
-      )}
+      {home ? <Posters all={all} off={off} why={why} put={put} onAdd={() => void add("more")} onZoom={(key) => setBig(all.indexOf(key))} onCrop={crop} /> : null}
       <View>
         <CoverFrom look="row" start={place === "series" ? "series" : "list"} why={why} disabled={busy} onPick={(x) => void take(x)} />
-        {art.edm || art.cover ? <SheetRow icon="ph-trash-bold" title={single ? "拿掉海報和封面" : "拿掉全部海報和封面"} danger why={why} disabled={busy} onPress={() => put({ edm: null, cover: null, posters: [], rect: null, viewY: 0 })} /> : null}
+        {art.edm || art.cover ? <SheetRow icon="ph-trash-bold" title={home ? "拿掉全部海報和封面" : "拿掉海報和封面"} danger why={why} disabled={busy} onPress={() => put((a) => ({ ...a, edm: null, cover: null, posters: [], rect: null, viewY: 0 }))} /> : null}
       </View>
       {!art.edm && !art.cover ? <Hint>{none}</Hint> : null}
       {job ? <CropSheet uri={job.uri} start={job.start} title="框出橫式封面" onDone={({ file, box }) => void save(job, file, box)} onClose={() => setJob(null)} /> : null}
-      {big === null ? null : <Lightbox items={all.map((k) => ({ url: picOf(k) }))} start={big} onClose={() => setBig(null)} />}
+      {big === null || big < 0 ? null : <Lightbox items={all.map((k) => ({ url: picOf(k) }))} start={big} onClose={() => setBig(null)} />}
     </View>
   );
+}
+type PostersProps = { all: readonly string[]; off: boolean; why: string | undefined; put: ArtFieldProps["onChange"]; onAdd: () => void; onZoom: (key: string) => void; onCrop: (key: string) => void };
+/** 一起輪播的海報：和中心相簿同一種格子和操作。 */
+function Posters({ all, off, why, put, onAdd, onZoom, onCrop }: PostersProps) {
+  const { c, sp } = useTheme();
+  const [wide, setWide] = useState(0);
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [order, setOrder] = useState(false);
+  const sending = uploads.use((l) => l.some((u) => !u.done));
+  useLayer(!!picked, () => setPicked(null));
+  const cols = Math.max(3, Math.floor(wide / sp(104)));
+  const w = Math.floor((wide - 4 * (cols - 1)) / cols);
+  const on = picked && new Set(all.filter((k) => picked.has(k)));
+  const toggle = (key: string) => {
+    if (why) return flashText(why);
+    setPicked((old) => {
+      const next = new Set(old);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
+  return (
+    <View style={{ gap: sp(6) }} onLayout={(e) => setWide(e.nativeEvent.layout.width)}>
+      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
+        <Text variant="callout" bold style={{ flex: 1 }}>
+          {on ? (on.size ? `選了 ${on.size} 張` : "點海報就會選起來") : all.length ? `輪播的海報（${all.length} 張）` : "輪播的海報"}
+        </Text>
+        {all.length && !why ? (
+          <Press label={on ? "不選了" : "選取海報"} onPress={() => setPicked(on ? null : new Set())} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: sp(8) }}>
+            <Text bold tone="accent">{on ? "完成" : "選取"}</Text>
+          </Press>
+        ) : null}
+      </View>
+      {wide ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {all.map((key, i) => (
+            <View key={key} style={{ width: w }}>
+              <Frame pic={{ src: picOf(key) }} w={w} ratio={3 / 4} verb="放大" name={i ? `第 ${i + 1} 張海報` : "直式封面"} note={i ? String(i + 1) : "直式封面"} picked={on ? on.has(key) : undefined} onPress={() => (on ? toggle(key) : onZoom(key))} onLongPress={() => toggle(key)} />
+            </View>
+          ))}
+          {on ? null : (
+            <Press label={why ? `新增海報（${why}）` : "新增海報"} disabled={off} onPress={onAdd} style={{ width: w }}>
+              <Plus ratio={3 / 4} />
+            </Press>
+          )}
+        </View>
+      ) : null}
+      {on ? (
+        <View style={{ borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 4 }}>
+          <HoldBar items={keysFor(all, on, { put, onZoom, onCrop, onOrder: () => setOrder(true), done: () => setPicked(null) })} />
+        </View>
+      ) : null}
+      <Hint>{sending ? "正在上傳，可以先離開這一頁：傳好會自動放上去。" : all.length > 1 ? "網站上會從封面開始，和這些海報一起自動輪播。長按一張可以移動順序、換封面、拿掉。" : "一次可以選很多張，直的、橫的都可以；有兩張以上就會自動輪播。"}</Hint>
+      {order ? (
+        <Suspense fallback={null}>
+          <OrderPosters all={all} onDone={(list) => put((a) => setPosters(a, list))} onClose={() => setOrder(false)} />
+        </Suspense>
+      ) : null}
+    </View>
+  );
+}
+type Acts = { put: ArtFieldProps["onChange"]; onZoom: (key: string) => void; onCrop: (key: string) => void; onOrder: () => void; done: () => void };
+/** 選了海報以後那一排：不能用的照樣在，按了說原因。 */
+function keysFor(all: readonly string[], on: ReadonlySet<string>, x: Acts): HoldItem[] {
+  const list = all.filter((k) => on.has(k));
+  const [first] = list;
+  const none = first ? undefined : "先點要的海報";
+  const one = none ?? (list.length > 1 ? "一次只能選一張" : undefined);
+  const then = (run: () => void) => () => (run(), x.done());
+  return [
+    { key: "up", label: "往前", icon: "ph-arrow-left-bold", why: none ?? (all.slice(0, list.length).every((k) => on.has(k)) ? "已經在最前面了" : undefined), act: () => x.put((a) => shiftPosters(a, on, -1)) },
+    { key: "down", label: "往後", icon: "ph-arrow-right-bold", why: none ?? (all.slice(-list.length).every((k) => on.has(k)) ? "已經在最後面了" : undefined), act: () => x.put((a) => shiftPosters(a, on, 1)) },
+    { key: "order", label: "排順序", icon: "ph-sort-ascending-bold", why: all.length < 2 ? "只有一張，不用排" : undefined, act: x.onOrder },
+    { key: "lead", label: "直式封面", icon: "ph-star-bold", why: one ?? (first === all[0] ? "這一張就是直式封面" : undefined), act: then(() => x.put((a) => leadPoster(a, first!))) },
+    { key: "crop", label: "橫式封面", icon: "ph-crop-bold", why: one, act: then(() => x.onCrop(first!)) },
+    { key: "drop", label: "拿掉", icon: "ph-trash-bold", danger: true, why: none, act: then(() => x.put((a) => dropPosters(a, on))) },
+    { key: "save", label: "下載", icon: "download-outline", why: none, act: () => void saveImages(list.map((k) => ({ url: picOf(k), name: `海報 ${all.indexOf(k) + 1}` }))) },
+    { key: "see", label: "放大看", icon: "expand", why: one, act: () => x.onZoom(first!) },
+  ];
 }
 /** 封面的一格：上面寫是哪一種，按了可以換、可以框。兩格一樣高。 */
 function Slot({ label, flex, why, disabled, onPress, children }: { label: string; flex: number; why?: string; disabled: boolean; onPress: () => void; children: ReactNode }) {

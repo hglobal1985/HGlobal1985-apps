@@ -9,7 +9,7 @@ import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
-import { camera, useFrames } from "./frames.ts";
+import { camera, applyFrames } from "./frames.ts";
 import { NoBrowser, Shooter } from "./shots.ts";
 import { dropFiles, saveImage } from "./store.ts";
 
@@ -70,7 +70,7 @@ export async function takeStills(j: Job, list: Row[], max: number): Promise<stri
 }
 /** 每 10 分鐘：到時間該抓的，一輪最多 20 張。人指定的那一格先處理。 */
 export async function dueStills(j: Job): Promise<{ note: string }> {
-  const picked = await useFrames(j);
+  const picked = await applyFrames(j);
   if (picked) await write(j.db, [bump(j.db, "catalog")]);
   const list = await rows<Row>(j.db, `${SQL} WHERE l.still_due <= ? AND l.thumb_sec IS NULL ORDER BY l.still_due LIMIT 60`, j.now);
   const note = list.length ? await takeStills(j, list, 20) : "沒有要抓的";
@@ -78,7 +78,7 @@ export async function dueStills(j: Job): Promise<{ note: string }> {
 }
 /** 剛存好的那一筆馬上抓。 */
 export async function oneStill(j: Job, p: { id: string }): Promise<JobOut> {
-  if (await useFrames(j, [p.id])) await write(j.db, [bump(j.db, "catalog")]);
+  if (await applyFrames(j, [p.id])) await write(j.db, [bump(j.db, "catalog")]);
   return { note: await takeStills(j, await rows<Row>(j.db, `${SQL} WHERE l.id = ? AND l.still_due IS NOT NULL AND l.thumb_sec IS NULL`, p.id), 1) };
 }
 /** 存教材時用：影片、起訖、秒數有改就排一次；沒改不動。放進同一個 batch。 */

@@ -11,6 +11,7 @@ import { gacha, z } from "@kit/theme/tokens.ts";
 import { Icon, Pill, Press, Text } from "@kit/ui";
 import { fitLine } from "@kit/ui/fit-line.ts";
 import { useMusicOn } from "@kit/ui/sound-key.tsx";
+import { useSession } from "@kit/session";
 import { usePrefs } from "@kit/store";
 import { isMuted } from "@kit/store/prefs-core.ts";
 import { ASK_RULES } from "@shared/ask-rules.ts";
@@ -22,15 +23,19 @@ import { useCombo } from "./combo.ts";
 import { Foot, isTight, SideKey, sideWidth } from "./foot.tsx";
 import { GachaList } from "./list.tsx";
 import { buzz, canShake, listenShake, readyShake } from "./motion";
+import { RankStrip } from "./rank.tsx";
 import { Scene } from "./scene";
 import type { Beat, SceneHandle } from "./scene-types.ts";
 import { createSound } from "./sound";
 import { Shaky } from "./shaky.tsx";
+import { countTap } from "./tally.ts";
 import { MuteTip } from "./tip.tsx";
 
 /** 紙條出來以後，看得到字了才飛進輸入框。 */
 const READ_MS = 950;
 const FLY_MS = 420;
+/** 這一塊夠高才放排行榜那一條：鍵盤打開時地方留給蛋。 */
+const STRIP_FROM = 480;
 export type GachaView = "draw" | "list";
 type Props = { path: string; board: AskBoard; bag: AskBag; view: GachaView; onView: (v: GachaView) => void };
 /** 這一題現在為什麼不能問；空白＝可以。和建議問題同一個規矩（talk.tsx 的 Hints）。 */
@@ -100,6 +105,7 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   const any = held.list.length > 0;
   const eggs = board.eggs ?? ASK_RULES.eggs;
   const combo = useCombo(path, board.taps);
+  const counts = !!useSession().viewer && !!board.ranks;
   const balls = useMemo(() => ballsOf(any ? 1 : 0, gacha.caps.length, Math.random, eggs), [any, eggs]);
   /** 這一次抽出來的蛋是什麼顏色，紙條的框跟著它。 */
   const [hue, setHue] = useState(0);
@@ -128,7 +134,7 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
     );
   };
   const beat = (name: Beat, power = 0) => {
-    if (name === "tap") return combo.count(power), sound.tap(power, combo.boom(power)), buzz(combo.boom(power) ? [20, 30, 40, 30, 60] : power ? 10 + Math.min(5, power) * 6 : 6);
+    if (name === "tap") return combo.count(power), counts && power && countTap(power), sound.tap(power, combo.boom(power)), buzz(combo.boom(power) ? [20, 30, 40, 30, 60] : power ? 10 + Math.min(5, power) * 6 : 6);
     if (name === "knock") return sound.hit(Math.min(1, power));
     if (name === "hit") return sound.hit(power);
     if (name === "tick") return sound.tick(power), buzz(18);
@@ -162,7 +168,9 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
   };
   const why = got ? whyNot(board, got.q) : "";
   return (
-    <View {...({ dataSet: { gacha: "" } } as object)} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
+    <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0 }}>
+    {board.ranks && high >= STRIP_FROM ? <RankStrip /> : null}
+    <View {...({ dataSet: { gacha: "" } } as object)} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: gacha.wall[1] }}>
       {floor ? <Scene ref={scene} balls={balls}
           pick={() => {
             const next = Math.floor(Math.random() * gacha.caps.length);
@@ -188,6 +196,7 @@ function Draw({ path, board, bag, seen, sound, muted, onList }: DrawProps) {
         </View>
         <SideKey tight={tight} label={`全部題目，${bag.list.length} 題`} text="全部" icon={<Icon name="list" size={tight ? 22 : 28} fixed color={gacha.ink} />} onPress={onList} />
       </Foot>
+    </View>
     </View>
   );
 }

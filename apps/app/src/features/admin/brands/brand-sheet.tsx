@@ -5,7 +5,7 @@ import { api, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, EditSheet, Field, flashFail, FormBlock, fromPic, Img, ListRow, pickImages, Text, undoBar, type UndoInfo, useSheetDismiss } from "@kit/ui";
 import type { BrandDoc, BrandEdit } from "@shared/studio-api.ts";
-import { type Place, sendImage } from "../../studio/art.tsx";
+import { type Place, sendImage } from "../../studio/send-image.ts";
 import { Many } from "../../studio/many.tsx";
 import { useOptions } from "../../studio/parts.tsx";
 import { picOf } from "../../studio/pics.ts";

@@ -97,7 +97,7 @@ function Shake({ hard, sec, change }: { hard: number; sec: number; change: Chang
     </FormBlock>
   );
 }
-const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay"] as const;
+const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay", "tapRank", "tapTop"] as const;
 type Eggy = Pick<AskRules, (typeof GACHA_KEYS)[number]>;
 /** 放幾顆蛋、連點怎麼算、送幾次問 AI（杜杜龍 2027-01-01）：改好按儲存才生效。 */
 function Eggs({ v, change }: { v: AskRules; change: Change }) {
@@ -108,7 +108,7 @@ function Eggs({ v, change }: { v: AskRules; change: Change }) {
   const row = (key: keyof typeof GACHA_RANGE, label: string, unit: string, hint?: string, step = 1) => <Stepper label={label} hint={hint} value={now[key]} min={GACHA_RANGE[key][0]} max={GACHA_RANGE[key][1]} step={step} unit={unit} onChange={(n) => put({ [key]: n })} />;
   const other = GACHA_KEYS.some((k) => now[k] !== was[k]);
   return (
-    <FormBlock title="扭蛋顆數和連點送次數" say={`${now.eggs} 顆；${now.tapGift ? `連點 ${now.tapPer} 下送 ${now.tapGive} 次，一天最多 ${now.tapDay} 次` : "連點不送次數"}`}>
+    <FormBlock title="扭蛋顆數、連點送次數、排行榜" say={`${now.eggs} 顆；${now.tapGift ? `連點 ${now.tapPer} 下送 ${now.tapGive} 次，一天最多 ${now.tapDay} 次` : "連點不送次數"}`}>
       {row("eggs", "畫面上放幾顆扭蛋", "顆", "越多顆，每一顆會小一點")}
       {row("tapBoom", "連點幾下放一次煙火", "下")}
       {row("tapGap", "隔幾秒以內算連續點", "秒", "點得慢的人容易斷掉，就調高一點", 0.1)}
@@ -120,6 +120,8 @@ function Eggs({ v, change }: { v: AskRules; change: Change }) {
           {row("tapDay", "一個人一天最多送", "次", "送的次數當天用完才會用到，沒用完的會留著")}
         </>
       ) : null}
+      <SwitchRow label="連點排行榜" sub={now.tapRank ? "扭蛋上面看得到這一週誰點最多，每週一重新開始；會員可以自己選不上榜" : "關著：扭蛋上面不會出現排行榜"} value={now.tapRank} onChange={(tapRank) => put({ tapRank })} />
+      {now.tapRank ? row("tapTop", "排行榜列前幾名", "名") : null}
       {other ? (
         <View style={{ flexDirection: "row", gap: sp(8) }}>
           <Button size="small" variant="secondary" label="不改了" onPress={() => setNow(was)} />
