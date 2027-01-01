@@ -1,5 +1,5 @@
 /**
- * 先把 YouTube 的聲音拿好：和「AI 轉文字」是兩條線。AI 額度用完聲音照拿、聲音次數用完文字照轉、
+ * 先把 YouTube 的聲音拿好：和「AI 轉文字」是兩條線。AI 額度用完聲音照拿、聲音點數用完文字照轉、
  * 同一支不會拿兩次、拿不到不會一直試、每一個開關和上限。外面的服務全部是假的。
  */
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ afterEach(() => void ((net.fetch = real), (deep.get = raw), (clock.sleep = sleep
 type Fake = { step?: (id: string) => Response | Promise<Response>; ask?: (video: string) => Response | Promise<Response>; load?: (video: string) => Response | Promise<Response> };
 /** 取聲音的服務是假的；教材只剩這幾支 YouTube 影片。asked＝真的去要過哪幾支。 */
 async function soundWorld(lessons: string[], o: Fake & { rules?: object; ai?: object } = {}) {
-  const w = await speechWorld({ env: { VDA_API_KEY: "secret-key" } });
+  const w = await speechWorld({ env: { RAPIDAPI_KEY: "secret-key" } });
   const db = w.env.DB.raw;
   db.exec(`DELETE FROM yt_audio; UPDATE lessons SET media_id = NULL WHERE id NOT IN (${lessons.map((x) => `'${x}'`).join(",")})`);
   // 每一筆教材換成自己的一支影片，長度一分鐘。
@@ -30,16 +30,17 @@ async function soundWorld(lessons: string[], o: Fake & { rules?: object; ai?: ob
     db.prepare("UPDATE lessons SET media_id = ?, start_sec = NULL, end_sec = NULL WHERE id = ?").run(`yt:sound00000${i}`, id);
   }
   const rules = (key: string, v: object) => db.prepare("INSERT INTO settings (key, value_json, ver, updated_at) VALUES (?, ?, 1, '') ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(key, JSON.stringify(v));
-  rules("ytAudio", { ...o.rules });
+  rules("ytAudio", { format: "mp3", ...o.rules });
   if (o.ai) rules("speech", o.ai);
   const [asked, loaded]: [string[], string[]] = [[], []];
   clock.sleep = async () => undefined;
   deep.get = async () => ({ status: 0, head: "" });
-  net.fetch = (async (url: string) => {
+  net.fetch = (async (url: string, init?: RequestInit) => {
     const u = new URL(url);
-    if (u.hostname === "p.savenow.to" && u.pathname === "/api/progress") return (await o.step?.(u.searchParams.get("id")!)) ?? Response.json({ success: 1, progress: 1000, download_url: `https://sound.test/${u.searchParams.get("id")}` });
-    if (u.hostname === "p.savenow.to") {
-      assert.deepEqual([u.pathname, u.searchParams.get("format"), u.searchParams.get("apikey")], ["/api/v2/download", "mp3", "secret-key"]);
+    if (u.hostname === "p.savenow.to") return (await o.step?.(u.searchParams.get("id")!)) ?? Response.json({ success: 1, progress: 1000, download_url: `https://sound.test/${u.searchParams.get("id")}` });
+    if (u.hostname === "youtube-info-download-api.p.rapidapi.com") {
+      const h = new Headers(init?.headers);
+      assert.deepEqual([u.pathname, h.get("x-rapidapi-key"), h.get("x-rapidapi-host")], ["/ajax/download.php", "secret-key", u.hostname]);
       const video = new URL(u.searchParams.get("url")!).searchParams.get("v")!;
       asked.push(video);
       return (await o.ask?.(video)) ?? Response.json({ success: true, status: "ready", progress: 1000, download_url: `https://sound.test/${video}` });
@@ -75,7 +76,7 @@ test("AI 額度用完、整批轉文字關著：聲音照樣一支一支拿好�
   const { note } = (await w.sound()) as { note: string };
   assert.match(note, /拿到 3 支/);
   assert.deepEqual(w.kept().length, 3, "沒有排隊要轉文字的也先拿好");
-  assert.equal(w.used(), 3);
+  assert.equal(w.used(), 12, "MP3 一支 4 點");
   assert.equal(w.heard.length, 0, "AI 一個字都沒有轉");
   await w.renew();
   assert.equal(await dark(), true);
@@ -89,23 +90,23 @@ test("AI 額度用完、整批轉文字關著：聲音照樣一支一支拿好�
   assert.deepEqual([w.state("l-n1").state, w.heard.length], ["queued", 0]);
 });
 
-test("聲音次數用完：有聲音的照樣轉文字，還沒聲音的寫「等聲音」，不會擋住別人，也不算失敗", async () => {
-  const w = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { vdaDay: 1 } });
+test("聲音點數用完：有聲音的照樣轉文字，還沒聲音的寫「等聲音」，不會擋住別人，也不算失敗", async () => {
+  const w = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { rapidDay: 7 } });
   await w.queue(["l-n1", "l-n2", "l-new1"]);
   await w.sound();
-  assert.deepEqual([w.kept().length, w.asked.length], [1, 1], "一天一次就真的只拿一次");
+  assert.deepEqual([w.kept().length, w.asked.length], [1, 1], "剩下的不夠再拿一支就停");
   assert.match(((await w.text()) as { note: string }).note, /做好 1 支/);
   const states = w.all<{ state: string }>("SELECT state FROM transcripts ORDER BY state").map((x) => x.state);
   assert.deepEqual(states, ["done", "queued", "queued"]);
   const b = (await w.as("super").get<SpeechBoard>("/admin/speech")).body;
   assert.deepEqual([b.counts.sound, b.counts.queued, b.counts.done, b.counts.failed], [2, 0, 1, 0]);
-  assert.match(b.pull.held, /今天的次數用完了/);
+  assert.match(b.pull.held, /今天的點數用完了/);
   assert.deepEqual([b.pull.have, b.pull.all, b.pull.left], [1, 3, 0]);
   const list = (await w.as("super").get<{ items: SpeechRow[]; total: number }>("/admin/speech/list?state=sound")).body;
   assert.equal(list.total, 2);
   assert.match(list.items[0]!.note, /排隊等著拿影片的聲音/);
   // 排程再叫醒幾次也不會多拿。
-  assert.match((await tickSound(w.job())).note, /次數用完/);
+  assert.match((await tickSound(w.job())).note, /點數用完/);
   await w.sound();
   assert.equal(w.asked.length, 1);
 });
@@ -128,7 +129,7 @@ test("排程自己會開始：沒有人按過任何東西，課程用到的影�
 test("同一支同時有兩邊要拿：只有一邊會去拿，次數只扣一次", async () => {
   const w = await soundWorld(["l-n1"], { ask: async () => new Promise<Response>((ok) => setTimeout(() => ok(Response.json({ success: true, status: "ready", progress: 1000, download_url: "https://sound.test/sound000000" })), 20)) });
   await Promise.all([w.sound(), w.sound(), w.sound()]);
-  assert.deepEqual([w.asked.length, w.used(), w.kept().length], [1, 1, 1]);
+  assert.deepEqual([w.asked.length, w.used(), w.kept().length], [1, 4, 1]);
   // 背景正在拿的時候按「測試」：不會再扣一次。
   w.db.exec("DELETE FROM yt_audio");
   await w.renew();
@@ -144,8 +145,8 @@ test("同一支同時有兩邊要拿：只有一邊會去拿，次數只扣一�
 });
 
 test("拿到一半斷掉的也算用掉一次：不會因為沒記到而超過上限", async () => {
-  const w = await soundWorld(["l-n1", "l-n2"], { rules: { vdaDay: 2 } });
-  w.db.exec("INSERT INTO yt_audio_log (video, way, ok, note, calls, at) VALUES ('x', 'vda', 0, '拿到一半斷掉了', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))");
+  const w = await soundWorld(["l-n1", "l-n2"], { rules: { rapidDay: 8 } });
+  w.db.exec("INSERT INTO yt_audio_log (video, way, ok, note, calls, at) VALUES ('x', 'rapid', 0, '拿到一半斷掉了', 4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))");
   await w.sound();
   assert.equal(w.kept().length, 1);
 });
@@ -193,7 +194,7 @@ test("對方的服務壞掉：連續三支就先休息，不會每一支都去�
   assert.equal(w.asked.length, 16);
 });
 
-test("金鑰失效：全部停下來、提醒杜杜龍；次數用完是正常的，不提醒", async () => {
+test("金鑰失效：全部停下來、提醒杜杜龍；點數用完是正常的，不提醒", async () => {
   const w = await soundWorld(["l-n1", "l-n2"], { ask: () => new Response("bad key", { status: 401 }) });
   await w.sound();
   assert.equal(w.asked.length, 1);
@@ -201,7 +202,7 @@ test("金鑰失效：全部停下來、提醒杜杜龍；次數用完是正常�
   assert.equal(w.one("SELECT COALESCE(MAX(tries), 0) AS n FROM yt_pulls").n, 0, "不是影片的錯");
   assert.equal(trouble(await waysNow(w.job())).length, 1);
 
-  const x = await soundWorld(["l-n1", "l-n2"], { rules: { vdaDay: 1 } });
+  const x = await soundWorld(["l-n1", "l-n2"], { rules: { rapidDay: 7 } });
   await x.sound();
   assert.deepEqual(trouble(await waysNow(x.job())), []);
 });
@@ -221,19 +222,17 @@ test("開關和上限：總開關關掉就不拿；「先拿好」關掉只拿�
   await late.sound();
   assert.deepEqual(late.asked.at(-1), late.video("l-new1"), "按了優先的照樣馬上拿");
 
-  const few = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { aheadDay: 1 } });
+  const few = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { aheadDay: 4 } });
   await few.sound();
   assert.equal(few.asked.length, 1, "先拿好也有自己的上限");
-  assert.match((await few.board()).pull.held, /先拿好」的次數用完/);
+  assert.match((await few.board()).pull.held, /先拿好」的點數用完/);
   await few.queue(["l-n2"], true);
   await few.sound();
   assert.ok(few.asked.includes(few.video("l-n2")));
 
-  const free = await soundWorld(["l-n1", "l-n2"], { rules: { aheadDay: 0, vdaDay: 0 } });
+  const free = await soundWorld(["l-n1", "l-n2"], { rules: { aheadDay: 0, rapidDay: 9999 } });
   const open = (await free.board()).pull;
-  assert.deepEqual([open.held, open.left, open.perDay, open.days], ["", 1, 1, 2], "要付費的服務不可以設成不限：0 會變成最少的 1 次");
-  await free.sound();
-  assert.equal(free.asked.length, 1);
+  assert.deepEqual([open.held, open.left, open.perDay, open.days], ["", 125, 125, 1], "不可以超過對方免費給的 500 點");
 
   const held = await soundWorld(["l-n1"]);
   let paused = true;
@@ -275,7 +274,7 @@ test("存的聲音檔不見了：不算失敗，重新拿一次再轉", async ()
 });
 
 test("後台那一頁：做到哪裡、還要多久、全部拿完多大；不能看的人進不去", async () => {
-  const w = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { vdaDay: 1, vdaMonth: 150 } });
+  const w = await soundWorld(["l-n1", "l-n2", "l-new1"], { rules: { rapidDay: 4 } });
   await w.sound();
   const b = await w.board();
   assert.deepEqual([b.pull.have, b.pull.all, b.pull.left, b.pull.perDay, b.pull.days], [1, 3, 0, 1, 2]);
@@ -293,17 +292,17 @@ test("長影片要等：一直問同一筆的進度，不會重新要（重要�
   });
   await w.sound();
   assert.deepEqual([w.asked.length, n, w.loaded.length, w.kept().length], [1, 4, 2, 1]);
-  assert.equal(w.used(), 3, "超過三小時的照倍數算次數");
+  assert.equal(w.used(), 12, "超過三小時的照倍數算點數");
 });
 
-test("餘額用完：停下來、提醒要儲值、不算影片的錯；儲值後按測試成功就馬上恢復", async () => {
-  let poor = true;
-  const w = await soundWorld(["l-n1", "l-n2"], { ask: () => (poor ? Response.json({ success: false, message: "Not enough balance", error_code: "insufficient_balance" }, { status: 400 }) : (undefined as never)) });
+test("還沒訂閱：停下來、提醒、不算影片的錯；訂好按測試成功就馬上恢復", async () => {
+  let none = true;
+  const w = await soundWorld(["l-n1", "l-n2"], { ask: () => (none ? Response.json({ message: "You are not subscribed to this API." }, { status: 403 }) : (undefined as never)) });
   await w.sound();
   assert.deepEqual([w.asked.length, w.used(), w.one("SELECT COALESCE(MAX(tries), 0) AS n FROM yt_pulls").n], [1, 0, 0]);
-  assert.match(trouble(await waysNow(w.job()))[0]!.label, /要儲值/);
-  assert.match((await w.board()).pull.held, /要儲值/);
-  poor = false;
+  assert.match(trouble(await waysNow(w.job()))[0]!.label, /還沒訂閱/);
+  assert.match((await w.board()).pull.held, /還沒訂閱/);
+  none = false;
   await w.as("super").post("/admin/yt-audio/test", { url: `https://youtu.be/${w.video("l-n1")}` });
   await w.settle();
   assert.deepEqual(trouble(await waysNow(w.job())), []);
@@ -313,11 +312,91 @@ test("餘額用完：停下來、提醒要儲值、不算影片的錯；儲值�
   assert.equal(w.kept().length, 2);
 });
 
+test("對方說今天的點數用完：休息到它說的時間，不提醒、不算影片的錯、不扣點數；扣幾點照對方寫的記", async () => {
+  const w = await soundWorld(["l-n1", "l-n2"], { ask: () => Response.json({ message: "You have exceeded the DAILY quota for Units on your current plan, BASIC." }, { status: 429, headers: { "x-ratelimit-units-reset": "7200" } }) });
+  await w.sound();
+  const [now] = await waysNow(w.job());
+  assert.deepEqual([w.asked.length, w.used(), now!.why, w.one("SELECT COALESCE(MAX(tries), 0) AS n FROM yt_pulls").n], [1, 0, "今天的點數用完了", 0]);
+  assert.ok(Math.abs(Date.parse(now!.restUntil) - Date.now() - 7_200_000) < 60_000);
+  assert.deepEqual(trouble([now!]), []);
+  const x = await soundWorld(["l-n1"], { ask: (v) => Response.json({ success: true, progress: 1000, download_url: `https://sound.test/${v}` }, { headers: { "x-rapidapi-billing": "Requests=1; Units=5" } }) });
+  await x.sound();
+  assert.equal(x.used(), 5);
+});
+
 test("YouTube 擋住對方：先休息，不算影片的錯；連不上的時候，紀錄裡不會出現金鑰", async () => {
   const w = await soundWorld(["l-n1", "l-n2"], { ask: () => Response.json({ success: 0, progress: 1000, download_url: null, text: "x", error_code: "service_outage", retry_after_seconds: 300 }) });
   await w.sound();
-  assert.deepEqual([w.asked.length, w.used(), (await waysNow(w.job()))[0]!.why], [1, 0, "YouTube 暫時擋住了這款服務"]);
-  const x = await soundWorld(["l-n1"], { ask: () => Promise.reject(new Error("https://p.savenow.to/api/v2/download?apikey=secret-key")) });
+  assert.deepEqual([w.asked.length, w.used(), (await waysNow(w.job()))[0]!.why], [1, 4, "YouTube 暫時擋住了這款服務"]);
+  const x = await soundWorld(["l-n1"], { ask: () => Promise.reject(new Error("x-rapidapi-key: secret-key")) });
   await x.sound();
   assert.doesNotMatch(JSON.stringify([x.all("SELECT * FROM yt_audio_log"), x.all("SELECT * FROM yt_pulls"), await x.board()]), /secret-key/);
+});
+
+test("自動拿的參數照後台的設定送；M4A 存成 M4A；亂填的用預設", async () => {
+  const sent: URLSearchParams[] = [];
+  const spy = (w: Awaited<ReturnType<typeof soundWorld>>) => {
+    const go = net.fetch;
+    net.fetch = (async (url: string, o: RequestInit) => {
+      if (url.startsWith("https://youtube-info-download-api.")) sent.push(new URL(url).searchParams);
+      return go(url, o);
+    }) as typeof net.fetch;
+    return w;
+  };
+  const w = spy(await soundWorld(["l-n1"], { rules: { format: "m4a", kbps: 64, long: false, maxMin: 90 } }));
+  await w.sound();
+  assert.deepEqual(Object.fromEntries(sent[0]!), { format: "m4a", url: "https://www.youtube.com/watch?v=sound000000", max_duration: "90" }, "音質只有 MP3 能選，M4A 不送");
+  assert.equal(w.one<{ audio_key: string }>("SELECT audio_key FROM yt_audio").audio_key, "yt-audio/sound000000.m4a");
+  const x = spy(await soundWorld(["l-n1"], { rules: { format: "exe", kbps: 999 } }));
+  await x.sound();
+  assert.deepEqual([sent[1]!.get("format"), sent[1]!.get("audio_quality"), sent[1]!.get("allow_extended_duration")], ["m4a", null, "1"], "預設直接拿 M4A");
+});
+
+test("存成 M4A 48：轉檔主機關著就不去拿、寫原因；開著先拿 M4A 再壓小，只留壓好的；壓不成不用再扣一次點數", async () => {
+  const w = await soundWorld(["l-n1"], { rules: { format: "small" }, load: () => new Response(new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 77, 52, 65, 32]), { headers: { "content-type": "audio/mp4" } }) });
+  let down = true;
+  const sent: string[] = [];
+  w.env.CONVERT = { fetch: async (url: string) => (sent.push(url), down ? new Response("x", { status: 503 }) : new Response(new Uint8Array(3000), { headers: { "content-type": "audio/mp4" } })) } as never;
+  await w.sound();
+  assert.deepEqual([w.asked.length, sent.length], [0, 0]);
+  assert.match((await w.board()).pull.held, /轉檔主機.*雲端花費/);
+  w.rules("spend", { box: true });
+  await w.renew();
+  await w.sound();
+  assert.deepEqual([w.asked.length, w.used(), sent.length, w.kept().length], [1, 3, 1, 0], "M4A 一支 3 點");
+  assert.match((await w.board()).pull.held, /沒辦法壓縮/);
+  down = false;
+  w.later();
+  await w.sound();
+  assert.deepEqual([w.asked.length, w.used(), w.kept().length], [1, 3, 1], "上次拿到的直接接著壓");
+  assert.match(sent[1]!, /to=small/);
+  assert.deepEqual({ ...w.one<{ audio_key: string; bytes: number }>("SELECT audio_key, bytes FROM yt_audio") }, { audio_key: "yt-audio/sound000000.m4a", bytes: 3000 });
+  assert.equal(await w.env.MEDIA.head("tr-audio/yt-sound000000.m4a"), null, "原本那一份壓好就刪");
+});
+
+test("自己下載一支：參數照選的送、沒有用的不送；等得到下載網址；算在上限裡；只有杜杜龍能用", async () => {
+  const w = await soundWorld(["l-n1"], { rules: { rapidDay: 8 } });
+  const sent: URL[] = [];
+  let n = 0;
+  net.fetch = (async (url: string) => {
+    sent.push(new URL(url));
+    if (url.includes("/progress")) return Response.json(++n < 2 ? { success: 0, progress: 400 } : { success: 1, progress: 1000, download_url: "https://file.test/a.mp4" });
+    return Response.json({ success: true, status: "processing", progress: 0, title: "示範", progress_url: "https://p.savenow.to/api/progress?id=v2_stream_1" });
+  }) as typeof net.fetch;
+  const me = w.as("super");
+  const ask = { url: "https://youtu.be/abc", format: "1440", kbps: 320, from: 30, to: 90, long: true, maxMin: 60, split: true };
+  const a = (await me.post("/admin/yt-audio/grab", ask)).body;
+  assert.deepEqual([a.done, a.title, a.job], [false, "示範", "/api/progress?id=v2_stream_1"]);
+  assert.equal(sent[0]!.pathname, "/ajax/download.php");
+  const q = Object.fromEntries(sent[0]!.searchParams);
+  assert.deepEqual([q.start_time, q.end_time, q.no_merge, q.audio_quality, q.allow_extended_duration, q.max_duration], ["30", "90", "1", undefined, "1", "60"]);
+  const b = (await me.post("/admin/yt-audio/grab/step", { id: a.id, job: a.job })).body;
+  assert.deepEqual([b.done, b.link, n], [true, "https://file.test/a.mp4", 2]);
+  assert.deepEqual([w.used(), w.kept().length], [6, 0], "1440p 一支 6 點；不存在我們的空間");
+  assert.equal((await me.post("/admin/yt-audio/grab/step", { id: a.id, job: a.job })).status, 400, "做完的不再問");
+  assert.equal((await me.post("/admin/yt-audio/grab", ask)).status, 429, "到了上限就停");
+  assert.equal((await me.post("/admin/yt-audio/grab", { ...ask, url: "abc" })).status, 400);
+  assert.equal((await me.post("/admin/yt-audio/grab", { ...ask, to: 10 })).status, 400);
+  assert.equal((await w.as("partner").post("/admin/yt-audio/grab", ask)).status, 403);
+  assert.equal(JSON.stringify([a, b]).includes("secret-key"), false);
 });

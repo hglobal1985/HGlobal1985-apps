@@ -15,11 +15,11 @@ export function spanText(days: number): string {
   if (days < 60) return `${Math.round(days / 7)} 個星期`;
   return days < 365 ? half(days / 30, "個月") : half(days / 365, "年");
 }
-/** 還要多久：「今天還能拿 4 次；照現在的次數一天大約 5 支，全部拿完大約還要 5 個半月」。 */
+/** 還要多久：「今天還能拿 4 支；照現在的點數一天大約 5 支，全部拿完大約還要 5 個半月」。 */
 export function paceText(p: YtPull): string {
   const rest = p.all - p.have - p.bad;
   if (rest <= 0) return "";
-  return [p.left === null ? "" : `今天還能拿 ${p.left} 次`, p.days ? `照現在的次數一天大約 ${p.perDay} 支，全部拿完大約還要 ${spanText(p.days)}` : ""].filter(Boolean).join("；");
+  return [p.left === null ? "" : `今天還能拿 ${p.left} 支`, p.days ? `照現在的點數一天大約 ${p.perDay} 支，全部拿完大約還要 ${spanText(p.days)}` : ""].filter(Boolean).join("；");
 }
 /** 現在在做什麼、為什麼停。 */
 export function nowText(p: YtPull): string {
@@ -41,19 +41,14 @@ export function keptText(k: YtBoard["kept"]): string {
 }
 
 export type WaySay = { tone: "success" | "muted" | "warning" | "danger"; label: string; note: string };
-/** 用了幾次；超過或剛好用完就說「用完了」，不要寫成 312／300 讓人以為壞掉。 */
-function used(label: string, n: number, cap: number): string {
-  if (!cap) return `${label}用了 ${n} 次`;
-  return n >= cap ? `${label}的 ${cap} 次用完了` : `${label}用了 ${n} 次，上限 ${cap}`;
-}
-/** 正在用的一款：現在能不能拿。次數用完、對方休息都會自己恢復；只有儲值、金鑰要人處理。 */
+/** 正在用的一款：現在能不能拿。點數用完、對方休息都會自己恢復；只有訂閱、金鑰要人處理。超過或剛好用完就說「用完了」，不要寫成 504／480 讓人以為壞掉。 */
 export function waySay(w: YtWayState): WaySay {
-  const count = [w.dayCap || !w.monthCap ? used("今天", w.today, w.dayCap) : "", used("這個月", w.month, w.monthCap)].filter(Boolean).join("；");
+  const count = `${w.today >= w.dayCap ? `今天的 ${w.dayCap} 點用完了` : `今天用了 ${w.today} 點，上限 ${w.dayCap}`}；這個月用了 ${w.month} 點`;
   if (w.missing) return { tone: "danger", label: "要處理", note: `${w.missing}，設定好才能用` };
   if (!w.restUntil) return { tone: "success", label: "可以用", note: count };
   const back = `${whenText(w.restUntil)} 自動恢復`;
-  if (/餘額/.test(w.why)) return { tone: "danger", label: "要儲值", note: "餘額用完了。儲值以後，在下面「測一支看看」按一次，成功就馬上恢復" };
+  if (/訂閱/.test(w.why)) return { tone: "danger", label: "要訂閱", note: "還沒訂閱。按下面「訂免費方案」，選 0 元的那一個；訂好在「測一支看看」按一次，成功就馬上恢復" };
   if (/金鑰/.test(w.why)) return { tone: "danger", label: "要處理", note: `${w.why}。到服務的網站看金鑰有沒有換過` };
-  if (/用完/.test(w.why)) return { tone: "muted", label: w.why.startsWith("今天") ? "今天用完了" : "這個月用完了", note: `${count}；${back}` };
+  if (/用完/.test(w.why)) return { tone: "muted", label: "今天用完了", note: `${count}；${back}` };
   return { tone: "warning", label: "休息一下", note: `${w.why}；${back}` };
 }

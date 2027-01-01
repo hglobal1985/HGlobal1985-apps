@@ -1,3 +1,4 @@
+import { VDA_DAY, VDA_KBPS, VDA_KEEP, VDA_MIN, type VdaKeep } from "../vda.ts";
 import { ASK_RULES, type AskRules, askRules } from "../ask-rules.ts";
 import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
 import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, type AskBy, aiModel, isAiJob, isAskBy, isClaude } from "../ai-models.ts";
@@ -117,19 +118,24 @@ export type SpeechRules = {
 const SPEECH: SpeechRules = { on: true, share: 90, dayShare: 90, parallel: 3, words: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccChars: 18, polish: true, polishUsd: 50 };
 const speechRules = shape(SPEECH, { share: [10, 100], dayShare: [0, 100], parallel: [1, 6], ccChars: [10, 30], polishUsd: [0, 200] });
 
-/** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：要付費的服務，所以一定有上限，不可以設成不限。 */
+/** 自動取得 YouTube 的聲音（後台「YouTube 聲音」）：對方一天只給 500 點，所以一定有上限，不可以設成不限。 */
 export type YtAudioRules = {
   on: boolean;
   /** 不等 AI：先把課程用到的影片一支一支拿好。關掉＝輪到要轉文字的那一支才去拿。 */
   ahead: boolean;
-  /** 「先拿好」一天最多用幾次，0＝不限；有人在等的不算在內。 */
+  /** 「先拿好」一天最多用幾點，0＝不限；有人在等的不算在內。 */
   aheadDay: number;
-  /** 一天、一個月最多幾次（超過三小時的影片一支算好幾次）。 */
-  vdaDay: number;
-  vdaMonth: number;
+  /** 一天最多幾點（MP3 一支 4 點，超過三小時的至少三倍）。 */
+  rapidDay: number;
+  /** 存成哪一種檔、音質（只有 MP3 能選）。 */
+  format: VdaKeep;
+  kbps: number;
+  /** 收不收超過三小時的（至少扣三倍的點數）、最長幾分鐘。 */
+  long: boolean;
+  maxMin: number;
 };
-const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, vdaDay: 200, vdaMonth: 1500 };
-const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, 1000], vdaDay: [1, 1000], vdaMonth: [1, 5000] });
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, rapidDay: 480, format: "m4a", kbps: 128, long: true, maxMin: 360 };
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, VDA_DAY], rapidDay: [1, VDA_DAY], maxMin: [VDA_MIN.lo, VDA_MIN.hi] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });
@@ -140,7 +146,10 @@ export const studioSettings = {
     const r = speechRules(v);
     return { ...r, words: r.words.trim().slice(0, 300) };
   }),
-  ytAudio: setting<YtAudioRules>(YT_AUDIO, ytAudioRules),
+  ytAudio: setting<YtAudioRules>(YT_AUDIO, (v) => {
+    const r = ytAudioRules(v);
+    return { ...r, format: Object.hasOwn(VDA_KEEP, r.format) ? r.format : YT_AUDIO.format, kbps: (VDA_KBPS as readonly number[]).includes(r.kbps) ? r.kbps : YT_AUDIO.kbps };
+  }),
   /** 文件的封面和文字（後台「文件封面和文字」）：要不要請 AI 讀插圖上的字。 */
   docs: setting({ pics: true }, shape({ pics: true }, {})),
   thumbs: setting(THUMBS, (v) => {

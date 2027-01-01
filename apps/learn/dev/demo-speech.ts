@@ -94,8 +94,8 @@ export async function seedSpeech(env: Env): Promise<void> {
   const videos = list.flatMap((l) => (l.media_id.startsWith("yt:") ? [l.media_id.slice(3)] : []));
   const log = (way: string, ok: number, note: string, i: number, bytes = 0) => st(db, "INSERT INTO yt_audio_log (video, way, ok, note, ms, calls, bytes, at) VALUES (?, ?, ?, ?, 8000, 1, ?, ?)", videos[i % videos.length]!, way, ok, note, bytes, ago(25 + i * 47));
   out.push(
-    ...videos.slice(0, 4).map((v, i) => st(db, "INSERT OR IGNORE INTO yt_audio (video, audio_key, bytes, seconds, way, created_at) VALUES (?, ?, ?, ?, 'vda', ?)", v, `yt-audio/${v}.mp3`, 9_000_000 + i * 2_100_000, 1800, ago(3000 + i))),
-    ...Array.from({ length: 9 }, (_, i) => log(i > 6 ? "gapi" : "vda", i % 4 === 2 ? 0 : 1, i % 4 === 2 ? "這支影片超過 6 小時，不拿" : "", i, i % 4 === 2 ? 0 : 11_000_000 + i * 400_000)),
+    ...videos.slice(0, 4).map((v, i) => st(db, "INSERT OR IGNORE INTO yt_audio (video, audio_key, bytes, seconds, way, created_at) VALUES (?, ?, ?, ?, 'rapid', ?)", v, `yt-audio/${v}.mp3`, 9_000_000 + i * 2_100_000, 1800, ago(3000 + i))),
+    ...Array.from({ length: 9 }, (_, i) => log(i > 6 ? "vda" : "rapid", i % 4 === 2 ? 0 : 1, i % 4 === 2 ? "這支影片超過 6 小時，不拿" : "", i, i % 4 === 2 ? 0 : 11_000_000 + i * 400_000)),
     // 先拿好那一條：正在拿一支、一支剛剛沒拿到、兩支試滿了。
     ...videos.slice(-4).map((v, i) =>
       st(db, "INSERT OR IGNORE INTO yt_pulls (video, state, tries, wake_at, held_until, stage, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", v, i > 1 ? "bad" : "wait", [0, 1, 2, 4][i]!, i === 1 ? iso(Date.now() + 3 * 3600_000) : "",

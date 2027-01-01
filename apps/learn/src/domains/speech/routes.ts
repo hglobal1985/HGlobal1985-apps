@@ -1,4 +1,5 @@
 /** 逐字稿的網址。誰看得到在 readers.ts；後台的照各頁的權限。 */
+import { grabOne, grabStep } from "./vda-grab.ts";
 import { SPEECH_WORD, type SpeechWord } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Routes, del, get, post, put } from "../../kernel/router.ts";
@@ -67,4 +68,6 @@ export const routes: Routes = [
   get("/admin/yt-audio", "page:yt-audio", ytBoard),
   post("/admin/yt-audio/test", "page:yt-audio", ytTest),
   post("/admin/yt-audio/again", "page:yt-audio", retryPulls),
+  post("/admin/yt-audio/grab", "page:yt-audio", grabOne),
+  post("/admin/yt-audio/grab/step", "page:yt-audio", grabStep),
 ];

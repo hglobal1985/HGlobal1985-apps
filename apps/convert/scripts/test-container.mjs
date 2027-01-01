@@ -58,6 +58,8 @@ try {
   check(text.status === 200 && j.pages === 3 && /寰宇行動大學/.test(j.items[1].text), `讀出每一頁的文字（內容 ${text.sha}）`);
   const audio = await post("/audio?ext=wav", wav());
   check(audio.status === 200 && audio.out.length > 5000, `只抽聲音成 MP3（內容 ${audio.sha}）`);
+  const small = await post("/audio?ext=wav&to=small", wav());
+  check(small.status === 200 && small.out.subarray(4, 8).toString() === "ftyp" && small.out.includes("mp4a"), `壓成小的 M4A（${small.out.length} 位元組）`);
   check((await post("/cover?ext=exe", rtf(1))).status === 400, "不支援的格式照樣擋下");
   const idle = stop();
   check(idle.sec < LIMIT && idle.code === "0", `閒置中收到關機指令：${idle.sec.toFixed(1)} 秒結束，結束代碼 ${idle.code}`);

@@ -2,6 +2,7 @@
 轉檔容器裡的小伺服器（只接受 learn-convert 這個 Worker 轉進來的請求，外面連不到）。
 POST /cover?ext=ppt  內容＝檔案本身 → 回第一頁 JPEG（標頭 x-pages＝總頁數）。
 POST /text?ext=pptx  內容＝檔案本身 → 回 JSON：每一頁的文字＋要交給 AI 看的圖（杜杜龍 2026-12-19「所有檔案的文字納入搜尋」「簡報中的插圖也要列入文字圖片辨識」）。
+POST /audio?ext=m4a&to=small 內容＝聲音 → 壓成 M4A：22.05 kHz、單聲道、48k（YouTube 聲音存檔用；杜杜龍 2027-01-01）。
 POST /audio?ext=avi 內容＝影片或音檔 → 只抽出聲音，回單聲道 MP3（逐字稿用；杜杜龍 2026-12-20「讀不到的格式改用轉檔伺服器只抽聲音」）。
      不處理畫面，1 小時的影片約 1～2 分鐘。
 GET  /health         → ok
@@ -158,6 +159,13 @@ def to_mp3(d, src):
     return out if os.path.exists(out) and os.path.getsize(out) > 2000 else None
 
 
+def to_small(d, src):
+    """壓成 M4A（AAC）：22.05 kHz、單聲道、48kbps，1 小時約 22MB。目錄放最前面，手機不用整個下載完就能播。"""
+    out = os.path.join(d, "out.m4a")
+    run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-sn", "-dn", "-map_metadata", "-1", "-ac", "1", "-ar", "22050", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart", out], timeout=1200)
+    return out if os.path.exists(out) and os.path.getsize(out) > 2000 else None
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -203,12 +211,13 @@ class H(BaseHTTPRequestHandler):
                     f.write(chunk)
                     left -= len(chunk)
             if u.path == "/audio":
-                mp3 = to_mp3(d, src)
-                if not mp3:
+                small = (parse_qs(u.query).get("to") or [""])[0] == "small"
+                made = (to_small if small else to_mp3)(d, src)
+                if not made:
                     return self.send(422, "讀不出聲音".encode())
-                with open(mp3, "rb") as f:
+                with open(made, "rb") as f:
                     body = f.read()
-                return self.send(200, body, "audio/mpeg")
+                return self.send(200, body, "audio/mp4" if small else "audio/mpeg")
             pdf = to_pdf(d, src, ext)
             if not pdf:
                 return self.send(422, "轉不出 PDF".encode())
