@@ -17,3 +17,4 @@
 - 音樂都是真人演奏、公有領域（archive.org）：友誼萬歲（美國海軍陸戰隊樂團，`Holiday_Music_Selections-10648`）、葛利格《清晨》（Musopen 交響樂團，`MusopenCollectionAsFlac`）、蕭邦《夜曲》作品 9 之 2（Musopen 鋼琴，`musopen-chopin`）。
 - 二月還沒選（第二輪 `nb1`、`nb2` 等他回）。
 - ✅ 2027-01-02 杜杜龍：「音樂2.3首OK 驪歌再給我一首輕快的版本」→《清晨》《夜曲》定了；驪歌換成輕快的，兩個版本等他挑：A 樂團（Static Yaks，CC BY 3.0，用的話網站上要寫出樂團名字，`AuldLangSyne_961`）、B 吉他獨奏（Frank Mitman，CC0，`AuldLangSyne_471`）。
+- 2027-01-02 杜杜龍：「再換其他音樂佈景主題的三首音樂給我挑 不要人聲 不要midi」→ 驪歌的兩個輕快版先不用，另外給三首純樂器、真人演奏的：韋瓦第《春》第一樂章（`The_Four_Seasons_Vivaldi-10361`，John Harrison 小提琴）、莫札特《小夜曲》第一樂章（`Selections_from_the_2005-2006_Season-12519`，Advent Chamber Orchestra）、韋瓦第《冬》第二樂章（和《春》同一張）。三首都是 CC BY-SA 3.0：可以免費用，網站上要寫演奏者的名字和授權。等他挑。
