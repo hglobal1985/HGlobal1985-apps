@@ -3,7 +3,7 @@ import type { GuideSkin } from "../../apps/app/stage/guide/guide.ts";
 import { skinName } from "../shared/src/festival.ts";
 import { COLORS, type OtherSkin } from "./colors.ts";
 
-const OWN: Partial<Record<OtherSkin, () => Promise<GuideSkin>>> = { xmas: () => import("./xmas/guide.ts").then((m) => m.GUIDE), nye: () => import("./nye/guide.ts").then((m) => m.GUIDE) };
+const OWN: Partial<Record<OtherSkin, () => Promise<GuideSkin>>> = { xmas: () => import("./xmas/guide.ts").then((m) => m.GUIDE), nye: () => import("./nye/guide.ts").then((m) => m.GUIDE), cny: () => import("./cny/guide.ts").then((m) => m.GUIDE) };
 /** 不是佈景（平常的三種花園）就回 undefined。 */
 export function guideOf(id: string): Promise<GuideSkin> | undefined {
   const x = COLORS[id as OtherSkin];
