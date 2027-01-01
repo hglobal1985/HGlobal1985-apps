@@ -1,14 +1,17 @@
 /** 系列頁：這個系列的每一門課。活動用直式海報、教材卡用橫的；可以換成列表。 */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { Cover, CourseLine, CourseTile, PageHead, useHeadRatio } from "@kit/content";
 import { useSession } from "@kit/session";
 import { portraitColumns, tileColumns, useRoom } from "@kit/theme";
 import { EmptyState, ErrorView, List, Loading, LoginPrompt, Screen, SegmentTabs } from "@kit/ui";
+import type { ArtReel } from "@shared/walk/center.ts";
 import type { SeriesPage as Page } from "@shared/walk/find.ts";
 import { factsOf } from "@shared/watch/steps.ts";
 import type { ShortProps } from "@/shell/short.tsx";
+import { PhotoViewer } from "../albums/wall.tsx";
+import { Reel } from "../centers/reel.tsx";
 import { AddButton } from "../lists/add.tsx";
 import { EditKey } from "../share/edit-key.tsx";
 import { ShareButton } from "../share/share-button.tsx";
@@ -38,7 +41,7 @@ export default function SeriesPage({ id }: ShortProps) {
   return (
     <Screen title="系列" pageTitle={d.title} up="/find" width="wide" onRefresh={reload} right={<><AddButton bar what={{ kind: "series", id: d.id }} title={d.title} /><ShareButton title={d.title} url={d.path} /></>}>
       <PageHead
-        cover={<Cover pic={d.pic} title={d.title} w={460} ratio={ratio} eager />}
+        cover={d.reel ? <Posters reel={d.reel} title={d.title} ratio={ratio} /> : <Cover pic={d.pic} title={d.title} w={460} ratio={ratio} eager />}
         corner={d.edit ? <EditKey label="編輯這個系列" href={`/admin/series/${d.id}`} /> : null}
         title={d.title}
         host={d.host}
@@ -52,6 +55,18 @@ export default function SeriesPage({ id }: ShortProps) {
         <Grid d={d} posters={posters} />
       )}
     </Screen>
+  );
+}
+/** 海報有好幾張的系列：封面一起輪播，點了放大看。 */
+function Posters({ reel, title, ratio }: { reel: ArtReel; title: string; ratio: number }) {
+  const room = useRoom();
+  const [at, setAt] = useState<number | null>(null);
+  const list = reel.shots.filter((x) => x.path);
+  return (
+    <>
+      <Reel {...reel} lead w={Math.min(460, room)} ratio={ratio} label={`${title}的海報`} onPress={setAt} />
+      {at === null ? null : <PhotoViewer shots={list.map((x) => ({ id: x.id, src: x.pic.src, title: x.title, path: x.path }))} start={Math.max(0, list.findIndex((x) => x.id === reel.shots[at]?.id))} onClose={() => setAt(null)} />}
+    </>
   );
 }
 function Grid({ d, posters }: { d: Page; posters: boolean }) {

@@ -4,6 +4,7 @@ import { facesFor, facesOf } from "../../kernel/faces.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ranksOf } from "../../kernel/org.ts";
 import { type DepotFiles, type FindInside, GATE_TEXT, inOurSystem, type Tile, centerTitle, clock, dayText, sizeText, twDay } from "../../shared.ts";
+import { artReel } from "../albums/art.ts";
 import { folderOf, groupsOf, myFolders, sorted } from "../albums/book.ts";
 import { type Brand, type Lesson, brandPath, centerPath, courseCover, coverOf, lessonPic, logoOf, pubUrl, seriesPath } from "../catalog/index.ts";
 import { bookOf, centersList, coursesOf, coverPics, nameOf } from "../centers/data.ts";
@@ -16,7 +17,7 @@ import { newest } from "./brand.ts";
 import { lessonsOfBrand, shown } from "./heads.ts";
 import { FACE_Y, lately } from "./menu.ts";
 import { starLessons, starSays } from "./people.ts";
-import { rowNames, seriesOrder, shownIn } from "./series.ts";
+import { rowNames, seriesOrder, seriesReel, shownIn } from "./series.ts";
 import { courseTile, lessonTile } from "./tiles.ts";
 
 const PAGE = 60;
@@ -44,8 +45,9 @@ async function series(c: Ctx, id: string): Promise<Inside> {
   const list = seriesOrder(s, shownIn(s, g, reach, twDay(c.ms)));
   const first = list[0] ?? (reach.all ? null : shut(c, "這個系列"));
   const row = rowNames(s, s.courses.filter((x) => g.course(x).see));
+  const reel = await seriesReel(c, s);
   return {
-    title: s.title || s.name, path: seriesPath(s), pic: coverOf(s.art, null) ?? (first && coverOf(first.art, null)), logo: false, tint: first?.tint ?? "",
+    title: s.title || s.name, path: seriesPath(s), pic: coverOf(s.art, null) ?? (first && coverOf(first.art, null)), ...(reel ? { reel } : {}), logo: false, tint: first?.tint ?? "",
     edit: reach.all ? `/admin/series/${s.id}` : null, ...(await subs(c, "series", s.id)),
     // 同一個系列：名稱寫「第幾梯」「幾月幾日」，和系列頁一樣；完整的課名在第二行。
     ...cut(c, list.map((x) => () => ({ ...courseTile(g, x), title: row(x), ...(row(x) === x.title ? {} : { sub: x.title }) }))),
@@ -123,10 +125,12 @@ async function tag(c: Ctx, id: string): Promise<Inside> {
 }
 /** 單獨一門課：日期，下面是教材，完整版接在最後。介紹、報名在它的整頁。 */
 async function course(c: Ctx, id: string): Promise<Inside> {
-  const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
+  const [cat, g, reach, book, { photoSec, reel: how }] = await Promise.all([c.catalog(), c.gate(), c.reach(), bookOf(c), c.settings("album")]);
   const x = cat.courses.get(id);
   if (!x || !shown(g, [x], twDay(c.ms)).length) return notFound("這門課");
-  return { title: x.title, path: x.path, pic: courseCover(x), logo: false, tint: x.tint, say: x.starts ? [dayText(x.starts)] : [], edit: null, follow: null, ...cut(c, [...new Set([...x.learn, ...x.full])].map((l) => () => lessonTile(g, l, x))) };
+  const reel = artReel(`c-${x.id}`, `/album/course/${x.id}`, x.title, x.art, courseCover(x), book.shapes, { sec: photoSec, ...how });
+  const mine = reach.course(x).edit || reach.materials(x);
+  return { title: x.title, path: x.path, pic: courseCover(x), ...(reel ? { reel } : {}), logo: false, tint: x.tint, say: x.starts ? [dayText(x.starts)] : [], edit: mine ? `/studio/${x.id}` : null, follow: null, ...cut(c, [...new Set([...x.learn, ...x.full])].map((l) => () => lessonTile(g, l, x))) };
 }
 /** 食譜、檔案：裡面沒有清單，內容由畫面照它自己那一頁的資料放（權限也照那一頁）。 */
 const alone = (t: Tile, say: string[]): Inside => ({ title: t.title, path: t.path, pic: t.pic, logo: false, tint: t.tint, say, edit: null, follow: null, items: [], total: 0, next: null });

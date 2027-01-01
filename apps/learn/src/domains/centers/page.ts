@@ -17,7 +17,7 @@ import { canAddPhoto, canEditCenter } from "./may.ts";
 
 export async function centerUnit(c: Ctx): Promise<Unit> {
   const u = await unitById(c, c.params.id);
-  return u?.active && (u.kind === "center" || u.kind === "hq") ? u : notFound("這個中心");
+  return u?.active && (u.kind === "center" || u.kind === "hq" || u.kind === "branch") ? u : notFound("這個中心");
 }
 
 export async function centerPage(c: Ctx): Promise<CenterPage> {
@@ -34,7 +34,7 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   const today = twDay(c.ms);
   const own = u.kind === "hq" ? [] : await centerFiles(c, u.id);
   // 附件那一頁：有東西才出現；可以放的人一直看得到（不然沒有地方按＋）。
-  const files = add || own.length > 0 || g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length));
+  const files = add || own.length > 0 || g.visible(coursesOf(cat, u)).some((x) => x.lessons.some((l) => l.files.length || l.asFile));
   const shown = (k: CenterTabKey) => (u.kind === "hq" ? k === "edm" || k === "album" : k !== "files" || files);
   // 放重播＝放教材進這個中心的課：總部、會長、主編、音控、小編。
   const makes = reach.all || reach.unit === u.id || reach.editor?.unit === u.id;
@@ -100,7 +100,7 @@ export async function centerLessons(c: Ctx): Promise<CenterLessons> {
   const list = g
     .visible(coursesOf(cat, u))
     .flatMap((x) => x.lessons)
-    .filter((l) => (files ? l.files.length > 0 : isReplay(l)) && g.lesson(l).see && hit(l))
+    .filter((l) => (files ? l.files.length > 0 || l.asFile : isReplay(l)) && g.lesson(l).see && hit(l))
     .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || b.course.no - a.course.no || (a.block?.pos ?? -1) - (b.block?.pos ?? -1) || a.pos - b.pos);
   const from = c.qn("after", 0, 0, 100_000);
   return { items: list.slice(from, from + PAGE).map((l) => lessonRow(g, l)), next: from + PAGE < list.length ? String(from + PAGE) : null };

@@ -2,6 +2,7 @@
  * 管理中心每一頁的底。
  *   <AdminScreen code="media-tr" onRefresh={reload}>…</AdminScreen>
  * 給 code（登記在 packages/shared/src/pages 的代碼）：標題、「？」說明、同一個房間其他頁的切換、有沒有權限，都自動處理。
+ * 設定太長、一個畫面放不下的頁，裡面的每一塊（FormBlock）一打開都先收起來（kit 的 AutoFold）。
  * 沒登記的頁（房間的第一頁）自己給 title。其他參數和 Screen 一樣。
  */
 import { usePathname } from "expo-router";
@@ -11,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go, pressBack } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { shadow, useLayout, useTheme } from "@kit/theme";
-import { CountPill, EmptyState, Icon, IconButton, Press, Screen, SoundKey, Text, type IconName, type ScreenProps } from "@kit/ui";
+import { AutoFold, CountPill, EmptyState, Icon, IconButton, Press, Screen, SoundKey, Text, type IconName, type ScreenProps } from "@kit/ui";
 import { canPage, pageOf, ROOMS } from "@shared/pages/index.ts";
 import { TABS } from "@shared/routes.ts";
 import { tabNow } from "@/shell/slots.ts";
@@ -51,7 +52,7 @@ export function AdminScreen({ code, title, sub, count, home, up, right, top, chi
         </Head>
       }
     >
-      {no ? <EmptyState icon="lock-closed" title="這一頁不是你的職務在用" body="需要的話，請跟杜杜龍說一聲。" /> : children}
+      {no ? <EmptyState icon="lock-closed" title="這一頁不是你的職務在用" body="需要的話，請跟杜杜龍說一聲。" /> : <AutoFold>{children}</AutoFold>}
     </Screen>
   );
 }

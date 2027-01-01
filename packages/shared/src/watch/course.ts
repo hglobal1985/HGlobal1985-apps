@@ -2,6 +2,7 @@
 import type { CourseCard, LessonRow, Pic, Who } from "../content.ts";
 import type { WatchKind } from "../member.ts";
 import type { AlbumFolder } from "../walk/album.ts";
+import type { ArtReel } from "../walk/center.ts";
 import type { Solve } from "./mask.ts";
 
 /** 我看到哪裡：看過幾成（0～100）、上次停在第幾秒（影片原始的秒數）、看完了沒。 */
@@ -15,6 +16,8 @@ export type PageLesson = LessonRow & {
   my: Seen | null;
   /** 整段都有逐字稿：可以看重點、做小測驗、問 AI。 */
   said: boolean;
+  /** 這支影片只放在「附件」，列表和縮圖不列（杜杜龍 2027-01-01）。 */
+  asFile?: true;
 };
 /** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；seconds＝整塊多長（同一支影片重疊的部分只算一次）；from＝這一塊的內容來自另一門課。 */
 export type PageBlock = { id: string; no: number | null; title: string; seconds: number; from: { title: string; path: string } | null; lessons: string[] };
@@ -55,6 +58,8 @@ export type CoursePage = {
   photos: Pick<AlbumFolder, "path" | "title" | "count" | "pics">[];
   /** 封面輪播一張停幾秒（後台「中心照片與相簿」）。 */
   photoSec: number;
+  /** 海報有兩張以上：最上面的封面一起輪播。 */
+  reel?: ArtReel;
   /** 分享出去以後搬到別門課的教材：分享編號 → 現在的網址（App 裡點連結不經過伺服器轉址，由畫面換過去）。 */
   moved: Record<string, string>;
 };

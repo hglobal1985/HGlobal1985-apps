@@ -22,6 +22,7 @@ export * from "../../skins/plain.ts";
 export * from "./first/index.ts";
 export * from "./flags.ts";
 export * from "./full.ts";
+export * from "./parts.ts";
 export * from "./gate.ts";
 export * from "./gate-why.ts";
 export * from "./gate-download.ts";

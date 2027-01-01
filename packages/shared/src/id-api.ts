@@ -39,7 +39,7 @@ export type FormView = {
   blocks: { key: string; label: string }[];
   fields: FormField[];
   /** ours＝寰宇：要選中心。別的系統沒有寰宇的中心，中心自動算「無」。 */
-  systems: { id: string; name: string; ours: boolean }[]; centers: { id: string; name: string }[]; ranks: { code: string; name: string; short: string; level: number }[];
+  systems: { id: string; name: string; ours: boolean }[]; centers: { id: string; name: string }[]; /** 別的系統自己的中心：安麗公司底下的各個國家（杜杜龍 2027-01-01）。換版那一刻的舊伺服器沒有這一格。 */ branches?: { id: string; name: string; system: string }[]; ranks: { code: string; name: string; short: string; level: number }[];
   /** 特別的答案：不是名字，也不是真的中心。 */
   answers: { none: string; unknown: string }; referrals: (Option & { /** 選了這個，再問一句（是誰、哪一個群組）；pool＝打字建議用的詞庫。 */ detail?: { label: string; pool: string } | null })[]; countries: { value: string; label: string }[]; numberCountries: { value: string; label: string }[];
 };

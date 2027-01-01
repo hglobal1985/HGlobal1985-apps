@@ -3,11 +3,12 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { fullName } from "../../kernel/unit-names.ts";
-import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type ReelShot, type ReelShow, type Unit, type Viewer, albumSlug, gateCenterFile, isListed } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type AlbumSort, type Pic, type ReelShot, type ReelShow, type Unit, type Viewer, albumSlug, artKeys, gateCenterFile, isListed } from "../../shared.ts";
 import { type Art, type Block, type Catalog, type Course, type CourseGate, type Person, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
 import { type CenterBook, bookOf, centersList, coursesOf, monthPic, nameOf } from "../centers/data.ts";
 import type { Reach } from "../catalog/access.ts";
 import { canAddPhoto } from "../centers/may.ts";
+import { type Ratios, TALL, posterPics } from "./art.ts";
 import { PHOTOS, type PhotoRow, photoOf, sortPhotos } from "./photos.ts";
 
 /** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
@@ -27,9 +28,9 @@ const openFor = (f: Folder, v: Viewer | null, reach: Reach | null): Folder[] => 
   const shots = shotsFor(f.shots, v, !!reach && canAddPhoto(reach, f.key));
   return shots.length ? [{ ...f, shots }] : [];
 };
-/** 有直式海報就放海報；橫式封面是從同一張裁出來的，兩張都放會一直重複。 */
-const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] =>
-  art.edm ? plain(`${id}-edm`, { src: pubUrl(art.edm, art.ver) }, at, "海報", on) : art.cover ? plain(`${id}-cover`, { src: pubUrl(art.cover, art.ver) }, at, "封面", on) : [];
+/** 有海報就放每一張海報；橫式封面多半是從同一張裁出來的，兩張都放會一直重複。 */
+const ofArt = (id: string, art: Art, ratios: Ratios, at: string, on: string | null): Shot[] =>
+  art.edm || art.posters.length ? posterPics(id, art, ratios).flatMap((p) => plain(p.id, p.pic, at, "海報", on)) : art.cover ? plain(`${id}-cover`, { src: pubUrl(art.cover, art.ver) }, at, "封面", on) : [];
 const monthName = (ym: string): string => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
 
 /** 課程區塊的照片；改了要 bump("centers")。 */
@@ -52,8 +53,8 @@ export async function foldersOf(b: Base): Promise<Folder[]> {
     add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
     add({ ...base, group: "cover", shots: (book.shots[u.id] ?? []).map((r) => ofRow(r, named.get(r.album_id ?? ""))) });
   }
-  for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), sees: (g) => s.courses.some((x) => isListed(x) && g.course(x).see) });
-  for (const x of cat.list) if (isListed(x)) add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, x.createdAt, x.starts) });
+  for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, book.shapes, s.courses[0]?.createdAt ?? "", null), sees: (g) => s.courses.some((x) => isListed(x) && g.course(x).see) });
+  for (const x of cat.list) if (isListed(x)) add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, book.shapes, x.createdAt, x.starts) });
   const byBlock = new Map<string, PhotoRow[]>();
   for (const p of blocks) byBlock.set(p.target_id, [...(byBlock.get(p.target_id) ?? []), p]);
   for (const [id, photos] of byBlock) {
@@ -107,8 +108,6 @@ export async function groupsOf(c: Ctx, mine: readonly Folder[]): Promise<AlbumGr
 }
 /** 封面一次最多給幾張：再多手機也看不完，每隔十分鐘換一批，照片很多的中心每一張都輪得到。 */
 const REEL = 240;
-/** 沒量過大小的海報當成一般的直式。 */
-const TALL = 0.71;
 /** 同一批裡面每一張固定一個亂數：十分鐘內重讀的是同一批，不會看到一半整組換掉。 */
 function dice(id: string, turn: number): number {
   let n = turn | 0;
@@ -120,12 +119,12 @@ function dice(id: string, turn: number): number {
  * 設了「中心封面不顯示」的、短片、課表不放。順序由畫面打散。
  */
 export async function centerReel(c: Ctx, u: Unit, show: ReelShow): Promise<ReelShot[]> {
-  const [cat, folders, g, book] = await Promise.all([c.catalog(), foldersOf(c), c.gate(), bookOf(c)]);
+  const [cat, folders, g] = await Promise.all([c.catalog(), foldersOf(c), c.gate()]);
   const hosted = show.course ? new Set(coursesOf(cat, u)) : new Set<Course>();
   const wants = (f: Folder): boolean => {
     const poster = f.group === "edm" || f.group === "course";
     if (show.from !== "both" && poster !== (show.from === "edm")) return false;
-    return f.group === "cover" || f.group === "edm" ? f.key === u.id : (f.group === "block" || (f.group === "course" && !!f.course?.art.edm)) && !!f.course && hosted.has(f.course) && canSee(g, f);
+    return f.group === "cover" || f.group === "edm" ? f.key === u.id : (f.group === "block" || (f.group === "course" && !!f.course && artKeys(f.course.art).length > 0)) && !!f.course && hosted.has(f.course) && canSee(g, f);
   };
   const all = folders
     .filter(wants)
@@ -134,8 +133,9 @@ export async function centerReel(c: Ctx, u: Unit, show: ReelShow): Promise<ReelS
       f.shots
         .filter((s) => !s.video && !s.row?.off_cover)
         .map((s): ReelShot => {
-          const ratio = s.pic.ratio ?? (f.group === "course" ? book.shapes[f.course!.art.edm!] : undefined) ?? (f.group === "course" || f.group === "edm" ? TALL : undefined);
-          return { ...shotOf(f, s), pic: ratio ? { ...s.pic, ratio } : s.pic, tag: s.name || (f.course ? f.title || f.course.title : "") };
+          const poster = f.group === "course" || f.group === "edm";
+          const ratio = s.pic.ratio ?? (poster ? TALL : undefined);
+          return { ...shotOf(f, s), pic: ratio ? { ...s.pic, ratio } : s.pic, tag: s.name || (f.course ? f.title || f.course.title : ""), ...(poster ? { poster: true as const } : {}) };
         }),
     );
   if (all.length <= REEL) return all;

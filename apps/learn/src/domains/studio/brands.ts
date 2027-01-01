@@ -1,5 +1,5 @@
 /** 品牌：名稱、標誌、背景、分類、順序。每個品牌在找課都有一張自己的品牌卡，新增品牌時一起做好。只有超級管理員能改。 */
-import { type BrandDoc, type BrandEdit, blankBlock, blankDoc, clip, norm, studioId } from "../../shared.ts";
+import { AMWAY, type BrandDoc, type BrandEdit, blankBlock, blankDoc, clip, isAmway, norm, studioId } from "../../shared.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st } from "../../kernel/db.ts";
@@ -79,7 +79,7 @@ export async function addBrand(c: Ctx, name: unknown): Promise<{ id: string }> {
   const top = await row<{ n: number }>(c.db, "SELECT COALESCE(MAX(pos), 0) + 1 n FROM brands");
   await commit(c, [insertAll(c.db, "brands", [{ id, ...columns(d), pos: top?.n ?? 1, created_at: c.now, updated_at: c.now }])!, audit(c, "brand.add", "brand", id, `新增品牌「${d.name}」`), bump(c.db, "catalog")]);
   const [cat, units] = await Promise.all([c.catalog(), unitsList(c)]);
-  const amway = units.find((u) => u.name === "安麗公司");
+  const amway = units.find((u) => u.active && u.kind === "branch" && isAmway(u)) ?? units.find((u) => u.name === AMWAY);
   // 封面照別張品牌卡同名區塊的那一張（例如「產品示範」）。
   const like = (title: string) => [...cat.blocks.values()].find((b) => b.course.head === "brands" && b.title === title && b.cover);
   const doc = blankDoc({ kind: "list", head: "brands", title: d.name, brands: [id], hosts: amway ? [{ unit: amway.id, name: amway.name }] : [], blockPhotos: true });

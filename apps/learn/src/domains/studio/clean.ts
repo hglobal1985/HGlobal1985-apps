@@ -56,7 +56,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   starts: day, ends: day, location: (v) => line(v), noLocation: flag, online: flag, chapterCovers: flag, blockPhotos: flag, showDates: flag,
   sheetStrip: (v) => line(v, LIMITS.strip), tint: (v) => code(v, 20) || "sage",
   url: (v) => line(v, 60).toLowerCase(),
-  edm: image, cover: image, rect, viewY: (v) => num(v, 0, 1, 4),
+  edm: image, cover: image, posters: (v) => uniq(list(v).map(image).filter((k): k is string => !!k)).slice(0, LIMITS.posters), rect, viewY: (v) => num(v, 0, 1, 4),
 };
 const BLOCK: { [K in Exclude<keyof BlockDoc, "id">]: (v: unknown) => BlockDoc[K] } = {
   // 區塊名稱可以換行（封面文字用），可以空白（＝不顯示標題）。
@@ -84,7 +84,7 @@ const LESSON: { [K in Exclude<keyof LessonDoc, "id" | "sys">]: (v: unknown) => L
   title: (v) => line(v),
   media: (v) => (typeof v === "string" && /^(yt|mux|gj|r2):[\w./-]{1,300}$/.test(v) ? v : null),
   start: (v) => sec(v) || null, end: sec, minutes: (v) => Math.round(num(v, 0, 6000)), on: day,
-  fullMark: flag, isLead: flag, isTopic: flag, isSummary: flag, short: (v) => (typeof v === "boolean" ? v : null), openNew: (v) => (typeof v === "boolean" ? v : null),
+  fullMark: flag, asFile: flag, isLead: flag, isTopic: flag, isSummary: flag, short: (v) => (typeof v === "boolean" ? v : null), openNew: (v) => (typeof v === "boolean" ? v : null),
   cover: image, thumbSec: sec, people: (v) => list(v).map(person), files: (v) => list(v).map(file),
 };
 const pickAll = <T extends object>(map: object, blank: T, v: unknown): T => {

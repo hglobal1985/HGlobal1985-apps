@@ -1,8 +1,10 @@
 /** 系列頁：這個系列看得到的卡，照系列自己的設定排序和取名。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import { type SeriesPage, dayText, isListed, twDay } from "../../shared.ts";
+import { type ArtReel, type SeriesPage, dayText, isListed, twDay } from "../../shared.ts";
 import { type Course, type Series, coverOf, courseCard, pubUrl, seriesPath } from "../catalog/index.ts";
+import { artReel } from "../albums/art.ts";
+import { bookOf } from "../centers/data.ts";
 import { followOf } from "../social/follow.ts";
 import { worth } from "./heads.ts";
 
@@ -17,6 +19,11 @@ export function seriesOrder(s: Series, list: readonly Course[]): Course[] {
   const byDay = (up: boolean) => (a: Course, b: Course) => Number(!day(a)) - Number(!day(b)) || (up ? day(a).localeCompare(day(b)) : day(b).localeCompare(day(a)));
   if (s.sheetOrder !== "manual") return [...list].sort(byDay(s.sheetOrder === "asc"));
   return [...list].sort((a, b) => Number(a.pos <= 0) - Number(b.pos <= 0) || a.pos - b.pos || byDay(false)(a, b));
+}
+/** 系列的海報有兩張以上：封面一起輪播（系列頁、找課打開的那一格）。 */
+export async function seriesReel(c: Ctx, s: Series): Promise<ArtReel | undefined> {
+  const [book, { photoSec, reel }] = await Promise.all([bookOf(c), c.settings("album")]);
+  return artReel(`s-${s.id}`, `/album/series/${s.id}`, s.title || s.name, s.art, coverOf(s.art, null), book.shapes, { sec: photoSec, ...reel });
 }
 /** 每一列寫什麼：第幾梯、年份、年月、日期，或課名。 */
 export function rowNames(s: Series, all: readonly Course[]): (x: Course) => string {
@@ -43,11 +50,12 @@ export async function seriesPage(c: Ctx): Promise<SeriesPage> {
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "series", s.id);
   const row = rowNames(s, mine);
   const first = seriesOrder(s, list)[0];
+  const reel = await seriesReel(c, s);
   return {
     id: s.id, name: s.name, title: s.title || s.name, path: seriesPath(s),
     pic: coverOf(s.art, null) ?? (first ? coverOf(first.art, null) : null),
     edm: s.art.edm ? { src: pubUrl(s.art.edm, s.art.ver) } : null,
-    host: s.host?.name ?? "", follow, views,
+    ...(reel ? { reel } : {}), host: s.host?.name ?? "", follow, views,
     lessons: new Set(list.flatMap((x) => x.learn.map((l) => l.id))).size, minutes: list.reduce((n, x) => n + x.minutes, 0),
     courses: seriesOrder(s, list).map((x) => ({ ...courseCard(c, g, x), row: row(x), hidden: x.seriesHidden })),
     edit: reach.all,

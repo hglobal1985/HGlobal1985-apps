@@ -8,7 +8,7 @@ import { setPrefs, usePrefs } from "@kit/store";
 import { festNow, likeFest } from "@kit/skin";
 import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_MIN, SIZE_STEP } from "@kit/theme/fit.ts";
-import { Button, Card, flashFail, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { AutoFold, Button, Card, flashFail, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/sound-key.tsx";
 import { skinName } from "@shared/festival.ts";
 import { hasRole } from "@shared/member.ts";
@@ -34,72 +34,74 @@ export default function SettingsPage() {
   };
   return (
     <Screen title="設定" up="/me">
-      <InstallCard />
-      {state === "guest" ? (
-        <Card>
-          <LoginPrompt compact title="登入以後更好用" body="看到哪裡、按過的讚、加的清單，換手機都還在。" />
-        </Card>
-      ) : null}
-      <FormBlock title="字和畫面">
-        <Stepper label="字的大小" value={Math.round(p.size * 100)} unit="%" min={SIZE_MIN * 100} max={(p.simple ? SIZE_MAX : PLAIN_MAX) * 100} step={SIZE_STEP * 100} onChange={(v) => setPrefs({ size: v / 100 })} hint={p.simple ? undefined : "想要更大，請打開下面的「簡單畫面」。"} />
-        <View>
-          <SwitchRow label="簡單畫面" sub="字更大、首頁多一顆大麥克風，不常用的先收起來" value={p.simple} onChange={(simple) => setPrefs({ simple, size: simple ? Math.max(p.size, SIMPLE_START) : 1 })} />
-          <SwitchRow label="跟著手機的字體" sub="手機把字調大，這裡也會一起變大" value={p.follow} onChange={(follow) => setPrefs({ follow })} />
-          <SwitchRow label="文字加粗" sub="看不清楚時，每一個字都變粗" value={p.bold} onChange={(bold) => setPrefs({ bold })} />
-        </View>
-        <View style={{ gap: sp(6) }}>
-          <Text variant="callout" bold>
-            亮度
-          </Text>
-          <SegmentTabs
-            options={[
-              { key: "auto", label: "跟著手機" },
-              { key: "light", label: "淺色" },
-              { key: "dark", label: "深色" },
-            ]}
-            value={p.mode}
-            onChange={(mode) => setPrefs({ mode })}
-          />
-        </View>
-        <SkinPick />
-      </FormBlock>
-      <FormBlock title="聲音和震動">
-        <View>
-          {hasMusic ? <SwitchRow icon="musical-notes-outline" label="背景音樂" sub="播影片時會自己停，播完再輕輕接回來" value={p.music} onChange={(music) => setPrefs({ music })} /> : null}
-          <SwitchRow icon="volume-medium-outline" label="按鈕的聲音" value={p.sound} onChange={(sound) => setPrefs({ sound })} />
-          <SwitchRow icon="phone-portrait-outline" label="震動" value={p.buzz} onChange={(buzz) => setPrefs({ buzz })} why={canBuzz() ? undefined : "這台裝置的瀏覽器不能震動"} />
-        </View>
-      </FormBlock>
-      {SETTING_LINKS.map((g) => {
-        const items = g.items.filter((x) => (!x.member || viewer) && (!x.helper || viewer?.helper || hasRole(viewer, "reviewer")));
-        return items.length ? (
-          <FormBlock key={g.title} title={g.title}>
-            <View>
-              {items.map((x, i) => (
-                <ListRow key={x.href} title={x.title} subtitle={x.sub} icon={x.icon} href={x.href} line={i < items.length - 1} />
-              ))}
-            </View>
-          </FormBlock>
-        ) : null;
-      })}
-      {viewer ? <Button label="登出這台裝置" icon="log-out-outline" variant="secondary" fullWidth loading={out} onPress={() => void leave()} /> : null}
-      <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(18) }}>
-        {[
-          ["隱私權政策", "/privacy"],
-          ["客服與說明", "/support"],
-        ].map(([label, href]) => (
-          <Press key={href} href={href} style={{ paddingVertical: sp(10) }}>
-            <Text variant="callout" tone="muted">
-              {label}
+      <AutoFold>
+        <InstallCard />
+        {state === "guest" ? (
+          <Card>
+            <LoginPrompt compact title="登入以後更好用" body="看到哪裡、按過的讚、加的清單，換手機都還在。" />
+          </Card>
+        ) : null}
+        <FormBlock title="字和畫面">
+          <Stepper label="字的大小" value={Math.round(p.size * 100)} unit="%" min={SIZE_MIN * 100} max={(p.simple ? SIZE_MAX : PLAIN_MAX) * 100} step={SIZE_STEP * 100} onChange={(v) => setPrefs({ size: v / 100 })} hint={p.simple ? undefined : "想要更大，請打開下面的「簡單畫面」。"} />
+          <View>
+            <SwitchRow label="簡單畫面" sub="字更大、首頁多一顆大麥克風，不常用的先收起來" value={p.simple} onChange={(simple) => setPrefs({ simple, size: simple ? Math.max(p.size, SIMPLE_START) : 1 })} />
+            <SwitchRow label="跟著手機的字體" sub="手機把字調大，這裡也會一起變大" value={p.follow} onChange={(follow) => setPrefs({ follow })} />
+            <SwitchRow label="文字加粗" sub="看不清楚時，每一個字都變粗" value={p.bold} onChange={(bold) => setPrefs({ bold })} />
+          </View>
+          <View style={{ gap: sp(6) }}>
+            <Text variant="callout" bold>
+              亮度
             </Text>
-          </Press>
-        ))}
-      </View>
-      {viewer?.code && !isAutoCode(viewer.code) ? (
-        <Text variant="caption" tone="muted" center selectable>
-          會員編號 {viewer.code}
-        </Text>
-      ) : null}
+            <SegmentTabs
+              options={[
+                { key: "auto", label: "跟著手機" },
+                { key: "light", label: "淺色" },
+                { key: "dark", label: "深色" },
+              ]}
+              value={p.mode}
+              onChange={(mode) => setPrefs({ mode })}
+            />
+          </View>
+          <SkinPick />
+        </FormBlock>
+        <FormBlock title="聲音和震動">
+          <View>
+            {hasMusic ? <SwitchRow icon="musical-notes-outline" label="背景音樂" sub="播影片時會自己停，播完再輕輕接回來" value={p.music} onChange={(music) => setPrefs({ music })} /> : null}
+            <SwitchRow icon="volume-medium-outline" label="按鈕的聲音" value={p.sound} onChange={(sound) => setPrefs({ sound })} />
+            <SwitchRow icon="phone-portrait-outline" label="震動" value={p.buzz} onChange={(buzz) => setPrefs({ buzz })} why={canBuzz() ? undefined : "這台裝置的瀏覽器不能震動"} />
+          </View>
+        </FormBlock>
+        {SETTING_LINKS.map((g) => {
+          const items = g.items.filter((x) => (!x.member || viewer) && (!x.helper || viewer?.helper || hasRole(viewer, "reviewer")));
+          return items.length ? (
+            <FormBlock key={g.title} title={g.title}>
+              <View>
+                {items.map((x, i) => (
+                  <ListRow key={x.href} title={x.title} subtitle={x.sub} icon={x.icon} href={x.href} line={i < items.length - 1} />
+                ))}
+              </View>
+            </FormBlock>
+          ) : null;
+        })}
+        {viewer ? <Button label="登出這台裝置" icon="log-out-outline" variant="secondary" fullWidth loading={out} onPress={() => void leave()} /> : null}
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(18) }}>
+          {[
+            ["隱私權政策", "/privacy"],
+            ["客服與說明", "/support"],
+          ].map(([label, href]) => (
+            <Press key={href} href={href} style={{ paddingVertical: sp(10) }}>
+              <Text variant="callout" tone="muted">
+                {label}
+              </Text>
+            </Press>
+          ))}
+        </View>
+        {viewer?.code && !isAutoCode(viewer.code) ? (
+          <Text variant="caption" tone="muted" center selectable>
+            會員編號 {viewer.code}
+          </Text>
+        ) : null}
+      </AutoFold>
     </Screen>
   );
 }

@@ -5,7 +5,9 @@ import { go } from "@kit/layers";
 import { Button, ErrorView, Field, flashFail, FormBlock, lazyPart, ListRow, SegmentTabs, Select, SkeletonRows, SpecialRules, SwitchRow, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { seriesSpecials } from "@shared/special.ts";
 import type { SeriesDoc, SeriesEdit } from "@shared/studio-api.ts";
+import { outerOf } from "@shared/where.ts";
 import { ArtField } from "../../studio/art.tsx";
+import { hostOptions } from "../../studio/hosts.ts";
 import { useOptions } from "../../studio/parts.tsx";
 import { coursePic } from "../../studio/pics.ts";
 import { SlugBox, useSlugWhy } from "../../studio/slug-box.tsx";
@@ -80,10 +82,11 @@ function Look({ id, v, set, data }: Part & { id: string }) {
           label="整個系列都由誰主辦"
           value={v.host?.unit ?? null}
           placeholder={v.host?.name || "不固定，每一張卡自己填"}
-          options={units.map((u) => ({ key: u.id, label: u.name }))}
+          options={hostOptions(units)}
+          folds
           onChange={(unit) => set({ host: { unit, name: units.find((u) => u.id === unit)?.name ?? "" } })}
           onClear={() => set({ host: null })}
-          hint="選了以後，裡面打勾「繼承」的卡（新的、舊的）都改成這個單位主辦。"
+          hint={v.host && outerOf(v.host.name) === v.host.name ? `整個系列都是「${v.host.name}」；每張卡在「進階」自己選是哪一個中心。` : "選了以後，裡面打勾「繼承」的卡（新的、舊的）都改成這個單位主辦。"}
         />
         <SwitchRow label={`由${HQ}指導`} sub="打開以後，裡面打勾「繼承」的卡都加上；報名由總部審核" value={!!v.guidance} onChange={(on) => set({ guidance: on ? HQ : "" })} />
       </FormBlock>

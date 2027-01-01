@@ -8,6 +8,7 @@ import { lessonPath } from "../social/talk.ts";
 import { shelf, slotOf, wordOf } from "./bank.ts";
 import { bagFor, sampleOf } from "./qs.ts";
 import type { Mark } from "./read.ts";
+import { tapsLeft } from "./taps.ts";
 import { type Target, targetOf } from "./target.ts";
 
 export type Row = {
@@ -92,6 +93,8 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
     c.settings("ai"),
     c.settings("ask"),
   ]);
+  // 獎銜還不能問的，送了也用不到：不數給他看。
+  const taps = !after && left!.max !== 0 ? await tapsLeft(c) : 0;
   const all = bag.list.map((x) => x.q);
   const starts = sampleOf(bag, SHOW);
   const no = !rules.on ? rules.offWhy : !c.viewer && !left!.max && !on.barred ? "登入以後就可以問" : whyNot(on, left!, rest, withHour(rules.says.done, rules.hour));
@@ -103,7 +106,7 @@ export async function askBoard(c: Ctx, t?: Target): Promise<AskBoard> {
   // 上台者看大家的：只有用到草稿、封存、私密連結的那幾題不列。
   const shown = list.slice(0, PAGE).filter((r) => r.member_id === key || parse<string[]>(r.uses_json, []).every((id) => !!on.cite(id)));
   return {
-    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, shake: { hard: rules.shakeHard, sec: rules.shakeSec }, volume: { song: rules.songVol, sfx: rules.sfxVol }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, ...(on.kind === "person" && !after ? { bag } : {}),
+    open: !why, why, soft, free, tools: { addon: rules.addon, course: rules.course, listen: rules.listen, keep: rules.keep, vote: rules.vote }, shake: { hard: rules.shakeHard, sec: rules.shakeSec }, volume: { song: rules.songVol, sfx: rules.sfxVol }, eggs: rules.eggs, taps: { per: rules.tapPer, gap: rules.tapGap, boom: rules.tapBoom, give: rules.tapGive, rest: taps }, face: on.face, reads: on.lessons.length, more: on.more, left: left!, notice: ai.askNotice, starts, ...(on.kind === "person" && !after ? { bag } : {}),
     own: on.own, off: on.off, ...(on.sees ? { sees: true as const } : {}), ...(on.barred ? { barred: on.barred } : {}), items: await rowsOf(c, on, shown, after ? undefined : left!), next: list.length > PAGE ? list[PAGE - 1]!.at : null,
   };
 }

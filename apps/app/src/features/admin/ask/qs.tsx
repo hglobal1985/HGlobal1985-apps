@@ -8,7 +8,7 @@ import { usePrefs } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { Avatar, Button, Card, EmptyState, ErrorView, Field, ListRow, Pill, Section, SkeletonRows, Slider, Stepper, SwitchRow, Text } from "@kit/ui";
 import { moneyText } from "@shared/ai-models.ts";
-import { ASK_LEAST, ASK_RULES, SHAKE_SAY, SHAKE_SEC, VOLUME } from "@shared/ask-rules.ts";
+import { ASK_LEAST, ASK_RULES, type AskRules, GACHA_RANGE, SHAKE_SAY, SHAKE_SEC, VOLUME } from "@shared/ask-rules.ts";
 import type { AskQHome } from "@shared/asks.ts";
 import { norm } from "@shared/text.ts";
 import { useLate } from "../../chat/late.ts";
@@ -53,6 +53,7 @@ function All() {
             </Card>
             <Least key={v.least} least={v.least} on={v.makes} change={change} done={reload} />
             <Shake key={`${v.shakeHard}-${v.shakeSec}`} hard={v.shakeHard} sec={v.shakeSec} change={change} />
+            <Eggs key={GACHA_KEYS.map((k) => v[k]).join("-")} v={v} change={change} />
             <Loud key={`${v.songVol}-${v.sfxVol}`} song={v.songVol} sfx={v.sfxVol} change={change} />
             <Field kind="search" placeholder="找講師、題目" value={q} onChange={setQ} />
             {data.found?.length ? (
@@ -93,6 +94,38 @@ function Shake({ hard, sec, change }: { hard: number; sec: number; change: Chang
       <Stepper label="搖一搖要多用力" hint="太容易抽到就調高，搖很久都沒反應就調低" value={now.hard} min={1} max={SHAKE_SAY.length} say={(n) => SHAKE_SAY[n - 1]!} onChange={(x) => setNow({ ...now, hard: x })} />
       <Stepper label="要連續搖幾秒才抽" hint="中間停下來會重新算，不小心碰到不會抽" value={now.sec} min={SHAKE_SEC[0]} max={SHAKE_SEC[1]} step={0.5} unit=" 秒" onChange={(x) => setNow({ ...now, sec: x })} />
       {other ? <Button size="small" label="儲存" onPress={() => void change({ shakeHard: now.hard, shakeSec: now.sec })} /> : null}
+    </Card>
+  );
+}
+const GACHA_KEYS = ["eggs", "tapBoom", "tapGap", "tapGift", "tapPer", "tapGive", "tapDay"] as const;
+type Eggy = Pick<AskRules, (typeof GACHA_KEYS)[number]>;
+/** 放幾顆蛋、連點怎麼算、送幾次問 AI（杜杜龍 2027-01-01）：改好按儲存才生效。 */
+function Eggs({ v, change }: { v: AskRules; change: Change }) {
+  const { sp } = useTheme();
+  const was = Object.fromEntries(GACHA_KEYS.map((k) => [k, v[k]])) as Eggy;
+  const [now, setNow] = useState(was);
+  const put = (x: Partial<Eggy>) => setNow({ ...now, ...x });
+  const row = (key: keyof typeof GACHA_RANGE, label: string, unit: string, hint?: string, step = 1) => <Stepper label={label} hint={hint} value={now[key]} min={GACHA_RANGE[key][0]} max={GACHA_RANGE[key][1]} step={step} unit={unit} onChange={(n) => put({ [key]: n })} />;
+  const other = GACHA_KEYS.some((k) => now[k] !== was[k]);
+  return (
+    <Card gap={10}>
+      {row("eggs", "畫面上放幾顆扭蛋", "顆", "越多顆，每一顆會小一點")}
+      {row("tapBoom", "連點幾下放一次煙火", "下")}
+      {row("tapGap", "隔幾秒以內算連續點", "秒", "點得慢的人容易斷掉，就調高一點", 0.1)}
+      <SwitchRow label="連點送問 AI 次數" sub={now.tapGift ? `連點 ${now.tapPer} 下送 ${now.tapGive} 次，${now.tapPer * 2} 下一共送 ${now.tapGive * 2} 次，這樣一直加；一個人一天最多送 ${now.tapDay} 次` : "關著：連點只有好玩的效果，不送次數"} value={now.tapGift} onChange={(tapGift) => put({ tapGift })} />
+      {now.tapGift ? (
+        <>
+          {row("tapPer", "連點幾下送一次", "下")}
+          {row("tapGive", "一次送幾次", "次")}
+          {row("tapDay", "一個人一天最多送", "次", "送的次數當天用完才會用到，沒用完的會留著")}
+        </>
+      ) : null}
+      {other ? (
+        <View style={{ flexDirection: "row", gap: sp(8) }}>
+          <Button size="small" variant="secondary" label="不改了" onPress={() => setNow(was)} />
+          <Button size="small" label="儲存" onPress={() => void change(now)} />
+        </View>
+      ) : null}
     </Card>
   );
 }

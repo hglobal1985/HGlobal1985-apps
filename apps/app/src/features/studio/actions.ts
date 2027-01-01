@@ -21,6 +21,13 @@ export function removeLessons(desk: Desk, ids: readonly string[]): void {
   if (open?.on === "lesson" && ids.includes(open.id)) desk.open.set(null);
   act(desk, ids.length > 1 ? `拿掉了 ${ids.length} 筆` : `拿掉了${nameOf(desk.doc, ids[0]!)}`, (d) => dropLessons(d, ids));
 }
+/** 影片放到「附件」、或放回列表（杜杜龍 2027-01-01）；沒有影片的本來就在附件，不用動。回有幾支。 */
+export function toFiles(desk: Desk, ids: readonly string[], asFile: boolean): void {
+  const list = ids.filter((id) => desk.doc.lessons[id]?.media && desk.doc.lessons[id].asFile !== asFile);
+  if (!list.length) return flashText(asFile ? "選的都已經在「附件」了" : "選的都已經在列表了", "plain");
+  const many = list.length > 1 ? `${list.length} 支影片` : nameOf(desk.doc, list[0]!);
+  act(desk, asFile ? `${many}只放在「附件」` : `${many}放回列表`, (d) => ({ ...d, lessons: { ...d.lessons, ...Object.fromEntries(list.map((id) => [id, { ...d.lessons[id]!, asFile }])) } }));
+}
 export function duplicate(desk: Desk, id: string): void {
   const made = copyLesson(desk.doc, id);
   if (made) act(desk, `複製了${nameOf(desk.doc, id)}`, () => made.doc);

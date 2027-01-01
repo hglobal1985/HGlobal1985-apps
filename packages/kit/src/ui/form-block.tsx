@@ -1,7 +1,8 @@
-/** 設定頁、編輯頁的一塊：白卡片＋標題＋說明＋欄位。collapsible＝可以收合（預設收起來）。 */
+/** 設定頁、編輯頁的一塊：白卡片＋標題＋說明＋欄位。collapsible＝可以收合（預設收起來）；在 AutoFold 裡面，整頁太長時自己會變成可以收合的。 */
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
+import { useAutoFold } from "./auto-fold.tsx";
 import { Card } from "./card.tsx";
 import { Fold } from "./fold.tsx";
 import type { IconName } from "./icon";
@@ -9,10 +10,11 @@ import { Text } from "./text.tsx";
 
 export function FormBlock({ title, hint, icon, children, collapsible, defaultOpen, right }: { title?: string; hint?: string; icon?: IconName; children: ReactNode; collapsible?: boolean; defaultOpen?: boolean; right?: ReactNode }) {
   const { sp } = useTheme();
-  if (collapsible && title)
+  const auto = useAutoFold(!!title && !collapsible);
+  if ((collapsible || auto) && title)
     return (
       <Card gap={0}>
-        <Fold title={title} sub={hint} icon={icon} defaultOpen={defaultOpen} right={right}>
+        <Fold title={title} sub={hint} icon={icon} defaultOpen={defaultOpen} right={right} keep={auto}>
           {children}
         </Fold>
       </Card>

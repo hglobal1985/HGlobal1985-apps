@@ -3,6 +3,7 @@ import type { SeriesRules } from "./inherit.ts";
 import type { CourseHead, KindState } from "./gate.ts";
 import type { WatchKind } from "./member.ts";
 import type { Pic } from "./content.ts";
+import type { HostUnit } from "./where.ts";
 import type { CourseFields, FileDoc, HostDoc, MediaInfo, PersonDoc, RectDoc, StudioCourse, StudioDoc } from "./studio.ts";
 
 /** 發布、恢復、搬移之後回最新的這張卡；undo＝畫面下方五秒內的「復原」。 */
@@ -32,7 +33,8 @@ export type StudioOptions = {
   /** 用過的分類、地點，常用的在前。 */
   cats: string[];
   locations: string[];
-  units: { id: string; name: string }[];
+  /** 主辦單位可以選的：一個系統一組。 */
+  units: HostUnit[];
   ranks: { code: string; name: string; level: number }[];
   /** 檔案預設給誰下載：「白金以上」（後台「開關和數字」）。 */
   download: string;
@@ -65,6 +67,7 @@ export type SeriesDoc = {
   host: HostDoc | null;
   edm: string | null;
   cover: string | null;
+  posters: string[];
   rect: RectDoc | null;
   viewY: number;
   slug: string;

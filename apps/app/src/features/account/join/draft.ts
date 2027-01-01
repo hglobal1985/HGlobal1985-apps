@@ -46,6 +46,6 @@ export const lacking = (form: FormView, d: Draft, waiting: readonly string[] = [
 /** 送給會員中心的：這種身分問到的，加上邀請帶來的那幾樣；沒有值的不送（送空的＝清掉）。 */
 export function payload(form: FormView, d: Draft): { identity: Identity; fields: Values } {
   const keys = ["legal_name", ...askedFields(form, d.identity).map((f) => f.key), "app_referral", "app_referral_detail", ...(d.identity === "business" ? ["after_meeting_group"] : [])];
-  const away = awayFrom(form, d.values);
+  const away = awayFrom(form, d.values) && !(form.branches ?? []).some((u) => u.id === asPerson(d.values.education_center)?.id && u.system === asPerson(d.values.education_system)?.id);
   return { identity: d.identity!, fields: Object.fromEntries(keys.filter((k) => hasValue(d.values[k]) && !(away && k === "education_center")).map((k) => [k, d.values[k]!])) };
 }

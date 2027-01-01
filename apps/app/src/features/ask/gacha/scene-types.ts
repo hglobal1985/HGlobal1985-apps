@@ -20,7 +20,9 @@ export type SceneProps = {
   floor: number;
   /** 不要動來動去（系統設定的「減少動態」）。 */
   calm: boolean;
+  /** 連點怎麼算：隔幾毫秒以內算連續、每幾下放煙火、「×幾」下面多寫什麼（沒有就空白）。 */
+  taps: { chain: number; boom: number; tip: (n: number) => string };
   onBeat: (beat: Beat, power?: number) => void;
 };
-/** tap 手指碰到畫面的那一刻（power＝連續點到蛋第幾下，0＝沒點到）；knock 放開，蛋彈出去；hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
+/** tap 手指碰到畫面的那一刻（power＝連續點到蛋第幾下，一直數下去；0＝沒點到）；knock 放開，蛋彈出去；hit 撞到了；mix 開始搖；lift 彈出一顆；tick 晃一下（power＝第幾下）；open 打開了；done 紙條可以看了。 */
 export type Beat = "tap" | "knock" | "hit" | "mix" | "lift" | "tick" | "open" | "done";

@@ -6,6 +6,7 @@ import { realDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, st, write } from "../../kernel/db.ts";
 import { bump } from "../../kernel/versions.ts";
+import { ALL_ART } from "./art.ts";
 
 export type ImageKind = "poster" | "photo";
 /** 有新的圖要讀：放在存照片的同一個 batch。讀過的、排過隊的不會再排一次。 */
@@ -51,4 +52,4 @@ export const copyRead = (b: Base, from: string, to: string): Stmt =>
   );
 /** 每天：圖已經真的刪掉的，字也不用留。 */
 export const dropOldTexts = (b: Base): Promise<number[]> =>
-  write(b.db, [st(b.db, "DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM locker_files f WHERE f.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.key = image_texts.image)", b.now.slice(0, 8))]);
+  write(b.db, [st(b.db, `DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND image NOT IN (${ALL_ART}) AND NOT EXISTS (SELECT 1 FROM locker_files f WHERE f.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.key = image_texts.image)`, b.now.slice(0, 8))]);

@@ -10,5 +10,6 @@ export const tables: Tables = {
   ask_votes: { what: "AI 的回答有沒有幫助", members: { member_id: drop("delete") }, backup: true },
   ask_keeps: { what: "我收藏的 AI 回答", members: { member_id: move("delete") }, backup: true },
   ask_pins: { what: "「問 AI」名單裡我釘選的人", members: { member_id: move("delete") }, backup: true },
+  ask_taps: { what: "扭蛋連點送次數：這一輪點到哪裡、今天送了幾次", members: { member_id: drop("delete") }, backup: { skip: "只看今天的計數；送出去的次數在 ai_gifts" } },
   lesson_cards: { what: "每一段影片的重點卡和小測驗", members: { by_id: stay(), edit_id: stay() }, backup: true },
 };

@@ -7,7 +7,7 @@
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import type { CoursePage, PageLesson } from "@shared/watch/course.ts";
-import { aiOff, blockNote, fileBlocks, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, playBlocks, type Shown } from "@shared/watch/steps.ts";
+import { aiOff, blockNote, fileBlocks, inFiles, MANY_LESSONS, NO_PICK, openAtFirst, type Picking, pickRows, playBlocks, type Shown } from "@shared/watch/steps.ts";
 import { useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useTheme } from "@kit/theme";
@@ -34,7 +34,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
   const [open, setOpen] = useState(first.open);
   const [find, setFind] = useStay<Picking>("find", NO_PICK);
   const many = page.lessons.length >= MANY_LESSONS && !simple;
-  const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
+  const files = page.lessons.some(inFiles);
   const pick = (k: Look) => {
     setLook(k);
     if (k === "list" || k === "grid") kv.set(KEY, k);
@@ -55,7 +55,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
   // 換到沒有 AI 的那一筆時，回到列表；整門課只有檔案的，直接看附件。
   const look = tabs.some((x) => x.key === picked && !x.off) ? picked : none ? "files" : "list";
   const show = look === "files" ? fileBlocks(blocks) : look === "ai" ? blocks : plays;
-  const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
+  const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} {...rows} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
   const listing = look !== "ai";
   const found = many && listing ? pickRows(show, find) : null;
   const bar = tabs.length > 1 ? <SegmentTabs<Look> options={tabs} perRow={simple ? undefined : tabs.length} value={look} onChange={pick} /> : null;

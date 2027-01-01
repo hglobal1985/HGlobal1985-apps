@@ -34,7 +34,7 @@ const courseFields = (r: Raw, hosts: Raw[], brands: string[]): CourseFields => (
   starts: orNull(r.starts_on), ends: orNull(r.ends_on), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), inDepot: yes(r.in_depot), ownFiles: yes(r.own_files), look: isDownloadWho(r.look_who) ? r.look_who : "", download: isDownloadWho(r.download_who) ? r.download_who : "", downloadEnrolled: yes(r.download_enrolled), chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint),
   // 自動取的網址（純數字）不算「自己取的」，畫面上顯示成自動。
   url: /^\d+(-\d+)?$/.test(S(r.mat_url)) ? "" : S(r.mat_url),
-  edm: orNull(r.edm_key), cover: orNull(r.cover_key), rect: parse(r.cover_rect_json, null), viewY: N(r.edm_view_y),
+  edm: orNull(r.edm_key), cover: orNull(r.cover_key), posters: parse<string[]>(r.posters_json, []), rect: parse(r.cover_rect_json, null), viewY: N(r.edm_view_y),
 });
 export const mediaInfo = (r: Raw): MediaInfo => ({ id: S(r.id), type: S(r.type) as "youtube", ref: S(r.ref), seconds: N(r.seconds), ratio: num(r.ratio), title: S(r.title), poster: orNull(r.poster), hls: orNull(r.hls), dead: r.dead_at ? S(r.dead_why) || "這支影片打不開了" : null });
 const group = (list: Raw[], key: string): ((id: string) => Raw[]) => {
@@ -79,7 +79,7 @@ export async function loadCourse(b: Base, id: string): Promise<Loaded | null> {
     pos.set(lid, N(r.pos));
     (yes(r.is_full) ? full : (inside.get(S(r.block_id)) ?? inside.get("")!)).push(lid);
     docLessons[lid] = {
-      id: lid, title: S(r.title), media: orNull(r.media_id), start: num(r.start_sec), end: num(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic), isSummary: yes(r.is_summary),
+      id: lid, title: S(r.title), media: orNull(r.media_id), start: num(r.start_sec), end: num(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on), fullMark: yes(r.full_mark), asFile: yes(r.as_file), isLead: yes(r.is_lead), isTopic: yes(r.is_topic), isSummary: yes(r.is_summary),
       short: yes(r.short_manual) ? yes(r.is_short) : null, openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), thumbSec: num(r.thumb_sec),
       people: peopleOf(lid).map((p): PersonDoc => ({ id: S(p.person_id), name: S(p.name), role: S(p.role) as "speaker", rank: S(p.rank), title: S(p.title), face: yes(p.face) })),
       files: filesOf(lid).map((a): FileDoc => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as "file", type: S(a.type), key: orNull(a.file_key), hash: orNull(a.hash), url: orNull(a.url), size: N(a.size), mime: S(a.content_type), ...(a.look_who && isDownloadWho(a.look_who) ? { look: a.look_who } : {}), ...(a.save_who && isDownloadWho(a.save_who) ? { save: a.save_who } : {}) })),

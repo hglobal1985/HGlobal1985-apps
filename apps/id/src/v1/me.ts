@@ -13,7 +13,7 @@ import { NO_NAME } from "../members/create.ts";
 import { isPool, suggestTerms, termNorm } from "../members/terms.ts";
 import type { NumberEntry } from "../members/number.ts";
 import { mustPerson, type Person } from "../members/person.ts";
-import { type Book, hglobalOf, pickName, placeBook } from "../members/place.ts";
+import { isOurs, type Book, hglobalOf, pickName, placeBook } from "../members/place.ts";
 import { rankEnglish, shortRank } from "../members/rank-names.ts";
 import { missingFor } from "../members/save.ts";
 import { erase } from "../members/leave.ts";
@@ -97,7 +97,8 @@ export async function suggestions(x: Mine) {
   const [pool, q] = [x.q.get("pool") ?? "", termNorm(x.q.get("q") ?? "").slice(0, 50)];
   const kind = pool === "education_center" ? "center" : pool === "education_system" ? "system" : null;
   if (!kind) return isPool(pool) ? { pool, suggestions: q ? await suggestTerms(x.c, pool, q, 8) : [] } : fail(422, "invalid_field", "沒有這個詞庫", { field_key: "pool", reason: "unknown_pool" });
-  const names = [...(await placeBook(x.c)).units.values()].filter((u) => u.kind === kind && u.active && !u.merged_into).map((u) => u.name);
+  const b = await placeBook(x.c);
+  const names = [...b.units.values()].filter((u) => u.kind === kind && u.active && !u.merged_into && (kind === "system" || b.units.get(u.parent ?? "")?.kind !== "system" || isOurs(b, { id: u.parent, text: null }))).map((u) => u.name);
   return { pool, suggestions: q ? names.filter((n) => termNorm(n).includes(q)).slice(0, 8) : names.slice(0, 100) };
 }
 

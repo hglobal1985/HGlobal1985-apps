@@ -36,7 +36,7 @@ export default function FilterSheet({ now, onChange, onClose }: { now: Filter; o
           {pick("brand", "品牌", opt.brands.map((b) => ({ key: b.id, label: b.name })))}
           {pick("series", "系列", [{ key: "none", label: "還沒歸到系列（中心辦的不算）" }, ...seriesInOrder(opt.series, null, twDay()).map(({ s, group }) => ({ key: s.id, label: s.title || s.name, count: s.count, group }))])}
           {pick("place", "哪裡辦的", PLACES)}
-          {pick("unit", "哪一個中心", opt.units.filter((u) => u.id !== HQ_UNIT && u.name !== AMWAY).map((u) => ({ key: u.id, label: centerTitle(u.name) })))}
+          {pick("unit", "哪一個中心", opt.units.filter((u) => u.id !== HQ_UNIT && u.name !== AMWAY && u.name !== "寰宇").map((u) => ({ key: u.id, label: centerTitle(u.name) })))}
         </View>
       ) : (
         <LoadingRow />

@@ -10,6 +10,7 @@ import type { DeleteImpact } from "@shared/studio-api.ts";
 import { LIMITS } from "@shared/studio.ts";
 import { useDesk, useDoc } from "./desk.ts";
 import { CourseSyncs } from "./imports/course-syncs.tsx";
+import { hostOptions, hostSay } from "./hosts.ts";
 import { Many } from "./many.tsx";
 import { Group, Hint, useOptions, useField } from "./parts.tsx";
 import { OwnFiles } from "./own-files.tsx";
@@ -28,14 +29,22 @@ export function CourseMore() {
   const live = x.status === "archived";
   return (
     <>
-      <Many title="主辦單位" why={why} hint={hosts.error} picked={x.hosts.map((h) => ({ key: h.unit ?? h.name, label: h.name }))} options={units.map((u) => ({ key: u.id, label: u.name }))} onChange={(l) => desk.field("hosts", l.map((o) => x.hosts.find((h) => (h.unit ?? h.name) === o.key) ?? { unit: o.key, name: o.label }))} />
-      {can.all || x.guidance ? <SwitchRow label={`由${x.guidance || HQ}指導`} sub="報名由總部審核；網址不放在中心底下" value={!!x.guidance} onChange={(on) => desk.field("guidance", on ? HQ : "")} why={guidance.why ?? (can.all ? undefined : "只有總部可以改")} /> : null}
-      <UrlFields owner={can.owner} why={url.why} error={url.error} />
-      <SwitchRow label={`也放進${DEPOT_NAME}`} sub={`同一批檔案多一個入口：會員在「找課 › ${DEPOT_NAME}」也會看到「${x.title.trim() || "這張卡的名稱"}」這個資料夾，不用先知道是哪一張卡。檔案只有一份，不多佔空間；誰打得開跟著這張卡`} value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
-      <OwnFiles />
-      <Field label="系列清單上要去掉的字" value={x.sheetStrip} onChange={(v) => desk.field("sheetStrip", v)} max={LIMITS.strip} placeholder="例如：寰宇、直播回放" hint="好幾個用「、」分開；只影響系列頁那張清單怎麼寫" disabled={!!status.why && !can.course} />
-      {can.owner && x.series ? <SwitchRow label="在系列頁藏起來" sub="有網址的人還是看得到" value={x.seriesHidden} onChange={(v) => desk.field("seriesHidden", v)} /> : null}
-      <Group title="上架狀態" hint={status.error}>
+      <Group title="主辦和指導單位" say={x.hosts.map((h) => hostSay(units, h)).join("、") || "還沒選"} bad={!!hosts.error}>
+        <Many title="主辦單位" why={why} hint={hosts.error} picked={x.hosts.map((h) => ({ key: h.unit ?? h.name, label: hostSay(units, h) }))} options={hostOptions(units)} onChange={(l) => desk.field("hosts", l.map((o) => x.hosts.find((h) => (h.unit ?? h.name) === o.key) ?? { unit: o.key, name: units.find((u) => u.id === o.key)?.name ?? o.label }))} />
+        {can.all || x.guidance ? <SwitchRow label={`由${x.guidance || HQ}指導`} sub="報名由總部審核；網址不放在中心底下" value={!!x.guidance} onChange={(on) => desk.field("guidance", on ? HQ : "")} why={guidance.why ?? (can.all ? undefined : "只有總部可以改")} /> : null}
+      </Group>
+      <Group title="網址" say={x.url || "自動"} bad={!!url.error}>
+        <UrlFields owner={can.owner} why={url.why} error={url.error} />
+      </Group>
+      <Group title="檔案放哪裡" say={x.inDepot ? `也放進${DEPOT_NAME}` : undefined}>
+        <SwitchRow label={`也放進${DEPOT_NAME}`} sub={`同一批檔案多一個入口：會員在「找課 › ${DEPOT_NAME}」也會看到「${x.title.trim() || "這張卡的名稱"}」這個資料夾，不用先知道是哪一張卡。檔案只有一份，不多佔空間；誰打得開跟著這張卡`} value={x.inDepot} onChange={(v) => desk.field("inDepot", v)} why={desk.whyCourse("inDepot")} />
+        <OwnFiles />
+      </Group>
+      <Group title="在系列裡怎麼列" say={x.seriesHidden ? "在系列頁藏起來" : x.sheetStrip || undefined}>
+        <Field label="系列清單上要去掉的字" value={x.sheetStrip} onChange={(v) => desk.field("sheetStrip", v)} max={LIMITS.strip} placeholder="例如：寰宇、直播回放" hint="好幾個用「、」分開；只影響系列頁那張清單怎麼寫" disabled={!!status.why && !can.course} />
+        {can.owner && x.series ? <SwitchRow label="在系列頁藏起來" sub="有網址的人還是看得到" value={x.seriesHidden} onChange={(v) => desk.field("seriesHidden", v)} /> : null}
+      </Group>
+      <Group title="上架狀態" hint={status.error} say={live ? "已經封存" : x.status === "draft" ? "下架" : "上架"} bad={!!status.error}>
         {live ? (
           <Hint>已經封存：網站上看不到，名單和紀錄都還在。</Hint>
         ) : (
@@ -48,11 +57,13 @@ export function CourseMore() {
         )}
       </Group>
       {desk.fresh ? null : (
-        <View>
-          <CourseSyncs />
-          <SheetRow icon="ph-copy-bold" title="複製成新的一張" subtitle="開下一梯：設定照舊，日期和教材是空的" why={can.course ? undefined : "你沒有新增課程的權限"} onPress={() => go(`/studio/new?copy=${desk.id}`)} />
-          <SheetRow icon="ph-trash-bold" title="刪除這張卡" danger why={can.remove ? undefined : "你沒有刪除這張卡的權限"} onPress={() => setDrop(true)} />
-        </View>
+        <Group title="匯入、複製、刪除">
+          <View>
+            <CourseSyncs />
+            <SheetRow icon="ph-copy-bold" title="複製成新的一張" subtitle="開下一梯：設定照舊，日期和教材是空的" why={can.course ? undefined : "你沒有新增課程的權限"} onPress={() => go(`/studio/new?copy=${desk.id}`)} />
+            <SheetRow icon="ph-trash-bold" title="刪除這張卡" danger why={can.remove ? undefined : "你沒有刪除這張卡的權限"} onPress={() => setDrop(true)} />
+          </View>
+        </Group>
       )}
       {drop ? <DropSheet id={desk.id} title={x.title} onClose={() => setDrop(false)} /> : null}
     </>

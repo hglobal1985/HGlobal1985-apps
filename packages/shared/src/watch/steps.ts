@@ -54,17 +54,19 @@ export function blocksOf(page: CoursePage): Shown[] {
   const full = page.full.flatMap((id) => by.get(id) ?? []);
   return full.length ? [...list, { id: "full", no: null, title: FULL_BLOCK, seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
 }
-/** 只有檔案、不能直接播的那幾筆（PDF、簡報、連結…）：列在「附件」，不列在「列表」「縮圖」。 */
-export const onlyFiles = (l: PageLesson): boolean => !l.media && l.files.length > 0 && !l.files.some((f) => f.type === "video" || f.type === "audio");
+/** 列在「附件」，不列在「列表」「縮圖」的：只有檔案、不能直接播的（PDF、簡報、連結…），和編輯的人指定放在附件的影片。 */
+export const onlyFiles = (l: PageLesson): boolean => !!l.asFile || (!l.media && l.files.length > 0 && !l.files.some((f) => f.type === "video" || f.type === "audio"));
 /** 「列表」「縮圖」要列的：只放影片和聲音，附檔一律不列（杜杜龍 2026-12-31）；整塊都是檔案的那一塊也不出現。 */
 export const playBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => (b.rows.some(onlyFiles) ? { ...b, rows: b.rows.filter((l) => !onlyFiles(l)) } : b)).filter((b, i) => b.rows.length > 0 || !blocks[i]!.rows.length);
-/** 「附件」要列的：有檔案的那幾筆。 */
-export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter((l) => l.files.length) })).filter((b) => b.rows.length);
+/** 「附件」裡有沒有這一筆：有檔案的，和放在附件的影片。 */
+export const inFiles = (l: PageLesson): boolean => l.files.length > 0 || !!l.asFile;
+/** 「附件」要列的那幾塊。 */
+export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter(inFiles) })).filter((b) => b.rows.length);
 /** 這一列可以直接播：大頭照中間疊播放鈕。 */
 export const canPlay = (l: PageLesson): boolean => ["play", "sound"].includes(kindOf(l)) && l.gate.open;
 /** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
 export function blockNote(b: Shown): string {
-  const media = b.rows.filter((l) => l.media);
+  const media = b.rows.filter((l) => l.media && !l.asFile);
   return [`${b.rows.length} ${media.length ? "堂" : "份"}`, longText(b.seconds)].filter(Boolean).join("・");
 }
 /**
@@ -96,7 +98,7 @@ export type SortKey = keyof typeof SORTS;
 /** 只看哪一種（以前課程頁上的那排眼睛）。 */
 export const ONLY = { lead: "主講", topic: "主題", summary: "總結", short: "短片", file: "有檔案的" } as const;
 export type OnlyKey = keyof typeof ONLY;
-const isOnly = (l: PageLesson, k: OnlyKey): boolean => (k === "file" ? l.files.length > 0 : l.marks[k]);
+const isOnly = (l: PageLesson, k: OnlyKey): boolean => (k === "file" ? inFiles(l) : l.marks[k]);
 /** 這門課真的有的那幾種；全部都是同一種的不用挑。 */
 export const onlyIn = (list: readonly PageLesson[]): OnlyKey[] => (Object.keys(ONLY) as OnlyKey[]).filter((k) => list.some((l) => isOnly(l, k)) && !list.every((l) => isOnly(l, k)));
 export type Picking = { q: string; sort: SortKey; who: string; only: OnlyKey | "" };

@@ -15,10 +15,8 @@ export function drawOne(list: readonly Item[], seen: ReadonlySet<string>, last: 
   const from = pool.length ? pool : list;
   return from[Math.min(from.length - 1, Math.floor(roll * from.length))] ?? null;
 }
-/** 畫面上永遠放幾顆：不管題庫有幾題（杜杜龍 2027-01-01）；一題都沒有才是空的。 */
-export const EGGS = 12;
-/** 每一顆什麼顏色：全部隨機，和是哪一堂課沒有關係（杜杜龍 2026-12-31）。 */
-export const ballsOf = (left: number, colors: number, roll: () => number): number[] => Array.from({ length: left ? EGGS : 0 }, () => Math.floor(roll() * colors));
+/** 畫面上的每一顆什麼顏色：全部隨機，和是哪一堂課沒有關係（杜杜龍 2026-12-31）。放幾顆由後台設（eggs），不管題庫有幾題；一題都沒有才是空的。 */
+export const ballsOf = (left: number, colors: number, roll: () => number, eggs: number): number[] => Array.from({ length: left ? eggs : 0 }, () => Math.floor(roll() * colors));
 /** 清單：全部題目一路排下來，照字找。 */
 export function findIn(list: readonly Item[], word: string): readonly Item[] {
   const plain = (x: string): string => x.replace(/\s+/g, "").toLowerCase();

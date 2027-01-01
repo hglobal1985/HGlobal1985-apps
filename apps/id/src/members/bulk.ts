@@ -158,7 +158,7 @@ export async function bulkPlan(c: Mine, raw: Record<string, unknown>): Promise<B
     return [
       ...(sharedRank(o) && !chosen.has(mate!.id) ? [{ why: "配偶共用獎銜，會一起變", x: mate! }] : []),
       ...(hit("education_system") ? [{ why: "系統會跟著中心一起換", x: me }] : []),
-      ...(hit("education_center") ? [{ why: `不是寰宇的系統，中心會變成「${NONE}」`, x: me }] : []),
+      ...(hit("education_center") ? [{ why: me.unit ? "不是寰宇的系統，換成他自己那個系統的中心" : `不是寰宇的系統，中心會變成「${NONE}」`, x: me }] : []),
       ...(hit("after_meeting_group") ? [{ why: `還沒填過${label("after_meeting_group")}，會先跟著上手白金`, x: me }] : []),
       ...typed.flatMap((kind) => (o.x.uplines[kind]?.state === "text" && !o.x.uplines[kind]!.target_id ? [{ why: `名冊上還沒有「${o.x.uplines[kind]!.text}」，先照字記著，他註冊以後會自動接上`, x: me }] : [])),
       ...(Object.keys(o.x.waiting).length < o.waits ? [{ why: "正在等審核的會一起收掉，不用再審", x: me }] : []),

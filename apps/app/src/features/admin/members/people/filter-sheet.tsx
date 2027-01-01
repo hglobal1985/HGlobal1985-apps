@@ -13,7 +13,7 @@ export function FilterSheet({ f, form, onChange, onClose }: { f: Filters; form: 
   return (
     <BottomSheet title="篩選會員" onClose={onClose} tall right={<Button size="small" variant="ghost" label="全部清掉" onPress={() => onChange({ ...NONE, text: f.text, kind: f.kind })} />}>
       <View style={{ gap: sp(18) }}>
-        <Select label="中心" value={f.unit || null} options={(form?.centers ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(unit) => set({ unit })} onClear={() => set({ unit: "" })} placeholder="全部中心" />
+        <Select label="中心" value={f.unit || null} options={[...(form?.centers ?? []).map((x) => ({ key: x.id, label: x.name, group: "寰宇" })), ...(form?.branches ?? []).map((x) => ({ key: x.id, label: x.name, group: form!.systems.find((s) => s.id === x.system)?.name }))]} onChange={(unit) => set({ unit })} onClear={() => set({ unit: "" })} placeholder="全部中心" />
         <Select label="系統" value={f.system || null} options={(form?.systems ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(system) => set({ system })} onClear={() => set({ system: "" })} placeholder="全部系統" />
         <Select label="獎銜在這個以上" value={f.min || null} options={(form?.ranks ?? []).filter((r) => r.level > 0).map((r) => ({ key: r.code, label: r.name }))} onChange={(min) => set({ min })} onClear={() => set({ min: "" })} placeholder="全部獎銜" />
         <Chips<RoleCode> label="職務" options={ROLE_OPTIONS} value={(f.role || null) as RoleCode} onChange={(r) => set({ role: again(f.role, r) as RoleCode | "" })} />

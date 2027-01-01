@@ -1,7 +1,7 @@
 /** 目錄：全站上架內容的樣子。都在記憶體裡、互相指得到（course.blocks、lesson.course…），讀它不花資料庫。不可以改它的內容。 */
 import type { CourseHead, DownloadWho, SeriesRules, ViewScope } from "../../shared.ts";
 
-export type Art = { edm: string | null; cover: string | null; rect: Rect | null; viewY: number; ver: number };
+export type Art = { edm: string | null; cover: string | null; /** 直式封面以外的海報。 */ posters: string[]; rect: Rect | null; viewY: number; ver: number };
 export type Rect = { x: number; y: number; w: number };
 
 export type Brand = { id: string; name: string; pos: number; cats: string[]; logo: string | null; bg: string | null; bgColor: string; /** 深色模式的底色；空白＝照 bgColor。 */ bgDark: string; ver: number; slug: string | null };
@@ -146,6 +146,8 @@ export type Lesson = {
   isFull: boolean;
   /** 在編輯畫面標示「完整版」（還留在原本的區塊裡，所以知道是哪一塊的完整版）。 */
   fullMark: boolean;
+  /** 只放在「附件」的影片：課程頁的列表、縮圖、堂數都不算它。 */
+  asFile: boolean;
   /** 算不算「看完幾堂」：有分段的課，完整版不算（內容重複）；看到哪裡照樣記，也會算進分段（play/twins.ts）。 */
   counts: boolean;
   isLead: boolean;

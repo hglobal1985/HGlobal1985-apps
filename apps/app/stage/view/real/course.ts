@@ -10,8 +10,8 @@ import { shareNoOf } from "../../../../../packages/shared/src/share.ts";
 import type { JoinPage } from "../../../../../packages/shared/src/walk/order.ts";
 import type { CoursePage, PageLesson } from "../../../../../packages/shared/src/watch/course.ts";
 import { canAsk, joinSteps, maskTerms, maskTitle } from "../../../../../packages/shared/src/watch/mask.ts";
-import { aiOff, blockNote, blocksOf, factsOf, canPlay, fileBlocks, kindOf, MANY_LESSONS, noteOf, onlyFiles, openAtFirst, playBlocks, type Shown, speakerLines } from "../../../../../packages/shared/src/watch/steps.ts";
-import { infoRows, infoSay, PEEK } from "../../../../../packages/shared/src/watch/info.ts";
+import { aiOff, blockNote, blocksOf, factsOf, canPlay, fileBlocks, inFiles, kindOf, MANY_LESSONS, noteOf, onlyFiles, openAtFirst, playBlocks, type Shown, speakerLines } from "../../../../../packages/shared/src/watch/steps.ts";
+import { ABOUT_ICON, aboutSay, infoRows, infoSay, PEEK } from "../../../../../packages/shared/src/watch/info.ts";
 import { dayLine, placeLine } from "../../../../../packages/shared/src/watch/when.ts";
 import { RING } from "../../../../../packages/kit/src/ui/sizes.ts";
 import { esc } from "../text.ts";
@@ -39,7 +39,7 @@ function stage(page: CoursePage, d: Look): string {
   const edit = page.can.edit || page.can.materials ? `<a class="ek" href="/studio/${esc(card.id)}" aria-label="編輯這門課"><span>${ic(d, "pencil", 17)}編輯</span></a>` : "";
   const bar = `<div class="pt rd">${key(d, page.up || "/find", "返回", "chevron-back", true)}${edit}</div>`;
   const face = pic ? `<div class="bl">${img({ src: pic.src }, 160)}</div>${img(pic, 390, pic.rect ? "" : ' class="in" fetchpriority="high"')}` : '<img class="fb" src="/mark.webp?v=1" alt="">';
-  const zoom = shut || !(card.edm ?? pic) ? "" : box("zo", `<span>${ic(d, "expand", 16)}${card.edm ? "看海報" : "放大看"}</span>`, card.edm ? `/album/course/${card.id}/c-${card.id}-edm` : "");
+  const zoom = shut || !(card.edm ?? pic) ? "" : box("zo", `<span>${ic(d, "expand", 16)}${page.reel ? `海報 ${page.reel.shots.filter((x) => x.path).length} 張` : card.edm ? "看海報" : "放大看"}</span>`, card.edm ? `/album/course/${card.id}/c-${card.id}-edm` : "");
   return `<div class="pv${shut ? " lo" : ""}"><div class="pi">${face}${shut ? mask(page, d) : zoom}${bar}</div></div>`;
 }
 /** 還不能看：鎖頭和原因 → 費用、資格 → 1、2、3 步 → 兩顆按鈕。真正的報名在 App 裡按；App 還沒好就先到報名頁。 */
@@ -108,7 +108,7 @@ function rows(page: CoursePage, list: readonly PageLesson[], now: string | null,
 }
 function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, ask: { block: string | null; lesson: string | null }, d: Look): string {
   if (!page.lessons.length) return `<div class="em0"><span>${ic(d, "ph-book-open", 28)}</span>${p("t2", "敬請期待")}${p("t4 m", "這門課的教材還在準備")}</div>`;
-  const files = page.lessons.reduce((n, l) => n + l.files.length, 0);
+  const files = page.lessons.some(inFiles);
   const at = page.lessons.find((l) => l.id === now);
   const plays = playBlocks(blocks);
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
@@ -130,10 +130,10 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   const find = page.lessons.length >= MANY_LESSONS ? `<div class="fz no"><div>${ic(d, "search", 22, "var(--mu)")}<span class="t4 m c1 g">找教材、找講過的話</span></div><b class="t4">${ic(d, "swap-vertical-outline", 20)}排序</b></div>` : "";
   return `${seg}${find}<div class="ls">${out.join("")}</div>`;
 }
-/** 課程介紹、上台的人、活動資訊（後面兩個平常是收起來的）：教材不多的課、左右分兩欄的時候，一打開就看得到。 */
+/** 課程介紹、上台的人、活動資訊（平常都是收起來的）：教材不多的課、左右分兩欄的時候，一打開就看得到。 */
 function below(page: CoursePage, d: Look): string {
-  const about = page.about.trim() ? `<div class="sn"><div class="f">${ic(d, "information-circle-outline", 22, "var(--ac)")}${p("t2", "課程介紹")}</div><div class="cd"><p class="t4 c5">${esc(page.about)}</p></div></div>` : "";
   const fold = (icon: string, title: string, more: { n?: number; sub?: string; right?: string }) => `<div class="cd f fc">${ic(d, icon, 24, "var(--ac)")}<div class="g"><div class="f">${p("t2 c1", title)}${more.n ? `<b class="cu t7">${count(more.n)}</b>` : ""}</div>${p("t6 m c1", more.sub ?? "")}</div>${more.right ?? ""}${ic(d, "chevron-down", 22, "var(--mu)")}</div>`;
+  const about = page.about.trim() ? fold(ABOUT_ICON, "課程介紹", { sub: aboutSay(page.about) }) : "";
   const people = page.people.length ? fold("ph-microphone-stage", "上台的人", { n: page.people.length, right: `<div class="f pk">${page.people.slice(0, PEEK.max).map((x) => face(x, PEEK.size)).join("")}</div>` }) : "";
   const list = infoRows(page);
   return `<div class="bz">${about}${people}${list.length ? fold("information-circle-outline", "活動資訊", { sub: infoSay(list) }) : ""}</div>`;

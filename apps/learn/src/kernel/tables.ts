@@ -27,6 +27,8 @@ export type TableRule = {
   apart?: Record<string, string>;
   /** 存 R2 鑰匙的欄位：清掉沒人用的檔案時，這些都算「還在用」。 */
   files?: string[];
+  /** 同上，但一欄裡放好幾個鑰匙（JSON 陣列）。 */
+  fileLists?: string[];
   /** 每週備份要不要帶；不帶的要寫原因。 */
   backup: true | { skip: string };
 };

@@ -1,11 +1,11 @@
 /** 編輯畫面共用的小零件：底線式分頁、一格一格的欄位、選單資料。 */
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Press, SheetRow, Text } from "@kit/ui";
+import { Fold, Press, SheetRow, Text, useAutoFold } from "@kit/ui";
 import { followsSeries, RULE_FIELDS, ruleWhy, type SeriesRules, withRules } from "@shared/inherit.ts";
 import { canPage } from "@shared/pages/index.ts";
 import type { StudioOptions } from "@shared/studio-api.ts";
@@ -73,8 +73,22 @@ export function Tabs({ tabs, value, onChange }: { tabs: readonly Tab[]; value: s
   );
 }
 /** 一格：上面粗體名稱、旁邊小字說明。 */
-export function Group({ title, hint, right, children }: { title: string; hint?: string; right?: ReactNode; children: ReactNode }) {
-  const { sp } = useTheme();
+/**
+ * 一組設定：標題和下面的欄位。整個分頁一個畫面放不下的時候，每一組先收起來、按標題才展開（kit 的 AutoFold）；
+ * say＝收起來時寫現在是什麼，不用打開就看得到；bad＝裡面有填錯的，自己打開。
+ */
+export function Group({ title, hint, say, bad, right, children }: { title: string; hint?: string; say?: string; bad?: boolean; right?: ReactNode; children: ReactNode }) {
+  const { c, sp } = useTheme();
+  const auto = useAutoFold(true);
+  const [open, setOpen] = useState(false);
+  if (auto)
+    return (
+      <View style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <Fold title={title} sub={open || bad ? hint : say || hint} right={right} open={open || !!bad} onOpen={setOpen} keep>
+          {children}
+        </Fold>
+      </View>
+    );
   return (
     <View style={{ gap: sp(8) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>

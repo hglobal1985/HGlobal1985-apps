@@ -1,7 +1,7 @@
 /** 「內容」清單的每一項：從記憶體裡的目錄和相簿整理出來，不另外存一份；目錄和相簿都沒變就用上次整理好的。 */
 import type { Ctx } from "../../../kernel/ctx.ts";
 import { ranksOf } from "../../../kernel/org.ts";
-import { ALL_CENTERS, AMWAY, byHq, centersIn, clock, HEAD_LABEL, HQ_UNIT, type LibKind, type LibRow, type LibWho, norm, scopeKey, sizeText, twDay, type ViewScope } from "../../../shared.ts";
+import { ALL_CENTERS, byHq, centersIn, clock, HEAD_LABEL, HQ_UNIT, isAmway, type LibKind, type LibRow, type LibWho, norm, scopeKey, sizeText, twDay, type ViewScope } from "../../../shared.ts";
 import { type Folder, folderPath, foldersOf, sorted } from "../../albums/book.ts";
 import { courseTags, lessonTags, type Reach } from "../../catalog/access.ts";
 import { coverOf, lessonPic, secondsOf } from "../../catalog/cards.ts";
@@ -31,7 +31,7 @@ const units = (x: Course): string[] => [
   ...x.hosts.flatMap((h) => (h.unit ? [`unit:${h.unit}`] : [])),
   ...(centersIn(x.hosts).length ? [`place:${ALL_CENTERS}`] : []),
   ...(byHq(x.hosts, x.guidanceUnit) ? [`place:${HQ_UNIT}`] : []),
-  ...(x.hosts.some((h) => h.name === AMWAY) ? ["place:amway"] : []),
+  ...(x.hosts.some(isAmway) ? ["place:amway"] : []),
   ...(x.head !== "brands" && isLost(x) ? ["series:none"] : []),
 ];
 const about = (x: Course): string[] => [x.title, belongOf(x), seriesOf(x)?.name ?? "", ...x.brands.map((b) => b.name), ...x.cats, ...x.hosts.map((h) => h.name)];

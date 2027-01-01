@@ -25,9 +25,6 @@ export function Kinds() {
   const had = desk.course.use((x) => x.doc.course.inherit);
   return (
     <View style={{ gap: sp(8) }}>
-      <Text variant="callout" bold>
-        四種身分
-      </Text>
       {desk.fresh ? <Hint>{NEW}</Hint> : follow?.on ? <Hint>{`跟著系列「${follow.name}」的四種身分。要單獨改，先把上面的「繼承系列卡的設定」取消打勾；要整個系列一起改，請到系列設定。`}</Hint> : inherit !== had ? <Hint>發布以後，就可以在這裡單獨改四種身分。</Hint> : <CourseSwitches id={desk.id} />}
     </View>
   );

@@ -14,6 +14,7 @@ import { notify, unnotify } from "../../kernel/notify.ts";
 import { mustUnit, unitById } from "../../kernel/org.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
+import { ALL_ART } from "../albums/art.ts";
 import { centerPath, pubUrl } from "../catalog/index.ts";
 import { imageSize } from "../media/image.ts";
 import { dropImages, keepImages, saveImage } from "../media/store.ts";
@@ -91,7 +92,7 @@ async function shapeOf(j: Job, key: string): Promise<number> {
 async function measure(j: Job): Promise<void> {
   const [list, arts] = await Promise.all([
     rows<{ unit_id: string; ym: string; pic_key: string }>(j.db, "SELECT unit_id, ym, pic_key FROM center_schedules WHERE shape = 0 ORDER BY ym DESC LIMIT 40"),
-    rows<{ image: string }>(j.db, "SELECT edm_key AS image FROM courses WHERE edm_key IS NOT NULL UNION SELECT edm_key FROM series WHERE edm_key IS NOT NULL EXCEPT SELECT image FROM art_shapes LIMIT 40"),
+    rows<{ image: string }>(j.db, `${ALL_ART} EXCEPT SELECT image FROM art_shapes LIMIT 40`),
   ]);
   if (!list.length && !arts.length) return;
   const set = await Promise.all([

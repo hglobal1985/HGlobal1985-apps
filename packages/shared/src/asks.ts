@@ -71,6 +71,10 @@ export type AskBoard = {
   shake?: { hard: number; sec: number };
   /** 扭蛋的音樂、音效多大聲（百分比）；後台可以改。 */
   volume?: { song: number; sfx: number };
+  /** 畫面上放幾顆扭蛋；後台可以改。 */
+  eggs?: number;
+  /** 連點扭蛋：per 下送 give 次問 AI、隔 gap 秒以內都算連續、每 boom 下放一次煙火；rest＝今天還可以送幾次（0＝不送，也不用來報到）。 */
+  taps?: { per: number; gap: number; boom: number; give: number; rest: number };
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
   /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */
@@ -79,6 +83,8 @@ export type AskBoard = {
   items: AskRow[];
   next: string | null;
 };
+/** POST /ask/taps：got＝這一次送了幾次，rest＝今天還可以送幾次。 */
+export type TapGift = { run: string; got: number; rest: number };
 /** 一位上台者的題目。groups＝哪幾堂課（新的在前面）；list 的 g 是第幾個 group。 */
 export type AskBag = { groups: AskGroup[]; list: { q: string; g: number }[] };
 export type AskGroup = { /** 哪一段影片；空白＝不分哪一堂。 */ id: string; title: string; /** 屬於哪一門課。 */ sub: string };

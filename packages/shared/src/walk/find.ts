@@ -4,6 +4,7 @@ import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
 import type { Badge } from "../member.ts";
 import { type Ribbons, RIBBONS } from "../settings/ribbons.ts";
+import type { ArtReel } from "./center.ts";
 import type { OpenKind } from "./opens.ts";
 import type { Tile } from "./tile.ts";
 
@@ -60,6 +61,8 @@ export type FindInside = {
   /** 它自己的完整頁面。 */
   path: string;
   pic: Pic | null;
+  /** 課程、系列的海報有兩張以上：封面一起輪播。 */
+  reel?: ArtReel;
   logo: boolean;
   tint: string;
   /** 人物才有。ask＝null：本人不讓人問，不放按鈕。 */
@@ -141,6 +144,8 @@ export type SeriesPage = {
   path: string;
   pic: Pic | null;
   edm: Pic | null;
+  /** 海報有兩張以上：封面一起輪播。 */
+  reel?: ArtReel;
   host: string;
   follow: Follow;
   views: number;

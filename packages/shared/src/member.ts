@@ -34,7 +34,8 @@ export const ROLE_LABEL: Record<RoleCode, string> = {
 /** unit＝負責的中心編號；總部的職務（超級管理員、總部秘書）是 null。 */
 export type Role = { role: RoleCode; unit: string | null };
 
-export type UnitKind = "hq" | "system" | "center" | "group";
+/** branch＝別的系統底下的中心（安麗公司的各個國家，杜杜龍 2027-01-01）：會員中心登記的是 center，行動大學讀的時候換成這一種（kernel/unit-names.ts），才不會被當成教育中心。 */
+export type UnitKind = "hq" | "system" | "center" | "group" | "branch";
 /** 組織裡的一個單位。id 永遠不變，名字可以改。 */
 export type Unit = {
   id: string; kind: UnitKind; name: string; parent: string | null; pos: number; active: boolean;

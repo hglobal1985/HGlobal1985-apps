@@ -32,7 +32,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
     const my = n.seen.get(l.play)?.my ?? null;
-    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: my && { ...my, done: my.done || (!l.counts && my.pct >= rules.donePct) }, said: isWhole(ready, l) };
+    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: my && { ...my, done: my.done || (!l.counts && my.pct >= rules.donePct) }, said: isWhole(ready, l), ...(l.asFile ? { asFile: true as const } : {}) };
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
@@ -70,7 +70,7 @@ function longOf(list: readonly Lesson[]): number {
   const by = new Map<string, [from: number, to: number][]>();
   for (const l of list) {
     const from = l.start ?? 0;
-    if (l.media) by.set(l.media.ref, [...(by.get(l.media.ref) ?? []), [from, from + secondsOf(l)]]);
+    if (l.media && !l.asFile) by.set(l.media.ref, [...(by.get(l.media.ref) ?? []), [from, from + secondsOf(l)]]);
   }
   let sum = 0;
   for (const parts of by.values()) {
@@ -99,7 +99,7 @@ type SeenRow = { my: Seen; at: string; shared: boolean };
 /** 打開時先準備好哪一筆：最近看到一半的 > 還沒看的第一筆 > 第一筆。打不開、沒有影音的不算。 */
 function nowOf(x: Course, lessons: readonly PageLesson[], seen: ReadonlyMap<string, SeenRow>): string | null {
   const full = new Set(x.full.map((l) => l.id));
-  const can = lessons.filter((l) => l.media && l.gate.open);
+  const can = lessons.filter((l) => l.media && !l.asFile && l.gate.open);
   const half = can.filter((l) => l.my && !l.my.done && l.my.pct > 0 && !seen.get(l.play)!.shared).sort((a, b) => (seen.get(b.play)!.at > seen.get(a.play)!.at ? 1 : -1));
   const list = can.filter((l) => !full.has(l.id));
   return (half[0] ?? list.find((l) => !l.my?.done) ?? list[0] ?? can[0])?.id ?? null;

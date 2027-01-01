@@ -1,8 +1,9 @@
 /** 一堂（一筆教材）的設定：手機在下面升起的面板裡、電腦在右邊，內容是同一份。每一項設定只放在一個分頁，不重複（杜杜龍 2026-12-30）。 */
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
+import { AutoFold, DateSelect, Field, SegmentTabs, SheetRow, SwitchRow } from "@kit/ui";
 import { FULL_BLOCK } from "@shared/full.ts";
+import { autoParts } from "@shared/parts.ts";
 import { FULL, type LessonDoc, LIMITS } from "@shared/studio.ts";
 import { dayText } from "@shared/time.ts";
 import { duplicate, removeLessons } from "./actions.ts";
@@ -31,7 +32,7 @@ export function LessonForm({ id, tab }: { id: string; tab: string }) {
   const { sp } = useTheme();
   const l = useDoc((d) => d.lessons[id]);
   if (!l) return null;
-  return <View style={{ gap: sp(20) }}>{tab === "files" ? <LessonFiles id={id} /> : tab === "people" ? <PeopleForm id={id} /> : tab === "more" ? <More l={l} /> : <Base l={l} />}</View>;
+  return <AutoFold key={tab} gap={sp(16)}>{tab === "files" ? <LessonFiles id={id} /> : tab === "people" ? <PeopleForm id={id} /> : tab === "more" ? <More l={l} /> : <Base l={l} />}</AutoFold>;
 }
 
 function Base({ l }: { l: LessonDoc }) {
@@ -68,12 +69,15 @@ function More({ l }: { l: LessonDoc }) {
   const read = (k: string) => (k === "auto" ? null : k === "yes");
   return (
     <>
-      <View style={{ gap: sp(4) }}>
-        <SwitchRow label="主講" sub="整堂課只有一位；課程卡片上會寫他的名字" value={l.isLead} onChange={(isLead) => mark("isLead", isLead)} why={why} />
-        {theme ? null : <SwitchRow label="主題" sub="這個區塊的主題，一個區塊一筆" value={l.isTopic} onChange={(isTopic) => mark("isTopic", isTopic)} why={why} />}
-        <SwitchRow label="總結" sub="一個區塊一筆；標題空白時寫「總結」" value={l.isSummary} onChange={(isSummary) => mark("isSummary", isSummary)} why={why} />
-        <SwitchRow label="標示「完整版」" sub={`前台自動放進最後一塊「${FULL_BLOCK}」；看完整版或看分段，進度會互相算`} value={l.fullMark} onChange={(fullMark) => put({ fullMark })} why={why} />
-      </View>
+      <Group title="標示" say={[l.isLead && "主講", l.isTopic && "主題", l.isSummary && "總結", l.fullMark && "完整版", l.asFile && "只在附件"].filter(Boolean).join("、") || undefined}>
+        <View style={{ gap: sp(4) }}>
+          <SwitchRow label="主講" sub="整堂課只有一位；課程卡片上會寫他的名字" value={l.isLead} onChange={(isLead) => mark("isLead", isLead)} why={why} />
+          {theme ? null : <SwitchRow label="主題" sub="這個區塊的主題，一個區塊一筆" value={l.isTopic} onChange={(isTopic) => mark("isTopic", isTopic)} why={why} />}
+          <SwitchRow label="總結" sub="一個區塊一筆；標題空白時寫「總結」" value={l.isSummary} onChange={(isSummary) => mark("isSummary", isSummary)} why={why} />
+          <SwitchRow label="標示「完整版」" sub={`前台自動放進最後一塊「${FULL_BLOCK}」；看完整版或看分段，進度會互相算`} value={l.fullMark} onChange={(fullMark) => markFull(fullMark)} why={why} />
+          {l.media ? <SwitchRow label="只放在「附件」" sub="課程頁的列表和縮圖不顯示這支影片，到「附件」才看得到；也不算堂數" value={l.asFile} onChange={(asFile) => put({ asFile })} why={why} /> : null}
+        </View>
+      </Group>
       {l.media ? (
         <Group title="是不是短片" hint={l.short === null ? `系統判斷：${l.sys?.short ? "是" : "不是"}` : "你指定的"}>
           <SegmentTabs options={[{ key: "auto", label: "自動" }, { key: "yes", label: "是短片" }, { key: "no", label: "不是" }]} value={three(l.short)} onChange={(k) => (why ? undefined : put({ short: read(k) }))} />
@@ -88,6 +92,10 @@ function More({ l }: { l: LessonDoc }) {
       ) : null}
     </>
   );
+  /** 標了完整版，還沒分區塊的教材馬上收進「分段」，和發布以後一樣（杜杜龍 2027-01-01）。 */
+  function markFull(fullMark: boolean) {
+    desk.set((d) => autoParts({ ...d, lessons: { ...d.lessons, [l.id]: { ...d.lessons[l.id]!, fullMark } } }));
+  }
   /** 主講整堂課一位，主題、總結一個區塊一筆：勾了這一筆，原本勾的就拿掉。 */
   function mark(k: "isLead" | "isTopic" | "isSummary", on: boolean) {
     if (!on) return put({ [k]: false });

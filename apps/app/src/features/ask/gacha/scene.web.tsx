@@ -119,7 +119,7 @@ class Stage {
       this.world.touch(x, y);
       // 碰到的那一刻就要有反應，不等放開。
       const ball = this.world.at(x, y);
-      this.props.onBeat("tap", this.taps.hit(x, y, ball, ball ? this.kinds[this.world.list.indexOf(ball)]! : 0, now));
+      this.props.onBeat("tap", this.taps.hit(x, y, ball, ball ? this.kinds[this.world.list.indexOf(ball)]! : 0, now, this.props.taps));
     } else if (this.hand?.id === e.pointerId) {
       const h = this.hand;
       h.far = Math.max(h.far, Math.hypot(x - h.x, y - h.y));
@@ -131,7 +131,7 @@ class Stage {
         if (now - h.last > 90) this.world.drag(x, y, 1);
         this.world.letGo();
         this.hand = null;
-        if (h.far < 10 && now - h.at < 350) this.props.onBeat("knock", this.world.knock(h.x, h.y, 1 + this.taps.combo * 0.16));
+        if (h.far < 10 && now - h.at < 350) this.props.onBeat("knock", this.world.knock(h.x, h.y, 1 + Math.min(5, this.taps.combo) * 0.16));
       }
     }
     this.wake();

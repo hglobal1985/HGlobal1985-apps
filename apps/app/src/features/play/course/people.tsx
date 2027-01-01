@@ -3,9 +3,9 @@ import { useState } from "react";
 import { View } from "react-native";
 import type { CoursePage, PagePerson } from "@shared/watch/course.ts";
 import { useTheme } from "@kit/theme";
-import { PEEK } from "@shared/watch/info.ts";
+import { ABOUT_ICON, aboutSay, PEEK } from "@shared/watch/info.ts";
 import { HEART } from "@shared/watch/steps.ts";
-import { Avatar, Button, Card, FoldCard, Icon, Press, Section, Text } from "@kit/ui";
+import { Avatar, Button, FoldCard, Icon, Press, Text } from "@kit/ui";
 import { Linked } from "@/features/social/linked.tsx";
 
 /** 夫妻都有上台：排在一起，一張卡。 */
@@ -60,17 +60,15 @@ function Peek({ list }: { list: readonly PagePerson[] }) {
   );
 }
 
-const LONG = 160;
+/** 課程介紹：和「活動資訊」同一種樣子，一進來是收起來的（杜杜龍 2027-01-01）。 */
 export function About({ text }: { text: string }) {
-  const [all, setAll] = useState(false);
+  const { sp } = useTheme();
   if (!text.trim()) return null;
-  const long = text.length > LONG || text.split("\n").length > 5;
   return (
-    <Section title="課程介紹" icon="information-circle-outline" look="plain">
-      <Card>
-        <Linked text={text} lines={long && !all ? 5 : undefined} />
-        {long ? <Button variant="ghost" label={all ? "收合" : "看全部"} onPress={() => setAll(!all)} /> : null}
-      </Card>
-    </Section>
+    <FoldCard title="課程介紹" icon={ABOUT_ICON} sub={aboutSay(text)}>
+      <View style={{ paddingHorizontal: sp(8), paddingVertical: sp(8) }}>
+        <Linked text={text} />
+      </View>
+    </FoldCard>
   );
 }

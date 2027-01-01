@@ -59,7 +59,18 @@ export type AskRules = {
   /** 扭蛋的音樂、音效預設多大聲（百分比，杜杜龍 2027-01-01：音樂太大聲，兩個分開調）；100＝做好時的大小。 */
   songVol: number;
   sfxVol: number;
+  /** 畫面上放幾顆扭蛋（杜杜龍 2027-01-01：25 顆）。 */
+  eggs: number;
+  /** 連點扭蛋送問 AI 的次數：每 tapPer 下送 tapGive 次，一天最多 tapDay 次；隔 tapGap 秒以內都算連續，每 tapBoom 下放一次煙火。 */
+  tapGift: boolean;
+  tapPer: number;
+  tapGive: number;
+  tapDay: number;
+  tapGap: number;
+  tapBoom: number;
 };
+/** 扭蛋那幾項可以調的範圍。 */
+export const GACHA_RANGE = { eggs: [5, 40], tapPer: [5, 200], tapGive: [1, 10], tapDay: [1, 50], tapGap: [0.5, 3], tapBoom: [3, 50] } as const;
 /** 扭蛋聲音可以調的範圍、一格多少。 */
 export const VOLUME = { max: 150, step: 5 } as const;
 /** 扭蛋搖多用力：第幾級要搖到每秒平方幾公尺（拿著走路大約 3～6，用力甩 20 以上）。 */
@@ -95,12 +106,15 @@ export const ASK_RULES: AskRules = {
   minRank: "Percent_21", host: false,
   guard: true, words: ["收入", "保證", "治療", "療效"], fixed: "這類問題請向你的上線或公司正式管道確認。",
   miss: true, hour: 6, skip: [], makes: false, least: 10, shakeHard: 3, shakeSec: 1.5, songVol: 25, sfxVol: 100,
+  eggs: 25, tapGift: true, tapPer: 20, tapGive: 1, tapDay: 3, tapGap: 1, tapBoom: 5,
 };
 /** 後台可以改的五句：名稱照這裡，順序也是。 */
 export const ASK_SAYS: Record<keyof AskSays, string> = { hit: "免扣次數", paid: "扣次數", fresh: "講師有新內容，重新回答", failed: "沒有回答成功", done: "次數用完" };
 
 const line = (v: unknown, def: string, max: number): string => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def);
 const volume = (v: unknown, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(VOLUME.max, Math.max(0, Math.round(v))) : def);
+/** 範圍裡的數字；沒填、看不懂的用建議值。 */
+const between = (v: unknown, def: number, min: number, max: number, whole: boolean): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, whole ? Math.round(v) : Math.round(v * 10) / 10)) : def);
 const words = (v: unknown, def: string[], max: number, size: number): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, size)).filter(Boolean))].slice(0, max) : def);
 /** 整理成合法的值：空白的句子回到建議的那一句。 */
 export function askRules(v: unknown): AskRules {
@@ -121,6 +135,7 @@ export function askRules(v: unknown): AskRules {
     shakeSec: typeof s.shakeSec === "number" && Number.isFinite(s.shakeSec) ? Math.min(SHAKE_SEC[1], Math.max(SHAKE_SEC[0], s.shakeSec)) : ASK_RULES.shakeSec,
     songVol: volume(s.songVol, ASK_RULES.songVol),
     sfxVol: volume(s.sfxVol, ASK_RULES.sfxVol),
+    ...(Object.fromEntries(Object.entries(GACHA_RANGE).map(([k, [min, max]]) => [k, between(s[k as keyof typeof GACHA_RANGE], ASK_RULES[k as keyof typeof GACHA_RANGE], min, max, k !== "tapGap")])) as Record<keyof typeof GACHA_RANGE, number>),
     least: Number.isInteger(s.least) ? Math.min(ASK_LEAST[1], Math.max(ASK_LEAST[0], s.least!)) : ASK_RULES.least,
   };
 }

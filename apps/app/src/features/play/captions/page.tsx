@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Button, Card, Chips, FormBlock, Icon, Press, Screen, SegmentTabs, SwitchRow, Text } from "@kit/ui";
+import { AutoFold, Button, Card, Chips, FormBlock, Icon, Press, Screen, SegmentTabs, SwitchRow, Text } from "@kit/ui";
 import { useCcFont } from "./fonts";
 import { CcLine } from "./line.tsx";
 import { ccStyle, setCcStyle } from "./look.ts";
@@ -20,45 +20,47 @@ export default function CaptionSettings() {
   const put = (x: Partial<CcStyle>) => setCcStyle({ ...s, ...x });
   return (
     <Screen title="字幕" up="/me/settings" top={<Preview s={s} />}>
-      <Button variant="secondary" fullWidth icon="refresh" label="恢復成原本的樣子" disabled={sameStyle(s, CC_DEFAULT)} why="現在就是原本的樣子" onPress={() => setCcStyle(CC_DEFAULT)} />
-      <FormBlock title="範本" hint="按一下就整組套用">
-        <View style={{ gap: sp(8) }}>
-          {CC_PRESETS.map((x) => (
-            <Preset key={x.key} label={x.label} note={x.note} style={x.style} on={sameStyle(s, x.style)} />
-          ))}
-        </View>
-      </FormBlock>
-      <FormBlock title="文字">
-        <View style={{ gap: sp(16) }}>
-          <Part title="大小">
-            <Chips options={CC_SIZES.map((n) => ({ key: String(n), label: String(n) }))} value={String(s.size)} onChange={(k) => put({ size: Number(k) })} />
-          </Part>
-          <Part title="顏色">
-            <Colors value={s.color} onChange={(color) => put({ color })} />
-          </Part>
-          <Part title="字體">
-            <Fonts value={s.font} onChange={(font) => put({ font })} />
-          </Part>
-          <View>
-            <SwitchRow label="粗體" value={s.bold} onChange={(bold) => put({ bold })} />
-            <SwitchRow label="字和字之間寬一點" value={s.spacing === 1} onChange={(on) => put({ spacing: on ? 1 : 0 })} />
+      <AutoFold>
+        <Button variant="secondary" fullWidth icon="refresh" label="恢復成原本的樣子" disabled={sameStyle(s, CC_DEFAULT)} why="現在就是原本的樣子" onPress={() => setCcStyle(CC_DEFAULT)} />
+        <FormBlock title="範本" hint="按一下就整組套用">
+          <View style={{ gap: sp(8) }}>
+            {CC_PRESETS.map((x) => (
+              <Preset key={x.key} label={x.label} note={x.note} style={x.style} on={sameStyle(s, x.style)} />
+            ))}
           </View>
-        </View>
-      </FormBlock>
-      <FormBlock title="底色和框線">
-        <View style={{ gap: sp(16) }}>
-          <Part title="字後面的底色">
-            <Chips options={BACK} value={String(s.bg)} onChange={(k) => put({ bg: Number(k) })} />
-          </Part>
-          <Part title="字的框線">
-            <SegmentTabs options={LINES} value={String(s.outline) as "0" | "1" | "2"} onChange={(k) => put({ outline: Number(k) as CcStyle["outline"] })} />
-          </Part>
-          <SwitchRow label="陰影" sub="影片很亮的時候，字比較看得清楚" value={s.shadow} onChange={(shadow) => put({ shadow })} />
-        </View>
-      </FormBlock>
-      <FormBlock title="字幕放哪裡">
-        <SegmentTabs options={PLACES} value={s.pos} onChange={(pos) => put({ pos })} />
-      </FormBlock>
+        </FormBlock>
+        <FormBlock title="文字">
+          <View style={{ gap: sp(16) }}>
+            <Part title="大小">
+              <Chips options={CC_SIZES.map((n) => ({ key: String(n), label: String(n) }))} value={String(s.size)} onChange={(k) => put({ size: Number(k) })} />
+            </Part>
+            <Part title="顏色">
+              <Colors value={s.color} onChange={(color) => put({ color })} />
+            </Part>
+            <Part title="字體">
+              <Fonts value={s.font} onChange={(font) => put({ font })} />
+            </Part>
+            <View>
+              <SwitchRow label="粗體" value={s.bold} onChange={(bold) => put({ bold })} />
+              <SwitchRow label="字和字之間寬一點" value={s.spacing === 1} onChange={(on) => put({ spacing: on ? 1 : 0 })} />
+            </View>
+          </View>
+        </FormBlock>
+        <FormBlock title="底色和框線">
+          <View style={{ gap: sp(16) }}>
+            <Part title="字後面的底色">
+              <Chips options={BACK} value={String(s.bg)} onChange={(k) => put({ bg: Number(k) })} />
+            </Part>
+            <Part title="字的框線">
+              <SegmentTabs options={LINES} value={String(s.outline) as "0" | "1" | "2"} onChange={(k) => put({ outline: Number(k) as CcStyle["outline"] })} />
+            </Part>
+            <SwitchRow label="陰影" sub="影片很亮的時候，字比較看得清楚" value={s.shadow} onChange={(shadow) => put({ shadow })} />
+          </View>
+        </FormBlock>
+        <FormBlock title="字幕放哪裡">
+          <SegmentTabs options={PLACES} value={s.pos} onChange={(pos) => put({ pos })} />
+        </FormBlock>
+      </AutoFold>
     </Screen>
   );
 }

@@ -29,7 +29,7 @@ test("批次修改：打開的才送；清空送空的；現在不能改的不�
   const d: Draft = { identity: { mode: "set", value: "consumer" }, rank: { mode: "set", value: "Diamond" }, education_center: { mode: "set", value: "甲中心" }, upline_platinum: { mode: "clear", value: null } };
   assert.deepEqual(setOf(d, FORM), { identity: "consumer", fields: { education_center: "甲中心", upline_platinum: null } }, "換成的身分沒有獎銜，就不送獎銜");
   assert.equal(offWhy(FORM.fields[2]!, d, FORM), `${IDENTITY_LABEL.consumer}沒有這一欄`);
-  assert.equal(offWhy(FORM.fields[1]!, { education_system: { mode: "set", value: { text: "別的", id: "s2" } } }, FORM), "選的系統沒有寰宇的中心，會變成「無」");
+  assert.equal(offWhy(FORM.fields[1]!, { education_system: { mode: "set", value: { text: "別的", id: "s2" } } }, FORM), "選的系統沒有中心，會變成「無」");
   assert.deepEqual(setOf({}, FORM), { fields: {} });
 });
 test("批次修改：還不能發布的原因", () => {

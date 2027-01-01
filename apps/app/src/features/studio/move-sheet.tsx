@@ -6,7 +6,7 @@ import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, choiceSheet, Field, flashFail, Icon, IconButton, type IconName, Press, SheetRow, SheetScroll, Text, undoBar, useSheetDismiss } from "@kit/ui";
 import type { CardPick } from "@shared/studio-api.ts";
 import { FULL } from "@shared/studio.ts";
-import { act, blockName, moveLessons } from "./actions.ts";
+import { act, blockName, moveLessons, toFiles } from "./actions.ts";
 import { CardBlocks } from "./block-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
 import { addBlock, blockIds, blockOf, fulls, listed, moveTo, shownGroups, sortBlocks } from "./order.ts";
@@ -194,10 +194,13 @@ export function PickBar({ onDrop }: { onDrop: (ids: readonly string[]) => void }
       options: [
         { key: "short", label: "標成短片", icon: "ph-lightning-fill" },
         { key: "long", label: "標成不是短片", icon: "ph-film-strip-fill" },
+        { key: "files", label: "影片只放在「附件」", sub: "列表和縮圖不顯示", icon: "ph-paperclip-bold" },
+        { key: "list", label: "影片放回列表", icon: "ph-list-bullets-bold" },
         { key: "day", label: "日期清掉（跟課程同一天）", icon: "ph-calendar-dots-fill" },
       ],
     });
     if (pick === "short" || pick === "long") each({ short: pick === "short" });
+    if (pick === "files" || pick === "list") toFiles(desk, ids, pick === "files");
     if (pick === "day") each({ on: null });
   };
   const white = { color: c.onInk };

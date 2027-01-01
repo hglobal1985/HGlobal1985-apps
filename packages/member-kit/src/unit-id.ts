@@ -6,7 +6,7 @@
 import type { UnitKind } from "../../shared/src/member.ts";
 import { norm } from "../../shared/src/text.ts";
 
-const PREFIX: Record<Exclude<UnitKind, "hq">, string> = { system: "s", center: "c", group: "g" };
+const PREFIX: Record<Exclude<UnitKind, "hq" | "branch">, string> = { system: "s", center: "c", group: "g" };
 
 /** 53 位元的短雜湊（cyrb53）。不是拿來保密的，只是把名字變成短短一串、每次都一樣。 */
 function hash53(text: string): string {
@@ -24,6 +24,7 @@ function hash53(text: string): string {
 /** 例：unitId("center", "示範一中心") → "c-…"。總部只有一個，固定是 "hq"。名字的空白、全形半形、大小寫不影響結果。 */
 export function unitId(kind: UnitKind, name: string): string {
   if (kind === "hq") return "hq";
+  if (kind === "branch") return unitId("center", name); // 別的系統底下的中心，會員中心裡一樣是中心
   const n = norm(name);
   if (!n) throw new Error("單位要有名字才算得出編號");
   return `${PREFIX[kind]}-${hash53(n)}`;
