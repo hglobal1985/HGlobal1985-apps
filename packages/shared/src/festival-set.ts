@@ -10,13 +10,18 @@ export type When =
   | { how: "once"; from: string; to: string };
 export type How = When["how"];
 export type Festival = { id: string; title: string; skin: SkinId; on: boolean; when: When };
-export type FestivalSettings = { list: Festival[] };
+/** known＝存的那時候內建的有哪幾檔：之後新做好的月份會自己加進來；他自己拿掉的不會又跑回來。 */
+export type FestivalSettings = { list: Festival[]; known?: string[] };
 
 export const FESTIVAL_MAX = 30;
 export const FESTIVAL_TITLE = 12;
 /** 前後最多各多幾天。 */
 export const AROUND_MAX = 40;
-export const DEFAULT_FESTIVALS: FestivalSettings = { list: [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }, { id: "cny", title: "賀新年", skin: "cny", on: true, when: { how: "solar", from: "02-01", to: "02-29" } }] };
+const BUILT_IN: Festival[] = [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }, { id: "cny", title: "賀新年", skin: "cny", on: true, when: { how: "solar", from: "02-01", to: "02-29" } }];
+const KNOWN = BUILT_IN.map((x) => x.id);
+export const DEFAULT_FESTIVALS: FestivalSettings = { list: BUILT_IN, known: KNOWN };
+/** 還沒有記 known 以前存的（或舊的預覽版存的），那時候只有這兩檔。 */
+const OLD = ["xmas", "nye"];
 
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const int = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def);
@@ -47,5 +52,9 @@ export function cleanFestivals(v: unknown): FestivalSettings {
     const title = typeof x.title === "string" ? [...x.title.trim()].slice(0, FESTIVAL_TITLE).join("") : "";
     out.push({ id, title: title || skinName(x.skin), skin: x.skin, on: x.on !== false, when });
   }
-  return { list: out };
+  const known = (v as { known?: unknown }).known;
+  const had: unknown[] = Array.isArray(known) ? known : OLD;
+  // 全部清空＝不要過節，不可以自己補回去。
+  if (list.length) for (const x of BUILT_IN) if (!had.includes(x.id) && !seen.has(x.id) && !out.some((y) => y.skin === x.skin) && out.length < FESTIVAL_MAX) out.push(x);
+  return { list: out, known: KNOWN };
 }

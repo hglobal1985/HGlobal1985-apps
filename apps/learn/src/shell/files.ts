@@ -1,5 +1,5 @@
 /** 不是畫面的網址：打包好的檔案（這一版和前幾版）、離線程式、加到主畫面的設定檔、機器人亂試的檔名。 */
-import { skinAt } from "../domains/core/festivals.ts";
+import { skinSeen } from "../domains/core/festivals.ts";
 import { manifestWith } from "../domains/session/keep.ts";
 import type { Ctx } from "../kernel/ctx.ts";
 import { storedAt, storedFile, storedHeaders } from "./stored.ts";
@@ -40,7 +40,7 @@ export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
   if (path === "/manifest.webmanifest") {
     const res = await own(c, path);
     if (!res) return plainText("沒有這個檔案", 404);
-    const body = manifestWith((await res.json()) as Record<string, unknown>, c.q("t"), await skinAt(c));
+    const body = manifestWith((await res.json()) as Record<string, unknown>, c.q("t"), await skinSeen(c));
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" } });
   }
   // 網站沒有的檔案（/wp-login.php、/robots.txt、/.well-known/…）：簡單說沒有，不用查資料庫、不用畫整頁。

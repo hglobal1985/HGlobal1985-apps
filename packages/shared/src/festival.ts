@@ -14,6 +14,11 @@ export const skinName = (id: string): string => SKIN_LIST.find((x) => x.id === i
 /** 算好的一檔：from 含、to 不含（毫秒）。key＝哪一檔、哪一天開始、哪一款：會員切回去的記號認這個，換了款就要再換一次。 */
 export type Run = { key: string; skin: SkinId; title: string; from: number; to: number };
 
+/** 後台「試用」：只有按的那支手機穿上，日期、會員自己切回去的都不看。時間寫死，同一款每次算出來都一樣，才不會以為佈景又換新了。 */
+const TRY = "try-";
+export const tryRun = (skin: SkinId): Run => ({ key: TRY + skin, skin, title: "試用", from: 0, to: Date.parse("2100-01-01") });
+export const isTry = (run: Run | null | undefined): boolean => !!run?.key.startsWith(TRY);
+
 /** 這一刻輪到哪一檔：重疊時，後開始的優先。 */
 export const runNow = (runs: readonly Run[], now: number): Run | null => runs.reduce<Run | null>((best, r) => (r.from <= now && now < r.to && (!best || r.from >= best.from) ? r : best), null);
 /**

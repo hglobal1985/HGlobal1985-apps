@@ -59,3 +59,11 @@ test("不是網頁的（轉址、給程式的回答）不問也不等；登入�
   // 緊急頁是管理用的，不換。
   assert.ok(!(await (await w.open("/emergency")).text()).includes("x-sleigh"));
 });
+test("試用佈景：網址帶 ?skin= 的這一頁換成那一款，別人照平常；亂打的當作沒有", async () => {
+  const w = await world();
+  learn(w, () => Response.json({ now: null }));
+  const html = async (path: string) => (await w.open(path)).text();
+  assert.ok((await html("/login?skin=xmas")).includes("x-sleigh"));
+  assert.ok(!(await html("/login")).includes("x-sleigh"));
+  assert.ok(!(await html("/login?skin=nothing")).includes("x-sleigh"));
+});

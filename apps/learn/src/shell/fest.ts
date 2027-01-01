@@ -3,8 +3,8 @@
  * 還沒結束、兩個禮拜內會開始的那幾檔寫在 <html data-fest="…">，要不要穿由開頭小程式決定（apps/app/stage/run/head.ts）：
  * 會員自己切回去的、手機裡存的舊頁已經過期的，都不穿。這些日子以外，一個字都不多送。
  */
-import { runsAt } from "../domains/core/festivals.ts";
 import type { Ctx } from "../kernel/ctx.ts";
+import { runsSeen } from "../kernel/try-skin.ts";
 import { lookMark, type Run, runNow, SETTINGS, type SkinId } from "../shared.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { shellAssets } from "./files.ts";
@@ -36,8 +36,8 @@ export function festOf(runs: readonly Run[], a: Pick<ShellAssets, "skins" | "app
 }
 /** 現在的佈景記號。查不到、太慢就說不知道（空白），手機不會因此亂換。 */
 export const lookNow = (c: Ctx): Promise<string> =>
-  Promise.race([Promise.all([shellAssets(c), runsAt(c)]).then(([a, runs]) => lookMark(a.look ?? "", runNow(runs, c.ms))), new Promise<string>((ok) => setTimeout(() => ok(""), 400))]).catch(() => "");
+  Promise.race([Promise.all([shellAssets(c), runsSeen(c)]).then(([a, runs]) => lookMark(a.look ?? "", runNow(runs, c.ms))), new Promise<string>((ok) => setTimeout(() => ok(""), 400))]).catch(() => "");
 /** 電腦的字要放大多少，後台改過才寫在 <html data-desk>；平常那個大小寫在程式裡（packages/kit/src/theme/fit.ts），一個字都不多送。 */
 export const deskNow = (c: Ctx): Promise<string> => c.settings("screen").then((x) => (x.desk === SETTINGS.screen.def.desk ? "" : ` data-desk="${x.desk}"`)).catch(() => "");
 /** 讀不到設定就照平常的畫，不可以讓整頁打不開。 */
-export const festNow = (c: Ctx): Promise<Run[]> => runsAt(c).catch(() => []);
+export const festNow = (c: Ctx): Promise<Run[]> => runsSeen(c).catch(() => []);

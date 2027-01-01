@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanFestivals, DEFAULT_FESTIVALS, type Festival, type When } from "../src/festival-set.ts";
 import { nextSpan, nthDay, runsOf, spanOf } from "../src/festival-when.ts";
-import { lookMark, lookOld, nextTurn, type Run, runNow, SKIN_LIST, skinFor } from "../src/festival.ts";
+import { isTry, lookMark, lookOld, nextTurn, type Run, runNow, SKIN_LIST, skinFor, tryRun } from "../src/festival.ts";
 import { LUNAR_YEARS, lunarDay } from "../src/lunar.ts";
 
 const tw = (t: string) => Date.parse(`${t}+08:00`);
@@ -86,9 +86,27 @@ test("佈景記號：檔案、款式、檔期有一樣換了，舊畫面就要�
 
 test("設定整理：沒設定過給預設；清空就是真的沒有；壞的日期、不認識的佈景丟掉", () => {
   assert.deepEqual(cleanFestivals(null), DEFAULT_FESTIVALS);
-  assert.deepEqual(cleanFestivals({ list: [] }), { list: [] });
-  const v = cleanFestivals({ list: [{ id: "a", title: "  春節 ", skin: "xmas", when: { how: "lunar", month: 13, day: 0, before: 99, after: 3 } }, { id: "a", skin: "xmas", when: { how: "solar" } }, { id: "b", skin: "nope", when: { how: "solar" } }, { id: "c", skin: "xmas", when: { how: "once", from: "2027-02-30", to: "2027-03-01" } }, { id: "d", skin: "xmas", when: { how: "once", from: "2027-03-05", to: "2027-03-01" } }] });
+  assert.deepEqual(cleanFestivals({ list: [] }).list, []);
+  const v = cleanFestivals({ known: ["xmas", "nye", "cny"], list: [{ id: "a", title: "  春節 ", skin: "xmas", when: { how: "lunar", month: 13, day: 0, before: 99, after: 3 } }, { id: "a", skin: "xmas", when: { how: "solar" } }, { id: "b", skin: "nope", when: { how: "solar" } }, { id: "c", skin: "xmas", when: { how: "once", from: "2027-02-30", to: "2027-03-01" } }, { id: "d", skin: "xmas", when: { how: "once", from: "2027-03-05", to: "2027-03-01" } }] });
   assert.deepEqual(v.list.map((x) => [x.id, x.title, x.when]), [["a", "春節", { how: "lunar", month: 12, day: 1, before: 40, after: 3 }], ["d", "雪夜耶誕", { how: "once", from: "2027-03-01", to: "2027-03-05" }]]);
   assert.deepEqual(cleanFestivals(v), v);
   assert.equal(new Set(SKIN_LIST.map((x) => x.id)).size, SKIN_LIST.length);
+});
+test("存過的檔期：之後新做好的月份自己加進來；自己拿掉的、已經另外排的不會多一份", () => {
+  const [xmas, nye, cny] = DEFAULT_FESTIVALS.list as [Festival, Festival, Festival];
+  const ids = (v: unknown) => cleanFestivals(v).list.map((x) => x.id);
+  assert.deepEqual(ids({ list: [{ ...xmas, on: false }, nye] }), ["xmas", "nye", "cny"], "以前存的，還不知道有二月");
+  assert.equal(cleanFestivals({ list: [{ ...xmas, on: false }, nye] }).list[0]!.on, false, "他關掉的照樣關著");
+  assert.deepEqual(ids({ list: [xmas], known: ["xmas", "nye", "cny"] }), ["xmas"], "看過以後自己拿掉的");
+  assert.deepEqual(ids({ list: [{ ...cny, id: "mine" }] }), ["mine"], "自己另外排了同一款");
+  const once = cleanFestivals({ list: [xmas] });
+  assert.deepEqual(cleanFestivals(JSON.parse(JSON.stringify(once))), once, "再存一次不變");
+});
+test("試用：一定穿那一款，經典校園也試得到；同一款每次算出來都一樣", () => {
+  const now = tw("2027-01-05T12:00:00");
+  const real = runsOf(DEFAULT_FESTIVALS.list, now);
+  assert.equal(skinFor([tryRun("cny")], real.map((r) => r.key), now), "cny");
+  assert.equal(skinFor([tryRun("classic")], [], now), "classic");
+  assert.deepEqual(tryRun("cny"), tryRun("cny"));
+  assert.ok(isTry(tryRun("cny")) && !real.some(isTry) && !isTry(null));
 });

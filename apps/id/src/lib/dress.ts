@@ -35,9 +35,11 @@ async function skinNow(c: Ctx): Promise<SkinId> {
   return known && now < known.to ? known.skin : "classic";
 }
 /** 是網頁才換；內容、按鈕、網址都不動，只加上那一款的樣式和背景、手機最上面那一條的顏色。 */
-export async function dressed(c: Ctx, res: Response): Promise<Response> {
+export async function dressed(c: Ctx, res: Response, url = ""): Promise<Response> {
   if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
-  const skin = await skinNow(c);
+  // 後台「節日佈景」的試用：網址帶 ?skin= 就看那一款，只影響這一次打開的這一頁。
+  const asked = url && new URL(url).searchParams.get("skin");
+  const skin = isSkin(asked) ? asked : await skinNow(c);
   const door = doorOf(skin);
   const nonce = /style-src 'nonce-([\w-]+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
   if (!door || !nonce) return res;
