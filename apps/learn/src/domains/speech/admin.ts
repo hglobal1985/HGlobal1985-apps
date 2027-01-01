@@ -17,19 +17,19 @@ import { openGrant } from "./paid.ts";
 import { polishAgain, polishSpent, polishStop } from "./polish.ts";
 import { type Wanted, chosen, keysOf, minutesOf } from "./pick.ts";
 import { PART, countHave, lessonsBySrc } from "./src.ts";
-import { type Pull, pullSay, pullsNow } from "./pull-list.ts";
+import { type Pull, isPaused, pullSay, pullsNow } from "./pull-list.ts";
 import { pullBoard } from "./pulls.ts";
 import { type Row, haveOf, linesOf, partsOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, dropSpeech, queueSpeech, stopSpeech } from "./work.ts";
 import { soundFiles } from "./youtube.ts";
 
-type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "audio_key" | "updated_at">;
-const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, audio_key, updated_at FROM transcripts";
+type Light = Pick<Row, "src" | "state" | "parts" | "have_json" | "note" | "stage" | "prio" | "lane" | "audio_key" | "updated_at">;
+const LIGHT = "SELECT src, state, parts, have_json, note, stage, prio, lane, audio_key, updated_at FROM transcripts";
 /** 哪些影片有聲音、還沒有的拿到哪裡：每一支的狀態、說明都要看。 */
-type Sounds = { has: ReadonlyMap<string, string>; pulls: ReadonlyMap<string, Pull> };
+type Sounds = { has: ReadonlyMap<string, string>; pulls: ReadonlyMap<string, Pull>; /** 自動只拿幾分鐘以上的。 */ min: number };
 const soundsOf = async (b: Base): Promise<Sounds> => {
-  const [has, pulls] = await Promise.all([soundFiles(b), pullsNow(b)]);
-  return { has, pulls };
+  const [has, pulls, { aheadMin }] = await Promise.all([soundFiles(b), pullsNow(b), b.settings("ytAudio")]);
+  return { has, pulls, min: aheadMin };
 };
 /** id 是空白＝會員的私密檔案：不寫檔名、不給連過去。 */
 type Files = Map<string, { id: string; name: string; owner: string }>;
@@ -41,10 +41,11 @@ function rowFor(src: string, using: readonly Lesson[] | undefined, r: Light | un
   const ready = countHave(haveOf(r ?? null));
   const total = minutesOf(using, r);
   const state = stateOf(r, sounds.has);
+  const pull = sounds.pulls.get(src.slice(3));
   return {
     src, title: l?.title || f?.name || src, where: l ? `${l.course.title}${(using?.length ?? 0) > 1 ? `，另外 ${using!.length - 1} 個地方` : ""}` : (f?.owner ?? "已經沒有在用"),
     path: l ? `${l.course.path}${no ? `?${no}` : ""}` : f?.id ? `/f/${f.id}` : "",
-    state, ready: Math.min(ready, total), total, note: state === "sound" ? pullSay(sounds.pulls.get(src.slice(3))) : r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
+    state, ready: Math.min(ready, total), total, note: state === "sound" ? pullSay(pull, isPaused(using ?? [], sounds.min, pull, r) ? "比較短，先暫停；按「優先轉」就會去拿聲音" : "") : r?.stage || sayError(r?.note ?? ""), minutes: total, first: (r?.prio ?? 0) > 0, updatedAt: r?.updated_at ?? null,
   };
 }
 /** 只有雲端檔案在用的那幾支：檔名和主人是誰。 */

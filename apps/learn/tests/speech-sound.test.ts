@@ -30,7 +30,7 @@ async function soundWorld(lessons: string[], o: Fake & { rules?: object; ai?: ob
     db.prepare("UPDATE lessons SET media_id = ?, start_sec = NULL, end_sec = NULL WHERE id = ?").run(`yt:sound00000${i}`, id);
   }
   const rules = (key: string, v: object) => db.prepare("INSERT INTO settings (key, value_json, ver, updated_at) VALUES (?, ?, 1, '') ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(key, JSON.stringify(v));
-  rules("ytAudio", { format: "mp3", ...o.rules });
+  rules("ytAudio", { format: "mp3", aheadMin: 0, ...o.rules });
   if (o.ai) rules("speech", o.ai);
   const [asked, loaded]: [string[], string[]] = [[], []];
   clock.sleep = async () => undefined;
@@ -247,6 +247,26 @@ test("開關和上限：總開關關掉就不拿；「先拿好」關掉只拿�
   assert.equal(held.asked.length, 1);
 });
 
+test("不到一小時的先暫停：自動只拿長的，有人按優先轉才拿短的", async () => {
+  const w = await soundWorld(["l-n1", "l-n2", "l-new1", "l-new2"], { rules: { aheadMin: 60 } });
+  w.db.exec(`UPDATE media SET seconds = 3600 WHERE id = 'yt:${w.video("l-n2")}'; UPDATE media SET seconds = 3599 WHERE id = 'yt:${w.video("l-new1")}'`);
+  await w.renew();
+  await w.queue(["l-n1", "l-new1"]);
+  await w.sound();
+  assert.deepEqual(w.asked, [w.video("l-n2")], "排進整批的短影片也不拿");
+  const b = (await w.board()).pull;
+  assert.deepEqual([b.paused, b.have, b.days, b.min], [3, 1, 0, 60]);
+  const row = (await w.as("super").get<{ items: SpeechRow[] }>("/admin/speech/list?state=sound")).body.items.find((x) => x.src === `yt:${w.video("l-n1")}`)!;
+  assert.match(row.note, /先暫停；按「優先轉」/);
+  await w.queue(["l-n1"], true);
+  await w.sound();
+  assert.deepEqual(w.asked.slice(1), [w.video("l-n1")], "按了優先轉的那一支才拿");
+  assert.equal((await w.board()).pull.paused, 2);
+  w.rules("ytAudio", { format: "mp3", aheadMin: 0 });
+  await w.renew();
+  await w.sound();
+  assert.equal(w.asked.length, 4, "改成 0 就全部都拿");
+});
 test("順序：按過優先的 → 新上架的教材 → 沒有上架時間的照課程日期 → 一樣新的才看誰常被看；還沒上架的最後", async () => {
   const w = await soundWorld(["l-n1", "l-n2", "l-new1", "l-new2"]);
   const day = new Date().toISOString().slice(0, 10);

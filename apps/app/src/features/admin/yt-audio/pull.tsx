@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Card, Icon, ProgressBar, Text } from "@kit/ui";
+import { Button, Card, Icon, ProgressBar, Text } from "@kit/ui";
 import type { YtPull } from "@shared/speech.ts";
 import { missText, nowText, paceText } from "./say.ts";
 
@@ -30,6 +30,7 @@ export function PullCard({ p, children }: { p: YtPull; children?: ReactNode }) {
           {`${t}。`}
         </Text>
       ))}
+      {p.paused ? <Button fullWidth variant="secondary" label="挑幾支短的來拿" href="/admin/speech" /> : null}
       {children}
     </Card>
   );

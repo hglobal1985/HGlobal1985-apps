@@ -4,20 +4,23 @@ import { test } from "node:test";
 import { type YtPull, type YtWayState } from "../../../packages/shared/src/speech.ts";
 import { keptText, missText, nowText, paceText, spanText, waySay } from "../src/features/admin/yt-audio/say.ts";
 
-const pull = (o: Partial<YtPull> = {}): YtPull => ({ have: 199, all: 1041, now: null, left: 4, perDay: 5, days: 169, held: "", later: 0, bad: 0, ...o });
+const pull = (o: Partial<YtPull> = {}): YtPull => ({ have: 199, all: 1041, now: null, left: 4, perDay: 5, days: 169, held: "", later: 0, bad: 0, paused: 0, min: 60, ...o });
 const way = (o: Partial<YtWayState> = {}): YtWayState => ({ way: "rapid", today: 12, dayCap: 480, month: 160, restUntil: "", why: "", missing: "", ...o });
 
 test("還要多久：說得出幾天、幾個星期、幾個月", () => {
   assert.deepEqual([1, 9, 20, 59, 75, 169, 365, 560].map(spanText), ["1 天", "9 天", "3 個星期", "8 個星期", "2 個月半", "5 個月半", "1 年", "1 年半"].map((x) => x.replace(/(\d+) 個月半/, "$1 個半月")));
 });
 test("進度：正在拿哪一支、停下來的原因、全部拿完了", () => {
-  assert.equal(paceText(pull()), "今天還能拿 4 支；照現在的點數一天大約 5 支，全部拿完大約還要 5 個半月");
+  assert.equal(paceText(pull()), "今天還能拿 4 支；照現在的點數一天大約 5 支，拿完大約還要 5 個半月");
   assert.equal(paceText(pull({ left: null, days: 0 })), "");
   assert.equal(paceText(pull({ have: 1000, bad: 41 })), "", "剩下的都拿不到，就不說還要多久");
   assert.equal(nowText(pull({ now: { title: "示範課", stage: "下載聲音檔" }, held: "關著" })), "正在拿「示範課」：下載聲音檔");
   assert.equal(nowText(pull({ held: "今天的點數用完了" })), "今天的點數用完了");
   assert.match(nowText(pull()), /自動接著拿/);
   assert.match(nowText(pull({ have: 1041 })), /都有聲音了/);
+  assert.equal(missText(pull({ paused: 502 })), "502 支不到 1 小時，先暫停");
+  assert.equal(paceText(pull({ have: 539, paused: 502 })), "", "剩下的都是暫停的，就不說還要多久");
+  assert.match(nowText(pull({ have: 539, paused: 502 })), /能拿的都拿好了/);
   assert.equal(missText(pull({ later: 2, bad: 3 })), "2 支剛剛沒拿到，時間到會自己再試；3 支試了幾次都拿不到，要你看一下");
 });
 test("一款服務：點數用完是正常的，只有訂閱、金鑰的事才要人處理", () => {

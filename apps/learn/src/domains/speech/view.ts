@@ -14,7 +14,7 @@ import { isShut, mayEdit, mustSee } from "../locker/see.ts";
 import { openLesson } from "../play/page.ts";
 import { fixerFor } from "./glossary.ts";
 import { mayRead, mustRead } from "./readers.ts";
-import { pullOf, pullSay } from "./pull-list.ts";
+import { isPaused, pullOf, pullSay } from "./pull-list.ts";
 import { type Have, PART, hasPart, lessonsBySrc, refOf, srcOf, srcOfFile } from "./src.ts";
 import { type Row, haveOf, linesOf, rowOf, stateOf } from "./store.ts";
 import { batchRest, batchShare, queueSpeech } from "./work.ts";
@@ -99,7 +99,9 @@ export async function speechAt(c: Ctx, p: Place): Promise<Speech> {
   const now = stateIn(p, r, await soundFiles(c));
   const lines = now.ready ? await linesOf(c, p.src, { start: p.start, end: p.end, fix: await fixerFor(c, p.owner) }) : [];
   const set = r?.lane === "batch" ? await c.settings("speech") : null;
-  const sound = now.state === "sound" ? pullSay(await pullOf(c, refOf(p.src))) : "";
+  const pull = now.state === "sound" ? await pullOf(c, refOf(p.src)) : null;
+  const off = now.state === "sound" && isPaused(lessonsBySrc(await c.catalog()).get(p.src) ?? [], (await c.settings("ytAudio")).aheadMin, pull, r);
+  const sound = now.state === "sound" ? pullSay(pull, off ? "比較短的影片先暫停，還沒開始轉" : "") : "";
   const waiting = !sound && r && (r.state === "queued" || r.state === "wait") && !r.note ? !(await hasRoom(c, set ? batchShare(set, c.ms) : 100)) : false;
   return { src: p.src, start, ...now, note: now.state === "done" ? "" : sound || r?.stage || r?.note || (waiting ? (set ? batchRest(set, c.ms) : WAIT_TEXT) : ""), lines, summary, hidden: p.hidden, can: p.can, minutes };
 }
