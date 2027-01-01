@@ -241,6 +241,9 @@ export type YtPull = {
   /** 剛剛沒拿到、時間到會自己再試的；試滿了、要人看的。 */
   later: number;
   bad: number;
+  /** 太短、先暫停的幾支（有人按「優先轉」才拿）；短於幾分鐘算太短。 */
+  paused: number;
+  min: number;
 };
 export type YtBad = { video: string; title: string; path: string; note: string; tries: number; at: string };
 export type YtBoard = {

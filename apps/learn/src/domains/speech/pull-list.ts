@@ -2,6 +2,7 @@
  * 先拿哪一支的聲音，和每一支試到第幾次（yt_pulls）。
  *
  * 要拿的＝課程教材用到的 YouTube 影片（回收桶不算），加上會員自己的檔案裡等著轉文字的；已經有聲音的不算。
+ * 太短的（設定 aheadMin，預設不到一小時）先暫停：只有人按過「優先轉」「再試」、會員自己的檔案才拿。
  * 順序（改順序只改 rankOf）：
  *   1. 有人在等的：剛按了「再試」、按了「優先轉」的（後按的先）、會員自己的檔案（先排的先）
  *   2. 新上架的教材先（杜杜龍 2027-01-02）；舊網站搬來的沒有上架時間，排在後面、照課程日期新的先；還沒上架的課排最後
@@ -71,8 +72,15 @@ export const pullAgain = (b: Base, videos: readonly string[], before = "9"): Pro
 /** 叫醒「先把聲音拿好」；已經在排隊、正在做就不會重複。 */
 export const wakeSound = (b: Base): Promise<void> => enqueue(b, { kind: "speech.sound", key: "speech.sound" });
 
-/** 等聲音的時候跟人說什麼。 */
-export function pullSay(p: Pull | null | undefined): string {
+/** 這支影片太短，先不自動拿；長度不知道的也一樣。 */
+const tooShort = (lessons: readonly Lesson[], min: number): boolean => min > 0 && Math.max(0, ...lessons.map((l) => l.media?.seconds ?? 0)) < min * 60;
+/** 太短、又沒有人在等的：暫停中。r＝它的逐字稿排到哪裡。 */
+export const isPaused = (lessons: readonly Lesson[], min: number, p: Pull | null | undefined, r: { prio: number; lane: string } | null | undefined): boolean =>
+  tooShort(lessons, min) && !p?.first && !(r?.prio ?? 0) && r?.lane !== "file";
+
+/** 等聲音的時候跟人說什麼。paused＝太短、先暫停的，要說的那一句。 */
+export function pullSay(p: Pull | null | undefined, paused = ""): string {
+  if (paused && !isHeld(p ?? undefined) && p?.state !== "bad") return paused;
   if (!p) return "排隊等著拿影片的聲音，拿到就會自動開始轉";
   if (isHeld(p)) return p.stage || "正在拿影片的聲音";
   const why = sayError(p.note);
@@ -85,8 +93,8 @@ export type Want = { video: string; /** 有人在等：不算在「先拿好」�
 type Item = Want & { open: Open | undefined; pull: Pull | undefined; lessons: readonly Lesson[] };
 /** 現在可以去拿的（還沒排順序）。 */
 export async function missing(b: Base): Promise<Item[]> {
-  const [cat, sounds, pulls, open] = await Promise.all([
-    b.catalog(), soundFiles(b), pullsNow(b),
+  const [cat, sounds, pulls, { aheadMin }, open] = await Promise.all([
+    b.catalog(), soundFiles(b), pullsNow(b), b.settings("ytAudio"),
     rows<Open>(b.db, "SELECT src, lane, prio, created_at FROM transcripts WHERE state IN ('queued', 'work', 'wait') AND src LIKE 'yt:%'"),
   ]);
   const [by, waiting, at] = [lessonsBySrc(cat), new Map(open.map((r) => [r.src, r])), now()];
@@ -96,7 +104,9 @@ export async function missing(b: Base): Promise<Item[]> {
     const p = pulls.get(video);
     if (sounds.has(video) || (p && (p.state === "bad" || p.wake_at > at || p.held_until > at))) return [];
     const r = waiting.get(src);
-    return [{ video, asked: !!p?.first || (r?.prio ?? 0) > 0 || r?.lane === "file", open: r, pull: p, lessons: by.get(src) ?? [] }];
+    const lessons = by.get(src) ?? [];
+    if (isPaused(lessons, aheadMin, p, r)) return [];
+    return [{ video, asked: !!p?.first || (r?.prio ?? 0) > 0 || r?.lane === "file", open: r, pull: p, lessons }];
   });
 }
 /** 這些影片有多少人放在清單裡、最近兩個星期看了幾次。查不到就當成沒有，不影響去拿。 */
@@ -134,11 +144,16 @@ export async function sorted(b: Base, list: readonly Item[]): Promise<Want[]> {
   });
 }
 /** 教材用到的影片：幾支有聲音了、幾支等一下會自己再試、幾支試滿了。 */
-export async function pullCount(b: Base): Promise<Pick<YtPull, "have" | "all" | "later" | "bad"> & { pulls: Map<string, Pull>; gone: Pull[] }> {
-  const [cat, sounds, pulls] = await Promise.all([b.catalog(), soundFiles(b), pullsNow(b)]);
-  const by = lessonsBySrc(cat);
+export async function pullCount(b: Base): Promise<Pick<YtPull, "have" | "all" | "later" | "bad" | "paused" | "min"> & { pulls: Map<string, Pull>; gone: Pull[] }> {
+  const [cat, sounds, pulls, { aheadMin: min }, asked] = await Promise.all([
+    b.catalog(), soundFiles(b), pullsNow(b), b.settings("ytAudio"),
+    rows<{ src: string; prio: number; lane: string }>(b.db, "SELECT src, prio, lane FROM transcripts WHERE state IN ('queued', 'work', 'wait') AND src LIKE 'yt:%'"),
+  ]);
+  const [by, waiting] = [lessonsBySrc(cat), new Map(asked.map((r) => [r.src, r]))];
+  const off = (video: string): boolean => isPaused(by.get(`yt:${video}`) ?? [], min, pulls.get(video), waiting.get(`yt:${video}`));
   const videos = [...by.keys()].flatMap((src) => (src.startsWith("yt:") ? [src.slice(3)] : []));
   const left = [...pulls.values()].filter((p) => !sounds.has(p.video) && by.has(`yt:${p.video}`));
   const gone = left.filter((p) => p.state === "bad").sort((a, z) => z.at.localeCompare(a.at));
-  return { have: videos.filter((v) => sounds.has(v)).length, all: videos.length, later: left.filter((p) => p.state === "wait" && p.tries > 0 && !isHeld(p)).length, bad: gone.length, pulls, gone };
+  return { have: videos.filter((v) => sounds.has(v)).length, all: videos.length, later: left.filter((p) => p.state === "wait" && p.tries > 0 && !isHeld(p) && !off(p.video)).length, bad: gone.length,
+    paused: videos.filter((v) => !sounds.has(v) && pulls.get(v)?.state !== "bad" && !isHeld(pulls.get(v)) && off(v)).length, min, pulls, gone };
 }

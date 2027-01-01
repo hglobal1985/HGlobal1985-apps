@@ -87,7 +87,7 @@ export async function tickSound(j: Job): Promise<{ note: string }> {
   if (door.stop) return { note: door.stop };
   const n = (await missing(j)).filter((x) => !door.only || x.asked || (door.only === LATE && x.open)).length;
   if (n) await wakeSound(j);
-  return { note: n ? `還有 ${n} 支沒有聲音，接著拿` : door.only || "課程的影片都有聲音了" };
+  return { note: n ? `還有 ${n} 支沒有聲音，接著拿` : door.only || "目前沒有要拿的" };
 }
 
 /** 後台兩頁上面那一條：做到哪裡、為什麼停。 */
@@ -104,9 +104,9 @@ export async function pullBoard(b: Base): Promise<{ pull: YtPull; bad: YtBad[]; 
   const one = await oneCost(b);
   const perDay = ahead ? Math.min(able.reduce((s, w) => s + w.dayCap, 0), set.aheadDay || Infinity) / one : 0;
   const left = ahead ? Math.floor(Math.min(able.reduce((s, w) => s + leftNow(w), 0), door.left) / one) : null;
-  const rest = n.all - n.have - n.bad;
+  const rest = n.all - n.have - n.bad - n.paused;
   const pull: YtPull = {
-    have: n.have, all: n.all, later: n.later, bad: n.bad,
+    have: n.have, all: n.all, later: n.later, bad: n.bad, paused: n.paused, min: n.min,
     now: going ? { title: nameOf(going.video), stage: going.stage || "正在拿影片的聲音" } : null,
     left,
     perDay: Math.round(perDay * 10) / 10,

@@ -5,6 +5,7 @@ import { sizeText } from "@shared/text.ts";
 import { whenText } from "@shared/time.ts";
 
 const GB = 1024 ** 3;
+export const minText = (n: number): string => (n % 60 ? `${n} 分鐘` : `${n / 60} 小時`);
 /** 大約多久：兩個星期以內說幾天，兩個月以內說幾個星期，再久說幾個月、幾年（半個也說）。 */
 export function spanText(days: number): string {
   const half = (n: number, unit: string): string => {
@@ -15,20 +16,20 @@ export function spanText(days: number): string {
   if (days < 60) return `${Math.round(days / 7)} 個星期`;
   return days < 365 ? half(days / 30, "個月") : half(days / 365, "年");
 }
-/** 還要多久：「今天還能拿 4 支；照現在的點數一天大約 5 支，全部拿完大約還要 5 個半月」。 */
+/** 還要多久：「今天還能拿 4 支；照現在的點數一天大約 5 支，拿完大約還要 5 個半月」。 */
 export function paceText(p: YtPull): string {
-  const rest = p.all - p.have - p.bad;
+  const rest = p.all - p.have - p.bad - p.paused;
   if (rest <= 0) return "";
-  return [p.left === null ? "" : `今天還能拿 ${p.left} 支`, p.days ? `照現在的點數一天大約 ${p.perDay} 支，全部拿完大約還要 ${spanText(p.days)}` : ""].filter(Boolean).join("；");
+  return [p.left === null ? "" : `今天還能拿 ${p.left} 支`, p.days ? `照現在的點數一天大約 ${p.perDay} 支，拿完大約還要 ${spanText(p.days)}` : ""].filter(Boolean).join("；");
 }
 /** 現在在做什麼、為什麼停。 */
 export function nowText(p: YtPull): string {
   if (p.now) return `正在拿「${p.now.title}」：${p.now.stage}`;
-  if (p.all - p.have - p.bad <= 0) return p.bad ? "能拿的都拿好了。" : "課程的影片都有聲音了。";
+  if (p.all - p.have - p.bad - p.paused <= 0) return p.bad || p.paused ? "能拿的都拿好了。" : "課程的影片都有聲音了。";
   return p.held || "等一下自動接著拿下一支，不用按。";
 }
 /** 剛剛沒拿到、拿不到的各幾支。 */
-export const missText = (p: YtPull): string => [p.later ? `${p.later} 支剛剛沒拿到，時間到會自己再試` : "", p.bad ? `${p.bad} 支試了幾次都拿不到，要你看一下` : ""].filter(Boolean).join("；");
+export const missText = (p: YtPull): string => [p.paused ? `${p.paused} 支不到 ${minText(p.min)}，先暫停` : "", p.later ? `${p.later} 支剛剛沒拿到，時間到會自己再試` : "", p.bad ? `${p.bad} 支試了幾次都拿不到，要你看一下` : ""].filter(Boolean).join("；");
 
 /** 聲音檔放一個月多少錢：免費的那 10 GB 別的檔案已經在用，所以照全部都要算。 */
 const monthText = (bytes: number): string => {

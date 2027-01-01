@@ -125,6 +125,8 @@ export type YtAudioRules = {
   ahead: boolean;
   /** 「先拿好」一天最多用幾點，0＝不限；有人在等的不算在內。 */
   aheadDay: number;
+  /** 自動只拿幾分鐘以上的影片，0＝全部都拿；不到的先暫停，有人按「優先轉」才拿（杜杜龍 2027-01-02）。 */
+  aheadMin: number;
   /** 一天最多幾點（MP3 一支 4 點，超過三小時的至少三倍）。 */
   rapidDay: number;
   /** 存成哪一種檔、音質（只有 MP3 能選）。 */
@@ -134,8 +136,8 @@ export type YtAudioRules = {
   long: boolean;
   maxMin: number;
 };
-const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, rapidDay: 480, format: "m4a", kbps: 128, long: true, maxMin: 360 };
-const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, VDA_DAY], rapidDay: [1, VDA_DAY], maxMin: [VDA_MIN.lo, VDA_MIN.hi] });
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, aheadMin: 60, rapidDay: 480, format: "m4a", kbps: 128, long: true, maxMin: 360 };
+const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, VDA_DAY], aheadMin: [0, 180], rapidDay: [1, VDA_DAY], maxMin: [VDA_MIN.lo, VDA_MIN.hi] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
 const coverAi = shape(COVER_AI, { samples: [4, 16], edge: [0, 20], look: [1, 8], perRun: [1, 20], daily: [1, 2000], minutes: [1, 8] });

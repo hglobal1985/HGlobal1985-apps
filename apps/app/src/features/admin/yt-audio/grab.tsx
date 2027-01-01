@@ -5,7 +5,8 @@ import { api, refresh } from "@kit/data";
 import { openOutside } from "@kit/layers";
 import { Button, Field, flashFail, FormBlock, ProgressBar, Select, Stepper, SwitchRow, Text } from "@kit/ui";
 import { clockSec, VDA_ASK, VDA_FORMATS, VDA_MIN, type VdaAsk, type VdaFormat, type VdaStep, vdaWhy, vdaWrong } from "@shared/vda.ts";
-import { KBPS, minText } from "./rules.tsx";
+import { KBPS } from "./rules.tsx";
+import { minText } from "./say.ts";
 
 const PATH = "/admin/yt-audio";
 const FORMATS = (Object.keys(VDA_FORMATS) as VdaFormat[])
