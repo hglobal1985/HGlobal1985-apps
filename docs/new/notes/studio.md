@@ -95,6 +95,9 @@ try { … } catch (e) { await back(); throw e; }                                
 - 存成「M4A 48」（`small`：22.05 kHz、單聲道，杜杜龍 2027-01-01 選的）：對方不能直接給，所以先拿 M4A 放在 `tr-audio/yt-<影片>.m4a`，再請轉檔主機（`/audio?to=small`）壓好存進 `yt-audio/`，壓好才刪原本那一份；壓不成就休息一小時，下次接著壓、不再扣點數。轉檔主機關著就完全不去拿，只有杜杜龍能在「雲端花費」打開。轉檔主機要先換成認得 `to=small` 的版本（`npm run deploy -w @learn/convert`，要開著 Docker）。
 - **聲音壓小（杜杜龍 2027-01-02 定案，取代上面的「M4A 48」）**：格式看 `docs/new/聲音格式.md`。「我不要用 cloudflare 的主機做，額度不夠」→ 在他的 Mac 上壓：`apps/learn/scripts/mac-opus.mjs`，壓好放 `yt-audio/s/<影片>.m4a`，`speech/small.ts` 每十分鐘記進 `yt_small`，記下來才會用。原本的檔（`yt_audio`）不動：轉文字、播不了 Opus 的舊手機都用它。
 - 縮小時接得順：播影片的時候，播放器讓聲音檔跟著影片走、先下載附近的（`av.web.ts` 的 `near`，影片走了 20 秒才再跳一次），只有壓小的才做；手機開省流量就不做。2027-01-02 用電腦的 Chrome 加 0.4 秒的網路延遲量：縮小後出聲從 0.53 秒變 0.14 秒。
+- **iPad、iPhone 看 YouTube：聲音從頭就由我們存的聲音檔出，YouTube 靜音只出畫面**（`player/pair.ts`、`driver.web.ts` 的 `follow`、`av.web.ts` 的 `along`；安卓照舊縮小才換）。原因：杜杜龍 2027-01-02 用 iPad 試，縮小、關螢幕一聲都沒有；iPad 模擬器量到縮小以後才開始播的聲音檔有在走、但一律被靜音（不准有聲音地開始）。改了以後同一台模擬器、真的 YouTube，縮小 8 秒聲音沒有斷、沒有被靜音，回來差 0.1 秒以內。不可以改回「縮小才換」。
+  - YouTube 先出聲，聲音檔靜音對好秒數（差 0.35 秒以內）才換手；差一點用 0.95／1.05 倍慢慢追，差多了才跳。YouTube 停住 1.2 秒（廣告、等網路）聲音就停下來等。聲音檔被手機停掉三次就還給 YouTube。
+  - 在 Mac 上自動按模擬器：自己寫一個小的 XCUITest 去按 Safari、按主畫面鍵，不會動到滑鼠；Xcode 27 沒有 Simulator.app 了，`safaridriver` 連不上模擬器。
 - 原始的 M4A 要搬到他另外指定的 Google 帳號（2027-01-02 他確認：這一批不用第 18 條的 starry 那個，其他檔案照舊），還沒做：Claude 的連接器一個檔最多約 7 MB，傳不了；等他決定要不要由行動大學直接傳。**檔案桶裡的原始檔他還沒同意刪**，問過才可以刪，刪以前轉文字要先讀得懂 Opus。
 - 改錯字：能編這門課的人改了馬上生效、可以復原；其他人是送出、後台「改錯字審核」採用；採用後專有名詞進詞庫。復原會連自動加進詞庫的詞一起收回。
 - 畫面：面板 `features/speech/panel.tsx`、檔案摘要 `features/speech/summary.tsx`，都用 `lazyPart` 晚一點才下載。

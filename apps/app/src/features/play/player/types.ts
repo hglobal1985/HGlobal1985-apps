@@ -68,6 +68,12 @@ export type Engine = {
   prime?(url: string): void;
   /** 已經接好（prime）的聲音檔，把這一秒附近先下載好：換過來的時候不用等網路。 */
   near?(sec: number): void;
+  /** 已經接好（prime）的聲音檔，跟著 YouTube 一起播、由它出聲（pair.ts）。sec＝畫面現在第幾秒。loud＝對上以前就先出聲（YouTube 已經靜音了）。對上了、真的有聲音才回傳 on；cut＝被手機停掉了；bad＝這個檔播不出來。 */
+  along?(sec: number, rate: number, muted: boolean, loud: boolean): "on" | "wait" | "cut" | "bad";
+  /** 不跟了，停下來。 */
+  apart?(): void;
+  /** 只有 YouTube：聲音由聲音檔出，它一直靜音。 */
+  quiet?(on: boolean): void;
   /** 只有 YouTube：露出它原本的畫面，按得到廣告的「略過」。影片一動就自己收回去。 */
   raw?(on: boolean): void;
   /** 只有 YouTube：不用了，整個拿掉（食譜裡的小播放器；全站那一個一直留著）。 */

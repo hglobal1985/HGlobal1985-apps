@@ -5,6 +5,7 @@
  * - 影片和聲音這兩個元件整個網站只建一次：按過一次以後就有「可以出聲音」的許可，換下一支不會被擋。
  */
 import type { PlaySource } from "@shared/watch/course.ts";
+import { chase } from "./pair.ts";
 import { HLS_OPTIONS, type HlsLike, loadHls, soundIn } from "./hls.web.ts";
 import type { Engine, Report, Start } from "./types.ts";
 
@@ -40,6 +41,12 @@ export function av(box: HTMLElement, out: Report): Engine {
   let retry = 0;
   let tubes: HlsLike[] = [];
   let blessed = false;
+  /** 正跟著 YouTube 一起播；正在叫它播；正在追；跳過去要花幾秒（先跳到前面一點，落下來剛好對上）。 */
+  let beside = false;
+  let calling = false;
+  let sounded = false;
+  let chasing = false;
+  let cost = 0;
 
   const close = () => {
     tubes.forEach((h) => h.destroy());
@@ -128,13 +135,17 @@ export function av(box: HTMLElement, out: Report): Engine {
   const again = () => {
     set = ++job;
     close();
-    split = moved = false;
+    const on = beside && !a.paused; // 本來就跟著 YouTube 在播：什麼都不要動，接著播
+    beside = split = false;
+    moved = on;
+    if (on) o = { ...o!, from: a.currentTime };
     shift = 0;
     main = a;
     a.muted = false;
     v.style.visibility = "hidden";
     v.removeAttribute("src");
     if (a.readyState > 0) begun(a);
+    if (on) out.phase("playing");
     if (want) go();
   };
   /** 第一次按的那一刻，兩個元件都先叫它播一下：之後換影片、縮小改播聲音才不會被手機擋。不是手指按的（自動接下一筆）不算，下次再試。 */
@@ -239,7 +250,45 @@ export function av(box: HTMLElement, out: Report): Engine {
       a.muted = true;
       a.src = url;
       // 馬上就真的用到它了（load 放了 o）就不要停。
-      a.play().then(() => o ?? a.pause(), () => undefined);
+      a.play().then(() => o ?? (beside || a.pause()), () => undefined);
+    },
+    along(sec, rate, muted, loud) {
+      if (a.error) return "bad";
+      if (!beside) {
+        beside = true; // 從縮小回來的時候它正在播：不停，直接跟
+        want = chasing = false;
+        o = null;
+        a.preload = "auto";
+        sounded = false;
+      }
+      if (a.readyState < 1 || a.seeking || calling) return "wait";
+      if (!sounded) a.muted = muted || !loud; // 對上以前先不出聲，才不會有回音
+      if (a.paused) {
+        if (sounded) return (sounded = false), "cut";
+        a.currentTime = sec + cost;
+        a.playbackRate = rate;
+        calling = true;
+        a.play().then(() => beside || a.pause(), () => undefined).finally(() => (calling = false));
+        return "wait";
+      }
+      if (a.readyState < 3) return "wait";
+      const off = a.currentTime - sec;
+      const how = chase(off, chasing);
+      if (how === "jump") {
+        if (Math.abs(off) < 2) cost = Math.min(2, Math.max(0, cost - off));
+        a.currentTime = sec + cost;
+        return "wait";
+      }
+      chasing = how !== 1;
+      if (Math.abs(a.playbackRate - rate * how) > 0.001) a.playbackRate = rate * how;
+      a.muted = muted;
+      sounded = true;
+      return "on";
+    },
+    apart() {
+      if (!beside) return;
+      beside = false;
+      a.pause();
     },
     near(sec) {
       if (want || !a.paused || a.seeking || a.readyState < 1 || a.error) return;
@@ -248,7 +297,7 @@ export function av(box: HTMLElement, out: Report): Engine {
       a.currentTime = sec;
     },
     stop() {
-      want = false;
+      want = beside = false;
       o = null;
       job++;
       close();
