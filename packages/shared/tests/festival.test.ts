@@ -30,15 +30,17 @@ test("第幾個星期幾：母親節（五月第二個星期日）、最後一�
 test("預設：每年十二月一整個月是雪夜耶誕，台灣時間半夜換", () => {
   const [run, ...more] = runsOf(DEFAULT_FESTIVALS.list, tw("2026-12-27T05:00:00"));
   assert.deepEqual([run!.skin, run!.from, run!.to], ["xmas", tw("2026-12-01T00:00:00"), tw("2027-01-01T00:00:00")]);
-  // 緊接著的下一檔：一月一整個月的煙火跨年，中間沒有空檔。
-  assert.deepEqual(more.map((x) => [x.skin, x.from, x.to]), [["nye", tw("2027-01-01T00:00:00"), tw("2027-02-01T00:00:00")]]);
+  // 緊接著的下兩檔：一月一整個月的煙火跨年、二月一整個月的賀新年，中間沒有空檔。
+  assert.deepEqual(more.map((x) => [x.skin, x.from, x.to]), [["nye", tw("2027-01-01T00:00:00"), tw("2027-02-01T00:00:00")], ["cny", tw("2027-02-01T00:00:00"), tw("2027-03-01T00:00:00")]]);
   assert.equal(skinFor([run!, ...more], [], tw("2027-01-01T00:00:00")), "nye");
-  assert.equal(skinFor([run!, ...more], [], tw("2027-02-01T00:00:00")), "classic");
+  assert.equal(skinFor([run!, ...more], [], tw("2027-02-01T00:00:00")), "cny");
+  assert.equal(skinFor([run!, ...more], [], tw("2027-03-01T00:00:00")), "classic");
+  assert.equal(runsOf(DEFAULT_FESTIVALS.list, tw("2028-02-10T00:00:00"))[0]!.to, tw("2028-03-01T00:00:00"), "閏年多一天");
   assert.equal(skinFor([run!], [], tw("2026-12-31T23:59:59")), "xmas");
   assert.equal(skinFor([run!], [], tw("2027-01-01T00:00:00")), "classic");
   assert.equal(skinFor([run!], [run!.key], tw("2026-12-27T05:00:00")), "classic", "自己切回去的");
   const later = runsOf(DEFAULT_FESTIVALS.list, tw("2027-11-20T00:00:00"));
-  assert.deepEqual(later.map((x) => x.skin), ["xmas", "nye"]);
+  assert.deepEqual(later.map((x) => x.skin), ["xmas", "nye", "cny"]);
   assert.notEqual(later[0]!.key, run!.key, "明年是新的一檔，切回去的也會再換");
   assert.equal(nextTurn(later, tw("2027-11-20T00:00:00")), tw("2027-12-01T00:00:00"));
   assert.deepEqual(runsOf(DEFAULT_FESTIVALS.list, tw("2027-06-01T00:00:00")), []);
