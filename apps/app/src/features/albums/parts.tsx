@@ -58,7 +58,7 @@ type FrameProps = {
   /** 念給看不到畫面的人聽：平常做什麼、叫什麼。 */
   verb: string;
   name: string;
-  /** 左下角的小字（日期）；空的就不放。 */
+  /** 左下角的小字（日期、第幾張）；空的就不放。 */
   note: string;
   /** 下面有橫幅時，小字要往上讓多高。 */
   lift?: number;
@@ -71,7 +71,7 @@ type FrameProps = {
   children?: ReactNode;
 };
 /** 照片牆上的一格：照片和相簿同一個外框（大小、圓角、字、記號、打勾），杜杜龍 2027-01-01：兩種要排在一起、長得一樣。 */
-function Frame({ pic, w, ratio, verb, name, note, lift = 0, onPress, onLongPress, picked, who, children }: FrameProps) {
+export function Frame({ pic, w, ratio, verb, name, note, lift = 0, onPress, onLongPress, picked, who, children }: FrameProps) {
   const { c } = useTheme();
   const picking = picked !== undefined;
   return (

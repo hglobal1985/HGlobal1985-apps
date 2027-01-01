@@ -6,7 +6,7 @@ import { api } from "@kit/data";
 import { go, openOutside } from "@kit/layers";
 import { flashText } from "@kit/ui";
 import { type FileUrl, viewFile } from "@/features/files/view.ts";
-import { mayLook } from "@/features/files/save-gate.tsx";
+import { mayLook, maySave } from "@/features/files/save-gate.tsx";
 import { player } from "../player/store.ts";
 import { denied } from "./denied.ts";
 
@@ -25,4 +25,27 @@ export async function openFile(page: CoursePage, l: PageLesson, f: LessonFile): 
   } catch (e) {
     denied(page, e);
   }
+}
+/** 下載原始檔：先在這一下按的時候開好位置，手機才不會擋。 */
+export async function saveFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise<void> {
+  if (!l.gate.open) return denied(page, l.gate);
+  if (!(await maySave(f.save, f.look ? undefined : () => void openFile(page, l, f)))) return;
+  await saveBy(page, () => askFile(f.id, false));
+}
+/** 放在附件的聲音檔、影片檔：下載原始檔。 */
+export async function saveOwn(page: CoursePage, l: PageLesson): Promise<void> {
+  if (!l.gate.open) return denied(page, l.gate);
+  if (await maySave(l.own?.gate)) await saveBy(page, () => api<FileUrl>("POST", `/lessons/${encodeURIComponent(l.id)}/save`, {}));
+}
+async function saveBy(page: CoursePage, ask: () => Promise<FileUrl>): Promise<void> {
+  try {
+    const { saveUrl } = await import("@/features/files/save");
+    await saveUrl(await ask());
+  } catch (e) {
+    denied(page, e);
+  }
+}
+/** 放在附件的 YouTube、乾淨世界影片：打開它原本的網站。 */
+export async function openOwn(l: PageLesson): Promise<void> {
+  if ((await maySave(l.own?.gate)) && l.own?.url) openOutside(l.own.url);
 }

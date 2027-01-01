@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import { centerTitle, codeOpen, type DownloadWho, followsSeries, lessonTitle, numberFulls, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, withRules } from "../../shared.ts";
+import { centerTitle, codeOpen, type DownloadWho, followsSeries, lessonTitle, numberFulls, googleFile, isDownloadWho, mustEnroll, type SeriesRules, type ViewScope, urlNames, unitText, withRules } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -14,7 +14,7 @@ const READ: Record<string, string> = {
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
   blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
   blockBrands: "SELECT block_id, brand_id FROM block_brands ORDER BY block_id, pos",
-  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, as_file, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
+  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, as_file, save_who, is_lead, is_topic, is_summary, is_short, open_new, cover_key, still_key, thumb_sec, ai_sec, art_ver, created_at FROM lessons ORDER BY course_id, pos",
   nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
   attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type, created_at, look_who, save_who FROM attachments ORDER BY lesson_id, main DESC, pos",
@@ -66,7 +66,7 @@ export function build(raw: Raw): Catalog {
       S(r.id),
       {
         id: S(r.id), name: S(r.name), title: S(r.shown_name) || S(r.name), pos: N(r.pos), listType: S(r.list_type), sheetTitle: S(r.sheet_title), sheetOrder: S(r.sheet_order), sheetStrip: S(r.sheet_strip), urlMode: S(r.url_mode), showInAll: yes(r.show_in_all),
-        guidanceUnit: S(r.guidance_unit), host: r.host_name ? { unit: orNull(r.host_unit_id), name: centerTitle(S(r.host_name)) } : null, art: art(r), slug: slugOf.get(`series:${S(r.id)}`) ?? null, rules: parse<SeriesRules>(S(r.rules_json) || "{}", {}), courses: [],
+        guidanceUnit: S(r.guidance_unit), host: r.host_name ? { unit: orNull(r.host_unit_id), name: centerTitle(unitText(S(r.host_name))) } : null, art: art(r), slug: slugOf.get(`series:${S(r.id)}`) ?? null, rules: parse<SeriesRules>(S(r.rules_json) || "{}", {}), courses: [],
       },
     ]),
   );
@@ -90,7 +90,7 @@ export function build(raw: Raw): Catalog {
   for (const r of raw.courses!) {
     const id = S(r.id);
     const s = series.get(S(r.series_id)) ?? null;
-    const hosts = hostsOf(id).map((h) => ({ unit: orNull(h.unit_id), name: centerTitle(S(h.name)) }));
+    const hosts = hostsOf(id).map((h) => ({ unit: orNull(h.unit_id), name: centerTitle(unitText(S(h.name))) }));
     const price = N(r.price_twd);
     const paid = price > 0 || yes(r.price_tba);
     const inviteOnly = yes(r.invite_only);
@@ -155,7 +155,7 @@ export function build(raw: Raw): Catalog {
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
       id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), counts: true, made: S(r.created_at), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
-      isFull: yes(r.is_full) || yes(r.full_mark), fullMark: yes(r.full_mark), asFile: yes(r.as_file), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
+      isFull: yes(r.is_full) || yes(r.full_mark), fullMark: yes(r.full_mark), asFile: yes(r.as_file), save: whoIs(r.save_who), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];

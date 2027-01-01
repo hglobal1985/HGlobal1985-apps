@@ -3,11 +3,12 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Icon, Img, Text } from "@kit/ui";
 import type { LessonDoc, MediaInfo } from "@shared/studio.ts";
-import { lessonIcon, lessonPic } from "./pics.ts";
+import { useLessonPic } from "./frame-pics.ts";
+import { lessonIcon } from "./pics.ts";
 
 export function Thumb({ lesson, media, w = 92, eager }: { lesson: LessonDoc; media: MediaInfo | undefined; w?: number; eager?: boolean }) {
   const { c, sz, tint } = useTheme();
-  const pic = lessonPic(lesson, media);
+  const { pic } = useLessonPic(lesson, media);
   const [icon, color] = lessonIcon(lesson, media);
   const width = sz(w);
   const tile = (

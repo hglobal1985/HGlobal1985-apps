@@ -251,8 +251,8 @@ export async function sweepPicks(j: Job): Promise<{ note: string }> {
   return { note: `清掉 ${gone.length} 支` };
 }
 /** 自己選的那一秒剛好是 AI 挑過的其中一張：直接用那一張，不用再開瀏覽器抓。 */
-export async function candAt(b: Base, lesson: string, sec: number): Promise<Uint8Array | null> {
-  const list = await rows<PickRow>(b.db, "SELECT p.picks_json FROM lessons l JOIN lessons o ON o.play_id = l.play_id JOIN cover_picks p ON p.target = 'lesson:' || o.id WHERE l.id = ?", lesson);
+export async function candAt(b: Base, media: string, sec: number): Promise<Uint8Array | null> {
+  const list = await rows<PickRow>(b.db, "SELECT p.picks_json FROM lessons l JOIN cover_picks p ON p.target = 'lesson:' || l.id WHERE l.media_id = ?", media);
   const key = list.flatMap(candsOf).find((c) => Math.abs(c.sec - sec) < 0.05)?.key;
   const obj = key ? await b.env.MEDIA.get(key) : null;
   return obj && new Uint8Array(await obj.arrayBuffer());

@@ -75,6 +75,8 @@ export type AskBoard = {
   eggs?: number;
   /** 連點扭蛋：per 下送 give 次問 AI、隔 gap 秒以內都算連續、每 boom 下放一次煙火；rest＝今天還可以送幾次（0＝不送，也不用來報到）。 */
   taps?: { per: number; gap: number; boom: number; give: number; rest: number };
+  /** 扭蛋連點排行榜有沒有打開。 */
+  ranks?: boolean;
   /** 這一頁的本人（或超級管理員）：可以關掉、打開。 */
   own: boolean;
   /** 看得到大家問過的（上台者本人、超級管理員）；沒寫的人 items 只有自己問的。 */

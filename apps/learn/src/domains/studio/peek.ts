@@ -1,28 +1,31 @@
 /** 編輯時先看、先聽一下：聲音檔轉到簽過的網址；Mux 影片給某一秒的畫面（挑封面、對時間用）。 */
-import { isHq, isSuper } from "../../shared.ts";
+import { type FrameAnswer, isHq, isSuper } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
 import { fail, notFound, redirect } from "../../kernel/http.ts";
 import { audioUrl } from "../media/audio.ts";
+import { answerOf, askFrame } from "../media/frames.ts";
 import { muxShotUrl } from "../media/mux.ts";
-import type { Lesson } from "../catalog/types.ts";
 import { audioKey } from "./proof.ts";
 import { deskOf } from "./rules.ts";
 
 /** 他可以碰的才給：能編的卡裡有這支、自己上台的那一筆就是這支，或這幾天自己剛傳的聲音檔。 */
-async function mayPeek(c: Ctx, media: string): Promise<boolean> {
+export async function mayPeek(c: Ctx, media: string): Promise<boolean> {
   const d = await deskOf(c);
   if (isHq(d.me)) return true;
   for (const l of d.cat.lessons.values()) if (l.media?.id === media && (d.reach.materials(l.course) || l.people.some((p) => p.person.member === d.me.id))) return true;
   const key = audioKey(media);
   return !!key && !!(await row(c.db, "SELECT 1 ok FROM uploads u JOIN blobs b ON b.hash = u.hash WHERE u.member_id = ? AND b.key = ? LIMIT 1", d.me.id, key));
 }
-/** 可以改這一筆封面的人，才看得到、叫得動 AI 挑的那幾張。 */
-export async function pickable(c: Ctx): Promise<Lesson> {
-  const d = await deskOf(c);
-  const l = d.cat.lessons.get(c.params["id"] ?? "") ?? notFound("這一筆教材");
-  if (!d.reach.materials(l.course) && !l.people.some((p) => p.person.member === d.me.id)) return fail(403, "forbidden", "你沒有編輯這張卡的權限");
-  return l;
+/** POST /studio/frames { media, sec, again }：選好的那一格先抓；再問一次就是看抓好了沒。能上傳封面的人就可以用；我們主機的影片要能編那一張卡。 */
+export async function wantFrame(c: Ctx): Promise<FrameAnswer> {
+  const b = await c.body<{ media?: unknown; sec?: unknown; again?: unknown }>();
+  const [media, sec] = [String(b.media ?? ""), Number(b.sec)];
+  if (!/^(yt|mux):/.test(media) || !Number.isFinite(sec) || sec < 0 || sec > 86_400) return fail(400, "bad_input", "這支影片不能用某一秒當封面");
+  if (!(await c.reach()).any && !(await c.catalog()).speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有換封面的權限");
+  if (media.startsWith("mux:") && !isSuper(c.me) && !(await mayPeek(c, media))) return fail(403, "forbidden", "你沒有編輯這張卡的權限");
+  if (!(await row(c.db, "SELECT 1 ok FROM media WHERE id = ?", media))) return notFound("這支影片");
+  return answerOf(await askFrame(c, media, Math.round(sec * 1000) / 1000, b.again === true ? 0 : undefined));
 }
 export async function peek(c: Ctx): Promise<Response> {
   const media = c.q("media") ?? "";

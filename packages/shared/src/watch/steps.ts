@@ -46,7 +46,7 @@ export const speakersOf = (list: readonly Who[], people: Names): string => speak
 export const factsOf = ({ card, views, follow }: { card: { lessons: number; minutes: number; starts?: string | null }; views: number; follow: { n: number } }): string[] =>
   !card.lessons || isAhead({ starts: card.starts ?? null }) ? [] : headFacts({ lessons: card.lessons, minutes: card.minutes, views, fans: follow.n });
 
-export type Shown = PageBlock & { rows: PageLesson[] };
+export type Shown = PageBlock & { rows: PageLesson[]; /** 「附件」分頁裡的那一塊。 */ files?: true };
 /** 照順序分成幾塊；完整版影片全部集中成一塊，排在最後。沒有區塊的（title 空白）直接列，不寫標題（杜杜龍 2026-12-31）。 */
 export function blocksOf(page: CoursePage): Shown[] {
   const by = new Map(page.lessons.map((l) => [l.id, l]));
@@ -54,29 +54,32 @@ export function blocksOf(page: CoursePage): Shown[] {
   const full = page.full.flatMap((id) => by.get(id) ?? []);
   return full.length ? [...list, { id: "full", no: null, title: FULL_BLOCK, seconds: full.reduce((n, l) => n + l.seconds, 0), from: null, lessons: page.full, rows: full }] : list;
 }
+/** 判斷放哪一個分頁要看的那幾樣：課程頁的一筆、編輯畫面的一筆都可以。 */
+type Filed = { asFile?: boolean; media: string | null; files: readonly { type: string }[] };
 /** 列在「附件」，不列在「列表」「縮圖」的：只有檔案、不能直接播的（PDF、簡報、連結…），和編輯的人指定放在附件的影片。 */
-export const onlyFiles = (l: PageLesson): boolean => !!l.asFile || (!l.media && l.files.length > 0 && !l.files.some((f) => f.type === "video" || f.type === "audio"));
+export const onlyFiles = (l: Filed): boolean => !!l.asFile || (!l.media && l.files.length > 0 && !l.files.some((f) => f.type === "video" || f.type === "audio"));
 /** 「列表」「縮圖」要列的：只放影片和聲音，附檔一律不列（杜杜龍 2026-12-31）；整塊都是檔案的那一塊也不出現。 */
 export const playBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => (b.rows.some(onlyFiles) ? { ...b, rows: b.rows.filter((l) => !onlyFiles(l)) } : b)).filter((b, i) => b.rows.length > 0 || !blocks[i]!.rows.length);
 /** 「附件」裡有沒有這一筆：有檔案的，和放在附件的影片。 */
-export const inFiles = (l: PageLesson): boolean => l.files.length > 0 || !!l.asFile;
+export const inFiles = (l: Filed): boolean => l.files.length > 0 || !!l.asFile;
 /** 「附件」要列的那幾塊；時間只算放在附件的影片（不然會寫成整塊的）。 */
-export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter(inFiles), seconds: b.rows.reduce((n, l) => n + (l.asFile ? l.seconds : 0), 0) })).filter((b) => b.rows.length);
+export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, files: true as const, rows: b.rows.filter(inFiles), seconds: b.rows.reduce((n, l) => n + (l.asFile ? l.seconds : 0), 0) })).filter((b) => b.rows.length);
 /** 這一列可以直接播：大頭照中間疊播放鈕。 */
 export const canPlay = (l: PageLesson): boolean => ["play", "sound"].includes(kindOf(l)) && l.gate.open;
-/** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
+/** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。「附件」寫幾份。 */
 export function blockNote(b: Shown): string {
+  if (b.files) return [`${b.rows.reduce((n, l) => n + l.files.length + (l.asFile ? 1 : 0), 0)} 份`, longText(b.seconds)].filter(Boolean).join("・");
   const media = b.rows.filter((l) => l.media && !l.asFile);
   return [`${b.rows.length} ${media.length ? "堂" : "份"}`, longText(b.seconds)].filter(Boolean).join("・");
 }
 /**
- * 一開始要展開哪幾塊（杜杜龍 2026-12-30）：有分區塊的課全部收起來，每次進來都一樣；只有網址指定的那一塊、指定的那一堂所在的那一塊打開。
- * 沒有分區塊的（只有沒有區塊的和完整版）直接全部列出來。
+ * 一種看法一開始要展開哪幾塊（杜杜龍 2027-01-01：每個分頁都自動展開第一個區塊）。blocks＝這一種看法要列的（playBlocks、fileBlocks）。
+ * 網址指定了那一塊、那一堂，就只打開那一塊；沒有分區塊的（只有沒有區塊的和完整版）全部列出來。
  */
 export function openAtFirst(blocks: readonly Shown[], asked: { block: string | null; lesson: string | null }): Set<string> {
-  const split = blocks.some((b) => b.id !== "" && b.id !== "full");
-  const hit = split ? blocks.filter((b) => (asked.lesson !== null && b.rows.some((l) => l.id === asked.lesson)) || (asked.block !== null && (String(b.no) === asked.block || b.id === asked.block))) : blocks;
-  return new Set(hit.map((b) => b.id));
+  if (!blocks.some((b) => b.id !== "" && b.id !== "full")) return new Set(blocks.map((b) => b.id));
+  const hit = blocks.filter((b) => (asked.lesson !== null && b.rows.some((l) => l.id === asked.lesson)) || (asked.block !== null && (String(b.no) === asked.block || b.id === asked.block)));
+  return new Set((hit.length ? hit : blocks.filter((b) => b.title).slice(0, 1)).map((b) => b.id));
 }
 
 /** 沒有影音的教材，看第一個檔案是什麼。 */

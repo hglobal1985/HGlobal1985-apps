@@ -9,11 +9,13 @@ import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
-import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
+import { bump, type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 import { readLater } from "../albums/texts.ts";
 import { sizesSoon } from "../media/drive.ts";
+import { applyFrames } from "../media/frames.ts";
 import { dropFiles } from "../media/store.ts";
 import { makeSoon } from "../previews/queue.ts";
+import { commit } from "./bulk.ts";
 import { derive } from "./derive.ts";
 import { type Loaded, loadCourse } from "./load.ts";
 import { mediaFor, proveFiles } from "./proof.ts";
@@ -134,6 +136,9 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
     }
     c.tookVersions(res.at(-1)!.results);
     c.forget();
+    // 指定了某一秒當封面、那一格已經抓好的：現在就換上去，發布完馬上看得到。
+    const takes = todo.flatMap((r) => r.out.takes);
+    if (takes.length && (await applyFrames(c, takes, 20))) await commit(c, [bump(c.db, "catalog")]);
     for (const r of todo) {
       if (r.out.gone.length) c.after(() => dropFiles(c, r.out.gone, "replaced", c.me.id), "收舊檔案");
       // 剛改好的先抓幾張，其他的每 10 分鐘那一輪會補。

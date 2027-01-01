@@ -11,32 +11,32 @@ import { type After, pour, toAdd } from "./imports/pour.ts";
 import { startSyncs } from "./imports/start.ts";
 import { IntakeBox } from "./intake-box.ts";
 import { IntakeList } from "./intake-list.tsx";
-import { addBlock } from "./order.ts";
+import { addBlock, shownIn } from "./order.ts";
 
 export function AddPanel() {
   const desk = useDesk();
   const to = desk.adding.use();
-  return to ? <Panel block={to.block} onClose={() => desk.adding.set(null)} /> : null;
+  return to ? <Panel block={to.block} asFile={!!to.asFile} onClose={() => desk.adding.set(null)} /> : null;
 }
 /** 這張卡現在有的影片和檔案，還沒發布的也算。 */
 function useHere(): ReadonlyMap<string, string> {
   const [order, lessons] = [useDoc((d) => d.order), useDoc((d) => d.lessons)];
   return useMemo(() => refsIn({ order, lessons }), [order, lessons]);
 }
-function Panel({ block, onClose }: { block: string; onClose: () => void }) {
+function Panel({ block, asFile, onClose }: { block: string; asFile: boolean; onClose: () => void }) {
   const desk = useDesk();
   const here = useHere();
   const box = useMemo(() => new IntakeBox(desk.fresh ? "" : desk.id), [desk]);
   useEffect(() => () => box.clear(), [box]);
   const n = box.items.use((l) => l.length);
   return (
-    <BottomSheet title="新增教材" tall closeLabel={false} onClose={onClose} beforeClose={n ? () => (box.items.get().length ? confirmAsk("這些還沒加進去", "離開的話，剛剛收進來的會不見。", "不要了") : Promise.resolve(true)) : undefined} footer={<Foot box={box} first={block} />}>
+    <BottomSheet title={asFile ? "新增附件" : "新增教材"} tall closeLabel={false} onClose={onClose} beforeClose={n ? () => (box.items.get().length ? confirmAsk("這些還沒加進去", "離開的話，剛剛收進來的會不見。", "不要了") : Promise.resolve(true)) : undefined} footer={<Foot box={box} first={block} asFile={asFile} />}>
       <IntakeList box={box} here={here} />
     </BottomSheet>
   );
 }
 const NEW = "+";
-function Foot({ box, first }: { box: IntakeBox; first: string }) {
+function Foot({ box, first, asFile }: { box: IntakeBox; first: string; asFile: boolean }) {
   const desk = useDesk();
   const { sp } = useTheme();
   const close = useSheetDismiss();
@@ -60,13 +60,17 @@ function Foot({ box, first }: { box: IntakeBox; first: string }) {
       const made = block === NEW ? addBlock(doc) : { doc, id: block };
       const out = pour(made.doc, load, made.id, where);
       got = out;
-      return out.added.length ? out.doc : doc;
+      if (!out.added.length) return doc;
+      // 從「附件」分頁加的影片，就只放在附件。
+      return asFile ? { ...out.doc, lessons: { ...out.doc.lessons, ...Object.fromEntries(out.added.map((id) => [id, { ...out.doc.lessons[id]!, asFile: !!out.doc.lessons[id]!.media }])) } } : out.doc;
     };
     if (n) act(desk, `加了 ${n} 筆`, make);
     else make(d);
     // 新加的等發布成功才設自動檢查；沒有新的要加、卡片也已經在網站上，就馬上設好。
     if (n || desk.fresh || block === NEW) desk.after.push(...got.after);
     else void startSyncs(desk.id, got.after, d).then((ids) => ids.length && flashText("設好了，之後有新的會自動加進來", "good"));
+    // 加進來的都是講義、連結這種只在附件看得到的：直接換到「附件」，才看得到剛剛加了什麼。
+    if (got.added.length && !got.added.some(shownIn(desk.doc, desk.look.get()))) desk.look.set("files");
     box.clear();
     close(() => got.added.length === 1 && singles === 1 && desk.open.set({ on: "lesson", id: got.added[0]! }));
   };

@@ -3,8 +3,9 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Avatar, Card, Chips, EmptyState, ErrorView, Icon, ListRow, MemberOnly, Screen, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
-import { hoursText, RANK_SPANS, type RankBoard, type RankPage as Page, type RankRow, type RankSpan } from "@shared/walk/rank.ts";
+import { Card, Chips, EmptyState, ErrorView, Icon, MemberOnly, Screen, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { hoursText, RANK_SPANS, type RankBoard, type RankPage as Page, type RankSpan } from "@shared/walk/rank.ts";
+import { PlaceRow } from "./place-row.tsx";
 
 type Board = "mine" | "all" | "total" | "avg";
 export default function RankPage() {
@@ -39,7 +40,7 @@ function Boards() {
       {list.rows.length ? (
         <Card gap={0}>
           {list.rows.map((r) => (
-            <Row key={r.id} r={r} avg={now === "avg"} />
+            <PlaceRow key={r.id} r={r} say={now === "avg" ? `平均 ${hoursText(r.seconds)}` : hoursText(r.seconds)} />
           ))}
         </Card>
       ) : (
@@ -64,31 +65,5 @@ function Me({ board, what }: { board: RankBoard; what: string }) {
         </Text>
       </View>
     </View>
-  );
-}
-/** 前三名是金、銀、銅的獎章，其他的寫數字。 */
-function Row({ r, avg }: { r: RankRow; avg: boolean }) {
-  const { c, sz, dark } = useTheme();
-  const medal = [c.gold, dark ? "#C9CED3" : "#9AA3AB", dark ? "#D49A6A" : "#B4703A"][r.place - 1]; // 規矩例外：銀牌、銅牌只有這裡用
-  return (
-    <ListRow
-      title={r.name}
-      subtitle={r.sub}
-      highlight={r.me}
-      href={r.path ?? undefined}
-      leading={
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View style={{ width: sz(34), alignItems: "center" }}>
-            {medal ? <Icon name="ph-medal-fill" size={30} color={medal} /> : <Text bold tone="muted">{r.place}</Text>}
-          </View>
-          <Avatar name={r.name} src={r.pic} size={42} />
-        </View>
-      }
-      right={
-        <Text bold tone="accent">
-          {avg ? `平均 ${hoursText(r.seconds)}` : hoursText(r.seconds)}
-        </Text>
-      }
-    />
   );
 }

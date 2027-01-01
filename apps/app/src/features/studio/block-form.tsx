@@ -40,7 +40,12 @@ export function BlockForm({ id }: { id: string }) {
         <Many title="品牌" picked={b.brands.map((k) => ({ key: k, label: options?.brands.find((x) => x.id === k)?.name ?? "…" }))} options={(options?.brands ?? []).map((x) => ({ key: x.id, label: x.name }))} onChange={(l) => desk.block(id, { brands: l.map((o) => o.key) })} />
       </Group>
       <Group title="區塊的海報和封面" say={b.cover || b.poster ? "已經放了" : "還沒有放"}>
-        <ArtField id={desk.id} place="cover" single art={{ edm: b.poster, cover: b.cover, posters: [], rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(a) => desk.block(id, { poster: a.edm, cover: a.cover })} />
+        <ArtField id={desk.id} place="cover" art={{ edm: b.poster, cover: b.cover, posters: [], rect: null, viewY: 0 }} now={b.cover ? { src: picOf(b.cover) } : null} name={b.title} none="沒有封面時，網站上直接列出教材。" onChange={(make) => desk.set((d) => {
+          const old = d.blocks[id];
+          if (!old) return d;
+          const a = make({ edm: old.poster, cover: old.cover, posters: [], rect: null, viewY: 0 });
+          return { ...d, blocks: { ...d.blocks, [id]: { ...old, poster: a.edm, cover: a.cover } } };
+        })} />
       </Group>
       <SheetRow icon="ph-images-bold" title="活動照片和短片" subtitle={noPhotos ? undefined : "放了就會出現在課程頁，不用等發布"} chevron disabled={!!noPhotos} why={noPhotos} onPress={() => setPhotos(true)} />
       <Group title="內容來自別張卡" hint={bad} bad={!!bad}>

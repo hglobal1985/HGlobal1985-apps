@@ -16,8 +16,10 @@ export const ALL_CENTERS = "centers";
 /** 指導單位寫的總部。 */
 export const HQ_GUIDANCE = "寰宇總部";
 
-/** 別的系統的中心寫成「安麗公司>台灣」（杜杜龍 2027-01-01）：名冊讀進來就是這個寫法，存在主辦單位裡的也是。寰宇的中心平常只寫中心。 */
-export const UNIT_SEP = ">";
+/** 別的系統的中心寫成「安麗公司･台灣」（杜杜龍 2027-01-01：系統和中心中間用點，不用大於符號）：名冊讀進來就是這個寫法，存在主辦單位裡的也是。寰宇的中心平常只寫中心。 */
+export const UNIT_SEP = "･";
+/** 換寫法以前存下來的是「安麗公司>台灣」：讀資料庫的地方先過這一支，後面就只有一種寫法。 */
+export const unitText = (name: string): string => name.replace(">", UNIT_SEP);
 export const underName = (system: string, name: string): string => `${system}${UNIT_SEP}${name}`;
 /** 主辦單位是哪一個別的系統；寰宇的中心、總部是空白。 */
 export const outerOf = (name: string): string => (name === AMWAY ? AMWAY : name.includes(UNIT_SEP) ? name.slice(0, name.indexOf(UNIT_SEP)) : "");
@@ -26,7 +28,7 @@ export const isAmway = (h: { name: string }): boolean => outerOf(h.name) === AMW
 /** 這個主辦單位是不是在 system 這個系統底下（系列固定整個系統時，每張卡可以自己選是哪一個中心）。 */
 export const hostUnder = (h: { name: string }, system: string): boolean => h.name === system || h.name.startsWith(system + UNIT_SEP);
 
-/** 選主辦單位的清單：一個系統一組，底下是它的中心（杜杜龍 2027-01-01：要列出所有系統＋中心，名稱寫「系統>中心」）。 */
+/** 選主辦單位的清單：一個系統一組，底下是它的中心（杜杜龍 2027-01-01：要列出所有系統＋中心，名稱寫「系統･中心」）。 */
 export type HostUnit = { id: string; name: string; /** 哪一個系統。 */ group?: string; /** 這一筆就是系統自己。 */ whole?: true };
 export const hostLabel = (u: HostUnit): string => (u.whole || !u.group || u.name.includes(UNIT_SEP) ? u.name : underName(u.group, u.name));
 

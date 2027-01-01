@@ -4,7 +4,7 @@ import { fail } from "../../kernel/http.ts";
 import { type Routes, get, post } from "../../kernel/router.ts";
 import { bump } from "../../kernel/versions.ts";
 import { playSmall } from "./clip.ts";
-import { openAttachment } from "./dl.ts";
+import { openAttachment, saveLesson } from "./dl.ts";
 import { type Folder } from "./keys.ts";
 import { type PicKind, type SavedImage, saveImage } from "./store.ts";
 
@@ -33,5 +33,7 @@ export const routes: Routes = [
   post("/images/:place", "member", upload),
   /** 打開教材的檔案：{ play: true }＝在畫面裡看或播；不給＝下載。 */
   post("/materials/:id/open", "guest", openAttachment, { calm: true }),
+  /** 放在附件的影片、聲音：下載原始檔。 */
+  post("/lessons/:id/save", "guest", saveLesson, { calm: true }),
   get("/media/clip", "open", (c) => playSmall(c, /^clip\/[\w-]+\/[\w.-]+$/)),
 ];

@@ -1,5 +1,5 @@
 /** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
-import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, gateLook, lookRule, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type WatchKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, watchKindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { type Audience, type DownloadGate, type DownloadRule, downloadRule, type DownloadWho, GATE_TEXT, gateDownload, gateLook, gateOwn, lookRule, type GateCourse, type GateFacts, type GateLesson, type GateResult, type MemberKind, type WatchKind, type RankStep, type TopicDoc, type Viewer, fits, flagOn, gate, hasRole, isHq, watchKindOf, kindsOf, openText, reelAllows, topicsOf, twDay } from "../../shared.ts";
 import { viewerOf } from "../../../../../packages/member-kit/src/session.ts";
 import type { Base } from "../../kernel/base.ts";
 import { many, rows, st } from "../../kernel/db.ts";
@@ -201,6 +201,11 @@ export class CourseGate {
     const f = this.fileFacts(c, manages);
     const look = !c || gateLook(this.viewer, this.lookRule(c, file), f, SHUT_SAVE).open;
     return this.honestly(gateDownload(this.viewer, this.downloadRule(c, file), f, c && !file?.save ? "這門課的附件" : undefined, look));
+  }
+  /** 放在附件的影片、聲音：他能不能打開原本的影片網站（open）、下載原始檔。沒有另外設就照這門課的「誰可以下載」。 */
+  own(l: Lesson, open: boolean): DownloadGate {
+    const c = l.course;
+    return this.honestly(gateOwn(this.viewer, downloadRule(l.save || c.download, this.downloads, [...this.ranks.values()], !l.save && c.downloadEnrolled), this.fileFacts(c, false), open));
   }
   /** 是不是開給他這種人的（推薦給他、通知他之前問這個；清單用 course().see）。 */
   fits(c: Course): boolean {

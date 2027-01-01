@@ -58,7 +58,7 @@ export const SHOTS: Record<string, Shot[]> = {
   // ── 編輯 ──
   "/studio/options": mark({ person: true }, bare), "/studio/people": plain(`?q=${q("記號外人")}`), "/studio/cards": plain("", `?q=${q("記號外題")}`, `?for=link&q=${q("記號外題")}`), "/studio/new": [...plain("?series=s-good"), ...each((k) => [`?copy=x-${k}`])],
   "/studio/peek": each((k) => [`?media=${q(`mux:${secret(k)}`)}&at=1`, `?media=${q(`yt:${ytOf(k)}`)}`]),
-  "/studio/lessons/:id/still": each((k) => [`/studio/lessons/m-${k}-v/still`], true), "/studio/courses/:id/kinds": each((k) => [`/studio/courses/x-${k}/kinds`], true),
+  "/studio/courses/:id/kinds": each((k) => [`/studio/courses/x-${k}/kinds`], true),
   "/studio/courses/:id": each((k) => [`/studio/courses/x-${k}`], true), "/studio/courses/:id/impact": each((k) => [`/studio/courses/x-${k}/impact`], true),
   "/studio/urls": [...plain("?series=s-good"), ...each((k) => [`?id=x-${k}`])], "/studio/courses/:id/originals": each((k) => [`/studio/courses/x-${k}/originals`], true),
   "/studio/courses/:id/versions": each((k) => [`/studio/courses/x-${k}/versions`], true), "/studio/courses/:id/versions/:ver": each((k) => [`/studio/courses/x-${k}/versions/1`], true),
@@ -68,7 +68,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/media/clip": plain("?k=clip/see/a.mp4"), "/admin/openers": bare, "/admin/covers": plain("", "?kind=person"), "/admin/loose": plain("", "?tab=file", "?tab=trash"), "/admin/loose/open": Object.values(LOOSE).map((x) => ({ url: `?key=${q(x)}` })), "/admin/cover-ai": bare, "/admin/cover-ai/list": plain("", `?q=${q("記號")}`, "?show=files"), "/admin/cover-rules": bare, "/admin/mux": bare, "/admin/shrink": bare,
   "/imports/picker": bare, "/imports/courses/:id": each((k) => [`/imports/courses/x-${k}`], true), "/imports/syncs": bare, "/imports/syncs/:id/found": whole("/imports/syncs/sy-1/found"), "/imports/dups": bare,
   // ── AI、逐字稿、文件 ──
-  "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare, "/ask/kept": bare, "/admin/ask/home": bare, "/admin/ask/qs": plain("", "?least=20", `?q=${q("記號")}`), "/admin/ask/qs/person/:id": whole("/admin/ask/qs/person/p1"), "/admin/ask/bank": plain("", "?f=fresh", "?f=bad", `?f=none&q=${q("記號")}`),
+  "/ai/left": plain("?use=askCourse"), "/admin/ai/uses": bare, "/admin/ai": bare, "/admin/posters": bare, "/ask/kept": bare, "/tap-board": bare, "/admin/ask/home": bare, "/admin/ask/qs": plain("", "?least=20", `?q=${q("記號")}`), "/admin/ask/qs/person/:id": whole("/admin/ask/qs/person/p1"), "/admin/ask/bank": plain("", "?f=fresh", "?f=bad", `?f=none&q=${q("記號")}`),
   "/ask/:kind/:id": mark({ open: true }, [...whole("/ask/person/p1"), ...whole("/ask/person/p1?mine=1"), ...mark({ mix: true }, whole("/ask/course/x-mix")), ...each((k) => [`/ask/lesson/m-${k}-v`, `/ask/course/x-${k}`], true), ...mark({ person: true }, each((k) => [`/ask/person/q-${k}`], true))]),
   "/cards/:id": each((k) => [`/cards/m-${k}-v`, `/cards/m-${k}-s`], true),
   "/speech/may": bare, "/admin/speech-readers": bare, "/admin/speech-readers/find": plain(`?q=${q("範例")}`),

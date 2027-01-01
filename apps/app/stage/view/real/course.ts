@@ -113,9 +113,11 @@ function tabs(page: CoursePage, blocks: readonly Shown[], now: string | null, as
   const plays = playBlocks(blocks);
   // class 有 no 的：簡單畫面不顯示；ey＝簡單畫面才有。
   const ai = !aiOff(page, at);
-  const seg = `<div class="sg0${files || ai ? "" : " no"}"><b class="${plays.length ? "li" : "no0 no"}">列表</b><b class="gi no${plays.length ? "" : " no0"}">縮圖</b><b class="${plays.length ? "" : "li "}fi0${files ? "" : " no0 no"}">附件</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
-  const open = openAtFirst(blocks, ask);
-  const show0 = plays.length ? plays : fileBlocks(blocks);
+  // 網址指定的是只放在附件的影片：和 App 一樣一進來就在「附件」。
+  const inside = !plays.length || !!page.lessons.find((l) => l.id === ask.lesson)?.asFile;
+  const seg = `<div class="sg0${files || ai ? "" : " no"}"><b class="${!inside ? "li" : plays.length ? "" : "no0 no"}">列表</b><b class="gi no${plays.length ? "" : " no0"}">縮圖</b><b class="${inside ? "li " : ""}fi0${files ? "" : " no0 no"}">附件</b><b${ai ? "" : ' class="no0 no"'}>AI</b></div>`;
+  const show0 = inside ? fileBlocks(blocks) : plays;
+  const open = openAtFirst(show0, ask);
   let left = ROWS;
   const out: string[] = [];
   for (const b of show0) {

@@ -60,11 +60,11 @@ test("課程頁：課名、教材、網址指定的那一筆；整頁的資料�
   sound(x);
   const page = (await w.as("partner").get("/courses/c-night")).body as CoursePage;
   assert.ok(words(x).includes(page.card.title));
-  // 有分區塊的一進來全部收起（杜杜龍 2026-12-30）：看得到區塊的名稱，教材要點開才有
+  // 有分區塊的一進來只打開第一個（杜杜龍 2027-01-01）：其他的看得到區塊的名稱，教材要點開才有
   const split = page.blocks.some((b) => b.id);
   for (const b of page.blocks.filter((v) => v.title).slice(0, 5)) assert.ok(words(x).includes(b.title), b.title);
   if (!split) for (const l of page.lessons.slice(0, 5)) assert.ok(words(x).includes(l.title), l.title);
-  assert.equal(x.split('class="rw').length - 1, split ? 0 : Math.min(12, page.lessons.length));
+  assert.equal(x.split('class="rw').length - 1, split ? page.blocks.find((b) => b.title)!.lessons.filter((id) => page.lessons.some((l) => l.id === id && l.media && !l.asFile)).length : Math.min(12, page.lessons.length));
   const nth = (h: string) => /<a class="rw on"[^>]*href="([^"]*)"/.exec(h)?.[1];
   // 只有文件的不在「列表」裡（杜杜龍 2026-12-31），在「附件」。
   const last = page.lessons.filter((l) => l.no && l.media).at(-1)!;

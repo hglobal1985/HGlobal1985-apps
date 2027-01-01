@@ -8,6 +8,7 @@ export * from "./boot.ts";
 export * from "./chat.ts";
 export * from "./content.ts";
 export * from "./asks.ts";
+export * from "./tap-board.ts";
 export * from "./ask-rules.ts";
 export * from "./depot.ts";
 export * from "./cover-ai.ts";

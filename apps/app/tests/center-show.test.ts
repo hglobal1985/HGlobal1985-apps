@@ -30,10 +30,9 @@ test("一直播：下一輪重新打散，接縫的兩頁不會是同一張；�
   assert.notDeepEqual(seen.slice(0, 9), seen.slice(9, 18));
 });
 
-test("課程的封面：一打開先看到現在的橫式封面，之後每一張海報都輪得到；三張並排的直式海報填滿，只剩一張的整張放", () => {
+test("課程的封面：一打開先看到現在的橫式封面，之後每一張海報都輪得到；兩張以上並排就填滿，只剩一張的整張放", () => {
   const next = endless([undefined, 0.71, 0.71, 0.71, 0.71], 16 / 9, rolls(4), 0);
   assert.deepEqual(next(), [0]);
   assert.deepEqual(new Set(Array.from({ length: 3 }, () => [...next()]).flat()), new Set([0, 1, 2, 3, 4]));
-  assert.ok(fillsCell(0.71, 2.4 / 3) && fillsCell(0.71, 16 / 9 / 3) && fillsCell(0.71, 16 / 9 / 2));
-  assert.ok(!fillsCell(0.71, 16 / 9), "一張直的放滿橫的框，會裁掉大半張");
+  assert.deepEqual([1, 2, 3, 5].map(fillsCell), [false, true, true, true], "一張直的放滿橫的框，會裁掉大半張");
 });

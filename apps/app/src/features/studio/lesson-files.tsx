@@ -101,7 +101,7 @@ export function LessonFiles({ id }: { id: string }) {
         </View>
         {whyMain ? null : <Button size="small" variant="secondary" icon="ph-swap-bold" label={m || main ? "換成別的影片或檔案" : "放進影片或檔案"} onPress={() => setSwap(true)} />}
         {m ? <UseKeys url={watchUrl(m.type, m.ref) ?? here(id)} name={title || TYPE[m.type]!} site={!watchUrl(m.type, m.ref)} /> : main ? <FileKeys file={main} lesson={id} /> : null}
-        {m ? <WhoWatches /> : main ? <Rights file={main} off={!!why} onChange={(x) => desk.lesson(id, { files: [x, ...extras] }, "")} /> : null}
+        {m ? <><WhoWatches /><OwnRights l={l} type={m.type} off={!!desk.whyLesson(id, "save")} onChange={(save) => desk.lesson(id, { save }, "")} /></> : main ? <Rights file={main} off={!!why} onChange={(x) => desk.lesson(id, { files: [x, ...extras] }, "")} /> : null}
         {whyMain || !(away || canLeave(m)) ? null : <SwitchRow label="直接在網站上播" sub="關掉的話，點了會開原本的網站" value={!away} onChange={(v) => void inApp(v)} />}
       </Group>
       <Group title="附件" hint={why ?? (extras.length ? `${extras.length} 個` : "講義、簡報、連結；影片和聲音請另外新增一筆")}>
@@ -195,9 +195,24 @@ function WhoWatches() {
 }
 
 const COURSE = "course";
+/** 選單第一項：「照這門課（白金以上）」。 */
+const likeCourse = (list: readonly { key: string; label: string }[], v: string, none: string) => ({ key: COURSE, label: `照這門課（${list.find((o) => o.key === v)?.label ?? none}）` }) as const;
+/**
+ * 放在「附件」的影片、聲音：誰可以下載原始檔；YouTube、乾淨世界是誰可以打開它的網站（杜杜龍 2027-01-01）。
+ * 列表裡的影片只能在這裡看，沒有這一格，寫怎麼才會有。
+ */
+function OwnRights({ l, type, off, onChange }: { l: LessonDoc; type: string; off: boolean; onChange: (v: DownloadWho) => void }) {
+  const o = useOptions();
+  const x = useCourse();
+  const saves = downloadPicks(o?.ranks ?? []);
+  const out = type === "youtube" || type === "gj";
+  if (!l.asFile) return <Hint>{out ? "要讓人打開原始影片的連結" : "要讓人下載"}：到「進階」打開「只放在附件」，這裡就可以設定誰可以。</Hint>;
+  if (type === "mux") return <Select label="誰可以下載" value={null} placeholder="這支影片放在串流影片庫，沒有原始檔可以下載" options={saves} disabled onChange={() => undefined} />;
+  return <Select label={out ? "誰可以開啟影片連結" : "誰可以下載"} value={l.save || COURSE} options={[likeCourse(saves, x.download, o?.download ?? "全站的設定"), ...saves.map((s) => (out && s.key === "none" ? { ...s, label: "不開放開啟" } : s))]} disabled={off} onChange={(v) => onChange(v === COURSE ? "" : v)} />;
+}
 /**
  * 這個檔案自己的資格：「誰可以打開」「誰可以下載」是兩個設定，直接放在這一頁（杜杜龍 2026-12-31：常用，不要藏在「⋯」）。
- * 沒有另外設就照這門課的「誰能看」。連結沒有檔案可以下載，那一格是灰色的。
+ * 沒有另外設就照這門課的「誰能看」。連結沒有檔案可以下載，只有「誰可以開啟連結」一格。
  */
 function Rights({ file, off, onChange }: { file: FileDoc; off: boolean; onChange: (f: FileDoc) => void }) {
   const { sp } = useTheme();
@@ -209,17 +224,19 @@ function Rights({ file, off, onChange }: { file: FileDoc; off: boolean; onChange
     onChange(v === COURSE || !v ? rest : { ...rest, [k]: v });
   };
   const link = file.kind === "link";
-  const now = (list: readonly { key: string; label: string }[], v: string, none: string) => ({ key: COURSE, label: `照這門課（${list.find((o) => o.key === v)?.label ?? none}）` }) as const;
+  const now = likeCourse;
   const [looks, saves] = [lookPicks(ranks), downloadPicks(ranks)];
   const cell = { flexGrow: 1, flexBasis: 210, minWidth: 0 } as const;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(10) }}>
       <View style={cell}>
-        <Select label="誰可以打開" value={file.look ?? COURSE} options={[now(looks, x.look || "guest", LOOK_ALL), ...looks]} disabled={off} onChange={(v) => set("look", v)} />
+        <Select label={link ? "誰可以開啟連結" : "誰可以打開"} value={file.look ?? COURSE} options={[now(looks, x.look || "guest", LOOK_ALL), ...looks]} disabled={off} onChange={(v) => set("look", v)} />
       </View>
-      <View style={cell}>
-        <Select label="誰可以下載" value={link ? null : (file.save ?? COURSE)} placeholder="連結沒有檔案可以下載" options={[now(saves, x.download, site ?? "全站的設定"), ...saves]} disabled={off || link} onChange={(v) => set("save", v)} />
-      </View>
+      {link ? null : (
+        <View style={cell}>
+          <Select label="誰可以下載" value={file.save ?? COURSE} options={[now(saves, x.download, site ?? "全站的設定"), ...saves]} disabled={off} onChange={(v) => set("save", v)} />
+        </View>
+      )}
     </View>
   );
 }

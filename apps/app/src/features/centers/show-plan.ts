@@ -1,6 +1,6 @@
-/** 封面輪播一頁放哪幾張（中心、課程、系列共用；純計算，測試看 tests/center-show.test.ts）：直的一次三張並排、整張看得到，橫的一次一張；全部徹底隨機，輪完一輪才重複（杜杜龍 2027-01-01）。 */
+/** 封面輪播一頁放哪幾張（中心、課程、系列共用；純計算，測試看 tests/center-show.test.ts）：直的一次三張並排、填滿不留白，橫的一次一張；全部徹底隨機，輪完一輪才重複（杜杜龍 2027-01-01）。 */
 
-/** 比這個瘦的算直式（正方形也算）：整張放進去，不可以裁掉頭和腳。 */
+/** 比這個瘦的算直式（正方形也算）：幾張並排。 */
 const TALL = 1.15;
 export const isTall = (ratio: number | undefined): boolean => ratio !== undefined && ratio < TALL;
 /** 直的並排幾張：手機三張；很寬的螢幕多放幾張才不會兩邊空一大塊。 */
@@ -33,10 +33,10 @@ export function planRound(ratios: readonly (number | undefined)[], box: number, 
   return pages;
 }
 /**
- * 並排的海報要不要裁邊填滿這一格：裁掉的不到四成就填滿，不留空白；整頁只剩一張直的（填滿會裁掉大半張）就整張放。
- * pic＝圖的寬÷高；cell＝這一格的寬÷高。
+ * 直的要不要裁邊填滿這一格：兩張以上並排就一定填滿，再窄長的海報也一樣，不留空白（杜杜龍 2027-01-01）；
+ * 整頁只有一張直的，填滿會裁掉大半張，才整張放。of＝這一頁並排幾張。
  */
-export const fillsCell = (pic: number, cell: number): boolean => Math.min(pic / cell, cell / pic) >= 0.6;
+export const fillsCell = (of: number): boolean => of >= 2;
 /** 一直給下一頁：一輪排完再重新打散一輪，接縫的地方不會馬上又是同一頁。first＝一打開先看到哪一張（課程的橫式封面）。 */
 export function endless(ratios: readonly (number | undefined)[], box: number, roll: () => number = Math.random, first?: number): () => readonly number[] {
   let left: number[][] = first === undefined ? [] : [[first]];

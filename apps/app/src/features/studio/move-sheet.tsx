@@ -9,7 +9,7 @@ import { FULL } from "@shared/studio.ts";
 import { act, blockName, moveLessons, toFiles } from "./actions.ts";
 import { CardBlocks } from "./block-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
-import { addBlock, blockIds, blockOf, fulls, listed, moveTo, shownGroups, sortBlocks } from "./order.ts";
+import { addBlock, blockIds, blockOf, fulls, listed, moveTo, shownGroups, shownIn, sortBlocks } from "./order.ts";
 import { publish, stale } from "./publish.ts";
 
 // ───────────── 這幾筆要移到哪裡 ─────────────
@@ -186,7 +186,7 @@ export function PickBar({ onDrop }: { onDrop: (ids: readonly string[]) => void }
   const lessons = useDoc((d) => d.lessons);
   if (!on) return null;
   const ids = order.filter((x) => on.has(x) && lessons[x]);
-  const all = [...listed({ order, lessons }), ...fulls({ order, lessons })];
+  const all = [...listed({ order, lessons }), ...fulls({ order, lessons })].filter(shownIn({ order, lessons }, desk.look.use()));
   const each = (patch: object) => act(desk, `改了 ${ids.length} 筆`, (d) => ({ ...d, lessons: Object.fromEntries(Object.entries(d.lessons).map(([id, l]) => [id, on.has(id) ? { ...l, ...patch } : l])) }));
   const more = async () => {
     const pick = await choiceSheet({

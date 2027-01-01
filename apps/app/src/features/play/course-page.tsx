@@ -25,6 +25,7 @@ import { Info, Photos } from "./course/about.tsx";
 import { denied } from "./course/denied.ts";
 import { Acts, Head, talksOf } from "./course/head.tsx";
 import { JoinMask } from "./course/join.tsx";
+import { type Filed, FileStage } from "./course/file-stage.tsx";
 import { isMedia, openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
 import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
@@ -65,6 +66,8 @@ function Course({ page, search }: { page: Page; search: string }) {
     return hit ? { kind: "words", lesson: hit } : null;
   });
   const [picked, setPicked] = useState<string | null>(null);
+  /** 選了哪一個附件：記編號，內容背後更新時跟著換。網址指定的附件一進來就選好。 */
+  const [filed, setFiled] = useState<{ l: string; f: string | null } | null>(() => filedFrom(page, ask));
   const asked = useAsked(page, ask);
   const live = playing.use((n) => (n.on && n.track?.place === card.id ? (n.track.info?.lesson ?? null) : null));
   const by = useMemo(() => new Map(page.lessons.map((x) => [x.id, x])), [page.lessons]);
@@ -78,6 +81,7 @@ function Course({ page, search }: { page: Page; search: string }) {
 
   const play = (x: PageLesson) => {
     if (!x.gate.open) return denied(page, x.gate);
+    setFiled(null);
     if (x.id === live) return player.toggle(); // 正在播的那一列再按一次：暫停、繼續
     setPicked(x.id);
     const file = x.files.find(isMedia) ?? x.files[0];
@@ -99,13 +103,23 @@ function Course({ page, search }: { page: Page; search: string }) {
   const can = chosen?.gate.open && chosen.media ? chosen : null;
   const [zoom, setZoom] = useState<number | null>(null);
   const big = card.edm ?? card.pic;
-  const slot = (
+  const pickFile = ({ l, f }: Filed) => {
+    if (!l.gate.open) return denied(page, l.gate);
+    setFiled({ l: l.id, f: f?.id ?? null });
+  };
+  const at = filed && by.get(filed.l);
+  const file = at && filed.f ? at.files.find((f) => f.id === filed.f) : null;
+  const shown: Filed | null = at && at.gate.open && (file || !filed.f) ? { l: at, f: file ?? null } : null;
+  const edit = page.can.edit || page.can.materials ? `/studio/${card.id}` : null;
+  const slot = shown ? (
+    <FileStage page={page} at={shown} up={page.up} edit={edit} onPlay={() => (shown.f || shown.l.id === live ? setFiled(null) : play(shown.l))} />
+  ) : (
     <PlayerSlot
       course={card.id}
       title={chosen?.title ?? card.title}
       name={card.title}
       up={page.up}
-      edit={page.can.edit || page.can.materials ? `/studio/${card.id}` : null}
+      edit={edit}
       pic={(chosen ? chosen.pic : null) ?? card.pic}
       ratio={chosen?.pic?.ratio ?? null}
       zoom={!chosen && big ? { label: page.reel ? `海報 ${postersOf(page).length} 張` : card.edm ? "看海報" : "放大看", onPress: setZoom } : null}
@@ -116,7 +130,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     />
   );
   const tabs = useTabs({
-    page, blocks, now: now?.id ?? null, ask: { block: ask.get("b"), lesson: asked }, doc, onPick: play,
+    page, blocks, now: now?.id ?? null, ask: { block: ask.get("b"), lesson: asked }, doc, onPick: play, onFile: pickFile, filed: shown ? (shown.f?.id ?? shown.l.id) : null,
     onTalk: (x) => setSheet({ kind: "talk", lesson: x }), onAdd: (x) => setSheet({ kind: "add", lesson: x }), onLikers: (x) => setSheet({ kind: "likers", lesson: x }), onWords: page.can.words && !page.can.edit && !page.can.materials ? (x) => setSheet({ kind: "words", lesson: x }) : undefined, onSend: member ? (x) => setSheet({ kind: "send", lesson: x }) : undefined,
   });
   const head = (
@@ -217,6 +231,12 @@ function Sheets({ page, sheet: { kind, lesson }, doc, onClose }: { page: Page; s
   return <TalkSheet of={at} to={lesson.gate.open ? at : null} subtitle={lesson.title} when={() => secondNow(lesson.id)} onSeek={seekTo(card.id)} onCount={paintCount(card.id)} onClose={onClose} />;
 }
 
+/** 網址指定的附件（?d=附件），或指定的那一筆是只放在附件的影片：最上面直接放它的縮圖和大按鈕。 */
+function filedFrom(page: Page, ask: URLSearchParams): { l: string; f: string | null } | null {
+  const [d, no, id] = [ask.get("d"), shareNoOf(ask), ask.get("lesson")];
+  const hit = d ? page.lessons.find((x) => x.files.some((f) => f.id === d)) : page.lessons.find((x) => x.asFile && ((no !== null && x.no === no) || x.id === id));
+  return hit?.gate.open ? { l: hit.id, f: d } : null;
+}
 /** 網址指定的那一筆（?3、?lesson=編號）；已經搬到別門課的直接換過去。 */
 function useAsked(page: Page, ask: URLSearchParams): string | null {
   const no = shareNoOf(ask);

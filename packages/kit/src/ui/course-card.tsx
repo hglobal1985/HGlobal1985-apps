@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
-import { shadow, type Tint } from "../theme/tokens.ts";
+import { shadow, type Tint, video } from "../theme/tokens.ts";
 import { Icon, type IconName } from "./icon";
 import { Img } from "./img";
 import { TextCover } from "./text-cover.tsx";
@@ -161,6 +161,8 @@ export type MaterialLook = {
   locked?: string | boolean | null;
   /** 可以直接播：大頭照中間疊播放／暫停。 */
   play?: boolean;
+  /** 縮圖（檔案的第一頁、影片的畫面）：有就放圖，代替圓圈；圖不見了就放圖示。 */
+  pic?: string | undefined;
   /** 圖示：影片、聲音、檔案、圖片。 */
   kind?: "play" | "sound" | "file" | "image";
   /** 檔案是哪一種（PDF、簡報…）的圖示和顏色；給了就不用上面那幾個。 */
@@ -171,14 +173,33 @@ export type MaterialLook = {
   /** 第幾堂。 */
   no?: number;
 };
-export function MaterialRow({ title, who, faces, files, sub, progress, done, now, going, locked, play, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
-  const { c, sp } = useTheme();
+/** 縮圖是影片的：正中間一顆小三角形。 */
+function PicMark({ going }: { going: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 30, height: 30, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: going ? c.accent : video.cover }}>
+        <Icon name={going ? "pause" : "play"} size={18} fixed color={c.textOnAccent} />
+      </View>
+    </View>
+  );
+}
+export function MaterialRow({ title, who, faces, files, sub, progress, done, now, going, locked, play, pic, kind = "play", icon: own, href, onPress, action, no }: MaterialLook) {
+  const { c, sp, sz, tint } = useTheme();
   const small = typeof locked === "string" && locked ? locked : sub;
   const icon: IconName = own ? own[0] : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), paddingRight: action ? 0 : sp(8) }}>
-        <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} play={play} />
+        {pic ? (
+          <View style={{ width: sz(84), flexShrink: 0 }}>
+            <Img src={pic} w={120} ratio={16 / 9} radius={10} focus="50% 0%" fallback={<View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={24} color={own ? tint(own[1]) : c.accentText} /></View>}>
+              {kind === "play" ? <PicMark going={!!going} /> : null}
+            </Img>
+          </View>
+        ) : (
+          <FaceRing people={faces} icon={icon} tint={own?.[1]} progress={progress} done={done} going={going} locked={!!locked} play={play} />
+        )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
             {no ? `${no}. ${title}` : title}

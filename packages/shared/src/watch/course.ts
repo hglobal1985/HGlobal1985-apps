@@ -1,5 +1,6 @@
 /** 課程頁、播放、學習進度：前後端共用的格式（伺服器 domains/play，畫面 features/play）。 */
 import type { CourseCard, LessonRow, Pic, Who } from "../content.ts";
+import type { DownloadGate } from "../gate-download.ts";
 import type { WatchKind } from "../member.ts";
 import type { AlbumFolder } from "../walk/album.ts";
 import type { ArtReel } from "../walk/center.ts";
@@ -18,6 +19,8 @@ export type PageLesson = LessonRow & {
   said: boolean;
   /** 這支影片只放在「附件」，列表和縮圖不列（杜杜龍 2027-01-01）。 */
   asFile?: true;
+  /** 放在附件的影片、聲音，打得開的人才有：原始影片打開外部連結（open）或下載原始檔（save）；url＝外部連結，gate＝他不可以的原因。 */
+  own?: { kind: "open" | "save"; url?: string; gate?: DownloadGate };
 };
 /** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；seconds＝整塊多長（同一支影片重疊的部分只算一次）；from＝這一塊的內容來自另一門課。 */
 export type PageBlock = { id: string; no: number | null; title: string; seconds: number; from: { title: string; path: string } | null; lessons: string[] };

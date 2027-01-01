@@ -11,8 +11,8 @@ export function ReelFields({ value: v, onChange }: { value: ReelShow; onChange: 
       <Chips label="怎麼換" value={v.move} onChange={(move) => onChange({ move })} options={optionsOf(REEL_MOVE)} />
       <SwitchRow label="也放主辦課程的活動照片和海報" value={v.course} onChange={(course) => onChange({ course })} />
       <SwitchRow label="左下角寫活動名稱和日期" value={v.text} onChange={(text) => onChange({ text })} />
-      <SwitchRow label="直式海報並排時填滿" sub="不留空白，邊邊可能裁掉一點；照片還是整張放" value={v.fill} onChange={(fill) => onChange({ fill })} />
-      <SwitchRow label="橫的照片也整張放進去" sub="不裁邊，旁邊用模糊的同一張墊著；直的照片一律整張" value={v.whole} onChange={(whole) => onChange({ whole })} />
+      <SwitchRow label="直式並排時填滿" sub="海報和照片都一樣：不留空白，邊邊可能裁掉一點；關掉就整張放" value={v.fill} onChange={(fill) => onChange({ fill })} />
+      <SwitchRow label="橫的照片也整張放進去" sub="不裁邊，旁邊用模糊的同一張墊著；直的看上面那一格" value={v.whole} onChange={(whole) => onChange({ whole })} />
     </>
   );
 }

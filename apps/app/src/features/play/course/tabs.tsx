@@ -1,5 +1,5 @@
 /**
- * 列表／縮圖／附件／AI 四種看法，教材照區塊分好；有分區塊的一進來全部收起，哪幾塊打開三種看法共用。
+ * 列表／縮圖／附件／AI 四種看法，教材照區塊分好；每一種看法一進來都展開第一個區塊（杜杜龍 2027-01-01），哪幾塊打開由「列表、縮圖」共用，「附件」自己一份。
  * 逐字稿搬到編輯畫面的「這張卡的設定」（杜杜龍 2026-12-30），這裡不要加回來。
  * 那一排看法捲到哪裡都貼在影片下面，由 course-page.tsx 的 Stick 放。
  * 簡單畫面沒有縮圖，按了沒東西的也不放。伺服器先畫的（stage/view/real/course.ts）要跟著一起改。
@@ -19,6 +19,8 @@ import { FileList, RowGrid, RowList, type RowsProps } from "./rows.tsx";
 /** 重點、小測驗、問 AI。 */
 const LessonAi = lazyPart(() => import("@/features/ask/lesson-ai"));
 type Look = "list" | "grid" | "files" | "ai";
+/** 哪幾塊打開：列表和縮圖共用、附件一份。 */
+type Opened = { plays: string[]; files: string[] };
 const KEY = "hg:course-look";
 /** 搜尋「檔案裡寫到」帶過來的：哪一份附件、第幾頁（?d=附件&p=3）。 */
 export type DocAsk = { file: string; page: number } | null;
@@ -28,9 +30,9 @@ const TOP = "course-list";
 /** bar＝那一排看法（頁面把它貼在影片下面）、body＝下面的內容。教材還沒準備好的課沒有 bar。 */
 export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: ReactNode; body: ReactNode } {
   const { sp, simple } = useTheme();
-  const [first] = useState((): { look: Look; open: string[] } => ({ look: doc ? "files" : kv.get(KEY) === "grid" ? "grid" : "list", open: [...openAtFirst(blocks, ask)] }));
+  const [first] = useState((): { look: Look; open: Opened } => ({ look: doc || page.lessons.find((l) => l.id === ask.lesson)?.asFile ? "files" : kv.get(KEY) === "grid" ? "grid" : "list", open: { plays: [...openAtFirst(playBlocks(blocks), ask)], files: [...openAtFirst(fileBlocks(blocks), ask)] } }));
   const [picked, setLook] = useStay<Look>("look", first.look);
-  // 不記在手機裡：每次重新進來都回到收起來的樣子（杜杜龍 2026-12-30）。
+  // 不記在手機裡：每次重新進來都一樣，只展開第一個區塊。
   const [open, setOpen] = useState(first.open);
   const [find, setFind] = useStay<Picking>("find", NO_PICK);
   const many = page.lessons.length >= MANY_LESSONS && !simple;
@@ -40,7 +42,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
     if (k === "list" || k === "grid") kv.set(KEY, k);
     toTop(TOP);
   };
-  const flip = (id: string, on: boolean) => setOpen((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
+  const flip = (of: keyof Opened, id: string, on: boolean) => setOpen((s) => ({ ...s, [of]: on ? [...s[of], id] : s[of].filter((x) => x !== id) }));
   if (!page.lessons.length) return { bar: null, body: <EmptyState compact icon="ph-book-open" title="敬請期待" body="這門課的教材還在準備" /> };
   const plays = playBlocks(blocks);
   const none = plays.length ? undefined : "這門課只有附件，沒有影片或聲音";
@@ -54,6 +56,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
   const tabs = all.filter((x) => !simple || (x.key !== "grid" && !x.off));
   // 換到沒有 AI 的那一筆時，回到列表；整門課只有檔案的，直接看附件。
   const look = tabs.some((x) => x.key === picked && !x.off) ? picked : none ? "files" : "list";
+  const mine: keyof Opened = look === "files" ? "files" : "plays";
   const show = look === "files" ? fileBlocks(blocks) : look === "ai" ? blocks : plays;
   const rowsOf = (list: readonly PageLesson[]) => (look === "files" ? <FileList page={page} rows={list} {...rows} /> : look === "grid" ? <RowGrid page={page} rows={list} {...rows} /> : <RowList page={page} rows={list} {...rows} />);
   const listing = look !== "ai";
@@ -74,7 +77,7 @@ export function useTabs({ page, blocks, ask, doc, ...rows }: TabsProps): { bar: 
           {find.q ? <SaidHere page={page} q={find.q} /> : null}
         </>
       ) : show.map((b) => (
-        <Block key={b.id} b={b} open={open.includes(b.id)} onOpen={(on) => flip(b.id, on)}>
+        <Block key={b.id} b={b} open={open[mine].includes(b.id)} onOpen={(on) => flip(mine, b.id, on)}>
           {rowsOf(b.rows)}
         </Block>
       ))}

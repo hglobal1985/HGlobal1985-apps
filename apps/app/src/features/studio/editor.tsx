@@ -20,6 +20,7 @@ import { Cover, More, Status, Steps, Title } from "./head.tsx";
 import { GatherSheet, MoveSheet, OrderSheet, PickBar } from "./move-sheet.tsx";
 import { addBlock } from "./order.ts";
 import { PanelAside, PanelSheet } from "./panel.tsx";
+import { LookTabs } from "./look-tabs.tsx";
 import { publish } from "./publish.ts";
 import { Rows } from "./rows.tsx";
 
@@ -92,6 +93,7 @@ function Content() {
   const all = desk.course.use((x) => x.can.materials);
   return (
     <View>
+      <LookTabs />
       <Rows />
       {all ? (
         <Press

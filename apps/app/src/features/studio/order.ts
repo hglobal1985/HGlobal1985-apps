@@ -4,6 +4,7 @@
  */
 import { type BlockDoc, blankBlock, FULL, groupsOf, type LessonDoc, type LessonSys, orderOf, type StudioDoc, studioId } from "@shared/studio.ts";
 import { lessonTitle, numberFulls } from "@shared/full.ts";
+import { inFiles, onlyFiles } from "@shared/watch/steps.ts";
 
 type Marks = Pick<StudioDoc, "order" | "lessons">;
 type Shown = ReturnType<typeof groupsOf>;
@@ -19,6 +20,13 @@ export function shownGroups(d: Marks): Shown {
   const full = d.order.filter((id) => !id.startsWith("#") && isFull(d, id));
   return full.length || groups.length > rest.length ? [...rest, { block: FULL, lessons: full }] : rest;
 }
+/** 編輯畫面的分頁，和課程頁同一組（杜杜龍 2027-01-01）：只放在附件的教材，列表和縮圖不出現。 */
+export const LOOKS = { list: "列表", grid: "縮圖", files: "附件" } as const;
+export type Look = keyof typeof LOOKS;
+/** 這一個分頁列不列這一筆；判斷和課程頁是同一支。 */
+export const shownIn = (d: Marks, look: Look) => (id: string): boolean => !!d.lessons[id] && (look === "files" ? inFiles(d.lessons[id]) : !onlyFiles(d.lessons[id]));
+/** 一個分頁的分組：每一個區塊都留著（空的也可以放東西進去），all＝那一區原本有幾筆。 */
+export const lookGroups = (d: Marks, look: Look): (Shown[number] & { all: number })[] => shownGroups(d).map((g) => ({ ...g, lessons: g.lessons.filter(shownIn(d, look)), all: g.lessons.length })).filter((g) => g.block !== FULL || g.lessons.length || !g.all);
 /** 畫面上的分組換回 doc.order：標示完整版的接在自己那一區的最後面。 */
 function toOrder(doc: StudioDoc, shown: Shown): string[] {
   const own = new Map(groupsOf(doc.order).map((g) => [g.block, g.lessons.filter((id) => g.block === FULL || doc.lessons[id]?.fullMark)]));
@@ -66,15 +74,18 @@ export function dropAt(doc: StudioDoc, id: string, before: Slot | null): string[
   g.lessons.splice(to, 0, id);
   return toOrder(doc, groups);
 }
-/** 上移、下移一格，走到區塊的頭尾就換到隔壁的區塊；已經到頂到底回 null。 */
-export function step(doc: StudioDoc, id: string, by: -1 | 1): string[] | null {
+/** 上移、下移一格，走到區塊的頭尾就換到隔壁的區塊；已經到頂到底回 null。seen＝這一個分頁看得到的才算一格。 */
+export function step(doc: StudioDoc, id: string, by: -1 | 1, seen: (id: string) => boolean = () => true): string[] | null {
   const groups = shownGroups(doc).map((g) => ({ ...g, lessons: [...g.lessons] }));
   const at = groups.findIndex((g) => g.lessons.includes(id));
   const g = groups[at];
   if (!g || g.block === FULL) return null;
   const i = g.lessons.indexOf(id);
+  let j = i + by;
+  while (g.lessons[j] && !seen(g.lessons[j]!)) j += by;
+  const inside = j >= 0 && j < g.lessons.length;
   g.lessons.splice(i, 1);
-  if (i + by >= 0 && i + by <= g.lessons.length) g.lessons.splice(i + by, 0, id);
+  if (inside) g.lessons.splice(j, 0, id);
   else {
     let k = at + by;
     while (groups[k] && !(canHold(doc, groups[k]!.block) && (groups[k]!.block || groups[k]!.lessons.length))) k += by;

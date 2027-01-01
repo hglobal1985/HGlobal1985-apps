@@ -76,6 +76,11 @@ export function gateDownload(v: Who | null, r: DownloadRule, f: Facts, what = "�
     none: `${what}沒有開放下載`, login: `登入以後就能下載${what}`, need: `${what}，${downloadLabel(r)}才能下載`, more: look ? LOOK : "", free: look ? "還沒登入也可以直接在這裡打開來看。" : "",
   });
 }
+/** 放在附件的影片、聲音（杜杜龍 2027-01-01）：open＝能不能打開原本的影片網站，不然就是能不能下載原始檔。能不能在這裡播由看課的資格決定，不受影響。 */
+export function gateOwn(v: Who | null, r: DownloadRule, f: Facts, open: boolean): DownloadGate {
+  const [what, can, more] = open ? ["這支影片的外部連結", "打開", "在這裡照樣可以直接播放。"] : ["這個檔案", "下載", "在這裡照樣可以直接播放。"];
+  return decide(v, r, f, { none: `${what}沒有開放${can}`, login: `登入以後就能${can}${what}`, need: `${what}，${downloadLabel(r)}才能${can}`, more, free: more });
+}
 /** 能不能在網站上打開來看（連結＝點過去）。能下載的一定能看。 */
 export function gateLook(v: Who | null, r: DownloadRule, f: Facts, save: DownloadGate, what = "這個檔案"): DownloadGate {
   return save.open ? OPEN : decide(v, r, f, { none: `${what}沒有開放預覽`, login: `登入以後就能看${what}`, need: `${what}，${downloadLabel(r)}才能打開`, more: "", free: "" });

@@ -7,7 +7,7 @@ import { useTheme } from "@kit/theme";
 import { Button, EditSheet, Field, flashFail, Loading, pickImages, Press, Text, undoBar, type UndoInfo, UrlBox } from "@kit/ui";
 import { type DepotTagEdit, TAG_COLORS, TAG_SLUG, tagPath } from "@shared/depot.ts";
 import { canPage, pageOf } from "@shared/pages/index.ts";
-import { sendImage } from "../../studio/art.tsx";
+import { sendImage } from "../../studio/send-image.ts";
 import { ColorDots } from "../parts/color-dots.tsx";
 import { DEPOT_API, emojiOf, EMOJIS, KIND_WORD, slugOf, times, TOUCHED } from "./part.ts";
 import { TagPic } from "./pics.tsx";
