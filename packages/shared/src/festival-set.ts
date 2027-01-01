@@ -16,7 +16,7 @@ export const FESTIVAL_MAX = 30;
 export const FESTIVAL_TITLE = 12;
 /** 前後最多各多幾天。 */
 export const AROUND_MAX = 40;
-export const DEFAULT_FESTIVALS: FestivalSettings = { list: [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }] };
+export const DEFAULT_FESTIVALS: FestivalSettings = { list: [{ id: "xmas", title: "耶誕節", skin: "xmas", on: true, when: { how: "solar", from: "12-01", to: "12-31" } }, { id: "nye", title: "元旦跨年", skin: "nye", on: true, when: { how: "solar", from: "01-01", to: "01-31" } }] };
 
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const int = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def);

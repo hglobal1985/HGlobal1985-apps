@@ -7,7 +7,7 @@ import { music } from "@kit/feel/music";
 import { useTheme } from "@kit/theme";
 import { Button, Field, flashFail, flashText, FormBlock, Icon, IconButton, pickFiles, SegmentTabs, Slider, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
 import { skinName } from "@shared/festival.ts";
-import { MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
+import { isOwnMusic, MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 
@@ -88,14 +88,14 @@ function List({ v, set: put }: P) {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Field value={x.title} max={MUSIC_TITLE} onChange={(title) => change(x.id, { title })} />
             </View>
-            {x.key ? <IconButton icon="trash-outline" label={`拿掉「${x.title}」`} onPress={() => set(list.filter((y) => y.id !== x.id))} /> : null}
+            {x.key && !isOwnMusic(x) ? <IconButton icon="trash-outline" label={`拿掉「${x.title}」`} onPress={() => set(list.filter((y) => y.id !== x.id))} /> : null}
             <Switch label={`播「${x.title}」`} value={x.on} onChange={(on) => change(x.id, { on })} />
           </View>
         )}
       />
       <Button fullWidth variant="secondary" icon="add" loading={sending !== null} disabled={sending !== null || list.length >= MUSIC_MAX} label={sending !== null ? `上傳中 ${Math.round(sending * 100)}%` : "加一首自己的音樂"} onPress={() => void add()} />
       <Text variant="caption" tone="muted">
-        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本就有的是網站自己合成的，沒有版權問題，也不佔空間。${skin ? `換成「${skinName(skin)}」的時候放這一份。` : ""}`}
+        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本就有的都沒有版權問題，可以關掉、不能刪。${skin ? `換成「${skinName(skin)}」的時候放這一份。` : ""}`}
       </Text>
     </FormBlock>
   );

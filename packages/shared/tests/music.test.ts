@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanMusic, DEFAULT_MUSIC, musicFor, MUSIC_KEY, MUSIC_MAX } from "../src/music.ts";
+import { cleanMusic, DEFAULT_MUSIC, isOwnMusic, musicFor, MUSIC_KEY, MUSIC_MAX } from "../src/music.ts";
 
 test("沒設定過：三首都開、輕輕的", () => {
   assert.deepEqual(cleanMusic(null), DEFAULT_MUSIC);
@@ -18,7 +18,7 @@ test("每一款佈景自己一份歌單：耶誕的歌不會混進平常的，�
   assert.deepEqual(musicFor(DEFAULT_MUSIC, "classic").map((x) => x.title), ["晨光走廊", "操場微風", "放學鐘聲"]);
   const v = cleanMusic({ list: [{ song: "jingle" }, { song: "bell" }], more: { xmas: [{ song: "silent" }, { song: "bell" }, { key: "clip/music/a.mp3", title: "合唱" }], nope: [] } });
   assert.deepEqual(v.list.map((x) => [x.id, x.on]), [["bell", true], ["corridor", false], ["breeze", false]]);
-  assert.deepEqual(Object.keys(v.more), ["xmas"]);
+  assert.deepEqual(Object.keys(v.more), ["xmas", "nye"]);
   assert.deepEqual(musicFor(v, "xmas").map((x) => x.id), ["silent", "clip/music/a.mp3"]);
   assert.deepEqual(cleanMusic(v), v);
 });
@@ -26,4 +26,15 @@ test("最多二十首；檔案鑰匙只認自己放音樂的地方", () => {
   const many = Array.from({ length: 40 }, (_, i) => ({ key: `clip/music/a${i}.m4a`, title: `第 ${i} 首` }));
   assert.equal(cleanMusic({ list: many }).list.length, MUSIC_MAX);
   for (const bad of ["clip/music/../a.mp3", "clip/2026/a.mp4", "clip/music/a.svg", "clip/music/a.mp3?x=1"]) assert.equal(MUSIC_KEY.test(bad), false, bad);
+});
+test("佈景自己帶的錄音：以前存過設定也會全部開著，可以關、可以改名，拿不掉", () => {
+  const names = ["清晨", "夜曲", "詠嘆調", "義大利"];
+  const titles = (v: unknown) => musicFor(cleanMusic(v), "nye").map((x) => x.title);
+  assert.deepEqual(musicFor(DEFAULT_MUSIC, "nye").map((x) => x.title), names);
+  assert.deepEqual(titles({ list: [{ song: "bell" }], more: { xmas: [] } }), names);
+  const first = DEFAULT_MUSIC.more.nye![0]!;
+  const v = cleanMusic({ list: [], more: { nye: [{ key: first.key, title: "早安", on: false }, { key: "clip/music/a.mp3", title: "自己的" }] } });
+  assert.deepEqual(v.more.nye!.map((x) => [x.title, x.on]), [["早安", false], ["自己的", true], ["夜曲", false], ["詠嘆調", false], ["義大利", false]]);
+  assert.deepEqual(v.more.nye!.map(isOwnMusic), [true, false, true, true, true]);
+  for (const x of DEFAULT_MUSIC.more.nye!) assert.match(x.key!, MUSIC_KEY);
 });

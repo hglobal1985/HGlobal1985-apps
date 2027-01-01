@@ -7,12 +7,13 @@ import { autoStage } from "./auto/stage.ts";
 import { COLORS, type OtherSkin, type SkinColors } from "./colors.ts";
 import { stripRule } from "./strip.ts";
 import { skinVars } from "./vars.ts";
+import { STAGE as NYE } from "./nye/stage.ts";
 import { homeTree } from "./xmas/home-tree.ts";
 import { STAGE as XMAS } from "./xmas/stage.ts";
 
 /** files＝另外存成圖檔的（名字 → 內容）；css 裡用 __名字__ 代表它的網址，打包時換掉。 */
 export type StageSkin = { css: string; files: Record<string, string> };
-const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS };
+const OWN: Partial<Record<OtherSkin, StageSkin>> = { xmas: XMAS, nye: NYE };
 export const STAGE_SKINS: Record<string, StageSkin> = Object.fromEntries(
   (Object.keys(COLORS) as OtherSkin[]).map((id) => [id, stageOf(id, COLORS[id], OWN[id])]),
 );

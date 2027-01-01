@@ -21,6 +21,7 @@
 |---|---|---|
 | ①～⑮、⑲㉑㉔㉕、沒有封面時的圖 | `app/`（進入點 `app/index.ts`） | `packages/kit/src/skin/registry.ts` |
 | 背景音樂的譜 | `songs.ts` | `packages/kit/src/feel/songs.ts` |
+| 背景音樂的錄音（沒有版權的） | `card.ts` 的 `tracks`；檔案怎麼轉、放哪裡看 `docs/rules/skins.md`「錄音怎麼放」 | 不用登記 |
 | ⑯ LINE 引導頁 | `guide.ts`（名稱一定叫 `GUIDE`） | `guides.ts`（打包會自己找到） |
 | ⑰⑳㉙ 短影音、先畫的外框 | `stage.ts`（首頁的樹 `home-tree.ts`） | `stage.ts` |
 | ⑱ 登入頁 | `door.ts` | `door.ts` |

@@ -8,6 +8,7 @@ const one = (load: () => Promise<{ default: Make }>) => (): Promise<Make> => loa
 const SKINS: Record<string, () => Promise<Make>> = {
   auto: one(() => import("../../../skins/auto/app")),
   xmas: one(() => import("../../../skins/xmas/app")),
+  nye: one(() => import("../../../skins/nye/app")),
 };
 export const skinLoader = (id: string): (() => Promise<Skin>) | undefined => {
   // 染色測試（apps/app/tests/live/dye.mjs）自己帶一組怪顏色進來時，不管排哪一款都用它套色；平常沒有 hgDye 這個東西。
