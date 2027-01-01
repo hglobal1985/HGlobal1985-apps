@@ -18,7 +18,7 @@ export type PhotoShowProps = {
   /** 下一頁放哪幾張；每叫一次給下一頁，自己決定怎麼隨機。 */
   next: () => readonly number[];
   ratio: number;
-  /** 幾秒換一頁；0＝不自己換。 */
+  /** 換好以後停幾秒（換場的時間另外算，照片才看得清楚）；0＝不自己換。 */
   seconds: number;
   move: "random" | "fade" | "none";
   label: string;
@@ -27,6 +27,8 @@ export type PhotoShowProps = {
 };
 /** 記得最近幾頁，可以往回滑。 */
 const KEEP = 12;
+/** 一格換場要多久（毫秒，和 kit.css 的 [data-show] 一樣）。 */
+const MOVE_MS = 1000;
 /** 下一頁還沒載好最多多等幾次（一次 0.3 秒），網路很慢也不會卡住不動。 */
 const WAITS = 14;
 function pageOf(id: number, list: readonly number[], move: PhotoShowProps["move"]): Page {
@@ -54,14 +56,15 @@ export function PhotoShow({ next, ratio, seconds, move, label, render }: PhotoSh
   const then = s.list[s.at + 1]!;
   useEffect(() => {
     if (!seconds || calm) return;
+    const moving = move === "none" ? 0 : MOVE_MS + Math.max(...now.cells.map((x) => x.wait));
     let left = WAITS;
     let t = setTimeout(function go() {
       const ready = (done.current.get(then.id) ?? 0) >= then.cells.length;
       if (ready || left-- <= 0) return turn(1);
       t = setTimeout(go, 300);
-    }, seconds * 1000);
+    }, seconds * 1000 + moving);
     return () => clearTimeout(t);
-  }, [now.id, then, seconds, calm, turn]);
+  }, [now, then, seconds, calm, turn, move]);
   const swipe = useSwipe(turn);
   const layer = (p: Page, how: "under" | "now" | "wait") => (
     <View key={p.id} aria-hidden={how !== "now"} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, flexDirection: "row", gap: 3, opacity: how === "wait" ? 0 : 1, zIndex: how === "now" ? 2 : how === "under" ? 1 : 0, pointerEvents: how === "now" ? "auto" : "none" }}>

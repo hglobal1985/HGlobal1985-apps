@@ -7,7 +7,7 @@ export function ReelFields({ value: v, onChange }: { value: ReelShow; onChange: 
   return (
     <>
       <Chips label="放什麼" value={v.from} onChange={(from) => onChange({ from })} options={optionsOf(REEL_FROM)} />
-      <Stepper label="幾秒換一次" value={v.sec} min={REEL_SEC[0]} max={REEL_SEC[1]} unit="秒" onChange={(sec) => onChange({ sec })} />
+      <Stepper label="每一張停幾秒" value={v.sec} min={REEL_SEC[0]} max={REEL_SEC[1]} unit="秒" onChange={(sec) => onChange({ sec })} />
       <Chips label="怎麼換" value={v.move} onChange={(move) => onChange({ move })} options={optionsOf(REEL_MOVE)} />
       <SwitchRow label="也放主辦課程的活動照片和海報" value={v.course} onChange={(course) => onChange({ course })} />
       <SwitchRow label="左下角寫活動名稱和日期" value={v.text} onChange={(text) => onChange({ text })} />
