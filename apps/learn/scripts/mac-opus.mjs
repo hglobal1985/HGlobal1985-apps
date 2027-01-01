@@ -4,7 +4,7 @@
  *   node apps/learn/scripts/mac-opus.mjs --max 3    最多幾支
  *   node apps/learn/scripts/mac-opus.mjs --only 影片編號,影片編號
  * 下載 → 壓 → 檢查長度 → 放進檔案桶 yt-audio/s/ → 清掉暫存。原本的檔不動。中斷了再跑一次會接著做；同一支試三次不成就跳過，連續五支不成就整個停。
- * Mac 上沒有整個程式庫：先打包成一個檔再放過去（npx esbuild apps/learn/scripts/mac-opus.mjs --bundle --platform=node --format=esm --outfile=…），用 HG_HOME 指定裝著 wrangler 的資料夾。
+ * Mac 上沒有整個程式庫：照一樣的資料夾放這個檔和 packages/shared/src/opus.ts 兩個就能跑，用 HG_HOME 指定裝著 wrangler 的資料夾。
  * 要有：ffmpeg、登入過的 wrangler、環境變數 CLOUDFLARE_ACCOUNT_ID。
  */
 import { execFile } from "node:child_process";

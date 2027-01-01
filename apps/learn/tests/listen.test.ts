@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoursePage, Heard, HeardList, ListenMore, PlayInfo } from "../src/shared.ts";
+import { Job } from "../src/kernel/jobs.ts";
 import { cookieName } from "../src/kernel/session.ts";
 import { tickSmall } from "../src/domains/speech/small.ts";
 import { courseRows } from "../dev/seed.ts";
@@ -54,7 +55,7 @@ test("壓小的那一份：Mac 放上檔案桶、記下來以後才會給；原�
   assert.equal(await file("?opus=1"), (await info()).sound, "還沒有壓小的，給原本的");
   await w.env.MEDIA.put(`yt-audio/s/${ref}.m4a`, "small");
   await w.env.MEDIA.put("yt-audio/s/奇怪的名字.m4a", "no");
-  const job = w.job();
+  const job = new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "speech.small", 1, 5);
   assert.match((await tickSmall(job)).note, /新的 1 支，還有 0 支/);
   assert.equal((await tickSmall(job)).note, "都壓好了");
   await fresh(w);
