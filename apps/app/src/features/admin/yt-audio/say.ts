@@ -1,6 +1,6 @@
 /** 「YouTube 聲音」和「逐字稿」兩頁的說法（純計算，測試在 tests/admin-sound.test.ts）。 */
 import { fileMonthUsd, twdText } from "@shared/cost.ts";
-import { YT_WAYS, type YtBoard, type YtPull, type YtWayState } from "@shared/speech.ts";
+import { type YtBoard, type YtPull, type YtWayState } from "@shared/speech.ts";
 import { sizeText } from "@shared/text.ts";
 import { whenText } from "@shared/time.ts";
 
@@ -41,25 +41,19 @@ export function keptText(k: YtBoard["kept"]): string {
 }
 
 export type WaySay = { tone: "success" | "muted" | "warning" | "danger"; label: string; note: string };
-const unit = (w: YtWayState): string => (w.way === "mp36" ? "點" : "次");
 /** 用了幾次；超過或剛好用完就說「用完了」，不要寫成 312／300 讓人以為壞掉。 */
-function used(label: string, n: number, cap: number, u: string): string {
-  if (!cap) return `${label}用了 ${n} ${u}`;
-  return n >= cap ? `${label}的 ${cap} ${u}用完了` : `${label}用了 ${n} ${u}，上限 ${cap}`;
+function used(label: string, n: number, cap: number): string {
+  if (!cap) return `${label}用了 ${n} 次`;
+  return n >= cap ? `${label}的 ${cap} 次用完了` : `${label}用了 ${n} 次，上限 ${cap}`;
 }
-/** 正在用的一款：現在能不能拿。次數用完、對方休息都會自己恢復；只有金鑰的事要人處理。 */
+/** 正在用的一款：現在能不能拿。次數用完、對方休息都會自己恢復；只有儲值、金鑰要人處理。 */
 export function waySay(w: YtWayState): WaySay {
-  const count = [w.dayCap || !w.monthCap ? used("今天", w.today, w.dayCap, unit(w)) : "", used("這個月", w.month, w.monthCap, unit(w))].filter(Boolean).join("；");
+  const count = [w.dayCap || !w.monthCap ? used("今天", w.today, w.dayCap) : "", used("這個月", w.month, w.monthCap)].filter(Boolean).join("；");
   if (w.missing) return { tone: "danger", label: "要處理", note: `${w.missing}，設定好才能用` };
   if (!w.restUntil) return { tone: "success", label: "可以用", note: count };
   const back = `${whenText(w.restUntil)} 自動恢復`;
-  if (/金鑰/.test(w.why)) return { tone: "danger", label: "要處理", note: `${w.why}。到 RapidAPI 看訂閱還在不在` };
-  if (/用完/.test(w.why)) {
-    // 我們算的還沒到上限、對方卻說用完了：照對方說的講，不要兩句話打架。
-    const theirs = !/用完了/.test(count);
-    return { tone: "muted", label: w.why.startsWith("今天") ? "今天用完了" : "這個月用完了", note: `${theirs ? `對方說免費的用完了（這裡算到 ${w.month} ${unit(w)}）` : count}；${back}` };
-  }
+  if (/餘額/.test(w.why)) return { tone: "danger", label: "要儲值", note: "餘額用完了。儲值以後，在下面「測一支看看」按一次，成功就馬上恢復" };
+  if (/金鑰/.test(w.why)) return { tone: "danger", label: "要處理", note: `${w.why}。到服務的網站看金鑰有沒有換過` };
+  if (/用完/.test(w.why)) return { tone: "muted", label: w.why.startsWith("今天") ? "今天用完了" : "這個月用完了", note: `${count}；${back}` };
   return { tone: "warning", label: "休息一下", note: `${w.why}；${back}` };
 }
-/** 沒有在用的那幾款，一款一句。 */
-export const idleText = (w: YtWayState): string => `${YT_WAYS[w.way]}${w.month ? `：這個月之前用過 ${w.month} ${unit(w)}` : ""}`;
