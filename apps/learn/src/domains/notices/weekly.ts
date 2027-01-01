@@ -8,7 +8,7 @@ import type { Base } from "../../kernel/base.ts";
 import { parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { reportParts } from "../../kernel/sources.ts";
-import { type MemberKind, type NoticeRules, type WeeklyState, addDays, iso, SITES, twDay, twHour, weekStart } from "../../shared.ts";
+import { type MemberKind, type NoticeRules, type SkinId, type WeeklyState, addDays, iso, SITES, twDay, twHour, weekStart } from "../../shared.ts";
 import { gatesOf } from "../catalog/access.ts";
 import { coverOf, lessonPic } from "../catalog/cards.ts";
 import { skinAt } from "../core/festivals.ts";
@@ -209,7 +209,7 @@ export async function weeklyState(b: Base, now = Date.now()): Promise<WeeklyStat
   return { week: list[0]?.week ?? null, sent: n("sent"), wait: n("wait"), skip: n("skip"), fail: n("fail"), back: list.reduce((a, r) => a + r.back, 0), nextAt: cfg.on ? iso(weeklyMoment(now, cfg).at + WEEK) : null, off: off?.n ?? 0 };
 }
 /** 用自己最近七天的資料做一份看看；kind＝假裝是哪一種身分。 */
-export async function weeklyPreview(b: Base, member: string, o: { week?: string; kind?: MemberKind } = {}): Promise<Mail | null> {
+export async function weeklyPreview(b: Base, member: string, o: { week?: string; kind?: MemberKind; skin?: SkinId } = {}): Promise<Mail | null> {
   const r = (await weeklyReports(b, o.week ?? addDays(twDay(Date.now()), -7), [member], o.kind)).get(member);
-  return r ? weeklyMail(r, "", await skinAt(b)) : null;
+  return r ? weeklyMail(r, "", o.skin ?? (await skinAt(b))) : null;
 }

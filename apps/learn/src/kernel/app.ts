@@ -3,7 +3,7 @@
  * Cloudflare 的東西由 src/index.ts 接進來；測試和本機直接用這裡的 App。
  */
 import type { At, Boot, ExecutionContext, QueueBatch } from "../shared.ts";
-import { BROKEN_MSG, SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper, runsOf } from "../shared.ts";
+import { BROKEN_MSG, SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper } from "../shared.ts";
 import type { Deps } from "./base.ts";
 import { type Crons, knowCrons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
@@ -19,6 +19,7 @@ import { knowSelf } from "./self.ts";
 import { loadSession } from "./session.ts";
 import { knowSources } from "./sources.ts";
 import { knowTables, type Tables } from "./tables.ts";
+import { runsSeen } from "./try-skin.ts";
 import { type Undos, runUndo } from "./undo.ts";
 
 export type AppOptions = {
@@ -147,10 +148,10 @@ export class App {
           if (p.startsWith("/at?")) await take((v as At).first);
         }),
       );
-    const [front, festivals, look] = await Promise.all([this.front(c), c.settings("festivals"), this.o.look?.(c), take(firstData(path, search))]);
+    const [front, festivals, look] = await Promise.all([this.front(c), runsSeen(c), this.o.look?.(c), take(firstData(path, search))]);
     const preview = previewOf(c);
     const pre = !preview && isSuper(c.viewer) && !c.viewer?.viewAs ? await previewNow(c.env) : null;
-    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals: runsOf(festivals.list, c.ms), ...(look ? { look } : {}), ...(preview ? { preview } : {}), ...(pre ? { fresh: { id: pre.id, note: said(pre.note) } } : {}) };
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, festivals, ...(look ? { look } : {}), ...(preview ? { preview } : {}), ...(pre ? { fresh: { id: pre.id, note: said(pre.note) } } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

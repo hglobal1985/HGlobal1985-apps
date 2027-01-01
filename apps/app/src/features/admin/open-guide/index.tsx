@@ -1,10 +1,11 @@
 /** 後台「LINE 引導頁」：從 LINE、臉書等 App 點連結進來，先看到的花園。只能看：三種花園、節日佈景的那一款、淺色深色、開門動畫。 */
 import { View } from "react-native";
 import { useStay } from "@kit/layers";
+import { festNow } from "@kit/skin/fest.ts";
 import { useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
 import { SegmentTabs, Text } from "@kit/ui";
-import { SKIN_LIST } from "@shared/festival.ts";
+import { isTry, SKIN_LIST } from "@shared/festival.ts";
 import { AdminScreen } from "../screen.tsx";
 import { Garden } from "./garden";
 
@@ -15,7 +16,8 @@ const LOOKS = [{ key: "light", label: "淺色" }, { key: "dark", label: "深色"
 export default function OpenGuidePage() {
   const { c } = useTheme();
   const { height } = useVisible();
-  const [garden, setGarden] = useStay<string>("garden", "a");
+  const run = festNow.use();
+  const [garden, setGarden] = useStay<string>("garden", run && isTry(run) && run.skin !== "classic" ? run.skin : "a");
   const [look, setLook] = useStay<(typeof LOOKS)[number]["key"]>("look", "light");
   return (
     <AdminScreen code="open-guide" width="read">

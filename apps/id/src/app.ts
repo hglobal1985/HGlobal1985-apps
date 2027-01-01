@@ -91,7 +91,7 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
       if (!hit) continue;
       if (!(await allowed(env.RL_AUTH, `gate:${ipOf(req)}`))) throw new Fail(429, "rate_limited", "太多次了，請等一分鐘再試");
       const res = await run(c, req, hit.slice(1));
-      return secure(PLAIN.test(path) ? res : await dressed(c, res));
+      return secure(PLAIN.test(path) ? res : await dressed(c, res, req.url));
     }
     const to = method === "GET" ? await movedTo(c, path) : null;
     // 302 不是 301：瀏覽器記住 301 就改不回來了

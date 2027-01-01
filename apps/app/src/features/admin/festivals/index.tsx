@@ -1,16 +1,18 @@
 /** 節日佈景：哪一天到哪一天，全網自動換成哪一款佈景。日子到了自己換上去、過完自己換回來；會員自己切回去的照他的。 */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { festNow } from "@kit/skin/fest.ts";
 import { festivalStore } from "@kit/session/session.ts";
 import { Button, Dropdown, Field, Fold, FormBlock, Icon, Pill, SegmentTabs, Switch, Text } from "@kit/ui";
 import { useTheme } from "@kit/theme";
-import { runNow, SKIN_LIST, type SkinId, skinName } from "@shared/festival.ts";
+import { isTry, runNow, SKIN_LIST, type SkinId, skinName } from "@shared/festival.ts";
 import { FESTIVAL_MAX, FESTIVAL_TITLE, type Festival, type FestivalSettings, type How, type When } from "@shared/festival-set.ts";
 import { nextSpan, runsOf } from "@shared/festival-when.ts";
 import { twDay } from "@shared/time.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 import { HOWS, repeatText, spanText, startWhen } from "./say.ts";
+import { TryOn } from "./try-on.tsx";
 import { WhenFields } from "./when-fields.tsx";
 
 const HOLIDAYS = SKIN_LIST.filter((x) => x.kind === "holiday").map((x) => ({ key: x.id as SkinId, label: x.name }));
@@ -28,9 +30,11 @@ type P = { v: FestivalSettings; live: FestivalSettings; set: (patch: Partial<Fes
 function Page({ v, live, set }: P) {
   const { sp } = useTheme();
   const [open, setOpen] = useState<string | null>(null);
-  // 一發布，自己這支手機馬上照新的日子換，不用重新打開。
+  // 一發布，自己這支手機馬上照新的日子換，不用重新打開；正在試用別款就先不動。
   const key = JSON.stringify(live.list);
-  useEffect(() => festivalStore.set(runsOf(JSON.parse(key) as Festival[], Date.now())), [key]);
+  useEffect(() => {
+    if (!isTry(festNow.get())) festivalStore.set(runsOf(JSON.parse(key) as Festival[], Date.now()));
+  }, [key]);
   const change = (id: string, patch: Partial<Festival>) => set({ list: v.list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const add = () => {
     const id = `f${Date.now().toString(36)}`;
@@ -41,6 +45,7 @@ function Page({ v, live, set }: P) {
     <Cols
       left={
         <View style={{ gap: sp(14) }}>
+          <TryOn />
           {v.list.map((x) => (
             <One key={x.id} x={x} open={open === x.id} onOpen={(on) => setOpen(on ? x.id : null)} set={(patch) => change(x.id, patch)} remove={() => set({ list: v.list.filter((y) => y.id !== x.id) })} />
           ))}
