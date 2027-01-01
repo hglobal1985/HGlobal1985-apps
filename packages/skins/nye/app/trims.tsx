@@ -1,4 +1,4 @@
-/** 台北 101 煙火夜的小裝飾：提示畫面的火花、沒有封面時的城市、成就和排行榜的天空、聊天室的夜景。放在哪裡看 theme/theme.tsx 的 Trims。 */
+/** 煙火跨年的小裝飾：提示畫面的火花、沒有封面時的城市、成就和排行榜的天空、聊天室的夜景。放在哪裡看 theme/theme.tsx 的 Trims。 */
 import { View } from "react-native";
 import { CHAT_CITY, SPARK } from "../pics.ts";
 import { chatSky, coverArt, crownSky } from "../trims.ts";

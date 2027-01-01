@@ -1,4 +1,4 @@
-/** 「台北 101 煙火夜」的小圖（全部自己畫的向量圖）。data-x＝會動的地方，怎麼動寫在 moves.ts。 */
+/** 「煙火跨年」的小圖（全部自己畫的向量圖）。data-x＝會動的地方，怎麼動寫在 moves.ts。 */
 import { wrap } from "../wrap.ts";
 import { crowd, luck, nanshan, river, skyline, tower, wheel } from "./city.ts";
 
