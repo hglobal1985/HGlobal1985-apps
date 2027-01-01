@@ -6,7 +6,7 @@
  * 自動拿的存成哪一種：別的格式轉不了文字，iPhone 也不能播。
  * small＝對方不能直接給這種（不能選單聲道、取樣率），先拿 M4A，再請轉檔主機壓小，只留壓好的那一份（杜杜龍 2027-01-01）。
  */
-export const VDA_KEEP = { small: "M4A 48（22.05 kHz、單聲道）", mp3: "MP3", m4a: "M4A 128（雙聲道）" } as const;
+export const VDA_KEEP = { small: "M4A 48（22.05 kHz、單聲道）", m4a: "M4A 128（雙聲道，最省點數）", mp3: "MP3" } as const;
 export type VdaKeep = keyof typeof VDA_KEEP;
 /** units＝一支扣幾點。 */
 type Format = { label: string; kind: "sound" | "video"; units: number };

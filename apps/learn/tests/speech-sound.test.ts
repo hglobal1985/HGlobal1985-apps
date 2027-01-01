@@ -30,7 +30,7 @@ async function soundWorld(lessons: string[], o: Fake & { rules?: object; ai?: ob
     db.prepare("UPDATE lessons SET media_id = ?, start_sec = NULL, end_sec = NULL WHERE id = ?").run(`yt:sound00000${i}`, id);
   }
   const rules = (key: string, v: object) => db.prepare("INSERT INTO settings (key, value_json, ver, updated_at) VALUES (?, ?, 1, '') ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(key, JSON.stringify(v));
-  rules("ytAudio", { ...o.rules });
+  rules("ytAudio", { format: "mp3", ...o.rules });
   if (o.ai) rules("speech", o.ai);
   const [asked, loaded]: [string[], string[]] = [[], []];
   clock.sleep = async () => undefined;
@@ -349,7 +349,7 @@ test("自動拿的參數照後台的設定送；M4A 存成 M4A；亂填的用預
   assert.equal(w.one<{ audio_key: string }>("SELECT audio_key FROM yt_audio").audio_key, "yt-audio/sound000000.m4a");
   const x = spy(await soundWorld(["l-n1"], { rules: { format: "exe", kbps: 999 } }));
   await x.sound();
-  assert.deepEqual([sent[1]!.get("format"), sent[1]!.get("audio_quality"), sent[1]!.get("allow_extended_duration")], ["mp3", "128", "1"]);
+  assert.deepEqual([sent[1]!.get("format"), sent[1]!.get("audio_quality"), sent[1]!.get("allow_extended_duration")], ["m4a", null, "1"], "預設直接拿 M4A");
 });
 
 test("存成 M4A 48：轉檔主機關著就不去拿、寫原因；開著先拿 M4A 再壓小，只留壓好的；壓不成不用再扣一次點數", async () => {

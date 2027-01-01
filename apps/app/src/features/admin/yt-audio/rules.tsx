@@ -7,10 +7,12 @@ const sizes: Record<number, string> = { 64: "一小時約 29 MB，講話夠清�
 export const KBPS = VDA_KBPS.map((n) => ({ key: String(n), label: String(n), sub: sizes[n]! }));
 export const minText = (n: number): string => (n % 60 ? `${n} 分鐘` : `${n / 60} 小時`);
 
+/** 壓小的那一種先收起來：杜杜龍還在挑音質（2027-01-01），挑好、轉檔主機也換成新版，再放回來。 */
+const KEEPS = (Object.keys(VDA_KEEP) as VdaKeep[]).filter((k) => k !== "small");
 export function Rules({ v, set }: { v: YtAudioRules; set: (o: Partial<YtAudioRules>) => void }) {
   return (
     <FormBlock title="自動拿的參數" hint="改了只影響以後拿的，已經存好的不會變。">
-      <Select label="檔案格式" value={v.format} options={(Object.keys(VDA_KEEP) as VdaKeep[]).map((key) => ({ key, label: VDA_KEEP[key] }))} onChange={(format) => set({ format })} hint={v.format === "small" ? "一小時約 22 MB，最小。對方不能直接給這種，所以先拿 M4A，再用轉檔主機壓小；要先到後台「雲端花費」打開轉檔主機。" : "其他格式不能轉文字，要用的話到「自己下載一支」選。"} />
+      <Select label="檔案格式" value={v.format} options={KEEPS.map((key) => ({ key, label: VDA_KEEP[key] }))} onChange={(format) => set({ format })} hint={v.format === "small" ? "一小時約 22 MB，最小。對方不能直接給這種，所以先拿 M4A，再用轉檔主機壓小；要先到後台「雲端花費」打開轉檔主機。" : "其他格式不能轉文字，要用的話到「自己下載一支」選。"} />
       {v.format === "small" ? <Button fullWidth variant="secondary" label="去「雲端花費」開轉檔主機" href="/admin/cost" /> : null}
       <Select label="音質" value={String(v.kbps)} options={KBPS} disabled={v.format !== "mp3"} onChange={(k) => set({ kbps: Number(k) })} hint={v.format === "mp3" ? "越高檔案越大，每個月的空間費也越多。" : v.format === "small" ? "固定 48。" : "M4A 不能選音質，對方固定給 128。"} />
       <SwitchRow label="超過 3 小時的影片也拿" sub="這種影片至少扣三倍的點數" value={v.long} onChange={(long) => set({ long })} />

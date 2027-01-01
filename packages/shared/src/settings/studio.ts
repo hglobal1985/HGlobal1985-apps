@@ -134,7 +134,7 @@ export type YtAudioRules = {
   long: boolean;
   maxMin: number;
 };
-const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, rapidDay: 480, format: "mp3", kbps: 128, long: true, maxMin: 360 };
+const YT_AUDIO: YtAudioRules = { on: true, ahead: true, aheadDay: 0, rapidDay: 480, format: "m4a", kbps: 128, long: true, maxMin: 360 };
 const ytAudioRules = shape(YT_AUDIO, { aheadDay: [0, VDA_DAY], rapidDay: [1, VDA_DAY], maxMin: [VDA_MIN.lo, VDA_MIN.hi] });
 
 /** AI 挑影片封面（後台「AI 挑封面」）：比重一項一項整理，缺的用預設。 */
