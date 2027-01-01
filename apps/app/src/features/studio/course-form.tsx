@@ -111,7 +111,7 @@ function Time() {
   return (
     <>
       <Group title="日期" say={x.starts ? [x.starts, x.ends].filter(Boolean).join(" ～ ").replaceAll("-", "/") : "還沒選"} bad={!!starts.error || !!ends.error}>
-        <DateSelect label="日期" value={x.starts} onChange={(v) => desk.field("starts", v, x.ends && v && x.ends <= v ? { ends: null } : v ? {} : { ends: null })} clearable placeholder={filmed ? `${lessonDayText(filmed)}（影片的日期）` : undefined} hint={starts.error ?? why ?? (filmed ? "影片是這一天，發布時會自動當成課程日期。" : undefined)} disabled={!!why} />
+        <DateSelect label="哪一天" value={x.starts} onChange={(v) => desk.field("starts", v, x.ends && v && x.ends <= v ? { ends: null } : v ? {} : { ends: null })} clearable placeholder={filmed ? `${lessonDayText(filmed)}（影片的日期）` : undefined} hint={starts.error ?? why ?? (filmed ? "影片是這一天，發布時會自動當成課程日期。" : undefined)} disabled={!!why} />
         {filmed.endsWith("+") && !why ? (
           <View style={{ marginTop: -sp(8) }}>
             <Button variant="secondary" size="small" icon="ph-calendar-dots-fill" label={`把 ${lessonDayText(filmed.slice(0, 10))} 設成課程日期`} onPress={() => desk.field("starts", filmed.slice(0, 10), {})} />
@@ -124,7 +124,7 @@ function Time() {
         <SwitchRow label="線上" sub="用網路上課，沒有地點" value={x.online} onChange={(online) => desk.field("online", online)} why={where.why} />
         {x.online ? null : (
           <>
-            <Field label="地點" value={x.location} onChange={(v) => desk.field("location", v)} max={LIMITS.location} error={where.error} disabled={!!where.why} clearable placeholder="例如：台北總部 5 樓" />
+            <Field label="在哪裡" value={x.location} onChange={(v) => desk.field("location", v)} max={LIMITS.location} error={where.error} disabled={!!where.why} clearable placeholder="例如：台北總部 5 樓" />
             {near.length && !where.why ? <Chips options={near.map((p) => ({ key: p, label: p }))} value={null} onChange={(p) => desk.field("location", p)} scroll /> : null}
             <SwitchRow label="網站上不顯示地點" value={x.noLocation} onChange={(v) => desk.field("noLocation", v)} disabled={!!where.why} />
           </>
