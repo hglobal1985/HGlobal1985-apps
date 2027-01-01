@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { api, refresh } from "@kit/data";
 import { openOutside } from "@kit/layers";
-import { Button, Field, flashFail, Fold, ProgressBar, Select, Stepper, SwitchRow, Text } from "@kit/ui";
+import { Button, Field, flashFail, FormBlock, ProgressBar, Select, Stepper, SwitchRow, Text } from "@kit/ui";
 import { clockSec, VDA_ASK, VDA_FORMATS, VDA_MIN, type VdaAsk, type VdaFormat, type VdaStep, vdaWhy, vdaWrong } from "@shared/vda.ts";
 import { KBPS, LANGS, minText } from "./rules.tsx";
 
@@ -47,9 +47,9 @@ export function Grab() {
     setBusy(false);
   };
   return (
-    <Fold title="自己下載一支" sub="聲音、影片都可以，格式和畫質自己選">
+    <FormBlock title="自己下載一支" hint="聲音、影片都可以，格式和畫質自己選">
       <View style={{ gap: 14 }}>
-        <Field kind="url" label="影片網址" value={a.url} onChange={(url) => set({ url })} placeholder="YouTube、TikTok、IG、臉書的影片" />
+        <Field kind="url" label="影片網址" value={a.url} onChange={(url) => set({ url })} placeholder="貼影片網址" />
         <Select label="格式" value={a.format} options={FORMATS} onChange={(format) => set({ format })} />
         <Select label="音質" value={String(a.kbps)} options={KBPS} disabled={!!why.kbps} hint={why.kbps} onChange={(k) => set({ kbps: Number(k) })} />
         <Select label="聲音的語言" value={a.lang} options={LANGS} onChange={(lang) => set({ lang })} hint="影片有好幾種語言才有用。" />
@@ -72,7 +72,7 @@ export function Grab() {
           一支不到 1 元，和自動拿的算在同一個次數上限裡。1080p 影片 30 分鐘以上扣兩倍、一小時以上扣三倍。
         </Text>
       </View>
-    </Fold>
+    </FormBlock>
   );
 }
 function Result({ s }: { s: VdaStep }) {
