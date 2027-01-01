@@ -6,7 +6,7 @@ import type { AskBag, AskBoard } from "@shared/asks.ts";
 import { Balls } from "../src/features/ask/gacha/balls.ts";
 import { createShake, pullOf } from "../src/features/ask/gacha/motion-core.ts";
 import { LOOP, tuneAt } from "../src/features/ask/gacha/tune.ts";
-import { ballsOf, drawOne, eggSize, findIn, leftOf } from "../src/features/ask/gacha/core.ts";
+import { ballsOf, comboTip, drawOne, eggSize, findIn, leftOf } from "../src/features/ask/gacha/core.ts";
 
 const bag: AskBag = {
   groups: [{ id: "a", title: "從一個決定開始", sub: "成功之夜" }, { id: "b", title: "名單怎麼排", sub: "新人課" }],
@@ -40,12 +40,12 @@ test("剩下幾題：問過的、剛送出去的拿掉；沒回答成功的還�
   assert.equal(leftOf({ ...board, bag: undefined }, null).list.length, 0);
 });
 
-test("蛋的顏色全部隨機、不管幾題都是 12 顆、沒有題目才是空的；清單不分課程，照題目的字找", () => {
-  const balls = ballsOf(400, 10, rolls(3));
-  assert.equal(balls.length, 12);
+test("蛋的顏色全部隨機、不管幾題都是後台設的那麼多顆、沒有題目才是空的；清單不分課程，照題目的字找", () => {
+  const balls = ballsOf(400, 10, rolls(3), 25);
+  assert.equal(balls.length, 25);
   assert.ok(balls.every((x) => Number.isInteger(x) && x >= 0 && x < 10) && new Set(balls).size > 4);
-  assert.equal(ballsOf(3, 10, Math.random).length, 12);
-  assert.equal(ballsOf(0, 10, Math.random).length, 0);
+  assert.equal(ballsOf(3, 10, Math.random, 12).length, 12);
+  assert.equal(ballsOf(0, 10, Math.random, 25).length, 0);
   assert.equal(findIn(bag.list, "").length, 3);
   assert.deepEqual(findIn(bag.list, "拒 絕").map((x) => x.q), ["被拒絕怎麼辦？"]);
   assert.deepEqual(findIn(bag.list, "新人課"), [], "課名不拿來分，也不拿來找");
@@ -163,4 +163,12 @@ test("蛋的大小：最大是畫面寬的一成、題目越多越小；縮小�
 test("扭蛋的音量：音樂預設小聲、音效照舊；存的怪數字會回到範圍裡，舊的設定沒有這兩個也可以", () => {
   assert.deepEqual([askRules({}).songVol, askRules({}).sfxVol], [25, 100]);
   assert.deepEqual([askRules({ songVol: 0 }).songVol, askRules({ songVol: 999 }).songVol, askRules({ sfxVol: -3 }).sfxVol, askRules({ sfxVol: "大聲" }).sfxVol], [0, 150, 0, 100]);
+});
+
+test("連點：快到了才寫還差幾下；今天送完、剛好滿的時候不寫；後台的數字超出範圍會拉回來", () => {
+  const how = { per: 20, give: 1, rest: 3 };
+  assert.deepEqual([5, 9, 10, 19, 20, 21, 39].map((n) => comboTip(n, how)), ["", "", "再 10 下，送 1 次", "再 1 下，送 1 次", "", "", "再 1 下，送 1 次"]);
+  assert.equal(comboTip(19, { ...how, rest: 0 }), "");
+  const r = askRules({ eggs: 999, tapPer: 1, tapDay: "x", tapGap: 1.26, tapGift: false });
+  assert.deepEqual([r.eggs, r.tapPer, r.tapDay, r.tapGap, r.tapGift, askRules({}).eggs, askRules({}).tapPer], [40, 5, 3, 1.3, false, 25, 20]);
 });

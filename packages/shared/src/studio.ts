@@ -80,13 +80,6 @@ export type CourseFields = {
   rect: RectDoc | null;
   viewY: number;
 };
-/** 全部的海報，照輪播的順序：直式封面在最前面。 */
-export const artKeys = (c: { edm: string | null; posters: readonly string[] }): string[] => [...new Set([...(c.edm ? [c.edm] : []), ...c.posters])];
-/** 有海報就一定有直式封面：沒有指定的，第一張當封面；封面不會在其他海報裡再出現一次。 */
-export function tidyArt<T extends { edm: string | null; posters: string[] }>(c: T): T {
-  const [edm = null, ...posters] = artKeys(c);
-  return same([edm, posters], [c.edm, c.posters]) ? c : { ...c, edm, posters };
-}
 export type BlockDoc = { id: string; title: string; inSheet: boolean; cats: string[]; brands: string[]; /** 內容來自別的清單的哪個區塊。 */ link: string | null; cover: string | null; poster: string | null };
 /** 伺服器自己算的（畫面只能看）。刪掉的教材要能完整放回來，所以跟著教材一起留底。 */
 export type LessonSys = { play: string; still: string | null; stillSrc: string | null; aiSec: number | null; made: string; short: boolean };

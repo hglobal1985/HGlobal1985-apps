@@ -128,6 +128,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "DELETE /imports/syncs/:id": [{ to: "/imports/syncs/sync1", can: STAFF }, { to: "/imports/syncs/sync2", can: HQ }],
   // ── 問 AI 講師、重點卡、逐字稿 ──
   "POST /ask/:kind/:id": { to: "/ask/lesson/l-two", body: { question: "怎麼開始？" }, can: MEMBERS },
+  "POST /ask/taps": { to: "/ask/taps", body: { start: true }, can: MEMBERS },
   "DELETE /ask/:id": { to: "/ask/ask1", can: "owner boss" },
   "PUT /ask/vote/:id": { to: "/ask/vote/qa1", body: { good: true }, can: MEMBERS, also: { ask_bank: "all" } },
   "PUT /ask/add/:id": { to: "/ask/add/qa1", body: { text: "本人補一句" }, can: "owner boss" },

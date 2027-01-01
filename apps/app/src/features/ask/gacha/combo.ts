@@ -7,13 +7,9 @@ import { api, refresh } from "@kit/data";
 import { flashText } from "@kit/ui";
 import { ASK_RULES } from "@shared/ask-rules.ts";
 import type { AskBoard, TapGift } from "@shared/asks.ts";
+import { comboTip } from "./core.ts";
 
 const PLAIN = { per: ASK_RULES.tapPer, gap: ASK_RULES.tapGap, boom: ASK_RULES.tapBoom, give: ASK_RULES.tapGive, rest: 0 };
-/** 「×幾」下面那一行：快到了才寫，剩幾下送幾次。 */
-export const comboTip = (n: number, { per, give, rest }: { per: number; give: number; rest: number }): string => {
-  const left = per - (n % per);
-  return rest > 0 && n % per && left * 2 <= per ? `再 ${left} 下，送 ${give} 次` : "";
-};
 export function useCombo(path: string, given: AskBoard["taps"]) {
   const { per, gap, boom, give, rest } = given ?? PLAIN;
   const run = useRef<{ id: string; rest: number; line: Promise<void> }>({ id: "", rest, line: Promise.resolve() });

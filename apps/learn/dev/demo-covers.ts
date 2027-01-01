@@ -40,6 +40,14 @@ export async function seedCovers(env: Env): Promise<void> {
   await run("UPDATE lessons SET cover_key = ? WHERE id = 'l-n4'", await put("lesson/c-night/demo2.png", pic(640, 360, SEA!, GREEN!)));
   await run("INSERT INTO person_photos (id, person_id, cover_key, orig_key, updated_at) VALUES ('demo-face', 'p3', ?, ?, ?)", await put("lesson/p3/demo3.png", pic(400, 400, WINE!, SAND!)), await put("lesson/p3/demo4.png", pic(600, 800, WINE!, SAND!)), ago(3));
   await run("INSERT INTO person_photos (id, person_id, cover_key, updated_at, hidden) VALUES ('demo-shy', 'p3', ?, ?, 1)", await put("hide/p3/demo5.png", pic(400, 400, SEA!, GOLD!)), ago(2));
+  // 一門課很多張海報、系列也有兩張：看封面怎麼輪播；新人第一課有一支影片只放附件
+  const [wide, tall, ...more] = await Promise.all([
+    put("cover/c-class/demo10.png", pic(640, 360, GOLD!, WINE!)),
+    ...[[GREEN, SAND], [SEA, GOLD], [WINE, SAND], [GOLD, GREEN], [SAND, SEA]].map(([a, b], i) => put(`edm/c-class/demo1${i + 1}.png`, pic(500, 707, a!, b!))),
+  ]);
+  await run("UPDATE courses SET cover_key = ?, edm_key = ?, posters_json = ? WHERE id = 'c-class'", wide!, tall!, JSON.stringify(more));
+  await run("UPDATE series SET edm_key = ?, posters_json = ? WHERE id = 's-new'", tall!, JSON.stringify(more.slice(0, 2)));
+  await run("INSERT INTO lessons (id, course_id, block_id, pos, title, play_id, media_id, minutes, as_file, created_at) SELECT 'l-new3', 'c-new', 'bk-new', 9, '器材示範短片', 'l-new3', 'yt:demoVideo09', 4, 1, created_at FROM courses WHERE id = 'c-new'");
   const loose: [string, string, number, Uint8Array?][] = [
     ["cover/c-old/demo5.png", "pic", 12, pic(640, 360, WINE!, GOLD!)], ["edm/c-old/demo6.png", "pic", 20, pic(500, 700, SEA!, GOLD!)], ["album/demo/demo7.png", "pic", 41, pic(480, 480, SAND!, GREEN!)],
     ["file/c-old/demo8.pdf", "file", 33], ["audio/c-old/demo9.mp3", "file", 60],

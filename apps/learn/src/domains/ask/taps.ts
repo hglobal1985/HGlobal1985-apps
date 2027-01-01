@@ -24,7 +24,7 @@ export async function tapsLeft(c: Ctx): Promise<number> {
 }
 /** POST /ask/taps：{ start: true }＝開始一輪，回這一輪的編號；{ run, step }＝連點滿第 step 次了，來領。 */
 export async function tapGift(c: Ctx): Promise<TapGift> {
-  const b = c.body as { start?: unknown; run?: unknown; step?: unknown };
+  const b = await c.body<{ start?: unknown; run?: unknown; step?: unknown }>();
   const rules = await c.settings("ask");
   if (!rules.on || !rules.tapGift) return fail(409, "off", "現在沒有連點送次數");
   const day = await countDay(c);

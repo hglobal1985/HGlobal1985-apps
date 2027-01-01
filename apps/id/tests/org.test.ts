@@ -209,6 +209,6 @@ test("別的系統的中心：消費者註冊自動帶安麗公司和他的國�
   // 後台替上台的人選安麗公司的中心：直接生效，不算寰宇夥伴
   await boss.ok("people/save", { id: "newbie", fields: { education_system: { id: amway.id }, education_center: { id: tw.id } } });
   assert.deepEqual([at("newbie").system, at("newbie").unit, at("newbie").passed], [amway.id, tw.id, 0]);
-  const form = await me.ok<{ form: { centers: { id: string }[]; branches: { id: string; system: string }[] } }>("fields/list");
-  assert.ok(!form.form.centers.some((x) => x.id === tw.id) && form.form.branches.some((x) => x.id === tw.id && x.system === amway.id));
+  const form = await me.ok<{ centers: { id: string }[]; branches: { id: string; system: string }[] }>("fields/list");
+  assert.ok(!form.centers.some((x) => x.id === tw.id) && form.branches.some((x) => x.id === tw.id && x.system === amway.id));
 });
