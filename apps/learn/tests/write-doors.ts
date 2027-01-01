@@ -73,6 +73,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /follow": { to: "/follow", body: { kind: "series", id: "s-new", on: true }, can: MEMBERS },
   // ── 編課：幫手只有那一堂的教材；小編、會長只有自己中心；總部全部 ──
   "POST /studio/probe": { to: "/studio/probe", body: { url: "https://www.youtube.com/playlist?list=PLdemoDemoDemo01" }, can: `${STAFF} owner`, quiet: true },
+  "POST /studio/frames": { to: "/studio/frames", body: { media: "yt:demoVideo01", sec: 12 }, can: `${STAFF} owner` },
   "POST /studio/courses": { to: "/studio/courses", body: { edits: { "c.title": ["", "新的課"] } }, can: EDITORS },
   "POST /studio/courses/:id/publish": [
     { to: "/studio/courses/c-class/publish", body: { edits: { "c.title": ["示範一中心 領導力課程", "改掉"] } }, can: EDITORS },

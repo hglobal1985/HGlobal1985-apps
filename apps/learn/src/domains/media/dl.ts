@@ -5,7 +5,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, run } from "../../kernel/db.ts";
 import { fail, newId, randomText } from "../../kernel/http.ts";
-import { type DownloadGate, iso, isHq } from "../../shared.ts";
+import { type DownloadGate, extOfName, iso, isHq } from "../../shared.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
 import { checkBadges } from "../achieve/uses.ts";
 import { countUp } from "../depot/count.ts";
@@ -82,6 +82,19 @@ export function mustSave(gate: DownloadGate): void {
 /** 不能在網站上打開（這門課或這個檔案另外設了預覽資格）。 */
 export function mustLook(gate: DownloadGate): void {
   if (!gate.open) fail(gate.why === "login" ? 401 : gate.why === "busy" ? 503 : 403, "no_look", [gate.title, gate.note].filter(Boolean).join("。"), { gate });
+}
+/** POST /lessons/:id/save：放在附件的聲音檔、影片檔，下載原始檔（杜杜龍 2027-01-01）。YouTube 這種是打開它的網站，Mux 沒有整支的檔案，都不在這裡。 */
+export async function saveLesson(c: Ctx): Promise<OpenedFile> {
+  const l = (await c.catalog()).lessons.get(c.params.id!);
+  const key = l?.asFile && l.media?.id.startsWith("r2:") ? l.media.id.slice(3) : null;
+  if (!l || !key) return fail(404, "not_found", "這支影片沒有原始檔可以下載");
+  const g = await c.gate();
+  const gate = g.lesson(l, true);
+  if (!gate.open) return fail(gate.why === "login" ? 401 : 403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
+  mustSave(g.own(l, false));
+  const head = (await c.env.MEDIA.head(key)) ?? fail(404, "not_found", "檔案已經不存在");
+  const ext = extOfName(key);
+  return openFile(c, { id: l.id, key, name: `${l.title}${ext && extOfName(l.title) !== ext ? `.${ext}` : ""}`, size: head.size, type: head.httpMetadata?.contentType ?? "application/octet-stream", course: l.course.id }, false);
 }
 /** 教材的檔案（本身或另外附的）。先看這筆教材打不打得開，再看這個檔案的資格：在畫面裡看（play）和下載分開設。 */
 export async function openAttachment(c: Ctx): Promise<OpenedFile> {

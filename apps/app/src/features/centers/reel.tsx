@@ -1,6 +1,6 @@
 /**
  * 會自己換的封面：中心、課程、系列都用這一個（杜杜龍 2027-01-01），設定在後台「相簿 › 中心封面」，中心可以改自己的。
- * 橫的一次一張；直的並排：海報填滿不留白（可以裁邊），照片整張看得到，旁邊空的地方用同一張的模糊版墊著。
+ * 橫的一次一張；直的並排、填滿不留白（可以裁邊）；只有一張直的才整張放，旁邊空的地方用同一張的模糊版墊著。
  */
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
@@ -42,7 +42,7 @@ export function Reel({ shots, show, ratio, w, label, lead = false, href, onPress
         if (!x) return null;
         const inside = (
           <>
-            <Shot x={x} w={Math.round(w / of)} whole={isWhole(x, show, ratio / of)} onLoad={loaded} />
+            <Shot x={x} w={Math.round(w / of)} whole={isWhole(x, show, of)} onLoad={loaded} />
             {over?.(x, of)}
           </>
         );
@@ -57,9 +57,9 @@ export function Reel({ shots, show, ratio, w, label, lead = false, href, onPress
   );
 }
 /** 要不要整張放進去。 */
-function isWhole(x: ReelShot, show: ReelShow, cell: number): boolean {
+function isWhole(x: ReelShot, show: ReelShow, of: number): boolean {
   const r = x.pic.ratio;
-  if (x.poster && show.fill && r) return !fillsCell(r, cell);
+  if (show.fill && isTall(r)) return !fillsCell(of);
   // 課程的橫式封面本來就裁好了（沒有寬高）；其他沒有寬高的不知道是直是橫，整張放才不會切到頭。
   return show.whole || (r ? isTall(r) : !x.id.endsWith("-cover"));
 }

@@ -13,14 +13,15 @@ import { useLayout, useTheme } from "@kit/theme";
 import { Card, CourseCard, type FaceRingProps, type FileMark, fromPic, List, MaterialRow, Menu, type MenuItem, shareIcon } from "@kit/ui";
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { fileIcon } from "@/features/files/icons.ts";
-import { maySave, SaveKey } from "@/features/files/save-gate.tsx";
+import { SaveKey } from "@/features/files/save-gate.tsx";
 import { shareLesson } from "@/features/social/share.ts";
 import { hasWords } from "@/features/speech/lesson-words.tsx";
 import { addLesson } from "../listen/queue.ts";
 import { walked } from "../player/progress.ts";
 import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
-import { askFile, isMedia, openFile } from "./open.ts";
+import type { Filed } from "./file-stage.tsx";
+import { isMedia, openFile, openOwn, saveFile, saveOwn } from "./open.ts";
 import { denied } from "./denied.ts";
 import { WhoLines } from "./who.tsx";
 
@@ -30,6 +31,10 @@ export type RowsProps = {
   /** 現在這一筆。 */
   now: string | null;
   onPick: (l: PageLesson) => void;
+  /** 選了一個附件：最上面那一格換成它的縮圖和大按鈕。 */
+  onFile: (x: Filed) => void;
+  /** 現在選的是哪一個附件（檔案編號，放在附件的影片是教材編號）。 */
+  filed: string | null;
   onTalk: (l: PageLesson) => void;
   onAdd: (l: PageLesson) => void;
   onLikers: (l: PageLesson) => void;
@@ -107,8 +112,8 @@ function ringIcon(l: PageLesson): Pick<FaceRingProps, "icon" | "tint"> {
   const own = iconOf(l);
   return own ? { icon: own[0], tint: own[1] } : { icon: kindOf(l) === "sound" ? "headset-outline" : "play" };
 }
-/** 附件：每一個檔案一列；放在附件的影片自己也是一列，按了一樣在上面播（杜杜龍 2027-01-01）。 */
-export function FileList({ page, rows, now, onPick }: Pick<RowsProps, "page" | "rows" | "now" | "onPick">) {
+/** 附件：每一個檔案一列；放在附件的影片自己也是一列。左邊是縮圖，按了最上面換成它的大縮圖和大按鈕（file-stage.tsx；杜杜龍 2027-01-01，照 LINE 雲頻道）。 */
+export function FileList({ page, rows, now, filed, onFile }: Pick<RowsProps, "page" | "rows" | "now" | "filed" | "onFile">) {
   const { sp } = useTheme();
   const files = rows.flatMap((l): { l: PageLesson; f: LessonFile | null }[] => [...(l.asFile && l.media ? [{ l, f: null }] : []), ...l.files.map((f) => ({ l, f }))]);
   return (
@@ -124,7 +129,9 @@ export function FileList({ page, rows, now, onPick }: Pick<RowsProps, "page" | "
             kind={f.type === "image" ? "image" : isMedia(f) ? (f.type === "audio" ? "sound" : "play") : "file"}
             icon={fileIcon(f.type)}
             locked={lockOf(page, l) ?? (f.look?.title || null)}
-            onPress={() => void openFile(page, l, f)}
+            pic={f.pic}
+            now={filed === f.id}
+            onPress={() => onFile({ l, f })}
             action={f.kind === "file" ? <SaveKey name={f.name || typeLabel(f.type)} gate={f.save} onPress={() => void saveFile(page, l, f)} /> : <Menu label={`${f.name}的選項`} items={fileItems(page, l, f)} />}
           />
         ) : (
@@ -134,13 +141,21 @@ export function FileList({ page, rows, now, onPick }: Pick<RowsProps, "page" | "
             kind={kindOf(l) === "sound" ? "sound" : "play"}
             icon={fileIcon(kindOf(l) === "sound" ? "audio" : "video")}
             locked={lockOf(page, l)}
-            onPress={() => onPick(l)}
-            action={<Menu label={`${l.title}的選項`} items={[{ label: "分享這一支", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) }]} />}
+            pic={l.pic?.src}
+            now={filed === l.id || (!filed && l.id === now)}
+            onPress={() => onFile({ l, f: null })}
+            action={<Menu label={`${l.title}的選項`} items={[...ownItems(page, l), { label: "分享這一支", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) }]} />}
           />
         )}
       />
     </Card>
   );
+}
+/** 放在附件的影片：打開原始影片的連結，或下載原始檔。 */
+function ownItems(page: CoursePage, l: PageLesson): MenuItem[] {
+  if (!l.own) return [];
+  const sub = l.own.gate?.title;
+  return [l.own.kind === "open" ? { label: "開啟影片連結", sub, icon: "open-outline", onPress: () => void openOwn(l) } : { label: "下載", sub, icon: "download-outline", onPress: () => void saveOwn(page, l) }];
 }
 function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
   const why = l.gate.open ? undefined : whyShut(l.gate);
@@ -150,18 +165,6 @@ function fileItems(page: CoursePage, l: PageLesson, f: LessonFile): MenuItem[] {
     { label: "分享這一堂", icon: shareIcon(), onPress: () => void shareLesson(l, page.card) },
   ];
 }
-/** 下載原始檔：先在這一下按的時候開好位置，手機才不會擋。 */
-async function saveFile(page: CoursePage, l: PageLesson, f: LessonFile): Promise<void> {
-  if (!l.gate.open) return denied(page, l.gate);
-  if (!(await maySave(f.save, f.look ? undefined : () => void openFile(page, l, f)))) return;
-  try {
-    const { saveUrl } = await import("@/features/files/save");
-    await saveUrl(await askFile(f.id, false));
-  } catch (e) {
-    denied(page, e);
-  }
-}
-
 function RowMenu({ page, l, onTalk, onAdd, onLikers, onSend, onWords }: { page: CoursePage; l: PageLesson } & Pick<RowsProps, "onTalk" | "onAdd" | "onLikers" | "onSend" | "onWords">) {
   const on = useLiked("play", l.play, l.liked, l.id);
   const { simple } = useTheme();

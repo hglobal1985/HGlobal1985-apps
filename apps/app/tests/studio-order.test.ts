@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addBlock, addLessons, blockIds, blockOf, copyLesson, dropAt, dropBlock, dropLessons, fulls, listed, moveTo, shownGroups, shownTitle, slotsOf, sortBlocks, sortByDate, step } from "@/features/studio/order.ts";
+import { addBlock, addLessons, blockIds, blockOf, copyLesson, dropAt, dropBlock, dropLessons, fulls, listed, lookGroups, moveTo, shownGroups, shownIn, shownTitle, slotsOf, sortBlocks, sortByDate, step } from "@/features/studio/order.ts";
 import { blankBlock, blankDoc, blankLesson, type StudioDoc } from "@shared/studio.ts";
 
 /** 「a #1 b c #2 d #full z」這樣寫就好。 */
@@ -113,4 +113,19 @@ test("標示「完整版」的和前台一樣集中在最後一塊，拖曳不�
   assert.equal(s(step(d, "a", 1)), "p #1 b a m #2 c", "下一格是完整版也只算一格");
   assert.equal(dropAt(d, "m", L("a")), null);
   assert.equal(s(dropAt(d, "a", L("p"))), "p #1 b m #2 c a");
+});
+
+test("編輯畫面的分頁和課程頁一樣：只放在附件的不在列表；空的區塊留著；上下移跳過這個分頁看不到的", () => {
+  const d = make("#1 a v b #2 doc");
+  Object.assign(d.lessons["a"]!, { media: "yt:a" });
+  Object.assign(d.lessons["b"]!, { media: "yt:b" });
+  Object.assign(d.lessons["v"]!, { media: "yt:v", asFile: true });
+  Object.assign(d.lessons["doc"]!, { media: null, files: [{ id: "f", type: "pdf" }] });
+  const list = (look: "list" | "grid" | "files") => lookGroups(d, look).filter((g) => g.block).map((g) => [g.block, g.all, ...g.lessons]);
+  assert.deepEqual(list("list"), [["1", 3, "a", "b"], ["2", 1]]);
+  assert.deepEqual(list("grid"), list("list"));
+  assert.deepEqual(list("files"), [["1", 3, "v"], ["2", 1, "doc"]]);
+  assert.equal(s(step(d, "b", -1, shownIn(d, "list"))), "#1 b a v #2 doc", "中間那一支在附件，不算一格");
+  assert.equal(s(step(d, "a", 1, shownIn(d, "list"))), "#1 v b a #2 doc");
+  assert.equal(s(step(d, "v", 1, shownIn(d, "files"))), "#1 a b #2 v doc");
 });

@@ -7,7 +7,7 @@ import { BlockForm } from "./block-form.tsx";
 import { CourseForm, useCourseTabs } from "./course-form.tsx";
 import { type Open, useDesk, useDoc } from "./desk.ts";
 import { LessonForm, useLessonTabs } from "./lesson-form.tsx";
-import { fulls, isFull, listed } from "./order.ts";
+import { fulls, isFull, listed, shownIn } from "./order.ts";
 import { type Tab, Tabs } from "./parts.tsx";
 
 type Now = NonNullable<Open>;
@@ -68,12 +68,16 @@ export function PanelAside() {
 /** 標題和「上一堂、下一堂」。 */
 function useHead(open: Open): { title: string; right: ReactNode } {
   const desk = useDesk();
+  const look = desk.look.use();
   const order = useDoc((d) => d.order);
   const lessons = useDoc((d) => d.lessons);
   const list = useDoc((d) => d.course.kind === "list");
   if (open?.on !== "lesson") return { title: open?.on === "block" ? "區塊" : list ? "這張清單的設定" : "這門課的設定", right: null };
   const full = isFull({ order, lessons }, open.id);
-  const ids = full ? fulls({ order, lessons }) : listed({ order, lessons });
+  const all = full ? fulls({ order, lessons }) : listed({ order, lessons });
+  // 上一堂、下一堂照現在這個分頁走；打開的這一筆不在這個分頁（剛剛才改成只放附件），就照整張卡的順序。
+  const near = all.filter(shownIn({ order, lessons }, look));
+  const ids = near.includes(open.id) ? near : all;
   const at = ids.indexOf(open.id);
   const to = (by: number) => ids[at + by] && desk.open.set({ on: "lesson", id: ids[at + by]!, tab: open.tab });
   const unit = list ? "筆" : "堂";

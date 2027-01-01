@@ -24,7 +24,7 @@ const courseRow = (c: CourseFields, url: Pick<UrlPlan, "urlName" | "matUrl">): R
 const blockRow = (b: BlockDoc, course: string, pos: number): Row => ({ id: b.id, course_id: course, title: b.title, pos, in_sheet: b.inSheet, cats_json: JSON.stringify(b.cats), link_block_id: b.link, cover_key: b.cover, poster_key: b.poster });
 type Place = { pos: number; block: string | null; full: boolean };
 const lessonRow = (l: LessonDoc, course: string, at: Place): Row => ({
-  id: l.id, course_id: course, block_id: at.block, pos: at.pos, title: l.title, play_id: l.sys!.play, media_id: l.media, start_sec: l.start, end_sec: l.end, minutes: l.minutes, happened_on: l.on, is_full: at.full, full_mark: l.fullMark, as_file: l.asFile, is_lead: l.isLead, is_topic: l.isTopic, is_summary: l.isSummary,
+  id: l.id, course_id: course, block_id: at.block, pos: at.pos, title: l.title, play_id: l.sys!.play, media_id: l.media, start_sec: l.start, end_sec: l.end, minutes: l.minutes, happened_on: l.on, is_full: at.full, full_mark: l.fullMark, as_file: l.asFile, save_who: l.save, is_lead: l.isLead, is_topic: l.isTopic, is_summary: l.isSummary,
   is_short: l.short ?? l.sys!.short, short_manual: l.short !== null, open_new: l.openNew, cover_key: l.cover, still_key: l.sys!.still, still_src: l.sys!.stillSrc, thumb_sec: l.thumbSec, ai_sec: l.sys!.aiSec, created_at: l.sys!.made,
 });
 /** 這張卡現在用到的圖片、檔案、聲音。 */

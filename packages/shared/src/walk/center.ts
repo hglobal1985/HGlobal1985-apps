@@ -114,7 +114,7 @@ export type ReelShow = {
   text: boolean;
   /** 橫的照片也整張放進去，不裁邊（旁邊用模糊的同一張墊著）。 */
   whole: boolean;
-  /** 直式海報並排的時候填滿整格、不留空白，可以裁掉一點邊（杜杜龍 2027-01-01）；關掉就整張放進去。 */
+  /** 直式的海報、照片並排的時候填滿整格、不留空白，可以裁掉一點邊（杜杜龍 2027-01-01）；關掉就整張放進去。 */
   fill: boolean;
   move: keyof typeof REEL_MOVE;
 };
@@ -132,7 +132,7 @@ export function cleanReel(v: unknown): Partial<ReelShow> {
   };
 }
 /** 封面上的一張：tag＝左下角寫的活動名稱（相簿的名稱；沒放進相簿的用照片自己的名稱）。 */
-export type ReelShot = AlbumShot & { tag: string; /** 是海報（不是照片）：並排時可以裁邊填滿。 */ poster?: true };
+export type ReelShot = AlbumShot & { tag: string; /** 是海報（不是照片）。 */ poster?: true };
 /** 課程、系列的封面：好幾張海報一起輪播，規則和中心封面同一份（features/centers/reel.tsx）。 */
 export type ArtReel = { shots: ReelShot[]; show: ReelShow };
 export const CENTER_ALBUM_NAME = 30;

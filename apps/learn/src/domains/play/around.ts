@@ -13,7 +13,7 @@ import { bookOf, centersList, infoOf, nameOf } from "../centers/data.ts";
 export const factsOn = (g: CourseGate, x: Course): CoursePage["info"] => ({
   cats: x.cats, brands: x.brands.map((b) => ({ name: b.name, path: brandPath(b) })), updated: twDay(Date.parse(x.updatedAt)), ...g.openTo(x),
   look: [...x.items, ...x.full].some((l) => l.files.length) && g.lookRule(x).who !== "guest" ? lookLabel(g.lookRule(x)) : "",
-  download: [...x.items, ...x.full].some((l) => l.files.some((f) => f.kind === "file")) ? `${downloadLabel(g.downloadRule(x))}${x.downloadEnrolled ? "，報名通過的也可以" : ""}` : "",
+  download: [...x.items, ...x.full].some((l) => l.asFile || l.files.some((f) => f.kind === "file")) ? `${downloadLabel(g.downloadRule(x))}${x.downloadEnrolled ? "，報名通過的也可以" : ""}` : "",
 });
 type Around = Pick<CoursePage, "hosts" | "place" | "photos" | "photoSec" | "reel">;
 export async function aroundOf(c: Ctx, cat: Catalog, g: CourseGate, x: Course): Promise<Around> {

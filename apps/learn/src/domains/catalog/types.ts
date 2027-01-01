@@ -148,6 +148,8 @@ export type Lesson = {
   fullMark: boolean;
   /** 只放在「附件」的影片：課程頁的列表、縮圖、堂數都不算它。 */
   asFile: boolean;
+  /** 放在附件的影片：誰可以下載、打開原始影片；空白＝照這門課的。 */
+  save: DownloadWho;
   /** 算不算「看完幾堂」：有分段的課，完整版不算（內容重複）；看到哪裡照樣記，也會算進分段（play/twins.ts）。 */
   counts: boolean;
   isLead: boolean;

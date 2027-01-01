@@ -9,7 +9,7 @@ import { muxPlay, muxShotUrl } from "../src/domains/media/mux.ts";
 import { net } from "../src/kernel/net.ts";
 import { readRange } from "../src/domains/media/range.ts";
 import { NoBrowser } from "../src/domains/media/shots.ts";
-import { camera } from "../src/domains/media/stills.ts";
+import { camera } from "../src/domains/media/frames.ts";
 import { sameStill, stillSec, stillSrc } from "../src/shared.ts";
 import { ORIGIN, type World, world } from "./world.ts";
 
@@ -213,13 +213,13 @@ test("上傳圖片：同一張只存一份；不是圖片擋下來；換掉的�
   assert.equal((await purgeTrash(job())).note, "刪掉 1 個");
   assert.deepEqual((w.env.MEDIA as unknown as { keys(): string[] }).keys(), [], "縮圖也一起刪");
 });
-test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定的先抓", async () => {
+test("固定縮圖：抓哪一格；失敗往後延，最多五次", async () => {
   const x = { type: "youtube", ref: "v", start: null, end: null, thumbSec: null, aiSec: null };
   assert.deepEqual([stillSec(x), stillSec({ ...x, start: 100 }), stillSec({ ...x, start: 10, end: 20 }), stillSec({ ...x, start: 10, end: 90, aiSec: 50 }), stillSec({ ...x, start: 10, end: 40, aiSec: 50 }), stillSec({ ...x, thumbSec: 7.5, aiSec: 3 })], [20, 120, 15, 50, 30, 7.5]);
   assert.equal(stillSrc({ ...x, type: "gj" }), null);
   assert.ok(sameStill("youtube:v@20.0", "youtube:v@20") && !sameStill("youtube:v@20", "youtube:v@21") && !sameStill(null, null));
   const w = await start();
-  const { dueStills, stillNow } = await import("../src/domains/media/stills.ts");
+  const { dueStills } = await import("../src/domains/media/stills.ts");
   const { Job } = await import("../src/kernel/jobs.ts");
   const job = () => new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
   const real = camera.shoot;
@@ -232,13 +232,6 @@ test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定�
     await dueStills(job());
     assert.deepEqual(w.one("SELECT still_tries, still_due FROM lessons WHERE id = 'l-n1'"), { still_tries: 5, still_due: null }, "第五次失敗就停");
     w.env.DB.raw.exec("UPDATE lessons SET still_due = '2020-01-01T00:00:00.000Z', still_tries = 0 WHERE id = 'l-n1'");
-    // 人指定的那一格：他正在等，一分鐘後就再抓。
-    w.env.DB.raw.exec("UPDATE lessons SET thumb_sec = 33 WHERE id = 'l-n1'");
-    await dueStills(job());
-    assert.deepEqual(await stillNow(job(), "l-n1"), { state: "wait", tries: 1 });
-    assert.ok(Date.parse(w.one("SELECT still_due FROM lessons WHERE id = 'l-n1'").still_due) - Date.now() < 61_000);
-    assert.equal(w.one("SELECT kind FROM jobs WHERE key = 'still:l-n1:1'").kind, "media.still");
-    w.env.DB.raw.exec("UPDATE lessons SET thumb_sec = NULL, still_due = '2020-01-01T00:00:00.000Z', still_tries = 0 WHERE id = 'l-n1'");
     camera.shoot = async () => { throw new NoBrowser("免費時數快用完了"); };
     assert.equal((await dueStills(job())).note, "抓到 0 張、失敗 0 張");
     assert.deepEqual(w.one("SELECT still_tries, still_due < '2021' due FROM lessons WHERE id = 'l-n1'"), { still_tries: 0, due: 1 }, "瀏覽器停了不算失敗，留著下次抓");
@@ -250,6 +243,49 @@ test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定�
   } finally {
     camera.shoot = real;
   }
+});
+test("指定的那一格：選好就先抓，發布馬上換好；先發布的抓到自己換；抓不到會說原因", async () => {
+  const w = await start();
+  const me = w.as("super");
+  const real = camera.shoot;
+  const ask = async (sec: number, more = {}) => (await me.post("/studio/frames", { media: "yt:demoVideo01", sec, ...more })).body as { state: string; tries: number; pic?: string; why?: string };
+  const pick = async (sec: number | null, was: number | null) => (await me.post("/studio/courses/c-night/publish", { edits: { "l:l-n1.thumbSec": [was, sec] } })).body as { course: { doc: { lessons: Record<string, { sys: { still: string; stillSrc: string } }> } } };
+  const now = () => w.one("SELECT still_key, still_src, still_due, still_tries FROM lessons WHERE id = 'l-n1'") as { still_key: string; still_src: string; still_due: string | null; still_tries: number };
+  let shots = 0;
+  try {
+    camera.shoot = async () => (shots++, png());
+    assert.equal((await ask(33)).state, "wait");
+    await w.drain(true);
+    const got = await ask(33);
+    assert.equal(got.state, "done");
+    assert.ok(got.pic!.includes("lesson%2F"));
+    const { course } = await pick(33, null);
+    assert.equal(course.doc.lessons["l-n1"]!.sys.stillSrc, "youtube:demoVideo01@33", "發布的回答裡就是新的那一格");
+    assert.deepEqual([now().still_due, shots], [null, 1], "不用再抓一次");
+
+    // 還沒抓好就發布：先等著，抓好自己換上去
+    await pick(44, 33);
+    assert.ok(now().still_due && now().still_src.endsWith("@33"));
+    await w.drain(true);
+    assert.deepEqual([now().still_src, now().still_due], ["youtube:demoVideo01@44", null]);
+
+    // 一直抓不到：五次以後停下來，說得出原因；自己再選一次才重來
+    camera.shoot = async () => { throw new Error("影片沒有這麼長"); };
+    await pick(9999, 44);
+    await w.drain(true);
+    for (let i = 0; i < 4; i++) {
+      w.env.DB.raw.exec("UPDATE jobs SET run_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'media.frame'"); // 不用真的等
+      w.jobs.sent.push({ job: "frame:yt:demoVideo01@9999" } as never);
+      await w.drain(true);
+    }
+    assert.deepEqual(await ask(9999), { state: "fail", tries: 5, why: "影片沒有這麼長" });
+    assert.deepEqual([now().still_due, now().still_tries], [null, 5]);
+    assert.equal((await ask(9999, { again: true })).state, "wait");
+  } finally {
+    camera.shoot = real;
+  }
+  assert.equal((await w.as("newbie").post("/studio/frames", { media: "yt:demoVideo01", sec: 1 })).status, 403);
+  assert.equal((await me.post("/studio/frames", { media: "r2:x", sec: 1 })).status, 400);
 });
 test("乾淨世界的封面由我們轉送，沒用過的影片沒有", async () => {
   const w = await start();

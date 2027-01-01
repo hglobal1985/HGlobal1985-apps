@@ -85,7 +85,7 @@ const LESSON: { [K in Exclude<keyof LessonDoc, "id" | "sys">]: (v: unknown) => L
   media: (v) => (typeof v === "string" && /^(yt|mux|gj|r2):[\w./-]{1,300}$/.test(v) ? v : null),
   start: (v) => sec(v) || null, end: sec, minutes: (v) => Math.round(num(v, 0, 6000)), on: day,
   fullMark: flag, asFile: flag, isLead: flag, isTopic: flag, isSummary: flag, short: (v) => (typeof v === "boolean" ? v : null), openNew: (v) => (typeof v === "boolean" ? v : null),
-  cover: image, thumbSec: sec, people: (v) => list(v).map(person), files: (v) => list(v).map(file),
+  cover: image, thumbSec: sec, people: (v) => list(v).map(person), files: (v) => list(v).map(file), save: (v) => (isDownloadWho(v) ? v : ""),
 };
 const pickAll = <T extends object>(map: object, blank: T, v: unknown): T => {
   const src = obj(v);

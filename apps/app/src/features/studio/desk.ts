@@ -9,7 +9,9 @@ import { createContext, useContext, useMemo } from "react";
 import { api } from "@kit/data";
 import { createStore, kv, type Store } from "@kit/store";
 import { type BlockDoc, type Clash, type CourseFields, describe, diff, type Edits, type LessonDoc, type MediaInfo, OWNER_FIELDS, type Problem, SPEAKER_FIELDS, type StudioCourse, type StudioDoc, studioId } from "@shared/studio.ts";
+import { onlyFiles } from "@shared/watch/steps.ts";
 import type { After } from "./imports/pour.ts";
+import type { Look } from "./order.ts";
 import { back, begin, change, forward, rebase, resume, type Steps } from "./steps.ts";
 
 /** 現在打開哪一個的設定。 */
@@ -27,8 +29,10 @@ export class Desk {
   readonly course: Store<StudioCourse>;
   readonly media: Store<Record<string, MediaInfo>>;
   readonly open = createStore<Open>(null);
-  /** 正在新增教材：要放進哪一個區塊（空白＝沒有區塊）。 */
-  readonly adding = createStore<{ block: string } | null>(null);
+  /** 現在看哪一個分頁：列表、縮圖、附件。 */
+  readonly look: Store<Look>;
+  /** 正在新增教材：要放進哪一個區塊（空白＝沒有區塊）；asFile＝從「附件」分頁按的，影片只放在附件。 */
+  readonly adding = createStore<{ block: string; asFile?: boolean } | null>(null);
   /** 正在把這幾筆移到別的地方。 */
   readonly moving = createStore<readonly string[] | null>(null);
   /** 正在挑教材搬進這個區塊。 */
@@ -55,6 +59,7 @@ export class Desk {
     this.steps = createStore(begin(course.doc));
     this.course = createStore(course);
     this.media = createStore(course.media);
+    this.look = createStore<Look>(firstLook(course.doc));
   }
   /** 留在這支手機的那一份叫什麼；還沒發布過的新卡共用同一個。 */
   private get slot(): string {
@@ -167,6 +172,11 @@ export class Desk {
   }
 }
 
+/** 一打開看哪一個分頁：整張卡只有附件的直接看附件（和課程頁一樣）。 */
+function firstLook(d: StudioDoc): Look {
+  const all = Object.values(d.lessons);
+  return all.length && all.every(onlyFiles) ? "files" : "list";
+}
 const Ctx = createContext<Desk | null>(null);
 export const DeskProvider = Ctx.Provider;
 export function useDesk(): Desk {

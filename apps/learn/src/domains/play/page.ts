@@ -1,5 +1,5 @@
 /** 課程頁：介紹、教材、上台的人、我看到哪裡、讚和留言的數字，一次全部給（GET /courses/:id）。 */
-import { type CoursePage, type PageBlock, type PageLesson, type PagePerson, type Seen, solveShut, twDay } from "../../shared.ts";
+import { type CoursePage, type DownloadGate, type PageBlock, type PageLesson, type PagePerson, type Seen, solveShut, twDay, videoLink, watchUrl } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { faceOf, facesOf } from "../../kernel/faces.ts";
@@ -9,6 +9,8 @@ import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { shownIn } from "../find/series.ts";
 import { reviews } from "../orders/desk.ts";
 import { lessonMoved } from "../share/index.ts";
+import { rawUrl } from "../locker/raw.ts";
+import { youtubeThumb } from "../../kernel/webpage.ts";
 import { aroundOf, factsOn } from "./around.ts";
 import { matesOf } from "../people/mates.ts";
 import { mayRead } from "../speech/readers.ts";
@@ -32,7 +34,8 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   const lessons = all.map((l, i): PageLesson => {
     const s = n.plays.get(l.play);
     const my = n.seen.get(l.play)?.my ?? null;
-    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: my && { ...my, done: my.done || (!l.counts && my.pct >= rules.donePct) }, said: isWhole(ready, l), ...(l.asFile ? { asFile: true as const } : {}) };
+    const r = lessonRow(g, l, x, g.lesson(l, true));
+    return { ...r, files: r.files.map((f) => (n.thumbs.has(f.id) && r.gate.open && !f.look ? { ...f, pic: n.thumbs.get(f.id)! } : f)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: my && { ...my, done: my.done || (!l.counts && my.pct >= rules.donePct) }, said: isWhole(ready, l), ...(l.asFile ? { asFile: true as const, ...(r.gate.open ? { own: ownOf(g, l) } : {}) } : {}) };
   });
   return {
     card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
@@ -55,6 +58,14 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
   };
 }
 
+/** Mux 的影片是一段一段串流的，沒有整支的原始檔。 */
+const NO_FILE: DownloadGate = { open: false, why: "none", title: "這支影片沒有原始檔可以下載", note: "它放在串流影片庫，可以直接在這裡播放。" };
+/** 放在附件的影片、聲音：大按鈕是「開啟影片連結」還是「下載」，他可不可以（杜杜龍 2027-01-01，照 LINE 雲頻道）。 */
+function ownOf(g: CourseGate, l: Lesson): PageLesson["own"] {
+  const url = l.media && watchUrl(l.media.type, l.media.ref);
+  const gate = l.media?.type === "mux" ? NO_FILE : g.own(l, !!url);
+  return { kind: url ? "open" : "save", ...(gate.open ? (url ? { url } : {}) : { gate }) };
+}
 /** 沒有區塊的教材排最前面，再來照區塊的順序；連結別門課的區塊寫清楚從哪裡來。 */
 function blocksOf(x: Course): PageBlock[] {
   const loose = x.lessons.filter((l) => !l.block);
@@ -109,17 +120,28 @@ type Sum = { likes: number; comments: number };
 async function numbers(c: Ctx, x: Course, all: readonly Lesson[]) {
   const me = c.viewer?.id ?? "";
   const plays = JSON.stringify([...new Set(all.map((l) => l.play))]);
+  const files = all.flatMap((l) => l.files);
   const [db, seen] = await Promise.all([
-    many<[Sum & { id: string }, { id: string }, { n: number; mine: number }, { views: number; comments: number }]>(
+    many<[Sum & { id: string }, { id: string }, { n: number; mine: number }, { views: number; comments: number }, { key: string; thumb_key: string }]>(
       c.db,
       st(c.db, "SELECT n.target_id AS id, n.likes + n.guest_likes AS likes, n.comments FROM json_each(?) j CROSS JOIN counts n ON n.kind = 'play' AND n.target_id = j.value", plays),
       st(c.db, "SELECT l.target_id AS id FROM json_each(?) j CROSS JOIN likes l ON l.kind = 'play' AND l.target_id = j.value AND l.member_id = ?", plays, me),
       st(c.db, "SELECT (SELECT COUNT(*) FROM follows WHERE kind = 'course' AND target_id = ?1) AS n, EXISTS (SELECT 1 FROM follows WHERE member_id = ?2 AND kind = 'course' AND target_id = ?1) AS mine", x.id, me),
       st(c.db, "SELECT views, comments FROM counts WHERE kind = 'course' AND target_id = ?", x.id),
+      st(c.db, "SELECT key, thumb_key FROM blobs WHERE thumb_key IS NOT NULL AND key IN (SELECT value FROM json_each(?))", JSON.stringify(files.flatMap((f) => f.key ?? []))),
     ),
     me ? seenOf(c, me, plays) : new Map<string, SeenRow>(),
   ]);
+  // 檔案的第一頁、照片的縮圖；YouTube 連結用它自己的封面。給不給他看在上面判斷。
+  const made = new Map(db[4].map((r) => [r.key, r.thumb_key]));
+  const thumbs = new Map<string, string>();
+  for (const f of files) {
+    const v = f.type === "youtube" && f.url ? videoLink(f.url) : null;
+    const pic = v?.type === "youtube" ? youtubeThumb(v.ref) : await rawUrl(c.env, made.get(f.key ?? ""));
+    if (pic) thumbs.set(f.id, pic);
+  }
   return {
+    thumbs,
     plays: new Map<string, Sum>(db[0].map((r) => [r.id, r])), liked: new Set(db[1].map((r) => r.id)),
     on: db[2][0]?.mine === 1, subs: db[2][0]?.n ?? 0, views: db[3][0]?.views ?? 0, comments: db[3][0]?.comments ?? 0, seen,
   };

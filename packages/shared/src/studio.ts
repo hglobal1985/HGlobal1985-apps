@@ -105,6 +105,8 @@ export type LessonDoc = {
   thumbSec: number | null;
   people: PersonDoc[];
   files: FileDoc[];
+  /** 放在附件的影片、聲音：誰可以下載、打開原始影片；空白＝照這門課的「誰可以下載」。 */
+  save: DownloadWho;
   sys?: LessonSys;
 };
 /**
@@ -326,7 +328,7 @@ export const COURSE_LABEL: Record<keyof CourseFields, string> = {
 };
 export const BLOCK_LABEL: Record<Exclude<keyof BlockDoc, "id">, string> = { title: "區塊名稱", inSheet: "出現在系列清單", cats: "分類", brands: "品牌", link: "連到別的清單", cover: "區塊封面", poster: "區塊海報" };
 export const LESSON_LABEL: Record<Exclude<keyof LessonDoc, "id" | "sys">, string> = {
-  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", asFile: "放在附件", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "打開方式", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結",
+  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", asFile: "放在附件", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "打開方式", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結", save: "誰可以下載原始影片",
 };
 const labelOf = (p: Path): string => (p.on === "order" ? "順序" : p.on === "course" ? (COURSE_LABEL as Record<string, string>)[p.field] : p.on === "block" ? (p.field ? (BLOCK_LABEL as Record<string, string>)[p.field] : "整個區塊") : p.field ? (LESSON_LABEL as Record<string, string>)[p.field] : "整筆教材") ?? p.field;
 const oneLine = (s: unknown): string => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -482,7 +484,7 @@ export function studioId(kind: "b" | "l" | "f" | "c"): string {
 }
 export const isStudioId = (kind: "b" | "l" | "f" | "c", id: string): boolean => new RegExp(`^${kind}[a-z2-9]{13}$`).test(id);
 export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDoc => ({
-  id, title: "", media: null, start: null, end: null, minutes: 0, on: null, fullMark: false, asFile: false, isLead: false, isTopic: false, isSummary: false, short: null, openNew: null, cover: null, thumbSec: null, people: [], files: [], ...more,
+  id, title: "", media: null, start: null, end: null, minutes: 0, on: null, fullMark: false, asFile: false, isLead: false, isTopic: false, isSummary: false, short: null, openNew: null, cover: null, thumbSec: null, people: [], files: [], save: "", ...more,
 });
 export const blankBlock = (id: string, more: Partial<BlockDoc> = {}): BlockDoc => ({ id, title: "", inSheet: true, cats: [], brands: [], link: null, cover: null, poster: null, ...more });
 export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => ({

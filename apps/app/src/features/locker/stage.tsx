@@ -2,17 +2,18 @@
  * 檔案頁上半部的預覽：固定佔半個螢幕、不跟著捲。正中間那一顆照種類決定做什麼（播放、放大看圖、打開文件、打開連結），能下載的旁邊並排「下載」。
  * 影片和聲音交給全站唯一的播放器：它會剛好蓋在這一格上面，離開這一頁就縮成小視窗。
  */
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { type HostInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pressBack } from "@kit/layers";
 import { through, useLayout, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
-import { Icon, IconButton, type IconName, Img, Press, Text } from "@kit/ui";
+import { Icon, IconButton, Img, Press, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { levelWord, type LockerFilePage } from "@shared/locker.ts";
 import { clock } from "@shared/time.ts";
 import { needNow } from "@/shell/slots.ts";
+import { BigKey, BigKeys, BlankPic, Dark } from "../files/big-keys.tsx";
 import { Blur } from "../play/player/controls.tsx";
 import { spot } from "../play/player/look.ts";
 import { fileIcon } from "../studio/pics.ts";
@@ -61,12 +62,12 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within
         ) : (
           <>
             <Blur src={f.thumb} />
-            {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(wide))} eager clear alt={f.name} fallback="none" /> : <Blank icon={fileIcon(f.kind)[0]} label={fileKind(f.kind).label} />}
+            {pic ? <Img src={pic} fill fit="contain" w={Math.min(1280, Math.round(wide))} eager clear alt={f.name} fallback="none" /> : <BlankPic icon={fileIcon(f.kind)[0]} label={fileKind(f.kind).label} />}
             <Press squeeze="none" label={main.label} onPress={onOpen} style={{ position: "absolute", inset: 0 }} aria-hidden tabIndex={-1} />
-            <View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", alignContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 }, through]}>
-              <Pill icon={main.icon} label={main.label} off={!!main.why} onPress={onOpen} main />
-              {save ? <Pill icon="download-outline" label="下載" off={!!save.why} onPress={save.onPress} /> : null}
-            </View>
+            <BigKeys>
+              <BigKey icon={main.icon} label={main.label} off={!!main.why} onPress={onOpen} main />
+              {save ? <BigKey icon="download-outline" label="下載" off={!!save.why} onPress={save.onPress} /> : null}
+            </BigKeys>
             {f.seconds > 0 ? (
               <Dark style={{ position: "absolute", right: 10, bottom: 10, paddingHorizontal: 9, height: 26 }}>
                 <Text fixed bold style={{ color: "white", fontSize: 13, lineHeight: 18 }}>
@@ -97,28 +98,5 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within
       </View>
       <View style={{ height: 1, backgroundColor: c.border }} />
     </View>
-  );
-}
-/** 底圖是淺色的時候，白色的字和箭頭也要看得到。 */
-const Dark = ({ children, style }: { children: ReactNode; style?: object }) => <View style={[{ borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,.5)" }, style]}>{children}</View>;
-
-/** 沒有圖可以看的（聲音、壓縮檔…）：大大的圖示。 */
-function Blank({ icon, label }: { icon: IconName; label: string }) {
-  return (
-    <View style={{ position: "absolute", inset: 0, alignItems: "center", paddingTop: "14%", gap: 6, opacity: 0.8 }}>
-      <Icon name={icon} size={56} color="white" fixed />
-      <Text style={{ color: "white" }}>{label}</Text>
-    </View>
-  );
-}
-function Pill({ icon, label, off, main, onPress }: { icon: IconName; label: string; off?: boolean; main?: boolean; onPress: () => void }) {
-  const { c, sz, sp } = useTheme();
-  return (
-    <Press label={label} aria-disabled={off} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: sp(7), minHeight: sz(48), paddingHorizontal: sp(20), borderRadius: 99, backgroundColor: off ? "rgba(0,0,0,.6)" : main ? c.accent : c.surface, borderWidth: main ? 0 : 1.5, borderColor: c.accent, opacity: off ? 0.75 : 0.97 }}>
-      <Icon name={icon} size={22} color={off || main ? "white" : c.accentText} />
-      <Text bold style={{ color: off || main ? "white" : c.accentText }}>
-        {label}
-      </Text>
-    </Press>
   );
 }

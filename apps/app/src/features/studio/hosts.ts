@@ -1,4 +1,4 @@
-/** 主辦單位的選單：一個系統一組，名稱寫「系統>中心」。系列和課程的編輯用同一份。 */
+/** 主辦單位的選單：一個系統一組，名稱寫「系統･中心」。系列和課程的編輯用同一份。 */
 import { type HostUnit, hostLabel } from "@shared/where.ts";
 
 export const hostOptions = (units: readonly HostUnit[]): { key: string; label: string; group?: string; sub?: string }[] =>

@@ -3,7 +3,7 @@ import { flashText, undoBar } from "@kit/ui";
 import { FULL_BLOCK } from "@shared/full.ts";
 import { apply, diff, FULL, groupsOf, type StudioDoc } from "@shared/studio.ts";
 import type { Desk } from "./desk.ts";
-import { blockIds, copyLesson, dropBlock, dropLessons, moveTo, sortBlocks, sortByDate, step } from "./order.ts";
+import { blockIds, copyLesson, dropBlock, dropLessons, moveTo, sortBlocks, shownIn, sortByDate, step } from "./order.ts";
 
 /** 做一件事，並給一個「復原」：就算後來又改了別的，也只會把這一件倒回去。 */
 export function act(desk: Desk, label: string, make: (d: StudioDoc) => StudioDoc): void {
@@ -36,7 +36,7 @@ export function moveLessons(desk: Desk, ids: readonly string[], block: string): 
   act(desk, `${ids.length > 1 ? `${ids.length} 筆` : nameOf(desk.doc, ids[0]!)}移到「${blockName(desk.doc, block)}」`, (d) => ({ ...d, order: moveTo(d, ids, block) }));
 }
 export function stepLesson(desk: Desk, id: string, by: -1 | 1): void {
-  const order = step(desk.doc, id, by);
+  const order = step(desk.doc, id, by, shownIn(desk.doc, desk.look.get()));
   if (order) desk.sort(order);
   else flashText(by < 0 ? "已經在最上面了" : "已經在最下面了", "plain");
 }
