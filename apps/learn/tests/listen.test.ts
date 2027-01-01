@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoursePage, Heard, HeardList, ListenMore, PlayInfo } from "../src/shared.ts";
 import { cookieName } from "../src/kernel/session.ts";
+import { tickSmall } from "../src/domains/speech/small.ts";
 import { courseRows } from "../dev/seed.ts";
 import { type World, world } from "./world.ts";
 
@@ -40,6 +41,27 @@ test("YouTube 影片存過聲音檔的，關掉螢幕也會繼續；播放資料
   await fresh(w);
   assert.equal(await dark(), true);
   assert.match((await sound())!, /^\/api\/v2\/media\/audio\?k=yt-audio%2F/);
+});
+
+test("壓小的那一份：Mac 放上檔案桶、記下來以後才會給；原本的照樣給，存到手機的可以選", async () => {
+  const w = await world(secret);
+  const ref = w.one<{ ref: string }>("SELECT m.ref FROM lessons l JOIN media m ON m.id = l.media_id WHERE l.id = 'l-n1'")!.ref;
+  w.env.DB.raw.exec(`DELETE FROM yt_audio; INSERT INTO yt_audio (video, audio_key, bytes, way, created_at) VALUES ('${ref}', 'yt-audio/${ref}.m4a', 9, 'rapid', '2027-01-01')`);
+  await fresh(w);
+  const info = async () => (await w.as("partner").get<PlayInfo>("/lessons/l-n1/play")).body;
+  const file = async (q: string) => (await w.as("partner").get<{ url: string }>(`/lessons/l-n1/sound${q}`)).body.url;
+  assert.equal((await info()).opus, null);
+  assert.equal(await file("?opus=1"), (await info()).sound, "還沒有壓小的，給原本的");
+  await w.env.MEDIA.put(`yt-audio/s/${ref}.m4a`, "small");
+  await w.env.MEDIA.put("yt-audio/s/奇怪的名字.m4a", "no");
+  const job = w.job();
+  assert.match((await tickSmall(job)).note, /新的 1 支，還有 0 支/);
+  assert.equal((await tickSmall(job)).note, "都壓好了");
+  await fresh(w);
+  const i = await info();
+  assert.match(i.opus!, /k=yt-audio%2Fs%2F/);
+  assert.doesNotMatch(i.sound!, /k=yt-audio%2Fs%2F/);
+  assert.deepEqual([await file("?opus=1"), await file("")], [i.opus, i.sound]);
 });
 
 test("整份清單：課程展開成一筆一筆，重複的只留一次；中心、照片這些跳過", async () => {

@@ -35,6 +35,6 @@ test("一款服務：點數用完是正常的，只有訂閱、金鑰的事才�
 });
 test("存了多大、一個月多少錢：用網站本來的價目", () => {
   const gb = 1024 ** 3;
-  assert.equal(keptText({ n: 0, bytes: 0, allBytes: 0 }), "還沒有存過。");
-  assert.match(keptText({ n: 199, bytes: 7.1 * gb, allBytes: 37.1 * gb }), /^現在一個月約 \d+ 元；全部拿完大約 37\.1 GB，一個月約 \d+ 元。$/);
+  assert.equal(keptText({ n: 0, bytes: 0, allBytes: 0, small: 0, smallBytes: 0 }), "還沒有存過。");
+  assert.match(keptText({ n: 199, bytes: 7.1 * gb, allBytes: 37.1 * gb, small: 0, smallBytes: 0 }), /^現在一個月約 \d+ 元；全部拿完大約 37\.1 GB，一個月約 \d+ 元。$/);
 });

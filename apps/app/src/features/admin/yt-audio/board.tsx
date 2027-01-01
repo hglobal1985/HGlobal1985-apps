@@ -34,6 +34,7 @@ export function Board({ ahead, onAhead }: { /** 「先把聲音拿好」的開�
       <Card gap={4}>
         <Text bold>{b.kept.n ? `存了 ${b.kept.n} 支的聲音，共 ${sizeText(b.kept.bytes)}` : "還沒有存聲音"}</Text>
         <Text variant="callout">{keptText(b.kept)}</Text>
+        <Text variant="callout">{b.kept.small ? `壓小的 ${b.kept.small} 支，共 ${sizeText(b.kept.smallBytes)}；聽課、縮小播放優先用這一份` : "還沒有壓小的"}</Text>
         <Text variant="callout" tone="muted">
           永遠留著：以後重轉、關螢幕聽，都不用再去 YouTube 拿一次。
         </Text>

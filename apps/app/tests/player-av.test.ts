@@ -123,3 +123,23 @@ test("只是先準備好、還沒按：叫它播一下就停，不可以自己�
   await wait(20);
   assert.deepEqual([a.paused, said.at(-1)], [false, "playing"]);
 });
+test("播影片的時候先下載聲音檔附近的幾秒：不夠才動，不出聲；真的要播的時候不打擾", async () => {
+  const { e, a } = stage();
+  e.near!(50);
+  assert.equal(a.currentTime, 0, "還沒接好就不動");
+  e.prime!("/f/small.m4a");
+  await wait(20);
+  a.heard.length = 0;
+  e.near!(50);
+  assert.deepEqual([a.currentTime, a.paused, a.heard.length], [50, true, 0]);
+  Object.assign(a, { buffered: { length: 1, start: () => 50, end: () => 65 } });
+  e.near!(54);
+  assert.equal(a.currentTime, 50, "往後還有十秒，不用再下載");
+  e.near!(56);
+  assert.equal(a.currentTime, 56);
+  e.load({ source: { type: "file", url: "/f/small.m4a", sound: true }, start: 0, end: null, from: 57, rate: 1, sound: null }, true);
+  await wait(20);
+  assert.deepEqual([a.paused, a.currentTime, a.muted], [false, 57, false]);
+  e.near!(90);
+  assert.equal(a.currentTime, 57);
+});

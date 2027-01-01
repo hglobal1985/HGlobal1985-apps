@@ -13,17 +13,18 @@ import { keepUploaded, testWay } from "./youtube.ts";
 
 type Log = { id: number; video: string; way: string; ok: number; note: string; ms: number; bytes: number; at: string };
 export async function ytBoard(c: Ctx): Promise<YtBoard> {
-  const [{ pull, bad, ways }, tries, kept, cat] = await Promise.all([
+  const [{ pull, bad, ways }, tries, kept, small, cat] = await Promise.all([
     // 剛開始拿、還沒有結果的不列（上面寫著正在拿哪一支）；過了一刻鐘還沒有結果＝拿到一半斷掉了，照列。
     pullBoard(c), rows<Log>(c.db, "SELECT id, video, way, ok, note, ms, bytes, at FROM yt_audio_log WHERE ms > 0 OR at < ? ORDER BY id DESC LIMIT 40", new Date(c.ms - 16 * 60_000).toISOString()),
-    row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM yt_audio"), c.catalog(),
+    row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM yt_audio"),
+    row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS bytes FROM yt_small"), c.catalog(),
   ]);
   const by = lessonsBySrc(cat);
   const [n, bytes] = [kept?.n ?? 0, kept?.bytes ?? 0];
   return {
     pull, bad, ways,
     tries: tries.map((r) => ({ id: String(r.id), video: r.video, title: by.get(`yt:${r.video}`)?.[0]?.title ?? "", way: r.way, ok: r.ok === 1, note: sayError(r.note), seconds: Math.round(r.ms / 1000), bytes: r.bytes, at: r.at })),
-    kept: { n, bytes, allBytes: n ? Math.round(bytes + (bytes / n) * (pull.all - pull.have)) : 0 },
+    kept: { n, bytes, allBytes: n ? Math.round(bytes + (bytes / n) * (pull.all - pull.have)) : 0, small: small?.n ?? 0, smallBytes: small?.bytes ?? 0 },
   };
 }
 /** 拿一支影片真的試一次（在背景做，長影片要好幾分鐘）：結果出現在「最近試的」。 */

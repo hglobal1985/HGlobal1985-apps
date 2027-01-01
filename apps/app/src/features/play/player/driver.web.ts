@@ -13,6 +13,10 @@ type Kind = "yt" | "av";
 const PHONE = matchMedia("(pointer: coarse)").matches;
 /** YouTube 自己停下來以後幾毫秒內縮小的，還算在播：安卓縮小時，它常常比「畫面看不到了」的通知更早停。 */
 const JUST_MS = 3000;
+/** 播影片的時候，隔多久看一次聲音檔附近的那幾秒下載好了沒。 */
+const NEAR_MS = 3000;
+/** 手機開了「省流量」：不先下載。 */
+const SAVING = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 /** 沒有聲音檔的：縮小以後各補送一次「播放」，手機不一定准。 */
 const NUDGE_MS = [600, 1500, 3000];
 
@@ -32,9 +36,21 @@ export function makeDriver(out: Report): Driver {
   /** 使用者自己按了暫停；YouTube 上一次自己停下來的時間。 */
   let asked = false;
   let stopped = 0;
+  let looked = 0;
   const heard: Report = {
     ...out,
-    time: (sec) => out.time((at = sec)),
+    time(sec) {
+      out.time((at = sec));
+      // 只有壓小的才先下載（一小時大約 14 MB）：縮小的那一刻不用等網路。
+      if (now !== "yt" || !PHONE || SAVING || !o?.spare || document.hidden || Date.now() - looked < NEAR_MS) return;
+      looked = Date.now();
+      made.av?.e.near?.(sec);
+    },
+    bad(b) {
+      if (!instead || now !== "av" || !o?.spare) return out.bad(b);
+      o = { ...o, sound: o.spare, spare: null }; // 壓小的播不出來：換原本的那一份接著播
+      get("av").load(file(o), true);
+    },
     phase(p) {
       going = p === "playing" || p === "waiting";
       if (now === "yt" && PHONE && o?.sound) {

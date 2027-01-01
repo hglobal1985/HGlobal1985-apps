@@ -7,6 +7,7 @@ import type { Heard } from "@shared/watch/listen.ts";
 import { api, mine, RequestError } from "@kit/data";
 import { OF, SOUNDS } from "@kit/data/shelf-rules.ts";
 import { createStore, kv } from "@kit/store";
+import { OPUS } from "../player/opus.ts";
 
 export const CAN_SAVE = typeof caches !== "undefined";
 /** 教材編號 → 存到幾成；100＝存好了。 */
@@ -37,7 +38,7 @@ export async function saveSound(h: Heard): Promise<void> {
   if (saved.get()[id] !== undefined) return;
   mark(id, 0);
   try {
-    const [info, { url }] = await Promise.all([api<PlayInfo>("GET", `/lessons/${id}/play?on=${encodeURIComponent(h.course)}`), api<{ url: string }>("GET", `/lessons/${id}/sound`)]);
+    const [info, { url }] = await Promise.all([api<PlayInfo>("GET", `/lessons/${id}/play?on=${encodeURIComponent(h.course)}`), api<{ url: string }>("GET", `/lessons/${id}/sound${OPUS ? "?opus=1" : ""}`)]);
     const res = await fetch(url, { credentials: url.startsWith("/") ? "include" : "omit" });
     if (res.status !== 200 || !res.body) throw new RequestError("聲音檔下載不了，請再試一次", 0);
     const total = Number(res.headers.get("content-length")) || 0;
@@ -100,5 +101,5 @@ export async function savedPlay(id: string): Promise<PlayInfo | null> {
   const i = (await info.json()) as PlayInfo;
   const at = spots()[id] ?? i.from;
   const over = at !== null && (at < i.start + 5 || (i.end !== null && at > i.end - 15));
-  return { ...i, sound: url, from: over ? null : at };
+  return { ...i, sound: url, opus: null, from: over ? null : at };
 }

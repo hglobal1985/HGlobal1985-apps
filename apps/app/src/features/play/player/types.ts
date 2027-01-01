@@ -51,8 +51,8 @@ export type Report = {
   slow(on: boolean): void;
   bad(b: Bad): void;
 };
-/** sound＝YouTube 影片我們存的聲音檔：手機一縮小就改播它。 */
-export type Start = Pick<Track, "source" | "start" | "end"> & { from: number; rate: number; sound: string | null };
+/** sound＝YouTube 影片我們存的聲音檔：手機一縮小就改播它。spare＝sound 是壓小的那一份，播不出來時改用這一份。 */
+export type Start = Pick<Track, "source" | "start" | "end"> & { from: number; rate: number; sound: string | null; spare?: string | null };
 /** 兩種：YouTube 的外框、自己的影片和聲音。各自只建一次，換影片時沿用（內建瀏覽器的「可以出聲音」才不會不見）。 */
 export type Engine = {
   load(o: Start, play: boolean): void;
@@ -66,6 +66,8 @@ export type Engine = {
   wake?(): void;
   /** 先接好一個聲音檔：只讀檔頭、靜音播一下就停，等一下換過來馬上能播，手機也才准。 */
   prime?(url: string): void;
+  /** 已經接好（prime）的聲音檔，把這一秒附近先下載好：換過來的時候不用等網路。 */
+  near?(sec: number): void;
   /** 只有 YouTube：露出它原本的畫面，按得到廣告的「略過」。影片一動就自己收回去。 */
   raw?(on: boolean): void;
   /** 只有 YouTube：不用了，整個拿掉（食譜裡的小播放器；全站那一個一直留著）。 */

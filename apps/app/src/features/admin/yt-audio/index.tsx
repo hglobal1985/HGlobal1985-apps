@@ -6,6 +6,7 @@ import { SettingPage } from "../setting/page.tsx";
 import { Cols } from "../setting/cols.tsx";
 import { Board } from "./board.tsx";
 import { Grab } from "./grab.tsx";
+import { OpusCard } from "./opus.tsx";
 import { Rules } from "./rules.tsx";
 
 /** 「480 點（大約 120 支）」。 */
@@ -26,6 +27,7 @@ export default function YtAudio() {
                 <Stepper label="一天" value={v.rapidDay} min={20} max={VDA_DAY} step={20} say={points(keepUnits(v.format))} onChange={(rapidDay) => set({ rapidDay })} />
                 <Stepper label="其中「先把聲音拿好」，一天" value={v.aheadDay} min={0} max={VDA_DAY} step={20} say={(n) => (n ? points(keepUnits(v.format))(n) : "和上面一樣")} hint="剛按了優先轉、再試的不算在內。" onChange={(aheadDay) => set({ aheadDay })} />
               </FormBlock>
+              <OpusCard />
               <Grab />
             </>
           }

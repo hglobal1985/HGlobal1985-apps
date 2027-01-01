@@ -12,6 +12,7 @@ import { polishStop, roughLeft, runPolish } from "./polish.ts";
 import { runSound, tickSound } from "./pulls.ts";
 import { undoReader } from "./readers.ts";
 import { routes } from "./routes.ts";
+import { tickSmall } from "./small.ts";
 import { moreSums, runSum } from "./sum.ts";
 import { tables } from "./tables.ts";
 import { runSpeech, tickSpeech } from "./work.ts";
@@ -64,6 +65,7 @@ export const speech: Domain = {
   crons: [
     { name: "speech.tick", label: "接著做還沒轉好的逐字稿", every: "10m", run: tick },
     { name: "speech.sound", label: "先把 YouTube 的聲音拿好", every: "10m", guard: true, run: tickSound },
+    { name: "speech.small", label: "記下 Mac 壓好的 YouTube 聲音", every: "10m", run: tickSmall },
     { name: "speech.sweep", label: "整理逐字稿的紀錄", every: "daily@04:40", run: sweep },
     { name: "speech.find", label: "檢查「講過的話」的搜尋索引", every: "weekly@0-05:10", run: tidyFind },
   ],

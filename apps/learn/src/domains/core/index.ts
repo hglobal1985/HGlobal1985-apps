@@ -6,14 +6,13 @@ import { get, post } from "../../kernel/router.ts";
 import { undoSetting } from "../../kernel/setting.ts";
 import { skinsNow } from "./festivals.ts";
 import { uploadMusic } from "./music.ts";
-import { testFile, testPage } from "./sound-test.ts";
 import { tables } from "./tables.ts";
 
 const daysAgo = (n: number): string => iso(Date.now() - n * 86_400_000);
 export const core: Domain = {
   name: "core",
   tables,
-  routes: [post("/admin/music/files", "page:music", uploadMusic), get("/skins/now", "open", skinsNow), get("/sound-test", "member", testPage), get("/sound-test/file", "member", testFile)],
+  routes: [post("/admin/music/files", "page:music", uploadMusic), get("/skins/now", "open", skinsNow)],
   undos: { setting: undoSetting },
   crons: [
     {
