@@ -71,7 +71,7 @@ export type AskRules = {
   /** 扭蛋連點排行榜要不要開、列前幾名（杜杜龍 2027-01-01）。 */
   tapRank: boolean;
   tapTop: number;
-  /** 每週前三名各送幾次問 AI（杜杜龍 2027-01-02）；0＝那一名不送。 */
+  /** 每週前三名各送幾次問 AI（杜杜龍 2027-01-01）；0＝那一名不送。 */
   rankGift: boolean;
   rank1: number;
   rank2: number;

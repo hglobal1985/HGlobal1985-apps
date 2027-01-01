@@ -126,7 +126,7 @@ function Strip({ icon, label, w, high }: { icon: IconName; label: string; w: num
 const REACH = 32;
 const LOW = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
 type Cell = Pick<FrameProps, "w" | "ratio" | "onPress" | "onLongPress" | "picked" | "who">;
-/** 海報那一場有重播：縮圖和放大以後都是同一條（杜杜龍 2027-01-02）。 */
+/** 海報那一場有重播：縮圖和放大以後都是同一條（杜杜龍 2027-01-01）。 */
 const REPLAY = "有重播";
 /** 放大看圖時，最下面那一條：和縮圖同一個樣子，只是比較大。 */
 export function ReplayBand({ title, href }: { title: string; href: string }) {

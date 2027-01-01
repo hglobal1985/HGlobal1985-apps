@@ -1,6 +1,6 @@
 /**
  * 扭蛋連點排行榜（杜杜龍 2027-01-01）：這一週誰點得最多，星期一（台灣時間）重新開始。
- * 畫面把點的次數一小批一小批報上來，算不算數由這裡決定：比手指快的不算。每個點過的人都會上榜（2027-01-02 拿掉「我要上榜」的開關）；每週前三名各送幾次問 AI。
+ * 畫面把點的次數一小批一小批報上來，算不算數由這裡決定：比手指快的不算。每個點過的人都會上榜（2027-01-01 拿掉「我要上榜」的開關）；每週前三名各送幾次問 AI。
  */
 import { addDays, rankPrizes, tapsCounted, type Card, type TapBoard, type TapMe, type TapRow, twDay, weekStart } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
