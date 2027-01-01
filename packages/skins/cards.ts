@@ -3,6 +3,7 @@
  * 名片會跟著每一頁下載，只放名字和歌；顏色在 <代號>/colors.ts，圖和程式在那一款自己的資料夾，用到才下載。
  */
 import { CLASSIC } from "./classic/card.ts";
+import { CNY } from "./cny/card.ts";
 import { NYE } from "./nye/card.ts";
 import { XMAS } from "./xmas/card.ts";
 
@@ -16,4 +17,4 @@ export type SkinCard = {
   /** 放在檔案桶的錄音（只用沒有版權的）：歌名、檔案的鑰匙（clip/music/…），照這個順序。 */
   tracks?: readonly { title: string; key: string }[];
 };
-export const CARDS = [CLASSIC, XMAS, NYE] as const satisfies readonly SkinCard[];
+export const CARDS = [CLASSIC, XMAS, NYE, CNY] as const satisfies readonly SkinCard[];

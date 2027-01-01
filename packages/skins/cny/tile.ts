@@ -1,0 +1,2 @@
+/** 同一排屋頂，480 寬、可以一直往旁邊接（升級中那一頁整個寫在網頁裡，要小）。 */
+export const TILE_ROOFS = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="80" viewBox="0 0 480 80"><path d="M-4 80V34q20-4 28-16h66q8 12 28 16v46zM116 80V48q16-3 24-14h70q8 11 24 14v32zM236 80V28q22-4 30-18h74q8 14 30 18v52zM368 80V44q16-3 22-14h60q6 11 34 14v36z" fill="#5E0F16"/><path d="M0 80V62h480v18z" fill="#3A0B12"/><path d="M36 46h8v12h-8zM54 46h8v12h-8zM72 46h8v12h-8zM152 56h8v6h-8zM184 56h8v6h-8zM276 40h9v14h-9zM298 40h9v14h-9zM320 40h9v14h-9zM404 52h8v10h-8zM430 52h8v10h-8z" fill="#FFC873"/></svg>`;
