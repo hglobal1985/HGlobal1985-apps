@@ -75,7 +75,8 @@ async function refused(b: Base, way: YtWay, status: number, d: Reply): Promise<W
 }
 async function ask(b: Base, way: YtWay, video: string, until: number): Promise<Link> {
   const end = Math.min(until, Date.now() + ASK_MS);
-  const q = new URLSearchParams({ format: "mp3", url: `https://www.youtube.com/watch?v=${video}`, wait: "25", allow_extended_duration: "1", max_duration: String(LONGEST), apikey: b.env.VDA_API_KEY ?? "" });
+  // 沒有指定音質時對方給 320：檔案大兩倍多，超長的影片會超過單檔上限。
+  const q = new URLSearchParams({ format: "mp3", url: `https://www.youtube.com/watch?v=${video}`, wait: "25", audio_quality: "128", allow_extended_duration: "1", max_duration: String(LONGEST), apikey: b.env.VDA_API_KEY ?? "" });
   let { status, data } = await call(`${HOST}/api/v2/download?${q}`, 60_000);
   if (status !== 200) throw await refused(b, way, status, data);
   // 超過三小時的影片扣好幾倍的錢：次數也照倍數算，上限才準。
