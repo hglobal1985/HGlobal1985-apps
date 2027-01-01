@@ -59,6 +59,8 @@ test("壓小的那一份：Mac 放上檔案桶、記下來以後才會給；原�
   assert.match((await tickSmall(job)).note, /新的 1 支，還有 0 支/);
   assert.equal((await tickSmall(job)).note, "都壓好了");
   await fresh(w);
+  await info(); // 先給記憶體裡的舊的，背景換成新的
+  await w.drain();
   const i = await info();
   assert.match(i.opus!, /k=yt-audio%2Fs%2F/);
   assert.doesNotMatch(i.sound!, /k=yt-audio%2Fs%2F/);
