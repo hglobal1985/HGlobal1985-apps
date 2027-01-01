@@ -35,7 +35,7 @@ export async function ytTest(c: Ctx): Promise<{ ok: true }> {
   return { ok: true };
 }
 export async function runTest(j: Job, p: { video: string }): Promise<JobOut> {
-  const r = await holding(j, p.video, () => testWay(j, "vda", p.video, Date.now() + j.left() - 20_000));
+  const r = await holding(j, p.video, () => testWay(j, "rapid", p.video, Date.now() + j.left() - 20_000));
   return { note: r?.note ?? "背景正在拿這一支，等它拿完再試" };
 }
 /** 拿不到聲音的影片：總部自己選原始影片，只上傳聲音，接著馬上轉。 */

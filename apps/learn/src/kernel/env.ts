@@ -77,8 +77,8 @@ export interface Env {
   LINE_CHANNEL_SECRET?: string;
   LINE_CHANNEL_ACCESS_TOKEN?: string;
   YOUTUBE_API_KEY?: string;
-  /** 取得 YouTube 聲音（Video Download API，照次數扣儲值的錢）。 */
-  VDA_API_KEY?: string;
+  /** 取得 YouTube 聲音（RapidAPI 上的 YouTube Info & Download API，免費方案一天 500 點）。 */
+  RAPIDAPI_KEY?: string;
   CATCHER_API_KEY?: string;
   GOOGLE_DRIVE_API_KEY?: string;
   GOOGLE_CLIENT_ID?: string;

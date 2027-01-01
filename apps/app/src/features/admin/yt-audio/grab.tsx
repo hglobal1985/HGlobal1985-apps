@@ -5,11 +5,11 @@ import { api, refresh } from "@kit/data";
 import { openOutside } from "@kit/layers";
 import { Button, Field, flashFail, FormBlock, ProgressBar, Select, Stepper, SwitchRow, Text } from "@kit/ui";
 import { clockSec, VDA_ASK, VDA_FORMATS, VDA_MIN, type VdaAsk, type VdaFormat, type VdaStep, vdaWhy, vdaWrong } from "@shared/vda.ts";
-import { KBPS, LANGS, minText } from "./rules.tsx";
+import { KBPS, minText } from "./rules.tsx";
 
 const PATH = "/admin/yt-audio";
 const FORMATS = (Object.keys(VDA_FORMATS) as VdaFormat[])
-  .map((key) => ({ key, label: VDA_FORMATS[key].label, group: VDA_FORMATS[key].kind === "sound" ? "只要聲音" : "影片", ...(VDA_FORMATS[key].units > 1 ? { sub: "比較貴：一支算 2 次" } : {}) }))
+  .map((key) => ({ key, label: VDA_FORMATS[key].label, group: VDA_FORMATS[key].kind === "sound" ? "只要聲音" : "影片", sub: `一支 ${VDA_FORMATS[key].units} 點` }))
   .sort((a, b) => Number(a.group === "影片") - Number(b.group === "影片"));
 /** 問同一筆最多問幾次（一次大約二十秒）。 */
 const ASKS = 45;
@@ -52,7 +52,6 @@ export function Grab() {
         <Field kind="url" label="影片網址" value={a.url} onChange={(url) => set({ url })} placeholder="貼影片網址" />
         <Select label="格式" value={a.format} options={FORMATS} onChange={(format) => set({ format })} />
         <Select label="音質" value={String(a.kbps)} options={KBPS} disabled={!!why.kbps} hint={why.kbps} onChange={(k) => set({ kbps: Number(k) })} />
-        <Select label="聲音的語言" value={a.lang} options={LANGS} onChange={(lang) => set({ lang })} hint="影片有好幾種語言才有用。" />
         <View style={{ flexDirection: "row", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Field label="從哪裡開始" value={from} onChange={setFrom} placeholder="空白＝從頭" />
@@ -61,15 +60,14 @@ export function Grab() {
             <Field label="到哪裡結束" value={to} onChange={setTo} placeholder="例：12:30" />
           </View>
         </View>
-        <SwitchRow label="長影片也要" sub="超過 3 小時（4K、8K 超過 30 分鐘），至少扣三倍的錢" value={a.long} onChange={(long) => set({ long })} />
+        <SwitchRow label="長影片也要" sub="超過 3 小時（4K、8K 超過 30 分鐘），至少扣三倍的點數" value={a.long} onChange={(long) => set({ long })} />
         <Stepper label="最長多久" value={a.maxMin} min={VDA_MIN.lo} max={VDA_MIN.hi} step={30} say={minText} onChange={(maxMin) => set({ maxMin })} />
-        <SwitchRow label="一定要這個畫質" sub={why.exact || "沒有這個畫質就不要，也不扣錢；關著會給比較低的"} value={a.exact && !why.exact} disabled={!!why.exact} onChange={(exact) => set({ exact })} />
         <SwitchRow label="畫面、聲音分開" sub={why.split || "分成兩個檔，包成一個壓縮檔"} value={a.split && !why.split} disabled={!!why.split} onChange={(split) => set({ split })} />
         {a.url.trim() && wrong ? <Text tone="danger">{wrong}</Text> : null}
         <Button fullWidth loading={busy} disabled={!!wrong} label="開始下載" onPress={() => void go()} />
         {step ? <Result s={step} /> : null}
         <Text variant="caption" tone="muted">
-          一支不到 1 元，和自動拿的算在同一個次數上限裡。1080p 影片 30 分鐘以上扣兩倍、一小時以上扣三倍。
+          和自動拿的算在同一個點數上限裡。
         </Text>
       </View>
     </FormBlock>

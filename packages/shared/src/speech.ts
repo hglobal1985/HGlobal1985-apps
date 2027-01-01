@@ -200,23 +200,23 @@ export type SpeechWordSaved = { word: SpeechWord; undo: { id: string; label: str
 
 // ---------- YouTube 的聲音 ----------
 /** 取得 YouTube 聲音的服務：只有這一款（杜杜龍 2027-01-01，要付費；以前的三款都拿掉了，不可以加回來）。 */
-export const YT_WAYS = { vda: "Video Download API" } as const;
+export const YT_WAYS = { rapid: "RapidAPI" } as const;
 export type YtWay = keyof typeof YT_WAYS;
 /** 以前用過的：只用來顯示舊的紀錄。 */
-const YT_OLD: Record<string, string> = { catcher: "繁星捕手（已停用）", mp36: "YouTube MP3（已停用）", gapi: "第三款（已停用）" };
+const YT_OLD: Record<string, string> = { catcher: "繁星捕手（已停用）", mp36: "YouTube MP3（已停用）", gapi: "第三款（已停用）", vda: "Video Download API（已停用）" };
 export const ytWayName = (way: string): string => (YT_WAYS as Record<string, string>)[way] ?? YT_OLD[way] ?? way;
 /** 這款服務從哪裡來、怎麼算錢。後台「YouTube 聲音」照這份顯示，換一款就一起改。 */
 export const YT_SOURCE = {
-  name: "Video Download API", url: "https://video-download-api.com/dashboard", pay: "https://video-download-api.com/dashboard/billing", host: "p.savenow.to",
-  price: "拿到才扣錢：一支 0.0002 美元，一千支大約 6 元台幣；超過三小時的影片至少三倍。先儲值再用，沒有月費，不會自己扣款。",
+  name: "YouTube Info & Download API", url: "https://rapidapi.com/valsuttlej53/api/youtube-info-download-api", pay: "https://rapidapi.com/valsuttlej53/api/youtube-info-download-api/pricing", host: "youtube-info-download-api.p.rapidapi.com",
+  price: "免費方案每天 500 點，用完就停，隔天再繼續。MP3 一支 4 點、M4A 一支 3 點，一天大約 125 支；超過三小時的影片至少三倍。",
+  extra: "每個月的傳輸量 10 GB 以內免費，超過的每 1 MB 收 0.001 美元。聲音檔是直接從對方的主機下載，照理不算在裡面；請偶爾到 RapidAPI 看一下用量。",
 } as const;
 export type YtWayState = {
   way: YtWay;
-  /** 今天、這個月用了幾次。 */
+  /** 今天、這個月用了幾點；今天最多幾點。 */
   today: number;
   dayCap: number;
   month: number;
-  monthCap: number;
   /** 正在休息：到什麼時候、為什麼。 */
   restUntil: string;
   why: string;
@@ -231,9 +231,9 @@ export type YtPull = {
   all: number;
   /** 正在拿哪一支、做到哪一步。 */
   now: { title: string; stage: string } | null;
-  /** 今天還能拿幾次；null＝「先拿好」關著、或沒有設上限，不用說。 */
+  /** 今天還能拿幾支；null＝「先拿好」關著，不用說。 */
   left: number | null;
-  /** 照現在的次數，一天大約拿幾支、還要幾天；0＝算不出來。 */
+  /** 照現在的點數，一天大約拿幾支、還要幾天；0＝算不出來。 */
   perDay: number;
   days: number;
   /** 現在為什麼沒有在拿；空白＝正常。 */

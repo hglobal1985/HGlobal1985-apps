@@ -1,35 +1,33 @@
 /**
- * Video Download API 可以調的參數（後台「YouTube 聲音」）：自動拿的設定、自己下載一支，前台的選單和伺服器的檢查都看這一份。
- * 沒有放進來的：金鑰（放主機機密）、上傳到自己的空間（我們自己會存，不用它傳）。
+ * 取 YouTube 聲音的服務（RapidAPI 上的 YouTube Info & Download API）可以調的參數（後台「YouTube 聲音」）：自動拿的設定、自己下載一支，前台的選單和伺服器的檢查都看這一份。
+ * 沒有放進來的：金鑰（放主機機密）；聲音的語言、一定要這個畫質，從 RapidAPI 走沒有這兩樣。
  */
-/** 自動拿的只能是這兩種：別的格式轉不了文字，iPhone 也不能播。 */
-export const VDA_KEEP = { mp3: "MP3（建議）", m4a: "M4A" } as const;
+/**
+ * 自動拿的存成哪一種：別的格式轉不了文字，iPhone 也不能播。
+ * small＝對方不能直接給這種（不能選單聲道、取樣率），先拿 M4A，再請轉檔主機壓小，只留壓好的那一份（杜杜龍 2027-01-01）。
+ */
+export const VDA_KEEP = { small: "M4A 48（22.05 kHz、單聲道）", mp3: "MP3", m4a: "M4A 128（雙聲道）" } as const;
 export type VdaKeep = keyof typeof VDA_KEEP;
-/** units＝扣的錢是 MP3 的幾倍（進位成整數，次數上限照這個算）。 */
+/** units＝一支扣幾點。 */
 type Format = { label: string; kind: "sound" | "video"; units: number };
 export const VDA_FORMATS = {
-  mp3: { label: "MP3", kind: "sound", units: 1 }, m4a: { label: "M4A", kind: "sound", units: 1 }, aac: { label: "AAC", kind: "sound", units: 1 }, webm: { label: "WebM 聲音", kind: "sound", units: 1 },
-  opus: { label: "Opus", kind: "sound", units: 1 }, ogg: { label: "OGG", kind: "sound", units: 1 }, vorbis: { label: "Vorbis", kind: "sound", units: 1 },
-  flac: { label: "FLAC（不失真，檔案很大）", kind: "sound", units: 1 }, wav: { label: "WAV（不失真，檔案最大）", kind: "sound", units: 1 },
-  "1080": { label: "MP4 1080p", kind: "video", units: 1 }, "720": { label: "MP4 720p", kind: "video", units: 1 }, "480": { label: "MP4 480p", kind: "video", units: 1 },
-  "360": { label: "MP4 360p", kind: "video", units: 1 }, "240": { label: "MP4 240p", kind: "video", units: 1 }, "144": { label: "MP4 144p", kind: "video", units: 1 },
-  "1440": { label: "MP4 1440p", kind: "video", units: 2 }, mp44k: { label: "MP4 4K", kind: "video", units: 2 }, mp48k: { label: "MP4 8K", kind: "video", units: 2 },
-  "4k": { label: "WebM 4K", kind: "video", units: 2 }, "8k": { label: "WebM 8K", kind: "video", units: 2 },
-  MOV1440: { label: "MOV 1440p", kind: "video", units: 2 }, MOV1080: { label: "MOV 1080p", kind: "video", units: 1 }, MOV720: { label: "MOV 720p", kind: "video", units: 1 },
-  MOV480: { label: "MOV 480p", kind: "video", units: 1 }, MOV360: { label: "MOV 360p", kind: "video", units: 1 },
+  mp3: { label: "MP3", kind: "sound", units: 4 }, m4a: { label: "M4A", kind: "sound", units: 3 }, aac: { label: "AAC", kind: "sound", units: 4 }, webm: { label: "WebM 聲音", kind: "sound", units: 4 },
+  opus: { label: "Opus", kind: "sound", units: 4 }, ogg: { label: "OGG", kind: "sound", units: 4 },
+  flac: { label: "FLAC（不失真，檔案很大）", kind: "sound", units: 4 }, wav: { label: "WAV（不失真，檔案最大）", kind: "sound", units: 4 },
+  "1080": { label: "MP4 1080p", kind: "video", units: 4 }, "720": { label: "MP4 720p", kind: "video", units: 4 }, "480": { label: "MP4 480p", kind: "video", units: 4 },
+  "360": { label: "MP4 360p", kind: "video", units: 4 }, "240": { label: "MP4 240p", kind: "video", units: 4 }, "144": { label: "MP4 144p", kind: "video", units: 4 },
+  "1440": { label: "MP4 1440p", kind: "video", units: 6 }, "4k": { label: "MP4 4K", kind: "video", units: 7 }, mp48k: { label: "MP4 8K", kind: "video", units: 7 }, "8k": { label: "WebM 8K", kind: "video", units: 7 },
+  MOV1440: { label: "MOV 1440p", kind: "video", units: 6 }, MOV1080: { label: "MOV 1080p", kind: "video", units: 4 }, MOV720: { label: "MOV 720p", kind: "video", units: 4 },
+  MOV480: { label: "MOV 480p", kind: "video", units: 4 }, MOV360: { label: "MOV 360p", kind: "video", units: 4 },
 } as const satisfies Record<string, Format>;
 export type VdaFormat = keyof typeof VDA_FORMATS;
-/** 音質（kbps）：越高檔案越大。沒有指定的話對方會給 320。 */
+/** 存成這一種，要向對方拿哪一種、一支幾點。 */
+export const keepFrom = (k: VdaKeep): "mp3" | "m4a" => (k === "mp3" ? "mp3" : "m4a");
+export const keepUnits = (k: VdaKeep): number => VDA_FORMATS[keepFrom(k)].units;
+/** 免費方案一天幾點；用完對方就不給，不會多收錢。 */
+export const VDA_DAY = 500;
+/** 音質（kbps）：只有 MP3 有用，越高檔案越大。沒有指定的話對方會給 320。 */
 export const VDA_KBPS = [64, 128, 192, 256, 320] as const;
-const LANGS = {
-  "zh-TW": "中文（台灣）", "zh-CN": "中文（中國）", "zh-HK": "中文（香港）", en: "英文", ja: "日文", ko: "韓文", th: "泰文", vi: "越南文", id: "印尼文", ms: "馬來文", fil: "菲律賓文", "en-US": "英文（美國）", "en-GB": "英文（英國）", "en-IN": "英文（印度）",
-  es: "西班牙文", "es-419": "西班牙文（拉丁美洲）", "es-US": "西班牙文（美國）", fr: "法文", "fr-CA": "法文（加拿大）", de: "德文", it: "義大利文", pt: "葡萄牙文（巴西）", "pt-PT": "葡萄牙文（葡萄牙）", ru: "俄文", ar: "阿拉伯文", hi: "印地文",
-  af: "南非荷蘭文", az: "亞塞拜然文", bs: "波士尼亞文", ca: "加泰隆尼亞文", cs: "捷克文", da: "丹麥文", et: "愛沙尼亞文", eu: "巴斯克文", gl: "加利西亞文", hr: "克羅埃西亞文", zu: "祖魯文", is: "冰島文", sw: "史瓦希里文", lv: "拉脫維亞文", lt: "立陶宛文", hu: "匈牙利文",
-  nl: "荷蘭文", no: "挪威文", uz: "烏茲別克文", pl: "波蘭文", ro: "羅馬尼亞文", sq: "阿爾巴尼亞文", sk: "斯洛伐克文", sl: "斯洛維尼亞文", sr: "塞爾維亞文", "sr-Latn": "塞爾維亞文（拉丁字母）", fi: "芬蘭文", sv: "瑞典文", tr: "土耳其文", be: "白俄羅斯文", bg: "保加利亞文",
-  ky: "吉爾吉斯文", kk: "哈薩克文", mk: "馬其頓文", mn: "蒙古文", uk: "烏克蘭文", el: "希臘文", hy: "亞美尼亞文", iw: "希伯來文", ur: "烏爾都文", fa: "波斯文", ne: "尼泊爾文", mr: "馬拉提文", as: "阿薩姆文", bn: "孟加拉文", pa: "旁遮普文", gu: "古吉拉特文",
-  or: "歐利亞文", ta: "坦米爾文", te: "泰盧固文", kn: "坎那達文", ml: "馬拉雅拉姆文", si: "僧伽羅文", lo: "寮文", my: "緬甸文", ka: "喬治亞文", am: "阿姆哈拉文", km: "高棉文",
-} as const;
-export const VDA_LANGS: Readonly<Record<string, string>> = LANGS;
 export const VDA_MIN = { lo: 10, hi: 1439 } as const;
 
 /** 自己下載一支：貼網址，參數自己選。 */
@@ -38,29 +36,23 @@ export type VdaAsk = {
   format: VdaFormat;
   /** 聲音才有用。 */
   kbps: number;
-  /** 空白＝原本的聲音。 */
-  lang: string;
   /** 只要某一段：第幾秒到第幾秒；0＝從頭、到最後。 */
   from: number;
   to: number;
-  /** 收不收超過時間限制的長影片（至少扣三倍的錢）、最長幾分鐘。 */
+  /** 收不收超過時間限制的長影片（至少扣三倍的點數）、最長幾分鐘。 */
   long: boolean;
   maxMin: number;
-  /** 影片才有用：拿不到選的畫質就不要（不扣錢）。 */
-  exact: boolean;
   /** 取某一段影片、別的網站：畫面和聲音分成兩個檔。 */
   split: boolean;
 };
-export const VDA_ASK: VdaAsk = { url: "", format: "mp3", kbps: 128, lang: "", from: 0, to: 0, long: false, maxMin: 180, exact: false, split: false };
+export const VDA_ASK: VdaAsk = { url: "", format: "mp3", kbps: 128, from: 0, to: 0, long: false, maxMin: 180, split: false };
 const kindOf = (f: VdaFormat): Format["kind"] => VDA_FORMATS[f].kind;
 /** 這個參數現在有沒有用；沒有用的寫原因（畫面變灰，不藏起來）。 */
-export function vdaWhy(a: VdaAsk): { kbps: string; exact: string; split: string } {
-  const sound = kindOf(a.format) === "sound";
+export function vdaWhy(a: VdaAsk): { kbps: string; split: string } {
   const clip = a.from > 0 || a.to > 0;
   const yt = /^https?:\/\/([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(a.url.trim());
-  const split = sound ? "選影片格式才有用" : yt && !clip ? "YouTube 的影片要選「只要某一段」才有用" : "";
-  const exact = sound ? "選影片格式才有用" : !yt && a.url.trim() ? "只有 YouTube 的影片能用" : a.split && !split ? "和「畫面、聲音分開」不能一起用" : clip && !["360", "480", "720", "1080"].includes(a.format) ? "只要某一段的時候，MP4 360p～1080p 才能用" : "";
-  return { kbps: sound ? "" : "選聲音格式才有用", exact, split };
+  const split = kindOf(a.format) === "sound" ? "選影片格式才有用" : yt && !clip ? "YouTube 的影片要選「只要某一段」才有用" : "";
+  return { kbps: a.format === "mp3" ? "" : "選 MP3 才能選音質", split };
 }
 /** 寫得對不對；空白＝可以送。 */
 export function vdaWrong(a: VdaAsk): string {
