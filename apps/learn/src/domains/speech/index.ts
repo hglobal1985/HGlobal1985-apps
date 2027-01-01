@@ -90,7 +90,7 @@ export const speech: Domain = {
   ],
   watches: [
     { kind: "speech", group: "error", label: "逐字稿沒做成", desc: "有影片轉文字試了幾次都沒有成功（影片拿不到、讀不出聲音）；可以到那一頁按重試", link: "/admin/speech?state=bad", gapH: 12, everyH: 6, title: (n) => `${n} 支影片的逐字稿沒做成`, run: failedLately, fix: { label: "全部再試一次", run: retryFailed } },
-    { kind: "yt-audio", group: "quota", label: "取得 YouTube 聲音停下來了", desc: "取得聲音的服務金鑰失效，或對方一直有問題；次數用完會自己等到恢復，不會提醒", link: "/admin/yt-audio", gapH: 24, everyH: 3, title: () => "取得 YouTube 聲音停下來了", run: async (b) => trouble(await waysNow(b)) },
+    { kind: "yt-audio", group: "quota", label: "取得 YouTube 聲音停下來了", desc: "取得聲音的服務餘額用完要儲值、金鑰失效，或對方一直有問題；次數用完會自己等到恢復，不會提醒", link: "/admin/yt-audio", gapH: 24, everyH: 3, title: () => "取得 YouTube 聲音停下來了", run: async (b) => trouble(await waysNow(b)) },
   ],
   seek: { lines: saidLines },
 };

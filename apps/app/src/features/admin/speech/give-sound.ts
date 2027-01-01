@@ -1,4 +1,4 @@
-/** 從手機、電腦選一支影片，只把裡面的聲音傳上去（影片本身不上傳）：三款服務都拿不到 YouTube 聲音時用。 */
+/** 從手機、電腦選一支影片，只把裡面的聲音傳上去（影片本身不上傳）：拿不到 YouTube 聲音時用。 */
 import { api } from "@kit/data";
 import type { Picked } from "@kit/ui";
 import { AudioExtractError, openAudio } from "@shared/audio-parts.ts";
