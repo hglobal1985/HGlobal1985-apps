@@ -247,16 +247,24 @@ test("開關和上限：總開關關掉就不拿；「先拿好」關掉只拿�
   assert.equal(held.asked.length, 1);
 });
 
-test("順序：按過優先的 → 清單裡、常被看的 → 新的課；還沒上架的最後", async () => {
+test("順序：按過優先的 → 新上架的教材 → 沒有上架時間的照課程日期 → 一樣新的才看誰常被看；還沒上架的最後", async () => {
   const w = await soundWorld(["l-n1", "l-n2", "l-new1", "l-new2"]);
   const day = new Date().toISOString().slice(0, 10);
   w.env.EVENTS.raw.exec("DELETE FROM views; DELETE FROM reel_days");
   w.db.exec("DELETE FROM list_items");
   w.env.EVENTS.raw.exec(`INSERT INTO views (day, who, page, target_id, n, first_at, last_at) VALUES ('${day}', 'a', 'lesson', 'l-n2', 9, '', ''), ('2026-01-01', 'a', 'lesson', 'l-new2', 999, '', '')`);
+  // 四支放進同一門課，只差上架時間：l-n1 最新、l-new2 舊一點但很多人看、l-n2 沒有上架時間。
+  const ids = (x: string): string => w.one<{ course_id: string }>("SELECT course_id FROM lessons WHERE id = ?", x).course_id;
+  w.db.exec(`UPDATE courses SET status = 'published'; UPDATE lessons SET created_at = '', course_id = '${ids("l-n1")}', block_id = (SELECT block_id FROM lessons WHERE id = 'l-n1') WHERE id IN ('l-n1', 'l-n2', 'l-new1', 'l-new2');
+    UPDATE lessons SET created_at = '2027-01-01T00:00:00.000Z' WHERE id = 'l-n1'; UPDATE lessons SET created_at = '2026-12-01T00:00:00.000Z' WHERE id = 'l-new2'`);
+  await w.renew();
   await w.queue(["l-new1"], true);
   const order = (await sorted(w.job(), await missing(w.job()))).map((x) => x.video);
   assert.equal(order.length, 4);
-  assert.deepEqual(order.slice(0, 2), [w.video("l-new1"), w.video("l-n2")]);
+  assert.deepEqual(order, ["l-new1", "l-n1", "l-new2", "l-n2"].map(w.video));
+  w.db.exec("UPDATE lessons SET created_at = ''");
+  await w.renew();
+  assert.equal((await sorted(w.job(), await missing(w.job())))[1]!.video, w.video("l-n2"), "一樣新的，最近常被看的先");
   const plan = (sql: string, db: { prepare: (s: string) => { all: () => unknown[] } }) => JSON.stringify(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all());
   assert.match(plan("SELECT target_id AS id, SUM(n) AS n FROM views WHERE day >= '2026-12-01' AND +page = 'lesson' GROUP BY 1", w.env.EVENTS.raw as never), /SEARCH views USING PRIMARY KEY \(day>/);
   assert.match(plan("SELECT src, lane, prio, created_at FROM transcripts WHERE state IN ('queued', 'work', 'wait') AND src LIKE 'yt:%'", w.db as never), /SEARCH transcripts USING INDEX transcripts_next/);
