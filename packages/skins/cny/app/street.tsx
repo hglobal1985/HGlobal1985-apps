@@ -13,7 +13,7 @@ import { through } from "../../../kit/src/theme/through.ts";
 import { Press } from "../../../kit/src/ui/press";
 import { Text } from "../../../kit/src/ui/text.tsx";
 import { COIN_BIT, GOLD_BIT, PLUM, RED_BIT, RED_PACKET } from "../bits.ts";
-import { COVER_BACK, COVER_TROUPE, SKY } from "../scene.ts";
+import { COVER_BACK, COVER_TROUPE, SKY, WIDE } from "../scene.ts";
 import { FILL, paper } from "./marks.ts";
 import { BAA, CHIMES, CRACKERS, DRAGON_DANCE, DRUMS, LION_DANCE } from "./sounds.ts";
 import { type Parts, Troupe } from "./troupe.tsx";
@@ -26,7 +26,7 @@ const swing = (to: string, back = "none"): Keyframe[] => [{ transform: "none" },
 const MOVES: Record<Who, readonly [Keyframe[], number, string]> = {
   lamps: [swing("translateX(-3px) rotate(-.8deg)", "translateX(3px) rotate(.8deg)"), 900, "50% 0"],
   strings: [swing("translate(2px,-1px)", "translate(-2px,1px)"), 700, "50% 50%"],
-  drum: [swing("scale(1.05,.93)"), 620, "42px 184px"],
+  drum: [swing("scale(1.05,.93)"), 620, "61px 184px"],
   lambs: [swing("translateY(-9px)"), 760, "50% 50%"],
   dragon: [swing("translateY(-15px) rotate(-3deg)", "translateY(7px) rotate(2.500deg)"), 1300, "195px 76px"],
   lion: [swing("translateY(-8px) rotate(-7deg)", "rotate(6deg)"), 1000, "314px 180px"],
@@ -45,11 +45,11 @@ export function Street() {
   /** 場景裡的一個點，在整個畫面的哪裡。 */
   const at = (x: number, y: number) => {
     const r = (box.current as unknown as Element | null)?.getBoundingClientRect?.();
-    return r ? { x: r.left + r.width / 2 + x - 195, y: r.top + y } : undefined;
+    return r ? { x: r.left + r.width / 2 + x - 195, y: r.bottom - 197 + y } : undefined;
   };
   const bang = () => {
     go("strings", CRACKERS);
-    for (const x of [26, 364]) burst({ at: at(x, 66), bits: SCRAPS, n: 16, reach: 70, fall: 110, ms: 1200 });
+    for (const x of [331, 349]) burst({ at: at(x, 34), bits: SCRAPS, n: 16, reach: 70, fall: 110, ms: 1200 });
   };
   const lion = () => {
     go("lion", LION_DANCE);
@@ -66,18 +66,20 @@ export function Street() {
   );
   return (
     <View ref={box} style={[{ height: 196, borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: c.border }, { backgroundImage: SKY } as object]}>
-      <View aria-hidden style={[FILL, { left: "50%", width: 1200, marginLeft: -600, pointerEvents: "none" }, BACK]} />
-      <Troupe plan={COVER_TROUPE} parts={{ lamps: keep("lamps"), strings: keep("strings"), drum: keep("drum"), lambs: keep("lambs"), dragon: keep("dragon"), lion: keep("lion") }} />
-      <View style={[{ position: "absolute", top: 0, left: "50%", width: 0, height: 196 }, through]}>
-        {zone("燈籠", 104, 0, 264, 50, () => go("lamps", CHIMES))}
-        {zone("舞龍", 52, 50, 290, 52, dance)}
-        {zone("三隻小羊", 84, 104, 176, 84, () => go("lambs", BAA))}
-        {zone("舞獅", 264, 96, 110, 94, lion)}
-        {zone("大鼓", 16, 136, 62, 56, () => go("drum", DRUMS))}
-        {zone("鞭炮", 14, 40, 38, 60, bang)}
-        {zone("鞭炮", 346, 50, 30, 46, bang)}
+      {/* 外框佔掉上下各 1 點：和伺服器先畫的一樣從最下面對齊，換手時才不會跳。 */}
+      <View style={[{ position: "absolute", left: 0, right: 0, bottom: 0, height: 196 }, through]}>
+        <View aria-hidden style={[FILL, { left: "50%", width: WIDE, marginLeft: -WIDE / 2, pointerEvents: "none" }, BACK]} />
+        <Troupe plan={COVER_TROUPE} parts={{ lamps: keep("lamps"), strings: keep("strings"), drum: keep("drum"), lambs: keep("lambs"), dragon: keep("dragon"), lion: keep("lion") }} />
+        <View style={[{ position: "absolute", top: 0, left: "50%", width: 0, height: 196 }, through]}>
+          {zone("燈籠", 104, 0, 206, 50, () => go("lamps", CHIMES))}
+          {zone("舞龍", 52, 50, 290, 52, dance)}
+          {zone("三隻小羊", 84, 104, 176, 84, () => go("lambs", BAA))}
+          {zone("舞獅", 264, 96, 110, 94, lion)}
+          {zone("大鼓", 34, 136, 48, 56, () => go("drum", DRUMS))}
+          {zone("鞭炮", 318, 0, 46, 50, bang)}
+        </View>
       </View>
-      <View style={{ position: "absolute", top: 8, left: sp(14), pointerEvents: "none" }}>
+      <View style={{ position: "absolute", top: 6, left: sp(8), paddingVertical: 1, paddingHorizontal: sp(10), borderRadius: 14, backgroundColor: "#2A071EB3", pointerEvents: "none" }}>
         <Text bold style={{ color: "#FFE7B5" }}>
           {say.gateTitle}
         </Text>

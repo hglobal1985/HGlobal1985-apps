@@ -2,7 +2,7 @@
  * 「賀新年」怎麼動：全部寫成樣式，交給瀏覽器動，不佔程式的時間。App（app/dress.web.ts）和伺服器送的小網頁（登入頁）共用。只用位移、旋轉、放大、透明度。
  * 名字都用 c 開頭：後台切換預覽時，別款的樣式還在，不會互相影響。
  */
-import { WAVE } from "./scene.ts";
+import { WAVE } from "./put.ts";
 
 export const CNY_MOVES =
   // 舞龍：每一節做一樣的事、晚一點點開始，看起來就是波浪。--a＝起伏多高。

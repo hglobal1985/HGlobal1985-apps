@@ -2,28 +2,10 @@
  * 「賀新年」怎麼擺：亮著燈的年街、三隻小羊一起舉的金龍、舞獅、大鼓、燈籠、鞭炮（零件在 pieces.ts）。App、短影音、LINE 引導頁、登入頁共用。
  * 首頁那張在 App 裡是一塊一塊會動的，伺服器先畫的是同一個位置、不會動的整張（COVER），換手時才不會跳。
  */
-import { CAPE, CHUN, CRACKER, DRAGON, DRUM, FACE, FU, JI, LAMB, LANTERN, LINK, LION, type Piece, TAIL, TRUNK, XI, YANG } from "./pieces.ts";
-
-const n = (v: number): number => Math.round(v * 10) / 10;
+import { CAPE, CRACKER, DRAGON, DRUM, FACE, LINK, LION, TAIL, TRUNK } from "./big.ts";
+import { LAMB, type Piece } from "./pieces.ts";
+import { all, lamp, n, type Spot, waveAt } from "./put.ts";
 export const SKY = "linear-gradient(#2A071E, #6A1222 42%, #B3352A 74%, #F08A3E)";
-
-/** 一塊圖放在哪裡：s＝放大幾倍、flip＝左右相反、turn＝轉幾度。 */
-export type Spot = readonly [piece: Piece, x: number, y: number, s: number, flip?: boolean, turn?: number];
-export const put = ([p, x, y, s, flip, turn]: Spot): string => `<g transform="translate(${n(x)} ${n(y)})${turn ? `rotate(${turn})` : ""}scale(${flip ? -s : s} ${s})">${p[5]}</g>`;
-/** 用到的漸層，一種只寫一次。 */
-export const defs = (...list: readonly Piece[]): string => `<defs>${[...new Set(list.map((p) => p[4]))].join("")}</defs>`;
-/** 擺好的一整組。第二個：在第幾塊前面再插一段。同一塊用到兩次以上就只寫一次圖，其他的用指的，檔案才小。 */
-export const all = (list: readonly Spot[], [at, more]: readonly [number, string] = [0, ""]): string => {
-  const pieces = list.map((x) => x[0]);
-  const many = [...new Set(pieces)].filter((p) => pieces.filter((q) => q === p).length > 1);
-  const name = (p: Piece): string => `cu${/id="(c[0-9a-z]+?)0?"/.exec(p[4])?.[1] ?? p[5].length}`;
-  return `${defs(...pieces)}<defs>${many.map((p) => `<g id="${name(p)}">${p[5]}</g>`).join("")}</defs>${list.map((x, i) => (i === at ? more : "") + (many.includes(x[0]) ? put(x).replace(x[0][5], `<use href="#${name(x[0])}"/>`) : put(x))).join("")}`;
-};
-/** 單獨一塊，撐滿放它的那一格。 */
-export const alone = (...list: readonly Spot[]): string => {
-  const [p, x, y, s, flip] = list[0]!;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(x + (flip ? -(p[0] + p[2]) : p[0]) * s)} ${n(y + p[1] * s)} ${n(p[2] * s)} ${n(p[3] * s)}" width="100%" height="100%" style="display:block">${all(list)}</svg>`;
-};
 
 /** 同一顆獅頭換顏色：金獅、綠獅（漸層的名字也要換，才不會和紅的混在一起）。 */
 const tint = (p: Piece, name: string, [a, b, c]: readonly [string, string, string]): Piece => {
@@ -44,9 +26,6 @@ export const lambLion = (x: number, y: number, s: number, head: Piece = LION_GOL
 /** 一排小羊（朝右），後面再接別的。at＝[左, 上, 大小]。 */
 export const sheepRow = (at: readonly (readonly [number, number, number])[], more: readonly Spot[] = []): string => all([...at.map(([x, y, s]): Spot => [LAMB, x, y, s]), ...more]);
 
-/** 龍身體一節一節往後排，一節比一節晚一點點往上（看起來像波浪）。h＝波浪多高。 */
-export const WAVE = { secs: 2.6, step: 0.19 } as const;
-export const waveAt = (i: number): number => -Math.cos((i * WAVE.step * 2 * Math.PI) / WAVE.secs);
 const GAP = 25;
 /** 第幾節的粗細：脖子細一點、中間粗、後面慢慢變細。 */
 const thick = (i: number, all_: number): number => (i === 0 ? 0.92 : 1 - Math.max(0, i / all_ - 0.45) * 1.05);
@@ -93,12 +72,9 @@ const glow = (x: number, y: number, r: number): string => `<radialGradient id="c
 export const street = (from: number, to: number, y: number, low: number, k = 1): string => {
   const mid = 195;
   const both = (list: readonly (readonly [number, number, number])[]): [number, number, number][] => list.flatMap(([x, w, h]): [number, number, number][] => [[mid - x * k, w * k, h * k], [mid + x * k, w * k, h * k]]).filter(([x, w]) => x + w > from && x - w < to);
-  return `${glow(mid, y, 190 * k)}${arch(mid, y, 40 * k)}${row(y, both([[62, 44, 40], [98, 46, 48]]), "#8A2A22", "#2C4A4E", 0.6 * k)}${row(y + 5 * k, both([[142, 64, 72], [206, 78, 84]]), "#7A211E", "#244347", 0.8 * k)}${row(y + 12 * k, both([[284, 96, 106], [378, 104, 98], [480, 108, 112], [586, 106, 100]]), "#6A1A1C", "#1C393D", k)}${floor(from, to, y + 11 * k, low, mid)}`;
+  return `${glow(mid, y, 190 * k)}${arch(mid, y, 40 * k)}${row(y, both([[62, 44, 40], [98, 46, 48]]), "#8A2A22", "#2C4A4E", 0.6 * k)}${row(y + 5 * k, both([[142, 64, 72], [206, 78, 84]]), "#7A211E", "#244347", 0.8 * k)}${row(y + 12 * k, both([[284, 96, 106], [378, 104, 98], [480, 108, 112], [586, 106, 100], [692, 100, 110]]), "#6A1A1C", "#1C393D", k)}${floor(from, to, y + 11 * k, low, mid)}`;
 };
 
-const LETTER = [CHUN, FU, YANG, JI, XI] as const;
-/** 一盞燈籠，上面有字。 */
-export const lamp = (x: number, y: number, s: number, i: number): Spot[] => [[LANTERN, x, y, s], [LETTER[i % LETTER.length]!, x, y, s]];
 /** 掛燈籠的繩子。 */
 const rope = (from: number, to: number, y: number, dip: number): string => `<path d="M${from} ${y}Q${n((from + to) / 2)} ${y + dip * 2} ${to} ${y}" fill="none" stroke="#5A1A14" stroke-width="1.2"/>`;
 
@@ -125,20 +101,24 @@ export const still = (t: Troupe): string => {
   const hang: Spot[] = [...t.lamps.flatMap(([x, y, s], i) => lamp(x, y, s, i)), ...t.strings.map(([x, y, s]): Spot => [CRACKER, x, y, s]), [DRUM, t.drum.x, t.drum.y, t.drum.s]];
   return all([...hang, ...sheep, ...body, ...lion(t.lion.x, t.lion.y, t.lion.s)], [hang.length, cut]).replace(cut, t.lambs.map(pole).join(""));
 };
-const open = (h: number): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-405 0 1200 ${h}" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" style="display:block">`;
+/** 整條街多寬：電腦的首頁最寬 1280，要蓋得過去。中間一定是 195。 */
+export const WIDE = 1400;
+const FROM = WIDE / 2 - 195;
+const open = (h: number): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-FROM} 0 ${WIDE} ${h}" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" style="display:block">`;
 
 /** 首頁最上面（196 高）。 */
 export const COVER_TROUPE: Troupe = {
-  lamps: [[128, 30, 0.5], [184, 35, 0.5], [240, 36, 0.5], [296, 33, 0.5], [348, 27, 0.5], [-14, 30, 0.5], [-74, 34, 0.5], [-134, 30, 0.5], [414, 27, 0.5], [470, 33, 0.5], [530, 30, 0.5]],
-  strings: [[20, 44, 0.72], [370, 44, 0.72]],
+  lamps: [[126, 30, 0.5], [180, 35, 0.5], [234, 36, 0.5], [288, 33, 0.5], [-14, 30, 0.5], [-74, 34, 0.5], [-134, 30, 0.5], [414, 27, 0.5], [470, 33, 0.5], [530, 30, 0.5]],
+  // 360 寬的手機只看得到 32～358，東西都要放在裡面。
+  strings: [[331, 9, 0.8], [349, 7, 0.9]],
   dragon: { x: 92, y: 76, s: 1, n: 10 },
   lambs: [0.6, 3.1, 5.6],
   lamb: { y: 146, s: 0.66 },
   wave: 7,
   lion: { x: 314, y: 142, s: 0.56 },
-  drum: { x: 42, y: 166, s: 0.62 },
+  drum: { x: 61, y: 167, s: 0.6 },
 };
-export const COVER_BACK = `${open(196)}${street(-405, 795, 112, 196)}${rope(-405, 120, -6, 20)}${rope(100, 420, 8, 9)}${rope(400, 795, -6, 20)}</svg>`;
+export const COVER_BACK = `${open(196)}${street(-FROM, WIDE - FROM, 112, 196)}${rope(-FROM, 120, -6, 20)}${rope(100, 420, 8, 9)}${rope(400, WIDE - FROM, -6, 20)}</svg>`;
 export const COVER = COVER_BACK.replace("</svg>", `${still(COVER_TROUPE)}</svg>`);
 /** 大門（430 高）：龍在上面、獅子和鼓在最前面。燈籠掛在整個畫面的最上面，不在這裡。 */
 export const GATE_TROUPE: Troupe = {
@@ -151,4 +131,9 @@ export const GATE_TROUPE: Troupe = {
   lion: { x: 262, y: 340, s: 0.98 },
   drum: { x: 78, y: 358, s: 1.15 },
 };
-export const GATE_BACK = `${open(430)}${street(-405, 795, 236, 430, 1.55)}</svg>`;
+/** 平板、電腦的大門：登入的面板在正中間，所以獅子和鼓站到小羊兩旁，全部在 y＝GATE_FEET 以上。 */
+export const GATE_FEET = 290;
+export const GATE_WIDE: Troupe = { ...GATE_TROUPE, lion: { x: 396, y: 204, s: 0.8 }, drum: { x: 4, y: 244, s: 0.95 } };
+/** 街的圖往上多留 200，街底的光才不會被切出一條線。 */
+export const GATE_UP = 200;
+export const GATE_BACK = `${open(430 + GATE_UP).replace(" 0 ", ` -${GATE_UP} `)}${street(-FROM, WIDE - FROM, 236, 430, 1.55)}</svg>`;

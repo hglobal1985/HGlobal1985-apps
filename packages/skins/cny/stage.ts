@@ -7,7 +7,7 @@ import type { StageSkin } from "../stage.ts";
 import { MINI_LAMP } from "./bits.ts";
 import { FRET, LAMPS } from "./paint.ts";
 import { LAMP, LOW_ROOFS, NIGHT } from "./pics.ts";
-import { COVER, lion, SKY, sheepRow } from "./scene.ts";
+import { COVER, lion, SKY, sheepRow, WIDE } from "./scene.ts";
 import { COVER_STREET, coverArt, picUrl as pic } from "./trims.ts";
 
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): string => `url("${x.src}") ${at}/${x.w}px ${x.h}px repeat-x`;
@@ -32,8 +32,8 @@ ${LINE.map((c, i) => `[data-skin=cny] .pg.gd a:nth-child(4n${i < 3 ? `+${i + 1}`
 [data-skin=cny] .pg.gd:before{content:"";position:absolute;pointer-events:none;left:0;right:0;top:0;height:120px;opacity:.9;background:${pic(LAMP(0))} 12px 0/44px 66px no-repeat,${pic(LAMP(1))} calc(100% - 12px) 0/44px 66px no-repeat}
 [data-skin=cny] .nt{--pc:#FFC94D;position:relative;overflow:hidden;background:${NIGHT};color:#fff}[data-skin=cny] .nt>*{position:relative}[data-skin=cny] .nt .m{color:#fff}
 [data-skin=cny] .nt:before{content:"";position:absolute;inset:0;background:${pic(LAMP(0))} 8px -6px/26px 39px no-repeat,${pic(LAMP(2))} calc(100% - 8px) -11px/26px 39px no-repeat}[data-skin=cny] .nt:after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;opacity:.8;background:url(__ROOFS__) 50% 0/920px 46px repeat-x}[data-skin=cny] .nt>*{z-index:1}
-[data-skin=cny] .ch{display:block;position:relative;box-sizing:border-box;height:196px;border:1px solid var(--ln);border-radius:20px;background:url(__STREET__) 50% 100%/1200px 196px no-repeat,${SKY}}
-[data-skin=cny] .ch:after{content:"恭喜發財";position:absolute;top:8px;left:calc(14px*var(--sp,1));font-weight:700;font-size:calc(16px*var(--tx,1));line-height:calc(24px*var(--tx,1));color:#FFE7B5}
+[data-skin=cny] .ch{display:block;position:relative;box-sizing:border-box;height:196px;border:1px solid var(--ln);border-radius:20px;background:url(__STREET__) 50% 100%/${WIDE}px 196px no-repeat,${SKY}}
+[data-skin=cny] .ch:after{content:"恭喜發財";position:absolute;top:6px;left:calc(8px*var(--sp,1));padding:1px calc(10px*var(--sp,1));border-radius:14px;background:#2A071EB3;font-weight:700;font-size:calc(16px*var(--tx,1));line-height:calc(24px*var(--tx,1));color:#FFE7B5}
 [data-skin=cny] .pm{background:linear-gradient(#2A071E,#6A1222 40%,#B3352A 82%);color:#fff}
 [data-skin=cny] .pm u{display:none}[data-skin=cny] .pm .cl{display:none}
 [data-skin=cny] .pm .hl path{fill:#8E2620}[data-skin=cny] .pm .hl path+path{fill:#4A0F14}

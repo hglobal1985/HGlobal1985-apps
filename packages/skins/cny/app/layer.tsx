@@ -29,6 +29,18 @@ const what = (i: number): readonly [svg: string, w: number, h: number] => {
   if (i % 6 === 2) return [PLUM, s * 1.5, s * 1.5];
   return i % 5 === 3 ? [GOLD_BIT, s * 0.75, s * 0.75] : [PETAL, s, s];
 };
+/** 飄下來的花瓣、紅包、金箔。大門自己放一份（那裡沒有 Air）。手機關掉動畫時是看不見的。 */
+export function Petals({ n }: { n: number }) {
+  return Array.from({ length: n }, (_, i) => {
+        const [svg, w, h] = what(i);
+        const secs = 13 + luck(i, 78.233) * 9;
+        return (
+          <View key={i} {...act(`cfall${i % 3}`)} style={[{ position: "absolute", top: 0, left: `${((i * 0.618) % 1) * 100}%` }, { color: ["#F08CA4", "#E2455A", "#F7A8B8"][i % 3], animationDuration: `${secs}s`, animationDelay: `${-luck(i, 39.425) * secs}s` } as object]}>
+            <Pic svg={svg} w={w} h={h} />
+          </View>
+        );
+      });
+}
 export function Air({ path }: { path: string }) {
   const { dark } = useTheme();
   const { width } = useLayout();
@@ -44,15 +56,7 @@ export function Air({ path }: { path: string }) {
       {LAMPS.slice(0, weak() ? 1 : wide ? 5 : 3).map(([x, w, secs, from]) => (
         <View key={x} {...act("crise")} style={[{ position: "absolute", top: 0, left: `${x}%`, width: wide ? w * 1.5 : w, height: (wide ? w * 1.5 : w) * 1.32 }, LAMP, { animationDuration: `${secs}s`, animationDelay: `${-from}s` } as object]} />
       ))}
-      {Array.from({ length: n }, (_, i) => {
-        const [svg, w, h] = what(i);
-        const secs = 13 + luck(i, 78.233) * 9;
-        return (
-          <View key={i} {...act(`cfall${i % 3}`)} style={[{ position: "absolute", top: 0, left: `${((i * 0.618) % 1) * 100}%` }, { color: ["#F08CA4", "#E2455A", "#F7A8B8"][i % 3], animationDuration: `${secs}s`, animationDelay: `${-luck(i, 39.425) * secs}s` } as object]}>
-            <Pic svg={svg} w={w} h={h} />
-          </View>
-        );
-      })}
+      <Petals n={n} />
     </View>
   );
 }

@@ -1,7 +1,7 @@
 /** 會重複鋪滿一條的小圖（回紋、小燈籠）、把一塊圖變成背景，和「這一塊怎麼動」的寫法。 */
 import type { ViewStyle } from "react-native";
 import { FRET, LAMPS } from "../paint.ts";
-import { alone, type Spot } from "../scene.ts";
+import { alone, type Spot } from "../put.ts";
 import { picUrl } from "../trims.ts";
 
 const strip = (x: { w: number; h: number; src: string }, at = "0 0"): ViewStyle => ({ backgroundImage: `url("${x.src}")`, backgroundRepeat: "repeat-x", backgroundSize: `${x.w}px ${x.h}px`, backgroundPosition: at }) as object as ViewStyle;

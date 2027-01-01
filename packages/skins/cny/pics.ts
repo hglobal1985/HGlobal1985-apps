@@ -1,7 +1,7 @@
 /** 「賀新年」用到的整張圖：個人資料卡、沒有封面時的風景、聊天室、天空、屋頂。零件在 pieces.ts，擺法在 scene.ts。 */
 import { luck } from "./luck.ts";
 import { LAMB, LANTERN } from "./pieces.ts";
-import { all, lamp, type Spot } from "./scene.ts";
+import { all, lamp, type Spot } from "./put.ts";
 
 const n = (v: number): number => Math.round(v * 10) / 10;
 export const NIGHT = "linear-gradient(#2A071E, #5E0F22 52%, #A8302A)";
@@ -24,13 +24,13 @@ const windows = (from: number, to: number, y: number, rows: number, seed: number
   return d;
 };
 /**
- * 個人資料卡的背景：和首頁同一條年街、另外畫的一張——三隻小羊靠右，左邊留給中心和職務的字；寬的螢幕左邊多出房子。底色由放它的地方給（navBar）。
+ * 個人資料卡的背景：和首頁同一條年街、另外畫的一張——三隻小羊靠右，左邊留給中心和職務的字，下面三分之一留給按鈕；寬的螢幕左邊多出房子。底色由放它的地方給（navBar）。
  */
 export const CARD_STREET = (dark: boolean, left = -840): string => {
   const [far, near, ground] = dark ? ["#A63328", "#6E1716", "#4A0F12"] : ["#9A1F1B", "#74120F", "#560B0C"];
-  const sheep = [214, 262, 310].map((x, i): Spot => [LAMB, x, 160 - (i % 2) * 5, 0.5]);
-  const lights = Array.from({ length: Math.ceil((340 - left) / 74) }, (_, i) => lamp(330 - i * 74, 22 + (i % 2) * 6, 0.52, i)).flat();
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} 0 ${360 - left} 200" preserveAspectRatio="xMaxYMax slice" width="100%" height="100%" style="display:block"><path d="M${left} 0Q${n((left + 360) / 2)} 16 360 0" fill="none" stroke="#FFB070" stroke-opacity=".4"/><path d="${roofs(left, 360, 152, 74, 58, 3)}" fill="${far}"/><path d="${roofs(left, 360, 154, 42, 70, 21)}" fill="${near}"/><path d="${windows(left, 360, 150, 2, 5)}" fill="#FFC873" opacity=".8"/><path d="M${left} 152H360V200H${left}z" fill="${ground}"/>${all([...lights, ...sheep])}</svg>`;
+  const sheep = [222, 268, 314].map((x, i): Spot => [LAMB, x, 106 - (i % 2) * 4, 0.46]);
+  const lights = Array.from({ length: Math.ceil((340 - left) / 74) }, (_, i) => lamp(300 - i * 74, 16 + (i % 2) * 6, 0.46, i)).flat();
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} 0 ${360 - left} 200" preserveAspectRatio="xMaxYMax slice" width="100%" height="100%" style="display:block"><path d="M${left} 0Q${n((left + 360) / 2)} 16 360 0" fill="none" stroke="#FFB070" stroke-opacity=".4"/><path d="${roofs(left, 360, 116, 66, 58, 3)}" fill="${far}"/><path d="${roofs(left, 360, 118, 36, 70, 21)}" fill="${near}"/><path d="${windows(left, 360, 114, 1, 5)}" fill="#FFC873" opacity=".8"/><path d="M${left} 116H360V200H${left}z" fill="${ground}"/>${all([...lights, ...sheep])}</svg>`;
 };
 /** 一隻只有影子的小羊，朝右。 */
 const shade = (x: number, y: number, s: number, flip = false): string => `<g transform="translate(${x} ${y})scale(${flip ? -s : s} ${s})"><path d="M-20 0a9 9 0 0 1-3-17a11 11 0 0 1 15-9a12 12 0 0 1 18 0a10 10 0 0 1 9 9a9 9 0 0 1-3 17zM-15-2h5V12h-5zM7-2h5V12h-5zM20-30q12-3 13 7q0 10-9 10t-9-10q0-6 5-7z"/><path d="M21-28q-9-3-11 4q6 3 11 0z"/></g>`;

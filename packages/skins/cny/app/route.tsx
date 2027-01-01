@@ -3,7 +3,8 @@ import { View } from "react-native";
 import { useTheme } from "../../../kit/src/theme/theme.tsx";
 import { RouteView } from "../../../kit/src/skin/classic/route.tsx";
 import type { RouteProps } from "../../../kit/src/skin/types.ts";
-import { LAMB, LION } from "../pieces.ts";
+import { LION } from "../big.ts";
+import { LAMB } from "../pieces.ts";
 import { act, piece } from "./marks.ts";
 
 const SHEEP = piece([LAMB, 0, 0, 1]).at;

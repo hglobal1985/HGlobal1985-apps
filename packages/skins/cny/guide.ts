@@ -7,9 +7,11 @@ import { make } from "../../../apps/app/stage/guide/gardens.ts";
 import type { GuideSkin } from "../../../apps/app/stage/guide/guide.ts";
 import { n1, type Plants } from "../../../apps/app/stage/guide/plants.ts";
 import { luck } from "./luck.ts";
-import { DRUM, ENVELOPE, LAMB } from "./pieces.ts";
+import { DRUM, ENVELOPE } from "./big.ts";
+import { LAMB } from "./pieces.ts";
 import { LAMP } from "./pics.ts";
-import { lambLion, lamp, lion, put, type Spot } from "./scene.ts";
+import { lamp, put, type Spot } from "./put.ts";
+import { lambLion, lion } from "./scene.ts";
 
 /** 花園一層一張圖，漸層每一層都要有；同一隻小羊一層會用好幾次，第一次寫全部、之後用指的會認不到別層，所以直接畫。 */
 const draw = (...list: Spot[]): string => `<defs>${[...new Set(list.map((x) => x[0][4]))].join("")}</defs>${list.map(put).join("")}`;
@@ -69,11 +71,11 @@ const HANG = [[3, 52, 26, 0, 0], [19, 34, 6, 2, 1.3], [72, 34, 10, 3, 2.2], [85,
 export const GUIDE: GuideSkin = {
   garden,
   petal: { path: (i) => (i % 4 === 3 ? "M2-2h7v4h-7z" : "M0 0C2-5 8-5 11 0C8 4 3 4 0 0Z"), n: 22 },
-  life: (_, { u }) => `<div class="og-cl">${HANG.map(([x, w, cord, i, late]) => { const s = n1(w * Math.min(u, 1.5)); return `<i style="left:${x}%;width:${s}px;padding-top:${n1(cord * Math.min(u, 1.5))}px;animation-delay:-${late}s"><b style="display:block;height:${n1(s * 1.5)}px">${LAMP(i)}</b></i>`; }).join("")}</div>`,
+  life: (_, { u }) => `<div class="og-hl">${HANG.map(([x, w, cord, i, late]) => { const s = n1(w * Math.min(u, 1.5)); return `<i style="left:${x}%;width:${s}px;padding-top:${n1(cord * Math.min(u, 1.5))}px;animation-delay:-${late}s"><b style="display:block;height:${n1(s * 1.5)}px">${LAMP(i)}</b></i>`; }).join("")}</div>`,
   css: `
 .og-go{background:#B5231C;box-shadow:0 6px 16px rgba(181,35,28,.4)}.og-go:before{border-color:#E4674A}.og-dk .og-go{background:#CF3D2E;color:#fff;box-shadow:0 5px 20px rgba(233,121,58,.45)}.og-dk .og-go:before{border-color:#FFC94D}
 .og-hd path+path{stroke:#B5231C}.og-help button{background:#B5231C}
-.og-cl{position:absolute;left:0;right:0;top:0;z-index:0}.og-cl i{position:absolute;top:0;transform-origin:50% 0;background:linear-gradient(#E8B54A,#E8B54A) 50% 0/1.500px 40px no-repeat}
-.og-run .og-cl i{animation:og-cs 4.2s ease-in-out infinite}.og-in .og-cl{display:none}
+.og-hl{position:absolute;left:0;right:0;top:0;z-index:0}.og-hl i{position:absolute;top:0;transform-origin:50% 0;background:linear-gradient(#E8B54A,#E8B54A) 50% 0/1.500px 40px no-repeat}
+.og-run .og-hl i{animation:og-cs 4.2s ease-in-out infinite}.og-in .og-hl{display:none}.og-lite .og-hl i{animation:none}
 @keyframes og-cs{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}`,
 };

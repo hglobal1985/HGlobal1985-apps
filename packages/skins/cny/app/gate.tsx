@@ -8,7 +8,9 @@ import { rain } from "../../../kit/src/skin/burst";
 import { GateView } from "../../../kit/src/skin/classic/gate.tsx";
 import type { GateProps } from "../../../kit/src/skin/types.ts";
 import { COIN_BIT, GOLD_BIT, PLUM, RED_BIT, RED_PACKET } from "../bits.ts";
-import { GATE_BACK, GATE_TROUPE, lamp, SKY } from "../scene.ts";
+import { lamp } from "../put.ts";
+import { GATE_BACK, GATE_FEET, GATE_TROUPE, GATE_UP, GATE_WIDE, SKY, WIDE } from "../scene.ts";
+import { Petals } from "./layer.tsx";
 import { act, FILL, paper, piece } from "./marks.ts";
 import { Troupe } from "./troupe.tsx";
 
@@ -34,11 +36,13 @@ export default function Gate(p: GateProps) {
   const flat = height < 520 && width > height;
   const side = flat ? 396 : 0;
   const wide = width >= 600;
-  const low = flat ? 0 : wide ? height * 0.12 : Math.min(262, height * 0.4);
-  const h = Math.min(wide ? 620 : 430, height - low - (flat ? 88 : 150));
+  // 平板、電腦：面板從下面算起最高 384，小羊、獅子、鼓都站在它上緣，上面留 130 給字。
+  const big = Math.min(1.44, Math.max(0.7, (height - 514) / 240));
+  const low = flat ? 0 : wide ? 384 - (430 - GATE_FEET) * big : Math.min(262, height * 0.4);
+  const h = wide && !flat ? 430 * big : Math.min(wide ? 620 : 430, height - low - (flat ? 88 : 150));
   const k = h / 430;
   /** 街要蓋滿整個寬度：很寬的螢幕跟著放大，從下面對齊。 */
-  const full = Math.max(1200 * k, width + side);
+  const full = Math.max(WIDE * k, width + side);
   return (
     <GateView
       {...p}
@@ -47,11 +51,14 @@ export default function Gate(p: GateProps) {
         <View aria-hidden style={[FILL, { overflow: "hidden", pointerEvents: "none" }, { backgroundImage: SKY } as object]}>
           <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: low + 1, backgroundColor: "#3A0B14" }} />
           <View style={{ position: "absolute", left: flat ? -side / 2 : 0, width: "100%", bottom: low, height: h }}>
-            <View style={[{ position: "absolute", left: "50%", bottom: 0, width: full, marginLeft: -full / 2, height: (full / 1200) * 430 }, BACK]} />
-            <Troupe plan={GATE_TROUPE} k={k} />
+            <View style={[{ position: "absolute", left: "50%", bottom: 0, width: full, marginLeft: -full / 2, height: (full / WIDE) * (430 + GATE_UP) }, BACK]} />
+            <Troupe plan={wide && !flat ? GATE_WIDE : GATE_TROUPE} k={k} />
           </View>
           <Lamp i={0} w={wide ? 74 : 46} cord={wide ? 54 : 18} />
           {flat ? null : <Lamp i={1} w={wide ? 74 : 46} cord={wide ? 30 : 34} />}
+          <View style={[FILL, { opacity: 0.6 }]}>
+            <Petals n={wide ? 20 : 12} />
+          </View>
           {p.going ? <Gifts /> : null}
         </View>
       }
