@@ -87,7 +87,7 @@ export { cropImage, pickFiles, pickImages, readPixels, shrinkImage, type CropBox
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveFile, saveMade } from "./save-file";
 export { saveImage, saveImages } from "./save-image";
-export { AutoFold, useAutoFold } from "./auto-fold.tsx";
+export { AutoFold, AutoFoldOff, useAutoFold } from "./auto-fold.tsx";
 export { PhotoShow } from "./photo-show.tsx";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { Stick } from "./stick.tsx";

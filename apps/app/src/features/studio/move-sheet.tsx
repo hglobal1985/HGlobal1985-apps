@@ -194,7 +194,7 @@ export function PickBar({ onDrop }: { onDrop: (ids: readonly string[]) => void }
       options: [
         { key: "short", label: "標成短片", icon: "ph-lightning-fill" },
         { key: "long", label: "標成不是短片", icon: "ph-film-strip-fill" },
-        { key: "files", label: "影片只放在「附件」", sub: "列表和縮圖不顯示", icon: "ph-paperclip-bold" },
+        { key: "files", label: "影片只放在「附件」", sub: "列表和縮圖不顯示", icon: "ph-folder-simple-bold" },
         { key: "list", label: "影片放回列表", icon: "ph-list-bullets-bold" },
         { key: "day", label: "日期清掉（跟課程同一天）", icon: "ph-calendar-dots-fill" },
       ],

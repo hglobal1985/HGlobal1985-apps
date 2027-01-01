@@ -5,7 +5,7 @@ import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { Fold, Press, SheetRow, Text, useAutoFold } from "@kit/ui";
+import { Fold, Press, SheetRow, Text, AutoFoldOff, useAutoFold } from "@kit/ui";
 import { followsSeries, RULE_FIELDS, ruleWhy, type SeriesRules, withRules } from "@shared/inherit.ts";
 import { canPage } from "@shared/pages/index.ts";
 import type { StudioOptions } from "@shared/studio-api.ts";
@@ -85,7 +85,7 @@ export function Group({ title, hint, say, bad, right, children }: { title: strin
     return (
       <View style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
         <Fold title={title} sub={open || bad ? hint : say || hint} right={right} open={open || !!bad} onOpen={setOpen} keep>
-          {children}
+          <AutoFoldOff>{children}</AutoFoldOff>
         </Fold>
       </View>
     );

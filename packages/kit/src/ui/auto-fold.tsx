@@ -35,6 +35,8 @@ export function AutoFold({ gap, children }: { /** 塊和塊中間的距離（裡
     </Ctx.Provider>
   );
 }
+/** 已經在一塊可以收合的裡面：裡面的小塊不再各自收一層，打開就全部看得到。 */
+export const AutoFoldOff = ({ children }: { children: ReactNode }) => <Ctx.Provider value={null}>{children}</Ctx.Provider>;
 /** 這一塊要不要先收起來。titled＝有標題（沒有標題的收起來就不知道是什麼，一直攤開）。 */
 export function useAutoFold(titled: boolean): boolean {
   const auto = useContext(Ctx);

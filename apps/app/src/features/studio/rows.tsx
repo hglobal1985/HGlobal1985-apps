@@ -103,7 +103,7 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
               {l.on && l.on !== day ? <Bit icon="ph-calendar-dots-fill" text={l.on.replaceAll("-", "/")} whole /> : null}
               {(l.short ?? l.sys?.short) ? <Bit icon="ph-lightning-fill" text="短片" /> : null}
               {full ? <Bit icon="ph-film-strip-fill" text="完整版" /> : null}
-              {l.asFile && l.media ? <Bit icon="ph-paperclip-bold" text="只在附件" /> : null}
+              {l.asFile && l.media ? <Bit icon="ph-folder-simple-bold" text="只在附件" /> : null}
             </View>
           </View>
           {picked === null && !drag && !l.fullMark ? <Icon name="ph-caret-right-bold" size={16} color={c.textMuted} /> : null}
@@ -126,7 +126,7 @@ const LessonRow = memo(function LessonRow({ id, no, drag }: { id: string; no: nu
               { label: "往上移", icon: "ph-arrow-up-bold", onPress: () => stepLesson(desk, id, -1) },
               { label: "往下移", icon: "ph-arrow-down-bold", onPress: () => stepLesson(desk, id, 1) },
               { label: "移到別的地方", sub: "別的區塊、別張卡", icon: "ph-arrow-square-out-bold", onPress: () => desk.moving.set([id]) },
-              l.media ? { label: l.asFile ? "放回列表" : "只放在「附件」", sub: l.asFile ? undefined : "列表和縮圖不顯示這支影片", icon: "ph-paperclip-bold", onPress: () => toFiles(desk, [id], !l.asFile) } : null,
+              l.media ? { label: l.asFile ? "放回列表" : "只放在「附件」", sub: l.asFile ? undefined : "列表和縮圖不顯示這支影片", icon: "ph-folder-simple-bold", onPress: () => toFiles(desk, [id], !l.asFile) } : null,
               { label: "複製一份", icon: "ph-copy-bold", onPress: () => duplicate(desk, id) },
               { label: "選取好幾筆", icon: "ph-check-square-bold", onPress: () => desk.picked.set(new Set([id])) },
               { label: "刪除", icon: "ph-trash-bold", danger: true, onPress: () => removeLessons(desk, [id]) },

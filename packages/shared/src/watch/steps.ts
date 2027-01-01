@@ -60,8 +60,8 @@ export const onlyFiles = (l: PageLesson): boolean => !!l.asFile || (!l.media && 
 export const playBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => (b.rows.some(onlyFiles) ? { ...b, rows: b.rows.filter((l) => !onlyFiles(l)) } : b)).filter((b, i) => b.rows.length > 0 || !blocks[i]!.rows.length);
 /** 「附件」裡有沒有這一筆：有檔案的，和放在附件的影片。 */
 export const inFiles = (l: PageLesson): boolean => l.files.length > 0 || !!l.asFile;
-/** 「附件」要列的那幾塊。 */
-export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter(inFiles) })).filter((b) => b.rows.length);
+/** 「附件」要列的那幾塊；時間只算放在附件的影片（不然會寫成整塊的）。 */
+export const fileBlocks = (blocks: readonly Shown[]): Shown[] => blocks.map((b) => ({ ...b, rows: b.rows.filter(inFiles), seconds: b.rows.reduce((n, l) => n + (l.asFile ? l.seconds : 0), 0) })).filter((b) => b.rows.length);
 /** 這一列可以直接播：大頭照中間疊播放鈕。 */
 export const canPlay = (l: PageLesson): boolean => ["play", "sound"].includes(kindOf(l)) && l.gate.open;
 /** 區塊標題下面：「8 堂・約 3 小時」；看完幾堂不寫（杜杜龍 2026-12-30）。 */
