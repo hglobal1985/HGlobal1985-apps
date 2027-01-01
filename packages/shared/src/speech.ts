@@ -208,7 +208,7 @@ export const ytWayName = (way: string): string => (YT_WAYS as Record<string, str
 /** 這款服務從哪裡來、怎麼算錢。後台「YouTube 聲音」照這份顯示，換一款就一起改。 */
 export const YT_SOURCE = {
   name: "YouTube Info & Download API", url: "https://rapidapi.com/valsuttlej53/api/youtube-info-download-api", pay: "https://rapidapi.com/valsuttlej53/api/youtube-info-download-api/pricing", host: "youtube-info-download-api.p.rapidapi.com",
-  price: "免費方案每天 500 點，用完就停，隔天再繼續。MP3 一支 4 點、M4A 一支 3 點，一天大約 125 支；超過三小時的影片至少三倍。",
+  price: "免費方案每天 500 點，用完就停，隔天再繼續。M4A 一支 3 點，一天大約 166 支；MP3 一支 4 點，大約 125 支。超過三小時的影片至少三倍。",
   extra: "每個月的傳輸量 10 GB 以內免費，超過的每 1 MB 收 0.001 美元。聲音檔是直接從對方的主機下載，照理不算在裡面；請偶爾到 RapidAPI 看一下用量。",
 } as const;
 export type YtWayState = {

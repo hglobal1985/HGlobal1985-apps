@@ -354,7 +354,8 @@ test("自動拿的參數照後台的設定送；M4A 存成 M4A；亂填的用預
 
 test("存成 M4A 48：轉檔主機關著就不去拿、寫原因；開著先拿 M4A 再壓小，只留壓好的；壓不成不用再扣一次點數", async () => {
   const w = await soundWorld(["l-n1"], { rules: { format: "small" }, load: () => new Response(new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 77, 52, 65, 32]), { headers: { "content-type": "audio/mp4" } }) });
-  let [down, sent]: [boolean, string[]] = [true, []];
+  let down = true;
+  const sent: string[] = [];
   w.env.CONVERT = { fetch: async (url: string) => (sent.push(url), down ? new Response("x", { status: 503 }) : new Response(new Uint8Array(3000), { headers: { "content-type": "audio/mp4" } })) } as never;
   await w.sound();
   assert.deepEqual([w.asked.length, sent.length], [0, 0]);
