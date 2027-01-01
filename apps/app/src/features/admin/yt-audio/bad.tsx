@@ -13,7 +13,7 @@ const FIRST = 8;
 async function retry(video?: string): Promise<void> {
   try {
     const { n } = await api<{ n: number }>("POST", `${PATH}/again`, video ? { video } : {});
-    flashText(n ? `${n > 1 ? `${n} 支` : ""}排到最前面了，會照今天剩下的次數再拿一次` : "正在拿了，等一下再看");
+    flashText(n ? `${n > 1 ? `${n} 支` : ""}排到最前面了，會照今天剩下的點數再拿一次` : "正在拿了，等一下再看");
   } catch (e) {
     flashFail(e);
   }
@@ -27,7 +27,7 @@ export function Bad({ list }: { list: YtBad[] }) {
   const [busy, setBusy] = useState(false);
   const shown = all ? list : list.slice(0, FIRST);
   return (
-    <FormBlock title={`拿不到的 ${list.length} 支`} hint="試了幾次都沒拿到，不會再自己去試，免得白白用掉次數。點一支可以再試，或從手機傳聲音。">
+    <FormBlock title={`拿不到的 ${list.length} 支`} hint="試了幾次都沒拿到，不會再自己去試，免得白白用掉點數。點一支可以再試，或從手機傳聲音。">
       <View>
         {shown.map((x, i) => (
           <Press key={x.video} squeeze="row" onPress={() => setOne(x)} label={`${x.title}，${x.note}`} style={{ paddingVertical: sp(10), gap: 2, borderBottomWidth: i < shown.length - 1 ? 1 : 0, borderColor: c.border }}>

@@ -1,32 +1,31 @@
-/** 「YouTube 聲音」和「逐字稿」兩頁的說法：還要多久、為什麼停、次數用完不可以看起來像壞掉。 */
+/** 「YouTube 聲音」和「逐字稿」兩頁的說法：還要多久、為什麼停、點數用完不可以看起來像壞掉。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type YtPull, type YtWayState } from "../../../packages/shared/src/speech.ts";
 import { keptText, missText, nowText, paceText, spanText, waySay } from "../src/features/admin/yt-audio/say.ts";
 
 const pull = (o: Partial<YtPull> = {}): YtPull => ({ have: 199, all: 1041, now: null, left: 4, perDay: 5, days: 169, held: "", later: 0, bad: 0, ...o });
-const way = (o: Partial<YtWayState> = {}): YtWayState => ({ way: "vda", today: 3, dayCap: 10, month: 40, monthCap: 150, restUntil: "", why: "", missing: "", ...o });
+const way = (o: Partial<YtWayState> = {}): YtWayState => ({ way: "rapid", today: 12, dayCap: 480, month: 160, restUntil: "", why: "", missing: "", ...o });
 
 test("還要多久：說得出幾天、幾個星期、幾個月", () => {
   assert.deepEqual([1, 9, 20, 59, 75, 169, 365, 560].map(spanText), ["1 天", "9 天", "3 個星期", "8 個星期", "2 個月半", "5 個月半", "1 年", "1 年半"].map((x) => x.replace(/(\d+) 個月半/, "$1 個半月")));
 });
 test("進度：正在拿哪一支、停下來的原因、全部拿完了", () => {
-  assert.equal(paceText(pull()), "今天還能拿 4 次；照現在的次數一天大約 5 支，全部拿完大約還要 5 個半月");
+  assert.equal(paceText(pull()), "今天還能拿 4 支；照現在的點數一天大約 5 支，全部拿完大約還要 5 個半月");
   assert.equal(paceText(pull({ left: null, days: 0 })), "");
   assert.equal(paceText(pull({ have: 1000, bad: 41 })), "", "剩下的都拿不到，就不說還要多久");
   assert.equal(nowText(pull({ now: { title: "示範課", stage: "下載聲音檔" }, held: "關著" })), "正在拿「示範課」：下載聲音檔");
-  assert.equal(nowText(pull({ held: "今天的次數用完了" })), "今天的次數用完了");
+  assert.equal(nowText(pull({ held: "今天的點數用完了" })), "今天的點數用完了");
   assert.match(nowText(pull()), /自動接著拿/);
   assert.match(nowText(pull({ have: 1041 })), /都有聲音了/);
   assert.equal(missText(pull({ later: 2, bad: 3 })), "2 支剛剛沒拿到，時間到會自己再試；3 支試了幾次都拿不到，要你看一下");
 });
-test("一款服務：次數用完是正常的，只有儲值、金鑰的事才要人處理", () => {
-  assert.deepEqual(waySay(way()), { tone: "success", label: "可以用", note: "今天用了 3 次，上限 10；這個月用了 40 次，上限 150" });
-  const full = waySay(way({ today: 12, restUntil: "2026-12-27T16:00:00.000Z", why: "今天的次數用完了" }));
+test("一款服務：點數用完是正常的，只有訂閱、金鑰的事才要人處理", () => {
+  assert.deepEqual(waySay(way()), { tone: "success", label: "可以用", note: "今天用了 12 點，上限 480；這個月用了 160 點" });
+  const full = waySay(way({ today: 480, restUntil: "2026-12-27T16:00:00.000Z", why: "今天的點數用完了" }));
   assert.deepEqual([full.tone, full.label], ["muted", "今天用完了"]);
-  assert.match(full.note, /今天的 10 次用完了；.*12 月 28 日 00:00 自動恢復/);
-  assert.equal(waySay(way({ month: 312, monthCap: 300, restUntil: "2026-12-31T16:00:00.000Z", why: "這個月的次數用完了" })).label, "這個月用完了");
-  assert.equal(waySay(way({ restUntil: "2026-12-31T16:00:00.000Z", why: "餘額用完了，要儲值" })).label, "要儲值");
+  assert.match(full.note, /今天的 480 點用完了；.*12 月 28 日 00:00 自動恢復/);
+  assert.equal(waySay(way({ restUntil: "2026-12-31T16:00:00.000Z", why: "還沒訂閱" })).label, "要訂閱");
   assert.equal(waySay(way({ restUntil: "2026-12-27T16:00:00.000Z", why: "金鑰無效" })).tone, "danger");
   assert.equal(waySay(way({ restUntil: "2026-12-27T16:00:00.000Z", why: "對方的服務連續三次有問題" })).tone, "warning");
   assert.equal(waySay(way({ missing: "還沒設定金鑰" })).tone, "danger");

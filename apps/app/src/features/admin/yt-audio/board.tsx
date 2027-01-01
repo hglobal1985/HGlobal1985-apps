@@ -80,7 +80,7 @@ function Test() {
     setBusy(false);
   };
   return (
-    <FormBlock title="測一支看看" hint="真的去拿一次，會扣一次錢（不到 1 元）。儲值以後按一次，成功就馬上恢復。">
+    <FormBlock title="測一支看看" hint="真的去拿一次，會扣一次點數。訂好方案按一次，成功就馬上恢復。">
       <View style={{ gap: 10 }}>
         <Field kind="url" value={url} onChange={setUrl} placeholder="貼 YouTube 影片網址" />
         <Button fullWidth variant="secondary" loading={busy} disabled={!url.trim()} label="開始測試" onPress={() => void go()} />
