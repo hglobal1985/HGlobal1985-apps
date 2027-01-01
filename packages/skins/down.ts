@@ -2,9 +2,10 @@
 import { autoDown } from "./auto/down.ts";
 import { COLORS, type OtherSkin } from "./colors.ts";
 import { stripOf } from "./strip.ts";
+import { down as nye } from "./nye/down.ts";
 import { down as xmas } from "./xmas/down.ts";
 
-const OWN: Partial<Record<OtherSkin, (s: string) => string>> = { xmas };
+const OWN: Partial<Record<OtherSkin, (s: string) => string>> = { xmas, nye };
 export const DOWN_CSS = (Object.keys(COLORS) as OtherSkin[]).map((id) => {
   const s = `[data-skin="${id}"]`;
   return (OWN[id]?.(s) ?? autoDown(s, COLORS[id])) + `${s}{--strip:${stripOf(id).light}}@media(prefers-color-scheme:dark){${s}{--strip:${stripOf(id).dark}}}`;

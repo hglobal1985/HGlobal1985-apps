@@ -121,7 +121,7 @@ test("停機頁和沒網路頁：說人話、有按鈕、會自己再試", () =>
   assert.ok(upgradingPage().includes(UPGRADING_TITLE) && upgradingPage().includes(UPGRADING_HINT));
   assert.ok(offlinePage().includes(OFFLINE_MSG));
   for (const h of [upgradingPage(), offlinePage()]) {
-    assert.ok(h.includes("再試一次") && h.includes("noindex") && !/503|error|Error/.test(h.replace(/<script>[\s\S]*<\/script>/, "")));
+    assert.ok(h.includes("再試一次") && h.includes("noindex") && !/503|error|Error/.test(h.replace(/<(script|style)>[\s\S]*<\/\1>/g, "")));
     assert.ok(!/(src|href)="/.test(h), "整頁都在網頁裡，不靠任何檔案");
   }
 });

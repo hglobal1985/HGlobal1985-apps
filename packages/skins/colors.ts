@@ -5,10 +5,11 @@
 import { type Colors, dark, light } from "../kit/src/theme/tokens.ts";
 import type { SkinId } from "../shared/src/festival.ts";
 import type { SkinColors } from "./palette.ts";
+import { NYE_COLORS } from "./nye/colors.ts";
 import { XMAS_COLORS } from "./xmas/colors.ts";
 
 export type { PlainLook, SkinColors, SkinSeed } from "./palette.ts";
 export type OtherSkin = Exclude<SkinId, "classic">;
-export const COLORS: Record<OtherSkin, SkinColors> = { xmas: XMAS_COLORS };
+export const COLORS: Record<OtherSkin, SkinColors> = { xmas: XMAS_COLORS, nye: NYE_COLORS };
 /** 這一款的整套顏色（經典校園是 tokens.ts 寫好的那一份）。 */
 export const colorsOf = (id: SkinId): { light: Colors; dark: Colors } => (id === "classic" ? { light, dark } : COLORS[id]);
