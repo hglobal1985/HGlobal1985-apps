@@ -11,6 +11,14 @@ const SKINS: Record<string, () => Promise<Make>> = {
   nye: one(() => import("../../../skins/nye/app")),
   cny: one(() => import("../../../skins/cny/app")),
   sakura: one(() => import("../../../skins/sakura/app")),
+  carnation: one(() => import("../../../skins/carnation/app")),
+  kids: one(() => import("../../../skins/kids/app")),
+  dragonboat: one(() => import("../../../skins/dragonboat/app")),
+  ocean: one(() => import("../../../skins/ocean/app")),
+  camping: one(() => import("../../../skins/camping/app")),
+  moon: one(() => import("../../../skins/moon/app")),
+  national: one(() => import("../../../skins/national/app")),
+  maple: one(() => import("../../../skins/maple/app")),
 };
 export const skinLoader = (id: string): (() => Promise<Skin>) | undefined => {
   // 染色測試（apps/app/tests/live/dye.mjs）自己帶一組怪顏色進來時，不管排哪一款都用它套色；平常沒有 hgDye 這個東西。

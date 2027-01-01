@@ -1,4 +1,14 @@
 import type { SkinCard } from "../cards.ts";
 
-/** 還沒有自己的歌：杜杜龍挑好之前先放經典校園的（等他決定的事：docs/pending-decisions.md）。 */
-export const CNY = { id: "cny", name: "賀新年", kind: "holiday", songs: {} } as const satisfies SkinCard;
+/** 三首賀新年的老歌，AI 重新演奏（做法在 docs/rules/skins.md）；檔案放在檔案桶，不進程式庫。 */
+export const CNY = {
+  id: "cny",
+  name: "賀新年",
+  kind: "holiday",
+  songs: {},
+  tracks: [
+    { title: "賀新年", key: "clip/music/cny-1-newyear.mp3" },
+    { title: "望春風", key: "clip/music/cny-2-breeze.mp3" },
+    { title: "恭喜恭喜", key: "clip/music/cny-3-gongxi.mp3" },
+  ],
+} as const satisfies SkinCard;

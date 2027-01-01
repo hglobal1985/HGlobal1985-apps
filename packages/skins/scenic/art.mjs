@@ -87,7 +87,7 @@ export async function make(x, s) {
   function menu(src) {
     const [c, ink, top, low] = s.menu;
     const dx = [417, 1250, 2083];
-    const scene = wide(x, s, [179 - 420, 30, 840, 164], { main: true, acts: true }, "opacity:.26;top:auto;bottom:0;height:488px;-webkit-mask-image:linear-gradient(#0000,#000 60%)");
+    const scene = wide(x, s, [179 - 420, 30, 840, 164], { main: true, acts: true }, `opacity:${s.menuSee ?? .26};top:auto;bottom:0;height:488px;-webkit-mask-image:linear-gradient(#0000,#000 60%)`);
     return body(2500, 843, `background:linear-gradient(${top},${low} 74%)`, `${scene}<canvas width="2500" height="843" style="position:absolute;left:0;top:0"></canvas>
 <div style="position:absolute;left:0;top:0;width:${2500 / 3}px;height:${x.hang.h}px;transform:scale(3);transform-origin:0 0;background:url('${x.hang.src}') 0 0/${x.hang.w}px ${x.hang.h}px repeat-x"></div>
 ${dx.map((p, i) => at(bit(i), `left:${p - 206}px;top:132px;width:92px;height:92px`) + at(bit(i + 1), `left:${p + 122}px;top:372px;width:66px;height:66px`)).join("")}

@@ -7,6 +7,14 @@ import { CNY } from "./cny/card.ts";
 import { NYE } from "./nye/card.ts";
 import { XMAS } from "./xmas/card.ts";
 import { SAKURA } from "./sakura/card.ts";
+import { CARNATION } from "./carnation/card.ts";
+import { KIDS } from "./kids/card.ts";
+import { DRAGONBOAT } from "./dragonboat/card.ts";
+import { OCEAN } from "./ocean/card.ts";
+import { CAMPING } from "./camping/card.ts";
+import { MOON } from "./moon/card.ts";
+import { NATIONAL } from "./national/card.ts";
+import { MAPLE } from "./maple/card.ts";
 
 export type SkinCard = {
   id: string;
@@ -18,4 +26,4 @@ export type SkinCard = {
   /** 放在檔案桶的錄音（只用沒有版權的）：歌名、檔案的鑰匙（clip/music/…），照這個順序。 */
   tracks?: readonly { title: string; key: string }[];
 };
-export const CARDS = [CLASSIC, XMAS, NYE, CNY, SAKURA] as const satisfies readonly SkinCard[];
+export const CARDS = [CLASSIC, XMAS, NYE, CNY, SAKURA, KIDS, CARNATION, DRAGONBOAT, OCEAN, CAMPING, MOON, NATIONAL, MAPLE] as const satisfies readonly SkinCard[];
