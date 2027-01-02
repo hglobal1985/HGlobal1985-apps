@@ -19,6 +19,9 @@ import time
 
 from .common import WORK, log, read, write
 
+# 暫存磁碟剛掛上來是空的，這些資料夾要先建好，不然有的套件會改寫到記憶體裡，或直接停掉
+TEMP = ["HOME", "TMPDIR", "HF_HOME", "XDG_CACHE_HOME", "VLLM_CACHE_ROOT", "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
+
 ASR = ["qwen3-asr", "qwen3-asr-zh-tw", "tea-asr", "breeze-asr-25", "breeze-asr-26"]
 LIMIT = int(os.environ.get("ASR_SECONDS", "1500"))     # 自己最多跑幾秒，要比雲端的上限短，才來得及存
 BEGAN = time.monotonic()
@@ -70,7 +73,8 @@ def main(path: str) -> None:
     at = pathlib.Path(path)
     home, out = at.parent.parent, at.parent.parent / "out" / at.stem
     job = check(json.loads(at.read_text(encoding="utf-8")), home)
-    WORK.mkdir(parents=True, exist_ok=True)
+    for at in [WORK, *(pathlib.Path(os.environ[name]) for name in TEMP if os.environ.get(name))]:
+        at.mkdir(parents=True, exist_ok=True)
     write(WORK / "job.json", job)
     report = {"card": card(), "steps": {}}
 

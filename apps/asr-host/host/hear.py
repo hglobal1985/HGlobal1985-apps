@@ -31,6 +31,7 @@ class Ears:
             # 模型在雲端空間上，先從頭到尾讀一遍比跳著讀快很多。
             # 不用 eager：它會在記憶體裡同時放兩份，16 GiB 的主機放不下
             safetensors_load_strategy="prefetch",
+            release_weight_page_cache=True,      # 搬進顯示卡以後，把讀檔佔用的記憶體還回去
         )
         self.tokens = self.llm.get_tokenizer()
 
