@@ -50,6 +50,15 @@ def build():
     print("裝好了")
 
 
+def steps(text):
+    """「x10 drag 1 2 3 4 900; wait 2」＝分號隔開的這幾個動作做十次。"""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"x(\d+) (.*)", line)
+        out += [s.strip() for s in m[2].split(";")] * int(m[1]) if m else [line]
+    return "\n".join(out)
+
+
 def run(name):
     src = next(p for p in (WORK / "dd/Build/Products").glob("HgTest_*.xctestrun"))
     d = plistlib.loads(src.read_bytes())
@@ -59,7 +68,7 @@ def run(name):
         t.pop(k, None)
     t.update(UseDestinationArtifacts=True, TestBundleDestinationRelativePath="__TESTHOST__/PlugIns/HgTest.xctest",
              UITargetAppBundleIdentifier="com.apple.mobilesafari")
-    t["TestingEnvironmentVariables"]["STEPS"] = sys.stdin.read()
+    t["TestingEnvironmentVariables"]["STEPS"] = steps(sys.stdin.read())
     mine = WORK / "dd/Build/Products/mine.xctestrun"
     mine.write_bytes(plistlib.dumps(d))
     out, res = WORK / name, WORK / f"{name}.xcresult"
@@ -69,7 +78,7 @@ def run(name):
         "-resultBundlePath", str(res)], f"{name}.log")
     for x in (WORK / f"{name}.log").read_text(errors="ignore").splitlines():
         if re.search("【測】|【樹】|【頁】|rror:|FAILED", x):
-            print(x[:400])
+            print(x[:4000])
     subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(res), "--output-path", str(out)],
                    capture_output=True)
     for t in json.loads((out / "manifest.json").read_text()):

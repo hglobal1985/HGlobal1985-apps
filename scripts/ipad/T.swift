@@ -29,7 +29,7 @@ final class T: XCTestCase {
   func tree(_ el: XCUIElementSnapshot, _ deep: Int, _ max: Int) {
     let f = el.frame
     if !el.label.isEmpty || el.value != nil {
-      print("【樹】\(String(repeating: " ", count: min(deep, 12)))\(el.elementType.rawValue) 「\(el.label.prefix(60))」 值=\(el.value.map { "\($0)".prefix(40) } ?? "") (\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height)))")
+      print("【樹】\(String(repeating: " ", count: min(deep, 12)))\(el.elementType.rawValue) 「\(el.label.prefix(el.label.hasPrefix("量") ? 4000 : 60))」 值=\(el.value.map { "\($0)".prefix(40) } ?? "") (\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height)))")
     }
     if deep < max { for c in el.children { tree(c, deep + 1, max) } }
   }
