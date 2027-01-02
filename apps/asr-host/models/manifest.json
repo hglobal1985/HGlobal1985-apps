@@ -331,54 +331,44 @@
  },
  {
   "name": "forced-aligner",
-  "repo": "Qwen/Qwen3-ForcedAligner-0.6B",
-  "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+  "repo": "Qwen/Qwen3-ForcedAligner-0.6B-hf",
+  "revision": "c07281df297b9905d24a508279258cccf987a064",
   "license": "apache-2.0",
   "files": [
    {
     "path": "README.md",
-    "size": 57456,
-    "git": "3a67d43f21febda213ff36efdb60ef10019af7f3"
+    "size": 9419,
+    "git": "21455f653fd7f7963ee042f2dcb2709530bc6d71"
    },
    {
-    "path": "chat_template.json",
-    "size": 1161,
-    "git": "c44736493efd71ec96218cc626904698cdb13235"
+    "path": "chat_template.jinja",
+    "size": 551,
+    "git": "1d6020e0ee6f66499d674a3fc2bbae5a99482c0e"
    },
    {
     "path": "config.json",
-    "size": 5982,
-    "git": "7b9883fe52d0ba896773687a7fdad38eacab062d"
-   },
-   {
-    "path": "generation_config.json",
-    "size": 115,
-    "git": "b0a540032cf7b6b5ba1438d04ab69b7e787d9b8e"
-   },
-   {
-    "path": "merges.txt",
-    "size": 1671853,
-    "git": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+    "size": 248029,
+    "git": "74b91ca23584bdebd82ffaaeb21f72444baa2dd8"
    },
    {
     "path": "model.safetensors",
-    "size": 1835544544,
-    "sha256": "47831d0e82f96b20e9034dba01a075ee06436654719f6a68289e49f1b65ce0e7"
+    "size": 1835545960,
+    "sha256": "00568245ceca5af1991d28562a75fe1ddc9bfeb041c27fda66947ea05c47fb86"
    },
    {
-    "path": "preprocessor_config.json",
-    "size": 330,
-    "git": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"
+    "path": "processor_config.json",
+    "size": 487,
+    "git": "a07dff48032bed341260501d6688036c6fd7f3ef"
+   },
+   {
+    "path": "tokenizer.json",
+    "size": 11429842,
+    "sha256": "cadfb9cbd9ff8f4e309075ec6a71b063295ff796afb4b5dbc0fd2873fbb301f2"
    },
    {
     "path": "tokenizer_config.json",
-    "size": 12666,
-    "git": "3df92df83b22342e36a7b11cf9a70de2a2996bec"
-   },
-   {
-    "path": "vocab.json",
-    "size": 2776833,
-    "git": "4783fe10ac3adce15ac8f358ef5462739852c569"
+    "size": 998,
+    "git": "aa62b6c06ab8a704dc0895420fb1d2515954a49c"
    }
   ]
  },

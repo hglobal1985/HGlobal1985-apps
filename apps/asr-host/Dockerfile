@@ -1,0 +1,26 @@
+# 逐字稿主機。官方 vLLM 0.36.0（CUDA 13.2、Python 3.14），從 Google 的鏡像站拿，用檢查碼鎖住內容。
+# Cloud Run 的顯示卡驅動是 580，CUDA 13 整個系列都能跑。
+FROM mirror.gcr.io/vllm/vllm-openai@sha256:c2e25b009b8319d13555ef770547208444d6d5d8ab6eed6ef407871863a32ec1
+
+COPY host/requirements.txt /app/host/requirements.txt
+RUN uv pip install --system --no-cache --no-deps --require-hashes -r /app/host/requirements.txt
+
+COPY models/manifest.json /app/models/manifest.json
+COPY host /app/host
+WORKDIR /app
+
+# 執行時一律不連外抓東西；暫存全部放在暫存磁碟，不寫進唯讀的模型空間。
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1 \
+    VLLM_WORKER_MULTIPROC_METHOD=spawn \
+    ASR_MODELS=/mnt/models ASR_WORK=/scratch/asr \
+    HF_HOME=/scratch/hf XDG_CACHE_HOME=/scratch/cache VLLM_CACHE_ROOT=/scratch/vllm TORCHINDUCTOR_CACHE_DIR=/scratch/torch
+
+# 沒過就不會打包成功：要用的東西都載得進來、聲音格式解得開、切段和整理文字的考試都過。
+RUN python3 -c "import onnxruntime, silero_vad, torchaudio.compliance.kaldi, transformers.models.nemotron3_diarization, transformers.models.qwen3_asr; from silero_vad import load_silero_vad; load_silero_vad(sequence=True)" \
+ && ffmpeg -nostdin -v error -f lavfi -i sine=d=2 -ac 1 -ar 24000 -c:a libopus -f mp4 /tmp/a.m4a \
+ && test "$(ffmpeg -nostdin -v error -i /tmp/a.m4a -ac 1 -ar 16000 -f f32le - | wc -c)" -gt 100000 \
+ && rm /tmp/a.m4a \
+ && python3 -m unittest host.test_host
+
+ENTRYPOINT ["python3", "-m", "host.run"]
