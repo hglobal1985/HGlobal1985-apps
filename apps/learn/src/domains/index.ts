@@ -33,6 +33,7 @@ import { previews } from "./previews/index.ts";
 import { speech } from "./speech/index.ts";
 import { stats } from "./stats/index.ts";
 import { studio } from "./studio/index.ts";
+import { trims } from "./trims/index.ts";
 import { words } from "./words/index.ts";
 
 // 一個名字一行：大家同時加新的也不會撞在一起。
@@ -54,6 +55,7 @@ export const domains: readonly Domain[] = [
   ai,
   ask,
   speech,
+  trims,
   files,
   previews,
   people,

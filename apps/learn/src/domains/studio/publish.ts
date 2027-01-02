@@ -8,6 +8,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
+import { logError } from "../../kernel/log.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump, type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 import { readLater } from "../albums/texts.ts";
@@ -23,6 +24,7 @@ import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle, unsort
 import { type SaveOut, saveStmts } from "./save.ts";
 import { dropMade, makeSeries } from "./new-series.ts";
 import { movable, moveSoon } from "./originals.ts";
+import { moveWatch } from "./rewatch.ts";
 import { matchPeople, rememberTitles } from "./speakers.ts";
 import { tellLater } from "./tell.ts";
 import { trash } from "./trash.ts";
@@ -139,6 +141,8 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
     // 指定了某一秒當封面、那一格已經抓好的：現在就換上去，發布完馬上看得到。
     const takes = todo.flatMap((r) => r.out.takes);
     if (takes.length && (await applyFrames(c, takes, 20))) await commit(c, [bump(c.db, "catalog")]);
+    // 改了起訖：大家看到哪裡跟著搬。卡已經存好了，這裡壞掉也不可以回「沒有發布」。
+    await moveWatch(c, d.cat, await c.catalog(), todo.flatMap((r) => (r.cur ? [r.id] : []))).catch((e: unknown) => logError(c, "看到哪裡沒有搬好", e));
     for (const r of todo) {
       if (r.out.gone.length) c.after(() => dropFiles(c, r.out.gone, "replaced", c.me.id), "收舊檔案");
       // 剛改好的先抓幾張，其他的每 10 分鐘那一輪會補。

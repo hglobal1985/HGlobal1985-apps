@@ -58,9 +58,11 @@ export async function linesOf(b: Base, src: string, o: { start?: number | null; 
 export const lessonLines = (b: Base, l: Lesson): Promise<SpeechLine[]> => linesOf(b, srcOf(l), { start: l.start, end: l.end });
 
 /** 一次讀很多筆（問 AI 用）：順序和給的一樣，每一筆只有它播的那一段。 */
-export async function linesOfMany(b: Base, lessons: readonly Lesson[]): Promise<SpeechLine[][]> {
-  const want = lessons.map((l) => [srcOf(l), Math.floor((l.start ?? 0) / PART), l.end === null ? PARTS_MAX : Math.max(0, Math.ceil(l.end / PART) - 1)]);
-  const [list, fix] = await Promise.all([
+export const linesOfMany = (b: Base, lessons: readonly Lesson[]): Promise<SpeechLine[][]> => linesAt(b, lessons.map((l) => ({ src: srcOf(l), start: l.start, end: l.end })));
+/** 好幾支影片各讀一小段，一趟讀完。 */
+export async function linesAt(b: Base, list: readonly { src: string; start: number | null; end: number | null }[]): Promise<SpeechLine[][]> {
+  const want = list.map((l) => [l.src, Math.floor((l.start ?? 0) / PART), l.end === null ? PARTS_MAX : Math.max(0, Math.ceil(l.end / PART) - 1)]);
+  const [got, fix] = await Promise.all([
     rows<{ i: number; part: number; j: string }>(
       b.db,
       `SELECT w.key AS i, p.part, CASE WHEN t.raw_view = 1 THEN COALESCE(p.raw_json, p.lines_json) ELSE p.lines_json END AS j
@@ -70,9 +72,9 @@ export async function linesOfMany(b: Base, lessons: readonly Lesson[]): Promise<
     ),
     fixerFor(b),
   ]);
-  const out: SpeechLine[][] = lessons.map(() => []);
-  for (const r of list) {
-    const l = lessons[r.i]!;
+  const out: SpeechLine[][] = list.map(() => []);
+  for (const r of got) {
+    const l = list[r.i]!;
     out[r.i]!.push(...place(r.part, parse<Cut[]>(r.j, []), fix).filter((x) => x[1] > (l.start ?? 0) && (l.end === null || x[0] < l.end)));
   }
   return out;

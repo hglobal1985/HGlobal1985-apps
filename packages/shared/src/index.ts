@@ -76,6 +76,7 @@ export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topic-say.ts";
 export * from "./topics.ts";
+export * from "./trims.ts";
 export * from "./walk/album.ts";
 export * from "./where.ts";
 export * from "./words.ts";
