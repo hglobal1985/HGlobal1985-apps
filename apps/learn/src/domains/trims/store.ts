@@ -83,7 +83,7 @@ async function toRows(c: Ctx, list: readonly { r: Row; l: Lesson }[]): Promise<T
       said: saidAt(side, said[i * 2 + (side === "start" ? 0 : 1)]!, spots[i]![side], SAID.off, SAID.on),
     });
     return {
-      id: r.lesson_id, title: `${l.course.title}：${l.title}`, path: `${l.course.path}${no ? `?${no}` : ""}`, media: { ...l.media!, title: l.title, dead: l.media!.dead ? "打不開了" : null },
+      id: r.lesson_id, title: l.title === l.course.title ? l.title : `${l.course.title}：${l.title}`, path: `${l.course.path}${no ? `?${no}` : ""}`, media: { ...l.media!, title: l.title, dead: l.media!.dead ? "打不開了" : null },
       ...x, state: r.state, start: part("start"), end: part("end"), by: r.script, sound: r.sound === 1, at: r.at,
     };
   });
