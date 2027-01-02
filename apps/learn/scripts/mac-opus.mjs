@@ -93,8 +93,10 @@ let [done, row] = [0, 0];
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
     for (let x = list.shift(); x && row < BAD_ROW; x = list.shift()) {
-      if (await one(x)) (done++, (row = 0));
-      else row++;
+      if (await one(x)) {
+        done++;
+        row = 0;
+      } else row++;
     }
   }),
 );

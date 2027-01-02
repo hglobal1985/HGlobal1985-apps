@@ -7,7 +7,7 @@ import type { Heard } from "@shared/watch/listen.ts";
 import { api, mine, RequestError } from "@kit/data";
 import { OF, SOUNDS } from "@kit/data/shelf-rules.ts";
 import { createStore, kv } from "@kit/store";
-import { OPUS } from "../player/opus.ts";
+import { OPUS } from "../player/opus-can";
 
 export const CAN_SAVE = typeof caches !== "undefined";
 /** 教材編號 → 存到幾成；100＝存好了。 */
