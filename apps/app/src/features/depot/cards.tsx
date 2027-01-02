@@ -7,7 +7,7 @@ import { fromPic, Icon, IconButton, Img, Press, Text } from "@kit/ui";
 import type { DepotFile } from "@shared/depot.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
-import { factsOf } from "../admin/files/part.ts";
+import { factsOf as plain } from "../admin/files/part.ts";
 import { FilePic } from "../admin/files/pics.tsx";
 import { fileIcon } from "../studio/pics.ts";
 import { openFile } from "./acts.ts";
@@ -28,6 +28,8 @@ function tap({ f, picked, onPick, hold }: Props) {
   const href = goOf(f);
   return { label: `${fileKind(f.kind).label}：${f.name}${f.lock ? `（${whyShut(f.lock)}）` : ""}`, ...(href ? { href } : { onPress: () => openFile(f) }), onLongPress: hold ? () => onPick(f) : undefined, delayLongPress: 350 };
 }
+/** 「2.3 MB」不要從中間換行。 */
+const factsOf = (f: DepotFile): string => plain(f).replace(/(\d) (?=[KMG]?B)/g, "$1\u00A0");
 const DARK = "rgba(0,0,0,.62)";
 
 export const FileCard = memo(function FileCard(p: Props) {

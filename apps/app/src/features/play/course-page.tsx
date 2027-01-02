@@ -155,8 +155,8 @@ function Course({ page, search }: { page: Page; search: string }) {
     </>
   );
   /** 分兩邊時右邊教材清單多寬。 */
-  // 字放大時跟著寬一點（最多 45%），每一堂的名字和時間才不會一行只有三、四個字。
-  const side = Math.round(Math.max(l.width >= 1240 ? 440 : 380, Math.min(fs(235), l.width * 0.45)));
+  // 字放大時跟著寬一點（最多四成），每一堂的名字和時間才不會一行只有三、四個字。
+  const side = Math.round(Math.max(l.width >= 1240 ? 440 : 380, Math.min(fs(235), l.width * 0.41)));
   const sheets = (
     <>
       {sheet ? <Sheets page={page} sheet={sheet} doc={doc} onClose={() => setSheet(null)} /> : null}

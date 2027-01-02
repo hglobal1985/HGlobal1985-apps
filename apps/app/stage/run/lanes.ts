@@ -4,6 +4,7 @@
  *
  * - 剛左右滑過來、還沒上下滑以前：「再下一頁」借給下一個分類的第一支，「上一頁」借給剛離開的那一支（滑回去馬上接著播）。
  * - 連續左右滑兩次＝他在一類一類逛：先準備再下一類的，這一類的下一支排第二（平常反過來）。
+ * - 手指在拉、放開正在走到定位的時候，什麼都不重新排：上面那一排已經亮新的那一類了，這時候重排會把剛準備好的那一支收掉。
  * - 手指正往旁邊拉：「再下一頁」先借給正要去的那一類，不等放開。
  * - 一上下滑就全部還回去，和以前一模一樣。
  * - 以前看過的那一類也借：載好以後先跳到他看到的那一秒等著（預先載的一律從頭載）。手指已經在拉了才要載的不借，直接從那一秒載比較快。
@@ -29,6 +30,7 @@ const FORE = 2;
 const BACK = -1;
 /** 差這麼多秒以內就當作同一個地方，不用再跳。 */
 const NEAR_SEC = 1.5;
+const PLACE_MS = 60;
 
 export function lanes(
   make: (slot: (i: number) => number, reelAt: (i: number) => Reel | null) => Pool,
@@ -46,9 +48,9 @@ export function lanes(
   /** 現在這一頁沒有影片（還沒抓到）。 */
   let empty = false;
   const broken = new Set<string>();
-  const held = (r: Reel) => {
+  const held = (r: Reel, ready = false) => {
     let yes = false;
-    pl.each((p) => (yes ||= p.reel?.id === r.id));
+    pl.each((p) => (yes ||= p.reel?.id === r.id && (!ready || p.ready())));
     return yes;
   };
   const can = (n: Next): Reel | null => (n && !broken.has(n.reel.id) ? n.reel : null);
@@ -56,7 +58,7 @@ export function lanes(
   let placed = "";
   /** 看過的那一類：載好以後跳到他看到的那一秒，動一下確定那裡也載到了。 */
   const place = () => {
-    const n = here?.i === o.at() ? o.beside(here.way) : null;
+    const n = here?.i === o.at() && !goal ? o.beside(here.way) : null;
     if (!n?.seen || n.sec < NEAR_SEC || placed === n.reel.id) return;
     pl.each((p) => {
       if (p.reel?.id !== n.reel.id || p === pl.now() || !p.ready()) return;
@@ -103,8 +105,9 @@ export function lanes(
       return p;
     },
     ahead(more) {
+      if (goal) return;
       pl.ahead(more);
-      place();
+      setTimeout(place, PLACE_MS); // 它剛說「載好了」的那一刻還會自己退回起點，等它停好
     },
     // 借出去的那一格不是這一類的影片：不可以拿來和這一類的對調。
     sooner(i) {
@@ -130,8 +133,8 @@ export function lanes(
         if (!held(r)) hurry(r);
         aimed = r;
       }
+      if (!held(r, true)) pl.ahead(true);
       goal = r.id;
-      pl.ahead(true);
       pl.roll(turnedOver(o.at() + (d ?? FORE)) - o.at());
     },
     bad: (id) => void broken.add(id),

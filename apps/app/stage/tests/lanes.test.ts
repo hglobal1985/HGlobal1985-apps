@@ -89,7 +89,7 @@ test("同一支還在播、整批換新：播放器的頁碼不變", () => {
   pl.show(s.list[2]!, 0, true);
   assert.deepEqual(s.log, ["放 2 a2", "放 2 a2"]);
 });
-test("隔壁是看過的：先準備好，跳到他看到的那一秒等著，只跳一次；手指已經在拉了才要載的不借", () => {
+test("隔壁是看過的：先準備好，跳到他看到的那一秒等著，只跳一次；手指已經在拉了才要載的不借", async () => {
   const { s, pl, ids } = setup();
   pl.show(s.list[0]!, 0, true);
   const c0 = { reel: reel("c0"), seen: true, sec: 12 };
@@ -102,11 +102,16 @@ test("隔壁是看過的：先準備好，跳到他看到的那一秒等著，�
   pl.show(s.list[0]!, 0, true);
   assert.equal(ids(1), "-,b0,b1,c0");
   s.log.length = 0;
+  const wait = () => new Promise((ok) => setTimeout(ok, 90));
   pl.ahead(true);
+  await wait();
   assert.deepEqual(s.log, ["準備"], "還沒載好");
   s.held = ["c0"];
   pl.ahead(true);
+  assert.deepEqual(s.log, ["準備", "準備"], "剛說載好的那一刻它還會自己退回起點，不可以馬上跳");
+  await wait();
   pl.ahead(true);
+  await wait();
   assert.deepEqual(s.log, ["準備", "準備", "c0 跳到 12", "c0 動一下", "準備"]);
 });
 test("一類一類逛：先準備再下一類，這一類的下一支排第二；位置不變，上下滑以後照舊", () => {
@@ -132,4 +137,24 @@ test("一類一類逛：先準備再下一類，這一類的下一支排第二�
   s.at = 1;
   pl.show(s.list[1]!, 1, true);
   assert.equal(ids(3), "c0,c1,c2,-");
+});
+test("手指在拉、放開正在走到定位：不重新排，準備好的那一支不會被收掉", () => {
+  const { s, pl, ids } = setup();
+  pl.show(s.list[0]!, 0, true);
+  pl.leave(1, s.list[0]!);
+  s.list = ["b0", "b1", "b2"].map(reel);
+  pl.hop(0, false);
+  pl.show(s.list[0]!, 0, true);
+  s.fore = { reel: reel("c0"), seen: false, sec: 0 };
+  s.held = ["c0"];
+  s.log.length = 0;
+  pl.aim(s.fore);
+  // 放開手：上面那一排先亮新的那一類，「隔壁」變成再下一類了。
+  s.fore = { reel: reel("d0"), seen: false, sec: 0 };
+  pl.ahead(true);
+  assert.deepEqual(s.log, ["動 2"]);
+  pl.aim(null);
+  pl.ahead(true);
+  assert.deepEqual(s.log, ["動 2", "動 0", "準備"], "放回來了就照平常");
+  assert.equal(ids(1), "-,b0,b1,d0");
 });

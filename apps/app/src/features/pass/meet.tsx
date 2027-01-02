@@ -29,7 +29,7 @@ export default function MeetPage() {
   );
 }
 function Both() {
-  const { sp } = useTheme();
+  const { sp, sz } = useTheme();
   const busy = useRef(false);
   const [wait, setWait] = useState(false);
   const [two, setTwo] = useState<{ code: string; list: Person[] } | null>(null);
@@ -61,7 +61,7 @@ function Both() {
       <Text center bold>
         掃一下，雙方互加好友、互相訂閱
       </Text>
-      <View style={{ width: "100%", maxWidth: 260, alignSelf: "center", gap: sp(8) }}>
+      <View style={{ width: "100%", maxWidth: sz(260), alignSelf: "center", gap: sp(8) }}>
         <Scan onCode={(t) => void scanned(t)} help="也可以請對方掃你下面這一張條碼。" />
         {wait ? <LoadingRow /> : null}
       </View>

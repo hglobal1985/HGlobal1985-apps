@@ -19,6 +19,7 @@ import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
 import { RowEnd } from "../ui/row-end.tsx";
 import { ROW_NOTE, TAIL } from "../ui/sizes.ts";
+import { BY_WORD, byWord } from "../ui/words.ts";
 import { Text } from "../ui/text.tsx";
 import { Cover } from "./cover.tsx";
 import { courseLines, lessonLines, lessonTime, lockText, stepText } from "./say.ts";
@@ -36,8 +37,8 @@ function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: stri
   const { big } = useTheme();
   return (
     <>
-      <Text bold lines={big ? 6 : lines} tone={dim ? "muted" : "default"}>
-        {title}
+      <Text bold lines={big ? 6 : lines} tone={dim ? "muted" : "default"} style={BY_WORD}>
+        {byWord(title)}
       </Text>
       {sub ? (
         <Text variant="caption" tone="muted" lines={big ? 3 : 1}>
