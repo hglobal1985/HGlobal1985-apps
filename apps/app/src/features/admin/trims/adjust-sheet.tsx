@@ -2,7 +2,7 @@
  * 聽和調整：聽切點前後十二秒，點一句就從那一句開始（或到那一句結束），要很準就放大來對。
  * 灰的是會切掉的；正在唸哪一句會亮起來。按「發布」馬上生效，五秒內可以復原。
  */
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useApi } from "@kit/data";
 import { useLayout, useTheme } from "@kit/theme";
@@ -12,7 +12,7 @@ import { clock } from "@shared/time.ts";
 import { TRIM_WHY, type TrimRow, type TrimSay, type TrimSide, trimSays, type TrimWhy } from "@shared/trims.ts";
 import { Peek, type PeekHandle } from "@/features/studio/peek";
 import { RangeZoom } from "@/features/studio/range-zoom.tsx";
-import { type Cut, cutAtSay, cutOf, cutText, moreWin, setCut, stays, type Win, winAt, WORD } from "./cut.ts";
+import { type Cut, cutAtSay, cutOf, cutText, lineAt, moreWin, setCut, stays, type Win, winAt, WORD } from "./cut.ts";
 import { save, TRIMS } from "./part.ts";
 
 /** 切點前面、後面各聽幾秒。 */
@@ -94,7 +94,7 @@ export default function AdjustSheet({ r, pad, onClose }: { r: TrimRow; pad: numb
       </Text>
     </View>
   );
-  const says = <Says key={side} r={r} side={side} at={at} win={win[side]} now={now} onWin={(w) => setWin({ ...win, [side]: w })} onPick={(s) => put(cutAtSay(side, s, pad))} onCut={(y) => shown.current !== side && ((shown.current = side), list.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false }))} />;
+  const says = <Says key={side} r={r} side={side} at={at} here={here} line={at !== null ? cutText(side, at) : guess !== null ? `AI 猜：${cutText(side, guess)}` : null} win={win[side]} now={now} onWin={(w) => setWin({ ...win, [side]: w })} onPick={(s) => put(cutAtSay(side, s, pad))} onCut={(y) => shown.current !== side && ((shown.current = side), list.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false }))} />;
   return (
     <EditSheet title="聽和調整" subtitle={r.title} tall scroll={big} always dirty={dirty} saveLabel={whole ? "整支都不切" : "發布"} onSave={() => save(r, cut, fixed ? why : null)} onClose={onClose}>
       {big ? (
@@ -110,18 +110,29 @@ export default function AdjustSheet({ r, pad, onClose }: { r: TrimRow; pad: numb
           </ScrollView>
         </View>
       )}
-      {zoom ? <RangeZoom media={r.media} from={cut.from} to={cut.to} long={r.long} onPick={(from, to) => setAll({ from: from > 0 ? from : 0, to: to >= r.long ? r.long : to })} onClose={() => setZoom(false)} /> : null}
+      {zoom ? <RangeZoom media={r.media} from={cut.from} to={cut.to} long={r.long} first={side === "start" ? "from" : "to"} onPick={(from, to) => setAll({ from: from > 0 ? from : 0, to: to >= r.long ? r.long : to })} onClose={() => setZoom(false)} /> : null}
     </EditSheet>
   );
 }
 
-function Says({ r, side, at, win, now, onWin, onPick, onCut }: { r: TrimRow; side: TrimSide; at: number | null; win: Win; now: number | null; onWin: (w: Win) => void; onPick: (s: TrimSay) => void; onCut: (y: number) => void }) {
+/** here＝那條線畫在第幾秒（切點；沒切就是 AI 猜的、或最前面、最後面），line＝線上面寫什麼，null＝不畫線、只捲過去。 */
+function Says({ r, side, at, here, line, win, now, onWin, onPick, onCut }: { r: TrimRow; side: TrimSide; at: number | null; here: number; line: string | null; win: Win; now: number | null; onWin: (w: Win) => void; onPick: (s: TrimSay) => void; onCut: (y: number) => void }) {
   const { c, sp } = useTheme();
   const { data, fail, busy, reload } = useApi<{ lines: SpeechLine[] }>(`${TRIMS}/${r.id}/lines?from=${win[0]}&to=${win[1]}`, { keep: true });
   if (fail && !data) return <ErrorView fail={fail} onRetry={reload} />;
   if (!data) return <SkeletonRows />;
   const says = trimSays(data.lines);
   const more = (way: "before" | "after") => <Button size="small" variant="ghost" loading={busy} label={way === "before" ? `再往前看（現在從 ${clock(win[0])}）` : `再往後看（現在到 ${clock(win[1])}）`} onPress={() => onWin(moreWin(win, way, r.long))} />;
+  const cutRow = lineAt(side, says, here);
+  const mark = (
+    <View onLayout={(e) => onCut(e.nativeEvent.layout.y)}>
+      {line ? (
+        <Text variant="callout" bold tone="accent" style={{ borderTopWidth: 2, borderTopColor: c.accent, paddingTop: sp(4), marginTop: sp(4) }}>
+          {line}
+        </Text>
+      ) : null}
+    </View>
+  );
   return (
     <View>
       {win[0] > 0 ? more("before") : null}
@@ -132,24 +143,20 @@ function Says({ r, side, at, win, now, onWin, onPick, onCut }: { r: TrimRow; sid
       )}
       {says.map((s, i) => {
         const on = stays(side, s, at);
-        const first = at !== null && (side === "start" ? on && !(says[i - 1] && stays(side, says[i - 1]!, at)) : !on && (!says[i - 1] || stays(side, says[i - 1]!, at)));
         const read = now !== null && now >= s.from && now < Math.max(s.to, says[i + 1]?.from ?? s.to);
         return (
-          <View key={`${s.from}`} onLayout={first ? (e) => onCut(e.nativeEvent.layout.y) : undefined}>
-            {first ? (
-              <Text variant="callout" bold tone="accent" style={{ borderTopWidth: 2, borderTopColor: c.accent, paddingTop: sp(4), marginTop: sp(4) }}>
-                {cutText(side, at)}
-              </Text>
-            ) : null}
+          <Fragment key={`${s.from}`}>
+            {i === cutRow ? mark : null}
             <Press squeeze="row" label={`${clock(s.from)} ${s.text}，${side === "start" ? "從這裡開始" : "到這裡結束"}`} onPress={() => onPick(s)} style={{ flexDirection: "row", gap: sp(10), paddingVertical: sp(7), paddingHorizontal: sp(6), borderRadius: 10, backgroundColor: read ? c.accentSoft : undefined, opacity: on ? 1 : 0.55 }}>
               <Text variant="callout" tone="muted" style={{ minWidth: sp(54), fontVariant: ["tabular-nums"] }}>
                 {clock(s.from)}
               </Text>
               <Text style={{ flex: 1 }}>{s.text}</Text>
             </Press>
-          </View>
+          </Fragment>
         );
       })}
+      {cutRow === says.length ? mark : null}
       {win[1] < r.long ? more("after") : null}
     </View>
   );

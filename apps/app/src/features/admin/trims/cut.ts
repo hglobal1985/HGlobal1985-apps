@@ -11,6 +11,11 @@ export const setCut = (side: TrimSide, x: Cut, at: number | null, long: number):
 export const cutAtSay = (side: TrimSide, s: Pick<TrimSay, "from" | "to">, pad: number): number => (side === "start" ? Math.max(0, Math.floor(s.from - pad)) : Math.ceil(s.to + pad));
 /** 這一句會不會留下來。 */
 export const stays = (side: TrimSide, s: Pick<TrimSay, "from" | "to">, at: number | null): boolean => at === null || (side === "start" ? s.to > at : s.from < at);
+/** 切點那條線畫在第幾句前面；切點後面都沒有人講話（散場以後很安靜）就畫在最後一句下面，不可以不見。 */
+export function lineAt(side: TrimSide, says: readonly Pick<TrimSay, "from" | "to">[], at: number): number {
+  const i = says.findIndex((s) => stays(side, s, at) === (side === "start"));
+  return i < 0 ? says.length : i;
+}
 export const cutText = (side: TrimSide, at: number | null): string => (at === null ? `${WORD[side]}不切` : side === "start" ? `從 ${clock(at)} 開始` : `到 ${clock(at)} 結束`);
 
 /** 一次看幾分鐘的字：切點前面、後面各三分鐘左右；按「再往前」「再往後」一次多三分鐘，最多十五分鐘。 */

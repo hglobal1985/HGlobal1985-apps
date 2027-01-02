@@ -64,8 +64,8 @@ function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
   return <iframe ref={box} onLoad={listen} title="影片預覽" src={`${HOST}/embed/${media.ref}?${q}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", ...(still ? FIT : {}), aspectRatio: "16 / 9", border: 0, borderRadius: 14, display: "block", pointerEvents: still ? "none" : undefined }} />;
 }
 
-/** 放大影格的面板下面還有尺和按鈕：平板、電腦上影片不要高到把按鈕擠出去。 */
-const FIT = { maxWidth: "calc(36vh * 16 / 9)", margin: "0 auto" };
+/** 放大影格的面板下面還有尺和按鈕：平板、電腦上影片不要高到把按鈕擠出去（iPad 的 Safari 扣掉網址列和標籤頁剩 1048 高，36vh 時「聽 5 秒」看不到）。 */
+const FIT = { maxWidth: "calc(27vh * 16 / 9)", margin: "0 auto" };
 function Shot({ media, at, handle, onTime }: Inner) {
   const { c } = useTheme();
   const [sec, setSec] = useState(at);

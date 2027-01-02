@@ -1,7 +1,7 @@
 /** 切頭尾的前台算法（features/admin/trims/cut.ts）：點一句切在哪裡、哪幾句是灰的、一次看幾分鐘的字。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cutAtSay, cutOf, cutText, moreWin, setCut, stays, winAt } from "@/features/admin/trims/cut.ts";
+import { cutAtSay, cutOf, cutText, lineAt, moreWin, setCut, stays, winAt } from "@/features/admin/trims/cut.ts";
 
 const LONG = 3600;
 test("點一句：開頭往前、結尾往後多留三秒，和 AI 同一種算法", () => {
@@ -28,6 +28,15 @@ test("切點剛好在一句話中間：那一句還聽得到，不可以畫成�
   assert.equal(stays("end", { from: 3409, to: 3420 }, 3410), true);
   assert.equal(stays("end", { from: 3411, to: 3420 }, 3410), false);
   assert.equal(stays("end", { from: 3411, to: 3420 }, null), true);
+});
+test("切點那條線一定畫得出來：後面都沒有人講話就畫在最後一句下面", () => {
+  const says = [{ from: 10, to: 20 }, { from: 21, to: 30 }, { from: 31, to: 40 }];
+  assert.equal(lineAt("start", says, 25), 1); // 切在一句話中間，那一句留著
+  assert.equal(lineAt("end", says, 25), 2);
+  assert.equal(lineAt("end", says, 43), 3);
+  assert.equal(lineAt("start", says, 50), 3);
+  assert.equal(lineAt("start", says, 0), 0);
+  assert.equal(lineAt("end", [], 43), 0);
 });
 test("一次看幾分鐘：包得住切點，往前往後加，最多十五分鐘（伺服器一次只給這麼多）", () => {
   assert.deepEqual(winAt(0, LONG), [0, 420]);
