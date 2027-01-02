@@ -3,7 +3,6 @@
  *   ① 伺服器先畫的短影音頁：#stage 已經在網頁裡，直接接手。
  *   ② App 先開在別的分頁：第一次進短影音時才載入這個檔，`__mountStage(資料)` 自己把舞台畫出來。
  */
-import "../../../../scripts/ipad/meter.ts";
 import type { ReelStage } from "../../../../packages/shared/src/stage.ts";
 import { stageHtml } from "../view/stage.ts";
 import type { StageBoot } from "./boot.ts";

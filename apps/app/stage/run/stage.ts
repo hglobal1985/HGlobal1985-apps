@@ -229,7 +229,6 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   };
   /** 換到第 i 頁（已經決定了）：先讓它開始播，再處理其他的。 */
   function enter(i: number, ms: number, sec = 0) {
-    const T: number[] = [performance.now()]; // 量測用
     const r = reelAt(i);
     g.fresh();
     calm &&= !i;
@@ -240,11 +239,8 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     cls(root, "in", !!e && !isReel(e)); // 穿插頁：沒有影片，字幕和聲音的按鈕收起來
     cls(root, "lt", !!e && !isReel(e) && e.kind === "promo"); // 淺色的頁：上面的字換成深色
     nt.stay("ask", "");
-    T.push(performance.now()); // 量測用
     dk.settle(i, ms);
-    T.push(performance.now()); // 量測用
     const p = pl.show(r, i, live(), sec);
-    T.push(performance.now()); // 量測用
     place();
     g.center();
     snd.on(p);
@@ -253,8 +249,6 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i)), tu.to(r && dk.page(i));
     showSound();
-    T.push(performance.now()); // 量測用
-    (window as unknown as { __cost?: string }).__cost = T.slice(1).map((t, k) => Math.round(t - T[k]!)).join("+"); // 量測用
     setTimeout(() => dk.at() === i && prepare(), r ? 220 : 200);
   }
   function step(d: -1 | 1, ms = 180) {
@@ -315,15 +309,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else pause();
   };
   /** 換分類。 */
-  // 量測用
-  const lane = (t: ReelTab) => {
-    const k = fd.peek(t);
-    let h = k ? (k.seen ? "看過" : "新") : "無";
-    pl.each((p) => p.reel?.id === k?.reel.id && k && (h += p.kind + (p.ready() ? "好" : "載") + Math.round(p.sec() - k.sec)));
-    return h;
-  };
   const turn = (t: ReelTab) => {
-    (window as unknown as { __lane?: string }).__lane += ">" + lane(t); // 量測用
     host?.action({ type: "tab", tab: t });
     pl.now()?.pause();
     // 左右滑過來的，上面那一排已經先亮新的那一類了（lit）。
@@ -334,7 +320,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     void fd.tab(t);
     if (again) sd.warm(way, prepare); // 一類一類逛：再下一類的清單現在就抓
   };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (t && ((window as unknown as { __lane?: string }).__lane = lane(t)) /* 量測用 */, pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
+  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),

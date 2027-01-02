@@ -3,7 +3,7 @@ import { memo } from "react";
 import { View } from "react-native";
 import { whyShut } from "@kit/session";
 import { useTheme } from "@kit/theme";
-import { fromPic, Icon, IconButton, Img, Press, Text } from "@kit/ui";
+import { BY_WORD, byWord, fromPic, Icon, IconButton, Img, Press, Text } from "@kit/ui";
 import type { DepotFile } from "@shared/depot.ts";
 import { fileKind } from "@shared/links.ts";
 import { clock } from "@shared/time.ts";
@@ -28,8 +28,8 @@ function tap({ f, picked, onPick, hold }: Props) {
   const href = goOf(f);
   return { label: `${fileKind(f.kind).label}：${f.name}${f.lock ? `（${whyShut(f.lock)}）` : ""}`, ...(href ? { href } : { onPress: () => openFile(f) }), onLongPress: hold ? () => onPick(f) : undefined, delayLongPress: 350 };
 }
-/** 「2.3 MB」不要從中間換行。 */
-const factsOf = (f: DepotFile): string => plain(f).replace(/(\d) (?=[KMG]?B)/g, "$1\u00A0");
+/** 「2.3 MB」「4 頁」不要從中間換行。 */
+const factsOf = (f: DepotFile): string => plain(f).replace(/(\d) (?=[KMG]?B|頁)/g, "$1\u00A0");
 const DARK = "rgba(0,0,0,.62)";
 
 export const FileCard = memo(function FileCard(p: Props) {
@@ -66,8 +66,8 @@ export const FileCard = memo(function FileCard(p: Props) {
           ) : null}
         </View>
         <View style={{ paddingTop: (f.lesson ? strip : 0) + sp(8), paddingLeft: sp(11), paddingRight: 44, paddingBottom: sp(10), minHeight: (f.lesson ? strip : 0) + sp(66) }}>
-          <Text bold variant="callout" lines={2}>
-            {f.name}
+          <Text bold variant="callout" lines={2} style={BY_WORD}>
+            {byWord(f.name)}
           </Text>
           <Text variant="tiny" tone="muted" lines={2}>
             {f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
@@ -103,8 +103,8 @@ export const FileLine = memo(function FileLine(p: Props) {
         {picked !== undefined ? <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={24} color={picked ? c.accent : c.textMuted} /> : null}
         <FilePic f={f} w={slim ? 48 : 76} />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text bold variant="callout" lines={2}>
-            {f.name}
+          <Text bold variant="callout" lines={2} style={BY_WORD}>
+            {byWord(f.name)}
           </Text>
           {slim ? null : <Text variant="caption" tone="muted" lines={1}>
             {f.lesson ? `《${f.lesson.course}》${f.lesson.title === f.lesson.course ? "" : f.lesson.title}` : "直接放進來的"}
