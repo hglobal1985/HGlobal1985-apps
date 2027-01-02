@@ -23,9 +23,9 @@ const BIG: Record<Provider, { bg: string; ink: string; line?: string }> = {
 export default function Gate(p: GateProps) {
   return <GateView {...p} />;
 }
-/** 別款佈景可以改的：night 固定晚上的磚牆（標題改成白字）、over 畫在門上的裝飾、back 牆前面飄過的東西。 */
-export type GateDeco = { night?: boolean; over?: ReactNode; back?: ReactNode };
-export function GateView({ last, ways, going, onPick, onSkip, note, lead, night, over, back }: GateProps & GateDeco) {
+/** 別款佈景可以改的：night 固定晚上的磚牆（標題改成白字）、tint 標題的顏色、shade 標題四周的影子、over 畫在門上的裝飾、back 牆前面飄過的東西。 */
+export type GateDeco = { night?: boolean; tint?: string; shade?: string; over?: ReactNode; back?: ReactNode };
+export function GateView({ last, ways, going, onPick, onSkip, note, lead, night, tint, shade, over, back }: GateProps & GateDeco) {
   const { c, dark, sz, sp, fs } = useTheme();
   const { say } = useSkin();
   const { width, height } = useWindowDimensions();
@@ -36,6 +36,7 @@ export function GateView({ last, ways, going, onPick, onSkip, note, lead, night,
   const card = flat || width >= 600;
   if (!first) return null;
   const big = BIG[first.id];
+  const ink = { color: tint ?? (night ? "#FFFFFF" : c.accentText), ...(shade ? { textShadow: shade } : {}) } as object;
   /** 小按鈕裡的名字最多多寬：字放很大時縮小一點，標誌才不會被擠扁。 */
   const room = ((flat ? 380 : card ? Math.min(sz(460), width) : width) - sp(40) - sp(10) * (rest.length - 1)) / Math.max(1, rest.length) - sz(26) - sp(8) - 16;
   return (
@@ -43,10 +44,10 @@ export function GateView({ last, ways, going, onPick, onSkip, note, lead, night,
       <GateArt width={flat ? width - 396 : width} height={height} open={!!going} night={night} over={over} />
       {back}
       <View style={{ position: "absolute", left: 0, right: flat ? 396 : 0, top: safe.top + (height < 700 ? 10 : 26), alignItems: "center", opacity: going ? 0 : 1 }}>
-        <Text role="heading" aria-level={1} center style={{ color: night ? "#FFFFFF" : c.accentText, fontSize: 31, lineHeight: 40, fontWeight: "800" }}>
+        <Text role="heading" aria-level={1} center style={[ink, { fontSize: 31, lineHeight: 40, fontWeight: "800" }]}>
           {say.gateTitle}
         </Text>
-        <Text center style={{ color: night ? "#FFFFFF" : c.accentText }}>
+        <Text center bold={!!shade} style={ink}>
           {say.gateSub}
         </Text>
       </View>

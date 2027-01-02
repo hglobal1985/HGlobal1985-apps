@@ -10,7 +10,7 @@ import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_MIN, SIZE_STEP } from "@kit/theme/fit.ts";
 import { AutoFold, Button, Card, flashFail, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
 import { useMusicOn } from "@kit/ui/sound-key.tsx";
-import { skinName } from "@shared/festival.ts";
+import { isTry, skinName } from "@shared/festival.ts";
 import { hasRole } from "@shared/member.ts";
 import { isAutoCode } from "@shared/pass.ts";
 import { InstallCard } from "@/shell/install/card.tsx";
@@ -116,7 +116,7 @@ function SkinPick() {
       <Text variant="callout" bold>
         佈景
       </Text>
-      {run ? (
+      {run && !isTry(run) ? (
         <SegmentTabs
           options={[
             { key: "fest", label: skinName(run.skin), icon: "gift" },
@@ -127,7 +127,7 @@ function SkinPick() {
         />
       ) : null}
       <Text variant="caption" tone="muted">
-        {run ? `${run.title}期間自動換上，過完會自己換回來。` : `現在是「${skinName("classic")}」，過節的時候會自動換新的。`}
+        {run && isTry(run) ? `正在試用「${skinName(run.skin)}」，按最上面的「結束試用」就換回來。` : run ? `${run.title}期間自動換上，過完會自己換回來。` : `現在是「${skinName("classic")}」，過節的時候會自動換新的。`}
       </Text>
     </View>
   );

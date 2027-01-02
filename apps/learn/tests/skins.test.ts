@@ -128,3 +128,26 @@ test("佈景記號：網頁、開機資料、切回來問的那一支、離線�
   Object.assign(bad.env.DB, { prepare: (q: string) => { if (/settings/.test(q)) throw new Error("資料庫忙"); return real.call(bad.env.DB, q); } });
   assert.equal((await bad.as("guest").get("/version")).body.look, "");
 });
+test("試用佈景：只有他自己的畫面換，給其他 App 問的、信、LINE 都不變；一般會員開始不了；結束就回正式的檔期", async () => {
+  const w = await world({ fest: [], files: { "/shell.json": { ...SHELL, look: "files1", skins: { cny: { css: "", guide: "" } } } } });
+  const go = (who: string, path: string) => w.as(who as never).raw(path);
+  const on = await go("super", "/preview/skin/cny?to=/admin/festivals");
+  const cookie = on.headers.get("set-cookie") ?? "";
+  assert.deepEqual([on.status, on.headers.get("location")], [302, "/admin/festivals"]);
+  assert.match(cookie, /hg_skin=cny;.*Max-Age=86400/);
+  for (const who of ["guest", "partner"]) assert.ok(!(await go(who, "/preview/skin/cny")).headers.get("set-cookie")?.includes("hg_skin"), who);
+  for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "/a\nb"]) assert.equal((await go("super", `/preview/skin/cny?to=${encodeURIComponent(bad)}`)).headers.get("location"), "/home", bad);
+  assert.ok(!(await go("super", "/preview/skin/nothing")).headers.get("set-cookie")?.includes("hg_skin="));
+  const wearing = { headers: { accept: "text/html", cookie: "hg_skin=cny" } };
+  const page = await w.as("guest").raw("/find", wearing);
+  assert.match(page.headers.get("x-hg-look") ?? "", /^files1\/cny\/try-cny/);
+  assert.match(await page.text(), /<html[^>]* data-fest="[^"]*try-cny/);
+  const boot = (await (await w.as("guest").raw("/api/v3/boot", { headers: { cookie: "hg_skin=cny" } })).json()) as { festivals: { skin: string }[]; look: string };
+  assert.deepEqual(boot.festivals.map((r) => r.skin), ["cny"]);
+  const now = (await (await w.as("guest").raw("/api/v3/skins/now", { headers: { cookie: "hg_skin=cny" } })).json()) as { now: unknown };
+  assert.equal(now.now, null, "別的 App 問的是正式的檔期");
+  const off = await go("guest", "/preview/skin/off?to=/me");
+  assert.match(off.headers.get("set-cookie") ?? "", /hg_skin=;.*Max-Age=0/);
+  assert.equal(off.headers.get("location"), "/me");
+  assert.match((await w.as("guest").raw("/find", { headers: { accept: "text/html" } })).headers.get("x-hg-look") ?? "", /classic/);
+});

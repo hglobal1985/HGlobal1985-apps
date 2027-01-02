@@ -4,7 +4,7 @@ import { st, write } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post } from "../../kernel/router.ts";
 import { undoSetting } from "../../kernel/setting.ts";
-import { skinsNow } from "./festivals.ts";
+import { skinsNow, trySkin } from "./festivals.ts";
 import { uploadMusic } from "./music.ts";
 import { tables } from "./tables.ts";
 
@@ -13,6 +13,7 @@ export const core: Domain = {
   name: "core",
   tables,
   routes: [post("/admin/music/files", "page:music", uploadMusic), get("/skins/now", "open", skinsNow)],
+  site: [get("/preview/skin/:id", "open", trySkin)],
   undos: { setting: undoSetting },
   crons: [
     {

@@ -28,6 +28,14 @@
 | ㉒ 升級中、沒有網路 | `down.ts` | `down.ts` |
 | ㉓㉖㉗㉘ 要用圖檔的 | `art.mjs` 產生到 `apps/app/public/skins/<代號>/` | `colors.ts` 的 `files: true`、`plain.top` |
 
+## 一張風景做成一整款（三月到十一月都是這樣做的）
+`scenic/` 是共用的工廠：一款只寫兩個檔，其他每一樣都自己長出來。照 `kids/` 抄最快。
+1. `scene.mjs`：畫風景（向量圖），匯出 `scene`：`gate` 直的大門、`back` 後面那一層（左右翻面一直接下去，平板和電腦才夠寬）、`main` 中間的主角、`sides` 兩邊、`acts` 會動的、`plant` 小樹、`plot` 小樹卡、`card` 資訊卡…每一塊多大寫在 `scenic/art.mjs` 開頭。改完跑 `node --no-warnings packages/skins/<代號>/art.mjs`（後面可以加檔名，只做那幾張），圖換過 `spec.ts` 的 `v` 要加 1。
+2. `spec.ts`：飄的小東西 `bits`、全螢幕淡淡的小動畫 `air`、主選單的花邊、會動的 `actors`、按了會有反應的 `toys`。每一格的說明在 `scenic/spec.ts`，會動的方式在 `scenic/moves.ts`。
+3. 其他檔案（`app/`、`stage.ts`、`door.ts`、`down.ts`、`done.ts`）各幾行，照抄改名字；`guide.ts` 換樹和花。
+
+LINE 選單的圖不可以超過 1 MB：太大就在 `scene` 加 `menuSee: .2`（背景淡一點）。
+
 ## 檢查
 - `npm run skins`：每一款還欠哪幾樣。
 - `node apps/app/tests/live/skins.mjs <埠號> <放圖的資料夾> <代號>`：每一個重要的畫面拍一張（先 `node apps/learn/dev/serve.mjs --port <埠號>`）。

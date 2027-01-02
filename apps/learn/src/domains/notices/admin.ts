@@ -6,6 +6,7 @@ import type { Routes } from "../../kernel/router.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import { KINDS, NOTICE_TYPES, type MemberKind, type NoticeAdmin, type NoticeHealth, type NoticeRuleRow, type NoticeRules, type ScheduleRemindAdmin, iso, mailOf, noticeDef } from "../../shared.ts";
+import { skinSeen } from "../core/festivals.ts";
 import { mailLog, mailsOf, sendMail } from "./mail.ts";
 import { fixWatch, runWatches, setWatch, watchList } from "./owner.ts";
 import { vendorOf } from "./push.ts";
@@ -55,7 +56,7 @@ const weekOf = (c: Ctx): string | undefined => {
 };
 /** 用自己的資料做一封給自己看；kind＝看看別種身分的推薦有什麼不同。 */
 async function preview(c: Ctx) {
-  const m = (await weeklyPreview(c, c.self.id, { week: weekOf(c), kind: kindOf(c) })) ?? fail(503, "busy", "現在讀不到你的資料，請稍後再試");
+  const m = (await weeklyPreview(c, c.self.id, { week: weekOf(c), kind: kindOf(c), skin: await skinSeen(c) })) ?? fail(503, "busy", "現在讀不到你的資料，請稍後再試");
   return { subject: m.subject, html: m.html };
 }
 async function mailMe(c: Ctx): Promise<{ ok: true }> {

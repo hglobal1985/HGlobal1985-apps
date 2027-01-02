@@ -1,7 +1,9 @@
 /** 最上面的提示條：預覽版、用別人的身分看畫面、沒有網路、有新版。平常完全沒有，不佔位置。 */
 import { lazy, Suspense, type ReactNode } from "react";
 import { useSession } from "@kit/session";
+import { festNow } from "@kit/skin/fest.ts";
 import { createStore, kv } from "@kit/store";
+import { isTry } from "@shared/festival.ts";
 import { fresh, preview, useNewVersion, useOffline } from "./watch";
 
 /** 剛好就是斷線才下載不到：這次先不顯示，不可以讓整個 App 壞掉（平常在 always.tsx 就先下載好了）。 */
@@ -24,13 +26,15 @@ export function useBars(): ReactNode {
   const newer = useNewVersion();
   const skip = later.use();
   const pre = preview();
+  const run = festNow.use();
+  const worn = run && isTry(run) ? run.skin : null;
   const shut = skipped.use();
   const got = viewAs ? undefined : fresh();
   const look = got && got.id !== shut ? got : null;
-  if (!viewAs && !offline && (!newer || skip) && !pre && !look) return null;
+  if (!viewAs && !offline && (!newer || skip) && !pre && !look && !worn) return null;
   return (
     <Suspense fallback={null}>
-      <BarRows viewAs={viewAs} name={viewer?.name ?? null} offline={offline} newer={newer && !skip} pre={pre} look={look} />
+      <BarRows viewAs={viewAs} name={viewer?.name ?? null} offline={offline} newer={newer && !skip} pre={pre} worn={worn} look={look} />
     </Suspense>
   );
 }
