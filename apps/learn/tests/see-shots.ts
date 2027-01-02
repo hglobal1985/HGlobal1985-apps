@@ -76,6 +76,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/speech/file/:id": whole("/speech/file/lkv", "/speech/file/lka"), "/speech/file/:id/text.txt": whole("/speech/file/lkv/text.txt"), "/me/glossary": bare,
   "/admin/speech": bare, "/admin/speech/list": plain("", `?q=${q("記號私")}`, `?q=${q("主人範例")}`), "/admin/speech/groups": bare, "/admin/speech/one": [...plain(`?src=${SPEECH}`), ...each((k) => [`?src=${q(`yt:${ytOf(k)}`)}`])],
   "/admin/glossary": bare, "/admin/fixes": plain("", "?state=all"), "/admin/yt-audio": bare,
+  "/admin/trims": plain("", "?state=done", "?state=keep"), "/admin/trims/:lesson/lines": each((k) => [`/admin/trims/m-${k}-v/lines?from=0&to=600`], true),
   "/docs/file/:id": whole("/docs/file/lk1", "/docs/file/lk2"), "/docs/file/:id/text.txt": whole("/docs/file/lk1/text.txt", "/docs/file/lk2/text.txt"),
   "/docs/lesson/:id/:file": each((k) => [`/docs/lesson/m-${k}-f/f-m-${k}-f`], true), "/docs/lesson/:id/:file/text.txt": each((k) => [`/docs/lesson/m-${k}-f/f-m-${k}-f/text.txt`], true), "/admin/previews": bare,
   // ── 人物、聊天、通知、LINE ──

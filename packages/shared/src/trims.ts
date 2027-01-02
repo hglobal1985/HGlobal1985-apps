@@ -192,6 +192,7 @@ export type TrimRow = {
   at: string;
 };
 export type TrimTab = "wait" | "done" | "keep";
-export type TrimList = { items: TrimRow[]; next: string | null; waiting: number };
+/** pad＝切點往外多留幾秒（後台設定）：他點一句來切的時候，和 AI 用一樣的算法。 */
+export type TrimList = { items: TrimRow[]; next: string | null; waiting: number; pad: number };
 /** 調整的時候一次看幾分鐘的字。 */
 export const TRIM_LOOK = 900;

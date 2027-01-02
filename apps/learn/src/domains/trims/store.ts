@@ -17,7 +17,7 @@ import { findTrim } from "./find.ts";
 
 type Row = {
   lesson_id: string; src: string; state: TrimState; from_sec: number | null; to_sec: number | null; from_found: TrimFound; to_found: TrimFound; from_why: string; to_why: string;
-  set_from: number | null; set_to: number | null; why: string; made_by: TrimFrom; sound: number; by_id: string; at: string;
+  set_from: number | null; set_to: number | null; why: string; script: TrimFrom; sound: number; by_id: string; at: string;
 };
 const oneRow = (b: Base, id: string): Promise<Row | null> => row<Row>(b.db, "SELECT * FROM trims WHERE lesson_id = ?", id);
 const TABS: Record<TrimTab, readonly TrimState[]> = { wait: ["draft", "ask"], done: ["done"], keep: ["none", "keep"] };
@@ -50,9 +50,9 @@ export async function makeTrim(b: Base, l: Lesson, by: TrimFrom = "old"): Promis
 export const putTrim = (b: Base, x: { lesson: string; src: string; state: TrimState; start: TrimEdge; end: TrimEdge; by: TrimFrom }): Stmt =>
   st(
     b.db,
-    `INSERT INTO trims (lesson_id, src, state, from_sec, to_sec, from_found, to_found, from_why, to_why, made_by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO trims (lesson_id, src, state, from_sec, to_sec, from_found, to_found, from_why, to_why, script, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(lesson_id) DO UPDATE SET src = excluded.src, state = excluded.state, from_sec = excluded.from_sec, to_sec = excluded.to_sec, from_found = excluded.from_found, to_found = excluded.to_found,
-       from_why = excluded.from_why, to_why = excluded.to_why, made_by = excluded.made_by, sound = 0, set_from = NULL, set_to = NULL, why = '', by_id = '', at = excluded.at WHERE state NOT IN ('done', 'keep')`,
+       from_why = excluded.from_why, to_why = excluded.to_why, script = excluded.script, sound = 0, set_from = NULL, set_to = NULL, why = '', by_id = '', at = excluded.at WHERE state NOT IN ('done', 'keep')`,
     x.lesson, x.src, x.state, x.start.at, x.end.at, x.start.found, x.end.found, x.start.why, x.end.why, x.by, b.now,
   );
 
@@ -84,7 +84,7 @@ async function toRows(c: Ctx, list: readonly { r: Row; l: Lesson }[]): Promise<T
     });
     return {
       id: r.lesson_id, title: `${l.course.title}：${l.title}`, path: `${l.course.path}${no ? `?${no}` : ""}`, media: { ...l.media!, title: l.title, dead: l.media!.dead ? "打不開了" : null },
-      ...x, state: r.state, start: part("start"), end: part("end"), by: r.made_by, sound: r.sound === 1, at: r.at,
+      ...x, state: r.state, start: part("start"), end: part("end"), by: r.script, sound: r.sound === 1, at: r.at,
     };
   });
 }
@@ -92,8 +92,9 @@ export async function listTrims(c: Ctx): Promise<TrimList> {
   const want = c.q("state") ?? "";
   const tab: TrimTab = Object.hasOwn(TABS, want) ? (want as TrimTab) : "wait";
   const [at = "", id = ""] = (c.q("after") ?? "").split("|");
-  const [cat, list, waits] = await Promise.all([
+  const [cat, rules, list, waits] = await Promise.all([
     c.catalog(),
+    c.settings("trims"),
     rows<Row>(c.db, "SELECT * FROM trims WHERE state IN (SELECT value FROM json_each(?)) AND (at, lesson_id) < (?, ?) ORDER BY at DESC, lesson_id DESC LIMIT ?", JSON.stringify(TABS[tab]), at || "9999", id, SIZE),
     rows<Row>(c.db, "SELECT * FROM trims WHERE state IN ('draft', 'ask')"),
   ]);
@@ -102,7 +103,7 @@ export async function listTrims(c: Ctx): Promise<TrimList> {
     return l ? [{ r, l }] : [];
   });
   const last = list[list.length - 1];
-  return { items: await toRows(c, live), next: list.length === SIZE && last ? `${last.at}|${last.lesson_id}` : null, waiting: waits.filter((r) => lessonOf(cat, r)).length };
+  return { items: await toRows(c, live), next: list.length === SIZE && last ? `${last.at}|${last.lesson_id}` : null, waiting: waits.filter((r) => lessonOf(cat, r)).length, pad: rules.pad };
 }
 async function here(c: Ctx): Promise<{ r: Row; l: Lesson }> {
   const [r, cat] = await Promise.all([oneRow(c, c.params["lesson"]!), c.catalog()]);

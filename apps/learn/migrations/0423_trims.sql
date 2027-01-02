@@ -12,7 +12,7 @@ CREATE TABLE trims (
   set_from REAL,                         -- 他最後用的；和上面的差幾秒＝AI 差多少
   set_to REAL,
   why TEXT NOT NULL DEFAULT '',          -- 他改的原因（TRIM_WHY）
-  made_by TEXT NOT NULL DEFAULT 'old',   -- AI 看的是哪一種稿子：old 舊的逐字稿、new 新主機的
+  script TEXT NOT NULL DEFAULT 'old',   -- AI 看的是哪一種稿子：old 舊的逐字稿、new 新主機的
   sound INTEGER NOT NULL DEFAULT 0,      -- 1＝連音樂、廣告的聲音都檢查過（舊的逐字稿聽不出來）
   by_id TEXT NOT NULL DEFAULT '',        -- 誰決定的
   at TEXT NOT NULL                       -- 草稿做好、或決定的時間
