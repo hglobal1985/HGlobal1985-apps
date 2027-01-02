@@ -19,6 +19,7 @@ import { feeds } from "./feeds.ts";
 import { fitTo, shaped } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard, whole } from "./guard.ts";
+import { lanes } from "./lanes.ts";
 import { netNote, note } from "./note.ts";
 import { order } from "./order.ts";
 import { curtain } from "./player/curtain.ts";
@@ -30,12 +31,12 @@ import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
 import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
-import { sides } from "./sides.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound, tip } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
 import { tuck } from "./tuck.ts";
+import { turns } from "./turns.ts";
 
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
@@ -148,7 +149,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
       setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 220 : 0);
       // 他有在往下看，左右兩類的第一批才先抓好：滑過去就有畫面。
-      if (seen > 1) setTimeout(() => dk.at() === i && shown && !tk.on() && sd.warm(), 1500);
+      if (seen > 1) sd.soon(() => dk.at() === i && shown && !tk.on());
     },
     icon(p) {
       if (p !== pl.now()) return;
@@ -184,12 +185,12 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!r) return;
       tr.note(r, "fail", p.sec(), 0);
       console.warn("短影音播不了", r.id, why);
-      if (p !== pl.now()) return fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
+      if (p !== pl.now()) return pl.bad(r.id), fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
       ord.broken(r);
     },
     shape: (p, ratio) => p.reel && shaped(p.reel, ratio, dk, reelAt) && place(),
   };
-  const pl = pool($(".dk", root)!, dk.slot, reelAt, out, () => snd.sure());
+  const pl = lanes((slot, at) => pool($(".dk", root)!, slot, at, out, () => snd.sure()), { at: dk.at, slot: dk.slot, reel: reelAt, beside: (d) => fd.peek(fd.beside(d)) });
   const line = bar(root, (sec) => {
     pl.now()?.seek(sec);
     if (g.paused) resume();
@@ -256,6 +257,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   /** 整批換掉：從第一支（或這一類以前看到的那一支）開始。keep＝正在播的留著，後面換新的。 */
   function fresh(keep: boolean, was?: { i: number; sec: number }) {
     const page = keep ? dk.page(dk.at()) : null;
+    pl.hop(was?.i ?? 0, keep);
     dk.reset(was?.i ?? 0, page);
     if (!keep) return enter(was?.i ?? 0, 0, was?.sec);
     // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
@@ -303,13 +305,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else if (pl.now()?.stuck()) pl.now()!.play();
     else pause();
   };
-  /** 換分類。 */
-  const turn = (t: ReelTab) => {
-    host?.action({ type: "tab", tab: t });
-    pl.now()?.pause();
-    void fd.tab(t);
-  };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
+  const sd = turns(root, { fd, pl, prepare, can: () => !tk.on(), reel: () => reelAt(dk.at()), tell: (tab) => host?.action({ type: "tab", tab }) });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),
@@ -328,7 +324,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     end(dy, v) {
       const i = dk.at();
       const s = stepOf({ dy, v, h: dk.h() });
-      if (s && fd.items[i + s]) enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
+      if (s && fd.items[i + s]) sd.scrolled(), enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
       else pl.roll(0), dk.settle(i, settleMs(dy, 0));
     },
     tap,
@@ -365,7 +361,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!snd.fresh()) snd.set(!snd.muted(), true); // 這一下剛好就是「第一次碰到」：已經打開了
     },
     cc: () => nt.flash(cc.toggle(), 1200),
-    tab: (t) => sd.moving() || turn(t),
+    tab: (t) => sd.moving() || sd.turn(t),
     followed: () => fd.drop("subs"),
     info: tu.open,
     again: () => fd.reload(),

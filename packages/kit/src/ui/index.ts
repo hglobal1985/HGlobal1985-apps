@@ -3,6 +3,7 @@
  * 打包時會自動改成直接拿那一個檔（apps/app/babel.config.js），不會因為從這裡拿就把全部都下載下來。
  * 每個元件怎麼用：packages/kit/README.md。
  */
+export { BY_WORD, byWord } from "./words.ts";
 export { AppText, Text, type TextProps, type Tone } from "./text.tsx";
 export { Icon, loadIcons, type IconName, type IconProps } from "./icon";
 export { Press, type PressProps } from "./press";

@@ -14,6 +14,11 @@ export function useLandscape(): boolean {
   const { width, height } = useWindowDimensions();
   return width > height;
 }
+/** 平板的一欄大約多寬（網頁版的說明在 device.web.ts）。 */
+export function useColumn(): number {
+  const { width } = useWindowDimensions();
+  return !useTablet() ? 0 : width >= 900 ? (width - 232) / 2 : width;
+}
 /** 手機系統的字體倍數。 */
 export const systemFont = (): number => PixelRatio.getFontScale() || 1;
 /** 有沒有打開「減少動態效果」。 */

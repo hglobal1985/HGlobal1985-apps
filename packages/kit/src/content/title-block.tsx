@@ -46,8 +46,8 @@ export function TitleBlock({ title, href, from, when, leading, host, below, fact
   const { fs, sp, sz } = useTheme();
   const [wide, setWide] = useState(0);
   const top = fs(TITLE.size);
-  // 先縮小一點；縮到底還放不下才「…」。
-  const size = fitLine(title, room ?? wide, top, top * TITLE_SHRINK);
+  // 先縮小一點；縮到底還放不下才「…」。自己把字放大的人，可以縮回沒放大時的大小。
+  const size = fitLine(title, room ?? wide, top, Math.min(top, sz(TITLE.size)) * TITLE_SHRINK);
   const name = (
     <View role="heading" aria-level={level}>
       <Text bold fixed lines={1} selectable={selectable} style={{ fontSize: size, lineHeight: (size * TITLE.line) / TITLE.size, fontWeight: `${TITLE.weight}` }}>

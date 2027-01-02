@@ -57,7 +57,7 @@ export function PlaceCard({ d, url, inside }: { d: CenterPage; url: string; /** 
                   <View style={{ flexDirection: "row", alignItems: "center", gap: sp(4) }}>
                     <Icon name="walk" size={14} color={c.accent} />
                     <Text variant="caption" bold tone="accent">
-                      走路約 {x.min} 分鐘到中心
+                      走路約 {x.min}{"\u00A0"}分鐘
                     </Text>
                   </View>
                 ) : null}

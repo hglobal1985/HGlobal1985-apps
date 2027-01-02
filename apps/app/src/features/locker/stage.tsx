@@ -37,7 +37,7 @@ type Props = {
   within?: boolean;
 };
 export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within }: Props) {
-  const { c } = useTheme();
+  const { c, sz } = useTheme();
   const { file: f } = d;
   const safe = useSafeAreaInsets();
   const { width, split } = useLayout();
@@ -69,8 +69,8 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within
               {save ? <BigKey icon="download-outline" label="下載" off={!!save.why} onPress={save.onPress} /> : null}
             </BigKeys>
             {f.seconds > 0 ? (
-              <Dark style={{ position: "absolute", right: 10, bottom: 10, paddingHorizontal: 9, height: 26 }}>
-                <Text fixed bold style={{ color: "white", fontSize: 13, lineHeight: 18 }}>
+              <Dark style={{ position: "absolute", right: 10, bottom: 10, paddingHorizontal: 9, height: sz(26) }}>
+                <Text fixed="label" bold style={{ color: "white", fontSize: 13, lineHeight: 18 }}>
                   {clock(f.seconds)}
                 </Text>
               </Dark>
@@ -85,9 +85,9 @@ export function FileStage({ d, main, up, embedded, onOpen, save, onLevel, within
           )}
           {d.edit && !within ? (
             <Press label={`誰看得到：${levelWord(f).title}，按了可以改`} onPress={onLevel} hitSlop={6}>
-              <Dark style={{ flexDirection: "row", gap: 5, height: 34, paddingHorizontal: 12 }}>
+              <Dark style={{ flexDirection: "row", gap: 5, height: sz(34), paddingHorizontal: 12 }}>
                 <Icon name={levelIcon(f.level)} size={16} color="white" fixed />
-                <Text fixed bold style={{ color: "white", fontSize: 14, lineHeight: 20 }}>
+                <Text fixed="label" bold style={{ color: "white", fontSize: 14, lineHeight: 20 }}>
                   {f.pending ? "還沒選誰看得到" : levelWord(f).title}
                 </Text>
                 <Icon name="chevron-down" size={14} color="white" fixed />

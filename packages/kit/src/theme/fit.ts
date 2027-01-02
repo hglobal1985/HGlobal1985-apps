@@ -48,8 +48,13 @@ export function fitOf(i: FitInput): Fit {
   return { text: round(base.text * (1 + more * half)), ui: round(base.ui * (1 + grow * half * 0.55)), space: round(base.space * (1 + grow * half * 0.25)) };
 }
 
-/** 字已經放得很大：一行放不下幾個字，標題要多給兩行。 */
-export const isBig = (fit: Fit, tablet: boolean, desk = 1): boolean => fit.text >= (tablet ? TABLET.text * 1.2 : desk > 1 ? desk * 1.2 : 1.4);
+/** 平板的一欄除以字的倍數還有這麼寬，就和一般手機沒放大時一樣寬鬆，不用改成「字很大」的排法。 */
+const ROOMY = 380;
+/**
+ * 字已經放得很大：一行放不下幾個字，標題要多給兩行，並排的改成一個一個往下排。
+ * 平板還要看寬度（room＝一欄大約多寬）：直拿時整個畫面只有一欄，字放大了還是很寬，照平常的排法才整齊（2027-01-02）。
+ */
+export const isBig = (fit: Fit, tablet: boolean, desk = 1, room = 0): boolean => (tablet ? fit.text >= TABLET.text * 1.2 && room / fit.text < ROOMY : fit.text >= (desk > 1 ? desk * 1.2 : 1.4));
 
 /** 字級和行高乘上倍數（行高取整數，避免一行一行對不齊）。 */
 export const scaled = (n: number, k: number): number => Math.round(n * k * 2) / 2;

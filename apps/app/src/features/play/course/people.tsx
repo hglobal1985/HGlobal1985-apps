@@ -48,10 +48,11 @@ export function People({ page }: { page: CoursePage }) {
 }
 /** 收起來的時候右邊疊幾個小頭像，看得出來有誰。 */
 function Peek({ list }: { list: readonly PagePerson[] }) {
-  const { c, sz } = useTheme();
+  const { c, sz, big } = useTheme();
   return (
     <View aria-hidden style={{ flexDirection: "row", flexShrink: 0 }}>
-      {list.slice(0, PEEK.max).map((p, i) => (
+      {/* 字很大時少疊一個，「上台的人」才放得下。 */}
+      {list.slice(0, big ? PEEK.max - 1 : PEEK.max).map((p, i) => (
         <View key={p.id} style={{ marginLeft: i ? -sz(PEEK.over) : 0, borderRadius: 99, borderWidth: 2, borderColor: c.surface }}>
           <Avatar name={p.name} src={p.avatar} size={PEEK.size} />
         </View>

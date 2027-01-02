@@ -36,6 +36,9 @@ function onTurn(fn: () => void): () => void {
   };
 }
 export const useLandscape = (): boolean => useSyncExternalStore(onTurn, landscape, () => false);
+/** 平板的一欄大約多寬：橫拿時左邊有主選單、內容常常分兩欄。只有平板在用，其他一律 0（視窗變寬變窄才不用整個重畫）。 */
+const column = (): number => (!tablet() ? 0 : innerWidth >= 900 ? (innerWidth - 232) / 2 : innerWidth);
+export const useColumn = (): number => useSyncExternalStore(onTurn, column, () => 0);
 
 let fontCache: number | null = null;
 /** 手機系統的字體倍數。iPhone／iPad 的 Safari 可以量到（標準是 17）；其他瀏覽器量不到就當 1。 */

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanRibbons } from "../../shared/src/settings/ribbons.ts";
 import { amountText, dayRange, minutesText, whenTag, whoText } from "../src/content/say.ts";
-import { fitBlock } from "../src/ui/fit-line.ts";
+import { fitBlock, keepsWords } from "../src/ui/fit-line.ts";
+import { byWord, wordsOf } from "../src/ui/words.ts";
 
 test("日期標：倒數、明天、今天、進行中、已結束；沒有日期不標", () => {
   const t = "2026-12-25";
@@ -29,6 +30,14 @@ test("日期範圍、長度、幾個教材、分享人", () => {
   const who = (name: string) => ({ id: name, name, rank: "", title: "", role: "speaker" as const });
   assert.equal(whoText(["甲", "乙", "甲"].map(who)), "甲、乙");
   assert.equal(whoText(["甲", "乙", "丙", "丁"].map(who)), "甲、乙等 4 位");
+});
+test("標題換行不切斷詞：單一個字、標點跟著前一個詞，左括號跟著後面", () => {
+  assert.deepEqual(wordsOf("成功之夜 2026"), ["成功", "之夜", "2026"]);
+  assert.deepEqual(wordsOf("示範二中心 免費說明會"), ["示範二", "中心", "免費", "說明會"]);
+  assert.deepEqual(wordsOf("幹部培訓（指定邀請）"), ["幹部", "培訓", "（指定", "邀請）"]);
+  assert.deepEqual(wordsOf("上架以後，會自己出現"), ["上架", "以後，", "會自己", "出現"]);
+  assert.equal(byWord("免費說明會 2").replace(/\u200B/g, "|"), "免費|說明會 2");
+  assert.ok(keepsWords("官方活動資料", 60, 28) && !keepsWords("官方活動資料", 50, 28));
 });
 test("文字封面：字短就大、字長就小，一定放得進框", () => {
   assert.equal(fitBlock("表揚大會", 200, 100, 40, 10), 40);

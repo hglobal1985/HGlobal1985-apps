@@ -4,6 +4,8 @@ body { margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-text-size
 #root { display: flex; }
 #hg-layers { position: static; }
 a { color: inherit; text-decoration: none; }
+/* 最後一行不要只剩一個字（2027-01-02）。標題要更平均的自己寫 balance。 */
+html { text-wrap: pretty; }
 /* 整頁不可以兩指放大（杜杜龍永久規定）；看圖、一列幾張有自己的兩指手勢。 */
 html { touch-action: pan-x pan-y; }
 button, a, [role="button"], [role="link"], [role="tab"] { touch-action: manipulation; }
