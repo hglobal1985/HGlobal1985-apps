@@ -11,7 +11,7 @@ import { clock as clockText } from "@shared/time.ts";
 import { api, RequestError, withQuery } from "@kit/data";
 import { takeVoice } from "@kit/feel";
 import { createStore, kv } from "@kit/store";
-import { showFlash } from "@kit/ui";
+import { flashText, showFlash } from "@kit/ui";
 import { speed } from "@/shell/speed";
 import { dropSound, savedPlay } from "../listen/save";
 import { makeDriver } from "./driver";
@@ -103,6 +103,7 @@ const driver = makeDriver({
       const time = clock.get().time;
       return void ask(t.info.lesson, t.info.course, t.listen).then((i) => start(fromInfo(i, time || t.from, t.listen), playing.get().on), () => set({ bad, phase: "bad" }));
     }
+    if (t?.soft) return player.close(), flashText(t.soft, "plain");
     set({ bad, phase: "bad" });
   },
 });
@@ -217,7 +218,7 @@ function count(): void {
 /** 離開時播到哪裡。 */
 export type Left = { id: string; on: string; sec: number; listen: boolean };
 /** place＝在哪一頁的播放位置出現（課程編號、file:檔案編號）；沒有就縮在角落播。sec＝從第幾秒開始。cues＝字幕去哪裡拿。自己的檔案給 url，YouTube 和串流給 source。 */
-export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; cues?: string | null; sec?: number } & ({ url: string; sound: boolean } | { source: PlaySource });
+export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; pic?: Pic | null; ratio?: number | null; cues?: string | null; sec?: number; soft?: string } & ({ url: string; sound: boolean } | { source: PlaySource });
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
   async ready(id: string, on?: string, sec?: number): Promise<void> {
@@ -287,7 +288,7 @@ export const player = {
       return driver.play();
     }
     const source: PlaySource = "source" in f ? f.source : { type: "file", url: f.url, sound: f.sound };
-    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", listen: false, source, start: 0, end: null, from: f.sec ?? null, ratio: f.ratio ?? null, pic: f.pic ?? null, faces: [], cues: f.cues ?? null, info: null }, true);
+    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", listen: false, source, start: 0, end: null, from: f.sec ?? null, ratio: f.ratio ?? null, pic: f.pic ?? null, faces: [], cues: f.cues ?? null, soft: f.soft, info: null }, true);
   },
   play(): void {
     const now = playing.get();

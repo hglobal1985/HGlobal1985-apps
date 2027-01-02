@@ -1,5 +1,5 @@
 /** 檔案頁正中間那一顆：這一種檔案按下去做什麼、不能的時候為什麼。只看資料，不碰畫面（測試看 tests/locker-facts.test.ts）。 */
-import type { LockerFilePage } from "@shared/locker.ts";
+import { type LockerFilePage, RESTING } from "@shared/locker.ts";
 import { lookOf } from "../files/viewer/kind.ts";
 import { isDoc, isMedia, tabOf } from "./core.ts";
 
@@ -9,9 +9,9 @@ export type Main = {
   icon: "play" | "expand-outline" | "document-text-outline" | "open-outline";
   why?: string;
 };
-export function mainOf(d: Pick<LockerFilePage, "file" | "play" | "embed" | "url">, canEmbed: boolean): Main {
+export function mainOf(d: Pick<LockerFilePage, "file" | "play" | "embed" | "url" | "nas">, canEmbed: boolean): Main {
   const { file: f } = d;
-  if (d.play) return { key: "play", label: f.kind === "audio" ? "播放聲音" : "播放影片", icon: "play" };
+  if (d.play) return { key: "play", label: f.kind === "audio" ? "播放聲音" : "播放影片", icon: "play", ...(d.nas === "rest" ? { why: RESTING } : {}) };
   if (d.embed && canEmbed) return { key: "embed", label: "播放影片", icon: "play" };
   if (f.kind === "image" && d.url) return { key: "image", label: "放大看圖", icon: "expand-outline" };
   if (f.link !== undefined) return { key: "link", label: "打開連結", icon: "open-outline", ...(f.link ? {} : { why: tabOf(f) === "video" ? "這支影片現在打不開" : "這個連結沒有網址" }) };

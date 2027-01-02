@@ -12,10 +12,11 @@ export function goOf(f: Pick<DepotFile, "from" | "kind" | "lock" | "id" | "lesso
   return f.from === "own" || f.kind === "video" || f.kind === "youtube" ? pathOf(f as DepotFile) : null;
 }
 
-export type DeskKey = "level" | "rename" | "replace" | "delete";
+export type DeskKey = "level" | "save" | "rename" | "replace" | "delete";
 /** 課程裡的檔案，這四件事要到那一堂去做（那裡一改，這裡自己跟著變）。 */
 const IN_COURSE: Record<DeskKey, string> = {
   level: "課程的檔案跟著課程的權限走，請到那一堂改",
+  save: "課程的檔案到那一堂設定誰可以下載",
   rename: "課程的檔案請到那一堂改名稱",
   replace: "課程的檔案請到那一堂更換",
   delete: "課程的檔案請到那一堂刪除",

@@ -18,7 +18,7 @@ export type StepperProps = {
   unit?: string;
   hint?: string;
   /** 數字要怎麼寫（例：0 寫成「不能用」）；不給就是數字加單位。 */
-  say?: (v: number) => string;
+  say?: (v: number) => string | undefined;
   /** 淡一點：跟著別的設定走的數字。 */
   soft?: boolean;
 };

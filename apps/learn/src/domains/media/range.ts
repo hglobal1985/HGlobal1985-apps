@@ -2,6 +2,7 @@
 import type { R2Range } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import type { Env } from "../../kernel/env.ts";
+import { isNas, toNas } from "./nas.ts";
 
 /** bytes=5-、bytes=5-9、bytes=-500；看不懂的當作要整個檔。 */
 export function readRange(h: string | null, size: number): { from: number; to: number } | "bad" | null {
@@ -21,6 +22,11 @@ export function typed(type: string, how = ""): Record<string, string> {
 /** 找不到檔案回 null。type 不給＝用存檔時記的。 */
 export async function sendFile(c: Ctx, key: string, headers: Record<string, string>, type?: string): Promise<Response | null> {
   const env: Env = c.env;
+  if (isNas(key)) {
+    const how = headers["content-disposition"] ?? "";
+    const name = /filename\*=UTF-8''([^;]+)/.exec(how)?.[1];
+    return toNas(c, key, { download: how.startsWith("attachment"), ...(name ? { name: decodeURIComponent(name) } : {}) });
+  }
   const head = await env.MEDIA.head(key);
   if (!head) return null;
   const size = head.size;

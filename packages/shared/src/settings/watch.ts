@@ -1,4 +1,6 @@
 import { type ReelTab, type ReelTopicTab, REEL_TABS, REEL_TOPIC_TABS } from "../stage.ts";
+import { NAS_LIMITS, NAS_RULES, NAS_SEE, type NasRules } from "../nas.ts";
+import { isDownloadWho } from "../gate-download.ts";
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
@@ -125,6 +127,7 @@ const LEARN: LearnRules = { startPct: 1, donePct: 95, everySec: 60 };
 export const LEARN_LIMITS: Record<keyof LearnRules, [min: number, max: number]> = { startPct: [1, 100], donePct: [50, 100], everySec: [30, 300] };
 
 /** 「watch」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
+const nasRules = shape<NasRules>(NAS_RULES, NAS_LIMITS);
 export const watchSettings = {
   ribbons: setting(RIBBONS, cleanRibbons, true),
   learn: setting(LEARN, shape(LEARN, LEARN_LIMITS)),
@@ -133,6 +136,15 @@ export const watchSettings = {
     for (const k of WHOLE) r[k] = Math.round(r[k]);
     const more = v as { topics?: unknown; tabs?: unknown } | null;
     return { ...r, tabs: cleanTabs(more?.tabs), topics: cleanTopics(more?.topics) };
+  }),
+  /** 放微信影片的 NAS（後台「NAS 影片庫」）；全部是整數。 */
+  nas: setting(NAS_RULES, (v) => {
+    const r = nasRules(v);
+    for (const k of Object.keys(NAS_LIMITS) as (keyof typeof NAS_LIMITS)[]) r[k] = Math.round(r[k]);
+    const x = (v ?? {}) as { see?: unknown; saveWho?: unknown };
+    r.see = NAS_SEE.find((o) => o.key === x.see)?.key ?? NAS_RULES.see;
+    r.saveWho = isDownloadWho(x.saveWho) && x.saveWho ? x.saveWho : NAS_RULES.saveWho;
+    return r;
   }),
   reel_tune: setting(NO_TUNE, cleanTune),
   /** 短影音成效的建議按過「先不要」：哪一個 → 到哪一天以前不再出現。 */

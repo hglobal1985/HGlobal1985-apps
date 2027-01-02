@@ -3,6 +3,7 @@ import { api, errorText, refresh, RequestError } from "@kit/data";
 import { go, openOutside } from "@kit/layers";
 import { askLogin, confirmAsk, flashFail, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT, type DepotAbout, type DepotAdded, type DepotFile, type DepotTag } from "@shared/depot.ts";
+import type { DownloadWho } from "@shared/gate-download.ts";
 import type { LevelChoice } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
 import { maySave } from "../files/save-gate.tsx";
@@ -91,9 +92,14 @@ export async function setLevel(files: readonly DepotFile[], to: LevelChoice): Pr
   const { own, skip } = ownOnly(files);
   if (await act("POST", "/locker/level", { files: ids(own), ...to, owner: DEPOT })) skipped(skip);
 }
+export async function setSaveWho(files: readonly DepotFile[], who: DownloadWho): Promise<void> {
+  const { own, skip } = ownOnly(files);
+  if (await act("POST", "/depot/save", { files: ids(own), who })) skipped(skip);
+}
 export const setTags = (files: readonly DepotFile[], d: { add: number[]; drop: number[] }): Promise<unknown> => act("POST", "/depot/tags", { files: ids(files), ...d });
 export const moveFiles = (files: readonly DepotFile[], to: string): Promise<unknown> => act("POST", "/depot/move", { files: ids(files), to });
 export const rename = (f: DepotFile, name: string): Promise<unknown> => act("PUT", `/locker/files/${f.id}`, { name });
+export const setCaption = (f: DepotFile, caption: string): Promise<unknown> => act("PUT", `/locker/files/${f.id}`, { caption });
 export const setNote = (f: DepotFile, note: string): Promise<unknown> => act("PUT", `/depot/files/${f.id}`, { note });
 /** 進回收桶、30 天可以拿回來。還有地方在用的先寫清楚是哪裡；沒有就直接刪，不問。 */
 export async function dropFiles(files: readonly DepotFile[]): Promise<boolean> {

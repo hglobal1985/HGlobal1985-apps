@@ -5,6 +5,7 @@
  * YouTube 連不到時，那幾項會沒過。
  */
 import { appleChecks } from "./apple.mjs";
+import { nasChecks } from "./nas.mjs";
 import { sideChecks } from "./sides.mjs";
 import { check, demo, finish, IPHONE, PIXEL, wait } from "./phone.mjs";
 
@@ -470,5 +471,6 @@ await check("左下角的資訊：直式三秒後縮、自己按開就一直開�
   return p;
 });
 await appleChecks();
+await nasChecks();
 await sideChecks();
 await finish();

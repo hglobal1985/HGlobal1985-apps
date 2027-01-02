@@ -16,6 +16,8 @@ export type Feeds = {
   cursor(): string | null;
   /** 一支播幾輪就自己換下一支；0＝一直重播。 */
   loops(): number;
+  /** 微信影片等幾秒還沒有動靜就換下一支。 */
+  wait(): number;
   /** 看到第 i 支了：剩不多就抓下一批。 */
   near(i: number): void;
   /** 分享的那一支打不開：整頁寫清楚。播放器都準備好以後才能叫。 */
@@ -24,6 +26,8 @@ export type Feeds = {
   add(feed: ReelFeed): void;
   /** 這一支壞了：拿掉。 */
   cut(id: string): void;
+  /** 還沒看到的裡面，這一種全部先拿掉。 */
+  cutAll(is: (r: Reel) => boolean): void;
   /** 第 i、j 項對調。 */
   swap(i: number, j: number): void;
   /** 他是點分享的連結進來的：第一支不可以換人。 */
@@ -80,6 +84,7 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
   let cursor = boot.feed?.cursor ?? null;
   let tab: ReelTab = boot.feed?.tab ?? "for";
   let loops = boot.feed?.loops ?? 1;
+  let wait = boot.feed?.wait ?? 3;
   let turn = 0;
   let loading = false;
   let tries = 0;
@@ -111,6 +116,7 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
     cursor = feed.cursor;
     tab = of = feed.tab;
     loops = feed.loops ?? 1;
+    wait = feed.wait ?? wait;
     if (feed.tabs) top.put(feed.tabs, tab);
     else top.mark(tab, true);
     blank(items.length ? undefined : none(tab));
@@ -194,6 +200,7 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
     now: () => tab,
     cursor: () => cursor,
     loops: () => loops,
+    wait: () => wait,
     near,
     lost: () => held && got(held),
     put,
@@ -203,6 +210,13 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
       if (i <= on.at()) return;
       items.splice(i, 1);
       on.changed(i);
+    },
+    cutAll(is) {
+      const from = items.findIndex((x, i) => i > on.at() && !("insert" in x) && is(x));
+      if (from < 0) return;
+      items.splice(from, items.length - from, ...items.slice(from).filter((x) => "insert" in x || !is(x)));
+      on.changed(from);
+      near(on.at());
     },
     swap: (i, j) => void ([items[i], items[j]] = [items[j]!, items[i]!]),
     asked: () => !!open,

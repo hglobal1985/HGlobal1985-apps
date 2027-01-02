@@ -84,6 +84,8 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (p === "/api/v3/like") return json({ on: (await req.json()).on, n: 88 });
       if (p === "/api/v3/follow") return json({ on: (await req.json()).on, n: 1281 });
       if (p === "/api/v3/speed") return speeds.push(...(await req.json()).list), json({ ok: true });
+      if (p === "/demo/nas-hang.mp4") return new Promise(() => undefined);
+      if (p === "/demo/nas-dead.mp4") return new Response(null, { status: 503 });
       if (p === "/demo/events") return json(events);
       if (p.startsWith("/api/")) return json({ error: { code: "demo", message: "示範伺服器沒有這個功能" } }, 404);
       if (p === "/demo/look") return (worn = { skin: u.searchParams.get("skin") ?? "", files: u.searchParams.get("files") ?? "", ver: u.searchParams.get("ver") ?? "" }), json(worn);
@@ -104,6 +106,9 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (first) feed.items.unshift(...feed.items.splice(feed.items.findIndex((e) => e.id === `r-${first}`), 1));
       const only = u.searchParams.get("only"); // ?only=y：只留 YouTube；m＝自己的影片、h＝串流
       if (only) feed.items = feed.items.filter((e) => e.id.startsWith(`r-${only}`));
+      // ?nas=dead、hang：自己的影片都當成放在 NAS 上的微信影片，NAS 剛好斷線（馬上失敗、一直沒有回應）
+      const nas = u.searchParams.get("nas");
+      if (nas) feed.items = feed.items.map((e) => (e.source?.type === "mp4" ? { ...e, target: { kind: "file", id: e.id }, source: { type: "mp4", url: `/demo/nas-${nas}.mp4` } } : e));
       // ?late：YouTube 都從中間播，另外帶開頭那一段備用
       if (u.searchParams.has("late")) feed.items = feed.items.map((e) => (e.source?.type === "yt" ? { ...e, start: e.start + 100, end: e.end + 100, quick: { start: e.start, end: e.end, at: `${e.start}-demo` } } : e));
       // ?exam：順不順的考試（smooth/exam.mjs）：28 支 YouTube，第一支從開頭、其他都從中間播

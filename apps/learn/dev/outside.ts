@@ -61,6 +61,8 @@ export async function fakeOutside() {
     } as Record<string, unknown>,
   };
   net.fetch = async (input, init = {}) => {
+    // 本機試微信影片時，NAS 的小程式是真的。
+    if (process.env.NAS_URL && String(input).startsWith(process.env.NAS_URL)) return fetch(input, init);
     const url = new URL(input);
     const headers = new Headers(init.headers);
     if (headers.get("content-encoding") === "aes128gcm") {

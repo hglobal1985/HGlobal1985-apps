@@ -17,6 +17,7 @@ export async function sweepOps(j: Job): Promise<{ note: string }> {
       st(j.db, "DELETE FROM audit WHERE id IN (SELECT id FROM (SELECT id, at FROM audit ORDER BY id LIMIT 2000) WHERE at < ?)", old),
       st(j.db, "DELETE FROM error_marks WHERE at < ?", old),
       st(j.db, "DELETE FROM cloud_days WHERE day < ?", daysAgo(400)),
+      st(j.db, "DELETE FROM app_outages WHERE since < ?", daysAgo(400)),
     ])),
     ...(await write(j.events, Object.keys({ ...SPEED_KINDS, ...MISHAPS }).map((k) => st(j.events, "DELETE FROM speed_days WHERE kind = ? AND day < ?", k, day)))),
   ];

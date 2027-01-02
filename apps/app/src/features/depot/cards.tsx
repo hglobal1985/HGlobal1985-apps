@@ -1,6 +1,6 @@
 /** 檔案的兩種樣子：圖片格、一列一列。點了直接打開；「⋯」是其他可以做的事。 */
 import { memo } from "react";
-import { View } from "react-native";
+import { View, type ViewStyle } from "react-native";
 import { whyShut } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BY_WORD, byWord, fromPic, Icon, IconButton, Img, Press, Text } from "@kit/ui";
@@ -32,6 +32,14 @@ function tap({ f, picked, onPick, hold }: Props) {
 const factsOf = (f: DepotFile): string => plain(f).replace(/(\d) (?=[KMG]?B|頁)/g, "$1\u00A0");
 const DARK = "rgba(0,0,0,.62)";
 
+/** 超級管理員分辨用：這個檔案放在 NAS（一般會員的資料裡沒有這一欄）。 */
+function NasMark({ style }: { style: ViewStyle }) {
+  return (
+    <View accessible accessibilityLabel="來自 NAS" style={[{ width: 22, height: 22, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: DARK }, style]}>
+      <Icon name="server-outline" size={13} color="white" fixed />
+    </View>
+  );
+}
 export const FileCard = memo(function FileCard(p: Props) {
   const { c, tint, sp, sz } = useTheme();
   const strip = sz(30);
@@ -59,6 +67,7 @@ export const FileCard = memo(function FileCard(p: Props) {
               {f.seconds ? clock(f.seconds) : fileKind(f.kind).label}
             </Text>
           </View>
+          {f.nas ? <NasMark style={{ position: "absolute", left: 7, bottom: 7 }} /> : null}
           {picked !== undefined || f.lock ? (
             <View style={{ position: "absolute", top: 7, left: 7, width: 27, height: 27, borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: picked ? c.accent : DARK }}>
               <Icon name={picked === undefined ? "lock-closed" : picked ? "checkmark" : "ellipse-outline"} size={16} color="white" fixed />
@@ -101,7 +110,10 @@ export const FileLine = memo(function FileLine(p: Props) {
     <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: c.border }}>
       <Press squeeze="row" {...tap(p)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(slim ? 8 : 12), paddingVertical: sp(slim ? 7 : 9) }}>
         {picked !== undefined ? <Icon name={picked ? "checkmark-circle" : "ellipse-outline"} size={24} color={picked ? c.accent : c.textMuted} /> : null}
-        <FilePic f={f} w={slim ? 48 : 76} />
+        <View>
+          <FilePic f={f} w={slim ? 48 : 76} />
+          {f.nas ? <NasMark style={{ position: "absolute", left: 2, bottom: 2 }} /> : null}
+        </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text bold variant="callout" lines={2} style={BY_WORD}>
             {byWord(f.name)}

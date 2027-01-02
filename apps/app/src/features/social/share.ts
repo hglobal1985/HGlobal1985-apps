@@ -8,7 +8,7 @@ import { fullUrl, shareLink } from "@kit/ui";
 
 const texts = (): ShareTexts => frontStore.get().share ?? DEFAULT_SHARE;
 /** 分享選單會自己把網址接在後面，所以文字最後那一行網址先拿掉。 */
-async function send(kind: "play" | "course" | "clip", id: string, title: string, path: string, text: string): Promise<void> {
+async function send(kind: "play" | "course" | "clip" | "file", id: string, title: string, path: string, text: string): Promise<void> {
   const url = fullUrl(path);
   const ok = await shareLink({ title, url, text: text.replace(url, "").trimEnd() });
   if (ok) void api("POST", "/shared", { kind, id }).catch(() => undefined);

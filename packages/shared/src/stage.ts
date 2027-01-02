@@ -16,8 +16,8 @@ export type Reel = {
   /** 這一則的編號（清單裡不重複）。 */
   id: string;
   kind: "lesson" | "clip";
-  /** 讚、留言、分享、加到清單、觀看都記在它上面：lesson＝播放編號、clip＝開場短影音編號。 */
-  target: { kind: "play" | "clip"; id: string };
+  /** 讚、留言、分享、加到清單、觀看都記在它上面：play＝播放編號、clip＝開場短影音編號、file＝課程檔案下載的影片（NAS 上的微信影片，kind 一樣寫 clip）。 */
+  target: { kind: "play" | "clip" | "file"; id: string };
   lessonId: string | null;
   courseId: string | null;
   title: string;
@@ -27,7 +27,7 @@ export type Reel = {
   desc: string;
   date: string;
   /** 左下角的圓形頭像與訂閱鈕：系列＞課程；clip＝它的大項目。 */
-  owner: { kind: "series" | "course" | "brand"; id: string; name: string; image: string | null; subs: number; subscribed: boolean };
+  owner: { kind: "series" | "course" | "brand" | "tag"; id: string; name: string; image: string | null; subs: number; subscribed: boolean };
   /** 看完整版。 */
   href: string;
   source: ReelSource;
@@ -41,6 +41,8 @@ export type Reel = {
   /** 寬 ÷ 高；null＝還不知道。 */
   ratio: number | null;
   poster: string | null;
+  /** 放在 NAS 上的影片：只給超級管理員分辨用。 */
+  nas?: true;
   /** 極小的預覽圖（data:），封面還沒來時先用它當背景。 */
   tiny?: string;
   captions?: string | null;
@@ -97,6 +99,8 @@ export type ReelFeed = {
   tabs?: ReelTab[];
   /** 一支播幾輪就自己換下一支（後台「短影音設定」）；0＝一直重播、要自己滑；沒寫＝1（杜杜龍 2026-12-22 第 26 項）。 */
   loops?: number;
+  /** 微信影片等幾秒還沒有動靜，就安靜換下一支（後台「NAS 影片庫」）。 */
+  wait?: number;
   /** 這一批的影片網址可以用到什麼時候（毫秒）；沒寫＝七天。離線程式用它決定存好的還能不能給。 */
   until?: number;
   /** 打開分享的那一支失敗時，給人看的一句話（連結不正確、已經下架）。 */

@@ -1,18 +1,21 @@
 /** 把挑好的影片變成短影音舞台要的樣子；讚、留言、觀看、訂閱、誰說讚一趟查完。 */
-import type { Reel } from "../../shared.ts";
+import { type Reel, isSuper, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { type CourseGate, brandPath, coverOf, lessonPic, pubUrl, seriesOf, seriesPath, whoOf } from "../catalog/index.ts";
 import type { Brand, Catalog, Course, Lesson } from "../catalog/types.ts";
 import { clipUrl } from "../media/clip.ts";
+import { allTags } from "../depot/tags.ts";
 import { muxPlay } from "../media/mux.ts";
 import { lessonHasCues } from "../speech/cues.ts";
+import { nasUrl } from "../media/nas.ts";
 import type { Clip } from "./clips.ts";
+import { FILM_TAG, type FilmNow, filmPic } from "./films.ts";
 import { atOf } from "./pass.ts";
 import { dayOf } from "./pool.ts";
 
 /** 要播的一支：哪一筆教材的哪一段，或一支開場短片。id＝這一則在清單裡的編號。 */
-export type Show = { id: string; l: Lesson; start: number; end: number; /** 來不及的時候改播的那一段（只有 YouTube 用）。 */ quick?: { start: number; end: number } | null } | { id: string; clip: Clip };
+export type Show = { id: string; l: Lesson; start: number; end: number; /** 來不及的時候改播的那一段（只有 YouTube 用）。 */ quick?: { start: number; end: number } | null } | { id: string; clip: Clip } | { id: string; film: FilmNow; file: string };
 type Target = Reel["target"];
 type Owner = Pick<Reel["owner"], "kind" | "id" | "name" | "image"> & { href: string };
 
@@ -30,6 +33,11 @@ function ownerOf(c: Course): Owner {
   const s = seriesOf(c);
   return s ? { kind: "series", id: s.id, name: s.title || s.name, image, href: seriesPath(s) } : { kind: "course", id: c.id, name: c.title, image, href: c.path };
 }
+/** 微信影片的頭像：「微信」這個標籤，可以訂閱，按了打開標籤頁。 */
+async function filmOwner(c: Ctx): Promise<Owner | null> {
+  const t = (await allTags(c)).list.find((x) => x.kind === "cat" && x.ref === FILM_TAG);
+  return t ? { kind: "tag", id: String(t.no), name: t.name, image: sized(t.pic?.src, 160), href: t.path } : null;
+}
 function clipOwner(cat: Catalog, x: Clip): Owner | null {
   if (x.kind === "brand") {
     const b = cat.brands.get(x.target);
@@ -44,8 +52,9 @@ const DAYS = 7 * 86_400;
 export async function reelsOf(c: Ctx, g: CourseGate, shows: readonly Show[]): Promise<Reel[]> {
   if (!shows.length) return [];
   const cat = await c.catalog();
-  const own = shows.map((x) => ("l" in x ? ownerOf(x.l.course) : clipOwner(cat, x.clip)));
-  const targets = shows.map((x): Target => ("l" in x ? { kind: "play", id: x.l.play } : { kind: "clip", id: x.clip.id }));
+  const wx = shows.some((x) => "film" in x) ? await filmOwner(c) : null;
+  const own = shows.map((x) => ("l" in x ? ownerOf(x.l.course) : "film" in x ? wx : clipOwner(cat, x.clip)));
+  const targets = shows.map((x): Target => ("l" in x ? { kind: "play", id: x.l.play } : "film" in x ? { kind: "file", id: x.file } : { kind: "clip", id: x.clip.id }));
   const [n, subs] = await numbers(c, targets, own.flatMap((o) => (o ? [o] : [])));
   const list = await Promise.all(
     shows.map(async (x, i): Promise<Reel | null> => {
@@ -54,6 +63,10 @@ export async function reelsOf(c: Ctx, g: CourseGate, shows: readonly Show[]): Pr
       const f = subs.get(`${o.kind}:${o.id}`);
       const owner = { kind: o.kind, id: o.id, name: o.name, image: o.image, subs: f?.n ?? 0, subscribed: !!f?.mine };
       const common = { id: x.id, target: targets[i]!, owner, ...n[i]! };
+      if ("film" in x) {
+        const part = await filmPart(c, x.film, x.file);
+        return part && { ...common, ...part, ...(c.viewer && isSuper(c.viewer) ? { nas: true as const } : {}) };
+      }
       if (!("l" in x)) return { ...common, ...clipPart(x.clip, o.href) };
       const source = await sourceOf(c, x.l, x.start, x.end);
       const quick = x.quick && x.start > 40 ? { quick: { ...x.quick, ...(await saidAt(c, x.l, x.quick)) } } : {};
@@ -69,6 +82,14 @@ function clipPart(x: Clip, href: string): Part & Pick<Reel, "source"> {
     kind: "clip", lessonId: null, courseId: null, title: x.title, courseTitle: "", who: "", desc: "", date: "", href, source: { type: "mp4", url: clipUrl(x.file) },
     start: 0, end, at: "0", ratio: x.w && x.h ? Math.round((x.w / x.h) * 1000) / 1000 : null, poster: clipPoster(x), captions: null,
   };
+}
+/** 微信影片本來就短：整支播，不截。 */
+async function filmPart(c: Ctx, x: FilmNow, id: string): Promise<(Part & Pick<Reel, "source">) | null> {
+  const [url, poster] = await Promise.all([nasUrl(c.env, x.key, c.ms, { sec: DAYS }), filmPic(c, x)]);
+  return url ? {
+    kind: "clip", lessonId: null, courseId: null, title: x.title, courseTitle: "", who: x.author, desc: x.caption.slice(0, 300), date: twDay(Date.parse(x.at)), href: `/f/${id}`, source: { type: "mp4", url },
+    start: 0, end: Math.max(1, Math.round(x.sec)), at: "0", ratio: x.ratio && Math.round(x.ratio * 1000) / 1000, poster, captions: null,
+  } : null;
 }
 async function lessonPart(c: Ctx, g: CourseGate, l: Lesson, start: number, end: number): Promise<Part> {
   const no = l.course.nos.get(l.id);

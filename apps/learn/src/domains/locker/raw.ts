@@ -6,12 +6,13 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import type { Env } from "../../kernel/env.ts";
 import { fail, sameText } from "../../kernel/http.ts";
 import { fromEdge, toEdge } from "../media/edge.ts";
+import { isNas, toNas } from "../media/nas.ts";
 import { sendFile } from "../media/range.ts";
 
 const DAY = 86_400;
 /** 沒有設定鑰匙就不發網址；本機用固定的。 */
 const secretOf = (env: Env): string => env.MEDIA_URL_SECRET || (env.DEV === "1" ? "dev" : "");
-const KEY = /^(?:locker\/[\w-]+\/[\w.-]+|blob\/[\w./-]+)$/;
+const KEY = /^(?:locker\/[\w-]+\/[\w.-]+|blob\/[\w./-]+|nas\/[\w-]+\.mp4)$/;
 /** 可以直接在畫面上看的；其他的一律當成下載，免得有人把網頁檔放上來騙人點。 */
 const SHOW = /^(?:image\/(?:jpeg|png|webp|avif|gif)|video\/(?:mp4|webm|quicktime)|audio\/(?:mp4|mpeg|aac|x-m4a|ogg|wav))$/;
 
@@ -23,21 +24,24 @@ async function sign(secret: string, text: string): Promise<string> {
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
   return btoa(String.fromCharCode(...sig)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+/** NAS 影片的「下載」連簽名一起：拿播放用的網址自己加上下載的記號不算數。 */
+const signedText = (key: string, until: number, download: boolean): string => `${key}|${until}${download && isNas(key) ? "|dl" : ""}`;
 export async function rawUrl(env: Env, key: string | null | undefined, o: { name?: string; download?: boolean } = {}): Promise<string | null> {
   const secret = secretOf(env);
   if (!key || !secret) return null;
   const until = Math.floor(Date.now() / 1000 / DAY) * DAY + 2 * DAY;
-  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${until}&s=${await sign(secret, `${key}|${until}`)}${o.name ? `&n=${encodeURIComponent(o.name)}` : ""}${o.download ? "&dl=1" : ""}`;
+  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${until}&s=${await sign(secret, signedText(key, until, !!o.download))}${o.name ? `&n=${encodeURIComponent(o.name)}` : ""}${o.download ? "&dl=1" : ""}`;
 }
 async function keyOf(c: Ctx): Promise<string | null> {
   const [key, until, sig, secret] = [c.q("k") ?? "", Number(c.q("e")), c.q("s") ?? "", secretOf(c.env)];
   if (!secret || !KEY.test(key) || key.includes("..") || !Number.isInteger(until) || until < Date.now() / 1000) return null;
-  return sameText(await sign(secret, `${key}|${until}`), sig) ? key : null;
+  return sameText(await sign(secret, signedText(key, until, c.q("dl") === "1")), sig) ? key : null;
 }
 /** GET、HEAD /api/v2/locker/raw：照片、影片（可以拖時間軸）、下載。 */
 export async function raw(c: Ctx): Promise<Response> {
   const key = await keyOf(c);
   if (!key) return fail(403, "bad_link", "這個連結已經過期，請回到行動大學重新打開");
+  if (isNas(key)) return toNas(c, key, { download: c.q("dl") === "1", name: c.q("n") ?? "" });
   const range = c.req.headers.get("range");
   // 縮圖很小、會一直重複看：放在機房快取，不用每次讀檔案桶。
   const small = /\.t\.jpg$|^blob\/t\//.test(key) && c.req.method === "GET" && !c.q("dl");

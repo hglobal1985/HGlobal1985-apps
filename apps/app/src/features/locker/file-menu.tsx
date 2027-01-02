@@ -97,7 +97,7 @@ function Menu({ file: f, host, show, onClose }: { file: LockerFile; host: Host; 
     if (k === "download" && !data) return "讀取中，請再按一次";
     if (k === "page" && host.onOpen) return "現在就在這一頁";
     if ((k === "edm" || k === "schedule") && image && viewer && !more) return "讀取中，請再按一次";
-    return menuWhy(k, { file: f, edit: host.edit, download: data?.download ?? null, member: !!viewer, fixed: !!host.fixed, desks: more?.desks.length ?? 0 });
+    return menuWhy(k, { file: f, edit: host.edit, download: data?.download ?? null, shut: data?.save?.title, member: !!viewer, fixed: !!host.fixed, desks: more?.desks.length ?? 0 });
   };
   const run = (k: Key) => {
     if (k === "download") return void saveUrl({ url: data!.download!, name: f.name, type: data!.mime, size: f.bytes }).catch(flashFail);

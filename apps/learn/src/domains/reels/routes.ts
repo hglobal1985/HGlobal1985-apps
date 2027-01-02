@@ -1,6 +1,7 @@
 import { type Routes, get, post } from "../../kernel/router.ts";
 import { takeEvents } from "./events.ts";
 import { reelsFeed } from "./feed.ts";
+import { filmsPage, moveFilms } from "./film-desk.ts";
 import { frameImage, prepareFrame } from "./frames.ts";
 import { reelCaptions } from "./open.ts";
 import { answerTip, neverPage, statsPage, weighLesson } from "./stats.ts";
@@ -11,6 +12,8 @@ export const routes: Routes = [
   get("/reels/captions/:id", "guest", reelCaptions, { calm: true }),
   post("/reels/events", "guest", takeEvents, { calm: true }),
   post("/reels/frame", "guest", prepareFrame, { calm: true }),
+  get("/admin/reel-films", "super", filmsPage),
+  post("/admin/reel-films", "super", moveFilms),
   get("/admin/reel-topics", "super", topicCount),
   get("/admin/reels-stats", "super", statsPage),
   get("/admin/reels-stats/never", "super", neverPage),

@@ -14,8 +14,8 @@ import { TalkSheet } from "@/features/social/talk/sheet.tsx";
 import { titleOf } from "../../../stage/view/text.ts";
 
 export type Panel = { type: "comments" | "save" | "likers" | "desc"; reel: Reel };
-/** 放進清單的是哪一個：教材本身；開場短影音沒有自己的頁，放它的系列或品牌。 */
-const tile = (r: Reel): TileRef => (r.lessonId ? { kind: "lesson", id: r.lessonId, ...(r.courseId ? { on: r.courseId } : {}) } : { kind: r.owner.kind, id: r.owner.id });
+/** 放進清單的是哪一個：教材本身；開場短影音沒有自己的頁，放它的系列或品牌；微信影片放那個檔案。 */
+const tile = (r: Reel): TileRef => (r.lessonId ? { kind: "lesson", id: r.lessonId, ...(r.courseId ? { on: r.courseId } : {}) } : r.target.kind === "file" ? { kind: "file", id: r.target.id } : { kind: r.owner.kind as "series" | "course" | "brand", id: r.owner.id });
 
 /** stage＝null：手機 App 版的舞台在內嵌網頁裡，影片不跟著縮，其他一樣。 */
 export default function Panels({ stage, what, onClose }: { stage: ReelStage | null; what: Panel; onClose: () => void }) {
@@ -26,7 +26,7 @@ export default function Panels({ stage, what, onClose }: { stage: ReelStage | nu
     return () => (stage?.hold(false), stage?.talk(0));
   }, [stage]);
   if (what.type === "likers") return <LikersSheet kind={r.target.kind} id={r.target.id} onClose={onClose} />;
-  if (what.type === "save") return <AddSheet what={tile(r)} title={r.lessonId ? titleOf(r) : r.owner.name} onClose={onClose} />;
+  if (what.type === "save") return <AddSheet what={tile(r)} title={r.target.kind === "clip" ? r.owner.name : titleOf(r)} onClose={onClose} />;
   return <Talk stage={stage} r={r} intro={what.type === "desc"} onClose={onClose} />;
 }
 function Talk({ stage, r, intro, onClose }: { stage: ReelStage | null; r: Reel; intro: boolean; onClose: () => void }) {
@@ -62,7 +62,7 @@ function About({ r, onFull }: { r: Reel; onFull: () => void }) {
       <Text variant="headline">{titleOf(r)}</Text>
       {r.who || r.date ? <Text tone="muted">{[r.who, dayText(r.date)].filter(Boolean).join("・")}</Text> : null}
       {r.desc ? <Linked text={r.desc} /> : null}
-      <Button variant="secondary" icon="play" label={r.lessonId ? "看完整版" : "看這個系列"} onPress={onFull} />
+      <Button variant="secondary" icon="play" label={r.lessonId ? "看完整版" : r.target.kind === "file" ? "看這支影片" : "看這個系列"} onPress={onFull} />
     </View>
   );
 }

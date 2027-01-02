@@ -5,8 +5,11 @@ import { backTo } from "../locker/files.ts";
 import { editTag, logPage, overview, setFine, tagsPage, undoFine, undoTag } from "./admin.ts";
 import { askTag, asksPage, decide, tagTodos, tellAsk, undoAsk } from "./asks.ts";
 import { depotCard } from "./at.ts";
-import { addFiles, addLink, moveTo, newTag, purge, setNote, setTags, undos } from "./edit.ts";
+import { addFiles, addLink, moveTo, newTag, purge, setNote, setSaveWho, setTags, undos } from "./edit.ts";
 import { about, files, home, open, tagList } from "./page.ts";
+import { nasCover, nasFilms } from "./nas.ts";
+import { nasGone, undoGone } from "./nas-gone.ts";
+import { nasTodo } from "./nas-trash.ts";
 import { tables } from "./tables.ts";
 import { tellOwn } from "./tell.ts";
 
@@ -24,11 +27,17 @@ export const depot: Domain = {
     post("/depot/files", "page:files", addFiles),
     post("/depot/links", "page:files", addLink),
     post("/depot/move", "page:files", moveTo),
+    post("/depot/save", "page:files", setSaveWho),
     post("/depot/purge", "page:files", purge),
     get("/depot/tags", "page:files", tagList),
     post("/depot/tags", "page:files", setTags),
     post("/depot/tags/new", "page:files", newTag),
     post("/depot/tags/ask", "page:files", askTag),
+    // ── NAS 的小程式送來的（apps/nas，用簽名認，不用登入） ──
+    post("/depot/nas", "open", nasFilms),
+    post("/depot/nas/gone", "open", nasGone),
+    post("/depot/nas/todo", "open", nasTodo),
+    put("/depot/nas/:id/cover", "open", nasCover),
     // ── 後台 ──
     get("/admin/depot", "page:files", overview),
     post("/admin/depot/fine", "page:files", setFine),
@@ -40,7 +49,7 @@ export const depot: Domain = {
   ],
   card: depotCard,
   todos: [tagTodos],
-  undos: { ...undos, "depot.ask": undoAsk, "depot.tag": undoTag, "depot.fine": undoFine },
+  undos: { ...undos, "depot.ask": undoAsk, "depot.tag": undoTag, "depot.fine": undoFine, "depot.gone": undoGone },
   jobs: {
     "depot.tell": { label: "通知訂閱標籤的人：有新檔案", lane: "fast", maxTries: 3, run: tellOwn },
     "depot.asked": { label: "告訴申請標籤的人結果", lane: "fast", maxTries: 5, run: tellAsk },

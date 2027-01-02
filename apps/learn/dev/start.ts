@@ -79,7 +79,7 @@ export async function startDev(o: DevOptions) {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
-    ...out.env, ...keys, DEV: "1", ...(process.env.AS_PREVIEW ? { PREVIEW: "1" } : {}), GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard(), AI: demoAi }), ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, ...keys, NAS_URL: process.env.NAS_URL, NAS_SECRET: process.env.NAS_SECRET, DEV: "1", ...(process.env.AS_PREVIEW ? { PREVIEW: "1" } : {}), GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard(), AI: demoAi }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   // 名冊客戶端跟正式站一樣，一個請求開一份：一直用同一份，改了名字、換了大頭照會看不到。
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster: rosterClient(central.roster, { app: "learn" }), id }), page, look: lookNow });

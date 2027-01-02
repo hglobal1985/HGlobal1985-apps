@@ -2,6 +2,7 @@
  * 雲端檔案（以前叫 Line 儲存櫃）、LINE頻道：前後端共用的格式、文字、小計算。
  * 「這個人看不看得到這個檔案」只有伺服器的 domains/locker/see.ts 會判斷；前台拿到的清單已經濾過，不可以自己再判斷一次。
  */
+import type { DownloadGate } from "./gate-download.ts";
 import { yearsSince } from "./ai.ts";
 import type { ChatPeer } from "./chat.ts";
 import type { LineMine } from "./line.ts";
@@ -214,6 +215,8 @@ export type LockerMine = {
 };
 export const LOCKER_TERMS = 3;
 
+/** 放在杜杜龍 NAS 上的影片，NAS 停電、斷網時寫這一句：不是錯誤，恢復了自己會好（杜杜龍 2027-01-02：前台不可以出現錯誤訊息）。 */
+export const RESTING = "這支影片正在休息，晚一點再來看";
 /** 一個檔案的頁面。 */
 export type LockerFilePage = {
   file: LockerFile;
@@ -232,6 +235,12 @@ export type LockerFilePage = {
   mime: string;
   /** 影片、聲音：全站的播放器要用的；不是影音是 null。 */
   play: PlaySource | null;
+  /** 影片放在 NAS 上；rest＝NAS 現在沒有回應，播放和下載先灰色。 */
+  nas?: "on" | "rest";
+  /** 放在 NAS 上：只給超級管理員分辨用。 */
+  fromNas?: true;
+  /** 課程檔案下載的檔案他不能下載：原因。 */
+  save?: DownloadGate;
   /** 有沒有字幕（有逐字稿就有，看得到影片的人都看得到）。 */
   captions: boolean;
   /** Facebook、Instagram 官方的嵌入播放器。 */
@@ -278,7 +287,7 @@ export type LockerFacts = {
   tags?: string[];
 };
 /** 微信視頻號下載來的影片：原本的說明、作者、當時的互動數。 */
-export type FileOrigin = { url: string; caption?: string; author?: string; at?: string; counts?: [string, string][]; extra?: [string, string][] };
+export type FileOrigin = { url: string; /** NAS 的影片：它上次送來的樣子，和現在比才知道是哪一邊改的。mine＝資料檔是行動大學寫回去的。 */ nas?: { title: string; caption: string; tags: string[]; mine?: true }; caption?: string; author?: string; at?: string; counts?: [string, string][]; extra?: [string, string][] };
 
 /** 還沒存好的檔案（LINE 傳來的大檔）打開網址時看到的。 */
 export type LockerWait = { state: "saving" | "done" | "same" | "fail" | "missing"; /** 存好了、或之前就存過：是哪一個檔案。 */ file?: string; note?: string };

@@ -2,7 +2,8 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { afterMove, answerBig, bigTodo, leftTodo, markLeft, oldShot, oldSite, undoLeft } from "./after.ts";
-import { checkApps } from "./apps.ts";
+import { agreeGone } from "../depot/nas-gone.ts";
+import { appsRound, nasPage, nasWatches, syncNow } from "./nas.ts";
 import { drillJob, startDrill } from "./backup/drill.ts";
 import { back, gone } from "./backup/gone.ts";
 import { makeBackup, startBackup } from "./backup/make.ts";
@@ -51,6 +52,9 @@ export const ops: Domain = {
     post("/admin/backups/:id/restore", "page:backups", startRestore),
     get("/admin/storage", "page:storage", storagePage),
     post("/admin/storage", "page:storage", countNow),
+    get("/admin/nas", "page:nas", nasPage),
+    post("/admin/nas/sync", "page:nas", syncNow),
+    post("/admin/nas/gone", "page:nas", agreeGone),
     get("/admin/after", "page:after", afterMove),
     get("/admin/after/old", "page:after", oldSite),
     get("/admin/after/old/:file", "page:after", oldShot),
@@ -71,7 +75,7 @@ export const ops: Domain = {
     { name: "ops.backup", label: "每天備份全部資料", every: "daily@03:12", run: (j) => startBackup(j, todayId()).then(() => ({ note: "開始備份" })) },
     { name: "ops.drill", label: "每月拿備份真的還原一次", every: "monthly@1-05:10", run: (j) => startDrill(j, drillId(j.ms)).then((id) => ({ note: id ? `拿 ${id} 的備份演練` : "還沒有備份" })) },
     { name: "ops.scrub", label: "刪除帳號滿 21 天，舊備份裡也拿掉", every: "daily@05:36", run: (j) => startScrub(j).then((note) => ({ note })) },
-    { name: "ops.apps", label: "看每一款 App 好不好", every: "5m", run: checkApps },
+    { name: "ops.apps", label: "看每一款 App 好不好", every: "5m", run: appsRound },
     { name: "ops.release", label: "新版上線後盯著看", every: "1m", run: watchRelease },
     { name: "ops.cost", label: "記下雲端用了多少", every: "1h", run: noteCost },
     { name: "ops.mux", label: "記下影片播了幾分鐘", every: "daily@08:40", run: noteMux },
@@ -81,5 +85,5 @@ export const ops: Domain = {
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay, "ops.left": undoLeft },
   todos: [pausedTodo, leftTodo, bigTodo],
   gone, back,
-  watches: [...watches, loginWatch, ...costWatches],
+  watches: [...watches, ...nasWatches, loginWatch, ...costWatches],
 };

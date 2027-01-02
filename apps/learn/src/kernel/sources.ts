@@ -2,7 +2,7 @@
  * 各區登記的「待辦」「主動提醒」「每月報告的段落」（domain.ts 的 todos、watches、report）。App 啟動時收在這裡，
  * 通知那一區和管理中心的「今天」從這裡拿，不用互相引用。
  */
-import type { DocHit, MemberKind, Todo, WatchItem } from "../shared.ts";
+import type { DocHit, MemberKind, NoticeType, Todo, WatchItem } from "../shared.ts";
 import type { Base } from "./base.ts";
 import type { Ctx } from "./ctx.ts";
 
@@ -29,6 +29,8 @@ export type Watch = Pick<WatchItem, "kind" | "group" | "label" | "desc" | "link"
   gapH?: number;
   /** 幾小時查一次；不寫＝每小時。查起來貴的才寫。 */
   everyH?: number;
+  /** 要用自己的通知種類（例如要寄 Email 的）；不寫＝「主動提醒」。 */
+  type?: NoticeType;
   /** 通知的標題；n＝新的有幾筆。 */
   title: (n: number) => string;
   /** 一鍵處理（例如全部再試一次）：做完這一種就先歸零，下次檢查再重新算。回一句話。 */

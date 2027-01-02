@@ -3,10 +3,12 @@ import { DEPOT, iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
 import type { Watch } from "../../kernel/sources.ts";
+import { keepTrashed } from "../depot/nas-trash.ts";
 import { forgetFiles } from "../depot/versions.ts";
 import { dropFiles } from "../media/store.ts";
 import { dropForFiles } from "../speech/work.ts";
 import { forget } from "../social/forget.ts";
+import { AWAY } from "./edit.ts";
 import { type Lock, SHUT_NAME, isShut } from "./see.ts";
 
 export const BIN_DAYS = 30;
@@ -20,7 +22,7 @@ export async function erase(b: Base, list: readonly Gone[], by: string): Promise
   if (!list.length) return;
   const ids = list.map((x) => x.id);
   const depot = await forgetFiles(b, ids);
-  await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids), ...depot.list]);
+  await write(b.db, [st(b.db, "DELETE FROM locker_files WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)), ...forget(b, "file", ids), ...depot.list, ...keepTrashed(b, list.map((x) => x.file_key))]);
   await dropForFiles(b, ids);
   // 同一份內容還有別人、別的地方在用的不會動；沒人用的再進一次檔案的回收桶。
   const keys = (hq: boolean) => list.flatMap((x) => ((x.owner_id === DEPOT) === hq ? [x.file_key, x.thumb_key] : []));
@@ -31,7 +33,7 @@ export async function clean(b: Base & { left?: () => number }): Promise<{ note: 
   const old = iso(b.ms - BIN_DAYS * DAY);
   let n = 0;
   for (let round = 0; round < 10; round++) {
-    const list = await rows<Gone>(b.db, `SELECT id, owner_id, file_key, thumb_key FROM locker_files WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at LIMIT ${PER}`, old);
+    const list = await rows<Gone>(b.db, `SELECT id, owner_id, file_key, thumb_key FROM locker_files WHERE deleted_at IS NOT NULL AND deleted_at < ? AND deleted_by IS NOT '${AWAY}' ORDER BY deleted_at LIMIT ${PER}`, old);
     await erase(b, list, "");
     n += list.length;
     if (list.length < PER) break;

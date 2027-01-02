@@ -4,8 +4,24 @@ import { View } from "react-native";
 import { through, useTheme } from "@kit/theme";
 import { Icon, type IconName, Press, Text } from "@kit/ui";
 
-/** 一排放得下就並排，放不下換行，一律在正中間。 */
-export const BigKeys = ({ children }: { children: ReactNode }) => <View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", alignContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 }, through]}>{children}</View>;
+/** 一排放得下就並排，放不下換行，一律在正中間；why＝現在不能用的原因，寫在按鈕下面。 */
+export function BigKeys({ children, why }: { children: ReactNode; why?: string }) {
+  const { sp } = useTheme();
+  return (
+    <View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", alignContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12 }, through]}>
+      {children}
+      {why ? (
+        <View style={[{ width: "100%", alignItems: "center" }, through]}>
+          <Dark style={{ borderRadius: 14, paddingHorizontal: sp(14), paddingVertical: sp(5) }}>
+            <Text variant="callout" style={{ color: "white", textAlign: "center" }}>
+              {why}
+            </Text>
+          </Dark>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 /** off＝現在不能用：灰色，但是按得到，按了說原因。 */
 export function BigKey({ icon, label, off, main, onPress }: { icon: IconName; label: string; off?: boolean; main?: boolean; onPress: () => void }) {
   const { c, sz, sp } = useTheme();
