@@ -7,7 +7,7 @@ import { music } from "@kit/feel/music";
 import { useTheme } from "@kit/theme";
 import { Button, Field, flashFail, flashText, FormBlock, Icon, IconButton, pickFiles, SegmentTabs, Slider, SortList, Spinner, Switch, SwitchRow, Text } from "@kit/ui";
 import { skinName } from "@shared/festival.ts";
-import { isOwnMusic, MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
+import { lostMusic, MUSIC_MAX, MUSIC_MB, MUSIC_SKINS, MUSIC_TITLE, type MusicItem, type MusicSettings } from "@shared/music.ts";
 import { Cols } from "../setting/cols.tsx";
 import { SettingPage } from "../setting/page.tsx";
 
@@ -48,6 +48,16 @@ function List({ v, set: put }: P) {
   const [skin, setSkin] = useState("");
   const list = skin ? (v.more[skin] ?? []) : v.list;
   const set = (next: MusicItem[]) => put(skin ? { more: { ...v.more, [skin]: next } } : { list: next });
+  /** 佈景原本帶的歌，刪掉了要記著，不然會自己跑回來。 */
+  const lost = lostMusic(skin || "classic", list);
+  const drop = (x: MusicItem) => {
+    const rest = list.filter((y) => y.id !== x.id);
+    put({ ...(skin ? { more: { ...v.more, [skin]: rest } } : { list: rest }), gone: [...(v.gone ?? []), x.id] });
+  };
+  const back = () => {
+    const more = [...list, ...lost].slice(0, MUSIC_MAX);
+    put({ ...(skin ? { more: { ...v.more, [skin]: more } } : { list: more }), gone: (v.gone ?? []).filter((id) => !more.some((x) => x.id === id)) });
+  };
   const { c, sp, sz } = useTheme();
   const { now, toggle } = useTry(v.volume);
   const [sending, setSending] = useState<number | null>(null);
@@ -88,14 +98,22 @@ function List({ v, set: put }: P) {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Field value={x.title} max={MUSIC_TITLE} onChange={(title) => change(x.id, { title })} />
             </View>
-            {x.key && !isOwnMusic(x) ? <IconButton icon="trash-outline" label={`拿掉「${x.title}」`} onPress={() => set(list.filter((y) => y.id !== x.id))} /> : null}
+            <IconButton
+              icon="trash-outline"
+              label={`刪掉「${x.title}」`}
+              onPress={() => {
+                if (now?.id === x.id) toggle(x);
+                drop(x);
+              }}
+            />
             <Switch label={`播「${x.title}」`} value={x.on} onChange={(on) => change(x.id, { on })} />
           </View>
         )}
       />
       <Button fullWidth variant="secondary" icon="add" loading={sending !== null} disabled={sending !== null || list.length >= MUSIC_MAX} label={sending !== null ? `上傳中 ${Math.round(sending * 100)}%` : "加一首自己的音樂"} onPress={() => void add()} />
+      {lost.length ? <Button fullWidth variant="ghost" icon="arrow-undo-outline" disabled={list.length >= MUSIC_MAX} label={`加回原本的歌（${lost.length} 首）`} onPress={back} /> : null}
       <Text variant="caption" tone="muted">
-        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本就有的都沒有版權問題，可以關掉、不能刪。${skin ? `換成「${skinName(skin)}」的時候放這一份。` : ""}`}
+        {`MP3 或 M4A，${MUSIC_MB} MB 以內，最多 ${MUSIC_MAX} 首。請用有授權、可以公開播放的音樂。原本就有的歌刪掉以後，隨時可以加回來；一首都不留就是安靜。${skin ? `換成「${skinName(skin)}」的時候放這一份。` : ""}`}
       </Text>
     </FormBlock>
   );

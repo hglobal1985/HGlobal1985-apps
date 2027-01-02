@@ -15,8 +15,8 @@ export type MusicItem = {
   /** 自己上傳的：檔案的鑰匙（clip/music/…）。 */
   key?: string;
 };
-/** volume：0～100。list＝平常（經典校園）放的；more＝換上別款佈景時放的，每一款自己一份。 */
-export type MusicSettings = { on: boolean; volume: number; list: MusicItem[]; more: Record<string, MusicItem[]> };
+/** volume：0～100。list＝平常（經典校園）放的；more＝換上別款佈景時放的，每一款自己一份。gone＝佈景原本帶的歌裡，杜杜龍刪掉的（只從歌單拿掉，檔案都留著，可以加回來）。 */
+export type MusicSettings = { on: boolean; volume: number; list: MusicItem[]; more: Record<string, MusicItem[]>; gone: string[] };
 
 export const MUSIC_MAX = 20;
 export const MUSIC_MB = 10;
@@ -32,15 +32,15 @@ const OWN: Record<string, readonly MusicItem[]> = Object.fromEntries(
     .filter(([, list]) => list.length),
 );
 export const ownMusic = (skin: string): MusicItem[] => (OWN[skin] ?? OWN.classic!).map((x) => ({ ...x }));
-/** 佈景自己帶的歌（不是杜杜龍上傳的）：可以關掉，不可以刪掉檔案。 */
-export const isOwnMusic = (x: MusicItem): boolean => !!x.song || Object.values(OWN).some((list) => list.some((o) => o.id === x.id));
+/** 這一款原本帶的歌裡，現在不在歌單上的（刪掉的）：後台「加回原本的歌」用。 */
+export const lostMusic = (skin: string, list: readonly MusicItem[]): MusicItem[] => ownMusic(skin).filter((x) => !list.some((y) => y.id === x.id));
 /** 有自己的歌單的佈景（經典校園以外）。 */
 export const MUSIC_SKINS = Object.keys(OWN).filter((x) => x !== "classic");
-export const DEFAULT_MUSIC: MusicSettings = { on: true, volume: 30, list: ownMusic("classic"), more: Object.fromEntries(MUSIC_SKINS.map((x) => [x, ownMusic(x)])) };
+export const DEFAULT_MUSIC: MusicSettings = { on: true, volume: 30, list: ownMusic("classic"), more: Object.fromEntries(MUSIC_SKINS.map((x) => [x, ownMusic(x)])), gone: [] };
 /** 現在這一款佈景放哪幾首（關掉的不算）。 */
 export const musicFor = (s: MusicSettings, skin: string): MusicItem[] => (s.more?.[skin] ?? s.list).filter((x) => x.on);
 
-function cleanList(v: unknown, skin: string): MusicItem[] {
+function cleanList(v: unknown, skin: string, gone: readonly unknown[]): MusicItem[] {
   if (!Array.isArray(v)) return ownMusic(skin);
   const seen = new Set<string>();
   const list: MusicItem[] = [];
@@ -54,8 +54,8 @@ function cleanList(v: unknown, skin: string): MusicItem[] {
     const title = typeof x.title === "string" ? [...x.title.trim()].slice(0, MUSIC_TITLE).join("") : "";
     list.push({ id, title: title || (own?.title ?? "沒有名字的音樂"), on: x.on !== false, ...(song ? { song } : { key: key! }) });
   }
-  // 佈景自己帶的永遠都在（可以關掉，不會不見）。
-  for (const x of ownMusic(skin)) if (!seen.has(x.id) && list.length < MUSIC_MAX) list.push({ ...x, on: false });
+  // 佈景自己帶的，除非是他自己刪掉的，不然都會在（新加的歌也會自己出現，先關著）。
+  for (const x of ownMusic(skin)) if (!seen.has(x.id) && !gone.includes(x.id) && list.length < MUSIC_MAX) list.push({ ...x, on: false });
   return list;
 }
 export function cleanMusic(v: unknown): MusicSettings {
@@ -63,5 +63,10 @@ export function cleanMusic(v: unknown): MusicSettings {
   if (!Array.isArray(s.list)) return DEFAULT_MUSIC;
   const more = (s.more && typeof s.more === "object" ? s.more : {}) as Record<string, unknown>;
   const n = Number(s.volume);
-  return { on: s.on !== false, volume: Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : DEFAULT_MUSIC.volume, list: cleanList(s.list, "classic"), more: Object.fromEntries(MUSIC_SKINS.map((x) => [x, cleanList(more[x], x)])) };
+  const out = Array.isArray(s.gone) ? s.gone : [];
+  const list = cleanList(s.list, "classic", out);
+  const rest = Object.fromEntries(MUSIC_SKINS.map((x) => [x, cleanList(more[x], x, out)]));
+  // 只記真的刪掉的：加回來的、不認識的都不留。
+  const gone = ["classic", ...MUSIC_SKINS].flatMap((x) => lostMusic(x, x === "classic" ? list : rest[x]!)).map((x) => x.id).filter((id) => out.includes(id));
+  return { on: s.on !== false, volume: Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : DEFAULT_MUSIC.volume, list, more: rest, gone };
 }
