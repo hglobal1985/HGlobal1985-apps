@@ -1,0 +1,3 @@
+# 官方映像沒有附的兩個小套件。鎖版本和檢查碼，而且不帶其他套件進來，才不會動到 vLLM 用的版本。
+onnxruntime==1.32.0 --hash=sha256:48b878f9551d465aa79ee94ecaf49a1f6b5d27f2975efa775ded374db14d0af1
+silero-vad==6.3 --hash=sha256:4ac390372ab796e13051684f3f61bb87e2ee49ed947626285f4d55a19e6a3b90

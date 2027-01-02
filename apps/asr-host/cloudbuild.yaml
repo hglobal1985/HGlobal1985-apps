@@ -1,0 +1,24 @@
+# 打包逐字稿主機。不上傳任何東西，從公開的程式庫抓鎖定的那一版。
+# 用法（在 Mac 執行，專案代號不寫在這裡）：docs/new/逐字稿主機-架站交接.md「打包」
+steps:
+  - id: code
+    name: mirror.gcr.io/library/python:3.12-slim
+    script: |
+      #!/usr/bin/env python3
+      import io, os, tarfile, urllib.request
+      url = f"https://codeload.github.com/hglobal1985/HGlobal1985-apps/tar.gz/{os.environ['COMMIT']}"
+      with tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url, timeout=300).read())) as t:
+          part = [m for m in t.getmembers() if m.isfile() and m.name.split("/", 1)[1].startswith("apps/asr-host/")]
+          for m in part:
+              m.name = m.name.split("/", 1)[1]
+          t.extractall("/workspace", part, filter="data")
+      print(len(part), "個檔")
+    env: ["COMMIT=${_COMMIT}"]
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "${_IMAGE}:${_COMMIT}", apps/asr-host]
+images: ["${_IMAGE}:${_COMMIT}"]
+options:
+  logging: CLOUD_LOGGING_ONLY
+  diskSizeGb: 100          # 100 GB 以內免費；不寫機型，預設的才有免費分鐘
+timeout: 3600s
