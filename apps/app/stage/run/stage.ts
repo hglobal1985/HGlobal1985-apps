@@ -19,6 +19,7 @@ import { feeds } from "./feeds.ts";
 import { fitTo, shaped } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard, whole } from "./guard.ts";
+import { lanes } from "./lanes.ts";
 import { netNote, note } from "./note.ts";
 import { order } from "./order.ts";
 import { curtain } from "./player/curtain.ts";
@@ -55,6 +56,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   /** 這一支播完幾輪了。 */
   let laps = 0;
   let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
+  /** 上一次換分類往哪一邊；turned＝剛換過來，還沒上下滑。 */
+  let way: -1 | 1 = 1;
+  let turned = false;
   /** 第一支還沒動：先不畫後面幾頁，它們的封面會跟第一支的影片搶網路。 */
   let calm = true;
 
@@ -148,7 +152,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
       setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 220 : 0);
       // 他有在往下看，左右兩類的第一批才先抓好：滑過去就有畫面。
-      if (seen > 1) setTimeout(() => dk.at() === i && shown && !tk.on() && sd.warm(), 1500);
+      if (seen > 1) setTimeout(() => dk.at() === i && shown && !tk.on() && sd.warm(way, prepare), turned ? 300 : 1500);
     },
     icon(p) {
       if (p !== pl.now()) return;
@@ -184,12 +188,12 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!r) return;
       tr.note(r, "fail", p.sec(), 0);
       console.warn("短影音播不了", r.id, why);
-      if (p !== pl.now()) return fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
+      if (p !== pl.now()) return pl.bad(r.id), fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
       ord.broken(r);
     },
     shape: (p, ratio) => p.reel && shaped(p.reel, ratio, dk, reelAt) && place(),
   };
-  const pl = pool($(".dk", root)!, dk.slot, reelAt, out, () => snd.sure());
+  const pl = lanes((slot, at) => pool($(".dk", root)!, slot, at, out, () => snd.sure()), { at: dk.at, slot: dk.slot, reel: reelAt, beside: (d) => fd.peek(fd.beside(d)) });
   const line = bar(root, (sec) => {
     pl.now()?.seek(sec);
     if (g.paused) resume();
@@ -225,6 +229,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   };
   /** 換到第 i 頁（已經決定了）：先讓它開始播，再處理其他的。 */
   function enter(i: number, ms: number, sec = 0) {
+    const T: number[] = [performance.now()]; // 量測用
     const r = reelAt(i);
     g.fresh();
     calm &&= !i;
@@ -235,8 +240,11 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     cls(root, "in", !!e && !isReel(e)); // 穿插頁：沒有影片，字幕和聲音的按鈕收起來
     cls(root, "lt", !!e && !isReel(e) && e.kind === "promo"); // 淺色的頁：上面的字換成深色
     nt.stay("ask", "");
+    T.push(performance.now()); // 量測用
     dk.settle(i, ms);
+    T.push(performance.now()); // 量測用
     const p = pl.show(r, i, live(), sec);
+    T.push(performance.now()); // 量測用
     place();
     g.center();
     snd.on(p);
@@ -245,6 +253,8 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i)), tu.to(r && dk.page(i));
     showSound();
+    T.push(performance.now()); // 量測用
+    (window as unknown as { __cost?: string }).__cost = T.slice(1).map((t, k) => Math.round(t - T[k]!)).join("+"); // 量測用
     setTimeout(() => dk.at() === i && prepare(), r ? 220 : 200);
   }
   function step(d: -1 | 1, ms = 180) {
@@ -256,6 +266,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   /** 整批換掉：從第一支（或這一類以前看到的那一支）開始。keep＝正在播的留著，後面換新的。 */
   function fresh(keep: boolean, was?: { i: number; sec: number }) {
     const page = keep ? dk.page(dk.at()) : null;
+    pl.hop(was?.i ?? 0, keep);
     dk.reset(was?.i ?? 0, page);
     if (!keep) return enter(was?.i ?? 0, 0, was?.sec);
     // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
@@ -307,9 +318,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const turn = (t: ReelTab) => {
     host?.action({ type: "tab", tab: t });
     pl.now()?.pause();
+    // 左右滑過來的，上面那一排已經先亮新的那一類了（lit）。
+    way = fd.beside(-1) === fd.now() || fd.beside(1) === t ? 1 : fd.beside(1) === fd.now() || fd.beside(-1) === t ? -1 : 1;
+    turned = true;
+    pl.leave(way, reelAt(dk.at()));
     void fd.tab(t);
   };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
+  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),
@@ -328,7 +343,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     end(dy, v) {
       const i = dk.at();
       const s = stepOf({ dy, v, h: dk.h() });
-      if (s && fd.items[i + s]) enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
+      if (s && fd.items[i + s]) (turned = false), enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
       else pl.roll(0), dk.settle(i, settleMs(dy, 0));
     },
     tap,

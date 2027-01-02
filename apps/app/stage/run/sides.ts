@@ -7,7 +7,7 @@ import type { ReelTab } from "../../../../packages/shared/src/stage.ts";
 import { $ } from "./dom.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 
-export type Sides = { start(): boolean; move(dx: number): void; end(dx: number, v: number): void; /** 正在滑過去。 */ moving(): boolean; /** 左右兩類先準備好（省流量的手機不做）。 */ warm(): void };
+export type Sides = { start(): boolean; move(dx: number): void; end(dx: number, v: number): void; /** 正在滑過去。 */ moving(): boolean; /** 左右兩類先準備好，d 那一邊先（省流量的手機不做）；每好一類就做 then。 */ warm(d: -1 | 1, then: () => void): void };
 export type SidesHost = {
   /** 現在可不可以換（留言面板開著不行）。 */
   can(): boolean;
@@ -16,6 +16,8 @@ export type SidesHost = {
   look(t: ReelTab): string;
   /** 還沒準備好就去準備；好了（或失敗）才算完。 */
   ready(t: ReelTab): Promise<void>;
+  /** 手指正往這一類拉、它的清單好了：那一支先在後面動起來。沒有 t＝放回來了。 */
+  aim(t?: ReelTab): void;
   /** 放開手、決定要換了：先停下現在這一支，上面亮新的那一類。 */
   leave(t: ReelTab, ms: number): void;
   /** 上面那一排的字跟著手指變大變小：往 t 走了幾成（0～1）；沒有 t＝放回原位，用 ms 毫秒。 */
@@ -54,23 +56,24 @@ export function sides(root: HTMLElement, h: SidesHost): Sides {
     nx?.remove();
     nx = null;
     to = t;
-    if (!t) return;
+    if (!t) return h.aim();
     const box = document.createElement("div");
     box.className = "ar nx";
     box.setAttribute("aria-hidden", "true");
     box.innerHTML = h.look(t);
     ar.after((nx = box));
-    void h.ready(t).then(() => nx === box && (box.innerHTML = h.look(t)));
+    h.aim(t);
+    void h.ready(t).then(() => nx === box && ((box.innerHTML = h.look(t)), h.aim(t)));
   };
   /** 走到定位再做 f。瀏覽器不報「走完了」也會做。 */
   const after = (ms: number, f: () => void) => setTimeout(f, ms + 20);
   return {
     moving: () => busy,
     start: () => !busy && h.can(),
-    warm() {
+    warm(d, then) {
       if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-      const [a, b] = [h.beside(1), h.beside(-1)];
-      void (a ? h.ready(a) : Promise.resolve()).then(() => (b && h.beside(-1) === b ? h.ready(b) : undefined));
+      const [a, b] = [h.beside(d), h.beside(-d as -1 | 1)];
+      void (a ? h.ready(a).then(then) : Promise.resolve()).then(() => (b && h.beside(-d as -1 | 1) === b ? h.ready(b) : undefined));
     },
     move(dx) {
       const d = dx < 0 ? 1 : -1;
@@ -86,6 +89,7 @@ export function sides(root: HTMLElement, h: SidesHost): Sides {
       busy = true;
       void ar.offsetWidth;
       if (!t) {
+        h.aim();
         at(0, d, ms);
         h.pull(undefined, 0, ms);
         return void after(ms, () => ((busy = false), clear()));

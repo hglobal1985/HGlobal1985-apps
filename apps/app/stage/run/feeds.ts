@@ -37,6 +37,8 @@ export type Feeds = {
   beside(d: -1 | 1): ReelTab | undefined;
   /** 換到那一類會先看到的那一頁（還沒抓到就先寫它的名字）。 */
   look(t: ReelTab): string;
+  /** 那一類會先看到的那一支（清單抓好了才有）；seen＝他看過的。 */
+  peek(t: ReelTab | undefined): { reel: Reel; seen: boolean } | null;
   /** 那一類的第一批清單和封面先抓好。 */
   ready(t: ReelTab): Promise<void>;
   /** 那一類的內容不對了（例如剛訂閱了新的）：下次重新抓。 */
@@ -229,6 +231,11 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
       const k = kept.get(t);
       const e = k?.feed.items[k.i];
       return e ? `<div class="dk">${pageHtml(e, 0)}</div>` : say(k ? none(t) : [REEL_TAB_NAMES[t], "", ""]);
+    },
+    peek(t) {
+      const k = t && kept.get(t);
+      const e = k && k.feed.items[k.i];
+      return e && !("insert" in e) ? { reel: e, seen: k.seen } : null;
     },
     ready,
     drop: (t) => kept.drop(t),
