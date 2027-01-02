@@ -16,6 +16,7 @@ import { speed } from "@/shell/speed";
 import { dropSound, savedPlay } from "../listen/save";
 import { makeDriver } from "./driver";
 import { hidden } from "./here";
+import { soundsOf } from "./opus.ts";
 import { Lap } from "./progress.ts";
 import { isLate, sleep } from "./sleep.ts";
 import { MARK_MS } from "./tube.ts";
@@ -153,7 +154,7 @@ async function ask(id: string, on?: string, listen = false): Promise<PlayInfo> {
   const kept = listen ? await savedPlay(id).catch(() => null) : null;
   try {
     const i = await api<PlayInfo>("GET", infoPath(id, on));
-    return kept ? { ...i, sound: kept.sound } : i;
+    return kept ? { ...i, sound: kept.sound, opus: null } : i;
   } catch (e) {
     const no = e instanceof RequestError && e.status >= 400 && e.status < 500;
     if (kept && no) void dropSound([id]); // 下架了、不能聽了
@@ -162,7 +163,7 @@ async function ask(id: string, on?: string, listen = false): Promise<PlayInfo> {
   }
 }
 /** 只聽聲音時播哪一條：YouTube 換成我們存的聲音檔（沒有就照樣播影片，它不可以藏起來播）；自己主機的都交給聲音元件，不放畫面。 */
-const soundOnly = ({ source, sound }: PlayInfo): PlayInfo["source"] => (sound ? { type: "file", url: sound, sound: true } : source.type === "yt" ? source : { ...source, sound: true });
+const soundOnly = (i: PlayInfo, { source } = i, { sound } = soundsOf(i)): PlayInfo["source"] => (sound ? { type: "file", url: sound, sound: true } : source.type === "yt" ? source : { ...source, sound: true });
 export const fromInfo = (i: PlayInfo, sec: number | null = i.from, listen = false): Track => ({
   key: `lesson:${i.lesson}`, title: i.title, sub: i.sub, href: listen ? "/listen" : i.path, place: listen ? "listen" : i.course, listen,
   source: listen ? soundOnly(i) : i.source, start: i.start, end: i.end, from: sec, ratio: i.ratio, pic: i.pic, faces: i.faces, info: i, cues: i.captions ? `/lessons/${encodeURIComponent(i.lesson)}/captions` : null,
@@ -182,7 +183,7 @@ function start(t: Track, play: boolean): void {
   at.note = null;
   clock.set({ time: from, end: t.end ?? 0, buffered: 0 });
   set({ track: t, phase: play ? "waiting" : "loading", on: play, moved: false, ratio: t.ratio, live: false, muted: false, mark: false, slow: false, raw: false, bad: null, soon: null, fail: null });
-  driver.load({ source: t.source, start: t.start, end: t.end, from, rate, sound: t.info?.sound ?? null }, play);
+  driver.load({ source: t.source, start: t.start, end: t.end, from, rate, ...soundsOf(t.info) }, play);
 }
 
 /** 播完了再看一次：還沒真的動以前封面不要拿掉，YouTube 這時候停在滿滿的「更多影片」。 */

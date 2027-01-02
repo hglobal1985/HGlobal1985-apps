@@ -7,7 +7,7 @@ import { minText } from "./say.ts";
 const sizes: Record<number, string> = { 64: "一小時約 29 MB，講話夠清楚", 128: "一小時約 58 MB，建議", 192: "一小時約 86 MB", 256: "一小時約 115 MB", 320: "一小時約 144 MB，檔案最大" };
 export const KBPS = VDA_KBPS.map((n) => ({ key: String(n), label: String(n), sub: sizes[n]! }));
 
-/** 壓小的那一種先收起來：杜杜龍還在挑音質（2027-01-01），挑好、轉檔主機也換成新版，再放回來。 */
+/** 「M4A 48」收起來：杜杜龍 2027-01-02 改成另外壓一份 Opus（opus.tsx），在他的 Mac 上壓，不用轉檔主機。 */
 const KEEPS = (Object.keys(VDA_KEEP) as VdaKeep[]).filter((k) => k !== "small");
 export function Rules({ v, set }: { v: YtAudioRules; set: (o: Partial<YtAudioRules>) => void }) {
   return (

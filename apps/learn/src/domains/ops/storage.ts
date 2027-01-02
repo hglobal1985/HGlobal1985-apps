@@ -42,6 +42,7 @@ export const FILE_TABLES: Record<string, { sql: string; to: (r: Row, put: Put, h
   // 逐字稿用的聲音：看位置就知道（下面的 byPlace）。
   transcripts: { sql: "SELECT audio_key FROM transcripts WHERE audio_key IS NOT NULL", to: () => undefined },
   yt_audio: { sql: "SELECT audio_key FROM yt_audio", to: () => undefined },
+  yt_small: { sql: "SELECT audio_key FROM yt_small", to: () => undefined },
   // 檔案自己的縮圖，跟著檔案算：檔案沒有人在用，它也是。
   depot_versions: { sql: "SELECT name, file_key FROM depot_versions WHERE file_key IS NOT NULL", to: (r, put) => put(r.file_key, { role: "material", owner: "hq", name: `${r.name}（以前的版本）` }) },
   depot_tags: { sql: "SELECT ref, logo_key, bg_key FROM depot_tags WHERE logo_key IS NOT NULL OR bg_key IS NOT NULL", to: (r, put) => [r.logo_key, r.bg_key].forEach((k) => put(k, { role: "pic", owner: "hq", name: r.ref! })) },

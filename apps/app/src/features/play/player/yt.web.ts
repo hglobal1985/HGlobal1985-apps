@@ -31,6 +31,8 @@ export function youtube(box: HTMLElement, out: Report): Engine {
   let moved = false;
   let live = false;
   let muted = false;
+  /** 聲音由我們的聲音檔出（pair.ts）。 */
+  let quiet = false;
   /** 已經重建過一次／直播已經跳到現在過一次。 */
   let retried = false;
   let jumped = false;
@@ -82,7 +84,7 @@ export function youtube(box: HTMLElement, out: Report): Engine {
     f.title = "影片";
     f.tabIndex = -1;
     strip(false);
-    const q = { enablejsapi: "1", origin: location.origin, playsinline: "1", controls: "0", rel: "0", fs: "0", disablekb: "1", iv_load_policy: "3", cc_load_policy: "0", start: String(Math.floor(o!.from)), ...(muted ? { mute: "1" } : {}) };
+    const q = { enablejsapi: "1", origin: location.origin, playsinline: "1", controls: "0", rel: "0", fs: "0", disablekb: "1", iv_load_policy: "3", cc_load_policy: "0", start: String(Math.floor(o!.from)), ...(muted || quiet ? { mute: "1" } : {}) };
     f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id())}?${new URLSearchParams(q)}`;
     mine = true;
     box.append(f);
@@ -91,15 +93,15 @@ export function youtube(box: HTMLElement, out: Report): Engine {
   const go = () => {
     wait();
     if (!heard) return;
-    send(muted ? "mute" : "unMute");
-    if (!muted) send("setVolume", 100);
+    send(muted || quiet ? "mute" : "unMute");
+    if (!muted && !quiet) send("setVolume", 100);
     send("playVideo");
     poke.fresh();
     if (state !== PLAYING) poke.in(500);
     clearTimeout(stuck);
     stuck = window.setTimeout(() => {
       if (!want || state === PLAYING || state === WAITING) return;
-      if (muted) return calm(), out.held(false);
+      if (muted || quiet) return calm(), out.held(false);
       muted = true;
       send("mute");
       send("playVideo");
@@ -232,7 +234,12 @@ export function youtube(box: HTMLElement, out: Report): Engine {
     },
     mute(on) {
       muted = on;
-      send(on ? "mute" : "unMute");
+      send(on || quiet ? "mute" : "unMute");
+    },
+    quiet(on) {
+      if (quiet === on) return;
+      quiet = on;
+      send(on || muted ? "mute" : "unMute");
     },
     stop() {
       want = false;

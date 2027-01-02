@@ -86,6 +86,8 @@ export type PlayInfo = {
   source: PlaySource;
   /** 同一支影片「只有聲音」的檔（YouTube 存過的才有）：縮小畫面、只聽聲音時改播它。 */
   sound: string | null;
+  /** 同一份聲音壓小的（Opus，放在 MP4 裡）：播得了的手機優先用；舊的手機播不了，用上面那一份。 */
+  opus?: string | null;
   start: number;
   /** null＝播到影片結尾。 */
   end: number | null;

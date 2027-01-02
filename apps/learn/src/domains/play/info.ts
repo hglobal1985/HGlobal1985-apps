@@ -13,6 +13,7 @@ import { gjFind } from "../media/ganjing.ts";
 import { muxFile, muxPlay } from "../media/mux.ts";
 import { secretOf } from "../reels/pass.ts";
 import { lessonHasCues } from "../speech/cues.ts";
+import { smallFiles } from "../speech/small.ts";
 import { soundFiles } from "../speech/youtube.ts";
 import { openLesson } from "./page.ts";
 
@@ -36,11 +37,11 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
   const start = Math.max(0, l.start ?? 0);
   const end = l.end ?? (l.media?.seconds || null);
   const my: Seen | null = seen && { pct: seen.pct, pos: seen.pos, done: seen.done === 1 };
-  const [source, sound, who, key, cues] = await Promise.all([sourceOf(c, l), soundOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", lessonHasCues(c, l)]);
+  const [source, sound, opus, who, key, cues] = await Promise.all([sourceOf(c, l), soundOf(c, l), opusOf(c, l), l.people[0] ? whosOf(c, g, [l.people[0]]) : [], me && !c.viewing ? ticketOf(c.env, me, l.play, c.ms) : "", lessonHasCues(c, l)]);
   const no = x.nos.get(l.id);
   return {
     lesson: l.id, play: l.play, course: x.id, title: l.title, sub: x.title, path: `${x.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
-    source, sound, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
+    source, sound, opus, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
     ratio: l.media!.ratio, pic: lessonPic(l) ?? coverOf(x.art, x.series?.art ?? null), who: who[0] ?? null,
     faces: l.people.flatMap((s) => s.person.photos.map((x) => pubUrl(x.key, x.ver))),
     captions: cues, next: nearOf(g, x, l, 1), last: nearOf(g, x, l, -1), key, every: rules.everySec,
@@ -63,9 +64,15 @@ async function soundOf(c: Ctx, l: Lesson): Promise<string | null> {
   const key = l.media?.type === "youtube" ? (await soundFiles(c)).get(l.media.ref) : undefined;
   return key ? audioUrl(c.env, key, HOURS) : null;
 }
+/** 壓小的那一份（Opus）：手機播得了就優先用，檔案只有四分之一。 */
+async function opusOf(c: Ctx, l: Lesson): Promise<string | null> {
+  const key = l.media?.type === "youtube" ? (await smallFiles(c)).get(l.media.ref) : undefined;
+  return key ? audioUrl(c.env, key, HOURS) : null;
+}
 /**
  * GET /lessons/:id/sound：把聲音存進手機要的那個檔（聽課模式「存到手機」，沒網路也能聽）。
  * 我們主機的影片是一小段一小段的串流，要有附帶的聲音檔才存得了；只開放一段的不給整支。
+ * ?opus=1＝這支手機播得了 Opus，有壓小的就給壓小的。
  */
 export async function soundFile(c: Ctx): Promise<{ url: string }> {
   const cat = await c.catalog();
@@ -77,7 +84,7 @@ export async function soundFile(c: Ctx): Promise<{ url: string }> {
     if (res?.ok) return { url };
   } else if (m.type === "audio" || m.type === "clip" || m.type === "youtube") {
     const s = m.type === "youtube" ? null : await sourceOf(c, l);
-    const url = s?.type === "file" ? s.url : await soundOf(c, l);
+    const url = s?.type === "file" ? s.url : ((c.q("opus") === "1" ? await opusOf(c, l) : null) ?? (await soundOf(c, l)));
     if (url) return { url };
   }
   return fail(409, "no_file", "這一筆只有影片，沒有可以存的聲音檔");

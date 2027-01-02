@@ -252,7 +252,7 @@ export type YtBoard = {
   ways: YtWayState[];
   tries: YtTry[];
   /** 存著的聲音檔：幾支、多大（永遠不刪）；allBytes＝照平均大小估，全部拿完一共多大。 */
-  kept: { n: number; bytes: number; allBytes: number };
+  kept: { n: number; bytes: number; allBytes: number; /** 壓小的（Opus）：幾支、多大。 */ small: number; smallBytes: number };
 };
 /** 看得到逐字稿、幫忙改稿的人（後台「逐字稿設定」）。 */
 export type SpeechReader = { id: string; name: string; avatar: string | null; sub: string };
