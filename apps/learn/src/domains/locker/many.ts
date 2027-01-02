@@ -5,6 +5,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
 import { MANY, type Undone, folderIn, idsIn, mayTouch, noted, whose } from "./desk.ts";
 import { binFiles, setLevel, unbinFiles } from "./edit.ts";
 import { cleanChoice, defaultOf, levelLocked, ownRow, ownerOf } from "./quota.ts";
@@ -42,7 +43,7 @@ const levelBack = (b: Base, table: "locker_files" | "locker_folders", list: Was)
   list.length > 0
     ? st(b.db, `UPDATE ${table} SET level = json_extract(j.value, '$[1]'), rule_json = json_extract(j.value, '$[2]') FROM json_each(?) j WHERE ${table}.id = json_extract(j.value, '$[0]')`, JSON.stringify(list.map((x) => [x.id, x.level, x.rule_json])))
     : null;
-export const undoLevel = async (c: Ctx, d: { files: Was; folders: Was }): Promise<void> => void (await write(c.db, [levelBack(c, "locker_files", d.files), levelBack(c, "locker_folders", d.folders)]));
+export const undoLevel = async (c: Ctx, d: { files: Was; folders: Was }): Promise<void> => void (await write(c.db, [levelBack(c, "locker_files", d.files), levelBack(c, "locker_folders", d.folders), bump(c.db, "reels")]));
 
 /** POST /locker/move { files, to, owner? }：to 空白＝最外層。 */
 export async function moveFiles(c: Ctx): Promise<{ n: number } & Undone> {

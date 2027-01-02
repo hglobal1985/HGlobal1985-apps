@@ -1,0 +1,119 @@
+/**
+ * 放在杜杜龍 NAS 上的影片小站：只做兩件事，而且只讀不寫影片資料夾。
+ * 1. 給有簽名、還沒過期的影片網址（/v/<編號>.mp4）；其他網址一律 404，列不出有哪些檔案。
+ * 2. 每十分鐘看一次資料夾，新的、改過的影片把資料和縮小的封面送給行動大學登記。
+ */
+import { execFile } from "node:child_process";
+import { createReadStream } from "node:fs";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { dirname } from "node:path";
+import { promisify } from "node:util";
+import { allowed, hmac, inside, rangeOf, scan, sha256 } from "./lib.mjs";
+
+const run = promisify(execFile);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 一個請求的回應。films＝現在有哪些影片（編號 → 位置）。 */
+export function handler({ key, root, films, site }) {
+  return async (req, res) => {
+    const end = (code, headers = {}) => res.writeHead(code, { "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }).end();
+    try {
+      // iPhone 下載時是用程式抓的：只准行動大學。
+      const from = req.headers.origin === site ? { "access-control-allow-origin": site, "access-control-allow-credentials": "true", vary: "origin" } : {};
+      if (req.method === "OPTIONS") return end(204, { ...from, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": req.headers["access-control-request-headers"] ?? "range", "access-control-max-age": "86400" });
+      const url = new URL(req.url, "http://nas");
+      if (url.pathname === "/ok") return end(204);
+      const id = /^\/v\/([\w-]{1,64})\.mp4$/.exec(url.pathname)?.[1];
+      if (!id || !["GET", "HEAD"].includes(req.method)) return end(404);
+      if (!allowed(key, url)) return end(403, from);
+      const film = films().get(id);
+      const file = film && (await inside(root, film.file).catch(() => null));
+      const s = file && (await stat(file).catch(() => null));
+      if (!s) return end(404, from);
+      const r = rangeOf(req.headers.range, s.size);
+      const name = url.searchParams.get("n");
+      const base = {
+        ...from, "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": "private, max-age=10800", "x-content-type-options": "nosniff", etag: `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`,
+        "content-disposition": `${url.searchParams.get("d") === "1" ? "attachment" : "inline"}${name ? `; filename*=UTF-8''${encodeURIComponent(name)}` : ""}`,
+      };
+      if (r === "bad") return end(416, { ...base, "content-range": `bytes */${s.size}` });
+      const [a, z] = r ? [r.from, r.to] : [0, s.size - 1];
+      res.writeHead(r ? 206 : 200, { ...base, "content-length": z - a + 1, ...(r ? { "content-range": `bytes ${a}-${z}/${s.size}` } : {}) });
+      if (req.method === "HEAD") return res.end();
+      const body = createReadStream(file, { start: a, end: z });
+      // 手機滑走、關掉：馬上停止讀硬碟。
+      res.on("close", () => body.destroy());
+      body.on("error", () => res.destroy());
+      body.pipe(res);
+    } catch {
+      if (!res.headersSent) end(400);
+      else res.destroy();
+    }
+  };
+}
+
+/** 送給行動大學：每一次都簽名。 */
+export async function send({ key, site, fetcher = fetch }, method, path, body) {
+  const at = Math.floor(Date.now() / 1000);
+  const url = new URL(path, site);
+  const res = await fetcher(url, { method, body, headers: { "content-type": method === "POST" ? "application/json" : "image/jpeg", "x-nas-at": String(at), "x-nas-sign": hmac(key, `${at}\n${url.pathname}\n${sha256(body)}`) }, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`行動大學回 ${res.status}`);
+  return res.json();
+}
+/** 封面縮成最寬 640、JPG；沒有這個工具或圖壞了就不送（影片照樣登記）。 */
+async function small(file) {
+  const { stdout } = await run("vipsthumbnail", [file, "--size", "640x640>", "-o", ".jpg[Q=78,strip]"], { encoding: "buffer", maxBuffer: 5_000_000, timeout: 30_000 });
+  return stdout;
+}
+/** 把還沒送過、或改過的送出去，一次 20 支；done 記「編號 → 送過的樣子」，斷掉了下次從還沒送的接著做。 */
+export async function push(o, films, done, { save = async () => undefined, shrink = small, wait = 1500, most = Infinity } = {}) {
+  const todo = [...films.values()].filter((x) => done[x.id] !== x.mark).slice(0, most);
+  let n = 0;
+  for (let i = 0; i < todo.length; i += 20) {
+    const part = todo.slice(i, i + 20);
+    const got = await send(o, "POST", "/api/v3/depot/nas", JSON.stringify({ items: part.map((x) => x.send) }));
+    for (const id of got.cover ?? []) {
+      const cover = films.get(id)?.cover;
+      const pic = cover && (await shrink(cover).catch(() => null));
+      if (pic?.length) await send(o, "PUT", `/api/v3/depot/nas/${id}/cover`, pic);
+    }
+    for (const x of part) done[x.id] = x.mark;
+    await save(done);
+    n += part.length;
+    if (i + 20 < todo.length) await sleep(wait);
+  }
+  return n;
+}
+
+async function main() {
+  const env = (k) => process.env[k] || (console.error(`沒有設定 ${k}`), process.exit(1));
+  const [key, root] = [env("NAS_SECRET"), env("VIDEO_DIR")];
+  const site = process.env.SITE || "https://learn.hglobal1985.com";
+  const book = process.env.STATE_FILE || "/state/sent.json";
+  // 先設 0＝只掃描、報總數，不送；設幾就最多送幾支（杜杜龍確認後才放開）。
+  const most = Number(process.env.SEND_MOST ?? 0);
+  let films = new Map();
+  const done = JSON.parse(await readFile(book, "utf8").catch(() => "{}"));
+  const save = async (d) => {
+    await mkdir(dirname(book), { recursive: true });
+    await writeFile(`${book}.new`, JSON.stringify(d));
+    await rename(`${book}.new`, book);
+  };
+  const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, handler({ key, root, films: () => films, site }));
+  server.maxConnections = 300;
+  server.listen(Number(process.env.PORT || 8080));
+  for (;;) {
+    try {
+      films = await scan(root, films);
+      const all = [...films.values()];
+      console.log(`影片 ${all.length} 支、${(all.reduce((n, x) => n + x.send.bytes, 0) / 1e9).toFixed(1)} GB；有封面 ${all.filter((x) => x.cover).length}、有資料檔 ${all.filter((x) => x.send.info).length}、送過 ${all.filter((x) => done[x.id]).length}`);
+      const room = most - Object.keys(done).length;
+      if (room > 0) console.log(`這次送了 ${await push({ key, site }, films, done, { save, most: room })} 支`);
+    } catch (e) {
+      console.error("這一輪沒有做完：", e.message);
+    }
+    await sleep(600_000);
+  }
+}
+if (import.meta.main) await main();

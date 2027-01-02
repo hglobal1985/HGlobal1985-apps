@@ -1,0 +1,33 @@
+# 在 NAS 上跑的兩個小盒子。.env（只放在 NAS，不進程式庫）：NAS_SECRET、VIDEO_DIR_ON_NAS、NAS_HOST、SEND_MOST。
+services:
+  films:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    environment:
+      NAS_SECRET: ${NAS_SECRET}
+      VIDEO_DIR: /videos
+      SEND_MOST: ${SEND_MOST:-0}
+    volumes:
+      # 只掛微信那一個資料夾，而且只能讀。
+      - "${VIDEO_DIR_ON_NAS}:/videos:ro"
+      - state:/state
+    tmpfs: [/tmp]
+  # 自動申請、自動更新網址的安全憑證；對外只有它。路由器把 443 轉到 NAS 的 8443。
+  door:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    ports: ["8443:443"]
+    command: caddy reverse-proxy --from ${NAS_HOST} --to films:8080
+    volumes: [caddy:/data]
+    depends_on: [films]
+volumes:
+  state:
+  caddy:

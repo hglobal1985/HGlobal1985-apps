@@ -2,7 +2,7 @@
  * 把東西存進某一位的雲端檔案：LINE、App、聊天、視頻號都走這裡（全站只有這裡會新增 locker_files）。
  * 誰看得到由呼叫的人用 quota.ts 的 levelFor 決定好；一樣的東西以前存過，就回原本那一個、不再存一次。
  */
-import { DEPOT, FILE_NAME, type FileKind, type LevelChoice, type SqlValue, clip, extOfName, fileKind, isChatFolder, kindOfFile, kindOfUrl, videoLink } from "../../shared.ts";
+import { DEPOT, FILE_NAME, type FileKind, type FileOrigin, type LevelChoice, type SqlValue, clip, extOfName, fileKind, isChatFolder, kindOfFile, kindOfUrl, twDay, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, row, rows, st } from "../../kernel/db.ts";
 import { fail, randomText, sha256 } from "../../kernel/http.ts";
@@ -81,6 +81,15 @@ export const SPH_NAME = "視頻號影片";
 export const tellLater = (b: Base, owner: string): Promise<void> => enqueue(b, owner === DEPOT ? { kind: "depot.tell", key: "depot.tell", payload: {}, delay: 600 } : { kind: "locker.tell", key: `locker.tell:${owner}`, payload: { owner }, delay: 600 });
 /** 這種權限的新檔案要通知訂閱的人；私密、有連結、自訂的不說（課程檔案下載除了私密都說，發的時候再挑看得到的人）。 */
 export const loud = (owner: string, level: string): boolean => (owner === DEPOT ? level !== "private" : ["public", "team", "platinum"].includes(level));
+
+/** 檔案留在別的主機（NAS）上的影片：只登記，不搬、不排背景工作、不通知。at＝原本發布的時間，清單照它排。 */
+export async function saveFar(b: Base, x: { owner: string; ref: string; folder: string; level: LevelChoice; key: string; name: string; mime: string; bytes: number; seconds: number; width: number; height: number; at: string | null; origin: FileOrigin; tags: string[] }): Promise<Saved> {
+  const r = await add(b, { owner: { id: x.owner } as Owner, by: "", source: "upload", level: x.level, folder: x.folder, ref: x.ref }, {
+    kind: "video", name: x.name, mime: x.mime, width: x.width, height: x.height, seconds: x.seconds, takenOn: x.at && twDay(Date.parse(x.at)), origin: x.origin, body: [x.origin.caption, x.origin.author].filter(Boolean).join("\n").slice(0, 20_000),
+  }, []);
+  await b.db.batch([st(b.db, "UPDATE locker_files SET file_key = ?, bytes = ?, bytes_in = ?, tags_json = ?, told = 1, created_at = ? WHERE id = ?", x.key, x.bytes, x.bytes, x.tags.length ? JSON.stringify(x.tags) : null, x.at ?? b.now, r.id)]);
+  return r;
+}
 
 const SAVED = "SELECT id, code, kind, name FROM locker_files WHERE owner_id = ?";
 export const byRef = (b: Base, owner: string, ref: string): Promise<Saved | null> => row<Saved>(b.db, `${SAVED} AND src_ref = ?`, owner, ref);

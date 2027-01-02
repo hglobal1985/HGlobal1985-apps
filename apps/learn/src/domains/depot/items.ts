@@ -79,10 +79,12 @@ type Kept = { file_id: string; folder_id: string; note: string; views: number; d
 export type Shelf = { items: Item[]; byId: Map<string, Item>; tags: TagBook; folders: FolderRow[]; cat: Catalog };
 /** 全部的檔案（還沒有看誰看得到）。每次都現讀：總共幾百列，讀一趟就好，改了馬上看得到。 */
 export async function shelfOf(b: Base): Promise<Shelf> {
+  const all = "viewer" in b && mayEdit((b as Ctx).viewer, DEPOT);
   const cat = await b.catalog();
   const [own, seen, folders, kept, put, tagRows] = await many<[FileRow, { id: string; views: number }, FolderRow, Kept, { file_id: string; tag_no: number }, TagRow]>(
     b.db,
-    st(b.db, `${FILES} WHERE f.owner_id = ? AND f.deleted_at IS NULL ORDER BY f.created_at DESC LIMIT 5000`, DEPOT),
+    // 「只有管理員」的只讀給可以整理的人：NAS 登記進來、還沒開放的有好幾千支，不可以拖慢其他人。
+    st(b.db, `${FILES} WHERE f.owner_id = ? AND f.deleted_at IS NULL${all ? "" : " AND f.level <> 'private'"} ORDER BY f.created_at DESC LIMIT ${all ? 20_000 : 5000}`, DEPOT),
     st(b.db, "SELECT f.id, n.views FROM locker_files f CROSS JOIN counts n ON n.kind = 'file' AND n.target_id = f.id WHERE f.owner_id = ?", DEPOT),
     st(b.db, "SELECT id, owner_id, parent_id, name, slug, level, rule_json, created_at FROM locker_folders WHERE owner_id = ? ORDER BY name", DEPOT),
     st(b.db, "SELECT file_id, folder_id, note, views, downloads FROM depot_files"),

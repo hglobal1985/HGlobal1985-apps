@@ -5,6 +5,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
 import { isHash } from "../files/blobs.ts";
 import { uploadedBy } from "../files/upload.ts";
 import { type Gone, erase } from "../locker/clean.ts";
@@ -110,7 +111,7 @@ export async function setTags(c: Ctx): Promise<{ n: number } & Undone> {
   const say = [add.length ? `加上 ${add.map((t) => t.name).join("、")}` : "", drop.length ? `拿掉 ${drop.map((t) => t.name).join("、")}` : ""].filter(Boolean).join("；");
   await write(c.db, [
     drop.length > 0 && st(c.db, `DELETE FROM depot_file_tags WHERE file_id IN ${LIST} AND tag_no IN ${LIST}`, JSON.stringify(ids), JSON.stringify(drop.flatMap((t) => s.tags.all(t.no)))),
-    stick(c, ids, add.map((t) => t.no)), ...logged(c, "tags", hit, say), u.stmt,
+    stick(c, ids, add.map((t) => t.no)), ...logged(c, "tags", hit, say), u.stmt, bump(c.db, "reels"),
   ]);
   return { n: hit.length, undo: u.undo };
 }
@@ -118,6 +119,7 @@ const undoTags = async (c: Ctx, d: { ids: string[]; was: [string, number][] }): 
   void (await write(c.db, [
     st(c.db, `DELETE FROM depot_file_tags WHERE file_id IN ${LIST}`, JSON.stringify(d.ids)),
     d.was.length > 0 && st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)", JSON.stringify(d.was)),
+    bump(c.db, "reels"),
   ]));
 
 export const nameIn = (kind: unknown, v: unknown): { kind: "brand" | "cat"; name: string } => {

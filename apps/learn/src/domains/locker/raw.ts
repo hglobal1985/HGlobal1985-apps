@@ -6,12 +6,13 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import type { Env } from "../../kernel/env.ts";
 import { fail, sameText } from "../../kernel/http.ts";
 import { fromEdge, toEdge } from "../media/edge.ts";
+import { isNas, toNas } from "../media/nas.ts";
 import { sendFile } from "../media/range.ts";
 
 const DAY = 86_400;
 /** 沒有設定鑰匙就不發網址；本機用固定的。 */
 const secretOf = (env: Env): string => env.MEDIA_URL_SECRET || (env.DEV === "1" ? "dev" : "");
-const KEY = /^(?:locker\/[\w-]+\/[\w.-]+|blob\/[\w./-]+)$/;
+const KEY = /^(?:locker\/[\w-]+\/[\w.-]+|blob\/[\w./-]+|nas\/[\w-]+\.mp4)$/;
 /** 可以直接在畫面上看的；其他的一律當成下載，免得有人把網頁檔放上來騙人點。 */
 const SHOW = /^(?:image\/(?:jpeg|png|webp|avif|gif)|video\/(?:mp4|webm|quicktime)|audio\/(?:mp4|mpeg|aac|x-m4a|ogg|wav))$/;
 
@@ -38,6 +39,7 @@ async function keyOf(c: Ctx): Promise<string | null> {
 export async function raw(c: Ctx): Promise<Response> {
   const key = await keyOf(c);
   if (!key) return fail(403, "bad_link", "這個連結已經過期，請回到行動大學重新打開");
+  if (isNas(key)) return toNas(c.env, key, c.ms, { download: c.q("dl") === "1", name: c.q("n") ?? "" });
   const range = c.req.headers.get("range");
   // 縮圖很小、會一直重複看：放在機房快取，不用每次讀檔案桶。
   const small = /\.t\.jpg$|^blob\/t\//.test(key) && c.req.method === "GET" && !c.q("dl");

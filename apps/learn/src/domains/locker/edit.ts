@@ -1,7 +1,8 @@
 /** 改檔案：誰看得到、收進回收桶、拿回來。誰可以改由呼叫的人先確認好（quota.ts 的 levelLocked、see.ts 的 mayEdit）。 */
-import { type LevelChoice, isChatFolder } from "../../shared.ts";
+import { DEPOT, type LevelChoice, isChatFolder } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { rows, st, write } from "../../kernel/db.ts";
+import { bump } from "../../kernel/versions.ts";
 import { loud, tellLater } from "./save.ts";
 
 const LIST = "IN (SELECT value FROM json_each(?))";
@@ -9,7 +10,7 @@ const LIST = "IN (SELECT value FROM json_each(?))";
 export async function setLevel(b: Base, owner: string, ids: readonly string[], to: LevelChoice): Promise<number> {
   const list = await rows<{ id: string; folder_id: string; told: number }>(b.db, `SELECT id, folder_id, told FROM locker_files WHERE owner_id = ? AND id ${LIST} AND deleted_at IS NULL`, owner, JSON.stringify(ids));
   if (!list.length) return 0;
-  await write(b.db, [st(b.db, `UPDATE locker_files SET level = ?, rule_json = ?, pending = 0, updated_at = ? WHERE id ${LIST}`, to.level, to.rule ? JSON.stringify(to.rule) : null, b.now, JSON.stringify(list.map((x) => x.id)))]);
+  await write(b.db, [st(b.db, `UPDATE locker_files SET level = ?, rule_json = ?, pending = 0, updated_at = ? WHERE id ${LIST}`, to.level, to.rule ? JSON.stringify(to.rule) : null, b.now, JSON.stringify(list.map((x) => x.id))), owner === DEPOT && bump(b.db, "reels")]);
   // 本來私密、現在公開了：訂閱的人還沒聽說過的就通知。
   if (loud(owner, to.level) && list.some((x) => !x.told && !isChatFolder(x.folder_id))) await tellLater(b, owner);
   return list.length;

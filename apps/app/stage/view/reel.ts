@@ -28,7 +28,7 @@ export function likersHtml(r: Reel): string {
   const heads = r.likers.slice(0, 3).map((p) => (url(p.avatar) ? `<i><img data-img="face" src="${esc(url(p.avatar))}" alt="" loading="lazy" decoding="async"></i>` : `<i>${esc([...p.name][0] ?? "")}</i>`));
   return `${heads.join("")}<span>${esc(t)}</span>`;
 }
-const fullText = (r: Reel) => (r.kind === "clip" ? "看這個系列" : "看完整版");
+const fullText = (r: Reel) => (r.target.kind === "clip" ? "看這個系列" : r.target.kind === "file" ? "看這支影片" : "看完整版");
 
 /** 封面那一層：先墊極小的預覽圖，再疊真的封面。first＝第一支，瀏覽器要最先抓它。 */
 export function posterHtml(r: Reel, first: boolean): string {

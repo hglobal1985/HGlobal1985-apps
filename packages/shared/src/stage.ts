@@ -16,8 +16,8 @@ export type Reel = {
   /** 這一則的編號（清單裡不重複）。 */
   id: string;
   kind: "lesson" | "clip";
-  /** 讚、留言、分享、加到清單、觀看都記在它上面：lesson＝播放編號、clip＝開場短影音編號。 */
-  target: { kind: "play" | "clip"; id: string };
+  /** 讚、留言、分享、加到清單、觀看都記在它上面：play＝播放編號、clip＝開場短影音編號、file＝課程檔案下載的影片（NAS 上的微信影片，kind 一樣寫 clip）。 */
+  target: { kind: "play" | "clip" | "file"; id: string };
   lessonId: string | null;
   courseId: string | null;
   title: string;
@@ -27,7 +27,7 @@ export type Reel = {
   desc: string;
   date: string;
   /** 左下角的圓形頭像與訂閱鈕：系列＞課程；clip＝它的大項目。 */
-  owner: { kind: "series" | "course" | "brand"; id: string; name: string; image: string | null; subs: number; subscribed: boolean };
+  owner: { kind: "series" | "course" | "brand" | "tag"; id: string; name: string; image: string | null; subs: number; subscribed: boolean };
   /** 看完整版。 */
   href: string;
   source: ReelSource;

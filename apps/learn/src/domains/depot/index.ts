@@ -7,6 +7,7 @@ import { askTag, asksPage, decide, tagTodos, tellAsk, undoAsk } from "./asks.ts"
 import { depotCard } from "./at.ts";
 import { addFiles, addLink, moveTo, newTag, purge, setNote, setTags, undos } from "./edit.ts";
 import { about, files, home, open, tagList } from "./page.ts";
+import { nasCover, nasFilms } from "./nas.ts";
 import { tables } from "./tables.ts";
 import { tellOwn } from "./tell.ts";
 
@@ -29,6 +30,9 @@ export const depot: Domain = {
     post("/depot/tags", "page:files", setTags),
     post("/depot/tags/new", "page:files", newTag),
     post("/depot/tags/ask", "page:files", askTag),
+    // ── NAS 的小程式送來的（apps/nas，用簽名認，不用登入） ──
+    post("/depot/nas", "open", nasFilms),
+    put("/depot/nas/:id/cover", "open", nasCover),
     // ── 後台 ──
     get("/admin/depot", "page:files", overview),
     post("/admin/depot/fine", "page:files", setFine),

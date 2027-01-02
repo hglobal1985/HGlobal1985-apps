@@ -92,6 +92,9 @@ export interface Env {
   MUX_WEBHOOK_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
   MEDIA_URL_SECRET?: string;
+  /** 放影片的 NAS 對外的網址，和簽名用的鑰匙（media/nas.ts）；沒有設定＝還沒接上。 */
+  NAS_URL?: string;
+  NAS_SECRET?: string;
   /** 舊版畫面還在用的橋接（繳作業讀通知）。 */
   APP_BRIDGE_SECRET?: string;
   CENTRAL_WEBHOOK_SECRET?: string;

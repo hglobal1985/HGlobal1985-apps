@@ -310,6 +310,9 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   "POST /recipe-kinds": { to: "/recipe-kinds", body: { name: "午餐" }, can: HQ },
   "PUT /recipe-kinds": { to: "/recipe-kinds", body: { ids: [x.kind] }, can: HQ },
   "DELETE /recipe-kinds/:id": { to: `/recipe-kinds/${x.kind}`, can: HQ },
+  // NAS 上的小程式：只認簽名，會員送什麼都不收。
+  "POST /depot/nas": { to: "/depot/nas", body: { items: [] }, can: "nobody" },
+  "PUT /depot/nas/:id/cover": { to: "/depot/nas/a1/cover", can: "nobody" },
   "POST /did": { to: "/did", body: { what: "schedule" }, can: MEMBERS },
   // ── 舊網址 /api/v2 還留著的：別的系統、瀏覽器的背景程式、信裡的連結會打進來 ──
   "v2 POST /client-errors": { to: "/client-errors", body: { message: "試" }, can: "all" },

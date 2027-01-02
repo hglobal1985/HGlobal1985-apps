@@ -10,15 +10,17 @@ import { row } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import { isListed } from "../../shared.ts";
 import type { Course, Lesson } from "../catalog/types.ts";
+import { whyNot } from "../locker/see.ts";
 import { lessonAt, lessonCard, ogImage } from "../share/cards.ts";
 import { partsOf, resolveAt } from "../share/at.ts";
 import { lessonCues } from "../speech/cues.ts";
 import { type Clip, clipsOf } from "./clips.ts";
+import { type FilmNow, filmPic, filmReel, filmsNow } from "./films.ts";
 import { clipPoster, posterOf, type Show } from "./items.ts";
 import { atOf, checkAt, clipFrom, dayClip } from "./pass.ts";
 import { isReel } from "./pool.ts";
 
-type Found = { l: Lesson; on: Course; at: string | null } | { clip: Clip } | null;
+type Found = { l: Lesson; on: Course; at: string | null } | { clip: Clip } | { film: FilmNow; file: string } | null;
 export async function findShared(c: Ctx, parts: string[], q: URLSearchParams): Promise<Found> {
   const at = q.get("at");
   if (parts[0] !== "reel") {
@@ -32,7 +34,9 @@ export async function findShared(c: Ctx, parts: string[], q: URLSearchParams): P
   const rest = parts.slice(1);
   if (rest.length === 1 && !q.get("lesson")) {
     const clip = (await clipsOf(c)).find((x) => x.id === rest[0]);
-    return clip ? { clip } : byCode(c, rest[0]!);
+    if (clip) return { clip };
+    const film = (await filmsNow(c, [rest[0]!], true)).get(rest[0]!);
+    return film ? { film, file: rest[0]! } : byCode(c, rest[0]!);
   }
   // 最後一段是分享編號；沒有的話整段都是課程網址，教材寫在 ?lesson=。
   const no = /^\d+$/.test(rest.at(-1) ?? "") ? rest.at(-1)! : null;
@@ -70,6 +74,7 @@ export async function openShared(c: Ctx, href: string): Promise<{ show: Show } |
   const [hit, { clipSec: len }] = await Promise.all([findShared(c, partsOf(url.pathname), url.searchParams), c.settings("reels")]);
   if (!hit) return { lost: /^\/reel\/[^/]+$/.test(url.pathname) || url.searchParams.has("c") ? "這個短影音連結已經失效" : GONE };
   if ("clip" in hit) return { show: { id: `clip:${hit.clip.id}`, clip: hit.clip } };
+  if ("film" in hit) return hit.film.open ? { show: { id: filmReel(hit.file), film: hit.film, file: hit.file } } : { lost: hit.film.lock.level === "private" ? GONE : whyNot(hit.film.lock.level, !!c.viewer, hit.film.lock.owner_id) };
   if (!canShow(hit.l)) return { lost: GONE };
   const ok = await checkAt(c, hit.l, hit.at, len);
   if (!ok.ok && ok.why !== "none") return { lost: WHY[ok.why] };
@@ -95,6 +100,7 @@ export const cardOfReel: CardHook = async (c: Ctx, { path, parts, q }: CardPage)
   const hit = await findShared(c, parts, q);
   if (!hit) return null;
   if ("clip" in hit) return { name: hit.clip.title, image: hit.clip.cover ? ogImage(hit.clip.cover, 0) : null, first: clipPoster(hit.clip) };
+  if ("film" in hit) return hit.film.lock.level === "private" ? null : { name: hit.film.title, image: await filmPic(c, hit.film) };
   if (!canShow(hit.l)) return null;
   const card = await lessonCard(c, hit.l, hit.on);
   const len = (await c.settings("reels")).clipSec;

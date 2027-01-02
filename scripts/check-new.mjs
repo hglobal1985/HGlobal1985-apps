@@ -19,6 +19,7 @@ const steps = [
     { name: `${p} 型別`, cmd: `npm run -s typecheck -w ./${p}` },
     { name: `${p} 測試`, cmd: `npm run -s test -w ./${p}` },
   ]),
+  { name: "apps/nas 測試", cmd: "node --test apps/nas/tests/lib.test.mjs" },
   { name: "語法檢查", cmd: `npx eslint ${NEW.join(" ")}` },
 ].filter((s) => wanted(s.name));
 

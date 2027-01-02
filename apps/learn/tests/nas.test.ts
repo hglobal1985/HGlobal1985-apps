@@ -1,0 +1,174 @@
+/** NAS 上的微信影片：登記、標籤、資料夾、封面、播放網址，兩邊的簽名要對得起來。 */
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+// 真的用 NAS 那一支程式來送、來收，才知道兩邊合不合。
+import { scan } from "../../nas/lib.mjs";
+import { handler, push } from "../../nas/server.mjs";
+import { net } from "../src/kernel/net.ts";
+import { topicsFor } from "../src/domains/reels/films.ts";
+import { nasUrl } from "../src/domains/media/nas.ts";
+import { start } from "./locker-world.ts";
+
+const KEY = "test-nas-secret";
+const SITE = "https://learn.test";
+const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(40).fill(1)]);
+async function shelf() {
+  const root = await mkdtemp(join(tmpdir(), "nas-"));
+  const put = async (path: string, data: string | Uint8Array) => (await mkdir(join(root, path, ".."), { recursive: true }), writeFile(join(root, path), data));
+  const film = async (dir: string, name: string, id: string, tags: string[], more = {}) => {
+    await put(`${dir}/${name}.mp4`, `影片內容${id}`);
+    await put(`${dir}/${name}-cover.jpg`, JPG);
+    await put(`${dir}/${name}.json`, JSON.stringify({ 中文欄位: { 標題: name.slice(17), 說明文字: `${name}的說明`, 標籤: tags, 原作者: "測試帳號", 讚: "48", 彈幕: 0, ...more }, video: { id, account: "微信測試", publishedAt: "2021-03-08T07:22:48+08:00", duration: 89, file: { width: 1080, height: 1264 } } }));
+  };
+  return { root, put, film };
+}
+async function world(url = "https://films.test") {
+  const w = await start({ env: { NAS_SECRET: KEY, NAS_URL: url } });
+  const fetcher = (u: URL, init: RequestInit) => w.as("guest").raw(u.pathname, init);
+  const sync = async (films: Awaited<ReturnType<typeof scan>>, done: Record<string, string> = {}) => push({ key: KEY, site: SITE, fetcher }, films, done, { shrink: async () => JPG, wait: 0 });
+  const files = async (who: string) => (await w.as(who).get("/depot/files?q=")).body.items.filter((f: any) => f.from === "own");
+  return { ...w, sync, files };
+}
+
+test("整個資料夾登記進來：每一層資料夾、封面、標籤、日期都對；只有管理員看得到，也不通知人", async () => {
+  const [s, w] = [await shelf(), await world()];
+  await s.film("微信測試甲/未分類/2023-07", "2021-03-08 07.22 第一支", "111", ["#女神節", "#成功之夜"]);
+  await s.film("微信測試乙", "2022-01-02 10.00 第二支", "222", ["#女神節"]);
+  await s.put("微信測試乙/2023-05-07 10.00 沒有資料檔.mp4", "只有影片");
+  const films = await scan(s.root);
+  assert.equal(films.size, 3);
+  assert.equal(await w.sync(films), 3);
+  const list = await w.files("super");
+  const one = list.find((f: any) => f.name === "第一支.mp4");
+  assert.ok(one.pic.src && one.level === "private" && one.seconds === 89);
+  assert.equal(one.at, "2021-03-07T23:22:48.000Z");
+  assert.ok(list.some((f: any) => f.name === "沒有資料檔.mp4" && f.at === "2023-05-07T02:00:00.000Z"));
+  const home = (await w.as("super").get("/depot")).body;
+  assert.deepEqual(home.folders.map((f: any) => [f.name, f.n]).sort(), [["2023-07", 1], ["微信", 3], ["微信測試乙", 2], ["微信測試甲", 1], ["未分類", 1]].sort());
+  const names = new Map(home.tags.map((t: any) => [t.name, t]));
+  assert.deepEqual([(names.get("微信") as any).n, (names.get("女神節") as any).n], [3, 2]);
+  assert.ok(one.tags.includes((names.get("成功之夜") as any).no), "本來就有的分類直接用，不多一個");
+  assert.equal(home.tags.filter((t: any) => t.name === "成功之夜").length, 1);
+  assert.equal((await w.files("partner")).length, 0);
+  assert.equal((await w.files("guest")).length, 0);
+  await w.due();
+  assert.equal(w.all("SELECT id FROM notices WHERE type = 'brand_new'").length, 0);
+});
+
+test("再送一次不會變兩支；管理員改過的名字、標籤不會被蓋掉；簽名不對、過期的不收", async () => {
+  const [s, w] = [await shelf(), await world()];
+  await s.film("甲", "2021-03-08 07.22 第一支", "111", ["#女神節"]);
+  const films = await scan(s.root);
+  await w.sync(films);
+  const [f] = await w.files("super");
+  const r = await w.as("super").put(`/locker/files/${f.id}`, { owner: "depot", name: "我改的名字.mp4" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await w.as("super").post("/depot/tags", { files: [f.id], drop: f.tags });
+  await w.sync(films);
+  const again = await w.files("super");
+  assert.deepEqual([again.length, again[0].name, again[0].tags], [1, "我改的名字.mp4", []]);
+  const bad = { body: JSON.stringify({ items: [] }), method: "POST" };
+  assert.equal((await w.as("super").raw("/api/v3/depot/nas", bad)).status, 401);
+  assert.equal((await w.as("guest").raw("/api/v3/depot/nas", { ...bad, headers: { "x-nas-at": "1", "x-nas-sign": "a".repeat(64) } })).status, 401);
+  const done: Record<string, string> = {};
+  await w.sync(films, done);
+  assert.equal(await w.sync(films, done), 0, "送過的不再送");
+});
+
+test("播放：網站轉去 NAS，NAS 認得簽名、可以只拿一段；改過、過期、沒簽名的都打不開", async () => {
+  const s = await shelf();
+  await s.film("甲", "2021-03-08 07.22 第一支", "111", []);
+  const films = await scan(s.root);
+  const server = createServer(handler({ key: KEY, root: s.root, films: () => films, site: SITE })).listen(0);
+  const home = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const w = await world(home);
+    await w.sync(films);
+    const [f] = await w.files("super");
+    assert.equal((await w.as("partner").post(`/depot/files/${f.id}/open`, { play: true })).status, 404, "還沒開放的打不開");
+    const got = await w.as("super").post(`/depot/files/${f.id}/open`, { play: true });
+    const to = (await w.as("super").raw(got.body.url, { redirect: "manual" })).headers.get("location")!;
+    assert.ok(to.startsWith(`${home}/v/111.mp4?`), to);
+    const all = await fetch(to, { headers: { origin: SITE } });
+    assert.deepEqual([all.status, await all.text(), all.headers.get("access-control-allow-origin")], [200, "影片內容111", SITE]);
+    const part = await fetch(to, { headers: { range: "bytes=0-5" } });
+    assert.deepEqual([part.status, await part.text(), part.headers.get("content-range")], [206, "影片", "bytes 0-5/15"]);
+    assert.equal((await fetch(to, { headers: { range: "bytes=99-" } })).status, 416);
+    assert.equal((await fetch(to.replace("111.mp4", "222.mp4"))).status, 403);
+    assert.equal((await fetch(to.replace("d=0", "d=1"))).status, 403);
+    assert.equal((await fetch(`${home}/v/111.mp4`)).status, 403);
+    assert.equal((await fetch(`${home}/`)).status, 404);
+    const old = await nasUrl({ NAS_URL: home, NAS_SECRET: KEY } as never, "nas/111.mp4", Date.now() - 4 * 3_600_000);
+    assert.equal((await fetch(old!)).status, 403, "過期了");
+  } finally {
+    server.close();
+  }
+});
+
+test("自動分類：先看標籤，標籤分不出來才看標題和說明", () => {
+  const words = { food: ["紐崔萊"], beauty: ["雅姿"], tech: [], biz: [], give: ["公益"], home: [], cook: [], demo: [] };
+  assert.deepEqual(topicsFor(words, ["微信", "紐崔萊"], "雅姿口紅"), ["food"]);
+  assert.deepEqual(topicsFor(words, ["微信", "女神節"], "雅姿口紅"), ["beauty"]);
+  assert.deepEqual(topicsFor(words, ["微信"], "早安"), []);
+});
+
+test("短影音：開放以後才出現；NAS 沒回應就不放；後台可以一次改很多支、復原、不放", async () => {
+  const real = net.fetch;
+  let up = true;
+  try {
+    const [s, w] = [await shelf(), await world()];
+    // 這一行要放在整套網站準備好以後：它也會換掉對外連線。
+    net.fetch = async (u) => (u.endsWith("/ok") ? new Response(null, { status: up ? 204 : 502 }) : new Response(null, { status: 404 }));
+    for (let i = 0; i < 12; i++) await s.film(`帳號${i % 3}/2023-07`, `2021-03-08 07.22 第${i}支`, `v${i}`, [i % 2 ? "#公益" : "#女神節"]);
+    await w.sync(await scan(s.root));
+    const wx = async (who: string, tab: string) => {
+      const out: any[] = [];
+      let cursor = "";
+      for (let n = 0; n < 6; n++) {
+        const b = (await w.as(who).get(`/reels/feed?tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;
+        out.push(...b.items.filter((x: any) => x.target?.kind === "file"));
+        if (!(cursor = b.cursor ?? "")) break;
+      }
+      return out;
+    };
+    const page = async (q = "") => (await w.as("super").get(`/admin/reel-films${q}`)).body;
+    assert.equal((await wx("super", "give")).length, 0, "還沒開放：誰的短影音都沒有");
+    const p = await page();
+    assert.deepEqual([p.total, p.counts.give, p.counts.none, p.live], [12, 6, 6, 0]);
+    const top = (await w.as("super").get("/depot")).body.folders.find((f: any) => f.name === "微信");
+    assert.equal((await w.as("super").post("/locker/level", { owner: "depot", folders: [top.id], level: "custom", rule: { members: true } })).status, 200);
+    // 一般會員第一次先拿舊的、背後重算；NAS 有沒有回應也是背後先問好。
+    await wx("partner", "give");
+    await w.drain();
+    const give = await wx("partner", "give");
+    assert.ok(give.length >= 6);
+    const one = give[0];
+    assert.ok(one.source.url.startsWith("https://films.test/v/v") && one.poster && one.owner.name === "微信" && one.start === 0 && one.end === 89, JSON.stringify(one));
+    assert.ok((await wx("partner", "for")).length > 0, "推薦裡也有");
+    assert.equal((await wx("guest", "give")).length, 0, "沒登入的看不到給會員的");
+    assert.equal((await wx("partner", "beauty")).length, 0);
+    const r = await w.as("super").post("/admin/reel-films", { all: { shelf: "none", q: "" }, to: ["beauty"] });
+    assert.equal(r.body.n, 6);
+    assert.deepEqual([(await page()).counts.beauty, (await page("?shelf=beauty")).items[0].how], [6, "pick"]);
+    await w.as("super").post(`/undo/${r.body.undo.id}`, {});
+    assert.equal((await page()).counts.none, 6);
+    await w.as("super").post("/admin/reel-films", { ids: [one.target.id], to: "off" });
+    assert.equal((await page()).counts.off, 1);
+    await wx("partner", "give");
+    await w.drain();
+    assert.ok(!(await wx("partner", "give")).some((x) => x.target.id === one.target.id), "不放的不出現");
+    assert.equal((await w.as("partner").get("/admin/reel-films")).status, 403);
+    const shared = (await w.as("partner").get(`/reels/feed?open=${encodeURIComponent(`/reel/${give[1].target.id}`)}`)).body;
+    if (give[1].target.id !== one.target.id) assert.equal(shared.items[0].target.id, give[1].target.id, "分享的網址打開就是那一支");
+    assert.equal((await w.as("partner").post("/like", { kind: "file", id: give[1].target.id, on: true })).body.n, 1);
+    up = false;
+    w.env.MEMORY!.notes.clear();
+    assert.equal((await wx("partner", "give")).length, 0, "家裡斷網：整批不放");
+  } finally {
+    net.fetch = real;
+  }
+});

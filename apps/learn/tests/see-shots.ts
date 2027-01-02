@@ -30,6 +30,7 @@ export const SHOTS: Record<string, Shot[]> = {
   // ── 看 ──
   "/reels/feed": mark({ reel: true }, [...plain("", "?tab=for", "?tab=subs", "?tab=food", "?tab=beauty", "?tab=tech"), ...each((k, i) => [`?open=${q(`/reel/903/x${i}/2`)}`, `?open=${q(`/?reel=m-${k}-s`)}`])]),
   "/reels/captions/:id": each((k) => [`/reels/captions/m-${k}-v?at=0`, `/reels/captions/m-${k}-s?at=0`]),
+  "/admin/reel-films": bare,
   "/admin/reel-topics": plain("?words=a"), "/admin/reels-stats": bare, "/admin/reels-stats/never": bare,
   "/courses/:id": [...mark({ mix: true }, whole("/courses/x-mix")), ...each((k) => [`/courses/x-${k}`], true)],
   "/courses/:id/said": each((k) => [`/courses/x-${k}/said?q=${q("記號內字幕")}`], true),
