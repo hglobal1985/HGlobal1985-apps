@@ -16,9 +16,19 @@ for i in $(ip addr 2>/dev/null | awk '/inet / {print $NF}' | grep -E '^(ppp|eth)
 done
 for h in $(ip route 2>/dev/null | awk '/^default/ {print $3; exit}') 1.1.1.1 "$HOST"; do [ -z "$h" ] || echo "敲 $h：$(ping -c 2 -W 3 "$h" 2>&1 | tail -2 | tr '\n' ' ')"; done
 
+# 送出去的有沒有人回：回應有走到這條線，收到的數字就會跟著多；有多卻說逾時＝被 NAS 自己擋掉。
+part "回應有沒有走到 PPPoE"
+got() { awk -F'[: ]+' '$0 ~ /ppp0:/ {sub(/^ */, ""); print $3}' /proc/net/dev; }
+if grep -q ppp0: /proc/net/dev && have nslookup; then
+  a="$(got)"; sleep 8; b="$(got)"
+  for i in 1 2 3 4 5 6 7 8; do nslookup "test$i.example.com" 1.1.1.1 >/dev/null 2>&1 & done; sleep 8; c="$(got)"
+  echo "平常八秒收到 $((b - a)) 個；問八題的八秒收到 $((c - b)) 個"
+fi
+
 # NAS 裡可能不只一套防火牆工具，各看各的；只看一套會以為是空的（2027-01-02 遇過）。
 part "有哪些防火牆工具"
-TOOLS="$(find /sbin /bin /usr /opt /volume*/.@plugins -type f -o -type l 2>/dev/null | grep -E 'bin/(ip6?tables(-legacy|-nft)?|xtables-(legacy|nft)-multi|nft|ebtables|ipset)$' | sort -u)"
+# 有的資料夾是捷徑，後面要加斜線才會走進去。
+TOOLS="$(find /sbin/ /bin/ /usr/ /usr/local/ /usr/builtin/ /usr/local/AppCentral/ /opt/ -type f -o -type l 2>/dev/null | grep -E 'bin/(ip6?tables(-legacy|-nft)?|xtables-(legacy|nft)-multi|nft|ebtables|ipset)$' | sort -u)"
 echo "$TOOLS"
 echo "核心裡有的表：$(cat /proc/net/ip_tables_names 2>/dev/null | tr '\n' ' ')／新式位址：$(cat /proc/net/ip6_tables_names 2>/dev/null | tr '\n' ' ')"
 lsmod 2>/dev/null | grep -iE 'nf_tables|ip_tables|ip6_tables|xt_|defend|firewall' | awk '{print $1}' | tr '\n' ' '; echo
