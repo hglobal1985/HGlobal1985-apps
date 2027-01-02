@@ -8,11 +8,12 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 part "網路介面"; ip -4 -o addr 2>/dev/null || ifconfig
 part "往外走哪一條"; ip route 2>/dev/null || route -n
+ip -s link show ppp0 2>/dev/null
 part "分流規則"; ip rule 2>/dev/null; ip route show table all 2>/dev/null | grep default
 part "查網址的主機"; cat /etc/resolv.conf
 for h in acme-v02.api.letsencrypt.org "$HOST"; do
   [ -n "$h" ] || continue
-  if nslookup "$h" >/dev/null 2>&1; then echo "查得到 $h"; else echo "查不到 $h"; fi
+  if ping -c 1 -W 4 "$h" 2>&1 | grep -q '^PING'; then echo "查得到 $h"; else echo "查不到 $h"; fi
 done
 part "每一條線出不出得去"
 for i in $(ip -4 -o addr 2>/dev/null | awk '$2 ~ /^(ppp|eth|bond|ovs)/ {print $2}' | sort -u); do
@@ -21,8 +22,7 @@ done
 part "回程檢查（0＝不擋、1＝嚴格、2＝寬鬆）"
 for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo "$(basename "$(dirname "$f")") $(cat "$f")"; done
 part "防火牆（前面兩欄是擋過、放過幾個）"
-for c in INPUT FORWARD DOCKER-USER; do iptables -L "$c" -n -v --line-numbers 2>/dev/null | head -40; done
-iptables -S 2>/dev/null | grep -vE 'DOCKER|docker|br-' | head -80
+iptables -L -n -v --line-numbers 2>&1 | head -160
 part "443 轉到哪裡"; iptables -t nat -L -n -v 2>/dev/null | grep -E 'Chain|443|MASQ'
 part "現在連 443 的"; grep -h 'dport=443 ' /proc/net/nf_conntrack /proc/net/ip_conntrack 2>/dev/null | head -20
 part "大門的紀錄"
