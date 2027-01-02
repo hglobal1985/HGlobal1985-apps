@@ -24,16 +24,18 @@ async function sign(secret: string, text: string): Promise<string> {
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
   return btoa(String.fromCharCode(...sig)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+/** NAS 影片的「下載」連簽名一起：拿播放用的網址自己加上下載的記號不算數。 */
+const signedText = (key: string, until: number, download: boolean): string => `${key}|${until}${download && isNas(key) ? "|dl" : ""}`;
 export async function rawUrl(env: Env, key: string | null | undefined, o: { name?: string; download?: boolean } = {}): Promise<string | null> {
   const secret = secretOf(env);
   if (!key || !secret) return null;
   const until = Math.floor(Date.now() / 1000 / DAY) * DAY + 2 * DAY;
-  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${until}&s=${await sign(secret, `${key}|${until}`)}${o.name ? `&n=${encodeURIComponent(o.name)}` : ""}${o.download ? "&dl=1" : ""}`;
+  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${until}&s=${await sign(secret, signedText(key, until, !!o.download))}${o.name ? `&n=${encodeURIComponent(o.name)}` : ""}${o.download ? "&dl=1" : ""}`;
 }
 async function keyOf(c: Ctx): Promise<string | null> {
   const [key, until, sig, secret] = [c.q("k") ?? "", Number(c.q("e")), c.q("s") ?? "", secretOf(c.env)];
   if (!secret || !KEY.test(key) || key.includes("..") || !Number.isInteger(until) || until < Date.now() / 1000) return null;
-  return sameText(await sign(secret, `${key}|${until}`), sig) ? key : null;
+  return sameText(await sign(secret, signedText(key, until, c.q("dl") === "1")), sig) ? key : null;
 }
 /** GET、HEAD /api/v2/locker/raw：照片、影片（可以拖時間軸）、下載。 */
 export async function raw(c: Ctx): Promise<Response> {

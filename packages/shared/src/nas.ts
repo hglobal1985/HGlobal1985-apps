@@ -1,6 +1,18 @@
 /** 放短影音微信影片的 NAS：後台「NAS 影片庫」的現況和設定（docs/new/微信影片.md）。 */
 import type { Light } from "./ops.ts";
 import type { FilmsGone } from "./reel-films.ts";
+import { DOWNLOAD_FIRST, type DownloadWho } from "./gate-download.ts";
+
+/** NAS 上認得的影片檔；其他格式一律略過。apps/nas/lib.mjs 的那一份要一樣。 */
+export const VIDEO_EXT = /\.(mp4|m4v|mov)$/i;
+/** 新放進來的 NAS 影片資料夾誰看得到（之後每個資料夾、檔案都可以自己改）。public＝連沒登入的人也看得到。 */
+export const NAS_SEE = [
+  { key: "public", label: "公開（沒登入也看得到）" },
+  { key: "members", label: "登入的會員" },
+  { key: "platinum", label: "寰宇白金以上" },
+  { key: "private", label: "只有管理員" },
+] as const;
+export type NasSee = (typeof NAS_SEE)[number]["key"];
 
 /** 現在的小程式是第幾版；和 apps/nas/lib.mjs 的 VER 一樣，NAS 上跑的比較舊就提醒重新安裝。 */
 export const NAS_VER = 3;
@@ -24,8 +36,12 @@ export type NasRules = {
   lines: number;
   /** 一次不見超過百分之幾，先不下架，等管理員確認。 */
   gonePct: number;
+  /** 新的 NAS 影片資料夾預設誰看得到。 */
+  see: NasSee;
+  /** NAS 影片沒有另外設定時誰可以下載。 */
+  saveWho: Exclude<DownloadWho, "">;
 };
-export const NAS_RULES: NasRules = { waitSec: 3, downTimes: 2, backTell: true, syncHours: 2, freePct: 10, every: 10, most: 50, lines: 100, gonePct: 20 };
+export const NAS_RULES: NasRules = { waitSec: 3, downTimes: 2, backTell: true, syncHours: 2, freePct: 10, every: 10, most: 5000, lines: 100, gonePct: 20, see: "public", saveWho: DOWNLOAD_FIRST as NasRules["saveWho"] };
 export const NAS_LIMITS: { [K in keyof NasRules as NasRules[K] extends number ? K : never]: [min: number, max: number] } = {
   waitSec: [1, 15], downTimes: [1, 24], syncHours: [0, 72], freePct: [0, 50], every: [5, 120], most: [0, 100_000], lines: [0, 1000], gonePct: [1, 100],
 };

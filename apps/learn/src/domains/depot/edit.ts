@@ -1,5 +1,6 @@
 /** 整理檔案庫：放檔案和連結進來、貼標籤、搬資料夾、寫備註、永久刪除。按了就生效，五秒內可以復原。 */
-import { DEPOT, DEPOT_NAME, type DepotAdded, type DepotHad, type DepotTag, cleanTerm, clip, isLevel, isSuper, kindOfFile } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type DepotAdded, type DepotHad, type DepotTag, cleanTerm, clip, downloadLabel, downloadRule, isDownloadWho, isLevel, isSuper, kindOfFile } from "../../shared.ts";
+import { ranksOf } from "../../kernel/org.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
@@ -176,6 +177,19 @@ export async function moveTo(c: Ctx): Promise<{ n: number } & Undone> {
   await write(c.db, [...folderTo(c, pairs(true, () => to), pairs(false, () => to)), ...logged(c, "move", hit, to ? s.folders.find((f) => f.id === to)!.name : "最外層"), u.stmt]);
   return { n: hit.length, undo: u.undo };
 }
+/** POST /depot/save { files, who }：直接放進來的檔案（含 NAS 影片）誰可以下載；who 空白＝照預設。課程的檔案到那一堂改。 */
+export async function setSaveWho(c: Ctx): Promise<{ n: number } & Undone> {
+  const b = await c.body<{ files?: unknown; who?: unknown }>();
+  const who = isDownloadWho(b.who) ? b.who : fail(400, "bad_who", "這個選項不能選");
+  const { list } = await picked(c, b.files);
+  const hit = list.filter((x) => x.own && x.own.save_who !== who);
+  if (!hit.length) return { n: 0, undo: null };
+  const u = undoable(c, "depot.save", "誰可以下載改好了", { was: hit.map((x) => [x.own!.id, x.own!.save_who]) });
+  await write(c.db, [saveTo(c, hit.map((x) => [x.own!.id, who])), ...logged(c, "save", hit, who ? downloadLabel(downloadRule(who, "", await ranksOf(c))) : "照預設"), u.stmt]);
+  return { n: hit.length, undo: u.undo };
+}
+const saveTo = (c: Ctx, pairs: readonly (readonly [string, string])[]): Stmt =>
+  st(c.db, "UPDATE locker_files SET save_who = json_extract(j.value, '$[1]') FROM json_each(?) j WHERE locker_files.id = json_extract(j.value, '$[0]') AND locker_files.owner_id = ?", JSON.stringify(pairs), DEPOT);
 /** PUT /depot/files/:id { note } */
 export async function setNote(c: Ctx): Promise<Undone> {
   const { x } = await itemHere(c);
@@ -197,5 +211,6 @@ export async function purge(c: Ctx): Promise<{ n: number }> {
 export const undos = {
   "depot.tags": undoTags,
   "depot.move": async (c: Ctx, d: { own: [string, string][]; course: [string, string][] }): Promise<void> => void (await write(c.db, folderTo(c, d.own, d.course))),
+  "depot.save": async (c: Ctx, d: { was: [string, string][] }): Promise<void> => void (await write(c.db, [saveTo(c, d.was)])),
   "depot.note": async (c: Ctx, d: { ids: string[]; note: string }): Promise<void> => void (await write(c.db, [noteTo(c, d.ids.map((id) => [id, d.note] as const))])),
 };

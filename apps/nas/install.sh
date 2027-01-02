@@ -18,7 +18,7 @@ DIR="${VIDEO_DIR_ON_NAS:-$(find /volume*/home /volume*/* -maxdepth 4 -type d -na
 [ -n "$DIR" ] || stop "找不到微信視頻號的資料夾"
 [ "$(printf '%s\n' "$DIR" | wc -l)" -eq 1 ] || stop "找到不只一個資料夾：
 $DIR"
-echo "影片資料夾：找到了，$(find "$DIR" -type f -name '*.mp4' | wc -l) 支影片"
+echo "影片資料夾：找到了，$(find "$DIR" -type f \( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' \) | wc -l) 支影片"
 
 # 443 被別的程式用掉就停；是自己的大門就沒關係。
 if [ -z "$(dc ps -q door 2>/dev/null || true)" ] && netstat -ltn 2>/dev/null | grep -Eq '[:.]443[[:space:]]'; then stop "443 已經被 NAS 的其他程式用掉"; fi

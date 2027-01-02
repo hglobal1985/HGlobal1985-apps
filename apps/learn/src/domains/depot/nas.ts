@@ -1,11 +1,11 @@
 /**
  * NAS 上的微信視頻號影片登記進「課程檔案下載」（杜杜龍 2027-01-02）。
  * NAS 的小程式（apps/nas）自己掃資料夾，把影片的資料和縮小的封面送過來；影片本身留在 NAS（media/nas.ts）。
- * 新的資料夾一開始「只有管理員」；杜杜龍打開某個資料夾以後，那裡面新的影片跟著資料夾。都不通知人。
+ * 新的資料夾照後台「NAS 影片庫」的預設（一開始是公開）；改了某個資料夾以後，那裡面新的影片跟著資料夾。都不通知人。
  * 已經在的：說明、互動數、名字、標籤跟著換，但在行動大學改過的不動，反過來寫回 NAS（nas-edits.ts）；資料夾、誰看得到都不動。
  * NAS 上刪掉的自動下架在 nas-gone.ts；檔案放回來會再送一次，這裡把它打開。
  */
-import { DEPOT, type FileOrigin, type LevelChoice, FOLDER_DEPTH, FOLDER_NAME, clip } from "../../shared.ts";
+import { type NasSee, VIDEO_EXT, DEPOT, type FileOrigin, type LevelChoice, FOLDER_DEPTH, FOLDER_NAME, clip } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
@@ -22,8 +22,8 @@ import { markNas } from "./nas-edits.ts";
 import { TAGS, TagBook, type TagRow, allTags } from "./tags.ts";
 
 export const ROOT = "微信";
-/** 一次最多幾支（NAS 分批送）；一支最多貼幾個標籤（和視頻號下載的規定一樣）。 */
-const [BATCH, MOST] = [20, 10];
+/** 一次最多幾支（NAS 分批送）。一支貼幾個標籤不限（杜杜龍 2027-01-02）。 */
+const BATCH = 20;
 export const refOf = (id: string): string => `nas:${id}`;
 
 /** 每一個請求都要簽名，五分鐘內有效。簽的是時間、網址和整份內容。 */
@@ -59,7 +59,7 @@ const STAMP = /^(\d{4}-\d{2}-\d{2})[ _](\d{2})\.(\d{2})\s*/;
 export async function filmOf(x: Sent): Promise<Film | null> {
   const t = await traditional();
   const id = text(x?.id, 64);
-  const file = text(x?.name, 300).normalize("NFC").replace(/\.mp4$/i, "");
+  const file = text(x?.name, 300).normalize("NFC").replace(VIDEO_EXT, "");
   if (!/^[\w-]+$/.test(id) || !file || !num(x.bytes)) return null;
   const info = x.info && typeof x.info === "object" ? x.info : {};
   const m = STAMP.exec(file);
@@ -70,8 +70,8 @@ export async function filmOf(x: Sent): Promise<Film | null> {
   const pairs = (keys: readonly string[]): [string, string][] => keys.flatMap((k): [string, string][] => { const v = t(text(info[k], 80)); return v && v !== "0" ? [[k, v]] : []; });
   const said = Array.isArray(info["標籤"]) ? info["標籤"].map((v) => text(v, 40)) : [...caption.matchAll(/[#＃]([^\s#＃]+)/g)].map((v) => v[1]!);
   // 前後的符號拿掉；太長的多半是沒有空格、把整句話黏在後面的，不是標籤。
-  const own = mine && Array.isArray(info["標籤"]) ? [...new Set(info["標籤"].map((v) => text(v, 60).replace(/^[#＃\s]+/, "")).filter(Boolean))].slice(0, 40) : null;
-  const tags = own ?? [...new Set(said.map((v) => t(v.normalize("NFKC")).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((v) => v && [...v].length <= 20))].slice(0, MOST);
+  const own = mine && Array.isArray(info["標籤"]) ? [...new Set(info["標籤"].map((v) => text(v, 60).replace(/^[#＃\s]+/, "")).filter(Boolean))] : null;
+  const tags = own ?? [...new Set(said.map((v) => t(v.normalize("NFKC")).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((v) => v && [...v].length <= 20))];
   const author = t(text(info["原作者"], 80));
   const [counts, extra] = [pairs(COUNTS), pairs(EXTRA)];
   const title = (mine ? text(info["標題"], 300) : t(text(info["標題"], 300))) || t(file.replace(STAMP, "")) || "視頻號影片";
@@ -83,9 +83,12 @@ export async function filmOf(x: Sent): Promise<Film | null> {
   };
 }
 
-/** 照 NAS 的每一層建好資料夾，回「路徑 → 資料夾編號」。最外面是「微信」；超過六層的放在第六層。 */
+/** 後台選的「誰看得到」→ 資料夾存的樣子。 */
+const seeAs = (see: NasSee): LevelChoice => (see === "members" ? { level: "custom", rule: { members: true } } : { level: see });
+/** 照 NAS 的每一層建好資料夾，回「路徑 → 資料夾編號」。最外面是「微信」；超過六層的放在第六層。新資料夾照後台「NAS 影片庫」的預設。 */
 async function foldersFor(b: Base, paths: readonly string[][]): Promise<(path: readonly string[]) => { id: string; level: LevelChoice }> {
-  const had = await foldersOf(b, DEPOT);
+  const [had, { see }] = await Promise.all([foldersOf(b, DEPOT), b.settings("nas")]);
+  const first = seeAs(see);
   const at = new Map(had.map((f) => [`${f.parent_id}/${f.name.trim().toLowerCase()}`, f.id]));
   const made: Stmt[] = [];
   const walk = (path: readonly string[], add: boolean): string => {
@@ -96,7 +99,7 @@ async function foldersFor(b: Base, paths: readonly string[][]): Promise<(path: r
       let id = at.get(key);
       if (!id && add) {
         at.set(key, (id = newId("lf")));
-        made.push(st(b.db, "INSERT INTO locker_folders (id, owner_id, parent_id, name, slug, level, rule_json, by_id, created_at) VALUES (?, ?, ?, ?, NULL, 'private', NULL, '', ?)", id, DEPOT, up, name, b.now));
+        made.push(st(b.db, "INSERT INTO locker_folders (id, owner_id, parent_id, name, slug, level, rule_json, by_id, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, '', ?)", id, DEPOT, up, name, first.level, first.rule ? JSON.stringify(first.rule) : null, b.now));
       }
       up = id ?? up;
     }
@@ -108,7 +111,7 @@ async function foldersFor(b: Base, paths: readonly string[][]): Promise<(path: r
   return (p) => {
     const id = walk(p, false);
     const f = by.get(id);
-    return { id, level: f ? levelIn(f) : { level: "private" } };
+    return { id, level: f ? levelIn(f) : first };
   };
 }
 

@@ -5,6 +5,8 @@ import { basename, join, relative, sep } from "node:path";
 
 /** 這支小程式的版次：改了要重新安裝才生效的，就加一；packages/shared/src/nas.ts 的 NAS_VER 要一樣，後台才看得出 NAS 上跑的是不是舊的。 */
 export const VER = 3;
+/** 認得的影片檔；其他格式一律略過。和 packages/shared/src/nas.ts 的 VIDEO_EXT 一樣。 */
+const VIDEO = /\.(mp4|m4v|mov)$/i;
 
 export const hmac = (key, text) => createHmac("sha256", key).update(text).digest("hex");
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -65,7 +67,7 @@ export async function scan(root, old = new Map()) {
   const out = new Map();
   const before = new Map([...old.values()].map((x) => [x.file, x]));
   for (const file of files) {
-    if (!/\.mp4$/i.test(file)) continue;
+    if (!VIDEO.test(file)) continue;
     const name = bare(file.normalize("NFC"));
     const [json, cover] = [at.get(`${name}.json`), at.get(`${name}-cover.jpg`) ?? null];
     const s = await stat(file).catch(() => null);

@@ -2,6 +2,7 @@
  * 雲端檔案（以前叫 Line 儲存櫃）、LINE頻道：前後端共用的格式、文字、小計算。
  * 「這個人看不看得到這個檔案」只有伺服器的 domains/locker/see.ts 會判斷；前台拿到的清單已經濾過，不可以自己再判斷一次。
  */
+import type { DownloadGate } from "./gate-download.ts";
 import { yearsSince } from "./ai.ts";
 import type { ChatPeer } from "./chat.ts";
 import type { LineMine } from "./line.ts";
@@ -236,6 +237,10 @@ export type LockerFilePage = {
   play: PlaySource | null;
   /** 影片放在 NAS 上；rest＝NAS 現在沒有回應，播放和下載先灰色。 */
   nas?: "on" | "rest";
+  /** 放在 NAS 上：只給超級管理員分辨用。 */
+  fromNas?: true;
+  /** 課程檔案下載的檔案他不能下載：原因。 */
+  save?: DownloadGate;
   /** 有沒有字幕（有逐字稿就有，看得到影片的人都看得到）。 */
   captions: boolean;
   /** Facebook、Instagram 官方的嵌入播放器。 */

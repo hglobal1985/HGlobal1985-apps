@@ -41,6 +41,8 @@ export type Reel = {
   /** 寬 ÷ 高；null＝還不知道。 */
   ratio: number | null;
   poster: string | null;
+  /** 放在 NAS 上的影片：只給超級管理員分辨用。 */
+  nas?: true;
   /** 極小的預覽圖（data:），封面還沒來時先用它當背景。 */
   tiny?: string;
   captions?: string | null;

@@ -3,6 +3,7 @@ import { api, errorText, refresh, RequestError } from "@kit/data";
 import { go, openOutside } from "@kit/layers";
 import { askLogin, confirmAsk, flashFail, flashText, type Picked, undoBar, type UndoInfo } from "@kit/ui";
 import { DEPOT, type DepotAbout, type DepotAdded, type DepotFile, type DepotTag } from "@shared/depot.ts";
+import type { DownloadWho } from "@shared/gate-download.ts";
 import type { LevelChoice } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
 import { maySave } from "../files/save-gate.tsx";
@@ -90,6 +91,10 @@ const skipped = (n: number): void => void (n && flashText(`課程裡的 ${n} 個
 export async function setLevel(files: readonly DepotFile[], to: LevelChoice): Promise<void> {
   const { own, skip } = ownOnly(files);
   if (await act("POST", "/locker/level", { files: ids(own), ...to, owner: DEPOT })) skipped(skip);
+}
+export async function setSaveWho(files: readonly DepotFile[], who: DownloadWho): Promise<void> {
+  const { own, skip } = ownOnly(files);
+  if (await act("POST", "/depot/save", { files: ids(own), who })) skipped(skip);
 }
 export const setTags = (files: readonly DepotFile[], d: { add: number[]; drop: number[] }): Promise<unknown> => act("POST", "/depot/tags", { files: ids(files), ...d });
 export const moveFiles = (files: readonly DepotFile[], to: string): Promise<unknown> => act("POST", "/depot/move", { files: ids(files), to });

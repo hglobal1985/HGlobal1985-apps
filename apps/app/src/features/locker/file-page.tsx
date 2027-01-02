@@ -15,6 +15,7 @@ import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, IconBut
 import { type LockerFilePage, RESTING } from "@shared/locker.ts";
 import { count } from "@shared/text.ts";
 import { saveUrl } from "../files/save";
+import { maySave } from "../files/save-gate.tsx";
 import { clock as playClock, playing } from "../play/player/store.ts";
 import { setLike, useLiked } from "../social/like.ts";
 import { Talk } from "../social/talk/talk.tsx";
@@ -89,8 +90,8 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   }, [q.go, router]);
 
   const canSave = f.link === undefined && !!d.url;
-  const shut = !d.download ? "只有上傳者本人可以下載" : d.nas === "rest" ? RESTING : undefined;
-  const save = canSave ? { why: shut, onPress: () => (!shut && d.download ? void saveUrl(fileUrl(d, d.download)).catch((e: Error) => flashText(e.message, "bad")) : flashText(shut!)) } : null;
+  const shut = d.save ? d.save.title : !d.download ? "只有上傳者本人可以下載" : d.nas === "rest" ? RESTING : undefined;
+  const save = canSave ? { why: shut, onPress: () => (d.save ? void maySave(d.save, open) : !shut && d.download ? void saveUrl(fileUrl(d, d.download)).catch((e: Error) => flashText(e.message, "bad")) : flashText(shut!)) } : null;
   const stage = <FileStage d={d} main={main} up={up} embedded={embedded} onOpen={open} save={save} onLevel={() => menu.show(f, "level")} />;
   const liked = useLiked("file", f.id, d.liked);
   const like = () => {
@@ -101,6 +102,7 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
     <View style={{ gap: sp(10) }}>
       {note ? <Card><Text>{note}</Text></Card> : null}
       <TitleBlock title={f.name} facts={headFacts({ views: d.views })} selectable />
+      {d.fromNas ? <Text variant="caption" tone="muted">來自 NAS（只有你看得到這一行）</Text> : null}
       <OwnerCard who={who} right={<Like on={liked} n={d.likes} onPress={like} />} />
       <ActRow>
         <ActKey icon={shareIcon()} label="分享" onPress={() => menu.show(f, "share")} />

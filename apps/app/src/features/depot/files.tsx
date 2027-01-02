@@ -5,7 +5,7 @@ import { useMore, withQuery } from "@kit/data";
 import { useLayer, useStay } from "@kit/layers";
 import { kv } from "@kit/store";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, HoldBar, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text } from "@kit/ui";
+import { Button, Chips, EmptyState, ErrorView, flashText, fullUrl, HoldBar, List, LoadingRow, Menu, shareIcon, shareLink, SkeletonRows, Text, SwitchRow } from "@kit/ui";
 import { DEPOT_SORTS, DEPOT_TYPES, type DepotFile, type DepotFiles, type DepotSort, type DepotType } from "@shared/depot.ts";
 import type { LockerFolder } from "@shared/locker.ts";
 import { pathOf } from "../admin/files/part.ts";
@@ -33,10 +33,11 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
   const list = look === "rows";
   const zoom = useZoom("files", room, sp(178));
   const [picked, setPicked] = useState<ReadonlyMap<string, DepotFile> | null>(null);
+  const [nasOnly, setNasOnly] = useStay("nas", false);
   const stop = useCallback(() => setPicked(null), []);
   useLayer(!!picked, stop);
   // 搜尋的結果先照「像不像」排；自己選了排法才照選的。
-  const url = withQuery("/depot/files", { tag: of.tag, folder: of.folder, q: of.q, type: type === "all" ? undefined : type, sort: of.q && !sorted ? undefined : sort });
+  const url = withQuery("/depot/files", { tag: of.tag, folder: of.folder, q: of.q, type: type === "all" ? undefined : type, sort: of.q && !sorted ? undefined : sort, src: nasOnly ? "nas" : undefined });
   const { items, first: page, more, loadingMore, loading, fail, reload } = useMore<DepotFile, DepotFiles>(url, { fresh: 60 });
   // 換一種看的時候，上面那幾顆留著不要閃。
   const [kept, setKept] = useState<DepotFiles | undefined>(page);
@@ -85,6 +86,7 @@ export function useFiles(of: Of, { edit, folders, type: born = "all", empty }: O
   const body = (
     <View style={{ gap: sp(10) }}>
       {types.length > 2 ? <Chips scroll value={type} onChange={setType} options={types.map((t) => ({ key: t.key, label: t.label, count: first?.types[t.key] ?? 0 }))} /> : null}
+      {first?.nas || nasOnly ? <SwitchRow label="只看 NAS 的影片" sub={`只有你看得到這一格${first?.nas ? `・${first.nas} 個` : ""}`} value={nasOnly} onChange={setNasOnly} /> : null}
       <LookBar look={look} setLook={setLook} zoom={zoom} />
       {first ? bar : null}
       {loading ? (
@@ -128,6 +130,7 @@ function Bar({ files, show, onDone }: { files: readonly DepotFile[]; show: (what
         { key: "tags", icon: "pricetag-outline", label: "標籤", why: none, act: () => show("tags") },
         { key: "move", icon: "folder-open-outline", label: "搬移", why: none, act: () => show("move") },
         { key: "level", icon: "eye-outline", label: "誰看得到", why: none ?? deskWhy("level", files), act: () => show("level") },
+        { key: "save", icon: "download-outline", label: "誰可下載", why: none ?? deskWhy("save", files), act: () => show("save") },
         { key: "share", icon: shareIcon(), label: "分享", why: none ?? (files.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined), act: () => void share() },
         { key: "delete", icon: "trash-outline", label: "刪除", danger: true, why: none ?? deskWhy("delete", files), act: () => void dropFiles(files).then((ok) => ok && onDone()) },
       ]}

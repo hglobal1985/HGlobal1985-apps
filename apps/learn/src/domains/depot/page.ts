@@ -1,6 +1,6 @@
 /** 看：首頁（標籤、資料夾、總數）、一頁一頁的檔案、一個檔案的紀錄；打開和下載。 */
 import {
-  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotList, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, RESTING, clip, dropFillers, listFolder, logSay, tagPath, wordsOf,
+  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotList, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, RESTING, clip, dropFillers, listFolder, logSay, tagPath, isSuper, wordsOf,
 } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
@@ -93,7 +93,7 @@ async function find(c: Ctx, s: Shelf, items: readonly Item[], q: string): Promis
   return { how: found.how, items: found.hits.map((h) => (h.d as Doc & { item: Item }).item) };
 }
 
-/** GET /depot/files?tag=&folder=&type=&sort=&q=&after= */
+/** GET /depot/files?tag=&folder=&type=&sort=&q=&after=&src= */
 export async function files(c: Ctx): Promise<DepotFiles> {
   const s = await shelfOf(c);
   const look = await looksOf(c, s);
@@ -119,6 +119,10 @@ export async function files(c: Ctx): Promise<DepotFiles> {
     list = found.how === "exact" ? [...found.items, ...inText.keys()] : [...inText.keys(), ...found.items];
     if (inText.size) found.how = "exact";
   }
+  // 超級管理員分辨用：有幾個放在 NAS，可以只看那些。
+  const mark = !!c.viewer && isSuper(c.viewer);
+  const nas = mark ? list.filter((x) => isNas(x.key)).length : 0;
+  if (mark && c.q("src") === "nas") list = list.filter((x) => isNas(x.key));
   const types: DepotFiles["types"] = { all: list.length };
   for (const x of list) types[x.type] = (types[x.type] ?? 0) + 1;
   if (type !== "all") list = list.filter((x) => x.type === type);
@@ -130,7 +134,7 @@ export async function files(c: Ctx): Promise<DepotFiles> {
   const items = (await toFiles(c, s, look, part)).map((f, i) => (inText.has(part[i]!) ? { ...f, inText: inText.get(part[i]!)! } : f));
   const sub = tag && (tag.kind === "brand" ? { kind: "brand" as const, id: tag.ref } : { kind: "tag" as const, id: String(tag.no) });
   return {
-    items, next: from + PAGE < list.length ? String(from + PAGE) : null, total: list.length, types,
+    items, next: from + PAGE < list.length ? String(from + PAGE) : null, total: list.length, types, ...(nas ? { nas } : {}),
     ...(tag && sub ? { tag: { ...toTag(tag, countTags(s.items.filter(counted)).get(tag.no) ?? 0), slug: tag.row.slug, follow: (await followOf(c, c.viewer?.id ?? null, sub.kind, sub.id)).follow, sub } } : {}),
     ...(ofList ? { way: [{ id: dir, name: ofList.title }] } : {}),
     ...(folder ? { way: pathTo(s.folders, folder.id).map(({ id, name }) => ({ id, name })) } : {}), ...(found ? { how: list.length ? found.how : "none" } : {}),

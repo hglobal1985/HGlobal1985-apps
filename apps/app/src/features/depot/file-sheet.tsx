@@ -7,6 +7,7 @@ import { loginSay, useViewer, whyShut } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, EditSheet, ErrorView, Field, type IconName, Section, shareIcon, SheetRow, SkeletonRows, useSheetDismiss } from "@kit/ui";
 import type { DepotFile } from "@shared/depot.ts";
+import { downloadPicks, type DownloadWho } from "@shared/gate-download.ts";
 import { googleExport, googleFile } from "@shared/links.ts";
 import { FILE_NAME, type LockerFilePage, type LockerFolder } from "@shared/locker.ts";
 import { factsOf, pathOf, times } from "../admin/files/part.ts";
@@ -16,15 +17,16 @@ import { addFolder } from "../locker/acts.ts";
 import { MoveSheet } from "../locker/move-sheet.tsx";
 import { NameSheet } from "../locker/name-sheet.tsx";
 import { useReplace } from "../locker/replace.tsx";
+import { useOptions } from "../studio/parts.tsx";
 import { ShareSheet } from "../share/share-button.tsx";
 import { AboutSheet } from "./about-sheet.tsx";
-import { dropFiles, moveFiles, openFile, rename, saveFile, setCaption, setLevel, setNote, setTags, shut } from "./acts.ts";
+import { dropFiles, moveFiles, openFile, rename, saveFile, setCaption, setLevel, setNote, setSaveWho, setTags, shut } from "./acts.ts";
 import { maySave } from "../files/save-gate.tsx";
 import { commonTags, type DeskKey, deskWhy, diffTags } from "./core.ts";
 import { DEPOT_LEVELS } from "./put-sheet.tsx";
 import { TagPicker } from "./tag-picker.tsx";
 
-export type What = "menu" | "share" | "list" | "tags" | "move" | "note" | "about" | "level" | "rename" | "caption";
+export type What = "menu" | "share" | "list" | "tags" | "move" | "note" | "about" | "level" | "save" | "rename" | "caption";
 type Host = { edit: boolean; folders: readonly LockerFolder[]; /** 整理完（多選時要收起來）。 */ onDone?: () => void };
 type At = { files: readonly DepotFile[]; what: What };
 /** menu.show([檔案])、menu.show(好幾個, "tags")；最後畫 {menu.node}。 */
@@ -44,6 +46,7 @@ function Open({ files, what, host, show, onClose }: At & { host: Host; show: (fi
   if (what === "about") return <AboutSheet file={f} onClose={onClose} />;
   if (what === "note") return <NoteSheet file={f} onClose={onClose} />;
   if (what === "caption") return <CaptionSheet file={f} onClose={onClose} />;
+  if (what === "save") return <SaveSheet files={files} onDone={done} onClose={onClose} />;
   if (what === "rename") return <NameSheet title="重新命名" label="名稱" first={f.name} max={FILE_NAME} onSave={(name) => rename(f, name)} onClose={onClose} />;
   if (what === "level") return <LevelSheet title={many ? `這 ${files.length} 個檔案誰看得到？` : "誰看得到"} sub={many ? undefined : f.name} now={{ level: many ? null : (f.level ?? null) }} from={many ? undefined : { file: f.id }} picks={DEPOT_LEVELS} onPick={(to) => void setLevel(files, to).then(done)} onClose={onClose} />;
   if (what === "move")
@@ -58,7 +61,7 @@ function Open({ files, what, host, show, onClose }: At & { host: Host; show: (fi
       />
     );
   return (
-    <BottomSheet title={f.name} subtitle={[factsOf(f), f.views ? `${times(f.views)} 次點閱` : "", f.downloads ? `${times(f.downloads)} 次下載` : ""].filter(Boolean).join("・")} onClose={onClose}>
+    <BottomSheet title={f.name} subtitle={[f.nas ? "來自 NAS" : "", factsOf(f), f.views ? `${times(f.views)} 次點閱` : "", f.downloads ? `${times(f.downloads)} 次下載` : ""].filter(Boolean).join("・")} onClose={onClose}>
       <Rows f={f} edit={host.edit} show={(w) => show([f], w)} />
     </BottomSheet>
   );
@@ -94,6 +97,7 @@ function Rows({ f, edit, show }: { f: DepotFile; edit: boolean; show: (w: What) 
             <SheetRow icon="chatbox-ellipses-outline" title="備註" subtitle={f.note || "只有管理員看得到"} onPress={() => show("note")} />
             <SheetRow icon="time-outline" title="紀錄" subtitle="誰放的、哪裡在用、以前的版本" onPress={() => show("about")} />
             {desk("level", "eye-outline", "誰看得到", () => show("level"))}
+            {desk("save", "download-outline", "誰可以下載", () => show("save"))}
             {desk("rename", "create-outline", "重新命名", () => show("rename"))}
             {desk("replace", "swap-horizontal-outline", change.label, change.start)}
             {desk("delete", "trash-outline", "刪除", later(() => void dropFiles([f])), true)}
@@ -105,6 +109,27 @@ function Rows({ f, edit, show }: { f: DepotFile; edit: boolean; show: (w: What) 
   );
 }
 
+/** 直接放進來的檔案（含 NAS 影片）：誰可以下載。點了就生效。 */
+function SaveSheet({ files, onDone, onClose }: { files: readonly DepotFile[]; onDone?: () => void; onClose: () => void }) {
+  const ranks = useOptions()?.ranks ?? [];
+  const many = files.length > 1;
+  const now = new Set(files.map((x) => x.saveWho ?? "")).size === 1 ? (files[0]!.saveWho ?? "") : null;
+  return (
+    <BottomSheet title={many ? `這 ${files.length} 個檔案誰可以下載？` : "誰可以下載"} subtitle={many ? undefined : files[0]!.name} onClose={onClose}>
+      <SaveRows now={now} picks={[{ key: "", label: "照預設" }, ...downloadPicks(ranks)]} onPick={(who) => void setSaveWho(files, who).then(onDone)} />
+    </BottomSheet>
+  );
+}
+function SaveRows({ now, picks, onPick }: { now: string | null; picks: readonly { key: DownloadWho; label: string }[]; onPick: (who: DownloadWho) => void }) {
+  const close = useSheetDismiss();
+  return (
+    <View>
+      {picks.map((o) => (
+        <SheetRow key={o.key || "default"} title={o.label} selected={now === o.key} subtitle={o.key ? undefined : "NAS 影片照「NAS 影片庫」的設定，其他照全站的設定"} onPress={() => close(() => onPick(o.key))} />
+      ))}
+    </View>
+  );
+}
 function TagSheet({ files, onDone, onClose }: { files: readonly DepotFile[]; onDone?: () => void; onClose: () => void }) {
   const fixed = commonTags(files.map((f) => ({ tags: f.auto ?? [] })));
   const was = commonTags(files).filter((n) => !fixed.includes(n));

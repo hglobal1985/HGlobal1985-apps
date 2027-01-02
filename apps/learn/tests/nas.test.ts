@@ -39,7 +39,7 @@ async function world(url = "https://films.test") {
   return { ...w, sync, files, lose, ask };
 }
 
-test("整個資料夾登記進來：每一層資料夾、封面、標籤、日期都對；只有管理員看得到，也不通知人", async () => {
+test("整個資料夾登記進來：每一層資料夾、封面、標籤、日期都對；預設公開，也不通知人", async () => {
   const [s, w] = [await shelf(), await world()];
   await s.film("微信測試甲/未分類/2023-07", "2021-03-08 07.22 第一支", "111", ["#女神節", "#成功之夜"]);
   await s.film("微信測試乙", "2022-01-02 10.00 第二支", "222", ["#女神節"]);
@@ -49,7 +49,7 @@ test("整個資料夾登記進來：每一層資料夾、封面、標籤、日�
   assert.equal(await w.sync(films), 3);
   const list = await w.files("super");
   const one = list.find((f: any) => f.name === "第一支.mp4");
-  assert.ok(one.pic.src && one.level === "private" && one.seconds === 89);
+  assert.ok(one.pic.src && one.level === "public" && one.seconds === 89);
   assert.equal(one.at, "2021-03-07T23:22:48.000Z");
   assert.ok(list.some((f: any) => f.name === "沒有資料檔.mp4" && f.at === "2023-05-07T02:00:00.000Z"));
   const home = (await w.as("super").get("/depot")).body;
@@ -58,8 +58,8 @@ test("整個資料夾登記進來：每一層資料夾、封面、標籤、日�
   assert.deepEqual([(names.get("微信") as any).n, (names.get("女神節") as any).n], [3, 2]);
   assert.ok(one.tags.includes((names.get("成功之夜") as any).no), "本來就有的分類直接用，不多一個");
   assert.equal(home.tags.filter((t: any) => t.name === "成功之夜").length, 1);
-  assert.equal((await w.files("partner")).length, 0);
-  assert.equal((await w.files("guest")).length, 0);
+  assert.equal((await w.files("partner")).length, 3);
+  assert.equal((await w.files("guest")).length, 3, "沒登入的人也看得到");
   await w.due();
   assert.equal(w.all("SELECT id FROM notices WHERE type = 'brand_new'").length, 0);
 });
@@ -305,7 +305,8 @@ test("播放：網站轉去 NAS，NAS 認得簽名、可以只拿一段；改過
     net.fetch = (u, init) => (u.startsWith(home) ? fetch(u, init) : real(u, init));
     await w.sync(films);
     const [f] = await w.files("super");
-    assert.equal((await w.as("partner").post(`/depot/files/${f.id}/open`, { play: true })).status, 404, "還沒開放的打不開");
+    await w.as("super").post("/locker/level", { owner: "depot", files: [f.id], level: "private" });
+    assert.equal((await w.as("partner").post(`/depot/files/${f.id}/open`, { play: true })).status, 404, "改成只有管理員就打不開");
     const got = await w.as("super").post(`/depot/files/${f.id}/open`, { play: true });
     const to = (await w.as("super").raw(got.body.url, { redirect: "manual" })).headers.get("location")!;
     assert.ok(to.startsWith(`${home}/v/111.mp4?`), to);
@@ -338,7 +339,7 @@ test("NAS 影片庫：同步時報告現況、拿到後台的設定；只有超�
   try {
     const page = async () => (await w.as("super").get("/admin/nas")).body;
     assert.deepEqual([(await page()).state, (await page()).pulse], ["ok", null]);
-    assert.deepEqual(await w.ask([]), { trash: [], edits: [], every: 10, most: 50, lines: 100 });
+    assert.deepEqual(await w.ask([]), { trash: [], edits: [], every: 10, most: 5000, lines: 100 });
     assert.equal((await page()).pulse.ver, 0, "舊版的小程式沒有報告，看得出是舊的");
     const now = { ver: VER, films: 7, bytes: 900, bin: 2, free: 30, total: 100, plays: 9, out: 800, peak: 3, busy: 1, 多的: "不收" };
     await w.as("super").put("/admin/settings/nas", { change: { every: 30, most: 999_999, lines: 0 } });
@@ -379,6 +380,8 @@ test("短影音：開放以後才出現；NAS 沒回應就不放；後台可以�
     // 這一行要放在整套網站準備好以後：它也會換掉對外連線。
     net.fetch = async (u) => (u.endsWith("/ok") ? new Response(null, { status: up ? 204 : 502 }) : new Response(null, { status: 404 }));
     for (let i = 0; i < 12; i++) await s.film(`帳號${i % 3}/2023-07`, `2021-03-08 07.22 第${i}支`, `v${i}`, [i % 2 ? "#公益" : "#女神節"]);
+    await w.as("super").put("/admin/settings/nas", { change: { see: "private" } });
+    await w.as("super").get("/admin/nas"); // 登入的人一來，改過的設定就是新的
     await w.sync(await scan(s.root));
     const wx = async (who: string, tab: string) => {
       const out: any[] = [];
@@ -433,6 +436,58 @@ test("短影音：開放以後才出現；NAS 沒回應就不放；後台可以�
     assert.equal((await w.as("partner").raw(url, { redirect: "manual" })).status, 503, "不要讓播放器空等");
     const save = await w.as("super").post(`/depot/files/${give[1].target.id}/open`, {});
     assert.deepEqual([save.status, save.body.error.message], [503, "這支影片正在休息，晚一點再來看"]);
+  } finally {
+    net.fetch = real;
+  }
+});
+
+test("下載：預設白金以上、單一檔案可以改、後台可以改預設；播放網址不能改成下載；NAS 記號只給超級管理員", async () => {
+  const [s, w] = [await shelf(), await world()];
+  const many = Array.from({ length: 16 }, (_, i) => `#標籤${i}`);
+  await s.film("甲", "2021-03-08 07.22 第一支", "111", many);
+  await s.put("甲/筆記.txt", "不是影片");
+  await s.put("甲/照片.jpg", JPG);
+  await s.put("甲/手機拍的.MOV", "影片內容mov");
+  const films = await scan(s.root);
+  assert.equal(films.size, 2, "只收影片檔");
+  const real = net.fetch;
+  net.fetch = async () => new Response(null, { status: 204 });
+  try {
+    await w.sync(films);
+    const pick = async (who: string) => (await w.files(who)).find((x: any) => x.name === "第一支.mp4");
+    const f = await pick("super");
+    assert.equal(f.tags.length, 17, "標籤不限幾個，另外加「微信」");
+    assert.deepEqual([f.nas, f.save], [true, undefined]);
+    for (const who of ["guest", "partner", "president"]) assert.equal((await pick(who)).nas, undefined, who);
+    assert.equal((await w.as("super").get("/depot/files?q=")).body.nas, 2);
+    assert.equal((await w.as("partner").get("/depot/files?q=")).body.nas, undefined);
+    const page = async (who: string) => (await w.as(who).get(`/locker/files/${f.id}`)).body;
+    assert.ok((await page("partner")).download, "白金以上可以下載");
+    for (const who of ["guest", "newbie"]) {
+      const p = await page(who);
+      assert.ok(p.url && p.download === null && p.save && !p.fromNas, `${who}：看得到、不能下載`);
+      assert.equal((await pick(who)).save.title, p.save.title);
+      assert.equal((await w.as(who).raw(p.url, { redirect: "manual" })).status, 302, "播放照常");
+      assert.equal((await w.as(who).raw(`${p.url}&dl=1`, { redirect: "manual" })).status, 403, "播放網址不能自己改成下載");
+      assert.equal((await w.as(who).post(`/depot/files/${f.id}/open`, {})).status, who === "guest" ? 401 : 403);
+    }
+    assert.ok((await page("super")).download && (await page("super")).fromNas);
+    // 單一檔案改成事業經營者就能下載。
+    assert.equal((await w.as("newbie").post("/depot/save", { files: [f.id], who: "partner" })).status, 403);
+    const set = await w.as("super").post("/depot/save", { files: [f.id], who: "partner" });
+    assert.deepEqual([set.status, set.body.n], [200, 1], JSON.stringify(set.body));
+    assert.equal((await pick("super")).saveWho, "partner");
+    const ok = await page("newbie");
+    assert.ok(ok.download && !ok.save);
+    const to = await w.as("newbie").raw(ok.download, { redirect: "manual" });
+    assert.ok(to.status === 302 && to.headers.get("location")!.includes("d=1"), to.headers.get("location") ?? String(to.status));
+    await w.as("super").post(`/undo/${set.body.undo.id}`, {});
+    assert.equal((await page("newbie")).download, null);
+    assert.equal((await w.as("super").post("/depot/save", { files: [f.id], who: "亂填" })).status, 400);
+    // 後台改預設：沒有另外設定的跟著變。
+    await w.as("super").put("/admin/settings/nas", { change: { saveWho: "partner" } });
+    await w.as("super").get("/admin/nas");
+    assert.ok((await page("newbie")).download);
   } finally {
     net.fetch = real;
   }

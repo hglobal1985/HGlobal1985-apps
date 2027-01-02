@@ -1,5 +1,5 @@
 /** 把挑好的影片變成短影音舞台要的樣子；讚、留言、觀看、訂閱、誰說讚一趟查完。 */
-import { type Reel, twDay } from "../../shared.ts";
+import { type Reel, isSuper, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { type CourseGate, brandPath, coverOf, lessonPic, pubUrl, seriesOf, seriesPath, whoOf } from "../catalog/index.ts";
@@ -65,7 +65,7 @@ export async function reelsOf(c: Ctx, g: CourseGate, shows: readonly Show[]): Pr
       const common = { id: x.id, target: targets[i]!, owner, ...n[i]! };
       if ("film" in x) {
         const part = await filmPart(c, x.film, x.file);
-        return part && { ...common, ...part };
+        return part && { ...common, ...part, ...(c.viewer && isSuper(c.viewer) ? { nas: true as const } : {}) };
       }
       if (!("l" in x)) return { ...common, ...clipPart(x.clip, o.href) };
       const source = await sourceOf(c, x.l, x.start, x.end);

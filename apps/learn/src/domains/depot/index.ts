@@ -5,7 +5,7 @@ import { backTo } from "../locker/files.ts";
 import { editTag, logPage, overview, setFine, tagsPage, undoFine, undoTag } from "./admin.ts";
 import { askTag, asksPage, decide, tagTodos, tellAsk, undoAsk } from "./asks.ts";
 import { depotCard } from "./at.ts";
-import { addFiles, addLink, moveTo, newTag, purge, setNote, setTags, undos } from "./edit.ts";
+import { addFiles, addLink, moveTo, newTag, purge, setNote, setSaveWho, setTags, undos } from "./edit.ts";
 import { about, files, home, open, tagList } from "./page.ts";
 import { nasCover, nasFilms } from "./nas.ts";
 import { nasGone, undoGone } from "./nas-gone.ts";
@@ -27,6 +27,7 @@ export const depot: Domain = {
     post("/depot/files", "page:files", addFiles),
     post("/depot/links", "page:files", addLink),
     post("/depot/move", "page:files", moveTo),
+    post("/depot/save", "page:files", setSaveWho),
     post("/depot/purge", "page:files", purge),
     get("/depot/tags", "page:files", tagList),
     post("/depot/tags", "page:files", setTags),

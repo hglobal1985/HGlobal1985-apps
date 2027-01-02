@@ -1,5 +1,6 @@
 import { type ReelTab, type ReelTopicTab, REEL_TABS, REEL_TOPIC_TABS } from "../stage.ts";
-import { NAS_LIMITS, NAS_RULES, type NasRules } from "../nas.ts";
+import { NAS_LIMITS, NAS_RULES, NAS_SEE, type NasRules } from "../nas.ts";
+import { isDownloadWho } from "../gate-download.ts";
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
@@ -140,6 +141,9 @@ export const watchSettings = {
   nas: setting(NAS_RULES, (v) => {
     const r = nasRules(v);
     for (const k of Object.keys(NAS_LIMITS) as (keyof typeof NAS_LIMITS)[]) r[k] = Math.round(r[k]);
+    const x = (v ?? {}) as { see?: unknown; saveWho?: unknown };
+    r.see = NAS_SEE.find((o) => o.key === x.see)?.key ?? NAS_RULES.see;
+    r.saveWho = isDownloadWho(x.saveWho) && x.saveWho ? x.saveWho : NAS_RULES.saveWho;
     return r;
   }),
   reel_tune: setting(NO_TUNE, cleanTune),

@@ -27,7 +27,7 @@ export function useFileOpen(d: LockerFilePage, onHold?: () => void): { main: Mai
     if (main.key === "embed") return (player.pause(), setEmbedded(true));
     if (main.key === "image") return setBig(true);
     if (main.key === "link") return openOutside(f.link!);
-    viewFile({ id: f.id, name: f.name, type: f.kind, size: f.bytes, ask: () => Promise.resolve(fileUrl(d, d.url!)), save: d.download ? () => Promise.resolve(fileUrl(d, d.download!)) : undefined });
+    viewFile({ id: f.id, name: f.name, type: f.kind, size: f.bytes, ask: () => Promise.resolve(fileUrl(d, d.url!)), save: d.download || d.save ? () => Promise.resolve(fileUrl(d, d.download ?? "")) : undefined, gate: d.save });
   };
   return { main, embedded, open, play, big: big && d.url ? <Lightbox items={[{ url: d.url, caption: f.name }]} onHold={onHold} onClose={() => setBig(false)} /> : null };
 }

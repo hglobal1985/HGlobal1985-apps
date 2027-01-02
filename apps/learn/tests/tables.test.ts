@@ -33,6 +33,7 @@ const NOT_PEOPLE: Record<string, string> = {
   "courses.look_who": "附件給誰在站內預覽的規則，不是某一個人",
   "attachments.look_who": "這一份附件給誰預覽的規則，不是某一個人",
   "attachments.save_who": "這一份附件給誰下載的規則，不是某一個人",
+  "locker_files.save_who": "這個檔案給誰下載的規則，不是某一個人",
   "lessons.save_who": "放在附件的影片給誰下載的規則，不是某一個人",
   "lists.sub": "清單的副標題",
   "reel_days.who": "哪一種身分的加總，不是某一個人",

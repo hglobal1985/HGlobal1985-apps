@@ -1,8 +1,10 @@
 /** NAS 影片庫：放微信影片的 NAS 好不好，和全部可以自己調的數字。 */
 import { useApi } from "@kit/data";
-import { FormBlock, ListRow, Stepper, SwitchRow } from "@kit/ui";
-import { NAS_LIMITS, type NasPage, type NasRules } from "@shared/nas.ts";
+import { FormBlock, ListRow, Select, Stepper, SwitchRow } from "@kit/ui";
+import { NAS_LIMITS, NAS_SEE, type NasPage, type NasRules } from "@shared/nas.ts";
+import { downloadPicks } from "@shared/gate-download.ts";
 import { SettingPage } from "../setting/page.tsx";
+import { useOptions } from "../../studio/parts.tsx";
 import { Gone } from "./gone.tsx";
 import { Now } from "./now.tsx";
 
@@ -24,6 +26,7 @@ const TELL: Num[] = [
 
 export default function NasSettingPage() {
   const { data, reload } = useApi<NasPage>("/admin/nas", { fresh: 0, poll: 60 });
+  const ranks = useOptions()?.ranks ?? [];
   return (
     <SettingPage<NasRules> code="nas" onRefresh={reload}>
       {(v, set, live) => {
@@ -33,6 +36,10 @@ export default function NasSettingPage() {
           <>
             {data?.gone.ask ? <Gone ask={data.gone.ask} again={() => void reload()} /> : null}
             {data ? <Now p={data} rules={live} again={() => void reload()} /> : null}
+            <FormBlock title="誰看得到、誰可以下載" hint="單一檔案可以在它的「⋯」另外改">
+              <Select label="新的影片資料夾誰看得到" hint="只影響之後新放進來的資料夾；已經有的到檔案庫改" value={v.see} options={NAS_SEE} onChange={(see) => set({ see })} />
+              <Select label="NAS 影片誰可以下載" value={v.saveWho} options={downloadPicks(ranks).filter((o): o is { key: NasRules["saveWho"]; label: string } => !!o.key)} onChange={(saveWho) => set({ saveWho })} />
+            </FormBlock>
             <FormBlock title="播放">{nums(PLAY)}</FormBlock>
             <FormBlock title="同步">{nums(SYNC)}</FormBlock>
             <FormBlock title="通知你" hint="連不到 NAS 時，站內通知和 Email 都會發">

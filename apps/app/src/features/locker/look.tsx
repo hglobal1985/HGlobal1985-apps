@@ -10,6 +10,7 @@ import { pagePath } from "./acts.ts";
 import { lockerPath } from "./core.ts";
 import { FileStage } from "./stage.tsx";
 import { fileUrl, useFileOpen } from "./use-open.tsx";
+import { maySave } from "../files/save-gate.tsx";
 
 export default function FileLook({ id }: { id: string }) {
   const { data, fail, reload } = useApi<LockerFilePage>(pagePath(id), { fresh: 30 });
@@ -20,7 +21,7 @@ export default function FileLook({ id }: { id: string }) {
 function Shown({ d }: { d: LockerFilePage }) {
   const { main, embedded, open, big } = useFileOpen(d);
   const [w, setW] = useState(0);
-  const save = d.download ? { why: d.nas === "rest" ? RESTING : undefined, onPress: () => d.nas === "rest" ? flashText(RESTING, "plain") : void saveUrl(fileUrl(d, d.download!)).catch((e: Error) => flashText(e.message, "bad")) } : null;
+  const save = d.save ? { why: d.save.title, onPress: () => void maySave(d.save, open) } : d.download ? { why: d.nas === "rest" ? RESTING : undefined, onPress: () => d.nas === "rest" ? flashText(RESTING, "plain") : void saveUrl(fileUrl(d, d.download!)).catch((e: Error) => flashText(e.message, "bad")) } : null;
   useEffect(() => void api("POST", "/view", { kind: "file", id: d.file.id }).catch(() => undefined), [d.file.id]);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ borderRadius: radius.lg, overflow: "hidden" }}>

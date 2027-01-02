@@ -1,7 +1,7 @@
 /** 看：一位會員的整櫃、我的雲端現在的狀態、一個檔案的頁面、還在存的大檔、「自訂」條件的內容。 */
 import { IdError, RosterDown } from "../../../../../packages/member-kit/src/types.ts";
 import {
-  DEPOT, type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerOptions, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, bonusRows, emptyRule, isSuper,
+  DEPOT, type FileOrigin, LOCKER_TERMS, type LockerFilePage, type LockerMine, type LockerOptions, type LockerRule, type LockerView, type LockerWait, type LockerWho, MEMBER_CODE, type PlaySource, type RuleView, type DownloadGate, bonusRows, emptyRule, isSuper,
   ruleText,
 } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
@@ -123,16 +123,23 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
     toFile(c.env, r, edit), peer1(c, r.owner_id), folder ? eyesOf(c, [folder]) : null, rawUrl(c.env, r.file_key, { name: r.name }), rawUrl(c.env, r.file_key, { name: r.name, download: true }), playOf(c, r), mayRead(c, r.owner_id), fileHasCues(c, r), isNas(r.file_key) ? nasUp(c, true) : null,
   ]);
   const origin = parse<FileOrigin | null>(more?.origin_json, null);
+  // 課程檔案下載的檔案：能不能下載照「誰可以下載」（自己設的 → NAS 影片的預設 → 全站預設）。
+  const gate = r.owner_id === DEPOT && r.file_key ? await depotSave(c, r, edit) : null;
   const link = r.file_key ? null : linkOf(r.url);
   return {
     file, who, folder: folder && eyes?.can(folder) ? folder.name : "", edit, mine: r.owner_id === me, words, url, play, captions, mime: r.mime,
     // 照片、影片、聲音只有上傳的人可以下載；文件、課程檔案下載的檔案看得到就能下載。
-    download: own || !MEDIA.includes(r.kind) || r.owner_id === DEPOT ? down : null,
+    download: gate ? (gate.open ? down : null) : own || !MEDIA.includes(r.kind) ? down : null,
+    ...(gate && !gate.open ? { save: gate } : {}), ...(isNas(r.file_key) && c.viewer && isSuper(c.viewer) ? { fromNas: true as const } : {}),
     ...(nas === null ? {} : { nas: nas ? "on" as const : "rest" as const }),
     ...(r.embed_url ? { embed: r.embed_url } : {}), ...(edit && r.grab_note ? { grabNote: r.grab_note } : {}), ...(edit && link && isSph(link) && r.grab !== "doing" && c.env.CATCHER_API_KEY ? { regrab: true as const } : {}),
     views: n?.views ?? 0, likes: (n?.likes ?? 0) + (n?.guest_likes ?? 0), liked: !!liked, comments: n?.comments ?? 0,
     ...(words && more?.text ? { text: more.text } : {}), ...(origin?.caption ? { caption: origin.caption } : {}), tags: parse<string[]>(more?.tags_json, []), hash: r.hash,
   };
+}
+async function depotSave(c: Ctx, r: FileRow, edit: boolean): Promise<DownloadGate> {
+  const who = r.save_who || (isNas(r.file_key) ? (await c.settings("nas")).saveWho : "");
+  return (await c.gate()).download(null, edit, who ? { save: who } : undefined);
 }
 /** 全站的播放器要用的來源。 */
 async function playOf(b: Base, r: FileRow): Promise<PlaySource | null> {
