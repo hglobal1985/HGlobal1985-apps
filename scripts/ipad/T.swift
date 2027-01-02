@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 /**
@@ -7,6 +8,8 @@ import XCTest
 final class T: XCTestCase {
   let t0 = Date()
   var app = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  /** 這一次絕對不可以按的按鈕（會改到真的資料的）。 */
+  var never: [String] = []
   func say(_ x: String) { print("【測】\(String(format: "%.2f", Date().timeIntervalSince(t0))) \(x)") }
   func shot(_ name: String) {
     let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot(), quality: .medium)
@@ -51,7 +54,23 @@ final class T: XCTestCase {
         // 從哪裡、到哪裡、每秒幾點
         at(n[0], n[1]).press(forDuration: 0.01, thenDragTo: at(n[2], n[3]), withVelocity: XCUIGestureVelocity(CGFloat(n[4])), thenHoldForDuration: 0)
       case "tap":
-        if let e = find(rest) { e.tap() } else { say("找不到 \(rest)") }
+        if let e = find(rest) {
+          if never.contains(e.label) { say("不可以按「\(e.label)」，停止"); return }
+          e.tap()
+        } else { say("找不到 \(rest)") }
+      case "never":
+        // never 發布 不切：會改到真的資料的按鈕，寫在最前面；要按到就整個停下來
+        never = rest.split(separator: " ").map(String.init)
+      case "hear":
+        // hear 10 停：十秒裡每半秒看一次 iPad 有沒有聲音在播；後面有寫字，就順便看那顆按鈕還在不在
+        let q = rest.split(separator: " ", maxSplits: 1).map(String.init)
+        let end = Date().addingTimeInterval(Double(q[0])!)
+        while Date() < end {
+          let on = AVAudioSession.sharedInstance().isOtherAudioPlaying
+          let seen = q.count > 1 ? " \(q[1])\(app.buttons[q[1]].exists ? "在" : "不在")" : ""
+          say("聲音\(on ? "有" : "無")\(seen)")
+          Thread.sleep(forTimeInterval: 0.5)
+        }
       case "slide":
         // slide 名稱 0.5：把滑桿調到幾成
         let q = rest.split(separator: " ").map(String.init)
