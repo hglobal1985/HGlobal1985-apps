@@ -1,0 +1,31 @@
+# 把模型從 Hugging Face 抓到模型空間（只抓一次，主機執行時不連外下載）。
+# 程式和清單從公開的程式庫抓，鎖定提交編號；專案和帳號不寫在這裡，下指令時才給。
+# 一次抓一兩個模型：對方對沒登入的下載有流量限制，分開抓，被擋也不用從頭來。
+steps:
+  - id: fetch
+    name: mirror.gcr.io/library/python:3.12-slim
+    env: ["COMMIT=${_COMMIT}", "ONLY=${_ONLY}", "HF_HUB_DISABLE_TELEMETRY=1", "HF_HUB_DISABLE_PROGRESS_BARS=1", "PYTHONUNBUFFERED=1"]
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      mkdir -p /workspace/code && cd /workspace/code
+      python3 - <<'PY'
+      import os, urllib.request
+      base = "https://raw.githubusercontent.com/hglobal1985/HGlobal1985-apps/" + os.environ["COMMIT"] + "/apps/asr-host/models/"
+      for name in ("manifest.json", "fetch.py", "upload.py"):
+          urllib.request.urlretrieve(base + name, name)
+      PY
+      pip install --quiet --no-cache-dir --root-user-action=ignore huggingface_hub==2.9.0
+      python3 fetch.py /workspace/models $ONLY
+  - id: store
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+    env: ["BUCKET=${_BUCKET}", "PYTHONUNBUFFERED=1"]
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      python3 /workspace/code/upload.py /workspace/models "$BUCKET"
+# 不寫機型＝用預設的 e2-standard-2，每月前 2,500 分鐘免費的就是這一種；換大的會開始收費。
+options:
+  logging: CLOUD_LOGGING_ONLY
+  diskSizeGb: 100
+timeout: 3600s

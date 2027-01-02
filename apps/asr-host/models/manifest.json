@@ -1,0 +1,504 @@
+[
+ {
+  "name": "qwen3-asr",
+  "repo": "Qwen/Qwen3-ASR-1.7B",
+  "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 57456,
+    "git": "3a67d43f21febda213ff36efdb60ef10019af7f3"
+   },
+   {
+    "path": "chat_template.json",
+    "size": 1161,
+    "git": "c44736493efd71ec96218cc626904698cdb13235"
+   },
+   {
+    "path": "config.json",
+    "size": 6194,
+    "git": "2bc16c9d4ca08963715cfb94d879799b9adbd0e9"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 142,
+    "git": "7382a4d347c0a865b76bb1b8277f66a5ac312854"
+   },
+   {
+    "path": "merges.txt",
+    "size": 1671853,
+    "git": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+   },
+   {
+    "path": "model-00001-of-00002.safetensors",
+    "size": 4220320824,
+    "sha256": "a4cd1f1a04d90b757dc7f7dd26254e69a013b19e80efe590a83c6a3bde8608d6"
+   },
+   {
+    "path": "model-00002-of-00002.safetensors",
+    "size": 478200688,
+    "sha256": "6e0b9d9e09e2e0238e7ef3cc8a484ab387e91b90f1900bedf88bc92d7929ccfc"
+   },
+   {
+    "path": "model.safetensors.index.json",
+    "size": 64821,
+    "git": "1048a4eb4f21fef9aea06d8568a784b2b5595689"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 330,
+    "git": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 12487,
+    "git": "b93109843922a40c6654c5449d3bf95372267c66"
+   },
+   {
+    "path": "vocab.json",
+    "size": 2776833,
+    "git": "4783fe10ac3adce15ac8f358ef5462739852c569"
+   }
+  ]
+ },
+ {
+  "name": "qwen3-asr-zh-tw",
+  "repo": "Maxkuo/Qwen3-ASR-1.7B-zh-TW",
+  "revision": "09e88a99fde196b52cc8d932b6c76cc4ba00d1bf",
+  "license": "cc-by-sa-4.0",
+  "files": [
+   {
+    "path": "LICENSE-APACHE-2.0",
+    "size": 11358,
+    "git": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+   },
+   {
+    "path": "README.md",
+    "size": 20549,
+    "git": "c28b7ec477c0ffc98dc67fedf72762c582085eda"
+   },
+   {
+    "path": "chat_template.json",
+    "size": 1161,
+    "git": "c44736493efd71ec96218cc626904698cdb13235"
+   },
+   {
+    "path": "config.json",
+    "size": 6194,
+    "git": "2bc16c9d4ca08963715cfb94d879799b9adbd0e9"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 142,
+    "git": "7382a4d347c0a865b76bb1b8277f66a5ac312854"
+   },
+   {
+    "path": "merges.txt",
+    "size": 1671853,
+    "git": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 4698521680,
+    "sha256": "ef8293ba2a1e68ea462d7c16ee28951cd046d255e2cbaeb1f5e36fecb50ce0cf"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 330,
+    "git": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 12487,
+    "git": "b93109843922a40c6654c5449d3bf95372267c66"
+   },
+   {
+    "path": "vocab.json",
+    "size": 2776833,
+    "git": "4783fe10ac3adce15ac8f358ef5462739852c569"
+   }
+  ]
+ },
+ {
+  "name": "tea-asr",
+  "repo": "JacobLinCool/TEA-ASR-1.1",
+  "revision": "bda08df76d4fd6b487b4a1dd7f0bddf8541696f8",
+  "license": "mit",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 8987,
+    "git": "d6b6a518923e4485b46cb9c257faae2d7896f6e5"
+   },
+   {
+    "path": "added_tokens.json",
+    "size": 1566,
+    "git": "0392e6cfed1ceb0679ecad2450fbacc40dfca138"
+   },
+   {
+    "path": "chat_template.jinja",
+    "size": 1099,
+    "git": "5a49c7491040017bb9018327dc1fcc2d8a993798"
+   },
+   {
+    "path": "config.json",
+    "size": 5820,
+    "git": "cc2e204350cdf772716b3203cfdb20e1b7bf8e36"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 200,
+    "git": "9547c80451d7b1ec8f64a453a8f8de1e30a036c4"
+   },
+   {
+    "path": "minimal_injection_deployability.json",
+    "size": 436,
+    "git": "bf638196b95da31edc612b4e4fc3620d81bb3c9b"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 4076191640,
+    "sha256": "1e9db0943be34be1e6d13b9a895dfccfe941de045bba1b502d8449431ee79ea2"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 357,
+    "git": "75e4c8b236a4eb03aff21b82e719030f3b0f8721"
+   },
+   {
+    "path": "special_tokens_map.json",
+    "size": 1008,
+    "git": "fca9909b535ff91b68474e5ee7258e1574e60d1e"
+   },
+   {
+    "path": "tokenizer.json",
+    "size": 5695379,
+    "git": "c5a02235e85e075a3cd82092a89047782c2cc2f8"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 12517,
+    "git": "8a1c2ab6e5e14db2c87839d654915c0d77d41fdb"
+   }
+  ]
+ },
+ {
+  "name": "breeze-asr-25",
+  "repo": "MediaTek-Research/Breeze-ASR-25",
+  "revision": "cffe7ccb404d025296a00758d0a33468bec3a9d0",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "LICENSE",
+    "size": 12624,
+    "git": "9b2c5698fd50e5a6b5a9a3dc9808f529ca4fb290"
+   },
+   {
+    "path": "README.md",
+    "size": 8442,
+    "git": "34eed8a2bc80495f56dc1af564d00fb0aa97f737"
+   },
+   {
+    "path": "added_tokens.json",
+    "size": 34604,
+    "git": "e3d256c988462aa153dcabe2aa38b8e9b436c06f"
+   },
+   {
+    "path": "config.json",
+    "size": 2281,
+    "git": "c4b4ac4f3cdeafbbb975a7ca92c2d3aef7e7811e"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 4289,
+    "git": "b8fee016ab00ad0b7e10ab96fdaa9b50d67f5e54"
+   },
+   {
+    "path": "merges.txt",
+    "size": 493869,
+    "git": "6038932a2a1f09a66991b1c2adae0d14066fa29e"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 3086761032,
+    "sha256": "c5d952b3bc03ea277209aff0ef5b5c4c055d74449ff794c02d8f4e315fdef6b6"
+   },
+   {
+    "path": "normalizer.json",
+    "size": 52666,
+    "git": "dd6ae819ad738ac1a546e9f9282ef325c33b9ea0"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 339,
+    "git": "91876762a536a746d268353c5cba57286e76b058"
+   },
+   {
+    "path": "special_tokens_map.json",
+    "size": 2194,
+    "git": "bf69932dca4b3719b59fdd8f6cc1978109509f6c"
+   },
+   {
+    "path": "tokenizer.json",
+    "size": 3930832,
+    "git": "1df22e83f1fce4ac6936884d7cbb62c08001a578"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 282733,
+    "git": "3a3135f5ee273211fc8205b98a2530cb4d5e50dc"
+   },
+   {
+    "path": "vocab.json",
+    "size": 835550,
+    "git": "d7016e21da8776c8a9d577d0f559600f09a240eb"
+   }
+  ]
+ },
+ {
+  "name": "breeze-asr-26",
+  "repo": "MediaTek-Research/Breeze-ASR-26",
+  "revision": "7b992682e7f5ceedd0a41ebec240f01ba469d19e",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 8868,
+    "git": "4c2ee6ff0cdcdf14ed73798f605ea1c0f28e93f6"
+   },
+   {
+    "path": "added_tokens.json",
+    "size": 34604,
+    "git": "e3d256c988462aa153dcabe2aa38b8e9b436c06f"
+   },
+   {
+    "path": "config.json",
+    "size": 1379,
+    "git": "6bbdda2400b4365d2ce6329ab4730b106e4f6d1c"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 4289,
+    "git": "3cc12df3ba2fd5a9358b2689cbca9edce2fb1e59"
+   },
+   {
+    "path": "merges.txt",
+    "size": 493869,
+    "git": "6038932a2a1f09a66991b1c2adae0d14066fa29e"
+   },
+   {
+    "path": "model-00001-of-00002.safetensors",
+    "size": 4992706480,
+    "sha256": "78e177c9a5228eed20f1f33485f8288bda5308a077fa7758281088c2a3100535"
+   },
+   {
+    "path": "model-00002-of-00002.safetensors",
+    "size": 1180663192,
+    "sha256": "9c1f45081c3a2a606a1dc75e02653770956279d2942015587cf4880879952a7e"
+   },
+   {
+    "path": "model.safetensors.index.json",
+    "size": 111598,
+    "git": "24151282ff868725b117fb8cfd96642d85e4d28a"
+   },
+   {
+    "path": "normalizer.json",
+    "size": 52666,
+    "git": "dd6ae819ad738ac1a546e9f9282ef325c33b9ea0"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 339,
+    "git": "91876762a536a746d268353c5cba57286e76b058"
+   },
+   {
+    "path": "special_tokens_map.json",
+    "size": 2194,
+    "git": "bf69932dca4b3719b59fdd8f6cc1978109509f6c"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 282713,
+    "git": "3ae24e088bb83a2aaa76a3bf6e3f1cef13e78b53"
+   },
+   {
+    "path": "vocab.json",
+    "size": 1036584,
+    "git": "90e797dd4fd05d9dea443d702ca06be2463c5f2f"
+   }
+  ]
+ },
+ {
+  "name": "forced-aligner",
+  "repo": "Qwen/Qwen3-ForcedAligner-0.6B",
+  "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 57456,
+    "git": "3a67d43f21febda213ff36efdb60ef10019af7f3"
+   },
+   {
+    "path": "chat_template.json",
+    "size": 1161,
+    "git": "c44736493efd71ec96218cc626904698cdb13235"
+   },
+   {
+    "path": "config.json",
+    "size": 5982,
+    "git": "7b9883fe52d0ba896773687a7fdad38eacab062d"
+   },
+   {
+    "path": "generation_config.json",
+    "size": 115,
+    "git": "b0a540032cf7b6b5ba1438d04ab69b7e787d9b8e"
+   },
+   {
+    "path": "merges.txt",
+    "size": 1671853,
+    "git": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 1835544544,
+    "sha256": "47831d0e82f96b20e9034dba01a075ee06436654719f6a68289e49f1b65ce0e7"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 330,
+    "git": "8f7f07346466d5d494ec0d4969d1c3d0190eed72"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "size": 12666,
+    "git": "3df92df83b22342e36a7b11cf9a70de2a2996bec"
+   },
+   {
+    "path": "vocab.json",
+    "size": 2776833,
+    "git": "4783fe10ac3adce15ac8f358ef5462739852c569"
+   }
+  ]
+ },
+ {
+  "name": "diarization",
+  "repo": "nvidia/Nemotron-3-Diarization",
+  "revision": "52a432672732425e4c19765b9fec9b5810e6f4ba",
+  "license": "openmdw-1.1",
+  "files": [
+   {
+    "path": "ASR_INTEGRATION_GUIDE.md",
+    "size": 16331,
+    "git": "6d86ea88c0eebed10bd7c161878d9eaea00a7c2a"
+   },
+   {
+    "path": "Nemotron-3-Diarization.nemo",
+    "size": 198676480,
+    "sha256": "867c53f552998f772e5b5e5c082962ae85ee7ca5669c2bc17d7f615133d4e96d"
+   },
+   {
+    "path": "README.md",
+    "size": 44081,
+    "git": "56ca97a940fd304f087dc86d7a1423c5c9f12bbd"
+   },
+   {
+    "path": "bias.md",
+    "size": 296,
+    "git": "d2c93e0076af6c03d471a639da78b61f5c411afa"
+   },
+   {
+    "path": "config.json",
+    "size": 1458,
+    "git": "d09665951c8d48abe9c74626cd39fbfd615297fe"
+   },
+   {
+    "path": "diarization_evaluation.md",
+    "size": 6898,
+    "git": "36730d2efccf177b817d216920cd1a9d5000962a"
+   },
+   {
+    "path": "explainability.md",
+    "size": 2330,
+    "git": "d86d18e42dc517aec857004ee47935ed6562ca65"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 396954592,
+    "sha256": "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"
+   },
+   {
+    "path": "privacy.md",
+    "size": 1283,
+    "git": "6b55712fc47a40448a6e4900cb7e09f640f98226"
+   },
+   {
+    "path": "processor_config.json",
+    "size": 623,
+    "git": "5779fbbbb8401983be84e0b4f09a236ad8227dfe"
+   },
+   {
+    "path": "safety.md",
+    "size": 489,
+    "git": "56a2cab67d7fa45dfeb8e3d79e9b034fcb426403"
+   }
+  ]
+ },
+ {
+  "name": "sound-events",
+  "repo": "mispeech/ced-mini",
+  "revision": "26c3ebcae85d4330f4fc26763f029539a3afcda0",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 3403,
+    "git": "1e12046474ae27229814ece9faf09ed53f8e994b"
+   },
+   {
+    "path": "config.json",
+    "size": 25058,
+    "git": "a6f3769c40afd9be286ef8d531edeebc8f83598d"
+   },
+   {
+    "path": "model.onnx",
+    "size": 10890069,
+    "sha256": "2a86374dbe1fa03e96b0acf6a02618ac71852d12aa3d72a030b062ff1e5c5434"
+   },
+   {
+    "path": "model.safetensors",
+    "size": 38802804,
+    "sha256": "e4070d02ca53ec7a1df83bbf779a0e70bc2bbc0a9bacde6330e1dc37c990b215"
+   },
+   {
+    "path": "preprocessor_config.json",
+    "size": 384,
+    "git": "ad240a26a5fce2f861b26382f9b36b5a3b970fdf"
+   }
+  ]
+ },
+ {
+  "name": "speaker-match",
+  "repo": "Wespeaker/wespeaker-cnceleb-resnet34-LM",
+  "revision": "ed25c1ecbd9e8d3c7944df95430da02bd3cdcf7a",
+  "license": "apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "size": 31,
+    "git": "7b95401dc46245ac339fc25059d4a56d90b4cde5"
+   },
+   {
+    "path": "cnceleb_resnet34_LM.onnx",
+    "size": 26530309,
+    "sha256": "e7584940aeac8d5512d875e58ce6c09ba4ddad65d8128e1dac0d93aadd087ebb"
+   },
+   {
+    "path": "config.yaml",
+    "size": 1716,
+    "git": "7eb793ee81c30eeb8a9e3d6cbee084cbd2d967fd"
+   }
+  ]
+ }
+]
