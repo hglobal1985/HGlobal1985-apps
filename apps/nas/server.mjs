@@ -66,11 +66,14 @@ export function handler({ key, root, films, site, count = tally(), wake = () => 
   };
 }
 
-/** 送給行動大學：每一次都簽名。 */
+/** 送給行動大學：每一次都簽名。正式版還不認得（404）就改問預覽版；沒有預覽版時那一次一樣回 404。 */
 export async function send({ key, site, fetcher = fetch }, method, path, body) {
   const at = Math.floor(Date.now() / 1000);
   const url = new URL(path, site);
-  const res = await fetcher(url, { method, body, headers: { "content-type": method === "POST" ? "application/json" : "image/jpeg", "x-nas-at": String(at), "x-nas-sign": hmac(key, `${at}\n${url.pathname}\n${sha256(body)}`) }, signal: AbortSignal.timeout(60_000) });
+  const headers = { "content-type": method === "POST" ? "application/json" : "image/jpeg", "x-nas-at": String(at), "x-nas-sign": hmac(key, `${at}\n${url.pathname}\n${sha256(body)}`) };
+  const ask = (extra) => fetcher(url, { method, body, headers: { ...headers, ...extra }, signal: AbortSignal.timeout(60_000) });
+  let res = await ask();
+  if (res.status === 404) res = await ask({ cookie: "hg_preview=1" });
   if (!res.ok) throw new Error(`行動大學回 ${res.status}`);
   return res.json();
 }

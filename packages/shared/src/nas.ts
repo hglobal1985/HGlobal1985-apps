@@ -3,7 +3,7 @@ import type { Light } from "./ops.ts";
 import type { FilmsGone } from "./reel-films.ts";
 
 /** 現在的小程式是第幾版；和 apps/nas/lib.mjs 的 VER 一樣，NAS 上跑的比較舊就提醒重新安裝。 */
-export const NAS_VER = 2;
+export const NAS_VER = 3;
 
 export type NasRules = {
   /** 前台：微信影片等幾秒還沒有動靜，就安靜換下一支。 */

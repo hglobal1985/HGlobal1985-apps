@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tally } from "../now.mjs";
-import { repeat } from "../server.mjs";
+import { repeat, send } from "../server.mjs";
 
 test("今天播幾次：從頭要的才算一次；半夜歸零；同時太多就滿了", () => {
   let now = Date.parse("2027-01-02T10:00:00+08:00");
@@ -42,4 +42,16 @@ test("一輪一輪做：按了「馬上同步」不用等；正在做的時候�
   stop = true;
   wake();
   await end;
+});
+
+test("正式版還不認得就改問預覽版，認得就只問一次", async () => {
+  for (const [first, asked] of [[404, [undefined, "hg_preview=1"]], [200, [undefined]]]) {
+    const seen = [];
+    const fetcher = async (_url, init) => {
+      seen.push(init.headers.cookie);
+      return Response.json({ ok: 1 }, { status: seen.length === 1 ? first : 200 });
+    };
+    await send({ key: "k", site: "https://site.test", fetcher }, "POST", "/api/x", "{}");
+    assert.deepEqual(seen, asked);
+  }
 });
