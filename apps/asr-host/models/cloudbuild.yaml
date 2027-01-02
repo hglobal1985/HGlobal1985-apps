@@ -23,7 +23,8 @@ steps:
     script: |
       #!/usr/bin/env bash
       set -euo pipefail
-      python3 /workspace/code/upload.py /workspace/models "$BUCKET"
+      # 這個映像沒有一般的 python3，只有 gcloud 自己帶的那一份。
+      "$(gcloud info --format='value(basic.python_location)')" /workspace/code/upload.py /workspace/models "$BUCKET"
 # 不寫機型＝用預設的 e2-standard-2，每月前 2,500 分鐘免費的就是這一種；換大的會開始收費。
 options:
   logging: CLOUD_LOGGING_ONLY
