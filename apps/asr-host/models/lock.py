@@ -18,7 +18,7 @@ MODELS = [
     {"name": "breeze-asr-25", "repo": "MediaTek-Research/Breeze-ASR-25", "revision": "cffe7ccb404d025296a00758d0a33468bec3a9d0", "skip": ["whisper-github/*"]},
     {"name": "breeze-asr-26", "repo": "MediaTek-Research/Breeze-ASR-26", "revision": "7b992682e7f5ceedd0a41ebec240f01ba469d19e"},
     {"name": "forced-aligner", "repo": "Qwen/Qwen3-ForcedAligner-0.6B", "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7"},
-    {"name": "diarization", "repo": "nvidia/Nemotron-3-Diarization", "revision": "52a432672732425e4c19765b9fec9b5810e6f4ba", "skip": ["*.gguf"]},
+    {"name": "diarization", "repo": "nvidia/Nemotron-3-Diarization", "revision": "52a432672732425e4c19765b9fec9b5810e6f4ba", "skip": ["*.gguf", "*.nemo"]},
     {"name": "sound-events", "repo": "mispeech/ced-mini", "revision": "26c3ebcae85d4330f4fc26763f029539a3afcda0"},
     {"name": "speaker-match", "repo": "Wespeaker/wespeaker-cnceleb-resnet34-LM", "revision": "ed25c1ecbd9e8d3c7944df95430da02bd3cdcf7a"},
 ]

@@ -394,11 +394,6 @@
     "git": "6d86ea88c0eebed10bd7c161878d9eaea00a7c2a"
    },
    {
-    "path": "Nemotron-3-Diarization.nemo",
-    "size": 198676480,
-    "sha256": "867c53f552998f772e5b5e5c082962ae85ee7ca5669c2bc17d7f615133d4e96d"
-   },
-   {
     "path": "README.md",
     "size": 44081,
     "git": "56ca97a940fd304f087dc86d7a1423c5c9f12bbd"
