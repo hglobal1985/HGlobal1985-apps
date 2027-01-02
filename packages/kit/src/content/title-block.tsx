@@ -123,13 +123,11 @@ function Facts({ list }: { list: readonly string[] }) {
   // 左右留白和細線佔掉的不算；數字是粗體，多留一點。
   const pad = Math.min(sp(TITLE.fact), TITLE.fact);
   const room = wide - (list.length - 1) * (pad * 2 + 1);
-  const fits = Math.floor((room / factWidth(list)) * 2) / 2;
-  const least = 14 * FACT_SHRINK;
-  const type = { fontSize: wide ? Math.max(least, Math.min(fs(14), fits)) : fs(14) };
+  const type = { fontSize: wide ? Math.max(14 * FACT_SHRINK, Math.min(fs(14), Math.floor((room / factWidth(list)) * 2) / 2)) : fs(14) };
   return (
     <View style={{ overflow: "hidden" }} onLayout={wideOf(setWide)}>
       {/* 整排往左推一格：每一行第一項左邊的細線剛好在外面，看不到。 */}
-      <View style={{ flexDirection: "row", flexWrap: wide && fits < least ? "wrap" : "nowrap", marginLeft: -(pad + 1) }}>
+      <View style={{ flexDirection: "row", marginLeft: -(pad + 1) }}>
         {list.map((x) => (
           <View key={x} style={{ flexShrink: 0, paddingHorizontal: pad, borderLeftWidth: 1, borderLeftColor: c.border }}>
             <Text variant="callout" tone="muted" fixed lines={1} style={type}>

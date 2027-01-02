@@ -52,7 +52,7 @@ export function fitOf(i: FitInput): Fit {
 const ROOMY = 380;
 /**
  * 字已經放得很大：一行放不下幾個字，標題要多給兩行，並排的改成一個一個往下排。
- * 平板還要看寬度（room＝一欄大約多寬）：直拿時整個畫面只有一欄，字放大了還是很寬，照平常的排法才整齊（2026-01-02）。
+ * 平板還要看寬度（room＝一欄大約多寬）：直拿時整個畫面只有一欄，字放大了還是很寬，照平常的排法才整齊（2027-01-02）。
  */
 export const isBig = (fit: Fit, tablet: boolean, desk = 1, room = 0): boolean => (tablet ? fit.text >= TABLET.text * 1.2 && room / fit.text < ROOMY : fit.text >= (desk > 1 ? desk * 1.2 : 1.4));
 

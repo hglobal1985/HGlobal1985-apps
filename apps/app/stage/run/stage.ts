@@ -31,12 +31,12 @@ import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
 import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
-import { sides } from "./sides.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound, tip } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
 import { tuck } from "./tuck.ts";
+import { turns } from "./turns.ts";
 
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
@@ -56,9 +56,6 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   /** 這一支播完幾輪了。 */
   let laps = 0;
   let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
-  /** 上一次換分類往哪一邊；turned＝剛換過來，還沒上下滑。 */
-  let way: -1 | 1 = 1;
-  let turned = false;
   /** 第一支還沒動：先不畫後面幾頁，它們的封面會跟第一支的影片搶網路。 */
   let calm = true;
 
@@ -152,7 +149,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
       setTimeout(() => dk.at() === i && prepare(), seen > 1 ? 220 : 0);
       // 他有在往下看，左右兩類的第一批才先抓好：滑過去就有畫面。
-      if (seen > 1) setTimeout(() => dk.at() === i && shown && !tk.on() && sd.warm(way, prepare), turned ? 300 : 1500);
+      if (seen > 1) sd.soon(() => dk.at() === i && shown && !tk.on());
     },
     icon(p) {
       if (p !== pl.now()) return;
@@ -308,19 +305,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else if (pl.now()?.stuck()) pl.now()!.play();
     else pause();
   };
-  /** 換分類。 */
-  const turn = (t: ReelTab) => {
-    host?.action({ type: "tab", tab: t });
-    pl.now()?.pause();
-    // 左右滑過來的，上面那一排已經先亮新的那一類了（lit）。
-    way = fd.beside(-1) === fd.now() || fd.beside(1) === t ? 1 : fd.beside(1) === fd.now() || fd.beside(-1) === t ? -1 : 1;
-    const again = turned;
-    turned = true;
-    pl.leave(way, reelAt(dk.at()));
-    void fd.tab(t);
-    if (again) sd.warm(way, prepare); // 一類一類逛：再下一類的清單現在就抓
-  };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
+  const sd = turns(root, { fd, pl, prepare, can: () => !tk.on(), reel: () => reelAt(dk.at()), tell: (tab) => host?.action({ type: "tab", tab }) });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),
@@ -339,7 +324,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     end(dy, v) {
       const i = dk.at();
       const s = stepOf({ dy, v, h: dk.h() });
-      if (s && fd.items[i + s]) (turned = false), enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
+      if (s && fd.items[i + s]) sd.scrolled(), enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
       else pl.roll(0), dk.settle(i, settleMs(dy, 0));
     },
     tap,
@@ -376,7 +361,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!snd.fresh()) snd.set(!snd.muted(), true); // 這一下剛好就是「第一次碰到」：已經打開了
     },
     cc: () => nt.flash(cc.toggle(), 1200),
-    tab: (t) => sd.moving() || turn(t),
+    tab: (t) => sd.moving() || sd.turn(t),
     followed: () => fd.drop("subs"),
     info: tu.open,
     again: () => fd.reload(),
