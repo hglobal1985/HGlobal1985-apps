@@ -3,7 +3,8 @@
 FROM mirror.gcr.io/vllm/vllm-openai@sha256:c2e25b009b8319d13555ef770547208444d6d5d8ab6eed6ef407871863a32ec1
 
 COPY host/requirements.txt /app/host/requirements.txt
-RUN uv pip install --system --no-cache --no-deps --require-hashes -r /app/host/requirements.txt
+# 官方映像用 UV_OVERRIDE 指定 CUDA 套件的版本（沒有檢查碼），和 --require-hashes 衝突；這裡不裝 CUDA 套件，所以拿掉
+RUN env -u UV_OVERRIDE uv pip install --system --no-cache --no-deps --require-hashes -r /app/host/requirements.txt
 
 COPY models/manifest.json /app/models/manifest.json
 COPY host /app/host
