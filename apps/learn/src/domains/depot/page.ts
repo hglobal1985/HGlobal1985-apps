@@ -1,6 +1,6 @@
 /** 看：首頁（標籤、資料夾、總數）、一頁一頁的檔案、一個檔案的紀錄；打開和下載。 */
 import {
-  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotList, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, clip, dropFillers, listFolder, logSay, tagPath, wordsOf,
+  type ChatPeer, DEPOT_SORTS, DEPOT_TYPES, type DepotAbout, type DepotFiles, type DepotHome, type DepotList, type DepotLog, type DepotSort, type DepotTag, type DepotType, LOOSE, RESTING, clip, dropFillers, listFolder, logSay, tagPath, wordsOf,
 } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
@@ -12,6 +12,7 @@ import { wordGroups } from "../find/words.ts";
 import { rawUrl } from "../locker/raw.ts";
 import { pathTo, toFolder } from "../locker/rows.ts";
 import { mustSave, type OpenedFile, openFile } from "../media/dl.ts";
+import { isNas, nasUp } from "../media/nas.ts";
 import { followOf } from "../social/follow.ts";
 import { lessonPath } from "../social/talk.ts";
 import { countUp } from "./count.ts";
@@ -178,6 +179,7 @@ export async function open(c: Ctx): Promise<OpenedFile> {
   if (lock) return fail(c.viewer ? 403 : 401, "locked", lock.text, { why: lock.why });
   const play = (await c.body<{ play?: boolean }>()).play === true;
   if (!play && x.key) mustSave(saveOf(look, x, use));
+  if (isNas(x.key) && !(await nasUp(c, true))) return fail(503, "resting", RESTING);
   if (x.own) {
     if (!x.own.file_key) return { url: x.own.url!, name: x.name, type: "", size: 0 };
     // 公開的檔案訪客也打得開：沒有會員可以記名，直接給有期限的網址。

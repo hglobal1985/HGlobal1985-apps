@@ -11,8 +11,9 @@ import { logError } from "../../kernel/log.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { apart, clipReel, clipsOf, pickClips, quickFirst, sameVideo } from "./clips.ts";
+import { nasUp } from "../media/nas.ts";
 import { type Line, readLine, writeLine } from "./cursor.ts";
-import { type Film, type FilmChoice, type FilmNow, type Films, filmChoices, filmReel, filmsNow, filmsSafe, nasUp } from "./films.ts";
+import { type Film, type FilmChoice, type FilmNow, type Films, filmChoices, filmReel, filmsNow, filmsSafe } from "./films.ts";
 import { type Edm, type Grid, edmGrid, pickGrid, posterGrid, saysAny } from "./grids.ts";
 import { type Show, reelsOf } from "./items.ts";
 import { openShared } from "./open.ts";
@@ -57,7 +58,7 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   const items = reels.flatMap((r, i): ReelEntry[] => [r, ...(between[i] ? [between[i]] : [])]);
   now.given += reels.length;
   return {
-    items, tab, tabs, loops: s.loops, cursor: shows.length || now.rest.length ? writeLine(now) : null,
+    items, tab, tabs, loops: s.loops, wait: (await c.settings("nas")).waitSec, cursor: shows.length || now.rest.length ? writeLine(now) : null,
     ...(shared && "lost" in shared ? { lost: shared.lost } : {}),
   };
 }

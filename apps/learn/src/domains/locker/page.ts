@@ -14,6 +14,7 @@ import { bookOf, centersList, nameOf } from "../centers/data.ts";
 import { canEditCenter } from "../centers/may.ts";
 import { peer1, peerOf, peersOf } from "../chat/people.ts";
 import { movedFile } from "../depot/at.ts";
+import { isNas, nasUp } from "../media/nas.ts";
 import { mine as myLine } from "../line/bind.ts";
 import { fileHasCues } from "../speech/cues.ts";
 import { mayRead } from "../speech/readers.ts";
@@ -118,8 +119,8 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
   await mustSee(c, r, true);
   const edit = mayEdit(c.viewer, r.owner_id);
   const own = !!me && (r.owner_id === me || r.by_id === me);
-  const [file, who, eyes, url, down, play, words, captions] = await Promise.all([
-    toFile(c.env, r, edit), peer1(c, r.owner_id), folder ? eyesOf(c, [folder]) : null, rawUrl(c.env, r.file_key, { name: r.name }), rawUrl(c.env, r.file_key, { name: r.name, download: true }), playOf(c, r), mayRead(c, r.owner_id), fileHasCues(c, r),
+  const [file, who, eyes, url, down, play, words, captions, nas] = await Promise.all([
+    toFile(c.env, r, edit), peer1(c, r.owner_id), folder ? eyesOf(c, [folder]) : null, rawUrl(c.env, r.file_key, { name: r.name }), rawUrl(c.env, r.file_key, { name: r.name, download: true }), playOf(c, r), mayRead(c, r.owner_id), fileHasCues(c, r), isNas(r.file_key) ? nasUp(c, true) : null,
   ]);
   const origin = parse<FileOrigin | null>(more?.origin_json, null);
   const link = r.file_key ? null : linkOf(r.url);
@@ -127,6 +128,7 @@ export async function filePage(c: Ctx): Promise<LockerFilePage> {
     file, who, folder: folder && eyes?.can(folder) ? folder.name : "", edit, mine: r.owner_id === me, words, url, play, captions, mime: r.mime,
     // 照片、影片、聲音只有上傳的人可以下載；文件、課程檔案下載的檔案看得到就能下載。
     download: own || !MEDIA.includes(r.kind) || r.owner_id === DEPOT ? down : null,
+    ...(nas === null ? {} : { nas: nas ? "on" as const : "rest" as const }),
     ...(r.embed_url ? { embed: r.embed_url } : {}), ...(edit && r.grab_note ? { grabNote: r.grab_note } : {}), ...(edit && link && isSph(link) && r.grab !== "doing" && c.env.CATCHER_API_KEY ? { regrab: true as const } : {}),
     views: n?.views ?? 0, likes: (n?.likes ?? 0) + (n?.guest_likes ?? 0), liked: !!liked, comments: n?.comments ?? 0,
     ...(words && more?.text ? { text: more.text } : {}), ...(origin?.caption ? { caption: origin.caption } : {}), tags: parse<string[]>(more?.tags_json, []), hash: r.hash,

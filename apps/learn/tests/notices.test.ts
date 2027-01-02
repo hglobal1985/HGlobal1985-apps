@@ -8,9 +8,11 @@ import { flushMail } from "../src/domains/notices/mail-flush.ts";
 import { logSent } from "../src/domains/notices/list.ts";
 import { ringAt } from "../src/domains/notices/ring.ts";
 import { announceFollow } from "../src/domains/notices/subs.ts";
+import { appsRound, nasWatches } from "../src/domains/ops/nas.ts";
 import { Ctx } from "../src/kernel/ctx.ts";
 import { write } from "../src/kernel/db.ts";
 import { Job } from "../src/kernel/jobs.ts";
+import { net } from "../src/kernel/net.ts";
 import { type Notice, notify } from "../src/kernel/notify.ts";
 import { type WorldOptions, world } from "./world.ts";
 
@@ -178,6 +180,93 @@ test("寄信：十分鐘內看過就不寄、一小時最多一封、關掉的�
   w.o.mailError = null;
   assert.equal(await flushMail(w.job(), Date.now() + 3 * 60 * MIN), 0, "今天不再寄");
   assert.equal(w.one("SELECT mailed_at AS m FROM notices WHERE title = '第三門通過'").m, null, "還沒寄出去的留著明天寄");
+});
+const NAS = { env: { NAS_URL: "https://films.test", NAS_SECRET: "k" }, id: { "mail/find": (b: any) => ({ emails: Object.fromEntries(b.members.map((m: string) => [m, `${m}@example.com`])) }) } };
+/** 假的 NAS：up 可以關掉；其他 App 都好好的。 */
+async function withNas(run: (o: { up: boolean }) => Promise<void>): Promise<void> {
+  const was = net.fetch;
+  const o = { up: true };
+  net.fetch = async (u) => (u === "https://films.test/ok" ? (o.up ? new Response(null, { status: 204 }) : Promise.reject(new Error("連不到"))) : Response.json({ sha: "abcdef1" }));
+  try {
+    await run(o);
+  } finally {
+    net.fetch = was;
+  }
+}
+test("連不到 NAS：連續兩次沒回應才講，站內和 Email 都有，只給超級管理員、只講一次；恢復了說一聲，再斷才再講", async () => {
+  const w = await start(NAS);
+  const told = (type = "nas_down") => w.all("SELECT member_id AS m, title, body FROM notices WHERE type = ?", type);
+  await withNas(async (nas) => {
+    const round = async (n: number) => {
+      for (let i = 0; i < n; i++) await appsRound(w.job());
+    };
+    await round(1);
+    nas.up = false;
+    await round(1);
+    assert.equal(told().length, 0, "只有一次：可能是網路抖一下");
+    await round(3);
+    assert.deepEqual(told().map((x: any) => x.m), ["super"]);
+    assert.ok(told()[0].title.includes("連不到 NAS") && told()[0].body.includes("停電"));
+    assert.equal(w.all("SELECT 1 FROM notices WHERE type = 'watch' AND title LIKE '%沒有回答%'").length, 0, "不和其他 App 的提醒重複");
+    await flushMail(w.job(), Date.now() + 11 * MIN);
+    assert.deepEqual(w.o.mails.map((m) => [m.to, m.subject.includes("連不到 NAS")]), [["super@example.com", true]]);
+    const page = async () => (await w.as("super").get("/admin/nas")).body;
+    assert.deepEqual([(await page()).state, (await page()).outages.map((x: any) => x.until)], ["bad", [""]]);
+    nas.up = true;
+    await round(2);
+    assert.deepEqual(told("nas_back").map((x: any) => x.m), ["super"], "恢復只講一次");
+    assert.match(told("nas_back")[0].body, /斷了大約 1 分鐘/);
+    await flushMail(w.job(), Date.now() + 90 * MIN);
+    assert.equal(w.o.mails.length, 1, "恢復不寄 Email");
+    assert.equal(w.one("SELECT n FROM owner_watch WHERE kind = 'nas-down'").n, 0, "「今天」那裡馬上歸零");
+    const now = await page();
+    assert.ok(now.state === "ok" && now.outages.length === 1 && now.outages[0].until);
+    w.env.DB.raw.exec("UPDATE owner_watch SET notified_at = '2026-01-01T00:00:00.000Z' WHERE kind = 'nas-down'");
+    nas.up = false;
+    await round(2);
+    assert.equal(told().length, 2, "下一次斷線再講一次");
+  });
+});
+test("NAS 的通知聽後台：幾次才講、恢復要不要講；只斷一下的恢復了也不用講", async () => {
+  const w = await start(NAS);
+  const count = (type: string) => w.all("SELECT 1 FROM notices WHERE type = ?", type).length;
+  await withNas(async (nas) => {
+    await w.as("super").put("/admin/settings/nas", { change: { downTimes: 3, backTell: false } });
+    nas.up = false;
+    for (let i = 0; i < 2; i++) await appsRound(w.job());
+    assert.equal(count("nas_down"), 0);
+    await appsRound(w.job());
+    assert.equal(count("nas_down"), 1);
+    nas.up = true;
+    await appsRound(w.job());
+    assert.equal(count("nas_back"), 0, "關掉了");
+    await w.as("super").put("/admin/settings/nas", { change: { downTimes: 3, backTell: true } });
+    nas.up = false;
+    await appsRound(w.job());
+    nas.up = true;
+    await appsRound(w.job());
+    assert.equal(count("nas_back"), 0, "沒說過斷了，就不用說恢復");
+  });
+});
+test("NAS 太久沒同步、硬碟快滿：聽後台的數字；0 就是不提醒；連不到時不重複講", async () => {
+  const w = await start(NAS);
+  const hit = async (kind: string) => (await nasWatches.find((x) => x.kind === kind)!.run(w.job())).map((x) => x.label);
+  const set = (change: object) => w.as("super").put("/admin/settings/nas", { change });
+  assert.deepEqual([await hit("nas-sync"), await hit("nas-space")], [[], []], "還沒同步過：沒有東西好講");
+  const G = 1024 ** 3;
+  w.env.DB.raw.exec(`INSERT INTO nas_pulse (id, at, now_json) VALUES (1, '${new Date(Date.now() - 3 * 60 * MIN).toISOString()}', '{"free":${8 * G},"total":${100 * G},"bin":4}')`);
+  assert.match((await hit("nas-sync"))[0]!, /3 小時前/);
+  assert.match((await hit("nas-space"))[0]!, /只剩 8.0 GB（8%）.*4 支/);
+  await set({ syncHours: 5, freePct: 5 });
+  assert.deepEqual([await hit("nas-sync"), await hit("nas-space")], [[], []]);
+  await set({ syncHours: 0, freePct: 0 });
+  assert.deepEqual([await hit("nas-sync"), await hit("nas-space")], [[], []]);
+  await set({ syncHours: 2 });
+  await withNas(async (nas) => {
+    nas.up = false;
+    await appsRound(w.job());
+    assert.deepEqual(await hit("nas-sync"), [], "連不到已經講過了");
+  });
 });
 test("退訂連結：打開只看到按鈕，按了才退訂；從信裡點回來只能到本站", async () => {
   const w = await start();

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { api, useApi } from "@kit/data";
 import { BoxWidth, radius } from "@kit/theme";
 import { EmptyState, ErrorView, flashText, SkeletonRows } from "@kit/ui";
-import type { LockerFilePage } from "@shared/locker.ts";
+import { type LockerFilePage, RESTING } from "@shared/locker.ts";
 import { saveUrl } from "../files/save";
 import { pagePath } from "./acts.ts";
 import { lockerPath } from "./core.ts";
@@ -20,7 +20,7 @@ export default function FileLook({ id }: { id: string }) {
 function Shown({ d }: { d: LockerFilePage }) {
   const { main, embedded, open, big } = useFileOpen(d);
   const [w, setW] = useState(0);
-  const save = d.download ? { onPress: () => void saveUrl(fileUrl(d, d.download!)).catch((e: Error) => flashText(e.message, "bad")) } : null;
+  const save = d.download ? { why: d.nas === "rest" ? RESTING : undefined, onPress: () => d.nas === "rest" ? flashText(RESTING, "plain") : void saveUrl(fileUrl(d, d.download!)).catch((e: Error) => flashText(e.message, "bad")) } : null;
   useEffect(() => void api("POST", "/view", { kind: "file", id: d.file.id }).catch(() => undefined), [d.file.id]);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ borderRadius: radius.lg, overflow: "hidden" }}>

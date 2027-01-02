@@ -3,10 +3,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api, refresh, useMore, withQuery } from "@kit/data";
 import { useRoom, useTheme } from "@kit/theme";
-import { Button, Card, Chips, EditSheet, EmptyState, ErrorView, Field, flashFail, Icon, Img, List, LoadingRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
-import { FILM_SHELVES, type FilmMove, type FilmsGone, type FilmShelf, type ReelFilm, type ReelFilms } from "@shared/reel-films.ts";
+import { Button, Chips, EditSheet, EmptyState, ErrorView, Field, flashFail, Icon, Img, List, LoadingRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { FILM_SHELVES, type FilmMove, type FilmShelf, type ReelFilm, type ReelFilms } from "@shared/reel-films.ts";
 import { REEL_TAB_NAMES, REEL_TOPIC_TABS, type ReelTopicTab } from "@shared/stage.ts";
 import { clock } from "@shared/time.ts";
+import { Gone } from "../nas/gone.tsx";
 import { AdminScreen } from "../screen.tsx";
 
 const PATH = "/admin/reel-films";
@@ -59,7 +60,7 @@ export default function ReelFilmsPage() {
   ) : undefined;
   return (
     <AdminScreen code="reel-films" count={first?.total} onRefresh={reload} footer={footer}>
-      {first?.gone.ask ? <Gone ask={first.gone.ask} /> : null}
+      {first?.gone.ask ? <Gone ask={first.gone.ask} again={again} /> : null}
       <Field kind="search" value={q} onChange={setQ} placeholder="搜尋名稱、標籤、帳號" clearable />
       <Chips value={shelf} onChange={setShelf} options={FILM_SHELVES.filter((k) => k !== "off" || first?.counts.off || shelf === "off").map((key) => ({ key, label: shelfName(key), count: first?.counts[key] ?? 0 }))} />
       {loading ? (
@@ -93,24 +94,6 @@ export default function ReelFilmsPage() {
       )}
       {sheet ? <PutSheet n={n} first={every ? [] : items.filter((x) => picked.has(x.id))} onSave={save} onClose={() => setSheet(false)} /> : null}
     </AdminScreen>
-  );
-}
-/** NAS 一次不見太多影片：多半是 NAS 或同步出問題，先不下架，由他決定。 */
-function Gone({ ask }: { ask: NonNullable<FilmsGone["ask"]> }) {
-  const agree = async () => {
-    try {
-      undoBar((await api<{ undo: UndoInfo }>("POST", `${PATH}/gone`, { n: ask.n })).undo, again);
-      again();
-    } catch (e) {
-      flashFail(e);
-    }
-  };
-  return (
-    <Card>
-      <Text bold>{`NAS 一次少了 ${ask.n} 支影片（原本 ${ask.total} 支），先沒有下架`}</Text>
-      <Text tone="muted">不是你刪的：請檢查 NAS 和雲端同步，影片回來就沒事了。是你刪的：按「確定下架」。</Text>
-      <Button variant="secondary" label={`確定下架 ${ask.n} 支`} onPress={() => void agree()} />
-    </Card>
   );
 }
 function Film({ x, w, on, onPress }: { x: ReelFilm; w: number; on: boolean; onPress: () => void }) {

@@ -11,7 +11,7 @@ const size = (s) => Buffer.byteLength(s);
 export function fileName(old, title) {
   const stamp = STAMP.exec(old)?.[0] ?? "";
   const wide = { "\\": "＼", "/": "／", ":": "：", "*": "＊", "?": "？", '"': "＂", "<": "＜", ">": "＞", "|": "｜" };
-  const clean = title.normalize("NFC").replace(/[\u0000-\u001f]+/g, " ").replace(/[\\/:*?"<>|]/g, (x) => wide[x]).trim().replace(/^[.#@\s]+/, "");
+  const clean = title.normalize("NFC").replace(/\p{Cc}+/gu, " ").replace(/[\\/:*?"<>|]/g, (x) => wide[x]).trim().replace(/^[.#@\s]+/, "");
   let out = "";
   for (const ch of clean) {
     if (size(stamp + out + ch) > 240) break;

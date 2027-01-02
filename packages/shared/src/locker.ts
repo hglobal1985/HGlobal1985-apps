@@ -214,6 +214,8 @@ export type LockerMine = {
 };
 export const LOCKER_TERMS = 3;
 
+/** 放在杜杜龍 NAS 上的影片，NAS 停電、斷網時寫這一句：不是錯誤，恢復了自己會好（杜杜龍 2027-01-02：前台不可以出現錯誤訊息）。 */
+export const RESTING = "這支影片正在休息，晚一點再來看";
 /** 一個檔案的頁面。 */
 export type LockerFilePage = {
   file: LockerFile;
@@ -232,6 +234,8 @@ export type LockerFilePage = {
   mime: string;
   /** 影片、聲音：全站的播放器要用的；不是影音是 null。 */
   play: PlaySource | null;
+  /** 影片放在 NAS 上；rest＝NAS 現在沒有回應，播放和下載先灰色。 */
+  nas?: "on" | "rest";
   /** 有沒有字幕（有逐字稿就有，看得到影片的人都看得到）。 */
   captions: boolean;
   /** Facebook、Instagram 官方的嵌入播放器。 */

@@ -12,7 +12,7 @@ import { go, useStay } from "@kit/layers";
 import { useSession } from "@kit/session";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
 import { Button, Card, copyText, EmptyState, ErrorView, flashText, Icon, IconButton, lazyPart, LoginPrompt, Press, Screen, SegmentTabs, shareIcon, SkeletonRows, Text } from "@kit/ui";
-import type { LockerFilePage } from "@shared/locker.ts";
+import { type LockerFilePage, RESTING } from "@shared/locker.ts";
 import { count } from "@shared/text.ts";
 import { saveUrl } from "../files/save";
 import { clock as playClock, playing } from "../play/player/store.ts";
@@ -89,7 +89,8 @@ function Shown({ d, note }: { d: LockerFilePage; note?: string }) {
   }, [q.go, router]);
 
   const canSave = f.link === undefined && !!d.url;
-  const save = canSave ? { why: d.download ? undefined : "只有上傳者本人可以下載", onPress: () => (d.download ? void saveUrl(fileUrl(d, d.download)).catch((e: Error) => flashText(e.message, "bad")) : flashText("只有上傳者本人可以下載")) } : null;
+  const shut = !d.download ? "只有上傳者本人可以下載" : d.nas === "rest" ? RESTING : undefined;
+  const save = canSave ? { why: shut, onPress: () => (!shut && d.download ? void saveUrl(fileUrl(d, d.download)).catch((e: Error) => flashText(e.message, "bad")) : flashText(shut!)) } : null;
   const stage = <FileStage d={d} main={main} up={up} embedded={embedded} onOpen={open} save={save} onLevel={() => menu.show(f, "level")} />;
   const liked = useLiked("file", f.id, d.liked);
   const like = () => {

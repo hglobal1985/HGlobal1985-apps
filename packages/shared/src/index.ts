@@ -47,6 +47,7 @@ export * from "./ops.ts";
 export * from "./pages/index.ts";
 export * from "./people.ts";
 export * from "./pages/seek.ts";
+export * from "./nas.ts";
 export * from "./reel-films.ts";
 export * from "./reel-mix.ts";
 export * from "./reel-stats.ts";

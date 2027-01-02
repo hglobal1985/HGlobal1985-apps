@@ -3,6 +3,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 
+/** 這支小程式的版次：改了要重新安裝才生效的，就加一；packages/shared/src/nas.ts 的 NAS_VER 要一樣，後台才看得出 NAS 上跑的是不是舊的。 */
+export const VER = 2;
+
 export const hmac = (key, text) => createHmac("sha256", key).update(text).digest("hex");
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

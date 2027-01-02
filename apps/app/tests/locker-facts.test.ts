@@ -43,6 +43,8 @@ test("資訊：讀不到的不寫、照種類排", () => {
 test("正中間那一顆：每一種檔案做什麼", () => {
   assert.equal(mainOf(page({ kind: "image" }), true).key, "image");
   assert.deepEqual([mainOf(page({ kind: "audio" }, { play: { type: "file", url: "/a", sound: true } }), true)].map((m) => [m.key, m.label]), [["play", "播放聲音"]]);
+  const nas = (nas: "on" | "rest") => mainOf(page({ kind: "video" }, { play: { type: "file", url: "/v", sound: false }, nas }), true);
+  assert.deepEqual([nas("on").why, nas("rest").label, nas("rest").why], [undefined, "播放影片", "這支影片正在休息，晚一點再來看"], "NAS 斷線：灰色、寫原因，不是錯誤");
   assert.equal(mainOf(page({ kind: "youtube", link: null, ref: "abc" }, { url: null, play: { type: "yt", id: "abc" } }), true).key, "play");
   assert.equal(mainOf(page({ kind: "facebook", link: "https://facebook.com/x", embed: true }, { url: null, embed: "https://www.facebook.com/plugins/video.php" }), true).key, "embed");
   // 手機 App 版沒有官方播放器：照舊打開連結。

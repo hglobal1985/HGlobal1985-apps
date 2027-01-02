@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 // 真的用 NAS 那一支程式來送、來收，才知道兩邊合不合。
-import { scan } from "../../nas/lib.mjs";
+import { scan, VER } from "../../nas/lib.mjs";
+import { NAS_VER } from "../src/shared.ts";
 import { gone, handler, push, send } from "../../nas/server.mjs";
 import { edit, fileName } from "../../nas/edits.mjs";
 import { trash } from "../../nas/trash.mjs";
@@ -34,7 +35,7 @@ async function world(url = "https://films.test") {
   const sync = async (films: Awaited<ReturnType<typeof scan>>, done: Record<string, string> = {}) => push({ key: KEY, site: SITE, fetcher }, films, done, { shrink: async () => JPG, wait: 0 });
   const files = async (who: string) => (await w.as(who).get("/depot/files?q=")).body.items.filter((f: any) => f.from === "own");
   const lose = async (films: Awaited<ReturnType<typeof scan>>, done: Record<string, string>, missed: Map<string, number>) => gone({ key: KEY, site: SITE, fetcher }, films, done, missed);
-  const ask = (back: string[]) => send({ key: KEY, site: SITE, fetcher }, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back }));
+  const ask = (back: string[], now?: object) => send({ key: KEY, site: SITE, fetcher }, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back, now }));
   return { ...w, sync, files, lose, ask };
 }
 
@@ -146,12 +147,12 @@ test("NAS 一次不見太多：先不下架，後台同意了才下架；簽名�
   const ask = async () => (await w.as("super").get("/admin/reel-films")).body.gone.ask;
   assert.deepEqual(await ask(), { n: 16, total: 16 });
   assert.equal((await w.files("super")).length, 16, "還在");
-  assert.equal((await w.as("partner").post("/admin/reel-films/gone", { n: 16 })).status, 403);
-  assert.equal((await w.as("super").post("/admin/reel-films/gone", { n: 3 })).status, 409);
-  const yes = await w.as("super").post("/admin/reel-films/gone", { n: 16 });
+  assert.equal((await w.as("partner").post("/admin/nas/gone", { n: 16 })).status, 403);
+  assert.equal((await w.as("super").post("/admin/nas/gone", { n: 3 })).status, 409);
+  const yes = await w.as("super").post("/admin/nas/gone", { n: 16 });
   await w.as("super").post(`/undo/${yes.body.undo.id}`, {});
   assert.deepEqual(await w.lose(none, done, missed), { n: 0, hold: 16 }, "復原了就不下架");
-  await w.as("super").post("/admin/reel-films/gone", { n: 16 });
+  await w.as("super").post("/admin/nas/gone", { n: 16 });
   assert.equal(await ask(), null);
   assert.deepEqual(await w.lose(none, done, missed), { n: 16, hold: 0 });
   assert.equal((await w.files("super")).length, 0);
@@ -298,8 +299,10 @@ test("播放：網站轉去 NAS，NAS 認得簽名、可以只拿一段；改過
   const films = await scan(s.root);
   const server = createServer(handler({ key: KEY, root: s.root, films: () => films, site: SITE })).listen(0);
   const home = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const real = net.fetch;
   try {
     const w = await world(home);
+    net.fetch = (u, init) => (u.startsWith(home) ? fetch(u, init) : real(u, init));
     await w.sync(films);
     const [f] = await w.files("super");
     assert.equal((await w.as("partner").post(`/depot/files/${f.id}/open`, { play: true })).status, 404, "還沒開放的打不開");
@@ -318,8 +321,47 @@ test("播放：網站轉去 NAS，NAS 認得簽名、可以只拿一段；改過
     const old = await nasUrl({ NAS_URL: home, NAS_SECRET: KEY } as never, "nas/111.mp4", Date.now() - 4 * 3_600_000);
     assert.equal((await fetch(old!)).status, 403, "過期了");
   } finally {
+    net.fetch = real;
     server.close();
   }
+});
+
+test("NAS 影片庫：同步時報告現況、拿到後台的設定；只有超級管理員看得到、按得到「馬上同步」", async () => {
+  const s = await shelf();
+  let woke = 0;
+  const server = createServer(handler({ key: KEY, root: s.root, films: () => new Map(), site: SITE, wake: () => void woke++ })).listen(0);
+  await new Promise((r) => server.once("listening", r));
+  const home = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const w = await world(home);
+  const was = net.fetch;
+  net.fetch = (u, init) => (String(u).startsWith(home) ? fetch(u, init) : was(u, init));
+  try {
+    const page = async () => (await w.as("super").get("/admin/nas")).body;
+    assert.deepEqual([(await page()).state, (await page()).pulse], ["ok", null]);
+    assert.deepEqual(await w.ask([]), { trash: [], edits: [], every: 10, most: 50, lines: 100 });
+    assert.equal((await page()).pulse.ver, 0, "舊版的小程式沒有報告，看得出是舊的");
+    const now = { ver: VER, films: 7, bytes: 900, bin: 2, free: 30, total: 100, plays: 9, out: 800, peak: 3, busy: 1, 多的: "不收" };
+    await w.as("super").put("/admin/settings/nas", { change: { every: 30, most: 999_999, lines: 0 } });
+    await page(); // 沒登入的請求，改過的設定最多晚五秒；登入的人一來就是新的
+    assert.deepEqual(await w.ask([], now), { trash: [], edits: [], every: 30, most: 100_000, lines: 0 });
+    const { at, ...got } = (await page()).pulse;
+    const { 多的: _, ...want } = now;
+    assert.ok(at);
+    assert.deepEqual(got, want);
+    assert.equal(w.all("SELECT 1 FROM nas_pulse").length, 1, "只留最新的一份");
+    assert.equal((await w.as("super").post("/admin/nas/sync", {})).status, 200);
+    assert.equal(woke, 1);
+    assert.equal((await fetch(`${home}/sync`, { method: "POST" })).status, 403, "沒有簽名的不理");
+    for (const who of ["partner", "president"]) assert.deepEqual([(await w.as(who).get("/admin/nas")).status, (await w.as(who).post("/admin/nas/sync", {})).status], [403, 403]);
+    server.close();
+    server.closeAllConnections();
+    assert.equal((await page()).state, "bad");
+    assert.equal((await w.as("super").post("/admin/nas/sync", {})).status, 409);
+  } finally {
+    net.fetch = was;
+    server.close();
+  }
+  assert.equal(VER, NAS_VER, "兩邊的版次要一樣");
 });
 
 test("自動分類：先看標籤，標籤分不出來才看標題和說明", () => {
@@ -378,9 +420,19 @@ test("短影音：開放以後才出現；NAS 沒回應就不放；後台可以�
     const shared = (await w.as("partner").get(`/reels/feed?open=${encodeURIComponent(`/reel/${give[1].target.id}`)}`)).body;
     if (give[1].target.id !== one.target.id) assert.equal(shared.items[0].target.id, give[1].target.id, "分享的網址打開就是那一支");
     assert.equal((await w.as("partner").post("/like", { kind: "file", id: give[1].target.id, on: true })).body.n, 1);
+    const file = async () => (await w.as("partner").get(`/locker/files/${give[1].target.id}`)).body;
+    assert.equal((await file()).nas, "on");
+    const url = (await file()).url;
+    assert.equal((await w.as("partner").raw(url, { redirect: "manual" })).status, 302);
     up = false;
     w.env.MEMORY!.notes.clear();
     assert.equal((await wx("partner", "give")).length, 0, "家裡斷網：整批不放");
+    const lost = (await w.as("partner").get(`/reels/feed?open=${encodeURIComponent(`/reel/${give[1].target.id}`)}`)).body;
+    assert.ok(!("lost" in lost) && lost.items.length > 0 && !lost.items.some((x: any) => x.target?.kind === "file"), "分享的那一支：什麼都不說，直接看別支");
+    assert.equal((await file()).nas, "rest", "檔案頁：播放先灰色");
+    assert.equal((await w.as("partner").raw(url, { redirect: "manual" })).status, 503, "不要讓播放器空等");
+    const save = await w.as("super").post(`/depot/files/${give[1].target.id}/open`, {});
+    assert.deepEqual([save.status, save.body.error.message], [503, "這支影片正在休息，晚一點再來看"]);
   } finally {
     net.fetch = real;
   }

@@ -2,7 +2,7 @@
 import { type ReactNode, useState } from "react";
 import { openOutside } from "@kit/layers";
 import { flashText, Lightbox } from "@kit/ui";
-import type { LockerFilePage } from "@shared/locker.ts";
+import { type LockerFilePage, RESTING } from "@shared/locker.ts";
 import { viewFile } from "../files/view.ts";
 import { player } from "../play/player/store.ts";
 import { filePath } from "./core.ts";
@@ -18,7 +18,8 @@ export function useFileOpen(d: LockerFilePage, onHold?: () => void): { main: Mai
   const [big, setBig] = useState(false);
   const [embedded, setEmbedded] = useState(false);
   const play = (sec?: number) => {
-    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: d.who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, cues: d.captions ? `/locker/files/${encodeURIComponent(f.id)}/captions` : null, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
+    if (main.why) return flashText(main.why, "plain");
+    if (d.play) player.openFile({ key: placeOf(f.id), title: f.name, sub: d.who.name, href: filePath(f.id), place: placeOf(f.id), source: d.play, soft: d.nas ? RESTING : undefined, cues: d.captions ? `/locker/files/${encodeURIComponent(f.id)}/captions` : null, pic: f.thumb ? { src: f.thumb } : null, ratio: f.width && f.height ? f.width / f.height : null, sec });
   };
   const open = () => {
     if (main.why) return flashText(main.why);

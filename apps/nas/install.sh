@@ -25,14 +25,12 @@ if [ -z "$(dc ps -q door 2>/dev/null || true)" ] && netstat -ltn 2>/dev/null | g
 
 KEY="$(sed -n 's/^NAS_SECRET=//p' .env 2>/dev/null || true)"
 [ -n "$KEY" ] || KEY="$(openssl rand -hex 32)"
-MOST="$(sed -n 's/^SEND_MOST=//p' .env 2>/dev/null || true)"
 umask 077
 # 用資料夾主人的身分，不用最高權限。
 cat > .env <<END
 NAS_SECRET=$KEY
 VIDEO_DIR_ON_NAS='$DIR'
 NAS_HOST=$HOST
-SEND_MOST=${MOST:-0}
 FILM_USER=$(stat -c '%u:%g' "$DIR")
 END
 dc up -d --build

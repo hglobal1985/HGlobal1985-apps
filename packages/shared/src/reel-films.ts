@@ -7,7 +7,7 @@ export type ReelFilm = { id: string; title: string; pic: string | null; seconds:
 /** 上面那一排：每一類、還沒分到的、不放的。 */
 export const FILM_SHELVES = ["all", ...REEL_TOPIC_TABS, "none", "off"] as const;
 export type FilmShelf = (typeof FILM_SHELVES)[number];
-/** NAS 上刪掉的：off＝已經自動下架幾支；ask＝一次不見太多，等管理員確認。POST /admin/reel-films/gone { n } 同意。 */
+/** NAS 上刪掉的：off＝已經自動下架幾支；ask＝一次不見太多，等管理員確認。POST /admin/nas/gone { n } 同意。 */
 export type FilmsGone = { off: number; ask: { n: number; total: number } | null };
 /** GET /admin/reel-films?shelf=&q=&after= */
 export type ReelFilms = { items: ReelFilm[]; next: string | null; total: number; counts: Record<FilmShelf, number>; /** 已經開放、真的會出現的有幾支。 */ live: number; gone: FilmsGone };

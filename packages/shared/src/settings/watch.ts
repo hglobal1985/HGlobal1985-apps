@@ -1,4 +1,5 @@
 import { type ReelTab, type ReelTopicTab, REEL_TABS, REEL_TOPIC_TABS } from "../stage.ts";
+import { NAS_LIMITS, NAS_RULES, type NasRules } from "../nas.ts";
 import { setting, shape } from "./def.ts";
 import { cleanRibbons, RIBBONS } from "./ribbons.ts";
 
@@ -41,8 +42,6 @@ export type ReelRules = {
   wPop: number;
   explorePct: number;
   seenHours: number;
-  /** NAS 上的微信影片一次不見超過百分之幾，先不下架，等管理員確認。 */
-  filmGonePct: number;
   /** 上面那一排分類的順序、要不要顯示。「推薦」一定會顯示。 */
   tabs: ReelTabRow[];
   /** 營養、美容…產品示範這八類：影片的品牌、分類、關鍵字、名稱、課程名稱裡有任何一個詞就算。 */
@@ -55,7 +54,7 @@ const RULES: ReelRules = {
   mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, maxInARow: 2,
   zoneRotate: true, randomPct: 60, seriesBalance: 100,
   wLike: 3, wDwell: 2, dwellSec: 5, fullSec: 30, skipSec: 1.5, wSkip: 0.5, halfLifeDays: 30,
-  wPersonal: 1, wFresh: 3, freshHalfDays: 7, wPop: 0.5, explorePct: 10, seenHours: 24, filmGonePct: 20,
+  wPersonal: 1, wFresh: 3, freshHalfDays: 7, wPop: 0.5, explorePct: 10, seenHours: 24,
   tabs: REEL_TABS.map((key) => ({ key, on: true })),
   topics: {
     food: ["營養", "紐崔萊", "真食力", "蛋白", "益生菌", "免疫力", "健康飲食", "護肝", "魚油"],
@@ -90,9 +89,9 @@ export const REEL_LIMITS: { [K in keyof ReelRules as ReelRules[K] extends number
   mixWindow: [2, 50], maxSameCourse: [1, 10], maxSameSeries: [1, 10], maxInARow: [1, 20],
   randomPct: [0, 100], seriesBalance: [0, 100],
   wLike: [0, 50], wDwell: [0, 50], dwellSec: [1, 600], fullSec: [1, 3600], skipSec: [0, 60], wSkip: [0, 50], halfLifeDays: [1, 365],
-  wPersonal: [0, 20], wFresh: [0, 50], freshHalfDays: [1, 365], wPop: [0, 20], explorePct: [0, 100], seenHours: [0, 720], filmGonePct: [1, 100],
+  wPersonal: [0, 20], wFresh: [0, 50], freshHalfDays: [1, 365], wPop: [0, 20], explorePct: [0, 100], seenHours: [0, 720],
 };
-const WHOLE = ["clipSec", "loops", "openers", "edmEvery", "picksEvery", "promoEvery", "edmBack", "edmAhead", "mixWindow", "maxSameCourse", "maxSameSeries", "maxInARow", "filmGonePct"] as const;
+const WHOLE = ["clipSec", "loops", "openers", "edmEvery", "picksEvery", "promoEvery", "edmBack", "edmAhead", "mixWindow", "maxSameCourse", "maxSameSeries", "maxInARow"] as const;
 const rules = shape(RULES, REEL_LIMITS);
 
 /**
@@ -127,6 +126,7 @@ const LEARN: LearnRules = { startPct: 1, donePct: 95, everySec: 60 };
 export const LEARN_LIMITS: Record<keyof LearnRules, [min: number, max: number]> = { startPct: [1, 100], donePct: [50, 100], everySec: [30, 300] };
 
 /** 「watch」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
+const nasRules = shape<NasRules>(NAS_RULES, NAS_LIMITS);
 export const watchSettings = {
   ribbons: setting(RIBBONS, cleanRibbons, true),
   learn: setting(LEARN, shape(LEARN, LEARN_LIMITS)),
@@ -135,6 +135,12 @@ export const watchSettings = {
     for (const k of WHOLE) r[k] = Math.round(r[k]);
     const more = v as { topics?: unknown; tabs?: unknown } | null;
     return { ...r, tabs: cleanTabs(more?.tabs), topics: cleanTopics(more?.topics) };
+  }),
+  /** 放微信影片的 NAS（後台「NAS 影片庫」）；全部是整數。 */
+  nas: setting(NAS_RULES, (v) => {
+    const r = nasRules(v);
+    for (const k of Object.keys(NAS_LIMITS) as (keyof typeof NAS_LIMITS)[]) r[k] = Math.round(r[k]);
+    return r;
   }),
   reel_tune: setting(NO_TUNE, cleanTune),
   /** 短影音成效的建議按過「先不要」：哪一個 → 到哪一天以前不再出現。 */

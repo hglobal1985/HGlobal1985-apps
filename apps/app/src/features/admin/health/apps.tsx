@@ -12,6 +12,7 @@ export function Apps({ list }: { list: AppState[] }) {
           <ListRow
             key={a.app}
             dense
+            href={a.path}
             line={i < list.length - 1}
             leading={<Lamp state={a.state} />}
             title={a.name}

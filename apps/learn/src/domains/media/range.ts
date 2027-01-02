@@ -25,7 +25,7 @@ export async function sendFile(c: Ctx, key: string, headers: Record<string, stri
   if (isNas(key)) {
     const how = headers["content-disposition"] ?? "";
     const name = /filename\*=UTF-8''([^;]+)/.exec(how)?.[1];
-    return toNas(env, key, c.ms, { download: how.startsWith("attachment"), ...(name ? { name: decodeURIComponent(name) } : {}) });
+    return toNas(c, key, { download: how.startsWith("attachment"), ...(name ? { name: decodeURIComponent(name) } : {}) });
   }
   const head = await env.MEDIA.head(key);
   if (!head) return null;

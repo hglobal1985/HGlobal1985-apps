@@ -1,7 +1,8 @@
 /**
  * 放在杜杜龍 NAS 上的影片小站：只做四件事。永遠不會刪檔案；會動到影片資料夾的只有第 3、4 件。
+ * 幾分鐘一輪、最多登記幾支、同時最多送幾支，都聽行動大學後台「NAS 影片庫」的，這裡不寫死。
  * 1. 給有簽名、還沒過期的影片網址（/v/<編號>.mp4）；其他網址一律 404，列不出有哪些檔案。
- * 2. 每十分鐘看一次資料夾，新的、改過的影片把資料和縮小的封面送給行動大學登記。
+ * 2. 每一輪看一次資料夾，新的、改過的影片把資料和縮小的封面送給行動大學登記。
  * 3. 在行動大學刪掉的，把檔案搬進「垃圾桶」資料夾；拿回來的搬回原位（trash.mjs）。
  * 4. 在行動大學改過名字、說明、標籤的，寫回檔名和資料檔（edits.mjs）。
  */
@@ -12,14 +13,15 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { edit } from "./edits.mjs";
-import { allowed, hmac, inside, rangeOf, scan, sha256 } from "./lib.mjs";
+import { allowed, hmac, inside, rangeOf, scan, sha256, VER } from "./lib.mjs";
+import { disk, tally } from "./now.mjs";
 import { trash } from "./trash.mjs";
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** 一個請求的回應。films＝現在有哪些影片（編號 → 位置）。 */
-export function handler({ key, root, films, site }) {
+/** 一個請求的回應。films＝現在有哪些影片（編號 → 位置）；count＝計數（now.mjs）；wake＝後台按了「馬上同步」。 */
+export function handler({ key, root, films, site, count = tally(), wake = () => undefined }) {
   return async (req, res) => {
     const end = (code, headers = {}) => res.writeHead(code, { "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }).end();
     try {
@@ -28,6 +30,7 @@ export function handler({ key, root, films, site }) {
       if (req.method === "OPTIONS") return end(204, { ...from, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": req.headers["access-control-request-headers"] ?? "range", "access-control-max-age": "86400" });
       const url = new URL(req.url, "http://nas");
       if (url.pathname === "/ok") return end(204);
+      if (url.pathname === "/sync" && req.method === "POST") return allowed(key, url) ? (wake(), end(202)) : end(403);
       const id = /^\/v\/([\w-]{1,64})\.mp4$/.exec(url.pathname)?.[1];
       if (!id || !["GET", "HEAD"].includes(req.method)) return end(404);
       if (!allowed(key, url)) return end(403, from);
@@ -43,11 +46,17 @@ export function handler({ key, root, films, site }) {
       };
       if (r === "bad") return end(416, { ...base, "content-range": `bytes */${s.size}` });
       const [a, z] = r ? [r.from, r.to] : [0, s.size - 1];
+      // 同時看的人太多：新的先不播，前台會安靜換成別支；已經在看的（從中間接著要）照給，不要大家一起卡住。
+      if (req.method === "GET" && a === 0 && count.full()) return end(503, { ...from, "retry-after": "20" });
       res.writeHead(r ? 206 : 200, { ...base, "content-length": z - a + 1, ...(r ? { "content-range": `bytes ${a}-${z}/${s.size}` } : {}) });
       if (req.method === "HEAD") return res.end();
       const body = createReadStream(file, { start: a, end: z });
+      const ended = count.start(a === 0 && z > 1); // iPhone 會先只要前兩個位元組，那不算播
       // 手機滑走、關掉：馬上停止讀硬碟。
-      res.on("close", () => body.destroy());
+      res.on("close", () => {
+        ended(body.bytesRead);
+        body.destroy();
+      });
       body.on("error", () => res.destroy());
       body.pipe(res);
     } catch {
@@ -112,53 +121,78 @@ export async function gone(o, films, done, missed, { save = async () => undefine
   return { n, hold: 0 };
 }
 
+/** 一直重複做，兩輪中間等 ms()；wake＝不要等了，馬上再做一輪（正在做的時候按的，做完接著再做一輪）。 */
+export function repeat(job, ms) {
+  let up = null;
+  let again = false;
+  const nap = () => new Promise((done) => {
+    const t = setTimeout(done, again ? 0 : ms());
+    up = () => (clearTimeout(t), done());
+    again = false;
+  });
+  const go = async () => {
+    for (;;) {
+      await job();
+      await nap();
+      up = null;
+    }
+  };
+  return { go, wake: () => (up ? up() : void (again = true)) };
+}
+
 async function main() {
   const env = (k) => process.env[k] || (console.error(`沒有設定 ${k}`), process.exit(1));
   const [key, root] = [env("NAS_SECRET"), env("VIDEO_DIR")];
   const site = process.env.SITE || "https://learn.hglobal1985.com";
   const book = process.env.STATE_FILE || "/state/sent.json";
-  // 先設 0＝只掃描、報總數，不送；設幾就最多送幾支（杜杜龍確認後才放開）。
-  const most = Number(process.env.SEND_MOST ?? 0);
-  let films = new Map();
   const bin = `${dirname(book)}/trash.json`;
+  const o = { key, site };
   const load = async (p) => JSON.parse(await readFile(p, "utf8").catch(() => "{}"));
-  const [done, kept] = [await load(book), await load(bin)];
-  const missed = new Map();
   const put = async (p, d) => {
     await mkdir(dirname(p), { recursive: true });
     await writeFile(`${p}.new`, JSON.stringify(d));
     await rename(`${p}.new`, p);
   };
+  const [done, kept] = [await load(book), await load(bin)];
   const save = (d) => put(book, d);
-  let edits = [];
+  const missed = new Map();
+  const count = tally();
+  let films = new Map();
+  /** 行動大學後台現在的設定；most＝最多登記幾支，0＝先不登記新的。問到以前什麼都不送。 */
+  let told = { edits: [], most: 0, lines: 0, every: 10 };
+
+  /** 報告現在的狀況，順便問：哪些要在垃圾桶、哪些要改名字、後台怎麼設定。 */
   const ask = async (back) => {
-    const got = await send({ key, site }, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back }));
-    edits = got.edits ?? [];
-    return got;
+    const now = { ver: VER, films: films.size, bytes: [...films.values()].reduce((n, x) => n + x.send.bytes, 0), bin: Object.values(kept).filter((x) => x.length).length, ...count.now(), ...(await disk(root).catch(() => ({}))) };
+    told = { ...told, ...(await send(o, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back, now }))) };
+    count.limit(told.lines);
+    return told;
   };
-  const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, handler({ key, root, films: () => films, site }));
-  server.maxConnections = 300;
-  server.listen(Number(process.env.PORT || 8080));
-  for (;;) {
-    try {
-      films = await scan(root, films);
-      const all = [...films.values()];
-      console.log(`影片 ${all.length} 支、${(all.reduce((n, x) => n + x.send.bytes, 0) / 1e9).toFixed(1)} GB；有封面 ${all.filter((x) => x.cover).length}、有資料檔 ${all.filter((x) => x.send.info).length}、送過 ${all.filter((x) => done[x.id]).length}`);
-      if (most > 0) {
-        const t = await trash(root, films, done, kept, { ask, save: async (k, d) => (await put(bin, k), save(d)) });
-        if (t.put || t.back || t.lost.length) console.log(`垃圾桶：放進去 ${t.put} 支、拿回來 ${t.back} 支、已經清掉 ${t.lost.length} 支`);
-        // 拿回來但檔案已經清掉的：當成不見了，讓那邊下架。
-        for (const id of t.lost) (done[id] = "gone"), missed.set(id, 1);
-        const n = edits.length ? await edit(films, edits) : 0;
-        if (n) console.log(`照行動大學改好 ${n} 支`), (films = await scan(root, films));
-        const off = await gone({ key, site }, films, done, missed, { save });
-        if (off.n || off.hold) console.log(`不見的：下架了 ${off.n} 支${off.hold ? `；另外 ${off.hold} 支一次太多，等後台確認` : ""}`);
-        console.log(`這次送了 ${await push({ key, site }, films, done, { save, most: Math.max(0, most - Object.keys(done).length) })} 支`);
-      }
-    } catch (e) {
-      console.error("這一輪沒有做完：", e.message);
+  const round = async () => {
+    films = await scan(root, films);
+    const all = [...films.values()];
+    console.log(`影片 ${all.length} 支、${(all.reduce((n, x) => n + x.send.bytes, 0) / 1e9).toFixed(1)} GB；有封面 ${all.filter((x) => x.cover).length}、有資料檔 ${all.filter((x) => x.send.info).length}、送過 ${all.filter((x) => done[x.id]).length}`);
+    const t = await trash(root, films, done, kept, { ask, save: async (k, d) => (await put(bin, k), save(d)) });
+    if (t.put || t.back || t.lost.length) console.log(`垃圾桶：放進去 ${t.put} 支、拿回來 ${t.back} 支、已經清掉 ${t.lost.length} 支`);
+    // 拿回來但檔案已經清掉的：當成不見了，讓那邊下架。
+    for (const id of t.lost) {
+      done[id] = "gone";
+      missed.set(id, 1);
     }
-    await sleep(600_000);
-  }
+    const n = told.edits.length ? await edit(films, told.edits) : 0;
+    if (n) {
+      console.log(`照行動大學改好 ${n} 支`);
+      films = await scan(root, films);
+    }
+    const off = await gone(o, films, done, missed, { save });
+    if (off.n || off.hold) console.log(`不見的：下架了 ${off.n} 支${off.hold ? `；另外 ${off.hold} 支一次太多，等後台確認` : ""}`);
+    console.log(`這次送了 ${await push(o, films, done, { save, most: Math.max(0, told.most - Object.keys(done).length) })} 支`);
+  };
+  const { go, wake } = repeat(() => round().catch((e) => console.error("這一輪沒有做完：", e.message)), () => Math.max(1, told.every) * 60_000);
+
+  const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, handler({ key, root, films: () => films, site, count, wake }));
+  server.maxConnections = 1000;
+  server.listen(Number(process.env.PORT || 8080));
+  await go();
 }
 if (import.meta.main) await main();

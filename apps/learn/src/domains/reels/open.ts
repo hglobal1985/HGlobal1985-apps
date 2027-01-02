@@ -11,6 +11,7 @@ import { notFound } from "../../kernel/http.ts";
 import { isListed } from "../../shared.ts";
 import type { Course, Lesson } from "../catalog/types.ts";
 import { whyNot } from "../locker/see.ts";
+import { nasUp } from "../media/nas.ts";
 import { lessonAt, lessonCard, ogImage } from "../share/cards.ts";
 import { partsOf, resolveAt } from "../share/at.ts";
 import { lessonCues } from "../speech/cues.ts";
@@ -62,9 +63,10 @@ const WHY = { bad: "這個短影音連結不正確", wait: "連結打錯太多�
 const canShow = (l: Lesson): boolean => isReel(l) && isListed(l.course);
 /**
  * 分享的那一支（放在第一支）；打不開就回一句給人看的話，後面照樣給平常的推薦。
+ * 放在 NAS 上的影片，NAS 剛好沒有回應：回 null，什麼都不說、直接看別支。
  * 網址上的密碼對，就播朋友分享的那一段；舊網址沒寫密碼的，播今天那一段。
  */
-export async function openShared(c: Ctx, href: string): Promise<{ show: Show } | { lost: string }> {
+export async function openShared(c: Ctx, href: string): Promise<{ show: Show } | { lost: string } | null> {
   let url: URL;
   try {
     url = new URL(href, c.url.origin);
@@ -74,6 +76,7 @@ export async function openShared(c: Ctx, href: string): Promise<{ show: Show } |
   const [hit, { clipSec: len }] = await Promise.all([findShared(c, partsOf(url.pathname), url.searchParams), c.settings("reels")]);
   if (!hit) return { lost: /^\/reel\/[^/]+$/.test(url.pathname) || url.searchParams.has("c") ? "這個短影音連結已經失效" : GONE };
   if ("clip" in hit) return { show: { id: `clip:${hit.clip.id}`, clip: hit.clip } };
+  if ("film" in hit && hit.film.open && !(await nasUp(c, true))) return null;
   if ("film" in hit) return hit.film.open ? { show: { id: filmReel(hit.file), film: hit.film, file: hit.file } } : { lost: hit.film.lock.level === "private" ? GONE : whyNot(hit.film.lock.level, !!c.viewer, hit.film.lock.owner_id) };
   if (!canShow(hit.l)) return { lost: GONE };
   const ok = await checkAt(c, hit.l, hit.at, len);

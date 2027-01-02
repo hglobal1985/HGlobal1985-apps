@@ -6,7 +6,6 @@ import { DEPOT, type MixItem, type ReelTopicTab, REEL_TOPIC_TABS, blockedBy, nor
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, rows, st } from "../../kernel/db.ts";
-import { net } from "../../kernel/net.ts";
 import { type Tag, type TagRow, TAGS, TagBook } from "../depot/tags.ts";
 import { rawUrl } from "../locker/raw.ts";
 import { type Lock, eyesOf } from "../locker/see.ts";
@@ -123,18 +122,3 @@ export async function filmsNow(c: Ctx, ids: readonly string[], direct = false): 
 }
 export type FilmNow = NonNullable<ReturnType<Awaited<ReturnType<typeof filmsNow>>["get"]>>;
 export const filmPic = (b: Base, x: Pick<Film, "thumb">): Promise<string | null> => rawUrl(b.env, x.thumb);
-
-/**
- * 家裡的 NAS 現在有沒有回應：停電、斷網的時候整批先不放，不可以讓人卡在播不出來的影片。
- * 每台機器一分鐘問一次；wait＝還不知道時等它回答（最多 0.8 秒），剛打開的第一批不等。
- */
-export async function nasUp(c: Ctx, wait: boolean): Promise<boolean> {
-  const home = c.env.NAS_URL?.replace(/\/+$/, "");
-  if (!home || !c.env.NAS_SECRET) return false;
-  const had = c.mem.note<boolean>("nas-up");
-  if (had !== undefined) return had;
-  const ask = net.fetch(`${home}/ok`, { signal: AbortSignal.timeout(800) }).then((r) => r.ok, () => false).then((ok) => (c.mem.keep("nas-up", ok, 60_000), ok));
-  if (wait) return ask;
-  c.after(ask, "NAS 有沒有回應");
-  return false;
-}

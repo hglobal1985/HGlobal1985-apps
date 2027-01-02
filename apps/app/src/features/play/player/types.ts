@@ -27,6 +27,8 @@ export type Track = {
   faces: readonly string[];
   /** 字幕去哪裡拿；沒有字幕是 null。 */
   cues: string | null;
+  /** 放在 NAS 上的影片：播不出來時不顯示錯誤，收回封面、輕輕說這一句。 */
+  soft?: string;
   /** 課程的教材才有：記學習時數、自動接下一筆。 */
   info: PlayInfo | null;
 };

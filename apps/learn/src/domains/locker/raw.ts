@@ -39,7 +39,7 @@ async function keyOf(c: Ctx): Promise<string | null> {
 export async function raw(c: Ctx): Promise<Response> {
   const key = await keyOf(c);
   if (!key) return fail(403, "bad_link", "這個連結已經過期，請回到行動大學重新打開");
-  if (isNas(key)) return toNas(c.env, key, c.ms, { download: c.q("dl") === "1", name: c.q("n") ?? "" });
+  if (isNas(key)) return toNas(c, key, { download: c.q("dl") === "1", name: c.q("n") ?? "" });
   const range = c.req.headers.get("range");
   // 縮圖很小、會一直重複看：放在機房快取，不用每次讀檔案桶。
   const small = /\.t\.jpg$|^blob\/t\//.test(key) && c.req.method === "GET" && !c.q("dl");

@@ -4,10 +4,11 @@ import { row, rows, st, write } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { net } from "../../kernel/net.ts";
 import { askSelf } from "../../kernel/self.ts";
-import { agoText, type AppState, firstData, iso, SITES } from "../../shared.ts";
+import { askNas, nasHome } from "../media/nas.ts";
+import { agoText, type AppState, firstData, iso, type Outage, pageOf, SITES } from "../../shared.ts";
 
 type Said = { ver: string; note?: string };
-type Way = { app: string; name: string; /** 沒有設定權杖就看不到的，不列出來。 */ when?: (env: Env) => boolean; ask: (b: Base) => Promise<Said> };
+type Way = { app: string; name: string; /** 沒有設定權杖就看不到的，不列出來。 */ when?: (env: Env) => boolean; /** 有自己一種提醒、自己一頁的（後台頁的代碼）：不算在「有 App 沒有回答」裡。 */ page?: string; ask: (b: Base) => Promise<Said> };
 const WAIT = 8000;
 async function version(res: Promise<Response>): Promise<Said> {
   const r = await res;
@@ -31,6 +32,13 @@ export const APPS: readonly Way[] = [
   { app: "edge", name: "圖片與程式檔", when: (env) => !!env.CF_API_TOKEN && !!env.CF_ACCOUNT_ID, ask: edgeErrors },
   // 名冊是每一頁都要問的：另外量它多快。
   { app: "roster", name: "名冊", ask: (b) => b.roster.events(Number.MAX_SAFE_INTEGER, 1).then(() => ({ ver: "" })) },
+  {
+    app: "nas", name: "放影片的 NAS", when: (env) => !!nasHome(env), page: "nas",
+    ask: async (b) => {
+      if (!(await askNas(b.env, WAIT))) throw new Error("家裡的 NAS 沒有回應");
+      return { ver: "" };
+    },
+  },
 ];
 
 /** 最前面那一層（learn-edge）沒有自己的網址可以問：看 Cloudflare 記的，最近半小時有幾次沒做成。 */
@@ -60,9 +68,13 @@ export async function selfTest(b: Base): Promise<string[]> {
   return bad;
 }
 
+type Row = { app: string; ok: number; ms: number; ver: string; note: string; bad: number; since: string; at: string };
 const here = (b: Base): Way[] => APPS.filter((a) => a.when?.(b.env) ?? true);
-/** 問一輪，記下來。 */
-export async function checkApps(b: Base): Promise<{ note: string }> {
+/** 連續幾次沒有回答才算斷了；只有一次多半是網路抖一下。 */
+const DOWN = 2;
+/** 問一輪，記下來。down＝這次沒有回答的；back＝上次沒有、這次又有回答的；斷了一陣子的順便記成一筆紀錄。 */
+export async function checkApps(b: Base): Promise<{ note: string; down: string[]; back: (Outage & { app: string })[] }> {
+  const was = await appRows(b);
   const got = await Promise.all(
     here(b).map(async (a) => {
       const from = Date.now();
@@ -76,9 +88,12 @@ export async function checkApps(b: Base): Promise<{ note: string }> {
     }),
   );
   const at = iso();
-  await write(
-    b.db,
-    got.map((g) =>
+  const back = got.flatMap((g) => {
+    const r = was.get(g.app);
+    return g.ok && r && !r.ok ? [{ app: g.app, since: r.since, until: at, bad: r.bad }] : [];
+  });
+  await write(b.db, [
+    ...got.map((g) =>
       st(
         b.db,
         `INSERT INTO app_checks (app, ok, ms, ver, note, bad, since, at) VALUES (?1, ?2, ?3, ?4, ?5, 1 - ?2, ?6, ?6)
@@ -87,27 +102,39 @@ export async function checkApps(b: Base): Promise<{ note: string }> {
         g.app, g.ok, g.ms, g.ver, g.note, at,
       ),
     ),
-  );
+    ...back.filter((x) => x.bad >= DOWN).map((x) => st(b.db, "INSERT OR IGNORE INTO app_outages (app, since, until) VALUES (?, ?, ?)", x.app, x.since, x.until)),
+  ]);
   const down = got.filter((g) => !g.ok);
-  return { note: down.length ? `沒有回答：${down.map((g) => g.name).join("、")}` : "都正常" };
+  return { note: down.length ? `沒有回答：${down.map((g) => g.name).join("、")}` : "都正常", down: down.map((g) => g.app), back };
+}
+/** 一款從 since 以後斷過幾次（新的在前面）；現在還斷著的也算一次。 */
+export async function outagesOf(b: Base, app: string, since: string): Promise<Outage[]> {
+  const [list, now] = await Promise.all([rows<Outage>(b.db, "SELECT since, until FROM app_outages WHERE app = ? AND since > ? ORDER BY since DESC", app, since), appRows(b)]);
+  const r = now.get(app);
+  return [...(r && !r.ok && r.bad >= DOWN ? [{ since: r.since, until: "" }] : []), ...list];
 }
 
-type Row = { app: string; ok: number; ms: number; ver: string; note: string; bad: number; since: string; at: string };
 /** 太久沒問到＝不知道；只有一次沒回答先算黃燈，連續兩次才算壞了。 */
-export function appState(a: Pick<Way, "app" | "name">, r: Row | undefined, now: number): AppState {
-  const base = { app: a.app, name: a.name, ver: r?.ver ?? "", ms: r?.ms ?? 0, at: r?.at ?? null };
+export function appState(a: Pick<Way, "app" | "name" | "page">, r: Row | undefined, now: number): AppState {
+  const base = { app: a.app, name: a.name, ver: r?.ver ?? "", ms: r?.ms ?? 0, at: r?.at ?? null, ...(a.page ? { path: pageOf(a.page)?.path } : {}) };
   if (!r || now - Date.parse(r.at) > 20 * 60_000) return { ...base, state: "unknown", text: r ? `${agoText(r.at, now)}以後就沒有問到` : "還沒有問過" };
-  if (!r.ok) return { ...base, state: r.bad > 1 ? "bad" : "warn", text: r.bad > 1 ? `${agoText(r.since, now)}開始沒有回答：${r.note}` : `剛剛沒有回答：${r.note}` };
+  if (!r.ok) return { ...base, state: r.bad >= DOWN ? "bad" : "warn", text: r.bad >= DOWN ? `${agoText(r.since, now)}開始沒有回答：${r.note}` : `剛剛沒有回答：${r.note}` };
   return r.ms > 3000 ? { ...base, state: "warn", text: `有回答，但是要等 ${(r.ms / 1000).toFixed(1)} 秒` } : { ...base, state: "ok", text: "正常" };
 }
+export async function appRows(b: Base): Promise<Map<string, Row>> {
+  return new Map((await rows<Row>(b.db, "SELECT app, ok, ms, ver, note, bad, since, at FROM app_checks")).map((r) => [r.app, r]));
+}
 export async function appStates(b: Base): Promise<AppState[]> {
-  const had = new Map((await rows<Row>(b.db, "SELECT app, ok, ms, ver, note, bad, since, at FROM app_checks")).map((r) => [r.app, r]));
+  const had = await appRows(b);
   return here(b).map((a) => appState(a, had.get(a.app), Date.now()));
 }
-/** 連續兩次以上沒有回答的（主動提醒用）。 */
+/** 斷了的（主動提醒用）；有自己一種提醒的不算。 */
 export async function appsDown(b: Base): Promise<{ k: string; label: string }[]> {
-  const list = await rows<Row>(b.db, "SELECT app, ok, ms, ver, note, bad, since, at FROM app_checks WHERE ok = 0 AND bad > 1");
-  return list.map((r) => ({ k: `${r.app}:${r.since}`, label: `${APPS.find((a) => a.app === r.app)?.name ?? r.app}（${r.note}）` }));
+  const had = await appRows(b);
+  return here(b).flatMap((a) => {
+    const r = had.get(a.app);
+    return !a.page && r && !r.ok && r.bad >= DOWN ? [{ k: `${r.app}:${r.since}`, label: `${a.name}（${r.note}）` }] : [];
+  });
 }
 export async function dbWorks(b: Base): Promise<boolean> {
   try {
