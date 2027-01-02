@@ -278,7 +278,7 @@ export type LockerFacts = {
   tags?: string[];
 };
 /** 微信視頻號下載來的影片：原本的說明、作者、當時的互動數。 */
-export type FileOrigin = { url: string; caption?: string; author?: string; at?: string; counts?: [string, string][]; extra?: [string, string][] };
+export type FileOrigin = { url: string; /** NAS 上次送來的標題：和現在的名字一樣，就是沒有人改過，才可以跟著換。 */ title?: string; caption?: string; author?: string; at?: string; counts?: [string, string][]; extra?: [string, string][] };
 
 /** 還沒存好的檔案（LINE 傳來的大檔）打開網址時看到的。 */
 export type LockerWait = { state: "saving" | "done" | "same" | "fail" | "missing"; /** 存好了、或之前就存過：是哪一個檔案。 */ file?: string; note?: string };

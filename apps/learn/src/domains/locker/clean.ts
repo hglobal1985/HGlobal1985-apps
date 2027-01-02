@@ -7,6 +7,7 @@ import { forgetFiles } from "../depot/versions.ts";
 import { dropFiles } from "../media/store.ts";
 import { dropForFiles } from "../speech/work.ts";
 import { forget } from "../social/forget.ts";
+import { AWAY } from "./edit.ts";
 import { type Lock, SHUT_NAME, isShut } from "./see.ts";
 
 export const BIN_DAYS = 30;
@@ -31,7 +32,7 @@ export async function clean(b: Base & { left?: () => number }): Promise<{ note: 
   const old = iso(b.ms - BIN_DAYS * DAY);
   let n = 0;
   for (let round = 0; round < 10; round++) {
-    const list = await rows<Gone>(b.db, `SELECT id, owner_id, file_key, thumb_key FROM locker_files WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at LIMIT ${PER}`, old);
+    const list = await rows<Gone>(b.db, `SELECT id, owner_id, file_key, thumb_key FROM locker_files WHERE deleted_at IS NOT NULL AND deleted_at < ? AND deleted_by IS NOT '${AWAY}' ORDER BY deleted_at LIMIT ${PER}`, old);
     await erase(b, list, "");
     n += list.length;
     if (list.length < PER) break;

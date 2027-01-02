@@ -68,4 +68,8 @@ export const MORE: Group[] = [
       { key: "explorePct", label: "隨機挑新東西給他", hint: "每 100 支有幾支是平常不會推給他的", unit: "支", step: 5 },
     ],
   },
+  {
+    key: "films", title: "微信影片自動下架", sub: "NAS 上刪掉的影片，大約二十分鐘後自動下架",
+    rules: [{ key: "filmGonePct", label: "一次不見超過幾成，先不下架", hint: "多半是 NAS 或同步出問題；到「微信影片分類」確認了才下架", unit: "%", step: 5 }],
+  },
 ];

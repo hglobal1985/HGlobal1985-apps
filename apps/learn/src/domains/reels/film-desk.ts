@@ -6,6 +6,7 @@ import { rows, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
+import { goneNow } from "../depot/nas-gone.ts";
 import { type Film, type Films, FILM_TAG, filmPic, loadFilms } from "./films.ts";
 
 const PAGE = 60;
@@ -17,7 +18,7 @@ const found = (f: Films, q: string): Film[] => (q ? f.list.filter((x) => norm([x
 
 /** GET /admin/reel-films?shelf=&q=&after= */
 export async function filmsPage(c: Ctx): Promise<ReelFilms> {
-  const f = await loadFilms(c, true);
+  const [f, gone] = await Promise.all([loadFilms(c, true), goneNow(c)]);
   const all = found(f, wordsIn(c.q("q")));
   const list = all.filter((x) => on(x, shelfIn(c.q("shelf"))));
   const from = c.qn("after", 0, 0, 1e6);
@@ -26,7 +27,7 @@ export async function filmsPage(c: Ctx): Promise<ReelFilms> {
     items: await Promise.all(list.slice(from, from + PAGE).map(async (x): Promise<ReelFilm> => ({ id: x.id, title: x.title, pic: await filmPic(c, x), seconds: x.sec, tags: x.tags.flatMap((t) => (t.ref === FILM_TAG ? [] : [t.name])), topics: x.topics, how: x.how, shut: shut(x) }))),
     next: from + PAGE < list.length ? String(from + PAGE) : null, total: list.length,
     counts: Object.fromEntries(FILM_SHELVES.map((k) => [k, all.filter((x) => on(x, k)).length])) as ReelFilms["counts"],
-    live: f.list.filter((x) => !shut(x) && x.how !== "off").length,
+    live: f.list.filter((x) => !shut(x) && x.how !== "off").length, gone,
   };
 }
 /** POST /admin/reel-films：改成哪幾類。選好的，或這個篩選的每一支。 */

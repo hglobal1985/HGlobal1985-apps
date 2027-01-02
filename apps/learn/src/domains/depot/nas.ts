@@ -2,17 +2,19 @@
  * NAS 上的微信視頻號影片登記進「課程檔案下載」（杜杜龍 2027-01-02）。
  * NAS 的小程式（apps/nas）自己掃資料夾，把影片的資料和縮小的封面送過來；影片本身留在 NAS（media/nas.ts）。
  * 新的資料夾一開始「只有管理員」；杜杜龍打開某個資料夾以後，那裡面新的影片跟著資料夾。都不通知人。
- *已經在的只更新內容，改過的名字、資料夾、標籤、誰看得到都不動。
+ * 已經在的：說明、互動數跟著換；名字、標籤也跟著換，但管理員改過的名字、自己加減過的標籤不動；資料夾、誰看得到都不動。
+ * NAS 上刪掉的自動下架在 nas-gone.ts；檔案放回來會再送一次，這裡把它打開。
  */
 import { DEPOT, type FileOrigin, type LevelChoice, FOLDER_DEPTH, FOLDER_NAME, clip } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import type { Base } from "../../kernel/base.ts";
-import { type Stmt, row, rows, run, st, write } from "../../kernel/db.ts";
+import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, hmac, newId, randomText, readBytes, sameText, sha256 } from "../../kernel/http.ts";
 import { traditional } from "../../kernel/trad.ts";
 import { bump } from "../../kernel/versions.ts";
 import { levelIn } from "../locker/see.ts";
 import { realImage } from "../media/image.ts";
+import { AWAY } from "../locker/edit.ts";
 import { cleanName, saveFar } from "../locker/save.ts";
 import { foldersOf } from "../locker/rows.ts";
 import { TAGS, TagBook, type TagRow, allTags } from "./tags.ts";
@@ -20,7 +22,7 @@ import { TAGS, TagBook, type TagRow, allTags } from "./tags.ts";
 const ROOT = "微信";
 /** 一次最多幾支（NAS 分批送）；一支最多貼幾個標籤（和視頻號下載的規定一樣）。 */
 const [BATCH, MOST] = [20, 10];
-const refOf = (id: string): string => `nas:${id}`;
+export const refOf = (id: string): string => `nas:${id}`;
 
 /** 每一個請求都要簽名，五分鐘內有效。簽的是時間、網址和整份內容。 */
 async function signed(c: Ctx, max: number): Promise<ArrayBuffer> {
@@ -29,6 +31,15 @@ async function signed(c: Ctx, max: number): Promise<ArrayBuffer> {
   const body = await readBytes(c.req, max);
   const ok = Math.abs(c.ms / 1000 - at) < 300 && sameText(await hmac(secret, `${at}\n${c.url.pathname}\n${await sha256(body)}`), c.req.headers.get("x-nas-sign") ?? "");
   return ok ? body : fail(401, "bad_signature", "簽章不正確");
+}
+
+export async function nasBody<T>(c: Ctx, max: number): Promise<T> {
+  const data = await signed(c, max);
+  try {
+    return JSON.parse(new TextDecoder().decode(data)) as T;
+  } catch {
+    return fail(400, "bad_json", "內容格式不對");
+  }
 }
 
 type Info = Record<string, unknown>;
@@ -59,11 +70,12 @@ export async function filmOf(x: Sent): Promise<Film | null> {
   const tags = [...new Set(said.map((v) => t(v.normalize("NFKC")).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((v) => v && [...v].length <= 20))].slice(0, MOST);
   const author = t(text(info["原作者"], 80));
   const [counts, extra] = [pairs(COUNTS), pairs(EXTRA)];
+  const title = t(text(info["標題"], 300)) || t(file.replace(STAMP, "")) || "視頻號影片";
   return {
-    id, title: t(text(info["標題"], 300)) || t(file.replace(STAMP, "")) || "視頻號影片",
+    id, title,
     path: (Array.isArray(x.path) ? x.path : []).map((v) => text(v, 200).normalize("NFC")).filter(Boolean),
     bytes: num(x.bytes), at, seconds: num(x.seconds), width: num(x.width), height: num(x.height), tags,
-    origin: { url: "", ...(caption ? { caption } : {}), ...(author ? { author } : {}), ...(at ? { at } : {}), ...(counts.length ? { counts } : {}), ...(extra.length ? { extra } : {}) },
+    origin: { url: "", title, ...(caption ? { caption } : {}), ...(author ? { author } : {}), ...(at ? { at } : {}), ...(counts.length ? { counts } : {}), ...(extra.length ? { extra } : {}) },
   };
 }
 
@@ -118,39 +130,58 @@ async function tagsFor(b: Base, names: readonly string[]): Promise<(name: string
   return (n) => now.at(brand.get(low(n)) ?? cat.get(low(n)) ?? -1)?.no;
 }
 
+type Had = { id: string; src_ref: string; name: string; body: string | null; tags_json: string | null; origin_json: string | null; thumb_key: string | null; deleted_at: string | null; deleted_by: string | null };
+const tagsIn = (h: Had): string[] => parse<string[]>(h.tags_json, []);
+const nameOf = (title: string): string => cleanName(`${clip(title, 100)}.mp4`);
+/**
+ * 登記過的再送一次：和「NAS 上次送的」比，才分得出是 NAS 改的還是管理員改的。
+ * 名字和上次送的一樣＝沒人改過，跟著換；標籤只加 NAS 新加的、拿掉 NAS 拿掉的。seen＝短影音看得到的東西變了。
+ */
+function renew(c: Ctx, x: Film, h: Had, tag: (name: string) => number | undefined): { stmts: Stmt[]; seen: boolean } {
+  const last = parse<FileOrigin | null>(h.origin_json, null)?.title;
+  const name = last && h.name === nameOf(last) ? nameOf(x.title) : h.name;
+  const body = [x.origin.caption, x.origin.author].filter(Boolean).join("\n").slice(0, 20_000);
+  const nos = (list: readonly string[]) => new Set(list.flatMap((n) => tag(n) ?? []));
+  const [now, was, root] = [nos(x.tags), nos(tagsIn(h)), tag(ROOT)];
+  const [add, drop] = [[...now].filter((n) => !was.has(n)), [...was].filter((n) => !now.has(n) && n !== root)];
+  const back = h.deleted_by === AWAY;
+  return {
+    seen: back || name !== h.name || body !== (h.body ?? "") || add.length + drop.length > 0,
+    stmts: [
+      st(c.db, `UPDATE locker_files SET bytes = ?, bytes_in = ?, seconds = ?, width = ?, height = ?, origin_json = ?, name = ?, body = ?, tags_json = ?, updated_at = ?${back ? ", deleted_at = NULL, deleted_by = NULL" : ""} WHERE id = ?`, x.bytes, x.bytes, x.seconds, x.width, x.height, JSON.stringify(x.origin), name, body, x.tags.length ? JSON.stringify(x.tags) : null, c.now, h.id),
+      ...(add.length ? [st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT ?, value FROM json_each(?)", h.id, JSON.stringify(add))] : []),
+      ...(drop.length ? [st(c.db, "DELETE FROM depot_file_tags WHERE file_id = ? AND tag_no IN (SELECT value FROM json_each(?))", h.id, JSON.stringify(drop))] : []),
+    ],
+  };
+}
+
 /** POST /depot/nas { items }：登記一批；回哪幾支還沒有封面，NAS 接著送。 */
 export async function nasFilms(c: Ctx): Promise<{ added: number; same: number; bad: number; cover: string[] }> {
-  let sent: Sent[] = [];
-  try {
-    const b = JSON.parse(new TextDecoder().decode(await signed(c, 2_000_000))) as { items?: Sent[] };
-    sent = Array.isArray(b.items) ? b.items.slice(0, BATCH) : [];
-  } catch (e) {
-    if (e instanceof SyntaxError) return fail(400, "bad_json", "內容格式不對");
-    throw e;
-  }
+  const b = await nasBody<{ items?: Sent[] }>(c, 2_000_000);
+  const sent = Array.isArray(b.items) ? b.items.slice(0, BATCH) : [];
   const films = new Map((await Promise.all(sent.map(filmOf))).flatMap((x) => (x ? [[x.id, x] as const] : [])));
   const list = [...films.values()];
   if (!list.length) return { added: 0, same: 0, bad: sent.length, cover: [] };
-  const had = new Map((await rows<{ id: string; src_ref: string; thumb_key: string | null; deleted_at: string | null }>(
-    c.db, "SELECT id, src_ref, thumb_key, deleted_at FROM locker_files WHERE owner_id = ? AND src_ref IN (SELECT value FROM json_each(?))", DEPOT, JSON.stringify(list.map((x) => refOf(x.id))),
+  const had = new Map((await rows<Had>(
+    c.db, "SELECT id, src_ref, name, body, tags_json, origin_json, thumb_key, deleted_at, deleted_by FROM locker_files WHERE owner_id = ? AND src_ref IN (SELECT value FROM json_each(?))", DEPOT, JSON.stringify(list.map((x) => refOf(x.id))),
   )).map((r) => [r.src_ref, r]));
   const fresh = list.filter((x) => !had.has(refOf(x.id)));
-  const [folder, tag] = await Promise.all([foldersFor(c, fresh.map((x) => x.path)), tagsFor(c, fresh.length ? [ROOT, ...fresh.flatMap((x) => x.tags)] : [])]);
+  const old = list.flatMap((x) => { const h = had.get(refOf(x.id)); return h ? [{ x, h }] : []; });
+  const named = [...fresh.flatMap((x) => x.tags), ...old.filter(({ x, h }) => tagsIn(h).join() !== x.tags.join()).flatMap(({ x }) => x.tags)];
+  const [folder, tag] = await Promise.all([foldersFor(c, fresh.map((x) => x.path)), tagsFor(c, fresh.length ? [ROOT, ...named] : named)]);
   let open = false;
   for (const x of fresh) {
     const to = folder(x.path);
     open ||= to.level.level !== "private";
     const r = await saveFar(c, {
-      owner: DEPOT, ref: refOf(x.id), folder: to.id, level: to.level, key: `nas/${x.id}.mp4`, name: cleanName(`${clip(x.title, 100)}.mp4`), mime: "video/mp4", bytes: x.bytes, seconds: x.seconds, width: x.width, height: x.height, at: x.at, origin: x.origin, tags: x.tags,
+      owner: DEPOT, ref: refOf(x.id), folder: to.id, level: to.level, key: `nas/${x.id}.mp4`, name: nameOf(x.title), mime: "video/mp4", bytes: x.bytes, seconds: x.seconds, width: x.width, height: x.height, at: x.at, origin: x.origin, tags: x.tags,
     });
     const nos = [...new Set([ROOT, ...x.tags].flatMap((n) => tag(n) ?? []))];
     await write(c.db, [st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT ?, value FROM json_each(?)", r.id, JSON.stringify(nos))]);
   }
-  if (open) await write(c.db, [bump(c.db, "reels")]);
-  // 以前登記過的：互動數、說明、檔案大小會變，其他的可能是管理員改過的，不動。
-  const old = list.filter((x) => had.has(refOf(x.id)));
-  if (old.length)
-    await write(c.db, old.map((x) => st(c.db, "UPDATE locker_files SET bytes = ?, bytes_in = ?, seconds = ?, width = ?, height = ?, origin_json = ?, updated_at = ? WHERE id = ?", x.bytes, x.bytes, x.seconds, x.width, x.height, JSON.stringify(x.origin), c.now, had.get(refOf(x.id))!.id)));
+  const again = old.map(({ x, h }) => renew(c, x, h, tag));
+  open ||= again.some((r) => r.seen);
+  if (again.length || open) await write(c.db, [...again.flatMap((r) => r.stmts), open && bump(c.db, "reels")]);
   return { added: fresh.length, same: old.length, bad: sent.length - list.length, cover: list.filter((x) => { const h = had.get(refOf(x.id)); return !h || (!h.thumb_key && !h.deleted_at); }).map((x) => x.id) };
 }
 

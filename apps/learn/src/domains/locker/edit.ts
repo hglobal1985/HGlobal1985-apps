@@ -15,6 +15,8 @@ export async function setLevel(b: Base, owner: string, ids: readonly string[], t
   if (loud(owner, to.level) && list.some((x) => !x.told && !isChatFolder(x.folder_id))) await tellLater(b, owner);
   return list.length;
 }
+/** NAS 上找不到、自動下架的（depot/nas-gone.ts）：deleted_by 寫這個。不出現在回收桶，30 天後也不清掉，檔案放回來就會回來。 */
+export const AWAY = "nas";
 /** 收進回收桶：30 天內可以拿回來，之後才真的刪（clean.ts）。回真的收了哪幾個。 */
 export async function binFiles(b: Base, owner: string, ids: readonly string[], by: string): Promise<string[]> {
   const list = (await rows<{ id: string }>(b.db, `SELECT id FROM locker_files WHERE owner_id = ? AND id ${LIST} AND deleted_at IS NULL`, owner, JSON.stringify(ids))).map((x) => x.id);

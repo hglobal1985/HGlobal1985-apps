@@ -7,6 +7,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { pubUrl } from "../catalog/cards.ts";
 import type { Undone } from "../locker/desk.ts";
+import { AWAY } from "../locker/edit.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { image } from "../studio/clean.ts";
 import { type Item, looksOf, shelfOf, toFiles } from "./items.ts";
@@ -48,7 +49,7 @@ export async function overview(c: Ctx): Promise<DepotAdmin> {
   const keys = items.flatMap((x) => (x.key ? [x.key] : []));
   const [bin, asks, fine, top, subs, thumbs] = await many<[{ n: number }, { n: number }, { key: string }, { file_id: string; n: number }, { kind: string; target_id: string; n: number }, { key: string }]>(
     c.db,
-    st(c.db, "SELECT COUNT(*) AS n FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL", DEPOT),
+    st(c.db, `SELECT COUNT(*) AS n FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL AND deleted_by IS NOT '${AWAY}'`, DEPOT),
     st(c.db, "SELECT COUNT(*) AS n FROM depot_asks WHERE state = 'wait'"),
     st(c.db, FINE),
     st(c.db, "SELECT file_id, COUNT(*) AS n FROM downloads WHERE at > ? GROUP BY file_id ORDER BY n DESC LIMIT 200", iso(c.ms - 30 * 86_400_000)),

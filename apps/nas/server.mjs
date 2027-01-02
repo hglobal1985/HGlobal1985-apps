@@ -86,6 +86,27 @@ export async function push(o, films, done, { save = async () => undefined, shrin
   return n;
 }
 
+/** 送過、現在找不到的：連續兩輪（大約二十分鐘）都沒有才算不見，免得只是同步到一半。missed 記「編號 → 幾輪沒看到」。 */
+export function lost(films, done, missed) {
+  for (const id of missed.keys()) if (films.has(id) || !(id in done)) missed.delete(id);
+  for (const id of Object.keys(done)) if (!films.has(id)) missed.set(id, (missed.get(id) ?? 0) + 1);
+  return [...missed].flatMap(([id, n]) => (n >= 2 ? [id] : []));
+}
+/** 告訴行動大學哪些不見了，那邊會下架。一次不見太多時那邊回 hold：先不動，下一輪再問。檔案放回來會當成新的再送一次，就回來了。 */
+export async function gone(o, films, done, missed, { save = async () => undefined } = {}) {
+  const ids = lost(films, done, missed);
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    const got = await send(o, "POST", "/api/v3/depot/nas/gone", JSON.stringify({ ids: part, n: ids.length - i, total: Object.keys(done).length }));
+    if (got.hold) return { n, hold: ids.length - i };
+    for (const id of part) delete done[id];
+    await save(done);
+    n += part.length;
+  }
+  return { n, hold: 0 };
+}
+
 async function main() {
   const env = (k) => process.env[k] || (console.error(`沒有設定 ${k}`), process.exit(1));
   const [key, root] = [env("NAS_SECRET"), env("VIDEO_DIR")];
@@ -95,6 +116,7 @@ async function main() {
   const most = Number(process.env.SEND_MOST ?? 0);
   let films = new Map();
   const done = JSON.parse(await readFile(book, "utf8").catch(() => "{}"));
+  const missed = new Map();
   const save = async (d) => {
     await mkdir(dirname(book), { recursive: true });
     await writeFile(`${book}.new`, JSON.stringify(d));
@@ -108,6 +130,8 @@ async function main() {
       films = await scan(root, films);
       const all = [...films.values()];
       console.log(`影片 ${all.length} 支、${(all.reduce((n, x) => n + x.send.bytes, 0) / 1e9).toFixed(1)} GB；有封面 ${all.filter((x) => x.cover).length}、有資料檔 ${all.filter((x) => x.send.info).length}、送過 ${all.filter((x) => done[x.id]).length}`);
+      const off = most > 0 ? await gone({ key, site }, films, done, missed, { save }) : { n: 0, hold: 0 };
+      if (off.n || off.hold) console.log(`不見的：下架了 ${off.n} 支${off.hold ? `；另外 ${off.hold} 支一次太多，等後台確認` : ""}`);
       const room = most - Object.keys(done).length;
       if (room > 0) console.log(`這次送了 ${await push({ key, site }, films, done, { save, most: room })} 支`);
     } catch (e) {
