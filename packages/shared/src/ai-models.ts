@@ -70,6 +70,7 @@ export const AI_JOBS = {
   photoScene: { label: "看照片", desc: "相簿照片上的字、活動日期、場景和行為，搜尋用", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   cover: { label: "挑影片封面", desc: "抽幾格畫面打分數，挑最好的一格", kind: "vision", model: "@cf/meta/llama-4-scout-17b-16e-instruct", claude: true },
   faces: { label: "找出畫面裡的人", desc: "挑封面之前先看人有沒有被切掉", kind: "detect", model: "@cf/facebook/detr-resnet-50", claude: false },
+  trim: { label: "找影片的開頭和結尾", desc: "看逐字稿，找出正式內容從哪裡開始、到哪裡結束；只做草稿，你看過按發布才會切", kind: "text", model: "@cf/google/gemma-4-26b-a4b-it", claude: false },
   meaning: { label: "照意思找", desc: "搜尋時找得到意思相近的內容", kind: "embedding", model: "@cf/baai/bge-m3", claude: false },
 } as const satisfies Record<string, { label: string; desc: string; kind: AiKind; model: string; claude: boolean }>;
 export type AiJob = keyof typeof AI_JOBS;

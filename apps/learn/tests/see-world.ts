@@ -115,6 +115,7 @@ export async function seeWorld(more: WorldOptions = {}) {
       put("transcripts", { src, state: "done", lane: "batch", parts: 15, have_json: "[[0,14]]", summary: inn("摘要", k), sum_at: AT, created_at: AT, updated_at: AT, done_at: AT });
       put("transcript_parts", { src, part: 0, lines_json: JSON.stringify([[1, 4, inn("字幕", k)], [40, 44, inn("後面", k)]]), find_id: 0 });
     }
+    put("trims", { lesson_id: `m-${k}-v`, src: `yt:${ytOf(k)}`, state: "draft", from_sec: 40, to_sec: 800, from_found: "found", to_found: "found", from_why: inn("切頭", k), to_why: inn("切尾", k), at: AT });
     for (const id of ["v", "s"]) {
       const play = `m-${k}-${id}`;
       put("lesson_cards", { play_id: play, state: "done", points_json: JSON.stringify([{ title: inn("重點", k), text: inn("重點", k), sec: 2 }]), quiz_json: JSON.stringify([{ q: inn("測驗", k), options: ["甲", "乙", "丙"], right: 0, why: inn("測驗", k), sec: 2 }]), by_id: "super", at: AT });

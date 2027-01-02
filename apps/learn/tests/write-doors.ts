@@ -25,7 +25,7 @@ export type Door = {
 /** 後台的網址只試門擋不擋得住：路徑裡的編號隨便給一個真的有的。 */
 const IDS: Record<string, string> = {
   "/admin/speakers": "p1", "/admin/words/lessons": "l-n1", "/studio/series": "s-new", "/speech/lesson": "l-two", "/imports/lost": "l-n1", "/depot/files": "f-l-n4", "/admin/parking-lists": "u1", "/studio/slugs": "course",
-  "/admin/depot/tags": "1", "/admin/settings": "music", "/admin/health/crons": "daily", "/admin/ask/bank": "qa1",
+  "/admin/depot/tags": "1", "/admin/settings": "music", "/admin/health/crons": "daily", "/admin/ask/bank": "qa1", "/admin/trims": "l-n1",
 };
 export const sample = (path: string): string => path.replace(/\/:\w+/g, (_, at: number) => `/${IDS[path.slice(0, at)] ?? "x1"}`).replace("*", "me/x1");
 const [EDITORS, STAFF, HQ] = ["editor chief hq boss", "helper editor chief hq boss", "hq boss"];

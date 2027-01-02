@@ -5,6 +5,7 @@ import { AI_DAILY_MAX, AI_JOBS, ASK_CHARS_START, ASK_NOTICE_MAX, type AiJob, typ
 import { COVER_AI, COVER_MARK_KEYS, type CoverAiRules } from "../cover-ai.ts";
 import { SPEND_OFF, type SpendRules } from "../spend.ts";
 import { DOWNLOAD_FIRST, type DownloadWho, isDownloadWho } from "../gate-download.ts";
+import { TRIM_RULES, type TrimRules } from "../trims.ts";
 import { setting, shape } from "./def.ts";
 
 /** 縮圖的格式與每月上限。寬度固定在伺服器程式裡（domains/media/thumbs.ts），不開放設定。 */
@@ -165,6 +166,8 @@ export const studioSettings = {
     return { ...r, weights, extra: r.extra.slice(0, 300) };
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
+  /** 切頭尾（後台「切頭尾設定」）：切點往外多留幾秒、先看開頭和結尾幾分鐘。 */
+  trims: setting<TrimRules>(TRIM_RULES, shape(TRIM_RULES, { pad: [0, 15], least: [5, 300], head: [10, 40], tail: [5, 30], share: [10, 100] })),
   downloads: setting<DownloadRules>(DOWNLOADS, (v) => {
     const r = downloadRules(v);
     return { ...r, who: r.who && isDownloadWho(r.who) ? r.who : DOWNLOADS.who };

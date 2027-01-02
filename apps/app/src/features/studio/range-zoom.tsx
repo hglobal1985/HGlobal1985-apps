@@ -3,7 +3,7 @@
  * 上面是影片停在那一刻的真畫面；下面的尺左右拖，中間那條線就是現在的位置；三段放大。看準了可以先聽五秒確認。
  * YouTube 不給一格一格的小圖，所以看上面的大畫面；我們主機的影片，尺上也有一格一格的畫面。
  */
-import { useMemo, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useMemo, useRef, useState } from "react";
 import { PanResponder, View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { BottomSheet, Button, Img, SegmentTabs, Text, useSheetDismiss } from "@kit/ui";
@@ -13,22 +13,39 @@ import { Peek, type PeekHandle } from "./peek";
 import { fineClock, tenth, ticksOf, ZOOMS } from "./zoom-line.ts";
 
 type Side = "from" | "to";
-type Props = { media: MediaInfo; from: number; to: number; long: number; onPick: (from: number, to: number) => void; onClose: () => void };
+type Span = Record<Side, number>;
+type Props = { media: MediaInfo; from: number; to: number; long: number; /** 打開先對哪一邊；沒給就是開始。 */ first?: Side; onPick: (from: number, to: number) => void; onClose: () => void };
 const TRY = 5;
-export function RangeZoom(p: Props) {
+export function RangeZoom({ media, from, to, long, first = "from", onPick, onClose }: Props) {
+  const [at, setAt] = useState<Span>({ from, to: to || long });
+  // 取消、用這個範圍固定在最下面：iPad 的 Safari 上面還有網址列和標籤頁，不固定就被擠出去，要往下滑才看得到。
   return (
-    <BottomSheet title={p.media.type === "audio" ? "放大來對時間" : "放大影格"} closeLabel={false} onClose={p.onClose}>
-      <Body {...p} />
+    <BottomSheet title={media.type === "audio" ? "放大來對時間" : "放大影格"} closeLabel={false} onClose={onClose} footer={<Foot onUse={() => onPick(at.from, at.to)} />}>
+      <Body media={media} long={long} first={first} at={at} setAt={setAt} />
     </BottomSheet>
   );
 }
-function Body({ media, from, to, long: known, onPick }: Props) {
+function Foot({ onUse }: { onUse: () => void }) {
   const { sp } = useTheme();
   const close = useSheetDismiss();
+  return (
+    <View style={{ flexDirection: "row", gap: sp(10) }}>
+      <View style={{ flex: 1 }}>
+        <Button fullWidth variant="cancel" label="取消" onPress={() => close()} />
+      </View>
+      <View style={{ flex: 1.6 }}>
+        <Button fullWidth label="用這個範圍" onPress={() => close(onUse)} />
+      </View>
+    </View>
+  );
+}
+function Body({ media, long: known, first, at, setAt }: { media: MediaInfo; long: number; first: Side; at: Span; setAt: Dispatch<SetStateAction<Span>> }) {
+  const { sp, big } = useTheme();
   const box = useRef<PeekHandle>(null);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [side, setSide] = useState<Side>("from");
-  const [at, setAt] = useState({ from, to: to || known });
+  const [side, setSide] = useState<Side>(first);
+  /** 影片從哪一秒打開：固定住，拖尺的時候換了它影片會整個重新載入。 */
+  const [born] = useState(at[first]);
   const [long, setLong] = useState(known);
   const [wide, setWide] = useState<number>(60);
   /** 正在試聽：播到第幾秒停。 */
@@ -67,10 +84,20 @@ function Body({ media, from, to, long: known, onPick }: Props) {
   return (
     <View style={{ gap: sp(12) }}>
       <SegmentTabs options={[{ key: "from", label: `開始 ${fineClock(at.from)}` }, { key: "to", label: at.to ? `結束 ${fineClock(at.to)}` : "結束" }]} value={side} onChange={(k) => turn(k as Side)} />
-      <Peek ref={box} still media={media} at={from} onTime={(n) => stop.current !== null && n >= stop.current && halt(sec)} onLong={(n) => (known ? undefined : (setLong(n), setAt((x) => (x.to ? x : { ...x, to: n }))))} />
-      <Text variant="title" center>
-        {fineClock(sec)}
-      </Text>
+      <Peek ref={box} still media={media} at={born} onTime={(n) => stop.current !== null && n >= stop.current && halt(sec)} onLong={(n) => (known ? undefined : (setLong(n), setAt((x) => (x.to ? x : { ...x, to: n }))))} />
+      {/* 試聽放在時間旁邊，不另外佔一行：iPad 的 Safari 上放最下面會被擋住。 */}
+      <View style={{ flexDirection: big ? "column" : "row", alignItems: big ? undefined : "center", gap: sp(10) }}>
+        <View style={big ? undefined : { flex: 1 }}>
+          <Text variant="title" center>
+            {fineClock(sec)}
+          </Text>
+        </View>
+        {media.type === "youtube" ? (
+          <View style={big ? undefined : { flex: 1 }}>
+            <Button fullWidth size="small" variant="secondary" icon={on ? "ph-stop-fill" : "ph-play-fill"} label={on ? "停下來" : side === "from" ? `從這裡聽 ${TRY} 秒` : `聽最後 ${TRY} 秒`} onPress={listen} />
+          </View>
+        ) : null}
+      </View>
       <Ruler media={media} mid={sec} wide={wide} long={long} from={at.from} to={at.to || long} label={`${word}的地方`} onDrag={(n) => go(n, true)} onDrop={(n) => go(n)} />
       <SegmentTabs options={ZOOMS.map((z) => ({ key: String(z.sec), label: z.label }))} value={String(wide)} onChange={(k) => setWide(Number(k))} />
       <View style={{ flexDirection: "row", gap: sp(8) }}>
@@ -79,15 +106,6 @@ function Body({ media, from, to, long: known, onPick }: Props) {
             <Button fullWidth size="small" variant="secondary" label={`${n > 0 ? "+" : "−"}${Math.abs(n)} 秒`} onPress={() => go(sec + n)} />
           </View>
         ))}
-      </View>
-      {media.type === "youtube" ? <Button fullWidth size="small" variant="secondary" icon={on ? "ph-stop-fill" : "ph-play-fill"} label={on ? "停下來" : side === "from" ? `從這裡聽 ${TRY} 秒` : `聽最後 ${TRY} 秒`} onPress={listen} /> : null}
-      <View style={{ flexDirection: "row", gap: sp(10) }}>
-        <View style={{ flex: 1 }}>
-          <Button fullWidth variant="cancel" label="取消" onPress={() => close()} />
-        </View>
-        <View style={{ flex: 1.6 }}>
-          <Button fullWidth label="用這個範圍" onPress={() => close(() => onPick(at.from, at.to))} />
-        </View>
       </View>
     </View>
   );

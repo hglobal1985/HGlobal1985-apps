@@ -15,7 +15,7 @@ export const replyText = (r: Reply | string | null | undefined): string => {
   return r?.response ? JSON.stringify(r.response) : (r?.choices?.[0]?.message?.content ?? "");
 };
 export type Question = Ask & { job: AiJob; item?: string; share?: number; /** 要固定的 JSON 格式時給。 */ schema?: object };
-/** GLM 預設會先「想」一大段才回答：關掉，不然額度被想的部分用光，答案是空的。 */
+/** GLM、Gemma 4 預設會先「想」一大段才回答：關掉，不然額度被想的部分用光，答案是空的。 */
 const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } };
 /** 一張圖最多大約用掉幾個 token（寧可多估，做完會改成實際的）。 */
 const IMAGE_TOKENS = 4000;
@@ -53,7 +53,7 @@ export async function ask(b: Base, q: Question): Promise<string> {
   const model = await modelFor(b, q.job).catch(() => undefined);
   const res = await runAi<Reply>(b, {
     job: q.job, model, item: q.item, share: q.share,
-    input: { messages: [...(q.system ? [{ role: "system", content: q.system }] : []), { role: "user", content }], max_tokens: q.maxTokens, temperature: 0, ...(model?.includes("/glm-") ? NO_THINKING : {}), ...(q.schema ? { response_format: { type: "json_schema", json_schema: q.schema } } : {}) },
+    input: { messages: [...(q.system ? [{ role: "system", content: q.system }] : []), { role: "user", content }], max_tokens: q.maxTokens, temperature: 0, ...(/\/(glm|gemma-4)-/.test(model ?? "") ? NO_THINKING : {}), ...(q.schema ? { response_format: { type: "json_schema", json_schema: q.schema } } : {}) },
     work: { input: tokensOf((q.system ?? "") + q.prompt) + 100 + (q.images?.length ?? 0) * IMAGE_TOKENS, output: q.maxTokens },
   });
   const text = replyText(res).trim();
