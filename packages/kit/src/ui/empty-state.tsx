@@ -7,7 +7,7 @@ import { Text } from "./text.tsx";
 import { Trim } from "./trim.tsx";
 
 export function EmptyState({ icon = "hg-seedling", title, body, action, compact }: { icon?: IconName; title: string; body?: string; action?: ReactNode; compact?: boolean }) {
-  const { c, look, sp, sz } = useTheme();
+  const { c, look, fs, sp, sz } = useTheme();
   const size = sz(compact ? 52 : 76);
   return (
     <View style={{ alignItems: "center", gap: sp(10), paddingVertical: sp(compact ? 18 : 40), paddingHorizontal: sp(20) }}>
@@ -23,7 +23,7 @@ export function EmptyState({ icon = "hg-seedling", title, body, action, compact 
         {title}
       </Text>
       {body ? (
-        <Text tone="muted" center style={[{ maxWidth: 420 }, { textWrap: "balance" } as object]}>
+        <Text tone="muted" center style={[{ maxWidth: fs(420) }, { textWrap: "balance" } as object]}>
           {body}
         </Text>
       ) : null}

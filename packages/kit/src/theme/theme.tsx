@@ -6,7 +6,7 @@
 import { createContext, useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 import { usePrefs } from "../store/prefs.ts";
-import { deskText, systemFont, useTablet } from "./device";
+import { deskText, systemFont, useTablet, useColumn } from "./device";
 import { fitOf, isBig, scaled, type Fit } from "./fit.ts";
 import { adminDark, ADMIN_FOLLOW, adminLight, type ChatPaint, dark, light, radius, tints, type Colors, type Shadow, type Tint } from "./tokens.ts";
 
@@ -105,12 +105,13 @@ export function ThemeProvider({ look: own, mode, children }: { look?: Look; /** 
   const prefs = usePrefs();
   const phone = useColorScheme();
   const tablet = useTablet();
+  const room = useColumn();
   const want = mode ?? prefs.mode;
   const isDark = want === "auto" ? phone === "dark" : want === "dark";
   const value = useMemo(() => {
     const fit = fitOf({ tablet, desk: deskText(), simple: prefs.simple, size: prefs.size, follow: prefs.follow, system: prefs.follow ? systemFont() : 1 });
-    return make(isDark, look, prefs.simple, isBig(fit, tablet, deskText()), prefs.bold, fit);
-  }, [isDark, look, tablet, prefs.simple, prefs.size, prefs.follow, prefs.bold]);
+    return make(isDark, look, prefs.simple, isBig(fit, tablet, deskText(), room), prefs.bold, fit);
+  }, [isDark, look, tablet, room, prefs.simple, prefs.size, prefs.follow, prefs.bold]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useTheme = (): Theme => useContext(Ctx);

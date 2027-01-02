@@ -38,7 +38,7 @@ export type Feeds = {
   /** 換到那一類會先看到的那一頁（還沒抓到就先寫它的名字）。 */
   look(t: ReelTab): string;
   /** 那一類會先看到的那一支（清單抓好了才有）；seen＝他看過的。 */
-  peek(t: ReelTab | undefined): { reel: Reel; seen: boolean } | null;
+  peek(t: ReelTab | undefined): { reel: Reel; seen: boolean; sec: number } | null;
   /** 那一類的第一批清單和封面先抓好。 */
   ready(t: ReelTab): Promise<void>;
   /** 那一類的內容不對了（例如剛訂閱了新的）：下次重新抓。 */
@@ -178,7 +178,7 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
         kept.put(t, { feed, i: 0, sec: 0, seen: false });
         const one = feed.items[0];
         const src = one && !("insert" in one) ? url(one.poster) : "";
-        if (src) Object.assign(new Image(), { fetchPriority: "low", src });
+        if (src) void Object.assign(new Image(), { fetchPriority: "low", src }).decode?.().catch(() => undefined); // 先解好圖：手指一拉就要畫，那一下才不會頓
       },
       () => undefined,
     ).finally(() => going.delete(t));
@@ -235,7 +235,7 @@ export function feeds(boot: StageBoot, on: { at(): number; /** 正在看的看�
     peek(t) {
       const k = t && kept.get(t);
       const e = k && k.feed.items[k.i];
-      return e && !("insert" in e) ? { reel: e, seen: k.seen } : null;
+      return e && !("insert" in e) ? { reel: e, seen: k.seen, sec: k.sec } : null;
     },
     ready,
     drop: (t) => kept.drop(t),

@@ -149,7 +149,7 @@ export function Inside({ at, tile, shape, ink, leaving, onBack }: Props) {
               <List
                 items={items}
                 keyOf={(x) => `${x.kind}:${x.id}`}
-                columns={inner >= 760 ? 2 : 1}
+                columns={inner >= Math.max(760, fs(475)) ? 2 : 1}
                 gap={4}
                 rowHeight={84}
                 more={rest.more}

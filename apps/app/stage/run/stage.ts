@@ -315,16 +315,26 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     else pause();
   };
   /** 換分類。 */
+  // 量測用
+  const lane = (t: ReelTab) => {
+    const k = fd.peek(t);
+    let h = k ? (k.seen ? "看過" : "新") : "無";
+    pl.each((p) => p.reel?.id === k?.reel.id && k && (h += p.kind + (p.ready() ? "好" : "載") + Math.round(p.sec() - k.sec)));
+    return h;
+  };
   const turn = (t: ReelTab) => {
+    (window as unknown as { __lane?: string }).__lane += ">" + lane(t); // 量測用
     host?.action({ type: "tab", tab: t });
     pl.now()?.pause();
     // 左右滑過來的，上面那一排已經先亮新的那一類了（lit）。
     way = fd.beside(-1) === fd.now() || fd.beside(1) === t ? 1 : fd.beside(1) === fd.now() || fd.beside(-1) === t ? -1 : 1;
+    const again = turned;
     turned = true;
     pl.leave(way, reelAt(dk.at()));
     void fd.tab(t);
+    if (again) sd.warm(way, prepare); // 一類一類逛：再下一類的清單現在就抓
   };
-  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
+  const sd = sides(root, { ...fd, can: () => !tk.on(), aim: (t) => (t && ((window as unknown as { __lane?: string }).__lane = lane(t)) /* 量測用 */, pl.aim(fd.peek(t)), t || setTimeout(prepare, 400)), leave: (t, ms) => (pl.now()?.pause(), fd.lit(t, ms)), go: turn });
   const fingers = gesture(root, {
     side: sd,
     down: () => dk.moving() || sd.moving(),

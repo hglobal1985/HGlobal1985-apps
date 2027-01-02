@@ -164,8 +164,8 @@ function Pic({ card: x, w, ratio, tall, children }: { card: ChannelCard; w: numb
   );
 }
 const Long = ({ sec, at }: { sec: number; at: object }) => (
-  <View style={[{ position: "absolute", borderRadius: 6, backgroundColor: "rgba(0,0,0,.72)", paddingHorizontal: 6, height: 22, justifyContent: "center" }, at]}>
-    <Text fixed bold style={{ color: "white", fontSize: 12.5, lineHeight: 16 }}>
+  <View style={[{ position: "absolute", borderRadius: 6, backgroundColor: "rgba(0,0,0,.72)", paddingHorizontal: 6, paddingVertical: 3, justifyContent: "center" }, at]}>
+    <Text fixed="label" bold style={{ color: "white", fontSize: 12.5, lineHeight: 16 }}>
       {clock(sec)}
     </Text>
   </View>

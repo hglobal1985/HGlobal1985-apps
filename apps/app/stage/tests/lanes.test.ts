@@ -7,15 +7,15 @@ import type { Pool } from "../run/player/pool.ts";
 
 const reel = (id: string) => ({ id, target: id, source: { type: "yt", id }, start: 30, end: 60, quick: { start: 0, end: 30 } }) as unknown as Reel;
 function setup() {
-  const s = { at: 0, list: ["a0", "a1", "a2", "a3"].map(reel), fore: null as Next, back: null as Next, held: [] as string[], log: [] as string[], see: (_: number) => null as Reel | null, slot: (_: number) => 0, next: 0 };
-  const fake = { show: (r: Reel | null, i: number) => (s.log.push(`放 ${i} ${r?.id ?? "-"}`), null), ahead: () => s.log.push("準備"), roll: (d: number) => s.log.push(`動 ${d}`), sooner: () => s.next, traded: () => undefined, each: (f: (p: { reel: Reel }) => void) => s.held.forEach((id) => f({ reel: reel(id) })) } as unknown as Pool;
+  const s = { at: 0, list: ["a0", "a1", "a2", "a3"].map(reel), fore: null as Next, back: null as Next, held: [] as string[], log: [] as string[], see: (_: number) => null as Reel | null, slot: (_: number) => 0, next: 0, sec: 0 };
+  const fake = { show: (r: Reel | null, i: number) => (s.log.push(`放 ${i} ${r?.id ?? "-"}`), null), ahead: () => s.log.push("準備"), roll: (d: number) => s.log.push(`動 ${d}`), sooner: () => s.next, traded: () => undefined, now: () => null, each: (f: (p: unknown) => void) => s.held.forEach((id) => f({ reel: reel(id), ready: () => true, sec: () => s.sec, seek: (x: number) => (s.log.push(`${id} 跳到 ${x}`), (s.sec = x)), beat: () => s.log.push(`${id} 動一下`) })) } as unknown as Pool;
   const pl = lanes((slot, see) => (Object.assign(s, { slot, see }), fake), { at: () => s.at, slot: (i) => i, reel: (i) => s.list[i] ?? null, beside: (d) => (d > 0 ? s.fore : s.back) });
   const ids = (from: number) => [-1, 0, 1, 2].map((d) => s.see(from + d)?.id ?? "-").join();
   return { s, pl, ids };
 }
 test("平常上下滑：播放器看到的和清單一模一樣", () => {
   const { s, pl, ids } = setup();
-  s.fore = { reel: reel("b0"), seen: false };
+  s.fore = { reel: reel("b0"), seen: false, sec: 0 };
   pl.show(s.list[0]!, 0, true);
   assert.equal(ids(0), "-,a0,a1,a2");
   assert.equal(s.slot(2), 2);
@@ -27,8 +27,8 @@ test("換到隔壁那一類＝播放器往下一頁；兩邊的分類各借一�
   pl.leave(1, s.list[3]!);
   const left = s.list[3]!;
   s.list = ["b0", "b1", "b2"].map(reel);
-  s.fore = { reel: reel("c0"), seen: false };
-  s.back = { reel: left, seen: true };
+  s.fore = { reel: reel("c0"), seen: false, sec: 0 };
+  s.back = { reel: left, seen: true, sec: 0 };
   s.held = ["a3"];
   pl.hop(0, false);
   s.at = 0;
@@ -67,17 +67,17 @@ test("手指正往旁邊拉：先載那一類的第一支（從開頭），放�
   pl.show(s.list[0]!, 0, true);
   s.log.length = 0;
   const b = reel("b0");
-  pl.aim({ reel: b, seen: false });
-  pl.aim({ reel: b, seen: false });
+  pl.aim({ reel: b, seen: false, sec: 0 });
+  pl.aim({ reel: b, seen: false, sec: 0 });
   assert.deepEqual(s.log, ["準備", "動 2"]);
   assert.equal(b.start, 0);
   assert.equal(ids(0), "-,a0,a1,b0");
   pl.aim(null);
   assert.equal(ids(0), "-,a0,a1,a2");
-  pl.aim({ reel: reel("c0"), seen: true });
+  pl.aim({ reel: reel("c0"), seen: true, sec: 0 });
   assert.equal(ids(0), "-,a0,a1,a2");
   pl.bad("b0");
-  pl.aim({ reel: b, seen: false });
+  pl.aim({ reel: b, seen: false, sec: 0 });
   assert.equal(ids(0), "-,a0,a1,a2");
 });
 test("同一支還在播、整批換新：播放器的頁碼不變", () => {
@@ -88,4 +88,48 @@ test("同一支還在播、整批換新：播放器的頁碼不變", () => {
   s.at = 0;
   pl.show(s.list[2]!, 0, true);
   assert.deepEqual(s.log, ["放 2 a2", "放 2 a2"]);
+});
+test("隔壁是看過的：先準備好，跳到他看到的那一秒等著，只跳一次；手指已經在拉了才要載的不借", () => {
+  const { s, pl, ids } = setup();
+  pl.show(s.list[0]!, 0, true);
+  const c0 = { reel: reel("c0"), seen: true, sec: 12 };
+  pl.aim(c0);
+  assert.equal(ids(0), "-,a0,a1,a2", "現在才載會從頭播，不借");
+  pl.leave(1, s.list[0]!);
+  s.list = ["b0", "b1", "b2"].map(reel);
+  s.fore = c0;
+  pl.hop(0, false);
+  pl.show(s.list[0]!, 0, true);
+  assert.equal(ids(1), "-,b0,b1,c0");
+  s.log.length = 0;
+  pl.ahead(true);
+  assert.deepEqual(s.log, ["準備"], "還沒載好");
+  s.held = ["c0"];
+  pl.ahead(true);
+  pl.ahead(true);
+  assert.deepEqual(s.log, ["準備", "準備", "c0 跳到 12", "c0 動一下", "準備"]);
+});
+test("一類一類逛：先準備再下一類，這一類的下一支排第二；位置不變，上下滑以後照舊", () => {
+  const { s, pl, ids } = setup();
+  pl.show(s.list[0]!, 0, true);
+  pl.leave(1, s.list[0]!);
+  s.list = ["b0", "b1", "b2"].map(reel);
+  pl.hop(0, false);
+  pl.show(s.list[0]!, 0, true);
+  pl.leave(1, s.list[0]!);
+  s.list = ["c0", "c1", "c2"].map(reel);
+  s.held = ["b0"];
+  pl.hop(0, false);
+  pl.show(s.list[0]!, 0, true);
+  assert.equal(ids(2), "b0,c0,-,c1", "再下一類還沒抓到：先空著");
+  s.fore = { reel: reel("d0"), seen: false, sec: 0 };
+  assert.equal(ids(2), "b0,c0,d0,c1");
+  assert.deepEqual([3, 4].map(s.slot), [2, 1]);
+  s.log.length = 0;
+  pl.roll(1);
+  pl.roll(-1);
+  assert.deepEqual(s.log, ["動 2", "動 -1"]);
+  s.at = 1;
+  pl.show(s.list[1]!, 1, true);
+  assert.equal(ids(3), "c0,c1,c2,-");
 });

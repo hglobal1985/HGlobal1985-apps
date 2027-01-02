@@ -3,12 +3,13 @@ import { useState } from "react";
 import { View } from "react-native";
 import { CAMPUS_ART, COVER_SHADOW, coverText } from "../theme/cover-art.ts";
 import { AsMember, useTheme } from "../theme/theme.tsx";
-import { fitBlock } from "./fit-line.ts";
+import { fitBlock, keepsWords } from "./fit-line.ts";
 import { Text } from "./text.tsx";
 import { Trim } from "./trim.tsx";
 
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 const WORDS = { textShadow: COVER_SHADOW, textWrap: "balance" } as object;
+const WHOLE = { wordBreak: "keep-all" } as object;
 type Props = {
   title: string;
   w: number;
@@ -30,7 +31,8 @@ function Art({ title, w, h, top = 0, bottom = 0, side = 0 }: Props) {
   const pad = Math.max(6, box.w * 0.06);
   const room = box.h - top - bottom;
   const [max, min] = coverText(box.w);
-  const size = fitBlock(title, box.w - (pad + side) * 2, room - pad, max, min);
+  const wide = box.w - (pad + side) * 2;
+  const size = fitBlock(title, wide, room - pad, max, min);
   return (
     <View onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={[FILL, { overflow: "hidden", backgroundColor: c.navBar }]}>
       {look.trim?.cover ? (
@@ -43,7 +45,7 @@ function Art({ title, w, h, top = 0, bottom = 0, side = 0 }: Props) {
       {title ? (
         <View style={{ position: "absolute", top, bottom, left: pad + side, right: pad + side, alignItems: "center", justifyContent: "center" }}>
           {/* 名稱長到最小的字也放不下（例如整篇貼文當標題）：放得下幾行就幾行，不可以被外框切掉半個字。 */}
-          <Text fixed bold center lines={Math.max(1, Math.floor((room - 4) / (size * 1.25)))} style={{ ...WORDS, color: c.textOnAccent, fontSize: size, lineHeight: size * 1.25 }}>
+          <Text fixed bold center lines={Math.max(1, Math.floor((room - 4) / (size * 1.25)))} style={{ ...WORDS, ...(keepsWords(title, wide, size) ? WHOLE : null), color: c.textOnAccent, fontSize: size, lineHeight: size * 1.25 }}>
             {title}
           </Text>
         </View>

@@ -11,6 +11,8 @@ const rows: string[] = [];
 let n = 0;
 /** 舞台自己量的：放手那一刻做的事各花幾毫秒（要用的時候在 stage.ts 暫時填 window.__cost）。 */
 const cost = () => { const w = window as unknown as { __cost?: string }; const c = w.__cost; delete w.__cost; return c ? ` 做${c}` : ""; };
+/** 換過去的那一類：手指剛拉、放開到定位時，播放器準備好了沒（要用的時候在 stage.ts 暫時填 window.__lane）。 */
+const lane = () => { const w = window as unknown as { __lane?: string }; const c = w.__lane; delete w.__lane; return c ? ` 備${c}` : ""; };
 let run: { late: number; go: number; t0: number; end: number; first: number; side: boolean; f: number[]; still: number; moved: number; was: string } | null = null;
 const spot = () => ["dk", "ar"].map((c) => { const e = document.querySelector<HTMLElement>(`#stage .${c}`); return e ? getComputedStyle(e).transform : ""; }).join();
 const where = () => { const s = stage()?.state(); return s ? `${s.tab}${s.index}` : "?"; };
@@ -21,7 +23,7 @@ const done = () => {
     const d = r.f.flatMap((t, i) => (i && t > from && t <= to ? [t - r.f[i - 1]!] : []));
     return `${Math.round(Math.max(0, ...d))}/${d.filter((x) => x > 25).length}`;
   };
-  rows.push(`${++n}${r.side ? "橫" : "直"} 跟${Math.round(r.first - r.t0)} 拖${gaps(r.t0, r.end)} 放${gaps(r.end, r.end + 450)} 定${Math.round(r.still - r.end)} 晚${Math.round(r.late)} 起${Math.round(r.go - r.end)}${cost()} 播${r.moved ? Math.round(r.moved - r.end) : "沒"} ${r.was}>${where()}${stage()?.state().muted ? "靜" : ""}`);
+  rows.push(`${++n}${r.side ? "橫" : "直"} 跟${Math.round(r.first - r.t0)} 拖${gaps(r.t0, r.end)} 放${gaps(r.end, r.end + 450)} 定${Math.round(r.still - r.end)} 晚${Math.round(r.late)} 起${Math.round(r.go - r.end)}${cost()}${r.side ? lane() : ""} 播${r.moved ? Math.round(r.moved - r.end) : "沒"} ${r.was}>${where()}${stage()?.state().muted ? "靜" : ""}`);
   if (rows.length > 24) rows.shift();
   box.textContent = `量 ${rows.join("｜")}`;
   if (!box.isConnected) document.body.append(box);

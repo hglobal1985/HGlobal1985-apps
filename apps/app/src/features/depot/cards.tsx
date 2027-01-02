@@ -31,7 +31,8 @@ function tap({ f, picked, onPick, hold }: Props) {
 const DARK = "rgba(0,0,0,.62)";
 
 export const FileCard = memo(function FileCard(p: Props) {
-  const { c, tint, sp } = useTheme();
+  const { c, tint, sp, sz } = useTheme();
+  const strip = sz(30);
   const { f, w, picked } = p;
   const [icon, color] = fileIcon(f.kind);
   const high = Math.round(w * 0.75);
@@ -52,7 +53,7 @@ export const FileCard = memo(function FileCard(p: Props) {
           />
           <View style={{ position: "absolute", top: 7, right: 7, flexDirection: "row", alignItems: "center", gap: 4, minHeight: 25, paddingHorizontal: 8, borderRadius: 999, backgroundColor: DARK }}>
             <Icon name={icon} size={14} color="white" fixed />
-            <Text fixed bold style={{ fontSize: 12.5, lineHeight: 17, color: "white" }}>
+            <Text fixed="label" bold style={{ fontSize: 12.5, lineHeight: 17, color: "white" }}>
               {f.seconds ? clock(f.seconds) : fileKind(f.kind).label}
             </Text>
           </View>
@@ -62,26 +63,26 @@ export const FileCard = memo(function FileCard(p: Props) {
             </View>
           ) : null}
         </View>
-        <View style={{ paddingTop: (f.lesson ? 30 : 0) + sp(8), paddingLeft: sp(11), paddingRight: 44, paddingBottom: sp(10), minHeight: (f.lesson ? 30 : 0) + sp(66) }}>
+        <View style={{ paddingTop: (f.lesson ? strip : 0) + sp(8), paddingLeft: sp(11), paddingRight: 44, paddingBottom: sp(10), minHeight: (f.lesson ? strip : 0) + sp(66) }}>
           <Text bold variant="callout" lines={2}>
             {f.name}
           </Text>
-          <Text variant="tiny" tone="muted" lines={f.inText ? 2 : 1}>
+          <Text variant="tiny" tone="muted" lines={2}>
             {f.inText ? `裡面有「${f.inText}」` : factsOf(f)}
           </Text>
         </View>
       </Press>
       {f.lesson ? (
-        <Press squeeze="none" label={`去這一堂：${f.lesson.title}`} href={f.lesson.path} style={{ position: "absolute", top: high, left: 0, right: 0, height: 30, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: sp(10), backgroundColor: c.accent }}>
+        <Press squeeze="none" label={`去這一堂：${f.lesson.title}`} href={f.lesson.path} style={{ position: "absolute", top: high, left: 0, right: 0, height: strip, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: sp(10), backgroundColor: c.accent }}>
           <Icon name="school" size={14} color={c.textOnAccent} fixed />
-          <Text fixed bold lines={1} style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.textOnAccent }}>
+          <Text fixed="label" bold lines={1} style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.textOnAccent }}>
             {f.lesson.course}
           </Text>
           <Icon name="chevron-forward" size={14} color={c.textOnAccent} fixed />
         </Press>
       ) : null}
       {picked === undefined ? (
-        <View style={{ position: "absolute", right: 0, top: high + (f.lesson ? 30 : 0) }}>
+        <View style={{ position: "absolute", right: 0, top: high + (f.lesson ? strip : 0) }}>
           <IconButton icon="ellipsis-vertical" label={`${f.name}：更多`} onPress={() => p.onMore(f)} size={20} />
         </View>
       ) : null}

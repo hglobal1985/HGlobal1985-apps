@@ -7,11 +7,15 @@ export function fitLine(text: string, room: number | null, size: number, min: nu
   if (!room) return size;
   return Math.max(min, Math.min(size, Math.floor((room / lineWidth(text)) * 2) / 2));
 }
+/** 可以換行的地方：空白，和左括號前面。 */
+const wordsOf = (text: string): string[] => text.split(/\s+|(?=[（《「【])/).filter(Boolean);
+/** 每一段都整段放得進一行：這時候只在空白、左括號前面換行（「成功之夜／2026」，不要變成「成功之／夜 2026」）。 */
+export const keepsWords = (text: string, w: number, size: number): boolean => wordsOf(text).every((x) => lineWidth(x) * size <= w * 0.97);
 /** 這個字級、這個寬度會排成幾行：空白可以斷，每一段再照寬度斷；標點不能放在行頭，所以多留半個字。 */
 const rowsAt = (text: string, w: number, size: number): number => {
   const per = Math.max(1, w / size - (/[（）()《》「」：:，。！？!?、]/.test(text) ? 0.9 : 0.2));
   let [rows, at] = [1, 0];
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of wordsOf(text)) {
     const wide = lineWidth(word);
     if (at && at + 0.3 + wide > per) [rows, at] = [rows + 1, 0];
     const more = Math.ceil(wide / Math.floor(per || 1)) - 1;

@@ -24,7 +24,7 @@ export function OwnerCard({ who, right }: { who: LockerWho; right?: ReactNode })
           {[who.name, who.center?.name.replace(/中心$/, "")].filter(Boolean).join("・")}
         </Text>
         <Press squeeze="none" label={`${data?.n ?? 0} 位訂閱者，看是誰`} disabled={!data?.n} onPress={() => setFans(true)} hitSlop={8}>
-          <Text fixed tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+          <Text variant="caption" tone="muted" lines={1}>
             {data ? `${count(data.n)} 位訂閱者` : " "}
           </Text>
         </Press>

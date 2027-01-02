@@ -58,7 +58,7 @@ export const Tile = memo(function Tile({ file: f, w, whole, picked, onPick, hold
             <View style={{ position: "absolute", bottom: small ? 3 : 5, right: picking ? cap(18, w * 0.3, 32) : small ? 3 : 5, flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 99, backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: small ? 3 : 6, paddingVertical: small ? 3 : 2 }}>
               <Icon name="play" size={small ? cap(9, w * 0.17, 16) : 12} color="white" fixed />
               {small || !f.seconds ? null : (
-                <Text fixed style={{ color: "white", fontSize: 12, lineHeight: 16, fontWeight: "700" }}>
+                <Text fixed="label" style={{ color: "white", fontSize: 12, lineHeight: 16, fontWeight: "700" }}>
                   {clock(f.seconds)}
                 </Text>
               )}
