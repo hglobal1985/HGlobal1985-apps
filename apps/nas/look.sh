@@ -6,25 +6,36 @@ HOST="${1:-}"
 part() { echo; echo "＝＝ $1"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-part "網路介面"; ip -4 -o addr 2>/dev/null || ifconfig
-part "往外走哪一條"; ip route 2>/dev/null || route -n
-ip -s link show ppp0 2>/dev/null
-part "分流規則"; ip rule 2>/dev/null; ip route show table all 2>/dev/null | grep default
+part "網路介面"; ip addr 2>/dev/null | grep -E '^[0-9]|inet'
+part "收了多少、送了多少、丟掉多少"; cat /proc/net/dev
+part "往外走哪一條"; ip route; echo "—"; ip route show table all 2>/dev/null | grep default; echo "—"; ip rule
 part "查網址的主機"; cat /etc/resolv.conf
-for h in acme-v02.api.letsencrypt.org "$HOST"; do
-  [ -n "$h" ] || continue
-  if ping -c 1 -W 4 "$h" 2>&1 | grep -q '^PING'; then echo "查得到 $h"; else echo "查不到 $h"; fi
-done
 part "每一條線出不出得去"
-for i in $(ip -4 -o addr 2>/dev/null | awk '$2 ~ /^(ppp|eth|bond|ovs)/ {print $2}' | sort -u); do
-  have curl && echo "$i：$(curl -sS -o /dev/null -m 6 --interface "$i" -w '%{http_code}' https://1.1.1.1/ 2>&1 | tail -1)"
+for i in $(ip addr 2>/dev/null | awk '/inet / {print $NF}' | grep -E '^(ppp|eth)' | sort -u); do
+  have curl && echo "$i：$(curl -sS -o /dev/null -m 6 --interface "$i" -w '%{http_code}' https://1.1.1.1/ 2>&1 | tr '\n' ' ')"
 done
-part "回程檢查（0＝不擋、1＝嚴格、2＝寬鬆）"
-for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo "$(basename "$(dirname "$f")") $(cat "$f")"; done
-part "防火牆（前面兩欄是擋過、放過幾個）"
-iptables -L -n -v --line-numbers 2>&1 | head -160
-part "443 轉到哪裡"; iptables -t nat -L -n -v 2>/dev/null | grep -E 'Chain|443|MASQ'
-part "現在連 443 的"; grep -h 'dport=443 ' /proc/net/nf_conntrack /proc/net/ip_conntrack 2>/dev/null | head -20
-part "大門的紀錄"
-if docker compose version >/dev/null 2>&1; then docker compose logs --tail 25 door; else docker-compose logs --tail 25 door; fi
+for h in $(ip route 2>/dev/null | awk '/^default/ {print $3; exit}') 1.1.1.1 "$HOST"; do [ -z "$h" ] || echo "敲 $h：$(ping -c 2 -W 3 "$h" 2>&1 | tail -2 | tr '\n' ' ')"; done
+
+# NAS 裡可能不只一套防火牆工具，各看各的；只看一套會以為是空的（2027-01-02 遇過）。
+part "有哪些防火牆工具"
+TOOLS="$(find /sbin /bin /usr /opt /volume*/.@plugins -type f -o -type l 2>/dev/null | grep -E 'bin/(ip6?tables(-legacy|-nft)?|xtables-(legacy|nft)-multi|nft|ebtables|ipset)$' | sort -u)"
+echo "$TOOLS"
+echo "核心裡有的表：$(cat /proc/net/ip_tables_names 2>/dev/null | tr '\n' ' ')／新式位址：$(cat /proc/net/ip6_tables_names 2>/dev/null | tr '\n' ' ')"
+lsmod 2>/dev/null | grep -iE 'nf_tables|ip_tables|ip6_tables|xt_|defend|firewall' | awk '{print $1}' | tr '\n' ' '; echo
+part "防火牆規則（中括號裡是碰過幾個）"
+for t in $(echo "$TOOLS" | grep -E '/ip6?tables(-legacy|-nft)?$'); do
+  for k in filter nat mangle raw; do
+    r="$("$t" -t "$k" -S -v 2>&1 | grep -vE -- '^-P .* -c 0 0$')"
+    [ -z "$r" ] || { echo "—— $t　$k"; echo "$r" | head -90; }
+  done
+done
+for t in $(echo "$TOOLS" | grep '/nft$'); do echo "—— $t"; "$t" list ruleset 2>&1 | head -200; done
+
+part "哪些門開著"; netstat -ltn 2>/dev/null | awk 'NR > 2 {print $4}' | sort -u | tr '\n' ' '; echo
+part "正在連的（只列走固定 IP 的）"
+P="$(ip addr show ppp0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1)"
+[ -z "$P" ] || cat /proc/net/nf_conntrack 2>/dev/null | grep -F "$P" | head -25
+part "Docker 怎麼設"; docker version --format '{{.Server.Version}}' 2>&1; docker info 2>/dev/null | grep -iE 'firewall|security|proxy'; ps 2>/dev/null | grep -iE 'dockerd|docker-proxy' | grep -v grep | head -5
+part "大門最近的紀錄"
+docker compose logs --no-color --tail 4 door 2>/dev/null | cut -c1-300
 echo; echo "【看完了】"
