@@ -2,7 +2,7 @@
  * NAS 上的微信視頻號影片登記進「課程檔案下載」（杜杜龍 2027-01-02）。
  * NAS 的小程式（apps/nas）自己掃資料夾，把影片的資料和縮小的封面送過來；影片本身留在 NAS（media/nas.ts）。
  * 新的資料夾一開始「只有管理員」；杜杜龍打開某個資料夾以後，那裡面新的影片跟著資料夾。都不通知人。
- * 已經在的：說明、互動數跟著換；名字、標籤也跟著換，但管理員改過的名字、自己加減過的標籤不動；資料夾、誰看得到都不動。
+ * 已經在的：說明、互動數、名字、標籤跟著換，但在行動大學改過的不動，反過來寫回 NAS（nas-edits.ts）；資料夾、誰看得到都不動。
  * NAS 上刪掉的自動下架在 nas-gone.ts；檔案放回來會再送一次，這裡把它打開。
  */
 import { DEPOT, type FileOrigin, type LevelChoice, FOLDER_DEPTH, FOLDER_NAME, clip } from "../../shared.ts";
@@ -16,10 +16,12 @@ import { levelIn } from "../locker/see.ts";
 import { realImage } from "../media/image.ts";
 import { AWAY } from "../locker/edit.ts";
 import { cleanName, saveFar } from "../locker/save.ts";
+import { originText } from "../locker/grab.ts";
 import { foldersOf } from "../locker/rows.ts";
+import { markNas } from "./nas-edits.ts";
 import { TAGS, TagBook, type TagRow, allTags } from "./tags.ts";
 
-const ROOT = "微信";
+export const ROOT = "微信";
 /** 一次最多幾支（NAS 分批送）；一支最多貼幾個標籤（和視頻號下載的規定一樣）。 */
 const [BATCH, MOST] = [20, 10];
 export const refOf = (id: string): string => `nas:${id}`;
@@ -45,7 +47,7 @@ export async function nasBody<T>(c: Ctx, max: number): Promise<T> {
 type Info = Record<string, unknown>;
 /** info＝資料檔的「中文欄位」，沒有資料檔就是 null。 */
 type Sent = { id?: unknown; name?: unknown; path?: unknown; bytes?: unknown; info?: Info | null; at?: unknown; seconds?: unknown; width?: unknown; height?: unknown };
-export type Film = { id: string; title: string; path: string[]; bytes: number; at: string | null; seconds: number; width: number; height: number; origin: FileOrigin; tags: string[] };
+export type Film = { id: string; title: string; path: string[]; bytes: number; at: string | null; seconds: number; width: number; height: number; origin: FileOrigin; tags: string[]; /** 資料檔是行動大學寫回去的（apps/nas/edits.mjs）：照原樣，不再轉繁體、不再挑標籤。 */ mine: boolean };
 
 const text = (v: unknown, max: number): string => (typeof v === "string" || typeof v === "number" ? [...String(v).trim()].slice(0, max).join("") : "");
 const num = (v: unknown): number => Math.max(0, Math.round(Number(v) || 0));
@@ -62,20 +64,22 @@ export async function filmOf(x: Sent): Promise<Film | null> {
   const info = x.info && typeof x.info === "object" ? x.info : {};
   const m = STAMP.exec(file);
   const when = Date.parse(text(x.at, 40) || (m ? `${m[1]}T${m[2]}:${m[3]}:00+08:00` : ""));
-  const caption = text(info["說明文字"], 5000).split("\n").map(t).join("\n");
+  const mine = Boolean(info["行動大學改過"]);
+  const caption = mine ? text(info["說明文字"], 5000) : text(info["說明文字"], 5000).split("\n").map(t).join("\n");
   const at = Number.isNaN(when) ? null : new Date(when).toISOString();
   const pairs = (keys: readonly string[]): [string, string][] => keys.flatMap((k): [string, string][] => { const v = t(text(info[k], 80)); return v && v !== "0" ? [[k, v]] : []; });
   const said = Array.isArray(info["標籤"]) ? info["標籤"].map((v) => text(v, 40)) : [...caption.matchAll(/[#＃]([^\s#＃]+)/g)].map((v) => v[1]!);
   // 前後的符號拿掉；太長的多半是沒有空格、把整句話黏在後面的，不是標籤。
-  const tags = [...new Set(said.map((v) => t(v.normalize("NFKC")).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((v) => v && [...v].length <= 20))].slice(0, MOST);
+  const own = mine && Array.isArray(info["標籤"]) ? [...new Set(info["標籤"].map((v) => text(v, 60).replace(/^[#＃\s]+/, "")).filter(Boolean))].slice(0, 40) : null;
+  const tags = own ?? [...new Set(said.map((v) => t(v.normalize("NFKC")).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter((v) => v && [...v].length <= 20))].slice(0, MOST);
   const author = t(text(info["原作者"], 80));
   const [counts, extra] = [pairs(COUNTS), pairs(EXTRA)];
-  const title = t(text(info["標題"], 300)) || t(file.replace(STAMP, "")) || "視頻號影片";
+  const title = (mine ? text(info["標題"], 300) : t(text(info["標題"], 300))) || t(file.replace(STAMP, "")) || "視頻號影片";
   return {
     id, title,
     path: (Array.isArray(x.path) ? x.path : []).map((v) => text(v, 200).normalize("NFC")).filter(Boolean),
-    bytes: num(x.bytes), at, seconds: num(x.seconds), width: num(x.width), height: num(x.height), tags,
-    origin: { url: "", title, ...(caption ? { caption } : {}), ...(author ? { author } : {}), ...(at ? { at } : {}), ...(counts.length ? { counts } : {}), ...(extra.length ? { extra } : {}) },
+    bytes: num(x.bytes), at, seconds: num(x.seconds), width: num(x.width), height: num(x.height), tags, mine,
+    origin: { url: "", ...(caption ? { caption } : {}), ...(author ? { author } : {}), ...(at ? { at } : {}), ...(counts.length ? { counts } : {}), ...(extra.length ? { extra } : {}) },
   };
 }
 
@@ -113,7 +117,7 @@ const low = (s: string): string => s.normalize("NFKC").trim().toLowerCase();
  * #標籤 → 標籤編號：先對品牌（「紐崔萊 Nutrilite」的中文或英文一樣就算），再對分類，都沒有才新增分類。
  * 後台合併過的分類會走到現在的那一個；全站刪掉的不會又跑回來。
  */
-async function tagsFor(b: Base, names: readonly string[]): Promise<(name: string) => number | undefined> {
+export async function tagsFor(b: Base, names: readonly string[]): Promise<(name: string) => number | undefined> {
   const book = await allTags(b);
   const brand = new Map(book.list.filter((t) => t.kind === "brand").flatMap((t) => [t.name, t.name.replace(/[^\p{Script=Han}]+/gu, ""), t.name.replace(/\p{Script=Han}+/gu, "")].filter((n) => n.trim()).map((n): [string, number] => [low(n), t.no])));
   const cats = (list: readonly TagRow[]) => new Map(list.filter((r) => r.kind === "cat").map((r): [string, number] => [low(r.ref), r.no]));
@@ -133,24 +137,37 @@ async function tagsFor(b: Base, names: readonly string[]): Promise<(name: string
 type Had = { id: string; src_ref: string; name: string; body: string | null; tags_json: string | null; origin_json: string | null; thumb_key: string | null; deleted_at: string | null; deleted_by: string | null };
 const tagsIn = (h: Had): string[] => parse<string[]>(h.tags_json, []);
 const nameOf = (title: string): string => cleanName(`${clip(title, 100)}.mp4`);
+/** 檔案的名字就是這個標題（沒有人改過）。 */
+export const sameName = (name: string, title: string): boolean => name === nameOf(title) || name === cleanName(`${title}.mp4`);
+const snap = (x: Film, mine = x.mine): FileOrigin["nas"] => ({ title: x.title, caption: x.origin.caption ?? "", tags: x.tags, ...(mine ? { mine } : {}) });
+/** 現在的 now，照「上次 last → 這次 next」加減：只動 NAS 自己加的、拿掉的。 */
+const merged = <T>(now: readonly T[], last: readonly T[], next: readonly T[]): T[] => [...new Set([...now.filter((n) => next.includes(n) || !last.includes(n)), ...next.filter((n) => !last.includes(n))])];
 /**
- * 登記過的再送一次：和「NAS 上次送的」比，才分得出是 NAS 改的還是管理員改的。
- * 名字和上次送的一樣＝沒人改過，跟著換；標籤只加 NAS 新加的、拿掉 NAS 拿掉的。seen＝短影音看得到的東西變了。
+ * 登記過的再送一次：和「NAS 上次送的」比，才分得出是 NAS 改的還是在行動大學改的。沒人改過的跟著換，改過的不動。
+ * 行動大學寫回去以後又變回沒寫過的樣子＝繁星捕手重寫了資料檔：全部照行動大學的，再寫回去一次。
+ * seen＝短影音看得到的東西變了。
  */
 function renew(c: Ctx, x: Film, h: Had, tag: (name: string) => number | undefined): { stmts: Stmt[]; seen: boolean } {
-  const last = parse<FileOrigin | null>(h.origin_json, null)?.title;
-  const name = last && h.name === nameOf(last) ? nameOf(x.title) : h.name;
-  const body = [x.origin.caption, x.origin.author].filter(Boolean).join("\n").slice(0, 20_000);
+  const o = parse<FileOrigin | null>(h.origin_json, null);
+  const last = o?.nas ?? snap(x)!;
+  const over = !!last.mine && !x.mine;
+  const name = !over && sameName(h.name, last.title) ? nameOf(x.title) : h.name;
+  const caption = !over && (o?.caption ?? "") === last.caption ? (x.origin.caption ?? "") : (o?.caption ?? "");
+  const { caption: _sent, ...rest } = x.origin;
+  const origin: FileOrigin = { ...rest, ...(caption ? { caption } : {}), nas: snap(x, x.mine || over) };
+  const body = originText(origin);
+  const names = over ? tagsIn(h) : merged(tagsIn(h), last.tags, x.tags);
   const nos = (list: readonly string[]) => new Set(list.flatMap((n) => tag(n) ?? []));
-  const [now, was, root] = [nos(x.tags), nos(tagsIn(h)), tag(ROOT)];
-  const [add, drop] = [[...now].filter((n) => !was.has(n)), [...was].filter((n) => !now.has(n) && n !== root)];
+  const [now, was, root] = [nos(x.tags), nos(last.tags), tag(ROOT)];
+  const [add, drop] = over ? [[], []] : [[...now].filter((n) => !was.has(n)), [...was].filter((n) => !now.has(n) && n !== root)];
   const back = h.deleted_by === AWAY;
   return {
     seen: back || name !== h.name || body !== (h.body ?? "") || add.length + drop.length > 0,
     stmts: [
-      st(c.db, `UPDATE locker_files SET bytes = ?, bytes_in = ?, seconds = ?, width = ?, height = ?, origin_json = ?, name = ?, body = ?, tags_json = ?, updated_at = ?${back ? ", deleted_at = NULL, deleted_by = NULL" : ""} WHERE id = ?`, x.bytes, x.bytes, x.seconds, x.width, x.height, JSON.stringify(x.origin), name, body, x.tags.length ? JSON.stringify(x.tags) : null, c.now, h.id),
+      st(c.db, `UPDATE locker_files SET bytes = ?, bytes_in = ?, seconds = ?, width = ?, height = ?, origin_json = ?, name = ?, body = ?, tags_json = ?, updated_at = ?${back ? ", deleted_at = NULL, deleted_by = NULL" : ""} WHERE id = ?`, x.bytes, x.bytes, x.seconds, x.width, x.height, JSON.stringify(origin), name, body, names.length ? JSON.stringify(names) : null, c.now, h.id),
       ...(add.length ? [st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT ?, value FROM json_each(?)", h.id, JSON.stringify(add))] : []),
       ...(drop.length ? [st(c.db, "DELETE FROM depot_file_tags WHERE file_id = ? AND tag_no IN (SELECT value FROM json_each(?))", h.id, JSON.stringify(drop))] : []),
+      ...(over ? [markNas(c, [h.id])] : []),
     ],
   };
 }
@@ -160,6 +177,8 @@ export async function nasFilms(c: Ctx): Promise<{ added: number; same: number; b
   const b = await nasBody<{ items?: Sent[] }>(c, 2_000_000);
   const sent = Array.isArray(b.items) ? b.items.slice(0, BATCH) : [];
   const films = new Map((await Promise.all(sent.map(filmOf))).flatMap((x) => (x ? [[x.id, x] as const] : [])));
+  // 在行動大學刪掉的（永久刪掉的也是）又被下載一份：不可以當成新的。
+  for (const x of await rows<{ film_id: string }>(c.db, "SELECT film_id FROM nas_trash WHERE film_id IN (SELECT value FROM json_each(?))", JSON.stringify([...films.keys()]))) films.delete(x.film_id);
   const list = [...films.values()];
   if (!list.length) return { added: 0, same: 0, bad: sent.length, cover: [] };
   const had = new Map((await rows<Had>(
@@ -167,14 +186,14 @@ export async function nasFilms(c: Ctx): Promise<{ added: number; same: number; b
   )).map((r) => [r.src_ref, r]));
   const fresh = list.filter((x) => !had.has(refOf(x.id)));
   const old = list.flatMap((x) => { const h = had.get(refOf(x.id)); return h ? [{ x, h }] : []; });
-  const named = [...fresh.flatMap((x) => x.tags), ...old.filter(({ x, h }) => tagsIn(h).join() !== x.tags.join()).flatMap(({ x }) => x.tags)];
+  const named = [...fresh.flatMap((x) => x.tags), ...old.filter(({ x, h }) => parse<FileOrigin | null>(h.origin_json, null)?.nas?.tags.join() !== x.tags.join()).flatMap(({ x }) => x.tags)];
   const [folder, tag] = await Promise.all([foldersFor(c, fresh.map((x) => x.path)), tagsFor(c, fresh.length ? [ROOT, ...named] : named)]);
   let open = false;
   for (const x of fresh) {
     const to = folder(x.path);
     open ||= to.level.level !== "private";
     const r = await saveFar(c, {
-      owner: DEPOT, ref: refOf(x.id), folder: to.id, level: to.level, key: `nas/${x.id}.mp4`, name: nameOf(x.title), mime: "video/mp4", bytes: x.bytes, seconds: x.seconds, width: x.width, height: x.height, at: x.at, origin: x.origin, tags: x.tags,
+      owner: DEPOT, ref: refOf(x.id), folder: to.id, level: to.level, key: `nas/${x.id}.mp4`, name: nameOf(x.title), mime: "video/mp4", bytes: x.bytes, seconds: x.seconds, width: x.width, height: x.height, at: x.at, origin: { ...x.origin, nas: snap(x)! }, tags: x.tags,
     });
     const nos = [...new Set([ROOT, ...x.tags].flatMap((n) => tag(n) ?? []))];
     await write(c.db, [st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT ?, value FROM json_each(?)", r.id, JSON.stringify(nos))]);

@@ -23,6 +23,8 @@ export function rangeOf(h, size) {
   return from >= size || to < from ? "bad" : { from, to };
 }
 
+/** 放在影片資料夾最外層；裡面的不算影片。 */
+export const TRASH = "垃圾桶";
 /** 從最外層往下，每一層都看；隱藏的、還沒同步完的暫存檔不看。讀不到最外層就丟錯誤，不可以當成「全部不見了」。 */
 async function walk(dir, out = [], top = true) {
   let list;
@@ -33,7 +35,7 @@ async function walk(dir, out = [], top = true) {
     return out;
   }
   for (const x of list) {
-    if (/^[.#@]/.test(x.name)) continue;
+    if (/^[.#@]/.test(x.name) || (top && x.name.normalize("NFC") === TRASH)) continue;
     const at = join(dir, x.name);
     if (x.isDirectory()) await walk(at, out, false);
     else if (x.isFile()) out.push(at);
@@ -79,7 +81,7 @@ export async function scan(root, old = new Map()) {
     const id = /^[\w-]{1,64}$/.test(own) ? own : `p-${sha256(rel.join("/")).slice(0, 24)}`;
     if (out.has(id)) continue;
     out.set(id, {
-      id, file, cover, mark,
+      id, file, cover, json: json ?? null, mark,
       send: {
         id, name: basename(rel.at(-1)), path: rel.slice(0, -1), bytes: s.size, at: v.publishedAt ?? null, seconds: v.duration ?? 0, width: v.file?.width ?? 0, height: v.file?.height ?? 0,
         info: d?.["中文欄位"] ? { ...d["中文欄位"], ...(v.account ? { 帳號: v.account } : {}) } : null,

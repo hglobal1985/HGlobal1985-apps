@@ -313,6 +313,7 @@ export const doors = (x: Stage["id"]): Record<string, Door | Door[]> => ({
   // NAS 上的小程式：只認簽名，會員送什麼都不收。
   "POST /depot/nas": { to: "/depot/nas", body: { items: [] }, can: "nobody" },
   "POST /depot/nas/gone": { to: "/depot/nas/gone", body: { ids: [] }, can: "nobody" },
+  "POST /depot/nas/todo": { to: "/depot/nas/todo", body: {}, can: "nobody" },
   "PUT /depot/nas/:id/cover": { to: "/depot/nas/a1/cover", can: "nobody" },
   "POST /did": { to: "/did", body: { what: "schedule" }, can: MEMBERS },
   // ── 舊網址 /api/v2 還留著的：別的系統、瀏覽器的背景程式、信裡的連結會打進來 ──

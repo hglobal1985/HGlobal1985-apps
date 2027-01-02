@@ -9,6 +9,7 @@ import { addFiles, addLink, moveTo, newTag, purge, setNote, setTags, undos } fro
 import { about, files, home, open, tagList } from "./page.ts";
 import { nasCover, nasFilms } from "./nas.ts";
 import { nasGone, undoGone } from "./nas-gone.ts";
+import { nasTodo } from "./nas-trash.ts";
 import { tables } from "./tables.ts";
 import { tellOwn } from "./tell.ts";
 
@@ -34,6 +35,7 @@ export const depot: Domain = {
     // ── NAS 的小程式送來的（apps/nas，用簽名認，不用登入） ──
     post("/depot/nas", "open", nasFilms),
     post("/depot/nas/gone", "open", nasGone),
+    post("/depot/nas/todo", "open", nasTodo),
     put("/depot/nas/:id/cover", "open", nasCover),
     // ── 後台 ──
     get("/admin/depot", "page:files", overview),

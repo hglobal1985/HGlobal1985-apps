@@ -41,13 +41,13 @@ const none = (bad: readonly string[]) => assert.equal(bad.length, 0, `\n${bad.sl
 
 /** 不用登入就能送的只有這些。要多一個，請先想清楚會不會被拿來洗資料、花錢，再加進來。 */
 const NO_LOGIN = [
-  "DELETE /comments/:id", "POST /ask/:kind/:id", "POST /centers/:id/files/:fid/open", "POST /channel/events", "POST /client-errors", "POST /comments", "POST /courses/:id/open", "POST /depot/files/:id/open", "POST /depot/nas", "POST /depot/nas/gone", "POST /id/*",
+  "DELETE /comments/:id", "POST /ask/:kind/:id", "POST /centers/:id/files/:fid/open", "POST /channel/events", "POST /client-errors", "POST /comments", "POST /courses/:id/open", "POST /depot/files/:id/open", "POST /depot/nas", "POST /depot/nas/gone", "POST /depot/nas/todo", "POST /id/*",
   "POST /invite/click", "POST /lessons/:id/broken", "POST /lessons/:id/played", "POST /lessons/:id/save", "POST /like", "POST /lists/:id/hit", "POST /materials/:id/open", "POST /push/renew", "POST /reels/events", "POST /reels/frame", "POST /session/end", "POST /session/redeem",
   "POST /session/upgrade", "POST /shared", "POST /speed", "POST /track", "POST /view", "PUT /comments/:id", "PUT /depot/nas/:id/cover",
   "v2 POST /client-errors", "v2 POST /internal/notices", "v2 POST /line/webhook", "v2 POST /mail/unsub", "v2 POST /push/renew",
 ];
 /** 沒有登入也不看從哪裡送來的：不是靠登入的 Cookie 認人，自己有證明（簽章、密語、舊網址），或只是加一格次數。 */
-const NO_COOKIE = ["POST /depot/nas", "POST /depot/nas/gone", "PUT /depot/nas/:id/cover", "POST /client-errors", "POST /speed", "POST /push/renew", "v2 POST /client-errors", "v2 POST /internal/notices", "v2 POST /line/webhook", "v2 POST /mail/unsub", "v2 POST /push/renew"];
+const NO_COOKIE = ["POST /depot/nas", "POST /depot/nas/gone", "POST /depot/nas/todo", "PUT /depot/nas/:id/cover", "POST /client-errors", "POST /speed", "POST /push/renew", "v2 POST /client-errors", "v2 POST /internal/notices", "v2 POST /line/webhook", "v2 POST /mail/unsub", "v2 POST /push/renew"];
 
 test("每一個寫入的網址都登記了誰可以；不用登入就能送的只有這幾個", () => {
   const keys = new Set(ways.map((w) => w.key));

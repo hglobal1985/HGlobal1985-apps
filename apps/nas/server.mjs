@@ -1,7 +1,9 @@
 /**
- * 放在杜杜龍 NAS 上的影片小站：只做兩件事，而且只讀不寫影片資料夾。
+ * 放在杜杜龍 NAS 上的影片小站：只做四件事。永遠不會刪檔案；會動到影片資料夾的只有第 3、4 件。
  * 1. 給有簽名、還沒過期的影片網址（/v/<編號>.mp4）；其他網址一律 404，列不出有哪些檔案。
  * 2. 每十分鐘看一次資料夾，新的、改過的影片把資料和縮小的封面送給行動大學登記。
+ * 3. 在行動大學刪掉的，把檔案搬進「垃圾桶」資料夾；拿回來的搬回原位（trash.mjs）。
+ * 4. 在行動大學改過名字、說明、標籤的，寫回檔名和資料檔（edits.mjs）。
  */
 import { execFile } from "node:child_process";
 import { createReadStream } from "node:fs";
@@ -9,7 +11,9 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
+import { edit } from "./edits.mjs";
 import { allowed, hmac, inside, rangeOf, scan, sha256 } from "./lib.mjs";
+import { trash } from "./trash.mjs";
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,9 +70,10 @@ async function small(file) {
   const { stdout } = await run("vipsthumbnail", [file, "--size", "640x640>", "-o", ".jpg[Q=78,strip]"], { encoding: "buffer", maxBuffer: 5_000_000, timeout: 30_000 });
   return stdout;
 }
-/** 把還沒送過、或改過的送出去，一次 20 支；done 記「編號 → 送過的樣子」，斷掉了下次從還沒送的接著做。 */
+/** 把還沒送過、或改過的送出去，一次 20 支；most＝最多登記幾支新的（登記過的改了都會送）；done 記「編號 → 送過的樣子」，斷掉了下次從還沒送的接著做。 */
 export async function push(o, films, done, { save = async () => undefined, shrink = small, wait = 1500, most = Infinity } = {}) {
-  const todo = [...films.values()].filter((x) => done[x.id] !== x.mark).slice(0, most);
+  let room = most;
+  const todo = [...films.values()].filter((x) => done[x.id] !== x.mark && (x.id in done || room-- > 0));
   let n = 0;
   for (let i = 0; i < todo.length; i += 20) {
     const part = todo.slice(i, i + 20);
@@ -115,12 +120,21 @@ async function main() {
   // 先設 0＝只掃描、報總數，不送；設幾就最多送幾支（杜杜龍確認後才放開）。
   const most = Number(process.env.SEND_MOST ?? 0);
   let films = new Map();
-  const done = JSON.parse(await readFile(book, "utf8").catch(() => "{}"));
+  const bin = `${dirname(book)}/trash.json`;
+  const load = async (p) => JSON.parse(await readFile(p, "utf8").catch(() => "{}"));
+  const [done, kept] = [await load(book), await load(bin)];
   const missed = new Map();
-  const save = async (d) => {
-    await mkdir(dirname(book), { recursive: true });
-    await writeFile(`${book}.new`, JSON.stringify(d));
-    await rename(`${book}.new`, book);
+  const put = async (p, d) => {
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(`${p}.new`, JSON.stringify(d));
+    await rename(`${p}.new`, p);
+  };
+  const save = (d) => put(book, d);
+  let edits = [];
+  const ask = async (back) => {
+    const got = await send({ key, site }, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back }));
+    edits = got.edits ?? [];
+    return got;
   };
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, handler({ key, root, films: () => films, site }));
   server.maxConnections = 300;
@@ -130,10 +144,17 @@ async function main() {
       films = await scan(root, films);
       const all = [...films.values()];
       console.log(`影片 ${all.length} 支、${(all.reduce((n, x) => n + x.send.bytes, 0) / 1e9).toFixed(1)} GB；有封面 ${all.filter((x) => x.cover).length}、有資料檔 ${all.filter((x) => x.send.info).length}、送過 ${all.filter((x) => done[x.id]).length}`);
-      const off = most > 0 ? await gone({ key, site }, films, done, missed, { save }) : { n: 0, hold: 0 };
-      if (off.n || off.hold) console.log(`不見的：下架了 ${off.n} 支${off.hold ? `；另外 ${off.hold} 支一次太多，等後台確認` : ""}`);
-      const room = most - Object.keys(done).length;
-      if (room > 0) console.log(`這次送了 ${await push({ key, site }, films, done, { save, most: room })} 支`);
+      if (most > 0) {
+        const t = await trash(root, films, done, kept, { ask, save: async (k, d) => (await put(bin, k), save(d)) });
+        if (t.put || t.back || t.lost.length) console.log(`垃圾桶：放進去 ${t.put} 支、拿回來 ${t.back} 支、已經清掉 ${t.lost.length} 支`);
+        // 拿回來但檔案已經清掉的：當成不見了，讓那邊下架。
+        for (const id of t.lost) (done[id] = "gone"), missed.set(id, 1);
+        const n = edits.length ? await edit(films, edits) : 0;
+        if (n) console.log(`照行動大學改好 ${n} 支`), (films = await scan(root, films));
+        const off = await gone({ key, site }, films, done, missed, { save });
+        if (off.n || off.hold) console.log(`不見的：下架了 ${off.n} 支${off.hold ? `；另外 ${off.hold} 支一次太多，等後台確認` : ""}`);
+        console.log(`這次送了 ${await push({ key, site }, films, done, { save, most: Math.max(0, most - Object.keys(done).length) })} 支`);
+      }
     } catch (e) {
       console.error("這一輪沒有做完：", e.message);
     }

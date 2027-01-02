@@ -1,13 +1,15 @@
 /** NAS 上的微信影片：登記、標籤、資料夾、封面、播放網址，兩邊的簽名要對得起來。 */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 // 真的用 NAS 那一支程式來送、來收，才知道兩邊合不合。
 import { scan } from "../../nas/lib.mjs";
-import { gone, handler, push } from "../../nas/server.mjs";
+import { gone, handler, push, send } from "../../nas/server.mjs";
+import { edit, fileName } from "../../nas/edits.mjs";
+import { trash } from "../../nas/trash.mjs";
 import { net } from "../src/kernel/net.ts";
 import { topicsFor } from "../src/domains/reels/films.ts";
 import { nasUrl } from "../src/domains/media/nas.ts";
@@ -32,7 +34,8 @@ async function world(url = "https://films.test") {
   const sync = async (films: Awaited<ReturnType<typeof scan>>, done: Record<string, string> = {}) => push({ key: KEY, site: SITE, fetcher }, films, done, { shrink: async () => JPG, wait: 0 });
   const files = async (who: string) => (await w.as(who).get("/depot/files?q=")).body.items.filter((f: any) => f.from === "own");
   const lose = async (films: Awaited<ReturnType<typeof scan>>, done: Record<string, string>, missed: Map<string, number>) => gone({ key: KEY, site: SITE, fetcher }, films, done, missed);
-  return { ...w, sync, files, lose };
+  const ask = (back: string[]) => send({ key: KEY, site: SITE, fetcher }, "POST", "/api/v3/depot/nas/todo", JSON.stringify({ back }));
+  return { ...w, sync, files, lose, ask };
 }
 
 test("整個資料夾登記進來：每一層資料夾、封面、標籤、日期都對；只有管理員看得到，也不通知人", async () => {
@@ -153,6 +156,140 @@ test("NAS 一次不見太多：先不下架，後台同意了才下架；簽名�
   assert.deepEqual(await w.lose(none, done, missed), { n: 16, hold: 0 });
   assert.equal((await w.files("super")).length, 0);
   assert.equal((await w.as("guest").raw("/api/v3/depot/nas/gone", { method: "POST", body: JSON.stringify({ ids: ["v1"] }) })).status, 401);
+});
+
+test("在行動大學刪掉：NAS 三個檔一起搬進「垃圾桶」，不會真的刪；拿回來就搬回原位；永久刪掉也不會又跑回來", async () => {
+  const [s, w] = [await shelf(), await world()];
+  for (const [n, id] of [["第一支", "111"], ["第二支", "222"]] as const) await s.film("甲/2023", `2021-03-08 07.22 ${n}`, id, []);
+  const [done, kept] = [{} as Record<string, string>, {} as Record<string, [string, string][]>];
+  const round = async () => {
+    const films = await scan(s.root);
+    const t = await trash(s.root, films, done, kept, { ask: w.ask });
+    await w.sync(films, done);
+    return t;
+  };
+  const ls = async (d: string) => (await readdir(join(s.root, d)).catch(() => [])).filter((x) => x.includes("第一支")).length;
+  const names = async () => (await w.files("super")).map((f: any) => f.name).sort();
+  await round();
+  const one = (await w.files("super")).find((f: any) => f.name === "第一支.mp4");
+  const bin = () => w.as("super").post("/locker/delete", { owner: "depot", files: [one.id] });
+  await bin();
+  assert.deepEqual(await round(), { put: 1, back: 0, lost: [] });
+  assert.deepEqual([await ls("甲/2023"), await ls("垃圾桶/甲/2023")], [0, 3]);
+  assert.deepEqual(await round(), { put: 0, back: 0, lost: [] }, "搬過的不再搬，垃圾桶裡的也不會又登記");
+  assert.deepEqual(await names(), ["第二支.mp4"]);
+  // 從回收桶拿回來
+  await w.as("super").post("/locker/restore", { owner: "depot", files: [one.id] });
+  assert.equal((await round()).back, 1);
+  await round();
+  assert.deepEqual([await ls("甲/2023"), await ls("垃圾桶/甲/2023"), await names()], [3, 0, ["第一支.mp4", "第二支.mp4"]]);
+  // 在 NAS 上自己搬出來
+  await bin();
+  await round();
+  for (const f of await readdir(join(s.root, "垃圾桶/甲/2023"))) await rename(join(s.root, "垃圾桶/甲/2023", f), join(s.root, "甲/2023", f));
+  await round();
+  assert.deepEqual([await ls("甲/2023"), await names()], [3, ["第一支.mp4", "第二支.mp4"]]);
+  // 還沒搬就永久刪掉
+  await bin();
+  assert.equal((await w.as("super").post("/depot/purge", { files: [one.id] })).body.n, 1);
+  assert.equal((await round()).put, 1);
+  await round();
+  assert.deepEqual([await ls("垃圾桶/甲/2023"), await names()], [3, ["第二支.mp4"]]);
+  // 刪掉以後又被重新下載一份：不會自己跑回來。
+  await s.film("甲/2023", "2021-03-08 07.22 第一支", "111", []);
+  await round();
+  assert.deepEqual([await ls("垃圾桶/甲/2023"), await names()], [3, ["第二支.mp4"]]);
+  for (const f of (await readdir(join(s.root, "甲/2023"))).filter((x) => x.includes("第一支"))) await rm(join(s.root, "甲/2023", f));
+  // 他清掉垃圾桶以後又出現同一支：一樣不會跑回來，再放進垃圾桶。
+  await rm(join(s.root, "垃圾桶"), { recursive: true });
+  assert.deepEqual(await round(), { put: 0, back: 0, lost: [] });
+  await s.film("甲/2023", "2021-03-08 07.22 第一支", "111", []);
+  assert.deepEqual(await round(), { put: 1, back: 0, lost: [] });
+  assert.deepEqual(await names(), ["第二支.mp4"]);
+  // 垃圾桶清掉以後才在行動大學按「拿回來」：檔案真的沒有了，說清楚，不留播不出來的。
+  const two = (await w.files("super"))[0];
+  await w.as("super").post("/locker/delete", { owner: "depot", files: [two.id] });
+  await round();
+  await rm(join(s.root, "垃圾桶"), { recursive: true });
+  await round();
+  await w.as("super").post("/locker/restore", { owner: "depot", files: [two.id] });
+  assert.deepEqual((await round()).lost, ["222"]);
+});
+
+test("在行動大學改名字、說明、標籤：NAS 的檔名和資料檔跟著改；繁星捕手重寫了資料檔也不會改回去；之後在 NAS 改又會回來", async () => {
+  const [s, w] = [await shelf(), await world()];
+  await s.film("甲", "2021-03-08 07.22 第一支", "111", ["#女神節", "#舊的"], { 說明文字: "原本的說明" });
+  await s.film("甲", "2021-03-08 07.22 第二支", "222", ["#女神節"]);
+  const [done, kept] = [{} as Record<string, string>, {} as Record<string, [string, string][]>];
+  /** 一輪；回這次改了幾支。 */
+  const round = async () => {
+    let films = await scan(s.root);
+    let list: any[] = [];
+    await trash(s.root, films, done, kept, { ask: async (back) => { const got = await w.ask(back); list = got.edits; return got; } });
+    const n = await edit(films, list);
+    films = await scan(s.root, films);
+    await w.sync(films, done);
+    return n;
+  };
+  const ls = async () => (await readdir(join(s.root, "甲"))).sort();
+  const json = async (name: string) => JSON.parse(await readFile(join(s.root, `甲/${name}.json`), "utf8"));
+  const find = async (name: string) => (await w.files("super")).find((f: any) => f.name === name);
+  const no = async (name: string) => (await w.as("super").get("/depot")).body.tags.find((t: any) => t.name === name)?.no;
+  await round();
+  assert.equal(await round(), 0, "沒有人改就什麼都不動");
+  const one = await find("第一支.mp4");
+  assert.equal(one.film, true);
+  const { tag } = (await w.as("super").post("/depot/tags/new", { kind: "cat", name: "健康飲食" })).body;
+  await w.as("super").put(`/locker/files/${one.id}`, { owner: "depot", name: "早餐/怎麼吃？.mp4" });
+  await w.as("super").put(`/locker/files/${one.id}`, { owner: "depot", caption: "我寫的說明" });
+  await w.as("super").post("/depot/tags", { files: [one.id], add: [tag.no], drop: [await no("舊的")] });
+  const before = await json("2021-03-08 07.22 第一支");
+  assert.equal(await round(), 1);
+  const name = "2021-03-08 07.22 早餐 怎麼吃？";
+  assert.deepEqual((await ls()).filter((x) => x.includes("早餐")), [`${name}-cover.jpg`, `${name}.json`, `${name}.mp4`]);
+  assert.equal((await ls()).length, 6, "沒有留下舊的、也沒有暫存檔");
+  const after = await json(name);
+  assert.deepEqual([after.中文欄位.標題, after.中文欄位.說明文字, after.中文欄位.標籤], ["早餐 怎麼吃？", "我寫的說明", ["#女神節", "#健康飲食"]]);
+  assert.deepEqual(after.video, before.video, "其他欄位原封不動");
+  assert.equal(await round(), 0, "改好就停，不會一直改");
+  assert.equal(w.all("SELECT 1 FROM nas_edits").length, 0);
+  const look = async () => { const f = (await w.as("super").get(`/locker/files/${one.id}`)).body; return [f.file.name, f.caption, f.tags]; };
+  const mine = ["早餐 怎麼吃？.mp4", "我寫的說明", ["女神節", "健康飲食"]];
+  assert.deepEqual(await look(), mine);
+
+  // 繁星捕手重寫資料檔：照行動大學的，再寫回去。
+  await writeFile(join(s.root, `甲/${name}.json`), JSON.stringify(before));
+  await round();
+  assert.deepEqual(await look(), mine);
+  assert.equal(await round(), 1);
+  assert.equal((await json(name)).中文欄位.標題, "早餐 怎麼吃？");
+  assert.equal(await round(), 0);
+
+  // 之後在 NAS 改：又跟著 NAS。
+  const now = await json(name);
+  now.中文欄位.標題 = "NAS 改的";
+  now.中文欄位.標籤 = ["#女神節"];
+  await writeFile(join(s.root, `甲/${name}.json`), JSON.stringify(now));
+  await round();
+  assert.deepEqual(await look(), ["NAS 改的.mp4", "我寫的說明", ["女神節"]]);
+  assert.ok(!(await find("NAS 改的.mp4")).tags.includes(tag.no));
+  assert.equal(await round(), 0);
+
+  // 復原也會寫回去；沒有改到的那一支一直沒事。
+  const r = await w.as("super").put(`/locker/files/${one.id}`, { owner: "depot", name: "手滑.mp4" });
+  await round();
+  await w.as("super").post(`/undo/${r.body.undo.id}`, {});
+  await round();
+  assert.equal((await json("2021-03-08 07.22 NAS 改的")).中文欄位.標題, "NAS 改的");
+  assert.deepEqual((await json("2021-03-08 07.22 第二支")).中文欄位.行動大學改過, undefined);
+});
+
+test("標題當檔名：日期留著、硬碟不收的符號換掉、太長的切短、不會變成隱藏檔", () => {
+  assert.equal(fileName("2021-03-08 07.22 舊的", "甲/乙: 丙?"), "2021-03-08 07.22 甲／乙： 丙？");
+  assert.equal(fileName("舊的", ".藏起來..."), "藏起來");
+  assert.equal(fileName("舊的", "???".replace(/\?/g, " ")), "舊的");
+  const long = fileName("2021-03-08 07.22 舊的", "健".repeat(200));
+  assert.ok(Buffer.byteLength(`${long}-cover.jpg`) <= 255 && long.length > 70);
 });
 
 test("播放：網站轉去 NAS，NAS 認得簽名、可以只拿一段；改過、過期、沒簽名的都打不開", async () => {

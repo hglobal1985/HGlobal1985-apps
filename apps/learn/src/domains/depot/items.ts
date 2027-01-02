@@ -161,7 +161,7 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { g: CourseGate; e
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
         ...(x.url && !lock ? { link: x.url } : {}), ...(lock ? { lock } : {}), ...(save && !save.open ? { save } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
-        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
+        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.own && x.key?.startsWith("nas/") ? { film: true as const } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),
   );
