@@ -34,7 +34,7 @@ export const NAV_CSS = `
 @keyframes pil{from{transform:scale(.6);opacity:.3}}
 .nv.in .on:after{content:"";position:absolute;top:3px;right:5px;width:calc(21px*var(--np,1));height:calc(21px*var(--np,1));box-sizing:border-box;border:2px solid var(--g);border-radius:99px;background:#fff var(--bk) center/calc(12px*var(--np,1)) no-repeat}
 .s .nv{top:0;right:auto;width:232px;box-sizing:border-box;background:var(--sf);border-right:1px solid var(--ln);box-shadow:none;padding:calc(env(safe-area-inset-top,0px) + 14px*var(--sp,1)) calc(12px*var(--sp,1)) 0}
-.s .nv p{display:flex;align-items:center;gap:calc(10px*var(--sp,1));margin:0;padding:0 calc(6px*var(--sp,1)) calc(18px*var(--sp,1));color:var(--ink);font:700 calc(17px*var(--tx,1))/calc(24px*var(--tx,1)) ${FONT}}
+.s .nv p{display:flex;align-items:center;gap:calc(10px*var(--sp,1));margin:0;padding:0 calc(6px*var(--sp,1)) calc(18px*var(--sp,1));color:var(--ink);font:700 min(calc(17px*var(--tx,1)),calc((231px - 46px*var(--sp,1) - 38px*var(--ui,1))/6))/1.4 ${FONT};white-space:nowrap}
 .nv img{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));border-radius:24%}
 .s .nv div{flex-direction:column;gap:calc(4px*var(--sp,1))}
 .s .nv a{flex:none;flex-direction:row;justify-content:flex-start;gap:calc(12px*var(--sp,1));height:calc(50px*var(--nb,1));padding:0 calc(12px*var(--sp,1));border-radius:14px;color:var(--ink);font-size:calc(16px*var(--nt,1))}

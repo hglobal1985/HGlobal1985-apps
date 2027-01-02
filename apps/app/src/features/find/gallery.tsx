@@ -9,7 +9,7 @@ import { Cover, lockText } from "@kit/content";
 import type { RequestError } from "@kit/data";
 import { useStay } from "@kit/layers";
 import { useRoom, useTheme } from "@kit/theme";
-import { Chips, EmptyState, ErrorView, Field, IconButton, type IconName, List, Pill, type PillTone, Press, Screen, type ScreenProps, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
+import { BY_WORD, byWord, Chips, EmptyState, ErrorView, Field, IconButton, type IconName, List, Pill, type PillTone, Press, Screen, type ScreenProps, SegmentTabs, SkeletonRows, Text } from "@kit/ui";
 import type { Pic } from "@shared/content.ts";
 import type { GateResult } from "@shared/gate.ts";
 import { wordsOf } from "@shared/text.ts";
@@ -155,8 +155,8 @@ function Tile({ x, w, ratio }: { x: GalleryItem; w: number; ratio: number }) {
         <Spot m={x.corner} at={{ right: 8, bottom: 8 }} />
       </View>
       <View style={{ flex: 1, padding: sp(w < 130 ? 7 : 10), gap: sp(4), justifyContent: "space-between" }}>
-        <Text bold variant={w < 130 ? "callout" : "body"} lines={2}>
-          {x.title}
+        <Text bold variant={w < 130 ? "callout" : "body"} lines={2} style={BY_WORD}>
+          {byWord(x.title)}
         </Text>
         <Under x={x} />
       </View>
@@ -173,8 +173,8 @@ function Row({ x, ratio }: { x: GalleryItem; ratio: number }) {
         <Face x={{ ...x, gate: undefined }} w={w} ratio={ratio} radius={9} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text bold variant="callout" lines={2}>
-          {x.title}
+        <Text bold variant="callout" lines={2} style={BY_WORD}>
+          {byWord(x.title)}
         </Text>
         {x.mark ? (
           <Text variant="tiny" bold tone="accent" lines={1}>

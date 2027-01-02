@@ -4,7 +4,7 @@ import { type HostInstance, View } from "react-native";
 import { takeVoice } from "@kit/feel";
 import { createStore } from "@kit/store";
 import { useTheme } from "@kit/theme";
-import { Avatar, Icon, IconButton, Img, personHref, Press, shareIcon, Text } from "@kit/ui";
+import { Avatar, BY_WORD, byWord, Icon, IconButton, Img, personHref, Press, shareIcon, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import type { ChannelCard } from "@shared/locker.ts";
 import { count } from "@shared/text.ts";
@@ -52,8 +52,8 @@ export const BigCard = memo(function BigCard({ card: x, w, acts }: { card: Chann
       <View style={{ flexDirection: "row", gap: sp(9), paddingTop: sp(8) }}>
         <Avatar name={x.who.name} src={x.who.avatar} size={38} href={personHref(x.who)} />
         <Press squeeze="none" label={x.name} href={filePath(x.id)} onPress={() => opened(x)} style={{ flex: 1, minWidth: 0 }}>
-          <Text bold lines={2}>
-            {x.name}
+          <Text bold lines={2} style={BY_WORD}>
+            {byWord(x.name)}
           </Text>
           <Text variant="caption" tone="muted" lines={1}>
             {[x.who.name, agoText(x.at)].filter(Boolean).join("・")}
@@ -84,8 +84,8 @@ export const TallCard = memo(function TallCard({ card: x, w }: { card: ChannelCa
       <Press squeeze="row" label={`${fileKind(x.kind).label}：${x.name}`} href={filePath(x.id)} onPress={() => opened(x)} style={{ borderRadius: 14, overflow: "hidden" }}>
         <Pic card={x} w={w} ratio={9 / 16} tall>
           <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 10, paddingTop: 44, experimental_backgroundImage: "linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.78))" } as object}>
-            <Text bold lines={2} style={{ color: "white" }}>
-              {x.name}
+            <Text bold lines={2} style={[{ color: "white" }, BY_WORD]}>
+              {byWord(x.name)}
             </Text>
             <Text variant="caption" lines={1} style={{ color: "white" }}>
               {x.who.name}
@@ -109,8 +109,8 @@ export const SmallCard = memo(function SmallCard({ card: x, w }: { card: Channel
           {x.seconds > 0 && !x.lock ? <Long sec={x.seconds} at={{ right: 8, bottom: 8 }} /> : null}
         </Pic>
         <View style={{ padding: sp(w < 130 ? 7 : 10), gap: sp(4) }}>
-          <Text bold variant={w < 130 ? "callout" : "body"} lines={2}>
-            {x.name}
+          <Text bold variant={w < 130 ? "callout" : "body"} lines={2} style={BY_WORD}>
+            {byWord(x.name)}
           </Text>
           <Text variant="caption" tone={x.lock ? "warning" : "muted"} lines={1}>
             {x.lock || x.who.name}
@@ -130,8 +130,8 @@ export const SmallLine = memo(function SmallLine({ card: x }: { card: ChannelCar
       <Press squeeze="row" label={`${fileKind(x.kind).label}：${x.name}`} href={filePath(x.id)} onPress={() => opened(x)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sp(70), padding: sp(6), borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
         <Img src={x.image} w={sz(56)} ratio={1} radius={9} style={{ width: sz(56) }} fallback={<View style={{ width: sz(56), height: sz(56), alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}><Icon name={x.lock ? "lock-closed" : icon} size={26} color={x.lock ? c.textMuted : tint(color)} fixed /></View>} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text bold variant="callout" lines={2}>
-            {x.name}
+          <Text bold variant="callout" lines={2} style={BY_WORD}>
+            {byWord(x.name)}
           </Text>
           <Text variant="tiny" tone={x.lock ? "warning" : "muted"} lines={1}>
             {x.lock || x.who.name}
@@ -164,8 +164,8 @@ function Pic({ card: x, w, ratio, tall, children }: { card: ChannelCard; w: numb
   );
 }
 const Long = ({ sec, at }: { sec: number; at: object }) => (
-  <View style={[{ position: "absolute", borderRadius: 6, backgroundColor: "rgba(0,0,0,.72)", paddingHorizontal: 6, height: 22, justifyContent: "center" }, at]}>
-    <Text fixed bold style={{ color: "white", fontSize: 12.5, lineHeight: 16 }}>
+  <View style={[{ position: "absolute", borderRadius: 6, backgroundColor: "rgba(0,0,0,.72)", paddingHorizontal: 6, paddingVertical: 3, justifyContent: "center" }, at]}>
+    <Text fixed="label" bold style={{ color: "white", fontSize: 12.5, lineHeight: 16 }}>
       {clock(sec)}
     </Text>
   </View>

@@ -10,6 +10,7 @@ import type { GateResult } from "../../../shared/src/gate.ts";
 import { useSession } from "../session/session.ts";
 import { TILE_LABEL, type Tile } from "../../../shared/src/walk/tile.ts";
 import { clock } from "../../../shared/src/time.ts";
+import { useTablet } from "../theme/device";
 import { useTheme } from "../theme/theme.tsx";
 import { shadow } from "../theme/tokens.ts";
 import { Avatar } from "../ui/avatar.tsx";
@@ -18,6 +19,7 @@ import { Icon, type IconName } from "../ui/icon";
 import { Press } from "../ui/press";
 import { RowEnd } from "../ui/row-end.tsx";
 import { ROW_NOTE, TAIL } from "../ui/sizes.ts";
+import { BY_WORD, byWord } from "../ui/words.ts";
 import { Text } from "../ui/text.tsx";
 import { Cover } from "./cover.tsx";
 import { courseLines, lessonLines, lessonTime, lockText, stepText } from "./say.ts";
@@ -25,17 +27,18 @@ import { useDayTag } from "./tag.ts";
 
 type Common = { href?: string; onPress?: () => void; /** 右邊的按鈕（加到清單、⋯）。 */ action?: ReactNode; progress?: number };
 
-/** 橫的一列左邊封面多寬。字放得很大時封面不跟著放大：位置留給字，才不會一行只剩一個字。 */
+/** 橫的一列左邊封面多寬。字放得很大時封面不跟著放大：位置留給字，才不會一行只剩一個字（平板本來就寬，不用縮到手機那麼小）。 */
 const useSide = (): number => {
   const { sz, big } = useTheme();
-  return big ? 108 : sz(118);
+  const tablet = useTablet();
+  return !big ? sz(118) : tablet ? 140 : 108;
 };
 function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: string; meta?: string; lines?: number; dim?: boolean }) {
   const { big } = useTheme();
   return (
     <>
-      <Text bold lines={big ? 6 : lines} tone={dim ? "muted" : "default"}>
-        {title}
+      <Text bold lines={big ? 6 : lines} tone={dim ? "muted" : "default"} style={BY_WORD}>
+        {byWord(title)}
       </Text>
       {sub ? (
         <Text variant="caption" tone="muted" lines={big ? 3 : 1}>

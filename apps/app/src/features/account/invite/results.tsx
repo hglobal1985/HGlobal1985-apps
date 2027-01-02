@@ -49,7 +49,7 @@ function Num({ n, label, sub }: { n: number | null; label: string; sub?: string 
   const { fs, sp } = useTheme();
   return (
     <View style={{ flex: 1, alignItems: "center", gap: sp(2) }}>
-      <Text bold tone="accent" style={{ fontSize: fs(28), lineHeight: fs(36) }}>
+      <Text bold tone="accent" style={{ fontSize: 28, lineHeight: 36 }}>
         {n ?? "–"}
       </Text>
       <Text variant="callout">{label}</Text>

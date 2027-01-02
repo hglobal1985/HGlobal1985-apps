@@ -4,10 +4,11 @@ import { View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
 import { Icon, type IconName } from "./icon";
 import { Text } from "./text.tsx";
+import { BY_WORD, byWord } from "./words.ts";
 import { Trim } from "./trim.tsx";
 
 export function EmptyState({ icon = "hg-seedling", title, body, action, compact }: { icon?: IconName; title: string; body?: string; action?: ReactNode; compact?: boolean }) {
-  const { c, look, sp, sz } = useTheme();
+  const { c, look, fs, sp, sz } = useTheme();
   const size = sz(compact ? 52 : 76);
   return (
     <View style={{ alignItems: "center", gap: sp(10), paddingVertical: sp(compact ? 18 : 40), paddingHorizontal: sp(20) }}>
@@ -19,12 +20,12 @@ export function EmptyState({ icon = "hg-seedling", title, body, action, compact 
           </Trim>
         ) : null}
       </View>
-      <Text variant="headline" center>
-        {title}
+      <Text variant="headline" center style={BY_WORD}>
+        {byWord(title)}
       </Text>
       {body ? (
-        <Text tone="muted" center style={[{ maxWidth: 420 }, { textWrap: "balance" } as object]}>
-          {body}
+        <Text tone="muted" center style={[{ maxWidth: fs(420) }, { textWrap: "balance" } as object, BY_WORD]}>
+          {typeof body === "string" ? byWord(body) : body}
         </Text>
       ) : null}
       {action ? <View style={{ marginTop: sp(6) }}>{action}</View> : null}

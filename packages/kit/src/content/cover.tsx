@@ -55,18 +55,18 @@ export type CoverProps = {
   children?: ReactNode;
 };
 export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logoNight, turns, when, time, stats, lock, progress = 0, doneMark, children }: CoverProps) {
-  const { c } = useTheme();
+  const { c, sz } = useTheme();
   const small = w < 190;
   const front = useFront("ribbons")?.done ?? RIBBONS.done;
   const mark = doneMark ?? front;
   const done = progress >= 0.98;
   const face = pic && (logo || pic.logo) ? pic : null;
   return (
-    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} night={logoNight} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} />}>
+    <Img {...fromPic(face ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={face ? <LogoFace pic={face} w={w} night={logoNight} /> : <TextCover title={title} w={w} h={w / ratio} top={when ? (small ? 18 : 26) : 0} bottom={small && time ? sz(18) + (progress && !done ? 4 : 0) : 0} />}>
       {turns?.length ? <Turns pics={turns.slice(0, 2)} w={w} /> : null}
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
-          <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>
+          <Text variant={small ? "tiny" : "caption"} bold fixed="label" style={{ color: c.textOnAccent }}>
             {when.label}
           </Text>
         </View>
@@ -74,7 +74,7 @@ export function Cover({ pic, title, w, ratio = 16 / 9, radius, eager, logo, logo
       {done && mark.on ? (
         <View style={{ position: "absolute", top: 0, left: 0, flexDirection: "row", alignItems: "center", gap: 3, borderBottomRightRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: c.success }}>
           <Icon name="checkmark" size={14} color={c.textOnAccent} />
-          <Text variant="tiny" fixed style={{ color: c.textOnAccent }}>
+          <Text variant="tiny" fixed="label" style={{ color: c.textOnAccent }}>
             {mark.text}
           </Text>
         </View>
@@ -113,7 +113,7 @@ export function Dark({ children, size }: { children: string; size?: number }) {
   const { c } = useTheme();
   return (
     <View style={{ borderRadius: 6, paddingHorizontal: size ? 3 : 6, paddingVertical: 1, backgroundColor: "rgba(0,0,0,0.66)" }}>
-      <Text variant="tiny" fixed lines={1} style={{ color: c.textOnAccent, ...(size ? { fontSize: size, lineHeight: size * 1.35 } : {}) }}>
+      <Text variant="tiny" fixed={size ? true : "label"} lines={1} style={{ color: c.textOnAccent, ...(size ? { fontSize: size, lineHeight: size * 1.35 } : {}) }}>
         {children}
       </Text>
     </View>

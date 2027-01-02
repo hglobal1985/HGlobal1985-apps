@@ -89,7 +89,7 @@ function Banner({ wait, onTeach }: { wait: number; onTeach: () => void }) {
             <AppMark size={52} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text variant="headline" lines={2}>{`安裝 ${SITE_NAME}`}</Text>
-              <Text variant="caption" tone="accent" lines={1}>
+              <Text variant="caption" tone="accent" lines={2}>
                 放在主畫面，像 App 一樣打開
               </Text>
             </View>

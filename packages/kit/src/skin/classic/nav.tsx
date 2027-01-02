@@ -64,17 +64,24 @@ const Tab = memo(function Tab({ tab, on, onPick, onTouch, height, bar, pin, text
   );
 }, same);
 
+const APP = "寰宇行動大學";
 function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: NavDeco }) {
-  const { c, sp } = useTheme();
+  const { c, sp, sz, fs } = useTheme();
   const { bar, text, pin } = useNavFit();
   const safe = useSafeAreaInsets();
   const ink = deco?.ink;
+  // 名稱一行放得下就好，不折成兩行；伺服器先畫的那一份（stage/view/css.ts）照同一個算法。
+  const name = fitLine(APP, sideWidth - 1 - sp(46) - sz(38), fs(17), 12);
+  const back = 18 * Math.min(pin, bar);
+  // 每一格的字一樣大：最長的那個（短影音）加上返回箭頭也要放得下。
+  const room = sideWidth - 1 - sp(12) * 5 - 24 * bar - back + sp(4);
+  const size = Math.min(...tabs.map((t) => fitLine(t.label, room, 16 * text, 14)));
   return (
     <View style={[{ width: sideWidth, backgroundColor: c.bar, borderRightWidth: 1, borderRightColor: c.border, paddingTop: safe.top + sp(14), paddingBottom: safe.bottom + sp(12), paddingHorizontal: sp(12), gap: sp(6) }, deco?.side?.(safe.top)]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), paddingHorizontal: sp(6), paddingBottom: sp(12) }}>
         <AppMark size={38} />
-        <Text variant="headline" lines={2} style={{ flex: 1, color: ink ?? c.text }}>
-          寰宇行動大學
+        <Text variant="headline" fixed lines={1} style={{ flex: 1, fontSize: name, lineHeight: name * 1.4, color: ink ?? c.text }}>
+          {APP}
         </Text>
       </View>
       <View role="tablist" aria-orientation="vertical" style={{ gap: sp(4) }}>
@@ -83,15 +90,25 @@ function Side({ tabs, now, onPick, onTouch, foot, deco }: NavProps & { deco?: Na
           return (
             <Press key={t.key} role="tab" aria-selected={on} squeeze="row" onPressIn={() => onTouch?.(t)} onPress={() => onPick(t)} style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: 50 * bar, paddingHorizontal: sp(12), borderRadius: 14, backgroundColor: on ? c.navPill : undefined }}>
               {on ? deco?.pin?.(pin, "side") : null}
-              <Icon name={t.icon} size={24 * bar} fixed color={on ? c.navPillText : (ink ?? c.accentText)} />
-              <Text bold fixed lines={1} style={{ flex: 1, fontSize: 16 * text, lineHeight: 24 * text, color: on ? c.navPillText : (ink ?? c.text) }}>
+              <View>
+                <Icon name={t.icon} size={24 * bar} fixed color={on ? c.navPillText : (ink ?? c.accentText)} />
+                {/* 數字和返回箭頭都有時，數字掛在圖示上，字才不會被切掉。 */}
+                {t.badge && t.away ? (
+                  <View style={{ position: "absolute", left: "55%", top: -7 * bar }}>
+                    <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small px={15 * pin} />
+                  </View>
+                ) : null}
+              </View>
+              <Text bold fixed lines={1} style={{ flex: 1, fontSize: size, lineHeight: size * 1.5, color: on ? c.navPillText : (ink ?? c.text) }}>
                 {t.label}
               </Text>
-              {/* 數字和返回箭頭靠在一起：平板上字比較大，兩個都有的時候「聊天」才不會被切成一個字。 */}
-              {t.badge || t.away ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: sp(6), marginLeft: -sp(6), marginRight: -sp(4) }}>
-                  {t.badge ? <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small px={18 * pin} /> : null}
-                  {t.away ? <Icon name="arrow-undo" size={18 * pin} fixed color={c.navPillText} /> : null}
+              {t.away ? (
+                <View style={{ marginLeft: -sp(12), marginRight: -sp(4) }}>
+                  <Icon name="arrow-undo" size={back} fixed color={c.navPillText} />
+                </View>
+              ) : t.badge ? (
+                <View style={{ marginLeft: -sp(6), marginRight: -sp(4) }}>
+                  <CountPill count={t.badge} tone={deco?.plain ? "plain" : "danger"} small px={18 * pin} />
                 </View>
               ) : null}
             </Press>

@@ -20,11 +20,12 @@ export function BigKey({ icon, label, off, main, onPress }: { icon: IconName; la
 }
 /** 底圖是淺色的時候，白色的字和箭頭也要看得到。 */
 export const Dark = ({ children, style }: { children: ReactNode; style?: object }) => <View style={[{ borderRadius: 99, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,.5)" }, style]}>{children}</View>;
-/** 沒有圖可以看的（聲音、壓縮檔…）：淡淡的大圖示墊在按鈕後面，名稱寫在下面那一條。 */
+/** 沒有圖可以看的（聲音、壓縮檔…）：淡淡的圖示放在按鈕上面，名稱寫在下面那一條。 */
 export function BlankPic({ icon }: { icon: IconName }) {
+  const { sz } = useTheme();
   return (
-    <View aria-hidden style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", opacity: 0.22 }}>
-      <Icon name={icon} size={150} color="white" fixed />
+    <View aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: "50%", paddingBottom: sz(34), alignItems: "center", justifyContent: "center", opacity: 0.45 }}>
+      <Icon name={icon} size={50} color="white" />
     </View>
   );
 }

@@ -35,12 +35,12 @@ function Caption({ x, small }: { x: ReelShot; small: boolean }) {
   return (
     <View style={{ position: "absolute", left: small ? 5 : 10, right: 5, bottom: small ? 4 : 7, pointerEvents: "none" }}>
       {x.tag ? (
-        <Text fixed bold lines={1} style={[{ fontSize: size, lineHeight: size * 1.35 }, look]}>
+        <Text fixed="label" bold lines={1} style={[{ fontSize: size, lineHeight: size * 1.35 }, look]}>
           {x.tag}
         </Text>
       ) : null}
       {x.on ? (
-        <Text fixed lines={1} style={[{ fontSize: size - 0.5, lineHeight: size * 1.3, opacity: 0.92 }, look]}>
+        <Text fixed="label" lines={1} style={[{ fontSize: size - 0.5, lineHeight: size * 1.3, opacity: 0.92 }, look]}>
           {dayText(x)}
         </Text>
       ) : null}

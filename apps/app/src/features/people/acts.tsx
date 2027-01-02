@@ -61,7 +61,8 @@ function Act({ icon, label, n, main, off, busy, onPress, href }: ActProps) {
       onPress={onPress}
       href={off ? undefined : href}
       style={{
-        flex: big ? undefined : 1,
+        // 字多的寬一點：「Line 儲存櫃 36」才不會被切掉。
+        ...(big ? null : { flexGrow: 1, flexShrink: 1, flexBasis: "auto" }),
         minHeight: sz(66),
         paddingHorizontal: sp(4),
         gap: 3,
