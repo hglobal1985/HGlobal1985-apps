@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chase, guess } from "@/features/play/player/pair.ts";
+import { playsOpus } from "@shared/opus.ts";
 
 test("YouTube 的秒數晚到：照最近走得最前面的那一次算，跳過去就重新算", () => {
   const g = guess();
@@ -16,4 +17,9 @@ test("YouTube 的秒數晚到：照最近走得最前面的那一次算，跳過
 });
 test("差一點點不動，差多一點慢慢追，差很多才跳", () => {
   assert.deepEqual([chase(0.1, false), chase(0.1, true), chase(-0.2, false), chase(0.03, true), chase(0.5, false)], [1, 0.95, 1.05, 1, "jump"]);
+});
+test("播不播得了 Opus：iPad 只認大寫開頭的、安卓認小寫的，兩種都算；都不認的才用原本的檔", () => {
+  assert.equal(playsOpus((t) => (t.includes('"Opus"') ? "probably" : "")), true);
+  assert.equal(playsOpus((t) => (t.includes('"opus"') ? "probably" : "")), true);
+  assert.equal(playsOpus(() => ""), false);
 });

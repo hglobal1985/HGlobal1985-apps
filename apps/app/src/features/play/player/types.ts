@@ -64,8 +64,8 @@ export type Engine = {
   stop(): void;
   /** 在手指按下去的那一刻叫：先拿到「可以出聲音」的許可，等一下才接得上。 */
   wake?(): void;
-  /** 先接好一個聲音檔：只讀檔頭、靜音播一下就停，等一下換過來馬上能播，手機也才准。 */
-  prime?(url: string): void;
+  /** 先接好一個聲音檔：只讀檔頭、靜音播一下就停，等一下換過來馬上能播，手機也才准。still＝只讀檔頭，不用播那一下。 */
+  prime?(url: string, still?: boolean): void;
   /** 已經接好（prime）的聲音檔，把這一秒附近先下載好：換過來的時候不用等網路。 */
   near?(sec: number): void;
   /** 已經接好（prime）的聲音檔，跟著 YouTube 一起播、由它出聲（pair.ts）。sec＝畫面現在第幾秒。loud＝對上以前就先出聲（YouTube 已經靜音了）。對上了、真的有聲音才回傳 on；cut＝被手機停掉了；bad＝這個檔播不出來。 */

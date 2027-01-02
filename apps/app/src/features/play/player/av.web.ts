@@ -243,12 +243,13 @@ export function av(box: HTMLElement, out: Report): Engine {
       main.muted = on;
     },
     wake,
-    prime(url) {
+    prime(url, still = false) {
       if (a.getAttribute("src") === url) return;
       o = null;
       a.preload = "metadata";
       a.muted = true;
       a.src = url;
+      if (still) return;
       // 馬上就真的用到它了（load 放了 o）就不要停。
       a.play().then(() => o ?? (beside || a.pause()), () => undefined);
     },

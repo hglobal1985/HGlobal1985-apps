@@ -75,7 +75,7 @@ export function makeDriver(out: Report): Driver {
     if (s === "bad") {
       apart(true);
       o = { ...o, sound: o.spare ?? null, spare: null }; // 壓小的播不出來：換原本的那一份
-      if (o.sound) get("av").prime!(o.sound);
+      if (o.sound) get("av").prime!(o.sound, true);
       else lost();
     } else if (s === "on" && !pair) {
       pair = true;
@@ -101,7 +101,7 @@ export function makeDriver(out: Report): Driver {
     phase(p) {
       going = p === "playing" || p === "waiting";
       if (now === "yt" && PHONE && o?.sound) {
-        if (p === "playing" && !document.hidden) get("av").prime?.(o.sound);
+        if (p === "playing" && !document.hidden) get("av").prime?.(o.sound, APPLE);
         if (p === "paused" && !asked) {
           stopped = Date.now();
           if (document.hidden && hide()) return;
@@ -155,6 +155,10 @@ export function makeDriver(out: Report): Driver {
     if (pair && silent) cur()?.mute(true);
     return true;
   };
+  /** 按了播放就開始讀聲音檔，不等 YouTube 動：iPad 讀檔頭要好幾秒，沒讀好就縮小會沒有聲音。 */
+  const ready = () => {
+    if (APPLE && now === "yt" && o?.sound) get("av").prime!(o.sound, true);
+  };
   const nudge = () => {
     const was = o;
     if (now === "yt" && going) for (const ms of NUDGE_MS) setTimeout(() => document.hidden && o === was && now === "yt" && !going && !asked && cur()?.play(), ms);
@@ -202,9 +206,11 @@ export function makeDriver(out: Report): Driver {
       if (APPLE) apart(true);
       instead = play && PHONE && document.hidden && isYt(next.source) && !!next.sound;
       put(instead || !isYt(next.source) ? "av" : "yt", instead ? file(next) : next, play);
+      if (play) ready();
     },
     play() {
       asked = silent = hushed = false;
+      ready();
       if (PHONE && o?.sound) get("av").wake?.();
       cur()?.play();
     },
