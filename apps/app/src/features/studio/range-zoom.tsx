@@ -40,7 +40,7 @@ function Foot({ onUse }: { onUse: () => void }) {
   );
 }
 function Body({ media, long: known, first, at, setAt }: { media: MediaInfo; long: number; first: Side; at: Span; setAt: Dispatch<SetStateAction<Span>> }) {
-  const { sp } = useTheme();
+  const { sp, big } = useTheme();
   const box = useRef<PeekHandle>(null);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [side, setSide] = useState<Side>(first);
@@ -85,9 +85,19 @@ function Body({ media, long: known, first, at, setAt }: { media: MediaInfo; long
     <View style={{ gap: sp(12) }}>
       <SegmentTabs options={[{ key: "from", label: `開始 ${fineClock(at.from)}` }, { key: "to", label: at.to ? `結束 ${fineClock(at.to)}` : "結束" }]} value={side} onChange={(k) => turn(k as Side)} />
       <Peek ref={box} still media={media} at={born} onTime={(n) => stop.current !== null && n >= stop.current && halt(sec)} onLong={(n) => (known ? undefined : (setLong(n), setAt((x) => (x.to ? x : { ...x, to: n }))))} />
-      <Text variant="title" center>
-        {fineClock(sec)}
-      </Text>
+      {/* 試聽放在時間旁邊，不另外佔一行：iPad 的 Safari 上放最下面會被擋住。 */}
+      <View style={{ flexDirection: big ? "column" : "row", alignItems: big ? undefined : "center", gap: sp(10) }}>
+        <View style={big ? undefined : { flex: 1 }}>
+          <Text variant="title" center>
+            {fineClock(sec)}
+          </Text>
+        </View>
+        {media.type === "youtube" ? (
+          <View style={big ? undefined : { flex: 1 }}>
+            <Button fullWidth size="small" variant="secondary" icon={on ? "ph-stop-fill" : "ph-play-fill"} label={on ? "停下來" : side === "from" ? `從這裡聽 ${TRY} 秒` : `聽最後 ${TRY} 秒`} onPress={listen} />
+          </View>
+        ) : null}
+      </View>
       <Ruler media={media} mid={sec} wide={wide} long={long} from={at.from} to={at.to || long} label={`${word}的地方`} onDrag={(n) => go(n, true)} onDrop={(n) => go(n)} />
       <SegmentTabs options={ZOOMS.map((z) => ({ key: String(z.sec), label: z.label }))} value={String(wide)} onChange={(k) => setWide(Number(k))} />
       <View style={{ flexDirection: "row", gap: sp(8) }}>
@@ -97,7 +107,6 @@ function Body({ media, long: known, first, at, setAt }: { media: MediaInfo; long
           </View>
         ))}
       </View>
-      {media.type === "youtube" ? <Button fullWidth size="small" variant="secondary" icon={on ? "ph-stop-fill" : "ph-play-fill"} label={on ? "停下來" : side === "from" ? `從這裡聽 ${TRY} 秒` : `聽最後 ${TRY} 秒`} onPress={listen} /> : null}
     </View>
   );
 }
