@@ -16,13 +16,14 @@ for i in $(ip addr 2>/dev/null | awk '/inet / {print $NF}' | grep -E '^(ppp|eth)
 done
 for h in $(ip route 2>/dev/null | awk '/^default/ {print $3; exit}') 1.1.1.1 "$HOST"; do [ -z "$h" ] || echo "敲 $h：$(ping -c 2 -W 3 "$h" 2>&1 | tail -2 | tr '\n' ' ')"; done
 
-# 送出去的有沒有人回：回應有走到這條線，收到的數字就會跟著多；有多卻說逾時＝被 NAS 自己擋掉。
-part "回應有沒有走到 PPPoE"
-got() { awk -F'[: ]+' '$0 ~ /ppp0:/ {sub(/^ */, ""); print $3}' /proc/net/dev; }
-if grep -q ppp0: /proc/net/dev && have nslookup; then
-  a="$(got)"; sleep 8; b="$(got)"
-  for i in 1 2 3 4 5 6 7 8; do nslookup "test$i.example.com" 1.1.1.1 >/dev/null 2>&1 & done; sleep 8; c="$(got)"
-  echo "平常八秒收到 $((b - a)) 個；問八題的八秒收到 $((c - b)) 個"
+# 送出去的有沒有人回：回應有走到這條線，收到的數字就會跟著多；有多卻說逾時＝被 NAS 自己擋掉，沒多＝線路那一邊就不見了。
+part "回應有沒有走到 PPPoE（收到／送出）"
+nums() { awk '/ppp0:/ {sub(/.*ppp0:/, ""); print $2, $10}' /proc/net/dev; }
+more() { set -- $(nums) $1 $2 "$3"; echo "$5：收到 $(($1 - $3))、送出 $(($2 - $4))"; }
+if grep -q ppp0: /proc/net/dev; then
+  n="$(nums)"; sleep 6; more $n "什麼都不做六秒"
+  n="$(nums)"; ping -c 6 -W 2 1.1.1.1 >/dev/null 2>&1; more $n "簡單敲門六次"
+  n="$(nums)"; for i in 1 2 3 4 5 6; do curl -s -o /dev/null -m 5 https://1.1.1.1/ & done; sleep 6; more $n "一般連線六條"
 fi
 
 # NAS 裡可能不只一套防火牆工具，各看各的；只看一套會以為是空的（2027-01-02 遇過）。
