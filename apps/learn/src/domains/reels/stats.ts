@@ -9,6 +9,7 @@ import { coverOf, lessonPic, pubUrl, seriesPath, brandPath } from "../catalog/in
 import { lessonTags } from "../catalog/access.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { type Clip, clipsOf } from "./clips.ts";
+import { type Film, filmPic, filmReel, filmsSafe } from "./films.ts";
 import { poolOf, usualOf } from "./pool.ts";
 import { smoothOf } from "./smooth.ts";
 
@@ -17,7 +18,7 @@ const daysOf = (v: string | null) => STAT_DAYS.find((d) => String(d) === v) ?? 7
 async function load(c: Ctx, days: number): Promise<ReelStats & { since: string | null }> {
   const from = days ? addDays(twDay(c.ms), 1 - days) : "";
   const sum = (list: readonly string[]) => list.map((k) => `SUM(${k}) AS ${k}`).join(", ");
-  const [[numbers, daily, hours, starts, since], pool, usual, clips, doc, tips, cat] = await Promise.all([
+  const [[numbers, daily, hours, starts, since], pool, usual, clips, doc, tips, cat, films] = await Promise.all([
     many<[ReelStats["rows"][number], ReelStats["daily"][number], ReelStats["hours"][number], ReelStats["starts"][number], { day: string | null }]>(
       c.events,
       st(c.events, `SELECT reel AS id, who, ${sum(["shows", "skips", "s10", "s30", "fulls", "agains", "secs", "opens", "likes", "views"])} FROM reel_days WHERE day >= ? GROUP BY reel, who`, from),
@@ -26,9 +27,11 @@ async function load(c: Ctx, days: number): Promise<ReelStats & { since: string |
       st(c.events, `SELECT reel AS id, plat, first = 1 AS first, ${sum(["n", "secs", "b1", "b2", "b4", "b8", "fails"])} FROM reel_starts WHERE day >= ? GROUP BY reel, plat, first`, from),
       st(c.events, "SELECT MIN(day) AS day FROM reel_days"),
     ),
-    poolOf(c), usualOf(c), clipsOf(c), c.settings("topics"), c.settings("reel_tips"), c.catalog(),
+    poolOf(c), usualOf(c), clipsOf(c), c.settings("topics"), c.settings("reel_tips"), c.catalog(), filmsSafe(c),
   ]);
   const today = twDay(c.ms);
+  const shown = new Set(numbers.map((x) => x.id));
+  const wx = await Promise.all(films.list.filter((x) => shown.has(filmReel(x.id))).map((x) => filmVideo(c, x)));
   const gone = [...new Set(numbers.map((x) => x.id))].flatMap((id) => (pool.at.has(id) ? [] : (cat.lessons.get(id) ?? [])));
   return {
     rows: numbers, daily, hours, doc, since: since[0]?.day ?? null,
@@ -37,12 +40,14 @@ async function load(c: Ctx, days: number): Promise<ReelStats & { since: string |
       ...pool.list.map((x) => videoOf(x.l, x.tags, usual[x.id] ?? 0.002)),
       ...gone.map((l) => ({ ...videoOf(l, lessonTags(l), 0), off: true })),
       ...clips.map((x) => clipVideo(cat, x)),
+      ...wx,
     ],
     names: Object.fromEntries([...new Set(pool.list.flatMap((x) => x.tags))].map((t) => [t, labelOf(cat, t)])),
     no: Object.entries(tips.no).filter(([, until]) => until > today).map(([k]) => k),
   };
 }
 const videoOf = (l: Lesson, tags: string[], w: number): StatVideo => ({ id: l.id, title: l.title, course: l.course.title, path: `${l.course.path}?${l.course.nos.get(l.id) ?? `lesson=${l.id}`}`, pic: lessonPic(l)?.src ?? null, tags, w });
+const filmVideo = async (c: Ctx, x: Film): Promise<StatVideo> => ({ id: filmReel(x.id), title: x.title, course: x.from, path: `/f/${x.id}`, pic: await filmPic(c, x), tags: [], w: 0, clip: true });
 function clipVideo(cat: Catalog, x: Clip): StatVideo {
   const s = x.kind === "series" ? cat.series.get(x.target) : undefined;
   const b = x.kind === "brand" ? cat.brands.get(x.target) : undefined;

@@ -1,0 +1,6 @@
+{
+  "name": "@hg/nas",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --no-warnings --test 'tests/*.test.mjs'" }
+}

@@ -18,7 +18,7 @@ async function prefs(c: Ctx): Promise<NoticePrefs> {
   const [r, p, devices] = await Promise.all([c.settings("notices"), row<{ important: number; weekly: number }>(c.db, "SELECT important, weekly FROM mail_prefs WHERE member_id = ?", me), myDevices(c, me)]);
   // 只列他自己收得到的：有職務的人才會收到待辦、課表提醒這類給管理的人的通知；給擁有者的主動提醒不列。
   const staff = !!c.me!.roles?.length || !!c.me!.founder;
-  const all = Object.entries(NOTICE_TYPES as Record<string, NoticeTypeDef>).filter(([k, d]) => !d.old && k !== "watch" && (staff || !d.staff));
+  const all = Object.entries(NOTICE_TYPES as Record<string, NoticeTypeDef>).filter(([k, d]) => !d.old && k !== "watch" && k !== "nas_down" && (staff || !d.staff));
   const names = (is: (type: string) => boolean) => [...new Set(all.filter(([k]) => is(k)).map(([, d]) => d.label))];
   const mails = new Set([...mailTypes(r, "now"), ...mailTypes(r, "daily")]);
   const kinds = { ring: names((t) => pushMode(r, t) === "ring"), quiet: names((t) => pushMode(r, t) === "quiet"), none: names((t) => pushMode(r, t) === "none"), mail: names((t) => mails.has(t)) };

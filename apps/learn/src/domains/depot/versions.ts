@@ -30,5 +30,5 @@ export const unkeep = (b: Base, id: string, was: Record<string, SqlValue>): Stmt
 export async function forgetFiles(b: Base, ids: readonly string[]): Promise<{ list: Stmt[]; keys: string[] }> {
   const at = JSON.stringify(ids);
   const old = await rows<{ file_key: string }>(b.db, "SELECT file_key FROM depot_versions WHERE file_id IN (SELECT value FROM json_each(?)) AND file_key IS NOT NULL", at);
-  return { list: ["depot_versions", "depot_file_tags", "depot_files"].map((t) => st(b.db, `DELETE FROM ${t} WHERE file_id IN (SELECT value FROM json_each(?))`, at)), keys: old.map((x) => x.file_key) };
+  return { list: ["depot_versions", "depot_file_tags", "depot_files", "nas_edits"].map((t) => st(b.db, `DELETE FROM ${t} WHERE file_id IN (SELECT value FROM json_each(?))`, at)), keys: old.map((x) => x.file_key) };
 }

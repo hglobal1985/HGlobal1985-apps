@@ -32,6 +32,8 @@ export default function ReelsSettingPage() {
           </FormBlock>
           <FormBlock title="相關的設定">
             <ListRow icon="ph-film-strip-fill" title="開場短影音" subtitle="每張大卡最多放 10 支代表短片" href="/admin/openers" />
+            <ListRow icon="ph-film-strip-fill" title="微信影片分類" subtitle="每一支放在哪一類，可以一次改很多支" href="/admin/reel-films" />
+            <ListRow icon="ph-hard-drives-fill" title="NAS 影片庫" subtitle="NAS 好不好、幾秒沒動靜就跳過、斷線怎麼通知" href="/admin/nas" />
             <ListRow icon="people-outline" title="哪種身分多看什麼、少看什麼" subtitle="專區、系列、課程的播放頻率" href="/admin/audience" />
             <ListRow icon="ph-film-slate-fill" title="短影音成效" subtitle="改完看看大家是不是比較不會滑走" href="/admin/reels-stats" />
           </FormBlock>

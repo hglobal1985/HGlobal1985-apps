@@ -193,13 +193,13 @@ export class CourseGate {
     return !r.open && this.unknown ? { ...r, why: "busy", title: GATE_TEXT.busy, note: "" } : r;
   }
   /** 附件給誰下載。c 是 null＝不屬於任何課程的檔案（檔案下載專區、中心的附件），照全站預設。 */
-  downloadRule(c: Course | null, file?: Attach): DownloadRule {
+  downloadRule(c: Course | null, file?: Pick<Attach, "save">): DownloadRule {
     return downloadRule(file?.save || (c?.download ?? ""), this.downloads, [...this.ranks.values()], c?.downloadEnrolled);
   }
   /** 他能不能下載。manages＝這個檔案歸他管（課程的由這裡判斷）。看不看得到檔案本身由上面幾個先擋。 */
-  download(c: Course | null, manages = false, file?: Attach): DownloadGate {
+  download(c: Course | null, manages = false, file?: Pick<Attach, "save"> & Partial<Attach>): DownloadGate {
     const f = this.fileFacts(c, manages);
-    const look = !c || gateLook(this.viewer, this.lookRule(c, file), f, SHUT_SAVE).open;
+    const look = !c || gateLook(this.viewer, this.lookRule(c, file as Attach | undefined), f, SHUT_SAVE).open;
     return this.honestly(gateDownload(this.viewer, this.downloadRule(c, file), f, c && !file?.save ? "這門課的附件" : undefined, look));
   }
   /** 放在附件的影片、聲音：他能不能打開原本的影片網站（open）、下載原始檔。沒有另外設就照這門課的「誰可以下載」。 */

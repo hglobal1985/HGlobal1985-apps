@@ -44,7 +44,7 @@ export type ButtonHost = {
   /** 按了讚或收回：記進成效。 */
   liked(r: Reel, on: boolean): void;
 };
-const HOME = { series: "/series/", course: "/course/", brand: "/brand/" } as const;
+const HOME = { series: "/series/", course: "/course/", brand: "/brand/", tag: "/tag/" } as const;
 const same = (a: Target, b: Target) => a.kind === b.kind && a.id === b.id;
 
 export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Buttons {

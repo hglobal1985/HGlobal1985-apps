@@ -1,5 +1,5 @@
 /** 檔案在資料庫的樣子，和給畫面看的樣子。清單、檔案頁、搜尋、聊天都用這一份欄位。 */
-import { cleanRule, type FileKind, justMembers, type LockerFile, type LockerFolder, type LockerLevel, type SqlValue, isChatFolder, twDay, videoLink } from "../../shared.ts";
+import { cleanRule, type DownloadWho, type FileKind, justMembers, type LockerFile, type LockerFolder, type LockerLevel, type SqlValue, isChatFolder, twDay, videoLink } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, rows } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
@@ -11,12 +11,14 @@ export const POSTER_TEXT = 12;
 export type FileRow = {
   id: string; owner_id: string; folder_id: string; kind: FileKind; name: string; file_key: string | null; hash: string | null; thumb: string | null;
   url: string | null; embed_url: string | null; mime: string; bytes: number; width: number; height: number; seconds: number;
+  /** 直接放進課程檔案下載的：誰可以下載；空白＝照預設。 */
+  save_who: DownloadWho;
   level: LockerLevel; rule_json: string | null; pending: number; source: "line" | "upload" | "chat"; code: string;
   taken_on: string | null; happened_on: string | null; todo: string; grab: "" | "doing" | "fail"; grab_note: string; by_id: string; created_at: string;
 };
 /** 縮圖跟著檔案庫走（同一份內容只做一次）；活動日期從圖上的字來，字太少的（只有相機壓的日期）不算。 */
 export const FILES = `SELECT f.id, f.owner_id, f.folder_id, f.kind, f.name, f.file_key, f.hash, COALESCE(f.thumb_key, b.thumb_key) AS thumb, f.url, f.embed_url, f.mime, f.bytes, f.width, f.height, f.seconds,
- f.level, f.rule_json, f.pending, f.source, f.code, f.taken_on, CASE WHEN length(t.text) >= ${POSTER_TEXT} THEN t.happened_on END AS happened_on, f.todo, f.grab, f.grab_note, f.by_id, f.created_at
+ f.level, f.rule_json, f.pending, f.source, f.code, f.taken_on, CASE WHEN length(t.text) >= ${POSTER_TEXT} THEN t.happened_on END AS happened_on, f.todo, f.grab, f.grab_note, f.by_id, f.save_who, f.created_at
  FROM locker_files f LEFT JOIN blobs b ON b.hash = f.hash LEFT JOIN image_texts t ON t.image = f.file_key`;
 export const filesBy = (b: Base, where: string, ...v: SqlValue[]): Promise<FileRow[]> => rows<FileRow>(b.db, `${FILES} WHERE ${where}`, ...v);
 export const filesOf = (b: Base, ids: readonly string[]): Promise<FileRow[]> => (ids.length ? filesBy(b, "f.id IN (SELECT value FROM json_each(?)) AND f.deleted_at IS NULL", JSON.stringify(ids)) : Promise.resolve([]));

@@ -60,7 +60,7 @@ const CLIPS = "hg_clip";
 const keep = (name: string, v: string) => void (document.cookie = `${name}=${v}; path=/; max-age=2592000; samesite=lax`);
 export function saw(r: Reel): void {
   const id = r.target.id;
-  if (r.kind === "clip") return keep(CLIPS, [id, ...(cookie(CLIPS) ?? "").split(".").filter((x) => x && x !== id)].slice(0, 12).join("."));
+  if (r.target.kind === "clip") return keep(CLIPS, [id, ...(cookie(CLIPS) ?? "").split(".").filter((x) => x && x !== id)].slice(0, 12).join("."));
   if (window.__HG?.who === "member") return;
   const mark = seenMark(r.id);
   keep(SEEN_COOKIE, [mark, ...readSeen(cookie(SEEN_COOKIE)).filter((x) => x !== mark)].slice(0, SEEN_MAX).join(""));

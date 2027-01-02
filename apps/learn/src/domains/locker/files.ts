@@ -6,6 +6,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { centerPath } from "../catalog/cards.ts";
+import { markNas } from "../depot/nas-edits.ts";
 import { keepVersion, unkeep, versionOf } from "../depot/versions.ts";
 import { blobOf, isHash, setThumb } from "../files/blobs.ts";
 import { uploadedBy } from "../files/upload.ts";
@@ -81,7 +82,7 @@ export async function editFile(c: Ctx): Promise<{ file: LockerFile } & Undone> {
   if (!r.seconds && !r.file_key && sec > 0 && sec < 86_400) now["seconds"] = sec;
   if (!Object.keys(now).length) return { file: await toFile(c.env, r, true), undo: null };
   const u = only ? null : undoable(c, "locker.edit", "已儲存", { id: r.id, was: { name: r.name, ...old } });
-  await write(c.db, [setAll(c, r.id, now), u?.stmt, ...(now["name"] ? noted(c, r.owner_id, "name", [r.id], `原本叫「${r.name}」`) : [])]);
+  await write(c.db, [setAll(c, r.id, now), u?.stmt, ...(now["name"] ? noted(c, r.owner_id, "name", [r.id], `原本叫「${r.name}」`) : []), !only && r.owner_id === DEPOT && markNas(c, [r.id])]);
   return { file: (await shown(c, [r.id]))[0]!, undo: u?.undo ?? null };
 }
 
@@ -143,9 +144,12 @@ export async function backTo(c: Ctx): Promise<{ file: LockerFile } & Undone> {
 /** 復原改名、改標籤、換內容：只還原當時記下來的那幾欄；換掉的內容從回收桶拿回來。 */
 export async function undoEdit(c: Ctx, d: { id: string; was: Record<string, SqlValue> }): Promise<void> {
   const old = Object.fromEntries(Object.entries(d.was).filter(([k]) => k === "tags_json" || CONTENT.includes(k)));
-  const [now] = await rows<{ owner_id: string; file_key: string | null; thumb_key: string | null }>(c.db, "SELECT owner_id, file_key, thumb_key FROM locker_files WHERE id = ?", d.id);
+  const [now] = await rows<{ owner_id: string; file_key: string | null; thumb_key: string | null; origin_json: string | null }>(c.db, "SELECT owner_id, file_key, thumb_key, origin_json FROM locker_files WHERE id = ?", d.id);
+  // NAS 的影片：「NAS 上次的樣子」是事實，不可以跟著倒回去，不然看不出兩邊不一樣。
+  const nas = parse<FileOrigin | null>(now?.origin_json ?? null, null)?.nas;
+  if (nas && typeof old["origin_json"] === "string") old["origin_json"] = JSON.stringify({ ...parse<FileOrigin | null>(old["origin_json"], null), nas });
   const back = [old["file_key"], old["thumb_key"]].filter((k): k is string => typeof k === "string");
-  await write(c.db, [setAll(c, d.id, old), keepFiles(c, back), "file_key" in old && unkeep(c, d.id, old)]);
+  await write(c.db, [setAll(c, d.id, old), keepFiles(c, back), "file_key" in old && unkeep(c, d.id, old), markNas(c, [d.id])]);
   if (now && "file_key" in old) await dropFiles(c, [now.file_key, now.thumb_key].filter((k) => k && !back.includes(k)), dropWhy(now.owner_id), c.me.id);
 }
 

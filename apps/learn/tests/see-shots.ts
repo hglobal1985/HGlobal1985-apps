@@ -30,6 +30,7 @@ export const SHOTS: Record<string, Shot[]> = {
   // ── 看 ──
   "/reels/feed": mark({ reel: true }, [...plain("", "?tab=for", "?tab=subs", "?tab=food", "?tab=beauty", "?tab=tech"), ...each((k, i) => [`?open=${q(`/reel/903/x${i}/2`)}`, `?open=${q(`/?reel=m-${k}-s`)}`])]),
   "/reels/captions/:id": each((k) => [`/reels/captions/m-${k}-v?at=0`, `/reels/captions/m-${k}-s?at=0`]),
+  "/admin/reel-films": bare,
   "/admin/reel-topics": plain("?words=a"), "/admin/reels-stats": bare, "/admin/reels-stats/never": bare,
   "/courses/:id": [...mark({ mix: true }, whole("/courses/x-mix")), ...each((k) => [`/courses/x-${k}`], true)],
   "/courses/:id/said": each((k) => [`/courses/x-${k}/said?q=${q("記號內字幕")}`], true),
@@ -54,7 +55,7 @@ export const SHOTS: Record<string, Shot[]> = {
   "/admin/stats": bare, "/admin/stats/top": plain("?kind=course", "?kind=lesson", "?kind=file", "?kind=series"), "/admin/stats/own": bare, "/learning/boards/:board": whole("/learning/boards/learn"),
   "/admin/health": bare, "/admin/cost": bare, "/admin/backups": bare, "/admin/backups/:id": whole(`/admin/backups/${BACKUP}`),
   "/admin/backups/:id/diff": whole(...[["files", "locker_files"], ["files", "locker_folders"], ["files", "line_binds"], ["files", "line_inbox"], ["notices", "notices"], ["other", "preview_pages"]].map(([part, only]) => `/admin/backups/${BACKUP}/diff?part=${part}&only=${only}&at=0`)),
-  "/admin/storage": bare, "/admin/after": bare, "/admin/after/old": bare, "/admin/after/old/:file": whole("/admin/after/old/1.jpg"), "/admin/versions": bare,
+  "/admin/storage": bare, "/admin/nas": bare, "/admin/after": bare, "/admin/after/old": bare, "/admin/after/old/:file": whole("/admin/after/old/1.jpg"), "/admin/versions": bare,
   // ── 編輯 ──
   "/studio/options": mark({ person: true }, bare), "/studio/people": plain(`?q=${q("記號外人")}`), "/studio/cards": plain("", `?q=${q("記號外題")}`, `?for=link&q=${q("記號外題")}`), "/studio/new": [...plain("?series=s-good"), ...each((k) => [`?copy=x-${k}`])],
   "/studio/peek": each((k) => [`?media=${q(`mux:${secret(k)}`)}&at=1`, `?media=${q(`yt:${ytOf(k)}`)}`]),

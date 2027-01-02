@@ -11,7 +11,7 @@ import { checkRules } from "./rules-new.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PLACES = ["packages/shared", "packages/member-kit", "packages/kit", "packages/skins", "packages/devkit", "apps/learn", "apps/id", "apps/guard", "apps/app"];
-const NEW = ["apps/learn", "apps/id", "apps/guard", "apps/app", "packages/shared", "packages/member-kit", "packages/kit", "packages/skins", "packages/devkit", "tools", "scripts/check-new.mjs", "scripts/rules-new.mjs", "scripts/rules-paint.mjs"];
+const NEW = ["apps/learn", "apps/id", "apps/guard", "apps/app", "apps/nas", "packages/shared", "packages/member-kit", "packages/kit", "packages/skins", "packages/devkit", "tools", "scripts/check-new.mjs", "scripts/rules-new.mjs", "scripts/rules-paint.mjs"];
 const only = process.argv.slice(2);
 const wanted = (name) => !only.length || only.some((w) => name.includes(w));
 const steps = [
@@ -19,6 +19,7 @@ const steps = [
     { name: `${p} 型別`, cmd: `npm run -s typecheck -w ./${p}` },
     { name: `${p} 測試`, cmd: `npm run -s test -w ./${p}` },
   ]),
+  { name: "apps/nas 測試", cmd: 'node --test "apps/nas/tests/*.test.mjs"' },
   { name: "語法檢查", cmd: `npx eslint ${NEW.join(" ")}` },
 ].filter((s) => wanted(s.name));
 

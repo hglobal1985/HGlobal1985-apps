@@ -105,6 +105,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .ti{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%}
 .ti b{font-size:calc(18px*var(--fs));font-weight:800;line-height:1.35}
 .ti span{font-size:calc(14px*var(--fs));opacity:.9}
+.ti .nas{display:inline-block;width:calc(17px*var(--fs));height:calc(17px*var(--fs));margin-right:5px;vertical-align:-2px;opacity:.85}.ti .nas svg{width:100%;height:100%}
 .lk{display:flex!important;align-items:center;gap:7px;font-size:calc(12.5px*var(--fs))!important;max-width:100%}
 .lk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lk i{flex:none;width:18px;height:18px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 1px #0007;background:var(--vi);font:700 10px/18px ${FONT};text-align:center;text-shadow:none}

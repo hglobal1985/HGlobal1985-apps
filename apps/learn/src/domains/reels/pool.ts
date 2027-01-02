@@ -69,7 +69,7 @@ export async function usualOf(b: Base): Promise<Record<string, number>> {
 
 /** 依身分分色：每一色每 100 支幾支、這位可以看到的影片。沒有任何設定＝null（照原本的四大專區輪流）。 */
 export type Shares = { list: MixItem[]; zones: Map<string, number> };
-export async function sharesOf(b: Base, list: readonly Choice[], doc: TopicDoc, kind: WatchKind): Promise<Shares | null> {
+export async function sharesOf(b: Base, list: readonly (MixItem & { tags: string[] })[], doc: TopicDoc, kind: WatchKind): Promise<Shares | null> {
   if (!hasRules(doc, kind)) return null;
   const [usual, pool] = await Promise.all([usualOf(b), poolOf(b)]);
   const all: TopicItem[] = pool.list.map((x) => ({ id: x.id, tags: x.tags, w: usual[x.id] ?? 0.002 }));

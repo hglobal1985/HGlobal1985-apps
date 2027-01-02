@@ -1,10 +1,12 @@
 /** 整理檔案庫：放檔案和連結進來、貼標籤、搬資料夾、寫備註、永久刪除。按了就生效，五秒內可以復原。 */
-import { DEPOT, DEPOT_NAME, type DepotAdded, type DepotHad, type DepotTag, cleanTerm, clip, isLevel, isSuper, kindOfFile } from "../../shared.ts";
+import { DEPOT, DEPOT_NAME, type DepotAdded, type DepotHad, type DepotTag, cleanTerm, clip, downloadLabel, downloadRule, isDownloadWho, isLevel, isSuper, kindOfFile } from "../../shared.ts";
+import { ranksOf } from "../../kernel/org.ts";
 import { audit } from "../../kernel/audit.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
 import { isHash } from "../files/blobs.ts";
 import { uploadedBy } from "../files/upload.ts";
 import { type Gone, erase } from "../locker/clean.ts";
@@ -15,6 +17,7 @@ import { type From, cleanName, linkOf, saveBlob, saveLink } from "../locker/save
 import { levelIn } from "../locker/see.ts";
 import { addBrand } from "../studio/brands.ts";
 import { type Item, type Shelf, looksOf, shelfOf, toFiles } from "./items.ts";
+import { markNas } from "./nas-edits.ts";
 import { countTags, itemHere, toTag } from "./page.ts";
 import { type Tag, allTags } from "./tags.ts";
 
@@ -110,7 +113,7 @@ export async function setTags(c: Ctx): Promise<{ n: number } & Undone> {
   const say = [add.length ? `加上 ${add.map((t) => t.name).join("、")}` : "", drop.length ? `拿掉 ${drop.map((t) => t.name).join("、")}` : ""].filter(Boolean).join("；");
   await write(c.db, [
     drop.length > 0 && st(c.db, `DELETE FROM depot_file_tags WHERE file_id IN ${LIST} AND tag_no IN ${LIST}`, JSON.stringify(ids), JSON.stringify(drop.flatMap((t) => s.tags.all(t.no)))),
-    stick(c, ids, add.map((t) => t.no)), ...logged(c, "tags", hit, say), u.stmt,
+    stick(c, ids, add.map((t) => t.no)), ...logged(c, "tags", hit, say), u.stmt, bump(c.db, "reels"), markNas(c, ids),
   ]);
   return { n: hit.length, undo: u.undo };
 }
@@ -118,6 +121,7 @@ const undoTags = async (c: Ctx, d: { ids: string[]; was: [string, number][] }): 
   void (await write(c.db, [
     st(c.db, `DELETE FROM depot_file_tags WHERE file_id IN ${LIST}`, JSON.stringify(d.ids)),
     d.was.length > 0 && st(c.db, "INSERT OR IGNORE INTO depot_file_tags (file_id, tag_no) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)", JSON.stringify(d.was)),
+    bump(c.db, "reels"), markNas(c, d.ids),
   ]));
 
 export const nameIn = (kind: unknown, v: unknown): { kind: "brand" | "cat"; name: string } => {
@@ -146,14 +150,14 @@ export async function newTag(c: Ctx): Promise<{ tag: DepotTag; made: boolean }> 
   if (Array.isArray(b.files) && b.files.length) {
     const { list } = await picked(c, b.files);
     const hit = list.filter((x) => !x.tags.has(tag.no));
-    await write(c.db, [stick(c, hit.flatMap((x) => x.ids), [tag.no]), ...logged(c, "tags", hit, `加上 ${tag.name}`)]);
+    await write(c.db, [stick(c, hit.flatMap((x) => x.ids), [tag.no]), ...logged(c, "tags", hit, `加上 ${tag.name}`), markNas(c, hit.flatMap((x) => x.ids))]);
   }
   c.fresh = true;
   return { tag: toTag(tag, countTags((await shelfOf(c)).items).get(tag.no) ?? 0), made };
 }
 export const stickTo = async (c: Ctx, file: string, tag: Tag): Promise<(Stmt | null)[]> => {
   const x = (await shelfOf(c)).byId.get(file);
-  return x ? [stick(c, x.ids, [tag.no]), ...logged(c, "tags", [x], `加上 ${tag.name}`)] : [];
+  return x ? [stick(c, x.ids, [tag.no]), markNas(c, x.ids), ...logged(c, "tags", [x], `加上 ${tag.name}`)] : [];
 };
 
 // ───────────── 資料夾、備註、永久刪除 ─────────────
@@ -173,6 +177,19 @@ export async function moveTo(c: Ctx): Promise<{ n: number } & Undone> {
   await write(c.db, [...folderTo(c, pairs(true, () => to), pairs(false, () => to)), ...logged(c, "move", hit, to ? s.folders.find((f) => f.id === to)!.name : "最外層"), u.stmt]);
   return { n: hit.length, undo: u.undo };
 }
+/** POST /depot/save { files, who }：直接放進來的檔案（含 NAS 影片）誰可以下載；who 空白＝照預設。課程的檔案到那一堂改。 */
+export async function setSaveWho(c: Ctx): Promise<{ n: number } & Undone> {
+  const b = await c.body<{ files?: unknown; who?: unknown }>();
+  const who = isDownloadWho(b.who) ? b.who : fail(400, "bad_who", "這個選項不能選");
+  const { list } = await picked(c, b.files);
+  const hit = list.filter((x) => x.own && x.own.save_who !== who);
+  if (!hit.length) return { n: 0, undo: null };
+  const u = undoable(c, "depot.save", "誰可以下載改好了", { was: hit.map((x) => [x.own!.id, x.own!.save_who]) });
+  await write(c.db, [saveTo(c, hit.map((x) => [x.own!.id, who])), ...logged(c, "save", hit, who ? downloadLabel(downloadRule(who, "", await ranksOf(c))) : "照預設"), u.stmt]);
+  return { n: hit.length, undo: u.undo };
+}
+const saveTo = (c: Ctx, pairs: readonly (readonly [string, string])[]): Stmt =>
+  st(c.db, "UPDATE locker_files SET save_who = json_extract(j.value, '$[1]') FROM json_each(?) j WHERE locker_files.id = json_extract(j.value, '$[0]') AND locker_files.owner_id = ?", JSON.stringify(pairs), DEPOT);
 /** PUT /depot/files/:id { note } */
 export async function setNote(c: Ctx): Promise<Undone> {
   const { x } = await itemHere(c);
@@ -194,5 +211,6 @@ export async function purge(c: Ctx): Promise<{ n: number }> {
 export const undos = {
   "depot.tags": undoTags,
   "depot.move": async (c: Ctx, d: { own: [string, string][]; course: [string, string][] }): Promise<void> => void (await write(c.db, folderTo(c, d.own, d.course))),
+  "depot.save": async (c: Ctx, d: { was: [string, string][] }): Promise<void> => void (await write(c.db, [saveTo(c, d.was)])),
   "depot.note": async (c: Ctx, d: { ids: string[]; note: string }): Promise<void> => void (await write(c.db, [noteTo(c, d.ids.map((id) => [id, d.note] as const))])),
 };

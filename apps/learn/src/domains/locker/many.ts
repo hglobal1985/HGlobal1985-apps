@@ -5,8 +5,9 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
 import { MANY, type Undone, folderIn, idsIn, mayTouch, noted, whose } from "./desk.ts";
-import { binFiles, setLevel, unbinFiles } from "./edit.ts";
+import { AWAY, binFiles, setLevel, unbinFiles } from "./edit.ts";
 import { cleanChoice, defaultOf, levelLocked, ownRow, ownerOf } from "./quota.ts";
 import { filesBy, foldersOf, toFile, underOf } from "./rows.ts";
 
@@ -42,7 +43,7 @@ const levelBack = (b: Base, table: "locker_files" | "locker_folders", list: Was)
   list.length > 0
     ? st(b.db, `UPDATE ${table} SET level = json_extract(j.value, '$[1]'), rule_json = json_extract(j.value, '$[2]') FROM json_each(?) j WHERE ${table}.id = json_extract(j.value, '$[0]')`, JSON.stringify(list.map((x) => [x.id, x.level, x.rule_json])))
     : null;
-export const undoLevel = async (c: Ctx, d: { files: Was; folders: Was }): Promise<void> => void (await write(c.db, [levelBack(c, "locker_files", d.files), levelBack(c, "locker_folders", d.folders)]));
+export const undoLevel = async (c: Ctx, d: { files: Was; folders: Was }): Promise<void> => void (await write(c.db, [levelBack(c, "locker_files", d.files), levelBack(c, "locker_folders", d.folders), bump(c.db, "reels")]));
 
 /** POST /locker/move { files, to, owner? }：to 空白＝最外層。 */
 export async function moveFiles(c: Ctx): Promise<{ n: number } & Undone> {
@@ -72,7 +73,7 @@ export const undoBin = (c: Ctx, d: { owner: string; ids: string[] }): Promise<vo
 /** GET /locker/bin?owner=：回收桶裡的，最近刪的在前面。 */
 export async function binPage(c: Ctx): Promise<{ items: (LockerFile & { gone: string })[] }> {
   const owner = whose(c, c.q("owner"));
-  const list = await rows<{ id: string; deleted_at: string }>(c.db, "SELECT id, deleted_at FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500", owner);
+  const list = await rows<{ id: string; deleted_at: string }>(c.db, `SELECT id, deleted_at FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL AND deleted_by IS NOT '${AWAY}' ORDER BY deleted_at DESC LIMIT 500`, owner);
   const ok = new Set(await mayTouch(c, owner, list.map((x) => x.id)));
   const at = new Map(list.filter((x) => ok.has(x.id)).map((x) => [x.id, x.deleted_at]));
   const items = await Promise.all((await filesBy(c, `f.id IN ${LIST}`, JSON.stringify([...at.keys()]))).map(async (r) => ({ ...(await toFile(c.env, r, true)), gone: at.get(r.id)! })));

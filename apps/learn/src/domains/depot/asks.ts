@@ -14,6 +14,7 @@ import { peersOf } from "../chat/people.ts";
 import { TODO_HOME } from "../notices/helper.ts";
 import { makeTag, nameIn, stickTo } from "./edit.ts";
 import { shelfOf } from "./items.ts";
+import { markNas } from "./nas-edits.ts";
 import { countTags, toTag } from "./page.ts";
 import { allTags } from "./tags.ts";
 
@@ -70,6 +71,7 @@ export const undoAsk = async (c: Ctx, d: { id: string; file: string; tag: number
   await write(c.db, [
     st(c.db, "UPDATE depot_asks SET state = 'wait', by_id = '', done_at = NULL WHERE id = ?", d.id),
     x && st(c.db, "DELETE FROM depot_file_tags WHERE tag_no = ? AND file_id IN (SELECT value FROM json_each(?))", d.tag, JSON.stringify(x.ids)),
+    x && markNas(c, x.ids),
   ]);
 };
 /** 工作 depot.asked：告訴申請的人結果（那時候又復原了就不說）。 */

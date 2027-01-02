@@ -2,9 +2,10 @@
  * 檔案庫裡有哪些檔案：課程裡的（直接從記憶體的目錄列）加上直接放進來的（locker_files，主人寫 depot）。
  * 同一份內容放在好幾堂課只列一個。誰看得到：課程的問課程那一套（gate），直接放進來的問雲端檔案那一套（see.ts）。
  */
-import { DEPOT, type DepotFile, type DepotType, type DownloadGate, type FileKind, depotType, isListed, kindOfFile } from "../../shared.ts";
+import { DEPOT, type DepotFile, type DepotType, type DownloadGate, type FileKind, depotType, isListed, isSuper, kindOfFile, type DownloadWho } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
+import { isNas } from "../media/nas.ts";
 import { many, rows, st } from "../../kernel/db.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import { coverOf, lessonPic, secondsOf } from "../catalog/cards.ts";
@@ -79,10 +80,12 @@ type Kept = { file_id: string; folder_id: string; note: string; views: number; d
 export type Shelf = { items: Item[]; byId: Map<string, Item>; tags: TagBook; folders: FolderRow[]; cat: Catalog };
 /** 全部的檔案（還沒有看誰看得到）。每次都現讀：總共幾百列，讀一趟就好，改了馬上看得到。 */
 export async function shelfOf(b: Base): Promise<Shelf> {
+  const all = "viewer" in b && mayEdit((b as Ctx).viewer, DEPOT);
   const cat = await b.catalog();
   const [own, seen, folders, kept, put, tagRows] = await many<[FileRow, { id: string; views: number }, FolderRow, Kept, { file_id: string; tag_no: number }, TagRow]>(
     b.db,
-    st(b.db, `${FILES} WHERE f.owner_id = ? AND f.deleted_at IS NULL ORDER BY f.created_at DESC LIMIT 5000`, DEPOT),
+    // 「只有管理員」的只讀給可以整理的人：NAS 登記進來、還沒開放的有好幾千支，不可以拖慢其他人。
+    st(b.db, `${FILES} WHERE f.owner_id = ? AND f.deleted_at IS NULL${all ? "" : " AND f.level <> 'private'"} ORDER BY f.created_at DESC LIMIT ${all ? 20_000 : 5000}`, DEPOT),
     st(b.db, "SELECT f.id, n.views FROM locker_files f CROSS JOIN counts n ON n.kind = 'file' AND n.target_id = f.id WHERE f.owner_id = ?", DEPOT),
     st(b.db, "SELECT id, owner_id, parent_id, name, slug, level, rule_json, created_at FROM locker_folders WHERE owner_id = ? ORDER BY name", DEPOT),
     st(b.db, "SELECT file_id, folder_id, note, views, downloads FROM depot_files"),
@@ -115,8 +118,8 @@ export async function shelfOf(b: Base): Promise<Shelf> {
 /** 這個人看不看得到：null＝不列出來；lock＝列出來但是打不開（寫原因）。use＝帶他去哪一堂。 */
 export type Look = { lock?: DepotFile["lock"]; use?: Use };
 export type Looks = (x: Item) => Look | null;
-export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g: CourseGate; edit: boolean }> {
-  const [g, eyes] = await Promise.all([c.gate(), eyesOf(c, [...s.items.flatMap((x) => x.own ?? []), ...s.folders])]);
+export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & Seeing> {
+  const [g, eyes, nas] = await Promise.all([c.gate(), eyesOf(c, [...s.items.flatMap((x) => x.own ?? []), ...s.folders]), c.settings("nas")]);
   const look = (x: Item): Look | null => {
     if (x.own) {
       // 打不開的也列出來、寫原因；只有管理員看得到的不列。
@@ -135,13 +138,21 @@ export async function looksOf(c: Ctx, s: Shelf): Promise<Looks & { eyes: Eyes; g
     }
     return shut;
   };
-  return Object.assign(look, { eyes, g, edit: mayEdit(c.viewer, DEPOT) });
+  return Object.assign(look, { eyes, g, edit: mayEdit(c.viewer, DEPOT), nasSave: nas.saveWho });
 }
+/** nasSave＝NAS 影片沒有另外設定時誰可以下載（後台「NAS 影片庫」）。 */
+export type Seeing = { eyes: Eyes; g: CourseGate; edit: boolean; nasSave: DownloadWho };
 
-/** 能不能下載：課程帶來的看那一門課的設定；直接放進來的照全站預設。可以整理檔案的人都可以。 */
-export const saveOf = (look: { g: CourseGate; edit: boolean }, x: Item, use: Use | undefined): DownloadGate => look.g.download(x.own ? null : (use?.l.course ?? null), look.edit, x.own ? undefined : use?.f);
+/** 能不能下載：課程帶來的看那一門課的設定；直接放進來的看檔案自己設的，沒設的照全站預設（NAS 影片照「NAS 影片庫」的預設）。可以整理檔案的人都可以。 */
+export function saveOf(look: Pick<Seeing, "g" | "edit" | "nasSave">, x: Item, use: Use | undefined): DownloadGate {
+  if (!x.own) return look.g.download(use?.l.course ?? null, look.edit, use?.f);
+  const who = x.own.save_who || (isNas(x.own.file_key) ? look.nasSave : "");
+  return look.g.download(null, look.edit, who ? { save: who } : undefined);
+}
 /** 給畫面的樣子。打不開的不給檔案自己的縮圖（第一頁也是內容），用課程的封面。 */
-export async function toFiles(c: Ctx, s: Shelf, look: Looks & { g: CourseGate; edit: boolean }, list: readonly Item[]): Promise<DepotFile[]> {
+export async function toFiles(c: Ctx, s: Shelf, look: Looks & Seeing, list: readonly Item[]): Promise<DepotFile[]> {
+  // NAS 來的記號只給超級管理員分辨用（杜杜龍 2027-01-02）。
+  const mark = !!c.viewer && isSuper(c.viewer);
   // 課程檔案的第一頁縮圖，和文件一共幾頁。
   const keys = list.flatMap((x) => (x.key ? [x.key] : []));
   type Look = { key: string; thumb_key: string | null; pages: number | null };
@@ -159,7 +170,7 @@ export async function toFiles(c: Ctx, s: Shelf, look: Looks & { g: CourseGate; e
         id: use?.f.id ?? x.id, from: x.own ? "own" : "course", name: use?.f.name ?? x.name, kind: x.kind, size: x.size, seconds: x.seconds, ...(pages ? { pages } : {}), pic: own ? { src: own } : cover, at: x.at, tags: [...x.tags], folder: x.folder,
         ...(use ? { lesson: { id: use.l.id, title: use.l.title, course: use.l.course.title, path: lessonPath(use.l) } } : {}),
         ...(x.url && !lock ? { link: x.url } : {}), ...(lock ? { lock } : {}), ...(save && !save.open ? { save } : {}), ...(x.own ? { level: x.own.level, ...allOf(x.own) } : {}),
-        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
+        views: x.views, downloads: x.downloads, ...(look.edit && x.note ? { note: x.note } : {}), ...(look.edit && x.own && isNas(x.key) ? { film: true as const } : {}), ...(mark && isNas(x.key) ? { nas: true as const } : {}), ...(look.edit && x.own?.save_who ? { saveWho: x.own.save_who } : {}), ...(look.edit && x.auto.size ? { auto: [...x.auto] } : {}),
       };
     }),
   );

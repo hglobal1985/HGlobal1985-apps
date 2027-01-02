@@ -16,6 +16,7 @@ import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
 import { $, cls, frame, text } from "./dom.ts";
 import { feeds } from "./feeds.ts";
+import { films } from "./films.ts";
 import { fitTo, shaped } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard, whole } from "./guard.ts";
@@ -31,11 +32,11 @@ import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
 import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
-import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound, tip } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
 import { tuck } from "./tuck.ts";
+import { swipe } from "./swipe.ts";
 import { turns } from "./turns.ts";
 
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
@@ -106,6 +107,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     talking: () => tk.on(),
     hushed: () => snd.muted() && snd.want(),
     ask(through) {
+      if (!g.dog.denied && fm.dead(reelAt(dk.at()))) return void (g.asking = false);
       nt.stay("ask", "點一下播放", "play");
       cls(root, "thru", through);
     },
@@ -185,7 +187,9 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (!r) return;
       tr.note(r, "fail", p.sec(), 0);
       console.warn("短影音播不了", r.id, why);
+      const film = fm.dead(r);
       if (p !== pl.now()) return pl.bad(r.id), fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
+      if (film) return;
       ord.broken(r);
     },
     shape: (p, ratio) => p.reel && shaped(p.reel, ratio, dk, reelAt) && place(),
@@ -274,6 +278,12 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     again: () => enter(dk.at(), 0),
   });
 
+  const fm = films({
+    ...{ fd, step, at: () => dk.at(), reel: () => reelAt(dk.at()), dog: () => g.dog },
+    busy: () => !live() || tk.on() || g.paused || g.asking || g.holding || g.fetching || fingers.touching() || dk.moving() || line.dragging(),
+    asked: () => reelAt(dk.at())?.id === pin,
+  });
+
   const pause = () => {
     if (g.paused || !reelAt(dk.at())) return;
     g.paused = true;
@@ -307,26 +317,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   };
   const sd = turns(root, { fd, pl, prepare, can: () => !tk.on(), reel: () => reelAt(dk.at()), tell: (tab) => host?.action({ type: "tab", tab }) });
   const fingers = gesture(root, {
-    side: sd,
-    down: () => dk.moving() || sd.moving(),
-    start() {
-      if (tk.on() || sd.moving()) return false;
-      if (calm) more();
-      dk.grab();
-      return true;
-    },
-    move(dy) {
-      const i = dk.at();
-      const wall = (dy > 0 && !fd.items[i - 1]) || (dy < 0 && !fd.items[i + 1]);
-      dk.drag(wall ? rubber(dy, dk.h()) : dy);
-      pl.roll(wall ? 0 : -Math.sign(dy)); // 還沒放手，那一支就先在後面動起來
-    },
-    end(dy, v) {
-      const i = dk.at();
-      const s = stepOf({ dy, v, h: dk.h() });
-      if (s && fd.items[i + s]) sd.scrolled(), enter(i + s, settleMs(dk.h() - Math.abs(dy), v));
-      else pl.roll(0), dk.settle(i, settleMs(dy, 0));
-    },
+    ...swipe({ fd, dk, pl, side: sd, enter, ready: () => !tk.on() && (calm && more(), true) }),
     tap,
     double(x, y) {
       const r = reelAt(dk.at());

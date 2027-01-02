@@ -14,7 +14,7 @@ import { logError } from "../../kernel/log.ts";
 import { notified } from "../../kernel/notify.ts";
 import { holders } from "../../kernel/org.ts";
 import { type Watch, watchSources } from "../../kernel/sources.ts";
-import { type WatchItem, clip, iso, sayError } from "../../shared.ts";
+import { type NoticeType, type WatchItem, clip, iso, sayError } from "../../shared.ts";
 
 const H = 3600_000;
 const IN = "(SELECT value FROM json_each(?))";
@@ -68,16 +68,21 @@ export async function runWatches(b: Base, o: { force?: boolean; only?: string[] 
     if (got.length && !quiet) send.push({ w, hits: got });
   }
   if (!send.length) return 0;
-  const one = send.length === 1 ? send[0]! : null;
-  const n = notified(b, { type: "watch", to, title: one ? one.w.title(one.hits.length) : `有 ${send.length} 件事要請你看一下`, body: one ? names(one.hits) || one.w.desc : send.map((x) => `・${x.w.title(x.hits.length)}`).join("\n"), link: one ? one.w.link : WATCH_LINK });
+  const tell = (type: NoticeType, list: typeof send) => {
+    const one = list.length === 1 ? list[0]! : null;
+    return notified(b, { type, to, title: one ? one.w.title(one.hits.length) : `有 ${list.length} 件事要請你看一下`, body: one ? names(one.hits) || one.w.desc : list.map((x) => `・${x.w.title(x.hits.length)}`).join("\n"), link: one ? one.w.link : WATCH_LINK });
+  };
+  // 有自己種類的（要寄 Email 的）各自一則，其他的合成一則。
+  const plain = send.filter((x) => !x.w.type);
+  const all = [...(plain.length ? [tell("watch", plain)] : []), ...send.flatMap((x) => (x.w.type ? [tell(x.w.type, [x])] : []))];
   try {
-    await write(b.db, [...n.list, st(b.db, `UPDATE owner_watch SET notified_at = ? WHERE kind IN ${IN}`, at, JSON.stringify(send.map((x) => x.w.kind)))]);
+    await write(b.db, [...all.flatMap((n) => n.list), st(b.db, `UPDATE owner_watch SET notified_at = ? WHERE kind IN ${IN}`, at, JSON.stringify(send.map((x) => x.w.kind)))]);
   } catch (e) {
     // 沒發成功：剛記的拿掉，下一輪再發。
     await write(b.db, send.map((x) => st(b.db, `DELETE FROM owner_alerts WHERE kind = ? AND k IN ${IN}`, x.w.kind, JSON.stringify(x.hits.map((h) => h.k)))));
     throw e;
   }
-  await n.wake();
+  for (const n of all) await n.wake();
   return send.length;
 }
 /** 每一種現在有幾筆（管理中心「今天」和「主動提醒」頁）。 */

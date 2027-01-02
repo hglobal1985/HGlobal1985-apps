@@ -99,7 +99,7 @@ export type CronState = { name: string; label: string; every: string; lastOk: st
 /** 排隊的工作：同一種合成一列。 */
 export type JobState = { kind: string; label: string; wait: number; run: number; fail: number; note: string; since: string | null };
 /** 一款 App 現在好不好。 */
-export type AppState = { app: string; name: string; state: Light; text: string; ver: string; ms: number; /** 什麼時候問的。 */ at: string | null };
+export type AppState = { app: string; name: string; state: Light; text: string; ver: string; ms: number; /** 什麼時候問的。 */ at: string | null; /** 有自己一頁的，點了去那裡。 */ path?: string };
 
 export type HealthPage = { at: string; checks: Check[]; speed: SpeedLine[]; mishaps: MishapLine[]; errors: SiteError[]; crons: CronState[]; jobs: JobState[]; apps: AppState[] };
 

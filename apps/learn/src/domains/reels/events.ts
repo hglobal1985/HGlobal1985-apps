@@ -7,12 +7,13 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, run, st, write } from "../../kernel/db.ts";
 import type { Cron } from "../../kernel/cron.ts";
 import { clipsOf } from "./clips.ts";
+import { filmReel, filmsOf } from "./films.ts";
 import { dayClip } from "./pass.ts";
 import { isReel } from "./pool.ts";
 import { saveSmooth, trimSmooth } from "./smooth.ts";
 
 /** 一支在這一包裡的加總。 */
-type One = { reel: string; count: { kind: "play" | "clip"; id: string }; course: string | null; len: number; n: ReelNums; best: number; first: StartNums; next: StartNums };
+type One = { reel: string; count: { kind: "play" | "clip" | "file"; id: string }; course: string | null; len: number; n: ReelNums; best: number; first: StartNums; next: StartNums };
 
 export async function takeEvents(c: Ctx): Promise<{ ok: true }> {
   const body = await c.body<{ events?: unknown; v?: unknown; pad?: unknown }>();
@@ -27,17 +28,18 @@ function clean(v: unknown): StageEvent[] {
   return (Array.isArray(v) ? v : []).slice(0, 100).filter((e: Partial<StageEvent> | null): e is StageEvent => typeof e?.reel === "string" && e.reel.length <= 80 && STAGE_EVENTS.includes(e.kind!) && typeof e.sec === "number" && e.sec >= 0 && e.sec <= 7200);
 }
 async function sum(c: Ctx, list: StageEvent[]): Promise<One[]> {
-  const [cat, clips, s] = await Promise.all([c.catalog(), clipsOf(c), c.settings("reels")]);
+  const [cat, clips, s, films] = await Promise.all([c.catalog(), clipsOf(c), c.settings("reels"), list.some((e) => e.reel.startsWith("file:")) ? filmsOf(c) : null]);
   const by = new Map<string, One | null>();
   /** 編號後面的 ~2 是「第二輪」；不是真的有的影片不收。 */
   const oneOf = (reel: string): One | null => {
     const id = reel.split("~")[0]!;
     if (by.has(id)) return by.get(id)!;
     const clip = id.startsWith("clip:") ? clips.find((x) => `clip:${x.id}` === id) : undefined;
+    const film = films?.list.find((x) => filmReel(x.id) === id);
     const l = clip ? undefined : cat.lessons.get(id);
     const base = { reel: id, n: zeroNums(), best: 0, first: zeroStart(), next: zeroStart() };
     const part = l && isReel(l) && l.course.status === "published" ? dayClip(l, s.clipSec, c.ms) : null;
-    const one = clip ? { ...base, count: { kind: "clip" as const, id: clip.id }, course: null, len: Math.max(1, clip.seconds) } : part ? { ...base, count: { kind: "play" as const, id: l!.play }, course: l!.course.id, len: Math.max(1, part.end - part.start) } : null;
+    const one = film ? { ...base, count: { kind: "file" as const, id: film.id }, course: null, len: Math.max(1, film.sec) } : clip ? { ...base, count: { kind: "clip" as const, id: clip.id }, course: null, len: Math.max(1, clip.seconds) } : part ? { ...base, count: { kind: "play" as const, id: l!.play }, course: l!.course.id, len: Math.max(1, part.end - part.start) } : null;
     by.set(id, one);
     return one;
   };

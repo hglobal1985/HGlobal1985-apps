@@ -7,7 +7,7 @@
  */
 import type { ChatPeer } from "./chat.ts";
 import type { Pic } from "./content.ts";
-import type { DownloadGate } from "./gate-download.ts";
+import type { DownloadGate, DownloadWho } from "./gate-download.ts";
 import { type GateWhy, HEAD_LABEL } from "./gate.ts";
 import type { FileKind } from "./links.ts";
 import type { LockerFolder, LockerLevel, LockerRule } from "./locker.ts";
@@ -101,6 +101,12 @@ export type DepotFile = {
   downloads: number;
   /** 備註：可以整理的人才看得到。 */
   note?: string;
+  /** NAS 上的微信影片：可以改說明，改了 NAS 也會跟著改。可以整理的人才有。 */
+  film?: true;
+  /** 放在 NAS 上：只給超級管理員分辨用。 */
+  nas?: true;
+  /** 這個檔案自己設的「誰可以下載」；沒設就沒有這一欄。可以整理的人才有。 */
+  saveWho?: DownloadWho;
   /** 搜尋時：檔名沒有寫到，但是裡面有（文件的字、影片講的話）；這是那一小段。 */
   inText?: string;
 };
@@ -128,6 +134,8 @@ export type DepotFiles = {
   total: number;
   /** 每一種類型有幾個（不管現在選哪一種）。 */
   types: Partial<Record<DepotType, number>>;
+  /** 裡面有幾個放在 NAS：只有超級管理員拿得到。 */
+  nas?: number;
   /** 打開標籤頁時：這個標籤，和我有沒有訂閱。 */
   tag?: DepotTag & { slug: string | null; follow: { on: boolean; n: number }; /** 訂閱時送給 POST /follow 的。 */ sub: { kind: "brand" | "tag"; id: string } };
   /** 打開資料夾時：從最外層走到這裡。 */

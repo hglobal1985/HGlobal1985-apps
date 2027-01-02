@@ -28,7 +28,7 @@ export function likersHtml(r: Reel): string {
   const heads = r.likers.slice(0, 3).map((p) => (url(p.avatar) ? `<i><img data-img="face" src="${esc(url(p.avatar))}" alt="" loading="lazy" decoding="async"></i>` : `<i>${esc([...p.name][0] ?? "")}</i>`));
   return `${heads.join("")}<span>${esc(t)}</span>`;
 }
-const fullText = (r: Reel) => (r.kind === "clip" ? "看這個系列" : "看完整版");
+const fullText = (r: Reel) => (r.target.kind === "clip" ? "看這個系列" : r.target.kind === "file" ? "看這支影片" : "看完整版");
 
 /** 封面那一層：先墊極小的預覽圖，再疊真的封面。first＝第一支，瀏覽器要最先抓它。 */
 export function posterHtml(r: Reel, first: boolean): string {
@@ -44,7 +44,7 @@ export function reelHtml(r: Reel, i: number, first = false): string {
   return `<section class="pg fx${isTall(r) ? " v" : ""}" data-i="${i}" data-id="${esc(r.id)}" ${frameAttr(r, i)} aria-label="${esc(titleOf(r))}">${posterHtml(r, first)}<div class="vl"></div><div class="cp" aria-hidden="true"><span></span></div>
 <div class="sd">${small(r)}${side("like", "like", nText(r.likes), likeAria(r), r.liked)}${side("comments", "talk", nText(r.comments), `留言（${r.comments}）`)}${side("save", "save", "收藏", "收藏")}${side("share", "share", "分享", "分享")}</div>
 <div class="tx"><div class="ow"><button type="button" data-a="owner" aria-label="${esc(r.owner.name)}">${avatar(r)}</button><div class="nm"><b>${esc(r.owner.name)}</b><small>${countLine(r)}</small></div><button type="button" class="sb${r.owner.subscribed ? " on" : ""}" data-a="sub" aria-pressed="${r.owner.subscribed}" aria-label="${esc(subAria(r))}">${icon(BELL.off)}${icon(BELL.on)}<small>${bellWord(r.owner.subscribed)}</small></button></div>
-<button type="button" class="ti" data-a="desc" aria-label="${esc(`看說明：${r.title}`)}"><b>${esc(titleOf(r))}</b>${line ? `<br><span>${esc(line)}</span>` : ""}</button>
+<button type="button" class="ti" data-a="desc" aria-label="${esc(`看說明：${r.title}`)}">${r.nas ? `<em class="nas" title="來自 NAS">${icon("nas")}</em>` : ""}<b>${esc(titleOf(r))}</b>${line ? `<br><span>${esc(line)}</span>` : ""}</button>
 <button type="button" class="lk" data-a="likers"${likers ? "" : " hidden"}>${likers}</button>
 <a class="fu" data-a="full" href="${esc(url(r.href) || "/")}">${icon("play")}${fullText(r)}<i></i></a></div></section>`;
 }
