@@ -187,14 +187,14 @@ export function makeDriver(out: Report): Driver {
   };
   // 畫面停住了（廣告、等網路、被別的 App 停掉），聲音也停下來等；它一動 follow 會再接上。
   // 縮小時 YouTube 常常比「畫面看不到了」的通知更早停，所以等一下才算。
-  if (APPLE)
-    setInterval(() => {
-      if (now === "yt" && ticked && !document.hidden && Date.now() - ticked > STILL_MS) {
-        ticked = 0;
-        real.reset();
-        made.av?.e.apart?.();
-      }
-    }, 300);
+  const still = () => {
+    setTimeout(still, 300);
+    if (now !== "yt" || !ticked || document.hidden || Date.now() - ticked <= STILL_MS) return;
+    ticked = 0;
+    real.reset();
+    made.av?.e.apart?.();
+  };
+  if (APPLE) setTimeout(still, 300);
   if (PHONE) document.addEventListener("visibilitychange", () => (document.hidden ? hide() || nudge() : show()));
   return {
     load(next, play) {
