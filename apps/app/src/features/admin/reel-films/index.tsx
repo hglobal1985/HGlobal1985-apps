@@ -107,7 +107,7 @@ function Gone({ ask }: { ask: NonNullable<FilmsGone["ask"]> }) {
   };
   return (
     <Card>
-      <Text bold>{`NAS 上一次少了 ${ask.n} 支影片（原本 ${ask.total} 支），先沒有下架`}</Text>
+      <Text bold>{`NAS 一次少了 ${ask.n} 支影片（原本 ${ask.total} 支），先沒有下架`}</Text>
       <Text tone="muted">不是你刪的：請檢查 NAS 和雲端同步，影片回來就沒事了。是你刪的：按「確定下架」。</Text>
       <Button variant="secondary" label={`確定下架 ${ask.n} 支`} onPress={() => void agree()} />
     </Card>

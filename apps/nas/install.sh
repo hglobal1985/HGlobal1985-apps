@@ -1,5 +1,5 @@
 #!/bin/sh
-# 在 NAS 上裝影片小程式（要用最高權限跑）。重跑不會換鑰匙，也不會動影片。用法：sudo sh install.sh <網址>
+# 在 NAS 上裝影片小程式（要用最高權限跑）。重跑不會換鑰匙，也不會動影片；換新版也是重跑。用法：sudo sh install.sh <網址>
 # 拿掉：在這個資料夾執行 docker compose down。
 set -eu
 cd "$(dirname "$0")"
@@ -27,7 +27,7 @@ KEY="$(sed -n 's/^NAS_SECRET=//p' .env 2>/dev/null || true)"
 [ -n "$KEY" ] || KEY="$(openssl rand -hex 32)"
 MOST="$(sed -n 's/^SEND_MOST=//p' .env 2>/dev/null || true)"
 umask 077
-# 用資料夾主人的身分讀，不用最高權限。
+# 用資料夾主人的身分，不用最高權限。
 cat > .env <<END
 NAS_SECRET=$KEY
 VIDEO_DIR_ON_NAS='$DIR'
@@ -39,6 +39,18 @@ dc up -d --build
 sleep 15
 dc ps
 dc logs --tail 5 films
+# 「垃圾桶」和改檔名要搬得動檔案；只看權限，不動任何東西。
+dc exec -T films node -e '
+const { accessSync, readdirSync, constants } = require("node:fs");
+let [n, bad] = [0, 0];
+const walk = (d) => {
+  n++;
+  try { accessSync(d, constants.W_OK | constants.X_OK); } catch { bad++; }
+  for (const x of readdirSync(d, { withFileTypes: true })) if (x.isDirectory() && !/^[.#@]/.test(x.name)) walk(d + "/" + x.name);
+};
+walk("/videos");
+console.log(bad ? `【注意】${n} 個資料夾裡有 ${bad} 個搬不動檔案` : `搬得動檔案：${n} 個資料夾都可以`);
+' || echo "【注意】沒有檢查到能不能搬檔案"
 # 鑰匙用公鑰鎖起來才顯示，只有網站那一邊打得開。
 if [ -f site.pub ]; then echo "鎖起來的鑰匙：$(printf %s "$KEY" | openssl pkeyutl -encrypt -pubin -inkey site.pub -pkeyopt rsa_padding_mode:oaep | openssl base64 -A)"; fi
 echo "【好了】"

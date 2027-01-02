@@ -90,7 +90,7 @@ function Rows({ f, edit, show }: { f: DepotFile; edit: boolean; show: (w: What) 
           <View>
             <SheetRow icon="pricetag-outline" title="標籤" onPress={() => show("tags")} />
             <SheetRow icon="folder-open-outline" title="搬到資料夾" onPress={() => show("move")} />
-            {f.film ? <SheetRow icon="document-text-outline" title="說明" subtitle="影片原本的說明文字，NAS 也會跟著改" onPress={() => show("caption")} /> : null}
+            {f.film ? <SheetRow icon="document-text-outline" title="說明" subtitle="改了 NAS 也會跟著改" onPress={() => show("caption")} /> : null}
             <SheetRow icon="chatbox-ellipses-outline" title="備註" subtitle={f.note || "只有管理員看得到"} onPress={() => show("note")} />
             <SheetRow icon="time-outline" title="紀錄" subtitle="誰放的、哪裡在用、以前的版本" onPress={() => show("about")} />
             {desk("level", "eye-outline", "誰看得到", () => show("level"))}
